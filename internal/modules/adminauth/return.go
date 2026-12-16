@@ -1,4 +1,4 @@
-package flint
+package adminauth
 
 import (
 	"crypto/rand"
@@ -19,6 +19,8 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint/internal/adminauth"
+	"github.com/assurrussa/flint/internal/identifier"
+	"github.com/assurrussa/flint/internal/modules/workflowmonitor"
 )
 
 const (
@@ -40,7 +42,7 @@ const (
 	setupPathSegment = "setup"
 )
 
-func (h *panelHandler) formAttempt(r *web.Request) loginAttempt {
+func (h *Handler) formAttempt(r *web.Request) loginAttempt {
 	if r.Method == http.MethodGet {
 		query := r.URL.Query()
 		if values := query["return_to"]; len(values) == 1 {
@@ -57,8 +59,8 @@ func (h *panelHandler) formAttempt(r *web.Request) loginAttempt {
 	return h.loadAttempt(r, input.Attempt)
 }
 
-func (h *panelHandler) newAttempt(r *web.Request, raw string) loginAttempt {
-	target := h.returnTarget(raw)
+func (h *Handler) newAttempt(r *web.Request, raw string) loginAttempt {
+	target := h.Target(raw)
 	if target == "" || target == h.url("/") {
 		return loginAttempt{}
 	}
@@ -73,20 +75,20 @@ func (h *panelHandler) newAttempt(r *web.Request, raw string) loginAttempt {
 	return attempt
 }
 
-func (h *panelHandler) loadAttempt(r *web.Request, id string) loginAttempt {
+func (h *Handler) loadAttempt(r *web.Request, id string) loginAttempt {
 	if id == "" {
 		return loginAttempt{}
 	}
 	saved, _ := r.Session().Value[[]loginAttempt](loginAttemptsKey)
 	for _, a := range saved {
-		if a.ID == id && a.Expires > date.Now(r).Unix() && h.returnTarget(a.Target) == a.Target {
+		if a.ID == id && a.Expires > date.Now(r).Unix() && h.Target(a.Target) == a.Target {
 			return a
 		}
 	}
 	return loginAttempt{}
 }
 
-func (h *panelHandler) ssoFormURL(attempt, linkIntent string, fresh bool) string {
+func (h *Handler) ssoFormURL(attempt, linkIntent string, fresh bool) string {
 	query := url.Values{}
 	if attempt != "" {
 		query.Set(attemptQuery, attempt)
@@ -129,7 +131,7 @@ func loginStateHash(state string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-func (h *panelHandler) ssoAttemptForState(r *web.Request) loginAttempt {
+func (h *Handler) ssoAttemptForState(r *web.Request) loginAttempt {
 	hash := loginStateHash(r.URL.Query().Get("state"))
 	if hash != "" {
 		saved, _ := r.Session().Value[[]loginAttempt](loginAttemptsKey)
@@ -142,13 +144,13 @@ func (h *panelHandler) ssoAttemptForState(r *web.Request) loginAttempt {
 	return loginAttempt{}
 }
 
-func (h *panelHandler) finishLogin(r *web.Request, account adminauth.Account, mfa, remember bool, attempt loginAttempt) string {
+func (h *Handler) finishLogin(r *web.Request, account adminauth.Account, mfa, remember bool, attempt loginAttempt) string {
 	setIndependentSession(r, account, mfa)
 	if remember {
-		adminauth.RememberLocal(r, h.config.adminSecurity.RememberDuration)
+		adminauth.RememberLocal(r, h.config.Security.RememberDuration)
 	}
 	if attempt.Expires > date.Now(r).Unix() {
-		if target := h.returnTarget(attempt.Target); target != "" {
+		if target := h.Target(attempt.Target); target != "" {
 			r.Session().Put(firstReturnKey, attempt)
 			return target
 		}
@@ -158,7 +160,7 @@ func (h *panelHandler) finishLogin(r *web.Request, account adminauth.Account, mf
 
 // Only registered GET documents may be restored. Inspect route declarations,
 // never dispatch a handler to discover its permissions or side effects.
-func (h *panelHandler) returnTarget(raw string) string {
+func (h *ReturnValidator) Target(raw string) string {
 	if raw == "" || len(raw) > 2048 || strings.ContainsAny(raw, "\\\r\n\t") {
 		return ""
 	}
@@ -195,15 +197,15 @@ var (
 	returnSort    = regexp.MustCompile(`^-?[a-z][A-Za-z0-9_-]{0,63}$`)
 )
 
-func (h *panelHandler) isReturnDocument(target string) bool {
+func (h *ReturnValidator) isReturnDocument(target string) bool {
 	if target == h.url("/") || target == h.authPath("account") {
 		return true
 	}
-	subpath, ok := strings.CutPrefix(target, strings.TrimSuffix(h.config.BasePath, "/")+"/")
+	subpath, ok := strings.CutPrefix(target, strings.TrimSuffix(h.basePath, "/")+"/")
 	return ok && subpath != "" && h.returnDocument(strings.Split(subpath, "/"))
 }
 
-func (h *panelHandler) returnDocument(parts []string) bool {
+func (h *ReturnValidator) returnDocument(parts []string) bool {
 	switch parts[0] {
 	case "auth", "api", loginPathSegment, "logout", setupPathSegment, "broadcasting", "assets":
 		return false
@@ -214,7 +216,7 @@ func (h *panelHandler) returnDocument(parts []string) bool {
 		}
 	}
 	document := false
-	for _, route := range h.registry.Routes {
+	for _, route := range h.routes {
 		if route.Method != http.MethodGet || !matchesReturnPath(route.Path, parts) {
 			continue
 		}
@@ -235,23 +237,23 @@ func matchesReturnPath(pattern string, parts []string) bool {
 		if field == parts[i] {
 			continue
 		}
-		if !strings.HasPrefix(field, "{") || !strings.HasSuffix(field, "}") || !moduleID.MatchString(field[1:len(field)-1]) {
+		if !strings.HasPrefix(field, "{") || !strings.HasSuffix(field, "}") || !identifier.Module.MatchString(field[1:len(field)-1]) {
 			return false
 		}
 	}
 	return true
 }
 
-func (h *panelHandler) safeReturnParam(route, key, value string) bool {
+func (h *ReturnValidator) safeReturnParam(route, key, value string) bool {
 	if route == h.authPath("account") {
-		return key == "section" && (value == accountSectionName || value == securitySectionName)
+		return key == "section" && (value == AccountSectionName || value == securitySectionName)
 	}
-	if route == h.url(workflowMonitorPath) && h.registry.Pages[workflowMonitorPageName] == workflowMonitorID {
+	if route == h.url(workflowmonitor.Path) && h.pages[workflowmonitor.Page] == workflowmonitor.ModuleID {
 		switch key {
 		case "view":
 			return value == "summary"
 		case "window":
-			return value == workflowWindowDay || value == workflowWindowWeek
+			return value == workflowmonitor.WindowDay || value == workflowmonitor.WindowWeek
 		case "scenario":
 			// The monitor still checks the configured scenario and permission.
 			return len(value) <= 128 && returnSegment.MatchString(value)
@@ -266,12 +268,12 @@ func (h *panelHandler) safeReturnParam(route, key, value string) bool {
 		return returnSort.MatchString(value)
 	}
 	field, ok := strings.CutPrefix(key, "filter.")
-	return ok && len(field) <= 64 && moduleID.MatchString(field) && len(value) <= 256 &&
+	return ok && len(field) <= 64 && identifier.Module.MatchString(field) && len(value) <= 256 &&
 		utf8.ValidString(value) && !strings.ContainsFunc(value, unicode.IsControl) && !strings.ContainsAny(value, "\\%")
 }
 
-func (h *panelHandler) firstReturn(r *web.Request) bool {
-	if !h.config.independentAuth || !r.HasSession() || !adminauth.ForegroundNavigation(r) {
+func (h *Handler) FirstReturn(r *web.Request) bool {
+	if !h.config.Enabled || !r.HasSession() || !adminauth.ForegroundNavigation(r) {
 		return false
 	}
 	attempt, ok := r.Session().Value[loginAttempt](firstReturnKey)
@@ -283,9 +285,17 @@ func (h *panelHandler) firstReturn(r *web.Request) bool {
 		return false
 	}
 	pathAndQuery, _, _ := strings.Cut(attempt.Target, "#")
-	if h.returnTarget(r.URL.RequestURI()) != pathAndQuery {
+	if h.Target(r.URL.RequestURI()) != pathAndQuery {
 		return false
 	}
 	r.Session().Forget(firstReturnKey)
 	return true
+}
+
+func (h *Handler) LoginReturningTo(raw string) string {
+	login := h.config.LoginURL
+	if target := h.Target(raw); target != "" && target != h.url("/") {
+		login += "?" + url.Values{"return_to": {target}}.Encode()
+	}
+	return login
 }

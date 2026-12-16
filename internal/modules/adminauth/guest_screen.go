@@ -1,4 +1,4 @@
-package flint
+package adminauth
 
 import (
 	"html/template"
@@ -94,7 +94,7 @@ func makeGuestScreen(screen, title, notice, base, lang, mode string, data map[st
 	return b.guestScreenView
 }
 
-func (b guestScreenBuilder) text(s string) string { return authText(b.lang, s) }
+func (b guestScreenBuilder) text(s string) string { return Text(b.lang, s) }
 func (b guestScreenBuilder) read(key string) string {
 	switch v := b.data[key].(type) {
 	case string:
@@ -148,9 +148,9 @@ func (b *guestScreenBuilder) enableUtilities() {
 	}
 	current, next := "System", "Light"
 	switch b.mode {
-	case themeModeLight:
+	case ThemeModeLight:
 		current, next = "Light", "Dark"
-	case themeModeDark:
+	case ThemeModeDark:
 		current, next = "Dark", "System"
 	}
 	b.Utilities = &guestUtilities{

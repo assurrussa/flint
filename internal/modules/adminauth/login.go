@@ -1,4 +1,4 @@
-package flint
+package adminauth
 
 import (
 	"net/http"
@@ -21,7 +21,7 @@ const (
 	adminMFAKey     = "flint.admin.mfa"
 )
 
-func (h *panelHandler) registerAdminSignIn(group *routing.Router) {
+func (h *Handler) registerAdminSignIn(group *routing.Router) {
 	group.Get(panelweb.AdminLoginPath, func(r *web.Request) *web.Response {
 		return h.adminLoginPage(r, "", http.StatusOK)
 	}).Name("flint.admin.login")
@@ -37,15 +37,15 @@ func privateAdminResponse(r *web.Request, next web.Next) *web.Response {
 		WithHeader("Referrer-Policy", "strict-origin")
 }
 
-func (h *panelHandler) adminLoginPage(r *web.Request, message string, status int) *web.Response {
-	s := h.config.adminSecurity
+func (h *Handler) adminLoginPage(r *web.Request, message string, status int) *web.Response {
+	s := h.config.Security
 	attempt := h.formAttempt(r)
 	props := map[string]any{
 		attemptQuery: attempt.ID,
 		"message":    message, "loginURL": h.config.LoginURL, "setupAvailable": h.adminSetupAvailable(r),
 		"mailEnabled": s.Mail != nil, "recoveryAvailable": h.recoveryAvailable(r),
 	}
-	if provider := h.config.adminSSO; provider != nil {
+	if provider := h.config.SSO; provider != nil {
 		w := newSSOResponse()
 		request := r.Clone(r.Context())
 		request.Method, request.Body, request.GetBody, request.ContentLength = http.MethodGet, http.NoBody, nil, 0
@@ -61,7 +61,7 @@ func (h *panelHandler) adminLoginPage(r *web.Request, message string, status int
 	return guestAuthPage(r, guestLogin, props, "Sign in to your account", status, false)
 }
 
-func (h *panelHandler) signInAdmin(r *web.Request) *web.Response {
+func (h *Handler) signInAdmin(r *web.Request) *web.Response {
 	ctx := adminauth.WithOperation(r.Context())
 	const invalid = "Email or password is incorrect."
 	var credentials struct {
@@ -91,20 +91,20 @@ func (h *panelHandler) signInAdmin(r *web.Request) *web.Response {
 
 	attempt := h.loadAttempt(r, credentials.Attempt)
 	remember := credentials.Remember == "1"
-	settings := h.config.adminSecurity
+	settings := h.config.Security
 	if settings.MFAOn() {
 		response := h.passwordFactor(r, account, remember, attempt)
 		if response != nil {
 			return response
 		}
 	}
-	return authRedirect(h.finishLogin(r, account, false, remember, attempt))
+	return Redirect(h.finishLogin(r, account, false, remember, attempt))
 }
 
-func (h *panelHandler) passwordFactor(
+func (h *Handler) passwordFactor(
 	r *web.Request, account adminauth.Account, remember bool, attempt loginAttempt,
 ) *web.Response {
-	settings := h.config.adminSecurity
+	settings := h.config.Security
 	factor, err := adminauth.ReadFactor(r.Context(), account.ID)
 	if err != nil {
 		return authFailure(r, err)
@@ -127,7 +127,7 @@ func (h *panelHandler) passwordFactor(
 		pending.Kind = factor.Kind
 	}
 	r.Session().Put(pendingKey, pending)
-	return authRedirect(h.authPath("factor"))
+	return Redirect(h.authPath("factor"))
 }
 
 func setIndependentSession(r *web.Request, account adminauth.Account, mfa bool) {
@@ -139,20 +139,20 @@ func setIndependentSession(r *web.Request, account adminauth.Account, mfa bool) 
 	s.Put(adminMFAKey, mfa)
 }
 
-func (h *panelHandler) signOutAdmin(r *web.Request) *web.Response {
+func (h *Handler) signOutAdmin(r *web.Request) *web.Response {
 	r.Session().Invalidate()
-	return authRedirect(h.config.LoginURL)
+	return Redirect(h.config.LoginURL)
 }
 
-func independentPrincipal(r *web.Request, settings adminauth.Settings, provider AdminSSO) (Principal, bool, error) {
+func IndependentPrincipal(r *web.Request, settings adminauth.Settings, provider SSOProvider) (panel.Principal, bool, error) {
 	account, ok, err := independentAccount(r, settings, provider)
 	if err != nil || !ok {
-		return Principal{}, false, err
+		return panel.Principal{}, false, err
 	}
-	return Principal{Namespace: panel.AdminNamespace, Subject: strconv.FormatInt(account.ID, 10)}, true, nil
+	return panel.Principal{Namespace: panel.AdminNamespace, Subject: strconv.FormatInt(account.ID, 10)}, true, nil
 }
 
-func independentAccount(r *web.Request, settings adminauth.Settings, provider AdminSSO) (adminauth.Account, bool, error) {
+func independentAccount(r *web.Request, settings adminauth.Settings, provider SSOProvider) (adminauth.Account, bool, error) {
 	if !r.HasSession() {
 		return adminauth.Account{}, false, nil
 	}

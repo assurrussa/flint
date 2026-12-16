@@ -1,7 +1,7 @@
-package flint
+package adminauth
 
 import (
-	"embed"
+	"io/fs"
 
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
@@ -9,17 +9,14 @@ import (
 	"github.com/assurrussa/flint/internal/panelweb"
 )
 
-//go:embed ui/src/native/csrf-native.js ui/src/native/csrf-worker.js ui/src/native/session-history.js
-var nativeFormScripts embed.FS
-
-func registerAdminFormScripts(router *routing.Router, base string) {
+func RegisterFormScripts(router *routing.Router, base string, scripts fs.FS) {
 	const nativeScript = "csrf-native.js"
-	sessionHistory, err := nativeFormScripts.ReadFile("ui/src/native/session-history.js")
+	sessionHistory, err := fs.ReadFile(scripts, "ui/src/native/session-history.js")
 	if err != nil {
 		panic(err) // The fixed files are checked by go:embed.
 	}
 	for _, file := range []string{nativeScript, "csrf-worker.js"} {
-		body, err := nativeFormScripts.ReadFile("ui/src/native/" + file)
+		body, err := fs.ReadFile(scripts, "ui/src/native/"+file)
 		if err != nil {
 			panic(err) // The fixed files are checked by go:embed.
 		}

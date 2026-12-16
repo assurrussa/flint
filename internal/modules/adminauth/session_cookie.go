@@ -1,4 +1,4 @@
-package flint
+package adminauth
 
 import (
 	"errors"
@@ -14,22 +14,21 @@ import (
 
 const localAdminSessionSuffix = "FLINT_LOCAL_ADMIN_SESSION_SUFFIX"
 
-func (h *panelHandler) configureIndependentSession(registrar *laravel.Registrar, prefix string) error {
+func SessionCookie(registrar *laravel.Registrar, prefix string) (string, error) {
 	cfg := registrar.Config()
 	cookieName, err := independentCookieName(cfg.App, registrar.Env().String(localAdminSessionSuffix, ""))
 	if err != nil {
-		return err
+		return "", err
 	}
 	if cfg.Session.Cookie == cookieName || cfg.Session.Cookie == adminauth.SessionCookie {
-		return errors.New("flint: the Laravel session cookie conflicts with the independent Flint cookie")
+		return "", errors.New("flint: the Laravel session cookie conflicts with the independent Flint cookie")
 	}
 	if cfg.Session.Driver == "database" &&
 		(strings.EqualFold(cfg.Session.Table, prefix+panelstore.AdminSessions) ||
 			strings.EqualFold(cfg.Session.Table, prefix+panelstore.AdminAccounts)) {
-		return errors.New("flint: the Laravel session table conflicts with the independent Flint session table")
+		return "", errors.New("flint: the Laravel session table conflicts with the independent Flint session table")
 	}
-	h.operations.adminSessionCookie = cookieName
-	return nil
+	return cookieName, nil
 }
 
 func independentCookieName(app config.App, suffix string) (string, error) {

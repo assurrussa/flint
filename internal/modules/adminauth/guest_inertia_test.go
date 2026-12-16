@@ -1,5 +1,5 @@
 //nolint:testpackage // Check the allowlist without exporting the guest history helper.
-package flint
+package adminauth
 
 import (
 	"net/url"

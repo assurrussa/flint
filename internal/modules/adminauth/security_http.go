@@ -1,4 +1,4 @@
-package flint
+package adminauth
 
 import (
 	"errors"
@@ -24,8 +24,8 @@ const (
 	factorLoginMode     = "login"
 	viewContinue        = "Continue"
 	viewManualCodeURL   = "ManualCodeURL"
-	accountSecurityPage = "Flint/Settings/Security"
-	accountSectionName  = "account"
+	AccountSecurityPage = "Flint/Settings/Security"
+	AccountSectionName  = "account"
 	securitySectionName = "security"
 )
 
@@ -48,9 +48,9 @@ type securityForm struct {
 	Token    string `json:"token"`
 }
 
-func (h *panelHandler) authPath(path string) string { return h.url("/auth/" + path) }
+func (h *ReturnValidator) authPath(path string) string { return h.url("/auth/" + path) }
 
-func authRedirect(target string) *web.Response {
+func Redirect(target string) *web.Response {
 	return web.Redirect(target).WithStatus(http.StatusSeeOther)
 }
 
@@ -70,21 +70,21 @@ func authPage(r *web.Request, title string, props map[string]any, status int) *w
 	return guestAuthPage(r, guestSecurity, props, title, status, false)
 }
 
-func (h *panelHandler) registerAdminSecurity(group *routing.Router) {
-	if h.config.adminSecurity.MFAOn() || h.config.adminSecurity.RecoveryToken != "" {
+func (h *Handler) registerAdminSecurity(group *routing.Router) {
+	if h.config.Security.MFAOn() || h.config.Security.RecoveryToken != "" {
 		h.securityRoute(group, "factor", h.factorPage, h.factorSubmit)
 	}
 	h.securityRoute(group, "account", h.accountPage, h.accountSubmit)
-	if h.config.adminSecurity.Mail != nil {
+	if h.config.Security.Mail != nil {
 		h.securityRoute(group, "forgot", h.forgotPage, h.forgotSubmit)
 		h.securityRoute(group, "reset", h.resetPage, h.resetSubmit)
 	}
-	if h.config.adminSecurity.RecoveryToken != "" {
+	if h.config.Security.RecoveryToken != "" {
 		h.securityRoute(group, "recover", h.recoveryPage, h.recoverySubmit)
 	}
 }
 
-func (h *panelHandler) securityRoute(group *routing.Router, path string, get, post func(*web.Request) *web.Response) {
+func (h *Handler) securityRoute(group *routing.Router, path string, get, post func(*web.Request) *web.Response) {
 	group.Get("/auth/"+path, get).Name("flint.admin.auth." + path)
 	group.Post("/auth/"+path, post).Middleware(middleware.ThrottlePerMinute(8).WithBucket("flint.admin." + path)).
 		Name("flint.admin.auth." + path + ".submit")
@@ -104,16 +104,16 @@ func pendingFrom(r *web.Request) (pendingFactor, bool) {
 	return p, ok && p.Account.ID > 0 && p.Expires > date.Now(r).Unix()
 }
 
-func (h *panelHandler) factorPage(r *web.Request) *web.Response {
+func (h *Handler) factorPage(r *web.Request) *web.Response {
 	p, ok := pendingFrom(r)
 	if !ok {
-		return authRedirect(h.config.LoginURL)
+		return Redirect(h.config.LoginURL)
 	}
 	return h.renderFactor(r, p, "", http.StatusOK)
 }
 
-func (h *panelHandler) renderFactor(r *web.Request, p pendingFactor, message string, status int) *web.Response {
-	emailEnabled := h.config.adminSecurity.EmailFactor
+func (h *Handler) renderFactor(r *web.Request, p pendingFactor, message string, status int) *web.Response {
+	emailEnabled := h.config.Security.EmailFactor
 	props := map[string]any{
 		"Factor": true, "Kind": p.Kind, "ShowEmail": emailEnabled && p.RecoveryDigest == "",
 		"SelectFactor": p.Kind == "", "Secret": p.Secret, viewAction: h.authPath("factor"),
@@ -126,7 +126,7 @@ func (h *panelHandler) renderFactor(r *web.Request, p pendingFactor, message str
 	return authPage(r, "Two-step verification", props, status)
 }
 
-func (h *panelHandler) factorFailure(r *web.Request, p pendingFactor, err error) *web.Response {
+func (h *Handler) factorFailure(r *web.Request, p pendingFactor, err error) *web.Response {
 	if errors.Is(err, adminauth.ErrExpired) {
 		r.Session().Invalidate()
 		return authPage(r, "Verification expired", map[string]any{
@@ -140,29 +140,29 @@ func (h *panelHandler) factorFailure(r *web.Request, p pendingFactor, err error)
 	return h.renderFactor(r, p, "Check the verification code and try again.", http.StatusUnprocessableEntity)
 }
 
-func (h *panelHandler) factorSubmit(r *web.Request) *web.Response {
+func (h *Handler) factorSubmit(r *web.Request) *web.Response {
 	p, ok := pendingFrom(r)
 	if !ok {
-		return authRedirect(h.config.LoginURL)
+		return Redirect(h.config.LoginURL)
 	}
 	var form securityForm
 	if err := r.BindInto(&form); err != nil {
 		return authFailure(r, adminauth.ErrInvalid)
 	}
-	s := h.config.adminSecurity
+	s := h.config.Security
 	ctx := r.Context()
 	if form.Action == factorSetupAction && p.Kind == "" {
 		if err := selectAdminFactor(s, &p, form.Kind); err != nil {
 			return authFailure(r, err)
 		}
 		r.Session().Put(pendingKey, p)
-		return authRedirect(h.authPath("factor"))
+		return Redirect(h.authPath("factor"))
 	}
 	if form.Action == "send" && p.Kind == adminauth.FactorEmail && s.EmailFactor {
 		if err := adminauth.IssueCode(ctx, s, p.Account, p.ID, "factor", p.Account.Email); err != nil {
 			return authFailure(r, err)
 		}
-		return authRedirect(h.authPath("factor"))
+		return Redirect(h.authPath("factor"))
 	}
 	if form.Action != factorConfirmAction || p.Kind == "" {
 		return authFailure(r, adminauth.ErrInvalid)
@@ -171,7 +171,7 @@ func (h *panelHandler) factorSubmit(r *web.Request) *web.Response {
 		if err := adminauth.CompleteLogin(ctx, p.Account, s, p.ID, form.Code); err != nil {
 			return h.factorFailure(r, p, err)
 		}
-		return authRedirect(h.finishLogin(r, p.Account, true, p.Remember, p.ReturnAttempt))
+		return Redirect(h.finishLogin(r, p.Account, true, p.Remember, p.ReturnAttempt))
 	}
 	codes, err := adminauth.CompleteFactor(ctx, s, p.Account, p.ID, p.Kind, p.Secret, form.Code, p.RecoveryDigest)
 	if err != nil {
@@ -205,24 +205,24 @@ func selectAdminFactor(s adminauth.Settings, p *pendingFactor, kind string) erro
 	return nil
 }
 
-func (h *panelHandler) accountPage(r *web.Request) *web.Response {
+func (h *Handler) accountPage(r *web.Request) *web.Response {
 	r, a, ok, err := h.securityAccount(r)
 	if err != nil {
 		status := adminAdmissionStatus(err)
-		if status == http.StatusForbidden && h.firstReturn(r) {
-			return authRedirect(h.url("/"))
+		if status == http.StatusForbidden && h.FirstReturn(r) {
+			return Redirect(h.url("/"))
 		}
 		return web.Abort(status)
 	}
 	if !ok {
-		return authRedirect(h.loginReturningTo(r.URL.RequestURI()))
+		return Redirect(h.LoginReturningTo(r.URL.RequestURI()))
 	}
-	h.firstReturn(r)
+	h.FirstReturn(r)
 	return h.renderAccount(r, a, "", http.StatusOK)
 }
 
-func (h *panelHandler) renderAccount(r *web.Request, a adminauth.Account, message string, status int) *web.Response {
-	s := h.config.adminSecurity
+func (h *Handler) renderAccount(r *web.Request, a adminauth.Account, message string, status int) *web.Response {
+	s := h.config.Security
 	target, err := adminauth.PendingEmailChange(r.Context(), s, a)
 	if err != nil {
 		return authFailure(r, err)
@@ -232,7 +232,7 @@ func (h *panelHandler) renderAccount(r *web.Request, a adminauth.Account, messag
 		return authFailure(r, err)
 	}
 	linked := false
-	if h.config.adminSSO != nil {
+	if h.config.SSO != nil {
 		linked, err = adminauth.LinkedSSO(r.Context(), a.ID)
 		if err != nil {
 			return authFailure(r, err)
@@ -241,16 +241,16 @@ func (h *panelHandler) renderAccount(r *web.Request, a adminauth.Account, messag
 	section, action := h.accountPresentation(r)
 	state := accountSecurityState{
 		Section: section, Action: action, Email: a.Email, PendingEmail: target, Message: message,
-		LoginURL: h.config.LoginURL, Factor: factor, Mail: s.Mail != nil, SSO: h.config.adminSSO != nil, Linked: linked,
+		LoginURL: h.config.LoginURL, Factor: factor, Mail: s.Mail != nil, SSO: h.config.SSO != nil, Linked: linked,
 	}
 	page := web.Handler(func(pageRequest *web.Request) *web.Response {
 		items, _ := panelweb.RequestSettings(pageRequest)
-		return inertia.Render(accountSecurityPage, inertia.Props{
+		return inertia.Render(AccountSecurityPage, inertia.Props{
 			"accountSecurity": securityAccountView(state, panelweb.NoticeLocale(pageRequest)),
-			"accountSection":  section, settingsItemsProp: items,
+			"accountSection":  section, panelweb.SettingsItemsProp: items,
 		}).WithStatus(status)
 	})
-	return h.render(r, page.Respond, true)
+	return h.host.RenderPanel(r, page.Respond, true)
 }
 
 type accountFactorView adminauth.FactorView
@@ -260,26 +260,26 @@ func accountFactorControls(r *web.Request, settings adminauth.Settings, id int64
 	return accountFactorView(view), err
 }
 
-func (h *panelHandler) accountPresentation(r *web.Request) (section, action string) {
+func (h *Handler) accountPresentation(r *web.Request) (section, action string) {
 	base := h.authPath("account")
 	section = r.URL.Query().Get("section")
-	if section != accountSectionName && section != securitySectionName {
+	if section != AccountSectionName && section != securitySectionName {
 		return "", base
 	}
 	return section, base + "?section=" + section
 }
 
-func (h *panelHandler) accountSubmit(r *web.Request) *web.Response {
-	s := h.config.adminSecurity
+func (h *Handler) accountSubmit(r *web.Request) *web.Response {
+	s := h.config.Security
 	r, a, ok, err := h.securityAccount(r)
 	if err != nil {
 		return web.Abort(adminAdmissionStatus(err))
 	}
 	if !ok {
-		if response := enhancedSignInRequired(r); response != nil {
+		if response := EnhancedSignInRequired(r); response != nil {
 			return response
 		}
-		return authRedirect(h.config.LoginURL)
+		return Redirect(h.config.LoginURL)
 	}
 	var form securityForm
 	if err := r.BindInto(&form); err != nil {
@@ -288,12 +288,12 @@ func (h *panelHandler) accountSubmit(r *web.Request) *web.Response {
 	ctx := r.Context()
 	switch form.Action {
 	case "link_sso":
-		if h.config.adminSSO == nil {
+		if h.config.SSO == nil {
 			return web.Abort(http.StatusNotFound)
 		}
 		return h.startSSOLink(r, a, form)
 	case "unlink_sso":
-		if h.config.adminSSO == nil {
+		if h.config.SSO == nil {
 			return web.Abort(http.StatusNotFound)
 		}
 		err = adminauth.UnlinkSSO(ctx, s, a, form.Current, form.Code)
@@ -306,7 +306,7 @@ func (h *panelHandler) accountSubmit(r *web.Request) *web.Response {
 		err = adminauth.StartEmailChange(ctx, s, a, form.Current, form.Code, form.Email)
 		if err == nil {
 			_, target := h.accountPresentation(r)
-			return authRedirect(target + "#confirm-email")
+			return Redirect(target + "#confirm-email")
 		}
 	case "confirm_email":
 		err = adminauth.ConfirmEmailChange(ctx, s, a, form.Code)
@@ -317,7 +317,7 @@ func (h *panelHandler) accountSubmit(r *web.Request) *web.Response {
 		err = adminauth.BeginReauth(ctx, s, a, form.Current)
 		if err == nil {
 			_, target := h.accountPresentation(r)
-			return authRedirect(target)
+			return Redirect(target)
 		}
 	case "setup_factor":
 		if !s.MFAOn() {
@@ -330,7 +330,7 @@ func (h *panelHandler) accountSubmit(r *web.Request) *web.Response {
 			r.Session().Put(pendingKey, pendingFactor{
 				Account: a, ID: id, Mode: factorEnrollMode, Expires: date.Now(r).Add(adminauth.PendingLifetime).Unix(),
 			})
-			return authRedirect(h.authPath("factor"))
+			return Redirect(h.authPath("factor"))
 		}
 	case "disable_factor":
 		err = adminauth.DisableFactor(ctx, s, a, form.Current, form.Code)
@@ -341,29 +341,29 @@ func (h *panelHandler) accountSubmit(r *web.Request) *web.Response {
 		return h.accountFailure(r, a, err)
 	}
 	r.Session().Invalidate()
-	return authRedirect(h.config.LoginURL)
+	return Redirect(h.config.LoginURL)
 }
 
-func (h *panelHandler) accountFailure(r *web.Request, a adminauth.Account, err error) *web.Response {
+func (h *Handler) accountFailure(r *web.Request, a adminauth.Account, err error) *web.Response {
 	if adminauth.IsDenied(err) {
 		return h.renderAccount(r, a, "Check your details and try again.", http.StatusUnprocessableEntity)
 	}
 	return authFailure(r, err)
 }
 
-func (h *panelHandler) forgotPage(r *web.Request) *web.Response {
+func (h *Handler) forgotPage(r *web.Request) *web.Response {
 	return authPage(r, "Reset your password", map[string]any{
 		"Forgot": true, viewAction: h.authPath("forgot"), viewLogin: true,
 		viewManualCodeURL: h.authPath("reset") + "?manual=1",
 	}, http.StatusOK)
 }
 
-func (h *panelHandler) forgotSubmit(r *web.Request) *web.Response {
+func (h *Handler) forgotSubmit(r *web.Request) *web.Response {
 	var form securityForm
 	if err := r.BindInto(&form); err == nil {
 		a, err := adminauth.FindEmail(r.Context(), form.Email)
 		if err == nil {
-			err = adminauth.BeginReset(r.Context(), h.config.adminSecurity, a)
+			err = adminauth.BeginReset(r.Context(), h.config.Security, a)
 		}
 		if err != nil && !adminauth.IsDenied(err) {
 			r.Report(errors.New("flint password reset request was unavailable"))
@@ -376,19 +376,19 @@ func (h *panelHandler) forgotSubmit(r *web.Request) *web.Response {
 	}, http.StatusAccepted)
 }
 
-func (h *panelHandler) passwordResetFormPath(r *web.Request) string {
+func (h *Handler) passwordResetFormPath(r *web.Request) string {
 	if r.URL.Query().Get("manual") == "1" {
 		return h.authPath("reset") + "?manual=1"
 	}
 	return h.authPath("reset")
 }
 
-func (h *panelHandler) resetPage(r *web.Request) *web.Response {
+func (h *Handler) resetPage(r *web.Request) *web.Response {
 	action := h.passwordResetFormPath(r)
 	return h.renderReset(r, action, action == h.authPath("reset") && r.Session().Exists(resetTokenKey), "", http.StatusOK)
 }
 
-func (h *panelHandler) renderReset(r *web.Request, action string, hasToken bool, message string, status int) *web.Response {
+func (h *Handler) renderReset(r *web.Request, action string, hasToken bool, message string, status int) *web.Response {
 	props := map[string]any{
 		"Reset": true, viewAction: action, "HasResetToken": hasToken, viewLogin: true, viewMessage: message,
 	}
@@ -398,7 +398,7 @@ func (h *panelHandler) renderReset(r *web.Request, action string, hasToken bool,
 	return authPage(r, "Choose a new password", props, status)
 }
 
-func (h *panelHandler) resetSubmit(r *web.Request) *web.Response {
+func (h *Handler) resetSubmit(r *web.Request) *web.Response {
 	var form securityForm
 	if err := r.BindInto(&form); err != nil {
 		return authFailure(r, adminauth.ErrInvalid)
@@ -419,7 +419,7 @@ func (h *panelHandler) resetSubmit(r *web.Request) *web.Response {
 		}
 		return h.renderReset(r, h.authPath("reset"), true, message, http.StatusUnprocessableEntity)
 	}
-	err := adminauth.CompleteReset(r.Context(), h.config.adminSecurity, token, form.Password)
+	err := adminauth.CompleteReset(r.Context(), h.config.Security, token, form.Password)
 	if adminauth.IsDenied(err) {
 		r.Session().Forget(resetTokenKey)
 		return h.renderReset(r, action, false, "The reset code has expired or is incorrect.", http.StatusUnprocessableEntity)
@@ -428,11 +428,11 @@ func (h *panelHandler) resetSubmit(r *web.Request) *web.Response {
 		return authFailure(r, err)
 	}
 	r.Session().Invalidate()
-	return authRedirect(h.config.LoginURL)
+	return Redirect(h.config.LoginURL)
 }
 
-func (h *panelHandler) recoveryAvailable(r *web.Request) bool {
-	s := h.config.adminSecurity
+func (h *Handler) recoveryAvailable(r *web.Request) bool {
+	s := h.config.Security
 	if s.RecoveryToken == "" {
 		return false
 	}
@@ -440,7 +440,7 @@ func (h *panelHandler) recoveryAvailable(r *web.Request) bool {
 	return err == nil && !used
 }
 
-func (h *panelHandler) recoveryPage(r *web.Request) *web.Response {
+func (h *Handler) recoveryPage(r *web.Request) *web.Response {
 	if !h.recoveryAvailable(r) {
 		return web.Abort(http.StatusNotFound)
 	}
@@ -449,7 +449,7 @@ func (h *panelHandler) recoveryPage(r *web.Request) *web.Response {
 	}, http.StatusOK)
 }
 
-func (h *panelHandler) recoverySubmit(r *web.Request) *web.Response {
+func (h *Handler) recoverySubmit(r *web.Request) *web.Response {
 	var form securityForm
 	if err := r.BindInto(&form); err != nil {
 		return authFailure(r, adminauth.ErrInvalid)
@@ -458,7 +458,7 @@ func (h *panelHandler) recoverySubmit(r *web.Request) *web.Response {
 	if err != nil {
 		return authFailure(r, err)
 	}
-	digest, ok := adminauth.RecoveryProof(h.config.adminSecurity, a, form.Token)
+	digest, ok := adminauth.RecoveryProof(h.config.Security, a, form.Token)
 	if !ok {
 		return authFailure(r, adminauth.ErrInvalid)
 	}
@@ -475,7 +475,7 @@ func (h *panelHandler) recoverySubmit(r *web.Request) *web.Response {
 	}
 	p.Kind, p.Secret, p.RecoveryDigest = adminauth.FactorTOTP, adminauth.NewTOTP(), digest
 	r.Session().Put(pendingKey, p)
-	return authRedirect(h.authPath("factor"))
+	return Redirect(h.authPath("factor"))
 }
 
 const (
@@ -484,7 +484,7 @@ const (
 	viewLogin   = "Login"
 )
 
-func isAdminAuthRoute(path string) bool {
+func IsAdminAuthRoute(path string) bool {
 	switch path {
 	case "/login", "/logout", adminSetupPath, "/auth/factor", "/auth/account", "/auth/forgot", "/auth/reset",
 		"/auth/recover", "/auth/sso", ssoCallbackRoute:

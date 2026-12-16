@@ -1,4 +1,4 @@
-package flint
+package adminauth
 
 import (
 	"log/slog"
@@ -28,7 +28,7 @@ type invitationSettingsScreen struct {
 	Unavailable bool                `json:"unavailable"`
 }
 
-func (i *invitationPanel) resendCandidates(r *web.Request) ([]invitations.RecoveryCandidate, error) {
+func (i *InvitationPanel) resendCandidates(r *web.Request) ([]invitations.RecoveryCandidate, error) {
 	rows, err := i.service.ResendCandidates(r.Context())
 	if err != nil {
 		slog.WarnContext(r.Context(), "Flint invitation resend list unavailable")
@@ -36,11 +36,11 @@ func (i *invitationPanel) resendCandidates(r *web.Request) ([]invitations.Recove
 	return rows, err
 }
 
-func (i *invitationPanel) settingsPage(
+func (i *InvitationPanel) settingsPage(
 	r *web.Request, path, message string, rows []invitations.RecoveryCandidate, unavailable bool,
 ) *web.Response {
 	base := i.panel.config.BasePath
-	back, backLabel := settingsReturn(r)
+	back, backLabel := panelweb.SettingsReturn(r)
 	screen := invitationSettingsScreen{
 		Recovery: path == adminInvitationRecovery, Action: panelweb.URL(base, path),
 		Back: back, BackLabel: backLabel, Unavailable: unavailable,
@@ -58,26 +58,26 @@ func (i *invitationPanel) settingsPage(
 	}
 	items, _ := panelweb.RequestSettings(r)
 	return inertia.Render(invitationSettingsPage, inertia.Props{
-		"invitationSettings": screen, settingsItemsProp: items, "settingsFormActions": []string{screen.RowAction},
+		"invitationSettings": screen, panelweb.SettingsItemsProp: items, "settingsFormActions": []string{screen.RowAction},
 	}).
 		WithHeader("Cache-Control", "private, no-store").WithHeader("Referrer-Policy", "no-referrer")
 }
 
 func isInvitationInertia(r *web.Request) bool { return r.Header.Get("X-Inertia") == "true" }
 
-func (i *invitationPanel) settingsFeedback(r *web.Request, path, message string) *web.Response {
+func (i *InvitationPanel) settingsFeedback(r *web.Request, path, message string) *web.Response {
 	inertia.Flash(r, "invitationFeedback", message)
 	return web.Redirect(panelweb.URL(i.panel.config.BasePath, path)).WithStatus(http.StatusSeeOther)
 }
 
-func (i *invitationPanel) issueRejection(r *web.Request, message string, status int) *web.Response {
+func (i *InvitationPanel) issueRejection(r *web.Request, message string, status int) *web.Response {
 	if isInvitationInertia(r) {
-		return i.settingsFeedback(r, adminInvitationSettings, message)
+		return i.settingsFeedback(r, panelweb.InvitationSettings, message)
 	}
 	return web.Abort(status)
 }
 
-func (i *invitationPanel) recoveryRejection(r *web.Request, status int) *web.Response {
+func (i *InvitationPanel) recoveryRejection(r *web.Request, status int) *web.Response {
 	if isInvitationInertia(r) {
 		return i.settingsFeedback(r, adminInvitationRecovery, "This invitation is no longer available for recovery.")
 	}

@@ -1,4 +1,4 @@
-package flint
+package adminauth
 
 import (
 	"net/http"
@@ -20,7 +20,7 @@ func sameOriginFormRequest(r *web.Request) bool {
 	return r.Header.Get("Sec-Fetch-Site") == "same-origin"
 }
 
-func enhancedSignInRequired(r *web.Request) *web.Response {
+func EnhancedSignInRequired(r *web.Request) *web.Response {
 	if r.Header.Get(adminauth.SessionBindingHeader) == "" ||
 		r.Method == http.MethodGet || r.Method == http.MethodHead || r.Method == http.MethodOptions {
 		return nil
@@ -29,25 +29,25 @@ func enhancedSignInRequired(r *web.Request) *web.Response {
 		WithHeader(adminauth.CSRFRecoveryHeader, "session-changed")
 }
 
-func panelFormCSRF(r *web.Request, next web.Next) *web.Response {
+func PanelFormCSRF(r *web.Request, next web.Next) *web.Response {
 	response := adminauth.CSRF(r, next)
-	if r.Method == http.MethodGet && r.Session().Exists(guestAuthNoticeKey) &&
+	if r.Method == http.MethodGet && r.Session().Exists(GuestAuthNoticeKey) &&
 		response.Status >= http.StatusMultipleChoices && response.Status < http.StatusBadRequest {
 		// An expired account session can send this GET onward to sign-in.
-		r.Session().Keep(guestAuthNoticeKey)
+		r.Session().Keep(GuestAuthNoticeKey)
 	}
 	if !isStaleHTMLForm(r, response) || !sameOriginFormRequest(r) {
 		return response
 	}
 	var retry string
 	switch r.URL.Path {
-	case PanelURL(r, panelweb.ProfilePath):
-		retry = PanelURL(r, panelweb.ProfilePath)
-	case PanelURL(r, "/settings/brand"):
-		retry = PanelURL(r, panelweb.AppearancePath)
+	case panelweb.URL(panelweb.BasePath(r.Context()), panelweb.ProfilePath):
+		retry = panelweb.URL(panelweb.BasePath(r.Context()), panelweb.ProfilePath)
+	case panelweb.URL(panelweb.BasePath(r.Context()), "/settings/brand"):
+		retry = panelweb.URL(panelweb.BasePath(r.Context()), panelweb.AppearancePath)
 	default:
 		return response
 	}
-	r.Session().Flash(guestAuthNoticeKey, true)
-	return authRedirect(retry)
+	r.Session().Flash(GuestAuthNoticeKey, true)
+	return Redirect(retry)
 }

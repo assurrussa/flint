@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"net/url"
 
 	"go.laravel.com/auth"
 	"go.laravel.com/config"
@@ -18,6 +17,7 @@ import (
 	"github.com/assurrussa/flint/internal/exporting"
 	"github.com/assurrussa/flint/internal/featuregate"
 	accessmodule "github.com/assurrussa/flint/internal/modules/access"
+	modadminauth "github.com/assurrussa/flint/internal/modules/adminauth"
 	"github.com/assurrussa/flint/internal/panelregistry"
 	"github.com/assurrussa/flint/internal/panelstore"
 	"github.com/assurrussa/flint/internal/panelweb"
@@ -25,6 +25,7 @@ import (
 )
 
 type panelHandler struct {
+	admin      *modadminauth.Handler
 	panel      *Panel
 	config     panelConfig
 	version    string
@@ -34,24 +35,11 @@ type panelHandler struct {
 }
 
 func (h *panelHandler) register(router *routing.Router, _ *config.Config) {
+	h.admin = h.adminHandler()
 	group := router.Prefix(h.config.BasePath).Without(inertia.Middleware{}).Middleware(web.MiddlewareFunc(h.withTablePrefix))
 	panel := group.Middleware(web.MiddlewareFunc(h.requireAccessInitialization))
 	if h.config.independentAuth {
-		group = group.Middleware(web.MiddlewareFunc(privateAdminResponse), web.MiddlewareFunc(h.presentAdminAuth))
-		sessions := web.MiddlewareFunc(adminauth.Sessions)
-		csrf := web.MiddlewareFunc(adminauth.CSRF)
-		guestCSRF := web.MiddlewareFunc(h.guestAuthCSRF)
-		authGroup := group.Middleware(sessions, guestCSRF)
-		h.registerAdminSignIn(group.Middleware(web.MiddlewareFunc(h.requireAccessInitialization), sessions, guestCSRF))
-		h.registerAdminSecurity(authGroup)
-		h.registerAdminSSO(authGroup)
-		h.registerAdminSetup(authGroup)
-		if h.invitation != nil {
-			h.invitation.registerGuest(authGroup)
-		}
-		panel = group.Middleware(web.MiddlewareFunc(h.requireAccessInitialization), web.MiddlewareFunc(h.panelSessions),
-			web.MiddlewareFunc(panelFormCSRF))
-		group.Middleware(sessions, csrf).Post(panelweb.AdminLogoutPath, h.signOutAdmin).Name("flint.admin.logout")
+		panel = h.admin.RegisterRoutes(group, h.requireAccessInitialization, h.panelSessions)
 	}
 	panel = panel.Middleware(web.MiddlewareFunc(h.access))
 	panel.Inertia("/", h.registry.Root).Name(rootRouteName)
@@ -141,17 +129,17 @@ func (h *panelHandler) authorized(state *panelAccessState, next web.Next) (resul
 	}
 	if prepare := panelweb.RoutePreparation(route.Route); err == nil && prepare != nil {
 		var failure *web.Response
-		r, failure = prepare(r, h.returnTarget)
+		r, failure = prepare(r, h.admin.Target)
 		if failure != nil {
 			return failure
 		}
 	}
 	state.request = r
 	panelAuthorized := err == nil
-	if accesscheck.AllowsMutation(r.Context()) && h.firstReturn(r) && panelAuthorized {
+	if accesscheck.AllowsMutation(r.Context()) && h.admin.FirstReturn(r) && panelAuthorized {
 		defer func() {
 			if result.Status == http.StatusForbidden || result.Status == http.StatusNotFound {
-				result = authRedirect(h.url("/"))
+				result = modadminauth.Redirect(h.url("/"))
 			}
 		}()
 	}
@@ -256,7 +244,7 @@ func applyRouteMiddleware(r *web.Request, list []web.Middleware, final web.Next)
 
 func (h *panelHandler) signIn(r *web.Request) *web.Response {
 	if h.config.independentAuth {
-		if response := enhancedSignInRequired(r); response != nil {
+		if response := modadminauth.EnhancedSignInRequired(r); response != nil {
 			return response
 		}
 	}
@@ -266,17 +254,9 @@ func (h *panelHandler) signIn(r *web.Request) *web.Response {
 
 	loginURL := h.config.LoginURL
 	if h.config.independentAuth && adminauth.ForegroundNavigation(r) && h.registry.RoutesByName[r.Route().Name].Page != "" {
-		loginURL = h.loginReturningTo(r.URL.RequestURI())
+		loginURL = h.admin.LoginReturningTo(r.URL.RequestURI())
 	}
 	return inertia.Location(loginURL)
-}
-
-func (h *panelHandler) loginReturningTo(raw string) string {
-	login := h.config.LoginURL
-	if target := h.returnTarget(raw); target != "" && target != h.url("/") {
-		login += "?" + url.Values{"return_to": {target}}.Encode()
-	}
-	return login
 }
 
 func isPanelMutation(r *web.Request) bool {
@@ -348,9 +328,9 @@ func (h *panelHandler) renderPage(r *web.Request, next web.Next, authorized bool
 	r = panelweb.WithNoticeLocale(r, state.Locale)
 	r = panelweb.WithNoticeMessages(r, panelweb.StateData(state).LocaleMessages)
 	if authorized && accesscheck.AllowsMutation(r.Context()) && h.config.independentAuth &&
-		r.Method == http.MethodGet && r.Session().Exists(guestAuthNoticeKey) {
-		panelweb.FlashNotice(r, panelweb.Notice(r, "warning", guestAuthNotice))
-		r.Session().Forget(guestAuthNoticeKey)
+		r.Method == http.MethodGet && r.Session().Exists(modadminauth.GuestAuthNoticeKey) {
+		panelweb.FlashNotice(r, panelweb.Notice(r, "warning", modadminauth.GuestAuthNotice))
+		r.Session().Forget(modadminauth.GuestAuthNoticeKey)
 	}
 	return next(r)
 }
