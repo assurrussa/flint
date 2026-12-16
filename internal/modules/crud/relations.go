@@ -232,6 +232,10 @@ func (h relationHandler) gridDescriptor() resource.Descriptor {
 		d.Filters = slices.DeleteFunc(slices.Clone(d.Filters), func(f resource.Filter) bool { return f.Key == "deleted" })
 		d.SoftDelete = false
 	}
+	// Relation grids filter their own collection without the main list's defaults.
+	for i := range d.Filters {
+		d.Filters[i].DefaultChecked = false
+	}
 	d.Fields, d.Presentation, d.OverflowActions = fields, nil, nil
 	return d
 }
