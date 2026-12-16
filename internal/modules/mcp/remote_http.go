@@ -1,4 +1,4 @@
-package flint
+package mcp
 
 import (
 	"context"
@@ -35,7 +35,8 @@ const (
 	remotePage         = "Flint/Settings/MCPClients"
 )
 
-func (s *mcpService) remoteSettings(mod *Module) {
+func (s *Service) remoteSettings(mod *panelweb.Module) {
+	mod.Permissions = append(mod.Permissions, MCPUse, MCPRemote)
 	const title = "MCP clients"
 	titles := map[string]string{"ru": "Клиенты MCP"}
 	identity := func(r *web.Request) error {
@@ -44,22 +45,27 @@ func (s *mcpService) remoteSettings(mod *Module) {
 		}
 		return nil
 	}
-	mod.Settings = append(mod.Settings, Setting{
-		ID: remoteDestination, Group: SettingSecurity, Title: title, Titles: titles, Order: 66,
-		URL: s.panel.URL(remoteSettingsPath), Authorize: identity, SettingsPage: true,
+	mod.Settings = append(mod.Settings, panelweb.Setting{
+		ID: remoteDestination, Group: panelweb.SettingSecurity, Title: title, Titles: titles, Order: 66,
+		URL: s.host.URL(remoteSettingsPath), Authorize: identity, SettingsPage: true,
 	})
 	mod.Routes = append(mod.Routes,
-		(Route{Method: http.MethodGet, Path: remoteSettingsPath, Page: remotePage, Authorize: identity, Handler: s.showRemote}).
-			WithNavigation(Navigation{ID: remoteDestination, Parent: panelweb.SettingsID, Hidden: true, Title: title, Titles: titles}),
-		Route{
+		(panelweb.Route{
+			Method: http.MethodGet, Path: remoteSettingsPath, Page: remotePage,
+			Authorize: identity, Handler: s.showRemote,
+		}).
+			WithNavigation(panelweb.Navigation{
+				ID: remoteDestination, Parent: panelweb.SettingsID, Hidden: true, Title: title, Titles: titles,
+			}),
+		panelweb.Route{
 			Method: http.MethodPost, Path: remoteCodePath, Destination: remoteDestination,
 			Permission: MCPRemote, Authorize: identity, Handler: s.sendRemoteCode,
 		},
-		Route{
+		panelweb.Route{
 			Method: http.MethodPost, Path: remoteSettingsPath, Destination: remoteDestination,
 			Permission: MCPRemote, Authorize: identity, Handler: s.createRemote,
 		},
-		Route{
+		panelweb.Route{
 			Method: http.MethodPost, Path: remoteSettingsPath + "/{id}/revoke", Destination: remoteDestination,
 			Authorize: identity, Handler: s.revokeRemote,
 		},
@@ -106,13 +112,13 @@ type remoteScreen struct {
 	needsMFA, unavailable bool
 }
 
-func (s *mcpService) showRemote(r *web.Request) *web.Response {
+func (s *Service) showRemote(r *web.Request) *web.Response {
 	account, err := mcpAccountFor(r)
 	if err != nil {
-		return web.Abort(adminAdmissionStatus(err))
+		return web.Abort(panelweb.AdmissionStatus(err))
 	}
 	page := r.Page(25)
-	page.URL = &url.URL{Path: PanelURL(r, remoteSettingsPath)}
+	page.URL = &url.URL{Path: requestURL(r, remoteSettingsPath)}
 	rows, err := remoteGrants(r).WhereEq(mcpAccount, account.ID).
 		OrderByDesc("created_at").OrderByDesc("id").SimplePaginate[mcpRemoteRow](r, page)
 	if err != nil {
@@ -120,23 +126,23 @@ func (s *mcpService) showRemote(r *web.Request) *web.Response {
 	}
 	screen := remoteScreen{
 		Grants: make([]remoteGrantView, 0, len(rows.Items())), Clients: []remoteClientView{},
-		ResourceURL: s.remote.URL, IssueURL: PanelURL(r, remoteSettingsPath),
+		ResourceURL: s.remote.URL, IssueURL: requestURL(r, remoteSettingsPath),
 		PreviousURL: rows.PreviousPageURL(), NextURL: rows.NextPageURL(), PageSize: page.Size,
 	}
 	if err = s.remoteOptions(r, account, &screen); err != nil {
-		screen.Clients, screen.unavailable = []remoteClientView{}, !isPolicyDenial(err)
+		screen.Clients, screen.unavailable = []remoteClientView{}, !accesscheck.IsPolicyDenial(err)
 	}
 	for _, row := range rows.Items() {
 		screen.Grants = append(screen.Grants, s.grantView(r, row, account, &screen))
 	}
-	screen.Back, screen.BackLabel = settingsReturn(r)
+	screen.Back, screen.BackLabel = panelweb.SettingsReturn(r)
 	items, _ := panelweb.RequestSettings(r)
-	return inertia.Render(remotePage, inertia.Props{settingsItemsProp: items, "mcpClients": screen})
+	return inertia.Render(remotePage, inertia.Props{panelweb.SettingsItemsProp: items, "mcpClients": screen})
 }
 
-func (s *mcpService) remoteOptions(r *web.Request, account adminauth.Account, screen *remoteScreen) error {
+func (s *Service) remoteOptions(r *web.Request, account adminauth.Account, screen *remoteScreen) error {
 	actor := mcpActor(account.ID)
-	ctx, _, err := s.authorize(panelstore.OperationWriter(r.Context()), actor)
+	ctx, _, err := s.host.Authorize(panelstore.OperationWriter(r.Context()), actor)
 	if err != nil {
 		return err
 	}
@@ -151,7 +157,7 @@ func (s *mcpService) remoteOptions(r *web.Request, account adminauth.Account, sc
 	if err != nil {
 		return err
 	}
-	factor, err := accountFactorControls(r, s.security, account.ID)
+	factor, err := adminauth.FactorControls(r.Context(), s.security, account.ID)
 	if err != nil || factor.Locked {
 		return err
 	}
@@ -164,8 +170,8 @@ func (s *mcpService) remoteOptions(r *web.Request, account adminauth.Account, sc
 		if len(view.Resources) > 0 {
 			screen.Clients = append(screen.Clients, view)
 			for _, opt := range view.Resources {
-				if hasProposals(opt.MCPResource) {
-					screen.ProposalsURL = PanelURL(r, mcpProposalsPath)
+				if hasProposals(opt.Resource) {
+					screen.ProposalsURL = requestURL(r, mcpProposalsPath)
 				}
 			}
 		}
@@ -173,23 +179,23 @@ func (s *mcpService) remoteOptions(r *web.Request, account adminauth.Account, sc
 	screen.CanIssue = len(screen.Clients) > 0
 	if factor.CodeLabel != "" {
 		screen.needsMFA = true
-		screen.CodeLabel, screen.CodeLabels = mcpCodeLabels(r, factor.CodeLabel)
+		screen.CodeLabel, screen.CodeLabels = s.mcpCodeLabels(r, factor.CodeLabel)
 	}
 	if factor.SendCode {
-		screen.SendCodeURL = PanelURL(r, remoteCodePath)
+		screen.SendCodeURL = requestURL(r, remoteCodePath)
 	}
 	return nil
 }
 
 // Bind the displayed client and read projection to the current employee,
 // OAuth subject and partition. Keep the subject and partition out of props.
-func (s *mcpService) remoteOption(ctx context.Context, a adminauth.Account, client MCPRemoteClient,
+func (s *Service) remoteOption(ctx context.Context, a adminauth.Account, client RemoteClient,
 	binding, partition string,
 ) (remoteClientView, error) {
 	view := remoteClientView{ID: client.ID, Name: client.Name}
 	for _, key := range client.Read {
 		err := s.plans[key].Authorize(ctx)
-		if isPolicyDenial(err) || errors.Is(err, resource.ErrNotFound) {
+		if accesscheck.IsPolicyDenial(err) || errors.Is(err, resource.ErrNotFound) {
 			continue
 		}
 		if err != nil {
@@ -213,7 +219,7 @@ func (s *mcpService) remoteOption(ctx context.Context, a adminauth.Account, clie
 	return view, nil
 }
 
-func (s *mcpService) grantView(r *web.Request, row mcpRemoteRow, a adminauth.Account, screen *remoteScreen) remoteGrantView {
+func (s *Service) grantView(r *web.Request, row mcpRemoteRow, a adminauth.Account, screen *remoteScreen) remoteGrantView {
 	out := remoteGrantView{
 		ID: row.ID, ClientID: row.ClientID, Name: row.Name, Resources: []string{},
 		CreatedAt: time.Unix(row.CreatedAt, 0).UTC(), ExpiresAt: time.Unix(row.ExpiresAt, 0).UTC(),
@@ -233,7 +239,7 @@ func (s *mcpService) grantView(r *web.Request, row mcpRemoteRow, a adminauth.Acc
 	case row.ExpiresAt <= date.Now(r).Unix():
 		out.Status = "expired"
 	default:
-		out.RevokeURL = PanelURL(r, remoteSettingsPath+"/"+row.ID+"/revoke")
+		out.RevokeURL = requestURL(r, remoteSettingsPath+"/"+row.ID+"/revoke")
 		switch {
 		case invalid || row.SecurityVersion != a.SecurityVersion:
 			out.Status = "invalid"
@@ -266,7 +272,7 @@ func (screen *remoteScreen) status(row mcpRemoteRow, grant mcpGrant, key string)
 		}
 		var effective []string
 		for _, spec := range client.Resources {
-			if _, ok := grant.effective(spec.MCPResource); ok {
+			if _, ok := grant.effective(spec.Resource); ok {
 				effective = append(effective, spec.Key)
 			}
 		}
@@ -277,7 +283,7 @@ func (screen *remoteScreen) status(row mcpRemoteRow, grant mcpGrant, key string)
 	return mcpSuspended, nil
 }
 
-func (out *remoteGrantView) operations(specs []MCPResource) {
+func (out *remoteGrantView) operations(specs []Resource) {
 	out.ProposeCreate = make(map[string][]string)
 	out.ProposeUpdate = make(map[string][]string)
 	for _, spec := range specs {
@@ -290,8 +296,8 @@ func (out *remoteGrantView) operations(specs []MCPResource) {
 	}
 }
 
-func (s *mcpService) grantedOperations(screen *remoteScreen, id string, grant mcpGrant, reads []string) []MCPResource {
-	var specs []MCPResource
+func (s *Service) grantedOperations(screen *remoteScreen, id string, grant mcpGrant, reads []string) []Resource {
+	var specs []Resource
 	for _, client := range screen.Clients {
 		if client.ID != id {
 			continue
@@ -301,7 +307,7 @@ func (s *mcpService) grantedOperations(screen *remoteScreen, id string, grant mc
 				continue
 			}
 			issued := grant.issued(option.Key)
-			spec := MCPResource{Key: option.Key, ProposeUpdate: intersectFields(option.ProposeUpdate, issued.ProposeUpdate)}
+			spec := Resource{Key: option.Key, ProposeUpdate: intersectFields(option.ProposeUpdate, issued.ProposeUpdate)}
 			if len(option.ProposeCreate) > 0 && slices.Equal(option.ProposeCreate, issued.ProposeCreate) &&
 				grant.CreateContracts[option.Key] == s.createContract(option.Key) &&
 				!slices.ContainsFunc(option.CreateRequires, func(key string) bool { return !slices.Contains(reads, key) }) {
@@ -313,7 +319,7 @@ func (s *mcpService) grantedOperations(screen *remoteScreen, id string, grant mc
 	return specs
 }
 
-func (s *mcpService) createRemote(r *web.Request) *web.Response {
+func (s *Service) createRemote(r *web.Request) *web.Response {
 	a, failure := mcpRequest(r)
 	if failure != nil {
 		return failure
@@ -334,11 +340,11 @@ func (s *mcpService) createRemote(r *web.Request) *web.Response {
 		return mcpError(r, err)
 	}
 	return web.JSON(map[string]any{
-		"grant": s.grantView(r, row, a, nil), "replacedId": replaced, "nextUrl": PanelURL(r, remoteSettingsPath) + "?page=2",
+		"grant": s.grantView(r, row, a, nil), "replacedId": replaced, "nextUrl": requestURL(r, remoteSettingsPath) + "?page=2",
 	}).WithHeader("Cache-Control", "private, no-store")
 }
 
-func (s *mcpService) revokeRemote(r *web.Request) *web.Response {
+func (s *Service) revokeRemote(r *web.Request) *web.Response {
 	a, failure := mcpRequest(r)
 	if failure != nil {
 		return failure

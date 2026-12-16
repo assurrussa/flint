@@ -1,4 +1,4 @@
-package flint
+package mcp
 
 import (
 	"context"
@@ -72,7 +72,7 @@ func proposalSourceMigration() db.Migration {
 
 // Only build subqueries for installed transports. Filter before counting or
 // paginating so retired grants cannot crowd out live proposals.
-func (s *mcpService) activeProposalRows(ctx context.Context, accountID, version int64) *db.Query {
+func (s *Service) activeProposalRows(ctx context.Context, accountID, version int64) *db.Query {
 	table := panelstore.Table(ctx, proposalTable)
 	now := date.Now(ctx).Unix()
 	live := func(source, column string) *db.Query {

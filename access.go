@@ -741,9 +741,6 @@ func (p *Panel) compileAccess(ops *panelOperations, registry *registry) error {
 
 func collectAccessPermissions(ops *panelOperations, registry *registry, cfg *AccessConfig) map[string]bool {
 	keys := map[string]bool{AccessManage: true}
-	if ops.mcp != nil && ops.mcp.remote != nil {
-		keys[MCPUse], keys[MCPRemote] = true, true
-	}
 	if ops.auditLog {
 		keys[AuditView] = true
 	}

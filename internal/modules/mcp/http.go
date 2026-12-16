@@ -1,4 +1,4 @@
-package flint
+package mcp
 
 import (
 	"context"
@@ -17,8 +17,10 @@ import (
 
 	"github.com/assurrussa/flint/internal/accesscheck"
 	"github.com/assurrussa/flint/internal/adminauth"
+	"github.com/assurrussa/flint/internal/panel"
 	"github.com/assurrussa/flint/internal/panelstore"
 	"github.com/assurrussa/flint/internal/panelweb"
+	"github.com/assurrussa/flint/internal/rbac"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -32,6 +34,10 @@ const (
 	mcpPage        = "Flint/Settings/MCPKeys"
 )
 
+func requestURL(r *web.Request, path string) string {
+	return panelweb.URL(panelweb.BasePath(r.Context()), path)
+}
+
 func mcpSettingsIdentity(r *web.Request) error {
 	if !accesscheck.AllowsMutation(r.Context()) {
 		return resource.ErrForbidden
@@ -39,17 +45,19 @@ func mcpSettingsIdentity(r *web.Request) error {
 	return nil
 }
 
-func (s *mcpService) settings(mod Module) Module {
+func (s *Service) settings(mod panelweb.Module) panelweb.Module {
 	identity := mcpSettingsIdentity
 	const title = "MCP keys"
 	titles := map[string]string{"ru": "Ключи MCP"}
-	mod.Settings = []Setting{{
-		ID: mcpDestination, Group: SettingSecurity, Title: title, Titles: titles, Order: 65,
-		URL: s.panel.URL(mcpSettings), Authorize: identity, SettingsPage: true,
+	mod.Settings = []panelweb.Setting{{
+		ID: mcpDestination, Group: panelweb.SettingSecurity, Title: title, Titles: titles, Order: 65,
+		URL: s.host.URL(mcpSettings), Authorize: identity, SettingsPage: true,
 	}}
-	mod.Routes = []Route{
-		(Route{Method: http.MethodGet, Path: mcpSettings, Page: mcpPage, Authorize: identity, Handler: s.show}).
-			WithNavigation(Navigation{ID: mcpDestination, Parent: panelweb.SettingsID, Hidden: true, Title: title, Titles: titles}),
+	mod.Routes = []panelweb.Route{
+		(panelweb.Route{Method: http.MethodGet, Path: mcpSettings, Page: mcpPage, Authorize: identity, Handler: s.show}).
+			WithNavigation(panelweb.Navigation{
+				ID: mcpDestination, Parent: panelweb.SettingsID, Hidden: true, Title: title, Titles: titles,
+			}),
 		{
 			Method: http.MethodPost, Path: mcpCode,
 			Destination: mcpDestination, Permission: MCPUse, Authorize: identity, Handler: s.sendCode,
@@ -79,7 +87,7 @@ type mcpKeyView struct {
 }
 
 type mcpOption struct {
-	MCPResource
+	Resource
 	CreateRequires []string `json:"createRequires,omitempty"`
 }
 
@@ -119,7 +127,7 @@ func (screen *mcpScreen) keyStatus(grant mcpGrant, verifiedMFA bool) string {
 		return mcpUnavailable
 	}
 	for _, current := range screen.Resources {
-		if _, ok := grant.effective(current.MCPResource); ok {
+		if _, ok := grant.effective(current.Resource); ok {
 			return mcpActive
 		}
 	}
@@ -160,7 +168,7 @@ func (key mcpKey) view(r *web.Request, account adminauth.Account, screen *mcpScr
 		out.Status = "invalid"
 	default:
 		out.Status = screen.keyStatus(grant, key.VerifiedMFA)
-		out.RevokeURL = PanelURL(r, mcpSettings+"/"+key.ID+"/revoke")
+		out.RevokeURL = requestURL(r, mcpSettings+"/"+key.ID+"/revoke")
 	}
 	return out
 }
@@ -168,7 +176,7 @@ func (key mcpKey) view(r *web.Request, account adminauth.Account, screen *mcpScr
 // Routes have already authenticated the independent session, including SSO.
 // Keep the session's exact security version when taking a fresh writer read.
 func mcpAccountFor(r *web.Request) (adminauth.Account, error) {
-	actor, err := verifiedPrincipal(r.Context())
+	actor, err := panel.VerifiedPrincipal(r.Context())
 	if err != nil || !accesscheck.AllowsMutation(r.Context()) {
 		return adminauth.Account{}, resource.ErrForbidden
 	}
@@ -180,20 +188,20 @@ func mcpAccountFor(r *web.Request) (adminauth.Account, error) {
 	if err != nil {
 		return adminauth.Account{}, err
 	}
-	version, ok := r.Session().Value[int64](adminVersionKey)
+	version, ok := r.Session().Value[int64](adminauth.SessionVersionKey)
 	if !ok || version != account.SecurityVersion {
 		return adminauth.Account{}, resource.ErrForbidden
 	}
 	return account, nil
 }
 
-func (s *mcpService) show(r *web.Request) *web.Response {
+func (s *Service) show(r *web.Request) *web.Response {
 	account, err := mcpAccountFor(r)
 	if err != nil {
-		return web.Abort(adminAdmissionStatus(err))
+		return web.Abort(panelweb.AdmissionStatus(err))
 	}
 	page := r.Page(25)
-	page.URL = &url.URL{Path: PanelURL(r, mcpSettings)}
+	page.URL = &url.URL{Path: requestURL(r, mcpSettings)}
 	rows, err := mcpKeys(r).WhereEq(mcpAccount, account.ID).
 		Select("id", "name", "security_version", "verified_mfa", "grant_json", "created_at", "expires_at", mcpRevoked).
 		OrderByDesc("created_at").OrderByDesc("id").SimplePaginate[mcpKey](r, page)
@@ -201,7 +209,7 @@ func (s *mcpService) show(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 	screen := mcpScreen{
-		Keys: make([]mcpKeyView, 0, len(rows.Items())), Resources: []mcpOption{}, IssueURL: PanelURL(r, mcpSettings),
+		Keys: make([]mcpKeyView, 0, len(rows.Items())), Resources: []mcpOption{}, IssueURL: requestURL(r, mcpSettings),
 		PreviousURL: rows.PreviousPageURL(), NextURL: rows.NextPageURL(), PageSize: page.Size,
 	}
 	// A failing resource policy must never block access to personal revocation.
@@ -214,21 +222,21 @@ func (s *mcpService) show(r *web.Request) *web.Response {
 	for _, key := range rows.Items() {
 		screen.Keys = append(screen.Keys, key.view(r, account, &screen))
 	}
-	screen.Back, screen.BackLabel = settingsReturn(r)
+	screen.Back, screen.BackLabel = panelweb.SettingsReturn(r)
 	items, _ := panelweb.RequestSettings(r)
-	return inertia.Render(mcpPage, inertia.Props{settingsItemsProp: items, "mcpKeys": screen})
+	return inertia.Render(mcpPage, inertia.Props{panelweb.SettingsItemsProp: items, "mcpKeys": screen})
 }
 
-func (s *mcpService) issuanceOptions(r *web.Request, account adminauth.Account, screen *mcpScreen) error {
+func (s *Service) issuanceOptions(r *web.Request, account adminauth.Account, screen *mcpScreen) error {
 	actor := (mcpKey{AccountID: account.ID}).actor()
-	ctx, _, err := s.authorize(panelstore.OperationWriter(r.Context()), actor)
-	if isPolicyDenial(err) {
+	ctx, _, err := s.host.Authorize(panelstore.OperationWriter(r.Context()), actor)
+	if accesscheck.IsPolicyDenial(err) {
 		return nil
 	}
 	if err != nil {
 		return err
 	}
-	factor, err := accountFactorControls(r, s.security, account.ID)
+	factor, err := adminauth.FactorControls(r.Context(), s.security, account.ID)
 	if err != nil || factor.Locked {
 		return err
 	}
@@ -238,25 +246,25 @@ func (s *mcpService) issuanceOptions(r *web.Request, account adminauth.Account, 
 	}
 	for _, spec := range s.localSpecs {
 		err = s.plans[spec.Key].Authorize(ctx)
-		if isPolicyDenial(err) || errors.Is(err, resource.ErrNotFound) {
+		if accesscheck.IsPolicyDenial(err) || errors.Is(err, resource.ErrNotFound) {
 			continue
 		}
 		if err != nil {
 			return err
 		}
 		option := s.proposalOption(ctx, spec)
-		if hasProposals(option.MCPResource) {
-			screen.ProposalsURL = PanelURL(r, mcpProposalsPath)
+		if hasProposals(option.Resource) {
+			screen.ProposalsURL = requestURL(r, mcpProposalsPath)
 		}
 		screen.Resources = append(screen.Resources, option)
 	}
 	screen.CanIssue = len(screen.Resources) > 0
 	if factor.CodeLabel != "" {
 		screen.needsMFA = true
-		screen.CodeLabel, screen.CodeLabels = mcpCodeLabels(r, factor.CodeLabel)
+		screen.CodeLabel, screen.CodeLabels = s.mcpCodeLabels(r, factor.CodeLabel)
 	}
 	if factor.SendCode {
-		screen.SendCodeURL = PanelURL(r, mcpCode)
+		screen.SendCodeURL = requestURL(r, mcpCode)
 	}
 	return nil
 }
@@ -273,16 +281,16 @@ func mcpRequest(r *web.Request) (adminauth.Account, *web.Response) {
 	return account, nil
 }
 
-func (s *mcpService) issuanceContext(r *web.Request, a adminauth.Account) (context.Context, uint64, error) {
+func (s *Service) issuanceContext(r *web.Request, a adminauth.Account) (context.Context, uint64, error) {
 	actor := (mcpKey{AccountID: a.ID}).actor()
 	key := "flint:mcp:issue:" + panelstore.Table(r, mcpTable) + ":" + actor.Subject
 	if _, err := rate.Attempt(r, key, rate.PerMinute(8)); err != nil {
 		return nil, 0, err
 	}
-	return s.authorize(panelstore.OperationWriter(r.Context()), actor)
+	return s.host.Authorize(panelstore.OperationWriter(r.Context()), actor)
 }
 
-func (s *mcpService) create(r *web.Request) *web.Response {
+func (s *Service) create(r *web.Request) *web.Response {
 	a, failure := mcpRequest(r)
 	if failure != nil {
 		return failure
@@ -302,19 +310,19 @@ func (s *mcpService) create(r *web.Request) *web.Response {
 	// The new item can displace the last key on page one. Supply a location
 	// for that item without counting or reloading the user's key history.
 	return web.JSON(map[string]any{
-		"token": token, "key": key.view(r, a, nil), "nextUrl": PanelURL(r, mcpSettings) + "?page=2",
+		"token": token, "key": key.view(r, a, nil), "nextUrl": requestURL(r, mcpSettings) + "?page=2",
 	}).WithHeader("Cache-Control", "private, no-store")
 }
 
-func (s *mcpService) sendCode(r *web.Request) *web.Response {
+func (s *Service) sendCode(r *web.Request) *web.Response {
 	return s.sendMCPCode(r, false)
 }
 
-func (s *mcpService) sendRemoteCode(r *web.Request) *web.Response {
+func (s *Service) sendRemoteCode(r *web.Request) *web.Response {
 	return s.sendMCPCode(r, true)
 }
 
-func (s *mcpService) sendMCPCode(r *web.Request, remote bool) *web.Response {
+func (s *Service) sendMCPCode(r *web.Request, remote bool) *web.Response {
 	a, failure := mcpRequest(r)
 	if failure != nil {
 		return failure
@@ -338,7 +346,7 @@ func (s *mcpService) sendMCPCode(r *web.Request, remote bool) *web.Response {
 	return web.JSON(map[string]bool{"ok": true})
 }
 
-func (s *mcpService) revoke(r *web.Request) *web.Response {
+func (s *Service) revoke(r *web.Request) *web.Response {
 	a, failure := mcpRequest(r)
 	if failure != nil {
 		return failure
@@ -354,8 +362,9 @@ func (s *mcpService) revoke(r *web.Request) *web.Response {
 
 // Keep the localized string for existing bundles. New clients can switch
 // language without reloading a credential form or a one-time key.
-func mcpCodeLabels(r *web.Request, label string) (string, map[string]string) {
-	return authText(panelweb.NoticeLocale(r), label), map[string]string{"en": label, "ru": authText("ru", label)}
+func (s *Service) mcpCodeLabels(r *web.Request, label string) (string, map[string]string) {
+	return s.host.TranslateAuthText(panelweb.NoticeLocale(r), label),
+		map[string]string{"en": label, "ru": s.host.TranslateAuthText("ru", label)}
 }
 
 func mcpError(r *web.Request, err error) *web.Response {
@@ -365,9 +374,9 @@ func mcpError(r *web.Request, err error) *web.Response {
 		return panelweb.ResponseError(r, http.StatusTooManyRequests, "Too many attempts. Try again later.")
 	case errors.Is(err, resource.ErrNotFound):
 		return web.Abort(http.StatusNotFound)
-	case errors.Is(err, resource.ErrForbidden), errors.Is(err, ErrAccessDenied):
+	case errors.Is(err, resource.ErrForbidden), errors.Is(err, rbac.ErrDenied):
 		return web.Abort(http.StatusForbidden)
-	case errors.Is(err, ErrAccessConflict):
+	case errors.Is(err, rbac.ErrConflict):
 		return panelweb.ResponseError(r, http.StatusConflict, "Access has changed. Reload the page.")
 	case adminauth.IsDenied(err), errors.Is(err, resource.ErrInvalidQuery):
 		return panelweb.ResponseError(r, http.StatusUnprocessableEntity, "Check your details and try again.")

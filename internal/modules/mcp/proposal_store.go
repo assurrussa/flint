@@ -1,4 +1,4 @@
-package flint
+package mcp
 
 import (
 	"context"
@@ -241,7 +241,7 @@ func (call *mcpCall) checkLocked(ctx context.Context) error {
 	if err := call.checkSource(ctx); err != nil {
 		return err
 	}
-	if err := call.service.panel.directHostPolicy(ctx, mcpActor(call.source().account)); err != nil {
+	if err := call.service.host.DirectHostPolicy(ctx, mcpActor(call.source().account)); err != nil {
 		return err
 	}
 	if err := call.service.proposalPermission(ctx); err != nil {
