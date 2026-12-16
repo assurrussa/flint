@@ -162,7 +162,7 @@ func demoAttachmentScope(
 }
 
 func activeDemoAttachments(query *model.Builder[models.DemoMessageAttachment]) *model.Builder[models.DemoMessageAttachment] {
-	return query.WhereHas(attachmentPostField, activeDemoPosts)
+	return query.HasWhere(attachmentPostField, activeDemoPosts)
 }
 
 func activeDemoPosts(query *model.Builder[models.DemoMessage]) *model.Builder[models.DemoMessage] {

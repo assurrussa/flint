@@ -244,7 +244,7 @@ func (m *manager[T, R]) attachRows(ctx context.Context, parent *T, ids []string)
 			return err
 		}
 	}
-	if err := model.Attach(ctx, parent, m.Key(), rows...); err != nil {
+	if err := model.AttachTo(ctx, parent, m.Key(), rows...); err != nil {
 		if db.IsUniqueViolation(err) {
 			return &resource.ValidationError{Fields: map[string]string{"ids": "A selected record is already linked."}}
 		}
@@ -286,7 +286,7 @@ func (m *manager[T, R]) Detach(ctx context.Context, parentID, id string) error {
 		if err := m.spec.detach(writeAuthorityContext(tx), *parent, *row); err != nil {
 			return err
 		}
-		n, err := model.Detach(tx, parent, m.Key(), *row)
+		n, err := model.DetachFrom(tx, parent, m.Key(), *row)
 		if err != nil {
 			return err
 		}

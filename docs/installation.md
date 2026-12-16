@@ -19,7 +19,7 @@ account, follow [Run the starter](../examples/starter/README.md#run-the-example)
 
 ## Add Flint to your Laravel Go app
 
-This checkout uses Go 1.27.5 and Laravel Go 0.3.0. Use the
+This checkout uses Go 1.27.5 and Laravel Go 0.4.0. Use the
 [Laravel Go installation guide](https://laravel.com/go/docs/installation) if
 you do not already have an application. While following the guide for the
 current development branch, install Flint from that branch:
