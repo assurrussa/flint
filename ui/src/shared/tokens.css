@@ -1,3 +1,6 @@
+@layer datagrid, flint.tokens, flint.base, flint.layout, flint.components, flint.utilities;
+
+@layer flint.tokens {
 :where(:root, [data-palette]) {
   color-scheme: light dark;
   --flint-dialog-radius: 14px;
@@ -199,4 +202,5 @@
   --flint-accent-light: #353535;
   --flint-accent-dark: #d8d8d8;
   --flint-palette-fill: linear-gradient(#444, #444);
+}
 }

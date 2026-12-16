@@ -1,3 +1,3 @@
-import { mountFlint } from './index.ts'
+import { mountFlint } from './mount.ts'
 
 void mountFlint()

@@ -1,3 +1,4 @@
+@layer flint.components {
 .flint-photo-crop {
   box-sizing: border-box;
   inline-size: min(46rem, calc(100% - 1.5rem));
@@ -62,3 +63,4 @@
 .flint-photo-crop p { margin: .4rem 0; color: var(--flint-muted); font-size: .8rem; }
 .flint-photo-crop [hidden], .flint-photo-crop p:empty { display: none; }
 .flint-photo-crop footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; margin-block-start: .75rem; }
+}

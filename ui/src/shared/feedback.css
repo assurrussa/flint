@@ -1,3 +1,4 @@
+@layer flint.components {
 .flint-confirm {
   background: var(--flint-surface);
   border: 1px solid var(--flint-border);
@@ -129,4 +130,5 @@
 @media (prefers-reduced-motion: reduce) {
   .flint-request-progress::before, .flint-notification-time::before { animation: none; }
   .flint-notification-time::before { transform: scaleX(.7); }
+}
 }

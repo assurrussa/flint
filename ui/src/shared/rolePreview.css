@@ -1,3 +1,4 @@
+@layer flint.components {
 .flint-role-mount { display: contents; }
 .flint-role-dialog {
   width: min(480px, calc(100% - 32px));
@@ -35,4 +36,5 @@
   display: flex; align-items: center; justify-content: space-between; gap: .75rem;
   flex-wrap: wrap; margin-bottom: .9rem; padding: .65rem .8rem; overflow-wrap: anywhere;
   border: 1px solid var(--flint-accent); border-radius: 10px; background: var(--flint-hover);
+}
 }

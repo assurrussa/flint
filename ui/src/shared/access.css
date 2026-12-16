@@ -1,3 +1,4 @@
+@layer flint.components {
 .flint-main:has(> .flint-access) > p:not(.flint-alert) { color: var(--flint-page-ink); }
 .flint-access {
   display: grid;
@@ -160,4 +161,5 @@
   color: var(--flint-warning);
   font-size: .8rem;
   font-weight: 650;
+}
 }

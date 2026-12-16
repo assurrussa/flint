@@ -1,3 +1,4 @@
+@layer flint.components {
 .flint-heading:has(> .flint-list-title-hint) { flex-wrap: wrap; gap: .35rem 1rem; }
 .flint-heading-actions { align-items: center; display: flex; flex-wrap: wrap; gap: .5rem; }
 .flint-form-shell { align-items: start; display: grid; gap: 1rem; grid-template-columns: minmax(0, 1fr) minmax(16rem, 22rem); }
@@ -411,3 +412,4 @@
 .flint-export-selection p[data-error] { color: var(--flint-danger); }
 .flint-export-dialog { width: 30rem; }
 .flint-export-dialog .datagrid-column-list li { grid-template-columns: minmax(0, 1fr) auto; }
+}

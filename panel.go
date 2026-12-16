@@ -416,6 +416,7 @@ func (h *panelHandler) renderPage(r *web.Request, next web.Next, authorized bool
 	}
 	r = panelweb.WithNavigationBack(r, panelweb.StateData(state).Back)
 	r = panelweb.WithNoticeLocale(r, state.Locale)
+	r = panelweb.WithNoticeMessages(r, panelweb.StateData(state).LocaleMessages)
 	if authorized && accesscheck.AllowsMutation(r.Context()) && h.config.independentAuth &&
 		r.Method == http.MethodGet && r.Session().Exists(guestAuthNoticeKey) {
 		panelweb.FlashNotice(r, panelweb.Notice(r, "warning", guestAuthNotice))
@@ -442,7 +443,9 @@ func (h *panelHandler) state(r *web.Request, authorized bool) (*PanelState, erro
 	}
 	state.Props["locale"] = state.Locale
 	state.Props["localeRevision"] = state.LocaleRevision
-	state.Props["feedbackMessages"] = panelweb.FeedbackMessagesProp(state.Locale, state.LocaleRevision)
+	state.Props["feedbackMessages"] = panelweb.FeedbackMessagesPropWith(
+		state.Locale, state.LocaleRevision, runtime.LocaleMessages,
+	)
 	state.Props["nativeForms"] = accesscheck.AllowsMutation(r.Context()) && panelweb.SupportsInertiaForms(r)
 	state.Props["appearance"] = runtime.Appearance
 	viteTags, err := h.viteDevTags(r.Context())

@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useSyncExternalStore, useState } fr
 import { currentAppearance, modes, nextMode } from '../shared/appearance.ts'
 import type { ShellProps, SlotProps } from '../shared/contracts.ts'
 import { modeIcons } from '../shared/icons.ts'
-import { currentLocale, localized, translate, type Language } from '../shared/locale.ts'
+import { currentLocale, localized, translate } from '../shared/locale.ts'
 import { closeDisclosure, groupedNavigation, handleDisclosure, initials, type SidebarLink } from '../shared/navigation.ts'
 import { operationSummary, watchOperationCenter, type OperationCenter } from '../shared/operations.ts'
 import '../shared/operations.css'
@@ -45,29 +45,29 @@ export function NotificationBellSlot({ notificationCenter }: SlotProps) {
   return <NotificationBell center={notificationCenter} />
 }
 
-const languageOptions = { en: 'English', ru: 'Русский' } as const
-
-export function LocaleControl({ localeUrl }: ShellProps) {
-  const { language, saving, error, t } = useLocale()
+export function LocaleControl({ localeUrl, locales }: ShellProps) {
+  const { language, saving, error, locales: activeLocales, t } = useLocale()
   const details = useRef<HTMLDetailsElement>(null)
   useEffect(() => {
     if (details.current) return handleDisclosure(details.current)
   }, [localeUrl])
   if (!localeUrl) return null
+  const options = locales?.length ? locales : activeLocales
+  const current = options.find(option => option.code === language)
   return (
     <div className="flint-header-control">
       <details ref={details} className="flint-locale" aria-busy={saving}>
         <summary title={t('Language')}>
-          <Icon name="language" /><span className="flint-sr-only">{t('Language')} </span><span>{language.toUpperCase()}</span>
+          <Icon name="language" /><span className="flint-sr-only">{t('Language')} </span><span>{current?.shortLabel ?? language.toUpperCase()}</span>
         </summary>
         <div className="flint-header-menu flint-locale-menu">
-          {(Object.keys(languageOptions) as Language[]).map(option => (
-            <button key={option} type="button" lang={option} disabled={saving} aria-pressed={language === option}
+          {options.map(option => (
+            <button key={option.code} type="button" lang={option.code} disabled={saving} aria-pressed={language === option.code}
                     onClick={() => {
                       closeDisclosure(details.current)
-                      void currentLocale.save(localeUrl, option)
+                      void currentLocale.save(localeUrl, option.code)
                     }}>
-              {languageOptions[option]}{language === option && <Icon name="check" />}
+              {option.label}{language === option.code && <Icon name="check" />}
             </button>
           ))}
         </div>

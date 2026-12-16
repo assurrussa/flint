@@ -4,32 +4,32 @@ import { fileURLToPath } from 'node:url'
 import { normalizePath } from 'vite'
 
 const pages = {
-  'Flint/AuditLog': 'AuditLogPage',
-  'Flint/Access': 'AccessPage',
-  'Flint/Access/Administrators': 'AdministratorsPage',
-  'Flint/Access/AdministratorGrid': 'AdministratorGridPage',
-  'Flint/Root': 'RootPage',
-  'Flint/Error': 'ErrorPage',
-  'Flint/Guest': 'GuestPage',
-  'Flint/Info': 'InfoPage',
-  'Flint/Dashboard': 'DashboardPage',
-  'Flint/UIGallery': 'GalleryPage',
-  'Flint/Monitor/QueueJobs': 'MonitorPage',
-  'Flint/Monitor/Queues': 'MonitorPage',
-  'Flint/Operations': 'OperationsPage',
-  'Flint/Notifications': 'NotificationsPage',
-  'Flint/Monitor/Workflows': 'MonitorPage',
-  'Flint/Resources/Form': 'FormPage',
-  'Flint/Resources/Index': 'IndexPage',
-  'Flint/Settings/Appearance': 'AppearancePage',
-  'Flint/Settings/Index': 'SettingsPage',
-  'Flint/Settings/AdminInvitations': 'InvitationSettingsPage',
-  'Flint/Settings/MCPClients': 'MCPClientsPage',
-  'Flint/Settings/MCPKeys': 'MCPKeysPage',
-  'Flint/MCP/Proposals': 'MCPProposalsPage',
-  'Flint/Settings/Notifications': 'NotificationPreferencesPage',
-  'Flint/Settings/Profile': 'ProfilePage',
-  'Flint/Settings/Security': 'SecurityPage',
+  'Flint/AuditLog': { react: ['AuditLogPage.tsx', 'AuditLogPage'], vue: ['AuditLogPage.vue', 'default'] },
+  'Flint/Access': { react: ['AccessPage.tsx', 'AccessPage'], vue: ['AccessPage.vue', 'default'] },
+  'Flint/Access/Administrators': { react: ['AdministratorsPage.tsx', 'AdministratorsPage'], vue: ['AdministratorsPage.vue', 'default'] },
+  'Flint/Access/AdministratorGrid': { react: ['IndexPage.tsx', 'IndexPage'], vue: ['IndexPage.vue', 'default'] },
+  'Flint/Root': { react: ['Shell.tsx', 'RootPage'], vue: ['RootPage.vue', 'default'] },
+  'Flint/Error': { react: ['Shell.tsx', 'ErrorPage'], vue: ['ErrorPage.vue', 'default'] },
+  'Flint/Guest': { react: ['GuestPage.tsx', 'GuestPage'], vue: ['GuestPage.vue', 'default'] },
+  'Flint/Info': { react: ['InfoPage.tsx', 'InfoPage'], vue: ['InfoPage.vue', 'default'] },
+  'Flint/Dashboard': { react: ['DashboardPage.tsx', 'DashboardPage'], vue: ['DashboardPage.vue', 'default'] },
+  'Flint/UIGallery': { react: ['GalleryPage.tsx', 'GalleryPage'], vue: ['GalleryPage.vue', 'default'] },
+  'Flint/Monitor/QueueJobs': { react: ['MonitorPage.tsx', 'MonitorPage'], vue: ['MonitorPage.vue', 'default'] },
+  'Flint/Monitor/Queues': { react: ['MonitorPage.tsx', 'MonitorPage'], vue: ['MonitorPage.vue', 'default'] },
+  'Flint/Operations': { react: ['OperationsPage.tsx', 'OperationsPage'], vue: ['OperationsPage.vue', 'default'] },
+  'Flint/Notifications': { react: ['NotificationsPage.tsx', 'NotificationsPage'], vue: ['NotificationsPage.vue', 'default'] },
+  'Flint/Monitor/Workflows': { react: ['MonitorPage.tsx', 'MonitorPage'], vue: ['MonitorPage.vue', 'default'] },
+  'Flint/Resources/Form': { react: ['FormPage.tsx', 'FormPage'], vue: ['FormPage.vue', 'default'] },
+  'Flint/Resources/Index': { react: ['IndexPage.tsx', 'IndexPage'], vue: ['IndexPage.vue', 'default'] },
+  'Flint/Settings/Appearance': { react: ['AppearancePage.tsx', 'AppearancePage'], vue: ['AppearancePage.vue', 'default'] },
+  'Flint/Settings/Index': { react: ['SettingsPage.tsx', 'SettingsPage'], vue: ['SettingsPage.vue', 'default'] },
+  'Flint/Settings/AdminInvitations': { react: ['InvitationSettingsPage.tsx', 'InvitationSettingsPage'], vue: ['InvitationSettingsPage.vue', 'default'] },
+  'Flint/Settings/MCPClients': { react: ['MCPClientsPage.tsx', 'MCPClientsPage'], vue: ['MCPClientsPage.vue', 'default'] },
+  'Flint/Settings/MCPKeys': { react: ['MCPKeysPage.tsx', 'MCPKeysPage'], vue: ['MCPKeysPage.vue', 'default'] },
+  'Flint/MCP/Proposals': { react: ['MCPProposalsPage.tsx', 'MCPProposalsPage'], vue: ['MCPProposalsPage.vue', 'default'] },
+  'Flint/Settings/Notifications': { react: ['NotificationPreferencesPage.tsx', 'NotificationPreferencesPage'], vue: ['NotificationPreferencesPage.vue', 'default'] },
+  'Flint/Settings/Profile': { react: ['Shell.tsx', 'ProfilePage'], vue: ['ProfilePage.vue', 'default'] },
+  'Flint/Settings/Security': { react: ['SecurityPage.tsx', 'SecurityPage'], vue: ['SecurityPage.vue', 'default'] },
 }
 
 const slots = {
@@ -48,9 +48,22 @@ const slots = {
   'flint.settings.display': 'DisplaySetting',
 }
 
-function builtins(client, kind, names) {
+function sourceBase() {
   const source = new URL('../src/', import.meta.url)
-  const base = existsSync(fileURLToPath(source)) ? source : new URL('./', import.meta.url)
+  return existsSync(fileURLToPath(source)) ? source : new URL('./', import.meta.url)
+}
+
+function builtinPages(client) {
+  const base = sourceBase()
+  return Object.fromEntries(Object.entries(pages).map(([key, targets]) => {
+    const [file, name] = targets[client]
+    const path = normalizePath(fileURLToPath(new URL(`${client}/${file}`, base)))
+    return [key, { path, name }]
+  }))
+}
+
+function builtins(client, kind, names) {
+  const base = sourceBase()
   const path = normalizePath(fileURLToPath(new URL(client + '/' + kind + '.ts', base)))
   return Object.fromEntries(Object.entries(names).map(([key, name]) => [key, { path, name }]))
 }
@@ -81,7 +94,7 @@ function discoverPages(directory, extension, overrides) {
 function flintRegistry(client, options) {
   const registries = {
     fields: registry({}, options.fields),
-    pages: registry(builtins(client, 'pages', pages), options.pages),
+    pages: registry(builtinPages(client), options.pages),
     slots: registry(builtins(client, 'slots', slots), options.slots),
   }
   const prefix = '\0virtual:flint-'
@@ -105,8 +118,21 @@ function flintRegistry(client, options) {
     },
     load(id) {
       if (!id.startsWith(prefix)) return
-      const entries = registries[id.slice(prefix.length)]
+      const kind = id.slice(prefix.length)
+      const entries = registries[kind]
       if (!entries) return
+      if (kind === 'pages') {
+        const pairs = entries.map(([key, component]) => {
+          if (typeof component !== 'string') {
+            return `[${JSON.stringify(key)}, () => import(${JSON.stringify(component.path)}).then(m => m[${JSON.stringify(component.name)}])]`
+          }
+          const path = isAbsolute(component) || component.startsWith('.')
+            ? normalizePath(resolve(root, component))
+            : component
+          return `[${JSON.stringify(key)}, () => import(${JSON.stringify(path)}).then(m => m.default ?? m)]`
+        })
+        return `export const automaticPages = ${JSON.stringify(automatic)}\nexport default Object.assign(Object.create(null), Object.fromEntries([${pairs.join(',')}]))`
+      }
       const imports = entries.map(([, component], index) => {
         if (typeof component !== 'string') {
           return `import { ${component.name} as entry${index} } from ${JSON.stringify(component.path)}`
@@ -117,8 +143,7 @@ function flintRegistry(client, options) {
         return `import entry${index} from ${JSON.stringify(path)}`
       })
       const pairs = entries.map(([key], index) => `[${JSON.stringify(key)}, entry${index}]`)
-      const names = entries === registries.pages ? `export const automaticPages = ${JSON.stringify(automatic)}\n` : ''
-      return `${imports.join('\n')}\n${names}export default Object.assign(Object.create(null), Object.fromEntries([${pairs.join(',')}]))`
+      return `${imports.join('\n')}\nexport default Object.assign(Object.create(null), Object.fromEntries([${pairs.join(',')}]))`
     },
     generateBundle() {
       const keys = entries => entries.map(([key]) => key)
@@ -140,16 +165,36 @@ function flintRegistry(client, options) {
   }
 }
 
+const coreChunkPattern = /(?:\/(?:src|flint-(?:react|vue))\/(?:shared\/(?:appearance|contracts|csrf|display|feedback|feedbackView|guest|icons|inbox|locale|monitor|navigation|navigationBadges|operations|page|panelPath|panelRequest|recordNavigation|request|rolePreview|search|settings|settingsDraft|workspace|writeState)|(?:react|vue)\/(?:Account|Alert|AppearanceColorField|AppearanceFillField|AppearancePreview|AppearanceSetting|Badge|Brand|BrandEditor|Breadcrumbs|Button|CustomPage|DesignControls|DialogSurface|DisplaySetting|Drawer|FormField|Icon|LocaleControl|LocaleSetting|ModeSelect|Modal|Navigation|NotificationBell|NotificationBellSlot|NotificationList|OperationIndicator|PageHeader|Panel|ProjectAppearance|Search|SettingsControls|Shell|ShellSlots|SlotOutlet|SurfaceControls|Tabs|ThemeControl|ThemeSetting|Version|composables|hooks|locale|slots))\.(?:tsx?|vue)|^\0virtual:flint-(?:slots|fields)$|vite\/preload-helper)/
+
+function flintCssLayers() {
+  const layerHeader = '@layer datagrid,flint.tokens,flint.base,flint.layout,flint.components,flint.utilities;'
+  const existing = /@layer\s+datagrid\s*,\s*flint\.tokens\s*,\s*flint\.base\s*,\s*flint\.layout\s*,\s*flint\.components\s*,\s*flint\.utilities\s*;/g
+  return {
+    name: 'flint-css-layers',
+    enforce: 'post',
+    generateBundle: {
+      order: 'post',
+      handler(_, bundle) {
+        const style = bundle?.['style.css']
+        if (style && style.type === 'asset' && typeof style.source === 'string') {
+          style.source = layerHeader + style.source.replace(existing, '')
+        }
+      },
+    },
+  }
+}
+
 export async function flintBuild(client, { entry = './app.ts', outDir = 'dist', ...options } = {}) {
   const framework = client === 'react' ? await import('@vitejs/plugin-react') : await import('@vitejs/plugin-vue')
   return {
     base: '/vendor/flint/',
     publicDir: false,
-    plugins: [framework.default(), flintRegistry(client, options)],
+    plugins: [framework.default(), flintRegistry(client, options), flintCssLayers()],
     build: {
       outDir,
       emptyOutDir: true,
-      license: { fileName: "third-party-notices.md" },
+      license: { fileName: 'third-party-notices.md' },
       cssCodeSplit: false,
       rolldownOptions: {
         input: entry,
@@ -159,6 +204,51 @@ export async function flintBuild(client, { entry = './app.ts', outDir = 'dist', 
           assetFileNames: asset => asset.names.some(name => name.endsWith('.css'))
             ? 'style.css'
             : 'assets/[name]-[hash][extname]',
+          codeSplitting: {
+            includeDependenciesRecursively: false,
+            groups: [
+              {
+                name: 'richtext-tiptap',
+                test: /@tiptap|prosemirror|\/(?:RichText|HtmlEditor)[^/]*\.(?:tsx?|vue)$|\/shared\/(?:richText[^/]*|htmlEditor|editHistory)\.ts$/,
+                priority: 40,
+              },
+              {
+                name: 'tus-upload',
+                test: /tus-js-client|\/shared\/tusUpload\.ts$/,
+                priority: 40,
+              },
+              {
+                name: 'access-security',
+                test: /\/(?:AccessPage|AdministratorsPage|InvitationSettingsPage|RolePermissions|SecurityPage)\.(?:tsx|vue)$|\/shared\/(?:access|accessPermissions|accessTabs|administrators|accountSecurity|invitationSettings)\.ts$/,
+                priority: 30,
+              },
+              {
+                name: 'mcp',
+                test: /\/(?:MCPClientsPage|MCPKeysPage|MCPProposalsPage|MCPResources)\.(?:tsx|vue)$|\/shared\/mcp(?:Clients|Keys|Proposals|Settings)\.ts$/,
+                priority: 30,
+              },
+              {
+                name: 'monitors',
+                test: /\/(?:MonitorPage|MonitorCell|OperationsPage|AuditLogPage|NotificationsPage|NotificationPreferencesPage)\.(?:tsx|vue)$|\/shared\/notificationPreferences\.ts$/,
+                priority: 30,
+              },
+              {
+                name: 'gallery',
+                test: /\/GalleryPage\.(?:tsx|vue)$|\/shared\/gallery\.ts$/,
+                priority: 30,
+              },
+              {
+                name: 'flint-core',
+                test: coreChunkPattern,
+                priority: 20,
+              },
+              {
+                name: 'vendor',
+                test: /node_modules\/(?!@assurrussa\/flint-)/,
+                priority: 10,
+              },
+            ],
+          },
         },
       },
     },
