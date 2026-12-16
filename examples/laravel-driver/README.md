@@ -1,7 +1,7 @@
 # Use a Laravel cache driver in a Flint module
 
 [reports.go](reports.go) adds a shared, read-only report to an existing
-Laravel Go v0.3.0 application. The host selects the cache driver and admits
+Laravel Go v0.4.0 application. The host selects the cache driver and admits
 staff. The Flint module owns its page and sidebar link.
 
 Run the example tests from the Flint repository root. They use in-memory

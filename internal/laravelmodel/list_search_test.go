@@ -93,7 +93,7 @@ func TestCustomRelatedSearchUsesTypedNativeScope(t *testing.T) {
 	def.Fields = []resource.Field{fields.Text("category.name", "Category")}
 	opts.Filters = []crud.Option[relatedProduct]{crud.WithFilters(crud.Search(
 		func(query *model.Builder[relatedProduct], term string) *model.Builder[relatedProduct] {
-			return query.WhereHas("category", func(category *model.Builder[relatedCategory]) *model.Builder[relatedCategory] {
+			return query.HasWhere("category", func(category *model.Builder[relatedCategory]) *model.Builder[relatedCategory] {
 				return category.WhereEq("available", true).WhereLike("name", "%"+term+"%", false)
 			})
 		},

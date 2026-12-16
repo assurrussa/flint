@@ -223,7 +223,7 @@ func (p *Service) downloadError(r *web.Request, err error) *web.Response {
 }
 
 func streamOperation(r *web.Request, file *ExportDownload) *web.Response {
-	r.OnFinish(func() { _ = file.Close() })
+	r.AfterResponse(func() { _ = file.Close() })
 	return web.StreamDownload(file.Name, func(dst io.Writer) error { _, err := io.Copy(dst, file); return err }).
 		WithHeader("Content-Type", file.ContentType).WithHeader("Cache-Control", "private, no-store").
 		WithHeader("Content-Length", strconv.FormatInt(file.Size, 10)).

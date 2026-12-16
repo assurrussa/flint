@@ -329,7 +329,7 @@ func TestReadProjectionSkipsPanelRelationsAndKeepsScopePreloads(t *testing.T) {
 	// An application may explicitly preload a relation in its own query.
 	loaded := false
 	opts.Scope = func(_ context.Context, q *model.Builder[relatedProduct]) *model.Builder[relatedProduct] {
-		return q.WithQuery("category", func(c *model.Builder[relatedCategory]) *model.Builder[relatedCategory] {
+		return q.WithWhere("category", func(c *model.Builder[relatedCategory]) *model.Builder[relatedCategory] {
 			loaded = true
 			return c.WhereEq("available", true)
 		})

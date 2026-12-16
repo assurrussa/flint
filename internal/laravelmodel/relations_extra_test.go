@@ -207,9 +207,9 @@ func TestMorphToReadOnlyRelation(t *testing.T) {
 	}
 
 	n1 := morphNote{Body: "On article"}
-	model.Associate(&n1, "attachable", &article)
+	model.Associate(&n1, &article, "attachable")
 	n2 := morphNote{Body: "On photo"}
-	model.Associate(&n2, "attachable", &photo)
+	model.Associate(&n2, &photo, "attachable")
 	n3 := morphNote{Body: "Detached"}
 	for _, n := range []*morphNote{&n1, &n2, &n3} {
 		if err := model.Create(ctx, n); err != nil {

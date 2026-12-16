@@ -276,7 +276,7 @@ func (m *manyField[T, R]) removals(ctx context.Context, draft *Draft[T], removed
 func (m *manyField[T, R]) writer(ids []string, attach, detach []R) groupWriter[T] {
 	return func(ctx context.Context, parent T) error {
 		if len(detach) > 0 {
-			n, err := model.Detach(ctx, &parent, m.spec.name, detach...)
+			n, err := model.DetachFrom(ctx, &parent, m.spec.name, detach...)
 			if err != nil {
 				return err
 			}
@@ -285,7 +285,7 @@ func (m *manyField[T, R]) writer(ids []string, attach, detach []R) groupWriter[T
 			}
 		}
 		if len(attach) > 0 {
-			if err := model.Attach(ctx, &parent, m.spec.name, attach...); err != nil {
+			if err := model.AttachTo(ctx, &parent, m.spec.name, attach...); err != nil {
 				return err
 			}
 		}

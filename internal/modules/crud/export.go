@@ -149,7 +149,7 @@ func (h resourceHandler) exportRecords(r *web.Request) *web.Response {
 	if err != nil {
 		return h.resourceError(r, err)
 	}
-	r.OnFinish(func() { _ = file.Close() })
+	r.AfterResponse(func() { _ = file.Close() })
 	return web.StreamDownload(file.Name, func(dst io.Writer) error {
 		_, err := io.Copy(dst, file)
 		return err

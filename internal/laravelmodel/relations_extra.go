@@ -119,7 +119,7 @@ func bindHasOne[T, R any](
 			if err != nil {
 				return nil, err
 			}
-			return query.WithQuery(name, predicates), nil
+			return query.WithWhere(name, predicates), nil
 		},
 		label: func(row T) any {
 			value, _ := reflect.ValueOf(row).FieldByIndex(assoc.Index).Interface().(*R)
