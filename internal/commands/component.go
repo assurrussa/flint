@@ -2,10 +2,7 @@ package commands
 
 import (
 	"bytes"
-	"errors"
 	"fmt"
-	"io/fs"
-	"os"
 	"path/filepath"
 	"strings"
 	"text/template"
@@ -13,8 +10,7 @@ import (
 	"go.laravel.com/console"
 )
 
-// A component has one server declaration and one client file. Check the
-// client for collisions before creating the Go file, even on custom paths.
+// A component has one server declaration and one client file.
 type componentFiles struct {
 	goDir, uiDir         string
 	goName, uiName       string
@@ -33,26 +29,14 @@ func (files componentFiles) write(output *console.Console, data any, client stri
 	if err := uiSource.Execute(&ui, data); err != nil {
 		return "", fmt.Errorf("flint: render %s template: %w", uiSource.Name(), err)
 	}
-	name := files.uiName + extension
-	target := filepath.Join(files.uiDir, name)
-	if !force {
-		if _, err := os.Lstat(target); err == nil {
-			return "", fmt.Errorf("flint: %s already exists (pass --force to overwrite)", target)
-		} else if !errors.Is(err, fs.ErrNotExist) {
-			return "", fmt.Errorf("flint: check %s: %w", target, err)
-		}
-	}
-	goFile, err := writeGeneratedFile(files.goDir, files.goName+".go", server.Bytes(), force)
-	if err != nil {
+	goFile := generatedFile{files.goDir, goSourceName(files.goName), server.Bytes()}
+	uiFile := generatedFile{files.uiDir, files.uiName + extension, ui.Bytes()}
+	if err := writeGeneratedFiles(force, goFile, uiFile); err != nil {
 		return "", err
 	}
-	uiFile, err := writeGeneratedFile(files.uiDir, name, ui.Bytes(), force)
-	if err != nil {
-		return "", err
-	}
-	output.Line("Created " + goFile)
-	output.Line("Created " + uiFile)
-	return uiFile, nil
+	output.Line("Created " + goFile.path())
+	output.Line("Created " + uiFile.path())
+	return uiFile.path(), nil
 }
 
 func componentDir(dir, client, category string) string {
