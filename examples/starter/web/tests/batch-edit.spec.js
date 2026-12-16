@@ -109,7 +109,15 @@ test('shift-limits enforces capacity >= booked and custom price-desk uses export
   await expect(page.locator('[data-price-desk]')).toBeVisible();
   await expect(page.locator('[data-batch-editor]')).toBeVisible();
   const usd1 = page.locator('#batch-1-usd_price');
-  await usd1.fill('155');
+  const otherPrice = page.locator('#batch-3-usd_price');
+  const original = await otherPrice.inputValue();
+  await page.getByLabel('Fill group').selectOption('Retail');
+  await page.locator('#flint-batch-fill-col').selectOption('usd_price');
+  await page.locator('#flint-batch-fill-val').fill('155');
+  await page.locator('[data-batch-fill-apply]').click();
+  await expect(usd1).toHaveValue('155');
+  await expect(page.locator('#batch-2-usd_price')).toHaveValue('155');
+  await expect(otherPrice).toHaveValue(original);
   const deskPrev = page.waitForResponse(r => r.url().endsWith('/batch-edit/preview'));
   await page.locator('[data-batch-preview]').click();
   expect((await deskPrev).status()).toBe(200);

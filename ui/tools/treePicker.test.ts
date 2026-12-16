@@ -66,3 +66,17 @@ test('tree picker lazily loads branches, marks indeterminate without adding hidd
   assert.equal(picker.getState().labels['3'], 'Company / Engineering / Backend')
   picker.dispose()
 })
+
+test('unavailable nodes keep the supplied explanation and reject malformed reasons', async () => {
+  const picker = createTreePicker()
+  const node = { id: '1', label: 'Pricing', selectable: false, hasChildren: false, disabledReason: 'Derived from services' }
+  picker.configure(async () => ({ nodes: [node] }))
+  await picker.open()
+  assert.equal(picker.getState().roots[0].disabledReason, node.disabledReason)
+  picker.dispose()
+  const bad = createTreePicker()
+  bad.configure(async () => ({ nodes: [{ ...node, disabledReason: 2 as unknown as string }] }))
+  await bad.open()
+  assert.ok(bad.getState().error)
+  bad.dispose()
+})

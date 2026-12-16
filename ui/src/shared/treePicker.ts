@@ -7,6 +7,7 @@ export interface TreeNode {
   label: string
   hasChildren: boolean
   selectable: boolean
+  disabledReason?: string
   path?: string[]
 }
 
@@ -70,6 +71,7 @@ function isValidNode(value: unknown): value is TreeNode {
     typeof node.label === 'string' &&
     typeof node.hasChildren === 'boolean' &&
     typeof node.selectable === 'boolean' &&
+    (node.disabledReason === undefined || typeof node.disabledReason === 'string') &&
     (node.parentId === undefined || node.parentId === null || typeof node.parentId === 'string') &&
     (node.path === undefined || (Array.isArray(node.path) && node.path.every(item => typeof item === 'string')))
 }
