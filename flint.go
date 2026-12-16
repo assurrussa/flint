@@ -27,8 +27,10 @@ import (
 	"github.com/assurrussa/flint/internal/laravelmodel"
 	modadminauth "github.com/assurrussa/flint/internal/modules/adminauth"
 	admincrud "github.com/assurrussa/flint/internal/modules/crud"
+	"github.com/assurrussa/flint/internal/modules/dashboard"
 	"github.com/assurrussa/flint/internal/modules/notifprefs"
 	"github.com/assurrussa/flint/internal/modules/projectappearance"
+	"github.com/assurrussa/flint/internal/modules/search"
 	"github.com/assurrussa/flint/internal/panelregistry"
 	"github.com/assurrussa/flint/internal/panelstore"
 	"github.com/assurrussa/flint/internal/panelweb"
@@ -566,8 +568,10 @@ func (p *Panel) compile(bundle clientBundle, invitation *invitationPanel) (*pane
 		}
 	}
 
+	ops := ctx.operations
 	registry, err := panelregistry.Compile(ctx.modules, bundle, p.config.BasePath, panelregistry.Contributions{
-		ValidateWidgets: validateWidgets, SearchPath: searchProvidersPath, SearchHandler: serveSearchProviders,
+		ValidateWidgets: dashboard.ValidateWidgets, SearchPath: search.ProvidersPath,
+		SearchHandler: func(r *web.Request) *web.Response { return search.ServeProviders(r, ops.searchProviders) },
 	})
 	if err != nil {
 		return nil, err
