@@ -591,6 +591,7 @@ export interface GalleryItem {
 }
 
 export interface GalleryUploadConfig {
+  tus?: Omit<TusClient, 'statusUrl'>
   mode: 'multipart' | 'tus'
   mediaTypes: string[]
   maxBytes: number

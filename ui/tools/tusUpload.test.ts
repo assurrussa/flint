@@ -7,13 +7,14 @@ test('a long pending TUS receipt stays pending at a capped cadence until the ser
   const { signal } = new AbortController()
   const delays: number[] = []
   let reads = 0
-  await waitForTusReceipt(async () => {
-    return ++reads <= 45 ? new Response(null, { status: 202 }) : Response.json({ ready: true })
+  const payload = await waitForTusReceipt(async () => {
+    return ++reads <= 45 ? new Response(null, { status: 202 }) : Response.json({ ready: true, receipt: 'staged' })
   }, signal, async (observed, ms) => {
     assert.equal(observed, signal)
     delays.push(ms)
   })
 
+  assert.deepEqual(payload, { ready: true, receipt: 'staged' })
   assert.equal(reads, 46)
   assert.equal(delays.length, 45)
   assert.deepEqual(delays.slice(0, 8), [1_000, 1_000, 1_000, 1_000, 2_000, 4_000, 8_000, 10_000])
