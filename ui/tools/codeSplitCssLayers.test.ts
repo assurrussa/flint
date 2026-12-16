@@ -129,6 +129,11 @@ for (const client of ['react', 'vue'] as const) {
     const budget = client === 'react' ? 600_000 : 450_000
     const size = measure(join(dir, 'app.js'))
     assert.ok(size <= budget, client + ' static imports total ' + size + ' bytes, limit ' + budget)
+    // The first list visit loads more code than the application entry does.
+    // Merely importing a form control must not mount or preload an editor.
+    for (const name of chunkFiles.filter(name => /^(IndexPage|FormPage)-/.test(name))) {
+      measure(join(assetsDir, name))
+    }
   })
 
   test(`${client} stylesheet declares flint @layer cascade order with zero unlayered top-level rules`, () => {
