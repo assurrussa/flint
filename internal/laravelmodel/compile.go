@@ -207,6 +207,51 @@ func Compile[T any](def resource.Definition[T], options Options[T]) (Compiled, e
 	return compiled, nil
 }
 
+func validateCursorSortFields(paging datagrid.Pagination, fields []binding) error {
+	if paging.Strategy != datagrid.Cursor {
+		return nil
+	}
+	for _, field := range fields {
+		if field.field.Sortable && (field.field.Nullable || field.typ.Kind() == reflect.Pointer || len(field.index) != 1) {
+			return fmt.Errorf("cursor pagination requires non-null direct sort fields: %s", field.field.Key)
+		}
+	}
+	return nil
+}
+
+func buildResourceDescriptor[T any](
+	def resource.Definition[T], versioned bool, fields []binding,
+	galleries map[string]*boundGallery, galleryPositions []int, filters []filterBinding[T],
+) resource.Descriptor {
+	descriptor := resource.Descriptor{
+		Snapshot:    def.Concurrency.Snapshot,
+		BulkRestore: def.BulkRestore, BulkTrash: def.BulkTrash, CompactActions: def.CompactActions,
+		Key: def.Key, Title: def.Title, DirectView: def.DirectView, Versioned: versioned, SoftDelete: def.SoftDelete,
+		Titles: maps.Clone(def.Titles), Fields: make([]resource.Field, 0, len(fields)+len(galleryPositions)),
+		Filters: make([]resource.Filter, 0, len(filters)), Navigation: def.Navigation,
+	}
+	for _, field := range fields {
+		metadata := field.field
+		metadata.Initial = nil
+		metadata.ListText = nil
+		metadata.ListLink = nil
+		metadata.Options = nil
+		descriptor.Fields = append(descriptor.Fields, metadata)
+	}
+	for _, idx := range galleryPositions {
+		descriptor.Fields = append(descriptor.Fields, galleries[def.Fields[idx].Key].field)
+	}
+	for _, filter := range filters {
+		descriptor.Filters = append(descriptor.Filters, filter.descriptor)
+	}
+	if def.SoftDelete {
+		descriptor.Filters = append(descriptor.Filters, resource.Filter{
+			Key: trashKey, Kind: resource.Toggle, Label: "Deleted only", Labels: map[string]string{"ru": "Только удалённые"},
+		})
+	}
+	return descriptor
+}
+
 func compileModel[T any](def resource.Definition[T], options Options[T]) (*store[T], error) {
 	typ := reflect.TypeFor[T]()
 	columns, err := mappedColumns(typ)
@@ -254,12 +299,8 @@ func compileModel[T any](def resource.Definition[T], options Options[T]) (*store
 	if err != nil {
 		return nil, err
 	}
-	if paging.Strategy == datagrid.Cursor {
-		for _, field := range fields {
-			if field.field.Sortable && (field.field.Nullable || field.typ.Kind() == reflect.Pointer || len(field.index) != 1) {
-				return nil, fmt.Errorf("cursor pagination requires non-null direct sort fields: %s", field.field.Key)
-			}
-		}
+	if err := validateCursorSortFields(paging, fields); err != nil {
+		return nil, err
 	}
 	bulkUpdates, err := compileBulkUpdates(def.BulkUpdates, fields, revision.typ != nil, options.Update != nil)
 	if err != nil {
@@ -277,33 +318,7 @@ func compileModel[T any](def resource.Definition[T], options Options[T]) (*store
 	if err != nil {
 		return nil, err
 	}
-	descriptor := resource.Descriptor{
-		Snapshot:    def.Concurrency.Snapshot,
-		BulkRestore: def.BulkRestore, BulkTrash: def.BulkTrash, CompactActions: def.CompactActions,
-		Key: def.Key, Title: def.Title, DirectView: def.DirectView, Versioned: revision.typ != nil, SoftDelete: def.SoftDelete,
-		Titles: maps.Clone(def.Titles), Fields: make([]resource.Field, 0, len(fields)),
-		Filters: make([]resource.Filter, 0, len(filters)), Navigation: def.Navigation,
-	}
-	for _, field := range fields {
-		metadata := field.field
-		metadata.Initial = nil
-		metadata.ListText = nil
-		metadata.ListLink = nil
-		metadata.Options = nil
-		descriptor.Fields = append(descriptor.Fields, metadata)
-	}
-	for _, idx := range galleryPositions {
-		descriptor.Fields = append(descriptor.Fields, galleries[def.Fields[idx].Key].field)
-	}
-	for _, filter := range filters {
-		descriptor.Filters = append(descriptor.Filters, filter.descriptor)
-	}
-
-	if def.SoftDelete {
-		descriptor.Filters = append(descriptor.Filters, resource.Filter{
-			Key: trashKey, Kind: resource.Toggle, Label: "Deleted only", Labels: map[string]string{"ru": "Только удалённые"},
-		})
-	}
+	descriptor := buildResourceDescriptor(def, revision.typ != nil, fields, galleries, galleryPositions, filters)
 
 	relations, many, err := compileSelectors(&descriptor, options.Relations, fields, bulkUpdates)
 	if err != nil {

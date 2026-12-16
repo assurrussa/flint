@@ -28,10 +28,10 @@ const (
 )
 
 type resourceHandler struct {
-	focused      *resource.Record
-	resource     laravelmodel.Compiled
-	resources    map[string]laravelmodel.Compiled
-	base         string
+	focused       *resource.Record
+	resource      laravelmodel.Compiled
+	resources     map[string]laravelmodel.Compiled
+	base          string
 	fileFields    []resource.Field
 	detailFields  []resource.Field
 	galleryFields []resource.Field

@@ -204,6 +204,27 @@ func checkResource(
 	return checkComponents(definition)
 }
 
+type fieldRouteFlags struct {
+	createChoices, editChoices, createTree, editTree, readFiles, readRichTextImages bool
+}
+
+func scanResourceFieldRoutes(fields []resource.Field) fieldRouteFlags {
+	var f fieldRouteFlags
+	for _, field := range fields {
+		f.readFiles = f.readFiles || (field.Read && field.Upload != nil)
+		f.readRichTextImages = f.readRichTextImages || (field.Read && field.RichTextImages != nil)
+		if field.ChoiceSearchColumn != "" && field.Tree == nil {
+			f.createChoices = f.createChoices || field.Create
+			f.editChoices = f.editChoices || field.Update
+		}
+		if field.Tree != nil {
+			f.createTree = f.createTree || field.Create
+			f.editTree = f.editTree || field.Update
+		}
+	}
+	return f
+}
+
 func installResource(
 	module *panelweb.Module, compiled laravelmodel.Compiled, definition resource.Descriptor, order int,
 	resources map[string]laravelmodel.Compiled,
@@ -260,19 +281,10 @@ func installResource(
 			module.Routes = append(module.Routes, apply)
 		}
 	}
-	var createChoices, editChoices, createTree, editTree, readFiles, readRichTextImages bool
-	for _, field := range definition.Fields {
-		readFiles = readFiles || (field.Read && field.Upload != nil)
-		readRichTextImages = readRichTextImages || (field.Read && field.RichTextImages != nil)
-		if field.ChoiceSearchColumn != "" && field.Tree == nil {
-			createChoices = createChoices || field.Create
-			editChoices = editChoices || field.Update
-		}
-		if field.Tree != nil {
-			createTree = createTree || field.Create
-			editTree = editTree || field.Update
-		}
-	}
+	flags := scanResourceFieldRoutes(definition.Fields)
+	createChoices, editChoices := flags.createChoices, flags.editChoices
+	createTree, editTree := flags.createTree, flags.editTree
+	readFiles, readRichTextImages := flags.readFiles, flags.readRichTextImages
 	if h.hasTUS {
 		module.Routes = append(module.Routes, panelweb.Route{
 			Method: http.MethodPost, Path: path + "/{id}/files/{field}/tus-status", Handler: h.tusStatus,

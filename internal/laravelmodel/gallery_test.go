@@ -44,7 +44,8 @@ type galleryPhoto struct {
 
 func (galleryPhoto) TableName() string { return "gallery_photos" }
 
-func TestGalleryReorderCoverConflictAndUniqueConstraint(t *testing.T) {
+func setupGalleryTestStore(t *testing.T) (context.Context, laravelmodel.GalleryResource, *storage.Disk) {
+	t.Helper()
 	tmp := t.TempDir()
 	client := laraveltest.New(t, laravel.Options{
 		Drivers: []db.Driver{sqlite.Driver},
@@ -160,8 +161,15 @@ func TestGalleryReorderCoverConflictAndUniqueConstraint(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("BindGalleries: %v", err)
 	}
+	gal, ok := compiledProd.(laravelmodel.GalleryResource)
+	if !ok {
+		t.Fatal("compiled product does not implement GalleryResource")
+	}
+	return ctx, gal, disk
+}
 
-	gal := compiledProd.(laravelmodel.GalleryResource)
+func TestGalleryReorderCoverConflictAndUniqueConstraint(t *testing.T) {
+	ctx, gal, disk := setupGalleryTestStore(t)
 	state, err := gal.LoadGallery(ctx, "1", "gallery")
 	if err != nil || state.Revision != "1" || len(state.Items) != 2 || !state.Items[0].Cover || state.Items[0].ID != "10" {
 		t.Fatalf("LoadGallery: %+v, err=%v", state, err)

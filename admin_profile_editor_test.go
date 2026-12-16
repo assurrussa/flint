@@ -314,7 +314,7 @@ func TestTypedProfileSectionsAndJSONPatch(t *testing.T) {
 			return state.Clone(), nil
 		},
 		Validate: func(context.Context, flint.Principal, flint.ProfileValues) (map[string]string, error) {
-			return nil, nil
+			return map[string]string{}, nil
 		},
 		Save: func(_ context.Context, _ flint.Principal, values flint.ProfileValues) (bool, error) {
 			lastSaved = values.Clone()
@@ -377,5 +377,6 @@ func TestTypedProfileSectionsAndJSONPatch(t *testing.T) {
 
 	// Reserved field rejected with 403; invalid select option rejected with 422.
 	client.PatchJSON(path, map[string]any{"values": map[string]any{"email": "x@y.z"}}).AssertStatus(http.StatusForbidden)
-	client.PatchJSON(path, map[string]any{"values": map[string]any{"work_mode": "invalid"}}).AssertStatus(http.StatusUnprocessableEntity)
+	invalidSelect := map[string]any{"values": map[string]any{"work_mode": "invalid"}}
+	client.PatchJSON(path, invalidSelect).AssertStatus(http.StatusUnprocessableEntity)
 }

@@ -347,9 +347,9 @@ type Record struct {
 	BatchEditValues   map[string]any             `json:"-"`
 	Actions           []AvailableAction          `json:"-"`
 	RichTextImages    map[string][]RichTextImage `json:"-"`
-	Choices           map[string][]Choice `json:"-"`
-	SearchableChoices []string            `json:"-"`
-	TreeFields        []string            `json:"-"`
+	Choices           map[string][]Choice        `json:"-"`
+	SearchableChoices []string                   `json:"-"`
+	TreeFields        []string                   `json:"-"`
 	ID                string                     `json:"id"`
 	Revision          string                     `json:"revision,omitempty"`
 	Values            map[string]any             `json:"values"`

@@ -36,7 +36,9 @@ func (h resourceHandler) installGalleryRoutes(module *panelweb.Module) {
 	)
 }
 
-func (h resourceHandler) decorateGalleryState(r *web.Request, parentID string, state resource.GalleryState) resource.GalleryState {
+func (h resourceHandler) decorateGalleryState(
+	r *web.Request, parentID string, state resource.GalleryState,
+) resource.GalleryState {
 	base := h.recordURL(r, parentID) + "/gallery/" + url.PathEscape(state.Field)
 	state.LoadURL = base
 	for i := range state.Items {

@@ -101,9 +101,12 @@ func bindBelongsTo[T, R any](
 			return relationBinding[T]{}, err
 		}
 	}
-	tree, err := compileTree(target, field.field, reflect.TypeFor[T]() == reflect.TypeFor[R]())
-	if err != nil {
-		return relationBinding[T]{}, err
+	var tree *treeBinding[R]
+	if field.field.Tree != nil {
+		tree, err = compileTree(target, field.field, reflect.TypeFor[T]() == reflect.TypeFor[R]())
+		if err != nil {
+			return relationBinding[T]{}, err
+		}
 	}
 	listFn := target.choices
 	var treeFn treeLookup
@@ -452,49 +455,60 @@ func (s *store[T]) formChoices(
 		if !relation.field.writable(op) {
 			continue
 		}
-		var current reflect.Value
-		if row.IsValid() && (op == resource.Update || slices.Contains(s.descriptor.Presentation.Duplicate, relation.field.field.Key)) {
-			current = row.FieldByIndex(relation.field.index)
-		} else if raw := filters[relation.initialFilter]; relation.initialFilter != "" && raw != "" {
-			if candidate, err := relation.field.parseFilter(raw); err == nil {
-				current = reflect.ValueOf(candidate)
-			}
-		}
-		// Dependent choices are loaded by react only after the draft and its
-		// parent are known. Preserve authorized keys, never publish base results.
-		if relation.dependent && emptyInput(current, true) {
-			continue
-		}
-		items, hasCurrent, err := relation.list(ctx, conn, current, op == resource.Create)
-		if err != nil {
+		if err := s.applyRelationFormChoice(ctx, conn, relation, op, row, filters, &record); err != nil {
 			return resource.Record{}, err
-		}
-		if hasCurrent {
-			record.Values[relation.field.field.Key] = relation.field.publicValue(current)
-		}
-		if relation.dependent {
-			continue
-		}
-		key := relation.field.field.Key
-		if relation.tree != nil {
-			record.TreeFields = append(record.TreeFields, key)
-			if len(items) > 0 {
-				if record.Choices == nil {
-					record.Choices = make(map[string][]resource.Choice)
-				}
-				record.Choices[key] = items
-			}
-			continue
-		}
-		if record.Choices == nil {
-			record.Choices = make(map[string][]resource.Choice)
-		}
-		record.Choices[key] = items
-		if relation.search != nil {
-			record.SearchableChoices = append(record.SearchableChoices, key)
 		}
 	}
 	return record, nil
+}
+
+func (s *store[T]) applyRelationFormChoice(
+	ctx context.Context, conn *db.DB, relation relationBinding[T], op resource.Operation,
+	row reflect.Value, filters map[string]string, record *resource.Record,
+) error {
+	var current reflect.Value
+	if row.IsValid() && (op == resource.Update || slices.Contains(s.descriptor.Presentation.Duplicate, relation.field.field.Key)) {
+		current = row.FieldByIndex(relation.field.index)
+	} else if raw := filters[relation.initialFilter]; relation.initialFilter != "" && raw != "" {
+		if candidate, err := relation.field.parseFilter(raw); err == nil {
+			current = reflect.ValueOf(candidate)
+		}
+	}
+	// Dependent choices are loaded by react only after the draft and its
+	// parent are known. Preserve authorized keys, never publish base results.
+	if relation.dependent && emptyInput(current, true) {
+		return nil
+	}
+	items, hasCurrent, err := relation.list(ctx, conn, current, op == resource.Create)
+	if err != nil {
+		return err
+	}
+	if hasCurrent {
+		record.Values[relation.field.field.Key] = relation.field.publicValue(current)
+	}
+	if relation.dependent {
+		return nil
+	}
+	key := relation.field.field.Key
+	if relation.tree != nil {
+		record.TreeFields = append(record.TreeFields, key)
+		if len(items) > 0 {
+			putRecordChoices(record, key, items)
+		}
+		return nil
+	}
+	putRecordChoices(record, key, items)
+	if relation.search != nil {
+		record.SearchableChoices = append(record.SearchableChoices, key)
+	}
+	return nil
+}
+
+func putRecordChoices(record *resource.Record, key string, items []resource.Choice) {
+	if record.Choices == nil {
+		record.Choices = make(map[string][]resource.Choice)
+	}
+	record.Choices[key] = items
 }
 
 func (s *store[T]) validateRelations(ctx context.Context, changes map[string]any) error {

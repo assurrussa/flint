@@ -141,9 +141,12 @@ func (m ManyRelation[T, R]) bind() (_ manyBinding[T], err error) {
 			return nil, err
 		}
 	}
-	tree, err := compileTree(target, f, false)
-	if err != nil {
-		return nil, err
+	var tree *treeBinding[R]
+	if f.Tree != nil {
+		tree, err = compileTree(target, f, false)
+		if err != nil {
+			return nil, err
+		}
 	}
 	return &manyField[T, R]{spec: m, index: field.Index, target: target, tree: tree}, nil
 }

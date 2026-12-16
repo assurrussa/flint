@@ -60,13 +60,16 @@ func TestGalleryReceiptSignVerifyAndTamperRejection(t *testing.T) {
 		t.Fatalf("wrong field want ErrInvalid, got %v", err)
 	}
 	otherActor := panel.WithPrincipal(ctx, panel.Principal{Namespace: "staff", Subject: "actor-2"})
-	if _, err := galleryreceipt.Verify(otherActor, token, "products", "42", "gallery", now); !errors.Is(err, galleryreceipt.ErrInvalid) {
+	_, err = galleryreceipt.Verify(otherActor, token, "products", "42", "gallery", now)
+	if !errors.Is(err, galleryreceipt.ErrInvalid) {
 		t.Fatalf("wrong actor want ErrInvalid, got %v", err)
 	}
-	if _, err := galleryreceipt.Verify(ctx, token, "products", "42", "gallery", now.Add(31*time.Minute)); !errors.Is(err, galleryreceipt.ErrInvalid) {
+	_, err = galleryreceipt.Verify(ctx, token, "products", "42", "gallery", now.Add(31*time.Minute))
+	if !errors.Is(err, galleryreceipt.ErrInvalid) {
 		t.Fatalf("expired token want ErrInvalid, got %v", err)
 	}
-	if _, err := galleryreceipt.Verify(ctx, token+"x", "products", "42", "gallery", now); !errors.Is(err, galleryreceipt.ErrInvalid) {
+	_, err = galleryreceipt.Verify(ctx, token+"x", "products", "42", "gallery", now)
+	if !errors.Is(err, galleryreceipt.ErrInvalid) {
 		t.Fatalf("tampered signature want ErrInvalid, got %v", err)
 	}
 }

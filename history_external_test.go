@@ -69,7 +69,8 @@ func TestExternalHistoryWithSeparateConnectionAndNoJournal(t *testing.T) {
 	)`); err != nil {
 		t.Fatalf("create ledger table: %v", err)
 	}
-	if _, err := db.Exec(ledgerCtx, `INSERT INTO ledger_accounts (id, title, state, revision) VALUES (1, 'Treasury', 'closed', 2)`); err != nil {
+	const seedSQL = `INSERT INTO ledger_accounts (id, title, state, revision) VALUES (1, 'Treasury', 'closed', 2)`
+	if _, err := db.Exec(ledgerCtx, seedSQL); err != nil {
 		t.Fatalf("seed ledger: %v", err)
 	}
 

@@ -139,18 +139,8 @@ func (s *store[T]) bindHistory() error {
 		return nil
 	}
 	h := *s.options.History
-	if h.external != nil {
-		if h.view == nil {
-			return errors.New("external history requires AuthorizeView")
-		}
-		if h.views || h.actions {
-			return errors.New("external history does not support TrackViews or TrackActions")
-		}
-		if h.restore {
-			if _, ok := h.external.(HistoryVersionFinder); !ok {
-				return errors.New("external history restore requires HistoryVersionFinder")
-			}
-		}
+	if err := validateExternalHistory(h); err != nil {
+		return err
 	}
 	if h.restore && (!s.descriptor.Versioned || h.restorePolicy == nil || h.view == nil) {
 		return errors.New("history restore requires a revision and view and restore policies")

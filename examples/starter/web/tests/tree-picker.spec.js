@@ -7,7 +7,7 @@ test.describe('P3.1 TreePicker', () => {
 
     // 1. Self-referential BelongsTo: Categories
     await page.goto('/panel/tree-categories/4/edit');
-    const trigger = page.getByRole('button', { name: 'Browse tree' });
+    const trigger = page.locator('[data-tree-picker="field-parent"] .flint-tree-picker-trigger');
     await trigger.click();
 
     const tree = page.getByRole('tree', { name: 'Parent category' });
@@ -25,20 +25,22 @@ test.describe('P3.1 TreePicker', () => {
     await tree.locator('[data-tree-id="3"]').click();
     await expect(page.locator('[data-tree-chip="3"]')).toContainText('Laptops');
 
-    await page.getByRole('button', { name: 'Save changes' }).click();
-    await page.waitForURL('**/panel/tree-categories**');
+    await Promise.all([
+      page.waitForURL(/\/panel\/tree-categories(?:\?.*)?$/),
+      page.locator('[data-flint-save]').click(),
+    ]);
     await page.goto('/panel/tree-categories/4/edit');
     await expect(page.locator('[data-tree-chip="3"]')).toContainText('Laptops');
 
     // 2. Scoped BelongsToMany with TreeLeafOnly: Departments
     await page.goto('/panel/tree-teams/1/edit');
-    await page.getByRole('button', { name: 'Browse tree' }).click();
+    await page.locator('[data-tree-picker="field-departments"] .flint-tree-picker-trigger').click();
     const deptTree = page.getByRole('tree', { name: 'Departments' });
     await expect(deptTree.locator('[data-tree-id="2"]')).toContainText('Engineering');
     // Holding (#1) is outside scope and must never appear.
     await expect(deptTree.locator('[data-tree-id="1"]')).toHaveCount(0);
-    // Engineering is non-selectable branch (LeafOnly), clicking it expands leaves.
-    await expect(deptTree.locator('[data-tree-id="2"]')).toHaveAttribute('aria-disabled', 'true');
+    // Engineering is non-selectable branch (LeafOnly), clicking its toggle expands leaves.
+    await expect(deptTree.locator('[data-tree-id="2"]')).toHaveAttribute('data-selectable', 'false');
     await deptTree.locator('[data-tree-toggle="2"]').click();
     await expect(deptTree.locator('[data-tree-id="3"]')).toContainText('Backend');
     await expect(deptTree.locator('[data-tree-id="4"]')).toContainText('Frontend');
@@ -48,8 +50,10 @@ test.describe('P3.1 TreePicker', () => {
     await expect(deptTree.locator('[data-tree-id="2"] .flint-tree-check')).toHaveAttribute('data-state', 'indeterminate');
     await expect(page.locator('[data-tree-chip="3"]')).toContainText('Backend');
 
-    await page.getByRole('button', { name: 'Save changes' }).click();
-    await page.waitForURL('**/panel/tree-teams**');
+    await Promise.all([
+      page.waitForURL(/\/panel\/tree-teams(?:\?.*)?$/),
+      page.locator('[data-flint-save]').click(),
+    ]);
     await page.goto('/panel/tree-teams/1/edit');
     await expect(page.locator('[data-tree-chip="3"]')).toContainText('Backend');
     await expect(page.locator('[data-tree-chip="4"]')).toHaveCount(0);

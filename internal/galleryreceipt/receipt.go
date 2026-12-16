@@ -129,9 +129,9 @@ func Verify(ctx context.Context, token, resourceKey, parentID, fieldKey string, 
 
 func computeMAC(key []byte, encoded string) []byte {
 	mac := hmac.New(sha256.New, key)
-	mac.Write([]byte(tokenPurpose))
-	mac.Write([]byte{0})
-	mac.Write([]byte(encoded))
+	_, _ = mac.Write([]byte(tokenPurpose))
+	_, _ = mac.Write([]byte{0})
+	_, _ = mac.Write([]byte(encoded))
 	return mac.Sum(nil)
 }
 

@@ -15,8 +15,8 @@ func CloneTree(src *Tree) *Tree {
 	if src == nil {
 		return nil
 	}
-	copy := *src
-	return &copy
+	cp := *src
+	return &cp
 }
 
 // TreeNode describes one authorized node returned by a resource tree endpoint.

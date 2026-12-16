@@ -28,6 +28,10 @@ const (
 	KindBoolean FieldKind = "boolean"
 	// KindDate is a calendar date without a time of day (go.laravel.com/date.Date).
 	KindDate FieldKind = "date"
+
+	errFieldRequired = "This field is required."
+	errInvalidOption = "Choose a valid option."
+	errInvalidDate   = "Enter a valid date (YYYY-MM-DD)."
 )
 
 // Option declares one allowed choice for a KindSelect profile field.
@@ -84,16 +88,16 @@ func (v Values) String(key string) (string, bool) {
 }
 
 // Bool returns the boolean value for key and true when key holds a bool (including false).
-func (v Values) Bool(key string) (bool, bool) {
+func (v Values) Bool(key string) (value, ok bool) {
 	if v == nil {
 		return false, false
 	}
-	val, ok := v[key]
-	if !ok {
+	val, present := v[key]
+	if !present {
 		return false, false
 	}
-	b, ok := val.(bool)
-	return b, ok
+	b, isBool := val.(bool)
+	return b, isBool
 }
 
 // Date returns the calendar date for key and true when key holds a non-zero date.Date
@@ -176,38 +180,47 @@ func ValidateFieldsAndSections(
 	if len(declaredFields) == 0 && len(declaredSections) == 0 {
 		return nil, nil, errors.New("profile configuration requires at least one declared field")
 	}
-
 	seenKeys := make(map[string]bool)
-	validateOne := func(f Field) (Field, error) {
-		cloned := cloneField(f)
-		if reserved != nil && reserved(cloned.Key) {
-			return Field{}, fmt.Errorf("invalid or reserved profile field %q", cloned.Key)
-		}
-		if !fieldKey.MatchString(cloned.Key) || strings.TrimSpace(cloned.Label) == "" {
-			return Field{}, fmt.Errorf("invalid or reserved profile field %q", cloned.Key)
-		}
-		if seenKeys[cloned.Key] {
-			return Field{}, fmt.Errorf("duplicate profile field %q", cloned.Key)
-		}
-		if err := validateFieldKindAndOptions(cloned); err != nil {
-			return Field{}, err
-		}
-		seenKeys[cloned.Key] = true
-		return cloned, nil
-	}
-
 	if len(declaredSections) == 0 {
-		flat := make([]Field, 0, len(declaredFields))
-		for _, f := range declaredFields {
-			clean, err := validateOne(f)
-			if err != nil {
-				return nil, nil, err
-			}
-			flat = append(flat, clean)
-		}
-		return flat, nil, nil
+		flat, err := validateFieldSlice(declaredFields, seenKeys, reserved)
+		return flat, nil, err
 	}
+	return validateSections(declaredSections, seenKeys, reserved)
+}
 
+func validateFieldSlice(fields []Field, seenKeys map[string]bool, reserved func(string) bool) ([]Field, error) {
+	out := make([]Field, 0, len(fields))
+	for _, f := range fields {
+		clean, err := validateSingleField(f, seenKeys, reserved)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, clean)
+	}
+	return out, nil
+}
+
+func validateSingleField(f Field, seenKeys map[string]bool, reserved func(string) bool) (Field, error) {
+	cloned := cloneField(f)
+	if reserved != nil && reserved(cloned.Key) {
+		return Field{}, fmt.Errorf("invalid or reserved profile field %q", cloned.Key)
+	}
+	if !fieldKey.MatchString(cloned.Key) || strings.TrimSpace(cloned.Label) == "" {
+		return Field{}, fmt.Errorf("invalid or reserved profile field %q", cloned.Key)
+	}
+	if seenKeys[cloned.Key] {
+		return Field{}, fmt.Errorf("duplicate profile field %q", cloned.Key)
+	}
+	if err := validateFieldKindAndOptions(cloned); err != nil {
+		return Field{}, err
+	}
+	seenKeys[cloned.Key] = true
+	return cloned, nil
+}
+
+func validateSections(
+	declaredSections []Section, seenKeys map[string]bool, reserved func(string) bool,
+) ([]Field, []Section, error) {
 	seenSections := make(map[string]bool, len(declaredSections))
 	sections := make([]Section, 0, len(declaredSections))
 	flat := make([]Field, 0)
@@ -222,23 +235,19 @@ func ValidateFieldsAndSections(
 			return nil, nil, fmt.Errorf("profile section %q requires at least one field", sec.Key)
 		}
 		seenSections[sec.Key] = true
-		cleanSec := Section{
+		cleanFields, err := validateFieldSlice(sec.Fields, seenKeys, reserved)
+		if err != nil {
+			return nil, nil, err
+		}
+		sections = append(sections, Section{
 			Key:          sec.Key,
 			Title:        sec.Title,
 			Titles:       maps.Clone(sec.Titles),
 			Description:  sec.Description,
 			Descriptions: maps.Clone(sec.Descriptions),
-			Fields:       make([]Field, 0, len(sec.Fields)),
-		}
-		for _, f := range sec.Fields {
-			clean, err := validateOne(f)
-			if err != nil {
-				return nil, nil, err
-			}
-			cleanSec.Fields = append(cleanSec.Fields, clean)
-			flat = append(flat, clean)
-		}
-		sections = append(sections, cleanSec)
+			Fields:       cleanFields,
+		})
+		flat = append(flat, cleanFields...)
 	}
 	return flat, sections, nil
 }
@@ -291,7 +300,7 @@ func DecodeJSONPatch(
 		}
 		if bytes.Equal(trimmed, []byte("null")) {
 			if field.Required {
-				problems[key] = "This field is required."
+				problems[key] = errFieldRequired
 				continue
 			}
 			values[key] = nil
@@ -310,39 +319,35 @@ func DecodeJSONPatch(
 	return values, problems, nil
 }
 
+func decodeJSONString(field Field, trimmed []byte) (string, error) {
+	var s string
+	if err := json.Unmarshal(trimmed, &s); err != nil {
+		return "", fmt.Errorf("field %q expects a string", field.Key)
+	}
+	if !utf8.ValidString(s) {
+		return "", fmt.Errorf("field %q expects valid UTF-8", field.Key)
+	}
+	return s, nil
+}
+
 func decodeJSONFieldValue(field Field, trimmed []byte) (any, string, error) {
 	switch field.EffectiveKind() {
 	case KindText, KindTextarea:
-		var s string
-		if err := json.Unmarshal(trimmed, &s); err != nil {
-			return nil, "", fmt.Errorf("field %q expects a string", field.Key)
-		}
-		if !utf8.ValidString(s) {
-			return nil, "", fmt.Errorf("field %q expects valid UTF-8", field.Key)
+		s, err := decodeJSONString(field, trimmed)
+		if err != nil {
+			return nil, "", err
 		}
 		if field.Required && strings.TrimSpace(s) == "" {
-			return nil, "This field is required.", nil
+			return nil, errFieldRequired, nil
 		}
 		return s, "", nil
 
 	case KindSelect:
-		var s string
-		if err := json.Unmarshal(trimmed, &s); err != nil {
-			return nil, "", fmt.Errorf("field %q expects a string", field.Key)
+		s, err := decodeJSONString(field, trimmed)
+		if err != nil {
+			return nil, "", err
 		}
-		if !utf8.ValidString(s) {
-			return nil, "", fmt.Errorf("field %q expects valid UTF-8", field.Key)
-		}
-		if s == "" {
-			if field.Required {
-				return nil, "This field is required.", nil
-			}
-			return "", "", nil
-		}
-		if !hasSelectOption(field, s) {
-			return nil, "Choose a valid option.", nil
-		}
-		return s, "", nil
+		return validateSelectValue(field, s), selectValidationError(field, s), nil
 
 	case KindBoolean:
 		var b bool
@@ -350,31 +355,51 @@ func decodeJSONFieldValue(field Field, trimmed []byte) (any, string, error) {
 			return nil, "", fmt.Errorf("field %q expects a boolean", field.Key)
 		}
 		if field.Required && !b {
-			return nil, "This field is required.", nil
+			return nil, errFieldRequired, nil
 		}
 		return b, "", nil
 
 	case KindDate:
-		var s string
-		if err := json.Unmarshal(trimmed, &s); err != nil {
-			return nil, "", fmt.Errorf("field %q expects a date string", field.Key)
-		}
-		s = strings.TrimSpace(s)
-		if s == "" {
-			if field.Required {
-				return nil, "This field is required.", nil
-			}
-			return nil, "", nil
-		}
-		parsed, err := date.Parse(s)
+		s, err := decodeJSONString(field, trimmed)
 		if err != nil {
-			return nil, "Enter a valid date (YYYY-MM-DD).", nil
+			return nil, "", err
 		}
-		return parsed, "", nil
+		val, fieldErr := decodeDateString(field, s)
+		return val, fieldErr, nil
 
 	default:
 		return nil, "", fmt.Errorf("unsupported profile field kind %q", field.Kind)
 	}
+}
+
+func validateSelectValue(_ Field, s string) string { return s }
+
+func selectValidationError(field Field, s string) string {
+	if s == "" {
+		if field.Required {
+			return errFieldRequired
+		}
+		return ""
+	}
+	if !hasSelectOption(field, s) {
+		return errInvalidOption
+	}
+	return ""
+}
+
+func decodeDateString(field Field, raw string) (any, string) {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		if field.Required {
+			return nil, errFieldRequired
+		}
+		return nil, ""
+	}
+	parsed, err := date.Parse(s)
+	if err != nil {
+		return nil, errInvalidDate
+	}
+	return parsed, ""
 }
 
 // DecodeFormValues decodes native application/x-www-form-urlencoded values for all supported kinds.
@@ -390,64 +415,75 @@ func DecodeFormValues(postForm url.Values, allowed map[string]Field) (Values, ma
 		if !ok {
 			return nil, nil, false
 		}
-		kind := field.EffectiveKind()
-		if kind == KindBoolean {
-			// HTML checkbox + hidden "false" fallback can submit ["false", "true"]; last value wins.
-			if len(parts) == 0 || len(parts) > 2 {
-				return nil, nil, false
-			}
-			raw := parts[len(parts)-1]
-			switch raw {
-			case "true", "1", "on":
-				values[key] = true
-			case "false", "0", "":
-				if field.Required {
-					problems[key] = "This field is required."
-				}
-				values[key] = false
-			default:
-				return nil, nil, false
-			}
-			continue
-		}
-		if len(parts) != 1 || !utf8.ValidString(parts[0]) {
+		val, problem, valid := decodeSingleFormField(field, parts)
+		if !valid {
 			return nil, nil, false
 		}
-		raw := parts[0]
-		switch kind {
-		case KindText, KindTextarea:
-			values[key] = raw
-			if field.Required && strings.TrimSpace(raw) == "" {
-				problems[key] = "This field is required."
-			}
-		case KindSelect:
-			values[key] = raw
-			if raw == "" {
-				if field.Required {
-					problems[key] = "This field is required."
-				}
-			} else if !hasSelectOption(field, raw) {
-				problems[key] = "Choose a valid option."
-			}
-		case KindDate:
-			trimmed := strings.TrimSpace(raw)
-			if trimmed == "" {
-				values[key] = nil
-				if field.Required {
-					problems[key] = "This field is required."
-				}
-				continue
-			}
-			parsed, err := date.Parse(trimmed)
-			if err != nil {
-				values[key] = raw
-				problems[key] = "Enter a valid date (YYYY-MM-DD)."
-				continue
-			}
-			values[key] = parsed
+		values[key] = val
+		if problem != "" {
+			problems[key] = problem
 		}
 	}
 	return values, problems, len(values) > 0
+}
+
+func decodeSingleFormField(field Field, parts []string) (any, string, bool) {
+	kind := field.EffectiveKind()
+	if kind == KindBoolean {
+		return decodeFormBoolean(field, parts)
+	}
+	if len(parts) != 1 || !utf8.ValidString(parts[0]) {
+		return nil, "", false
+	}
+	raw := parts[0]
+	switch kind {
+	case KindText, KindTextarea:
+		if field.Required && strings.TrimSpace(raw) == "" {
+			return raw, errFieldRequired, true
+		}
+		return raw, "", true
+	case KindSelect:
+		return raw, selectValidationError(field, raw), true
+	case KindDate:
+		return decodeFormDate(field, raw)
+	case KindBoolean:
+		return decodeFormBoolean(field, parts)
+	default:
+		return nil, "", false
+	}
+}
+
+func decodeFormBoolean(field Field, parts []string) (any, string, bool) {
+	// HTML checkbox + hidden "false" fallback can submit ["false", "true"]; last value wins.
+	if len(parts) == 0 || len(parts) > 2 {
+		return nil, "", false
+	}
+	switch parts[len(parts)-1] {
+	case "true", "1", "on":
+		return true, "", true
+	case "false", "0", "":
+		if field.Required {
+			return false, errFieldRequired, true
+		}
+		return false, "", true
+	default:
+		return nil, "", false
+	}
+}
+
+func decodeFormDate(field Field, raw string) (any, string, bool) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		if field.Required {
+			return nil, errFieldRequired, true
+		}
+		return nil, "", true
+	}
+	parsed, err := date.Parse(trimmed)
+	if err != nil {
+		return raw, errInvalidDate, true
+	}
+	return parsed, "", true
 }
 
 // NormalizeWireValue converts a host-returned typed value into the clean JSON wire value

@@ -161,7 +161,9 @@ func TestExternalHistoryAllowlistMaskingCapsScopeAndCursor(t *testing.T) {
 			fields.Text("secret", "Secret", fields.Editable()),
 		},
 	}, laravelmodel.Options[extInvoice]{
-		Scope:     func(_ context.Context, q *model.Builder[extInvoice]) *model.Builder[extInvoice] { return q.WhereGt("id", int64(0)) },
+		Scope: func(_ context.Context, q *model.Builder[extInvoice]) *model.Builder[extInvoice] {
+			return q.WhereGt("id", int64(0))
+		},
 		Authorize: func(context.Context, resource.Operation, *extInvoice) error { return nil },
 		History: laravelmodel.History[extInvoice]().
 			Fields("status", "secret").
@@ -279,7 +281,9 @@ func TestExternalHistoryCompleteSnapshotGuardForRestore(t *testing.T) {
 			fields.Text("status", "Status", fields.Editable()),
 		},
 	}, laravelmodel.Options[extInvoice]{
-		Scope:     func(_ context.Context, q *model.Builder[extInvoice]) *model.Builder[extInvoice] { return q.WhereGt("id", int64(0)) },
+		Scope: func(_ context.Context, q *model.Builder[extInvoice]) *model.Builder[extInvoice] {
+			return q.WhereGt("id", int64(0))
+		},
 		Authorize: func(context.Context, resource.Operation, *extInvoice) error { return nil },
 		History: laravelmodel.History[extInvoice]().
 			Fields("number", "status").
