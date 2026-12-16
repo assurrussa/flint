@@ -36,7 +36,7 @@ func (s *store[T]) StageGalleryFile(
 	if !g.field.Update {
 		return resource.StagedGalleryUpload{}, resource.ErrForbidden
 	}
-	if err := s.AuthorizeUploadRow(db.Writer(ctx), parentID); err != nil {
+	if _, err := s.galleryParent(db.Writer(ctx), parentID, resource.Update); err != nil {
 		return resource.StagedGalleryUpload{}, err
 	}
 	return g.target.stageGalleryFile(ctx, s.descriptor.Key, parentID, fieldKey, g.bind, upload)
@@ -56,7 +56,7 @@ func (s *store[T]) StageGalleryTUS(
 	if !g.field.Update {
 		return resource.StagedGalleryUpload{}, resource.ErrForbidden
 	}
-	if err := s.AuthorizeUploadRow(db.Writer(ctx), parentID); err != nil {
+	if _, err := s.galleryParent(db.Writer(ctx), parentID, resource.Update); err != nil {
 		return resource.StagedGalleryUpload{}, err
 	}
 	return g.target.stageGalleryTUS(ctx, s.descriptor.Key, parentID, fieldKey, g.bind, receipt)
@@ -214,9 +214,16 @@ func (s *store[T]) SaveGallery(
 
 	var savedItems []resource.GalleryItem
 	var nextRev int64
-	err = db.Transaction(ctx, func(tx context.Context) error {
+	writer, err := s.writeContext(ctx)
+	if err != nil {
+		return resource.GalleryState{}, err
+	}
+	err = db.Transaction(writer, func(tx context.Context) error {
 		q, err := s.writeScope(tx, resource.Update)
 		if err != nil {
+			return err
+		}
+		if err := s.checkMutationConnection(tx, q); err != nil {
 			return err
 		}
 		parent, err := s.findOn(tx, s.trashScope(q, false), parentID, true, true)
@@ -297,59 +304,86 @@ func verifyGalleryReceipts(
 	return verified, nil
 }
 
-func (s *store[T]) saveGalleryItemsTx(
-	ctx context.Context, parentID string, b *galleryTargetBinding,
-	input resource.GallerySaveInput, verified map[int]galleryreceipt.Payload,
-) ([]resource.GalleryItem, error) {
+// A hidden attachment may already be the cover or occupy a sort position.
+// Never replace an ordered collection from a partial view of its rows.
+func (s *store[T]) checkGallerySet(ctx context.Context, parentID string, b *galleryTargetBinding, visible int) error {
+	pid, err := s.parseGalleryParentID(b.parentRelation, parentID)
+	if err != nil {
+		return err
+	}
+	all := s.trashScope(model.Query[T]().On(db.From(ctx)), false).WhereEq(b.parentRelation.field.Column, pid)
+	count, err := all.Count(ctx)
+	if err != nil {
+		return err
+	}
+	if count != visible {
+		return resource.ErrForbidden
+	}
+	return nil
+}
+
+func (s *store[T]) lockedGallerySet(
+	ctx context.Context, parentID string, b *galleryTargetBinding, input resource.GallerySaveInput,
+) (map[string]T, string, error) {
 	q, disk, err := s.galleryQuery(ctx, parentID, b)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	existingRows, err := q.OrderBy(b.sort.field.Column).OrderBy(s.key.field.Column).LockForUpdate().Get(ctx)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	byID := make(map[string]T, len(existingRows))
 	for _, row := range existingRows {
 		id, err := s.id(reflect.ValueOf(row))
 		if err != nil {
-			return nil, err
+			return nil, "", err
 		}
 		byID[id] = row
 	}
+	if err := s.checkGallerySet(ctx, parentID, b, len(byID)); err != nil {
+		return nil, "", err
+	}
 	if err := s.matchGalleryRevisions(byID, input); err != nil {
+		return nil, "", err
+	}
+
+	return byID, disk, nil
+}
+
+func (s *store[T]) saveGalleryItemsTx(
+	ctx context.Context, parentID string, b *galleryTargetBinding,
+	input resource.GallerySaveInput, verified map[int]galleryreceipt.Payload,
+) ([]resource.GalleryItem, error) {
+	byID, disk, err := s.lockedGallerySet(ctx, parentID, b, input)
+	if err != nil {
 		return nil, err
 	}
 
-	// 1. Delete explicitly removed attachment rows (never delete physical bytes from disk).
+	// Delete explicitly removed attachment rows (never delete physical bytes from disk).
 	for _, rem := range input.Removed {
-		row := byID[rem.ID]
 		if err := s.Authorize(ctx, resource.Delete); err != nil {
 			return nil, err
 		}
-		if err := s.authorize(ctx, resource.Delete, &row); err != nil {
-			return nil, err
-		}
-		if err := model.Delete(ctx, &row); err != nil {
+		if err := s.Delete(ctx, rem.ID, rem.Revision); err != nil {
 			return nil, err
 		}
 	}
 
-	// 2. Shift kept existing rows to temporary unique-safe positions to prevent UNIQUE(parent_id, sort_order) collisions.
-	tempBase := int64(len(existingRows) + len(input.Items) + 1000)
-	for i, item := range input.Items {
-		if item.ID == "" {
-			continue
-		}
-		row := byID[item.ID]
-		pkVal := reflect.ValueOf(row).FieldByIndex(s.key.index).Interface()
-		if _, err := model.Query[T]().On(db.From(ctx)).WhereEq(s.key.field.Column, pkVal).
-			Update(ctx, db.Values{b.sort.field.Column: tempBase + int64(i)}); err != nil {
+	if len(input.Removed) > 0 {
+		// The attachment's delete callback and AfterWrite run inside this
+		// transaction. They may have changed membership or a sibling revision.
+		input.Removed = nil
+		byID, disk, err = s.lockedGallerySet(ctx, parentID, b, input)
+		if err != nil {
 			return nil, err
 		}
 	}
+	if err := s.reserveGalleryPositions(ctx, b, byID, input.Items); err != nil {
+		return nil, err
+	}
 
-	// 3. Create staged rows and write final 1-based positions + cover flag + bumped revisions.
+	// Create staged rows and write final 1-based positions + cover flag + bumped revisions.
 	pidVal, err := s.parseGalleryParentID(b.parentRelation, parentID)
 	if err != nil {
 		return nil, err
@@ -373,6 +407,38 @@ func (s *store[T]) saveGalleryItemsTx(
 		finalRows = append(finalRows, updated)
 	}
 	return s.projectGalleryItems(ctx, finalRows, b, disk)
+}
+
+// Move each retained row out of the final range before reordering. Existing
+// positions can be sparse, including values immediately above the final range.
+func (s *store[T]) reserveGalleryPositions(
+	ctx context.Context, b *galleryTargetBinding, byID map[string]T, items []resource.GalleryItemInput,
+) error {
+	used := make(map[int64]bool, len(byID))
+	for _, row := range byID {
+		used[reflect.ValueOf(row).FieldByIndex(b.sort.index).Int()] = true
+	}
+	position := int64(len(items))
+	for _, item := range items {
+		if item.ID == "" {
+			continue
+		}
+		position++
+		for used[position] {
+			position++
+		}
+		row := reflect.ValueOf(byID[item.ID])
+		pk := row.FieldByIndex(s.key.index).Interface()
+		affected, err := model.Query[T]().On(db.From(ctx)).WhereEq(s.key.field.Column, pk).
+			Update(ctx, db.Values{b.sort.field.Column: position})
+		if err != nil {
+			return err
+		}
+		if affected != 1 {
+			return errGalleryConflict
+		}
+	}
+	return nil
 }
 
 func (s *store[T]) matchGalleryRevisions(byID map[string]T, input resource.GallerySaveInput) error {

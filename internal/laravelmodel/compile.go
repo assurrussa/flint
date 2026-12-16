@@ -270,9 +270,6 @@ func compileModel[T any](def resource.Definition[T], options Options[T]) (*store
 	if err != nil {
 		return nil, err
 	}
-	if len(galleries) > 0 && options.Connection != nil {
-		return nil, errors.New("resource connection does not support file fields")
-	}
 	fields, err := compileFields[T](withRelationFields(regularFields, options.Relations, columns), columns, key, revision)
 	if err != nil {
 		return nil, err
