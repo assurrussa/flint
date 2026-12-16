@@ -12,6 +12,7 @@ import (
 	"github.com/assurrussa/flint/internal/accesscheck"
 	"github.com/assurrussa/flint/internal/laravelmodel"
 	"github.com/assurrussa/flint/internal/panel"
+	"github.com/assurrussa/flint/internal/panelstore"
 	"github.com/assurrussa/flint/internal/rbac"
 	"github.com/assurrussa/flint/internal/rbacsql"
 	"github.com/assurrussa/flint/resource"
@@ -27,9 +28,7 @@ type (
 
 // ReadFromWriter changes the request's shared write tracker. Isolate the
 // operation lookup so ordinary list queries keep their replica routing.
-func operationWriter(ctx context.Context) context.Context {
-	return db.ReadFromWriter(db.TrackWrites(ctx))
-}
+func operationWriter(ctx context.Context) context.Context { return panelstore.OperationWriter(ctx) }
 
 func (p *Panel) operationOwner(ctx context.Context) (operationOwner, error) {
 	ops := p.operations.Load()

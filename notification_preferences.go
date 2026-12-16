@@ -12,6 +12,7 @@ import (
 	"go.laravel.com/mail"
 	"go.laravel.com/notification"
 
+	"github.com/assurrussa/flint/internal/identifier"
 	"github.com/assurrussa/flint/internal/panelweb"
 )
 
@@ -132,7 +133,7 @@ func (c *NotificationPreferencesConfig) validate() error {
 	return nil
 }
 
-func notificationID(id string) bool { return len(id) <= maxNotificationID && moduleID.MatchString(id) }
+func notificationID(id string) bool { return identifier.Notification(id) }
 
 func (c *NotificationPreferencesConfig) kind(id string) (NotificationKind, error) {
 	for _, kind := range c.Kinds {

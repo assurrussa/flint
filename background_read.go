@@ -2,11 +2,11 @@ package flint
 
 import (
 	"context"
-	"errors"
 
 	"go.laravel.com/date"
 	"go.laravel.com/db"
 
+	"github.com/assurrussa/flint/internal/panelweb"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -108,6 +108,4 @@ func (p *Panel) ListOperations(ctx context.Context, query OperationQuery) (Opera
 	return page, err
 }
 
-func unavailableOwner(err error) bool {
-	return errors.Is(err, resource.ErrForbidden) || errors.Is(err, ErrUnauthenticated) || errors.Is(err, ErrAccessDenied)
-}
+func unavailableOwner(err error) bool { return panelweb.UnavailableOwner(err) }

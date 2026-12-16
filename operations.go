@@ -25,9 +25,9 @@ import (
 
 var (
 	// ErrPanelNotRegistered means this panel is unavailable in the caller's Laravel application.
-	ErrPanelNotRegistered = errors.New("flint: panel is not registered")
+	ErrPanelNotRegistered = panel.ErrPanelNotRegistered
 	// ErrOperationUnavailable means the module for this operation was not installed.
-	ErrOperationUnavailable = errors.New("flint: operation is unavailable")
+	ErrOperationUnavailable = panel.ErrOperationUnavailable
 	// ErrUnauthenticated means the operation needs a verified panel identity.
 	ErrUnauthenticated = auth.ErrUnauthenticated
 )

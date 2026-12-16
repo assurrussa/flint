@@ -28,20 +28,10 @@ const (
 // Setting contributes a component or local host link to Settings.
 type Setting = panelweb.Setting
 
-const settingsItemsProp = "settingsItems"
+const settingsItemsProp = panelweb.SettingsItemsProp
 
 // settingsReturn preserves the translated button labels on built-in settings pages.
-func settingsReturn(r *web.Request) (href, label string) {
-	back := PanelBack(r)
-	switch back.ID {
-	case accessAdministratorsID:
-		return back.URL, "Back to administrators"
-	case panelweb.SettingsID:
-		return back.URL, "Back to settings"
-	default:
-		return PanelURL(r, "/"), "Back to dashboard"
-	}
-}
+func settingsReturn(r *web.Request) (href, label string) { return panelweb.SettingsReturn(r) }
 
 func (reg *registry) compileSettings(modules []Module) error {
 	if !reg.modules[panelweb.SettingsID] {
