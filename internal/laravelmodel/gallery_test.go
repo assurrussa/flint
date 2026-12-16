@@ -101,6 +101,23 @@ func afterGalleryWrite(c context.Context, op resource.Operation, id int64) error
 	return nil
 }
 
+func checkGalleryBindingErrors(
+	t *testing.T, app *db.DB, compileParent func(*db.DB) laravelmodel.Compiled, compiledPhotos laravelmodel.Compiled,
+) {
+	t.Helper()
+	for _, other := range []*db.DB{nil, app} {
+		err := laravelmodel.BindGalleries(map[string]laravelmodel.Compiled{
+			"gallery-products": compileParent(other), "gallery-photos": compiledPhotos,
+		})
+		if err == nil || !strings.Contains(err.Error(), "same database pool") {
+			t.Fatalf("pool mismatch: %v", err)
+		}
+	}
+	if err := laravelmodel.BindGalleries(map[string]laravelmodel.Compiled{"gallery-photos": compiledPhotos}); err == nil {
+		t.Fatal("accepted unrelated upload")
+	}
+}
+
 func setupGalleryTestStore(
 	t *testing.T, business *db.DB, allowDelete bool, providers ...resource.ResumableUpload,
 ) (context.Context, laravelmodel.GalleryResource, *storage.Disk) {
@@ -202,17 +219,7 @@ func setupGalleryTestStore(
 		t.Fatalf("Compile photos: %v", err)
 	}
 	if business != nil {
-		for _, other := range []*db.DB{nil, db.From(app)} {
-			err := laravelmodel.BindGalleries(map[string]laravelmodel.Compiled{
-				"gallery-products": compileParent(other), "gallery-photos": compiledPhotos,
-			})
-			if err == nil || !strings.Contains(err.Error(), "same database pool") {
-				t.Fatalf("pool mismatch: %v", err)
-			}
-		}
-		if err := laravelmodel.BindGalleries(map[string]laravelmodel.Compiled{"gallery-photos": compiledPhotos}); err == nil {
-			t.Fatal("accepted unrelated upload")
-		}
+		checkGalleryBindingErrors(t, db.From(app), compileParent, compiledPhotos)
 	}
 	if err := laravelmodel.BindGalleries(map[string]laravelmodel.Compiled{
 		"gallery-products": compiledProd,
