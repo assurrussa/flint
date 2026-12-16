@@ -9,6 +9,7 @@ import (
 
 	"go.laravel.com/web"
 
+	"github.com/assurrussa/flint/internal/accesscheck"
 	"github.com/assurrussa/flint/internal/featuregate"
 	"github.com/assurrussa/flint/internal/laravelmodel"
 	"github.com/assurrussa/flint/internal/panelweb"
@@ -52,7 +53,7 @@ func Widgets(widgets ...panelweb.DashboardWidget) panelweb.Module {
 func ShareWidgets(r *web.Request, state *panelweb.PanelState, items []panelweb.DashboardWidget,
 	resources map[string]laravelmodel.Compiled,
 ) {
-	if state.Destination != panelweb.HomeDestination {
+	if len(items) == 0 || state.Destination != panelweb.HomeDestination {
 		return
 	}
 	links := make(map[string]string, len(state.Navigation))
@@ -93,7 +94,11 @@ func loadWidget(r *web.Request, item panelweb.DashboardWidget, links map[string]
 	widget.Value = values.Value
 	widget.Data = values.Data
 	for _, entry := range values.Items {
-		if link, allow := widgetDestination(r, entry, links, resources); allow {
+		link, allow, err := widgetDestination(r, entry, links, resources)
+		if err != nil {
+			return loadedWidget{DashboardWidget: item, Failed: true}, true
+		}
+		if allow {
 			widget.Items = append(widget.Items, widgetLink{WidgetItem: entry, URL: link})
 		}
 	}
@@ -154,19 +159,36 @@ func ValidateWidgets(items []panelweb.DashboardWidget) error {
 
 func widgetDestination(r *web.Request, item panelweb.WidgetItem, links map[string]string,
 	resources map[string]laravelmodel.Compiled,
-) (string, bool) {
+) (string, bool, error) {
+	if !item.Link.IsZero() {
+		if item.Create || item.Destination != "" {
+			return "", false, errors.New("resource list link cannot specify Create or Destination")
+		}
+		url, err := item.Link.URL(r)
+		if accesscheck.IsPolicyDenial(err) || errors.Is(err, resource.ErrNotFound) {
+			return "", false, nil
+		}
+		return url, url != "", err
+	}
 	target := links[item.Destination]
 	if !item.Create {
-		return target, item.Destination == "" || target != ""
+		return target, item.Destination == "" || target != "", nil
 	}
 	key, ok := strings.CutPrefix(item.Destination, panelweb.ResourceIDPrefix)
 	if !ok || target == "" {
-		return "", false
+		return "", false, nil
 	}
 	source := resources[key]
-	if source == nil || source.Authorize(r, resource.Create) != nil {
-		return "", false
+	if source == nil {
+		return "", false, nil
+	}
+	err := source.Authorize(r, resource.Create)
+	if accesscheck.IsPolicyDenial(err) || errors.Is(err, resource.ErrNotFound) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, err
 	}
 	action := panelweb.MutationURL(r, target+"/create")
-	return action, action != ""
+	return action, action != "", nil
 }

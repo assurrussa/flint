@@ -20,3 +20,11 @@ func AttachmentsForPost(id int64) func(*model.Builder[DemoMessageAttachment]) *m
 		return q.WhereEq("post_id", id)
 	}
 }
+
+// ImageAttachments selects image formats allowed by the attachment field.
+func ImageAttachments(q *model.Builder[DemoMessageAttachment]) *model.Builder[DemoMessageAttachment] {
+	return q.WhereLike("file_key", "%.jpg", false).
+		OrWhereLike("file_key", "%.jpeg", false).
+		OrWhereLike("file_key", "%.png", false).
+		OrWhereLike("file_key", "%.webp", false)
+}
