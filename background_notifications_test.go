@@ -334,3 +334,21 @@ func TestOperationWorkersRejectStaleRegistration(t *testing.T) {
 		}
 	}
 }
+
+func TestOperationWorkersRejectDisabledModule(t *testing.T) {
+	panel := flint.New(panelConfig())
+	ctx := laraveltest.New(t, appearanceAppOptions(t, panel, "disabled_")).Context()
+	for _, tc := range []struct {
+		name string
+		run  func(context.Context) error
+	}{
+		{"export", flint.BackgroundJob{ID: "old"}.Handle},
+		{"notice", flint.OperationNoticeJob{ID: "old"}.Handle},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := tc.run(ctx); !errors.Is(err, flint.ErrOperationUnavailable) {
+				t.Fatalf("disabled module returned %v", err)
+			}
+		})
+	}
+}

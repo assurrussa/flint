@@ -4,8 +4,6 @@ import (
 	"context"
 	"errors"
 
-	"go.laravel.com/config"
-
 	"github.com/assurrussa/flint/internal/accesscheck"
 	"github.com/assurrussa/flint/internal/modules/operations"
 	"github.com/assurrussa/flint/internal/panel"
@@ -77,7 +75,7 @@ func compileBackgroundBefore(raw any) error {
 	}
 	p, ops := ctx.panel, ctx.operations
 	host := operations.Host{
-		CheckApp:       func(ctx context.Context) bool { return p.operations.Load() == ops && ops.app == config.From(ctx) },
+		CheckApp:       p.checkRegistration(ops),
 		Prefix:         func() string { return ops.prefix },
 		URL:            p.URL,
 		HasAuthPolicy:  p.transportIndependentAuth,
@@ -125,9 +123,7 @@ func (p *Panel) backgroundService() *operations.Service {
 	if ops != nil && ops.background != nil {
 		return ops.background
 	}
-	return operations.Unavailable(func(ctx context.Context) bool {
-		return ops != nil && ops.app == config.From(ctx)
-	})
+	return operations.Unavailable(p.checkRegistration(ops))
 }
 
 // QueueExport validates and freezes one selection, preserving the resource's existing limits.

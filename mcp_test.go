@@ -570,3 +570,22 @@ func TestMCPExpiry(t *testing.T) {
 		t.Fatal("expired key admitted", err)
 	}
 }
+
+func TestMCPModuleContributions(t *testing.T) {
+	def, opts := reportDefinition(1024, nil, nil)
+	base := flint.MCPModule(flint.MCPConfig{}, testMCPPackage{}, flint.MCPResource{Key: exportKey, List: []string{"id"}})
+	build := func(mod flint.Module) *flint.Panel {
+		return flint.New(flint.Config{}, flint.IndependentAuth(), flint.Access(flint.AccessConfig{Headless: true}),
+			flint.Settings(), flint.CRUD(flint.Model(def, opts)), mod)
+	}
+	t.Run("route conflict", func(t *testing.T) {
+		mod := base
+		mod.Routes = []flint.Route{{Method: http.MethodGet, Path: "/", Handler: testRoute}}
+		assertStartupError(t, build(mod), "reserved route")
+	})
+	t.Run("invalid setting", func(t *testing.T) {
+		mod := base
+		mod.Settings = []flint.Setting{{ID: "host.setting"}}
+		assertStartupError(t, build(mod), "invalid or duplicate setting")
+	})
+}

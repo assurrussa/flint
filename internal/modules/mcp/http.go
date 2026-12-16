@@ -48,28 +48,28 @@ func (s *Service) settings(mod panelweb.Module) panelweb.Module {
 	identity := mcpSettingsIdentity
 	const title = "MCP keys"
 	titles := map[string]string{"ru": "Ключи MCP"}
-	mod.Settings = []panelweb.Setting{{
+	mod.Settings = append(mod.Settings, panelweb.Setting{
 		ID: mcpDestination, Group: panelweb.SettingSecurity, Title: title, Titles: titles, Order: 65,
 		URL: s.host.URL(mcpSettings), Authorize: identity, SettingsPage: true,
-	}}
-	mod.Routes = []panelweb.Route{
+	})
+	mod.Routes = append(mod.Routes,
 		(panelweb.Route{Method: http.MethodGet, Path: mcpSettings, Page: mcpPage, Authorize: identity, Handler: s.show}).
 			WithNavigation(panelweb.Navigation{
 				ID: mcpDestination, Parent: panelweb.SettingsID, Hidden: true, Title: title, Titles: titles,
 			}),
-		{
+		panelweb.Route{
 			Method: http.MethodPost, Path: mcpCode,
 			Destination: mcpDestination, Permission: MCPUse, Authorize: identity, Handler: s.sendCode,
 		},
-		{
+		panelweb.Route{
 			Method: http.MethodPost, Path: mcpSettings,
 			Destination: mcpDestination, Permission: MCPUse, Authorize: identity, Handler: s.create,
 		},
-		{
+		panelweb.Route{
 			Method: http.MethodPost, Path: mcpSettings + "/{id}/revoke",
 			Destination: mcpDestination, Authorize: identity, Handler: s.revoke,
 		},
-	}
+	)
 	return mod
 }
 

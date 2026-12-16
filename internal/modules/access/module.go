@@ -11,6 +11,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint/internal/accesscheck"
+	"github.com/assurrussa/flint/internal/panel"
 	"github.com/assurrussa/flint/internal/panelweb"
 	"github.com/assurrussa/flint/internal/rbac"
 	"github.com/assurrussa/flint/resource"
@@ -151,7 +152,7 @@ func accessResponseError(r *web.Request, err error) *web.Response {
 		return panelweb.CodedResponseError(r, http.StatusUnprocessableEntity, "access_invalid", "Check the submitted fields.")
 	case errors.Is(err, rbac.ErrReadOnly):
 		return panelweb.CodedResponseError(r, http.StatusForbidden, "access_read_only", "The access provider is read-only.")
-	case errors.Is(err, rbac.ErrUnavailable):
+	case errors.Is(err, rbac.ErrUnavailable), errors.Is(err, panel.ErrPanelNotRegistered):
 		return web.Abort(http.StatusServiceUnavailable)
 	default:
 		return web.Fail(err)

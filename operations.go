@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"sync/atomic"
 
+	laravel "go.laravel.com"
 	"go.laravel.com/auth"
 	"go.laravel.com/config"
 	"go.laravel.com/db"
@@ -53,6 +54,24 @@ type panelOperations struct {
 	searchProviders    []SearchProvider
 	resources          map[string]laravelmodel.Compiled
 	access             accessState
+}
+
+func (p *Panel) registerServices(registrar *laravel.Registrar, ops *panelOperations) {
+	registrar.Services(p)
+	if ops.inbox != nil {
+		registrar.Services(ops.inbox)
+	}
+	// A host may invoke old jobs directly after disabling BackgroundOperations.
+	// Register a guard without installing jobs, routes or maintenance ticks.
+	if ops.background == nil {
+		registrar.Services(operations.Unavailable(p.checkRegistration(ops)))
+	}
+}
+
+func (p *Panel) checkRegistration(ops *panelOperations) func(context.Context) bool {
+	return func(ctx context.Context) bool {
+		return ops != nil && p.operations.Load() == ops && ops.app == config.From(ctx)
+	}
 }
 
 func verifiedPrincipal(ctx context.Context) (Principal, error) {

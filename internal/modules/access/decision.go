@@ -6,8 +6,6 @@ import (
 	"slices"
 	"time"
 
-	"go.laravel.com/config"
-
 	"github.com/assurrussa/flint/internal/accesscheck"
 	"github.com/assurrussa/flint/internal/panel"
 	"github.com/assurrussa/flint/internal/panelweb"
@@ -185,8 +183,7 @@ func (p *Service) BoundAccess(ctx context.Context) (Decision, error) {
 
 func (p *Service) IsVerifiedAccess(ctx context.Context, principal Principal) bool {
 	actual, err := panelweb.VerifiedPrincipal(ctx)
-	ops := p.State
-	return err == nil && actual == principal && ops != nil && p.App == config.From(ctx)
+	return err == nil && actual == principal && p.registered(ctx)
 }
 
 func (d Decision) Principal() Principal                    { return d.principal }

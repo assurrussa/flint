@@ -227,7 +227,9 @@ func compileAccessAfter(raw any) error {
 	}
 	in := accessInput(ctx.operations, ctx.registry)
 	in.Independent = ctx.panel.config.independentAuth
-	return ctx.operations.access.Compile(ctx.panel.config.access, in)
+	p, ops := ctx.panel, ctx.operations
+	ops.access.Current = func() bool { return p.operations.Load() == ops }
+	return ops.access.Compile(p.config.access, in)
 }
 
 // ResourcePermission returns the stable key for a registered resource operation.

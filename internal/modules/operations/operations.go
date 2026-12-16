@@ -217,6 +217,9 @@ func workerService(ctx context.Context) (*Service, error) {
 	if !p.host.CheckApp(ctx) {
 		return nil, panel.ErrPanelNotRegistered
 	}
+	if p.unavailable {
+		return nil, panel.ErrOperationUnavailable
+	}
 	return p, nil
 }
 
