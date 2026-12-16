@@ -404,10 +404,7 @@ func (d accessDecision) legacyGrants(ctx context.Context, key string) ([]ScopeRe
 	return slices.Clone(grants), nil
 }
 
-func isPolicyDenial(err error) bool {
-	return !errors.Is(err, ErrAccessUnavailable) &&
-		(errors.Is(err, resource.ErrForbidden) || errors.Is(err, ErrAccessDenied))
-}
+func isPolicyDenial(err error) bool { return accesscheck.IsPolicyDenial(err) }
 
 func (d accessDecision) Check(ctx context.Context, key string, scopes ...ScopeRef) error {
 	_, err := d.checkObserved(ctx, key, scopes)
@@ -744,9 +741,6 @@ func (p *Panel) compileAccess(ops *panelOperations, registry *registry) error {
 
 func collectAccessPermissions(ops *panelOperations, registry *registry, cfg *AccessConfig) map[string]bool {
 	keys := map[string]bool{AccessManage: true}
-	if ops.mcp != nil && ops.mcp.remote != nil {
-		keys[MCPUse], keys[MCPRemote] = true, true
-	}
 	if ops.auditLog {
 		keys[AuditView] = true
 	}

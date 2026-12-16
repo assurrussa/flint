@@ -22,7 +22,7 @@ import (
 
 const (
 	adminGroupID       = "flint.access.group"
-	AdministratorsID   = "flint.access.administrators"
+	AdministratorsID   = panelweb.AdministratorsID
 	AdministratorsPath = "/access/administrators"
 	AdministratorsPage = "Flint/Access/Administrators"
 	// AdministratorGridPage is a distinct page contract advertised by current SDKs.

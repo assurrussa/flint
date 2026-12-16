@@ -26,6 +26,7 @@ import (
 	"github.com/assurrussa/flint/internal/featuregate"
 	"github.com/assurrussa/flint/internal/laravelmodel"
 	admincrud "github.com/assurrussa/flint/internal/modules/crud"
+	"github.com/assurrussa/flint/internal/modules/notifprefs"
 	"github.com/assurrussa/flint/internal/modules/projectappearance"
 	"github.com/assurrussa/flint/internal/panelstore"
 	"github.com/assurrussa/flint/internal/panelweb"
@@ -119,13 +120,13 @@ func MorphTo[T any](
 }
 
 // Client selects the embedded browser client.
-type Client string
+type Client = panelweb.Client
 
 const (
 	// React is the default client.
-	React Client = "react"
+	React = panelweb.React
 	// Vue is the Vue client.
-	Vue Client = "vue"
+	Vue = panelweb.Vue
 )
 
 // FeatureScope resolves the active scope for non-global go.laravel.com/feature
@@ -194,7 +195,7 @@ type panelConfig struct {
 	firstAdminSetupToken string
 	adminProfile         *ProfileEditor
 	access               *AccessConfig
-	notifications        *NotificationPreferencesConfig
+	notifications        *notifprefs.Service
 }
 
 // Registration is a resource returned by [Model]. Pass it to [CRUD] or
@@ -309,8 +310,8 @@ func newPanel(cfg Config, modules []Module) *Panel {
 			if resolved.notifications != nil {
 				initErrs = append(initErrs, errors.New("flint: duplicate NotificationPreferences module"))
 			} else {
-				resolved.notifications = feature.cfg.clone()
-				cloned = resolved.notifications.module(resolved.BasePath)
+				resolved.notifications = notifprefs.New(feature.cfg.Config)
+				cloned = resolved.notifications.Module(resolved.BasePath)
 			}
 		}
 		owned = append(owned, cloned)
@@ -381,7 +382,7 @@ func (p *Panel) Register(registrar *laravel.Registrar) error {
 			return err
 		}
 		handler.config.adminSecurity = prepared
-		if err := handler.operations.mcp.configureSession(registrar.Config().App, prepared); err != nil {
+		if err := handler.operations.mcp.ConfigureSession(registrar.Config().App, prepared); err != nil {
 			return err
 		}
 		if err := handler.configureIndependentSession(registrar, prefix); err != nil {
@@ -397,6 +398,9 @@ func (p *Panel) Register(registrar *laravel.Registrar) error {
 	}
 	handler.config.adminSecurity.RegisterMailViews(registrar)
 	registrar.Services(p)
+	if handler.operations.inbox != nil {
+		registrar.Services(handler.operations.inbox)
+	}
 	registrar.Views("flint", panelViews)
 	registrar.Assets("flint", bundle.files)
 	registrar.Migrations(bindMigrationPrefix(handler.registry.migrations, prefix)...)

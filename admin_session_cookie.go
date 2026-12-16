@@ -2,8 +2,6 @@ package flint
 
 import (
 	"errors"
-	"net/netip"
-	"net/url"
 	"strings"
 
 	laravel "go.laravel.com"
@@ -11,6 +9,7 @@ import (
 
 	"github.com/assurrussa/flint/internal/adminauth"
 	"github.com/assurrussa/flint/internal/panelstore"
+	"github.com/assurrussa/flint/internal/panelweb"
 )
 
 const localAdminSessionSuffix = "FLINT_LOCAL_ADMIN_SESSION_SUFFIX"
@@ -48,12 +47,4 @@ func independentCookieName(app config.App, suffix string) (string, error) {
 	return adminauth.SessionCookie + "_" + suffix, nil
 }
 
-func isLoopbackAppURL(origin string) bool {
-	u, err := url.Parse(origin)
-	if err != nil || u.Scheme != "http" || u.User != nil || (u.Path != "" && u.Path != "/") ||
-		u.ForceQuery || u.RawQuery != "" || strings.Contains(origin, "#") {
-		return false
-	}
-	addr, err := netip.ParseAddr(u.Hostname())
-	return err == nil && addr.Zone() == "" && addr.IsLoopback() || strings.EqualFold(u.Hostname(), "localhost")
-}
+func isLoopbackAppURL(origin string) bool { return panelweb.IsLoopbackAppURL(origin) }

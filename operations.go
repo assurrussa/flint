@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strconv"
 	"sync/atomic"
+	"time"
 
 	"go.laravel.com/auth"
 	"go.laravel.com/config"
@@ -18,25 +19,32 @@ import (
 	"github.com/assurrussa/flint/internal/featuregate"
 	"github.com/assurrussa/flint/internal/laravelmodel"
 	admincrud "github.com/assurrussa/flint/internal/modules/crud"
+	"github.com/assurrussa/flint/internal/modules/inbox"
+	"github.com/assurrussa/flint/internal/modules/operations"
 	"github.com/assurrussa/flint/internal/panel"
 	"github.com/assurrussa/flint/internal/panelstore"
+	"github.com/assurrussa/flint/internal/panelweb"
+	"github.com/assurrussa/flint/internal/rbac"
+	"github.com/assurrussa/flint/internal/rbacsql"
 	"github.com/assurrussa/flint/resource"
 )
 
 var (
 	// ErrPanelNotRegistered means this panel is unavailable in the caller's Laravel application.
-	ErrPanelNotRegistered = errors.New("flint: panel is not registered")
+	ErrPanelNotRegistered = panel.ErrPanelNotRegistered
 	// ErrOperationUnavailable means the module for this operation was not installed.
-	ErrOperationUnavailable = errors.New("flint: operation is unavailable")
+	ErrOperationUnavailable = panel.ErrOperationUnavailable
 	// ErrUnauthenticated means the operation needs a verified panel identity.
 	ErrUnauthenticated = auth.ErrUnauthenticated
 )
 
+type operationAccessKey struct{}
+
 type panelOperations struct {
 	mcp                *mcpService
 	developer          *developerService
-	background         *OperationsConfig
-	inbox              *inboxService
+	background         *operations.Service
+	inbox              *inbox.Service
 	auditLog           bool
 	serverUnavailable  atomic.Bool
 	serverRuntimes     []func(context.Context, func(context.Context) error) error
@@ -52,12 +60,7 @@ type panelOperations struct {
 }
 
 func verifiedPrincipal(ctx context.Context) (Principal, error) {
-	principal, ok := PrincipalFrom(ctx)
-	if !ok || !principal.Valid() {
-		return Principal{}, ErrUnauthenticated
-	}
-
-	return principal, nil
+	return panelweb.VerifiedPrincipal(ctx)
 }
 
 func (p *Panel) operationContext(ctx context.Context) (context.Context, *panelOperations, error) {
@@ -436,4 +439,48 @@ func (p *Panel) DeleteRecord(ctx context.Context, key, id, revision string) erro
 		return err
 	}
 	return model.Delete(ctx, id, revision)
+}
+
+func (p *Panel) operationSnapshot(ctx context.Context, ops *panelOperations) (rbac.Snapshot, error) {
+	source := p.newAccessSource(ctx, ops)
+	if !db.InTransaction(ctx) || p.config.access.Source != nil {
+		return source.Load(ctx)
+	}
+	if runtime := ops.access.Load(); runtime != nil {
+		// The HTTP runtime already knows which pool owns this installation.
+		source = runtime.source
+	}
+	store, ok := source.(*rbacsql.Store)
+	if !ok {
+		return rbac.Snapshot{}, ErrAccessUnavailable
+	}
+	return store.LoadInTransaction(ctx)
+}
+
+func (p *Panel) operationDecision(ctx context.Context, actor Principal) (accessDecision, error) {
+	ops := p.operations.Load()
+	now := time.Now()
+	snapshot, err := p.operationSnapshot(ctx, ops)
+	if err != nil {
+		return accessDecision{}, errors.Join(ErrAccessUnavailable, err)
+	}
+	index, err := rbac.NewIndex(snapshot)
+	if err != nil {
+		return accessDecision{}, errors.Join(ErrAccessUnavailable, err)
+	}
+	view := SnapshotView{
+		principal: actor, registered: ops.permissions, ownerPermissions: ops.ownerPermissions,
+		index: index, available: true, observation: AccessObservation{Generation: snapshot.Generation, ObservedAt: now},
+	}
+	if age := p.config.access.MaxAge; age > 0 {
+		view.observation.ValidUntil = now.Add(age)
+	}
+	admission, err := p.authorizeAdmission(ctx, view, nil)
+	if err != nil {
+		return accessDecision{}, err
+	}
+	return accessDecision{
+		panel: p, principal: actor, view: view, policies: p.config.access.Policies, delegated: p.config.access.Delegated,
+		admission: admission.observation, admissionUsedSnapshot: admission.usedSnapshot,
+	}, nil
 }

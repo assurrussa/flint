@@ -1,16 +1,13 @@
 package flint
 
 import (
-	"errors"
-	"net/http"
 	"strconv"
 
-	"go.laravel.com/auth"
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint/internal/adminauth"
 	"github.com/assurrussa/flint/internal/panel"
-	"github.com/assurrussa/flint/resource"
+	"github.com/assurrussa/flint/internal/panelweb"
 )
 
 // independentAdmission applies the same panel admission to a verified account
@@ -42,13 +39,4 @@ func (h *panelHandler) securityAccount(r *web.Request) (*web.Request, adminauth.
 	return r, account, true, nil
 }
 
-func adminAdmissionStatus(err error) int {
-	switch {
-	case errors.Is(err, ErrAccessUnavailable):
-		return http.StatusServiceUnavailable
-	case errors.Is(err, resource.ErrForbidden), errors.Is(err, ErrAccessDenied), errors.Is(err, auth.ErrUnauthenticated):
-		return http.StatusForbidden
-	default:
-		return http.StatusServiceUnavailable
-	}
-}
+func adminAdmissionStatus(err error) int { return panelweb.AdmissionStatus(err) }
