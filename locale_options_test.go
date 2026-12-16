@@ -25,8 +25,8 @@ func TestLocaleOptionsCustomLanguagesAndMessages(t *testing.T) {
 		},
 		Messages: map[string]map[string]string{
 			"de": {
-				"Save":                                 "Speichern",
-				"Error":                                "Fehler",
+				"Save":                                  "Speichern",
+				"Error":                                 "Fehler",
 				"The operation could not be completed.": "Der Vorgang konnte nicht abgeschlossen werden.",
 			},
 			"pt": {
@@ -161,14 +161,14 @@ func TestLocaleOptionsValidationErrors(t *testing.T) {
 }
 
 func TestNoticeLocaleAcceptsBCP47Header(t *testing.T) {
-	httpReq := httptest.NewRequest(http.MethodGet, "/admin", http.NoBody)
+	httpReq := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/admin", http.NoBody)
 	httpReq.Header.Set("X-Flint-Locale", "pt-BR")
 	req := web.NewRequest(httpReq)
 	if got := panelweb.NoticeLocale(req); got != "pt-BR" {
 		t.Fatalf("NoticeLocale = %q, want %q", got, "pt-BR")
 	}
 
-	badHTTP := httptest.NewRequest(http.MethodGet, "/admin", http.NoBody)
+	badHTTP := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/admin", http.NoBody)
 	badHTTP.Header.Set("X-Flint-Locale", "invalid locale!")
 	badReq := web.NewRequest(badHTTP)
 	if got := panelweb.NoticeLocale(badReq); got != "en" {

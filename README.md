@@ -231,7 +231,7 @@ Set `Resource.Titles` and `Field.Labels` to supply host translations for `en` or
 
 [Notification preferences](docs/notification-preferences.md) are opt-in: the host declares event defaults and verified contacts, and the signed-in panel member chooses delivery under **Profile → Settings → Notifications**. Sending and queueing remain standard Laravel Notifications; no provider is required by Flint.
 
-`flint.Settings()` adds `/admin/settings` to the sidebar and profile menu when the user has an available section. `flint.PersonalTheme()` and `flint.Locale()` contribute their controls to **Interface**. `flint.ProjectAppearance()` contributes **Project appearance** at `/admin/settings/appearance`, which also works as a standalone page. The settings entry opens **Interface** when available, then **Project appearance**, then the first available host link.
+`flint.Settings()` adds `/admin/settings` to the sidebar and profile menu when the user has an available section. `flint.PersonalTheme()` and `flint.Locale()` contribute their controls to **Interface**. Pass `flint.Locale(flint.LocaleOptions{Default, Supported, Messages})` to enable additional BCP-47 languages (including `Dir: "rtl"`) and server-shared translations; client apps can also register UI strings with `registerMessages(locale, dict)`. `flint.ProjectAppearance()` contributes **Project appearance** at `/admin/settings/appearance`, which also works as a standalone page. The settings entry opens **Interface** when available, then **Project appearance**, then the first available host link.
 
 A host module can contribute a local link to its own account security page.
 
@@ -400,7 +400,17 @@ If an existing custom bundle is unavailable, prepare the SDK before booting the 
 
 Custom bundles use client contract 9. Rebuild older bundles before upgrading: contract 8 does not preserve all article heading levels, and contract 7 cannot open inline video nodes in saved rich text. Contract 6 also lacks article tables, code blocks, quotes and H4 headings. Forms use server-provided action URLs to decide which controls to render. To upgrade an older build, run the preparation command, refresh its lockfile with `npm install ./flint-sdk.tgz`, then rebuild and embed `dist`. Preparation replaces the SDK archive and preserves source, Vite configuration and lockfile. Flint starts when the selected bundle contains the fields, pages and slots required by the installed modules.
 
-Custom fields can inherit the selected palette by using CSS variables such as `--flint-surface`, `--flint-ink`, `--flint-input-background`, `--flint-input-border`, `--flint-accent`, and `--flint-focus`. For a primary action, use `--flint-primary-fill` as its background image and `--flint-primary-foreground` as its text color.
+Custom fields and pages can inherit the selected palette using `--flint-*` CSS variables and the public UI-SDK v2 primitives (`PageHeader`, `Panel`, `Button`, `Badge`, `Alert`, `Modal`, `Drawer`, `Tabs`, `FormField`, `Icon`, `SectionEditor`, `RichTextEditor`, `FileUpload`) plus hooks/composables (`useLocale`, `usePanelRequest`, `useWriteState`, `useSectionEditor`). Flint's stylesheet wraps all rules in `@layer datagrid, flint.tokens, flint.base, flint.layout, flint.components, flint.utilities;` so unlayered application styles override defaults predictably, and `flintBuild` splits pages and heavy editors (`richtext-tiptap`, `tus-upload`) into lazy chunks.
+
+### Artisan CLI generators and diagnostics
+
+Every Flint panel registers these Laravel Go CLI commands:
+
+- `flint:make:resource NAME` — generates a typed `flint.Model` / `flint.Resource[T]` starter file.
+- `flint:make:page NAME` — generates a `flint.PageWith[T]` Go module and a React or Vue SDK v2 screen.
+- `flint:make:module NAME` — generates a self-contained `flint.Module` skeleton.
+- `flint:make:widget NAME` — generates a `dashboard.Custom[T]` widget and its React or Vue component.
+- `flint:doctor [--json]` — checks client bundle contract/manifest parity, `BasePath`/`Vite` safety, module inventory, and migration status.
 
 ### Customize a resource record preview
 

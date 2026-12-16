@@ -7,7 +7,9 @@ test('authorized product counter is available in desktop, compact and mobile men
   await page.goto('/admin/demo-products');
   const nav = page.locator('#flint-sidebar');
   const item = nav.getByRole('link', { name: 'Demo products', exact: true });
-  const count = String(await page.getByRole('row').filter({ has: page.getByRole('cell') }).count());
+  const rows = page.getByRole('row').filter({ has: page.getByRole('cell') });
+  await expect(rows.first()).toBeVisible();
+  const count = String(await rows.count());
   expect(Number(count)).toBeGreaterThan(0);
   await expect(item.locator('.flint-nav-badge')).toHaveText(count);
   await expect(item).toHaveAccessibleDescription(count);

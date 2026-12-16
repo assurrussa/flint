@@ -144,10 +144,6 @@ func Notice(r *web.Request, kind, message string, params ...string) *Notificatio
 	return localizedNoticeWith(NoticeLocale(r), noticeMessages(r.Context()), kind, message, params...)
 }
 
-func localizedNotice(language, kind, message string, params ...string) *Notification {
-	return localizedNoticeWith(language, nil, kind, message, params...)
-}
-
 func localizedNoticeWith(language string, custom map[string]string, kind, message string, params ...string) *Notification {
 	title := noticeTitles[kind]
 	title = translateNoticeText(language, custom, title)

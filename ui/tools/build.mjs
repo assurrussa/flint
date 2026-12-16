@@ -142,8 +142,8 @@ function flintRegistry(client, options) {
           : component
         return `import entry${index} from ${JSON.stringify(path)}`
       })
-      const pairs = entries.map(([key], index) => `[${JSON.stringify(key)}, entry${index}]`)
-      return `${imports.join('\n')}\nexport default Object.assign(Object.create(null), Object.fromEntries([${pairs.join(',')}]))`
+      const props = entries.map(([key], index) => `${JSON.stringify(key)}:{enumerable:true,get:()=>entry${index}}`)
+      return `${imports.join('\n')}\nexport default Object.defineProperties(Object.create(null),{${props.join(',')}})`
     },
     generateBundle() {
       const keys = entries => entries.map(([key]) => key)
@@ -165,7 +165,7 @@ function flintRegistry(client, options) {
   }
 }
 
-const coreChunkPattern = /(?:\/(?:src|flint-(?:react|vue))\/(?:shared\/(?:appearance|contracts|csrf|display|feedback|feedbackView|guest|icons|inbox|locale|monitor|navigation|navigationBadges|operations|page|panelPath|panelRequest|recordNavigation|request|rolePreview|search|settings|settingsDraft|workspace|writeState)|(?:react|vue)\/(?:Account|Alert|AppearanceColorField|AppearanceFillField|AppearancePreview|AppearanceSetting|Badge|Brand|BrandEditor|Breadcrumbs|Button|CustomPage|DesignControls|DialogSurface|DisplaySetting|Drawer|FormField|Icon|LocaleControl|LocaleSetting|ModeSelect|Modal|Navigation|NotificationBell|NotificationBellSlot|NotificationList|OperationIndicator|PageHeader|Panel|ProjectAppearance|Search|SettingsControls|Shell|ShellSlots|SlotOutlet|SurfaceControls|Tabs|ThemeControl|ThemeSetting|Version|composables|hooks|locale|slots))\.(?:tsx?|vue)|^\0virtual:flint-(?:slots|fields)$|vite\/preload-helper)/
+const coreChunkPattern = /(?:\/(?:src|flint-(?:react|vue))\/(?:shared\/(?:appearance|contracts|csrf|display|feedback|feedbackView|guest|icons|inbox|locale|monitor|navigation|navigationBadges|operations|page|panelPath|panelRequest|recordNavigation|request|rolePreview|search|settings|settingsDraft|workspace|writeState)|(?:react|vue)\/(?:Account|Alert|AppearanceColorField|AppearanceFillField|AppearancePreview|AppearanceSetting|Badge|Brand|BrandEditor|Breadcrumbs|Button|CustomPage|DesignControls|DialogSurface|DisplaySetting|Drawer|FormField|Icon|LocaleControl|LocaleSetting|ModeSelect|Modal|Navigation|NotificationBell|NotificationBellSlot|NotificationList|OperationIndicator|PageHeader|Panel|ProjectAppearance|Search|SettingsControls|Shell|ShellSlots|SlotOutlet|SurfaceControls|Tabs|ThemeControl|ThemeSetting|Version|composables|hooks|locale|slots))\.(?:tsx?|vue)(?:\?|$)|^\0virtual:flint-slots$|vite\/preload-helper)/
 
 function flintCssLayers() {
   const layerHeader = '@layer datagrid,flint.tokens,flint.base,flint.layout,flint.components,flint.utilities;'
@@ -209,7 +209,7 @@ export async function flintBuild(client, { entry = './app.ts', outDir = 'dist', 
             groups: [
               {
                 name: 'richtext-tiptap',
-                test: /@tiptap|prosemirror|\/(?:RichText|HtmlEditor)[^/]*\.(?:tsx?|vue)$|\/shared\/(?:richText[^/]*|htmlEditor|editHistory)\.ts$/,
+                test: /@tiptap|prosemirror|\/(?:RichText|HtmlEditor)[^/]*\.(?:tsx?|vue)(?:\?|$)|\/shared\/(?:richText[^/]*|htmlEditor|editHistory)\.ts$/,
                 priority: 40,
               },
               {
@@ -219,23 +219,28 @@ export async function flintBuild(client, { entry = './app.ts', outDir = 'dist', 
               },
               {
                 name: 'access-security',
-                test: /\/(?:AccessPage|AdministratorsPage|InvitationSettingsPage|RolePermissions|SecurityPage)\.(?:tsx|vue)$|\/shared\/(?:access|accessPermissions|accessTabs|administrators|accountSecurity|invitationSettings)\.ts$/,
+                test: /\/(?:AccessPage|AdministratorsPage|InvitationSettingsPage|RolePermissions|SecurityPage)\.(?:tsx|vue)(?:\?|$)|\/shared\/(?:access|accessPermissions|accessTabs|administrators|accountSecurity|invitationSettings)\.ts$/,
                 priority: 30,
               },
               {
                 name: 'mcp',
-                test: /\/(?:MCPClientsPage|MCPKeysPage|MCPProposalsPage|MCPResources)\.(?:tsx|vue)$|\/shared\/mcp(?:Clients|Keys|Proposals|Settings)\.ts$/,
+                test: /\/(?:MCPClientsPage|MCPKeysPage|MCPProposalsPage|MCPResources)\.(?:tsx|vue)(?:\?|$)|\/shared\/mcp(?:Clients|Keys|Proposals|Settings)\.ts$/,
                 priority: 30,
               },
               {
                 name: 'monitors',
-                test: /\/(?:MonitorPage|MonitorCell|OperationsPage|AuditLogPage|NotificationsPage|NotificationPreferencesPage)\.(?:tsx|vue)$|\/shared\/notificationPreferences\.ts$/,
+                test: /\/(?:MonitorPage|MonitorCell|OperationsPage|AuditLogPage|NotificationsPage|NotificationPreferencesPage)\.(?:tsx|vue)(?:\?|$)|\/shared\/notificationPreferences\.ts$/,
                 priority: 30,
               },
               {
                 name: 'gallery',
-                test: /\/GalleryPage\.(?:tsx|vue)$|\/shared\/gallery\.ts$/,
+                test: /\/GalleryPage\.(?:tsx|vue)(?:\?|$)|\/shared\/gallery\.ts$/,
                 priority: 30,
+              },
+              {
+                name: 'datagrid',
+                test: /\/datagrid\//,
+                priority: 25,
               },
               {
                 name: 'flint-core',

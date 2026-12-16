@@ -3,19 +3,35 @@ package flint
 import (
 	"context"
 	"fmt"
+	"maps"
+	"slices"
 
 	laravel "go.laravel.com"
 	"go.laravel.com/console"
+	"go.laravel.com/db"
 
 	"github.com/assurrussa/flint/internal/adminauth"
+	"github.com/assurrussa/flint/internal/commands"
 	"github.com/assurrussa/flint/internal/rbaccache"
 	"github.com/assurrussa/flint/internal/rbacsql"
 )
 
-func (p *Panel) registerCommands(registrar *laravel.Registrar, prefix string, security adminauth.Settings,
+func (p *Panel) registerCommands(
+	registrar *laravel.Registrar,
+	handler *panelHandler,
+	bundle clientBundle,
+	prefix string,
 	invitation *invitationPanel,
 ) {
-	registrar.Commands(&prepareCommand{client: p.config.Client})
+	security := handler.config.adminSecurity
+	registrar.Commands(
+		&prepareCommand{client: p.config.Client},
+		commands.MakeResourceCommand(),
+		commands.MakePageCommand(string(p.config.Client)),
+		commands.MakeModuleCommand(),
+		commands.MakeWidgetCommand(string(p.config.Client)),
+		commands.DoctorCommand(p.doctorSnapshot(registrar, handler, bundle, prefix)),
+	)
 	registrar.Commands(p.accessBootstrapCommand(prefix))
 
 	admin := append(p.adminProvisionCommands(prefix), adminauth.PasswordCommand(prefix, security))
@@ -30,6 +46,98 @@ func (p *Panel) registerCommands(registrar *laravel.Registrar, prefix string, se
 	}
 	registrar.Commands(requiring(recovery, invitation != nil,
 		"enable AdminInvitations (FLINT_ADMIN_INVITATIONS=true in the starter)"))
+}
+
+func (p *Panel) doctorSnapshot(
+	registrar *laravel.Registrar,
+	handler *panelHandler,
+	bundle clientBundle,
+	prefix string,
+) commands.DoctorSnapshot {
+	modules := make([]string, 0, len(handler.registry.ordered))
+	for _, mod := range handler.registry.ordered {
+		modules = append(modules, mod.ID)
+	}
+
+	resources := make([]commands.DoctorResource, 0, len(handler.operations.resources))
+	for _, key := range slices.Sorted(maps.Keys(handler.operations.resources)) {
+		def := handler.operations.resources[key].Definition()
+		var customComponents []string
+		for _, field := range def.Fields {
+			if field.Component != "" && !slices.Contains(customComponents, field.Component) {
+				customComponents = append(customComponents, field.Component)
+			}
+		}
+		resources = append(resources, commands.DoctorResource{
+			Key:              def.Key,
+			FieldCount:       len(def.Fields),
+			CustomComponents: customComponents,
+		})
+	}
+
+	migrationNames := collectMigrationNames(handler.registry.migrations)
+	if p.setupUsesBuiltInAccess() {
+		migrationNames = appendUniqueMigrations(migrationNames, rbacsql.Migrations())
+	}
+	if p.config.independentAuth {
+		migrationNames = appendUniqueMigrations(migrationNames, adminauth.Migrations())
+		migrationNames = appendUniqueMigrations(migrationNames, rbacsql.AdminSetupMigrations())
+		if p.config.adminSSO != nil {
+			migrationNames = appendUniqueMigrations(migrationNames, []db.Migration{
+				adminauth.SSOLinkMigration(), adminauth.SSOLinkIndexMigration(),
+			})
+			migrationNames = appendUniqueMigrations(migrationNames, p.config.adminSSO.Migrations())
+		}
+	}
+
+	var viteHotFile string
+	if p.config.Vite != nil {
+		viteHotFile = p.config.Vite.HotFile
+	}
+
+	return commands.DoctorSnapshot{
+		Client:             string(p.config.Client),
+		Contract:           clientContract,
+		BundleVersion:      bundle.version,
+		CustomClient:       p.config.ClientFS != nil,
+		BasePath:           p.config.BasePath,
+		TablePrefix:        prefix,
+		IndependentAuth:    p.config.independentAuth,
+		AppEnv:             string(registrar.Config().App.Env),
+		ViteConfigured:     p.config.Vite != nil,
+		ViteHotFile:        viteHotFile,
+		Modules:            modules,
+		RouteCount:         len(handler.registry.routes),
+		NavigationCount:    len(handler.registry.navigation),
+		MigrationNames:     migrationNames,
+		ManifestPages:      slices.Clone(bundle.pages),
+		ManifestSlots:      slices.Clone(bundle.slots),
+		ManifestComponents: slices.Clone(bundle.components),
+		RequiredPages:      maps.Clone(handler.registry.pages),
+		RequiredSlots:      maps.Clone(handler.registry.slotOwners),
+		RequiredSettings:   maps.Clone(handler.registry.settingSlots),
+		RequiredWidgets:    maps.Clone(handler.registry.widgetComponents),
+		Resources:          resources,
+	}
+}
+
+func collectMigrationNames(migrations []db.Migration) []string {
+	names := make([]string, 0, len(migrations))
+	for _, m := range migrations {
+		if m.Name != "" && !slices.Contains(names, m.Name) {
+			names = append(names, m.Name)
+		}
+	}
+	return names
+}
+
+func appendUniqueMigrations(names []string, extra []db.Migration) []string {
+	for _, m := range extra {
+		if m.Name != "" && !slices.Contains(names, m.Name) {
+			names = append(names, m.Name)
+		}
+	}
+	return names
 }
 
 func (p *Panel) accessBootstrapCommand(prefix string) laravel.Command {
