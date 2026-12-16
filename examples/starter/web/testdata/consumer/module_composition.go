@@ -69,20 +69,6 @@ func reviewModule() flint.Module {
 			fields.Integer("id", "Category number", fields.HideOnIndex()),
 			fields.Boolean("enabled", "Approved", fields.Editable(), fields.HideOnDetail()),
 		},
-		Actions: []resource.Action[models.Category]{
-			{
-				Key: "approve", Label: "Approve category",
-				Authorize: func(_ context.Context, row models.Category) error {
-					if row.Enabled {
-						return resource.ErrForbidden
-					}
-					return nil
-				},
-				Changes: func(context.Context, models.Category) (map[string]any, error) {
-					return map[string]any{"enabled": true}, nil
-				},
-			},
-		},
 		Concurrency: flint.Concurrency{RevisionColumn: "revision"},
 	}, flint.ModelOptions[models.Category]{
 		Scope: func(ctx context.Context, query *model.Builder[models.Category]) *model.Builder[models.Category] {
@@ -125,7 +111,21 @@ func reviewExtensionModule(custom bool) flint.Module {
 		ResourcePatches: []flint.ResourcePatch{
 			flint.ExtendResource(reviewKey, func(ext *flint.ResourceExtension[models.Category]) {
 				ext.Fields = []flint.Field{
-					fields.Text("description", "Review notes", fields.HideOnIndex()),
+					fields.Text("description", "Review notes"),
+				}
+				ext.Actions = []resource.Action[models.Category]{
+					{
+						Key: "approve", Label: "Approve category",
+						Authorize: func(_ context.Context, row models.Category) error {
+							if row.Enabled {
+								return resource.ErrForbidden
+							}
+							return nil
+						},
+						Changes: func(context.Context, models.Category) (map[string]any, error) {
+							return map[string]any{"enabled": true}, nil
+						},
+					},
 				}
 				ext.NarrowScope = func(_ context.Context, q *model.Builder[models.Category]) *model.Builder[models.Category] {
 					return q.WhereEq("locked", true)

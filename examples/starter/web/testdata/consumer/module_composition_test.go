@@ -71,7 +71,9 @@ func checkCompositionHTTP(t *testing.T, dsn string) {
 	settings := compositionBase + "/settings/interface"
 	allowed.Get(settings).AssertOK().AssertSee("Catalog access review")
 	denied.Get(settings).AssertOK().AssertDontSee("Catalog access review")
-	allowed.Get(reviewPath).AssertOK().AssertProp("rows.0.values.name", "Restricted").AssertPropMissing("rows.1")
+	// Only the browser fixture installs the extension with notes and the approval action.
+	allowed.Get(reviewPath).AssertOK().AssertProp("rows.0.values.name", "Restricted").AssertPropMissing("rows.1").
+		AssertPropMissing("rows.0.values.description").AssertPropMissing("rows.0.rowActions")
 	denied.Get(reviewPath).AssertStatus(http.StatusForbidden)
 	denied.Get(edit + "/edit").AssertStatus(http.StatusForbidden)
 	allowed.Get(otherEdit + "/edit").AssertStatus(http.StatusNotFound)
