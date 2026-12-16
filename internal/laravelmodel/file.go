@@ -42,9 +42,9 @@ func fileObjectKey[T any](row T, field binding) (string, error) {
 	return key, nil
 }
 
-// AuthorizeUploadRow checks the saved live row without projecting form data,
+// AuthorizeEditRow checks the saved live row without projecting form data,
 // querying choice labels, or running editor display callbacks on every chunk.
-func (s *store[T]) AuthorizeUploadRow(ctx context.Context, id string) error {
+func (s *store[T]) AuthorizeEditRow(ctx context.Context, id string) error {
 	row, err := s.find(ctx, id, false)
 	if err != nil {
 		return err

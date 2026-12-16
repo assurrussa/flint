@@ -274,6 +274,9 @@ func compileModel[T any](def resource.Definition[T], options Options[T]) (*store
 	if err != nil {
 		return nil, err
 	}
+	if err := bindPrecognition(fields, &options, def.Presentation); err != nil {
+		return nil, err
+	}
 	if err := validateResourceConnection(def, options, fields); err != nil {
 		return nil, err
 	}
@@ -630,6 +633,7 @@ func (s *store[T]) Definition() resource.Descriptor {
 	descriptor.Titles = maps.Clone(descriptor.Titles)
 	descriptor.Fields = slices.Clone(descriptor.Fields)
 	for i := range descriptor.Fields {
+		descriptor.Fields[i].LiveRules = slices.Clone(descriptor.Fields[i].LiveRules)
 		descriptor.Fields[i].Labels = maps.Clone(descriptor.Fields[i].Labels)
 		descriptor.Fields[i].Badges = resource.CloneBadges(descriptor.Fields[i].Badges)
 		descriptor.Fields[i].Tree = resource.CloneTree(descriptor.Fields[i].Tree)

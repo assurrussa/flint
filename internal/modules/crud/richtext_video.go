@@ -58,7 +58,7 @@ func AuthorizeRichTextVideo(
 	if err := parent.Authorize(ctx, resource.List); err != nil {
 		return err
 	}
-	if err := parentMedia.AuthorizeUploadRow(ctx, slot.RecordID); err != nil {
+	if err := parentMedia.AuthorizeEditRow(ctx, slot.RecordID); err != nil {
 		return err
 	}
 	target := resources[field.RichTextUpload.Resource]
@@ -205,7 +205,7 @@ func (h resourceHandler) richTextVideoRetry(
 		if !ok {
 			return nil, resource.ErrNotFound
 		}
-		if err := targetMedia.AuthorizeUploadRow(ctx, target.RecordID); err != nil {
+		if err := targetMedia.AuthorizeEditRow(ctx, target.RecordID); err != nil {
 			return nil, err
 		}
 		return func() error { return retry.RetryFile(ctx, target, item.Key) }, nil

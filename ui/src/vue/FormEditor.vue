@@ -142,7 +142,8 @@ function apply(event: MouseEvent) {
                                    @update:model-value="editor.setRow(field.repeater!, uid, cell.field.key, $event)" />
                     </Repeater>
                     <ComputedField v-else-if="field.computed" :id="prefix + 'field-' + field.key" v-bind="computedField(field, state, locale.language)" />
-                    <EditorField v-else :prefix="prefix" v-show="!field.concealed" :preview-aside="field === photo && !!src && !file" :field="field"
+                    <EditorField v-else :prefix="prefix" v-show="!field.concealed"
+                               @focusout="field.precognitive && editor.validateField(field.key)" :preview-aside="field === photo && !!src && !file" :field="field"
                                v-bind="controlProps(props, state, editor, field, locale.language)" :gallery="galleries?.[field.key]"
                                @gallery-saved="router.reload({ only: ['record', 'galleries'] })" :images="richTextImages?.[field.key]"
                                :video-choices-url="richTextVideoChoices?.[field.key]" :media-upload="richTextUploads?.[field.key]"
