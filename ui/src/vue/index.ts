@@ -2,6 +2,16 @@ export { mountFlint } from './mount.ts'
 export { default as HtmlEditor } from './HtmlEditor.vue'
 export { default as ChoicePicker } from './ChoicePicker.vue'
 export { default as RecordActionButton } from './RecordActionButton.vue'
+export { default as BatchEditor } from './BatchEditor.vue'
+export {
+  batchEditRowLabel, createBatchEditor, formatBatchValue,
+  type BatchEditRecordInput, type BatchEditRefreshReason, type BatchEditRowMeta,
+  type BatchEditorController, type BatchEditorOptions, type BatchEditorRequestFn, type BatchEditorState,
+} from '../shared/batchEditor.ts'
+export type {
+  BatchEditApplyResult, BatchEditChange, BatchEditColumn, BatchEditConflict,
+  BatchEditDescriptor, BatchEditPreview, BatchEditPreviewRow, BatchEditRow,
+} from '../shared/contracts.ts'
 export {
   Alert, Badge, Button, Drawer, FileUpload, FormField, Icon, Modal, PageHeader, Panel, RichTextEditor, SectionEditor, Tabs,
   type SectionFieldSpec, type TabItem,

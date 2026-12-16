@@ -320,8 +320,62 @@ export interface RecordAction {
   }
 }
 
+export interface BatchEditColumn {
+  key: string
+  label: string
+  labels?: Localized
+  kind: 'text' | 'integer' | 'boolean' | 'select' | 'date' | 'decimal' | string
+  currency?: string
+  required?: boolean
+  nullable?: boolean
+  choices?: FieldChoice[]
+}
+
+export interface BatchEditRow {
+  id: string
+  revision: string
+  values: Record<string, FieldValue>
+}
+
+export interface BatchEditDescriptor {
+  columns: BatchEditColumn[]
+  rows: Record<string, BatchEditRow>
+  previewUrl: string
+  applyUrl: string
+}
+
+export interface BatchEditChange {
+  from: FieldValue
+  to: FieldValue
+}
+
+export interface BatchEditPreviewRow {
+  id: string
+  revision: string
+  changes: Record<string, BatchEditChange>
+}
+
+export interface BatchEditPreview {
+  rows: BatchEditPreviewRow[]
+  unchangedCount?: number
+  confirmation?: string
+}
+
+export interface BatchEditConflict {
+  id: string
+  revision: string
+  values: Record<string, FieldValue>
+}
+
+export interface BatchEditApplyResult {
+  updated: number
+  revisions?: Record<string, string>
+  notification?: unknown
+}
+
 export interface ListProps extends ShellProps {
   openRecord?: ListRecord
+  batchEdit?: BatchEditDescriptor
   inlineChoices?: Record<string, FieldChoice[]>
   formQuery?: string
   detailAttachments?: boolean

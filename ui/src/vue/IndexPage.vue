@@ -25,6 +25,8 @@ import GridControls from './GridControls.vue'
 import RepeaterPreview from './RepeaterPreview.vue'
 import DetailLayout from './DetailLayout.vue'
 import InlineEdit from './InlineEdit.vue'
+import BatchEditor from './BatchEditor.vue'
+import { batchEditRowLabel } from '../shared/batchEditor.ts'
 import '../shared/list.css'
 import '../shared/activeFilters.css'
 import '../shared/presentation.css'
@@ -86,6 +88,10 @@ watch(() => JSON.stringify(props.filters), () => {
     .map(({ key }) => [key, parseRange(props.filters?.[key])]))
 }, { immediate: true })
 const importTrigger = ref<HTMLButtonElement>()
+const batchOpen = ref(false)
+watch(() => props.batchEdit, value => {
+  if (!value) batchOpen.value = false
+})
 function closeImport(refresh: boolean) {
   importTrigger.value = undefined
   if (refresh) void actions.refresh(props, false)
@@ -93,6 +99,7 @@ function closeImport(refresh: boolean) {
 onScopeDispose(watchListNavigation(router, pending => {
   if (pending) {
     importTrigger.value = undefined
+    batchOpen.value = false
     exporter.cancel()
   }
   navigating.value = pending
@@ -313,6 +320,17 @@ function actionLabel(kind: RowAction) {
         <button class="flint-button flint-button-secondary" type="button" :disabled="state.busy" @click="actions.refresh(props)">
           <Icon name="refresh" />{{ t('Refresh') }}
         </button>
+        <button
+          v-if="batchEdit"
+          class="flint-button flint-button-secondary"
+          type="button"
+          :disabled="state.busy || navigating"
+          :aria-pressed="batchOpen"
+          data-batch-toggle=""
+          @click="batchOpen = !batchOpen"
+        >
+          <Icon name="pencil" />{{ t(batchOpen ? 'Close batch edit' : 'Batch edit') }}
+        </button>
         <button v-if="importPreviewUrl && importFormats?.length" type="button" class="flint-button flint-button-secondary"
                 aria-haspopup="dialog" :disabled="exportBusy" @click="importTrigger = $event.currentTarget as HTMLButtonElement">
           <Icon name="upload" />{{ t('Import') }}
@@ -345,6 +363,10 @@ function actionLabel(kind: RowAction) {
           </button>
         </template>
         <ActionButtons :controls="recordActionControls(catalog, selected, locale.language)" :blocked="blocked" @start="startAction" />
+        <button v-if="batchEdit" class="flint-button flint-button-secondary" type="button" :disabled="blocked"
+          data-batch-open-selected="" @click="batchOpen = true">
+          <Icon name="pencil" />{{ t('Batch edit') }} ({{ selected.length }})
+        </button>
         <button class="flint-button flint-button-secondary" type="button" :disabled="state.busy"
           @click="selection = new Set()">{{ t('Clear selection') }}</button>
       </div>
@@ -415,6 +437,16 @@ function actionLabel(kind: RowAction) {
           </table>
         </div>
       </section>
+      <BatchEditor
+        v-if="batchOpen && batchEdit"
+        :edit="batchEdit"
+        :rows="result.rows"
+        :selected-ids="selected.map(row => row.id)"
+        :row-label="row => recordTitle(resource, row as ListRecord) || batchEditRowLabel(row)"
+        :on-refresh="() => { void actions.refresh(props, false) }"
+        :on-close="() => { batchOpen = false }"
+      />
+      <template v-else>
       <div v-if="result.empty.icon" class="flint-list-empty-icon"><Icon :name="result.empty.icon" /></div>
       <component :is="gridScroll ? InfiniteScroll : 'div'"
         v-bind="gridScroll ? { data: 'gridScroll', manual: !gridAutoLoad, onlyNext: true, preserveUrl: true } : {}">
@@ -498,6 +530,7 @@ function actionLabel(kind: RowAction) {
         </template>
       </component>
       <p v-if="result.empty.hint" class="flint-list-empty-hint">{{ result.empty.hint }}</p>
+      </template>
       <div class="flint-list-footer">
         <span v-if="total >= 0" class="flint-count">{{ recordCount(locale.language, total) }}</span>
         <Pager v-if="pager" :pager="pager" :page-size="pageSize" :busy="state.busy"

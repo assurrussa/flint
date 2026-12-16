@@ -8,6 +8,8 @@ const relations = process.env.FLINT_TEST_RELATIONS === '1';
 const orders = process.env.FLINT_TEST_ORDERS === '1';
 const sections = process.env.FLINT_TEST_SECTIONS;
 const actionForms = process.env.FLINT_TEST_ACTION_FORMS;
+const batchEdit = process.env.FLINT_TEST_BATCH_EDIT;
+const staffProfiles = process.env.FLINT_TEST_STAFF_PROFILES === '1';
 const actions = process.env.FLINT_TEST_ACTIONS === '1';
 const imports = process.env.FLINT_TEST_IMPORTS === '1';
 const operations = process.env.FLINT_TEST_OPERATIONS === '1';
@@ -15,7 +17,7 @@ const mcp = process.env.FLINT_TEST_MCP === '1';
 const remote = process.env.FLINT_TEST_MCP_REMOTE === '1';
 const remoteProposals = remote && process.env.FLINT_TEST_MCP_REMOTE_PROPOSALS === '1';
 const proposals = mcp && process.env.FLINT_TEST_MCP_PROPOSALS === '1';
-const adminDirectory = mcp || remote || operations || actions || imports || orders || !!sections || !!actionForms || relations || process.env.FLINT_TEST_ADMIN_DIRECTORY === '1';
+const adminDirectory = mcp || remote || operations || actions || imports || orders || !!sections || !!actionForms || !!batchEdit || staffProfiles || relations || process.env.FLINT_TEST_ADMIN_DIRECTORY === '1';
 const monitoring = process.env.FLINT_TEST_MONITORING === '1';
 const messages = process.env.FLINT_TEST_MESSAGES === '1';
 const profiles = process.env.FLINT_TEST_ADMIN_PROFILES === '1';
@@ -55,10 +57,11 @@ if (process.env.FLINT_TEST_CUSTOM_FIELDDIR) {
 
 // Validate both clients before either can migrate. Pass only fixture names to the server.
 if (actionForms && !process.env.FLINT_TEST_CUSTOM_FIELDDIR) throw new Error('Action forms require a packaged client');
-const engine = actionForms || sections;
+if (batchEdit && !process.env.FLINT_TEST_CUSTOM_FIELDDIR) throw new Error('Batch edit requires a packaged client');
+const engine = actionForms || batchEdit || sections;
 if (engine && engine !== 'sqlite') {
   if (!['postgres', 'mysql'].includes(engine)) throw new Error('Unsupported browser test database');
-  const group = actionForms ? 'ACTION_FORMS' : 'SECTIONS';
+  const group = actionForms ? 'ACTION_FORMS' : batchEdit ? 'BATCH_EDIT' : 'SECTIONS';
   const names = new Set();
   const validationClients = requestedClients ?? ['react', 'vue'];
   for (const client of validationClients) {
@@ -79,6 +82,8 @@ if (engine && engine !== 'sqlite') {
 export default defineConfig({
   testDir: './tests',
   ...(actionForms ? {testMatch: '**/action-forms.spec.js'} :
+    batchEdit ? {testMatch: '**/batch-edit.spec.js'} :
+    staffProfiles ? {testMatch: '**/staff-profiles.spec.js'} :
     sections ? {testMatch: '**/sections.spec.js'} : docs ? {testMatch: '**/screenshots.spec.js'} :
     profileEditor ? {testMatch: '**/profile-editor.spec.js'} :
     preferences ? {testMatch: '**/notification-preferences.spec.js'} :
@@ -93,7 +98,7 @@ export default defineConfig({
     adminDirectory ? {testMatch: '**/administrator-directory.spec.js'} : independent
     ? {testMatch: '**/accounts.spec.js'} : profiles ? {testMatch: '**/admin-profile.spec.js'} : {
       testIgnore: ['**/screenshots.spec.js', '**/profile-editor.spec.js', '**/accounts.spec.js', '**/administrator-directory.spec.js', '**/relation-manager.spec.js', '**/monitoring.spec.js',
-        '**/collections.spec.js', '**/actions.spec.js', '**/action-forms.spec.js', '**/exports.spec.js', '**/history.spec.js', '**/imports.spec.js', '**/orders.spec.js', '**/sections.spec.js',
+        '**/collections.spec.js', '**/actions.spec.js', '**/action-forms.spec.js', '**/batch-edit.spec.js', '**/staff-profiles.spec.js', '**/exports.spec.js', '**/history.spec.js', '**/imports.spec.js', '**/orders.spec.js', '**/sections.spec.js',
         '**/operations.spec.js', '**/mcp*.spec.js', '**/richtext.spec.js', '**/richtext_media.spec.js', '**/admin-profile.spec.js'],
     }),
   fullyParallel: false,
@@ -116,6 +121,8 @@ export default defineConfig({
       FLINT_TEST_PORT: String(port),
       FLINT_TEST_SQL_FIXTURE: sqlFixture ?? '',
       FLINT_TEST_ACTION_DESKS: String(!!actionForms),
+      FLINT_TEST_BATCH_EDIT_APP: String(!!batchEdit),
+      FLINT_TEST_STAFF_PROFILES_APP: String(staffProfiles),
       ...(engine && { FLINT_DEMO_CATALOG: 'true', FLINT_DEMO_PRODUCT_UPLOADS: 'true', FLINT_STARTER_VIDEO: 'false' }),
       FLINT_MCP: String(mcp),
       FLINT_MCP_PROPOSALS: String(proposals),
@@ -159,8 +166,8 @@ export default defineConfig({
         FLINT_BASE_PATH: '/panel', FLINT_TEST_ADMIN_DIRECTORY: '1',
       }),
       FLINT_CLIENT_DIR: directory ?? '',
-      FLINT_CUSTOM_FIELD: directory && !actionForms ? 'true' : 'false',
-      FLINT_TEST_CUSTOM_SIDEBAR: directory && !actionForms ? 'true' : 'false',
+      FLINT_CUSTOM_FIELD: directory && !actionForms && !batchEdit && !staffProfiles ? 'true' : 'false',
+      FLINT_TEST_CUSTOM_SIDEBAR: directory && !actionForms && !batchEdit && !staffProfiles ? 'true' : 'false',
       SESSION_DRIVER: 'database',
       LOG_LEVEL: 'error',
     },

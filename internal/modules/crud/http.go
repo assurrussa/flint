@@ -103,7 +103,12 @@ func (h resourceHandler) index(r *web.Request) *web.Response {
 	if actions, ok := h.actions(); ok {
 		bulkUpdates = actions.BulkUpdates()
 	}
-	rows, hasRestore, hasUpdate, hasDelete := h.indexRows(r, page.Records, definition.Versioned, len(bulkUpdates) != 0)
+	withBatchEdit := false
+	if batch, ok := h.batchEditable(); ok && batch.HasBatchEdit() {
+		withBatchEdit = true
+	}
+	needUpdateFlag := len(bulkUpdates) != 0 || withBatchEdit
+	rows, hasRestore, hasUpdate, hasDelete := h.indexRows(r, page.Records, definition.Versioned, needUpdateFlag)
 	h.putRelationLinks(r, rows, query.Filters)
 
 	props := panelweb.ResourceListProps(
@@ -114,14 +119,7 @@ func (h resourceHandler) index(r *web.Request) *web.Response {
 	if err := h.putTitleAction(r, props, query, page.CanCreate); err != nil {
 		return h.resourceError(r, err)
 	}
-	if p := definition.Presentation; p != nil && len(p.Duplicate) != 0 && page.CanCreate &&
-		panelweb.MutationURL(r.Context(), collection) != "" {
-		params, _ := url.ParseQuery(formQuery(query))
-		for i := range rows {
-			params.Set("copyFrom", rows[i].ID)
-			rows[i].DuplicateURL = collection + "/create?" + params.Encode()
-		}
-	}
+	putIndexDuplicateLinks(r, rows, collection, definition, query, page.CanCreate)
 	if options := inlineChoices(rows, page.Records); len(options) > 0 {
 		props["inlineChoices"] = options
 	}
@@ -131,6 +129,7 @@ func (h resourceHandler) index(r *web.Request) *web.Response {
 		props["openRecord"] = items[0]
 	}
 	h.putRecordActions(r, props, rows)
+	h.putBatchEdit(r, props, page.Records, query)
 	if err := h.putExport(r, props, query, rows); err != nil {
 		return h.resourceError(r, err)
 	}
@@ -148,17 +147,8 @@ func (h resourceHandler) index(r *web.Request) *web.Response {
 	}
 	pager := listPager(collection, query, page.Navigation, paging)
 	props["gridPager"] = pager
-	if definition.BulkTrash && paging.Style != datagrid.LoadMore && hasDelete {
-		props["bulkTrashUrl"] = panelweb.MutationURL(r.Context(), collection+"/bulk-trash")
-	}
-	if definition.BulkRestore && paging.Style != datagrid.LoadMore && hasRestore {
-		props["bulkRestoreUrl"] = panelweb.MutationURL(r.Context(), collection+"/bulk-restore")
-	}
-	if hasUpdate {
-		if actions := bulkUpdateActions(r, collection, bulkUpdates); len(actions) != 0 {
-			props["bulkUpdates"] = actions
-		}
-	}
+	putIndexBulkProps(r, props, collection, definition, paging.Style != datagrid.LoadMore, bulkUpdates,
+		indexBulkCaps{hasDelete: hasDelete, hasRestore: hasRestore, hasUpdate: hasUpdate})
 	if paging.Style == datagrid.LoadMore {
 		delete(props, "rows")
 		if paging.AutoLoad {
@@ -172,6 +162,52 @@ func (h resourceHandler) index(r *web.Request) *web.Response {
 	}
 
 	return inertia.Render(indexPage, props)
+}
+
+func putIndexDuplicateLinks(
+	r *web.Request,
+	rows []panelweb.ResourceListRow,
+	collection string,
+	definition resource.Descriptor,
+	query resource.Query,
+	canCreate bool,
+) {
+	if p := definition.Presentation; p != nil && len(p.Duplicate) != 0 && canCreate &&
+		panelweb.MutationURL(r.Context(), collection) != "" {
+		params, _ := url.ParseQuery(formQuery(query))
+		for i := range rows {
+			params.Set("copyFrom", rows[i].ID)
+			rows[i].DuplicateURL = collection + "/create?" + params.Encode()
+		}
+	}
+}
+
+type indexBulkCaps struct {
+	hasDelete  bool
+	hasRestore bool
+	hasUpdate  bool
+}
+
+func putIndexBulkProps(
+	r *web.Request,
+	props inertia.Props,
+	collection string,
+	definition resource.Descriptor,
+	allowBulk bool,
+	bulkUpdates []resource.BulkUpdate,
+	caps indexBulkCaps,
+) {
+	if definition.BulkTrash && allowBulk && caps.hasDelete {
+		props["bulkTrashUrl"] = panelweb.MutationURL(r.Context(), collection+"/bulk-trash")
+	}
+	if definition.BulkRestore && allowBulk && caps.hasRestore {
+		props["bulkRestoreUrl"] = panelweb.MutationURL(r.Context(), collection+"/bulk-restore")
+	}
+	if caps.hasUpdate {
+		if actions := bulkUpdateActions(r, collection, bulkUpdates); len(actions) != 0 {
+			props["bulkUpdates"] = actions
+		}
+	}
 }
 
 func inlineChoices(rows []panelweb.ResourceListRow, records []resource.Record) map[string][]resource.Choice {

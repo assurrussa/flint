@@ -592,10 +592,11 @@ export function rowActionTrigger(control: HTMLElement): HTMLElement {
   return popup?.parentElement?.querySelector<HTMLElement>('[popovertarget]') ?? control
 }
 
-export function selectableRows(props: Pick<ListProps, 'bulkTrashUrl' | 'bulkRestoreUrl' | 'bulkUpdates' | 'recordActions' | 'rows'>) {
+export function selectableRows(props: Pick<ListProps, 'bulkTrashUrl' | 'bulkRestoreUrl' | 'bulkUpdates' | 'recordActions' | 'batchEdit' | 'rows'>) {
   return (props.rows ?? []).filter(row => row.revision && (
     props.bulkTrashUrl && row.deleteUrl || props.bulkRestoreUrl && row.restoreUrl || props.bulkUpdates?.length && row.editUrl ||
-    props.recordActions?.some(action => action.bulkUrl && row.recordActions?.some(item => item.key === action.key && item.url))
+    props.recordActions?.some(action => action.bulkUrl && row.recordActions?.some(item => item.key === action.key && item.url)) ||
+    !!props.batchEdit?.rows?.[row.id]
   ))
 }
 

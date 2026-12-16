@@ -51,7 +51,11 @@ func (s *store[T]) ExecuteAction(ctx context.Context, request ActionRequest) (re
 		return empty, err
 	}
 	ops := s.actionOperations(ctx, a, request.Bulk)
-	result, err := db.TransactionValue(ctx, func(tx context.Context) (resource.ActionOutcome, error) {
+	txCtx, err := s.writeContext(ctx)
+	if err != nil {
+		return empty, err
+	}
+	result, err := db.TransactionValue(txCtx, func(tx context.Context) (resource.ActionOutcome, error) {
 		return s.applyAction(tx, a, ops, request, targets)
 	})
 	if err != nil {
@@ -139,7 +143,7 @@ func (s *store[T]) applyAction(
 		}
 	}
 	if !request.Confirmed && (request.Bulk || a.info.Confirm != "" || a.info.Danger) {
-		return result, &resource.ValidationError{Fields: map[string]string{"_form": "Confirm this action."}}
+		return result, &resource.ValidationError{Fields: map[string]string{formErrorKey: "Confirm this action."}}
 	}
 	handle, err := a.prepare(request.Values, request.Raw)
 	if err != nil {

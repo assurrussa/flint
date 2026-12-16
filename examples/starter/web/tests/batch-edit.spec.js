@@ -1,0 +1,120 @@
+import { expect, test } from '@playwright/test';
+import { signInDirectory } from './support.js';
+
+const storePrices = '/panel/store-prices';
+const shiftLimits = '/panel/shift-limits';
+const priceDesk = '/panel/price-desk';
+
+test('store-prices built-in BatchEdit: column fill, per-row override, unchanged exclusion, 422 focus, and 409 3-way conflict', async ({ page }) => {
+  await page.setViewportSize({ width: 1350, height: 870 });
+  await signInDirectory(page);
+  await page.goto(storePrices);
+
+  // Select first three rows (A-07, B-09, C-10); row D-11 is locked and not selectable for batch edit.
+  await page.getByRole('checkbox', { name: 'Select record 1' }).check();
+  await page.getByRole('checkbox', { name: 'Select record 2' }).check();
+  await page.getByRole('checkbox', { name: 'Select record 3' }).check();
+  await page.locator('[data-batch-open-selected]').click();
+  await expect(page.locator('[data-batch-editor]')).toBeVisible();
+
+  // Locked row D-11 is displayed as Read-only.
+  await expect(page.locator('[data-batch-row="4"]')).toHaveAttribute('data-readonly', 'true');
+
+  // Column fill: set Price (RUB) to 12500 across the 3 selected rows.
+  // C-10 already had 12500, so only 2 rows become dirty!
+  await page.locator('#flint-batch-fill-col').selectOption('price');
+  await page.locator('#flint-batch-fill-val').fill('12500');
+  await page.locator('[data-batch-fill-apply]').click();
+  await expect(page.getByText('Edited rows: 2')).toBeVisible();
+
+  // Keyboard Escape reverts a cell back to baseline.
+  const price1 = page.locator('#batch-1-price');
+  await price1.focus();
+  await price1.press('Escape');
+  await expect(price1).toHaveValue('11000');
+  await price1.fill('12500');
+
+  // Manual override on B-09: price=0 while active=true -> 422 validation + focus on first invalid cell!
+  const price2 = page.locator('#batch-2-price');
+  await price2.fill('0');
+  const invalidResp = page.waitForResponse(r => r.url().endsWith('/batch-edit/preview'));
+  await page.locator('[data-batch-preview]').click();
+  expect((await invalidResp).status()).toBe(422);
+  await expect(page.locator('[data-batch-cell="2:price"]')).toHaveAttribute('data-field-invalid', '');
+  await expect(price2).toBeFocused();
+
+  // Fix B-09 to 14300 and uncheck Active -> preview shows 2 rows, 3 cells!
+  await price2.fill('14300');
+  await page.locator('#batch-2-active').uncheck();
+  const okPreview = page.waitForResponse(r => r.url().endsWith('/batch-edit/preview'));
+  await page.locator('[data-batch-preview]').click();
+  expect((await okPreview).status()).toBe(200);
+  await expect(page.locator('[data-batch-preview-body]')).toBeVisible();
+  await expect(page.locator('[data-preview-change]')).toHaveCount(3);
+  await expect(page.locator('[data-batch-editor]')).toHaveAttribute('data-batch-frozen', 'true');
+
+  // Simulate external concurrent edit to B-09 via direct PATCH before Save!
+  const csrf = await page.locator('meta[name="csrf-token"]').getAttribute('content');
+  const ext = await page.request.patch('/panel/store-prices/2', {
+    headers: { Accept: 'application/json', 'X-CSRF-TOKEN': csrf },
+    data: { revision: '1', values: { price: '19900' } },
+  });
+  expect(ext.status()).toBe(200);
+
+  // Applying now returns 409, rolls back A-07, and opens 3-way conflict comparison for B-09.
+  const conflictResp = page.waitForResponse(r => r.url().endsWith('/batch-edit/apply'));
+  await page.locator('[data-batch-apply]').click();
+  expect((await conflictResp).status()).toBe(409);
+  await expect(page.locator('[data-batch-conflicts]')).toBeVisible();
+  await expect(page.locator('[data-conflict-row="2"]').first()).toContainText('B-09');
+
+  // Keep user value on B-09 -> manual re-preview -> save succeeds atomically!
+  await page.locator('[data-conflict-keep="2"]').click();
+  await expect(page.locator('[data-batch-conflicts]')).toHaveCount(0);
+
+  const preview2 = page.waitForResponse(r => r.url().endsWith('/batch-edit/preview'));
+  await page.locator('[data-batch-preview]').click();
+  expect((await preview2).status()).toBe(200);
+  const apply2 = page.waitForResponse(r => r.url().endsWith('/batch-edit/apply'));
+  await page.locator('[data-batch-apply]').click();
+  expect((await apply2).status()).toBe(200);
+  await expect(page.locator('[data-batch-preview-body]')).toHaveCount(0);
+});
+
+test('shift-limits enforces capacity >= booked and custom price-desk uses exported SDK BatchEditor on mobile', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signInDirectory(page);
+
+  // 1. Shift limits validation: capacity cannot be below booked (8).
+  await page.goto(shiftLimits);
+  await page.locator('[data-batch-toggle]').click();
+  const cap1 = page.locator('#batch-1-capacity');
+  await cap1.fill('5');
+  const bad = page.waitForResponse(r => r.url().endsWith('/batch-edit/preview'));
+  await page.locator('[data-batch-preview]').click();
+  expect((await bad).status()).toBe(422);
+  await expect(page.locator('[data-batch-cell="1:capacity"]')).toContainText('booked');
+
+  await cap1.fill('14');
+  await page.locator('#batch-3-open').check();
+  const prev = page.waitForResponse(r => r.url().endsWith('/batch-edit/preview'));
+  await page.locator('[data-batch-preview]').click();
+  expect((await prev).status()).toBe(200);
+  const apply = page.waitForResponse(r => r.url().endsWith('/batch-edit/apply'));
+  await page.locator('[data-batch-apply]').click();
+  expect((await apply).status()).toBe(200);
+
+  // 2. Custom page PriceDesk using flint.DescribeBatchEdit + SDK <BatchEditor> on mobile viewport.
+  await page.goto(priceDesk);
+  await expect(page.locator('[data-price-desk]')).toBeVisible();
+  await expect(page.locator('[data-batch-editor]')).toBeVisible();
+  const usd1 = page.locator('#batch-1-usd_price');
+  await usd1.fill('155');
+  const deskPrev = page.waitForResponse(r => r.url().endsWith('/batch-edit/preview'));
+  await page.locator('[data-batch-preview]').click();
+  expect((await deskPrev).status()).toBe(200);
+  const deskApply = page.waitForResponse(r => r.url().endsWith('/batch-edit/apply'));
+  await page.locator('[data-batch-apply]').click();
+  expect((await deskApply).status()).toBe(200);
+  await expect(usd1).toHaveValue('155');
+});
