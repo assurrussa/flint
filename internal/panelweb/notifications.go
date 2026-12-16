@@ -280,4 +280,6 @@ var russianNotices = map[string]string{
 	"One or more records changed since they were opened.":    "Одна или несколько записей изменились с момента открытия.",
 	"Review the changes again before saving.":                "Проверьте изменения заново перед сохранением.",
 	"Check the submitted batch edit records and fields.":     "Проверьте переданные записи и поля пакетного редактирования.",
+	"Staff profile updated.":                                 "Профиль сотрудника обновлён.",
+	"This staff profile changed since you opened it.":        "Профиль сотрудника изменился с момента открытия.",
 }

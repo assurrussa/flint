@@ -30,6 +30,7 @@ const pages = {
   'Flint/Settings/Notifications': { react: ['NotificationPreferencesPage.tsx', 'NotificationPreferencesPage'], vue: ['NotificationPreferencesPage.vue', 'default'] },
   'Flint/Settings/Profile': { react: ['Shell.tsx', 'ProfilePage'], vue: ['ProfilePage.vue', 'default'] },
   'Flint/Settings/Security': { react: ['SecurityPage.tsx', 'SecurityPage'], vue: ['SecurityPage.vue', 'default'] },
+  'Flint/StaffProfiles': { react: ['StaffProfilesPage.tsx', 'StaffProfilesPage'], vue: ['StaffProfilesPage.vue', 'default'] },
 }
 
 const slots = {
@@ -219,7 +220,7 @@ export async function flintBuild(client, { entry = './app.ts', outDir = 'dist', 
               },
               {
                 name: 'access-security',
-                test: /\/(?:AccessPage|AdministratorsPage|InvitationSettingsPage|RolePermissions|SecurityPage)\.(?:tsx|vue)(?:\?|$)|\/shared\/(?:access|accessPermissions|accessTabs|administrators|accountSecurity|invitationSettings)\.ts$/,
+                test: /\/(?:AccessPage|AdministratorsPage|InvitationSettingsPage|RolePermissions|SecurityPage|StaffProfilesPage)\.(?:tsx|vue)(?:\?|$)|\/shared\/(?:access|accessPermissions|accessTabs|administrators|accountSecurity|invitationSettings|staffProfiles)\.ts$/,
                 priority: 30,
               },
               {

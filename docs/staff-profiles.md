@@ -1,0 +1,42 @@
+# Delegated Staff Profiles (`flint.StaffProfiles`)
+
+`flint.StaffProfiles` provides an isolated, opt-in module for department managers and HR operators to view and update delegated fields of application employees without granting access to authentication credentials, MFA settings, roles, or the administrator directory.
+
+## Registration
+
+Install `flint.StaffProfiles` as an explicit module in `flint.New(cfg, ...)`:
+
+```go
+flint.StaffProfiles(flint.StaffProfileOptions{
+    ID:     "flint.staff-profiles",
+    Path:   "/staff",
+    Title:  "Staff",
+    Titles: map[string]string{"ru": "Сотрудники"},
+    Fields: []flint.ProfileField{
+        {Key: "job_title", Label: "Job title", Labels: map[string]string{"ru": "Должность"}, Required: true},
+        {Key: "extension", Label: "Extension", Labels: map[string]string{"ru": "Внутренний номер"}},
+    },
+    List:      listManagedEmployees,
+    Authorize: canEditEmployeeFields,
+    Load:      loadEmployeeProfile,
+    Validate:  validateEmployeeProfile,
+    Save:      saveEmployeeProfile,
+})
+```
+
+## Security & Audit Invariants
+
+1. **Isolation from Personal Profile and Access Management**:
+   - Lives in its own package (`internal/modules/staffprofiles/`) with its own Inertia page (`Flint/StaffProfiles`).
+   - Removing the module removes all its routes, navigation links, and access.
+   - A link to the administrator directory (`adminDirectoryUrl`) is exposed **only** when the administrator directory is installed and the current viewer passes `CanManageAccess`.
+2. **Hard Credential & Access Denylist**:
+   - Both startup validation and runtime `PATCH` handlers strictly reject identity, credential, MFA, session, and RBAC keys (`id`, `email`, `password`, `mfa`, `roles`, `owner`, `permissions`, `security_version`, `principal`, and `password_*`/`mfa_*`/`sso_*`/`token_*`/`recovery_*`/`role_*`/`permission_*` prefixes).
+   - `List` and `Load` filter returned maps strictly to declared, authorized field keys.
+3. **Per-Request Re-Authorization & CAS**:
+   - `PATCH <path>/{id}` re-runs `Authorize(ctx, actor, targetID)` on every save. If the employee moved to another department, the actor lost permission, or `targetID` was swapped to another employee with the same version, the write is rejected (`403`/`404`) and nothing changes.
+   - `Save` enforces optimistic compare-and-swap against `ExpectedVersion` (`flint.ErrStaffVersionConflict` → `409 Conflict` with fresh authorized values).
+   - `RolePreview` forces all fields read-only and blocks `PATCH` with `403`.
+4. **PII-Free Auditing & Events**:
+   - When `Config.Journal` is configured, successful updates append a `staff_profile.updated` entry containing **only** `Actor`, `RecordID` (`TargetID`), `Revision`, and `Metadata["changed_keys"]` — `Before` and `After` snapshots are never populated.
+   - Successful updates dispatch `flint.StaffProfileUpdated{ModuleID, Actor, TargetID, ChangedKeys}` via `go.laravel.com/event` with zero personal field values.
