@@ -1,4 +1,4 @@
-package flint
+package monitor
 
 import (
 	"context"
@@ -18,7 +18,8 @@ import (
 
 	"github.com/assurrussa/flint/internal/accesscheck"
 	"github.com/assurrussa/flint/internal/adminauth"
-	"github.com/assurrussa/flint/internal/modules/monitor"
+	"github.com/assurrussa/flint/internal/modules/workflowmonitor"
+	"github.com/assurrussa/flint/internal/panel"
 	"github.com/assurrussa/flint/internal/panelweb"
 	"github.com/assurrussa/flint/internal/rbac"
 	"github.com/assurrussa/flint/internal/rbacsql"
@@ -121,11 +122,11 @@ func (row queueJobRecord) wake() (e wakeEnvelope, valid, standalone bool) {
 func (row queueJobRecord) status(now time.Time) string {
 	switch {
 	case row.ReservedAt != nil && row.ReservedAt.After(now.Add(-queue.Lease)):
-		return monitor.Reserved
+		return Reserved
 	case row.ReservedAt == nil && row.AvailableAt.After(now):
-		return monitor.Delayed
+		return Delayed
 	default:
-		return monitor.Pending
+		return Pending
 	}
 }
 
@@ -135,7 +136,7 @@ func (s queueJobSource) visibleRun(
 	if t.Workflows == nil {
 		return workflow.RunRecord{}, "", false, nil
 	}
-	if err := workflowPermission(ctx, WorkflowsView); err != nil {
+	if err := workflowPermission(ctx, workflowmonitor.View); err != nil {
 		return workflow.RunRecord{}, "", false, nil //nolint:nilerr // Never disclose run metadata without workflow visibility.
 	}
 	run, found, err := workflow.From(ctx).Store().Find(ctx, workflow.RunID(id))
@@ -166,7 +167,7 @@ func targetForJobs(r *web.Request, targets []QueueMonitorTarget) (QueueMonitorTa
 	return target, s, ok
 }
 
-func queueJobsPage(r *web.Request, targets []QueueMonitorTarget) *web.Response {
+func queueJobsPage(r *web.Request, targets []QueueMonitorTarget, translate Translate) *web.Response {
 	t, s, ok := targetForJobs(r, targets)
 	if !ok {
 		return web.Abort(http.StatusNotFound)
@@ -185,7 +186,7 @@ func queueJobsPage(r *web.Request, targets []QueueMonitorTarget) *web.Response {
 	if err != nil {
 		return web.Abort(http.StatusServiceUnavailable)
 	}
-	path := PanelURL(r, queueMonitorPath+"/"+r.PathValue("target")+"/jobs")
+	path := panelURL(r, queueMonitorPath+"/"+r.PathValue("target")+"/jobs")
 	var next string
 	if len(rows) > queueJobLimit {
 		rows = rows[:queueJobLimit]
@@ -194,23 +195,23 @@ func queueJobsPage(r *web.Request, targets []QueueMonitorTarget) *web.Response {
 	owner := accesscheck.IndependentOwner(r.Context()) == nil
 	now := date.Now(ctx)
 	lang := panelweb.NoticeLocale(r)
-	text := func(key string) string { return authText(lang, key) }
-	jobs := make([]monitor.QueueJob, 0, len(rows))
+	text := func(key string) string { return translate(lang, key) }
+	jobs := make([]QueueJob, 0, len(rows))
 	for _, row := range rows {
 		job := s.visibleJob(r.WithContext(ctx), t, row, path, owner)
 		job.Status = row.status(now)
-		if job.Status == monitor.Delayed {
-			job.Delay = monitor.EligibilityDelay(row.AvailableAt.Sub(now), text)
+		if job.Status == Delayed {
+			job.Delay = EligibilityDelay(row.AvailableAt.Sub(now), text)
 		}
 		jobs = append(jobs, job)
 	}
-	return monitor.RenderQueueJobs(t.Title, PanelURL(r, queueMonitorPath), next, jobs)
+	return RenderQueueJobs(t.Title, panelURL(r, queueMonitorPath), next, jobs)
 }
 
 func (s queueJobSource) visibleJob(
 	r *web.Request, t QueueMonitorTarget, row queueJobRecord, path string, owner bool,
-) monitor.QueueJob {
-	job := monitor.QueueJob{ID: row.ID, AvailableAt: row.AvailableAt, Attempts: row.Attempts}
+) QueueJob {
+	job := QueueJob{ID: row.ID, AvailableAt: row.AvailableAt, Attempts: row.Attempts}
 	e, wake, standalone := row.wake()
 	if !wake {
 		return job
@@ -223,11 +224,11 @@ func (s queueJobSource) visibleJob(
 		return job
 	}
 	job.WorkflowTitle = title
-	job.WorkflowURL = PanelURL(r, workflowMonitorPath+"/"+e.Data.RunID)
+	job.WorkflowURL = panelURL(r, workflowmonitor.Path+"/"+e.Data.RunID)
 	job.WorkflowStatus = string(run.Status)
 	job.Obsolete = s.removable(ctx, row, run, standalone)
 	if job.Obsolete && owner {
-		job.Remove = &monitor.JobAction{
+		job.Remove = &JobAction{
 			URL: path + "/" + strconv.FormatInt(row.ID, 10) + "/remove", Confirmation: e.ID,
 		}
 	}
@@ -246,7 +247,7 @@ func removeQueueJob(r *web.Request, targets []QueueMonitorTarget) *web.Response 
 	if err != nil || id <= 0 || r.BindInto(&form) != nil || !queueUUID.MatchString(form.Confirmation) {
 		return web.Abort(http.StatusUnprocessableEntity)
 	}
-	p, _ := PrincipalFrom(r)
+	p, _ := panel.PrincipalFrom(r)
 	actor, err := strconv.ParseInt(p.Subject, 10, 64)
 	if err != nil || actor <= 0 {
 		return web.Abort(http.StatusForbidden)
@@ -265,7 +266,7 @@ func removeQueueJob(r *web.Request, targets []QueueMonitorTarget) *web.Response 
 	if r.Header.Get("Accept") == "application/json" {
 		return web.NoContent()
 	}
-	return web.Redirect(PanelURL(r, queueMonitorPath+"/"+r.PathValue("target")+"/jobs")).WithStatus(http.StatusSeeOther)
+	return web.Redirect(panelURL(r, queueMonitorPath+"/"+r.PathValue("target")+"/jobs")).WithStatus(http.StatusSeeOther)
 }
 
 func (s queueJobSource) remove(ctx context.Context, t QueueMonitorTarget, id int64, confirmation string, actor int64) error {
