@@ -89,6 +89,24 @@ test('the component gallery uses live controls without creating records', async 
   await page.screenshot({ path: info.outputPath('gallery-dark.png'), fullPage: true });
 });
 
+test('gallery keeps personal column widths only on explicit save', async ({ page }) => {
+  await signIn(page);
+  await page.goto('/admin/ui-gallery');
+  const handle = page.getByRole('separator', { name: 'Resize Product', exact: true });
+  const original = await handle.getAttribute('aria-valuenow');
+  await handle.press('ArrowRight');
+  await expect(handle).toHaveAttribute('aria-valuenow', /^[0-9]+$/);
+  expect(await handle.getAttribute('aria-valuenow')).not.toBe(original);
+  const width = await handle.getAttribute('aria-valuenow');
+  const saved = page.waitForResponse(result => result.url().endsWith('/settings/workspace')
+    && result.request().method() === 'POST' && result.request().postDataJSON().key === 'grid:sample-stock');
+  await page.getByRole('button', { name: 'Save table layout' }).click();
+  expect((await saved).status()).toBe(200);
+  await handle.press('ArrowRight');
+  await page.reload();
+  await expect(handle).toHaveAttribute('aria-valuenow', width);
+});
+
 test('gallery sections preserve sibling drafts and resolve a version conflict', async ({ page }) => {
   await signIn(page);
   await page.goto('/admin/ui-gallery');
@@ -123,4 +141,28 @@ test('gallery previews a command before updating the sample row', async ({ page 
   await preview.click();
   await modal.getByRole('button', { name: 'Apply change' }).click();
   await expect(row).toContainText('37');
+});
+
+test('gallery shows table feedback and a keyboard accessible drawer on desktop and mobile', async ({ page }) => {
+  await signIn(page);
+  await page.goto('/admin/ui-gallery');
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.emulateMedia({ colorScheme: width === 390 ? 'dark' : 'light' });
+    const state = page.getByLabel('Table state');
+    await state.selectOption('empty');
+    await expect(page.getByText('No records found.', { exact: true })).toBeVisible();
+    await state.selectOption('loading');
+    await expect(page.locator('[role=status][aria-busy=true]')).toBeVisible();
+    await state.selectOption('error');
+    await expect(page.getByRole('alert')).toContainText('Could not load the sample table.');
+    await page.getByRole('button', { name: 'Retry', exact: true }).click();
+    await expect(page.getByRole('table', { name: 'Data table' })).toBeVisible();
+    const trigger = page.getByRole('button', { name: 'View details' });
+    await trigger.click();
+    await expect(page.getByRole('dialog', { name: 'Product details' })).toContainText('LT-002');
+    await page.keyboard.press('Escape');
+    await expect(trigger).toBeFocused();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  }
 });
