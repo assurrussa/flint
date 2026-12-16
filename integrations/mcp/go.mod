@@ -3,7 +3,7 @@ module github.com/assurrussa/flint/integrations/mcp
 go 1.27.5
 
 require (
-	github.com/assurrussa/flint v0.0.0-20261213230504-74feb79ea926
+	github.com/assurrussa/flint v0.0.0-20261216191929-987c5be5d901
 	github.com/modelcontextprotocol/go-sdk v1.8.0
 	go.laravel.com v0.4.0
 )
