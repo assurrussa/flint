@@ -1,16 +1,18 @@
 package commands
 
 import (
-	"bytes"
 	"context"
 	"flag"
 	"fmt"
+	"io/fs"
 	"path"
 	"strings"
 	"text/template"
 
 	laravel "go.laravel.com"
 	"go.laravel.com/console"
+
+	"github.com/assurrussa/flint/internal/identifier"
 )
 
 type makePageCommand struct {
@@ -82,16 +84,16 @@ export default function {{.FuncName}}({ page, data }: PageProps<{{.DataStruct}}>
     <div className="flint-edit">
       <PageHeader
         title={page.title}
-        subtitle={data.summary}
+        back={page.back && { url: page.back.url, label: page.back.title }}
+        hint={data.updatedAt}
         actions={
           <Button variant="secondary" onClick={() => router.reload({ only: ['data'] })}>
             {t('Refresh')}
           </Button>
         }
       />
-      <Panel title={page.title}>
+      <Panel>
         <Alert tone="info">{data.summary}</Alert>
-        <p className="flint-field-hint">{data.updatedAt}</p>
       </Panel>
     </div>
   )
@@ -113,16 +115,15 @@ const { t } = useLocale()
 
 <template>
   <div class="flint-edit">
-    <PageHeader :title="page.title" :subtitle="data.summary">
+    <PageHeader :title="page.title" :back="page.back && { url: page.back.url, label: page.back.title }" :hint="data.updatedAt">
       <template #actions>
         <Button variant="secondary" @click="router.reload({ only: ['data'] })">
           {{ "{{ t('Refresh') }}" }}
         </Button>
       </template>
     </PageHeader>
-    <Panel :title="page.title">
+    <Panel>
       <Alert tone="info">{{ "{{ data.summary }}" }}</Alert>
-      <p class="flint-field-hint">{{ "{{ data.updatedAt }}" }}</p>
     </Panel>
   </div>
 </template>
@@ -176,15 +177,17 @@ func (c *makePageCommand) Run(_ context.Context, output *console.Console) error 
 	if routePath == "" {
 		routePath = entity.RoutePath
 	}
-	if !strings.HasPrefix(routePath, "/") {
-		return fmt.Errorf("flint: page path %q must start with '/'", routePath)
+	if !identifier.Module.MatchString(entity.ModuleID) || !strings.HasPrefix(routePath, "/") ||
+		routePath == "/" || path.Clean(routePath) != routePath || strings.ContainsAny(routePath, "\\#%?{} \t\r\n") {
+		return fmt.Errorf("flint: expected a static panel-relative path, got %q", routePath)
 	}
 
 	component := strings.TrimSpace(c.component)
 	if component == "" {
 		component = entity.ComponentPath
 	}
-	if component == "" || strings.HasPrefix(component, "Flint/") {
+	if !fs.ValidPath(component) || strings.HasPrefix(component, "Flint/") || strings.HasPrefix(component, ".") ||
+		strings.Contains(component, "/.") || strings.ContainsAny(component, "\\:\x00\r\n") {
 		return fmt.Errorf("flint: invalid or reserved page component %q", component)
 	}
 
@@ -198,40 +201,17 @@ func (c *makePageCommand) Run(_ context.Context, output *console.Console) error 
 		Component:  component,
 	}
 
-	var goBuf bytes.Buffer
-	if err := pageGoTemplate.Execute(&goBuf, data); err != nil {
-		return fmt.Errorf("flint: render Go page template: %w", err)
+	files := componentFiles{
+		goDir: c.dir, goName: entity.Snake, uiDir: componentDir(c.uiDir, client, "pages"), uiName: component,
+		goSource: pageGoTemplate, react: pageReactTemplate, vue: pageVueTemplate,
 	}
-
-	uiDir := strings.TrimSpace(c.uiDir)
-	if uiDir == "" {
-		uiDir = path.Join("flint-ui", client, "pages")
-	}
-	ext := ".tsx"
-	uiTmpl := pageReactTemplate
-	if client == ClientVue {
-		ext = ".vue"
-		uiTmpl = pageVueTemplate
-	}
-	var uiBuf bytes.Buffer
-	if err := uiTmpl.Execute(&uiBuf, data); err != nil {
-		return fmt.Errorf("flint: render %s page template: %w", client, err)
-	}
-
-	goFile, err := writeGeneratedFile(c.dir, entity.Snake+".go", goBuf.Bytes(), c.force)
-	if err != nil {
-		return err
-	}
-	uiFile, err := writeGeneratedFile(uiDir, entity.ComponentPath+ext, uiBuf.Bytes(), c.force)
-	if err != nil {
+	if _, err := files.write(output, data, client, c.force); err != nil {
 		return err
 	}
 
-	output.Line("Created " + goFile)
-	output.Line("Created " + uiFile)
 	output.Line(fmt.Sprintf(
-		"Register %s.%s() in flint.New(...) and ensure pagesDir is enabled in vite.config.ts.",
-		pkg, data.FuncName,
+		"Register %s.%s() in flint.New(...) and set pagesDir: %q in flintBuild, then rebuild the client.",
+		pkg, data.FuncName, componentImport(client, files.uiDir),
 	))
 	return nil
 }
