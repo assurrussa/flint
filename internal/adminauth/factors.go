@@ -464,3 +464,34 @@ func protectedUpdate(ctx context.Context, a Account, before, apply func(context.
 	}
 	return err
 }
+
+type FactorView struct {
+	Status, CodeLabel                                   string
+	Locked, CanConfigure, Replace, CanDisable, SendCode bool
+}
+
+func FactorControls(ctx context.Context, settings Settings, id int64) (FactorView, error) {
+	if !settings.MFAOn() {
+		return FactorView{Status: "Two-step verification is disabled for this project."}, nil
+	}
+	factor, err := ReadFactor(ctx, id)
+	if err != nil {
+		return FactorView{}, err
+	}
+	if !factor.NeedsVerification(settings) {
+		return FactorView{Status: "Two-step verification is not set up.", CanConfigure: true}, nil
+	}
+	if factor.Kind == "" {
+		return FactorView{Status: "Sign in with your password to set up two-step verification.", Locked: true}, nil
+	}
+	out := FactorView{
+		Status: "Two-step verification is enabled.", CodeLabel: "Verification or recovery code",
+		CanConfigure: true, Replace: true, CanDisable: settings.MFA == Optional,
+		SendCode: factor.Kind == FactorEmail && settings.EmailFactor,
+	}
+	if factor.Kind == FactorEmail && !settings.EmailFactor {
+		out.CodeLabel = "Recovery code"
+		out.Status = "Email verification is unavailable. Use a recovery code to manage two-step verification."
+	}
+	return out, nil
+}

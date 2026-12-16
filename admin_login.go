@@ -17,7 +17,7 @@ import (
 
 const (
 	adminEmailKey   = "flint.admin.email"
-	adminVersionKey = "flint.admin.secver"
+	adminVersionKey = adminauth.SessionVersionKey
 	adminMFAKey     = "flint.admin.mfa"
 )
 

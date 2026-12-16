@@ -3,8 +3,10 @@ package accesscheck
 
 import (
 	"context"
+	"errors"
 
 	"github.com/assurrussa/flint/internal/rbac"
+	"github.com/assurrussa/flint/resource"
 )
 
 type key struct{}
@@ -37,4 +39,9 @@ type mutationDecision interface {
 func AllowsMutation(ctx context.Context) bool {
 	decision, restricted := From(ctx).(mutationDecision)
 	return !restricted || decision.AllowsMutation()
+}
+
+func IsPolicyDenial(err error) bool {
+	return !errors.Is(err, rbac.ErrUnavailable) &&
+		(errors.Is(err, resource.ErrForbidden) || errors.Is(err, rbac.ErrDenied))
 }

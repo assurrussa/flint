@@ -294,19 +294,7 @@ func routeAccess(r *web.Request, route registeredRoute) error {
 }
 
 func checkAccess(r *web.Request, permission string, authorize func(*web.Request) error) error {
-	if permission != "" {
-		decision := accesscheck.From(r.Context())
-		if decision == nil {
-			return ErrAccessUnavailable
-		}
-		if err := decision.Check(r.Context(), permission); err != nil {
-			return err
-		}
-	}
-	if authorize != nil {
-		return authorize(r)
-	}
-	return nil
+	return panelweb.CheckAccess(r, permission, authorize)
 }
 
 func applyRouteMiddleware(r *web.Request, list []web.Middleware, final web.Next) *web.Response {

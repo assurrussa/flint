@@ -404,10 +404,7 @@ func (d accessDecision) legacyGrants(ctx context.Context, key string) ([]ScopeRe
 	return slices.Clone(grants), nil
 }
 
-func isPolicyDenial(err error) bool {
-	return !errors.Is(err, ErrAccessUnavailable) &&
-		(errors.Is(err, resource.ErrForbidden) || errors.Is(err, ErrAccessDenied))
-}
+func isPolicyDenial(err error) bool { return accesscheck.IsPolicyDenial(err) }
 
 func (d accessDecision) Check(ctx context.Context, key string, scopes ...ScopeRef) error {
 	_, err := d.checkObserved(ctx, key, scopes)

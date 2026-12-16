@@ -15,6 +15,7 @@ import (
 	"github.com/assurrussa/flint/internal/adminauth"
 	"github.com/assurrussa/flint/internal/laravelmodel"
 	"github.com/assurrussa/flint/internal/mcpwire"
+	"github.com/assurrussa/flint/internal/panel"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -64,7 +65,7 @@ type mcpInput struct {
 }
 
 func (call *mcpCall) owner() string {
-	return operationHash(mcpActor(call.source().account).Subject, call.grant.Partition)
+	return panel.OperationHash(mcpActor(call.source().account).Subject, call.grant.Partition)
 }
 
 func (call *mcpCall) inputRow(ctx context.Context, in mcpInput) (mcpProposalRow, error) {
@@ -92,13 +93,13 @@ func (call *mcpCall) inputRow(ctx context.Context, in mcpInput) (mcpProposalRow,
 	}
 	owner := call.owner()
 	src := call.source()
-	hash := operationHash(owner, call.key.ID, in.requestID)
+	hash := panel.OperationHash(owner, call.key.ID, in.requestID)
 	if call.remote != nil {
-		hash = operationHash("flint/mcp/remote/v1", owner, src.kind, src.id, call.remote.row.ClientKey, in.requestID)
+		hash = panel.OperationHash("flint/mcp/remote/v1", owner, src.kind, src.id, call.remote.row.ClientKey, in.requestID)
 	}
 	return mcpProposalRow{
 		OwnerHash: owner, KeyID: call.key.ID, SourceKind: src.kind, SourceID: src.id, RequestHash: hash,
-		Digest: operationHash(in.key, string(in.op), in.id, string(encoded)), Status: proposalPending,
+		Digest: panel.OperationHash(in.key, string(in.op), in.id, string(encoded)), Status: proposalPending,
 	}, nil
 }
 

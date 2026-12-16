@@ -22,6 +22,8 @@ import (
 
 	"github.com/assurrussa/flint/internal/accesscheck"
 	"github.com/assurrussa/flint/internal/adminauth"
+	"github.com/assurrussa/flint/internal/panel"
+	"github.com/assurrussa/flint/internal/panelstore"
 	"github.com/assurrussa/flint/internal/panelweb"
 	"github.com/assurrussa/flint/resource"
 )
@@ -134,7 +136,7 @@ func (s *mcpService) showRemote(r *web.Request) *web.Response {
 
 func (s *mcpService) remoteOptions(r *web.Request, account adminauth.Account, screen *remoteScreen) error {
 	actor := mcpActor(account.ID)
-	ctx, _, err := s.authorize(operationWriter(r.Context()), actor)
+	ctx, _, err := s.authorize(panelstore.OperationWriter(r.Context()), actor)
 	if err != nil {
 		return err
 	}
@@ -154,7 +156,7 @@ func (s *mcpService) remoteOptions(r *web.Request, account adminauth.Account, sc
 		return err
 	}
 	for _, client := range s.remote.Clients {
-		binding := operationHash(s.remote.clientKey(client.ID), screen.subject)
+		binding := panel.OperationHash(s.remote.clientKey(client.ID), screen.subject)
 		view, e := s.remoteOption(ctx, account, client, binding, screen.partition)
 		if e != nil {
 			return e
@@ -205,7 +207,7 @@ func (s *mcpService) remoteOption(ctx context.Context, a adminauth.Account, clie
 		return view, err
 	}
 	mac := hmac.New(sha256.New, enc.Keys()[0])
-	_, _ = mac.Write([]byte(operationHash("flint/mcp/consent/v2", strconv.FormatInt(a.ID, 10),
+	_, _ = mac.Write([]byte(panel.OperationHash("flint/mcp/consent/v2", strconv.FormatInt(a.ID, 10),
 		strconv.FormatInt(a.SecurityVersion, 10), client.Name, binding, partition, string(data))))
 	view.Revision = base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
 	return view, nil
@@ -255,7 +257,7 @@ func (screen *remoteScreen) status(row mcpRemoteRow, grant mcpGrant, key string)
 		return mcpUnavailable, nil
 	}
 	if !screen.CanIssue || screen.needsMFA && !row.VerifiedMFA ||
-		row.IdentityKey != operationHash(key, screen.subject) {
+		row.IdentityKey != panel.OperationHash(key, screen.subject) {
 		return mcpSuspended, nil
 	}
 	for _, client := range screen.Clients {
