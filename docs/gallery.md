@@ -60,3 +60,9 @@ file there. A resumable one supplies `upload.tus` for transferring bytes and
 accepts the transport receipt at `uploadUrl`. A pending transfer returns HTTP
 202. A completed transfer returns the signed staging receipt with
 `ready: true`. Only a versioned gallery save changes the attachment rows.
+
+When the provider tracks replacements, Flint claims the original inside
+that transaction. This requires a shared writer with the claim store.
+On a separate business pool, use multipart or a compatible untracked
+provider. A tracked upload is unavailable there. Existing attachments
+remain readable under their normal policies.

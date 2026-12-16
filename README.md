@@ -8,6 +8,8 @@ Flint adds an admin panel to a Laravel Go application. Use the embedded React or
 or [add your first admin page](docs/custom-pages.md).
 For an existing back office, use the [admin migration roadmap](docs/admin-roadmap.md)
 to decide what belongs in the host and what Flint already supports.
+For an existing installation, see [Upgrading from #177](docs/upgrade-from-177.md).
+To build a reusable component, follow [the extension walkthrough](docs/extensions.md).
 
 - **Add Flint to your app:** [the minimal runnable example](examples/minimal) has its own site, embedded Flint, and one optional custom module. The normal client needs neither Node nor a separate frontend build.
 - **Add a model-backed CRUD screen:** [the resource example](examples/laravel-resource) separates the Laravel Go model, the Flint resource, and the application build.
@@ -499,6 +501,8 @@ archives and scaffold lockfiles with a fresh build.
 Run `make ui-build` to refresh those files after UI changes. See `make help`
 for individual commands and [the starter checks](examples/starter#run-the-checks)
 for prerequisites.
+Run `make test-extensions` to check only the custom module and training desk
+in a clean application with both packaged clients.
 
 Use `make test-integration-db` for the PostgreSQL and MySQL fixture suites, or
 `make check-all` to require them alongside the normal checks. For each engine,

@@ -12,11 +12,18 @@ fields.Text("name", "Name", fields.Editable(), fields.Required(),
 Import `go.laravel.com/validation/rule`. Use a readable and writable plain
 string column with a text or textarea control. A required field adds
 `rule.Required`. Supply at least one rule for an optional field. Use only
-checks safe to run on every blur. Keep cross-field invariants and contextual
-business rules in the existing model validators.
+checks safe to run on every blur. Embedded fields, pointers, relationships
+and conditional presentation rules are unsupported. Database rules such
+as `Exists` use the resource's business writer after panel authorization.
+Keep cross-field invariants and contextual business rules in the existing
+model validators.
 
-Both clients send only the changed value on blur. Editing the field again,
-submitting, or leaving the form cancels the outstanding check. The server
+Both clients send only the changed value on blur. For a field named
+`title`, the model endpoint uses `?field=title`, JSON `{"value":"..."}`
+and `precognition: ['value']`. The response key is `errors.value`.
+Editing the field again, submitting, or leaving the form cancels the
+outstanding check. With independent authentication the check does not
+extend the session or consume flash messages. The server
 checks create permission or resolves the scoped row and edit permission.
 It accepts only a field declared for that operation. No files, revision
 update, history entries, or write callbacks are involved. The ordinary
@@ -45,7 +52,8 @@ flint.Route{
 
 Apply the record policy in the route's `Authorize` callback so both handlers
 share it. Use the same rules in `saveReport`. In custom middleware, skip
-activity writes when `r.IsPrecognitive()` is true. A request carrying
+activity writes when `r.IsPrecognitive()` is true. To detect attempts
+before the route middleware runs, use `r.IsAttemptingPrecognition()`. A request carrying
 `Precognition: true` to an ordinary panel mutation without a validation
 handler returns 405 and cannot fall through to its write handler.
 
