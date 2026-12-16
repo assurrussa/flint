@@ -37,8 +37,15 @@ func Search() Module { return search.New() }
 // Version displays the version of the installed Flint module.
 func Version() Module { return version.New() }
 
-// Locale adds the English and Russian language switcher and account storage.
-func Locale() Module { return locale.New() }
+// LocaleSpec describes one selectable panel language.
+type LocaleSpec = locale.Spec
+
+// LocaleOptions configures supported panel languages and optional server-shared translations.
+type LocaleOptions = locale.Options
+
+// Locale adds the language switcher and account storage. Without options it
+// installs English and Russian.
+func Locale(options ...LocaleOptions) Module { return locale.New(options...) }
 
 // ProfileIdentity contains the public information displayed by Flint.
 type ProfileIdentity = profile.Identity

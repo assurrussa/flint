@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useTemplateRef, watch } from 'vue'
+import { computed, useTemplateRef, watch } from 'vue'
 
 import type { SlotProps } from '../shared/contracts.ts'
 import { currentLocale, type Language } from '../shared/locale.ts'
@@ -10,7 +10,9 @@ import { useLocale } from './locale.ts'
 const props = defineProps<SlotProps>()
 const { locale, t } = useLocale()
 const details = useTemplateRef<HTMLDetailsElement>('details')
-const languageOptions = { en: 'English', ru: 'Русский' } as const
+const options = computed(() => props.locales?.length ? props.locales : locale.value.locales)
+const shortLabel = computed(() =>
+  options.value.find(option => option.code === locale.value.language)?.shortLabel ?? locale.value.language.toUpperCase())
 watch(details, (element, _, cleanup) => {
   if (element) cleanup(handleDisclosure(element))
 })
@@ -25,12 +27,12 @@ function change(language: Language) {
   <div v-if="localeUrl" class="flint-header-control">
     <details ref="details" class="flint-locale" :aria-busy="locale.saving">
       <summary :title="t('Language')">
-        <Icon name="language" /><span class="flint-sr-only">{{ t('Language') }} </span><span>{{ locale.language.toUpperCase() }}</span>
+        <Icon name="language" /><span class="flint-sr-only">{{ t('Language') }} </span><span>{{ shortLabel }}</span>
       </summary>
       <div class="flint-header-menu flint-locale-menu">
-        <button v-for="(name, option) in languageOptions" :key="option" type="button" :lang="option"
-                :disabled="locale.saving" :aria-pressed="locale.language === option" @click="change(option)">
-          {{ name }}<Icon v-if="locale.language === option" name="check" />
+        <button v-for="option in options" :key="option.code" type="button" :lang="option.code"
+                :disabled="locale.saving" :aria-pressed="locale.language === option.code" @click="change(option.code)">
+          {{ option.label }}<Icon v-if="locale.language === option.code" name="check" />
         </button>
       </div>
     </details>

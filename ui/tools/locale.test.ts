@@ -2,7 +2,10 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { Router } from '@inertiajs/core'
 
-import { currentLocale, feedbackMessage, localizedError, translate } from '../src/shared/locale.ts'
+import {
+  currentLocale, feedbackMessage, localized, localizedError, normalizeLocaleTag, recordCount, registerMessages, translate,
+} from '../src/shared/locale.ts'
+import { richTextFormattingLabels } from '../src/shared/richTextFormattingLabels.ts'
 
 const key = 'Could not confirm the language change.'
 const originalNotice = { type: 'error', title: 'Error', message: key } as const
@@ -99,4 +102,78 @@ test('coded validation errors change language without replacing host messages', 
 test('queue action and pagination labels are translated in Russian', () => {
   assert.equal(translate('ru', 'Remove'), 'Удалить')
   assert.equal(translate('ru', 'Next page'), 'Следующая страница')
+})
+
+test('registerMessages supports custom locales, regional fallback, and overrides', () => {
+  registerMessages('de', {
+    Save: 'Speichern',
+    'This field is required.': 'Dieses Feld ist erforderlich.',
+    'recordCount.one': '{count} Eintrag',
+    'recordCount.other': '{count} Einträge',
+    'Insert table': 'Tabelle einfügen',
+    'Role preview': 'Rollenvorschau',
+  })
+  registerMessages('pt', { Save: 'Guardar' })
+  registerMessages('pt-BR', { Save: 'Salvar' })
+
+  assert.equal(translate('de', 'Save'), 'Speichern')
+  assert.equal(translate('de-AT', 'Save'), 'Speichern')
+  assert.equal(translate('pt-BR', 'Save'), 'Salvar')
+  assert.equal(translate('pt-PT', 'Save'), 'Guardar')
+  assert.equal(localized('de-AT', 'Default', { de: 'Deutsch' }), 'Deutsch')
+  assert.equal(localizedError('de', 'Name is required.', 'field_required'), 'Dieses Feld ist erforderlich.')
+  assert.equal(localizedError('de', 'Custom host message.'), 'Custom host message.')
+  assert.equal(recordCount('de', 1), '1 Eintrag')
+  assert.equal(recordCount('de', 5), '5 Einträge')
+  assert.equal(recordCount('en', 1), '1 record')
+  assert.equal(recordCount('ru', 2), '2 записи')
+  assert.equal(richTextFormattingLabels('de').table.insert, 'Tabelle einfügen')
+  assert.equal(translate('de', 'Role preview'), 'Rollenvorschau')
+  assert.equal(normalizeLocaleTag(' pt-BR '), 'pt-BR')
+  assert.equal(normalizeLocaleTag('bad locale!'), undefined)
+  assert.throws(() => registerMessages('bad locale!', { Save: 'x' }))
+})
+
+test('currentLocale supports custom locales, server localeMessages, and rtl dir', async t => {
+  const documentElement = { lang: 'en', dir: 'ltr' }
+  Object.defineProperty(globalThis, 'document', {
+    configurable: true,
+    value: { documentElement, querySelector: () => null },
+  })
+  t.after(() => Reflect.deleteProperty(globalThis, 'document'))
+
+  const locales = [
+    { code: 'en', label: 'English', shortLabel: 'EN', dir: 'ltr' as const },
+    { code: 'ar', label: 'العربية', shortLabel: 'AR', dir: 'rtl' as const },
+  ]
+  const arNotice = { type: 'error', title: 'خطأ', message: 'تعذر تأكيد تغيير اللغة.' } as const
+  const reload: Router['reload'] = options => {
+    assert.deepEqual(options?.only, ['locale', 'localeRevision', 'feedbackMessages', 'localeMessages'])
+    options?.onStart?.({} as never)
+    options?.onBeforeUpdate?.({
+      props: {
+        locale: 'ar',
+        localeRevision: '9',
+        locales,
+        localeMessages: { Save: 'حفظ' },
+        feedbackMessages: { [key]: arNotice },
+      },
+      onceProps: { 'flint.feedbackMessages.ar.9': { prop: 'feedbackMessages' } },
+    } as never)
+    options?.onFinish?.({} as never)
+  }
+  currentLocale.initialize({ reload }, {
+    locale: 'en',
+    localeRevision: '8',
+    locales,
+    localeMessages: {},
+    feedbackMessages: { [key]: originalNotice },
+  })
+  t.mock.method(globalThis, 'fetch', () => Promise.resolve(Response.json({ locale: 'ar', localeRevision: '9', syncWarning })))
+
+  await currentLocale.save('/admin/locale', 'ar')
+  assert.equal(currentLocale.getState().language, 'ar')
+  assert.equal(documentElement.lang, 'ar')
+  assert.equal(documentElement.dir, 'rtl')
+  assert.equal(translate('ar', 'Save'), 'حفظ')
 })

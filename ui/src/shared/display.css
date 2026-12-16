@@ -1,5 +1,6 @@
 /* Project tokens are independently scoped in each preview. Personal overrides
    only affect the mounted panel, never the shared project draft. */
+@layer flint.tokens {
 :where(:root, [data-flint-preview]) {
   --flint-sidebar-light: initial;
   --flint-sidebar-dark: initial;
@@ -46,6 +47,9 @@
     --flint-header-secondary: var(--flint-header-ink-dark, var(--flint-muted));
   }
 }
+}
+
+@layer flint.components {
 [data-flint-preview].flint-preview h4 { background: var(--flint-header-fill); color: var(--flint-header-text); }
 [data-flint-preview].flint-preview {
   --flint-control-radius: var(--flint-project-radius, 7px);
@@ -80,3 +84,4 @@
 }
 .flint-surface-stops input[type="range"] { flex: 1; min-width: 2rem; accent-color: var(--flint-accent); }
 .flint-display .flint-color-reset { justify-self: start; }
+}

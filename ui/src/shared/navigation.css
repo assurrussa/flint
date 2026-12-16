@@ -1,3 +1,4 @@
+@layer flint.components {
 .flint-nav, .flint-nav-group { grid-template-columns: minmax(0, 1fr); }
 .flint-nav a { position: relative; }
 .flint-nav-label { min-inline-size: 0; overflow-wrap: anywhere; }
@@ -78,3 +79,4 @@
 .flint-search-help { padding: .45rem .9rem; border-top: 1px solid var(--flint-border); }
 .flint-search-help summary { cursor: pointer; color: var(--flint-muted); font-size: .85rem; }
 .flint-search-help div { display: flex; justify-content: space-between; margin-block: .45rem; }
+}

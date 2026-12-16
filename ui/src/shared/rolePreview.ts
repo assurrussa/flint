@@ -1,22 +1,13 @@
 import './rolePreview.css'
-import type { Language } from './locale.ts'
+import { translate, type Language } from './locale.ts'
 
 type Choice = { id: string, name: string }
 type Translate = (text: string) => string
 
-const russian: Record<string, string> = {
-  'Role preview': 'Предпросмотр роли',
-  'Read only. Your account and roles do not change.': 'Только чтение. Ваша учётная запись и её роли не меняются.',
-  'Choose a role': 'Выберите роль',
-  'Open preview': 'Открыть предпросмотр',
-  'Loading…': 'Загрузка…',
-  'Role preview is unavailable.': 'Предпросмотр роли недоступен.',
-  'No matching roles.': 'Нет подходящих ролей.',
-  'Search roles': 'Поиск ролей',
+export const previewText = (language: Language, text: string, fallback?: Translate) => {
+  const translated = translate(language, text)
+  return translated !== text ? translated : fallback?.(text) ?? text
 }
-
-export const previewText = (language: Language, text: string, fallback?: Translate) =>
-  language === 'ru' ? russian[text] ?? fallback?.(text) ?? text : text
 export const rolePreviewLabel = (language: Language) => previewText(language, 'Role preview')
 
 const node = <K extends keyof HTMLElementTagNameMap>(name: K, text = '', className = '') => {

@@ -1,5 +1,5 @@
 import type { RichTextImageOption, RichTextUpload } from './contracts.ts'
-import { uploadTus, type UploadStatus } from './tusUpload.ts'
+import type { UploadStatus } from './tusUpload.ts'
 import { uploadUpdatesLabel, watchUploadHints, type UploadUpdates } from './tusRealtime.ts'
 import { csrfOperation } from './csrf.ts'
 import { panelURL } from './panelPath.ts'
@@ -42,9 +42,10 @@ export async function uploadRichTextMedia(config: RichTextUpload, file: File) {
 
 export const richTextVideoActions = {
   updatesLabel: uploadUpdatesLabel,
-  upload(file: File, config: RichTextUpload, signal: AbortSignal, progress: (status: UploadStatus) => void, compressed: boolean) {
+  async upload(file: File, config: RichTextUpload, signal: AbortSignal, progress: (status: UploadStatus) => void, compressed: boolean) {
     const video = config.video!
     if (file.size <= 0 || file.size > video.maxBytes) throw new Error('File exceeds the upload limit.')
+    const { uploadTus } = await import('./tusUpload.ts')
     return uploadTus(file, config.choicesUrl, video, signal, progress, compressed)
   },
   async choices(url: string, signal: AbortSignal): Promise<{

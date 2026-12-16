@@ -13,7 +13,7 @@ import {
   completeSections, reconcileSections, resolveSectionConflict, sectionChanges, sectionDraft,
   sectionErrors, sectionProblem, wholeFormBlocked, type SectionDraft,
 } from './sectionEditor.ts'
-import { watchMediaProcessing, uploadTus, type MediaProcessingStatus, type UploadStatus } from './tusUpload.ts'
+import type { MediaProcessingStatus, UploadStatus } from './tusUpload.ts'
 
 type Mutation = 'save' | 'delete'
 
@@ -388,15 +388,19 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
         update({ name: value.name, step: 'failed', percent: 0 })
         return
       }
-      void uploadTus(value, props.submitUrl + '#' + key, config, controller.signal, update, processing).then(
-        receipt => {
-          const ready: UploadStatus = { name: value.name, step: 'ready', percent: 100, receipt }
-          update(ready)
-          if ((processing || config.processingRequired) && config.processingMetadata) void watchMediaProcessing(config, controller.signal,
-            status => update({ ...ready, processing: status }), receipt)
-        },
-        () => update({ name: value.name, step: 'failed', percent: state.tus[key]?.percent ?? 0 }),
-      )
+      void import('./tusUpload.ts').then(({ uploadTus, watchMediaProcessing }) => {
+        if (controller.signal.aborted) return
+        return uploadTus(value, props.submitUrl + '#' + key, config, controller.signal, update, processing).then(
+          receipt => {
+            const ready: UploadStatus = { name: value.name, step: 'ready', percent: 100, receipt }
+            update(ready)
+            if ((processing || config.processingRequired) && config.processingMetadata) void watchMediaProcessing(config, controller.signal,
+              status => update({ ...ready, processing: status }), receipt)
+          },
+        )
+      }).catch(() => {
+        if (!controller.signal.aborted) update({ name: value.name, step: 'failed', percent: state.tus[key]?.percent ?? 0 })
+      })
       return
     }
     const files = { ...state.files }
@@ -435,8 +439,10 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
         return
       }
     }
-    void watchMediaProcessing({ ...config, live: props.tusUploads?.[key]?.live }, signal,
-      status => setSavedProcessing(key, status))
+    void import('./tusUpload.ts').then(({ watchMediaProcessing }) => {
+      if (!signal.aborted) return watchMediaProcessing({ ...config, live: props.tusUploads?.[key]?.live }, signal,
+        status => setSavedProcessing(key, status))
+    })
   }
 
   function pendingUpload(key: string) {
@@ -684,15 +690,21 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
       if (!savedWatch && typeof window !== 'undefined') {
         const controller = new AbortController()
         savedWatch = controller
-        for (const [key, config] of Object.entries(props.fileProcessing ?? {})) {
-          void watchMediaProcessing({ ...config, live: props.tusUploads?.[key]?.live }, controller.signal,
-            status => setSavedProcessing(key, status))
-        }
-        for (const [key, config] of Object.entries(props.tusUploads ?? {})) {
-          if (!props.fileProcessing?.[key] && initial[key] && config.processingStatus) {
-            void watchMediaProcessing(config, controller.signal,
-              status => setSavedProcessing(key, status))
-          }
+        const fileProcessingEntries = Object.entries(props.fileProcessing ?? {})
+        const tusProcessingEntries = Object.entries(props.tusUploads ?? {})
+          .filter(([key, config]) => !props.fileProcessing?.[key] && initial[key] && config.processingStatus)
+        if (fileProcessingEntries.length || tusProcessingEntries.length) {
+          void import('./tusUpload.ts').then(({ watchMediaProcessing }) => {
+            if (controller.signal.aborted) return
+            for (const [key, config] of fileProcessingEntries) {
+              void watchMediaProcessing({ ...config, live: props.tusUploads?.[key]?.live }, controller.signal,
+                status => setSavedProcessing(key, status))
+            }
+            for (const [key, config] of tusProcessingEntries) {
+              void watchMediaProcessing(config, controller.signal,
+                status => setSavedProcessing(key, status))
+            }
+          })
         }
       }
       return () => {

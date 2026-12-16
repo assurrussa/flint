@@ -1,3 +1,4 @@
+@layer flint.components {
 .flint-form-control:has(> .flint-repeater),
 .flint-repeater { grid-column: 1 / -1; min-inline-size: 0; }
 .flint-repeater {
@@ -69,4 +70,5 @@ div.flint-repeat-actions { display: flex; justify-content: end; align-items: cen
   .flint-repeat-row td:empty { display: none; }
   .flint-repeat-row td:has(:is(.flint-choice-picker, .flint-repeat-actions, textarea, select)) { grid-column: 1 / -1; }
   .flint-repeat-row .flint-computed output { padding-block: .1rem; }
+}
 }

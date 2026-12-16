@@ -1,3 +1,4 @@
+@layer flint.components {
 .flint-import :is(h2, p, dl, dd) { margin: 0; }
 .flint-import h2 { font-size: 1.05rem; }
 .flint-import small { color: var(--flint-muted); display: block; margin-top: .25rem; }
@@ -38,4 +39,5 @@
   position: sticky;
   top: 0;
   white-space: nowrap;
+}
 }

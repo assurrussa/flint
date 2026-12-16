@@ -1,3 +1,4 @@
+@layer flint.components {
 .flint-settings {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -75,4 +76,5 @@
   .flint-settings-nav { display: flex; flex-wrap: wrap; gap: .65rem 1rem; }
   .flint-settings-group ul { display: flex; flex-wrap: wrap; gap: .25rem; }
   .flint-settings-group li + li { margin-block-start: 0; }
+}
 }

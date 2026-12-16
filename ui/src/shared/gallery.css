@@ -1,3 +1,4 @@
+@layer flint.components {
 .flint-gallery {
   display: grid;
   gap: var(--flint-panel-padding);
@@ -8,3 +9,4 @@
 .flint-gallery .flint-field + .flint-field { margin-block-start: .65rem; }
 .flint-gallery .flint-panel { min-width: 0; }
 .flint-gallery .datagrid-scroll { margin-inline: calc(-1 * var(--flint-panel-padding)); }
+}
