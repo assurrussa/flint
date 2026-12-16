@@ -152,12 +152,22 @@ func main() {
 original = f"{module}/examples/starter"
 for path in consumer.rglob("*.go"):
     path.write_text(path.read_text(encoding="utf-8").replace(original, "example.test/flint-consumer"), encoding="utf-8")
+# GoWebSocket belongs to the starter. Pin the same version in this host,
+# including when the Flint root module has no dependency on it.
+starter_mod = (example / "go.mod").read_text(encoding="utf-8").splitlines()
+def starter_dependency(path):
+    return next(line.strip() for line in starter_mod if line.strip().startswith(path + " "))
+
+gateway = starter_dependency("github.com/assurrussa/gowebsocket")
+compression = starter_dependency("github.com/klauspost/compress")
 (consumer / "go.mod").write_text(
     f"module example.test/flint-consumer\n\ngo 1.27.5\n\n"
-    f"require (\n\t{module} {version}\n\tgithub.com/gorilla/websocket v1.5.3\n)\n",
+    f"require (\n\t{module} {version}\n\t{gateway}\n\t{compression}\n\tgithub.com/gorilla/websocket v1.5.3\n)\n",
     encoding="utf-8",
 )
-shutil.copyfile(source / "go.sum", consumer / "go.sum")
+sums = set((source / "go.sum").read_text().splitlines())
+sums.update((example / "go.sum").read_text().splitlines())
+(consumer / "go.sum").write_text("\n".join(sorted(sums)) + "\n", encoding="utf-8")
 PY
 
 cd "$consumer"
