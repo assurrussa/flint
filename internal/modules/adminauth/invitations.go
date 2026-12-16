@@ -324,6 +324,10 @@ func (invitationRecoveryCommand) Description() string {
 	return "Dispatch saved Flint administrator invitations missing a workflow"
 }
 
+func (c invitationRecoveryCommand) Isolation([]string) console.Isolation {
+	return console.Isolation{ID: c.service.Prefix}
+}
+
 func (c invitationRecoveryCommand) Run(ctx context.Context, _ *console.Console) error {
 	return c.service.Recover(ctx)
 }
