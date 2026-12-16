@@ -203,6 +203,7 @@ func (h *panelHandler) runAuthorizedRoute(r *web.Request, route registeredRoute,
 	}
 	r = r.WithContext(context.WithValue(ctx, verifiedPanelRequest{}, accessIdentity{h.panel, principal}))
 	final := func(req *web.Request) *web.Response {
+		req = h.withResourceLinks(req)
 		if req.IsAttemptingPrecognition() {
 			if !req.IsPrecognitive() || route.Precognition == nil {
 				return web.Abort(http.StatusMethodNotAllowed)
