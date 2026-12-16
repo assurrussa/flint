@@ -137,7 +137,7 @@ func (h resourceHandler) index(r *web.Request) *web.Response {
 	if err := h.putImport(r, props); err != nil {
 		return h.importError(r, err, importing.Report{})
 	}
-	if selection := formQuery(query); selection != "" {
+	if selection := panelweb.ListSelection(query); selection != "" {
 		props["formQuery"] = selection
 	}
 	if h.hasDetailAttachments(r) {
@@ -175,7 +175,7 @@ func putIndexDuplicateLinks(
 ) {
 	if p := definition.Presentation; p != nil && len(p.Duplicate) != 0 && canCreate &&
 		panelweb.MutationURL(r.Context(), collection) != "" {
-		params, _ := url.ParseQuery(formQuery(query))
+		params, _ := url.ParseQuery(panelweb.ListSelection(query))
 		for i := range rows {
 			params.Set("copyFrom", rows[i].ID)
 			rows[i].DuplicateURL = collection + "/create?" + params.Encode()
@@ -463,7 +463,7 @@ func (h resourceHandler) createForm(r *web.Request) *web.Response {
 	if managers, ok := h.managers(); ok && managers.HasManagers() && props["submitUrl"] != nil {
 		props["hasRelations"] = true
 	}
-	if selection := formQuery(selection); selection != "" {
+	if selection := panelweb.ListSelection(selection); selection != "" {
 		props["backUrl"] = h.collectionURL(r) + "?" + selection
 	}
 	panelweb.DeliverFormFeedback(r, props)
@@ -599,7 +599,7 @@ func (h resourceHandler) create(r *web.Request) *web.Response {
 	location := h.writeLocation(r, record)
 	if managers, ok := h.managers(); ok && managers.HasManagers() &&
 		record.CanUpdate && record.Values != nil && r.URL.Query().Get("continue") == "edit" {
-		location = withSelection(h.recordURL(r, record.ID)+"/edit", h.formSelection(r))
+		location = panelweb.ListLocation(h.recordURL(r, record.ID)+"/edit", h.formSelection(r))
 	}
 	return mutationSuccess(r, location, "Record created.", record)
 }
@@ -838,7 +838,8 @@ func (h resourceHandler) mutationFailure(
 		if r.Method != http.MethodPost {
 			target = h.recordURL(r, r.PathValue("id")) + "/edit"
 		}
-		return panelweb.RedirectForm(r, withSelection(target, h.formSelection(r)), panelweb.FormResult{MutationError: &failure}, notice)
+		target = panelweb.ListLocation(target, h.formSelection(r))
+		return panelweb.RedirectForm(r, target, panelweb.FormResult{MutationError: &failure}, notice)
 	}
 	failure.Notification = notice
 	return web.JSON(failure).WithStatus(status)

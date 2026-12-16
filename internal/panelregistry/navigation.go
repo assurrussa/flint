@@ -221,10 +221,10 @@ func (reg *Registry) navigationGroups(byID map[string]panelweb.NavigationItem) m
 }
 
 func DestinationAllowed(destination panelweb.Navigation, r *web.Request, route RegisteredRoute) bool {
-	return destinationAccess(destination, r, route) == nil
+	return DestinationAccess(destination, r, route) == nil
 }
 
-func destinationAccess(destination panelweb.Navigation, r *web.Request, route RegisteredRoute) error {
+func DestinationAccess(destination panelweb.Navigation, r *web.Request, route RegisteredRoute) error {
 	if !featuregate.Active(r.Context(), destination.Feature) || !featuregate.Active(r.Context(), route.Feature) {
 		return resource.ErrNotFound
 	}

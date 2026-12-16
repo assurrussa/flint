@@ -237,7 +237,11 @@ func runPreviewScopedCRUD(t *testing.T, dsn string, driver db.Driver) {
 			if err != nil {
 				return web.Fail(err)
 			}
-			return web.JSON(record.Values)
+			href, err := flint.ResourceLink("scoped").URL(r)
+			if err != nil {
+				return web.Fail(err)
+			}
+			return web.JSON(map[string]any{"name": record.Values["name"], "link": href})
 		},
 	}}}
 	writes := 0
@@ -278,7 +282,8 @@ func runPreviewScopedCRUD(t *testing.T, dsn string, driver db.Driver) {
 	view := func(role string) string {
 		return "/admin/access/preview/view/" + role + "/" + base64.RawURLEncoding.EncodeToString([]byte("/admin"))
 	}
-	client.GetJSON(view("reader")+"/detail").AssertOK().AssertJSONPath("name", "visible row")
+	client.GetJSON(view("reader")+"/detail").AssertOK().AssertJSONPath("name", "visible row").
+		AssertJSONPath("link", view("reader")+"/scoped")
 	client.GetJSON(view("editor") + "/detail").AssertStatus(http.StatusForbidden)
 	base := view("catalog-editor")
 	client.Get("/admin/scoped").AssertOK().AssertSee(`"deleteUrl":"/admin/scoped/1"`)

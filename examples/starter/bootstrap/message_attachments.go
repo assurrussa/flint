@@ -6,7 +6,6 @@ import (
 	"errors"
 	"math"
 	"net/http"
-	"net/url"
 	"path"
 	"strconv"
 	"strings"
@@ -25,15 +24,16 @@ import (
 )
 
 const (
-	demoMessageKey        = "demo-messages"
-	demoAttachmentKey     = "demo-message-attachments"
-	attachmentPostKey     = "post-id"
-	attachmentPostField   = "post"
-	attachmentLabelField  = "label"
-	demoVideoMP4          = "video/mp4"
-	demoVideoWebM         = "video/webm"
-	attachmentDirectory   = "demo-message-media/attachments"
-	attachmentPreviewPath = "/" + demoAttachmentKey + "/{id}/preview"
+	demoMessageKey                        = "demo-messages"
+	demoAttachmentKey                     = "demo-message-attachments"
+	attachmentPostKey                     = "post-id"
+	attachmentsForPost    crud.Key[int64] = attachmentPostKey
+	attachmentPostField                   = "post"
+	attachmentLabelField                  = "label"
+	demoVideoMP4                          = "video/mp4"
+	demoVideoWebM                         = "video/webm"
+	attachmentDirectory                   = "demo-message-media/attachments"
+	attachmentPreviewPath                 = "/" + demoAttachmentKey + "/{id}/preview"
 )
 
 type demoAttachmentAccess struct {
@@ -76,7 +76,8 @@ func (a demoAttachmentAccess) registration() flint.Registration {
 		Delete:      detachDemoMessageAttachment,
 		Authorize:   a.authorizeMessageAttachment,
 		Filters: []crud.Option[models.DemoMessageAttachment]{crud.WithFilters(
-			crud.Scope(attachmentPostKey, "Post ID", filterAttachmentPost).WithLabels(map[string]string{"ru": "ID публикации"}),
+			crud.ScopeValue(attachmentsForPost, "Post ID", models.AttachmentsForPost).
+				WithLabels(map[string]string{"ru": "ID публикации"}),
 		)},
 		Relations: []flint.Relation[models.DemoMessageAttachment]{
 			flint.BelongsTo[models.DemoMessageAttachment](attachmentPostField, "Post", "post", demoAttachmentPosts,
@@ -147,12 +148,6 @@ func detachDemoMessageAttachment(ctx context.Context, attachment *models.DemoMes
 	// Invalidate an open editor's prior image set. This does not change its body,
 	// and the Resource delete transaction commits both changes together.
 	return model.Update(ctx, &post, db.Values{"revision": post.Revision + 1})
-}
-
-func filterAttachmentPost(
-	query *model.Builder[models.DemoMessageAttachment], id int64,
-) *model.Builder[models.DemoMessageAttachment] {
-	return query.WhereEq("post_id", id)
 }
 
 func demoAttachmentScope(
@@ -233,12 +228,23 @@ func (a demoAttachmentAccess) shareAttachmentLinks(r *web.Request, state *flint.
 	id := positiveAttachmentPost(r.PathValue("id"))
 	switch r.URL.Path {
 	case flint.PanelURL(r, "/"+demoMessageKey+"/"+id+"/edit"):
-		if id != "" && a.canViewMessageAttachment(r) {
-			state.Props["formLinks"] = []flint.NavigationItem{{
-				Title: "Attachments", Titles: map[string]string{"ru": "Вложения"},
-				URL: flint.PanelURL(r, "/"+demoAttachmentKey) + "?" + url.Values{"filter." + attachmentPostKey: {id}}.Encode(),
-			}}
+		if id == "" {
+			return nil
 		}
+		postID, err := strconv.ParseInt(id, 10, 64)
+		if err != nil {
+			return err
+		}
+		href, err := flint.ResourceLink(demoAttachmentKey).Filters(attachmentsForPost.Set(postID)).URL(r)
+		if errors.Is(err, resource.ErrForbidden) || errors.Is(err, resource.ErrNotFound) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		state.Props["formLinks"] = []flint.NavigationItem{{
+			Title: "Attachments", Titles: map[string]string{"ru": "Вложения"}, URL: href,
+		}}
 	case flint.PanelURL(r, "/"+demoAttachmentKey+"/"+id+"/edit"):
 		if id != "" {
 			return a.shareAttachmentEditLinks(r, state)
