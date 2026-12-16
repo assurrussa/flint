@@ -385,6 +385,16 @@ func (s *store[T]) gallerySetComplete(ctx context.Context, parentID string, b *g
 	return count == visible, err
 }
 
+// Reuse the same row policy and private object key checks as the preview.
+// Guessing a hidden attachment's ID and revision must not enable its removal.
+func (s *store[T]) visibleGalleryID(ctx context.Context, row T, b *galleryTargetBinding, disk string) (string, error) {
+	item, err := s.detailAttachment(ctx, row, b.file, disk)
+	if errors.Is(err, resource.ErrNotFound) {
+		return "", resource.ErrForbidden
+	}
+	return item.ID, err
+}
+
 func (s *store[T]) lockedGallerySet(
 	ctx context.Context, parentID string, b *galleryTargetBinding, input resource.GallerySaveInput,
 ) (map[string]T, string, error) {
@@ -398,11 +408,7 @@ func (s *store[T]) lockedGallerySet(
 	}
 	byID := make(map[string]T, len(existingRows))
 	for _, row := range existingRows {
-		// SQL visibility alone does not include an opaque per-row policy.
-		if err := s.authorize(ctx, resource.List, &row); err != nil {
-			return nil, "", err
-		}
-		id, err := s.id(reflect.ValueOf(row))
+		id, err := s.visibleGalleryID(ctx, row, b, disk)
 		if err != nil {
 			return nil, "", err
 		}
@@ -447,7 +453,7 @@ func (s *store[T]) saveGalleryItemsTx(
 			if err != nil {
 				return nil, err
 			}
-			if err := s.authorize(ctx, resource.List, &row); err != nil {
+			if _, err := s.visibleGalleryID(ctx, row, b, disk); err != nil {
 				return nil, err
 			}
 		}

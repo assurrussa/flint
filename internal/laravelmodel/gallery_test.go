@@ -350,6 +350,24 @@ func TestGalleryRequiresIndividualAccessAndCurrentMembership(t *testing.T) {
 	}
 }
 
+func TestGalleryCannotRemoveItemHiddenByInvalidFileKey(t *testing.T) {
+	ctx, gal, _ := setupGalleryTestStore(t, nil, true)
+	if _, err := db.Exec(ctx, "UPDATE gallery_photos SET file_key = '' WHERE id = 10"); err != nil {
+		t.Fatal(err)
+	}
+	state, err := gal.LoadGallery(ctx, "1", "gallery")
+	if err != nil || state.CanSave || len(state.Items) != 1 || state.Items[0].ID != "11" {
+		t.Fatalf("partial gallery: %+v %v", state, err)
+	}
+	_, err = gal.SaveGallery(ctx, "1", "gallery", resource.GallerySaveInput{
+		Revision: "1", Items: []resource.GalleryItemInput{{ID: "11", Revision: "1"}},
+		Removed: []resource.RevisionedID{{ID: "10", Revision: "1"}},
+	})
+	if !errors.Is(err, resource.ErrForbidden) {
+		t.Fatalf("removed hidden attachment: %v", err)
+	}
+}
+
 func TestGalleryLifecycleSharesBusinessTransaction(t *testing.T) {
 	conn, err := db.Open(db.Config{URL: "sqlite:" + filepath.Join(t.TempDir(), "catalog.sqlite")}, sqlite.Driver)
 	if err != nil {
