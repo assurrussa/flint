@@ -3,6 +3,9 @@ set -eu
 
 # Install a release-shaped Flint module into an independent consumer. The
 # fixture version and its cache are private to this run.
+# Each invocation below selects its own suite. An inherited selector can
+# otherwise run action forms on SQLite in a BatchEdit database cell.
+unset FLINT_TEST_ACTION_FORMS FLINT_TEST_BATCH_EDIT FLINT_TEST_SECTIONS
 clients="react vue"
 matrix_suite="action-forms"
 case "${1:-}" in
@@ -247,12 +250,12 @@ for client in $clients; do
                 FLINT_TEST_CUSTOM_CLIENT="$client" FLINT_TEST_CUSTOM_FIELDDIR="$PWD/$output/dist" \
                 FLINT_TEST_STARTER_BIN="$temporary/starter" PLAYWRIGHT_JSON_OUTPUT_NAME="$report" \
                 npm --prefix web run test:browser -- --project="custom-$client" --reporter=list,json || rc=$?
-            if ! python3 - "$report" "$engine" "$client" "$rc" "$FLINT_MATRIX_RESULTS_FILE" <<'PY'
+            if ! python3 - "$report" "$engine" "$client" "$rc" "$FLINT_MATRIX_RESULTS_FILE" "$matrix_suite" <<'PY'
 import json
 import sys
 from pathlib import Path
 
-report_path, engine, client, rc_raw, results_path = sys.argv[1:6]
+report_path, engine, client, rc_raw, results_path, expected_suite = sys.argv[1:7]
 rc = int(rc_raw)
 passed = failed = skipped = 0
 parsed = False
@@ -261,6 +264,9 @@ def walk(suite):
     global passed, failed, skipped
     for spec in suite.get("specs", []):
         for test in spec.get("tests", []):
+            if Path(spec.get("file", "")).name != f"{expected_suite}.spec.js" or test.get("projectName") != f"custom-{client}":
+                failed += 1
+                continue
             status = test.get("status", "")
             if status in ("expected", "flaky"):
                 passed += 1

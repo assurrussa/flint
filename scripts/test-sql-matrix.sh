@@ -453,12 +453,12 @@ ingest_playwright_report() {
     engine="$2"
     expected_clients="$3"
     exit_code="$4"
-    python3 - "$report_path" "$engine" "$expected_clients" "$exit_code" "$results_file" <<'PY'
+    python3 - "$report_path" "$engine" "$expected_clients" "$exit_code" "$results_file" "$suite" <<'PY'
 import json
 import sys
 from pathlib import Path
 
-report_path, engine, expected_raw, exit_code_raw, results_path = sys.argv[1:6]
+report_path, engine, expected_raw, exit_code_raw, results_path, expected_suite = sys.argv[1:7]
 expected_clients = expected_raw.split()
 exit_code = int(exit_code_raw)
 
@@ -474,6 +474,9 @@ def walk_suite(suite):
         for test in spec.get("tests", []):
             project = normalize_project(test.get("projectName", ""))
             if project not in counts:
+                continue
+            if Path(spec.get("file", "")).name != f"{expected_suite}.spec.js":
+                counts[project][1] += 1
                 continue
             status = test.get("status", "")
             if status in ("expected", "flaky"):
@@ -511,6 +514,11 @@ with Path(results_path).open("a", encoding="utf-8") as out:
 sys.exit(0 if overall_ok else 1)
 PY
 }
+
+# Only the selected suite can choose the database and the Playwright spec.
+# Keep its client/engine URL variables intact for preflight and the server.
+unset FLINT_TEST_ACTION_FORMS FLINT_TEST_BATCH_EDIT FLINT_TEST_SECTIONS
+unset FLINT_TEST_STAFF_PROFILES FLINT_TEST_TREE_PICKER FLINT_TEST_GALLERY
 
 # Clean browser environment matching Makefile BROWSER_ENV.
 export DB_WRITE_URL=
