@@ -73,7 +73,7 @@ func compileIndependentAfter(raw any) error {
 			return fmt.Errorf("independent authentication requires page %q in the selected client", page)
 		}
 	}
-	for _, route := range ctx.registry.routes {
+	for _, route := range ctx.registry.Routes {
 		if isAdminAuthRoute(route.Path) || (ctx.invitation != nil && route.Path == invitationAcceptRoute) {
 			return fmt.Errorf("flint: independent authentication reserves %s%s", ctx.panel.config.BasePath, route.Path)
 		}

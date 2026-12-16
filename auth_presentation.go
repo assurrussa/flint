@@ -131,7 +131,7 @@ func (h *panelHandler) presentAdminAuth(r *web.Request, next web.Next) *web.Resp
 		!h.invitationAuthPage(r.URL.Path) {
 		return next(r)
 	}
-	return rememberGuestPreferences(r, next(guestPresentation(r, h.registry.modules[panelweb.AppearanceID])))
+	return rememberGuestPreferences(r, next(guestPresentation(r, h.registry.Modules[panelweb.AppearanceID])))
 }
 
 func (h *panelHandler) isGuestForm(r *web.Request) bool {

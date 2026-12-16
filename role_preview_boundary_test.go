@@ -14,13 +14,22 @@ func TestRolePreviewDependencyBoundary(t *testing.T) {
 	// Ordinary code may declare which contributors are safe, but only the
 	// preview module may interpret an opt-in or bind the restricted view.
 	files := []string{"access.go", "diagnostics.go", "module.go", "operations.go", "panel.go", "settings.go"}
-	if err := filepath.WalkDir("internal/modules", func(path string, entry fs.DirEntry, err error) error {
-		if err == nil && !entry.IsDir() && strings.HasSuffix(path, ".go") && !strings.HasSuffix(path, "_test.go") {
-			files = append(files, path)
+	for _, root := range []string{"internal/modules", "internal/panelregistry"} {
+		err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if path == filepath.Join("internal", "modules", "rolepreview") {
+				return filepath.SkipDir
+			}
+			if !entry.IsDir() && strings.HasSuffix(path, ".go") && !strings.HasSuffix(path, "_test.go") {
+				files = append(files, path)
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
 		}
-		return err
-	}); err != nil {
-		t.Fatal(err)
 	}
 	fset := token.NewFileSet()
 	for _, path := range files {
