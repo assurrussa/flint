@@ -63,7 +63,7 @@ export async function saveGalleryLayout({ source, layout }: GalleryLayout, t: Tr
 export function galleryDraft(t: Translate) {
   const title = t('Desk lamp')
   return {
-    title, html: '<p><strong>' + title + '</strong></p>',
+    title, sku: '', html: '<p><strong>' + title + '</strong></p>',
     body: JSON.stringify({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: title }] }] }),
   }
 }
