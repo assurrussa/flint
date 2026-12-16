@@ -1,4 +1,4 @@
-package flint
+package mcp
 
 import (
 	"context"
@@ -11,46 +11,48 @@ import (
 	"unicode/utf8"
 
 	laravel "go.laravel.com"
-	"go.laravel.com/config"
+	"go.laravel.com/auth"
 	"go.laravel.com/date"
 	"go.laravel.com/db"
 
 	"github.com/assurrussa/flint/internal/panel"
 	"github.com/assurrussa/flint/internal/panelstore"
+	"github.com/assurrussa/flint/internal/panelweb"
+	"github.com/assurrussa/flint/internal/rbac"
 	"github.com/assurrussa/flint/resource"
 )
 
 // MCPRemote permits an active member to grant and use remote MCP access.
 const MCPRemote = "mcp.remote"
 
-// MCPIdentity is the verified user access token projection from the host.
+// Identity is the verified user access token projection from the host.
 // The HTTP adapter never passes the raw token to the panel.
-type MCPIdentity struct {
+type Identity struct {
 	Issuer, Subject, ClientID string
 	Audience, Scopes          []string
 	IssuedAt, ExpiresAt       time.Time
 }
 
-// MCPRemoteClient pins an OAuth client ID to its maximum set of operations on resources.
-type MCPRemoteClient struct {
+// RemoteClient pins an OAuth client ID to its maximum set of operations on resources.
+type RemoteClient struct {
 	ID, Name                           string
 	Read, ProposeCreate, ProposeUpdate []string
 }
 
-// MCPRemoteConfig belongs to the transport. ResolveAccount returns the unique,
+// RemoteConfig belongs to the transport. ResolveAccount returns the unique,
 // trusted subject for an existing principal at Issuer. It must fail closed.
-type MCPRemoteConfig struct {
+type RemoteConfig struct {
 	URL, Issuer    string
-	Clients        []MCPRemoteClient
-	ResolveAccount func(context.Context, Principal) (string, error)
+	Clients        []RemoteClient
+	ResolveAccount func(ctx context.Context, actor panel.Principal) (string, error)
 	Stdio          bool
 	StdioReadOnly  []string
 }
 
-// MCPRemoteModule shares the panel's model plans across optional transports.
+// RemoteModule shares the panel's model plans across optional transports.
 // Applications normally use integrations/mcp.Remote.
-func MCPRemoteModule(cfg MCPConfig, remote MCPRemoteConfig, transport laravel.Package, specs ...MCPResource) Module {
-	mod := MCPModule(cfg, transport, specs...)
+func RemoteModule(cfg Config, remote RemoteConfig, transport laravel.Package, specs ...Resource) panelweb.Module {
+	mod := Module(cfg, transport, specs...)
 	pkg, _ := mod.Package.(mcpPackage)
 	remote.StdioReadOnly = slices.Clone(remote.StdioReadOnly)
 	remote.Clients = slices.Clone(remote.Clients)
@@ -79,9 +81,9 @@ func MCPRemoteModule(cfg MCPConfig, remote MCPRemoteConfig, transport laravel.Pa
 	return mod
 }
 
-func (s *mcpService) stdio() bool { return s.remote == nil || s.remote.Stdio }
+func (s *Service) stdio() bool { return s.remote == nil || s.remote.Stdio }
 
-func (s *mcpService) validateRemote() error {
+func (s *Service) validateRemote() error {
 	c := s.remote
 	if c.ResolveAccount == nil || c.URL == "" || c.Issuer == "" || len(c.Clients) == 0 {
 		return errors.New("flint: remote MCP requires a resource URL, issuer, account binding and clients")
@@ -105,20 +107,20 @@ func validMCPLabel(value string, maxSize int) bool {
 		utf8.RuneCountInString(value) <= maxSize && !strings.ContainsAny(value, "\x00\r\n")
 }
 
-func (c *MCPRemoteConfig) client(id string) (MCPRemoteClient, error) {
+func (c *RemoteConfig) client(id string) (RemoteClient, error) {
 	for _, client := range c.Clients {
 		if client.ID == id {
 			return client, nil
 		}
 	}
-	return MCPRemoteClient{}, resource.ErrForbidden
+	return RemoteClient{}, resource.ErrForbidden
 }
 
-func (c *MCPRemoteConfig) clientKey(id string) string {
+func (c *RemoteConfig) clientKey(id string) string {
 	return panel.OperationHash(c.URL, c.Issuer, id)
 }
 
-func (c *MCPRemoteConfig) binding(ctx context.Context, actor Principal, id string) (string, error) {
+func (c *RemoteConfig) binding(ctx context.Context, actor panel.Principal, id string) (string, error) {
 	sub, err := c.ResolveAccount(ctx, actor)
 	if err != nil || !validMCPLabel(sub, 4096) {
 		return "", resource.ErrForbidden
@@ -126,19 +128,8 @@ func (c *MCPRemoteConfig) binding(ctx context.Context, actor Principal, id strin
 	return panel.OperationHash(c.clientKey(id), sub), nil
 }
 
-func (s *mcpService) remotePermission(ctx context.Context) error {
-	d, err := s.panel.boundAccess(ctx)
-	if err != nil {
-		return err
-	}
-	ok, err := d.view.Allows(MCPRemote)
-	if err != nil {
-		return err
-	}
-	if !ok {
-		return resource.ErrForbidden
-	}
-	return d.Check(ctx, MCPRemote)
+func (s *Service) remotePermission(ctx context.Context) error {
+	return s.host.CheckBoundPermission(ctx, MCPRemote, false)
 }
 
 // A session lasts one HTTP request. Bind the final response to the very same
@@ -156,16 +147,16 @@ type mcpRemoteSession struct {
 }
 
 // OpenRemoteMCP admits one HTTP request after verification by the host.
-func (p *Panel) OpenRemoteMCP(ctx context.Context, identity MCPIdentity) (*MCPReader, error) {
-	ops := p.operations.Load()
-	if ops == nil || ops.app != config.From(ctx) {
-		return nil, ErrPanelNotRegistered
+func (s *Service) OpenRemoteMCP(ctx context.Context, identity Identity) (*Reader, error) {
+	if s == nil || s.remote == nil {
+		return nil, panel.ErrOperationUnavailable
 	}
-	if ops.mcp == nil || ops.mcp.remote == nil {
-		return nil, ErrOperationUnavailable
+	prefix, ok := s.host.Active(ctx)
+	if !ok {
+		return nil, panel.ErrPanelNotRegistered
 	}
-	ctx = panelstore.WithPrefix(panelstore.OperationWriter(ctx), ops.prefix)
-	row, err := ops.mcp.remote.lookup(ctx, identity)
+	ctx = panelstore.WithPrefix(panelstore.OperationWriter(ctx), prefix)
+	row, err := s.remote.lookup(ctx, identity)
 	if err != nil {
 		return nil, err
 	}
@@ -173,7 +164,7 @@ func (p *Panel) OpenRemoteMCP(ctx context.Context, identity MCPIdentity) (*MCPRe
 		row: row, expiry: identity.ExpiresAt, disclosed: make(map[string]bool), snapshots: make(map[string]bool),
 		propose: slices.Contains(identity.Scopes, "flint.propose"), returned: make(map[remoteOperation]bool),
 	}
-	reader := &MCPReader{ops: ops, remote: session}
+	reader := &Reader{service: s, remote: session}
 	ctx, call, err := reader.begin(ctx)
 	if err != nil {
 		return nil, err
@@ -196,12 +187,12 @@ func (p *Panel) OpenRemoteMCP(ctx context.Context, identity MCPIdentity) (*MCPRe
 	return reader, nil
 }
 
-func (c *MCPRemoteConfig) lookup(ctx context.Context, id MCPIdentity) (mcpRemoteRow, error) {
+func (c *RemoteConfig) lookup(ctx context.Context, id Identity) (mcpRemoteRow, error) {
 	var empty mcpRemoteRow
 	now := date.Now(ctx)
 	if id.Issuer != c.Issuer || !validMCPLabel(id.Subject, 4096) || !slices.Contains(id.Audience, c.URL) ||
 		id.IssuedAt.IsZero() || id.IssuedAt.After(now) || !id.ExpiresAt.After(now) {
-		return empty, ErrUnauthenticated
+		return empty, auth.ErrUnauthenticated
 	}
 	if _, err := c.client(id.ClientID); err != nil || !slices.Contains(id.Scopes, "flint.read") {
 		return empty, resource.ErrForbidden
@@ -210,7 +201,7 @@ func (c *MCPRemoteConfig) lookup(ctx context.Context, id MCPIdentity) (mcpRemote
 	row, err := remoteGrants(ctx).WhereEq(remoteIdentityKey, panel.OperationHash(key, id.Subject)).
 		WhereEq(mcpRevoked, 0).First[mcpRemoteRow](ctx)
 	if err != nil && !db.IsNotFound(err) {
-		return empty, ErrAccessUnavailable
+		return empty, rbac.ErrUnavailable
 	}
 	if err != nil || row.ClientKey != key || row.ClientID != id.ClientID || id.IssuedAt.Unix() <= row.CreatedAt {
 		return empty, resource.ErrForbidden
@@ -219,7 +210,7 @@ func (c *MCPRemoteConfig) lookup(ctx context.Context, id MCPIdentity) (mcpRemote
 }
 
 // RemoteGrantID is an opaque audit identifier. Local readers have no remote grant.
-func (reader *MCPReader) RemoteGrantID() string {
+func (reader *Reader) RemoteGrantID() string {
 	if reader.remote == nil {
 		return ""
 	}
@@ -229,7 +220,7 @@ func (reader *MCPReader) RemoteGrantID() string {
 // CheckRemote repeats admission and the resource policies for this request's
 // buffered response. Ordinary reads check row visibility during the query.
 // Proposal snapshots also require a current review of the record and relations.
-func (reader *MCPReader) CheckRemote(ctx context.Context) error {
+func (reader *Reader) CheckRemote(ctx context.Context) error {
 	if reader.remote == nil {
 		return resource.ErrForbidden
 	}
@@ -287,8 +278,8 @@ func (call *mcpCall) finishRead(ctx context.Context, keys ...string) error {
 	return nil
 }
 
-func (reader *MCPReader) beginRemote(ctx context.Context) (context.Context, *mcpCall, error) {
-	s, session := reader.ops.mcp, reader.remote
+func (reader *Reader) beginRemote(ctx context.Context) (context.Context, *mcpCall, error) {
+	s, session := reader.service, reader.remote
 	row := session.row
 	grant, err := s.remoteProjection(ctx, row)
 	if err != nil {
@@ -329,7 +320,7 @@ func (call *mcpCall) finishRemote(ctx context.Context) error {
 		return err
 	}
 	if !session.browser && !session.expiry.After(date.Now(ctx)) {
-		return ErrUnauthenticated
+		return auth.ErrUnauthenticated
 	}
 	return ctx.Err()
 }

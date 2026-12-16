@@ -1,4 +1,4 @@
-package flint
+package mcp
 
 import (
 	"context"
@@ -14,6 +14,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"go.laravel.com/auth"
 	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/schema"
@@ -21,6 +22,7 @@ import (
 	"github.com/assurrussa/flint/internal/adminauth"
 	"github.com/assurrussa/flint/internal/panel"
 	"github.com/assurrussa/flint/internal/panelstore"
+	"github.com/assurrussa/flint/internal/rbac"
 	"github.com/assurrussa/flint/internal/rbacsql"
 	"github.com/assurrussa/flint/resource"
 )
@@ -42,7 +44,7 @@ type mcpKey struct {
 
 type mcpGrant struct {
 	Partition       string            `json:"partition,omitempty"`
-	Resources       []MCPResource     `json:"resources"`
+	Resources       []Resource        `json:"resources"`
 	CreateContracts map[string]string `json:"createContracts,omitempty"`
 }
 
@@ -83,12 +85,12 @@ func mcpKeys(ctx context.Context) *db.Query {
 	return db.Table(panelstore.Table(ctx, mcpTable)).On(db.From(ctx).Writer())
 }
 
-func (key mcpKey) actor() Principal {
+func (key mcpKey) actor() panel.Principal {
 	return mcpActor(key.AccountID)
 }
 
-func mcpActor(id int64) Principal {
-	return Principal{Namespace: panel.AdminNamespace, Subject: strconv.FormatInt(id, 10)}
+func mcpActor(id int64) panel.Principal {
+	return panel.Principal{Namespace: panel.AdminNamespace, Subject: strconv.FormatInt(id, 10)}
 }
 
 func mcpDigest(token string) string {
@@ -107,39 +109,39 @@ func validKeyID(id string) bool {
 func parseMCPCredential(token string) (mcpCredential, error) {
 	raw, ok := strings.CutPrefix(token, mcpPrefix)
 	if !ok || len(raw) != 32+1+43 {
-		return mcpCredential{}, ErrUnauthenticated
+		return mcpCredential{}, auth.ErrUnauthenticated
 	}
 	id, secret, _ := strings.Cut(raw, ".")
 	b, err := base64.RawURLEncoding.Strict().DecodeString(secret)
 	if err != nil || len(b) != 32 || !validKeyID(id) {
-		return mcpCredential{}, ErrUnauthenticated
+		return mcpCredential{}, auth.ErrUnauthenticated
 	}
 	return mcpCredential{id, mcpDigest(token)}, nil
 }
 
-func (s *mcpService) validateKey(ctx context.Context, credential mcpCredential) (mcpKey, mcpGrant, error) {
+func (s *Service) validateKey(ctx context.Context, credential mcpCredential) (mcpKey, mcpGrant, error) {
 	var grant mcpGrant
 	key, err := mcpKeys(ctx).WhereEq("id", credential.id).First[mcpKey](ctx)
 	if err != nil && !db.IsNotFound(err) {
-		return key, grant, ErrAccessUnavailable
+		return key, grant, rbac.ErrUnavailable
 	}
 	if key.ID != credential.id || subtle.ConstantTimeCompare([]byte(key.Digest), []byte(credential.digest)) != 1 ||
 		key.RevokedAt != 0 || key.ExpiresAt <= date.Now(ctx).Unix() {
-		return key, grant, ErrUnauthenticated
+		return key, grant, auth.ErrUnauthenticated
 	}
 	return s.verifyStoredKey(ctx, key)
 }
 
-func (s *mcpService) verifyStoredKey(ctx context.Context, key mcpKey) (mcpKey, mcpGrant, error) {
+func (s *Service) verifyStoredKey(ctx context.Context, key mcpKey) (mcpKey, mcpGrant, error) {
 	var grant mcpGrant
 	if key.RevokedAt != 0 || key.ExpiresAt <= date.Now(ctx).Unix() {
-		return key, grant, ErrUnauthenticated
+		return key, grant, auth.ErrUnauthenticated
 	}
 	if err := s.checkMCPAccount(ctx, key.AccountID, key.SecurityVersion, key.VerifiedMFA); err != nil {
 		return key, grant, err
 	}
 	if err := json.Unmarshal([]byte(key.GrantJSON), &grant); err != nil || len(grant.Resources) == 0 {
-		return key, grant, ErrAccessUnavailable
+		return key, grant, rbac.ErrUnavailable
 	}
 	if s.remote != nil {
 		grant.limitLocal(s.remote.StdioReadOnly)
@@ -154,7 +156,7 @@ func (grant *mcpGrant) limitLocal(readOnly []string) {
 	if readOnly == nil {
 		return
 	}
-	grant.Resources = slices.DeleteFunc(grant.Resources, func(spec MCPResource) bool {
+	grant.Resources = slices.DeleteFunc(grant.Resources, func(spec Resource) bool {
 		return !slices.Contains(readOnly, spec.Key)
 	})
 	for i := range grant.Resources {
@@ -162,7 +164,7 @@ func (grant *mcpGrant) limitLocal(readOnly []string) {
 	}
 }
 
-func (s *mcpService) partition(ctx context.Context, actor Principal) (string, error) {
+func (s *Service) partition(ctx context.Context, actor panel.Principal) (string, error) {
 	if s.scope == nil {
 		return "", nil
 	}
@@ -176,7 +178,7 @@ func (s *mcpService) partition(ctx context.Context, actor Principal) (string, er
 	return value, nil
 }
 
-func (s *mcpService) checkPartition(ctx context.Context, actor Principal, expected string) error {
+func (s *Service) checkPartition(ctx context.Context, actor panel.Principal, expected string) error {
 	actual, err := s.partition(ctx, actor)
 	if err != nil {
 		return err
@@ -206,7 +208,7 @@ func (key mcpKey) checkCurrent(ctx context.Context, generation uint64) error {
 	return ctx.Err()
 }
 
-func (s *mcpService) selectGrant(ctx context.Context, account adminauth.Account, form mcpIssueForm) (mcpGrant, error) {
+func (s *Service) selectGrant(ctx context.Context, account adminauth.Account, form mcpIssueForm) (mcpGrant, error) {
 	var grant mcpGrant
 	selected := form.Resources
 	if len(selected) == 0 || len(selected) > len(s.localSpecs) {
@@ -245,7 +247,7 @@ type mcpIssueForm struct {
 	Code          string   `json:"code"`
 }
 
-func (s *mcpService) issue(ctx context.Context, account adminauth.Account, generation uint64,
+func (s *Service) issue(ctx context.Context, account adminauth.Account, generation uint64,
 	form mcpIssueForm,
 ) (mcpKey, string, error) {
 	form.Name = strings.TrimSpace(form.Name)
@@ -280,7 +282,7 @@ func (s *mcpService) issue(ctx context.Context, account adminauth.Account, gener
 			return err
 		}
 		if !ok {
-			return ErrAccessConflict
+			return rbac.ErrConflict
 		}
 		if len(form.ProposeCreate)+len(form.ProposeUpdate) > 0 {
 			current, err := s.selectGrant(tx, account, form)
@@ -288,7 +290,7 @@ func (s *mcpService) issue(ctx context.Context, account adminauth.Account, gener
 				return err
 			}
 			if current.Partition != grant.Partition {
-				return ErrAccessConflict
+				return rbac.ErrConflict
 			}
 		}
 		return key.insert(tx, s.security)
@@ -302,7 +304,7 @@ func (s *mcpService) issue(ctx context.Context, account adminauth.Account, gener
 	return key, token, nil
 }
 
-func (key *mcpKey) insert(ctx context.Context, security AdminSecurityConfig) error {
+func (key *mcpKey) insert(ctx context.Context, security adminauth.Settings) error {
 	mfa, err := adminauth.RequiresSessionMFA(ctx, security, key.AccountID)
 	if err != nil {
 		return err
@@ -341,21 +343,21 @@ func revokeMCPKey(ctx context.Context, accountID int64, id string) error {
 	return err
 }
 
-func (s *mcpService) checkMCPAccount(ctx context.Context, id, version int64, verified bool) error {
+func (s *Service) checkMCPAccount(ctx context.Context, id, version int64, verified bool) error {
 	account, err := adminauth.Find(ctx, id)
 	if err != nil && !db.IsNotFound(err) {
-		return ErrAccessUnavailable
+		return rbac.ErrUnavailable
 	}
 	if err != nil || account.SecurityVersion != version {
-		return ErrUnauthenticated
+		return auth.ErrUnauthenticated
 	}
 	if !verified {
 		required, err := adminauth.RequiresSessionMFA(ctx, s.security, account.ID)
 		if err != nil {
-			return ErrAccessUnavailable
+			return rbac.ErrUnavailable
 		}
 		if required {
-			return ErrUnauthenticated
+			return auth.ErrUnauthenticated
 		}
 	}
 	return nil

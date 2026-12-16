@@ -1,4 +1,4 @@
-package flint
+package mcp
 
 import (
 	"context"
@@ -9,18 +9,20 @@ import (
 
 	"go.laravel.com/config"
 
+	"github.com/assurrussa/flint/internal/adminauth"
 	"github.com/assurrussa/flint/internal/mcpwire"
+	"github.com/assurrussa/flint/internal/panelweb"
 	"github.com/assurrussa/flint/resource"
 )
 
-func (c *MCPRemoteConfig) enablesProposals() bool {
-	return slices.ContainsFunc(c.Clients, func(client MCPRemoteClient) bool {
+func (c *RemoteConfig) enablesProposals() bool {
+	return slices.ContainsFunc(c.Clients, func(client RemoteClient) bool {
 		return len(client.ProposeCreate)+len(client.ProposeUpdate) != 0
 	})
 }
 
-func (s *mcpService) configureProposals() error {
-	if err := s.installProposals(); err != nil {
+func (s *Service) configureProposals(journal bool) error {
+	if err := s.installProposals(journal); err != nil {
 		return err
 	}
 	s.localSpecs = s.specs
@@ -45,7 +47,7 @@ func (s *mcpService) configureProposals() error {
 	return nil
 }
 
-func (s *mcpService) configureSession(app config.App, security AdminSecurityConfig) error {
+func (s *Service) ConfigureSession(app config.App, security adminauth.Settings) error {
 	if s == nil {
 		return nil
 	}
@@ -56,14 +58,14 @@ func (s *mcpService) configureSession(app config.App, security AdminSecurityConf
 	u, err := url.Parse(app.URL)
 	if err != nil || !mcpwire.ValidAuthority(u) || u.Path != "" && u.Path != "/" ||
 		u.ForceQuery || u.RawQuery != "" || strings.Contains(app.URL, "#") ||
-		(u.Scheme != "https" && (app.Env != config.Local || !isLoopbackAppURL(app.URL))) {
+		(u.Scheme != "https" && (app.Env != config.Local || !panelweb.IsLoopbackAppURL(app.URL))) {
 		return errors.New("flint: remote MCP proposals require a trusted HTTPS APP_URL origin")
 	}
 	s.reviewOrigin = u.Scheme + "://" + u.Host
 	return nil
 }
 
-func (s *mcpService) validReadKeys(keys []string) bool {
+func (s *Service) validReadKeys(keys []string) bool {
 	for i, key := range keys {
 		if s.plans[key] == nil || slices.Contains(keys[:i], key) {
 			return false
@@ -72,7 +74,7 @@ func (s *mcpService) validReadKeys(keys []string) bool {
 	return len(keys) != 0
 }
 
-func (s *mcpService) validProposalKeys(client MCPRemoteClient, keys []string, op resource.Operation) bool {
+func (s *Service) validProposalKeys(client RemoteClient, keys []string, op resource.Operation) bool {
 	for i, key := range keys {
 		plan := s.proposals[key]
 		if !slices.Contains(client.Read, key) || slices.Contains(keys[:i], key) || plan == nil || len(plan.Fields(op)) == 0 {
@@ -89,7 +91,7 @@ func (s *mcpService) validProposalKeys(client MCPRemoteClient, keys []string, op
 
 // Apply the transport ceiling both when displaying the form and when using
 // an existing grant. Widening declarations cannot add operations to a grant.
-func (client MCPRemoteClient) restrict(spec MCPResource) MCPResource {
+func (client RemoteClient) restrict(spec Resource) Resource {
 	if !slices.Contains(client.ProposeCreate, spec.Key) {
 		spec.ProposeCreate = nil
 	}
@@ -106,7 +108,7 @@ type remoteOperation struct {
 
 // ProposalScopeRequired reports whether the requested operation would be
 // available if this HTTP caller obtained the additional OAuth scope.
-func (reader *MCPReader) ProposalScopeRequired(operation, resourceKey string) bool {
+func (reader *Reader) ProposalScopeRequired(operation, resourceKey string) bool {
 	session := reader.remote
 	if session == nil || session.propose {
 		return false
@@ -117,7 +119,7 @@ func (reader *MCPReader) ProposalScopeRequired(operation, resourceKey string) bo
 	return session.options[remoteOperation{resourceKey, resource.Operation(operation)}]
 }
 
-func (reader *MCPReader) remoteTools(ctx context.Context, call *mcpCall) {
+func (reader *Reader) remoteTools(ctx context.Context, call *mcpCall) {
 	session := reader.remote
 	session.options = make(map[remoteOperation]bool)
 	for _, spec := range call.grant.Resources {

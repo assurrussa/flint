@@ -1,4 +1,4 @@
-package flint
+package mcp
 
 import (
 	"context"
@@ -10,12 +10,14 @@ import (
 	"log/slog"
 	"slices"
 
+	"go.laravel.com/auth"
 	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/schema"
 
 	"github.com/assurrussa/flint/internal/adminauth"
 	"github.com/assurrussa/flint/internal/panelstore"
+	"github.com/assurrussa/flint/internal/rbac"
 	"github.com/assurrussa/flint/internal/rbacsql"
 	"github.com/assurrussa/flint/resource"
 )
@@ -83,14 +85,14 @@ func remoteGrants(ctx context.Context) *db.Query {
 	return db.Table(panelstore.Table(ctx, mcpRemoteTable)).On(db.From(ctx).Writer())
 }
 
-func (s *mcpService) remoteProjection(ctx context.Context, row mcpRemoteRow) (mcpGrant, error) {
+func (s *Service) remoteProjection(ctx context.Context, row mcpRemoteRow) (mcpGrant, error) {
 	var grant mcpGrant
 	if row.ExpiresAt <= date.Now(ctx).Unix() || row.RevokedAt != 0 {
 		return grant, resource.ErrForbidden
 	}
 	if err := s.checkMCPAccount(ctx, row.AccountID, row.SecurityVersion, row.VerifiedMFA); err != nil {
 		// A new OAuth token cannot repair a stale local grant.
-		if errors.Is(err, ErrUnauthenticated) {
+		if errors.Is(err, auth.ErrUnauthenticated) {
 			return grant, resource.ErrForbidden
 		}
 		return grant, err
@@ -100,9 +102,9 @@ func (s *mcpService) remoteProjection(ctx context.Context, row mcpRemoteRow) (mc
 		return grant, err
 	}
 	if json.Unmarshal([]byte(row.GrantJSON), &grant) != nil {
-		return grant, ErrAccessUnavailable
+		return grant, rbac.ErrUnavailable
 	}
-	grant.Resources = slices.DeleteFunc(grant.Resources, func(spec MCPResource) bool {
+	grant.Resources = slices.DeleteFunc(grant.Resources, func(spec Resource) bool {
 		return !slices.Contains(client.Read, spec.Key)
 	})
 	for i, spec := range grant.Resources {
@@ -143,7 +145,7 @@ type mcpRemoteForm struct {
 
 // Build the grant from the same authorized options as the form. Recheck
 // inside the issuance transaction before retiring any previous grant.
-func (s *mcpService) remoteSelection(ctx context.Context, a adminauth.Account, client MCPRemoteClient,
+func (s *Service) remoteSelection(ctx context.Context, a adminauth.Account, client RemoteClient,
 	form mcpRemoteForm,
 ) (mcpGrant, string, error) {
 	var grant mcpGrant
@@ -161,7 +163,7 @@ func (s *mcpService) remoteSelection(ctx context.Context, a adminauth.Account, c
 		return grant, "", err
 	}
 	if !hmac.Equal([]byte(view.Revision), []byte(form.Revision)) {
-		return grant, "", ErrAccessConflict
+		return grant, "", rbac.ErrConflict
 	}
 	grant.Partition = partition
 	for _, option := range view.Resources {
@@ -172,7 +174,7 @@ func (s *mcpService) remoteSelection(ctx context.Context, a adminauth.Account, c
 			slices.Contains(form.ProposeUpdate, option.Key) && len(option.ProposeUpdate) == 0 {
 			return grant, "", resource.ErrForbidden
 		}
-		spec := option.MCPResource
+		spec := option.Resource
 		spec.ProposeCreate, spec.ProposeUpdate = nil, nil
 		grant.Resources = append(grant.Resources, spec)
 	}
@@ -185,7 +187,7 @@ func (s *mcpService) remoteSelection(ctx context.Context, a adminauth.Account, c
 	return grant, binding, err
 }
 
-func (s *mcpService) issueRemote(ctx context.Context, account adminauth.Account, generation uint64,
+func (s *Service) issueRemote(ctx context.Context, account adminauth.Account, generation uint64,
 	form mcpRemoteForm,
 ) (mcpRemoteRow, string, error) {
 	var row mcpRemoteRow
@@ -216,7 +218,7 @@ func (s *mcpService) issueRemote(ctx context.Context, account adminauth.Account,
 			return e
 		}
 		if !ok {
-			return ErrAccessConflict
+			return rbac.ErrConflict
 		}
 		fresh, binding, e := s.remoteSelection(tx, account, client, form)
 		if e != nil {
@@ -235,7 +237,7 @@ func (s *mcpService) issueRemote(ctx context.Context, account adminauth.Account,
 
 // WithFreshAccount serializes issuance under the Access generation and account
 // locks. Keep the original partition pinned even after revocation or expiry.
-func (row *mcpRemoteRow) replace(ctx context.Context, grant mcpGrant, security AdminSecurityConfig) (string, error) {
+func (row *mcpRemoteRow) replace(ctx context.Context, grant mcpGrant, security adminauth.Settings) (string, error) {
 	previous, err := remoteGrants(ctx).WhereEq(mcpAccount, row.AccountID).WhereEq(remoteClientKey, row.ClientKey).
 		OrderBy(mcpRevoked).OrderByDesc(remoteCreated).LockForUpdate().First[mcpRemoteRow](ctx)
 	if err != nil && !db.IsNotFound(err) {

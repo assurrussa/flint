@@ -1,4 +1,4 @@
-package flint
+package mcp
 
 import (
 	"context"
@@ -13,17 +13,17 @@ import (
 	"github.com/assurrussa/flint/resource"
 )
 
-func hasProposals(spec MCPResource) bool {
+func hasProposals(spec Resource) bool {
 	return spec.ProposeCreate != nil || spec.ProposeUpdate != nil
 }
 
-func (s *mcpService) installProposals() error {
+func (s *Service) installProposals(journal bool) error {
 	s.proposals = make(map[string]laravelmodel.ProposalPlan)
 	for _, spec := range s.specs {
 		if !hasProposals(spec) {
 			continue
 		}
-		if s.panel.config.Journal == nil {
+		if !journal {
 			return errors.New("flint: MCP proposals require Config.Journal")
 		}
 		plan, err := laravelmodel.CompileProposals(s.models[spec.Key], spec, s.models, s.specs)
@@ -35,23 +35,12 @@ func (s *mcpService) installProposals() error {
 	return nil
 }
 
-func (s *mcpService) proposalPermission(ctx context.Context) error {
+func (s *Service) proposalPermission(ctx context.Context) error {
 	if len(s.proposals) == 0 {
 		return resource.ErrForbidden
 	}
-	decision, err := s.panel.boundAccess(ctx)
-	if err != nil {
-		return err
-	}
 	for _, permission := range []string{MCPUse, MCPPropose} {
-		ok, err := decision.view.Allows(permission)
-		if err != nil {
-			return err
-		}
-		if !ok || !decision.view.index.Member(decision.principal) {
-			return resource.ErrForbidden
-		}
-		if err = decision.Check(ctx, permission); err != nil {
+		if err := s.host.CheckBoundPermission(ctx, permission, true); err != nil {
 			return err
 		}
 	}
@@ -60,9 +49,9 @@ func (s *mcpService) proposalPermission(ctx context.Context) error {
 
 // A create declaration is a complete input contract. Never silently drop a
 // required field or switch to a different related resource on a running key.
-func (s *mcpService) createContract(key string) string {
+func (s *Service) createContract(key string) string {
 	fields := s.proposals[key].Fields(resource.Create)
-	targets := make(map[string]MCPResource)
+	targets := make(map[string]Resource)
 	for _, field := range fields {
 		if field.Target != "" {
 			targets[field.Target] = s.spec(field.Target)
@@ -75,17 +64,17 @@ func (s *mcpService) createContract(key string) string {
 	return panel.OperationHash(string(data))
 }
 
-func (s *mcpService) spec(key string) MCPResource {
+func (s *Service) spec(key string) Resource {
 	for _, spec := range s.specs {
 		if spec.Key == key {
 			return spec
 		}
 	}
-	return MCPResource{}
+	return Resource{}
 }
 
-func (s *mcpService) proposalOption(ctx context.Context, spec MCPResource) mcpOption {
-	out := mcpOption{MCPResource: spec}
+func (s *Service) proposalOption(ctx context.Context, spec Resource) mcpOption {
+	out := mcpOption{Resource: spec}
 	out.ProposeCreate, out.ProposeUpdate = nil, nil
 	plan := s.proposals[spec.Key]
 	if plan == nil || s.proposalPermission(ctx) != nil {
@@ -110,7 +99,7 @@ func (s *mcpService) proposalOption(ctx context.Context, spec MCPResource) mcpOp
 	return out
 }
 
-func (s *mcpService) grantProposals(ctx context.Context, grant *mcpGrant, form mcpIssueForm) error {
+func (s *Service) grantProposals(ctx context.Context, grant *mcpGrant, form mcpIssueForm) error {
 	if len(form.ProposeUpdate)+len(form.ProposeCreate) == 0 {
 		return nil
 	}
@@ -189,21 +178,21 @@ func (call *mcpCall) eligible(ctx context.Context, key string, op resource.Opera
 	return fields, nil
 }
 
-func (grant mcpGrant) issued(key string) MCPResource {
+func (grant mcpGrant) issued(key string) Resource {
 	for _, spec := range grant.Resources {
 		if spec.Key == key {
 			return spec
 		}
 	}
-	return MCPResource{}
+	return Resource{}
 }
 
-func (call *mcpCall) fields(ctx context.Context, key string, op resource.Operation) []MCPField {
+func (call *mcpCall) fields(ctx context.Context, key string, op resource.Operation) []Field {
 	keys, err := call.permitted(ctx, key, op)
 	if err != nil {
 		return nil
 	}
-	var out []MCPField
+	var out []Field
 	for _, f := range call.service.proposals[key].Fields(op) {
 		if slices.Contains(keys, f.Key) {
 			out = append(out, f)
@@ -226,13 +215,13 @@ func (call *mcpCall) tools(ctx context.Context) (create, update bool) {
 
 // ProposalTools reports the tools to register at transport startup. Each call
 // independently checks the current permissions and row policies.
-func (reader *MCPReader) ProposalTools() (create, update bool) {
+func (reader *Reader) ProposalTools() (create, update bool) {
 	return reader.create, reader.update
 }
 
 // DiscloseProposalTools includes the advertised operations in CheckRemote.
 // Registering tools for a request does not itself disclose their schemas.
-func (reader *MCPReader) DiscloseProposalTools() {
+func (reader *Reader) DiscloseProposalTools() {
 	if session := reader.remote; session != nil && session.propose {
 		session.mu.Lock()
 		maps.Copy(session.returned, session.options)
@@ -240,7 +229,7 @@ func (reader *MCPReader) DiscloseProposalTools() {
 	}
 }
 
-func (call *mcpCall) checkCreateFields(ctx context.Context, fields []MCPField, detail []string) error {
+func (call *mcpCall) checkCreateFields(ctx context.Context, fields []Field, detail []string) error {
 	for _, f := range fields {
 		if f.Target == "" {
 			if !slices.Contains(detail, f.Key) {

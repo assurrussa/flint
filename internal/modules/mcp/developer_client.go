@@ -1,21 +1,29 @@
-package flint
+package mcp
 
 import (
 	"context"
 	"slices"
 
+	"github.com/assurrussa/flint/internal/panelweb"
 	"github.com/assurrussa/flint/resource"
 )
 
 // DeveloperClientContract lists supported IDs in the active bundle.
 // Pages are build capabilities, not routes or staff permissions.
 type DeveloperClientContract struct {
-	Client          Client   `json:"client"`
-	Contract        int      `json:"contract"`
-	HTMLEditor      bool     `json:"htmlEditor"`
-	Pages           []string `json:"pages"`
-	FieldComponents []string `json:"fieldComponents"`
-	SlotComponents  []string `json:"slotComponents"`
+	Client          panelweb.Client `json:"client"`
+	Contract        int             `json:"contract"`
+	HTMLEditor      bool            `json:"htmlEditor"`
+	Pages           []string        `json:"pages"`
+	FieldComponents []string        `json:"fieldComponents"`
+	SlotComponents  []string        `json:"slotComponents"`
+}
+
+type BundleManifest struct {
+	Client                                           panelweb.Client
+	Contract                                         int
+	HTMLEditor                                       bool
+	Pages, Slots, Components, StockPages, StockSlots []string
 }
 
 type developerBundle struct {
@@ -26,17 +34,13 @@ type developerBundle struct {
 
 // Intersect with the stock manifest. Unknown pages and arbitrary slot names
 // may identify an unrelated module, even in an otherwise valid custom bundle.
-func compileDeveloperBundle(client Client, b clientBundle) (*developerBundle, error) {
-	stock, err := inspectManifest(mustSub(browserFiles, "ui/dist/"+string(client)), client)
-	if err != nil {
-		return nil, err
-	}
+func compileDeveloperBundle(b BundleManifest) *developerBundle {
 	standard := DeveloperClientContract{
-		Client: client, Contract: stock.Contract, HTMLEditor: b.htmlEditor,
-		Pages: intersectFields(stock.Pages, b.pages), SlotComponents: intersectFields(stock.Slots, b.slots),
+		Client: b.Client, Contract: b.Contract, HTMLEditor: b.HTMLEditor,
+		Pages: intersectFields(b.StockPages, b.Pages), SlotComponents: intersectFields(b.StockSlots, b.Slots),
 	}
 	slices.Sort(standard.Pages)
-	return &developerBundle{standard: standard, components: slices.Clone(b.components), slots: slices.Clone(b.slots)}, nil
+	return &developerBundle{standard: standard, components: slices.Clone(b.Components), slots: slices.Clone(b.Slots)}
 }
 
 // ClientContract grants only stock capabilities and extensions attached to
@@ -46,7 +50,7 @@ func (s *DeveloperSession) ClientContract(ctx context.Context) (DeveloperClientC
 		if !v.client {
 			return DeveloperClientContract{}, resource.ErrNotFound
 		}
-		service := s.ops.developer
+		service := s.service
 		b := service.client
 		out := b.standard
 		out.Pages = append([]string{}, out.Pages...)

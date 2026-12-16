@@ -1,4 +1,4 @@
-package flint
+package mcp
 
 import (
 	"context"
@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"time"
 
+	"go.laravel.com/auth"
 	"go.laravel.com/crypt"
 	"go.laravel.com/date"
 	"go.laravel.com/db"
@@ -34,30 +35,30 @@ const (
 	proposalProp        = "mcpProposals"
 )
 
-func (s *mcpService) proposalRoutes(mod *Module, identity func(*web.Request) error) {
+func (s *Service) proposalRoutes(mod *panelweb.Module, identity func(*web.Request) error) {
 	parent := mcpDestination
 	if !s.localProposals {
 		parent = remoteDestination
 	}
-	list := Route{
+	list := panelweb.Route{
 		Method: http.MethodGet, Path: mcpProposalsPath, Page: proposalPage,
 		Permission: MCPPropose, Authorize: identity, Handler: s.listProposals,
 	}
-	detail := Route{
+	detail := panelweb.Route{
 		Method: http.MethodGet, Path: mcpProposalPath, Page: proposalPage,
 		Permission: MCPPropose, Authorize: identity, Handler: s.showProposal,
 	}
-	decision := func(suffix, status string) Route {
-		return Route{
+	decision := func(suffix, status string) panelweb.Route {
+		return panelweb.Route{
 			Method: http.MethodPost, Path: mcpProposalPath + suffix, Permission: MCPPropose, Authorize: identity,
 			Destination: proposalDestination, Handler: func(r *web.Request) *web.Response { return s.decideProposal(r, status) },
 		}
 	}
-	mod.Routes = append(mod.Routes, list.WithNavigation(Navigation{
+	mod.Routes = append(mod.Routes, list.WithNavigation(panelweb.Navigation{
 		ID: proposalDestination, Parent: parent, Hidden: true,
 		Title: "MCP proposals", Titles: map[string]string{"ru": "Предложения MCP"},
 	}),
-		detail.WithNavigation(Navigation{
+		detail.WithNavigation(panelweb.Navigation{
 			ID: "flint.mcp.proposal", Parent: proposalDestination, Hidden: true,
 			Title: "Review proposal", Titles: map[string]string{"ru": "Проверка предложения"},
 		}),
@@ -90,30 +91,30 @@ type proposalSummary struct {
 
 type proposalReview struct {
 	proposalSummary
-	Title     string              `json:"title"`
-	Changes   []MCPProposalChange `json:"changes"`
-	Proof     string              `json:"proof,omitempty"`
-	ApplyURL  string              `json:"applyUrl,omitempty"`
-	RejectURL string              `json:"rejectUrl,omitempty"`
+	Title     string           `json:"title"`
+	Changes   []ProposalChange `json:"changes"`
+	Proof     string           `json:"proof,omitempty"`
+	ApplyURL  string           `json:"applyUrl,omitempty"`
+	RejectURL string           `json:"rejectUrl,omitempty"`
 }
 
 // Never restore the key's principal or partition into a browser request.
 type proposalViewer struct {
-	service    *mcpService
+	service    *Service
 	account    adminauth.Account
 	generation uint64
 	partition  string
 	bindings   map[string]string
 }
 
-func (s *mcpService) viewer(r *web.Request) (context.Context, proposalViewer, error) {
+func (s *Service) viewer(r *web.Request) (context.Context, proposalViewer, error) {
 	var viewer proposalViewer
 	account, err := mcpAccountFor(r)
 	if err != nil {
 		return nil, viewer, err
 	}
 	actor := (mcpKey{AccountID: account.ID}).actor()
-	ctx, generation, err := s.authorize(panelstore.OperationWriter(r.Context()), actor)
+	ctx, generation, err := s.host.Authorize(panelstore.OperationWriter(r.Context()), actor)
 	if err != nil {
 		return nil, viewer, err
 	}
@@ -152,7 +153,7 @@ func (v proposalViewer) open(ctx context.Context, row mcpProposalRow) (*mcpCall,
 		return nil, resource.ErrNotFound
 	}
 	key, grant, err := v.service.verifyStoredKey(ctx, key)
-	if errors.Is(err, ErrUnauthenticated) || err == nil && grant.Partition != v.partition {
+	if errors.Is(err, auth.ErrUnauthenticated) || err == nil && grant.Partition != v.partition {
 		return nil, resource.ErrNotFound
 	}
 	if err != nil {
@@ -225,33 +226,33 @@ func (call *mcpCall) summary(ctx context.Context, row mcpProposalRow) (proposalR
 		SourceKind: src.kind, SourceName: src.name, ClientID: src.clientID,
 		ProposalID: row.ID, Operation: data.Candidate.Operation, Resource: data.Resource, ID: id, KeyName: call.key.Name,
 		CreatedAt: time.UnixMilli(row.CreatedAt).UTC(), ExpiresAt: time.UnixMilli(row.ExpiresAt).UTC(),
-		Status: row.status(ctx), ReviewPath: call.service.panel.URL(mcpProposalsPath + "/" + row.ID),
+		Status: row.status(ctx), ReviewPath: call.service.host.URL(mcpProposalsPath + "/" + row.ID),
 	}
 	return proposalReview{proposalSummary: summary, Title: title, Changes: data.Candidate.Changes}, nil
 }
 
-func (s *mcpService) listProposals(r *web.Request) *web.Response {
+func (s *Service) listProposals(r *web.Request) *web.Response {
 	ctx, viewer, err := s.viewer(r)
 	if err != nil {
 		return mcpError(r, err)
 	}
 	page := r.Page(25)
-	page.URL = &url.URL{Path: PanelURL(r, mcpProposalsPath)}
+	page.URL = &url.URL{Path: requestURL(r, mcpProposalsPath)}
 	rows, err := viewer.rows(ctx).OrderByDesc("created_at").OrderByDesc("id").SimplePaginate[mcpProposalRow](ctx, page)
 	if err != nil {
 		return mcpError(r, err)
 	}
 	screen := proposalScreen{
 		Items: []proposalSummary{}, PreviousURL: rows.PreviousPageURL(), NextURL: rows.NextPageURL(),
-		Back: PanelURL(r, mcpSettings), BackLabel: "MCP keys",
+		Back: requestURL(r, mcpSettings), BackLabel: "MCP keys",
 	}
 	if !s.localProposals {
-		screen.Back, screen.BackLabel = PanelURL(r, remoteSettingsPath), "MCP clients"
+		screen.Back, screen.BackLabel = requestURL(r, remoteSettingsPath), "MCP clients"
 	}
 	visible := make([]string, 0, len(rows.Items()))
 	for _, row := range rows.Items() {
 		summary, e := viewer.item(ctx, row)
-		if isPolicyDenial(e) || errors.Is(e, resource.ErrNotFound) {
+		if accesscheck.IsPolicyDenial(e) || errors.Is(e, resource.ErrNotFound) {
 			continue
 		}
 		if e != nil {
@@ -314,7 +315,7 @@ func (v proposalViewer) item(ctx context.Context, row mcpProposalRow) (proposalS
 	return review.proposalSummary, err
 }
 
-func (s *mcpService) showProposal(r *web.Request) *web.Response {
+func (s *Service) showProposal(r *web.Request) *web.Response {
 	ctx, viewer, err := s.viewer(r)
 	if err != nil {
 		return mcpError(r, err)
@@ -329,7 +330,7 @@ func (s *mcpService) showProposal(r *web.Request) *web.Response {
 	}
 	if !r.ExpectsJSON() || r.Header.Get("X-Inertia") != "" {
 		return inertia.Render(proposalPage, inertia.Props{proposalProp: proposalScreen{
-			Items: []proposalSummary{}, ReviewURL: review.ReviewPath, Back: PanelURL(r, mcpProposalsPath), BackLabel: "MCP proposals",
+			Items: []proposalSummary{}, ReviewURL: review.ReviewPath, Back: requestURL(r, mcpProposalsPath), BackLabel: "MCP proposals",
 		}})
 	}
 	for i, change := range review.Changes {
@@ -365,7 +366,7 @@ func (row mcpProposalRow) proof(r *web.Request) (string, error) {
 	return base64.RawURLEncoding.EncodeToString(mac.Sum(nil)), nil
 }
 
-func (s *mcpService) decideProposal(r *web.Request, status string) *web.Response {
+func (s *Service) decideProposal(r *web.Request, status string) *web.Response {
 	if _, failure := mcpRequest(r); failure != nil {
 		return failure
 	}
@@ -407,18 +408,14 @@ func proposalError(r *web.Request, err error) *web.Response {
 	return mcpError(r, err)
 }
 
-func (call *mcpCall) decide(ctx context.Context, viewed mcpProposalRow, want string) (MCPProposalStatus, error) {
+func (call *mcpCall) decide(ctx context.Context, viewed mcpProposalRow, want string) (ProposalStatus, error) {
 	s := call.service
-	d, err := s.panel.boundAccess(ctx)
+	// Only this browser path can enable business writes on a fresh decision.
+	ctx, err := s.host.EnableProposalWrite(ctx, mcpActor(call.source().account))
 	if err != nil {
-		return MCPProposalStatus{}, err
+		return ProposalStatus{}, err
 	}
-	// Only this browser path may use the fresh decision for a business write.
-	d.mutationDenied = false
-	ctx = accesscheck.Bind(ctx, d)
-	ctx = context.WithValue(ctx, operationAccessKey{}, s.panel)
-	ctx = s.panel.withJournal(adminauth.WithOperation(ctx), mcpActor(call.source().account), true)
-	var result MCPProposalStatus
+	var result ProposalStatus
 	err = db.Transaction(ctx, func(tx context.Context) error {
 		if e := call.lock(tx); e != nil {
 			return e
@@ -442,7 +439,7 @@ func (call *mcpCall) decide(ctx context.Context, viewed mcpProposalRow, want str
 				return e
 			}
 		}
-		result = MCPProposalStatus{row.ID, row.Status}
+		result = ProposalStatus{row.ID, row.Status}
 		return nil
 	})
 	return result, err

@@ -1,4 +1,4 @@
-package flint
+package mcp
 
 import (
 	"context"
@@ -11,11 +11,14 @@ import (
 	"sync"
 
 	laravel "go.laravel.com"
+	"go.laravel.com/auth"
 	"go.laravel.com/config"
 
 	"github.com/assurrussa/flint/internal/laravelmodel"
 	"github.com/assurrussa/flint/internal/mcpwire"
+	"github.com/assurrussa/flint/internal/panel"
 	"github.com/assurrussa/flint/internal/panelweb"
+	"github.com/assurrussa/flint/internal/rbac"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -27,8 +30,8 @@ type DeveloperAccess struct {
 	ClientContract bool
 }
 
-// MCPDeveloperConfig limits the metadata a local developer command can disclose.
-type MCPDeveloperConfig struct {
+// DeveloperConfig limits the metadata a local developer command can disclose.
+type DeveloperConfig struct {
 	Authorize      func(context.Context, string) (DeveloperAccess, error)
 	Resources      []string
 	ClientContract bool
@@ -53,7 +56,7 @@ type DeveloperCapabilities struct {
 
 type developerPackage struct {
 	laravel.Package
-	cfg MCPDeveloperConfig
+	cfg DeveloperConfig
 }
 
 func (pkg developerPackage) Register(app *laravel.Registrar) error {
@@ -63,71 +66,65 @@ func (pkg developerPackage) Register(app *laravel.Registrar) error {
 	return pkg.Package.Register(app)
 }
 
-// MCPDeveloperModule connects a command to the local, metadata-only service.
+// DeveloperModule connects a command to the local, metadata-only service.
 // Applications normally use integrations/mcp.Developer.
-func MCPDeveloperModule(cfg MCPDeveloperConfig, command laravel.Package) Module {
+func DeveloperModule(cfg DeveloperConfig, command laravel.Package) panelweb.Module {
 	cfg.Resources = slices.Clone(cfg.Resources)
-	module := Module{ID: "flint.mcp-dev", Package: developerPackage{Package: command, cfg: cfg}}
-	panelweb.SetCompileHooks(&module, nil, compileDeveloperAfter)
+	module := panelweb.Module{ID: "flint.mcp-dev", Package: developerPackage{Package: command, cfg: cfg}}
 	return module
 }
 
-func compileDeveloperAfter(raw any) error {
-	ctx, ok := raw.(*compileContext)
-	if !ok {
-		return errors.New("flint: invalid developer MCP compile context")
-	}
-	pkg, ok := ctx.module.Package.(developerPackage)
-	if !ok {
-		return nil
-	}
-	if ctx.operations.developer != nil || ctx.module.ID != "flint.mcp-dev" {
-		return errors.New("flint: invalid or duplicate developer MCP module")
-	}
-	service, err := compileDeveloper(pkg, ctx.operations, ctx.panel.config.Client, ctx.bundle)
-	if err != nil {
-		return err
-	}
-	ctx.operations.developer = service
-	return nil
+type DeveloperHost interface {
+	Active(ctx context.Context) (string, bool)
+	BundleManifest() (BundleManifest, error)
 }
 
-type developerService struct {
+type DeveloperService struct {
+	host    DeveloperHost
 	verify  func(context.Context, string) (DeveloperAccess, error)
 	plans   map[string]laravelmodel.DeveloperPlan
 	catalog []DeveloperCatalogEntry
 	client  *developerBundle
 }
 
-func compileDeveloper(pkg developerPackage, ops *panelOperations, client Client, bundle clientBundle) (*developerService, error) {
+func CompileDeveloper(
+	mod panelweb.Module, host DeveloperHost, resources map[string]laravelmodel.Compiled, installed bool,
+) (*DeveloperService, error) {
+	pkg, ok := mod.Package.(developerPackage)
+	if !ok {
+		return nil, errors.New("flint: invalid developer MCP package")
+	}
+	if installed || mod.ID != "flint.mcp-dev" {
+		return nil, errors.New("flint: invalid or duplicate developer MCP module")
+	}
 	cfg := pkg.cfg
 	command := reflect.ValueOf(pkg.Package)
 	if !command.IsValid() || (command.Kind() == reflect.Pointer || command.Kind() == reflect.Func) && command.IsNil() ||
 		cfg.Authorize == nil || len(cfg.Resources) == 0 && !cfg.ClientContract {
 		return nil, errors.New("flint: developer MCP requires a command, an authorizer and at least one capability")
 	}
-	s := &developerService{verify: cfg.Authorize, plans: make(map[string]laravelmodel.DeveloperPlan)}
+	s := &DeveloperService{host: host, verify: cfg.Authorize, plans: make(map[string]laravelmodel.DeveloperPlan)}
 	for _, key := range cfg.Resources {
-		model := ops.resources[key]
+		model := resources[key]
 		if model == nil || s.plans[key] != nil {
 			return nil, fmt.Errorf("flint: unknown or duplicate developer MCP resource %q", key)
 		}
-		plan := laravelmodel.CompileDeveloper(model, ops.resources)
+		plan := laravelmodel.CompileDeveloper(model, resources)
 		if plan == nil {
 			return nil, fmt.Errorf("flint: unsupported developer MCP resource %q", key)
 		}
 		s.plans[key] = plan
 	}
 	for _, key := range slices.Sorted(maps.Keys(s.plans)) {
-		d := ops.resources[key].Definition()
+		d := resources[key].Definition()
 		s.catalog = append(s.catalog, DeveloperCatalogEntry{Key: key, Title: d.Title, Versioned: d.Versioned, SoftDelete: d.SoftDelete})
 	}
 	if cfg.ClientContract {
-		c, err := compileDeveloperBundle(client, bundle)
+		bundle, err := host.BundleManifest()
 		if err != nil {
 			return nil, err
 		}
-		s.client = c
+		s.client = compileDeveloperBundle(bundle)
 	}
 	return s, nil
 }
@@ -135,8 +132,7 @@ func compileDeveloper(pkg developerPackage, ops *panelOperations, client Client,
 // DeveloperSession is bound to one installed panel and one developer.
 // It retains a verifier for the supplied credential, never a cached grant.
 type DeveloperSession struct {
-	panel   *Panel
-	ops     *panelOperations
+	service *DeveloperService
 	subject string
 	verify  func(context.Context) (DeveloperAccess, error)
 	done    chan struct{}
@@ -147,20 +143,16 @@ type DeveloperSession struct {
 func (s *DeveloperSession) Done() <-chan struct{} { return s.done }
 
 // OpenDeveloperMCP verifies a dedicated developer token before starting stdio.
-func (p *Panel) OpenDeveloperMCP(ctx context.Context, token string) (*DeveloperSession, error) {
-	ops := p.operations.Load()
-	if ops == nil || ops.app != config.From(ctx) {
-		return nil, ErrPanelNotRegistered
-	}
-	if ops.developer == nil || ops.app.App.Env != config.Local {
-		return nil, ErrOperationUnavailable
+func (service *DeveloperService) OpenDeveloperMCP(ctx context.Context, token string) (*DeveloperSession, error) {
+	if service == nil || config.From(ctx).App.Env != config.Local {
+		return nil, panel.ErrOperationUnavailable
 	}
 	if strings.TrimSpace(token) == "" || strings.HasPrefix(token, mcpPrefix) {
-		return nil, ErrUnauthenticated
+		return nil, auth.ErrUnauthenticated
 	}
 	s := &DeveloperSession{
-		panel: p, ops: ops, done: make(chan struct{}),
-		verify: func(ctx context.Context) (DeveloperAccess, error) { return ops.developer.verify(ctx, token) },
+		service: service, done: make(chan struct{}),
+		verify: func(ctx context.Context) (DeveloperAccess, error) { return service.verify(ctx, token) },
 	}
 	grant, err := s.authorize(ctx)
 	if err != nil {
@@ -183,12 +175,12 @@ func (s *DeveloperSession) current(ctx context.Context) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if s.panel.operations.Load() != s.ops || s.ops.app != config.From(ctx) || s.ops.app.App.Env != config.Local {
-		return ErrPanelNotRegistered
+	if _, ok := s.service.host.Active(ctx); !ok || config.From(ctx).App.Env != config.Local {
+		return panel.ErrPanelNotRegistered
 	}
 	select {
 	case <-s.done:
-		return ErrUnauthenticated
+		return auth.ErrUnauthenticated
 	default:
 		return nil
 	}
@@ -199,23 +191,23 @@ func (s *DeveloperSession) authorize(ctx context.Context) (developerGrant, error
 		return developerGrant{}, err
 	}
 	access, err := s.verifyAccess(ctx)
-	if errors.Is(err, ErrUnauthenticated) || err == nil && (strings.TrimSpace(access.Subject) == "" ||
+	if errors.Is(err, auth.ErrUnauthenticated) || err == nil && (strings.TrimSpace(access.Subject) == "" ||
 		s.subject != "" && s.subject != access.Subject) {
 		s.stop.Do(func() { close(s.done) })
-		return developerGrant{}, ErrUnauthenticated
+		return developerGrant{}, auth.ErrUnauthenticated
 	}
 	if check := s.current(ctx); check != nil {
 		return developerGrant{}, check
 	}
 	if err != nil {
-		return developerGrant{}, ErrAccessUnavailable
+		return developerGrant{}, rbac.ErrUnavailable
 	}
 	grant := developerGrant{
 		subject: access.Subject, resources: make(map[string]bool),
-		client: access.ClientContract && s.ops.developer.client != nil,
+		client: access.ClientContract && s.service.client != nil,
 	}
 	for _, key := range access.Resources {
-		if s.ops.developer.plans[key] != nil {
+		if s.service.plans[key] != nil {
 			grant.resources[key] = true
 		}
 	}
@@ -226,7 +218,7 @@ func (s *DeveloperSession) authorize(ctx context.Context) (developerGrant, error
 func (s *DeveloperSession) verifyAccess(ctx context.Context) (access DeveloperAccess, err error) {
 	defer func() {
 		if recover() != nil {
-			access, err = DeveloperAccess{}, ErrAccessUnavailable
+			access, err = DeveloperAccess{}, rbac.ErrUnavailable
 		}
 	}()
 	return s.verify(ctx)
@@ -291,7 +283,7 @@ func (s *DeveloperSession) Catalog(ctx context.Context) ([]DeveloperCatalogEntry
 	return developerResult(ctx, s, func(v *developerView) ([]DeveloperCatalogEntry, error) {
 		v.client = false
 		entries := make([]DeveloperCatalogEntry, 0, len(v.resources))
-		for _, entry := range s.ops.developer.catalog {
+		for _, entry := range s.service.catalog {
 			if v.allows(entry.Key) {
 				entries = append(entries, entry)
 			}
@@ -309,6 +301,6 @@ func (s *DeveloperSession) Describe(ctx context.Context, key string) (DeveloperR
 		if !v.allows(key) {
 			return DeveloperResource{}, resource.ErrNotFound
 		}
-		return s.ops.developer.plans[key].Describe(v.allows, v.client), nil
+		return s.service.plans[key].Describe(v.allows, v.client), nil
 	})
 }

@@ -1,4 +1,4 @@
-package flint
+package mcp
 
 import (
 	"context"
@@ -9,6 +9,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"go.laravel.com/auth"
 	"go.laravel.com/date"
 	"go.laravel.com/db"
 
@@ -24,35 +25,35 @@ var (
 	ErrMCPLimited  = errors.New("flint: proposal limit reached")
 )
 
-// MCPProposalChange contains only the explicitly authorized display values.
-type MCPProposalChange = laravelmodel.ProposalChange
+// ProposalChange contains only the explicitly authorized display values.
+type ProposalChange = laravelmodel.ProposalChange
 
-type MCPProposal struct {
-	ProposalID string              `json:"proposalId,omitempty"`
-	Operation  string              `json:"operation"`
-	Status     string              `json:"status"`
-	Changes    []MCPProposalChange `json:"changes,omitempty"`
-	ReviewURL  string              `json:"reviewUrl,omitempty"`
-	ReviewPath string              `json:"reviewPath,omitempty"`
-	ExpiresAt  *time.Time          `json:"expiresAt,omitempty"`
+type Proposal struct {
+	ProposalID string           `json:"proposalId,omitempty"`
+	Operation  string           `json:"operation"`
+	Status     string           `json:"status"`
+	Changes    []ProposalChange `json:"changes,omitempty"`
+	ReviewURL  string           `json:"reviewUrl,omitempty"`
+	ReviewPath string           `json:"reviewPath,omitempty"`
+	ExpiresAt  *time.Time       `json:"expiresAt,omitempty"`
 }
 
-type MCPProposalStatus struct {
+type ProposalStatus struct {
 	ProposalID string `json:"proposalId"`
 	Status     string `json:"status"`
 }
 
 // ProposeCreate prepares one candidate. Only an authenticated panel decision can insert it.
-func (reader *MCPReader) ProposeCreate(
+func (reader *Reader) ProposeCreate(
 	ctx context.Context, key string, values map[string]any, requestID string,
-) (MCPProposal, error) {
+) (Proposal, error) {
 	return reader.propose(ctx, mcpInput{key, resource.Create, "", values, requestID})
 }
 
 // ProposeUpdate prepares one patch, leaving the original record untouched.
-func (reader *MCPReader) ProposeUpdate(
+func (reader *Reader) ProposeUpdate(
 	ctx context.Context, key, id string, values map[string]any, requestID string,
-) (MCPProposal, error) {
+) (Proposal, error) {
 	return reader.propose(ctx, mcpInput{key, resource.Update, id, values, requestID})
 }
 
@@ -103,63 +104,63 @@ func (call *mcpCall) inputRow(ctx context.Context, in mcpInput) (mcpProposalRow,
 	}, nil
 }
 
-func (reader *MCPReader) propose(ctx context.Context, in mcpInput) (MCPProposal, error) {
+func (reader *Reader) propose(ctx context.Context, in mcpInput) (Proposal, error) {
 	ctx, call, err := reader.begin(ctx)
 	if err != nil {
-		return MCPProposal{}, err
+		return Proposal{}, err
 	}
 	row, err := call.inputRow(ctx, in)
 	if err != nil {
-		return MCPProposal{}, err
+		return Proposal{}, err
 	}
 	ctx = adminauth.WithOperation(ctx)
-	result, err := db.TransactionValue(ctx, func(tx context.Context) (MCPProposal, error) {
+	result, err := db.TransactionValue(ctx, func(tx context.Context) (Proposal, error) {
 		if e := call.lock(tx); e != nil {
-			return MCPProposal{}, e
+			return Proposal{}, e
 		}
 		return call.prepare(tx, row, in)
 	})
 	if err != nil {
 		if _, ok := errors.AsType[*resource.ValidationError](err); ok {
-			return MCPProposal{}, resource.ErrInvalidQuery
+			return Proposal{}, resource.ErrInvalidQuery
 		}
-		return MCPProposal{}, err
+		return Proposal{}, err
 	}
 	if err = call.finishProposal(ctx, in.key, in.op, result.ProposalID); err != nil {
-		return MCPProposal{}, err
+		return Proposal{}, err
 	}
 	return result, nil
 }
 
-func (call *mcpCall) prepare(ctx context.Context, row mcpProposalRow, in mcpInput) (MCPProposal, error) {
+func (call *mcpCall) prepare(ctx context.Context, row mcpProposalRow, in mcpInput) (Proposal, error) {
 	prev, err := proposalRows(ctx).WhereEq(proposalRequest, row.RequestHash).LockForUpdate().First[mcpProposalRow](ctx)
 	if err != nil && !db.IsNotFound(err) {
-		return MCPProposal{}, err
+		return Proposal{}, err
 	}
 	if err = call.checkLocked(ctx); err != nil {
-		return MCPProposal{}, err
+		return Proposal{}, err
 	}
 	if prev.ID != "" && prev.PurgeAt > date.Now(ctx).UnixMilli() {
 		if prev.Digest != row.Digest {
-			return MCPProposal{}, ErrMCPConflict
+			return Proposal{}, ErrMCPConflict
 		}
 		data, _, e := call.review(ctx, prev)
 		if e != nil {
-			return MCPProposal{}, e
+			return Proposal{}, e
 		}
 		return call.response(ctx, prev, data), nil
 	}
 	if prev.ID != "" {
 		if _, err = proposalRows(ctx).WhereEq("id", prev.ID).Delete(ctx); err != nil {
-			return MCPProposal{}, err
+			return Proposal{}, err
 		}
 	}
 	if err = call.budget(ctx, row); err != nil {
-		return MCPProposal{}, err
+		return Proposal{}, err
 	}
 	candidate, err := call.service.proposals[in.key].Prepare(ctx, in.op, in.id, in.values)
 	if err != nil {
-		return MCPProposal{}, err
+		return Proposal{}, err
 	}
 	if len(candidate.Changes) == 0 {
 		row.Status = proposalUnchanged
@@ -168,15 +169,15 @@ func (call *mcpCall) prepare(ctx context.Context, row mcpProposalRow, in mcpInpu
 	// Recheck the actual record and relation choices before persisting its diff.
 	if call.remote != nil {
 		if _, err = call.permitted(ctx, in.key, in.op); err != nil {
-			return MCPProposal{}, err
+			return Proposal{}, err
 		}
 		if _, err = call.service.proposals[in.key].Review(ctx, candidate, ""); err != nil {
-			return MCPProposal{}, err
+			return Proposal{}, err
 		}
 	}
 	data := mcpProposalData{Resource: in.key, Candidate: candidate}
 	if err = call.checkLocked(ctx); err != nil {
-		return MCPProposal{}, err
+		return Proposal{}, err
 	}
 	// A short input can replace a very long value. Do not leave a pending
 	// proposal or consume the request ID if the diff cannot be delivered.
@@ -184,34 +185,34 @@ func (call *mcpCall) prepare(ctx context.Context, row mcpProposalRow, in mcpInpu
 	if call.remote != nil {
 		row.ExpiresAt = min(row.ExpiresAt, time.Unix(call.remote.row.ExpiresAt, 0).UnixMilli(), call.remote.expiry.UnixMilli())
 		if row.ExpiresAt <= row.CreatedAt {
-			return MCPProposal{}, ErrUnauthenticated
+			return Proposal{}, auth.ErrUnauthenticated
 		}
 	}
 	response := call.response(ctx, row, data)
 	if err = mcpwire.CheckResult(response); err != nil {
-		return MCPProposal{}, err
+		return Proposal{}, err
 	}
 	if err = row.insert(ctx, data); err != nil {
-		return MCPProposal{}, err
+		return Proposal{}, err
 	}
 	if row.Status == proposalPending {
 		if err = adminauth.Audit(ctx, call.source().account, "mcp_proposal_created", "accepted"); err != nil {
-			return MCPProposal{}, err
+			return Proposal{}, err
 		}
 	}
 	if err = pruneProposals(ctx); err != nil {
-		return MCPProposal{}, err
+		return Proposal{}, err
 	}
 	return response, nil
 }
 
-func (call *mcpCall) response(ctx context.Context, row mcpProposalRow, data mcpProposalData) MCPProposal {
-	response := MCPProposal{Operation: string(data.Candidate.Operation), Status: row.status(ctx)}
+func (call *mcpCall) response(ctx context.Context, row mcpProposalRow, data mcpProposalData) Proposal {
+	response := Proposal{Operation: string(data.Candidate.Operation), Status: row.status(ctx)}
 	if row.Status != proposalUnchanged {
 		expiry := time.UnixMilli(row.ExpiresAt).UTC()
 		response.ProposalID = row.ID
 		response.ExpiresAt = &expiry
-		response.ReviewPath = call.service.panel.URL(mcpProposalsPath + "/" + row.ID)
+		response.ReviewPath = call.service.host.URL(mcpProposalsPath + "/" + row.ID)
 		if call.remote != nil && response.Status == proposalPending {
 			response.ReviewURL = call.service.reviewOrigin + response.ReviewPath
 		}
@@ -260,24 +261,24 @@ func validProposalID(id string) bool {
 }
 
 // ProposalStatus reveals no historical values, action URL or browser proof.
-func (reader *MCPReader) ProposalStatus(ctx context.Context, id string) (MCPProposalStatus, error) {
+func (reader *Reader) ProposalStatus(ctx context.Context, id string) (ProposalStatus, error) {
 	ctx, call, err := reader.begin(ctx)
 	if err != nil {
-		return MCPProposalStatus{}, err
+		return ProposalStatus{}, err
 	}
 	if !validProposalID(id) || !reader.create && !reader.update {
-		return MCPProposalStatus{}, resource.ErrNotFound
+		return ProposalStatus{}, resource.ErrNotFound
 	}
 	row, err := findProposal(ctx, proposalRows(ctx).WhereEq("id", id).WhereEq(proposalOwner, call.owner()))
 	if err != nil {
-		return MCPProposalStatus{}, err
+		return ProposalStatus{}, err
 	}
 	data, _, err := call.review(ctx, row)
 	if err != nil {
-		return MCPProposalStatus{}, err
+		return ProposalStatus{}, err
 	}
 	if err = call.finishProposal(ctx, data.Resource, data.Candidate.Operation, row.ID); err != nil {
-		return MCPProposalStatus{}, err
+		return ProposalStatus{}, err
 	}
-	return MCPProposalStatus{row.ID, row.status(ctx)}, nil
+	return ProposalStatus{row.ID, row.status(ctx)}, nil
 }
