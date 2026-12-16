@@ -1,0 +1,267 @@
+package commands_test
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"flag"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	laravel "go.laravel.com"
+	"go.laravel.com/console"
+
+	"github.com/assurrussa/flint/internal/commands"
+)
+
+func runCommand(t *testing.T, cmd laravel.Command, rawArgs ...string) (string, error) {
+	t.Helper()
+	var stdout, stderr bytes.Buffer
+	out := console.New(strings.NewReader(""), &stdout, &stderr)
+
+	fs := flag.NewFlagSet(cmd.Name(), flag.ContinueOnError)
+	fs.SetOutput(&stderr)
+	if flagged, ok := cmd.(interface{ Flags(flags *flag.FlagSet) }); ok {
+		flagged.Flags(fs)
+	}
+	if err := fs.Parse(rawArgs); err != nil {
+		return "", err
+	}
+	out.Args = fs.Args()
+
+	err := cmd.Run(t.Context(), out)
+	return stdout.String(), err
+}
+
+func TestMakeResourceGeneratesFormattedGoAndProtectsOverwrite(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+
+	out, err := runCommand(t, commands.MakeResourceCommand(), "--dir", dir, "--pkg", "catalog", "OrderItem")
+	if err != nil {
+		t.Fatalf("make:resource failed: %v", err)
+	}
+	if !strings.Contains(out, "OrderItemResource") {
+		t.Fatalf("unexpected output: %s", out)
+	}
+
+	target := filepath.Join(dir, "order_item.go")
+	body, err := os.ReadFile(target)
+	if err != nil {
+		t.Fatalf("read generated resource: %v", err)
+	}
+	src := string(body)
+	for _, want := range []string{
+		"package catalog",
+		"type OrderItem struct",
+		`return "order_items"`,
+		`Key:   "order-items"`,
+		`Title: "Order items"`,
+		"func OrderItemResource() flint.Registration",
+		"return resource.ErrForbidden",
+	} {
+		if !strings.Contains(src, want) {
+			t.Fatalf("generated resource missing %q:\n%s", want, src)
+		}
+	}
+
+	// Second call without --force must fail cleanly.
+	if _, err := runCommand(t, commands.MakeResourceCommand(), "--dir", dir, "--pkg", "catalog", "OrderItem"); err == nil {
+		t.Fatal("expected duplicate file error without --force")
+	}
+
+	// With --force and explicit --key / --table it overwrites cleanly.
+	if _, err := runCommand(
+		t, commands.MakeResourceCommand(),
+		"--dir", dir, "--pkg", "catalog", "--key", "line-items", "--table", "sales_items", "--force", "OrderItem",
+	); err != nil {
+		t.Fatalf("make:resource --force failed: %v", err)
+	}
+	updated, err := os.ReadFile(target)
+	if err != nil {
+		t.Fatalf("read overwritten resource: %v", err)
+	}
+	if !strings.Contains(string(updated), `Key:   "line-items"`) || !strings.Contains(string(updated), `return "sales_items"`) {
+		t.Fatalf("overwritten resource missing custom key/table:\n%s", updated)
+	}
+}
+
+func TestMakePageGeneratesGoAndReactOrVueScreens(t *testing.T) {
+	t.Parallel()
+
+	for _, client := range []string{commands.ClientReact, commands.ClientVue} {
+		t.Run(client, func(t *testing.T) {
+			t.Parallel()
+			goDir := filepath.Join(t.TempDir(), "pages")
+			uiDir := filepath.Join(t.TempDir(), "ui-pages")
+
+			_, err := runCommand(
+				t, commands.MakePageCommand(client),
+				"--dir", goDir, "--ui-dir", uiDir, "Reports/SalesOverview",
+			)
+			if err != nil {
+				t.Fatalf("make:page %s failed: %v", client, err)
+			}
+
+			goFile := filepath.Join(goDir, "sales_overview.go")
+			goBytes, err := os.ReadFile(goFile)
+			if err != nil {
+				t.Fatalf("read generated Go page: %v", err)
+			}
+			goSrc := string(goBytes)
+			for _, want := range []string{
+				"package pages",
+				"type SalesOverviewData struct",
+				"func SalesOverviewPage() flint.Module",
+				`ID:        "app.reports-sales-overview"`,
+				`Path:      "/reports/sales-overview"`,
+				`Component: "Reports/SalesOverview"`,
+			} {
+				if !strings.Contains(goSrc, want) {
+					t.Fatalf("generated Go page missing %q:\n%s", want, goSrc)
+				}
+			}
+
+			ext := ".tsx"
+			wantImport := "@assurrussa/flint-react"
+			if client == commands.ClientVue {
+				ext = ".vue"
+				wantImport = "@assurrussa/flint-vue"
+			}
+			uiFile := filepath.Join(uiDir, "Reports", "SalesOverview"+ext)
+			uiBytes, err := os.ReadFile(uiFile)
+			if err != nil {
+				t.Fatalf("read generated %s page: %v", client, err)
+			}
+			uiSrc := string(uiBytes)
+			for _, want := range []string{wantImport, "PageHeader", "Panel", "Alert", "Button", "useLocale", "SalesOverviewData"} {
+				if !strings.Contains(uiSrc, want) {
+					t.Fatalf("generated %s page missing %q:\n%s", client, want, uiSrc)
+				}
+			}
+		})
+	}
+}
+
+func TestMakeModuleGeneratesDecentralizedModule(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+
+	_, err := runCommand(t, commands.MakeModuleCommand(), "--dir", dir, "--pkg", "billing", "InvoiceAudit")
+	if err != nil {
+		t.Fatalf("make:module failed: %v", err)
+	}
+	body, err := os.ReadFile(filepath.Join(dir, "invoice_audit.go"))
+	if err != nil {
+		t.Fatalf("read generated module: %v", err)
+	}
+	src := string(body)
+	for _, want := range []string{
+		"package billing",
+		"func InvoiceAuditModule() flint.Module",
+		`const id = "app.invoice-audit"`,
+		`Permissions: []string{"app.invoice-audit.view"}`,
+		"Page:       flint.InfoPage",
+	} {
+		if !strings.Contains(src, want) {
+			t.Fatalf("generated module missing %q:\n%s", want, src)
+		}
+	}
+
+	if _, err := runCommand(
+		t, commands.MakeModuleCommand(), "--dir", dir, "--id", "flint.reserved", "Reserved",
+	); err == nil {
+		t.Fatal("expected reserved flint.* module ID error")
+	}
+}
+
+func TestMakeWidgetGeneratesGoAndClientComponents(t *testing.T) {
+	t.Parallel()
+
+	for _, client := range []string{commands.ClientReact, commands.ClientVue} {
+		t.Run(client, func(t *testing.T) {
+			t.Parallel()
+			goDir := filepath.Join(t.TempDir(), "widgets")
+			uiDir := filepath.Join(t.TempDir(), "ui-widgets")
+
+			_, err := runCommand(
+				t, commands.MakeWidgetCommand(client),
+				"--dir", goDir, "--ui-dir", uiDir, "RevenuePulse",
+			)
+			if err != nil {
+				t.Fatalf("make:widget %s failed: %v", client, err)
+			}
+
+			goBytes, err := os.ReadFile(filepath.Join(goDir, "revenue_pulse.go"))
+			if err != nil {
+				t.Fatalf("read generated Go widget: %v", err)
+			}
+			goSrc := string(goBytes)
+			for _, want := range []string{
+				"package widgets",
+				"type RevenuePulseData struct",
+				"dashboard.Custom[RevenuePulseData](",
+				`"revenue-pulse"`,
+				`"app.widget.revenue-pulse"`,
+			} {
+				if !strings.Contains(goSrc, want) {
+					t.Fatalf("generated Go widget missing %q:\n%s", want, goSrc)
+				}
+			}
+
+			ext := ".tsx"
+			if client == commands.ClientVue {
+				ext = ".vue"
+			}
+			uiBytes, err := os.ReadFile(filepath.Join(uiDir, "RevenuePulseWidget"+ext))
+			if err != nil {
+				t.Fatalf("read generated %s widget: %v", client, err)
+			}
+			if !strings.Contains(string(uiBytes), "CustomWidgetProps") {
+				t.Fatalf("generated %s widget missing CustomWidgetProps:\n%s", client, uiBytes)
+			}
+		})
+	}
+}
+
+func TestDoctorDetectsMissingManifestComponentsAndProductionHotFile(t *testing.T) {
+	t.Parallel()
+	hotFile := filepath.Join(t.TempDir(), "hot")
+	if err := os.WriteFile(hotFile, []byte("http://127.0.0.1:5173\n"), 0o600); err != nil {
+		t.Fatalf("write hot file: %v", err)
+	}
+
+	snapshot := commands.DoctorSnapshot{
+		Client:         commands.ClientReact,
+		Contract:       9,
+		BundleVersion:  "flint:react:test",
+		BasePath:       "/admin",
+		TablePrefix:    "flint_",
+		AppEnv:         "production",
+		ViteConfigured: true,
+		ViteHotFile:    hotFile,
+		Modules:        []string{"flint.dashboard"},
+		ManifestPages:  []string{"Flint/Dashboard"},
+		RequiredPages:  map[string]string{"Flint/Dashboard": "flint.dashboard", "Custom/Missing": "app.custom"},
+		RequiredSlots:  map[string]string{"app.missing-slot": "app.custom"},
+		Resources: []commands.DoctorResource{
+			{Key: "products", FieldCount: 3, CustomComponents: []string{"app.money"}},
+		},
+	}
+
+	raw, err := runCommand(t, commands.DoctorCommand(snapshot), "--json")
+	var exitErr *console.ExitError
+	if !errors.As(err, &exitErr) || exitErr.Code != 1 {
+		t.Fatalf("expected ExitError(1) on failing doctor report, got %v", err)
+	}
+
+	var report commands.DoctorReport
+	if decodeErr := json.Unmarshal([]byte(raw), &report); decodeErr != nil {
+		t.Fatalf("decode doctor JSON: %v\nraw:\n%s", decodeErr, raw)
+	}
+	if report.OK || report.Summary.Fail < 2 {
+		t.Fatalf("expected failing report with >=2 failures, got %+v", report.Summary)
+	}
+}

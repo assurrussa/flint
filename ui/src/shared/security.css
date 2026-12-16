@@ -1,3 +1,4 @@
+@layer flint.components {
 .flint-security-content .security-account {
   align-items: start;
   display: grid;
@@ -33,3 +34,4 @@
 .flint-security-content .security-action { justify-self: start; }
 .flint-security-content h2 { margin-block: 0 1rem; }
 .flint-settings .flint-security-content .security-account { grid-template-columns: minmax(0, 1fr); }
+}

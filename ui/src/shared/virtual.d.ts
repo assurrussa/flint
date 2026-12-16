@@ -4,7 +4,7 @@ declare module 'virtual:flint-fields' {
 }
 
 declare module 'virtual:flint-pages' {
-  const pages: Record<string, unknown>
+  const pages: Record<string, () => Promise<unknown>>
   export const automaticPages: readonly string[]
   export default pages
 }

@@ -1,3 +1,4 @@
+@layer flint.components {
 .auth-page {
   min-height: 100svh;
   display: grid;
@@ -66,4 +67,5 @@
 .auth-card .security-actions { display: grid; gap: .5rem; }
 @media (pointer: coarse) {
   .auth-utilities :is(summary, .flint-icon-button, .flint-header-menu a) { min-inline-size: 44px; min-block-size: 44px; }
+}
 }

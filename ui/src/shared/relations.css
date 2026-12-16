@@ -1,3 +1,4 @@
+@layer flint.components {
 .flint-relation:not([hidden]), .flint-relation-picker .flint-edit {
   display: grid;
   gap: var(--flint-form-gap);
@@ -33,4 +34,5 @@
 @media (max-width: 42rem) {
   .flint-relation-toolbar .flint-button { flex: 1 1 auto; }
   .flint-relation-search { flex-basis: 100%; }
+}
 }

@@ -1,3 +1,4 @@
+@layer flint.components {
 .flint-inbox > summary {
   list-style: none;
   position: relative;
@@ -115,4 +116,5 @@
 }
 @media (pointer: coarse) {
   .flint-inbox-action, .flint-inbox-filters button { min-block-size: 44px; }
+}
 }

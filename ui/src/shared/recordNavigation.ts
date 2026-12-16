@@ -1,6 +1,6 @@
 import type { Localized, NavigationLink, ShellProps } from './contracts.ts'
 import { notify } from './feedback.ts'
-import { localized, type Language, type Parameters } from './locale.ts'
+import { localized, translate, type Language, type Parameters } from './locale.ts'
 import { refreshNavigationBadges } from './navigationBadges.ts'
 import { filterLinks } from './search.ts'
 import { readWorkspace, saveWorkspace } from './workspace.ts'
@@ -84,7 +84,7 @@ export function searchOptions(props: ShellProps, language: Language, query: stri
   const pages = filterLinks(props.searchItems ?? [], language, query).map(item => ({ ...item, heading: '', detail: item.url }))
   const results = records.map((item, index) => {
     const group = localized(language, item.group, item.groups)
-    const heading = query.trim() ? group : language === 'ru' ? 'Недавние записи' : 'Recent records'
+    const heading = query.trim() ? group : translate(language, 'Recent records')
     const first = !index || (query.trim() && item.group !== records[index - 1].group)
     return { ...item, heading: first ? heading : '', detail: group }
   })

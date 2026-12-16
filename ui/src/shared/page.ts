@@ -13,6 +13,7 @@ const shellFields: Record<keyof ShellProps, true> = {
   navigation: true, navigationGroups: true, navigationBadges: true, searchItems: true,
   breadcrumbs: true, homeUrl: true, appearance: true, rolePreviewUrl: true, dashboardUrl: true,
   layoutNotice: true, profile: true, brand: true, locale: true, localeRevision: true,
+  locales: true, localeMessages: true,
   feedbackMessages: true, localeUrl: true, themeUrl: true, activeUrl: true, flintVersion: true,
   flintDevelopment: true, slots: true, slotProps: true, settingsItems: true,
   settingsFormActions: true, settingsSection: true,
