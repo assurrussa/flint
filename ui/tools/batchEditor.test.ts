@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import type { BatchEditDescriptor } from '../src/shared/contracts.ts'
-import { batchFillScope, createBatchEditor, type BatchEditorRequestFn } from '../src/shared/batchEditor.ts'
+import { batchFillScope, batchRowsUnavailable, createBatchEditor, type BatchEditorRequestFn } from '../src/shared/batchEditor.ts'
 
 function sampleDescriptor(): BatchEditDescriptor {
   return {
@@ -101,6 +101,170 @@ test('empty fills touch nothing, omitted scope fills only currently editable row
   editor.dispose()
 })
 
+const pricePreview = {
+  response: { status: 200, ok: true },
+  data: {
+    rows: [{ id: '7', revision: '3', changes: { price: { from: '11000', to: '12600' } } }],
+    confirmation: 'token',
+  },
+}
+
+test('malformed batch preview rows and changes cannot open a confirmation', async () => {
+  const row = pricePreview.data.rows[0]
+  for (const invalid of [
+    null, { id: '7' }, { ...row, id: '10' }, { ...row, revision: '4' },
+    ...[null, [], {}, { price: null }, { price: [] }, { price: { from: '11000' } },
+      { price: { to: '12600' } }, { hidden: row.changes.price }].map(changes => ({ ...row, changes })),
+  ]) {
+    const editor = createBatchEditor(sampleDescriptor(), {
+      notifyOnOutcome: false,
+      request: async () => ({ ...pricePreview, data: { rows: [invalid], confirmation: 'token' } }),
+    })
+    editor.setCell('7', 'price', '12600')
+    assert.equal(await editor.requestPreview(), false)
+    assert.equal(editor.getState().write.phase, 'error')
+    assert.equal(editor.getState().write.confirmation, undefined)
+    assert.equal(editor.getState().preview, null)
+    assert.equal(editor.getState().frozen, false)
+    assert.equal(await editor.applyPreview(), false)
+    editor.dispose()
+  }
+})
+
+test('losing visibility closes the preview and ignores late results without losing the draft', async () => {
+  for (const pending of [true, false]) {
+    const response = Promise.withResolvers<void>()
+    const editor = createBatchEditor(sampleDescriptor(), {
+      notifyOnOutcome: false,
+      request: async () => { await response.promise; return pricePreview },
+    })
+    editor.setCell('7', 'price', '12600')
+    const preview = editor.requestPreview()
+    if (!pending) {
+      response.resolve()
+      assert.equal(await preview, true)
+      assert.equal(editor.getState().write.confirmation, 'token')
+    }
+    assert.equal(batchRowsUnavailable(editor.getState(), ['7']), false)
+    assert.equal(batchRowsUnavailable(editor.getState(), ['9']), true)
+    editor.closePreview()
+    response.resolve()
+    assert.equal(await preview, !pending)
+    assert.equal(batchRowsUnavailable(editor.getState(), ['7']), false)
+    assert.equal(editor.getState().preview, null)
+    assert.equal(editor.getState().write.confirmation, undefined)
+    assert.equal(editor.cellValue('7', 'price'), '12600')
+    assert.equal(await editor.applyPreview(), false)
+    assert.equal(await editor.requestPreview(), true)
+    editor.dispose()
+  }
+})
+
+test('a failed read-only preview leaves edits unlocked and does not retry automatically', async () => {
+  for (const failure of ['network', 'server', 'malformed']) {
+    let attempts = 0
+    const editor = createBatchEditor(sampleDescriptor(), {
+      notifyOnOutcome: false,
+      request: async () => {
+        if (++attempts > 1) return pricePreview
+        if (failure === 'network') throw new Error('offline')
+        if (failure === 'server') return { response: { status: 503, ok: false } }
+        return { response: { status: 200, ok: true }, data: {} }
+      },
+    })
+    editor.setCell('7', 'price', '12300')
+    assert.equal(await editor.requestPreview(), false)
+    assert.equal(attempts, 1)
+    assert.equal(editor.getState().write.phase, 'error')
+    assert.equal(editor.getState().write.message, 'Could not update the preview.')
+    assert.equal(editor.getState().frozen, false)
+    assert.equal(editor.cellValue('7', 'price'), '12300')
+    editor.setCell('7', 'price', '12600')
+    assert.equal(editor.getState().write.message, '')
+    assert.equal(await editor.requestPreview(), true)
+    assert.equal(attempts, 2)
+    assert.equal(editor.getState().write.confirmation, 'token')
+    editor.closePreview()
+    editor.discardAll()
+    assert.equal(editor.getState().hasDraft, false)
+    editor.dispose()
+  }
+})
+
+test('missing descriptors, rows or columns retain the entire draft and invalidate confirmation', async () => {
+  const descriptor = sampleDescriptor()
+  for (const incomplete of [
+    undefined, null,
+    { ...descriptor, rows: { '9': descriptor.rows['9'] } },
+    { ...descriptor, columns: descriptor.columns.slice(1) },
+  ]) {
+    let attempts = 0
+    const editor = createBatchEditor(descriptor, {
+      notifyOnOutcome: false,
+      request: async () => { attempts++; return pricePreview },
+    })
+    editor.setCell('7', 'price', '12600')
+    editor.setCell('9', 'active', false)
+    const records = editor.buildRecords()
+    assert.equal(batchRowsUnavailable(editor.getState(), ['9']), true)
+    assert.equal(await editor.requestPreview(), true)
+    editor.sync(incomplete)
+    assert.equal(editor.getState().unavailable, true)
+    assert.equal(editor.getState().dirtyCellCount, 2)
+    assert.equal(editor.getState().preview, null)
+    assert.equal(editor.getState().write.confirmation, undefined)
+    assert.deepEqual(editor.buildRecords(), [])
+    assert.equal(await editor.applyPreview(), false)
+    assert.equal(await editor.requestPreview(), false)
+    assert.equal(attempts, 1)
+    const fresh = sampleDescriptor()
+    fresh.rows['7'].revision = '4'
+    editor.sync(fresh)
+    assert.equal(batchRowsUnavailable(editor.getState(), ['7', '9']), false)
+    assert.deepEqual(editor.buildRecords(), records)
+    assert.equal(await editor.applyPreview(), false)
+    assert.equal(await editor.requestPreview(), true)
+    editor.sync(incomplete)
+    editor.discardAll()
+    assert.equal(editor.getState().unavailable, false)
+    assert.equal(editor.getState().hasDraft, false)
+    editor.dispose()
+  }
+})
+
+test('losing rows cancels a pending preview but leaves an in-flight apply protected', async () => {
+  for (const applying of [false, true]) {
+    const descriptor = sampleDescriptor()
+    const pending = Promise.withResolvers<void>()
+    const editor = createBatchEditor(descriptor, {
+      notifyOnOutcome: false,
+      request: async url => {
+        const write = url.endsWith('/apply')
+        if (write === applying) await pending.promise
+        return write ? { response: { status: 503, ok: false } } : pricePreview
+      },
+    })
+    editor.setCell('7', 'price', '12600')
+    if (applying) await editor.requestPreview()
+    const operation = applying ? editor.applyPreview() : editor.requestPreview()
+    editor.sync(null)
+    assert.equal(editor.getState().write.busy, applying)
+    pending.resolve()
+    assert.equal(await operation, false)
+    assert.equal(editor.getState().preview, null)
+    assert.equal(editor.getState().write.confirmation, undefined)
+    if (applying) {
+      editor.sync(descriptor)
+      assert.equal(editor.getState().write.phase, 'unknown')
+      assert.equal(editor.getState().frozen, true)
+    }
+    editor.sync(sampleDescriptor())
+    assert.equal(editor.getState().write.phase, 'dirty')
+    assert.equal(editor.cellValue('7', 'price'), '12600')
+    editor.dispose()
+  }
+})
+
 test('batch editor handles 409 conflict resolution, 422 cell errors, and 5xx unknown without auto-retry', async () => {
   let mode: '422' | '409' | '500' = '422'
   let applyAttempts = 0
@@ -119,7 +283,7 @@ test('batch editor handles 409 conflict resolution, 422 cell errors, and 5xx unk
       return {
         response: { status: 200, ok: true },
         data: {
-          rows: [{ id: '9', revision: '5', changes: { price: { from: '12000', to: '14300' } } }],
+          rows: [{ id: '9', revision: mode === '409' ? '5' : '6', changes: { price: { from: '12000', to: '14300' } } }],
           confirmation: 'tok-conflict',
         },
       }
@@ -211,7 +375,7 @@ test('an unknown apply waits for a fresh descriptor of the same target, includin
     const editor = createBatchEditor(descriptor, {
       onRefresh, notifyOnOutcome: false,
       request: async url => url.endsWith('/preview')
-        ? { response: { status: 200, ok: true }, data: { rows: [{ id: '7' }], confirmation: 'token' } }
+        ? pricePreview
         : { response: { status: 503, ok: false } },
     })
     editor.setCell('7', 'price', '12600')

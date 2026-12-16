@@ -50,3 +50,10 @@ unchanged.
 ```sh
 FLINT_TEST_ACTION_SCREENSHOTS=1 make test-browser-action-forms
 ```
+
+## Incomplete batch refresh
+
+Set `FLINT_TEST_BATCH_SCREENSHOTS` to an absolute output directory and
+run `make test-browser-batch-edit-matrix`. The SQLite run captures the
+draft warning for both clients when a refresh omits the editor descriptor.
+Regular checks leave the screenshots unchanged.

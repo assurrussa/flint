@@ -144,6 +144,8 @@ export interface WriteRunOptions<TData extends WritePayload, TConflict> {
   ids?: Iterable<string>
   /** Return false when a 2xx response lacks required commit confirmation (becomes unknown). */
   verify?: (data: TData) => boolean
+  /** A read-only preview may fail locally without requiring a refresh before retrying. */
+  previewError?: string
   extractConflict?: (data: TData) => TConflict | undefined
   notifySuccess?: boolean
   onSuccess?: (data: TData, staleEdit: boolean) => void
@@ -336,9 +338,14 @@ export function createWriteState<TConflict = unknown>(options: WriteStateOptions
     const staleEdit = state.editEpoch !== submittedEdit
     const shouldNotify = options.notifyOnOutcome !== false
     const details: FailureDetails = { requestId: classified.data.requestId, diagnostic: classified.data.diagnostic }
+    const invalid = classified.kind === 'ok' && runOptions.verify && !runOptions.verify(classified.data)
+    if (mode === 'previewing' && runOptions.previewError && (classified.kind === 'unknown' || invalid)) {
+      setState({ phase: 'error', confirmation: undefined, message: runOptions.previewError })
+      return { kind: 'error', status: classified.status, data: classified.data }
+    }
 
     if (classified.kind === 'ok') {
-      if (runOptions.verify && !runOptions.verify(classified.data)) {
+      if (invalid) {
         const fallback = 'The result could not be confirmed. Check the record before retrying.'
         const notice = readNotification(classified.data.notification) ?? feedbackMessage(fallback)
         setState({

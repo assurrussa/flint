@@ -62,6 +62,62 @@ function mock(t: TestContext, ...responses: (Response | Promise<Response>)[]) {
 const saved = (key: string, sectionState: SectionState) => Response.json({ key, changed: true, sectionState })
 const conflict = (sectionState: SectionState) => Response.json({ code: 'section_changed', sectionState }, { status: 409 })
 
+function liveEditor() {
+  const props = form()
+  for (const field of props.resource.fields) field.precognitive = true
+  const editor = createEditor(props, () => {})
+  editor.set('city', 'Rome')
+  editor.set('account', 'Bob')
+  return editor
+}
+
+test('a live hint cannot clear a section rejection or interrupt validation of a different draft', async t => {
+  const city = Promise.withResolvers<Response>()
+  const account = Promise.withResolvers<Response>()
+  const { requests } = mock(t, city.promise, account.promise,
+    Response.json({ errors: { city: 'Unavailable for this order' } }, { status: 422 }))
+  const editor = liveEditor()
+  const first = editor.validateField('city')
+  const other = editor.validateField('account')
+  const saving = editor.saveSection('shipping')
+  await saving
+  city.resolve(new Response(null, { status: 204, headers: { 'Precognition-Success': 'true' } }))
+  account.resolve(Response.json({ errors: { value: ['Unknown account'] } }, { status: 422 }))
+  await Promise.all([first, other])
+  assert.deepEqual(editor.getState().errors, { city: 'Unavailable for this order', account: 'Unknown account' })
+  assert.equal(requests.length, 3)
+  assert.equal(requests[0].signal?.aborted, true)
+  assert.equal(requests[1].signal?.aborted, false)
+})
+
+test('live validation skips the section being saved and unresolved conflicts', async t => {
+  const reply = Promise.withResolvers<Response>()
+  const { requests } = mock(t, reply.promise)
+  const editor = liveEditor()
+  const saving = editor.saveSection('shipping')
+  await editor.validateField('city')
+  reply.resolve(conflict(baseline('2', 'London')))
+  await saving
+  await editor.validateField('city')
+  assert.equal(requests.length, 1)
+})
+
+test('adopting a conflicting sibling discards its pending live error', async t => {
+  const late = Promise.withResolvers<Response>()
+  const { requests } = mock(t, late.promise, saved('shipping', baseline('2', 'Rome', 'Carol')))
+  const editor = liveEditor()
+  const checking = editor.validateField('account')
+  await editor.saveSection('shipping')
+  assert.ok(editor.getState().section?.conflicts.has('billing'))
+  editor.resolveSection('billing', false)
+  late.resolve(Response.json({ errors: { value: ['Invalid Bob'] } }, { status: 422 }))
+  await checking
+  assert.equal(editor.getState().values.account, 'Carol')
+  assert.deepEqual(editor.getState().errors, {})
+  assert.equal(requests.length, 2)
+  assert.equal(requests[0].signal?.aborted, true)
+})
+
 test('a partial save preserves adjacent errors, selected files and drafts, then releases the navigation guard', async t => {
   const { window, requests } = mock(t,
     Response.json({ errors: { account: 'Invalid' }, code: 'check_fields' }, { status: 422 }),
