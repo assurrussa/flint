@@ -1,6 +1,11 @@
 export { mountFlint } from './mount.ts'
 export { default as HtmlEditor } from './HtmlEditor.vue'
 export { default as ChoicePicker } from './ChoicePicker.vue'
+export { default as TreePicker } from './TreePicker.vue'
+export {
+  buildVisibleTreeRows, createTreePicker, selectedTreeIds,
+  type TreeNode, type TreePage, type TreePickerController, type TreePickerProps, type TreePickerState, type TreeSource, type VisibleTreeRow,
+} from '../shared/treePicker.ts'
 export { default as RecordActionButton } from './RecordActionButton.vue'
 export { default as BatchEditor } from './BatchEditor.vue'
 export {

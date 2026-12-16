@@ -37,8 +37,8 @@ try {
     const fieldProps = client === 'react' ? 'ReactFieldProps' : 'VueFieldProps'
     const types = "export type { Field, FieldValue, SettingsSection, SettingItem, SettingComponentProps, ShellProps, SlotProps, " + fieldProps + " } from './shared/contracts.ts'\n"
     const clientPropTypes = client === 'react'
-      ? 'AlertProps, AlertTone, BadgeProps, BadgeTone, BatchEditorProps, ButtonProps, DialogSurfaceProps, FileUploadProps, FormFieldProps, PageHeaderProps, PanelProps, RichTextEditorProps, SectionEditorProps, TabsProps, '
-      : ''
+      ? 'AlertProps, AlertTone, BadgeProps, BadgeTone, BatchEditorProps, ButtonProps, DialogSurfaceProps, FileUploadProps, FormFieldProps, PageHeaderProps, PanelProps, RichTextEditorProps, SectionEditorProps, TabsProps, TreePickerProps, '
+      : 'TreePickerProps, '
     await writeFile(join(stage, 'index.d.ts'), types +
       "export type { RecordDetailProps } from './shared/recordDetail.ts'\n" +
       "export type { PageProps } from './shared/page.ts'\n" +
@@ -55,7 +55,8 @@ try {
       "export type { ClassifiedWriteOutcome, FocusTarget, PendingWrite, WriteEngine, WritePayload, WritePhase, WriteReply, WriteRunOptions, WriteState, WriteStateOptions } from './shared/writeState.ts'\n" +
       "export type { StandaloneSectionOptions, StandaloneSectionState } from './shared/sectionEditor.ts'\n" +
       "export type { Language, LocaleSpec } from './shared/locale.ts'\n" +
-      `export { Alert, Badge, BatchEditor, Button, ChoicePicker, Drawer, FileUpload, FormField, HtmlEditor, Icon, Modal, PageHeader, Panel, RecordActionButton, RichTextEditor, SectionEditor, Shell, Tabs, batchEditRowLabel, beginProgress, claimPendingWrite, classifyWriteReply, confirmAction, createBatchEditor, createSectionEditorState, createWriteState, defaultLocales, focusFirstInvalid, formatBatchValue, hasOverlappingWrite, mountFlint, normalizeLocaleTag, notify, panelRequest, pendingWritesSnapshot, refreshNavigationBadges, refreshNotificationCenter, registerMessages, restoreFocus, subscribePendingWrites, useLocale, usePanelRequest, useSectionEditor, useWriteState } from '${entry}'\n` +
+      "export type { TreeNode, TreePage, TreePickerController, TreePickerState, TreeSource, VisibleTreeRow } from './shared/treePicker.ts'\n" +
+      `export { Alert, Badge, BatchEditor, Button, ChoicePicker, Drawer, FileUpload, FormField, HtmlEditor, Icon, Modal, PageHeader, Panel, RecordActionButton, RichTextEditor, SectionEditor, Shell, Tabs, TreePicker, batchEditRowLabel, beginProgress, buildVisibleTreeRows, claimPendingWrite, classifyWriteReply, confirmAction, createBatchEditor, createSectionEditorState, createTreePicker, createWriteState, defaultLocales, focusFirstInvalid, formatBatchValue, hasOverlappingWrite, mountFlint, normalizeLocaleTag, notify, panelRequest, pendingWritesSnapshot, refreshNavigationBadges, refreshNotificationCenter, registerMessages, restoreFocus, selectedTreeIds, subscribePendingWrites, useLocale, usePanelRequest, useSectionEditor, useWriteState } from '${entry}'\n` +
       `export type { ${clientPropTypes}PanelRequestResult, SectionFieldSpec, TabItem } from '${entry}'\n` +
       `export type { ChoicePickerProps, ChoiceSource, ChoiceValue, FieldChoice } from '${entry}'\n` +
       `export type { ConfirmationRequest, FeedbackOptions, FlintMountOptions, Notification } from '${entry}'\n`)

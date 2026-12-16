@@ -1,0 +1,1 @@
+export{n as SecurityPage}from"./access-security-BSc5ixi4.js";

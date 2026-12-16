@@ -1,0 +1,1 @@
+export{t as MCPProposalsPage}from"./mcp-DdXF_uk0.js";

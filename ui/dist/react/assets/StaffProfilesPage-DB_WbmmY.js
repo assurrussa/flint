@@ -1,0 +1,1 @@
+export{t as StaffProfilesPage}from"./access-security-BSc5ixi4.js";

@@ -555,6 +555,13 @@ func putChoices(props inertia.Props, record resource.Record, formURL string) {
 		}
 		props["choiceSearchUrls"] = urls
 	}
+	if len(record.TreeFields) != 0 && props["submitUrl"] != nil {
+		urls := make(map[string]string, len(record.TreeFields))
+		for _, key := range record.TreeFields {
+			urls[key] = formURL + "/tree?" + url.Values{"field": {key}}.Encode()
+		}
+		props["treeChoiceUrls"] = urls
+	}
 	if len(record.Choices) != 0 {
 		props["choices"] = record.Choices
 	}

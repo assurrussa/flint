@@ -23,6 +23,7 @@ const expectedExports = [
   'SectionEditor',
   'Shell',
   'Tabs',
+  'TreePicker',
   'useLocale',
   'usePanelRequest',
   'useSectionEditor',
