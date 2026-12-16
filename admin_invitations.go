@@ -143,7 +143,7 @@ func (i *invitationPanel) module(installed []Module) Module {
 func invitationAdmin(r *web.Request) error {
 	ctx := r.Context()
 	decision, ok := accesscheck.From(ctx).(accessDecision)
-	if !ok || !accesscheck.AllowsMutation(ctx) || decision.principal.Namespace != panel.AdminNamespace {
+	if !ok || !accesscheck.AllowsMutation(ctx) || decision.Principal().Namespace != panel.AdminNamespace {
 		return resource.ErrForbidden
 	}
 	return nil
@@ -190,19 +190,7 @@ func (i *invitationPanel) recoverOne(r *web.Request) *web.Response {
 }
 
 func invitationOwner(r *web.Request) error {
-	ctx := r.Context()
-	decision, ok := accesscheck.From(ctx).(accessDecision)
-	if !ok || !accesscheck.AllowsMutation(ctx) || decision.principal.Namespace != panel.AdminNamespace {
-		return resource.ErrForbidden
-	}
-	owner, err := decision.view.Superuser()
-	if err != nil {
-		return err
-	}
-	if !owner {
-		return resource.ErrForbidden
-	}
-	return nil
+	return accesscheck.IndependentOwner(r.Context())
 }
 
 func (i *invitationPanel) redirectResend(_ *web.Request) *web.Response {

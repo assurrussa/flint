@@ -150,7 +150,7 @@ func (p *Panel) publishAdminOwnerChange(ctx context.Context, prefix string, gene
 		return
 	}
 	if runtime := p.accessRuntime(); runtime != nil {
-		if err := runtime.cache.PublishChange(ctx, generation); err != nil {
+		if err := runtime.PublishChange(ctx, generation); err != nil {
 			slog.WarnContext(ctx, "Flint owner change committed. The access catalog will refresh on schedule.")
 		}
 		return

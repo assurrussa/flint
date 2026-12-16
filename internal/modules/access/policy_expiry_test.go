@@ -1,5 +1,5 @@
 //nolint:testpackage // Exercise the expiry window within a pinned policy view.
-package flint
+package access
 
 import (
 	"context"
@@ -7,6 +7,8 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"go.laravel.com/auth"
 
 	"github.com/assurrussa/flint/internal/rbac"
 	"github.com/assurrussa/flint/internal/rbaccache"
@@ -28,14 +30,14 @@ func TestSnapshotBasedAdmissionCannotFinishAfterExpiry(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		view := freshPolicyView(t)
-		panel := New(Config{}, Access(AccessConfig{Headless: true, Policies: &AccessPolicies{
+		service := &Service{Config: &Config{Headless: true, Policies: &Policies{
 			Admission: func(_ context.Context, _ AdmissionRequest, snapshot SnapshotView) (AdmissionDecision, error) {
 				member, err := snapshot.Member()
 				time.Sleep(time.Second)
 				return AdmissionDecision{Allowed: member}, err
 			},
-		}}))
-		if _, err := panel.authorizeAdmission(t.Context(), view, nil); !errors.Is(err, ErrAccessUnavailable) {
+		}}}
+		if _, err := service.authorizeAdmission(t.Context(), view, nil); !errors.Is(err, ErrAccessUnavailable) {
 			t.Fatalf("snapshot-based admission after expiry: got %v, want ErrAccessUnavailable", err)
 		}
 	})
@@ -45,23 +47,23 @@ func TestSnapshotBasedGrantCannotFinishAfterExpiry(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		view := freshPolicyView(t)
-		decision := accessDecision{view: view, principal: view.principal}
-		policy := func(_ context.Context, _ AccessRequest, snapshot SnapshotView) (AccessDecision, error) {
+		decision := Decision{view: view, principal: view.principal}
+		policy := func(_ context.Context, _ Request, snapshot SnapshotView) (PolicyDecision, error) {
 			member, err := snapshot.Member()
 			if err != nil || !member {
-				return AccessDecision{}, err
+				return PolicyDecision{}, err
 			}
 			time.Sleep(time.Second)
-			return AccessDecision{Mode: AccessAll}, nil
+			return PolicyDecision{Mode: All}, nil
 		}
-		_, _, err := decision.customGrant(t.Context(), policy, AccessRequest{Permission: "orders.view"})
+		_, _, err := decision.customGrant(t.Context(), policy, Request{Permission: "orders.view"})
 		if !errors.Is(err, ErrAccessUnavailable) {
 			t.Fatalf("snapshot-based grant after expiry: got %v, want ErrAccessUnavailable", err)
 		}
-		autonomous := func(context.Context, AccessRequest, SnapshotView) (AccessDecision, error) {
-			return AccessDecision{Mode: AccessAll}, nil
+		autonomous := func(context.Context, Request, SnapshotView) (PolicyDecision, error) {
+			return PolicyDecision{Mode: All}, nil
 		}
-		grants, _, err := decision.customGrant(t.Context(), autonomous, AccessRequest{Permission: "orders.view"})
+		grants, _, err := decision.customGrant(t.Context(), autonomous, Request{Permission: "orders.view"})
 		if err != nil || len(grants) != 1 || !grants[0].Global() {
 			t.Fatalf("autonomous grant with expired snapshot: got %v, %v; want a global grant", grants, err)
 		}
@@ -78,7 +80,7 @@ func TestPolicyDenialRequiresFreshSnapshotEvidence(t *testing.T) {
 	}{
 		{name: "snapshot denied", useSnapshot: true, wantErr: ErrAccessUnavailable},
 		{name: "snapshot denied with error", useSnapshot: true, policyErr: resource.ErrForbidden, wantErr: ErrAccessUnavailable},
-		{name: "snapshot unauthenticated", useSnapshot: true, policyErr: ErrUnauthenticated, wantErr: ErrAccessUnavailable},
+		{name: "snapshot unauthenticated", useSnapshot: true, policyErr: auth.ErrUnauthenticated, wantErr: ErrAccessUnavailable},
 		{name: "autonomous denied", wantErr: resource.ErrForbidden},
 		{name: "autonomous denied with error", policyErr: resource.ErrForbidden, wantErr: resource.ErrForbidden},
 	} {
@@ -99,20 +101,20 @@ func TestPolicyDenialRequiresFreshSnapshotEvidence(t *testing.T) {
 					time.Sleep(time.Second)
 					return tc.policyErr
 				}
-				panel := New(Config{}, Access(AccessConfig{Headless: true, Policies: &AccessPolicies{
+				service := &Service{Config: &Config{Headless: true, Policies: &Policies{
 					Admission: func(_ context.Context, _ AdmissionRequest, snapshot SnapshotView) (AdmissionDecision, error) {
 						return AdmissionDecision{}, deny(snapshot)
 					},
-				}}))
-				if _, err := panel.authorizeAdmission(t.Context(), view, nil); !matches(err) {
+				}}}
+				if _, err := service.authorizeAdmission(t.Context(), view, nil); !matches(err) {
 					t.Errorf("admission denial: got %v, want %v", err, tc.wantErr)
 				}
 
 				view = freshPolicyView(t)
-				decision := accessDecision{
+				decision := Decision{
 					view: view, principal: view.principal,
-					policies: &AccessPolicies{Default: func(_ context.Context, _ AccessRequest, snapshot SnapshotView) (AccessDecision, error) {
-						return AccessDecision{}, deny(snapshot)
+					policies: &Policies{Default: func(_ context.Context, _ Request, snapshot SnapshotView) (PolicyDecision, error) {
+						return PolicyDecision{}, deny(snapshot)
 					}},
 				}
 				if err := decision.Check(t.Context(), "orders.view"); !matches(err) {
@@ -128,12 +130,12 @@ func TestDelegatedGrantCannotFinishAfterMembershipExpires(t *testing.T) {
 	const permission = "orders.view"
 	for _, operation := range []struct {
 		name string
-		call func(context.Context, accessDecision) error
+		call func(context.Context, Decision) error
 	}{
-		{name: "check", call: func(ctx context.Context, decision accessDecision) error {
+		{name: "check", call: func(ctx context.Context, decision Decision) error {
 			return decision.Check(ctx, permission)
 		}},
-		{name: "query", call: func(ctx context.Context, decision accessDecision) error {
+		{name: "query", call: func(ctx context.Context, decision Decision) error {
 			_, err := decision.Grants(ctx, permission)
 			return err
 		}},
@@ -142,7 +144,7 @@ func TestDelegatedGrantCannotFinishAfterMembershipExpires(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
 				view := freshPolicyView(t)
-				decision := accessDecision{view: view, principal: view.principal, delegated: map[string]AccessPolicy{
+				decision := Decision{view: view, principal: view.principal, delegated: map[string]Policy{
 					permission: func(context.Context, Principal) ([]ScopeRef, error) {
 						time.Sleep(time.Second)
 						return []ScopeRef{{}}, nil
@@ -161,7 +163,7 @@ func TestDelegatedDenialCannotFinishAfterMembershipExpires(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		const permission = "orders.view"
 		view := freshPolicyView(t)
-		decision := accessDecision{view: view, principal: view.principal, delegated: map[string]AccessPolicy{
+		decision := Decision{view: view, principal: view.principal, delegated: map[string]Policy{
 			permission: func(context.Context, Principal) ([]ScopeRef, error) {
 				time.Sleep(time.Second)
 				return nil, ErrAccessDenied
@@ -173,10 +175,10 @@ func TestDelegatedDenialCannotFinishAfterMembershipExpires(t *testing.T) {
 	})
 }
 
-type policyExpirySource AccessSnapshot
+type policyExpirySource Snapshot
 
-func (s policyExpirySource) Load(context.Context) (AccessSnapshot, error) {
-	return AccessSnapshot(s), nil
+func (s policyExpirySource) Load(context.Context) (Snapshot, error) {
+	return Snapshot(s), nil
 }
 
 func TestBusinessGrantPreservesAdmissionFreshness(t *testing.T) {
@@ -191,15 +193,15 @@ func TestBusinessGrantPreservesAdmissionFreshness(t *testing.T) {
 	cases := []struct {
 		name      string
 		admission func(context.Context, AdmissionRequest, SnapshotView) (AdmissionDecision, error)
-		intent    AccessIntent
+		intent    Intent
 		wantErr   error
 	}{
-		{name: "default membership protects direct checks", intent: AccessCheck, wantErr: ErrAccessUnavailable},
+		{name: "default membership protects direct checks", intent: Check, wantErr: ErrAccessUnavailable},
 		{
 			name: "typed membership protects list scopes", admission: typedMember,
-			intent: AccessQueryGrants, wantErr: ErrAccessUnavailable,
+			intent: QueryGrants, wantErr: ErrAccessUnavailable,
 		},
-		{name: "fully autonomous policy", admission: autonomousAdmission, intent: AccessQueryGrants},
+		{name: "fully autonomous policy", admission: autonomousAdmission, intent: QueryGrants},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -207,13 +209,13 @@ func TestBusinessGrantPreservesAdmissionFreshness(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				principal := Principal{Namespace: "staff", Subject: "operator"}
 				const permission = "orders.view"
-				panel := New(Config{}, Access(AccessConfig{Headless: true, Policies: &AccessPolicies{
+				service := &Service{Config: &Config{Headless: true, Policies: &Policies{
 					Admission: tc.admission,
-					Default: func(context.Context, AccessRequest, SnapshotView) (AccessDecision, error) {
+					Default: func(context.Context, Request, SnapshotView) (PolicyDecision, error) {
 						time.Sleep(time.Second)
-						return AccessDecision{Mode: AccessAll}, nil
+						return PolicyDecision{Mode: All}, nil
 					},
-				}}))
+				}}}
 				cache, err := rbaccache.Start(t.Context(), policyExpirySource{
 					Generation: 2, Members: []Principal{principal},
 				}, rbaccache.Options{RefreshInterval: time.Hour, MaxAge: time.Second})
@@ -224,18 +226,18 @@ func TestBusinessGrantPreservesAdmissionFreshness(t *testing.T) {
 				if err := cache.WaitReady(t.Context()); err != nil {
 					t.Fatal(err)
 				}
-				operations := &panelOperations{}
-				operations.access.Store(&accessRuntime{cache: cache, lifetime: t.Context().Done()})
-				panel.operations.Store(operations)
+				operations := &State{}
+				operations.access.Store(&Runtime{cache: cache, lifetime: t.Context().Done()})
+				service.State = operations
 
-				decision, err := panel.accessFor(t.Context(), principal, nil)
+				decision, err := service.AccessFor(t.Context(), principal, nil)
 				if err != nil {
 					t.Fatal(err)
 				}
 				switch tc.intent {
-				case AccessCheck:
+				case Check:
 					err = decision.Check(t.Context(), permission)
-				case AccessQueryGrants:
+				case QueryGrants:
 					_, err = decision.Grants(t.Context(), permission)
 				}
 				if !errors.Is(err, tc.wantErr) {
@@ -249,13 +251,13 @@ func TestBusinessGrantPreservesAdmissionFreshness(t *testing.T) {
 func freshPolicyView(t *testing.T) SnapshotView {
 	t.Helper()
 	principal := Principal{Namespace: "staff", Subject: "operator"}
-	index, err := rbac.NewIndex(AccessSnapshot{Generation: 2, Members: []Principal{principal}})
+	index, err := rbac.NewIndex(Snapshot{Generation: 2, Members: []Principal{principal}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	now := time.Now()
 	return SnapshotView{
 		index: index, principal: principal, available: true,
-		observation: AccessObservation{Generation: index.Generation(), ObservedAt: now, ValidUntil: now.Add(time.Second)},
+		observation: Observation{Generation: index.Generation(), ObservedAt: now, ValidUntil: now.Add(time.Second)},
 	}
 }

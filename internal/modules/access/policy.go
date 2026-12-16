@@ -1,4 +1,4 @@
-package flint
+package access
 
 import (
 	"context"
@@ -12,23 +12,23 @@ import (
 	"github.com/assurrussa/flint/resource"
 )
 
-// AccessPolicies opts in to independent panel admission and business policies.
-type AccessPolicies struct {
+// Policies opts in to independent panel admission and business policies.
+type Policies struct {
 	// Admission replaces panel membership for ordinary operations. Without it,
 	// membership and any configured legacy host admission both apply.
 	Admission func(context.Context, AdmissionRequest, SnapshotView) (AdmissionDecision, error)
 	// ByPermission is tried before Default. A legacy Delegated entry and a
 	// ByPermission entry cannot own the same permission.
-	ByPermission map[string]BusinessAccessPolicy
+	ByPermission map[string]BusinessPolicy
 	// Default is used for business permissions with no specific policy.
-	Default BusinessAccessPolicy
+	Default BusinessPolicy
 	// AllowColdStart permits autonomous admission and business policies before
 	// the first snapshot. Operations relying on a snapshot still wait for it.
 	AllowColdStart bool
 }
 
-// BusinessAccessPolicy provides the final grant for one operation.
-type BusinessAccessPolicy func(context.Context, AccessRequest, SnapshotView) (AccessDecision, error)
+// BusinessPolicy provides the final grant for one operation.
+type BusinessPolicy func(context.Context, Request, SnapshotView) (PolicyDecision, error)
 
 // AdmissionRequest identifies the authenticated participant seeking panel access.
 type AdmissionRequest struct {
@@ -44,44 +44,44 @@ type AdmissionDecision struct {
 	ValidUntil time.Time
 }
 
-// AccessMode identifies the kind of an explicit business grant.
-type AccessMode uint8
+// Mode identifies the kind of an explicit business grant.
+type Mode uint8
 
 const (
-	// AccessDeny is the default, including a zero-value AccessDecision.
-	AccessDeny AccessMode = iota
-	// AccessAll permits the entire panel for the requested key.
-	AccessAll
-	// AccessScopes permits just the named scopes. An empty set grants nothing.
-	AccessScopes
+	// Deny is the default, including a zero-value PolicyDecision.
+	Deny Mode = iota
+	// All permits the entire panel for the requested key.
+	All
+	// Scopes permits just the named scopes. An empty set grants nothing.
+	Scopes
 )
 
-// AccessDecision provides the grant and its optional freshness metadata. A
+// PolicyDecision provides the grant and its optional freshness metadata. A
 // policy used for reusable socket leases must set ObservedAt to the beginning
 // of its authoritative observation. ValidUntil optionally shortens the lease.
-type AccessDecision struct {
-	Mode       AccessMode
+type PolicyDecision struct {
+	Mode       Mode
 	Scopes     []ScopeRef
 	ObservedAt time.Time
 	ValidUntil time.Time
 }
 
-// AccessIntent distinguishes an operation from a request for query grants.
-type AccessIntent uint8
+// Intent distinguishes an operation from a request for query grants.
+type Intent uint8
 
 const (
-	// AccessCheck checks an operation against its supplied scopes.
-	AccessCheck AccessIntent = iota
-	// AccessQueryGrants asks for all scopes that may be used in a SQL predicate.
-	AccessQueryGrants
+	// Check checks an operation against its supplied scopes.
+	Check Intent = iota
+	// QueryGrants asks for all scopes that may be used in a SQL predicate.
+	QueryGrants
 )
 
-// AccessRequest describes the operation and any verified target scopes. Flint
+// Request describes the operation and any verified target scopes. Flint
 // obtains Principal from ctx and supplies Intent itself when calling a policy.
-type AccessRequest struct {
+type Request struct {
 	Principal  Principal
 	Permission string
-	Intent     AccessIntent
+	Intent     Intent
 	Scopes     []ScopeRef
 	Socket     *SocketAccess
 
@@ -90,7 +90,7 @@ type AccessRequest struct {
 
 // Superuser reads the system role from the policy's current Flint snapshot.
 // Calling it opts the decision into the snapshot availability and freshness rules.
-func (r AccessRequest) Superuser() (bool, error) { return r.snapshot.Superuser() }
+func (r Request) Superuser() (bool, error) { return r.snapshot.Superuser() }
 
 // SocketAccessAction distinguishes subscription admission from event delivery.
 type SocketAccessAction uint8
@@ -113,9 +113,9 @@ type SocketAccess struct {
 	EventData  string
 }
 
-// AccessObservation is the freshness of the sources used for an authorization.
+// Observation is the freshness of the sources used for an authorization.
 // A zero ObservedAt is insufficient evidence to grant a reusable socket lease.
-type AccessObservation struct {
+type Observation struct {
 	Generation uint64
 	ObservedAt time.Time
 	ValidUntil time.Time
@@ -129,7 +129,7 @@ type SnapshotView struct {
 	registered       map[string]bool
 	ownerPermissions map[string]bool
 	principal        Principal
-	observation      AccessObservation
+	observation      Observation
 	available        bool
 	used             *atomic.Bool
 }
@@ -160,19 +160,19 @@ func (v SnapshotView) Allows(permission string, scopes ...ScopeRef) (bool, error
 }
 
 // Grants returns an explicit grant for a registered permission under Flint's ordinary snapshot policy.
-func (v SnapshotView) Grants(permission string) (AccessDecision, error) {
+func (v SnapshotView) Grants(permission string) (PolicyDecision, error) {
 	if err := v.use(); err != nil {
-		return AccessDecision{}, err
+		return PolicyDecision{}, err
 	}
 	scopes := v.grants(permission)
-	result := AccessDecision{ObservedAt: v.observation.ObservedAt, ValidUntil: v.observation.ValidUntil}
+	result := PolicyDecision{ObservedAt: v.observation.ObservedAt, ValidUntil: v.observation.ValidUntil}
 	switch {
 	case len(scopes) == 0:
-		result.Mode = AccessDeny
+		result.Mode = Deny
 	case slices.ContainsFunc(scopes, ScopeRef.Global):
-		result.Mode = AccessAll
+		result.Mode = All
 	default:
-		result.Mode, result.Scopes = AccessScopes, scopes
+		result.Mode, result.Scopes = Scopes, scopes
 	}
 	return result, nil
 }
@@ -188,9 +188,9 @@ func (v SnapshotView) grants(permission string) []ScopeRef {
 }
 
 // Observation describes the available snapshot's source observation.
-func (v SnapshotView) Observation() (AccessObservation, error) {
+func (v SnapshotView) Observation() (Observation, error) {
 	if err := v.use(); err != nil {
-		return AccessObservation{}, err
+		return Observation{}, err
 	}
 	return v.observation, nil
 }
@@ -210,15 +210,15 @@ func (v SnapshotView) use() error {
 	return nil
 }
 
-func (p *Panel) snapshotView(principal Principal) SnapshotView {
+func (p *Service) snapshotView(principal Principal) SnapshotView {
 	view := SnapshotView{principal: principal}
-	if ops := p.operations.Load(); ops != nil {
+	if ops := p.State; ops != nil {
 		view.registered, view.ownerPermissions = ops.permissions, ops.ownerPermissions
 	}
-	if runtime := p.accessRuntime(); runtime != nil {
+	if runtime := p.Runtime(); runtime != nil {
 		index, observedAt, validUntil, err := runtime.cache.CurrentObserved()
 		if index != nil {
-			view.observation = AccessObservation{Generation: index.Generation(), ObservedAt: observedAt, ValidUntil: validUntil}
+			view.observation = Observation{Generation: index.Generation(), ObservedAt: observedAt, ValidUntil: validUntil}
 		}
 		view.index, view.available = index, err == nil
 	}
@@ -234,19 +234,19 @@ func earlierTime(left, right time.Time) time.Time {
 
 // combine only preserves an observation when every contributing condition
 // provided evidence. A consulted Flint view also caps a host decision's age.
-func combineAccessObservation(a, b AccessObservation) AccessObservation {
-	result := AccessObservation{Generation: max(a.Generation, b.Generation), ValidUntil: earlierTime(a.ValidUntil, b.ValidUntil)}
+func combineAccessObservation(a, b Observation) Observation {
+	result := Observation{Generation: max(a.Generation, b.Generation), ValidUntil: earlierTime(a.ValidUntil, b.ValidUntil)}
 	if !a.ObservedAt.IsZero() && !b.ObservedAt.IsZero() {
 		result.ObservedAt = earlierTime(a.ObservedAt, b.ObservedAt)
 	}
 	return result
 }
 
-func (v SnapshotView) hostObservation(observedAt, until time.Time, used bool) AccessObservation {
+func (v SnapshotView) hostObservation(observedAt, until time.Time, used bool) Observation {
 	if time.Now().Before(observedAt) {
 		observedAt = time.Time{}
 	}
-	result := AccessObservation{Generation: v.observation.Generation, ObservedAt: observedAt, ValidUntil: until}
+	result := Observation{Generation: v.observation.Generation, ObservedAt: observedAt, ValidUntil: until}
 	if used {
 		return combineAccessObservation(result, v.observation)
 	}
@@ -254,13 +254,13 @@ func (v SnapshotView) hostObservation(observedAt, until time.Time, used bool) Ac
 }
 
 type admissionEvidence struct {
-	observation  AccessObservation
+	observation  Observation
 	usedSnapshot bool
 }
 
-func (p *Panel) authorizeAdmission(ctx context.Context, view SnapshotView, socket *SocketAccess) (admissionEvidence, error) {
+func (p *Service) authorizeAdmission(ctx context.Context, view SnapshotView, socket *SocketAccess) (admissionEvidence, error) {
 	evidence := admissionEvidence{observation: view.observation}
-	policies := p.config.access.Policies
+	policies := p.Config.Policies
 	if policies != nil && policies.Admission != nil {
 		var used atomic.Bool
 		view.used = &used
@@ -286,19 +286,19 @@ func (p *Panel) authorizeAdmission(ctx context.Context, view SnapshotView, socke
 		return evidence, resource.ErrForbidden
 	}
 	evidence.usedSnapshot = true
-	if socket != nil && p.config.Authorize != nil {
+	if socket != nil && p.LegacyAdmission {
 		evidence.observation.ObservedAt = time.Time{}
 	}
 	return evidence, nil
 }
 
-func (p *Panel) hasCustomAdmission() bool {
-	cfg := p.config.access
+func (p *Service) HasCustomAdmission() bool {
+	cfg := p.Config
 	return cfg != nil && cfg.Policies != nil && cfg.Policies.Admission != nil
 }
 
-func (p *Panel) allowsAutonomousColdStart() bool {
-	return p.hasCustomAdmission() && p.config.access.Policies.AllowColdStart
+func (p *Service) AllowsAutonomousColdStart() bool {
+	return p.HasCustomAdmission() && p.Config.Policies.AllowColdStart
 }
 
 func cloneSocketAccess(socket *SocketAccess) *SocketAccess {
@@ -309,8 +309,8 @@ func cloneSocketAccess(socket *SocketAccess) *SocketAccess {
 	return &metadata
 }
 
-func (d accessDecision) businessPolicy(key string) BusinessAccessPolicy {
-	if d.policies == nil || key == AccessManage {
+func (d Decision) businessPolicy(key string) BusinessPolicy {
+	if d.policies == nil || key == Manage {
 		return nil
 	}
 	if policy := d.policies.ByPermission[key]; policy != nil {
@@ -322,9 +322,9 @@ func (d accessDecision) businessPolicy(key string) BusinessAccessPolicy {
 	return d.policies.Default
 }
 
-func (d accessDecision) customGrant(
-	ctx context.Context, policy BusinessAccessPolicy, request AccessRequest,
-) ([]ScopeRef, AccessObservation, error) {
+func (d Decision) customGrant(
+	ctx context.Context, policy BusinessPolicy, request Request,
+) ([]ScopeRef, Observation, error) {
 	var used atomic.Bool
 	view := d.view
 	if d.admissionUsedSnapshot && !view.fresh() {
@@ -337,13 +337,13 @@ func (d accessDecision) customGrant(
 	request.snapshot = view
 	result, err := policy(ctx, request, view)
 	if isPolicyDenial(err) {
-		result, err = AccessDecision{}, nil
+		result, err = PolicyDecision{}, nil
 	}
 	var grant []ScopeRef
 	if err == nil {
 		grant, err = explicitScopes(result)
 		if err != nil {
-			return nil, AccessObservation{}, err
+			return nil, Observation{}, err
 		}
 	}
 	usedSnapshot := used.Load()
@@ -351,13 +351,13 @@ func (d accessDecision) customGrant(
 		return nil, view.observation, ErrAccessUnavailable
 	}
 	if err != nil {
-		return nil, AccessObservation{Generation: view.observation.Generation}, errors.Join(ErrAccessUnavailable, err)
+		return nil, Observation{Generation: view.observation.Generation}, errors.Join(ErrAccessUnavailable, err)
 	}
 	observation := combineAccessObservation(d.admission, view.hostObservation(result.ObservedAt, result.ValidUntil, usedSnapshot))
 	return grant, observation, nil
 }
 
-func (cfg *AccessConfig) validatePolicies(keys map[string]bool) error {
+func (cfg *Config) validatePolicies(keys map[string]bool) error {
 	policies := cfg.Policies
 	if policies == nil {
 		return nil
@@ -366,22 +366,22 @@ func (cfg *AccessConfig) validatePolicies(keys map[string]bool) error {
 		return errors.New("flint: autonomous cold start requires explicit admission and business policies")
 	}
 	for key, policy := range policies.ByPermission {
-		if key == AccessManage || !keys[key] || policy == nil || cfg.Delegated[key] != nil {
+		if key == Manage || !keys[key] || policy == nil || cfg.Delegated[key] != nil {
 			return fmt.Errorf("flint: cannot override permission %q", key)
 		}
 	}
 	return nil
 }
 
-func explicitScopes(decision AccessDecision) ([]ScopeRef, error) {
+func explicitScopes(decision PolicyDecision) ([]ScopeRef, error) {
 	switch decision.Mode {
-	case AccessDeny:
+	case Deny:
 		return nil, nil
-	case AccessAll:
+	case All:
 		if len(decision.Scopes) == 0 {
 			return []ScopeRef{{}}, nil
 		}
-	case AccessScopes:
+	case Scopes:
 		if !slices.ContainsFunc(decision.Scopes, func(scope ScopeRef) bool { return scope.Global() || !scope.Valid() }) {
 			return slices.Clone(decision.Scopes), nil
 		}
