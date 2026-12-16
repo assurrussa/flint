@@ -156,6 +156,7 @@ function flintRegistry(client, options) {
           contract: 9,
           htmlEditor: true,
           treePicker: true,
+          galleryEditor: true,
           relationForms: true,
           independentSections: true,
           components: keys(registries.fields),

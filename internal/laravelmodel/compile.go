@@ -151,6 +151,7 @@ type store[T any] struct {
 	options            Options[T]
 	bulkUpdates        []resource.BulkUpdate
 	batchEdit          []binding
+	galleries          map[string]*boundGallery
 	actions            []resource.Action[T]
 	recordActions      []boundAction[T]
 	lastWriteWins      bool
@@ -220,7 +221,14 @@ func compileModel[T any](def resource.Definition[T], options Options[T]) (*store
 	if err != nil {
 		return nil, err
 	}
-	fields, err := compileFields[T](withRelationFields(def.Fields, options.Relations, columns), columns, key, revision)
+	regularFields, galleries, galleryPositions, err := extractGalleryFields(def.Fields, revision.typ != nil)
+	if err != nil {
+		return nil, err
+	}
+	if len(galleries) > 0 && options.Connection != nil {
+		return nil, errors.New("resource connection does not support file fields")
+	}
+	fields, err := compileFields[T](withRelationFields(regularFields, options.Relations, columns), columns, key, revision)
 	if err != nil {
 		return nil, err
 	}
@@ -284,6 +292,9 @@ func compileModel[T any](def resource.Definition[T], options Options[T]) (*store
 		metadata.Options = nil
 		descriptor.Fields = append(descriptor.Fields, metadata)
 	}
+	for _, idx := range galleryPositions {
+		descriptor.Fields = append(descriptor.Fields, galleries[def.Fields[idx].Key].field)
+	}
 	for _, filter := range filters {
 		descriptor.Filters = append(descriptor.Filters, filter.descriptor)
 	}
@@ -313,7 +324,7 @@ func compileModel[T any](def resource.Definition[T], options Options[T]) (*store
 	}
 
 	return &store[T]{
-		initialValues: initial, many: many,
+		initialValues: initial, many: many, galleries: galleries,
 		pagination: paging, descriptor: descriptor, fields: fields, relations: relations, listText: listText, listLinks: listLinks,
 		key: key, revision: revision, options: options, filters: filters, bulkUpdates: bulkUpdates, actions: actions,
 		projectedRelations: projectedRelationNames(fields),
@@ -610,6 +621,7 @@ func (s *store[T]) Definition() resource.Descriptor {
 		descriptor.Fields[i].Labels = maps.Clone(descriptor.Fields[i].Labels)
 		descriptor.Fields[i].Badges = resource.CloneBadges(descriptor.Fields[i].Badges)
 		descriptor.Fields[i].Tree = resource.CloneTree(descriptor.Fields[i].Tree)
+		descriptor.Fields[i].Gallery = resource.CloneGalleryUpload(descriptor.Fields[i].Gallery)
 		if settings := descriptor.Fields[i].RichTextUpload; settings != nil {
 			binding := *settings
 			descriptor.Fields[i].RichTextUpload = &binding

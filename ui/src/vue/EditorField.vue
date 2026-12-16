@@ -6,7 +6,7 @@ import registeredFields from 'virtual:flint-fields'
 import { choiceValue, emptyRelationValue } from '../shared/choiceSearch.ts'
 import type { ChoiceSource } from '../shared/choiceSearch.ts'
 import type { TreeSource } from '../shared/treePicker.ts'
-import type { EditorValue, Field, FieldChoice, PendingUpload, RichTextImageOption, RichTextUpload } from '../shared/contracts.ts'
+import type { EditorValue, Field, FieldChoice, GalleryState, PendingUpload, RichTextImageOption, RichTextUpload } from '../shared/contracts.ts'
 import type { FileRemoval } from '../shared/editor.ts'
 import { currencyInputHint, entryValue } from '../shared/list.ts'
 import { localized } from '../shared/locale.ts'
@@ -14,6 +14,7 @@ import { formatJSONDraft, parseJSONDraft, rfc3339ToLocalInput } from '../shared/
 import type { MediaProcessingStatus, UploadStatus } from '../shared/tusUpload.ts'
 import ChoicePicker from './ChoicePicker.vue'
 import TreePicker from './TreePicker.vue'
+import GalleryEditor from './GalleryEditor.vue'
 import ResourceFileField from './ResourceFileField.vue'
 import HtmlEditor from './HtmlEditor.vue'
 import RichTextField from './RichTextField.vue'
@@ -27,6 +28,7 @@ const props = defineProps<{
   allowEmptySelection?: boolean
   searchUrl?: ChoiceSource
   treeUrl?: TreeSource
+  gallery?: GalleryState
   searchDisabled?: boolean
   images?: RichTextImageOption[]
   videoChoicesUrl?: string
@@ -44,7 +46,7 @@ const props = defineProps<{
   processingRequired?: boolean
   retryProcessing?: () => void
 }>()
-const emit = defineEmits<{ 'update:modelValue': [value: EditorValue], 'file': [value?: File, processing?: boolean], 'retry': [], 'adopt': [], 'toggle-removal': [] }>()
+const emit = defineEmits<{ 'update:modelValue': [value: EditorValue], 'file': [value?: File, processing?: boolean], 'retry': [], 'adopt': [], 'toggle-removal': [], 'gallery-saved': [gallery: GalleryState] }>()
 const { locale, t } = useLocale()
 const customFields = registeredFields as Record<string, Component>
 const options = computed(() => props.choices)
@@ -120,6 +122,11 @@ function update(event: Event) {
     <RichTextField v-else-if="field.kind === 'richtext'" :id="id"
                    :images="images" :video-choices-url="videoChoicesUrl" :media-upload="mediaUpload" :preset="field.richTextPreset" :value="typeof scalarValue === 'string' ? scalarValue : null"
                    :disabled="disabled" :required="field.required" :error-id="errorID" @change="emit('update:modelValue', $event)" />
+    <template v-else-if="field.gallery">
+      <GalleryEditor v-if="gallery" :id="id" :label="localized(locale.language, field.label, field.labels)"
+                     :gallery="gallery" @saved="emit('gallery-saved', $event)" />
+      <p v-else class="flint-field-hint">{{ t('Save this record first to manage gallery items.') }}</p>
+    </template>
     <TreePicker v-else-if="field.tree" :id="id" :source="treeUrl" :choices="choices"
                 :label="localized(locale.language, field.label, field.labels)"
                 :model-value="choiceValue(modelValue)" :multiple="field.relationMany" :leaf-only="field.tree.leafOnly"
@@ -154,7 +161,7 @@ function update(event: Event) {
     <input v-else v-bind="attributes" type="text" :value="modelValue == null ? '' : String(modelValue)"
            :inputmode="field.kind === 'integer' ? 'numeric' : field.kind === 'decimal' || field.kind === 'float' ? 'decimal' : undefined" @input="update">
     <p v-if="hint" :id="id + '-hint'" class="flint-field-hint">{{ hint }}</p>
-    <button v-if="!field.upload && !field.tree && !choices && field.nullable && !field.required && modelValue != null" class="flint-clear" type="button"
+    <button v-if="!field.upload && !field.gallery && !field.tree && !choices && field.nullable && !field.required && modelValue != null" class="flint-clear" type="button"
             :disabled="disabled" @click="emit('update:modelValue', null)">{{ t('Clear value') }}</button>
     <p v-if="error" :id="errorID" class="flint-field-error">{{ error }}</p>
   </div>

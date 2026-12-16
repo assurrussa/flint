@@ -28,6 +28,12 @@ func (h resourceHandler) hasDetailAttachments(r *web.Request) bool {
 			return true
 		}
 	}
+	for _, field := range h.galleryFields {
+		target := h.resources[field.Gallery.Resource]
+		if target.Authorize(r, resource.List) == nil {
+			return true
+		}
+	}
 	return false
 }
 
@@ -67,6 +73,34 @@ func (h resourceHandler) detailAttachments(r *web.Request) *web.Response {
 				URL:          h.recordURL(r, parentID) + "/detail-attachments/" + url.PathEscape(field.Key) + "/" + url.PathEscape(item.ID),
 				OpenInNewTab: kind == "" && binding.OpenDetailImagesInNewTab,
 			})
+		}
+	}
+	if capRes, ok := h.galleryCap(); ok {
+		for _, field := range h.galleryFields {
+			state, err := capRes.LoadGallery(r.Context(), parentID, field.Key)
+			switch {
+			case errors.Is(err, resource.ErrForbidden), errors.Is(err, resource.ErrNotFound):
+				continue
+			case err != nil:
+				return h.resourceError(r, err)
+			}
+			for _, item := range state.Items {
+				key := [2]string{field.Gallery.Resource, item.ID}
+				if seen[key] {
+					continue
+				}
+				seen[key] = true
+				kind := item.Kind
+				if kind == "image" {
+					kind = ""
+				}
+				items = append(items, detailAttachmentOption{
+					ID:    field.Key + ":" + item.ID,
+					Label: item.Label,
+					Kind:  kind,
+					URL:   h.recordURL(r, parentID) + "/detail-attachments/" + url.PathEscape(field.Key) + "/" + url.PathEscape(item.ID),
+				})
+			}
 		}
 	}
 	return web.JSON(map[string]any{"items": items}).WithHeader("Cache-Control", "private, no-store")
@@ -118,6 +152,27 @@ func (h resourceHandler) detailAttachment(r *web.Request) *web.Response {
 				WithHeader("Content-Disposition", "inline")
 		}
 		return response.WithHeader("Cache-Control", "private, no-store")
+	}
+	if capRes, ok := h.galleryCap(); ok {
+		for _, field := range h.galleryFields {
+			if field.Key != r.PathValue("field") {
+				continue
+			}
+			item, err := capRes.GalleryItemFile(r.Context(), parentID, field.Key, id)
+			if err != nil {
+				return h.resourceError(r, err)
+			}
+			disk := storage.From(r).Disk(item.Disk)
+			var response *web.Response
+			if item.MIME == "" {
+				response = web.DiskDownload(disk, item.Key, item.Label)
+			} else {
+				response = web.DiskFile(disk, item.Key).
+					WithHeader("Content-Type", item.MIME).
+					WithHeader("Content-Disposition", "inline")
+			}
+			return response.WithHeader("Cache-Control", "private, no-store").WithHeader("X-Content-Type-Options", "nosniff")
+		}
 	}
 	return web.Abort(http.StatusNotFound)
 }

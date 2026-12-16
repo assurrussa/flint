@@ -6,6 +6,11 @@ export {
   buildVisibleTreeRows, createTreePicker, selectedTreeIds,
   type TreeNode, type TreePage, type TreePickerController, type TreePickerState, type TreeSource, type VisibleTreeRow,
 } from '../shared/treePicker.ts'
+export { GalleryEditor, type GalleryEditorProps } from './GalleryEditor.tsx'
+export {
+  createGalleryEditor, type GalleryDraftItem, type GalleryEditorController, type GalleryEditorOptions, type GalleryEditorState,
+} from '../shared/galleryEditor.ts'
+export type { GalleryItem, GalleryState, GalleryUploadConfig, StagedGalleryUpload } from '../shared/contracts.ts'
 export { RecordActionButton } from './RecordActionButton.tsx'
 export { BatchEditor, type BatchEditorProps } from './BatchEditor.tsx'
 export {

@@ -1,0 +1,38 @@
+# Ordered Media Gallery
+
+`fields.Gallery` binds an ordered collection of saved attachment records onto an existing parent resource edit form, without creating a global media library or exposing public disks.
+
+## Declaring a gallery
+
+A gallery connects two standard Laravel Go model resources:
+
+1. A **versioned parent resource** (`Concurrency{RevisionColumn: "revision"}`) declaring `fields.Gallery(...)`.
+2. A **versioned attachment resource** with a `belongs_to` relation pointing to the parent, a readable `fields.File` on a **private** disk, a non-null signed integer `sort_order` column, and an optional boolean `CoverColumn`.
+
+```go
+fields.Gallery("gallery", "Product photos", resource.GalleryUpload{
+	Resource:    "product-photos",
+	ParentField: "product",
+	FileField:   "file",
+	SortColumn:  "sort_order",
+	CoverColumn: "is_cover", // optional
+	MinItems:    0,
+	MaxItems:    12,         // default 20, max 100
+}, fields.Editable())
+```
+
+The attachment resource owns its own disk, directory, MIME allowlist, size limit, upload mode (`Multipart` or `TUS`), and create/delete policies. Adding a gallery to a second resource requires only declaring its `fields.Gallery` and attachment resource—never editing a transport allowlist.
+
+## Staged uploads and atomic versioned saves
+
+- **Edit-only**: galleries attach to an existing saved parent record; `create` forms do not upload into an unsaved parent.
+- **Staged receipts**: uploading a file stores bytes onto the attachment resource's private disk and returns an HMAC-SHA256 signed receipt (`resource`, `parent_id`, `field`, `actor`, `disk`, `key`, `size`, `mime`, `label`, `exp`). Receipts expire after 1 hour and cannot be replayed across actors, parents, or fields.
+- **Atomic two-phase save**: `PATCH /{resource}/{id}/gallery/{field}` verifies the parent revision and every referenced child revision inside a single transaction, clears temporary `sort_order` values into a negative band so `UNIQUE(parent_id, sort_order)` constraints never collide, creates rows for newly staged receipts, updates order and `CoverColumn`, removes unlinked rows, and bumps the parent revision.
+- **Retention**: removing an item from a gallery deletes the attachment row only; the underlying private disk bytes are never deleted by panel mutations.
+- **Conflicts**: a stale parent or child revision returns `409 Conflict` (`code: "record_changed"`) with the fresh gallery state so the editor can reload without silent overwrites.
+
+## Security and read-only previews
+
+- **Private previews**: `GET /{resource}/{id}/gallery/{field}/{item}` (and `?download=1`) checks read authorization on both the parent and attachment record and serves bytes with `Cache-Control: private, no-store` and `X-Content-Type-Options: nosniff`. Readers without edit permissions can view and download gallery items.
+- **Role preview**: under read-only Role Preview, `saveUrl` and `uploadUrl` are omitted and direct writes are rejected on the server.
+- **Shared SDK v2**: React (`GalleryEditor`) and Vue (`GalleryEditor`) share `createGalleryEditor` and `@layer flint.components` styles, including keyboard reorder buttons (`←` / `→`), drag-and-drop, explicit `"Uploaded, unsaved"` badges, and live region announcements.
