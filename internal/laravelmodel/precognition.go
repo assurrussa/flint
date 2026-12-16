@@ -12,6 +12,29 @@ import (
 	"github.com/assurrussa/flint/resource"
 )
 
+// Precognitive resolves the authorized model and the writer used by its validation rules.
+type Precognitive interface {
+	PrecognitionContext(ctx context.Context, op resource.Operation, id string) (context.Context, error)
+}
+
+func (s *store[T]) PrecognitionContext(ctx context.Context, op resource.Operation, id string) (context.Context, error) {
+	// Keep the policy on the calling panel's connection. Only the validation
+	// queries (e.g. Exists) should follow the form onto its business writer.
+	var err error
+	switch op {
+	case resource.Create:
+		err = s.Authorize(ctx, op)
+	case resource.Update:
+		err = s.AuthorizeEditRow(ctx, id)
+	default:
+		return nil, resource.ErrForbidden
+	}
+	if err != nil {
+		return nil, err
+	}
+	return s.formContext(ctx)
+}
+
 // LiveText is the small request DTO shared by the live and final checks.
 // A client cannot pass other model fields, relationships or stored file keys.
 type LiveText struct {

@@ -95,7 +95,10 @@ func serveSession(r *web.Request, next web.Next, interactive bool) *web.Response
 		}
 	}
 	r.SetSession(current)
-	if lottery.Odds(1, 50).Draw(r) {
+	// Laravel marks opted-in routes before session middleware. Keep the
+	// authenticated session and CSRF recovery available throughout validation.
+	live := r.IsPrecognitive()
+	if !live && lottery.Odds(1, 50).Draw(r) {
 		if err := collectSessions(r); err != nil {
 			r.Report(err)
 		}
@@ -107,7 +110,7 @@ func serveSession(r *web.Request, next web.Next, interactive bool) *web.Response
 	request := bindCSRFRecovery(panelweb.WithServerSession(r), encrypter, loaded.id)
 	response := next(request)
 	response.Header.Set("Cache-Control", "private, no-store")
-	if response.Header.Get(CSRFRecoveryHeader) != "" {
+	if live || response.Header.Get(CSRFRecoveryHeader) != "" {
 		return response
 	}
 	if loaded.id == "" && response.Status >= http.StatusBadRequest && len(current.Destroyed()) == 0 {

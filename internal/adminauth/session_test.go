@@ -18,6 +18,7 @@ import (
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/routing"
 	"go.laravel.com/session"
+	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
 	"go.laravel.com/webtest"
 
@@ -30,9 +31,10 @@ const (
 )
 
 type sessionStatus struct {
-	CSRF  string `json:"csrf"`
-	User  string `json:"user"`
-	Flash string `json:"flash"`
+	CSRF    string `json:"csrf"`
+	User    string `json:"user"`
+	Flash   string `json:"flash"`
+	Binding string `json:"binding"`
 }
 
 func TestDuplicateSessionCookiesAreRejectedBeforeSessionSetup(t *testing.T) {
@@ -80,6 +82,40 @@ func TestSessionCookieNamespaceCSRFAndExpiry(t *testing.T) {
 	if expired.Request.Session().ID() == signedIn.Request.Session().ID() {
 		t.Fatal("expired browser cookie was reused as the new anonymous session ID")
 	}
+}
+
+func TestPrecognitionKeepsIndependentSessionReadOnly(t *testing.T) {
+	client := sessionClient(t, nil).FreezeSecond()
+	guest := client.Get(sessionTestPath).AssertOK().JSON[sessionStatus]()
+	login := client.WithHeader(csrfHeader, guest.CSRF).PostJSON(sessionTestPath, nil).AssertOK()
+	signedIn := login.JSON[sessionStatus]()
+	id := login.Request.Session().ID()
+	_, deadline, err := adminauth.ReadRealtimeSession(client.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	const path = sessionTestPath + "/validate"
+	client.Travel(90 * time.Minute)
+	live := client.WithPrecognition().WithHeader("Sec-Fetch-Site", "same-origin").
+		WithHeader(adminauth.SessionBindingHeader, signedIn.Binding)
+	body := map[string]string{"name": "Draft"}
+	live.WithHeader(csrfHeader, "stale").PostJSON(path, body).AssertStatus(419).
+		AssertHeader(adminauth.CSRFRecoveryHeader, "same-session").AssertHeader(adminauth.CSRFTokenHeader, signedIn.CSRF)
+	live = live.WithHeader(csrfHeader, signedIn.CSRF)
+	live.PostJSON(path, map[string]string{"name": ""}).AssertStatus(http.StatusUnprocessableEntity).
+		AssertCookieMissing(adminauth.SessionCookie)
+	live.PostJSON(path, body).AssertSuccessfulPrecognition().AssertCookieMissing(adminauth.SessionCookie).
+		AssertHeader("Cache-Control", "private, no-store")
+	_, after, err := adminauth.ReadRealtimeSession(client.Context(), id)
+	if err != nil || !after.Equal(deadline) {
+		t.Fatalf("idle deadline after validation = %v, want %v, err = %v", after, deadline, err)
+	}
+	client.Get(sessionTestPath).AssertOK().AssertJSONPath("user", "42").AssertJSONPath("flash", "signed in")
+
+	// A normal submission on the same route still persists session changes.
+	client.WithHeader(csrfHeader, signedIn.CSRF).WithHeader("Precognition", "false").PostJSON(path, body).AssertOK()
+	client.Get(sessionTestPath).AssertOK().AssertJSONPath("flash", "saved")
 }
 
 func TestOverlappingSessionWriteDoesNotResurrectLogout(t *testing.T) {
@@ -203,6 +239,16 @@ func sessionClient(t *testing.T, pending web.Handler) *laraveltest.Client {
 				r.Session().Invalidate()
 				return sessionStatusResponse(r)
 			})
+			group.Post("/validate", func(r *web.Request) *web.Response {
+				var input struct {
+					Name string `json:"name"`
+				}
+				if err := r.ValidateInto(&input, rule.Field(&input.Name, rule.Required)); err != nil {
+					return web.Fail(err)
+				}
+				r.Session().Flash("message", "saved")
+				return sessionStatusResponse(r)
+			}).Precognitive()
 			if pending != nil {
 				group.Get("/pending", pending)
 			}
@@ -215,7 +261,9 @@ func sessionClient(t *testing.T, pending web.Handler) *laraveltest.Client {
 func sessionStatusResponse(r *web.Request) *web.Response {
 	user, _ := r.Session().Value[string](session.UserIDKey)
 	flash, _ := r.Session().Value[string]("message")
-	return web.JSON(sessionStatus{CSRF: r.Session().Token(), User: user, Flash: flash})
+	return web.JSON(sessionStatus{
+		CSRF: r.Session().Token(), User: user, Flash: flash, Binding: adminauth.DocumentSessionBinding(r),
+	})
 }
 
 func cookieValue(t *testing.T, res *webtest.Response) string {

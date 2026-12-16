@@ -101,6 +101,23 @@ func afterGalleryWrite(c context.Context, op resource.Operation, id int64) error
 	return nil
 }
 
+func checkGalleryBindingErrors(
+	t *testing.T, app *db.DB, compileParent func(*db.DB) laravelmodel.Compiled, compiledPhotos laravelmodel.Compiled,
+) {
+	t.Helper()
+	for _, other := range []*db.DB{nil, app} {
+		err := laravelmodel.BindGalleries(map[string]laravelmodel.Compiled{
+			"gallery-products": compileParent(other), "gallery-photos": compiledPhotos,
+		})
+		if err == nil || !strings.Contains(err.Error(), "same database pool") {
+			t.Fatalf("pool mismatch: %v", err)
+		}
+	}
+	if err := laravelmodel.BindGalleries(map[string]laravelmodel.Compiled{"gallery-photos": compiledPhotos}); err == nil {
+		t.Fatal("accepted unrelated upload")
+	}
+}
+
 func setupGalleryTestStore(
 	t *testing.T, business *db.DB, allowDelete bool, providers ...resource.ResumableUpload,
 ) (context.Context, laravelmodel.GalleryResource, *storage.Disk) {
@@ -202,17 +219,7 @@ func setupGalleryTestStore(
 		t.Fatalf("Compile photos: %v", err)
 	}
 	if business != nil {
-		for _, other := range []*db.DB{nil, db.From(app)} {
-			err := laravelmodel.BindGalleries(map[string]laravelmodel.Compiled{
-				"gallery-products": compileParent(other), "gallery-photos": compiledPhotos,
-			})
-			if err == nil || !strings.Contains(err.Error(), "same database pool") {
-				t.Fatalf("pool mismatch: %v", err)
-			}
-		}
-		if err := laravelmodel.BindGalleries(map[string]laravelmodel.Compiled{"gallery-photos": compiledPhotos}); err == nil {
-			t.Fatal("accepted unrelated upload")
-		}
+		checkGalleryBindingErrors(t, db.From(app), compileParent, compiledPhotos)
 	}
 	if err := laravelmodel.BindGalleries(map[string]laravelmodel.Compiled{
 		"gallery-products": compiledProd,
@@ -347,6 +354,24 @@ func TestGalleryRequiresIndividualAccessAndCurrentMembership(t *testing.T) {
 	state, err = gal.LoadGallery(ctx, "1", "gallery")
 	if err != nil || state.Revision != "1" || len(state.Items) != 2 || state.Items[0].ID != "10" {
 		t.Fatalf("partial write: %+v %v", state, err)
+	}
+}
+
+func TestGalleryCannotRemoveItemHiddenByInvalidFileKey(t *testing.T) {
+	ctx, gal, _ := setupGalleryTestStore(t, nil, true)
+	if _, err := db.Exec(ctx, "UPDATE gallery_photos SET file_key = '' WHERE id = 10"); err != nil {
+		t.Fatal(err)
+	}
+	state, err := gal.LoadGallery(ctx, "1", "gallery")
+	if err != nil || state.CanSave || len(state.Items) != 1 || state.Items[0].ID != "11" {
+		t.Fatalf("partial gallery: %+v %v", state, err)
+	}
+	_, err = gal.SaveGallery(ctx, "1", "gallery", resource.GallerySaveInput{
+		Revision: "1", Items: []resource.GalleryItemInput{{ID: "11", Revision: "1"}},
+		Removed: []resource.RevisionedID{{ID: "10", Revision: "1"}},
+	})
+	if !errors.Is(err, resource.ErrForbidden) {
+		t.Fatalf("removed hidden attachment: %v", err)
 	}
 }
 
