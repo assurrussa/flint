@@ -1,12 +1,14 @@
 <script setup lang="ts">
-import { Head } from '@inertiajs/vue3'
+import { Head, Link } from '@inertiajs/vue3'
 import { computed, ref, useTemplateRef, watch } from 'vue'
 
 import { receiveDisplay } from '../shared/display.ts'
 import { currentAppearance } from '../shared/appearance.ts'
 import type { ShellProps } from '../shared/contracts.ts'
 import { currentLocale } from '../shared/locale.ts'
-import { backdropClick, closeNavigation, keyboardModifiesClick, manageNavigation, saveSidebar, sidebarClosed } from '../shared/navigation.ts'
+import {
+  backdropClick, closeDisclosure, closeNavigation, handleDisclosure, keyboardModifiesClick, localizedHeaderLinks, manageNavigation, saveSidebar, sidebarClosed,
+} from '../shared/navigation.ts'
 import type { OperationCenter } from '../shared/operations.ts'
 import Brand from './Brand.vue'
 import Icon from './Icon.vue'
@@ -21,7 +23,12 @@ const closed = ref(sidebarClosed())
 const drawerOpen = ref(false)
 const configured = computed(() => props.slots ?? {})
 const hasSidebar = computed(() => !!configured.value.sidebar?.length)
-const { t } = useLocale()
+const { locale, t } = useLocale()
+const quickLinks = computed(() => localizedHeaderLinks(props.headerLinks, locale.value.language))
+const linksMenu = useTemplateRef<HTMLDetailsElement>('linksMenu')
+watch(linksMenu, (element, _, cleanup) => {
+  if (element) cleanup(handleDisclosure(element))
+})
 const sidebarState = computed(() => hasSidebar.value ? closed.value ? 'compact' : 'open' : 'none')
 
 watch(() => props.workspace, () => receiveDisplay(props), { immediate: true })
@@ -69,8 +76,27 @@ function select(event: MouseEvent) {
                 :aria-label="t('Open navigation')" :title="t('Open navigation')" @click="openDrawer">
           <Icon name="menu" />
         </button>
-        <span v-else-if="!configured.header?.length" class="flint-topbar-title">{{ title }}</span>
+        <span v-else-if="!configured.header?.length && !quickLinks.length" class="flint-topbar-title">{{ title }}</span>
         <div class="flint-header-actions">
+          <nav v-if="quickLinks.length" class="flint-header-links" :aria-label="t('Quick links')">
+            <Link class="flint-icon-button" :data-header-link="quickLinks[0].id" :href="quickLinks[0].url"
+              :title="quickLinks[0].label" @click="closeDisclosure(linksMenu)">
+              <Icon v-if="quickLinks[0].icon" :name="quickLinks[0].icon" />
+              <span>{{ quickLinks[0].label }}</span>
+              <strong v-if="quickLinks[0].count">{{ quickLinks[0].count }}</strong>
+            </Link>
+            <details ref="linksMenu">
+              <summary class="flint-icon-button" :aria-label="t('Quick links')" :title="t('Quick links')"><Icon name="more" /></summary>
+              <div class="flint-header-menu">
+                <Link v-for="item in quickLinks" :key="item.id" :data-header-link="item.id" :href="item.url"
+                  :title="item.label" @click="closeDisclosure(linksMenu)">
+                  <Icon v-if="item.icon" :name="item.icon" />
+                  <span>{{ item.label }}</span>
+                  <strong v-if="item.count">{{ item.count }}</strong>
+                </Link>
+              </div>
+            </details>
+          </nav>
           <ShellSlots :entries="configured.header" :props="props" />
         </div>
       </div>

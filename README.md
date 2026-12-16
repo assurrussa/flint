@@ -227,6 +227,8 @@ See the [module and runtime guide](docs/modules.md) for optional workers, migrat
 
 Each module can supply routes, migrations, navigation and UI slots. Add a `flint.Module` from the host or another package in place of a built-in module to replace it. The core owns `GET /admin`. A module can set `RootPage` to supply its content. Slot rendering follows `Order`, then component ID. A module's `Share` callback can pass data to a custom component through `PanelState.SlotProps` using that component's ID. Navigation and search use the registered destinations that the signed-in user is authorized to view.
 
+Use [native Laravel Go scopes](docs/native-scopes.md) as filters and [link to a selection](docs/resource-links.md) from a record. A module can also declare [quick links in the header and dashboard](docs/header-links.md) for both React and Vue.
+
 Set `Resource.Titles` and `Field.Labels` to supply host translations for `en` or `ru`. The language and personal color mode modules each store preferences by account. The native logout form uses the host's local POST route and CSRF protection. After enabling a module with migrations, run `go run . migrate` in the host application.
 
 ### Settings

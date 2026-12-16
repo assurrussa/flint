@@ -16,6 +16,15 @@ import (
 
 const galleryUploadDefaultMaxBytes = 32 << 20
 
+// Laravel limits the entire multipart body. Keep the file budget consistent
+// with the route even when the host enforces a smaller request limit.
+func galleryMultipartLimit(r *web.Request) int64 {
+	if limit := r.Limits().Uploads; limit >= 0 {
+		return min(galleryUploadDefaultMaxBytes, max(0, limit-panelweb.UploadFormOverhead))
+	}
+	return galleryUploadDefaultMaxBytes
+}
+
 func (h resourceHandler) galleryCap() (laravelmodel.GalleryResource, bool) {
 	v, ok := h.resource.(laravelmodel.GalleryResource)
 	return v, ok
@@ -45,6 +54,10 @@ func (h resourceHandler) decorateGalleryState(
 		itemURL := base + "/" + url.PathEscape(state.Items[i].ID)
 		state.Items[i].PreviewURL = itemURL
 		state.Items[i].DownloadURL = itemURL + "?download=1"
+	}
+	if upload := state.Upload; upload != nil && upload.Mode == resource.Multipart {
+		upload.MaxBytes = min(upload.MaxBytes, galleryMultipartLimit(r))
+		state.CanUpload = state.CanUpload && upload.MaxBytes > 0
 	}
 	if state.CanSave {
 		state.SaveURL = panelweb.MutationURL(r.Context(), base)
@@ -152,6 +165,10 @@ func (h resourceHandler) galleryUpload(r *web.Request) *web.Response {
 	}
 	if err := r.BindInto(&form); err != nil || form.File == nil {
 		return panelweb.CodedResponseError(r, http.StatusUnprocessableEntity, panelweb.CheckFieldsCode, "Select a file to upload.")
+	}
+	if form.File.Size > galleryMultipartLimit(r) {
+		return panelweb.CodedResponseError(r, http.StatusUnprocessableEntity, panelweb.CheckFieldsCode,
+			"File exceeds maximum allowed size.")
 	}
 	staged, err := capRes.StageGalleryFile(r.Context(), r.PathValue("id"), r.PathValue("field"), form.File)
 	if err != nil {

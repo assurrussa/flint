@@ -26,7 +26,7 @@ The attachment resource owns its own disk, directory, MIME allowlist, size limit
 ## Staged uploads and atomic versioned saves
 
 - **Edit-only**: galleries attach to an existing saved parent record; `create` forms do not upload into an unsaved parent.
-- **Staged receipts**: uploading a file stores bytes onto the attachment resource's private disk and returns an HMAC-SHA256 signed receipt (`resource`, `parent_id`, `field`, `actor`, `disk`, `key`, `size`, `mime`, `label`, `exp`). Receipts expire after 1 hour and cannot be replayed across actors, parents, or fields.
+- **Staged receipts** expire after 30 minutes. The server stores each file on the attachment resource's private disk and encrypts its metadata and transport receipt with [Laravel Go encryption](https://laravel.com/go/docs/encryption). A gallery-specific signature binds the receipt to this use. Flint checks the actor, panel partition, resource, parent and field before saving. Pass the opaque string through unchanged. Signed v1 receipts remain valid until their original expiry. Deploy readers that support v2 together with the new issuers.
 - **Atomic two-phase save**: `PATCH /{resource}/{id}/gallery/{field}` verifies the parent revision and every referenced child revision inside a single transaction, moves retained rows to unoccupied positions beyond the final range to respect `UNIQUE(parent_id, sort_order)`, creates rows for newly staged receipts, updates order and `CoverColumn`, removes unlinked rows, and bumps the parent revision.
 - **Retention**: removing an item from a gallery deletes the attachment row only; the underlying private disk bytes are never deleted by panel mutations.
 - **Conflicts**: a stale parent or child revision returns `409 Conflict` (`code: "record_changed"`) with the fresh gallery state so the editor can reload without silent overwrites.
@@ -56,7 +56,9 @@ gallery transaction. Storage keys stay on the server.
 Select `resource.TUS` on the attachment file. The server resolves the private
 disk, directory, media types and byte limit from that binding. The target is
 the parent resource, saved record and gallery key. Authorization requires
-both parent update access and attachment creation access.
+parent update access, attachment creation access and visibility of the complete gallery.
+
+For multipart files the projected maximum is the smallest of the field limit, the route's 32 MiB cap and the host's request limit after reserving 64 KiB for form headers. A request with no file budget disables uploading. File validation errors return HTTP 422. The host can reject an oversized request before the form reaches Flint. TUS transfers use the field's own limit.
 
 Use `uploadUrl` from the gallery projection. A multipart gallery accepts the
 file there. A resumable one supplies `upload.tus` for transferring bytes and

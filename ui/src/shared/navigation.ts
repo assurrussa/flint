@@ -66,6 +66,14 @@ export function keyboardModifiesClick(event: MouseEvent) {
   return event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0
 }
 
+export function localizedHeaderLinks(links: ShellProps['headerLinks'], language: Language) {
+  return (links ?? []).map(({ id, label, labels, icon, count, url }) => ({
+    id, url, label: localized(language, label, labels),
+    icon: icon && Object.hasOwn(icons, icon) ? icon as IconName : undefined,
+    count: count && count > 0 ? count : undefined,
+  }))
+}
+
 export function manageDialog(dialog: HTMLDialogElement, trigger: HTMLElement) {
   function close() { trigger.focus() }
   dialog.addEventListener('close', close)

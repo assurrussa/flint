@@ -562,8 +562,12 @@ test('round-trips HTML annotations alongside RichText', async ({ page }, info) =
   await expect(message.locator('strong')).toHaveText('Preserve this RichText');
 
   await visualMode.click();
-  await visual.focus();
-  await visual.locator('p').last().evaluate(node => window.getSelection().selectAllChildren(node));
+  // The editor sets focus on the next frame. Select through the browser
+  // after that handoff so the editor and DOM agree on the active range.
+  await expect(visual).toBeFocused();
+  await visual.press(endOfDocument);
+  await visual.press(process.platform === 'darwin' ? 'Meta+Shift+ArrowLeft' : 'Shift+Home');
+  await expect.poll(() => visual.evaluate(node => node.ownerDocument.getSelection()?.toString())).toBe('Make it bold');
   await editor.locator('[data-html-action="bold"]').click();
   await expect(visual.locator('b, strong')).toHaveText('Make it bold');
   await sourceMode.click();
@@ -579,6 +583,7 @@ test('round-trips HTML annotations alongside RichText', async ({ page }, info) =
 
   await source.fill('<p>Format me</p>');
   await visualMode.click();
+  await expect(visual).toBeFocused();
   await visual.press('ControlOrMeta+a');
   const action = key => editor.locator(`[data-html-action="${key}"]`).click();
   await action('italic');
@@ -776,4 +781,31 @@ test('form groups reveal server errors and retain formatted drafts when tabs bec
   await row.getByRole('link', {name: 'Edit', exact: true}).click();
   await expect(body.locator('strong')).toHaveText('Keep rich text');
   await expect(editor.locator('textarea')).toHaveValue('');
+});
+
+test('header shortcut opens a shareable image selection on desktop and mobile', async ({ page }, info) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await signInMessageOwner(page);
+  const shortcut = page.locator('[data-header-link="starter.images"]:visible');
+  const path = '/admin/demo-message-attachments?filter.images=true';
+  await expect(shortcut).toHaveAttribute('href', path);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const menu = page.locator('.flint-header-links summary');
+  await menu.focus();
+  await page.keyboard.press('Enter');
+  await expect(shortcut).toHaveAccessibleName('Images');
+  if (process.env.FLINT_REVIEW_SHOTS && info.project.name === 'vue') {
+    await page.screenshot({ path: process.env.FLINT_REVIEW_SHOTS + '/images-vue.png', animations: 'disabled' });
+  }
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeFocused();
+  await expect(shortcut).toHaveCount(0);
+  await menu.click();
+  await shortcut.click();
+  await expect(page).toHaveURL(path);
+  await expect(shortcut).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Remove filter Images' })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Remove filter Images' })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });

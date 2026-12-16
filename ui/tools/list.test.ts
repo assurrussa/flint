@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
 
 import type { Field, ListProps, ListRecord, RecordAction } from '../src/shared/contracts.ts'
-import { appliedSearchFilters, createListActions, entryValue, formQuerySuffix, listFilterURL, listFilters, listResult, listSearchFilters, pageURL, recordChanges, rowActionGroups, selectableRows, watchListNavigation, withoutListFilter } from '../src/shared/list.ts'
+import { appliedSearchFilters, createListActions, entryValue, formQuerySuffix, listFilterURL, listFilters, listResult, listSearchFilters, pageURL, recordChanges, rowActionGroups, selectableRows, toggleChecked, watchListNavigation, withoutListFilter } from '../src/shared/list.ts'
 import { recordDetailProps, viewedRecord } from '../src/shared/recordDetail.ts'
 import { actionCatalog, actionFields, actionPayload, fieldBadge, recordActionControls } from '../src/shared/recordActions.ts'
 
@@ -94,6 +94,26 @@ test('boolean selects retain the accepted spelling in a saved or direct URL', ()
     const expected = ['1', 'true', 'T', 'True'].includes(enabled) ? 'Yes' : 'No'
     assert.equal(filter.choices?.find(choice => choice.value === enabled)?.label, expected)
   }
+})
+
+test('a default-on scope sends false when unchecked and resets to its declared default', () => {
+  const page: ListProps = { ...products, resource: { ...products.resource, filters: [
+    ...products.resource.filters!,
+    { key: 'public', label: 'Public', kind: 'toggle', defaultChecked: true },
+    { key: 'legacy', label: 'Legacy', kind: 'toggle' },
+  ] }, filters: { q: 'coat', legacy: 'true' } }
+  const form = new FormData()
+  form.set('filter.q', 'coat')
+  const [scope] = listFilters(page, 'en').filter(filter => filter.key === 'public')
+  assert.equal(toggleChecked(undefined, scope.defaultChecked), true)
+  assert.equal(toggleChecked('', scope.defaultChecked), true)
+  assert.equal(toggleChecked('false', scope.defaultChecked), false)
+  assert.equal(listFilterURL(page, form), '/office/products?filter.q=coat&filter.public=false')
+  page.filters = { q: 'coat', public: 'false' }
+  assert.equal(withoutListFilter(page, 'public'), '/office/products?filter.q=coat')
+  assert.equal(pageURL({ ...page, filters: appliedSearchFilters(page) }), '/office/products?filter.q=coat')
+  form.set('filter.public', 'true')
+  assert.equal(listFilterURL(page, form), '/office/products?filter.q=coat&filter.public=true')
 })
 
 test('applying the filter form preserves exact empty strings and explicit toggle values from saved views', () => {

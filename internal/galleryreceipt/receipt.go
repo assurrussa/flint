@@ -1,4 +1,4 @@
-// Package galleryreceipt signs and verifies short-lived HMAC-SHA256 receipts for staged
+// Package galleryreceipt encrypts and verifies short-lived receipts for staged
 // gallery uploads before a versioned save attaches them to a parent record.
 package galleryreceipt
 
@@ -19,9 +19,10 @@ import (
 )
 
 const (
-	tokenVersion = 1
-	tokenPurpose = "flint.gallery.staged.v1"
-	DefaultTTL   = 30 * time.Minute
+	tokenVersion    = 2
+	encryptedPrefix = "v2:"
+	tokenPurpose    = "flint.gallery.staged.v1"
+	DefaultTTL      = 30 * time.Minute
 )
 
 // ErrInvalid signals a malformed, tampered, expired, or mismatched staged gallery receipt.
@@ -47,9 +48,9 @@ type Payload struct {
 	ExpiresAt  int64  `json:"exp"`
 }
 
-// Sign encodes and signs a staged gallery upload payload using the application's encryption key.
+// Sign encrypts and signs a staged gallery upload payload using the application's encryption key.
 func Sign(ctx context.Context, payload Payload, now time.Time) (string, error) {
-	keys, err := signingKeys(ctx)
+	enc, err := crypt.From(ctx)
 	if err != nil {
 		return "", err
 	}
@@ -65,21 +66,21 @@ func Sign(ctx context.Context, payload Payload, now time.Time) (string, error) {
 	if payload.ExpiresAt == 0 {
 		payload.ExpiresAt = now.Add(DefaultTTL).Unix()
 	}
-	raw, err := json.Marshal(payload)
+	ciphertext, err := enc.Encrypt(payload)
 	if err != nil {
 		return "", err
 	}
-	encoded := base64.RawURLEncoding.EncodeToString(raw)
-	sig := computeMAC(keys[0], encoded)
+	encoded := encryptedPrefix + ciphertext
+	sig := computeMAC(enc.Keys()[0], encoded)
 	return encoded + "." + base64.RawURLEncoding.EncodeToString(sig), nil
 }
 
 // Verify checks signature, expiry, actor, panel partition, resource, parentID, and field bindings.
 func Verify(ctx context.Context, token, resourceKey, parentID, fieldKey string, now time.Time) (Payload, error) {
-	if strings.TrimSpace(token) == "" {
+	if token == "" || strings.ContainsAny(token, "\r\n") {
 		return Payload{}, ErrInvalid
 	}
-	keys, err := signingKeys(ctx)
+	enc, err := crypt.From(ctx)
 	if err != nil {
 		return Payload{}, ErrInvalid
 	}
@@ -93,12 +94,12 @@ func Verify(ctx context.Context, token, resourceKey, parentID, fieldKey string, 
 	if !hasDot || encoded == "" || sigRaw == "" || strings.Contains(sigRaw, ".") {
 		return Payload{}, ErrInvalid
 	}
-	sig, err := base64.RawURLEncoding.DecodeString(sigRaw)
+	sig, err := base64.RawURLEncoding.Strict().DecodeString(sigRaw)
 	if err != nil {
 		return Payload{}, ErrInvalid
 	}
 	valid := false
-	for _, key := range keys {
+	for _, key := range enc.Keys() {
 		if hmac.Equal(sig, computeMAC(key, encoded)) {
 			valid = true
 			break
@@ -107,16 +108,8 @@ func Verify(ctx context.Context, token, resourceKey, parentID, fieldKey string, 
 	if !valid {
 		return Payload{}, ErrInvalid
 	}
-	raw, err := base64.RawURLEncoding.DecodeString(encoded)
-	if err != nil {
-		return Payload{}, ErrInvalid
-	}
-	var payload Payload
-	if err := json.Unmarshal(raw, &payload); err != nil {
-		return Payload{}, ErrInvalid
-	}
-	if payload.Version != tokenVersion ||
-		payload.ExpiresAt < now.Unix() ||
+	payload, err := decode(enc, encoded)
+	if err != nil || payload.ExpiresAt <= now.Unix() ||
 		payload.Actor != actor ||
 		payload.Table != panelstore.Table(ctx, "gallery_receipt") ||
 		payload.Partition != partition ||
@@ -138,14 +131,23 @@ func computeMAC(key []byte, encoded string) []byte {
 	return mac.Sum(nil)
 }
 
-func signingKeys(ctx context.Context) ([][]byte, error) {
-	enc, err := crypt.From(ctx)
+// decode runs only after the purpose-specific MAC has been verified. Keep
+// previous signed receipts readable until their original expiration time.
+func decode(enc *crypt.Encrypter, encoded string) (Payload, error) {
+	if ciphertext, ok := strings.CutPrefix(encoded, encryptedPrefix); ok {
+		payload, err := enc.Decrypt[Payload](ciphertext)
+		if err != nil || payload.Version != tokenVersion {
+			return Payload{}, ErrInvalid
+		}
+		return payload, nil
+	}
+	raw, err := base64.RawURLEncoding.DecodeString(encoded)
 	if err != nil {
-		return nil, err
+		return Payload{}, ErrInvalid
 	}
-	keys := enc.Keys()
-	if len(keys) == 0 {
-		return nil, errors.New("flint: gallery receipt requires APP_KEY")
+	var payload Payload
+	if err := json.Unmarshal(raw, &payload); err != nil || payload.Version != 1 {
+		return Payload{}, ErrInvalid
 	}
-	return keys, nil
+	return payload, nil
 }
