@@ -22,6 +22,7 @@ Usage: scripts/test-sql-matrix.sh [options] <suite>
 Suites:
   sections       Embedded React & Vue independent sections browser suite
   action-forms   Packaged consumer React & Vue action-forms browser suite
+  batch-edit     Packaged consumer React & Vue batch-edit browser suite
 
 Options:
   --engines <list>   Comma-separated engines: sqlite,postgres,mysql
@@ -117,8 +118,13 @@ case "$suite" in
         fixture_group="ACTION_FORMS"
         suite_env_var="FLINT_TEST_ACTION_FORMS"
         ;;
+    batch-edit)
+        suite_mode="consumer"
+        fixture_group="BATCH_EDIT"
+        suite_env_var="FLINT_TEST_BATCH_EDIT"
+        ;;
     *)
-        printf 'Unknown suite: %s (expected sections or action-forms)\n' "$suite" >&2
+        printf 'Unknown suite: %s (expected sections, action-forms, or batch-edit)\n' "$suite" >&2
         exit 2
         ;;
 esac
@@ -428,8 +434,8 @@ if [ "$dry_run" = 1 ]; then
             printf '[dry-run] starter binary: %s -C examples/starter build (once for all cells)\n' "$GO"
         fi
     else
-        printf '[dry-run] consumer build: sh examples/starter/web/test-clean-consumer.sh action-forms-matrix (engines=%s clients=%s)\n' \
-            "$engines" "$clients"
+        printf '[dry-run] consumer build: sh examples/starter/web/test-clean-consumer.sh %s-matrix (engines=%s clients=%s)\n' \
+            "$suite" "$engines" "$clients"
     fi
     for engine in $engines; do
         for client in $clients; do
@@ -552,7 +558,7 @@ else
         FLINT_CONSUMER_CLIENTS="$clients" \
         FLINT_MATRIX_RESULTS_FILE="$results_file" \
         FLINT_MATRIX_KEEP_GOING="$keep_going" \
-        sh "$workspace/examples/starter/web/test-clean-consumer.sh" action-forms-matrix || rc=$?
+        sh "$workspace/examples/starter/web/test-clean-consumer.sh" "${suite}-matrix" || rc=$?
     if [ "$rc" -ne 0 ]; then
         overall_status=1
     fi

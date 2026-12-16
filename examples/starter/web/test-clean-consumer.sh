@@ -4,11 +4,14 @@ set -eu
 # Install a release-shaped Flint module into an independent consumer. The
 # fixture version and its cache are private to this run.
 clients="react vue"
+matrix_suite="action-forms"
 case "${1:-}" in
     '') engines=sqlite; if [ "${FLINT_CHECK_ACTION_FORMS_SQL:-0}" = 1 ]; then engines="sqlite postgres mysql"; fi ;;
     action-forms) engines=sqlite ;;
     action-forms-sql) engines="postgres mysql" ;;
-    action-forms-matrix)
+    batch-edit) engines=sqlite; matrix_suite="batch-edit" ;;
+    action-forms-matrix|batch-edit-matrix)
+        if [ "$1" = "batch-edit-matrix" ]; then matrix_suite="batch-edit"; fi
         engines="${FLINT_CONSUMER_ENGINES:-sqlite postgres mysql}"
         clients="${FLINT_CONSUMER_CLIENTS:-react vue}"
         for e in $engines; do
@@ -92,6 +95,13 @@ func main() {
     env := config.ReadEnv(".")
     if env.Bool("FLINT_TEST_ACTION_DESKS", false) {
         if err := runActionForms(env); err != nil {
+            fmt.Fprintln(os.Stderr, err)
+            os.Exit(1)
+        }
+        return
+    }
+    if env.Bool("FLINT_TEST_BATCH_EDIT_APP", false) {
+        if err := runBatchEdit(env); err != nil {
             fmt.Fprintln(os.Stderr, err)
             os.Exit(1)
         }
@@ -205,12 +215,14 @@ for client in $clients; do
     npm --prefix "$output" ci --no-audit --no-fund
     npm --prefix "$output" run build
     for engine in $engines; do
-        printf 'Testing packaged %s action forms on %s\n' "$client" "$engine"
+        suite_env="FLINT_TEST_ACTION_FORMS"
+        if [ "$matrix_suite" = "batch-edit" ]; then suite_env="FLINT_TEST_BATCH_EDIT"; fi
+        printf 'Testing packaged %s %s on %s\n' "$client" "$matrix_suite" "$engine"
         if [ -n "${FLINT_MATRIX_RESULTS_FILE:-}" ]; then
-            report="$temporary/action-forms-$client-$engine.json"
+            report="$temporary/$matrix_suite-$client-$engine.json"
             rm -f "$report"
             rc=0
-            FLINT_TEST_ACTION_FORMS="$engine" FLINT_TEST_CLIENTS="$client" \
+            env "$suite_env=$engine" FLINT_TEST_CLIENTS="$client" \
                 FLINT_TEST_CUSTOM_CLIENT="$client" FLINT_TEST_CUSTOM_FIELDDIR="$PWD/$output/dist" \
                 FLINT_TEST_STARTER_BIN="$temporary/starter" PLAYWRIGHT_JSON_OUTPUT_NAME="$report" \
                 npm --prefix web run test:browser -- --project="custom-$client" --reporter=list,json || rc=$?
@@ -260,7 +272,7 @@ PY
                 fi
             fi
         else
-            FLINT_TEST_ACTION_FORMS="$engine" FLINT_TEST_CUSTOM_CLIENT="$client" FLINT_TEST_CUSTOM_FIELDDIR="$PWD/$output/dist" \
+            env "$suite_env=$engine" FLINT_TEST_CUSTOM_CLIENT="$client" FLINT_TEST_CUSTOM_FIELDDIR="$PWD/$output/dist" \
                 FLINT_TEST_STARTER_BIN="$temporary/starter" npm --prefix web run test:browser -- --project="custom-$client"
         fi
     done
@@ -268,6 +280,8 @@ PY
         cp "docs/starter-actions-$client.png" "$workspace/docs/"
     fi
     if [ -n "${1:-}" ]; then continue; fi
+    FLINT_TEST_BATCH_EDIT=sqlite FLINT_TEST_CUSTOM_CLIENT="$client" FLINT_TEST_CUSTOM_FIELDDIR="$PWD/$output/dist" \
+        FLINT_TEST_STARTER_BIN="$temporary/starter" npm --prefix web run test:browser -- --project="custom-$client"
     FLINT_TEST_CUSTOM_PAGES=1 FLINT_TEST_CUSTOM_CLIENT="$client" FLINT_TEST_CUSTOM_FIELDDIR="$PWD/$output/dist" \
         FLINT_TEST_STARTER_BIN="$temporary/starter" npm --prefix web run test:browser -- tests/custom-pages.spec.js --project="custom-$client"
 

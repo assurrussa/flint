@@ -2,6 +2,16 @@ export { mountFlint } from './mount.tsx'
 export { HtmlEditor } from './HtmlEditor.tsx'
 export { ChoicePicker } from './ChoicePicker.tsx'
 export { RecordActionButton } from './RecordActionButton.tsx'
+export { BatchEditor, type BatchEditorProps } from './BatchEditor.tsx'
+export {
+  batchEditRowLabel, createBatchEditor, formatBatchValue,
+  type BatchEditRecordInput, type BatchEditRefreshReason, type BatchEditRowMeta,
+  type BatchEditorController, type BatchEditorOptions, type BatchEditorRequestFn, type BatchEditorState,
+} from '../shared/batchEditor.ts'
+export type {
+  BatchEditApplyResult, BatchEditChange, BatchEditColumn, BatchEditConflict,
+  BatchEditDescriptor, BatchEditPreview, BatchEditPreviewRow, BatchEditRow,
+} from '../shared/contracts.ts'
 export { Icon } from './Icon.tsx'
 export {
   Alert, Badge, Button, Drawer, FileUpload, FormField, Modal, PageHeader, Panel, RichTextEditor, SectionEditor, Tabs,

@@ -1,0 +1,1 @@
+export{t as mountRichText}from"./richtext-tiptap-C_II1dYe.js";

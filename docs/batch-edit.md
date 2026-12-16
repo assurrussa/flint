@@ -1,0 +1,69 @@
+# Batch Editing (`BatchEdit`)
+
+Flint supports atomic multi-row, multi-cell editing of scalar columns on versioned Laravel Go resources. A manager can fill a column across selected rows, adjust individual cells, inspect a server-computed diff, and save the entire batch inside one database transaction.
+
+## Declaring `BatchEdit` on a Resource
+
+Add `BatchEdit` to `flint.Resource[T]` (or contribute it from another module via `flint.ExtendResource[T]`):
+
+```go
+flint.Model(flint.Resource[StorePrice]{
+    Key:         "store-prices",
+    Title:       "Store prices",
+    Concurrency: flint.Concurrency{RevisionColumn: "revision"},
+    Fields: []flint.Field{
+        fields.Integer("id", "ID", fields.Sortable()),
+        fields.Text("sku", "SKU"),
+        fields.Integer("price", "Price", fields.Currency("RUB"), fields.Editable(), fields.Required()),
+        fields.Boolean("active", "Active", fields.Editable()),
+    },
+    BatchEdit: []string{"price", "active"},
+}, flint.ModelOptions[StorePrice]{
+    Scope:          policy.Visible,
+    Authorize:      policy.Authorize,
+    AuthorizeEdit:  canEditPrice,
+    ValidateUpdate: validatePrice,
+})
+```
+
+### Compilation Rules
+
+- Leaving `BatchEdit` empty disables the feature and registers no batch-edit routes.
+- Requires a numeric `RevisionColumn`, the native Laravel model writer (`Update == nil`), standard page/cursor pagination (not `datagrid.LoadMore`), and no repeaters or reactive forms.
+- Every listed key must be unique (both key and column), `Read && Update && !HideOnIndex`, plain scalar (`Text`, `Integer` including `Currency` minor units, `Boolean`, `Select` with static `Options`, `Date`, `Decimal`), with no custom wire decoder, `DisplayUsing`, uploads, relations, conditional `Presentation.Rules`, or columns owned by an explicit `RecordAction`.
+- Single-pool `Options.Connection` resources are supported (P2.3b); cross-database `History`, `Import`, and file uploads remain prohibited on separate connections.
+- Disabled automatically in trash views and `RolePreview`.
+
+## Two-Step Server Protocol
+
+1. **Preview (`POST /<base>/<resource>/batch-edit/preview`)**:
+   - Validates `1..100` unique valid IDs, canonical revisions, and batch-edit field keys before touching the database (`400` on invalid payload).
+   - Loads targeted rows in **one SQL query** inside `Scope` and `AccessScopeQuery`.
+   - Verifies `Authorize(List)`, `Authorize(Update, &row)`, `AuthorizeEdit`, revisions (`409` with fresh authorized values), decoding, `DiscardUnchanged`, and `ValidateUpdate` (`422` per row and cell) with zero DB writes or hooks.
+   - Signs a short-lived (15 min) HMAC-SHA256 confirmation token (`internal/batchconfirm`) bound to principal, table prefix/partition, optional scope, resource key, and sorted normalized changes (never embedding business values). Empty diffs return no token.
+2. **Apply (`POST /<base>/<resource>/batch-edit/apply`)**:
+   - Authenticates `confirmation` before opening a transaction (`400` on tampering/expiry).
+   - Opens one transaction on the resource connection, locks rows in deterministic sorted ID order, re-validates the full batch against the confirmation digest, and executes `recordupdate.Run` per changed row (re-checking authorization, revision, validation, audit history, and `AfterWrite` under the row lock).
+   - Any error — including a preceding row's `AfterWrite` hook changing a subsequent row's revision — rolls back the **entire batch**.
+   - On commit, dispatches `flint.BatchEdited[T]` via `go.laravel.com/event`.
+
+## Custom Pages & UI SDK (`<BatchEditor>`)
+
+Use `flint.DescribeBatchEdit(r, resourceKey, refs)` in a custom page loader to obtain `*resource.BatchEditDescriptor`, and render `<BatchEditor>` from `@assurrussa/flint-react` or `@assurrussa/flint-vue`:
+
+```tsx
+import { BatchEditor } from '@assurrussa/flint-react'
+
+<BatchEditor edit={data.batchEdit} rows={data.rows} selectedIds={selectedIds} onRefresh={refreshPage} />
+```
+
+```vue
+<script setup lang="ts">
+import { BatchEditor } from '@assurrussa/flint-vue'
+</script>
+<template>
+  <BatchEditor :edit="data.batchEdit" :rows="data.rows" :selected-ids="selectedIds" :on-refresh="refreshPage" />
+</template>
+```
+
+Built on `writeState.ts`, `<BatchEditor>` freezes drafts while previewing, resets confirmation on any edit, focuses the first invalid cell on `422`, offers 3-way conflict resolution (`Original / Your change / Current`) on `409`, and never auto-retries `POST` writes on `5xx`/network errors.

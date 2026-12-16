@@ -1,1 +1,0 @@
-export{t as GalleryPage}from"./gallery-D96tQ44r.js";
