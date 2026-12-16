@@ -25,6 +25,7 @@ func runSQLMatrix(t *testing.T, extraEnv map[string]string, args ...string) (str
 		name, _, _ := strings.Cut(entry, "=")
 		if strings.HasPrefix(name, "FLINT_TEST_SECTIONS_") ||
 			strings.HasPrefix(name, "FLINT_TEST_ACTION_FORMS_") ||
+			strings.HasPrefix(name, "FLINT_TEST_BATCH_EDIT_") ||
 			name == "FLINT_TEST_STARTER_BIN" ||
 			name == "FLINT_TEST_BROWSER_ASSETS_READY" {
 			continue
@@ -46,6 +47,21 @@ func validMatrixEnv(group string) map[string]string {
 		"FLINT_TEST_" + group + "_VUE_POSTGRES_URL":   "postgresql://127.0.0.1:5432/flint_vue_pg",
 		"FLINT_TEST_" + group + "_REACT_MYSQL_URL":    "mysql://127.0.0.1:3306/flint_react_my",
 		"FLINT_TEST_" + group + "_VUE_MYSQL_URL":      "mysql://127.0.0.1:3306/flint_vue_my",
+	}
+}
+
+func TestBrowserFixtureNames(t *testing.T) {
+	for _, group := range []string{"SECTIONS", "ACTION_FORMS", "BATCH_EDIT"} {
+		for key, dsn := range validMatrixEnv(group) {
+			t.Run(key, func(t *testing.T) {
+				t.Setenv("FLINT_TEST_SQL_FIXTURE", key)
+				t.Setenv(key, dsn)
+				t.Setenv("DATABASE_URL", dsn)
+				if got := browserFixtureDSN(t); got != dsn {
+					t.Fatalf("wrong browser database for %s", key)
+				}
+			})
+		}
 	}
 }
 
@@ -194,5 +210,32 @@ func TestSQLMatrixRunnerPreflightFailsFastOnUnreachableDatabase(t *testing.T) {
 	}
 	if !strings.Contains(out, "Preflight FAILED for FLINT_TEST_SECTIONS_REACT_POSTGRES_URL") {
 		t.Fatalf("expected clear failing env var diagnostic, got:\n%s", out)
+	}
+}
+
+func TestSQLMatrixRunnerRejectsWrongSuiteReport(t *testing.T) {
+	t.Parallel()
+	// Substitute only the browser invocation. Exercise the real selector and report handling.
+	npm := filepath.Join(t.TempDir(), "npm")
+	const browser = `#!/bin/sh
+set -eu
+test -z "${FLINT_TEST_ACTION_FORMS:-}"
+test -z "${FLINT_TEST_BATCH_EDIT:-}"
+test "$FLINT_TEST_SECTIONS" = sqlite
+cat >"$PLAYWRIGHT_JSON_OUTPUT_NAME" <<EOF
+{"suites":[{"specs":[{"file":"$TEST_SPEC.spec.js","tests":[{"projectName":"react","status":"expected"}]}]}]}
+EOF
+`
+	if err := os.WriteFile(npm, []byte(browser), 0o700); err != nil { // #nosec G306 -- owner-only test executable.
+		t.Fatal(err)
+	}
+	for _, spec := range []string{"sections", "action-forms"} {
+		out, err := runSQLMatrix(t, map[string]string{
+			"NPM": npm, "TEST_SPEC": spec, "FLINT_TEST_BROWSER_ASSETS_READY": "1", "FLINT_TEST_STARTER_BIN": "unused",
+			"FLINT_TEST_ACTION_FORMS": "sqlite", "FLINT_TEST_BATCH_EDIT": "mysql",
+		}, "--engines", "sqlite", "--clients", "react", "sections")
+		if (err == nil) != (spec == "sections") {
+			t.Fatalf("report for %s returned %v:\n%s", spec, err, out)
+		}
 	}
 }

@@ -9,10 +9,10 @@ import (
 )
 
 const (
-	WorkflowsPage        = "Flint/Monitor/Workflows"
+	WorkflowsPage        = workflowmonitor.Page
 	WorkflowSummaryTitle = "Workflow summary"
-	WindowDay            = "24h"
-	WindowWeek           = "7d"
+	WindowDay            = workflowmonitor.WindowDay
+	WindowWeek           = workflowmonitor.WindowWeek
 	workflowKey          = "Workflow"
 	allWorkflowsKey      = "All workflows"
 )

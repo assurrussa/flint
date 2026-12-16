@@ -9,15 +9,19 @@ import (
 
 	"github.com/assurrussa/flint/internal/accesscheck"
 	"github.com/assurrussa/flint/internal/adminauth"
+	"github.com/assurrussa/flint/internal/clientbundle"
 	mcpmod "github.com/assurrussa/flint/internal/modules/mcp"
 	"github.com/assurrussa/flint/internal/panelweb"
 	"github.com/assurrussa/flint/resource"
 )
 
 const (
-	MCPUse     = mcpmod.MCPUse
+	// MCPUse is the global permission for using MCP.
+	MCPUse = mcpmod.MCPUse
+	// MCPPropose permits a member to request review of explicitly enabled changes.
 	MCPPropose = mcpmod.MCPPropose
-	MCPRemote  = mcpmod.MCPRemote
+	// MCPRemote permits an active member to grant and use remote MCP access.
+	MCPRemote = mcpmod.MCPRemote
 )
 
 var (
@@ -26,26 +30,51 @@ var (
 )
 
 type (
-	mcpService              = mcpmod.Service
-	developerService        = mcpmod.DeveloperService
-	MCPConfig               = mcpmod.Config
-	MCPResource             = mcpmod.Resource
-	MCPCatalogEntry         = mcpmod.CatalogEntry
-	MCPField                = mcpmod.Field
-	MCPPage                 = mcpmod.Page
-	MCPReader               = mcpmod.Reader
-	MCPProposalChange       = mcpmod.ProposalChange
-	MCPProposal             = mcpmod.Proposal
-	MCPProposalStatus       = mcpmod.ProposalStatus
-	MCPIdentity             = mcpmod.Identity
-	MCPRemoteClient         = mcpmod.RemoteClient
-	MCPRemoteConfig         = mcpmod.RemoteConfig
-	DeveloperAccess         = mcpmod.DeveloperAccess
-	MCPDeveloperConfig      = mcpmod.DeveloperConfig
-	DeveloperResource       = mcpmod.DeveloperResource
-	DeveloperCatalogEntry   = mcpmod.DeveloperCatalogEntry
-	DeveloperCapabilities   = mcpmod.DeveloperCapabilities
-	DeveloperSession        = mcpmod.DeveloperSession
+	mcpService       = mcpmod.Service
+	developerService = mcpmod.DeveloperService
+	// MCPConfig binds a key to an application partition when the host selects one.
+	// Scope.Current must derive it from trusted state. Restore verifies membership
+	// and returns a child of the supplied context, preserving its cancellation.
+	MCPConfig = mcpmod.Config
+	// MCPResource declares the upper limit on one model's external operations.
+	MCPResource = mcpmod.Resource
+	// MCPCatalogEntry describes the effective capabilities of a single resource.
+	MCPCatalogEntry = mcpmod.CatalogEntry
+	// MCPField describes one projected scalar or accepted filter.
+	MCPField = mcpmod.Field
+	// MCPPage is a projected page without panel controls or editor state.
+	MCPPage = mcpmod.Page
+	// MCPReader is bound to one panel and credential. It never caches an
+	// authorization decision, membership, model data or the cleartext token.
+	MCPReader = mcpmod.Reader
+	// MCPProposalChange contains only the explicitly authorized display values.
+	MCPProposalChange = mcpmod.ProposalChange
+	MCPProposal       = mcpmod.Proposal
+	MCPProposalStatus = mcpmod.ProposalStatus
+	// MCPIdentity is the verified user access token projection from the host.
+	// The HTTP adapter never passes the raw token to the panel.
+	MCPIdentity = mcpmod.Identity
+	// MCPRemoteClient pins an OAuth client ID to its maximum set of operations on resources.
+	MCPRemoteClient = mcpmod.RemoteClient
+	// MCPRemoteConfig belongs to the transport. ResolveAccount returns the unique,
+	// trusted subject for an existing principal at Issuer. It must fail closed.
+	MCPRemoteConfig = mcpmod.RemoteConfig
+	// DeveloperAccess is a host's current grant for an opaque developer identity.
+	// Empty selections never grant access. The host must verify token purpose and expiry.
+	DeveloperAccess = mcpmod.DeveloperAccess
+	// MCPDeveloperConfig limits the metadata a local developer command can disclose.
+	MCPDeveloperConfig = mcpmod.DeveloperConfig
+	// DeveloperResource describes declarations, independent of any record or staff policy.
+	DeveloperResource = mcpmod.DeveloperResource
+	// DeveloperCatalogEntry summarizes an explicitly selected model registration.
+	DeveloperCatalogEntry = mcpmod.DeveloperCatalogEntry
+	// DeveloperCapabilities controls tool discovery, never individual resource access.
+	DeveloperCapabilities = mcpmod.DeveloperCapabilities
+	// DeveloperSession is bound to one installed panel and one developer.
+	// It retains a verifier for the supplied credential, never a cached grant.
+	DeveloperSession = mcpmod.DeveloperSession
+	// DeveloperClientContract lists supported IDs in the active bundle.
+	// Pages are build capabilities, not routes or staff permissions.
 	DeveloperClientContract = mcpmod.DeveloperClientContract
 )
 
@@ -114,16 +143,15 @@ func (h mcpHost) Authorize(ctx context.Context, actor Principal) (context.Contex
 	if err := h.directHostPolicy(ctx, actor); err != nil {
 		return nil, 0, err
 	}
-	d, err := h.operationDecision(ctx, actor)
+	d, err := h.accessService().ProposalReader(ctx, actor)
 	if err != nil {
 		return nil, 0, err
 	}
-	d.mutationDenied = true
 	ctx = accesscheck.Bind(ctx, d)
 	if err = h.CheckBoundPermission(ctx, MCPUse, true); err != nil {
 		return nil, 0, err
 	}
-	return ctx, d.view.observation.Generation, nil
+	return ctx, d.Generation(), nil
 }
 
 // A host policy may narrow the built-in grants but cannot replace them.
@@ -132,26 +160,21 @@ func (h mcpHost) CheckBoundPermission(ctx context.Context, permission string, re
 	if err != nil {
 		return err
 	}
-	allowed, err := d.view.Allows(permission)
+	allowed, err := d.AllowsSnapshot(permission)
 	if err != nil {
 		return err
 	}
-	if !allowed || requireMember && !d.view.index.Member(d.principal) {
+	if !allowed || requireMember && !d.IsMember() {
 		return resource.ErrForbidden
 	}
 	return d.Check(ctx, permission)
 }
 
 func (h mcpHost) EnableProposalWrite(ctx context.Context, actor Principal) (context.Context, error) {
-	d, err := h.boundAccess(ctx)
+	ctx, err := h.accessService().EnableProposalWrite(ctx, actor)
 	if err != nil {
 		return nil, err
 	}
-	if d.principal != actor {
-		return nil, resource.ErrForbidden
-	}
-	d.mutationDenied = false
-	ctx = accesscheck.Bind(ctx, d)
 	ctx = context.WithValue(ctx, operationAccessKey{}, h.Panel)
 	return h.withJournal(adminauth.WithOperation(ctx), actor, true), nil
 }
@@ -168,14 +191,14 @@ type developerHost struct {
 
 func (h developerHost) BundleManifest() (mcpmod.BundleManifest, error) {
 	client := h.config.Client
-	stock, err := inspectManifest(mustSub(browserFiles, "ui/dist/"+string(client)), client)
+	stock, err := clientbundle.InspectManifest(clientbundle.MustSub(browserFiles, "ui/dist/"+string(client)), client)
 	if err != nil {
 		return mcpmod.BundleManifest{}, err
 	}
 	b := h.bundle
 	return mcpmod.BundleManifest{
-		Client: client, Contract: stock.Contract, HTMLEditor: b.htmlEditor,
-		Pages: b.pages, Slots: b.slots, Components: b.components, StockPages: stock.Pages, StockSlots: stock.Slots,
+		Client: client, Contract: stock.Contract, HTMLEditor: b.HTMLEditor,
+		Pages: b.Pages, Slots: b.Slots, Components: b.Components, StockPages: stock.Pages, StockSlots: stock.Slots,
 	}, nil
 }
 

@@ -4,13 +4,23 @@ package workflowmonitor
 import (
 	"context"
 	"fmt"
+	"maps"
 	"sort"
 	"time"
 
 	"go.laravel.com/workflow"
 )
 
-const perWorkflow = 50
+const (
+	View        = "workflows:view"
+	ErrorsView  = "workflows:errors:view"
+	ModuleID    = "flint.workflows"
+	Page        = "Flint/Monitor/Workflows"
+	Path        = "/workflows"
+	WindowDay   = "24h"
+	WindowWeek  = "7d"
+	perWorkflow = 50
+)
 
 // Scenario declares what can be shown. Keys are stored workflow/step names
 // or exact known errors. Values are static, display-safe labels.
@@ -29,6 +39,18 @@ type Config struct {
 	// unprefixed database workflow store. Enable it only when the host uses
 	// that store with no Options.WorkflowStore override. AllowRun disables it.
 	DefaultJournalSummary bool
+}
+
+// CloneVisibility isolates both monitors from later changes to the host’s scenario maps.
+func CloneVisibility(cfg Config) Config {
+	scenarios := maps.Clone(cfg.Scenarios)
+	for key, scenario := range scenarios {
+		scenario.Steps = maps.Clone(scenario.Steps)
+		scenario.SafeErrors = maps.Clone(scenario.SafeErrors)
+		scenarios[key] = scenario
+	}
+	cfg.Scenarios = scenarios
+	return cfg
 }
 
 type Store interface {

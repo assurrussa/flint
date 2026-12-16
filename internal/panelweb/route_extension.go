@@ -81,3 +81,12 @@ func PrepareRoute(route *Route, prepare func(*web.Request, func(string) string) 
 func RoutePreparation(route Route) func(*web.Request, func(string) string) (*web.Request, *web.Response) {
 	return route.prepare
 }
+
+// DeriveDocument reuses the source route's page, navigation and admission
+// policy. A replacement handler does not inherit the source's opt-in to
+// restricted views.
+func (source RouteSource) DeriveDocument(path string, handler web.Handler) DerivedRoute {
+	route := source.Route
+	route.Path, route.Handler, route.ReadOnlyView = path, handler, false
+	return DerivedRoute{Route: route, Document: true}
+}

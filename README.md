@@ -532,6 +532,13 @@ Set `FLINT_TEST_ACTION_FORMS_REACT_POSTGRES_URL`,
 `--preflight-only`, `--dry-run`) and print a full six-cell summary table.
 `make check` uses SQLite for these scenarios.
 
+The default clean consumer exercises batch editing on SQLite. For all six
+client and database combinations, run `make test-browser-batch-edit-matrix`
+separately with four empty disposable databases. Set
+`FLINT_TEST_BATCH_EDIT_REACT_POSTGRES_URL`, `FLINT_TEST_BATCH_EDIT_VUE_POSTGRES_URL`,
+`FLINT_TEST_BATCH_EDIT_REACT_MYSQL_URL` and `FLINT_TEST_BATCH_EDIT_VUE_MYSQL_URL`.
+The runner checks every selected database before it builds the consumer.
+
 Run `make test-realtime` (local TLS/browser) and `make test-echo` (published
 GoWebSocket, or pass `GOWEBSOCKET=/path/to/checkout`) when changing those integrations.
 ## Contributing

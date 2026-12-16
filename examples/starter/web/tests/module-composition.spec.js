@@ -38,6 +38,7 @@ test('external module composition: replace landing, extend Settings, approve a s
 
   const item = page.getByRole('row').filter({ hasText: 'Restricted' });
   await expect(page.getByRole('columnheader', { name: 'Category number' })).toHaveCount(0);
+  await expect(page.getByRole('columnheader', { name: 'Review notes' })).toBeVisible();
   if (process.env.FLINT_TEST_CUSTOM_FIELDDIR) {
     await expect(page.locator('[data-consumer-slot="Review index banner"]')).toContainText('resource:change-approvals');
     await expect(page.locator('[data-consumer-slot="Review header action"]')).toContainText('resource:change-approvals');

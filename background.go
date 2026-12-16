@@ -4,8 +4,6 @@ import (
 	"context"
 	"errors"
 
-	"go.laravel.com/config"
-
 	"github.com/assurrussa/flint/internal/accesscheck"
 	"github.com/assurrussa/flint/internal/modules/operations"
 	"github.com/assurrussa/flint/internal/panel"
@@ -14,19 +12,38 @@ import (
 )
 
 type (
-	OperationScope            = panel.OperationScope
-	OperationsConfig          = operations.Config
-	Operation                 = operations.Operation
-	OperationQuery            = operations.OperationQuery
-	OperationPage             = operations.OperationPage
-	QueueExportRequest        = operations.QueueExportRequest
-	ExportDownload            = operations.ExportDownload
+	// OperationScope recovers trusted host context, never a browser-specified tenant.
+	// Current must identify the active partition. Restore must verify membership anew.
+	OperationScope = panel.OperationScope
+	// OperationsConfig uses a durable Laravel queue and a private disk shared by web and workers.
+	// Retention defaults to 24 hours. Import receipts keep their own 24-hour lifetime.
+	OperationsConfig = operations.Config
+	// Operation never exposes the file key, source, filters, row IDs or credentials.
+	Operation = operations.Operation
+	// OperationQuery selects a bounded page, newest first.
+	OperationQuery = operations.OperationQuery
+	// OperationPage includes owner-wide counts independent of pagination.
+	OperationPage = operations.OperationPage
+	// QueueExportRequest identifies a single command across transport retries.
+	QueueExportRequest = operations.QueueExportRequest
+	// ExportDownload releases the stream on Close, keeping the stored file for later downloads.
+	ExportDownload = operations.ExportDownload
+	// QueueImportPreviewRequest either supplies a fresh file or maps a previous preview's private source.
 	QueueImportPreviewRequest = operations.QueueImportPreviewRequest
-	QueueImportApplyRequest   = operations.QueueImportApplyRequest
-	OperationPreview          = operations.OperationPreview
-	OperationNotice           = operations.OperationNotice
-	BackgroundJob             = operations.BackgroundJob
-	OperationNoticeJob        = operations.OperationNoticeJob
+	// QueueImportApplyRequest records explicit acceptance of one immutable preview.
+	QueueImportApplyRequest = operations.QueueImportApplyRequest
+	// OperationPreview keeps the confirmation proof on the server.
+	OperationPreview = operations.OperationPreview
+	// OperationNotice lets a host build one message for an authorized operation
+	// owner. URL is panel-relative to the host origin. IdempotencyKey is stable
+	// across delivery attempts, including recovery after a worker crash.
+	OperationNotice = operations.OperationNotice
+	// BackgroundJob contains only the operation identifier. The durable command,
+	// owner and granted scope are recovered on the application writer.
+	BackgroundJob = operations.BackgroundJob
+	// OperationNoticeJob carries only the operation ID. Resolve the recipient and
+	// delivery route in the worker, after claiming the corresponding outbox row.
+	OperationNoticeJob = operations.OperationNoticeJob
 )
 
 const (
@@ -58,7 +75,7 @@ func compileBackgroundBefore(raw any) error {
 	}
 	p, ops := ctx.panel, ctx.operations
 	host := operations.Host{
-		CheckApp:       func(ctx context.Context) bool { return p.operations.Load() == ops && ops.app == config.From(ctx) },
+		CheckApp:       p.checkRegistration(ops),
 		Prefix:         func() string { return ops.prefix },
 		URL:            p.URL,
 		HasAuthPolicy:  p.transportIndependentAuth,
@@ -106,9 +123,7 @@ func (p *Panel) backgroundService() *operations.Service {
 	if ops != nil && ops.background != nil {
 		return ops.background
 	}
-	return operations.Unavailable(func(ctx context.Context) bool {
-		return ops != nil && ops.app == config.From(ctx)
-	})
+	return operations.Unavailable(p.checkRegistration(ops))
 }
 
 // QueueExport validates and freezes one selection, preserving the resource's existing limits.

@@ -344,3 +344,32 @@ func TestHeadlessNotificationPreferences(t *testing.T) {
 		t.Fatal("editing preferences sent a notification")
 	}
 }
+
+func TestNotificationPreferencesModuleHooks(t *testing.T) {
+	prefs := flint.NotificationPreferencesConfig{
+		Kinds: []flint.NotificationKind{{ID: "report", Title: "Report", Channels: []string{"mail"}, Default: "mail"}},
+		VerifiedContacts: func(context.Context, flint.Principal) (map[string]flint.NotificationContact, error) {
+			return map[string]flint.NotificationContact{}, nil
+		},
+	}
+	cfg := panelConfig()
+	cfg.ClientFS, cfg.BasePath = nil, "/office"
+	t.Run("middleware", func(t *testing.T) {
+		mod := flint.NotificationPreferences(prefs)
+		mod.Middleware = []web.Middleware{web.MiddlewareFunc(func(*web.Request, web.Next) *web.Response {
+			return web.Abort(http.StatusForbidden)
+		})}
+		p := flint.New(cfg, flint.Settings(), mod)
+		client := laraveltest.New(t, appearanceAppOptions(t, p, "guard_"))
+		client.Command("migrate --force").AssertSuccessful()
+		const path = "/office/settings/notifications"
+		client.WithoutRedirects().Get(path).AssertStatus(http.StatusForbidden)
+		client.WithoutRedirects().Post(path, url.Values{"event": {"report"}, "channel": {"off"}}).AssertStatus(http.StatusForbidden)
+	})
+	t.Run("headless validation", func(t *testing.T) {
+		prefs.Headless = true
+		mod := flint.NotificationPreferences(prefs)
+		mod.Validate = func() error { return errors.New("host rejected preferences") }
+		assertStartupError(t, flint.New(cfg, mod), "host rejected preferences")
+	})
+}
