@@ -20,8 +20,8 @@ func (p *Panel) registerCommands(
 ) {
 	security := handler.config.adminSecurity
 	doctor := commands.Snapshot(commands.DoctorConfig{
-		Journal: p.config.Journal,
-		Client:  p.config.Client, CustomClient: p.config.ClientFS != nil, BasePath: p.config.BasePath, TablePrefix: prefix,
+		Journal: p.config.Journal, AuditSources: handler.operations.auditLog.Databases(),
+		Client: p.config.Client, CustomClient: p.config.ClientFS != nil, BasePath: p.config.BasePath, TablePrefix: prefix,
 		AppEnv: string(registrar.Config().App.Env), Vite: p.config.Vite, BuiltInAccess: p.setupUsesBuiltInAccess(),
 		IndependentAuth: p.config.independentAuth, SSO: p.config.adminSSO,
 	}, handler.registry, bundle, handler.operations.resources)

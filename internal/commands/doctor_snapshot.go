@@ -18,6 +18,7 @@ import (
 
 // DoctorConfig describes the selected panel and its optional migration sources.
 type DoctorConfig struct {
+	AuditSources                   map[string]*db.DB
 	Journal                        *audit.Journal
 	Client                         panelweb.Client
 	CustomClient                   bool
@@ -37,6 +38,14 @@ func Snapshot(cfg DoctorConfig, registry *panelregistry.Registry, bundle clientb
 	}
 
 	var histories []auditTarget
+	if cfg.Journal != nil {
+		for _, key := range slices.Sorted(maps.Keys(cfg.AuditSources)) {
+			histories = append(histories, auditTarget{
+				name: key, connection: cfg.AuditSources[key],
+				migrations: appendUniqueMigrations(nil, cfg.Journal.Migrations()),
+			})
+		}
+	}
 	resources := make([]DoctorResource, 0, len(models))
 	for _, key := range slices.Sorted(maps.Keys(models)) {
 		def := models[key].Definition()

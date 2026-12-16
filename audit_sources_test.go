@@ -72,3 +72,40 @@ func TestAuditSources(t *testing.T) {
 		t.Fatalf("source permission: %v", err)
 	}
 }
+
+func TestAuditSourcesRejectNestedBusinessWriterBeforeAuthorization(t *testing.T) {
+	conn, err := db.Open(db.Config{URL: "sqlite:" + filepath.Join(t.TempDir(), "inventory.sqlite")}, sqlite.Driver)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+	h := historyFixtureOn(t, true, conn, flint.AuditSource{
+		Key: "panel", Label: "Staff", Authorize: func(c context.Context) error {
+			if db.From(c).Pool() == conn.Pool() {
+				t.Fatal("source policy received the business connection")
+			}
+			return nil
+		},
+	})
+	ctx := h.actor()
+	migrator := db.Migrator{DB: conn, Migrations: h.journal.Migrations()}
+	if _, err = migrator.Migrate(conn.Context(ctx)); err != nil {
+		t.Fatal(err)
+	}
+	called := false
+	ctx = context.WithValue(ctx, historyWriteHook{}, func(tx context.Context) error {
+		called = true
+		if _, err := h.panel.ListAuditEvents(tx, flint.AuditFilter{}); !errors.Is(err, resource.ErrForbidden) {
+			t.Fatalf("nested source selection: %v", err)
+		}
+		return nil
+	})
+	if _, err = h.panel.UpdateRecord(ctx, "products", "1", resource.UpdateCommand{
+		Revision: "1", Values: map[string]any{"price": 42},
+	}); err != nil || !called {
+		t.Fatalf("update: called=%v, err=%v", called, err)
+	}
+	if page, err := h.panel.ListAuditEvents(ctx, flint.AuditFilter{}); err != nil || len(page.Entries) != 0 {
+		t.Fatalf("application journal: %+v, %v", page, err)
+	}
+}

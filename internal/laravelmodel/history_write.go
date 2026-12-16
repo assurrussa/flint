@@ -18,14 +18,15 @@ const versionRestored = "record.version_restored"
 // writePlan belongs to one call, never to a compiled model. A batch keeps
 // the same operation key but captures a fresh locked row for each write.
 type writePlan[T any] struct {
-	checkScope    func(context.Context, *T) error
-	beforeWrite   func() error
-	onWritten     func(T)
-	action, group string
-	recordAction  string
-	scenario      string
-	metadata      map[string]any
-	restore       *restoreVersion
+	checkScope     func(context.Context, *T) error
+	beforeWrite    func() error
+	onWritten      func(T)
+	action, group  string
+	recordAction   string
+	scenario       string
+	requireHistory bool
+	metadata       map[string]any
+	restore        *restoreVersion
 }
 
 func (s *store[T]) historyEnabled(ctx context.Context) bool {
@@ -111,7 +112,7 @@ func (s *store[T]) updateHistory(ctx context.Context, row T, plan writePlan[T]) 
 	if !s.historyEnabled(ctx) {
 		return audit.Entry{}, nil
 	}
-	if plan.restore == nil && !s.includeHistory(ctx, audit.Updated, plan.scenario) {
+	if plan.restore == nil && !plan.requireHistory && !s.includeHistory(ctx, audit.Updated, plan.scenario) {
 		return audit.Entry{}, nil
 	}
 	entry, err := s.historyBefore(ctx, row, audit.Updated)

@@ -24,6 +24,18 @@ type choice struct {
 	Label string `json:"label"`
 }
 
+// Databases returns the server-side connections to check with flint:doctor.
+func (s *Service) Databases() map[string]*db.DB {
+	if s == nil {
+		return nil
+	}
+	connections := make(map[string]*db.DB, len(s.sources))
+	for _, src := range s.sources {
+		connections[src.Key] = src.Connection
+	}
+	return connections
+}
+
 var sourceKey = regexp.MustCompile("^[a-zA-Z][a-zA-Z0-9_-]{0,63}$")
 
 func validateSources(sources []Source) error {

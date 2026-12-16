@@ -39,7 +39,7 @@ type galleryTarget interface {
 	validateGalleryTarget(parentType reflect.Type, cfg resource.GalleryUpload) (*galleryTargetBinding, error)
 	galleryUploadInfo(b *galleryTargetBinding) *resource.GalleryUploadConfig
 	galleryPermissions(ctx context.Context) (canCreate, canDelete bool)
-	loadGalleryItems(ctx context.Context, parentID string, b *galleryTargetBinding) ([]resource.GalleryItem, error)
+	loadGalleryItems(ctx context.Context, parentID string, b *galleryTargetBinding) ([]resource.GalleryItem, bool, error)
 	stageGalleryFile(
 		ctx context.Context, resourceKey, parentID, fieldKey string, b *galleryTargetBinding, upload *web.Upload,
 	) (resource.StagedGalleryUpload, error)
@@ -347,12 +347,12 @@ func (s *store[T]) LoadGallery(ctx context.Context, parentID, fieldKey string) (
 	if err != nil {
 		return resource.GalleryState{}, err
 	}
-	items, err := g.target.loadGalleryItems(ctx, parentID, g.bind)
+	items, complete, err := g.target.loadGalleryItems(ctx, parentID, g.bind)
 	if err != nil {
 		return resource.GalleryState{}, err
 	}
 	rev, _ := s.version(parent)
-	canSave := g.field.Update && accesscheck.AllowsMutation(ctx) && s.authorize(ctx, resource.Update, &parent) == nil
+	canSave := complete && g.field.Update && accesscheck.AllowsMutation(ctx) && s.authorize(ctx, resource.Update, &parent) == nil
 	canCreate, canDelete := g.target.galleryPermissions(ctx)
 	return resource.GalleryState{
 		Field:      fieldKey,
@@ -362,7 +362,7 @@ func (s *store[T]) LoadGallery(ctx context.Context, parentID, fieldKey string) (
 		MinItems:   g.cfg.MinItems,
 		MaxItems:   g.cfg.MaxItems,
 		AllowCover: g.cfg.AllowCover,
-		CanUpload:  canSave && canCreate,
+		CanUpload:  canSave && canCreate && s.galleryUploadAvailable(ctx, g.bind),
 		CanSave:    canSave,
 		CanDelete:  canSave && canDelete,
 	}, nil
@@ -431,16 +431,21 @@ func (s *store[T]) galleryQuery(
 
 func (s *store[T]) loadGalleryItems(
 	ctx context.Context, parentID string, b *galleryTargetBinding,
-) ([]resource.GalleryItem, error) {
+) ([]resource.GalleryItem, bool, error) {
 	q, disk, err := s.galleryQuery(ctx, parentID, b)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	rows, err := q.OrderBy(b.sort.field.Column).OrderBy(s.key.field.Column).Get(ctx)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	return s.projectGalleryItems(ctx, rows, b, disk)
+	items, err := s.projectGalleryItems(ctx, rows, b, disk)
+	if err != nil {
+		return nil, false, err
+	}
+	complete, err := s.gallerySetComplete(ctx, parentID, b, len(items))
+	return items, complete, err
 }
 
 func (s *store[T]) projectGalleryItems(
