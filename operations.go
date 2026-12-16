@@ -18,6 +18,7 @@ import (
 	"github.com/assurrussa/flint/internal/featuregate"
 	"github.com/assurrussa/flint/internal/laravelmodel"
 	admincrud "github.com/assurrussa/flint/internal/modules/crud"
+	"github.com/assurrussa/flint/internal/modules/inbox"
 	"github.com/assurrussa/flint/internal/panel"
 	"github.com/assurrussa/flint/internal/panelstore"
 	"github.com/assurrussa/flint/resource"
@@ -36,7 +37,7 @@ type panelOperations struct {
 	mcp                *mcpService
 	developer          *developerService
 	background         *OperationsConfig
-	inbox              *inboxService
+	inbox              *inbox.Service
 	auditLog           bool
 	serverUnavailable  atomic.Bool
 	serverRuntimes     []func(context.Context, func(context.Context) error) error
@@ -52,12 +53,7 @@ type panelOperations struct {
 }
 
 func verifiedPrincipal(ctx context.Context) (Principal, error) {
-	principal, ok := PrincipalFrom(ctx)
-	if !ok || !principal.Valid() {
-		return Principal{}, ErrUnauthenticated
-	}
-
-	return principal, nil
+	return panel.VerifiedPrincipal(ctx)
 }
 
 func (p *Panel) operationContext(ctx context.Context) (context.Context, *panelOperations, error) {

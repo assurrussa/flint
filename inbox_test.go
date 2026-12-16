@@ -330,3 +330,35 @@ func TestInboxQueuedScopeRevoked(t *testing.T) {
 	f.tenant.current = "north"
 	c.GetJSON(summaryURL).AssertOK().AssertJSONPath("unread", 0)
 }
+
+func TestInboxModuleReuseAndDecoration(t *testing.T) {
+	interval := 17
+	center := flint.NotificationCenter(flint.NotificationCenterOptions{IntervalSeconds: &interval})
+	if center.Package == nil || center.Share == nil || len(center.Routes) == 0 {
+		t.Fatal("inbox must expose its package, share callback and routes before registration")
+	}
+	interval = -1
+	share := center.Share
+	center.Share = func(r *web.Request, state *flint.PanelState) error {
+		state.Props["inboxDecorated"] = true
+		return share(r, state)
+	}
+	center.Routes = append(center.Routes, flint.Route{
+		Method: http.MethodGet, Path: "/extra",
+		Handler: func(*web.Request) *web.Response {
+			return web.NoContent()
+		},
+	})
+	first := inboxApp(t, "sqlite:"+filepath.Join(t.TempDir(), "first.sqlite"), center)
+	second := inboxApp(t, "sqlite:"+filepath.Join(t.TempDir(), "second.sqlite"), center)
+	first.send(t, "1")
+	for i, app := range []inboxFixture{first, second} {
+		c := app.client.WithHeader("X-Test-Account", "one")
+		c.Get(inboxURL).AssertInertia("Flint/Notifications").AssertProp("notificationCenter.intervalSeconds", 17).
+			AssertProp("inboxDecorated", true).AssertProp("notificationCenter.unread", 1-i)
+		c.Get("/office/extra").AssertStatus(http.StatusNoContent)
+	}
+	if err := first.panel.Notify(second.actor(), inboxMessage("cross")); !errors.Is(err, flint.ErrPanelNotRegistered) {
+		t.Fatalf("foreign application: %v", err)
+	}
+}
