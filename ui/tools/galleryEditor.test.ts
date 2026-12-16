@@ -104,3 +104,14 @@ test('gallery editor handles multi-upload with single-file retry, reorder, cover
   assert.ok(savedPayload)
   editor.dispose()
 })
+
+test('a gallery with no TUS client never falls back to multipart', async () => {
+  const gallery = sampleGallery()
+  gallery.upload!.mode = 'tus'
+  const editor = createGalleryEditor(gallery)
+  editor.addFiles([new File(['aaa'], 'photo.png', { type: 'image/png' })])
+  await new Promise(resolve => setImmediate(resolve))
+  const item = editor.getState().items.at(-1)!
+  assert.equal(item.status, 'failed')
+  assert.match(item.error!, /Resumable uploads are unavailable/)
+})

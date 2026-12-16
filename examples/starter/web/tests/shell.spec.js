@@ -75,9 +75,14 @@ async function expectCachedCatalog(response, key) {
 }
 
 test('desktop shell, account navigation, permissions and logout', async ({ page }) => {
+  const heavy = [];
+  page.on('request', request => {
+    if (request.resourceType() === 'script' && /\/(richtext-tiptap|tus-upload)-/.test(request.url())) heavy.push(request.url());
+  });
   await signIn(page, 'editor@example.test');
   await page.goto(categoriesURL);
   await expect(page.getByRole('navigation', { name: 'Breadcrumbs' }).getByText('Categories')).toHaveAttribute('aria-current', 'page');
+  expect(heavy).toEqual([]);
   await page.getByRole('button', { name: 'Close navigation' }).click();
   await page.reload();
   await expect(page.getByRole('button', { name: 'Open navigation' })).toBeVisible();

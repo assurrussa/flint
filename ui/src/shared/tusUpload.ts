@@ -59,9 +59,10 @@ export async function waitForTusReceipt(
     signal.throwIfAborted()
     const response = await status()
     signal.throwIfAborted()
-    if (response.status === 200 && (await response.json() as { ready?: boolean }).ready === true) {
+    if (response.status === 200) {
+      const payload = await response.json() as { ready?: boolean }
       signal.throwIfAborted()
-      return
+      if (payload.ready === true) return payload
     }
     if (response.status !== 202) throw new Error('The upload is not available.')
     await pause(signal, statusDelays[delayIndex]!)
@@ -126,7 +127,13 @@ function sendTusChunks(client: Upload, signal: AbortSignal) {
   })
 }
 
-export async function uploadTus(
+export async function uploadTus(...args: Parameters<typeof uploadTusWithStatus>) {
+  return (await uploadTusWithStatus(...args)).receipt
+}
+
+// A gallery returns its signed staging receipt in the same authorized status
+// response. A regular file field only needs the transport receipt.
+export async function uploadTusWithStatus(
   file: File, target: string, config: TusClient, signal: AbortSignal, show: (status: UploadStatus) => void, processing = false,
 ) {
   signal.throwIfAborted()
@@ -233,12 +240,12 @@ export async function uploadTus(
   const stopWatching = live ? watchUploadHints(base, live, panelURL('/broadcasting/auth'), signal, wake.notify, csrfOperation,
     updates => show({ name: file.name, step: 'finalizing', percent: 100, updates })) : undefined
   try {
-    await waitForTusReceipt(() => post(statusURL.href, signal, { receipt }), signal, live ? wake.pause : wait)
+    const status = await waitForTusReceipt(() => post(statusURL.href, signal, { receipt }), signal, live ? wake.pause : wait)
     for (const key of [...fingerprints, ...legacyFingerprints]) {
       await urlStorage.findUploadsByFingerprint(key).then(uploads => Promise.all(uploads.filter(upload => upload.uploadUrl === client.url)
         .map(upload => urlStorage.removeUpload(upload.urlStorageKey)))).catch(() => {})
     }
-    return receipt
+    return { receipt, status }
   } finally {
     stopWatching?.()
   }

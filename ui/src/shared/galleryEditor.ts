@@ -62,7 +62,13 @@ function defaultKind(file: File): 'image' | 'video' | 'file' {
   return 'file'
 }
 
-async function defaultUploadFile(url: string, file: File, signal: AbortSignal): Promise<StagedGalleryUpload> {
+async function defaultUploadFile(url: string, file: File, signal: AbortSignal, config?: GalleryUploadConfig): Promise<StagedGalleryUpload> {
+  if (config?.mode === 'tus') {
+    if (!config.tus) throw new Error('Resumable uploads are unavailable.')
+    const { uploadTusWithStatus } = await import('./tusUpload.ts')
+    const { status } = await uploadTusWithStatus(file, url, { ...config.tus, statusUrl: url }, signal, () => {})
+    return stagedUpload(status)
+  }
   const form = new FormData()
   form.append('file', file)
   const response = await fetch(url, {
@@ -87,6 +93,10 @@ async function defaultUploadFile(url: string, file: File, signal: AbortSignal): 
     const firstErr = obj.errors ? Object.values(obj.errors)[0] : undefined
     throw new Error(firstErr || obj.message || 'Upload failed.')
   }
+  return stagedUpload(payload)
+}
+
+function stagedUpload(payload: unknown) {
   const staged = payload as StagedGalleryUpload
   if (!staged || typeof staged.receipt !== 'string' || !staged.receipt) {
     throw new Error('Invalid upload response.')
@@ -152,7 +162,8 @@ function toSavedItems(items: GalleryItem[]): { list: GalleryDraftItem[], coverUi
 }
 
 export function createGalleryEditor(initial: GalleryState, options: GalleryEditorOptions = {}) {
-  const uploadFn = options.uploadFile ?? defaultUploadFile
+  const uploadFn = options.uploadFile ?? ((url: string, file: File, signal: AbortSignal) =>
+    defaultUploadFile(url, file, signal, baseline.upload))
   const saveFn = options.saveGallery ?? defaultSaveGallery
   const loadFn = options.loadGallery ?? defaultLoadGallery
   const engine = createWriteState()
