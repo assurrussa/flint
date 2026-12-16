@@ -101,65 +101,64 @@ func (p *Panel) authorizeOperationActor(ctx context.Context, actor Principal) (c
 	return context.WithValue(ctx, operationAccessKey{}, p), nil
 }
 
-func (p *Panel) backgroundService(ctx context.Context) *operations.Service {
+func (p *Panel) backgroundService() *operations.Service {
 	ops := p.operations.Load()
-	if ops == nil || ops.app != config.From(ctx) {
-		return operations.Unavailable(ErrPanelNotRegistered)
+	if ops != nil && ops.background != nil {
+		return ops.background
 	}
-	if ops.background == nil {
-		return operations.Unavailable(ErrOperationUnavailable)
-	}
-	return ops.background
+	return operations.Unavailable(func(ctx context.Context) bool {
+		return ops != nil && ops.app == config.From(ctx)
+	})
 }
 
 // QueueExport validates and freezes one selection, preserving the resource's existing limits.
 func (p *Panel) QueueExport(ctx context.Context, key string, req QueueExportRequest) (Operation, error) {
-	return p.backgroundService(ctx).QueueExport(ctx, key, req)
+	return p.backgroundService().QueueExport(ctx, key, req)
 }
 
 // OpenExport rechecks the complete ordered projection on the writer before releasing any bytes.
 func (p *Panel) OpenExport(ctx context.Context, id string) (*ExportDownload, error) {
-	return p.backgroundService(ctx).OpenExport(ctx, id)
+	return p.backgroundService().OpenExport(ctx, id)
 }
 
 // QueueImportPreview stages a bounded input before accepting the command.
 func (p *Panel) QueueImportPreview(ctx context.Context, key string, req QueueImportPreviewRequest) (Operation, error) {
-	return p.backgroundService(ctx).QueueImportPreview(ctx, key, req)
+	return p.backgroundService().QueueImportPreview(ctx, key, req)
 }
 
 // ReadImportPreview returns a private sample without minting or extending a confirmation.
 func (p *Panel) ReadImportPreview(ctx context.Context, id string) (OperationPreview, error) {
-	return p.backgroundService(ctx).ReadImportPreview(ctx, id)
+	return p.backgroundService().ReadImportPreview(ctx, id)
 }
 
 // QueueImportApply never extends the original 15-minute write window. The worker
 // validates the same token, file, mapping and plan inside the ordinary import path.
 func (p *Panel) QueueImportApply(ctx context.Context, id string, req QueueImportApplyRequest) (Operation, error) {
-	return p.backgroundService(ctx).QueueImportApply(ctx, id, req)
+	return p.backgroundService().QueueImportApply(ctx, id, req)
 }
 
 // ReadImportReport reauthorizes the committed receipt without a write path.
 func (p *Panel) ReadImportReport(ctx context.Context, id string) (ImportReport, error) {
-	return p.backgroundService(ctx).ReadImportReport(ctx, id)
+	return p.backgroundService().ReadImportReport(ctx, id)
 }
 
 // ReadOperation returns one safe status summary for the current owner and partition.
 func (p *Panel) ReadOperation(ctx context.Context, id string) (Operation, error) {
-	return p.backgroundService(ctx).ReadOperation(ctx, id)
+	return p.backgroundService().ReadOperation(ctx, id)
 }
 
 // MarkOperationRead acknowledges only a terminal operation belonging to this caller.
 func (p *Panel) MarkOperationRead(ctx context.Context, id string) error {
-	return p.backgroundService(ctx).MarkOperationRead(ctx, id)
+	return p.backgroundService().MarkOperationRead(ctx, id)
 }
 
 // DismissOperation removes a terminal operation from its owner's history without
 // deleting its result, idempotency record or audit data.
 func (p *Panel) DismissOperation(ctx context.Context, id string) error {
-	return p.backgroundService(ctx).DismissOperation(ctx, id)
+	return p.backgroundService().DismissOperation(ctx, id)
 }
 
 // ListOperations returns metadata only, without loading encrypted commands or samples.
 func (p *Panel) ListOperations(ctx context.Context, query OperationQuery) (OperationPage, error) {
-	return p.backgroundService(ctx).ListOperations(ctx, query)
+	return p.backgroundService().ListOperations(ctx, query)
 }

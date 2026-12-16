@@ -146,7 +146,7 @@ func (s *Service) recipient(ctx context.Context) (Recipient, error) {
 	if !accesscheck.AllowsMutation(ctx) {
 		return Recipient{}, resource.ErrForbidden
 	}
-	actor, err := panel.VerifiedPrincipal(ctx)
+	actor, err := panelweb.VerifiedPrincipal(ctx)
 	if err != nil {
 		return Recipient{}, err
 	}

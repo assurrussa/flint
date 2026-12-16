@@ -10,6 +10,7 @@ import (
 	"github.com/assurrussa/flint/internal/laravelmodel"
 	"github.com/assurrussa/flint/internal/panel"
 	"github.com/assurrussa/flint/internal/panelstore"
+	"github.com/assurrussa/flint/internal/panelweb"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -19,16 +20,16 @@ type operationOwner struct {
 }
 
 func (p *Service) operationOwner(ctx context.Context) (operationOwner, error) {
-	if p.unavailable != nil {
-		return operationOwner{}, p.unavailable
-	}
 	if !p.host.CheckApp(ctx) {
 		return operationOwner{}, panel.ErrPanelNotRegistered
+	}
+	if p.unavailable {
+		return operationOwner{}, panel.ErrOperationUnavailable
 	}
 	if !accesscheck.AllowsMutation(ctx) || db.InTransaction(ctx) {
 		return operationOwner{}, resource.ErrForbidden
 	}
-	actor, err := panel.VerifiedPrincipal(ctx)
+	actor, err := panelweb.VerifiedPrincipal(ctx)
 	if err != nil {
 		return operationOwner{}, err
 	}

@@ -248,7 +248,7 @@ func (reader *Reader) bind(ctx context.Context, actor panel.Principal, partition
 		if ctx == nil {
 			return nil, 0, resource.ErrForbidden
 		}
-		restoredActor, err := panel.VerifiedPrincipal(ctx)
+		restoredActor, err := panelweb.VerifiedPrincipal(ctx)
 		prefix, active := s.host.Active(ctx)
 		if err != nil || restoredActor != actor || !active || db.InTransaction(ctx) {
 			return nil, 0, resource.ErrForbidden

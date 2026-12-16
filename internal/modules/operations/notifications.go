@@ -7,7 +7,6 @@ import (
 	"log/slog"
 	"time"
 
-	laravel "go.laravel.com"
 	"go.laravel.com/auth"
 	"go.laravel.com/date"
 	"go.laravel.com/db"
@@ -123,13 +122,16 @@ func (p *Service) dispatchNotices(ctx context.Context) error {
 	return nil
 }
 
-// Handle claims one delivery. A retry rereads all permissions and contacts.
-// A lease prevents a previous attempt from acknowledging a newer one.
 // JobName preserves jobs queued before the module moved out of flint.
 func (OperationNoticeJob) JobName() string { return "github.com/assurrussa/flint.OperationNoticeJob" }
 
+// Handle claims one delivery. A retry rereads all permissions and contacts.
+// A lease prevents a previous attempt from acknowledging a newer one.
 func (job OperationNoticeJob) Handle(ctx context.Context) error {
-	p := laravel.ServicesOf[*Service](ctx)
+	p, err := workerService(ctx)
+	if err != nil {
+		return err
+	}
 	ctx = p.backgroundContext(ctx)
 	now := date.Now(ctx)
 	row, err := noticeRows(ctx).WhereEq("id", job.ID).WhereLe(opNext, now.UnixMilli()).First[noticeRow](ctx)

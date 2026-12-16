@@ -6,7 +6,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	laravel "go.laravel.com"
 	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/queue"
@@ -42,7 +41,10 @@ func (BackgroundJob) JobOptions() queue.Options {
 func (BackgroundJob) JobName() string { return "github.com/assurrussa/flint.BackgroundJob" }
 
 func (job BackgroundJob) Handle(ctx context.Context) error {
-	p := laravel.ServicesOf[*Service](ctx)
+	p, err := workerService(ctx)
+	if err != nil {
+		return err
+	}
 	ctx = p.backgroundContext(ctx)
 	row, err := claimOperation(ctx, job.ID)
 	if err != nil || row.ID == "" {

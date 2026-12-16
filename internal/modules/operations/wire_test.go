@@ -1,6 +1,7 @@
 package operations_test
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"testing"
@@ -36,7 +37,7 @@ func TestPersistedOperationHash(t *testing.T) {
 
 func TestUnavailableImportValidationOrder(t *testing.T) {
 	for _, unavailable := range []error{panel.ErrPanelNotRegistered, panel.ErrOperationUnavailable} {
-		svc := operations.Unavailable(unavailable)
+		svc := operations.Unavailable(func(context.Context) bool { return errors.Is(unavailable, panel.ErrOperationUnavailable) })
 		_, err := svc.QueueImportPreview(t.Context(), "posts", operations.QueueImportPreviewRequest{})
 		if !errors.Is(err, resource.ErrInvalidQuery) {
 			t.Fatalf("invalid preview: %v", err)
