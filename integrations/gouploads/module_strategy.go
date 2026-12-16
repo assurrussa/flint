@@ -51,15 +51,36 @@ func (s videoStrategy) GetConfig(ctx context.Context, actor host.UploadContext) 
 	return videoFileConfig(field)
 }
 
+func supportedTUSExtensions(mime string) ([]string, bool) {
+	switch mime {
+	case mimeMP4:
+		return []string{".mp4"}, true
+	case "video/webm":
+		return []string{".webm"}, true
+	case "image/jpeg":
+		return []string{".jpg", ".jpeg"}, true
+	case "image/png":
+		return []string{".png"}, true
+	case "image/webp":
+		return []string{".webp"}, true
+	case "image/gif":
+		return []string{".gif"}, true
+	default:
+		return nil, false
+	}
+}
+
 func videoFileConfig(field resource.Upload) *host.FileUploadConfig {
 	cfg := &host.FileUploadConfig{MaxFileSize: field.MaxBytes, AllowedMimeTypes: make(map[string][]string)}
 	for _, mime := range field.MediaTypes {
-		ext := ".mp4"
-		if mime == "video/webm" {
-			ext = ".webm"
+		exts, ok := supportedTUSExtensions(mime)
+		if !ok {
+			continue
 		}
-		cfg.AllowedExtensions = append(cfg.AllowedExtensions, ext)
-		cfg.AllowedMimeTypes[ext] = []string{mime}
+		for _, ext := range exts {
+			cfg.AllowedExtensions = append(cfg.AllowedExtensions, ext)
+			cfg.AllowedMimeTypes[ext] = append(cfg.AllowedMimeTypes[ext], mime)
+		}
 	}
 	return cfg
 }

@@ -50,8 +50,33 @@ func Locale(options ...LocaleOptions) Module { return locale.New(options...) }
 // ProfileIdentity contains the public information displayed by Flint.
 type ProfileIdentity = profile.Identity
 
-// ProfileField declares a text input on the current user's profile.
+// ProfileFieldKind selects the typed input control for a profile field.
+type ProfileFieldKind = profile.FieldKind
+
+const (
+	// ProfileText is a single-line text input (default).
+	ProfileText ProfileFieldKind = profile.KindText
+	// ProfileTextarea is a multi-line text input.
+	ProfileTextarea ProfileFieldKind = profile.KindTextarea
+	// ProfileSelect selects one value from declared ProfileOption choices.
+	ProfileSelect ProfileFieldKind = profile.KindSelect
+	// ProfileBoolean is a boolean checkbox value.
+	ProfileBoolean ProfileFieldKind = profile.KindBoolean
+	// ProfileDate is a calendar date without a time of day (go.laravel.com/date.Date).
+	ProfileDate ProfileFieldKind = profile.KindDate
+)
+
+// ProfileOption declares one allowed choice for a ProfileSelect field.
+type ProfileOption = profile.Option
+
+// ProfileField declares one typed input on a personal or delegated staff profile.
 type ProfileField = profile.Field
+
+// ProfileSection groups declared ProfileField items under a heading and optional description.
+type ProfileSection = profile.Section
+
+// ProfileValues holds typed profile values with exact omit / null / false / "" / date semantics.
+type ProfileValues = profile.Values
 
 // ProfileEditor connects editable fields to the host's data for a verified principal.
 type ProfileEditor = profile.Editor

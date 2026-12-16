@@ -37,6 +37,8 @@ export interface Field {
   maxItems?: number
   sortable?: boolean
   component?: string
+  tree?: { leafOnly?: boolean }
+  gallery?: { minItems?: number, maxItems?: number, allowCover?: boolean }
   richTextPreset?: 'compact' | 'article'
   display?: GridImageDisplay
   upload?: { mode: 'multipart' | 'tus', preview?: 'image' | 'audio' | 'video' | 'media', mediaTypes: string[], maxBytes: number,
@@ -181,18 +183,63 @@ export interface Profile {
   securityUrl?: string
 }
 
+export type ProfileFieldKind = 'text' | 'textarea' | 'select' | 'boolean' | 'date'
+
+export interface ProfileOption {
+  value: string
+  label: string
+  labels?: Localized
+}
+
+export interface ProfileField {
+  key: string
+  kind?: ProfileFieldKind
+  label: string
+  labels?: Localized
+  options?: ProfileOption[]
+  required?: boolean
+  placeholder?: string
+  placeholders?: Localized
+  help?: string
+  helps?: Localized
+  rows?: number
+}
+
+export interface ProfileSection {
+  key: string
+  title: string
+  titles?: Localized
+  description?: string
+  descriptions?: Localized
+  fields: ProfileField[]
+}
+
+export type ProfileValue = string | boolean | null
+export type ProfileValues = Record<string, ProfileValue>
+
+export interface ProfileFormField extends ProfileField {
+  value: ProfileValue
+  error?: string
+}
+
+export interface ProfileFormSection {
+  key: string
+  title: string
+  titles?: Localized
+  description?: string
+  descriptions?: Localized
+  fields: ProfileFormField[]
+}
+
+export interface ProfileFormDescriptor {
+  url: string
+  patchUrl?: string
+  fields: ProfileFormField[]
+  sections?: ProfileFormSection[]
+}
+
 export interface ProfilePageProps extends ShellProps {
-  profileForm?: {
-    url: string
-    fields: {
-      key: string
-      label: string
-      labels?: Localized
-      required?: boolean
-      value: string
-      error?: string
-    }[]
-  }
+  profileForm?: ProfileFormDescriptor
 }
 
 export type SettingsSection = 'interface' | 'appearance'
@@ -531,7 +578,50 @@ export interface SectionResult extends FailureDetails {
   errorParams?: Record<string, Parameters>
 }
 
+export interface GalleryItem {
+  id: string
+  revision: string
+  label: string
+  mime?: string
+  kind: 'image' | 'video' | 'file'
+  position: number
+  cover?: boolean
+  previewUrl: string
+  downloadUrl?: string
+}
+
+export interface GalleryUploadConfig {
+  mode: 'multipart' | 'tus'
+  mediaTypes: string[]
+  maxBytes: number
+}
+
+export interface GalleryState {
+  field: string
+  revision: string
+  items: GalleryItem[]
+  upload?: GalleryUploadConfig
+  minItems?: number
+  maxItems?: number
+  allowCover?: boolean
+  canUpload?: boolean
+  canSave?: boolean
+  canDelete?: boolean
+  loadUrl?: string
+  uploadUrl?: string
+  saveUrl?: string
+}
+
+export interface StagedGalleryUpload {
+  receipt: string
+  label: string
+  mime: string
+  kind: 'image' | 'video' | 'file'
+  size: number
+}
+
 export interface FormProps extends ShellProps {
+  galleries?: Record<string, GalleryState>
   sectionState?: SectionState
   reactive?: ReactiveForm
   relationsUrl?: string
@@ -549,6 +639,7 @@ export interface FormProps extends ShellProps {
   mode: 'create' | 'edit'
   choices?: Record<string, FieldChoice[]>
   choiceSearchUrls?: Record<string, string>
+  treeChoiceUrls?: Record<string, string>
   record?: RecordData
   submitUrl?: string
   deleteUrl?: string

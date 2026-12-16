@@ -46,7 +46,7 @@ func demoProfileEditor(independent bool) *flint.ProfileEditor {
 	}
 	return &flint.ProfileEditor{
 		Fields: fields,
-		Load: func(ctx context.Context, actor flint.Principal) (map[string]string, error) {
+		Load: func(ctx context.Context, actor flint.Principal) (flint.ProfileValues, error) {
 			values, err := profileValues(ctx, actor)
 			if independent {
 				delete(values, "name")
@@ -84,32 +84,37 @@ func editableHostIdentity(r *web.Request) (flint.ProfileIdentity, error) {
 	return identity, err
 }
 
-func profileValues(ctx context.Context, actor flint.Principal) (map[string]string, error) {
+func profileValues(ctx context.Context, actor flint.Principal) (flint.ProfileValues, error) {
 	type details struct{ Name, Patronymic, JobTitle string }
 	row, err := db.Table(profileDetailsTable).Select("name", patronymicField, jobTitleField).
 		WhereEq(accountColumn, profileAccountKey(actor)).First[details](db.Writer(ctx))
 	if err != nil && !db.IsNotFound(err) {
 		return nil, err
 	}
-	return map[string]string{"name": row.Name, patronymicField: row.Patronymic, jobTitleField: row.JobTitle}, nil
+	return flint.ProfileValues{"name": row.Name, patronymicField: row.Patronymic, jobTitleField: row.JobTitle}, nil
 }
 
-func validateProfileValues(ctx context.Context, _ flint.Principal, values map[string]string) (map[string]string, error) {
+func validateProfileValues(ctx context.Context, _ flint.Principal, values flint.ProfileValues) (map[string]string, error) {
 	message := "Use up to 100 characters on a single line."
 	if flint.ActionLocale(ctx) == "ru" {
 		message = "Укажите до 100 символов без переноса строки."
 	}
 	problems := make(map[string]string)
-	for field, input := range values {
-		values[field] = strings.TrimSpace(input)
-		if utf8.RuneCountInString(values[field]) > 100 || strings.IndexFunc(input, unicode.IsControl) >= 0 {
+	for field := range values {
+		input, ok := values.String(field)
+		if !ok {
+			continue
+		}
+		trimmed := strings.TrimSpace(input)
+		values[field] = trimmed
+		if utf8.RuneCountInString(trimmed) > 100 || strings.IndexFunc(input, unicode.IsControl) >= 0 {
 			problems[field] = message
 		}
 	}
 	return problems, nil
 }
 
-func saveProfileValues(ctx context.Context, actor flint.Principal, values map[string]string) (bool, error) {
+func saveProfileValues(ctx context.Context, actor flint.Principal, values flint.ProfileValues) (bool, error) {
 	save := func(tx context.Context) (bool, error) {
 		current, err := profileValues(tx, actor)
 		if err != nil {
@@ -117,8 +122,12 @@ func saveProfileValues(ctx context.Context, actor flint.Principal, values map[st
 		}
 		// Preserve values omitted by the caller, including on concurrent partial updates.
 		changes := db.Values{}
-		for key, value := range current {
-			if next, supplied := values[key]; supplied && next != value {
+		for key, curVal := range current {
+			if !values.Has(key) {
+				continue
+			}
+			next, _ := values.String(key)
+			if next != curVal {
 				changes[key] = next
 			}
 		}

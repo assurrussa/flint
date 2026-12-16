@@ -25,7 +25,7 @@ func (s *store[T]) bindImportApply() error {
 	if !o.apply && len(o.createMatches) == 0 {
 		return nil
 	}
-	if !o.apply || !s.descriptor.Versioned || !s.HasHistory() {
+	if !o.apply || !s.descriptor.Versioned || !s.HasJournalHistory() {
 		return errors.New("import writes require AllowApply, revisions and history")
 	}
 	columns, err := mappedColumns(reflect.TypeFor[T]())

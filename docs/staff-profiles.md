@@ -24,6 +24,22 @@ flint.StaffProfiles(flint.StaffProfileOptions{
 })
 ```
 
+## Typed Fields, Sections, and `ProfileValues`
+
+Both personal `flint.ProfileEditor` (under host login or `IndependentAuth`) and delegated `flint.StaffProfiles` share the typed profile schema:
+
+- **Field kinds (`flint.ProfileFieldKind`)**:
+  - `flint.ProfileText` (default when `Kind` is empty)
+  - `flint.ProfileTextarea` (`Rows` optional)
+  - `flint.ProfileSelect` (validated server-side against declared `Options []flint.ProfileOption`)
+  - `flint.ProfileBoolean` (`bool`)
+  - `flint.ProfileDate` (`go.laravel.com/date.Date`, wire format `YYYY-MM-DD`)
+- **Sections (`flint.ProfileSection`)**: declare either flat `Fields` or grouped `Sections` (never both). Duplicate keys and reserved credential keys are rejected across all sections at startup.
+- **Exact patch semantics (`flint.ProfileValues`)**:
+  - `PATCH /settings/profile` (personal profile) and `PATCH <path>/{id}` (delegated staff profiles) preserve exact JSON patch semantics: omitted keys stay absent (`values.Has(k) == false`), JSON `null` clears (`values.IsNull(k) == true`), `false` stays `bool(false)`, and `""` stays empty `string`.
+  - Native `POST /settings/profile` (`application/x-www-form-urlencoded`) remains supported for personal profiles alongside JSON `PATCH /settings/profile`.
+- **Shared SDK v2 `<ProfileForm>`**: React and Vue both export `ProfileForm` and `createProfileForm` (plus `diffProfileValues`, `formatProfileValue`, `groupProfileFields`), used by stock `ProfilePage`, `StaffProfilesPage`, and custom `ClientFS` bundles.
+
 ## Security & Audit Invariants
 
 1. **Isolation from Personal Profile and Access Management**:

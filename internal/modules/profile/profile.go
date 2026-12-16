@@ -63,14 +63,18 @@ func newProfile(options Options, load accountLoader) panelweb.Module {
 		Method: http.MethodGet, Path: panelweb.ProfilePath, Page: page, Destination: panelweb.ProfileID,
 	}}
 	var save web.Handler = options.UpdateName
+	var patch web.Handler
 	var editorErr error
 	if options.Editor != nil {
 		editor := newEditor(*options.Editor, load)
 		editorErr = editor.check(options.UpdateName != nil)
-		routes[0].Handler, save = editor.show, editor.save
+		routes[0].Handler, save, patch = editor.show, editor.save, editor.patchJSON
 	}
 	if save != nil {
 		routes = append(routes, panelweb.Route{Method: http.MethodPost, Path: panelweb.ProfilePath, Handler: save})
+	}
+	if patch != nil {
+		routes = append(routes, panelweb.Route{Method: http.MethodPatch, Path: panelweb.ProfilePath, Handler: patch})
 	}
 	return panelweb.Module{
 		ID: panelweb.ProfileID,

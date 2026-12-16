@@ -179,6 +179,11 @@ func (m *manyField[T, R]) resolve(ctx context.Context, draft *Draft[T], raw json
 	if !ok {
 		return nil, codedValidation(map[string]fieldProblem{f.Key: invalidChoice()})
 	}
+	if m.tree != nil {
+		if err := m.tree.checkManyLeavesTx(ctx, f.Key, selected); err != nil {
+			return nil, err
+		}
+	}
 	reflect.ValueOf(&draft.Current).Elem().FieldByIndex(m.index).Set(reflect.ValueOf(selected))
 	if slices.Equal(existing, ids) {
 		return nil, nil //nolint:nilnil // No pivot changes need a writer.
@@ -190,6 +195,14 @@ func (m *manyField[T, R]) preview(ctx context.Context, query *model.Builder[R], 
 	result *resource.FormPreview,
 ) error {
 	f := m.spec.field
+	if m.tree != nil && term == "" {
+		items := make([]resource.Choice, 0, len(selected))
+		for _, row := range selected {
+			items = append(items, m.target.choice(row))
+		}
+		result.Choices[f.Key] = items
+		return nil
+	}
 	items, err := m.target.searchItems(ctx, query, f.ChoiceSearchColumn, term)
 	if err != nil {
 		return err

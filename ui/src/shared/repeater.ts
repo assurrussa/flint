@@ -41,9 +41,11 @@ export function controlProps(props: FormProps, state: EditorState, editor: FormE
   const blocked = !!live?.disabled?.includes(field.key)
   let searchUrl: ChoiceSource | undefined = fieldEntry(props.choiceSearchUrls, field.key)
   if (reactive) searchUrl = reactive.searchable ? editor.search?.(field.key) : undefined
+  const treeUrl = fieldEntry(props.treeChoiceUrls, field.key)
   return {
     choices: reactive ? fieldEntry(live?.choices, field.key) ?? [] : fieldEntry(props.choices, field.key),
     searchUrl,
+    treeUrl,
     error: field.inactive ? undefined : errorFor(state, field.key, language),
     // A missing parent disables additions. Existing links may still need
     // explicit removal before a user can save the now-empty parent field.

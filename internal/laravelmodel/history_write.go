@@ -28,7 +28,7 @@ type writePlan[T any] struct {
 }
 
 func (s *store[T]) historyEnabled(ctx context.Context) bool {
-	return s.HasHistory() && Journal(ctx) != nil
+	return s.HasJournalHistory() && Journal(ctx) != nil
 }
 
 func (s *store[T]) actionPlan(ctx context.Context, key string, bulk bool) writePlan[T] {
@@ -107,6 +107,9 @@ func (s *store[T]) historyAfter(ctx context.Context, row T, before audit.Entry) 
 }
 
 func (s *store[T]) updateHistory(ctx context.Context, row T, plan writePlan[T]) (audit.Entry, error) {
+	if !s.historyEnabled(ctx) {
+		return audit.Entry{}, nil
+	}
 	entry, err := s.historyBefore(ctx, row, audit.Updated)
 	if err != nil {
 		return audit.Entry{}, err

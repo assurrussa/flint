@@ -170,6 +170,8 @@ function Editor(props: FormProps & { nested?: NestedEditor }) {
                       </Repeater> : field.computed ? <Result id={prefix + 'field-' + field.key} {...computedField(field, state, language)} />
                       : <EditorField prefix={prefix} previewAside={field === photo && !!src && !file} field={field}
                         {...controlProps(props, state, editor, field, language)}
+                        gallery={props.galleries?.[field.key]}
+                        onGallerySaved={() => router.reload({ only: ['record', 'galleries'] })}
                         images={props.richTextImages?.[field.key]} videoChoicesUrl={props.richTextVideoChoices?.[field.key]}
                         mediaUpload={props.richTextUploads?.[field.key]} value={state.values[field.key]}
                         readOnlyFile={mode === 'edit' && !field.update}

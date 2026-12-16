@@ -2,6 +2,7 @@ package staffprofiles
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -18,6 +19,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint/internal/accesscheck"
+	"github.com/assurrussa/flint/internal/modules/profile"
 	"github.com/assurrussa/flint/internal/panel"
 	"github.com/assurrussa/flint/internal/panelweb"
 	"github.com/assurrussa/flint/internal/rbac"
@@ -103,6 +105,9 @@ func (h *handler) index(r *web.Request) *web.Response {
 		"listUrl":  h.collectionURL(r),
 		"writable": canMutate,
 	}
+	if len(h.sections) > 0 {
+		props["sections"] = h.sections
+	}
 	if h.hooks.AdminDirectoryURL != nil {
 		if dirURL := h.hooks.AdminDirectoryURL(r); dirURL != "" {
 			props["adminDirectoryUrl"] = dirURL
@@ -169,8 +174,8 @@ func (h *handler) save(r *web.Request) *web.Response {
 	}
 
 	cmd, invalid := panelweb.ReadJSON[struct {
-		ExpectedVersion string            `json:"expectedVersion"`
-		Values          map[string]string `json:"values"`
+		ExpectedVersion string                     `json:"expectedVersion"`
+		Values          map[string]json.RawMessage `json:"values"`
 	}](r)
 	if invalid != nil {
 		return invalid
@@ -194,24 +199,24 @@ func (h *handler) save(r *web.Request) *web.Response {
 	if len(editable) == 0 {
 		return panelweb.PanelRejection(r, http.StatusForbidden, "Access denied.")
 	}
-	editableSet := make(map[string]bool, len(editable))
+	editableFields := make(map[string]Field, len(editable))
 	for _, k := range editable {
-		editableSet[k] = true
+		editableFields[k] = h.fieldByID[k]
 	}
-	submitted := make(map[string]string, len(cmd.Values))
-	for key, val := range cmd.Values {
-		if !editableSet[key] {
+	for key := range cmd.Values {
+		if _, allowed := editableFields[key]; !allowed {
 			return panelweb.CodedResponseError(r, http.StatusForbidden, "field_forbidden",
 				"You do not have permission to edit one or more submitted fields.")
 		}
-		if !utf8.ValidString(val) {
-			return panelweb.CodedResponseError(r, http.StatusBadRequest, "invalid_profile_update",
-				"Provide valid UTF-8 text values.")
-		}
-		submitted[key] = val
 	}
 
-	problems, err := h.validateSubmittedValues(r.Context(), actor, targetID, submitted)
+	submitted, decodeProblems, decodeErr := profile.DecodeJSONPatch(cmd.Values, editableFields)
+	if decodeErr != nil {
+		return panelweb.CodedResponseError(r, http.StatusBadRequest, "invalid_profile_update",
+			"Provide valid typed field values.")
+	}
+
+	problems, err := h.validateSubmittedValues(r.Context(), actor, targetID, submitted, decodeProblems)
 	if err != nil {
 		return h.handleError(r, err)
 	}
@@ -221,7 +226,7 @@ func (h *handler) save(r *web.Request) *web.Response {
 
 	saveRes, err := h.opts.Save(r.Context(), actor, targetID, SaveInput{
 		ExpectedVersion: cmd.ExpectedVersion,
-		Values:          maps.Clone(submitted),
+		Values:          submitted.Clone(),
 	})
 	if err != nil {
 		return h.handleSaveError(r, actor, targetID, err)
@@ -271,7 +276,7 @@ func (h *handler) save(r *web.Request) *web.Response {
 	})
 }
 
-func (h *handler) validateSubmittedKeys(r *web.Request, values map[string]string) *web.Response {
+func (h *handler) validateSubmittedKeys(r *web.Request, values map[string]json.RawMessage) *web.Response {
 	unknown := make(map[string]string)
 	for key := range values {
 		if IsReservedField(key) {
@@ -289,10 +294,13 @@ func (h *handler) validateSubmittedKeys(r *web.Request, values map[string]string
 }
 
 func (h *handler) validateSubmittedValues(
-	ctx context.Context, actor panel.Principal, targetID string, submitted map[string]string,
+	ctx context.Context, actor panel.Principal, targetID string, submitted Values, decodeProblems map[string]string,
 ) (map[string]string, error) {
-	problems := make(map[string]string)
-	if h.opts.Validate != nil {
+	problems := maps.Clone(decodeProblems)
+	if problems == nil {
+		problems = make(map[string]string)
+	}
+	if h.opts.Validate != nil && len(submitted) > 0 {
 		beforeKeys := slices.Sorted(maps.Keys(submitted))
 		messages, err := h.opts.Validate(ctx, actor, targetID, submitted)
 		if err != nil {
@@ -308,13 +316,33 @@ func (h *handler) validateSubmittedValues(
 			problems[key] = msg
 		}
 	}
-	for key, val := range submitted {
+	for key := range submitted {
 		field := h.fieldByID[key]
-		if field.Required && strings.TrimSpace(val) == "" && problems[key] == "" {
+		if !field.Required || problems[key] != "" {
+			continue
+		}
+		if isMissingRequiredStaffValue(field, submitted) {
 			problems[key] = "This field is required."
 		}
 	}
 	return problems, nil
+}
+
+func isMissingRequiredStaffValue(field Field, values Values) bool {
+	if values.IsNull(field.Key) {
+		return true
+	}
+	switch field.EffectiveKind() {
+	case profile.KindBoolean:
+		b, ok := values.Bool(field.Key)
+		return !ok || !b
+	case profile.KindDate:
+		_, ok := values.Date(field.Key)
+		return !ok
+	default:
+		s, ok := values.String(field.Key)
+		return !ok || strings.TrimSpace(s) == ""
+	}
 }
 
 func (h *handler) validationResponse(r *web.Request, problems map[string]string) *web.Response {
@@ -398,24 +426,25 @@ func (h *handler) resolveGrants(ctx context.Context, grants FieldGrants) (readab
 	return readable, editable
 }
 
-func (h *handler) filterDeclaredValues(values map[string]string) map[string]string {
+func (h *handler) filterDeclaredValues(values Values) Values {
 	if len(values) == 0 {
 		return nil
 	}
-	out := make(map[string]string, len(h.fields))
+	out := make(Values, len(h.fields))
 	for _, f := range h.fields {
 		if v, ok := values[f.Key]; ok && !IsReservedField(f.Key) {
-			out[f.Key] = v
+			out[f.Key] = profile.NormalizeWireValue(f, v)
 		}
 	}
 	return out
 }
 
-func (h *handler) filterAllowedValues(values map[string]string, allowed []string) map[string]string {
-	out := make(map[string]string, len(allowed))
+func (h *handler) filterAllowedValues(values Values, allowed []string) Values {
+	out := make(Values, len(allowed))
 	for _, key := range allowed {
 		if !IsReservedField(key) {
-			out[key] = values[key]
+			field := h.fieldByID[key]
+			out[key] = profile.NormalizeWireValue(field, values[key])
 		}
 	}
 	return out

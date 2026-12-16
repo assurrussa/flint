@@ -6,6 +6,7 @@ import (
 	"reflect"
 
 	excel "github.com/assurrussa/laravel-go-excel"
+	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint/internal/importing"
 	"github.com/assurrussa/flint/resource"
@@ -40,6 +41,8 @@ type Importable interface {
 // Auditable is implemented by compiled resources that expose change history and view logging.
 type Auditable interface {
 	HasHistory() bool
+	HasExternalHistory() bool
+	ExternalHistorySource() HistorySource
 	TracksViews() bool
 	LogView(ctx context.Context, id string) error
 	HistoryAccess(ctx context.Context, id string) (HistoryAccess, error)
@@ -115,6 +118,23 @@ type BatchEditable interface {
 	) (resource.BatchEditApplyResult, error)
 }
 
+// TreeChoiceSource is implemented by compiled resources that declare hierarchical tree relation pickers.
+type TreeChoiceSource interface {
+	HasTreeFields() bool
+	TreeChoices(ctx context.Context, id string, op resource.Operation, key, parent, term string) (resource.TreePage, error)
+}
+
+// GalleryResource is implemented by compiled resources that declare ordered media gallery fields.
+type GalleryResource interface {
+	HasGalleries() bool
+	GalleryFields() []resource.Field
+	LoadGallery(ctx context.Context, parentID, fieldKey string) (resource.GalleryState, error)
+	StageGalleryFile(ctx context.Context, parentID, fieldKey string, upload *web.Upload) (resource.StagedGalleryUpload, error)
+	StageGalleryTUS(ctx context.Context, parentID, fieldKey, receipt string) (resource.StagedGalleryUpload, error)
+	SaveGallery(ctx context.Context, parentID, fieldKey string, input resource.GallerySaveInput) (resource.GalleryState, error)
+	GalleryItemFile(ctx context.Context, parentID, fieldKey, itemID string) (DetailAttachment, error)
+}
+
 type importBinder interface {
 	bindImportTargets(resources map[string]Compiled) error
 	importLookup(key string, source any) (importLookup, string, error)
@@ -130,6 +150,8 @@ var (
 	_ Importable       = (*store[struct{}])(nil)
 	_ Auditable        = (*store[struct{}])(nil)
 	_ BatchEditable    = (*store[struct{}])(nil)
+	_ TreeChoiceSource = (*store[struct{}])(nil)
+	_ GalleryResource  = (*store[struct{}])(nil)
 	_ SectionEditable  = (*store[struct{}])(nil)
 	_ ActionExecutable = (*store[struct{}])(nil)
 	_ ReactiveResource = (*store[struct{}])(nil)

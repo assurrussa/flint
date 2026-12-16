@@ -1,6 +1,25 @@
 export { mountFlint } from './mount.tsx'
 export { HtmlEditor } from './HtmlEditor.tsx'
 export { ChoicePicker } from './ChoicePicker.tsx'
+export { TreePicker, type TreePickerProps } from './TreePicker.tsx'
+export {
+  buildVisibleTreeRows, createTreePicker, selectedTreeIds,
+  type TreeNode, type TreePage, type TreePickerController, type TreePickerState, type TreeSource, type VisibleTreeRow,
+} from '../shared/treePicker.ts'
+export { GalleryEditor, type GalleryEditorProps } from './GalleryEditor.tsx'
+export {
+  createGalleryEditor, type GalleryDraftItem, type GalleryEditorController, type GalleryEditorOptions, type GalleryEditorState,
+} from '../shared/galleryEditor.ts'
+export type { GalleryItem, GalleryState, GalleryUploadConfig, StagedGalleryUpload } from '../shared/contracts.ts'
+export { ProfileForm, type ProfileFormProps } from './ProfileForm.tsx'
+export {
+  createProfileForm, diffProfileValues, formatProfileValue, groupProfileFields,
+  type ProfileFormController, type ProfileFormRequestFn, type ProfileFormState, type ResolvedProfileSection,
+} from '../shared/profileForm.ts'
+export type {
+  ProfileField, ProfileFieldKind, ProfileFormDescriptor, ProfileFormField, ProfileFormSection,
+  ProfileOption, ProfileSection, ProfileValue, ProfileValues,
+} from '../shared/contracts.ts'
 export { RecordActionButton } from './RecordActionButton.tsx'
 export { BatchEditor, type BatchEditorProps } from './BatchEditor.tsx'
 export {

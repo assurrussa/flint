@@ -105,6 +105,8 @@ func cloneFields(fields []Field) []Field {
 		}
 		cloned[i].Labels = maps.Clone(field.Labels)
 		cloned[i].Options = slices.Clone(field.Options)
+		cloned[i].Tree = resource.CloneTree(field.Tree)
+		cloned[i].Gallery = resource.CloneGalleryUpload(field.Gallery)
 		cloned[i].ToggleFilter.Labels = maps.Clone(field.ToggleFilter.Labels)
 	}
 	return cloned

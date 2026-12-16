@@ -3,20 +3,18 @@ import { Link } from '@inertiajs/vue3'
 import { ref, watch } from 'vue'
 
 import type { ProfilePageProps } from '../shared/contracts.ts'
-import { localized } from '../shared/locale.ts'
 import { initials } from '../shared/navigation.ts'
 import { csrfToken } from '../shared/request.ts'
 import Icon from './Icon.vue'
 import { useLocale } from './locale.ts'
+import ProfileForm from './ProfileForm.vue'
 import Shell from './Shell.vue'
 
 const { profileForm, ...props } = defineProps<ProfilePageProps>()
-const { t, locale } = useLocale()
-const draft = ref<Record<string, string>>({})
-watch([() => props.profile, () => profileForm], ([profile, form]) => {
-  draft.value = form
-    ? Object.fromEntries(form.fields.map(field => [field.key, field.value]))
-    : { name: profile && profile.name !== profile.email ? profile.name : '' }
+const { t } = useLocale()
+const nameDraft = ref('')
+watch(() => props.profile, profile => {
+  nameDraft.value = profile && profile.name !== profile.email ? profile.name : ''
 }, { immediate: true })
 </script>
 
@@ -41,23 +39,12 @@ watch([() => props.profile, () => profileForm], ([profile, form]) => {
         <section class="flint-panel flint-section">
           <h2>{{ t('Contact information') }}</h2>
           <dl><dt>{{ t('Email') }}</dt><dd>{{ profile.email }}</dd></dl>
-          <form v-if="profileForm" class="flint-account-form flint-profile-edit" :action="profileForm.url" method="post">
-            <input name="_token" type="hidden" :value="csrfToken()">
-            <div v-for="field in profileForm.fields" :key="field.key">
-              <label>{{ localized(locale.language, field.label, field.labels) }}
-                <input :name="field.key" :required="field.required" v-model="draft[field.key]"
-                       :autocomplete="field.key === 'name' ? 'name' : undefined"
-                       :aria-invalid="!!field.error" :aria-describedby="field.error ? 'profile-error-' + field.key : undefined">
-              </label>
-              <p v-if="field.error" class="flint-field-error" :id="'profile-error-' + field.key" role="alert">{{ field.error }}</p>
-            </div>
-            <button type="submit" class="flint-button">{{ t('Save profile') }}</button>
-          </form>
+          <ProfileForm v-if="profileForm" :native-form="profileForm" />
           <details v-else-if="profile.editUrl" class="flint-profile-edit">
             <summary>{{ t('Edit profile') }}</summary>
             <form class="flint-account-form" :action="profile.editUrl" method="post">
               <input name="_token" type="hidden" :value="csrfToken()">
-              <label>{{ t('Display name') }}<input name="name" required autocomplete="name" v-model="draft.name"></label>
+              <label>{{ t('Display name') }}<input name="name" required autocomplete="name" v-model="nameDraft"></label>
               <button type="submit" class="flint-button">{{ t('Save name') }}</button>
             </form>
           </details>
