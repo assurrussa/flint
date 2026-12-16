@@ -6,6 +6,8 @@ import (
 	"maps"
 	"slices"
 
+	"go.laravel.com/validation"
+
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -146,6 +148,15 @@ func DisplayUsing[T any](format func(T) string) Option {
 // Column maps the public key to a different Laravel model column.
 func Column(column string) Option {
 	return func(field *resource.Field) { field.Column = column }
+}
+
+// Precognition adds live validation to a plain string field. The same rules
+// run against the candidate on save. Rules must be safe to run without a write.
+func Precognition(rules ...validation.Rule) Option {
+	return func(field *resource.Field) {
+		field.Precognitive = true
+		field.LiveRules = slices.Clone(rules)
+	}
 }
 
 // Editable includes the field in create and edit. It does not authorize writes.

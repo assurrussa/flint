@@ -366,3 +366,26 @@ test('keeps the current language when syncing fails after a confirmed language s
   await expectCachedCatalog(await visitSidebar(page, categoriesURL), key);
   await changeLanguage(page, 'en');
 });
+
+test('category name validates on blur without submitting the form', async ({ page }) => {
+  await signIn(page);
+  await page.goto(categoriesURL + '/create');
+  const name = field(page, 'Name');
+  const validate = async value => {
+    await name.fill(value);
+    const response = page.waitForResponse(res =>
+      res.request().headers().precognition === 'true' &&
+      new URL(res.url()).searchParams.get('field') === 'name');
+    await name.blur();
+    return response;
+  };
+  const invalid = await validate('x'.repeat(256));
+  expect(invalid.status()).toBe(422);
+  await expect(name).toHaveAttribute('aria-invalid', 'true');
+  const valid = await validate('Hardware');
+  expect(valid.status()).toBe(204);
+  expect(valid.headers()['precognition-success']).toBe('true');
+  await expect(name).not.toHaveAttribute('aria-invalid', 'true');
+  await expect(page).toHaveURL(/\/categories\/create$/);
+  await expect(name).toHaveValue('Hardware');
+});

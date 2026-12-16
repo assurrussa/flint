@@ -12,6 +12,11 @@ import (
 	"github.com/assurrussa/flint/resource"
 )
 
+// EditAuthorizer checks the saved live row without loading form choices or attachments.
+type EditAuthorizer interface {
+	AuthorizeEditRow(ctx context.Context, id string) error
+}
+
 // Exportable is implemented by compiled resources that support spreadsheet exports.
 type Exportable interface {
 	Definition() resource.Descriptor
@@ -96,7 +101,7 @@ type MediaResource interface {
 		ctx context.Context, slot resource.UploadTarget, item resource.RichTextImage,
 	) (result resource.ProcessingResult, managed bool, err error)
 	HasCreateRelation(key string, target reflect.Type) bool
-	AuthorizeUploadRow(ctx context.Context, id string) error
+	EditAuthorizer
 	PreflightUpload(ctx context.Context, id string, operation resource.Operation, mutation resource.Mutation) error
 	FileKey(ctx context.Context, id, key string) (string, error)
 	AuthorizeDetailRow(ctx context.Context, id string) error
