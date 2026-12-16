@@ -1,4 +1,6 @@
 import { laravelCSRFRejected } from './csrf.ts'
+import type { AccessTab } from './accessTabs.ts'
+import { confirmDiscard } from './editorGuard.ts'
 import { panelURL } from './panelPath.ts'
 import { confirmAction, type ConfirmationRequest } from './feedback.ts'
 import { requestJSON } from './request.ts'
@@ -54,6 +56,15 @@ export function assignmentsByMember(assignments: AccessAssignment[]) {
   return grouped
 }
 
+export function roleAssignments(snapshot: AccessData['snapshot'], filter?: string) {
+  const assignments = snapshot.assignments ?? []
+  const counts = new Map<string, number>()
+  for (const { roleId } of assignments) counts.set(roleId, (counts.get(roleId) ?? 0) + 1)
+  const role = snapshot.roles?.find(role => role.id === filter)
+  const visible = filter === undefined ? assignments : role ? assignments.filter(a => a.roleId === filter) : []
+  return { counts, role, visible }
+}
+
 export function memberChange(form: FormData): AccessChange {
   return { operation: 'add_member', principal: { Namespace: field(form, 'namespace'), Subject: field(form, 'subject') } }
 }
@@ -97,6 +108,7 @@ export function assignmentChange(form: FormData, members: AccessPrincipal[]): Ac
 type Message = { kind: 'success' | 'error'; text: string }
 type AccessState = {
   data: AccessData
+  drafts: AccessTab[]
   busy: boolean
   stale: boolean
   message?: Message
@@ -126,7 +138,7 @@ function writeMessage(status: number, code?: string, hostCSRFRejected?: boolean)
 
 export function createAccessEditor(initial: AccessData) {
   const url = initial.url || accessURL
-  let state: AccessState = { data: initial, busy: false, stale: false, version: 0 }
+  let state: AccessState = { data: initial, drafts: [], busy: false, stale: false, version: 0 }
   const listeners = new Set<() => void>()
 
   function set(patch: Partial<AccessState>) {
@@ -134,24 +146,38 @@ export function createAccessEditor(initial: AccessData) {
     for (const listener of listeners) listener()
   }
 
+  function markDraft(tab: AccessTab, edited = true) {
+    if (state.drafts.includes(tab) === edited) return
+    set({ drafts: edited ? [...state.drafts, tab] : state.drafts.filter(id => id !== tab) })
+  }
+
+  async function startRole(trigger: HTMLElement) {
+    if (state.drafts.includes('roles') && !await confirmDiscard(trigger)) return false
+    markDraft('roles', false)
+    return true
+  }
+
   async function load() {
     const { response, data } = await requestJSON<AccessData>(url, 'GET', undefined)
     if (!response.ok || !data.snapshot) return false
     set({
       data: {
+        url,
         snapshot: data.snapshot,
         permissions: data.permissions ?? [],
         registeredPermissions: data.registeredPermissions ?? [],
         writable: data.writable === true,
       },
+      drafts: [],
       stale: false,
       version: state.version + 1,
     })
     return true
   }
 
-  async function refresh() {
+  async function refresh(trigger?: HTMLElement) {
     if (state.busy) return
+    if (state.drafts.length && !await confirmDiscard(trigger)) return
     set({ busy: true, message: undefined })
     try {
       if (!await load()) set({ message: { kind: 'error', text: refreshMessage } })
@@ -164,6 +190,10 @@ export function createAccessEditor(initial: AccessData) {
 
   async function submit(change: AccessChange | undefined) {
     if (!change || !state.data.writable || state.busy || state.stale) return
+    // Saving reloads the entire catalogue, including forms on the other tabs.
+    const source = change.operation === 'create_role' || change.operation === 'put_role' ? 'roles'
+      : change.operation === 'add_member' ? 'members' : change.operation === 'assign_role' ? 'assignments' : undefined
+    if (state.drafts.some(tab => tab !== source) && !await confirmDiscard()) return
     set({ busy: true, message: undefined })
     let committed = false
     try {
@@ -201,6 +231,8 @@ export function createAccessEditor(initial: AccessData) {
       return () => { listeners.delete(listener) }
     },
     refresh,
+    markDraft,
+    startRole,
     submit,
     remove,
   }

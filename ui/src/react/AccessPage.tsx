@@ -2,12 +2,17 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 
 import {
   accessURL, assignmentChange, assignmentKey, assignmentsByMember, createAccessEditor, memberChange,
-  principalKey, principalLabel, roleChange, rolePermissionState, type AccessData, type AccessRole,
+  principalKey, principalLabel, roleAssignments, roleChange, rolePermissionState, type AccessData, type AccessRole,
 } from '../shared/access.ts'
 import '../shared/access.css'
-import { accessTabs, initialAccessTab, nextAccessTab, rememberAccessTab, type AccessTab } from '../shared/accessTabs.ts'
+import { permissionGroups } from '../shared/accessPermissions.ts'
+import { accessSelection, accessTabs, assignmentURL, nextAccessTab, rememberAccessTab, type AccessTab } from '../shared/accessTabs.ts'
 import type { ShellProps } from '../shared/contracts.ts'
+import { keyboardModifiesClick } from '../shared/navigation.ts'
+import { useDraftGuard } from './hooks.ts'
+import { Icon } from './Icon.tsx'
 import { useLocale } from './locale.ts'
+import { Badge } from './primitives.tsx'
 import { RolePermissions } from './RolePermissions.tsx'
 import { Shell } from './Shell.tsx'
 
@@ -23,20 +28,27 @@ export function AccessPage(props: ShellProps & { accessData: AccessData }) {
 function AccessEditor({ initial }: { initial: AccessData }) {
   const { t } = useLocale()
   const [editor] = useState(() => createAccessEditor(initial))
-  const [active, setActive] = useState(initialAccessTab)
-  const select = (tab: AccessTab) => { setActive(tab); rememberAccessTab(tab) }
+  const [{ tab: active, role }, setSelection] = useState(() => accessSelection())
+  const select = (tab: AccessTab) => setSelection(rememberAccessTab(tab))
+  function follow(event: MouseEvent, id?: string) {
+    if (keyboardModifiesClick(event)) return
+    event.preventDefault()
+    setSelection(rememberAccessTab('assignments', id))
+    document.getElementById('access-tab-assignments')?.focus()
+  }
   useEffect(() => {
-    const sync = () => setActive(initialAccessTab())
+    const sync = () => setSelection(accessSelection())
     window.addEventListener('hashchange', sync)
     return () => window.removeEventListener('hashchange', sync)
   }, [])
-  const { data, busy, stale, message, version } = useSyncExternalStore(editor.subscribe, editor.getState)
+  const { data, drafts, busy, stale, message, version } = useSyncExternalStore(editor.subscribe, editor.getState)
+  useDraftGuard(drafts.length > 0)
   return (
     <>
       <header className="flint-heading">
         <h1>{t('Access')}</h1>
         <button className="flint-button flint-button-secondary" type="button" disabled={busy}
-          onClick={() => void editor.refresh()}>{t('Refresh')}</button>
+          onClick={event => void editor.refresh(event.currentTarget)}><Icon name="refresh" />{t('Refresh')}</button>
       </header>
       {message && <p className={message.kind === 'error' ? 'flint-alert' : undefined}
         role={message.kind === 'error' ? 'alert' : 'status'}>{t(message.text)}</p>}
@@ -54,7 +66,7 @@ function AccessEditor({ initial }: { initial: AccessData }) {
               document.getElementById('access-tab-' + target)?.focus()
             }}>{t(tab.label)}</button>)}
         </div>
-        <AccessLists key={version} data={data} disabled={busy || stale} editor={editor} active={active} />
+        <AccessLists key={version} data={data} disabled={busy || stale} editor={editor} active={active} filter={role} follow={follow} />
       </div>
     </>
   )
@@ -67,9 +79,16 @@ function AccessHelp({ label, message }: { label: string; message: string }) {
   </details>
 }
 
-type ListsProps = { active: AccessTab; data: AccessData; disabled: boolean; editor: ReturnType<typeof createAccessEditor> }
+type ListsProps = {
+  active: AccessTab
+  data: AccessData
+  disabled: boolean
+  editor: ReturnType<typeof createAccessEditor>
+  filter?: string
+  follow: (event: MouseEvent, id?: string) => void
+}
 
-function AccessLists({ active, data, disabled, editor }: ListsProps) {
+function AccessLists({ active, data, disabled, editor, filter, follow }: ListsProps) {
   const { t } = useLocale()
   const [roleForm, setRoleForm] = useState<AccessRole | 'new'>()
   const editingRole = roleForm && roleForm !== 'new' ? roleForm : undefined
@@ -83,6 +102,8 @@ function AccessLists({ active, data, disabled, editor }: ListsProps) {
   const owners = new Set((snapshot.superusers ?? []).map(principalKey))
   const roles = snapshot.roles ?? []
   const assignments = snapshot.assignments ?? []
+  const { counts, role: filtered, visible } = roleAssignments(snapshot, filter)
+  const path = data.url || accessURL
   const roleNames = new Map(roles.map(role => [role.id, role.name]))
   const memberAssignments = assignmentsByMember(assignments)
   return (
@@ -92,33 +113,49 @@ function AccessLists({ active, data, disabled, editor }: ListsProps) {
         <div className="flint-access-heading">
           <h2 id="access-roles">{t('Roles')}</h2>
           {writable && <button ref={createButton} className="flint-button" type="button" disabled={disabled || !!roleForm}
-            onClick={() => setRoleForm('new')}>{t('Create role')}</button>}
+            onClick={() => setRoleForm('new')}><Icon name="plus" />{t('Create role')}</button>}
         </div>
         <p className="flint-access-hint">{t('Define what someone can do. Assign the role to a member under Assignments to grant access.')}</p>
         {roles.length === 0 ? <p>{t('No roles.')}</p> : <ul>
           {roles.map(role => (
-            <li key={role.id}>
-              <div>
-                {role.name} <code>{role.id}</code>
+            <li key={role.id} className="flint-access-role">
+              <div className="flint-role-info">
+                <div className="flint-role-title"><strong>{role.name}</strong> <code>{role.id}</code></div>
                 {role.permissions?.length ? <details className="flint-role-permissions-summary">
                   <summary>{t('Permissions: {count}', { count: role.permissions.length })}</summary>
-                  <small>{role.permissions.join(', ')}</small>
+                  {permissionGroups(role.permissions, t).map(group => (
+                    <div key={group.key} className="flint-role-group">
+                      <strong>{group.label}</strong>
+                      {group.choices.map(choice => <span key={choice.key}>{choice.label} <code>{choice.key}</code></span>)}
+                    </div>
+                  ))}
                 </details> : <small>{t('No permissions.')}</small>}
               </div>
+              <a href={assignmentURL(path, role.id)} className="flint-role-assignments"
+                aria-label={t('Assignments for {role}: {count}', { role: role.name, count: counts.get(role.id) ?? 0 })}
+                onClick={event => follow(event.nativeEvent, role.id)}>
+                {t('Assignments')} <Badge>{counts.get(role.id) ?? 0}</Badge>
+              </a>
               {writable && <div className="flint-actions">
                 <button className="flint-button flint-button-secondary" type="button" disabled={disabled || editingRole?.id === role.id}
-                  onClick={() => setRoleForm(role)}>{t('Edit')}</button>
+                  onClick={async event => {
+                    if (await editor.startRole(event.currentTarget)) setRoleForm(role)
+                  }}><Icon name="pencil" />{t('Edit')}</button>
                 <button className="flint-button flint-button-danger" type="button" disabled={disabled}
                   onClick={event => void editor.remove({ operation: 'delete_role', role }, {
                     title: t('Delete “{name}”?', { name: role.name }),
                     message: t('This deletes the role and removes all its assignments.'), danger: true,
                     confirmLabel: t('Delete'), trigger: event.currentTarget,
-                  })}>{t('Delete')}</button>
+                  })}><Icon name="trash" />{t('Delete')}</button>
               </div>}
             </li>
           ))}
         </ul>}
-        {writable && roleForm && <form className="flint-role-form" key={editingRole?.id ?? ''} onSubmit={event => {
+        {writable && roleForm && <form className="flint-role-form" key={editingRole?.id ?? ''}
+          onChange={event => {
+            const target = event.nativeEvent.target
+            if (target instanceof HTMLInputElement && target.type !== 'search') editor.markDraft('roles')
+          }} onSubmit={event => {
           event.preventDefault()
           void editor.submit(roleChange(new FormData(event.currentTarget), editingRole))
         }}>
@@ -152,7 +189,7 @@ function AccessLists({ active, data, disabled, editor }: ListsProps) {
             <div className="flint-actions">
               <button className="flint-button" type="submit">{t('Save')}</button>
               <button className="flint-button flint-button-secondary" type="button"
-                onClick={() => { setRoleForm(undefined); requestAnimationFrame(() => createButton.current?.focus()) }}>{t('Cancel')}</button>
+                onClick={() => { editor.markDraft('roles', false); setRoleForm(undefined); requestAnimationFrame(() => createButton.current?.focus()) }}>{t('Cancel')}</button>
             </div>
           </fieldset>
         </form>}
@@ -182,7 +219,7 @@ function AccessLists({ active, data, disabled, editor }: ListsProps) {
             </li>
           ))}
         </ul>}
-        {writable && <form onSubmit={event => {
+        {writable && <form onChange={() => editor.markDraft('members')} onSubmit={event => {
           event.preventDefault()
           void editor.submit(memberChange(new FormData(event.currentTarget)))
         }}>
@@ -210,8 +247,12 @@ function AccessLists({ active, data, disabled, editor }: ListsProps) {
       <section className="flint-panel flint-section" aria-labelledby="access-assignments">
         <h2 id="access-assignments">{t('Assigned roles')}</h2>
         <p className="flint-access-hint">{t('Choose who gets the role and where it applies.')}</p>
-        {assignments.length === 0 ? <p>{t('No role assignments.')}</p> : <ul>
-          {assignments.map(assignment => {
+        {filter !== undefined && <div className="flint-assignment-filter">
+          <Badge tone="info">{filtered?.name ?? t('This role is unavailable.')}</Badge>
+          <a href={assignmentURL(path)} onClick={event => follow(event.nativeEvent)}>{t('Show all assignments')}</a>
+        </div>}
+        {visible.length === 0 ? <p>{t('No role assignments.')}</p> : <ul>
+          {visible.map(assignment => {
             const name = principalLabel(assignment.principal)
             const role = roleNames.get(assignment.roleId) ?? assignment.roleId
             const scope = assignment.scope.kind
@@ -229,7 +270,7 @@ function AccessLists({ active, data, disabled, editor }: ListsProps) {
             )
           })}
         </ul>}
-        {writable && members.length !== 0 && roles.length !== 0 && <form onSubmit={event => {
+        {writable && members.length !== 0 && roles.length !== 0 && <form onChange={() => editor.markDraft('assignments')} onSubmit={event => {
           event.preventDefault()
           void editor.submit(assignmentChange(new FormData(event.currentTarget), members))
         }}>

@@ -61,7 +61,8 @@ policy. Nothing in this stack requires a second login, a new queue or a
 separate editor application.
 
 Use named fields in literals for `flint.WorkspaceOptions`, `flint.AuditFilter`,
-`flint.Field` and `resource.GalleryUploadConfig`. These structs gained fields.
+`flint.Field`, `resource.GalleryUploadConfig`, `resource.Filter`, `flint.Module`,
+`flint.DashboardWidget` and `flint.WidgetItem`. These structs gained fields.
 Replace `flint.WorkspaceOptions{true}` with
 `flint.WorkspaceOptions{DashboardWidths: true}`. With the new `Grids` map,
 you can no longer compare these options with `==` or use them as a map key.

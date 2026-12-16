@@ -777,3 +777,30 @@ test('form groups reveal server errors and retain formatted drafts when tabs bec
   await expect(body.locator('strong')).toHaveText('Keep rich text');
   await expect(editor.locator('textarea')).toHaveValue('');
 });
+
+test('header shortcut opens a shareable image selection on desktop and mobile', async ({ page }, info) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await signInMessageOwner(page);
+  const shortcut = page.locator('[data-header-link="starter.images"]:visible');
+  const path = '/admin/demo-message-attachments?filter.images=true';
+  await expect(shortcut).toHaveAttribute('href', path);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const menu = page.locator('.flint-header-links summary');
+  await menu.focus();
+  await page.keyboard.press('Enter');
+  await expect(shortcut).toHaveAccessibleName('Images');
+  if (process.env.FLINT_REVIEW_SHOTS && info.project.name === 'vue') {
+    await page.screenshot({ path: process.env.FLINT_REVIEW_SHOTS + '/images-vue.png', animations: 'disabled' });
+  }
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeFocused();
+  await expect(shortcut).toHaveCount(0);
+  await menu.click();
+  await shortcut.click();
+  await expect(page).toHaveURL(path);
+  await expect(shortcut).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Remove filter Images' })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Remove filter Images' })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});

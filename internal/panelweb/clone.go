@@ -31,6 +31,10 @@ func CloneModule(module Module) Module {
 	module.Resources = slices.Clone(module.Resources)
 	module.ResourcePatches = slices.Clone(module.ResourcePatches)
 	module.Widgets = cloneDashboardWidgets(module.Widgets)
+	module.HeaderLinks = slices.Clone(module.HeaderLinks)
+	for i := range module.HeaderLinks {
+		module.HeaderLinks[i].Labels = maps.Clone(module.HeaderLinks[i].Labels)
+	}
 	module.SearchProviders = slices.Clone(module.SearchProviders)
 	module.Permissions = slices.Clone(module.Permissions)
 
