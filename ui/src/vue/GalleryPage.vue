@@ -3,24 +3,35 @@ import { computed, ref } from 'vue'
 import type { GridLayout, GridSort } from '../datagrid/contract.ts'
 import DataGrid from '../datagrid/vue/DataGrid.vue'
 import type { ShellProps } from '../shared/contracts.ts'
-import { confirmGalleryReset, galleryDraft, galleryGrid, galleryNotification } from '../shared/gallery.ts'
+import { confirmGalleryReset, galleryDraft, galleryGrid, galleryLayout, galleryNotification, saveGalleryLayout } from '../shared/gallery.ts'
 import '../shared/gallery.css'
 import '../shared/list.css'
 import { useLocale } from './locale.ts'
 import type { GalleryRoutes } from '../shared/galleryCommand.ts'
 import GalleryCommand from './GalleryCommand.vue'
+import Button from './Button.vue'
+import Drawer from './Drawer.vue'
 import GallerySection from './GallerySection.vue'
 import Shell from './Shell.vue'
 import HtmlEditor from './HtmlEditor.vue'
 import RichTextField from './RichTextField.vue'
 
-const props = defineProps<ShellProps & { galleryCommand?: GalleryRoutes }>()
+const props = defineProps<ShellProps & { galleryCommand?: GalleryRoutes, galleryGridKey?: string }>()
 const { t } = useLocale()
 const generation = ref(0)
 const quantity = ref(24)
 const draft = ref(galleryDraft(t))
 const sort = ref<GridSort>()
-const layout = ref<GridLayout>({})
+const display = ref('records')
+const drawer = ref(false)
+const layout = ref<GridLayout>(galleryLayout(props))
+const canPersist = computed(() => !!(props.workspace?.url && props.galleryGridKey))
+const saving = ref(false)
+async function saveLayout() {
+  if (saving.value) return
+  saving.value = true
+  try { await saveGalleryLayout(props, layout.value, t) } finally { saving.value = false }
+}
 const grid = computed(() => galleryGrid(t, sort.value, quantity.value))
 async function reset(event: MouseEvent) {
   if (!await confirmGalleryReset(t, event.currentTarget)) return
@@ -29,6 +40,8 @@ async function reset(event: MouseEvent) {
   quantity.value = 24
   sort.value = undefined
   layout.value = {}
+  display.value = 'records'
+  drawer.value = false
 }
 </script>
 
@@ -38,7 +51,7 @@ async function reset(event: MouseEvent) {
     <div class="flint-gallery">
       <section class="flint-panel flint-section">
         <h2>{{ t('Controls') }}</h2>
-        <p class="flint-field-hint">{{ t('Changes to the examples stay on this page.') }}</p>
+        <p class="flint-field-hint">{{ t(canPersist ? 'Only the table layout can be saved.' : 'Changes to the examples stay on this page.') }}</p>
         <div class="flint-gallery-buttons">
           <button type="button" class="flint-button" @click="galleryNotification(t)">{{ t('Show notification') }}</button>
           <button type="button" class="flint-button flint-button-secondary" @click="reset">{{ t('Reset example') }}</button>
@@ -56,7 +69,28 @@ async function reset(event: MouseEvent) {
       </section>
       <section class="flint-gallery-table flint-list flint-panel flint-section">
         <h2>{{ t('Data table') }}</h2>
-        <DataGrid v-bind="grid" :sort="sort" :on-sort="value => sort = value" :layout="layout" :on-layout-change="value => layout = value"
+        <div class="flint-gallery-buttons">
+          <label for="gallery-display">{{ t('Table state') }}</label>
+          <select id="gallery-display" v-model="display">
+            <option value="records">{{ t('Records') }}</option>
+            <option value="empty">{{ t('Empty table') }}</option>
+            <option value="loading">{{ t('Loading…') }}</option>
+            <option value="error">{{ t('Server error') }}</option>
+          </select>
+          <Button v-if="canPersist" variant="secondary" :disabled="saving" @click="saveLayout">{{ t('Save table layout') }}</Button>
+          <Button variant="secondary" @click="drawer = true">{{ t('View details') }}</Button>
+        </div>
+        <Drawer :open="drawer" :title="t('Product details')" @close="drawer = false">
+          <p>{{ t('Desk lamp') }} · LT-002</p>
+          <p>{{ t('In stock') }} · {{ quantity }}</p>
+          <template #actions><Button @click="drawer = false">{{ t('Done') }}</Button></template>
+        </Drawer>
+        <div v-if="display === 'loading'" role="status" aria-busy="true">{{ t('Loading…') }}</div>
+        <div v-else-if="display === 'error'" role="alert">
+          <p>{{ t('Could not load the sample table.') }}</p>
+          <Button @click="display = 'records'">{{ t('Retry') }}</Button>
+        </div>
+        <DataGrid v-else v-bind="grid" :rows="display === 'empty' ? [] : grid.rows" :sort="sort" :on-sort="value => sort = value" :layout="layout" :on-layout-change="value => layout = value"
           :resize-label="column => t('Resize {name}', { name: column.label })" :label="t('Data table')" :empty-label="t('No records found.')" />
       </section>
       <section class="flint-panel flint-section">

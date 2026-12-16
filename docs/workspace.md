@@ -130,6 +130,14 @@ In **Settings → Interface → My display**, choose a personal text size and
 density or return to project defaults. An explicit table density takes
 precedence inside that table. The starter's **Component gallery** at
 `/admin/ui-gallery` exercises both themes and the active client's controls
-with local examples. It writes no business records.
+with local examples. With Workspace enabled, resize a column and choose
+**Save table layout** to keep the layout for your account. The other examples
+write no business records. Change the table state
+to try empty, loading and retry screens. Open details with the keyboard.
+Edit both sections and simulate a conflict in one. The stock calculator
+uses [server preview and confirmation](command-editor.md) and changes only
+the sample row in this browser.
+
+[View the gallery in React](starter-gallery-react.png).
 
 [View the mobile gallery in dark mode in Vue](starter-gallery-dark-vue.png).

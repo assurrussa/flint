@@ -5,8 +5,18 @@
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr));
   margin-top: var(--flint-panel-padding);
 }
-.flint-gallery .flint-gallery-buttons { display: flex; flex-wrap: wrap; gap: .55rem; margin: .85rem 0; }
+.flint-gallery .flint-gallery-buttons { display: flex; align-items: center; flex-wrap: wrap; gap: .55rem; margin: .85rem 0; }
+.flint-gallery .flint-gallery-buttons select {
+  background: var(--flint-surface);
+  border: 1px solid var(--flint-border);
+  border-radius: .45rem;
+  color: inherit;
+  font: inherit;
+  max-width: 100%;
+  padding: .5rem;
+}
 .flint-gallery .flint-field + .flint-field { margin-block-start: .65rem; }
 .flint-gallery .flint-panel { min-width: 0; }
+.flint-gallery .flint-field + .flint-button { margin-block-start: .85rem; }
 .flint-gallery .datagrid-scroll { margin-inline: calc(-1 * var(--flint-panel-padding)); }
 }
