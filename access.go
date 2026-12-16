@@ -20,64 +20,126 @@ const (
 )
 
 type (
-	accessState           = access.State
-	ScopeRef              = access.ScopeRef
-	AccessRole            = access.Role
-	AccessAssignment      = access.Assignment
-	AccessSnapshot        = access.Snapshot
-	AccessChange          = access.Change
-	AccessSource          = access.Source
-	AccessManager         = access.Manager
-	AccessBus             = access.Bus
-	AccessStatus          = access.Status
-	AccessPolicy          = access.Policy
-	AccessConfig          = access.Config
-	AccessPolicies        = access.Policies
-	BusinessAccessPolicy  = access.BusinessPolicy
-	AdmissionRequest      = access.AdmissionRequest
-	AdmissionDecision     = access.AdmissionDecision
-	AccessMode            = access.Mode
-	AccessDecision        = access.PolicyDecision
-	AccessIntent          = access.Intent
-	AccessRequest         = access.Request
-	SocketAccessAction    = access.SocketAccessAction
-	SocketAccess          = access.SocketAccess
-	AccessObservation     = access.Observation
-	SnapshotView          = access.SnapshotView
-	AccessInvalidation    = access.Invalidation
-	AdministratorTrashed  = access.AdministratorTrashed
+	accessState = access.State
+	// ScopeRef identifies an application scope. Its zero value is panel-wide.
+	ScopeRef = access.ScopeRef
+	// AccessRole groups permission keys, including stored inactive grants.
+	AccessRole = access.Role
+	// AccessAssignment gives a participant a role in a scope.
+	AccessAssignment = access.Assignment
+	// AccessSnapshot is a complete, consistent generation from an access source.
+	AccessSnapshot = access.Snapshot
+	// AccessChange describes one change at an expected generation.
+	AccessChange = access.Change
+	// AccessSource returns consistent generations for one panel installation.
+	AccessSource = access.Source
+	// AccessManager applies authoritative changes atomically, including the last-manager check.
+	AccessManager = access.Manager
+	// AccessBus broadcasts committed generations to every subscribing process.
+	AccessBus = access.Bus
+	// AccessStatus reports the local authorization runtime to host operations code.
+	AccessStatus = access.Status
+	// AccessPolicy returns the host's authoritative scopes for a delegated key.
+	// An empty result denies the permission. A zero ScopeRef grants the whole panel.
+	AccessPolicy = access.Policy
+	// AccessConfig configures Flint RBAC, optional headless mode and the local
+	// administrator directory. Pass it to [Access].
+	AccessConfig = access.Config
+	// AccessPolicies opts in to independent panel admission and business policies.
+	AccessPolicies = access.Policies
+	// BusinessAccessPolicy provides the final grant for one operation.
+	BusinessAccessPolicy = access.BusinessPolicy
+	// AdmissionRequest identifies the authenticated participant seeking panel access.
+	AdmissionRequest = access.AdmissionRequest
+	// AdmissionDecision grants panel admission. A policy used for reusable socket
+	// leases must set ObservedAt to the beginning of its authoritative observation.
+	AdmissionDecision = access.AdmissionDecision
+	// AccessMode identifies the kind of an explicit business grant.
+	AccessMode = access.Mode
+	// AccessDecision provides the grant and its optional freshness metadata. A
+	// policy used for reusable socket leases must set ObservedAt to the beginning
+	// of its authoritative observation. ValidUntil optionally shortens the lease.
+	AccessDecision = access.PolicyDecision
+	// AccessIntent distinguishes an operation from a request for query grants.
+	AccessIntent = access.Intent
+	// AccessRequest describes the operation and any verified target scopes. Flint
+	// obtains Principal from ctx and supplies Intent itself when calling a policy.
+	AccessRequest = access.Request
+	// SocketAccessAction distinguishes subscription admission from event delivery.
+	SocketAccessAction = access.SocketAccessAction
+	// SocketAccess carries trusted metadata from a socket adapter.
+	SocketAccess = access.SocketAccess
+	// AccessObservation is the freshness of the sources used for an authorization.
+	// A zero ObservedAt is insufficient evidence to grant a reusable socket lease.
+	AccessObservation = access.Observation
+	// SnapshotView lets a policy read one immutable generation of Flint's usual
+	// grants. Keep the view within the policy call. An unavailable or expired
+	// snapshot cannot supply grants. Reads never switch to a different generation.
+	SnapshotView = access.SnapshotView
+	// AccessInvalidation describes a published generation and the participants
+	// conservatively known to have changed. An empty slice means every participant.
+	AccessInvalidation = access.Invalidation
+	// AdministratorTrashed is dispatched after the built-in administrator directory
+	// commits moving an account to the trash. IDs refer to local Flint accounts.
+	AdministratorTrashed = access.AdministratorTrashed
+	// AdministratorRestored is dispatched after the built-in administrator directory
+	// commits restoring an account. IDs refer to local Flint accounts.
 	AdministratorRestored = access.AdministratorRestored
 	accessDecision        = access.Decision
 	accessRuntime         = access.Runtime
 )
 
 const (
-	AccessManage       = access.Manage
-	AppearanceUpdate   = access.AppearanceUpdate
-	AccessAddMember    = access.AddMember
+	// AccessManage grants global administration of the access catalogue.
+	AccessManage = access.Manage
+	// AppearanceUpdate grants edits to project-wide appearance.
+	AppearanceUpdate = access.AppearanceUpdate
+	// AccessAddMember adds a participant to the panel.
+	AccessAddMember = access.AddMember
+	// AccessRemoveMember removes panel membership.
 	AccessRemoveMember = access.RemoveMember
-	AccessCreateRole   = access.CreateRole
-	AccessPutRole      = access.PutRole
-	AccessDeleteRole   = access.DeleteRole
-	AccessAssignRole   = access.AssignRole
-	AccessRevokeRole   = access.RevokeRole
-	AccessDeny         = access.Deny
-	AccessAll          = access.All
-	AccessScopes       = access.Scopes
-	AccessCheck        = access.Check
-	AccessQueryGrants  = access.QueryGrants
-	SocketSubscribe    = access.SocketSubscribe
-	SocketDeliver      = access.SocketDeliver
+	// AccessCreateRole creates a role only when its ID does not already exist.
+	AccessCreateRole = access.CreateRole
+	// AccessPutRole creates or edits a role, preserving inactive grants unless explicitly removed.
+	AccessPutRole = access.PutRole
+	// AccessDeleteRole deletes a role.
+	AccessDeleteRole = access.DeleteRole
+	// AccessAssignRole grants a role to a participant.
+	AccessAssignRole = access.AssignRole
+	// AccessRevokeRole removes a role assignment.
+	AccessRevokeRole = access.RevokeRole
+	// AccessDeny is the default, including a zero-value AccessDecision.
+	AccessDeny = access.Deny
+	// AccessAll permits the entire panel for the requested key.
+	AccessAll = access.All
+	// AccessScopes permits just the named scopes. An empty set grants nothing.
+	AccessScopes = access.Scopes
+	// AccessCheck checks an operation against its supplied scopes.
+	AccessCheck = access.Check
+	// AccessQueryGrants asks for all scopes that may be used in a SQL predicate.
+	AccessQueryGrants = access.QueryGrants
+	// SocketSubscribe covers admission and renewal of a protected subscription.
+	SocketSubscribe = access.SocketSubscribe
+	// SocketDeliver evaluates a particular event for an authorized subscription.
+	SocketDeliver = access.SocketDeliver
 )
 
 var (
-	ErrAccessUnavailable   = access.ErrAccessUnavailable
-	ErrAccessDenied        = access.ErrAccessDenied
-	ErrAccessReadOnly      = access.ErrAccessReadOnly
-	ErrAccessConflict      = access.ErrAccessConflict
-	ErrAccessRoleExists    = access.ErrAccessRoleExists
-	ErrAccessInvalid       = access.ErrAccessInvalid
-	ErrAccessLastManager   = access.ErrAccessLastManager
+	// ErrAccessUnavailable means an access decision could not be made.
+	ErrAccessUnavailable = access.ErrAccessUnavailable
+	// ErrAccessDenied means the participant lacks the requested access.
+	ErrAccessDenied = access.ErrAccessDenied
+	// ErrAccessReadOnly means the authoritative source does not support writes.
+	ErrAccessReadOnly = access.ErrAccessReadOnly
+	// ErrAccessConflict means the catalogue changed since it was read.
+	ErrAccessConflict = access.ErrAccessConflict
+	// ErrAccessRoleExists means a create-only operation found the same role ID.
+	ErrAccessRoleExists = access.ErrAccessRoleExists
+	// ErrAccessInvalid means the change is invalid.
+	ErrAccessInvalid = access.ErrAccessInvalid
+	// ErrAccessLastManager means a change would remove the final manager.
+	ErrAccessLastManager = access.ErrAccessLastManager
+	// ErrAccessLastSuperuser means a change would remove the final active superuser.
 	ErrAccessLastSuperuser = access.ErrAccessLastSuperuser
 )
 
@@ -168,10 +230,14 @@ func compileAccessAfter(raw any) error {
 	return ctx.operations.access.Compile(ctx.panel.config.access, in)
 }
 
+// ResourcePermission returns the stable key for a registered resource operation.
 func ResourcePermission(key string, operation resource.Operation) string {
 	return access.ResourcePermission(key, operation)
 }
 
+// CheckPermission checks a registered RBAC permission against the current
+// request's bound RCU access decision without reloading access storage.
+// It honors RolePreview narrowing, AccessPolicies and Delegated host wrappers.
 func CheckPermission(ctx context.Context, permission string, scopes ...ScopeRef) error {
 	return access.CheckPermission(ctx, permission, scopes...)
 }
@@ -179,24 +245,46 @@ func CheckPermission(ctx context.Context, permission string, scopes ...ScopeRef)
 func (p *Panel) accessBus(ctx context.Context, prefix string) (AccessBus, error) {
 	return p.accessService().AccessBus(ctx, prefix)
 }
+
+// StartAccess starts the local snapshot and subscription using the application's
+// context. Pass a context canceled at shutdown and call StopAccess before app.Close.
 func (p *Panel) StartAccess(ctx context.Context) error { return p.accessService().StartAccess(ctx) }
-func (p *Panel) StopAccess()                           { p.accessService().StopAccess() }
-func (p *Panel) AccessReady() bool                     { return p.accessService().AccessReady() }
+
+// StopAccess cancels and joins Flint's background work.
+func (p *Panel) StopAccess() { p.accessService().StopAccess() }
+
+// AccessReady reports whether this registered panel can authorize ordinary operations.
+// A panel with RBAC disabled requires no access snapshot.
+func (p *Panel) AccessReady() bool { return p.accessService().AccessReady() }
+
+// WaitAccessReady waits for a usable access snapshot after StartAccess.
+// Temporary load failures are retried by the background runtime. Waiting ends
+// at cancellation or shutdown, and works without a worker when RBAC is disabled.
 func (p *Panel) WaitAccessReady(ctx context.Context) error {
 	return p.accessService().WaitAccessReady(ctx)
 }
+
+// AccessStatus gives the host diagnostics independently of RBAC admission.
 func (p *Panel) AccessStatus() AccessStatus { return p.accessService().AccessStatus() }
+
+// WatchAccess observes coalesced local publications. On each signal, read
+// the current membership for the host's connections. Cancel ctx to unsubscribe.
 func (p *Panel) WatchAccess(ctx context.Context) <-chan struct{} {
 	return p.accessService().WatchAccess(ctx)
 }
 
+// AccessMembership reads the current local membership for a verified identity.
+// Intended for transports that own open connections. Session validity is checked by the host.
 func (p *Panel) AccessMembership(principal Principal) (bool, error) {
 	return p.accessService().AccessMembership(principal)
 }
 
+// NotifyAccessChange schedules a local reload and publishes a committed generation.
+// Call it after a change committed outside Flint's management API.
 func (p *Panel) NotifyAccessChange(ctx context.Context, generation uint64) error {
 	return p.accessService().NotifyAccessChange(ctx, generation)
 }
+
 func (p *Panel) accessRuntime() *accessRuntime { return p.accessService().Runtime() }
 func (p *Panel) bindAccess(ctx context.Context, principal Principal) (context.Context, error) {
 	return p.accessService().BindAccess(ctx, principal)
@@ -206,14 +294,19 @@ func (p *Panel) accessFor(ctx context.Context, principal Principal, socket *Sock
 	return p.accessService().AccessFor(ctx, principal, socket)
 }
 
+// CheckAccess checks a host operation under the same admission and scope rules as Flint.
 func (p *Panel) CheckAccess(ctx context.Context, permission string, scopes ...ScopeRef) error {
 	return p.accessService().CheckAccess(ctx, permission, scopes...)
 }
 
+// EvaluateAccess checks a registered operation and returns its authorization
+// freshness. The caller supplies the verified principal in the Laravel app
+// context. Use Socket only for trusted socket metadata verified by an adapter.
 func (p *Panel) EvaluateAccess(ctx context.Context, request AccessRequest) (AccessObservation, error) {
 	return p.accessService().EvaluateAccess(ctx, request)
 }
 
+// CanManageAccess checks cached eligibility for displaying the access navigation.
 func (p *Panel) CanManageAccess(ctx context.Context) error {
 	return p.accessService().CanManageAccess(ctx)
 }
@@ -225,31 +318,48 @@ func (p *Panel) boundAccess(ctx context.Context) (accessDecision, error) {
 func (p *Panel) isVerifiedAccess(ctx context.Context, principal Principal) bool {
 	return p.accessService().IsVerifiedAccess(ctx, principal)
 }
+
+// AccessPermissions returns all the permission keys registered for this panel.
 func (p *Panel) AccessPermissions() []string { return p.accessService().AccessPermissions() }
-func (p *Panel) AccessWritable() bool        { return p.accessService().AccessWritable() }
+
+// AccessWritable reports whether the configured authoritative source accepts changes.
+func (p *Panel) AccessWritable() bool { return p.accessService().AccessWritable() }
+
+// ReadAccess reads the authoritative catalogue and checks the manager in the same generation.
 func (p *Panel) ReadAccess(ctx context.Context) (AccessSnapshot, error) {
 	return p.accessService().ReadAccess(ctx)
 }
 
+// ChangeAccess applies a change with a fresh authoritative check and publishes
+// its committed generation. Publish failure is recorded by the runtime.
 func (p *Panel) ChangeAccess(ctx context.Context, change AccessChange) (uint64, error) {
 	return p.accessService().ChangeAccess(ctx, change)
 }
 
+// CreateRole inserts a new role at expectedGeneration. It rejects existing IDs
+// and requires a verified manager.
 func (p *Panel) CreateRole(ctx context.Context, expectedGeneration uint64, role AccessRole) (uint64, error) {
 	return p.accessService().CreateRole(ctx, expectedGeneration, role)
 }
 
+// AssignRole grants a role to an existing participant at expectedGeneration.
+// It retains the assignment's scope and the checks performed by ChangeAccess.
 func (p *Panel) AssignRole(ctx context.Context, expectedGeneration uint64, assignment AccessAssignment) (uint64, error) {
 	return p.accessService().AssignRole(ctx, expectedGeneration, assignment)
 }
 
+// WatchAccessChanges observes locally published generations. The first,
+// missed, or ambiguous change reconciles the whole installation. Cancel ctx to stop.
 func (p *Panel) WatchAccessChanges(ctx context.Context) <-chan AccessInvalidation {
 	return p.accessService().WatchAccessChanges(ctx)
 }
 
+// ValidateAccessRevocationDelay checks the maximum window between successful
+// RCU observations, plus the reserve required by a transport to renew a lease.
 func (p *Panel) ValidateAccessRevocationDelay(delay, reserve time.Duration) error {
 	return p.accessService().ValidateAccessRevocationDelay(delay, reserve)
 }
+
 func (p *Panel) hasCustomAdmission() bool { return p.accessService().HasCustomAdmission() }
 func (p *Panel) allowsAutonomousColdStart() bool {
 	return p.accessService().AllowsAutonomousColdStart()

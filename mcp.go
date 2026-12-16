@@ -16,9 +16,12 @@ import (
 )
 
 const (
-	MCPUse     = mcpmod.MCPUse
+	// MCPUse is the global permission for using MCP.
+	MCPUse = mcpmod.MCPUse
+	// MCPPropose permits a member to request review of explicitly enabled changes.
 	MCPPropose = mcpmod.MCPPropose
-	MCPRemote  = mcpmod.MCPRemote
+	// MCPRemote permits an active member to grant and use remote MCP access.
+	MCPRemote = mcpmod.MCPRemote
 )
 
 var (
@@ -27,26 +30,51 @@ var (
 )
 
 type (
-	mcpService              = mcpmod.Service
-	developerService        = mcpmod.DeveloperService
-	MCPConfig               = mcpmod.Config
-	MCPResource             = mcpmod.Resource
-	MCPCatalogEntry         = mcpmod.CatalogEntry
-	MCPField                = mcpmod.Field
-	MCPPage                 = mcpmod.Page
-	MCPReader               = mcpmod.Reader
-	MCPProposalChange       = mcpmod.ProposalChange
-	MCPProposal             = mcpmod.Proposal
-	MCPProposalStatus       = mcpmod.ProposalStatus
-	MCPIdentity             = mcpmod.Identity
-	MCPRemoteClient         = mcpmod.RemoteClient
-	MCPRemoteConfig         = mcpmod.RemoteConfig
-	DeveloperAccess         = mcpmod.DeveloperAccess
-	MCPDeveloperConfig      = mcpmod.DeveloperConfig
-	DeveloperResource       = mcpmod.DeveloperResource
-	DeveloperCatalogEntry   = mcpmod.DeveloperCatalogEntry
-	DeveloperCapabilities   = mcpmod.DeveloperCapabilities
-	DeveloperSession        = mcpmod.DeveloperSession
+	mcpService       = mcpmod.Service
+	developerService = mcpmod.DeveloperService
+	// MCPConfig binds a key to an application partition when the host selects one.
+	// Scope.Current must derive it from trusted state. Restore verifies membership
+	// and returns a child of the supplied context, preserving its cancellation.
+	MCPConfig = mcpmod.Config
+	// MCPResource declares the upper limit on one model's external operations.
+	MCPResource = mcpmod.Resource
+	// MCPCatalogEntry describes the effective capabilities of a single resource.
+	MCPCatalogEntry = mcpmod.CatalogEntry
+	// MCPField describes one projected scalar or accepted filter.
+	MCPField = mcpmod.Field
+	// MCPPage is a projected page without panel controls or editor state.
+	MCPPage = mcpmod.Page
+	// MCPReader is bound to one panel and credential. It never caches an
+	// authorization decision, membership, model data or the cleartext token.
+	MCPReader = mcpmod.Reader
+	// MCPProposalChange contains only the explicitly authorized display values.
+	MCPProposalChange = mcpmod.ProposalChange
+	MCPProposal       = mcpmod.Proposal
+	MCPProposalStatus = mcpmod.ProposalStatus
+	// MCPIdentity is the verified user access token projection from the host.
+	// The HTTP adapter never passes the raw token to the panel.
+	MCPIdentity = mcpmod.Identity
+	// MCPRemoteClient pins an OAuth client ID to its maximum set of operations on resources.
+	MCPRemoteClient = mcpmod.RemoteClient
+	// MCPRemoteConfig belongs to the transport. ResolveAccount returns the unique,
+	// trusted subject for an existing principal at Issuer. It must fail closed.
+	MCPRemoteConfig = mcpmod.RemoteConfig
+	// DeveloperAccess is a host's current grant for an opaque developer identity.
+	// Empty selections never grant access. The host must verify token purpose and expiry.
+	DeveloperAccess = mcpmod.DeveloperAccess
+	// MCPDeveloperConfig limits the metadata a local developer command can disclose.
+	MCPDeveloperConfig = mcpmod.DeveloperConfig
+	// DeveloperResource describes declarations, independent of any record or staff policy.
+	DeveloperResource = mcpmod.DeveloperResource
+	// DeveloperCatalogEntry summarizes an explicitly selected model registration.
+	DeveloperCatalogEntry = mcpmod.DeveloperCatalogEntry
+	// DeveloperCapabilities controls tool discovery, never individual resource access.
+	DeveloperCapabilities = mcpmod.DeveloperCapabilities
+	// DeveloperSession is bound to one installed panel and one developer.
+	// It retains a verifier for the supplied credential, never a cached grant.
+	DeveloperSession = mcpmod.DeveloperSession
+	// DeveloperClientContract lists supported IDs in the active bundle.
+	// Pages are build capabilities, not routes or staff permissions.
 	DeveloperClientContract = mcpmod.DeveloperClientContract
 )
 

@@ -11,8 +11,10 @@ const (
 )
 
 type (
+	// WorkflowMonitorScenario describes an explicitly visible workflow type.
 	WorkflowMonitorScenario = workflowmonitor.Scenario
-	WorkflowMonitorConfig   = workflowmonitor.Config
+	// WorkflowMonitorConfig controls which native runs a panel may show.
+	WorkflowMonitorConfig = workflowmonitor.Config
 )
 
 // WorkflowMonitor adds optional read-only views of the native Laravel journal.
