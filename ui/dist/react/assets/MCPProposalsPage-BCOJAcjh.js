@@ -1,0 +1,1 @@
+export{t as MCPProposalsPage}from"./mcp-i6NE3IcW.js";
