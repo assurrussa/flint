@@ -23,6 +23,7 @@ type writePlan[T any] struct {
 	onWritten     func(T)
 	action, group string
 	recordAction  string
+	scenario      string
 	metadata      map[string]any
 	restore       *restoreVersion
 }
@@ -32,7 +33,7 @@ func (s *store[T]) historyEnabled(ctx context.Context) bool {
 }
 
 func (s *store[T]) actionPlan(ctx context.Context, key string, bulk bool) writePlan[T] {
-	var plan writePlan[T]
+	plan := writePlan[T]{scenario: key}
 	if s.historyEnabled(ctx) {
 		if s.options.History.actions {
 			plan.action = key
@@ -103,11 +104,14 @@ func (s *store[T]) historyAfter(ctx context.Context, row T, before audit.Entry) 
 	if (before.Kind == audit.Updated || before.Kind == versionRestored) && reflect.DeepEqual(before.Before, before.After) {
 		before.Before, before.After = nil, nil
 	}
-	return Journal(ctx).Append(ctx, before)
+	return s.appendHistory(ctx, before)
 }
 
 func (s *store[T]) updateHistory(ctx context.Context, row T, plan writePlan[T]) (audit.Entry, error) {
 	if !s.historyEnabled(ctx) {
+		return audit.Entry{}, nil
+	}
+	if plan.restore == nil && !s.includeHistory(ctx, audit.Updated, plan.scenario) {
 		return audit.Entry{}, nil
 	}
 	entry, err := s.historyBefore(ctx, row, audit.Updated)
@@ -124,7 +128,7 @@ func (s *store[T]) updateHistory(ctx context.Context, row T, plan writePlan[T]) 
 }
 
 func (m *manager[T, R]) logLinks(ctx context.Context, parent *T, kind string, ids []string) error {
-	if !m.parent.historyEnabled(ctx) {
+	if !m.parent.historyEnabled(ctx) || !m.parent.includeHistory(ctx, kind, m.Key()) {
 		return nil
 	}
 	entry, err := m.parent.historyHeader(ctx, *parent, kind)
@@ -137,7 +141,7 @@ func (m *manager[T, R]) logLinks(ctx context.Context, parent *T, kind string, id
 	}
 	for _, id := range ids {
 		entry.Metadata = map[string]any{"target": m.target.descriptor.Key, "target_id": id}
-		if err := Journal(ctx).Append(ctx, entry); err != nil {
+		if err := m.parent.appendHistory(ctx, entry); err != nil {
 			return err
 		}
 	}
@@ -161,7 +165,11 @@ func (s *store[T]) LogView(ctx context.Context, id string) error {
 	if !accesscheck.AllowsMutation(ctx) {
 		return resource.ErrForbidden
 	}
-	return db.Transaction(ctx, func(tx context.Context) error {
+	writer, err := s.writeContext(ctx)
+	if err != nil {
+		return err
+	}
+	return db.Transaction(writer, func(tx context.Context) error {
 		if err := s.checkMutationConnection(tx, s.scoped(tx)); err != nil {
 			return err
 		}
@@ -169,10 +177,13 @@ func (s *store[T]) LogView(ctx context.Context, id string) error {
 		if err != nil {
 			return err
 		}
-		entry, err := s.historyHeader(tx, *row, "record.viewed")
+		if !s.includeHistory(tx, audit.Viewed, "") {
+			return nil
+		}
+		entry, err := s.historyHeader(tx, *row, audit.Viewed)
 		if err != nil {
 			return err
 		}
-		return Journal(tx).Append(tx, entry)
+		return s.appendHistory(tx, entry)
 	})
 }

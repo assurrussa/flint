@@ -344,7 +344,7 @@ func (s *store[T]) Delete(ctx context.Context, id, revision string) error {
 			return err
 		}
 		if s.historyEnabled(ctx) {
-			if err := Journal(ctx).Append(ctx, entry); err != nil {
+			if err := s.appendHistory(ctx, entry); err != nil {
 				return err
 			}
 		}
@@ -398,8 +398,10 @@ func (s *store[T]) after(
 		}
 		scoped = reloaded
 	}
-	if err := s.historyAfter(ctx, scoped, before); err != nil {
-		return resource.Record{}, err
+	if operation == resource.Create || before.Kind != "" {
+		if err := s.historyAfter(ctx, scoped, before); err != nil {
+			return resource.Record{}, err
+		}
 	}
 	if onWritten != nil {
 		onWritten(scoped)
