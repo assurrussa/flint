@@ -265,18 +265,54 @@ type evaluatedBatchRow[T any] struct {
 func (s *store[T]) evaluateBatchRows(
 	ctx context.Context, records []resource.BatchEditRecordInput, loaded map[string]T,
 ) ([]evaluatedBatchRow[T], int, error) {
-	// Step 1: Verify existence and authorization for EVERY row before disclosing any conflicts or validation messages.
+	if err := s.verifyBatchRowsAuthorized(ctx, records, loaded); err != nil {
+		return nil, 0, err
+	}
+	if err := s.checkBatchRowRevisions(records, loaded); err != nil {
+		return nil, 0, err
+	}
+
+	var (
+		evaluated      []evaluatedBatchRow[T]
+		unchangedCount int
+		valCollector   batchValidationCollector
+	)
+	for _, rec := range records {
+		item, changed, err := s.evaluateSingleBatchRow(ctx, rec, loaded[rec.ID])
+		if err != nil {
+			if valCollector.record(rec.ID, err) {
+				continue
+			}
+			return nil, 0, err
+		}
+		if !changed {
+			unchangedCount++
+			continue
+		}
+		evaluated = append(evaluated, item)
+	}
+	if err := valCollector.err(); err != nil {
+		return nil, 0, err
+	}
+	return evaluated, unchangedCount, nil
+}
+
+func (s *store[T]) verifyBatchRowsAuthorized(
+	ctx context.Context, records []resource.BatchEditRecordInput, loaded map[string]T,
+) error {
 	for _, rec := range records {
 		row, ok := loaded[rec.ID]
 		if !ok {
-			return nil, 0, resource.ErrNotFound
+			return resource.ErrNotFound
 		}
 		if err := s.authorizeBatchEditRow(ctx, &row); err != nil {
-			return nil, 0, err
+			return err
 		}
 	}
+	return nil
+}
 
-	// Step 2: Check optimistic locking revisions across all authorized rows.
+func (s *store[T]) checkBatchRowRevisions(records []resource.BatchEditRecordInput, loaded map[string]T) error {
 	var conflicts []resource.BatchEditConflict
 	for _, rec := range records {
 		row := loaded[rec.ID]
@@ -291,97 +327,93 @@ func (s *store[T]) evaluateBatchRows(
 		}
 	}
 	if len(conflicts) > 0 {
-		return nil, 0, &resource.BatchEditConflictError{Conflicts: conflicts}
+		return &resource.BatchEditConflictError{Conflicts: conflicts}
 	}
+	return nil
+}
 
-	// Step 3: Decode and validate each prospective row in memory (pure, zero side effects).
-	var (
-		evaluated      []evaluatedBatchRow[T]
-		unchangedCount int
-		valRows        map[string]map[string]string
-		valCodes       map[string]map[string]string
-	)
-	recordValidation := func(id string, err error) bool {
-		var ve *resource.ValidationError
-		if !errors.As(err, &ve) {
-			return false
-		}
-		if valRows == nil {
-			valRows = make(map[string]map[string]string)
-		}
-		rowMsgs := maps.Clone(ve.Fields)
-		if len(rowMsgs) == 0 {
-			rowMsgs = map[string]string{"_form": "Invalid values."}
-		}
-		valRows[id] = rowMsgs
-		var coded interface{ FieldErrorCodes() map[string]string }
-		if errors.As(err, &coded) {
-			if codes := coded.FieldErrorCodes(); len(codes) > 0 {
-				if valCodes == nil {
-					valCodes = make(map[string]map[string]string)
-				}
-				valCodes[id] = maps.Clone(codes)
-			}
-		}
-		return true
+func (s *store[T]) evaluateSingleBatchRow(
+	ctx context.Context, rec resource.BatchEditRecordInput, row T,
+) (evaluatedBatchRow[T], bool, error) {
+	decoded, err := s.decodeBatchEditValues(rec.Values)
+	if err != nil {
+		return evaluatedBatchRow[T]{}, false, err
 	}
+	candidate, err := s.evaluateUpdateCandidate(ctx, row, decoded, candidateOptions[T]{
+		Fields:           s.batchEdit,
+		CloneChanges:     true,
+		DiscardUnchanged: true,
+		SkipUnchanged:    true,
+	})
+	if err != nil {
+		return evaluatedBatchRow[T]{}, false, err
+	}
+	if !candidate.Changed {
+		return evaluatedBatchRow[T]{}, false, nil
+	}
+	previewChanges, planChanges := s.diffBatchEditRow(row, candidate.Changes)
+	scope := ""
+	if s.options.AccessScopes != nil {
+		scope, err = s.exactScope(ctx, row)
+		if err != nil {
+			return evaluatedBatchRow[T]{}, false, err
+		}
+	}
+	return evaluatedBatchRow[T]{
+		input:   rec,
+		row:     row,
+		changes: candidate.Changes,
+		previewRow: resource.BatchEditPreviewRow{
+			ID:       rec.ID,
+			Revision: rec.Revision,
+			Changes:  previewChanges,
+		},
+		plan: batchconfirm.RowPlan{
+			ID:       rec.ID,
+			Revision: rec.Revision,
+			Scope:    scope,
+			Changes:  planChanges,
+		},
+		changed:     true,
+		planChanges: planChanges,
+	}, true, nil
+}
 
-	for _, rec := range records {
-		row := loaded[rec.ID]
-		decoded, err := s.decodeBatchEditValues(rec.Values)
-		if err != nil {
-			if recordValidation(rec.ID, err) {
-				continue
-			}
-			return nil, 0, err
-		}
-		candidate, err := s.evaluateUpdateCandidate(ctx, row, decoded, candidateOptions[T]{
-			Fields:           s.batchEdit,
-			CloneChanges:     true,
-			DiscardUnchanged: true,
-			SkipUnchanged:    true,
-		})
-		if err != nil {
-			if recordValidation(rec.ID, err) {
-				continue
-			}
-			return nil, 0, err
-		}
-		if !candidate.Changed {
-			unchangedCount++
-			continue
-		}
-		previewChanges, planChanges := s.diffBatchEditRow(row, candidate.Changes)
-		scope := ""
-		if s.options.AccessScopes != nil {
-			scope, err = s.exactScope(ctx, row)
-			if err != nil {
-				return nil, 0, err
-			}
-		}
-		evaluated = append(evaluated, evaluatedBatchRow[T]{
-			input:   rec,
-			row:     row,
-			changes: candidate.Changes,
-			previewRow: resource.BatchEditPreviewRow{
-				ID:       rec.ID,
-				Revision: rec.Revision,
-				Changes:  previewChanges,
-			},
-			plan: batchconfirm.RowPlan{
-				ID:       rec.ID,
-				Revision: rec.Revision,
-				Scope:    scope,
-				Changes:  planChanges,
-			},
-			changed:     true,
-			planChanges: planChanges,
-		})
+type batchValidationCollector struct {
+	rows  map[string]map[string]string
+	codes map[string]map[string]string
+}
+
+func (c *batchValidationCollector) record(id string, err error) bool {
+	var ve *resource.ValidationError
+	if !errors.As(err, &ve) {
+		return false
 	}
-	if len(valRows) > 0 {
-		return nil, 0, &resource.BatchEditValidationError{Rows: valRows, Codes: valCodes}
+	if c.rows == nil {
+		c.rows = make(map[string]map[string]string)
 	}
-	return evaluated, unchangedCount, nil
+	rowMsgs := maps.Clone(ve.Fields)
+	if len(rowMsgs) == 0 {
+		rowMsgs = map[string]string{formErrorKey: "Invalid values."}
+	}
+	c.rows[id] = rowMsgs
+	var coded interface{ FieldErrorCodes() map[string]string }
+	if errors.As(err, &coded) {
+		if codes := coded.FieldErrorCodes(); len(codes) > 0 {
+			if c.codes == nil {
+				c.codes = make(map[string]map[string]string)
+			}
+			c.codes[id] = maps.Clone(codes)
+		}
+	}
+	return true
+}
+
+func (c *batchValidationCollector) err() error {
+	if len(c.rows) == 0 {
+		return nil
+	}
+	return &resource.BatchEditValidationError{Rows: c.rows, Codes: c.codes}
 }
 
 func (s *store[T]) diffBatchEditRow(

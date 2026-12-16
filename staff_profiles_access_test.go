@@ -122,7 +122,7 @@ func TestStaffProfilesRolePreviewForcesReadOnly(t *testing.T) {
 	// RolePreview narrows owner to manager role, forces read-only UI, and rejects PATCH with 403.
 	currentSubject = owner.Subject
 	previewBase := "/office/access/preview/view/manager/" + base64.RawURLEncoding.EncodeToString([]byte("/office"))
-	app.Get(previewBase + "/staff").AssertOK().
+	app.Get(previewBase+"/staff").AssertOK().
 		AssertProp("writable", false).
 		AssertProp("staff.items.0.editable", false)
 	app.PatchJSON(previewBase+"/staff/emp-1", map[string]any{
@@ -133,9 +133,12 @@ func TestStaffProfilesRolePreviewForcesReadOnly(t *testing.T) {
 
 func TestStaffProfilesAdminDirectoryLinkAuthorizedOnly(t *testing.T) {
 	const ordinaryEmail = "staff-ordinary@example.test"
-	panel := flint.New(flint.Config{
-		BasePath: "/panel",
-	}, flint.IndependentAuth(), flint.Access(flint.AccessConfig{Administrators: true}), flint.StaffProfiles(testStaffProfileOptions()))
+	panel := flint.New(
+		flint.Config{BasePath: "/panel"},
+		flint.IndependentAuth(),
+		flint.Access(flint.AccessConfig{Administrators: true}),
+		flint.StaffProfiles(testStaffProfileOptions()),
+	)
 
 	options := appearanceAppOptions(t, panel, "staff_dir_")
 	app := laraveltest.New(t, options, laraveltest.Env(map[string]string{

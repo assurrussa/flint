@@ -241,7 +241,21 @@ func TestResourceConnectionSinglePoolBatchActionsAndRollback(t *testing.T) {
 		t.Fatalf("BindManagers: %v", err)
 	}
 
-	// 1. BatchEdit: rollback on last hook leaves BOTH DBs unchanged; success mutates ONLY business DB once.
+	assertMultiDBBatchEditAndRollback(t, appCtx, bizCtx, compiledOrders, &failLastHook, &afterWrites, errHookAbort)
+	assertMultiDBBulkActionsAndTrash(t, appCtx, bizCtx, compiledOrders)
+	assertMultiDBManagersAndRepeater(t, appCtx, bizCtx, bizConn, compiledOrders, checkAppGrant)
+	assertAppOrdersUnchanged(t, appCtx)
+}
+
+func assertMultiDBBatchEditAndRollback(
+	t *testing.T,
+	appCtx, bizCtx context.Context,
+	compiledOrders laravelmodel.Compiled,
+	failLastHook *atomic.Bool,
+	afterWrites *atomic.Int32,
+	errHookAbort error,
+) {
+	t.Helper()
 	batch := asCap[laravelmodel.BatchEditable](t, compiledOrders)
 	batchRecs := []resource.BatchEditRecordInput{
 		{ID: "1", Revision: "1", Values: map[string]json.RawMessage{"price": rawJSON(t, "2500")}},
@@ -273,8 +287,10 @@ func TestResourceConnectionSinglePoolBatchActionsAndRollback(t *testing.T) {
 		t.Fatalf("business DB rows after BatchEdit: #1=%+v #2=%+v", biz1, biz2)
 	}
 	assertAppOrdersUnchanged(t, appCtx)
+}
 
-	// 2. BulkUpdates on business DB.
+func assertMultiDBBulkActionsAndTrash(t *testing.T, appCtx, bizCtx context.Context, compiledOrders laravelmodel.Compiled) {
+	t.Helper()
 	actions := asCap[laravelmodel.ActionExecutable](t, compiledOrders)
 	if err := actions.UpdateMany(appCtx, "discount", []resource.RevisionedID{{ID: "3", Revision: "1"}}); err != nil {
 		t.Fatalf("BulkUpdates on business DB: %v", err)
@@ -284,7 +300,6 @@ func TestResourceConnectionSinglePoolBatchActionsAndRollback(t *testing.T) {
 		t.Fatalf("business row #3 after BulkUpdates: %+v", biz3)
 	}
 
-	// 3. Legacy Action and Bulk RecordAction on business DB.
 	if changed, err := actions.RunAction(appCtx, "3", "bump", "2"); err != nil || !changed {
 		t.Fatalf("RunAction on business DB: changed=%v err=%v", changed, err)
 	}
@@ -299,7 +314,6 @@ func TestResourceConnectionSinglePoolBatchActionsAndRollback(t *testing.T) {
 		t.Fatalf("business row #4 after RecordAction: %+v", biz4)
 	}
 
-	// 4. BulkTrash & BulkRestore on business DB.
 	if err := compiledOrders.TrashMany(appCtx, []resource.RevisionedID{{ID: "5", Revision: "1"}}); err != nil {
 		t.Fatalf("TrashMany on business DB: %v", err)
 	}
@@ -314,8 +328,16 @@ func TestResourceConnectionSinglePoolBatchActionsAndRollback(t *testing.T) {
 	if biz5.DeletedAt != nil || biz5.Revision != 3 {
 		t.Fatalf("business row #5 after RestoreMany: %+v", biz5)
 	}
+}
 
-	// 5. Same-pool RelationManager create & update on business DB.
+func assertMultiDBManagersAndRepeater(
+	t *testing.T,
+	appCtx, bizCtx context.Context,
+	bizConn *db.DB,
+	compiledOrders laravelmodel.Compiled,
+	checkAppGrant func(context.Context) error,
+) {
+	t.Helper()
 	mgr := asCap[laravelmodel.ManagerHost](t, compiledOrders).Managers()[0]
 	createdLine, err := mgr.Create(appCtx, "1", resource.Mutation{
 		Values: map[string]json.RawMessage{"sku": rawJSON(t, "biz-extra"), "qty": rawJSON(t, "9")},
@@ -329,7 +351,6 @@ func TestResourceConnectionSinglePoolBatchActionsAndRollback(t *testing.T) {
 		t.Fatalf("RelationManager wrote wrong DB: biz=%d app=%d", lineCountBiz, lineCountApp)
 	}
 
-	// 6. Repeater on separate Connection mutates ONLY business DB.
 	compiledRepeater, err := laravelmodel.Compile(resource.Definition[multiDBOrder]{
 		Key:         "repeater-orders",
 		Title:       "Repeater orders",
@@ -371,8 +392,6 @@ func TestResourceConnectionSinglePoolBatchActionsAndRollback(t *testing.T) {
 	if bizLine4.SKU != "biz-sku-4-rep" || bizLine4.Qty != 44 || bizLine4.Revision != 2 {
 		t.Fatalf("business line #4 after repeater update: %+v", bizLine4)
 	}
-	// Final invariant: App DB rows 1..5 are 100% untouched across every operation.
-	assertAppOrdersUnchanged(t, appCtx)
 }
 
 func TestResourceConnectionRejectsCrossPoolManagersAnd2PCFeatures(t *testing.T) {
