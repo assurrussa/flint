@@ -134,6 +134,44 @@ write must cause a conflict.
 See [saving from a custom page](custom-pages.md#save-a-resource-section)
 for the HTTP contract and working examples in both SDKs.
 
+### Independent drafts on a custom page
+
+Create a separate `useSectionEditor` for each section. In both clients
+the default save sends `PATCH` with `{ snapshot, values }` to the
+descriptor’s `saveUrl`. Only changed fields travel in that request.
+
+For a host endpoint, pass optional `load` and `save` handlers. Each
+receives the section key, opaque version (initially `snapshot`), immutable
+full `values`, changed fields and an abort signal. The host decides which
+fields to send, checks access and version on the server, and returns
+`{ status, data }`. For example, a React page can adapt its own API.
+
+```ts
+const details = useSectionEditor(section, {
+  load: ({ key, signal }) => api.read(key, signal),
+  save: ({ key, changes, version, signal }) =>
+    api.update(key, { changes, version }, signal),
+})
+useDraftGuard(details.state.dirty || details.state.saving || other.state.dirty || other.state.saving)
+```
+
+Vue uses the same handlers with a reactive guard.
+
+```ts
+useDraftGuard(() => [details, other].some(({ state }) => state.value.dirty || state.value.saving))
+```
+
+Call `load()` explicitly on a clean section. A successful load or save
+and a 409 conflict must return the complete original field set in
+`data.values` and a nonempty string in `data.version`. New edits made
+while saving survive the response. On conflict, show the current values
+and call `resolveConflict(false)` to adopt them or `resolveConflict(true)`
+to keep local changes for another explicit save. Use `data.errors` for
+422 field messages. A denied or unconfirmed save stops further writes.
+Reopen the record or call `sync(freshDescriptor)` after checking the
+server state. This replaces the draft. Keep the page guard mounted for
+all unsaved sections, including hidden tabs.
+
 ## Related records
 
 Add [relation tabs](relation-manager.md) through `ModelOptions.RelationManagers`.

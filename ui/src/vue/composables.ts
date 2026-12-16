@@ -1,5 +1,7 @@
+import { router } from '@inertiajs/vue3'
 import { onScopeDispose, ref, shallowRef, watch, type Ref } from 'vue'
 
+import { guardEditor } from '../shared/editorGuard.ts'
 import type { SectionDescriptor } from '../shared/contracts.ts'
 import { panelRequest, type PanelRequestOptions } from '../shared/panelRequest.ts'
 import { createSectionEditorState, type StandaloneSectionOptions } from '../shared/sectionEditor.ts'
@@ -108,8 +110,15 @@ export function useSectionEditor(initial: SectionDescriptor | Ref<SectionDescrip
   return {
     state,
     setValue: editor.setValue,
+    load: editor.load,
     save: editor.save,
     resolveConflict: editor.resolveConflict,
     sync: editor.sync,
   }
+}
+
+export function useDraftGuard(active: () => boolean) {
+  watch(active, (enabled, _, cleanup) => {
+    if (enabled) cleanup(guardEditor(router))
+  }, { immediate: true })
 }
