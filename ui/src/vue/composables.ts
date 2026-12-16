@@ -2,7 +2,8 @@ import { router } from '@inertiajs/vue3'
 import { onScopeDispose, ref, shallowRef, watch, type Ref } from 'vue'
 
 import { guardEditor } from '../shared/editorGuard.ts'
-import type { SectionDescriptor } from '../shared/contracts.ts'
+import { createCommandEditorState, type CommandEditorOptions } from '../shared/commandEditor.ts'
+import type { SectionDescriptor, Values } from '../shared/contracts.ts'
 import { panelRequest, type PanelRequestOptions } from '../shared/panelRequest.ts'
 import { createSectionEditorState, type StandaloneSectionOptions } from '../shared/sectionEditor.ts'
 import { createWriteState, type WriteStateOptions } from '../shared/writeState.ts'
@@ -121,4 +122,18 @@ export function useDraftGuard(active: () => boolean) {
   watch(active, (enabled, _, cleanup) => {
     if (enabled) cleanup(guardEditor(router))
   }, { immediate: true })
+}
+
+export function useCommandEditor(initial: Values, options: CommandEditorOptions) {
+  const editor = createCommandEditorState(initial, options)
+  const state = shallowRef(editor.getState())
+  onScopeDispose(editor.subscribe(() => { state.value = editor.getState() }))
+  return {
+    state,
+    setValue: editor.setValue,
+    preview: editor.preview,
+    confirm: editor.confirm,
+    retry: editor.retry,
+    reset: editor.reset,
+  }
 }

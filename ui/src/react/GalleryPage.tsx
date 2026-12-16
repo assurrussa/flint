@@ -6,14 +6,17 @@ import { confirmGalleryReset, galleryDraft, galleryGrid, galleryNotification } f
 import '../shared/gallery.css'
 import '../shared/list.css'
 import { useLocale } from './locale.ts'
+import type { GalleryRoutes } from '../shared/galleryCommand.ts'
+import { GalleryCommand } from './GalleryCommand.tsx'
 import { GallerySection } from './GallerySection.tsx'
 import { Shell } from './Shell.tsx'
 import { HtmlEditor } from './HtmlEditor.tsx'
 import { RichTextField } from './RichTextField.tsx'
 
-export function GalleryPage(props: ShellProps) {
+export function GalleryPage(props: ShellProps & { galleryCommand?: GalleryRoutes }) {
   const { t } = useLocale()
   const [generation, resetSections] = useState(0)
+  const [quantity, setQuantity] = useState(24)
   const [draft, setDraft] = useState(() => galleryDraft(t))
   const [sort, setSort] = useState<GridSort>()
   const [layout, setLayout] = useState<GridLayout>({})
@@ -21,6 +24,7 @@ export function GalleryPage(props: ShellProps) {
     if (!await confirmGalleryReset(t, trigger)) return
     resetSections(value => value + 1)
     setDraft(galleryDraft(t))
+    setQuantity(24)
     setSort(undefined)
     setLayout({})
   }
@@ -47,7 +51,7 @@ export function GalleryPage(props: ShellProps) {
       </section>
       <section className="flint-gallery-table flint-list flint-panel flint-section">
         <h2>{t('Data table')}</h2>
-        <DataGrid {...galleryGrid(t, sort)} sort={sort} onSort={setSort} layout={layout} onLayoutChange={setLayout}
+        <DataGrid {...galleryGrid(t, sort, quantity)} sort={sort} onSort={setSort} layout={layout} onLayoutChange={setLayout}
           resizeLabel={column => t('Resize {name}', { name: column.label })} label={t('Data table')} emptyLabel={t('No records found.')} />
       </section>
       <section className="flint-panel flint-section">
@@ -62,6 +66,7 @@ export function GalleryPage(props: ShellProps) {
       </section>
       <GallerySection key={'contact-' + generation} name="gallery-contact" label={t('Contact details')} initial={t('Reception')} />
       <GallerySection key={'delivery-' + generation} name="gallery-delivery" label={t('Delivery instructions')} initial={t('Main entrance')} />
+      {props.galleryCommand && <GalleryCommand key={generation} routes={props.galleryCommand} apply={setQuantity} />}
     </div>
   </Shell>
 }
