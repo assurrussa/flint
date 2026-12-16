@@ -145,6 +145,9 @@ func bindCompiledResources(
 	if err := validateRichTextUploads(resources); err != nil {
 		return err
 	}
+	if err := laravelmodel.BindGalleries(resources); err != nil {
+		return err
+	}
 	if err := laravelmodel.BindManagers(resources); err != nil {
 		return err
 	}
@@ -182,7 +185,7 @@ func installRegistration(
 	order := len(resources)
 	resources[definition.Key] = compiled
 	installResource(module, compiled, definition, order, resources)
-	if aud, ok := compiled.(laravelmodel.Auditable); history && ok && aud.HasHistory() {
+	if aud, ok := compiled.(laravelmodel.Auditable); ok && (aud.HasExternalHistory() || (history && aud.HasHistory())) {
 		handlerFor(compiled, resources, definition, "/"+definition.Key).installHistoryRoutes(module)
 	}
 	return nil
@@ -199,6 +202,27 @@ func checkResource(
 	}
 
 	return checkComponents(definition)
+}
+
+type fieldRouteFlags struct {
+	createChoices, editChoices, createTree, editTree, readFiles, readRichTextImages bool
+}
+
+func scanResourceFieldRoutes(fields []resource.Field) fieldRouteFlags {
+	var f fieldRouteFlags
+	for _, field := range fields {
+		f.readFiles = f.readFiles || (field.Read && field.Upload != nil)
+		f.readRichTextImages = f.readRichTextImages || (field.Read && field.RichTextImages != nil)
+		if field.ChoiceSearchColumn != "" && field.Tree == nil {
+			f.createChoices = f.createChoices || field.Create
+			f.editChoices = f.editChoices || field.Update
+		}
+		if field.Tree != nil {
+			f.createTree = f.createTree || field.Create
+			f.editTree = f.editTree || field.Update
+		}
+	}
+	return f
 }
 
 func installResource(
@@ -257,15 +281,10 @@ func installResource(
 			module.Routes = append(module.Routes, apply)
 		}
 	}
-	var createChoices, editChoices, readFiles, readRichTextImages bool
-	for _, field := range definition.Fields {
-		readFiles = readFiles || (field.Read && field.Upload != nil)
-		readRichTextImages = readRichTextImages || (field.Read && field.RichTextImages != nil)
-		if field.ChoiceSearchColumn != "" {
-			createChoices = createChoices || field.Create
-			editChoices = editChoices || field.Update
-		}
-	}
+	flags := scanResourceFieldRoutes(definition.Fields)
+	createChoices, editChoices := flags.createChoices, flags.editChoices
+	createTree, editTree := flags.createTree, flags.editTree
+	readFiles, readRichTextImages := flags.readFiles, flags.readRichTextImages
 	if h.hasTUS {
 		module.Routes = append(module.Routes, panelweb.Route{
 			Method: http.MethodPost, Path: path + "/{id}/files/{field}/tus-status", Handler: h.tusStatus,
@@ -284,7 +303,7 @@ func installResource(
 				Method: http.MethodGet, Path: path + "/{id}/richtext-images/{field}", Handler: h.richTextImageOptions,
 			})
 	}
-	if len(h.detailFields) != 0 {
+	if len(h.detailFields) != 0 || len(h.galleryFields) != 0 {
 		module.Routes = append(module.Routes,
 			panelweb.Route{
 				Method: http.MethodGet, ReadOnlyView: true, Path: path + "/{id}/detail-attachments", Handler: h.detailAttachments,
@@ -292,6 +311,7 @@ func installResource(
 			panelweb.FileRoute(path+"/{id}/detail-attachments/{field}/{attachment}", h.detailAttachment, true),
 		)
 	}
+	h.installGalleryRoutes(module)
 	if createChoices {
 		module.Routes = append(module.Routes,
 			panelweb.Route{Method: http.MethodGet, Path: path + "/create/choices", Handler: h.createChoices})
@@ -299,6 +319,14 @@ func installResource(
 	if editChoices {
 		module.Routes = append(module.Routes,
 			panelweb.Route{Method: http.MethodGet, Path: path + "/{id}/edit/choices", Handler: h.editChoices})
+	}
+	if createTree {
+		module.Routes = append(module.Routes,
+			panelweb.Route{Method: http.MethodGet, Path: path + "/create/tree", Handler: h.createTree})
+	}
+	if editTree {
+		module.Routes = append(module.Routes,
+			panelweb.Route{Method: http.MethodGet, Path: path + "/{id}/edit/tree", Handler: h.editTree})
 	}
 	h.installListActions(module, definition)
 	h.installFormRoutes(module)
@@ -355,6 +383,9 @@ func handlerFor(
 	for _, field := range definition.Fields {
 		if field.Read && !field.HideOnDetail && field.RichTextUpload != nil {
 			h.detailFields = append(h.detailFields, field)
+		}
+		if field.Read && !field.HideOnDetail && field.Gallery != nil {
+			h.galleryFields = append(h.galleryFields, field)
 		}
 		if field.Upload != nil {
 			h.fileFields = append(h.fileFields, field)

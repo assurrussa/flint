@@ -5,10 +5,7 @@ import (
 	"strings"
 )
 
-var (
-	fieldKeyPattern = regexp.MustCompile(`^[a-z][a-z0-9_]{0,63}$`)
-	targetIDPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`)
-)
+var targetIDPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`)
 
 // reservedCredentialFields blocks identity, authentication, MFA, session, and RBAC fields
 // both when configuring the module and when handling HTTP mutations.
@@ -75,10 +72,6 @@ func IsReservedField(key string) bool {
 		}
 	}
 	return false
-}
-
-func validFieldKey(key string) bool {
-	return fieldKeyPattern.MatchString(key)
 }
 
 func validTargetID(id string) bool {

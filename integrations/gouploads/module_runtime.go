@@ -178,7 +178,7 @@ func (v *moduleRuntime) loadFields() error {
 			return fmt.Errorf("gouploads: %s.%s requires allowed media types and a byte limit", field.Resource, field.Field)
 		}
 		for _, mime := range field.Settings.MediaTypes {
-			if mime != mimeMP4 && mime != "video/webm" {
+			if _, ok := supportedTUSExtensions(mime); !ok {
 				return fmt.Errorf("gouploads: unsupported media type %q on %s.%s", mime, field.Resource, field.Field)
 			}
 		}

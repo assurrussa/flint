@@ -36,8 +36,9 @@ type relationBinding[T any] struct {
 	load          func(context.Context, *model.Builder[T]) (*model.Builder[T], error)
 	label         func(T) any
 	list          func(context.Context, *db.DB, reflect.Value, bool) ([]resource.Choice, bool, error)
-	check         func(context.Context, any) error
+	check         func(context.Context, string, any) error
 	search        choiceLookup
+	tree          treeLookup
 }
 
 // BelongsTo declares a readable resource field for the foreign key of
@@ -100,6 +101,25 @@ func bindBelongsTo[T, R any](
 			return relationBinding[T]{}, err
 		}
 	}
+	var tree *treeBinding[R]
+	if field.field.Tree != nil {
+		tree, err = compileTree(target, field.field, reflect.TypeFor[T]() == reflect.TypeFor[R]())
+		if err != nil {
+			return relationBinding[T]{}, err
+		}
+	}
+	listFn := target.choices
+	var treeFn treeLookup
+	checkFn := func(ctx context.Context, _ string, raw any) error {
+		return target.validate(ctx, field.field.Key, raw)
+	}
+	if tree != nil {
+		listFn = target.currentChoice
+		treeFn = tree.lookup
+		checkFn = func(ctx context.Context, currentID string, raw any) error {
+			return tree.validateWrite(ctx, field.field.Key, currentID, raw)
+		}
+	}
 	return relationBinding[T]{
 		field: field, target: reflect.TypeFor[R](), initialFilter: initialFilter, source: target,
 		load: func(ctx context.Context, query *model.Builder[T]) (*model.Builder[T], error) {
@@ -116,11 +136,10 @@ func bindBelongsTo[T, R any](
 			}
 			return label(*value)
 		},
-		list:   target.choices,
+		list:   listFn,
 		search: search,
-		check: func(ctx context.Context, raw any) error {
-			return target.validate(ctx, field.field.Key, raw)
-		},
+		tree:   treeFn,
+		check:  checkFn,
 	}, nil
 }
 
@@ -420,6 +439,11 @@ func (s *store[T]) formChoices(
 	record resource.Record,
 ) (resource.Record, error) {
 	record = s.staticFormChoices(op, record)
+	for _, m := range s.many {
+		if m.treeLookup() != nil && m.validationBinding().writable(op) {
+			record.TreeFields = append(record.TreeFields, m.metadata().Key)
+		}
+	}
 	if len(s.relations) == 0 {
 		return record, nil
 	}
@@ -431,48 +455,73 @@ func (s *store[T]) formChoices(
 		if !relation.field.writable(op) {
 			continue
 		}
-		var current reflect.Value
-		if row.IsValid() && (op == resource.Update || slices.Contains(s.descriptor.Presentation.Duplicate, relation.field.field.Key)) {
-			current = row.FieldByIndex(relation.field.index)
-		} else if raw := filters[relation.initialFilter]; relation.initialFilter != "" && raw != "" {
-			if candidate, err := relation.field.parseFilter(raw); err == nil {
-				current = reflect.ValueOf(candidate)
-			}
-		}
-		// Dependent choices are loaded by react only after the draft and its
-		// parent are known. Preserve authorized keys, never publish base results.
-		if relation.dependent && emptyInput(current, true) {
-			continue
-		}
-		items, hasCurrent, err := relation.list(ctx, conn, current, op == resource.Create)
-		if err != nil {
+		if err := s.applyRelationFormChoice(ctx, conn, relation, op, row, filters, &record); err != nil {
 			return resource.Record{}, err
-		}
-		if hasCurrent {
-			record.Values[relation.field.field.Key] = relation.field.publicValue(current)
-		}
-		if relation.dependent {
-			continue
-		}
-		if record.Choices == nil {
-			record.Choices = make(map[string][]resource.Choice)
-		}
-		key := relation.field.field.Key
-		record.Choices[key] = items
-		if relation.search != nil {
-			record.SearchableChoices = append(record.SearchableChoices, key)
 		}
 	}
 	return record, nil
 }
 
+func (s *store[T]) applyRelationFormChoice(
+	ctx context.Context, conn *db.DB, relation relationBinding[T], op resource.Operation,
+	row reflect.Value, filters map[string]string, record *resource.Record,
+) error {
+	var current reflect.Value
+	if row.IsValid() && (op == resource.Update || slices.Contains(s.descriptor.Presentation.Duplicate, relation.field.field.Key)) {
+		current = row.FieldByIndex(relation.field.index)
+	} else if raw := filters[relation.initialFilter]; relation.initialFilter != "" && raw != "" {
+		if candidate, err := relation.field.parseFilter(raw); err == nil {
+			current = reflect.ValueOf(candidate)
+		}
+	}
+	// Dependent choices are loaded by react only after the draft and its
+	// parent are known. Preserve authorized keys, never publish base results.
+	if relation.dependent && emptyInput(current, true) {
+		return nil
+	}
+	items, hasCurrent, err := relation.list(ctx, conn, current, op == resource.Create)
+	if err != nil {
+		return err
+	}
+	if hasCurrent {
+		record.Values[relation.field.field.Key] = relation.field.publicValue(current)
+	}
+	if relation.dependent {
+		return nil
+	}
+	key := relation.field.field.Key
+	if relation.tree != nil {
+		record.TreeFields = append(record.TreeFields, key)
+		if len(items) > 0 {
+			putRecordChoices(record, key, items)
+		}
+		return nil
+	}
+	putRecordChoices(record, key, items)
+	if relation.search != nil {
+		record.SearchableChoices = append(record.SearchableChoices, key)
+	}
+	return nil
+}
+
+func putRecordChoices(record *resource.Record, key string, items []resource.Choice) {
+	if record.Choices == nil {
+		record.Choices = make(map[string][]resource.Choice)
+	}
+	record.Choices[key] = items
+}
+
 func (s *store[T]) validateRelations(ctx context.Context, changes map[string]any) error {
+	return s.validateRelationsFor(ctx, "", changes)
+}
+
+func (s *store[T]) validateRelationsFor(ctx context.Context, currentID string, changes map[string]any) error {
 	for _, relation := range s.relations {
 		if relation.check == nil || relation.field.field.Column == "" {
 			continue
 		}
 		if raw, supplied := changes[relation.field.field.Column]; supplied {
-			if err := relation.check(ctx, raw); err != nil {
+			if err := relation.check(ctx, currentID, raw); err != nil {
 				return err
 			}
 		}

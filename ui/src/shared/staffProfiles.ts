@@ -1,19 +1,23 @@
-import type { Localized, ShellProps } from './contracts.ts'
+import type {
+  Localized,
+  ProfileField,
+  ProfileSection,
+  ProfileValue,
+  ProfileValues,
+  ShellProps,
+} from './contracts.ts'
 import { panelRequest, type PanelRequestOptions } from './panelRequest.ts'
+import { diffProfileValues, normalizeProfileDraftValue } from './profileForm.ts'
 import { createWriteState, type WriteEngine, type WritePayload, type WriteReply, type WriteState } from './writeState.ts'
 
-export interface StaffProfileField {
-  key: string
-  label: string
-  labels?: Localized
-  required?: boolean
-}
+export type StaffProfileField = ProfileField
+export type StaffProfileSection = ProfileSection
 
 export interface StaffListItem {
   id: string
   name: string
   subtitle?: string
-  values?: Record<string, string>
+  values?: ProfileValues
   editable: boolean
 }
 
@@ -29,13 +33,14 @@ export interface StaffRecord {
   version: string
   name: string
   subtitle?: string
-  values: Record<string, string>
+  values: ProfileValues
 }
 
 export interface StaffProfilesPageProps extends ShellProps {
   staff: StaffListPage
   search?: string
   fields: StaffProfileField[]
+  sections?: StaffProfileSection[]
   title: string
   titles?: Localized
   listUrl: string
@@ -66,7 +71,7 @@ export interface StaffProfileEditorState {
   readable: string[]
   editable: string[]
   saveUrl: string
-  draft: Record<string, string>
+  draft: ProfileValues
   write: WriteState<StaffRecord>
   hasChanges: boolean
 }
@@ -76,7 +81,7 @@ export interface StaffProfileEditor {
   subscribe: (fn: () => void) => () => void
   openProfile: (targetId: string) => Promise<boolean>
   close: () => void
-  setField: (key: string, value: string) => void
+  setField: (key: string, value: ProfileValue) => void
   save: () => Promise<boolean>
   resolveConflict: (keepDraft: boolean) => void
   reloadAfterUnknown: () => Promise<void>
@@ -95,6 +100,7 @@ interface StaffSaveReply extends WritePayload {
 export function createStaffProfileEditor(
   listUrl: string,
   options: {
+    fields?: StaffProfileField[]
     request?: StaffRequestFn
     notifyOnOutcome?: boolean
     onSaved?: () => void
@@ -106,6 +112,7 @@ export function createStaffProfileEditor(
     collectionUrl: listUrl,
     notifyOnOutcome: options.notifyOnOutcome ?? true,
   })
+  const fieldMap = new Map<string, ProfileField>((options.fields ?? []).map(f => [f.key, f]))
 
   let open = false
   let loading = false
@@ -115,21 +122,26 @@ export function createStaffProfileEditor(
   let readable: string[] = []
   let editable: string[] = []
   let saveUrl = ''
-  let draft: Record<string, string> = {}
+  let draft: ProfileValues = {}
   let loadController: AbortController | undefined
 
   const listeners = new Set<() => void>()
   let snapshot: StaffProfileEditorState = buildSnapshot()
 
-  function changedValues(): Record<string, string> {
+  function fieldFor(key: string): ProfileField {
+    return fieldMap.get(key) ?? { key, kind: 'text', label: key }
+  }
+
+  function effectiveFieldMap(): Map<string, ProfileField> {
+    if (fieldMap.size > 0) return fieldMap
+    const dynamic = new Map<string, ProfileField>()
+    for (const key of editable) dynamic.set(key, fieldFor(key))
+    return dynamic
+  }
+
+  function changedValues(): ProfileValues {
     if (!record) return {}
-    const diff: Record<string, string> = {}
-    for (const key of editable) {
-      const next = draft[key] ?? ''
-      const orig = record.values[key] ?? ''
-      if (next !== orig) diff[key] = next
-    }
-    return diff
+    return diffProfileValues(record.values, draft, editable, effectiveFieldMap())
   }
 
   function buildSnapshot(): StaffProfileEditorState {
@@ -163,9 +175,9 @@ export function createStaffProfileEditor(
     readable = [...(payload.readable ?? [])]
     editable = [...(payload.editable ?? [])]
     saveUrl = payload.saveUrl ?? ''
-    const nextDraft: Record<string, string> = {}
+    const nextDraft: ProfileValues = {}
     for (const key of editable) {
-      nextDraft[key] = payload.record.values[key] ?? ''
+      nextDraft[key] = normalizeProfileDraftValue(fieldFor(key), payload.record.values[key])
     }
     draft = nextDraft
   }
@@ -232,11 +244,11 @@ export function createStaffProfileEditor(
     emit()
   }
 
-  function setField(key: string, value: string) {
+  function setField(key: string, value: ProfileValue) {
     if (!record || !editable.includes(key)) return
     const write = engine.getState()
     if (write.busy || write.phase === 'unknown') return
-    draft = { ...draft, [key]: value }
+    draft = { ...draft, [key]: normalizeProfileDraftValue(fieldFor(key), value) }
     if (Object.keys(changedValues()).length > 0) {
       engine.markDirty(key)
     } else if (write.phase !== 'conflict') {
@@ -301,8 +313,8 @@ export function createStaffProfileEditor(
       const preserved = { ...draft }
       record = fresh
       if (!keepDraft) {
-        const next: Record<string, string> = {}
-        for (const key of editable) next[key] = fresh.values[key] ?? ''
+        const next: ProfileValues = {}
+        for (const key of editable) next[key] = normalizeProfileDraftValue(fieldFor(key), fresh.values[key])
         draft = next
       } else {
         draft = preserved

@@ -1,0 +1,120 @@
+@layer flint.components {
+  .flint-gallery-editor {
+    display: grid;
+    gap: 0.85rem;
+    padding: 0.9rem;
+    border: 1px solid var(--flint-border);
+    border-radius: var(--flint-control-radius);
+    background: var(--flint-surface);
+  }
+
+  .flint-gallery-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+
+  .flint-gallery-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.45rem;
+  }
+
+  .flint-gallery-dropzone {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.75rem 0.9rem;
+    border: 1.5px dashed var(--flint-input-border);
+    border-radius: var(--flint-control-radius);
+    background: var(--flint-surface-muted);
+  }
+
+  .flint-gallery-dropzone[data-drag-over='true'] {
+    border-color: var(--flint-accent);
+    background: color-mix(in srgb, var(--flint-accent) 8%, var(--flint-surface-muted));
+  }
+
+  .flint-gallery-grid {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(13.5rem, 1fr));
+    gap: 0.75rem;
+  }
+
+  .flint-gallery-card {
+    display: grid;
+    grid-template-rows: 8.5rem auto auto;
+    gap: 0.45rem;
+    padding: 0.55rem;
+    border: 1px solid var(--flint-border);
+    border-radius: var(--flint-control-radius);
+    background: var(--flint-surface);
+  }
+
+  .flint-gallery-card[data-cover='true'] {
+    border-color: var(--flint-accent);
+    box-shadow: 0 0 0 1px var(--flint-accent);
+  }
+
+  .flint-gallery-card[data-removed='true'] {
+    opacity: 0.55;
+    border-style: dashed;
+  }
+
+  .flint-gallery-media {
+    position: relative;
+    border-radius: calc(var(--flint-control-radius) - 2px);
+    overflow: hidden;
+    background: var(--flint-surface-muted);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .flint-gallery-media img,
+  .flint-gallery-media video {
+    inline-size: 100%;
+    block-size: 100%;
+    object-fit: cover;
+  }
+
+  .flint-gallery-meta {
+    display: grid;
+    gap: 0.25rem;
+    min-inline-size: 0;
+  }
+
+  .flint-gallery-name {
+    font-size: 0.875rem;
+    font-weight: 500;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .flint-gallery-badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+  }
+
+  .flint-gallery-controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem;
+  }
+
+  .flint-gallery-empty {
+    margin: 0;
+    color: var(--flint-muted);
+    font-size: 0.9rem;
+  }
+}

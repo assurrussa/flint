@@ -28,13 +28,14 @@ const (
 )
 
 type resourceHandler struct {
-	focused      *resource.Record
-	resource     laravelmodel.Compiled
-	resources    map[string]laravelmodel.Compiled
-	base         string
-	fileFields   []resource.Field
-	detailFields []resource.Field
-	hasTUS       bool
+	focused       *resource.Record
+	resource      laravelmodel.Compiled
+	resources     map[string]laravelmodel.Compiled
+	base          string
+	fileFields    []resource.Field
+	detailFields  []resource.Field
+	galleryFields []resource.Field
+	hasTUS        bool
 }
 
 func (h resourceHandler) exportable() (laravelmodel.Exportable, bool) {
@@ -535,6 +536,9 @@ func (h resourceHandler) editProps(
 	putAction(props, "submitUrl", panelweb.MutationURL(r.Context(), target))
 	putChoices(props, record, h.recordURL(r, record.ID)+"/edit")
 	h.putRichTextImages(r, props, record)
+	if err := h.putGalleries(r, props, record.ID); err != nil {
+		return nil, err
+	}
 	if props["submitUrl"] != nil {
 		h.putFileProcessing(r, props, record)
 		if err := h.putRichTextUploads(r, props, record); err != nil {
@@ -554,6 +558,13 @@ func putChoices(props inertia.Props, record resource.Record, formURL string) {
 			urls[key] = formURL + "/choices?" + url.Values{"choice": {key}}.Encode()
 		}
 		props["choiceSearchUrls"] = urls
+	}
+	if len(record.TreeFields) != 0 && props["submitUrl"] != nil {
+		urls := make(map[string]string, len(record.TreeFields))
+		for _, key := range record.TreeFields {
+			urls[key] = formURL + "/tree?" + url.Values{"field": {key}}.Encode()
+		}
+		props["treeChoiceUrls"] = urls
 	}
 	if len(record.Choices) != 0 {
 		props["choices"] = record.Choices

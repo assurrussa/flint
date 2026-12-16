@@ -6,12 +6,12 @@ import (
 	"fmt"
 	"maps"
 	"net/http"
-	"slices"
 	"strings"
 
 	audit "github.com/assurrussa/laravel-go-audit"
 	"go.laravel.com/web"
 
+	"github.com/assurrussa/flint/internal/modules/profile"
 	"github.com/assurrussa/flint/internal/panelweb"
 )
 
@@ -36,7 +36,9 @@ type handler struct {
 	titles    map[string]string
 	pageSize  int
 	fields    []Field
+	sections  []Section
 	fieldByID map[string]Field
+	initErr   error
 	hooks     HostHooks
 }
 
@@ -57,11 +59,10 @@ func New(opts Options, hooks HostHooks) panelweb.Module {
 		pageSize = maxPageSize
 	}
 
-	fields := slices.Clone(opts.Fields)
-	fieldByID := make(map[string]Field, len(fields))
-	for i := range fields {
-		fields[i].Labels = maps.Clone(fields[i].Labels)
-		fieldByID[fields[i].Key] = fields[i]
+	flat, sections, initErr := profile.ValidateFieldsAndSections(opts.Fields, opts.Sections, IsReservedField)
+	fieldByID := make(map[string]Field, len(flat))
+	for _, f := range flat {
+		fieldByID[f.Key] = f
 	}
 
 	h := &handler{
@@ -71,8 +72,10 @@ func New(opts Options, hooks HostHooks) panelweb.Module {
 		title:     title,
 		titles:    titles,
 		pageSize:  pageSize,
-		fields:    fields,
+		fields:    flat,
+		sections:  sections,
 		fieldByID: fieldByID,
+		initErr:   initErr,
 		hooks:     hooks,
 	}
 
@@ -132,21 +135,8 @@ func (h *handler) validateConfig() error {
 	if h.opts.List == nil || h.opts.Authorize == nil || h.opts.Load == nil || h.opts.Save == nil {
 		return errors.New("flint: StaffProfiles requires List, Authorize, Load, and Save callbacks")
 	}
-	if len(h.fields) == 0 {
-		return errors.New("flint: StaffProfiles requires at least one declared field")
-	}
-	seen := make(map[string]bool, len(h.fields))
-	for _, f := range h.fields {
-		if IsReservedField(f.Key) {
-			return fmt.Errorf("flint: staff profile field %q is reserved and cannot be delegated", f.Key)
-		}
-		if !validFieldKey(f.Key) || strings.TrimSpace(f.Label) == "" {
-			return fmt.Errorf("flint: staff profile field %q requires a valid snake_case key and label", f.Key)
-		}
-		if seen[f.Key] {
-			return fmt.Errorf("flint: duplicate staff profile field %q", f.Key)
-		}
-		seen[f.Key] = true
+	if h.initErr != nil {
+		return fmt.Errorf("flint: staff profiles: %w", h.initErr)
 	}
 	return nil
 }

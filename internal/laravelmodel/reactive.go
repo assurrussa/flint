@@ -76,7 +76,7 @@ func DependentRelation[T, R any](
 ) Reaction[T] {
 	return formStep[T]{key: key, deps: slices.Clone(deps), bindMany: func(b manyBinding[T], ready func(T) bool) error {
 		m, ok := b.(*manyField[T, R])
-		if !ok || fn == nil {
+		if !ok || fn == nil || m.spec.field.Tree != nil {
 			return fmt.Errorf("invalid dependent collection %q", key)
 		}
 		m.narrow, m.ready = fn, ready
@@ -88,7 +88,7 @@ func DependentRelation[T, R any](
 				continue
 			}
 			target, ok := rel.source.(relatedModel[R])
-			if fn == nil || !ok || !rel.field.field.Create && !rel.field.field.Update {
+			if fn == nil || !ok || !rel.field.field.Create && !rel.field.field.Update || rel.field.field.Tree != nil {
 				break
 			}
 			// Regular GET search has no draft. All dependent lookups must

@@ -1,6 +1,25 @@
 export { mountFlint } from './mount.ts'
 export { default as HtmlEditor } from './HtmlEditor.vue'
 export { default as ChoicePicker } from './ChoicePicker.vue'
+export { default as TreePicker } from './TreePicker.vue'
+export {
+  buildVisibleTreeRows, createTreePicker, selectedTreeIds,
+  type TreeNode, type TreePage, type TreePickerController, type TreePickerProps, type TreePickerState, type TreeSource, type VisibleTreeRow,
+} from '../shared/treePicker.ts'
+export { default as GalleryEditor } from './GalleryEditor.vue'
+export {
+  createGalleryEditor, type GalleryDraftItem, type GalleryEditorController, type GalleryEditorOptions, type GalleryEditorState,
+} from '../shared/galleryEditor.ts'
+export type { GalleryItem, GalleryState, GalleryUploadConfig, StagedGalleryUpload } from '../shared/contracts.ts'
+export { default as ProfileForm } from './ProfileForm.vue'
+export {
+  createProfileForm, diffProfileValues, formatProfileValue, groupProfileFields,
+  type ProfileFormController, type ProfileFormRequestFn, type ProfileFormState, type ResolvedProfileSection,
+} from '../shared/profileForm.ts'
+export type {
+  ProfileField, ProfileFieldKind, ProfileFormDescriptor, ProfileFormField, ProfileFormSection,
+  ProfileOption, ProfileSection, ProfileValue, ProfileValues,
+} from '../shared/contracts.ts'
 export { default as RecordActionButton } from './RecordActionButton.vue'
 export { default as BatchEditor } from './BatchEditor.vue'
 export {

@@ -191,7 +191,7 @@ func (s *store[T]) update(
 			if err != nil {
 				return nil, err
 			}
-			return changes, s.validateRelations(ctx, changes)
+			return changes, s.validateRelationsFor(ctx, id, changes)
 		})
 	})
 }

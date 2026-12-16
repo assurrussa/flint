@@ -2,7 +2,6 @@ package crud
 
 import (
 	"net/http"
-	"strconv"
 
 	"go.laravel.com/web"
 
@@ -47,19 +46,14 @@ func (h resourceHandler) historyList(r *web.Request) *web.Response {
 	if err != nil {
 		return h.resourceError(r, err)
 	}
-	var cursor int64
-	if raw := r.URL.Query().Get("cursor"); raw != "" {
-		cursor, err = strconv.ParseInt(raw, 10, 64)
-		if err != nil || cursor <= 0 {
-			return web.Abort(http.StatusBadRequest)
-		}
-	}
-	page, err := view.List(r, cursor)
+	page, err := view.ListCursor(r, r.URL.Query().Get("cursor"))
 	if err != nil {
 		return h.resourceError(r, err)
 	}
 	base := h.recordURL(r, r.PathValue("id")) + historyPath
-	page.CompareURL = base + "/compare"
+	if view.CanCompare() {
+		page.CompareURL = base + "/compare"
+	}
 	if len(page.Restorable) != 0 {
 		page.RestoreURL = panelweb.MutationURL(r.Context(), base+"/restore")
 	}

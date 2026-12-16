@@ -19,14 +19,14 @@ func validateResourceConnection[T any](_ resource.Definition[T], options Options
 		return nil
 	case options.Connection.Pool() == nil:
 		return errors.New("resource connection must have an available writer")
-	case options.History != nil || options.Import != nil:
+	case (options.History != nil && !options.History.IsExternal()) || options.Import != nil:
 		return errors.New("resource connection does not support built-in history or import")
 	case options.MediaScope != nil:
 		return errors.New("resource connection does not support file fields")
 	}
 	for _, binding := range fields {
 		f := binding.field
-		if f.Upload != nil || f.UploadProfile != nil || f.ConfigureUpload != nil ||
+		if f.Upload != nil || f.UploadProfile != nil || f.ConfigureUpload != nil || f.Gallery != nil ||
 			f.RichTextImages != nil || f.RichTextUpload != nil || f.RichTextMedia != nil {
 			return errors.New("resource connection does not support file fields")
 		}

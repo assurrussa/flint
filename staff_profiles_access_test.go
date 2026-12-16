@@ -40,7 +40,7 @@ func testStaffProfileOptions() flint.StaffProfileOptions {
 		List: func(context.Context, flint.Principal, flint.StaffListQuery) (flint.StaffListPage, error) {
 			return flint.StaffListPage{
 				Items: []flint.StaffListItem{{
-					ID: "emp-1", Name: "Alice", Values: map[string]string{"job_title": "Lead"}, Editable: true,
+					ID: "emp-1", Name: "Alice", Values: flint.ProfileValues{"job_title": "Lead"}, Editable: true,
 				}},
 				Page:     1,
 				PageSize: 25,
@@ -52,7 +52,7 @@ func testStaffProfileOptions() flint.StaffProfileOptions {
 		},
 		Load: func(context.Context, flint.Principal, string, []string) (flint.StaffRecord, error) {
 			return flint.StaffRecord{
-				ID: "emp-1", Version: "1", Name: "Alice", Values: map[string]string{"job_title": "Lead"},
+				ID: "emp-1", Version: "1", Name: "Alice", Values: flint.ProfileValues{"job_title": "Lead"},
 			}, nil
 		},
 		Save: func(context.Context, flint.Principal, string, flint.StaffSaveInput) (flint.StaffSaveResult, error) {

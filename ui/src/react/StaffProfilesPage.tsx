@@ -2,6 +2,7 @@ import { router } from '@inertiajs/react'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent } from 'react'
 
 import { localized } from '../shared/locale.ts'
+import { formatProfileValue } from '../shared/profileForm.ts'
 import {
   createStaffProfileEditor,
   type StaffProfilesPageProps,
@@ -9,14 +10,15 @@ import {
 import '../shared/staffProfiles.css'
 import { focusFirstInvalid } from '../shared/writeState.ts'
 import { useLocale } from './locale.ts'
-import { Alert, Badge, Button, Drawer, FormField, PageHeader, Panel } from './primitives.tsx'
+import { Alert, Badge, Button, Drawer, PageHeader, Panel } from './primitives.tsx'
+import { ProfileForm } from './ProfileForm.tsx'
 import { Shell } from './Shell.tsx'
 
 export function StaffProfilesPage(props: StaffProfilesPageProps) {
   const { language, t } = useLocale()
   const title = localized(language, props.title, props.titles)
   const [searchInput, setSearchInput] = useState(props.search ?? '')
-  const drawerBodyRef = useRef<HTMLFormElement>(null)
+  const drawerBodyRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     setSearchInput(props.search ?? '')
@@ -24,10 +26,11 @@ export function StaffProfilesPage(props: StaffProfilesPageProps) {
 
   const editor = useMemo(
     () => createStaffProfileEditor(props.listUrl, {
+      fields: props.fields,
       onSaved: () => router.reload({ only: ['staff'] }),
       onAccessChanged: () => router.reload({ only: ['staff'] }),
     }),
-    [props.listUrl],
+    [props.listUrl, props.fields],
   )
   const state = useSyncExternalStore(editor.subscribe, editor.getState)
   useEffect(() => () => editor.dispose(), [editor])
@@ -54,12 +57,6 @@ export function StaffProfilesPage(props: StaffProfilesPageProps) {
     router.get(target, {}, { preserveState: true })
   }
 
-  function submitEdit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    void editor.save()
-  }
-
-  const fieldMap = useMemo(() => new Map(props.fields.map(f => [f.key, f])), [props.fields])
   const editableSet = new Set(state.editable)
   const readOnlyKeys = state.readable.filter(key => !editableSet.has(key))
   const totalPages = Math.max(1, Math.ceil((props.staff.total || 0) / Math.max(1, props.staff.pageSize || 25)))
@@ -124,7 +121,7 @@ export function StaffProfilesPage(props: StaffProfilesPageProps) {
                     {item.subtitle && <span className="flint-staff-subtitle">{item.subtitle}</span>}
                   </th>
                   {props.fields.map(field => (
-                    <td key={field.key}>{item.values?.[field.key] || '—'}</td>
+                    <td key={field.key}>{formatProfileValue(field, item.values?.[field.key], language)}</td>
                   ))}
                   <td>
                     <Button
@@ -184,84 +181,62 @@ export function StaffProfilesPage(props: StaffProfilesPageProps) {
           </>
         ) : undefined}
       >
-        {state.loading && <p>{t('Loading…')}</p>}
-        {state.loadError && <Alert tone="error">{t(state.loadError)}</Alert>}
-        {state.write.phase === 'unknown' && (
-          <Alert
-            tone="danger"
-            actions={(
-              <Button variant="secondary" onClick={() => void editor.reloadAfterUnknown()}>
-                {t('Reload current profile')}
-              </Button>
-            )}
-          >
-            {t('The result could not be confirmed. Check the record before retrying.')}
-          </Alert>
-        )}
-        {state.write.phase === 'error' && state.write.message && (
-          <Alert tone="error">{t(state.write.message)}</Alert>
-        )}
-        {state.write.conflict && (
-          <Alert
-            tone="warning"
-            title={t('This staff profile changed since you opened it.')}
-            actions={(
-              <>
-                <Button variant="primary" data-staff-conflict-keep="" onClick={() => editor.resolveConflict(true)}>
-                  {t('Apply draft to current revision')}
-                </Button>
-                <Button variant="secondary" data-staff-conflict-reload="" onClick={() => editor.resolveConflict(false)}>
+        <div ref={drawerBodyRef}>
+          {state.loading && <p>{t('Loading…')}</p>}
+          {state.loadError && <Alert tone="error">{t(state.loadError)}</Alert>}
+          {state.write.phase === 'unknown' && (
+            <Alert
+              tone="danger"
+              actions={(
+                <Button variant="secondary" onClick={() => void editor.reloadAfterUnknown()}>
                   {t('Reload current profile')}
                 </Button>
-              </>
-            )}
-          >
-            <p>{t('Review the latest values before saving again.')}</p>
-          </Alert>
-        )}
-        {state.record && (
-          <form ref={drawerBodyRef} className="flint-staff-form" onSubmit={submitEdit} data-staff-form="">
-            {state.record.subtitle && <p className="flint-staff-subtitle">{state.record.subtitle}</p>}
-            {readOnlyKeys.length > 0 && (
-              <dl className="flint-staff-readonly-list">
-                {readOnlyKeys.map(key => {
-                  const field = fieldMap.get(key)
-                  if (!field) return null
-                  return (
-                    <div key={key}>
-                      <dt>{localized(language, field.label, field.labels)}</dt>
-                      <dd>{state.record?.values[key] || '—'}</dd>
-                    </div>
-                  )
-                })}
-              </dl>
-            )}
-            {state.editable.map(key => {
-              const field = fieldMap.get(key)
-              if (!field) return null
-              const id = `staff-field-${key}`
-              const err = state.write.errors[key]
-              return (
-                <FormField
-                  key={key}
-                  id={id}
-                  label={localized(language, field.label, field.labels)}
-                  required={field.required}
-                  error={err}
-                >
-                  <input
-                    id={id}
-                    type="text"
-                    disabled={state.write.busy || state.write.phase === 'unknown'}
-                    aria-invalid={err ? 'true' : undefined}
-                    value={state.draft[key] ?? ''}
-                    onChange={event => editor.setField(key, event.currentTarget.value)}
-                  />
-                </FormField>
-              )
-            })}
-          </form>
-        )}
+              )}
+            >
+              {t('The result could not be confirmed. Check the record before retrying.')}
+            </Alert>
+          )}
+          {state.write.phase === 'error' && state.write.message && (
+            <Alert tone="error">{t(state.write.message)}</Alert>
+          )}
+          {state.write.conflict && (
+            <Alert
+              tone="warning"
+              title={t('This staff profile changed since you opened it.')}
+              actions={(
+                <>
+                  <Button variant="primary" data-staff-conflict-keep="" onClick={() => editor.resolveConflict(true)}>
+                    {t('Apply draft to current revision')}
+                  </Button>
+                  <Button variant="secondary" data-staff-conflict-reload="" onClick={() => editor.resolveConflict(false)}>
+                    {t('Reload current profile')}
+                  </Button>
+                </>
+              )}
+            >
+              <p>{t('Review the latest values before saving again.')}</p>
+            </Alert>
+          )}
+          {state.record && (
+            <>
+              {state.record.subtitle && <p className="flint-staff-subtitle">{state.record.subtitle}</p>}
+              <ProfileForm
+                fields={props.fields}
+                sections={props.sections}
+                values={state.draft}
+                errors={state.write.errors}
+                readOnlyKeys={readOnlyKeys}
+                editableKeys={state.editable}
+                readOnlyValues={state.record.values}
+                disabled={state.write.busy || state.write.phase === 'unknown'}
+                idPrefix="staff-field-"
+                formDataAttr={{ 'data-staff-form': '' }}
+                onChange={(key, value) => editor.setField(key, value)}
+                onSubmit={() => void editor.save()}
+              />
+            </>
+          )}
+        </div>
       </Drawer>
     </Shell>
   )
