@@ -998,6 +998,17 @@ const russian: Record<string, string> = {
   'Read-only': 'Только чтение',
   'Updated records: {count}.': 'Обновлено записей: {count}.',
   'Check the submitted batch edit records and fields.': 'Проверьте переданные записи и поля пакетного редактирования.',
+  'Search staff': 'Поиск сотрудников',
+  'Employees: {count}': 'Сотрудников: {count}',
+  'Employee': 'Сотрудник',
+  'Employee profile': 'Профиль сотрудника',
+  'No staff members found.': 'Сотрудники не найдены.',
+  'Staff profile updated.': 'Профиль сотрудника обновлён.',
+  'This staff profile changed since you opened it.': 'Профиль сотрудника изменился с момента открытия.',
+  'Review the latest values before saving again.': 'Проверьте актуальные значения перед повторным сохранением.',
+  'Reload current profile': 'Загрузить актуальный профиль',
+  'The employee profile is no longer accessible.': 'Профиль сотрудника больше недоступен.',
+  'Could not load the employee profile.': 'Не удалось загрузить профиль сотрудника.',
 }
 
 const catalogs = new Map<string, Record<string, string>>([

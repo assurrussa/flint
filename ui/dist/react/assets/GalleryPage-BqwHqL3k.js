@@ -1,1 +1,0 @@
-export{t as GalleryPage}from"./gallery-BP4FIxpR.js";
