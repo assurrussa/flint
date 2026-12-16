@@ -74,6 +74,7 @@ func tinyPNG(t *testing.T, c color.RGBA) []byte {
 
 func newGalleryHTTPApp(
 	t *testing.T,
+	maxBytes int64,
 	principalFn func(*web.Request) flint.Principal,
 	authProd func(context.Context, resource.Operation, *httpGalleryProduct) error,
 	authPhoto func(context.Context, resource.Operation, *httpGalleryPhoto) error,
@@ -89,7 +90,7 @@ func newGalleryHTTPApp(
 	}
 	upload := resource.Upload{
 		Mode: resource.Multipart, Disk: "local", Directory: "product-photos",
-		FilenameField: "label", MediaTypes: []string{"image/png"}, MaxBytes: 1 << 20,
+		FilenameField: "label", MediaTypes: []string{"image/png"}, MaxBytes: maxBytes,
 	}
 	if len(tus) != 0 {
 		upload.Mode, upload.Resumable, upload.FilenameField = resource.TUS, tus[0], ""
@@ -201,11 +202,33 @@ func newGalleryHTTPApp(
 	return app
 }
 
+func TestGalleryHTTPMultipartFileBudget(t *testing.T) {
+	limit := int64(web.NoLimit)
+	app := newGalleryHTTPApp(t, 64<<20, func(r *web.Request) flint.Principal {
+		limits := r.Limits()
+		limits.Uploads = limit
+		r.SetLimits(limits)
+		return flint.Principal{Namespace: "staff", Subject: "editor"}
+	}, func(context.Context, resource.Operation, *httpGalleryProduct) error { return nil },
+		func(context.Context, resource.Operation, *httpGalleryPhoto) error { return nil })
+	const base = "/office/gallery-products/1/gallery/gallery"
+	app.GetJSON(base).AssertOK().AssertJSONPath("upload.maxBytes", 32<<20)
+
+	// Leave 1 KiB for the file once the multipart framing allowance is reserved.
+	limit = (64 << 10) + 1024
+	app.GetJSON(base).AssertOK().AssertJSONPath("upload.maxBytes", 1024)
+	data := make([]byte, 1025)
+	copy(data, tinyPNG(t, color.RGBA{A: 255}))
+	app.Upload(base+"/upload", nil, webtest.File{Field: "file", Name: "too-large.png", Content: data}).
+		AssertStatus(http.StatusUnprocessableEntity)
+	app.Upload(base+"/upload", nil, webtest.File{Field: "file", Name: "fits.png", Content: data[:1024]}).AssertOK()
+}
+
 func TestGalleryHTTPUploadSaveConflictAndPrivateBytes(t *testing.T) {
 	allowAllProd := func(context.Context, resource.Operation, *httpGalleryProduct) error { return nil }
 	allowAllPhoto := func(context.Context, resource.Operation, *httpGalleryPhoto) error { return nil }
 	app := newGalleryHTTPApp(
-		t,
+		t, 1024,
 		func(*web.Request) flint.Principal { return flint.Principal{Namespace: "staff", Subject: "editor-1"} },
 		allowAllProd,
 		allowAllPhoto,
@@ -225,6 +248,11 @@ func TestGalleryHTTPUploadSaveConflictAndPrivateBytes(t *testing.T) {
 	if initial.SaveURL == "" || initial.UploadURL == "" {
 		t.Fatalf("expected mutation URLs on editable gallery: %+v", initial)
 	}
+	if initial.Upload == nil || initial.Upload.MaxBytes != 1024 {
+		t.Fatalf("expected the smaller field limit, got %+v", initial.Upload)
+	}
+	app.Upload(initial.UploadURL, nil, webtest.File{Field: "file", Name: "too-large.png", Content: make([]byte, 1025)}).
+		AssertStatus(http.StatusUnprocessableEntity)
 
 	// Stage a new PNG via multipart upload.
 	pngBytes := tinyPNG(t, color.RGBA{R: 200, G: 50, B: 50, A: 255})
@@ -308,7 +336,7 @@ func TestGalleryHTTPReaderPreviewAndReadOnlyBoundary(t *testing.T) {
 		return resource.ErrForbidden
 	}
 	app := newGalleryHTTPApp(
-		t,
+		t, 1<<20,
 		func(*web.Request) flint.Principal { return flint.Principal{Namespace: "staff", Subject: "reader-1"} },
 		readOnlyProd,
 		readOnlyPhoto,
@@ -398,7 +426,7 @@ func (p *galleryProvider) ClaimReplacement(ctx context.Context, target resource.
 
 func TestGalleryResumableClaimsOriginalInSaveTransaction(t *testing.T) {
 	provider := &galleryProvider{}
-	app := newGalleryHTTPApp(t,
+	app := newGalleryHTTPApp(t, 1<<20,
 		func(*web.Request) flint.Principal { return flint.Principal{Namespace: "staff", Subject: "editor"} },
 		func(context.Context, resource.Operation, *httpGalleryProduct) error { return nil },
 		func(context.Context, resource.Operation, *httpGalleryPhoto) error { return nil }, provider)
@@ -456,7 +484,12 @@ func TestGalleryResumableUsesParentTargetAndAttachmentPolicy(t *testing.T) {
 	actor := flint.Principal{Namespace: "staff", Subject: "editor"}
 	provider := &galleryProvider{}
 	deny := false
-	app := newGalleryHTTPApp(t, func(*web.Request) flint.Principal { return actor },
+	app := newGalleryHTTPApp(t, 1<<20, func(r *web.Request) flint.Principal {
+		limits := r.Limits()
+		limits.Uploads = (64 << 10) + 1024
+		r.SetLimits(limits)
+		return actor
+	},
 		func(context.Context, resource.Operation, *httpGalleryProduct) error { return nil },
 		func(_ context.Context, op resource.Operation, _ *httpGalleryPhoto) error {
 			if deny && op == resource.Create {
@@ -473,6 +506,9 @@ func TestGalleryResumableUsesParentTargetAndAttachmentPolicy(t *testing.T) {
 	want := resource.UploadTarget{Resource: "gallery-products", Field: "gallery", RecordID: "1"}
 	if provider.target != want || state.Upload == nil || state.Upload.TUS == nil || state.UploadURL != base+"/tus-status" {
 		t.Fatalf("target %+v, state %+v", provider.target, state)
+	}
+	if state.Upload.MaxBytes != 1<<20 {
+		t.Fatalf("multipart body limit affected TUS: %+v", state.Upload)
 	}
 	ctx := flint.WithPrincipal(app.Context(), actor)
 	settings, err := provider.panel.AuthorizeResumableUpload(ctx, want)
