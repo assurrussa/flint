@@ -246,7 +246,8 @@ func (reg *Registry) addRoutes(module panelweb.Module) error {
 		if route.Method == "" || strings.ContainsAny(route.Method, " \t\r\n") || !panelRelativePath(route.Path) || route.Path == "/" {
 			return fmt.Errorf("invalid or reserved route %q %q", route.Method, route.Path)
 		}
-		if route.Precognition != nil && route.Method != http.MethodPost && route.Method != http.MethodPut && route.Method != http.MethodPatch {
+		if route.Precognition != nil && route.Method != http.MethodPost &&
+			route.Method != http.MethodPut && route.Method != http.MethodPatch {
 			return fmt.Errorf("route %q: Precognition requires POST, PUT or PATCH", route.Path)
 		}
 		if item := panelweb.RouteNavigation(route); item != nil {
