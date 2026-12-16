@@ -127,26 +127,31 @@ type Requirements struct {
 func (b Bundle) Check(req Requirements) error {
 	for _, page := range slices.Sorted(maps.Keys(req.Pages)) {
 		if !slices.Contains(b.Pages, page) {
-			return fmt.Errorf("%s requires page %q in the selected client", req.Pages[page], page)
+			return missingRegistration(req.Pages[page], "page", page, "pagesDir or pages")
 		}
 	}
 	for _, id := range slices.Sorted(maps.Keys(req.Slots)) {
 		if !slices.Contains(b.Slots, id) {
-			return fmt.Errorf("%s requires slot component %q in the selected client", req.Slots[id], id)
+			return missingRegistration(req.Slots[id], "slot component", id, "slots")
 		}
 	}
 	for _, id := range slices.Sorted(maps.Keys(req.Settings)) {
 		if !slices.Contains(b.Slots, id) {
-			return fmt.Errorf("%s requires settings component %q in the selected client", req.Settings[id], id)
+			return missingRegistration(req.Settings[id], "settings component", id, "slots")
 		}
 	}
 	for _, id := range slices.Sorted(maps.Keys(req.Widgets)) {
 		if !slices.Contains(b.Slots, id) {
-			return fmt.Errorf("%s requires custom widget component %q in the selected client", req.Widgets[id], id)
+			return missingRegistration(req.Widgets[id], "custom widget component", id, "slots")
 		}
 	}
 
 	return nil
+}
+
+func missingRegistration(owner, kind, id, registry string) error {
+	return fmt.Errorf("%s requires %s %q in the selected client. Configure %s in flintBuild and rebuild the client",
+		owner, kind, id, registry)
 }
 
 func fingerprintAssets(files fs.FS) (string, error) {
@@ -201,8 +206,8 @@ func (b Bundle) CheckComponents(definition resource.Descriptor) error {
 				definition.Key, field.Key)
 		}
 		if field.Component != "" && !slices.Contains(b.Components, field.Component) {
-			return fmt.Errorf("flint: resource %s field %s requires component %q in the selected client",
-				definition.Key, field.Key, field.Component)
+			owner := fmt.Sprintf("flint: resource %s field %s", definition.Key, field.Key)
+			return missingRegistration(owner, "component", field.Component, "fields")
 		}
 	}
 

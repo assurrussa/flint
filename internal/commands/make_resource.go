@@ -36,6 +36,8 @@ var resourceGoTemplate = template.Must(template.New("resource").Parse(`package {
 import (
 	"context"
 
+	"go.laravel.com/model"
+
 	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/resource"
 	"github.com/assurrussa/flint/resource/fields"
@@ -44,7 +46,7 @@ import (
 // {{.StructName}} is the starter model backing the {{.ResourceKey}} resource.
 // Replace this stub with your application's model type.
 type {{.StructName}} struct {
-	ID       int64  ` + "`db:\"id,primaryKey\"`" + `
+	ID       int64  ` + "`db:\"id\"`" + `
 	Name     string ` + "`db:\"name\"`" + `
 	Active   bool   ` + "`db:\"active\"`" + `
 	Revision int64  ` + "`db:\"revision\"`" + `
@@ -64,6 +66,10 @@ func {{.FuncName}}() flint.Registration {
 		},
 		Concurrency: flint.Concurrency{RevisionColumn: "revision"},
 	}, flint.ModelOptions[{{.StructName}}]{
+		Scope: func(_ context.Context, query *model.Builder[{{.StructName}}]) *model.Builder[{{.StructName}}] {
+			// Restrict visible rows here before granting access.
+			return query
+		},
 		Authorize: func(_ context.Context, _ resource.Operation, _ *{{.StructName}}) error {
 			// Replace with an explicit authorization policy before enabling access.
 			return resource.ErrForbidden

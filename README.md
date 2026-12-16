@@ -409,6 +409,7 @@ Every Flint panel registers these Laravel Go CLI commands:
 - `flint:make:resource NAME` — generates a typed `flint.Model` / `flint.Resource[T]` starter file.
 - `flint:make:page NAME` — generates a `flint.PageWith[T]` Go module and a React or Vue SDK v2 screen.
 - `flint:make:module NAME` — generates a self-contained `flint.Module` skeleton.
+- `flint:make:field NAME` — generates a reusable Go declaration and a React or Vue field. Choose the binding with `--key` and `--component`, the output with `--client`, `--dir`, `--pkg` and `--ui-dir`. Existing files require `--force`.
 - `flint:make:widget NAME` — generates a `dashboard.Custom[T]` widget and its React or Vue component.
 - `flint:doctor [--json]` — checks client bundle contract/manifest parity, `BasePath`/`Vite` safety, module inventory, and migration status.
 

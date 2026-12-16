@@ -31,6 +31,7 @@ func (p *Panel) registerCommands(
 		commands.MakePageCommand(string(p.config.Client)),
 		commands.MakeModuleCommand(),
 		commands.MakeWidgetCommand(string(p.config.Client)),
+		commands.MakeFieldCommand(string(p.config.Client)),
 		commands.DoctorCommand(doctor),
 	)
 	registrar.Commands(p.accessBootstrapCommand(prefix))
