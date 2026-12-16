@@ -270,20 +270,28 @@ delete or restore locks the scoped record, checks its revision when configured
 and runs `AfterWrite` in the business transaction. A failed hook rolls back
 the transition. A revision column alone never enables deletion on this connection.
 
-Built-in record history, spreadsheet import, actions, batch writes (including
-bulk trash and restore), file receipts, relation managers, repeaters,
-dynamic choices and computed fields still fail at startup with an explicit
-connection.
+[Batch editing](batch-edit.md), bulk updates, bulk trash and restore,
+row and record actions, and repeaters can use the business connection.
+Keep every write in a given transaction on one pool. The
+[two-database tests](../internal/laravelmodel/connection_batch_test.go)
+check rollback, row isolation and permissions with overlapping record IDs.
+
+Built-in history, spreadsheet import and file uploads are incompatible
+with an explicit connection. Use [external history](resource-history.md#external-history-source)
+for an existing read-only audit trail. Reactive rules on an explicit
+connection are limited to dependent relations.
+
 Normal reads and Resource exports can use the resource connection;
 the panel journal and other panel tables are not moved. If the host
 needs a durable change notice, persist it in the business database
 from `AfterWrite` using the supplied transaction. There is no shared
 transaction between the panel and business databases.
 
-Relation Manager tabs require the parent and child queries to use the
-same connection, even for read-only tabs. A writable tab cannot target a
-resource with an explicit connection. For a read-only tab, Flint checks
-the effective connections when resolving its count or opening the tab.
+Relation Manager tabs require the parent and target to use the same pool.
+When either declares an explicit connection, both must declare it and
+point to the same pool, including for read-only tabs. Flint checks this
+when binding the resources.
+
 When another resource looks up a related record during an import or an
 MCP proposal, its query must use both the target's configured database and
 the caller's connection. Cross-database lookups fail before reading the row.

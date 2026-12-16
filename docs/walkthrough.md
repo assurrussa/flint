@@ -21,13 +21,15 @@ The root package binds the host's policies and services when it compiles a panel
 ## Compatibility checks
 
 - A module declaration may be reused across panels. [The inbox test](../inbox_test.go) exercises two registrations. A worker from a superseded panel registration must stop before claiming a job, consuming a delivery attempt or running maintenance. [The worker test](../background_notifications_test.go) checks the persisted attempt counters.
+- Host contributions survive compilation. [Preferences](../notification_preferences_test.go) retain module middleware and validation, [operations](../background_test.go) preserve the host share callback, and [MCP](../mcp_test.go) validates extra routes and settings.
+- [An access request](../access_module_test.go) that resumes after another application registers the panel is rejected before the management write. Direct job calls with the operations module disabled return `ErrOperationUnavailable` before querying the database.
 - [Queue name and payload tests](../internal/modules/operations/wire_test.go) pin `github.com/assurrussa/flint.BackgroundJob` and `github.com/assurrussa/flint.OperationNoticeJob`. Each job carries only its ID. The stored operation hash still uses byte-length-prefixed input. [The legacy payload test](../internal/modules/operations/payload_internal_test.go) checks decryption of an existing command.
 - [The role preview boundary test](../role_preview_boundary_test.go) covers ordinary modules and the registry. [The access test](../internal/modules/access/decision_internal_test.go) checks that a proposal cannot restore permissions removed by a narrower decision.
 - Independent authentication retains the session version key `flint.admin.secver`. [Return validation](../internal/modules/adminauth/return_test.go) is also available with host login. The Russian translations moved with the auth module. [The root assets](../assets.go) embed the document, browser files and native scripts.
 
 ## Verification
 
-The baseline at `9051f35` had 20,013 lines of non-test Go in the root. The operations and MCP extraction left 12,779. The remaining modules and registration helpers reduced that count to 4,475, including public documentation. The target is fewer than 5,000.
+The baseline at `9051f35` had 20,013 lines of non-test Go in the root. The operations and MCP extraction left 12,779. The remaining modules and registration helpers reduced that count to 4,489, including public documentation. The target is fewer than 5,000.
 
 Run these checks from the repository root with the [test fixtures](../README.md#build-and-check-flint) configured. Use disposable databases for the full SQL matrix.
 
