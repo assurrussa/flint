@@ -25,7 +25,7 @@ const (
 )
 
 // Module returns the preferences module for a panel mounted at base.
-func (c *Config) Module(base string) panelweb.Module {
+func (c *Service) Module(base string) panelweb.Module {
 	module := panelweb.Module{
 		ID:         ModuleID,
 		Validate:   c.Validate,
@@ -127,7 +127,7 @@ func (kind Kind) formRow(choice, lang string, contacts map[string]Contact) notif
 	return notificationRow{ID: kind.ID, Title: title, Required: kind.Required, Options: options}
 }
 
-func (c *Config) page(r *web.Request) *web.Response {
+func (c *Service) page(r *web.Request) *web.Response {
 	principal, _ := panel.PrincipalFrom(r)
 	contacts, err := c.VerifiedContacts(r, principal)
 	if err != nil {
@@ -184,7 +184,7 @@ func preferenceForm(r *web.Request, fields ...string) bool {
 	return true
 }
 
-func (c *Config) save(r *web.Request) *web.Response {
+func (c *Service) save(r *web.Request) *web.Response {
 	if !preferenceForm(r, "event", notifyChannel) {
 		return web.Abort(http.StatusUnprocessableEntity)
 	}
@@ -200,14 +200,14 @@ func (c *Config) save(r *web.Request) *web.Response {
 	return redirect(panelURL(r, notificationPath))
 }
 
-func (c *Config) probeContact(
+func (c *Service) probeContact(
 	r *web.Request, contacts map[string]Contact,
 ) (Contact, bool) {
 	contact, ok := verifiedContact(contacts, Telegram)
 	return contact, ok && c.TelegramTest != nil && c.TelegramTest.Ready(r, contact.Name, contact.Value)
 }
 
-func (c *Config) testTelegram(r *web.Request) *web.Response {
+func (c *Service) testTelegram(r *web.Request) *web.Response {
 	if !preferenceForm(r) {
 		return web.Abort(http.StatusUnprocessableEntity)
 	}

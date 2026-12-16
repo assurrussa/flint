@@ -26,6 +26,7 @@ import (
 	"github.com/assurrussa/flint/internal/featuregate"
 	"github.com/assurrussa/flint/internal/laravelmodel"
 	admincrud "github.com/assurrussa/flint/internal/modules/crud"
+	"github.com/assurrussa/flint/internal/modules/notifprefs"
 	"github.com/assurrussa/flint/internal/modules/projectappearance"
 	"github.com/assurrussa/flint/internal/panelstore"
 	"github.com/assurrussa/flint/internal/panelweb"
@@ -194,7 +195,7 @@ type panelConfig struct {
 	firstAdminSetupToken string
 	adminProfile         *ProfileEditor
 	access               *AccessConfig
-	notifications        *NotificationPreferencesConfig
+	notifications        *notifprefs.Service
 }
 
 // Registration is a resource returned by [Model]. Pass it to [CRUD] or
@@ -309,7 +310,7 @@ func newPanel(cfg Config, modules []Module) *Panel {
 			if resolved.notifications != nil {
 				initErrs = append(initErrs, errors.New("flint: duplicate NotificationPreferences module"))
 			} else {
-				resolved.notifications = feature.cfg.Clone()
+				resolved.notifications = notifprefs.New(feature.cfg.Config)
 				cloned = resolved.notifications.Module(resolved.BasePath)
 			}
 		}
@@ -397,6 +398,9 @@ func (p *Panel) Register(registrar *laravel.Registrar) error {
 	}
 	handler.config.adminSecurity.RegisterMailViews(registrar)
 	registrar.Services(p)
+	if handler.operations.inbox != nil {
+		registrar.Services(handler.operations.inbox)
+	}
 	registrar.Views("flint", panelViews)
 	registrar.Assets("flint", bundle.files)
 	registrar.Migrations(bindMigrationPrefix(handler.registry.migrations, prefix)...)

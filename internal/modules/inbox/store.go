@@ -1,4 +1,4 @@
-package flint
+package inbox
 
 import (
 	"context"
@@ -10,6 +10,7 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/schema"
 
+	"github.com/assurrussa/flint/internal/panel"
 	"github.com/assurrussa/flint/internal/panelstore"
 	"github.com/assurrussa/flint/resource"
 )
@@ -29,7 +30,8 @@ type inboxRow struct {
 	CreatedAt, ReadAt, PositionNo                    int64
 }
 
-func inboxMigration() db.Migration {
+// Migration creates the inbox tables and indexes.
+func Migration() db.Migration {
 	return db.Migration{Name: "2026_12_15_180000_create_flint_inbox", Run: func(ctx context.Context) error {
 		heads := panelstore.Table(ctx, inboxHeads)
 		if exists, err := schema.HasTable(ctx, heads); err != nil {
@@ -101,7 +103,7 @@ func lockInbox(ctx context.Context, owner string) error {
 // Serialize deliveries only within one inbox. Timestamps and auto-increment IDs
 // can be allocated before an earlier delivery commits. A snapshot must never
 // include a still invisible message in a later "mark all" request.
-func storeInbox(ctx context.Context, owner string, msg InboxMessage) error {
+func storeInbox(ctx context.Context, owner string, msg Message) error {
 	return db.Transaction(ctx, func(tx context.Context) error {
 		if err := lockInbox(tx, owner); err != nil {
 			return err
@@ -112,7 +114,7 @@ func storeInbox(ctx context.Context, owner string, msg InboxMessage) error {
 			return err
 		}
 		next := head.PositionNo + 1
-		id := operationHash(owner, msg.IdempotencyKey)
+		id := panel.OperationHash(owner, msg.IdempotencyKey)
 		n, err := db.Table(panelstore.Table(tx, inboxTable)).InsertOrIgnore(tx, db.Values{
 			"id": id, inboxOwner: owner, inboxSeq: next, "kind": msg.Kind, "title": msg.Title, inboxMessageColumn: msg.Message,
 			"destination": msg.Destination, "reference": msg.Reference, inboxCreated: date.Now(tx).UnixMilli(),
@@ -128,17 +130,17 @@ func storeInbox(ctx context.Context, owner string, msg InboxMessage) error {
 	})
 }
 
-// ErrInboxConflict indicates reuse of a recipient's delivery key with different content.
-var ErrInboxConflict = errors.New("flint: conflicting notification idempotency key")
+// ErrConflict indicates reuse of a recipient's delivery key with different content.
+var ErrConflict = errors.New("flint: conflicting notification idempotency key")
 
-func checkInboxRetry(ctx context.Context, owner, id string, msg InboxMessage) error {
+func checkInboxRetry(ctx context.Context, owner, id string, msg Message) error {
 	old, err := inboxRows(ctx, owner).WhereEq("id", id).SharedLock().First[inboxRow](ctx)
 	if err != nil {
 		return err
 	}
 	if old.Kind != msg.Kind || old.Title != msg.Title || old.Message != msg.Message ||
 		old.Destination != msg.Destination || old.Reference != msg.Reference {
-		return ErrInboxConflict
+		return ErrConflict
 	}
 	return nil
 }

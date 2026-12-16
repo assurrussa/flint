@@ -9,6 +9,8 @@ import (
 	"encoding/hex"
 	"regexp"
 	"strings"
+
+	"go.laravel.com/auth"
 )
 
 // LaravelNamespace identifies accounts obtained by the built-in host adapter.
@@ -83,4 +85,14 @@ func PreferenceKey(principal Principal) string {
 func appendKeyPart(dst []byte, value string) []byte {
 	dst = binary.BigEndian.AppendUint32(dst, uint32(len(value)))
 	return append(dst, value...)
+}
+
+// VerifiedPrincipal requires a valid identity bound by the caller.
+func VerifiedPrincipal(ctx context.Context) (Principal, error) {
+	principal, ok := PrincipalFrom(ctx)
+	if !ok || !principal.Valid() {
+		return Principal{}, auth.ErrUnauthenticated
+	}
+
+	return principal, nil
 }

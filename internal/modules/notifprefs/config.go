@@ -93,19 +93,21 @@ type Delivery struct {
 	Disabled bool
 }
 
-// Clone returns a copy that does not share mutable slices or maps.
-func (c *Config) Clone() *Config {
-	other := *c
+// Service owns a snapshot of the host's preferences configuration.
+type Service struct{ Config }
+
+func New(c Config) *Service {
+	other := c
 	other.Kinds = slices.Clone(c.Kinds)
 	for i, kind := range other.Kinds {
 		other.Kinds[i].Channels = slices.Clone(kind.Channels)
 		other.Kinds[i].Titles = maps.Clone(kind.Titles)
 	}
-	return &other
+	return &Service{Config: other}
 }
 
 // Validate reports an invalid configuration.
-func (c *Config) Validate() error {
+func (c *Service) Validate() error {
 	if c.Headless && c.TelegramTest != nil {
 		return errors.New("flint: notification preferences with Headless cannot install the Telegram test")
 	}
@@ -138,12 +140,12 @@ func (c *Config) Validate() error {
 }
 
 // HasKind reports whether the host registered the event.
-func (c *Config) HasKind(id string) bool {
+func (c *Service) HasKind(id string) bool {
 	_, err := c.kind(id)
 	return err == nil
 }
 
-func (c *Config) kind(id string) (Kind, error) {
+func (c *Service) kind(id string) (Kind, error) {
 	for _, kind := range c.Kinds {
 		if kind.ID == id {
 			return kind, nil
@@ -178,7 +180,7 @@ func (kind Kind) effective(choice string) string {
 // Resolve looks up the principal's policy before the host constructs its
 // usual notification.Messages. The context must be the panel application's
 // context and principal a verified recipient.
-func (c *Config) Resolve(ctx context.Context, principal panel.Principal, id string) (Delivery, error) {
+func (c *Service) Resolve(ctx context.Context, principal panel.Principal, id string) (Delivery, error) {
 	kind, err := c.kind(id)
 	if err != nil {
 		return Delivery{}, err
@@ -208,7 +210,7 @@ func (c *Config) Resolve(ctx context.Context, principal panel.Principal, id stri
 // Set changes an event choice for the verified principal. It does not send a
 // message. Use Default or Off to restore the project default or turn off an
 // optional event.
-func (c *Config) Set(ctx context.Context, principal panel.Principal, id, choice string) error {
+func (c *Service) Set(ctx context.Context, principal panel.Principal, id, choice string) error {
 	kind, err := c.kind(id)
 	if err != nil {
 		return err

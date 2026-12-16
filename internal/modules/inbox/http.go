@@ -1,4 +1,4 @@
-package flint
+package inbox
 
 import (
 	"context"
@@ -14,11 +14,14 @@ import (
 	"strings"
 	"time"
 
+	laravel "go.laravel.com"
 	"go.laravel.com/config"
 	"go.laravel.com/inertia"
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint/internal/accesscheck"
+	"github.com/assurrussa/flint/internal/panel"
+	"github.com/assurrussa/flint/internal/panelstore"
 	"github.com/assurrussa/flint/internal/panelweb"
 	"github.com/assurrussa/flint/resource"
 )
@@ -34,24 +37,26 @@ const (
 	inboxScopeParam   = "scope"
 )
 
-func inboxRoutes() []Route {
+func routes() []panelweb.Route {
 	identity := func(r *web.Request) error {
 		if !accesscheck.AllowsMutation(r.Context()) {
 			return resource.ErrForbidden
 		}
-		if _, err := verifiedPrincipal(r.Context()); err != nil {
+		if _, err := panel.VerifiedPrincipal(r.Context()); err != nil {
 			return resource.ErrForbidden
 		}
 		return nil
 	}
-	document := (Route{Method: http.MethodGet, Path: inboxPath, Page: inboxPage, Authorize: identity}).WithNavigation(Navigation{
-		ID: inboxModule, Title: inboxTitle, Titles: map[string]string{"ru": inboxRussianTitle}, Hidden: true,
+	document := (panelweb.Route{
+		Method: http.MethodGet, Path: inboxPath, Page: inboxPage, Authorize: identity,
+	}).WithNavigation(panelweb.Navigation{
+		ID: ModuleID, Title: inboxTitle, Titles: map[string]string{"ru": inboxRussianTitle}, Hidden: true,
 	})
-	panelweb.PrepareRoute(&document, prepareInbox)
-	api := func(method, path string, fn func(inboxRequest) *web.Response) Route {
-		return panelweb.APIRoute(Route{Method: method, Path: path, Authorize: identity, Handler: inboxHandler(fn)})
+	panelweb.PrepareRoute(&document, prepare)
+	api := func(method, path string, fn func(inboxRequest) *web.Response) panelweb.Route {
+		return panelweb.APIRoute(panelweb.Route{Method: method, Path: path, Authorize: identity, Handler: apiHandler(fn)})
 	}
-	return []Route{
+	return []panelweb.Route{
 		document,
 		api(http.MethodGet, inboxSummaryPath, inboxSummary),
 		api(http.MethodGet, inboxItemsPath, inboxItems),
@@ -62,24 +67,25 @@ func inboxRoutes() []Route {
 
 type inboxViewer struct{}
 
-func prepareInbox(r *web.Request, _ func(string) string) (*web.Request, *web.Response) {
+func prepare(r *web.Request, _ func(string) string) (*web.Request, *web.Response) {
 	ctx := r.Context()
-	recipient, err := From(ctx).operations.Load().inbox.recipient(ctx)
+	recipient, err := laravel.ServicesOf[*Service](ctx).recipient(ctx)
 	if err != nil {
 		return r, web.Abort(http.StatusForbidden)
 	}
 	return r.WithContext(context.WithValue(ctx, inboxViewer{}, recipient)), nil
 }
 
-func shareInbox(r *web.Request, state *PanelState) error {
-	ctx := operationWriter(r.Context())
-	in := From(ctx).operations.Load().inbox
-	recipient, ok := ctx.Value(inboxViewer{}).(inboxRecipient)
+// share publishes the notification center state to the panel shell.
+func share(r *web.Request, state *panelweb.PanelState) error {
+	s := laravel.ServicesOf[*Service](r.Context())
+	ctx := panelstore.OperationWriter(r.Context())
+	recipient, ok := ctx.Value(inboxViewer{}).(Recipient)
 	var err error
 	if !ok {
-		recipient, err = in.recipient(ctx)
+		recipient, err = s.recipient(ctx)
 	}
-	if unavailableOwner(err) || err != nil && in.scope != nil {
+	if panelweb.UnavailableOwner(err) || err != nil && s.scope != nil {
 		return nil
 	}
 	if err != nil {
@@ -92,9 +98,9 @@ func shareInbox(r *web.Request, state *PanelState) error {
 	}
 	binding := "?" + inboxScopeParam + "=" + inboxScopeTag(ctx, owner)
 	state.Props["notificationCenter"] = inertia.Props{
-		inboxURLKey: PanelURL(r, inboxPath), "itemsUrl": PanelURL(r, inboxItemsPath) + binding,
-		"summaryUrl": PanelURL(r, inboxSummaryPath) + binding,
-		inboxUnread:  count, "intervalSeconds": in.seconds,
+		inboxURLKey: panelURL(r, inboxPath), "itemsUrl": panelURL(r, inboxItemsPath) + binding,
+		"summaryUrl": panelURL(r, inboxSummaryPath) + binding,
+		inboxUnread:  count, "intervalSeconds": s.seconds,
 	}
 	return nil
 }
@@ -109,14 +115,14 @@ func inboxScopeTag(ctx context.Context, owner string) string {
 
 type inboxRequest struct {
 	*web.Request
-	service *inboxService
+	service *Service
 	owner   string
 }
 
-func inboxHandler(handler func(inboxRequest) *web.Response) web.Handler {
+func apiHandler(handler func(inboxRequest) *web.Response) web.Handler {
 	return func(r *web.Request) *web.Response {
-		in := From(r.Context()).operations.Load().inbox
-		recipient, err := in.recipient(r.Context())
+		s := laravel.ServicesOf[*Service](r.Context())
+		recipient, err := s.recipient(r.Context())
 		if err != nil {
 			return web.Abort(http.StatusForbidden)
 		}
@@ -124,7 +130,7 @@ func inboxHandler(handler func(inboxRequest) *web.Response) web.Handler {
 		if q := r.URL.Query(); q.Has(inboxScopeParam) && q.Get(inboxScopeParam) != inboxScopeTag(r.Context(), owner) {
 			return web.JSON(map[string]string{"code": "inbox_scope_changed"}).WithStatus(http.StatusForbidden)
 		}
-		return handler(inboxRequest{Request: r, service: in, owner: owner})
+		return handler(inboxRequest{Request: r, service: s, owner: owner})
 	}
 }
 
@@ -170,10 +176,10 @@ type inboxItem struct {
 	ReadURL   string `json:"readUrl"`
 }
 
-func (r inboxRequest) item(row inboxRow, available map[string]NavigationItem) inboxItem {
+func (r inboxRequest) item(row inboxRow, available map[string]panelweb.NavigationItem) inboxItem {
 	item := inboxItem{
 		ID: row.ID, Kind: row.Kind, Title: row.Title, Message: row.Message,
-		CreatedAt: inboxTime(row.CreatedAt), ReadURL: PanelMutationURL(r.Request, inboxPath+"/"+row.ID+"/read"),
+		CreatedAt: inboxTime(row.CreatedAt), ReadURL: r.mutationURL(inboxPath + "/" + row.ID + "/read"),
 	}
 	if row.ReadAt != 0 {
 		item.ReadAt = inboxTime(row.ReadAt)
@@ -201,7 +207,7 @@ func inboxPanelLink(r *web.Request, link string) bool {
 		u.Host != "" || u.Scheme != "" || path.Clean(u.Path) != u.Path || strings.ContainsAny(u.Path, "\\%\x00\r\n\t") {
 		return false
 	}
-	base := PanelURL(r, "/")
+	base := panelURL(r, "/")
 	return base == "/" || u.Path == base || strings.HasPrefix(u.Path, base+"/")
 }
 
@@ -242,9 +248,9 @@ func inboxItems(r inboxRequest) *web.Response {
 		data["next"] = fmt.Sprintf("%s.%d", cursor.through, rows[limit-1].PositionNo)
 	}
 	if cursor.through != "" {
-		data["readAllUrl"] = PanelMutationURL(r.Request, inboxReadAllPath+"?through="+cursor.through)
+		data["readAllUrl"] = r.mutationURL(inboxReadAllPath + "?through=" + cursor.through)
 	}
-	available := r.service.registry.availableDestinations(r.Request)
+	available := r.service.host.AvailableDestinations(r.Request)
 	items := make([]inboxItem, len(rows))
 	for i, row := range rows {
 		items[i] = r.item(row, available)
@@ -269,4 +275,12 @@ func readInbox(ctx context.Context, owner string, cursor inboxCursor, limit int,
 		q = q.WhereLt(inboxSeq, cursor.before)
 	}
 	return q.OrderByDesc(inboxSeq).Limit(limit + 1).Get[inboxRow](ctx)
+}
+
+func (r inboxRequest) mutationURL(path string) string {
+	return panelweb.MutationURL(r.Context(), panelURL(r.Request, path))
+}
+
+func panelURL(r *web.Request, path string) string {
+	return panelweb.URL(panelweb.BasePath(r.Context()), path)
 }

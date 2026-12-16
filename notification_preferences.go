@@ -49,12 +49,12 @@ type (
 // events. Install Settings alongside it unless Headless is set.
 func NotificationPreferences(cfg NotificationPreferencesConfig) Module {
 	module := Module{ID: notifprefs.ModuleID}
-	panelweb.SetModuleFeature(&module, notificationsFeature{cfg: cfg.Clone()})
+	panelweb.SetModuleFeature(&module, notificationsFeature{cfg: notifprefs.New(cfg)})
 	return module
 }
 
 type notificationsFeature struct {
-	cfg *NotificationPreferencesConfig
+	cfg *notifprefs.Service
 }
 
 // ResolveNotification looks up the current principal's policy before the host
