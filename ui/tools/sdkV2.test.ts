@@ -26,6 +26,8 @@ const expectedExports = [
   'Shell',
   'Tabs',
   'TreePicker',
+  'createCommandEditorState',
+  'useCommandEditor',
   'useDraftGuard',
   'useLocale',
   'usePanelRequest',

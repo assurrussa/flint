@@ -104,3 +104,23 @@ test('gallery sections preserve sibling drafts and resolve a version conflict', 
   await delivery.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(delivery.getByRole('status')).toContainText('Rear door');
 });
+
+test('gallery previews a command before updating the sample row', async ({ page }) => {
+  await signIn(page);
+  await page.goto('/admin/ui-gallery');
+  const quantity = page.getByLabel('New quantity', { exact: false });
+  const preview = page.getByRole('button', { name: 'Preview change' });
+  await quantity.fill('101');
+  await preview.click();
+  await expect(page.getByText('Enter a quantity from 1 to 100.')).toBeVisible();
+  await quantity.fill('37');
+  await preview.click();
+  const modal = page.getByRole('dialog', { name: 'Confirm stock adjustment' });
+  await expect(modal).toContainText('LT-002 · 24 → 37');
+  await modal.getByRole('button', { name: 'Cancel', exact: true }).click();
+  const row = page.getByRole('row').filter({ hasText: 'LT-002' });
+  await expect(row).toContainText('24');
+  await preview.click();
+  await modal.getByRole('button', { name: 'Apply change' }).click();
+  await expect(row).toContainText('37');
+});
