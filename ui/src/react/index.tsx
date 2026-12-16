@@ -73,3 +73,4 @@ export type { ConfirmationRequest, FeedbackOptions, FlintMountOptions, Notificat
 export { Shell } from './Shell.tsx'
 export { createCommandEditorState } from '../shared/commandEditor.ts'
 export type { CommandApplyRequest, CommandConfirmation, CommandEditorOptions, CommandEditorState, CommandPreviewRequest } from '../shared/commandEditor.ts'
+export { readGridWorkspace, saveGridWorkspace, type GridPreferences } from '../shared/gridViews.ts'

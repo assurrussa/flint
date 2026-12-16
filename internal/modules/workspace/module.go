@@ -19,6 +19,8 @@ const path = "/settings/workspace"
 type Options struct {
 	// DashboardWidths lets each account override individual widget spans.
 	DashboardWidths bool
+	// Grids maps stable standalone grid keys to their owning navigation destinations.
+	Grids map[string]string
 }
 
 // New installs an optional authenticated account preference store.
@@ -47,7 +49,15 @@ func (o Options) share(r *web.Request, state *panelweb.PanelState) error {
 	// destinations do not own grids. Built-in directories use their full ID.
 	for _, item := range state.Navigation {
 		if item.ID == state.Destination && item.URL != "" && item.ID != panelweb.HomeDestination {
-			keys = append(keys, store.GridPrefix+strings.TrimPrefix(item.ID, panelweb.ResourceIDPrefix))
+			key := strings.TrimPrefix(item.ID, panelweb.ResourceIDPrefix)
+			if _, custom := o.Grids[key]; !custom && store.GridAllowed(r, key) {
+				keys = append(keys, store.GridPrefix+key)
+			}
+			for name, destination := range o.Grids {
+				if destination == item.ID && store.GridAllowed(r, name) {
+					keys = append(keys, store.GridPrefix+name)
+				}
+			}
 			break
 		}
 	}

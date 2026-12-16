@@ -37,7 +37,9 @@ func (h *panelHandler) withTablePrefix(r *web.Request, next web.Next) *web.Respo
 
 func (h *panelHandler) workspaceGrid(r *web.Request, key string) bool {
 	id := ResourceDestination(key)
-	if _, registered := h.operations.resources[key]; !registered {
+	if custom, ok := h.operations.workspaceGrids[key]; ok {
+		id = custom
+	} else if _, registered := h.operations.resources[key]; !registered {
 		if key != accessAdministratorsID || h.registry.NavRoutes[accessAdministratorsPath].Page != accessAdministratorGridPage {
 			return false
 		}

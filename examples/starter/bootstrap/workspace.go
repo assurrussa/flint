@@ -59,6 +59,7 @@ func demoWorkspace(env *config.Env, independent bool, surfaces demoResourceAvail
 	))
 	return []flint.Module{
 		flint.Workspace(flint.WorkspaceOptions{
+			Grids:           map[string]string{galleryGridKey: "starter.ui-gallery"},
 			DashboardWidths: env.Bool("FLINT_DASHBOARD_WIDTHS", true),
 		}),
 		flint.RecordNavigation(flint.RecordNavigationOptions{

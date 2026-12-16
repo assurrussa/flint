@@ -40,6 +40,7 @@ var (
 type operationAccessKey struct{}
 
 type panelOperations struct {
+	workspaceGrids     map[string]string
 	mcp                *mcpService
 	developer          *developerService
 	background         *operations.Service
