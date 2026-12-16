@@ -41,7 +41,7 @@ func TestAttachmentResourceUsesRelatedRowsAndCurrentReadPolicy(t *testing.T) {
 	ctx := client.Context()
 	const parentID = "8ecd719f-56ec-444f-a363-bf0eedd881fb"
 	var related articleMedia
-	model.Associate(&related, "article", &mediaPost{ID: parentID})
+	model.Associate(&related, &mediaPost{ID: parentID}, "article")
 	if related.ArticleID != parentID {
 		t.Fatalf("Laravel string foreign key = %q", related.ArticleID)
 	}

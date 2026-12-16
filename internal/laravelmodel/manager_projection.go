@@ -71,16 +71,16 @@ func (m *manager[T, R]) projection(ctx context.Context, conn *db.DB) (managerPro
 	}
 	return managerProjection[T]{
 		load: func(q *model.Builder[T]) *model.Builder[T] {
-			return q.WithQuery(m.Key(), func(q *model.Builder[R]) *model.Builder[R] {
+			return q.WithWhere(m.Key(), func(q *model.Builder[R]) *model.Builder[R] {
 				return restrict(q).OrderBy(m.target.key.field.Column).Limit(managedSummaryLimit + 1)
 			})
 		},
 		match: func(q *model.Builder[T], column, operator string, value any, or bool) *model.Builder[T] {
 			match := func(q *model.Builder[R]) *model.Builder[R] { return restrict(q).Where(column, operator, value) }
 			if or {
-				return q.OrWhereHas(m.Key(), match)
+				return q.OrHasWhere(m.Key(), match)
 			}
-			return q.WhereHas(m.Key(), match)
+			return q.HasWhere(m.Key(), match)
 		},
 	}, nil
 }

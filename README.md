@@ -44,7 +44,7 @@ Each optional workflow lives in its own Go package under [`workflows/`](workflow
 
 ## Add Flint to a Laravel application
 
-Use Go 1.27.5 and Laravel Go v0.3.0. Add the Flint package to `laravel.Options.Packages` in your application's bootstrap. The host supplies its session, login route and a panel-level authorization function. It supplies a database driver when the application or enabled features need storage.
+Use Go 1.27.5 and Laravel Go v0.4.0. Add the Flint package to `laravel.Options.Packages` in your application's bootstrap. The host supplies its session, login route and a panel-level authorization function. It supplies a database driver when the application or enabled features need storage.
 
 ```go
 panel := flint.New(flint.Config{
