@@ -60,7 +60,11 @@ func (s *store[T]) UpdateMany(ctx context.Context, action string, records []reso
 	validate := func(T) (map[string]any, error) {
 		return validateValues(s.fields, resource.Update, updates[index].Values, binding.decodeValue)
 	}
-	return db.Transaction(ctx, func(tx context.Context) error {
+	txCtx, err := s.writeContext(ctx)
+	if err != nil {
+		return err
+	}
+	return db.Transaction(txCtx, func(tx context.Context) error {
 		for _, item := range ordered {
 			if err := s.preflightBulkUpdate(tx, item); err != nil {
 				return err

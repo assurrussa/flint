@@ -187,17 +187,61 @@ func checkTrashRequests(t *testing.T, f *connectedDeleteFixture, staff *laravelt
 	staff.Get(list).AssertOK().AssertProp("total", 0)
 }
 
-func TestResourceConnectionRejectsBatchDelete(t *testing.T) {
-	business, err := db.Open(db.Config{URL: "sqlite::memory:"}, sqlite.Driver)
-	if err != nil {
-		t.Fatal(err)
+func TestResourceConnectionBatchDeleteAndRestore(t *testing.T) {
+	businessApp := laraveltest.New(t, laravel.Options{Drivers: []db.Driver{sqlite.Driver}},
+		laraveltest.Env(map[string]string{"DATABASE_URL": "sqlite:" + filepath.Join(t.TempDir(), "business-batch.sqlite")}))
+	business := businessApp.Context()
+	f := &connectedDeleteFixture{business: db.From(business)}
+	opts := f.options()
+	opts.Scope = func(_ context.Context, q *model.Builder[connectedTrashRow]) *model.Builder[connectedTrashRow] {
+		return q.On(f.business)
 	}
-	t.Cleanup(func() { _ = business.Close() })
-	f := connectedDeleteFixture{business: business}
-	for _, trash := range []bool{false, true} {
-		def := connectedDeleteDefinition("trash", true)
-		def.BulkTrash, def.BulkRestore = trash, !trash
-		panel := flint.New(flint.Config{Authorize: connectionStaff}, flint.CRUD(flint.Model(def, f.options())))
-		assertStartupError(t, panel, "resource connection does not support actions or batch writes")
+	def := connectedDeleteDefinition("trash-batch", true)
+	def.BulkTrash, def.BulkRestore = true, true
+	panel := flint.New(flint.Config{Authorize: connectionStaff}, flint.CRUD(flint.Model(def, opts)))
+	options := appearanceAppOptions(t, panel, "fixture_")
+	options.Env = options.Env.With(map[string]string{"SESSION_DRIVER": "memory"})
+	app := laraveltest.New(t, options)
+	f.panel = db.From(app.Context())
+	for _, ctx := range []context.Context{business, app.Context()} {
+		if err := schema.Create(ctx, "connected_trash_rows", func(table *schema.Blueprint) {
+			table.ID()
+			table.String("name")
+			table.BigInteger("revision")
+			table.SoftDeletes()
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	execConnectionFixture(t, app.Context(),
+		"INSERT INTO connected_trash_rows (id, name, revision) VALUES (1, 'app-one', 1), (2, 'app-two', 1)",
+		"CREATE TABLE connection_staff (subject TEXT PRIMARY KEY)",
+		"INSERT INTO connection_staff VALUES ('42')",
+	)
+	execConnectionFixture(t, business,
+		"INSERT INTO connected_trash_rows (id, name, revision) VALUES (1, 'biz-one', 1), (2, 'biz-two', 1)",
+		"CREATE TABLE delete_events (record_id INTEGER NOT NULL, event_kind VARCHAR(20) NOT NULL)",
+	)
+	operator := exampleUser("42")
+	staff := app.ActingAs(&operator)
+	const list = "/admin/trash-batch"
+	staff.Get(list).AssertOK().AssertProp("bulkTrashUrl", list+"/bulk-trash")
+	staff.PostJSON(list+"/bulk-trash", map[string]any{
+		"records": []resource.RevisionedID{{ID: "1", Revision: "1"}, {ID: "2", Revision: "1"}},
+	}).AssertOK()
+	staff.Get(list).AssertOK().AssertProp("total", 0)
+	staff.Get(list+"?filter.deleted=true").AssertOK().AssertProp("total", 2).
+		AssertProp("bulkRestoreUrl", list+"/bulk-restore")
+	staff.PostJSON(list+"/bulk-restore", map[string]any{
+		"records": []resource.RevisionedID{{ID: "1", Revision: "2"}, {ID: "2", Revision: "2"}},
+	}).AssertOK()
+	staff.Get(list).AssertOK().AssertProp("total", 2)
+	assertConnectionCount(t, business, "delete_events", 4)
+	// App DB rows with identical IDs 1..2 must remain untouched.
+	for _, id := range []int64{1, 2} {
+		row, findErr := model.Query[connectedTrashRow]().Find(app.Context(), id)
+		if findErr != nil || row.Revision != 1 || row.DeletedAt != nil {
+			t.Fatalf("app DB row %d was unexpectedly mutated: %+v, err=%v", id, row, findErr)
+		}
 	}
 }

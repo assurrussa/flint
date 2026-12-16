@@ -119,7 +119,11 @@ func (s *store[T]) transitionTrashMany(ctx context.Context, records []resource.R
 	if err != nil {
 		return err
 	}
-	return db.Transaction(ctx, func(ctx context.Context) error {
+	txCtx, err := s.writeContext(ctx)
+	if err != nil {
+		return err
+	}
+	return db.Transaction(txCtx, func(ctx context.Context) error {
 		group := s.actionPlan(ctx, "", true).group
 		var first T
 		for i, item := range ordered {

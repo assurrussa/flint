@@ -51,7 +51,11 @@ func (s *store[T]) ExecuteAction(ctx context.Context, request ActionRequest) (re
 		return empty, err
 	}
 	ops := s.actionOperations(ctx, a, request.Bulk)
-	result, err := db.TransactionValue(ctx, func(tx context.Context) (resource.ActionOutcome, error) {
+	txCtx, err := s.writeContext(ctx)
+	if err != nil {
+		return empty, err
+	}
+	result, err := db.TransactionValue(txCtx, func(tx context.Context) (resource.ActionOutcome, error) {
 		return s.applyAction(tx, a, ops, request, targets)
 	})
 	if err != nil {

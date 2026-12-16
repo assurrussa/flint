@@ -148,7 +148,7 @@ func (s *store[T]) actionPolicy(ctx context.Context, a *boundAction[T], row *T) 
 	if err := s.actionGrant(ctx, a, row); err != nil {
 		return err
 	}
-	return a.authorize(ctx, *row)
+	return a.authorize(writeAuthorityContext(ctx), *row)
 }
 
 func (s *store[T]) actionGrant(ctx context.Context, a *boundAction[T], row *T) error {
