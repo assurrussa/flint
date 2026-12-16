@@ -36,6 +36,8 @@ type Notification struct {
 
 type noticeLocaleKey struct{}
 
+type noticeMessagesKey struct{}
+
 type serverSessionKey struct{}
 
 // WithServerSession marks a request with Flint's standalone server-side session.
@@ -53,6 +55,19 @@ func WithNoticeLocale(r *web.Request, language string) *web.Request {
 	return r.WithContext(context.WithValue(r.Context(), noticeLocaleKey{}, language))
 }
 
+// WithNoticeMessages attaches custom translation overrides for server notices on this request.
+func WithNoticeMessages(r *web.Request, messages map[string]string) *web.Request {
+	if len(messages) == 0 {
+		return r
+	}
+	return r.WithContext(context.WithValue(r.Context(), noticeMessagesKey{}, messages))
+}
+
+func noticeMessages(ctx context.Context) map[string]string {
+	messages, _ := ctx.Value(noticeMessagesKey{}).(map[string]string)
+	return messages
+}
+
 // ContextLocale reads the presentation language carried into a transaction.
 func ContextLocale(ctx context.Context) string {
 	if language, ok := ctx.Value(noticeLocaleKey{}).(string); ok && language != "" {
@@ -62,13 +77,41 @@ func ContextLocale(ctx context.Context) string {
 }
 
 func NoticeLocale(r *web.Request) string {
-	if language, ok := r.Context().Value(noticeLocaleKey{}).(string); ok {
+	if language, ok := r.Context().Value(noticeLocaleKey{}).(string); ok && language != "" {
 		return language
 	}
-	if r.Header.Get(panelLocaleHeader) == "ru" {
-		return "ru"
+	if candidate := strings.TrimSpace(r.Header.Get(panelLocaleHeader)); isValidLocaleHeader(candidate) {
+		return candidate
 	}
 	return "en"
+}
+
+func isValidLocaleHeader(code string) bool {
+	if code == "" || len(code) > 32 {
+		return false
+	}
+	parts := strings.Split(code, "-")
+	if len(parts) > 4 || len(parts[0]) < 2 || len(parts[0]) > 8 {
+		return false
+	}
+	for i := range len(parts[0]) {
+		c := parts[0][i]
+		if (c < 'a' || c > 'z') && (c < 'A' || c > 'Z') {
+			return false
+		}
+	}
+	for _, sub := range parts[1:] {
+		if sub == "" || len(sub) > 8 {
+			return false
+		}
+		for i := range len(sub) {
+			c := sub[i]
+			if (c < 'a' || c > 'z') && (c < 'A' || c > 'Z') && (c < '0' || c > '9') {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 func IsInertiaForm(r *web.Request) bool {
@@ -98,30 +141,48 @@ func PanelRejection(r *web.Request, status int, message string) *web.Response {
 }
 
 func Notice(r *web.Request, kind, message string, params ...string) *Notification {
-	return localizedNotice(NoticeLocale(r), kind, message, params...)
+	return localizedNoticeWith(NoticeLocale(r), noticeMessages(r.Context()), kind, message, params...)
 }
 
-func localizedNotice(language, kind, message string, params ...string) *Notification {
+func localizedNoticeWith(language string, custom map[string]string, kind, message string, params ...string) *Notification {
 	title := noticeTitles[kind]
-	if language == "ru" {
-		title = translatedNotice(title)
-		message = translatedNotice(message)
-	}
+	title = translateNoticeText(language, custom, title)
+	message = translateNoticeText(language, custom, message)
 	if len(params) != 0 {
 		message = strings.NewReplacer(params...).Replace(message)
 	}
 	return &Notification{Type: kind, Title: title, Message: message}
 }
 
+func translateNoticeText(language string, custom map[string]string, text string) string {
+	if translated, ok := custom[text]; ok {
+		return translated
+	}
+	if language == "ru" {
+		return translatedNotice(text)
+	}
+	return text
+}
+
 func FeedbackMessagesProp(language, revision string) *inertia.Prop {
+	return FeedbackMessagesPropWith(language, revision, nil)
+}
+
+// FeedbackMessagesPropWith builds the once-prop feedback catalog with optional custom translations.
+func FeedbackMessagesPropWith(language, revision string, custom map[string]string) *inertia.Prop {
 	return inertia.Once(func(context.Context) (any, error) {
-		return FeedbackMessages(language), nil
+		return FeedbackMessagesWith(language, custom), nil
 	}).As("flint.feedbackMessages." + language + "." + revision)
 }
 
 // These notices describe what the browser knows when the action has no usable
 // response, or when only the reread after a confirmed deletion fails.
 func FeedbackMessages(language string) map[string]*Notification {
+	return FeedbackMessagesWith(language, nil)
+}
+
+// FeedbackMessagesWith builds fallback client notifications with optional custom translations.
+func FeedbackMessagesWith(language string, custom map[string]string) map[string]*Notification {
 	messages := make(map[string]*Notification)
 	for _, message := range []string{
 		unknownMutation, RefreshFailed, unknownAppearance, unknownLanguage, unknownMode,
@@ -129,10 +190,10 @@ func FeedbackMessages(language string) map[string]*Notification {
 		"Access denied.", "The record is no longer available.",
 		"This page expired. Reload it before retrying.",
 	} {
-		messages[message] = localizedNotice(language, "error", message)
+		messages[message] = localizedNoticeWith(language, custom, "error", message)
 	}
 	for _, message := range []string{deletedStaleList, bulkTrashedStaleList, "Record updated. Could not refresh the list."} {
-		messages[message] = localizedNotice(language, "warning", message)
+		messages[message] = localizedNoticeWith(language, custom, "warning", message)
 	}
 	return messages
 }
@@ -195,6 +256,7 @@ var russianNotices = map[string]string{
 	LanguageSyncFailed:                                    "Язык сохранён. Не удалось обновить панель.",
 	"Could not update the panel language.":                "Не удалось обновить язык панели.",
 	"Choose English or Russian.":                          "Выберите английский или русский язык.",
+	"Choose a supported language.":                        "Выберите поддерживаемый язык.",
 	"Sign in to save your appearance.":                    "Войдите, чтобы сохранить оформление.",
 	"You cannot change the project appearance.":           "У вас нет прав на изменение оформления проекта.",
 	DisplayNameUpdated:                                    "Имя обновлено.",

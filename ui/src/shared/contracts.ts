@@ -1,7 +1,7 @@
 import type { Page } from '@inertiajs/core'
 
 import type { Appearance } from './appearance.ts'
-import type { Language, Parameters } from './locale.ts'
+import type { Language, LocaleSpec, Parameters } from './locale.ts'
 import type { Notification } from './feedback.ts'
 
 import type { GridImageDisplay, GridPagerData, GridSort } from '../datagrid/contract.ts'
@@ -233,6 +233,8 @@ export interface ShellProps {
   brand?: Brand
   locale?: Language
   localeRevision?: string
+  locales?: LocaleSpec[]
+  localeMessages?: Record<string, string>
   feedbackMessages?: Record<string, Notification>
   localeUrl?: string
   themeUrl?: string

@@ -1,3 +1,4 @@
+@layer flint.components {
 /* Page, sheet and dialog share the same fields, keyboard order and actions. */
 .flint-edit[data-wide] { max-inline-size: 72rem; }
 .flint-edit .flint-heading { flex-wrap: wrap; }
@@ -289,3 +290,4 @@ body:has(:is(.flint-editor-dialog,.flint-record-detail)[open]) { overflow: hidde
 }
 .flint-inline-editor :is(input, select) { width: 100%; min-width: 0; }
 .flint-inline-editor [role="alert"] { grid-column: 1 / -1; white-space: normal; }
+}

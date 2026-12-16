@@ -1,3 +1,4 @@
+@layer datagrid {
 .datagrid-scroll { overflow-x: auto; }
 .datagrid-table {
   border-collapse: collapse;
@@ -155,4 +156,5 @@ th[aria-sort="descending"] .datagrid-sort-indicator::before { content: '↓'; }
 @media (pointer: coarse) {
   .datagrid-settings :is(button, input[type=number], select) { min-height: 44px; }
   .datagrid-settings button { min-width: 44px; }
+}
 }

@@ -1,0 +1,1 @@
+export{t as SecurityPage}from"./access-security-Dr4G-YSj.js";

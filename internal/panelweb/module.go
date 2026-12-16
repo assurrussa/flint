@@ -278,11 +278,12 @@ type SettingItem struct {
 
 // RuntimeState is the authorized data shared by the registry and built-in modules.
 type RuntimeState struct {
-	Modules     map[string]bool
-	Appearance  AppearanceView
-	Settings    []SettingItem
-	Back        NavigationItem
-	SearchItems []NavigationItem
+	Modules        map[string]bool
+	Appearance     AppearanceView
+	Settings       []SettingItem
+	Back           NavigationItem
+	SearchItems    []NavigationItem
+	LocaleMessages map[string]string
 }
 
 // StateData gives the registry and built-in modules access to internal page data.

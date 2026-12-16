@@ -3,6 +3,8 @@ import type { EditorState } from './editor.ts'
 import { fieldEntry } from './formRules.ts'
 import { display } from './list.ts'
 import { localized, localizedError, type Language, type Parameters } from './locale.ts'
+import { panelRequest } from './panelRequest.ts'
+import { createWriteState, type WritePhase } from './writeState.ts'
 
 interface Notice {
   message: string
@@ -158,4 +160,173 @@ export function resolveSectionConflict(draft: SectionDraft, current: SectionDesc
   }
   const base = { ...draft.base, sections: { ...draft.base.sections, [key]: current } }
   return { base, stale: draft.stale, conflicts, notices }
+}
+
+export interface StandaloneSectionState {
+  section: SectionDescriptor
+  values: Values
+  phase: WritePhase
+  dirty: boolean
+  saving: boolean
+  stopped: boolean
+  canSave: boolean
+  conflict?: SectionDescriptor
+  errors: Record<string, string>
+  errorCodes: Record<string, string>
+  errorParams: Record<string, Parameters>
+  message: string
+  validation: number
+}
+
+export interface StandaloneSectionOptions {
+  onSaved?: (section: SectionDescriptor, result: SectionResult) => void
+  stoppedMessage?: string
+}
+
+function sameSectionValue(left: EditorValue | undefined, right: EditorValue | undefined) {
+  if (typeof left === 'object' || typeof right === 'object') return JSON.stringify(left) === JSON.stringify(right)
+  return Object.is(left, right)
+}
+
+export function createSectionEditorState(initial: SectionDescriptor, options: StandaloneSectionOptions = {}) {
+  const engine = createWriteState<SectionDescriptor>({ notifyOnOutcome: false })
+  const listeners = new Set<() => void>()
+  let section = initial
+  let values: Values = { ...initial.values }
+  let stopped = false
+  let stopMessage = ''
+  let snapshot = buildSnapshot()
+
+  function isDirty() {
+    return Object.keys(section.values).some(key => !sameSectionValue(section.values[key], values[key]))
+  }
+
+  function buildSnapshot(): StandaloneSectionState {
+    const write = engine.getState()
+    const dirty = isDirty()
+    const isStopped = stopped || write.stopped || write.phase === 'unknown'
+    return {
+      section,
+      values,
+      phase: isStopped ? 'unknown' : write.phase,
+      dirty,
+      saving: write.busy,
+      stopped: isStopped,
+      canSave: !write.busy && !isStopped && !write.conflict && dirty,
+      conflict: write.conflict,
+      errors: write.errors,
+      errorCodes: write.errorCodes,
+      errorParams: write.errorParams,
+      message: stopMessage || write.message,
+      validation: write.validation,
+    }
+  }
+
+  function publish() {
+    snapshot = buildSnapshot()
+    for (const fn of listeners) fn()
+  }
+
+  function setValue(key: string, value: EditorValue) {
+    if (stopped || engine.getState().stopped) return
+    values = { ...values, [key]: value }
+    stopMessage = ''
+    if (engine.getState().busy || isDirty()) engine.markDirty(key)
+    else engine.markClean()
+  }
+
+  async function save() {
+    const state = engine.getState()
+    if (stopped || state.busy || state.stopped || state.conflict || !isDirty()) return
+    const changed = sectionChanges(section, Object.fromEntries(
+      Object.entries(values).filter(([key, value]) => !sameSectionValue(section.values[key], value)),
+    ))
+    if (!Object.keys(changed).length) return
+    const submitted = section
+    await engine.runWrite<SectionResult>(
+      async signal => {
+        const { response, data } = await panelRequest<SectionResult>(submitted.saveUrl, {
+          method: 'PATCH',
+          signal,
+          body: { snapshot: submitted.snapshot, values: changed },
+        })
+        return { status: response.status, headers: response.headers, data }
+      },
+      {
+        notifySuccess: false,
+        verify: data => !!data.sectionState?.sections?.[submitted.key],
+        extractConflict: data => data.sectionState?.sections?.[submitted.key],
+        onSuccess: (data, staleEdit) => {
+          const latest = data.sectionState!.sections[submitted.key]!
+          section = latest
+          if (!staleEdit) values = { ...latest.values }
+          else {
+            const nextValues = { ...latest.values }
+            for (const key of Object.keys(values)) {
+              if (!sameSectionValue(submitted.values[key], values[key])) nextValues[key] = values[key]
+            }
+            values = nextValues
+          }
+          options.onSaved?.(latest, data)
+        },
+        onConflict: conflict => {
+          if (!conflict) {
+            stopped = true
+            stopMessage = options.stoppedMessage ?? 'Reopen the record to edit the latest version.'
+          }
+        },
+        onValidation: data => {
+          if (data.errorCodes?._form === 'invalid_snapshot') {
+            stopped = true
+            stopMessage = options.stoppedMessage ?? 'Reopen the record before saving.'
+          }
+        },
+        onDenied: () => {
+          stopped = true
+          stopMessage = options.stoppedMessage ?? 'Reopen the record to edit the latest version.'
+        },
+        onUnknown: () => {
+          stopped = true
+          stopMessage = options.stoppedMessage ?? 'Reopen the record to edit the latest version.'
+        },
+      },
+    )
+    publish()
+  }
+
+  function resolveConflict(keepDraft: boolean) {
+    const conflict = engine.getState().conflict
+    if (!conflict) return
+    section = conflict
+    if (!keepDraft) values = { ...conflict.values }
+    engine.resolveConflict(keepDraft && isDirty(), () => {
+      stopMessage = ''
+    })
+    publish()
+  }
+
+  function sync(next: SectionDescriptor) {
+    section = next
+    values = { ...next.values }
+    stopped = false
+    stopMessage = ''
+    engine.reset()
+    publish()
+  }
+
+  return {
+    getState: () => snapshot,
+    setValue,
+    save,
+    resolveConflict,
+    sync,
+    subscribe(fn: () => void) {
+      listeners.add(fn)
+      const off = engine.subscribe(publish)
+      return () => {
+        listeners.delete(fn)
+        off()
+      }
+    },
+  }
 }

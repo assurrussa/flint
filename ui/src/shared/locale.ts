@@ -5,8 +5,33 @@ import type { FailureDetails, Localized, ShellProps } from './contracts.ts'
 import { notifyServer, readNotification } from './feedback.ts'
 import { rejectionNotice, requestJSON } from './request.ts'
 
-export type Language = 'en' | 'ru'
+export type Language = string
 export type Parameters = Record<string, string | number>
+
+export interface LocaleSpec {
+  code: string
+  label: string
+  shortLabel?: string
+  dir?: 'ltr' | 'rtl'
+}
+
+export const defaultLocales: readonly LocaleSpec[] = [
+  { code: 'en', label: 'English', shortLabel: 'EN' },
+  { code: 'ru', label: 'Русский', shortLabel: 'RU' },
+]
+
+const localeTagPattern = /^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8}){0,3}$/
+
+export function normalizeLocaleTag(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined
+  const trimmed = value.trim()
+  if (!trimmed || trimmed.length > 32 || !localeTagPattern.test(trimmed)) return undefined
+  return trimmed
+}
+
+function localeKey(language: Language): string {
+  return language.trim().toLowerCase()
+}
 
 const russian: Record<string, string> = {
   'MCP keys': 'Ключи MCP',
@@ -913,6 +938,61 @@ const russian: Record<string, string> = {
   '{mode}. Switch to {next} mode': '{mode}. Переключить на режим «{next}»',
   'development build': 'версия разработки',
   'uncommitted changes': 'несохранённые в Git изменения',
+  'Recent records': 'Недавние записи',
+  'Role preview': 'Предпросмотр роли',
+  'Read only. Your account and roles do not change.': 'Только чтение. Ваша учётная запись и её роли не меняются.',
+  'Choose a role': 'Выберите роль',
+  'Open preview': 'Открыть предпросмотр',
+  'Loading…': 'Загрузка…',
+  'Role preview is unavailable.': 'Предпросмотр роли недоступен.',
+  'No matching roles.': 'Нет подходящих ролей.',
+  'Search roles': 'Поиск ролей',
+  'Heading': 'Заголовок',
+  'Normal text': 'Обычный текст',
+  'Block quote': 'Цитата',
+  'Words: {words} · Characters: {characters}': 'Слов: {words} · Символов: {characters}',
+  'Undo': 'Отменить',
+  'Redo': 'Повторить',
+  'Code block': 'Блок кода',
+  'Insert table': 'Вставить таблицу',
+  'Edit table': 'Изменить таблицу',
+  'Rows': 'Строки',
+  'Insert': 'Вставить',
+  'This table does not fit in the document. Use fewer rows or columns.': 'Таблица не помещается в документ. Уменьшите число строк или столбцов.',
+  'Add row': 'Добавить строку',
+  'Add column': 'Добавить столбец',
+  'Delete row': 'Удалить строку',
+  'Delete column': 'Удалить столбец',
+  'Delete table': 'Удалить таблицу',
+  'No images yet. If this record has Attachments, add an image there and return to the editor.': 'Изображений пока нет. Если у записи есть «Вложения», добавьте туда изображение и вернитесь к редактору.',
+  'Choose a supported language.': 'Выберите поддерживаемый язык.',
+}
+
+const catalogs = new Map<string, Record<string, string>>([
+  ['ru', { ...russian }],
+])
+
+export function registerMessages(locale: Language, messages: Record<string, string>) {
+  const tag = normalizeLocaleTag(locale)
+  if (!tag) throw new Error(`Invalid locale code: ${String(locale)}`)
+  const key = tag.toLowerCase()
+  const existing = catalogs.get(key)
+  if (existing) {
+    Object.assign(existing, messages)
+  } else {
+    catalogs.set(key, { ...messages })
+  }
+}
+
+function lookupCatalog(key: string, message: string): string | undefined {
+  const exact = catalogs.get(key)
+  if (exact && Object.hasOwn(exact, message)) return exact[message]
+  const dash = key.indexOf('-')
+  if (dash > 0) {
+    const base = catalogs.get(key.slice(0, dash))
+    if (base && Object.hasOwn(base, message)) return base[message]
+  }
+  return undefined
 }
 
 const errors: Record<string, [string, string]> = {
@@ -974,23 +1054,49 @@ function interpolate(message: string, parameters?: Parameters) {
 }
 
 export function translate(language: Language, message: string, parameters?: Parameters) {
-  return interpolate(language === 'ru' && Object.hasOwn(russian, message) ? russian[message]! : message, parameters)
+  const found = lookupCatalog(localeKey(language), message)
+  return interpolate(found ?? message, parameters)
 }
 
 export function localized(language: Language, fallback: string, choices?: Localized) {
-  return choices?.[language] || fallback
+  if (!choices) return fallback
+  const exact = choices[language]
+  if (exact) return exact
+  const dash = language.indexOf('-')
+  if (dash > 0) {
+    const base = choices[language.slice(0, dash)]
+    if (base) return base
+  }
+  return fallback
 }
 
 export function localizedError(language: Language, fallback = '', code?: string, parameters?: Parameters) {
   const message = code && Object.hasOwn(errors, code) ? errors[code] : undefined
   if (!message) return fallback
-  return interpolate(language === 'ru' ? message[1] : fallback || message[0], parameters)
+  const key = localeKey(language)
+  const custom = lookupCatalog(key, `error.${code}`) ?? (key !== 'en' && !key.startsWith('en-') ? lookupCatalog(key, message[0]) : undefined)
+  if (custom !== undefined) return interpolate(custom, parameters)
+  if (key === 'ru' || key.startsWith('ru-')) return interpolate(message[1], parameters)
+  return interpolate(fallback || message[0], parameters)
+}
+
+function pluralCategory(language: Language, count: number): Intl.LDMLPluralRule {
+  try {
+    return new Intl.PluralRules(language).select(count)
+  } catch {
+    return count === 1 ? 'one' : 'other'
+  }
 }
 
 export function recordCount(language: Language, count: number) {
-  if (language === 'en') return `${count} ${count === 1 ? 'record' : 'records'}`
-  const form = new Intl.PluralRules('ru').select(count)
-  return `${count} ${form === 'one' ? 'запись' : form === 'few' ? 'записи' : 'записей'}`
+  const key = localeKey(language)
+  const form = pluralCategory(language, count)
+  const custom = lookupCatalog(key, `recordCount.${form}`) ?? lookupCatalog(key, 'recordCount.other')
+  if (custom) return interpolate(custom, { count })
+  if (key === 'ru' || key.startsWith('ru-')) {
+    return `${count} ${form === 'one' ? 'запись' : form === 'few' ? 'записи' : 'записей'}`
+  }
+  return `${count} ${count === 1 ? 'record' : 'records'}`
 }
 
 interface LocaleState {
@@ -998,38 +1104,106 @@ interface LocaleState {
   revision: string
   saving: boolean
   error: string
+  locales: readonly LocaleSpec[]
 }
 
-let state: LocaleState = { language: 'en', revision: '0', saving: false, error: '' }
+let state: LocaleState = { language: 'en', revision: '0', saving: false, error: '', locales: defaultLocales }
 let feedbackMessages: ShellProps['feedbackMessages']
 let localeRouter: Pick<Router, 'reload'> | undefined
+let serverLocaleMessages = false
 const subscribers = new Set<() => void>()
+
+function validLocales(value: unknown): readonly LocaleSpec[] | undefined {
+  if (!Array.isArray(value) || value.length === 0) return undefined
+  const items: LocaleSpec[] = []
+  for (const raw of value) {
+    if (!raw || typeof raw !== 'object') continue
+    const entry = raw as Partial<LocaleSpec>
+    const code = normalizeLocaleTag(entry.code)
+    const label = typeof entry.label === 'string' ? entry.label.trim() : ''
+    if (!code || !label) continue
+    items.push({
+      code,
+      label,
+      ...(typeof entry.shortLabel === 'string' && entry.shortLabel.trim() ? { shortLabel: entry.shortLabel.trim() } : {}),
+      ...(entry.dir === 'ltr' || entry.dir === 'rtl' ? { dir: entry.dir } : {}),
+    })
+  }
+  return items.length > 0 ? items : undefined
+}
+
+function applyLocaleMessages(language: Language, messages: unknown) {
+  if (!messages || typeof messages !== 'object' || Array.isArray(messages)) return
+  serverLocaleMessages = true
+  const dict: Record<string, string> = {}
+  let count = 0
+  for (const [k, v] of Object.entries(messages as Record<string, unknown>)) {
+    if (typeof v === 'string') {
+      dict[k] = v
+      count++
+    }
+  }
+  if (count > 0) registerMessages(language, dict)
+}
 
 function publish(patch: Partial<LocaleState>) {
   state = { ...state, ...patch }
-  document.documentElement.lang = state.language
+  if (typeof document !== 'undefined' && document.documentElement) {
+    document.documentElement.lang = state.language
+    const hasDir = state.locales.some(item => item.dir === 'rtl' || item.dir === 'ltr')
+    if (hasDir) {
+      const current = state.locales.find(item => localeKey(item.code) === localeKey(state.language))
+      document.documentElement.dir = current?.dir ?? 'ltr'
+    }
+  }
   for (const subscriber of subscribers) subscriber()
 }
 
 function localePreference(language: unknown, revision: unknown): Pick<LocaleState, 'language' | 'revision'> | undefined {
-  if (language !== 'en' && language !== 'ru') return
+  const normalized = normalizeLocaleTag(language)
+  if (!normalized) return
   if (typeof revision !== 'string' || !/^\d+$/.test(revision)) return
-  return { language, revision }
+  return { language: normalized, revision }
 }
 
 function hasCatalog(messages: unknown): messages is NonNullable<ShellProps['feedbackMessages']> {
   return Boolean(messages && typeof messages === 'object' && !Array.isArray(messages))
 }
 
-function receive(locale: unknown, localeRevision: unknown, messages: ShellProps['feedbackMessages']) {
+function receive(
+  locale: unknown,
+  localeRevision: unknown,
+  messages: ShellProps['feedbackMessages'],
+  locales?: unknown,
+  localeMessages?: unknown,
+) {
+  const parsedLocales = validLocales(locales)
+  const localesChanged = Boolean(parsedLocales && JSON.stringify(parsedLocales) !== JSON.stringify(state.locales))
   const preference = localePreference(locale, localeRevision)
-  if (!preference) return
+  if (!preference) {
+    if (localesChanged && parsedLocales) publish({ locales: parsedLocales })
+    return
+  }
   const { language, revision } = preference
-  if (BigInt(revision) < BigInt(state.revision)) return
+  if (BigInt(revision) < BigInt(state.revision)) {
+    if (localesChanged && parsedLocales) publish({ locales: parsedLocales })
+    return
+  }
   // A partial response can still contain the previous catalog after Inertia merges its props.
-  if (language !== state.language && (!hasCatalog(messages) || messages === feedbackMessages)) return
+  if (language !== state.language && (!hasCatalog(messages) || messages === feedbackMessages)) {
+    if (localesChanged && parsedLocales) publish({ locales: parsedLocales })
+    return
+  }
   if (hasCatalog(messages)) feedbackMessages = messages
-  if (language !== state.language || revision !== state.revision) publish({ language, revision, error: '' })
+  applyLocaleMessages(language, localeMessages)
+  if (language !== state.language || revision !== state.revision || localesChanged) {
+    publish({
+      language,
+      revision,
+      error: '',
+      ...(parsedLocales ? { locales: parsedLocales } : {}),
+    })
+  }
 }
 
 function reloadCatalog(isActive: () => boolean) {
@@ -1037,6 +1211,7 @@ function reloadCatalog(isActive: () => boolean) {
     let started = false
     let fresh: ShellProps | undefined
     const only = ['locale', 'localeRevision', 'feedbackMessages']
+    if (serverLocaleMessages) only.push('localeMessages')
     // Account form labels and validation messages are localized on the server.
     if (globalThis.location?.pathname === panelURL('/auth/account')) only.push('accountSecurity')
     localeRouter?.reload({
@@ -1056,7 +1231,7 @@ function reloadCatalog(isActive: () => boolean) {
       onFinish: visit => {
         // onSuccess is skipped if the preserved editor errors are still present.
         if (fresh && isActive() && !visit.cancelled && !visit.interrupted) {
-          receive(fresh.locale, fresh.localeRevision, fresh.feedbackMessages)
+          receive(fresh.locale, fresh.localeRevision, fresh.feedbackMessages, fresh.locales, fresh.localeMessages)
         }
         resolve()
       },
@@ -1073,7 +1248,8 @@ export function feedbackMessage(key: string) {
 export const currentLocale = {
   initialize(router: Pick<Router, 'reload'>, props: ShellProps) {
     localeRouter = router
-    receive(props.locale ?? 'en', props.localeRevision ?? '0', props.feedbackMessages)
+    serverLocaleMessages = props.localeMessages !== undefined
+    receive(props.locale ?? 'en', props.localeRevision ?? '0', props.feedbackMessages, props.locales, props.localeMessages)
   },
   getState: () => state,
   subscribe(subscriber: () => void) {
@@ -1081,7 +1257,7 @@ export const currentLocale = {
     return () => { subscribers.delete(subscriber) }
   },
   receive(props: ShellProps) {
-    receive(props.locale ?? 'en', props.localeRevision ?? '0', props.feedbackMessages)
+    receive(props.locale ?? 'en', props.localeRevision ?? '0', props.feedbackMessages, props.locales, props.localeMessages)
   },
   async save(url: string, locale: Language) {
     if (state.saving || state.language === locale) return

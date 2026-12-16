@@ -1,3 +1,4 @@
+@layer flint.components {
 .flint-operations-link { position: relative; text-decoration: none; }
 .flint-operations-label { display: none; }
 @container flint-header (width > 60rem) {
@@ -36,4 +37,5 @@
 @media (max-width: 60rem) {
   .flint-operations > li { grid-template-columns: minmax(0, 1fr); gap: .75rem; }
   .flint-operations .flint-actions { align-items: center; flex-direction: row; flex-wrap: wrap; }
+}
 }
