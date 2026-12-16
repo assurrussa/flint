@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { field, signIn } from './support.js';
+import { field, isFormSubmission, signIn } from './support.js';
 
 const categoriesURL = '/admin/categories';
 const profileURL = '/admin/settings/profile';
@@ -282,7 +282,7 @@ test('language switching translates validation and preserves the stale draft rev
   await expect(page.getByText('Это поле обязательно.')).toBeVisible();
   await expect(field(page, 'Описание')).toHaveValue('Unsaved localized draft');
   await field(page, 'Название').fill('Office');
-  const conflict = page.waitForResponse(response => response.request().method() === 'PATCH');
+  const conflict = page.waitForResponse(response => isFormSubmission(response.request(), 'PATCH'));
   await page.getByRole('button', { name: 'Сохранить', exact: true }).click();
   const rejected = await conflict;
   expect(rejected.request().headers()).toMatchObject({ 'x-inertia': 'true', 'x-flint-form': '1' });

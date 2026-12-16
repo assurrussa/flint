@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { field, hostHeading, signIn } from './support.js';
+import { field, hostHeading, isFormSubmission, signIn } from './support.js';
 
 const categoriesURL = '/admin/categories';
 
@@ -220,7 +220,7 @@ test('keeps the string relation ID "none" distinct from clearing a choice', asyn
     await choice.selectOption({ label: 'No selection' });
     if (expected !== null) await choice.selectOption({ label });
     await expect(choice.locator('option:checked')).toHaveText(label);
-    const submitted = page.waitForRequest(req => req.method() === 'POST' && new URL(req.url()).pathname === categoriesURL);
+    const submitted = page.waitForRequest(req => isFormSubmission(req, 'POST') && new URL(req.url()).pathname === categoriesURL);
     await page.getByRole('button', { name: 'Save' }).click();
     expect((await submitted).postDataJSON().values.description).toBe(expected);
     await expect(field(page, 'Name')).toBeFocused();
@@ -245,7 +245,7 @@ test('creates, edits, and deletes with validation and revision recovery', async 
 
   await field(page, 'Description').fill('A description without a name');
   const failedSave = page.waitForResponse(res =>
-    res.request().method() === 'POST' && new URL(res.url()).pathname === categoriesURL
+    isFormSubmission(res.request(), 'POST') && new URL(res.url()).pathname === categoriesURL
   );
   const validationPage = page.waitForResponse(res =>
     res.request().method() === 'GET' && res.request().redirectedFrom()?.method() === 'POST' &&
@@ -293,7 +293,7 @@ test('creates, edits, and deletes with validation and revision recovery', async 
   await expect(page).toHaveURL(editURL + selection);
   const updates = [];
   page.on('request', request => {
-    if (request.method() === 'PATCH' && new URL(request.url()).pathname === editURL.replace(/\/edit$/, '')) {
+    if (isFormSubmission(request, 'PATCH') && new URL(request.url()).pathname === editURL.replace(/\/edit$/, '')) {
       updates.push(request.postDataJSON());
     }
   });
@@ -501,7 +501,7 @@ test('sorted pagination survives navigation, refresh and deletion on the final p
   await expect(field(page, 'Enabled')).not.toBeChecked();
   await field(page, 'Name').fill(name);
   const create = page.waitForRequest(request =>
-    request.method() === 'POST' && new URL(request.url()).pathname === categoriesURL
+    isFormSubmission(request, 'POST') && new URL(request.url()).pathname === categoriesURL
   );
   await page.getByRole('button', { name: 'Save' }).click();
   expect((await create).postDataJSON().values.enabled).toBe(false);
