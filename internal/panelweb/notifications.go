@@ -284,4 +284,5 @@ var russianNotices = map[string]string{
 	"This staff profile changed since you opened it.":        "Профиль сотрудника изменился с момента открытия.",
 	"Gallery saved.":                                         "Галерея сохранена.",
 	"This gallery changed since you opened it.":              "Галерея изменилась с момента открытия.",
+	"This profile changed since you opened it.":              "Профиль изменился с момента открытия.",
 }

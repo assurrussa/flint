@@ -6,7 +6,6 @@ import (
 )
 
 var (
-	fieldKeyPattern = regexp.MustCompile(`^[a-z][a-z0-9_]{0,63}$`)
 	targetIDPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`)
 )
 
@@ -75,10 +74,6 @@ func IsReservedField(key string) bool {
 		}
 	}
 	return false
-}
-
-func validFieldKey(key string) bool {
-	return fieldKeyPattern.MatchString(key)
 }
 
 func validTargetID(id string) bool {

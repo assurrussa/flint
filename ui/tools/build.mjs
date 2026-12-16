@@ -28,7 +28,7 @@ const pages = {
   'Flint/Settings/MCPKeys': { react: ['MCPKeysPage.tsx', 'MCPKeysPage'], vue: ['MCPKeysPage.vue', 'default'] },
   'Flint/MCP/Proposals': { react: ['MCPProposalsPage.tsx', 'MCPProposalsPage'], vue: ['MCPProposalsPage.vue', 'default'] },
   'Flint/Settings/Notifications': { react: ['NotificationPreferencesPage.tsx', 'NotificationPreferencesPage'], vue: ['NotificationPreferencesPage.vue', 'default'] },
-  'Flint/Settings/Profile': { react: ['Shell.tsx', 'ProfilePage'], vue: ['ProfilePage.vue', 'default'] },
+  'Flint/Settings/Profile': { react: ['ProfilePage.tsx', 'ProfilePage'], vue: ['ProfilePage.vue', 'default'] },
   'Flint/Settings/Security': { react: ['SecurityPage.tsx', 'SecurityPage'], vue: ['SecurityPage.vue', 'default'] },
   'Flint/StaffProfiles': { react: ['StaffProfilesPage.tsx', 'StaffProfilesPage'], vue: ['StaffProfilesPage.vue', 'default'] },
 }

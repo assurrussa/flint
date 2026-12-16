@@ -11,6 +11,15 @@ export {
   createGalleryEditor, type GalleryDraftItem, type GalleryEditorController, type GalleryEditorOptions, type GalleryEditorState,
 } from '../shared/galleryEditor.ts'
 export type { GalleryItem, GalleryState, GalleryUploadConfig, StagedGalleryUpload } from '../shared/contracts.ts'
+export { default as ProfileForm } from './ProfileForm.vue'
+export {
+  createProfileForm, diffProfileValues, formatProfileValue, groupProfileFields,
+  type ProfileFormController, type ProfileFormRequestFn, type ProfileFormState, type ResolvedProfileSection,
+} from '../shared/profileForm.ts'
+export type {
+  ProfileField, ProfileFieldKind, ProfileFormDescriptor, ProfileFormField, ProfileFormSection,
+  ProfileOption, ProfileSection, ProfileValue, ProfileValues,
+} from '../shared/contracts.ts'
 export { default as RecordActionButton } from './RecordActionButton.vue'
 export { default as BatchEditor } from './BatchEditor.vue'
 export {

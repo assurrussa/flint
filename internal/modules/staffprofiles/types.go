@@ -25,6 +25,12 @@ var ErrVersionConflict = errors.New("staff profile version conflict")
 // Field declares one editable/readable host staff profile field.
 type Field = profile.Field
 
+// Section groups staff profile fields under a localized heading and optional description.
+type Section = profile.Section
+
+// Values carries typed staff profile values with exact omit / null / false / "" / date semantics.
+type Values = profile.Values
+
 // FieldGrants specifies which declared fields the actor may read and edit for one target employee.
 type FieldGrants struct {
 	Readable []string
@@ -40,11 +46,11 @@ type ListQuery struct {
 
 // ListItem summarizes one visible employee in the delegated staff directory.
 type ListItem struct {
-	ID       string            `json:"id"`
-	Name     string            `json:"name"`
-	Subtitle string            `json:"subtitle,omitempty"`
-	Values   map[string]string `json:"values,omitempty"`
-	Editable bool              `json:"editable"`
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	Subtitle string `json:"subtitle,omitempty"`
+	Values   Values `json:"values,omitempty"`
+	Editable bool   `json:"editable"`
 }
 
 // ListPage is one paginated slice of employees visible to the current actor.
@@ -57,17 +63,17 @@ type ListPage struct {
 
 // Record holds the authorized values and CAS version of one target employee profile.
 type Record struct {
-	ID       string            `json:"id"`
-	Version  string            `json:"version"`
-	Name     string            `json:"name"`
-	Subtitle string            `json:"subtitle,omitempty"`
-	Values   map[string]string `json:"values"`
+	ID       string `json:"id"`
+	Version  string `json:"version"`
+	Name     string `json:"name"`
+	Subtitle string `json:"subtitle,omitempty"`
+	Values   Values `json:"values"`
 }
 
-// SaveInput carries the optimistic CAS version and submitted authorized field values.
+// SaveInput carries the optimistic CAS version and submitted authorized typed field values.
 type SaveInput struct {
 	ExpectedVersion string
-	Values          map[string]string
+	Values          Values
 }
 
 // SaveResult reports the resulting version and whether the host persisted a change.
@@ -96,6 +102,7 @@ type Options struct {
 	Hidden   bool
 	PageSize int
 	Fields   []Field
+	Sections []Section
 
 	// CanAccess optionally gates entry to the staff list page and sidebar item.
 	CanAccess func(ctx context.Context, actor panel.Principal) error
@@ -107,7 +114,7 @@ type Options struct {
 	// Load loads the current employee record for the explicitly granted readable fields.
 	Load func(ctx context.Context, actor panel.Principal, targetID string, allowedFields []string) (Record, error)
 	// Validate optionally validates and normalizes submitted values in place, returning field error messages.
-	Validate func(ctx context.Context, actor panel.Principal, targetID string, values map[string]string) (map[string]string, error)
+	Validate func(ctx context.Context, actor panel.Principal, targetID string, values Values) (map[string]string, error)
 	// Save persists only the submitted authorized keys using CAS against ExpectedVersion.
 	// Return ErrVersionConflict when the stored version no longer matches ExpectedVersion.
 	Save func(ctx context.Context, actor panel.Principal, targetID string, input SaveInput) (SaveResult, error)

@@ -183,18 +183,63 @@ export interface Profile {
   securityUrl?: string
 }
 
+export type ProfileFieldKind = 'text' | 'textarea' | 'select' | 'boolean' | 'date'
+
+export interface ProfileOption {
+  value: string
+  label: string
+  labels?: Localized
+}
+
+export interface ProfileField {
+  key: string
+  kind?: ProfileFieldKind
+  label: string
+  labels?: Localized
+  options?: ProfileOption[]
+  required?: boolean
+  placeholder?: string
+  placeholders?: Localized
+  help?: string
+  helps?: Localized
+  rows?: number
+}
+
+export interface ProfileSection {
+  key: string
+  title: string
+  titles?: Localized
+  description?: string
+  descriptions?: Localized
+  fields: ProfileField[]
+}
+
+export type ProfileValue = string | boolean | null
+export type ProfileValues = Record<string, ProfileValue>
+
+export interface ProfileFormField extends ProfileField {
+  value: ProfileValue
+  error?: string
+}
+
+export interface ProfileFormSection {
+  key: string
+  title: string
+  titles?: Localized
+  description?: string
+  descriptions?: Localized
+  fields: ProfileFormField[]
+}
+
+export interface ProfileFormDescriptor {
+  url: string
+  patchUrl?: string
+  fields: ProfileFormField[]
+  sections?: ProfileFormSection[]
+}
+
 export interface ProfilePageProps extends ShellProps {
-  profileForm?: {
-    url: string
-    fields: {
-      key: string
-      label: string
-      labels?: Localized
-      required?: boolean
-      value: string
-      error?: string
-    }[]
-  }
+  profileForm?: ProfileFormDescriptor
 }
 
 export type SettingsSection = 'interface' | 'appearance'
