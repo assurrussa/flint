@@ -82,7 +82,7 @@ func (h resourceHandler) authorizedProcessingFile(
 			return nil, "", resource.ErrNotFound
 		}
 		ctx := db.Writer(r)
-		if err := mediaCap.AuthorizeUploadRow(ctx, target.RecordID); err != nil {
+		if err := mediaCap.AuthorizeEditRow(ctx, target.RecordID); err != nil {
 			return nil, "", err
 		}
 		key, err := mediaCap.FileKey(ctx, target.RecordID, target.Field)

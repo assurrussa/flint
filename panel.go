@@ -47,7 +47,10 @@ func (h *panelHandler) register(router *routing.Router, _ *config.Config) {
 	panel = panel.Middleware(web.MiddlewareFunc(h.access))
 	panel.Inertia("/", h.registry.Root).Name(rootRouteName)
 	for _, route := range h.registry.Routes {
-		panel.Match([]string{route.Method}, route.Path, route.Handler).Name(route.Name)
+		endpoint := panel.Match([]string{route.Method}, route.Path, route.Handler).Name(route.Name)
+		if route.Precognition != nil {
+			endpoint.Precognitive()
+		}
 	}
 	if h.config.BasePath != "/" {
 		panel.Fallback(func(*web.Request) *web.Response { return web.Abort(http.StatusNotFound) })
@@ -200,6 +203,12 @@ func (h *panelHandler) runAuthorizedRoute(r *web.Request, route registeredRoute,
 	}
 	r = r.WithContext(context.WithValue(ctx, verifiedPanelRequest{}, accessIdentity{h.panel, principal}))
 	final := func(req *web.Request) *web.Response {
+		if req.IsAttemptingPrecognition() {
+			if !req.IsPrecognitive() || route.Precognition == nil {
+				return web.Abort(http.StatusMethodNotAllowed)
+			}
+			return route.Precognition(req)
+		}
 		if panelweb.IsFileRoute(route.Route) || panelweb.IsAPIRoute(route.Route) || isPanelMutation(req) ||
 			(h.isAccessRoute(route) && req.Method == http.MethodPost) {
 			return next(req)

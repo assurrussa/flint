@@ -162,7 +162,8 @@ function Editor(props: FormProps & { nested?: NestedEditor }) {
               {section.groups.map((group, n) => <FieldGroup key={n} group={group}>
                 <div className="flint-section-fields" data-columns={group.columns}>
                   {group.fields.map(field => (
-                    <div key={field.key} hidden={field.concealed} className="flint-form-control">
+                    <div key={field.key} hidden={field.concealed} className="flint-form-control"
+                         onBlur={field.precognitive ? () => void editor.validateField(field.key) : undefined}>
                       {field.repeater ? <Repeater prefix={prefix} view={editableRows(field.repeater, language, state, editor)}>
                         {(cell, uid) => <EditorField prefix={prefix + field.key + '-' + uid + '-'} previewAside={false}
                           {...cell} readOnlyFile={false} onChange={value => editor.setRow(field.repeater!, uid, cell.field.key, value)}
