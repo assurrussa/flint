@@ -17,6 +17,8 @@ import (
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/model"
 	"go.laravel.com/storage"
+	"go.laravel.com/web"
+	"go.laravel.com/webtest"
 
 	"github.com/assurrussa/flint/internal/accesscheck"
 	"github.com/assurrussa/flint/internal/galleryreceipt"
@@ -284,6 +286,99 @@ func TestGalleryTrackedUploadRequiresSharedWriter(t *testing.T) {
 	})
 	if !errors.Is(err, resource.ErrForbidden) {
 		t.Fatalf("accepted tracked original on a different pool: %v", err)
+	}
+}
+
+func TestGalleryMultipartRequiresCompleteSetBeforeStoringBytes(t *testing.T) {
+	conn, err := db.Open(db.Config{URL: "sqlite:" + filepath.Join(t.TempDir(), "business.sqlite")}, sqlite.Driver)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+	ctx, gal, disk := setupGalleryTestStore(t, conn, true)
+	fileCount := func() int {
+		total := 0
+		for _, err := range disk.Files(ctx, "product-photos") {
+			if err != nil {
+				t.Fatal(err)
+			}
+			total++
+		}
+		return total
+	}
+	before := fileCount()
+	client := webtest.New(t, &web.Kernel{Handler: func(r *web.Request) *web.Response {
+		var form struct {
+			File *web.Upload `json:"file"`
+		}
+		if err := r.BindInto(&form); err != nil {
+			return web.Fail(err)
+		}
+		for _, restriction := range []galleryRestrictions{{hideRow: true}, {partial: true}} {
+			limited := context.WithValue(ctx, galleryScopeKey{}, restriction)
+			staged, err := gal.StageGalleryFile(limited, "1", "gallery", form.File)
+			if !errors.Is(err, resource.ErrForbidden) || staged.Receipt != "" {
+				t.Errorf("staged upload for a partial gallery: %v", err)
+			}
+		}
+		if fileCount() != before {
+			t.Error("denied uploads wrote private files")
+		}
+		staged, err := gal.StageGalleryFile(ctx, "1", "gallery", form.File)
+		if err != nil || staged.Receipt == "" {
+			t.Errorf("staging in a complete gallery: %v", err)
+		}
+		return web.Text("ok")
+	}})
+	client.Upload("/", nil, webtest.File{
+		Field: "file", Name: "new.png", Content: []byte("\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01"),
+	}).AssertOK()
+	if fileCount() != before+1 {
+		t.Fatal("expected exactly one staged file")
+	}
+}
+
+type galleryUploadProbe struct {
+	resource.ResumableUpload
+	resolved int
+}
+
+func (p *galleryUploadProbe) Resolve(context.Context, resource.UploadTarget, string) (resource.CompletedUpload, error) {
+	p.resolved++
+	return resource.CompletedUpload{}, resource.ErrUploadPending
+}
+
+func TestGalleryTUSRechecksVisibilityBeforeAdmissionAndResolution(t *testing.T) {
+	provider := &galleryUploadProbe{}
+	ctx, gal, _ := setupGalleryTestStore(t, nil, true, provider)
+	if err := gal.AuthorizeGalleryTUS(ctx, "1", "gallery"); err != nil {
+		t.Fatal(err)
+	}
+	deny := func(limited context.Context) {
+		t.Helper()
+		if err := gal.AuthorizeGalleryTUS(limited, "1", "gallery"); !errors.Is(err, resource.ErrForbidden) {
+			t.Errorf("partial gallery admitted TUS upload: %v", err)
+		}
+		if _, err := gal.StageGalleryTUS(limited, "1", "gallery", "pending"); !errors.Is(err, resource.ErrForbidden) {
+			t.Errorf("partial gallery accepted TUS receipt: %v", err)
+		}
+	}
+	deny(context.WithValue(ctx, galleryScopeKey{}, galleryRestrictions{hideRow: true}))
+	deny(context.WithValue(ctx, galleryScopeKey{}, galleryRestrictions{partial: true}))
+	rollback := errors.New("rollback invalid key")
+	err := db.Transaction(ctx, func(tx context.Context) error {
+		if _, err := db.Exec(tx, "UPDATE gallery_photos SET file_key = '' WHERE id = 10"); err != nil {
+			return err
+		}
+		deny(tx)
+		return rollback
+	})
+	if !errors.Is(err, rollback) || provider.resolved != 0 {
+		t.Fatalf("expected rollback and no provider calls, got %v and %d", err, provider.resolved)
+	}
+	_, err = gal.StageGalleryTUS(ctx, "1", "gallery", "pending")
+	if !errors.Is(err, resource.ErrUploadPending) || provider.resolved != 1 {
+		t.Fatalf("authorized resolution after rollback: %v, calls %d", err, provider.resolved)
 	}
 }
 
