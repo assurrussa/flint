@@ -292,7 +292,7 @@ func newPanel(cfg Config, modules []Module) *Panel {
 				initErrs = append(initErrs, errors.New("flint: duplicate NotificationPreferences module"))
 			} else {
 				resolved.notifications = notifprefs.New(feature.cfg.Config)
-				cloned = resolved.notifications.Module(resolved.BasePath)
+				cloned = resolved.notifications.Bind(cloned, resolved.BasePath)
 			}
 		}
 		owned = append(owned, cloned)
@@ -377,10 +377,7 @@ func (p *Panel) Register(registrar *laravel.Registrar) error {
 		}
 	}
 	handler.config.adminSecurity.RegisterMailViews(registrar)
-	registrar.Services(p)
-	if handler.operations.inbox != nil {
-		registrar.Services(handler.operations.inbox)
-	}
+	p.registerServices(registrar, handler.operations)
 	registrar.Views("flint", panelViews)
 	registrar.Assets("flint", bundle.Files)
 	registrar.Migrations(bindMigrationPrefix(handler.registry.Migrations, prefix)...)

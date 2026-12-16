@@ -7,7 +7,6 @@ import (
 	"slices"
 
 	"go.laravel.com/auth"
-	"go.laravel.com/config"
 	"go.laravel.com/db"
 
 	"github.com/assurrussa/flint/internal/accesscheck"
@@ -60,7 +59,7 @@ func (p *Service) managementContext(ctx context.Context) (context.Context, Princ
 	if err != nil {
 		return nil, Principal{}, nil, err
 	}
-	if p.App != config.From(ctx) {
+	if !p.registered(ctx) {
 		return nil, Principal{}, nil, panel.ErrPanelNotRegistered
 	}
 	ctx = panelstore.WithPrefix(ctx, p.Prefix)

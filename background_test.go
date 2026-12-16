@@ -354,3 +354,34 @@ func TestBackgroundLiveProgress(t *testing.T) {
 		}
 	}
 }
+
+func TestBackgroundModuleHooks(t *testing.T) {
+	cfg := panelConfig()
+	cfg.ClientFS = nil
+	mod := flint.BackgroundOperations(flint.OperationsConfig{Connection: "database"})
+	t.Run("missing package", func(t *testing.T) {
+		broken := mod
+		broken.Package = nil
+		assertStartupError(t, flint.New(cfg, broken), "invalid background operations package")
+	})
+	t.Run("share", func(t *testing.T) {
+		called := false
+		mod.Share = func(_ *web.Request, state *flint.PanelState) error {
+			called = true
+			if state.Props["operationCenter"] == nil {
+				return errors.New("operation center missing")
+			}
+			return nil
+		}
+		opts := appearanceAppOptions(t, flint.New(cfg, flint.Dashboard(), mod), "share_")
+		opts.Configure = func(c *config.Config, _ *config.Env) {
+			c.Filesystems.Disks["local"] = config.LocalDisk{Root: t.TempDir()}
+		}
+		client := laraveltest.New(t, opts)
+		client.Command("migrate --force").AssertSuccessful()
+		client.Get("/admin").AssertOK()
+		if !called {
+			t.Fatal("host share callback was skipped")
+		}
+	})
+}

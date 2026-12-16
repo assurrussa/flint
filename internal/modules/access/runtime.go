@@ -126,6 +126,8 @@ func ResourcePermission(key string, operation resource.Operation) string {
 
 // State belongs to exactly one installation and is never copied after publication.
 type State struct {
+	// Current checks the registration again after admission, including after host middleware.
+	Current                       func() bool
 	mu                            sync.Mutex
 	access                        atomic.Pointer[Runtime]
 	permissions, ownerPermissions map[string]bool
@@ -191,11 +193,15 @@ func (p *Service) startAccess(ctx context.Context) (*Runtime, error) {
 	return &Runtime{source: source, cache: cache, lifetime: ctx.Done()}, nil
 }
 
+func (p *Service) registered(ctx context.Context) bool {
+	return p.State != nil && p.App == config.From(ctx) && (p.State.Current == nil || p.State.Current())
+}
+
 // StartAccess starts the local snapshot and subscription using the application's
 // context. Pass a context canceled at shutdown and call StopAccess before app.Close.
 func (p *Service) StartAccess(ctx context.Context) error {
 	ops := p.State
-	if ops == nil || p.App != config.From(ctx) {
+	if !p.registered(ctx) {
 		return panel.ErrPanelNotRegistered
 	}
 	if p.Config == nil {
