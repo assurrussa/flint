@@ -17,6 +17,7 @@ import (
 )
 
 const (
+	demoQuantityKey    = "quantity"
 	demoOrdersKey      = "demo-orders"
 	fulfillmentKey     = "fulfillment"
 	shippingAddressKey = "address"
@@ -154,7 +155,7 @@ func demoOrderItems(editable bool) flint.Group[models.DemoOrder] {
 	return flint.Repeater[models.DemoOrder, models.DemoOrderItem](orderItemsKey, "Order items").
 		Labels(map[string]string{"ru": "Позиции заказа"}).
 		Fields(
-			fields.Integer("quantity", "Quantity", fields.Editable(), fields.Initial(int64(1)), fields.Required(),
+			fields.Integer(demoQuantityKey, "Quantity", fields.Editable(), fields.Initial(int64(1)), fields.Required(),
 				fields.Labels(map[string]string{"ru": "Количество"})),
 			fields.Integer(demoPriceKey, "Unit price", fields.Currency(demoCurrency), fields.Labels(map[string]string{"ru": demoPriceRU})),
 			fields.Integer("amount", "Amount", fields.Currency(demoCurrency), fields.Labels(map[string]string{"ru": "Сумма"})),
@@ -165,7 +166,7 @@ func demoOrderItems(editable bool) flint.Group[models.DemoOrder] {
 		Reactive(
 			flint.DependentRelation(demoProductKey, []string{"parent.seller"}, productsForSeller),
 			flint.Computed(demoPriceKey, []string{demoProductKey}, demoItemPrice).Persist().Confirm(),
-			flint.Computed("amount", []string{"quantity", demoPriceKey}, demoItemAmount).Persist(),
+			flint.Computed("amount", []string{demoQuantityKey, demoPriceKey}, demoItemAmount).Persist(),
 		).
 		MinItems(1).MaxItems(100).Reorderable("position").Revision(starterRevisionColumn).
 		Authorize(func(ctx context.Context, op resource.Operation, _ models.DemoOrder, line *models.DemoOrderItem) error {
@@ -208,7 +209,7 @@ func demoItemPrice(ctx context.Context, d flint.Draft[models.DemoOrderItem]) (in
 
 func demoItemAmount(_ context.Context, d flint.Draft[models.DemoOrderItem]) (int64, error) {
 	if d.Current.Quantity < 1 || d.Current.Quantity > maxDemoQuantity {
-		return 0, &resource.ValidationError{Fields: map[string]string{"quantity": "Quantity must be between 1 and 10,000."}}
+		return 0, &resource.ValidationError{Fields: map[string]string{demoQuantityKey: "Quantity must be between 1 and 10,000."}}
 	}
 	if d.Current.Price < 0 || d.Current.Price > models.MaxDemoPrice {
 		return 0, &resource.ValidationError{Fields: map[string]string{demoProductKey: "Select an available option."}}
