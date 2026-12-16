@@ -268,6 +268,8 @@ interface AuditEntry extends EventSummary {
 }
 
 export interface AuditLog {
+  database?: string
+  databases?: { key: string; label: string }[]
   url: string
   filters?: Record<string, string>
   entries: AuditEntry[]
@@ -293,6 +295,8 @@ export function auditFilterError(query: Record<string, string>) {
 export function auditQuery(form: HTMLFormElement) {
   const data = new FormData(form)
   const query: Record<string, string> = {}
+  const database = data.get('database')
+  if (typeof database === 'string' && database) query.database = database
   for (const [key] of auditFilters) {
     const value = String(data.get(key) ?? '').trim()
     if (value) query[key] = value
