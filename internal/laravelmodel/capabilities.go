@@ -41,6 +41,8 @@ type Importable interface {
 // Auditable is implemented by compiled resources that expose change history and view logging.
 type Auditable interface {
 	HasHistory() bool
+	HasExternalHistory() bool
+	ExternalHistorySource() HistorySource
 	TracksViews() bool
 	LogView(ctx context.Context, id string) error
 	HistoryAccess(ctx context.Context, id string) (HistoryAccess, error)

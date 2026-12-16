@@ -149,6 +149,38 @@ Record denials explicitly outside a rolled-back transaction. Use
 to read captured changes. The [cross-application test](../history_test.go)
 shows both directions.
 
+## External history source
+
+When a resource's audit trail already lives in an external service, an archive,
+or a separate database (`Options.Connection != nil`), attach a read-only
+`flint.HistorySource` without configuring `Config.Journal`:
+
+```go
+options.History = flint.History[Invoice]().
+    Fields("status", "amount").
+    Mask("tax_id").
+    AuthorizeView(canReadInvoiceHistory).
+    ExternalSource(invoiceHistorySource)
+```
+
+- **Read-only by default**: Flint never writes panel mutations to an external
+  source and rejects `TrackViews()` and `TrackActions()`. `AuthorizeView` is
+  mandatory.
+- **Strict allowlist, masking, scope and bounds**: Flint strips every field key
+  not listed in `Fields(...)`, redacts both resource-level and event-level
+  `Masked` keys, drops events whose `Scope` does not match the current record
+  scope, caps pages at 50 events, caps snapshots at 64 KiB per event, and
+  validates opaque UTF-8 string cursors (max 256 bytes).
+- **Optional comparison and restore**: implement `flint.HistoryVersionFinder`
+  to enable version comparison (`CompareURL` is omitted otherwise). Combining
+  `AllowRestore()` with `ExternalSource` requires `HistoryVersionFinder`,
+  `AuthorizeRestore`, a `RevisionColumn`, and `ExternalHistoryEntry.CompleteSnapshot == true`;
+  partial or delta events (`CompleteSnapshot == false`) are always rejected on
+  preview and restore.
+- **Multi-DB compatibility**: unlike built-in `laravel-go-audit` history,
+  `ExternalSource` works on resources declaring `Options.Connection != nil`
+  without crossing database transaction boundaries.
+
 ## Read, compare and restore
 
 The browser loads the history tab on demand. Go callers can use

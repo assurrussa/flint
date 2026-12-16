@@ -15,6 +15,15 @@ import (
 // HistoryOptions controls the projection and policies of one resource.
 type HistoryOptions[T any] = laravelmodel.HistoryOptions[T]
 
+// External history contracts allow reading record history from a host-owned store.
+type (
+	HistoryQuery         = laravelmodel.HistoryQuery
+	ExternalHistoryEntry = laravelmodel.ExternalHistoryEntry
+	ExternalHistoryPage  = laravelmodel.ExternalHistoryPage
+	HistorySource        = laravelmodel.HistorySource
+	HistoryVersionFinder = laravelmodel.HistoryVersionFinder
+)
+
 // History opts into event metadata. Fields explicitly enables value snapshots.
 func History[T any]() *HistoryOptions[T] { return laravelmodel.History[T]() }
 
@@ -52,7 +61,7 @@ func (p *Panel) historyView(ctx context.Context, key, id string, write bool) (co
 		return nil, history.View{}, err
 	}
 	aud, ok := model.(laravelmodel.Auditable)
-	if p.config.Journal == nil || !ok || !aud.HasHistory() {
+	if !ok || !aud.HasHistory() || (!aud.HasExternalHistory() && p.config.Journal == nil) {
 		return nil, history.View{}, ErrOperationUnavailable
 	}
 	view, err := history.Open(ctx, model, id, panelweb.ContextLocale(ctx))
@@ -66,6 +75,16 @@ func (p *Panel) ReadRecordHistory(ctx context.Context, key, id string, cursor in
 		return HistoryPage{}, err
 	}
 	return view.List(ctx, cursor)
+}
+
+// ReadRecordHistoryCursor lists changes using an opaque cursor string (supported by both
+// built-in journals and external HistorySource adapters). Start with an empty string.
+func (p *Panel) ReadRecordHistoryCursor(ctx context.Context, key, id, cursor string) (HistoryPage, error) {
+	ctx, view, err := p.historyView(ctx, key, id, false)
+	if err != nil {
+		return HistoryPage{}, err
+	}
+	return view.ListCursor(ctx, cursor)
 }
 
 // CompareRecordVersions compares two event IDs in the active lifetime of a record.

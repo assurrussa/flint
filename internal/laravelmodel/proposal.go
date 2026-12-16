@@ -78,7 +78,7 @@ func CompileProposals(source Compiled, spec ReadSpec, resources map[string]Compi
 }
 
 func (s *store[T]) compileProposals(spec ReadSpec, resources map[string]Compiled, specs []ReadSpec) (ProposalPlan, error) {
-	if spec.Key != s.descriptor.Key || !s.descriptor.Versioned || !s.HasHistory() || s.HasReactiveForm() {
+	if spec.Key != s.descriptor.Key || !s.descriptor.Versioned || !s.HasJournalHistory() || s.HasReactiveForm() {
 		return nil, errors.New("proposals require revisions and history without reactive fields or repeaters")
 	}
 	if spec.ProposeCreate != nil {
