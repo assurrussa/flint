@@ -162,7 +162,8 @@ func (reg *Registry) ResolveNavigation(r *web.Request, state *panelweb.PanelStat
 		state.Destination = panelweb.HomeDestination
 		state.ActiveURL = panelweb.URL(panelweb.BasePath(r.Context()), "/")
 		destination := reg.NavRoutes[panelweb.AppearancePath].Destination
-		if appearance, ok := byID[destination]; ok && appearance.URL == panelweb.URL(panelweb.BasePath(r.Context()), panelweb.AppearancePath) {
+		appearanceURL := panelweb.URL(panelweb.BasePath(r.Context()), panelweb.AppearancePath)
+		if appearance, ok := byID[destination]; ok && appearance.URL == appearanceURL {
 			state.Props["appearanceSettingsUrl"] = appearance.URL
 		}
 
@@ -187,7 +188,9 @@ func (reg *Registry) ResolveNavigation(r *web.Request, state *panelweb.PanelStat
 	}
 }
 
-func (reg *Registry) accountAncestry(r *web.Request, byID map[string]panelweb.NavigationItem) ([]panelweb.NavigationItem, string) {
+func (reg *Registry) accountAncestry(
+	r *web.Request, byID map[string]panelweb.NavigationItem,
+) ([]panelweb.NavigationItem, string) {
 	trail, active := reg.ancestry(panelweb.SettingsID, byID)
 	if len(trail) > 0 {
 		last := &trail[len(trail)-1]
@@ -195,9 +198,13 @@ func (reg *Registry) accountAncestry(r *web.Request, byID map[string]panelweb.Na
 			last.URL = destination.URL
 		}
 	}
-	section := panelweb.NavigationItem{ID: "flint.settings.security", Title: "Security", Titles: map[string]string{"ru": "Безопасность"}}
+	section := panelweb.NavigationItem{
+		ID: "flint.settings.security", Title: "Security", Titles: map[string]string{"ru": "Безопасность"},
+	}
 	if r.URL.Query().Get("section") == "account" {
-		section = panelweb.NavigationItem{ID: "flint.settings.account", Title: "Account", Titles: map[string]string{"ru": "Учётная запись"}}
+		section = panelweb.NavigationItem{
+			ID: "flint.settings.account", Title: "Account", Titles: map[string]string{"ru": "Учётная запись"},
+		}
 	}
 	return append(trail, section), active
 }
@@ -247,7 +254,9 @@ func destinationURL(r *web.Request, path string) string {
 	return panelweb.URL(panelweb.BasePath(r.Context()), path)
 }
 
-func (reg *Registry) ancestry(current string, destinations map[string]panelweb.NavigationItem) ([]panelweb.NavigationItem, string) {
+func (reg *Registry) ancestry(
+	current string, destinations map[string]panelweb.NavigationItem,
+) ([]panelweb.NavigationItem, string) {
 	var trail []panelweb.NavigationItem
 	var active string
 	for id := current; id != ""; id = reg.NavByID[id].Parent {
