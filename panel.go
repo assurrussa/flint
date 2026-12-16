@@ -19,6 +19,7 @@ import (
 	"github.com/assurrussa/flint/internal/appearance"
 	"github.com/assurrussa/flint/internal/exporting"
 	"github.com/assurrussa/flint/internal/featuregate"
+	"github.com/assurrussa/flint/internal/panelstore"
 	"github.com/assurrussa/flint/internal/panelweb"
 	"github.com/assurrussa/flint/resource"
 )
@@ -198,8 +199,8 @@ func checkRouteFeatureAndAccess(r *web.Request, route registeredRoute) error {
 func (h *panelHandler) runAuthorizedRoute(r *web.Request, route registeredRoute, next web.Next) *web.Response {
 	principal, _ := PrincipalFrom(r)
 	ctx := h.panel.withJournal(r.Context(), principal, true)
-	if cfg := h.operations.background; cfg != nil && cfg.Scope != nil && accesscheck.AllowsMutation(ctx) {
-		partition, scopeErr := cfg.Scope.Current(operationWriter(ctx), principal)
+	if cfg := h.operations.background; cfg != nil && cfg.Scope() != nil && accesscheck.AllowsMutation(ctx) {
+		partition, scopeErr := cfg.Scope().Current(panelstore.OperationWriter(ctx), principal)
 		if scopeErr != nil {
 			partition = ""
 		}
@@ -399,7 +400,7 @@ func (h *panelHandler) renderPage(r *web.Request, next web.Next, authorized bool
 	if state.HasModule(panelweb.SettingsID) {
 		r = panelweb.WithSettings(r, panelweb.StateData(state).Settings)
 	}
-	if state.Props[operationCenterProp] != nil {
+	if state.Props[panelweb.OperationCenterProp] != nil {
 		r = panelweb.WithOperations(r)
 	}
 	r = panelweb.WithNavigationBack(r, panelweb.StateData(state).Back)
@@ -470,7 +471,7 @@ func (h *panelHandler) shareModules(r *web.Request, state *PanelState) error {
 		}
 		if len(h.registry.searchProviders) > 0 && h.registry.modules["flint.search"] && !h.registry.modules["flint.record-navigation"] {
 			state.Props["recordNavigation"] = map[string]any{
-				opURL:          panelweb.URL(panelweb.BasePath(r), searchProvidersPath),
+				searchURLKey:   panelweb.URL(panelweb.BasePath(r), searchProvidersPath),
 				"resources":    []string{},
 				"badgeSeconds": 0,
 			}

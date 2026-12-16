@@ -1,4 +1,4 @@
-package flint
+package operations
 
 import (
 	"errors"
@@ -12,67 +12,62 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint/internal/exporting"
+	"github.com/assurrussa/flint/internal/importing"
 	"github.com/assurrussa/flint/internal/laravelmodel"
 	admincrud "github.com/assurrussa/flint/internal/modules/crud"
+	"github.com/assurrussa/flint/internal/panel"
+	"github.com/assurrussa/flint/internal/panelstore"
 	"github.com/assurrussa/flint/internal/panelweb"
+	"github.com/assurrussa/flint/internal/rbac"
 	"github.com/assurrussa/flint/resource"
 )
 
 const (
-	operationDetail     = operationsPath + "/{id}"
-	commandHeader       = "Idempotency-Key"
-	operationCenterProp = "operationCenter"
+	operationDetail = operationsPath + "/{id}"
+	commandHeader   = "Idempotency-Key"
 )
 
-func compileBackgroundBefore(raw any) error {
-	ctx, ok := raw.(*compileContext)
+func Bind(m panelweb.Module, host Host, resources map[string]laravelmodel.Compiled) (panelweb.Module, *Service, error) {
+	pkg, ok := m.Package.(Package)
 	if !ok {
-		return errors.New("flint: invalid background compile context")
+		return m, nil, nil
 	}
-	return ctx.panel.installBackgroundModule(ctx)
-}
-
-func (p *Panel) installBackgroundModule(ctx *compileContext) error {
-	m := ctx.module
-	pkg, ok := m.Package.(operationPackage)
-	if !ok {
-		return nil
+	if _, conflict := resources["operations"]; conflict {
+		return m, nil, errors.New("flint: background operations reserve /operations")
 	}
-	ops := ctx.operations
-	if _, conflict := ops.resources["operations"]; conflict {
-		return errors.New("flint: background operations reserve /operations")
+	if !host.HasAuthPolicy() {
+		return m, nil, errors.New("flint: background operations require Config.Authorize or Access")
 	}
-	if p.config.Authorize == nil && p.config.access == nil {
-		return errors.New("flint: background operations require Config.Authorize or Access")
-	}
-	cfg := pkg.cfg
-	ops.background = &cfg
+	p := &Service{cfg: pkg.cfg, host: host, resources: resources}
+	pkg.service = p
+	m.Package = pkg
 	m = panelweb.CloneModule(m)
 	m.Share = p.shareOperations
-	m.Slots = append(m.Slots, Slot{ID: operationModule, Position: SlotHeader, Order: 5})
+	m.Slots = append(m.Slots, panelweb.Slot{ID: ModuleID, Position: panelweb.SlotHeader, Order: 5})
 	m.Routes = append(m.Routes, p.operationRoutes()...)
-	for _, key := range slices.Sorted(maps.Keys(ops.resources)) {
-		model := ops.resources[key]
+	for _, key := range slices.Sorted(maps.Keys(resources)) {
+		model := resources[key]
 		if exp, ok := model.(laravelmodel.Exportable); ok && exp.CanQueueExport() {
-			m.Routes = append(m.Routes, Route{Method: http.MethodPost, Path: "/" + key + "/export/queue", Handler: p.exportCommand(key)})
+			m.Routes = append(m.Routes, panelweb.Route{
+				Method: http.MethodPost, Path: "/" + key + "/export/queue", Handler: p.exportCommand(key),
+			})
 		}
 		if imp, ok := model.(laravelmodel.Importable); ok && imp.CanQueueImport() {
 			limit := imp.ImportMaxBytes()
 			m.Routes = append(m.Routes, panelweb.UploadRoute("/"+key+"/import/preview/queue", p.previewCommand(key, limit), limit))
 		}
 	}
-	ctx.modules[ctx.index] = m
-	return nil
+	return m, p, nil
 }
 
-func (p *Panel) operationRoutes() []Route {
-	return []Route{
-		(Route{
+func (p *Service) operationRoutes() []panelweb.Route {
+	return []panelweb.Route{
+		(panelweb.Route{
 			Method: http.MethodGet, Path: operationsPath, Page: operationsPage, Handler: p.operationsIndex,
 			Authorize: func(r *web.Request) error { _, err := p.operationOwner(r.Context()); return err },
 		}).
-			WithNavigation(Navigation{
-				ID:    operationModule,
+			WithNavigation(panelweb.Navigation{
+				ID:    ModuleID,
 				Title: "My operations", Titles: map[string]string{"ru": "Мои операции"}, Hidden: true,
 			}),
 		panelweb.FileRoute(operationDetail, p.singleOperation, false),
@@ -86,19 +81,19 @@ func (p *Panel) operationRoutes() []Route {
 	}
 }
 
-func (p *Panel) shareOperations(r *web.Request, state *PanelState) error {
+func (p *Service) shareOperations(r *web.Request, state *panelweb.PanelState) error {
 	owner, err := p.operationOwner(r.Context())
-	if unavailableOwner(err) || err != nil && p.operations.Load().background.Scope != nil {
+	if panelweb.UnavailableOwner(err) || err != nil && p.cfg.Scope != nil {
 		return nil
 	}
 	if err != nil {
 		return err
 	}
-	active, unread, err := operationCounts(operationWriter(r.Context()), owner)
+	active, unread, err := operationCounts(panelstore.OperationWriter(r.Context()), owner)
 	if err != nil {
 		return err
 	}
-	state.Props[operationCenterProp] = inertia.Props{opURL: p.URL(operationsPath), "active": active, "unread": unread}
+	state.Props[panelweb.OperationCenterProp] = inertia.Props{opURL: p.host.URL(operationsPath), "active": active, "unread": unread}
 	return nil
 }
 
@@ -115,13 +110,13 @@ type operationView struct {
 	ReportURL   string            `json:"reportUrl,omitempty"`
 }
 
-func (p *Panel) operationView(op Operation) operationView {
-	base := p.URL(operationsPath + "/" + op.ID)
+func (p *Service) operationView(op Operation) operationView {
+	base := p.host.URL(operationsPath + "/" + op.ID)
 	v := operationView{Operation: op, ReadURL: base + "/read"}
 	if dismissibleOperation(op.Status) {
 		v.DismissURL = base + "/dismiss"
 	}
-	model := p.operations.Load().resources[op.Resource]
+	model := p.resources[op.Resource]
 	if model == nil {
 		return v
 	}
@@ -154,7 +149,7 @@ func (p *Panel) operationView(op Operation) operationView {
 	return v
 }
 
-func (p *Panel) operationsIndex(r *web.Request) *web.Response {
+func (p *Service) operationsIndex(r *web.Request) *web.Response {
 	page, err := p.ListOperations(r.Context(), OperationQuery{After: r.URL.Query().Get("after")})
 	if err != nil {
 		return operationError(err)
@@ -163,7 +158,7 @@ func (p *Panel) operationsIndex(r *web.Request) *web.Response {
 	for i, op := range page.Items {
 		items[i] = p.operationView(op)
 	}
-	url := p.URL(operationsPath)
+	url := p.host.URL(operationsPath)
 	data := inertia.Props{"items": items, opURL: url, "active": page.Active, "unread": page.Unread}
 	if page.Next != "" {
 		data["next"] = url + "?list=1&after=" + page.Next
@@ -174,7 +169,7 @@ func (p *Panel) operationsIndex(r *web.Request) *web.Response {
 	return inertia.Render(operationsPage, inertia.Props{"operations": data})
 }
 
-func (p *Panel) singleOperation(r *web.Request) *web.Response {
+func (p *Service) singleOperation(r *web.Request) *web.Response {
 	op, err := p.ReadOperation(r.Context(), r.PathValue("id"))
 	if err != nil {
 		return operationError(err)
@@ -182,21 +177,21 @@ func (p *Panel) singleOperation(r *web.Request) *web.Response {
 	return operationJSON(p.operationView(op))
 }
 
-func (p *Panel) markOperation(r *web.Request) *web.Response {
+func (p *Service) markOperation(r *web.Request) *web.Response {
 	if err := p.MarkOperationRead(r.Context(), r.PathValue("id")); err != nil {
 		return operationError(err)
 	}
 	return p.singleOperation(r)
 }
 
-func (p *Panel) dismissOperation(r *web.Request) *web.Response {
+func (p *Service) dismissOperation(r *web.Request) *web.Response {
 	if err := p.DismissOperation(r.Context(), r.PathValue("id")); err != nil {
 		return operationError(err)
 	}
 	return operationJSON(map[string]bool{"dismissed": true})
 }
 
-func (p *Panel) downloadOperation(r *web.Request) *web.Response {
+func (p *Service) downloadOperation(r *web.Request) *web.Response {
 	file, err := p.OpenExport(r.Context(), r.PathValue("id"))
 	if err != nil {
 		return p.downloadError(r, err)
@@ -204,14 +199,15 @@ func (p *Panel) downloadOperation(r *web.Request) *web.Response {
 	return streamOperation(r, file)
 }
 
-func (p *Panel) downloadError(r *web.Request, err error) *web.Response {
-	if !r.ExpectsJSON() && (errors.Is(err, ErrExportStale) || errors.Is(err, ErrOperationExpired) || unavailableOwner(err)) {
+func (p *Service) downloadError(r *web.Request, err error) *web.Response {
+	if !r.ExpectsJSON() &&
+		(errors.Is(err, ErrExportStale) || errors.Is(err, ErrOperationExpired) || panelweb.UnavailableOwner(err)) {
 		message := "The file is no longer available. Request a new export."
 		if panelweb.NoticeLocale(r) == "ru" {
 			message = "Файл больше недоступен. Запросите новый экспорт."
 		}
 		if panelweb.FlashNotice(r, panelweb.Notice(r, "warning", message)) {
-			return web.Redirect(p.URL(operationsPath)).WithStatus(http.StatusSeeOther)
+			return web.Redirect(p.host.URL(operationsPath)).WithStatus(http.StatusSeeOther)
 		}
 	}
 	return operationError(err)
@@ -225,7 +221,7 @@ func streamOperation(r *web.Request, file *ExportDownload) *web.Response {
 		WithHeader("X-Content-Type-Options", "nosniff")
 }
 
-func (p *Panel) exportCommand(key string) web.Handler {
+func (p *Service) exportCommand(key string) web.Handler {
 	return func(r *web.Request) *web.Response {
 		req, err := admincrud.ExportRequest(r)
 		if err != nil {
@@ -237,10 +233,10 @@ func (p *Panel) exportCommand(key string) web.Handler {
 	}
 }
 
-func (p *Panel) previewCommand(key string, limit int64) web.Handler {
+func (p *Service) previewCommand(key string, limit int64) web.Handler {
 	return func(r *web.Request) *web.Response {
 		var op Operation
-		_, err := admincrud.ReadImport(r, limit, func(req ImportRequest) (ImportPreview, error) {
+		_, err := admincrud.ReadImport(r, limit, func(req importing.Request) (ImportPreview, error) {
 			var err error
 			op, err = p.queuePreview(r.Context(), key, QueueImportPreviewRequest{
 				Request: req, IdempotencyKey: r.Header.Get(commandHeader),
@@ -251,32 +247,32 @@ func (p *Panel) previewCommand(key string, limit int64) web.Handler {
 	}
 }
 
-func (p *Panel) remapCommand(r *web.Request) *web.Response {
+func (p *Service) remapCommand(r *web.Request) *web.Response {
 	var body struct {
 		Mapping map[string]int `json:"mapping"`
 	}
 	if !r.IsJSON() || r.JSONInto(&body) != nil || body.Mapping == nil {
-		return operationError(ErrInvalidImport)
+		return operationError(importing.ErrInvalid)
 	}
 	return acceptedOperation(p.queuePreview(r.Context(), "", QueueImportPreviewRequest{
 		IdempotencyKey: r.Header.Get(commandHeader),
-		PreviewID:      r.PathValue("id"), Request: ImportRequest{Mapping: body.Mapping},
+		PreviewID:      r.PathValue("id"), Request: importing.Request{Mapping: body.Mapping},
 	}, true))
 }
 
-func (p *Panel) applyCommand(r *web.Request) *web.Response {
+func (p *Service) applyCommand(r *web.Request) *web.Response {
 	var req struct {
 		Confirmed bool `json:"confirmed"`
 	}
 	if !r.IsJSON() || r.JSONInto(&req) != nil || !req.Confirmed {
-		return operationError(ErrInvalidImport)
+		return operationError(importing.ErrInvalid)
 	}
 	return acceptedOperation(p.queueImportApply(r.Context(), r.PathValue("id"), QueueImportApplyRequest{
 		Confirmed: true, IdempotencyKey: r.Header.Get(commandHeader),
 	}, true))
 }
 
-func (p *Panel) previewResult(r *web.Request) *web.Response {
+func (p *Service) previewResult(r *web.Request) *web.Response {
 	out, err := p.ReadImportPreview(r.Context(), r.PathValue("id"))
 	if err != nil {
 		return operationError(err)
@@ -284,7 +280,7 @@ func (p *Panel) previewResult(r *web.Request) *web.Response {
 	return operationJSON(out)
 }
 
-func (p *Panel) reportResult(r *web.Request) *web.Response {
+func (p *Service) reportResult(r *web.Request) *web.Response {
 	out, err := p.ReadImportReport(r.Context(), r.PathValue("id"))
 	if err != nil {
 		return operationError(err)
@@ -307,22 +303,22 @@ func operationError(err error) *web.Response {
 	var status int
 	code := operationFailure(err)
 	switch {
-	case errors.Is(err, ErrAccessUnavailable):
+	case errors.Is(err, rbac.ErrUnavailable):
 		status = http.StatusServiceUnavailable
-	case unavailableOwner(err):
+	case panelweb.UnavailableOwner(err):
 		status = http.StatusForbidden
-	case errors.Is(err, resource.ErrNotFound), errors.Is(err, ErrOperationUnavailable):
+	case errors.Is(err, resource.ErrNotFound), errors.Is(err, panel.ErrOperationUnavailable):
 		status = http.StatusNotFound
 	case errors.Is(err, ErrOperationExpired):
 		status, code = http.StatusGone, OperationExpired
 	case errors.Is(err, ErrExportStale):
 		status, code = http.StatusConflict, opStale
-	case errors.Is(err, ErrOperationConflict), errors.Is(err, ErrImportStale), errors.Is(err, ErrOperationPending),
+	case errors.Is(err, ErrOperationConflict), errors.Is(err, importing.ErrStale), errors.Is(err, ErrOperationPending),
 		errors.Is(err, exporting.ErrSelectionChanged):
 		status = http.StatusConflict
-	case errors.Is(err, ErrExportLimit), errors.Is(err, ErrImportLimit):
+	case errors.Is(err, laravelmodel.ErrExportLimit), errors.Is(err, importing.ErrLimit):
 		status = http.StatusRequestEntityTooLarge
-	case errors.Is(err, ErrInvalidImport), errors.Is(err, resource.ErrInvalidQuery):
+	case errors.Is(err, importing.ErrInvalid), errors.Is(err, resource.ErrInvalidQuery):
 		status = http.StatusUnprocessableEntity
 	default:
 		return web.Fail(err)

@@ -1,4 +1,4 @@
-package flint
+package operations
 
 import (
 	"context"
@@ -13,13 +13,14 @@ import (
 
 	"github.com/assurrussa/flint/internal/importing"
 	"github.com/assurrussa/flint/internal/laravelmodel"
+	"github.com/assurrussa/flint/internal/panel"
 	"github.com/assurrussa/flint/resource"
 )
 
 // QueueImportPreviewRequest either supplies a fresh file or maps a previous preview's private source.
 type QueueImportPreviewRequest struct {
 	IdempotencyKey string
-	Request        ImportRequest
+	Request        importing.Request
 	PreviewID      string
 }
 
@@ -29,6 +30,8 @@ type QueueImportApplyRequest struct {
 	Confirmed      bool
 }
 
+type ImportPreview = importing.Preview
+
 // OperationPreview keeps the confirmation proof on the server.
 type OperationPreview struct {
 	ImportPreview
@@ -37,11 +40,11 @@ type OperationPreview struct {
 }
 
 // QueueImportPreview stages a bounded input before accepting the command.
-func (p *Panel) QueueImportPreview(ctx context.Context, key string, req QueueImportPreviewRequest) (Operation, error) {
+func (p *Service) QueueImportPreview(ctx context.Context, key string, req QueueImportPreviewRequest) (Operation, error) {
 	return p.queuePreview(ctx, key, req, false)
 }
 
-func (p *Panel) queuePreview(ctx context.Context, key string, req QueueImportPreviewRequest, browser bool) (Operation, error) {
+func (p *Service) queuePreview(ctx context.Context, key string, req QueueImportPreviewRequest, browser bool) (Operation, error) {
 	if !validCommandKey(req.IdempotencyKey) {
 		return Operation{}, resource.ErrInvalidQuery
 	}
@@ -56,32 +59,32 @@ func (p *Panel) queuePreview(ctx context.Context, key string, req QueueImportPre
 	}
 	if c.parent != "" {
 		if !browser && key == "" {
-			return Operation{}, ErrOperationUnavailable
+			return Operation{}, panel.ErrOperationUnavailable
 		}
 		return p.remapPreview(ctx, owner, c, source)
 	}
-	imp, ok := p.operations.Load().resources[key].(laravelmodel.Importable)
+	imp, ok := p.resources[key].(laravelmodel.Importable)
 	if !ok || !imp.CanQueueImport() {
-		return Operation{}, ErrOperationUnavailable
+		return Operation{}, panel.ErrOperationUnavailable
 	}
 	if _, err := imp.PrepareImport(ctx); err != nil {
 		return Operation{}, err
 	}
 	if source.Reader == nil || source.Size <= 0 || !slices.Contains(imp.ImportFormats(), source.Format) {
-		return Operation{}, ErrInvalidImport
+		return Operation{}, importing.ErrInvalid
 	}
 	if source.Size > imp.ImportMaxBytes() {
-		return Operation{}, ErrImportLimit
+		return Operation{}, importing.ErrLimit
 	}
 	c.in.Export.Format, c.format = source.Format, string(source.Format)
 	return p.stagePreview(ctx, owner, c, source)
 }
 
-func (p *Panel) remapPreview(
-	ctx context.Context, owner operationOwner, c operationCommand, source ImportRequest,
+func (p *Service) remapPreview(
+	ctx context.Context, owner operationOwner, c operationCommand, source importing.Request,
 ) (Operation, error) {
 	if source.Reader != nil || source.Size != 0 || source.Format != "" {
-		return Operation{}, ErrInvalidImport
+		return Operation{}, importing.ErrInvalid
 	}
 	if op, found, err := p.repeatChild(ctx, owner, c); found || err != nil {
 		return op, err
@@ -99,11 +102,11 @@ func (p *Panel) remapPreview(
 	return p.submit(ctx, owner, c)
 }
 
-func (p *Panel) repeatChild(ctx context.Context, owner operationOwner, c operationCommand) (Operation, bool, error) {
+func (p *Service) repeatChild(ctx context.Context, owner operationOwner, c operationCommand) (Operation, bool, error) {
 	if c.parent == "" {
 		return Operation{}, false, resource.ErrNotFound
 	}
-	q := operationTable(ctx).WhereEq(opOwner, owner.key).WhereEq(opCommand, operationHash(owner.key, "", c.key))
+	q := operationTable(ctx).WhereEq(opOwner, owner.key).WhereEq(opCommand, panel.OperationHash(owner.key, "", c.key))
 	prev, err := lookupOperation(ctx, q)
 	if errors.Is(err, resource.ErrNotFound) {
 		return Operation{}, false, nil
@@ -127,7 +130,7 @@ func (p *Panel) repeatChild(ctx context.Context, owner operationOwner, c operati
 	if c.kind == applyKind {
 		imp, ok := model.(laravelmodel.Importable)
 		if !ok {
-			return Operation{}, false, ErrOperationUnavailable
+			return Operation{}, false, panel.ErrOperationUnavailable
 		}
 		if _, err := imp.PrepareImportApply(ctx); err != nil {
 			return Operation{}, false, err
@@ -136,13 +139,13 @@ func (p *Panel) repeatChild(ctx context.Context, owner operationOwner, c operati
 	return prev.summary(ctx), true, nil
 }
 
-func (p *Panel) stagePreview(
-	ctx context.Context, owner operationOwner, c operationCommand, source ImportRequest,
+func (p *Service) stagePreview(
+	ctx context.Context, owner operationOwner, c operationCommand, source importing.Request,
 ) (Operation, error) {
 	// Compare retries before allocating more private storage.
 	hash := sha256.New()
 	if _, err := io.CopyN(hash, io.NewSectionReader(source.Reader, 0, source.Size), source.Size); err != nil {
-		return Operation{}, ErrInvalidImport
+		return Operation{}, importing.ErrInvalid
 	}
 	checksum := hex.EncodeToString(hash.Sum(nil))
 	c.in.Checksum = checksum
@@ -164,22 +167,22 @@ func (p *Panel) stagePreview(
 		return Operation{}, err
 	}
 	if c.in.Checksum != checksum {
-		return Operation{}, ErrInvalidImport
+		return Operation{}, importing.ErrInvalid
 	}
 	return p.submit(ctx, owner, c)
 }
 
 // ReadImportPreview returns a private sample without minting or extending a confirmation.
-func (p *Panel) ReadImportPreview(ctx context.Context, id string) (OperationPreview, error) {
+func (p *Service) ReadImportPreview(ctx context.Context, id string) (OperationPreview, error) {
 	ctx, row, in, err := p.readResult(ctx, id, previewKind)
 	if err != nil {
 		return OperationPreview{}, err
 	}
 	if in.Preview == nil {
-		return OperationPreview{}, ErrOperationUnavailable
+		return OperationPreview{}, panel.ErrOperationUnavailable
 	}
 	out := OperationPreview{ImportPreview: *in.Preview}
-	if imp, ok := p.operations.Load().resources[row.Resource].(laravelmodel.Importable); ok &&
+	if imp, ok := p.resources[row.Resource].(laravelmodel.Importable); ok &&
 		in.Confirmation != "" && row.Successor == "" && imp.CanApplyImport() {
 		deadline := importing.ConfirmationExpires(in.Confirmation)
 		out.CanApply = date.Now(ctx).Before(deadline)
@@ -190,15 +193,15 @@ func (p *Panel) ReadImportPreview(ctx context.Context, id string) (OperationPrev
 
 // QueueImportApply never extends the original 15-minute write window. The worker
 // validates the same token, file, mapping and plan inside the ordinary import path.
-func (p *Panel) QueueImportApply(ctx context.Context, id string, req QueueImportApplyRequest) (Operation, error) {
+func (p *Service) QueueImportApply(ctx context.Context, id string, req QueueImportApplyRequest) (Operation, error) {
 	return p.queueImportApply(ctx, id, req, false)
 }
 
-func (p *Panel) queueImportApply(
+func (p *Service) queueImportApply(
 	ctx context.Context, id string, req QueueImportApplyRequest, browser bool,
 ) (Operation, error) {
 	if !req.Confirmed || !validCommandKey(req.IdempotencyKey) {
-		return Operation{}, ErrInvalidImport
+		return Operation{}, importing.ErrInvalid
 	}
 	ctx, owner, err := p.operationActor(ctx)
 	if err != nil {
@@ -212,18 +215,18 @@ func (p *Panel) queueImportApply(
 	if err != nil {
 		return Operation{}, err
 	}
-	imp, ok := p.operations.Load().resources[row.Resource].(laravelmodel.Importable)
+	imp, ok := p.resources[row.Resource].(laravelmodel.Importable)
 	if !ok {
-		return Operation{}, ErrOperationUnavailable
+		return Operation{}, panel.ErrOperationUnavailable
 	}
 	if _, err := imp.PrepareImportApply(ctx); err != nil {
 		return Operation{}, err
 	}
 	if in.Preview == nil || in.Confirmation == "" {
-		return Operation{}, ErrImportStale
+		return Operation{}, importing.ErrStale
 	}
 	if row.Successor == "" && !date.Now(ctx).Before(importing.ConfirmationExpires(in.Confirmation)) {
-		return Operation{}, ErrImportStale
+		return Operation{}, importing.ErrStale
 	}
 	c.total = in.Preview.Total
 	in.Preview = nil
@@ -233,19 +236,19 @@ func (p *Panel) queueImportApply(
 }
 
 // ReadImportReport reauthorizes the committed receipt without a write path.
-func (p *Panel) ReadImportReport(ctx context.Context, id string) (ImportReport, error) {
+func (p *Service) ReadImportReport(ctx context.Context, id string) (importing.Report, error) {
 	ctx, row, in, err := p.readResult(ctx, id, applyKind)
 	if err != nil {
-		return ImportReport{}, err
+		return importing.Report{}, err
 	}
 	req, err := p.readSource(ctx, row, &in)
 	if err != nil {
-		return ImportReport{}, err
+		return importing.Report{}, err
 	}
-	imp, ok := p.operations.Load().resources[row.Resource].(laravelmodel.Importable)
+	imp, ok := p.resources[row.Resource].(laravelmodel.Importable)
 	if !ok {
-		return ImportReport{}, ErrOperationUnavailable
+		return importing.Report{}, panel.ErrOperationUnavailable
 	}
 	return imp.ReadImportReport(importing.WithScope(ctx, in.Partition),
-		ImportApplyRequest{Request: req, Confirmation: in.Confirmation})
+		importing.ApplyRequest{Request: req, Confirmation: in.Confirmation})
 }

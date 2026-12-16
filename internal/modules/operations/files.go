@@ -1,4 +1,4 @@
-package flint
+package operations
 
 import (
 	"bytes"
@@ -16,7 +16,9 @@ import (
 	"go.laravel.com/storage"
 
 	"github.com/assurrussa/flint/internal/exporting"
+	"github.com/assurrussa/flint/internal/importing"
 	"github.com/assurrussa/flint/internal/laravelmodel"
+	"github.com/assurrussa/flint/internal/panel"
 	"github.com/assurrussa/flint/internal/panelstore"
 	"github.com/assurrussa/flint/resource"
 )
@@ -72,9 +74,9 @@ func operationPath(ctx context.Context, id string) string {
 
 // Register the object before the PUT. A crash leaves a bounded cleanup record
 // even for disks that do not support listing.
-func (p *Panel) stageObject(ctx context.Context, in *operationInput, reader io.Reader, size int64) error {
+func (p *Service) stageObject(ctx context.Context, in *operationInput, reader io.Reader, size int64) error {
 	id := operationID(ctx)
-	name := p.operations.Load().background.Disk
+	name := p.cfg.Disk
 	expires := date.Now(ctx).Add(time.Hour).UnixMilli()
 	obj := db.Values{"id": id, "disk": name, "backend": operationBackend(ctx, name), opExpiry: expires, opNext: expires}
 	if err := objectTable(ctx).Insert(ctx, obj); err != nil {
@@ -159,20 +161,20 @@ func (obj operationObject) cleanup(ctx context.Context, now int64) error {
 }
 
 // QueueExport validates and freezes one selection, preserving the resource's existing limits.
-func (p *Panel) QueueExport(ctx context.Context, key string, req QueueExportRequest) (Operation, error) {
+func (p *Service) QueueExport(ctx context.Context, key string, req QueueExportRequest) (Operation, error) {
 	return p.queueExport(ctx, key, req, "", false)
 }
 
-func (p *Panel) queueExport(
+func (p *Service) queueExport(
 	ctx context.Context, key string, req QueueExportRequest, selection string, browser bool,
 ) (Operation, error) {
 	ctx, owner, err := p.operationActor(ctx)
 	if err != nil {
 		return Operation{}, err
 	}
-	exp, ok := p.operations.Load().resources[key].(laravelmodel.Exportable)
+	exp, ok := p.resources[key].(laravelmodel.Exportable)
 	if !ok || !exp.CanQueueExport() {
-		return Operation{}, ErrOperationUnavailable
+		return Operation{}, panel.ErrOperationUnavailable
 	}
 	scope, err := exp.AuthorizeExport(ctx)
 	if err != nil {
@@ -197,17 +199,17 @@ func (p *Panel) queueExport(
 }
 
 // OpenExport rechecks the complete ordered projection on the writer before releasing any bytes.
-func (p *Panel) OpenExport(ctx context.Context, id string) (*ExportDownload, error) {
+func (p *Service) OpenExport(ctx context.Context, id string) (*ExportDownload, error) {
 	ctx, row, in, err := p.readResult(ctx, id, exportKind)
 	if err != nil {
 		return nil, err
 	}
-	exp, ok := p.operations.Load().resources[row.Resource].(laravelmodel.Exportable)
+	exp, ok := p.resources[row.Resource].(laravelmodel.Exportable)
 	if !ok {
-		return nil, ErrOperationUnavailable
+		return nil, panel.ErrOperationUnavailable
 	}
 	fingerprint, err := exporting.Fingerprint(ctx, exp, in.Export, in.Scope)
-	if err != nil && !errors.Is(err, ErrExportSelectionEmpty) && !errors.Is(err, ErrExportLimit) {
+	if err != nil && !errors.Is(err, exporting.ErrSelectionEmpty) && !errors.Is(err, laravelmodel.ErrExportLimit) {
 		return nil, err
 	}
 	if err != nil || fingerprint != in.Fingerprint {
@@ -261,31 +263,31 @@ func checkDownload(file *storage.File, in *operationInput) error {
 	return err
 }
 
-func (p *Panel) readSource(ctx context.Context, row operationRow, in *operationInput) (ImportRequest, error) {
-	imp, ok := p.operations.Load().resources[row.Resource].(laravelmodel.Importable)
+func (p *Service) readSource(ctx context.Context, row operationRow, in *operationInput) (importing.Request, error) {
+	imp, ok := p.resources[row.Resource].(laravelmodel.Importable)
 	if !ok || !imp.CanQueueImport() {
-		return ImportRequest{}, ErrOperationUnavailable
+		return importing.Request{}, panel.ErrOperationUnavailable
 	}
 	if in.Size <= 0 || in.Size > imp.ImportMaxBytes() {
-		return ImportRequest{}, ErrImportLimit
+		return importing.Request{}, importing.ErrLimit
 	}
 	disk, err := storedDisk(ctx, in.Object)
 	if err != nil {
-		return ImportRequest{}, err
+		return importing.Request{}, err
 	}
 	b, err := disk.GetWithLimit(ctx, operationPath(ctx, in.Object), in.Size)
 	if err != nil {
-		return ImportRequest{}, err
+		return importing.Request{}, err
 	}
 	h := sha256.Sum256(b)
 	if int64(len(b)) != in.Size || hex.EncodeToString(h[:]) != in.Checksum {
-		return ImportRequest{}, ErrImportStale
+		return importing.Request{}, importing.ErrStale
 	}
-	req := ImportRequest{Reader: bytes.NewReader(b), Size: in.Size, Format: in.Export.Format, Mapping: in.Mapping}
+	req := importing.Request{Reader: bytes.NewReader(b), Size: in.Size, Format: in.Export.Format, Mapping: in.Mapping}
 	return req, nil
 }
 
-func (p *Panel) readResult(ctx context.Context, id, kind string) (context.Context, operationRow, operationInput, error) {
+func (p *Service) readResult(ctx context.Context, id, kind string) (context.Context, operationRow, operationInput, error) {
 	var in operationInput
 	ctx, owner, err := p.operationActor(ctx)
 	if err != nil {
@@ -294,7 +296,7 @@ func (p *Panel) readResult(ctx context.Context, id, kind string) (context.Contex
 	return p.ownedResult(ctx, owner, id, kind)
 }
 
-func (p *Panel) ownedResult(
+func (p *Service) ownedResult(
 	ctx context.Context, owner operationOwner, id, kind string,
 ) (context.Context, operationRow, operationInput, error) {
 	var in operationInput

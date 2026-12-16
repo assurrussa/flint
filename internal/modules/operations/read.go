@@ -1,4 +1,4 @@
-package flint
+package operations
 
 import (
 	"context"
@@ -6,12 +6,11 @@ import (
 	"go.laravel.com/date"
 	"go.laravel.com/db"
 
-	"github.com/assurrussa/flint/internal/panelweb"
 	"github.com/assurrussa/flint/resource"
 )
 
 // ReadOperation returns one safe status summary for the current owner and partition.
-func (p *Panel) ReadOperation(ctx context.Context, id string) (Operation, error) {
+func (p *Service) ReadOperation(ctx context.Context, id string) (Operation, error) {
 	ctx, owner, err := p.operationActor(ctx)
 	if err != nil {
 		return Operation{}, err
@@ -24,7 +23,7 @@ func (p *Panel) ReadOperation(ctx context.Context, id string) (Operation, error)
 }
 
 // MarkOperationRead acknowledges only a terminal operation belonging to this caller.
-func (p *Panel) MarkOperationRead(ctx context.Context, id string) error {
+func (p *Service) MarkOperationRead(ctx context.Context, id string) error {
 	ctx, owner, err := p.operationActor(ctx)
 	if err != nil {
 		return err
@@ -42,7 +41,7 @@ func (p *Panel) MarkOperationRead(ctx context.Context, id string) error {
 
 // DismissOperation removes a terminal operation from its owner's history without
 // deleting its result, idempotency record or audit data.
-func (p *Panel) DismissOperation(ctx context.Context, id string) error {
+func (p *Service) DismissOperation(ctx context.Context, id string) error {
 	ctx, owner, err := p.operationActor(ctx)
 	if err != nil {
 		return err
@@ -75,7 +74,7 @@ func operationCounts(ctx context.Context, owner operationOwner) (active, unread 
 }
 
 // ListOperations returns metadata only, without loading encrypted commands or samples.
-func (p *Panel) ListOperations(ctx context.Context, query OperationQuery) (OperationPage, error) {
+func (p *Service) ListOperations(ctx context.Context, query OperationQuery) (OperationPage, error) {
 	ctx, owner, err := p.operationActor(ctx)
 	if err != nil {
 		return OperationPage{}, err
@@ -107,5 +106,3 @@ func (p *Panel) ListOperations(ctx context.Context, query OperationQuery) (Opera
 	page.Active, page.Unread, err = operationCounts(ctx, owner)
 	return page, err
 }
-
-func unavailableOwner(err error) bool { return panelweb.UnavailableOwner(err) }

@@ -1,4 +1,4 @@
-package flint
+package operations
 
 import (
 	"context"
@@ -14,7 +14,7 @@ import (
 
 // The next handoff deadline is committed first. A crash at either side of
 // Dispatch can cause another delivery, but only claimOperation can acquire work.
-func (p *Panel) offerOperation(ctx context.Context, row operationRow) error {
+func (p *Service) offerOperation(ctx context.Context, row operationRow) error {
 	now := date.Now(ctx)
 	n, err := operationTable(ctx).WhereEq("id", row.ID).WhereEq(opStatus, OperationQueued).
 		WhereLe(opNext, now.UnixMilli()).Update(ctx, db.Values{opNext: now.Add(2 * time.Minute).UnixMilli()})
@@ -24,7 +24,7 @@ func (p *Panel) offerOperation(ctx context.Context, row operationRow) error {
 	return p.dispatchOperationJob(ctx, BackgroundJob{ID: row.ID})
 }
 
-func (p *Panel) recoverOperations(ctx context.Context, now int64) error {
+func (p *Service) recoverOperations(ctx context.Context, now int64) error {
 	var result error
 	for _, status := range []string{OperationQueued, OperationRunning, operationRetry} {
 		rows, err := operationTable(ctx).Select("id").WhereEq(opStatus, status).WhereLe(opNext, now).
@@ -83,15 +83,15 @@ func expireOperations(ctx context.Context, now int64) error {
 	return nil
 }
 
-func (p *Panel) maintainOperations(ctx context.Context) error {
+func (p *Service) maintainOperations(ctx context.Context) error {
 	now := date.Now(ctx).UnixMilli()
 	return errors.Join(p.recoverOperations(ctx, now), expireOperations(ctx, now), cleanupObjects(ctx, now),
 		p.pruneImportReceipts(ctx), p.dispatchNotices(ctx))
 }
 
-func (p *Panel) pruneImportReceipts(ctx context.Context) error {
+func (p *Service) pruneImportReceipts(ctx context.Context) error {
 	// CRUD installs the shared receipt table only for a writable import.
-	for _, model := range p.operations.Load().resources {
+	for _, model := range p.resources {
 		if imp, ok := model.(laravelmodel.Importable); ok && imp.CanApplyImport() {
 			return importing.PruneReceipts(ctx)
 		}

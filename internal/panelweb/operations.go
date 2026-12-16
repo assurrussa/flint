@@ -17,3 +17,5 @@ func OperationsEnabled(r *web.Request) bool {
 	ok, _ := r.Context().Value(operationsKey{}).(bool)
 	return ok
 }
+
+const OperationCenterProp = "operationCenter"

@@ -1,5 +1,4 @@
-//nolint:testpackage // Model a stale cleanup scan between the read and the conditional claim.
-package flint
+package operations
 
 import (
 	"context"

@@ -1,4 +1,4 @@
-package flint
+package operations
 
 import (
 	"context"
@@ -6,6 +6,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	laravel "go.laravel.com"
 	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/queue"
@@ -13,6 +14,8 @@ import (
 	"github.com/assurrussa/flint/internal/exporting"
 	"github.com/assurrussa/flint/internal/importing"
 	"github.com/assurrussa/flint/internal/laravelmodel"
+	"github.com/assurrussa/flint/internal/panel"
+	"github.com/assurrussa/flint/internal/rbac"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -35,8 +38,11 @@ func (BackgroundJob) JobOptions() queue.Options {
 	return queue.Options{Tries: 1, Timeout: operationTimeout}
 }
 
+// JobName preserves jobs queued before the module moved out of flint.
+func (BackgroundJob) JobName() string { return "github.com/assurrussa/flint.BackgroundJob" }
+
 func (job BackgroundJob) Handle(ctx context.Context) error {
-	p := From(ctx)
+	p := laravel.ServicesOf[*Service](ctx)
 	ctx = p.backgroundContext(ctx)
 	row, err := claimOperation(ctx, job.ID)
 	if err != nil || row.ID == "" {
@@ -84,7 +90,7 @@ type operationRun struct {
 	progress atomic.Int64
 }
 
-func (p *Panel) runOperation(ctx context.Context, row operationRow) error {
+func (p *Service) runOperation(ctx context.Context, row operationRow) error {
 	run := &operationRun{row: row}
 	in, err := row.decode(ctx)
 	if err != nil {
@@ -93,7 +99,7 @@ func (p *Panel) runOperation(ctx context.Context, row operationRow) error {
 	run.in = in
 	actorCtx, err := p.restoreOperation(ctx, row, &run.in)
 	if err != nil {
-		return run.deferOrFail(p.withJournal(ctx, in.Actor, in.Browser), p, err)
+		return run.deferOrFail(p.host.WithJournal(ctx, in.Actor, in.Browser), p, err)
 	}
 	run.model, err = p.operationModel(actorCtx, row, &run.in)
 	if err == nil && row.Attempt > operationAttempts {
@@ -142,10 +148,10 @@ func (run *operationRun) observe(ctx context.Context) func() {
 
 func (run *operationRun) count(n int) { run.progress.Store(int64(n)) }
 
-func (run *operationRun) export(ctx context.Context, p *Panel) error {
+func (run *operationRun) export(ctx context.Context, p *Service) error {
 	exp, ok := run.model.(laravelmodel.Exportable)
 	if !ok {
-		return ErrOperationUnavailable
+		return panel.ErrOperationUnavailable
 	}
 	in := &run.in
 	file, fingerprint, err := exporting.Generate(ctx, exp, in.Export, in.Scope, run.count)
@@ -165,10 +171,10 @@ func (run *operationRun) export(ctx context.Context, p *Panel) error {
 	return run.publish(ctx, p)
 }
 
-func (run *operationRun) processImport(ctx context.Context, p *Panel) error {
+func (run *operationRun) processImport(ctx context.Context, p *Service) error {
 	imp, ok := run.model.(laravelmodel.Importable)
 	if !ok {
-		return ErrOperationUnavailable
+		return panel.ErrOperationUnavailable
 	}
 	ctx = importing.WithProgress(importing.WithScope(ctx, run.in.Partition), run.count)
 	req, err := p.readSource(ctx, run.row, &run.in)
@@ -176,7 +182,7 @@ func (run *operationRun) processImport(ctx context.Context, p *Panel) error {
 		return err
 	}
 	if run.row.Kind == applyKind {
-		ctx = importing.WithCompletion(ctx, func(tx context.Context, report ImportReport, expires time.Time) error {
+		ctx = importing.WithCompletion(ctx, func(tx context.Context, report importing.Report, expires time.Time) error {
 			run.row.Total, run.row.RowsCount = report.Total, report.Total
 			run.row.ExpiresAt = expires.UnixMilli()
 			run.count(report.Total)
@@ -186,7 +192,7 @@ func (run *operationRun) processImport(ctx context.Context, p *Panel) error {
 		if err != nil {
 			return err
 		}
-		_, err = apply(ImportApplyRequest{Request: req, Confirmation: run.in.Confirmation})
+		_, err = apply(importing.ApplyRequest{Request: req, Confirmation: run.in.Confirmation})
 		return err
 	}
 	preview, err := imp.PrepareImport(ctx)
@@ -205,7 +211,7 @@ func (run *operationRun) processImport(ctx context.Context, p *Panel) error {
 	return run.publish(ctx, p)
 }
 
-func (run *operationRun) publish(ctx context.Context, p *Panel) error {
+func (run *operationRun) publish(ctx context.Context, p *Service) error {
 	fresh, err := p.restoreOperation(ctx, run.row, &run.in)
 	if err != nil {
 		return err
@@ -218,17 +224,17 @@ func (run *operationRun) publish(ctx context.Context, p *Panel) error {
 
 func operationFailure(err error) string {
 	switch {
-	case errors.Is(err, ErrExportSelectionEmpty):
+	case errors.Is(err, exporting.ErrSelectionEmpty):
 		return "selection_empty"
-	case errors.Is(err, ErrExportLimit):
+	case errors.Is(err, laravelmodel.ErrExportLimit):
 		return "export_limit"
-	case errors.Is(err, ErrImportLimit):
+	case errors.Is(err, importing.ErrLimit):
 		return "import_limit"
-	case errors.Is(err, ErrImportStale):
+	case errors.Is(err, importing.ErrStale):
 		return "import_stale"
-	case errors.Is(err, ErrInvalidImport):
+	case errors.Is(err, importing.ErrInvalid):
 		return "invalid_import"
-	case errors.Is(err, resource.ErrForbidden), errors.Is(err, ErrAccessDenied), errors.Is(err, ErrOperationUnavailable):
+	case errors.Is(err, resource.ErrForbidden), errors.Is(err, rbac.ErrDenied), errors.Is(err, panel.ErrOperationUnavailable):
 		return "forbidden"
 	case errors.Is(err, resource.ErrInvalidQuery), errors.Is(err, ErrOperationExpired):
 		return "failed"
@@ -237,7 +243,7 @@ func operationFailure(err error) string {
 	}
 }
 
-func (run *operationRun) deferOrFail(ctx context.Context, p *Panel, cause error) error {
+func (run *operationRun) deferOrFail(ctx context.Context, p *Service, cause error) error {
 	if run.row.Attempt < operationAttempts && operationFailure(cause) == "" {
 		_, err := run.row.running(ctx).Update(ctx, db.Values{
 			opStatus: operationRetry, opProcessed: 0, opNext: date.Now(ctx).Add(time.Minute).UnixMilli(),
@@ -247,11 +253,11 @@ func (run *operationRun) deferOrFail(ctx context.Context, p *Panel, cause error)
 	return db.Transaction(ctx, func(tx context.Context) error { return run.complete(tx, p, cause) })
 }
 
-func (run *operationRun) complete(ctx context.Context, p *Panel, cause error) error {
+func (run *operationRun) complete(ctx context.Context, p *Service, cause error) error {
 	row := run.row
 	in := run.in
 	now := date.Now(ctx)
-	lifetime := p.operations.Load().background.Retention
+	lifetime := p.cfg.Retention
 	if row.Kind == applyKind && cause == nil {
 		lifetime = time.UnixMilli(row.ExpiresAt).Sub(now)
 	}
@@ -263,7 +269,7 @@ func (run *operationRun) complete(ctx context.Context, p *Panel, cause error) er
 			row.Code = "failed"
 		}
 		in = operationInput{ID: row.ID, Actor: in.Actor, Partition: in.Partition, Scope: in.Scope}
-		if errors.Is(cause, ErrExportSelectionEmpty) {
+		if errors.Is(cause, exporting.ErrSelectionEmpty) {
 			row.Skipped = len(run.in.Export.RecordIDs)
 		}
 	}
@@ -292,7 +298,7 @@ func (run *operationRun) complete(ctx context.Context, p *Panel, cause error) er
 		}
 	}
 	if row.Kind == exportKind {
-		if exp, ok := p.operations.Load().resources[row.Resource].(laravelmodel.Exportable); ok && run.in.Actor.Valid() {
+		if exp, ok := p.resources[row.Resource].(laravelmodel.Exportable); ok && run.in.Actor.Valid() {
 			if err := exporting.LogOutcome(ctx, exp, run.in.Scope, run.in.Export, row.RowsCount, row.Skipped, cause); err != nil {
 				return err
 			}
