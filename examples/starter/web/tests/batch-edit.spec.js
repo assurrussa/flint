@@ -112,6 +112,10 @@ test('shift-limits enforces capacity >= booked and custom price-desk uses export
   const otherPrice = page.locator('#batch-3-usd_price');
   const original = await otherPrice.inputValue();
   await page.getByLabel('Fill group').selectOption('Retail');
+  const outsideGroup = page.getByRole('checkbox', { name: 'C-10', exact: true });
+  await outsideGroup.check();
+  await expect(page.locator('[data-batch-fill-apply]')).toBeDisabled();
+  await outsideGroup.uncheck();
   await page.locator('#flint-batch-fill-col').selectOption('usd_price');
   await page.locator('#flint-batch-fill-val').fill('155');
   await page.locator('[data-batch-fill-apply]').click();
@@ -125,4 +129,26 @@ test('shift-limits enforces capacity >= booked and custom price-desk uses export
   await page.locator('[data-batch-apply]').click();
   expect((await deskApply).status()).toBe(200);
   await expect(usd1).toHaveValue('155');
+});
+
+test('a failed batch refresh leaves the draft locked until fresh rows arrive', async ({ page }) => {
+  await signInDirectory(page);
+  await page.goto(priceDesk);
+  const price = page.locator('#batch-1-usd_price');
+  await price.fill('161');
+  const preview = page.locator('[data-batch-preview]');
+  await preview.click();
+  await page.route('**/batch-edit/apply', route => route.fulfill({ status: 503 }), { times: 1 });
+  await page.locator('[data-batch-apply]').click();
+  const reload = page.locator('[data-batch-reload-unknown]');
+  await expect(price).toBeDisabled();
+  await page.route('**/price-desk/rows', route => route.fulfill({ status: 503 }), { times: 1 });
+  const failedRead = page.waitForResponse(r => r.url().endsWith('/price-desk/rows') && r.status() === 503);
+  await reload.click();
+  await failedRead;
+  await expect(preview).toBeDisabled();
+  await reload.click();
+  await expect(preview).toBeEnabled();
+  await expect(price).toHaveValue('161');
+  await expect(page.locator('[data-batch-apply]')).toHaveCount(0);
 });

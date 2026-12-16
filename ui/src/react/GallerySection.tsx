@@ -13,15 +13,16 @@ export function GallerySection({ name, label, initial }: { name: string; label: 
     <h2>{label}</h2>
     <div className="flint-field">
       <label htmlFor={name}>{t('Draft')}</label>
-      <input id={name} value={String(state.values.value)} onChange={event => setValue('value', event.target.value)}
+      <input id={name} value={String(state.values.value)} readOnly={state.stopped} onChange={event => setValue('value', event.target.value)}
         aria-invalid={!!state.errors.value} aria-describedby={state.errors.value ? name + '-error' : undefined} />
       {state.errors.value && <p className="flint-field-error" role="alert" id={name + '-error'}>{state.errors.value}</p>}
     </div>
     <p role="status">{t('Saved value')} · {String(state.section.values.value)}</p>
+    {state.message && !state.errors.value && <p role="alert">{t(state.message)}</p>}
     <div className="flint-gallery-buttons">
       <Button type="submit" loading={state.saving} disabled={!state.canSave}>{t('Save')}</Button>
-      <Button variant="secondary" disabled={state.saving || state.dirty} onClick={() => void load()}>{t('Reload')}</Button>
-      <Button variant="secondary" disabled={state.saving || !state.dirty || !!state.conflict}
+      <Button variant="secondary" loading={state.loading} disabled={state.stopped || state.saving || state.dirty} onClick={() => void load()}>{t('Reload')}</Button>
+      <Button variant="secondary" disabled={!state.canSave}
         onClick={() => { demo.simulateChange(); void save() }}>{t('Simulate conflict')}</Button>
     </div>
     {state.conflict && <div role="alert">

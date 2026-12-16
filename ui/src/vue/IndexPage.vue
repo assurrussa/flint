@@ -321,15 +321,14 @@ function actionLabel(kind: RowAction) {
           <Icon name="refresh" />{{ t('Refresh') }}
         </button>
         <button
-          v-if="batchEdit"
+          v-if="batchEdit && !batchOpen"
           class="flint-button flint-button-secondary"
           type="button"
           :disabled="state.busy || navigating"
-          :aria-pressed="batchOpen"
           data-batch-toggle=""
-          @click="batchOpen = !batchOpen"
+          @click="batchOpen = true"
         >
-          <Icon name="pencil" />{{ t(batchOpen ? 'Close batch edit' : 'Batch edit') }}
+          <Icon name="pencil" />{{ t('Batch edit') }}
         </button>
         <button v-if="importPreviewUrl && importFormats?.length" type="button" class="flint-button flint-button-secondary"
                 aria-haspopup="dialog" :disabled="exportBusy" @click="importTrigger = $event.currentTarget as HTMLButtonElement">

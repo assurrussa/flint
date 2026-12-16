@@ -364,16 +364,15 @@ export function IndexPage(props: ListProps) {
           )}
           <button className="flint-button flint-button-secondary" type="button" disabled={busy}
                   onClick={() => void actions.refresh(props)}><Icon name="refresh" />{t('Refresh')}</button>
-          {props.batchEdit && (
+          {props.batchEdit && !batchOpen && (
             <button
               className="flint-button flint-button-secondary"
               type="button"
               disabled={busy || navigating}
-              aria-pressed={batchOpen}
               data-batch-toggle=""
-              onClick={() => setBatchOpen(open => !open)}
+              onClick={() => setBatchOpen(true)}
             >
-              <Icon name="pencil" />{t(batchOpen ? 'Close batch edit' : 'Batch edit')}
+              <Icon name="pencil" />{t('Batch edit')}
             </button>
           )}
           {props.importPreviewUrl && !!props.importFormats?.length &&
