@@ -3,8 +3,11 @@ package crud_test
 import (
 	"context"
 	"net/http"
+	"path/filepath"
 	"testing"
 
+	"go.laravel.com/db"
+	"go.laravel.com/db/sqlite"
 	"go.laravel.com/model"
 	"go.laravel.com/validation"
 	"go.laravel.com/validation/rule"
@@ -58,6 +61,45 @@ func TestPrecognitionSharesRulesWithoutEnteringTheWriteLifecycle(t *testing.T) {
 	if hooks != 2 {
 		t.Fatalf("expected one actual validation and one write, got %d hooks", hooks)
 	}
+}
+
+func TestPrecognitionUsesResourceWriterAfterPanelAuthorization(t *testing.T) {
+	business, err := db.Open(db.Config{URL: "sqlite:" + filepath.Join(t.TempDir(), "business.sqlite")}, sqlite.Driver)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = business.Close() })
+	client := articleClient(t, flint.Model(flint.Resource[article]{
+		Key: "articles", Title: "Articles", Concurrency: flint.Concurrency{RevisionColumn: "revision"},
+		Fields: []flint.Field{
+			fields.Text("title", "Title", fields.Column("name"), fields.Editable(),
+				fields.Precognition(rule.Exists("articles", "name"))),
+		},
+	}, flint.ModelOptions[article]{
+		Connection: business,
+		Scope:      func(_ context.Context, q *model.Builder[article]) *model.Builder[article] { return q },
+		Authorize: func(ctx context.Context, _ resource.Operation, _ *article) error {
+			if db.From(ctx).Pool() == business.Pool() {
+				return resource.ErrForbidden
+			}
+			return nil
+		},
+	}))
+	ctx := business.Context(client.Context())
+	for _, query := range []string{
+		"CREATE TABLE articles (id INTEGER PRIMARY KEY, name TEXT, team_id INTEGER, active BOOLEAN, revision INTEGER)",
+		"INSERT INTO articles VALUES (1, 'Business', 1, true, 1)",
+	} {
+		if _, err := db.Exec(ctx, query); err != nil {
+			t.Fatal(err)
+		}
+	}
+	live := client.WithPrecognition()
+	title := map[string]string{"value": "Business"}
+	live.PostJSON("/office/articles?field=title", title).AssertSuccessfulPrecognition()
+	live.PatchJSON("/office/articles/1?field=title", title).AssertSuccessfulPrecognition()
+	live.PostJSON("/office/articles?field=title", map[string]string{"value": "Missing"}).
+		AssertStatus(http.StatusUnprocessableEntity)
 }
 
 func TestPrecognitionNeverFallsThroughToOrdinaryMutation(t *testing.T) {

@@ -256,8 +256,12 @@ func installResource(
 			Method: http.MethodGet, ReadOnlyView: true, Path: path + "/{id}/edit", Page: formComponent,
 			Destination: editID, Handler: h.editForm,
 		},
-		panelweb.Route{Method: http.MethodPost, Path: path, Handler: h.create, Precognition: h.precognition(resource.Create)},
-		panelweb.Route{Method: http.MethodPatch, Path: path + "/{id}", Handler: h.update, Precognition: h.precognition(resource.Update)},
+		panelweb.Route{
+			Method: http.MethodPost, Path: path, Handler: h.create, Precognition: h.precognition(resource.Create),
+		},
+		panelweb.Route{
+			Method: http.MethodPatch, Path: path + "/{id}", Handler: h.update, Precognition: h.precognition(resource.Update),
+		},
 		panelweb.Route{Method: http.MethodDelete, Path: path + "/{id}", Handler: h.delete},
 	)
 	if definition.DirectView {

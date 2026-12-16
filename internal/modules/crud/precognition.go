@@ -25,21 +25,16 @@ func (h resourceHandler) precognition(op resource.Operation) web.Handler {
 		if !ok {
 			return web.Abort(http.StatusNotFound)
 		}
-		// Apply the edit policy without projecting private media or relation choices.
-		ctx := db.Writer(r.Context())
-		var err error
-		if op == resource.Create {
-			err = h.resource.Authorize(ctx, op)
-		} else if policy, ok := h.resource.(laravelmodel.EditAuthorizer); ok {
-			err = policy.AuthorizeEditRow(ctx, r.PathValue("id"))
-		} else {
+		policy, ok := h.resource.(laravelmodel.Precognitive)
+		if !ok {
 			return web.Abort(http.StatusForbidden)
 		}
+		ctx, err := policy.PrecognitionContext(db.Writer(r.Context()), op, r.PathValue("id"))
 		if err != nil {
 			return h.resourceError(r, err)
 		}
 		var input laravelmodel.LiveText
-		if err := r.ValidateInto(&input, input.RulesFor(field)); err != nil {
+		if err := r.WithContext(ctx).ValidateInto(&input, input.RulesFor(field)); err != nil {
 			return web.Fail(err)
 		}
 		return web.Abort(http.StatusBadRequest)
