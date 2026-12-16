@@ -88,3 +88,19 @@ test('the component gallery uses live controls without creating records', async 
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({ path: info.outputPath('gallery-dark.png'), fullPage: true });
 });
+
+test('gallery sections preserve sibling drafts and resolve a version conflict', async ({ page }) => {
+  await signIn(page);
+  await page.goto('/admin/ui-gallery');
+  const contact = page.getByRole('form', { name: 'Contact details' });
+  const delivery = page.getByRole('form', { name: 'Delivery instructions' });
+  await contact.getByLabel('Draft').fill('Dispatch');
+  await delivery.getByLabel('Draft').fill('Rear door');
+  await contact.getByRole('button', { name: 'Simulate conflict' }).click();
+  await contact.getByRole('button', { name: 'Keep my draft' }).click();
+  await contact.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(contact.getByRole('status')).toContainText('Dispatch');
+  await expect(delivery.getByLabel('Draft')).toHaveValue('Rear door');
+  await delivery.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(delivery.getByRole('status')).toContainText('Rear door');
+});
