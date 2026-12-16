@@ -5,8 +5,10 @@ import (
 	"errors"
 	"slices"
 
+	"github.com/assurrussa/flint/internal/laravelmodel"
 	"github.com/assurrussa/flint/internal/modules/auditlog"
 	"github.com/assurrussa/flint/internal/panelweb"
+	"github.com/assurrussa/flint/resource"
 )
 
 // AuditView permits reading event headers within explicitly granted scopes.
@@ -44,6 +46,11 @@ func AuditLogFrom(sources ...AuditSource) Module {
 // ListAuditEvents runs the same policy as the HTTP log and never returns
 // snapshot contents, arbitrary metadata or counts of inaccessible events.
 func (p *Panel) ListAuditEvents(ctx context.Context, f AuditFilter) (HistoryPage, error) {
+	// A resource hook may be running on a different writer. Never interpret
+	// that transaction as the application journal or use it for admission.
+	if laravelmodel.UsesSeparateWriter(ctx) {
+		return HistoryPage{}, resource.ErrForbidden
+	}
 	ctx, ops, err := p.readOperationContext(ctx)
 	if err != nil {
 		return HistoryPage{}, err

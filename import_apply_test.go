@@ -33,6 +33,7 @@ const (
 )
 
 type importPolicy struct {
+	include func(context.Context, string, string) bool
 	deny    resource.Operation
 	hook    func(context.Context, resource.Operation, historyProduct) error
 	invalid bool
@@ -76,7 +77,7 @@ func applyFixture(t *testing.T, policy *importPolicy) historyFixture {
 			}
 			return nil
 		},
-		History: flint.History[historyProduct]().Fields("name", "price").TrackActions(),
+		History: flint.History[historyProduct]().Fields("name", "price").TrackActions().When(policy.include),
 		Import: flint.Import[historyProduct]().Fields("name", "price").MatchBy("name").Unique("name").
 			AllowCreate().AllowUpdate().AllowApply().Authorize(func(context.Context) error { return nil }),
 		AfterWrite: policy.hook,
@@ -180,7 +181,7 @@ func TestImportChecksStaffOnWriter(t *testing.T) {
 }
 
 func TestApplyImportOutsideHTTP(t *testing.T) {
-	policy := new(importPolicy)
+	policy := &importPolicy{include: func(context.Context, string, string) bool { return false }}
 	h := applyFixture(t, policy)
 	in := confirmFile(t, h, applyFile)
 	ctx := h.actor()

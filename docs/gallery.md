@@ -47,3 +47,16 @@ even after deletion. Such a schema requires physical removal of the link
 row or the database will reject a reorder and roll back the transaction.
 If a delete callback changes another photo, Flint rechecks the remaining
 rows and revisions before applying the new order.
+
+## Resumable staging
+
+Select `resource.TUS` on the attachment file. The server resolves the private
+disk, directory, media types and byte limit from that binding. The target is
+the parent resource, saved record and gallery key. Authorization requires
+both parent update access and attachment creation access.
+
+Use `uploadUrl` from the gallery projection. A multipart gallery accepts the
+file there. A resumable one supplies `upload.tus` for transferring bytes and
+accepts the transport receipt at `uploadUrl`. A pending transfer returns HTTP
+202. A completed transfer returns the signed staging receipt with
+`ready: true`. Only a versioned gallery save changes the attachment rows.

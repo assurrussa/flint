@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	audit "github.com/assurrussa/laravel-go-audit"
 	laravel "go.laravel.com"
 	"go.laravel.com/crypt"
 	"go.laravel.com/db"
@@ -50,6 +51,8 @@ type (
 	galleryRestrictions struct {
 		parent, photo                      *db.DB
 		partial, denyDelete, modifySibling bool
+		hideRow, moveSibling, denyUpdate   bool
+		written                            func(context.Context, resource.Operation, int64) error
 	}
 )
 
@@ -82,11 +85,24 @@ func deleteGalleryPhoto(c context.Context, photo *galleryPhoto) error {
 			return err
 		}
 	}
+	if restriction.moveSibling && photo.ID == 10 {
+		if _, err := db.Exec(c, "UPDATE gallery_photos SET product_id = 2 WHERE id = 11"); err != nil {
+			return err
+		}
+	}
 	return model.Delete(c, photo)
 }
 
+func afterGalleryWrite(c context.Context, op resource.Operation, id int64) error {
+	restriction, _ := c.Value(galleryScopeKey{}).(galleryRestrictions)
+	if restriction.written != nil {
+		return restriction.written(c, op, id)
+	}
+	return nil
+}
+
 func setupGalleryTestStore(
-	t *testing.T, business *db.DB, allowDelete bool,
+	t *testing.T, business *db.DB, allowDelete bool, providers ...resource.ResumableUpload,
 ) (context.Context, laravelmodel.GalleryResource, *storage.Disk) {
 	t.Helper()
 	tmp := t.TempDir()
@@ -130,6 +146,10 @@ func setupGalleryTestStore(
 		}, laravelmodel.Options[galleryProduct]{
 			Connection: connection, Scope: galleryProductScope,
 			Authorize: func(c context.Context, _ resource.Operation, _ *galleryProduct) error { return checkApp(c) },
+			History:   laravelmodel.History[galleryProduct]().Fields("name").TrackActions(),
+			AfterWrite: func(c context.Context, op resource.Operation, p galleryProduct) error {
+				return afterGalleryWrite(c, op, p.ID)
+			},
 		})
 		if err != nil {
 			t.Fatalf("Compile product: %v", err)
@@ -141,24 +161,36 @@ func setupGalleryTestStore(
 	if allowDelete {
 		remove = deleteGalleryPhoto
 	}
+	upload := resource.Upload{
+		Mode: resource.Multipart, Disk: "local", Directory: "product-photos",
+		FilenameField: "label", MediaTypes: []string{"image/png", "image/jpeg"}, MaxBytes: 2 << 20,
+	}
+	if len(providers) != 0 {
+		upload.Mode, upload.Resumable, upload.FilenameField = resource.TUS, providers[0], ""
+	}
 	compiledPhotos, err := laravelmodel.Compile(resource.Definition[galleryPhoto]{
 		Key:         "gallery-photos",
 		Title:       "Product photos",
 		Concurrency: resource.Concurrency{RevisionColumn: "revision"},
 		Fields: []resource.Field{
 			fields.Text("label", "Label", fields.Editable()),
-			fields.File("file", "File", resource.Upload{
-				Mode:          resource.Multipart,
-				Disk:          "local",
-				Directory:     "product-photos",
-				FilenameField: "label",
-				MediaTypes:    []string{"image/png", "image/jpeg"},
-				MaxBytes:      2 << 20,
-			}, fields.Column("file_key"), fields.Editable()),
+			fields.Integer("sort_order", "Position"),
+			fields.Boolean("is_cover", "Cover"),
+			fields.File("file", "File", upload, fields.Column("file_key")),
 		},
 	}, laravelmodel.Options[galleryPhoto]{
 		Connection: business, Scope: galleryPhotoScope, Delete: remove,
-		Authorize: func(c context.Context, _ resource.Operation, _ *galleryPhoto) error { return checkApp(c) },
+		Authorize: func(c context.Context, op resource.Operation, row *galleryPhoto) error {
+			p, _ := c.Value(galleryScopeKey{}).(galleryRestrictions)
+			if row != nil && row.ID == 10 && (op == resource.List && p.hideRow || op == resource.Update && p.denyUpdate) {
+				return resource.ErrForbidden
+			}
+			return checkApp(c)
+		},
+		History: laravelmodel.History[galleryPhoto]().Fields("label", "sort_order", "is_cover").TrackActions().TransactionalWriters(),
+		AfterWrite: func(c context.Context, op resource.Operation, p galleryPhoto) error {
+			return afterGalleryWrite(c, op, p.ID)
+		},
 		Relations: []laravelmodel.Relation[galleryPhoto]{
 			laravelmodel.BelongsTo[galleryPhoto, galleryProduct](
 				"product", "Product", "product", galleryProductScope, func(p galleryProduct) string { return p.Name },
@@ -210,6 +242,43 @@ func setupGalleryTestStore(
 	return app, gal, disk
 }
 
+func TestGalleryTrackedUploadRequiresSharedWriter(t *testing.T) {
+	conn, err := db.Open(db.Config{URL: "sqlite:" + filepath.Join(t.TempDir(), "isolated.sqlite")}, sqlite.Driver)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+	// This provider must never be reached from a different transaction.
+	provider := struct {
+		resource.ResumableUpload
+		resource.UploadReplacementTracking
+	}{}
+	ctx, gal, _ := setupGalleryTestStore(t, conn, false, provider)
+	state, err := gal.LoadGallery(ctx, "1", "gallery")
+	if err != nil || state.CanUpload || !state.CanSave || len(state.Items) != 2 {
+		t.Fatalf("expected editable gallery without tracked uploads: %+v %v", state, err)
+	}
+	if err := gal.AuthorizeGalleryTUS(ctx, "1", "gallery"); !errors.Is(err, resource.ErrForbidden) {
+		t.Fatalf("transport admission on a different pool: %v", err)
+	}
+	if _, err := gal.StageGalleryTUS(ctx, "1", "gallery", "original"); !errors.Is(err, resource.ErrForbidden) {
+		t.Fatalf("status request on a different pool: %v", err)
+	}
+	token, err := galleryreceipt.Sign(ctx, galleryreceipt.Payload{
+		Resource: "gallery-products", ParentID: "1", Field: "gallery", Disk: "local", TUSReceipt: "original",
+		ObjectKey: "product-photos/c.png", Label: "C", MIME: "image/png", Size: 14,
+	}, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = gal.SaveGallery(ctx, "1", "gallery", resource.GallerySaveInput{
+		Revision: "1", Items: []resource.GalleryItemInput{{ID: "10", Revision: "1"}, {ID: "11", Revision: "1"}, {UploadReceipt: token}},
+	})
+	if !errors.Is(err, resource.ErrForbidden) {
+		t.Fatalf("accepted tracked original on a different pool: %v", err)
+	}
+}
+
 func TestGalleryWriteRequiresCompleteSetAndDeletePolicy(t *testing.T) {
 	conn, err := db.Open(db.Config{URL: "sqlite:" + filepath.Join(t.TempDir(), "isolated.sqlite")}, sqlite.Driver)
 	if err != nil {
@@ -248,6 +317,90 @@ func TestGalleryWriteRequiresCompleteSetAndDeletePolicy(t *testing.T) {
 		if _, err := gallery.GalleryItemFile(cross, "1", "gallery", "10"); err == nil {
 			t.Fatal("mixed pools on download")
 		}
+	}
+}
+
+func TestGalleryRequiresIndividualAccessAndCurrentMembership(t *testing.T) {
+	ctx, gal, _ := setupGalleryTestStore(t, nil, true)
+	input := resource.GallerySaveInput{
+		Revision: "1", Items: []resource.GalleryItemInput{{ID: "11", Revision: "1"}, {ID: "10", Revision: "1"}},
+	}
+	limited := context.WithValue(ctx, galleryScopeKey{}, galleryRestrictions{hideRow: true})
+	state, err := gal.LoadGallery(limited, "1", "gallery")
+	if err != nil || state.CanSave || state.CanUpload || state.CanDelete || len(state.Items) != 1 {
+		t.Fatalf("partial list: %+v %v", state, err)
+	}
+	if _, err = gal.SaveGallery(limited, "1", "gallery", input); !errors.Is(err, resource.ErrForbidden) {
+		t.Fatalf("hidden attachment reordered: %v", err)
+	}
+	locked := context.WithValue(ctx, galleryScopeKey{}, galleryRestrictions{denyUpdate: true})
+	if _, err = gal.SaveGallery(locked, "1", "gallery", input); !errors.Is(err, resource.ErrForbidden) {
+		t.Fatalf("read-only attachment reordered: %v", err)
+	}
+	move := context.WithValue(ctx, galleryScopeKey{}, galleryRestrictions{moveSibling: true})
+	input.Items = nil
+	input.Removed = []resource.RevisionedID{{ID: "10", Revision: "1"}, {ID: "11", Revision: "1"}}
+	var conflict *resource.ConflictError
+	if _, err = gal.SaveGallery(move, "1", "gallery", input); !errors.As(err, &conflict) {
+		t.Fatalf("reparented attachment removed: %v", err)
+	}
+	state, err = gal.LoadGallery(ctx, "1", "gallery")
+	if err != nil || state.Revision != "1" || len(state.Items) != 2 || state.Items[0].ID != "10" {
+		t.Fatalf("partial write: %+v %v", state, err)
+	}
+}
+
+func TestGalleryLifecycleSharesBusinessTransaction(t *testing.T) {
+	conn, err := db.Open(db.Config{URL: "sqlite:" + filepath.Join(t.TempDir(), "catalog.sqlite")}, sqlite.Driver)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+	app, gal, _ := setupGalleryTestStore(t, conn, true)
+	business, journal := journalFixture(t, conn.Context(app))
+	ctx := db.From(app).Context(business)
+	token, err := galleryreceipt.Sign(ctx, galleryreceipt.Payload{
+		Resource: "gallery-products", ParentID: "1", Field: "gallery", Disk: "local",
+		ObjectKey: "product-photos/c.png", Label: "C", MIME: "image/png", Size: 14,
+	}, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	input := resource.GallerySaveInput{
+		Revision: "1", Items: []resource.GalleryItemInput{{ID: "11", Revision: "1"}, {UploadReceipt: token}},
+		Removed: []resource.RevisionedID{{ID: "10", Revision: "1"}},
+	}
+	fail := true
+	calls := make(map[resource.Operation]int)
+	ctx = context.WithValue(ctx, galleryScopeKey{}, galleryRestrictions{
+		written: func(tx context.Context, op resource.Operation, id int64) error {
+			if !db.InTransaction(tx) || db.From(tx).Pool() != conn.Pool() {
+				t.Fatal("hook ran outside the business transaction")
+			}
+			calls[op]++
+			if id == 1 && op == resource.Update && fail {
+				return resource.ErrForbidden
+			}
+			return nil
+		},
+	})
+	if _, err = gal.SaveGallery(ctx, "1", "gallery", input); !errors.Is(err, resource.ErrForbidden) {
+		t.Fatalf("failed parent hook: %v", err)
+	}
+	historyEvents(t, business, journal, 0)
+	clear(calls)
+	fail = false
+	if _, err = gal.SaveGallery(ctx, "1", "gallery", input); err != nil {
+		t.Fatal(err)
+	}
+	if calls[resource.Update] != 2 || calls[resource.Create] != 1 || calls[resource.Delete] != 1 {
+		t.Fatalf("incorrect hook calls: %v", calls)
+	}
+	events := historyEvents(t, business, journal, 4)
+	if events[0].Resource != "gallery-products" || events[0].Kind != audit.Updated || events[0].Revision != "2" ||
+		events[1].Kind != audit.Created || events[2].Kind != audit.Updated || events[2].RecordID != "11" ||
+		events[3].Kind != audit.Deleted || events[2].Before["sort_order"] == events[2].After["sort_order"] {
+		t.Fatalf("unexpected gallery events: %+v", events)
 	}
 }
 
