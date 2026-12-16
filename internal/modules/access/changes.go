@@ -1,4 +1,4 @@
-package flint
+package access
 
 import (
 	"context"
@@ -9,18 +9,18 @@ import (
 	"github.com/assurrussa/flint/internal/rbaccache"
 )
 
-// AccessInvalidation describes a published generation and the participants
+// Invalidation describes a published generation and the participants
 // conservatively known to have changed. An empty slice means every participant.
-type AccessInvalidation struct {
+type Invalidation struct {
 	Generation uint64
 	Principals []Principal
 }
 
 // WatchAccessChanges observes locally published generations. The first,
 // missed, or ambiguous change reconciles the whole installation. Cancel ctx to stop.
-func (p *Panel) WatchAccessChanges(ctx context.Context) <-chan AccessInvalidation {
-	result := make(chan AccessInvalidation)
-	runtime := p.accessRuntime()
+func (p *Service) WatchAccessChanges(ctx context.Context) <-chan Invalidation {
+	result := make(chan Invalidation)
+	runtime := p.Runtime()
 	if runtime == nil {
 		close(result)
 		return result
@@ -36,7 +36,7 @@ func (p *Panel) WatchAccessChanges(ctx context.Context) <-chan AccessInvalidatio
 			if current == nil || (previous != nil && current.Generation() <= previous.Generation()) {
 				continue
 			}
-			change := AccessInvalidation{Generation: current.Generation(), Principals: current.ChangedPrincipals(previous)}
+			change := Invalidation{Generation: current.Generation(), Principals: current.ChangedPrincipals(previous)}
 			select {
 			case <-ctx.Done():
 				return
@@ -52,8 +52,8 @@ func (p *Panel) WatchAccessChanges(ctx context.Context) <-chan AccessInvalidatio
 
 // ValidateAccessRevocationDelay checks the maximum window between successful
 // RCU observations, plus the reserve required by a transport to renew a lease.
-func (p *Panel) ValidateAccessRevocationDelay(delay, reserve time.Duration) error {
-	cfg := p.config.access
+func (p *Service) ValidateAccessRevocationDelay(delay, reserve time.Duration) error {
+	cfg := p.Config
 	if cfg == nil || delay <= 0 || reserve < 0 {
 		return ErrAccessInvalid
 	}

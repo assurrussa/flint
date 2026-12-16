@@ -47,11 +47,11 @@ func independentProfile(r *web.Request) (ProfileIdentity, error) {
 	if identity.Name == "" {
 		identity.Name = account.Email
 	}
-	if decision, ok := accesscheck.From(r.Context()).(accessDecision); ok && decision.view.fresh() {
-		if decision.view.index.Superuser(decision.principal) {
+	if decision, ok := accesscheck.From(r.Context()).(accessDecision); ok {
+		if decision.IsSuperuser() {
 			identity.Role = authText(panelweb.NoticeLocale(r), "Owner")
 		}
-		for _, role := range decision.view.index.ProfileRoles(decision.principal) {
+		for _, role := range decision.ProfileRoles() {
 			entry := profile.Role{Name: role.Name}
 			if !role.Scope.Global() {
 				entry.Scope = role.Scope.Kind + " / " + role.Scope.ID

@@ -1,4 +1,4 @@
-package flint
+package access
 
 // AdministratorTrashed is dispatched after the built-in administrator directory
 // commits moving an account to the trash. IDs refer to local Flint accounts.

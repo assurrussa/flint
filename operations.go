@@ -6,7 +6,6 @@ import (
 	"slices"
 	"strconv"
 	"sync/atomic"
-	"time"
 
 	"go.laravel.com/auth"
 	"go.laravel.com/config"
@@ -24,8 +23,6 @@ import (
 	"github.com/assurrussa/flint/internal/panel"
 	"github.com/assurrussa/flint/internal/panelstore"
 	"github.com/assurrussa/flint/internal/panelweb"
-	"github.com/assurrussa/flint/internal/rbac"
-	"github.com/assurrussa/flint/internal/rbacsql"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -54,9 +51,7 @@ type panelOperations struct {
 	appearance         *project.Service
 	searchProviders    []SearchProvider
 	resources          map[string]laravelmodel.Compiled
-	permissions        map[string]bool
-	ownerPermissions   map[string]bool
-	access             atomic.Pointer[accessRuntime]
+	access             accessState
 }
 
 func verifiedPrincipal(ctx context.Context) (Principal, error) {
@@ -93,7 +88,7 @@ func (p *Panel) operationContextFor(
 	// including in queue workers where the server's RCU runtime is absent.
 	if socket == nil && ctx.Value(operationAccessKey{}) == p {
 		if decision, err := p.boundAccess(ctx); err == nil {
-			return ctx, operations, decision.admission, nil
+			return ctx, operations, decision.Admission(), nil
 		}
 	}
 	ctx = panelstore.WithPrefix(ctx, operations.prefix)
@@ -109,9 +104,9 @@ func (p *Panel) operationContextFor(
 	}
 	decision, err := p.accessFor(ctx, principal, socket)
 	if err != nil {
-		return nil, nil, decision.admission, err
+		return nil, nil, decision.Admission(), err
 	}
-	return accesscheck.Bind(ctx, decision), operations, decision.admission, nil
+	return accesscheck.Bind(ctx, decision), operations, decision.Admission(), nil
 }
 
 // readOperationContext keeps the request's restricted role decision. It must
@@ -250,7 +245,7 @@ func (p *Panel) CompleteRichTextUpload(ctx context.Context, target resource.Uplo
 		return "", err
 	}
 	if runtime := p.accessRuntime(); runtime != nil {
-		snapshot, err := runtime.source.Load(ctx)
+		snapshot, err := runtime.Load(ctx)
 		if err != nil {
 			return "", err
 		}
@@ -258,7 +253,7 @@ func (p *Panel) CompleteRichTextUpload(ctx context.Context, target resource.Uplo
 		if err != nil {
 			return "", err
 		}
-		if snapshot.Generation != decision.view.observation.Generation {
+		if snapshot.Generation != decision.Generation() {
 			return "", ErrAccessUnavailable
 		}
 	}
@@ -439,48 +434,4 @@ func (p *Panel) DeleteRecord(ctx context.Context, key, id, revision string) erro
 		return err
 	}
 	return model.Delete(ctx, id, revision)
-}
-
-func (p *Panel) operationSnapshot(ctx context.Context, ops *panelOperations) (rbac.Snapshot, error) {
-	source := p.newAccessSource(ctx, ops)
-	if !db.InTransaction(ctx) || p.config.access.Source != nil {
-		return source.Load(ctx)
-	}
-	if runtime := ops.access.Load(); runtime != nil {
-		// The HTTP runtime already knows which pool owns this installation.
-		source = runtime.source
-	}
-	store, ok := source.(*rbacsql.Store)
-	if !ok {
-		return rbac.Snapshot{}, ErrAccessUnavailable
-	}
-	return store.LoadInTransaction(ctx)
-}
-
-func (p *Panel) operationDecision(ctx context.Context, actor Principal) (accessDecision, error) {
-	ops := p.operations.Load()
-	now := time.Now()
-	snapshot, err := p.operationSnapshot(ctx, ops)
-	if err != nil {
-		return accessDecision{}, errors.Join(ErrAccessUnavailable, err)
-	}
-	index, err := rbac.NewIndex(snapshot)
-	if err != nil {
-		return accessDecision{}, errors.Join(ErrAccessUnavailable, err)
-	}
-	view := SnapshotView{
-		principal: actor, registered: ops.permissions, ownerPermissions: ops.ownerPermissions,
-		index: index, available: true, observation: AccessObservation{Generation: snapshot.Generation, ObservedAt: now},
-	}
-	if age := p.config.access.MaxAge; age > 0 {
-		view.observation.ValidUntil = now.Add(age)
-	}
-	admission, err := p.authorizeAdmission(ctx, view, nil)
-	if err != nil {
-		return accessDecision{}, err
-	}
-	return accessDecision{
-		panel: p, principal: actor, view: view, policies: p.config.access.Policies, delegated: p.config.access.Delegated,
-		admission: admission.observation, admissionUsedSnapshot: admission.usedSnapshot,
-	}, nil
 }

@@ -1,56 +1,55 @@
 //nolint:testpackage // Verify selection of an internal client page contract.
-package flint
+package access
 
 import (
 	"net/http"
 	"slices"
 	"testing"
 
-	"github.com/assurrussa/flint/internal/clientbundle"
-	"github.com/assurrussa/flint/internal/modules/access"
+	"github.com/assurrussa/flint/internal/panelweb"
 )
 
 func TestAdministratorDirectoryNegotiatesAdditivePageContract(t *testing.T) {
-	directory := Access(AccessConfig{Administrators: true})
+	directory := WithAdministrators()
 	for _, test := range []struct {
 		name      string
-		bundle    clientBundle
+		bundle    []string
 		page      string
 		mutations int
 	}{
 		{
 			name:   "base directory only",
-			bundle: clientBundle{Manifest: clientbundle.Manifest{Pages: []string{accessAdministratorsPage}}},
-			page:   accessAdministratorsPage,
+			bundle: []string{AdministratorsPage},
+			page:   AdministratorsPage,
 		},
 		{
 			name:   "new directory page",
-			bundle: clientBundle{Manifest: clientbundle.Manifest{Pages: []string{accessAdministratorsPage, accessAdministratorGridPage}}},
-			page:   accessAdministratorGridPage, mutations: 2,
+			bundle: []string{AdministratorsPage, AdministratorGridPage},
+			page:   AdministratorGridPage, mutations: 2,
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			module := withAdministratorGrid(directory, test.bundle)
+			module := WithAdministratorGrid(directory, test.bundle)
 			if !slices.Contains(module.Pages, test.page) || len(module.Pages) != len(directory.Pages) {
 				t.Fatalf("incorrect registered pages: %v", module.Pages)
 			}
 			checkAdministratorDirectoryRoutes(t, module, test.page, test.mutations)
 		})
 	}
-	if !slices.Contains(directory.Pages, accessAdministratorsPage) || slices.Contains(directory.Pages, accessAdministratorGridPage) {
+	if !slices.Contains(directory.Pages, AdministratorsPage) || slices.Contains(directory.Pages, AdministratorGridPage) {
 		t.Fatalf("a client registration mutated the reusable module: %v", directory.Pages)
 	}
 }
 
-func checkAdministratorDirectoryRoutes(t *testing.T, module Module, page string, expectedMutations int) {
+func checkAdministratorDirectoryRoutes(t *testing.T, module panelweb.Module, page string, expectedMutations int) {
 	t.Helper()
 	var reads, mutations int
 	for _, route := range module.Routes {
-		if route.Destination != access.AdministratorsID {
+		if route.Destination != AdministratorsID {
 			continue
 		}
 		if route.Method == http.MethodGet {
-			if route.Page != page || route.Path != access.AdministratorsPath || !route.ReadOnlyView {
+			if route.Page != page || route.Path != AdministratorsPath || !route.ReadOnlyView {
 				t.Fatalf("directory route changed its access boundary: %+v", route)
 			}
 			reads++

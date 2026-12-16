@@ -9,7 +9,6 @@ import (
 	"maps"
 	"reflect"
 	"slices"
-	"sync"
 	"sync/atomic"
 
 	audit "github.com/assurrussa/laravel-go-audit"
@@ -239,7 +238,6 @@ type Panel struct {
 	initErr       error
 	customProfile bool
 	operations    atomic.Pointer[panelOperations]
-	accessMu      sync.Mutex
 	authMailReady atomic.Bool
 }
 

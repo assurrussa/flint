@@ -5,7 +5,6 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
-	"time"
 
 	"go.laravel.com/auth"
 	"go.laravel.com/config"
@@ -18,6 +17,7 @@ import (
 	"github.com/assurrussa/flint/internal/appearance"
 	"github.com/assurrussa/flint/internal/exporting"
 	"github.com/assurrussa/flint/internal/featuregate"
+	accessmodule "github.com/assurrussa/flint/internal/modules/access"
 	"github.com/assurrussa/flint/internal/panelregistry"
 	"github.com/assurrussa/flint/internal/panelstore"
 	"github.com/assurrussa/flint/internal/panelweb"
@@ -77,7 +77,7 @@ func (h *panelHandler) requireAccessInitialization(r *web.Request, next web.Next
 	if h.operations.serverUnavailable.Load() {
 		return web.Abort(http.StatusServiceUnavailable).WithHeader("Cache-Control", "private, no-store").WithHeader("Retry-After", "1")
 	}
-	if h.config.access == nil || h.panel.accessRuntime().initialized() || h.panel.allowsAutonomousColdStart() {
+	if h.config.access == nil || h.panel.accessRuntime().Initialized() || h.panel.allowsAutonomousColdStart() {
 		return next(r)
 	}
 	res := h.serverFailure(r, web.Abort(http.StatusServiceUnavailable), false)
@@ -224,70 +224,11 @@ func (h *panelHandler) runAuthorizedRoute(r *web.Request, route registeredRoute,
 }
 
 func (h *panelHandler) bindWebAccess(r *web.Request, route registeredRoute) (*web.Request, error) {
-	ctx := r.Context()
-	principal, err := verifiedPrincipal(ctx)
-	if err != nil {
-		return r, err
-	}
-	if !h.isAccessRoute(route) {
-		bound, err := h.panel.bindAccess(ctx, principal)
-		return r.WithContext(bound), err
-	}
-
-	cfg := h.config.access
-	customAdmission := h.panel.hasCustomAdmission()
-	var admission admissionEvidence
-	if customAdmission {
-		admission, err = h.panel.authorizeAdmission(ctx, h.panel.snapshotView(principal), nil)
-		if err != nil {
-			return r, err
-		}
-	}
-	// Management checks membership and access.manage on the authoritative source.
-	ctx = context.WithValue(ctx, verifiedWebAccess{}, accessIdentity{h.panel, principal})
-	if r.Method == http.MethodPost && route.Permission == "" {
-		return r.WithContext(ctx), nil
-	}
-	observedAt := time.Now()
-	snapshot, index, err := h.panel.readAccess(ctx)
-	if err != nil {
-		return r, err
-	}
-	ctx = context.WithValue(ctx, authorizedAccessRead{}, snapshot)
-	observation := AccessObservation{Generation: index.Generation(), ObservedAt: observedAt}
-	if cfg.MaxAge > 0 {
-		observation.ValidUntil = observedAt.Add(cfg.MaxAge)
-	}
-	switch {
-	case !customAdmission:
-		admission = admissionEvidence{observation: observation, usedSnapshot: true}
-	case admission.usedSnapshot:
-		// Navigation may rely on both the admission snapshot and the
-		// authoritative generation read for the management page.
-		observation.ValidUntil = earlierTime(observation.ValidUntil, admission.observation.ValidUntil)
-	}
-	decision := accessDecision{
-		panel: h.panel, principal: principal,
-		view: SnapshotView{
-			index: index, registered: h.operations.permissions, ownerPermissions: h.operations.ownerPermissions,
-			principal: principal, available: true, observation: observation,
-		},
-		admission: admission.observation, admissionUsedSnapshot: admission.usedSnapshot,
-		policies: cfg.Policies, delegated: cfg.Delegated,
-	}
-	return r.WithContext(accesscheck.Bind(ctx, decision)), nil
+	return h.panel.accessService().BindWebAccess(r, h.isAccessRoute(route), route.Permission)
 }
 
 func (h *panelHandler) isAccessRoute(route registeredRoute) bool {
-	if !h.registry.Modules[accessModuleID] {
-		return false
-	}
-	if route.Destination == accessModuleID && route.Path == accessPath {
-		return true
-	}
-	return route.Destination == accessAdministratorsID &&
-		route.Path == accessAdministratorsPath &&
-		(route.Page == accessAdministratorsPage || route.Page == accessAdministratorGridPage)
+	return accessmodule.IsRoute(h.registry.Modules[accessModuleID], route.Route)
 }
 
 func routeAccess(r *web.Request, route registeredRoute) error {

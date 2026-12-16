@@ -115,16 +115,15 @@ func (h mcpHost) Authorize(ctx context.Context, actor Principal) (context.Contex
 	if err := h.directHostPolicy(ctx, actor); err != nil {
 		return nil, 0, err
 	}
-	d, err := h.operationDecision(ctx, actor)
+	d, err := h.accessService().ProposalReader(ctx, actor)
 	if err != nil {
 		return nil, 0, err
 	}
-	d.mutationDenied = true
 	ctx = accesscheck.Bind(ctx, d)
 	if err = h.CheckBoundPermission(ctx, MCPUse, true); err != nil {
 		return nil, 0, err
 	}
-	return ctx, d.view.observation.Generation, nil
+	return ctx, d.Generation(), nil
 }
 
 // A host policy may narrow the built-in grants but cannot replace them.
@@ -133,26 +132,21 @@ func (h mcpHost) CheckBoundPermission(ctx context.Context, permission string, re
 	if err != nil {
 		return err
 	}
-	allowed, err := d.view.Allows(permission)
+	allowed, err := d.AllowsSnapshot(permission)
 	if err != nil {
 		return err
 	}
-	if !allowed || requireMember && !d.view.index.Member(d.principal) {
+	if !allowed || requireMember && !d.IsMember() {
 		return resource.ErrForbidden
 	}
 	return d.Check(ctx, permission)
 }
 
 func (h mcpHost) EnableProposalWrite(ctx context.Context, actor Principal) (context.Context, error) {
-	d, err := h.boundAccess(ctx)
+	ctx, err := h.accessService().EnableProposalWrite(ctx, actor)
 	if err != nil {
 		return nil, err
 	}
-	if d.principal != actor {
-		return nil, resource.ErrForbidden
-	}
-	d.mutationDenied = false
-	ctx = accesscheck.Bind(ctx, d)
 	ctx = context.WithValue(ctx, operationAccessKey{}, h.Panel)
 	return h.withJournal(adminauth.WithOperation(ctx), actor, true), nil
 }
