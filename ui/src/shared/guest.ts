@@ -14,6 +14,7 @@ interface GuestDocument {
 interface Field {
   name: string
   label: string
+  hint?: string
   type?: 'text' | 'password' | 'email'
   auto?: string
   min?: number

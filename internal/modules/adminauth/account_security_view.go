@@ -7,11 +7,13 @@ const (
 	securityConfirmField    = "confirm"
 	securityCodeField       = "code"
 	accountEmailField       = "email"
+	passwordGuidance        = "Use at least 12 characters and at most 72 bytes."
 )
 
 type securityInput struct {
 	Name         string `json:"name"`
 	Label        string `json:"label"`
+	Hint         string `json:"hint,omitempty"`
 	Type         string `json:"type,omitempty"`
 	Autocomplete string `json:"autocomplete,omitempty"`
 	InputMode    string `json:"inputMode,omitempty"`
@@ -94,9 +96,9 @@ func securityAccountView(state accountSecurityState, locale string) accountSecur
 		add("security-authhub-heading", "AuthHub SSO", []string{t(status)}, reauth, controls...)
 	}
 	if state.Section != AccountSectionName && !factor.Locked {
-		add("security-password-heading", "Change password", nil, extendSecurityInputs(reauth,
+		add("security-password-heading", "Change password", []string{t("Sign in again after changing your password.")}, extendSecurityInputs(reauth,
 			securityInput{
-				Name: accountPasswordField, Label: t("New password"),
+				Name: accountPasswordField, Label: t("New password"), Hint: t(passwordGuidance),
 				Type: accountPasswordField, Autocomplete: securityNewPassword, Min: 12,
 			},
 			securityInput{
