@@ -3,7 +3,7 @@ import test, { type TestContext } from 'node:test'
 
 import type { FormProps, SectionState, Values } from '../src/shared/contracts.ts'
 import { createEditor, editorHasChanges, editorMessage } from '../src/shared/editor.ts'
-import { formSections, invalidSection, recordTitle, shownSection } from '../src/shared/presentation.ts'
+import { firstInvalidSection, formSections, invalidSection, recordTitle, shownSection } from '../src/shared/presentation.ts'
 import { wholeFormBlocked } from '../src/shared/sectionEditor.ts'
 
 const path = '/office/orders/42'
@@ -88,6 +88,24 @@ test('a live hint cannot clear a section rejection or interrupt validation of a 
   assert.equal(requests.length, 3)
   assert.equal(requests[0].signal?.aborted, true)
   assert.equal(requests[1].signal?.aborted, false)
+})
+
+test('the most recent submitted section takes focus ahead of older errors', async t => {
+  mock(t, Response.json({ errors: { city: 'Invalid' } }, { status: 422 }),
+    Response.json({ errors: { account: 'Invalid' } }, { status: 422 }))
+  const props = form()
+  const tabs = props.resource.presentation!.editLayout!.tabs!
+  tabs.push({ key: 'billing', title: 'Billing', fields: [], sections: [tabs[0].sections!.pop()!] })
+  const editor = createEditor(props, () => {})
+  editor.set('city', 'test')
+  editor.set('account', 'test')
+  await editor.saveSection('shipping')
+  await editor.saveSection('billing')
+  const state = editor.getState()
+  const sections = formSections(props, 'en', {}, state.values, state)
+  assert.equal(state.validation, 2)
+  assert.equal(firstInvalidSection(sections, state)?.key, 'billing')
+  assert.equal(firstInvalidSection(sections, { ...state, validationSection: undefined })?.key, 'details')
 })
 
 test('live validation skips the section being saved and unresolved conflicts', async t => {

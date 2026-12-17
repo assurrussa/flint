@@ -1,0 +1,30 @@
+@layer flint.components {
+  .flint-field[data-field-invalid] > label { color: var(--flint-danger); }
+  .flint-field-hint .flint-money-preview {
+    margin-inline-start: .5rem;
+    color: var(--flint-ink);
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+  .flint-field-hint, .flint-field-error { overflow-wrap: anywhere; }
+  .flint-field :is(input, textarea, select, [role="textbox"]) { scroll-margin-block: 6rem; }
+  @media (pointer: coarse) {
+    .flint-field:has(> label + input[type="checkbox"]) {
+      position: relative;
+    }
+    .flint-field:has(> label + input[type="checkbox"]) > label {
+      min-height: 44px;
+      padding-inline-start: 44px;
+      align-content: center;
+      margin: 0;
+    }
+    .flint-field > label + input[type="checkbox"] {
+      position: absolute;
+      inset-inline-start: calc(22px - .6rem);
+      inset-block-start: calc(22px - .6rem);
+      margin: 0;
+    }
+    .flint-field button.flint-clear { min-height: 44px; min-width: 44px; }
+  }
+}

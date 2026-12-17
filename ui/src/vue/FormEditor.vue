@@ -23,7 +23,7 @@ import DataGrid from '../datagrid/vue/DataGrid.vue'
 import FieldGroup from './FieldGroup.vue'
 import SectionActions from './SectionActions.vue'
 import { wholeFormBlocked } from '../shared/sectionEditor.ts'
-import { formBackground, formLayout, formSections, hasFormReturnLink, invalidSection, shownSection, manageFormDialog, moveTab, previewField, recordTitle, revealInvalidTab, watchFormTabs, watchPreview } from '../shared/presentation.ts'
+import { firstInvalidSection, formBackground, formLayout, formSections, hasFormReturnLink, invalidSection, shownSection, manageFormDialog, moveTab, previewField, recordTitle, revealInvalidTab, watchFormTabs, watchPreview } from '../shared/presentation.ts'
 import '../shared/list.css'
 import '../shared/presentation.css'
 
@@ -75,9 +75,9 @@ let focusedValidation = 0
 watch(state, (next) => {
   if (!next.busy && next.validation > focusedValidation && form.value) {
     focusedValidation = next.validation
-    const problem = sections.value.find(section => invalidSection(section, next))
+    const problem = firstInvalidSection(sections.value, next)
     if (problem) selected.value = problem.key
-    void nextTick(() => { if (form.value) focusInvalidEditorField(form.value) })
+    void nextTick(() => { if (form.value) focusInvalidEditorField(form.value, next.validationSection) })
   }
 }, { flush: 'post' })
 

@@ -19,7 +19,7 @@ import { EditorField } from './EditorField.tsx'
 import { FieldGroup } from './FieldGroup.tsx'
 import { SectionActions } from './SectionActions.tsx'
 import { wholeFormBlocked } from '../shared/sectionEditor.ts'
-import { formBackground, formLayout, formSections, hasFormReturnLink, invalidSection, shownSection, manageFormDialog, moveTab, previewField, recordTitle, revealInvalidTab, watchFormTabs, watchPreview } from '../shared/presentation.ts'
+import { firstInvalidSection, formBackground, formLayout, formSections, hasFormReturnLink, invalidSection, shownSection, manageFormDialog, moveTab, previewField, recordTitle, revealInvalidTab, watchFormTabs, watchPreview } from '../shared/presentation.ts'
 import '../shared/list.css'
 import '../shared/presentation.css'
 
@@ -118,13 +118,13 @@ function Editor(props: FormProps & { nested?: NestedEditor }) {
   }, [editor])
   useLayoutEffect(() => {
     if (state.busy || state.validation <= focusedValidation.current || !form.current) return
-    const problem = sections.find(section => invalidSection(section, state))
+    const problem = firstInvalidSection(sections, state)
     if (problem && (active !== problem || relation)) {
       select(problem.key)
       return
     }
     focusedValidation.current = state.validation
-    focusInvalidEditorField(form.current)
+    focusInvalidEditorField(form.current, state.validationSection)
   }, [state, active, sections])
 
   const formBeforeSlots = !nested ? props.slots?.['resource.form.before'] : undefined

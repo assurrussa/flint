@@ -40,6 +40,7 @@ export interface EditorState {
   busy: boolean
   conflict?: Conflict
   validation: number
+  validationSection?: string
 }
 
 interface Result extends FailureDetails {
@@ -128,16 +129,29 @@ export function editorMessage(language: Language, state: EditorState) {
   return translate(language, localizedError(language, state.message, state.code, state.params))
 }
 
-export function focusInvalidEditorField(form: HTMLFormElement) {
-  const field = form.querySelector<HTMLElement>('[data-field-invalid]')
-  field?.closest('details')?.setAttribute('open', '')
-  const control = field?.querySelector<HTMLLabelElement>('label')?.control
-    ?? field?.querySelector<HTMLElement>('[role="textbox"][contenteditable="true"]')
-  if (control && !control.matches(':disabled')) {
-    control.focus()
-    if (form.ownerDocument.activeElement === control) return
+export function focusInvalidEditorField(form: HTMLFormElement, sectionKey?: string) {
+  const group = sectionKey && form.querySelector<HTMLElement>('[data-section-key="' + CSS.escape(sectionKey) + '"]')
+    ?.closest<HTMLElement>('.flint-field-group')
+  const scope = group || form
+  for (const field of Array.from(scope.querySelectorAll<HTMLElement>('[data-field-invalid]'))) {
+    // Another tab, a hidden conditional field or a nested editor may have
+    // an older error. Never focus it in response to the current submission.
+    if (field.closest('form') !== form || field.closest('[hidden]') || field.style.display === 'none') continue
+    field.closest('details')?.setAttribute('open', '')
+    const control = field.querySelector<HTMLLabelElement>('label')?.control
+      ?? field.querySelector<HTMLElement>('[role="textbox"][contenteditable="true"], [aria-invalid="true"]')
+    if (control && !control.matches(':disabled')) {
+      control.focus()
+      if (form.ownerDocument.activeElement === control) return
+    }
+    const error = field.matches('.flint-field-error') ? field : field.querySelector<HTMLElement>('.flint-field-error')
+    if (error) {
+      error.tabIndex = -1
+      error.focus()
+      if (form.ownerDocument.activeElement === error) return
+    }
   }
-  form.querySelector<HTMLElement>('[data-validation-summary]')?.focus()
+  scope.querySelector<HTMLElement>('[data-validation-summary]')?.focus()
 }
 
 export async function mutate(url: string, method: string, values: Values, revision?: string) {
@@ -617,7 +631,9 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
         const notice = rejectionNotice(status, reply?.response.headers)
         errors.set(key, { message: notice?.message ?? 'The operation could not be completed.', error: true })
       }
-      show({ section: { ...latest, notices: errors }, ...(status === 422 && !outdated && sectionErrors(state, group, data)) })
+      show({ section: { ...latest, notices: errors }, ...(status === 422 && !outdated && {
+        ...sectionErrors(state, group, data), validation: state.validation + 1, validationSection: key,
+      }) })
       return
     }
     const stopped = saved && !data.sectionState ? 'Section saved. You can no longer edit this record.'
@@ -632,7 +648,7 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
     if (compare && state.conflict?.reopen) return
     if (!deleting && (!editorHasChanges(props.mode, state) || !editorUploadsReady(state))) return
     if (!deleting && state.draft && Object.keys(state.draft.problems).length) {
-      show({ code: 'check_fields', validation: state.validation + 1 })
+      show({ code: 'check_fields', validation: state.validation + 1, validationSection: undefined })
       return
     }
     if (compare && state.conflict?.operation !== operation) return
@@ -707,6 +723,7 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
         code: status === 422 ? 'check_fields' : data.code,
         params: data.params,
         validation: state.validation + Number(status === 422),
+        validationSection: undefined,
       })
       if (active) notifyServer(notice, details)
     } finally {
