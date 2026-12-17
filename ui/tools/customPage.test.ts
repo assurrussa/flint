@@ -23,7 +23,10 @@ async function registry(client: 'react' | 'vue', root: string, options: FlintBui
   }
   plugin.configResolved({ root })
   const source = plugin.load(plugin.resolveId('virtual:flint-pages'))
-  let manifest!: { pages: string[], components: string[], slots: string[] }
+  let manifest!: {
+    pages: string[], components: string[], slots: string[],
+    extensions?: string[], owners?: Record<string, Record<string, string>>,
+  }
   plugin.generateBundle.call({ emitFile(file) { manifest = JSON.parse(file.source) } })
   return { ...manifest, source }
 }
@@ -62,6 +65,45 @@ for (const client of ['react', 'vue'] as const) {
     await assert.rejects(extra({ pages: { 'Flint/New': 'x' } }), /Flint\/New.*Flint and orders/)
     await assert.rejects(extra({ fields: { price: './local' } }), /package import/)
     await assert.rejects(registry(client, root, { ...options, fields: catalog.fields }), /application and catalog/)
+  })
+
+  test(client + ' tracks two packages and applies explicit host overrides after conflict checks', async t => {
+    const root = fixture(t)
+    const catalog = {
+      id: 'catalog', fields: { code: 'catalog/code' }, pages: { Desk: 'catalog/desk' },
+      messages: { en: { 'catalog.name': 'Catalog' } },
+    }
+    const hints = {
+      id: 'hints', slots: { hint: 'hints/hint' },
+      messages: { en: { 'hints.code': 'Code' }, RU: { 'hints.code': 'Код' } },
+    }
+    const overrides = {
+      fields: { code: './Code' }, pages: { Desk: './Desk' },
+      messages: { EN: { 'hints.code': 'Product code' } },
+    }
+    const result = await registry(client, root, { extensions: [catalog, hints], overrides })
+    assert.deepEqual(result.extensions, ['catalog', 'hints'])
+    assert.deepEqual(result.owners, {
+      pages: { Desk: 'application' }, fields: { code: 'application' }, slots: { hint: 'hints' },
+      messages: { 'en:catalog.name': 'catalog', 'en:hints.code': 'application', 'ru:hints.code': 'hints' },
+    })
+    assert.match(result.source, /automaticPages = \["Desk"\]/)
+    assert.match(result.source, /\/Desk"/)
+    assert.match(result.source, /"hints.code":"Product code"/)
+    assert.match(result.source, /"hints.code":"Код"/)
+    const other = (spec: object) => registry(client, root, { extensions: [catalog, hints, { id: 'extra', ...spec }], overrides })
+    await assert.rejects(other({ id: 'application' }), /Reserved Flint extension/)
+    await assert.rejects(other({ fields: catalog.fields }), /catalog and extra/)
+    await assert.rejects(other({ messages: { EN: { 'hints.code': 'Overwritten' } } }), /hints and extra/)
+    await assert.rejects(other({ messages: { en: { Save: 'Overwritten' } } }), /namespaced key/)
+    await assert.rejects(other({ messages: { en: { 'error.missing': 'Overwritten' } } }), /namespaced key/)
+    await assert.rejects(other({ messages: { 'en_uk': {} } }), /Invalid Flint locale/)
+    await assert.rejects(registry(client, root, { extensions: [catalog], overrides }), /Unknown Flint message override/)
+    await assert.rejects(registry(client, root, { extensions: [hints], overrides }), /Unknown Flint fields override/)
+    const removed = await registry(client, root, { extensions: [catalog] })
+    assert.deepEqual(removed.extensions, ['catalog'])
+    assert.doesNotMatch(removed.source, /hints.code/)
+    assert.ok(!removed.slots.includes('hint'))
   })
 
   test(client + ' page discovery uses relative names and keeps explicit pages and exclusions', async t => {
