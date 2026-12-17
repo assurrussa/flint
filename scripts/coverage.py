@@ -39,6 +39,7 @@ def environment(mode):
 def collect(module, mode, env, work, report, blocks):
     profile = work / "module.cover"
     cmd = [GO, "test", "-json", "-count=1", "-p=1", "-mod=readonly", "-covermode=atomic",
+           "-run=.", "-skip=", "-short=false",
            "-coverpkg=" + PACKAGE, "-coverprofile=" + str(profile), "." if mode == "root" else "./..."]
     print("Testing", module, flush=True)
     last = {}
@@ -64,6 +65,8 @@ def collect(module, mode, env, work, report, blocks):
                 report["redisFanout"] = True
         if proc.wait():
             sys.exit(f"Go checks failed in {module}")
+    if not passed:
+        sys.exit(f"No top-level tests passed in {module}")
     report["modules"][module] = {"passedTopLevel": passed, "skipped": skipped}
     with profile.open() as data:
         if next(data).strip() != "mode: atomic":
@@ -82,6 +85,7 @@ def main(mode):
         Path(parent).mkdir(parents=True, exist_ok=True)
     out = Path(tempfile.mkdtemp(dir=parent, prefix="flint-coverage-")).resolve()
     report = {"mode": mode, "package": PACKAGE, "redisFanout": False, "modules": {},
+              "dirty": bool(subprocess.check_output(["git", "--no-optional-locks", "status", "--porcelain"])),
               "commit": subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()}
     blocks = Counter()
     with tempfile.TemporaryDirectory(prefix="flint-profiles-") as tmp:

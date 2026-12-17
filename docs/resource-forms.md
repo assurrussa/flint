@@ -52,9 +52,11 @@ in application code.
 
 Use readable, direct text or integer fields as sources. A source cannot
 be a projected relationship, another slug, a custom control, a formatted
-list value, a type with custom serialization or a field hidden by a visibility
-rule. Use the slug on a regular resource field with unconditional visibility
-and editability. Repeater rows do not support generation. Suggestions are part of
+list value, a type with custom serialization or a field with conditional
+visibility or editability. Use the slug on a regular resource field with
+unconditional visibility and editability. A nested editor supplies the parent
+key on the server, so that key cannot be a slug or a source. Read-only
+collections are unaffected. Repeater rows do not support generation. Suggestions are part of
 the existing authorized form preview. A suggestion never reserves a URL.
 The application owns length limits, tenant scope, redirects and the unique
 index. Map a collision on that index to `resource.ValidationError` for

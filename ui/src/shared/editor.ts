@@ -599,7 +599,12 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
     if (!draft || !conflict || draft.pending || draft.stopped || state.busy) return
     for (const field of Object.keys(conflict.values)) cancelValidation(field)
     const section = resolveSectionConflict(draft, conflict, keep, initial, edited)
-    show({ ...draftValues(), ...sectionErrors(state, conflict), section })
+    const next = draftValues()
+    // A section rebase previews the local draft until the user resolves it.
+    // Invalidate both visible and in-flight suggestions for discarded sources.
+    if (props.reactive?.dependencies?.some(field => Object.hasOwn(conflict.values, field)
+      && !Object.is(next.values[field], state.values[field]))) form?.refresh()
+    show({ ...next, ...sectionErrors(state, conflict), section })
   }
 
   async function saveSection(key: string) {
