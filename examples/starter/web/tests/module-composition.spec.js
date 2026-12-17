@@ -114,6 +114,9 @@ if (process.env.FLINT_TEST_MODULE_COMPOSITION === '1') {
     await signIn(page);
     await page.goto(sessions + '/create');
     await page.getByRole('textbox', { name: 'Session title', exact: true }).fill(title);
+    if (process.env.FLINT_TEST_CUSTOM_FIELDDIR) {
+      await expect(page.getByRole('textbox', { name: 'Directions' })).toHaveAttribute('data-testid', 'demo-description');
+    }
     await page.getByRole('combobox', { name: 'Campus' }).fill('Down');
     await page.getByRole('option', { name: 'Downtown' }).click();
     const instructors = page.getByRole('combobox', { name: 'Instructors' });
@@ -170,15 +173,30 @@ if (process.env.FLINT_TEST_MODULE_COMPOSITION === '1') {
       await grid.getByRole('row').filter({ hasText: 'Layout basics' }).getByRole('link', { name: 'Edit' }).click();
       const title = page.getByRole('textbox', { name: 'Session title' });
       const room = page.getByRole('textbox', { name: 'Room' });
+      const directions = page.getByRole('textbox', { name: 'Directions' });
+      const capacity = page.getByRole('textbox', { name: 'Capacity' });
+      const projector = page.getByRole('checkbox', { name: 'Projector' });
+      const seating = page.getByRole('combobox', { name: 'Seating' });
       const saveTitle = page.getByRole('button', { name: 'Save title' });
       await expect(title).toHaveValue('Layout basics');
+      await expect(title).toHaveAttribute('aria-required', 'true');
+      await expect(directions).toHaveAttribute('data-testid', 'demo-description');
+      await expect(capacity).toHaveAttribute('inputmode', 'numeric');
+      await expect(capacity).toHaveValue('20');
+      await expect(projector).not.toBeChecked();
+      await expect(seating).toHaveValue('rows');
       const selected = page.url();
       await title.fill('');
       await room.fill('Studio 2');
+      await directions.fill('Use the side entrance');
+      await capacity.fill('32');
+      await projector.check();
+      await seating.selectOption({ label: 'Circle' });
       const invalid = page.waitForResponse(result => result.url().endsWith('/sections/heading'));
       await saveTitle.click();
       expect((await invalid).status()).toBe(422);
       await expect(title).toHaveAttribute('aria-invalid', 'true');
+      await expect(title).toBeFocused();
       await title.fill('Responsive layouts');
       await page.evaluate(() => history.back());
       const discard = page.getByRole('dialog', { name: 'Discard unsaved changes?' });
@@ -207,7 +225,11 @@ if (process.env.FLINT_TEST_MODULE_COMPOSITION === '1') {
       const confirm = page.getByRole('button', { name: 'Confirm publication' });
       await preview.click();
       await expect(page.getByText('Publish Responsive layouts?', { exact: true })).toBeVisible();
+      const venue = page.waitForRequest(request => request.url().endsWith('/sections/venue') && request.method() === 'PATCH');
       await page.getByRole('button', { name: 'Save room' }).click();
+      expect((await venue).postDataJSON().values).toEqual({
+        room: 'Studio 2', directions: 'Use the side entrance', capacity: '32', projector: true, seating: 'circle',
+      });
       await expect(grid).toContainText('Studio 2');
       const stale = page.waitForResponse(result => result.url().endsWith('/publish'));
       await confirm.click();
@@ -221,6 +243,10 @@ if (process.env.FLINT_TEST_MODULE_COMPOSITION === '1') {
       await page.reload();
       await expect(row).toContainText('Published');
       await expect(room).toHaveValue('Studio 2');
+      await expect(directions).toHaveValue('Use the side entrance');
+      await expect(capacity).toHaveValue('32');
+      await expect(projector).toBeChecked();
+      await expect(seating).toHaveValue('circle');
     });
 
     test('external module composition: rename a session with the packaged section API', async ({ page, context }) => {

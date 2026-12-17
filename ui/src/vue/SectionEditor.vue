@@ -1,27 +1,21 @@
 <script setup lang="ts">
-import { computed, toRef, useId } from 'vue'
+import { computed, ref, toRef, useId, watch } from 'vue'
 
-import type { Localized, SectionDescriptor, SectionResult } from '../shared/contracts.ts'
+import type { SectionDescriptor, SectionForm, SectionResult } from '../shared/contracts.ts'
 import { notify } from '../shared/feedback.ts'
-import { localized } from '../shared/locale.ts'
+import { sectionView, type SectionFieldSpec } from '../shared/sectionFields.ts'
+import { focusFirstInvalid } from '../shared/writeState.ts'
 import Alert from './Alert.vue'
 import Button from './Button.vue'
+import EditorField from './EditorField.vue'
 import FormField from './FormField.vue'
 import { useDraftGuard, useSectionEditor } from './composables.ts'
 import { useLocale } from './locale.ts'
 
-export interface SectionFieldSpec {
-  key: string
-  label: string
-  labels?: Localized
-  type?: string
-  required?: boolean
-  placeholder?: string
-}
-
 const props = withDefaults(defineProps<{
-  section: SectionDescriptor
-  fields: readonly SectionFieldSpec[]
+  section: SectionDescriptor | SectionForm
+  /** Required for a plain SectionDescriptor. Overrides SectionForm controls. */
+  fields?: readonly SectionFieldSpec[]
   saveLabel?: string
   savedMessage?: string
   useCurrentLabel?: string
@@ -44,32 +38,38 @@ const { state, setValue, save, resolveConflict } = useSectionEditor(toRef(props,
 })
 
 useDraftGuard(() => state.value.dirty || state.value.saving)
-const generalError = computed(() =>
-  state.value.stopped || (!Object.keys(state.value.errors).length && state.value.phase === 'error') ? state.value.message : '',
-)
+const form = ref<HTMLFormElement>()
+watch(() => state.value.validation, validation => {
+  if (validation) focusFirstInvalid(form.value)
+}, { flush: 'post' })
+const view = computed(() => sectionView(state.value, locale.value.language, props.fields))
 </script>
 
 <template>
-  <form class="flint-panel flint-form" @submit.prevent="save">
+  <form ref="form" class="flint-panel flint-form" @submit.prevent="save">
+    <EditorField v-for="{ field, value, error, choices } in view.automatic" :key="field.key"
+      :prefix="baseId + '-'" :field="field" :choices="choices" :model-value="value" :error="error"
+      :disabled="state.stopped" :read-only-file="false" @update:model-value="setValue(field.key, $event)" />
     <FormField
-      v-for="field in fields"
+      v-for="{ field, label, value, error } in view.manual"
       :key="field.key"
       :id="`${baseId}-${field.key}`"
-      :label="localized(locale.language, field.label, field.labels)"
-      :error="state.errors[field.key]"
+      :label="label"
+      :error="error"
       :required="field.required"
     >
       <input
         :id="`${baseId}-${field.key}`"
         :type="field.type ?? 'text'"
-        :value="String(state.values[field.key] ?? '')"
+        :value="String(value ?? '')"
         :placeholder="field.placeholder"
         :readonly="state.stopped"
-        :aria-invalid="!!state.errors[field.key] || undefined"
+        :aria-invalid="!!error || undefined"
+        :aria-describedby="error ? `${baseId}-${field.key}-error` : undefined"
         @input="setValue(field.key, ($event.target as HTMLInputElement).value)"
       >
     </FormField>
-    <Alert v-if="generalError" tone="error">{{ t(generalError) }}</Alert>
+    <Alert v-if="view.generalError" tone="error">{{ t(view.generalError) }}</Alert>
     <Alert v-if="state.conflict" tone="warning" :title="t('Section changed')">
       <template #actions>
         <Button variant="secondary" @click="resolveConflict(false)">

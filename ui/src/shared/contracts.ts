@@ -565,6 +565,13 @@ export interface SectionDescriptor {
   values: Values
 }
 
+/** An independent section returned by flint.EditSections, ready for SectionEditor. */
+export interface SectionForm extends SectionDescriptor {
+  targetKey: string
+  fields: Field[]
+  choices?: Record<string, FieldChoice[]>
+}
+
 export interface SectionState {
   sections: Record<string, SectionDescriptor>
   remainderSnapshot: string

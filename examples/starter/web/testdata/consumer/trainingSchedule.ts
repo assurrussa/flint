@@ -12,7 +12,7 @@ interface Publication {
 export interface TrainingData<Section> {
   gridKey: string
   rows: Session[]
-  target?: Publication & { id: string; heading: Section; venue: Section }
+  target?: Publication & { id: string; sections: Record<'heading' | 'venue', Section> }
 }
 
 export const columns = [
@@ -22,8 +22,8 @@ export const columns = [
 ]
 
 export const sections = [
-  { key: 'heading', fields: [{ key: 'title', label: 'Session title', required: true }], save: 'Save title' },
-  { key: 'venue', fields: [{ key: 'room', label: 'Room' }], save: 'Save room' },
+  { key: 'heading', save: 'Save title' },
+  { key: 'venue', save: 'Save room' },
 ] as const
 
 // Merge only confirmed values. Each editor owns its unsaved fields.

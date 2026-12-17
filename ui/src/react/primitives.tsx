@@ -5,16 +5,13 @@ import {
 } from 'react'
 
 import type {
-  Field, Localized, PendingUpload, RichTextImageOption, RichTextUpload, SectionDescriptor, SectionResult,
+  Field, PendingUpload, RichTextImageOption, RichTextUpload,
 } from '../shared/contracts.ts'
 import type { FileRemoval } from '../shared/editor.ts'
-import { notify } from '../shared/feedback.ts'
 import type { FileFieldConfig } from '../shared/fileField.ts'
 import type { IconName } from '../shared/icons.ts'
-import { localized } from '../shared/locale.ts'
 import type { MediaProcessingStatus, UploadStatus } from '../shared/tusUpload.ts'
 import { restoreFocus, type FocusTarget } from '../shared/writeState.ts'
-import { useDraftGuard, useSectionEditor } from './hooks.ts'
 import { Icon } from './Icon.tsx'
 import { useLocale } from './locale.ts'
 import { ResourceFileField } from './ResourceFileField.tsx'
@@ -331,90 +328,6 @@ export function FormField({ id, label, hint, error, required, className, childre
       {hint && <p id={hintId} className="flint-field-hint">{hint}</p>}
       {error && <p id={errorId} role="alert" className="flint-field-error">{error}</p>}
     </div>
-  )
-}
-
-export interface SectionFieldSpec {
-  key: string
-  label: string
-  labels?: Localized
-  type?: string
-  required?: boolean
-  placeholder?: string
-}
-
-export interface SectionEditorProps {
-  section: SectionDescriptor
-  fields: readonly SectionFieldSpec[]
-  saveLabel?: string
-  savedMessage?: string
-  useCurrentLabel?: string
-  keepDraftLabel?: string
-  stoppedMessage?: string
-  onSaved?: (section: SectionDescriptor, result: SectionResult) => void
-}
-
-export function SectionEditor({
-  section,
-  fields,
-  saveLabel,
-  savedMessage = 'Section saved.',
-  useCurrentLabel,
-  keepDraftLabel,
-  stoppedMessage,
-  onSaved,
-}: SectionEditorProps) {
-  const { language, t } = useLocale()
-  const { state, setValue, save, resolveConflict } = useSectionEditor(section, {
-    stoppedMessage,
-    onSaved: (latest, result) => {
-      if (savedMessage) notify({ type: 'success', message: t(savedMessage) })
-      onSaved?.(latest, result)
-    },
-  })
-  useDraftGuard(state.dirty || state.saving)
-  const baseId = useId()
-  const generalError = state.stopped || (!Object.keys(state.errors).length && state.phase === 'error') ? state.message : ''
-
-  return (
-    <form className="flint-panel flint-form" onSubmit={event => { event.preventDefault(); void save() }}>
-      {fields.map(field => {
-        const id = `${baseId}-${field.key}`
-        const error = state.errors[field.key]
-        return (
-          <FormField key={field.key} id={id} label={localized(language, field.label, field.labels)}
-                     error={error} required={field.required}>
-            <input
-              id={id}
-              type={field.type ?? 'text'}
-              value={String(state.values[field.key] ?? '')}
-              placeholder={field.placeholder}
-              readOnly={state.stopped}
-              aria-invalid={!!error || undefined}
-              onChange={event => setValue(field.key, event.target.value)}
-            />
-          </FormField>
-        )
-      })}
-      {generalError && <Alert tone="error">{t(generalError)}</Alert>}
-      {state.conflict && (
-        <Alert tone="warning" title={t('Section changed')}>
-          <div className="flint-actions">
-            <Button variant="secondary" onClick={() => resolveConflict(false)}>
-              {useCurrentLabel ?? t('Use current values')}
-            </Button>
-            <Button onClick={() => resolveConflict(true)}>
-              {keepDraftLabel ?? t('Keep my changes')}
-            </Button>
-          </div>
-        </Alert>
-      )}
-      <footer className="flint-actions">
-        <Button type="submit" disabled={!state.canSave} loading={state.saving}>
-          {saveLabel ?? t('Save')}
-        </Button>
-      </footer>
-    </form>
   )
 }
 
