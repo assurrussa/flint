@@ -57,6 +57,9 @@ export function OperationsPage({ operations, ...shell }: ShellProps & { operatio
       <button type="button" className="flint-button flint-button-secondary" disabled={!page.next} onClick={controller.next}>{t('Next')}</button>
     </div>}
     {dialog && <ImportDialog {...dialog} formats={[]} url={(dialog.operation.previewUrl ?? dialog.operation.reportUrl)!}
-      applyUrl={dialog.operation.applyUrl} close={() => setDialog(undefined)} />}
+      applyUrl={dialog.operation.applyUrl} close={refresh => {
+        setDialog(undefined)
+        if (refresh) controller.refresh()
+      }} />}
   </Shell>
 }

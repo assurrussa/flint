@@ -519,6 +519,11 @@ For each engine, set `FLINT_TEST_IMPORT_PANEL_{POSTGRES,MYSQL}_URL` and
 `FLINT_TEST_BACKGROUND_IMPORT_{POSTGRES,MYSQL}_URL` to two additional,
 separate databases for [queued imports](docs/background-operations.md#applying-on-another-database).
 The target fails early if any required DSN is missing.
+Two further fixtures are optional per engine. Set
+`FLINT_TEST_IMPORT_SHARED_{POSTGRES,MYSQL}_URL` to exercise rollback when
+the resource explicitly uses the panel writer. Set
+`FLINT_TEST_IMPORT_MIXED_{POSTGRES,MYSQL}_URL` to queue a write from a SQLite
+panel to that engine. Give each fixture its own empty database.
 Use **dedicated disposable databases**. Tests run migrations,
 write fixtures, and may clean up tables. Redis and the PostgreSQL replica
 scenarios remain opt-in via their test environment variables.

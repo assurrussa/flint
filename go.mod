@@ -6,7 +6,7 @@ require (
 	github.com/assurrussa/gocache v0.2.2
 	github.com/assurrussa/gonotify v0.7.1
 	github.com/assurrussa/gossoclient v0.7.0
-	github.com/assurrussa/laravel-go-audit v0.0.0-20261217181423-da0f794f785e
+	github.com/assurrussa/laravel-go-audit v0.1.0
 	github.com/assurrussa/laravel-go-excel v0.1.0
 	github.com/assurrussa/locker v0.1.0
 	github.com/boombuler/barcode v1.1.0

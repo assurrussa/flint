@@ -214,6 +214,11 @@ export function createImportPreview({ url, applyUrl, queueUrl, operation, queued
       if (isReport) {
         const { response, data } = await requestJSON<Report>(url, 'GET', undefined, undefined, signal)
         if (signal.aborted) return
+        if (response.status === 410) {
+          refresh = true
+          update({ ...initial, error: 'The report is unavailable.' })
+          return
+        }
         const committed = operation.status === 'ready'
         if (!response.ok || !validReport(data, undefined, committed)) throw new Error('Invalid report')
         update({ ...initial, report: data, error: committed ? undefined : 'The import was not applied.' })

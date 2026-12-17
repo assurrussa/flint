@@ -31,6 +31,51 @@ and all seven samples. For tail latency, collect a larger independent sample.
 Repeat on the deployment hardware with representative record sizes, indexes
 and concurrency. Batching remains disabled by default.
 
+### Local import measurements
+
+One development run with Laravel Go 0.4.0 and Audit `da0f794` produced the
+following elapsed times in seconds for 1,000 updates. Each cell gives the
+median and maximum of seven samples. The panel used SQLite. PostgreSQL
+and MySQL ran in local disposable containers.
+
+| Business writer | Individual versions, median / max | Grouped versions, median / max |
+| --- | ---: | ---: |
+| SQLite | 1.337 / 4.126 | 1.012 / 3.696 |
+| PostgreSQL | 27.251 / 31.312 | 22.774 / 32.276 |
+| MySQL | 10.141 / 77.421 | 9.948 / 48.339 |
+
+Other builds ran on the same host during this measurement. The spread,
+especially on MySQL, exceeds the difference between the medians. Use
+these numbers as a reproducibility check. Measure again on an idle host
+before estimating throughput or choosing a default for a deployment.
+
+### Check the allocation cost
+
+Run the journal benchmark from Laravel Go Audit with disposable
+`AUDIT_POSTGRES_URL` and `AUDIT_MYSQL_URL` databases. The following command
+exercises each combination once. Increase the repetition count before
+using percentile estimates.
+
+```sh
+go test -count=1 -timeout=45m -run '^$' -bench '^BenchmarkAppend$' -benchtime=1x -benchmem .
+```
+
+The matrix covers 1, 25, 100, 1,000 and 5,000 rows for creates, updates and
+updates with 4 KiB of snapshot data. On all three engines, 1,000 creates
+went from 2,002 to 1,012 SQL commands. Fewer calls can still allocate more
+memory in the driver. The 4 KiB case for 1,000 updates gave these cumulative
+allocations in one run with Laravel Go 0.4.0. These figures do not measure
+peak resident memory or the size of the bounded buffer.
+
+| Business writer | Individual versions, MB | Grouped versions, MB |
+| --- | ---: | ---: |
+| SQLite | 21.1 | 20.5 |
+| PostgreSQL | 40.3 | 62.4 |
+| MySQL | 22.0 | 47.5 |
+
+Keep individual writes for snapshot-heavy resources until measuring the
+allocation cost and transaction latency on representative data.
+
 ## Original prototypes
 
 The following comparison predates the production batch method. Only the

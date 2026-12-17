@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -12,9 +14,13 @@ import (
 	audit "github.com/assurrussa/laravel-go-audit"
 	"go.laravel.com/config"
 	"go.laravel.com/db"
+	"go.laravel.com/db/mysql"
+	"go.laravel.com/db/postgres"
+	"go.laravel.com/db/sqlite"
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/model"
 	"go.laravel.com/queue"
+	"go.laravel.com/schema"
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint"
@@ -28,6 +34,11 @@ type queuedImportFixture struct {
 }
 
 func newQueuedImport(t *testing.T) *queuedImportFixture {
+	t.Helper()
+	return queuedImportOn(t, nil)
+}
+
+func queuedImportOn(t *testing.T, conn *db.DB) *queuedImportFixture {
 	t.Helper()
 	f := new(queuedImportFixture)
 	f.journal = audit.New(audit.Config{Authorize: func(context.Context, audit.Entry) error { return nil }})
@@ -46,7 +57,8 @@ func newQueuedImport(t *testing.T) *queuedImportFixture {
 		},
 	}
 	opts := flint.ModelOptions[historyProduct]{
-		Scope: func(_ context.Context, q *model.Builder[historyProduct]) *model.Builder[historyProduct] { return q },
+		Connection: conn,
+		Scope:      func(_ context.Context, q *model.Builder[historyProduct]) *model.Builder[historyProduct] { return q },
 		Authorize: func(_ context.Context, op resource.Operation, _ *historyProduct) error {
 			if op == f.deny {
 				return resource.ErrForbidden
@@ -66,16 +78,33 @@ func newQueuedImport(t *testing.T) *queuedImportFixture {
 	}
 	jobs := db.Migration{Name: "0001_01_01_000002_create_jobs_table", Run: queue.CreateTables}
 	app.Migrations = append(f.journal.Migrations(), jobs)
+	if conn != nil {
+		app.DB = conn
+		app.Migrations = append(app.Migrations, flint.ImportMigrations("fixture_")...)
+	}
 	f.client = laraveltest.New(t, app).FreezeSecond()
 	// Standalone queue dispatch uses the system clock. Keep the frozen worker
 	// clock past the jobs' available_at even across a wall-clock second.
 	f.client.Travel(time.Minute)
 	f.client.Command("migrate --force").AssertSuccessful()
-	seedReports(t, f.actor())
-	if _, err := db.Exec(f.actor(), "CREATE UNIQUE INDEX history_products_name ON history_products(name)"); err != nil {
+	seedQueuedProducts(t, f.actor())
+	return f
+}
+
+func seedQueuedProducts(t *testing.T, ctx context.Context) {
+	t.Helper()
+	if err := schema.Create(ctx, "history_products", func(table *schema.Blueprint) {
+		table.ID()
+		table.BigInteger("price")
+		table.BigInteger("revision")
+		table.String("name").Unique()
+		table.String("secret")
+		table.String("team")
+	}); err != nil {
 		t.Fatal(err)
 	}
-	return f
+	execConnectionFixture(t, ctx, "INSERT INTO history_products (price,revision,name,secret,team) VALUES "+
+		"(10,1,'One','private','north'),(30,1,'Two','private','south'),(20,1,'Three','secret','north')")
 }
 
 func (f *queuedImportFixture) run(t *testing.T, id, status string) flint.Operation {
@@ -482,4 +511,56 @@ func TestImportValidationPrecedesApplicationLookup(t *testing.T) {
 	if _, err := enabled.QueueImportApply(client.Context(), "id", req); !errors.Is(err, flint.ErrPanelNotRegistered) {
 		t.Fatalf("foreign app: %v", err)
 	}
+}
+
+func TestQueuedImportExplicitPanelPool(t *testing.T) {
+	for _, backend := range []struct {
+		name   string
+		driver db.Driver
+	}{{"SQLITE", sqlite.Driver}, {"POSTGRES", postgres.Driver}, {"MYSQL", mysql.Driver}} {
+		t.Run(backend.name, func(t *testing.T) {
+			dsn := os.Getenv("FLINT_TEST_IMPORT_SHARED_" + backend.name + "_URL")
+			if backend.driver == sqlite.Driver {
+				dsn = "sqlite:" + filepath.Join(t.TempDir(), "panel.sqlite")
+			} else if dsn == "" {
+				t.Skip("set a disposable shared import database")
+			}
+			testSharedImport(t, dsn, backend.driver)
+		})
+	}
+}
+
+func testSharedImport(t *testing.T, dsn string, driver db.Driver) {
+	t.Helper()
+	conn, err := db.Open(db.Config{URL: dsn}, driver)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+	f := queuedImportOn(t, conn)
+	id := f.submit(t, f.preview(t))
+	ctx := f.actor()
+	// On the same pool a publication failure must still roll back the import.
+	reject := "ALTER TABLE fixture_operations ADD CONSTRAINT deny_publication CHECK (kind<>'import.apply' OR status<>'ready')"
+	restore := "ALTER TABLE fixture_operations DROP CONSTRAINT deny_publication"
+	switch conn.Dialect() {
+	case db.SQLite:
+		reject = "CREATE TRIGGER deny_publication BEFORE UPDATE OF status ON fixture_operations " +
+			"WHEN NEW.kind='import.apply' AND NEW.status='ready' BEGIN SELECT RAISE(ABORT, 'stop'); END"
+		restore = "DROP TRIGGER deny_publication"
+	case db.MySQL, db.MariaDB:
+		restore = "ALTER TABLE fixture_operations DROP CHECK deny_publication"
+	case db.Postgres:
+	}
+	execConnectionFixture(t, ctx, reject)
+	f.run(t, id, flint.OperationQueued)
+	checkImportRollback(t, f.historyFixture, 1)
+	execConnectionFixture(t, ctx, restore)
+	f.client.Travel(2 * time.Minute)
+	if err = f.client.Tick("flint.operations"); err != nil {
+		t.Fatal(err)
+	}
+	f.run(t, id, flint.OperationReady)
+	f.checkWrites(t)
+	assertConnectionCount(t, ctx, executionRows, 0)
 }
