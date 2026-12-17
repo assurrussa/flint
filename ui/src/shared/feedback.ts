@@ -14,6 +14,8 @@ export interface ConfirmationRequest {
 }
 
 export interface Notification extends FailureDetails {
+  /** Assigned only to locally queued work. */
+  operationId?: string
   type: 'success' | 'info' | 'warning' | 'error'
   title?: string
   message: string
@@ -59,6 +61,10 @@ export function confirmAction(request: ConfirmationRequest): Promise<boolean> {
 
 export function notify(notification: Notification): void {
   active?.notify(notification)
+}
+
+export function dismissOperationNotice(id: string) {
+  active?.dismissOperation(id)
 }
 
 export function beginProgress(): () => void {
@@ -134,6 +140,7 @@ function install(router: Pick<Router, 'on'>, translate: (message: string) => str
 
   return {
     within: view.within,
+    dismissOperation: view.dismissOperation,
     customConfirmation: options.confirm !== undefined,
     confirm(request: ConfirmationRequest): Promise<boolean> {
       if (!ask || pending) return Promise.resolve(false)

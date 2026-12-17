@@ -30,6 +30,14 @@ export function cellLabel(cell: MonitorCell, t: (key: string) => string) {
   return [cell.key && t(cell.key), cell.text].filter(Boolean).join(': ')
 }
 
+export function compactTime(time: string, language: string) {
+  const instant = new Date(time)
+  if (Number.isNaN(instant.getTime())) return time
+  return new Intl.DateTimeFormat(language, {
+    day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit',
+  }).format(instant)
+}
+
 export function monitorTime(time: string, local: boolean | undefined, language: string) {
   const utc = time.replace('T', ' ').replace('Z', ' UTC')
   const instant = new Date(time)

@@ -33,9 +33,9 @@
   display: grid;
   gap: .6rem;
   position: fixed;
-  inset: calc(var(--flint-header-height, 3.875rem) + max(.6rem, env(safe-area-inset-top))) max(.9rem, env(safe-area-inset-right)) auto auto;
+  inset: auto max(.9rem, env(safe-area-inset-right)) max(1rem, env(safe-area-inset-bottom)) auto;
   inline-size: min(25rem, calc(100% - 1.8rem));
-  max-block-size: calc(100dvh - var(--flint-header-height, 3.875rem) - 1.8rem);
+  max-block-size: min(40dvh, 25rem);
   overflow: auto;
   overscroll-behavior: contain;
   padding: .2rem;
@@ -60,7 +60,10 @@
   padding: .75rem;
   pointer-events: auto;
 }
-/* A saved-state toast must not trap the pointer above the next form action. */
+/* Leave room for sticky dialog actions and let taps reach the underlying form. */
+dialog .flint-notifications { inset-block-end: calc(5rem + env(safe-area-inset-bottom)); }
+.flint-notification[data-type="info"] { pointer-events: none; }
+.flint-notification[data-type="info"] :is(button, a, summary) { pointer-events: auto; }
 .flint-notification[data-type="success"] { pointer-events: none; }
 .flint-notification[data-type="success"] :is(button, a, summary) { pointer-events: auto; }
 .flint-notification[data-type="info"] { --flint-notification-accent: light-dark(#0e6295, #78d7ff); }
@@ -127,6 +130,10 @@
 }
 @keyframes flint-request-loading { from { transform: translateX(-100%); } to { transform: translateX(245%); } }
 
+@media (pointer: coarse) {
+  .flint-notification { grid-template-columns: 1.15rem minmax(0, 1fr) 44px; }
+  .flint-notification .flint-feedback-close { min-block-size: 44px; min-inline-size: 44px; }
+}
 @media (prefers-reduced-motion: reduce) {
   .flint-request-progress::before, .flint-notification-time::before { animation: none; }
   .flint-notification-time::before { transform: scaleX(.7); }

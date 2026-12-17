@@ -3,7 +3,7 @@ import { createContext, useContext, useLayoutEffect, useMemo, useRef, useSyncExt
 
 import { createInbox, focusInbox, type InboxController, type InboxView, type NotificationCenter } from '../shared/inbox.ts'
 import '../shared/inbox.css'
-import { monitorTime } from '../shared/monitor.ts'
+import { compactTime, monitorTime } from '../shared/monitor.ts'
 import { closeDisclosure, handleDisclosure } from '../shared/navigation.ts'
 import { Icon } from './Icon.tsx'
 import { useLocale } from './locale.ts'
@@ -64,7 +64,8 @@ export function NotificationList({ controller, view }: { controller: InboxContro
         <div className="flint-inbox-content">
           <h2>{item.url ? <Link href={item.url}>{item.title}</Link> : item.title}</h2>
           <p>{item.message}</p>
-          <time dateTime={item.createdAt}>{monitorTime(item.createdAt, true, language)}</time>
+          <time dateTime={item.createdAt} title={monitorTime(item.createdAt, true, language)}
+            aria-label={monitorTime(item.createdAt, true, language)}>{compactTime(item.createdAt, language)}</time>
         </div>
         {!item.readAt && <button className="flint-inbox-action" type="button" disabled={busy} aria-description={item.title}
           onClick={() => void controller.mark(view, item)}><Icon name="check" />{t('Mark as read')}</button>}
