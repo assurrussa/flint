@@ -1,3 +1,4 @@
+import { accountRussian } from './accountLocale.ts'
 import { formRussian } from './formLocale.ts'
 import { gridRussian } from './gridLocale.ts'
 import { panelURL } from './panelPath.ts'
@@ -36,6 +37,7 @@ function localeKey(language: Language): string {
 }
 
 const russian: Record<string, string> = {
+  ...accountRussian,
   ...formRussian,
   ...gridRussian,
   'Quick links and preferences': 'Быстрые ссылки и настройки',
