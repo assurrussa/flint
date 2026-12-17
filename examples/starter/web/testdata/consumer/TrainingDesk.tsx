@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link } from '@inertiajs/react'
 import {
   Button, PageHeader, Panel, SectionEditor, notify, panelRequest, readGridWorkspace, saveGridWorkspace,
-  useCommandEditor, useDraftGuard, type PageProps, type SectionForm,
+  useCommandEditor, useDraftGuard, type PageProps, type SectionDescriptor, type SectionForm,
 } from '@assurrussa/flint-react'
 import { DataGrid, type GridLayout } from '@assurrussa/flint-react/datagrid'
 import { columns, publication, sections, updateSession, type TrainingData } from './trainingSchedule'
@@ -14,6 +14,10 @@ export default function TrainingDesk({ data, page, workspace }: PageProps<Traini
   const [rows, setRows] = useState(data.rows)
   const { state, preview, confirm, reset } = useCommandEditor({}, publication(panelRequest, target))
   useDraftGuard(state.busy || state.dirty)
+
+  function syncRow(section: SectionDescriptor) {
+    if (target) setRows(previous => updateSession(previous, target.id, section.values))
+  }
 
   async function saveLayout() {
     try {
@@ -35,7 +39,7 @@ export default function TrainingDesk({ data, page, workspace }: PageProps<Traini
     {target && <>
       {sections.map(({ key, save }) =>
         <SectionEditor key={key} section={target.sections[key]} saveLabel={save}
-          onSaved={saved => setRows(previous => updateSession(previous, target.id, saved.values))} />)}
+          onSaved={syncRow} onRebased={syncRow} />)}
       <Panel>
         <h2>Publication</h2>
         {state.message && <p role="alert">{state.message}</p>}

@@ -257,19 +257,11 @@ flint.Module{
 
 ## Declare CRUD filters
 
-Import `github.com/assurrussa/flint/crud` to declare exact filters and typed conditions. A model can supply a default list from a method on its zero value. An exact filter refers to a readable field by its public key, even when Laravel maps the field to a different column.
-
-```go
-func (*Category) FlintFilters() []crud.Filter[Category] {
-    return []crud.Filter[Category]{crud.Exact[Category]("name")}
-}
-```
-
-Set `Filters` in `flint.ModelOptions[Category]` to adapt those defaults for one resource or declare filters for an external model. Give each registration its own `Resource.Key` to expose it at a separate URL.
+Declare exact filters and typed conditions beside each resource. The model can stay in the Laravel application without importing Flint. An exact filter refers to a readable field by its public key, even when Laravel maps it to a different column.
 
 ```go
 options.Filters = []crud.Option[Category]{
-    crud.ExcludeFilters[Category]("name"),
+    crud.WithFilters(crud.Exact[Category]("name")),
     crud.WithFilters(crud.Toggle("active", "Only active", func(
         query *model.Builder[Category], enabled bool,
     ) *model.Builder[Category] {
@@ -278,7 +270,7 @@ options.Filters = []crud.Option[Category]{
 }
 ```
 
-`Field.Filter` and `FlintFilters()` share the same namespace. Flint applies exclusions to inherited filters before adding resource filters. To replace an inherited key, exclude it and add its replacement. Duplicate effective keys fail application startup.
+Existing models can still provide defaults through `FlintFilters() []crud.Filter[Category]`. Use `crud.ExcludeFilters[Category]("name")` when a registration must omit an inherited filter. `Field.Filter` and `FlintFilters()` share the same namespace. Flint applies exclusions to inherited filters before adding resource filters. To replace an inherited key, exclude it and add its replacement. Duplicate effective keys fail application startup.
 
 Use `crud.Scope` for a predicate with a `bool`, `int64`, or `string` input. Flint validates `filter.<key>` parameters before invoking any condition. It applies each condition as a separate `AND` group on top of the application's access scope. The same predicates apply to rows and the result count.
 
@@ -410,10 +402,10 @@ Custom fields and pages can inherit the selected palette using `--flint-*` CSS v
 
 Every Flint panel registers these Laravel Go CLI commands:
 
-- `flint:make:resource NAME` — generates a typed `flint.Model` / `flint.Resource[T]` starter file.
+- `flint:make:resource NAME` — generates a typed `flint.Model` / `flint.Resource[T]` starter file. Use `--model example.com/shop/models.Product` to register an existing model.
 - `flint:make:page NAME` — generates a `flint.PageWith[T]` Go module and a React or Vue SDK v2 screen.
-- `flint:make:module NAME` — generates a self-contained `flint.Module` skeleton.
-- `flint:make:field NAME` — generates a reusable Go declaration and a React or Vue field. Choose the binding with `--key` and `--component`, the output with `--client`, `--dir`, `--pkg` and `--ui-dir`. Existing files require `--force`.
+- `flint:make:module NAME` — generates a self-contained `flint.Module` skeleton. Use `--auth host` for an application policy instead of the default RBAC permission.
+- `flint:make:field NAME` — generates a reusable Go declaration and a React or Vue field. Use `--client both` to generate both editors at once. Choose the binding with `--key` and `--component`, the output with `--client`, `--dir`, `--pkg` and `--ui-dir`. Existing files require `--force`.
 - `flint:make:widget NAME` — generates a `dashboard.Custom[T]` widget and its React or Vue component.
 - `flint:doctor [--json]` — checks client bundle contract/manifest parity, `BasePath`/`Vite` safety, module inventory, and migration status.
 

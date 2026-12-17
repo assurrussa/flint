@@ -4,6 +4,9 @@ Start with the public API. Use a standard field or a Go-only module when
 the embedded client already renders what the application needs. Add a
 client component when the workflow actually needs a custom control.
 The [minimal host](../examples/minimal) is the shortest working example.
+For a reusable module, follow [Catalog from a Laravel model to two installed
+clients](catalog-package.md). Both applications load one versioned Go
+module and the same UI package.
 
 ## Make one field
 
@@ -28,6 +31,11 @@ Use the path printed by the command. If writing the client file fails,
 the generator rolls back the Go file, including a file replaced with
 `--force`.
 
+Use `--client both` to produce a single Go file and both client editors.
+With a custom `--ui-dir`, this mode writes to `react/` and `vue/` beneath
+that directory. The generator checks all destinations before writing.
+Failing to write the last editor also rolls back the first editor.
+
 Add the component ID to `fields` in `flint-ui/vue/vite.config.ts`.
 Keep existing fields, pages and slots.
 
@@ -51,6 +59,11 @@ must map the `stock_code` column. Keep scope, authorization and validation
 on the server. Test a denied edit, invalid input and a save followed by
 reopening the record.
 
+Use `catalogfields.StockCodeFieldFor("sku", "SKU", fields.Required())`
+and `catalogfields.StockCodeFieldFor("vendor_code", "Vendor code")`
+to bind the same control to two model fields. Callers can supply ordinary
+`fields.Option` values after the generated defaults.
+
 To restore the standard text editor, remove `fields.Component(...)` from
 the Go declaration first. Flint checks each declared component at startup.
 Then remove the unused client registration and rebuild.
@@ -60,8 +73,9 @@ Then remove the unused client registration and rebuild.
 The [training resource](../examples/starter/web/testdata/consumer/training.go)
 declares a host model, a policy and two sections. Its
 [desk](../examples/starter/web/testdata/consumer/training_desk.go) loads
-the visible rows through `ListRecords`. Selecting one resolves its two
-`EditSection` descriptors. Each editor has an independent snapshot and
+the visible rows through `ListRecords`. Selecting one retrieves its two
+`SectionForm` values with a single `flint.EditSections` call. Each editor
+reuses the server's field declarations, has an independent snapshot and
 uses the saved record ID as its target. A 409 in one section leaves the
 other draft in place.
 
@@ -86,6 +100,28 @@ mutation. The same host supplies its own login and public health route.
 Keep the optional registration together with its client components.
 When removing it, drop its declarations and keep the underlying resource
 and data. The guest layout receives children only.
+
+## Upgrade an existing client
+
+1. Upgrade the Go dependency and [refresh the SDK](upgrade-from-177.md#react-and-vue-clients)
+   from that revision. Keep the application's Vite configuration and existing
+   component IDs. Embedded clients update with the Go module. No database
+   migration is required.
+2. Check custom MultiSelect editors. The old client passed `null` for stored lists.
+   Expect a string array for saved selections, including `[]` when cleared.
+   Read optional `choices` from the editor props. Confirm server validation
+   still rejects unknown values.
+3. Existing `EditSection` loaders and explicit `fields` still work. To adopt
+   automatic editors, return `SectionForm` from `EditSections`, then remove
+   the repeated field list. See [supported controls](resource-forms.md#save-one-section-at-a-time).
+   If the page mirrors section data in a grid, keep the save handler and
+   [also call it on conflict resolution](custom-pages.md#save-a-resource-section)
+   using `onRebased` in React or `@rebased` in Vue.
+4. Rebuild and type-check the installed clients your application ships.
+   Both SDKs export `FormGroup`, `FormLayout`, `When`, `GridView` and
+   `ProfilePageProps`. Older generated field files can stay in place.
+   To obtain a new factory, generate it in a separate directory and port
+   any custom editor code before replacing files.
 
 ## Reproduce the checks
 

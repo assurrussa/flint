@@ -33,7 +33,12 @@ cp "$consumer"/ActionDesk.* "$consumer"/SessionTitle.* "$stage/consumer/"
 cp "$consumer"/TrainingDesk.* "$consumer"/trainingSchedule.ts "$stage/consumer/"
 cp "$consumer"/pages/*Desk.* "$stage/consumer/pages/"
 cp -R "$consumer/../catalog/ui" "$stage/consumer/catalog"
+cp "$ui/tsconfig.json" "$stage/tsconfig.json"
 for client in react vue; do
+  case "$client" in
+    react) extension=tsx ;;
+    vue) extension=vue ;;
+  esac
   package="$stage/consumer/node_modules/@assurrussa/flint-$client"
   mkdir -p "$package"
   tar -xzf "$stage/sdk/flint-$client.tgz" -C "$package" --strip-components=1
@@ -50,12 +55,13 @@ type AssertNever<T extends never> = T
 type Missing = AssertNever<Exclude<keyof typeof Source, keyof typeof Published>>
 type Extra = AssertNever<Exclude<keyof typeof Published, keyof typeof Source>>
 TS
-done
-cp "$ui/tsconfig.json" "$stage/tsconfig.json"
-cat > "$stage/consumer/tsconfig.json" <<'JSON'
+  # Each SDK must supply its own virtual module declarations. Loading both
+  # entry points together would let one client mask omissions in the other.
+  cat > "$stage/consumer/tsconfig.json" <<JSON
 {
   "extends": "../tsconfig.json",
-  "include": ["*-public.ts", "*.tsx", "*.vue", "pages", "catalog", "../src/shared/virtual.d.ts"]
+  "include": ["$client-public.ts", "*.$extension", "pages/*.$extension", "catalog/$client"]
 }
 JSON
-"$ui/node_modules/.bin/vue-tsc" --project "$stage/consumer" --noEmit
+  "$ui/node_modules/.bin/vue-tsc" --project "$stage/consumer" --noEmit
+done

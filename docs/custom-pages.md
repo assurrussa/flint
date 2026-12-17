@@ -189,6 +189,41 @@ uses a separate business connection and a table without a revision column.
 Its title editor can rename a session while someone else changes the
 instructor list.
 
+For a page that renders the resource's controls, request one or more named
+forms in the loader. The [Training Desk](extensions.md#compose-a-work-page)
+uses this approach.
+
+```go
+return flint.EditSections(r, "training-sessions", id, "heading", "venue")
+```
+
+The result is a `map[string]resource.SectionForm`. When returned directly
+from the page loader, use `<SectionEditor section={data.heading} />` in
+React or `<SectionEditor :section="data.heading" />` in Vue. Import
+`SectionForm` from the appropriate SDK for the TypeScript data shape.
+The section key selects an independent server schema. The server checks
+the authenticated request, scope and edit policy, locks one record, and
+returns only the requested forms. Every form includes the record's
+`targetKey`, ordered fields, static choices when applicable, values,
+signed snapshot and save URL. Missing keys, repeated keys, unknown sections
+and conditional rules fail the request. Independent saves keep their own
+conflict state. Changing one form leaves the other drafts intact.
+
+To keep a grid in sync, pass the same handler to `onSaved` and
+`onRebased` in React or `@saved` and `@rebased` in Vue. The first
+receives the saved section after a successful write. The second receives
+the server section when the user resolves a conflict. Choosing “Keep my
+changes” leaves the draft in the editor until the next successful save.
+
+When a save conflicts, the editor compares the current server values
+with the draft before asking for a decision. The comparison updates as
+the user types. It shows differences for the declared visible scalar
+fields and omits manual password and hidden inputs.
+
+For a page that supplies a custom field list, use the original
+`EditSection` API with the editor's `fields` prop. This is also the manual
+path for conditional sections. Server-side rules still apply.
+
 Register the resource with CRUD and put the `title` field in an independent
 section keyed `heading`. Register this hidden page alongside the resource.
 

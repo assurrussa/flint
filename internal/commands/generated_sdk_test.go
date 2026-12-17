@@ -59,7 +59,7 @@ func TestGeneratedComponentsWithBundledSDK(t *testing.T) {
 	}
 	config, err := json.Marshal(map[string]any{
 		"extends": filepath.Join(ui, "tsconfig.json"),
-		"include": []string{"react", "vue", filepath.Join(ui, "src", "shared", "virtual.d.ts")},
+		"include": []string{"react", "vue"},
 	})
 	if err != nil {
 		t.Fatal(err)
