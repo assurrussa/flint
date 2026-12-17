@@ -167,6 +167,34 @@ test('Inertia waits for the rejected visit to finish and retains its form correl
   assert.equal(editor.getState().busy, true)
 })
 
+test('only an explicit SSO rejection lets the user retry an Inertia write after a 503', async t => {
+  const { redirects } = browser(t)
+  let attempts = 0
+  const visit: Router['visit'] = (_, options) => {
+    attempts++
+    const headers: Record<string, string> = attempts === 1 ? { 'x-flint-auth-rejected': 'sso-unavailable' } : {}
+    options?.onHttpException?.({ status: 503, headers, data: '' })
+    options?.onFinish?.({} as never)
+  }
+  const editor = createEditor({
+    mode: 'edit', submitUrl: '/admin/articles/1', nativeForms: true,
+    resource: { key: 'articles', title: 'Articles', url: '/admin/articles', fields: [], canCreate: true },
+    record: { id: '1', revision: '1', values: { name: 'Old' } },
+  }, () => {}, { visit })
+  editor.subscribe(() => {})
+  editor.set('name', 'Draft')
+  await editor.submit('save')
+  assert.equal(attempts, 1)
+  assert.deepEqual(redirects, [])
+  assert.equal(editor.getState().code, 'sso_unavailable')
+  assert.equal(editor.getState().busy, false)
+  assert.equal(editor.getState().values.name, 'Draft')
+  await editor.submit('save')
+  assert.equal(editor.getState().code, 'unconfirmed_mutation')
+  await editor.submit('save')
+  assert.equal(attempts, 2)
+})
+
 test('sign-in recovery stays inside the configured panel', t => {
   let base = '/panel'
   Object.defineProperty(globalThis, 'document', {
