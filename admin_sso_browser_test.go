@@ -39,6 +39,7 @@ type testSSOProvider struct {
 	discarded                       []flint.SSOProof
 	beforeCallback                  func()
 	beforeVerify                    func()
+	verifyErr                       error
 }
 
 func (p *testSSOProvider) Validate(origin string, requireMFA bool) error {
@@ -254,12 +255,53 @@ func (p *testSSOProvider) Verify(*http.Request) (flint.SSOProof, error) {
 	if p.beforeVerify != nil {
 		p.beforeVerify()
 	}
+	if p.verifyErr != nil {
+		return flint.SSOProof{}, p.verifyErr
+	}
 	if p.verified.Binding == "" {
 		return flint.SSOProof{}, errors.New("test provider session is closed")
 	}
 	result := p.verified
 	result.Transient = nil
 	return result, nil
+}
+
+func TestIndependentSSORejectsWritesUntilTheOriginalLoginCanBeVerified(t *testing.T) {
+	stub := &testSSOProvider{mfa: true}
+	client := newSSOBrowser(t, stub)
+	local, codes := enrollSSOBrowserTOTP(t, client)
+	linkPage, _ := startTestSSOLink(t, client, local, codes[0])
+	submitTestSSOForm(t, client, local, linkPage).AssertRedirect(flint.AdminSSOCallback)
+	sendAdminCookieRequest(t, client, http.MethodGet, flint.AdminSSOCallback, nil, local).AssertRedirect(ssotestAccountPath)
+	page := sendAdminCookieRequest(t, client, http.MethodGet, ssotestPath, nil).AssertOK()
+	guest := flintWireCookie(t, page)
+	sendTestSSOBegin(t, client, guest, false)
+	signed := sendAdminCookieRequest(t, client, http.MethodGet, flint.AdminSSOCallback, nil, guest).AssertRedirect("/admin")
+	cookie := flintWireCookie(t, signed)
+
+	const profile = "/admin/settings/profile"
+	const rejected = "X-Flint-Auth-Rejected"
+	editor := sendAdminCookieRequest(t, client, http.MethodGet, profile, nil, cookie).AssertOK()
+	enhanced := csrfRecoveryClient(client, findCSRFSessionBinding(t, editor))
+	form := url.Values{"_token": {editor.Request.Session().Token()}, "name": {"Unsubmitted draft"}}
+	stub.verifyErr = flint.ErrSSOUnavailable
+	sendAdminCookieRequest(t, enhanced, http.MethodPost, profile, form, cookie).
+		AssertStatus(http.StatusServiceUnavailable).AssertHeader(rejected, "sso-unavailable").
+		AssertHeaderMissing("X-Flint-CSRF-Recovery")
+	sendAdminCookieRequest(t, client, http.MethodGet, profile, nil, cookie).
+		AssertStatus(http.StatusServiceUnavailable).AssertHeaderMissing(rejected)
+	stub.verifyErr = nil
+	stub.verified.Binding = "refreshed-test-binding"
+	stub.verified.Deadline = stub.verified.Deadline.Add(time.Minute)
+	resumed := sendAdminCookieRequest(t, client, http.MethodGet, profile, nil, cookie).AssertOK()
+	if findCSRFSessionBinding(t, resumed) != findCSRFSessionBinding(t, editor) || strings.Contains(resumed.Body, form.Get("name")) {
+		t.Fatal("renewing SSO changed the panel login or committed the rejected draft")
+	}
+	stub.verified.Login = "different-login"
+	sendAdminCookieRequest(t, enhanced, http.MethodPost, profile, form, cookie).
+		AssertStatus(http.StatusUnauthorized).AssertHeader("X-Flint-CSRF-Recovery", "session-changed").
+		AssertHeaderMissing(rejected).AssertHeaderMissing("X-Flint-CSRF-Token")
+	sendAdminCookieRequest(t, client, http.MethodGet, "/admin", nil, cookie).AssertRedirect(recoveryLogin)
 }
 
 func (p *testSSOProvider) Check(_ context.Context, proof flint.SSOProof) error {

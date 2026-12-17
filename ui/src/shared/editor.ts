@@ -159,7 +159,12 @@ export async function mutate(url: string, method: string, values: Values, revisi
 }
 
 type FormRouter = Pick<Router, 'visit'>
-type FormReply = { status: number, data: Result, page?: Page }
+type FormReply = { status: number, data: Result, page?: Page, ssoUnavailable?: boolean }
+const ssoNotice = 'SSO verification is temporarily unavailable. Your changes were not saved. Try again.'
+
+function ssoRejected(status: number, reason?: string | null) {
+  return status === 503 && reason === 'sso-unavailable'
+}
 type FormFlash = Result & { formId?: string, success?: boolean }
 type FormRequest = {
   url: string
@@ -236,7 +241,8 @@ function visitFormOnce(router: FormRouter, form: FormRequest, formId: string, he
           const csrfRejected = hostCSRFRejected || (response.status === 419 && response.headers['x-flint-csrf-mismatch'] === '1') ||
             ([401, 419].includes(response.status) && response.headers['x-flint-csrf-recovery'] === 'session-changed')
           const rejected = csrfRejected || (response.status < 500 && response.headers['x-flint-form-rejected'] === '1')
-          reply = { status: rejected ? response.status : 0, data: {
+          const ssoUnavailable = ssoRejected(response.status, response.headers['x-flint-auth-rejected'])
+          reply = { status: rejected || ssoUnavailable ? response.status : 0, ssoUnavailable, data: {
             requestId: page?.props?.error?.requestId ?? response.headers['x-request-id'],
             diagnostic: page?.flash?.flintDiagnostic as FailureDetails['diagnostic'],
             notification: hostCSRFRejected ? rejectionNotice(response.status, new Headers(response.headers)) : page?.flash?.notification,
@@ -604,6 +610,12 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
     const { pending: _, ...latest } = state.section!
     const data = reply?.data ?? {}
     const status = reply?.response.status ?? 0
+    if (ssoRejected(status, reply?.response.headers.get('X-Flint-Auth-Rejected'))) {
+      const errors = new Map(latest.notices)
+      errors.set(key, { message: ssoNotice, code: 'sso_unavailable', error: true })
+      show({ section: { ...latest, notices: errors } })
+      return
+    }
     const saved = status === 200 && data.key === key && typeof data.changed === 'boolean'
     const conflict = status === 409 && data.code === 'section_changed'
     if ((saved || conflict) && data.sectionState && completeSections(draft.base, data.sectionState)) {
@@ -681,7 +693,8 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
         ? visitForm(native, { url, method, values: submitted, revision, files, uploads, processFiles, draft, ownsPage,
           beforeUpdate: () => { acceptedVisit = ownsPage() } })
         : requestJSON<Result>(url, method.toUpperCase(), formPayload(submitted, revision, files, uploads, processFiles, draft))
-          .then(({ response, data }) => ({ status: response.status, data }))
+          .then(({ response, data }) => ({ status: response.status, data,
+            ssoUnavailable: !response.redirected && ssoRejected(response.status, response.headers.get('X-Flint-Auth-Rejected')) }))
       ).catch(() => undefined)
       const status = outcome?.status ?? 0
       const data = outcome?.data ?? {}
@@ -697,6 +710,11 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
         if (native && outcome?.page) correctEmptyPage(outcome.page)
         if (nested && active) nested.saved()
         else if (!native && data.location && ownsPage()) visitDestination(data.location)
+        return
+      }
+      if (outcome?.ssoUnavailable) {
+        resultKnown = true
+        show({ message: ssoNotice, code: 'sso_unavailable' })
         return
       }
       if (!status || ok || status >= 500) {
