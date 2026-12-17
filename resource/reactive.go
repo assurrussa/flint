@@ -19,11 +19,12 @@ type FormSearch struct {
 
 // FormPreview contains presentation data only. No write is performed.
 type FormPreview struct {
-	Choices  map[string][]Choice  `json:"choices,omitempty"`
-	Computed map[string]any       `json:"computed,omitempty"`
-	Invalid  map[string]string    `json:"invalid,omitempty"`
-	Disabled []string             `json:"disabled,omitempty"`
-	Rows     map[string][]FormRow `json:"rows,omitempty"`
+	SlugSuggestions map[string]map[string]string `json:"slugSuggestions,omitempty"`
+	Choices         map[string][]Choice          `json:"choices,omitempty"`
+	Computed        map[string]any               `json:"computed,omitempty"`
+	Invalid         map[string]string            `json:"invalid,omitempty"`
+	Disabled        []string                     `json:"disabled,omitempty"`
+	Rows            map[string][]FormRow         `json:"rows,omitempty"`
 }
 
 // FormRow identifies a saved item by its exact ID and revision. New items have neither.

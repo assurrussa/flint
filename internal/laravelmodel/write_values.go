@@ -146,6 +146,15 @@ func (b binding) decoded(value reflect.Value, operation resource.Operation) (any
 	if b.field.Required && blankString(value) {
 		return nil, requiredFieldProblem()
 	}
+	if b.field.Slug != nil && !value.IsZero() {
+		raw := importScalar(value)
+		if b.field.Nullable && raw == "" {
+			return reflect.Zero(b.typ).Interface(), fieldProblem{}
+		}
+		if raw != b.field.Slug.Suggest(raw) {
+			return nil, fieldProblem{code: "invalid_slug", message: "Use lowercase letters, numbers and single hyphens."}
+		}
+	}
 
 	if problem := b.validateChoice(value); problem.code != "" {
 		return nil, problem

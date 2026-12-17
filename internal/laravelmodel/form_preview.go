@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"reflect"
 	"slices"
 	"strconv"
@@ -17,6 +18,7 @@ import (
 )
 
 func (s *store[T]) HasReactiveForm() bool { return s.reactive != nil || s.HasRepeaters() }
+func (s *store[T]) HasFormPreview() bool  { return s.HasReactiveForm() || len(s.slugs) != 0 }
 func (s *store[T]) HasRepeaters() bool    { return len(s.groups) > 0 }
 
 func (s *store[T]) formSpec() *resource.ReactiveForm {
@@ -49,6 +51,15 @@ func (s *store[T]) previewInputs(draft Draft[T], locked string) []string {
 	// Use a non-nil allowlist even when all drivers are read-only.
 	inputs := []string{}
 	deps := s.formDependencies()
+	// Sources drive suggestions only. Saving a source in its own section
+	// does not change the address or require a dependent write.
+	for _, plan := range s.slugs {
+		if plan.target.writable(op) {
+			for _, source := range plan.sources {
+				deps = addKey(deps, source.field.Key)
+			}
+		}
+	}
 	for _, f := range s.fields {
 		if f.field.Key != locked && f.writable(op) && slices.Contains(deps, f.field.Key) {
 			inputs = append(inputs, f.field.Key)
@@ -110,7 +121,7 @@ func (s *store[T]) formContext(ctx context.Context) (context.Context, error) {
 
 func (s *store[T]) formDraft(ctx context.Context, id string) (Draft[T], error) {
 	var draft Draft[T]
-	if !accesscheck.AllowsMutation(ctx) || !s.HasReactiveForm() {
+	if !accesscheck.AllowsMutation(ctx) || !s.HasFormPreview() {
 		return draft, resource.ErrForbidden
 	}
 	if id == "" {
@@ -199,6 +210,14 @@ func (s *store[T]) preview(
 			}
 		}
 	}
+	if op == resource.Create && len(s.slugs) != 0 && len(input.Values) != 0 {
+		// A native reaction depending on a slug sees the same default as
+		// creation. Keep the request and the input allowlist unchanged.
+		input.Values = maps.Clone(input.Values)
+		if err := supplySlugs(s.slugs, input.Values, deps); err != nil {
+			return empty, err
+		}
+	}
 	changes, err := s.previewInput(input.Values, op, deps)
 	if err != nil {
 		return empty, err
@@ -208,6 +227,9 @@ func (s *store[T]) preview(
 		return empty, err
 	}
 	preview, _, err := s.resolveDraft(ctx, &draft, input, changes, search)
+	if err == nil && len(s.slugs) > 0 {
+		preview.SlugSuggestions = slugSuggestions(s.slugs, op, reflect.ValueOf(draft.Current), input.Values)
+	}
 	if errors.Is(err, errGroupChanged) {
 		err = s.collectionConflict(ctx, draft.Original)
 	}
