@@ -93,6 +93,41 @@ function discoverPages(directory, extension, overrides) {
   return files
 }
 
+function resolveMessages(extensions, overrides, owners) {
+  const catalogs = Object.create(null)
+  const sources = Object.create(null)
+  function add(messages, owner) {
+    for (const [tag, entries] of Object.entries(messages ?? {})) {
+      if (tag.length > 32 || !/^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8}){0,3}$/.test(tag)) {
+        throw new Error(`Invalid Flint locale "${tag}" in ${owner}`)
+      }
+      const locale = tag.toLowerCase()
+      const catalog = catalogs[locale] ??= Object.create(null)
+      for (const [key, text] of Object.entries(entries)) {
+        if (!/^[\w-]+(?:\.[\w-]+)+$/.test(key) || /^(error|recordCount)\./.test(key) || typeof text !== 'string') {
+          throw new Error(`Invalid Flint message "${key}" in ${owner}. Use a namespaced key and string value.`)
+        }
+        const id = locale + ':' + key
+        const prior = sources[id]
+        if (owner === 'application' && !prior) throw new Error(`Unknown Flint message override "${id}"`)
+        if (prior && (owner !== 'application' || prior === owner)) {
+          throw new Error(`Flint message "${id}" conflict: ${prior} and ${owner}`)
+        }
+        catalog[key] = text
+        sources[id] = owner
+      }
+    }
+  }
+  for (const extension of extensions) add(extension.messages, extension.id)
+  add(overrides?.messages, 'application')
+  if (!Object.keys(sources).length) return ''
+  owners.messages = sources
+  const source = normalizePath(fileURLToPath(new URL('shared/locale.ts', sourceBase())))
+  const statements = Object.entries(catalogs).map(([locale, messages]) =>
+    `registerMessages(${JSON.stringify(locale)}, ${JSON.stringify(messages)})\n`)
+  return `import { registerMessages } from ${JSON.stringify(source)}\n` + statements.join('')
+}
+
 function resolveRegistries(client, options, root) {
   const defaults = {
     fields: {},
@@ -108,10 +143,12 @@ function resolveRegistries(client, options, root) {
     if (typeof extension?.id !== 'string' || !extension.id.trim() || extension.id !== extension.id.trim()) {
       throw new Error('Flint extension requires a non-empty id without surrounding whitespace')
     }
+    if (['Flint', 'application'].includes(extension.id)) throw new Error('Reserved Flint extension id: ' + extension.id)
     if (ids.has(extension.id)) throw new Error('Duplicate Flint extension: ' + extension.id)
     ids.add(extension.id)
   }
   const registries = Object.create(null)
+  const sources = Object.create(null)
   for (const [kind, builtin] of Object.entries(defaults)) {
     // Preserve explicit app overrides, including false, for built-in and local components.
     const local = { ...(kind === 'pages' ? discovered : {}), ...options[kind] }
@@ -129,14 +166,27 @@ function resolveRegistries(client, options, root) {
         if (kind === 'pages') automatic.push(name)
       }
     }
+    // Check all package collisions before applying deliberate host replacements.
+    for (const [name, path] of Object.entries(options.overrides?.[kind] ?? {})) {
+      if (!ids.has(owners.get(name))) throw new Error(`Unknown Flint ${kind} override "${name}"`)
+      if (typeof path !== 'string' || !path.trim()) throw new Error(`Invalid Flint ${kind} override "${name}"`)
+      owners.set(name, 'application')
+      local[name] = path
+    }
     registries[kind] = registry(builtin, local)
+    const contributions = registries[kind].filter(([name]) => owners.get(name) !== 'Flint')
+    if (contributions.length) sources[kind] = Object.fromEntries(contributions.map(([name]) => [name, owners.get(name)]))
   }
-  return { registries, automatic: automatic.sort() }
+  const messages = resolveMessages(options.extensions ?? [], options.overrides, sources)
+  const provenance = {}
+  if (ids.size) provenance.extensions = [...ids]
+  if (Object.keys(sources).length) provenance.owners = sources
+  return { registries, automatic: automatic.sort(), provenance, messages }
 }
 
 function flintRegistry(client, options) {
   const prefix = '\0virtual:flint-'
-  let root, automatic, registries
+  let root, automatic, registries, provenance, messages
 
   return {
     name: 'flint-registry',
@@ -145,6 +195,8 @@ function flintRegistry(client, options) {
       const resolved = resolveRegistries(client, options, root)
       registries = resolved.registries
       automatic = resolved.automatic
+      provenance = resolved.provenance
+      messages = resolved.messages
     },
     resolveId(id) {
       const key = id.replace(/^virtual:flint-/, '')
@@ -165,7 +217,7 @@ function flintRegistry(client, options) {
             : component
           return `[${JSON.stringify(key)}, () => import(${JSON.stringify(path)}).then(m => m.default ?? m)]`
         })
-        return `export const automaticPages = ${JSON.stringify(automatic)}\nexport default Object.assign(Object.create(null), Object.fromEntries([${pairs.join(',')}]))`
+        return messages + `export const automaticPages = ${JSON.stringify(automatic)}\nexport default Object.assign(Object.create(null), Object.fromEntries([${pairs.join(',')}]))`
       }
       const imports = entries.map(([, component], index) => {
         if (typeof component !== 'string') {
@@ -195,6 +247,7 @@ function flintRegistry(client, options) {
           components: keys(registries.fields),
           pages: keys(registries.pages),
           slots: keys(registries.slots),
+          ...provenance,
         }) + '\n',
       })
     },

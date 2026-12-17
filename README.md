@@ -188,6 +188,11 @@ Use a lowercase ASCII letter followed by lowercase ASCII letters, digits or unde
 
 ## Compose the panel
 
+[Share a complete back office between applications](docs/backoffice.md)
+shows how two Laravel hosts install and upgrade one panel package while
+retaining their own accounts, models, permissions and routes. Run
+`make test-backoffice` to reproduce both installations with React and Vue.
+
 Use `flint.New` to choose which features to install. Without modules, the authenticated `/admin` page and Flint's error page use the default Flint palette. A host can add [sidebar icons, counts and labels](docs/modules.md#sidebar-icons-counts-and-labels) to authorized links.
 
 A panel can consist entirely of application pages. This example serves
@@ -387,12 +392,12 @@ It covers first-admin setup, MFA, account recovery, mail and AuthHub SSO.
 
 ## Build a panel with custom components
 
-1. Select the client in your application configuration and run the package command `go run . flint:prepare-ui` from the application root. It creates `flint-ui/react` or `flint-ui/vue` with a Vite project and a local `flint-sdk.tgz`.
+1. [Prepare the client](docs/installation.md#choose-how-to-extend-the-panel) from the host Go module with `go run github.com/assurrussa/flint/cmd/flint-ui -client react` (or `-client vue`). It creates `flint-ui/react` or `flint-ui/vue` with a Vite project and a local `flint-sdk.tgz`.
 2. Add `pages/Analytics.tsx` or `pages/Analytics.vue`. New scaffolds include `pagesDir: './pages'` in `flintBuild`. Existing projects can enable it in `vite.config.ts`. Discovered pages use the standard shell. Explicit `pages` entries take precedence and control their own layout. Register custom fields and slots explicitly with `fields` and `slots`.
 3. Run `npm ci` and `npm run build` in the generated directory. Embed the resulting `dist` in the application's Go binary, select it as an `fs.FS` rooted at `dist`, and set `flint.Config.ClientFS` to that filesystem.
 4. Restart the application. Flint validates the client, contract and component registry at startup. The browser loads that bundle from the configured panel (by default `/admin`). Clients built with older SDK archives should be rebuilt before changing the panel path.
 
-If an existing custom bundle is unavailable, prepare the SDK before booting the host with `go run github.com/assurrussa/flint/cmd/flint-ui -client vue`. Use `-client react` for React.
+Once the host boots, `go run . flint:prepare-ui` refreshes its selected SDK. Use the standalone command above to recover a missing or stale build.
 
 Custom bundles use client contract 9. Rebuild older bundles before upgrading: contract 8 does not preserve all article heading levels, and contract 7 cannot open inline video nodes in saved rich text. Contract 6 also lacks article tables, code blocks, quotes and H4 headings. Forms use server-provided action URLs to decide which controls to render. To upgrade an older build, run the preparation command, refresh its lockfile with `npm install ./flint-sdk.tgz`, then rebuild and embed `dist`. Preparation replaces the SDK archive and preserves source, Vite configuration and lockfile. Flint starts when the selected bundle contains the fields, pages and slots required by the installed modules.
 
@@ -404,7 +409,7 @@ Every Flint panel registers these Laravel Go CLI commands:
 
 - `flint:make:resource NAME` — generates a typed `flint.Model` / `flint.Resource[T]` starter file. Use `--model example.com/shop/models.Product` to register an existing model.
 - `flint:make:page NAME` — generates a `flint.PageWith[T]` Go module and a React or Vue SDK v2 screen.
-- `flint:make:module NAME` — generates a self-contained `flint.Module` skeleton. Use `--auth host` for an application policy instead of the default RBAC permission.
+- `flint:make:module NAME` — generates a self-contained `flint.Module` skeleton. Run `go run . flint:make:module --auth=host Catalog` for an application policy. The default RBAC permission requires Access.
 - `flint:make:field NAME` — generates a reusable Go declaration and a React or Vue field. Use `--client both` to generate both editors at once. Choose the binding with `--key` and `--component`, the output with `--client`, `--dir`, `--pkg` and `--ui-dir`. Existing files require `--force`.
 - `flint:make:widget NAME` — generates a `dashboard.Custom[T]` widget and its React or Vue component.
 - `flint:doctor [--json]` — checks client bundle contract/manifest parity, `BasePath`/`Vite` safety, module inventory, and migration status.

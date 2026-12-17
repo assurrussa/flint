@@ -43,7 +43,13 @@ func Run[P any](prefix, sku, title string, cfg catalog.Config[P, Supplier]) erro
 		"FLINT_BASE_PATH": prefix, "FLINT_INDEPENDENT_AUTH": "false", "FLINT_REALTIME": "false",
 	})
 	app, panel := bootstrap.BuildWithModules(env, func([]flint.Module) []flint.Module {
-		return append(flint.StandardModules(), catalog.Module(cfg))
+		modules := append(flint.StandardModules(), catalog.Module(cfg), flint.Locale())
+		if env.Bool("FLINT_TEST_CATALOG_HINTS", false) {
+			modules = append(modules, flint.Page(flint.PageOptions{
+				ID: "catalog.guide", Path: "/catalog-guide", Title: "Product code guide", Component: "Catalog/Guide",
+			}))
+		}
+		return modules
 	})
 	return panel.Run(app)
 }

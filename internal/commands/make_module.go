@@ -16,11 +16,12 @@ import (
 )
 
 type makeModuleCommand struct {
-	dir   string
-	pkg   string
-	id    string
-	auth  string
-	force bool
+	hasAccess bool
+	dir       string
+	pkg       string
+	id        string
+	auth      string
+	force     bool
 }
 
 type moduleTemplateData struct {
@@ -76,8 +77,8 @@ func {{.FuncName}}() flint.Module {
 `))
 
 // MakeModuleCommand returns the flint:make:module Artisan command.
-func MakeModuleCommand() laravel.Command {
-	return &makeModuleCommand{}
+func MakeModuleCommand(hasAccess bool) laravel.Command {
+	return &makeModuleCommand{hasAccess: hasAccess}
 }
 
 func (*makeModuleCommand) Name() string { return "flint:make:module" }
@@ -147,6 +148,9 @@ func (c *makeModuleCommand) Run(_ context.Context, output *console.Console) erro
 	if data.HostAuth {
 		output.Line(fmt.Sprintf("Register %s.%s(authorize) in flint.New with your application's route policy.", pkg, data.FuncName))
 		return nil
+	}
+	if !c.hasAccess {
+		output.Line("This panel has no Access module. For an application policy, generate with --auth=host before registration.")
 	}
 	output.Line(fmt.Sprintf(
 		"Register %s.%s() alongside flint.Access(...) in flint.New and grant %q to the intended roles.",

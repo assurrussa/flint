@@ -30,9 +30,19 @@ For each client the runner calls `flint:prepare-ui` in the existing project.
 The command must replace the SDK and preserve the entry point, Vite
 configuration, package manifest and lockfile. The test adds a host-specific
 attribute in the original entry point and checks it in the upgraded browser.
-The runner then refreshes the lockfile with `npm install --package-lock-only ./flint-sdk.tgz`, checks
+The runner also damages its temporary SDK and restores it with
+`go run github.com/assurrussa/flint/cmd/flint-ui -client vue` (or `react`)
+from the host project. This recovery command works before the host boots.
+For an older client, adopt the new scaffold's `typecheck` script and missing
+development dependencies in the host's own `package.json`. Check any existing
+`tsconfig.json` against the matching [React](../ui/scaffold/react/tsconfig.json)
+or [Vue](../ui/scaffold/vue/tsconfig.json) configuration.
+
+The runner refreshes the lockfile with `npm install --package-lock-only ./flint-sdk.tgz`, checks
 the archive's SHA-512 integrity, runs `npm ci` and verifies the installed
-Catalog source. It sets the old build aside before rebuilding.
+Catalog source. It adds [a second package and a host override](catalog-package.md#combine-packages-and-replace-one-editor),
+then runs `npm run typecheck` against both installed packages and the local
+editor outside the repository. It sets the old build aside before rebuilding.
 
 The [Playwright checks](../examples/starter/web/tests/catalog-package.spec.js)
 run on **the upgraded clients**. They exercise the custom code editor in

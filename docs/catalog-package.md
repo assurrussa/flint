@@ -127,7 +127,7 @@ export default defineConfig(() => flintBuild('vue', {
 
 For React use the React build helper, the `/react` entry and
 `flintBuild('react', ...)`. Preserve the existing local maps. Run
-`npm run build` and point `ClientFS` at the result. A second host installs
+`npm run typecheck` and `npm run build` and point `ClientFS` at the result. A second host installs
 the same two packages and supplies its own configuration.
 
 Each `FlintExtension` has a unique `id` and optional `fields`, `pages` and
@@ -137,6 +137,66 @@ registry, collisions with local entries and reserved `Flint/` pages fail
 the build. Existing app overrides and exclusions for stock entries retain
 their behavior. Extension pages receive the standard Shell automatically.
 A missing component required by the Go panel fails startup.
+
+## Combine packages and replace one editor
+
+The [second package](../examples/starter/web/testdata/catalog-hints)
+provides a guide page and localized hints. The host wraps the original
+editor in [Vue](../examples/starter/web/testdata/catalog-local/LocalCode.vue)
+or [React](../examples/starter/web/testdata/catalog-local/LocalCode.tsx).
+The guide and field use the same translation key.
+
+```ts
+import { hints } from '@example/flint-catalog-hints'
+
+export default defineConfig(() => flintBuild('vue', {
+  extensions: [catalog, hints('vue')],
+  overrides: {
+    fields: { 'catalog.code': './LocalCode.vue' },
+    messages: { en: { 'catalog.codeHint': 'Enter a code in uppercase.' } },
+  },
+}))
+```
+
+Use `overrides` to replace existing package fields, pages, slots or translations.
+A missing target fails the build. Packages cannot claim the IDs `application`
+or `Flint`. The build reports both package IDs for a duplicate contribution,
+even if the host also replaces it. A package declares `messages` by locale
+using dotted keys such as `catalog.codeHint`. Locale matching ignores case.
+Flint reserves `error.*` and `recordCount.*`. The English replacement above
+leaves the Russian text intact. The manifest lists `extensions` and records
+the active source of each custom component and locale/key pair in `owners`.
+These diagnostics grant no permissions.
+
+Register the guide on the server with `flint.Page` as in
+[the host](../examples/starter/web/testdata/catalog-hosts/host/host.go).
+To remove it, drop the module and its package and overrides, rebuild the
+client and restart. The original Catalog editor remains installed.
+
+## Ship a prebuilt client
+
+A Go package can distribute the complete build alongside its modules.
+Build once when the package changes. Include the manifest and lazy assets
+in the same release. For example, the package can expose this helper.
+
+```go
+//go:embed all:dist
+var client embed.FS
+
+func ConfigureClient(cfg *flint.Config) error {
+    files, err := fs.Sub(client, "dist")
+    if err != nil {
+        return err
+    }
+    cfg.Client, cfg.ClientFS = flint.Vue, files
+    return nil
+}
+```
+
+Import `embed`, `io/fs` and `github.com/assurrussa/flint`. Call the helper
+before `flint.New`. Consumers need no Node toolchain until they customize
+the client. A single `ClientFS` supplies one complete build. Combining
+different UI packages requires building their shared registry together.
 
 ## Verify and upgrade
 
