@@ -146,7 +146,8 @@ Vue. Each client bundle is exercised on both hosts. The
 [Playwright scenarios](../examples/starter/web/tests/catalog-package.spec.js)
 cover restricted records, different policies, the two code bindings, empty
 and populated selections, independent edits, publication and mobile width.
-The two-tab scenario accepts a newer SKU from the server and checks that
-the grid updates while the unsaved price remains in its own editor.
+The two-tab scenario [compares the draft SKU with the server value at
+390 px](catalog-conflict-react.png). Accepting the newer SKU updates the
+grid while the unsaved price remains in its own editor.
 
 For existing hosts, see [upgrading the extension SDK](extensions.md#upgrade-an-existing-client).
