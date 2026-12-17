@@ -287,9 +287,45 @@ func (f generatedFile) backup(root *os.Root, force bool) (string, error) {
 	return name, nil
 }
 
-// Keep previous files until both halves of a component have been written.
-// On failure remove only files created by this call, then restore originals.
-func writeGeneratedFiles(force bool, files ...generatedFile) (failure error) {
+// Check all destinations before creating any files. The actual writes still
+// use O_EXCL and verify backup candidates in case the filesystem changed.
+func writeGeneratedFiles(force bool, files ...generatedFile) error {
+	for _, target := range files {
+		if err := target.check(force); err != nil {
+			return err
+		}
+	}
+	return commitGeneratedFiles(force, files)
+}
+
+func (f generatedFile) check(force bool) error {
+	root, err := os.OpenRoot(f.dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("flint: inspect directory %s: %w", f.dir, err)
+	}
+	defer root.Close()
+	info, err := root.Lstat(f.name)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("flint: inspect %s: %w", f.path(), err)
+	}
+	if !force {
+		return fmt.Errorf("flint: %s already exists (pass --force to overwrite)", f.path())
+	}
+	if !info.Mode().IsRegular() {
+		return fmt.Errorf("flint: refusing to replace non-regular file %s", f.path())
+	}
+	return nil
+}
+
+// Keep previous files until all components have been written. On failure
+// remove only files created by this call, then restore originals.
+func commitGeneratedFiles(force bool, files []generatedFile) (failure error) {
 	if len(files) == 0 {
 		return nil
 	}
@@ -328,5 +364,5 @@ func writeGeneratedFiles(force bool, files ...generatedFile) (failure error) {
 	if err := errors.Join(writeErr, file.Close()); err != nil {
 		return fmt.Errorf("flint: write %s: %w", target.path(), err)
 	}
-	return writeGeneratedFiles(force, files[1:]...)
+	return commitGeneratedFiles(force, files[1:])
 }
