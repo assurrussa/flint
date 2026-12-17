@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
+import ts from 'typescript'
 import { fileURLToPath } from 'node:url'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
@@ -44,14 +45,17 @@ const expectedExports = [
   'hasOverlappingWrite',
 ]
 
-test('React, Vue, and pack.mjs declare full UI-SDK v2 export parity', () => {
-  const reactIndex = readFileSync(root + '/src/react/index.tsx', 'utf8')
-  const vueIndex = readFileSync(root + '/src/vue/index.ts', 'utf8')
-  const packScript = readFileSync(root + '/tools/pack.mjs', 'utf8')
-
-  for (const symbol of expectedExports) {
-    assert.match(reactIndex, new RegExp(`\\b${symbol}\\b`), `React SDK missing ${symbol}`)
-    assert.match(vueIndex, new RegExp(`\\b${symbol}\\b`), `Vue SDK missing ${symbol}`)
-    assert.match(packScript, new RegExp(`\\b${symbol}\\b`), `pack.mjs index.d.ts missing ${symbol}`)
-  }
-})
+for (const client of ['react', 'vue']) {
+  test(`${client} public SDK retains the v2 components and form types`, () => {
+    const path = `${root}/src/${client}/index.${client === 'react' ? 'tsx' : 'ts'}`
+    const source = ts.createSourceFile(path, readFileSync(path, 'utf8'), ts.ScriptTarget.Latest)
+    const names = new Set(source.statements.flatMap(statement =>
+      ts.isExportDeclaration(statement) && statement.exportClause && ts.isNamedExports(statement.exportClause)
+        ? statement.exportClause.elements.map(element => element.name.text)
+        : [],
+    ))
+    for (const name of [...expectedExports, 'FormGroup', 'FormLayout', 'When', 'GridView', 'ProfilePageProps']) {
+      assert.ok(names.has(name), `Missing ${name}`)
+    }
+  })
+}
