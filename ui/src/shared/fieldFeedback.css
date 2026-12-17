@@ -1,3 +1,5 @@
+@import './editorMedia.css';
+
 @layer flint.components {
   .flint-field[data-field-invalid] > label { color: var(--flint-danger); }
   .flint-field-hint .flint-money-preview {
