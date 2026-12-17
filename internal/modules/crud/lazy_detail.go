@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"maps"
 	"net/http"
+	"strconv"
 
 	"go.laravel.com/db"
 	"go.laravel.com/web"
@@ -23,8 +24,16 @@ func detailVersion(actor panel.Principal, key string, record resource.Record) st
 	return hex.EncodeToString(sum[:])
 }
 
-// Keep the normal Go record intact. Only the HTTP list omits detail values.
 // The focused-record lookup excludes trash, so trash uses the eager projection.
+func lazyDetailEnabled(def resource.Descriptor, filters map[string]string) bool {
+	if def.Presentation == nil || !def.Presentation.LazyDetail {
+		return false
+	}
+	deleted, _ := strconv.ParseBool(filters["deleted"])
+	return !def.SoftDelete || !deleted
+}
+
+// Keep the normal Go record intact. Only the HTTP list omits detail values.
 func (h resourceHandler) deferDetail(
 	r *web.Request, row *panelweb.ResourceListRow, definition resource.Descriptor, record resource.Record,
 ) {

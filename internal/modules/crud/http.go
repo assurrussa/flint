@@ -288,8 +288,7 @@ func appendMissingFilters(link string, empty url.Values) string {
 func (h resourceHandler) indexRows(
 	r *web.Request, records []resource.Record, def resource.Descriptor, filters map[string]string, withBulkUpdate bool,
 ) (rows []panelweb.ResourceListRow, hasRestore, hasUpdate, hasDelete bool) {
-	deleted, _ := strconv.ParseBool(filters["deleted"])
-	lazy := def.Presentation != nil && def.Presentation.LazyDetail && !(deleted && def.SoftDelete)
+	lazy := lazyDetailEnabled(def, filters)
 	rows = make([]panelweb.ResourceListRow, 0, len(records))
 	for _, record := range records {
 		fileInfo := h.fileLinks(r, &record, true)
