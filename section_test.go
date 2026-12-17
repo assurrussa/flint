@@ -117,6 +117,7 @@ func TestEditSectionsOnCustomPage(t *testing.T) {
 	}
 	c := sectionPageClient(t, options)
 	page := c.Get("/office/desk/1").AssertOK().AssertInertia("Host/Desk")
+	page.AssertProp("data.cost.fields.0.currency", "USD")
 	page.AssertProp("data.identity.targetKey", "1").AssertProp("data.identity.saveUrl", "/office/products/1/sections/identity").
 		AssertProp("data.identity.values.name", "First").AssertProp("data.identity.fields.0.label", "Product name").
 		AssertProp("data.identity.fields.0.labels.ru", "Название").AssertProp("data.identity.fields.0.required", true).
@@ -159,7 +160,7 @@ func sectionPageClient(t *testing.T, opts flint.ModelOptions[historyProduct]) *l
 			fields.Select("team", "Team", []resource.Choice{{Value: "north", Label: "North"}}, fields.Editable()),
 			fields.Text("name", "Product name", fields.Required(), fields.Editable(), fields.Component("catalog.code"),
 				fields.Labels(map[string]string{"ru": "Название"})),
-			fields.Integer("price", "Price", fields.Editable()),
+			fields.Integer("price", "Price", fields.Editable(), fields.Currency("USD")),
 			fields.Text("secret", "Additional information", fields.Editable()),
 		},
 		Presentation: resource.Presentation{EditLayout: &resource.FormLayout{Tabs: []resource.FormTab{{

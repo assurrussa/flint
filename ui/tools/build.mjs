@@ -220,6 +220,32 @@ function flintCssLayers() {
   }
 }
 
+function vendorModules(extensions = []) {
+  const vendor = /node_modules\/(?!@assurrussa\/flint-)/
+  if (!extensions.length) return vendor
+  // A packaged page imports the SDK, which itself imports React/Vue.
+  // Grouping that page with the framework creates a startup cycle and
+  // forces the page to load eagerly. Let the bundler split package code.
+  const packages = new Set()
+  for (const extension of extensions) {
+    for (const entries of [extension?.fields, extension?.pages, extension?.slots]) {
+      for (const specifier of Object.values(entries ?? {})) {
+        if (typeof specifier !== 'string') continue
+        const path = normalizePath(specifier).split('/node_modules/').at(-1)
+        if (path && !isAbsolute(path)) packages.add(packageName(path))
+      }
+    }
+  }
+  return id => {
+    const path = normalizePath(id).split('/node_modules/').at(-1)
+    return vendor.test(id) && !path.startsWith('@assurrussa/flint-') && !packages.has(packageName(path))
+  }
+}
+
+function packageName(path) {
+  return path.split('/', path.startsWith('@') ? 2 : 1).join('/')
+}
+
 export async function flintBuild(client, { entry = './app.ts', outDir = 'dist', ...options } = {}) {
   const framework = client === 'react' ? await import('@vitejs/plugin-react') : await import('@vitejs/plugin-vue')
   return {
@@ -286,7 +312,7 @@ export async function flintBuild(client, { entry = './app.ts', outDir = 'dist', 
               },
               {
                 name: 'vendor',
-                test: /node_modules\/(?!@assurrussa\/flint-)/,
+                test: vendorModules(options.extensions),
                 priority: 10,
               },
             ],

@@ -1,0 +1,13 @@
+.catalog-desk {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(14rem, 1fr);
+  gap: var(--flint-form-gap);
+}
+
+.catalog-desk > :first-child { grid-column: 1 / -1; }
+.catalog-desk > .flint-form { grid-template-rows: auto 1fr; }
+.catalog-desk > .flint-form > footer { align-self: end; }
+
+@media (max-width: 760px) {
+  .catalog-desk { grid-template-columns: minmax(0, 1fr); }
+}
