@@ -82,6 +82,16 @@ type SectionDescriptor struct {
 	Values   map[string]any `json:"values"`
 }
 
+// SectionForm pairs an independent section's state with the ordered controls
+// needed to render it on a custom page. TargetKey is the canonical record ID.
+// A successful save refreshes the descriptor while this schema stays in place.
+type SectionForm struct {
+	SectionDescriptor
+	TargetKey string              `json:"targetKey"`
+	Fields    []Field             `json:"fields"`
+	Choices   map[string][]Choice `json:"choices,omitempty"`
+}
+
 // When compares a scalar field against its public string representation,
 // or groups comparisons with All or Any.
 type When struct {

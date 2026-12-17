@@ -143,23 +143,27 @@ func (s *store[T]) staticFormChoices(op resource.Operation, record resource.Reco
 		if record.Choices == nil {
 			record.Choices = make(map[string][]resource.Choice)
 		}
-		choices := slices.Clone(field.field.Options)
-		var keys []string
-		switch raw := record.Values[field.field.Key].(type) {
-		case []string:
-			keys = raw
-		case string:
-			keys = []string{raw}
-		}
-		retired := make(map[string]bool)
-		for _, key := range keys {
-			if _, known := field.choices[key]; known || key == "" || retired[key] {
-				continue
-			}
-			retired[key] = true
-			choices = append(choices, resource.Choice{Value: key, Label: key})
-		}
-		record.Choices[field.field.Key] = choices
+		record.Choices[field.field.Key] = field.staticChoices(record.Values[field.field.Key])
 	}
 	return record
+}
+
+func (b binding) staticChoices(value any) []resource.Choice {
+	choices := slices.Clone(b.field.Options)
+	var keys []string
+	switch raw := value.(type) {
+	case []string:
+		keys = raw
+	case string:
+		keys = []string{raw}
+	}
+	retired := make(map[string]bool)
+	for _, key := range keys {
+		if _, known := b.choices[key]; known || key == "" || retired[key] {
+			continue
+		}
+		retired[key] = true
+		choices = append(choices, resource.Choice{Value: key, Label: key})
+	}
+	return choices
 }

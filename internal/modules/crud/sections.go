@@ -15,9 +15,13 @@ import (
 
 func sectionURLs(r *web.Request, target string, state *laravelmodel.SectionState) {
 	for key, d := range state.Sections {
-		d.SaveURL = panelweb.MutationURL(r.Context(), target+"/sections/"+url.PathEscape(key))
+		d.SaveURL = sectionURL(r, target, key)
 		state.Sections[key] = d
 	}
+}
+
+func sectionURL(r *web.Request, target, key string) string {
+	return panelweb.MutationURL(r.Context(), target+"/sections/"+url.PathEscape(key))
 }
 
 // EditSection supplies the same descriptor to a custom page as to the stock editor.
@@ -34,12 +38,32 @@ func EditSection(r *web.Request, model laravelmodel.Compiled, id, key string) (r
 		return resource.SectionDescriptor{}, resource.ErrForbidden
 	}
 	target := panelweb.URL(panelweb.BasePath(r.Context()), "/"+model.Definition().Key+"/"+url.PathEscape(record.ID))
-	sectionURLs(r, target, state)
 	d, ok := state.Sections[key]
 	if !ok {
 		return resource.SectionDescriptor{}, resource.ErrNotFound
 	}
+	d.SaveURL = sectionURL(r, target, key)
 	return d, nil
+}
+
+// EditSections supplies the requested section forms to a custom page.
+func EditSections(
+	r *web.Request, model laravelmodel.Compiled, id string, keys []string,
+) (map[string]resource.SectionForm, error) {
+	editable, ok := model.(laravelmodel.SectionEditable)
+	if !ok || !editable.HasSections() {
+		return nil, resource.ErrNotFound
+	}
+	forms, err := editable.SectionForms(r, id, keys)
+	if err != nil {
+		return nil, err
+	}
+	base := panelweb.URL(panelweb.BasePath(r.Context()), "/"+model.Definition().Key)
+	for key, form := range forms {
+		form.SaveURL = sectionURL(r, base+"/"+url.PathEscape(form.TargetKey), key)
+		forms[key] = form
+	}
+	return forms, nil
 }
 
 func (h resourceHandler) saveSection(r *web.Request) *web.Response {
