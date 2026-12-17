@@ -111,6 +111,7 @@ func (h resourceHandler) index(r *web.Request) *web.Response {
 	needUpdateFlag := len(bulkUpdates) != 0 || withBatchEdit
 	rows, hasRestore, hasUpdate, hasDelete := h.indexRows(r, page.Records, definition.Versioned, needUpdateFlag)
 	h.putRelationLinks(r, rows, query.Filters)
+	h.deferDetails(r, definition, rows, page.Records, query.Filters)
 
 	props := panelweb.ResourceListProps(
 		panelweb.ResourcePage{Descriptor: definition, URL: h.collectionURL(r), CanCreate: page.CanCreate},
@@ -127,6 +128,7 @@ func (h resourceHandler) index(r *web.Request) *web.Response {
 	if h.focused != nil {
 		items, _, _, _ := h.indexRows(r, []resource.Record{*h.focused}, definition.Versioned, false)
 		h.putRelationLinks(r, items, nil)
+		h.deferDetails(r, definition, items, []resource.Record{*h.focused}, nil)
 		props["openRecord"] = items[0]
 	}
 	h.putRecordActions(r, props, rows)

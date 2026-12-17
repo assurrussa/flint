@@ -8,6 +8,22 @@ import (
 	"github.com/assurrussa/flint/resource"
 )
 
+func TestLazyDetailIsAnOptionalClientCapability(t *testing.T) {
+	var b clientbundle.Bundle
+	def := resource.Descriptor{Key: "orders", Presentation: &resource.Presentation{}}
+	if err := b.CheckComponents(def); err != nil {
+		t.Fatal(err)
+	}
+	def.Presentation.LazyDetail = true
+	if err := b.CheckComponents(def); err == nil || !strings.Contains(err.Error(), "orders") {
+		t.Fatalf("missing capability: %v", err)
+	}
+	b.LazyDetail = true
+	if err := b.CheckComponents(def); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestMissingRegistrationIdentifiesClientRegistry(t *testing.T) {
 	t.Parallel()
 	var bundle clientbundle.Bundle

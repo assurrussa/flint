@@ -241,6 +241,7 @@ function flintRegistry(client, options) {
           htmlEditor: true,
           treePicker: true,
           galleryEditor: true,
+          lazyDetail: true,
           relationForms: true,
           independentSections: true,
           components: keys(registries.fields),
