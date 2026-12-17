@@ -22,7 +22,8 @@ func validateResourceConnection[T any](_ resource.Definition[T], options Options
 	case options.Import != nil && options.Import.queue && options.Import.apply:
 		// A worker publishes its result in the same transaction as the
 		// receipt. The operations table belongs to the panel connection.
-		return errors.New("queued import writes require the panel connection: use AllowApply without AllowQueue for a resource connection")
+		return errors.New("queued import writes require the panel connection: " +
+			"use AllowApply without AllowQueue for a resource connection")
 	case options.MediaScope != nil:
 		return errors.New("resource connection does not support file fields")
 	}
