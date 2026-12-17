@@ -42,10 +42,16 @@ import (
 
 // {{.FuncName}} declares the {{.Title}} text field and its custom editor.
 func {{.FuncName}}() flint.Field {
-	return fields.Text({{printf "%q" .Key}}, {{printf "%q" .Title}},
+	return {{.FuncName}}For({{printf "%q" .Key}}, {{printf "%q" .Title}})
+}
+
+// {{.FuncName}}For reuses the same editor with resource-specific options.
+func {{.FuncName}}For(key, label string, options ...fields.Option) flint.Field {
+	defaults := []fields.Option{
 		fields.Editable(),
 		fields.Component({{printf "%q" .Component}}),
-	)
+	}
+	return fields.Text(key, label, append(defaults, options...)...)
 }
 `))
 
@@ -98,7 +104,7 @@ func MakeFieldCommand(defaultClient string) laravel.Command {
 func (*makeFieldCommand) Name() string { return "flint:make:field" }
 
 func (*makeFieldCommand) Description() string {
-	return "Generate a reusable Flint resource field and its React or Vue editor."
+	return "Generate a reusable Flint resource field with React, Vue or both editors."
 }
 
 func (*makeFieldCommand) Arguments() []laravel.Argument {
@@ -112,11 +118,31 @@ func (*makeFieldCommand) Arguments() []laravel.Argument {
 func (c *makeFieldCommand) Flags(flags *flag.FlagSet) {
 	flags.StringVar(&c.dir, "dir", "internal/panel/fields", "Output directory for the Go file")
 	flags.StringVar(&c.pkg, "pkg", "", "Go package name (defaults to directory basename)")
-	flags.StringVar(&c.uiDir, "ui-dir", "", "Output directory for the editor (defaults to flint-ui/<client>/fields)")
-	flags.StringVar(&c.client, "client", "", "UI stack: react or vue (defaults to configured panel client)")
+	flags.StringVar(&c.uiDir, "ui-dir", "", "Editor directory (with --client both, writes react/ and vue/ subdirectories)")
+	flags.StringVar(&c.client, "client", "", "UI stack: react, vue or both (defaults to configured panel client)")
 	flags.StringVar(&c.key, "key", "", "Model field key (defaults to snake_case)")
 	flags.StringVar(&c.component, "component", "", "Client field component ID (defaults to app.field.<name>)")
 	flags.BoolVar(&c.force, "force", false, "Overwrite existing files")
+}
+
+func (c *makeFieldCommand) targets() ([]clientTarget, error) {
+	if strings.TrimSpace(c.client) != "both" {
+		client, err := resolveClient(c.client, c.defaultClient)
+		if err != nil {
+			return nil, err
+		}
+		return []clientTarget{{client: client, dir: componentDir(c.uiDir, client, "fields")}}, nil
+	}
+	if dir := strings.TrimSpace(c.uiDir); dir != "" {
+		return []clientTarget{
+			{client: ClientReact, dir: dir, subdir: ClientReact},
+			{client: ClientVue, dir: dir, subdir: ClientVue},
+		}, nil
+	}
+	return []clientTarget{
+		{client: ClientReact, dir: componentDir("", ClientReact, "fields")},
+		{client: ClientVue, dir: componentDir("", ClientVue, "fields")},
+	}, nil
 }
 
 func (c *makeFieldCommand) Run(_ context.Context, output *console.Console) error {
@@ -128,7 +154,7 @@ func (c *makeFieldCommand) Run(_ context.Context, output *console.Console) error
 	if err != nil {
 		return err
 	}
-	client, err := resolveClient(c.client, c.defaultClient)
+	targets, err := c.targets()
 	if err != nil {
 		return err
 	}
@@ -151,16 +177,18 @@ func (c *makeFieldCommand) Run(_ context.Context, output *console.Console) error
 		Package: pkg, FuncName: entity.Pascal + "Field", Key: key, Title: entity.Title, Component: component,
 	}
 	files := componentFiles{
-		goDir: c.dir, goName: entity.Snake, uiDir: componentDir(c.uiDir, client, "fields"), uiName: data.FuncName,
+		goDir: c.dir, goName: entity.Snake, uiName: data.FuncName,
 		goSource: fieldGoTemplate, react: fieldReactTemplate, vue: fieldVueTemplate,
 	}
-	uiFile, err := files.write(output, data, client, c.force)
+	paths, err := files.writeClients(output, data, c.force, targets)
 	if err != nil {
 		return err
 	}
-	output.Line(fmt.Sprintf(
-		"Add %s.%s() to Resource.Fields and register fields: { %q: %q } in flintBuild, then rebuild the client.",
-		pkg, data.FuncName, component, componentImport(client, uiFile),
-	))
+	output.Line(fmt.Sprintf("Add %s.%s() or %s.%sFor(key, label, options...) to Resource.Fields.",
+		pkg, data.FuncName, pkg, data.FuncName))
+	for _, target := range targets {
+		output.Line(fmt.Sprintf("Register fields: { %q: %q } in flintBuild for %s, then rebuild the client.",
+			component, componentImport(target.client, paths[target.client]), target.client))
+	}
 	return nil
 }

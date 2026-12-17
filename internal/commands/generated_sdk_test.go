@@ -30,6 +30,10 @@ func TestGeneratedComponentsWithBundledSDK(t *testing.T) {
 		t.Fatal(err)
 	}
 	consumer := filepath.Join(stage, "consumer")
+	if _, err := runCommand(t, commands.MakeFieldCommand(""), "--client", "both",
+		"--dir", filepath.Join(consumer, "fields"), "--ui-dir", consumer, "StockCode"); err != nil {
+		t.Fatal(err)
+	}
 	for _, client := range []string{commands.ClientReact, commands.ClientVue} {
 		pkg := filepath.Join(consumer, "node_modules", "@assurrussa", "flint-"+client)
 		if err := os.MkdirAll(pkg, 0o750); err != nil {
@@ -45,7 +49,6 @@ func TestGeneratedComponentsWithBundledSDK(t *testing.T) {
 			command laravel.Command
 			name    string
 		}{
-			{commands.MakeFieldCommand(client), "StockCode"},
 			{commands.MakeWidgetCommand(client), "RevenuePulse"},
 			{commands.MakePageCommand(client), "Reports/Overview"},
 		} {

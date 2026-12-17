@@ -77,7 +77,7 @@ func TestArtisanCLICommandsDiscoveryDoctorAndGeneratedCodeCompilation(t *testing
 		outDir, uiDir,
 	)).AssertSuccessful()
 	client.Command(fmt.Sprintf(
-		"flint:make:field --dir=%s --pkg=generatedpanel --ui-dir=%s StockCode",
+		"flint:make:field --dir=%s --pkg=generatedpanel --ui-dir=%s --client=both StockCode",
 		outDir, uiDir,
 	)).AssertSuccessful()
 
@@ -159,6 +159,12 @@ func TestRegistration(t *testing.T) {
 	field := StockCodeField()
 	if field.Key != "stock_code" || field.Component != "app.field.stock-code" || !field.Create || !field.Update {
 		t.Fatalf("unexpected field: %+v", field)
+	}
+	sku := StockCodeFieldFor("sku", "SKU", fields.Required(), fields.Sortable())
+	vendor := StockCodeFieldFor("vendor_code", "Vendor code")
+	if sku.Key != "sku" || sku.Label != "SKU" || !sku.Required || !sku.Sortable || sku.Component != field.Component ||
+		vendor.Key != "vendor_code" || vendor.Required || vendor.Sortable || vendor.Component != field.Component {
+		t.Fatalf("unexpected field reuse: %+v, %+v", sku, vendor)
 	}
 	panel := flint.New(flint.Config{
 		ResolvePrincipal: func(*web.Request) (flint.Principal, bool, error) {
