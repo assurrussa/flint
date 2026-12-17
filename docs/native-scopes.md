@@ -55,6 +55,11 @@ no records. Keep a context-aware `Scope` when visibility depends on the
 current actor or tenant. An independent `Authorize` policy is still required.
 See the [orders registration](../examples/starter/bootstrap/orders.go).
 
+Declare both policies on the resource itself. An extension can narrow
+them with `NarrowScope` and `AuthorizeAdd`. Registration fails if either
+base policy is missing, even when an extension provides its own checks.
+A context-aware scope that returns a nil builder also matches no records.
+
 ## How the filters apply
 
 With `filter.city_id=7&filter.showcase=true`, Flint selects visible products

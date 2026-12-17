@@ -15,6 +15,7 @@ import (
 	"github.com/assurrussa/flint/datagrid"
 	gridlaravel "github.com/assurrussa/flint/datagrid/laravel"
 	"github.com/assurrussa/flint/internal/accesscheck"
+	"github.com/assurrussa/flint/internal/modelscope"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -27,9 +28,7 @@ func (s *store[T]) scoped(ctx context.Context) *model.Builder[T] {
 	if conn := s.options.Connection; conn != nil {
 		query = query.On(conn.Within(ctx))
 	}
-	return query.Scope(func(base *model.Builder[T]) *model.Builder[T] {
-		return s.options.Scope(ctx, base)
-	})
+	return modelscope.Apply(ctx, query, s.options.Scope)
 }
 
 // ValidateListQuery checks return navigation without fetching a page or

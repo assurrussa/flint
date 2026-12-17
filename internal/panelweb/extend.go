@@ -13,6 +13,7 @@ import (
 
 	"github.com/assurrussa/flint/crud"
 	"github.com/assurrussa/flint/internal/laravelmodel"
+	"github.com/assurrussa/flint/internal/modelscope"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -149,31 +150,21 @@ func applyResourceExtension[T any](draft *resourceDraft[T], ext ResourceExtensio
 }
 
 func chainResourceHooks[T any](opts *laravelmodel.Options[T], ext ResourceExtension[T]) {
-	if ext.NarrowScope != nil {
+	// Leave missing base policies unset so resource compilation rejects them.
+	if ext.NarrowScope != nil && opts.Scope != nil {
 		prev := opts.Scope
 		narrow := ext.NarrowScope
 		opts.Scope = func(ctx context.Context, query *model.Builder[T]) *model.Builder[T] {
-			if prev != nil {
-				query = query.Scope(func(base *model.Builder[T]) *model.Builder[T] {
-					return prev(ctx, base)
-				})
-			}
-			if query == nil {
-				return nil
-			}
-			return query.Scope(func(base *model.Builder[T]) *model.Builder[T] {
-				return narrow(ctx, base)
-			})
+			query = modelscope.Apply(ctx, query, prev)
+			return modelscope.Apply(ctx, query, narrow)
 		}
 	}
-	if ext.AuthorizeAdd != nil {
+	if ext.AuthorizeAdd != nil && opts.Authorize != nil {
 		prev := opts.Authorize
 		add := ext.AuthorizeAdd
 		opts.Authorize = func(ctx context.Context, op resource.Operation, record *T) error {
-			if prev != nil {
-				if err := prev(ctx, op, record); err != nil {
-					return err
-				}
+			if err := prev(ctx, op, record); err != nil {
+				return err
 			}
 			return add(ctx, op, record)
 		}

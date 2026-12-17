@@ -1,4 +1,4 @@
-// Package modelscope inspects Laravel model scopes without executing queries.
+// Package modelscope applies and inspects Laravel model scopes without executing queries.
 package modelscope
 
 import (
@@ -8,6 +8,19 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/model"
 )
+
+// Apply groups a resource restriction and matches no rows if the callback
+// returns nil. Laravel's Scope reads the returned builder before returning.
+func Apply[T any](
+	ctx context.Context, query *model.Builder[T], scope func(context.Context, *model.Builder[T]) *model.Builder[T],
+) *model.Builder[T] {
+	return query.Scope(func(base *model.Builder[T]) *model.Builder[T] {
+		if scoped := scope(ctx, base); scoped != nil {
+			return scoped
+		}
+		return base.WhereRaw("1 = 0")
+	})
+}
 
 // Connection resolves a builder's effective connection through a query
 // fragment. The subquery is only rendered by ToSQL.

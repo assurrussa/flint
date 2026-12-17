@@ -88,7 +88,8 @@ definition.Presentation.EditLayout = &resource.FormLayout{
 - Use readable, updatable built-in text, boolean, integer or fixed-choice
   single-select fields. A text field may use a registered client editor
   via `fields.Component`. Other custom controls, custom Go JSON or text
-  codecs, display formatters and list text callbacks cannot participate. The same restrictions apply to conditional drivers.
+  codecs, display formatters and list text callbacks cannot participate.
+  A field that drives a condition must also use a built-in editor.
   Keep files, relationships, computed controls, repeaters and fields
   that drive reactive calculations or
   dependent choices outside the group. Flint rejects incompatible
