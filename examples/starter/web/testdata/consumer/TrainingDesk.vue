@@ -3,12 +3,12 @@ import { ref } from 'vue'
 import { Link } from '@inertiajs/vue3'
 import {
   Button, PageHeader, Panel, SectionEditor, notify, panelRequest, readGridWorkspace, saveGridWorkspace,
-  useCommandEditor, useDraftGuard, type PageProps, type SectionDescriptor,
+  useCommandEditor, useDraftGuard, type PageProps, type SectionForm,
 } from '@assurrussa/flint-vue'
 import { DataGrid, type GridLayout } from '@assurrussa/flint-vue/datagrid'
 import { columns, publication, sections, updateSession, type TrainingData } from './trainingSchedule'
 
-const props = defineProps<PageProps<TrainingData<SectionDescriptor>>>()
+const props = defineProps<PageProps<TrainingData<SectionForm>>>()
 const { target, gridKey } = props.data
 const source = { workspace: props.workspace }
 const layout = ref<GridLayout>(readGridWorkspace(source, gridKey)?.layout ?? {})
@@ -36,8 +36,8 @@ async function saveLayout() {
     <Button variant="secondary" @click="saveLayout">Save schedule layout</Button>
   </Panel>
   <template v-if="target">
-    <SectionEditor v-for="{ key, fields, save } in sections" :key="key" :section="{ ...target[key], targetKey: target.id }"
-      :fields="fields" :save-label="save" @saved="saved => rows = updateSession(rows, target!.id, saved.values)" />
+    <SectionEditor v-for="{ key, save } in sections" :key="key" :section="target.sections[key]"
+      :save-label="save" @saved="saved => rows = updateSession(rows, target!.id, saved.values)" />
     <Panel>
       <h2>Publication</h2>
       <p v-if="state.message" role="alert">{{ state.message }}</p>

@@ -1,0 +1,1 @@
+export{n as SecurityPage}from"./access-security-DeEn_p3f.js";
