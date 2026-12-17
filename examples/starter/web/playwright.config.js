@@ -27,7 +27,8 @@ const monitoring = process.env.FLINT_TEST_MONITORING === '1';
 const messages = process.env.FLINT_TEST_MESSAGES === '1';
 const profiles = process.env.FLINT_TEST_ADMIN_PROFILES === '1';
 const profileEditor = docs || process.env.FLINT_TEST_PROFILE_EDITOR === '1';
-const independent = docs || messages || monitoring || adminDirectory || process.env.FLINT_TEST_INDEPENDENT_AUTH === '1';
+const bundleProfile = ['1', 'baseline'].includes(process.env.FLINT_TEST_BUNDLE_PROFILE);
+const independent = bundleProfile || docs || messages || monitoring || adminDirectory || process.env.FLINT_TEST_INDEPENDENT_AUTH === '1';
 if (independent && !process.env.FLINT_TEST_SETUP_TOKEN) {
   process.env.FLINT_TEST_SETUP_TOKEN = randomBytes(32).toString('hex');
 }
@@ -86,7 +87,8 @@ if (engine && engine !== 'sqlite') {
 
 export default defineConfig({
   testDir: './tests',
-  ...(actionForms ? {testMatch: '**/action-forms.spec.js'} :
+  ...(bundleProfile ? {testMatch: '**/bundle-profile.spec.js'} :
+    actionForms ? {testMatch: '**/action-forms.spec.js'} :
     batchEdit ? {testMatch: '**/batch-edit.spec.js'} :
     staffProfiles ? {testMatch: '**/staff-profiles.spec.js'} :
     treePicker ? {testMatch: '**/tree-picker.spec.js'} :
@@ -104,7 +106,7 @@ export default defineConfig({
     orders ? {testMatch: '**/orders.spec.js'} :
     adminDirectory ? {testMatch: '**/administrator-directory.spec.js'} : independent
     ? {testMatch: '**/accounts.spec.js'} : profiles ? {testMatch: '**/admin-profile.spec.js'} : {
-      testIgnore: ['**/screenshots.spec.js', '**/profile-editor.spec.js', '**/accounts.spec.js', '**/administrator-directory.spec.js', '**/relation-manager.spec.js', '**/monitoring.spec.js',
+      testIgnore: ['**/bundle-profile.spec.js', '**/screenshots.spec.js', '**/profile-editor.spec.js', '**/accounts.spec.js', '**/administrator-directory.spec.js', '**/relation-manager.spec.js', '**/monitoring.spec.js',
         '**/collections.spec.js', '**/actions.spec.js', '**/action-forms.spec.js', '**/batch-edit.spec.js', '**/staff-profiles.spec.js', '**/tree-picker.spec.js', '**/gallery.spec.js', '**/exports.spec.js', '**/history.spec.js', '**/imports.spec.js', '**/orders.spec.js', '**/sections.spec.js',
         '**/operations.spec.js', '**/mcp*.spec.js', '**/richtext.spec.js', '**/richtext_media.spec.js', '**/admin-profile.spec.js'],
     }),
@@ -163,6 +165,7 @@ export default defineConfig({
       }),
       FLINT_CLIENT: client,
       FLINT_INDEPENDENT_AUTH: String(independent),
+      FLINT_DEMO_LAZY_ORDERS: String(orders),
       FLINT_DEMO_MESSAGES: messages ? 'true' : 'false',
       FLINT_DEMO_ADMIN_PROFILES: String(profiles && !independent),
       FLINT_DEMO_PROFILE_EDITOR: String(profileEditor),
@@ -176,8 +179,8 @@ export default defineConfig({
         FLINT_BASE_PATH: '/panel', FLINT_TEST_ADMIN_DIRECTORY: '1',
       }),
       FLINT_CLIENT_DIR: directory ?? '',
-      FLINT_CUSTOM_FIELD: directory && !actionForms && !batchEdit && !staffProfiles && !treePicker && !gallery ? 'true' : 'false',
-      FLINT_TEST_CUSTOM_SIDEBAR: directory && !actionForms && !batchEdit && !staffProfiles && !treePicker && !gallery ? 'true' : 'false',
+      FLINT_CUSTOM_FIELD: directory && !bundleProfile && !actionForms && !batchEdit && !staffProfiles && !treePicker && !gallery ? 'true' : 'false',
+      FLINT_TEST_CUSTOM_SIDEBAR: directory && !bundleProfile && !actionForms && !batchEdit && !staffProfiles && !treePicker && !gallery ? 'true' : 'false',
       SESSION_DRIVER: 'database',
       LOG_LEVEL: 'error',
     },
