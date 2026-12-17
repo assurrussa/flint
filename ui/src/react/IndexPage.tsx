@@ -113,11 +113,13 @@ export function IndexPage(props: ListProps) {
   const [filtersOpen, setFiltersOpen] = useState(false)
   const [moreTools, setMoreTools] = useState(false)
   const [importTrigger, setImportTrigger] = useState<HTMLButtonElement>()
-  const [batchOpen, setBatchOpen] = useState(false)
+  // Refreshes replace the visible rows. Keep the original selection so a
+  // subsequent column fill can never silently expand to every loaded record.
+  const [batchSelection, setBatchSelection] = useState<string[]>()
   useLayoutEffect(() => watchListNavigation(router, pending => {
     if (pending) {
       setImportTrigger(undefined)
-      setBatchOpen(false)
+      setBatchSelection(undefined)
       currentExporter.current.cancel()
     }
     setNavigating(pending)
@@ -277,13 +279,13 @@ export function IndexPage(props: ListProps) {
                 : display(value, language, field.currency, undefined, field.kind)}
             </InlineEdit>
           }}
-          renderLeadingHeader={() => <input className="flint-list-select" type="checkbox"
+          renderLeadingHeader={() => <label className="flint-list-pick"><input className="flint-list-select" type="checkbox"
             aria-label={t(props.gridScroll ? 'Select all loaded records' : 'Select all on this page')}
             disabled={exportState.ids ? exportBusy : blocked} checked={checks.all}
-            ref={node => { if (node) node.indeterminate = checks.some }} onChange={event => changeCheck(event.currentTarget)} />}
-          renderLeadingCell={checks.page.size ? row => checks.page.has(row.id) && <input className="flint-list-select" type="checkbox"
+            ref={node => { if (node) node.indeterminate = checks.some }} onChange={event => changeCheck(event.currentTarget)} /></label>}
+          renderLeadingCell={checks.page.size ? row => checks.page.has(row.id) && <label className="flint-list-pick"><input className="flint-list-select" type="checkbox"
             aria-label={t('Select record {id}', { id: row.id })} disabled={exportState.ids ? exportBusy : blocked}
-            checked={checks.checked.has(row.id)} onChange={event => changeCheck(event.currentTarget, row.id)} /> : undefined}
+            checked={checks.checked.has(row.id)} onChange={event => changeCheck(event.currentTarget, row.id)} /></label> : undefined}
           renderActions={row => {
             return <div className="flint-list-actions" data-viewing={viewed?.id === row.id || undefined}>
               {rowActionGroups(resource, row, detailFields.length > 0 || !!props.detailAttachments).map(({ overflow, actions: kinds }) => {
@@ -364,20 +366,20 @@ export function IndexPage(props: ListProps) {
           )}
           {columns.length > 0 && <GridControls grid={grid} state={layoutState} columns={gridColumns} busy={busy} />}
           <button className="flint-button flint-button-secondary flint-list-tool" type="button" disabled={busy}
-                  aria-label={t('Refresh')} title={t('Refresh')} onClick={() => void actions.refresh(props)}>
+                  aria-label={t('Refresh')} title={t('Refresh')} onClick={() => void actions.refresh(props, !batchSelection)}>
             <Icon name="refresh" /><span>{t('Refresh')}</span>
           </button>
           <button type="button" className="flint-button flint-button-secondary flint-list-more" aria-expanded={moreTools}
             title={t('More tools')} aria-label={t('More tools')} onClick={() => setMoreTools(open => !open)}>
             <Icon name="more" />
           </button>
-          {props.batchEdit && !batchOpen && (
+          {props.batchEdit && !batchSelection && (
             <button
               className="flint-button flint-button-secondary"
               type="button"
               disabled={busy || navigating}
               data-batch-toggle="" aria-label={t('Batch edit')} title={t('Batch edit')}
-              onClick={() => setBatchOpen(true)}
+              onClick={() => setBatchSelection(selected.map(row => row.id))}
             >
               <Icon name="pencil" /><span className="flint-tool-text">{t('Batch edit')}</span>
             </button>
@@ -405,28 +407,30 @@ export function IndexPage(props: ListProps) {
             onKeyDown={preventRepeatedEnter} disabled={busy || navigating || layoutState.busy}
             onClick={resetFilters}>{t('Reset filters')}</button>}
         </div>}
-        {!exportState.ids && selected.length > 0 && <div className="flint-list-bulk" role="group" aria-label={t('Selected records')}>
+        {!batchSelection && !exportState.ids && selected.length > 0 && <div className="flint-list-bulk" role="group" aria-label={t('Selected records')}>
           <strong aria-live="polite">{t('Selected: {count}', { count: selected.length })}</strong>
-          {props.bulkTrashUrl && selectedForTrash.length > 0 && <button className="flint-button flint-button-secondary" type="button" disabled={blocked}
-            onClick={event => void actions.confirmTrashSelected(props, selectedForTrash, event.currentTarget)}>
-            {t('Move selected to trash ({count})', { count: selectedForTrash.length })}
-          </button>}
-          {props.bulkRestoreUrl && selectedForRestore.length > 0 && <button className="flint-button flint-button-secondary" type="button" disabled={blocked}
-            onClick={event => void confirmBatch(event.currentTarget, t('Restore'), selectedForRestore.length,
-              () => void actions.restoreSelected(props, selectedForRestore))}>{t('Restore selected ({count})', { count: selectedForRestore.length })}</button>}
-          {selectedForUpdate.length > 0 && props.bulkUpdates?.map(action => <button key={action.url} className="flint-button flint-button-secondary"
-            type="button" disabled={blocked} onClick={event => void confirmBatch(event.currentTarget,
-              localized(language, action.label, action.labels), selectedForUpdate.length,
-              () => void actions.updateSelected(props, action, selectedForUpdate))}>
-            {localized(language, action.label, action.labels)} ({selectedForUpdate.length})
-          </button>)}
-          {actionButtons(selected)}
-          {props.batchEdit && (
-            <button className="flint-button flint-button-secondary" type="button" disabled={blocked}
-              onClick={() => setBatchOpen(true)} data-batch-open-selected="">
-              <Icon name="pencil" />{t('Batch edit')} ({selected.length})
-            </button>
-          )}
+          <div className="flint-bulk-actions">
+            {props.bulkTrashUrl && selectedForTrash.length > 0 && <button className="flint-button flint-button-secondary" type="button" disabled={blocked}
+              onClick={event => void actions.confirmTrashSelected(props, selected, event.currentTarget)}>
+              {t('Move selected to trash ({count})', { count: selectedForTrash.length })}
+            </button>}
+            {props.bulkRestoreUrl && selectedForRestore.length > 0 && <button className="flint-button flint-button-secondary" type="button" disabled={blocked}
+              onClick={event => void confirmBatch(event.currentTarget, t('Restore'), selectedForRestore.length, selected.length,
+                () => void actions.restoreSelected(props, selectedForRestore))}>{t('Restore selected ({count})', { count: selectedForRestore.length })}</button>}
+            {selectedForUpdate.length > 0 && props.bulkUpdates?.map(action => <button key={action.url} className="flint-button flint-button-secondary"
+              type="button" disabled={blocked} onClick={event => void confirmBatch(event.currentTarget,
+                localized(language, action.label, action.labels), selectedForUpdate.length, selected.length,
+                () => void actions.updateSelected(props, action, selectedForUpdate))}>
+              {localized(language, action.label, action.labels)} ({selectedForUpdate.length})
+            </button>)}
+            {actionButtons(selected)}
+            {props.batchEdit && (
+              <button className="flint-button flint-button-secondary" type="button" disabled={blocked}
+                onClick={() => setBatchSelection(selected.map(row => row.id))} data-batch-open-selected="">
+                <Icon name="pencil" />{t('Batch edit')} ({selected.length})
+              </button>
+            )}
+          </div>
           <button className="flint-button flint-button-secondary" type="button" disabled={busy}
             onClick={() => select([])}>{t('Clear selection')}</button>
         </div>}
@@ -469,14 +473,14 @@ export function IndexPage(props: ListProps) {
             </div>
           </section>
         )}
-        {batchOpen ? (
+        {batchSelection ? (
           <BatchEditor
             edit={props.batchEdit}
             rows={rows}
-            selectedIds={selected.map(row => row.id)}
+            selectedIds={batchSelection}
             rowLabel={row => recordTitle(resource, row as ListRecord) || batchEditRowLabel(row)}
-            onRefresh={() => void actions.refresh(props, false)}
-            onClose={() => setBatchOpen(false)}
+            onRefresh={() => actions.refresh(props, false)}
+            onClose={() => setBatchSelection(undefined)}
           />
         ) : (
           <>

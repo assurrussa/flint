@@ -9,5 +9,6 @@ export const gridRussian = {
   'Descending': 'По убыванию',
   'Width, px': 'Ширина, px',
   'Pinning': 'Закрепление',
+  'Eligible for fill: {count}': 'Для заполнения: {count}',
   'Check again': 'Проверить снова',
 }
