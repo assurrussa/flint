@@ -37,6 +37,9 @@ if (host) {
     await expect(page).toHaveURL(base + '/products');
     await page.goto(base + '/products/1/edit');
     await expect(tags).toHaveValues([]);
+    const { props } = JSON.parse(await page.locator('script[data-page]').first().textContent());
+    expect(props.record.values.tags).toEqual([]);
+    await expect(tags).toHaveAttribute('data-catalog-tags', 'list');
     await page.goto(base + '/suppliers/1/edit');
     await expect(code).toHaveValue('SUP-001');
     await code.fill('sup-2');
@@ -58,6 +61,23 @@ if (host) {
     await expect(code).toHaveValue(sku);
     const price = page.getByLabel('Price', { exact: true });
     await price.fill('175');
+    const other = await page.context().newPage();
+    try {
+      await other.goto(base + '/catalog-desk');
+      await other.locator('[data-catalog-code]').fill('fresh-8');
+      await other.getByRole('button', { name: 'Save details' }).click();
+      await expect(other.getByRole('table', { name: 'Catalog' })).toContainText('FRESH-8');
+    } finally {
+      await other.close();
+    }
+    await code.fill('mine-7');
+    const conflict = page.waitForResponse(response => response.url().endsWith('/sections/general'));
+    await page.getByRole('button', { name: 'Save details' }).click();
+    expect((await conflict).status()).toBe(409);
+    await page.getByRole('button', { name: 'Use current values' }).click();
+    await expect(table).toContainText('FRESH-8');
+    await expect(code).toHaveValue('FRESH-8');
+    await expect(price).toHaveValue('175');
     await code.fill('set-9');
     await page.getByRole('button', { name: 'Save details' }).click();
     await expect(table).toContainText('SET-9');

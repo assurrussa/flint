@@ -199,6 +199,8 @@ export interface StandaloneSectionOptions {
   load?: (request: SectionRequest) => Promise<WriteReply<SectionResponse>>
   save?: (request: SectionRequest) => Promise<WriteReply<SectionResponse>>
   onSaved?: (section: SectionDescriptor, result: SectionResult) => void
+  /** The confirmed server values after resolving a conflict, excluding any retained draft. */
+  onRebased?: (section: SectionDescriptor) => void
   stoppedMessage?: string
 }
 
@@ -368,6 +370,7 @@ export function createSectionEditorState(initial: SectionDescriptor, options: St
       stopMessage = ''
     })
     publish()
+    options.onRebased?.(conflict)
   }
 
   function sync(next: SectionDescriptor) {

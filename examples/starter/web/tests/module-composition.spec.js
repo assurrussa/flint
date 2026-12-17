@@ -218,6 +218,8 @@ if (process.env.FLINT_TEST_MODULE_COMPOSITION === '1') {
       await saveTitle.click();
       expect((await conflict).status()).toBe(409);
       await page.getByRole('button', { name: 'Keep my changes' }).click();
+      await expect(grid).toContainText('Changed elsewhere');
+      await expect(title).toHaveValue('Responsive layouts');
       await saveTitle.click();
       await expect(grid).toContainText('Responsive layouts');
       await expect(room).toHaveValue('Studio 2');

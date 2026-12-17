@@ -19,6 +19,7 @@ export interface SectionEditorProps {
   keepDraftLabel?: string
   stoppedMessage?: string
   onSaved?: (section: SectionDescriptor, result: SectionResult) => void
+  onRebased?: (section: SectionDescriptor) => void
 }
 
 export function SectionEditor({
@@ -30,10 +31,12 @@ export function SectionEditor({
   keepDraftLabel,
   stoppedMessage,
   onSaved,
+  onRebased,
 }: SectionEditorProps) {
   const { language, t } = useLocale()
   const { state, setValue, save, resolveConflict } = useSectionEditor(section, {
     stoppedMessage,
+    onRebased,
     onSaved: (latest, result) => {
       if (savedMessage) notify({ type: 'success', message: t(savedMessage) })
       onSaved?.(latest, result)

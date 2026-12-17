@@ -114,6 +114,9 @@ and data. The guest layout receives children only.
 3. Existing `EditSection` loaders and explicit `fields` still work. To adopt
    automatic editors, return `SectionForm` from `EditSections`, then remove
    the repeated field list. See [supported controls](resource-forms.md#save-one-section-at-a-time).
+   If the page mirrors section data in a grid, keep the save handler and
+   [also call it on conflict resolution](custom-pages.md#save-a-resource-section)
+   using `onRebased` in React or `@rebased` in Vue.
 4. Rebuild and type-check the installed clients your application ships.
    Both SDKs export `FormGroup`, `FormLayout`, `When`, `GridView` and
    `ProfilePageProps`. Older generated field files can stay in place.
