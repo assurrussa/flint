@@ -1,11 +1,24 @@
 @layer flint.components {
-.flint-active-filters {
+.flint-filter-strip {
   display: flex;
   flex-wrap: wrap;
   gap: .4rem;
   padding: .5rem .75rem;
   border-block-end: 1px solid var(--flint-border);
 }
+.flint-active-filters { display: flex; flex-wrap: wrap; gap: .4rem; min-width: 0; }
+.flint-filter-reset {
+  margin-inline-start: auto;
+  border: 0;
+  padding-inline: .35rem;
+  min-block-size: 2rem;
+  color: var(--flint-link);
+  background: none;
+  font: inherit;
+  font-size: .875rem;
+  cursor: pointer;
+}
+.flint-filter-reset:hover { text-decoration: underline; }
 .flint-active-filters button {
   display: inline-flex;
   align-items: center;
@@ -27,6 +40,6 @@
 .flint-active-filters strong { font-weight: 600; white-space: pre-wrap; }
 .flint-active-filters svg { flex: none; inline-size: 1rem; block-size: 1rem; }
 @media (pointer: coarse) {
-  .flint-active-filters button { min-block-size: 44px; }
+  .flint-active-filters button, .flint-filter-reset { min-block-size: 44px; }
 }
 }

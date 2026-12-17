@@ -76,7 +76,8 @@ const searchField = computed(() => result.value.searchField)
 const searchValue = computed(() => result.value.searchValue)
 const filterFields = computed(() => result.value.filterFields)
 const filterCount = computed(() => result.value.filterCount)
-const filtersOpen = ref(filterCount.value > 0)
+const filtersOpen = ref(false)
+const moreTools = ref(false)
 // A locale or loading-state update must not write applied values over a draft.
 const searchDraft = ref(searchValue.value)
 watch(searchValue, value => { searchDraft.value = value })
@@ -298,51 +299,61 @@ function actionLabel(kind: RowAction) {
     </header>
     <ShellSlots :entries="props.slots?.['resource.index.before']" :props="{ ...props, resource }" />
     <section :key="gridScope(props)" class="flint-panel flint-list" :data-compact-actions="resource.compactActions || undefined" :aria-label="title">
-      <div class="flint-list-toolbar">
+      <div class="flint-list-toolbar" :data-tools-open="moreTools || undefined">
         <form v-if="searchField" class="flint-list-search" role="search" @keydown="preventRepeatedEnter"
               :key="searchField.key + ':' + searchValue" @submit.prevent="submitSearch">
           <input autocomplete="off" type="search" name="search" v-model="searchDraft"
                  :aria-label="localized(locale.language, searchField.label, searchField.labels)"
                  :placeholder="localized(locale.language, searchField.label, searchField.labels)">
           <button class="flint-button flint-button-secondary" type="submit" :disabled="state.busy">{{ t('Search') }}</button>
-          <button v-if="searchValue" class="flint-button flint-button-secondary" type="button" :disabled="state.busy"
-                  @click="search('')">{{ t('Clear search') }}</button>
+          <button class="flint-list-clear" type="button" :disabled="state.busy" :data-applied="!!searchValue || undefined"
+                  :aria-label="t('Clear search')" :title="t('Clear search')" @click="search('')"><Icon name="close" /></button>
         </form>
         <button v-if="filterFields.length" class="flint-button flint-button-secondary" type="button"
-                :aria-expanded="filtersOpen" aria-controls="flint-list-filters" @keydown="preventRepeatedEnter"
+                :aria-expanded="filtersOpen" :aria-label="t('Filters')" :title="t('Filters')" aria-controls="flint-list-filters" @keydown="preventRepeatedEnter"
                 :aria-description="t('Active filters: {count}', { count: filterCount })" @click="filtersOpen = !filtersOpen">
-          <Icon name="filters" />{{ t('Filters') }}
+          <Icon name="filters" /><span class="flint-tool-text">{{ t('Filters') }}</span>
           <span v-if="filterCount" class="flint-filter-count" aria-hidden="true">{{ filterCount }}</span>
         </button>
-        <button class="flint-button flint-button-secondary" type="button" :disabled="state.busy" @click="actions.refresh(props)">
-          <Icon name="refresh" />{{ t('Refresh') }}
+        <GridControls v-if="columns.length" :grid="grid" :state="layoutState" :columns="gridColumns" :busy="state.busy" />
+        <button class="flint-button flint-button-secondary flint-list-tool" type="button" :disabled="state.busy"
+                :aria-label="t('Refresh')" :title="t('Refresh')" @click="actions.refresh(props)">
+          <Icon name="refresh" /><span>{{ t('Refresh') }}</span>
+        </button>
+        <button type="button" class="flint-button flint-button-secondary flint-list-more" :aria-expanded="moreTools"
+          :title="t('More tools')" :aria-label="t('More tools')" @click="moreTools = !moreTools">
+          <Icon name="more" />
         </button>
         <button
           v-if="batchEdit && !batchOpen"
           class="flint-button flint-button-secondary"
           type="button"
           :disabled="state.busy || navigating"
-          data-batch-toggle=""
+          data-batch-toggle="" :aria-label="t('Batch edit')" :title="t('Batch edit')"
           @click="batchOpen = true"
         >
-          <Icon name="pencil" />{{ t('Batch edit') }}
+          <Icon name="pencil" /><span class="flint-tool-text">{{ t('Batch edit') }}</span>
         </button>
         <button v-if="importPreviewUrl && importFormats?.length" type="button" class="flint-button flint-button-secondary"
-                aria-haspopup="dialog" :disabled="exportBusy" @click="importTrigger = $event.currentTarget as HTMLButtonElement">
+                aria-haspopup="dialog" data-list-extra="" :disabled="exportBusy" @click="importTrigger = $event.currentTarget as HTMLButtonElement">
           <Icon name="upload" />{{ t('Import') }}
         </button>
         <ExportControls v-if="exportKey" :key="exportKey" :list="props" :exporter="exporter"
           :state="exportState" :busy="exportBusy" :columns="gridColumns" :layout="layoutState.layout" />
-        <GridControls v-if="columns.length" :grid="grid" :state="layoutState" :columns="gridColumns" :busy="state.busy" />
       </div>
-      <div v-if="result.activeFilters.length" class="flint-active-filters" role="group" :aria-label="t('Active filters')">
-        <button v-for="(filter, index) in result.activeFilters" :key="filter.key" type="button"
-                :aria-label="t('Remove filter {name}', { name: filter.label })" :aria-description="filter.value || undefined"
-                :aria-disabled="state.busy || navigating || layoutState.busy"
-                @keydown="preventRepeatedEnter" @click="removeFilter(filter.key, index)">
-          <span>{{ filter.label }}<template v-if="filter.value"> · <strong>{{ filter.value }}</strong></template></span>
-          <Icon name="close" />
-        </button>
+      <div v-if="filterCount" class="flint-filter-strip">
+        <div class="flint-active-filters" role="group" :aria-label="t('Active filters')">
+          <button v-for="(filter, index) in result.activeFilters" :key="filter.key" type="button"
+                  :aria-label="t('Remove filter {name}', { name: filter.label })" :aria-description="filter.value || undefined"
+                  :aria-disabled="state.busy || navigating || layoutState.busy"
+                  @keydown="preventRepeatedEnter" @click="removeFilter(filter.key, index)">
+            <span>{{ filter.label }}<template v-if="filter.value"> · <strong>{{ filter.value }}</strong></template></span>
+            <Icon name="close" />
+          </button>
+        </div>
+        <button v-if="!filtersOpen" class="flint-filter-reset" type="button"
+          @keydown="preventRepeatedEnter" :disabled="state.busy || navigating || layoutState.busy"
+          @click="resetFilters">{{ t('Reset filters') }}</button>
       </div>
       <div v-if="!exportState.ids && selected.length" class="flint-list-bulk" role="group" :aria-label="t('Selected records')">
         <strong aria-live="polite">{{ t('Selected: {count}', { count: selected.length }) }}</strong>
