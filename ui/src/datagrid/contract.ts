@@ -23,6 +23,8 @@ export interface GridColumn {
   key: string
   label: string
   sortable?: boolean
+  /** Minimum automatic width in CSS pixels. Explicit widths take precedence. */
+  minWidth?: number
   image?: GridImageDisplay
   imageAlt?: string
 }

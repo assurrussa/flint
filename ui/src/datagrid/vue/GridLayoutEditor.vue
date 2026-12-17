@@ -40,6 +40,8 @@ function drag(event: DragEvent, key: string, label: string) {
             @click="editor.move(key, index + 1)">↓</button>
         </div>
         <div class="datagrid-measure">
+          <span aria-hidden="true">{{ t('Width, px') }}</span>
+          <span aria-hidden="true">{{ t('Pinning') }}</span>
           <input type="number" :key="width ?? 'auto'" :aria-label="t('Width in pixels') + ' · ' + label"
             :placeholder="t('Auto')" :min="minWidth" :max="maxWidth" :value="width"
             @keydown.enter="($event.target as HTMLInputElement).blur()"

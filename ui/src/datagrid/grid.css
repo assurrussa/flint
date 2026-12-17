@@ -1,5 +1,12 @@
 @layer datagrid {
-.datagrid-scroll { overflow-x: auto; }
+.datagrid-scroll { min-inline-size: 0; overflow-x: auto; overscroll-behavior-inline: contain; }
+/* The fade follows available scroll directions, even with overlay scrollbars. */
+.datagrid-scroll[data-scroll-left] { --datagrid-left-edge: rgb(0 0 0 / 24%); }
+.datagrid-scroll[data-scroll-right] { --datagrid-right-edge: rgb(0 0 0 / 24%); }
+.datagrid-scroll:is([data-scroll-left], [data-scroll-right]) {
+  mask-image: linear-gradient(to right, var(--datagrid-left-edge, black), black 14px,
+    black calc(100% - 14px), var(--datagrid-right-edge, black));
+}
 .datagrid-table {
   border-collapse: collapse;
   color: var(--datagrid-ink, #182131);
@@ -27,6 +34,7 @@
 .datagrid-pagination { justify-content: end; margin-block: .5rem; }
 .datagrid-empty { margin: 0; padding: 1rem; text-align: center; color: var(--datagrid-muted, #425166); }
 .datagrid-sort { background: none; border: 0; color: inherit; cursor: pointer; font: inherit; padding: 0; text-align: start; text-transform: inherit; }
+.datagrid-sort { max-inline-size: 100%; overflow-wrap: break-word; }
 .datagrid-sort-indicator { display: inline-block; margin-inline-start: .35em; }
 .datagrid-sort-indicator::before { content: '↕'; }
 th[aria-sort="ascending"] .datagrid-sort-indicator::before { content: '↑'; }
@@ -145,16 +153,26 @@ th[aria-sort="descending"] .datagrid-sort-indicator::before { content: '↓'; }
 .datagrid-column-list li:has(input[type=checkbox]:not(:checked)) label { color: var(--datagrid-muted, #425166); }
 .datagrid-grip { cursor: grab; font-size: 1.25rem; color: var(--datagrid-muted, #425166); user-select: none; }
 .datagrid-grip:active { cursor: grabbing; }
-.datagrid-measure input { min-width: 0; width: 4.75rem; }
-.datagrid-measure select { max-width: 100%; width: 8.25rem; }
+.datagrid-measure {
+  display: grid;
+  grid-template-columns: minmax(0, 5.25rem) minmax(0, 8.25rem);
+}
+.datagrid-measure :is(input, select) { min-inline-size: 0; inline-size: 100%; }
+.datagrid-measure > span { font-size: .85rem; color: var(--datagrid-muted, #425166); }
+.datagrid-column-list li:not(:first-child) .datagrid-measure > span { display: none; }
 @container (max-width: 29rem) {
   .datagrid-column-list li { grid-template-columns: auto minmax(0, 1fr) auto; }
   .datagrid-measure { grid-column: 2 / -1; }
-  .datagrid-measure input { flex: 1 1 auto; }
-  .datagrid-measure select { min-width: 0; }
+  .datagrid-column-list li:not(:first-child) .datagrid-measure > span { display: block; }
+  .datagrid-measure { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
 }
 @media (pointer: coarse) {
   .datagrid-settings :is(button, input[type=number], select) { min-height: 44px; }
   .datagrid-settings button { min-width: 44px; }
+  .datagrid-sort, .datagrid-pagination :is(a, button, select), .datagrid-column-list label,
+  .datagrid-setting label { min-block-size: 44px; }
+  .datagrid-sort, .datagrid-pagination :is(a, button, select) { min-inline-size: 44px; }
+  .datagrid-pagination a { display: inline-grid; place-items: center; }
+  .datagrid-settings :is(input[type=number], select) { font-size: max(16px, 1rem); }
 }
 }
