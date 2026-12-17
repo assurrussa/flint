@@ -1,5 +1,6 @@
 """Build both releases independently. Only the installed consumer crosses the upgrade."""
 import base64
+from contextlib import closing
 import hashlib
 import json
 import os
@@ -7,6 +8,7 @@ from pathlib import Path
 import secrets
 import shutil
 import socket
+import sqlite3
 import subprocess
 import sys
 import zipfile
@@ -157,10 +159,33 @@ def runtime(client):
                APP_BASE_PATH=str(directory), DATABASE_URL=f"sqlite:{directory}/starter.sqlite",
                FLINT_INDEPENDENT_AUTH="true", FLINT_ACCESS="true", FLINT_BASE_PATH="/panel",
                FLINT_CLIENT=client, FLINT_CLIENT_DIR=str(host / "flint-ui" / client / "dist"),
-               FLINT_STARTER_VIDEO="false", FLINT_BACKGROUND_OPERATIONS="false",
+               FLINT_STARTER_VIDEO="false", FLINT_BACKGROUND_OPERATIONS="true", QUEUE_CONNECTION="database",
                FLINT_DEMO_CATALOG="true", FLINT_DEMO_AUDIT="true", FLINT_DEMO_PRODUCT_UPLOADS="true",
                FILESYSTEM_DISK="local", SESSION_DRIVER="database", LOG_LEVEL="error")
     return env
+
+
+def queued_export(directory, upgraded=False):
+    # Keep the worker stopped. The old job must survive the schema change
+    # with its original encrypted payload and its original execution protocol.
+    # The last Laravel command may remove SQLite's WAL shared-memory file.
+    # Allow SQLite to rebuild it, require an existing DB and forbid SQL writes.
+    database = (directory / "starter.sqlite").as_uri() + "?mode=rw"
+    with closing(sqlite3.connect(database, uri=True)) as conn:
+        conn.execute("PRAGMA query_only = ON")
+        rows = conn.execute("SELECT id, owner, status, payload FROM flint_operations").fetchall()
+        if len(rows) != 1 or rows[0][2] != "queued" or not rows[0][3]:
+            raise SystemExit("Expected one queued export with a retained payload")
+        if upgraded:
+            migration = "2026_12_17_120000_add_flint_operation_execution"
+            applied = conn.execute("SELECT count(*) FROM migrations WHERE migration = ?", (migration,)).fetchone()
+            indexes = {row[1] for row in conn.execute("PRAGMA index_list(flint_operations)")}
+            if applied != (1,) or "flint_op_exec_ack_idx" not in indexes:
+                raise SystemExit("The operation execution migration or its index is missing")
+            execution = conn.execute("SELECT exec_version, exec_ref, exec_writes, exec_ack FROM flint_operations").fetchone()
+            if execution != (0, "", 0, 0):
+                raise SystemExit("The legacy export changed execution protocol")
+        return rows[0]
 
 
 def exercise(env, stage):
@@ -173,6 +198,8 @@ def exercise(env, stage):
     def app(*args, capture=False):
         return run(work / "shop-app", *args, cwd=directory, env=env, capture=capture)
 
+    if stage == "upgrade":
+        original_export = queued_export(directory)
     app("migrate", "--force")
     if stage == "install":
         app("db:seed", "--force")
@@ -186,6 +213,9 @@ def exercise(env, stage):
         app("migrate", "--force")
         if before != app("migrate:status", capture=True):
             raise SystemExit("Replaying migrations changed their status")
+        if queued_export(directory, upgraded=True) != original_export:
+            raise SystemExit("Migration changed the existing queued export")
+        print("Operation execution migration verified, queued export unchanged")
     report = json.loads(app("flint:doctor", "--json", capture=True))
     info = report["info"]
     if not (report["ok"] and info["verifiedAssets"] > 0 and info["customClient"]

@@ -63,6 +63,19 @@ async function checkCustomField(page) {
   await expect(product(page, updated.toUpperCase())).toBeVisible();
 }
 
+async function checkQueue(page) {
+  if (install) {
+    await page.goto('/panel/demo-orders?filter.fulfillment=pickup');
+    await button(page, 'Export').click();
+    const queued = page.waitForResponse(response => response.request().method() === 'POST'
+      && new URL(response.url()).pathname === '/panel/demo-orders/export/queue');
+    await button(page.getByRole('form', { name: 'Export' }), 'Queue CSV').click();
+    expect((await queued).status()).toBe(202);
+  }
+  await page.goto('/panel/operations');
+  await expect(page.locator('li[data-operation-id]')).toHaveAttribute('data-status', 'queued');
+}
+
 async function installProduct(page) {
   await create(page, 'BEFORE PHOTO');
   await button(page, 'Customize view').click();
@@ -162,6 +175,7 @@ test(process.env.UPGRADE_STAGE + ' an existing shop', async ({ page, browser, ba
     await assignGuideRole(page);
     await installProduct(page);
   }
+  await checkQueue(page);
   await checkCustomField(page);
   const links = await checkProduct(page);
   await checkMember(browser, baseURL, links);
