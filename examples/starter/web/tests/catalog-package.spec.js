@@ -8,14 +8,25 @@ const base = '/' + host;
 if (host) {
   test('catalog package shares controls across CRUD, models and sections', async ({ page }) => {
     test.setTimeout(60_000);
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
     const sku = host === 'shop' ? 'SHOP-001' : 'WH-001';
     const code = page.locator('[data-catalog-code]');
     const tags = page.locator('[data-catalog-tags]');
     const save = page.getByRole('button', { name: 'Save', exact: true });
     await signIn(page);
-    await page.goto(base + '/products/1/edit');
+    const editor = await page.goto(base + '/products/1/edit');
+    expect(editor.status()).toBe(200);
     await expect(code).toHaveValue(sku);
+    expect(errors).toEqual([]);
     await expect(tags).toHaveValues(['red']);
+    const token = await page.locator('meta[name="csrf-token"]').getAttribute('content');
+    const invalid = await page.request.patch(base + '/products/1', {
+      headers: { Accept: 'application/json', 'X-CSRF-TOKEN': token },
+      data: { revision: '1', values: { tags: ['unknown'] } },
+    });
+    expect(invalid.status()).toBe(422);
+    expect((await invalid.json()).errors.tags).toBeTruthy();
     await tags.selectOption(['red', 'green']);
     await save.click();
     await expect(page).toHaveURL(base + '/products');
@@ -35,11 +46,15 @@ if (host) {
     await page.goto(base + '/suppliers/1/edit');
     await expect(code).toHaveValue('SUP-2');
 
+    const deskLoaded = () => page.evaluate(() =>
+      performance.getEntriesByType('resource').some(entry => /\/Desk-[^/]+\.js$/.test(entry.name)));
+    expect(await deskLoaded()).toBe(false);
     await page.locator('[data-header-link="catalog.open"]:visible').click();
     await expect(page).toHaveURL(base + '/catalog-desk');
     const table = page.getByRole('table', { name: 'Catalog' });
     await expect(table.getByRole('row')).toHaveCount(2);
     await expect(table).toContainText(sku);
+    expect(await deskLoaded()).toBe(true);
     await expect(code).toHaveValue(sku);
     const price = page.getByLabel('Price', { exact: true });
     await price.fill('175');
@@ -48,7 +63,9 @@ if (host) {
     await expect(table).toContainText('SET-9');
     await expect(price).toHaveValue('175');
     const savePrice = page.getByRole('button', { name: 'Save price' });
+    const saved = page.waitForResponse(response => response.url().endsWith('/sections/pricing'));
     await savePrice.click();
+    expect((await saved).status()).toBe(200);
     await expect(savePrice).toBeDisabled();
     await page.reload();
     await expect(price).toHaveValue('175');
@@ -76,6 +93,7 @@ if (host) {
       dialog.getByRole('button', { name: 'Publish', exact: true }).click(),
     ]);
     expect((await page.request.get(base + '/products/2/edit')).status()).toBe(404);
+    expect(errors).toEqual([]);
   });
 
   test('catalog package enforces each host policy', async ({ page }) => {
