@@ -59,7 +59,9 @@ export function gridHeaders(columns: readonly GridColumn[], layout: GridLayout |
     const offset = 'var(--datagrid-offset-' + index + ', auto)'
     const position = pin === 'left' ? { left: offset } : pin === 'right' ? { right: offset } : {}
     const size = width ? width + 'px' : undefined
-    return { column: source.get(key)!, pin, width, position, header: { ...position, width: size, minWidth: size, maxWidth: size } }
+    const column = source.get(key)!
+    const minimum = column.minWidth && Number.isFinite(column.minWidth) ? clampWidth(column.minWidth) : 112
+    return { column, pin, width, position, header: { ...position, width: size, minWidth: size ?? minimum + 'px', maxWidth: size } }
   })
 }
 
@@ -67,9 +69,19 @@ export function gridHeaders(columns: readonly GridColumn[], layout: GridLayout |
 // density or viewport changes, leaving room for an unpinned cell on small screens.
 export function observePins(scroll: HTMLElement) {
   const cells = Array.from(scroll.querySelectorAll<HTMLElement>('thead th[data-grid-column]'))
-  if (!cells.some(cell => cell.dataset.gridPin)) return
+  const pinned = cells.some(cell => cell.dataset.gridPin)
+  function scrollHint() {
+    const left = Math.abs(scroll.scrollLeft)
+    const rtl = getComputedStyle(scroll).direction === 'rtl'
+    const before = left > 1
+    const after = left + scroll.clientWidth < scroll.scrollWidth - 1
+    scroll.toggleAttribute('data-scroll-left', rtl ? after : before)
+    scroll.toggleAttribute('data-scroll-right', rtl ? before : after)
+  }
   const actions = scroll.querySelector<HTMLElement>('thead .datagrid-actions')
   function place() {
+    scrollHint()
+    if (!pinned) return
     const widths = cells.map(cell => cell.getBoundingClientRect().width)
     let available = scroll.clientWidth - 96
     function edge(pin: GridPin, offset: number) {
@@ -91,8 +103,14 @@ export function observePins(scroll: HTMLElement) {
   }
   place()
   const observer = new ResizeObserver(place)
-  for (const target of [...cells, scroll, actions]) if (target) observer.observe(target)
+  for (const target of [...(pinned ? cells : []), scroll, scroll.querySelector('table'), actions]) {
+    if (target) observer.observe(target)
+  }
+  scroll.addEventListener('scroll', scrollHint, { passive: true })
   return () => {
+    scroll.removeEventListener('scroll', scrollHint)
+    scroll.removeAttribute('data-scroll-left')
+    scroll.removeAttribute('data-scroll-right')
     observer.disconnect()
     cells.forEach((_, index) => scroll.style.removeProperty('--datagrid-offset-' + index))
   }
