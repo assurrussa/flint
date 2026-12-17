@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -60,12 +61,12 @@ func importResource(conn *db.DB, key string, batching bool) flint.Registration {
 
 // Use empty disposable databases. This creates real tables and leaves them for
 // inspection. The application database stays separate from the catalogue.
-func measuredCatalog(t *testing.T, driver db.Driver, dsn string) (context.Context, *flint.Panel) {
+func measuredCatalog(t *testing.T, driver db.Driver, dsn string, listen db.Listener) (context.Context, *flint.Panel) {
 	t.Helper()
 	if dsn == "" {
 		dsn = "sqlite:" + filepath.Join(t.TempDir(), "catalog.sqlite")
 	}
-	conn, err := db.Open(db.Config{URL: dsn}, driver)
+	conn, err := db.Open(db.Config{URL: dsn, Listener: listen}, driver)
 	if err != nil {
 		t.Fatal("cannot open disposable catalogue")
 	}
@@ -75,7 +76,7 @@ func measuredCatalog(t *testing.T, driver db.Driver, dsn string) (context.Contex
 		flint.Dashboard(), flint.CRUD(importResource(conn, "regular", false), importResource(conn, "batched", true)))
 	client := laraveltest.New(t, laravel.Options{
 		Drivers: []db.Driver{sqlite.Driver}, Packages: []laravel.Package{panel},
-		Migrations: journal.Migrations(),
+		Migrations: journal.Migrations(), QueryListener: listen,
 	}, laraveltest.Env(map[string]string{
 		"APP_KEY": crypt.GenerateKey(crypt.AES256CBC), "DATABASE_URL": "sqlite:" + filepath.Join(t.TempDir(), "panel.sqlite"),
 	}))
@@ -106,7 +107,33 @@ func measuredCatalog(t *testing.T, driver db.Driver, dsn string) (context.Contex
 	return ctx, panel
 }
 
-func measureImport(t *testing.T, ctx context.Context, panel *flint.Panel, key string, price int) time.Duration {
+type importQueries struct {
+	count, nanos atomic.Int64
+}
+
+func (q *importQueries) query(_ context.Context, sql db.ExecutedQuery) {
+	q.count.Add(1)
+	q.nanos.Add(sql.Duration.Nanoseconds())
+}
+
+type importStep struct {
+	wall              time.Duration
+	queries, sqlNanos int64
+}
+
+func (q *importQueries) finish(start time.Time) importStep {
+	return importStep{wall: time.Since(start), queries: q.count.Swap(0), sqlNanos: q.nanos.Swap(0)}
+}
+
+func (s importStep) report(t *testing.T, name string) {
+	t.Helper()
+	t.Logf("FLINT_PROFILE import/%s wall_ns=%d sql_count=%d sql_ns=%d rows=1000",
+		name, s.wall.Nanoseconds(), s.queries, s.sqlNanos)
+}
+
+func measureImport(
+	t *testing.T, ctx context.Context, panel *flint.Panel, key string, price int, meter *importQueries,
+) (read, write importStep) {
 	t.Helper()
 	var file strings.Builder
 	_, _ = file.WriteString("name,price\n")
@@ -114,18 +141,22 @@ func measureImport(t *testing.T, ctx context.Context, panel *flint.Panel, key st
 		fmt.Fprintf(&file, "item%d,%d\n", i, price)
 	}
 	req := flint.ImportRequest{Format: excel.CSV, Reader: strings.NewReader(file.String()), Size: int64(file.Len())}
+	meter.count.Store(0)
+	meter.nanos.Store(0)
 	start := time.Now()
 	preview, err := panel.PreviewImport(ctx, key, req)
+	read = meter.finish(start)
 	if err != nil || preview.Confirmation == "" {
 		t.Fatalf("preview %d errors: %v", preview.ErrorCount, err)
 	}
 	req.Mapping = preview.Mapping
+	start = time.Now()
 	report, err := panel.ApplyImport(ctx, key, flint.ImportApplyRequest{Request: req, Confirmation: preview.Confirmation})
-	elapsed := time.Since(start)
+	write = meter.finish(start)
 	if err != nil || report.Updated != 1000 {
 		t.Fatalf("updated %d: %v", report.Updated, err)
 	}
-	return elapsed
+	return read, write
 }
 
 // TestImportVersionTimings alternates the order after one warmup per method.
@@ -134,6 +165,15 @@ func measureImport(t *testing.T, ctx context.Context, panel *flint.Panel, key st
 func TestImportVersionTimings(t *testing.T) {
 	if os.Getenv("FLINT_MEASURE_IMPORT") != "1" {
 		t.Skip("set FLINT_MEASURE_IMPORT=1 for the optional timing study")
+	}
+	count := 7
+	profile := os.Getenv("FLINT_PROFILE_SAMPLES")
+	if profile != "" {
+		n, err := strconv.Atoi(profile)
+		if err != nil || n < 1 {
+			t.Fatal("FLINT_PROFILE_SAMPLES must be positive")
+		}
+		count = n
 	}
 	for _, backend := range []struct {
 		name   string
@@ -144,23 +184,42 @@ func TestImportVersionTimings(t *testing.T) {
 			if backend.driver != sqlite.Driver && dsn == "" {
 				t.Skip("supply an empty benchmark catalogue")
 			}
-			ctx, panel := measuredCatalog(t, backend.driver, dsn)
-			keys := []string{"regular", "batched"}
-			samples := make(map[string][]time.Duration)
-			for run := range 8 {
-				for index, key := range keys {
-					d := measureImport(t, ctx, panel, key, 2*run+index+1)
-					if run > 0 {
-						samples[key] = append(samples[key], d)
-					}
-				}
-				slices.Reverse(keys)
-			}
-			for _, key := range keys {
-				durations := samples[key]
-				slices.Sort(durations)
-				t.Logf("%s median %v, max %v, sorted samples %v", key, durations[3], durations[6], durations)
-			}
+			compareImportVersions(t, backend.driver, dsn, strings.ToLower(backend.name), count, profile != "")
 		})
+	}
+}
+
+func compareImportVersions(t *testing.T, driver db.Driver, dsn, engine string, count int, profile bool) {
+	t.Helper()
+	var meter importQueries
+	var listen db.Listener
+	if profile {
+		listen = meter.query
+	}
+	ctx, panel := measuredCatalog(t, driver, dsn, listen)
+	keys := []string{"regular", "batched"}
+	samples := make(map[string][]time.Duration)
+	for run := range count + 1 {
+		for index, key := range keys {
+			read, write := measureImport(t, ctx, panel, key, 2*run+index+1, &meter)
+			if run == 0 {
+				continue
+			}
+			samples[key] = append(samples[key], read.wall+write.wall)
+			if profile {
+				read.report(t, engine+"/"+key+"/preview")
+				write.report(t, engine+"/"+key+"/apply")
+			}
+		}
+		slices.Reverse(keys)
+	}
+	for _, key := range keys {
+		durations := samples[key]
+		slices.Sort(durations)
+		middle := durations[count/2]
+		if count%2 == 0 {
+			middle = (middle + durations[count/2-1]) / 2
+		}
+		t.Logf("%s median %v, max %v, sorted samples %v", key, middle, durations[count-1], durations)
 	}
 }
