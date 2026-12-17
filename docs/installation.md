@@ -105,6 +105,14 @@ at your command entry point. It registers the package, dispatches Laravel's
 commands and joins the services before closing the app. Only a serving HTTP
 host starts them. Migrations, console commands and queue workers do not.
 
+### Keep list policies efficient
+
+Create the lookup once during panel composition with
+`lookup := laravel.OnceFor(loadStaff)`. Key it by the verified Flint principal
+and any tenant that affects the read. Share directory reads within the
+current HTTP request and check each row independently.
+See [Measure list policies](access.md#measure-list-policies).
+
 ## Add products to the same panel
 
 Start with your application's [Product model](../examples/laravel-resource/models/product.go)
