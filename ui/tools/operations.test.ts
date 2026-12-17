@@ -118,6 +118,49 @@ test('progress reports actual counts, unknown totals and safe error messages in 
   assert.equal(operationView({ ...operation, code: 'untrusted detail' }, 'en').reason, undefined)
 })
 
+test('row progress cannot confirm an import and reconciliation never opens a stale report', () => {
+  const applying: Operation = { ...operation, kind: 'import.apply', status: 'running', processed: 20,
+    total: 20, reportUrl: '/obsolete' }
+  const running = operationView({ ...applying, processed: 9 }, 'en')
+  assert.equal(running.showProgressBar, true)
+  assert.equal(running.status, 'Running')
+  const finalizing = operationView(applying, 'en')
+  assert.equal(finalizing.progress, '20 of 20')
+  assert.equal(finalizing.showProgressBar, false)
+  assert.equal(finalizing.status, 'Finalizing import')
+  assert.equal(finalizing.canOpen, false)
+  const checking = operationView({ ...applying, code: 'reconciling' }, 'ru')
+  assert.equal(checking.status, 'Проверяем результат импорта')
+  assert.equal(checking.tone, 'info')
+  assert.equal(checking.reason, 'Статус обновится автоматически.')
+  assert.equal(checking.showProgressBar, false)
+  assert.equal(checking.canOpen, false)
+  assert.equal(operationView({ ...applying, code: 'reconciling', processed: 0 }, 'en').progress, undefined)
+  assert.equal(operationView({ ...applying, kind: 'export' }, 'en').status, 'Running')
+})
+
+test('a missing or expired import report preserves the committed outcome without exposing an action or deadline', () => {
+  const report: Operation = { ...operation, kind: 'import.apply', status: 'ready',
+    expiresAt: '2026-12-14T12:00:00Z', reportUrl: '/report' }
+  assert.equal(operationView(report, 'en').canOpen, true)
+  assert.equal(operationView(preview, 'en').canOpen, true)
+  const lost = operationView({ ...report, code: 'applied_report_unavailable' }, 'en')
+  const expired = operationView({ ...report, status: 'expired', code: 'applied_report_expired' }, 'ru')
+  assert.equal(lost.status, 'Import applied')
+  assert.equal(lost.reason, 'The report is unavailable.')
+  assert.equal(expired.status, 'Импорт применён')
+  assert.equal(expired.reason, 'Срок хранения отчёта истёк.')
+  for (const row of [lost, expired]) {
+    assert.equal(row.tone, 'success')
+    assert.equal(row.canOpen, false)
+    assert.ok(!row.expires)
+  }
+  // A code alone cannot turn an unrelated or unsuccessful operation into a successful import.
+  assert.equal(operationView({ ...report, status: 'expired' }, 'en').status, 'Expired')
+  assert.equal(operationView({ ...report, status: 'failed', code: 'applied_report_unavailable' }, 'en').status, 'Failed')
+  assert.equal(operationView({ ...operation, status: 'expired', code: 'applied_report_expired' }, 'en').status, 'Expired')
+})
+
 test('background preview sends the file once per attempt, retries with the same key and discards it on success', async t => {
   const file = new File(['Name\nLamp'], 'products.CSV')
   let closed = false

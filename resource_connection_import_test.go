@@ -10,8 +10,10 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	audit "github.com/assurrussa/laravel-go-audit"
+	appconfig "go.laravel.com/config"
 	"go.laravel.com/crypt"
 	"go.laravel.com/db"
 	"go.laravel.com/db/mysql"
@@ -19,6 +21,7 @@ import (
 	"go.laravel.com/db/sqlite"
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/model"
+	"go.laravel.com/queue"
 	"go.laravel.com/schema"
 	"go.laravel.com/validation"
 	"go.laravel.com/web"
@@ -73,6 +76,11 @@ func (f *connectedImport) write(ctx context.Context, _ resource.Operation, row h
 
 func newConnectedImport(t *testing.T, driver db.Driver, dsn, key string) *connectedImport {
 	t.Helper()
+	return connectedFixture(t, driver, dsn, key, "", false)
+}
+
+func connectedFixture(t *testing.T, driver db.Driver, dsn, key, panelDSN string, queued bool) *connectedImport {
+	t.Helper()
 	if dsn == "" {
 		dsn = "sqlite://" + filepath.Join(t.TempDir(), "catalog.sqlite")
 	}
@@ -112,13 +120,31 @@ func newConnectedImport(t *testing.T, driver db.Driver, dsn, key string) *connec
 			AllowCreate().AllowUpdate().AllowApply().Authorize(importStaff),
 		ValidateCreate: f.validate, ValidateUpdate: f.validate, AfterWrite: f.write,
 	}
+	if queued {
+		opts.Import.AllowQueue()
+	}
 	f.tenant.current = "north"
 	p := flint.New(cfg, flint.Dashboard(), flint.CRUD(flint.Model(def, opts)),
 		flint.BackgroundOperations(flint.OperationsConfig{Connection: "database", Scope: &f.tenant}))
 	app := appearanceAppOptions(t, p, "fixture_")
 	app.Env = app.Env.With(map[string]string{"APP_KEY": key})
 	app.Migrations = j.Migrations()
+	if queued {
+		if panelDSN != "" {
+			app.Drivers = []db.Driver{driver}
+			app.Env = app.Env.With(map[string]string{"DATABASE_URL": panelDSN})
+		}
+		app.Env = app.Env.With(map[string]string{"QUEUE_CONNECTION": "database"})
+		app.Configure = func(c *appconfig.Config, _ *appconfig.Env) {
+			c.Filesystems.Disks["local"] = appconfig.LocalDisk{Root: t.TempDir()}
+		}
+		app.Migrations = append(app.Migrations, db.Migration{Name: "2026_12_01_120000_queue_tables", Run: queue.CreateTables})
+	}
 	c := laraveltest.New(t, app)
+	if queued {
+		c.FreezeSecond()
+		c.Travel(time.Minute)
+	}
 	c.Command("migrate --force").AssertSuccessful()
 	f.historyFixture = historyFixture{client: c, panel: p, journal: j}
 	// Deliberately different catalogue on the panel, with overlapping ids and names.
