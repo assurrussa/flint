@@ -19,6 +19,7 @@ through a private file proxy with Go workspaces disabled. The consumer
 uses no local `replace`. The starting revision must include the independent
 Starter, its administrator fixture, the Catalog field and guide, and both
 SDK archives. Each target SDK must differ from its starting archive.
+The target must include the operation execution migration from `5680d48`.
 
 The [shop](../testdata/upgrade/main.go) uses the original Starter's
 bootstrap, a local category field and a page under `/panel/guide` guarded
@@ -26,14 +27,17 @@ by a host policy. React and Vue each get a private SQLite database and
 file store. Only the initial install runs the seeders and creates the test
 administrators. [Chromium](../testdata/upgrade/upgrade.spec.mjs) signs in,
 assigns a role, changes a personal grid preference and creates a product
-with revisions and a photo through the panel.
+with revisions and a photo through the panel. It also queues a CSV export
+with the worker stopped so the upgrade has a pending operation to migrate.
 
 After the old processes stop, the runner changes the Go dependency,
 replaces each SDK using `flint-ui`, verifies the lockfile digest and runs
 type checking and a clean client build. It compares the application sources
 including Go policies, entry points, fields, pages and Vite configuration.
 It runs migrations twice, compares migration status, and checks
-`flint:doctor --json` against the custom client.
+`flint:doctor --json` against the custom client. A read-only SQLite check
+verifies the new operation index, the original execution protocol and
+the exact owner, ID, state and encrypted payload of the queued export.
 
 New browser sessions verify the original role grant, personal preference,
 version comparison and downloaded photo bytes. A member can open the
