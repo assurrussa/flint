@@ -13,7 +13,7 @@ const { t } = useLocale()
     <SectionConflict v-if="controls.conflict" :rows="controls.conflict" :busy="controls.busy"
                      @resolve="editor.resolveSection(controls.key, $event)" />
     <template v-else>
-      <p v-if="controls.error && controls.message" role="alert" class="flint-alert">{{ t(controls.message) }}</p>
+      <p v-if="controls.error && controls.message" role="alert" class="flint-alert" tabindex="-1" data-validation-summary>{{ t(controls.message) }}</p>
       <div class="flint-actions">
         <span role="status">{{ controls.saving ? t('Saving section…') : !controls.error && controls.message ? t(controls.message) : '' }}</span>
         <button type="button" class="flint-button flint-button-secondary" :disabled="controls.busy || !controls.dirty"

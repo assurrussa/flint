@@ -145,6 +145,12 @@ export function invalidSection(section: FormSection, state: EditorState) {
     field.repeater && Object.keys(errors).some(key => key.startsWith(field.key + '.'))))
 }
 
+export function firstInvalidSection(sections: FormSection[], state: EditorState) {
+  return sections.find(section => shownSection(section) && (state.validationSection
+    ? section.groups.some(group => group.saveKey === state.validationSection)
+    : invalidSection(section, state)))
+}
+
 // Custom controls can fail browser validation before the form submits. Reveal
 // the first invalid field, even when it lives in an inactive tab.
 export function revealInvalidTab(form: HTMLFormElement, select: (key: string) => void) {
@@ -152,10 +158,10 @@ export function revealInvalidTab(form: HTMLFormElement, select: (key: string) =>
   let reporting = false
   function onInvalid(event: Event) {
     const input = event.target
-    if (!(input instanceof HTMLElement)) return
+    if (!(input instanceof HTMLElement) || input.closest('form') !== form) return
     input.closest('details')?.setAttribute('open', '')
     const panel = input.closest<HTMLElement>('[role="tabpanel"]')
-    if (!panel || reporting) return
+    if (!panel || !form.contains(panel) || !panel.hasAttribute('data-tab-key') || reporting) return
     event.preventDefault()
     if (focusing) return
     focusing = true
