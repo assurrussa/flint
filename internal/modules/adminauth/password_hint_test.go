@@ -31,11 +31,11 @@ func TestNewPasswordGuidance(t *testing.T) {
 
 func TestNewPasswordIssue(t *testing.T) {
 	limit := strings.Repeat("Ф", 36)
-	if passwordIssue(limit, limit) != "" || passwordIssue(limit+"x", limit+"x") != passwordGuidance {
+	if passwordIssue(limit, limit) != "" || passwordIssue(limit+"x", limit+"x") != lengthRequirementHint {
 		t.Fatal("the upper limit is measured in UTF-8 bytes")
 	}
 	short := strings.Repeat("Ф", 11)
-	if passwordIssue(short, short) != passwordGuidance || passwordIssue(limit, short) != "Passwords do not match." {
+	if passwordIssue(short, short) != lengthRequirementHint || passwordIssue(limit, short) != "Passwords do not match." {
 		t.Fatal("show a distinct message for mismatches and short passwords")
 	}
 }
