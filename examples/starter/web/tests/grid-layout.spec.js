@@ -134,6 +134,7 @@ test('gallery keeps personal column widths only on explicit save', async ({ page
   const handle = page.getByRole('separator', { name: 'Resize Product', exact: true });
   const save = page.getByRole('button', { name: 'Save table layout' });
   await expect(save).toBeDisabled();
+  await expect(handle).toHaveAttribute('aria-valuenow', /^[0-9]+$/);
   const original = await handle.getAttribute('aria-valuenow');
   await handle.press('ArrowRight');
   await expect(handle).toHaveAttribute('aria-valuenow', /^[0-9]+$/);

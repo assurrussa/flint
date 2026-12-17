@@ -407,6 +407,12 @@ test('independent login, account settings and the public project brand', async (
   await page.getByRole('button', { name: 'Apply', exact: true }).click();
   await expect(page.locator('html')).toHaveAttribute('data-palette', 'violet');
   await page.getByLabel('Brand name').fill('Starter Studio');
+  await openLanguageMenu(page);
+  await page.getByRole('button', { name: 'Русский', exact: true }).click();
+  await expect(page.getByLabel('Название панели', { exact: true })).toHaveValue('Starter Studio');
+  await openLanguageMenu(page);
+  await page.getByRole('button', { name: 'English', exact: true }).click();
+  await expect(page.getByLabel('Brand name', { exact: true })).toHaveValue('Starter Studio');
   await openSettingsSections(page);
   await nav.getByRole('link', { name: 'Security' }).click();
   await page.getByRole('dialog', { name: 'Discard unsaved changes?' }).getByRole('button', { name: 'Cancel' }).click();

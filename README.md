@@ -436,6 +436,11 @@ Both SDKs export `confirmAction({ title, confirmLabel, danger })` and `notify({ 
 
 The built-in confirmation and notification providers are enabled by default. Custom apps can replace either one with `mountFlint({ feedback: { confirm, notify } })`. A custom confirmation provider receives an `AbortSignal` so it can close its dialog on navigation. Set either provider to `false` to disable it. Disabled confirmation declines the action, and validation remains visible in the form when cards are disabled.
 
+In React and Vue, custom `notify` providers can key queued notices by
+`notification.operationId`. Pass an optional `feedback.dismissOperation(id)`
+to remove the matching notice when a result arrives, My operations displays
+the job, or Flint clears notices. Ignore IDs that have already timed out.
+
 ### Server error diagnostics
 
 Server failures include a request ID that matches the server log. To enable technical details, set `Config.DiagnoseError` to a function that checks a dedicated permission on the current `*web.Request` and returns a `flint.Diagnostic{Code, Reason}` from a display-safe mapping of `flint.Failure.Err`. An empty diagnostic or a policy error keeps details from the response. Configuration is optional and works in production with application debug disabled. Error pages use session flash to keep details out of browser history. Without session middleware, pages show the request ID and JSON responses still use the policy. Keep SQL, credentials, submitted values, error chains, and stack traces out of the diagnostic description.

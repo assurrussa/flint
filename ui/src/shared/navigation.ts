@@ -34,11 +34,18 @@ export function manageNavigation(dialog: HTMLDialogElement, trigger: HTMLButtonE
 const desktopNavigationKey = 'flint.sidebar.closed'
 export const desktopQuery = '(min-width: 47.001rem)'
 
-export function observeShell(header: HTMLElement, setNarrow: (narrow: boolean) => void, updateSidebar: (value: boolean) => void) {
+const tabletQuery = '(max-width: 64rem)'
+
+export function sidebarStorageKey(workspace: ShellProps['workspace']) {
+  return workspace?.scope ? desktopNavigationKey + ':' + JSON.stringify([workspace.url, workspace.scope]) : desktopNavigationKey
+}
+
+export function observeShell(header: HTMLElement, setNarrow: (narrow: boolean) => void, updateSidebar: (value: boolean) => void, key: string) {
   const observer = new ResizeObserver(([entry]) => setNarrow(entry.contentRect.width < 640))
   observer.observe(header)
-  const tablet = window.matchMedia('(max-width: 64rem)')
-  const update = () => updateSidebar(sidebarClosed())
+  const tablet = window.matchMedia(tabletQuery)
+  const update = () => updateSidebar(sidebarClosed(key))
+  update()
   tablet.addEventListener('change', update)
   return () => {
     observer.disconnect()
@@ -55,18 +62,20 @@ export function headerGroups(header: NonNullable<ShellProps['slots']>[string] = 
   }
 }
 
-export function sidebarClosed() {
+export function sidebarClosed(key: string) {
   try {
-    const saved = localStorage.getItem(desktopNavigationKey)
-    return saved === null ? window.matchMedia('(max-width: 64rem)').matches : saved === 'true'
+    // Retain the previous browser default until this workspace makes a choice.
+    const saved = localStorage.getItem(key) ?? localStorage.getItem(desktopNavigationKey)
+    if (saved !== null) return saved === 'true'
   } catch {
-    return false
+    // Storage can be blocked even when responsive layout is available.
   }
+  return window.matchMedia(tabletQuery).matches
 }
 
-export function saveSidebar(closed: boolean) {
+export function saveSidebar(closed: boolean, key: string) {
   try {
-    localStorage.setItem(desktopNavigationKey, String(closed))
+    localStorage.setItem(key, String(closed))
   } catch {
     // The drawer remains usable when local storage is unavailable.
   }

@@ -17,7 +17,7 @@ const actions = computed(() => !!slots.actions || (!!props.onAction && props.row
 const scroll = ref<HTMLDivElement>()
 const current = computed(() => normalizeGridLayout(props.columns, props.layout))
 const headers = computed(() => gridHeaders(props.columns, current.value))
-const pinKey = computed(() => JSON.stringify(headers.value.map(head => [head.column.key, head.pin])))
+const pinKey = computed(() => JSON.stringify(headers.value.map(head => [head.column.key, head.pin, head.width])))
 const t = (message: string) => props.translate?.(message) ?? message
 const viewport = ref<GridViewport>({ narrow: false })
 const local = ref<GridNarrowMode>('table')
@@ -37,7 +37,7 @@ function changeSort(event: Event) {
   const { key, direction } = summary.value.sorts[Number((event.target as HTMLSelectElement).value)]
   props.onSort?.({ key, direction })
 }
-watch([scroll, () => props.rows.length > 0 && !compact.value, pinKey, actions], ([element, populated], _, cleanup) => {
+watch([scroll, () => props.rows.length > 0 && !compact.value, pinKey, actions, () => props.busy, () => !!props.onLayoutChange], ([element, populated], _, cleanup) => {
   if (element && populated) {
     const stop = observePins(element)
     if (stop) cleanup(stop)

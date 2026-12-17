@@ -2,7 +2,8 @@
 
 Use English for public screenshots, examples and ordinary test data. Keep
 translations and tests for switching languages, Unicode and localized validation
-in their original languages.
+in their original languages. See the [layout probe](ux-review.md) for English
+before/after pairs and separate Russian localization examples.
 
 After [setting up Flint](../README.md#build-and-check-flint), run this command
 from the repository root. If you changed the embedded clients, run

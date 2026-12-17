@@ -947,7 +947,8 @@ button, input, textarea, select { font: inherit; }
   .flint-count { width: 100%; }
 }
 @media (pointer: coarse) {
-  .flint-nav a, .flint-header-menu :is(a, button) { min-height: 44px; }
+  .flint-nav a, .flint-brand, .flint-header-menu :is(a, button) { min-height: 44px; }
+  .flint-layout[data-sidebar="compact"] .flint-sidebar .flint-nav { padding-inline: 6px; }
   .flint-topbar :is(.flint-icon-button, summary) { min-block-size: 44px; min-inline-size: 44px; }
 }
 @media (prefers-reduced-motion: no-preference) {
@@ -1003,8 +1004,14 @@ button, input, textarea, select { font: inherit; }
 .flint-monitor [data-actions] .flint-button { white-space: nowrap; }
 .flint-monitor .flint-table-wrap { scroll-padding-inline-end: 9rem; }
 @media (pointer: coarse), (max-width: 480px) {
-  .flint-monitor [data-actions] :is(a, button) { min-block-size: 44px; }
-  .flint-monitor [data-actions] a { display: inline-flex; align-items: center; }
+  .flint-monitor a, .flint-breadcrumbs a, .flint-link-back {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: 44px;
+    min-inline-size: 44px;
+  }
+  /* Use the main gutter above the trail to keep the page heading in view. */
+  .flint-main > .flint-breadcrumbs { margin-block: -.75rem 0; }
 }
 .flint-monitor .flint-table td time { white-space: normal; display: inline-block; min-inline-size: 10rem; }
 .flint-monitor time { white-space: nowrap; font-variant-numeric: tabular-nums; }

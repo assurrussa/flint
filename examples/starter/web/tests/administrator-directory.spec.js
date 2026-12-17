@@ -413,9 +413,16 @@ async function checkInlineLayout(page, listing) {
   await expect(summary).toBeEnabled();
   await trigger.click();
   await title.fill('Table draft');
+  const customize = page.getByRole('button', {name: 'Customize view', exact: true});
+  await expect(customize).toBeDisabled();
+  await page.getByRole('navigation', {name: 'Breadcrumbs'}).getByRole('link', {name: 'Home', exact: true}).click();
+  const discard = page.getByRole('dialog', {name: 'Discard unsaved changes?'});
+  await discard.getByRole('button', {name: 'Cancel'}).click();
+  await expect(title).toHaveValue('Table draft');
   await expect(summary).toBeDisabled();
   await expect(mode.getByRole('status')).toContainText('Save or cancel cell edits');
   await title.press('Escape');
+  await expect(customize).toBeEnabled();
   await summary.click();
   await expect(page.locator('.datagrid-summary')).toBeVisible();
   await trigger.click();
