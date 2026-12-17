@@ -126,11 +126,36 @@ test('previews an order, keeps invalid selections, and saves the reordered items
   await expect(page).toHaveURL(new RegExp(orders + '$'));
   await page.setViewportSize({ width: 1280, height: 800 });
   const saved = page.getByRole('row').filter({ hasText: '4,000.00' });
+  let detailRequests = 0;
+  const detailPattern = /\/detail-values\?v=/;
+  await page.route(detailPattern, route => {
+    detailRequests++;
+    if (detailRequests === 1) return route.fulfill({ status: 503 });
+    if (detailRequests === 3) return route.fulfill({ status: 409 });
+    return route.continue();
+  });
+  await page.reload();
+  await expect(saved).toBeVisible();
+  expect(detailRequests).toBe(0);
   await button(saved, 'View').click();
   const details = page.locator('.flint-record-detail[open]');
+  await expect(details).toContainText('Could not load the record.');
+  await expect(details).not.toContainText('42 Market Street');
+  await capture(page, info, 'detail-retry');
+  await button(details, 'Retry').click();
+  await expect(details).toContainText('42 Market Street');
+  expect(detailRequests).toBe(2);
   await expect(line(details)).toContainText('Cable Clip');
   await expect(line(details, 1)).toContainText('Desk Mat');
   await expect(button(details, 'Add item')).toHaveCount(0);
+  await capture(page, info, 'detail-ready');
+  // Reopen before the native close event from the previous dialog runs.
+  await button(saved, 'View').evaluate(trigger => {
+    document.querySelector('.flint-record-detail[open]').close();
+    trigger.click();
+  });
+  await expect(button(details, 'Refresh list')).toBeVisible();
+  await expect(details).not.toContainText('42 Market Street');
   await page.keyboard.press('Escape');
   await saved.getByRole('link', { name: 'Edit', exact: true }).click();
   const editor = page.locator('dialog.flint-editor-dialog[data-surface="drawer"]');

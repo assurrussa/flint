@@ -10,6 +10,9 @@ import (
 )
 
 func compilePresentation(d *resource.Descriptor, p resource.Presentation, overflow []resource.RowAction) error {
+	if p.LazyDetail && !d.Versioned {
+		return fmt.Errorf("lazy detail requires a revision column")
+	}
 	if overflow != nil {
 		placement := slices.Clone(overflow)
 		for _, action := range placement {
@@ -29,7 +32,7 @@ func clonePresentation(p *resource.Presentation) *resource.Presentation { return
 
 // ClonePresentation returns a deep copy of p, or nil when p is empty.
 func ClonePresentation(p *resource.Presentation) *resource.Presentation {
-	if p == nil || (p.View == "" && p.Edit == "" && p.Create == "" &&
+	if p == nil || (!p.LazyDetail && p.View == "" && p.Edit == "" && p.Create == "" &&
 		p.TitleField == "" && p.PreviewField == "" && len(p.Tabs) == 0 &&
 		p.Grid == nil && p.ViewLayout == nil && p.CreateLayout == nil && p.EditLayout == nil &&
 		len(p.Rules) == 0 && len(p.Duplicate) == 0 && len(p.Inline) == 0) {

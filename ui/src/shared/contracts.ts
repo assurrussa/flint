@@ -101,6 +101,7 @@ export interface GridView {
 }
 
 export interface ResourcePresentation {
+  lazyDetail?: boolean
   viewLayout?: FormLayout
   createLayout?: FormLayout
   editLayout?: FormLayout
@@ -328,6 +329,7 @@ export interface RecordData {
 }
 
 export interface ListRecord extends RecordData {
+  detailUrl?: string
   exportContext?: string
   relationsUrl?: string
   historyUrl?: string

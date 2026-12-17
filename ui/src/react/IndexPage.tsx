@@ -11,7 +11,7 @@ import { exportChecks, exportScope, keepListExport, resumeListExport } from '../
 import { ExportControls } from './ExportControls.tsx'
 import { ImportDialog } from './ImportDialog.tsx'
 import { appliedSearchFilters, createListActions, display, formQuerySuffix, listFilterURL, listSearchFilters, pageURL, preventRepeatedEnter, recordChanges, type ListFilter, listResult, rowActionGroups, rowActionTrigger, selectableRows, toggleChecked, watchListNavigation, withoutListFilter } from '../shared/list.ts'
-import { isDialogBackdrop, viewedRecord, recordDetailProps, recordDetailSlot, recordFieldHref, recordMediaSource, recordAttachmentsURL, loadRecordAttachments, loadRecordFileSizes, recordFilePreviewURL, recordFileSize, type RecordAttachments, type RecordDetailProps } from '../shared/recordDetail.ts'
+import { isDialogBackdrop, viewedRecord, loadDetail, resolvedDetail, type DetailResult, recordDetailProps, recordDetailSlot, recordFieldHref, recordMediaSource, recordAttachmentsURL, loadRecordAttachments, loadRecordFileSizes, recordFilePreviewURL, recordFileSize, type RecordAttachments, type RecordDetailProps } from '../shared/recordDetail.ts'
 import { localized, recordCount } from '../shared/locale.ts'
 import { isRangeFilterKind, parseRange } from '../shared/temporal.ts'
 import { afterListReset, openResourceForm, recordTitle, restoreListFocus } from '../shared/presentation.ts'
@@ -134,7 +134,19 @@ export function IndexPage(props: ListProps) {
   const catalog = useMemo(() => actionCatalog(props), [props.recordActions, props.gridScroll?.data])
   const [viewedID, setViewedID] = useState<string>()
   const [reportView] = useState(createViewReporter)
-  const viewed = viewedRecord(props, viewedID)
+  const detailSource = viewedRecord(props, viewedID)
+  const [detailResult, setDetailResult] = useState<DetailResult>()
+  const [detailAttempt, setDetailAttempt] = useState(0)
+  const viewed = resolvedDetail(detailSource, detailResult)
+  useLayoutEffect(() => {
+    setDetailResult(undefined)
+    if (!detailSource?.detailUrl) return
+    const request = new AbortController()
+    void loadDetail(detailSource, request.signal).then(data => {
+      if (!request.signal.aborted) setDetailResult(data)
+    })
+    return () => request.abort()
+  }, [detailSource, detailAttempt])
   const dialog = useRef<HTMLDialogElement>(null)
   const backdrop = useRef(false)
   const Detail = slots[recordDetailSlot(resource.key)] as ComponentType<RecordDetailProps> | undefined
@@ -204,12 +216,16 @@ export function IndexPage(props: ListProps) {
 
   useEffect(() => { if (props.openRecord) view(props.openRecord) }, [props.openRecord?.id])
   useLayoutEffect(() => {
-    reportView(viewed)
-    if (viewed && dialog.current) return feedbackWithin(dialog.current)
+    if (viewed || !detailSource) reportView(viewed)
+  }, [detailSource?.id, viewed?.id])
+  useLayoutEffect(() => {
+    if (detailSource && dialog.current) return feedbackWithin(dialog.current)
     dialog.current?.close()
-  }, [viewed?.id])
+  }, [detailSource?.id])
   function view(row: ListRecord) {
     void rememberRecord(props, props.resource.key, row.id)
+    setDetailResult(undefined)
+    if (row.detailUrl) setDetailAttempt(attempt => attempt + 1)
     setViewedID(row.id)
     dialog.current?.showModal()
   }
@@ -293,7 +309,7 @@ export function IndexPage(props: ListProps) {
             aria-label={t('Select record {id}', { id: row.id })} disabled={exportState.ids ? exportBusy : blocked}
             checked={checks.checked.has(row.id)} onChange={event => changeCheck(event.currentTarget, row.id)} /></label> : undefined}
           renderActions={row => {
-            return <div className="flint-list-actions" data-viewing={viewed?.id === row.id || undefined}>
+            return <div className="flint-list-actions" data-viewing={detailSource?.id === row.id || undefined}>
               {rowActionGroups(resource, row, detailFields.length > 0 || !!props.detailAttachments).map(({ overflow, actions: kinds }) => {
                 const buttons = kinds.map(kind => {
                   const label = t(kind === 'view' ? 'View' : kind === 'edit' ? 'Edit' : kind === 'restore' ? 'Restore'
@@ -531,6 +547,17 @@ export function IndexPage(props: ListProps) {
           <button className="flint-list-action" type="button" aria-label={t('Close')} title={t('Close')}
                   onClick={() => dialog.current?.close()}><Icon name="close" /></button>
         </header>
+        {detailSource && !viewed && (detailResult?.source !== detailSource
+          ? <p role="status">{t('Loading…')}</p>
+          : <div role="alert">
+              <p>{t(detailResult.refresh ? 'Refresh the list before continuing.' : 'Could not load the record.')}</p>
+              <button className="flint-button" type="button" onClick={() => {
+                if (detailResult.refresh) {
+                  dialog.current?.close()
+                  void actions.refresh(props, false)
+                } else setDetailAttempt(attempt => attempt + 1)
+              }}>{t(detailResult.refresh ? 'Refresh list' : 'Retry')}</button>
+            </div>)}
         {viewed && (Detail ? <Detail key={viewed.id} {...recordDetailProps(viewed, detailFields)} /> :
           <DetailLayout key={viewed.id} relationsUrl={viewed.relationsUrl} layout={resource.presentation?.viewLayout} fields={detailFields}
             historyUrl={viewed.historyUrl} refreshRecord={() => void actions.refresh(props, false)}>

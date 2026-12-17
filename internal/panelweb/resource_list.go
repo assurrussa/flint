@@ -27,6 +27,7 @@ type ResourceFileInfo struct {
 
 // ResourceListRow carries display values and already-authorized row actions.
 type ResourceListRow struct {
+	DetailURL      string                      `json:"detailUrl,omitempty"`
 	FieldLinks     map[string]string           `json:"fieldLinks,omitempty"`
 	ExportContext  string                      `json:"exportContext,omitempty"`
 	RecordActions  []RecordActionLink          `json:"recordActions,omitempty"`
