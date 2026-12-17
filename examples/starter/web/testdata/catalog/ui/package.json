@@ -1,0 +1,19 @@
+{
+  "name": "@example/flint-catalog",
+  "version": "1.0.0",
+  "type": "module",
+  "exports": {
+    "./react": "./react/index.mjs",
+    "./vue": "./vue/index.mjs",
+    "./react/*": "./react/*.tsx",
+    "./vue/*": "./vue/*.vue"
+  },
+  "peerDependencies": {
+    "@assurrussa/flint-react": "*",
+    "@assurrussa/flint-vue": "*"
+  },
+  "peerDependenciesMeta": {
+    "@assurrussa/flint-react": { "optional": true },
+    "@assurrussa/flint-vue": { "optional": true }
+  }
+}

@@ -32,6 +32,7 @@ mkdir -p "$stage/consumer/pages"
 cp "$consumer"/ActionDesk.* "$consumer"/SessionTitle.* "$stage/consumer/"
 cp "$consumer"/TrainingDesk.* "$consumer"/trainingSchedule.ts "$stage/consumer/"
 cp "$consumer"/pages/*Desk.* "$stage/consumer/pages/"
+cp -R "$consumer/../catalog/ui" "$stage/consumer/catalog"
 for client in react vue; do
   package="$stage/consumer/node_modules/@assurrussa/flint-$client"
   mkdir -p "$package"
@@ -42,6 +43,9 @@ import type {
 } from '@assurrussa/flint-$client'
 import type * as Published from '@assurrussa/flint-$client'
 import type * as Source from '../src/$client/index'
+import type { FlintExtension } from '@assurrussa/flint-$client/build'
+import { catalog } from './catalog/$client/index.mjs'
+const extension: FlintExtension = catalog
 type AssertNever<T extends never> = T
 type Missing = AssertNever<Exclude<keyof typeof Source, keyof typeof Published>>
 type Extra = AssertNever<Exclude<keyof typeof Published, keyof typeof Source>>
@@ -51,7 +55,7 @@ cp "$ui/tsconfig.json" "$stage/tsconfig.json"
 cat > "$stage/consumer/tsconfig.json" <<'JSON'
 {
   "extends": "../tsconfig.json",
-  "include": ["*-public.ts", "*.tsx", "*.vue", "pages", "../src/shared/virtual.d.ts"]
+  "include": ["*-public.ts", "*.tsx", "*.vue", "pages", "catalog", "../src/shared/virtual.d.ts"]
 }
 JSON
 "$ui/node_modules/.bin/vue-tsc" --project "$stage/consumer" --noEmit
