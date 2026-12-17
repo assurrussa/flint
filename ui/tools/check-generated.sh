@@ -29,9 +29,9 @@ fi
 # declarations as well, so a missing public type cannot pass the browser build.
 consumer="$ui/../examples/starter/web/testdata/consumer"
 mkdir -p "$stage/consumer/pages"
-cp "$consumer"/ActionDesk.* "$consumer"/SessionTitle.* "$stage/consumer/"
+cp "$consumer"/ActionDesk.* "$consumer"/SessionTitle.* "$consumer"/ConsumerBanner.* "$stage/consumer/"
 cp "$consumer"/TrainingDesk.* "$consumer"/trainingSchedule.ts "$stage/consumer/"
-cp "$consumer"/pages/*Desk.* "$stage/consumer/pages/"
+cp -R "$consumer"/pages/. "$stage/consumer/pages/"
 cp -R "$consumer/../catalog/ui" "$stage/consumer/catalog"
 cp "$ui/tsconfig.json" "$stage/tsconfig.json"
 for client in react vue; do
@@ -60,7 +60,7 @@ TS
   cat > "$stage/consumer/tsconfig.json" <<JSON
 {
   "extends": "../tsconfig.json",
-  "include": ["$client-public.ts", "*.$extension", "pages/*.$extension", "catalog/$client"]
+  "include": ["$client-public.ts", "*.$extension", "pages/**/*.$extension", "catalog/$client"]
 }
 JSON
   "$ui/node_modules/.bin/vue-tsc" --project "$stage/consumer" --noEmit

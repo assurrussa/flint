@@ -1,4 +1,4 @@
-import type { SlotProps } from '@assurrussa/flint-react'
+import { Panel, type SlotProps } from '@assurrussa/flint-react'
 
 interface BannerData {
   label: string
@@ -10,8 +10,10 @@ export default function ConsumerBanner({ data, resource, record, mode }: SlotPro
   if (record?.id) parts.push(`record:${record.id}`)
   if (mode) parts.push(`mode:${mode}`)
   return (
-    <div className="flint-panel" data-consumer-slot={data?.label ?? 'slot'} style={{ padding: '0.5rem 0.75rem', marginBlock: '0.5rem' }}>
-      <strong>{parts.join(' · ')}</strong>
-    </div>
+    <Panel padded={false}>
+      <div data-consumer-slot={data?.label ?? 'slot'} style={{ padding: '0.5rem 0.75rem', marginBlock: '0.5rem' }}>
+        <strong>{parts.join(' · ')}</strong>
+      </div>
+    </Panel>
   )
 }

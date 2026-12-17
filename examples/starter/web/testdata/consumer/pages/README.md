@@ -5,9 +5,12 @@ It replaces the panel module list with a sidebar, breadcrumbs, personal
 notifications, menu badges and three application pages under `/office`.
 No resource or grid registration is required.
 
-- [Analytics](Analytics.tsx) ([Vue](Analytics.vue)) renders initial metrics,
-  a chart and a list. Changing the period calls a protected JSON endpoint
-  and cancels any outstanding request.
+- [Analytics](Analytics.tsx) ([Vue](Analytics.vue)) composes `PageHeader`,
+  `Select`, `Tooltip`, `IconButton`, `Panel` and `Alert` from the public SDK.
+  The application owns the chart. Its bars form a native radio group with one
+  tab stop. Tap a bar or use the arrow keys to read the exact visit count.
+  Changing the period calls a protected JSON endpoint and cancels any
+  outstanding request. A failed refresh leaves the last report visible.
 - [Reviews](Reviews/Index.tsx) ([Vue](Reviews/Index.vue)) renders the
   application's own moderation table. The [host model and handlers](../reviews.go)
   restrict access by role and team. Publishing a review and creating its
