@@ -1,7 +1,8 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react'
 
 import { prepareExport } from '../shared/list.ts'
-import { exportDraft, focusMovedColumn, moveExportColumn, tableExportFields, type ExportControlsProps } from '../shared/listExport.ts'
+import { exportColumnPreview, exportDraft, focusMovedColumn, moveExportColumn, tableExportFields, type ExportControlsProps } from '../shared/listExport.ts'
+import '../shared/listExport.css'
 import { Icon } from './Icon.tsx'
 import { useLocale } from './locale.ts'
 
@@ -56,6 +57,7 @@ export function ExportControls({ list, exporter, state, columns, layout, busy }:
       <button type="button" className="flint-button flint-button-secondary" disabled={busy || !ids.size}
         onClick={exporter.clear}>{t('Clear selection')}</button>
       <button type="button" className="flint-button flint-button-secondary" onClick={switchMode}>{t('Exit')}</button>
+      {!ids.size && !state.message && <p>{t('Choose records in the table to enable downloads.')}</p>}
       {state.message && <p role={state.error ? 'alert' : 'status'} data-error={state.error || undefined}>{state.message}</p>}
     </div> : <>
       <button ref={trigger} type="button" className="flint-button flint-button-secondary" data-list-extra="" popoverTarget={id} disabled={busy}>
@@ -65,13 +67,15 @@ export function ExportControls({ list, exporter, state, columns, layout, busy }:
         method="post" action={list.exportUrl} onSubmit={event => prepareExport(event.currentTarget)}>
         <input type="hidden" name="_token" />
         {fields && <input type="hidden" name="fields" value={JSON.stringify(fields)} />}
-        <p>{t('All matching records')}{fields && ' · ' + t('Columns ({count})', { count: fields.length })}</p>
+        <p>{t('All matching records')}{!!keys.length && ' · ' + t('Columns ({count})', { count: (fields ?? keys).length })}</p>
+        {list.exportQueueUrl && <p className="flint-export-channel">{t('Download now')}</p>}
         {formats.map(format => <button key={format} type="submit" className="flint-list-action"
           name="format" value={format} disabled={busy}>{format.toUpperCase()}</button>)}
         {!!keys.length && <button type="button" className="flint-list-action" aria-haspopup="dialog"
           disabled={busy} onClick={configure}>{t('Configure columns')}</button>}
         {!!limit && list.exportContext && <button type="button" className="flint-list-action"
           disabled={busy} onClick={switchMode}>{t('Select records')}</button>}
+        {list.exportQueueUrl && <p className="flint-export-channel">{t('Run in background')}</p>}
         {queueButtons}
         {state.error && <p role="alert">{state.message}</p>}
       </form>
@@ -83,6 +87,10 @@ export function ExportControls({ list, exporter, state, columns, layout, busy }:
           onClick={() => dialog.current?.close()}><Icon name="close" /></button>
       </header>
       <div className="flint-grid-settings datagrid-settings">
+        <div className="flint-export-summary" aria-live="polite" aria-atomic="true">
+          <strong>{t('Columns in file · {count} of {total}', { count: chosen.length, total: keys.length })}</strong>
+          {chosen.length > 0 && <span>{exportColumnPreview(chosen, labels)}</span>}
+        </div>
         <ol className="datagrid-column-list">
           {draft.map(({ key, checked }, index) => {
             const name = labels.get(key) ?? key

@@ -1,3 +1,4 @@
+import { reviewRussian } from './reviewLocale.ts'
 import { historyRussian } from './historyLocale.ts'
 import { accountRussian } from './accountLocale.ts'
 import { formRussian } from './formLocale.ts'
@@ -38,6 +39,7 @@ function localeKey(language: Language): string {
 }
 
 const russian: Record<string, string> = {
+  ...reviewRussian,
   ...historyRussian,
   ...accountRussian,
   ...formRussian,

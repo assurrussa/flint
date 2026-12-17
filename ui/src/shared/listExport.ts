@@ -52,6 +52,11 @@ export function moveExportColumn(draft: ReturnType<typeof exportDraft>, index: n
   return next
 }
 
+export function exportColumnPreview(chosen: string[], labels: ReadonlyMap<string, string | undefined>) {
+  const first = chosen.slice(0, 4).map(key => labels.get(key) ?? key)
+  return first.join(', ') + (chosen.length > first.length ? ', …' : '')
+}
+
 // Moving a keyed row can blur its button. At a boundary only the opposite
 // direction is still enabled, so keep keyboard focus on that same column.
 export function focusMovedColumn(button: HTMLButtonElement) {

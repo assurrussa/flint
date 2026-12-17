@@ -10,6 +10,7 @@ const props = defineProps<ImportOptions & { trigger: HTMLButtonElement }>()
 const emit = defineEmits<{ close: [refresh: boolean] }>()
 const { locale, t } = useLocale()
 const dialog = ref<HTMLDialogElement>()
+const errors = ref<HTMLDivElement>()
 const background = ref(false)
 const controller = createImportPreview({ ...props, queued: () => emit('close', false) })
 const state = shallowRef(controller.getState())
@@ -28,6 +29,9 @@ onScopeDispose(() => { controller.dispose(); close?.() })
     <div class="flint-edit">
       <header class="flint-heading"><h1 id="flint-import-title">{{ t(state.report || operation?.reportUrl ? 'Import report' : 'Import preview') }}</h1></header>
       <form class="flint-form" @submit.prevent="controller.preview()">
+        <ol class="flint-import-steps" :aria-label="t('Import steps')">
+          <li v-for="stage in view.stages" :key="stage.label" :aria-current="stage.current ? 'step' : undefined">{{ t(stage.label) }}</li>
+        </ol>
         <label v-if="queueUrl" class="flint-filter-toggle">
           <input v-model="background" type="checkbox" :disabled="view.locked || state.hasFile">{{ t('Preview in background') }}
         </label>
@@ -46,6 +50,7 @@ onScopeDispose(() => { controller.dispose(); close?.() })
             <div v-for="field in view.fields" :key="field.key" class="flint-field">
               <label :for="'flint-import-column-' + field.key">{{ field.label }}</label>
               <select :id="'flint-import-column-' + field.key" :value="field.column" :disabled="view.locked || !!view.columnError"
+                      :aria-invalid="!field.column && !view.columnError || undefined"
                       @change="controller.assign(field.key, Number(($event.currentTarget as HTMLSelectElement).value))">
                 <option value="0">{{ t('Choose column') }}</option>
                 <option v-for="(header, i) in state.columns.headers" :key="i" :value="i + 1">{{ header }}</option>
@@ -61,6 +66,11 @@ onScopeDispose(() => { controller.dispose(); close?.() })
           <dl class="flint-import-summary" aria-live="polite">
             <div v-for="[label, count] in view.summary" :key="label"><dt>{{ t(label) }}</dt><dd>{{ count }}</dd></div>
           </dl>
+          <div v-if="view.needsCorrection || view.errorCount > 0" class="flint-import-issues">
+            <p v-if="view.needsCorrection">{{ t('Correct the file or column mapping and preview it again.') }}</p>
+            <button v-if="view.errorCount > 0" type="button" class="flint-button flint-button-secondary"
+                    @click="errors?.focus()">{{ t('View errors ({count})', { count: view.errorCount }) }}</button>
+          </div>
           <section class="flint-import-rows">
             <div class="flint-import-header">
               <h2>{{ t(view.rowTitle) }}</h2>
@@ -98,7 +108,7 @@ onScopeDispose(() => { controller.dispose(); close?.() })
           <section v-if="view.errorCount > 0" class="flint-import-rows">
             <h2>{{ t('Row errors') }} ({{ view.errorCount }})</h2>
             <small v-if="view.errors && view.errorCount > view.errors.length">{{ t('Showing the first {count} errors.', { count: view.errors.length }) }}</small>
-            <div class="flint-import-scroll" tabindex="0">
+            <div ref="errors" class="flint-import-scroll" tabindex="0" role="region" :aria-label="t('Row errors')">
               <table :aria-label="t('Row errors')">
                 <thead><tr><th>{{ t('Row') }}</th><th>{{ t('Field') }}</th><th>{{ t('Error') }}</th></tr></thead>
                 <tbody><tr v-for="(error, i) in view.errors" :key="i">

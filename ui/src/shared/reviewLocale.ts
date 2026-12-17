@@ -1,0 +1,16 @@
+export const reviewRussian = {
+  'Import steps': 'Этапы импорта',
+  'File': 'Файл',
+  'Mapping': 'Столбцы',
+  'Review': 'Проверка',
+  'Results': 'Итог',
+  'Correct the file or column mapping and preview it again.': 'Исправьте файл или соответствие столбцов и повторите проверку.',
+  'View errors ({count})': 'Показать ошибки ({count})',
+  'Choose records in the table to enable downloads.': 'Выберите записи в таблице, чтобы скачать файл.',
+  'Columns in file · {count} of {total}': 'Столбцы в файле · {count} из {total}',
+  'Download now': 'Скачать сразу',
+  'Run in background': 'Выполнить в фоне',
+  'Read access · {count} of {total} resources': 'Чтение · {count} из {total} ресурсов',
+  'Proposal fields ({count})': 'Поля предложения ({count})',
+  'Applying saves all proposed changes together.': 'При подтверждении сохранятся все предложенные изменения.',
+} as const

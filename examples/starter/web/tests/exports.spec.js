@@ -136,6 +136,7 @@ async function startSelection(page) {
   await button(page, 'Export').click();
   await button(page.getByRole('form', { name: 'Export' }), 'Select records').click();
   await expect(selection(page)).toContainText('Selected 0 of 500');
+  await expect(selection(page)).toContainText('Choose records in the table to enable downloads.');
   await expect(button(selection(page), 'CSV')).toBeDisabled();
   await expect(button(selection(page), 'XLSX')).toBeDisabled();
 }
@@ -215,6 +216,8 @@ test('exports a cross-page selection in list order and reports only the number o
   await checkbox(columns, 'Fulfillment').uncheck();
   await checkbox(columns, 'Total').uncheck();
   await button(columns, 'Move Status up').click();
+  await expect(columns.locator('.flint-export-summary')).toContainText('Columns in file · 2 of 4');
+  await expect(columns.locator('.flint-export-summary')).toContainText('Status, ID');
   expect(await columns.evaluate(dialog => dialog.scrollWidth <= dialog.clientWidth)).toBe(true);
   await button(columns, 'Apply').click();
   await expect(button(toolbar, 'Columns (2)')).toBeVisible();
