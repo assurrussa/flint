@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import type { Component } from 'vue'
-import registry from 'virtual:flint-slots'
-
+import registry from 'virtual:flint-guest-slots'
 
 import { guestIcons, guestView } from '../shared/guest.ts'
 

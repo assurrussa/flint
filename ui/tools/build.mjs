@@ -120,12 +120,8 @@ function resolveMessages(extensions, overrides, owners) {
   }
   for (const extension of extensions) add(extension.messages, extension.id)
   add(overrides?.messages, 'application')
-  if (!Object.keys(sources).length) return ''
-  owners.messages = sources
-  const source = normalizePath(fileURLToPath(new URL('shared/locale.ts', sourceBase())))
-  const statements = Object.entries(catalogs).map(([locale, messages]) =>
-    `registerMessages(${JSON.stringify(locale)}, ${JSON.stringify(messages)})\n`)
-  return `import { registerMessages } from ${JSON.stringify(source)}\n` + statements.join('')
+  if (Object.keys(sources).length) owners.messages = sources
+  return catalogs
 }
 
 function resolveRegistries(client, options, root) {
@@ -177,6 +173,9 @@ function resolveRegistries(client, options, root) {
     const contributions = registries[kind].filter(([name]) => owners.get(name) !== 'Flint')
     if (contributions.length) sources[kind] = Object.fromEntries(contributions.map(([name]) => [name, owners.get(name)]))
   }
+  // The guest document may use the host layout without pulling the entire
+  // authenticated slot registry and its settings editors into the login page.
+  registries['guest-slots'] = registries.slots.filter(([name]) => name === 'flint.guest.layout')
   const messages = resolveMessages(options.extensions ?? [], options.overrides, sources)
   const provenance = {}
   if (ids.size) provenance.extensions = [...ids]
@@ -217,7 +216,7 @@ function flintRegistry(client, options) {
             : component
           return `[${JSON.stringify(key)}, () => import(${JSON.stringify(path)}).then(m => m.default ?? m)]`
         })
-        return messages + `export const automaticPages = ${JSON.stringify(automatic)}\nexport default Object.assign(Object.create(null), Object.fromEntries([${pairs.join(',')}]))`
+        return `export const extensionMessages = ${JSON.stringify(messages)}\nexport const automaticPages = ${JSON.stringify(automatic)}\nexport default Object.assign(Object.create(null), Object.fromEntries([${pairs.join(',')}]))`
       }
       const imports = entries.map(([, component], index) => {
         if (typeof component !== 'string') {
@@ -254,7 +253,7 @@ function flintRegistry(client, options) {
   }
 }
 
-const coreChunkPattern = /(?:\/(?:src|flint-(?:react|vue))\/(?:shared\/(?:appearance|contracts|csrf|display|feedback|feedbackView|guest|icons|inbox|locale|monitor|navigation|navigationBadges|operations|page|panelPath|panelRequest|recordNavigation|request|rolePreview|search|settings|settingsDraft|workspace|writeState)|(?:react|vue)\/(?:Account|Alert|AppearanceColorField|AppearanceFillField|AppearancePreview|AppearanceSetting|Badge|Brand|BrandEditor|Breadcrumbs|Button|CustomPage|DesignControls|DialogSurface|DisplaySetting|Drawer|FormField|Icon|LocaleControl|LocaleSetting|ModeSelect|Modal|Navigation|NotificationBell|NotificationBellSlot|NotificationList|OperationIndicator|PageHeader|Panel|ProjectAppearance|Search|SettingsControls|Shell|ShellSlots|SlotOutlet|SurfaceControls|Tabs|ThemeControl|ThemeSetting|Version|locale|slots))\.(?:tsx?|vue)(?:\?|$)|^\0virtual:flint-slots$|vite\/preload-helper)/
+const coreChunkPattern = /(?:\/(?:src|flint-(?:react|vue))\/(?:shared\/(?:appearance|boot|contracts|display|feedback|feedbackView|icons|inbox|locale|monitor|navigation|navigationBadges|operations|page|panelRequest|recordNavigation|request|rolePreview|search|settings|settingsDraft|workspace|writeState)|(?:react|vue)\/(?:Account|Alert|AppearanceColorField|AppearanceFillField|AppearancePreview|AppearanceSetting|Badge|Brand|BrandEditor|Breadcrumbs|Button|CustomPage|DesignControls|DialogSurface|DisplaySetting|Drawer|FormField|Icon|LocaleControl|LocaleSetting|ModeSelect|Modal|Navigation|NotificationBell|NotificationBellSlot|NotificationList|OperationIndicator|PageHeader|Panel|ProjectAppearance|Search|SettingsControls|Shell|ShellSlots|SlotOutlet|SurfaceControls|Tabs|ThemeControl|ThemeSetting|Version|locale|slots))\.(?:tsx?|vue)(?:\?|$)|^\0virtual:flint-slots$)/
 
 function flintOutput() {
   const layerHeader = '@layer datagrid,flint.tokens,flint.base,flint.layout,flint.components,flint.utilities;'
@@ -368,6 +367,13 @@ export async function flintBuild(client, { entry = './app.ts', outDir = 'dist', 
                 name: 'datagrid',
                 test: /\/datagrid\//,
                 priority: 25,
+              },
+              {
+                name: 'flint-document',
+                // Shared by app.js and lazy guest pages. Keep this edge
+                // versioned even when the host supplies its own guest layout.
+                test: /\/shared\/(?:guest|csrf|panelPath)\.ts$|vite\/preload-helper/,
+                priority: 22,
               },
               {
                 name: 'flint-core',
