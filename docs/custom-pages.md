@@ -10,8 +10,9 @@ table, editor or a few lines of text.
 ## Start with one page
 
 Keep the admission policy and authentication from your
-[Flint installation](installation.md). Add the page alongside the sidebar
-and breadcrumbs. This example shows the complete module list for a small panel.
+[Flint installation](installation.md). First [prepare and build the client](installation.md#choose-how-to-extend-the-panel)
+with `pages/Analytics.tsx` or `pages/Analytics.vue`. Select the built `dist`
+in `config.ClientFS`. Then add the page alongside the sidebar and breadcrumbs.
 
 ```go
 panel := flint.New(config,
@@ -23,15 +24,13 @@ panel := flint.New(config,
 )
 ```
 
-Run `go run . flint:prepare-ui` in the application root. In the generated
-`flint-ui/react` or `flint-ui/vue` directory, add `pages/Analytics.tsx`
-or `pages/Analytics.vue`. New scaffolds set `pagesDir: './pages'` in
+New scaffolds set `pagesDir: './pages'` in
 `flintBuild`. The SDK discovers components when you build, wraps each in
 `Shell` and includes its name in the client manifest. A nested file such as
 `pages/Reviews/Show.vue` maps to `Reviews/Show`. Keep reusable components
 outside this directory. The `Flint/` namespace is reserved for built-in pages.
 
-For an existing client, run `go run . flint:prepare-ui` from the application
+For an existing client that boots, run `go run . flint:prepare-ui` from the application
 root, then `npm install ./flint-sdk.tgz` in the client directory.
 Preparation preserves the Vite configuration. Add `pagesDir` there to opt in.
 Explicit `pages` entries take precedence, including `false` to omit a page.
@@ -346,16 +345,12 @@ detail handler before returning any data. Use the route's `Authorize` or
 
 ## Add the Inertia components
 
-Generate a client draft once from the application root:
+From your application's Go module, generate the draft before enabling
+the routes. Choose `-client vue` for Vue.
 
 ```sh
-go run . flint:prepare-ui
+go run github.com/assurrussa/flint/cmd/flint-ui -client react
 ```
-
-The command selects the client in your Flint configuration. If the app
-cannot boot because a custom page is not registered yet, use the standalone
-generator instead: `go run github.com/assurrussa/flint/cmd/flint-ui -client vue`
-(or `-client react`).
 
 Choose one client below. Put the files beside the generated `vite.config.ts`.
 Use the SDK's `Shell` so your custom screen shares the sidebar, breadcrumbs,
