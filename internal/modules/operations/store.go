@@ -22,6 +22,8 @@ import (
 )
 
 const (
+	opTotal          = "total"
+	opRowsCount      = "rows_count"
 	opCode           = "code"
 	opKind           = "kind"
 	opURL            = "url"
@@ -54,6 +56,8 @@ type operationRow struct {
 }
 
 type operationInput struct {
+	ImportStore  string            `json:"importStore,omitempty"`
+	Separate     bool              `json:"separate,omitempty"`
 	ID           string            `json:"id,omitempty"`
 	Actor        panel.Principal   `json:"actor,omitempty"`
 	Partition    string            `json:"partition,omitempty"`
@@ -126,10 +130,10 @@ func operationColumns(t *schema.Blueprint) {
 	t.String(opSuccessor).Length(64).Default("")
 	t.String(opCode).Length(64).Default("")
 	t.LongText(opPayload)
-	for _, col := range []string{opAttempt, opProcessed, "rows_count", "skipped", opUnread, opExpiry, opPurge} {
+	for _, col := range []string{opAttempt, opProcessed, opRowsCount, "skipped", opUnread, opExpiry, opPurge} {
 		t.BigInteger(col).Default(0)
 	}
-	t.BigInteger("total")
+	t.BigInteger(opTotal)
 	t.BigInteger("created_at")
 	t.BigInteger(opNext)
 }
@@ -214,7 +218,9 @@ func (row operationRow) summary(ctx context.Context) Operation {
 		Attempt: row.Attempt, CreatedAt: time.UnixMilli(row.CreatedAt).UTC(), Unread: row.Unread != 0,
 		Superseded: row.Successor != "",
 	}
-	if row.Status == operationRetry {
+	if row.Code == reconciling && !dismissibleOperation(row.Status) {
+		op.Status = OperationRunning
+	} else if row.Status == operationRetry {
 		op.Status = OperationQueued
 	}
 	if row.Total >= 0 {
@@ -224,7 +230,7 @@ func (row operationRow) summary(ctx context.Context) Operation {
 		expires := time.UnixMilli(row.ExpiresAt).UTC()
 		op.ExpiresAt = &expires
 		if row.Status == OperationReady && !date.Now(ctx).Before(expires) {
-			op.Status, op.Code = OperationExpired, OperationExpired
+			op.Status, op.Code = OperationExpired, row.expirationCode()
 		}
 	}
 	return op
@@ -301,11 +307,16 @@ func (p *Service) submit(ctx context.Context, owner operationOwner, c operationC
 	if err != nil {
 		return Operation{}, err
 	}
+	if err := p.bindExecution(ctx, &row, &c.in); err != nil {
+		return Operation{}, err
+	}
 	saved, err := db.TransactionValue(ctx, func(tx context.Context) (operationRow, error) {
 		n, err := operationTable(tx).InsertOrIgnore(tx, db.Values{
 			"id": row.ID, opOwner: row.Owner, opCommand: row.CommandKey,
 			"digest": row.Digest, opKind: row.Kind, "resource": row.Resource, "format": row.Format, opStatus: row.Status,
-			"created_at": row.CreatedAt, "total": row.Total, opPayload: row.Payload, opNext: row.CreatedAt,
+			"created_at": row.CreatedAt, opTotal: row.Total, opPayload: row.Payload, opNext: row.CreatedAt,
+			opExecRef: row.ExecRef, opExecBinding: row.ExecBinding, opExecVersion: row.ExecVersion,
+			opExecStore: row.ExecStore, opExecDeadline: row.ExecDeadline,
 		})
 		if err != nil {
 			return operationRow{}, err
@@ -350,6 +361,9 @@ func readyOperation(ctx context.Context, row operationRow, kind string) error {
 	}
 	switch row.summary(ctx).Status {
 	case OperationReady:
+		if row.Code == appliedUnavailable {
+			return ErrOperationExpired
+		}
 		return nil
 	case OperationExpired:
 		if row.Code == opStale {
