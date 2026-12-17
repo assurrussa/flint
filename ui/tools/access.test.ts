@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { assignmentChange, createAccessEditor, principalKey, roleAssignments, roleChange, rolePermissionState, type AccessData } from '../src/shared/access.ts'
+import { assignmentChange, createAccessEditor, matchingRoles, principalKey, roleAssignments, roleChange, rolePermissionState, type AccessData } from '../src/shared/access.ts'
+import { matchingAdministrators } from '../src/shared/administrators.ts'
 
 import { groupSelection, permissionGroups, selectedChoices, visibleChoices, withChoices } from '../src/shared/accessPermissions.ts'
 import { translate } from '../src/shared/locale.ts'
@@ -13,6 +14,19 @@ const accessData: AccessData = {
   writable: true,
 }
 const change = { operation: 'add_member', principal: { Namespace: 'staff', Subject: '42' } } as const
+
+test('role and administrator lookup filters only the provided lists without mutating them', () => {
+  const roles = [{ name: 'Читатель', id: 'reader', permissions: null }, { name: 'Manager', id: 'ops', permissions: ['access.manage'] }]
+  assert.deepEqual(matchingRoles(roles, ' ЧИТ '), [roles[0]])
+  assert.deepEqual(matchingRoles(roles, 'reader'), [roles[0]])
+  assert.deepEqual(matchingRoles(roles, 'ACCESS.'), [roles[1]])
+  const staff = [{ id: '7', displayName: 'Сергей', email: 'staff@example.test', roles: null, member: false, owner: false }]
+  assert.deepEqual(matchingAdministrators(staff, 'СЕР'), staff)
+  assert.deepEqual(matchingAdministrators(staff, ' staff@ '), staff)
+  assert.deepEqual(matchingAdministrators(staff, 'flint-admin/7'), staff)
+  assert.equal(matchingAdministrators(staff, 'flint-admin/1').length, 0)
+  assert.equal(staff.length, 1)
+})
 
 test('role filters count separate grants, including two scopes for one member, and fail closed on missing roles', () => {
   const principal = change.principal

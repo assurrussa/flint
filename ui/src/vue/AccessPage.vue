@@ -3,7 +3,7 @@ import { computed, nextTick, onMounted, onScopeDispose, shallowRef, watch } from
 
 import {
   accessURL, assignmentChange, assignmentKey, assignmentsByMember, createAccessEditor, memberChange,
-  principalKey, principalLabel, roleAssignments, roleChange, rolePermissionState, type AccessAssignment, type AccessData,
+  matchingRoles, principalKey, principalLabel, roleAssignments, roleChange, rolePermissionState, type AccessAssignment, type AccessData,
   type AccessPrincipal, type AccessRole,
 } from '../shared/access.ts'
 import '../shared/access.css'
@@ -14,6 +14,7 @@ import { keyboardModifiesClick } from '../shared/navigation.ts'
 import Badge from './Badge.vue'
 import { useDraftGuard } from './composables.ts'
 import Icon from './Icon.vue'
+import Input from './Input.vue'
 import { useLocale } from './locale.ts'
 import RolePermissions from './RolePermissions.vue'
 import Shell from './Shell.vue'
@@ -50,30 +51,31 @@ let unsubscribe = editor.subscribe(() => { state.value = editor.getState() })
 onScopeDispose(() => unsubscribe())
 const roleForm = shallowRef<AccessRole | 'new'>()
 const editingRole = computed(() => roleForm.value && roleForm.value !== 'new' ? roleForm.value : undefined)
-const createButton = shallowRef<HTMLButtonElement>()
 const draftID = shallowRef('')
 const draftName = shallowRef('')
-const roleIDInput = shallowRef<HTMLInputElement>()
-const roleNameInput = shallowRef<HTMLInputElement>()
+const roleTrigger = shallowRef<HTMLElement>()
+const roleSearch = shallowRef('')
 const scopeMode = shallowRef('')
 const scopeKind = shallowRef('')
 async function openRole(role: AccessRole | 'new', event: MouseEvent) {
-  if (!await editor.startRole(event.currentTarget as HTMLElement)) return
+  const trigger = event.currentTarget as HTMLElement
+  if (!await editor.startRole(trigger)) return
+  roleTrigger.value = trigger
   draftID.value = role === 'new' ? '' : role.id
   draftName.value = role === 'new' ? '' : role.name
   roleForm.value = role
   await nextTick()
-  const input = role === 'new' ? roleIDInput.value : roleNameInput.value
-  input?.focus()
+  document.getElementById(role === 'new' ? 'access-role-id' : 'access-role-name')?.focus()
 }
 async function closeRole() {
   editor.markDraft('roles', false)
   roleForm.value = undefined
   await nextTick()
-  createButton.value?.focus()
+  roleTrigger.value?.focus()
 }
 function resetForms() {
   roleForm.value = undefined
+  roleSearch.value = ''
   scopeMode.value = ''
   scopeKind.value = ''
 }
@@ -89,6 +91,7 @@ watch(() => state.value.version, resetForms)
 const owners = computed(() => new Set((state.value.data.snapshot.superusers ?? []).map(principalKey)))
 const members = computed(() => state.value.data.snapshot.members ?? [])
 const roles = computed(() => state.value.data.snapshot.roles ?? [])
+const matches = computed(() => matchingRoles(roles.value, roleSearch.value))
 const assignments = computed(() => state.value.data.snapshot.assignments ?? [])
 const filtered = computed(() => roleAssignments(state.value.data.snapshot, selection.value.role))
 const path = computed(() => state.value.data.url || accessURL)
@@ -167,73 +170,78 @@ function onSubmit(event: Event, build: (form: FormData) => ReturnType<typeof ass
       <section class="flint-panel flint-section" aria-labelledby="access-roles">
         <div class="flint-access-heading">
           <h2 id="access-roles">{{ t('Roles') }}</h2>
-          <button v-if="state.data.writable" ref="createButton" class="flint-button" type="button" :disabled="disabled || !!roleForm"
+          <button v-if="state.data.writable" class="flint-button" type="button" :disabled="disabled || !!roleForm"
             @click="openRole('new', $event)"><Icon name="plus" />{{ t('Create role') }}</button>
         </div>
         <p class="flint-access-hint">{{ t('Define what someone can do. Assign the role to a member under Assignments to grant access.') }}</p>
-        <p v-if="roles.length === 0">{{ t('No roles.') }}</p>
-        <ul v-else>
-          <li v-for="role in roles" :key="role.id" class="flint-access-role">
-            <div class="flint-role-info">
-              <div class="flint-role-title"><strong>{{ role.name }}</strong> <code>{{ role.id }}</code></div>
-              <details v-if="role.permissions?.length" class="flint-role-permissions-summary">
-                <summary>{{ t('Permissions: {count}', { count: role.permissions.length }) }}</summary>
-                <div v-for="group in permissionGroups(role.permissions, t)" :key="group.key" class="flint-role-group">
-                  <strong>{{ group.label }}</strong>
-                  <span v-for="choice in group.choices" :key="choice.key">{{ choice.label }} <code>{{ choice.key }}</code></span>
+        <Input v-if="roles.length > 5" v-model="roleSearch" type="search" :aria-label="t('Search roles')"
+               :placeholder="t('Search roles')" :disabled="!!roleForm" />
+        <p v-if="matches.length === 0">{{ t(roles.length ? 'No matching roles.' : 'No roles.') }}</p>
+        <ul v-if="matches.length || roleForm === 'new'">
+          <li v-for="role in roleForm === 'new' ? [null, ...matches] : matches" :key="role?.id ?? ''"
+              class="flint-access-role" :role="role ? undefined : 'presentation'">
+            <template v-if="role">
+              <div class="flint-role-info">
+                <div class="flint-role-title"><strong>{{ role.name }}</strong> <code>{{ role.id }}</code></div>
+                <details v-if="role.permissions?.length" class="flint-role-permissions-summary">
+                  <summary>{{ t('Permissions: {count}', { count: role.permissions.length }) }}</summary>
+                  <div v-for="group in permissionGroups(role.permissions, t)" :key="group.key" class="flint-role-group">
+                    <strong>{{ group.label }}</strong>
+                    <span v-for="choice in group.choices" :key="choice.key">{{ choice.label }} <code>{{ choice.key }}</code></span>
+                  </div>
+                </details>
+                <small v-else>{{ t('No permissions.') }}</small>
+              </div>
+              <a :href="assignmentURL(path, role.id)" class="flint-role-assignments"
+                :aria-label="t('Assignments for {role}: {count}', { role: role.name, count: filtered.counts.get(role.id) ?? 0 })"
+                @click="follow($event, role.id)">
+                {{ t('Assignments') }} <Badge>{{ filtered.counts.get(role.id) ?? 0 }}</Badge>
+              </a>
+              <div v-if="state.data.writable" class="flint-actions">
+                <button class="flint-button flint-button-secondary" type="button"
+                  :disabled="disabled || editingRole?.id === role.id" @click="openRole(role, $event)"><Icon name="pencil" />{{ t('Edit') }}</button>
+                <button class="flint-button flint-button-danger" type="button"
+                  :disabled="disabled" @click="removeRole(role, $event)"><Icon name="trash" />{{ t('Delete') }}</button>
+              </div>
+            </template>
+            <form v-if="state.data.writable && roleForm && editingRole?.id === role?.id" class="flint-role-form" :key="editingRole?.id ?? ''"
+              @input="roleInput" @change="roleInput" @submit.prevent="onSubmit($event, form => roleChange(form, editingRole))">
+              <fieldset :disabled="disabled">
+                <legend>{{ t(editingRole ? 'Edit role' : 'Create role') }}</legend>
+                <div class="flint-access-fields">
+                  <div class="flint-field">
+                    <label for="access-role-id">{{ t('Role ID') }}</label>
+                    <input id="access-role-id" v-model="draftID" name="roleId" :readonly="!!editingRole" required />
+                  </div>
+                  <div class="flint-field">
+                    <label for="access-role-name">{{ t('Role name') }}</label>
+                    <input id="access-role-name" v-model="draftName" name="roleName" required />
+                  </div>
                 </div>
-              </details>
-              <small v-else>{{ t('No permissions.') }}</small>
-            </div>
-            <a :href="assignmentURL(path, role.id)" class="flint-role-assignments"
-              :aria-label="t('Assignments for {role}: {count}', { role: role.name, count: filtered.counts.get(role.id) ?? 0 })"
-              @click="follow($event, role.id)">
-              {{ t('Assignments') }} <Badge>{{ filtered.counts.get(role.id) ?? 0 }}</Badge>
-            </a>
-            <div v-if="state.data.writable" class="flint-actions">
-              <button class="flint-button flint-button-secondary" type="button"
-                :disabled="disabled || editingRole?.id === role.id" @click="openRole(role, $event)"><Icon name="pencil" />{{ t('Edit') }}</button>
-              <button class="flint-button flint-button-danger" type="button"
-                :disabled="disabled" @click="removeRole(role, $event)"><Icon name="trash" />{{ t('Delete') }}</button>
-            </div>
+                <RolePermissions :permissions="state.data.permissions ?? []" :saved="editingRole?.permissions ?? []" />
+                <small v-if="permissionState.preserved.length > 0">
+                  {{ t('Preserved permissions') }}: {{ permissionState.preserved.join(', ') }}
+                  <input v-for="permission in permissionState.preserved" :key="permission" type="hidden"
+                    name="permission" :value="permission" />
+                </small>
+                <fieldset v-if="permissionState.dormant.length > 0" class="flint-permissions">
+                  <legend>{{ t('Inactive permissions') }}</legend>
+                  <p class="flint-access-hint">{{ t('These permissions do not grant access while their features are disabled. Select only those you want to remove.') }}</p>
+                  <div class="flint-permission-choices">
+                    <label v-for="permission in permissionState.dormant" :key="permission">
+                      <input type="checkbox" name="removeDormantPermission" :value="permission" />
+                      <span>{{ t('Remove from role') }}<code>{{ permission }}</code></span>
+                    </label>
+                  </div>
+                </fieldset>
+                <div class="flint-actions">
+                  <button class="flint-button" type="submit">{{ t('Save') }}</button>
+                  <button class="flint-button flint-button-secondary" type="button" @click="closeRole">{{ t('Cancel') }}</button>
+                </div>
+              </fieldset>
+            </form>
           </li>
         </ul>
-        <form v-if="state.data.writable && roleForm" class="flint-role-form" :key="editingRole?.id ?? ''"
-          @input="roleInput" @change="roleInput" @submit.prevent="onSubmit($event, form => roleChange(form, editingRole))">
-          <fieldset :disabled="disabled">
-            <legend>{{ t(editingRole ? 'Edit role' : 'Create role') }}</legend>
-            <div class="flint-access-fields">
-              <div class="flint-field">
-                <label for="access-role-id">{{ t('Role ID') }}</label>
-                <input id="access-role-id" ref="roleIDInput" v-model="draftID" name="roleId" :readonly="!!editingRole" required />
-              </div>
-              <div class="flint-field">
-                <label for="access-role-name">{{ t('Role name') }}</label>
-                <input id="access-role-name" ref="roleNameInput" v-model="draftName" name="roleName" required />
-              </div>
-            </div>
-            <RolePermissions :permissions="state.data.permissions ?? []" :saved="editingRole?.permissions ?? []" />
-            <small v-if="permissionState.preserved.length > 0">
-              {{ t('Preserved permissions') }}: {{ permissionState.preserved.join(', ') }}
-              <input v-for="permission in permissionState.preserved" :key="permission" type="hidden"
-                name="permission" :value="permission" />
-            </small>
-            <fieldset v-if="permissionState.dormant.length > 0" class="flint-permissions">
-              <legend>{{ t('Inactive permissions') }}</legend>
-              <p class="flint-access-hint">{{ t('These permissions do not grant access while their features are disabled. Select only those you want to remove.') }}</p>
-              <div class="flint-permission-choices">
-                <label v-for="permission in permissionState.dormant" :key="permission">
-                  <input type="checkbox" name="removeDormantPermission" :value="permission" />
-                  <span>{{ t('Remove from role') }}<code>{{ permission }}</code></span>
-                </label>
-              </div>
-            </fieldset>
-            <div class="flint-actions">
-              <button class="flint-button" type="submit">{{ t('Save') }}</button>
-              <button class="flint-button flint-button-secondary" type="button" @click="closeRole">{{ t('Cancel') }}</button>
-            </div>
-          </fieldset>
-        </form>
       </section>
       </div>
       <div role="tabpanel" id="access-panel-members" aria-labelledby="access-tab-members" tabindex="0" :hidden="active !== 'members'">

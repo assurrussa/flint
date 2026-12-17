@@ -152,12 +152,12 @@ func readAdministrators(r *web.Request) *web.Response {
 		return accessResponseError(r, rbac.ErrDenied)
 	}
 	fields := []resource.Field{
-		directoryField("id", "ID", "ID"),
-		directoryField("identity", "Identity", "Идентификатор"),
-		directoryField("email", "Email", "Почта"),
 		directoryField("displayName", "Display name", "Имя"),
+		directoryField("email", "Email", "Почта"),
 		directoryField("membership", "Access", "Доступ"),
 		directoryField("roles", "Roles", "Роли"),
+		directoryField("id", "ID", "ID"),
+		directoryField("identity", "Identity", "Идентификатор"),
 	}
 	filters := map[string]string{}
 	if search != "" {

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 
 import {
   accessURL, assignmentChange, assignmentKey, assignmentsByMember, createAccessEditor, memberChange,
-  principalKey, principalLabel, roleAssignments, roleChange, rolePermissionState, type AccessData, type AccessRole,
+  matchingRoles, principalKey, principalLabel, roleAssignments, roleChange, rolePermissionState, type AccessData, type AccessRole,
 } from '../shared/access.ts'
 import '../shared/access.css'
 import { permissionGroups } from '../shared/accessPermissions.ts'
@@ -10,6 +10,7 @@ import { accessSelection, accessTabs, assignmentURL, nextAccessTab, rememberAcce
 import type { ShellProps } from '../shared/contracts.ts'
 import { keyboardModifiesClick } from '../shared/navigation.ts'
 import { useDraftGuard } from './hooks.ts'
+import { Input } from './Controls.tsx'
 import { Icon } from './Icon.tsx'
 import { useLocale } from './locale.ts'
 import { Badge } from './primitives.tsx'
@@ -92,7 +93,7 @@ function AccessLists({ active, data, disabled, editor, filter, follow }: ListsPr
   const { t } = useLocale()
   const [roleForm, setRoleForm] = useState<AccessRole | 'new'>()
   const editingRole = roleForm && roleForm !== 'new' ? roleForm : undefined
-  const createButton = useRef<HTMLButtonElement>(null)
+  const roleTrigger = useRef<HTMLButtonElement>(null)
   const [scopeMode, setScopeMode] = useState('')
   const [scopeKind, setScopeKind] = useState('')
   const { writable, snapshot } = data
@@ -101,23 +102,70 @@ function AccessLists({ active, data, disabled, editor, filter, follow }: ListsPr
   const members = snapshot.members ?? []
   const owners = new Set((snapshot.superusers ?? []).map(principalKey))
   const roles = snapshot.roles ?? []
+  const [roleSearch, setRoleSearch] = useState('')
+  const matches = matchingRoles(roles, roleSearch)
   const assignments = snapshot.assignments ?? []
   const { counts, role: filtered, visible } = roleAssignments(snapshot, filter)
   const path = data.url || accessURL
   const roleNames = new Map(roles.map(role => [role.id, role.name]))
   const memberAssignments = assignmentsByMember(assignments)
+  const roleEditor = writable && roleForm && <form className="flint-role-form" key={editingRole?.id ?? ''}
+    onChange={event => {
+      const target = event.nativeEvent.target
+      if (target instanceof HTMLInputElement && target.type !== 'search') editor.markDraft('roles')
+    }} onSubmit={event => {
+      event.preventDefault()
+      void editor.submit(roleChange(new FormData(event.currentTarget), editingRole))
+    }}>
+    <fieldset disabled={disabled}>
+      <legend>{t(editingRole ? 'Edit role' : 'Create role')}</legend>
+      <div className="flint-access-fields">
+        <div className="flint-field">
+          <label htmlFor="access-role-id">{t('Role ID')}</label>
+          <input id="access-role-id" name="roleId" defaultValue={editingRole?.id} readOnly={!!editingRole} autoFocus={!editingRole} required />
+        </div>
+        <div className="flint-field">
+          <label htmlFor="access-role-name">{t('Role name')}</label>
+          <input id="access-role-name" name="roleName" defaultValue={editingRole?.name} autoFocus={!!editingRole} required />
+        </div>
+      </div>
+      <RolePermissions permissions={permissions} saved={editingRole?.permissions ?? []} />
+      {preservedPermissions.length > 0 && <small>
+        {t('Preserved permissions')}: {preservedPermissions.join(', ')}
+        {preservedPermissions.map(permission => <input key={permission} type="hidden" name="permission" value={permission} />)}
+      </small>}
+      {dormantPermissions.length > 0 && <fieldset className="flint-permissions">
+        <legend>{t('Inactive permissions')}</legend>
+        <p className="flint-access-hint">{t('These permissions do not grant access while their features are disabled. Select only those you want to remove.')}</p>
+        <div className="flint-permission-choices">
+          {dormantPermissions.map(permission => <label key={permission}>
+            <input type="checkbox" name="removeDormantPermission" value={permission} />
+            <span>{t('Remove from role')}<code>{permission}</code></span>
+          </label>)}
+        </div>
+      </fieldset>}
+      <div className="flint-actions">
+        <button className="flint-button" type="submit">{t('Save')}</button>
+        <button className="flint-button flint-button-secondary" type="button"
+          onClick={() => { editor.markDraft('roles', false); setRoleForm(undefined); requestAnimationFrame(() => roleTrigger.current?.focus()) }}>{t('Cancel')}</button>
+      </div>
+    </fieldset>
+  </form>
   return (
     <>
       <div role="tabpanel" id="access-panel-roles" aria-labelledby="access-tab-roles" tabIndex={0} hidden={active !== 'roles'}>
       <section className="flint-panel flint-section" aria-labelledby="access-roles">
         <div className="flint-access-heading">
           <h2 id="access-roles">{t('Roles')}</h2>
-          {writable && <button ref={createButton} className="flint-button" type="button" disabled={disabled || !!roleForm}
-            onClick={() => setRoleForm('new')}><Icon name="plus" />{t('Create role')}</button>}
+          {writable && <button className="flint-button" type="button" disabled={disabled || !!roleForm}
+            onClick={event => { roleTrigger.current = event.currentTarget; setRoleForm('new') }}><Icon name="plus" />{t('Create role')}</button>}
         </div>
         <p className="flint-access-hint">{t('Define what someone can do. Assign the role to a member under Assignments to grant access.')}</p>
-        {roles.length === 0 ? <p>{t('No roles.')}</p> : <ul>
-          {roles.map(role => (
+        {roles.length > 5 && <Input type="search" aria-label={t('Search roles')} placeholder={t('Search roles')}
+          disabled={!!roleForm} value={roleSearch} onChange={event => setRoleSearch(event.currentTarget.value)} />}
+        {roleForm === 'new' && roleEditor}
+        {matches.length === 0 ? <p>{t(roles.length ? 'No matching roles.' : 'No roles.')}</p> : <ul>
+          {matches.map(role => (
             <li key={role.id} className="flint-access-role">
               <div className="flint-role-info">
                 <div className="flint-role-title"><strong>{role.name}</strong> <code>{role.id}</code></div>
@@ -139,7 +187,11 @@ function AccessLists({ active, data, disabled, editor, filter, follow }: ListsPr
               {writable && <div className="flint-actions">
                 <button className="flint-button flint-button-secondary" type="button" disabled={disabled || editingRole?.id === role.id}
                   onClick={async event => {
-                    if (await editor.startRole(event.currentTarget)) setRoleForm(role)
+                    const trigger = event.currentTarget
+                    if (await editor.startRole(trigger)) {
+                      roleTrigger.current = trigger
+                      setRoleForm(role)
+                    }
                   }}><Icon name="pencil" />{t('Edit')}</button>
                 <button className="flint-button flint-button-danger" type="button" disabled={disabled}
                   onClick={event => void editor.remove({ operation: 'delete_role', role }, {
@@ -148,51 +200,10 @@ function AccessLists({ active, data, disabled, editor, filter, follow }: ListsPr
                     confirmLabel: t('Delete'), trigger: event.currentTarget,
                   })}><Icon name="trash" />{t('Delete')}</button>
               </div>}
+              {editingRole?.id === role.id && roleEditor}
             </li>
           ))}
         </ul>}
-        {writable && roleForm && <form className="flint-role-form" key={editingRole?.id ?? ''}
-          onChange={event => {
-            const target = event.nativeEvent.target
-            if (target instanceof HTMLInputElement && target.type !== 'search') editor.markDraft('roles')
-          }} onSubmit={event => {
-          event.preventDefault()
-          void editor.submit(roleChange(new FormData(event.currentTarget), editingRole))
-        }}>
-          <fieldset disabled={disabled}>
-            <legend>{t(editingRole ? 'Edit role' : 'Create role')}</legend>
-            <div className="flint-access-fields">
-              <div className="flint-field">
-                <label htmlFor="access-role-id">{t('Role ID')}</label>
-                <input id="access-role-id" name="roleId" defaultValue={editingRole?.id} readOnly={!!editingRole} autoFocus={!editingRole} required />
-              </div>
-              <div className="flint-field">
-                <label htmlFor="access-role-name">{t('Role name')}</label>
-                <input id="access-role-name" name="roleName" defaultValue={editingRole?.name} autoFocus={!!editingRole} required />
-              </div>
-            </div>
-            <RolePermissions permissions={permissions} saved={editingRole?.permissions ?? []} />
-            {preservedPermissions.length > 0 && <small>
-              {t('Preserved permissions')}: {preservedPermissions.join(', ')}
-              {preservedPermissions.map(permission => <input key={permission} type="hidden" name="permission" value={permission} />)}
-            </small>}
-            {dormantPermissions.length > 0 && <fieldset className="flint-permissions">
-              <legend>{t('Inactive permissions')}</legend>
-              <p className="flint-access-hint">{t('These permissions do not grant access while their features are disabled. Select only those you want to remove.')}</p>
-              <div className="flint-permission-choices">
-                {dormantPermissions.map(permission => <label key={permission}>
-                  <input type="checkbox" name="removeDormantPermission" value={permission} />
-                  <span>{t('Remove from role')}<code>{permission}</code></span>
-                </label>)}
-              </div>
-            </fieldset>}
-            <div className="flint-actions">
-              <button className="flint-button" type="submit">{t('Save')}</button>
-              <button className="flint-button flint-button-secondary" type="button"
-                onClick={() => { editor.markDraft('roles', false); setRoleForm(undefined); requestAnimationFrame(() => createButton.current?.focus()) }}>{t('Cancel')}</button>
-            </div>
-          </fieldset>
-        </form>}
       </section>
       </div>
       <div role="tabpanel" id="access-panel-members" aria-labelledby="access-tab-members" tabIndex={0} hidden={active !== 'members'}>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import Input from './Input.vue'
 import { router } from '@inertiajs/vue3'
 import { computed, nextTick, onScopeDispose, ref, shallowRef, watch } from 'vue'
 
@@ -93,13 +94,13 @@ function goToPage(page: number) {
     <Panel>
       <div class="flint-staff-toolbar">
         <form class="flint-staff-search" role="search" @submit.prevent="submitSearch">
-          <input
+          <Input
             v-model="searchInput"
             type="search"
             name="search"
             :aria-label="t('Search staff')"
             :placeholder="t('Search staff')"
-          >
+          />
           <Button variant="secondary" type="submit">{{ t('Search') }}</Button>
           <Button v-if="search" variant="secondary" @click="clearSearch">{{ t('Clear search') }}</Button>
         </form>
