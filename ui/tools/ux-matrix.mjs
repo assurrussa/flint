@@ -1,0 +1,599 @@
+// Exercise the embedded clients with fixed, local Inertia responses. No app, network or saved credentials.
+import fs from 'node:fs'
+import { createRequire } from 'node:module'
+import { join } from 'node:path'
+const { chromium } = createRequire(new URL('../../examples/starter/web/package.json', import.meta.url))(
+  'playwright',
+)
+const failures = []
+
+const perms = ['access.manage', 'appearance.update']
+const nav = [
+  'Главная',
+  'Товары',
+  'Продавцы',
+  'Магазины',
+  'Заказы',
+  'Подборки товаров',
+  'Demo messages',
+  'Файлы',
+  'Журнал аудита',
+  'Сценарии',
+  'Очереди',
+  'Галерея компонентов',
+  'Администраторы',
+  'Роли',
+  'Пригласить администратора',
+  'Настройки',
+].map((title, i) => ({
+  id: 'item' + i,
+  title,
+  url: i === 13 ? '/admin/access' : '/admin/p' + i,
+  active: i === 13,
+}))
+function shared(theme) {
+  return {
+    locale: 'ru',
+    feedbackMessages: {},
+    localeRevision: '1',
+    locales: [
+      { code: 'en', label: 'English', shortLabel: 'EN' },
+      { code: 'ru', label: 'Русский', shortLabel: 'RU' },
+    ],
+    localeUrl: '/admin/locale',
+    themeUrl: '/admin/theme',
+    profile: {
+      name: 'Александр Константинопольский',
+      email: 'alexander@example.test',
+      role: 'Владелец',
+      profileUrl: '/admin/settings/profile',
+      settingsUrl: '/admin/settings',
+      logoutUrl: '/admin/logout',
+    },
+    brand: { name: 'Flint Starter' },
+    dashboardUrl: '/admin',
+    appearance: {
+      project: { palette: 'flint', fill: 'palette', start: '', end: '', revision: '1' },
+      mode: theme,
+      modeRevision: '1',
+      canEditProject: true,
+    },
+    navigation: nav,
+    searchItems: nav,
+    breadcrumbs: [{ title: 'Главная', url: '/admin' }, { title: 'Доступ' }, { title: 'Роли' }],
+    operationCenter: { url: '/admin/operations', active: 1, unread: 0 },
+    notificationCenter: {
+      url: '/admin/notifications',
+      summaryUrl: '/admin/notices/summary',
+      itemsUrl: '/admin/notices/list',
+      intervalSeconds: 60,
+      unread: 3,
+    },
+    slots: {
+      sidebar: [{ id: 'flint.sidebar' }],
+      header: ['operations', 'search', 'locale', 'theme', 'profile', 'inbox'].map((x) => ({ id: 'flint.' + x })),
+      breadcrumbs: [{ id: 'flint.breadcrumbs' }],
+    },
+    accessData: {
+      writable: true,
+      permissions: perms,
+      registeredPermissions: perms,
+      snapshot: {
+        generation: '1',
+        members: [],
+        assignments: [],
+        roles: [
+          { id: 'administrator', name: 'Администратор', permissions: perms },
+          { id: 'manager', name: 'Менеджер', permissions: perms.slice(1) },
+        ],
+      },
+    },
+  }
+}
+async function spot(
+  client = 'react',
+  width = 390,
+  component = 'Flint/Access',
+  extra = {},
+  theme = 'dark',
+  guest = null,
+  touch = width < 1000,
+) {
+  const p = await b.newPage({
+    viewport: { width, height: width < 700 ? 844 : 900 },
+    isMobile: touch,
+    hasTouch: touch,
+    colorScheme: theme,
+    locale: extra.locale || 'ru',
+  })
+  const root = 'ui/dist/' + client + '/'
+  const props = { ...shared(theme), ...extra }
+  const u = props.activeUrl || '/admin/access'
+  const html =
+    '<!doctype html><html lang="ru" data-palette="flint" data-theme-mode="' +
+    theme +
+    '"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="flint-base-path" content="/admin"><meta name="csrf-token" content="fixture"><meta name="flint-guest-url" content="' +
+    u +
+    '"><link rel="stylesheet" href="/style.css"><script type=module src="/app.js"></script></head><body>' +
+    (guest
+      ? '<script type="application/json" id="flint-document-data">' + JSON.stringify(guest) + '</script>'
+      : '') +
+    '<div id="app"></div><script type="application/json" data-page="app">' +
+    JSON.stringify({ component, props, url: u, version: 'fixture', flash: {} }) +
+    '</script></body></html>'
+  p.on('pageerror', (e) => failures.push([client, component, width, e.message]))
+  await p.route('**/*', (route) => {
+    const req = route.request()
+    const path = new URL(req.url()).pathname.slice(1)
+    if (req.isNavigationRequest()) return route.fulfill({ contentType: 'text/html', body: html })
+    if (/^(app\.js|style\.css|assets\/[\w.-]+)$/.test(path) && fs.existsSync(root + path))
+      return route.fulfill({
+        contentType: path.endsWith('css') ? 'text/css' : 'text/javascript',
+        body: fs.readFileSync(root + path),
+      })
+    return route.fulfill({
+      json: {
+        unread: 1,
+        readAllUrl: '/admin/all',
+        items: [
+          {
+            id: '1',
+            kind: 'info',
+            title: 'Готов отчёт по товарам',
+            message: 'Отчёт по товарам подготовлен и доступен для скачивания',
+            createdAt: '2026-12-16T19:10:00Z',
+            readUrl: '/admin/read',
+          },
+        ],
+      },
+    })
+  })
+  await p.goto('http://flint.test' + u)
+  await p.waitForSelector('main, #app h1, body .auth-card', { timeout: 5000 })
+  await p.evaluate(() => document.fonts.ready)
+  return p
+}
+
+const pages = JSON.parse(fs.readFileSync('ui/dist/react/flint-manifest.json', 'utf8')).pages
+const resources = nav.slice(1, 6)
+const landing = '/admin/settings'
+const when = '2026-12-16T19:10:00Z'
+const sampleEmail = 's.mikhailov@example.test'
+const settingsItems = [
+  'locale',
+  'theme',
+  'display',
+  'appearance',
+  'Notifications',
+  'MCP keys',
+  'MCP clients',
+  'Invite an administrator',
+  'Recover invitation workflows',
+].map((x, i) => ({
+  id: 'f' + i,
+  group: i < 3 ? 'interface' : i === 3 ? 'appearance' : 'security',
+  title: x,
+  component: i <= 3 ? 'flint.settings.' + x : undefined,
+  url: i < 3 ? landing + '/interface' : landing + '/' + i,
+  inertia: true,
+  project: i >= 7,
+}))
+const fields = [
+  ['id', 'Номер'],
+  ['title', 'Название товара'],
+  ['status', 'Статус'],
+  ['price', 'Цена'],
+  ['seller', 'Продавец'],
+  ['updated', 'Дата изменения'],
+  ['description', 'Описание', 'textarea'],
+].map(([key, label, kind]) => ({
+  key,
+  label,
+  kind: kind || 'text',
+  read: true,
+  create: key !== 'id',
+  update: true,
+  sortable: true,
+  required: key === 'title',
+  nullable: false,
+  filter: false,
+}))
+const resource = {
+  key: 'products',
+  title: 'Товары',
+  url: '/admin/products',
+  fields,
+  filters: [
+    { key: 'search', label: 'Поиск по товарам', kind: 'search' },
+    { key: 'status', label: 'Статус', kind: 'text' },
+    { key: 'seller', label: 'Продавец', kind: 'text' },
+  ],
+  canCreate: true,
+}
+const rows = Array.from({ length: 12 }, (_, i) => ({
+  id: String(i + 1),
+  values: {
+    id: String(i + 1),
+    title: 'Настольная лампа №' + (i + 1),
+    status: 'Активен',
+    price: '14 999 ₽',
+    seller: 'Студия света',
+    updated: '12 декабря',
+    description: 'В наличии',
+  },
+  editUrl: '/admin/products/1/edit',
+  deleteUrl: '/admin/products/1',
+}))
+const list = {
+  resource,
+  rows,
+  filters: { status: 'Активен', seller: 'Студия света', search: 'лампа' },
+  page: 1,
+  pageSize: 25,
+  total: 12,
+  exportUrl: '/admin/export',
+  exportFormats: ['csv', 'xlsx'],
+  exportMaxSelected: 100,
+  exportFields: ['title', 'price'],
+  bulkTrashUrl: '/admin/trash',
+  importPreviewUrl: '/admin/preview',
+  importFormats: ['csv', 'xlsx'],
+}
+const clientDemo = {
+  canIssue: true,
+  issueUrl: '/admin/issue',
+  pageSize: 20,
+  back: landing,
+  backLabel: 'Back to settings',
+}
+const resOptions = [
+  {
+    key: 'products',
+    list: ['title', 'price', 'seller'],
+    detail: ['title', 'price', 'seller'],
+    proposeUpdate: ['price'],
+  },
+]
+const guest = {
+  screen: 'login',
+  language: 'ru',
+  mode: 'dark',
+  brand: 'Flint Starter',
+  labels: {},
+  view: {
+    title: 'Вход в панель',
+    utilities: { english: '#en', russian: '#ru', theme: '#theme', themeLabel: 'Тема' },
+    forms: [
+      {
+        action: '/auth',
+        fields: [
+          { name: 'email', type: 'email', label: 'Почта' },
+          { name: 'password', type: 'password', label: 'Пароль' },
+        ],
+        hidden: {},
+        submit: 'Войти',
+        remember: 'Запомнить меня',
+        forgot: { label: 'Забыли пароль?', url: '/forgot' },
+      },
+    ],
+    links: [],
+    codes: [],
+  },
+}
+const job = {
+  title: { text: 'Основная очередь' },
+  description: 'Queued tasks',
+  columns: ['Job ID', 'Task', 'Status', 'Eligible from', 'Attempts', 'Workflow', 'Actions'],
+  rows: [
+    [
+      { text: '12345' },
+      { text: 'workflow.wake' },
+      { text: 'Ожидание', tone: 'warning' },
+      { time: when, localTime: true },
+      { text: '1' },
+      { text: 'Приглашение администратора' },
+      { text: 'Удалить', remove: { url: '/admin/jobs', confirmation: 'test' } },
+    ],
+  ],
+}
+const data = {
+  'Access/AdministratorGrid': {
+    ...list,
+    resource: {
+      ...resource,
+      title: 'Администраторы',
+      fields: [
+        { ...fields[0] },
+        { ...fields[1], label: 'Имя' },
+        { ...fields[2], label: 'Доступ' },
+        { ...fields[3], key: 'email', label: 'Почта' },
+      ],
+      canCreate: false,
+    },
+    rows: [{ id: '1', values: { id: '1', title: 'Сергей Михайлов', status: 'Владелец', email: sampleEmail } }],
+    filters: {},
+    total: 1,
+  },
+  'Access/Administrators': {
+    administrators: [
+      { id: '1', email: sampleEmail, displayName: 'Сергей Михайлов', member: true, owner: true, roles: [] },
+    ],
+  },
+  AuditLog: {
+    audit: {
+      database: 'main',
+      databases: [
+        { key: 'main', label: 'Основная' },
+        { key: 'biz', label: 'Каталог' },
+      ],
+      url: '/admin/audit',
+      entries: [
+        {
+          id: '1',
+          actor: 'Оператор',
+          kind: 'update',
+          resource: 'products',
+          recordId: '32',
+          outcome: 'success',
+          source: 'ui',
+          createdAt: when,
+        },
+      ],
+    },
+  },
+  Dashboard: {
+    resources,
+    appearanceSettingsUrl: landing + '/appearance',
+    dashboardWidgets: [
+      { key: 'metric', title: 'Товаров', kind: 'metric', span: 4, value: '256' },
+      {
+        key: 'dis',
+        title: 'Статусы',
+        kind: 'distribution',
+        span: 4,
+        items: [
+          { label: 'Активные', value: 250 },
+          { label: 'В архиве', value: 6 },
+        ],
+      },
+      {
+        key: 'actions',
+        title: 'Быстрые действия',
+        kind: 'actions',
+        span: 4,
+        items: [{ label: 'Создать товар', url: '/admin/products/new', value: 0 }],
+      },
+    ],
+  },
+  Error: { error: { status: 403, requestId: 'aed533131e909453a702fb7850586ae92' } },
+  Info: { info: { title: 'Проверка данных', body: 'Запрос успешно обработан.', back: nav[0] } },
+  'MCP/Proposals': { mcpProposals: { items: [], back: landing } },
+  'Monitor/QueueJobs': { monitor: job },
+  'Monitor/Queues': {
+    monitor: {
+      ...job,
+      title: { text: 'Очереди' },
+      columns: ['Очередь', 'Статус', 'Время запуска'],
+      rows: [[{ text: 'Основная', url: '/admin/jobs' }, { text: 'Активна', tone: 'success' }, { time: when }]],
+    },
+  },
+  'Monitor/Workflows': {
+    monitor: {
+      ...job,
+      title: { text: 'Сценарии' },
+      columns: ['Сценарий', 'Статус', 'Дата создания'],
+      rows: [[{ text: 'Приглашение администратора' }, { text: 'В ожидании', tone: 'warning' }, { time: when }]],
+    },
+  },
+  Operations: {
+    operations: {
+      url: '/admin/operations',
+      active: 0,
+      unread: 0,
+      items: [
+        {
+          id: '73',
+          kind: 'export',
+          status: 'ready',
+          resource: 'products',
+          title: 'Товары',
+          format: 'xlsx',
+          processed: 120,
+          rows: 120,
+          skipped: 0,
+          attempt: 1,
+          createdAt: when,
+          unread: true,
+          downloadUrl: '/admin/download',
+        },
+      ],
+    },
+  },
+  'Resources/Form': {
+    resource,
+    mode: 'create',
+    backUrl: resource.url,
+    submitUrl: resource.url,
+    initialValues: rows[0].values,
+  },
+  'Resources/Index': list,
+  'Settings/AdminInvitations': {
+    invitationSettings: {
+      recovery: false,
+      action: landing + '/7',
+      rowAction: landing + '/invite',
+      back: '/admin/administrators',
+      backLabel: 'Back to administrators',
+      rows: [],
+    },
+  },
+  'Settings/Index': { settingsSection: 'interface' },
+  'Settings/MCPClients': {
+    mcpClients: {
+      ...clientDemo,
+      resourceUrl: '/admin/mcp',
+      clients: [{ id: '1', name: 'Склад', revision: '1', resources: resOptions }],
+      grants: [],
+    },
+  },
+  'Settings/MCPKeys': { mcpKeys: { ...clientDemo, keys: [], resources: resOptions } },
+  'Settings/Notifications': {
+    notificationPreferences: {
+      action: landing + '/4',
+      back: landing,
+      rows: [
+        {
+          id: 'notice',
+          title: 'Заказ создан',
+          required: true,
+          options: [{ value: 'mail', label: 'Электронная почта', selected: true }],
+        },
+      ],
+    },
+  },
+  'Settings/Profile': {
+    profileForm: {
+      url: landing + '/profile',
+      fields: [{ key: 'name', value: 'Сергей', label: 'Отображаемое имя', required: true }],
+    },
+  },
+  'Settings/Security': {
+    accountSecurity: {
+      action: '/admin/account',
+      sections: [
+        {
+          id: 'pass',
+          title: 'Изменить пароль',
+          inputs: [
+            { name: 'password', label: 'Новый пароль', type: 'password', min: 12 },
+            { name: 'confirm', label: 'Повторите пароль', type: 'password' },
+          ],
+          buttons: [{ action: 'change', label: 'Изменить пароль' }],
+        },
+      ],
+    },
+  },
+  StaffProfiles: {
+    title: 'Сотрудники',
+    listUrl: '/admin/staff',
+    fields: [{ key: 'name', label: 'Имя' }],
+    staff: {
+      items: [{ id: '1', name: 'Сергей Михайлов', subtitle: sampleEmail, editable: true }],
+      page: 1,
+      pageSize: 20,
+      total: 1,
+    },
+  },
+}
+async function view(c, w, key, theme = 'dark', overrides = {}) {
+  const page = key
+  const name = page.slice(6)
+  const settings = name.startsWith('Settings/')
+  const extra = {
+    ...data[name],
+    headerLinks: [{ id: 'catalog', label: 'Каталог', icon: 'folder', url: '/admin/catalog' }],
+    navigation: nav.map((entry, i) => ({
+      ...entry,
+      active: i === (settings ? 15 : name === 'Access' ? 13 : name.startsWith('Resources') ? 1 : 0),
+    })),
+    settingsItems,
+    profile: { ...shared(theme).profile, accountUrl: '/admin/account', securityUrl: '/admin/security' },
+    workspace: { url: '/admin/workspace', scope: '1', entries: {}, dashboardWidths: true },
+    breadcrumbs:
+      name === 'Access'
+        ? shared(theme).breadcrumbs
+        : [
+            { title: 'Главная', url: '/admin' },
+            ...(settings ? [{ title: 'Настройки', url: landing }] : []),
+            { title: settings ? 'Параметры' : name.startsWith('Resources') ? 'Товары' : 'Раздел' },
+          ],
+    ...overrides,
+  }
+  return spot(c, w, page, extra, theme, name === 'Guest' ? guest : null)
+}
+
+const widths = (process.env.FLINT_UX_WIDTHS || '320,360,390,430,768,1024,1280,1440,1920,2560')
+  .split(',')
+  .map(Number)
+const selected = pages.filter((page) => new RegExp(process.env.FLINT_UX_PAGES || '.').test(page))
+if (!selected.length) throw Error('No pages matched')
+const output = process.env.FLINT_UX_OUTPUT
+if (output) fs.mkdirSync(output, { recursive: true })
+const b = await chromium.launch()
+let tested = 0
+try {
+  for (const client of ['react', 'vue']) {
+    const manifest = JSON.parse(fs.readFileSync('ui/dist/' + client + '/flint-manifest.json', 'utf8'))
+    if (JSON.stringify(manifest.pages) !== JSON.stringify(pages)) throw Error('Page manifests differ')
+    for (const width of widths) {
+      const variant = widths.indexOf(width) + (client === 'react' ? 0 : 1)
+      const theme = variant % 2 ? 'light' : 'dark'
+      const appearance = shared(theme).appearance
+      if (variant % 3 === 2) appearance.mode = 'system'
+      if (variant % 4 === 3)
+        Object.assign(appearance.project, { fill: 'gradient', start: '#147e6e', end: '#1942ad' })
+      const extras = {
+        locale: process.env.FLINT_UX_LOCALE || (variant % 3 === 2 ? 'en' : 'ru'),
+        appearance,
+        workspace: {
+          url: '/admin/workspace',
+          scope: '1',
+          dashboardWidths: true,
+          entries: {
+            display: {
+              revision: '1',
+              value: {
+                density: ['standard', 'compact', 'spacious'][variant % 3],
+                textSize: ['standard', 'small', 'large'][variant % 3],
+              },
+            },
+          },
+        },
+      }
+      for (let i = 0; i < selected.length; i += 3) {
+        await Promise.all(
+          selected.slice(i, i + 3).map(async (page) => {
+            const p = await view(client, width, page, theme, extras)
+            try {
+              const metric = await p.evaluate(() => {
+                const rect = (e) => e.getBoundingClientRect()
+                const actions = [...document.querySelectorAll('.flint-topbar :is(a,summary,button)')]
+                  .filter((e) => e.checkVisibility() && rect(e).width > 1)
+                  .map(rect)
+                  .sort((a, b) => a.left - b.left)
+                const first = document.querySelector('main tbody tr')
+                return {
+                  pageWidth: document.documentElement.scrollWidth,
+                  overlap: actions.some(
+                    (box, i) => i && box.left < actions[i - 1].right - 1 && box.top < actions[i - 1].bottom,
+                  ),
+                  firstRow: first && Math.round(rect(first).top),
+                }
+              })
+              if (
+                metric.pageWidth > width ||
+                metric.overlap ||
+                (page === 'Flint/Resources/Index' && width === 390 && metric.firstRow > 800)
+              ) {
+                console.warn(client, width, page, JSON.stringify(metric))
+                if (process.env.FLINT_UX_STRICT === '1') failures.push([client, page, width, metric])
+              }
+              if (output)
+                await p.screenshot({
+                  path: join(output, client + '-' + width + '-' + page.replaceAll('/', '-') + '.png'),
+                  animations: 'disabled',
+                })
+              tested++
+            } finally {
+              await p.close()
+            }
+          }),
+        )
+      }
+    }
+  }
+} finally {
+  await b.close()
+}
+console.log('Rendered', tested, 'screens')
+if (failures.length) throw Error(JSON.stringify(failures))
