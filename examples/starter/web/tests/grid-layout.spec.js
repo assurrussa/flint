@@ -81,6 +81,8 @@ test('the component gallery uses live controls without creating records', async 
   await expect(page.locator('#gallery-body')).toHaveText('Desk lamp');
   await expect(source).toHaveValue('<p><strong>Desk lamp</strong></p>');
   const sku = page.getByRole('textbox', { name: 'SKU' });
+  await expect(sku).toHaveAccessibleDescription('');
+  await page.getByRole('checkbox', { name: 'Show validation' }).check();
   await expect(sku).toHaveAccessibleDescription('This field is required.');
   await expect(page.getByRole('button', { name: 'Disabled', exact: true })).toBeDisabled();
   const surface = () => page.getByRole('region', { name: 'Controls' }).evaluate(el => getComputedStyle(el).backgroundColor);
@@ -105,7 +107,18 @@ test('the component gallery uses live controls without creating records', async 
   await dialog.getByRole('button', { name: 'Reset', exact: true }).click();
   await expect(product).toHaveValue('Desk lamp');
   await expect(source).toHaveValue('<p><strong>Desk lamp</strong></p>');
-  await expect(sku).toHaveAccessibleDescription('This field is required.');
+  await expect(sku).toHaveAccessibleDescription('');
+  const tabs = page.getByRole('tablist', { name: 'Status and feedback' });
+  await page.getByRole('combobox', { name: 'Status', exact: true }).selectOption('warning');
+  await expect(tabs.getByRole('tab', { name: 'Warning' })).toHaveAttribute('aria-selected', 'true');
+  await tabs.getByRole('tab', { name: 'Success' }).click();
+  await expect(page.getByRole('combobox', { name: 'Status', exact: true })).toHaveValue('success');
+  await page.getByRole('button', { name: 'Restore the initial status' }).click();
+  await expect(tabs.getByRole('tab', { name: 'Information' })).toHaveAttribute('aria-selected', 'true');
+  await page.getByRole('link', { name: 'Code examples' }).click();
+  const guide = page.getByRole('region', { name: 'Code examples' });
+  await guide.locator('summary').filter({ hasText: 'Data table' }).click();
+  await expect(guide.locator('details[open] code')).toHaveCount(3);
   await page.emulateMedia({ colorScheme: 'dark' });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.reload();

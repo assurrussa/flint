@@ -8,6 +8,13 @@ import '../shared/gallery.css'
 import '../shared/list.css'
 import { useLocale } from './locale.ts'
 import type { GalleryRoutes } from '../shared/galleryCommand.ts'
+import { galleryGuide, exampleLanguages, feedbackExamples } from '../shared/galleryGuide.ts'
+import { Alert, Badge, PageHeader, Panel, Tabs } from './primitives.ts'
+import Select from './Select.vue'
+import Tooltip from './Tooltip.vue'
+import IconButton from './IconButton.vue'
+import Checkbox from './Checkbox.vue'
+import Input from './Input.vue'
 import GalleryCommand from './GalleryCommand.vue'
 import Button from './Button.vue'
 import Drawer from './Drawer.vue'
@@ -19,6 +26,12 @@ import RichTextField from './RichTextField.vue'
 const props = defineProps<ShellProps & { galleryCommand?: GalleryRoutes, galleryGridKey?: string }>()
 const { t } = useLocale()
 const generation = ref(0)
+const tone = ref('info')
+const badge = ref(true)
+const options = computed(() => feedbackExamples(t))
+const selectedTone = computed(() => options.value.find(option => option.key === tone.value) ?? options.value[0])
+const validate = ref(false)
+const examples = computed(() => galleryGuide(!!props.galleryCommand))
 const quantity = ref(24)
 const draft = ref(galleryDraft(t))
 const sort = ref<GridSort>()
@@ -46,6 +59,9 @@ const grid = computed(() => galleryGrid(t, sort.value, quantity.value))
 async function reset(event: MouseEvent) {
   if (!await confirmGalleryReset(t, event.currentTarget)) return
   generation.value++
+  tone.value = 'info'
+  badge.value = true
+  validate.value = false
   draft.value = galleryDraft(t)
   quantity.value = 24
   sort.value = undefined
@@ -57,7 +73,11 @@ async function reset(event: MouseEvent) {
 
 <template>
   <Shell v-bind="props" :title="t('Component gallery')">
-    <header class="flint-heading"><h1>{{ t('Component gallery') }}</h1></header>
+    <PageHeader :title="t('Component gallery')" />
+    <nav class="flint-example-nav" :aria-label="t('Component examples')">
+      <a v-for="item in examples" :key="item.target" :href="'#' + item.target">{{ t(item.title) }}</a>
+      <a href="#gallery-code">{{ t('Code examples') }}</a>
+    </nav>
     <div class="flint-gallery">
       <section class="flint-panel flint-section" aria-labelledby="gallery-controls">
         <h2 id="gallery-controls">{{ t('Controls') }}</h2>
@@ -66,17 +86,18 @@ async function reset(event: MouseEvent) {
           <Button @click="galleryNotification(t)">{{ t('Show notification') }}</Button>
           <Button variant="secondary" aria-haspopup="dialog" @click="reset">{{ t('Reset example') }}</Button>
           <Button disabled>{{ t('Disabled') }}</Button>
+          <Checkbox v-model="validate">{{ t('Show validation') }}</Checkbox>
         </div>
         <div class="flint-gallery-fields">
           <div class="flint-field">
             <label for="gallery-product">{{ t('Product') }}</label>
-            <input id="gallery-product" v-model="draft.title" />
+            <Input id="gallery-product" v-model="draft.title" />
           </div>
           <div class="flint-field">
             <label for="gallery-sku">SKU</label>
-            <input id="gallery-sku" v-model="draft.sku" required :aria-invalid="!draft.sku.trim()"
-              :aria-describedby="!draft.sku.trim() ? 'gallery-error' : undefined" />
-            <p v-if="!draft.sku.trim()" class="flint-field-error" id="gallery-error">{{ t('This field is required.') }}</p>
+            <Input id="gallery-sku" v-model="draft.sku" required :aria-invalid="validate && !draft.sku.trim()"
+              :aria-describedby="validate && !draft.sku.trim() ? 'gallery-error' : undefined" />
+            <p v-if="validate && !draft.sku.trim()" class="flint-field-error" id="gallery-error">{{ t('This field is required.') }}</p>
           </div>
         </div>
       </section>
@@ -118,6 +139,35 @@ async function reset(event: MouseEvent) {
         <h2 id="gallery-body-title">{{ t('Formatted text') }}</h2>
         <label class="flint-sr-only" id="gallery-body-label" for="gallery-body">{{ t('Formatted text') }}</label>
         <RichTextField id="gallery-body" :value="draft.body" :required="false" :disabled="false" @change="draft.body = $event" />
+      </section>
+      <Panel>
+        <h2 id="gallery-tools">{{ t('Field options') }}</h2>
+        <div class="flint-gallery-buttons">
+          <Select v-model="tone" :aria-label="t('Status')">
+            <option v-for="item in options" :key="item.key" :value="item.key">{{ item.label }}</option>
+          </Select>
+          <Tooltip v-slot="{ id }" :text="t('Restore the initial status')">
+            <IconButton icon="refresh" :label="t('Restore the initial status')" :aria-describedby="id" @click="tone = 'info'" />
+          </Tooltip>
+          <Checkbox v-model="badge">{{ t('Show a badge') }}</Checkbox>
+        </div>
+      </Panel>
+      <Panel>
+        <h2 id="gallery-feedback">{{ t('Status and feedback') }}</h2>
+        <Tabs v-slot="{ item }" v-model="tone" :items="options" :label="t('Status and feedback')">
+          <Alert :tone="selectedTone.key" role="status">
+            <Badge v-if="badge" :tone="selectedTone.key">{{ item.label }}</Badge> {{ t('This is a sample notification.') }}
+          </Alert>
+        </Tabs>
+      </Panel>
+      <section class="flint-panel flint-section flint-example-code" aria-labelledby="gallery-code">
+        <h2 id="gallery-code">{{ t('Code examples') }}</h2>
+        <details v-for="example in examples" :key="example.target">
+          <summary>{{ t(example.title) }}</summary>
+          <div v-for="{ label, key } in exampleLanguages" :key="key">
+            <strong>{{ label }}</strong><pre><code>{{ example[key] }}</code></pre>
+          </div>
+        </details>
       </section>
     </div>
   </Shell>
