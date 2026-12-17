@@ -73,21 +73,24 @@ test('seller slugs follow the name on create and require explicit regeneration o
   await expect(name).toHaveValue('North Point Workshop');
 });
 
-test('the gallery uses the editable slug with three sources and reset', async ({ page }, { project }) => {
-  await page.setViewportSize({ width: 1440, height: 960 });
-  await signInDirectory(page);
-  await page.goto('/panel/ui-gallery');
-  const slug = page.locator('#gallery-field-slug');
-  await expect(slug).toHaveValue('desk-lamp');
-  for (const [source, value] of [['Code', 'lmp-84'], ['UID', '1248'], ['Title', 'desk-lamp']]) {
-    await button(page, 'Generate from ' + source).click();
-    await expect(slug).toHaveValue(value);
-    await expect(page.getByText('/products/' + value, { exact: true })).toBeVisible();
-  }
-  await capture(page, 'slug-gallery-' + project.name);
-  await slug.fill('brass-lamp');
-  await expect(page.getByText('/products/brass-lamp', { exact: true })).toBeVisible();
-  await button(page, 'Reset example').click();
-  await button(page.getByRole('dialog', { name: 'Reset the example?' }), 'Reset').click();
-  await expect(slug).toHaveValue('desk-lamp');
+test.describe('desktop gallery', () => {
+  test.use({ hasTouch: false, viewport: { width: 1600, height: 900 } });
+
+  test('the editable slug offers three sources and reset', async ({ page }, { project }) => {
+    await signInDirectory(page);
+    await page.goto('/panel/ui-gallery');
+    const slug = page.locator('#gallery-field-slug');
+    await expect(slug).toHaveValue('desk-lamp');
+    for (const [source, value] of [['Code', 'lmp-84'], ['UID', '1248'], ['Title', 'desk-lamp']]) {
+      await button(page, 'Generate from ' + source).click();
+      await expect(slug).toHaveValue(value);
+      await expect(page.getByText('/products/' + value, { exact: true })).toBeVisible();
+    }
+    await capture(page, 'slug-gallery-' + project.name);
+    await slug.fill('brass-lamp');
+    await expect(page.getByText('/products/brass-lamp', { exact: true })).toBeVisible();
+    await button(page, 'Reset example').click();
+    await button(page.getByRole('dialog', { name: 'Reset the example?' }), 'Reset').click();
+    await expect(slug).toHaveValue('desk-lamp');
+  });
 });

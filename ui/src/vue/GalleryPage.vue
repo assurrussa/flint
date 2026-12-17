@@ -104,9 +104,12 @@ async function reset(event: MouseEvent) {
             <p v-if="validate && !draft.sku.trim()" class="flint-field-error" id="gallery-error">{{ t('This field is required.') }}</p>
           </div>
         </div>
-        <EditorField v-if="gallerySlug" prefix="gallery-" :field="gallerySlug.field" :disabled="false"
-                     :slug="gallerySlugControl(gallerySlug, slug, locale.language)" :read-only-file="false"
-                     :model-value="slug" @update:model-value="slug = String($event ?? '')" />
+        <template v-if="gallerySlug">
+          <p class="flint-field-hint">{{ t('Sample sources') }} · Desk Lamp · 1248 · LMP-84</p>
+          <EditorField prefix="gallery-" :field="gallerySlug.field" :disabled="false"
+                       :slug="gallerySlugControl(gallerySlug, slug, locale.language)" :read-only-file="false"
+                       :model-value="slug" @update:model-value="slug = String($event ?? '')" />
+        </template>
       </section>
       <section class="flint-gallery-table flint-list flint-panel flint-section" aria-labelledby="gallery-table">
         <h2 id="gallery-table">{{ t('Data table') }}</h2>

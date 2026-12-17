@@ -91,9 +91,12 @@ export function GalleryPage(props: ShellProps & { galleryCommand?: GalleryRoutes
             {validate && !draft.sku.trim() && <p className="flint-field-error" id="gallery-error">{t('This field is required.')}</p>}
           </div>
         </div>
-        {sample && <EditorField prefix="gallery-" field={sample.field} value={slug} disabled={false}
-          slug={gallerySlugControl(sample, slug, language)} onChange={value => setSlug(String(value ?? ''))}
-          previewAside={false} readOnlyFile={false} onFile={() => {}} onRetry={() => {}} onAdopt={() => {}} toggleRemoval={() => {}} />}
+        {sample && <>
+          <p className="flint-field-hint">{t('Sample sources')} · Desk Lamp · 1248 · LMP-84</p>
+          <EditorField prefix="gallery-" field={sample.field} value={slug} disabled={false}
+            slug={gallerySlugControl(sample, slug, language)} onChange={value => setSlug(String(value ?? ''))}
+            previewAside={false} readOnlyFile={false} onFile={() => {}} onRetry={() => {}} onAdopt={() => {}} toggleRemoval={() => {}} />
+        </>}
       </section>
       <section className="flint-gallery-table flint-list flint-panel flint-section" aria-labelledby="gallery-table">
         <h2 id="gallery-table">{t('Data table')}</h2>
