@@ -533,7 +533,9 @@ func (s *store[T]) validate(operation resource.Operation, mutation resource.Muta
 		return b.decode(raw, provided, operation)
 	}
 	if operation == resource.Create {
-		supplySlugs(s.slugs, supplied)
+		if err := supplySlugs(s.slugs, supplied); err != nil {
+			return nil, err
+		}
 	}
 	return validateValues(s.fields, operation, supplied, decode)
 }
