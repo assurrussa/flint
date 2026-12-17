@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { Link } from '@inertiajs/vue3'
-import { ref, watch } from 'vue'
+import { computed, ref, useTemplateRef, watch } from 'vue'
 
 import type { ProfilePageProps } from '../shared/contracts.ts'
 import { initials } from '../shared/navigation.ts'
 import { csrfToken } from '../shared/request.ts'
+import { singleProfileRole } from '../shared/settings.ts'
+import { guardAccountForm } from '../shared/settingsDraft.ts'
 import Icon from './Icon.vue'
 import { useLocale } from './locale.ts'
 import ProfileForm from './ProfileForm.vue'
@@ -12,6 +14,12 @@ import Shell from './Shell.vue'
 
 const { profileForm, ...props } = defineProps<ProfilePageProps>()
 const { t } = useLocale()
+const singleRole = computed(() => singleProfileRole(props.profile))
+const contact = useTemplateRef<HTMLElement>('contact')
+watch([contact, () => props.profile?.editUrl, () => profileForm?.url], ([node], _, onCleanup) => {
+  const release = guardAccountForm(node?.querySelector('form') ?? null)
+  if (release) onCleanup(release)
+}, { flush: 'post' })
 const nameDraft = ref('')
 watch(() => props.profile, profile => {
   nameDraft.value = profile && profile.name !== profile.email ? profile.name : ''
@@ -29,16 +37,16 @@ watch(() => props.profile, profile => {
         </span>
         <div class="flint-profile-identity">
           <h2>{{ profile.name || profile.email }}</h2>
-          <p v-if="profile.name && profile.name !== profile.email">{{ profile.email }}</p>
+          <ul v-if="singleRole" class="flint-role-list"><li>{{ profile.role ? t(singleRole) : singleRole }}</li></ul>
         </div>
         <Link v-if="profile.settingsUrl" class="flint-button flint-button-secondary" :href="profile.settingsUrl">
           <Icon name="settings" />{{ t('Settings') }}
         </Link>
       </section>
       <div class="flint-profile-cards">
-        <section class="flint-panel flint-section">
+        <section ref="contact" class="flint-panel flint-section">
           <h2>{{ t('Contact information') }}</h2>
-          <dl><dt>{{ t('Email') }}</dt><dd>{{ profile.email }}</dd></dl>
+          <dl v-if="profile.name && profile.name !== profile.email"><dt>{{ t('Email') }}</dt><dd>{{ profile.email }}</dd></dl>
           <ProfileForm v-if="profileForm" :native-form="profileForm" />
           <details v-else-if="profile.editUrl" class="flint-profile-edit">
             <summary>{{ t('Edit profile') }}</summary>
@@ -49,7 +57,7 @@ watch(() => props.profile, profile => {
             </form>
           </details>
         </section>
-        <section v-if="profile.roles?.length || profile.role" class="flint-panel flint-section">
+        <section v-if="!singleRole && (profile.roles?.length || profile.role)" class="flint-panel flint-section">
           <h2>{{ t('Account information') }}</h2>
           <dl><dt>{{ t('Role') }}</dt><dd>
             <ul class="flint-role-list">

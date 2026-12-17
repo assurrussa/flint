@@ -1,3 +1,4 @@
+import { openSettingsSections } from './settings-navigation.js';
 import { expect, test } from '@playwright/test';
 
 import { field, signIn } from './support.js';
@@ -14,14 +15,14 @@ test('my profile routes each event without disclosing or redirecting destination
   await page.evaluate(() => { window.notificationDocumentMarker = true; });
   const visit = page.waitForResponse(response =>
     new URL(response.url()).pathname === '/admin/settings/notifications' && response.headers()['x-inertia'] === 'true');
+  await openSettingsSections(page);
   await page.getByRole('link', { name: 'Notifications', exact: true }).click();
   await expect(page).toHaveTitle('Notifications');
   expect(await page.evaluate(() => !!window.notificationDocumentMarker)).toBe(true);
   await expect(page.getByRole('link', { name: 'Back to settings', exact: true })).toBeVisible();
   await expect(page.getByRole('navigation', { name: 'Breadcrumbs' }).getByText('Notifications', { exact: true }))
     .toHaveAttribute('aria-current', 'page');
-  await expect(page.getByRole('navigation', { name: 'Settings', exact: true }).getByRole('link', { name: 'Notifications', exact: true }))
-    .toHaveAttribute('aria-current', 'page');
+  await expect(page.locator('.flint-settings-nav a[aria-current=page]')).toHaveText('Notifications');
   await expect(page.locator('head link[rel="icon"]')).toHaveAttribute('href', '/favicon.ico');
   const report = page.getByRole('combobox', { name: 'Channel for Weekly report' });
   await expect(report).toHaveValue('default');
@@ -56,8 +57,10 @@ test('my profile routes each event without disclosing or redirecting destination
   }
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBeTruthy();
   await page.getByRole('link', { name: 'Back to settings' }).click();
+  await openSettingsSections(page);
   await page.getByRole('link', { name: 'Project appearance', exact: true }).click();
   await page.getByRole('radio', { name: 'Violet', exact: true }).check();
+  await openSettingsSections(page);
   await page.getByRole('navigation', { name: 'Settings' }).getByRole('link', { name: 'Notifications' }).click();
   await page.getByRole('button', { name: 'Send Telegram test' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -67,6 +70,7 @@ test('my profile routes each event without disclosing or redirecting destination
   expect((await second).status()).toBe(429);
   await expect(page.getByRole('alert')).toContainText('Try again in a minute.');
   await page.getByRole('link', { name: 'Back to settings' }).click();
+  await openSettingsSections(page);
   await page.getByRole('link', { name: 'Project appearance', exact: true }).click();
   await expect(page.getByRole('radio', { name: 'Violet', exact: true })).toBeChecked();
 });

@@ -1,16 +1,20 @@
+import { useLayoutEffect, useRef } from 'react'
 import type { Brand } from '../shared/contracts.ts'
+import { guardAccountForm } from '../shared/settingsDraft.ts'
 import { csrfToken } from '../shared/request.ts'
 import { Icon } from './Icon.tsx'
 import { useLocale } from './locale.ts'
 
 export function BrandEditor({ brand }: { brand?: Brand }) {
   const { t } = useLocale()
+  const form = useRef<HTMLFormElement>(null)
+  useLayoutEffect(() => guardAccountForm(form.current), [brand?.editUrl, brand?.revision])
   if (!brand?.editUrl) return null
 
   return (
     <section className="flint-brand-editor">
       <h3>{t('Project brand')}</h3>
-      <form className="flint-account-form" method="post" action={brand.editUrl} encType="multipart/form-data">
+      <form ref={form} className="flint-account-form" method="post" action={brand.editUrl} encType="multipart/form-data">
         <input type="hidden" name="_token" value={csrfToken()} />
         <input type="hidden" name="revision" value={brand.revision} />
         <label>{t('Brand name')}<input name="name" defaultValue={brand.name} required /></label>

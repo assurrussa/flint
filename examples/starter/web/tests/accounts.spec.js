@@ -1,3 +1,4 @@
+import { openSettingsSections } from './settings-navigation.js';
 import { createHmac } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import { checkAccessRoles } from './access-roles.js';
@@ -117,9 +118,11 @@ test('owner opens the configured invitation form from the directory', async ({ p
     await page.setViewportSize({ width, height: 844 });
     let contentStart;
     for (const [name, heading] of screens) {
+      await openSettingsSections(page);
       const link = settingsNav.getByRole('link', { name, exact: true });
       await link.click();
-      await expect(link).toHaveAttribute('aria-current', 'page');
+      await expect(page.locator('.flint-settings-nav a[aria-current=page]')).toHaveText(name);
+      if (width === 390) await expect(settingsNav.locator('.flint-settings-toggle')).toHaveAttribute('aria-expanded', 'false');
       await expect(crumbs.getByText(heading, { exact: true })).toHaveAttribute('aria-current', 'page');
       await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible();
       expect(await page.evaluate(() => window.flintSettingsDocument), name).toBe(true);
@@ -302,31 +305,37 @@ test('independent login, account settings and the public project brand', async (
   await expect(page.locator('.flint-notification').getByText('Display name updated.')).toHaveCount(0);
   await page.locator('.flint-profile').getByRole('link', { name: 'Settings' }).click();
   const nav = page.getByRole('navigation', { name: 'Settings' });
+  await openSettingsSections(page);
   await nav.getByRole('link', { name: 'Account', exact: true }).click();
-  await expect(nav.getByRole('link', { name: 'Account', exact: true })).toHaveAttribute('aria-current', 'page');
+  await expect(nav.locator('a[aria-current=page]')).toHaveText('Account');
   await expect(page.getByRole('heading', { name: 'Sign-in email' })).toBeVisible();
   await expect(page.getByText('Email delivery must be configured to change your sign-in email.')).toBeVisible();
+  await openSettingsSections(page);
   await nav.getByRole('link', { name: 'Security' }).click();
   await expect(page.getByRole('heading', { name: 'Change password' })).toBeVisible();
   await expect(page.locator('.security-form input[name="code"]')).toHaveCount(0);
   if (process.env.FLINT_MFA_MODE === 'optional') {
     await expect(page.getByRole('button', { name: 'Set up two-step verification' })).toBeVisible();
   }
+  if (!await page.locator('.flint-locale summary').isVisible()) await page.locator('.flint-utilities > summary').click();
   await page.locator('.flint-locale summary').click();
   await page.getByRole('button', { name: 'Русский' }).click();
   await expect(page.getByRole('heading', { name: 'Изменить пароль' })).toBeVisible();
+  if (!await page.locator('.flint-locale summary').isVisible()) await page.locator('.flint-utilities > summary').click();
   await page.locator('.flint-locale summary').click();
   await page.getByRole('button', { name: 'English' }).click();
   await expect(page.getByRole('heading', { name: 'Change password' })).toBeVisible();
+  await openSettingsSections(page);
   await nav.getByRole('link', { name: 'Project appearance' }).click();
 
   await test.step('account and security remain within the same settings draft', async () => {
     const palette = page.getByRole('radio', { name: 'Emerald', exact: true });
     await palette.check();
     for (const name of ['Account', 'Security', 'Project appearance']) {
+      await openSettingsSections(page);
       const link = nav.getByRole('link', { name, exact: true });
       await link.click();
-      await expect(link).toHaveAttribute('aria-current', 'page');
+      await expect(nav.locator('a[aria-current=page]')).toHaveText(name);
     }
     await expect(palette).toBeChecked();
     await page.getByRole('radio', { name: 'Flint', exact: true }).check();
@@ -360,6 +369,7 @@ test('independent login, account settings and the public project brand', async (
   await expect(page.locator('html')).not.toHaveCSS('background-color', canvasBefore);
   await expect(page.locator('html')).toHaveCSS('background-image', /linear-gradient.*linear-gradient/);
   const gradient = await page.locator('html').evaluate(root => getComputedStyle(root).backgroundImage);
+  await openSettingsSections(page);
   await nav.getByRole('link', { name: 'Security' }).click();
   await expect(page.getByRole('button', { name: 'Change password', exact: true }))
     .toHaveCSS('background-image', /rgb\(255, 255, 0\)/);
@@ -385,6 +395,7 @@ test('independent login, account settings and the public project brand', async (
     await themedGuest.close();
   }
 
+  await openSettingsSections(page);
   await nav.getByRole('link', { name: 'Project appearance' }).click();
   await page.getByRole('radio', { name: 'Violet', exact: true }).check();
   await page.getByRole('radio', { name: 'Custom color', exact: true }).check();
@@ -392,6 +403,10 @@ test('independent login, account settings and the public project brand', async (
   await page.getByRole('button', { name: 'Apply', exact: true }).click();
   await expect(page.locator('html')).toHaveAttribute('data-palette', 'violet');
   await page.getByLabel('Brand name').fill('Starter Studio');
+  await openSettingsSections(page);
+  await nav.getByRole('link', { name: 'Security' }).click();
+  await page.getByRole('dialog', { name: 'Discard unsaved changes?' }).getByRole('button', { name: 'Cancel' }).click();
+  await expect(page.getByLabel('Brand name')).toHaveValue('Starter Studio');
   const png = await page.evaluate(() => document.createElement('canvas').toDataURL('image/png').split(',')[1]);
   await page.getByLabel('Light theme logo').setInputFiles({
     name: 'studio.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64'),
@@ -575,12 +590,15 @@ async function checkDraftHistory(page) {
   const interfaceLink = settings.getByRole('link', { name: 'Interface', exact: true });
   const appearanceLink = settings.getByRole('link', { name: 'Project appearance', exact: true });
   // Put several settings entries in the same document for rapid Back clicks.
+  await openSettingsSections(page);
   await interfaceLink.click();
-  await expect(interfaceLink).toHaveAttribute('aria-current', 'page');
+  await expect(settings.locator('a[aria-current=page]')).toHaveText('Interface');
+  await openSettingsSections(page);
   await appearanceLink.click();
   await emerald.check();
+  await openSettingsSections(page);
   await interfaceLink.click();
-  await expect(interfaceLink).toHaveAttribute('aria-current', 'page');
+  await expect(settings.locator('a[aria-current=page]')).toHaveText('Interface');
   const interfaceURL = page.url();
   const confirmation = page.getByRole('dialog', { name: 'Leave without applying appearance changes?' });
 
@@ -598,8 +616,9 @@ async function checkDraftHistory(page) {
   await backWithRepeatedKeypress(interfaceURL);
   await confirmation.getByRole('button', { name: 'Cancel' }).click();
   await expect(page).toHaveURL(interfaceURL);
-  await expect(interfaceLink).toHaveAttribute('aria-current', 'page');
+  await expect(settings.locator('a[aria-current=page]')).toHaveText('Interface');
 
+  await openSettingsSections(page);
   await appearanceLink.click();
   await expect(emerald).toBeChecked();
   // Back must still have the original order, not a duplicate entry from cancellation.
@@ -609,7 +628,8 @@ async function checkDraftHistory(page) {
   await confirmation.getByRole('button', { name: 'Leave page' }).click();
   expect((await fresh).status()).toBe(200);
   await expect(page).toHaveURL(interfaceURL);
-  await expect(interfaceLink).toHaveAttribute('aria-current', 'page');
+  await expect(settings.locator('a[aria-current=page]')).toHaveText('Interface');
+  await openSettingsSections(page);
   await appearanceLink.click();
   await expect(page).toHaveURL(appearance);
   await expect(page.getByRole('radio', { name: 'Flint', exact: true })).toBeChecked();

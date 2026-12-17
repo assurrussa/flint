@@ -1,0 +1,1 @@
+export{t as MCPProposalsPage}from"./mcp-CGDPUX89.js";
