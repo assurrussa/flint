@@ -80,9 +80,14 @@ func (m *Module) AuthorizationHandler(token string) (http.Handler, error) {
 			http.Error(w, "authorization unavailable", http.StatusServiceUnavailable)
 			return
 		}
-		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Cache-Control", "no-store")
-		_ = json.NewEncoder(w).Encode(decisions)
+		payload, err := json.Marshal(decisions)
+		if err != nil {
+			http.Error(w, "authorization unavailable", http.StatusServiceUnavailable)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write(append(payload, '\n'))
 	})
 	return mux, nil
 }

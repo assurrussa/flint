@@ -60,6 +60,8 @@ func TestActionVisibility(t *testing.T) {
 	for _, err := range []error{
 		errors.Join(flint.ErrAccessUnavailable, resource.ErrForbidden),
 		errors.Join(flint.ErrAccessUnavailable, resource.ErrNotFound),
+		errors.Join(resource.ErrForbidden, context.DeadlineExceeded),
+		fmt.Errorf("nested: %w", errors.Join(resource.ErrNotFound, context.Canceled)),
 	} {
 		legacyErr, recordErr = err, nil
 		c.Get(articlesPath).AssertStatus(http.StatusServiceUnavailable)
