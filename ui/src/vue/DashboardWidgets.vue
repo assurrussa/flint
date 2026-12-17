@@ -23,6 +23,7 @@ const page = dashboardSnapshot({ workspace: toRaw(props.shell.workspace) })
 const layout = shallowRef(dashboardLayout(page, props.widgets))
 onMounted(() => receiveDashboard(page))
 const widths = computed(() => props.shell.workspace?.dashboardWidths)
+const showWidths = ref(false)
 const busy = ref(false)
 const error = ref('')
 const editor = useTemplateRef<HTMLDetailsElement>('editor')
@@ -47,6 +48,7 @@ function reset() {
 // Restore before closing. Rapid reopen can coalesce the native toggle events.
 function restoreOnClose() {
   movedKey.value = ''
+  showWidths.value = false
   if (!widths.value || !editor.value?.open) return
   layout.value = dashboardLayout(page, props.widgets)
   error.value = ''
@@ -71,12 +73,16 @@ async function save() {
 </script>
 
 <template>
-  <details v-if="shell.workspace?.url" class="flint-widget-editor" ref="editor" :data-widths="widths"
+  <details v-if="shell.workspace?.url" class="flint-widget-editor" ref="editor" :data-widths="widths" :data-show-widths="showWidths"
            @keydown="handleEditorKey($event, busy, close)">
     <summary class="flint-button" :aria-disabled="busy"
              @click="busy ? $event.preventDefault() : restoreOnClose()">
       <Icon name="grid" /><span>{{ t('Arrange widgets') }}</span>
     </summary>
+    <button v-if="widths" type="button" class="flint-widget-width-toggle flint-button flint-button-secondary"
+            :aria-expanded="showWidths" :disabled="busy" @click="showWidths = !showWidths">
+      {{ t('Desktop widths') }}<Icon name="chevron" />
+    </button>
     <p v-if="widths" class="flint-widget-hint">{{ t('Widths apply on wide screens.') }}</p>
     <div class="flint-widget-rows">
       <div v-for="(widget, index) in arranged" :key="widget.key" class="flint-widget-row">
