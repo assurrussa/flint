@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onScopeDispose, shallowRef } from 'vue'
+import { computed, useId, nextTick, onMounted, onScopeDispose, shallowRef } from 'vue'
 import { createHistory, eventActor, eventTime, eventTitle, versionLabel } from '../shared/history.ts'
 import { useLocale } from './locale.ts'
 import HistoryChange from './HistoryChange.vue'
@@ -8,6 +8,14 @@ import '../shared/history.css'
 const props = defineProps<{ url: string, refresh: () => void }>()
 const { locale, t } = useLocale()
 const history = createHistory(props.url, props.refresh)
+const prefix = useId()
+async function review(event: Event, version?: string) {
+  const row = (event.currentTarget as HTMLElement).closest('li')
+  if (version) await history.preview(version)
+  else history.cancel()
+  await nextTick()
+  row?.querySelector<HTMLElement>(version ? '[role="group"] :is(input, button):enabled' : '[data-preview]')?.focus()
+}
 const state = shallowRef(history.getState())
 const versions = computed(() => state.value.page?.entries.filter(entry => entry.version) ?? [])
 const sides = ['from', 'to'] as const
@@ -55,18 +63,18 @@ onMounted(() => void history.load())
           <p>{{ t(state.preview.changes.length ? 'Select fields to save as a new version.' : 'No fields are available to restore.') }}</p>
           <label v-for="(change, i) in state.preview.changes" :key="i">
             <input type="checkbox" :checked="state.preview?.fields.includes(change.key)" :disabled="state.busy"
-                   :aria-label="change.label" @change="history.toggle(change.key)" />
-            <HistoryChange :change="change" />
+                   :aria-label="change.label" :aria-describedby="prefix + i" @change="history.toggle(change.key)" />
+            <HistoryChange :id="prefix + i" :change="change" />
           </label>
           <div class="flint-actions">
-            <button type="button" :class="secondary" :disabled="state.busy" @click="history.cancel">{{ t('Cancel') }}</button>
+            <button type="button" :class="secondary" :disabled="state.busy" @click="review($event)">{{ t('Cancel') }}</button>
             <button type="button" class="flint-button" :disabled="state.busy || !state.preview.fields.length"
                     @click="history.restore()">{{ t('Restore selected fields') }}</button>
           </div>
         </div>
         <button v-else-if="entry.version && state.page.restoreUrl && (!entry.revision || entry.revision !== state.page.revision)"
                 type="button" :class="secondary" :disabled="state.busy"
-                @click="history.preview(entry.id)">{{ t('Preview restoration') }}</button>
+                data-preview="" @click="review($event, entry.id)">{{ t('Preview restoration') }}</button>
       </li>
     </ol>
     <p v-if="state.busy" role="status">{{ t(state.writing ? 'Restoring fields…' : 'Loading records…') }}</p>

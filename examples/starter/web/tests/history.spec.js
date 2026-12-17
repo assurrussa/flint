@@ -98,7 +98,10 @@ test('loads history on demand, compares versions, rejects a stale restore and re
   await button(page, 'Filter').click();
   await expect(page.getByRole('alert').filter({ hasText: 'Enter an actor as namespace/ID.' })).toBeVisible();
   await expect(page.getByLabel('Resource', { exact: true })).toHaveValue('demo-products');
+  await expect(actor).toBeFocused();
+  await expect(actor).toHaveAttribute('aria-invalid', 'true');
   await actor.clear();
+  await button(page, 'More filters').click();
   await page.getByLabel('Outcome', { exact: true }).fill('success');
   await page.getByLabel('Record ID', { exact: true }).fill(row.id);
   await button(page, 'Filter').click();
