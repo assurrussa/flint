@@ -2,14 +2,14 @@
 const controls = {
   title: 'Controls', target: 'gallery-controls',
   go: 'fields.Text("sku", "SKU", fields.Editable(), fields.Required())',
-  react: '<FormField label="SKU" id="sku" required>\n  <Input id="sku" required />\n</FormField>\n<Button loading={saving}>Save</Button>',
-  vue: '<FormField label="SKU" id="sku" required>\n  <Input id="sku" v-model="sku" required />\n</FormField>\n<Button :loading="saving">Save</Button>',
+  react: '<>\n  <FormField label="SKU" id="sku" required>\n    <Input id="sku" required />\n  </FormField>\n  <Button loading={saving} onClick={save}>Save</Button>\n</>',
+  vue: '<FormField label="SKU" id="sku" required>\n  <Input id="sku" v-model="sku" required />\n</FormField>\n<Button :loading="saving" @click="save">Save</Button>',
 }
 const table = {
   title: 'Data table', target: 'gallery-table',
-  go: 'resource.GridPresentation{SummaryFields: []string{"id", "status", "total"}}',
-  react: '<DataGrid columns={columns} rows={rows} emptyLabel="No orders"\n  summaryFields={["id", "status", "total"]} />',
-  vue: '<DataGrid :columns="columns" :rows="rows" empty-label="No orders"\n  :summary-fields="[\'id\', \'status\', \'total\']" />',
+  go: 'resource.GridPresentation{SummaryFields: []string{"product", "stock"}}',
+  react: '<DataGrid columns={columns} rows={rows} emptyLabel="No products"\n  summaryFields={["product", "stock"]} />',
+  vue: '<DataGrid :columns="columns" :rows="rows" empty-label="No products"\n  :summary-fields="[\'product\', \'stock\']" />',
 }
 const status = {
   title: 'Status and feedback', target: 'gallery-feedback',
@@ -20,7 +20,7 @@ const status = {
 const tools = {
   title: 'Field options', target: 'gallery-tools',
   go: 'fields.Select("status", "Status", choices, fields.Editable())',
-  react: '<Select aria-label="Status"><option>Ready</option></Select>\n<Checkbox checked={active} onChange={toggle}>Active</Checkbox>\n<Tooltip text="Reload choices">{id => <IconButton icon="refresh" label="Reload" aria-describedby={id} onClick={reload} />}</Tooltip>',
+  react: '<>\n  <Select aria-label="Status"><option>Ready</option></Select>\n  <Checkbox checked={active} onChange={toggle}>Active</Checkbox>\n  <Tooltip text="Reload choices">{id => <IconButton icon="refresh" label="Reload" aria-describedby={id} onClick={reload} />}</Tooltip>\n</>',
   vue: '<Select v-model="status" aria-label="Status"><option>Ready</option></Select>\n<Checkbox v-model="active">Active</Checkbox>\n<Tooltip text="Reload choices" v-slot="{ id }"><IconButton icon="refresh" label="Reload" :aria-describedby="id" @click="reload" /></Tooltip>',
 }
 export function feedbackExamples(t: (key: string) => string) {
@@ -33,7 +33,7 @@ export function feedbackExamples(t: (key: string) => string) {
 const command = {
   title: 'Stock adjustment', target: 'gallery-stock',
   go: 'flint.PanelMutationURL(r, "/ui-gallery/stock/preview")',
-  react: 'const command = useCommandEditor({ quantity: 1 }, { preview, apply })\n<Button onClick={() => command.preview()}>Preview</Button>',
+  react: 'const command = useCommandEditor({ quantity: 1 }, { preview, apply })\nreturn <Button onClick={() => command.preview()}>Preview</Button>',
   vue: 'const command = useCommandEditor({ quantity: 1 }, { preview, apply })\n<Button @click="command.preview()">Preview</Button>',
 }
 const sections = {
@@ -51,8 +51,8 @@ const html = {
 const rich = {
   title: 'Formatted text', target: 'gallery-body-title',
   go: 'fields.RichText("body", "Message", fields.Editable())',
-  react: '<RichTextEditor id="body" preset="article" value={body} onChange={setBody} />',
-  vue: '<RichTextEditor id="body" preset="article" v-model="body" />',
+  react: '<>\n  <span id="body-label">Message</span>\n  <RichTextEditor id="body" value={body} onChange={setBody} />\n</>',
+  vue: '<span id="body-label">Message</span>\n<RichTextEditor id="body" v-model="body" />',
 }
 
 export function galleryGuide(hasCommand: boolean) {

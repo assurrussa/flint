@@ -9,6 +9,8 @@ test('each gallery link has one target and one example per client and Go', () =>
   for (const entry of entries) {
     for (const { key } of exampleLanguages) assert.ok(entry[key].trim().length, entry.target)
   }
+  const grid = entries.find(entry => entry.target === 'gallery-table')!
+  for (const { key } of exampleLanguages) assert.match(grid[key], /product.*stock/)
   assert.deepEqual(galleryGuide(false), entries.filter(entry => entry.target !== 'gallery-stock'))
   assert.match(entries.find(entry => entry.target === 'gallery-delivery')!.go, /instructions/)
 })

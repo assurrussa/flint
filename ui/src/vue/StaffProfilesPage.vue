@@ -1,17 +1,18 @@
 <script setup lang="ts">
-import Input from './Input.vue'
 import { router } from '@inertiajs/vue3'
 import { computed, nextTick, onScopeDispose, ref, shallowRef, watch } from 'vue'
 
 import { localized } from '../shared/locale.ts'
 import { formatProfileValue } from '../shared/profileForm.ts'
-import { createStaffProfileEditor, type StaffProfilesPageProps } from '../shared/staffProfiles.ts'
+import { createStaffProfileEditor, requestStaffClose, type StaffProfilesPageProps } from '../shared/staffProfiles.ts'
 import '../shared/staffProfiles.css'
 import { focusFirstInvalid } from '../shared/writeState.ts'
 import Alert from './Alert.vue'
 import Badge from './Badge.vue'
 import Button from './Button.vue'
+import { useDraftGuard } from './composables.ts'
 import Drawer from './Drawer.vue'
+import Input from './Input.vue'
 import { useLocale } from './locale.ts'
 import PageHeader from './PageHeader.vue'
 import Panel from './Panel.vue'
@@ -32,6 +33,8 @@ let editor = createStaffProfileEditor(props.listUrl, {
   onAccessChanged: () => router.reload({ only: ['staff'] }),
 })
 const state = shallowRef(editor.getState())
+useDraftGuard(() => state.value.open && (state.value.hasChanges || state.value.write.busy))
+const close = () => { void requestStaffClose(editor) }
 let unsub = editor.subscribe(() => { state.value = editor.getState() })
 
 watch([() => props.listUrl, () => props.fields], ([nextUrl, nextFields]) => {
@@ -155,7 +158,7 @@ function goToPage(page: number) {
       :open="state.open"
       :title="state.record?.name ?? t('Employee profile')"
       size="md"
-      @close="editor.close()"
+      @close="close"
     >
       <div ref="drawerBody">
         <p v-if="state.loading">{{ t('Loading…') }}</p>
@@ -201,7 +204,7 @@ function goToPage(page: number) {
         </template>
       </div>
       <template v-if="state.record && state.saveUrl" #actions>
-        <Button variant="secondary" :disabled="state.write.busy" @click="editor.close()">
+        <Button variant="secondary" :disabled="state.write.busy" @click="close">
           {{ t('Cancel') }}
         </Button>
         <Button

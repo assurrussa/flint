@@ -12,7 +12,7 @@ import '../shared/history.css'
 const props = defineProps<ShellProps & { audit: AuditLog }>()
 const { locale, t } = useLocale()
 const error = ref('')
-const input = ref<Record<string, string>>({ ...props.audit.filters })
+const input = ref<Record<string, string>>({ ...props.audit.filters, database: props.audit.database ?? props.audit.databases?.[0]?.key ?? '' })
 
 const expanded = ref(false)
 const count = computed(() => auditFilters.filter(([key]) => secondaryAuditFilter(key) && input.value[key]?.trim()).length)
@@ -33,7 +33,7 @@ function filter(event: Event) {
             @input="error = ''" @submit.prevent="filter">
         <div v-if="audit.databases" class="flint-field">
           <label for="audit-database">{{ t('Journal database') }}</label>
-          <select id="audit-database" name="database" :value="audit.database">
+          <select id="audit-database" name="database" v-model="input.database">
             <option v-for="item in audit.databases" :key="item.key" :value="item.key">{{ item.label }}</option>
           </select>
         </div>

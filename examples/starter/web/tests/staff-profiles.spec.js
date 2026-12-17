@@ -26,6 +26,10 @@ test('delegated staff profiles: sections, typed fields, validation, CAS edit, an
 
   const extInput = page.locator('#staff-field-extension');
   await extInput.fill('1234567890');
+  await page.keyboard.press('Escape');
+  const discard = page.getByRole('dialog', { name: 'Discard unsaved changes?' });
+  await discard.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(extInput).toHaveValue('1234567890');
 
   // 422 validation error focuses invalid field.
   const badResp = page.waitForResponse(r => r.url().endsWith('/staff/emp-1') && r.request().method() === 'PATCH');

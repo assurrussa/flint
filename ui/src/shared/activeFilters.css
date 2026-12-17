@@ -7,6 +7,8 @@
   border-block-end: 1px solid var(--flint-border);
 }
 .flint-active-filters { display: flex; flex-wrap: wrap; gap: .4rem; min-width: 0; }
+/* Let the reset action use the space left beside the final chip. */
+.flint-filter-strip:has(.flint-filter-reset) .flint-active-filters { display: contents; }
 .flint-filter-reset {
   margin-inline-start: auto;
   border: 0;

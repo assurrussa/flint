@@ -202,6 +202,8 @@ export function createListExport() {
 }
 
 export interface ExportControlsProps {
+  /** Keep the return target visible if a dialog or selection outlives a resize. */
+  revealTools: () => void
   list: ListProps
   exporter: ReturnType<typeof createListExport>
   state: ExportState

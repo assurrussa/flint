@@ -27,7 +27,7 @@ test('styles dashboard actions and separates the wrapped return link', async ({ 
     }
     await expect(arrange).not.toHaveClass(/flint-button-secondary/);
     await expect(appearance).toHaveClass(/flint-button-secondary/);
-    await page.screenshot({ path: info.outputPath('dashboard.png'), fullPage: true });
+    await page.screenshot({ path: info.outputPath('dashboard.png'), fullPage: true, animations: 'disabled' });
     await arrange.focus();
     await arrange.press('Enter');
     await expect(page.locator('.flint-widget-editor')).toHaveAttribute('open', '');

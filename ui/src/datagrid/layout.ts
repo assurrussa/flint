@@ -1,4 +1,4 @@
-import type { GridColumn, GridColumnState, GridLayout, GridPin, GridSort } from './contract.ts'
+import type { GridColumn, GridColumnState, GridLayout, GridNarrowMode, GridPin, GridSort } from './contract.ts'
 
 export const minWidth = 64
 export const maxWidth = 960
@@ -86,8 +86,26 @@ export function gridSummary(headers: ReturnType<typeof gridHeaders>, fields?: re
   return { primary, details: [...available.values()], sorts, selected }
 }
 
-export function observeNarrow(container: HTMLElement, changed: (narrow: boolean) => void) {
-  const measure = () => changed(container.clientWidth < 640)
+export interface GridViewport {
+  narrow: boolean
+  editing?: GridNarrowMode
+}
+
+// A cell renderer can mark a mounted editor with data-grid-editing. Preserve
+// the actual DOM tree until the last editor closes, even if the device rotates
+// or a pending preference save rolls back while a cell still owns its draft.
+export function observeNarrow(container: HTMLElement, changed: (viewport: GridViewport) => void) {
+  let previous: GridViewport | undefined
+  function measure() {
+    const editor = container.querySelector('[data-grid-editing]')
+    const editing = editor ? editor.closest('.datagrid-summary') ? 'summary' : 'table' : undefined
+    const narrow = container.clientWidth < 640
+    if (previous && previous.narrow === narrow && previous.editing === editing) return
+    previous = { narrow, editing }
+    changed(previous)
+  }
+  const editors = new MutationObserver(measure)
+  editors.observe(container, { childList: true, subtree: true, attributeFilter: ['data-grid-editing'] })
   measure()
   // Changing the mode may also change the observed container's height.
   let frame = 0
@@ -99,6 +117,7 @@ export function observeNarrow(container: HTMLElement, changed: (narrow: boolean)
   return () => {
     cancelAnimationFrame(frame)
     observer.disconnect()
+    editors.disconnect()
   }
 }
 

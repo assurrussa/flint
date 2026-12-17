@@ -6,6 +6,8 @@ client, then install only the panel features you need.
 
 ## Getting started
 
+- [Adopt the compact panel](ux-upgrade.md) covers summary fields, personal preferences, SDK components and the migration checklist.
+- [Interface checks](ux-review.md) explains the layout fixtures and browser scenarios.
 - [Upgrade a host from #177](upgrade-from-177.md) lists framework renames, behavior changes and SDK rebuild steps.
 - [Build and verify a panel extension](extensions.md) covers a generated field, a work page and an optional review module.
 - [Share a Catalog package between applications](catalog-package.md) shows existing models, host policies, two clients and independent section forms.

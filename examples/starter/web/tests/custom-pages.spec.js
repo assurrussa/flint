@@ -50,6 +50,8 @@ if (process.env.FLINT_TEST_CUSTOM_PAGES === '1') {
     await expect(bars.first()).toHaveAccessibleName('14 days ago · 42 visits');
     await expect(bars.first()).toBeChecked();
     await page.setViewportSize({ width: 320, height: 740 });
+    const reloadSize = await reload.boundingBox();
+    expect(Math.min(reloadSize.width, reloadSize.height)).toBeGreaterThanOrEqual(44);
     await bars.last().check();
     await expect(page.locator('.report-day')).toHaveText('Yesterday · 90 visits');
     expect(await bars.evaluateAll(items => items.every(item => item.offsetWidth >= 44))).toBe(true);

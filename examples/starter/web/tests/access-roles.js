@@ -1,3 +1,4 @@
+import { openLanguageMenu } from './settings-navigation.js';
 import { expect } from '@playwright/test';
 
 // The independent starter registers only access.manage and appearance.update. Exercise the
@@ -233,11 +234,11 @@ export async function checkAccessRoles(page, info) {
   await refresh.click();
   await expect(refresh).toBeEnabled();
   await expect(global).toBeVisible();
-  await page.locator('.flint-locale summary').click();
+  await openLanguageMenu(page);
   await page.getByRole('button', { name: 'Русский', exact: true }).click();
   await expect(page.getByRole('link', { name: 'Показать все назначения' })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  await page.locator('.flint-locale summary').click();
+  await openLanguageMenu(page);
   await page.getByRole('button', { name: 'English', exact: true }).click();
   await assignments.getByRole('link', { name: 'Show all assignments' }).click();
   await expect(page).toHaveURL(/\/admin\/access#tab-assignments$/);

@@ -6,7 +6,7 @@ import '../shared/listExport.css'
 import { Icon } from './Icon.tsx'
 import { useLocale } from './locale.ts'
 
-export function ExportControls({ list, exporter, state, columns, layout, busy }: ExportControlsProps) {
+export function ExportControls({ list, exporter, state, columns, layout, busy, revealTools }: ExportControlsProps) {
   const { t } = useLocale()
   const id = useId()
   const trigger = useRef<HTMLButtonElement>(null)
@@ -27,6 +27,7 @@ export function ExportControls({ list, exporter, state, columns, layout, busy }:
   const chosen = draft.filter(item => item.checked).map(item => item.key)
   const labels = new Map(columns.map(column => [column.key, column.label]))
   function configure() {
+    revealTools()
     menu.current?.hidePopover()
     setDraft(exportDraft(keys, fields))
     dialog.current?.showModal()
@@ -37,6 +38,7 @@ export function ExportControls({ list, exporter, state, columns, layout, busy }:
     if (!ids) trigger.current?.click()
   }
   function switchMode() {
+    revealTools()
     if (ids) exporter.exit()
     else exporter.start()
     requestAnimationFrame(() => trigger.current?.focus())

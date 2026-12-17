@@ -26,7 +26,7 @@ export function InlineEdit(props: InlineProps & { children: ReactNode }) {
   }
   const input = { value: draft.value, autoFocus: true, disabled: busy || blocked, required: !!field.required,
     'aria-label': label, 'aria-invalid': !!error }
-  return <form className="flint-inline-editor" onKeyDown={e => {
+  return <form className="flint-inline-editor" data-grid-editing="" onKeyDown={e => {
     if (e.key === 'Escape' && !busy) { e.preventDefault(); close() }
   }} onSubmit={async event => {
     event.preventDefault()

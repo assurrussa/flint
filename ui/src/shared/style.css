@@ -299,7 +299,12 @@ button, input, textarea, select { font: inherit; }
   position: absolute;
   z-index: 2;
 }
-.flint-account-menu { min-inline-size: min(14rem, calc(100vw - 2 * var(--flint-page-gutter))); }
+.flint-account-menu {
+  min-inline-size: min(14rem, calc(100vw - 2 * var(--flint-page-gutter)));
+  max-block-size: calc(100dvh - var(--flint-header-height) - 1rem);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
 .flint-account-menu-name { display: none; }
 .flint-header-menu :where(a, button) {
   align-items: center;
@@ -419,6 +424,7 @@ button, input, textarea, select { font: inherit; }
 .flint-panel { background: var(--flint-surface); border: 1px solid var(--flint-border); border-radius: var(--flint-panel-radius); min-width: 0; }
 .flint-section { padding: var(--flint-panel-padding); }
 .flint-section h2 { font-size: 1.1rem; font-weight: 650; line-height: 1.4; margin: 0 0 var(--flint-space-3); }
+.flint-section > p > code { overflow-wrap: anywhere; }
 .flint-section > :first-child { margin-top: 0; }
 .flint-section > :last-child { margin-bottom: 0; }
 .flint-dashboard-list {
@@ -961,6 +967,11 @@ button, input, textarea, select { font: inherit; }
 .flint-profile-cards .flint-section { min-width: 0; }
 .flint-profile-cards h2, .flint-brand-editor h3 { font-size: 1.13rem; margin: 0 0 1rem; }
 .flint-profile dl { grid-template-columns: auto minmax(0, 1fr); }
+@container flint-main (max-width: 28rem) {
+  .flint-profile dl { grid-template-columns: minmax(0, 1fr); gap: .25rem; }
+  .flint-profile .flint-profile-avatar { height: 3rem; width: 3rem; font-size: 1rem; }
+  .flint-profile .flint-profile-identity { flex-basis: 10rem; }
+}
 .flint-profile-edit { border-top: 1px solid var(--flint-border); margin-top: 1rem; padding-top: .85rem; }
 .flint-profile-edit summary { cursor: pointer; color: var(--flint-link); font-weight: 650; }
 .flint-account-form { display: grid; gap: var(--flint-form-gap); margin-top: .85rem; }
@@ -988,7 +999,13 @@ button, input, textarea, select { font: inherit; }
   background: var(--flint-surface);
   border-inline-start: 1px solid var(--flint-border);
 }
-.flint-monitor .flint-table-wrap { scroll-padding-inline-end: 8rem; }
+.flint-monitor th[data-actions] { background: var(--flint-surface-muted); }
+.flint-monitor [data-actions] .flint-button { white-space: nowrap; }
+.flint-monitor .flint-table-wrap { scroll-padding-inline-end: 9rem; }
+@media (pointer: coarse), (max-width: 480px) {
+  .flint-monitor [data-actions] :is(a, button) { min-block-size: 44px; }
+  .flint-monitor [data-actions] a { display: inline-flex; align-items: center; }
+}
 .flint-monitor .flint-table td time { white-space: normal; display: inline-block; min-inline-size: 10rem; }
 .flint-monitor time { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .flint-monitor-note { display: block; color: var(--flint-muted); }

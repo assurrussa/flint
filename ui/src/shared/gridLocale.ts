@@ -3,6 +3,7 @@ export const gridRussian = {
   'Table': 'Таблица',
   'Summary': 'Сводка',
   'Show details': 'Подробнее',
+  'Save or cancel cell edits before changing views.': 'Чтобы сменить вид, сохраните или отмените правки в ячейках.',
   'Record layout': 'Отображение записей',
   'Sort records': 'Сортировка записей',
   'Ascending': 'По возрастанию',

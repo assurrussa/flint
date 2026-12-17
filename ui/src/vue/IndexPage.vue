@@ -229,7 +229,7 @@ function submitSearch(event: Event) {
 }
 
 function resetFilters() {
-  if (!state.value.busy) {
+  if (!state.value.busy && !navigating.value && !layoutState.value.busy) {
     const filters = appliedSearchFilters(props)
     router.get(pageURL({ ...props, filters }, gridQueryHint(layoutState.value)), {}, {
       onBeforeUpdate: afterListReset(props.resource, 'filters'),
@@ -277,7 +277,10 @@ function actionLabel(kind: RowAction) {
 <template>
   <Shell v-bind="props" :title="title" :active="resource.url">
     <header class="flint-heading">
-      <h1 tabindex="-1" data-flint-list-heading>{{ title }}</h1>
+      <div class="flint-list-title">
+        <h1 tabindex="-1" data-flint-list-heading>{{ title }}</h1>
+        <span v-if="total >= 0" class="flint-list-total" :title="recordCount(locale.language, total)">{{ total.toLocaleString(locale.language) }}</span>
+      </div>
       <div v-if="props.slots?.['resource.header.actions']?.length" class="flint-heading-actions">
         <ShellSlots :entries="props.slots?.['resource.header.actions']" :props="{ ...props, resource }" />
         <a v-if="titleAction?.url" class="flint-button" :href="titleAction.url">
@@ -336,10 +339,10 @@ function actionLabel(kind: RowAction) {
           <Icon name="pencil" /><span class="flint-tool-text">{{ t('Batch edit') }}</span>
         </button>
         <button v-if="importPreviewUrl && importFormats?.length" type="button" class="flint-button flint-button-secondary"
-                aria-haspopup="dialog" data-list-extra="" :disabled="exportBusy" @click="importTrigger = $event.currentTarget as HTMLButtonElement">
+                aria-haspopup="dialog" data-list-extra="" :disabled="exportBusy" @click="moreTools = true; importTrigger = $event.currentTarget as HTMLButtonElement">
           <Icon name="upload" />{{ t('Import') }}
         </button>
-        <ExportControls v-if="exportKey" :key="exportKey" :list="props" :exporter="exporter"
+        <ExportControls v-if="exportKey" :key="exportKey" :list="props" :exporter="exporter" :reveal-tools="() => { moreTools = true }"
           :state="exportState" :busy="exportBusy" :columns="gridColumns" :layout="layoutState.layout" />
       </div>
       <div v-if="filterCount" class="flint-filter-strip">
@@ -353,7 +356,7 @@ function actionLabel(kind: RowAction) {
           </button>
         </div>
         <button v-if="!filtersOpen" class="flint-filter-reset" type="button"
-          @keydown="preventRepeatedEnter" :disabled="state.busy || navigating || layoutState.busy"
+          @keydown="preventRepeatedEnter" :aria-disabled="state.busy || navigating || layoutState.busy"
           @click="resetFilters">{{ t('Reset filters') }}</button>
       </div>
       <div v-if="!batchSelection && !exportState.ids && selected.length" class="flint-list-bulk" role="group" :aria-label="t('Selected records')">

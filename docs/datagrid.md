@@ -4,6 +4,8 @@ A grid can be used on a custom page or as the list of a Flint resource. Both
 paths render the same table. A host using the grid alone does not register
 CRUD, a panel session, or a default data endpoint.
 
+See [optional summaries](ux-upgrade.md#an-optional-summary-for-orders) for the narrow layout, visible field rules, Workspace persistence and standalone SDK examples.
+
 ## The three boundaries
 
 - `datagrid` is a Go package with a request, a paged source and row action

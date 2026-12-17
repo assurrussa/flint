@@ -17,6 +17,9 @@ const imports = process.env.FLINT_TEST_IMPORTS === '1';
 const operations = process.env.FLINT_TEST_OPERATIONS === '1';
 const mcp = process.env.FLINT_TEST_MCP === '1';
 const remote = process.env.FLINT_TEST_MCP_REMOTE === '1';
+// The remote-client screens are tested against local fixtures only. Prevent
+// both Chromium and the Starter from contacting the example OAuth endpoints.
+const localOnly = { server: 'http://127.0.0.1:9', bypass: '127.0.0.1,localhost' };
 const remoteProposals = remote && process.env.FLINT_TEST_MCP_REMOTE_PROPOSALS === '1';
 const proposals = mcp && process.env.FLINT_TEST_MCP_PROPOSALS === '1';
 const adminDirectory = mcp || remote || operations || actions || imports || orders || !!sections || !!actionForms || !!batchEdit || staffProfiles || treePicker || gallery || relations || process.env.FLINT_TEST_ADMIN_DIRECTORY === '1';
@@ -110,7 +113,7 @@ export default defineConfig({
   workers: 1,
   projects: targets.map(({name, port}) => ({
     name,
-    use: {baseURL: `http://${host}:${port}`},
+    use: {baseURL: `http://${host}:${port}`, ...(remote && { proxy: localOnly })},
   })),
   webServer: targets.map(({port, client, directory, sqlFixture}) => ({
     command: './web/test-server.sh',
@@ -135,6 +138,7 @@ export default defineConfig({
       FLINT_MCP_REMOTE: String(remote),
       FLINT_MCP_REMOTE_PROPOSALS: String(remoteProposals),
       ...(remote && {
+        HTTP_PROXY: localOnly.server, HTTPS_PROXY: localOnly.server, NO_PROXY: localOnly.bypass,
         FLINT_MCP_REMOTE_URL: 'https://panel.example.test/mcp',
         FLINT_MCP_REMOTE_ISSUER: 'https://auth.example.test',
         FLINT_MCP_REMOTE_CLIENT_ID: 'inventory',

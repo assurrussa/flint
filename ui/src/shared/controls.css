@@ -334,8 +334,8 @@
   padding: .4rem .25rem;
   white-space: nowrap;
 }
-@media (pointer: coarse) {
-  .flint-icon-button, .flint-form-tabs button, .flint-access-tabs button {
+@media (pointer: coarse), (max-width: 480px) {
+  .flint-tooltip > .flint-icon-button, .flint-icon-button, .flint-form-tabs button, .flint-access-tabs button {
     min-inline-size: 44px;
     min-block-size: 44px;
   }
