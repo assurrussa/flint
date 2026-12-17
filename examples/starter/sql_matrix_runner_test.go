@@ -223,18 +223,21 @@ test -z "${FLINT_TEST_ACTION_FORMS:-}"
 test -z "${FLINT_TEST_BATCH_EDIT:-}"
 test "$FLINT_TEST_SECTIONS" = sqlite
 cat >"$PLAYWRIGHT_JSON_OUTPUT_NAME" <<EOF
-{"suites":[{"specs":[{"file":"$TEST_SPEC.spec.js","tests":[{"projectName":"react","status":"expected"}]}]}]}
+{"suites":[{"specs":[
+  {"file":"sections.spec.js","tests":[{"projectName":"react","status":"expected"}]},
+  {"file":"$TEST_SPEC.spec.js","tests":[{"projectName":"react","status":"expected"}]}
+]}]}
 EOF
 `
 	if err := os.WriteFile(npm, []byte(browser), 0o700); err != nil { // #nosec G306 -- owner-only test executable.
 		t.Fatal(err)
 	}
-	for _, spec := range []string{"sections", "action-forms"} {
+	for _, spec := range []string{"slug", "sections", "action-forms"} {
 		out, err := runSQLMatrix(t, map[string]string{
 			"NPM": npm, "TEST_SPEC": spec, "FLINT_TEST_BROWSER_ASSETS_READY": "1", "FLINT_TEST_STARTER_BIN": "unused",
 			"FLINT_TEST_ACTION_FORMS": "sqlite", "FLINT_TEST_BATCH_EDIT": "mysql",
 		}, "--engines", "sqlite", "--clients", "react", "sections")
-		if (err == nil) != (spec == "sections") {
+		if (err == nil) != (spec == "slug") {
 			t.Fatalf("report for %s returned %v:\n%s", spec, err, out)
 		}
 	}
