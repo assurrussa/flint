@@ -108,10 +108,10 @@ func (p *listProfile) resource(mode string) flint.Registration {
 			if row == nil {
 				return nil
 			}
-			switch operation {
-			case resource.Update:
+			if operation == resource.Update {
 				p.updates[row.ID].Add(1)
-			case resource.Delete:
+			}
+			if operation == resource.Delete {
 				p.deletes[row.ID].Add(1)
 			}
 			if mode != "plain" {
@@ -180,7 +180,8 @@ func TestListPolicyProfile(t *testing.T) {
 			exec("INSERT INTO profile_directory VALUES ('42')")
 			exec("CREATE TABLE profile_owners (id INTEGER PRIMARY KEY, name TEXT, team TEXT)")
 			exec("INSERT INTO profile_owners VALUES (1,'Alice','A'),(2,'Bob','A')")
-			exec("CREATE TABLE profile_tasks (id INTEGER PRIMARY KEY, owner_id INTEGER, revision INTEGER, team TEXT, name TEXT, active BOOLEAN)")
+			exec(`CREATE TABLE profile_tasks (id INTEGER PRIMARY KEY, owner_id INTEGER,
+				revision INTEGER, team TEXT, name TEXT, active BOOLEAN)`)
 			// One row outside the granted team and one outside the host scope.
 			exec("INSERT INTO profile_tasks VALUES (101,1,1,'B','Other team',1),(102,1,1,'A','Inactive',0)")
 			for i := 1; i <= 100; i++ {

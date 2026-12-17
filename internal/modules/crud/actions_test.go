@@ -200,7 +200,9 @@ func articlePanelClient(t *testing.T, access *flint.AccessConfig, modules ...fli
 	return articlePanelAs(t, articleEditor, access, modules...)
 }
 
-func articlePanelAs(t *testing.T, viewer func() flint.Principal, access *flint.AccessConfig, modules ...flint.Module) *laraveltest.Client {
+func articlePanelAs(
+	t *testing.T, viewer func() flint.Principal, access *flint.AccessConfig, modules ...flint.Module,
+) *laraveltest.Client {
 	t.Helper()
 	all := make([]flint.Module, 0, len(modules)+1)
 	if access != nil {
