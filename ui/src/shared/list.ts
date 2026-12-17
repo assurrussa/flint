@@ -10,6 +10,7 @@ import {
   actionCatalog, actionError, actionPayload, changeActionValue, confirmWithHost, invalidActionDraft, newActionDraft,
   recordActionControls, reviewActionDraft, type ActionControl, type ActionDraft, type ActionValidation,
 } from './recordActions.ts'
+import { batchCounts } from './gridControls.ts'
 import { viewedRecord } from './recordDetail.ts'
 import { rejectionNotice, requestJSON } from './request.ts'
 import { formatDateTimeDisplay, formatRange, formatRangeChip, isRangeFilterKind, localInputToRFC3339 } from './temporal.ts'
@@ -477,6 +478,7 @@ export function createListActions(router: ListRouter) {
     try {
       const confirmed = await confirmAction({
         title: translate(language, 'Move selected records to trash?'),
+        message: batchCounts(records.length, rows.length),
         confirmLabel: translate(language, 'Move to trash'),
         cancelLabel: translate(language, 'Cancel'),
         danger: true,

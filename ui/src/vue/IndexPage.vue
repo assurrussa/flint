@@ -89,7 +89,8 @@ watch(() => JSON.stringify(props.filters), () => {
     .map(({ key }) => [key, parseRange(props.filters?.[key])]))
 }, { immediate: true })
 const importTrigger = ref<HTMLButtonElement>()
-const batchOpen = ref(false)
+// Retain the original selection across refreshes, including missing rows.
+const batchSelection = shallowRef<string[]>()
 function closeImport(refresh: boolean) {
   importTrigger.value = undefined
   if (refresh) void actions.refresh(props, false)
@@ -97,7 +98,7 @@ function closeImport(refresh: boolean) {
 onScopeDispose(watchListNavigation(router, pending => {
   if (pending) {
     importTrigger.value = undefined
-    batchOpen.value = false
+    batchSelection.value = undefined
     exporter.cancel()
   }
   navigating.value = pending
@@ -193,17 +194,17 @@ function changeCheck(event: Event, id?: string) {
 }
 function trashSelected(event: MouseEvent) {
   const trigger = event.currentTarget instanceof HTMLElement ? event.currentTarget : undefined
-  void actions.confirmTrashSelected(props, selectedForTrash.value, trigger)
+  void actions.confirmTrashSelected(props, selected.value, trigger)
 }
 function restoreSelected(event: MouseEvent) {
   const rows = selectedForRestore.value
-  void confirmBatch(event.currentTarget, t('Restore'), rows.length, () => void actions.restoreSelected(props, rows))
+  void confirmBatch(event.currentTarget, t('Restore'), rows.length, selected.value.length, () => void actions.restoreSelected(props, rows))
 }
 
 function updateSelected(event: MouseEvent, action: BulkUpdateAction) {
   const rows = selectedForUpdate.value
   void confirmBatch(event.currentTarget, localized(locale.value.language, action.label, action.labels),
-    rows.length, () => void actions.updateSelected(props, action, rows))
+    rows.length, selected.value.length, () => void actions.updateSelected(props, action, rows))
 }
 
 function filter(event: Event) {
@@ -317,7 +318,7 @@ function actionLabel(kind: RowAction) {
         </button>
         <GridControls v-if="columns.length" :grid="grid" :state="layoutState" :columns="gridColumns" :busy="state.busy" />
         <button class="flint-button flint-button-secondary flint-list-tool" type="button" :disabled="state.busy"
-                :aria-label="t('Refresh')" :title="t('Refresh')" @click="actions.refresh(props)">
+                :aria-label="t('Refresh')" :title="t('Refresh')" @click="actions.refresh(props, !batchSelection)">
           <Icon name="refresh" /><span>{{ t('Refresh') }}</span>
         </button>
         <button type="button" class="flint-button flint-button-secondary flint-list-more" :aria-expanded="moreTools"
@@ -325,12 +326,12 @@ function actionLabel(kind: RowAction) {
           <Icon name="more" />
         </button>
         <button
-          v-if="batchEdit && !batchOpen"
+          v-if="batchEdit && !batchSelection"
           class="flint-button flint-button-secondary"
           type="button"
           :disabled="state.busy || navigating"
           data-batch-toggle="" :aria-label="t('Batch edit')" :title="t('Batch edit')"
-          @click="batchOpen = true"
+          @click="batchSelection = selected.map(row => row.id)"
         >
           <Icon name="pencil" /><span class="flint-tool-text">{{ t('Batch edit') }}</span>
         </button>
@@ -355,25 +356,27 @@ function actionLabel(kind: RowAction) {
           @keydown="preventRepeatedEnter" :disabled="state.busy || navigating || layoutState.busy"
           @click="resetFilters">{{ t('Reset filters') }}</button>
       </div>
-      <div v-if="!exportState.ids && selected.length" class="flint-list-bulk" role="group" :aria-label="t('Selected records')">
+      <div v-if="!batchSelection && !exportState.ids && selected.length" class="flint-list-bulk" role="group" :aria-label="t('Selected records')">
         <strong aria-live="polite">{{ t('Selected: {count}', { count: selected.length }) }}</strong>
-        <button v-if="bulkTrashUrl && selectedForTrash.length" class="flint-button flint-button-secondary" type="button" :disabled="blocked" @click="trashSelected">
-          {{ t('Move selected to trash ({count})', { count: selectedForTrash.length }) }}
-        </button>
-        <button v-if="bulkRestoreUrl && selectedForRestore.length" class="flint-button flint-button-secondary" type="button" :disabled="blocked" @click="restoreSelected">
-          {{ t('Restore selected ({count})', { count: selectedForRestore.length }) }}
-        </button>
-        <template v-if="selectedForUpdate.length">
-          <button v-for="action in bulkUpdates" :key="action.url" class="flint-button flint-button-secondary" type="button"
-            :disabled="blocked" @click="updateSelected($event, action)">
-            {{ localized(locale.language, action.label, action.labels) }} ({{ selectedForUpdate.length }})
+        <div class="flint-bulk-actions">
+          <button v-if="bulkTrashUrl && selectedForTrash.length" class="flint-button flint-button-secondary" type="button" :disabled="blocked" @click="trashSelected">
+            {{ t('Move selected to trash ({count})', { count: selectedForTrash.length }) }}
           </button>
-        </template>
-        <ActionButtons :controls="recordActionControls(catalog, selected, locale.language)" :blocked="blocked" @start="startAction" />
-        <button v-if="batchEdit" class="flint-button flint-button-secondary" type="button" :disabled="blocked"
-          data-batch-open-selected="" @click="batchOpen = true">
-          <Icon name="pencil" />{{ t('Batch edit') }} ({{ selected.length }})
-        </button>
+          <button v-if="bulkRestoreUrl && selectedForRestore.length" class="flint-button flint-button-secondary" type="button" :disabled="blocked" @click="restoreSelected">
+            {{ t('Restore selected ({count})', { count: selectedForRestore.length }) }}
+          </button>
+          <template v-if="selectedForUpdate.length">
+            <button v-for="action in bulkUpdates" :key="action.url" class="flint-button flint-button-secondary" type="button"
+              :disabled="blocked" @click="updateSelected($event, action)">
+              {{ localized(locale.language, action.label, action.labels) }} ({{ selectedForUpdate.length }})
+            </button>
+          </template>
+          <ActionButtons :controls="recordActionControls(catalog, selected, locale.language)" :blocked="blocked" @start="startAction" />
+          <button v-if="batchEdit" class="flint-button flint-button-secondary" type="button" :disabled="blocked"
+            data-batch-open-selected="" @click="batchSelection = selected.map(row => row.id)">
+            <Icon name="pencil" />{{ t('Batch edit') }} ({{ selected.length }})
+          </button>
+        </div>
         <button class="flint-button flint-button-secondary" type="button" :disabled="state.busy"
           @click="selection = new Set()">{{ t('Clear selection') }}</button>
       </div>
@@ -445,13 +448,13 @@ function actionLabel(kind: RowAction) {
         </div>
       </section>
       <BatchEditor
-        v-if="batchOpen"
+        v-if="batchSelection"
         :edit="batchEdit"
         :rows="result.rows"
-        :selected-ids="selected.map(row => row.id)"
+        :selected-ids="batchSelection"
         :row-label="row => recordTitle(resource, row as ListRecord) || batchEditRowLabel(row)"
-        :on-refresh="() => { void actions.refresh(props, false) }"
-        :on-close="() => { batchOpen = false }"
+        :on-refresh="() => actions.refresh(props, false)"
+        :on-close="() => { batchSelection = undefined }"
       />
       <template v-else>
       <div v-if="result.empty.icon" class="flint-list-empty-icon"><Icon :name="result.empty.icon" /></div>
@@ -465,13 +468,13 @@ function actionLabel(kind: RowAction) {
         :sort="sort" :on-sort="changeSort"
         :rows="result.rows" :busy="state.busy || navigating" :empty-label="result.empty.label" :actions-label="t('Actions')">
         <template v-if="checks.page.size" #leadingHeader>
-          <input class="flint-list-select" type="checkbox" :aria-label="t(gridScroll ? 'Select all loaded records' : 'Select all on this page')"
+          <label class="flint-list-pick"><input class="flint-list-select" type="checkbox" :aria-label="t(gridScroll ? 'Select all loaded records' : 'Select all on this page')"
             :disabled="exportState.ids ? exportBusy : blocked" :checked="checks.all" :indeterminate.prop="checks.some"
-            @change="changeCheck($event)">
+            @change="changeCheck($event)"></label>
         </template>
         <template v-if="checks.page.size" #leadingCell="{ row }">
-          <input v-if="checks.page.has(row.id)" class="flint-list-select" type="checkbox" :aria-label="t('Select record {id}', { id: row.id })"
-            :disabled="exportState.ids ? exportBusy : blocked" :checked="checks.checked.has(row.id)" @change="changeCheck($event, row.id)">
+          <label v-if="checks.page.has(row.id)" class="flint-list-pick"><input class="flint-list-select" type="checkbox" :aria-label="t('Select record {id}', { id: row.id })"
+            :disabled="exportState.ids ? exportBusy : blocked" :checked="checks.checked.has(row.id)" @change="changeCheck($event, row.id)"></label>
         </template>
         <template #cell="{ row, column }">
           <GridImage v-if="column.image" :value="typeof row.values[column.key] === 'string' ? row.values[column.key] as string : null" :display="column.image" :alt="column.label" :preview="previewImage(column.label)" />

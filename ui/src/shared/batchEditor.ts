@@ -62,6 +62,7 @@ export interface BatchEditorState {
   dirtyCellCount: number
   hasDraft: boolean
   unavailable?: boolean
+  checking?: boolean
   frozen: boolean
 }
 
@@ -83,6 +84,7 @@ export interface BatchEditorController {
   applyPreview: () => Promise<boolean>
   resolveConflictRow: (rowId: string, action: 'keep' | 'accept') => void
   reloadAfterUnknown: () => Promise<void>
+  checkAgain: () => Promise<void>
   dispose: () => void
 }
 
@@ -162,7 +164,8 @@ export function batchFillScope(
     if (row.group) groups.add(row.group)
     if ((!group || row.group === group) && (!selection.size || selection.has(row.id))) targets.push(row.id)
   }
-  return { groups: [...groups], targets }
+  const candidates = selection.size || rows.filter(row => !group || row.group === group).length
+  return { groups: [...groups], targets, skipped: Math.max(0, candidates - targets.length) }
 }
 
 export function batchEditRowLabel(row: BatchEditRowMeta): string {
@@ -217,6 +220,7 @@ export function createBatchEditor(
   let cellCodes: Record<string, Record<string, string>> = {}
   let conflicts: BatchEditConflict[] = []
   let unavailable = false
+  let checking = false
   let uncertainSubmission: BatchEditDescriptor | undefined
   let refreshEpoch = 0
 
@@ -244,6 +248,7 @@ export function createBatchEditor(
       dirtyCellCount,
       hasDraft: dirtyRowIds.length > 0,
       unavailable,
+      checking,
       frozen: preview !== null || write.busy || write.phase === 'unknown',
     }
   }
@@ -676,6 +681,18 @@ export function createBatchEditor(
     emit()
   }
 
+  async function checkAgain() {
+    if (checking || snapshot.frozen || !options.onRefresh) return
+    checking = true
+    emit()
+    try {
+      await runRefresh('manual')
+    } finally {
+      checking = false
+      emit()
+    }
+  }
+
   async function reloadAfterUnknown() {
     if (engine.getState().phase === 'unknown') await runRefresh('unknown')
   }
@@ -707,6 +724,7 @@ export function createBatchEditor(
     applyPreview,
     resolveConflictRow,
     reloadAfterUnknown,
+    checkAgain,
     dispose,
   }
 }
