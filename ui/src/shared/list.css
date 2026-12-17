@@ -16,8 +16,65 @@
   gap: .5rem;
   padding: .65rem .75rem;
 }
-.flint-list-search { align-items: center; display: flex; flex: 1 1 16rem; flex-wrap: wrap; gap: .35rem; min-inline-size: 0; }
-.flint-list-search input { flex: 1 1 10rem; min-inline-size: 0; }
+.flint-list-search {
+  align-items: center;
+  display: grid;
+  flex: 1 1 15rem;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: .35rem;
+  min-inline-size: 0;
+}
+.flint-list-search > input[type="search"] {
+  grid-area: 1 / 1;
+  padding-inline-end: var(--flint-control-height);
+  inline-size: 100%;
+}
+.flint-list-search input::-webkit-search-cancel-button { display: none; }
+.flint-list-clear {
+  grid-area: 1 / 1;
+  justify-self: end;
+  display: grid;
+  place-items: center;
+  inline-size: var(--flint-control-height);
+  block-size: var(--flint-control-height);
+  cursor: pointer;
+  color: var(--flint-muted);
+  background: none;
+  border: 0;
+  border-radius: var(--flint-control-radius);
+}
+.flint-list-clear:hover { color: var(--flint-link); }
+.flint-list-clear svg { inline-size: 1.15rem; block-size: 1.15rem; }
+.flint-list-search input:placeholder-shown ~ .flint-list-clear:not([data-applied]),
+.flint-list-more { display: none; }
+.flint-list [aria-expanded="true"].flint-button { border-color: var(--flint-accent); color: var(--flint-link); }
+
+@container flint-main (max-width: 58rem) {
+  .flint-list-toolbar { gap: .4rem; padding: .6rem; }
+  .flint-list-toolbar:has([data-list-extra]) .flint-list-more { display: inline-flex; }
+  .flint-list-toolbar:not([data-tools-open]) [data-list-extra] { display: none; }
+  .flint-list-tool > span, [data-batch-toggle] .flint-tool-text { display: none; }
+  .flint-list-toolbar :is(.flint-list-tool, .flint-list-more, [data-batch-toggle]) {
+    min-inline-size: var(--flint-control-height);
+    padding-inline: .45rem;
+  }
+}
+@container flint-main (max-width: 40rem) {
+  .flint-list-search { flex-basis: 100%; }
+  .flint-list-toolbar .flint-grid-views { flex: 1 1 0; }
+  .flint-list-toolbar:has(.flint-grid-views) .flint-tool-text { display: none; }
+  .flint-list-toolbar :is(.flint-list-tool, .flint-list-more, [data-batch-toggle], [aria-controls="flint-list-filters"]) {
+    min-block-size: 44px;
+    min-inline-size: 44px;
+    padding-inline: .375rem;
+  }
+  .flint-list-toolbar [data-list-extra] { flex: 1 1 auto; }
+}
+@container flint-main (max-width: 21rem) {
+  .flint-list-toolbar { gap: .25rem; padding-inline: .35rem; }
+  .flint-list-toolbar .flint-tool-text { display: none; }
+  .flint-list-toolbar .flint-grid-views { padding-inline: .15rem; }
+}
 .flint-filter-count {
   background: var(--flint-surface);
   border: 1px solid var(--flint-border);

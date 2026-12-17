@@ -58,7 +58,7 @@ export function ExportControls({ list, exporter, state, columns, layout, busy }:
       <button type="button" className="flint-button flint-button-secondary" onClick={switchMode}>{t('Exit')}</button>
       {state.message && <p role={state.error ? 'alert' : 'status'} data-error={state.error || undefined}>{state.message}</p>}
     </div> : <>
-      <button ref={trigger} type="button" className="flint-button flint-button-secondary" popoverTarget={id} disabled={busy}>
+      <button ref={trigger} type="button" className="flint-button flint-button-secondary" data-list-extra="" popoverTarget={id} disabled={busy}>
         <Icon name="download" />{t('Export')}<Icon name="down" />
       </button>
       <form ref={menu} id={id} popover="auto" className="flint-list-popover flint-list-export" aria-label={t('Export')}
