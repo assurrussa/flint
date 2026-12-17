@@ -225,11 +225,11 @@ func operationFailure(err error) string {
 	case errors.Is(err, laravelmodel.ErrExportLimit):
 		return "export_limit"
 	case errors.Is(err, importing.ErrLimit):
-		return "import_limit"
+		return importing.FailureLimit
 	case errors.Is(err, importing.ErrStale):
-		return "import_stale"
+		return importing.FailureStale
 	case errors.Is(err, importing.ErrInvalid):
-		return "invalid_import"
+		return importing.FailureInvalid
 	case errors.Is(err, resource.ErrForbidden), errors.Is(err, rbac.ErrDenied), errors.Is(err, panel.ErrOperationUnavailable):
 		return "forbidden"
 	case errors.Is(err, resource.ErrInvalidQuery), errors.Is(err, ErrOperationExpired):

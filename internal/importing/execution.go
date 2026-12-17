@@ -16,6 +16,13 @@ const (
 	ExecutionClosed    = "closed"
 )
 
+// Import-specific failure codes are shared with the operations worker.
+const (
+	FailureInvalid = "invalid_import"
+	FailureLimit   = "import_limit"
+	FailureStale   = "import_stale"
+)
+
 // ErrExecutionConflict signals a stale attempt, terminal outcome or mismatch.
 // Reconcile on the original business writer before publishing any result.
 var ErrExecutionConflict = errors.New("flint: import execution no longer current")
@@ -64,7 +71,7 @@ func (e Execution) Open(ctx context.Context, attempt int, deadline time.Time) (O
 
 func allowedFailure(code string) bool {
 	switch code {
-	case "failed", "forbidden", "import_stale", "import_invalid", "import_limit":
+	case "failed", "forbidden", FailureStale, FailureInvalid, FailureLimit:
 		return true
 	}
 	return false
@@ -121,7 +128,7 @@ func (e Execution) advance(ctx context.Context, current, attempt int, deadline t
 	}
 	now := date.Now(ctx)
 	if code == "" && !now.Before(deadline) {
-		code = "import_stale"
+		code = FailureStale
 	}
 	out := Outcome{State: ExecutionOpen}
 	values := db.Values{attemptColumn: attempt}
