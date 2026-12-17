@@ -57,6 +57,8 @@ test('order sections keep the local items and reconcile two open editors', async
   await field(page, 'Billing address').fill('A'.repeat(256));
   await save(page, 'billing', 422);
   await expect(field(page, 'Billing address')).toHaveAttribute('aria-invalid', 'true');
+  await expect(field(page, 'Billing address')).toBeFocused();
+  await expect(field(page, 'Address').locator('..')).toHaveAttribute('data-required', '');
   await field(page, 'Address').fill('42 Market Street');
   const patch = await save(page, 'shipping');
   expect(patch.values).toEqual({ fulfillment: 'delivery', address: '42 Market Street' });

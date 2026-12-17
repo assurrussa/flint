@@ -6,7 +6,8 @@ import { customFieldValue } from '../shared/customField.ts'
 import type { EditorValue, Field, FieldChoice, GalleryState, PendingUpload, ReactFieldProps, RichTextImageOption, RichTextUpload } from '../shared/contracts.ts'
 import type { FileRemoval } from '../shared/editor.ts'
 import type { MediaProcessingStatus, UploadStatus } from '../shared/tusUpload.ts'
-import { currencyInputHint, entryValue } from '../shared/list.ts'
+import { currencyInputHint, display, entryValue } from '../shared/list.ts'
+import '../shared/fieldFeedback.css'
 import { localized } from '../shared/locale.ts'
 import { formatJSONDraft, parseJSONDraft, rfc3339ToLocalInput } from '../shared/temporal.ts'
 import type { ChoiceSource } from '../shared/choiceSearch.ts'
@@ -85,7 +86,8 @@ export function EditorField({ prefix, field, previewAside, choices, allowEmptySe
     })
   }, [field.kind, value])
   return (
-    <div className="flint-field" data-field-invalid={error ? '' : undefined} role={readOnlyFile ? 'group' : undefined} aria-labelledby={readOnlyFile ? `${id}-label` : undefined}>
+    <div className="flint-field" data-field-invalid={error ? '' : undefined} data-required={field.required || field.minItems ? '' : undefined}
+      role={readOnlyFile ? 'group' : undefined} aria-labelledby={readOnlyFile ? `${id}-label` : undefined}>
       {readOnlyFile ? <span className="flint-field-label" id={`${id}-label`}>{label}</span>
         : <label htmlFor={id} id={`${id}-label`}>{label}</label>}
       {field.upload ? <ResourceFileField id={id} label={label} previewAside={previewAside} config={field.upload}
@@ -144,7 +146,9 @@ export function EditorField({ prefix, field, previewAside, choices, allowEmptySe
             : <input {...attributes} type="text" value={value == null ? '' : String(value)}
                 inputMode={field.kind === 'integer' ? 'numeric' : field.kind === 'decimal' || field.kind === 'float' ? 'decimal' : undefined}
                 onChange={event => onChange(entryValue(field.kind, event.currentTarget))} />}
-      {hint && <p id={`${id}-hint`} className="flint-field-hint">{hint}</p>}
+      {hint && <p id={`${id}-hint`} className="flint-field-hint">{hint}
+        {/^-?\d+$/.test(String(value)) && <span className="flint-money-preview">{display(value, language, field.currency)}</span>}
+      </p>}
       {!field.upload && !field.gallery && !field.tree && !choices && field.nullable && !field.required && value != null && (
         <button className="flint-clear" type="button" disabled={disabled} onClick={() => onChange(null)}>
           {t('Clear value')}
