@@ -11,7 +11,7 @@ const selected = computed({
 </script>
 
 <template>
-  <select multiple :id="id" data-catalog-tags="" :disabled="disabled" v-model="selected"
+  <select multiple :id="id" :data-catalog-tags="Array.isArray(modelValue) ? 'list' : 'none'" :disabled="disabled" v-model="selected"
           :aria-required="field.required" :aria-invalid="invalid" :aria-describedby="errorId">
     <option v-for="choice in choices" :key="choice.value" :value="choice.value" :disabled="choice.disabled">
       {{ choice.label }}

@@ -25,12 +25,16 @@ const props = withDefaults(defineProps<{
   savedMessage: 'Section saved.',
 })
 
-const emit = defineEmits<{ saved: [section: SectionDescriptor, result: SectionResult] }>()
+const emit = defineEmits<{
+  saved: [section: SectionDescriptor, result: SectionResult]
+  rebased: [section: SectionDescriptor]
+}>()
 const { locale, t } = useLocale()
 const baseId = useId()
 
 const { state, setValue, save, resolveConflict } = useSectionEditor(toRef(props, 'section'), {
   stoppedMessage: props.stoppedMessage,
+  onRebased: latest => emit('rebased', latest),
   onSaved: (latest, result) => {
     if (props.savedMessage) notify({ type: 'success', message: t(props.savedMessage) })
     emit('saved', latest, result)

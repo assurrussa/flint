@@ -263,7 +263,11 @@ test('SectionForm keeps its typed controls and static choices after validation, 
     reply(200, 'v3', 'C'),
   ]
   t.mock.method(globalThis, 'fetch', async () => responses.shift()!)
-  const editor = createSectionEditorState(section)
+  const committed: unknown[] = []
+  const editor = createSectionEditorState(section, {
+    onRebased: current => committed.push(current.values.code),
+    onSaved: current => committed.push(current.values.code),
+  })
   t.after(editor.subscribe(() => {}))
   const view = () => sectionView(editor.getState(), 'ru')
   assert.deepEqual(view().automatic?.map(row => row.value), ['A', '9007199254740993', true, 'red'])
@@ -274,9 +278,11 @@ test('SectionForm keeps its typed controls and static choices after validation, 
   editor.setValue('code', 'C')
   await editor.save()
   editor.resolveConflict(true)
+  assert.deepEqual(committed, ['B'])
   assert.equal(editor.getState().section.snapshot, 'v2')
   assert.equal(view().automatic?.[0].value, 'C')
   await editor.save()
+  assert.deepEqual(committed, ['B', 'C'])
   assert.equal(editor.getState().section.snapshot, 'v3')
   assert.equal(editor.getState().section.targetKey, '5')
   assert.equal(view().automatic?.[0].field.component, 'catalog.code')
