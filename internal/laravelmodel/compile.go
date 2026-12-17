@@ -130,6 +130,7 @@ type binding struct {
 }
 
 type store[T any] struct {
+	slugs              []slugPlan
 	sections           map[string]editSection
 	reactive           *reactivePlan[T]
 	parentFields       map[string]binding
@@ -333,12 +334,17 @@ func compileModel[T any](def resource.Definition[T], options Options[T]) (*store
 	if err := validateFormFeatures(descriptor, fields); err != nil {
 		return nil, err
 	}
+	slugs, err := compileSlugs(fields, descriptor.Presentation)
+	if err != nil {
+		return nil, err
+	}
 	initial, err := compileInitialValues(fields, filters)
 	if err != nil {
 		return nil, err
 	}
 
 	return &store[T]{
+		slugs:         slugs,
 		initialValues: initial, many: many, galleries: galleries,
 		pagination: paging, descriptor: descriptor, fields: fields, relations: relations, listText: listText, listLinks: listLinks,
 		key: key, revision: revision, options: options, filters: filters, bulkUpdates: bulkUpdates, actions: actions,
@@ -495,6 +501,7 @@ func compileField(declared resource.Field, columns map[string]binding, key, revi
 		declared.Label = declared.Key
 	}
 	declared.Labels = maps.Clone(declared.Labels)
+	declared.Slug = cloneSlug(declared.Slug)
 	if declared.ToggleFilter.DefaultChecked {
 		return binding{}, errors.New("default checked state requires a scope toggle and a resource default filter")
 	}
@@ -636,6 +643,7 @@ func (s *store[T]) Definition() resource.Descriptor {
 	descriptor.Titles = maps.Clone(descriptor.Titles)
 	descriptor.Fields = slices.Clone(descriptor.Fields)
 	for i := range descriptor.Fields {
+		descriptor.Fields[i].Slug = cloneSlug(descriptor.Fields[i].Slug)
 		descriptor.Fields[i].LiveRules = slices.Clone(descriptor.Fields[i].LiveRules)
 		descriptor.Fields[i].Labels = maps.Clone(descriptor.Fields[i].Labels)
 		descriptor.Fields[i].Badges = resource.CloneBadges(descriptor.Fields[i].Badges)

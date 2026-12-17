@@ -67,7 +67,7 @@ func (o *ImportOptions[T]) lineDigest(line *importLine) [32]byte {
 	h := sha256.New()
 	_, _ = fmt.Fprintf(h, "%d:%s:%d:%s:%d:", line.Number, line.Status, len(line.id), line.id, line.revision)
 	_, _ = h.Write(line.stored[:])
-	for _, key := range o.fields {
+	for _, key := range o.planFields {
 		field := o.columns[key]
 		column := field.field.Column
 		if field.createMatch != nil {
@@ -93,7 +93,7 @@ func importDigest(lines []*importLine) [32]byte {
 func (o *ImportOptions[T]) storedDigest(row *T) [32]byte {
 	h := sha256.New()
 	v := reflect.ValueOf(row).Elem()
-	for _, key := range o.fields {
+	for _, key := range o.planFields {
 		column := o.columns[key]
 		if column.projection != nil {
 			continue

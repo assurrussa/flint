@@ -6,6 +6,56 @@ show a record in a drawer, create it in a large dialog, and group media
 in a collapsible section on the edit page. See [resource presentation](datagrid.md#resource-presentation)
 for direct links and return navigation.
 
+## Stable URL segments
+
+Use a normal text column for a slug. The example offers three existing
+fields as alternative sources. No client plug-in or separate endpoint is
+required.
+
+```go
+Fields: []flint.Field{
+    fields.Text("title", "Title", fields.Editable(), fields.Required()),
+    fields.Integer("uid", "UID", fields.Editable()),
+    fields.Text("code", "Code", fields.Editable()),
+    fields.Slug("slug", "Slug", fields.Editable(), fields.Required(),
+        fields.SlugFrom("title", "uid", "code"),
+        fields.SlugPrefix("/products/")),
+},
+```
+
+On creation Flint uses the first nonempty suggestion if the address is
+missing or an empty string. It reads the supplied, writable sources in
+order. A database-generated ID can first be used after saving. On update,
+omitting the slug preserves the published address. To change it, enter a
+new value or choose **Generate from** with the desired source. A manual
+value takes precedence over late form previews. For an optional `*string`
+field, use JSON `null` to clear it explicitly.
+
+The prefix is a local display hint. It is never stored, opened or registered
+as a route. The segment uses Laravel Go's `str.Slug(str.ASCII(value))`.
+For example, `Привет мир!` becomes `privet-mir`. Add
+`fields.SlugUnicode()` to keep `привет-мир`. An explicit noncanonical
+segment produces a field validation error, including in batch edits.
+Use `resource.SlugOptions{}.Suggest(text)` to preview the same spelling
+in application code.
+
+Use readable, direct text or integer fields as sources. A source cannot
+be a projected relationship, another slug, a custom control, a formatted
+list value or a field hidden by a visibility rule. Suggestions are part of
+the existing authorized form preview. A suggestion never reserves a URL.
+The application owns length limits, tenant scope, redirects and the unique
+index. Map a collision on that index to `resource.ValidationError` for
+the field in your write hook. Avoid reporting another unique constraint
+as a slug error. Flint never chooses a random suffix.
+
+For an import, omit the slug from `Fields` to derive it for new records
+and retain it for matched records. Include at least one writable source
+in the mapping. `Unique("slug")` checks generated values against the
+file and the scoped database. `MaxLength(255, "slug")` limits generated
+segments. The confirmation includes the resolved segment. To import
+explicit addresses instead, map the slug column and supply a canonical,
+nonempty value on every row. A generated column cannot be a match key.
+
 ## Layouts
 
 For an article with title, publication status and summary fields, an edit

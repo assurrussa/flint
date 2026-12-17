@@ -81,6 +81,7 @@ type ActionExecutable interface {
 // ReactiveResource is implemented by compiled resources with reactive forms or repeaters.
 type ReactiveResource interface {
 	HasReactiveForm() bool
+	HasFormPreview() bool
 	HasRepeaters() bool
 	ReactiveForm(ctx context.Context, id string, record resource.Record) (*resource.ReactiveForm, error)
 	PreviewForm(
