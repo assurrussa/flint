@@ -7,6 +7,59 @@
   mask-image: linear-gradient(to right, var(--datagrid-left-edge, black), black 14px,
     black calc(100% - 14px), var(--datagrid-right-edge, black));
 }
+.datagrid-mode {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: .25rem;
+  padding: .4rem .5rem;
+}
+.datagrid-mode :is(button, select) {
+  background: var(--datagrid-surface, #fff);
+  color: var(--datagrid-ink, #182131);
+  border: 1px solid var(--datagrid-border, #e1e5eb);
+  border-radius: var(--datagrid-radius, .4rem);
+  cursor: pointer;
+  font: inherit;
+  min-block-size: 44px;
+  min-inline-size: 44px;
+  max-inline-size: 100%;
+  padding: .35rem .55rem;
+}
+.datagrid-mode button[aria-pressed="true"] {
+  color: var(--datagrid-accent, #1d4ed8);
+  background: var(--datagrid-hover, #f8fafc);
+  border-color: currentColor;
+  font-weight: 600;
+}
+.datagrid-mode select { flex: 1 1 7rem; }
+.datagrid-summary {
+  list-style: none;
+  color: var(--datagrid-ink, #182131);
+  margin: 0;
+  padding: 0;
+  font-variant-numeric: tabular-nums;
+}
+.datagrid-summary li {
+  border-block-start: 1px solid var(--datagrid-border, #e1e5eb);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  padding: var(--datagrid-pad-y, .65rem) .75rem;
+  row-gap: .25rem;
+}
+.datagrid-summary li > :not(.datagrid-summary-leading) { grid-column: 2; }
+.datagrid-summary-leading { display: flex; align-items: center; justify-content: center; min-inline-size: 44px; min-block-size: 44px; }
+.datagrid-scroll > .datagrid-summary-leading { inline-size: 44px; margin-inline-start: .75rem; }
+.datagrid-summary dl, .datagrid-summary dd { margin: 0; }
+.datagrid-summary dl { display: flex; flex-wrap: wrap; gap: .5rem 1rem; overflow-wrap: anywhere; }
+.datagrid-summary dl > div { min-inline-size: 0; }
+.datagrid-summary dt { color: var(--datagrid-muted, #425166); font-size: .875em; margin-block-end: .15rem; }
+.datagrid-summary dd { font-weight: 600; }
+.datagrid-summary summary { color: var(--datagrid-accent, #1d4ed8); cursor: pointer; min-block-size: 44px; line-height: 44px; }
+.datagrid-summary li > .datagrid-summary-actions { grid-column: 1 / -1; }
+.datagrid-summary-actions > div { flex-wrap: wrap; }
+.datagrid-summary-actions .datagrid-action-list button { min-block-size: 44px; min-inline-size: 44px; }
+
 .datagrid-table {
   border-collapse: collapse;
   color: var(--datagrid-ink, #182131);

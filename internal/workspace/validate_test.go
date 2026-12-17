@@ -17,6 +17,7 @@ func TestNormalizeGrid(t *testing.T) {
 		`{"layout":{"columns":[{"key":"id","pin":"top"}]}}`,
 		`{"layout":{"columns":[{"key":"id"},{"key":"id"}]}}`,
 		`{"views":[{"id":"user:a","name":"Test","unknown":true}]}`,
+		`{"narrowMode":"compact"}`,
 		`null`,
 	} {
 		if _, ok := workspace.Normalize("grid:products", workspace.Entry{Revision: "0", Value: json.RawMessage(value)}); ok {
@@ -30,6 +31,8 @@ func TestNormalizeWorkspaceSections(t *testing.T) {
 		{workspace.DisplayKey, `{"Density":"compact","textSize":null}`, `{"density":"compact"}`},
 		{workspace.NavigationKey, `{"favoriteids":["products"],"Recent":[]}`, `{"favoriteIDs":["products"],"recent":[]}`},
 		{workspace.DashboardKey, `{"Order":["a"],"hidden":[]}`, `{"order":["a"],"hidden":[]}`},
+		{"grid:products", `{"narrowMode":"summary"}`, `{"narrowMode":"summary"}`},
+		{"grid:products", `{"narrowMode":"table"}`, `{"narrowMode":"table"}`},
 		{"grid:products", `{"Views":[{"ID":"user:a","Name":"One","sort":null}]}`, `{"views":[{"id":"user:a","name":"One"}]}`},
 	} {
 		got, ok := workspace.Normalize(tc.key, workspace.Entry{Revision: "2", Value: json.RawMessage(tc.input)})

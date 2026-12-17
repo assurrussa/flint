@@ -1,4 +1,4 @@
-import type { GridLayout, GridPagerData, GridSort } from '../datagrid/contract.ts'
+import type { GridLayout, GridNarrowMode, GridPagerData, GridSort } from '../datagrid/contract.ts'
 import { normalizeGridLayout, visibleGridColumns } from '../datagrid/layout.ts'
 import type { GridView, ListProps, ShellProps } from './contracts.ts'
 import { pageURL, resourceFilters, selectedPageSize } from './list.ts'
@@ -6,6 +6,7 @@ import { localized, translate } from './locale.ts'
 import { readWorkspace, saveWorkspace, workspaceRevision } from './workspace.ts'
 
 export interface GridPreferences {
+  narrowMode?: GridNarrowMode
   layout?: GridLayout
   views?: GridView[]
   active?: string
@@ -27,6 +28,7 @@ export function saveGridWorkspace(props: ShellProps, key: string, value: GridPre
 }
 
 export interface GridViewsState {
+  narrowMode: GridNarrowMode
   layout: GridLayout
   views: { id: string, name: string, personal: boolean }[]
   active: string
@@ -151,7 +153,7 @@ export function createGridViews(initial: ListProps, navigate: (url: string) => v
     }))
     const modified = !!active && (gridViewURL(props, active) !== pageURL(props) ||
       JSON.stringify(layout) !== JSON.stringify(normalizeGridLayout(fields(props), active.layout ?? defaults()?.layout)))
-    return { layout, views, active: active?.id ?? '', modified, defaultID: find(settings.defaultId)?.id ?? '',
+    return { layout, views, narrowMode: settings.narrowMode ?? 'table', active: active?.id ?? '', modified, defaultID: find(settings.defaultId)?.id ?? '',
       canSave: !!props.workspace?.url, busy: !!saving, error }
   }
   let state = snapshot()
@@ -232,6 +234,7 @@ export function createGridViews(initial: ListProps, navigate: (url: string) => v
   return {
     subscribe(listener: () => void) { disposed = false; listeners.add(listener); return () => { listeners.delete(listener) } },
     getSnapshot: () => state,
+    setNarrowMode(narrowMode: GridNarrowMode) { commit({ narrowMode }) },
     update(layout: GridLayout) { commit({ layout: storedLayout(layout) }) },
     reset() { commit({ layout: undefined, active: '' }) },
     select(id: string) {

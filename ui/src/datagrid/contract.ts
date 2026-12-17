@@ -3,6 +3,7 @@ export type GridValue = string | number | boolean | null | { readonly [key: stri
 
 export type GridImageDisplay = 'avatar' | 'image'
 
+export type GridNarrowMode = 'table' | 'summary'
 export type GridPin = 'left' | 'right'
 export type GridDensity = 'compact' | 'standard' | 'spacious'
 
@@ -55,6 +56,11 @@ export interface GridProps<Row extends GridRow> {
   columns: readonly GridColumn[]
   rows: readonly Row[]
   layout?: GridLayout
+  /** Opt in to a compact view below 640px. Only visible columns participate. */
+  summaryFields?: readonly string[]
+  narrowMode?: GridNarrowMode
+  onNarrowModeChange?: (mode: GridNarrowMode) => void
+  translate?: (message: string) => string
   onLayoutChange?: (layout: GridLayout) => void
   resizeLabel?: (column: GridColumn) => string
   label?: string
