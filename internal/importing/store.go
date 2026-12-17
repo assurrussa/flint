@@ -1,0 +1,67 @@
+package importing
+
+import (
+	"context"
+	"crypto/rand"
+	"errors"
+
+	"go.laravel.com/db"
+	"go.laravel.com/schema"
+
+	"github.com/assurrussa/flint/internal/panelstore"
+)
+
+const storeTable = "import_store"
+
+// BusinessMigrations belongs to the host's business connection. Neither
+// registering a resource nor previewing a file may run DDL on that pool.
+func BusinessMigrations(prefix string) []db.Migration {
+	receipts := Migration()
+	migrations := []db.Migration{
+		{Name: "2026_12_17_100000_create_" + prefix + panelstore.ImportResults, Run: receipts.Run},
+		{Name: "2026_12_17_100001_create_" + prefix + storeTable, Run: createStore},
+	}
+	for i, migration := range migrations {
+		migrations[i].Run = func(ctx context.Context) error {
+			if err := panelstore.ValidatePrefix(prefix); err != nil {
+				return err
+			}
+			return migration.Run(panelstore.WithPrefix(ctx, prefix))
+		}
+	}
+	return migrations
+}
+
+// A stable, non-secret ID separates receipts on two databases with the same
+// panel prefix and identical rows. Never use a DSN or a process-local pointer.
+func createStore(ctx context.Context) error {
+	table := panelstore.Table(ctx, storeTable)
+	if exists, err := schema.HasTable(ctx, table); err != nil {
+		return err
+	} else if !exists {
+		if err := schema.Create(ctx, table, func(t *schema.Blueprint) {
+			t.Integer("id").Primary()
+			t.String("store_id").Length(64)
+		}); err != nil {
+			return err
+		}
+	}
+	// Safe to rerun after interrupted DDL without invalidating existing proofs.
+	_, err := db.Table(table).InsertOrIgnore(ctx, db.Values{"id": 1, "store_id": rand.Text()})
+	return err
+}
+
+type storeKey struct{}
+
+// BindStore binds both signing and verification to the same durable writer.
+func BindStore(ctx context.Context) (context.Context, error) {
+	row, err := db.Table(panelstore.Table(ctx, storeTable)).WhereEq("id", 1).
+		First[struct{ StoreID string }](ctx)
+	if err != nil {
+		return nil, err
+	}
+	if row.StoreID == "" {
+		return nil, errors.New("missing import store identity")
+	}
+	return context.WithValue(ctx, storeKey{}, row.StoreID), nil
+}

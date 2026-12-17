@@ -94,11 +94,11 @@ func (s *store[T]) preflightBulkUpdate(ctx context.Context, item resource.Revisi
 
 func (s *store[T]) lockBulkUpdate(ctx context.Context, id string) (T, error) {
 	var empty T
-	builder := s.trashScope(s.scoped(ctx), false)
-	if err := s.checkMutationConnection(ctx, builder); err != nil {
+	query, err := s.mutationScope(ctx)
+	if err != nil {
 		return empty, err
 	}
-	row, err := s.findOn(ctx, builder, id, true, true)
+	row, err := s.findOn(ctx, s.trashScope(query, false), id, true, true)
 	if err != nil {
 		return empty, err
 	}
