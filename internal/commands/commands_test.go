@@ -315,7 +315,8 @@ func TestDoctorDetectsMissingManifestComponentsAndProductionHotFile(t *testing.T
 func TestMakeModulePreservesAuthorizationChoice(t *testing.T) {
 	for _, hasAccess := range []bool{false, true} {
 		for _, mode := range []string{"host", "rbac"} {
-			out, err := runCommand(t, commands.MakeModuleCommand(hasAccess), "--dir", filepath.Join(t.TempDir(), "reports"), "--auth", mode, "Sales")
+			dir := filepath.Join(t.TempDir(), "reports")
+			out, err := runCommand(t, commands.MakeModuleCommand(hasAccess), "--dir", dir, "--auth", mode, "Sales")
 			if err != nil {
 				t.Fatal(err)
 			}
