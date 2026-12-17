@@ -53,6 +53,7 @@ help:
 	  'Root package coverage: coverage-root (SQLite), coverage-all (all modules, SQL fixtures and Redis)' \
 	  'Session renewal: test-sso (local TLS issuer, React and Vue)' \
 	  'Upgrade an installed consumer: FLINT_TEST_UPGRADE_FROM=<commit> test-upgrade' \
+	  'Opt-in local measurements: profile (server, imports, React and Vue)' \
 	  'Browser and consumer targets: test-browser, test-browser-accounts, test-browser-directory, test-browser-relations, test-browser-orders, test-browser-actions, test-browser-batch-edit-matrix, test-browser-imports, test-browser-operations, test-browser-mcp, test-browser-monitoring, test-browser-messages, test-notifications, test-datagrid, test-backoffice, test-consumer' \
 	  'Optional integration checks: test-starter-uploads, test-starter-video, test-integration-db, test-realtime, test-echo' \
 	  'Dokploy MCP environment (Compose CLI only): test-dokploy-mcp' \
@@ -232,6 +233,10 @@ test-browser-monitoring:
 test-browser-messages:
 	$(BROWSER_ASSETS)
 	$(BROWSER_MESSAGES)
+
+.PHONY: profile
+profile:
+	GO="$(GO)" NPM="$(NPM)" python3 scripts/profile_flint.py
 
 .PHONY: test-upgrade
 test-upgrade:
