@@ -1,12 +1,43 @@
-# Bulk history experiment
+# Measuring bulk history
 
-Keep the synchronous resource journal for interactive edits. If an import
-needs immediate history, investigate batching inside Laravel Go Audit first.
-Use an outbox only when the product can expose a pending history state and
-the operator can retry failed projections. This experiment ships no importer,
-worker, production schema or new history mode.
+## Current implementation
 
-## Reproduce
+[BatchVersions](resource-history.md#group-version-inserts-during-bulk-writes)
+uses [Laravel Go Audit](https://github.com/assurrussa/laravel-go-audit/blob/da0f794f785ed2777b5f3478846728aab18f59ea/batch.go).
+Both paths record individual headers and actual generated IDs. The opt-in
+path groups version inserts in the resource transaction, bounding each SQL
+statement by the number of parameters and encoded bytes. A change to
+1,000 previously audited records with small snapshots took 3,002 SQL
+commands for individual inserts and 2,012 for grouped inserts in the
+journal-only benchmark on SQLite, PostgreSQL and MySQL. This includes
+transaction boundaries. Large snapshots may require more statements.
+
+For an end-to-end comparison, use the following command from the Flint root.
+SQLite uses a temporary file. Set `FLINT_BENCH_IMPORT_POSTGRES_URL` and
+`FLINT_BENCH_IMPORT_MYSQL_URL` to **empty disposable databases** to include
+the corresponding servers. The study creates tables and leaves the external
+catalogues available for inspection. Use fresh databases for each invocation.
+
+```sh
+FLINT_MEASURE_IMPORT=1 go test ./benchmarks -run '^TestImportVersionTimings$' -v -count=1 -timeout=35m
+```
+
+The [timing test](../benchmarks/import_versions_test.go) alternates two
+resources on one business writer and a separate SQLite panel. Each updates
+all 1,000 rows. Timing includes CSV preview, verification, model writes,
+the full journal, receipt and commit. Queue wait and HTTP rendering are
+outside this test. After warming each path once, it prints the median, maximum
+and all seven samples. For tail latency, collect a larger independent sample.
+Repeat on the deployment hardware with representative record sizes, indexes
+and concurrency. Batching remains disabled by default.
+
+## Original prototypes
+
+The following comparison predates the production batch method. Only the
+scalar path below uses the complete journal. The prototypes live solely
+in test code.
+
+### Reproduce
 
 ```sh
 GOMAXPROCS=3 go test ./benchmarks -count=1 -bench . -benchtime=5x
@@ -41,9 +72,9 @@ workload and cannot restore individual rows.
 
 ## Boundaries for further work
 
-- Keep the parser independent of database selection. A future import must
-  follow the resource connection, including its receipt, events and versions.
-  Current import apply still requires its supported local journal transaction.
+- Keep the parser independent of database selection. [Queued imports](background-operations.md#applying-on-another-database)
+  store rows, receipts, events, versions and the technical outcome in the same
+  business transaction. Publication in the panel can follow later.
 - A technical job may use a receipt alone only with explicit authorization
   and an explicit decision to forgo per-record recovery. In this test each
   command has fixed inputs, so a unique run ID and command mode suffice.

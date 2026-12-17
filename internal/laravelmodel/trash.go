@@ -248,7 +248,7 @@ func (s *store[T]) writeTrashTransition(ctx context.Context, row T, operation re
 		if err := s.checkAccess(ctx, operation, &current); err != nil {
 			return err
 		}
-		if err := s.historyAfter(ctx, current, entry); err != nil {
+		if err := s.historyAfter(ctx, current, entry, nil); err != nil {
 			return err
 		}
 		emitted = current

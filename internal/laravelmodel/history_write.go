@@ -27,6 +27,7 @@ type writePlan[T any] struct {
 	requireHistory bool
 	metadata       map[string]any
 	restore        *restoreVersion
+	history        *historyBatch
 }
 
 func (s *store[T]) historyEnabled(ctx context.Context) bool {
@@ -74,7 +75,7 @@ func (s *store[T]) historyBefore(ctx context.Context, row T, kind string) (audit
 	return entry, err
 }
 
-func (s *store[T]) historyAfter(ctx context.Context, row T, before audit.Entry) error {
+func (s *store[T]) historyAfter(ctx context.Context, row T, before audit.Entry, batch *historyBatch) error {
 	if !s.historyEnabled(ctx) {
 		return nil
 	}
@@ -104,6 +105,9 @@ func (s *store[T]) historyAfter(ctx context.Context, row T, before audit.Entry) 
 	// untracked values. Trash transitions carry their own lifecycle snapshots.
 	if (before.Kind == audit.Updated || before.Kind == versionRestored) && reflect.DeepEqual(before.Before, before.After) {
 		before.Before, before.After = nil, nil
+	}
+	if batch != nil {
+		return s.bufferHistory(ctx, batch, before)
 	}
 	return s.appendHistory(ctx, before)
 }

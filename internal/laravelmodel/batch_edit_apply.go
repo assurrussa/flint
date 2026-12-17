@@ -79,7 +79,7 @@ func (s *store[T]) applyBatchEditTx(
 	// Step 3: Apply each changed row via recordupdate.Run, re-verifying under lock because
 	// a preceding row's AfterWrite hook may mutate a subsequent row in the same transaction.
 	var writtenRow T
-	plan := s.actionPlan(tx, "batch_edit", true)
+	plan := s.batchPlan(tx, "batch_edit")
 	plan.onWritten = func(row T) { writtenRow = row }
 	ops := s.batchEditOperations(plan)
 
@@ -104,6 +104,9 @@ func (s *store[T]) applyBatchEditTx(
 		}
 	}
 
+	if err := s.flushHistory(tx, plan.history); err != nil {
+		return resource.BatchEditApplyResult{}, err
+	}
 	if len(updatedIDs) > 0 {
 		dispatchAfterCommit(tx, resource.BatchEdited[T]{
 			Resource:  s.descriptor.Key,

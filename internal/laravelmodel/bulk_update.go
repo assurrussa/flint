@@ -55,8 +55,6 @@ func (s *store[T]) UpdateMany(ctx context.Context, action string, records []reso
 	if err != nil {
 		return err
 	}
-	ops := s.operationsFor(resource.Mutation{}, s.actionPlan(ctx, action, true))
-	ops.Lock = s.lockBulkUpdate
 	validate := func(T) (map[string]any, error) {
 		return validateValues(s.fields, resource.Update, updates[index].Values, binding.decodeValue)
 	}
@@ -65,6 +63,9 @@ func (s *store[T]) UpdateMany(ctx context.Context, action string, records []reso
 		return err
 	}
 	return db.Transaction(txCtx, func(tx context.Context) error {
+		plan := s.batchPlan(tx, action)
+		ops := s.operationsFor(resource.Mutation{}, plan)
+		ops.Lock = s.lockBulkUpdate
 		for _, item := range ordered {
 			if err := s.preflightBulkUpdate(tx, item); err != nil {
 				return err
@@ -77,7 +78,7 @@ func (s *store[T]) UpdateMany(ctx context.Context, action string, records []reso
 				return err
 			}
 		}
-		return nil
+		return s.flushHistory(tx, plan.history)
 	})
 }
 
