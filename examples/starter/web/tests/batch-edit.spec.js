@@ -241,14 +241,20 @@ test('a failed batch refresh leaves the draft locked until fresh rows arrive', a
   await price.fill('161');
   const preview = page.locator('[data-batch-preview]');
   await preview.click();
-  await page.route('**/batch-edit/apply', route => route.fulfill({ status: 503 }), { times: 1 });
-  await page.locator('[data-batch-apply]').click();
-  const reload = page.locator('[data-batch-reload-unknown]');
-  await expect(price).toBeDisabled();
+  // Keep interception active across the failed write and the first read.
+  // The price input is already disabled while previewing, so it cannot tell
+  // us that the failed write has been processed and the dialog has closed.
   await page.route('**/price-desk/rows', route => route.fulfill({ status: 503 }), { times: 1 });
-  const failedRead = page.waitForResponse(r => r.url().endsWith('/price-desk/rows') && r.status() === 503);
-  await reload.click();
-  await failedRead;
+  await page.route('**/batch-edit/apply', route => route.fulfill({ status: 503 }), { times: 1 });
+  const apply = page.locator('[data-batch-apply]');
+  await apply.click();
+  const reload = page.locator('[data-batch-reload-unknown]');
+  await expect(apply).toBeHidden();
+  await expect(reload).toBeVisible();
+  await expect(price).toBeDisabled();
+  const [failedRead] = await Promise.all([page.waitForResponse('**/price-desk/rows'), reload.click()]);
+  expect(failedRead.status()).toBe(503);
+  await expect(price).toBeDisabled();
   await expect(preview).toBeDisabled();
   await reload.click();
   await expect(preview).toBeEnabled();
