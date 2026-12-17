@@ -486,6 +486,8 @@ inputs. Use field read permissions for confidentiality.
 
 Rebuild older custom clients before enabling this option. Try it with
 `FLINT_DEMO_LAZY_ORDERS=true` on the independent Starter.
+See the [retry state on React](starter-order-retry-react.png) and
+[loaded order on Vue](starter-order-detail-vue.png).
 To compare sizes and local handler times for 25 records with 4 KiB notes,
 run `go test -count=1 -v ./internal/modules/crud -run TestDetailPayload`.
 
