@@ -1,3 +1,4 @@
+export { Checkbox, IconButton, Input, Select, Tooltip } from './Controls.tsx'
 export { mountFlint } from './mount.tsx'
 export { HtmlEditor } from './HtmlEditor.tsx'
 export { ChoicePicker } from './ChoicePicker.tsx'
