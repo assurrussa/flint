@@ -1,0 +1,1 @@
+export{t as StaffProfilesPage}from"./access-security-OSqn-W7K.js";
