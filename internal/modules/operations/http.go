@@ -131,7 +131,7 @@ func (p *Service) operationView(op Operation) operationView {
 	}
 	def := model.Definition()
 	v.Title, v.Titles = def.Title, def.Titles
-	if op.Status != OperationReady {
+	if op.Status != OperationReady || op.Code == appliedUnavailable {
 		return v
 	}
 	switch op.Kind {

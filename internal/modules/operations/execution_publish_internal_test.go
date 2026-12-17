@@ -52,7 +52,7 @@ func TestPublishExecutionAfterLostInput(t *testing.T) {
 	}
 	q := operationTable(ctx).WhereEq("id", row.ID)
 	saved, err := lookupOperation(ctx, q)
-	if err != nil || saved.Status != OperationReady || saved.Code != appliedUnavailable || saved.Payload != "" ||
+	if err != nil || saved.Status != OperationReady || saved.Code != "" || saved.Payload != row.Payload ||
 		saved.RowsCount != 3 || saved.ExecAck == 0 || saved.ExpiresAt != outcome.ExpiresAt.UnixMilli() {
 		t.Fatalf("pending acknowledgement: %+v, %v", saved, err)
 	}
@@ -60,7 +60,7 @@ func TestPublishExecutionAfterLostInput(t *testing.T) {
 		t.Fatal(err)
 	}
 	saved, err = lookupOperation(ctx, q)
-	if err != nil || saved.Status != OperationExpired || saved.Code != appliedExpired || saved.ExecAck == 0 {
+	if err != nil || saved.Status != OperationExpired || saved.Code != appliedExpired || saved.ExecAck == 0 || saved.Payload != "" {
 		t.Fatalf("lost technical outcome: %+v, %v", saved, err)
 	}
 }

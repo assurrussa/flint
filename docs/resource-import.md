@@ -184,8 +184,8 @@ does not install an unused receipt table in its application database.
   redirect the operation to another database.
 - The prefixed `import_results` table holds replay data. The prefixed
   `import_store` table holds a stable identifier for this installation.
-  Repeating the migration preserves it. Keep both with the catalogue during
-  backup and restore. A newly initialized store rejects a confirmation
+  Repeating the migration preserves it. Keep both and the new
+  `import_executions` table with the catalogue during backup and restore. A newly initialized store rejects a confirmation
   issued for another store even when the catalogues have identical rows.
   For a new installation from a schema-only dump with an empty `import_store`,
   run each returned migration's idempotent `Run` on the new writer to seed it.
@@ -193,8 +193,11 @@ does not install an unused receipt table in its application database.
   and remain the same at apply, including when retrying a committed request.
 - Apply joins only a transaction on the selected writer. A foreign
   transaction is rejected. There is no atomic commit across two databases.
-  Use `AllowQueue()` only for preview-only resources on an explicit connection.
-  A queued write must publish its status in the panel transaction.
+  To confirm a background preview, enable the
+  [operations module](background-operations.md#applying-on-another-database)
+  and call `options.Import.AllowQueue()` before `flint.Model`. This works with
+  `AllowApply()` on an explicit connection. The original preview deadline
+  applies while waiting for a worker and while acquiring locks.
 
 Run `flint:doctor --json` after deployment. Each `import.<resource>` check
 inspects the receipt columns and the installation identity on the resource

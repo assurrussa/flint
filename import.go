@@ -43,7 +43,7 @@ var (
 // Import opts in to an authorized spreadsheet preview.
 func Import[T any]() *ImportOptions[T] { return &ImportOptions[T]{} }
 
-// ImportMigrations returns the receipt migrations for a resource with an
+// ImportMigrations returns receipt and execution migrations for a resource with an
 // explicit Connection and AllowApply. Run them once per business database,
 // alongside the journal migrations. Use the panel's resolved table prefix
 // or an empty string for the default flint_ prefix.

@@ -32,15 +32,15 @@ export function OperationsPage({ operations, ...shell }: ShellProps & { operatio
           </div>
           <div>
             <span className="flint-record-badge" role="status" aria-label={view.title} data-tone={view.tone}>{view.status}</span>
-            <p>{view.progress}</p>
-            {op.status === 'running' && !!op.total && <progress max={op.total} value={op.processed} aria-label={view.title} />}
+            {view.progress && <p>{view.progress}</p>}
+            {view.showProgressBar && <progress max={op.total} value={op.processed} aria-label={view.title} />}
             {view.reason && <small>{view.reason}</small>}
           </div>
           <div className="flint-actions">
             {op.downloadUrl && <a className="flint-button" href={op.downloadUrl}>
               <Icon name="download" />{view.download}
             </a>}
-            {(op.previewUrl || op.reportUrl) && <button type="button" className="flint-button" aria-haspopup="dialog"
+            {view.canOpen && <button type="button" className="flint-button" aria-haspopup="dialog"
               onClick={event => setDialog({ operation: op, trigger: event.currentTarget })}>
               {t(op.previewUrl ? 'Review preview' : 'View report')}
             </button>}
