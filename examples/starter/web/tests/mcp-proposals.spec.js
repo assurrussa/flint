@@ -61,7 +61,9 @@ async function grantPriceUpdates(page) {
   const create = form.getByRole('checkbox', { name: /^Allow creation proposals/ });
   const update = form.getByRole('checkbox', { name: /^Allow update proposals/ });
   await products.check();
+  await expect(form.locator('.flint-mcp-resources > p[aria-live]')).toContainText('Read access · 1 of');
   await expect(create).toBeDisabled();
+  await expect(create).toHaveAccessibleDescription('Select demo-sellers to allow creation proposals.');
   await expect(update).not.toBeChecked();
   await sellers.check();
   await expect(create).not.toBeChecked();
@@ -93,6 +95,8 @@ test('mobile create recovers a committed decision after losing the response', as
   expect(await product(page, 'Studio lamp')).toHaveLength(0);
   await page.setViewportSize({ width: 390, height: 844 });
   const path = await openProposal(page, 'Create record');
+  await expect(page.getByRole('table', { name: /Proposal fields/ }).locator('td span').first()).toBeVisible();
+  await expect(page.getByText('Applying saves all proposed changes together.')).toBeVisible();
   await expect(page.getByText('Studio lamp', { exact: true }).first()).toBeVisible();
   await expect(page.getByText('Northwind Works (#1)', { exact: true })).toBeVisible();
   await expect(page.getByText(/489\.00/)).toBeVisible();
@@ -124,6 +128,11 @@ test('price approval wins once across tabs and rejection leaves the product inta
   await expect(page.getByText('Desk Mat', { exact: true })).toBeVisible();
   await expect(page.getByText(/1,500\.00/)).toBeVisible();
   await expect(page.getByText(/1,299\.00/)).toBeVisible();
+  await page.setViewportSize({ width: 320, height: 680 });
+  const diff = page.getByRole('table', { name: /Proposal fields/ });
+  await expect(diff.locator('td span').filter({ hasText: 'Before' }).first()).toBeVisible();
+  await expect(diff.locator('td span').filter({ hasText: 'Proposed value' }).first()).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   const other = await context.newPage();
   await other.goto(path);
   await expect(button(other, 'Apply')).toBeEnabled();

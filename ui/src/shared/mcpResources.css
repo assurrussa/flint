@@ -1,0 +1,22 @@
+@layer flint.components {
+.flint-mcp-resources.flint-field { grid-template-columns: minmax(0, 1fr); gap: .5rem; }
+.flint-mcp-resources > p[aria-live] { padding: 0; font-size: .9rem; color: var(--flint-muted); }
+.flint-mcp-resources > div {
+  border: 1px solid var(--flint-border);
+  border-radius: var(--flint-control-radius);
+  min-inline-size: 0;
+  padding: .65rem .85rem;
+  overflow-wrap: anywhere;
+}
+.flint-mcp-resources > div:has(input[name="resources"]:checked) {
+  background: color-mix(in srgb, var(--flint-accent) 5%, var(--flint-surface));
+  border-color: color-mix(in srgb, var(--flint-accent) 45%, var(--flint-border));
+}
+.flint-mcp-resources .flint-mcp-grants:not(:empty) { border-block-start: 1px solid var(--flint-border); padding-block-start: .5rem; }
+.flint-mcp-resources .flint-mcp-grants label:has(:disabled) { cursor: default; color: var(--flint-muted); }
+.flint-mcp-resources .flint-mcp-grants p[id] { color: var(--flint-warning); }
+@media (max-width: 480px), (pointer: coarse) {
+  .flint-mcp-resources label { min-block-size: 44px; }
+  .flint-mcp-resources .flint-mcp-grants:not(:empty) { margin-inline-start: 0; }
+}
+}
