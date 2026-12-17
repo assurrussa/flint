@@ -2,6 +2,7 @@
 import { onMounted, onUnmounted, ref, watch } from 'vue'
 import type { HtmlEditorOptions, mountHtmlEditor } from '../shared/htmlEditor.ts'
 import { useLocale } from './locale.ts'
+import '../shared/editorMedia.css'
 
 const props = defineProps<Omit<HtmlEditorOptions<T>, 'change'>>()
 const emit = defineEmits<{ change: [value: string | T] }>()

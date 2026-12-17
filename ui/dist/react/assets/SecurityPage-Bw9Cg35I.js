@@ -1,1 +1,0 @@
-export{n as SecurityPage}from"./access-security-BdSt3BoC.js";

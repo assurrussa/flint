@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { HtmlEditorOptions, mountHtmlEditor } from '../shared/htmlEditor.ts'
 import { useLocale } from './locale.ts'
+import '../shared/editorMedia.css'
 
 export function HtmlEditor<T extends string | null = string>(props: HtmlEditorOptions<T>) {
   const { t } = useLocale()
