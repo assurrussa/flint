@@ -143,3 +143,66 @@ func TestSlugUnicodeAndImport(t *testing.T) {
 		t.Fatalf("preview wrote data: %+v %v", orders, err)
 	}
 }
+
+func slugImporter(t *testing.T, unicode bool) laravelmodel.Importable {
+	t.Helper()
+	slug := fields.Slug("label", "Address", fields.Editable(), fields.Required(), fields.SlugFrom("name"))
+	if unicode {
+		fields.SlugUnicode()(&slug)
+	}
+	compiled, err := laravelmodel.Compile(resource.Definition[queuedItem]{
+		Key: "items", Title: "Items", Concurrency: resource.Concurrency{RevisionColumn: "revision"},
+		Fields: []resource.Field{fields.Text("name", "Name", fields.Editable()), slug},
+	}, laravelmodel.Options[queuedItem]{
+		Scope:     func(_ context.Context, q *model.Builder[queuedItem]) *model.Builder[queuedItem] { return q },
+		Authorize: func(context.Context, resource.Operation, *queuedItem) error { return nil },
+		History:   laravelmodel.History[queuedItem]().Fields("name", "label").BatchVersions(),
+		Import: new(laravelmodel.ImportOptions[queuedItem]).Fields("name").MatchBy("name").Unique("label").
+			AllowCreate().AllowUpdate().AllowApply().Authorize(func(context.Context) error { return nil }),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return asCap[laravelmodel.Importable](t, compiled)
+}
+
+func TestSlugImportConfirmationBindsGeneratedAddress(t *testing.T) {
+	ctx, journal, _ := versionFixture(t, true, nil)
+	imp := slugImporter(t, false)
+	const csv = "name\nA\nCafé Brasil\n"
+	req := importing.Request{Format: excel.CSV, Reader: strings.NewReader(csv), Size: int64(len(csv))}
+	preview, err := imp.PrepareImport(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := preview(req)
+	if err != nil || result.Confirmation == "" || result.Create != 1 || result.Update != 1 {
+		t.Fatalf("preview: %+v %v", result, err)
+	}
+	req.Mapping = result.Mapping
+	in := importing.ApplyRequest{Request: req, Confirmation: result.Confirmation}
+	changed, err := slugImporter(t, true).PrepareImportApply(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = changed(in); !errors.Is(err, importing.ErrStale) {
+		t.Fatalf("accepted a different generated slug: %v", err)
+	}
+	historyEvents(t, ctx, journal, 0)
+	apply, err := imp.PrepareImportApply(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if _, err := apply(in); err != nil {
+			t.Fatal(err)
+		}
+	}
+	historyEvents(t, ctx, journal, 1)
+	for name, want := range map[string]string{"A": "old", "Café Brasil": "cafe-brasil"} {
+		row, err := model.Query[queuedItem]().WhereEq("name", name).First(ctx)
+		if err != nil || row.Label != want {
+			t.Fatalf("%s: %+v, %v", name, row, err)
+		}
+	}
+}
