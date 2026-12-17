@@ -20,18 +20,16 @@ func PolicyFailure(err error, denied func(error) bool) error {
 }
 
 func onlyDenials(err error, denied func(error) bool) bool {
-	switch wrapped := err.(type) {
-	case interface{ Unwrap() []error }:
-		causes := wrapped.Unwrap()
-		for _, cause := range causes {
-			if !onlyDenials(cause, denied) {
-				return false
-			}
-		}
-		return len(causes) != 0
-	case interface{ Unwrap() error }:
-		return onlyDenials(wrapped.Unwrap(), denied)
-	default:
+	// Skip single wrappers and inspect every branch of a joined error.
+	var joined interface{ Unwrap() []error }
+	if !errors.As(err, &joined) {
 		return denied(err)
 	}
+	causes := joined.Unwrap()
+	for _, cause := range causes {
+		if !onlyDenials(cause, denied) {
+			return false
+		}
+	}
+	return len(causes) != 0
 }
