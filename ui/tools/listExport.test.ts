@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import type { ListProps } from '../src/shared/contracts.ts'
-import { createListExport, exportChecks, exportDraft, exportScope, keepListExport, moveExportColumn, resumeListExport, tableExportFields } from '../src/shared/listExport.ts'
+import { createListExport, exportChecks, exportColumnPreview, exportDraft, exportScope, keepListExport, moveExportColumn, resumeListExport, tableExportFields } from '../src/shared/listExport.ts'
 
 const props: ListProps = {
   resource: { key: 'orders', title: 'Orders', fields: [], url: '/admin/orders', canCreate: false },
@@ -10,6 +10,13 @@ const props: ListProps = {
   exportUrl: '/admin/orders/export?filter.status=draft&filter.search=new', exportFormats: ['csv', 'xlsx'],
   exportFields: ['id', 'status', 'total'], exportMaxSelected: 500, exportContext: 'scope1',
 }
+
+test('column preview preserves the selected order and limits long lists', () => {
+  const labels = new Map([['id', 'ID'], ['status', 'State'], ['extra', 'Excluded']])
+  assert.equal(exportColumnPreview(['status', 'id'], labels), 'State, ID')
+  assert.equal(exportColumnPreview(['id', 'total', 'status', 'client', 'city'], labels), 'ID, total, State, client, …')
+  assert.equal(exportColumnPreview([], labels), '')
+})
 
 test('export follows list scope and applied filters across sorting, sizing and paging', () => {
   const scope = exportScope(props)

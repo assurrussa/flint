@@ -1,15 +1,20 @@
 <script setup lang="ts">
+import { useId } from 'vue'
+
 import { missingReads, type MCPResourcesProps } from '../shared/mcpSettings.ts'
+import '../shared/mcpResources.css'
 import { useLocale } from './locale.ts'
 
 defineProps<MCPResourcesProps>()
 const { t } = useLocale()
+const id = useId()
 </script>
 
 <template>
   <fieldset class="flint-mcp-resources flint-field" :disabled="state.busy">
     <legend>{{ t('Resources') }}</legend>
-    <div v-for="item in options" :key="item.key">
+    <p aria-live="polite">{{ t('Read access · {count} of {total} resources', { count: state.resources.length, total: options.length }) }}</p>
+    <div v-for="(item, index) in options" :key="item.key">
       <label><input type="checkbox" name="resources" :value="item.key" :checked="state.resources.includes(item.key)"
         @change="select('resources', item.key, ($event.currentTarget as HTMLInputElement).checked)">{{ item.key }}</label>
       <p v-if="item.list?.length" class="flint-field-hint">{{ t('List fields') }} · {{ item.list.join(', ') }}</p>
@@ -20,10 +25,11 @@ const { t } = useLocale()
         <template v-if="item.proposeCreate?.length">
           <label><input type="checkbox" name="proposeCreate" :value="item.key" :checked="state.proposeCreate.includes(item.key)"
             :disabled="!!missingReads(item, state.resources).length"
+            :aria-describedby="missingReads(item, state.resources).length ? id + '-' + index : undefined"
             @change="select('proposeCreate', item.key, ($event.currentTarget as HTMLInputElement).checked)">
             {{ t('Allow creation proposals for {resource} ({fields})', { resource: item.key, fields: item.proposeCreate.join(', ') }) }}
           </label>
-          <p v-if="missingReads(item, state.resources).length" class="flint-field-hint">
+          <p v-if="missingReads(item, state.resources).length" :id="id + '-' + index" class="flint-field-hint">
             {{ t('Select {resources} to allow creation proposals.', { resources: missingReads(item, state.resources).join(', ') }) }}
           </p>
         </template>

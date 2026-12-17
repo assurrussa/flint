@@ -62,6 +62,7 @@ export function MCPProposalsPage({ mcpProposals: screen, ...shell }: ShellProps 
         {remaining && <strong>{t('Time left · {time}', { time: remaining })}</strong>}
       </p>}
       {!!review.changes.length && <table>
+        <caption>{t('Proposal fields ({count})', { count: review.changes.length })}</caption>
         <thead><tr>
           <th scope="col">{t('Field')}</th>
           {review.operation === 'update' && <th scope="col">{t('Before')}</th>}
@@ -71,12 +72,13 @@ export function MCPProposalsPage({ mcpProposals: screen, ...shell }: ShellProps 
           const row = changeView(change, language)
           return <tr key={row.field}>
             <th scope="row">{row.label}</th>
-            {review.operation === 'update' && <td>{row.before}</td>}
-            <td>{row.after}</td>
+            {review.operation === 'update' && <td><span aria-hidden="true">{t('Before')}</span><bdi>{row.before}</bdi></td>}
+            <td><span aria-hidden="true">{t(review.status === 'applied' ? 'After' : 'Proposed value')}</span><bdi>{row.after}</bdi></td>
           </tr>
         })}</tbody>
       </table>}
       {(review.status === 'stale' || review.status === 'expired') && <p>{t('Ask your assistant for a new proposal.')}</p>}
+      {canApply && <p>{t('Applying saves all proposed changes together.')}</p>}
       {(canApply || canReject) && <div className="flint-actions">
         {canApply && <button type="button" className="flint-button" disabled={busy} onClick={() => controller.decide('apply')}>{t('Apply')}</button>}
         {canReject && <button type="button" className={secondary} disabled={busy} onClick={() => controller.decide('reject')}>{t('Reject')}</button>}
