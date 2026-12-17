@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import type { Field, FormProps, Resource } from '../src/shared/contracts.ts'
-import { formSections, previewField, recordTitle, watchPreview } from '../src/shared/presentation.ts'
+import { formSections, hasFormReturnLink, previewField, recordTitle, watchPreview } from '../src/shared/presentation.ts'
 
 function field(key: string, options: Partial<Field> = {}): Field {
   return { key, label: key, kind: 'text', read: true, create: true, update: true, nullable: false,
@@ -20,6 +20,18 @@ function resource(fields: Field[]): Resource {
     },
   }
 }
+
+test('the editor keeps a fallback link unless an ancestor already returns to the list', () => {
+  const props: FormProps = { mode: 'create', resource: resource([]), backUrl: '/panel/products?search=lamp',
+    breadcrumbs: [{ title: 'Products', url: '/panel/products' }, { title: 'New' }] }
+  assert.equal(hasFormReturnLink(props), false)
+  props.slots = { breadcrumbs: [{ id: 'flint.breadcrumbs' }] }
+  assert.equal(hasFormReturnLink(props), true)
+  props.breadcrumbs = [{ title: 'Products', url: props.backUrl }, { title: 'New' }]
+  assert.equal(hasFormReturnLink(props), true)
+  props.breadcrumbs.pop()
+  assert.equal(hasFormReturnLink(props), false)
+})
 
 test('tabs retain undeclared fields and respect the controls available to each operation', () => {
   const props: FormProps = { mode: 'create', resource: resource([

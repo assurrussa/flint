@@ -23,7 +23,7 @@ import DataGrid from '../datagrid/vue/DataGrid.vue'
 import FieldGroup from './FieldGroup.vue'
 import SectionActions from './SectionActions.vue'
 import { wholeFormBlocked } from '../shared/sectionEditor.ts'
-import { formBackground, formLayout, formSections, invalidSection, shownSection, manageFormDialog, moveTab, previewField, recordTitle, revealInvalidTab, watchPreview } from '../shared/presentation.ts'
+import { formBackground, formLayout, formSections, hasFormReturnLink, invalidSection, shownSection, manageFormDialog, moveTab, previewField, recordTitle, revealInvalidTab, watchFormTabs, watchPreview } from '../shared/presentation.ts'
 import '../shared/list.css'
 import '../shared/presentation.css'
 
@@ -38,6 +38,10 @@ const title = computed(() => t(props.mode === 'create' ? 'New record' : 'Edit re
 const message = computed(() => editorMessage(locale.value.language, state.value))
 const form = shallowRef<HTMLFormElement | null>(null)
 const background = formBackground(toRaw(props.resource))
+const expanded = shallowRef(false)
+const expandLabel = computed(() => t(expanded.value ? 'Restore editor width' : 'Expand editor'))
+const strip = shallowRef<HTMLElement>()
+watch(strip, (el, _, cleanup) => { if (el) cleanup(watchFormTabs(el)) }, { flush: 'post' })
 const container = shallowRef<HTMLElement>()
 const heading = computed(() => recordTitle(props.resource, props.record && manages.value.values
   ? { ...props.record, values: { ...props.record.values, ...manages.value.values } } : props.record, state.value.section))
@@ -61,7 +65,7 @@ let dispose: (() => void) | undefined
 let disposeValidation: (() => void) | undefined
 onMounted(() => {
   if (form.value) disposeValidation = revealInvalidTab(form.value, key => { selected.value = key })
-  if (container.value instanceof HTMLDialogElement) dispose = manageFormDialog(container.value, props, editor.dismiss, router)
+  if (container.value instanceof HTMLDialogElement) dispose = manageFormDialog(container.value, { ...props, resource: toRaw(props.resource) }, editor.dismiss, router)
 })
 onScopeDispose(() => {
   disposeValidation?.()
@@ -91,10 +95,11 @@ function apply(event: MouseEvent) {
       <DataGrid :columns="background.columns" :rows="background.rows" :empty-label="t('No records found.')" />
     </div>
     <component :is="background || nested ? 'dialog' : 'div'" ref="container" :data-related="nested ? '' : undefined"
-      :class="(background || nested) && 'flint-editor-dialog'" :data-surface="nested ? 'modal' : background?.surface" :data-size="layout?.size"
+      :class="(background || nested) && 'flint-editor-dialog'" :data-surface="nested ? 'modal' : background?.surface" :data-size="layout?.size" :data-expanded="expanded || undefined"
       :data-wide="!!resource.presentation?.previewField || !!state.draft?.groups.length || undefined" :aria-labelledby="background || nested ? prefix + 'flint-editor-title' : undefined">
-      <div class="flint-edit" :data-wide="!!resource.presentation?.previewField || !!state.draft?.groups.length || (!nested && !!props.slots?.['resource.form.aside']?.length) || undefined">
-        <a v-if="!background && !nested" class="flint-link-back" :href="backUrl ?? resource.url" @click="editor.leave">{{ localized(locale.language, resource.title, resource.titles) }}</a>
+      <div class="flint-edit" :data-page-size="!background && !nested ? layout?.size : undefined"
+           :data-wide="!!resource.presentation?.previewField || !!state.draft?.groups.length || (!nested && !!props.slots?.['resource.form.aside']?.length) || undefined">
+        <a v-if="!background && !nested && !hasFormReturnLink(props)" class="flint-link-back" :href="backUrl ?? resource.url" @click="editor.leave">{{ localized(locale.language, resource.title, resource.titles) }}</a>
         <header class="flint-heading">
           <h1 :id="prefix + 'flint-editor-title'">{{ heading || title }}<small v-if="heading"> #{{ record?.id }}</small></h1>
           <div v-if="formLinks?.length" class="flint-actions">
@@ -102,13 +107,16 @@ function apply(event: MouseEvent) {
                :target="link.newTab ? '_blank' : undefined" :rel="link.newTab ? 'noopener' : undefined"
                @click="link.newTab || editor.leave($event, link.url)">{{ localized(locale.language, link.title, link.titles) }}</a>
           </div>
+          <button v-if="background?.surface === 'drawer' && layout?.size !== 'full'" type="button"
+                  class="flint-icon-button flint-editor-expand" :aria-label="expandLabel" :title="expandLabel"
+                  @click="expanded = !expanded"><Icon :name="expanded ? 'collapse' : 'expand'" /></button>
           <button v-if="background || nested" type="button" class="flint-icon-button" :aria-label="t('Close')"
             :disabled="!!state.section?.pending || state.busy && state.code !== 'unconfirmed_mutation'" @click="editor.dismiss()"><Icon name="close" /></button>
         </header>
         <ShellSlots v-if="!nested" :entries="props.slots?.['resource.form.before']" :props="{ ...props, resource, record, mode }" />
-        <div :class="!nested && props.slots?.['resource.form.aside']?.length ? 'flint-form-shell' : undefined">
+        <div :class="!nested && props.slots?.['resource.form.aside']?.length ? 'flint-form-shell' : 'flint-form-content'">
         <form ref="form" class="flint-panel flint-form" @submit.prevent="submitUrl && editor.submit('save', false, ($event as SubmitEvent).submitter?.hasAttribute('data-continue'))">
-          <div v-if="tabs" role="tablist" :aria-label="t('Form sections')" class="flint-form-tabs"
+          <div v-if="tabs" ref="strip" role="tablist" :aria-label="t('Form sections')" class="flint-form-tabs"
                @keydown="moveTab($event, key => selected = key)">
             <button v-for="(section, i) in sections" :key="section.key" type="button" role="tab" :hidden="!shownSection(section)"
                     :id="prefix + 'flint-tab-' + i" :aria-controls="prefix + 'flint-section-' + i" :aria-selected="!relation && active === section"

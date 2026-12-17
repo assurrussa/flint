@@ -1,33 +1,27 @@
 @layer flint.components {
 /* Page, sheet and dialog share the same fields, keyboard order and actions. */
 .flint-edit[data-wide] { max-inline-size: 72rem; }
+.flint-edit[data-page-size="sm"] { max-inline-size: 27rem; }
+.flint-edit[data-page-size="md"] { max-inline-size: 37rem; }
+.flint-edit[data-page-size="lg"] { max-inline-size: 52rem; }
+.flint-edit[data-page-size="xl"] { max-inline-size: 72rem; }
+.flint-edit[data-page-size="full"] { max-inline-size: none; }
 .flint-edit .flint-heading { flex-wrap: wrap; }
 .flint-edit .flint-heading h1 { min-inline-size: 0; overflow-wrap: anywhere; }
 .flint-edit .flint-heading small { font-size: .72em; font-weight: 450; color: var(--flint-page-muted); }
 .flint-edit .flint-form { min-width: 0; grid-template-columns: minmax(0, 1fr); }
 .flint-form-tabs {
-  display: flex;
-  align-items: stretch;
-  gap: 1rem;
-  border-block-end: 1px solid var(--flint-border);
-  overflow-x: auto;
+  min-inline-size: 0;
+  scrollbar-width: thin;
+  overscroll-behavior-inline: contain;
+  /* Local masks cover the edge shadow when there is no more to scroll. */
+  background:
+    linear-gradient(to right, var(--flint-surface) 60%, transparent) left / 22px 100% local no-repeat,
+    linear-gradient(to left, var(--flint-surface) 60%, transparent) right / 22px 100% local no-repeat,
+    linear-gradient(to right, var(--flint-border), transparent) left / 10px 100% no-repeat,
+    linear-gradient(to left, var(--flint-border), transparent) right / 10px 100% no-repeat;
 }
-.flint-form-tabs button {
-  appearance: none;
-  background: none;
-  border: 0;
-  border-block-end: 3px solid transparent;
-  color: var(--flint-muted);
-  cursor: pointer;
-  font: inherit;
-  font-weight: 550;
-  min-height: max(2.6rem, var(--flint-control-height));
-  padding: .4rem .25rem;
-  white-space: nowrap;
-}
-.flint-form-tabs button:focus-visible { outline-offset: -3px; }
-.flint-form-tabs button:hover { color: var(--flint-ink); }
-.flint-form-tabs button[aria-selected="true"] { color: var(--flint-accent-text); border-color: currentColor; }
+.flint-form-tabs button { flex: none; }
 .flint-tab-upload { display: block; font-size: .85rem; font-weight: 500; }
 .flint-tab-upload[data-failed] { color: var(--flint-danger); }
 .flint-tab-error {
@@ -72,6 +66,7 @@
   border-block-start: 1px solid var(--flint-border);
   background: var(--flint-surface);
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   padding-block-start: .8rem;
   margin-block-start: .5rem;
@@ -102,6 +97,7 @@
 .flint-editor-dialog::backdrop { background: rgb(5 12 25 / 43%); }
 .flint-editor-dialog[data-wide] { width: min(61rem, 95vw); }
 .flint-editor-dialog .flint-edit { max-width: none; padding-inline: var(--editor-pad); }
+.flint-editor-dialog .flint-form-content { display: contents; }
 .flint-editor-dialog .flint-heading {
   position: sticky;
   top: 0;
@@ -110,7 +106,8 @@
   padding-block: var(--editor-pad) 1rem;
   margin: 0;
 }
-.flint-editor-dialog .flint-heading h1 { font-size: 1.6rem; flex: 1; }
+.flint-editor-dialog .flint-heading h1 { font-size: 1.5rem; flex: 1; }
+.flint-editor-dialog .flint-heading > .flint-icon-button { flex-shrink: 0; }
 .flint-editor-dialog .flint-form { border: 0; padding: 0; gap: 1rem; }
 .flint-editor-dialog .flint-editor-actions { position: sticky; bottom: 0; z-index: 1; padding-block-end: var(--editor-pad); }
 /* A popup disappearing on blur must not move the button under the pointer. */
@@ -163,18 +160,30 @@ body:has(:is(.flint-editor-dialog,.flint-record-detail)[open]) { overflow: hidde
 }
 @media (max-width: 47rem) {
   dialog.flint-editor-dialog:is([data-surface]), dialog.flint-record-detail:is([data-surface], [open]) {
-    inset: 0;
+    inset: var(--flint-editor-top, 0px) 0 auto;
     margin: 0;
     width: 100%;
     max-width: 100%;
-    height: 100dvh;
-    max-height: 100dvh;
+    height: var(--flint-editor-height, 100dvh);
+    max-height: var(--flint-editor-height, 100dvh);
     border: 0;
     border-radius: 0;
   }
-  .flint-editor-actions { gap: .4rem; }
+  .flint-editor-expand { display: none; }
+  .flint-editor-actions { gap: .4rem; position: sticky; bottom: 0; z-index: 1; padding-bottom: env(safe-area-inset-bottom); }
+  .flint-editor-actions a { min-height: 44px; display: inline-flex; align-items: center; }
+  .flint-editor-dialog .flint-heading { gap: .5rem; padding-block: .5rem; }
+  .flint-editor-dialog .flint-heading h1 { font-size: 1.3rem; }
+  .flint-editor-dialog .flint-heading > .flint-actions { order: 1; flex: 1 1 100%; }
+  .flint-edit :is(input, textarea, [contenteditable], select) { scroll-margin-block: 5rem 8rem; }
   .flint-editor-actions .flint-button { min-height: 44px; }
   .flint-editor-dialog .flint-editor-actions { padding-bottom: max(1rem, env(safe-area-inset-bottom)); }
+}
+@media (max-width: 47rem) and (max-height: 24rem) {
+  .flint-editor-dialog .flint-heading, .flint-editor-actions { position: static; }
+}
+@media (pointer: coarse) {
+  .flint-field-group > summary, .flint-action-selection summary { min-block-size: 44px; align-content: center; }
 }
 
 /* Keep the action bar at the lower edge of a full-height sheet. */
@@ -246,6 +255,7 @@ body:has(:is(.flint-editor-dialog,.flint-record-detail)[open]) { overflow: hidde
 .flint-field-group > :is(.flint-section-fields, dl) { min-inline-size: 0; }
 .flint-field-group > dl { display: grid; column-gap: var(--flint-form-gap); }
 @media (min-width: 47.01rem) {
+  dialog.flint-editor-dialog[data-surface="drawer"][data-expanded] { width: 100%; max-width: 100%; border-width: 0; }
   :is(.flint-editor-dialog, .flint-record-detail)[data-size="sm"] { width: min(27rem, 95vw); }
   :is(.flint-editor-dialog, .flint-record-detail)[data-size="md"] { width: min(37rem, 95vw); }
   :is(.flint-editor-dialog, .flint-record-detail)[data-size="lg"] { width: min(52rem, 95vw); }
