@@ -9,7 +9,7 @@ GOLANGCI_LINT_CMD = $(if $(findstring /,$(GOLANGCI_LINT)),$(abspath $(GOLANGCI_L
 GO_PACKAGES := ./...
 GO_INTEGRATIONS := integrations/gouploads integrations/mediaresizer integrations/mcp
 # The formatter skips testdata directories unless their contents are passed explicitly.
-GO_FORMAT_PATHS := . $(wildcard examples/starter/web/testdata/*)
+GO_FORMAT_PATHS := . $(wildcard examples/starter/web/testdata/*) testdata/backoffice
 PORT ?=
 EXTRA ?= 1
 GOWEBSOCKET ?= v0.4.0
@@ -50,7 +50,7 @@ help:
 	  'Independent sections: test-browser-sections (SQLite), test-browser-sections-sql (PostgreSQL + MySQL), test-browser-sections-matrix (all 6 cells)' \
 	  'Packaged action forms: test-browser-action-forms (SQLite), test-browser-action-forms-sql (PostgreSQL + MySQL), test-browser-action-forms-matrix (all 6 cells)' \
 	  'Local gate: check (Go, formatting, lint, UI, browser modes, notifications and clean consumer)' \
-	  'Browser and consumer targets: test-browser, test-browser-accounts, test-browser-directory, test-browser-relations, test-browser-orders, test-browser-actions, test-browser-batch-edit-matrix, test-browser-imports, test-browser-operations, test-browser-mcp, test-browser-monitoring, test-browser-messages, test-notifications, test-datagrid, test-consumer' \
+	  'Browser and consumer targets: test-browser, test-browser-accounts, test-browser-directory, test-browser-relations, test-browser-orders, test-browser-actions, test-browser-batch-edit-matrix, test-browser-imports, test-browser-operations, test-browser-mcp, test-browser-monitoring, test-browser-messages, test-notifications, test-datagrid, test-backoffice, test-consumer' \
 	  'Optional integration checks: test-starter-uploads, test-starter-video, test-integration-db, test-realtime, test-echo' \
 	  'Dokploy MCP environment (Compose CLI only): test-dokploy-mcp' \
 	  'Fix or update Go files: fmt, lint-fix, tidy, generate' \
@@ -287,7 +287,11 @@ test-datagrid:
 test-dokploy-mcp:
 	python3 examples/starter/test-dokploy-mcp.py
 
-test-consumer:
+.PHONY: test-backoffice
+test-backoffice:
+	sh scripts/test-backoffice.sh
+
+test-consumer: test-backoffice
 	cd examples/starter && sh web/test-clean-consumer.sh
 	sh examples/starter/web/test-upload-consumer.sh
 

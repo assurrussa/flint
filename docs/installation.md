@@ -71,6 +71,9 @@ For separate staff accounts, see [Administrator authentication](admin-auth.md).
    A nil policy denies both navigation and the direct route. With Access
    installed, use `go run . flint:make:module Catalog` and explicitly grant
    the generated permission. The default generator still targets Access.
+   Switching modes generates a different function signature. Use a fresh
+   name to keep any local edits. For a new Access installation, see how
+   [the host verifies the first owner](backoffice.md#install-and-extend).
 3. **Custom UI.** For your first client, an absent `dist` or an incompatible
    manifest, run the standalone generator in the host Go module. It uses the
    installed Flint version and does not boot the host.
@@ -80,7 +83,7 @@ go run github.com/assurrussa/flint/cmd/flint-ui -client react
 cd flint-ui/react
 # Add your pages, fields or extensions here.
 npm ci
-npm run typecheck
+npm run typecheck --if-present
 npm run build
 ```
 
@@ -89,7 +92,9 @@ of `dist` and register the matching [custom page](custom-pages.md) after
 building. Once the app boots, `go run . flint:prepare-ui` refreshes its selected
 SDK. In an existing client, run `npm install --package-lock-only ./flint-sdk.tgz`
 before `npm ci` to refresh the archive integrity. Keep your Vite configuration.
-Older clients may need to adopt the scaffold's type checking setup.
+For older clients, copy the current scaffold's `typecheck` script, TypeScript
+development dependencies and `tsconfig.json`. Refresh the lockfile, run
+`npm ci`, then check types explicitly with `npm run typecheck`.
 Run `go run . flint:doctor --json` from the host root after startup succeeds.
 
 ### Running HTTP services

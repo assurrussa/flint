@@ -188,6 +188,11 @@ Use a lowercase ASCII letter followed by lowercase ASCII letters, digits or unde
 
 ## Compose the panel
 
+[Share a complete back office between applications](docs/backoffice.md)
+shows how two Laravel hosts install and upgrade one panel package while
+retaining their own accounts, models, permissions and routes. Run
+`make test-backoffice` to reproduce both installations with React and Vue.
+
 Use `flint.New` to choose which features to install. Without modules, the authenticated `/admin` page and Flint's error page use the default Flint palette. A host can add [sidebar icons, counts and labels](docs/modules.md#sidebar-icons-counts-and-labels) to authorized links.
 
 A panel can consist entirely of application pages. This example serves
