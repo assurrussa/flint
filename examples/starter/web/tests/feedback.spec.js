@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { field, signIn } from './support.js';
+import { field, isFormSubmission, signIn } from './support.js';
 
 const categoriesURL = '/admin/categories';
 
@@ -157,7 +157,7 @@ for (const [email, canDiagnose] of [['admin@example.test', true], ['editor@examp
     await page.goto(categoriesURL);
     await page.getByRole('link', { name: 'New record' }).click();
     await field(page, 'Name').fill('Rollback example');
-    const response = page.waitForResponse(result => result.request().method() === 'POST' &&
+    const response = page.waitForResponse(result => isFormSubmission(result.request(), 'POST') &&
       new URL(result.url()).pathname === categoriesURL);
     await page.getByRole('button', { name: 'Save' }).click();
     const result = await response;
