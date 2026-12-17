@@ -90,6 +90,15 @@ func TestFormTabsAcceptNativeRelations(t *testing.T) {
 	}
 }
 
+func TestLazyDetailRequiresRevision(t *testing.T) {
+	def := presentationExample()
+	def.Concurrency = resource.Concurrency{}
+	def.Presentation.LazyDetail = true
+	if _, err := laravelmodel.Compile(def, options()); err == nil {
+		t.Fatal("accepted lazy detail without a revision")
+	}
+}
+
 func TestInvalidPresentation(t *testing.T) {
 	t.Parallel()
 	tab := resource.FormTab{Key: "main", Title: "Main", Fields: []string{"title"}}

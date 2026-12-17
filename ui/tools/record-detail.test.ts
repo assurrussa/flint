@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { recordFieldHref, recordMediaSource } from '../src/shared/recordDetail.ts'
+import { loadDetail, recordFieldHref, recordMediaSource, resolvedDetail } from '../src/shared/recordDetail.ts'
 
 test('field links keep the anchor while media requests omit it', t => {
   const previous = Object.getOwnPropertyDescriptor(globalThis, 'window')
@@ -53,4 +53,28 @@ test('only explicitly opted-in fields accept absolute HTTPS destinations', () =>
     String.raw`https://example.test\elsewhere.test`, 'https://example.test:invalid/path',
     'https://example.test:/path', 'https://example.test:65536/path',
   ]) assert.equal(recordFieldHref(value, true), '')
+})
+
+test('a lazy detail belongs to one row snapshot and cannot replace controls', async t => {
+  const before = Object.getOwnPropertyDescriptor(globalThis, 'window')
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: { location: new URL('https://flint.test/office') } })
+  t.after(() => {
+    if (before) Object.defineProperty(globalThis, 'window', before)
+    else Reflect.deleteProperty(globalThis, 'window')
+  })
+  const row = { id: '2', detailUrl: '/orders/2/detail-values?v=1', values: { old: 'old' } }
+  const signal = new AbortController().signal
+  const request = t.mock.method(globalThis, 'fetch', async () =>
+    Response.json({ id: '2', values: { title: 'Fresh' }, deleteUrl: '/unexpected' }))
+  const data = await loadDetail(row, signal)
+  assert.equal(request.mock.calls[0]?.arguments[1]?.signal, signal)
+  assert.equal(request.mock.calls[0]?.arguments[1]?.cache, 'no-store')
+  assert.deepEqual(resolvedDetail(row, data)?.values, { title: 'Fresh' })
+  assert.equal(resolvedDetail(row, data)?.deleteUrl, undefined)
+  assert.equal(resolvedDetail({ ...row }, data), null)
+  assert.equal(resolvedDetail(null, data), null)
+  assert.equal(resolvedDetail(row), null)
+  assert.equal((await loadDetail({ ...row, id: '3' }, signal)).refresh, true)
+  assert.equal((await loadDetail({ ...row, detailUrl: '//other.test/path' }, signal)).refresh, true)
+  assert.equal(request.mock.callCount(), 2)
 })

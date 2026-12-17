@@ -7,6 +7,34 @@ export function viewedRecord(props: Pick<ListProps, 'rows' | 'gridScroll' | 'ope
   return (props.gridScroll?.data ?? props.rows)?.find(row => row.id === id) ?? null
 }
 
+// A result belongs only to this list snapshot. Reopening a card or replacing
+// a row after an Inertia reload always starts a fresh authorized request.
+export type DetailResult = { source: ListRecord, record?: ListRecord, refresh?: boolean }
+
+export async function loadDetail(source: ListRecord, signal: AbortSignal): Promise<DetailResult> {
+  const url = sameOriginRecordURL(source.detailUrl)
+  if (!url) return { source, refresh: true }
+  try {
+    const response = await fetch(url, {
+      signal, headers: { Accept: 'application/json' }, cache: 'no-store', redirect: 'error',
+    })
+    if (!response.ok) return { source, refresh: [401, 403, 404, 409].includes(response.status) }
+    const detail = await response.json() as ListRecord
+    if (detail.id !== source.id || !detail.values || typeof detail.values !== 'object' || Array.isArray(detail.values)) {
+      return { source, refresh: true }
+    }
+    // Never import action links or old display values from another snapshot.
+    return { source, record: { ...source, values: detail.values, fieldLinks: detail.fieldLinks, fileInfo: detail.fileInfo } }
+  } catch {
+    return { source }
+  }
+}
+
+export function resolvedDetail(selected: ListRecord | null, result?: DetailResult) {
+  if (!selected?.detailUrl) return selected
+  return selected === result?.source ? result.record ?? null : null
+}
+
 /** Only the row's readable values reach a host detail component. */
 export interface RecordDetailProps {
   id: string

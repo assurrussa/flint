@@ -152,6 +152,44 @@ Run the HTTP, direct Go and queue example with
 
 A host that already uses an ACL can return permitted scopes for selected keys through `AccessConfig.Delegated`. A normal denial returns an empty scope set. To own the whole membership and role catalogue, provide an `AccessSource` that maps the host's data into Flint snapshots. Each installation defines its identity and permission mappings explicitly.
 
+### Measure list policies
+
+Build the lookup once when composing the panel. Memoize a directory read
+only when every check in that request can use the same result. For example,
+an HTTP-only list can share an actor while each ability checks its own row.
+
+```go
+lookup := laravel.OnceFor(resolveStaff)
+opts.Authorize = flint.AuthorizeModelFor(policy, lookup)
+```
+
+Here `resolveStaff` is the function above, keyed by the full `flint.Principal`.
+If membership also depends on a tenant, use a comparable key containing both
+the principal and trusted tenant. Use a scoped Laravel context. A background
+task derived from the request can inherit its cached values. Use a fresh
+lookup for a write or worker that must observe a later revocation.
+
+Run `go test . -run '^TestListPolicyProfile$' -v -count=1` to reproduce the
+[SQLite profile](../access_profile_test.go). It measures warmed HTTP requests
+with two roles, an organization and team hierarchy, a SQL scope and an eager
+loaded owner. Each visible record still receives separate update and delete
+checks. A withdrawn directory entry removes edit links and prevents opening
+the editor on the next request.
+
+The fixture compares a list without a directory lookup, a directory read
+on each row decision, and a shared read keyed by principal. The first three
+SQL statements count records, fetch the page and eager load its owners.
+
+| Rows | SQL without lookup | SQL per-check lookup | SQL with OnceFor | Row decisions | Scope resolutions |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 3 | 5 | 4 | 2 | 2 |
+| 25 | 3 | 53 | 4 | 50 | 50 |
+| 100 | 3 | 203 | 4 | 200 | 200 |
+
+Each scope resolution builds a team and its parent organization from the
+row, without extra SQL. Measure this step separately if the host needs a
+directory query for ancestors. These counts describe this fixture only.
+
 ## Manage rights and observe propagation
 
 `ReadAccess` reads from the authoritative source and verifies global `access.manage`. `ChangeAccess` requires the generation from that read. Built-in mutations use a separate writer transaction and reject a surrounding Laravel transaction. A conflicting generation returns `ErrAccessConflict` and HTTP 409. The built-in store prevents a change that would leave the catalogue without a global manager.

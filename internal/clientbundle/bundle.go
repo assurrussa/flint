@@ -19,6 +19,7 @@ import (
 const Contract = 9
 
 type Manifest struct {
+	LazyDetail          bool            `json:"lazyDetail,omitempty"`
 	IndependentSections bool            `json:"independentSections,omitempty"`
 	RelationForms       bool            `json:"relationForms,omitempty"`
 	HTMLEditor          bool            `json:"htmlEditor,omitempty"`
@@ -209,6 +210,9 @@ func fingerprintAssets(files fs.FS, expected map[string]string) (string, error) 
 }
 
 func (b Bundle) CheckComponents(definition resource.Descriptor) error {
+	if !b.LazyDetail && definition.Presentation != nil && definition.Presentation.LazyDetail {
+		return fmt.Errorf("flint: resource %s requires lazy detail. Rebuild the client with the bundled SDK", definition.Key)
+	}
 	if !b.IndependentSections && laravelmodel.HasIndependentSections(definition.Presentation) {
 		return fmt.Errorf("flint: resource %s requires independent sections. Rebuild the client with the bundled SDK", definition.Key)
 	}
