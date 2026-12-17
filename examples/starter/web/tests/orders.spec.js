@@ -137,6 +137,16 @@ test('previews an order, keeps invalid selections, and saves the reordered items
   await expect(product(editor)).toHaveValue('Cable Clip');
   await expect(quantity(editor)).toHaveValue('5');
   await expect(editor.getByLabel('Address', { exact: true })).toHaveValue('42 Market Street');
+  const width = await editor.evaluate(element => element.offsetWidth);
+  const addressField = editor.getByLabel('Address', { exact: true });
+  await addressField.fill('Draft address');
+  await button(editor, 'Expand editor').click();
+  await expect.poll(() => editor.evaluate(element => element.offsetWidth)).toBeGreaterThan(width);
+  await expect(addressField).toHaveValue('Draft address');
+  await button(editor, 'Restore editor width').click();
+  await expect.poll(() => editor.evaluate(element => element.offsetWidth)).toBe(width);
+  await expect(addressField).toHaveValue('Draft address');
+  await addressField.fill('42 Market Street');
   await button(line(editor), 'Remove item').click();
   await total(editor, '3,000.00');
   await button(editor, 'Save').click();

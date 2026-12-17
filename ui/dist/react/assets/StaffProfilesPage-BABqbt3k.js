@@ -1,1 +1,0 @@
-export{t as StaffProfilesPage}from"./access-security-BW-rMtp6.js";

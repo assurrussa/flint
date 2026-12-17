@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import type { Field, FormLayout } from '../shared/contracts.ts'
-import { arrangeFields, moveTab, type FieldGroup as Group } from '../shared/presentation.ts'
+import { arrangeFields, moveTab, watchFormTabs, type FieldGroup as Group } from '../shared/presentation.ts'
 import { RelationPanel, RelationTabs, useRelations } from './RelationTable.tsx'
 import { FieldGroup } from './FieldGroup.tsx'
 import { useLocale } from './locale.ts'
@@ -25,7 +25,7 @@ export function DetailLayout({ layout, fields, relationsUrl, historyUrl, refresh
   const tabs = sections.length > 1 || manages.relations.length > 0 || !!historyUrl
   if (!layout && !tabs && !manages.failed) return children(active.groups[0]!)
   return <>
-    {tabs && <div role="tablist" aria-label={t('Form sections')} className="flint-form-tabs"
+    {tabs && <div ref={watchFormTabs} role="tablist" aria-label={t('Form sections')} className="flint-form-tabs"
       onKeyDown={event => moveTab(event.nativeEvent, select)}>
       {sections.map((section, i) => <button key={section.key} type="button" role="tab" id={'flint-detail-tab-' + i}
         aria-controls="flint-detail-section" aria-selected={!relation && !history && section === active} tabIndex={!relation && !history && section === active ? 0 : -1}

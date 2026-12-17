@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import type { Field, FormLayout } from '../shared/contracts.ts'
-import { arrangeFields, moveTab } from '../shared/presentation.ts'
+import { arrangeFields, moveTab, watchFormTabs } from '../shared/presentation.ts'
 import { useLocale } from './locale.ts'
 import FieldGroup from './FieldGroup.vue'
 import { useRelations } from './relations.ts'
@@ -19,12 +19,14 @@ const active = computed(() => sections.value.find(section => section.key === sel
 const relation = computed(() => manages.value.relations.find(tab => tab.key === selected.value))
 const history = computed(() => !!props.historyUrl && selected.value === historyTab)
 const tabs = computed(() => sections.value.length > 1 || manages.value.relations.length > 0 || !!props.historyUrl)
+const strip = ref<HTMLElement>()
+watch(strip, (el, _, cleanup) => { if (el) cleanup(watchFormTabs(el)) }, { flush: 'post' })
 </script>
 
 <template>
   <slot v-if="!layout && !tabs && !manages.failed" :group="active.groups[0]!" />
   <template v-else>
-    <div v-if="tabs" role="tablist" :aria-label="t('Form sections')" class="flint-form-tabs"
+    <div v-if="tabs" ref="strip" role="tablist" :aria-label="t('Form sections')" class="flint-form-tabs"
          @keydown="moveTab($event, key => selected = key)">
       <button v-for="(section, i) in sections" :key="section.key" type="button" role="tab" :id="'flint-detail-tab-' + i"
               aria-controls="flint-detail-section" :aria-selected="!relation && !history && section === active" :tabindex="!relation && !history && section === active ? 0 : -1"
