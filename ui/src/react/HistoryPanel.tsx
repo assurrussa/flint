@@ -6,11 +6,11 @@ import '../shared/history.css'
 
 const secondary = 'flint-button flint-button-secondary'
 
-function Delta({ change, id }: { change: Change, id?: string }) {
+function Delta({ change, id, proposed }: { change: Change, id?: string, proposed?: boolean }) {
   const { language, t } = useLocale()
   return <span className="flint-history-change">
     <strong>{change.label}</strong>
-    <span id={id}>{t('Before')} <del>{display(change.before, language, change.currency)}</del> → {t('After')} <ins>{display(change.after, language, change.currency)}</ins></span>
+    <span id={id}>{t('Before')} <del>{display(change.before, language, change.currency)}</del> → {t(proposed ? 'Proposed value' : 'After')} <ins>{display(change.after, language, change.currency)}</ins></span>
   </span>
 }
 
@@ -61,7 +61,7 @@ export function HistoryPanel({ url, refresh }: { url: string, refresh: () => voi
           {preview.changes.map((change, i) => <label key={i}>
             <input type="checkbox" checked={preview.fields.includes(change.key)} disabled={busy}
               aria-label={change.label} aria-describedby={prefix + i} onChange={() => history.toggle(change.key)} />
-            <Delta change={change} id={prefix + i} />
+            <Delta proposed change={change} id={prefix + i} />
           </label>)}
           <div className="flint-actions">
             <button type="button" className={secondary} disabled={busy} onClick={event => {

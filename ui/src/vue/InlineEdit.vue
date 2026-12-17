@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { router } from '@inertiajs/vue3'
-import { computed, nextTick, ref } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { inlineDraft, inlineEnabled, inlineInput, sameInlineCell, saveInline, type InlineDraft, type InlineProps } from '../shared/inlineEdit.ts'
+import { useDraftGuard } from './composables.ts'
 import { useLocale } from './locale.ts'
 import Icon from './Icon.vue'
 
-const props = defineProps<InlineProps>()
+const props = defineProps<InlineProps & { trackEditor: () => () => void }>()
 const { t } = useLocale()
 const input = computed(() => inlineInput(props))
 const title = computed(() => t('Edit {name} in table', { name: input.value.label }))
@@ -14,6 +15,11 @@ const control = ref<HTMLInputElement | HTMLSelectElement>()
 const draft = ref<InlineDraft>()
 const error = ref('')
 const busy = ref(false)
+const active = computed(() => !!draft.value && inlineEnabled(props) && sameInlineCell(props, draft.value))
+useDraftGuard(() => active.value && (busy.value || draft.value?.value !== input.value.value))
+watch(active, (open, _, cleanup) => {
+  if (open) cleanup(props.trackEditor())
+})
 function open() {
   draft.value = inlineDraft(props)
   error.value = ''
@@ -39,7 +45,7 @@ async function save() {
           :title="title" :aria-description="title" @click="open">
     <slot /><Icon name="pencil" />
   </button>
-  <form v-else class="flint-inline-editor" @submit.prevent="save" @keydown.esc.prevent="close">
+  <form v-else class="flint-inline-editor" data-grid-editing="" @submit.prevent="save" @keydown.esc.prevent="close">
     <select v-if="input.options" ref="control" v-model="draft.value" :disabled="busy || blocked" :required="field.required"
             :aria-label="input.label" :aria-invalid="!!error">
       <option v-if="input.canClear" value="">—</option>

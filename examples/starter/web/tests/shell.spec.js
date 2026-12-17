@@ -124,6 +124,10 @@ test('compact rail keeps links accessible and the two header edges aligned', asy
   await page.goto(categoriesURL);
   const branch = page.locator('#flint-sidebar');
   const toggle = branch.getByRole('button', { name: 'Close navigation' });
+  await expect(page.locator('.flint-layout')).toHaveAttribute('data-sidebar', 'compact');
+  await branch.getByRole('button', { name: 'Open navigation' }).press('Enter');
+  await expect(toggle).toBeFocused();
+  await expect.poll(async () => (await branch.boundingBox()).width).toBeGreaterThan(220);
   const nav = branch.getByRole('navigation', { name: 'Administration' });
   const header = page.locator('.flint-topbar');
   const brand = branch.locator('.flint-brand-row');
@@ -157,6 +161,10 @@ test.describe('touch navigation', () => {
   test('long brand names leave the sidebar and drawer controls in reach', async ({ page }) => {
     await signIn(page);
     await page.goto('/admin');
+    const sidebar = page.locator('#flint-sidebar');
+    await sidebar.getByRole('button', { name: 'Open navigation' }).tap();
+    await expect(page.locator('.flint-layout')).toHaveAttribute('data-sidebar', 'open');
+    await expect.poll(async () => (await sidebar.boundingBox()).width).toBeGreaterThan(220);
     const name = 'FlintStarterExampleProject Administration';
     await page.route(`**${categoriesURL}`, async route => {
       const response = await route.fetch();
@@ -179,7 +187,7 @@ test.describe('touch navigation', () => {
       await close.tap();
     }
 
-    await checkBrand(page.locator('#flint-sidebar'));
+    await checkBrand(sidebar);
     await page.setViewportSize({ width: 320, height: 740 });
     await page.getByRole('button', { name: 'Open navigation' }).tap();
     const drawer = page.getByRole('dialog', { name: 'Navigation' });

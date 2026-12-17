@@ -349,7 +349,7 @@ func passwordIssue(password, confirm string) string {
 		return "Passwords do not match."
 	}
 	if !adminauth.ValidPassword(password) {
-		return passwordGuidance
+		return lengthRequirementHint
 	}
 	return ""
 }

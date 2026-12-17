@@ -141,6 +141,31 @@ async function startSelection(page) {
   await expect(button(selection(page), 'XLSX')).toBeDisabled();
 }
 
+test('orders remember the narrow layout without changing the full desktop table', async ({ page }, info) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(orders);
+  const switcher = page.getByRole('group', { name: 'Record layout' });
+  const saveMode = async (label, value) => {
+    const saved = page.waitForResponse(response => response.url().endsWith('/settings/workspace') &&
+      response.request().method() === 'POST' && response.request().postDataJSON().key === 'grid:demo-orders');
+    await button(switcher, label).click();
+    const response = await saved;
+    expect(response.ok()).toBe(true);
+    expect((await response.json()).value.narrowMode).toBe(value);
+  };
+  await expect(button(switcher, 'Table')).toHaveAttribute('aria-pressed', 'true');
+  await saveMode('Summary', 'summary');
+  await page.reload();
+  await expect(button(switcher, 'Summary')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.datagrid-summary > li').first()).toBeVisible();
+  await page.screenshot({ path: info.outputPath('orders-summary.png'), animations: 'disabled' });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(switcher).toBeHidden();
+  await expect(page.locator('.datagrid-table')).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await saveMode('Table', 'table');
+});
+
 test('exports a cross-page selection in list order and reports only the number of skipped orders', async ({ page }, info) => {
   test.setTimeout(60_000);
   await page.goto(orders);
@@ -175,7 +200,11 @@ test('exports a cross-page selection in list order and reports only the number o
   const toolbar = selection(page);
   const secondBox = checkbox(page, 'Select record ' + rows[1][0]);
   await secondBox.check();
+  await page.setViewportSize({ width: 390, height: 844 });
   await button(toolbar, 'Exit').click();
+  await expect(button(page, 'Export')).toBeFocused();
+  await expect(button(page, 'More tools')).toHaveAttribute('aria-expanded', 'true');
+  await page.setViewportSize(desktop);
   await expect(bulk).toBeVisible();
   await expect(highBox).toBeChecked();
   await expect(secondBox).not.toBeChecked();

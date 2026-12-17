@@ -1,6 +1,6 @@
 import slots from 'virtual:flint-slots'
 import { InfiniteScroll, router } from '@inertiajs/react'
-import { Fragment, type ComponentType, type FormEvent, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { Fragment, type ComponentType, type FormEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 
 import type { ListProps, ListRecord } from '../shared/contracts.ts'
 import { feedbackWithin } from '../shared/feedback.ts'
@@ -107,6 +107,11 @@ export function IndexPage(props: ListProps) {
   useLayoutEffect(() => () => grid.dispose(), [grid])
   const [actions] = useState(() => createListActions(router))
   const { busy, error, message, needsRefresh, conflict, actionForm } = useSyncExternalStore(actions.subscribe, actions.getState)
+  const [editingCells, setEditingCells] = useState(0)
+  const trackEditor = useCallback(() => {
+    setEditingCells(count => count + 1)
+    return () => setEditingCells(count => count - 1)
+  }, [])
   const [navigating, setNavigating] = useState(false)
   const { searchField, searchValue, filterFields, activeFilters, filterCount, rows, empty } =
     listResult(props, language, busy || navigating, error)
@@ -124,7 +129,7 @@ export function IndexPage(props: ListProps) {
     }
     setNavigating(pending)
   }), [])
-  const exportBusy = busy || layoutState.busy || navigating || exportState.busy
+  const exportBusy = busy || layoutState.busy || navigating || exportState.busy || !!batchSelection
   const changes = recordChanges(resource, conflict)
   const catalog = useMemo(() => actionCatalog(props), [props.recordActions, props.gridScroll?.data])
   const [viewedID, setViewedID] = useState<string>()
@@ -183,6 +188,7 @@ export function IndexPage(props: ListProps) {
   }
 
   function resetFilters() {
+    if (busy || navigating || layoutState.busy) return
     const next = appliedSearchFilters(props)
     router.get(pageURL({ ...props, filters: next }, gridQueryHint(layoutState)), {}, {
       onBeforeUpdate: afterListReset(resource, 'filters'),
@@ -272,7 +278,7 @@ export function IndexPage(props: ListProps) {
             if (typeof value === 'string' && value && field.upload) return <a href={value} download>{t('Download')}</a>
             const link = recordFieldHref(row.fieldLinks?.[column.key], field.externalLink)
             if (link) return <a href={link} referrerPolicy={field.externalLink ? 'no-referrer' : undefined}>{display(value, language, field.currency, undefined, field.kind)}</a>
-            return <InlineEdit row={row} field={field} blocked={blocked} choices={props.inlineChoices?.[column.key]}>
+            return <InlineEdit trackEditor={trackEditor} row={row} field={field} blocked={blocked} choices={props.inlineChoices?.[column.key]}>
               {badge ? <span className="flint-record-badge" data-tone={badge.tone}>{badge.label}</span>
                 : typeof value === 'boolean'
                 ? <span className="flint-list-boolean" data-value={String(value)}><Icon name={value ? 'check' : 'close'} />{display(value, language)}</span>
@@ -335,7 +341,10 @@ export function IndexPage(props: ListProps) {
   return (
     <Shell {...props} title={title} active={resource.url}>
       <header className="flint-heading">
-        <h1 tabIndex={-1} data-flint-list-heading="">{title}</h1>
+        <div className="flint-list-title">
+          <h1 tabIndex={-1} data-flint-list-heading="">{title}</h1>
+          {total >= 0 && <span className="flint-list-total" title={recordCount(language, total)}>{total.toLocaleString(language)}</span>}
+        </div>
         {headerActionSlots?.length ? (
           <div className="flint-heading-actions">
             <SlotOutlet entries={headerActionSlots} props={{ ...props, resource }} />
@@ -364,7 +373,7 @@ export function IndexPage(props: ListProps) {
               {filterCount > 0 && <span className="flint-filter-count" aria-hidden="true">{filterCount}</span>}
             </button>
           )}
-          {columns.length > 0 && <GridControls grid={grid} state={layoutState} columns={gridColumns} busy={busy} />}
+          {columns.length > 0 && <GridControls grid={grid} state={layoutState} columns={gridColumns} busy={busy || editingCells > 0} />}
           <button className="flint-button flint-button-secondary flint-list-tool" type="button" disabled={busy}
                   aria-label={t('Refresh')} title={t('Refresh')} onClick={() => void actions.refresh(props, !batchSelection)}>
             <Icon name="refresh" /><span>{t('Refresh')}</span>
@@ -373,11 +382,11 @@ export function IndexPage(props: ListProps) {
             title={t('More tools')} aria-label={t('More tools')} onClick={() => setMoreTools(open => !open)}>
             <Icon name="more" />
           </button>
-          {props.batchEdit && !batchSelection && (
+          {props.batchEdit && !batchSelection && !exportState.ids && (
             <button
               className="flint-button flint-button-secondary"
               type="button"
-              disabled={busy || navigating}
+              disabled={blocked || navigating || editingCells > 0}
               data-batch-toggle="" aria-label={t('Batch edit')} title={t('Batch edit')}
               onClick={() => setBatchSelection(selected.map(row => row.id))}
             >
@@ -386,10 +395,10 @@ export function IndexPage(props: ListProps) {
           )}
           {props.importPreviewUrl && !!props.importFormats?.length &&
             <button type="button" className="flint-button flint-button-secondary" aria-haspopup="dialog"
-              data-list-extra="" disabled={exportBusy} onClick={event => setImportTrigger(event.currentTarget)}>
+              data-list-extra="" disabled={exportBusy} onClick={event => { setMoreTools(true); setImportTrigger(event.currentTarget) }}>
               <Icon name="upload" />{t('Import')}
             </button>}
-          {exportKey && <ExportControls key={exportKey} list={props} exporter={exporter}
+          {exportKey && <ExportControls key={exportKey} list={props} exporter={exporter} revealTools={() => setMoreTools(true)}
             state={exportState} busy={exportBusy} columns={gridColumns} layout={layoutState.layout} />}
         </div>
         {filterCount > 0 && <div className="flint-filter-strip">
@@ -404,7 +413,7 @@ export function IndexPage(props: ListProps) {
             ))}
           </div>
           {!filtersOpen && <button className="flint-filter-reset" type="button"
-            onKeyDown={preventRepeatedEnter} disabled={busy || navigating || layoutState.busy}
+            onKeyDown={preventRepeatedEnter} aria-disabled={busy || navigating || layoutState.busy}
             onClick={resetFilters}>{t('Reset filters')}</button>}
         </div>}
         {!batchSelection && !exportState.ids && selected.length > 0 && <div className="flint-list-bulk" role="group" aria-label={t('Selected records')}>
@@ -425,7 +434,7 @@ export function IndexPage(props: ListProps) {
             </button>)}
             {actionButtons(selected)}
             {props.batchEdit && (
-              <button className="flint-button flint-button-secondary" type="button" disabled={blocked}
+              <button className="flint-button flint-button-secondary" type="button" disabled={blocked || editingCells > 0}
                 onClick={() => setBatchSelection(selected.map(row => row.id))} data-batch-open-selected="">
                 <Icon name="pencil" />{t('Batch edit')} ({selected.length})
               </button>

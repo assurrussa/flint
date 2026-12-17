@@ -1,4 +1,4 @@
-import { openSettingsSections } from './settings-navigation.js';
+import { openLanguageMenu, openSettingsSections } from './settings-navigation.js';
 import { createHmac } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import { checkAccessRoles } from './access-roles.js';
@@ -134,7 +134,9 @@ test('owner opens the configured invitation form from the directory', async ({ p
       expect(Math.abs(geometry.left - contentStart)).toBeLessThan(1);
       expect(geometry.right).toBeLessThanOrEqual(geometry.viewport);
       if (process.env.FLINT_CAPTURE_SETTINGS === '1') {
-        await testInfo.attach(`settings-${width}-${name}`, { body: await page.screenshot(), contentType: 'image/png' });
+        const title = `settings-${width}-${name}`;
+        const body = await page.screenshot({ path: testInfo.outputPath(title + '.png'), animations: 'disabled' });
+        await testInfo.attach(title, { body, contentType: 'image/png' });
       }
     }
   }
@@ -321,12 +323,10 @@ test('independent login, account settings and the public project brand', async (
   if (process.env.FLINT_MFA_MODE === 'optional') {
     await expect(page.getByRole('button', { name: 'Set up two-step verification' })).toBeVisible();
   }
-  if (!await page.locator('.flint-locale summary').isVisible()) await page.locator('.flint-utilities > summary').click();
-  await page.locator('.flint-locale summary').click();
+  await openLanguageMenu(page);
   await page.getByRole('button', { name: 'Русский' }).click();
   await expect(page.getByRole('heading', { name: 'Изменить пароль' })).toBeVisible();
-  if (!await page.locator('.flint-locale summary').isVisible()) await page.locator('.flint-utilities > summary').click();
-  await page.locator('.flint-locale summary').click();
+  await openLanguageMenu(page);
   await page.getByRole('button', { name: 'English' }).click();
   await expect(page.getByRole('heading', { name: 'Change password' })).toBeVisible();
   await openSettingsSections(page);
@@ -407,6 +407,12 @@ test('independent login, account settings and the public project brand', async (
   await page.getByRole('button', { name: 'Apply', exact: true }).click();
   await expect(page.locator('html')).toHaveAttribute('data-palette', 'violet');
   await page.getByLabel('Brand name').fill('Starter Studio');
+  await openLanguageMenu(page);
+  await page.getByRole('button', { name: 'Русский', exact: true }).click();
+  await expect(page.getByLabel('Название панели', { exact: true })).toHaveValue('Starter Studio');
+  await openLanguageMenu(page);
+  await page.getByRole('button', { name: 'English', exact: true }).click();
+  await expect(page.getByLabel('Brand name', { exact: true })).toHaveValue('Starter Studio');
   await openSettingsSections(page);
   await nav.getByRole('link', { name: 'Security' }).click();
   await page.getByRole('dialog', { name: 'Discard unsaved changes?' }).getByRole('button', { name: 'Cancel' }).click();

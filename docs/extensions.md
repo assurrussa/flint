@@ -8,6 +8,8 @@ For a reusable module, follow [Catalog from a Laravel model to two installed
 clients](catalog-package.md). Both applications load one versioned Go
 module and the same UI package.
 
+Use the same [SDK controls](ux-upgrade.md#use-the-shared-controls) for forms, status badges, keyboard shortcuts and icon buttons as the built-in clients.
+
 ## Make one field
 
 From the root of a Laravel Go host with Flint registered, prepare the

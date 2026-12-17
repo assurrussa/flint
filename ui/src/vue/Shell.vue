@@ -7,7 +7,7 @@ import { currentAppearance } from '../shared/appearance.ts'
 import type { ShellProps } from '../shared/contracts.ts'
 import { currentLocale } from '../shared/locale.ts'
 import {
-  backdropClick, closeDisclosure, closeNavigation, handleDisclosure, keyboardModifiesClick, localizedHeaderLinks, manageNavigation, headerGroups, observeShell, saveSidebar, sidebarClosed,
+  backdropClick, closeDisclosure, closeNavigation, handleDisclosure, keyboardModifiesClick, localizedHeaderLinks, manageNavigation, headerGroups, observeShell, saveSidebar, sidebarClosed, sidebarStorageKey,
 } from '../shared/navigation.ts'
 import type { OperationCenter } from '../shared/operations.ts'
 import Brand from './Brand.vue'
@@ -19,7 +19,8 @@ defineOptions({ inheritAttrs: false })
 const props = defineProps<ShellProps & { title: string, active?: string, operationsSummary?: OperationCenter }>()
 const trigger = useTemplateRef<HTMLButtonElement>('trigger')
 const dialog = useTemplateRef<HTMLDialogElement>('dialog')
-const closed = ref(sidebarClosed())
+const sidebarKey = computed(() => sidebarStorageKey(props.workspace))
+const closed = ref(sidebarClosed(sidebarKey.value))
 const drawerOpen = ref(false)
 const configured = computed(() => props.slots ?? {})
 const hasSidebar = computed(() => !!configured.value.sidebar?.length)
@@ -27,8 +28,8 @@ const { locale, t } = useLocale()
 const bar = useTemplateRef<HTMLElement>('bar')
 const narrow = ref(window.innerWidth < 640)
 const header = computed(() => headerGroups(configured.value.header, narrow.value))
-watch(bar, (element, _, cleanup) => {
-  if (element) cleanup(observeShell(element, value => { narrow.value = value }, value => { closed.value = value }))
+watch([bar, sidebarKey], ([element, key], _, cleanup) => {
+  if (element) cleanup(observeShell(element, value => { narrow.value = value }, value => { closed.value = value }, key))
 })
 const menuLabel = computed(() => t(narrow.value ? 'Quick links and preferences' : 'Quick links'))
 const quickLinks = computed(() => localizedHeaderLinks(props.headerLinks, locale.value.language))
@@ -54,7 +55,7 @@ watch([dialog, trigger], ([menu, button], _, cleanup) => {
 
 function toggleSidebar() {
   closed.value = !closed.value
-  saveSidebar(closed.value)
+  saveSidebar(closed.value, sidebarKey.value)
 }
 
 function openDrawer() {

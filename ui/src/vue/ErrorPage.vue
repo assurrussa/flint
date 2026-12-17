@@ -33,7 +33,7 @@ const message = computed(() => {
         </dl>
         <p>{{ diagnostic.reason }}</p>
       </details>
-      <Link :href="resetUrl || dashboardUrl || panelURL('/')">{{ t(resetUrl ? 'Clear filters' : 'Return to dashboard') }}</Link>
+      <Link class="flint-link-back" :href="resetUrl || dashboardUrl || panelURL('/')">{{ t(resetUrl ? 'Clear filters' : 'Return to dashboard') }}</Link>
     </section>
   </Shell>
 </template>

@@ -1,7 +1,31 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { createStaffProfileEditor, type StaffRequestFn } from '../src/shared/staffProfiles.ts'
+import { createStaffProfileEditor, requestStaffClose, type StaffRequestFn } from '../src/shared/staffProfiles.ts'
+
+test('closing a staff drawer guards unsaved edits and ignores outdated confirmations', async () => {
+  const editor = createStaffProfileEditor('/staff', {
+    request: async <T>() => ({
+      response: { status: 200, ok: true },
+      data: {
+        record: { id: '1', name: 'A', version: '1', values: { extension: '105' } },
+        readable: ['extension'], editable: ['extension'], saveUrl: '/staff/1',
+      } as T,
+    }),
+  })
+  await editor.openProfile('1')
+  editor.setField('extension', '110')
+  await requestStaffClose(editor, async () => false)
+  assert.equal(editor.getState().draft.extension, '110')
+  await requestStaffClose(editor, async () => {
+    editor.setField('extension', '120')
+    return true
+  })
+  assert.equal(editor.getState().draft.extension, '120')
+  await requestStaffClose(editor, async () => true)
+  assert.equal(editor.getState().open, false)
+  editor.dispose()
+})
 
 test('staff profile editor handles load, CAS save, 422 validation, 409 conflict, and 403 revocation', async () => {
   let mode: 'ok' | '422' | '409' | '403' = '422'

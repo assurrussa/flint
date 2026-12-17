@@ -100,9 +100,14 @@ async function newCollection(page, client) {
   await capture(page, 'collection-' + client);
 }
 
-test('English collection, product and profile documentation', async ({ page }, { project }) => {
+test('English dashboard, collection, product and profile documentation', async ({ page }, { project }) => {
   const mobile = project.name === 'vue';
+  await page.emulateMedia({ colorScheme: mobile ? 'dark' : 'light' });
+  await page.setViewportSize(mobile ? { width: 390, height: 844 } : { width: 1280, height: 820 });
   await signInDirectory(page);
+  await expect(page.locator('.flint-dashboard-overview')).toBeVisible();
+  await capture(page, mobile ? 'dashboard-mobile-vue' : 'dashboard-react');
+  await page.emulateMedia({ colorScheme: 'light' });
   await newCollection(page, project.name);
   await page.setViewportSize({ width: 1487, height: 1058 });
   await page.goto(products);

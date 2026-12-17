@@ -1,5 +1,5 @@
 import { type ReactNode, useLayoutEffect, useRef, useState } from 'react'
-import { changeColumn, gridHeaders, gridSummary, observeNarrow, maxWidth, minWidth, normalizeGridLayout, observePins, resizeWithKeys, resizeWithPointer } from '../layout.ts'
+import { type GridViewport, changeColumn, gridHeaders, gridSummary, observeNarrow, maxWidth, minWidth, normalizeGridLayout, observePins, resizeWithKeys, resizeWithPointer } from '../layout.ts'
 import { nextSort, type GridColumn, type GridNarrowMode, type GridProps, type GridRow } from '../contract.ts'
 import '../grid.css'
 import { Pager } from './Pager.tsx'
@@ -18,15 +18,15 @@ export function DataGrid<Row extends GridRow>(props: ReactGridProps<Row>) {
   const scroll = useRef<HTMLDivElement>(null)
   const layout = normalizeGridLayout(columns, props.layout)
   const headers = gridHeaders(columns, layout)
-  const pinKey = JSON.stringify(headers.map(head => [head.column.key, head.pin]))
+  const pinKey = JSON.stringify(headers.map(head => [head.column.key, head.pin, head.width]))
   const t = props.translate ?? ((text: string) => text)
   const [local, setLocal] = useState<GridNarrowMode>('table')
-  const [narrow, setNarrow] = useState(false)
+  const [{ narrow, editing }, setViewport] = useState<GridViewport>({ narrow: false })
   const summary = gridSummary(headers, props.summaryFields, sort)
   const enabled = summary.primary.length > 0
-  const compact = enabled && narrow && (props.narrowMode ?? local) === 'summary'
+  const compact = enabled && (editing ? editing === 'summary' : narrow && (props.narrowMode ?? local) === 'summary')
   useLayoutEffect(() => {
-    if (enabled && scroll.current) return observeNarrow(scroll.current, setNarrow)
+    if (enabled && scroll.current) return observeNarrow(scroll.current, setViewport)
   }, [enabled])
   function changeMode(mode: GridNarrowMode) {
     if (props.narrowMode === undefined) setLocal(mode)
@@ -35,7 +35,7 @@ export function DataGrid<Row extends GridRow>(props: ReactGridProps<Row>) {
   const populated = rows.length > 0 && !compact
   useLayoutEffect(() => {
     if (scroll.current && populated) return observePins(scroll.current)
-  }, [populated, pinKey, actions])
+  }, [populated, pinKey, actions, busy, !!props.onLayoutChange])
   function resize(key: string) {
     return (width?: number) => props.onLayoutChange?.(changeColumn(layout, key, { width }))
   }
@@ -57,10 +57,11 @@ export function DataGrid<Row extends GridRow>(props: ReactGridProps<Row>) {
     </div>)}</dl>
   }
   return <>
-    {enabled && narrow && <div className="datagrid-mode" role="group" aria-label={t('Record layout')}>
-      <button type="button" disabled={busy} aria-pressed={!compact} onClick={() => changeMode('table')}>{t('Table')}</button>
-      <button type="button" disabled={busy} aria-pressed={compact} onClick={() => changeMode('summary')}>{t('Summary')}</button>
-      {compact && onSort && summary.sorts.length > 0 && <select aria-label={t('Sort records')} disabled={busy}
+    {enabled && (narrow || compact) && <div className="datagrid-mode" role="group" aria-label={t('Record layout')}>
+      <button type="button" disabled={busy || !!editing} aria-pressed={!compact} onClick={() => changeMode('table')}>{t('Table')}</button>
+      <button type="button" disabled={busy || !!editing} aria-pressed={compact} onClick={() => changeMode('summary')}>{t('Summary')}</button>
+      {editing && <span role="status">{t('Save or cancel cell edits before changing views.')}</span>}
+      {compact && onSort && summary.sorts.length > 0 && <select aria-label={t('Sort records')} disabled={busy || !!editing}
         value={summary.selected} onChange={event => {
           const { key, direction } = summary.sorts[Number(event.target.value)]
           onSort({ key, direction })

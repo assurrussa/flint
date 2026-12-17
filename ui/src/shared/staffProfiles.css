@@ -60,9 +60,16 @@
 
   .flint-staff-footer {
     display: flex;
+    flex-wrap: wrap;
+    gap: .5rem;
     align-items: center;
     justify-content: space-between;
     gap: 0.75rem;
     margin-top: 1rem;
+  }
+  @media (pointer: coarse), (max-width: 480px) {
+    .flint-staff-search :is(input, button), [data-staff-open], [data-staff-admin-link], .flint-staff-footer button,
+    .flint-sdk-dialog:has([data-staff-form]) :is(button, select, input:not([type="checkbox"])) { min-block-size: 44px; }
+    .flint-sdk-dialog:has([data-staff-form]) .flint-icon-button { min-inline-size: 44px; }
   }
 }

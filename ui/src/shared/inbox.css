@@ -115,6 +115,12 @@
   .flint-header-actions:has(.flint-inbox) { gap: 0; }
 }
 @media (pointer: coarse) {
-  .flint-inbox-action, .flint-inbox-filters button { min-block-size: 44px; }
+  .flint-inbox-action, .flint-inbox-filters button { min-block-size: 44px; min-inline-size: 44px; }
+  .flint-inbox-heading a, .flint-inbox-content h2 a {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: 44px;
+    min-inline-size: 44px;
+  }
 }
 }
