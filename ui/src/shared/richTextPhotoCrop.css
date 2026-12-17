@@ -41,6 +41,13 @@
 .flint-photo-frame button:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
 .flint-photo-frame-move { inset: 0; cursor: move; }
 .flint-photo-frame-corner { inline-size: min(28%, 1.5rem); block-size: min(28%, 1.5rem); }
+@media (pointer: coarse), (max-width: 47rem) {
+  /* Keep opposite handles separate even on a very small selection. */
+  .flint-photo-frame-corner { inline-size: min(40%, 44px); block-size: min(40%, 44px); }
+  .flint-photo-frame-corner::before { max-inline-size: 1.25rem; max-block-size: 1.25rem; }
+  .flint-photo-frame-corner:is([data-corner='1'], [data-corner='3'])::before { margin-inline-start: auto; }
+  .flint-photo-frame-corner:is([data-corner='2'], [data-corner='3'])::before { margin-block-start: auto; }
+}
 .flint-photo-frame-corner::before {
   display: block;
   position: absolute;

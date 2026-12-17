@@ -3,6 +3,7 @@ import type { RichTextOptions, mountRichText } from '../shared/richText.ts'
 import { richTextVideoActions, uploadRichTextMedia } from '../shared/richTextUpload.ts'
 import { richTextFormattingLabels } from '../shared/richTextFormattingLabels.ts'
 import { useLocale } from './locale.ts'
+import '../shared/editorMedia.css'
 
 export function RichTextField({ id, value, disabled, required, errorId, images, videoChoicesUrl, mediaUpload, preset, change }: Omit<RichTextOptions, 'labels' | 'translate' | 'sendMedia' | 'videoActions'>) {
   const { t, language } = useLocale()

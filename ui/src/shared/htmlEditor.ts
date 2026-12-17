@@ -8,7 +8,7 @@ import Text from '@tiptap/extension-text'
 import { DOMParser } from '@tiptap/pm/model'
 import { EditHistory } from './editHistory.ts'
 import { BulletList, ListItem, OrderedList } from './richTextFormatting.ts'
-import { richTextGroup, richTextIcon, richTextLabel } from './richTextToolbar.ts'
+import { richTextGroup, richTextIcon, richTextLabel, richTextOverflow } from './richTextToolbar.ts'
 
 export interface HtmlEditorOptions<T extends string | null = string | null> {
   id: string
@@ -156,8 +156,9 @@ export function mountHtmlEditor<T extends string | null>(root: HTMLElement, init
     action.onclick = () => { if (editor?.isEditable) run(editor) }
     return action
   })
-  const tools = richTextGroup(...actions)
+  const tools = richTextGroup(...actions.slice(0, 3))
   toolbar.append(richTextGroup(source, visual), tools)
+  const updateOverflow = richTextOverflow(toolbar, ...actions.slice(3))
   surface.append(toolbar, input, field)
   root.classList.add('flint-richtext', 'flint-html-editor')
   root.replaceChildren(surface, issue)
@@ -178,6 +179,7 @@ export function mountHtmlEditor<T extends string | null>(root: HTMLElement, init
     visual.setAttribute('aria-pressed', String(!!editor))
     issue.textContent = t('This markup cannot be edited visually without changes. Continue in HTML source.')
     tools.hidden = !editor
+    updateOverflow(options.id, t('More formatting tools'), !!editor)
     input.hidden = !!editor
     input.disabled = !!options.disabled || !!editor
     input.required = !!options.required && !editor

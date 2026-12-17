@@ -4,6 +4,7 @@ import type { RichTextOptions, mountRichText } from '../shared/richText.ts'
 import { richTextVideoActions, uploadRichTextMedia } from '../shared/richTextUpload.ts'
 import { richTextFormattingLabels } from '../shared/richTextFormattingLabels.ts'
 import { useLocale } from './locale.ts'
+import '../shared/editorMedia.css'
 
 const props = defineProps<Omit<RichTextOptions, 'labels' | 'change' | 'translate' | 'sendMedia' | 'videoActions'>>()
 const emit = defineEmits<{ change: [value: string] }>()
