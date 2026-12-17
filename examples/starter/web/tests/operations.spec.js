@@ -141,6 +141,64 @@ test('queued import remaps a stored source and applies only a confirmed preview'
   await expect(page.getByRole('row').filter({ hasText: 'Queued lamp' })).toHaveCount(1);
 });
 
+test('queued imports distinguish processing, reconciliation and expired reports in both languages', async ({ page }, info) => {
+  await signInDirectory(page);
+  await page.goto('/panel/operations');
+  // The starter uses a single database. Replay the public status responses of a
+  // separate writer here, including a stale report link from an earlier poll.
+  let published = false;
+  const base = {
+    kind: 'import.apply', resource: 'demo-products', title: 'Demo products', format: 'csv',
+    createdAt: '2026-12-17T08:45:00Z', processed: 250, total: 250, rows: 0, skipped: 0, attempt: 1, unread: false,
+  };
+  const committed = {
+    ...base, status: 'ready', rows: 250, expiresAt: '2030-12-18T08:45:00Z',
+    reportUrl: '/panel/operations/sample/report', dismissUrl: '/panel/operations/sample/dismiss',
+  };
+  const checking = { ...base, id: 'checking', status: 'running', code: 'reconciling' };
+  const rows = [
+    { ...base, id: 'finalizing', status: 'running', format: 'xlsx', createdAt: '2026-12-17T08:40:00Z' },
+    { ...committed, id: 'missing', code: 'applied_report_unavailable', createdAt: '2026-12-17T07:30:00Z',
+      processed: 42, total: 42, rows: 42 },
+    { ...committed, id: 'expired', status: 'expired', code: 'applied_report_expired',
+      createdAt: '2026-12-15T14:00:00Z', expiresAt: undefined, processed: 1200, total: 1200, rows: 1200 },
+  ];
+  await page.route('**/panel/operations?list=1', route => route.fulfill({ json: {
+    unread: 0, active: published ? 1 : 2, items: [published ? { ...committed, id: 'checking' } : checking, ...rows],
+  } }));
+  await button(page, 'Refresh').click();
+  const row = id => page.locator(`li[data-operation-id="${id}"]`);
+  await expect(row('checking').getByRole('status')).toHaveText('Checking import result');
+  await expect(row('checking').getByRole('button')).toHaveCount(0);
+  await expect(row('finalizing').getByRole('status')).toHaveText('Finalizing import');
+  await expect(row('finalizing')).toContainText('250 of 250');
+  await expect(page.getByRole('progressbar')).toHaveCount(0);
+  await expect(row('missing')).toContainText('The report is unavailable.');
+  await expect(row('expired')).toContainText('The report has expired.');
+  for (const id of ['missing', 'expired']) {
+    await expect(row(id).getByRole('status')).toHaveText('Import applied');
+    await expect(row(id)).not.toContainText('Available until');
+  }
+  await expect(button(page, 'View report')).toHaveCount(0);
+  await page.screenshot({ path: info.outputPath('import-outcomes.png'), animations: 'disabled' });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  await page.screenshot({ path: info.outputPath('import-outcomes-mobile.png'), animations: 'disabled', fullPage: true });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.locator('.flint-locale summary').click();
+  await button(page, 'Русский').click();
+  await expect(row('checking').getByRole('status')).toHaveText('Проверяем результат импорта');
+  await expect(row('expired')).toContainText('Срок хранения отчёта истёк.');
+  await expect(row('missing')).toContainText('Отчёт недоступен.');
+  // A later poll can publish a report without replaying the write.
+  published = true;
+  await expect(button(row('checking'), 'Открыть отчёт')).toBeVisible({ timeout: 10_000 });
+  await expect(button(page, 'Открыть отчёт')).toHaveCount(1);
+  await page.locator('.flint-locale summary').click();
+  await button(page, 'English').click();
+  await expect(button(row('checking'), 'View report')).toBeVisible();
+});
+
 test('a report reader owns the file and loses access when the grant is revoked', async ({ page, browser }) => {
   test.setTimeout(60_000);
   await signInDirectory(page);

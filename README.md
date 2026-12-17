@@ -515,8 +515,11 @@ listed by `make test-integration-db`, including `FLINT_TEST_INBOX_POSTGRES_URL`
 and `FLINT_TEST_INBOX_MYSQL_URL` for notification delivery and reads.
 Use `FLINT_TEST_IMPORT_POSTGRES_URL` and `FLINT_TEST_IMPORT_MYSQL_URL` for
 [resource imports on a business database](docs/resource-import.md#use-a-business-database).
-It fails early if any of those required
-DSNs are missing. Use **dedicated disposable databases**; tests run migrations,
+For each engine, set `FLINT_TEST_IMPORT_PANEL_{POSTGRES,MYSQL}_URL` and
+`FLINT_TEST_BACKGROUND_IMPORT_{POSTGRES,MYSQL}_URL` to two additional,
+separate databases for [queued imports](docs/background-operations.md#applying-on-another-database).
+The target fails early if any required DSN is missing.
+Use **dedicated disposable databases**. Tests run migrations,
 write fixtures, and may clean up tables. Redis and the PostgreSQL replica
 scenarios remain opt-in via their test environment variables.
 

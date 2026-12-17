@@ -110,8 +110,8 @@ func (o *ImportOptions[T]) AllowApply() *ImportOptions[T] {
 	return o
 }
 
-// AllowQueue enables background previews. Queued writes require the panel
-// connection so the operation status and receipt can commit together.
+// AllowQueue enables background previews and, with AllowApply, confirmed
+// writes. Separate writers need the execution table from ImportMigrations.
 func (o *ImportOptions[T]) AllowQueue() *ImportOptions[T] {
 	o.queue = true
 	return o

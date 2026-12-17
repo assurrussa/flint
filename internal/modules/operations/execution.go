@@ -105,7 +105,8 @@ func (p *Service) runExecution(ctx context.Context, row operationRow) error {
 		return row.reconcile(ctx)
 	}
 	// Publication already committed. Maintenance will retry a lost acknowledgement.
-	return p.acknowledgeExecution(ctx, row)
+	_ = p.acknowledgeExecution(ctx, row)
+	return nil
 }
 
 // An unknown commit must be resolved through the same serialized outcome as

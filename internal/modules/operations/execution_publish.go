@@ -3,6 +3,7 @@ package operations
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"time"
 
 	"go.laravel.com/date"
@@ -20,13 +21,14 @@ func (row operationRow) expirationCode() string {
 
 // A successful commit is independent of the lifetime of its private report.
 // Probe storage outside the panel transaction, without reading source bytes.
-func (row operationRow) reportAvailable(ctx context.Context, in operationInput) bool {
+// A transient metadata failure must not erase a report which can be read later.
+func reportMissing(ctx context.Context, in operationInput) bool {
 	disk, err := storedDisk(ctx, in.Object)
 	if err != nil {
-		return false
+		return errors.Is(err, ErrOperationExpired)
 	}
 	size, err := disk.Size(ctx, operationPath(ctx, in.Object))
-	return err == nil && size == in.Size
+	return errors.Is(err, fs.ErrNotExist) || err == nil && size != in.Size
 }
 
 func (p *Service) publishExecution(ctx context.Context, row operationRow, out importing.Outcome) error {
@@ -45,7 +47,7 @@ func (p *Service) publishExecution(ctx context.Context, row operationRow, out im
 		switch {
 		case !now.Before(expiry):
 			row.Status, row.Code = OperationExpired, appliedExpired
-		case decodeErr != nil || !row.reportAvailable(ctx, in):
+		case decodeErr == nil && reportMissing(ctx, in):
 			row.Code = appliedUnavailable
 		}
 	}
