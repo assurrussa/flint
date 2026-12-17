@@ -1,0 +1,145 @@
+package laravelmodel_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"strings"
+	"testing"
+
+	excel "github.com/assurrussa/laravel-go-excel"
+	"go.laravel.com/db"
+	"go.laravel.com/model"
+
+	"github.com/assurrussa/flint/internal/importing"
+	"github.com/assurrussa/flint/internal/laravelmodel"
+	"github.com/assurrussa/flint/resource"
+	"github.com/assurrussa/flint/resource/fields"
+)
+
+func slugDefinition() (resource.Definition[exportOrder], laravelmodel.Options[exportOrder]) {
+	def, opts := exportDefinition()
+	opts.Export = nil
+	opts.Authorize = func(context.Context, resource.Operation, *exportOrder) error { return nil }
+	def.Fields = []resource.Field{
+		fields.Text("title", "Title", fields.Column("status"), fields.Editable()),
+		fields.Integer("uid", "UID", fields.Column("total"), fields.Editable()),
+		fields.Slug("slug", "Slug", fields.Column("org"), fields.Editable(), fields.Required(),
+			fields.SlugFrom("title", "uid"), fields.SlugPrefix("/orders/")),
+	}
+	return def, opts
+}
+
+func slugDB(t *testing.T) context.Context {
+	t.Helper()
+	ctx := relationDB(t).Context(t.Context())
+	_, err := db.Exec(ctx, `CREATE TABLE export_orders (id INTEGER PRIMARY KEY, revision INTEGER NOT NULL,
+		org TEXT UNIQUE, status TEXT, total INTEGER, secret TEXT, deleted_at DATETIME)`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return ctx
+}
+
+func TestSlugRegistration(t *testing.T) {
+	for _, change := range []func([]resource.Field){
+		func(f []resource.Field) { f[2].Slug.Sources = nil },
+		func(f []resource.Field) { f[2].Slug.Sources = []string{"slug"} },
+		func(f []resource.Field) { f[2].Slug.Sources = []string{"unknown"} },
+		func(f []resource.Field) { f[2].Slug.Sources = []string{"uid", "uid"} },
+		func(f []resource.Field) { f[2].Slug.Prefix = "//other.site/" },
+		func(f []resource.Field) { f[0].Read = false },
+		func(f []resource.Field) { f[0].HideOnDetail = true },
+		func(f []resource.Field) { f[0].ListText = func(exportOrder) string { return "***" } },
+		func(f []resource.Field) { f[1].Slug = f[2].Slug },
+	} {
+		def, opts := slugDefinition()
+		change(def.Fields)
+		if _, err := laravelmodel.Compile(def, opts); err == nil {
+			t.Fatalf("accepted %+v", def.Fields)
+		}
+	}
+}
+
+func TestSlugDraftAndWrites(t *testing.T) {
+	ctx := slugDB(t)
+	def, opts := slugDefinition()
+	compiled, err := laravelmodel.Compile(def, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	def.Fields[2].Slug.Sources[0] = "secret"
+	compiled.Definition().Fields[2].Slug.Sources[1] = "private"
+	preview := asCap[laravelmodel.ReactiveResource](t, compiled)
+	input := resource.Mutation{Values: map[string]json.RawMessage{"title": []byte(`"Привет мир!"`), "uid": []byte(`"42"`)}}
+	got, err := preview.PreviewForm(ctx, "", input, nil)
+	if err != nil || got.SlugSuggestions["slug"]["title"] != "privet-mir" || got.SlugSuggestions["slug"]["uid"] != "42" {
+		t.Fatalf("suggestions: %+v, %v", got, err)
+	}
+	record, err := compiled.Create(ctx, input)
+	if err != nil || record.Values["slug"] != "privet-mir" || input.Values["slug"] != nil {
+		t.Fatalf("create: %+v %v", record, err)
+	}
+	input.Values["title"] = []byte("\"Another name\"")
+	input.Revision = record.Revision
+	record, err = compiled.Update(ctx, record.ID, input)
+	if err != nil || record.Values["slug"] != "privet-mir" {
+		t.Fatalf("rename: %+v %v", record, err)
+	}
+	input.Revision = record.Revision
+	input.Values["slug"] = []byte("\"../Mixed Case\"")
+	var problem *resource.ValidationError
+	if _, err = compiled.Update(ctx, record.ID, input); !errors.As(err, &problem) || problem.Fields["slug"] == "" {
+		t.Fatalf("bad slug: %v", err)
+	}
+	input.Values["slug"] = []byte("\"custom-42\"")
+	record, err = compiled.Update(ctx, record.ID, input)
+	if err != nil || record.Values["slug"] != "custom-42" {
+		t.Fatalf("manual: %+v %v", record, err)
+	}
+	if _, err = preview.PreviewForm(ctx, record.ID, input, nil); err == nil {
+		t.Fatal("accepted stale preview")
+	}
+	input.Revision = ""
+	delete(input.Values, "slug")
+	input.Values["title"] = []byte("\"!!!\"")
+	record, err = compiled.Create(ctx, input)
+	if err != nil || record.Values["slug"] != "42" {
+		t.Fatalf("fallback: %+v %v", record, err)
+	}
+	input.Values["secret"] = []byte("\"unknown\"")
+	if _, err = preview.PreviewForm(ctx, "", input, nil); !errors.Is(err, resource.ErrInvalidQuery) {
+		t.Fatalf("unknown source: %v", err)
+	}
+}
+
+func TestSlugUnicodeAndImport(t *testing.T) {
+	ctx := slugDB(t)
+	def, opts := slugDefinition()
+	fields.SlugUnicode()(&def.Fields[2])
+	opts.Import = new(laravelmodel.ImportOptions[exportOrder]).Fields("title").MatchBy("title").Unique("slug").
+		AllowCreate().AllowUpdate().Authorize(func(context.Context) error { return nil })
+	compiled, err := laravelmodel.Compile(def, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	record, err := compiled.Create(ctx, resource.Mutation{Values: map[string]json.RawMessage{
+		"title": []byte(`"Город Москва"`),
+	}})
+	if err != nil || record.Values["slug"] != "город-москва" {
+		t.Fatalf("unicode: %+v %v", record, err)
+	}
+	preview, err := asCap[laravelmodel.Importable](t, compiled).PrepareImport(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const csv = "title\nГород Москва\nГород-Москва\nNew title\nNew-title\nFresh\n!!!\n"
+	got, err := preview(importing.Request{Format: excel.CSV, Reader: strings.NewReader(csv), Size: int64(len(csv))})
+	if err != nil || got.Update != 1 || got.Create != 1 || got.Conflicts != 3 || got.Invalid != 1 {
+		t.Fatalf("derived collisions %+v %v", got, err)
+	}
+	orders, err := model.Query[exportOrder]().Get(ctx)
+	if err != nil || len(orders) != 1 {
+		t.Fatalf("preview wrote data: %+v %v", orders, err)
+	}
+}

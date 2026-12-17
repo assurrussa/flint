@@ -17,7 +17,7 @@ func (m *manager[T, R]) nestedDraft(ctx context.Context, parentID, id string) (D
 	if err != nil {
 		return draft, err
 	}
-	if !m.target.HasReactiveForm() {
+	if !m.target.HasFormPreview() {
 		return draft, resource.ErrNotFound
 	}
 	if err := m.parent.checkMutationConnection(ctx, m.parent.scoped(ctx)); err != nil {

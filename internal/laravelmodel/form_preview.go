@@ -17,6 +17,7 @@ import (
 )
 
 func (s *store[T]) HasReactiveForm() bool { return s.reactive != nil || s.HasRepeaters() }
+func (s *store[T]) HasFormPreview() bool  { return s.HasReactiveForm() || len(s.slugs) != 0 }
 func (s *store[T]) HasRepeaters() bool    { return len(s.groups) > 0 }
 
 func (s *store[T]) formSpec() *resource.ReactiveForm {
@@ -33,6 +34,11 @@ func (s *store[T]) formSpec() *resource.ReactiveForm {
 
 func (s *store[T]) formDependencies() []string {
 	deps := s.reactiveDeps()
+	for _, plan := range s.slugs {
+		for _, source := range plan.sources {
+			deps = addKey(deps, source.field.Key)
+		}
+	}
 	for _, group := range s.groups {
 		for _, key := range group.dependencies() {
 			deps = addKey(deps, key)
@@ -110,7 +116,7 @@ func (s *store[T]) formContext(ctx context.Context) (context.Context, error) {
 
 func (s *store[T]) formDraft(ctx context.Context, id string) (Draft[T], error) {
 	var draft Draft[T]
-	if !accesscheck.AllowsMutation(ctx) || !s.HasReactiveForm() {
+	if !accesscheck.AllowsMutation(ctx) || !s.HasFormPreview() {
 		return draft, resource.ErrForbidden
 	}
 	if id == "" {
@@ -208,6 +214,9 @@ func (s *store[T]) preview(
 		return empty, err
 	}
 	preview, _, err := s.resolveDraft(ctx, &draft, input, changes, search)
+	if err == nil && len(s.slugs) > 0 {
+		preview.SlugSuggestions = slugSuggestions(s.slugs, op, reflect.ValueOf(draft.Current), input.Values)
+	}
 	if errors.Is(err, errGroupChanged) {
 		err = s.collectionConflict(ctx, draft.Original)
 	}

@@ -304,6 +304,26 @@ func (s *store[T]) checkImportCandidate(ctx context.Context, l *importLine, matc
 	}
 	if op == resource.Create {
 		o.initializeMatch(&candidate, l)
+		for _, plan := range o.derivedSlugs {
+			key := plan.target.field.Key
+			value := plan.firstSuggestion(func(source binding) string { return l.keys[source.field.Key] })
+			column := o.columns[key]
+			if value == "" {
+				if column.field.Required {
+					l.problem(key, "field_required", "This field is required.")
+				}
+				continue
+			}
+			if column.maxChars > 0 && utf8.RuneCountInString(value) > column.maxChars {
+				problem := l.problem(key, "import_max_length", fmt.Sprintf("Use at most %d characters.", column.maxChars))
+				problem.Params = map[string]int{"limit": column.maxChars}
+				continue
+			}
+			column.decodeImport(l, value)
+		}
+		if l.Status != "" {
+			return nil
+		}
 	}
 	if err := s.validateImport(ctx, op, candidate, l.values); err != nil {
 		return o.importProblem(l, err)
