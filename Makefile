@@ -50,6 +50,7 @@ help:
 	  'Independent sections: test-browser-sections (SQLite), test-browser-sections-sql (PostgreSQL + MySQL), test-browser-sections-matrix (all 6 cells)' \
 	  'Packaged action forms: test-browser-action-forms (SQLite), test-browser-action-forms-sql (PostgreSQL + MySQL), test-browser-action-forms-matrix (all 6 cells)' \
 	  'Local gate: check (Go, formatting, lint, UI, browser modes, notifications and clean consumer)' \
+	  'Root package coverage: coverage-root (SQLite), coverage-all (all modules, SQL fixtures and Redis)' \
 	  'Browser and consumer targets: test-browser, test-browser-accounts, test-browser-directory, test-browser-relations, test-browser-orders, test-browser-actions, test-browser-batch-edit-matrix, test-browser-imports, test-browser-operations, test-browser-mcp, test-browser-monitoring, test-browser-messages, test-notifications, test-datagrid, test-backoffice, test-consumer' \
 	  'Optional integration checks: test-starter-uploads, test-starter-video, test-integration-db, test-realtime, test-echo' \
 	  'Dokploy MCP environment (Compose CLI only): test-dokploy-mcp' \
@@ -230,8 +231,15 @@ test-browser-messages:
 	$(BROWSER_ASSETS)
 	$(BROWSER_MESSAGES)
 
+.PHONY: coverage-root coverage-all check-go-sql-fixtures
+coverage-root:
+	GO="$(GO)" python3 scripts/coverage.py root
+
+coverage-all: check-go-sql-fixtures
+	GO="$(GO)" python3 scripts/coverage.py all
+
 # Require separate disposable SQL fixtures; the ordinary Go suite skips these when unset.
-test-integration-db:
+check-go-sql-fixtures: check-datagrid-sql-fixtures
 	@missing=0; \
 	  for engine in POSTGRES MYSQL; do \
 	    for prefix in FLINT_TEST FLINT_TEST_STARTER_ACCESS FLINT_TEST_STARTER_CATALOG FLINT_TEST_ADMIN FLINT_TEST_DORMANT \
@@ -245,13 +253,14 @@ test-integration-db:
 	    done; \
 	  done; \
 	  test "$$missing" -eq 0
+
+test-integration-db: check-go-sql-fixtures
 	$(GO) test -count=1 -p=1 $(GO_PACKAGES)
 	$(GO) -C examples/starter test -count=1 -p=1 $(GO_PACKAGES)
 	@set -e; for dir in $(GO_INTEGRATIONS); do $(GO) -C "$$dir" test -count=1 -p=1 $(GO_PACKAGES); done
 
 # Keep the DataGrid-specific fixtures separate from the base SQL suite list.
 .PHONY: check-datagrid-sql-fixtures
-test-integration-db: check-datagrid-sql-fixtures
 check-datagrid-sql-fixtures:
 	@missing=0; \
 	  for engine in POSTGRES MYSQL; do \
