@@ -1,12 +1,16 @@
 <script setup lang="ts">
-import { administratorRoleKey, type LocalAdministrator } from '../shared/administrators.ts'
+import { computed, ref } from 'vue'
+import { administratorRoleKey, matchingAdministrators, type LocalAdministrator } from '../shared/administrators.ts'
 import '../shared/access.css'
 import type { ShellProps } from '../shared/contracts.ts'
 import Shell from './Shell.vue'
+import Input from './Input.vue'
 import { useLocale } from './locale.ts'
 
 const props = defineProps<ShellProps & { administrators: LocalAdministrator[] }>()
 const { t } = useLocale()
+const search = ref('')
+const matches = computed(() => matchingAdministrators(props.administrators, search.value))
 </script>
 
 <template>
@@ -15,9 +19,11 @@ const { t } = useLocale()
     <div class="flint-access">
       <section class="flint-panel flint-section" :aria-label="t('Administrators')">
         <p class="flint-access-hint">{{ t('Local Flint accounts and their role assignments.') }}</p>
-        <p v-if="!administrators.length">{{ t('No administrators.') }}</p>
+        <Input v-if="administrators.length" v-model="search" type="search"
+               :aria-label="t('Search administrators')" :placeholder="t('Search administrators')" />
+        <p v-if="!matches.length" role="status">{{ t(administrators.length ? 'No results for this search.' : 'No administrators.') }}</p>
         <ul v-else>
-          <li v-for="account in administrators" :key="account.id">
+          <li v-for="account in matches" :key="account.id">
             <div>
               <strong>{{ account.displayName || account.email }}</strong>
               <span v-if="account.owner" class="flint-access-owner">{{ t('Owner') }}</span>

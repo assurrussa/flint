@@ -96,7 +96,8 @@ test('groups local administrators and roles without making the catalogue public'
   await expect(page.getByRole('heading', {name: 'Administrators', exact: true})).toBeVisible();
   const people = page.getByRole('region', {name: 'Administrators'});
   await expect(people.getByRole('columnheader', {name: 'ID', exact: true})).toBeVisible();
-  await expect(people.getByRole('row').filter({hasText: ownerEmail}).getByRole('cell').first()).toHaveText('1');
+  await expect(people.locator('th[data-grid-column]').first()).toHaveText('Display name');
+  await expect(people.getByRole('row').filter({hasText: ownerEmail}).locator('[data-grid-column="id"]')).toHaveText('1');
   await expect(people.getByRole('row').filter({hasText: ownerEmail})).toContainText('Owner');
   await expect(people.getByRole('row').filter({hasText: memberEmail})).toContainText('No RBAC membership');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
