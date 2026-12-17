@@ -475,6 +475,23 @@ The default namespace comes from `APP_URL` and `APP_ENV`. Use the same `Namespac
 
 ## Build and check Flint
 
+Use `make coverage-root` for a SQLite statement profile of the public Go package.
+It ignores external test fixtures. `make coverage-all` runs all five Go modules
+with the same instrumentation, including callers in the Starter and adapters.
+It requires the disposable databases for `make test-integration-db` below,
+the four `FLINT_TEST_IMPORT_{SHARED,MIXED}_{POSTGRES,MYSQL}_URL` databases,
+two distinct PostgreSQL databases for `FLINT_TEST_RBAC_FANOUT_PRIMARY_URL`
+and `FLINT_TEST_RBAC_FANOUT_STALE_URL`, and a disposable Redis Unix socket
+at `FLINT_TEST_REDIS_SOCKET`. Use fresh databases on every run.
+
+Both commands print the report directory under the system temporary directory
+or `FLINT_REPORT_DIR`. Open `coverage.html` to inspect the source. The report
+includes Go's `root.cover`, `functions.txt`, and a `summary.json` with the
+revision, module results and optional skips. A covered block counts once across
+packages. Only statements in `github.com/assurrussa/flint` enter the denominator.
+Independent browser processes, internal packages and client code need their own
+checks. Avoid publishing reports containing application source or local paths.
+
 From the repository root, use Go 1.27.5, Node 24, npm, Python 3 (for the
 clean consumer check), and GNU Make (including macOS's system make).
 
