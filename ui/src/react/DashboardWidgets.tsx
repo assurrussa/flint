@@ -34,6 +34,7 @@ export function DashboardWidgets({ widgets, shell }: { widgets: Widget[], shell:
   const moved = useRef<HTMLButtonElement>(null)
   const [movedKey, setMovedKey] = useState('')
   const widths = shell.workspace?.dashboardWidths
+  const [showWidths, setShowWidths] = useState(false)
   const arranged = arrange(widgets, layout)
   const title = (widget: Widget) => localized(language, widget.title, widget.titles)
   useLayoutEffect(() => {
@@ -59,6 +60,7 @@ export function DashboardWidgets({ widgets, shell }: { widgets: Widget[], shell:
   // Restore before closing. Rapid reopen can coalesce the native toggle events.
   function restoreOnClose() {
     setMovedKey('')
+    setShowWidths(false)
     if (!widths || !editor.current?.open) return
     setLayout(dashboardLayout(page, widgets))
     setError('')
@@ -83,13 +85,19 @@ export function DashboardWidgets({ widgets, shell }: { widgets: Widget[], shell:
     }
   }
   return <>
-    {shell.workspace?.url && <details className="flint-widget-editor" ref={editor} data-widths={widths}
+    {shell.workspace?.url && <details className="flint-widget-editor" ref={editor} data-widths={widths} data-show-widths={showWidths}
       onKeyDown={event => handleEditorKey(event, saving.current, close)}>
       <summary className="flint-button" aria-disabled={busy}
         onClick={event => saving.current ? event.preventDefault() : restoreOnClose()}>
         <Icon name="grid" /><span>{t('Arrange widgets')}</span>
       </summary>
-      {widths && <p className="flint-widget-hint">{t('Widths apply on wide screens.')}</p>}
+      {widths && <>
+        <button type="button" className="flint-widget-width-toggle flint-button flint-button-secondary"
+          aria-expanded={showWidths} disabled={busy} onClick={() => setShowWidths(value => !value)}>
+          {t('Desktop widths')}<Icon name="chevron" />
+        </button>
+        <p className="flint-widget-hint">{t('Widths apply on wide screens.')}</p>
+      </>}
       <div className="flint-widget-rows">
         {arranged.map((widget, index) => <div key={widget.key} className="flint-widget-row">
           <label><input type="checkbox" checked={!layout.hidden.includes(widget.key)} disabled={busy}
