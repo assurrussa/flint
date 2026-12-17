@@ -62,6 +62,9 @@
 
 .flint-access-heading h2, .flint-access .flint-access-hint { margin: 0; }
 .flint-access .flint-access-hint { color: var(--flint-muted); margin-block: .35rem .85rem; }
+.flint-access .flint-input[type="search"] { max-inline-size: 28rem; margin-block-end: .5rem; }
+.flint-access li .flint-role-form { flex-basis: 100%; min-inline-size: 0; margin-block-start: .35rem; }
+.flint-access-role:has(.flint-role-form) { border-bottom-color: var(--flint-accent-text); }
 .flint-role-info { min-width: 0; flex: 1 1 14rem; }
 .flint-role-title, .flint-role-group, .flint-assignment-filter {
   display: flex;
@@ -69,7 +72,7 @@
   flex-wrap: wrap;
   gap: .35rem .65rem;
 }
-.flint-role-title code, .flint-role-group code { color: var(--flint-muted); font-size: .8rem; }
+.flint-role-title code, .flint-role-group code { color: var(--flint-muted); font-size: max(12px, .85rem); }
 .flint-role-permissions-summary { font-size: .875rem; color: var(--flint-muted); margin-top: .125rem; }
 .flint-role-permissions-summary summary { cursor: pointer; width: fit-content; padding-block: .225rem; }
 .flint-role-group { margin-block: .35rem; color: var(--flint-ink); }
@@ -165,6 +168,21 @@
   cursor: pointer;
 }
 .flint-access-help summary::-webkit-details-marker { display: none; }
+@media (pointer: coarse), (max-width: 36rem) {
+  .flint-role-permissions-summary summary, .flint-permission-header label, .flint-permission-choices label {
+    min-block-size: 44px;
+  }
+  .flint-role-permissions-summary summary { padding-block: .8rem; }
+  .flint-access-help summary { width: 44px; height: 44px; border: 0; }
+  .flint-access-help summary span {
+    display: grid;
+    place-items: center;
+    width: 1.7rem;
+    height: 1.7rem;
+    border: 1px solid var(--flint-border);
+    border-radius: 50%;
+  }
+}
 .flint-access-help p {
   position: absolute;
   inset-block-start: 100%;

@@ -81,12 +81,14 @@ async function checkInactivePermissions(page, roles, row, id) {
   const revoke = roles.getByRole('group', { name: 'Inactive permissions', exact: true })
     .getByRole('checkbox', { name: /Remove from role.*resource\.categories\.update/ });
   await expect(revoke).toBeVisible();
+  await expect(row.getByLabel('Role name')).toBeVisible();
   await expect(revoke).not.toBeChecked();
   const removals = () => revoke.evaluate(input => new FormData(input.form).getAll('removeDormantPermission'));
   expect(await removals()).toEqual([]);
   await revoke.check();
   expect(await removals()).toEqual([inactive]);
   await roles.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(row.getByRole('button', { name: 'Edit', exact: true })).toBeFocused();
   await page.reload(); // no fixture grant is ever submitted
 }
 

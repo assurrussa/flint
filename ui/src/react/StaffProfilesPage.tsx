@@ -11,6 +11,7 @@ import '../shared/staffProfiles.css'
 import { focusFirstInvalid } from '../shared/writeState.ts'
 import { useLocale } from './locale.ts'
 import { Alert, Badge, Button, Drawer, PageHeader, Panel } from './primitives.tsx'
+import { Input } from './Controls.tsx'
 import { ProfileForm } from './ProfileForm.tsx'
 import { Shell } from './Shell.tsx'
 
@@ -74,7 +75,7 @@ export function StaffProfilesPage(props: StaffProfilesPageProps) {
       <Panel>
         <div className="flint-staff-toolbar">
           <form className="flint-staff-search" role="search" onSubmit={submitSearch}>
-            <input
+            <Input
               type="search"
               name="search"
               aria-label={t('Search staff')}

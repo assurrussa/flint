@@ -10,6 +10,11 @@ export const accessURL = panelURL('/access')
 export interface AccessPrincipal { Namespace: string; Subject: string }
 export interface AccessScope { kind: string; id: string }
 export interface AccessRole { id: string; name: string; permissions: string[] | null }
+export function matchingRoles(roles: AccessRole[], search: string) {
+  const term = search.trim().toLowerCase()
+  return term ? roles.filter(role =>
+    [role.id, role.name, ...(role.permissions ?? [])].some(value => value.toLowerCase().includes(term))) : roles
+}
 export interface AccessAssignment { principal: AccessPrincipal; roleId: string; scope: AccessScope }
 export interface AccessData {
   url?: string
