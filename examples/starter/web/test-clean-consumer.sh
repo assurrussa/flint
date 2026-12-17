@@ -10,7 +10,7 @@ clients="react vue"
 matrix_suite="action-forms"
 case "${1:-}" in
     '') engines=sqlite; if [ "${FLINT_CHECK_ACTION_FORMS_SQL:-0}" = 1 ]; then engines="sqlite postgres mysql"; fi ;;
-    extensions) engines="" ;;
+    extensions|catalog) engines="" ;;
     action-forms) engines=sqlite ;;
     action-forms-sql) engines="postgres mysql" ;;
     batch-edit) engines=sqlite; matrix_suite="batch-edit" ;;
@@ -44,7 +44,7 @@ consumer="$temporary/consumer"
 proxy="$temporary/proxy"
 shared_mod="$(go env GOMODCACHE)"
 
-python3 - "$workspace" "$consumer" "$proxy" "$module" "$fixture" <<'PY'
+python3 - "$workspace" "$consumer" "$proxy" "$module" "$fixture" "${1:-}" <<'PY'
 import json
 import shutil
 import sys
@@ -52,7 +52,7 @@ import zipfile
 from pathlib import Path
 
 source, consumer, proxy = map(Path, sys.argv[1:4])
-module, version = sys.argv[4:]
+module, version, suite = sys.argv[4:]
 versions = proxy / module / "@v"
 versions.mkdir(parents=True)
 (versions / (version + ".info")).write_text(
@@ -168,6 +168,25 @@ compression = starter_dependency("github.com/klauspost/compress")
 sums = set((source / "go.sum").read_text().splitlines())
 sums.update((example / "go.sum").read_text().splitlines())
 (consumer / "go.sum").write_text("\n".join(sorted(sums)) + "\n", encoding="utf-8")
+
+# Resolve the same versioned Go package in both hosts. Neither host has
+# a replace directive or a copy of the package in its source tree.
+if suite in ("", "extensions", "catalog"):
+    catalog = "example.test/flint-catalog"
+    release = proxy / catalog / "@v"
+    release.mkdir(parents=True)
+    mod = f"module {catalog}\n\ngo 1.27.5\n\nrequire {module} {version}\n"
+    (release / "v1.0.0.mod").write_text(mod)
+    (release / "v1.0.0.info").write_text(json.dumps({"Version": "v1.0.0", "Time": "2026-12-03T00:00:00Z"}))
+    (release / "list").write_text("v1.0.0\n")
+    fixtures = consumer / "web/testdata"
+    with zipfile.ZipFile(release / "v1.0.0.zip", "w") as archive:
+        archive.writestr(f"{catalog}@v1.0.0/go.mod", mod)
+        for file in (fixtures / "catalog").glob("*.go"):
+            archive.write(file, f"{catalog}@v1.0.0/{file.name}")
+    (fixtures / "catalog-hosts").rename(consumer / "catalog-hosts")
+    with (consumer / "go.mod").open("a") as hostmod:
+        hostmod.write(f"\nrequire {catalog} v1.0.0\n")
 PY
 
 cd "$consumer"
@@ -217,7 +236,7 @@ func extension(resolve func(*web.Request) (flint.Principal, bool, error)) *flint
 GO
 export GOWORK=off
 export GOPROXY="file://$proxy,file://$shared_mod/cache/download,${GOPROXY:-https://proxy.golang.org}"
-export GONOSUMDB="$module"
+export GONOSUMDB="$module,example.test/flint-catalog"
 export GONOPROXY=none
 export GOMODCACHE="$temporary/mod"
 export GOFLAGS="${GOFLAGS:-} -modcacherw"
@@ -226,6 +245,12 @@ go test -run '^TestConsumer' .
 # The consumer is generated from a released module, not a VCS checkout.
 # Do not stamp a parent checkout or any inherited Git metadata.
 go build -buildvcs=false -o "$temporary/starter" .
+if [ -d catalog-hosts ]; then
+    for host in shop warehouse; do
+        go build -buildvcs=false -o "$temporary/$host" "./catalog-hosts/$host"
+    done
+    (cd web/testdata/catalog/ui && npm pack --ignore-scripts --silent --pack-destination "$temporary")
+fi
 npm --prefix web ci --no-audit --no-fund
 npm --prefix web run build
 if [ -z "${1:-}" ]; then
@@ -268,6 +293,26 @@ test_extensions() {
         FLINT_TEST_STARTER_BIN="$temporary/starter" npm --prefix web run test:browser -- --grep 'external module composition' --project="custom-$client"
 }
 
+test_catalog() {
+    # Use the unmodified scaffold and one versioned npm archive. Both apps
+    # consume the exact same bundle, including its lazy Catalog/Desk page.
+    npm --prefix "$output" install --ignore-scripts --no-save --no-audit --no-fund \
+        "$temporary/example-flint-catalog-1.0.0.tgz"
+    cat > "$output/vite.catalog.ts" <<VITE
+import { defineConfig } from 'vite'
+import { flintBuild } from '@assurrussa/flint-$client/build'
+import { catalog } from '@example/flint-catalog/$client'
+
+export default defineConfig(() => flintBuild('$client', { extensions: [catalog], outDir: 'catalog-dist' }))
+VITE
+    npm --prefix "$output" run build -- --config vite.catalog.ts
+    for host in shop warehouse; do
+        FLINT_TEST_CATALOG_HOST="$host" FLINT_TEST_CUSTOM_CLIENT="$client" \
+            FLINT_TEST_CUSTOM_FIELDDIR="$PWD/$output/catalog-dist" FLINT_TEST_STARTER_BIN="$temporary/$host" \
+            npm --prefix web run test:browser -- tests/catalog-package.spec.js --project="custom-$client"
+    done
+}
+
 matrix_failed=0
 for client in $clients; do
     go run github.com/assurrussa/flint/cmd/flint-ui -client "$client"
@@ -276,6 +321,10 @@ for client in $clients; do
         react) extension=tsx ;;
         vue) extension=vue ;;
     esac
+    if [ -d catalog-hosts ]; then
+        test_catalog
+        if [ "${1:-}" = catalog ]; then continue; fi
+    fi
     if [ "${1:-}" = extensions ]; then
         prepare_extensions
         npm --prefix "$output" ci --no-audit --no-fund
