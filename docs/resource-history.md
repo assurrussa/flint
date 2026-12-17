@@ -183,7 +183,9 @@ changes or opted-in views. It does not remove those values from future
 snapshots. Use `Fields` and `Mask` to control what may ever be stored.
 Creation, deletion, trash, recovery and version restore remain recorded
 to preserve lifecycle boundaries. MCP proposals require unconditional
-history on the application database. Imports require the application pool.
+history on the application database. Synchronous [imports](resource-import.md#use-a-business-database)
+keep their receipts and history on the resource writer. Queued writes
+require the application pool.
 
 ## External history source
 

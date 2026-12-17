@@ -75,7 +75,6 @@ func (s *store[T]) previewImport(
 	ctx context.Context, req importing.Request, fields []importing.Field,
 ) (importing.Preview, error) {
 	o := s.options.Import
-	ctx = db.Writer(ctx)
 	seen := o.newSeen()
 	var lines []*importLine
 	start := 0
@@ -120,6 +119,10 @@ func (s *store[T]) previewImport(
 		return importing.Preview{}, err
 	}
 	if o.apply && result.Ready && result.ErrorCount == 0 && s.historyEnabled(ctx) {
+		ctx, err = s.importProofContext(ctx)
+		if err != nil {
+			return importing.Preview{}, err
+		}
 		req.Mapping = result.Mapping
 		result.Confirmation, err = importing.Sign(ctx, s.descriptor.Key, req, importDigest(lines))
 		if err != nil {
