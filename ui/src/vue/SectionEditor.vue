@@ -9,6 +9,7 @@ import Alert from './Alert.vue'
 import Button from './Button.vue'
 import EditorField from './EditorField.vue'
 import FormField from './FormField.vue'
+import SectionConflict from './SectionConflict.vue'
 import { useDraftGuard, useSectionEditor } from './composables.ts'
 import { useLocale } from './locale.ts'
 
@@ -74,16 +75,10 @@ const view = computed(() => sectionView(state.value, locale.value.language, prop
       >
     </FormField>
     <Alert v-if="view.generalError" tone="error">{{ t(view.generalError) }}</Alert>
-    <Alert v-if="state.conflict" tone="warning" :title="t('Section changed')">
-      <template #actions>
-        <Button variant="secondary" @click="resolveConflict(false)">
-          {{ useCurrentLabel ?? t('Use current values') }}
-        </Button>
-        <Button @click="resolveConflict(true)">
-          {{ keepDraftLabel ?? t('Keep my changes') }}
-        </Button>
-      </template>
-    </Alert>
+    <div v-if="view.conflict" class="flint-section-actions">
+      <SectionConflict :rows="view.conflict" :use-current-label="useCurrentLabel" :keep-draft-label="keepDraftLabel"
+                       @resolve="resolveConflict" />
+    </div>
     <footer class="flint-actions">
       <Button type="submit" :disabled="!state.canSave" :loading="state.saving">
         {{ saveLabel ?? t('Save') }}

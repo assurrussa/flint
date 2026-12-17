@@ -74,7 +74,22 @@ if (host) {
     const conflict = page.waitForResponse(response => response.url().endsWith('/sections/general'));
     await page.getByRole('button', { name: 'Save details' }).click();
     expect((await conflict).status()).toBe(409);
-    await page.getByRole('button', { name: 'Use current values' }).click();
+    const comparison = page.getByRole('alert').filter({ hasText: 'Section changed' });
+    await expect(comparison.getByRole('cell')).toHaveText(['FRESH-8', 'MINE-7']);
+    const screenshotDir = process.env.FLINT_TEST_CATALOG_SCREENSHOTS;
+    const client = process.env.FLINT_TEST_CUSTOM_CLIENT;
+    const viewport = page.viewportSize();
+    await page.setViewportSize({ width: 390, height: 844 });
+    if (screenshotDir && host === 'shop') {
+      await page.screenshot({ path: `${screenshotDir}/catalog-conflict-${client}.png`, animations: 'disabled', fullPage: true });
+    }
+    const revised = 'SKU-' + '9'.repeat(64);
+    await code.fill(revised);
+    await expect(comparison.getByRole('cell')).toHaveText(['FRESH-8', revised]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    await comparison.getByRole('button', { name: 'Use current values' }).click();
+    await expect(comparison).toHaveCount(0);
+    await page.setViewportSize(viewport);
     await expect(table).toContainText('FRESH-8');
     await expect(code).toHaveValue('FRESH-8');
     await expect(price).toHaveValue('175');
@@ -90,8 +105,6 @@ if (host) {
     await page.reload();
     await expect(price).toHaveValue('175');
     await expect(code).toHaveValue('SET-9');
-    const screenshotDir = process.env.FLINT_TEST_CATALOG_SCREENSHOTS;
-    const client = process.env.FLINT_TEST_CUSTOM_CLIENT;
     if (screenshotDir && host === 'shop') {
       await page.screenshot({ path: `${screenshotDir}/catalog-${client}.png`, animations: 'disabled', fullPage: true });
     }
