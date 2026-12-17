@@ -84,10 +84,15 @@ type panelAccessState struct {
 
 func (h *panelHandler) access(r *web.Request, next web.Next) *web.Response {
 	state := panelAccessState{request: r}
+	ssoUnavailable := false
 	res := web.Handler(func(request *web.Request) *web.Response {
 		principal, admitted, err := h.resolvePrincipal(request)
 		if err != nil {
 			state.request = h.identityFailureRequest(request)
+			if h.config.independentAuth && errors.Is(err, ErrSSOUnavailable) {
+				ssoUnavailable = true
+				return web.Abort(http.StatusServiceUnavailable)
+			}
 			return principalFailure(request, err)
 		}
 		if !admitted {
@@ -100,6 +105,11 @@ func (h *panelHandler) access(r *web.Request, next web.Next) *web.Response {
 	r = state.request
 	if res.Status >= http.StatusInternalServerError {
 		res = h.serverFailure(r, res, state.authorized)
+	}
+	// Only a rejection before dispatch proves that the write did not run.
+	// A GET after a successful mutation can also fail its identity check.
+	if ssoUnavailable && r.Method != http.MethodGet && r.Method != http.MethodHead {
+		res.WithHeader("X-Flint-Auth-Rejected", "sso-unavailable")
 	}
 	if res.Status >= http.StatusBadRequest && res.Status < http.StatusInternalServerError &&
 		r.Method != http.MethodGet && r.Method != http.MethodHead && panelweb.IsInertiaForm(r) {

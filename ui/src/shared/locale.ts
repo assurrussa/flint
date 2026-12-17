@@ -1182,6 +1182,8 @@ const errors: Record<string, [string, string]> = {
   unconfirmed_mutation: ['The result could not be confirmed. Check the record before retrying.',
     russian['The result could not be confirmed. Check the record before retrying.']!],
   unauthenticated: ['Sign in to continue.', 'Войдите, чтобы продолжить.'],
+  sso_unavailable: ['SSO verification is temporarily unavailable. Your changes were not saved. Try again.',
+    'Проверка SSO временно недоступна. Изменения не сохранены. Повторите попытку.'],
 }
 
 function interpolate(message: string, parameters?: Parameters) {

@@ -255,6 +255,38 @@ to SSO. If MFA has not been set up in AuthHub, configure it there and explicitly
 start a fresh sign-in.
 Limit backend access to the trusted HTTPS ingress when enabling proxy mode.
 
+### SSO while editing
+
+A protected HTTP request asks the AuthHub client to verify the current login.
+The client can rotate its refresh token as the signed identity proof approaches
+expiry. With the SDK defaults the renewal window starts 30 seconds before
+the proof expires. There is no SSO timer in the browser. A notification poll
+can be the first protected request in that window. The provider's signed
+session deadline still applies. Checking a stored proof alone never renews it.
+
+Flint accepts a renewed proof for the same login, issuer and subject only,
+and rechecks the linked account, MFA policy and permissions. A concurrent
+request can arrive while a refresh is still pending. If SSO verification is
+temporarily unavailable before dispatching a mutation, Flint returns HTTP 503 with
+`X-Flint-Auth-Rejected: sso-unavailable`. The built-in record editor keeps
+the draft in memory and lets the user retry explicitly. An unmarked server
+error leaves the write outcome uncertain. Check the record before retrying.
+
+Flint retries a rejected CSRF token once if the server confirms the same
+session. After a session change the user must sign in again. The old write
+is never submitted automatically, even if the same person returns. Unsaved
+fields do not follow the user across a full page reload or another login.
+
+Run `make test-sso` with the Starter browser dependencies and Chromium
+installed. This runs React and Vue against disposable SQLite databases, the
+standard AuthHub adapter and a local HTTPS OIDC issuer. The issuer signs
+a one-minute ID token for a one-hour session. After 30 seconds in the editor
+the test verifies real token rotation, a concurrent submission, stale CSRF,
+a section conflict, permission revocation and sign-in as another administrator.
+It disables inbox polling to make the save trigger renewal. It checks
+the persisted revision, audit actor and version count. No external
+AuthHub tenant or credentials are required.
+
 Flint keeps security audit events and logs a shared operation ID. Audit and
 delivery records are stored in the installation database. Apply your own
 retention and access controls to that database and its backups.
