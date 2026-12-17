@@ -60,8 +60,11 @@ func compileSlugs(fields []binding, presentation *resource.Presentation) ([]slug
 
 func slugSource(b, target binding, presentation *resource.Presentation) bool {
 	f := b.field
-	if presentation != nil && presentation.Rules[f.Key].VisibleWhen != nil {
-		return false
+	if presentation != nil {
+		rule := presentation.Rules[f.Key]
+		if rule.VisibleWhen != nil || rule.EditableWhen != nil {
+			return false
+		}
 	}
 	return reactiveScalar(b) && b.readablePrimitive() && f.Slug == nil && f.Column != target.field.Column &&
 		(f.Kind == resource.Text || f.Kind == resource.Integer) && !f.HideOnDetail && (f.Create || f.Update || !f.HideOnIndex)

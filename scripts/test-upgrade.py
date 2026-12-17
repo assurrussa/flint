@@ -13,6 +13,8 @@ import subprocess
 import sys
 import zipfile
 
+from fixture_env import fixture_environment
+
 work, current = map(Path, sys.argv[1:])
 previous = work / "previous"
 host = work / "shop"
@@ -23,6 +25,8 @@ clients = {"react": "tsx", "vue": "vue"}
 
 
 def run(*args, cwd=host, env=None, capture=False):
+    if env is None:
+        env = fixture_environment()
     return subprocess.run(args, check=True, cwd=cwd, env=env, text=True,
                           stdout=subprocess.PIPE if capture else None).stdout
 
@@ -151,21 +155,18 @@ def runtime(client):
     directory.mkdir()
     (directory / "web").mkdir()
     (directory / "web/dist").symlink_to(host / "web/dist")
-    # Do not inherit host database, auth, task selectors or storage configuration.
-    env = {key: value for key, value in os.environ.items()
-           if key in ("PATH", "HOME", "LANG", "TMPDIR", "TMP", "TEMP", "XDG_CACHE_HOME")
-           or key.startswith(("GO", "PLAYWRIGHT_", "npm_config_"))}
+    env = fixture_environment()
     env.update(APP_ENV="local", APP_KEY="base64:" + base64.b64encode(secrets.token_bytes(32)).decode(),
                APP_BASE_PATH=str(directory), DATABASE_URL=f"sqlite:{directory}/starter.sqlite",
                FLINT_INDEPENDENT_AUTH="true", FLINT_ACCESS="true", FLINT_BASE_PATH="/panel",
                FLINT_CLIENT=client, FLINT_CLIENT_DIR=str(host / "flint-ui" / client / "dist"),
                FLINT_STARTER_VIDEO="false", FLINT_BACKGROUND_OPERATIONS="true", QUEUE_CONNECTION="database",
                FLINT_DEMO_CATALOG="true", FLINT_DEMO_AUDIT="true", FLINT_DEMO_PRODUCT_UPLOADS="true",
-               FILESYSTEM_DISK="local", SESSION_DRIVER="database", LOG_LEVEL="error")
+               SESSION_DRIVER="database", LOG_LEVEL="error")
     return env
 
 
-def queued_export(directory, upgraded=False):
+def queued_export(directory):
     # Keep the worker stopped. The old job must survive the schema change
     # with its original encrypted payload and its original execution protocol.
     # The last Laravel command may remove SQLite's WAL shared-memory file.
@@ -176,16 +177,19 @@ def queued_export(directory, upgraded=False):
         rows = conn.execute("SELECT id, owner, status, payload FROM flint_operations").fetchall()
         if len(rows) != 1 or rows[0][2] != "queued" or not rows[0][3]:
             raise SystemExit("Expected one queued export with a retained payload")
-        if upgraded:
-            migration = "2026_12_17_120000_add_flint_operation_execution"
-            applied = conn.execute("SELECT count(*) FROM migrations WHERE migration = ?", (migration,)).fetchone()
-            indexes = {row[1] for row in conn.execute("PRAGMA index_list(flint_operations)")}
-            if applied != (1,) or "flint_op_exec_ack_idx" not in indexes:
-                raise SystemExit("The operation execution migration or its index is missing")
-            execution = conn.execute("SELECT exec_version, exec_ref, exec_writes, exec_ack FROM flint_operations").fetchone()
-            if execution != (0, "", 0, 0):
-                raise SystemExit("The legacy export changed execution protocol")
-        return rows[0]
+        migration = "2026_12_17_120000_add_flint_operation_execution"
+        applied, = conn.execute("SELECT count(*) FROM migrations WHERE migration = ?", (migration,)).fetchone()
+        indexes = {row[1] for row in conn.execute("PRAGMA index_list(flint_operations)")}
+        columns = {row[1] for row in conn.execute("PRAGMA table_info(flint_operations)")}
+        protocol = ("exec_version", "exec_ref", "exec_store", "exec_binding", "exec_writes", "exec_deadline", "exec_ack")
+        indexed = "flint_op_exec_ack_idx" in indexes
+        if not applied and not indexed and columns.isdisjoint(protocol):
+            # The migration must give the old export the legacy protocol defaults.
+            return (rows[0], (0, "", "", "", 0, 0, 0)), False
+        if applied != 1 or not indexed or not columns.issuperset(protocol):
+            raise SystemExit("Inconsistent operation execution migration, columns or index")
+        execution = conn.execute("SELECT " + ", ".join(protocol) + " FROM flint_operations").fetchone()
+        return (rows[0], execution), True
 
 
 def exercise(env, stage):
@@ -199,7 +203,7 @@ def exercise(env, stage):
         return run(work / "shop-app", *args, cwd=directory, env=env, capture=capture)
 
     if stage == "upgrade":
-        original_export = queued_export(directory)
+        original_export, already_migrated = queued_export(directory)
     app("migrate", "--force")
     if stage == "install":
         app("db:seed", "--force")
@@ -209,13 +213,16 @@ def exercise(env, stage):
         if f"--- PASS: {fixture} (" not in output:
             raise SystemExit("The test administrator fixture did not run")
     else:
+        if queued_export(directory) != (original_export, True):
+            raise SystemExit("Missing operation execution migration or changed queued export")
         before = app("migrate:status", capture=True)
         app("migrate", "--force")
         if before != app("migrate:status", capture=True):
             raise SystemExit("Replaying migrations changed their status")
-        if queued_export(directory, upgraded=True) != original_export:
-            raise SystemExit("Migration changed the existing queued export")
-        print("Operation execution migration verified, queued export unchanged")
+        if queued_export(directory) != (original_export, True):
+            raise SystemExit("Replaying migrations changed the execution schema or queued export")
+        transition = "already present before upgrade" if already_migrated else "applied during upgrade"
+        print(f"Operation execution migration {transition}, queued export unchanged")
     report = json.loads(app("flint:doctor", "--json", capture=True))
     info = report["info"]
     if not (report["ok"] and info["verifiedAssets"] > 0 and info["customClient"]

@@ -9,6 +9,8 @@ from statistics import median
 import subprocess
 import tempfile
 
+from fixture_env import fixture_environment
+
 
 GO = os.environ.get("GO", "go")
 NPM = os.environ.get("NPM", "npm")
@@ -16,14 +18,9 @@ WEB = "examples/starter/web"
 
 
 def environment(samples):
-    env = os.environ.copy()
-    keep = {"FLINT_TEST_REDIS_SOCKET", "FLINT_TEST_BROWSER_ASSETS_READY", "FLINT_TEST_STARTER_BIN"}
-    for key in list(env):
-        if key.startswith(("FLINT_TEST_", "FLINT_BENCH_", "FLINT_PROFILE_")) and key not in keep:
-            del env[key]
-    env.update(GOWORK="off", DB_WRITE_URL="", DB_READ_HOSTS="", FLINT_AUTH_MAILER="",
-               FLINT_REALTIME="false", FLINT_SSO_ISSUER="", MAIL_MAILER="log", QUEUE_CONNECTION="sync",
-               FLINT_PROFILE_SAMPLES=str(samples))
+    env = fixture_environment("FLINT_TEST_REDIS_SOCKET", "FLINT_TEST_BROWSER_ASSETS_READY",
+                              "FLINT_TEST_STARTER_BIN", "FLINT_REACT_PORT", "FLINT_VUE_PORT")
+    env["FLINT_PROFILE_SAMPLES"] = str(samples)
     return env
 
 

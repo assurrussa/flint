@@ -77,6 +77,43 @@ func TestSlugRejectsMaskedScalarsAndDisabledTargets(t *testing.T) {
 	if _, err := laravelmodel.Compile(def, opts); err == nil {
 		t.Fatal("accepted a slug that can be disabled while generating a default")
 	}
+	def.Presentation.Rules = map[string]resource.FieldRules{"uid": {EditableWhen: resource.Equal("title", "Live")}}
+	if _, err := laravelmodel.Compile(def, opts); err == nil || !strings.Contains(err.Error(), "source") {
+		t.Fatalf("expected a disabled source to be rejected at registration, got %v", err)
+	}
+}
+
+func TestSlugRejectsLockedParentOnlyForNestedEditors(t *testing.T) {
+	comments := laravelmodel.Related[article, comment]("comments", "comments")
+	for _, writable := range []bool{false, true} {
+		tab := comments
+		if writable {
+			tab = tab.AllowCreate()
+		}
+		resources := articleResources(t, new(editorialAccess), tab)
+		child, err := laravelmodel.Compile(resource.Definition[comment]{
+			Key: "comments", Title: "Comments", Concurrency: resource.Concurrency{RevisionColumn: "revision"},
+			Fields: []resource.Field{
+				fields.Integer("article_id", "Article", fields.Editable()),
+				fields.Slug("body", "Address", fields.Editable(), fields.SlugFrom("article_id")),
+			},
+		}, laravelmodel.Options[comment]{
+			Scope:     func(_ context.Context, q *model.Builder[comment]) *model.Builder[comment] { return q },
+			Authorize: func(context.Context, resource.Operation, *comment) error { return nil },
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		resources["comments"] = child
+		err = laravelmodel.BindManagers(resources)
+		if writable {
+			if err == nil || !strings.Contains(err.Error(), "slug source") {
+				t.Fatalf("expected the injected parent to be rejected as a slug source, got %v", err)
+			}
+		} else if err != nil {
+			t.Fatalf("read-only relation: %v", err)
+		}
+	}
 }
 
 func TestSlugPreviewsSupplyDefaultsToNativeReactions(t *testing.T) {
