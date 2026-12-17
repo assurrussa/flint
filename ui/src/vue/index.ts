@@ -55,7 +55,7 @@ export type { FileRemoval } from '../shared/editor.ts'
 export type { ActionDescriptor, ActionRefreshReason, RecordActionButtonProps } from '../shared/actionButton.ts'
 export type { ChoicePickerProps, ChoiceSource, ChoiceValue } from '../shared/choiceSearch.ts'
 export type {
-  FieldChoice, EditorValue, Values, Localized, PendingUpload, RichTextImageOption, RichTextUpload, SectionDescriptor, SectionResult, SectionState,
+  FieldChoice, EditorValue, Values, Localized, PendingUpload, RichTextImageOption, RichTextUpload, SectionDescriptor, SectionForm, SectionResult, SectionState,
 } from '../shared/contracts.ts'
 export { refreshNavigationBadges } from '../shared/navigationBadges.ts'
 export { refreshNotificationCenter } from '../shared/inbox.ts'

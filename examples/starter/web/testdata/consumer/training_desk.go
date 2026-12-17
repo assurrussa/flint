@@ -51,17 +51,14 @@ func loadTrainingDesk(r *web.Request) (any, error) {
 	if id == "" {
 		return data, nil
 	}
-	heading, err := flint.EditSection(r, "training-sessions", id, "heading")
+	sections, err := flint.EditSections(r, "training-sessions", id, "heading", "venue")
 	if err != nil {
 		return nil, err
 	}
-	venue, err := flint.EditSection(r, "training-sessions", id, "venue")
-	if err != nil {
-		return nil, err
-	}
+	id = sections["heading"].TargetKey
 	base := trainingPath + "/" + url.PathEscape(id)
 	data["target"] = map[string]any{
-		"id": id, "heading": heading, "venue": venue,
+		"id": id, "sections": sections,
 		"preview": flint.PanelMutationURL(r, base+"/preview"),
 		"publish": flint.PanelMutationURL(r, base+"/publish"),
 	}

@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
 
-import type { SectionDescriptor } from '../src/shared/contracts.ts'
+import type { Field, SectionDescriptor, SectionForm } from '../src/shared/contracts.ts'
 import { createSectionEditorState, sectionIdentity } from '../src/shared/sectionEditor.ts'
+import { sectionView } from '../src/shared/sectionFields.ts'
 import {
   claimPendingWrite, createWriteState, focusFirstInvalid, hasOverlappingWrite, pendingWritesSnapshot, restoreFocus,
 } from '../src/shared/writeState.ts'
@@ -232,6 +233,70 @@ test('createSectionEditorState mirrors SessionTitle 422/409/in-flight edit invar
   assert.equal(editor.getState().values.title, 'Local draft')
   assert.equal(editor.getState().section.snapshot, 'snap-3')
   assert.equal(editor.getState().canSave, true)
+})
+
+test('SectionForm keeps its typed controls and static choices after validation, rebase and save', async t => {
+  setupBrowserGlobals(t)
+  const code: Field = {
+    key: 'code', label: 'Code', kind: 'text', component: 'catalog.code',
+    read: true, create: true, update: true, required: true, filter: false, nullable: false,
+  }
+  const section: SectionForm = {
+    key: 'details', saveUrl: '/office/products/5/sections/details', targetKey: '5', snapshot: 'v1',
+    values: { code: 'A', category: 'red', active: true, stock: '9007199254740993' },
+    fields: [
+      code,
+      { ...code, component: undefined, key: 'stock', label: 'Stock', kind: 'integer' },
+      { ...code, component: undefined, key: 'active', label: 'Active', kind: 'boolean' },
+      { ...code, component: undefined, key: 'category', label: 'Category', kind: 'select' },
+    ],
+    choices: { category: [{ value: 'red', label: 'Red', labels: { ru: 'Красный' }, disabled: true }] },
+  }
+  // The stock save endpoint returns plain descriptors without fields or choices.
+  function reply(status: number, snapshot: string, value: string) {
+    const details = { key: section.key, saveUrl: section.saveUrl, snapshot, values: { ...section.values, code: value } }
+    return Response.json({ sectionState: { sections: { details } } }, { status })
+  }
+  const responses = [
+    Response.json({ errors: { code: 'Invalid code', other: 'Outside this section' } }, { status: 422 }),
+    reply(409, 'v2', 'B'),
+    reply(200, 'v3', 'C'),
+  ]
+  t.mock.method(globalThis, 'fetch', async () => responses.shift()!)
+  const editor = createSectionEditorState(section)
+  t.after(editor.subscribe(() => {}))
+  const view = () => sectionView(editor.getState(), 'ru')
+  assert.deepEqual(view().automatic?.map(row => row.value), ['A', '9007199254740993', true, 'red'])
+  editor.setValue('code', '')
+  await editor.save()
+  assert.equal(view().automatic?.[0].error, 'Invalid code')
+  assert.equal(view().generalError, 'Outside this section')
+  editor.setValue('code', 'C')
+  await editor.save()
+  editor.resolveConflict(true)
+  assert.equal(editor.getState().section.snapshot, 'v2')
+  assert.equal(view().automatic?.[0].value, 'C')
+  await editor.save()
+  assert.equal(editor.getState().section.snapshot, 'v3')
+  assert.equal(editor.getState().section.targetKey, '5')
+  assert.equal(view().automatic?.[0].field.component, 'catalog.code')
+  assert.equal(view().automatic?.[3].choices?.[0].label, 'Красный')
+  assert.equal(view().automatic?.[3].choices?.[0].disabled, true)
+  assert.equal(section.choices?.category[0].label, 'Red')
+})
+
+test('manual SectionEditor fields remain explicit and take precedence over the server form', () => {
+  const initial = { key: 'name', saveUrl: '/office/name', snapshot: 'v1', values: { constructor: 'A' } }
+  const editor = createSectionEditorState(initial)
+  const specs = [{ key: 'constructor', label: 'Title', labels: { ru: 'Название' }, placeholder: 'Enter title' }]
+  assert.throws(() => sectionView(editor.getState(), 'ru'), /explicit fields/)
+  const manual = sectionView(editor.getState(), 'ru', specs)
+  assert.equal(manual.manual?.[0].value, 'A')
+  assert.equal(manual.manual?.[0].label, 'Название')
+  assert.equal(manual.manual?.[0].error, undefined)
+  const form: SectionForm = { ...initial, targetKey: '5', fields: [] }
+  editor.sync(form)
+  assert.deepEqual(sectionView(editor.getState(), 'ru', specs), manual)
 })
 
 test('standalone save keeps edits back to the original and adopts normalized untouched fields', async t => {

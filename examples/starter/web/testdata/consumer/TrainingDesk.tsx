@@ -2,12 +2,12 @@ import { useState } from 'react'
 import { Link } from '@inertiajs/react'
 import {
   Button, PageHeader, Panel, SectionEditor, notify, panelRequest, readGridWorkspace, saveGridWorkspace,
-  useCommandEditor, useDraftGuard, type PageProps, type SectionDescriptor,
+  useCommandEditor, useDraftGuard, type PageProps, type SectionForm,
 } from '@assurrussa/flint-react'
 import { DataGrid, type GridLayout } from '@assurrussa/flint-react/datagrid'
 import { columns, publication, sections, updateSession, type TrainingData } from './trainingSchedule'
 
-export default function TrainingDesk({ data, page, workspace }: PageProps<TrainingData<SectionDescriptor>>) {
+export default function TrainingDesk({ data, page, workspace }: PageProps<TrainingData<SectionForm>>) {
   const { target, gridKey } = data
   const [source] = useState({ workspace })
   const [layout, setLayout] = useState<GridLayout>(() => readGridWorkspace(source, gridKey)?.layout ?? {})
@@ -33,8 +33,8 @@ export default function TrainingDesk({ data, page, workspace }: PageProps<Traini
       <Button variant="secondary" onClick={saveLayout}>Save schedule layout</Button>
     </Panel>
     {target && <>
-      {sections.map(({ key, fields, save }) =>
-        <SectionEditor key={key} section={{ ...target[key], targetKey: target.id }} fields={fields} saveLabel={save}
+      {sections.map(({ key, save }) =>
+        <SectionEditor key={key} section={target.sections[key]} saveLabel={save}
           onSaved={saved => setRows(previous => updateSession(previous, target.id, saved.values))} />)}
       <Panel>
         <h2>Publication</h2>

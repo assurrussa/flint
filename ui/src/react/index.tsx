@@ -32,11 +32,13 @@ export type {
   BatchEditDescriptor, BatchEditPreview, BatchEditPreviewRow, BatchEditRow,
 } from '../shared/contracts.ts'
 export { Icon } from './Icon.tsx'
+export { SectionEditor, type SectionEditorProps } from './SectionEditor.tsx'
+export type { SectionFieldSpec } from '../shared/sectionFields.ts'
 export {
-  Alert, Badge, Button, Drawer, FileUpload, FormField, Modal, PageHeader, Panel, RichTextEditor, SectionEditor, Tabs,
+  Alert, Badge, Button, Drawer, FileUpload, FormField, Modal, PageHeader, Panel, RichTextEditor, Tabs,
   type AlertProps, type AlertTone, type BadgeProps, type BadgeTone, type ButtonProps, type DialogSurfaceProps,
   type FileUploadProps, type FormFieldProps, type PageHeaderProps, type PanelProps, type RichTextEditorProps,
-  type SectionEditorProps, type SectionFieldSpec, type TabItem, type TabsProps,
+  type TabItem, type TabsProps,
 } from './primitives.tsx'
 export {
   defaultLocales, normalizeLocaleTag, registerMessages, type Language, type LocaleSpec,
@@ -58,7 +60,7 @@ export type { FileRemoval } from '../shared/editor.ts'
 export type { ActionDescriptor, ActionRefreshReason, RecordActionButtonProps } from '../shared/actionButton.ts'
 export type { ChoicePickerProps, ChoiceSource, ChoiceValue } from '../shared/choiceSearch.ts'
 export type {
-  FieldChoice, EditorValue, Values, Localized, PendingUpload, RichTextImageOption, RichTextUpload, SectionDescriptor, SectionResult, SectionState,
+  FieldChoice, EditorValue, Values, Localized, PendingUpload, RichTextImageOption, RichTextUpload, SectionDescriptor, SectionForm, SectionResult, SectionState,
 } from '../shared/contracts.ts'
 export { refreshNavigationBadges } from '../shared/navigationBadges.ts'
 export { refreshNotificationCenter } from '../shared/inbox.ts'

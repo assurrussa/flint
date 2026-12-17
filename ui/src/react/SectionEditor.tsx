@@ -1,0 +1,94 @@
+import { useId, useLayoutEffect, useRef } from 'react'
+
+import type { SectionDescriptor, SectionForm, SectionResult } from '../shared/contracts.ts'
+import { notify } from '../shared/feedback.ts'
+import { sectionView, type SectionFieldSpec } from '../shared/sectionFields.ts'
+import { focusFirstInvalid } from '../shared/writeState.ts'
+import { EditorField } from './EditorField.tsx'
+import { useDraftGuard, useSectionEditor } from './hooks.ts'
+import { useLocale } from './locale.ts'
+import { Alert, Button, FormField } from './primitives.tsx'
+
+export interface SectionEditorProps {
+  section: SectionDescriptor | SectionForm
+  /** Required for a plain SectionDescriptor. Overrides SectionForm controls. */
+  fields?: readonly SectionFieldSpec[]
+  saveLabel?: string
+  savedMessage?: string
+  useCurrentLabel?: string
+  keepDraftLabel?: string
+  stoppedMessage?: string
+  onSaved?: (section: SectionDescriptor, result: SectionResult) => void
+}
+
+export function SectionEditor({
+  section,
+  fields,
+  saveLabel,
+  savedMessage = 'Section saved.',
+  useCurrentLabel,
+  keepDraftLabel,
+  stoppedMessage,
+  onSaved,
+}: SectionEditorProps) {
+  const { language, t } = useLocale()
+  const { state, setValue, save, resolveConflict } = useSectionEditor(section, {
+    stoppedMessage,
+    onSaved: (latest, result) => {
+      if (savedMessage) notify({ type: 'success', message: t(savedMessage) })
+      onSaved?.(latest, result)
+    },
+  })
+  useDraftGuard(state.dirty || state.saving)
+  const baseId = useId()
+  const form = useRef<HTMLFormElement>(null)
+  useLayoutEffect(() => {
+    if (state.validation) focusFirstInvalid(form.current)
+  }, [state.validation])
+  const { automatic, manual, generalError } = sectionView(state, language, fields)
+
+  return (
+    <form ref={form} className="flint-panel flint-form" onSubmit={event => { event.preventDefault(); void save() }}>
+      {automatic?.map(({ field, value, error, choices }) =>
+        <EditorField key={field.key} prefix={baseId + '-'} field={field} choices={choices} value={value}
+          previewAside={false} disabled={state.stopped} error={error} readOnlyFile={false}
+          onChange={value => setValue(field.key, value)} onFile={() => {}} onAdopt={() => {}} onRetry={() => {}} toggleRemoval={() => {}} />
+      )}
+      {manual?.map(({ field, label, value, error }) => {
+        const id = `${baseId}-${field.key}`
+        return (
+          <FormField key={field.key} id={id} label={label} error={error} required={field.required}>
+            <input
+              id={id}
+              type={field.type ?? 'text'}
+              value={String(value ?? '')}
+              placeholder={field.placeholder}
+              readOnly={state.stopped}
+              aria-invalid={!!error || undefined}
+              aria-describedby={error ? id + '-error' : undefined}
+              onChange={event => setValue(field.key, event.target.value)}
+            />
+          </FormField>
+        )
+      })}
+      {generalError && <Alert tone="error">{t(generalError)}</Alert>}
+      {state.conflict && (
+        <Alert tone="warning" title={t('Section changed')}>
+          <div className="flint-actions">
+            <Button variant="secondary" onClick={() => resolveConflict(false)}>
+              {useCurrentLabel ?? t('Use current values')}
+            </Button>
+            <Button onClick={() => resolveConflict(true)}>
+              {keepDraftLabel ?? t('Keep my changes')}
+            </Button>
+          </div>
+        </Alert>
+      )}
+      <footer className="flint-actions">
+        <Button type="submit" disabled={!state.canSave} loading={state.saving}>
+          {saveLabel ?? t('Save')}
+        </Button>
+      </footer>
+    </form>
+  )
+}

@@ -34,12 +34,16 @@ type Instructor struct {
 func (Instructor) TableName() string { return "instructors" }
 
 type TrainingSession struct {
-	ID        int64
-	Title     string
-	Room      string
-	Published bool
-	CampusID  int64
-	Campus    *Campus `model:"belongs_to,foreign_key=campus_id"`
+	ID         int64
+	Title      string
+	Room       string
+	Directions string
+	Capacity   int64
+	Projector  bool
+	Seating    string
+	Published  bool
+	CampusID   int64
+	Campus     *Campus `model:"belongs_to,foreign_key=campus_id"`
 	//nolint:lll // Existing schema uses its own link table and foreign keys.
 	Instructors []Instructor `model:"belongs_to_many,table=teaching_assignments,parent_column=session_id,related_column=tutor_id"`
 }
@@ -57,7 +61,8 @@ func trainingDatabase(ctx context.Context) (*db.DB, error) {
 		"CREATE TABLE campuses (id INTEGER PRIMARY KEY, name TEXT NOT NULL)",
 		"CREATE TABLE instructors (id INTEGER PRIMARY KEY, campus_id INTEGER NOT NULL, name TEXT NOT NULL, active BOOLEAN NOT NULL)",
 		`CREATE TABLE training_sessions (id INTEGER PRIMARY KEY, campus_id INTEGER NOT NULL, title TEXT NOT NULL,
-			room TEXT NOT NULL DEFAULT '', published BOOLEAN NOT NULL DEFAULT 0)`,
+			room TEXT NOT NULL DEFAULT '', directions TEXT NOT NULL DEFAULT '', capacity INTEGER NOT NULL DEFAULT 20,
+			projector BOOLEAN NOT NULL DEFAULT 0, seating TEXT NOT NULL DEFAULT 'rows', published BOOLEAN NOT NULL DEFAULT 0)`,
 		"CREATE TABLE teaching_assignments (session_id INTEGER NOT NULL, tutor_id INTEGER NOT NULL, PRIMARY KEY(session_id, tutor_id))",
 		"INSERT INTO campuses VALUES (1, 'Downtown'), (2, 'Harbor')",
 		"INSERT INTO instructors VALUES (1, 1, 'Jordan Bell', 1), (2, 1, 'Lee Carter', 1), (3, 2, 'Ari Fox', 1), (4, 1, 'Al Ray', 0)",
@@ -71,6 +76,11 @@ func trainingDatabase(ctx context.Context) (*db.DB, error) {
 }
 
 func trainingModule(conn *db.DB, customClient bool) flint.Module {
+	directions := fields.Text("directions", "Directions", fields.Editable(), fields.HideOnIndex())
+	if customClient {
+		// Use the same editor on the resource form and the independent desk.
+		directions.Component = "demo.description"
+	}
 	renameLink := func(ctx context.Context, row TrainingSession) string {
 		if !customClient {
 			return ""
@@ -83,6 +93,12 @@ func trainingModule(conn *db.DB, customClient bool) flint.Module {
 		Fields: []flint.Field{
 			fields.Text("title", "Session title", fields.Editable(), fields.Required(), fields.LinkUsing(renameLink)),
 			fields.Text("room", "Room", fields.Editable()),
+			directions,
+			fields.Integer("capacity", "Capacity", fields.Editable(), fields.Initial(int64(20)), fields.HideOnIndex()),
+			fields.Boolean("projector", "Projector", fields.Editable(), fields.Initial(false), fields.HideOnIndex()),
+			fields.Select("seating", "Seating", []resource.Choice{
+				{Value: "rows", Label: "Rows"}, {Value: "circle", Label: "Circle"},
+			}, fields.Editable(), fields.Initial("rows"), fields.Required(), fields.HideOnIndex()),
 			fields.Boolean("published", "Published", fields.Editable(), fields.Initial(false)),
 		},
 		Presentation: resource.Presentation{EditLayout: &resource.FormLayout{
@@ -90,7 +106,10 @@ func trainingModule(conn *db.DB, customClient bool) flint.Module {
 				Key: "session", Title: "Session", Fields: []string{"campus", "instructors", "published"},
 				Sections: []resource.FormSection{
 					{Key: "heading", Title: "Heading", Fields: []string{"title"}, SaveIndependently: true},
-					{Key: "venue", Title: "Venue", Fields: []string{"room"}, SaveIndependently: true},
+					{
+						Key: "venue", Title: "Venue", SaveIndependently: true,
+						Fields: []string{"room", "directions", "capacity", "projector", "seating"},
+					},
 				},
 			}},
 		}},
