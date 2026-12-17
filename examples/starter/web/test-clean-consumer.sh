@@ -44,7 +44,25 @@ consumer="$temporary/consumer"
 proxy="$temporary/proxy"
 shared_mod="$(go env GOMODCACHE)"
 
-python3 - "$workspace" "$consumer" "$proxy" "$module" "$fixture" "${1:-}" <<'PY'
+# An upgrade starts with the actual host models, Go package, npm package and
+# SDKs from a trusted local commit. Normal runs also work in a source archive.
+catalog_source="$consumer"
+if [ -n "${FLINT_TEST_CATALOG_UPGRADE_FROM:-}" ]; then
+    case "${1:-}" in
+        ''|extensions|catalog) ;;
+        *) echo 'Select catalog or extensions to test a Catalog upgrade.' >&2; exit 1 ;;
+    esac
+    prior="$(git -C "$workspace" rev-parse --verify --end-of-options "$FLINT_TEST_CATALOG_UPGRADE_FROM^{commit}")"
+    printf 'Upgrading the Catalog consumer from %s\n' "$prior"
+    catalog_source="$temporary/prior"
+    git -C "$workspace" archive --output="$temporary/prior.tar" "$prior" -- ui/sdk ui/scaffold \
+        examples/starter/web/testdata/catalog examples/starter/web/testdata/catalog-hosts
+    mkdir "$catalog_source"
+    tar -C "$catalog_source" -xf "$temporary/prior.tar"
+    catalog_source="$catalog_source/examples/starter"
+fi
+
+python3 - "$workspace" "$consumer" "$proxy" "$module" "$fixture" "${1:-}" "$catalog_source" <<'PY'
 import json
 import shutil
 import sys
@@ -52,7 +70,7 @@ import zipfile
 from pathlib import Path
 
 source, consumer, proxy = map(Path, sys.argv[1:4])
-module, version, suite = sys.argv[4:]
+module, version, suite, catalog_source = sys.argv[4:]
 versions = proxy / module / "@v"
 versions.mkdir(parents=True)
 (versions / (version + ".info")).write_text(
@@ -179,12 +197,12 @@ if suite in ("", "extensions", "catalog"):
     (release / "v1.0.0.mod").write_text(mod)
     (release / "v1.0.0.info").write_text(json.dumps({"Version": "v1.0.0", "Time": "2026-12-03T00:00:00Z"}))
     (release / "list").write_text("v1.0.0\n")
-    fixtures = consumer / "web/testdata"
+    fixtures = Path(catalog_source) / "web/testdata"
     with zipfile.ZipFile(release / "v1.0.0.zip", "w") as archive:
         archive.writestr(f"{catalog}@v1.0.0/go.mod", mod)
         for file in (fixtures / "catalog").glob("*.go"):
             archive.write(file, f"{catalog}@v1.0.0/{file.name}")
-    (fixtures / "catalog-hosts").rename(consumer / "catalog-hosts")
+    shutil.copytree(fixtures / "catalog-hosts", consumer / "catalog-hosts")
     with (consumer / "go.mod").open("a") as hostmod:
         hostmod.write(f"\nrequire {catalog} v1.0.0\n")
 PY
@@ -249,7 +267,7 @@ if [ -d catalog-hosts ]; then
     for host in shop warehouse; do
         go build -buildvcs=false -o "$temporary/$host" "./catalog-hosts/$host"
     done
-    (cd web/testdata/catalog/ui && npm pack --ignore-scripts --silent --pack-destination "$temporary")
+    (cd "$catalog_source/web/testdata/catalog/ui" && npm pack --ignore-scripts --silent --pack-destination "$temporary")
 fi
 npm --prefix web ci --no-audit --no-fund
 npm --prefix web run build
@@ -293,25 +311,66 @@ test_extensions() {
         FLINT_TEST_STARTER_BIN="$temporary/starter" npm --prefix web run test:browser -- --grep 'external module composition' --project="custom-$client"
 }
 
-test_catalog() {
-    # Use the unmodified scaffold and one versioned npm archive. Both apps
-    # consume the exact same bundle, including its lazy Catalog/Desk page.
-    npm --prefix "$output" install --ignore-scripts --no-save --no-audit --no-fund \
+# Both apps consume the same installed bundle, including its lazy Catalog/Desk page.
+# The separate client directory keeps its custom configuration out of other suites.
+test_catalog() (
+    output="catalog-client/flint-ui/$client"
+    mkdir -p catalog-client/flint-ui
+    if [ -n "${FLINT_TEST_CATALOG_UPGRADE_FROM:-}" ]; then
+        cp -R "$temporary/prior/ui/scaffold/$client" "$output"
+        cp "$temporary/prior/ui/sdk/flint-$client.tgz" "$output/flint-sdk.tgz"
+    else
+        cp -R "flint-ui/$client" "$output"
+    fi
+    npm --prefix "$output" install --ignore-scripts --no-audit --no-fund \
         "$temporary/example-flint-catalog-1.0.0.tgz"
-    cat > "$output/vite.catalog.ts" <<VITE
+    cat > "$output/vite.config.ts" <<VITE
 import { defineConfig } from 'vite'
 import { flintBuild } from '@assurrussa/flint-$client/build'
 import { catalog } from '@example/flint-catalog/$client'
 
-export default defineConfig(() => flintBuild('$client', { extensions: [catalog], outDir: 'catalog-dist' }))
+export default defineConfig(() => flintBuild('$client', { extensions: [catalog] }))
 VITE
-    npm --prefix "$output" run build -- --config vite.catalog.ts
+    if [ -n "${FLINT_TEST_CATALOG_UPGRADE_FROM:-}" ]; then
+        # A stock entry point can be identical in both releases.
+        printf "\ndocument.documentElement.dataset.catalogHost = 'existing';\n" >> "$output/app.ts"
+        npm --prefix "$output" run build
+        # A stale chunk or a cached install must not make the next build pass.
+        before="$temporary/before-$client"
+        mv "$output/dist" "$before"
+        for file in app.ts vite.config.ts package.json package-lock.json; do
+            cp "$output/$file" "$before/$file"
+        done
+        if cmp -s "$output/flint-sdk.tgz" "flint-ui/$client/flint-sdk.tgz"; then
+            echo "Expected an older $client SDK with a different archive." >&2
+            exit 1
+        fi
+        (cd catalog-client && FLINT_CLIENT="$client" "$temporary/starter" flint:prepare-ui)
+        cmp "$output/flint-sdk.tgz" "flint-ui/$client/flint-sdk.tgz"
+        for file in app.ts vite.config.ts package.json package-lock.json; do
+            cmp "$output/$file" "$before/$file"
+        done
+        (cd "$output" && npm install --package-lock-only --no-audit --no-fund ./flint-sdk.tgz)
+        # SDK archives can change without a change of npm version or file path.
+        node --input-type=module - "$output" "$client" <<'JS'
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+const [dir, client] = process.argv.slice(2);
+const lock = JSON.parse(readFileSync(dir + '/package-lock.json'));
+const digest = createHash('sha512').update(readFileSync(dir + '/flint-sdk.tgz')).digest('base64');
+assert.equal(lock.packages['node_modules/@assurrussa/flint-' + client].integrity, 'sha512-' + digest);
+JS
+        npm --prefix "$output" ci --no-audit --no-fund
+        diff -r "$catalog_source/web/testdata/catalog/ui" "$output/node_modules/@example/flint-catalog"
+    fi
+    npm --prefix "$output" run build
     for host in shop warehouse; do
         FLINT_TEST_CATALOG_HOST="$host" FLINT_TEST_CUSTOM_CLIENT="$client" \
-            FLINT_TEST_CUSTOM_FIELDDIR="$PWD/$output/catalog-dist" FLINT_TEST_STARTER_BIN="$temporary/$host" \
+            FLINT_TEST_CUSTOM_FIELDDIR="$PWD/$output/dist" FLINT_TEST_STARTER_BIN="$temporary/$host" \
             npm --prefix web run test:browser -- tests/catalog-package.spec.js --project="custom-$client"
     done
-}
+)
 
 matrix_failed=0
 for client in $clients; do

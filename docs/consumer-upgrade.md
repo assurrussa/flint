@@ -1,0 +1,71 @@
+# Test an existing Catalog installation
+
+Use this check when changing Flint's public client components, section
+protocol or client preparation command. The [Catalog package](catalog-package.md)
+is installed into two test applications with different models, policies and URL
+prefixes. The applications keep their original editors and extension code.
+
+From the Flint repository root, select a **trusted local commit** that contains
+the Catalog examples and a different SDK archive for each client. The last
+revision before the compact panel redesign is a useful baseline.
+
+```sh
+FLINT_TEST_CATALOG_UPGRADE_FROM=72b814a make test-extensions
+```
+
+For just the Catalog scenarios, run the following from the repository root.
+
+```sh
+(cd examples/starter && FLINT_TEST_CATALOG_UPGRADE_FROM=72b814a sh web/test-clean-consumer.sh catalog)
+```
+
+The [runner](../examples/starter/web/test-clean-consumer.sh) reads the old
+files from Git into a disposable directory. It builds the original React and
+Vue clients with their own SDKs and a packaged copy of the old Catalog UI.
+It packages the old Go module and compiles the original shop and warehouse
+models and policies against the current Flint release fixture. Both use the
+current Starter test bootstrap and fresh SQLite databases.
+
+For each client the runner calls `flint:prepare-ui` in the existing project.
+The command must replace the SDK and preserve the entry point, Vite
+configuration, package manifest and lockfile. The test adds a host-specific
+attribute in the original entry point and checks it in the upgraded browser.
+The runner then refreshes the lockfile with `npm install --package-lock-only ./flint-sdk.tgz`, checks
+the archive's SHA-512 integrity, runs `npm ci` and verifies the installed
+Catalog source. It sets the old build aside before rebuilding.
+
+The [Playwright checks](../examples/starter/web/tests/catalog-package.spec.js)
+run on **the upgraded clients**. They exercise the custom code editor in
+two resources, a scoped table and independent section forms. A second tab
+changes the SKU. The first tab receives HTTP 409, accepts the current SKU
+and retains its price draft until the operator explicitly saves it.
+The shop rejects an editor's direct page visits and section write with
+HTTP 403. The warehouse permits the editor to open the same views.
+
+Without `FLINT_TEST_CATALOG_UPGRADE_FROM`, the normal clean install uses
+the current package and SDK and needs no Git history. For deployment, follow
+the [upgrade instructions](extensions.md#upgrade-an-existing-client) and
+check your own host's policies, custom fields and persistent data separately.
+
+## Check a mobile edit
+
+The [mobile test](../examples/starter/web/tests/mobile-edit.spec.js) runs on
+both clients in the standard Chromium suite. From the repository root, after
+[setting up the Starter](../README.md#build-and-check-flint), run it separately
+with WebKit as follows.
+
+```sh
+(cd examples/starter/web && npx playwright install webkit)
+make starter-assets
+FLINT_TEST_MOBILE_WEBKIT=1 npm --prefix examples/starter/web run test:browser -- tests/mobile-edit.spec.js
+```
+
+The test filters categories, opens an editor, clears a required field and
+submits to the server. It checks focus, the error description, the unsaved
+description and the visibility of the Save button. After correction it
+checks that the filter survives and the change persists across a reload.
+
+The test reduces the viewport height from 844 to 460 CSS pixels. On a
+physical iPhone, repeat these steps in Safari with the keyboard open.
+Check that the focused input and the Save button remain reachable above
+the keyboard, including after the server returns the validation error.

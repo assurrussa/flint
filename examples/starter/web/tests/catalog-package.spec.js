@@ -17,6 +17,9 @@ if (host) {
     await signIn(page);
     const editor = await page.goto(base + '/products/1/edit');
     expect(editor.status()).toBe(200);
+    if (process.env.FLINT_TEST_CATALOG_UPGRADE_FROM) {
+      await expect(page.locator('html')).toHaveAttribute('data-catalog-host', 'existing');
+    }
     await expect(code).toHaveValue(sku);
     expect(errors).toEqual([]);
     await expect(tags).toHaveValues(['red']);
@@ -129,10 +132,31 @@ if (host) {
     expect(errors).toEqual([]);
   });
 
-  test('catalog package enforces each host policy', async ({ page }) => {
+  test('catalog package enforces each host policy on direct visits and section saves', async ({ page }) => {
     await signIn(page, 'editor@example.test');
+    const denied = host === 'shop';
+    if (denied) {
+      await page.goto(base);
+      await expect(page.locator('[data-header-link="catalog.open"]')).toHaveCount(0);
+      const token = await page.locator('meta[name="csrf-token"]').getAttribute('content');
+      expect(token).toBeTruthy();
+      // Check authorization before any snapshot error could disclose the row.
+      const write = await page.request.patch(base + '/products/1/sections/general', {
+        headers: { Accept: 'application/json', 'X-CSRF-TOKEN': token },
+        data: { snapshot: 'unavailable', values: { sku: 'DENIED' } },
+      });
+      expect(write.status()).toBe(403);
+      expect(await write.text()).not.toContain('sectionState');
+    }
     for (const path of ['/catalog-desk', '/products/1/edit']) {
-      expect((await page.request.get(base + path)).status()).toBe(host === 'shop' ? 403 : 200);
+      const response = await page.goto(base + path);
+      expect(response.status()).toBe(denied ? 403 : 200);
+      if (denied) {
+        expect(await response.text()).not.toContain('Shop product');
+        await expect(page.locator('[data-catalog-code]')).toHaveCount(0);
+      } else {
+        await expect(page.locator('[data-catalog-code]')).toBeVisible();
+      }
     }
   });
 }
