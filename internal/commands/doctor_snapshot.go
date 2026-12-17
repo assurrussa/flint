@@ -38,6 +38,7 @@ func Snapshot(cfg DoctorConfig, registry *panelregistry.Registry, bundle clientb
 	}
 
 	var histories []auditTarget
+	var imports []importTarget
 	if cfg.Journal != nil {
 		for _, key := range slices.Sorted(maps.Keys(cfg.AuditSources)) {
 			histories = append(histories, auditTarget{
@@ -49,6 +50,9 @@ func Snapshot(cfg DoctorConfig, registry *panelregistry.Registry, bundle clientb
 	resources := make([]DoctorResource, 0, len(models))
 	for _, key := range slices.Sorted(maps.Keys(models)) {
 		def := models[key].Definition()
+		if imp, ok := models[key].(laravelmodel.Importable); ok && imp.CanApplyImport() && imp.ImportConnection() != nil {
+			imports = append(imports, importTarget{resource: key, connection: imp.ImportConnection()})
+		}
 		if cfg.Journal != nil {
 			if model, ok := models[key].(interface {
 				laravelmodel.HistoryDatabase
@@ -95,6 +99,7 @@ func Snapshot(cfg DoctorConfig, registry *panelregistry.Registry, bundle clientb
 
 	return DoctorSnapshot{
 		histories:          histories,
+		imports:            imports,
 		Client:             string(cfg.Client),
 		Contract:           clientbundle.Contract,
 		BundleVersion:      bundle.Version,

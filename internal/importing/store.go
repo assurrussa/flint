@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
+	"strings"
 
 	"go.laravel.com/db"
 	"go.laravel.com/schema"
@@ -51,6 +52,23 @@ func createStore(ctx context.Context) error {
 	return err
 }
 
+// MissingBusinessSchema reports only public table names and field names. Never
+// forward driver errors, SQL parameters or a store identity to the doctor output.
+func MissingBusinessSchema(ctx context.Context) string {
+	store := panelstore.Table(ctx, storeTable)
+	if ok, err := schema.HasColumns(ctx, store, "id", "store_id"); err != nil || !ok {
+		return store + " (id, store_id)"
+	}
+	if _, err := BindStore(ctx); err != nil {
+		return store + " (missing or unreadable store_id at id 1)"
+	}
+	receipts := panelstore.Table(ctx, panelstore.ImportResults)
+	if ok, err := schema.HasColumns(ctx, receipts, "id", resultColumn, expiryColumn); err != nil || !ok {
+		return receipts + " (id, payload, expires_at)"
+	}
+	return ""
+}
+
 type storeKey struct{}
 
 // BindStore binds both signing and verification to the same durable writer.
@@ -60,7 +78,7 @@ func BindStore(ctx context.Context) (context.Context, error) {
 	if err != nil {
 		return nil, err
 	}
-	if row.StoreID == "" {
+	if strings.TrimSpace(row.StoreID) == "" {
 		return nil, errors.New("missing import store identity")
 	}
 	return context.WithValue(ctx, storeKey{}, row.StoreID), nil
