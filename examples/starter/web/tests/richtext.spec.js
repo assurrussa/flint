@@ -91,6 +91,7 @@ test('formats, saves and reopens a message, with private images and only a text 
   await expect(message).toHaveAccessibleDescription('This field is required.');
 
   const toolbar = page.getByRole('group', { name: 'Text formatting' });
+  const moreTools = toolbar.getByRole('button', { name: 'More formatting tools' });
   const counts = page.locator('.flint-richtext-count');
   await expect(counts).toHaveText('Words: 0 · Characters: 0');
   await expect(toolbar.getByRole('button', { name: 'Bold' })).toHaveAttribute('title', 'Bold');
@@ -101,6 +102,17 @@ test('formats, saves and reopens a message, with private images and only a text 
   }));
   expect(layout.height).toBeLessThan(55);
   expect(layout.pageFits).toBe(true);
+  await expect(moreTools).toHaveAttribute('aria-expanded', 'false');
+  await expect(toolbar.getByRole('button', { name: 'Insert table' })).toBeHidden();
+  await moreTools.press('Enter');
+  await expect(moreTools).toHaveAttribute('aria-expanded', 'true');
+  expect(await toolbar.getByRole('button').evaluateAll(buttons => buttons.every(button => {
+    const box = button.getBoundingClientRect();
+    return box.width >= 44 && box.height >= 44;
+  }))).toBe(true);
+  await toolbar.getByRole('button', { name: 'Insert table' }).press('Escape');
+  await expect(moreTools).toBeFocused();
+  await expect(moreTools).toHaveAttribute('aria-expanded', 'false');
   await message.fill('Hello world');
   await expect(counts).toHaveText('Words: 2 · Characters: 11');
   await message.press('ControlOrMeta+a');
@@ -143,6 +155,7 @@ test('formats, saves and reopens a message, with private images and only a text 
     await message.press(endOfDocument);
     await message.press('Enter');
     await page.keyboard.insertText('Packing notes');
+    await moreTools.click();
     const heading = toolbar.getByRole('button', { name: 'Heading', exact: true });
     const headingDialog = page.getByRole('dialog', { name: 'Heading', exact: true });
     const chooseHeading = async (level) => {
@@ -213,6 +226,7 @@ test('formats, saves and reopens a message, with private images and only a text 
     await info.attach('article-toolbar', { path: screenshot, contentType: 'image/png' });
     await test.step('fits the desktop editor without a second toolbar row', async () => {
       await page.setViewportSize({ width: 1280, height: 800 });
+      await expect(moreTools).toBeHidden();
       expect(await toolbar.evaluate(element => element.getBoundingClientRect().height)).toBeLessThan(55);
       const desktop = info.outputPath('article-toolbar-desktop.png');
       await toolbar.locator('..').screenshot({ path: desktop });
@@ -228,6 +242,7 @@ test('formats, saves and reopens a message, with private images and only a text 
 
   await test.step('edits a four-column table and preserves literal multiline code', async () => {
     await message.press(endOfDocument);
+    await moreTools.click();
     await toolbar.getByRole('button', { name: 'Insert table', exact: true }).click();
     const insert = page.getByRole('dialog', { name: 'Insert table' });
     await insert.getByRole('spinbutton', { name: 'Columns' }).fill('4');
@@ -307,6 +322,7 @@ test('formats, saves and reopens a message, with private images and only a text 
     const screenshot = info.outputPath('editor-table-code.png');
     await toolbar.locator('..').screenshot({ path: screenshot });
     await info.attach('editor-table-code', { path: screenshot, contentType: 'image/png' });
+    await moreTools.click();
     await wideHeaders.last().click();
     await edit.click();
     await actions.getByRole('button', { name: 'Delete table' }).click();
@@ -582,6 +598,7 @@ test('round-trips HTML annotations alongside RichText', async ({ page }, info) =
   await expect(message.locator('strong')).toHaveText('Preserve this RichText');
 
   await source.fill('<p>Format me</p>');
+  await page.setViewportSize({ width: 320, height: 740 });
   await visualMode.click();
   await expect(visual).toBeFocused();
   await visual.press('ControlOrMeta+a');
@@ -590,6 +607,7 @@ test('round-trips HTML annotations alongside RichText', async ({ page }, info) =
   await action('underline');
   await expect(visual.locator('em')).toHaveText('Format me');
   await expect(visual.locator('u')).toHaveText('Format me');
+  await editor.getByRole('button', { name: 'More formatting tools' }).click();
   await action('bullets');
   await expect(visual.locator('ul li')).toHaveText('Format me');
   await action('numbered');
@@ -598,6 +616,9 @@ test('round-trips HTML annotations alongside RichText', async ({ page }, info) =
   await expect(visual.locator('u, em, ol, ul')).toHaveCount(0);
   await sourceMode.click();
   await expect(source).toHaveValue('<p>Format me</p>');
+  await expect(editor.getByRole('button', { name: 'More formatting tools' })).toBeHidden();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await page.setViewportSize({ width: 1280, height: 800 });
 
   const sample = '<p><strong>Open studio</strong></p>\n<p>Saturday, 10:00 &amp; 14:00</p>\n<ul><li>Guided tour</li><li>Print workshop</li></ul>';
   await source.fill(sample);

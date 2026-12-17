@@ -1,0 +1,80 @@
+@layer flint.components {
+.flint-richtext-surface { container: flint-format / inline-size; }
+.flint-richtext-surface > .flint-richtext-toolbar { padding: .25rem; gap: .25rem; }
+.flint-richtext-toolbar .flint-richtext-toolgroup {
+  min-inline-size: 0;
+  flex-wrap: wrap;
+  gap: 0;
+  padding: 0;
+  border-radius: var(--flint-control-radius);
+}
+.flint-richtext-toolgroup:not(:has(> button:not([hidden]))),
+.flint-richtext-toolbar .flint-richtext-more,
+.flint-richtext-toolbar .flint-richtext-extra[hidden] { display: none; }
+.flint-richtext-toolbar .flint-richtext-tool:not([data-html-mode]) {
+  inline-size: var(--flint-control-height);
+  block-size: var(--flint-control-height);
+}
+.flint-richtext-tool[data-html-mode] {
+  min-block-size: var(--flint-control-height);
+  block-size: auto;
+  padding-block: .35rem;
+  overflow-wrap: anywhere;
+}
+.flint-richtext-more svg path { stroke-width: 3.6; }
+.flint-richtext-more[aria-expanded="true"] { background: var(--flint-hover); }
+.flint-richtext .tiptap :is(.flint-richtext-table-wrap, pre),
+.flint-image-preview-body { overscroll-behavior-inline: contain; }
+.flint-richtext-image .flint-richtext-toolbar { padding-inline: 0; }
+.flint-richtext-image .flint-button,
+.flint-richtext-picker .flint-button,
+.flint-photo-crop .flint-button {
+  max-inline-size: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.flint-richtext-picker .flint-richtext-picker-upload,
+.flint-richtext-picker .flint-richtext-choices button,
+.flint-file-field .flint-file-section { grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere; }
+.flint-richtext-table-size label,
+.flint-richtext-picker-upload > * { min-inline-size: 0; max-inline-size: 100%; }
+.flint-file-field .flint-file-section :is(img, video).flint-file-preview { max-inline-size: 100%; }
+.flint-file-field { container: flint-file / inline-size; }
+@container flint-file (width < 22rem) {
+  .flint-file-field .flint-file-picker { grid-template-columns: auto minmax(0, 1fr); }
+  .flint-file-field .flint-file-choice { grid-column: 1 / -1; }
+}
+
+@container flint-format (width < 34rem) {
+  .flint-richtext-toolbar .flint-richtext-more:not([hidden]) { display: grid; }
+  .flint-richtext-more[aria-expanded="false"] + .flint-richtext-extra { display: none; }
+  .flint-richtext-toolbar .flint-richtext-extra { flex: 1 1 100%; }
+  .flint-html-editor .flint-richtext-toolgroup:first-child { flex: 1 1 100%; }
+  .flint-html-editor .flint-richtext-tool[data-html-mode] { flex: 1 1 0; min-inline-size: 0; }
+}
+
+@media (pointer: coarse), (max-width: 47rem) {
+  .flint-richtext-toolbar .flint-richtext-tool:not([data-html-mode]) {
+    inline-size: 44px;
+    block-size: 44px;
+  }
+  .flint-richtext-tool[data-html-mode],
+  .flint-richtext-table-size input,
+  .flint-richtext-picker .flint-button,
+  .flint-richtext-image .flint-button,
+  .flint-file-field .flint-file-choice,
+  .flint-file-field .flint-clear,
+  .flint-file-processing,
+  .flint-photo-controls select,
+  .flint-photo-crop footer button,
+  .flint-image-preview .flint-list-action { min-inline-size: 44px; min-block-size: 44px; }
+  .flint-file-download { display: inline-flex; align-items: center; min-block-size: 44px; }
+  .flint-richtext .tiptap,
+  .flint-richtext-table-size input,
+  .flint-html-editor .flint-richtext-surface textarea,
+  .flint-photo-controls select { font-size: max(16px, 1rem); }
+  .flint-richtext-image .flint-button { flex: 1 1 6rem; }
+  .flint-richtext-image .flint-button:last-child { flex-basis: 100%; }
+  .flint-richtext-picker .flint-richtext-choices { grid-template-columns: repeat(auto-fit, minmax(min(100%, 7rem), 1fr)); }
+}
+}

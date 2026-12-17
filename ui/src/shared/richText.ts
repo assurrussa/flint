@@ -12,7 +12,7 @@ import { NodeSelection, TextSelection } from '@tiptap/pm/state'
 import type { Field, RichTextImageOption, RichTextUpload } from './contracts.ts'
 import { EditHistory } from './editHistory.ts'
 import { richTextCount } from './richTextCount.ts'
-import { richTextGroup, richTextIcon, richTextLabel } from './richTextToolbar.ts'
+import { richTextGroup, richTextIcon, richTextLabel, richTextOverflow } from './richTextToolbar.ts'
 import { Blockquote, BulletList, CodeBlock, Heading, headingLevels, ListItem, OrderedList } from './richTextFormatting.ts'
 import { richTextTableNodes, richTextTablePicker, withoutTableDefaults } from './richTextTable.ts'
 import type { richTextFormattingLabels } from './richTextFormattingLabels.ts'
@@ -109,10 +109,9 @@ export function mountRichText(root: HTMLElement, initial: RichTextOptions) {
   }
   const picker = richTextImagePicker(imageControls, pick)
   const videoPicker = richTextImagePicker(imageControls, pick, 'video')
-  toolbar.append(
-    richTextGroup(bold, italic, heading, headingStyle), richTextGroup(bullets, numbered, quote),
-    richTextGroup(picker.trigger, videoPicker.trigger, table.trigger, code, previous, following),
-  )
+  toolbar.append(richTextGroup(bold, italic), richTextGroup(picker.trigger, videoPicker.trigger))
+  const updateOverflow = richTextOverflow(toolbar, heading, headingStyle, bullets, numbered, quote,
+    table.trigger, code, previous, following)
   const surface = document.createElement('div')
   surface.className = 'flint-richtext-surface'
   surface.append(toolbar, field, count)
@@ -296,6 +295,7 @@ export function mountRichText(root: HTMLElement, initial: RichTextOptions) {
     else control.removeAttribute('aria-describedby')
     bold.disabled = italic.disabled = bullets.disabled = numbered.disabled = blocked
     toolbar.setAttribute('aria-label', next.labels.format)
+    updateOverflow(next.id, next.translate('More formatting tools'))
     heading.hidden = next.preset === 'article'
     headingStyle.hidden = quote.hidden = code.hidden = next.preset !== 'article'
     richTextLabel(bold, next.labels.bold)

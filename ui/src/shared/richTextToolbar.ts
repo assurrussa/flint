@@ -1,4 +1,5 @@
 const paths = {
+  more: 'M5 12h.01M12 12h.01M19 12h.01',
   bold: 'M6 4h8a4 4 0 0 1 0 8H6m8 0a4 4 0 0 1 0 8H6V4',
   underline: 'M6 4v7a6 6 0 0 0 12 0V4M4 21h16',
   clear: 'M4 6h14M11 6 7 19m7-6 7 7m0-7-7 7',
@@ -39,4 +40,36 @@ export function richTextGroup(...buttons: HTMLElement[]) {
   group.className = 'flint-richtext-toolgroup'
   group.append(...buttons)
   return group
+}
+
+// Keep one set of buttons. A container query exposes them inline in a wide
+// editor or behind a disclosure in a narrow drawer, without remounting it.
+export function richTextOverflow(toolbar: HTMLElement, ...buttons: HTMLButtonElement[]) {
+  const more = document.createElement('button')
+  more.type = 'button'
+  richTextIcon(more, 'more')
+  more.classList.add('flint-richtext-more')
+  more.setAttribute('aria-expanded', 'false')
+  const extra = richTextGroup(...buttons)
+  extra.classList.add('flint-richtext-extra')
+  toolbar.append(more, extra)
+  // Pointer actions keep the selection and virtual keyboard in the editor.
+  more.addEventListener('pointerdown', event => event.preventDefault())
+  more.addEventListener('click', () => {
+    more.setAttribute('aria-expanded', String(more.getAttribute('aria-expanded') !== 'true'))
+  })
+  toolbar.addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || more.getAttribute('aria-expanded') !== 'true' || !more.getClientRects().length) return
+    event.preventDefault()
+    event.stopPropagation()
+    more.setAttribute('aria-expanded', 'false')
+    more.focus()
+  })
+  return (id: string, label: string, visible = true) => {
+    richTextLabel(more, label)
+    extra.id = id + '-more-tools'
+    more.setAttribute('aria-controls', extra.id)
+    more.hidden = extra.hidden = !visible
+    if (!visible) more.setAttribute('aria-expanded', 'false')
+  }
 }
