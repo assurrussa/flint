@@ -5,6 +5,7 @@ import { choiceValue, emptyRelationValue } from '../shared/choiceSearch.ts'
 import { customFieldValue } from '../shared/customField.ts'
 import type { EditorValue, Field, FieldChoice, GalleryState, PendingUpload, ReactFieldProps, RichTextImageOption, RichTextUpload } from '../shared/contracts.ts'
 import type { FileRemoval } from '../shared/editor.ts'
+import type { SlugControl } from '../shared/slug.ts'
 import type { MediaProcessingStatus, UploadStatus } from '../shared/tusUpload.ts'
 import { currencyInputHint, display, entryValue } from '../shared/list.ts'
 import '../shared/fieldFeedback.css'
@@ -22,9 +23,10 @@ import { RichTextField } from './RichTextField.tsx'
 
 const customFields = registeredFields as Record<string, ComponentType<ReactFieldProps>>
 
-export function EditorField({ prefix, field, previewAside, choices, allowEmptySelection, searchUrl, treeUrl, gallery, onGallerySaved, searchDisabled, images, videoChoicesUrl, mediaUpload, value, error, disabled, readOnlyFile, onChange, onFile, selectedFile, upload, pending, onAdopt, savedProcessing, onRetry, retryProcessing, removal, canProcess, processingRequired, toggleRemoval }: {
+export function EditorField({ prefix, field, slug, previewAside, choices, allowEmptySelection, searchUrl, treeUrl, gallery, onGallerySaved, searchDisabled, images, videoChoicesUrl, mediaUpload, value, error, disabled, readOnlyFile, onChange, onFile, selectedFile, upload, pending, onAdopt, savedProcessing, onRetry, retryProcessing, removal, canProcess, processingRequired, toggleRemoval }: {
   prefix: string
   field: Field
+  slug?: SlugControl
   previewAside: boolean
   choices?: FieldChoice[]
   allowEmptySelection?: boolean
@@ -64,7 +66,7 @@ export function EditorField({ prefix, field, previewAside, choices, allowEmptySe
     id,
     'aria-invalid': !!error,
     'aria-required': field.required,
-    'aria-describedby': [hint && `${id}-hint`, errorID].filter(Boolean).join(' ') || undefined,
+    'aria-describedby': [slug?.preview && `${id}-slug`, hint && `${id}-hint`, errorID].filter(Boolean).join(' ') || undefined,
     disabled,
   }
   const multi = field.kind === 'multiselect'
@@ -146,6 +148,12 @@ export function EditorField({ prefix, field, previewAside, choices, allowEmptySe
             : <input {...attributes} type="text" value={value == null ? '' : String(value)}
                 inputMode={field.kind === 'integer' ? 'numeric' : field.kind === 'decimal' || field.kind === 'float' ? 'decimal' : undefined}
                 onChange={event => onChange(entryValue(field.kind, event.currentTarget))} />}
+      {slug?.preview && <p className="flint-field-hint" id={id + '-slug'}>{slug.preview}</p>}
+      {slug && <div className="flint-slug-actions">
+        {slug.choices.map(choice => <button key={choice.key} className="flint-button flint-button-secondary"
+          type="button" disabled={disabled || !choice.value} title={choice.value || undefined}
+          onClick={() => onChange(choice.value)}>{choice.label}</button>)}
+      </div>}
       {hint && <p id={`${id}-hint`} className="flint-field-hint">{hint}
         {/^-?\d+$/.test(String(value)) && <span className="flint-money-preview">{display(value, language, field.currency)}</span>}
       </p>}

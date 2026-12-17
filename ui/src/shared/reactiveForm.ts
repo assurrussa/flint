@@ -27,6 +27,7 @@ export interface FormChanges {
 }
 
 export interface Draft extends ReactiveValues {
+  slugSuggestions?: FormPreview['slugSuggestions']
   groups: Repeater[]
   rows: DraftRows
   dirty: boolean
@@ -210,6 +211,7 @@ export function createReactiveForm(
         })
       }
       update({
+        slugSuggestions: data.slugSuggestions,
         computed: data.computed, choices: choicesFor(draft, data, getValues()), disabled: data.disabled, rows,
         pending: false, problems: problems(data, rows),
       })
@@ -224,7 +226,7 @@ export function createReactiveForm(
     searchResults.clear()
     update({
       rows, dirty: groups.some(group => changed(group, rows[group.key])), pending: true, failed: false,
-      problems: {}, generation: draft.generation + 1,
+      problems: {}, slugSuggestions: undefined, generation: draft.generation + 1,
     })
     timer = setTimeout(preview, immediate ? 0 : 200)
   }
@@ -281,7 +283,7 @@ export function createReactiveForm(
       snapshot = nextSnapshot
       // Late lookups and previews still carry the prior record version.
       // Preserve row identities and never reinitialize from the page props.
-      if (draft.pending || refresh) schedule(draft.rows, true)
+      if (draft.pending || refresh || draft.slugSuggestions) schedule(draft.rows, true)
       else update({ generation: draft.generation + 1 })
     },
     changed(key: string) {

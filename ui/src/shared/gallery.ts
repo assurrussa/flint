@@ -1,10 +1,18 @@
 import type { GridColumn, GridLayout, GridNarrowMode, GridRow, GridSort } from '../datagrid/contract.ts'
-import type { ShellProps } from './contracts.ts'
+import type { Field, ShellProps } from './contracts.ts'
+import type { Language } from './locale.ts'
+import { slugControl } from './slug.ts'
 import { readGridWorkspace, saveGridWorkspace } from './gridViews.ts'
 import { workspaceRevision } from './workspace.ts'
 import { confirmAction, notify } from './feedback.ts'
 
 type Translate = (message: string) => string
+
+export interface GallerySlug { field: Field, sources: Field[], choices: Record<string, string> }
+
+export function gallerySlugControl(sample: GallerySlug, value: string, language: Language) {
+  return slugControl(sample.field, sample.sources, { slug: value }, language, { slug: sample.choices })
+}
 
 export function galleryGrid(t: Translate, sort?: GridSort, quantity = 24) {
   const columns: GridColumn[] = [

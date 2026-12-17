@@ -84,6 +84,26 @@ func addDemoSellerClip(ctx context.Context) error {
 	})
 }
 
+// Leave existing sellers unassigned. On MySQL either DDL statement can
+// commit before Laravel records the migration, so both steps can resume.
+func addDemoSellerSlug(ctx context.Context) error {
+	const table = "demo_sellers"
+	const index = "demo_sellers_slug_unique"
+	exists, err := schema.HasColumn(ctx, table, "slug")
+	if err != nil {
+		return err
+	}
+	if !exists {
+		if err := schema.Alter(ctx, table, func(t *schema.Blueprint) { t.String("slug").Nullable() }); err != nil {
+			return err
+		}
+	}
+	if indexed, err := schema.HasUnique(ctx, table, index); err != nil || indexed {
+		return err
+	}
+	return schema.Alter(ctx, table, func(t *schema.Blueprint) { t.Unique("slug").Name(index) })
+}
+
 func addDemoStoreLifecycle(ctx context.Context) error {
 	return schema.Alter(ctx, "demo_stores", func(table *schema.Blueprint) {
 		table.BigInteger("revision").Default(1)

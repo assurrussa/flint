@@ -5,6 +5,7 @@ import { fieldEntry, type FormField } from './formRules.ts'
 import { display } from './list.ts'
 import { localized, localizedError, translate, type Language } from './locale.ts'
 import { rowControl } from './reactiveForm.ts'
+import { slugControl } from './slug.ts'
 import { requestJSON } from './request.ts'
 
 export type FormEditor = ReturnType<typeof createEditor>
@@ -56,7 +57,9 @@ export function controlProps(props: FormProps, state: EditorState, editor: FormE
     choices: reactive ? fieldEntry(live?.choices, field.key) ?? [] : fieldEntry(props.choices, field.key),
     searchUrl,
     treeUrl,
-    error: field.inactive ? undefined : errorFor(state, field.key, language),
+    slug: slugControl(field, props.resource.fields, state.values, language, live?.slugSuggestions),
+    error: field.inactive ? undefined : field.slug && state.errorCodes[field.key] === 'duplicate_value'
+      ? translate(language, 'This address is already in use.') : errorFor(state, field.key, language),
     // A missing parent disables additions. Existing links may still need
     // explicit removal before a user can save the now-empty parent field.
     searchDisabled: !!field.relationMany && (blocked || !!live?.failed),
