@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { settingsNavigation } from '../src/shared/settings.ts'
+import { activeSetting, settingsNavigation, singleProfileRole } from '../src/shared/settings.ts'
 import { installSettingsNavigation, settingsDraft } from '../src/shared/settingsDraft.ts'
 
 test('module settings keep their authorized URLs and scope under a custom prefix', () => {
@@ -16,6 +16,23 @@ test('module settings keep their authorized URLs and scope under a custom prefix
     ['Project settings', ['/ops/catalog/review']],
   ])
   assert.deepEqual(settingsNavigation([]), [])
+})
+
+test('a single role moves to the identity only if it has no scope or additional roles', () => {
+  const profile = { name: 'Owner', email: 'owner@example.test', profileUrl: '/panel/profile' }
+  assert.equal(singleProfileRole({ ...profile, role: 'Owner' }), 'Owner')
+  assert.equal(singleProfileRole({ ...profile, roles: [{ name: 'Reviewer' }] }), 'Reviewer')
+  assert.equal(singleProfileRole({ ...profile, roles: [{ name: 'Reviewer', scope: 'Site' }] }), undefined)
+  assert.equal(singleProfileRole({ ...profile, role: 'Owner', roles: [{ name: 'Reviewer' }] }), undefined)
+})
+
+test('the narrow settings menu resolves the same current link as the sidebar', () => {
+  const links = settingsNavigation([
+    { id: 'appearance', group: 'appearance', title: 'Palette' },
+    { id: 'review', group: 'security', title: 'Review', url: '/ops/review' },
+  ]).flatMap(group => group.links)
+  assert.equal(links.find(link => activeSetting(link, 'appearance'))?.id, 'section:appearance')
+  assert.equal(links.find(link => activeSetting(link, undefined, undefined, '/ops/review'))?.id, 'link:review')
 })
 
 test('standalone appearance and links to CRUD both guard the draft on exit', t => {

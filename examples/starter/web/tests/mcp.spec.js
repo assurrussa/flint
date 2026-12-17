@@ -1,3 +1,4 @@
+import { openSettingsSections } from './settings-navigation.js';
 import { expect, test } from '@playwright/test';
 import { signInDirectory } from './support.js';
 
@@ -75,18 +76,19 @@ test('personal MCP keys are shown once, scoped at issue and revoked individually
   await issue(page, await openForm(page, 'Orders'), 'demo-orders');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   const interfaceLink = settings(page).getByRole('link', { name: 'Interface', exact: true });
+  await openSettingsSections(page);
   await interfaceLink.click();
   // Session history revalidates the document after the address bar changes.
   // Wait for the destination screen before traversing again.
   await expect(page).toHaveURL(/\/panel\/settings\/interface$/);
-  await expect(interfaceLink).toHaveAttribute('aria-current', 'page');
+  await expect(settings(page).locator('a[aria-current=page]')).toHaveText('Interface');
   await page.goBack();
   await expect(page).toHaveURL(/\/panel\/settings\/mcp-keys$/);
   await expect(inventory).toBeVisible();
   await expect(secret(page)).toHaveCount(0);
   await page.goForward();
   await expect(page).toHaveURL(/\/panel\/settings\/interface$/);
-  await expect(interfaceLink).toHaveAttribute('aria-current', 'page');
+  await expect(settings(page).locator('a[aria-current=page]')).toHaveText('Interface');
   await page.goBack();
   await expect(page).toHaveURL(/\/panel\/settings\/mcp-keys$/);
   await expect(inventory).toBeVisible();

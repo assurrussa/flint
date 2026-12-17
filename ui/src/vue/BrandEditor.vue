@@ -1,10 +1,17 @@
 <script setup lang="ts">
+import { useTemplateRef, watch } from 'vue'
 import type { Brand } from '../shared/contracts.ts'
+import { guardAccountForm } from '../shared/settingsDraft.ts'
 import { csrfToken } from '../shared/request.ts'
 import Icon from './Icon.vue'
 import { useLocale } from './locale.ts'
 
-defineProps<{ brand?: Brand }>()
+const props = defineProps<{ brand?: Brand }>()
+const form = useTemplateRef<HTMLFormElement>('form')
+watch([form, () => props.brand?.revision], ([node], _, onCleanup) => {
+  const release = guardAccountForm(node)
+  if (release) onCleanup(release)
+}, { flush: 'post' })
 const { t } = useLocale()
 const modes = ['light', 'dark'] as const
 </script>
@@ -12,7 +19,7 @@ const modes = ['light', 'dark'] as const
 <template>
   <section v-if="brand?.editUrl" class="flint-brand-editor">
     <h3>{{ t('Project brand') }}</h3>
-    <form class="flint-account-form" method="post" :action="brand.editUrl" enctype="multipart/form-data">
+    <form ref="form" class="flint-account-form" method="post" :action="brand.editUrl" enctype="multipart/form-data">
       <input type="hidden" name="_token" :value="csrfToken()">
       <input type="hidden" name="revision" :value="brand.revision">
       <label>{{ t('Brand name') }}<input name="name" :value="brand.name" required></label>

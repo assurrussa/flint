@@ -5,13 +5,56 @@ import { createProjectEditor, type ProjectAppearance } from './appearance.ts'
 import { confirmAction } from './feedback.ts'
 import { currentLocale, translate } from './locale.ts'
 import type { ShellProps } from './contracts.ts'
-import { guardEditor } from './editorGuard.ts'
+import { confirmDiscard as confirmFormDiscard, guardEditor } from './editorGuard.ts'
 
 let editor: ReturnType<typeof createProjectEditor> | undefined
 let unsubscribe: (() => void) | undefined
 
 let startGuard: (() => () => void) | undefined
 let releaseGuard: (() => void) | undefined
+const changedForms = new Set<HTMLFormElement>()
+
+function updateGuard() {
+  if (changedForms.size || editor?.getState().dirty) releaseGuard ??= startGuard?.()
+  else stopGuard()
+}
+
+// Only mount on native profile and branding forms. Credentials, CSRF fields
+// and file contents are never copied into the draft, history or storage.
+export function guardAccountForm(form: HTMLFormElement | null) {
+  if (!form) return
+  const snapshot = () => JSON.stringify(Array.from(form.elements, control => {
+    if (control instanceof HTMLInputElement) {
+      if (control.type === 'hidden' || control.type === 'password') return
+      if (control.type === 'file') return control.files?.length
+      if (control.type === 'checkbox' || control.type === 'radio') return control.checked
+      return control.value
+    }
+    if (control instanceof HTMLSelectElement || control instanceof HTMLTextAreaElement) return control.value
+  }))
+  const initial = snapshot()
+  function track() {
+    if (initial === snapshot()) changedForms.delete(form!)
+    else changedForms.add(form!)
+    updateGuard()
+  }
+  function submit(event: SubmitEvent) {
+    if (event.defaultPrevented) return
+    changedForms.delete(form!)
+    updateGuard()
+    queueMicrotask(() => { if (event.defaultPrevented && form?.isConnected) track() })
+  }
+  form.addEventListener('input', track)
+  form.addEventListener('change', track)
+  form.addEventListener('submit', submit)
+  return () => {
+    form.removeEventListener('input', track)
+    form.removeEventListener('change', track)
+    form.removeEventListener('submit', submit)
+    changedForms.delete(form)
+    updateGuard()
+  }
+}
 
 function stopGuard() {
   releaseGuard?.()
@@ -22,10 +65,7 @@ export function settingsDraft(project: ProjectAppearance) {
   if (!editor) {
     const draft = createProjectEditor(project)
     editor = draft
-    unsubscribe = draft.subscribe(() => {
-      if (draft.getState().dirty) releaseGuard ??= startGuard?.()
-      else stopGuard()
-    })
+    unsubscribe = draft.subscribe(updateGuard)
   }
   return editor
 }
@@ -33,9 +73,9 @@ export function settingsDraft(project: ProjectAppearance) {
 function discardDraft() {
   unsubscribe?.()
   unsubscribe = undefined
-  stopGuard()
   editor?.discard()
   editor = undefined
+  updateGuard()
 }
 
 export async function reloadSettingsDraft() {
@@ -43,6 +83,7 @@ export async function reloadSettingsDraft() {
 }
 
 async function confirmDiscard(label: string) {
+  if (changedForms.size) return confirmFormDiscard()
   const draft = editor
   if (!draft?.getState().dirty) return true
   const source = window.location.href
@@ -58,11 +99,13 @@ async function confirmDiscard(label: string) {
 }
 
 async function confirmExit(resume: () => void, label = 'Leave page') {
-  if (editor?.getState().dirty) {
+  if (changedForms.size || editor?.getState().dirty) {
     if (!await confirmDiscard(label)) return
     // This path is specific to native document changes. Avoid a second
     // beforeunload dialog without detaching the mounted editor.
+    changedForms.clear()
     editor?.discard()
+    updateGuard()
   }
   resume()
 }
@@ -98,14 +141,14 @@ export function installSettingsNavigation(router: Pick<typeof inertiaRouter, 'on
     // Standalone ProjectAppearance has no settings hub or settingsItems.
     paths.add(window.location.pathname)
     return guardEditor(router, {
-      keep: (url, method) => url.origin === window.location.origin &&
+      keep: (url, method) => !changedForms.size && url.origin === window.location.origin &&
         (paths.has(url.pathname) || (method === 'post' && formActions.has(url.pathname))),
       confirm: () => confirmDiscard('Leave page'),
     })
   }
   let pendingSaveOnExit = false
   router.on('before', event => {
-    if (event.defaultPrevented) return
+    if (event.defaultPrevented || changedForms.size) return
     const visit = event.detail.visit
     const { url, method, prefetch, replace } = visit
     const sameOrigin = url.origin === window.location.origin
