@@ -1,3 +1,4 @@
+import { galleryRussian } from './galleryLocale.ts'
 import { reviewRussian } from './reviewLocale.ts'
 import { historyRussian } from './historyLocale.ts'
 import { accountRussian } from './accountLocale.ts'
@@ -39,6 +40,7 @@ function localeKey(language: Language): string {
 }
 
 const russian: Record<string, string> = {
+  ...galleryRussian,
   ...reviewRussian,
   ...historyRussian,
   ...accountRussian,
