@@ -57,27 +57,27 @@ func expireOperations(ctx context.Context, now int64) error {
 		expired := func() *db.Query {
 			return operationTable(ctx).WhereEq(opStatus, status).WhereGt(opExpiry, 0).WhereLe(opExpiry, now)
 		}
-		rows, err := expired().Select("id").OrderBy(opExpiry).Limit(100).Get[struct{ ID string }](ctx)
+		rows, err := expired().Select("id", opExecVersion, opKind).OrderBy(opExpiry).Limit(100).Get[operationRow](ctx)
 		if err != nil {
 			return err
 		}
 		for _, row := range rows {
 			changes := db.Values{opPayload: "", opExpiry: 0}
 			if status == OperationReady {
-				changes = db.Values{opPayload: "", opStatus: OperationExpired, opCode: OperationExpired}
+				changes = db.Values{opPayload: "", opStatus: OperationExpired, opCode: row.expirationCode()}
 			}
 			if _, err := expired().WhereEq("id", row.ID).Update(ctx, changes); err != nil {
 				return err
 			}
 		}
 	}
-	rows, err := operationTable(ctx).Select("id").WhereGt(opPurge, 0).WhereLe(opPurge, now).
+	rows, err := operationTable(ctx).Select("id").WhereEq(opExecAck, 0).WhereGt(opPurge, 0).WhereLe(opPurge, now).
 		OrderBy(opPurge).Limit(100).Get[struct{ ID string }](ctx)
 	if err != nil {
 		return err
 	}
 	for _, row := range rows {
-		if _, err := operationTable(ctx).WhereEq("id", row.ID).WhereLe(opPurge, now).Delete(ctx); err != nil {
+		if _, err := operationTable(ctx).WhereEq("id", row.ID).WhereEq(opExecAck, 0).WhereLe(opPurge, now).Delete(ctx); err != nil {
 			return err
 		}
 	}
@@ -87,12 +87,13 @@ func expireOperations(ctx context.Context, now int64) error {
 func (p *Service) maintainOperations(ctx context.Context) error {
 	now := date.Now(ctx).UnixMilli()
 	return errors.Join(p.recoverOperations(ctx, now), expireOperations(ctx, now), cleanupObjects(ctx, now),
-		p.pruneImportReceipts(ctx), p.dispatchNotices(ctx))
+		p.pruneImportReceipts(ctx), p.retryAcknowledgements(ctx, now), p.dispatchNotices(ctx))
 }
 
 func (p *Service) pruneImportReceipts(ctx context.Context) error {
 	// All writable imports on a pool share one prefixed receipt table.
 	seen := make(map[*sql.DB]bool)
+	pruned := make(map[*sql.DB]bool)
 	var errs []error
 	for _, model := range p.resources {
 		imp, ok := model.(laravelmodel.Importable)
@@ -104,6 +105,12 @@ func (p *Service) pruneImportReceipts(ctx context.Context) error {
 			writer = conn.Within(ctx).Context(ctx)
 		}
 		pool := db.From(writer).Pool()
+		if !pruned[pool] && separateImport(ctx, imp) && imp.CanQueueImport() {
+			pruned[pool] = true
+			if err := importing.PruneExecutions(writer); err != nil {
+				errs = append(errs, err)
+			}
+		}
 		if !seen[pool] {
 			seen[pool] = true
 			if err := importing.PruneReceipts(db.Writer(writer)); err != nil {

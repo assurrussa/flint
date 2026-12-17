@@ -93,6 +93,9 @@ type operationRun struct {
 }
 
 func (p *Service) runOperation(ctx context.Context, row operationRow) error {
+	if row.ExecVersion != 0 {
+		return p.runExecution(ctx, row)
+	}
 	run := &operationRun{row: row}
 	in, err := row.decode(ctx)
 	if err != nil {
@@ -184,19 +187,10 @@ func (run *operationRun) processImport(ctx context.Context, p *Service) error {
 		return err
 	}
 	if run.row.Kind == applyKind {
-		ctx = importing.WithCompletion(ctx, func(tx context.Context, report importing.Report, expires time.Time) error {
-			run.row.Total, run.row.RowsCount = report.Total, report.Total
-			run.row.ExpiresAt = expires.UnixMilli()
-			run.count(report.Total)
-			return run.complete(tx, p, nil)
-		})
-		apply, err := imp.PrepareImportApply(ctx)
-		if err != nil {
-			return err
-		}
-		_, err = apply(importing.ApplyRequest{Request: req, Confirmation: run.in.Confirmation})
-		return err
+		return run.applyImport(ctx, p, imp, req)
 	}
+	run.in.Separate = separateImport(ctx, imp)
+	ctx = importing.WithStoreObserver(ctx, func(tag string) { run.in.ImportStore = tag })
 	preview, err := imp.PrepareImport(ctx)
 	if err != nil {
 		return err
@@ -239,7 +233,7 @@ func operationFailure(err error) string {
 	case errors.Is(err, resource.ErrForbidden), errors.Is(err, rbac.ErrDenied), errors.Is(err, panel.ErrOperationUnavailable):
 		return "forbidden"
 	case errors.Is(err, resource.ErrInvalidQuery), errors.Is(err, ErrOperationExpired):
-		return "failed"
+		return OperationFailed
 	default:
 		return ""
 	}
@@ -268,7 +262,7 @@ func (run *operationRun) complete(ctx context.Context, p *Service, cause error) 
 		row.Status, row.Code = OperationFailed, operationFailure(cause)
 		row.RowsCount = 0
 		if row.Code == "" {
-			row.Code = "failed"
+			row.Code = OperationFailed
 		}
 		in = operationInput{ID: row.ID, Actor: in.Actor, Partition: in.Partition, Scope: in.Scope}
 		if errors.Is(cause, exporting.ErrSelectionEmpty) {
@@ -284,7 +278,7 @@ func (run *operationRun) complete(ctx context.Context, p *Service, cause error) 
 	}
 	n, err := row.running(ctx).Update(ctx, db.Values{
 		opStatus: row.Status, opCode: row.Code, opUnread: 1, opPayload: payload,
-		opProcessed: row.Processed, "total": row.Total, "rows_count": row.RowsCount, "skipped": row.Skipped,
+		opProcessed: row.Processed, opTotal: row.Total, opRowsCount: row.RowsCount, "skipped": row.Skipped,
 		opExpiry: row.ExpiresAt, opPurge: row.PurgeAt,
 	})
 	if err != nil {
@@ -307,4 +301,29 @@ func (run *operationRun) complete(ctx context.Context, p *Service, cause error) 
 		}
 	}
 	return p.enqueueNotice(ctx, row.summary(ctx))
+}
+
+func (run *operationRun) applyImport(ctx context.Context, p *Service, imp laravelmodel.Importable, req importing.Request) error {
+	switch {
+	case separateImport(ctx, imp):
+		if run.row.ExecVersion != executionV1 || !run.in.Separate {
+			return importing.ErrExecutionConflict
+		}
+		ctx = importing.WithExecution(ctx, run.row.execution(), run.row.Attempt)
+	case run.row.ExecVersion != 0:
+		return importing.ErrExecutionConflict
+	default:
+		ctx = importing.WithCompletion(ctx, func(tx context.Context, report importing.Report, expires time.Time) error {
+			run.row.Total, run.row.RowsCount = report.Total, report.Total
+			run.row.ExpiresAt = expires.UnixMilli()
+			run.count(report.Total)
+			return run.complete(tx, p, nil)
+		})
+	}
+	apply, err := imp.PrepareImportApply(ctx)
+	if err != nil {
+		return err
+	}
+	_, err = apply(importing.ApplyRequest{Request: req, Confirmation: run.in.Confirmation})
+	return err
 }
