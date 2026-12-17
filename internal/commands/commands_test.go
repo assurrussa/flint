@@ -88,6 +88,52 @@ func TestMakeResourceGeneratesFormattedGoAndProtectsOverwrite(t *testing.T) {
 	}
 }
 
+func TestMakeResourceExistingModel(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	run := func(ref string, flags ...string) error {
+		args := append([]string{"--dir", dir, "--model", ref}, flags...)
+		_, err := runCommand(t, commands.MakeResourceCommand(), append(args, "Inventory")...)
+		return err
+	}
+	for _, ref := range []string{
+		"Product", ".Product", "../models.Product", "example.com/shop/models.product",
+		"example.com/shop/models.Product[X]", "example.com/shop/models.", "example.com/shop/models.\"",
+	} {
+		if err := run(ref); err == nil || !strings.Contains(err.Error(), "--model") {
+			t.Fatalf("invalid model %q returned %v", ref, err)
+		}
+	}
+	const ref = "example.com/shop/v2.Product"
+	if err := run(ref, "--table", "another_table"); err == nil || !strings.Contains(err.Error(), "--table") {
+		t.Fatalf("conflicting table mapping returned %v", err)
+	}
+	if err := run(ref); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "inventory.go")
+	assertGeneratedSource(t, path, `models "example.com/shop/v2"`, "func InventoryResource(",
+		"flint.ModelOptions[models.Product]", "flint.Resource[models.Product]", "fields []flint.Field", "concurrency flint.Concurrency")
+	body, err := os.ReadFile(path)
+	if err != nil || strings.Contains(string(body), "struct {") || strings.Contains(string(body), "TableName(") {
+		t.Fatalf("unexpected model declaration (%v):\n%s", err, body)
+	}
+}
+
+func TestMakeModuleHostPolicy(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	if _, err := runCommand(t, commands.MakeModuleCommand(), "--dir", dir, "--auth", "none", "Catalog"); err == nil {
+		t.Fatal("accepted unknown authorization mode")
+	}
+	out, err := runCommand(t, commands.MakeModuleCommand(), "--dir", dir, "--auth", "host", "Catalog")
+	if err != nil || strings.Contains(out, "flint.Access") || !strings.Contains(out, "CatalogModule(authorize)") {
+		t.Fatalf("unexpected host module output: %q, %v", out, err)
+	}
+	assertGeneratedSource(t, filepath.Join(dir, "catalog.go"), "func CatalogModule(authorize func(*web.Request) error)",
+		"return resource.ErrForbidden", "Authorize:  authorize")
+}
+
 func TestMakePageGeneratesGoAndReactOrVueScreens(t *testing.T) {
 	t.Parallel()
 
