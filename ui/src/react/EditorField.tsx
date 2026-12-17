@@ -2,6 +2,7 @@ import { type ComponentType, useEffect, useState } from 'react'
 import registeredFields from 'virtual:flint-fields'
 
 import { choiceValue, emptyRelationValue } from '../shared/choiceSearch.ts'
+import { customFieldValue } from '../shared/customField.ts'
 import type { EditorValue, Field, FieldChoice, GalleryState, PendingUpload, ReactFieldProps, RichTextImageOption, RichTextUpload } from '../shared/contracts.ts'
 import type { FileRemoval } from '../shared/editor.ts'
 import type { MediaProcessingStatus, UploadStatus } from '../shared/tusUpload.ts'
@@ -69,7 +70,6 @@ export function EditorField({ prefix, field, previewAside, choices, allowEmptySe
   const single = field.kind === 'select'
   const canClearSelection = single && !field.required && (field.nullable || allowEmptySelection)
   const emptyValue = options && !multi && !single ? emptyRelationValue(options) : ''
-  const customValue = Array.isArray(value) && field.kind !== 'json' ? null : value ?? null
   const label = localized(language, field.label, field.labels)
   const [jsonText, setJsonText] = useState(() => field.kind === 'json' ? formatJSONDraft(value) : '')
   useEffect(() => {
@@ -91,7 +91,7 @@ export function EditorField({ prefix, field, previewAside, choices, allowEmptySe
       {field.upload ? <ResourceFileField id={id} label={label} previewAside={previewAside} config={field.upload}
         required={field.required} errorId={errorID} disabled={disabled} readOnly={readOnlyFile} current={typeof value === 'string' ? value : undefined}
         selected={selectedFile} upload={upload} pending={pending} adopt={onAdopt} savedProcessing={savedProcessing} removal={removal} canProcess={canProcess} processingRequired={processingRequired} select={onFile} retry={onRetry} retryProcessing={retryProcessing} toggleRemoval={toggleRemoval} />
-        : Custom ? <Custom id={id} field={field} value={customValue} disabled={disabled}
+        : Custom ? <Custom id={id} field={field} choices={choices} value={customFieldValue(field.kind, value)} disabled={disabled}
         invalid={!!error} errorId={errorID} onChange={onChange} />
         : field.kind === 'html'
           ? <HtmlEditor id={id} label={label} value={typeof value === 'string' ? value : null}

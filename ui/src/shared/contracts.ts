@@ -673,6 +673,7 @@ export interface ErrorProps extends ShellProps {
 export interface FieldProps {
   id: string
   field: Field
+  choices?: readonly FieldChoice[]
   disabled: boolean
   invalid?: boolean
   errorId?: string
