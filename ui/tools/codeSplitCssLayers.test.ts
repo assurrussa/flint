@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
-import ts from 'typescript'
-import { basename, dirname, join } from 'node:path'
+import { join } from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { checkBundleSizes } from './bundleSizes.mjs'
 
 const distRoot = fileURLToPath(new URL('../dist/', import.meta.url))
 const maxInitialBundleBytes = 250 * 1024
@@ -107,33 +107,7 @@ for (const client of ['react', 'vue'] as const) {
       )
     }
 
-    // Check the whole synchronous import graph. A lazy feature may be pulled
-    // in through a shared chunk even if neither entry mentions it directly.
-    const seen = new Set<string>()
-    function measure(path: string): number {
-      if (seen.has(path)) return 0
-      seen.add(path)
-      assert.doesNotMatch(basename(path), /^(richtext-tiptap|tus-upload)-/)
-      const source = readFileSync(path, 'utf8')
-      const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, false, ts.ScriptKind.JS)
-      let size = Buffer.byteLength(source)
-      for (const statement of file.statements) {
-        if (!ts.isImportDeclaration(statement) && !ts.isExportDeclaration(statement)) continue
-        const specifier = statement.moduleSpecifier
-        if (specifier && ts.isStringLiteral(specifier) && specifier.text.startsWith('.')) {
-          size += measure(join(dirname(path), specifier.text))
-        }
-      }
-      return size
-    }
-    const budget = client === 'react' ? 600_000 : 450_000
-    const size = measure(join(dir, 'app.js'))
-    assert.ok(size <= budget, client + ' static imports total ' + size + ' bytes, limit ' + budget)
-    // The first list visit loads more code than the application entry does.
-    // Merely importing a form control must not mount or preload an editor.
-    for (const name of chunkFiles.filter(name => /^(IndexPage|FormPage)-/.test(name))) {
-      measure(join(assetsDir, name))
-    }
+    checkBundleSizes(dir)
   })
 
   test(`${client} stylesheet declares flint @layer cascade order with zero unlayered top-level rules`, () => {
