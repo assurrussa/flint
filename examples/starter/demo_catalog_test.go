@@ -75,6 +75,10 @@ func checkStarterDemoCatalog(t *testing.T, dsn string) {
 		store.Name != "Riverside" || store.Revision != 1 || store.DeletedAt != nil {
 		t.Fatalf("existing store after upgrade: %+v, %v", store, err)
 	}
+	if seller, err := model.Find[models.DemoSeller](setup.Context(), 11); err != nil ||
+		seller.Name != "Original seller" || seller.Slug != nil || seller.Revision != 1 {
+		t.Fatalf("existing seller after upgrade: %+v, %v", seller, err)
+	}
 	if product, err := model.Find[models.DemoProduct](setup.Context(), 11); err != nil ||
 		product.SellerID != 11 || product.Price != 0 || product.Revision != 1 {
 		t.Fatalf("existing product after upgrade: %+v, %v", product, err)
@@ -138,6 +142,7 @@ func checkStarterDemoCatalog(t *testing.T, dsn string) {
 	checkDemoProductImport(t, setup, browser, h.Get("X-CSRF-Token"))
 	checkProductSKUWrites(t, setup, browser, h, seller)
 	checkProductApply(t, setup, browser, h.Get("X-CSRF-Token"), seller.ID)
+	checkSellerSlugs(t, setup, browser, h)
 }
 
 func checkProductMetric(t *testing.T, browser starterBrowser, want string) {

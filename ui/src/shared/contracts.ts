@@ -16,6 +16,7 @@ export type Values = Record<string, EditorValue>
 export type Localized = Partial<Record<Language, string>>
 
 export interface Field {
+  slug?: { sources: string[], unicode?: boolean, prefix?: string }
   precognitive?: boolean
   key: string
   currency?: string
@@ -548,6 +549,7 @@ export interface Repeater {
 }
 
 export interface FormPreview extends ReactiveValues {
+  slugSuggestions?: Record<string, Record<string, string>>
   rows?: Record<string, RepeaterRow[]>
 }
 

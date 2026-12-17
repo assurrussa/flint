@@ -3,6 +3,7 @@ import type { EditorValue, Field, FailureDetails, FormProps, ListProps, RecordDa
 import { createReactiveForm, moveErrors, type Draft, type FormChanges, type RowAction } from './reactiveForm.ts'
 import { csrfOperation, laravelCSRFRejected } from './csrf.ts'
 import { fieldEntry, writableValues } from './formRules.ts'
+import { slugDefaults } from './slug.ts'
 import { confirmDiscard, guardEditor } from './editorGuard.ts'
 import { beginProgress, notifyServer, readNotification } from './feedback.ts'
 import { confirmRecordRemoval } from './list.ts'
@@ -285,7 +286,16 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
       && !Object.keys(state.errors).length && state.code === 'check_fields'
     show({ draft, ...(resolved && { code: undefined, message: '' }) })
   }, record => show({ conflict: { operation: 'save', record, reopen } }))
-  if (form) state.draft = form.getState()
+  // A manual edit (including clearing the field) always owns the draft.
+  // Existing records and host-provided initial addresses never follow a rename.
+  const automatic = props.mode === 'create' ? fields.filter(field => field.slug && !initial[field.key]) : []
+  function applySlugDefaults() {
+    if (automatic.length) state.values = slugDefaults(automatic, state.values, edited, state.draft?.slugSuggestions)
+  }
+  if (form) {
+    state.draft = form.getState()
+    applySlugDefaults()
+  }
   let confirming = false
   let committed = false
   let releaseGuard: (() => void) | undefined
@@ -307,6 +317,7 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
 
   function show(patch: Partial<EditorState>) {
     state = { ...state, ...patch }
+    if (patch.values || patch.draft) applySlugDefaults()
     syncGuard()
     for (const subscriber of subscribers) subscriber()
   }
@@ -396,6 +407,9 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
       }
     }
     clearError(key)
+    for (const field of automatic) {
+      if (field.slug?.sources.includes(key) && !Object.hasOwn(edited, field.key)) clearError(field.key)
+    }
     show({ ...draftValues(), section })
     form?.changed(key)
   }

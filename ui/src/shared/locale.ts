@@ -1161,6 +1161,7 @@ const errors: Record<string, [string, string]> = {
   invalid_textarea: ['Enter a valid text value.', 'Введите корректный текст.'],
   invalid_boolean: ['Choose a valid boolean value.', 'Выберите «Да» или «Нет».'],
   price_changed: ['The price changed. Review the new amount and save again.', 'Цена изменилась. Проверьте новую сумму и сохраните ещё раз.'],
+  invalid_slug: ['Use lowercase letters, numbers and single hyphens.', 'Используйте строчные буквы, цифры и одиночные дефисы.'],
   invalid_choice: ['Select an available option.', 'Выберите доступный вариант.'],
   invalid_integer: ['Enter a valid integer.', 'Введите целое число.'],
   field_readonly: ['This field cannot be changed.', 'Это поле нельзя изменить.'],

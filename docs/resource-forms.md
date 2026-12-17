@@ -8,6 +8,13 @@ for direct links and return navigation.
 
 ## Stable URL segments
 
+Try the built-in editor in the Starter under **Sellers**. Create a seller,
+edit its name, then use **Generate from ID** to change the address explicitly.
+The [seller resource](../examples/starter/bootstrap/catalog.go) demonstrates
+an optional, indexed segment. The Starter migration leaves existing sellers
+unassigned. The **Component gallery** also has a local example with title,
+UID and code. The gallery uses fixed public suggestions and writes nothing.
+
 Use a normal text column for a slug. The example offers three existing
 fields as alternative sources. No client plug-in or separate endpoint is
 required.

@@ -10,12 +10,33 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/resource/fields"
 )
 
 const (
 	galleryPath    = "/ui-gallery"
 	galleryGridKey = "sample-stock"
 )
+
+// Fixed public examples let the gallery use the actual editor without
+// granting read or write access to a resource.
+func gallerySlug() map[string]any {
+	field := fields.Slug("slug", "Slug", fields.Editable(),
+		fields.SlugFrom("title", "uid", "code"), fields.SlugPrefix("/products/"))
+	return map[string]any{
+		"field": field,
+		"sources": []flint.Field{
+			fields.Text("title", "Title", fields.Labels(map[string]string{"ru": "Название"})),
+			fields.Text("uid", "UID"),
+			fields.Text("code", "Code", fields.Labels(map[string]string{"ru": "Код"})),
+		},
+		"choices": map[string]string{
+			"title": field.Slug.Suggest("Desk Lamp"),
+			"uid":   field.Slug.Suggest("1248"),
+			"code":  field.Slug.Suggest("LMP-84"),
+		},
+	}
+}
 
 // The stock calculator authorizes both requests through the panel.
 // It only changes the sample table in this browser, never the catalogue.
@@ -27,6 +48,7 @@ func demoGallery() flint.Module {
 		Share: func(r *web.Request, state *flint.PanelState) error {
 			if state.Destination == id {
 				state.Props["galleryGridKey"] = galleryGridKey
+				state.Props["gallerySlug"] = gallerySlug()
 				state.Props["galleryCommand"] = map[string]string{
 					"preview": flint.PanelMutationURL(r, galleryPath+"/stock/preview"),
 					"apply":   flint.PanelMutationURL(r, galleryPath+"/stock/apply"),
