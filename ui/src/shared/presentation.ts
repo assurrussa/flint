@@ -73,6 +73,35 @@ export function formLayout(props: FormProps) {
   return props.mode === 'create' ? p?.createLayout : p?.editLayout
 }
 
+// The standard breadcrumb renderer only links ancestors. Custom navigation
+// may not render a return link at all, so keep the editor's fallback there.
+export function hasFormReturnLink({ slots, breadcrumbs, resource, backUrl }: FormProps) {
+  return !!slots?.breadcrumbs?.some(slot => slot.id === 'flint.breadcrumbs') &&
+    !!breadcrumbs?.slice(0, -1).some(crumb => crumb.url === resource.url || (backUrl && crumb.url === backUrl))
+}
+
+// Scroll only the strip. A tab selected by validation can be outside its
+// viewport while the keyboard focus must stay on a field farther down.
+export function watchFormTabs(strip: HTMLElement | null) {
+  if (!strip) return () => {}
+  const reveal = () => {
+    const tab = strip.querySelector<HTMLElement>('[aria-selected="true"]:not([hidden])')
+    if (!tab || !strip.clientWidth) return
+    const view = strip.getBoundingClientRect()
+    const item = tab.getBoundingClientRect()
+    if (item.left < view.left) strip.scrollLeft += item.left - view.left
+    else if (item.right > view.right) strip.scrollLeft += Math.min(item.right - view.right, item.left - view.left)
+  }
+  const resize = new ResizeObserver(reveal)
+  resize.observe(strip)
+  const change = new MutationObserver(reveal)
+  change.observe(strip, { subtree: true, childList: true, attributeFilter: ['aria-selected', 'hidden'] })
+  return () => {
+    resize.disconnect()
+    change.disconnect()
+  }
+}
+
 export function formSections(props: FormProps, language: Language, uploads: EditorState['tus'] = {}, values: Values = {}, state?: EditorState): FormSection[] {
   const fields = formFields(props, true).map(field => controlState(props, field, values))
   for (const group of props.reactive?.repeaters ?? []) {
@@ -192,13 +221,16 @@ interface ListBackground {
   title: string
   columns: { key: string, label: string }[]
   rows: { id: string, values: Record<string, string> }[]
+  position: ListPosition
 }
+
+type ListPosition = { top: number, gridTop: number, gridLeft: number }
 
 // Associate the transition with the actual form response. No copy of a list,
 // draft, or upload credential goes into history, storage or the form request.
 const backgrounds = new WeakMap<Resource, ListBackground>()
 type ToolbarControl = 'search' | 'filters'
-const focusTargets = new WeakMap<Resource, { record: string } | { control: ToolbarControl, filterIndex?: number }>()
+const focusTargets = new WeakMap<Resource, { record: string, position?: ListPosition } | { control: ToolbarControl, filterIndex?: number }>()
 
 // Bind focus to the destination resource just before a successful list visit
 // replaces the toolbar. Interrupted visits and history restores don't inherit it.
@@ -225,6 +257,8 @@ export function openResourceForm(event: MouseEvent, router: Pick<Router, 'visit'
     router.visit(url)
     return
   }
+  const grid = link.closest('.flint-list')?.querySelector('.datagrid-scroll')
+  const position = { top: window.scrollY, gridTop: grid?.scrollTop ?? 0, gridLeft: grid?.scrollLeft ?? 0 }
   router.visit(url, {
     onBeforeUpdate(page) {
       if (page.component !== 'Flint/Resources/Form') return
@@ -239,7 +273,7 @@ export function openResourceForm(event: MouseEvent, router: Pick<Router, 'visit'
       // when an infinite list has already loaded hundreds of rows.
       const start = Math.max(0, rows.findIndex(item => item.id === row?.id) - 4)
       backgrounds.set(resource, {
-        surface, title: localized(language, resource.title, resource.titles), columns,
+        surface, position, title: localized(language, resource.title, resource.titles), columns,
         rows: rows.slice(start, start + 16).map(item => ({
           id: item.id, values: Object.fromEntries(fields.map(({ key, currency }) => [key, display(item.values[key], language, currency)])),
         })),
@@ -268,10 +302,29 @@ export function openFormDialog(dialog: HTMLDialogElement, dismiss: () => void, t
     down = false
   }, { signal })
   dialog.showModal()
+  // Mobile browsers can keep 100dvh unchanged while the keyboard covers the
+  // bottom of a dialog. Follow only the unobscured viewport at normal zoom.
+  const viewport = window.visualViewport
+  if (viewport) {
+    const fit = () => {
+      if (viewport.scale !== 1 || viewport.height >= window.innerHeight) {
+        dialog.style.removeProperty('--flint-editor-height')
+        dialog.style.removeProperty('--flint-editor-top')
+        return
+      }
+      dialog.style.setProperty('--flint-editor-height', viewport.height + 'px')
+      dialog.style.setProperty('--flint-editor-top', viewport.offsetTop + 'px')
+    }
+    viewport.addEventListener('resize', fit, { signal })
+    viewport.addEventListener('scroll', fit, { signal })
+    fit()
+  }
   const restoreFeedback = feedbackWithin(dialog)
   return () => {
     restoreFeedback?.()
     abort.abort()
+    dialog.style.removeProperty('--flint-editor-height')
+    dialog.style.removeProperty('--flint-editor-top')
     dialog.close()
     if (trigger?.isConnected) trigger.focus({ preventScroll: true })
   }
@@ -299,7 +352,7 @@ export function manageFormDialog(dialog: HTMLDialogElement, props: FormProps, di
     const page = event.detail.page
     const resource = (page.props as Partial<ListProps>).resource
     if (page.component === 'Flint/Resources/Index' && resource?.url === props.resource.url) {
-      focusTargets.set(resource, { record: props.record?.id ?? '' })
+      focusTargets.set(resource, { record: props.record?.id ?? '', position: backgrounds.get(props.resource)?.position })
     }
   })
   const close = openFormDialog(dialog, dismiss)
@@ -330,6 +383,14 @@ export function restoreListFocus(resource: Resource) {
   const target = document.querySelector<HTMLElement>('[data-flint-form-trigger="' + CSS.escape(focus.record) + '"]')
   const heading = document.querySelector<HTMLElement>('[data-flint-list-heading]')
   const visible = target && rowActionTrigger(target)
-  if (visible?.getClientRects().length) visible.focus()
+  if (visible?.getClientRects().length) {
+    if (focus.position) {
+      const grid = visible.closest('.flint-list')?.querySelector('.datagrid-scroll')
+      grid?.scrollTo(focus.position.gridLeft, focus.position.gridTop)
+      window.scrollTo(0, focus.position.top)
+    }
+    visible.focus({ preventScroll: true })
+    visible.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }
   else heading?.focus()
 }
