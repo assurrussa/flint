@@ -109,6 +109,8 @@ test('XLSX preview preserves worksheet row numbers and text SKU on mobile', asyn
   await signInDirectory(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(products);
+  await expect(button(page, 'Import')).toBeHidden();
+  await button(page, 'More tools').click();
   await button(page, 'Import').click();
   const dialog = page.getByRole('dialog', { name: 'Import preview' });
   const input = dialog.locator('input[type=file]');

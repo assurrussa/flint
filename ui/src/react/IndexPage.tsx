@@ -110,7 +110,8 @@ export function IndexPage(props: ListProps) {
   const [navigating, setNavigating] = useState(false)
   const { searchField, searchValue, filterFields, activeFilters, filterCount, rows, empty } =
     listResult(props, language, busy || navigating, error)
-  const [filtersOpen, setFiltersOpen] = useState(filterCount > 0)
+  const [filtersOpen, setFiltersOpen] = useState(false)
+  const [moreTools, setMoreTools] = useState(false)
   const [importTrigger, setImportTrigger] = useState<HTMLButtonElement>()
   const [batchOpen, setBatchOpen] = useState(false)
   useLayoutEffect(() => watchListNavigation(router, pending => {
@@ -340,56 +341,67 @@ export function IndexPage(props: ListProps) {
       </header>
       <SlotOutlet entries={props.slots?.['resource.index.before']} props={{ ...props, resource }} />
       <section key={scope} className="flint-panel flint-list" data-compact-actions={resource.compactActions || undefined} aria-label={title}>
-        <div className="flint-list-toolbar">
+        <div className="flint-list-toolbar" data-tools-open={moreTools || undefined}>
           {searchField && (
             <form className="flint-list-search" role="search" onKeyDown={preventRepeatedEnter} onSubmit={submitSearch} key={searchField.key + ':' + searchValue}>
               <input autoComplete="off" type="search" name="search" defaultValue={searchValue}
                      aria-label={localized(language, searchField.label, searchField.labels)}
                      placeholder={localized(language, searchField.label, searchField.labels)} />
               <button className="flint-button flint-button-secondary" type="submit" disabled={busy}>{t('Search')}</button>
-              {searchValue && <button className="flint-button flint-button-secondary" type="button" disabled={busy}
-                onClick={() => search('')}>{t('Clear search')}</button>}
+              <button className="flint-list-clear" type="button" disabled={busy} data-applied={!!searchValue || undefined}
+                aria-label={t('Clear search')} title={t('Clear search')} onClick={() => search('')}><Icon name="close" /></button>
             </form>
           )}
           {filterFields.length > 0 && (
             <button className="flint-button flint-button-secondary" type="button" aria-expanded={filtersOpen}
-                    aria-controls="flint-list-filters" onKeyDown={preventRepeatedEnter} aria-description={t('Active filters: {count}', { count: filterCount })}
+                    aria-label={t('Filters')} title={t('Filters')} aria-controls="flint-list-filters" onKeyDown={preventRepeatedEnter} aria-description={t('Active filters: {count}', { count: filterCount })}
                     onClick={() => setFiltersOpen(open => !open)}>
-              <Icon name="filters" />{t('Filters')}
+              <Icon name="filters" /><span className="flint-tool-text">{t('Filters')}</span>
               {filterCount > 0 && <span className="flint-filter-count" aria-hidden="true">{filterCount}</span>}
             </button>
           )}
-          <button className="flint-button flint-button-secondary" type="button" disabled={busy}
-                  onClick={() => void actions.refresh(props)}><Icon name="refresh" />{t('Refresh')}</button>
+          {columns.length > 0 && <GridControls grid={grid} state={layoutState} columns={gridColumns} busy={busy} />}
+          <button className="flint-button flint-button-secondary flint-list-tool" type="button" disabled={busy}
+                  aria-label={t('Refresh')} title={t('Refresh')} onClick={() => void actions.refresh(props)}>
+            <Icon name="refresh" /><span>{t('Refresh')}</span>
+          </button>
+          <button type="button" className="flint-button flint-button-secondary flint-list-more" aria-expanded={moreTools}
+            title={t('More tools')} aria-label={t('More tools')} onClick={() => setMoreTools(open => !open)}>
+            <Icon name="more" />
+          </button>
           {props.batchEdit && !batchOpen && (
             <button
               className="flint-button flint-button-secondary"
               type="button"
               disabled={busy || navigating}
-              data-batch-toggle=""
+              data-batch-toggle="" aria-label={t('Batch edit')} title={t('Batch edit')}
               onClick={() => setBatchOpen(true)}
             >
-              <Icon name="pencil" />{t('Batch edit')}
+              <Icon name="pencil" /><span className="flint-tool-text">{t('Batch edit')}</span>
             </button>
           )}
           {props.importPreviewUrl && !!props.importFormats?.length &&
             <button type="button" className="flint-button flint-button-secondary" aria-haspopup="dialog"
-              disabled={exportBusy} onClick={event => setImportTrigger(event.currentTarget)}>
+              data-list-extra="" disabled={exportBusy} onClick={event => setImportTrigger(event.currentTarget)}>
               <Icon name="upload" />{t('Import')}
             </button>}
           {exportKey && <ExportControls key={exportKey} list={props} exporter={exporter}
             state={exportState} busy={exportBusy} columns={gridColumns} layout={layoutState.layout} />}
-          {columns.length > 0 && <GridControls grid={grid} state={layoutState} columns={gridColumns} busy={busy} />}
         </div>
-        {activeFilters.length > 0 && <div className="flint-active-filters" role="group" aria-label={t('Active filters')}>
-          {activeFilters.map((filter, index) => (
-            <button key={filter.key} type="button" aria-label={t('Remove filter {name}', { name: filter.label })}
-              aria-description={filter.value || undefined} aria-disabled={busy || navigating || layoutState.busy}
-              onKeyDown={preventRepeatedEnter} onClick={() => removeFilter(filter.key, index)}>
-              <span>{filter.label}{filter.value && <> · <strong>{filter.value}</strong></>}</span>
-              <Icon name="close" />
-            </button>
-          ))}
+        {filterCount > 0 && <div className="flint-filter-strip">
+          <div className="flint-active-filters" role="group" aria-label={t('Active filters')}>
+            {activeFilters.map((filter, index) => (
+              <button key={filter.key} type="button" aria-label={t('Remove filter {name}', { name: filter.label })}
+                aria-description={filter.value || undefined} aria-disabled={busy || navigating || layoutState.busy}
+                onKeyDown={preventRepeatedEnter} onClick={() => removeFilter(filter.key, index)}>
+                <span>{filter.label}{filter.value && <> · <strong>{filter.value}</strong></>}</span>
+                <Icon name="close" />
+              </button>
+            ))}
+          </div>
+          {!filtersOpen && <button className="flint-filter-reset" type="button"
+            onKeyDown={preventRepeatedEnter} disabled={busy || navigating || layoutState.busy}
+            onClick={resetFilters}>{t('Reset filters')}</button>}
         </div>}
         {!exportState.ids && selected.length > 0 && <div className="flint-list-bulk" role="group" aria-label={t('Selected records')}>
           <strong aria-live="polite">{t('Selected: {count}', { count: selected.length })}</strong>

@@ -57,6 +57,7 @@ test('exports every page of filtered orders and logs each generated file once', 
     const menu = page.getByRole('form', { name: 'Export' });
     if (format === 'xlsx') {
       await page.setViewportSize({ width: 390, height: 844 });
+      await button(page, 'More tools').click();
       await trigger.press('Enter');
       await page.keyboard.press('Tab');
       await expect(button(menu, 'CSV')).toBeFocused();
@@ -109,6 +110,7 @@ test('exports every page of filtered orders and logs each generated file once', 
   const view = page.getByRole('dialog', { name: 'Customize view' });
   await checkbox(view, 'Fulfillment').uncheck();
   await button(view, 'Done').click();
+  await button(page, 'More tools').click();
   await button(page, 'Export').click();
   const menu = page.getByRole('form', { name: 'Export' });
   await button(menu, 'Configure columns').click();
@@ -169,6 +171,7 @@ test('exports a cross-page selection in list order and reports only the number o
   await checkbox(page, 'Select record ' + low).check();
   await expect(toolbar).toContainText('Selected 2 of 500');
   // Reapplying unchanged filters resets pagination and remounts the list.
+  await button(page, 'Filters').click();
   await button(page, 'Apply filters').click();
   await expect(highBox).toBeChecked();
   await expect(toolbar).toContainText('Selected 2 of 500');
@@ -223,15 +226,18 @@ test('exports a cross-page selection in list order and reports only the number o
   await button(toolbar, 'CSV').click();
   expect((await empty).status()).toBe(409);
   await expect(toolbar).toContainText('No records are available. Refresh your selection.');
+  await button(page, 'Filters').click();
   await page.locator('#filter-status').selectOption('confirmed');
   await button(page, 'Apply filters').click();
   await expect(page).toHaveURL(/filter\.status=confirmed/);
   await expect(toolbar).toBeHidden();
+  await button(page, 'More tools').click();
   await startSelection(page);
   await checkbox(page, 'Select record ' + high).check();
   // The starter revalidates its session with a document reload on Back.
   await page.goBack();
   await expect(page).toHaveURL(/filter\.status=draft/);
+  await button(page, 'More tools').click();
   await expect(button(page, 'Export')).toBeVisible();
   await expect(toolbar).toBeHidden();
   await startSelection(page);

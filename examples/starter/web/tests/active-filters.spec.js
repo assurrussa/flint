@@ -9,6 +9,7 @@ test('applying another condition keeps an explicit false toggle from a direct li
   await page.goto('/admin/categories?filter.active=0');
   const active = button(page, 'Remove filter Only active');
   await expect(active).toHaveText('Only active · No');
+  await button(page, 'Filters').click();
   await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Office');
   await button(page, 'Apply filters').click();
   await expect(page).toHaveURL(url => url.searchParams.get('filter.name') === 'Office');
@@ -22,10 +23,12 @@ test('applying another condition keeps an explicit false toggle from a direct li
   await page.goBack();
   await expect(active).toHaveText('Only active · No');
   await expect(office).toHaveCount(0);
+  await button(page, 'Filters').click();
   await page.getByRole('checkbox', { name: 'Only active' }).check();
   await button(page, 'Apply filters').click();
   await expect(page).toHaveURL(url => url.searchParams.get('filter.active') === 'true');
   await expect(office).toBeVisible();
+  await button(page, 'Filters').click();
   await page.getByRole('checkbox', { name: 'Only active' }).uncheck();
   await button(page, 'Apply filters').click();
   await expect(page).toHaveURL(url => !url.searchParams.has('filter.active'));
@@ -46,11 +49,15 @@ test('a single removal keeps the applied search and other filters across history
   const rows = page.locator('.flint-list .datagrid-table tbody tr');
   const search = page.getByRole('searchbox', { name: 'Search' });
   await expect(page.locator('.flint-list .datagrid-empty')).toContainText('No records match this search and these filters.');
-  await filters.click();
   await expect(filters).toHaveAttribute('aria-expanded', 'false');
   await expect(seller).toHaveText('Seller · Portside');
   await expect(stores).toHaveText('Stores · Riverside');
   await page.mouse.move(1, 1);
+  if (info.project.name === 'vue') {
+    await expect(page.locator('.flint-list-toolbar')).toBeVisible();
+    expect(await page.locator('.flint-list-toolbar').evaluate(el => el.clientHeight)).toBeLessThanOrEqual(122);
+    await expect(page.locator('.flint-list .datagrid-empty')).toBeInViewport();
+  }
   const path = info.outputPath('active-filters.png');
   await page.screenshot({ path, animations: 'disabled' });
   await info.attach('active-filters', { path, contentType: 'image/png' });
@@ -98,8 +105,10 @@ test('active filters wrap long text, change language and stay applied when remov
     expect(await remove.evaluate(node => node.scrollWidth <= node.clientWidth + 1 &&
       node.getBoundingClientRect().right <= window.innerWidth)).toBeTruthy();
   }
+  await button(page, 'Filters').click();
   await page.getByRole('textbox', { name: 'Stores', exact: true }).fill('Unapplied');
   await page.getByRole('searchbox').fill('Pending');
+  await page.locator('details.flint-utilities > summary').click();
   await page.locator('.flint-locale summary').click();
   await button(page, 'Русский').click();
   try {
@@ -107,6 +116,7 @@ test('active filters wrap long text, change language and stay applied when remov
     await expect(page.getByRole('textbox', { name: 'Магазины', exact: true })).toHaveValue('Unapplied');
     await expect(page.getByRole('searchbox')).toHaveValue('Pending');
   } finally {
+    if (!await page.locator('.flint-locale summary').isVisible()) await page.locator('details.flint-utilities > summary').click();
     await page.locator('.flint-locale summary').click();
     await button(page, 'English').click();
     await expect(page.locator('html')).toHaveAttribute('lang', 'en');

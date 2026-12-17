@@ -23,9 +23,10 @@ export function GridControls({ grid, state, columns, busy }: {
       <option value="">{option('', t('Original view'))}</option>
       {state.views.map(view => <option key={view.id} value={view.id}>{option(view.id, view.name)}</option>)}
     </select>}
-    <button type="button" className="flint-button flint-button-secondary" aria-haspopup="dialog"
+    <button type="button" className="flint-button flint-button-secondary flint-list-tool" aria-haspopup="dialog"
+      aria-label={t('Customize view')} title={t('Customize view')}
       disabled={busy} onClick={() => { setName(active?.name ?? ''); setDeleting(''); dialog.current?.showModal() }}>
-      <Icon name="grid" />{t('Customize view')}
+      <Icon name="grid" /><span>{t('Customize view')}</span>
     </button>
     {state.error && <span role="alert" className="flint-grid-error">{t(state.error)}</span>}
     <dialog ref={dialog} className="flint-grid-dialog" aria-labelledby={id}>

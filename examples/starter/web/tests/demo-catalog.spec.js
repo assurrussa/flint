@@ -63,6 +63,8 @@ test('searches related values and combines exact relation filters', async ({ pag
   await expect(page).toHaveURL(/filter\.search=Riverside/);
   await expect(productCell('Signal Lamp')).toBeVisible();
   await expect(productCell('Desk Mat')).toHaveCount(0);
+  await expect(productCell('Signal Lamp')).toBeInViewport();
+  expect(await page.locator('.flint-list-toolbar').evaluate(el => el.clientHeight)).toBeLessThanOrEqual(122);
 
   await page.getByRole('button', { name: 'Filters', exact: true }).click();
   await page.getByRole('textbox', { name: 'Stores', exact: true }).fill('Missing');
@@ -103,6 +105,7 @@ test('searches related values and combines exact relation filters', async ({ pag
   expect(cleared).toBe(1);
 
   const filters = page.getByRole('button', { name: 'Filters', exact: true });
+  await filters.click();
   await holdEnter(page.getByRole('button', { name: 'Reset filters' }), filters);
   await expect(page).toHaveURL(/filter\.search=Riverside/);
   await expect(productCell('Signal Lamp')).toBeVisible();
@@ -114,10 +117,12 @@ test('searches related values and combines exact relation filters', async ({ pag
   await search.fill('Desk Mat');
   await expect(empty).toContainText('No results for this search.');
   await page.setViewportSize({ width: 320, height: 740 });
+  if (!await page.locator('.flint-locale summary').isVisible()) await page.locator('details.flint-utilities > summary').click();
   await page.locator('.flint-locale summary').click();
   await page.getByRole('button', { name: 'Русский', exact: true }).click();
   await expect(empty).toContainText('По вашему запросу ничего не найдено.');
   expect(await empty.evaluate(node => node.scrollWidth <= node.clientWidth + 1)).toBeTruthy();
+  if (!await page.locator('.flint-locale summary').isVisible()) await page.locator('details.flint-utilities > summary').click();
   await page.locator('.flint-locale summary').click();
   await page.getByRole('button', { name: 'English', exact: true }).click();
   await expect(empty).toContainText('No results for this search.');
