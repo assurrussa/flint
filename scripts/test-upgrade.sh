@@ -35,4 +35,4 @@ export PATH="$toolchain/bin:$PATH"
 export GOPROXY="file://$work/proxy,file://$shared/cache/download,${GOPROXY:-https://proxy.golang.org}"
 export GONOPROXY=none GONOSUMDB=github.com/assurrussa/flint
 export GOMODCACHE="$work/mod" GOFLAGS="${GOFLAGS:-} -modcacherw -trimpath"
-python3 -u scripts/test-upgrade.py "$work" "$current"
+python3 -B -u scripts/test-upgrade.py "$work" "$current"

@@ -20,6 +20,9 @@ uses no local `replace`. The starting revision must include the independent
 Starter, its administrator fixture, the Catalog field and guide, and both
 SDK archives. Each target SDK must differ from its starting archive.
 The target must include the operation execution migration from `5680d48`.
+Use `a130edd` as the starting revision to exercise that schema change.
+When the original installation already has this migration, the runner
+reports it as already present and checks preservation across the upgrade.
 
 The [shop](../testdata/upgrade/main.go) uses the original Starter's
 bootstrap, a local category field and a page under `/panel/guide` guarded
@@ -36,8 +39,9 @@ type checking and a clean client build. It compares the application sources
 including Go policies, entry points, fields, pages and Vite configuration.
 It runs migrations twice, compares migration status, and checks
 `flint:doctor --json` against the custom client. A read-only SQLite check
-verifies the new operation index, the original execution protocol and
-the exact owner, ID, state and encrypted payload of the queued export.
+inspects the operation columns, index and migration state before the
+upgrade and after each migration pass. It verifies the execution protocol
+and the exact owner, ID, state and encrypted payload of the queued export.
 
 New browser sessions verify the original role grant, personal preference,
 version comparison and downloaded photo bytes. A member can open the
