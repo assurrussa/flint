@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, toRef } from 'vue'
 import {
-  Alert, Button, FormField, PageHeader, Panel, notify, useDraftGuard, useSectionEditor,
+  Alert, Button, FormField, Input, PageHeader, Panel, notify, useDraftGuard, useSectionEditor,
   type PageProps, type SectionDescriptor,
 } from '@assurrussa/flint-vue'
 
@@ -24,12 +24,12 @@ const titleError = computed(() =>
   <Panel :padded="false">
     <form class="flint-form" @submit.prevent="save">
       <FormField id="session-title" label="Session title" :error="titleError">
-        <input
+        <Input
           id="session-title"
-          :value="String(state.values.title ?? '')"
+          :model-value="String(state.values.title ?? '')"
           :readonly="state.stopped"
           :aria-invalid="!!titleError || undefined"
-          @input="setValue('title', ($event.target as HTMLInputElement).value)"
+          @update:model-value="setValue('title', String($event ?? ''))"
         />
       </FormField>
       <Alert v-if="state.stopped && state.message" tone="error">{{ state.message }}</Alert>

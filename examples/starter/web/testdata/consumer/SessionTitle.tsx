@@ -1,5 +1,5 @@
 import {
-  Alert, Button, FormField, PageHeader, Panel, notify, useDraftGuard, useSectionEditor,
+  Alert, Button, FormField, Input, PageHeader, Panel, notify, useDraftGuard, useSectionEditor,
   type PageProps, type SectionDescriptor,
 } from '@assurrussa/flint-react'
 
@@ -20,7 +20,7 @@ export default function SessionTitle({ page, data }: PageProps<SectionDescriptor
       <Panel padded={false}>
         <form className="flint-form" onSubmit={event => { event.preventDefault(); void save() }}>
           <FormField id="session-title" label="Session title" error={titleError}>
-            <input
+            <Input
               id="session-title"
               value={String(state.values.title ?? '')}
               readOnly={state.stopped}

@@ -1,13 +1,18 @@
 <script setup lang="ts">
-import { ref, onScopeDispose } from 'vue'
-import { panelRequest, type PageProps } from '@assurrussa/flint-vue'
-import type { Metrics, Report } from './reports'
+import { computed, ref, onScopeDispose } from 'vue'
+import {
+  Alert, IconButton, PageHeader, Panel, Select, Tooltip, panelRequest, type PageProps,
+} from '@assurrussa/flint-vue'
+import { dailyVisits, type Metrics, type Report } from './reports'
 import './reports.css'
 
 const props = defineProps<PageProps<Report>>()
 const metrics = ref(props.data.metrics)
 const period = ref(metrics.value.period)
 const failed = ref(false)
+const pending = ref(false)
+const day = ref(0)
+const days = computed(() => dailyVisits(metrics.value))
 let active: AbortController | undefined
 onScopeDispose(() => active?.abort())
 
@@ -16,42 +21,60 @@ async function show() {
   const request = new AbortController()
   active = request
   failed.value = false
+  pending.value = true
   try {
     const result = await panelRequest<Metrics>(props.data.metricsUrl + '?period=' + period.value, { signal: request.signal })
     if (!result.response.ok) throw new Error()
-    if (!request.signal.aborted) metrics.value = result.data
+    if (!request.signal.aborted) {
+      if (period.value !== metrics.value.period || day.value >= result.data.daily.length) day.value = 0
+      metrics.value = result.data
+    }
   } catch {
     if (!request.signal.aborted) {
       period.value = metrics.value.period
       failed.value = true
     }
+  } finally {
+    if (!request.signal.aborted) pending.value = false
   }
 }
 </script>
 
 <template>
   <div class="report-dashboard">
-    <header class="flint-heading">
-      <div><h1>{{ page.title }}</h1><p>{{ data.description }}</p></div>
-      <select v-model="period" aria-label="Period" @change="show">
-        <option value="week">Last 7 days</option>
-        <option value="fortnight">Last 14 days</option>
-      </select>
-    </header>
-    <section class="flint-panel flint-section" :aria-busy="period !== metrics.period">
-      <h2>Site visits</h2>
-      <strong class="report-total">{{ metrics.total }}</strong>
-      <div class="report-chart" role="img" :aria-label="'Daily visits: ' + metrics.daily.join(', ')">
-        <span v-for="(visits, i) in metrics.daily" :key="i" :style="{ height: visits / metrics.peak * 100 + '%' }" :title="String(visits)" />
+    <PageHeader :title="page.title" :hint="data.description">
+      <div class="report-controls">
+        <Tooltip v-slot="{ id }" text="Reload the selected period">
+          <IconButton icon="refresh" label="Refresh report" :aria-describedby="id" :disabled="pending" @click="show" />
+        </Tooltip>
+        <Select v-model="period" aria-label="Period" @change="show">
+          <option value="week">Last 7 days</option>
+          <option value="fortnight">Last 14 days</option>
+        </Select>
       </div>
-      <div class="report-axis"><span>{{ metrics.daily.length }} days ago</span><span>Yesterday</span></div>
-      <p v-if="failed" role="alert">Could not refresh visits. Showing the last report.</p>
-    </section>
-    <section class="flint-panel flint-section">
-      <h2>Traffic sources</h2>
-      <ul class="report-sources">
+    </PageHeader>
+    <Panel title="Site visits">
+      <div :aria-busy="pending">
+        <strong class="report-total" aria-live="polite">{{ metrics.total }}</strong>
+        <template v-if="days.length">
+          <output class="report-day">{{ days[day]?.label }}</output>
+          <div class="report-chart" role="radiogroup" aria-label="Daily visits" :key="metrics.period">
+            <label v-for="(item, index) in days" :key="index">
+              <input type="radio" name="daily-visits" :aria-label="item.label" v-model="day" :value="index" />
+              <span :style="{ height: item.height }" />
+              <small aria-hidden="true">{{ item.tick }}</small>
+            </label>
+          </div>
+        </template>
+        <Alert v-else tone="info">No visits for this period.</Alert>
+      </div>
+      <Alert v-if="failed">Could not refresh visits. Showing the last report.</Alert>
+    </Panel>
+    <Panel title="Traffic sources">
+      <ul v-if="metrics.sources.length" class="report-sources">
         <li v-for="source in metrics.sources" :key="source.name">{{ source.name }}<strong>{{ source.visits }}</strong></li>
       </ul>
-    </section>
+      <Alert v-else tone="info">No traffic sources.</Alert>
+    </Panel>
   </div>
 </template>
