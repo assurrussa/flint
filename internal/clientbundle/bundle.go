@@ -31,6 +31,9 @@ type Manifest struct {
 	Slots               []string        `json:"slots"`
 	// Older contract-9 builds predate the per-file inventory.
 	AssetHashes map[string]string `json:"assetHashes,omitempty"`
+	// Optional build metadata for diagnostics. Never used for authorization.
+	Extensions []string                     `json:"extensions,omitempty"`
+	Owners     map[string]map[string]string `json:"owners,omitempty"`
 }
 
 type Bundle struct {
