@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { loadRepeaters, readonlyRows, type RepeatCell, type RepeaterDetails, type RepeatTable } from '../shared/repeater.ts'
+import { loadRepeaters, readonlyRows, requiredColumn, type RepeatCell, type RepeaterDetails, type RepeatTable } from '../shared/repeater.ts'
 import { Icon } from './Icon.tsx'
 import { useLocale } from './locale.ts'
 import '../shared/repeater.css'
@@ -13,11 +13,11 @@ export function Repeater({ view, prefix, children }: {
   const { group, rows, actions, busy, label, headers } = view
   const id = prefix + 'group-' + group.key
   return <section className="flint-repeater" aria-labelledby={id}>
-    <h3 id={id}>{label} <small aria-hidden="true">{rows.length}</small></h3>
+    <h3 id={id}><span data-required={actions && group.min > 0 ? '' : undefined}>{label}</span> <small aria-hidden="true">{rows.length}</small></h3>
     {view.error && <p data-field-invalid="" className="flint-field-error">{view.error}</p>}
     {!!rows.length && <table aria-labelledby={id}>
       <thead><tr>
-        {headers.map((text, index) => <th key={index} scope="col">{text}</th>)}
+        {headers.map((text, index) => <th key={index} scope="col" data-required={requiredColumn(view, index) ? '' : undefined}>{text}</th>)}
         {actions && <th className="flint-repeat-actions" scope="col">{t('Actions')}</th>}
       </tr></thead>
       <tbody>{rows.map((row, index) => <tr className="flint-repeat-row" key={row.uid}>

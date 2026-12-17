@@ -9,7 +9,7 @@ import { applyRules } from '../src/shared/formRules.ts'
 import { display } from '../src/shared/list.ts'
 import { formSections, invalidSection } from '../src/shared/presentation.ts'
 import { createReactiveForm, moveErrors } from '../src/shared/reactiveForm.ts'
-import { controlProps, editableRows, loadRepeaters, readonlyRows } from '../src/shared/repeater.ts'
+import { controlProps, editableRows, loadRepeaters, readonlyRows, requiredColumn } from '../src/shared/repeater.ts'
 
 function field(key: string, editable = true): Field {
   return {
@@ -226,6 +226,7 @@ test('read-only rows load on demand and money formatting preserves exact minor u
   assert.equal(calls.length, 1)
   const view = readonlyRows(group, 'en', data.rows.items)
   assert.equal(view.actions, undefined)
+  assert.equal(requiredColumn(view, 0), false)
   assert.equal(view.rows[0].cells[0].text, 'Phone')
   assert.match(view.rows[0].cells[2].text!, /9,534,999,999,967,982\.15/)
   assert.equal(display('-5', 'en', 'USD'), '-$0.05')
@@ -289,6 +290,8 @@ test('422 preview errors target the edited cell and the next 409 preserves its d
   editor.setRow(group, '0', 'quantity', '0')
   await tick()
   const failed = editableRows(group, 'en', editor.getState(), editor)
+  assert.equal(requiredColumn(failed, 1), true)
+  assert.equal(requiredColumn(failed, 2), false)
   assert.equal(failed.rows[0].cells[1].error, 'Quantity must be between 1 and 10,000.')
   assert.equal(failed.rows[0].cells[2].text, '—')
   editor.setRow(group, '0', 'quantity', '4')

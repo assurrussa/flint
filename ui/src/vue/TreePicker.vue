@@ -33,6 +33,7 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits<{ 'update:modelValue': [value: ChoiceValue] }>()
 const { t } = useLocale()
 const rootRef = ref<HTMLDivElement | null>(null)
+const triggerRef = ref<HTMLButtonElement | null>(null)
 const searchRef = ref<HTMLInputElement | null>(null)
 const treeRef = ref<HTMLUListElement | null>(null)
 
@@ -71,7 +72,12 @@ function commitSelection(row: VisibleTreeRow) {
   const next = controller.selectNode(row.node, props.modelValue, props.multiple, props.maxItems)
   if (next === undefined) return
   emit('update:modelValue', next)
-  if (!props.multiple) controller.close()
+  if (!props.multiple) closePicker()
+}
+
+function closePicker() {
+  controller.close()
+  triggerRef.value?.focus()
 }
 
 function focusRow(nodeId: string | undefined) {
@@ -96,7 +102,7 @@ function onSearchKeyDown(event: KeyboardEvent) {
   if (event.key === 'Escape') {
     event.preventDefault()
     event.stopPropagation()
-    controller.close()
+    closePicker()
   } else if (event.key === 'ArrowDown' && rows.value.length > 0) {
     event.preventDefault()
     focusRow(rows.value[0].node.id)
@@ -153,7 +159,7 @@ function onTreeKeyDown(event: KeyboardEvent) {
     case 'Escape':
       event.preventDefault()
       event.stopPropagation()
-      controller.close()
+      closePicker()
       return
   }
 }
@@ -185,6 +191,7 @@ function onRowClick(row: VisibleTreeRow) {
       </div>
       <button
         :id="id"
+        ref="triggerRef"
         type="button"
         class="flint-tree-picker-trigger"
         :disabled="disabled || !source"

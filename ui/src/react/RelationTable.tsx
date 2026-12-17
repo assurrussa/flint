@@ -6,6 +6,7 @@ import type { FormProps } from '../shared/contracts.ts'
 import type { NestedEditor } from '../shared/editor.ts'
 import { localized } from '../shared/locale.ts'
 import { resourceSearch } from '../shared/list.ts'
+import { openFormDialog } from '../shared/presentation.ts'
 import { createRelations, createRelationTable, maxRelationSelection, relationLabel, relationRows, type RelationTab } from '../shared/relations.ts'
 import { useLocale } from './locale.ts'
 import '../shared/relations.css'
@@ -45,11 +46,13 @@ function Table({ tab, active, refresh, cancel, renderForm }: TableProps) {
   const [choosing, setChoosing] = useState(false)
   const [filtering, setFiltering] = useState(false)
   const dialog = useRef<HTMLDialogElement>(null)
+  const attachButton = useRef<HTMLButtonElement>(null)
   useLayoutEffect(() => {
     const element = dialog.current
     if (!element) return
-    element.showModal()
-    return () => element.close()
+    return openFormDialog(element, () => {
+      element.querySelector<HTMLButtonElement>('[data-picker-cancel]')?.click()
+    }, attachButton.current ?? undefined)
   }, [choosing])
   const fields = page && relationRows(page, language, !!renderForm)
   const search = page && resourceSearch(page.resource)
@@ -67,7 +70,7 @@ function Table({ tab, active, refresh, cancel, renderForm }: TableProps) {
         aria-expanded={filtering} onClick={() => setFiltering(!filtering)}>{t('Filters')}</button>}
       {newURL && <button className="flint-button" type="button" disabled={busy}
         onClick={() => void table.open(newURL)}>{t('Add record')}</button>}
-      {attach && <button className="flint-button" type="button" disabled={busy}
+      {attach && <button className="flint-button" type="button" disabled={busy} ref={attachButton}
         onClick={() => setChoosing(true)}>{t('Attach')}</button>}
     </div>
     {filtering && <div className="flint-filter-fields flint-relation-filters">
@@ -108,19 +111,18 @@ function Table({ tab, active, refresh, cancel, renderForm }: TableProps) {
             const value = row.values[column.key]
             return value && typeof value === 'object' ? JSON.stringify(value) : value ?? '—'
           })()}
-      renderLeadingCell={picker ? row => row.canAttach && <input type="checkbox" aria-label={t('Select record {id}', { id: row.id })}
-        disabled={busy || (selected.length >= maxRelationSelection && !selected.includes(row.id))}
-        checked={selected.includes(row.id)} onChange={() => table.select(row.id)} /> : undefined} />}
+      renderLeadingCell={picker ? row => row.canAttach && <label className="flint-checkbox">
+        <input type="checkbox" aria-label={t('Select record {id}', { id: row.id })}
+          disabled={busy || (selected.length >= maxRelationSelection && !selected.includes(row.id))}
+          checked={selected.includes(row.id)} onChange={() => table.select(row.id)} />
+      </label> : undefined} />}
     {cancel && <footer className="flint-editor-actions flint-actions">
       <button className="flint-button flint-button-secondary" type="button" data-picker-cancel="" disabled={writing} onClick={cancel}>{t('Cancel')}</button>
       <button className="flint-button" type="button" disabled={busy || !selected.length}
         onClick={() => void table.attach(tab.attachUrl!)}>{t('Attach')}{selected.length ? ' (' + selected.length + ')' : ''}</button>
     </footer>}
     {choosing && createPortal(<dialog className="flint-editor-dialog flint-relation-picker" ref={dialog} data-wide="" data-surface="modal"
-      aria-labelledby="flint-attach-title" onCancel={event => {
-        event.preventDefault()
-        event.currentTarget.querySelector<HTMLButtonElement>('[data-picker-cancel]')?.click()
-      }}>
+      aria-labelledby="flint-attach-title">
       <div className="flint-edit">
         <header className="flint-heading"><h1 id="flint-attach-title">{t('Attach records')} · {tab.title}</h1></header>
         <Table tab={tab} cancel={() => setChoosing(false)} refresh={saved} />

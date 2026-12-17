@@ -21,6 +21,7 @@ export function TreePicker({
   const controller = useMemo(() => createTreePicker(), [])
   const state = useSyncExternalStore(controller.subscribe, controller.getState)
   const rootRef = useRef<HTMLDivElement>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
   const searchRef = useRef<HTMLInputElement>(null)
   const treeRef = useRef<HTMLUListElement>(null)
 
@@ -49,7 +50,12 @@ export function TreePicker({
     const next = controller.selectNode(row.node, value, multiple, maxItems)
     if (next === undefined) return
     onChange(next)
-    if (!multiple) controller.close()
+    if (!multiple) closePicker()
+  }
+
+  function closePicker() {
+    controller.close()
+    triggerRef.current?.focus()
   }
 
   function focusRow(nodeId: string | undefined) {
@@ -117,7 +123,7 @@ export function TreePicker({
       case 'Escape':
         event.preventDefault()
         event.stopPropagation()
-        controller.close()
+        closePicker()
         return
     }
   }
@@ -149,6 +155,7 @@ export function TreePicker({
         </div>
         <button
           id={id}
+          ref={triggerRef}
           type="button"
           className="flint-tree-picker-trigger"
           disabled={disabled || !source}
@@ -182,7 +189,7 @@ export function TreePicker({
               if (event.key === 'Escape') {
                 event.preventDefault()
                 event.stopPropagation()
-                controller.close()
+                closePicker()
               } else if (event.key === 'ArrowDown' && rows.length > 0) {
                 event.preventDefault()
                 focusRow(rows[0].node.id)

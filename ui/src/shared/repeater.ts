@@ -29,6 +29,16 @@ export interface RepeatTable {
   rows: { uid: string, error?: string, cells: RepeatCell[] }[]
 }
 
+// A column can contain read-only or conditional cells. Only advertise a
+// column-wide requirement when it applies to every visible row.
+export function requiredColumn(view: RepeatTable, index: number) {
+  return !!view.actions && view.rows.length > 0 && view.rows.every(row => {
+    const cell = row.cells[index]
+    return cell && cell.text === undefined && !cell.field.concealed && !cell.field.inactive
+      && !!(cell.field.required || cell.field.minItems)
+  })
+}
+
 function errorFor(state: EditorState, path: string, language: Language) {
   const problem = state.draft?.problems[path]
   const message = localizedError(language, state.errors[path], state.errorCodes[path], state.errorParams[path])

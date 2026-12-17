@@ -125,6 +125,11 @@ test('manages stores and keeps the product photo and draft on mobile', async ({ 
   const panel = page.locator('.flint-relation:visible');
   await button(panel, 'Attach').click();
   const picker = page.locator('dialog.flint-relation-picker');
+  await expect(button(picker, 'Cancel')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(button(panel, 'Attach')).toBeFocused();
+  await button(panel, 'Attach').click();
+  await expect(row(picker, 'South Mall').locator('.flint-checkbox')).toHaveCSS('min-width', '44px');
   await row(picker, 'South Mall').getByRole('checkbox').check();
   await row(picker, 'Riverside').getByRole('checkbox').check();
   await capture(page, info, 'store-picker-mobile');
