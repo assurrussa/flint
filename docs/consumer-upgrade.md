@@ -1,4 +1,52 @@
-# Test an existing Catalog installation
+# Test a consumer upgrade
+
+## Upgrade the Go module and SDK on existing data
+
+Run the following from the repository root with Go, Python 3, Node, npm
+and the Starter's [Chromium installation](../README.md#build-and-check-flint).
+Choose **trusted local commits**. The test builds and runs their code.
+
+```sh
+# Upgrade from the selected commit to the working tree.
+FLINT_TEST_UPGRADE_FROM=a130edd make test-upgrade
+
+# Reproduce a fixed transition.
+FLINT_TEST_UPGRADE_FROM=a130edd FLINT_TEST_UPGRADE_TO=5680d48 make test-upgrade
+```
+
+The [runner](../scripts/test-upgrade.sh) installs two pinned Flint modules
+through a private file proxy with Go workspaces disabled. The consumer
+uses no local `replace`. The starting revision must include the independent
+Starter, its administrator fixture, the Catalog field and guide, and both
+SDK archives. Each target SDK must differ from its starting archive.
+
+The [shop](../testdata/upgrade/main.go) uses the original Starter's
+bootstrap, a local category field and a page under `/panel/guide` guarded
+by a host policy. React and Vue each get a private SQLite database and
+file store. Only the initial install runs the seeders and creates the test
+administrators. [Chromium](../testdata/upgrade/upgrade.spec.mjs) signs in,
+assigns a role, changes a personal grid preference and creates a product
+with revisions and a photo through the panel.
+
+After the old processes stop, the runner changes the Go dependency,
+replaces each SDK using `flint-ui`, verifies the lockfile digest and runs
+type checking and a clean client build. It compares the application sources
+including Go policies, entry points, fields, pages and Vite configuration.
+It runs migrations twice, compares migration status, and checks
+`flint:doctor --json` against the custom client.
+
+New browser sessions verify the original role grant, personal preference,
+version comparison and downloaded photo bytes. A member can open the
+custom page. Direct administrator, photo and creation requests return
+HTTP 403. The product editor outside the member's scope returns HTTP 404.
+Two tabs trigger HTTP 409, reconcile the name and retain an unsaved
+price. The upgraded client also creates another product.
+
+This opt-in test removes its temporary installation on exit. It covers
+fresh logins on both versions. Test live session continuity, external
+storage, worker restarts and production SQL drivers separately.
+
+## Test an existing Catalog installation
 
 Use this check when changing Flint's public client components, section
 protocol or client preparation command. The [Catalog package](catalog-package.md)
