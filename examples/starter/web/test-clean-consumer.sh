@@ -413,6 +413,8 @@ VITE
 JSON
     npm --prefix "$output" run typecheck -- --project tsconfig.catalog.json
     npm --prefix "$output" run build
+    cp "$workspace/ui/tools/bundleSizes.mjs" "$output/"
+    (cd "$output" && node bundleSizes.mjs)
     node --input-type=module - "$output" <<'JS'
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

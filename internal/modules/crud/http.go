@@ -109,7 +109,7 @@ func (h resourceHandler) index(r *web.Request) *web.Response {
 		withBatchEdit = true
 	}
 	needUpdateFlag := len(bulkUpdates) != 0 || withBatchEdit
-	rows, hasRestore, hasUpdate, hasDelete := h.indexRows(r, page.Records, definition.Versioned, needUpdateFlag)
+	rows, hasRestore, hasUpdate, hasDelete := h.indexRows(r, page.Records, definition, query.Filters, needUpdateFlag)
 	h.putRelationLinks(r, rows, query.Filters)
 
 	props := panelweb.ResourceListProps(
@@ -125,7 +125,7 @@ func (h resourceHandler) index(r *web.Request) *web.Response {
 		props["inlineChoices"] = options
 	}
 	if h.focused != nil {
-		items, _, _, _ := h.indexRows(r, []resource.Record{*h.focused}, definition.Versioned, false)
+		items, _, _, _ := h.indexRows(r, []resource.Record{*h.focused}, definition, nil, false)
 		h.putRelationLinks(r, items, nil)
 		props["openRecord"] = items[0]
 	}
@@ -286,8 +286,9 @@ func appendMissingFilters(link string, empty url.Values) string {
 }
 
 func (h resourceHandler) indexRows(
-	r *web.Request, records []resource.Record, versioned, withBulkUpdate bool,
+	r *web.Request, records []resource.Record, def resource.Descriptor, filters map[string]string, withBulkUpdate bool,
 ) (rows []panelweb.ResourceListRow, hasRestore, hasUpdate, hasDelete bool) {
+	lazy := lazyDetailEnabled(def, filters)
 	rows = make([]panelweb.ResourceListRow, 0, len(records))
 	for _, record := range records {
 		fileInfo := h.fileLinks(r, &record, true)
@@ -309,7 +310,7 @@ func (h resourceHandler) indexRows(
 				hasUpdate = true
 			}
 		}
-		if record.CanDelete && (!versioned || record.Revision != "") {
+		if record.CanDelete && (!def.Versioned || record.Revision != "") {
 			row.DeleteURL = panelweb.MutationURL(r.Context(), h.recordURL(r, record.ID))
 			if row.DeleteURL != "" {
 				hasDelete = true
@@ -325,6 +326,9 @@ func (h resourceHandler) indexRows(
 			}
 		}
 
+		if lazy {
+			h.deferDetail(r, &row, def, record)
+		}
 		rows = append(rows, row)
 	}
 

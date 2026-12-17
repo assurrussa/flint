@@ -460,6 +460,37 @@ With no configuration, View opens a modal and Create and Edit open full pages.
 View also supports `resource.Drawer`. Create and Edit each accept
 `resource.FullPage`, `resource.Modal` or `resource.Drawer`.
 
+For long notes or article bodies, opt in to loading a live record's detail
+when it opens. Declare a version column and keep the heavy fields off the
+index. All writers must advance that version on every change.
+
+```go
+Concurrency: resource.Concurrency{RevisionColumn: "revision"},
+Fields: []flint.Field{
+    fields.Text("name", "Name"),
+    fields.Textarea("note", "Note", fields.HideOnIndex()),
+},
+Presentation: resource.Presentation{LazyDetail: true},
+```
+
+The web list omits detail-only values and links. **View** fetches a fresh
+projection on each opening, including direct views and custom detail slots.
+The server reads from the resource writer, reapplies the scope and policies,
+and checks the viewer and revision against the list. An obsolete snapshot
+requires refreshing the list. Transient failures offer a retry. Attachments
+and repeaters retain their own loading rules. The trash list, standalone
+grid and public Go list API retain their normal behavior. The model query
+still reads and formats the full row. This reduces transferred HTML and JSON. Keep the default eager detail for small records.
+Fields also required for editing or bulk actions may be present as separate
+inputs. Use field read permissions for confidentiality.
+
+Rebuild older custom clients before enabling this option. Try it with
+`FLINT_DEMO_LAZY_ORDERS=true` on the independent Starter.
+See the [retry state on React](starter-order-retry-react.png) and
+[loaded order on Vue](starter-order-detail-vue.png).
+To compare sizes and local handler times for 25 records with 4 KiB notes,
+run `go test -count=1 -v ./internal/modules/crud -run TestDetailPayload`.
+
 See the starter's [product drawer](starter-product-drawer-react.png),
 [creation dialog](starter-product-create-vue.png) and
 [full-page editor](starter-product-edit-react.png). The photo in these

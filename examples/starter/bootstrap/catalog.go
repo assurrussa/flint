@@ -76,7 +76,8 @@ func independentDemoCatalog(
 	}
 	if surfaces.catalog {
 		modules = append(modules, flint.Module{
-			ID: "starter.catalog", Resources: demoCatalog(editable, photoUploads, editable && hasVideo, panel.Journal != nil),
+			ID: "starter.catalog", Resources: demoCatalog(editable, photoUploads, editable && hasVideo,
+				panel.Journal != nil, env.Bool("FLINT_DEMO_LAZY_ORDERS", false)),
 		})
 	}
 	if surfaces.messages {
@@ -89,10 +90,10 @@ func independentDemoCatalog(
 	return modules, photoUploads
 }
 
-func demoCatalog(editable, photoUploads, video, audited bool) []flint.Registration {
+func demoCatalog(editable, photoUploads, video, audited, lazyOrders bool) []flint.Registration {
 	resources := []flint.Registration{
 		demoProducts(editable, photoUploads, video, audited), demoSellers(editable, video),
-		demoStores(editable), demoOrders(editable),
+		demoStores(editable), demoOrders(editable, lazyOrders),
 	}
 	if editable {
 		resources = append(resources, demoCollections())

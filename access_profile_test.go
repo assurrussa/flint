@@ -1,0 +1,223 @@
+package flint_test
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	laravel "go.laravel.com"
+	"go.laravel.com/db"
+	"go.laravel.com/laraveltest"
+	"go.laravel.com/model"
+	"go.laravel.com/web"
+
+	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/datagrid"
+	"github.com/assurrussa/flint/resource"
+	"github.com/assurrussa/flint/resource/fields"
+)
+
+type profileTask struct {
+	ID, OwnerID, Revision int64
+	Team, Name            string
+	Active                bool
+	Owner                 *profileOwner `model:"belongs_to"`
+}
+
+type profileOwner struct {
+	ID         int64
+	Name, Team string
+}
+
+func (profileTask) TableName() string  { return "profile_tasks" }
+func (profileOwner) TableName() string { return "profile_owners" }
+
+type listProfile struct {
+	sql, directory, owners, policies, scopes atomic.Int64
+	updates, deletes                         [101]atomic.Int64
+}
+
+func (p *listProfile) query(_ context.Context, query db.ExecutedQuery) {
+	p.sql.Add(1)
+	switch {
+	case strings.Contains(query.SQL, "profile_directory"):
+		p.directory.Add(1)
+	case strings.Contains(query.SQL, "profile_owners"):
+		p.owners.Add(1)
+	}
+}
+
+func (p *listProfile) reset() {
+	p.sql.Store(0)
+	p.directory.Store(0)
+	p.owners.Store(0)
+	p.policies.Store(0)
+	p.scopes.Store(0)
+	for i := range p.updates {
+		p.updates[i].Store(0)
+		p.deletes[i].Store(0)
+	}
+}
+
+func (p *listProfile) resource(mode string) flint.Registration {
+	lookup := func(ctx context.Context, principal flint.Principal) (bool, error) {
+		if principal.Namespace != "staff" {
+			return false, nil
+		}
+		return db.Table("profile_directory").WhereEq("id", principal.Subject).Exists(ctx)
+	}
+	if mode == "once" {
+		lookup = laravel.OnceFor(lookup)
+	}
+	return flint.Model(flint.Resource[profileTask]{
+		Key: "tasks", Title: "Tasks",
+		Fields:      []flint.Field{fields.Text("name", "Name", fields.Editable())},
+		Concurrency: flint.Concurrency{RevisionColumn: "revision"},
+		Pagination:  datagrid.Pagination{Style: datagrid.Links, Sizes: []int{100}, DefaultSize: 100},
+	}, flint.ModelOptions[profileTask]{
+		Scope: func(_ context.Context, query *model.Builder[profileTask]) *model.Builder[profileTask] {
+			return query.WhereEq("active", true)
+		},
+		Relations: []flint.Relation[profileTask]{
+			flint.BelongsTo[profileTask]("owner", "Owner", "owner",
+				func(_ context.Context, q *model.Builder[profileOwner]) *model.Builder[profileOwner] {
+					return q.WhereEq("team", "A")
+				},
+				func(owner profileOwner) string { return owner.Name }),
+		},
+		AccessScopes: func(_ context.Context, row profileTask) ([]flint.ScopeRef, error) {
+			p.scopes.Add(1)
+			return []flint.ScopeRef{{Kind: "team", ID: row.Team}, {Kind: "org", ID: "north"}}, nil
+		},
+		AccessScopeQuery: func(_ context.Context, grants []flint.ScopeRef) (*db.Query, error) {
+			var teams []string
+			for _, grant := range grants {
+				if grant.Kind == "team" {
+					teams = append(teams, grant.ID)
+				}
+			}
+			return db.Table("profile_tasks AS permitted").WhereColumn("permitted.id", "=", "profile_tasks.id").
+				WhereIn("permitted.team", teams), nil
+		},
+		Authorize: func(ctx context.Context, operation resource.Operation, row *profileTask) error {
+			p.policies.Add(1)
+			if row == nil {
+				return nil
+			}
+			if operation == resource.Update {
+				p.updates[row.ID].Add(1)
+			}
+			if operation == resource.Delete {
+				p.deletes[row.ID].Add(1)
+			}
+			if mode != "plain" {
+				actor, _ := flint.PrincipalFrom(ctx)
+				active, err := lookup(ctx, actor)
+				if err != nil {
+					return err
+				}
+				if !active {
+					return resource.ErrForbidden
+				}
+			}
+			if operation == resource.Update && row.ID%2 == 0 {
+				return resource.ErrForbidden
+			}
+			return nil
+		},
+	})
+}
+
+func (p *listProfile) app(t *testing.T, mode string) *laraveltest.Client {
+	t.Helper()
+	actor := flint.Principal{Namespace: "staff", Subject: "42"}
+	source := &accessFixtureSource{snapshot: flint.AccessSnapshot{
+		Generation: 1, Members: []flint.Principal{actor},
+		Roles: []flint.AccessRole{
+			{ID: "reader", Name: "Reader", Permissions: []string{flint.ResourcePermission("tasks", resource.List)}},
+			{ID: "editor", Name: "Editor", Permissions: []string{
+				flint.ResourcePermission("tasks", resource.Update), flint.ResourcePermission("tasks", resource.Delete),
+			}},
+		},
+		Assignments: []flint.AccessAssignment{
+			{Principal: actor, RoleID: "reader", Scope: flint.ScopeRef{Kind: "team", ID: "A"}},
+			{Principal: actor, RoleID: "editor", Scope: flint.ScopeRef{Kind: "org", ID: "north"}},
+		},
+	}}
+	panel := flint.New(flint.Config{
+		ResolvePrincipal: func(*web.Request) (flint.Principal, bool, error) { return actor, true, nil },
+	}, flint.Access(flint.AccessConfig{Headless: true, Source: source, RefreshInterval: time.Hour}),
+		flint.CRUD(p.resource(mode)))
+	opts := appearanceAppOptions(t, panel, "profile_")
+	opts.QueryListener = p.query
+	client := laraveltest.New(t, opts)
+	if err := panel.StartAccess(client.Context()); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(panel.StopAccess)
+	waitForAccess(t, panel)
+	return client
+}
+
+// TestListPolicyProfile counts SQL and row decisions on a warmed HTTP request.
+// Document bytes include the initial Inertia shell. This is not a latency test.
+func TestListPolicyProfile(t *testing.T) {
+	for _, mode := range []string{"plain", "per-check", "once"} {
+		t.Run(mode, func(t *testing.T) {
+			var profile listProfile
+			client := profile.app(t, mode)
+			exec := func(sql string, args ...any) {
+				t.Helper()
+				if _, err := db.Exec(client.Context(), sql, args...); err != nil {
+					t.Fatal(err)
+				}
+			}
+			exec("CREATE TABLE profile_directory (id TEXT PRIMARY KEY)")
+			exec("INSERT INTO profile_directory VALUES ('42')")
+			exec("CREATE TABLE profile_owners (id INTEGER PRIMARY KEY, name TEXT, team TEXT)")
+			exec("INSERT INTO profile_owners VALUES (1,'Alice','A'),(2,'Bob','A')")
+			exec(`CREATE TABLE profile_tasks (id INTEGER PRIMARY KEY, owner_id INTEGER,
+				revision INTEGER, team TEXT, name TEXT, active BOOLEAN)`)
+			// One row outside the granted team and one outside the host scope.
+			exec("INSERT INTO profile_tasks VALUES (101,1,1,'B','Other team',1),(102,1,1,'A','Inactive',0)")
+			for i := 1; i <= 100; i++ {
+				exec("INSERT INTO profile_tasks VALUES (?, ?, 1, 'A', ?, 1)", i, 2-i%2, fmt.Sprintf("Task %d", i))
+				if i == 1 || i == 25 || i == 100 {
+					profile.checkList(t, client, mode, i)
+				}
+			}
+			if mode == "once" {
+				exec("DELETE FROM profile_directory")
+				client.Get("/admin/tasks").AssertOK().AssertPropMissing("rows.0.editUrl")
+				client.Get("/admin/tasks/1/edit").AssertStatus(http.StatusForbidden)
+			}
+		})
+	}
+}
+
+func (p *listProfile) checkList(t *testing.T, client *laraveltest.Client, mode string, n int) {
+	t.Helper()
+	client.Get("/admin/tasks").AssertOK()
+	p.reset()
+	res := client.Get("/admin/tasks").AssertOK().AssertProp("total", n).
+		AssertProp(fmt.Sprintf("rows.%d.values.name", n-1), fmt.Sprintf("Task %d", n)).
+		AssertProp("rows.0.values.owner", "Alice").AssertProp("rows.0.editUrl", "/admin/tasks/1/edit")
+	if n > 1 {
+		res.AssertProp("rows.1.values.owner", "Bob").AssertPropMissing("rows.1.editUrl")
+	}
+	t.Logf("rows=%d sql=%d directory=%d owners=%d policies=%d scopes=%d initial_html_bytes=%d",
+		n, p.sql.Load(), p.directory.Load(), p.owners.Load(), p.policies.Load(), p.scopes.Load(), len(res.Body))
+	want := map[string]int64{"plain": 0, "per-check": int64(2 * n), "once": 1}[mode]
+	if p.directory.Load() != want || p.owners.Load() != 1 || p.sql.Load() != 3+want {
+		t.Errorf("rows %d: want count, page, one eager load and %d directory queries", n, want)
+	}
+	for id := 1; id <= n; id++ {
+		if p.updates[id].Load() != 1 || p.deletes[id].Load() != 1 {
+			t.Fatalf("row %d: want one update and one delete check", id)
+		}
+	}
+}

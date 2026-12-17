@@ -15,6 +15,9 @@ const (
 // Presentation configures the built-in resource UI. Direct form links always
 // work as standalone pages. Omit a mode to retain that action's default.
 type Presentation struct {
+	// LazyDetail loads the readable detail projection when opening a live
+	// record. Only versioned resources support this opt-in behavior.
+	LazyDetail bool `json:"lazyDetail,omitempty"`
 	// Grid configures the resource list independently of its forms.
 	Grid *GridPresentation `json:"grid,omitempty"`
 	// Optional layouts override the common tabs for one operation.

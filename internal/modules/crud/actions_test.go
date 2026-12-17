@@ -197,6 +197,13 @@ func articleClient(t *testing.T, registration flint.Registration) *laraveltest.C
 
 func articlePanelClient(t *testing.T, access *flint.AccessConfig, modules ...flint.Module) *laraveltest.Client {
 	t.Helper()
+	return articlePanelAs(t, articleEditor, access, modules...)
+}
+
+func articlePanelAs(
+	t *testing.T, viewer func() flint.Principal, access *flint.AccessConfig, modules ...flint.Module,
+) *laraveltest.Client {
+	t.Helper()
 	all := make([]flint.Module, 0, len(modules)+1)
 	if access != nil {
 		accessCfg := *access
@@ -206,9 +213,9 @@ func articlePanelClient(t *testing.T, access *flint.AccessConfig, modules ...fli
 	all = append(all, modules...)
 	panel := flint.New(flint.Config{
 		BasePath:         "/office",
-		ResolvePrincipal: func(*web.Request) (flint.Principal, bool, error) { return articleEditor(), true, nil },
+		ResolvePrincipal: func(*web.Request) (flint.Principal, bool, error) { return viewer(), true, nil },
 		Authorize: func(_ context.Context, actor flint.Principal) error {
-			if actor != articleEditor() {
+			if actor != viewer() {
 				return resource.ErrForbidden
 			}
 			return nil

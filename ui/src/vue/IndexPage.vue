@@ -14,7 +14,7 @@ import ExportControls from './ExportControls.vue'
 import ImportDialog from './ImportDialog.vue'
 import RecordValue from './RecordValue.vue'
 import { appliedSearchFilters, createListActions, display, formQuerySuffix, listFilterURL, listSearchFilters, pageURL, preventRepeatedEnter, recordChanges, listResult, rowActionGroups, rowActionTrigger, selectableRows, toggleChecked, watchListNavigation, withoutListFilter } from '../shared/list.ts'
-import { isDialogBackdrop, viewedRecord, recordDetailProps, recordDetailSlot, recordFieldHref, recordMediaSource, recordAttachmentsURL, loadRecordAttachments, loadRecordFileSizes, recordFilePreviewURL, recordFileSize, type RecordAttachments } from '../shared/recordDetail.ts'
+import { isDialogBackdrop, viewedRecord, loadDetail, resolvedDetail, type DetailResult, recordDetailProps, recordDetailSlot, recordFieldHref, recordMediaSource, recordAttachmentsURL, loadRecordAttachments, loadRecordFileSizes, recordFilePreviewURL, recordFileSize, type RecordAttachments } from '../shared/recordDetail.ts'
 import { localized, recordCount } from '../shared/locale.ts'
 import { isRangeFilterKind, parseRange } from '../shared/temporal.ts'
 import { afterListReset, openResourceForm, recordTitle, restoreListFocus } from '../shared/presentation.ts'
@@ -114,7 +114,25 @@ onScopeDispose(actions.subscribe(() => { state.value = actions.getState() }))
 const catalog = computed(() => actionCatalog(props))
 const viewedID = ref<string>()
 const reportView = createViewReporter()
-const viewed = computed(() => viewedRecord(props, viewedID.value))
+const detailSource = computed(() => viewedRecord(props, viewedID.value))
+const detailResult = shallowRef<DetailResult>()
+const detailAttempt = ref(0)
+const viewed = computed(() => resolvedDetail(detailSource.value, detailResult.value))
+watch([detailSource, detailAttempt], ([row], _, onCleanup) => {
+  detailResult.value = undefined
+  if (!row?.detailUrl) return
+  const request = new AbortController()
+  onCleanup(() => request.abort())
+  void loadDetail(row, request.signal).then(data => {
+    if (!request.signal.aborted) detailResult.value = data
+  })
+})
+function retryDetail() {
+  if (detailResult.value?.refresh) {
+    dialog.value?.close()
+    void actions.refresh(props, false)
+  } else detailAttempt.value++
+}
 const fileSizes = shallowRef<{ row: ListRecord, sizes: Record<string, number> }>()
 function detailFields(fields: typeof readableDetail.value) {
   return fields.map(field => {
@@ -257,8 +275,10 @@ function navigate(url: string) { router.get(url, {}, { preserveScroll: true }) }
 
 onMounted(() => { if (props.openRecord) view(props.openRecord) })
 watch(() => props.openRecord?.id, () => { if (props.openRecord) view(props.openRecord) })
-watch(() => viewed.value?.id, (id, _, cleanup) => {
-  reportView(viewed.value)
+watch([detailSource, viewed], ([row, record]) => {
+  if (record || !row) reportView(record)
+})
+watch(() => detailSource.value?.id, (id, _, cleanup) => {
   if (!id || !dialog.value) return dialog.value?.close()
   const restore = feedbackWithin(dialog.value)
   if (restore) cleanup(restore)
@@ -269,6 +289,8 @@ function startAction(control: ActionControl, trigger: HTMLElement) {
 }
 function view(row: ListRecord) {
   void rememberRecord(props, props.resource.key, row.id)
+  detailResult.value = undefined
+  if (row.detailUrl) detailAttempt.value++
   viewedID.value = row.id
   dialog.value?.showModal()
 }
@@ -516,7 +538,7 @@ function actionLabel(kind: RowAction) {
           </InlineEdit>
         </template>
         <template #actions="{ row }">
-          <div class="flint-list-actions" :data-viewing="viewed?.id === row.id || undefined">
+          <div class="flint-list-actions" :data-viewing="detailSource?.id === row.id || undefined">
             <component v-for="group in rowActionGroups(resource, row, readableDetail.length > 0 || !!detailAttachments)" :key="String(group.overflow)"
               :is="group.overflow ? RowActions : 'span'" v-bind="group.overflow ? { label: t('Row actions') } : { class: 'flint-inline-actions' }">
               <template v-if="group.overflow">
@@ -570,6 +592,13 @@ function actionLabel(kind: RowAction) {
           <Icon name="close" />
         </button>
       </header>
+      <template v-if="detailSource && !viewed">
+        <p v-if="detailResult?.source !== detailSource" role="status">{{ t('Loading…') }}</p>
+        <div v-else role="alert">
+          <p>{{ t(detailResult.refresh ? 'Refresh the list before continuing.' : 'Could not load the record.') }}</p>
+          <button type="button" class="flint-button" @click="retryDetail">{{ t(detailResult.refresh ? 'Refresh list' : 'Retry') }}</button>
+        </div>
+      </template>
       <component :is="detail" v-if="viewed && detail" :key="viewed.id" v-bind="recordDetailProps(viewed, readableDetail)" />
       <DetailLayout v-else-if="viewed" :key="viewed.id" :layout="resource.presentation?.viewLayout" :relations-url="viewed.relationsUrl"
                     :fields="readableDetail" :history-url="viewed.historyUrl" :refresh-record="() => actions.refresh(props, false)" v-slot="{ group }">

@@ -832,6 +832,7 @@ const russian: Record<string, string> = {
   'Open image: {name}': 'Открыть изображение: {name}',
   'Attachments': 'Вложения',
   'Loading attachments…': 'Загружаем вложения…',
+  'Could not load the record.': 'Не удалось загрузить запись.',
   'Could not load attachments.': 'Не удалось загрузить вложения.',
   'No media attachments.': 'Нет изображений или видео.',
   'Image preview': 'Просмотр изображения',
