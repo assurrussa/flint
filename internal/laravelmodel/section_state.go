@@ -241,7 +241,7 @@ func (g editSection) form(signer sectionSigner, key string, row reflect.Value) (
 		f := b.field
 		form.Fields = append(form.Fields, resource.Field{
 			Key: f.Key, Kind: f.Kind, Component: f.Component,
-			Label: f.Label, Labels: maps.Clone(f.Labels),
+			Label: f.Label, Labels: maps.Clone(f.Labels), Currency: f.Currency,
 			Read: f.Read, Create: f.Create, Update: f.Update, Required: f.Required, Nullable: f.Nullable,
 		})
 		if b.choices != nil {
