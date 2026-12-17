@@ -13,6 +13,7 @@ import (
 	"go.laravel.com/model"
 	"go.laravel.com/validation"
 
+	"github.com/assurrussa/flint/internal/accesscheck"
 	"github.com/assurrussa/flint/internal/exporting"
 	"github.com/assurrussa/flint/internal/laravelmodel"
 	"github.com/assurrussa/flint/internal/panel"
@@ -24,6 +25,7 @@ import (
 func TestSectionConfiguration(t *testing.T) {
 	for _, invalid := range []string{
 		"common", "create", "missing key", "duplicate", "bad key", "last wins", "read only", "file", "computed",
+		"custom boolean", "inline component", "hidden component",
 	} {
 		t.Run(invalid, func(t *testing.T) {
 			def, options := sectionDefinition(), sectionOptions()
@@ -46,6 +48,16 @@ func TestSectionConfiguration(t *testing.T) {
 				def.Fields[1].Update = false
 			case "file":
 				def.Fields[1] = fields.FileFromProfile("billing", "Billing", "image")
+			case "custom boolean":
+				p.Rules = nil
+				sections[1].Fields = []string{"delivery"}
+				def.Fields[2].Component = "test.boolean"
+			case "inline component":
+				p.Inline = []string{"billing"}
+				def.Fields[1].Component = "test.code"
+			case "hidden component":
+				def.Fields[1].Read = false
+				def.Fields[1].Component = "test.code"
 			case "computed":
 				def.Fields[3].Update, def.Fields[3].Create = false, false
 				options.Reactive = []laravelmodel.Reaction[sectionOrder]{
@@ -64,11 +76,46 @@ func TestSectionConfiguration(t *testing.T) {
 func TestSectionRejectsMaskedWireValue(t *testing.T) {
 	layout := sectionDefinition().Presentation.EditLayout
 	section := &layout.Tabs[0].Sections[0]
-	section.Fields = []string{"title"}
 	layout.Tabs[0].Sections = layout.Tabs[0].Sections[:1]
-	_, err := inlineResource(resource.Presentation{EditLayout: layout}, fields.Text("title", "Title", fields.Editable()))
-	if err == nil {
-		t.Fatal("a wire-formatted value must not be exposed as raw data")
+	for _, key := range []string{"title", "decoded"} {
+		section.Fields = []string{key}
+		for _, component := range []string{"", "test.code"} {
+			field := fields.Text(key, "Code", fields.Editable(), fields.Component(component))
+			if _, err := inlineResource(resource.Presentation{EditLayout: layout}, field); err == nil {
+				t.Errorf("section accepted wire adapter %q with component %q", key, component)
+			}
+		}
+	}
+}
+
+func TestSectionFormsRejectInvalidRequests(t *testing.T) {
+	ctx := sectionContext(t)
+	sectionData(t, ctx)
+	c, err := laravelmodel.Compile(sectionDefinition(), sectionOptions())
+	if err != nil {
+		t.Fatal(err)
+	}
+	sec := asCap[laravelmodel.SectionEditable](t, c)
+	for _, keys := range [][]string{nil, {""}, {"bill", "bill"}, {"bill", "ship"}} {
+		if forms, err := sec.SectionForms(ctx, "1", keys); !errors.Is(err, resource.ErrInvalidQuery) || forms != nil {
+			t.Errorf("invalid or conditional keys %v: %+v, %v", keys, forms, err)
+		}
+	}
+	if forms, err := sec.SectionForms(ctx, "1", []string{"bill", "other"}); !errors.Is(err, resource.ErrNotFound) || forms != nil {
+		t.Fatalf("unknown section: %+v, %v", forms, err)
+	}
+	restricted := accesscheck.Bind(ctx, batchReadOnlyDecision{})
+	if forms, err := sec.SectionForms(restricted, "1", []string{"bill"}); !errors.Is(err, resource.ErrForbidden) || forms != nil {
+		t.Fatalf("read-only access: %+v, %v", forms, err)
+	}
+	forms, err := sec.SectionForms(ctx, "1", []string{"bill"})
+	if err != nil || len(forms) != 1 || forms["bill"].Values["billing"] != "b" {
+		t.Fatalf("unconditional section: %+v, %v", forms, err)
+	}
+	_, state, err := sec.EditSections(ctx, "1")
+	if err != nil || state == nil || state.Sections["ship"].Snapshot == "" ||
+		state.Sections["bill"].Snapshot != forms["bill"].Snapshot {
+		t.Fatalf("stock form compatibility: %+v, %v", state, err)
 	}
 }
 

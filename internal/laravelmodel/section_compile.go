@@ -89,6 +89,11 @@ func (s *store[T]) addSection(section resource.FormSection, edit bool, seen map[
 }
 
 func sectionScalar(f binding) bool {
+	// A text editor changes the presentation only. Check the underlying
+	// scalar on a copy so all wire, decoder and disclosure checks still apply.
+	if f.field.Kind == resource.Text {
+		f.field.Component = ""
+	}
 	return f.field.Update && scalarControl(f) && f.readablePrimitive() && !f.customInitialDecoder() &&
 		(f.field.Kind != resource.Select || f.choices != nil)
 }
