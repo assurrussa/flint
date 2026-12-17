@@ -99,7 +99,7 @@ func (s *store[T]) checkImportSource(ctx context.Context, line *importLine, row 
 func (s *store[T]) writeImport(
 	ctx context.Context, lines []*importLine, confirmation importing.Confirmation,
 ) (importReceipt, error) {
-	plan := s.actionPlan(ctx, "import", true)
+	plan := s.batchPlan(ctx, "import")
 	// Each changed import row needs an event in the same transaction as the receipt.
 	plan.requireHistory = true
 	// Unchanged rows and final validation can consume the remaining window.
@@ -139,6 +139,9 @@ func (s *store[T]) writeImport(
 			receipt.Report.Unchanged++
 		}
 		importing.Progress(ctx, i+1)
+	}
+	if err := s.flushHistory(ctx, plan.history); err != nil {
+		return importReceipt{}, err
 	}
 	return receipt, nil
 }

@@ -31,10 +31,10 @@ Go downloads it with the other dependencies. To use the same version in
 a separate application, run the following command in its Go module.
 
 ```sh
-go get github.com/assurrussa/laravel-go-audit@v0.0.0-20261212212510-4ecd6cc5c649
+go get github.com/assurrussa/laravel-go-audit@v0.0.0-20261217181423-da0f794f785e
 ```
 
-The [standalone example](https://github.com/assurrussa/laravel-go-audit/blob/4ecd6cc5c649972983ea1fa9f9b1753bf7db63ac/examples/standalone/main.go)
+The [standalone example](https://github.com/assurrussa/laravel-go-audit/blob/da0f794f785ed2777b5f3478846728aab18f59ea/examples/standalone/main.go)
 shows the migrations, writes and authorized reads on SQLite.
 
 The host creates an `audit.Journal` once. Register its migrations on the same
@@ -313,3 +313,31 @@ Run `flint:doctor` after applying the journal migrations through Laravel
 on every tracked resource database. Diagnostics report the resource and
 logical connection name. Ordinary CRUD without a journal needs no audit
 tables. Disabling the log page leaves configured record history available.
+
+## Group version inserts during bulk writes
+
+The default journal appends each event immediately. After measuring your
+workload, opt in on an individual resource whose callbacks can tolerate
+deferred history within a transaction.
+
+```go
+options.History = flint.History[Product]().
+    Fields("sku", "price").
+    TrackActions().
+    BatchVersions()
+```
+
+Imports, batch edits and fixed-value bulk updates collect projected entries
+in the current transaction. Flint flushes a bounded group through
+`Journal.AppendMany` and writes the final group before returning success.
+The caller still owns the entire transaction. A failure in any group rolls
+back the changes and journal together. Each changed record keeps its own
+event, actor, revision and lifecycle. Header-only entries stay header-only.
+The shared group ID links events for browsing. Receipts protect imports against replay.
+
+Ordinary edits, reads and version restores keep their original behavior.
+Leave batching off if hooks read earlier events or update the same subjects
+through nested operations before a group is flushed. A hook must still use
+the supplied transaction. No extra audit migration or background projector
+is required. See the [timing study](bulk-audit-study.md) for the measurement
+procedure and trade-offs.

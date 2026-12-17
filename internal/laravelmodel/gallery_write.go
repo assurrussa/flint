@@ -269,7 +269,7 @@ func (s *store[T]) SaveGallery(
 		if err != nil {
 			return err
 		}
-		record, err := s.after(tx, resource.Update, parent, nil, "", nil, before)
+		record, err := s.after(tx, resource.Update, parent, writePlan[T]{}, before)
 		if err != nil {
 			return err
 		}
@@ -754,7 +754,7 @@ func (s *store[T]) updateGalleryRowTx(
 	if err := s.writeUpdate(ctx, &row, updates, curRev+1, plan); err != nil {
 		return row, err
 	}
-	_, err = s.after(ctx, resource.Update, row, plan.checkScope, "", plan.onWritten, before)
+	_, err = s.after(ctx, resource.Update, row, plan, before)
 	return row, err
 }
 
