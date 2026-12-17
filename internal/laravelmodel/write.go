@@ -80,7 +80,7 @@ func (s *store[T]) createInTransaction(
 		}
 	}
 
-	return s.after(ctx, resource.Create, row, plan.checkScope, plan.recordAction, plan.onWritten, audit.Entry{
+	return s.after(ctx, resource.Create, row, plan, audit.Entry{
 		Action: plan.action, GroupID: plan.group, Metadata: plan.metadata,
 	})
 }
@@ -263,7 +263,7 @@ func (s *store[T]) operationsFor(input resource.Mutation, plan writePlan[T]) rec
 			return s.writeUpdate(ctx, row, changes, revision, plan)
 		},
 		AfterWrite: func(ctx context.Context, row T) (resource.Record, error) {
-			return s.after(ctx, resource.Update, row, plan.checkScope, plan.recordAction, plan.onWritten, before)
+			return s.after(ctx, resource.Update, row, plan, before)
 		},
 	}
 	return ops
@@ -358,8 +358,7 @@ func (s *store[T]) Delete(ctx context.Context, id, revision string) error {
 }
 
 func (s *store[T]) after(
-	ctx context.Context, operation resource.Operation, row T, checkScope func(context.Context, *T) error,
-	recordAction string, onWritten func(T), before audit.Entry,
+	ctx context.Context, operation resource.Operation, row T, plan writePlan[T], before audit.Entry,
 ) (resource.Record, error) {
 	id, err := s.id(reflect.ValueOf(row))
 	if err != nil {
@@ -369,8 +368,8 @@ func (s *store[T]) after(
 	// destination. Recheck any additional grant on each stored version.
 	reload := func() (T, error) {
 		written, err := s.findWritten(ctx, id, operation)
-		if err == nil && checkScope != nil {
-			err = checkScope(ctx, &written)
+		if err == nil && plan.checkScope != nil {
+			err = plan.checkScope(ctx, &written)
 		}
 		return written, err
 	}
@@ -385,12 +384,12 @@ func (s *store[T]) after(
 		// Project the row after the hook. A host-only create that leaves the
 		// viewer's scope still commits, but must not return its former fields.
 		reloaded, reloadErr := reload()
-		if operation == resource.Create && checkScope == nil && accesscheck.From(ctx) == nil && !s.historyEnabled(ctx) &&
+		if operation == resource.Create && plan.checkScope == nil && accesscheck.From(ctx) == nil && !s.historyEnabled(ctx) &&
 			errors.Is(reloadErr, resource.ErrNotFound) {
-			if onWritten != nil {
-				onWritten(scoped)
+			if plan.onWritten != nil {
+				plan.onWritten(scoped)
 			}
-			s.emitWriteEvent(ctx, operation, recordAction, id, scoped)
+			s.emitWriteEvent(ctx, operation, plan.recordAction, id, scoped)
 			return resource.Record{ID: id}, nil
 		}
 		if reloadErr != nil {
@@ -399,14 +398,14 @@ func (s *store[T]) after(
 		scoped = reloaded
 	}
 	if operation == resource.Create || before.Kind != "" {
-		if err := s.historyAfter(ctx, scoped, before); err != nil {
+		if err := s.historyAfter(ctx, scoped, before, plan.history); err != nil {
 			return resource.Record{}, err
 		}
 	}
-	if onWritten != nil {
-		onWritten(scoped)
+	if plan.onWritten != nil {
+		plan.onWritten(scoped)
 	}
-	s.emitWriteEvent(ctx, operation, recordAction, id, scoped)
+	s.emitWriteEvent(ctx, operation, plan.recordAction, id, scoped)
 	if err := s.checkVisibility(ctx, &scoped); errors.Is(err, resource.ErrNotFound) {
 		// Permission to write does not grant permission to read the resulting record.
 		return resource.Record{ID: id}, nil

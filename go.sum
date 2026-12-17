@@ -6,8 +6,8 @@ github.com/assurrussa/gonotify v0.7.1 h1:N2o/rdZ5avikeFV7+6DhiQtjmXQGvpHnaLDoEun
 github.com/assurrussa/gonotify v0.7.1/go.mod h1:hj4xIAcuwtBGTDqnHlpQ/rbnhALMSOTgPMdgeicOXz4=
 github.com/assurrussa/gossoclient v0.7.0 h1:hZWswjwTORlKKyjt2nfOHyPThlsjBvIEpgfbAjtkRY8=
 github.com/assurrussa/gossoclient v0.7.0/go.mod h1:zDhWaEmq3AyNY+oTCTso2rO7X1TXqCNknlY4+0B1Dz0=
-github.com/assurrussa/laravel-go-audit v0.0.0-20261212212510-4ecd6cc5c649 h1:wo1kbf2QZH1pWL1TrBMLPoNeCC8ti+rjBjgJLzrfw+I=
-github.com/assurrussa/laravel-go-audit v0.0.0-20261212212510-4ecd6cc5c649/go.mod h1:m5c1aK6TRHbAqjzCKG1xK2Cz4TDOEnlzLvtOmNycBP8=
+github.com/assurrussa/laravel-go-audit v0.0.0-20261217181423-da0f794f785e h1:ZK1AhcE2EB9jexeG08C+Sp6vYQS8VnLk42INnTGZhmE=
+github.com/assurrussa/laravel-go-audit v0.0.0-20261217181423-da0f794f785e/go.mod h1:m5c1aK6TRHbAqjzCKG1xK2Cz4TDOEnlzLvtOmNycBP8=
 github.com/assurrussa/laravel-go-excel v0.1.0 h1:GbuZgYfYCSp7e9JZphvwk020mPgC3Z7nbUhoh/C4GJ4=
 github.com/assurrussa/laravel-go-excel v0.1.0/go.mod h1:ihCJxCradU7CKGdE1/xBu4+/4UXO3KtcBDMW0cgMJ68=
 github.com/assurrussa/locker v0.1.0 h1:5DA98bBzXXjCbELdjnhOMOLtLdsqgGJU+rV3s+qblqw=
