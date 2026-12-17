@@ -151,19 +151,28 @@ test('product conflict requires explicit resubmission and keeps an uncommitted p
 test('editing while a section saves preserves the newer input and the navigation guard', async ({ page }) => {
   await signInDirectory(page);
   const url = await edit(page, products, 'Desk Mat');
-  const committed = Promise.withResolvers();
+  // WebKit can complete this PATCH without calling a Playwright route handler.
+  // Delay delivery to the editor only after the real server has committed.
   const release = Promise.withResolvers();
-  await page.route('**/sections/price', async route => {
-    const response = await route.fetch();
-    committed.resolve(response.status());
-    await release.promise;
-    await route.fulfill({ response });
+  await page.exposeFunction('holdPriceReply', () => release.promise);
+  await page.evaluate(() => {
+    const send = window.fetch;
+    window.fetch = async (...args) => {
+      const response = await send(...args);
+      if (response.url.endsWith('/sections/price')) {
+        window.fetch = send;
+        await window.holdPriceReply();
+      }
+      return response;
+    };
   });
+  const committed = page.waitForResponse(response =>
+    response.request().method() === 'PATCH' && response.url().endsWith('/sections/price'));
   const price = field(page, 'Price');
   await price.fill('164000');
   await button(page, 'Save Price').click();
   try {
-    expect(await committed.promise).toBe(200);
+    expect((await committed).status()).toBe(200);
     await expect(button(page, 'Save')).toBeDisabled();
     await price.fill('167000');
   } finally {
