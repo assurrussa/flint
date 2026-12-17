@@ -9,11 +9,18 @@
   }
 
   .flint-staff-search {
+    flex: 1 1 22rem;
+    min-inline-size: 0;
     display: flex;
     flex-wrap: wrap;
     gap: 0.5rem;
     align-items: center;
   }
+  .flint-staff-search .flint-input { flex: 1 1 10rem; max-inline-size: 24rem; }
+  [data-staff-table] :is(th, td) { min-inline-size: 8rem; }
+  [data-staff-table] th[scope="row"] { min-inline-size: 12rem; }
+  [data-staff-table] :is(th, td):last-child { white-space: nowrap; min-inline-size: auto; }
+  [data-staff-table] [data-staff-open] { max-inline-size: none; }
 
   .flint-staff-name {
     font-weight: 600;
