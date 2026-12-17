@@ -117,7 +117,10 @@ func (s *store[T]) PrepareImportApply(ctx context.Context) (func(importing.Apply
 		return nil, err
 	}
 	return func(in importing.ApplyRequest) (importing.Report, error) {
-		writer := db.Writer(ctx)
+		writer, err := s.importWriter(ctx)
+		if err != nil {
+			return importing.Report{}, err
+		}
 		confirmation, lines, err := s.parseImport(writer, in)
 		if err != nil {
 			return importing.Report{}, err
@@ -128,9 +131,12 @@ func (s *store[T]) PrepareImportApply(ctx context.Context) (func(importing.Apply
 
 // ReadImportReport reauthorizes a committed import without a path to a new write.
 func (s *store[T]) ReadImportReport(ctx context.Context, in importing.ApplyRequest) (importing.Report, error) {
-	ctx = db.Writer(ctx)
 	if !s.CanQueueImport() || !s.CanApplyImport() || !s.historyEnabled(ctx) {
 		return importing.Report{}, resource.ErrForbidden
+	}
+	ctx, err := s.importWriter(ctx)
+	if err != nil {
+		return importing.Report{}, err
 	}
 	if err := s.authorizeImport(ctx); err != nil {
 		return importing.Report{}, err
@@ -172,11 +178,26 @@ func (s *store[T]) parseImport(
 		return importing.Confirmation{}, nil, importing.ErrInvalid
 	}
 	in.Mapping = mapping.Mapping
+	ctx, err = s.importProofContext(ctx)
+	if err != nil {
+		return importing.Confirmation{}, nil, err
+	}
 	confirmation, err := importing.Verify(ctx, s.descriptor.Key, in.Request, in.Confirmation)
 	if err != nil {
 		return importing.Confirmation{}, nil, err
 	}
 	return confirmation, lines, nil
+}
+
+func (s *store[T]) importProofContext(ctx context.Context) (context.Context, error) {
+	if s.options.Connection == nil {
+		return ctx, nil
+	}
+	bound, err := importing.BindStore(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("resource %q: check flint.ImportMigrations on the resource connection: %w", s.descriptor.Key, err)
+	}
+	return bound, nil
 }
 
 func (s *store[T]) transactImport(

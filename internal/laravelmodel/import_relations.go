@@ -41,6 +41,12 @@ func (s *store[T]) bindImportTargets(resources map[string]Compiled) error {
 		if !ok {
 			return fmt.Errorf("invalid import relation %q", spec.key)
 		}
+		if conn := s.options.Connection; conn != nil {
+			targetConn := targetBinder.ImportConnection()
+			if targetConn == nil || targetConn.Pool() != conn.Pool() {
+				return fmt.Errorf("import relation %q must use the same resource connection", spec.key)
+			}
+		}
 		resolve, column, err := targetBinder.importLookup(spec.column, s.relations[i].source)
 		if err != nil {
 			return fmt.Errorf("import relation %q: %w", spec.key, err)
@@ -88,11 +94,11 @@ func (s *store[T]) resolveNames(
 	if err != nil {
 		return nil, err
 	}
-	query := s.trashScope(s.scoped(ctx), false)
-	if err := s.checkMutationConnection(ctx, query); err != nil {
+	query, err := s.mutationScope(ctx)
+	if err != nil {
 		return nil, err
 	}
-	query, err = s.visible(ctx, predicates(query))
+	query, err = s.visible(ctx, predicates(s.trashScope(query, false)))
 	if err != nil {
 		return nil, err
 	}

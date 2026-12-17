@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"io"
 	"time"
+	"unicode/utf8"
 
 	"go.laravel.com/crypt"
 	"go.laravel.com/date"
@@ -62,6 +63,13 @@ func inputDigest(ctx context.Context, resource string, req Request) ([]byte, err
 	}
 	if scope, ok := ctx.Value(scopeKey{}).(string); ok {
 		binding = append(binding, []byte(scope))
+	}
+	if store, ok := ctx.Value(storeKey{}).(string); ok {
+		partition, configured := panelstore.Partition(ctx)
+		if configured && (partition == "" || !utf8.ValidString(partition)) {
+			return nil, ErrStale
+		}
+		binding = append(binding, "business", store, partition)
 	}
 	if err := json.NewEncoder(hash).Encode(binding); err != nil {
 		return nil, err

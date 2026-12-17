@@ -6,6 +6,7 @@ import (
 	"reflect"
 
 	excel "github.com/assurrussa/laravel-go-excel"
+	"go.laravel.com/db"
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint/internal/importing"
@@ -34,6 +35,7 @@ type Exportable interface {
 
 // Importable is implemented by compiled resources that support spreadsheet previews and imports.
 type Importable interface {
+	ImportConnection() *db.DB
 	ImportFormats() []excel.Format
 	ImportMaxBytes() int64
 	CanApplyImport() bool
@@ -144,6 +146,7 @@ type GalleryResource interface {
 }
 
 type importBinder interface {
+	ImportConnection() *db.DB
 	bindImportTargets(resources map[string]Compiled) error
 	importLookup(key string, source any) (importLookup, string, error)
 }

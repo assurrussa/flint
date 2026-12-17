@@ -9,9 +9,11 @@ import (
 	"strings"
 
 	excel "github.com/assurrussa/laravel-go-excel"
+	"go.laravel.com/db"
 
 	"github.com/assurrussa/flint/internal/accesscheck"
 	"github.com/assurrussa/flint/internal/importing"
+	"github.com/assurrussa/flint/internal/panelstore"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -108,7 +110,8 @@ func (o *ImportOptions[T]) AllowApply() *ImportOptions[T] {
 	return o
 }
 
-// AllowQueue enables background previews and, with AllowApply, confirmed imports.
+// AllowQueue enables background previews. Queued writes require the panel
+// connection so the operation status and receipt can commit together.
 func (o *ImportOptions[T]) AllowQueue() *ImportOptions[T] {
 	o.queue = true
 	return o
@@ -294,6 +297,18 @@ func (s *store[T]) CanQueueImport() bool {
 	return s.options.Import != nil && s.options.Import.queue
 }
 
+// ImportConnection is nil when the panel owns the import receipts.
+func (s *store[T]) ImportConnection() *db.DB { return s.options.Connection }
+
+// Force reads to the writer on both connections. Keeping the declared
+// handle also preserves transaction identity for scopes using On.
+func (s *store[T]) importWriter(ctx context.Context) (context.Context, error) {
+	if s.options.Connection == nil {
+		return db.Writer(ctx), nil
+	}
+	return s.writeContext(panelstore.OperationWriter(ctx))
+}
+
 // PrepareImport binds validation to the same authorized context as the requesting transport.
 func (s *store[T]) PrepareImport(ctx context.Context) (func(importing.Request) (importing.Preview, error), error) {
 	if err := s.authorizeImport(ctx); err != nil {
@@ -303,7 +318,11 @@ func (s *store[T]) PrepareImport(ctx context.Context) (func(importing.Request) (
 		if !slices.Contains(s.options.Import.formats, req.Format) {
 			return importing.Preview{}, importing.ErrInvalid
 		}
-		return s.previewImport(ctx, req, s.options.Import.inputFields())
+		writer, err := s.importWriter(ctx)
+		if err != nil {
+			return importing.Preview{}, err
+		}
+		return s.previewImport(writer, req, s.options.Import.inputFields())
 	}, nil
 }
 
@@ -318,7 +337,7 @@ func (s *store[T]) authorizeImport(ctx context.Context) error {
 		}
 	}
 	if o.policy != nil {
-		if err := o.policy(ctx); err != nil {
+		if err := o.policy(writeAuthorityContext(ctx)); err != nil {
 			return err
 		}
 	}

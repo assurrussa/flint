@@ -48,6 +48,10 @@ Here `catalogModule` registers the resulting models. An application using
 `flint.CRUD(...)` directly can add the same operations module to its own
 module list. A writable import additionally needs `AllowApply()`, history,
 a revision field and a journal on the same primary database.
+A queued apply publishes the operation status and receipt in one transaction
+on the panel writer. A resource with an explicit `Connection` can queue
+preview-only imports or use [synchronous writes](resource-import.md#use-a-business-database).
+Registering both `AllowQueue()` and `AllowApply()` on it fails at startup.
 
 - Install the application's Laravel queue tables and run the normal migration
   command. Flint registers its own prefixed tables for operations, private

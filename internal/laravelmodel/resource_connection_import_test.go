@@ -66,4 +66,32 @@ func TestResourceConnectionImportLookup(t *testing.T) {
 	if got, err := preview(panel.Context(t.Context()), "Panel only"); err == nil || got.Create != 0 {
 		t.Fatalf("resolved a business category against the panel database: %+v, %v", got, err)
 	}
+
+	// An explicitly connected catalogue can also serve queued previews.
+	// No journal or receipt tables are installed for a read-only import.
+	opts.Connection = business
+	opts.Import.AllowQueue()
+	products, err = laravelmodel.Compile(def, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resources["products"] = products
+	if err := laravelmodel.BindImports(resources); err != nil {
+		t.Fatal(err)
+	}
+	ctx := panel.Context(t.Context())
+	if got, err := preview(ctx, "Stationery"); err != nil || got.Create != 1 || got.Confirmation != "" {
+		t.Fatalf("business lookup = %+v, %v", got, err)
+	}
+	if got, err := preview(ctx, "Panel only"); err != nil || got.ErrorCount == 0 || got.Create != 0 {
+		t.Fatalf("unexpected cross-pool match = %+v, %v", got, err)
+	}
+	opts.Connection = panel
+	resources["products"], err = laravelmodel.Compile(def, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := laravelmodel.BindImports(resources); err == nil || !strings.Contains(err.Error(), "same resource connection") {
+		t.Fatalf("accepted unrelated explicit writers: %v", err)
+	}
 }

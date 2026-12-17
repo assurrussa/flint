@@ -19,8 +19,10 @@ func validateResourceConnection[T any](_ resource.Definition[T], options Options
 		return nil
 	case options.Connection.Pool() == nil:
 		return errors.New("resource connection must have an available writer")
-	case options.Import != nil:
-		return errors.New("resource connection does not support import")
+	case options.Import != nil && options.Import.queue && options.Import.apply:
+		// A worker publishes its result in the same transaction as the
+		// receipt. The operations table belongs to the panel connection.
+		return errors.New("queued import writes require the panel connection: use AllowApply without AllowQueue for a resource connection")
 	case options.MediaScope != nil:
 		return errors.New("resource connection does not support file fields")
 	}
@@ -104,6 +106,29 @@ func (s *store[T]) readScope(ctx context.Context) (*model.Builder[T], error) {
 	// Restore the selected pool's transaction and explicit writer preference
 	// even when a legacy scope binds its own handle to the same pool.
 	return query.On(conn.Within(ctx)), nil
+}
+
+// Import matching and bulk locks must stay on the caller's writer. A scope
+// may pin the declared pool but must not escape an active transaction.
+func (s *store[T]) mutationScope(ctx context.Context) (*model.Builder[T], error) {
+	query := s.scoped(ctx)
+	selected, err := s.scopeConnection(ctx, query)
+	if err != nil {
+		return nil, err
+	}
+	writer := db.From(ctx)
+	if s.options.Connection != nil && selected.Pool() == writer.Pool() {
+		if db.InTransaction(ctx) || db.InTransaction(selected.Context(ctx)) {
+			selected = selected.Within(ctx)
+		} else {
+			// A writer-only handle on a replicated pool may be a copy.
+			selected = writer
+		}
+	}
+	if selected != writer {
+		return nil, errors.New("resource mutation scope must use the context database connection")
+	}
+	return query.On(selected), nil
 }
 
 // Native model writes always use the transaction carried by ctx, even when
