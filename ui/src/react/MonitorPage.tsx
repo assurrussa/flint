@@ -9,7 +9,7 @@ function Value({ cell }: { cell: MonitorCell }) {
   const { t, language } = useLocale()
   const label = cellLabel(cell, t)
   return <>
-    {cell.remove ? <button type="button" className="flint-button flint-button-secondary" onClick={() => void removeWake(cell, t, () => router.reload())}>{label}</button> : cell.url ? <Link href={cell.url}>{label}</Link> : cell.time ? <>{label && label + ': '}<time dateTime={cell.time} title={cell.time}>{monitorTime(cell.time, cell.localTime, language)}</time></> :
+    {cell.remove ? <button type="button" className="flint-button flint-button-secondary" onClick={() => void removeWake(cell, t, () => router.reload())}>{label}</button> : cell.url ? <Link href={cell.url}>{label}</Link> : cell.time ? <>{label && label + ': '}<time dateTime={cell.time} title={cell.time}>{monitorTime(cell.time, true, language)}</time></> :
       <span className={cell.tone ? 'flint-monitor-status' : undefined} data-tone={cell.tone}>{label || '–'}</span>}
     {cell.note && <small className="flint-monitor-note">{cellLabel(cell.note, t)}</small>}
   </>
@@ -37,9 +37,9 @@ function Table({ table, id }: { table: MonitorTable, id: string }) {
     <section className="flint-panel flint-section flint-monitor" aria-labelledby={id}>
       <h2 id={id}>{t(table.description)}</h2>
       {table.rows.length ? <div className="flint-table-wrap"><table className="flint-table">
-        <thead><tr>{table.columns.map(column => <th scope="col" key={column}>{t(column)}</th>)}</tr></thead>
+        <thead><tr>{table.columns.map(column => <th scope="col" key={column} data-actions={column === 'Actions' || undefined}>{t(column)}</th>)}</tr></thead>
         <tbody>{table.rows.map((row, i) => <tr key={i}>{row.map((cell, j) =>
-          <td key={j}><Value cell={cell} /></td>)}</tr>)}</tbody>
+          <td key={j} data-actions={table.columns[j] === 'Actions' || undefined}><Value cell={cell} /></td>)}</tr>)}</tbody>
       </table></div> : <p>{table.empty && t(table.empty)}</p>}
     </section>
   )

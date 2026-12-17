@@ -31,10 +31,10 @@ const tables = computed(() => [
       <h2 :id="id">{{ t(table.description) }}</h2>
       <div v-if="table.rows.length" class="flint-table-wrap">
         <table class="flint-table">
-          <thead><tr><th v-for="column in table.columns" :key="column" scope="col">{{ t(column) }}</th></tr></thead>
+          <thead><tr><th v-for="column in table.columns" :key="column" scope="col" :data-actions="column === 'Actions' || undefined">{{ t(column) }}</th></tr></thead>
           <tbody>
             <tr v-for="(row, i) in table.rows" :key="i">
-              <td v-for="(cell, j) in row" :key="j"><MonitorCell :cell="cell" /></td>
+              <td v-for="(cell, j) in row" :key="j" :data-actions="table.columns[j] === 'Actions' || undefined"><MonitorCell :cell="cell" /></td>
             </tr>
           </tbody>
         </table>
