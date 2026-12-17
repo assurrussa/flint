@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"reflect"
 	"slices"
 	"strconv"
@@ -34,11 +35,6 @@ func (s *store[T]) formSpec() *resource.ReactiveForm {
 
 func (s *store[T]) formDependencies() []string {
 	deps := s.reactiveDeps()
-	for _, plan := range s.slugs {
-		for _, source := range plan.sources {
-			deps = addKey(deps, source.field.Key)
-		}
-	}
 	for _, group := range s.groups {
 		for _, key := range group.dependencies() {
 			deps = addKey(deps, key)
@@ -55,6 +51,15 @@ func (s *store[T]) previewInputs(draft Draft[T], locked string) []string {
 	// Use a non-nil allowlist even when all drivers are read-only.
 	inputs := []string{}
 	deps := s.formDependencies()
+	// Sources drive suggestions only. Saving a source in its own section
+	// does not change the address or require a dependent write.
+	for _, plan := range s.slugs {
+		if plan.target.writable(op) {
+			for _, source := range plan.sources {
+				deps = addKey(deps, source.field.Key)
+			}
+		}
+	}
 	for _, f := range s.fields {
 		if f.field.Key != locked && f.writable(op) && slices.Contains(deps, f.field.Key) {
 			inputs = append(inputs, f.field.Key)
@@ -203,6 +208,14 @@ func (s *store[T]) preview(
 			if versioned && input.Revision != strconv.FormatInt(current, 10) {
 				return empty, s.collectionConflict(ctx, draft.Original)
 			}
+		}
+	}
+	if op == resource.Create && len(s.slugs) != 0 && len(input.Values) != 0 {
+		// A native reaction depending on a slug sees the same default as
+		// creation. Keep the request and the input allowlist unchanged.
+		input.Values = maps.Clone(input.Values)
+		if err := supplySlugs(s.slugs, input.Values, deps); err != nil {
+			return empty, err
 		}
 	}
 	changes, err := s.previewInput(input.Values, op, deps)
