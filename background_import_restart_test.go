@@ -44,15 +44,19 @@ func stopImportWorker(mode string) db.Listener {
 			return
 		}
 		if mode == beforeCommit {
-			os.Exit(interruptedImport)
+			interruptImportWorker()
 		}
 		if err := db.AfterCommit(ctx, func(context.Context) error {
-			os.Exit(interruptedImport)
+			interruptImportWorker()
 			return nil
 		}); err != nil {
 			panic(err)
 		}
 	}
+}
+
+func interruptImportWorker() {
+	os.Exit(interruptedImport) //nolint:revive // Simulate process loss without running deferred rollback or cleanup.
 }
 
 func restartImportFixture(t *testing.T, root, key, mode string) (*queuedImportFixture, *db.DB) {

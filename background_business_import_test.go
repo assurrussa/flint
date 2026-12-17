@@ -50,34 +50,39 @@ func TestQueuedBusinessImport(t *testing.T) {
 				t.Skip("set the two disposable queued import databases")
 			}
 			f := connectedFixture(t, backend.driver, dsn, crypt.GenerateKey(crypt.AES256CBC), panelDSN, true)
-			queued := queuedImportFixture{historyFixture: f.historyFixture}
-			preview := queued.preview(t)
-			apply := queued.submit(t, preview)
-			if duplicate := queued.submit(t, preview); duplicate != apply {
-				t.Fatal("multiple successors")
-			}
-			op := queued.run(t, apply, flint.OperationReady)
-			if op.Rows != 3 || op.Code != "" || !op.Unread {
-				t.Fatalf("publication: %+v", op)
-			}
-			report, err := f.panel.ReadImportReport(f.actor(), apply)
-			if err != nil || report.Created != 1 || report.Updated != 1 || report.Unchanged != 1 {
-				t.Fatalf("report: %+v, %v", report, err)
-			}
-			if err := (flint.BackgroundJob{ID: apply}).Handle(f.client.Context()); err != nil {
-				t.Fatal(err)
-			}
-			writer := f.conn.Writer().Context(f.actor())
-			n, err := db.Table(executionRows).WhereEq("state", "committed").WhereGt("ack_at", 0).Count(writer)
-			if err != nil || n != 1 {
-				t.Fatalf("ack: %d %v", n, err)
-			}
-			f.assertCommitted(t, audit.API)
-			execConnectionFixture(t, f.actor(), "DELETE FROM import_staff")
-			if _, err = f.panel.ReadImportReport(f.actor(), apply); !errors.Is(err, resource.ErrForbidden) {
-				t.Fatalf("report after revocation: %v", err)
-			}
+			verifyBusinessImport(t, f)
 		})
+	}
+}
+
+func verifyBusinessImport(t *testing.T, f *connectedImport) {
+	t.Helper()
+	queued := queuedImportFixture{historyFixture: f.historyFixture}
+	preview := queued.preview(t)
+	apply := queued.submit(t, preview)
+	if duplicate := queued.submit(t, preview); duplicate != apply {
+		t.Fatal("multiple successors")
+	}
+	op := queued.run(t, apply, flint.OperationReady)
+	if op.Rows != 3 || op.Code != "" || !op.Unread {
+		t.Fatalf("publication: %+v", op)
+	}
+	report, err := f.panel.ReadImportReport(f.actor(), apply)
+	if err != nil || report.Created != 1 || report.Updated != 1 || report.Unchanged != 1 {
+		t.Fatalf("report: %+v, %v", report, err)
+	}
+	if err := (flint.BackgroundJob{ID: apply}).Handle(f.client.Context()); err != nil {
+		t.Fatal(err)
+	}
+	writer := f.conn.Writer().Context(f.actor())
+	n, err := db.Table(executionRows).WhereEq("state", "committed").WhereGt("ack_at", 0).Count(writer)
+	if err != nil || n != 1 {
+		t.Fatalf("ack: %d %v", n, err)
+	}
+	f.assertCommitted(t, audit.API)
+	execConnectionFixture(t, f.actor(), "DELETE FROM import_staff")
+	if _, err = f.panel.ReadImportReport(f.actor(), apply); !errors.Is(err, resource.ErrForbidden) {
+		t.Fatalf("report after revocation: %v", err)
 	}
 }
 
