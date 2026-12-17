@@ -58,6 +58,11 @@ func Claim(ctx context.Context, c Confirmation) ([]byte, error) {
 	if !db.InTransaction(ctx) || c.id == "" {
 		return nil, ErrInvalid
 	}
+	if run, ok := ctx.Value(executionKey{}).(executionAttempt); ok {
+		if err := run.lock(ctx, c); err != nil {
+			return nil, err
+		}
+	}
 	if c.CanStartWrite(ctx) {
 		created, err := results(ctx).InsertOrIgnore(ctx, db.Values{
 			"id": c.id, resultColumn: "", expiryColumn: c.issued.Add(confirmationLifetime).Unix(),
