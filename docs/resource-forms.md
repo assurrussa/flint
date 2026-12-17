@@ -8,6 +8,16 @@ for direct links and return navigation.
 
 ## Stable URL segments
 
+Try the built-in editor in the Starter under **Sellers**. Create a seller,
+edit its name, then use **Generate from ID** to change the address explicitly.
+The [seller resource](../examples/starter/bootstrap/catalog.go) demonstrates
+an optional, indexed segment. The Starter migration leaves existing sellers
+unassigned. The **Component gallery** also has a local example with title,
+UID and code. The gallery uses fixed public suggestions and writes nothing.
+
+[Component gallery in React](starter-slug-gallery-react.png) ·
+[Mobile seller editor in Vue](starter-slug-seller-mobile-vue.png)
+
 Use a normal text column for a slug. The example offers three existing
 fields as alternative sources. No client plug-in or separate endpoint is
 required.
@@ -23,8 +33,9 @@ Fields: []flint.Field{
 },
 ```
 
-On creation Flint uses the first nonempty suggestion if the address is
-missing or an empty string. It reads the supplied, writable sources in
+On creation Flint uses the first nonempty suggestion when the field is
+omitted. An explicit empty string clears an optional field and fails
+required validation. Flint reads the supplied, writable sources in
 order. A database-generated ID can first be used after saving. On update,
 omitting the slug preserves the published address. To change it, enter a
 new value or choose **Generate from** with the desired source. A manual
@@ -41,7 +52,11 @@ in application code.
 
 Use readable, direct text or integer fields as sources. A source cannot
 be a projected relationship, another slug, a custom control, a formatted
-list value or a field hidden by a visibility rule. Suggestions are part of
+list value, a type with custom serialization or a field with conditional
+visibility or editability. Use the slug on a regular resource field with
+unconditional visibility and editability. A nested editor supplies the parent
+key on the server, so that key cannot be a slug or a source. Read-only
+collections are unaffected. Repeater rows do not support generation. Suggestions are part of
 the existing authorized form preview. A suggestion never reserves a URL.
 The application owns length limits, tenant scope, redirects and the unique
 index. Map a collision on that index to `resource.ValidationError` for

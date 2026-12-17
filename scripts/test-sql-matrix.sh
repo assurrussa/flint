@@ -20,7 +20,7 @@ usage() {
 Usage: scripts/test-sql-matrix.sh [options] <suite>
 
 Suites:
-  sections       Embedded React & Vue independent sections browser suite
+  sections       Embedded React & Vue independent sections and slug browser suite
   action-forms   Packaged consumer React & Vue action-forms browser suite
   batch-edit     Packaged consumer React & Vue batch-edit browser suite
 
@@ -463,6 +463,10 @@ expected_clients = expected_raw.split()
 exit_code = int(exit_code_raw)
 
 counts = {client: [0, 0, 0] for client in expected_clients}  # [passed, failed, skipped]
+required = {f"{expected_suite}.spec.js"}
+if expected_suite == "sections":
+    required.add("slug.spec.js")
+missing = {client: required.copy() for client in expected_clients}
 
 def normalize_project(name: str) -> str:
     if name.startswith("custom-"):
@@ -475,11 +479,13 @@ def walk_suite(suite):
             project = normalize_project(test.get("projectName", ""))
             if project not in counts:
                 continue
-            if Path(spec.get("file", "")).name != f"{expected_suite}.spec.js":
+            filename = Path(spec.get("file", "")).name
+            if filename not in required:
                 counts[project][1] += 1
                 continue
             status = test.get("status", "")
             if status in ("expected", "flaky"):
+                missing[project].discard(filename)
                 counts[project][0] += 1
             elif status == "skipped":
                 counts[project][2] += 1
@@ -503,8 +509,11 @@ overall_ok = True
 with Path(results_path).open("a", encoding="utf-8") as out:
     for client in expected_clients:
         passed, failed, skipped = counts[client]
+        if missing[client]:
+            print(f"{engine}/{client} missing passing specs: {', '.join(sorted(missing[client]))}", file=sys.stderr)
+            overall_ok = False
         # Fail closed on non-zero exit, failed tests, or silent 0-pass skips.
-        if parsed and exit_code == 0 and failed == 0 and passed > 0 and skipped == 0:
+        if parsed and exit_code == 0 and failed == 0 and not missing[client] and skipped == 0:
             status = "PASS"
         else:
             status = "FAIL"

@@ -3,6 +3,8 @@ import { computed, ref, shallowRef, watch } from 'vue'
 import type { GridLayout, GridSort } from '../datagrid/contract.ts'
 import DataGrid from '../datagrid/vue/DataGrid.vue'
 import type { ShellProps } from '../shared/contracts.ts'
+import { gallerySlugControl, type GallerySlug } from '../shared/gallery.ts'
+import EditorField from './EditorField.vue'
 import { confirmGalleryReset, galleryDraft, galleryGrid, galleryLayout, galleryNotification, saveGalleryLayout } from '../shared/gallery.ts'
 import '../shared/gallery.css'
 import '../shared/list.css'
@@ -23,8 +25,9 @@ import Shell from './Shell.vue'
 import HtmlEditor from './HtmlEditor.vue'
 import RichTextField from './RichTextField.vue'
 
-const props = defineProps<ShellProps & { galleryCommand?: GalleryRoutes, galleryGridKey?: string }>()
-const { t } = useLocale()
+const props = defineProps<ShellProps & { galleryCommand?: GalleryRoutes, galleryGridKey?: string, gallerySlug?: GallerySlug }>()
+const { t, locale } = useLocale()
+const slug = ref(props.gallerySlug?.choices.title ?? '')
 const generation = ref(0)
 const tone = ref('info')
 const badge = ref(true)
@@ -63,6 +66,7 @@ async function reset(event: MouseEvent) {
   badge.value = true
   validate.value = false
   draft.value = galleryDraft(t)
+  slug.value = props.gallerySlug?.choices.title ?? ''
   quantity.value = 24
   sort.value = undefined
   table.value = { ...table.value, layout: {}, narrowMode: 'table', dirty: true }
@@ -100,6 +104,12 @@ async function reset(event: MouseEvent) {
             <p v-if="validate && !draft.sku.trim()" class="flint-field-error" id="gallery-error">{{ t('This field is required.') }}</p>
           </div>
         </div>
+        <template v-if="gallerySlug">
+          <p class="flint-field-hint">{{ t('Sample sources') }} · Desk Lamp · 1248 · LMP-84</p>
+          <EditorField prefix="gallery-" :field="gallerySlug.field" :disabled="false"
+                       :slug="gallerySlugControl(gallerySlug, slug, locale.language)" :read-only-file="false"
+                       :model-value="slug" @update:model-value="slug = String($event ?? '')" />
+        </template>
       </section>
       <section class="flint-gallery-table flint-list flint-panel flint-section" aria-labelledby="gallery-table">
         <h2 id="gallery-table">{{ t('Data table') }}</h2>

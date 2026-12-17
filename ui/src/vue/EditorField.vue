@@ -9,6 +9,7 @@ import type { ChoiceSource } from '../shared/choiceSearch.ts'
 import type { TreeSource } from '../shared/treePicker.ts'
 import type { EditorValue, Field, FieldChoice, GalleryState, PendingUpload, RichTextImageOption, RichTextUpload } from '../shared/contracts.ts'
 import type { FileRemoval } from '../shared/editor.ts'
+import type { SlugControl } from '../shared/slug.ts'
 import { currencyInputHint, display, entryValue } from '../shared/list.ts'
 import '../shared/fieldFeedback.css'
 import { localized } from '../shared/locale.ts'
@@ -25,6 +26,7 @@ import { useLocale } from './locale.ts'
 const props = defineProps<{
   prefix?: string
   field: Field
+  slug?: SlugControl
   previewAside?: boolean
   choices?: FieldChoice[]
   allowEmptySelection?: boolean
@@ -61,7 +63,7 @@ const attributes = computed(() => ({
   id: id.value,
   'aria-invalid': !!props.error,
   'aria-required': props.field.required,
-  'aria-describedby': [hint.value && id.value + '-hint', errorID.value].filter(Boolean).join(' ') || undefined,
+  'aria-describedby': [props.slug?.preview && id.value + '-slug', hint.value && id.value + '-hint', errorID.value].filter(Boolean).join(' ') || undefined,
   disabled: props.disabled,
 }))
 
@@ -163,6 +165,12 @@ function update(event: Event) {
               @input="update" />
     <input v-else v-bind="attributes" type="text" :value="modelValue == null ? '' : String(modelValue)"
            :inputmode="field.kind === 'integer' ? 'numeric' : field.kind === 'decimal' || field.kind === 'float' ? 'decimal' : undefined" @input="update">
+    <p v-if="slug?.preview" class="flint-field-hint" :id="id + '-slug'">{{ slug.preview }}</p>
+    <div v-if="slug" class="flint-slug-actions">
+      <button v-for="choice in slug.choices" :key="choice.key" class="flint-button flint-button-secondary"
+              type="button" :disabled="disabled || !choice.value" :title="choice.value || undefined"
+              @click="emit('update:modelValue', choice.value)">{{ choice.label }}</button>
+    </div>
     <p v-if="hint" :id="id + '-hint'" class="flint-field-hint">{{ hint }}
       <span v-if="/^-?\d+$/.test(String(modelValue))" class="flint-money-preview">{{ display(modelValue, locale.language, field.currency) }}</span>
     </p>

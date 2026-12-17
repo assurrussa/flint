@@ -21,7 +21,8 @@ checkout. Create your first Flint account as shown in the [starter sign-in steps
 
 The [personal workspace guide](docs/workspace.md) covers saved table views,
 project appearance and per-account display settings. See also
-[form layouts](docs/resource-forms.md), [saving one section at a time](docs/resource-forms.md#save-one-section-at-a-time),
+[form layouts](docs/resource-forms.md), [stable slugs](docs/resource-forms.md#stable-url-segments),
+[saving one section at a time](docs/resource-forms.md#save-one-section-at-a-time),
 [related records and the SDK picker](docs/relation-forms.md), [reactive forms and order items](docs/reactive-forms.md),
 [record and bulk actions](docs/resource-actions.md), [CSV and XLSX exports](docs/resource-export.md),
 [CSV and XLSX imports](docs/resource-import.md), [background operations](docs/background-operations.md),

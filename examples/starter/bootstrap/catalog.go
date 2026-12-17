@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"unicode/utf8"
 
 	"go.laravel.com/config"
 	"go.laravel.com/db"
 	"go.laravel.com/model"
+	"go.laravel.com/validation"
 
 	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/crud"
@@ -114,7 +116,11 @@ func demoCatalogName(label, russian string, editable bool) flint.Field {
 func demoCatalogWriters[T any](options *flint.ModelOptions[T], noun string) {
 	writeError := func(err error, skuField string) error {
 		if db.IsUniqueViolation(err) {
-			if noun == demoProductKey && productSKUConflict(err) {
+			if noun == demoSellerKey && catalogConflict(err, "demo_sellers_slug_unique", "demo_sellers.slug") {
+				return &resource.ValidationError{Fields: map[string]string{"slug": "A seller with this slug already exists."}}
+			}
+			if noun == demoProductKey && catalogConflict(err,
+				"demo_products_seller_sku_unique", "demo_products.seller_id, demo_products.sku") {
 				return &resource.ValidationError{Fields: map[string]string{
 					skuField: "A product with this SKU already exists for this seller.",
 				}}
@@ -135,12 +141,11 @@ func demoCatalogWriters[T any](options *flint.ModelOptions[T], noun string) {
 
 // SQLite names the columns, PostgreSQL names the constraint and MySQL
 // ends its duplicate entry diagnostic with the (possibly qualified) key.
-func productSKUConflict(err error) bool {
+func catalogConflict(err error, index, columns string) bool {
 	query, ok := errors.AsType[*db.QueryError](err)
 	if !ok {
 		return false
 	}
-	const index = "demo_products_seller_sku_unique"
 	message := query.Err.Error()
 	switch query.Code {
 	case "1062":
@@ -149,8 +154,30 @@ func productSKUConflict(err error) bool {
 	case "23505":
 		return strings.Contains(message, `"`+index+`"`)
 	default:
-		return strings.Contains(message, "UNIQUE constraint failed: demo_products.seller_id, demo_products.sku")
+		return strings.Contains(message, "UNIQUE constraint failed: "+columns)
 	}
+}
+
+func validateDemoSeller(ctx context.Context, seller models.DemoSeller) (validation.Errors, error) {
+	var invalid validation.Errors
+	if utf8.RuneCountInString(seller.Name) > 255 {
+		invalid.Add(demoCatalogNameKey, "Enter a seller name of at most 255 characters.")
+	}
+	if seller.Slug != nil && len(*seller.Slug) > 255 {
+		invalid.Add("slug", "Enter a slug of at most 255 characters.")
+	}
+	// A duplicate name can also produce a duplicate suggested slug. Identify
+	// the original input consistently regardless of which unique index fires first.
+	if seller.ID == 0 && seller.Slug != nil {
+		exists, err := model.Query[models.DemoSeller]().WhereEq(demoCatalogNameKey, seller.Name).Exists(ctx)
+		if err != nil {
+			return invalid, err
+		}
+		if exists {
+			invalid.Add(demoCatalogNameKey, "A seller with this name already exists.")
+		}
+	}
+	return invalid, nil
 }
 
 func demoSellers(editable, video bool) flint.Registration {
@@ -162,6 +189,11 @@ func demoSellers(editable, video bool) flint.Registration {
 			demoCatalogName("Seller", demoSellerRU, editable),
 			fields.Text("products.name", "Products", fields.Searchable(), fields.Labels(map[string]string{"ru": demoProductsRU})),
 		},
+	}
+	if editable {
+		definition.Fields = append(definition.Fields, fields.Slug("slug", "Slug", fields.Editable(),
+			fields.SlugFrom(demoCatalogNameKey, "id"), fields.SlugPrefix("/sellers/"),
+			fields.Labels(map[string]string{"ru": "Адрес"})))
 	}
 	if editable && video {
 		definition.Fields = append(definition.Fields, fields.FileFromProfile("clip", "Seller clip", demoVideoProfile,
@@ -182,6 +214,7 @@ func demoSellers(editable, video bool) flint.Registration {
 		products = products.AllowCreate().AllowEdit()
 		orders = orders.AllowCreate().AllowEdit()
 		demoCatalogWriters(&options, demoSellerKey)
+		options.ValidateCreate, options.ValidateUpdate = validateDemoSeller, validateDemoSeller
 		definition.Concurrency.RevisionColumn = starterRevisionColumn
 		options.Authorize = func(ctx context.Context, operation resource.Operation, _ *models.DemoSeller) error {
 			if _, ok := flint.PrincipalFrom(ctx); ok &&

@@ -93,7 +93,7 @@ export default defineConfig({
     staffProfiles ? {testMatch: '**/staff-profiles.spec.js'} :
     treePicker ? {testMatch: '**/tree-picker.spec.js'} :
     gallery ? {testMatch: '**/gallery.spec.js'} :
-    sections ? {testMatch: '**/sections.spec.js'} : docs ? {testMatch: '**/screenshots.spec.js'} :
+    sections ? {testMatch: ['**/sections.spec.js', '**/slug.spec.js']} : docs ? {testMatch: '**/screenshots.spec.js'} :
     profileEditor ? {testMatch: '**/profile-editor.spec.js'} :
     preferences ? {testMatch: '**/notification-preferences.spec.js'} :
     messages ? {testMatch: ['**/richtext.spec.js', '**/richtext_media.spec.js']} : monitoring ? {testMatch: '**/monitoring.spec.js'} :
@@ -108,7 +108,7 @@ export default defineConfig({
     ? {testMatch: '**/accounts.spec.js'} : profiles ? {testMatch: '**/admin-profile.spec.js'} : {
       testIgnore: ['**/bundle-profile.spec.js', '**/screenshots.spec.js', '**/profile-editor.spec.js', '**/accounts.spec.js', '**/administrator-directory.spec.js', '**/relation-manager.spec.js', '**/monitoring.spec.js',
         '**/collections.spec.js', '**/actions.spec.js', '**/action-forms.spec.js', '**/batch-edit.spec.js', '**/staff-profiles.spec.js', '**/tree-picker.spec.js', '**/gallery.spec.js', '**/exports.spec.js', '**/history.spec.js', '**/imports.spec.js', '**/orders.spec.js', '**/sections.spec.js',
-        '**/operations.spec.js', '**/mcp*.spec.js', '**/richtext.spec.js', '**/richtext_media.spec.js', '**/admin-profile.spec.js'],
+        '**/operations.spec.js', '**/mcp*.spec.js', '**/richtext.spec.js', '**/richtext_media.spec.js', '**/admin-profile.spec.js', '**/slug.spec.js'],
     }),
   fullyParallel: false,
   timeout: 30_000,

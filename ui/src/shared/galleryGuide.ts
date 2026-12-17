@@ -3,7 +3,10 @@
 const controls = {
   title: 'Controls', target: 'gallery-controls',
   go: `// Declare fields on the resource. Custom pages compose their own header.
-fields.Text("sku", "SKU", fields.Editable(), fields.Required())`,
+fields.Text("sku", "SKU", fields.Editable(), fields.Required())
+// Declare title, uid and code as readable fields on this resource.
+fields.Slug("slug", "Slug", fields.Editable(), fields.Required(),
+    fields.SlugFrom("title", "uid", "code"), fields.SlugPrefix("/products/"))`,
   react: `// Import UI components from @assurrussa/flint-react.
 // Pass the page's ShellProps to Shell once per custom page.
 <Shell {...shell} title="Products">
