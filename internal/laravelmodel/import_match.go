@@ -169,6 +169,9 @@ func (s *store[T]) checkImportUnique(ctx context.Context, batch []*importLine, m
 		column := o.columns[key].field.Column
 		for _, i := range candidates {
 			line := batch[i]
+			if _, ok := line.values[column]; !ok {
+				continue // A derived slug is only assigned on creation.
+			}
 			q := base.WhereEq(column, line.values[column])
 			if existing := matches[i]; len(existing) == 1 {
 				id := reflect.ValueOf(existing[0]).FieldByIndex(s.key.index)
@@ -182,6 +185,9 @@ func (s *store[T]) checkImportUnique(ctx context.Context, batch []*importLine, m
 			} else {
 				conflicts = conflicts.UnionAll(check)
 			}
+		}
+		if conflicts == nil {
+			continue
 		}
 		if err := markImportConflicts(ctx, conflicts, batch, key); err != nil {
 			return err

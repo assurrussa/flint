@@ -20,6 +20,37 @@ func Text(key, label string, options ...Option) resource.Field {
 	return field(key, label, resource.Text, options)
 }
 
+// Slug declares an editable URL segment. Add SlugFrom and Editable.
+func Slug(key, label string, options ...Option) resource.Field {
+	f := Text(key, label, options...)
+	slugOptions(&f)
+	return f
+}
+
+func slugOptions(f *resource.Field) *resource.SlugOptions {
+	if f.Slug == nil {
+		f.Slug = &resource.SlugOptions{}
+	}
+	return f.Slug
+}
+
+// SlugFrom offers one suggestion per readable source. The first nonempty
+// suggestion supplies a missing slug on creation.
+func SlugFrom(keys ...string) Option {
+	sources := slices.Clone(keys)
+	return func(f *resource.Field) { slugOptions(f).Sources = slices.Clone(sources) }
+}
+
+// SlugUnicode keeps Unicode letters instead of applying ASCII transliteration.
+func SlugUnicode() Option {
+	return func(f *resource.Field) { slugOptions(f).Unicode = true }
+}
+
+// SlugPrefix displays a local path before the segment. Only the segment is saved.
+func SlugPrefix(path string) Option {
+	return func(f *resource.Field) { slugOptions(f).Prefix = path }
+}
+
 // Avatar displays a string URL as a circular image without changing form input.
 func Avatar(key, label string, options ...Option) resource.Field {
 	result := Text(key, label, options...)

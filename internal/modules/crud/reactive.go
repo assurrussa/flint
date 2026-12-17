@@ -23,7 +23,7 @@ func (h resourceHandler) installFormRoutes(module *panelweb.Module) {
 				Method: http.MethodGet, Path: h.base + "/{id}/repeater", ReadOnlyView: true, Handler: h.detailGroups,
 			})
 		}
-		if reactive.HasReactiveForm() {
+		if reactive.HasFormPreview() {
 			for _, suffix := range []string{"/create/preview", "/{id}/edit/preview"} {
 				module.Routes = append(module.Routes, panelweb.Route{Method: http.MethodPost, Path: h.base + suffix, Handler: h.preview})
 			}
@@ -45,7 +45,7 @@ func (h resourceHandler) detailGroups(r *web.Request) *web.Response {
 
 func (h resourceHandler) putReactive(r *web.Request, props inertia.Props, record resource.Record, m laravelmodel.Manager) error {
 	reactive, ok := h.reactive()
-	if !ok || !reactive.HasReactiveForm() || props["submitUrl"] == nil {
+	if !ok || !reactive.HasFormPreview() || props["submitUrl"] == nil {
 		return nil
 	}
 	var spec *resource.ReactiveForm

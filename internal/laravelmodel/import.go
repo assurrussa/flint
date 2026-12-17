@@ -38,6 +38,8 @@ type importColumn struct {
 
 // ImportOptions declares a bounded model-backed preview. Configuration is frozen at registration.
 type ImportOptions[T any] struct {
+	derivedSlugs          []slugPlan
+	planFields            []string
 	fields, match, unique []string
 	aliases               []importAlias
 	relations             []importResolution
@@ -164,6 +166,17 @@ func (s *store[T]) bindImport() error {
 		}
 		o.columns[key] = &importColumn{key: key, binding: b}
 	}
+	o.planFields = slices.Clone(o.fields)
+	for _, p := range s.slugs {
+		key := p.target.field.Key
+		if !o.create || !p.target.field.Create || o.columns[key] != nil ||
+			!slices.ContainsFunc(p.sources, func(b binding) bool { return o.columns[b.field.Key] != nil }) {
+			continue
+		}
+		o.derivedSlugs = append(o.derivedSlugs, p)
+		o.columns[key] = &importColumn{key: key, binding: p.target}
+		o.planFields = append(o.planFields, key)
+	}
 	if err := o.validateKeys(); err != nil {
 		return err
 	}
@@ -179,7 +192,7 @@ func (s *store[T]) bindImport() error {
 	}
 	o.lengths = nil
 	for _, b := range s.fields {
-		if o.create && b.field.Create && b.field.Required && !slices.Contains(o.fields, b.field.Key) {
+		if o.create && b.field.Create && b.field.Required && o.columns[b.field.Key] == nil {
 			return fmt.Errorf("missing required import field %q", b.field.Key)
 		}
 	}
@@ -248,7 +261,7 @@ func (s *store[T]) importProjection(key string) (binding, bool) {
 func (o *ImportOptions[T]) validateKeys() error {
 	for i, key := range o.match {
 		c := o.columns[key]
-		if c == nil || !c.searchable() || slices.Contains(o.match[:i], key) {
+		if c == nil || !slices.Contains(o.fields, key) || !c.searchable() || slices.Contains(o.match[:i], key) {
 			return fmt.Errorf("invalid import match key %q", key)
 		}
 	}

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/url"
 
+	"go.laravel.com/str"
 	"go.laravel.com/validation"
 
 	"github.com/assurrussa/flint/datagrid"
@@ -94,8 +95,24 @@ type InitialValue struct {
 	Filter string
 }
 
+// SlugOptions describes ordered source field keys and a display-only path prefix.
+type SlugOptions struct {
+	Sources []string `json:"sources"`
+	Unicode bool     `json:"unicode,omitempty"`
+	Prefix  string   `json:"prefix,omitempty"`
+}
+
+// Suggest normalizes a single source value using Laravel's slug rules.
+func (s SlugOptions) Suggest(text string) string {
+	if !s.Unicode {
+		text = str.ASCII(text)
+	}
+	return str.Slug(text)
+}
+
 // Field declares a public form, list, or filter field. Column defaults to Key.
 type Field struct {
+	Slug *SlugOptions `json:"slug,omitempty"`
 	// RelationMany is a form selection backed by native pivot rows, never a JSON column.
 	RelationMany   bool                `json:"relationMany,omitempty"`
 	MinItems       int                 `json:"minItems,omitempty"`
