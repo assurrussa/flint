@@ -2,6 +2,7 @@ package bootstrap
 
 import (
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/crud"
 	"github.com/assurrussa/flint/examples/starter/models"
 	"github.com/assurrussa/flint/examples/starter/policies"
 	"github.com/assurrussa/flint/resource/fields"
@@ -20,7 +21,7 @@ func adminProfileResource() flint.Registration {
 		Authorize: policies.AdminProfile,
 		Scope:     demoCatalogScope[models.AdminProfile],
 		Relations: []flint.Relation[models.AdminProfile]{
-			flint.BelongsTo[models.AdminProfile]("store", "Assigned store", "store", activeDemoStores,
+			flint.BelongsTo[models.AdminProfile]("store", "Assigned store", "store", crud.ModelScope((models.DemoStore{}).Active),
 				func(store models.DemoStore) string { return store.Name }, fields.Editable(), fields.Required()),
 		},
 	})
