@@ -68,6 +68,10 @@ func TestArtisanCLICommandsDiscoveryDoctorAndGeneratedCodeCompilation(t *testing
 		outDir, uiDir,
 	)).AssertSuccessful()
 	client.Command(fmt.Sprintf("flint:make:module --dir=%s --pkg=generatedpanel Billing", outDir)).AssertSuccessful()
+	client.Command(fmt.Sprintf("flint:make:module --dir=%s --auth=host Catalog", outDir)).AssertSuccessful()
+	client.Command(fmt.Sprintf(
+		"flint:make:resource --dir=%s --model=github.com/assurrussa/flint/testdata/models.Product Stock", outDir,
+	)).AssertSuccessful()
 	client.Command(fmt.Sprintf(
 		"flint:make:widget --dir=%s --pkg=generatedpanel --ui-dir=%s --client=vue RevenuePulse",
 		outDir, uiDir,
@@ -85,6 +89,8 @@ func TestArtisanCLICommandsDiscoveryDoctorAndGeneratedCodeCompilation(t *testing
 		filepath.Join(outDir, "invoice.go"),
 		filepath.Join(outDir, "revenue.go"),
 		filepath.Join(outDir, "billing.go"),
+		filepath.Join(outDir, "catalog.go"),
+		filepath.Join(outDir, "stock.go"),
 		filepath.Join(outDir, "revenue_pulse.go"),
 		filepath.Join(outDir, "stock_code.go"),
 		smokeTest,
@@ -100,14 +106,54 @@ const generatedRegistrationTest = `package generatedpanel
 
 import (
 	"context"
+	"net/http"
 	"testing"
 
 	laravel "go.laravel.com"
 	"go.laravel.com/config"
+	"go.laravel.com/laraveltest"
+	"go.laravel.com/model"
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/crud"
+	"github.com/assurrussa/flint/resource"
+	"github.com/assurrussa/flint/resource/fields"
+	"github.com/assurrussa/flint/testdata/models"
 )
+
+func TestHostAuthorization(t *testing.T) {
+	products := StockResource(
+		[]flint.Field{fields.Text("display_name", "Title", fields.Editable())},
+		flint.Concurrency{RevisionColumn: "version"},
+		flint.ModelOptions[models.Product]{
+			Scope: crud.ModelScope(func(q *model.Builder[models.Product]) *model.Builder[models.Product] { return q }),
+			Authorize: func(context.Context, resource.Operation, *models.Product) error { return resource.ErrForbidden },
+		},
+	)
+	var allowed bool
+	policy := func(*web.Request) error {
+		if !allowed {
+			return resource.ErrForbidden
+		}
+		return nil
+	}
+	if CatalogModule(nil).Routes[0].Authorize(nil) != resource.ErrForbidden {
+		t.Fatal("nil host policy allowed access")
+	}
+	panel := flint.New(flint.Config{
+		BasePath: "/backoffice",
+		ResolvePrincipal: func(*web.Request) (flint.Principal, bool, error) {
+			return flint.Principal{Namespace: "staff", Subject: "7"}, true, nil
+		},
+		Authorize: func(context.Context, flint.Principal) error { return nil },
+	}, flint.CRUD(products), CatalogModule(policy))
+	client := laraveltest.New(t, laravel.Options{Packages: []laravel.Package{panel}})
+	client.Get("/backoffice/catalog").AssertStatus(http.StatusForbidden)
+	allowed = true
+	client.Get("/backoffice/catalog").AssertOK()
+	client.Get("/backoffice/stocks").AssertStatus(http.StatusForbidden)
+}
 
 func TestRegistration(t *testing.T) {
 	field := StockCodeField()
