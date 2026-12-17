@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onScopeDispose, ref } from 'vue'
 import { Link } from '@inertiajs/vue3'
-import { notify, panelRequest, refreshNavigationBadges, refreshNotificationCenter, type PageProps } from '@assurrussa/flint-vue'
+import { Alert, Badge, Button, PageHeader, Panel, notify, panelRequest, refreshNavigationBadges, refreshNotificationCenter, type PageProps } from '@assurrussa/flint-vue'
 import type { Review } from '../reports'
 import '../reports.css'
 
@@ -34,8 +34,9 @@ async function approve(row: Review) {
 </script>
 
 <template>
-  <header class="flint-heading"><h1>{{ page.title }}</h1></header>
-  <section class="flint-panel review-queue">
+  <PageHeader :title="page.title" />
+  <Alert v-if="!rows.length" tone="info">No reviews yet.</Alert>
+  <Panel v-else :padded="false" class="review-queue">
     <table aria-label="Review queue">
       <thead><tr><th>Review</th><th>Author</th><th>Publication</th></tr></thead>
       <tbody>
@@ -43,11 +44,11 @@ async function approve(row: Review) {
           <th scope="row"><Link :href="row.url">{{ row.title }}</Link></th>
           <td>{{ row.author }}</td>
           <td>
-            <button v-if="row.approveUrl" type="button" class="flint-button" :disabled="pending" @click="approve(row)">Approve</button>
-            <template v-else>Published</template>
+            <Button v-if="row.approveUrl" :disabled="pending" @click="approve(row)">Approve</Button>
+            <Badge v-else tone="success">Published</Badge>
           </td>
         </tr>
       </tbody>
     </table>
-  </section>
+  </Panel>
 </template>

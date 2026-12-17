@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import type { SlotProps } from '@assurrussa/flint-vue'
+import { Panel, type SlotProps } from '@assurrussa/flint-vue'
 
 interface BannerData {
   label: string
@@ -17,7 +17,9 @@ const text = computed(() => {
 </script>
 
 <template>
-  <div class="flint-panel" :data-consumer-slot="props.data?.label ?? 'slot'" style="padding: 0.5rem 0.75rem; margin-block: 0.5rem">
-    <strong>{{ text }}</strong>
-  </div>
+  <Panel :padded="false">
+    <div :data-consumer-slot="props.data?.label ?? 'slot'" style="padding: 0.5rem 0.75rem; margin-block: 0.5rem">
+      <strong>{{ text }}</strong>
+    </div>
+  </Panel>
 </template>

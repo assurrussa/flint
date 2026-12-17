@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from '@inertiajs/react'
-import { notify, panelRequest, refreshNavigationBadges, refreshNotificationCenter, type PageProps } from '@assurrussa/flint-react'
+import { Alert, Badge, Button, PageHeader, Panel, notify, panelRequest, refreshNavigationBadges, refreshNotificationCenter, type PageProps } from '@assurrussa/flint-react'
 import type { Review } from '../reports'
 import '../reports.css'
 
@@ -32,19 +32,19 @@ export default function Reviews({ page, data }: PageProps<Review[]>) {
   }
 
   return <>
-    <header className="flint-heading"><h1>{page.title}</h1></header>
-    <section className="flint-panel review-queue">
+    <PageHeader title={page.title} />
+    {!rows.length ? <Alert tone="info">No reviews yet.</Alert> : <Panel padded={false} className="review-queue">
       <table aria-label="Review queue">
         <thead><tr><th>Review</th><th>Author</th><th>Publication</th></tr></thead>
         <tbody>{rows.map(row => <tr key={row.url}>
           <th scope="row"><Link href={row.url}>{row.title}</Link></th>
           <td>{row.author}</td>
           <td>{row.approveUrl
-            ? <button type="button" className="flint-button" disabled={pending}
-                onClick={() => void approve(row.approveUrl!)}>Approve</button>
-            : 'Published'}</td>
+            ? <Button disabled={pending}
+                onClick={() => void approve(row.approveUrl!)}>Approve</Button>
+            : <Badge tone="success">Published</Badge>}</td>
         </tr>)}</tbody>
       </table>
-    </section>
+    </Panel>}
   </>
 }
