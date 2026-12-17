@@ -16,13 +16,19 @@ export function columnMinimum(field: Field) {
   return 144
 }
 
-export async function confirmBatch(trigger: EventTarget | null, label: string, count: number, run: () => void) {
+export function batchCounts(count: number, total: number) {
+  const { language } = currentLocale.getState()
+  const affected = translate(language, 'Records affected: {count}', { count })
+  return count < total ? affected + ' · ' + translate(language, 'Skipped {count}', { count: total - count }) : affected
+}
+
+export async function confirmBatch(trigger: EventTarget | null, label: string, count: number, total: number, run: () => void) {
   if (!count || !(trigger instanceof HTMLElement)) return
   const url = window.location.href
   const { language } = currentLocale.getState()
   const confirmed = await confirmAction({
     title: label,
-    message: translate(language, 'Records affected: {count}', { count }),
+    message: batchCounts(count, total),
     confirmLabel: translate(language, 'Confirm'),
     trigger,
   })

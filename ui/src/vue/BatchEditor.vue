@@ -218,6 +218,10 @@ const previewEntries = computed(() => {
                 data-batch-reload-unknown="" @click="controller.reloadAfterUnknown()">
           {{ t('Reload current rows') }}
         </Button>
+        <Button v-else-if="onRefresh" variant="secondary" :loading="state.checking" :disabled="state.write.busy"
+                @click="controller.checkAgain()">
+          {{ t('Check again') }}
+        </Button>
         <Button v-if="onClose" variant="secondary" :disabled="state.write.busy" @click="handleClose" data-batch-close="">
           {{ t('Close batch edit') }}
         </Button>
@@ -296,6 +300,8 @@ const previewEntries = computed(() => {
       </div>
 
       <div class="flint-batch-summary">
+        <Badge tone="info">{{ t('Eligible for fill: {count}', { count: scope.targets.length }) }}</Badge>
+        <Badge v-if="scope.skipped" tone="neutral">{{ t('Skipped {count}', { count: scope.skipped }) }}</Badge>
         <template v-if="state.hasDraft">
           <Badge tone="info">{{ t('Edited rows: {count}', { count: state.dirtyRowCount }) }}</Badge>
           <Badge tone="neutral">{{ t('Edited cells: {count}', { count: state.dirtyCellCount }) }}</Badge>

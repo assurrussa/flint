@@ -102,6 +102,10 @@ export function BatchEditor({ edit, rows, selectedIds, request, onRefresh, rowLa
     if (!state.hasDraft && !onClose) return null
     return <section className="flint-batch-editor" data-batch-editor="" data-batch-unavailable="" aria-label={t('Batch edit')}>
       <Alert tone="warning" actions={<>
+        {state.write.phase !== 'unknown' && onRefresh &&
+          <Button variant="secondary" loading={state.checking} disabled={state.write.busy} onClick={() => void controller.checkAgain()}>
+            {t('Check again')}
+          </Button>}
         {state.write.phase === 'unknown' && onRefresh &&
           <Button variant="secondary" onClick={() => void controller.reloadAfterUnknown()} data-batch-reload-unknown="">
             {t('Reload current rows')}
@@ -118,7 +122,7 @@ export function BatchEditor({ edit, rows, selectedIds, request, onRefresh, rowLa
     </section>
   }
 
-  const { groups, targets } = batchFillScope(rows, editableRowIds, selectedIds, group)
+  const { groups, targets, skipped } = batchFillScope(rows, editableRowIds, selectedIds, group)
   const labelFor = (row: BatchEditRowMeta) => (rowLabel ? rowLabel(row) : batchEditRowLabel(row))
   const rowMap = new Map(rows.map(r => [r.id, r]))
   const colMap = new Map(columns.map(c => [c.key, c]))
@@ -265,6 +269,8 @@ export function BatchEditor({ edit, rows, selectedIds, request, onRefresh, rowLa
         </div>
 
         <div className="flint-batch-summary">
+          <Badge tone="info">{t('Eligible for fill: {count}', { count: targets.length })}</Badge>
+          {skipped > 0 && <Badge tone="neutral">{t('Skipped {count}', { count: skipped })}</Badge>}
           {state.hasDraft && (
             <>
               <Badge tone="info">{t('Edited rows: {count}', { count: state.dirtyRowCount })}</Badge>

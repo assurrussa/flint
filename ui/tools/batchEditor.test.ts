@@ -398,8 +398,41 @@ test('an unknown apply waits for a fresh descriptor of the same target, includin
 test('group fills intersect authorised rows and selection in prices and shift capacities', () => {
   const rows = [{ id: '1', group: 'A' }, { id: '2', group: 'B' }, { id: '3', group: 'A' }, { id: '4', group: 'hidden' }]
   const editable = ['1', '2', '3']
-  assert.deepEqual(batchFillScope(rows, editable, undefined, 'A'), { groups: ['A', 'B'], targets: ['1', '3'] })
-  assert.deepEqual(batchFillScope(rows, editable, ['2', '3', '4'], 'A').targets, ['3'])
+  assert.deepEqual(batchFillScope(rows, editable, undefined, 'A'), { groups: ['A', 'B'], targets: ['1', '3'], skipped: 0 })
+  const scope = batchFillScope(rows, editable, ['2', '3', '4'], 'A')
+  assert.deepEqual(scope.targets, ['3'])
+  assert.equal(scope.skipped, 2)
+  assert.equal(batchFillScope(rows, editable, undefined, '').skipped, 1)
   assert.deepEqual(batchFillScope(rows, editable, ['4'], '').targets, [])
   assert.deepEqual(batchFillScope(rows, editable, undefined, 'removed').targets, [])
+})
+
+test('manual checks retain the draft and original revision, and never submit or overlap', async () => {
+  const fresh = Promise.withResolvers<BatchEditDescriptor>()
+  let checks = 0
+  const editor = createBatchEditor(sampleDescriptor(), {
+    request: async () => assert.fail('a manual check only reads'),
+    onRefresh: async reason => {
+      assert.equal(reason, 'manual')
+      if (++checks === 1) throw new Error('offline')
+      return fresh.promise
+    },
+  })
+  editor.setCell('7', 'price', '12345')
+  editor.sync(null)
+  await editor.checkAgain()
+  assert.equal(editor.getState().unavailable, true)
+  const pending = editor.checkAgain()
+  await editor.checkAgain()
+  assert.equal(checks, 2)
+  assert.equal(editor.getState().checking, true)
+  const next = sampleDescriptor()
+  next.rows['7'].revision = '4'
+  fresh.resolve(next)
+  await pending
+  assert.equal(editor.getState().checking, false)
+  assert.equal(editor.getState().unavailable, false)
+  assert.equal(editor.cellValue('7', 'price'), '12345')
+  assert.equal(editor.buildRecords()[0].revision, '3')
+  editor.dispose()
 })

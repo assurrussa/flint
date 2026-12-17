@@ -134,7 +134,9 @@ test('shift-limits enforces capacity >= booked and custom price-desk uses export
 test('batch drafts survive preview failure and incomplete list refreshes until explicitly discarded', async ({ page }, info) => {
   await signInDirectory(page);
   await page.goto(storePrices);
-  await page.locator('[data-batch-toggle]').click();
+  await page.getByRole('checkbox', { name: 'Select record 1' }).check();
+  await page.locator('[data-batch-open-selected]').click();
+  await expect(page.locator('[data-batch-fill-apply]')).toHaveText('Apply to selected (1)');
   const price = page.locator('#batch-1-price');
   const preview = page.locator('[data-batch-preview]');
   await price.fill('13777');
@@ -173,6 +175,7 @@ test('batch drafts survive preview failure and incomplete list refreshes until e
       }
     }
     await expect(page.locator('[data-batch-unavailable]')).toBeVisible();
+    await expect(page.getByText('Data refreshed.', { exact: true })).toHaveCount(0);
     await expect(price).toHaveCount(0);
     await expect(preview).toHaveCount(0);
     const output = process.env.FLINT_TEST_BATCH_SCREENSHOTS;
@@ -183,8 +186,9 @@ test('batch drafts survive preview failure and incomplete list refreshes until e
     await page.locator('[data-batch-close]').click();
     if (missing !== 'row') {
       await discard.getByRole('button', { name: 'Cancel' }).click();
-      await refresh.click();
+      await page.getByRole('button', { name: 'Check again' }).click();
       await expect(price).toHaveValue('13778');
+      await expect(page.locator('[data-batch-fill-apply]')).toHaveText('Apply to selected (1)');
       await expect(preview).toBeEnabled();
       await expect(page.locator('[data-batch-preview-body]')).toHaveCount(0);
     } else {
