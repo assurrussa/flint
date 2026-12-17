@@ -58,6 +58,7 @@ type Auditable interface {
 type SectionEditable interface {
 	HasSections() bool
 	EditSections(ctx context.Context, id string) (resource.Record, *SectionState, error)
+	SectionForms(ctx context.Context, id string, keys []string) (map[string]resource.SectionForm, error)
 	SaveSection(ctx context.Context, id, key string, input SectionInput) (SectionOutcome, error)
 }
 
