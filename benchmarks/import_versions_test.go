@@ -184,37 +184,42 @@ func TestImportVersionTimings(t *testing.T) {
 			if backend.driver != sqlite.Driver && dsn == "" {
 				t.Skip("supply an empty benchmark catalogue")
 			}
-			var meter importQueries
-			var listen db.Listener
-			if profile != "" {
-				listen = meter.query
-			}
-			ctx, panel := measuredCatalog(t, backend.driver, dsn, listen)
-			keys := []string{"regular", "batched"}
-			samples := make(map[string][]time.Duration)
-			for run := range count + 1 {
-				for index, key := range keys {
-					read, write := measureImport(t, ctx, panel, key, 2*run+index+1, &meter)
-					if run > 0 {
-						samples[key] = append(samples[key], read.wall+write.wall)
-						if profile != "" {
-							name := strings.ToLower(backend.name) + "/" + key
-							read.report(t, name+"/preview")
-							write.report(t, name+"/apply")
-						}
-					}
-				}
-				slices.Reverse(keys)
-			}
-			for _, key := range keys {
-				durations := samples[key]
-				slices.Sort(durations)
-				middle := durations[count/2]
-				if count%2 == 0 {
-					middle = (middle + durations[count/2-1]) / 2
-				}
-				t.Logf("%s median %v, max %v, sorted samples %v", key, middle, durations[count-1], durations)
-			}
+			compareImportVersions(t, backend.driver, dsn, strings.ToLower(backend.name), count, profile != "")
 		})
+	}
+}
+
+func compareImportVersions(t *testing.T, driver db.Driver, dsn, engine string, count int, profile bool) {
+	t.Helper()
+	var meter importQueries
+	var listen db.Listener
+	if profile {
+		listen = meter.query
+	}
+	ctx, panel := measuredCatalog(t, driver, dsn, listen)
+	keys := []string{"regular", "batched"}
+	samples := make(map[string][]time.Duration)
+	for run := range count + 1 {
+		for index, key := range keys {
+			read, write := measureImport(t, ctx, panel, key, 2*run+index+1, &meter)
+			if run == 0 {
+				continue
+			}
+			samples[key] = append(samples[key], read.wall+write.wall)
+			if profile {
+				read.report(t, engine+"/"+key+"/preview")
+				write.report(t, engine+"/"+key+"/apply")
+			}
+		}
+		slices.Reverse(keys)
+	}
+	for _, key := range keys {
+		durations := samples[key]
+		slices.Sort(durations)
+		middle := durations[count/2]
+		if count%2 == 0 {
+			middle = (middle + durations[count/2-1]) / 2
+		}
+		t.Logf("%s median %v, max %v, sorted samples %v", key, middle, durations[count-1], durations)
 	}
 }
