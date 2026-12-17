@@ -196,6 +196,12 @@ idempotent or persist a delivery request in the business transaction.
 | `ready` with `applied_report_unavailable` | Changes committed. The report source is missing or invalid. |
 | `expired` with `applied_report_expired` | Changes committed. The original report deadline passed. |
 
+The worker and the HTTP report endpoint verify the same host partition.
+An unresolved or conflicting partition denies access. When an authorized
+reader discovers a missing or damaged source after publication, the endpoint
+returns HTTP 410. Closing the dialog refreshes the list and removes the report
+link. A temporary storage outage leaves the report available for retry.
+
 [Desktop in React](starter-import-outcomes-react.png) · [Phone in Vue](starter-import-outcomes-mobile-vue.png)
 
 The technical outcome holds no source, record IDs or confirmation proof.

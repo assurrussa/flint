@@ -243,7 +243,7 @@ func (p *Service) ReadImportReport(ctx context.Context, id string) (importing.Re
 	}
 	req, err := p.readSource(ctx, row, &in)
 	if err != nil {
-		return importing.Report{}, err
+		return importing.Report{}, row.reportSourceError(ctx, in, err)
 	}
 	imp, ok := p.resources[row.Resource].(laravelmodel.Importable)
 	if !ok {

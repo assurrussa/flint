@@ -199,6 +199,7 @@ test('queued imports distinguish processing, reconciliation and expired reports 
   // The starter uses a single database. Replay the public status responses of a
   // separate writer here, including a stale report link from an earlier poll.
   let published = false;
+  let lost = false;
   const base = {
     kind: 'import.apply', resource: 'demo-products', title: 'Demo products', format: 'csv',
     createdAt: '2026-12-17T08:45:00Z', processed: 250, total: 250, rows: 0, skipped: 0, attempt: 1, unread: false,
@@ -216,7 +217,9 @@ test('queued imports distinguish processing, reconciliation and expired reports 
       createdAt: '2026-12-15T14:00:00Z', expiresAt: undefined, processed: 1200, total: 1200, rows: 1200 },
   ];
   await page.route('**/panel/operations?list=1', route => route.fulfill({ json: {
-    unread: 0, active: published ? 1 : 2, items: [published ? { ...committed, id: 'checking' } : checking, ...rows],
+    unread: 0, active: published ? 1 : 2, items: [published ? {
+      ...committed, id: 'checking', code: lost ? 'applied_report_unavailable' : undefined,
+    } : checking, ...rows],
   } }));
   await button(page, 'Refresh').click();
   const row = id => page.locator(`li[data-operation-id="${id}"]`);
@@ -249,6 +252,16 @@ test('queued imports distinguish processing, reconciliation and expired reports 
   await page.locator('.flint-locale summary').click();
   await button(page, 'English').click();
   await expect(button(row('checking'), 'View report')).toBeVisible();
+  await page.route('**/panel/operations/sample/report', route => {
+    lost = true;
+    return route.fulfill({ status: 410, json: { code: 'expired' } });
+  });
+  await button(row('checking'), 'View report').click();
+  const dialog = page.getByRole('dialog', { name: 'Import report' });
+  await expect(dialog).toContainText('The report is unavailable.');
+  await button(dialog, 'Close').click();
+  await expect(row('checking')).toContainText('The report is unavailable.');
+  await expect(button(row('checking'), 'View report')).toHaveCount(0);
 });
 
 test('a report reader owns the file and loses access when the grant is revoked', async ({ page, browser }) => {

@@ -3,6 +3,7 @@ package flint_test
 import (
 	"errors"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -12,8 +13,10 @@ import (
 	"go.laravel.com/db/mysql"
 	"go.laravel.com/db/postgres"
 	"go.laravel.com/db/sqlite"
+	"go.laravel.com/storage"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/internal/panelstore"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -71,6 +74,13 @@ func verifyBusinessImport(t *testing.T, f *connectedImport) {
 	if err != nil || report.Created != 1 || report.Updated != 1 || report.Unchanged != 1 {
 		t.Fatalf("report: %+v, %v", report, err)
 	}
+	f.client.WithHeader("Accept", "application/json").Get("/manage/operations/" + apply + "/report").AssertOK()
+	for _, partition := range []string{"", "south"} {
+		ctx := panelstore.WithPartition(f.actor(), partition)
+		if _, err = f.panel.ReadImportReport(ctx, apply); !errors.Is(err, resource.ErrForbidden) {
+			t.Fatalf("accepted an unresolved or conflicting partition %q: %v", partition, err)
+		}
+	}
 	if err := (flint.BackgroundJob{ID: apply}).Handle(f.client.Context()); err != nil {
 		t.Fatal(err)
 	}
@@ -83,6 +93,56 @@ func verifyBusinessImport(t *testing.T, f *connectedImport) {
 	execConnectionFixture(t, f.actor(), "DELETE FROM import_staff")
 	if _, err = f.panel.ReadImportReport(f.actor(), apply); !errors.Is(err, resource.ErrForbidden) {
 		t.Fatalf("report after revocation: %v", err)
+	}
+}
+
+func TestBusinessImportLateSourceLoss(t *testing.T) {
+	for _, mode := range []string{"missing", "corrupt", "oversized", "offline"} {
+		t.Run(mode, func(t *testing.T) {
+			f, q := newBusinessQueue(t)
+			id := q.submit(t, q.preview(t))
+			q.run(t, id, flint.OperationReady)
+			ctx := f.actor()
+			obj, err := db.Table("fixture_op_objects").Select("id").First[struct{ ID string }](ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			path := "flint-operations/fixture_operations/" + obj.ID + "/data"
+			disk := storage.From(ctx).Disk("local")
+			switch mode {
+			case "missing":
+				err = disk.Delete(ctx, path)
+			case "corrupt":
+				err = disk.Put(ctx, path, []byte(strings.Replace(applyFile, "99", "98", 1)))
+			case "oversized":
+				err = disk.Put(ctx, path, []byte(applyFile+"X"))
+			case "offline":
+				execConnectionFixture(t, ctx, "UPDATE fixture_op_objects SET backend='unavailable'")
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, err = f.panel.ReadImportReport(ctx, id)
+			if mode == "offline" {
+				if err == nil || errors.Is(err, flint.ErrOperationExpired) {
+					t.Fatalf("temporary storage error: %v", err)
+				}
+				execConnectionFixture(t, ctx, "UPDATE fixture_op_objects SET backend='local'")
+				if _, err = f.panel.ReadImportReport(ctx, id); err != nil {
+					t.Fatal(err)
+				}
+				return
+			}
+			if !errors.Is(err, flint.ErrOperationExpired) {
+				t.Fatalf("source loss: %v", err)
+			}
+			op, err := f.panel.ReadOperation(ctx, id)
+			if err != nil || op.Code != "applied_report_unavailable" || op.Status != flint.OperationReady || op.Rows != 3 {
+				t.Fatalf("lost applied outcome: %+v, %v", op, err)
+			}
+			f.client.Get("/manage/operations/" + id).AssertOK().AssertDontSee("reportUrl")
+			f.assertCommitted(t, audit.API)
+		})
 	}
 }
 
