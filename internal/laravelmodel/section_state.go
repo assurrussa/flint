@@ -6,11 +6,13 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"maps"
 	"reflect"
 	"strings"
 
 	"go.laravel.com/crypt"
 	"go.laravel.com/db"
+	"go.laravel.com/model"
 
 	"github.com/assurrussa/flint/internal/accesscheck"
 	"github.com/assurrussa/flint/internal/panel"
@@ -28,8 +30,9 @@ type SectionState struct {
 }
 
 type sectionSigner struct {
-	secret  []byte
-	binding []byte
+	secret    []byte
+	binding   []byte
+	targetKey string
 }
 
 func (s *store[T]) sectionSigner(ctx context.Context, row T) (sectionSigner, error) {
@@ -59,7 +62,7 @@ func (s *store[T]) sectionSigner(ctx context.Context, row T) (sectionSigner, err
 	data, err := json.Marshal([]string{
 		panelstore.Table(ctx, ""), panel.PreferenceKey(principal), partition, scope, s.descriptor.Key, id,
 	})
-	return sectionSigner{secret: enc.Keys()[0], binding: data}, err
+	return sectionSigner{secret: enc.Keys()[0], binding: data, targetKey: id}, err
 }
 
 // Authenticate the binding separately. A token from another principal, record,
@@ -165,13 +168,98 @@ func (s *store[T]) EditSections(ctx context.Context, id string) (resource.Record
 		record, err := s.Form(ctx, id, resource.Update)
 		return record, nil, err
 	}
-	ctx, err := s.writeContext(ctx)
-	if err != nil {
-		return resource.Record{}, nil, err
-	}
 	var record resource.Record
 	var state *SectionState
-	err = db.Transaction(ctx, func(tx context.Context) error {
+	err := s.withSectionRow(ctx, id, func(tx context.Context, q *model.Builder[T], row T) error {
+		var err error
+		record, err = s.editForm(tx, q, row)
+		if err != nil || !record.CanUpdate {
+			return err
+		}
+		state, err = s.sectionState(tx, row, record)
+		return err
+	})
+	return record, state, err
+}
+
+// SectionForms reads only the requested scalar groups. It avoids loading
+// unrelated collections, uploads or choices for the full resource editor.
+func (s *store[T]) SectionForms(ctx context.Context, id string, keys []string) (map[string]resource.SectionForm, error) {
+	if !accesscheck.AllowsMutation(ctx) {
+		return nil, resource.ErrForbidden
+	}
+	if len(keys) == 0 {
+		return nil, resource.ErrInvalidQuery
+	}
+	forms := make(map[string]resource.SectionForm, len(keys))
+	for _, key := range keys {
+		if _, duplicate := forms[key]; key == "" || duplicate {
+			return nil, resource.ErrInvalidQuery
+		}
+		group, ok := s.sections[key]
+		if !ok {
+			return nil, resource.ErrNotFound
+		}
+		if len(group.drivers) != 0 {
+			return nil, resource.ErrInvalidQuery
+		}
+		forms[key] = resource.SectionForm{}
+	}
+	err := s.withSectionRow(ctx, id, func(tx context.Context, _ *model.Builder[T], row T) error {
+		if err := s.authorize(tx, resource.Update, &row); err != nil {
+			return err
+		}
+		signer, err := s.sectionSigner(tx, row)
+		if err != nil {
+			return err
+		}
+		for _, key := range keys {
+			form, err := s.sections[key].form(signer, key, reflect.ValueOf(row))
+			if err != nil {
+				return err
+			}
+			forms[key] = form
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return forms, nil
+}
+
+func (g editSection) form(signer sectionSigner, key string, row reflect.Value) (resource.SectionForm, error) {
+	d, err := g.descriptor(signer, key, row)
+	if err != nil {
+		return resource.SectionForm{}, err
+	}
+	form := resource.SectionForm{
+		SectionDescriptor: d, TargetKey: signer.targetKey,
+		Fields: make([]resource.Field, 0, len(g.fields)),
+	}
+	for _, b := range g.fields {
+		f := b.field
+		form.Fields = append(form.Fields, resource.Field{
+			Key: f.Key, Kind: f.Kind, Component: f.Component,
+			Label: f.Label, Labels: maps.Clone(f.Labels),
+			Read: f.Read, Create: f.Create, Update: f.Update, Required: f.Required, Nullable: f.Nullable,
+		})
+		if b.choices != nil {
+			if form.Choices == nil {
+				form.Choices = make(map[string][]resource.Choice)
+			}
+			form.Choices[f.Key] = b.staticChoices(d.Values[f.Key])
+		}
+	}
+	return form, nil
+}
+
+func (s *store[T]) withSectionRow(ctx context.Context, id string, read func(context.Context, *model.Builder[T], T) error) error {
+	ctx, err := s.writeContext(ctx)
+	if err != nil {
+		return err
+	}
+	return db.Transaction(ctx, func(tx context.Context) error {
 		q, err := s.writeScope(tx, resource.Update)
 		if err != nil {
 			return err
@@ -181,12 +269,6 @@ func (s *store[T]) EditSections(ctx context.Context, id string) (resource.Record
 		if err != nil {
 			return err
 		}
-		record, err = s.editForm(tx, q, row)
-		if err != nil || !record.CanUpdate {
-			return err
-		}
-		state, err = s.sectionState(tx, row, record)
-		return err
+		return read(tx, q, row)
 	})
-	return record, state, err
 }

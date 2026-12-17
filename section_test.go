@@ -1,14 +1,22 @@
 package flint_test
 
 import (
+	"context"
 	"encoding/base64"
+	"errors"
 	"net/http"
 	"testing"
+	"testing/fstest"
 
 	audit "github.com/assurrussa/laravel-go-audit"
+	"go.laravel.com/db"
+	"go.laravel.com/laraveltest"
+	"go.laravel.com/model"
+	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/resource"
+	"github.com/assurrussa/flint/resource/fields"
 )
 
 func TestSectionHTTP(t *testing.T) {
@@ -84,4 +92,98 @@ func TestSectionHookRollsBackHistory(t *testing.T) {
 func TestSectionClientCompatibility(t *testing.T) {
 	p := flint.New(panelConfig(), flint.CRUD(historyResource()))
 	assertStartupError(t, p, "requires independent sections")
+}
+
+func TestEditSectionsOnCustomPage(t *testing.T) {
+	if _, err := flint.EditSections(nil, "products", "1", "identity"); !errors.Is(err, resource.ErrForbidden) {
+		t.Fatalf("unverified page request: %v", err)
+	}
+	var reads int
+	var denied bool
+	options := flint.ModelOptions[historyProduct]{
+		Scope: func(ctx context.Context, q *model.Builder[historyProduct]) *model.Builder[historyProduct] {
+			if db.InTransaction(ctx) {
+				reads++
+			}
+			return q.WhereEq("team", "north")
+		},
+		Authorize: func(context.Context, resource.Operation, *historyProduct) error { return nil },
+		AuthorizeEdit: func(context.Context, historyProduct) error {
+			if denied {
+				return resource.ErrForbidden
+			}
+			return nil
+		},
+	}
+	c := sectionPageClient(t, options)
+	page := c.Get("/office/desk/1").AssertOK().AssertInertia("Host/Desk")
+	page.AssertProp("data.identity.targetKey", "1").AssertProp("data.identity.saveUrl", "/office/products/1/sections/identity").
+		AssertProp("data.identity.values.name", "First").AssertProp("data.identity.fields.0.label", "Product name").
+		AssertProp("data.identity.fields.0.labels.ru", "Название").AssertProp("data.identity.fields.0.required", true).
+		AssertProp("data.identity.fields.0.component", "catalog.code").AssertProp("data.identity.fields.1.key", "team").
+		AssertProp("data.identity.choices.team.0.value", "north").AssertProp("data.cost.values.price", "10").
+		AssertPropMissing("data.other").AssertPropMissing("data.identity.values.price").
+		AssertPropMissing("data.cost.choices").AssertPropMissing("data.identity.fields.0.column")
+	forms := page.Prop[map[string]resource.SectionForm]("data")
+	identity, cost := forms["identity"], forms["cost"]
+	if reads != 1 || len(forms) != 2 || identity.Snapshot == "" || cost.Snapshot == "" || identity.Snapshot == cost.Snapshot {
+		t.Fatalf("expected two signed baselines from one locked read: %d, %+v", reads, forms)
+	}
+	c.Get("/office/desk/2").AssertStatus(http.StatusNotFound)
+	c.Get("/office/products/1/edit").AssertOK().AssertProp("sectionState.sections.identity.snapshot", identity.Snapshot)
+	patch := map[string]any{"snapshot": identity.Snapshot, "values": map[string]string{"name": "Updated"}}
+	denied = true
+	c.Get("/office/desk/1").AssertStatus(http.StatusForbidden)
+	c.PatchJSON(identity.SaveURL, patch).AssertStatus(http.StatusForbidden)
+	denied = false
+	c.PatchJSON(identity.SaveURL, patch).AssertOK().AssertJSONPath("sectionState.sections.identity.values.name", "Updated")
+	c.PatchJSON(identity.SaveURL, patch).AssertStatus(http.StatusConflict)
+	c.PatchJSON(cost.SaveURL, map[string]any{"snapshot": cost.Snapshot, "values": map[string]string{"price": "0"}}).AssertOK()
+}
+
+func sectionPageClient(t *testing.T, opts flint.ModelOptions[historyProduct]) *laraveltest.Client {
+	t.Helper()
+	cfg := panelConfig()
+	cfg.BasePath = "/office"
+	cfg.ClientFS = fstest.MapFS{
+		"app.js":    {Data: []byte("// stub")},
+		"style.css": {Data: []byte("/* stub */")},
+		"flint-manifest.json": {Data: []byte(`{
+			"client":"react", "contract":9, "independentSections":true, "components":["catalog.code"],
+			"pages":["Flint/Root","Flint/Error","Flint/Resources/Index","Flint/Resources/Form","Host/Desk"]
+		}`)},
+	}
+	products := flint.Model(flint.Resource[historyProduct]{
+		Key: "products", Title: "Products", Concurrency: flint.Concurrency{RevisionColumn: "revision"},
+		Fields: []flint.Field{
+			fields.Select("team", "Team", []resource.Choice{{Value: "north", Label: "North"}}, fields.Editable()),
+			fields.Text("name", "Product name", fields.Required(), fields.Editable(), fields.Component("catalog.code"),
+				fields.Labels(map[string]string{"ru": "Название"})),
+			fields.Integer("price", "Price", fields.Editable()),
+			fields.Text("secret", "Additional information", fields.Editable()),
+		},
+		Presentation: resource.Presentation{EditLayout: &resource.FormLayout{Tabs: []resource.FormTab{{
+			Key: "item", Title: "Item", Sections: []resource.FormSection{
+				{Key: "identity", Title: "Product", Fields: []string{"name", "team"}, SaveIndependently: true},
+				{Key: "cost", Title: "Cost", Fields: []string{"price"}, SaveIndependently: true},
+				{Key: "other", Title: "Other", Fields: []string{"secret"}, SaveIndependently: true},
+			},
+		}}}},
+	}, opts)
+	desk := flint.Page(flint.PageOptions{
+		ID: "desk", Path: "/desk/{id}", Title: "Desk", Component: "Host/Desk", Hidden: true,
+		Load: func(r *web.Request) (any, error) {
+			return flint.EditSections(r, "products", r.PathValue("id"), "identity", "cost")
+		},
+	})
+	c := laraveltest.New(t, appearanceAppOptions(t, flint.New(cfg, flint.CRUD(products), desk), "desk_"))
+	for _, sql := range []string{
+		"CREATE TABLE history_products (id INTEGER PRIMARY KEY, price INTEGER, revision INTEGER, name TEXT, secret TEXT, team TEXT)",
+		"INSERT INTO history_products VALUES (1, 10, 1, 'First', 'private', 'north'), (2, 20, 1, 'Second', 'secret', 'south')",
+	} {
+		if _, err := db.Exec(c.Context(), sql); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return c
 }
