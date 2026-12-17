@@ -92,26 +92,58 @@ function discoverPages(directory, extension, overrides) {
   return files
 }
 
-function flintRegistry(client, options) {
-  const registries = {
-    fields: registry({}, options.fields),
-    pages: registry(builtinPages(client), options.pages),
-    slots: registry(builtins(client, 'slots', slots), options.slots),
+function resolveRegistries(client, options, root) {
+  const defaults = {
+    fields: {},
+    pages: builtinPages(client),
+    slots: builtins(client, 'slots', slots),
   }
+  const discovered = options.pagesDir
+    ? discoverPages(resolve(root, options.pagesDir), client === 'react' ? '.tsx' : '.vue', options.pages ?? {})
+    : {}
+  const automatic = Object.keys(discovered)
+  const ids = new Set()
+  for (const extension of options.extensions ?? []) {
+    if (typeof extension?.id !== 'string' || !extension.id.trim() || extension.id !== extension.id.trim()) {
+      throw new Error('Flint extension requires a non-empty id without surrounding whitespace')
+    }
+    if (ids.has(extension.id)) throw new Error('Duplicate Flint extension: ' + extension.id)
+    ids.add(extension.id)
+  }
+  const registries = Object.create(null)
+  for (const [kind, builtin] of Object.entries(defaults)) {
+    // Preserve explicit app overrides, including false, for built-in and local components.
+    const local = { ...(kind === 'pages' ? discovered : {}), ...options[kind] }
+    const owners = new Map(Object.keys(builtin).map(name => [name, 'Flint']))
+    for (const name of Object.keys(local)) owners.set(name, 'application')
+    for (const extension of options.extensions ?? []) {
+      for (const [name, path] of Object.entries(extension[kind] ?? {})) {
+        const owner = kind === 'pages' && name.startsWith('Flint/') ? 'Flint' : owners.get(name)
+        if (owner) throw new Error(`Flint ${kind} "${name}" conflict: ${owner} and ${extension.id}`)
+        if (!name.trim() || name === '__proto__' || typeof path !== 'string' || !path.trim() || path.startsWith('.')) {
+          throw new Error(`Invalid ${kind} "${name}" in ${extension.id}. Use a package import or absolute path.`)
+        }
+        owners.set(name, extension.id)
+        local[name] = path
+        if (kind === 'pages') automatic.push(name)
+      }
+    }
+    registries[kind] = registry(builtin, local)
+  }
+  return { registries, automatic: automatic.sort() }
+}
+
+function flintRegistry(client, options) {
   const prefix = '\0virtual:flint-'
-  let root
-  let automatic = []
+  let root, automatic, registries
 
   return {
     name: 'flint-registry',
     configResolved(config) {
       root = config.root
-      if (options.pagesDir) {
-        const directory = resolve(root, options.pagesDir)
-        const files = discoverPages(directory, client === 'react' ? '.tsx' : '.vue', options.pages ?? {})
-        automatic = Object.keys(files).sort()
-        registries.pages = registry(Object.fromEntries(registries.pages), files)
-      }
+      const resolved = resolveRegistries(client, options, root)
+      registries = resolved.registries
+      automatic = resolved.automatic
     },
     resolveId(id) {
       const key = id.replace(/^virtual:flint-/, '')
