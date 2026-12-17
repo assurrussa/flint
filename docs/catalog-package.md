@@ -151,3 +151,5 @@ The two-tab scenario [compares the draft SKU with the server value at
 grid while the unsaved price remains in its own editor.
 
 For existing hosts, see [upgrading the extension SDK](extensions.md#upgrade-an-existing-client).
+To exercise the upgrade with a previous version of Catalog, run the
+[existing consumer check](consumer-upgrade.md).
