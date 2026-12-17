@@ -1,5 +1,5 @@
 import { Fragment, type ComponentType, type ReactNode } from 'react'
-import registry from 'virtual:flint-slots'
+import registry from 'virtual:flint-guest-slots'
 
 import { guestIcons, guestView } from '../shared/guest.ts'
 

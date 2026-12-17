@@ -1,0 +1,1 @@
+export{n as SecurityPage}from"./access-security-Ct3G9lPT.js";
