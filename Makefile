@@ -236,7 +236,7 @@ test-browser-messages:
 
 .PHONY: profile
 profile:
-	GO="$(GO)" NPM="$(NPM)" python3 scripts/profile_flint.py
+	GO="$(GO)" NPM="$(NPM)" python3 -B scripts/profile_flint.py
 
 .PHONY: test-upgrade
 test-upgrade:
