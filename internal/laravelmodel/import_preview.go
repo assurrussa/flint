@@ -196,29 +196,41 @@ func (o *ImportOptions[T]) decodeLine(line *importLine, relations map[string]map
 	line.values = make(db.Values)
 	line.keys = make(map[string]string, len(o.fields))
 	for _, key := range o.fields {
-		c := o.columns[key]
-		raw := line.Values[key]
-		if c.projection != nil {
-			raw = strings.TrimSpace(raw)
+		o.columns[key].decodeValue(line, line.Values[key], relations[key])
+	}
+}
+
+func (o *ImportOptions[T]) deriveSlugs(line *importLine) {
+	for _, plan := range o.derivedSlugs {
+		column := o.columns[plan.target.field.Key]
+		value := plan.firstSuggestion(func(source binding) string { return line.keys[source.field.Key] })
+		if value != "" || column.field.Required {
+			column.decodeValue(line, value, nil)
 		}
-		switch {
-		case strings.TrimSpace(raw) == "":
-			line.problem(key, "field_required", "This field is required.")
-		case c.maxChars > 0 && utf8.RuneCountInString(raw) > c.maxChars:
-			problem := line.problem(key, "import_max_length", fmt.Sprintf("Use at most %d characters.", c.maxChars))
-			problem.Params = map[string]int{"limit": c.maxChars}
-		case strings.ContainsRune(raw, 0):
-			line.problem(key, "invalid_value", "Provide a valid value.")
-		case c.projection != nil:
-			line.keys[key] = raw
-		case c.relation && relations[key][raw] == "":
-			line.problem(key, "unavailable_relation", "No available record matches this value.")
-		default:
-			if c.relation {
-				raw = relations[key][raw]
-			}
-			c.decodeImport(line, raw)
+	}
+}
+
+func (c *importColumn) decodeValue(line *importLine, raw string, relations map[string]string) {
+	if c.projection != nil {
+		raw = strings.TrimSpace(raw)
+	}
+	switch {
+	case strings.TrimSpace(raw) == "":
+		line.problem(c.key, "field_required", "This field is required.")
+	case c.maxChars > 0 && utf8.RuneCountInString(raw) > c.maxChars:
+		problem := line.problem(c.key, "import_max_length", fmt.Sprintf("Use at most %d characters.", c.maxChars))
+		problem.Params = map[string]int{"limit": c.maxChars}
+	case strings.ContainsRune(raw, 0):
+		line.problem(c.key, "invalid_value", "Provide a valid value.")
+	case c.projection != nil:
+		line.keys[c.key] = raw
+	case c.relation && relations[raw] == "":
+		line.problem(c.key, "unavailable_relation", "No available record matches this value.")
+	default:
+		if c.relation {
+			raw = relations[raw]
 		}
+		c.decodeImport(line, raw)
 	}
 }
 
@@ -304,23 +316,7 @@ func (s *store[T]) checkImportCandidate(ctx context.Context, l *importLine, matc
 	}
 	if op == resource.Create {
 		o.initializeMatch(&candidate, l)
-		for _, plan := range o.derivedSlugs {
-			key := plan.target.field.Key
-			value := plan.firstSuggestion(func(source binding) string { return l.keys[source.field.Key] })
-			column := o.columns[key]
-			if value == "" {
-				if column.field.Required {
-					l.problem(key, "field_required", "This field is required.")
-				}
-				continue
-			}
-			if column.maxChars > 0 && utf8.RuneCountInString(value) > column.maxChars {
-				problem := l.problem(key, "import_max_length", fmt.Sprintf("Use at most %d characters.", column.maxChars))
-				problem.Params = map[string]int{"limit": column.maxChars}
-				continue
-			}
-			column.decodeImport(l, value)
-		}
+		o.deriveSlugs(l)
 		if l.Status != "" {
 			return nil
 		}
