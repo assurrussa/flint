@@ -40,6 +40,21 @@ Both adapters also accept string literals, such as
 one namespace with inherited filters. Use `crud.ExcludeFilters[models.Product]`
 to remove an inherited key before replacing it.
 
+## Bind a mandatory model scope
+
+For a resource that always shows the showcase selection, set the mandatory
+scope in its registration. A user cannot remove it by changing the URL.
+
+```go
+options.Scope = crud.ModelScope(models.Showcase)
+```
+
+The adapter uses the registered connection and groups the model predicate
+once. A missing function fails registration. A returned nil builder matches
+no records. Keep a context-aware `Scope` when visibility depends on the
+current actor or tenant. An independent `Authorize` policy is still required.
+See the [orders registration](../examples/starter/bootstrap/orders.go).
+
 ## How the filters apply
 
 With `filter.city_id=7&filter.showcase=true`, Flint selects visible products
