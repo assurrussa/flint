@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
+import { setImmediate } from 'node:timers/promises'
 
 import type { FormProps, SectionState, Values } from '../src/shared/contracts.ts'
 import { createEditor, editorHasChanges, editorMessage } from '../src/shared/editor.ts'
@@ -135,6 +136,45 @@ test('adopting a conflicting sibling discards its pending live error', async t =
   assert.equal(requests.length, 2)
   assert.equal(requests[0].signal?.aborted, true)
 })
+
+for (const late of [false, true]) {
+  test(`accepting a server section replaces ${late ? 'pending' : 'visible'} slug suggestions without rewriting the slug`, async t => {
+    t.mock.timers.enable({ apis: ['setTimeout'] })
+    const previous = Promise.withResolvers<Response>()
+    const preview = (city: string) => Response.json({ slugSuggestions: { slug: { city } } })
+    const { requests } = mock(t, conflict(baseline('2', 'Berlin')), previous.promise, preview('berlin'))
+    const props = form()
+    props.resource.fields.push({ ...props.resource.fields[0], key: 'slug', slug: { sources: ['city'] } })
+    props.reactive = { url: path + '/preview', dependencies: ['city'], initial: {} }
+    const editor = createEditor(props, () => {})
+    const suggestion = () => editor.getState().draft?.slugSuggestions?.slug.city
+
+    editor.set('slug', 'my-address')
+    editor.set('city', 'Rome')
+    await editor.saveSection('shipping')
+    t.mock.timers.tick(1)
+    assert.deepEqual(requests[1].body, { revision: '2', values: { city: 'Rome' } })
+    if (!late) {
+      previous.resolve(preview('rome'))
+      await setImmediate()
+      assert.equal(suggestion(), 'rome')
+    }
+
+    editor.resolveSection('shipping', false)
+    assert.equal(suggestion(), undefined)
+    assert.equal(editor.getState().values.city, 'Berlin')
+    t.mock.timers.tick(1)
+    await setImmediate()
+    assert.deepEqual(requests[2].body, { revision: '2', values: { city: 'Berlin' } })
+    if (late) {
+      assert.equal(requests[1].signal?.aborted, true)
+      previous.resolve(preview('rome'))
+      await setImmediate()
+    }
+    assert.equal(suggestion(), 'berlin')
+    assert.deepEqual(editor.getState().changed, { slug: 'my-address' })
+  })
+}
 
 test('a partial save preserves adjacent errors, selected files and drafts, then releases the navigation guard', async t => {
   const { window, requests } = mock(t,

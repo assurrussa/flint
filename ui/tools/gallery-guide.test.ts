@@ -50,7 +50,7 @@ test('the guide covers only public components and keeps optional commands separa
     assert.match(code, /selectedIds\.length/)
   }
   const go = guide.map(item => item.go).join('\n')
-  for (const name of ['fields.Tree(', 'fields.Gallery(', 'fields.FileFromProfile(', 'flint.EditSections(',
+  for (const name of ['fields.Slug(', 'fields.SlugFrom(', 'fields.Tree(', 'fields.Gallery(', 'fields.FileFromProfile(', 'flint.EditSections(',
     'flint.DescribeBatchEdit(', 'flint.DescribeAction(', 'resource.Drawer', 'resource.Modal']) {
     assert.ok(go.includes(name), name)
   }

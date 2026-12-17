@@ -2,6 +2,8 @@ import { useRef, useState } from 'react'
 import type { GridLayout, GridSort } from '../datagrid/contract.ts'
 import { DataGrid } from '../datagrid/react/DataGrid.tsx'
 import type { ShellProps } from '../shared/contracts.ts'
+import { gallerySlugControl, type GallerySlug } from '../shared/gallery.ts'
+import { EditorField } from './EditorField.tsx'
 import { confirmGalleryReset, galleryDraft, galleryGrid, galleryLayout, galleryNotification, saveGalleryLayout } from '../shared/gallery.ts'
 import '../shared/gallery.css'
 import '../shared/list.css'
@@ -16,8 +18,10 @@ import { Shell } from './Shell.tsx'
 import { HtmlEditor } from './HtmlEditor.tsx'
 import { RichTextField } from './RichTextField.tsx'
 
-export function GalleryPage(props: ShellProps & { galleryCommand?: GalleryRoutes, galleryGridKey?: string }) {
-  const { t } = useLocale()
+export function GalleryPage(props: ShellProps & { galleryCommand?: GalleryRoutes, galleryGridKey?: string, gallerySlug?: GallerySlug }) {
+  const { t, language } = useLocale()
+  const sample = props.gallerySlug
+  const [slug, setSlug] = useState(sample?.choices.title ?? '')
   const examples = galleryGuide(!!props.galleryCommand)
   const [tone, setTone] = useState('info')
   const [badge, setBadge] = useState(true)
@@ -49,6 +53,7 @@ export function GalleryPage(props: ShellProps & { galleryCommand?: GalleryRoutes
     if (!await confirmGalleryReset(t, trigger)) return
     resetSections(value => value + 1)
     setDraft(galleryDraft(t))
+    setSlug(sample?.choices.title ?? '')
     setQuantity(24)
     setSort(undefined)
     setCurrent({ ...table, layout: {}, narrowMode: 'table', dirty: true })
@@ -86,6 +91,12 @@ export function GalleryPage(props: ShellProps & { galleryCommand?: GalleryRoutes
             {validate && !draft.sku.trim() && <p className="flint-field-error" id="gallery-error">{t('This field is required.')}</p>}
           </div>
         </div>
+        {sample && <>
+          <p className="flint-field-hint">{t('Sample sources')} · Desk Lamp · 1248 · LMP-84</p>
+          <EditorField prefix="gallery-" field={sample.field} value={slug} disabled={false}
+            slug={gallerySlugControl(sample, slug, language)} onChange={value => setSlug(String(value ?? ''))}
+            previewAside={false} readOnlyFile={false} onFile={() => {}} onRetry={() => {}} onAdopt={() => {}} toggleRemoval={() => {}} />
+        </>}
       </section>
       <section className="flint-gallery-table flint-list flint-panel flint-section" aria-labelledby="gallery-table">
         <h2 id="gallery-table">{t('Data table')}</h2>

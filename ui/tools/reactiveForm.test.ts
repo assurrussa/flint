@@ -491,3 +491,93 @@ test('a fast parent change keeps the off-page selection label without offering i
   assert.deepEqual(control.choices, [{ value: '55', label: 'Rob', disabled: true }])
   assert.deepEqual(pickerOptions(initialChoicePicker(), control.choices!), [])
 })
+
+function slugForm(mode: 'create' | 'edit' = 'create'): FormProps {
+  const fields: Field[] = ['name', 'uid', 'code', 'slug'].map(key => ({ ...field(key), kind: 'text' }))
+  fields[0].labels = { ru: 'Название' }
+  fields[3].slug = { sources: ['name', 'uid', 'code'], prefix: '/shop/' }
+  return {
+    resource: { key: 'items', title: 'Items', url: '/items', fields, canCreate: true },
+    submitUrl: '/items', mode,
+    ...(mode === 'edit' && { record: { id: '3', revision: '1', values: { name: 'Lamp', slug: 'existing' } } }),
+    reactive: {
+      url: '/items/preview', dependencies: ['name', 'uid', 'code'],
+      initial: { slugSuggestions: { slug: { name: '', uid: 'uid-007', code: 'xyz' } } },
+    },
+  }
+}
+
+test('new slugs follow ordered server suggestions, discard stale previews and honor manual edits', async t => {
+  const first = Promise.withResolvers<Response>()
+  const { calls, tick } = network(t, (_, data) => data.values.name === 'first'
+    ? first.promise : Response.json({ slugSuggestions: { slug: { name: 'server-spelling', code: 'code-0007' } } }))
+  const props = slugForm()
+  const editor = createEditor(props, () => {})
+  const slug = () => controlProps(props, editor.getState(), editor, props.resource.fields[3], 'ru').slug!
+  assert.equal(editor.getState().values.slug, 'uid-007')
+  assert.equal(slug().preview, '/shop/uid-007')
+  assert.equal(slug().choices[0].label, 'Создать из «Название»')
+  editor.set('name', 'first')
+  assert.equal(editor.getState().values.slug, undefined)
+  assert.ok(slug().choices.every(item => !item.value))
+  await tick()
+  assert.deepEqual(calls[0], { values: { name: 'first' } })
+  editor.set('name', 'second')
+  await tick()
+  first.resolve(Response.json({ slugSuggestions: { slug: { name: 'stale' } } }))
+  await setImmediate()
+  assert.equal(editor.getState().values.slug, 'server-spelling')
+  editor.set('slug', slug().choices[2].value)
+  assert.equal(editor.getState().values.slug, 'code-0007')
+  editor.set('name', 'third')
+  editor.set('slug', 'mine')
+  await tick()
+  assert.equal(slug().preview, '/shop/mine')
+})
+
+test('existing and preset slugs survive a rename, regeneration is explicit and errors preserve the draft', async t => {
+  const { tick } = network(t, (_, data) => data.values.name === 'error'
+    ? Response.json({ errors: { name: 'Invalid' } }, { status: 422 })
+    : Response.json({ slugSuggestions: { slug: { name: 'renamed' } } }))
+  const props = slugForm('edit')
+  const editor = createEditor(props, () => {})
+  editor.set('name', 'next')
+  await tick()
+  assert.equal(editor.getState().values.slug, 'existing')
+  assert.deepEqual(editor.getState().changed, { name: 'next' })
+  const slug = () => controlProps(props, editor.getState(), editor, props.resource.fields[3], 'en').slug!
+  editor.set('slug', slug().choices[0].value)
+  assert.deepEqual(editor.getState().changed, { name: 'next', slug: 'renamed' })
+  editor.set('name', 'error')
+  await tick()
+  assert.equal(slug().preview, '/shop/renamed')
+  assert.ok(slug().choices.every(item => !item.value))
+
+  const preset = createEditor({ ...slugForm(), initialValues: { slug: 'preset' } }, () => {})
+  preset.set('name', 'another')
+  await tick()
+  assert.equal(preset.getState().values.slug, 'preset')
+})
+
+test('slug writes send the visible suggestion without the prefix and keep manual text on rejection', async t => {
+  const props = slugForm()
+  const { calls, tick } = network(t, (url, data) => {
+    if (url.endsWith('/preview')) return Response.json({ slugSuggestions: { slug: { name: 'new-name' } } })
+    return Response.json({
+      code: 'check_fields', errors: { slug: 'Invalid' },
+      errorCodes: { slug: data.values.slug === 'uid-007' ? 'duplicate_value' : 'invalid_slug' },
+    }, { status: 422 })
+  })
+  const editor = createEditor(props, () => {})
+  const control = () => controlProps(props, editor.getState(), editor, props.resource.fields[3], 'ru')
+  await editor.submit('save')
+  assert.deepEqual(calls[0].values, { slug: 'uid-007' })
+  assert.equal(control().error, 'Этот адрес уже используется.')
+  editor.set('name', 'Next')
+  await tick()
+  assert.ok(!control().error)
+  editor.set('slug', 'My slug')
+  await editor.submit('save')
+  assert.equal(control().error, 'Используйте строчные буквы, цифры и одиночные дефисы.')
+  assert.equal(editor.getState().values.slug, 'My slug')
+})
