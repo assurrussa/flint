@@ -29,6 +29,8 @@ type Manifest struct {
 	Components          []string        `json:"components"`
 	Pages               []string        `json:"pages"`
 	Slots               []string        `json:"slots"`
+	// Older contract-9 builds predate the per-file inventory.
+	AssetHashes map[string]string `json:"assetHashes,omitempty"`
 }
 
 type Bundle struct {
@@ -55,7 +57,7 @@ func Load(client panelweb.Client, files, browserFiles fs.FS) (Bundle, error) {
 		return Bundle{}, err
 	}
 
-	fingerprint, err := fingerprintAssets(files)
+	fingerprint, err := fingerprintAssets(files, manifest.AssetHashes)
 	if err != nil {
 		return Bundle{}, fmt.Errorf("flint: fingerprint client assets: %w", err)
 	}
@@ -85,6 +87,9 @@ func InspectManifest(files fs.FS, client panelweb.Client) (Manifest, error) {
 	}
 
 	for _, name := range []string{"app.js", "style.css"} {
+		if manifest.AssetHashes != nil && manifest.AssetHashes[name] == "" {
+			return Manifest{}, fmt.Errorf("flint: missing %s hash in the client manifest", name)
+		}
 		info, err := fs.Stat(files, name)
 		if err != nil {
 			return Manifest{}, fmt.Errorf("flint: missing client asset %s: %w", name, err)
@@ -154,7 +159,10 @@ func missingRegistration(owner, kind, id, registry string) error {
 		owner, kind, id, registry)
 }
 
-func fingerprintAssets(files fs.FS) (string, error) {
+// Check the inventory during the existing version pass. Walk the actual
+// filesystem, without opening any paths supplied by the manifest.
+func fingerprintAssets(files fs.FS, expected map[string]string) (string, error) {
+	pending := maps.Clone(expected)
 	digest := sha256.New()
 	err := fs.WalkDir(files, ".", func(path string, entry fs.DirEntry, err error) error {
 		if err != nil || entry.IsDir() {
@@ -176,12 +184,25 @@ func fingerprintAssets(files fs.FS) (string, error) {
 			return err
 		}
 
-		_, err = fmt.Fprintf(digest, "%s\x00%s", path, hex.EncodeToString(content.Sum(nil)))
+		hash := hex.EncodeToString(content.Sum(nil))
+		if want, ok := pending[path]; ok {
+			if hash != want {
+				return fmt.Errorf("client asset %q differs from its manifest SHA-256. Rebuild and deploy the entire client", path)
+			}
+			delete(pending, path)
+		}
+		_, err = fmt.Fprintf(digest, "%s\x00%s", path, hash)
 
 		return err
 	})
-
-	return hex.EncodeToString(digest.Sum(nil)), err
+	if err != nil {
+		return "", err
+	}
+	if len(pending) > 0 {
+		missing := slices.Sorted(maps.Keys(pending))
+		return "", fmt.Errorf("missing client asset %q. Rebuild and deploy the entire client", missing[0])
+	}
+	return hex.EncodeToString(digest.Sum(nil)), nil
 }
 
 func (b Bundle) CheckComponents(definition resource.Descriptor) error {
