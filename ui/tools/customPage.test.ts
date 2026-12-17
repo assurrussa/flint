@@ -40,6 +40,13 @@ for (const client of ['react', 'vue'] as const) {
       slots: { 'catalog.banner': '@example/catalog/banner' },
     }
     const options = { pagesDir: './pages', extensions: [catalog], slots: { 'flint.search': false } } as const
+    const config = await flintBuild(client, options)
+    const groups = config.build.rolldownOptions.output.codeSplitting.groups
+    const vendor = groups.find(group => group.name === 'vendor').test
+    assert.equal(vendor('/app/node_modules/react/index.js'), true)
+    assert.equal(vendor('/app/node_modules/@example/catalog/Desk.tsx'), false)
+    assert.equal(vendor('/app/node_modules/.pnpm/x/node_modules/@example/catalog/Code.vue'), false)
+    assert.equal(vendor('/app/node_modules/@example/catalog-tools/a.js'), true)
     const result = await registry(client, root, options)
     assert.deepEqual(result.components, ['catalog.code'])
     assert.ok(result.slots.includes('catalog.banner'))

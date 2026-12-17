@@ -8,11 +8,13 @@ export default function CatalogDesk({ page, data }: PageProps<Desk<SectionForm>>
   const { sections } = data
   return <>
     <PageHeader title={page.title} />
-    <Panel><DataGrid label="Catalog" columns={columns} rows={rows} emptyLabel="No products" /></Panel>
-    {sections && <>
-      <SectionEditor section={sections.general} saveLabel="Save details"
-        onSaved={saved => setRows(current => updateRows(current, sections.general.targetKey, saved.values))} />
-      <SectionEditor section={sections.pricing} saveLabel="Save price" />
-    </>}
+    <div className="catalog-desk">
+      <Panel><DataGrid label="Catalog" columns={columns} rows={rows} emptyLabel="No products" /></Panel>
+      {sections && <>
+        <SectionEditor section={sections.general} saveLabel="Save details"
+          onSaved={saved => setRows(current => updateRows(current, sections.general.targetKey, saved.values))} />
+        <SectionEditor section={sections.pricing} saveLabel="Save price" />
+      </>}
+    </div>
   </>
 }

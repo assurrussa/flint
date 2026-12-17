@@ -11,10 +11,12 @@ const sections = props.data.sections
 
 <template>
   <PageHeader :title="page.title" />
-  <Panel><DataGrid label="Catalog" :columns="columns" :rows="rows" empty-label="No products" /></Panel>
-  <template v-if="sections">
-    <SectionEditor :section="sections.general" save-label="Save details"
-      @saved="saved => rows = updateRows(rows, sections!.general.targetKey, saved.values)" />
-    <SectionEditor :section="sections.pricing" save-label="Save price" />
-  </template>
+  <div class="catalog-desk">
+    <Panel><DataGrid label="Catalog" :columns="columns" :rows="rows" empty-label="No products" /></Panel>
+    <template v-if="sections">
+      <SectionEditor :section="sections.general" save-label="Save details"
+        @saved="saved => rows = updateRows(rows, sections!.general.targetKey, saved.values)" />
+      <SectionEditor :section="sections.pricing" save-label="Save price" />
+    </template>
+  </div>
 </template>

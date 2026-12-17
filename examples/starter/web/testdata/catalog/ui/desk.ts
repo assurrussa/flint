@@ -1,3 +1,5 @@
+import './desk.css'
+
 export const columns = [
   { key: 'sku', label: 'SKU' },
   { key: 'title', label: 'Title' },
