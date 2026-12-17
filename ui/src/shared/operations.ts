@@ -1,4 +1,4 @@
-import { notify, readNotification } from './feedback.ts'
+import { dismissOperationNotice, notify, readNotification } from './feedback.ts'
 import type { Localized } from './contracts.ts'
 import { currentLocale, localized, translate, type Language } from './locale.ts'
 import { monitorTime } from './monitor.ts'
@@ -104,7 +104,7 @@ export function queueCommand() {
       }
     }
     previous = undefined
-    notify({ type: 'info', message: translate(language, 'Queued. Follow progress in My operations.') })
+    notify({ type: 'info', operationId: data.id, message: translate(language, 'Queued. Follow progress in My operations.') })
     for (const refresh of queued) refresh()
   }
 }
@@ -129,7 +129,14 @@ export function createOperations(center: OperationCenter, initial?: OperationPag
   let lastDue = -Infinity
   let rechecks = 0
 
+  function reconcile(page: OperationPage) {
+    for (const item of page.items) {
+      if (initial || (item.status !== 'queued' && item.status !== 'running')) dismissOperationNotice(item.id)
+    }
+  }
+
   function update(next: State) {
+    reconcile(next.page)
     state = next
     for (const listener of listeners) listener()
   }
@@ -241,6 +248,7 @@ export function createOperations(center: OperationCenter, initial?: OperationPag
     },
     start() {
       running = true
+      reconcile(state.page)
       queued.add(first)
       document.addEventListener('visibilitychange', refresh)
       schedule()

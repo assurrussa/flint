@@ -3,7 +3,7 @@ import { Link } from '@inertiajs/vue3'
 import { computed } from 'vue'
 
 import { focusInbox, type InboxController, type InboxView } from '../shared/inbox.ts'
-import { monitorTime } from '../shared/monitor.ts'
+import { compactTime, monitorTime } from '../shared/monitor.ts'
 import Icon from './Icon.vue'
 import { useInbox } from './inbox.ts'
 import { useLocale } from './locale.ts'
@@ -37,7 +37,8 @@ const busy = computed(() => !!feed.value.loading || state.value.saving)
         <div class="flint-inbox-content">
           <h2><Link v-if="item.url" :href="item.url">{{ item.title }}</Link><template v-else>{{ item.title }}</template></h2>
           <p>{{ item.message }}</p>
-          <time :datetime="item.createdAt">{{ monitorTime(item.createdAt, true, locale.language) }}</time>
+          <time :datetime="item.createdAt" :title="monitorTime(item.createdAt, true, locale.language)"
+            :aria-label="monitorTime(item.createdAt, true, locale.language)">{{ compactTime(item.createdAt, locale.language) }}</time>
         </div>
         <button v-if="!item.readAt" class="flint-inbox-action" type="button" :disabled="busy" :aria-description="item.title"
                 @click="controller.mark(view, item)"><Icon name="check" />{{ t('Mark as read') }}</button>
