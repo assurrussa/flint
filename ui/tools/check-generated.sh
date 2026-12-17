@@ -36,12 +36,22 @@ for client in react vue; do
   package="$stage/consumer/node_modules/@assurrussa/flint-$client"
   mkdir -p "$package"
   tar -xzf "$stage/sdk/flint-$client.tgz" -C "$package" --strip-components=1
+  cat > "$stage/consumer/$client-public.ts" <<TS
+import type {
+  FormGroup, FormLayout, When, GridView, ProfilePageProps, FieldChoice,
+} from '@assurrussa/flint-$client'
+import type * as Published from '@assurrussa/flint-$client'
+import type * as Source from '../src/$client/index'
+type AssertNever<T extends never> = T
+type Missing = AssertNever<Exclude<keyof typeof Source, keyof typeof Published>>
+type Extra = AssertNever<Exclude<keyof typeof Published, keyof typeof Source>>
+TS
 done
 cp "$ui/tsconfig.json" "$stage/tsconfig.json"
 cat > "$stage/consumer/tsconfig.json" <<'JSON'
 {
   "extends": "../tsconfig.json",
-  "include": ["*.tsx", "*.vue", "pages", "../src/shared/virtual.d.ts"]
+  "include": ["*-public.ts", "*.tsx", "*.vue", "pages", "../src/shared/virtual.d.ts"]
 }
 JSON
 "$ui/node_modules/.bin/vue-tsc" --project "$stage/consumer" --noEmit
