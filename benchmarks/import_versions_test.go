@@ -1,0 +1,166 @@
+package benchmarks_test
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	audit "github.com/assurrussa/laravel-go-audit"
+	excel "github.com/assurrussa/laravel-go-excel"
+	laravel "go.laravel.com"
+	"go.laravel.com/crypt"
+	"go.laravel.com/db"
+	"go.laravel.com/db/mysql"
+	"go.laravel.com/db/postgres"
+	"go.laravel.com/db/sqlite"
+	"go.laravel.com/laraveltest"
+	"go.laravel.com/model"
+	"go.laravel.com/schema"
+
+	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/resource"
+	"github.com/assurrussa/flint/resource/fields"
+)
+
+type importItem struct {
+	ID, Price, Revision int64
+	Name                string
+}
+
+func (importItem) TableName() string { return "benchmark_products" }
+
+func importResource(conn *db.DB, key string, batching bool) flint.Registration {
+	history := flint.History[importItem]().Fields("name", "price").TrackActions()
+	if batching {
+		history.BatchVersions()
+	}
+	return flint.Model(flint.Resource[importItem]{
+		Key: key, Title: "Products", Concurrency: flint.Concurrency{RevisionColumn: "revision"},
+		Fields: []flint.Field{
+			fields.Text("name", "Name", fields.Editable(), fields.Required()),
+			fields.Integer("price", "Price", fields.Editable()),
+		},
+	}, flint.ModelOptions[importItem]{
+		Connection: conn,
+		Scope: func(_ context.Context, q *model.Builder[importItem]) *model.Builder[importItem] {
+			return q.On(conn.Writer())
+		},
+		Authorize: func(context.Context, resource.Operation, *importItem) error { return nil },
+		History:   history,
+		Import: flint.Import[importItem]().Fields("name", "price").MatchBy("name").Unique("name").
+			AllowUpdate().AllowApply().Authorize(func(context.Context) error { return nil }),
+	})
+}
+
+// Use empty disposable databases. This creates real tables and leaves them for
+// inspection. The application database stays separate from the catalogue.
+func measuredCatalog(t *testing.T, driver db.Driver, dsn string) (context.Context, *flint.Panel) {
+	t.Helper()
+	if dsn == "" {
+		dsn = "sqlite:" + filepath.Join(t.TempDir(), "catalog.sqlite")
+	}
+	conn, err := db.Open(db.Config{URL: dsn}, driver)
+	if err != nil {
+		t.Fatal("cannot open disposable catalogue")
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+	journal := audit.New(audit.Config{})
+	panel := flint.New(flint.Config{Journal: journal, Authorize: func(context.Context, flint.Principal) error { return nil }},
+		flint.Dashboard(), flint.CRUD(importResource(conn, "regular", false), importResource(conn, "batched", true)))
+	client := laraveltest.New(t, laravel.Options{
+		Drivers: []db.Driver{sqlite.Driver}, Packages: []laravel.Package{panel},
+		Migrations: journal.Migrations(),
+	}, laraveltest.Env(map[string]string{
+		"APP_KEY": crypt.GenerateKey(crypt.AES256CBC), "DATABASE_URL": "sqlite:" + filepath.Join(t.TempDir(), "panel.sqlite"),
+	}))
+	client.Command("migrate --force").AssertSuccessful()
+	ctx := flint.WithPrincipal(client.Context(), flint.Principal{Namespace: "staff", Subject: "operator"})
+	writer := conn.Context(ctx)
+	if err := schema.Create(writer, "benchmark_products", func(b *schema.Blueprint) {
+		b.ID()
+		b.String("name").Unique()
+		b.BigInteger("revision")
+		b.BigInteger("price")
+	}); err != nil {
+		t.Fatal(err)
+	}
+	migrator := db.Migrator{DB: conn, Migrations: append(journal.Migrations(), flint.ImportMigrations("")...)}
+	if _, err = migrator.Migrate(writer); err != nil {
+		t.Fatal(err)
+	}
+	rows := make([]db.Values, 1000)
+	for i := range rows {
+		rows[i] = db.Values{"name": "item" + strconv.Itoa(i), "price": 0, "revision": 1}
+	}
+	for chunk := range slices.Chunk(rows, 100) {
+		if err = db.Table("benchmark_products").Insert(writer, chunk...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return ctx, panel
+}
+
+func measureImport(t *testing.T, ctx context.Context, panel *flint.Panel, key string, price int) time.Duration {
+	t.Helper()
+	var file strings.Builder
+	_, _ = file.WriteString("name,price\n")
+	for i := range 1000 {
+		fmt.Fprintf(&file, "item%d,%d\n", i, price)
+	}
+	req := flint.ImportRequest{Format: excel.CSV, Reader: strings.NewReader(file.String()), Size: int64(file.Len())}
+	start := time.Now()
+	preview, err := panel.PreviewImport(ctx, key, req)
+	if err != nil || preview.Confirmation == "" {
+		t.Fatalf("preview %d errors: %v", preview.ErrorCount, err)
+	}
+	req.Mapping = preview.Mapping
+	report, err := panel.ApplyImport(ctx, key, flint.ImportApplyRequest{Request: req, Confirmation: preview.Confirmation})
+	elapsed := time.Since(start)
+	if err != nil || report.Updated != 1000 {
+		t.Fatalf("updated %d: %v", report.Updated, err)
+	}
+	return elapsed
+}
+
+// TestImportVersionTimings alternates the order after one warmup per method.
+// Include preview, validation, mutation, history, receipt and commit. Exclude
+// unrelated queue wait, web requests and browser time.
+func TestImportVersionTimings(t *testing.T) {
+	if os.Getenv("FLINT_MEASURE_IMPORT") != "1" {
+		t.Skip("set FLINT_MEASURE_IMPORT=1 for the optional timing study")
+	}
+	for _, backend := range []struct {
+		name   string
+		driver db.Driver
+	}{{"SQLITE", sqlite.Driver}, {"POSTGRES", postgres.Driver}, {"MYSQL", mysql.Driver}} {
+		t.Run(backend.name, func(t *testing.T) {
+			dsn := os.Getenv("FLINT_BENCH_IMPORT_" + backend.name + "_URL")
+			if backend.driver != sqlite.Driver && dsn == "" {
+				t.Skip("supply an empty benchmark catalogue")
+			}
+			ctx, panel := measuredCatalog(t, backend.driver, dsn)
+			keys := []string{"regular", "batched"}
+			samples := make(map[string][]time.Duration)
+			for run := range 8 {
+				for index, key := range keys {
+					d := measureImport(t, ctx, panel, key, 2*run+index+1)
+					if run > 0 {
+						samples[key] = append(samples[key], d)
+					}
+				}
+				slices.Reverse(keys)
+			}
+			for _, key := range keys {
+				durations := samples[key]
+				slices.Sort(durations)
+				t.Logf("%s median %v, max %v, sorted samples %v", key, durations[3], durations[6], durations)
+			}
+		})
+	}
+}

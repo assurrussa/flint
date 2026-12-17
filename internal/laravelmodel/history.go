@@ -26,6 +26,7 @@ type HistoryOptions[T any] struct {
 	archived                               func(context.Context, T, string, string) error
 	fields, mask, groups                   []string
 	actions, restore, transactional, views bool
+	batchVersions                          bool
 	view, restorePolicy                    func(context.Context, T) error
 	scope                                  func(context.Context, T) (string, error)
 	external                               HistorySource
@@ -71,6 +72,15 @@ func (h *HistoryOptions[T]) TransactionalWriters() *HistoryOptions[T] {
 // TrackActions includes the registered action key, never its submitted form.
 func (h *HistoryOptions[T]) TrackActions() *HistoryOptions[T] {
 	h.actions = true
+	return h
+}
+
+// BatchVersions buffers projected entries during import, batch edit and
+// fixed-value bulk updates. All entries are persisted in the same transaction
+// as the mutations. Leave this disabled when hooks or policies need to read
+// previous rows' history before the operation has finished.
+func (h *HistoryOptions[T]) BatchVersions() *HistoryOptions[T] {
+	h.batchVersions = true
 	return h
 }
 
@@ -146,6 +156,9 @@ func (s *store[T]) bindHistory() error {
 	}
 	if h.external != nil && (h.include != nil || h.connectionName != "") {
 		return errors.New("external history does not support When or ConnectionName")
+	}
+	if h.external != nil && h.batchVersions {
+		return errors.New("external history does not support BatchVersions")
 	}
 	if err := validateExternalHistory(h); err != nil {
 		return err
