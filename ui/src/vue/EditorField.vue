@@ -4,6 +4,7 @@ import type { Component } from 'vue'
 import registeredFields from 'virtual:flint-fields'
 
 import { choiceValue, emptyRelationValue } from '../shared/choiceSearch.ts'
+import { customFieldValue } from '../shared/customField.ts'
 import type { ChoiceSource } from '../shared/choiceSearch.ts'
 import type { TreeSource } from '../shared/treePicker.ts'
 import type { EditorValue, Field, FieldChoice, GalleryState, PendingUpload, RichTextImageOption, RichTextUpload } from '../shared/contracts.ts'
@@ -68,7 +69,7 @@ const multiValue = computed({
   set: (values: string[]) => emit('update:modelValue', values),
 })
 const scalarValue = computed(() => Array.isArray(props.modelValue) && props.field.kind !== 'json' ? null : props.modelValue ?? null)
-const customValue = computed(() => scalarValue.value)
+const customValue = computed(() => customFieldValue(props.field.kind, props.modelValue))
 const staticSelect = computed(() => props.field.kind === 'select')
 const canClearSelection = computed(() => staticSelect.value && !props.field.required && (props.field.nullable || props.allowEmptySelection))
 const emptyValue = computed(() => options.value && !staticSelect.value ? emptyRelationValue(options.value) : '')
@@ -113,7 +114,7 @@ function update(event: Event) {
                        :processing-required="processingRequired" :retry-processing="retryProcessing"
                        @select="(file, processing) => emit('file', file, processing)" @retry="emit('retry')"
                        @toggle-removal="emit('toggle-removal')" />
-    <component v-else-if="custom" :is="custom" :id="id" :field="field" :disabled="disabled"
+    <component v-else-if="custom" :is="custom" :id="id" :field="field" :choices="choices" :disabled="disabled"
                :invalid="!!error" :error-id="errorID" :model-value="customValue"
                @update:model-value="emit('update:modelValue', $event)" />
     <HtmlEditor v-else-if="field.kind === 'html'" :id="id" :label="localized(locale.language, field.label, field.labels)"
