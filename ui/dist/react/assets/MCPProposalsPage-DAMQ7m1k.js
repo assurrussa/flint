@@ -1,0 +1,1 @@
+export{t as MCPProposalsPage}from"./mcp-9Cehto-S.js";

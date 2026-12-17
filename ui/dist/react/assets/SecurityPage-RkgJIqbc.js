@@ -1,1 +1,0 @@
-export{n as SecurityPage}from"./access-security-CDG4AC2q.js";

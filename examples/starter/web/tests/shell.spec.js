@@ -235,6 +235,28 @@ test('header disclosures support keyboard dismissal and outside clicks', async (
   await expect(page).toHaveURL(new RegExp(profileURL + '$'));
 });
 
+test('narrow shell groups preferences and keeps header controls separate', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 680 });
+  await signIn(page);
+  await page.goto('/admin');
+  const tools = page.locator('.flint-utilities > summary');
+  await tools.press('Enter');
+  await expect(page.locator('.flint-locale summary')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(tools).toBeFocused();
+  await expect(page.locator('.flint-locale summary')).toBeHidden();
+  const clear = await page.locator('.flint-topbar :is(a, button, summary):visible').evaluateAll(items => {
+    const rects = items.map(el => el.getBoundingClientRect()).sort((a, b) => a.left - b.left);
+    return rects.every((r, i) => r.left >= 0 && r.right <= innerWidth && (!i || rects[i - 1].right <= r.left + 1));
+  });
+  expect(clear).toBe(true);
+  await page.setViewportSize({ width: 900, height: 800 });
+  await expect(page.locator('.flint-layout')).toHaveAttribute('data-sidebar', 'compact');
+  await page.locator('.flint-sidebar-trigger').click();
+  await page.reload();
+  await expect(page.locator('.flint-layout')).toHaveAttribute('data-sidebar', 'open');
+});
+
 test('mobile drawer closes by keyboard and navigation', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await signIn(page);
