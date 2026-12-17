@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import {
   BatchEditor,
+  Checkbox,
   PageHeader,
   Panel,
   panelRequest,
@@ -31,18 +32,12 @@ export default function PriceDesk({ title, data }: { title: string; data: PriceD
       <Panel>
         <div className="flint-actions" style={{ marginBottom: '0.75rem' }}>
           {desk.rows.map(row => (
-            <label key={row.id} style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
-              <input
-                type="checkbox"
-                checked={selectedIds.includes(row.id)}
-                onChange={event => {
-                  setSelectedIds(prev => event.target.checked
-                    ? [...prev, row.id]
-                    : prev.filter(id => id !== row.id))
-                }}
-              />
+            <Checkbox key={row.id} checked={selectedIds.includes(row.id)} onChange={event => {
+              const checked = event.target.checked
+              setSelectedIds(prev => checked ? [...prev, row.id] : prev.filter(id => id !== row.id))
+            }}>
               {row.label ?? `#${row.id}`}
-            </label>
+            </Checkbox>
           ))}
         </div>
         <BatchEditor

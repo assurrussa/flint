@@ -1,45 +1,68 @@
 .report-dashboard {
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(14rem, 1fr);
-  gap: 1.25rem;
+  gap: 1rem;
 }
 .report-dashboard .flint-heading { grid-column: 1 / -1; margin: 0; }
-.report-dashboard h2, .review-detail h2 { font-size: 1.125rem; margin: 0 0 1rem; }
-.report-dashboard p { margin: .5rem 0 0; color: var(--flint-page-muted); }
-.report-dashboard select {
-  border: 1px solid var(--flint-input-border);
-  border-radius: .5rem;
-  background: var(--flint-input-background);
-  color: var(--flint-ink);
-  font: inherit;
-  padding: .55rem;
-}
-.report-total { display: block; font-size: 2.4rem; line-height: 1; }
+.report-controls { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: .5rem; }
+.report-dashboard .flint-panel { min-inline-size: 0; }
+.report-dashboard .flint-alert { margin-block-start: .75rem; }
+.report-total { display: block; font-size: 2rem; line-height: 1; font-variant-numeric: tabular-nums; }
+.report-day { display: block; margin-block: .5rem; color: var(--flint-muted); }
 .report-chart {
-  display: flex;
-  height: 11rem;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(44px, 1fr);
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  background: repeating-linear-gradient(0deg, var(--flint-border) 0 1px, transparent 1px 25%) top / 100% 10rem no-repeat;
+}
+.report-chart label {
+  display: grid;
+  grid-template-rows: 10rem 2rem;
   align-items: end;
-  margin-top: 2rem;
-  gap: clamp(.15rem, 1vw, .85rem);
-  background: repeating-linear-gradient(0deg, var(--flint-border) 0 1px, transparent 1px 25%);
+  position: relative;
+}
+.report-chart input {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
 }
 .report-chart span {
-  background: var(--flint-accent);
-  flex: 1;
+  background: color-mix(in srgb, var(--flint-accent) 55%, var(--flint-surface));
+  margin-inline: 12%;
   border-radius: .35rem .35rem 0 0;
 }
-.report-axis, .report-sources li { display: flex; justify-content: space-between; gap: .5rem; }
-.report-axis { color: var(--flint-muted); font-size: .875rem; margin-top: .5rem; }
+.report-chart small { text-align: center; align-self: center; color: var(--flint-muted); }
+.report-chart :is(input:checked, input:hover) + span { background: var(--flint-accent); }
+.report-chart input:checked ~ small { color: var(--flint-ink); text-decoration: underline; font-weight: 600; }
+.report-chart label:has(input:focus-visible) { outline: 2px solid var(--flint-focus); outline-offset: -2px; }
+@media (forced-colors: active) {
+  .report-chart span { background: CanvasText; forced-color-adjust: none; }
+  .report-chart :is(input:checked, input:hover) + span { background: Highlight; }
+}
 .report-sources { list-style: none; margin: 0; padding: 0; }
-.report-sources li { padding: .9rem 0; border-top: 1px solid var(--flint-border); }
+.report-sources li {
+  display: flex;
+  justify-content: space-between;
+  gap: .5rem;
+  padding: .75rem 0;
+  border-top: 1px solid var(--flint-border);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
 .review-queue { overflow-x: auto; }
-.review-queue table { width: 100%; text-align: left; border-collapse: collapse; }
-.review-queue th, .review-queue td { padding: 1rem; border-bottom: 1px solid var(--flint-border); }
+.review-queue table { width: 100%; min-width: 26rem; text-align: start; border-collapse: collapse; }
+.review-queue th, .review-queue td { padding: .6rem .8rem; border-bottom: 1px solid var(--flint-border); }
 .review-queue thead th { background: var(--flint-surface-muted); color: var(--flint-muted); }
 .review-queue tr:last-child td, .review-queue tbody tr:last-child th { border: 0; }
-.review-queue td:last-child { text-align: right; }
-.review-queue a { color: var(--flint-link); }
-.review-detail { max-width: 46rem; }
+.review-queue :is(th, td):last-child { text-align: end; }
+.review-queue a { display: inline-flex; align-items: center; min-block-size: var(--flint-control-height); color: var(--flint-link); }
+.review-detail { max-width: 46rem; overflow-wrap: anywhere; }
 .review-detail p { color: var(--flint-muted); }
 .review-detail blockquote {
   border-left: .25rem solid var(--flint-accent);
