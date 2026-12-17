@@ -9,7 +9,7 @@ require (
 	github.com/assurrussa/flint/integrations/mediaresizer v0.0.0
 	github.com/assurrussa/gouploads v0.17.1-0.20261211110645-ca5283261bec
 	github.com/assurrussa/gowebsocket v0.4.0
-	github.com/assurrussa/laravel-go-audit v0.0.0-20261217181423-da0f794f785e
+	github.com/assurrussa/laravel-go-audit v0.1.0
 	github.com/assurrussa/laravel-go-excel v0.1.0
 	github.com/assurrussa/laravel-go-uploads v0.2.0
 	github.com/assurrussa/laravel-go-uploads/integrations/mediaresizer v0.1.1

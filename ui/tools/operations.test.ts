@@ -242,6 +242,21 @@ test('queued report accepts a committed result and rejects malformed row totals'
   assert.equal(controller.getState().error, 'Could not load the import report.')
 })
 
+test('a lost report requests a list refresh on close while a transient failure remains retryable', async t => {
+  const report = { ...operation, kind: 'import.apply' as const, status: 'ready' as const, reportUrl: '/report' }
+  let status = 503
+  t.mock.method(globalThis, 'fetch', async () => Response.json({}, { status }))
+  const refreshes: boolean[] = []
+  for (status of [503, 410]) {
+    const controller = createImportPreview({ url: report.reportUrl, operation: report, formats: [] })
+    await controller.open()
+    assert.equal(controller.getState().error, status === 410 ? 'The report is unavailable.' : 'Could not load the import report.')
+    controller.close(refresh => refreshes.push(refresh))
+    controller.dispose()
+  }
+  assert.deepEqual(refreshes, [false, true])
+})
+
 test('an open preview loses its apply action at the confirmation deadline and offers a new preview', async t => {
   const now = Date.now()
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now })

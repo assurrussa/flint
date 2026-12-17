@@ -1,37 +1,10 @@
-import { execFileSync } from 'node:child_process';
 import { expect, test } from '@playwright/test';
-import { signInDirectory } from './support.js';
+import { importWorkbook, signInDirectory } from './support.js';
 
 const products = '/panel/demo-products';
 const endpoint = products + '/import/preview';
 const applyEndpoint = products + '/import/apply';
 const button = (scope, name) => scope.getByRole('button', { name, exact: true });
-
-// Generate a single-sheet workbook independently of Flint, with a deliberate gap
-// before the invalid row and a text identifier whose leading zeroes must survive.
-function workbook(seller = 'Missing seller') {
-  return execFileSync('python3', ['-c', `
-import io, sys, zipfile
-data = io.BytesIO()
-records = [
-    (1, ['sku', 'price', 'seller', 'name']),
-    (2, ['0012', 900, 'Northwind Works', 'Pocket light']),
-    (7, ['0024', 1200, sys.argv[1], 'Standing light']),
-]
-def cell(value):
-    if isinstance(value, int):
-        return f'<c><v>{value}</v></c>'
-    return f'<c t="inlineStr"><is><t>{value}</t></is></c>'
-rows = ''.join(f'<row r="{n}">' + ''.join(map(cell, values)) + '</row>' for n, values in records)
-with zipfile.ZipFile(data, 'w', zipfile.ZIP_DEFLATED) as book:
-    book.writestr('[Content_Types].xml', '<Types/>')
-    book.writestr('_rels/.rels', '<Relationships><Relationship Id="doc" Type="x/officeDocument" Target="/xl/workbook.xml"/></Relationships>')
-    book.writestr('xl/workbook.xml', '<workbook xmlns:r="relationships"><sheets><sheet name="Products" r:id="rows"/></sheets></workbook>')
-    book.writestr('xl/_rels/workbook.xml.rels', '<Relationships><Relationship Id="rows" Type="x/worksheet" Target="worksheets/sheet1.xml"/></Relationships>')
-    book.writestr('xl/worksheets/sheet1.xml', '<worksheet><sheetData>' + rows + '</sheetData></worksheet>')
-sys.stdout.buffer.write(data.getvalue())
-`, seller]);
-}
 
 async function preview(page, action) {
   const pending = page.waitForResponse(response => response.url().endsWith(endpoint) && response.request().method() === 'POST');
@@ -123,7 +96,7 @@ test('XLSX preview preserves worksheet row numbers and text SKU on mobile', asyn
   const dialog = page.getByRole('dialog', { name: 'Import preview' });
   const input = dialog.locator('input[type=file]');
   const result = await preview(page, () => input.setInputFiles({
-    name: 'products.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: workbook(),
+    name: 'products.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: importWorkbook(),
   }));
   expect(result).toMatchObject({ ready: true, total: 2, create: 1, invalid: 1 });
   await expect(dialog.getByRole('table', { name: 'Preview rows' })).toContainText('0012');
@@ -141,7 +114,7 @@ test('XLSX preview preserves worksheet row numbers and text SKU on mobile', asyn
   await expect(issues).toHaveCount(0);
   const checked = await preview(page, () => input.setInputFiles({
     name: 'products.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-    buffer: workbook('Northwind Works'),
+    buffer: importWorkbook('Northwind Works'),
   }));
   expect(checked.create).toBe(2);
   await button(dialog, 'Apply import').click();

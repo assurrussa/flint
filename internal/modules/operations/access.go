@@ -45,6 +45,9 @@ func (p *Service) operationOwner(ctx context.Context) (operationOwner, error) {
 		if owner.partition == "" || !utf8.ValidString(owner.partition) {
 			return operationOwner{}, resource.ErrForbidden
 		}
+		if bound, ok := panelstore.Partition(ctx); ok && bound != owner.partition {
+			return operationOwner{}, resource.ErrForbidden
+		}
 	}
 	owner.key = panel.OperationHash(panel.PreferenceKey(actor), owner.partition)
 	return owner, nil
@@ -59,6 +62,11 @@ func (p *Service) operationActor(ctx context.Context) (context.Context, operatio
 		return nil, owner, err
 	}
 	ctx = p.backgroundContext(ctx)
+	// HTTP already carries the verified partition. Bind the same value for
+	// API calls and restored workers before signing or verifying a receipt.
+	if owner.partition != "" {
+		ctx = panelstore.WithPartition(ctx, owner.partition)
+	}
 	ctx, err = p.host.AuthorizeActor(ctx, owner.principal)
 	return ctx, owner, err
 }

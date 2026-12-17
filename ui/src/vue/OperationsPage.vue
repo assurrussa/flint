@@ -13,6 +13,10 @@ const { locale, t } = useLocale()
 const controller = computed(() => createOperations(props.operationCenter ?? props.operations, props.operations))
 const state = shallowRef(controller.value.getState())
 const dialog = shallowRef<{ operation: Operation, trigger: HTMLButtonElement }>()
+function closeDialog(refresh: boolean) {
+  dialog.value = undefined
+  if (refresh) controller.value.refresh()
+}
 watch(controller, (active, _, cleanup) => {
   state.value = active.getState()
   cleanup(active.subscribe(() => { state.value = active.getState() }))
@@ -64,6 +68,6 @@ const rows = computed(() => state.value.page.items.map(op => ({ op, view: operat
       <button type="button" class="flint-button flint-button-secondary" :disabled="!state.page.next" @click="controller.next">{{ t('Next') }}</button>
     </div>
     <ImportDialog v-if="dialog" v-bind="dialog" :formats="[]" :url="(dialog.operation.previewUrl ?? dialog.operation.reportUrl)!"
-                  :apply-url="dialog.operation.applyUrl" @close="dialog = undefined" />
+                  :apply-url="dialog.operation.applyUrl" @close="closeDialog" />
   </Shell>
 </template>

@@ -3,6 +3,7 @@ package flint_test
 import (
 	"errors"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -12,8 +13,10 @@ import (
 	"go.laravel.com/db/mysql"
 	"go.laravel.com/db/postgres"
 	"go.laravel.com/db/sqlite"
+	"go.laravel.com/storage"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/internal/panelstore"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -30,43 +33,115 @@ func newBusinessQueue(t *testing.T) (*connectedImport, *queuedImportFixture) {
 
 func TestQueuedBusinessImport(t *testing.T) {
 	for _, backend := range []struct {
-		name   string
-		driver db.Driver
-	}{{"SQLITE", sqlite.Driver}, {"POSTGRES", postgres.Driver}, {"MYSQL", mysql.Driver}} {
+		name, engine string
+		driver       db.Driver
+		mixed        bool
+	}{
+		{"SQLITE", "SQLITE", sqlite.Driver, false},
+		{"POSTGRES", "POSTGRES", postgres.Driver, false},
+		{"MYSQL", "MYSQL", mysql.Driver, false},
+		{"SQLITE_POSTGRES", "POSTGRES", postgres.Driver, true},
+		{"SQLITE_MYSQL", "MYSQL", mysql.Driver, true},
+	} {
 		t.Run(backend.name, func(t *testing.T) {
-			dsn := os.Getenv("FLINT_TEST_BACKGROUND_IMPORT_" + backend.name + "_URL")
-			panelDSN := os.Getenv("FLINT_TEST_IMPORT_PANEL_" + backend.name + "_URL")
-			if backend.driver != sqlite.Driver && (dsn == "" || panelDSN == "") {
+			dsn := os.Getenv("FLINT_TEST_BACKGROUND_IMPORT_" + backend.engine + "_URL")
+			panelDSN := os.Getenv("FLINT_TEST_IMPORT_PANEL_" + backend.engine + "_URL")
+			if backend.mixed {
+				dsn, panelDSN = os.Getenv("FLINT_TEST_IMPORT_MIXED_"+backend.engine+"_URL"), ""
+			}
+			if backend.driver != sqlite.Driver && (dsn == "" || !backend.mixed && panelDSN == "") {
 				t.Skip("set the two disposable queued import databases")
 			}
 			f := connectedFixture(t, backend.driver, dsn, crypt.GenerateKey(crypt.AES256CBC), panelDSN, true)
-			queued := queuedImportFixture{historyFixture: f.historyFixture}
-			preview := queued.preview(t)
-			apply := queued.submit(t, preview)
-			if duplicate := queued.submit(t, preview); duplicate != apply {
-				t.Fatal("multiple successors")
-			}
-			op := queued.run(t, apply, flint.OperationReady)
-			if op.Rows != 3 || op.Code != "" || !op.Unread {
-				t.Fatalf("publication: %+v", op)
-			}
-			report, err := f.panel.ReadImportReport(f.actor(), apply)
-			if err != nil || report.Created != 1 || report.Updated != 1 || report.Unchanged != 1 {
-				t.Fatalf("report: %+v, %v", report, err)
-			}
-			if err := (flint.BackgroundJob{ID: apply}).Handle(f.client.Context()); err != nil {
+			verifyBusinessImport(t, f)
+		})
+	}
+}
+
+func verifyBusinessImport(t *testing.T, f *connectedImport) {
+	t.Helper()
+	queued := queuedImportFixture{historyFixture: f.historyFixture}
+	preview := queued.preview(t)
+	apply := queued.submit(t, preview)
+	if duplicate := queued.submit(t, preview); duplicate != apply {
+		t.Fatal("multiple successors")
+	}
+	op := queued.run(t, apply, flint.OperationReady)
+	if op.Rows != 3 || op.Code != "" || !op.Unread {
+		t.Fatalf("publication: %+v", op)
+	}
+	report, err := f.panel.ReadImportReport(f.actor(), apply)
+	if err != nil || report.Created != 1 || report.Updated != 1 || report.Unchanged != 1 {
+		t.Fatalf("report: %+v, %v", report, err)
+	}
+	f.client.WithHeader("Accept", "application/json").Get("/manage/operations/" + apply + "/report").AssertOK()
+	for _, partition := range []string{"", "south"} {
+		ctx := panelstore.WithPartition(f.actor(), partition)
+		if _, err = f.panel.ReadImportReport(ctx, apply); !errors.Is(err, resource.ErrForbidden) {
+			t.Fatalf("accepted an unresolved or conflicting partition %q: %v", partition, err)
+		}
+	}
+	if err := (flint.BackgroundJob{ID: apply}).Handle(f.client.Context()); err != nil {
+		t.Fatal(err)
+	}
+	writer := f.conn.Writer().Context(f.actor())
+	n, err := db.Table(executionRows).WhereEq("state", "committed").WhereGt("ack_at", 0).Count(writer)
+	if err != nil || n != 1 {
+		t.Fatalf("ack: %d %v", n, err)
+	}
+	f.assertCommitted(t, audit.API)
+	execConnectionFixture(t, f.actor(), "DELETE FROM import_staff")
+	if _, err = f.panel.ReadImportReport(f.actor(), apply); !errors.Is(err, resource.ErrForbidden) {
+		t.Fatalf("report after revocation: %v", err)
+	}
+}
+
+func TestBusinessImportLateSourceLoss(t *testing.T) {
+	for _, mode := range []string{"missing", "corrupt", "oversized", "offline"} {
+		t.Run(mode, func(t *testing.T) {
+			f, q := newBusinessQueue(t)
+			id := q.submit(t, q.preview(t))
+			q.run(t, id, flint.OperationReady)
+			ctx := f.actor()
+			obj, err := db.Table("fixture_op_objects").Select("id").First[struct{ ID string }](ctx)
+			if err != nil {
 				t.Fatal(err)
 			}
-			writer := f.conn.Writer().Context(f.actor())
-			n, err := db.Table(executionRows).WhereEq("state", "committed").WhereGt("ack_at", 0).Count(writer)
-			if err != nil || n != 1 {
-				t.Fatalf("ack: %d %v", n, err)
+			path := "flint-operations/fixture_operations/" + obj.ID + "/data"
+			disk := storage.From(ctx).Disk("local")
+			switch mode {
+			case "missing":
+				err = disk.Delete(ctx, path)
+			case "corrupt":
+				err = disk.Put(ctx, path, []byte(strings.Replace(applyFile, "99", "98", 1)))
+			case "oversized":
+				err = disk.Put(ctx, path, []byte(applyFile+"X"))
+			case "offline":
+				execConnectionFixture(t, ctx, "UPDATE fixture_op_objects SET backend='unavailable'")
 			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, err = f.panel.ReadImportReport(ctx, id)
+			if mode == "offline" {
+				if err == nil || errors.Is(err, flint.ErrOperationExpired) {
+					t.Fatalf("temporary storage error: %v", err)
+				}
+				execConnectionFixture(t, ctx, "UPDATE fixture_op_objects SET backend='local'")
+				if _, err = f.panel.ReadImportReport(ctx, id); err != nil {
+					t.Fatal(err)
+				}
+				return
+			}
+			if !errors.Is(err, flint.ErrOperationExpired) {
+				t.Fatalf("source loss: %v", err)
+			}
+			op, err := f.panel.ReadOperation(ctx, id)
+			if err != nil || op.Code != "applied_report_unavailable" || op.Status != flint.OperationReady || op.Rows != 3 {
+				t.Fatalf("lost applied outcome: %+v, %v", op, err)
+			}
+			f.client.Get("/manage/operations/" + id).AssertOK().AssertDontSee("reportUrl")
 			f.assertCommitted(t, audit.API)
-			execConnectionFixture(t, f.actor(), "DELETE FROM import_staff")
-			if _, err = f.panel.ReadImportReport(f.actor(), apply); !errors.Is(err, resource.ErrForbidden) {
-				t.Fatalf("report after revocation: %v", err)
-			}
 		})
 	}
 }

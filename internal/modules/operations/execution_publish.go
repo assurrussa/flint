@@ -8,6 +8,7 @@ import (
 
 	"go.laravel.com/date"
 	"go.laravel.com/db"
+	"go.laravel.com/storage"
 
 	"github.com/assurrussa/flint/internal/importing"
 )
@@ -29,6 +30,36 @@ func reportMissing(ctx context.Context, in operationInput) bool {
 	}
 	size, err := disk.Size(ctx, operationPath(ctx, in.Object))
 	return errors.Is(err, fs.ErrNotExist) || err == nil && size != in.Size
+}
+
+// A source may disappear after publication. Only invalidate a report on a
+// definitive source failure after reauthorization. Never change the import
+// outcome, renew retention or overwrite a concurrent expiry.
+func (row operationRow) reportSourceError(ctx context.Context, in operationInput, cause error) error {
+	if row.ExecVersion != executionV1 || row.Kind != applyKind {
+		return cause
+	}
+	if !errors.Is(cause, ErrOperationExpired) && !errors.Is(cause, fs.ErrNotExist) &&
+		!errors.Is(cause, storage.ErrTooLarge) && !errors.Is(cause, importing.ErrStale) {
+		return cause
+	}
+	payload, err := in.sealNotice(ctx)
+	if err != nil {
+		return err
+	}
+	_, err = operationTable(ctx).WhereEq("id", row.ID).WhereEq(opOwner, row.Owner).
+		WhereEq(opExecBinding, row.ExecBinding).WhereEq(opStatus, OperationReady).
+		WhereEq(opCode, "").WhereGt(opExpiry, date.Now(ctx).UnixMilli()).
+		Update(ctx, db.Values{opCode: appliedUnavailable, opPayload: payload})
+	if err != nil {
+		return err
+	}
+	return ErrOperationExpired
+}
+
+func (in *operationInput) sealNotice(ctx context.Context) (string, error) {
+	minimal := operationInput{ID: in.ID, Actor: in.Actor, Partition: in.Partition, Scope: in.Scope}
+	return minimal.seal(ctx)
 }
 
 func (p *Service) publishExecution(ctx context.Context, row operationRow, out importing.Outcome) error {
@@ -91,8 +122,7 @@ func (row *operationRow) finishPrivateInput(ctx context.Context, in operationInp
 	}
 	payload := ""
 	if decodeErr == nil && row.Status != OperationExpired {
-		minimal := operationInput{ID: row.ID, Actor: in.Actor, Partition: in.Partition, Scope: in.Scope}
-		sealed, err := minimal.seal(ctx)
+		sealed, err := in.sealNotice(ctx)
 		if err != nil {
 			return err
 		}
