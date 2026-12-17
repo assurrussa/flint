@@ -1,1 +1,0 @@
-import"./rolldown-runtime-XKyaHtl9.js";import{h as e,s as t}from"./vendor-Dh_Dp0Te.js";import"./flint-core-eUEXSS1Y.js";e();var n=t();function r({className:e,...t}){return(0,n.jsx)(`input`,{...t,className:[`flint-input`,e].filter(Boolean).join(` `)})}export{r as t};

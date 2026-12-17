@@ -281,14 +281,35 @@ export const auditFilters = [
   ['recordId', 'Record ID'], ['action', 'Action'], ['source', 'Source'], ['outcome', 'Outcome'], ['groupId', 'Group ID'],
 ] as const
 
+export function secondaryAuditFilter(key: string) {
+  return !['from', 'until', 'actor', 'resource'].includes(key)
+}
+
+export function auditPeriod(values: Record<string, string>, language: Language) {
+  // The endpoint accepts inclusive UTC days. Reflect both boundaries in the operator's zone.
+  const local = (day: string, end: boolean) => {
+    if (!day) return '…'
+    const date = new Date(day + (end ? 'T23:59:59Z' : 'T00:00:00Z'))
+    return Number.isNaN(date.getTime()) ? '…' : monitorTime(date.toISOString(), true, language)
+  }
+  return values.from || values.until ? local(values.from, false) + ' – ' + local(values.until, true) : ''
+}
+
 export function auditSuggestions(key: string, language: Language) {
   const options = key === 'source' ? sources : key === 'outcome' ? outcomes : undefined
   return options && Array.from(options, ([value, label]) => ({ value, label: translate(language, label) }))
 }
 
+export function auditInvalidField(query: Record<string, string>) {
+  if (query.actor && !/^[^/]+\/.+/.test(query.actor)) return 'actor'
+  if (query.from && query.until && query.from > query.until) return 'until'
+  return ''
+}
+
 export function auditFilterError(query: Record<string, string>) {
-  if (query.actor && !/^[^/]+\/.+/.test(query.actor)) return 'Enter an actor as namespace/ID.'
-  if (query.from && query.until && query.from > query.until) return 'The end date must be on or after the start date.'
+  const key = auditInvalidField(query)
+  if (key === 'actor') return 'Enter an actor as namespace/ID.'
+  if (key === 'until') return 'The end date must be on or after the start date.'
   return ''
 }
 

@@ -981,6 +981,15 @@ button, input, textarea, select { font: inherit; }
 .flint-monitor-highlights { list-style: none; margin: 0 0 1rem; padding: 0; }
 .flint-monitor-highlights > li { background: var(--flint-surface); border: 1px solid var(--flint-border); border-radius: .5rem; padding: .45rem .65rem; overflow-wrap: anywhere; }
 .flint-monitor .flint-table { min-width: 30rem; }
+.flint-monitor :is(th, td) { min-inline-size: 7rem; overflow-wrap: anywhere; }
+.flint-monitor [data-actions] {
+  position: sticky;
+  inset-inline-end: 0;
+  background: var(--flint-surface);
+  border-inline-start: 1px solid var(--flint-border);
+}
+.flint-monitor .flint-table-wrap { scroll-padding-inline-end: 8rem; }
+.flint-monitor .flint-table td time { white-space: normal; display: inline-block; min-inline-size: 10rem; }
 .flint-monitor time { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .flint-monitor-note { display: block; color: var(--flint-muted); }
 .flint-monitor-status { display: inline-block; border-radius: 1rem; padding: .1rem .55rem; background: var(--flint-surface-muted); white-space: nowrap; }
