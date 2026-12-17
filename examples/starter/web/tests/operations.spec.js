@@ -55,6 +55,7 @@ test('queued order exports survive reload and worker replacement', async ({ page
     await openOperations(page);
     await expect(page).toHaveURL(/\/panel\/operations$/);
     await ready(row);
+    await expect(page.locator('.flint-notification[data-operation-id]')).toHaveCount(0);
     const title = 'Export · Demo orders · ' + label;
     await expect(row.getByRole('heading')).toHaveText(title);
     await expect(row.getByRole('status', { name: title })).toHaveText('Ready');

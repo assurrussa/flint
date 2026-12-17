@@ -130,12 +130,22 @@ export function mountFeedbackView(t: Translate, showCards: boolean) {
 
   const notices = new Map<HTMLElement, { remove: () => void; sensitive: boolean }>()
 
+  function dismissOperation(id: string) {
+    for (const [card, notice] of notices) {
+      if (card.dataset.operationId === id) notice.remove()
+    }
+  }
+
   function notify(notice: Notification) {
     cards.setAttribute('aria-label', t('Notifications'))
     const transient = notice.type === 'success' || notice.type === 'info'
     const title = notice.title ?? t(titles[notice.type])
     const card = element('article', 'flint-notification')
     card.dataset.type = notice.type
+    if (notice.operationId) {
+      dismissOperation(notice.operationId)
+      card.dataset.operationId = notice.operationId
+    }
     const symbol = element('span', 'flint-notification-icon')
     symbol.append(icon(symbols[notice.type]))
     const close = closeButton(t('Close notification'))
@@ -218,6 +228,7 @@ export function mountFeedbackView(t: Translate, showCards: boolean) {
       }
     },
     notify,
+    dismissOperation,
     confirm: (request: ConfirmationRequest, signal: AbortSignal) => confirmActionView(request, signal, t),
     clear() {
       for (const { remove } of notices.values()) remove()
