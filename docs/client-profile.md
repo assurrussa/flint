@@ -7,9 +7,9 @@ For a short smoke test, use fewer samples.
 
 ```sh
 FLINT_REPORT_DIR="$PWD/.cache/reports" FLINT_PROFILE_SAMPLES=2 make profile
-python3 scripts/profile_flint.py --only server --samples 20
-python3 scripts/profile_flint.py --only import --samples 20
-python3 scripts/profile_flint.py --only client --samples 20
+python3 -B scripts/profile_flint.py --only server --samples 20
+python3 -B scripts/profile_flint.py --only import --samples 20
+python3 -B scripts/profile_flint.py --only client --samples 20
 ```
 
 Each run prints a unique directory under `FLINT_REPORT_DIR` or the system
@@ -54,7 +54,10 @@ go tool pprof -top -inuse_space "$report/import.heap.pprof"
 To reuse a prebuilt Starter, set `FLINT_TEST_STARTER_BIN` to its
 absolute path and
 `FLINT_TEST_BROWSER_ASSETS_READY=1` after building the matching assets.
-The profiling script excludes other external database fixture settings.
+The runner starts the Starter with its own database, local storage and
+memory cache. It ignores host application settings such as `FLINT_BASE_PATH`,
+`FLINT_MFA_MODE` and `FLINT_DEMO_CATALOG`. Use `FLINT_REACT_PORT` and
+`FLINT_VUE_PORT` to override the local browser test ports.
 
 ## Inspect a cold client
 

@@ -345,6 +345,13 @@ func (m *manager[T, R]) validateParentField(f *binding) error {
 	if f.ruleDriver {
 		return fmt.Errorf("foreign key %q cannot control conditional fields in a nested form", f.field.Column)
 	}
+	// The parent is absent from the preview inputs but injected before creation.
+	// Using it to generate a slug would make preview and save disagree.
+	for _, plan := range m.target.slugs {
+		if plan.target.field.Key == f.field.Key || slices.Contains(plan.target.field.Slug.Sources, f.field.Key) {
+			return fmt.Errorf("foreign key %q cannot be a slug or slug source in a nested form", f.field.Column)
+		}
+	}
 	if m.spec.create && f.field.Create && m.target.hasFormRules() {
 		rule := m.target.descriptor.Presentation.Rules[f.field.Key]
 		if rule.VisibleWhen != nil || rule.EditableWhen != nil {
