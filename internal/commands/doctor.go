@@ -26,9 +26,11 @@ type DoctorResource struct {
 // DoctorSnapshot captures panel wiring collected during registration for flint:doctor.
 type DoctorSnapshot struct {
 	histories          []auditTarget
+	imports            []importTarget
 	Client             string
 	Contract           int
 	BundleVersion      string
+	VerifiedAssets     int
 	CustomClient       bool
 	BasePath           string
 	TablePrefix        string
@@ -70,6 +72,7 @@ type DoctorInfo struct {
 	Client          string           `json:"client"`
 	Contract        int              `json:"contract"`
 	BundleVersion   string           `json:"bundleVersion"`
+	VerifiedAssets  int              `json:"verifiedAssets"`
 	CustomClient    bool             `json:"customClient"`
 	BasePath        string           `json:"basePath"`
 	TablePrefix     string           `json:"tablePrefix"`
@@ -146,6 +149,7 @@ func evaluateDoctor(ctx context.Context, s DoctorSnapshot) DoctorReport {
 	)
 	checks = append(checks, checkDatabase(ctx, s)...)
 	checks = append(checks, checkAuditTargets(ctx, s.histories)...)
+	checks = append(checks, checkImportTargets(ctx, s.TablePrefix, s.imports)...)
 
 	var summary DoctorSummary
 	for _, check := range checks {
@@ -166,6 +170,7 @@ func evaluateDoctor(ctx context.Context, s DoctorSnapshot) DoctorReport {
 			Client:          s.Client,
 			Contract:        s.Contract,
 			BundleVersion:   s.BundleVersion,
+			VerifiedAssets:  s.VerifiedAssets,
 			CustomClient:    s.CustomClient,
 			BasePath:        s.BasePath,
 			TablePrefix:     s.TablePrefix,
@@ -188,6 +193,10 @@ func checkClientBundle(s DoctorSnapshot) DoctorCheck {
 			Message: fmt.Sprintf("Unsupported client %q", s.Client),
 		}
 	}
+	inventory := fmt.Sprintf("%d verified assets", s.VerifiedAssets)
+	if s.VerifiedAssets == 0 {
+		inventory = "legacy manifest without asset hashes"
+	}
 	source := "embedded"
 	if s.CustomClient {
 		source = "custom"
@@ -196,8 +205,8 @@ func checkClientBundle(s DoctorSnapshot) DoctorCheck {
 		ID:     "client.bundle",
 		Status: statusOK,
 		Message: fmt.Sprintf(
-			"%s client (%s, contract %d, %d pages, %d slots, %d field components)",
-			s.Client, source, s.Contract, len(s.ManifestPages), len(s.ManifestSlots), len(s.ManifestComponents),
+			"%s client (%s, contract %d, %d pages, %d slots, %d field components, %s)",
+			s.Client, source, s.Contract, len(s.ManifestPages), len(s.ManifestSlots), len(s.ManifestComponents), inventory,
 		),
 	}
 }

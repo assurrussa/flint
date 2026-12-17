@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { existsSync, readdirSync } from 'node:fs'
 import { isAbsolute, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -202,11 +203,11 @@ function flintRegistry(client, options) {
 
 const coreChunkPattern = /(?:\/(?:src|flint-(?:react|vue))\/(?:shared\/(?:appearance|contracts|csrf|display|feedback|feedbackView|guest|icons|inbox|locale|monitor|navigation|navigationBadges|operations|page|panelPath|panelRequest|recordNavigation|request|rolePreview|search|settings|settingsDraft|workspace|writeState)|(?:react|vue)\/(?:Account|Alert|AppearanceColorField|AppearanceFillField|AppearancePreview|AppearanceSetting|Badge|Brand|BrandEditor|Breadcrumbs|Button|CustomPage|DesignControls|DialogSurface|DisplaySetting|Drawer|FormField|Icon|LocaleControl|LocaleSetting|ModeSelect|Modal|Navigation|NotificationBell|NotificationBellSlot|NotificationList|OperationIndicator|PageHeader|Panel|ProjectAppearance|Search|SettingsControls|Shell|ShellSlots|SlotOutlet|SurfaceControls|Tabs|ThemeControl|ThemeSetting|Version|locale|slots))\.(?:tsx?|vue)(?:\?|$)|^\0virtual:flint-slots$|vite\/preload-helper)/
 
-function flintCssLayers() {
+function flintOutput() {
   const layerHeader = '@layer datagrid,flint.tokens,flint.base,flint.layout,flint.components,flint.utilities;'
   const existing = /@layer\s+datagrid\s*,\s*flint\.tokens\s*,\s*flint\.base\s*,\s*flint\.layout\s*,\s*flint\.components\s*,\s*flint\.utilities\s*;/g
   return {
-    name: 'flint-css-layers',
+    name: 'flint-output',
     enforce: 'post',
     generateBundle: {
       order: 'post',
@@ -215,6 +216,16 @@ function flintCssLayers() {
         if (style && style.type === 'asset' && typeof style.source === 'string') {
           style.source = layerHeader + style.source.replace(existing, '')
         }
+        // Include lazy pages, shared chunks and imported assets. Hash only
+        // after CSS has its final layer order. The manifest cannot hash itself.
+        const manifest = bundle['flint-manifest.json']
+        const assetHashes = Object.create(null)
+        for (const name of Object.keys(bundle).sort()) {
+          if (name === 'flint-manifest.json') continue
+          const file = bundle[name]
+          assetHashes[name] = createHash('sha256').update(file.type === 'chunk' ? file.code : file.source).digest('hex')
+        }
+        manifest.source = JSON.stringify({ ...JSON.parse(manifest.source), assetHashes }) + '\n'
       },
     },
   }
@@ -251,7 +262,7 @@ export async function flintBuild(client, { entry = './app.ts', outDir = 'dist', 
   return {
     base: '/vendor/flint/',
     publicDir: false,
-    plugins: [framework.default(), flintRegistry(client, options), flintCssLayers()],
+    plugins: [framework.default(), flintRegistry(client, options), flintOutput()],
     build: {
       outDir,
       emptyOutDir: true,

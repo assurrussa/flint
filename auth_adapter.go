@@ -8,6 +8,7 @@ import (
 	"go.laravel.com/auth"
 	"go.laravel.com/web"
 
+	"github.com/assurrussa/flint/internal/accesscheck"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -26,26 +27,73 @@ type ModelPolicy[U, T any] struct {
 // AuthorizeAbility adapts a Laravel Go [auth.Ability] or [auth.GuestAbility]
 // to a Flint route, slot, navigation or dashboard widget authorization callback.
 // A 404 [*auth.Denial] maps to [resource.ErrNotFound]; any other [*auth.Denial]
-// maps to [resource.ErrForbidden]. A nil ability fails closed.
+// maps to [resource.ErrForbidden]. A nil ability or missing or mismatched
+// guard fails closed, including for guest abilities.
 func AuthorizeAbility[U any, A ~func(context.Context, *U) error](ability A) func(*web.Request) error {
 	if ability == nil {
 		return func(*web.Request) error { return resource.ErrForbidden }
 	}
 	return func(r *web.Request) error {
-		return mapAuthError(auth.Authorize[U](r, ability))
+		user, ok := guardUser[U](r)
+		if !ok {
+			return resource.ErrForbidden
+		}
+		return mapAuthError(auth.AuthorizeFor(r, user, ability))
 	}
 }
 
+// Laravel Go panics on a missing guard or a different user type. Limit recovery
+// to that lookup, leaving the policy itself outside. A real guest is (nil, true).
+func guardUser[U any](ctx context.Context) (user *U, ok bool) {
+	defer func() {
+		if recover() != nil {
+			user, ok = nil, false
+		}
+	}()
+	return auth.User[U](ctx), true
+}
+
 // AuthorizeModel adapts a typed [ModelPolicy] to [ModelOptions].Authorize.
-// Unconfigured operations and nil record pointers on record-level operations
-// fail closed with [resource.ErrForbidden].
+// The context must carry the matching Laravel guard or [auth.WithUser].
+// Use [AuthorizeModelFor] for principals without a guard, including workers.
 func AuthorizeModel[U, T any](policy ModelPolicy[U, T]) func(context.Context, resource.Operation, *T) error {
 	return func(ctx context.Context, op resource.Operation, row *T) error {
 		ability, ok := policy.abilityFor(op, row)
 		if !ok || ability == nil {
 			return resource.ErrForbidden
 		}
-		return mapAuthError(auth.Authorize[U](ctx, ability))
+		user, ok := guardUser[U](ctx)
+		if !ok {
+			return resource.ErrForbidden
+		}
+		return mapAuthError(auth.AuthorizeFor(ctx, user, ability))
+	}
+}
+
+// AuthorizeModelFor resolves a typed host actor for each policy check from
+// the verified Flint principal. The host must validate the namespace, exact
+// subject, membership and current account status. A missing principal, nil
+// resolver or nil user fails closed. The Laravel guard is never a fallback.
+func AuthorizeModelFor[U, T any](
+	policy ModelPolicy[U, T], resolve func(context.Context, Principal) (*U, error),
+) func(context.Context, resource.Operation, *T) error {
+	return func(ctx context.Context, op resource.Operation, row *T) error {
+		principal, ok := PrincipalFrom(ctx)
+		if !ok || !principal.Valid() || resolve == nil {
+			return resource.ErrForbidden
+		}
+		ability, ok := policy.abilityFor(op, row)
+		if !ok || ability == nil {
+			return resource.ErrForbidden
+		}
+		user, err := resolve(ctx, principal)
+		if err != nil {
+			return mapAuthError(err)
+		}
+		if user == nil {
+			return resource.ErrForbidden
+		}
+		return mapAuthError(auth.AuthorizeFor(ctx, user, ability))
 	}
 }
 
@@ -92,15 +140,18 @@ func (p ModelPolicy[U, T]) abilityFor(op resource.Operation, row *T) (auth.Abili
 }
 
 func mapAuthError(err error) error {
-	if err == nil {
-		return nil
-	}
 	var denial *auth.Denial
-	if errors.As(err, &denial) {
-		if denial.Status == http.StatusNotFound {
-			return resource.ErrNotFound
-		}
-		return resource.ErrForbidden
+	if !errors.As(err, &denial) {
+		return err
 	}
-	return err
+	if failure := accesscheck.PolicyFailure(err, func(cause error) bool {
+		var d *auth.Denial
+		return errors.As(cause, &d)
+	}); failure != nil {
+		return failure
+	}
+	if denial != nil && denial.Status == http.StatusNotFound {
+		return resource.ErrNotFound
+	}
+	return resource.ErrForbidden
 }

@@ -18,6 +18,14 @@ func (s *store[T]) permissionKey(operation resource.Operation) string {
 	return accesscheck.ResourcePermission(s.descriptor.Key, string(operation))
 }
 
+// displayPolicyError suppresses pure denials only for capability projection.
+// A suppressed error means the action is hidden, never that it is authorized.
+func displayPolicyError(err error) error {
+	return accesscheck.PolicyFailure(err, func(cause error) bool {
+		return errors.Is(cause, resource.ErrForbidden) || errors.Is(cause, resource.ErrNotFound)
+	})
+}
+
 func (s *store[T]) resolvedAccessScopes(ctx context.Context, row T) ([]rbac.ScopeRef, error) {
 	return s.options.AccessScopes(writeAuthorityContext(ctx), row)
 }
@@ -141,7 +149,10 @@ func (s *store[T]) findWritten(ctx context.Context, id string, operation resourc
 
 func (s *store[T]) checkVisibility(ctx context.Context, row *T) error {
 	err := s.checkAccess(ctx, resource.List, row)
-	if errors.Is(err, resource.ErrForbidden) && !errors.Is(err, rbac.ErrUnavailable) {
+	if errors.Is(err, resource.ErrForbidden) {
+		if failure := displayPolicyError(err); failure != nil {
+			return failure
+		}
 		return resource.ErrNotFound
 	}
 	return err

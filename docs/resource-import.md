@@ -196,6 +196,13 @@ does not install an unused receipt table in its application database.
   Use `AllowQueue()` only for preview-only resources on an explicit connection.
   A queued write must publish its status in the panel transaction.
 
+Run `flint:doctor --json` after deployment. Each `import.<resource>` check
+inspects the receipt columns and the installation identity on the resource
+writer, even when migrations were recorded earlier. The command never creates
+tables, repairs data or prints the identity. For a previously initialized
+database with a lost identity, recover it from the corresponding backup.
+Preview-only resources are excluded.
+
 See the [two-database tests](../resource_connection_import_test.go) for a
 working example with isolated staff access, rollback and replay.
 
