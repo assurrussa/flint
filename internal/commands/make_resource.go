@@ -3,13 +3,17 @@ package commands
 import (
 	"bytes"
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"strings"
 	"text/template"
+	"unicode"
+	"unicode/utf8"
 
 	laravel "go.laravel.com"
 	"go.laravel.com/console"
+	"golang.org/x/mod/module"
 
 	"github.com/assurrussa/flint/internal/identifier"
 )
@@ -19,17 +23,42 @@ type makeResourceCommand struct {
 	pkg   string
 	key   string
 	table string
+	model string
 	force bool
 }
 
 type resourceTemplateData struct {
 	Package     string
 	StructName  string
+	ModelPath   string
 	FuncName    string
 	TableName   string
 	ResourceKey string
 	Title       string
 }
+
+var existingModelGoTemplate = template.Must(template.New("existing-model").Parse(`package {{.Package}}
+
+import (
+	models {{printf "%q" .ModelPath}}
+
+	"github.com/assurrussa/flint"
+)
+
+// {{.FuncName}} registers the application's existing model with its fields, concurrency policy and scoped access.
+func {{.FuncName}}(
+	fields []flint.Field,
+	concurrency flint.Concurrency,
+	options flint.ModelOptions[models.{{.StructName}}],
+) flint.Registration {
+	return flint.Model(flint.Resource[models.{{.StructName}}]{
+		Key:         {{printf "%q" .ResourceKey}},
+		Title:       {{printf "%q" .Title}},
+		Fields:      fields,
+		Concurrency: concurrency,
+	}, options)
+}
+`))
 
 var resourceGoTemplate = template.Must(template.New("resource").Parse(`package {{.Package}}
 
@@ -102,6 +131,7 @@ func (c *makeResourceCommand) Flags(flags *flag.FlagSet) {
 	flags.StringVar(&c.pkg, "pkg", "", "Go package name (defaults to directory basename)")
 	flags.StringVar(&c.key, "key", "", "URL resource key (defaults to plural kebab-case)")
 	flags.StringVar(&c.table, "table", "", "Database table name (defaults to plural snake_case)")
+	flags.StringVar(&c.model, "model", "", "Use an existing model (for example example.com/shop/models.Product)")
 	flags.BoolVar(&c.force, "force", false, "Overwrite existing files")
 }
 
@@ -137,8 +167,20 @@ func (c *makeResourceCommand) Run(_ context.Context, output *console.Console) er
 		Title:       entity.PluralTitle,
 	}
 
+	tpl := resourceGoTemplate
+	args := ""
+	if c.model != "" {
+		if c.table != "" {
+			return errors.New("flint: --model uses the application's table mapping and cannot be combined with --table")
+		}
+		if err := data.useModel(c.model); err != nil {
+			return err
+		}
+		tpl = existingModelGoTemplate
+		args = "fields, concurrency, options"
+	}
 	var buf bytes.Buffer
-	if err := resourceGoTemplate.Execute(&buf, data); err != nil {
+	if err := tpl.Execute(&buf, data); err != nil {
 		return fmt.Errorf("flint: render resource template: %w", err)
 	}
 	file := generatedFile{c.dir, goSourceName(entity.Snake), buf.Bytes()}
@@ -147,6 +189,20 @@ func (c *makeResourceCommand) Run(_ context.Context, output *console.Console) er
 	}
 
 	output.Line("Created " + file.path())
-	output.Line(fmt.Sprintf("Register with flint.CRUD(%s.%s()) or a module's Resources slice.", pkg, data.FuncName))
+	output.Line(fmt.Sprintf("Register with flint.CRUD(%s.%s(%s)) or a module's Resources slice.", pkg, data.FuncName, args))
 	return nil
+}
+
+func (d *resourceTemplateData) useModel(reference string) error {
+	dot := strings.LastIndexByte(reference, '.')
+	if dot > 0 {
+		path, name := reference[:dot], reference[dot+1:]
+		first, _ := utf8.DecodeRuneInString(name)
+		if module.CheckImportPath(path) == nil && isGoIdentifier(name) && unicode.IsUpper(first) {
+			d.ModelPath, d.StructName = path, name
+			return nil
+		}
+	}
+	return fmt.Errorf("flint: invalid --model %q (expected an import path and exported type, e.g. example.com/shop/models.Product)",
+		reference)
 }
