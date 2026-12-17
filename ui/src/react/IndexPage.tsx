@@ -17,7 +17,7 @@ import { isRangeFilterKind, parseRange } from '../shared/temporal.ts'
 import { afterListReset, openResourceForm, recordTitle, restoreListFocus } from '../shared/presentation.ts'
 import { rememberRecord } from '../shared/recordNavigation.ts'
 import { createGridViews, gridQueryHint, gridScope, resourceListPager } from '../shared/gridViews.ts'
-import { confirmBatch } from '../shared/gridControls.ts'
+import { columnMinimum, confirmBatch } from '../shared/gridControls.ts'
 import { GridControls } from './GridControls.tsx'
 import { RepeaterPreview } from './Repeater.tsx'
 import { DetailLayout } from './DetailLayout.tsx'
@@ -98,7 +98,7 @@ export function IndexPage(props: ListProps) {
   const { language, t } = useLocale()
   const title = localized(language, resource.title, resource.titles)
   const gridColumns = columns.map(field => ({ key: field.key, label: localized(language, field.label, field.labels),
-    sortable: field.sortable, image: field.display }))
+    minWidth: columnMinimum(field), sortable: field.sortable, image: field.display }))
   const scope = gridScope(props)
   const grid = useMemo(() => createGridViews(props, url => router.get(url)), [scope])
   const layoutState = useSyncExternalStore(grid.subscribe, grid.getSnapshot)

@@ -302,12 +302,7 @@
 .flint-image-preview-body p { margin: 1rem; }
 .flint-image-preview footer { display: flex; justify-content: end; }
 
-@media (max-width: 44rem) {
-  /* Let the grid scroll before auto-sized headings collapse to single letters. */
-  .flint-list .datagrid-table th[data-grid-column] {
-    min-inline-size: 5rem;
-    overflow-wrap: break-word;
-  }
+@container flint-main (max-width: 44rem) {
   .flint-list[data-compact-actions] .datagrid-actions {
     position: sticky;
     inset-inline-end: 0;
