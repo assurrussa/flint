@@ -7,10 +7,14 @@ export interface FlintExtension {
   readonly fields?: Readonly<Record<string, string>>
   readonly pages?: Readonly<Record<string, string>>
   readonly slots?: Readonly<Record<string, string>>
+  /** Localized package keys, e.g. { en: { 'catalog.name': 'Catalog' } }. */
+  readonly messages?: Readonly<Record<string, Readonly<Record<string, string>>>>
 }
 
 export interface FlintBuildOptions {
   extensions?: readonly FlintExtension[]
+  /** Explicit local replacements of installed package contributions only. */
+  overrides?: Omit<FlintExtension, 'id'>
   entry?: string
   outDir?: string
   fields?: Record<string, string>

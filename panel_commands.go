@@ -29,7 +29,7 @@ func (p *Panel) registerCommands(
 		commands.PrepareCommand(p.config.Client, browserFiles),
 		commands.MakeResourceCommand(),
 		commands.MakePageCommand(string(p.config.Client)),
-		commands.MakeModuleCommand(),
+		commands.MakeModuleCommand(p.config.access != nil),
 		commands.MakeWidgetCommand(string(p.config.Client)),
 		commands.MakeFieldCommand(string(p.config.Client)),
 		commands.DoctorCommand(doctor),

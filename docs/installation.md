@@ -61,6 +61,50 @@ tables; if you enable a module that requires storage, run the normal
 
 For separate staff accounts, see [Administrator authentication](admin-auth.md).
 
+## Choose how to extend the panel
+
+1. **Built-in UI.** Use the [model example below](#add-products-to-the-same-panel).
+   The embedded clients need no Node.js, Starter application or separate login.
+2. **Go module.** With host authorization, run
+   `go run . flint:make:module --auth=host Catalog`. Pass a policy to the
+   generated `CatalogModule(authorizeCatalog)` and add it to `flint.New`.
+   A nil policy denies both navigation and the direct route. With Access
+   installed, use `go run . flint:make:module Catalog` and explicitly grant
+   the generated permission. The default generator still targets Access.
+   Switching modes generates a different function signature. Use a fresh
+   name to keep any local edits. For a new Access installation, see how
+   [the host verifies the first owner](backoffice.md#install-and-extend).
+3. **Custom UI.** For your first client, an absent `dist` or an incompatible
+   manifest, run the standalone generator in the host Go module. It uses the
+   installed Flint version and does not boot the host.
+
+```sh
+go run github.com/assurrussa/flint/cmd/flint-ui -client react
+cd flint-ui/react
+# Add your pages, fields or extensions here.
+npm ci
+npm run typecheck --if-present
+npm run build
+```
+
+Use `vue` in both places for Vue. Point `Config.ClientFS` at the **contents**
+of `dist` and register the matching [custom page](custom-pages.md) after
+building. Once the app boots, `go run . flint:prepare-ui` refreshes its selected
+SDK. In an existing client, run `npm install --package-lock-only ./flint-sdk.tgz`
+before `npm ci` to refresh the archive integrity. Keep your Vite configuration.
+For older clients, copy the current scaffold's `typecheck` script, TypeScript
+development dependencies and `tsconfig.json`. Refresh the lockfile, run
+`npm ci`, then check types explicitly with `npm run typecheck`.
+Run `go run . flint:doctor --json` from the host root after startup succeeds.
+
+### Running HTTP services
+
+Registering `panel` in `options.Packages` fits a host that owns the lifecycle.
+To let Flint manage the panel's HTTP services, use `return panel.Run(options)`
+at your command entry point. It registers the package, dispatches Laravel's
+commands and joins the services before closing the app. Only a serving HTTP
+host starts them. Migrations, console commands and queue workers do not.
+
 ## Add products to the same panel
 
 Start with your application's [Product model](../examples/laravel-resource/models/product.go)

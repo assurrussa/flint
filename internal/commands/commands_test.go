@@ -123,10 +123,10 @@ func TestMakeResourceExistingModel(t *testing.T) {
 func TestMakeModuleHostPolicy(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	if _, err := runCommand(t, commands.MakeModuleCommand(), "--dir", dir, "--auth", "none", "Catalog"); err == nil {
+	if _, err := runCommand(t, commands.MakeModuleCommand(false), "--dir", dir, "--auth", "none", "Catalog"); err == nil {
 		t.Fatal("accepted unknown authorization mode")
 	}
-	out, err := runCommand(t, commands.MakeModuleCommand(), "--dir", dir, "--auth", "host", "Catalog")
+	out, err := runCommand(t, commands.MakeModuleCommand(false), "--dir", dir, "--auth", "host", "Catalog")
 	if err != nil || strings.Contains(out, "flint.Access") || !strings.Contains(out, "CatalogModule(authorize)") {
 		t.Fatalf("unexpected host module output: %q, %v", out, err)
 	}
@@ -195,7 +195,7 @@ func TestMakeModuleGeneratesDecentralizedModule(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 
-	_, err := runCommand(t, commands.MakeModuleCommand(), "--dir", dir, "--pkg", "billing", "InvoiceAudit")
+	_, err := runCommand(t, commands.MakeModuleCommand(false), "--dir", dir, "--pkg", "billing", "InvoiceAudit")
 	if err != nil {
 		t.Fatalf("make:module failed: %v", err)
 	}
@@ -217,7 +217,7 @@ func TestMakeModuleGeneratesDecentralizedModule(t *testing.T) {
 	}
 
 	if _, err := runCommand(
-		t, commands.MakeModuleCommand(), "--dir", dir, "--id", "flint.reserved", "Reserved",
+		t, commands.MakeModuleCommand(false), "--dir", dir, "--id", "flint.reserved", "Reserved",
 	); err == nil {
 		t.Fatal("expected reserved flint.* module ID error")
 	}
@@ -309,5 +309,21 @@ func TestDoctorDetectsMissingManifestComponentsAndProductionHotFile(t *testing.T
 	}
 	if report.OK || report.Summary.Fail < 2 {
 		t.Fatalf("expected failing report with >=2 failures, got %+v", report.Summary)
+	}
+}
+
+func TestMakeModulePreservesAuthorizationChoice(t *testing.T) {
+	for _, hasAccess := range []bool{false, true} {
+		for _, mode := range []string{"host", "rbac"} {
+			dir := filepath.Join(t.TempDir(), "reports")
+			out, err := runCommand(t, commands.MakeModuleCommand(hasAccess), "--dir", dir, "--auth", mode, "Sales")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if strings.Contains(out, "--auth=host") != (!hasAccess && mode == "rbac") ||
+				strings.Contains(out, "SalesModule(authorize)") != (mode == "host") {
+				t.Fatalf("hasAccess=%t mode=%s: %s", hasAccess, mode, out)
+			}
+		}
 	}
 }

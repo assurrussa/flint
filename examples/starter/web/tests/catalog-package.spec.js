@@ -5,7 +5,18 @@ import { signIn } from './support.js';
 const host = process.env.FLINT_TEST_CATALOG_HOST;
 const base = '/' + host;
 
-if (host) {
+if (host && process.env.FLINT_TEST_CATALOG_HINTS === 'false') {
+  test('catalog without hints keeps the original controls and drops the guide route', async ({ page }) => {
+    await signIn(page);
+    await page.goto(base + '/products/1/edit');
+    const code = page.locator('[data-catalog-code]');
+    await expect(code).toHaveValue('SHOP-001');
+    await code.fill('shop-2');
+    await expect(code).toHaveValue('SHOP-2');
+    await expect(page.locator('[data-catalog-hint]')).toHaveCount(0);
+    expect((await page.goto(base + '/catalog-guide')).status()).toBe(404);
+  });
+} else if (host) {
   test('catalog package shares controls across CRUD, models and sections', async ({ page }) => {
     test.setTimeout(60_000);
     const errors = [];
@@ -21,6 +32,21 @@ if (host) {
       await expect(page.locator('html')).toHaveAttribute('data-catalog-host', 'existing');
     }
     await expect(code).toHaveValue(sku);
+    const hint = page.locator('[data-catalog-hint]');
+    await expect(hint).toHaveText('Enter a code in uppercase.');
+    // The previous hosts have no Locale module or guide route.
+    if (!process.env.FLINT_TEST_CATALOG_UPGRADE_FROM) {
+      await page.locator('.flint-locale summary').click();
+      await page.getByRole('button', { name: 'Русский', exact: true }).click();
+      await expect(hint).toHaveText('Коды сохраняются в верхнем регистре.');
+      await page.locator('.flint-locale summary').click();
+      await page.getByRole('button', { name: 'English', exact: true }).click();
+      await expect(hint).toHaveText('Enter a code in uppercase.');
+      expect((await page.goto(base + '/catalog-guide')).status()).toBe(200);
+      await expect(page.getByRole('heading', { name: 'Product code guide' })).toBeVisible();
+      await page.goto(base + '/products/1/edit');
+      await expect(code).toHaveValue(sku);
+    }
     expect(errors).toEqual([]);
     await expect(tags).toHaveValues(['red']);
     const token = await page.locator('meta[name="csrf-token"]').getAttribute('content');

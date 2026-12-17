@@ -268,6 +268,7 @@ if [ -d catalog-hosts ]; then
         go build -buildvcs=false -o "$temporary/$host" "./catalog-hosts/$host"
     done
     (cd "$catalog_source/web/testdata/catalog/ui" && npm pack --ignore-scripts --silent --pack-destination "$temporary")
+    (cd web/testdata/catalog-hints && npm pack --ignore-scripts --silent --pack-destination "$temporary")
 fi
 npm --prefix web ci --no-audit --no-fund
 npm --prefix web run build
@@ -350,6 +351,25 @@ VITE
         for file in app.ts vite.config.ts package.json package-lock.json; do
             cmp "$output/$file" "$before/$file"
         done
+        # A broken build must be recoverable without starting the host. Keep
+        # all application-owned files while replacing the damaged archive.
+        printf 'broken' > "$output/flint-sdk.tgz"
+        (cd catalog-client && go run github.com/assurrussa/flint/cmd/flint-ui -client "$client")
+        cmp "$output/flint-sdk.tgz" "flint-ui/$client/flint-sdk.tgz"
+        for file in app.ts vite.config.ts package.json package-lock.json; do
+            cmp "$output/$file" "$before/$file"
+        done
+        # Existing applications explicitly adopt the typecheck script and
+        # any new development dependencies. prepare-ui never edits their JSON.
+        node --input-type=module - "$output" "flint-ui/$client" <<'JS'
+import { readFileSync, writeFileSync } from 'node:fs';
+const [output, scaffold] = process.argv.slice(2);
+const pkg = JSON.parse(readFileSync(output + '/package.json'));
+const fresh = JSON.parse(readFileSync(scaffold + '/package.json'));
+pkg.scripts.typecheck = fresh.scripts.typecheck;
+pkg.devDependencies = { ...fresh.devDependencies, ...pkg.devDependencies };
+writeFileSync(output + '/package.json', JSON.stringify(pkg, null, 2) + '\n');
+JS
         (cd "$output" && npm install --package-lock-only --no-audit --no-fund ./flint-sdk.tgz)
         # SDK archives can change without a change of npm version or file path.
         node --input-type=module - "$output" "$client" <<'JS'
@@ -361,15 +381,67 @@ const lock = JSON.parse(readFileSync(dir + '/package-lock.json'));
 const digest = createHash('sha512').update(readFileSync(dir + '/flint-sdk.tgz')).digest('base64');
 assert.equal(lock.packages['node_modules/@assurrussa/flint-' + client].integrity, 'sha512-' + digest);
 JS
-        npm --prefix "$output" ci --no-audit --no-fund
-        diff -r "$catalog_source/web/testdata/catalog/ui" "$output/node_modules/@example/flint-catalog"
     fi
+    npm --prefix "$output" install --package-lock-only --ignore-scripts --no-audit --no-fund \
+        "$temporary/example-flint-catalog-hints-1.0.0.tgz"
+    npm --prefix "$output" ci --no-audit --no-fund
+    diff -r "$catalog_source/web/testdata/catalog/ui" "$output/node_modules/@example/flint-catalog"
+    cp "$output/vite.config.ts" "$temporary/catalog-only-$client.ts"
+    cp "web/testdata/catalog-local/LocalCode.$extension" "$output/"
+    cat > "$output/vite.config.ts" <<VITE
+import { defineConfig } from 'vite'
+import { flintBuild } from '@assurrussa/flint-$client/build'
+import { catalog } from '@example/flint-catalog/$client'
+import { hints } from '@example/flint-catalog-hints'
+
+export default defineConfig(() => flintBuild('$client', {
+  extensions: [catalog, hints('$client')],
+  overrides: {
+    fields: { 'catalog.code': './LocalCode.$extension' },
+    messages: { en: { 'catalog.codeHint': 'Enter a code in uppercase.' } },
+  },
+}))
+VITE
+    # Include lazy imports from the installed packages in the isolated check.
+    cat > "$output/tsconfig.catalog.json" <<JSON
+{
+  "extends": "./tsconfig.json",
+  "include": ["*.ts", "*.$extension", "node_modules/@example/flint-catalog/$client/*.$extension",
+              "node_modules/@example/flint-catalog-hints/Guide.$extension"],
+  "exclude": []
+}
+JSON
+    npm --prefix "$output" run typecheck -- --project tsconfig.catalog.json
     npm --prefix "$output" run build
+    node --input-type=module - "$output" <<'JS'
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+const manifest = JSON.parse(readFileSync(process.argv[2] + '/dist/flint-manifest.json'));
+assert.deepEqual(manifest.extensions, ['catalog', 'catalog-hints']);
+assert.equal(manifest.owners.fields['catalog.code'], 'application');
+assert.equal(manifest.owners.fields['catalog.tags'], 'catalog');
+assert.equal(manifest.owners.pages['Catalog/Guide'], 'catalog-hints');
+assert.equal(manifest.owners.messages['en:catalog.codeHint'], 'application');
+assert.equal(manifest.owners.messages['ru:catalog.codeHint'], 'catalog-hints');
+JS
     for host in shop warehouse; do
-        FLINT_TEST_CATALOG_HOST="$host" FLINT_TEST_CUSTOM_CLIENT="$client" \
+        FLINT_TEST_CATALOG_HINTS=true FLINT_TEST_CATALOG_HOST="$host" FLINT_TEST_CUSTOM_CLIENT="$client" \
             FLINT_TEST_CUSTOM_FIELDDIR="$PWD/$output/dist" FLINT_TEST_STARTER_BIN="$temporary/$host" \
             npm --prefix web run test:browser -- tests/catalog-package.spec.js --project="custom-$client"
     done
+    if [ -z "${FLINT_TEST_CATALOG_UPGRADE_FROM:-}" ]; then
+        # Restart a host without the package route, translations or local
+        # replacement. The original Catalog editor must remain operational.
+        cp "$temporary/catalog-only-$client.ts" "$output/vite.config.ts"
+        npm --prefix "$output" run build
+        if grep -q 'catalog-hints\|Catalog/Guide' "$output/dist/flint-manifest.json"; then
+            echo "The disabled Catalog hints package is still in the manifest." >&2
+            exit 1
+        fi
+        FLINT_TEST_CATALOG_HINTS=false FLINT_TEST_CATALOG_HOST=shop FLINT_TEST_CUSTOM_CLIENT="$client" \
+            FLINT_TEST_CUSTOM_FIELDDIR="$PWD/$output/dist" FLINT_TEST_STARTER_BIN="$temporary/shop" \
+            npm --prefix web run test:browser -- tests/catalog-package.spec.js --project="custom-$client" --grep 'without hints'
+    fi
 )
 
 matrix_failed=0
