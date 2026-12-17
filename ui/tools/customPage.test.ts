@@ -23,12 +23,40 @@ async function registry(client: 'react' | 'vue', root: string, options: FlintBui
   }
   plugin.configResolved({ root })
   const source = plugin.load(plugin.resolveId('virtual:flint-pages'))
-  let pages: string[] = []
-  plugin.generateBundle.call({ emitFile(file) { pages = JSON.parse(file.source).pages } })
-  return { pages, source }
+  let manifest!: { pages: string[], components: string[], slots: string[] }
+  plugin.generateBundle.call({ emitFile(file) { manifest = JSON.parse(file.source) } })
+  return { ...manifest, source }
 }
 
 for (const client of ['react', 'vue'] as const) {
+  test(client + ' installs package components alongside local pages and rejects ambiguous ownership', async t => {
+    const root = fixture(t)
+    mkdirSync(join(root, 'pages'))
+    writeFileSync(join(root, 'pages', client === 'react' ? 'Home.tsx' : 'Home.vue'), '')
+    const catalog = {
+      id: 'catalog',
+      fields: { 'catalog.code': '@example/catalog/code' },
+      pages: { 'Catalog/Desk': '@example/catalog/desk' },
+      slots: { 'catalog.banner': '@example/catalog/banner' },
+    }
+    const options = { pagesDir: './pages', extensions: [catalog], slots: { 'flint.search': false } } as const
+    const result = await registry(client, root, options)
+    assert.deepEqual(result.components, ['catalog.code'])
+    assert.ok(result.slots.includes('catalog.banner'))
+    assert.ok(!result.slots.includes('flint.search'))
+    assert.ok(result.pages.includes('Catalog/Desk'))
+    assert.ok(result.source.includes('automaticPages = ["Catalog/Desk","Home"]'))
+    assert.ok(result.source.includes('() => import("@example/catalog/desk")'))
+    const extra = (spec: object) => registry(client, root, { ...options, extensions: [catalog, { id: 'orders', ...spec }] })
+    await assert.rejects(extra({ id: 'catalog' }), /Duplicate Flint extension: catalog/)
+    await assert.rejects(extra({ fields: catalog.fields }), /catalog.code.*catalog and orders/)
+    await assert.rejects(extra({ slots: catalog.slots }), /catalog.banner.*catalog and orders/)
+    await assert.rejects(extra({ pages: { Home: 'x' } }), /Home.*application and orders/)
+    await assert.rejects(extra({ pages: { 'Flint/New': 'x' } }), /Flint\/New.*Flint and orders/)
+    await assert.rejects(extra({ fields: { price: './local' } }), /package import/)
+    await assert.rejects(registry(client, root, { ...options, fields: catalog.fields }), /application and catalog/)
+  })
+
   test(client + ' page discovery uses relative names and keeps explicit pages and exclusions', async t => {
     const root = fixture(t)
     const options = { pagesDir: './pages', pages: { Explicit: './MyPage', Disabled: false } } as const

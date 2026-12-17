@@ -1,6 +1,16 @@
 import type { UserConfig } from 'vite'
 
+/** Default exports addressed by package specifiers or absolute paths.
+ * Extension pages receive the same Shell as pages discovered in pagesDir. */
+export interface FlintExtension {
+  readonly id: string
+  readonly fields?: Readonly<Record<string, string>>
+  readonly pages?: Readonly<Record<string, string>>
+  readonly slots?: Readonly<Record<string, string>>
+}
+
 export interface FlintBuildOptions {
+  extensions?: readonly FlintExtension[]
   entry?: string
   outDir?: string
   fields?: Record<string, string>
