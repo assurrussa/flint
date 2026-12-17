@@ -126,6 +126,7 @@ export function observeNarrow(container: HTMLElement, changed: (viewport: GridVi
 export function observePins(scroll: HTMLElement) {
   const cells = Array.from(scroll.querySelectorAll<HTMLElement>('thead th[data-grid-column]'))
   const pinned = cells.some(cell => cell.dataset.gridPin)
+  const handles = cells.map(cell => cell.querySelector<HTMLElement>('.datagrid-resize'))
   function scrollHint() {
     const left = Math.abs(scroll.scrollLeft)
     const rtl = getComputedStyle(scroll).direction === 'rtl'
@@ -137,8 +138,12 @@ export function observePins(scroll: HTMLElement) {
   const actions = scroll.querySelector<HTMLElement>('thead .datagrid-actions')
   function place() {
     scrollHint()
-    if (!pinned) return
     const widths = cells.map(cell => cell.getBoundingClientRect().width)
+    // A keyboard separator still needs its current value for auto-sized columns.
+    handles.forEach((handle, i) => {
+      if (handle && !cells[i].style.width) handle.setAttribute('aria-valuenow', String(clampWidth(widths[i])))
+    })
+    if (!pinned) return
     let available = scroll.clientWidth - 96
     function edge(pin: GridPin, offset: number) {
       available -= offset
@@ -159,7 +164,7 @@ export function observePins(scroll: HTMLElement) {
   }
   place()
   const observer = new ResizeObserver(place)
-  for (const target of [...(pinned ? cells : []), scroll, scroll.querySelector('table'), actions]) {
+  for (const target of [...(pinned || handles.some(Boolean) ? cells : []), scroll, scroll.querySelector('table'), actions]) {
     if (target) observer.observe(target)
   }
   scroll.addEventListener('scroll', scrollHint, { passive: true })

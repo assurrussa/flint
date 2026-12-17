@@ -6,7 +6,7 @@ import type { ListProps } from '../src/shared/contracts.ts'
 import { createListActions } from '../src/shared/list.ts'
 import { createOperations, queueCommand } from '../src/shared/operations.ts'
 import { recordActionControls } from '../src/shared/recordActions.ts'
-import { beginProgress, confirmAction, installFeedback, notify, type Notification } from '../src/shared/feedback.ts'
+import { beginProgress, confirmAction, dismissOperationNotice, installFeedback, notify, type Notification } from '../src/shared/feedback.ts'
 
 const request = { title: 'Delete the record?', confirmLabel: 'Delete', danger: true }
 const notice: Notification = { type: 'success', message: 'Record deleted.' }
@@ -81,6 +81,58 @@ test('a repeated 202 reports the actual operation status without queuing a finis
     unsubscribe()
     dispose()
   }
+})
+
+test('a custom provider retires only its own queued notices across replay and repeated operation results', async t => {
+  const { router } = browser(t)
+  const received: string[] = []
+  const dismissed: string[] = []
+  const dispose = installFeedback(router, text => text, {
+    notify: notice => { if (notice.operationId) received.push(notice.operationId) },
+    dismissOperation: id => { dismissed.push(id) },
+  })
+  const op = { kind: 'export' as const, resource: 'orders', format: 'csv' }
+  let status = 'queued'
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ ...op, id: 'current', status }, { status: 202 }))
+  const send = queueCommand()
+  const enqueue = () => send('/panel/orders/export/queue', { format: 'csv' }, new AbortController().signal)
+  await enqueue()
+  assert.deepEqual(received, ['current'])
+  assert.deepEqual(dismissed, [])
+  status = 'ready'
+  await enqueue()
+  await enqueue()
+  assert.deepEqual(dismissed, ['current'])
+
+  notify({ ...notice, operationId: 'second' })
+  notify({ ...notice, operationId: 'pending' })
+  const center = { url: '/panel/operations', unread: 0, active: 0 }
+  const items = ['other', 'second'].map(id => ({
+    ...op, id, status: 'ready' as const, processed: 1,
+    rows: 1, skipped: 0, attempt: 1, createdAt: '2026-01-01T00:00:00Z', unread: false,
+  }))
+  const controller = createOperations(center, { ...center, items })
+  for (let i = 0; i < 2; i++) {
+    const stop = controller.start()
+    stop()
+  }
+  assert.deepEqual(dismissed, ['current', 'second'])
+  dispose()
+  assert.deepEqual(dismissed, ['current', 'second', 'pending'])
+})
+
+test('a throwing dismissal provider cannot interrupt a confirmed operation', t => {
+  const { router } = browser(t)
+  const errors = t.mock.method(console, 'error', () => {})
+  const dispose = installFeedback(router, text => text, {
+    notify: () => {},
+    dismissOperation: () => { throw new Error('provider unavailable') },
+  })
+  notify({ ...notice, operationId: 'done' })
+  dismissOperationNotice('done')
+  dismissOperationNotice('done')
+  dispose()
+  assert.equal(errors.mock.callCount(), 1)
 })
 
 test('feedback providers can be disabled and replaced independently', async t => {

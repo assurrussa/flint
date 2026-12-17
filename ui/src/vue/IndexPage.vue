@@ -71,6 +71,11 @@ watch(() => ({ ...props }), next => grid.sync(next))
 const actions = createListActions(router)
 const state = shallowRef(actions.getState())
 const navigating = ref(false)
+const editingCells = ref(0)
+function trackEditor() {
+  editingCells.value++
+  return () => { editingCells.value-- }
+}
 const result = computed(() => listResult(props, locale.value.language, state.value.busy || navigating.value, state.value.error))
 const searchField = computed(() => result.value.searchField)
 const searchValue = computed(() => result.value.searchValue)
@@ -103,7 +108,7 @@ onScopeDispose(watchListNavigation(router, pending => {
   }
   navigating.value = pending
 }))
-const exportBusy = computed(() => state.value.busy || layoutState.value.busy || navigating.value || exportState.value.busy)
+const exportBusy = computed(() => state.value.busy || layoutState.value.busy || navigating.value || exportState.value.busy || !!batchSelection.value)
 const changes = computed(() => recordChanges(props.resource, state.value.conflict))
 onScopeDispose(actions.subscribe(() => { state.value = actions.getState() }))
 const catalog = computed(() => actionCatalog(props))
@@ -319,7 +324,7 @@ function actionLabel(kind: RowAction) {
           <Icon name="filters" /><span class="flint-tool-text">{{ t('Filters') }}</span>
           <span v-if="filterCount" class="flint-filter-count" aria-hidden="true">{{ filterCount }}</span>
         </button>
-        <GridControls v-if="columns.length" :grid="grid" :state="layoutState" :columns="gridColumns" :busy="state.busy" />
+        <GridControls v-if="columns.length" :grid="grid" :state="layoutState" :columns="gridColumns" :busy="state.busy || editingCells > 0" />
         <button class="flint-button flint-button-secondary flint-list-tool" type="button" :disabled="state.busy"
                 :aria-label="t('Refresh')" :title="t('Refresh')" @click="actions.refresh(props, !batchSelection)">
           <Icon name="refresh" /><span>{{ t('Refresh') }}</span>
@@ -329,10 +334,10 @@ function actionLabel(kind: RowAction) {
           <Icon name="more" />
         </button>
         <button
-          v-if="batchEdit && !batchSelection"
+          v-if="batchEdit && !batchSelection && !exportState.ids"
           class="flint-button flint-button-secondary"
           type="button"
-          :disabled="state.busy || navigating"
+          :disabled="blocked || navigating || editingCells > 0"
           data-batch-toggle="" :aria-label="t('Batch edit')" :title="t('Batch edit')"
           @click="batchSelection = selected.map(row => row.id)"
         >
@@ -375,7 +380,7 @@ function actionLabel(kind: RowAction) {
             </button>
           </template>
           <ActionButtons :controls="recordActionControls(catalog, selected, locale.language)" :blocked="blocked" @start="startAction" />
-          <button v-if="batchEdit" class="flint-button flint-button-secondary" type="button" :disabled="blocked"
+          <button v-if="batchEdit" class="flint-button flint-button-secondary" type="button" :disabled="blocked || editingCells > 0"
             data-batch-open-selected="" @click="batchSelection = selected.map(row => row.id)">
             <Icon name="pencil" />{{ t('Batch edit') }} ({{ selected.length }})
           </button>
@@ -503,7 +508,7 @@ function actionLabel(kind: RowAction) {
              :referrerpolicy="fieldsByKey.get(column.key)?.externalLink ? 'no-referrer' : undefined">
             {{ display(row.values[column.key], locale.language, fieldsByKey.get(column.key)?.currency, undefined, fieldsByKey.get(column.key)?.kind) }}
           </a>
-          <InlineEdit v-else :row="row" :field="fieldsByKey.get(column.key)!" :blocked="blocked" :choices="props.inlineChoices?.[column.key]">
+          <InlineEdit v-else :track-editor="trackEditor" :row="row" :field="fieldsByKey.get(column.key)!" :blocked="blocked" :choices="props.inlineChoices?.[column.key]">
             <span v-if="typeof row.values[column.key] === 'boolean'" class="flint-list-boolean" :data-value="String(row.values[column.key])">
               <Icon :name="row.values[column.key] ? 'check' : 'close'" />{{ display(row.values[column.key], locale.language) }}
             </span>

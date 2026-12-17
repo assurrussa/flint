@@ -18,7 +18,7 @@ export function DataGrid<Row extends GridRow>(props: ReactGridProps<Row>) {
   const scroll = useRef<HTMLDivElement>(null)
   const layout = normalizeGridLayout(columns, props.layout)
   const headers = gridHeaders(columns, layout)
-  const pinKey = JSON.stringify(headers.map(head => [head.column.key, head.pin]))
+  const pinKey = JSON.stringify(headers.map(head => [head.column.key, head.pin, head.width]))
   const t = props.translate ?? ((text: string) => text)
   const [local, setLocal] = useState<GridNarrowMode>('table')
   const [{ narrow, editing }, setViewport] = useState<GridViewport>({ narrow: false })
@@ -35,7 +35,7 @@ export function DataGrid<Row extends GridRow>(props: ReactGridProps<Row>) {
   const populated = rows.length > 0 && !compact
   useLayoutEffect(() => {
     if (scroll.current && populated) return observePins(scroll.current)
-  }, [populated, pinKey, actions])
+  }, [populated, pinKey, actions, busy, !!props.onLayoutChange])
   function resize(key: string) {
     return (width?: number) => props.onLayoutChange?.(changeColumn(layout, key, { width }))
   }

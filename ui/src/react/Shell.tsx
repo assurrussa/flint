@@ -7,7 +7,7 @@ import { currentAppearance } from '../shared/appearance.ts'
 import type { Brand as ProjectBrand, DiagnosticDetails, ErrorProps, ShellProps } from '../shared/contracts.ts'
 import { currentLocale, localizedError } from '../shared/locale.ts'
 import {
-  closeDisclosure, closeNavigation, handleDisclosure, keyboardModifiesClick, localizedHeaderLinks, manageNavigation, headerGroups, observeShell, saveSidebar, sidebarClosed,
+  closeDisclosure, closeNavigation, handleDisclosure, keyboardModifiesClick, localizedHeaderLinks, manageNavigation, headerGroups, observeShell, saveSidebar, sidebarClosed, sidebarStorageKey,
 } from '../shared/navigation.ts'
 import type { OperationCenter } from '../shared/operations.ts'
 import { Icon } from './Icon.tsx'
@@ -25,15 +25,16 @@ export function Shell({ title, children, operationsSummary, ...props }: Props) {
   const { t } = useLocale()
   const trigger = useRef<HTMLButtonElement>(null)
   const dialog = useRef<HTMLDialogElement>(null)
-  const [closed, setClosed] = useState(sidebarClosed)
+  const sidebarKey = sidebarStorageKey(props.workspace)
+  const [closed, setClosed] = useState(() => sidebarClosed(sidebarKey))
   const [drawerOpen, setDrawerOpen] = useState(false)
   const configured = props.slots ?? {}
   const bar = useRef<HTMLElement>(null)
   const [narrow, setNarrow] = useState(() => window.innerWidth < 640)
   const header = headerGroups(configured.header, narrow)
   useLayoutEffect(() => {
-    if (bar.current) return observeShell(bar.current, setNarrow, setClosed)
-  }, [])
+    if (bar.current) return observeShell(bar.current, setNarrow, setClosed, sidebarKey)
+  }, [sidebarKey])
   const hasSidebar = !!configured.sidebar?.length
 
   useLayoutEffect(() => receiveDisplay(props), [props.workspace])
@@ -54,7 +55,7 @@ export function Shell({ title, children, operationsSummary, ...props }: Props) {
 
   function toggleSidebar() {
     setClosed(!closed)
-    saveSidebar(!closed)
+    saveSidebar(!closed, sidebarKey)
   }
 
   function openDrawer() {
@@ -202,7 +203,7 @@ export function ErrorPage({ status: directStatus, error, code, errorCode, resetU
             <p>{diagnostic.reason}</p>
           </details>
         )}
-        <Link href={resetUrl || shell.dashboardUrl || panelURL('/')}>{t(resetUrl ? 'Clear filters' : 'Return to dashboard')}</Link>
+        <Link className="flint-link-back" href={resetUrl || shell.dashboardUrl || panelURL('/')}>{t(resetUrl ? 'Clear filters' : 'Return to dashboard')}</Link>
       </section>
     </Shell>
   )

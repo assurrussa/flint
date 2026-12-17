@@ -6,28 +6,38 @@ const { chromium } = createRequire(new URL('../../examples/starter/web/package.j
   'playwright',
 )
 const failures = []
+const dist = process.env.FLINT_UX_DIST || 'ui/dist'
+const captureOnly = process.env.FLINT_UX_CAPTURE_ONLY === '1'
+const locale = process.env.FLINT_UX_LOCALE || 'en'
+if (!['en', 'ru'].includes(locale)) throw Error('Expected FLINT_UX_LOCALE to be en or ru')
+
+function t(en, ru) {
+  return locale === 'ru' ? ru : en
+}
+
 // Approximate desktop zoom by keeping the physical size and reducing the CSS viewport.
 const zoom = Number(process.env.FLINT_UX_ZOOM || 1)
+const isTouch = width => zoom === 1 && width <= 1024
 if (zoom !== 1 && zoom !== 2) throw Error('Expected a zoom factor of 1 or 2')
 
 const perms = ['access.manage', 'appearance.update']
 const nav = [
-  'Главная',
-  'Товары',
-  'Продавцы',
-  'Магазины',
-  'Заказы',
-  'Подборки товаров',
-  'Demo messages',
-  'Файлы',
-  'Журнал аудита',
-  'Сценарии',
-  'Очереди',
-  'Галерея компонентов',
-  'Администраторы',
-  'Роли',
-  'Пригласить администратора',
-  'Настройки',
+  t('Home', 'Главная'),
+  t('Products', 'Товары'),
+  t('Sellers', 'Продавцы'),
+  t('Stores', 'Магазины'),
+  t('Orders', 'Заказы'),
+  t('Product collections', 'Подборки товаров'),
+  t('Demo messages', 'Демо-сообщения'),
+  t('Files', 'Файлы'),
+  t('Audit log', 'Журнал аудита'),
+  t('Workflows', 'Сценарии'),
+  t('Queues', 'Очереди'),
+  t('UI Gallery', 'Галерея компонентов'),
+  t('Administrators', 'Администраторы'),
+  t('Roles', 'Роли'),
+  t('Invite an administrator', 'Пригласить администратора'),
+  t('Settings', 'Настройки'),
 ].map((title, i) => ({
   id: 'item' + i,
   title,
@@ -36,19 +46,19 @@ const nav = [
 }))
 function shared(theme) {
   return {
-    locale: 'ru',
+    locale,
     feedbackMessages: {},
     localeRevision: '1',
     locales: [
       { code: 'en', label: 'English', shortLabel: 'EN' },
-      { code: 'ru', label: 'Русский', shortLabel: 'RU' },
+      { code: 'ru', label: t('Russian', 'Русский'), shortLabel: 'RU' },
     ],
     localeUrl: '/admin/locale',
     themeUrl: '/admin/theme',
     profile: {
-      name: 'Александр Константинопольский',
+      name: t('Alexander Cunningham', 'Александр Константинопольский'),
       email: 'alexander@example.test',
-      role: 'Владелец',
+      role: t('Owner', 'Владелец'),
       profileUrl: '/admin/settings/profile',
       settingsUrl: '/admin/settings',
       logoutUrl: '/admin/logout',
@@ -63,7 +73,11 @@ function shared(theme) {
     },
     navigation: nav,
     searchItems: nav,
-    breadcrumbs: [{ title: 'Главная', url: '/admin' }, { title: 'Доступ' }, { title: 'Роли' }],
+    breadcrumbs: [
+      { title: t('Home', 'Главная'), url: '/admin' },
+      { title: t('Access', 'Доступ') },
+      { title: t('Roles', 'Роли') },
+    ],
     operationCenter: { url: '/admin/operations', active: 1, unread: 0 },
     notificationCenter: {
       url: '/admin/notifications',
@@ -86,8 +100,8 @@ function shared(theme) {
         members: [],
         assignments: [],
         roles: [
-          { id: 'administrator', name: 'Администратор', permissions: perms },
-          { id: 'manager', name: 'Менеджер', permissions: perms.slice(1) },
+          { id: 'administrator', name: t('Administrator', 'Администратор'), permissions: perms },
+          { id: 'manager', name: t('Manager', 'Менеджер'), permissions: perms.slice(1) },
         ],
       },
     },
@@ -100,7 +114,7 @@ async function spot(
   extra = {},
   theme = 'dark',
   guest = null,
-  touch = zoom === 1 && width < 1000,
+  touch = isTouch(width),
   inboxState = '',
 ) {
   const p = await b.newPage({
@@ -109,13 +123,13 @@ async function spot(
     isMobile: touch,
     hasTouch: touch,
     colorScheme: theme,
-    locale: extra.locale || 'ru',
+    locale,
   })
-  const root = 'ui/dist/' + client + '/'
+  const root = join(dist, client)
   const props = { ...shared(theme), ...extra }
   const u = props.activeUrl || '/admin/access'
   const html =
-    '<!doctype html><html lang="' + (props.locale === 'en' ? 'en' : 'ru') + '" data-palette="flint" data-theme-mode="' +
+    '<!doctype html><html lang="' + locale + '" data-palette="flint" data-theme-mode="' +
     props.appearance.mode +
     '"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="flint-base-path" content="/admin"><meta name="csrf-token" content="fixture"><meta name="flint-guest-url" content="' +
     u +
@@ -126,15 +140,16 @@ async function spot(
     '<div id="app"></div><script type="application/json" data-page="app">' +
     JSON.stringify({ component, props, url: u, version: 'fixture', flash: {} }) +
     '</script></body></html>'
+  if (locale === 'en' && /\p{Script=Cyrillic}/u.test(html)) throw Error('Untranslated fixture for ' + component)
   p.on('pageerror', (e) => failures.push([client, component, width, e.message]))
   await p.route('**/*', (route) => {
     const req = route.request()
     const path = new URL(req.url()).pathname.slice(1)
     if (req.isNavigationRequest()) return route.fulfill({ contentType: 'text/html', body: html })
-    if (/^(app\.js|style\.css|assets\/[\w.-]+)$/.test(path) && fs.existsSync(root + path))
+    if (/^(app\.js|style\.css|assets\/[\w.-]+)$/.test(path) && fs.existsSync(join(root, path)))
       return route.fulfill({
         contentType: path.endsWith('css') ? 'text/css' : 'text/javascript',
-        body: fs.readFileSync(root + path),
+        body: fs.readFileSync(join(root, path)),
       })
     if (path === 'admin/notices/list' && inboxState) {
       if (inboxState === 'pending') return // The page is closed after the loading state is inspected.
@@ -149,8 +164,11 @@ async function spot(
           {
             id: '1',
             kind: 'info',
-            title: 'Готов отчёт по товарам',
-            message: 'Отчёт по товарам подготовлен и доступен для скачивания',
+            title: t('Product report ready', 'Готов отчёт по товарам'),
+            message: t(
+              'The product report is ready to download.',
+              'Отчёт по товарам подготовлен и доступен для скачивания',
+            ),
             createdAt: '2026-12-16T19:10:00Z',
             readUrl: '/admin/read',
           },
@@ -167,11 +185,29 @@ async function spot(
   return p
 }
 
-const pages = JSON.parse(fs.readFileSync('ui/dist/react/flint-manifest.json', 'utf8')).pages
+// Check generated UI and form values as well as the fixture. Only the
+// document language is checked for explicitly requested Russian examples.
+async function capture(page, name) {
+  const issue = await page.evaluate(expected => {
+    if (document.documentElement.lang !== expected) return 'Wrong document language'
+    if (expected !== 'en') return
+    const values = [document.title, document.body.innerText]
+    for (const control of document.querySelectorAll('input, textarea, select')) {
+      values.push(control.placeholder || '', control.value)
+    }
+    const match = values.join('\n').match(/[^\n]*\p{Script=Cyrillic}[^\n]*/u)
+    if (match) return 'Unexpected Cyrillic text in English UI: ' + match[0]
+  }, locale)
+  if (issue) throw Error(name + ': ' + issue)
+  if (output) await page.screenshot({ path: join(output, name + '.png'), animations: 'disabled' })
+}
+
+const pages = JSON.parse(fs.readFileSync(join(dist, 'react/flint-manifest.json'), 'utf8')).pages
 const resources = nav.slice(1, 6)
 const landing = '/admin/settings'
 const when = '2026-12-16T19:10:00Z'
-const sampleEmail = 's.mikhailov@example.test'
+const sampleName = t('Sam Mitchell', 'Сергей Михайлов')
+const sampleEmail = t('sam.mitchell@example.test', 's.mikhailov@example.test')
 const settingsItems = [
   'locale',
   'theme',
@@ -192,13 +228,13 @@ const settingsItems = [
   project: i >= 7,
 }))
 const fields = [
-  ['id', 'Номер'],
-  ['title', 'Название товара'],
-  ['status', 'Статус'],
-  ['price', 'Цена'],
-  ['seller', 'Продавец'],
-  ['updated', 'Дата изменения'],
-  ['description', 'Описание', 'textarea'],
+  ['id', t('ID', 'Номер')],
+  ['title', t('Product name', 'Название товара')],
+  ['status', t('Status', 'Статус')],
+  ['price', t('Price', 'Цена')],
+  ['seller', t('Seller', 'Продавец')],
+  ['updated', t('Last updated', 'Дата изменения')],
+  ['description', t('Description', 'Описание'), 'textarea'],
 ].map(([key, label, kind]) => ({
   key,
   label,
@@ -213,13 +249,13 @@ const fields = [
 }))
 const resource = {
   key: 'products',
-  title: 'Товары',
+  title: t('Products', 'Товары'),
   url: '/admin/products',
   fields,
   filters: [
-    { key: 'search', label: 'Поиск по товарам', kind: 'search' },
-    { key: 'status', label: 'Статус', kind: 'text' },
-    { key: 'seller', label: 'Продавец', kind: 'text' },
+    { key: 'search', label: t('Search products', 'Поиск по товарам'), kind: 'search' },
+    { key: 'status', label: t('Status', 'Статус'), kind: 'text' },
+    { key: 'seller', label: t('Seller', 'Продавец'), kind: 'text' },
   ],
   canCreate: true,
 }
@@ -227,12 +263,12 @@ const rows = Array.from({ length: 12 }, (_, i) => ({
   id: String(i + 1),
   values: {
     id: String(i + 1),
-    title: 'Настольная лампа №' + (i + 1),
-    status: 'Активен',
-    price: '14 999 ₽',
-    seller: 'Студия света',
-    updated: '12 декабря',
-    description: 'В наличии',
+    title: t('Desk lamp #', 'Настольная лампа №') + (i + 1),
+    status: t('Active', 'Активен'),
+    price: t('$149.99', '14 999 ₽'),
+    seller: t('Beacon Lighting', 'Студия света'),
+    updated: t('December 12', '12 декабря'),
+    description: t('In stock', 'В наличии'),
   },
   editUrl: '/admin/products/1/edit',
   deleteUrl: '/admin/products/1',
@@ -240,7 +276,7 @@ const rows = Array.from({ length: 12 }, (_, i) => ({
 const list = {
   resource,
   rows,
-  filters: { status: 'Активен', seller: 'Студия света', search: 'лампа' },
+  filters: { status: rows[0].values.status, seller: rows[0].values.seller, search: t('lamp', 'лампа') },
   page: 1,
   pageSize: 25,
   total: 12,
@@ -269,24 +305,24 @@ const resOptions = [
 ]
 const guest = {
   screen: 'login',
-  language: 'ru',
+  language: locale,
   mode: 'dark',
   brand: 'Flint Starter',
   labels: {},
   view: {
-    title: 'Вход в панель',
-    utilities: { english: '#en', russian: '#ru', theme: '#theme', themeLabel: 'Тема' },
+    title: t('Sign in to your account', 'Вход в панель'),
+    utilities: { english: '#en', russian: '#ru', theme: '#theme', themeLabel: t('Theme', 'Тема') },
     forms: [
       {
         action: '/auth',
         fields: [
-          { name: 'email', type: 'email', label: 'Почта' },
-          { name: 'password', type: 'password', label: 'Пароль' },
+          { name: 'email', type: 'email', label: t('Email', 'Почта') },
+          { name: 'password', type: 'password', label: t('Password', 'Пароль') },
         ],
         hidden: {},
-        submit: 'Войти',
-        remember: 'Запомнить меня',
-        forgot: { label: 'Забыли пароль?', url: '/forgot' },
+        submit: t('Sign in', 'Войти'),
+        remember: t('Remember me', 'Запомнить меня'),
+        forgot: { label: t('Forgot your password?', 'Забыли пароль?'), url: '/forgot' },
       },
     ],
     links: [],
@@ -294,18 +330,18 @@ const guest = {
   },
 }
 const job = {
-  title: { text: 'Основная очередь' },
+  title: { text: t('Default queue', 'Основная очередь') },
   description: 'Queued tasks',
   columns: ['Job ID', 'Task', 'Status', 'Eligible from', 'Attempts', 'Workflow', 'Actions'],
   rows: [
     [
       { text: '12345' },
       { text: 'workflow.wake' },
-      { text: 'Ожидание', tone: 'warning' },
+      { text: t('Pending', 'Ожидание'), tone: 'warning' },
       { time: when, localTime: true },
       { text: '1' },
-      { text: 'Приглашение администратора' },
-      { text: 'Удалить', remove: { url: '/admin/jobs', confirmation: 'test' } },
+      { text: t('Administrator invitation', 'Приглашение администратора') },
+      { text: t('Delete', 'Удалить'), remove: { url: '/admin/jobs', confirmation: 'test' } },
     ],
   ],
 }
@@ -314,36 +350,36 @@ const data = {
     ...list,
     resource: {
       ...resource,
-      title: 'Администраторы',
+      title: t('Administrators', 'Администраторы'),
       fields: [
         { ...fields[0] },
-        { ...fields[1], label: 'Имя' },
-        { ...fields[2], label: 'Доступ' },
-        { ...fields[3], key: 'email', label: 'Почта' },
+        { ...fields[1], label: t('Name', 'Имя') },
+        { ...fields[2], label: t('Access', 'Доступ') },
+        { ...fields[3], key: 'email', label: t('Email', 'Почта') },
       ],
       canCreate: false,
     },
-    rows: [{ id: '1', values: { id: '1', title: 'Сергей Михайлов', status: 'Владелец', email: sampleEmail } }],
+    rows: [{ id: '1', values: { id: '1', title: sampleName, status: t('Owner', 'Владелец'), email: sampleEmail } }],
     filters: {},
     total: 1,
   },
   'Access/Administrators': {
     administrators: [
-      { id: '1', email: sampleEmail, displayName: 'Сергей Михайлов', member: true, owner: true, roles: [] },
+      { id: '1', email: sampleEmail, displayName: sampleName, member: true, owner: true, roles: [] },
     ],
   },
   AuditLog: {
     audit: {
       database: 'main',
       databases: [
-        { key: 'main', label: 'Основная' },
-        { key: 'biz', label: 'Каталог' },
+        { key: 'main', label: t('Default', 'Основная') },
+        { key: 'biz', label: t('Catalog', 'Каталог') },
       ],
       url: '/admin/audit',
       entries: [
         {
           id: '1',
-          actor: 'Оператор',
+          actor: t('Operator', 'Оператор'),
           kind: 'update',
           resource: 'products',
           recordId: '32',
@@ -358,44 +394,58 @@ const data = {
     resources,
     appearanceSettingsUrl: landing + '/appearance',
     dashboardWidgets: [
-      { key: 'metric', title: 'Товаров', kind: 'metric', span: 4, value: '256' },
+      { key: 'metric', title: t('Total products', 'Товаров'), kind: 'metric', span: 4, value: '256' },
       {
         key: 'dis',
-        title: 'Статусы',
+        title: t('Product status', 'Статусы'),
         kind: 'distribution',
         span: 4,
         items: [
-          { label: 'Активные', value: 250 },
-          { label: 'В архиве', value: 6 },
+          { label: t('Active', 'Активные'), value: 250 },
+          { label: t('Archived', 'В архиве'), value: 6 },
         ],
       },
       {
         key: 'actions',
-        title: 'Быстрые действия',
+        title: t('Quick actions', 'Быстрые действия'),
         kind: 'actions',
         span: 4,
-        items: [{ label: 'Создать товар', url: '/admin/products/new', value: 0 }],
+        items: [{ label: t('Add product', 'Создать товар'), url: '/admin/products/new', value: 0 }],
       },
     ],
   },
   Error: { error: { status: 403, requestId: 'aed533131e909453a702fb7850586ae92' } },
-  Info: { info: { title: 'Проверка данных', body: 'Запрос успешно обработан.', back: nav[0] } },
+  Info: {
+    info: {
+      title: t('Data validation', 'Проверка данных'),
+      body: t('The request was processed successfully.', 'Запрос успешно обработан.'),
+      back: nav[0],
+    },
+  },
   'MCP/Proposals': { mcpProposals: { items: [], back: landing } },
   'Monitor/QueueJobs': { monitor: job },
   'Monitor/Queues': {
     monitor: {
       ...job,
-      title: { text: 'Очереди' },
-      columns: ['Очередь', 'Статус', 'Время запуска'],
-      rows: [[{ text: 'Основная', url: '/admin/jobs' }, { text: 'Активна', tone: 'success' }, { time: when }]],
+      title: { text: t('Queues', 'Очереди') },
+      columns: [t('Queue', 'Очередь'), t('Status', 'Статус'), t('Start time', 'Время запуска')],
+      rows: [[
+        { text: t('Default', 'Основная'), url: '/admin/jobs' },
+        { text: t('Active', 'Активна'), tone: 'success' },
+        { time: when },
+      ]],
     },
   },
   'Monitor/Workflows': {
     monitor: {
       ...job,
-      title: { text: 'Сценарии' },
-      columns: ['Сценарий', 'Статус', 'Дата создания'],
-      rows: [[{ text: 'Приглашение администратора' }, { text: 'В ожидании', tone: 'warning' }, { time: when }]],
+      title: { text: t('Workflows', 'Сценарии') },
+      columns: [t('Workflow', 'Сценарий'), t('Status', 'Статус'), t('Created', 'Дата создания')],
+      rows: [[
+        { text: t('Administrator invitation', 'Приглашение администратора') },
+        { text: t('Waiting', 'В ожидании'), tone: 'warning' },
+        { time: when },
+      ]],
     },
   },
   Operations: {
@@ -409,7 +459,7 @@ const data = {
           kind: 'export',
           status: 'ready',
           resource: 'products',
-          title: 'Товары',
+          title: t('Products', 'Товары'),
           format: 'xlsx',
           processed: 120,
           rows: 120,
@@ -445,7 +495,7 @@ const data = {
     mcpClients: {
       ...clientDemo,
       resourceUrl: '/admin/mcp',
-      clients: [{ id: '1', name: 'Склад', revision: '1', resources: resOptions }],
+      clients: [{ id: '1', name: t('Inventory', 'Склад'), revision: '1', resources: resOptions }],
       grants: [],
     },
   },
@@ -457,9 +507,9 @@ const data = {
       rows: [
         {
           id: 'notice',
-          title: 'Заказ создан',
+          title: t('Order created', 'Заказ создан'),
           required: true,
-          options: [{ value: 'mail', label: 'Электронная почта', selected: true }],
+          options: [{ value: 'mail', label: t('Email', 'Электронная почта'), selected: true }],
         },
       ],
     },
@@ -467,7 +517,7 @@ const data = {
   'Settings/Profile': {
     profileForm: {
       url: landing + '/profile',
-      fields: [{ key: 'name', value: 'Сергей', label: 'Отображаемое имя', required: true }],
+      fields: [{ key: 'name', value: t('Sam', 'Сергей'), label: t('Display name', 'Отображаемое имя'), required: true }],
     },
   },
   'Settings/Security': {
@@ -476,22 +526,22 @@ const data = {
       sections: [
         {
           id: 'pass',
-          title: 'Изменить пароль',
+          title: t('Change password', 'Изменить пароль'),
           inputs: [
-            { name: 'password', label: 'Новый пароль', type: 'password', min: 12 },
-            { name: 'confirm', label: 'Повторите пароль', type: 'password' },
+            { name: 'password', label: t('New password', 'Новый пароль'), type: 'password', min: 12 },
+            { name: 'confirm', label: t('Repeat password', 'Повторите пароль'), type: 'password' },
           ],
-          buttons: [{ action: 'change', label: 'Изменить пароль' }],
+          buttons: [{ action: 'change', label: t('Change password', 'Изменить пароль') }],
         },
       ],
     },
   },
   StaffProfiles: {
-    title: 'Сотрудники',
+    title: t('Staff', 'Сотрудники'),
     listUrl: '/admin/staff',
-    fields: [{ key: 'name', label: 'Имя' }],
+    fields: [{ key: 'name', label: t('Name', 'Имя') }],
     staff: {
-      items: [{ id: '1', name: 'Сергей Михайлов', subtitle: sampleEmail, editable: true }],
+      items: [{ id: '1', name: sampleName, subtitle: sampleEmail, editable: true }],
       page: 1,
       pageSize: 20,
       total: 1,
@@ -504,7 +554,7 @@ async function view(c, w, key, theme = 'dark', overrides = {}, inboxState = '') 
   const settings = name.startsWith('Settings/')
   const extra = {
     ...data[name],
-    headerLinks: [{ id: 'catalog', label: 'Каталог', icon: 'folder', url: '/admin/catalog' }],
+    headerLinks: [{ id: 'catalog', label: t('Catalog', 'Каталог'), icon: 'folder', url: '/admin/catalog' }],
     navigation: nav.map((entry, i) => ({
       ...entry,
       active: i === (settings ? 15 : name === 'Access' ? 13 : name.startsWith('Resources') ? 1 : 0),
@@ -516,9 +566,12 @@ async function view(c, w, key, theme = 'dark', overrides = {}, inboxState = '') 
       name === 'Access'
         ? shared(theme).breadcrumbs
         : [
-            { title: 'Главная', url: '/admin' },
-            ...(settings ? [{ title: 'Настройки', url: landing }] : []),
-            { title: settings ? 'Параметры' : name.startsWith('Resources') ? 'Товары' : 'Раздел' },
+            { title: t('Home', 'Главная'), url: '/admin' },
+            ...(settings ? [{ title: t('Settings', 'Настройки'), url: landing }] : []),
+            {
+              title: settings ? t('Preferences', 'Параметры')
+                : name.startsWith('Resources') ? resource.title : t('Section', 'Раздел'),
+            },
           ],
     ...overrides,
   }
@@ -564,10 +617,7 @@ async function checkStates(client, width, theme, extras) {
       if (visible) await p.locator(visible).first().waitFor({ state: 'visible', timeout: 4000 })
       if (absent && await p.locator(absent).count()) throw Error('Unexpected controls: ' + absent)
       if (await p.evaluate(() => document.documentElement.scrollWidth > innerWidth)) throw Error('Page overflow')
-      if (output) await p.screenshot({
-        path: join(output, [client, width, page.replaceAll('/', '-'), state].join('-') + '.png'),
-        animations: 'disabled',
-      })
+      await capture(p, [client, width, page.replaceAll('/', '-'), state].join('-'))
       tested++
     } catch (error) {
       failures.push([client, page, state, width, error.message])
@@ -591,7 +641,7 @@ const b = await chromium.launch()
 let tested = 0
 try {
   for (const client of ['react', 'vue']) {
-    const manifest = JSON.parse(fs.readFileSync('ui/dist/' + client + '/flint-manifest.json', 'utf8'))
+    const manifest = JSON.parse(fs.readFileSync(join(dist, client, 'flint-manifest.json'), 'utf8'))
     if (JSON.stringify(manifest.pages) !== JSON.stringify(pages)) throw Error('Page manifests differ')
     for (const width of widths) {
       const variant = widths.indexOf(width) + (client === 'react' ? 0 : 1)
@@ -601,7 +651,6 @@ try {
       if (variant % 4 === 3)
         Object.assign(appearance.project, { fill: 'gradient', start: '#147e6e', end: '#1942ad' })
       const extras = {
-        locale: process.env.FLINT_UX_LOCALE || (variant % 3 === 2 ? 'en' : 'ru'),
         appearance,
         workspace: {
           url: '/admin/workspace',
@@ -633,6 +682,16 @@ try {
                   .filter((e) => e.checkVisibility() && rect(e).width > 1)
                   .map(rect)
                   .sort((a, b) => a.left - b.left)
+                const targetSize = box => box.width >= 43.5 && box.height >= 43.5
+                const smallTargets = [...document.querySelectorAll(
+                  'button, summary, a[href], select, input:not([type="hidden"]), [role="button"]',
+                )].filter(el => {
+                  if (!el.checkVisibility() || el.matches(':disabled')) return false
+                  const box = rect(el)
+                  if (!box.width || !box.height || targetSize(box)) return false
+                  // A label can provide the touch area for a small checkbox.
+                  return !Array.from(el.labels || []).some(label => targetSize(rect(label)))
+                }).map(el => el.getAttribute('aria-label') || el.className || el.tagName)
                 const first = document.querySelector('main tbody tr')
                 const toolbar = document.querySelector('.flint-list-toolbar')
                 const rows = toolbar && new Set([...toolbar.children]
@@ -641,29 +700,26 @@ try {
                 return {
                   pageWidth: document.documentElement.scrollWidth,
                   toolbarRows: rows,
-                  shortHeaderControls: actions.filter(box => box.width < 43.5 || box.height < 43.5).length,
+                  smallTargets,
                   overlap: actions.some(
                     (box, i) => i && box.left < actions[i - 1].right - 1 && box.top < actions[i - 1].bottom,
                   ),
                   firstRow: first && Math.round(rect(first).top),
                 }
               })
+              if (process.env.FLINT_UX_METRICS === '1') console.log(client, width, page, JSON.stringify(metric))
               if (
                 metric.pageWidth > width ||
                 metric.overlap ||
-                (zoom === 1 && width <= 430 && metric.shortHeaderControls > 0) ||
+                (isTouch(width) && metric.smallTargets.length > 0) ||
                 (zoom === 1 && page === 'Flint/Resources/Index' && width === 390 &&
                   (!metric.firstRow || metric.firstRow > 800 || !metric.toolbarRows || metric.toolbarRows > 2))
               ) {
                 console.warn(client, width, page, JSON.stringify(metric))
                 if (process.env.FLINT_UX_STRICT === '1') failures.push([client, page, width, metric])
               }
-              if (output)
-                await p.screenshot({
-                  path: join(output, client + '-' + width + '-' + page.replaceAll('/', '-') + '.png'),
-                  animations: 'disabled',
-                })
-              if (page === 'Flint/AuditLog' && width === 390) {
+              await capture(p, [client, width, page.replaceAll('/', '-')].join('-'))
+              if (page === 'Flint/AuditLog' && width === 390 && !captureOnly) {
                 const database = p.locator('#audit-database')
                 await database.selectOption('biz')
                 await p.locator('.flint-audit-filters button[aria-expanded]').click()
@@ -686,3 +742,4 @@ try {
 }
 console.log('Rendered', tested, 'screens')
 if (failures.length) throw Error(JSON.stringify(failures))
+if (!tested) throw Error('No matching states for the selected pages')

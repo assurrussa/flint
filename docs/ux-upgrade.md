@@ -94,8 +94,13 @@ required field. Code examples are displayed as text. See the
 
 - On a phone, open the utilities menu for language, theme and custom links.
   The sidebar collapses at tablet widths unless the user made a manual choice.
+  With Workspace enabled, manual choices are scoped to the panel and user.
+  A previously stored browser preference remains the default until changed.
 - Open Filters to edit criteria. Remove an applied filter by its chip.
   Secondary list tools may be behind More. Wide tables scroll locally.
+  Exit export selection before opening a batch edit. Only the records selected
+  for editing on the current page will be used. Finish inline edits before
+  changing visible columns or starting a batch edit.
 - Expand a side editor, edit a field, then restore its width. Errors can reveal
   a hidden tab or section. Closing should restore focus to the launching control.
   Custom editors can opt into `useDraftGuard` for pending changes.

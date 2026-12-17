@@ -1,6 +1,6 @@
 import slots from 'virtual:flint-slots'
 import { InfiniteScroll, router } from '@inertiajs/react'
-import { Fragment, type ComponentType, type FormEvent, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { Fragment, type ComponentType, type FormEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 
 import type { ListProps, ListRecord } from '../shared/contracts.ts'
 import { feedbackWithin } from '../shared/feedback.ts'
@@ -107,6 +107,11 @@ export function IndexPage(props: ListProps) {
   useLayoutEffect(() => () => grid.dispose(), [grid])
   const [actions] = useState(() => createListActions(router))
   const { busy, error, message, needsRefresh, conflict, actionForm } = useSyncExternalStore(actions.subscribe, actions.getState)
+  const [editingCells, setEditingCells] = useState(0)
+  const trackEditor = useCallback(() => {
+    setEditingCells(count => count + 1)
+    return () => setEditingCells(count => count - 1)
+  }, [])
   const [navigating, setNavigating] = useState(false)
   const { searchField, searchValue, filterFields, activeFilters, filterCount, rows, empty } =
     listResult(props, language, busy || navigating, error)
@@ -124,7 +129,7 @@ export function IndexPage(props: ListProps) {
     }
     setNavigating(pending)
   }), [])
-  const exportBusy = busy || layoutState.busy || navigating || exportState.busy
+  const exportBusy = busy || layoutState.busy || navigating || exportState.busy || !!batchSelection
   const changes = recordChanges(resource, conflict)
   const catalog = useMemo(() => actionCatalog(props), [props.recordActions, props.gridScroll?.data])
   const [viewedID, setViewedID] = useState<string>()
@@ -273,7 +278,7 @@ export function IndexPage(props: ListProps) {
             if (typeof value === 'string' && value && field.upload) return <a href={value} download>{t('Download')}</a>
             const link = recordFieldHref(row.fieldLinks?.[column.key], field.externalLink)
             if (link) return <a href={link} referrerPolicy={field.externalLink ? 'no-referrer' : undefined}>{display(value, language, field.currency, undefined, field.kind)}</a>
-            return <InlineEdit row={row} field={field} blocked={blocked} choices={props.inlineChoices?.[column.key]}>
+            return <InlineEdit trackEditor={trackEditor} row={row} field={field} blocked={blocked} choices={props.inlineChoices?.[column.key]}>
               {badge ? <span className="flint-record-badge" data-tone={badge.tone}>{badge.label}</span>
                 : typeof value === 'boolean'
                 ? <span className="flint-list-boolean" data-value={String(value)}><Icon name={value ? 'check' : 'close'} />{display(value, language)}</span>
@@ -368,7 +373,7 @@ export function IndexPage(props: ListProps) {
               {filterCount > 0 && <span className="flint-filter-count" aria-hidden="true">{filterCount}</span>}
             </button>
           )}
-          {columns.length > 0 && <GridControls grid={grid} state={layoutState} columns={gridColumns} busy={busy} />}
+          {columns.length > 0 && <GridControls grid={grid} state={layoutState} columns={gridColumns} busy={busy || editingCells > 0} />}
           <button className="flint-button flint-button-secondary flint-list-tool" type="button" disabled={busy}
                   aria-label={t('Refresh')} title={t('Refresh')} onClick={() => void actions.refresh(props, !batchSelection)}>
             <Icon name="refresh" /><span>{t('Refresh')}</span>
@@ -377,11 +382,11 @@ export function IndexPage(props: ListProps) {
             title={t('More tools')} aria-label={t('More tools')} onClick={() => setMoreTools(open => !open)}>
             <Icon name="more" />
           </button>
-          {props.batchEdit && !batchSelection && (
+          {props.batchEdit && !batchSelection && !exportState.ids && (
             <button
               className="flint-button flint-button-secondary"
               type="button"
-              disabled={busy || navigating}
+              disabled={blocked || navigating || editingCells > 0}
               data-batch-toggle="" aria-label={t('Batch edit')} title={t('Batch edit')}
               onClick={() => setBatchSelection(selected.map(row => row.id))}
             >
@@ -429,7 +434,7 @@ export function IndexPage(props: ListProps) {
             </button>)}
             {actionButtons(selected)}
             {props.batchEdit && (
-              <button className="flint-button flint-button-secondary" type="button" disabled={blocked}
+              <button className="flint-button flint-button-secondary" type="button" disabled={blocked || editingCells > 0}
                 onClick={() => setBatchSelection(selected.map(row => row.id))} data-batch-open-selected="">
                 <Icon name="pencil" />{t('Batch edit')} ({selected.length})
               </button>

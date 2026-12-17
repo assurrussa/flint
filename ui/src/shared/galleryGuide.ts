@@ -1,28 +1,146 @@
 // These examples are plain text, never evaluated as templates or user HTML.
+// Keep the code grouped under the existing live demos and their anchor IDs.
 const controls = {
   title: 'Controls', target: 'gallery-controls',
-  go: 'fields.Text("sku", "SKU", fields.Editable(), fields.Required())',
-  react: '<>\n  <FormField label="SKU" id="sku" required>\n    <Input id="sku" required />\n  </FormField>\n  <Button loading={saving} onClick={save}>Save</Button>\n</>',
-  vue: '<FormField label="SKU" id="sku" required>\n  <Input id="sku" v-model="sku" required />\n</FormField>\n<Button :loading="saving" @click="save">Save</Button>',
+  go: `// Declare fields on the resource. Custom pages compose their own header.
+fields.Text("sku", "SKU", fields.Editable(), fields.Required())`,
+  react: `// Import UI components from @assurrussa/flint-react.
+// Pass the page's ShellProps to Shell once per custom page.
+<Shell {...shell} title="Products">
+  <PageHeader title="Products" hint="Catalog" back={back}>
+    <Button loading={saving} onClick={save}>Save</Button>
+  </PageHeader>
+  <FormField label="SKU" id="sku" required error={error}>
+    <Input id="sku" required value={sku} onChange={e => setSku(e.target.value)}
+      aria-invalid={!!error} aria-describedby={error ? "sku-error" : undefined} />
+  </FormField>
+</Shell>`,
+  vue: `<!-- Import UI components from @assurrussa/flint-vue. -->
+<Shell v-bind="shell" title="Products">
+  <PageHeader title="Products" hint="Catalog" :back="back">
+    <Button :loading="saving" @click="save">Save</Button>
+  </PageHeader>
+  <FormField label="SKU" id="sku" required :error="error" v-slot="{ errorId }">
+    <Input id="sku" required v-model="sku"
+      :aria-invalid="!!error" :aria-describedby="errorId" />
+  </FormField>
+</Shell>`,
 }
+
 const table = {
   title: 'Data table', target: 'gallery-table',
-  go: 'resource.GridPresentation{SummaryFields: []string{"product", "stock"}}',
-  react: '<DataGrid columns={columns} rows={rows} emptyLabel="No products"\n  summaryFields={["product", "stock"]} />',
-  vue: '<DataGrid :columns="columns" :rows="rows" empty-label="No products"\n  :summary-fields="[\'product\', \'stock\']" />',
+  go: `// Set Presentation.Grid on a resource. Use readable index field keys.
+presentation.Grid = &resource.GridPresentation{
+    SummaryFields: []string{"product", "stock"},
+    Layout: resource.GridLayout{Density: "compact", StickyHeader: true},
 }
+
+// Optional commands for custom pages. Pass the current IDs and revisions.
+// Handle each error and hide commands with a nil descriptor.
+edit, err := flint.DescribeBatchEdit(r, "products", refs)
+if err != nil { return nil, err }
+action, err := flint.DescribeAction(r, "products", "publish", refs)
+if err != nil { return nil, err }`,
+  react: `// DataGrid and GridLayoutEditor come from @assurrussa/flint-react/datagrid.
+// Omit narrowMode and onNarrowModeChange to keep the choice local.
+<>
+  <GridLayoutEditor columns={columns} layout={layout} onLayoutChange={setLayout} />
+  <DataGrid columns={columns} rows={rows} emptyLabel="No products"
+    layout={layout} onLayoutChange={setLayout} sort={sort} onSort={setSort}
+    summaryFields={["product", "stock"]} narrowMode={mode} onNarrowModeChange={setMode} />
+  {/* Optional panel components use the main SDK entry point.
+      Keep selectedIds fixed during editing. Empty IDs target all eligible rows.
+      Refresh callbacks return updated descriptors. */}
+  {edit && selectedIds.length > 0 && <BatchEditor edit={edit} rows={rows}
+    selectedIds={selectedIds} onRefresh={reloadBatch} />}
+  <RecordActionButton action={action} recordId={recordId} onRefresh={reloadAction} />
+</>`,
+  vue: `<!-- Import DataGrid and GridLayoutEditor from @assurrussa/flint-vue/datagrid.
+     Omit narrow-mode and on-narrow-mode-change for a local choice. -->
+<GridLayoutEditor :columns="columns" :layout="layout" :on-layout-change="setLayout" />
+<DataGrid :columns="columns" :rows="rows" empty-label="No products"
+  :layout="layout" :on-layout-change="setLayout" :sort="sort" :on-sort="setSort"
+  :summary-fields="['product', 'stock']" :narrow-mode="mode" :on-narrow-mode-change="setMode" />
+<!-- Optional panel components use the main SDK entry point.
+     Keep selectedIds fixed during editing. Empty IDs target all eligible rows.
+     Refresh callbacks return updated descriptors. -->
+<BatchEditor v-if="edit && selectedIds.length" :edit="edit" :rows="rows"
+  :selected-ids="selectedIds" :on-refresh="reloadBatch" />
+<RecordActionButton :action="action" :record-id="recordId" :on-refresh="reloadAction" />`,
+}
+
 const status = {
   title: 'Status and feedback', target: 'gallery-feedback',
-  go: 'resource.FormTab{Key: "status", Title: "Status", Fields: []string{"status"}}',
-  react: '<Panel title="Status">\n  <Tabs items={items}>{tab => <Badge tone="info">{tab.label}</Badge>}</Tabs>\n  <Alert tone="success">Saved</Alert>\n</Panel>',
-  vue: '<Panel title="Status">\n  <Tabs :items="items" v-slot="{ item }"><Badge tone="info">{{ item.label }}</Badge></Tabs>\n  <Alert tone="success">Saved</Alert>\n</Panel>',
+  go: `// Configure the built-in record surfaces and form tabs.
+presentation := resource.Presentation{
+    View: resource.Drawer, Edit: resource.Modal,
+    Tabs: []resource.FormTab{{Key: "status", Title: "Status", Fields: []string{"status"}}},
+}`,
+  react: `// Drawer and Modal accept sm, md, lg, xl or full. The parent owns open.
+<Panel title="Status">
+  <Tabs items={items} activeKey={active} onChange={setActive}>
+    {tab => <Badge tone="info">{tab.label}</Badge>}
+  </Tabs>
+  <Alert tone="success"><Icon name="check" /> Saved</Alert>
+  <Drawer open={showDetails} size="lg" title="Details" onClose={closeDetails}>
+    {details}
+  </Drawer>
+  <Modal open={confirming} size="sm" title="Remove item?" onClose={cancel}
+    actions={<Button variant="danger" onClick={remove}>Remove</Button>}>
+    {itemName}
+  </Modal>
+</Panel>`,
+  vue: `<!-- Drawer and Modal accept sm, md, lg, xl or full. The parent owns open. -->
+<Panel title="Status">
+  <Tabs :items="items" v-model="active" v-slot="{ item }">
+    <Badge tone="info">{{ item.label }}</Badge>
+  </Tabs>
+  <Alert tone="success"><Icon name="check" /> Saved</Alert>
+  <Drawer :open="showDetails" size="lg" title="Details" @close="closeDetails">
+    {{ details }}
+  </Drawer>
+  <Modal :open="confirming" size="sm" title="Remove item?" @close="cancel">
+    {{ itemName }}
+    <template #actions><Button variant="danger" @click="remove">Remove</Button></template>
+  </Modal>
+</Panel>`,
 }
+
 const tools = {
   title: 'Field options', target: 'gallery-tools',
-  go: 'fields.Select("status", "Status", choices, fields.Editable())',
-  react: '<>\n  <Select aria-label="Status"><option>Ready</option></Select>\n  <Checkbox checked={active} onChange={toggle}>Active</Checkbox>\n  <Tooltip text="Reload choices">{id => <IconButton icon="refresh" label="Reload" aria-describedby={id} onClick={reload} />}</Tooltip>\n</>',
-  vue: '<Select v-model="status" aria-label="Status"><option>Ready</option></Select>\n<Checkbox v-model="active">Active</Checkbox>\n<Tooltip text="Reload choices" v-slot="{ id }"><IconButton icon="refresh" label="Reload" :aria-describedby="id" @click="reload" /></Tooltip>',
+  go: `// Use a field for fixed choices.
+fields.Select("status", "Status", choices, fields.Editable())
+
+// Tree is a relation option. The scope controls which nodes can be loaded.
+flint.BelongsTo[Category, Category](
+    "parent", "Parent category", "parent", visibleCategories,
+    func(c Category) string { return c.Name },
+    fields.Editable(), fields.Tree("parent_id", fields.TreeSearchColumn("name")),
+)`,
+  react: `// A source may be a URL or a loader. Pass choices for preselected labels.
+<>
+  <Select aria-label="Status"><option>Ready</option></Select>
+  <Checkbox checked={active} onChange={toggle}>Active</Checkbox>
+  <ChoicePicker id="tags" label="Tags" multiple maxItems={5}
+    source={tagSource} choices={tags} value={tagIds} onChange={setTagIds} />
+  <TreePicker id="parent" label="Parent category" nullable
+    source={treeSource} value={parentId} onChange={setParentId} />
+  <Tooltip text="Reload choices">{id =>
+    <IconButton icon="refresh" label="Reload" aria-describedby={id} onClick={reload} />
+  }</Tooltip>
+</>`,
+  vue: `<!-- A source may be a URL or a loader. Pass choices for preselected labels. -->
+<Select v-model="status" aria-label="Status"><option>Ready</option></Select>
+<Checkbox v-model="active">Active</Checkbox>
+<ChoicePicker id="tags" label="Tags" multiple :max-items="5"
+  :source="tagSource" :choices="tags" v-model="tagIds" />
+<TreePicker id="parent" label="Parent category" nullable
+  :source="treeSource" v-model="parentId" />
+<Tooltip text="Reload choices" v-slot="{ id }">
+  <IconButton icon="refresh" label="Reload" :aria-describedby="id" @click="reload" />
+</Tooltip>`,
 }
+
 export function feedbackExamples(t: (key: string) => string) {
   return [
     { key: 'info', label: t('Information') },
@@ -30,36 +148,113 @@ export function feedbackExamples(t: (key: string) => string) {
     { key: 'warning', label: t('Warning') },
   ] as const
 }
+
 const command = {
   title: 'Stock adjustment', target: 'gallery-stock',
-  go: 'flint.PanelMutationURL(r, "/ui-gallery/stock/preview")',
-  react: 'const command = useCommandEditor({ quantity: 1 }, { preview, apply })\nreturn <Button onClick={() => command.preview()}>Preview</Button>',
-  vue: 'const command = useCommandEditor({ quantity: 1 }, { preview, apply })\n<Button @click="command.preview()">Preview</Button>',
+  go: `// Resolve both mutation URLs for the current request.
+preview := flint.PanelMutationURL(r, "/ui-gallery/stock/preview")
+apply := flint.PanelMutationURL(r, "/ui-gallery/stock/apply")`,
+  react: `// Only enable idempotent retries if the server deduplicates request IDs.
+const { state, preview, confirm } = useCommandEditor({ quantity: 1 }, transport)
+useDraftGuard(state.dirty || state.busy)
+return state.confirmation
+  ? <Button loading={state.busy} onClick={() => confirm()}>Apply {state.confirmation.summary}</Button>
+  : <Button disabled={!state.canPreview || state.applied} onClick={() => preview()}>Preview</Button>`,
+  vue: `<script setup lang="ts">
+// The transport supplies preview and apply callbacks.
+const { state, preview, confirm } = useCommandEditor({ quantity: 1 }, transport)
+useDraftGuard(() => state.value.dirty || state.value.busy)
+</script>
+<template>
+  <Button v-if="state.confirmation" :loading="state.busy" @click="confirm()">
+    Apply {{ state.confirmation.summary }}
+  </Button>
+  <Button v-else :disabled="!state.canPreview || state.applied" @click="preview()">Preview</Button>
+</template>`,
 }
-const sections = {
+
+const contact = {
   title: 'Contact details', target: 'gallery-contact',
-  go: 'resource.FormSection{Key: "contact", Title: "Contact", Fields: []string{"name"}, SaveIndependently: true}',
-  react: 'const contact = useSectionEditor(section, { load, save })\nuseDraftGuard(contact.state.dirty || contact.state.saving)',
-  vue: 'const contact = useSectionEditor(section, { load, save })\nuseDraftGuard(() => contact.state.value.dirty || contact.state.value.saving)',
+  go: `// Declare an independent section in an EditLayout tab.
+contact := resource.FormSection{Key: "contact", Title: "Contact",
+    Fields: []string{"name"}, SaveIndependently: true}
+
+// A custom page can request the authorized SectionForm and controls.
+forms, err := flint.EditSections(r, "customers", id, "contact")
+if err != nil { return nil, err }
+
+// For staff profiles, declare fields on the profile editor instead.
+jobTitle := flint.ProfileField{Key: "job_title", Label: "Job title"}`,
+  react: `// SectionEditor renders a SectionForm. A plain descriptor also needs fields.
+<>
+  <SectionEditor section={forms.contact} saveLabel="Save contact" onSaved={refresh} />
+  {/* A controlled staff profile has its own submission and editable field keys. */}
+  <ProfileForm fields={fields} values={values} editableKeys={editableKeys}
+    errors={errors} onChange={changeProfile} onSubmit={saveProfile}>
+    <Button type="submit">Save profile</Button>
+  </ProfileForm>
+</>`,
+  vue: `<!-- SectionEditor renders a SectionForm. A plain descriptor also needs fields. -->
+<SectionEditor :section="forms.contact" save-label="Save contact" @saved="refresh" />
+<!-- A controlled staff profile has its own submission and editable field keys. -->
+<ProfileForm :fields="fields" :values="values" :editable-keys="editableKeys"
+  :errors="errors" @change="changeProfile" @submit="saveProfile">
+  <Button type="submit">Save profile</Button>
+</ProfileForm>`,
 }
+
+const delivery = {
+  title: 'Delivery instructions', target: 'gallery-delivery',
+  go: `delivery := resource.FormSection{Key: "delivery", Title: "Delivery",
+    Fields: []string{"instructions"}, SaveIndependently: true}`,
+  react: `// For a custom layout, provide your own load and save callbacks.
+const delivery = useSectionEditor(section, { load, save })
+useDraftGuard(delivery.state.dirty || delivery.state.saving)`,
+  vue: `<script setup lang="ts">
+// For a custom layout, provide your own load and save callbacks.
+const delivery = useSectionEditor(section, { load, save })
+useDraftGuard(() => delivery.state.value.dirty || delivery.state.value.saving)
+</script>`,
+}
+
 const html = {
   title: 'HTML', target: 'gallery-html-title',
-  go: 'fields.HTML("annotation", "HTML", fields.Editable())',
-  react: '<HtmlEditor id="note" label="HTML" value={html} change={setHtml} />',
-  vue: '<HtmlEditor id="note" label="HTML" :value="html" @change="html = $event" />',
+  go: `// Validate submitted HTML against the application's policy.
+fields.HTML("annotation", "HTML", fields.Editable(), fields.Required())`,
+  react: '<HtmlEditor id="note" label="HTML" value={html} change={setHtml} required disabled={saving} />',
+  vue: '<HtmlEditor id="note" label="HTML" :value="html" @change="html = $event" required :disabled="saving" />',
 }
+
 const rich = {
   title: 'Formatted text', target: 'gallery-body-title',
-  go: 'fields.RichText("body", "Message", fields.Editable())',
-  react: '<>\n  <span id="body-label">Message</span>\n  <RichTextEditor id="body" value={body} onChange={setBody} />\n</>',
-  vue: '<span id="body-label">Message</span>\n<RichTextEditor id="body" v-model="body" />',
+  go: `// The compact preset is the default. Article tools include tables and code.
+fields.RichText("body", "Message", fields.Editable(), fields.WithRichTextPreset(resource.RichTextArticle))
+
+// This file uses a registered profile. Galleries need a saved, versioned
+// parent and a versioned attachment resource with its own private file field.
+fields.FileFromProfile("photo", "Photo", "images", fields.Editable())
+fields.Gallery("gallery", "Photos", resource.GalleryUpload{
+    Resource: "product-photos", ParentField: "product", FileField: "file",
+    SortColumn: "sort_order", MaxItems: 12,
+}, fields.Editable())`,
+  react: `// Use the authorized field config and GalleryState from the server.
+// The host handles file selection. GalleryEditor owns its separate save.
+<>
+  <span id="body-label">Message</span>
+  <RichTextEditor id="body" preset="article" value={body} onChange={setBody} />
+  <FileUpload id="photo" label="Photo" config={config} onSelect={selectFile} />
+  <GalleryEditor id="gallery" label="Photos" gallery={gallery} onSaved={setGallery} />
+</>`,
+  vue: `<!-- Use the authorized field config and GalleryState from the server.
+     The host handles file selection. GalleryEditor owns its separate save. -->
+<span id="body-label">Message</span>
+<RichTextEditor id="body" preset="article" v-model="body" />
+<FileUpload id="photo" label="Photo" :config="config" @select="selectFile" />
+<GalleryEditor id="gallery" label="Photos" :gallery="gallery" @saved="setGallery" />`,
 }
 
 export function galleryGuide(hasCommand: boolean) {
-  return [controls, table, ...(hasCommand ? [command] : []), sections,
-    { ...sections, title: 'Delivery instructions', target: 'gallery-delivery',
-      go: sections.go.replace('contact', 'delivery').replace('Contact', 'Delivery').replace('name', 'instructions'),
-      react: sections.react.replaceAll('contact', 'delivery'), vue: sections.vue.replaceAll('contact', 'delivery') }, html, rich, tools, status]
+  return [controls, table, ...(hasCommand ? [command] : []), contact, delivery, html, rich, tools, status]
 }
 
 export const exampleLanguages = [

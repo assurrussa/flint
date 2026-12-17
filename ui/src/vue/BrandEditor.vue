@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useTemplateRef, watch } from 'vue'
+import { ref, useTemplateRef, watch } from 'vue'
 import type { Brand } from '../shared/contracts.ts'
 import { guardAccountForm } from '../shared/settingsDraft.ts'
 import { csrfToken } from '../shared/request.ts'
@@ -7,6 +7,10 @@ import Icon from './Icon.vue'
 import { useLocale } from './locale.ts'
 
 const props = defineProps<{ brand?: Brand }>()
+const nameDraft = ref('')
+watch([() => props.brand?.name, () => props.brand?.revision, () => props.brand?.editUrl], ([name]) => {
+  nameDraft.value = name ?? ''
+}, { immediate: true })
 const form = useTemplateRef<HTMLFormElement>('form')
 watch([form, () => props.brand?.revision], ([node], _, onCleanup) => {
   const release = guardAccountForm(node)
@@ -22,7 +26,7 @@ const modes = ['light', 'dark'] as const
     <form ref="form" class="flint-account-form" method="post" :action="brand.editUrl" enctype="multipart/form-data">
       <input type="hidden" name="_token" :value="csrfToken()">
       <input type="hidden" name="revision" :value="brand.revision">
-      <label>{{ t('Brand name') }}<input name="name" :value="brand.name" required></label>
+      <label>{{ t('Brand name') }}<input name="name" v-model="nameDraft" required></label>
       <div class="flint-brand-files">
         <div v-for="mode in modes" :key="mode">
           <label>{{ t(mode === 'light' ? 'Light theme logo' : 'Dark theme logo') }}

@@ -1,8 +1,38 @@
 import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
 import type { ReloadOptions, Router } from '@inertiajs/core'
-import { groupedNavigation, localizedHeaderLinks, sidebarLink } from '../src/shared/navigation.ts'
+import { groupedNavigation, localizedHeaderLinks, sidebarLink, sidebarStorageKey, saveSidebar, sidebarClosed } from '../src/shared/navigation.ts'
 import { installNavigationBadges, refreshNavigationBadges } from '../src/shared/navigationBadges.ts'
+
+test('the sidebar isolates accounts, preserves a legacy default and adapts even if storage is blocked', t => {
+  const values = new Map<string, string>()
+  const storage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+  const browser = Object.getOwnPropertyDescriptor(globalThis, 'window')
+  t.after(() => {
+    for (const [key, descriptor] of [['localStorage', storage], ['window', browser]] as const) {
+      if (descriptor) Object.defineProperty(globalThis, key, descriptor)
+      else Reflect.deleteProperty(globalThis, key)
+    }
+  })
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: { matchMedia: () => ({ matches: true }) } })
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
+    getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, value: string) => values.set(key, value),
+  } })
+  const panel = { url: '/staff/workspace', entries: {}, scope: 'a' }
+  const first = sidebarStorageKey(panel)
+  const second = sidebarStorageKey({ ...panel, scope: 'b' })
+  assert.equal(sidebarClosed(first), true)
+  values.set('flint.sidebar.closed', 'false')
+  assert.equal(sidebarClosed(first), false)
+  saveSidebar(true, first)
+  assert.equal(sidebarClosed(first), true)
+  assert.equal(sidebarClosed(second), false)
+  assert.equal(sidebarClosed(sidebarStorageKey({ ...panel, url: '/other/workspace' })), false)
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, get() { throw new Error('blocked') } })
+  assert.equal(sidebarClosed(second), true)
+  assert.doesNotThrow(() => saveSidebar(false, second))
+})
 
 test('header links preserve the authorized order and URLs, localize labels and omit unknown icons', () => {
   const images = '/office/uploads?filter.images=true'

@@ -73,7 +73,7 @@
   .flint-nav-entry:not(:hover, :focus-within) .flint-pin[aria-pressed="false"] { opacity: 0; }
 }
 @media (pointer: coarse) {
-  .flint-pin { inline-size: 2.5rem; block-size: 2.75rem; }
+  .flint-pin { inline-size: 44px; block-size: 44px; }
 }
 .flint-search-heading { display: block; padding: .4rem .6rem .2rem; color: var(--flint-muted); font-size: .85rem; font-weight: 600; }
 .flint-search-help { padding: .45rem .9rem; border-top: 1px solid var(--flint-border); }

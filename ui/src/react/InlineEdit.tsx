@@ -1,15 +1,19 @@
 import { router } from '@inertiajs/react'
-import { useRef, useState, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { inlineDraft, inlineEnabled, inlineInput, sameInlineCell, saveInline, type InlineDraft, type InlineProps } from '../shared/inlineEdit.ts'
 import { Icon } from './Icon.tsx'
+import { useDraftGuard } from './hooks.ts'
 import { useLocale } from './locale.ts'
 
-export function InlineEdit(props: InlineProps & { children: ReactNode }) {
+export function InlineEdit(props: InlineProps & { children: ReactNode, trackEditor: () => () => void }) {
   const { t } = useLocale()
   const trigger = useRef<HTMLButtonElement>(null)
   const [draft, setDraft] = useState<InlineDraft>()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const active = !!draft && inlineEnabled(props) && sameInlineCell(props, draft)
+  useDraftGuard(active && (busy || draft?.value !== inlineInput(props).value))
+  useLayoutEffect(() => active ? props.trackEditor() : undefined, [active, props.trackEditor])
   if (!inlineEnabled(props)) return <>{props.children}</>
   const { field, blocked } = props
   const { label, options, canClear } = inlineInput(props)
