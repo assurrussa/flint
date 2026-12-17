@@ -58,6 +58,7 @@ test('list recovery preserves a custom search verbatim and retains an empty exac
   await page.getByRole('link', { name: 'Back to results', exact: true }).click();
   await expect(empty).toHaveText('No records match these filters.');
   expect(new URL(page.url()).searchParams.get('filter.status')).toBe('');
+  await button(page, 'Filters').click();
   await page.getByRole('textbox', { name: 'Seller', exact: true }).fill('Northwind');
   await button(page, 'Apply filters').click();
   await expect(page).toHaveURL(url => url.searchParams.get('filter.seller.name') === 'Northwind');

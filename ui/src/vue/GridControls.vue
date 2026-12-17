@@ -28,8 +28,9 @@ function open() {
     <option value="">{{ option('', t('Original view')) }}</option>
     <option v-for="view in state.views" :key="view.id" :value="view.id">{{ option(view.id, view.name) }}</option>
   </select>
-  <button type="button" class="flint-button flint-button-secondary" aria-haspopup="dialog" :disabled="busy" @click="open">
-    <Icon name="grid" />{{ t('Customize view') }}
+  <button type="button" class="flint-button flint-button-secondary flint-list-tool" aria-haspopup="dialog"
+    :aria-label="t('Customize view')" :title="t('Customize view')" :disabled="busy" @click="open">
+    <Icon name="grid" /><span>{{ t('Customize view') }}</span>
   </button>
   <span v-if="state.error" role="alert" class="flint-grid-error">{{ t(state.error) }}</span>
   <dialog ref="dialog" class="flint-grid-dialog" :aria-labelledby="id">

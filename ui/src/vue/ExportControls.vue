@@ -57,7 +57,7 @@ function switchMode() {
     <p v-if="state.message" :role="state.error ? 'alert' : 'status'" :data-error="state.error || undefined">{{ state.message }}</p>
   </div>
   <template v-else>
-    <button ref="trigger" type="button" class="flint-button flint-button-secondary" :popovertarget="id" :disabled="busy">
+    <button ref="trigger" type="button" class="flint-button flint-button-secondary" data-list-extra="" :popovertarget="id" :disabled="busy">
       <Icon name="download" />{{ t('Export') }}<Icon name="down" />
     </button>
     <form ref="menu" :id="id" popover="auto" class="flint-list-popover flint-list-export" :aria-label="t('Export')"
