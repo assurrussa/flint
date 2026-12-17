@@ -243,6 +243,37 @@ The refresh interval defaults to 30 seconds. `MaxAge=0` keeps using the latest s
 
 Expose `AccessStatus()` through the host's authenticated operations or health interface. It gives the local generation, snapshot observation, last successful reload and sanitized source and bus diagnostics. This interface remains usable while the authorization snapshot is unavailable. `WatchAccessChanges(ctx)` observes applied generations. It reports participant changes when they can be attributed safely. A changed role, a generation gap or an ambiguous update requests a full recheck.
 
+### Verify a revocation across replicas
+
+Keep the generation returned by `ChangeAccess`. For each web process, check
+`AccessStatus().Available` and wait for its `Generation` to reach or exceed
+the committed generation. `AccessReady()` alone can still describe an older
+usable snapshot. Each ordinary HTTP or direct Go resource decision keeps
+the snapshot it started with. A second replica can therefore still show
+an edit link and accept an edit while its refresh is pending.
+
+When restoring a queued import, Flint reads the access source again.
+With the built-in store this reads the panel's primary database, even if
+the worker also serves HTTP with an older snapshot. Revoking import before
+the worker starts prevents that write. A later revocation cannot undo an
+already committed business transaction.
+
+| What failed | What to expect |
+| --- | --- |
+| Broadcast delivery | Check `BusConnected`, `BusLastError` and `PublishError`. Periodic reloads still work while the source is reachable. |
+| Access source only | `LastError` reports a refresh failure. An authoritative management read fails immediately. Ordinary checks can use the last snapshot within its configured lifetime. |
+| Snapshot expired | With positive `MaxAge`, checks that require the snapshot return HTTP 503 and Go returns `ErrAccessUnavailable`. Once a new snapshot confirms a revoked permission, a protected operation returns HTTP 403 and `resource.ErrForbidden`. |
+
+An access-source or bus outage does not invalidate a healthy independent
+Flint session. After recovery, the same session can use the remaining
+permissions. This assumes the account and session store remain reachable
+and the session has not expired.
+
+Run `go test . -run '^TestAccessReplica' -count=1` to exercise two panel
+instances with a shared SQLite access catalogue, a separate business
+database and controlled notification delivery. The outage test uses a
+switchable access source and a real independent browser session.
+
 ## Observe administrator trash and restore
 
 Register typed handlers in the host's Laravel `Options.Listeners`, for example
