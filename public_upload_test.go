@@ -36,7 +36,9 @@ func (v *completedClip) Resolve(_ context.Context, slot resource.UploadTarget, r
 	return resource.CompletedUpload{Key: "clips/a.mp4", MediaType: "video/mp4", Size: 48}, nil
 }
 
-func (v *completedClip) CommitAttachment(ctx context.Context, _ resource.UploadTarget, _ string, create func(context.Context, string) (string, error)) (string, error) {
+func (v *completedClip) CommitAttachment(
+	ctx context.Context, _ resource.UploadTarget, _ string, create func(context.Context, string) (string, error),
+) (string, error) {
 	v.commits++
 	return db.TransactionValue(ctx, func(tx context.Context) (string, error) { return create(tx, "a.mp4") })
 }
@@ -70,7 +72,8 @@ func TestCompleteRichTextUploadUsesCurrentAccess(t *testing.T) {
 			return nil
 		},
 		Relations: []flint.Relation[inlineClip]{
-			flint.BelongsTo[inlineClip]("product", "Product", "product", scope, func(row historyProduct) string { return row.Team }, fields.Editable()),
+			flint.BelongsTo[inlineClip]("product", "Product", "product", scope,
+				func(row historyProduct) string { return row.Team }, fields.Editable()),
 		},
 	})
 	p := flint.New(panelConfig(), flint.CRUD(parent, target))
