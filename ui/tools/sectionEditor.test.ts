@@ -4,7 +4,7 @@ import test, { type TestContext } from 'node:test'
 import type { FormProps, SectionState, Values } from '../src/shared/contracts.ts'
 import { createEditor, editorHasChanges, editorMessage } from '../src/shared/editor.ts'
 import { firstInvalidSection, formSections, invalidSection, recordTitle, shownSection } from '../src/shared/presentation.ts'
-import { wholeFormBlocked } from '../src/shared/sectionEditor.ts'
+import { sectionControls, wholeFormBlocked } from '../src/shared/sectionEditor.ts'
 
 const path = '/office/orders/42'
 const url = (key: string) => path + '/sections/' + key
@@ -243,6 +243,23 @@ test('an unrelated change outside sections blocks whole-form writes but does not
   await editor.submit('save')
   await editor.submit('delete')
   assert.equal(requests.length, 2)
+})
+
+test('SSO rejection keeps sibling drafts and allows a manual retry of just that section', async t => {
+  const { requests } = mock(t,
+    new Response(null, { status: 503, headers: { 'X-Flint-Auth-Rejected': 'sso-unavailable' } }),
+    saved('shipping', baseline('2', 'Rome')))
+  const editor = createEditor(form(), () => {})
+  editor.set('city', 'Rome')
+  editor.set('account', 'Bob')
+  await editor.saveSection('shipping')
+  assert.equal(requests.length, 1)
+  const state = editor.getState()
+  assert.match(sectionControls(state, 'shipping', [], 'ru')?.message ?? '', /Проверка SSO/)
+  assert.deepEqual(state.changed, { city: 'Rome', account: 'Bob' })
+  await editor.saveSection('shipping')
+  assert.equal(requests.length, 2)
+  assert.deepEqual(editor.getState().changed, { account: 'Bob' })
 })
 
 test('a failed or incomplete reply never unlocks a retry or a full save', async t => {
