@@ -3,9 +3,11 @@ package resource
 // GridPresentation supplies the initial table layout, named views and empty state.
 // Columns are identified by public field key. Unlisted columns follow in declaration order.
 type GridPresentation struct {
-	Layout     GridLayout      `json:"layout"`
-	Views      []GridView      `json:"views,omitempty"`
-	EmptyState *GridEmptyState `json:"emptyState,omitempty"`
+	// SummaryFields enables a narrow-screen summary using readable index fields, in order.
+	SummaryFields []string        `json:"summaryFields,omitempty"`
+	Layout        GridLayout      `json:"layout"`
+	Views         []GridView      `json:"views,omitempty"`
+	EmptyState    *GridEmptyState `json:"emptyState,omitempty"`
 }
 
 // GridEmptyState supplies plain text for an empty, unfiltered resource list.

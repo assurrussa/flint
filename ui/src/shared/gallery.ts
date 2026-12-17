@@ -1,4 +1,4 @@
-import type { GridColumn, GridLayout, GridRow, GridSort } from '../datagrid/contract.ts'
+import type { GridColumn, GridLayout, GridNarrowMode, GridRow, GridSort } from '../datagrid/contract.ts'
 import type { ShellProps } from './contracts.ts'
 import { readGridWorkspace, saveGridWorkspace } from './gridViews.ts'
 import { workspaceRevision } from './workspace.ts'
@@ -23,7 +23,7 @@ export function galleryGrid(t: Translate, sort?: GridSort, quantity = 24) {
     const result = typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y))
     return sort.direction === 'ascending' ? result : -result
   })
-  return { columns, rows }
+  return { columns, rows, summaryFields: ['product', 'stock'], translate: t }
 }
 
 type GalleryProps = ShellProps & { galleryGridKey?: string }
@@ -31,6 +31,7 @@ type GalleryProps = ShellProps & { galleryGridKey?: string }
 interface GalleryLayout {
   source: GalleryProps
   layout: GridLayout
+  narrowMode?: GridNarrowMode
   dirty: boolean
 }
 
@@ -43,15 +44,15 @@ export function galleryLayout(props: GalleryProps, previous?: GalleryLayout): Ga
     const key = 'grid:' + galleryGridKey
     if (previous.dirty || workspaceRevision(previous.source, key) >= workspaceRevision(props, key)) return previous
   }
-  const layout = galleryGridKey ? readGridWorkspace(props, galleryGridKey)?.layout ?? {} : {}
-  return { source: { workspace, galleryGridKey }, layout, dirty: false }
+  const saved = galleryGridKey ? readGridWorkspace(props, galleryGridKey) : undefined
+  return { source: { workspace, galleryGridKey }, layout: saved?.layout ?? {}, narrowMode: saved?.narrowMode, dirty: false }
 }
 
-export async function saveGalleryLayout({ source, layout }: GalleryLayout, t: Translate) {
+export async function saveGalleryLayout({ source, layout, narrowMode }: GalleryLayout, t: Translate) {
   const key = source.galleryGridKey
   if (!source.workspace?.url || !key) return false
   try {
-    await saveGridWorkspace(source, key, { ...readGridWorkspace(source, key), layout })
+    await saveGridWorkspace(source, key, { ...readGridWorkspace(source, key), layout, narrowMode })
     notify({ type: 'success', message: t('Table layout saved.') })
     return true
   } catch (error) {

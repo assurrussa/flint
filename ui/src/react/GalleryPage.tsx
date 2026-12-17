@@ -43,7 +43,7 @@ export function GalleryPage(props: ShellProps & { galleryCommand?: GalleryRoutes
     setDraft(galleryDraft(t))
     setQuantity(24)
     setSort(undefined)
-    setLayout({})
+    setCurrent({ ...table, layout: {}, narrowMode: 'table', dirty: true })
     setDisplay('records')
     setDrawer(false)
   }
@@ -95,6 +95,7 @@ export function GalleryPage(props: ShellProps & { galleryCommand?: GalleryRoutes
             <Button onClick={() => { setDisplay('records'); displayControl.current?.focus() }}>{t('Retry')}</Button>
           </div> :
           <DataGrid {...grid} rows={display === 'empty' ? [] : grid.rows} sort={sort} onSort={setSort} layout={table.layout} onLayoutChange={setLayout}
+            narrowMode={table.narrowMode ?? 'table'} onNarrowModeChange={narrowMode => setCurrent({ ...table, narrowMode, dirty: true })}
           resizeLabel={column => t('Resize {name}', { name: column.label })} label={t('Data table')} emptyLabel={t('No records found.')} />}
       </section>
       {props.galleryCommand && <GalleryCommand key={generation} routes={props.galleryCommand} quantity={quantity} apply={setQuantity} />}

@@ -398,3 +398,25 @@ test('a standalone gallery draft cannot borrow a fresh revision or cross workspa
     assert.equal(switched.layout.stickyHeader, undefined)
   }
 })
+
+test('narrow mode stays page-local without Workspace and rolls back to the confirmed preference on conflict', async t => {
+  const local = createGridViews(list, () => assert.fail('narrow mode must not navigate'))
+  local.setNarrowMode('summary')
+  assert.equal(local.getSnapshot().narrowMode, 'summary')
+  assert.equal(createGridViews(list, () => {}).getSnapshot().narrowMode, 'table')
+  const props = page('1', { views: [office], active: office.id })
+  const grid = createGridViews(props, () => assert.fail('narrow mode must not navigate'))
+  t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
+    const { value, revision } = JSON.parse(String(init.body))
+    assert.equal(value.active, office.id)
+    assert.deepEqual(value.views, [office])
+    return revision === '1' ? Response.json({ revision: '2', value }) : Response.json({}, { status: 409 })
+  })
+  grid.setNarrowMode('summary')
+  await setImmediate()
+  assert.equal(createGridViews(props, () => {}).getSnapshot().narrowMode, 'summary')
+  grid.setNarrowMode('table')
+  await setImmediate()
+  assert.ok(grid.getSnapshot().error)
+  assert.equal(grid.getSnapshot().narrowMode, 'summary')
+})

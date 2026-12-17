@@ -204,20 +204,23 @@ func TestGridPresentationClonesAndChecksPublicFields(t *testing.T) {
 		ID: "test", Name: "Example", Sort: "-title",
 		Filters: map[string]string{"title": "Office"}, Layout: &layout,
 	}
-	def.Presentation.Grid = &resource.GridPresentation{Layout: layout, Views: []resource.GridView{preset}}
+	def.Presentation.Grid = &resource.GridPresentation{Layout: layout, Views: []resource.GridView{preset}, SummaryFields: []string{"title"}}
 	compiled, err := laravelmodel.Compile(def, options())
 	if err != nil {
 		t.Fatal(err)
 	}
+	def.Presentation.Grid.SummaryFields[0] = "invalid"
 	layout.Columns[0].Key = "invalid"
 	preset.Filters["title"] = "Changed"
 	saved := compiled.Definition().Presentation.Grid
-	if saved.Layout.Columns[0].Key != "title" || saved.Views[0].Layout.Columns[0].Key != "title" ||
+	if saved.SummaryFields[0] != "title" || saved.Layout.Columns[0].Key != "title" || saved.Views[0].Layout.Columns[0].Key != "title" ||
 		saved.Views[0].Filters["title"] != "Office" {
 		t.Fatal("registered grid retained caller-owned values")
 	}
 	for _, invalid := range []resource.GridPresentation{
 		{Layout: layout},
+		{SummaryFields: []string{"unknown"}},
+		{SummaryFields: []string{"title", "title"}},
 		{EmptyState: &resource.GridEmptyState{Text: " \t", Translations: map[string]string{"ru": "Нет записей"}}},
 		{Layout: resource.GridLayout{Density: "tiny"}},
 		{Views: []resource.GridView{{ID: "a", Name: "A", Filters: map[string]string{"bad": "x"}}}},

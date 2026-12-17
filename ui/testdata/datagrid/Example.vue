@@ -17,7 +17,7 @@ const ordered = computed(() => sort.value?.direction === 'ascending' ? [...match
 <template>
   <label>Search <input v-model="search" @input="page = 1"></label>
   <GridLayoutEditor :columns="columns" :layout="layout" :on-layout-change="value => layout = value" />
-  <DataGrid :columns="columns" :layout="layout" :on-layout-change="value => layout = value" :rows="ordered.slice(page - 1, page)"
+  <DataGrid :summary-fields="['name', 'team']" :columns="columns" :layout="layout" :on-layout-change="value => layout = value" :rows="ordered.slice(page - 1, page)"
     label="Directory example" empty-label="No matches" :sort="sort" :on-sort="value => sort = value"
     :pagination="{ page, pageSize: 1, total: matched.length }" :on-page="value => page = value"
     :on-action="(row, selected) => action = selected.key + ':' + row.id" />

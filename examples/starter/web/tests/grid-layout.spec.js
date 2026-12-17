@@ -134,6 +134,19 @@ test('gallery keeps personal column widths only on explicit save', async ({ page
   await handle.press('ArrowRight');
   await page.reload();
   await expect(handle).toHaveAttribute('aria-valuenow', width);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const mode = page.getByRole('group', { name: 'Record layout' });
+  await mode.getByRole('button', { name: 'Summary' }).click();
+  const first = page.locator('.datagrid-summary > li').first();
+  await expect(first).toContainText('Desk lamp');
+  await expect(first.getByText('LT-002')).toBeHidden();
+  await first.locator('summary').click();
+  await expect(first.getByText('LT-002')).toBeVisible();
+  await mode.getByRole('combobox').selectOption({ label: 'In stock ↑' });
+  await expect(first).toContainText('Desk mat');
+  await expect(save).toBeEnabled();
+  await page.reload();
+  await expect(mode.getByRole('button', { name: 'Table', exact: true })).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('gallery sections preserve sibling drafts and resolve a version conflict', async ({ page }) => {
