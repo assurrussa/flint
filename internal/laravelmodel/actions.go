@@ -37,7 +37,7 @@ func (s *store[T]) availableActions(ctx context.Context, row T) ([]resource.Avai
 	var allowed []resource.AvailableAction
 	for _, action := range s.actions {
 		err := action.Authorize(ctx, row)
-		if errors.Is(err, resource.ErrForbidden) {
+		if hiddenByPolicy(err) {
 			continue
 		}
 		if err != nil {

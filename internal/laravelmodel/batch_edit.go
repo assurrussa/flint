@@ -156,7 +156,7 @@ func (s *store[T]) DescribeBatchEdit(ctx context.Context, refs []resource.Revisi
 			continue
 		}
 		if err := s.authorizeBatchEditRow(ctx, &row); err != nil {
-			if !errors.Is(err, rbac.ErrUnavailable) && (errors.Is(err, resource.ErrForbidden) || errors.Is(err, resource.ErrNotFound)) {
+			if hiddenByPolicy(err) {
 				continue
 			}
 			return nil, err
