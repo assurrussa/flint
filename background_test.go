@@ -47,8 +47,18 @@ func (s *reportTenant) Restore(ctx context.Context, _ flint.Principal, partition
 
 func operationFixture(t *testing.T, driver db.Driver, dsn string, scope flint.OperationScope) historyFixture {
 	t.Helper()
+	return operationFixtureWithPolicy(t, driver, dsn, scope, nil)
+}
+
+func operationFixtureWithPolicy(t *testing.T, driver db.Driver, dsn string, scope flint.OperationScope,
+	authorize func(context.Context, resource.Operation, *historyProduct) error,
+) historyFixture {
+	t.Helper()
 	j := audit.New(audit.Config{Authorize: func(context.Context, audit.Entry) error { return nil }})
 	def, opts := reportDefinition(10000, nil, func(context.Context) error { return nil })
+	if authorize != nil {
+		opts.Authorize = authorize
+	}
 	opts.Export.AllowQueue().Limits(500, 10000)
 	cfg := flint.Config{
 		BasePath: "/backoffice", Journal: j,

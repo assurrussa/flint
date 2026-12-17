@@ -104,7 +104,51 @@ Run the [staff directory example](../access_external_example_test.go) with
 
 ### Use Laravel Go policies
 
-Laravel Go exposes typed authorization policies through `auth.Ability`. To reuse a host policy for a write, resolve the host actor from the verified `Principal` and call the policy in `Config.Authorize` or `ModelOptions.Authorize`, depending on what it protects. The call `auth.Allows(ctx, actor, ability)` runs the policy with an explicit actor, so the adapter can also use it outside HTTP. Return `resource.ErrForbidden` for a denied model operation and propagate infrastructure errors. The host controls any mapping from independent Flint accounts to its own actors. [Laravel Go authorization](https://laravel.com/go/docs/authorization)
+Use `flint.AuthorizeModel(policy)` when each call has the matching Laravel
+guard. A missing guard or a different user type denies access. Direct Go
+code can attach an already verified user with `auth.WithUser`. Setting a
+Flint principal alone does not create a Laravel guard.
+
+For one [Laravel Go policy](https://laravel.com/go/docs/authorization)
+shared by HTTP, direct Go and queue workers, give Flint a typed lookup.
+Here the host directory checks current membership and account status.
+
+```go
+resolveStaff := func(ctx context.Context, p flint.Principal) (*Staff, error) {
+    if p.Namespace != "staff" {
+        return nil, resource.ErrForbidden
+    }
+    return directory.ActiveStaff(ctx, p.Subject)
+}
+policy := flint.ModelPolicy[Staff, Report]{
+    List:   policies.ViewReports,
+    Export: policies.ExportReports,
+    Update: policies.UpdateReport,
+}
+opts.Authorize = flint.AuthorizeModelFor(policy, resolveStaff)
+```
+
+| Entry point | Source of the verified principal |
+| --- | --- |
+| HTTP | Flint resolves the authenticated principal for the request. |
+| Direct Go | The trusted caller supplies `flint.WithPrincipal(ctx, principal)` after authentication. |
+| Background operation | The worker restores the queued owner and any configured operation scope. It has no browser session. |
+
+The lookup runs on each configured policy check. Resolve the exact namespace
+and subject together, including any mapping for independent Flint accounts.
+Avoid carrying a cached actor across jobs. A revoked account must fail even
+if the work was queued while it was active. A missing principal, missing
+user or unconfigured ability denies access. The explicit adapter never falls
+back to a user in the Laravel guard.
+
+Both model adapters call `auth.AuthorizeFor` and preserve hidden denials
+(`auth.DenyAsNotFound()` maps to `resource.ErrNotFound`). Other policy denials
+map to `resource.ErrForbidden`. Return directory and infrastructure errors to
+Flint so callers can distinguish an outage from a denial. The adapter does
+not replace panel admission, resource scopes or per-operation checks.
+
+Run the HTTP, direct Go and queue example with
+`go test . -run '^TestAuthorizeModelForHTTPGoAndWorker$' -count=1`.
 
 A host that already uses an ACL can return permitted scopes for selected keys through `AccessConfig.Delegated`. A normal denial returns an empty scope set. To own the whole membership and role catalogue, provide an `AccessSource` that maps the host's data into Flint snapshots. Each installation defines its identity and permission mappings explicitly.
 
