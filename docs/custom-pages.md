@@ -215,6 +215,11 @@ receives the saved section after a successful write. The second receives
 the server section when the user resolves a conflict. Choosing “Keep my
 changes” leaves the draft in the editor until the next successful save.
 
+When a save conflicts, the editor compares the current server values
+with the draft before asking for a decision. The comparison updates as
+the user types. It shows differences for the declared visible scalar
+fields and omits manual password and hidden inputs.
+
 For a page that supplies a custom field list, use the original
 `EditSection` API with the editor's `fields` prop. This is also the manual
 path for conditional sections. Server-side rules still apply.

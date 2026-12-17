@@ -36,7 +36,7 @@ export function sectionChanges(section: SectionDescriptor, changed: Values) {
   return Object.fromEntries(Object.entries(changed).filter(([key]) => Object.hasOwn(section.values, key)))
 }
 
-function comparisonValue(value: EditorValue, language: Language, currency?: string) {
+export function comparisonValue(value: EditorValue, language: Language, currency?: string) {
   // A nullable text field can hold both an empty string and null. Quote
   // blank and placeholder-like strings so the two alternatives stay distinct.
   if (typeof value === 'string' && (!value.trim() || value === '—' || value.startsWith('"'))) return JSON.stringify(value)
