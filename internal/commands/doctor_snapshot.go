@@ -51,7 +51,9 @@ func Snapshot(cfg DoctorConfig, registry *panelregistry.Registry, bundle clientb
 	for _, key := range slices.Sorted(maps.Keys(models)) {
 		def := models[key].Definition()
 		if imp, ok := models[key].(laravelmodel.Importable); ok && imp.CanApplyImport() && imp.ImportConnection() != nil {
-			imports = append(imports, importTarget{resource: key, connection: imp.ImportConnection()})
+			imports = append(imports, importTarget{
+				resource: key, connection: imp.ImportConnection(), queued: imp.CanQueueImport(),
+			})
 		}
 		if cfg.Journal != nil {
 			if model, ok := models[key].(interface {
