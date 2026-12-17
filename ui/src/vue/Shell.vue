@@ -7,7 +7,7 @@ import { currentAppearance } from '../shared/appearance.ts'
 import type { ShellProps } from '../shared/contracts.ts'
 import { currentLocale } from '../shared/locale.ts'
 import {
-  backdropClick, closeDisclosure, closeNavigation, handleDisclosure, keyboardModifiesClick, localizedHeaderLinks, manageNavigation, saveSidebar, sidebarClosed,
+  backdropClick, closeDisclosure, closeNavigation, handleDisclosure, keyboardModifiesClick, localizedHeaderLinks, manageNavigation, headerGroups, observeShell, saveSidebar, sidebarClosed,
 } from '../shared/navigation.ts'
 import type { OperationCenter } from '../shared/operations.ts'
 import Brand from './Brand.vue'
@@ -24,6 +24,13 @@ const drawerOpen = ref(false)
 const configured = computed(() => props.slots ?? {})
 const hasSidebar = computed(() => !!configured.value.sidebar?.length)
 const { locale, t } = useLocale()
+const bar = useTemplateRef<HTMLElement>('bar')
+const narrow = ref(window.innerWidth < 640)
+const header = computed(() => headerGroups(configured.value.header, narrow.value))
+watch(bar, (element, _, cleanup) => {
+  if (element) cleanup(observeShell(element, value => { narrow.value = value }, value => { closed.value = value }))
+})
+const menuLabel = computed(() => t(narrow.value ? 'Quick links and preferences' : 'Quick links'))
 const quickLinks = computed(() => localizedHeaderLinks(props.headerLinks, locale.value.language))
 const linksMenu = useTemplateRef<HTMLDetailsElement>('linksMenu')
 watch(linksMenu, (element, _, cleanup) => {
@@ -69,7 +76,7 @@ function select(event: MouseEvent) {
       <ShellSlots :entries="configured.sidebar" :props="{ ...props, sidebarCollapsed: closed }" />
       <div class="flint-sidebar-footer"><ShellSlots :entries="configured.footer" :props="props" /></div>
     </aside>
-    <header class="flint-topbar">
+    <header ref="bar" class="flint-topbar">
       <div class="flint-topbar-inner">
         <button v-if="hasSidebar" ref="trigger" class="flint-icon-button flint-menu-trigger" type="button"
                 aria-haspopup="dialog" aria-controls="flint-navigation-dialog" :aria-expanded="drawerOpen"
@@ -78,15 +85,15 @@ function select(event: MouseEvent) {
         </button>
         <span v-else-if="!configured.header?.length && !quickLinks.length" class="flint-topbar-title">{{ title }}</span>
         <div class="flint-header-actions">
-          <nav v-if="quickLinks.length" class="flint-header-links" :aria-label="t('Quick links')">
-            <Link class="flint-icon-button" :data-header-link="quickLinks[0].id" :href="quickLinks[0].url"
+          <nav v-if="quickLinks.length || header.utilities.length" class="flint-header-links" :aria-label="menuLabel">
+            <Link v-if="quickLinks.length" class="flint-icon-button" :data-header-link="quickLinks[0].id" :href="quickLinks[0].url"
               :title="quickLinks[0].label" @click="closeDisclosure(linksMenu)">
               <Icon v-if="quickLinks[0].icon" :name="quickLinks[0].icon" />
               <span>{{ quickLinks[0].label }}</span>
               <strong v-if="quickLinks[0].count">{{ quickLinks[0].count }}</strong>
             </Link>
-            <details ref="linksMenu">
-              <summary class="flint-icon-button" :aria-label="t('Quick links')" :title="t('Quick links')"><Icon name="more" /></summary>
+            <details ref="linksMenu" :class="{ 'flint-utilities': narrow }">
+              <summary class="flint-icon-button" :aria-label="menuLabel" :title="menuLabel"><Icon name="more" /></summary>
               <div class="flint-header-menu">
                 <Link v-for="item in quickLinks" :key="item.id" :data-header-link="item.id" :href="item.url"
                   :title="item.label" @click="closeDisclosure(linksMenu)">
@@ -94,10 +101,13 @@ function select(event: MouseEvent) {
                   <span>{{ item.label }}</span>
                   <strong v-if="item.count">{{ item.count }}</strong>
                 </Link>
+                <div v-if="narrow" class="flint-utility-content">
+                  <ShellSlots :entries="header.utilities" :props="props" />
+                </div>
               </div>
             </details>
           </nav>
-          <ShellSlots :entries="configured.header" :props="props" />
+          <ShellSlots :entries="header.visible" :props="props" />
         </div>
       </div>
     </header>

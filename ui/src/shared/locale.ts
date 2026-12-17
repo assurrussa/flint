@@ -34,6 +34,7 @@ function localeKey(language: Language): string {
 }
 
 const russian: Record<string, string> = {
+  'Quick links and preferences': 'Быстрые ссылки и настройки',
   'MCP keys': 'Ключи MCP',
   'MCP clients': 'Клиенты MCP',
   'MCP server URL': 'Адрес сервера MCP',

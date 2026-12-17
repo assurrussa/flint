@@ -7,7 +7,7 @@ import { currentAppearance } from '../shared/appearance.ts'
 import type { Brand as ProjectBrand, DiagnosticDetails, ErrorProps, ShellProps } from '../shared/contracts.ts'
 import { currentLocale, localizedError } from '../shared/locale.ts'
 import {
-  closeDisclosure, closeNavigation, handleDisclosure, keyboardModifiesClick, localizedHeaderLinks, manageNavigation, saveSidebar, sidebarClosed,
+  closeDisclosure, closeNavigation, handleDisclosure, keyboardModifiesClick, localizedHeaderLinks, manageNavigation, headerGroups, observeShell, saveSidebar, sidebarClosed,
 } from '../shared/navigation.ts'
 import type { OperationCenter } from '../shared/operations.ts'
 import { Icon } from './Icon.tsx'
@@ -28,6 +28,12 @@ export function Shell({ title, children, operationsSummary, ...props }: Props) {
   const [closed, setClosed] = useState(sidebarClosed)
   const [drawerOpen, setDrawerOpen] = useState(false)
   const configured = props.slots ?? {}
+  const bar = useRef<HTMLElement>(null)
+  const [narrow, setNarrow] = useState(() => window.innerWidth < 640)
+  const header = headerGroups(configured.header, narrow)
+  useLayoutEffect(() => {
+    if (bar.current) return observeShell(bar.current, setNarrow, setClosed)
+  }, [])
   const hasSidebar = !!configured.sidebar?.length
 
   useLayoutEffect(() => receiveDisplay(props), [props.workspace])
@@ -69,7 +75,7 @@ export function Shell({ title, children, operationsSummary, ...props }: Props) {
           <div className="flint-sidebar-footer">{footer}</div>
         </aside>
       )}
-      <header className="flint-topbar">
+      <header className="flint-topbar" ref={bar}>
         <div className="flint-topbar-inner">
           {hasSidebar && (
             <button ref={trigger} className="flint-icon-button flint-menu-trigger" type="button"
@@ -80,8 +86,12 @@ export function Shell({ title, children, operationsSummary, ...props }: Props) {
           )}
           {!hasSidebar && !configured.header?.length && !props.headerLinks?.length && <span className="flint-topbar-title">{title}</span>}
           <div className="flint-header-actions">
-            {!!props.headerLinks?.length && <HeaderLinks links={props.headerLinks} />}
-            <SlotOutlet entries={configured.header} props={{ ...props, operationsSummary }} />
+            {(!!props.headerLinks?.length || !!header.utilities.length) && (
+              <HeaderLinks links={props.headerLinks ?? []} narrow={narrow}>
+                <SlotOutlet entries={header.utilities} props={props} />
+              </HeaderLinks>
+            )}
+            <SlotOutlet entries={header.visible} props={{ ...props, operationsSummary }} />
           </div>
         </div>
       </header>
@@ -112,7 +122,7 @@ export function Shell({ title, children, operationsSummary, ...props }: Props) {
   )
 }
 
-function HeaderLinks({ links }: { links: NonNullable<ShellProps['headerLinks']> }) {
+function HeaderLinks({ links, narrow, children }: { links: NonNullable<ShellProps['headerLinks']>, narrow: boolean, children: ReactNode }) {
   const { language, t } = useLocale()
   const menu = useRef<HTMLDetailsElement>(null)
   useLayoutEffect(() => {
@@ -128,11 +138,15 @@ function HeaderLinks({ links }: { links: NonNullable<ShellProps['headerLinks']> 
       {item.count !== undefined && <strong>{item.count}</strong>}
     </Link>
   )
-  return <nav className="flint-header-links" aria-label={t('Quick links')}>
-    {link(items[0], true)}
-    <details ref={menu}>
-      <summary className="flint-icon-button" aria-label={t('Quick links')} title={t('Quick links')}><Icon name="more" /></summary>
-      <div className="flint-header-menu">{items.map(item => link(item))}</div>
+  const label = t(narrow ? 'Quick links and preferences' : 'Quick links')
+  return <nav className="flint-header-links" aria-label={label}>
+    {!!items.length && link(items[0], true)}
+    <details ref={menu} className={narrow ? 'flint-utilities' : undefined}>
+      <summary className="flint-icon-button" aria-label={label} title={label}><Icon name="more" /></summary>
+      <div className="flint-header-menu">
+        {items.map(item => link(item))}
+        {narrow && <div className="flint-utility-content">{children}</div>}
+      </div>
     </details>
   </nav>
 }
