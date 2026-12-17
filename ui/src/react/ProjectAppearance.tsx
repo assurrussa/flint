@@ -28,13 +28,18 @@ export function AppearancePreview({ project, mode: editorMode, onModeChange }: {
   const { t } = useLocale()
   const heading = useId()
   const [localMode, setLocalMode] = useState<PreviewMode>('light')
+  const [phone, setPhone] = useState(false)
   const mode = editorMode ?? localMode
   const setMode = onModeChange ?? setLocalMode
   const style = appearanceStyle(project)
   return (
-    <section className="flint-previews" aria-labelledby={heading}>
+    <section className="flint-previews" data-device={phone ? 'phone' : 'desktop'} aria-labelledby={heading}>
       <div className="flint-previews-heading">
         <h3 id={heading}>{t('Preview')}</h3>
+        <div className="flint-preview-devices" role="group" aria-label={t('Preview device')}>
+          <button type="button" aria-pressed={!phone} onClick={() => setPhone(false)}>{t('Desktop')}</button>
+          <button type="button" aria-pressed={phone} onClick={() => setPhone(true)}>{t('Phone')}</button>
+        </div>
         <div className="flint-preview-modes" role="group" aria-label={t('Preview color mode')}>
           {previewModes.map(key => (
             <button type="button" key={key} aria-pressed={mode === key} onClick={() => setMode(key)}>{t(modes[key])}</button>
@@ -51,8 +56,8 @@ export function AppearancePreview({ project, mode: editorMode, onModeChange }: {
                 <strong>{t('Name')}</strong>
                 <span className="flint-preview-input">Signal Lamp</span>
                 <div className="flint-preview-actions">
-                  <span className="flint-preview-link">{t('Cancel')}</span>
-                  <span className="flint-button">{t('Save')}</span>
+                  <span className="flint-preview-link">{t('Sample link')}</span>
+                  <span className="flint-button">{t('Sample button')}</span>
                 </div>
               </div>
             </div>

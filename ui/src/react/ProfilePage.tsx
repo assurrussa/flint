@@ -1,8 +1,11 @@
 import { Link } from '@inertiajs/react'
+import { useLayoutEffect, useRef } from 'react'
 
 import type { ProfilePageProps } from '../shared/contracts.ts'
 import { initials } from '../shared/navigation.ts'
 import { csrfToken } from '../shared/request.ts'
+import { singleProfileRole } from '../shared/settings.ts'
+import { guardAccountForm } from '../shared/settingsDraft.ts'
 import { Icon } from './Icon.tsx'
 import { useLocale } from './locale.ts'
 import { ProfileForm } from './ProfileForm.tsx'
@@ -11,6 +14,9 @@ import { Shell } from './Shell.tsx'
 export function ProfilePage({ profileForm, ...props }: ProfilePageProps) {
   const { t } = useLocale()
   const profile = props.profile
+  const singleRole = singleProfileRole(profile)
+  const contact = useRef<HTMLElement>(null)
+  useLayoutEffect(() => guardAccountForm(contact.current?.querySelector('form') ?? null), [profile?.editUrl, profileForm?.url])
   return (
     <Shell {...props} title={t('Profile')} active={profile?.profileUrl}>
       <header className="flint-heading"><h1>{t('Profile')}</h1></header>
@@ -22,16 +28,16 @@ export function ProfilePage({ profileForm, ...props }: ProfilePageProps) {
             </span>
             <div className="flint-profile-identity">
               <h2>{profile.name || profile.email}</h2>
-              {profile.name && profile.name !== profile.email && <p>{profile.email}</p>}
+              {singleRole && <ul className="flint-role-list"><li>{profile.role ? t(singleRole) : singleRole}</li></ul>}
             </div>
             {profile.settingsUrl && <Link className="flint-button flint-button-secondary" href={profile.settingsUrl}>
               <Icon name="settings" />{t('Settings')}
             </Link>}
           </section>
           <div className="flint-profile-cards">
-            <section className="flint-panel flint-section">
+            <section ref={contact} className="flint-panel flint-section">
               <h2>{t('Contact information')}</h2>
-              <dl><dt>{t('Email')}</dt><dd>{profile.email}</dd></dl>
+              {profile.name && profile.name !== profile.email && <dl><dt>{t('Email')}</dt><dd>{profile.email}</dd></dl>}
               {profileForm ? (
                 <ProfileForm nativeForm={profileForm} />
               ) : profile.editUrl && <details className="flint-profile-edit">
@@ -43,7 +49,7 @@ export function ProfilePage({ profileForm, ...props }: ProfilePageProps) {
                 </form>
               </details>}
             </section>
-            {(profile.roles?.length || profile.role) ? <section className="flint-panel flint-section">
+            {!singleRole && (profile.roles?.length || profile.role) ? <section className="flint-panel flint-section">
               <h2>{t('Account information')}</h2>
               <dl><dt>{t('Role')}</dt><dd>
                 <ul className="flint-role-list">

@@ -11,13 +11,23 @@ export function settingsSectionTitle(section: SettingsSection) {
   return sections[section].title
 }
 
-interface SettingsLink {
+export interface SettingsLink {
   id: string
   title: string
   titles?: Localized
   url: string
   section?: SettingsSection
   inertia?: boolean
+}
+
+export function activeSetting(link: SettingsLink, section?: SettingsSection, accountSection?: string, url?: string) {
+  return link.section ? link.section === section : link.id === accountSection || link.url === url
+}
+
+export function singleProfileRole(profile?: Profile) {
+  if (!profile?.roles?.length) return profile?.role
+  if (!profile.role && profile.roles.length === 1 && !profile.roles[0].scope) return profile.roles[0].name
+  return undefined
 }
 
 export function settingsNavigation(items: SettingItem[], profile?: Profile) {

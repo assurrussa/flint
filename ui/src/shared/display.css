@@ -65,6 +65,44 @@
   border-radius: 1rem; background: currentColor; opacity: .48;
 }
 .flint-preview-nav i:first-child { opacity: .82; }
+.flint-profile-identity .flint-role-list { margin-block-start: .45rem; font-size: .9rem; }
+.flint-profile .flint-profile-cards { align-items: start; }
+.flint-profile .flint-profile-header { padding: var(--flint-panel-padding); }
+.flint-profile .flint-profile-identity h2 { font-size: 1.3rem; }
+.flint-profile .flint-account-form, .flint-profile .flint-profile-edit { max-inline-size: 44rem; }
+.flint-previews .flint-previews-heading { flex-wrap: wrap; }
+.flint-preview-devices { display: flex; gap: .25rem; }
+.flint-preview-devices button {
+  background: var(--flint-surface);
+  border: 1px solid var(--flint-border);
+  border-radius: var(--flint-control-radius);
+  color: var(--flint-ink);
+  cursor: pointer;
+  padding: .35rem .6rem;
+}
+.flint-previews :is(.flint-preview-devices, .flint-preview-modes) button { min-height: var(--flint-control-height); }
+.flint-preview-devices button[aria-pressed="true"] {
+  background: var(--flint-surface-muted);
+  border-color: var(--flint-accent-text);
+  font-weight: 650;
+}
+.flint-previews[data-device="phone"] .flint-preview {
+  inline-size: min(100%, 16rem);
+  justify-self: center;
+  border-radius: 1rem;
+}
+.flint-previews[data-device="phone"] .flint-preview-content { grid-template-columns: minmax(0, 1fr); }
+.flint-previews[data-device="phone"] .flint-preview-nav { display: none; }
+.flint-previews[data-device="phone"] .flint-preview h4::before { content: '☰'; margin-inline-end: 1rem; }
+.flint-previews[data-device="phone"] .flint-preview-actions { flex-direction: column-reverse; align-items: stretch; text-align: center; gap: .6rem; }
+.flint-project-form:has(button[type="submit"]:enabled) > .flint-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  background: var(--flint-surface);
+  padding-block: .6rem max(.6rem, env(safe-area-inset-bottom));
+}
+.flint-project-form :is(input, select, button) { scroll-margin-block: 5rem; }
 .flint-display, .flint-surface-options {
   display: grid; min-inline-size: 0; gap: .75rem; padding: 0; margin: 0; border: 0;
 }

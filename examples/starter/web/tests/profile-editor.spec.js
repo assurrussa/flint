@@ -34,6 +34,10 @@ test('edit personal fields on the stock profile with an isolated second session'
   const jobTitle = field(page, 'Job title');
   await expect(name).toHaveValue('');
   await patronymic.fill('  Petrovich  ');
+  await page.locator('main .flint-profile-header a').click();
+  const discard = page.getByRole('dialog', { name: 'Discard unsaved changes?' });
+  await discard.getByRole('button', { name: 'Cancel' }).click();
+  await expect(patronymic).toHaveValue('  Petrovich  ');
   await save(page);
   await page.reload();
   await expect(patronymic).toHaveValue('Petrovich');
@@ -97,6 +101,7 @@ test('switching to Russian keeps a Unicode draft until reload', async ({ page })
   await name.fill('Алексей Смирнов');
   await patronymic.fill('Сергеевич');
   await jobTitle.clear();
+  if (!await page.locator('.flint-locale summary').isVisible()) await page.locator('.flint-utilities > summary').click();
   await page.locator('.flint-locale summary').click();
   await page.getByRole('button', { name: 'Русский', exact: true }).click();
   await expect(field(page, 'Отображаемое имя')).toHaveValue('Алексей Смирнов');
@@ -104,6 +109,7 @@ test('switching to Russian keeps a Unicode draft until reload', async ({ page })
   await expect(field(page, 'Должность')).toHaveValue('');
   await expect(page.getByRole('button', { name: 'Сохранить профиль' })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  page.once('dialog', dialog => dialog.accept());
   await page.reload();
   await expect(field(page, 'Отображаемое имя')).toHaveValue('Taylor Morgan');
   await expect(field(page, 'Отчество')).toHaveValue('Иванович');

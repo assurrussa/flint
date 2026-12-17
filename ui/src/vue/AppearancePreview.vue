@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, useId } from 'vue'
+import { computed, ref, useId } from 'vue'
 
 import { appearanceStyle, modes, type PreviewMode, type ProjectAppearance } from '../shared/appearance.ts'
 import { useLocale } from './locale.ts'
@@ -10,13 +10,18 @@ const props = defineProps<{ project: ProjectAppearance }>()
 const previewModes = ['light', 'dark'] as const
 const mode = defineModel<PreviewMode>('mode', { default: 'light' })
 const heading = useId()
+const phone = ref(false)
 const style = computed(() => appearanceStyle(props.project))
 </script>
 
 <template>
-  <section class="flint-previews" :aria-labelledby="heading">
+  <section class="flint-previews" :data-device="phone ? 'phone' : 'desktop'" :aria-labelledby="heading">
     <div class="flint-previews-heading">
       <h3 :id="heading">{{ t('Preview') }}</h3>
+      <div class="flint-preview-devices" role="group" :aria-label="t('Preview device')">
+        <button type="button" :aria-pressed="!phone" @click="phone = false">{{ t('Desktop') }}</button>
+        <button type="button" :aria-pressed="phone" @click="phone = true">{{ t('Phone') }}</button>
+      </div>
       <div class="flint-preview-modes" role="group" :aria-label="t('Preview color mode')">
         <button v-for="key in previewModes" :key="key" type="button" :aria-pressed="mode === key" @click="mode = key">
           {{ t(modes[key]) }}
@@ -32,8 +37,8 @@ const style = computed(() => appearanceStyle(props.project))
             <strong>{{ t('Name') }}</strong>
             <span class="flint-preview-input">Signal Lamp</span>
             <div class="flint-preview-actions">
-              <span class="flint-preview-link">{{ t('Cancel') }}</span>
-              <span class="flint-button">{{ t('Save') }}</span>
+              <span class="flint-preview-link">{{ t('Sample link') }}</span>
+              <span class="flint-button">{{ t('Sample button') }}</span>
             </div>
           </div>
         </div>
