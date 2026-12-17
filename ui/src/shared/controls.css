@@ -61,6 +61,7 @@
 
 :is(.flint-field, .flint-account-form, .auth-card, :where(.flint-security-content) .security-form)
   :where(input:not([type="hidden"], [type="checkbox"], [type="radio"], [type="color"]), textarea, select),
+.flint-input, .flint-select,
 .flint-choice-picker > input,
 .flint-list-search > input[type="search"],
 .flint-widget-row select,
@@ -77,6 +78,36 @@
   min-inline-size: 0;
   padding: .35rem .65rem;
 }
+.flint-input, .flint-select { width: 100%; }
+.flint-checkbox {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--flint-space-2);
+  min-block-size: var(--flint-control-height);
+  min-inline-size: var(--flint-control-height);
+  cursor: pointer;
+}
+.flint-checkbox input[type="checkbox"] { margin: 0; inline-size: 1.15rem; block-size: 1.15rem; }
+.flint-checkbox:has(:disabled) { cursor: not-allowed; color: var(--flint-muted); }
+.flint-tooltip { position: relative; display: inline-flex; }
+.flint-tooltip [role="tooltip"] {
+  visibility: hidden;
+  position: absolute;
+  z-index: 4;
+  inset-block-end: 100%;
+  inset-inline-start: 0;
+  padding: .4rem .65rem;
+  width: max-content;
+  max-width: min(18rem, 80vw);
+  overflow-wrap: anywhere;
+  background: var(--flint-ink);
+  color: var(--flint-surface);
+  border-radius: var(--flint-control-radius);
+  font-size: .9rem;
+}
+.flint-tooltip:is(:hover, :focus-within) [role="tooltip"] { visibility: visible; }
+.flint-field[data-required] > label:first-child::after { content: ' *' / ''; color: var(--flint-danger); }
 .flint-list-search > input[type="search"] { appearance: none; }
 .flint-list-search > input[type="search"]::placeholder,
 .flint-field :is(input, textarea)::placeholder { color: var(--flint-muted); opacity: 1; }
@@ -302,6 +333,12 @@
   min-height: max(2.6rem, var(--flint-control-height));
   padding: .4rem .25rem;
   white-space: nowrap;
+}
+@media (pointer: coarse) {
+  .flint-icon-button, .flint-form-tabs button, .flint-access-tabs button {
+    min-inline-size: 44px;
+    min-block-size: 44px;
+  }
 }
 .flint-form-tabs button:focus-visible { outline-offset: -3px; }
 .flint-form-tabs button:hover:not(:disabled) { color: var(--flint-ink); }
