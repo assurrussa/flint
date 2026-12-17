@@ -1,6 +1,7 @@
 package laravelmodel
 
 import (
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -11,7 +12,7 @@ import (
 
 func compilePresentation(d *resource.Descriptor, p resource.Presentation, overflow []resource.RowAction) error {
 	if p.LazyDetail && !d.Versioned {
-		return fmt.Errorf("lazy detail requires a revision column")
+		return errors.New("lazy detail requires a revision column")
 	}
 	if overflow != nil {
 		placement := slices.Clone(overflow)

@@ -5,7 +5,6 @@ import (
 	"encoding/hex"
 	"maps"
 	"net/http"
-	"strconv"
 
 	"go.laravel.com/db"
 	"go.laravel.com/web"
@@ -26,27 +25,18 @@ func detailVersion(actor panel.Principal, key string, record resource.Record) st
 
 // Keep the normal Go record intact. Only the HTTP list omits detail values.
 // The focused-record lookup excludes trash, so trash uses the eager projection.
-func (h resourceHandler) deferDetails(
-	r *web.Request, definition resource.Descriptor, rows []panelweb.ResourceListRow, records []resource.Record, filters map[string]string,
+func (h resourceHandler) deferDetail(
+	r *web.Request, row *panelweb.ResourceListRow, definition resource.Descriptor, record resource.Record,
 ) {
-	if definition.Presentation == nil || !definition.Presentation.LazyDetail {
-		return
-	}
-	if deleted, _ := strconv.ParseBool(filters["deleted"]); deleted && definition.SoftDelete {
-		return
-	}
 	actor, _ := panel.PrincipalFrom(r)
-	for i := range rows {
-		row := &rows[i]
-		row.Values = maps.Clone(row.Values)
-		row.FieldLinks = maps.Clone(row.FieldLinks)
-		row.DetailURL = h.recordURL(r, row.ID) + detailPath + "?v=" + detailVersion(actor, definition.Key, records[i])
-		for _, f := range definition.Fields {
-			if f.HideOnIndex && !f.HideOnDetail && f.Read {
-				delete(row.Values, f.Key)
-				delete(row.FieldLinks, f.Key)
-				delete(row.FileInfo, f.Key)
-			}
+	row.Values = maps.Clone(row.Values)
+	row.FieldLinks = maps.Clone(row.FieldLinks)
+	row.DetailURL = h.recordURL(r, row.ID) + detailPath + "?v=" + detailVersion(actor, definition.Key, record)
+	for _, f := range definition.Fields {
+		if f.HideOnIndex && !f.HideOnDetail && f.Read {
+			delete(row.Values, f.Key)
+			delete(row.FieldLinks, f.Key)
+			delete(row.FileInfo, f.Key)
 		}
 	}
 }
@@ -76,5 +66,6 @@ func (h resourceHandler) detailValues(r *web.Request) *web.Response {
 			delete(record.FieldLinks, f.Key)
 		}
 	}
-	return web.JSON(panelweb.ResourceListRow{ID: record.ID, Values: values, FileInfo: files, FieldLinks: record.FieldLinks}).WithHeader("Cache-Control", "private, no-store")
+	detail := panelweb.ResourceListRow{ID: record.ID, Values: values, FileInfo: files, FieldLinks: record.FieldLinks}
+	return web.JSON(detail).WithHeader("Cache-Control", "private, no-store")
 }
