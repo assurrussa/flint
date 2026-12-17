@@ -387,9 +387,49 @@ test('resource dialogs retain the listing, guard changes and reveal errors acros
     await page.keyboard.press('Escape');
     await expect(create).toBeFocused();
   }
+  await test.step('keeps a live inline product draft across layout changes', () => checkInlineLayout(page, list));
   await test.step('copies an allowed product draft, edits its title in the list and retains the original',
     () => copyAndEditProduct(page, list));
 });
+
+async function checkInlineLayout(page, listing) {
+  // Exercise a host that enables summaries on an inline-editable resource.
+  // Keep the preference local so other product-list scenarios use their usual layout.
+  await page.goto(listing);
+  await page.route(url => url.pathname === base + '/demo-products', async route => {
+    const response = await route.fetch();
+    const json = await response.json();
+    json.props.resource.presentation.grid.summaryFields = ['name'];
+    delete json.props.workspace;
+    await route.fulfill({response, json});
+  }, {times: 1});
+  await page.setViewportSize({width: 390, height: 844});
+  await page.getByRole('button', {name: 'Refresh', exact: true}).click();
+  const mode = page.getByRole('group', {name: 'Record layout'});
+  const summary = mode.getByRole('button', {name: 'Summary'});
+  const table = mode.getByRole('button', {name: 'Table', exact: true});
+  const trigger = page.getByTitle('Edit Product in table').first();
+  const title = page.getByRole('textbox', {name: 'Product', exact: true});
+  await expect(summary).toBeEnabled();
+  await trigger.click();
+  await title.fill('Table draft');
+  await expect(summary).toBeDisabled();
+  await expect(mode.getByRole('status')).toContainText('Save or cancel cell edits');
+  await title.press('Escape');
+  await summary.click();
+  await expect(page.locator('.datagrid-summary')).toBeVisible();
+  await trigger.click();
+  await title.fill('Summary draft');
+  await expect(table).toBeDisabled();
+  await page.setViewportSize({width: 1440, height: 844});
+  // Allow the grid's ResizeObserver and its next-frame measurement to run.
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await expect(title).toHaveValue('Summary draft');
+  await expect(page.locator('.datagrid-summary')).toBeVisible();
+  await title.press('Escape');
+  await expect(page.locator('.datagrid-summary')).toBeHidden();
+  await expect(page.getByRole('row').filter({hasText: 'Signal Lamp'}).first()).toBeVisible();
+}
 
 async function copyAndEditProduct(page, listing) {
   await page.goto(listing);

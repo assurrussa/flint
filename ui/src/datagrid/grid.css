@@ -33,6 +33,8 @@
   font-weight: 600;
 }
 .datagrid-mode select { flex: 1 1 7rem; }
+.datagrid-mode :disabled { cursor: default; opacity: .7; }
+.datagrid-mode [role="status"] { order: 1; flex-basis: 100%; color: var(--datagrid-muted, #425166); font-size: .875em; }
 .datagrid-summary {
   list-style: none;
   color: var(--datagrid-ink, #182131);

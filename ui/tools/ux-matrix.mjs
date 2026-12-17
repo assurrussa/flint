@@ -6,6 +6,9 @@ const { chromium } = createRequire(new URL('../../examples/starter/web/package.j
   'playwright',
 )
 const failures = []
+// Approximate desktop zoom by keeping the physical size and reducing the CSS viewport.
+const zoom = Number(process.env.FLINT_UX_ZOOM || 1)
+if (zoom !== 1 && zoom !== 2) throw Error('Expected a zoom factor of 1 or 2')
 
 const perms = ['access.manage', 'appearance.update']
 const nav = [
@@ -97,10 +100,12 @@ async function spot(
   extra = {},
   theme = 'dark',
   guest = null,
-  touch = width < 1000,
+  touch = zoom === 1 && width < 1000,
+  inboxState = '',
 ) {
   const p = await b.newPage({
-    viewport: { width, height: width < 700 ? 844 : 900 },
+    viewport: { width, height: zoom === 2 ? 450 : width < 700 ? 844 : 900 },
+    deviceScaleFactor: zoom,
     isMobile: touch,
     hasTouch: touch,
     colorScheme: theme,
@@ -110,8 +115,8 @@ async function spot(
   const props = { ...shared(theme), ...extra }
   const u = props.activeUrl || '/admin/access'
   const html =
-    '<!doctype html><html lang="ru" data-palette="flint" data-theme-mode="' +
-    theme +
+    '<!doctype html><html lang="' + (props.locale === 'en' ? 'en' : 'ru') + '" data-palette="flint" data-theme-mode="' +
+    props.appearance.mode +
     '"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="flint-base-path" content="/admin"><meta name="csrf-token" content="fixture"><meta name="flint-guest-url" content="' +
     u +
     '"><link rel="stylesheet" href="/style.css"><script type=module src="/app.js"></script></head><body>' +
@@ -131,6 +136,11 @@ async function spot(
         contentType: path.endsWith('css') ? 'text/css' : 'text/javascript',
         body: fs.readFileSync(root + path),
       })
+    if (path === 'admin/notices/list' && inboxState) {
+      if (inboxState === 'pending') return // The page is closed after the loading state is inspected.
+      if (inboxState === 'empty') return route.fulfill({ json: { unread: 0, readAllUrl: '/admin/all', items: [] } })
+      return route.fulfill({ status: inboxState === 'denied' ? 403 : 500, json: {} })
+    }
     return route.fulfill({
       json: {
         unread: 1,
@@ -149,8 +159,11 @@ async function spot(
     })
   })
   await p.goto('http://flint.test' + u)
-  await p.waitForSelector('main, #app h1, body .auth-card', { timeout: 5000 })
-  await p.evaluate(() => document.fonts.ready)
+  await p.waitForSelector('main, #app h1, body .auth-card', { timeout: 20000 })
+  await p.evaluate(async () => {
+    await document.fonts.ready
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+  })
   return p
 }
 
@@ -485,7 +498,7 @@ const data = {
     },
   },
 }
-async function view(c, w, key, theme = 'dark', overrides = {}) {
+async function view(c, w, key, theme = 'dark', overrides = {}, inboxState = '') {
   const page = key
   const name = page.slice(6)
   const settings = name.startsWith('Settings/')
@@ -509,12 +522,67 @@ async function view(c, w, key, theme = 'dark', overrides = {}) {
           ],
     ...overrides,
   }
-  return spot(c, w, page, extra, theme, name === 'Guest' ? guest : null)
+  return spot(c, w, page, extra, theme, name === 'Guest' ? guest : null, undefined, inboxState)
+}
+
+// These scenarios exercise only UI states. A host must still check permissions
+// on every request, including direct URLs and requests made outside the panel.
+function states() {
+  const access = shared('light').accessData
+  return [
+    ['Resources/Index', 'empty', { rows: [], total: 0, filters: {} }, '.datagrid-empty'],
+    ['Resources/Index', 'readonly', {
+      resource: { ...resource, canCreate: false },
+      rows: rows.map(({ id, values }) => ({ id, values })),
+      bulkTrashUrl: undefined, importPreviewUrl: undefined, exportUrl: undefined,
+    }, '.datagrid-table', 'main a[href$="/create"], main a[href$="/edit"], main .flint-list-bulk'],
+    ['Access/AdministratorGrid', 'empty', { rows: [], total: 0 }, '.datagrid-empty'],
+    ['Access/Administrators', 'empty', { administrators: [] }],
+    ['Access', 'readonly', { accessData: { ...access, writable: false } }],
+    ['Dashboard', 'empty', { dashboardWidgets: [], resources: [] }],
+    ['AuditLog', 'empty', { audit: { ...data.AuditLog.audit, entries: [] } }, '.datagrid-empty'],
+    ...['Monitor/Queues', 'Monitor/QueueJobs', 'Monitor/Workflows'].map(name =>
+      [name, 'empty', { monitor: { ...data[name].monitor, rows: [] } }]),
+    ['Operations', 'empty', { operations: { ...data.Operations.operations, items: [] } }],
+    ['StaffProfiles', 'empty', { staff: { ...data.StaffProfiles.staff, items: [], total: 0 } }],
+    ['Settings/MCPClients', 'readonly', { mcpClients: { ...data['Settings/MCPClients'].mcpClients, canIssue: false } }],
+    ['Settings/MCPKeys', 'readonly', { mcpKeys: { ...data['Settings/MCPKeys'].mcpKeys, canIssue: false } }],
+    ['Error', 'unavailable', { error: { status: 500, requestId: 'fixture-only' } }],
+    ['Notifications', 'pending', {}, '.flint-inbox-history [aria-busy="true"] [role="status"]'],
+    ['Notifications', 'empty', {}, '.flint-inbox-history [aria-busy="false"] [role="status"]'],
+    ['Notifications', 'failed', {}, '.flint-inbox-history .flint-inbox-feed [role="alert"]'],
+    ['Notifications', 'denied', {}, '.flint-inbox-history > [role="alert"]', '.flint-inbox-history .flint-inbox-feed'],
+  ]
+}
+
+async function checkStates(client, width, theme, extras) {
+  for (const [name, state, patch, visible, absent] of states()) {
+    const page = 'Flint/' + name
+    if (!selected.includes(page)) continue
+    const p = await view(client, width, page, theme, { ...extras, ...patch }, name === 'Notifications' ? state : '')
+    try {
+      if (visible) await p.locator(visible).first().waitFor({ state: 'visible', timeout: 4000 })
+      if (absent && await p.locator(absent).count()) throw Error('Unexpected controls: ' + absent)
+      if (await p.evaluate(() => document.documentElement.scrollWidth > innerWidth)) throw Error('Page overflow')
+      if (output) await p.screenshot({
+        path: join(output, [client, width, page.replaceAll('/', '-'), state].join('-') + '.png'),
+        animations: 'disabled',
+      })
+      tested++
+    } catch (error) {
+      failures.push([client, page, state, width, error.message])
+    } finally {
+      await p.close()
+    }
+  }
 }
 
 const widths = (process.env.FLINT_UX_WIDTHS || '320,360,390,430,768,1024,1280,1440,1920,2560')
   .split(',')
-  .map(Number)
+  .map(width => Math.floor(Number(width) / zoom))
+const concurrency = Number(process.env.FLINT_UX_CONCURRENCY || 3)
+if (!Number.isInteger(concurrency) || concurrency < 1) throw Error('Invalid concurrency')
+if (!widths.length || widths.some(w => !Number.isInteger(w) || w < 1)) throw Error('Invalid widths')
 const selected = pages.filter((page) => new RegExp(process.env.FLINT_UX_PAGES || '.').test(page))
 if (!selected.length) throw Error('No pages matched')
 const output = process.env.FLINT_UX_OUTPUT
@@ -550,9 +618,13 @@ try {
           },
         },
       }
-      for (let i = 0; i < selected.length; i += 3) {
+      if (process.env.FLINT_UX_STATES === '1') {
+        await checkStates(client, width, theme, extras)
+        continue
+      }
+      for (let i = 0; i < selected.length; i += concurrency) {
         await Promise.all(
-          selected.slice(i, i + 3).map(async (page) => {
+          selected.slice(i, i + concurrency).map(async (page) => {
             const p = await view(client, width, page, theme, extras)
             try {
               const metric = await p.evaluate(() => {
@@ -562,8 +634,14 @@ try {
                   .map(rect)
                   .sort((a, b) => a.left - b.left)
                 const first = document.querySelector('main tbody tr')
+                const toolbar = document.querySelector('.flint-list-toolbar')
+                const rows = toolbar && new Set([...toolbar.children]
+                  .filter(e => e.checkVisibility() && rect(e).width > 1)
+                  .map(e => Math.round((rect(e).top + rect(e).bottom) / 2 / 10))).size
                 return {
                   pageWidth: document.documentElement.scrollWidth,
+                  toolbarRows: rows,
+                  shortHeaderControls: actions.filter(box => box.width < 43.5 || box.height < 43.5).length,
                   overlap: actions.some(
                     (box, i) => i && box.left < actions[i - 1].right - 1 && box.top < actions[i - 1].bottom,
                   ),
@@ -573,7 +651,9 @@ try {
               if (
                 metric.pageWidth > width ||
                 metric.overlap ||
-                (page === 'Flint/Resources/Index' && width === 390 && metric.firstRow > 800)
+                (zoom === 1 && width <= 430 && metric.shortHeaderControls > 0) ||
+                (zoom === 1 && page === 'Flint/Resources/Index' && width === 390 &&
+                  (!metric.firstRow || metric.firstRow > 800 || !metric.toolbarRows || metric.toolbarRows > 2))
               ) {
                 console.warn(client, width, page, JSON.stringify(metric))
                 if (process.env.FLINT_UX_STRICT === '1') failures.push([client, page, width, metric])
@@ -583,6 +663,15 @@ try {
                   path: join(output, client + '-' + width + '-' + page.replaceAll('/', '-') + '.png'),
                   animations: 'disabled',
                 })
+              if (page === 'Flint/AuditLog' && width === 390) {
+                const database = p.locator('#audit-database')
+                await database.selectOption('biz')
+                await p.locator('.flint-audit-filters button[aria-expanded]').click()
+                await p.locator('#audit-actor').fill('invalid')
+                await p.locator('.flint-audit-filters button[type="submit"]').click()
+                await p.locator('#audit-error').waitFor({ state: 'visible', timeout: 3000 })
+                if (await database.inputValue() !== 'biz') throw Error(client + ' lost the selected journal')
+              }
               tested++
             } finally {
               await p.close()

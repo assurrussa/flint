@@ -1,4 +1,14 @@
 @layer flint.components {
+.flint-list-title { display: flex; flex-wrap: wrap; min-inline-size: 0; gap: .5rem; align-items: center; }
+.flint-list-total {
+  font-size: .9rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--flint-page-muted);
+  border: 1px solid color-mix(in srgb, currentColor 35%, transparent);
+  padding: .1rem .45rem;
+  border-radius: 1rem;
+}
 .flint-heading:has(> .flint-list-title-hint) { flex-wrap: wrap; gap: .35rem 1rem; }
 .flint-heading-actions { align-items: center; display: flex; flex-wrap: wrap; gap: .5rem; }
 .flint-form-shell { align-items: start; display: grid; gap: 1rem; grid-template-columns: minmax(0, 1fr) minmax(16rem, 22rem); }

@@ -183,6 +183,7 @@ export function IndexPage(props: ListProps) {
   }
 
   function resetFilters() {
+    if (busy || navigating || layoutState.busy) return
     const next = appliedSearchFilters(props)
     router.get(pageURL({ ...props, filters: next }, gridQueryHint(layoutState)), {}, {
       onBeforeUpdate: afterListReset(resource, 'filters'),
@@ -335,7 +336,10 @@ export function IndexPage(props: ListProps) {
   return (
     <Shell {...props} title={title} active={resource.url}>
       <header className="flint-heading">
-        <h1 tabIndex={-1} data-flint-list-heading="">{title}</h1>
+        <div className="flint-list-title">
+          <h1 tabIndex={-1} data-flint-list-heading="">{title}</h1>
+          {total >= 0 && <span className="flint-list-total" title={recordCount(language, total)}>{total.toLocaleString(language)}</span>}
+        </div>
         {headerActionSlots?.length ? (
           <div className="flint-heading-actions">
             <SlotOutlet entries={headerActionSlots} props={{ ...props, resource }} />
@@ -386,10 +390,10 @@ export function IndexPage(props: ListProps) {
           )}
           {props.importPreviewUrl && !!props.importFormats?.length &&
             <button type="button" className="flint-button flint-button-secondary" aria-haspopup="dialog"
-              data-list-extra="" disabled={exportBusy} onClick={event => setImportTrigger(event.currentTarget)}>
+              data-list-extra="" disabled={exportBusy} onClick={event => { setMoreTools(true); setImportTrigger(event.currentTarget) }}>
               <Icon name="upload" />{t('Import')}
             </button>}
-          {exportKey && <ExportControls key={exportKey} list={props} exporter={exporter}
+          {exportKey && <ExportControls key={exportKey} list={props} exporter={exporter} revealTools={() => setMoreTools(true)}
             state={exportState} busy={exportBusy} columns={gridColumns} layout={layoutState.layout} />}
         </div>
         {filterCount > 0 && <div className="flint-filter-strip">
@@ -404,7 +408,7 @@ export function IndexPage(props: ListProps) {
             ))}
           </div>
           {!filtersOpen && <button className="flint-filter-reset" type="button"
-            onKeyDown={preventRepeatedEnter} disabled={busy || navigating || layoutState.busy}
+            onKeyDown={preventRepeatedEnter} aria-disabled={busy || navigating || layoutState.busy}
             onClick={resetFilters}>{t('Reset filters')}</button>}
         </div>}
         {!batchSelection && !exportState.ids && selected.length > 0 && <div className="flint-list-bulk" role="group" aria-label={t('Selected records')}>

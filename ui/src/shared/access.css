@@ -169,6 +169,9 @@
 }
 .flint-access-help summary::-webkit-details-marker { display: none; }
 @media (pointer: coarse), (max-width: 36rem) {
+  .flint-access :is(.flint-role-assignments, .flint-assignment-filter a, .flint-access-tabs button, .flint-button, select, input:not([type="checkbox"])) {
+    min-block-size: 44px;
+  }
   .flint-role-permissions-summary summary, .flint-permission-header label, .flint-permission-choices label {
     min-block-size: 44px;
   }

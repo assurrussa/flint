@@ -39,7 +39,7 @@ async function save() {
           :title="title" :aria-description="title" @click="open">
     <slot /><Icon name="pencil" />
   </button>
-  <form v-else class="flint-inline-editor" @submit.prevent="save" @keydown.esc.prevent="close">
+  <form v-else class="flint-inline-editor" data-grid-editing="" @submit.prevent="save" @keydown.esc.prevent="close">
     <select v-if="input.options" ref="control" v-model="draft.value" :disabled="busy || blocked" :required="field.required"
             :aria-label="input.label" :aria-invalid="!!error">
       <option v-if="input.canClear" value="">—</option>

@@ -122,4 +122,16 @@
 }
 .flint-surface-stops input[type="range"] { flex: 1; min-width: 2rem; accent-color: var(--flint-accent); }
 .flint-display .flint-color-reset { justify-self: start; }
+@media (pointer: coarse), (max-width: 480px) {
+  .flint-profile-edit summary { min-block-size: 44px; padding-block: .8rem; }
+  .flint-profile .flint-profile-edit { padding-block-start: .2rem; }
+  .flint-brand-editor .flint-account-check, .flint-profile-sections .flint-profile-checkbox,
+  :is(.flint-profile, .flint-settings, .flint-project-form) :is(button, .flint-button, select, input:not([type="checkbox"], [type="radio"], [type="color"])),
+  .flint-project-form .flint-fill-options span { min-block-size: 44px; }
+  .flint-project-form .flint-color-inputs { grid-template-columns: 46px minmax(0, 1fr); }
+  .flint-project-form .flint-color-picker { min-block-size: 46px; }
+  .flint-surface-options .flint-surface-stops { flex-wrap: wrap; }
+  .flint-surface-stops input[type="color"] { flex-basis: 44px; inline-size: 44px; block-size: 44px; }
+  .flint-surface-stops input[type="range"] { min-inline-size: 44px; }
+}
 }

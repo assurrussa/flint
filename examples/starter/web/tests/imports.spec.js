@@ -99,9 +99,12 @@ test('preview maps a CSV again without changing the catalogue, URL or browser hi
   await preview(page, () => check.click());
   await expect(row('Alternate light')).toContainText('Update');
   await expect(row('Revised light')).toHaveCount(0);
+  // Rotation can move the desktop trigger into the compact tools group.
+  await page.setViewportSize({ width: 390, height: 844 });
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
   await expect(trigger).toBeFocused();
+  await expect(button(page, 'More tools')).toHaveAttribute('aria-expanded', 'true');
   await expect(page).toHaveURL(list);
   expect(await page.evaluate(() => JSON.stringify(history.state))).not.toContain('Alternate light');
   await page.reload();

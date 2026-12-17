@@ -200,6 +200,7 @@ test('asks for confirmation if the catalog price changed after the preview', asy
   await catalog.close();
   await button(page, 'Save').click();
   await expect(line(page)).toContainText('The price changed.');
+  await expect(page.locator('.flint-notification[data-type="warning"]')).toBeVisible();
   await total(page, '2,750.25');
   await expect(product(page)).toHaveValue('Signal Lamp');
   await button(page, 'Save').click();

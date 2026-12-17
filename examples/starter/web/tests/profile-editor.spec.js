@@ -1,3 +1,4 @@
+import { openLanguageMenu } from './settings-navigation.js';
 import { expect, test } from '@playwright/test';
 import { field, signIn, signInDirectory } from './support.js';
 
@@ -101,8 +102,7 @@ test('switching to Russian keeps a Unicode draft until reload', async ({ page })
   await name.fill('Алексей Смирнов');
   await patronymic.fill('Сергеевич');
   await jobTitle.clear();
-  if (!await page.locator('.flint-locale summary').isVisible()) await page.locator('.flint-utilities > summary').click();
-  await page.locator('.flint-locale summary').click();
+  await openLanguageMenu(page);
   await page.getByRole('button', { name: 'Русский', exact: true }).click();
   await expect(field(page, 'Отображаемое имя')).toHaveValue('Алексей Смирнов');
   await expect(field(page, 'Отчество')).toHaveValue('Сергеевич');

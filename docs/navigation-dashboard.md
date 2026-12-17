@@ -171,7 +171,7 @@ layout controls display only. A hidden widget can still load data. Choose
 **Arrange widgets** to preview changes and **Save** to persist the current
 order and hidden keys.
 
-![Dashboard in the host-authenticated React starter](starter-dashboard-react.png)
+![Dashboard in the React starter](starter-dashboard-react.png)
 
 [See the same dashboard on a phone in Vue dark mode](starter-dashboard-mobile-vue.png).
 

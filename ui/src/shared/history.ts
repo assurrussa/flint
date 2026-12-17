@@ -191,10 +191,11 @@ export function createHistory(url: string, refresh: () => void) {
       const versions = page.entries.filter(entry => entry.version)
       return {
         page,
+        preview: append && state.preview?.revision === page.revision ? state.preview : undefined,
         from: append && state.from || versions[1]?.id || '',
         to: append && state.to || versions[0]?.id || '',
       }
-    }, { page: previous, notice, comparison: undefined, preview: undefined })
+    }, { page: previous, notice, comparison: undefined, preview: previous && state.preview })
   }
 
   function compare() {
@@ -329,7 +330,10 @@ export function auditGrid(audit: AuditLog, language: Language) {
   const columns = [
     ['time', 'Date and time'], ['actor', 'Actor'], ['source', 'Source'], ['record', 'Record'],
     ['event', 'Event'], ['outcome', 'Outcome'],
-  ].map(([key, label]) => ({ key, label: translate(language, label) }))
+  ].map(([key, label]) => ({
+    key, label: translate(language, label),
+    minWidth: key === 'time' ? 176 : key === 'actor' || key === 'record' ? 144 : 112,
+  }))
   const rows = (audit.entries ?? []).map(entry => ({
     id: entry.id,
     values: {

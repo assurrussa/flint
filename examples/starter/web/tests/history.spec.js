@@ -61,6 +61,7 @@ test('loads history on demand, compares versions, rejects a stale restore and re
   const original = panel.getByRole('listitem').filter({ hasText: 'Record created' });
   await button(original, 'Preview restoration').click();
   const preview = panel.getByRole('group', { name: 'Restore preview' });
+  await expect(preview).toContainText('Proposed value');
   const apply = button(preview, 'Restore selected fields');
   await expect(apply).toBeDisabled();
   await preview.getByRole('checkbox', { name: /Price/ }).check();

@@ -4,6 +4,7 @@ import test, { type TestContext } from 'node:test'
 import { createActionButton } from '../src/shared/actionButton.ts'
 import type { ListProps } from '../src/shared/contracts.ts'
 import { createListActions } from '../src/shared/list.ts'
+import { createOperations, queueCommand } from '../src/shared/operations.ts'
 import { recordActionControls } from '../src/shared/recordActions.ts'
 import { beginProgress, confirmAction, installFeedback, notify, type Notification } from '../src/shared/feedback.ts'
 
@@ -13,7 +14,8 @@ const notice: Notification = { type: 'success', message: 'Record deleted.' }
 function browser(t: TestContext) {
   const events = new Map<string, (event: object) => void>()
   const nodes: { className: string; hidden: boolean }[] = []
-  const document = {
+  const document = Object.assign(new EventTarget(), {
+    querySelector: () => null,
     body: { append() {} },
     activeElement: { isConnected: true },
     createElement() {
@@ -21,7 +23,7 @@ function browser(t: TestContext) {
       nodes.push(element)
       return element
     },
-  }
+  })
   const window = Object.assign(new EventTarget(), { location: { href: 'https://app.test/admin/categories' } })
   for (const [name, value] of Object.entries({ document, window })) {
     const previous = Object.getOwnPropertyDescriptor(globalThis, name)
@@ -39,6 +41,47 @@ function browser(t: TestContext) {
   } as unknown as Parameters<typeof installFeedback>[0]
   return { router, nodes, events, document }
 }
+
+test('a repeated 202 reports the actual operation status without queuing a finished task again', async t => {
+  const { router } = browser(t)
+  const notices: Notification[] = []
+  const dispose = installFeedback(router, text => text, { notify: value => { notices.push(value) } })
+  const center = { url: '/panel/operations', unread: 0, active: 0 }
+  const controller = createOperations(center)
+  const counts: number[] = []
+  const unsubscribe = controller.subscribe(() => { counts.push(controller.getState().page.active) })
+  const stop = controller.start()
+  let reloads = 0
+  let status = 'ready'
+  const keys: string[] = []
+  t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+    if (init.method === 'GET') {
+      assert.equal(url, center.url + '?list=1')
+      reloads++
+      return Response.json({ ...center, items: [] })
+    }
+    keys.push(new Headers(init.headers).get('Idempotency-Key')!)
+    if (keys.length % 2) throw new Error('lost response')
+    return Response.json({ id: 'op-' + status, kind: 'export', resource: 'orders', format: 'csv', status }, { status: 202 })
+  })
+  const enqueue = queueCommand()
+  const send = () => enqueue('/panel/orders/export/queue', { format: 'csv' }, new AbortController().signal)
+  try {
+    for (status of ['ready', 'failed', 'expired', 'running', 'queued']) {
+      await assert.rejects(send(), /lost response/)
+      await send()
+      assert.ok(keys.at(-1))
+      assert.equal(keys.at(-1), keys.at(-2))
+      if (status !== 'queued' && status !== 'running') assert.equal(counts.some(count => count > 0), false)
+    }
+    assert.equal(reloads, 5)
+    assert.deepEqual(notices.map(n => n.operationId), ['op-queued'])
+  } finally {
+    stop()
+    unsubscribe()
+    dispose()
+  }
+})
 
 test('feedback providers can be disabled and replaced independently', async t => {
   const { router } = browser(t)

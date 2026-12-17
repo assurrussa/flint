@@ -72,6 +72,9 @@
   .flint-widget li small { text-align: start; }
   .flint-widget li .flint-button { padding-inline: min(5%, .5rem); }
 }
+@container (max-width: 6rem) {
+  .flint-widget[data-kind="actions"] .flint-button svg { display: none; }
+}
 .flint-widget-editor { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
 .flint-widget-editor .flint-widget-width-toggle { display: none; }
 .flint-widget-width-toggle[aria-expanded="true"] svg { transform: rotate(90deg); }
@@ -141,6 +144,7 @@
 @media (max-width: 42rem), (pointer: coarse) {
   .flint-dashboard-overview .flint-button, .flint-widget-row button, .flint-widget-row label,
   .flint-dashboard-list a, .flint-widget-row select { min-height: 44px; }
+  .flint-widget li a:not(.flint-button) { display: inline-flex; align-items: center; min-block-size: 44px; min-inline-size: min(44px, 100%); }
   .flint-widget-row button { min-width: 44px; }
 }
 }
