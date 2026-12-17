@@ -41,6 +41,50 @@ func confirmedRequest() importing.Request {
 	return csvRequest(fileContents, map[string]int{"name": 1, "sku": 2})
 }
 
+func TestConfirmationBindsBusinessStoreAndPartition(t *testing.T) {
+	key := crypt.GenerateKey(crypt.AES256CBC)
+	_, first := importApp(t, key, "")
+	_, second := importApp(t, key, "")
+	migrate := func(ctx context.Context) context.Context {
+		t.Helper()
+		for _, migration := range importing.BusinessMigrations(fixturePrefix) {
+			if err := migration.Run(ctx); err != nil {
+				t.Fatal(err)
+			}
+		}
+		bound, err := importing.BindStore(panelstore.WithPartition(ctx, "north"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return bound
+	}
+	bound := migrate(first)
+	token, err := importing.Sign(bound, resourceKey, confirmedRequest(), [32]byte{1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := importing.Verify(migrate(first), resourceKey, confirmedRequest(), token); err != nil {
+		t.Fatalf("re-running migrations invalidated the proof: %v", err)
+	}
+	unresolved := panelstore.WithPartition(bound, "")
+	if _, err := importing.Sign(unresolved, resourceKey, confirmedRequest(), [32]byte{1}); !errors.Is(err, importing.ErrStale) {
+		t.Fatalf("signed proof without a resolved partition: %v", err)
+	}
+	for _, ctx := range []context.Context{
+		first, migrate(second), panelstore.WithPartition(bound, "south"),
+		unresolved, panelstore.WithPartition(bound, string([]byte{0xff})),
+	} {
+		if _, err := importing.Verify(ctx, resourceKey, confirmedRequest(), token); !errors.Is(err, importing.ErrStale) {
+			t.Fatalf("accepted proof from another store or partition: %v", err)
+		}
+	}
+	for _, migration := range importing.BusinessMigrations("bad-prefix") {
+		if err := migration.Run(first); err == nil {
+			t.Fatal("accepted an invalid table prefix")
+		}
+	}
+}
+
 func TestBackgroundConfirmationScopeAndDeadline(t *testing.T) {
 	_, ctx := importApp(t, crypt.GenerateKey(crypt.AES256CBC), "")
 	for _, scope := range []string{"", "team/1"} {

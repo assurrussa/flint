@@ -7,6 +7,7 @@ import (
 
 	"github.com/assurrussa/flint/internal/importing"
 	"github.com/assurrussa/flint/internal/laravelmodel"
+	"github.com/assurrussa/flint/internal/panelstore"
 )
 
 type (
@@ -42,17 +43,41 @@ var (
 // Import opts in to an authorized spreadsheet preview.
 func Import[T any]() *ImportOptions[T] { return &ImportOptions[T]{} }
 
+// ImportMigrations returns the receipt migrations for a resource with an
+// explicit Connection and AllowApply. Run them once per business database,
+// alongside the journal migrations. Use the panel's resolved table prefix
+// or an empty string for the default flint_ prefix.
+func ImportMigrations(prefix string) []db.Migration {
+	if prefix == "" {
+		prefix = panelstore.DefaultPrefix
+	}
+	return importing.BusinessMigrations(prefix)
+}
+
+// Use the same trusted partition for Go and HTTP confirmations. Resolve it
+// on the panel writer, before the model selects its business connection.
+func (p *Panel) importOperation(ctx context.Context, key string) (context.Context, laravelmodel.Importable, error) {
+	ctx, ops, err := p.operationContext(db.ReadFromWriter(ctx))
+	if err != nil {
+		return nil, nil, err
+	}
+	imp, ok := ops.resources[key].(laravelmodel.Importable)
+	if !ok || len(imp.ImportFormats()) == 0 {
+		return nil, nil, ErrOperationUnavailable
+	}
+	if imp.ImportConnection() != nil && imp.CanApplyImport() {
+		principal, _ := PrincipalFrom(ctx)
+		ctx = ops.withPartition(ctx, principal)
+	}
+	return ctx, imp, nil
+}
+
 // PreviewImport checks an entire spreadsheet using the current principal and resource policies.
 // The caller retains ownership of the source. A nil mapping asks Flint to suggest a mapping.
 func (p *Panel) PreviewImport(ctx context.Context, key string, request ImportRequest) (ImportPreview, error) {
-	// Read admission and import policies from the same writer as the catalogue.
-	ctx, model, err := p.resourceOperation(db.ReadFromWriter(ctx), key, p.operationContext)
+	ctx, imp, err := p.importOperation(ctx, key)
 	if err != nil {
 		return ImportPreview{}, err
-	}
-	imp, ok := model.(laravelmodel.Importable)
-	if !ok || len(imp.ImportFormats()) == 0 {
-		return ImportPreview{}, ErrOperationUnavailable
 	}
 	preview, err := imp.PrepareImport(ctx)
 	if err != nil {
@@ -65,12 +90,11 @@ func (p *Panel) PreviewImport(ctx context.Context, key string, request ImportReq
 // Retry the identical request after a lost response. A stale or invalid plan
 // may include a report describing rejected rows, with zero committed changes.
 func (p *Panel) ApplyImport(ctx context.Context, key string, request ImportApplyRequest) (ImportReport, error) {
-	ctx, model, err := p.resourceOperation(db.ReadFromWriter(ctx), key, p.operationContext)
+	ctx, imp, err := p.importOperation(ctx, key)
 	if err != nil {
 		return ImportReport{}, err
 	}
-	imp, ok := model.(laravelmodel.Importable)
-	if !ok || !imp.CanApplyImport() {
+	if !imp.CanApplyImport() {
 		return ImportReport{}, ErrOperationUnavailable
 	}
 	apply, err := imp.PrepareImportApply(ctx)

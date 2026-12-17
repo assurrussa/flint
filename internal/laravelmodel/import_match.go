@@ -43,8 +43,8 @@ func importScalar(v reflect.Value) string {
 // Match in the same scoped collection as the resource list, including the
 // trash so a reserved key is never interpreted as a create or restore.
 func (s *store[T]) importQuery(ctx context.Context) (*model.Builder[T], error) {
-	q := s.scoped(ctx)
-	if err := s.checkMutationConnection(ctx, q); err != nil {
+	q, err := s.mutationScope(ctx)
+	if err != nil {
 		return nil, err
 	}
 	return s.visible(ctx, q)

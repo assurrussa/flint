@@ -130,8 +130,8 @@ options.Import.CreateMatchField("sku", "sku").AllowApply()
 and `Config.Journal` on the same database. Custom writers must use the supplied
 transaction and declare `TransactionalWriters()` on history. The host must
 enforce match and unique keys with database constraints. Run migrations
-after enabling writes. Flint registers one receipt table per panel using
-its configured table prefix. Setting `FLINT_DEMO_AUDIT=false` leaves the
+after enabling writes. On the default connection Flint registers one receipt
+table per panel using its configured table prefix. Setting `FLINT_DEMO_AUDIT=false` leaves the
 starter with preview only.
 
 With [Access](access.md), the actor needs list and import grants on the
@@ -143,12 +143,61 @@ Access. Each row must pass the configured create or update policy, scope
 checks, form rules and model validation. Like the edit form, an update
 checks editing rules only for changed values. A match with no changes still
 counts as an update in preview. A denied seller looks the same as a missing seller.
-Go and HTTP import requests use the primary database for admission and
-catalogue checks, so a lagging replica cannot restore a revoked staff grant.
+Go and HTTP import requests read admission from the panel writer and
+catalogue data from the resource writer, including during preview.
 If the access service fails, the whole preview fails without returning
 partial results. Keep these callbacks free of side effects.
 Role preview blocks import. Omitting `Import` leaves the button,
 permission and routes unregistered.
+
+## Use a business database
+
+Set `Connection` on the existing model options. The same CSV/XLSX forms,
+mapping and Go calls work on the selected writer. A preview-only resource
+requires no additional tables. For confirmed writes, register the journal and
+receipt migrations on the business database before serving requests.
+
+```go
+// Use the same prefix as Config.TablePrefix or FLINT_TABLE_PREFIX.
+// An empty string selects the default "flint_" prefix.
+migrations := append(journal.Migrations(), flint.ImportMigrations("backoffice_")...)
+migrator := db.Migrator{DB: catalogDB, Migrations: migrations}
+if _, err := migrator.Migrate(catalogDB.Context(ctx)); err != nil {
+    return err
+}
+options.Connection = catalogDB
+options.History = flint.History[Product]().Fields("sku", "price").TrackActions()
+options.Import = flint.Import[Product]().
+    Fields("sku", "price").MatchBy("sku").Unique("sku").
+    AllowCreate().AllowUpdate().AllowApply()
+```
+
+Use the existing list, import and write grants or the explicit policy above.
+The example assumes an editable SKU, a unique database constraint and a
+revision column. Keep `Config.Journal` configured. Register the migrations
+once per database and prefix. A panel with only explicitly connected imports
+does not install an unused receipt table in its application database.
+
+- The panel owns login, permissions and import policy checks. Match queries,
+  validation, writes, hooks, history and receipts use the resource writer.
+  `ResolveBy` targets must declare the same writer pool. A scope cannot
+  redirect the operation to another database.
+- The prefixed `import_results` table holds replay data. The prefixed
+  `import_store` table holds a stable identifier for this installation.
+  Repeating the migration preserves it. Keep both with the catalogue during
+  backup and restore. A newly initialized store rejects a confirmation
+  issued for another store even when the catalogues have identical rows.
+  For a new installation from a schema-only dump with an empty `import_store`,
+  run each returned migration's idempotent `Run` on the new writer to seed it.
+  When an operation scope is configured, the partition must resolve at preview
+  and remain the same at apply, including when retrying a committed request.
+- Apply joins only a transaction on the selected writer. A foreign
+  transaction is rejected. There is no atomic commit across two databases.
+  Use `AllowQueue()` only for preview-only resources on an explicit connection.
+  A queued write must publish its status in the panel transaction.
+
+See the [two-database tests](../resource_connection_import_test.go) for a
+working example with isolated staff access, rollback and replay.
 
 ## Preview and apply from Go
 

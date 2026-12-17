@@ -6,6 +6,7 @@ import (
 	"errors"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -432,7 +433,7 @@ func TestResourceConnectionRejectsCrossPoolManagersAnd2PCFeatures(t *testing.T) 
 		t.Fatal("expected cross-pool RelationManager bind error")
 	}
 
-	// Import still needs the application transaction.
+	// Publishing the result of a queued write needs the application transaction.
 	_, err = laravelmodel.Compile(resource.Definition[multiDBOrder]{
 		Key:         "orders-hist",
 		Title:       "Orders",
@@ -442,9 +443,10 @@ func TestResourceConnectionRejectsCrossPoolManagersAnd2PCFeatures(t *testing.T) 
 		Connection: connA,
 		Scope:      func(_ context.Context, q *model.Builder[multiDBOrder]) *model.Builder[multiDBOrder] { return q },
 		Authorize:  func(context.Context, resource.Operation, *multiDBOrder) error { return nil },
-		Import:     &laravelmodel.ImportOptions[multiDBOrder]{},
+		Import: new(laravelmodel.ImportOptions[multiDBOrder]).Fields("title").MatchBy("title").
+			AllowCreate().AllowQueue().AllowApply(),
 	})
-	if err == nil {
-		t.Fatal("expected error for Import with Options.Connection")
+	if err == nil || !strings.Contains(err.Error(), "queued import writes") {
+		t.Fatalf("expected an explicit queue configuration error, got %v", err)
 	}
 }

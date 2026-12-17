@@ -2,6 +2,7 @@ package operations
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"time"
 
@@ -90,11 +91,25 @@ func (p *Service) maintainOperations(ctx context.Context) error {
 }
 
 func (p *Service) pruneImportReceipts(ctx context.Context) error {
-	// CRUD installs the shared receipt table only for a writable import.
+	// All writable imports on a pool share one prefixed receipt table.
+	seen := make(map[*sql.DB]bool)
+	var errs []error
 	for _, model := range p.resources {
-		if imp, ok := model.(laravelmodel.Importable); ok && imp.CanApplyImport() {
-			return importing.PruneReceipts(ctx)
+		imp, ok := model.(laravelmodel.Importable)
+		if !ok || !imp.CanApplyImport() {
+			continue
+		}
+		writer := ctx
+		if conn := imp.ImportConnection(); conn != nil {
+			writer = conn.Within(ctx).Context(ctx)
+		}
+		pool := db.From(writer).Pool()
+		if !seen[pool] {
+			seen[pool] = true
+			if err := importing.PruneReceipts(db.Writer(writer)); err != nil {
+				errs = append(errs, err)
+			}
 		}
 	}
-	return nil
+	return errors.Join(errs...)
 }

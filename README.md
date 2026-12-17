@@ -508,6 +508,8 @@ Use `make test-integration-db` for the PostgreSQL and MySQL fixture suites, or
 set the `FLINT_TEST_{POSTGRES,MYSQL}_URL` starter DSN and the separate DSNs
 listed by `make test-integration-db`, including `FLINT_TEST_INBOX_POSTGRES_URL`
 and `FLINT_TEST_INBOX_MYSQL_URL` for notification delivery and reads.
+Use `FLINT_TEST_IMPORT_POSTGRES_URL` and `FLINT_TEST_IMPORT_MYSQL_URL` for
+[resource imports on a business database](docs/resource-import.md#use-a-business-database).
 It fails early if any of those required
 DSNs are missing. Use **dedicated disposable databases**; tests run migrations,
 write fixtures, and may clean up tables. Redis and the PostgreSQL replica

@@ -318,8 +318,9 @@ check rollback, row isolation and permissions with overlapping record IDs.
 [Built-in history](resource-history.md#business-databases-and-selective-recording)
 uses the resource connection. Install the journal migrations there only if
 history is enabled. [Gallery uploads](gallery.md) require the parent and
-photo resource to share a pool. Other file uploads and spreadsheet import
-remain unavailable. Reactive rules on an explicit connection are limited
+photo resource to share a pool. [Spreadsheet import](resource-import.md#use-a-business-database)
+supports preview and confirmed synchronous writes on the resource connection.
+Other file uploads remain unavailable. Reactive rules on an explicit connection are limited
 to dependent relations.
 
 Normal reads and Resource exports can use the resource connection;

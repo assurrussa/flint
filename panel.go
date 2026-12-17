@@ -14,7 +14,6 @@ import (
 	"github.com/assurrussa/flint/internal/accesscheck"
 	"github.com/assurrussa/flint/internal/adminauth"
 	"github.com/assurrussa/flint/internal/appearance"
-	"github.com/assurrussa/flint/internal/exporting"
 	"github.com/assurrussa/flint/internal/featuregate"
 	accessmodule "github.com/assurrussa/flint/internal/modules/access"
 	modadminauth "github.com/assurrussa/flint/internal/modules/adminauth"
@@ -190,17 +189,22 @@ func checkRouteFeatureAndAccess(r *web.Request, route registeredRoute) error {
 	return routeAccess(r, route)
 }
 
-func (h *panelHandler) runAuthorizedRoute(r *web.Request, route registeredRoute, next web.Next) *web.Response {
-	principal, _ := PrincipalFrom(r)
-	ctx := h.panel.withJournal(r.Context(), principal, true)
-	if cfg := h.operations.background; cfg != nil && cfg.Scope() != nil && accesscheck.AllowsMutation(ctx) {
+func (ops *panelOperations) withPartition(ctx context.Context, principal Principal) context.Context {
+	if cfg := ops.background; cfg != nil && cfg.Scope() != nil && accesscheck.AllowsMutation(ctx) {
 		partition, scopeErr := cfg.Scope().Current(panelstore.OperationWriter(ctx), principal)
 		if scopeErr != nil {
 			partition = ""
 		}
 		// Preserve an unresolved host partition so scoped writes can fail closed.
-		ctx = exporting.WithPartition(ctx, partition)
+		ctx = panelstore.WithPartition(ctx, partition)
 	}
+	return ctx
+}
+
+func (h *panelHandler) runAuthorizedRoute(r *web.Request, route registeredRoute, next web.Next) *web.Response {
+	principal, _ := PrincipalFrom(r)
+	ctx := h.panel.withJournal(r.Context(), principal, true)
+	ctx = h.operations.withPartition(ctx, principal)
 	r = r.WithContext(context.WithValue(ctx, verifiedPanelRequest{}, accessIdentity{h.panel, principal}))
 	final := func(req *web.Request) *web.Response {
 		req = h.withResourceLinks(req)

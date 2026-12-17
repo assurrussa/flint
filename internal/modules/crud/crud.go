@@ -162,8 +162,10 @@ func bindCompiledResources(
 			if !history {
 				return fmt.Errorf("resource %q requires a journal for import writes", compiled.Definition().Key)
 			}
-			providerModule.Migrations = append(providerModule.Migrations, importing.Migration())
-			break
+			if imp.ImportConnection() == nil {
+				providerModule.Migrations = append(providerModule.Migrations, importing.Migration())
+				break
+			}
 		}
 	}
 	return nil
