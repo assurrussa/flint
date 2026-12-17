@@ -186,7 +186,7 @@ func (g RepeaterSpec[T, R]) bindGroup(parent *store[T], controls map[string]bind
 		return nil, errors.New("expected a directly mapped has_many collection")
 	}
 	for _, field := range g.fields {
-		if field.Upload != nil || field.UploadProfile != nil || field.Kind == resource.RichText ||
+		if field.Upload != nil || field.UploadProfile != nil || field.Kind == resource.RichText || field.Slug != nil ||
 			field.Component != "" || !field.Read || field.Create != field.Update {
 			return nil, fmt.Errorf("unsupported repeater field %q", field.Key)
 		}

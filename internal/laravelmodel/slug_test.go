@@ -61,6 +61,49 @@ func TestSlugRegistration(t *testing.T) {
 	}
 }
 
+func TestSlugRejectsMaskedScalarsAndDisabledTargets(t *testing.T) {
+	for _, pair := range [][2]string{{"title", "name"}, {"name", "title"}} {
+		// initialText has a MarshalText method but no custom decoder.
+		if _, err := initialProductForm(
+			fields.Text(pair[0], "Title", fields.Editable()),
+			fields.Slug(pair[1], "Slug", fields.Editable(), fields.SlugFrom(pair[0])),
+		); err == nil {
+			t.Fatal("accepted a custom wire format for a slug or its source")
+		}
+	}
+	def, opts := slugDefinition()
+	def.Fields[2].Required = false
+	def.Presentation.Rules = map[string]resource.FieldRules{"slug": {EditableWhen: resource.Equal("title", "Live")}}
+	if _, err := laravelmodel.Compile(def, opts); err == nil {
+		t.Fatal("accepted a slug that can be disabled while generating a default")
+	}
+}
+
+func TestSlugPreviewsSupplyDefaultsToNativeReactions(t *testing.T) {
+	ctx := slugDB(t)
+	def, opts := slugDefinition()
+	def.Fields = append(def.Fields, fields.Text("secret", "Preview"))
+	opts.Reactive = []laravelmodel.Reaction[exportOrder]{
+		laravelmodel.Computed("secret", []string{"slug"}, func(_ context.Context, d laravelmodel.Draft[exportOrder]) (string, error) {
+			return "/orders/" + d.Current.Org, nil
+		}),
+	}
+	compiled, err := laravelmodel.Compile(def, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	input := resource.Mutation{Values: map[string]json.RawMessage{"title": rawJSON(t, "First Draft")}}
+	got, err := asCap[laravelmodel.ReactiveResource](t, compiled).PreviewForm(ctx, "", input, nil)
+	if err != nil || got.Computed["secret"] != "/orders/first-draft" || input.Values["slug"] != nil {
+		t.Fatalf("dependent preview: %+v, %v", got, err)
+	}
+	input.Values["slug"] = rawJSON(t, "")
+	var validation *resource.ValidationError
+	if _, err := compiled.Create(ctx, input); !errors.As(err, &validation) || validation.Fields["slug"] == "" {
+		t.Fatalf("silently regenerated a cleared required address: %v", err)
+	}
+}
+
 func TestSlugDraftAndWrites(t *testing.T) {
 	ctx := slugDB(t)
 	def, opts := slugDefinition()

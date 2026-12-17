@@ -1,7 +1,6 @@
 package laravelmodel
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"reflect"
@@ -32,9 +31,15 @@ func compileSlugs(fields []binding, presentation *resource.Presentation) ([]slug
 		if opts == nil {
 			continue
 		}
-		if !reactiveScalar(b) || b.field.Kind != resource.Text || !b.field.Create && !b.field.Update ||
-			b.field.Display != "" || len(opts.Sources) == 0 {
+		if !reactiveScalar(b) || !b.readablePrimitive() || b.field.Kind != resource.Text ||
+			!b.field.Create && !b.field.Update || len(opts.Sources) == 0 {
 			return nil, fmt.Errorf("slug %q requires an editable text field and at least one source", b.field.Key)
+		}
+		if presentation != nil {
+			rule := presentation.Rules[b.field.Key]
+			if rule.VisibleWhen != nil || rule.EditableWhen != nil {
+				return nil, fmt.Errorf("slug %q cannot be conditionally hidden or disabled", b.field.Key)
+			}
 		}
 		if p := opts.Prefix; p != "" && (!strings.HasPrefix(p, "/") || !strings.HasSuffix(p, "/") ||
 			strings.Contains(p, "//") || strings.ContainsAny(p, "\\?#\r\n\t")) {
@@ -58,9 +63,8 @@ func slugSource(b, target binding, presentation *resource.Presentation) bool {
 	if presentation != nil && presentation.Rules[f.Key].VisibleWhen != nil {
 		return false
 	}
-	return reactiveScalar(b) && !b.relation && f.Slug == nil && f.Column != target.field.Column &&
-		(f.Kind == resource.Text || f.Kind == resource.Integer) && f.Display == "" &&
-		f.ListText == nil && !f.HideOnDetail && (f.Create || f.Update || !f.HideOnIndex)
+	return reactiveScalar(b) && b.readablePrimitive() && f.Slug == nil && f.Column != target.field.Column &&
+		(f.Kind == resource.Text || f.Kind == resource.Integer) && !f.HideOnDetail && (f.Create || f.Update || !f.HideOnIndex)
 }
 
 // Use the same authorized draft as other previews. A blank numeric driver
@@ -96,11 +100,12 @@ func (p slugPlan) firstSuggestion(value func(binding) string) string {
 	return ""
 }
 
-func supplySlugs(plans []slugPlan, values map[string]json.RawMessage) error {
+func supplySlugs(plans []slugPlan, values map[string]json.RawMessage, allowed []string) error {
 	for _, p := range plans {
 		f := p.target.field
-		raw, supplied := values[f.Key]
-		if !f.Create || supplied && !bytes.Equal(bytes.TrimSpace(raw), []byte(`""`)) {
+		// A deliberate clear must survive submission, even if the user
+		// edited the source again. Only an omitted field asks for a default.
+		if _, supplied := values[f.Key]; !f.Create || supplied || allowed != nil && !slices.Contains(allowed, f.Key) {
 			continue
 		}
 		text := p.firstSuggestion(func(b binding) string {
