@@ -427,6 +427,7 @@ func categoryResource(customField, failAudit bool, pilot *categoryLivePilot) fli
 	}, flint.ModelOptions[models.Category]{
 		Scope:      policies.CategoryScope,
 		Authorize:  policies.Category,
+		Filters:    []crud.Option[models.Category]{crud.WithFilters(crud.Exact[models.Category]("name"))},
 		AfterWrite: categoryAudit(failAudit, pilot),
 	})
 }
@@ -444,7 +445,6 @@ func archiveResource() flint.Registration {
 		},
 		Authorize: policies.Category,
 		Filters: []crud.Option[models.Category]{
-			crud.ExcludeFilters[models.Category]("name"),
 			crud.WithFilters(crud.Scope("enabled", "Enabled", func(
 				query *model.Builder[models.Category], enabled bool,
 			) *model.Builder[models.Category] {
