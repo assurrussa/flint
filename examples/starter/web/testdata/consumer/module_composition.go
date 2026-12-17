@@ -35,7 +35,7 @@ func compositionOptions(env *config.Env, extra ...flint.Module) (laravel.Options
 				modules[i] = catalogDashboard()
 			}
 		}
-		modules = append(modules, flint.Settings(), flint.PersonalTheme(), reviewModule())
+		modules = append(modules, flint.Settings(), flint.PersonalTheme(), reviewModule(reviewPath))
 		return append(modules, extra...)
 	})
 }
@@ -44,13 +44,13 @@ func catalogDashboard() flint.Module {
 	const renderer = "Flint/Dashboard"
 	return flint.Module{
 		ID: "catalog.dashboard", RootPage: renderer, Pages: []string{renderer},
-		Share: func(r *web.Request, state *flint.PanelState) error {
-			if r.URL.Path != compositionBase {
+		Share: func(_ *web.Request, state *flint.PanelState) error {
+			if state.Destination != flint.HomeDestination {
 				return nil
 			}
 			links := make([]flint.NavigationItem, 0, 1)
 			for _, link := range state.Navigation {
-				if link.URL == reviewPath {
+				if link.ID == flint.ResourceDestination(reviewKey) {
 					link.Title = "Owner review inbox"
 					links = append(links, link)
 				}
@@ -61,7 +61,7 @@ func catalogDashboard() flint.Module {
 	}
 }
 
-func reviewModule() flint.Module {
+func reviewModule(settingsURL string) flint.Module {
 	registration := flint.Model(flint.Resource[models.Category]{
 		Key: reviewKey, Title: "Change approvals",
 		Fields: []flint.Field{
@@ -85,7 +85,7 @@ func reviewModule() flint.Module {
 	return flint.Module{
 		ID: "catalog.review", Resources: []flint.Registration{registration},
 		Settings: []flint.Setting{{
-			ID: "catalog.review", Group: flint.SettingProject, Title: "Catalog access review", URL: reviewPath,
+			ID: "catalog.review", Group: flint.SettingProject, Title: "Catalog access review", URL: settingsURL,
 		}},
 	}
 }
@@ -151,7 +151,7 @@ func reviewExtensionModule(custom bool) flint.Module {
 				return []flint.SearchItem{{
 					ID:    "review:checklist",
 					Title: "Approval checklist",
-					URL:   reviewPath,
+					URL:   flint.PanelURL(r, "/"+reviewKey),
 					Group: "Approvals",
 				}}, nil
 			},

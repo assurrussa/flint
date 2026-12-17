@@ -178,7 +178,7 @@ func TestMakeGoSourcesAvoidBuildConstraints(t *testing.T) {
 		{commands.MakeFieldCommand("react"), "AbTest", "ab_test", true},
 		{commands.MakeWidgetCommand("vue"), "ReportWindows", "report_windows", true},
 		{commands.MakePageCommand("react"), "UsageLinux", "usage_linux", true},
-		{commands.MakeModuleCommand(), "StockArm64", "stock_arm64", false},
+		{commands.MakeModuleCommand(false), "StockArm64", "stock_arm64", false},
 		{commands.MakeResourceCommand(), "ProductTest", "product_test", false},
 	} {
 		dir := t.TempDir()

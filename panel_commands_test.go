@@ -67,7 +67,10 @@ func TestArtisanCLICommandsDiscoveryDoctorAndGeneratedCodeCompilation(t *testing
 		"flint:make:page --dir=%s --pkg=generatedpanel --ui-dir=%s --client=react Reports/Revenue",
 		outDir, uiDir,
 	)).AssertSuccessful()
-	client.Command(fmt.Sprintf("flint:make:module --dir=%s --pkg=generatedpanel Billing", outDir)).AssertSuccessful()
+	billing := client.Command(fmt.Sprintf("flint:make:module --dir=%s --pkg=generatedpanel Billing", outDir)).AssertSuccessful()
+	if !strings.Contains(billing.Stdout, "--auth=host") {
+		t.Fatal("a panel without Access must explain how to use the host policy")
+	}
 	client.Command(fmt.Sprintf("flint:make:module --dir=%s --auth=host Catalog", outDir)).AssertSuccessful()
 	client.Command(fmt.Sprintf(
 		"flint:make:resource --dir=%s --model=github.com/assurrussa/flint/testdata/models.Product Stock", outDir,
