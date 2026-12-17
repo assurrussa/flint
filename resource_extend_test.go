@@ -321,6 +321,74 @@ func TestExtendResourceFailClosedNarrowScopeAndAuthorizeAdd(t *testing.T) {
 	}
 }
 
+func TestExtendResourceRequiresBaseAccess(t *testing.T) {
+	allow := func(context.Context, resource.Operation, *extendItem) error { return nil }
+	all := func(_ context.Context, q *model.Builder[extendItem]) *model.Builder[extendItem] { return q }
+	ext := flint.Module{
+		ID: "ext.access",
+		ResourcePatches: []flint.ResourcePatch{
+			flint.ExtendResource("items", func(e *flint.ResourceExtension[extendItem]) {
+				e.NarrowScope = all
+				e.AuthorizeAdd = allow
+			}),
+		},
+	}
+	for name, opts := range map[string]flint.ModelOptions[extendItem]{
+		"missing scope":  {Scope: crud.ModelScope[extendItem](nil), Authorize: allow},
+		"missing policy": {Scope: all},
+	} {
+		t.Run(name, func(t *testing.T) {
+			base := flint.Model(flint.Resource[extendItem]{
+				Key: "items", Title: "Items", Fields: []flint.Field{fields.Text("name", "Name")},
+			}, opts)
+			assertStartupError(t, flint.New(panelConfig(), flint.CRUD(base), ext), "requires a scope and authorization policy")
+		})
+	}
+}
+
+func TestExtendResourceNilScopeResult(t *testing.T) {
+	all := func(_ context.Context, q *model.Builder[extendItem]) *model.Builder[extendItem] { return q }
+	none := func(context.Context, *model.Builder[extendItem]) *model.Builder[extendItem] { return nil }
+	for _, tc := range []struct {
+		name         string
+		base, narrow func(context.Context, *model.Builder[extendItem]) *model.Builder[extendItem]
+	}{
+		{"plain scope", none, nil},
+		{"base scope", none, all},
+		{"narrow scope", all, none},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			base := flint.Model(flint.Resource[extendItem]{
+				Key: "items", Title: "Items", Concurrency: flint.Concurrency{RevisionColumn: "revision"},
+				Fields: []flint.Field{fields.Text("name", "Name", fields.Editable())},
+			}, flint.ModelOptions[extendItem]{
+				Scope: tc.base, Authorize: func(context.Context, resource.Operation, *extendItem) error { return nil },
+			})
+			panel := flint.New(panelConfig(), flint.CRUD(base), flint.Module{
+				ID: "ext.access",
+				ResourcePatches: []flint.ResourcePatch{
+					flint.ExtendResource("items", func(e *flint.ResourceExtension[extendItem]) { e.NarrowScope = tc.narrow }),
+				},
+			})
+			client := newExtendTestApp(t, panel)
+			ctx := flint.WithPrincipal(client.Context(), flint.Principal{Namespace: "test", Subject: "operator"})
+			if _, err := db.Exec(ctx, "INSERT INTO extend_items (id, name) VALUES (1, 'private')"); err != nil {
+				t.Fatal(err)
+			}
+			list, err := panel.ListRecords(ctx, "items", resource.Query{})
+			if err != nil || list.Total != 0 || len(list.Records) != 0 {
+				t.Fatalf("ListRecords = %+v, %v", list, err)
+			}
+			_, err = panel.UpdateRecord(ctx, "items", "1", resource.UpdateCommand{
+				Revision: "1", Values: map[string]any{"name": "Changed"},
+			})
+			if !errors.Is(err, resource.ErrNotFound) {
+				t.Fatalf("UpdateRecord = %v, want ErrNotFound", err)
+			}
+		})
+	}
+}
+
 func TestExtendResourceOrderingAndStartupValidation(t *testing.T) {
 	var order []string
 	base := baseExtendRegistration(nil, nil)
