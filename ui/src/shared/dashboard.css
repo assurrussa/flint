@@ -13,7 +13,7 @@
   min-height: var(--flint-control-height);
   margin: 0;
 }
-.flint-dashboard-list a { overflow-wrap: anywhere; }
+.flint-dashboard-list a { overflow-wrap: anywhere; min-block-size: var(--flint-control-height); align-items: center; }
 .flint-widgets {
   flex: 1 0 100%;
   min-width: 0;
@@ -25,7 +25,7 @@
 .flint-widget {
   min-width: 0;
   container-type: inline-size;
-  padding-block: calc(.5rem + var(--flint-density-y));
+  padding-block: calc(.375rem + var(--flint-density-y));
   padding-inline: min(8%, var(--flint-panel-padding));
   border-radius: var(--flint-project-radius, .75rem);
   grid-column: span var(--widget-span);
@@ -35,7 +35,7 @@
 .flint-widget[data-kind="metric"] h2 { color: var(--flint-muted); font-size: .9375rem; }
 .flint-widget > strong {
   display: block;
-  font-size: clamp(1.25rem, 15cqi, 2.25rem);
+  font-size: clamp(1.25rem, 14cqi, 2rem);
   font-weight: 700;
   line-height: 1.1;
   letter-spacing: -.025em;
@@ -73,6 +73,8 @@
   .flint-widget li .flint-button { padding-inline: min(5%, .5rem); }
 }
 .flint-widget-editor { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+.flint-widget-editor .flint-widget-width-toggle { display: none; }
+.flint-widget-width-toggle[aria-expanded="true"] svg { transform: rotate(90deg); }
 .flint-widget-editor summary[aria-disabled="true"] { cursor: wait; }
 .flint-widget-editor summary::after {
   flex: none;
@@ -118,6 +120,8 @@
   .flint-widget-row { break-inside: avoid; padding-block: .15rem; }
 }
 @container (max-width: 32rem) {
+  .flint-widget-editor .flint-widget-width-toggle { display: flex; margin-top: var(--flint-form-gap); }
+  .flint-widget-editor[data-show-widths="false"] :is(.flint-widget-row select, .flint-widget-hint) { display: none; }
   .flint-widget-rows { row-gap: var(--flint-density-y); padding-top: .25rem; }
   .flint-widget-editor[data-widths="true"] .flint-widget-row {
     display: grid;
@@ -135,7 +139,8 @@
 @media (max-width: 60rem) { .flint-widget { grid-column: span 6; } }
 @media (max-width: 42rem) { .flint-widget { grid-column: 1 / -1; } }
 @media (max-width: 42rem), (pointer: coarse) {
-  .flint-dashboard-overview .flint-button, .flint-widget-row button { min-height: 44px; }
+  .flint-dashboard-overview .flint-button, .flint-widget-row button, .flint-widget-row label,
+  .flint-dashboard-list a, .flint-widget-row select { min-height: 44px; }
   .flint-widget-row button { min-width: 44px; }
 }
 }

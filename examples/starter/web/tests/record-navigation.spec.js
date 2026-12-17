@@ -593,6 +593,25 @@ test('a conflicting widget save keeps the second tab’s draft open until reload
   await first.save();
 });
 
+test('phone widget editor keeps desktop widths available on demand without changing their values', async ({ page }) => {
+  await openDashboard(page, { order: [], hidden: [], spans: {} });
+  const { editor, width, toggle, save } = widgetEditor(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await toggle();
+  const widths = editor.getByRole('button', { name: 'Desktop widths' });
+  await expect(widths).toHaveAttribute('aria-expanded', 'false');
+  await expect(editor.getByRole('combobox')).toHaveCount(0);
+  await expect(editor.getByRole('checkbox').first()).toBeVisible();
+  await widths.click();
+  await width().selectOption('6');
+  await widths.click();
+  await expect(editor.getByRole('combobox')).toHaveCount(0);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(widths).toBeHidden();
+  await expect(width()).toHaveValue('6');
+  expect((await save()).spans['product-count']).toBe(6);
+});
+
 test('narrow widget contents and the editor fit desktop, tablet and mobile layouts', async ({ page }) => {
   await openDashboard(page, { order: [], hidden: [], spans: {} });
   await visitWidgetVariant(page, props => {
