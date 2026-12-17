@@ -18,8 +18,8 @@ github.com/assurrussa/gouploads/backends v0.2.0 h1:ACyTUbHDWzZws3WyeXrLrr3naQa6t
 github.com/assurrussa/gouploads/backends v0.2.0/go.mod h1:8xCfNroQvioS2YvVzxVasKQv6vj9VWFKvlB2uHh0Uv0=
 github.com/assurrussa/gowebsocket v0.4.0 h1:tyTyOwHVCU2WPS/KLHuzobbgAPpBFwK1mwIHRRDkg+4=
 github.com/assurrussa/gowebsocket v0.4.0/go.mod h1:X+YR0u92I4g66KrtZEqZOAZtQ89+joxWXHcxdR6VwfI=
-github.com/assurrussa/laravel-go-audit v0.0.0-20261217181423-da0f794f785e h1:ZK1AhcE2EB9jexeG08C+Sp6vYQS8VnLk42INnTGZhmE=
-github.com/assurrussa/laravel-go-audit v0.0.0-20261217181423-da0f794f785e/go.mod h1:m5c1aK6TRHbAqjzCKG1xK2Cz4TDOEnlzLvtOmNycBP8=
+github.com/assurrussa/laravel-go-audit v0.1.0 h1:oBGF5psuuJFO+IJxFRxSS8Af3Lsg/t2fp3Xel/zxuPQ=
+github.com/assurrussa/laravel-go-audit v0.1.0/go.mod h1:Uxo41z8ulF8Y9UDA0Yh4l4BuAPy2Hs3XDBJ6HUXHwws=
 github.com/assurrussa/laravel-go-excel v0.1.0 h1:GbuZgYfYCSp7e9JZphvwk020mPgC3Z7nbUhoh/C4GJ4=
 github.com/assurrussa/laravel-go-excel v0.1.0/go.mod h1:ihCJxCradU7CKGdE1/xBu4+/4UXO3KtcBDMW0cgMJ68=
 github.com/assurrussa/laravel-go-uploads v0.2.0 h1:JojGqr44InGdVEGuBqZ6mmm6By3X5g/WULxkFKv/69s=

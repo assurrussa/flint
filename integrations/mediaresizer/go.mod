@@ -18,7 +18,7 @@ require (
 	github.com/assurrussa/gocache v0.2.2 // indirect
 	github.com/assurrussa/godi v0.11.1 // indirect
 	github.com/assurrussa/gouploads/backends v0.2.0 // indirect
-	github.com/assurrussa/laravel-go-audit v0.0.0-20261217181423-da0f794f785e // indirect
+	github.com/assurrussa/laravel-go-audit v0.1.0 // indirect
 	github.com/assurrussa/laravel-go-excel v0.1.0 // indirect
 	github.com/assurrussa/outbox/backends/mysql v0.17.2 // indirect
 	github.com/assurrussa/outbox/backends/pgsql v0.17.2 // indirect
