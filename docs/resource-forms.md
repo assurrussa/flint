@@ -86,9 +86,9 @@ definition.Presentation.EditLayout = &resource.FormLayout{
   **Save** button checks the whole record. Remove the opt-in to return to
   ordinary editing. No Flint table or section column is needed.
 - Use readable, updatable built-in text, boolean, integer or fixed-choice
-  single-select fields. Fields with custom Go JSON or text encoders or
-  decoders, display formatters, list text callbacks or custom components
-  cannot participate. The same restrictions apply to conditional drivers.
+  single-select fields. A text field may use a registered client editor
+  via `fields.Component`. Other custom controls, custom Go JSON or text
+  codecs, display formatters and list text callbacks cannot participate. The same restrictions apply to conditional drivers.
   Keep files, relationships, computed controls, repeaters and fields
   that drive reactive calculations or
   dependent choices outside the group. Flint rejects incompatible
