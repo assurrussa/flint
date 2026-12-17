@@ -3,6 +3,13 @@
 @layer flint.tokens {
 :where(:root, [data-palette]) {
   color-scheme: light dark;
+  --flint-space-1: 4px;
+  --flint-space-2: 8px;
+  --flint-space-3: 12px;
+  --flint-space-4: 16px;
+  --flint-space-6: 24px;
+  --flint-space-8: 32px;
+  --flint-panel-radius: var(--flint-project-radius, 10px);
   --flint-dialog-radius: 14px;
   --flint-dialog-shadow: 0 1.25rem 3.5rem rgb(7 14 26 / 24%);
   --flint-hue: 211;
