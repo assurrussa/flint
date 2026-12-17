@@ -133,7 +133,7 @@ func (s importStep) report(t *testing.T, name string) {
 
 func measureImport(
 	t *testing.T, ctx context.Context, panel *flint.Panel, key string, price int, meter *importQueries,
-) (importStep, importStep) {
+) (read, write importStep) {
 	t.Helper()
 	var file strings.Builder
 	_, _ = file.WriteString("name,price\n")
@@ -145,14 +145,14 @@ func measureImport(
 	meter.nanos.Store(0)
 	start := time.Now()
 	preview, err := panel.PreviewImport(ctx, key, req)
-	read := meter.finish(start)
+	read = meter.finish(start)
 	if err != nil || preview.Confirmation == "" {
 		t.Fatalf("preview %d errors: %v", preview.ErrorCount, err)
 	}
 	req.Mapping = preview.Mapping
 	start = time.Now()
 	report, err := panel.ApplyImport(ctx, key, flint.ImportApplyRequest{Request: req, Confirmation: preview.Confirmation})
-	write := meter.finish(start)
+	write = meter.finish(start)
 	if err != nil || report.Updated != 1000 {
 		t.Fatalf("updated %d: %v", report.Updated, err)
 	}
