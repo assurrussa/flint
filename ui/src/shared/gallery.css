@@ -1,4 +1,43 @@
 @layer flint.components {
+.flint-example-nav {
+  display: flex;
+  gap: .35rem;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  padding: .2rem 0 .65rem;
+  margin-bottom: .35rem;
+}
+.flint-example-nav a, .flint-example-code summary {
+  display: flex;
+  align-items: center;
+  min-height: var(--flint-control-height);
+  font-weight: 600;
+  font-size: .92rem;
+}
+.flint-example-nav a {
+  padding-inline: .8rem;
+  white-space: nowrap;
+  color: var(--flint-link);
+  text-decoration: none;
+  background: var(--flint-surface);
+  border-radius: var(--flint-control-radius);
+  border: 1px solid var(--flint-border);
+}
+.flint-example-nav a:is(:hover, :focus-visible) { text-decoration: underline; outline-offset: -2px; }
+.flint-example-code { grid-column: 1 / -1; }
+.flint-example-code details { border-block-start: 1px solid var(--flint-border); }
+.flint-example-code summary { color: var(--flint-link); cursor: pointer; }
+.flint-example-code summary::before { content: '+'; margin-inline-end: .6rem; }
+.flint-example-code details[open] summary::before { content: '−'; }
+.flint-example-code pre {
+  max-inline-size: 100%;
+  overflow: auto;
+  margin: .4rem 0 1rem;
+  padding: .8rem;
+  font-size: .9rem;
+  background: var(--flint-surface-muted);
+  border-radius: var(--flint-control-radius);
+}
 .flint-gallery {
   display: grid;
   gap: .85rem;
@@ -18,6 +57,7 @@
 .flint-gallery .flint-gallery-buttons:last-child { margin-block-end: 0; }
 .flint-gallery .flint-button { white-space: normal; max-inline-size: 100%; }
 .flint-gallery .flint-gallery-buttons select {
+  min-block-size: var(--flint-control-height);
   background: var(--flint-input-background);
   border: 1px solid var(--flint-input-border);
   border-radius: var(--flint-control-radius);
