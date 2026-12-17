@@ -15,6 +15,9 @@ an optional, indexed segment. The Starter migration leaves existing sellers
 unassigned. The **Component gallery** also has a local example with title,
 UID and code. The gallery uses fixed public suggestions and writes nothing.
 
+[Component gallery in React](starter-slug-gallery-react.png) ·
+[Mobile seller editor in Vue](starter-slug-seller-mobile-vue.png)
+
 Use a normal text column for a slug. The example offers three existing
 fields as alternative sources. No client plug-in or separate endpoint is
 required.
