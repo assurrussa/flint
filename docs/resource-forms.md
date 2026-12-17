@@ -33,8 +33,9 @@ Fields: []flint.Field{
 },
 ```
 
-On creation Flint uses the first nonempty suggestion if the address is
-missing or an empty string. It reads the supplied, writable sources in
+On creation Flint uses the first nonempty suggestion when the field is
+omitted. An explicit empty string clears an optional field and fails
+required validation. Flint reads the supplied, writable sources in
 order. A database-generated ID can first be used after saving. On update,
 omitting the slug preserves the published address. To change it, enter a
 new value or choose **Generate from** with the desired source. A manual
@@ -51,7 +52,9 @@ in application code.
 
 Use readable, direct text or integer fields as sources. A source cannot
 be a projected relationship, another slug, a custom control, a formatted
-list value or a field hidden by a visibility rule. Suggestions are part of
+list value, a type with custom serialization or a field hidden by a visibility
+rule. Use the slug on a regular resource field with unconditional visibility
+and editability. Repeater rows do not support generation. Suggestions are part of
 the existing authorized form preview. A suggestion never reserves a URL.
 The application owns length limits, tenant scope, redirects and the unique
 index. Map a collision on that index to `resource.ValidationError` for
