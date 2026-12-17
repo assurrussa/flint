@@ -1,4 +1,4 @@
-import type { GridColumn, GridColumnState, GridLayout, GridPin } from './contract.ts'
+import type { GridColumn, GridColumnState, GridLayout, GridPin, GridSort } from './contract.ts'
 
 export const minWidth = 64
 export const maxWidth = 960
@@ -63,6 +63,43 @@ export function gridHeaders(columns: readonly GridColumn[], layout: GridLayout |
     const minimum = column.minWidth && Number.isFinite(column.minWidth) ? clampWidth(column.minWidth) : 112
     return { column, pin, width, position, header: { ...position, width: size, minWidth: size ?? minimum + 'px', maxWidth: size } }
   })
+}
+
+// Work from the visible headers, never the row payload. A hidden or unavailable
+// field cannot become visible via either the summary or its expanded details.
+export function gridSummary(headers: ReturnType<typeof gridHeaders>, fields?: readonly string[], sort?: GridSort) {
+  const available = new Map(headers.map(({ column }) => [column.key, column]))
+  const primary: GridColumn[] = []
+  for (const key of fields ?? []) {
+    const column = available.get(key)
+    if (column) primary.push(column)
+    available.delete(key)
+  }
+  const sorts: (GridSort & { label: string })[] = []
+  for (const { column } of headers) {
+    if (!column.sortable) continue
+    for (const direction of ['ascending', 'descending'] as const) {
+      sorts.push({ key: column.key, direction, label: column.label + (direction === 'ascending' ? ' ↑' : ' ↓') })
+    }
+  }
+  const selected = sorts.findIndex(option => option.key === sort?.key && option.direction === sort.direction)
+  return { primary, details: [...available.values()], sorts, selected }
+}
+
+export function observeNarrow(container: HTMLElement, changed: (narrow: boolean) => void) {
+  const measure = () => changed(container.clientWidth < 640)
+  measure()
+  // Changing the mode may also change the observed container's height.
+  let frame = 0
+  const observer = new ResizeObserver(() => {
+    cancelAnimationFrame(frame)
+    frame = requestAnimationFrame(measure)
+  })
+  observer.observe(container)
+  return () => {
+    cancelAnimationFrame(frame)
+    observer.disconnect()
+  }
 }
 
 // Browser layout decides auto widths. Recompute offsets after font, image,

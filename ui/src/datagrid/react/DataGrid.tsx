@@ -1,6 +1,6 @@
-import { type ReactNode, useLayoutEffect, useRef } from 'react'
-import { changeColumn, gridHeaders, maxWidth, minWidth, normalizeGridLayout, observePins, resizeWithKeys, resizeWithPointer } from '../layout.ts'
-import { nextSort, type GridColumn, type GridProps, type GridRow } from '../contract.ts'
+import { type ReactNode, useLayoutEffect, useRef, useState } from 'react'
+import { changeColumn, gridHeaders, gridSummary, observeNarrow, maxWidth, minWidth, normalizeGridLayout, observePins, resizeWithKeys, resizeWithPointer } from '../layout.ts'
+import { nextSort, type GridColumn, type GridNarrowMode, type GridProps, type GridRow } from '../contract.ts'
 import '../grid.css'
 import { Pager } from './Pager.tsx'
 import { GridImage } from './GridImage.tsx'
@@ -19,17 +19,72 @@ export function DataGrid<Row extends GridRow>(props: ReactGridProps<Row>) {
   const layout = normalizeGridLayout(columns, props.layout)
   const headers = gridHeaders(columns, layout)
   const pinKey = JSON.stringify(headers.map(head => [head.column.key, head.pin]))
-  const populated = rows.length > 0
+  const t = props.translate ?? ((text: string) => text)
+  const [local, setLocal] = useState<GridNarrowMode>('table')
+  const [narrow, setNarrow] = useState(false)
+  const summary = gridSummary(headers, props.summaryFields, sort)
+  const enabled = summary.primary.length > 0
+  const compact = enabled && narrow && (props.narrowMode ?? local) === 'summary'
+  useLayoutEffect(() => {
+    if (enabled && scroll.current) return observeNarrow(scroll.current, setNarrow)
+  }, [enabled])
+  function changeMode(mode: GridNarrowMode) {
+    if (props.narrowMode === undefined) setLocal(mode)
+    props.onNarrowModeChange?.(mode)
+  }
+  const populated = rows.length > 0 && !compact
   useLayoutEffect(() => {
     if (scroll.current && populated) return observePins(scroll.current)
   }, [populated, pinKey, actions])
   function resize(key: string) {
     return (width?: number) => props.onLayoutChange?.(changeColumn(layout, key, { width }))
   }
+  function cell(row: Row, column: GridColumn) {
+    if (renderCell) return renderCell(row, column)
+    return column.image
+      ? <GridImage value={row.values[column.key]} display={column.image} alt={column.imageAlt ?? column.label} />
+      : String(row.values[column.key] ?? '')
+  }
+  function rowActions(row: Row) {
+    return renderActions ? renderActions(row) : <div className="datagrid-action-list">
+      {row.actions?.map(action => <button key={action.key} type="button" disabled={busy}
+        onClick={() => onAction?.(row, action)}>{action.label}</button>)}
+    </div>
+  }
+  function values(row: Row, fields: GridColumn[]) {
+    return <dl>{fields.map(column => <div key={column.key} data-grid-column={column.key}>
+      <dt>{column.label}</dt><dd>{cell(row, column)}</dd>
+    </div>)}</dl>
+  }
   return <>
+    {enabled && narrow && <div className="datagrid-mode" role="group" aria-label={t('Record layout')}>
+      <button type="button" disabled={busy} aria-pressed={!compact} onClick={() => changeMode('table')}>{t('Table')}</button>
+      <button type="button" disabled={busy} aria-pressed={compact} onClick={() => changeMode('summary')}>{t('Summary')}</button>
+      {compact && onSort && summary.sorts.length > 0 && <select aria-label={t('Sort records')} disabled={busy}
+        value={summary.selected} onChange={event => {
+          const { key, direction } = summary.sorts[Number(event.target.value)]
+          onSort({ key, direction })
+        }}>
+        <option value={-1} disabled>{t('Sort records')}</option>
+        {summary.sorts.map(({ label }, i) => <option key={i} value={i}>{label}</option>)}
+      </select>}
+    </div>}
     <div ref={scroll} className="datagrid-scroll" aria-busy={busy ?? false}
       data-density={layout.density} data-sticky-header={layout.stickyHeader || undefined}>
-      {rows.length ? <table className="datagrid-table" aria-label={props.label}>
+      {compact && rows.length ? <>
+        {props.renderLeadingCell && props.renderLeadingHeader && <div className="datagrid-summary-leading">{props.renderLeadingHeader()}</div>}
+        <ul className="datagrid-summary" aria-label={props.label}>
+          {rows.map(row => <li key={row.id}>
+            {props.renderLeadingCell && <div className="datagrid-summary-leading">{props.renderLeadingCell(row)}</div>}
+            {values(row, summary.primary)}
+            {summary.details.length > 0 && <details>
+              <summary>{t('Show details')}</summary>
+              {values(row, summary.details)}
+            </details>}
+            {actions && <div className="datagrid-summary-actions">{rowActions(row)}</div>}
+          </li>)}
+        </ul>
+      </> : rows.length ? <table className="datagrid-table" aria-label={props.label}>
         <thead><tr>
           {props.renderLeadingCell && <th scope="col" className="datagrid-leading">{props.renderLeadingHeader?.()}</th>}
           {headers.map(({ column, pin, width, header }) => <th key={column.key} scope="col" aria-label={props.onLayoutChange ? column.label : undefined}
@@ -49,16 +104,9 @@ export function DataGrid<Row extends GridRow>(props: ReactGridProps<Row>) {
         <tbody>{rows.map(row => <tr key={row.id}>
           {props.renderLeadingCell && <td className="datagrid-leading">{props.renderLeadingCell(row)}</td>}
           {headers.map(({ column, pin, position }) => <td key={column.key} data-grid-column={column.key}
-            data-grid-pin={pin} style={position}>{renderCell
-            ? renderCell(row, column)
-            : column.image
-              ? <GridImage value={row.values[column.key]} display={column.image} alt={column.imageAlt ?? column.label} />
-              : String(row.values[column.key] ?? '')}</td>)}
+            data-grid-pin={pin} style={position}>{cell(row, column)}</td>)}
           {actions && <td className="datagrid-actions">
-            {renderActions ? renderActions(row) : <div className="datagrid-action-list">
-              {row.actions?.map(action => <button key={action.key} type="button" disabled={busy}
-                onClick={() => onAction?.(row, action)}>{action.label}</button>)}
-            </div>}
+            {rowActions(row)}
           </td>}
         </tr>)}</tbody>
       </table> : <p className="datagrid-empty" role="status">{props.emptyLabel}</p>}
@@ -74,6 +122,6 @@ export function DataGrid<Row extends GridRow>(props: ReactGridProps<Row>) {
     </nav>}
   </>
 }
-export type { GridAction, GridColumn, GridColumnState, GridDensity, GridLayout, GridPin, GridPage, GridPagerData, GridProps, GridRow, GridSort, GridValue } from '../contract.ts'
+export type { GridAction, GridColumn, GridColumnState, GridDensity, GridLayout, GridNarrowMode, GridPin, GridPage, GridPagerData, GridProps, GridRow, GridSort, GridValue } from '../contract.ts'
 export { normalizeGridLayout, visibleGridColumns } from '../layout.ts'
 export { GridLayoutEditor } from './GridLayoutEditor.tsx'

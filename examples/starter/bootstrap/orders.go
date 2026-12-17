@@ -72,6 +72,7 @@ func demoOrders(editable bool) flint.Registration {
 		},
 		Presentation: resource.Presentation{
 			View: resource.Drawer, Edit: resource.Drawer,
+			Grid:         &resource.GridPresentation{SummaryFields: []string{"id", orderStatusKey, "total"}},
 			CreateLayout: &resource.FormLayout{Size: "xl"}, EditLayout: &resource.FormLayout{Size: "xl"},
 			Tabs: []resource.FormTab{{
 				Key: "order", Title: "Order", Titles: map[string]string{"ru": "Заказ"},

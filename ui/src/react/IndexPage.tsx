@@ -242,6 +242,8 @@ export function IndexPage(props: ListProps) {
 
   const table = (
         <DataGrid columns={gridColumns} layout={layoutState.layout} onLayoutChange={grid.update}
+          summaryFields={props.resource.presentation?.grid?.summaryFields} translate={t}
+          narrowMode={layoutState.narrowMode} onNarrowModeChange={grid.setNarrowMode}
           resizeLabel={column => t('Resize {name}', { name: column.label })}
           sort={props.sort} onSort={sort => router.get(pageURL({ ...props, sort }, gridQueryHint(layoutState)), {}, { preserveState: true, preserveScroll: true })}
           rows={rows} busy={busy || navigating} emptyLabel={empty.label} actionsLabel={t('Actions')}

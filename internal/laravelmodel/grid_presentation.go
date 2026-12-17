@@ -17,6 +17,7 @@ func CloneGridPresentation(src *resource.GridPresentation) *resource.GridPresent
 		return nil
 	}
 	grid := *src
+	grid.SummaryFields = slices.Clone(src.SummaryFields)
 	if empty := src.EmptyState; empty != nil {
 		grid.EmptyState = &resource.GridEmptyState{Text: empty.Text, Translations: maps.Clone(empty.Translations)}
 	}
@@ -47,6 +48,13 @@ func validateGridPresentation(grid *resource.GridPresentation, fields []resource
 		if f.Read && !f.HideOnIndex {
 			available[f.Key] = f
 		}
+	}
+	summary := make(map[string]bool)
+	for _, key := range grid.SummaryFields {
+		if _, ok := available[key]; !ok || summary[key] {
+			return fmt.Errorf("invalid grid summary field %q", key)
+		}
+		summary[key] = true
 	}
 	if err := checkGridLayout(grid.Layout, available); err != nil {
 		return err

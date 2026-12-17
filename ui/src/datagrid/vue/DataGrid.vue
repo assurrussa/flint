@@ -1,7 +1,7 @@
 <script setup lang="ts" generic="Row extends GridRow">
 import { computed, ref, watch } from 'vue'
-import { changeColumn, gridHeaders, maxWidth, minWidth, normalizeGridLayout, observePins, resizeWithKeys, resizeWithPointer } from '../layout.ts'
-import { nextSort, type GridColumn, type GridProps, type GridRow } from '../contract.ts'
+import { changeColumn, gridHeaders, gridSummary, observeNarrow, maxWidth, minWidth, normalizeGridLayout, observePins, resizeWithKeys, resizeWithPointer } from '../layout.ts'
+import { nextSort, type GridColumn, type GridNarrowMode, type GridProps, type GridRow } from '../contract.ts'
 import '../grid.css'
 import Pager from './Pager.vue'
 import GridImage from './GridImage.vue'
@@ -18,7 +18,24 @@ const scroll = ref<HTMLDivElement>()
 const current = computed(() => normalizeGridLayout(props.columns, props.layout))
 const headers = computed(() => gridHeaders(props.columns, current.value))
 const pinKey = computed(() => JSON.stringify(headers.value.map(head => [head.column.key, head.pin])))
-watch([scroll, () => props.rows.length > 0, pinKey, actions], ([element, populated], _, cleanup) => {
+const t = (message: string) => props.translate?.(message) ?? message
+const narrow = ref(false)
+const local = ref<GridNarrowMode>('table')
+const summary = computed(() => gridSummary(headers.value, props.summaryFields, props.sort))
+const enabled = computed(() => summary.value.primary.length > 0)
+const compact = computed(() => enabled.value && narrow.value && (props.narrowMode ?? local.value) === 'summary')
+watch([scroll, enabled], ([element, active], _, cleanup) => {
+  if (element && active) cleanup(observeNarrow(element, value => { narrow.value = value }))
+}, { flush: 'post' })
+function changeMode(mode: GridNarrowMode) {
+  if (props.narrowMode === undefined) local.value = mode
+  props.onNarrowModeChange?.(mode)
+}
+function changeSort(event: Event) {
+  const { key, direction } = summary.value.sorts[Number((event.target as HTMLSelectElement).value)]
+  props.onSort?.({ key, direction })
+}
+watch([scroll, () => props.rows.length > 0 && !compact.value, pinKey, actions], ([element, populated], _, cleanup) => {
   if (element && populated) {
     const stop = observePins(element)
     if (stop) cleanup(stop)
@@ -30,9 +47,50 @@ function resize(key: string) {
 </script>
 
 <template>
+  <div v-if="enabled && narrow" class="datagrid-mode" role="group" :aria-label="t('Record layout')">
+    <button type="button" :disabled="busy" :aria-pressed="!compact" @click="changeMode('table')">{{ t('Table') }}</button>
+    <button type="button" :disabled="busy" :aria-pressed="compact" @click="changeMode('summary')">{{ t('Summary') }}</button>
+    <select v-if="compact && onSort && summary.sorts.length" :aria-label="t('Sort records')" :disabled="busy"
+            :value="summary.selected" @change="changeSort">
+      <option :value="-1" disabled>{{ t('Sort records') }}</option>
+      <option v-for="(option, i) in summary.sorts" :key="i" :value="i">{{ option.label }}</option>
+    </select>
+  </div>
   <div ref="scroll" class="datagrid-scroll" :aria-busy="busy ?? false"
        :data-density="current.density" :data-sticky-header="current.stickyHeader || undefined">
-    <table v-if="rows.length" class="datagrid-table" :aria-label="label">
+    <template v-if="compact && rows.length">
+      <div v-if="slots.leadingCell && slots.leadingHeader" class="datagrid-summary-leading"><slot name="leadingHeader" /></div>
+      <ul class="datagrid-summary" :aria-label="label">
+        <li v-for="row in rows" :key="row.id">
+          <div v-if="slots.leadingCell" class="datagrid-summary-leading"><slot name="leadingCell" :row="row" /></div>
+          <template v-for="(fields, index) in [summary.primary, summary.details]" :key="index">
+            <component v-if="fields.length" :is="index ? 'details' : 'div'">
+              <summary v-if="index">{{ t('Show details') }}</summary>
+              <dl>
+                <div v-for="column in fields" :key="column.key" :data-grid-column="column.key">
+                  <dt>{{ column.label }}</dt>
+                  <dd>
+                    <slot name="cell" :row="row" :column="column">
+                      <GridImage v-if="column.image" :value="row.values[column.key]" :display="column.image" :alt="column.imageAlt ?? column.label" />
+                      <template v-else>{{ String(row.values[column.key] ?? '') }}</template>
+                    </slot>
+                  </dd>
+                </div>
+              </dl>
+            </component>
+          </template>
+          <div v-if="actions" class="datagrid-summary-actions">
+            <slot name="actions" :row="row">
+              <div class="datagrid-action-list">
+                <button v-for="action in row.actions" :key="action.key" type="button" :disabled="busy"
+                        @click="onAction?.(row, action)">{{ action.label }}</button>
+              </div>
+            </slot>
+          </div>
+        </li>
+      </ul>
+    </template>
+    <table v-else-if="rows.length" class="datagrid-table" :aria-label="label">
       <thead>
         <tr>
           <th v-if="slots.leadingCell" scope="col" class="datagrid-leading"><slot name="leadingHeader" /></th>

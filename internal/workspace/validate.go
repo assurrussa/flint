@@ -17,10 +17,11 @@ type display struct {
 }
 
 type grid struct {
-	Layout    *resource.GridLayout `json:"layout,omitempty"`
-	Views     []resource.GridView  `json:"views,omitempty"`
-	Active    string               `json:"active,omitempty"`
-	DefaultID string               `json:"defaultId,omitempty"`
+	NarrowMode string               `json:"narrowMode,omitempty"`
+	Layout     *resource.GridLayout `json:"layout,omitempty"`
+	Views      []resource.GridView  `json:"views,omitempty"`
+	Active     string               `json:"active,omitempty"`
+	DefaultID  string               `json:"defaultId,omitempty"`
 }
 
 const maxPayload = 65535
@@ -76,7 +77,7 @@ func normalize[T any](input Entry, valid func(T) bool) (Entry, bool) {
 }
 
 func validGrid(settings grid) bool {
-	if len(settings.Views) > 32 || !validLayout(settings.Layout) {
+	if !slices.Contains([]string{"", "table", "summary"}, settings.NarrowMode) || len(settings.Views) > 32 || !validLayout(settings.Layout) {
 		return false
 	}
 	seen := make(map[string]bool)

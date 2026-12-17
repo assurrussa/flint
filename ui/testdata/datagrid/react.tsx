@@ -15,7 +15,7 @@ function Example() {
   return <>
     <label>Search <input value={search} onChange={event => { setSearch(event.target.value); setPage(1) }} /></label>
     <GridLayoutEditor columns={columns} layout={layout} onLayoutChange={setLayout} />
-    <DataGrid columns={columns} layout={layout} onLayoutChange={setLayout} rows={ordered.slice(page - 1, page)}
+    <DataGrid summaryFields={['name', 'team']} columns={columns} layout={layout} onLayoutChange={setLayout} rows={ordered.slice(page - 1, page)}
       label="Directory example" emptyLabel="No matches" sort={sort} onSort={setSort}
       pagination={{ page, pageSize: 1, total: matched.length }} onPage={setPage}
       onAction={(row, selected) => setAction(selected.key + ':' + row.id)} />

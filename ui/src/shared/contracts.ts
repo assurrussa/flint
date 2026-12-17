@@ -106,6 +106,7 @@ export interface ResourcePresentation {
   editLayout?: FormLayout
   rules?: Record<string, FieldRules>
   grid?: {
+    summaryFields?: string[]
     layout?: import('../datagrid/contract.ts').GridLayout
     views?: GridView[]
     emptyState?: { text: string, translations?: Localized }
