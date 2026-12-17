@@ -8,6 +8,7 @@ import '../shared/operations.css'
 import Icon from './Icon.vue'
 import { useLocale } from './locale.ts'
 
+defineOptions({ inheritAttrs: false })
 const props = defineProps<SlotProps>()
 const { t, locale } = useLocale()
 const watched = shallowRef<OperationCenter>()

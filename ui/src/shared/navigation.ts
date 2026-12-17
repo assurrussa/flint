@@ -34,9 +34,31 @@ export function manageNavigation(dialog: HTMLDialogElement, trigger: HTMLButtonE
 const desktopNavigationKey = 'flint.sidebar.closed'
 export const desktopQuery = '(min-width: 47.001rem)'
 
+export function observeShell(header: HTMLElement, setNarrow: (narrow: boolean) => void, updateSidebar: (value: boolean) => void) {
+  const observer = new ResizeObserver(([entry]) => setNarrow(entry.contentRect.width < 640))
+  observer.observe(header)
+  const tablet = window.matchMedia('(max-width: 64rem)')
+  const update = () => updateSidebar(sidebarClosed())
+  tablet.addEventListener('change', update)
+  return () => {
+    observer.disconnect()
+    tablet.removeEventListener('change', update)
+  }
+}
+
+export function headerGroups(header: NonNullable<ShellProps['slots']>[string] = [], narrow = false) {
+  if (!narrow) return { visible: header, utilities: [] }
+  const core = new Set(['flint.search', 'flint.operations', 'flint.inbox', 'flint.profile'])
+  return {
+    visible: header.filter(entry => core.has(entry.id)),
+    utilities: header.filter(entry => !core.has(entry.id)),
+  }
+}
+
 export function sidebarClosed() {
   try {
-    return localStorage.getItem(desktopNavigationKey) === 'true'
+    const saved = localStorage.getItem(desktopNavigationKey)
+    return saved === null ? window.matchMedia('(max-width: 64rem)').matches : saved === 'true'
   } catch {
     return false
   }
