@@ -30,13 +30,23 @@ func newBusinessQueue(t *testing.T) (*connectedImport, *queuedImportFixture) {
 
 func TestQueuedBusinessImport(t *testing.T) {
 	for _, backend := range []struct {
-		name   string
-		driver db.Driver
-	}{{"SQLITE", sqlite.Driver}, {"POSTGRES", postgres.Driver}, {"MYSQL", mysql.Driver}} {
+		name, engine string
+		driver       db.Driver
+		mixed        bool
+	}{
+		{"SQLITE", "SQLITE", sqlite.Driver, false},
+		{"POSTGRES", "POSTGRES", postgres.Driver, false},
+		{"MYSQL", "MYSQL", mysql.Driver, false},
+		{"SQLITE_POSTGRES", "POSTGRES", postgres.Driver, true},
+		{"SQLITE_MYSQL", "MYSQL", mysql.Driver, true},
+	} {
 		t.Run(backend.name, func(t *testing.T) {
-			dsn := os.Getenv("FLINT_TEST_BACKGROUND_IMPORT_" + backend.name + "_URL")
-			panelDSN := os.Getenv("FLINT_TEST_IMPORT_PANEL_" + backend.name + "_URL")
-			if backend.driver != sqlite.Driver && (dsn == "" || panelDSN == "") {
+			dsn := os.Getenv("FLINT_TEST_BACKGROUND_IMPORT_" + backend.engine + "_URL")
+			panelDSN := os.Getenv("FLINT_TEST_IMPORT_PANEL_" + backend.engine + "_URL")
+			if backend.mixed {
+				dsn, panelDSN = os.Getenv("FLINT_TEST_IMPORT_MIXED_"+backend.engine+"_URL"), ""
+			}
+			if backend.driver != sqlite.Driver && (dsn == "" || !backend.mixed && panelDSN == "") {
 				t.Skip("set the two disposable queued import databases")
 			}
 			f := connectedFixture(t, backend.driver, dsn, crypt.GenerateKey(crypt.AES256CBC), panelDSN, true)

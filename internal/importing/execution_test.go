@@ -185,6 +185,13 @@ func testExecutionFences(t *testing.T, ctx context.Context) {
 	if got, err := second.Open(ctx, 1, date.Now(ctx)); err != nil || got.Code != "import_stale" {
 		t.Fatalf("reopened expired preview: %v, %v", got, err)
 	}
+	invalid := approval(t, ctx)
+	if got, err := invalid.Close(ctx, 1, "invalid_import"); err != nil || got.State != importing.ExecutionClosed {
+		t.Fatalf("invalid import did not close: %v, %v", got, err)
+	}
+	if got, err := invalid.Open(ctx, 2, invalid.deadline); err != nil || got.Code != "invalid_import" {
+		t.Fatalf("lost validation failure: %v, %v", got, err)
+	}
 }
 
 func testConcurrentClose(t *testing.T, ctx context.Context, rollback error) {

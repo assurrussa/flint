@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { grantOrderReports, previewOrderReports, readRows, signInDirectory } from './support.js';
+import { grantOrderReports, importWorkbook, previewOrderReports, readRows, signInDirectory } from './support.js';
 
 const orders = '/panel/demo-orders';
 const products = '/panel/demo-products';
@@ -139,6 +139,58 @@ test('queued import remaps a stored source and applies only a confirmed preview'
   await button(report, 'Close').click();
   await page.goto(products + '?filter.search=QUEUE-001');
   await expect(page.getByRole('row').filter({ hasText: 'Queued lamp' })).toHaveCount(1);
+});
+
+test('a queued XLSX import survives sign-out and reopens its report in a new session', async ({ page }) => {
+  test.setTimeout(75_000);
+  await signInDirectory(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(products);
+  await button(page, 'More tools').click();
+  await button(page, 'Import').click();
+  const dialog = page.getByRole('dialog', { name: 'Import preview' });
+  await checkbox(dialog, 'Preview in background').check();
+  const preview = await queued(page, products + '/import/preview/queue', () =>
+    dialog.locator('input[type=file]').setInputFiles({
+      name: 'products.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      buffer: importWorkbook('Northwind Works'),
+    }));
+  await expect(dialog).toBeHidden();
+  await openOperations(page);
+  await ready(preview);
+  await button(preview, 'Review preview').click();
+  await expect(dialog.getByRole('table', { name: 'Preview rows' })).toContainText('0012');
+  await button(dialog, 'Apply import').click();
+  const confirmation = page.getByRole('dialog', { name: 'Apply import?' });
+  await expect(confirmation).toContainText('Create 2 · Update 0');
+  const applied = await queued(page, '/panel/operations/', () => button(confirmation, 'Apply import').click());
+  await expect(dialog).toBeHidden();
+  await ready(applied);
+  const reportURL = `/panel/operations/${await applied.getAttribute('data-operation-id')}/report`;
+
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.locator('.flint-account summary').click();
+  await button(page, 'Sign out').click();
+  await expect(page).toHaveURL(/\/panel\/login/);
+  const headers = { Accept: 'application/json' };
+  expect((await page.request.get(reportURL, { headers, maxRedirects: 0 })).status()).toBe(401);
+  await signInDirectory(page);
+  await openOperations(page);
+  await ready(applied);
+  await page.locator('.flint-locale summary').click();
+  await button(page, 'Русский').click();
+  const opened = page.waitForResponse(response => new URL(response.url()).pathname === reportURL);
+  await button(applied, 'Открыть отчёт').click();
+  const response = await opened;
+  expect(response.status()).toBe(200);
+  expect(response.headers()['cache-control']).toContain('no-store');
+  const report = page.getByRole('dialog', { name: 'Отчёт об импорте' });
+  await expect(report.getByRole('rowheader', { name: '7', exact: true })).toBeVisible();
+  await expect(report.getByRole('cell', { name: 'Создано', exact: true })).toHaveCount(2);
+  await button(report, 'Закрыть').click();
+  await page.locator('.flint-locale summary').click();
+  await button(page, 'English').click();
+  await expect(button(applied, 'View report')).toBeVisible();
 });
 
 test('queued imports distinguish processing, reconciliation and expired reports in both languages', async ({ page }, info) => {
