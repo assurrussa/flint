@@ -150,6 +150,9 @@ func evaluateDoctor(ctx context.Context, s DoctorSnapshot) DoctorReport {
 	checks = append(checks, checkDatabase(ctx, s)...)
 	checks = append(checks, checkAuditTargets(ctx, s.histories)...)
 	checks = append(checks, checkImportTargets(ctx, s.TablePrefix, s.imports)...)
+	if slices.Contains(s.Modules, "flint.operations") {
+		checks = append(checks, checkExecutionQueue(ctx, s.TablePrefix))
+	}
 
 	var summary DoctorSummary
 	for _, check := range checks {

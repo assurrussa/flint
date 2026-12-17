@@ -110,6 +110,11 @@ func Sign(ctx context.Context, resource string, req Request, plan [32]byte) (str
 	planKey := confirmationMAC(key, "key", token[:headerSize])
 	copy(token[headerSize:bodySize], confirmationMAC(planKey, "plan", plan[:]))
 	copy(token[bodySize:], confirmationMAC(key, "proof", token[:bodySize], digest))
+	if observe, _ := ctx.Value(storeObserverKey{}).(func(string)); observe != nil {
+		if store, ok := ctx.Value(storeKey{}).(string); ok {
+			observe(storeTag(ctx, store))
+		}
+	}
 	return base64.RawURLEncoding.EncodeToString(token[:]), nil
 }
 

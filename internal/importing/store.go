@@ -21,6 +21,7 @@ func BusinessMigrations(prefix string) []db.Migration {
 	migrations := []db.Migration{
 		{Name: "2026_12_17_100000_create_" + prefix + panelstore.ImportResults, Run: receipts.Run},
 		{Name: "2026_12_17_100001_create_" + prefix + storeTable, Run: createStore},
+		{Name: "2026_12_17_100002_create_" + prefix + executionTable, Run: createExecutions},
 	}
 	for i, migration := range migrations {
 		migrations[i].Run = func(ctx context.Context) error {
@@ -73,13 +74,24 @@ type storeKey struct{}
 
 // BindStore binds both signing and verification to the same durable writer.
 func BindStore(ctx context.Context) (context.Context, error) {
-	row, err := db.Table(panelstore.Table(ctx, storeTable)).WhereEq("id", 1).
-		First[struct{ StoreID string }](ctx)
+	id, err := readStore(ctx)
 	if err != nil {
 		return nil, err
 	}
-	if strings.TrimSpace(row.StoreID) == "" {
-		return nil, errors.New("missing import store identity")
+	return context.WithValue(ctx, storeKey{}, id), nil
+}
+
+func readStore(ctx context.Context) (string, error) {
+	q := db.Table(panelstore.Table(ctx, storeTable)).WhereEq("id", 1)
+	if db.InTransaction(ctx) {
+		q = q.SharedLock()
 	}
-	return context.WithValue(ctx, storeKey{}, row.StoreID), nil
+	row, err := q.First[struct{ StoreID string }](db.Writer(ctx))
+	if err != nil {
+		return "", err
+	}
+	if strings.TrimSpace(row.StoreID) == "" {
+		return "", errors.New("missing import store identity")
+	}
+	return row.StoreID, nil
 }

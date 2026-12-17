@@ -44,6 +44,9 @@ const (
 )
 
 type operationRow struct {
+	ExecRef, ExecBinding, ExecStore                       string
+	ExecVersion, ExecWrites                               int
+	ExecDeadline, ExecAck                                 int64
 	ID, Owner, Kind, Resource, Format, Status, Code       string
 	CommandKey, Digest, Payload, Successor                string
 	Attempt, Processed, Total, RowsCount, Skipped, Unread int

@@ -114,7 +114,9 @@ func Module(cfg Config) panelweb.Module {
 	}
 	return panelweb.Module{
 		ID: ModuleID, Pages: []string{operationsPage}, Package: Package{cfg: cfg},
-		Migrations: []db.Migration{operationMigration(), notificationOutboxMigration(), operationDismissMigration()},
+		Migrations: []db.Migration{
+			operationMigration(), notificationOutboxMigration(), operationDismissMigration(), operationExecutionMigration(),
+		},
 	}
 }
 
