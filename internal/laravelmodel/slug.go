@@ -96,7 +96,7 @@ func (p slugPlan) firstSuggestion(value func(binding) string) string {
 	return ""
 }
 
-func supplySlugs(plans []slugPlan, values map[string]json.RawMessage) {
+func supplySlugs(plans []slugPlan, values map[string]json.RawMessage) error {
 	for _, p := range plans {
 		f := p.target.field
 		raw, supplied := values[f.Key]
@@ -115,8 +115,12 @@ func supplySlugs(plans []slugPlan, values map[string]json.RawMessage) {
 			return importScalar(reflect.ValueOf(v))
 		})
 		if text != "" {
-			// A string always has a JSON representation.
-			values[f.Key], _ = json.Marshal(text)
+			encoded, err := json.Marshal(text)
+			if err != nil {
+				return err
+			}
+			values[f.Key] = encoded
 		}
 	}
+	return nil
 }
