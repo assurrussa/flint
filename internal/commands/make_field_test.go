@@ -34,7 +34,8 @@ func TestMakeFieldGeneratesEditorAndRegistration(t *testing.T) {
 			}
 			goName := filepath.Join(dir, "fields", "stock_code.go")
 			assertGeneratedSource(t, goName, "package fields", "func StockCodeField() flint.Field",
-				`fields.Text("stock_code", "Stock code"`, `fields.Component("app.field.stock-code")`, "fields.Editable()")
+				`StockCodeFieldFor("stock_code", "Stock code")`, `fields.Component("app.field.stock-code")`, "fields.Editable()",
+				"func StockCodeFieldFor(key, label string, options ...fields.Option) flint.Field")
 			editor := filepath.Join(dir, "StockCodeField"+tc.ext)
 			assertGeneratedSource(t, editor, "@assurrussa/flint-"+tc.client, tc.props, tc.update,
 				"disabled", "aria-required", "aria-invalid", "aria-describedby", "errorId")
@@ -49,9 +50,77 @@ func TestMakeFieldGeneratesEditorAndRegistration(t *testing.T) {
 			if _, err := runCommand(t, commands.MakeFieldCommand(""), append(force, args...)...); err != nil {
 				t.Fatal(err)
 			}
-			assertGeneratedSource(t, goName, `fields.Text("sku"`, `fields.Component("host.sku")`)
+			assertGeneratedSource(t, goName, `StockCodeFieldFor("sku"`, `fields.Component("host.sku")`)
 			assertGeneratedSource(t, editor, tc.props, tc.update)
 		})
+	}
+}
+
+func TestMakeFieldBoth(t *testing.T) {
+	t.Chdir(t.TempDir())
+	args := []string{"--client", "both", "--component", "catalog.code", "StockCode"}
+	out, err := runCommand(t, commands.MakeFieldCommand("react"), args...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertGeneratedSource(t, "internal/panel/fields/stock_code.go",
+		"func StockCodeFieldFor(", `fields.Component("catalog.code")`)
+	assertGeneratedSource(t, "flint-ui/react/fields/StockCodeField.tsx", "ReactFieldProps")
+	assertGeneratedSource(t, "flint-ui/vue/fields/StockCodeField.vue", "VueFieldProps")
+	for _, want := range []string{"StockCodeFieldFor", "./fields/StockCodeField.tsx", "./fields/StockCodeField.vue"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("missing guidance for %s: %s", want, out)
+		}
+	}
+}
+
+func TestMakeFieldBothDetectsLastConflictBeforeWriting(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	if err := os.Mkdir(filepath.Join(root, "vue"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	vue := filepath.Join(root, "vue", "PriceField.vue")
+	if err := os.WriteFile(vue, []byte("host editor"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, err := runCommand(t, commands.MakeFieldCommand(""), "--dir", filepath.Join(root, "fields"),
+		"--ui-dir", root, "--client", "both", "Price")
+	if err == nil || !strings.Contains(err.Error(), "PriceField.vue") {
+		t.Fatalf("unexpected generation result: %v", err)
+	}
+	assertGeneratedSource(t, vue, "host editor")
+	if entries, err := os.ReadDir(root); err != nil || len(entries) != 1 {
+		t.Fatalf("preflight created directories: %v, %v", entries, err)
+	}
+}
+
+func TestMakeFieldBothRollsBackOnLastWrite(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	if err := os.Mkdir(filepath.Join(root, "react"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	// A dangling link has no existing editor. Creating its directory fails
+	// after the Go declaration and React editor have both been written.
+	if err := os.Symlink("unavailable", filepath.Join(root, "vue")); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	paths := []string{filepath.Join(root, "price.go"), filepath.Join(root, "react", "PriceField.tsx")}
+	for _, path := range paths {
+		if err := os.WriteFile(path, []byte("custom source"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, err := runCommand(t, commands.MakeFieldCommand(""), "--dir", root, "--ui-dir", root, "--force", "--client", "both", "Price")
+	if err == nil || !strings.Contains(err.Error(), "vue") {
+		t.Fatalf("unexpected generation result: %v", err)
+	}
+	for _, path := range paths {
+		assertGeneratedSource(t, path, "custom source")
+		if backups, err := filepath.Glob(filepath.Join(filepath.Dir(path), ".flint-backup-*")); err != nil || len(backups) > 0 {
+			t.Fatalf("unexpected backups after rollback: %v, %v", backups, err)
+		}
 	}
 }
 
@@ -122,7 +191,7 @@ func TestMakeGoSourcesAvoidBuildConstraints(t *testing.T) {
 		}
 		expected := []string{"func " + tc.name}
 		if tc.name == "AbTest" {
-			expected = append(expected, `fields.Text("ab_test",`)
+			expected = append(expected, `AbTestFieldFor("ab_test",`)
 			if _, err := runCommand(t, tc.cmd, append(args, "AbTestFlint")...); err != nil {
 				t.Fatal(err)
 			}
