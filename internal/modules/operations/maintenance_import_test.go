@@ -22,6 +22,7 @@ type receiptResource struct {
 	conn *db.DB
 }
 
+func (receiptResource) CanQueueImport() bool       { return false }
 func (receiptResource) CanApplyImport() bool       { return true }
 func (r receiptResource) ImportConnection() *db.DB { return r.conn }
 
