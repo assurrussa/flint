@@ -10,6 +10,18 @@ module and the same UI package.
 
 Use the same [SDK controls](ux-upgrade.md#use-the-shared-controls) for forms, status badges, keyboard shortcuts and icon buttons as the built-in clients.
 
+## Check the deployed client
+
+Deploy the whole output directory from one build. The client manifest lists
+SHA-256 hashes for the application, stylesheet and split assets. Flint verifies
+them while computing its asset version and rejects missing or changed files at
+startup. Restore the complete directory or rebuild it with the matching SDK.
+The manifest is part of the release and must come from a trusted source.
+
+Older compatible clients without an inventory still boot. Run
+`flint:doctor --json` and check `info.verifiedAssets`. Zero indicates a
+legacy manifest. Refresh the SDK and rebuild to enable these checks.
+
 ## Make one field
 
 From the root of a Laravel Go host with Flint registered, prepare the

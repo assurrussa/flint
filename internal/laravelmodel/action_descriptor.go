@@ -2,13 +2,11 @@ package laravelmodel
 
 import (
 	"context"
-	"errors"
 	"reflect"
 	"strconv"
 
 	"github.com/assurrussa/flint/internal/accesscheck"
 	"github.com/assurrussa/flint/internal/featuregate"
-	"github.com/assurrussa/flint/internal/rbac"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -38,10 +36,10 @@ func (s *store[T]) DescribeAction(
 			continue
 		}
 		if err := s.authorizeActionTarget(ctx, a, &row); err != nil {
-			if !errors.Is(err, rbac.ErrUnavailable) && (errors.Is(err, resource.ErrForbidden) || errors.Is(err, resource.ErrNotFound)) {
-				continue
+			if failure := displayPolicyError(err); failure != nil {
+				return nil, failure
 			}
-			return nil, err
+			continue
 		}
 		rev, _ := s.version(row)
 		target := resource.ActionTarget{RevisionedID: ref, Stale: strconv.FormatInt(rev, 10) != ref.Revision}

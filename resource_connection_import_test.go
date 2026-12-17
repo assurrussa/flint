@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	audit "github.com/assurrussa/laravel-go-audit"
@@ -131,12 +132,21 @@ func newConnectedImport(t *testing.T, driver db.Driver, dsn, key string) *connec
 		}
 	}
 	business := db.ReadFromWriter(conn.Context(f.actor()))
-	migrations := append(j.Migrations(), flint.ImportMigrations("fixture_")...)
+	// Even a complete journal does not make business imports ready.
+	history := db.Migrator{DB: conn, Migrations: j.Migrations()}
+	if _, err := history.Migrate(business); err != nil {
+		t.Fatal(err)
+	}
+	f.assertDoctorMissing(t, "fixture_import_store")
+	migrations := flint.ImportMigrations("fixture_")
 	migrator := db.Migrator{DB: conn, Migrations: migrations}
 	for _, want := range []int{len(migrations), 0} {
 		if n, err := migrator.Migrate(business); err != nil || n != want {
 			t.Fatalf("business migrations: applied %d, want %d: %v", n, want, err)
 		}
+	}
+	if output := c.Command(importDoctor).AssertSuccessful().Stdout; !strings.Contains(output, "import."+applyKey) {
+		t.Fatal("missing import diagnostic")
 	}
 	if err := schema.Create(business, "history_products", func(table *schema.Blueprint) {
 		table.ID()
@@ -288,4 +298,61 @@ func TestResourceConnectionImportHTTP(t *testing.T) {
 	form.Set("confirmation", preview.Confirmation)
 	client.Upload("/manage/catalog/import/apply", form, file).AssertOK()
 	f.assertCommitted(t, audit.Panel)
+}
+
+const importDoctor = "flint:doctor --json"
+
+func (f *connectedImport) assertDoctorMissing(t *testing.T, problem string) {
+	t.Helper()
+	output := f.client.Command(importDoctor).AssertFailed().Stdout
+	for _, expected := range []string{"import." + applyKey, "flint.ImportMigrations", problem} {
+		if !strings.Contains(output, expected) {
+			t.Fatalf("expected %q in import diagnostic", expected)
+		}
+	}
+	if strings.Contains(output, "catalog.sqlite") || strings.Contains(output, "example-store-secret") {
+		t.Fatal("doctor exposed the resource database or its store identity")
+	}
+}
+
+func TestDoctorBusinessImportDrift(t *testing.T) {
+	f := newConnectedImport(t, sqlite.Driver, "", crypt.GenerateKey(crypt.AES256CBC))
+	writer := f.conn.Writer().Context(f.actor())
+	execConnectionFixture(t, writer, "UPDATE fixture_import_store SET store_id = ''")
+	f.assertDoctorMissing(t, "store_id")
+	execConnectionFixture(t, writer, "DELETE FROM fixture_import_store")
+	f.assertDoctorMissing(t, "store_id")
+	if ok, err := db.Table("fixture_import_store").Exists(writer); err != nil || ok {
+		t.Fatalf("doctor changed the missing identity: %v", err)
+	}
+	execConnectionFixture(t, writer, "INSERT INTO fixture_import_store VALUES (1,'example-store-secret')",
+		"ALTER TABLE fixture_import_results RENAME COLUMN payload TO old_payload")
+	f.assertDoctorMissing(t, "fixture_import_results")
+	execConnectionFixture(t, writer, "DROP TABLE fixture_import_results")
+	f.assertDoctorMissing(t, "fixture_import_results")
+	execConnectionFixture(t, writer, "DROP TABLE fixture_import_store")
+	f.assertDoctorMissing(t, "fixture_import_store")
+}
+
+func TestDoctorBusinessPreviewNeedsNoStorage(t *testing.T) {
+	conn, err := db.Open(db.Config{URL: "sqlite::memory:"}, sqlite.Driver)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+	reg := flint.Model(flint.Resource[historyProduct]{
+		Key: applyKey, Title: "Preview", Fields: []flint.Field{fields.Text("name", "Name", fields.Editable())},
+		Concurrency: flint.Concurrency{RevisionColumn: "revision"},
+	}, flint.ModelOptions[historyProduct]{
+		Connection: conn,
+		Scope:      func(_ context.Context, q *model.Builder[historyProduct]) *model.Builder[historyProduct] { return q },
+		Authorize:  func(context.Context, resource.Operation, *historyProduct) error { return nil },
+		Import:     flint.Import[historyProduct]().Fields("name").MatchBy("name").AllowCreate().Authorize(importStaff),
+	})
+	panel := flint.New(flint.Config{Authorize: authorizeStaff}, flint.Dashboard(), flint.CRUD(reg))
+	c := laraveltest.New(t, appearanceAppOptions(t, panel, "fixture_"))
+	c.Command("migrate --force").AssertSuccessful()
+	if strings.Contains(c.Command(importDoctor).AssertSuccessful().Stdout, "import."+applyKey) {
+		t.Fatal("preview-only resource unexpectedly requires import migrations")
+	}
 }

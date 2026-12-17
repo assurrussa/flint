@@ -14,7 +14,6 @@ import (
 	"github.com/assurrussa/flint/datagrid"
 	"github.com/assurrussa/flint/internal/accesscheck"
 	"github.com/assurrussa/flint/internal/batchconfirm"
-	"github.com/assurrussa/flint/internal/rbac"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -156,10 +155,10 @@ func (s *store[T]) DescribeBatchEdit(ctx context.Context, refs []resource.Revisi
 			continue
 		}
 		if err := s.authorizeBatchEditRow(ctx, &row); err != nil {
-			if !errors.Is(err, rbac.ErrUnavailable) && (errors.Is(err, resource.ErrForbidden) || errors.Is(err, resource.ErrNotFound)) {
-				continue
+			if failure := displayPolicyError(err); failure != nil {
+				return nil, failure
 			}
-			return nil, err
+			continue
 		}
 		rev, _ := s.version(row)
 		editable[ref.ID] = resource.BatchEditRow{
@@ -178,10 +177,7 @@ func (s *store[T]) DescribeBatchEdit(ctx context.Context, refs []resource.Revisi
 }
 
 func (s *store[T]) authorizeBatchEditRow(ctx context.Context, row *T) error {
-	if err := s.checkAccess(ctx, resource.List, row); err != nil {
-		if errors.Is(err, resource.ErrForbidden) && !errors.Is(err, rbac.ErrUnavailable) {
-			return resource.ErrNotFound
-		}
+	if err := s.checkVisibility(ctx, row); err != nil {
 		return err
 	}
 	return s.authorize(ctx, resource.Update, row)
