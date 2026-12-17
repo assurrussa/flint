@@ -128,7 +128,7 @@ func (b guestScreenBuilder) email(label string) guestField {
 func (b guestScreenBuilder) password(name, label string) guestField {
 	field := guestField{Name: name, Label: b.text(label), Type: accountPasswordField, Auto: securityNewPassword, Min: 12}
 	if name == accountPasswordField {
-		field.Hint = b.text(passwordGuidance)
+		field.Hint = b.text(lengthRequirementHint)
 	}
 	return field
 }

@@ -64,7 +64,7 @@ onMounted(() => void history.load())
           <label v-for="(change, i) in state.preview.changes" :key="i">
             <input type="checkbox" :checked="state.preview?.fields.includes(change.key)" :disabled="state.busy"
                    :aria-label="change.label" :aria-describedby="prefix + i" @change="history.toggle(change.key)" />
-            <HistoryChange :id="prefix + i" :change="change" />
+            <HistoryChange proposed :id="prefix + i" :change="change" />
           </label>
           <div class="flint-actions">
             <button type="button" :class="secondary" :disabled="state.busy" @click="review($event)">{{ t('Cancel') }}</button>

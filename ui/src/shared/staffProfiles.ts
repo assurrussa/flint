@@ -6,6 +6,7 @@ import type {
   ProfileValues,
   ShellProps,
 } from './contracts.ts'
+import { confirmDiscard } from './editorGuard.ts'
 import { panelRequest, type PanelRequestOptions } from './panelRequest.ts'
 import { diffProfileValues, normalizeProfileDraftValue } from './profileForm.ts'
 import { createWriteState, type WriteEngine, type WritePayload, type WriteReply, type WriteState } from './writeState.ts'
@@ -95,6 +96,14 @@ interface StaffSaveReply extends WritePayload {
   editable?: string[]
   saveUrl?: string
   current?: StaffRecord
+}
+
+export async function requestStaffClose(editor: StaffProfileEditor, confirm = confirmDiscard) {
+  const draft = editor.getState()
+  if (!draft.open || draft.write.busy) return
+  if (draft.hasChanges && !await confirm()) return
+  // A delayed answer must never dismiss a new record or a newer draft.
+  if (editor.getState() === draft) editor.close()
 }
 
 export function createStaffProfileEditor(

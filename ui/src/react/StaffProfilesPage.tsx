@@ -5,10 +5,12 @@ import { localized } from '../shared/locale.ts'
 import { formatProfileValue } from '../shared/profileForm.ts'
 import {
   createStaffProfileEditor,
+  requestStaffClose,
   type StaffProfilesPageProps,
 } from '../shared/staffProfiles.ts'
 import '../shared/staffProfiles.css'
 import { focusFirstInvalid } from '../shared/writeState.ts'
+import { useDraftGuard } from './hooks.ts'
 import { useLocale } from './locale.ts'
 import { Alert, Badge, Button, Drawer, PageHeader, Panel } from './primitives.tsx'
 import { Input } from './Controls.tsx'
@@ -34,6 +36,8 @@ export function StaffProfilesPage(props: StaffProfilesPageProps) {
     [props.listUrl, props.fields],
   )
   const state = useSyncExternalStore(editor.subscribe, editor.getState)
+  useDraftGuard(state.open && (state.hasChanges || state.write.busy))
+  const close = () => { void requestStaffClose(editor) }
   useEffect(() => () => editor.dispose(), [editor])
 
   useEffect(() => {
@@ -164,10 +168,10 @@ export function StaffProfilesPage(props: StaffProfilesPageProps) {
         open={state.open}
         title={state.record?.name ?? t('Employee profile')}
         size="md"
-        onClose={() => editor.close()}
+        onClose={close}
         actions={state.record && state.saveUrl ? (
           <>
-            <Button variant="secondary" disabled={state.write.busy} onClick={() => editor.close()}>
+            <Button variant="secondary" disabled={state.write.busy} onClick={close}>
               {t('Cancel')}
             </Button>
             <Button

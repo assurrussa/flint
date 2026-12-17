@@ -74,12 +74,14 @@ export function operationView(op: Operation, language: Language) {
   }
 }
 
-function accepted(op: Partial<Operation>): boolean {
+type AcceptedOperation = Pick<Operation, 'id' | 'status'>
+
+function accepted(op: Partial<Operation>): op is AcceptedOperation {
   return typeof op?.id === 'string' && !!op.id && !!op.kind && Object.hasOwn(names, op.kind) &&
     !!op.status && Object.hasOwn(status, op.status) && typeof op.resource === 'string' && typeof op.format === 'string'
 }
 
-const queued = new Set<() => void>()
+const queued = new Set<(op: AcceptedOperation) => void>()
 
 // One key per user action. Retain it while the result is uncertain, including
 // across a CSRF retry. The dialog resets it on file or mapping changes.
@@ -104,8 +106,13 @@ export function queueCommand() {
       }
     }
     previous = undefined
-    notify({ type: 'info', operationId: data.id, message: translate(language, 'Queued. Follow progress in My operations.') })
-    for (const refresh of queued) refresh()
+    // An idempotent replay also returns 202, even after the worker has finished.
+    if (data.status === 'queued') {
+      notify({ type: 'info', operationId: data.id, message: translate(language, 'Queued. Follow progress in My operations.') })
+    } else {
+      dismissOperationNotice(data.id)
+    }
+    for (const refresh of queued) refresh(data)
   }
 }
 
@@ -213,8 +220,10 @@ export function createOperations(center: OperationCenter, initial?: OperationPag
     else void load()
   }
 
-  function first() {
-    update({ ...state, page: { ...state.page, active: state.page.active + 1 } })
+  function first(op: AcceptedOperation) {
+    if ((op.status === 'queued' || op.status === 'running') && !state.page.items.some(item => item.id === op.id)) {
+      update({ ...state, page: { ...state.page, active: state.page.active + 1 } })
+    }
     void load(0)
   }
 

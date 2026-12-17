@@ -1,4 +1,4 @@
-import type { GridColumn, GridColumnState, GridLayout, GridPin, GridSort } from './contract.ts'
+import type { GridColumn, GridColumnState, GridLayout, GridNarrowMode, GridPin, GridSort } from './contract.ts'
 
 export const minWidth = 64
 export const maxWidth = 960
@@ -86,8 +86,26 @@ export function gridSummary(headers: ReturnType<typeof gridHeaders>, fields?: re
   return { primary, details: [...available.values()], sorts, selected }
 }
 
-export function observeNarrow(container: HTMLElement, changed: (narrow: boolean) => void) {
-  const measure = () => changed(container.clientWidth < 640)
+export interface GridViewport {
+  narrow: boolean
+  editing?: GridNarrowMode
+}
+
+// A cell renderer can mark a mounted editor with data-grid-editing. Preserve
+// the actual DOM tree until the last editor closes, even if the device rotates
+// or a pending preference save rolls back while a cell still owns its draft.
+export function observeNarrow(container: HTMLElement, changed: (viewport: GridViewport) => void) {
+  let previous: GridViewport | undefined
+  function measure() {
+    const editor = container.querySelector('[data-grid-editing]')
+    const editing = editor ? editor.closest('.datagrid-summary') ? 'summary' : 'table' : undefined
+    const narrow = container.clientWidth < 640
+    if (previous && previous.narrow === narrow && previous.editing === editing) return
+    previous = { narrow, editing }
+    changed(previous)
+  }
+  const editors = new MutationObserver(measure)
+  editors.observe(container, { childList: true, subtree: true, attributeFilter: ['data-grid-editing'] })
   measure()
   // Changing the mode may also change the observed container's height.
   let frame = 0
@@ -99,6 +117,7 @@ export function observeNarrow(container: HTMLElement, changed: (narrow: boolean)
   return () => {
     cancelAnimationFrame(frame)
     observer.disconnect()
+    editors.disconnect()
   }
 }
 
@@ -107,6 +126,7 @@ export function observeNarrow(container: HTMLElement, changed: (narrow: boolean)
 export function observePins(scroll: HTMLElement) {
   const cells = Array.from(scroll.querySelectorAll<HTMLElement>('thead th[data-grid-column]'))
   const pinned = cells.some(cell => cell.dataset.gridPin)
+  const handles = cells.map(cell => cell.querySelector<HTMLElement>('.datagrid-resize'))
   function scrollHint() {
     const left = Math.abs(scroll.scrollLeft)
     const rtl = getComputedStyle(scroll).direction === 'rtl'
@@ -118,8 +138,12 @@ export function observePins(scroll: HTMLElement) {
   const actions = scroll.querySelector<HTMLElement>('thead .datagrid-actions')
   function place() {
     scrollHint()
-    if (!pinned) return
     const widths = cells.map(cell => cell.getBoundingClientRect().width)
+    // A keyboard separator still needs its current value for auto-sized columns.
+    handles.forEach((handle, i) => {
+      if (handle && !cells[i].style.width) handle.setAttribute('aria-valuenow', String(clampWidth(widths[i])))
+    })
+    if (!pinned) return
     let available = scroll.clientWidth - 96
     function edge(pin: GridPin, offset: number) {
       available -= offset
@@ -140,7 +164,7 @@ export function observePins(scroll: HTMLElement) {
   }
   place()
   const observer = new ResizeObserver(place)
-  for (const target of [...(pinned ? cells : []), scroll, scroll.querySelector('table'), actions]) {
+  for (const target of [...(pinned || handles.some(Boolean) ? cells : []), scroll, scroll.querySelector('table'), actions]) {
     if (target) observer.observe(target)
   }
   scroll.addEventListener('scroll', scrollHint, { passive: true })

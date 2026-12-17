@@ -60,6 +60,26 @@ test('history is lazy, preserves exact IDs across cursor pages, and compares ver
   assert.deepEqual(requests, [url, url + '?cursor=batch%2B2', page.compareUrl + '?from=' + first.id + '&to=' + second.id])
 })
 
+test('loading older entries retains checked fields only for an unchanged restoration target', async t => {
+  let current = page
+  t.mock.method(globalThis, 'fetch', async (target: string) => {
+    if (target.startsWith(page.restoreUrl)) return Response.json({ revision: '2', changes: [price] })
+    return Response.json(target === url ? current : { ...current, entries: [] })
+  })
+  const reader = createHistory(url, () => assert.fail())
+  for (const changed of [{ ...page, revision: '3' }, { ...page, restoreUrl: '' }]) {
+    current = page
+    await reader.load()
+    await reader.preview(first.id)
+    reader.toggle('price')
+    await reader.load('older')
+    assert.deepEqual(reader.getState().preview?.fields, ['price'])
+    current = changed
+    await reader.load('oldest')
+    assert.equal(reader.getState().preview, undefined)
+  }
+})
+
 test('disposal and a more recent request prevent an old response from revealing stale data', async t => {
   const requests: { source: PromiseWithResolvers<Response>, signal: AbortSignal }[] = []
   t.mock.method(globalThis, 'fetch', (_target: string, init: RequestInit) => {

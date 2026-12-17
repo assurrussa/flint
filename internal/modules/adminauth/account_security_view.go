@@ -7,7 +7,7 @@ const (
 	securityConfirmField    = "confirm"
 	securityCodeField       = "code"
 	accountEmailField       = "email"
-	passwordGuidance        = "Use at least 12 characters and at most 72 bytes."
+	lengthRequirementHint   = "Use at least 12 characters and at most 72 bytes."
 )
 
 type securityInput struct {
@@ -96,9 +96,10 @@ func securityAccountView(state accountSecurityState, locale string) accountSecur
 		add("security-authhub-heading", "AuthHub SSO", []string{t(status)}, reauth, controls...)
 	}
 	if state.Section != AccountSectionName && !factor.Locked {
-		add("security-password-heading", "Change password", []string{t("Sign in again after changing your password.")}, extendSecurityInputs(reauth,
+		hints := []string{t("Sign in again after changing your password.")}
+		add("security-password-heading", "Change password", hints, extendSecurityInputs(reauth,
 			securityInput{
-				Name: accountPasswordField, Label: t("New password"), Hint: t(passwordGuidance),
+				Name: accountPasswordField, Label: t("New password"), Hint: t(lengthRequirementHint),
 				Type: accountPasswordField, Autocomplete: securityNewPassword, Min: 12,
 			},
 			securityInput{

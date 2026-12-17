@@ -1,6 +1,6 @@
 <script setup lang="ts" generic="Row extends GridRow">
 import { computed, ref, watch } from 'vue'
-import { changeColumn, gridHeaders, gridSummary, observeNarrow, maxWidth, minWidth, normalizeGridLayout, observePins, resizeWithKeys, resizeWithPointer } from '../layout.ts'
+import { type GridViewport, changeColumn, gridHeaders, gridSummary, observeNarrow, maxWidth, minWidth, normalizeGridLayout, observePins, resizeWithKeys, resizeWithPointer } from '../layout.ts'
 import { nextSort, type GridColumn, type GridNarrowMode, type GridProps, type GridRow } from '../contract.ts'
 import '../grid.css'
 import Pager from './Pager.vue'
@@ -17,15 +17,17 @@ const actions = computed(() => !!slots.actions || (!!props.onAction && props.row
 const scroll = ref<HTMLDivElement>()
 const current = computed(() => normalizeGridLayout(props.columns, props.layout))
 const headers = computed(() => gridHeaders(props.columns, current.value))
-const pinKey = computed(() => JSON.stringify(headers.value.map(head => [head.column.key, head.pin])))
+const pinKey = computed(() => JSON.stringify(headers.value.map(head => [head.column.key, head.pin, head.width])))
 const t = (message: string) => props.translate?.(message) ?? message
-const narrow = ref(false)
+const viewport = ref<GridViewport>({ narrow: false })
 const local = ref<GridNarrowMode>('table')
 const summary = computed(() => gridSummary(headers.value, props.summaryFields, props.sort))
 const enabled = computed(() => summary.value.primary.length > 0)
-const compact = computed(() => enabled.value && narrow.value && (props.narrowMode ?? local.value) === 'summary')
+const compact = computed(() => enabled.value && (viewport.value.editing
+  ? viewport.value.editing === 'summary'
+  : viewport.value.narrow && (props.narrowMode ?? local.value) === 'summary'))
 watch([scroll, enabled], ([element, active], _, cleanup) => {
-  if (element && active) cleanup(observeNarrow(element, value => { narrow.value = value }))
+  if (element && active) cleanup(observeNarrow(element, value => { viewport.value = value }))
 }, { flush: 'post' })
 function changeMode(mode: GridNarrowMode) {
   if (props.narrowMode === undefined) local.value = mode
@@ -35,7 +37,7 @@ function changeSort(event: Event) {
   const { key, direction } = summary.value.sorts[Number((event.target as HTMLSelectElement).value)]
   props.onSort?.({ key, direction })
 }
-watch([scroll, () => props.rows.length > 0 && !compact.value, pinKey, actions], ([element, populated], _, cleanup) => {
+watch([scroll, () => props.rows.length > 0 && !compact.value, pinKey, actions, () => props.busy, () => !!props.onLayoutChange], ([element, populated], _, cleanup) => {
   if (element && populated) {
     const stop = observePins(element)
     if (stop) cleanup(stop)
@@ -47,10 +49,11 @@ function resize(key: string) {
 </script>
 
 <template>
-  <div v-if="enabled && narrow" class="datagrid-mode" role="group" :aria-label="t('Record layout')">
-    <button type="button" :disabled="busy" :aria-pressed="!compact" @click="changeMode('table')">{{ t('Table') }}</button>
-    <button type="button" :disabled="busy" :aria-pressed="compact" @click="changeMode('summary')">{{ t('Summary') }}</button>
-    <select v-if="compact && onSort && summary.sorts.length" :aria-label="t('Sort records')" :disabled="busy"
+  <div v-if="enabled && (viewport.narrow || compact)" class="datagrid-mode" role="group" :aria-label="t('Record layout')">
+    <button type="button" :disabled="busy || !!viewport.editing" :aria-pressed="!compact" @click="changeMode('table')">{{ t('Table') }}</button>
+    <button type="button" :disabled="busy || !!viewport.editing" :aria-pressed="compact" @click="changeMode('summary')">{{ t('Summary') }}</button>
+    <span v-if="viewport.editing" role="status">{{ t('Save or cancel cell edits before changing views.') }}</span>
+    <select v-if="compact && onSort && summary.sorts.length" :aria-label="t('Sort records')" :disabled="busy || !!viewport.editing"
             :value="summary.selected" @change="changeSort">
       <option :value="-1" disabled>{{ t('Sort records') }}</option>
       <option v-for="(option, i) in summary.sorts" :key="i" :value="i">{{ option.label }}</option>

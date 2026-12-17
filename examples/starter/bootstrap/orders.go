@@ -23,6 +23,7 @@ const (
 	shippingAddressKey = "address"
 	billingAddressKey  = "billing_address"
 	orderItemsKey      = "items"
+	orderTotalKey      = "total"
 	demoCurrency       = "RUB"
 	maxDemoQuantity    = 10_000
 )
@@ -63,7 +64,7 @@ func demoOrders(editable bool) flint.Registration {
 				fields.Labels(map[string]string{"ru": "Адрес"})),
 			fields.Text(billingAddressKey, "Billing address", fields.Editable(), fields.HideOnIndex(),
 				fields.Labels(map[string]string{"ru": "Адрес для счёта"})),
-			fields.Integer("total", "Total", fields.Currency(demoCurrency), fields.Sortable(),
+			fields.Integer(orderTotalKey, "Total", fields.Currency(demoCurrency), fields.Sortable(),
 				fields.Labels(map[string]string{"ru": "Итого"})),
 			fields.Text(cancelReasonKey, "Cancellation reason", fields.HideOnIndex(), fields.Badges(orderReasonBadges()),
 				fields.Labels(map[string]string{"ru": "Причина отмены"})),
@@ -72,11 +73,11 @@ func demoOrders(editable bool) flint.Registration {
 		},
 		Presentation: resource.Presentation{
 			View: resource.Drawer, Edit: resource.Drawer,
-			Grid:         &resource.GridPresentation{SummaryFields: []string{"id", orderStatusKey, "total"}},
+			Grid:         &resource.GridPresentation{SummaryFields: []string{"id", orderStatusKey, orderTotalKey}},
 			CreateLayout: &resource.FormLayout{Size: "xl"}, EditLayout: &resource.FormLayout{Size: "xl"},
 			Tabs: []resource.FormTab{{
 				Key: "order", Title: "Order", Titles: map[string]string{"ru": "Заказ"},
-				Fields: []string{demoSellerKey, orderItemsKey, "total", fulfillmentKey, shippingAddressKey, billingAddressKey},
+				Fields: []string{demoSellerKey, orderItemsKey, orderTotalKey, fulfillmentKey, shippingAddressKey, billingAddressKey},
 			}},
 			Rules: map[string]resource.FieldRules{shippingAddressKey: {VisibleWhen: delivery, RequiredWhen: delivery}},
 		},
@@ -93,13 +94,13 @@ func demoOrders(editable bool) flint.Registration {
 		Filters:   demoOrderFilters(),
 		Repeaters: []flint.Group[models.DemoOrder]{demoOrderItems(editable)},
 		Reactive: []flint.Reaction[models.DemoOrder]{
-			flint.Computed("total", []string{orderItemsKey}, demoOrderTotal).Persist(),
+			flint.Computed(orderTotalKey, []string{orderItemsKey}, demoOrderTotal).Persist(),
 		},
 	}
 	if editable {
 		definition.Presentation.EditLayout.Tabs = []resource.FormTab{{
 			Key: "order", Title: "Order", Titles: map[string]string{"ru": "Заказ"},
-			Fields: []string{demoSellerKey, orderItemsKey, "total"},
+			Fields: []string{demoSellerKey, orderItemsKey, orderTotalKey},
 			Sections: []resource.FormSection{
 				{
 					Key: "shipping", Title: "Shipping", Titles: map[string]string{"ru": "Доставка"},
@@ -117,9 +118,9 @@ func demoOrders(editable bool) flint.Registration {
 		options.AuthorizeEdit = canEditDemoOrder
 		options.RecordActions = demoOrderActions()
 		options.Export = flint.Export[models.DemoOrder]().
-			Fields("id", orderStatusKey, fulfillmentKey, "total").Formats(excel.CSV, excel.XLSX).AllowQueue()
+			Fields("id", orderStatusKey, fulfillmentKey, orderTotalKey).Formats(excel.CSV, excel.XLSX).AllowQueue()
 		options.History = flint.History[models.DemoOrder]().
-			Fields(orderStatusKey, fulfillmentKey, "total", cancelReasonKey).
+			Fields(orderStatusKey, fulfillmentKey, orderTotalKey, cancelReasonKey).
 			Repeaters(orderItemsKey).AuthorizeArchivedRow(archivedOrderItem).TrackActions().AuthorizeView(viewHistory[models.DemoOrder]).
 			AllowRestore().AuthorizeRestore(restoreHistory[models.DemoOrder])
 	}

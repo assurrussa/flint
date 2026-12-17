@@ -811,7 +811,7 @@ test('header shortcut opens a shareable image selection on desktop and mobile', 
   const path = '/admin/demo-message-attachments?filter.images=true';
   await expect(shortcut).toHaveAttribute('href', path);
   await page.setViewportSize({ width: 390, height: 844 });
-  const menu = page.locator('.flint-header-links summary');
+  const menu = page.locator('.flint-header-links > details > summary');
   await menu.focus();
   await page.keyboard.press('Enter');
   await expect(shortcut).toHaveAccessibleName('Images');

@@ -7,7 +7,7 @@ const { chromium } = createRequire(new URL('../../examples/starter/web/package.j
 )
 const failures = []
 const dist = process.env.FLINT_UX_DIST || 'ui/dist'
-const captureOnly = process.env.FLINT_UX_CAPTURE_ONLY !== '0'
+const captureOnly = process.env.FLINT_UX_CAPTURE_ONLY === '1'
 const locale = process.env.FLINT_UX_LOCALE || 'en'
 if (!['en', 'ru'].includes(locale)) throw Error('Expected FLINT_UX_LOCALE to be en or ru')
 
@@ -17,6 +17,7 @@ function t(en, ru) {
 
 // Approximate desktop zoom by keeping the physical size and reducing the CSS viewport.
 const zoom = Number(process.env.FLINT_UX_ZOOM || 1)
+const isTouch = width => zoom === 1 && width <= 1024
 if (zoom !== 1 && zoom !== 2) throw Error('Expected a zoom factor of 1 or 2')
 
 const perms = ['access.manage', 'appearance.update']
@@ -113,7 +114,7 @@ async function spot(
   extra = {},
   theme = 'dark',
   guest = null,
-  touch = zoom === 1 && width < 1000,
+  touch = isTouch(width),
   inboxState = '',
 ) {
   const p = await b.newPage({
@@ -681,6 +682,16 @@ try {
                   .filter((e) => e.checkVisibility() && rect(e).width > 1)
                   .map(rect)
                   .sort((a, b) => a.left - b.left)
+                const targetSize = box => box.width >= 43.5 && box.height >= 43.5
+                const smallTargets = [...document.querySelectorAll(
+                  'button, summary, a[href], select, input:not([type="hidden"]), [role="button"]',
+                )].filter(el => {
+                  if (!el.checkVisibility() || el.matches(':disabled')) return false
+                  const box = rect(el)
+                  if (!box.width || !box.height || targetSize(box)) return false
+                  // A label can provide the touch area for a small checkbox.
+                  return !Array.from(el.labels || []).some(label => targetSize(rect(label)))
+                }).map(el => el.getAttribute('aria-label') || el.className || el.tagName)
                 const first = document.querySelector('main tbody tr')
                 const toolbar = document.querySelector('.flint-list-toolbar')
                 const rows = toolbar && new Set([...toolbar.children]
@@ -689,7 +700,7 @@ try {
                 return {
                   pageWidth: document.documentElement.scrollWidth,
                   toolbarRows: rows,
-                  shortHeaderControls: actions.filter(box => box.width < 43.5 || box.height < 43.5).length,
+                  smallTargets,
                   overlap: actions.some(
                     (box, i) => i && box.left < actions[i - 1].right - 1 && box.top < actions[i - 1].bottom,
                   ),
@@ -700,7 +711,7 @@ try {
               if (
                 metric.pageWidth > width ||
                 metric.overlap ||
-                (zoom === 1 && width <= 430 && metric.shortHeaderControls > 0) ||
+                (isTouch(width) && metric.smallTargets.length > 0) ||
                 (zoom === 1 && page === 'Flint/Resources/Index' && width === 390 &&
                   (!metric.firstRow || metric.firstRow > 800 || !metric.toolbarRows || metric.toolbarRows > 2))
               ) {

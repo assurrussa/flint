@@ -77,7 +77,8 @@ func normalize[T any](input Entry, valid func(T) bool) (Entry, bool) {
 }
 
 func validGrid(settings grid) bool {
-	if !slices.Contains([]string{"", "table", "summary"}, settings.NarrowMode) || len(settings.Views) > 32 || !validLayout(settings.Layout) {
+	if !slices.Contains([]string{"", "table", "summary"}, settings.NarrowMode) ||
+		len(settings.Views) > 32 || !validLayout(settings.Layout) {
 		return false
 	}
 	seen := make(map[string]bool)

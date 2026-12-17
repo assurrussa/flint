@@ -23,6 +23,7 @@ function move(event: Event, index: number, by: number) {
   void nextTick(() => focusMovedColumn(button))
 }
 function configure() {
+  props.revealTools()
   menu.value?.hidePopover()
   draft.value = exportDraft(keys.value, props.state.fields)
   dialog.value?.showModal()
@@ -33,6 +34,7 @@ function apply() {
   if (!props.state.ids) trigger.value?.click()
 }
 function switchMode() {
+  props.revealTools()
   if (props.state.ids) props.exporter.exit()
   else props.exporter.start()
   void nextTick(() => trigger.value?.focus())

@@ -58,14 +58,13 @@
   grid-template-columns: 1.15rem minmax(0, 1fr) 1.75rem;
   overflow-wrap: anywhere;
   padding: .75rem;
-  pointer-events: auto;
+  pointer-events: none;
 }
-/* Leave room for sticky dialog actions and let taps reach the underlying form. */
+/* Keep persistent notices above the save bar, including full-page editors.
+   Only interactive parts of a notice may intercept a pointer. */
+body:has(.flint-editor-actions) .flint-notifications,
 dialog .flint-notifications { inset-block-end: calc(5rem + env(safe-area-inset-bottom)); }
-.flint-notification[data-type="info"] { pointer-events: none; }
-.flint-notification[data-type="info"] :is(button, a, summary) { pointer-events: auto; }
-.flint-notification[data-type="success"] { pointer-events: none; }
-.flint-notification[data-type="success"] :is(button, a, summary) { pointer-events: auto; }
+.flint-notification :is(button, a, details) { pointer-events: auto; }
 .flint-notification[data-type="info"] { --flint-notification-accent: light-dark(#0e6295, #78d7ff); }
 .flint-notification[data-type="warning"] { --flint-notification-accent: var(--flint-warning); }
 .flint-notification[data-type="error"] { --flint-notification-accent: var(--flint-danger); }
@@ -83,7 +82,12 @@ dialog .flint-notifications { inset-block-end: calc(5rem + env(safe-area-inset-b
 }
 .flint-notification-content { grid-column: 2 / -1; color: var(--flint-muted); font-size: .9rem; }
 .flint-notification-content p { margin: 0; }
-.flint-notification-content .flint-notification-id { margin-block-start: .35rem; font-size: .8rem; }
+.flint-notification-content .flint-notification-id {
+  margin-block-start: .35rem;
+  font-size: .8rem;
+  pointer-events: auto;
+  user-select: all;
+}
 .flint-notification-time {
   background: color-mix(in srgb, var(--flint-notification-accent) 17%, var(--flint-surface));
   border-radius: 1rem;

@@ -39,6 +39,8 @@ export interface FeedbackOptions {
   confirm?: false | ((request: ConfirmationRequest, signal: AbortSignal) => boolean | Promise<boolean>)
   /** Custom notification provider. Callers still render essential inline feedback. */
   notify?: false | ((notification: Notification) => void)
+  /** Remove a queued notice previously sent to the custom notify provider. */
+  dismissOperation?: (operationId: string) => void
 }
 
 export interface FlintMountOptions {
@@ -86,6 +88,17 @@ function install(router: Pick<Router, 'on'>, translate: (message: string) => str
   const view = mountFeedbackView(translate, options.notify === undefined)
   const ask = options.confirm ?? view.confirm
   const publish = options.notify ?? view.notify
+  const dismiss = typeof options.notify === 'function' ? options.dismissOperation : undefined
+  const queuedNotices = new Set<string>()
+
+  function dismissOperation(id: string) {
+    if (!dismiss) return view.dismissOperation(id)
+    // Polling can return the same completed rows repeatedly, including jobs
+    // queued in another session. Only withdraw notices this provider received.
+    if (!queuedNotices.delete(id)) return
+    try { dismiss(id) } catch { console.error('Flint notification provider failed.') }
+  }
+
   let pending: AbortController | undefined
   let requests = 0
   let delay: ReturnType<typeof setTimeout> | undefined
@@ -121,6 +134,7 @@ function install(router: Pick<Router, 'on'>, translate: (message: string) => str
 
   function resetPage() {
     pending?.abort()
+    for (const id of queuedNotices) dismissOperation(id)
     view.clear()
   }
   let hasHiddenDiagnostics = false
@@ -140,7 +154,7 @@ function install(router: Pick<Router, 'on'>, translate: (message: string) => str
 
   return {
     within: view.within,
-    dismissOperation: view.dismissOperation,
+    dismissOperation,
     customConfirmation: options.confirm !== undefined,
     confirm(request: ConfirmationRequest): Promise<boolean> {
       if (!ask || pending) return Promise.resolve(false)
@@ -164,6 +178,10 @@ function install(router: Pick<Router, 'on'>, translate: (message: string) => str
     },
     notify(notification: Notification) {
       if (!publish) return
+      if (dismiss && notification.operationId) {
+        dismissOperation(notification.operationId)
+        queuedNotices.add(notification.operationId)
+      }
       // Feedback extensions must not turn a confirmed mutation into an unknown write.
       try { publish(notification) } catch { console.error('Flint notification provider failed.') }
     },

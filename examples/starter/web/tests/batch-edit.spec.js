@@ -5,6 +5,42 @@ const storePrices = '/panel/store-prices';
 const shiftLimits = '/panel/shift-limits';
 const priceDesk = '/panel/price-desk';
 
+test('export selection cannot replace or widen a batch edit selection', async ({ page }) => {
+  await page.setViewportSize({ width: 1350, height: 870 });
+  await signInDirectory(page);
+  await page.goto(storePrices);
+
+  // Model a host with both features. The export selection can span multiple
+  // pages, while the batch editor must only use the original page selection.
+  await page.route(url => url.pathname === storePrices, async route => {
+    const response = await route.fetch();
+    const json = await response.json();
+    Object.assign(json.props, {
+      exportUrl: storePrices + '/export', exportFormats: ['csv'], exportMaxSelected: 100, exportContext: 'prices',
+    });
+    await route.fulfill({ response, json });
+  }, { times: 1 });
+  await page.getByRole('button', { name: 'Refresh', exact: true }).click();
+  const exporter = page.getByRole('button', { name: 'Export', exact: true });
+  const batch = page.locator('[data-batch-toggle]');
+  const first = page.getByRole('checkbox', { name: 'Select record 1', exact: true });
+  const second = page.getByRole('checkbox', { name: 'Select record 2', exact: true });
+  await expect(exporter).toBeEnabled();
+  await first.check();
+  await exporter.click();
+  await page.getByRole('button', { name: 'Select records', exact: true }).click();
+  await expect(first).not.toBeChecked();
+  await second.check();
+  await expect(batch).toBeHidden();
+  await expect(page.locator('[data-batch-open-selected]')).toBeHidden();
+  await page.getByRole('button', { name: 'Exit', exact: true }).click();
+  await expect(first).toBeChecked();
+  await expect(second).not.toBeChecked();
+  await batch.click();
+  await expect(page.locator('[data-batch-fill-apply]')).toHaveText('Apply to selected (1)');
+  await expect(exporter).toBeDisabled();
+});
+
 test('store-prices built-in BatchEdit: column fill, per-row override, unchanged exclusion, 422 focus, and 409 3-way conflict', async ({ page }) => {
   await page.setViewportSize({ width: 1350, height: 870 });
   await signInDirectory(page);
@@ -205,14 +241,20 @@ test('a failed batch refresh leaves the draft locked until fresh rows arrive', a
   await price.fill('161');
   const preview = page.locator('[data-batch-preview]');
   await preview.click();
-  await page.route('**/batch-edit/apply', route => route.fulfill({ status: 503 }), { times: 1 });
-  await page.locator('[data-batch-apply]').click();
-  const reload = page.locator('[data-batch-reload-unknown]');
-  await expect(price).toBeDisabled();
+  // Keep interception active across the failed write and the first read.
+  // The price input is already disabled while previewing, so it cannot tell
+  // us that the failed write has been processed and the dialog has closed.
   await page.route('**/price-desk/rows', route => route.fulfill({ status: 503 }), { times: 1 });
-  const failedRead = page.waitForResponse(r => r.url().endsWith('/price-desk/rows') && r.status() === 503);
-  await reload.click();
-  await failedRead;
+  await page.route('**/batch-edit/apply', route => route.fulfill({ status: 503 }), { times: 1 });
+  const apply = page.locator('[data-batch-apply]');
+  await apply.click();
+  const reload = page.locator('[data-batch-reload-unknown]');
+  await expect(apply).toBeHidden();
+  await expect(reload).toBeVisible();
+  await expect(price).toBeDisabled();
+  const [failedRead] = await Promise.all([page.waitForResponse('**/price-desk/rows'), reload.click()]);
+  expect(failedRead.status()).toBe(503);
+  await expect(price).toBeDisabled();
   await expect(preview).toBeDisabled();
   await reload.click();
   await expect(preview).toBeEnabled();
