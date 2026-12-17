@@ -5,12 +5,13 @@ The layout probe uses the embedded React and Vue bundles, in-memory Inertia resp
 and a local Chromium. No database, production accounts or remote pages are required.
 
 ```sh
-FLINT_UX_WIDTHS=390,1280 node ui/tools/ux-matrix.mjs
+FLINT_UX_METRICS=1 FLINT_UX_WIDTHS=390,1280 node ui/tools/ux-matrix.mjs
 FLINT_UX_OUTPUT="$PWD/.cache/ux" FLINT_UX_STRICT=1 node ui/tools/ux-matrix.mjs
 ```
 
 Set `FLINT_UX_PAGES` to a regular expression matching manifest names and
-`FLINT_UX_LOCALE` to force a language. The full sweep varies theme, density,
+`FLINT_UX_LOCALE` to force a language. Published captures use English by default.
+Store Russian examples separately. The full sweep varies theme, density,
 text size and viewport. The fixtures check layout, not access policy or mutations.
 Use the Starter Playwright suites for the actual requests and permission checks.
 
