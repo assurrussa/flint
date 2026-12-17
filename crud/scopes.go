@@ -1,6 +1,24 @@
 package crud
 
-import "go.laravel.com/model"
+import (
+	"context"
+
+	"go.laravel.com/model"
+)
+
+// ModelScope adapts a native Laravel scope to ModelOptions.Scope. Flint groups
+// the predicate on the resource connection before applying any list filters.
+// Keep a context-aware Scope for restrictions that depend on the current user.
+func ModelScope[T any](
+	scope func(*model.Builder[T]) *model.Builder[T],
+) func(context.Context, *model.Builder[T]) *model.Builder[T] {
+	if scope == nil {
+		return nil // Leave the required scope unset for registration validation.
+	}
+	return func(_ context.Context, q *model.Builder[T]) *model.Builder[T] {
+		return nativeCondition(q, scope)
+	}
+}
 
 // ScopeValue binds a parameterized Laravel model scope to a list filter.
 // The factory runs only when the query applies the validated filter.
@@ -37,12 +55,16 @@ func (f Filter[T]) IsScopeToggle() bool { return f.scopeToggle }
 
 func applyScope[T any](q *model.Builder[T], scope func(*model.Builder[T]) *model.Builder[T]) *model.Builder[T] {
 	return q.Scope(func(base *model.Builder[T]) *model.Builder[T] {
-		if scope != nil {
-			if result := scope(base); result != nil {
-				return result
-			}
-		}
-		// A missing condition from host code must never broaden the result.
-		return base.WhereRaw("1 = 0")
+		return nativeCondition(base, scope)
 	})
+}
+
+func nativeCondition[T any](q *model.Builder[T], scope func(*model.Builder[T]) *model.Builder[T]) *model.Builder[T] {
+	if scope != nil {
+		if result := scope(q); result != nil {
+			return result
+		}
+	}
+	// A missing condition from host code must never broaden the result.
+	return q.WhereRaw("1 = 0")
 }

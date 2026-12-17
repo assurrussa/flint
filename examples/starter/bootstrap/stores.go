@@ -7,6 +7,7 @@ import (
 	"go.laravel.com/schema"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/crud"
 	"github.com/assurrussa/flint/examples/starter/models"
 	"github.com/assurrussa/flint/resource"
 	"github.com/assurrussa/flint/resource/fields"
@@ -22,7 +23,8 @@ func demoStores(editable bool) flint.Registration {
 		},
 	}
 	options := flint.ModelOptions[models.DemoStore]{
-		Scope: activeDemoStores, Authorize: demoCatalogRead[models.DemoStore],
+		Scope:     crud.ModelScope((models.DemoStore{}).Active),
+		Authorize: demoCatalogRead[models.DemoStore],
 		RelationManagers: []flint.RelationManager[models.DemoStore]{
 			flint.Related[models.DemoStore, models.DemoProduct]("products", "demo-products").
 				Title("Products").Titles(map[string]string{"ru": demoProductsRU}).Columns("name", "detail.sku"),
@@ -37,10 +39,6 @@ func demoStores(editable bool) flint.Registration {
 		demoCatalogWriters(&options, "store")
 	}
 	return flint.Model(definition, options)
-}
-
-func activeDemoStores(_ context.Context, query *model.Builder[models.DemoStore]) *model.Builder[models.DemoStore] {
-	return (models.DemoStore{}).Active(query)
 }
 
 // Check inside the trash transaction, while the store is locked. The host can

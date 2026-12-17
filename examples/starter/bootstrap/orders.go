@@ -81,9 +81,7 @@ func demoOrders(editable bool) flint.Registration {
 		},
 	}
 	options := flint.ModelOptions[models.DemoOrder]{
-		Scope: func(_ context.Context, q *model.Builder[models.DemoOrder]) *model.Builder[models.DemoOrder] {
-			return (models.DemoOrder{}).Active(q)
-		},
+		Scope:     crud.ModelScope((models.DemoOrder{}).Active),
 		Authorize: demoCatalogRead[models.DemoOrder],
 		Relations: []flint.Relation[models.DemoOrder]{
 			flint.BelongsTo[models.DemoOrder](demoSellerKey, "Seller", demoSellerKey, availableDemoSellers,

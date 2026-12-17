@@ -5,9 +5,12 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"path/filepath"
 	"testing"
 
 	excel "github.com/assurrussa/laravel-go-excel"
+	"go.laravel.com/db"
+	"go.laravel.com/db/sqlite"
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/model"
 	"go.laravel.com/web"
@@ -23,15 +26,47 @@ func nativeScopeRegistration(defaults map[string]string, filters ...crud.Filter[
 		Key: "entries", Title: "Entries", DirectView: true,
 		Fields: []flint.Field{fields.Text("name", "Name", fields.Filterable())},
 	}, flint.ModelOptions[listEntry]{
-		Scope: func(_ context.Context, q *model.Builder[listEntry]) *model.Builder[listEntry] {
+		Scope: crud.ModelScope(func(q *model.Builder[listEntry]) *model.Builder[listEntry] {
 			return q.WhereEq("team", "staff")
-		},
+		}),
 		Authorize:      func(context.Context, resource.Operation, *listEntry) error { return nil },
 		Filters:        []crud.Option[listEntry]{crud.ExcludeFilters[listEntry]("name"), crud.WithFilters(filters...)},
 		DefaultFilters: defaults,
 		Export: flint.Export[listEntry]().Fields("name").Formats(excel.CSV).
 			Authorize(func(context.Context) error { return nil }),
 	})
+}
+
+func TestModelScopeOnBusinessConnection(t *testing.T) {
+	business, err := db.Open(db.Config{URL: "sqlite:" + filepath.Join(t.TempDir(), "business.sqlite")}, sqlite.Driver)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = business.Close() })
+	reg := func(key string, scope func(*model.Builder[listEntry]) *model.Builder[listEntry]) flint.Registration {
+		return flint.Model(flint.Resource[listEntry]{
+			Key: key, Title: "Entries", DirectView: true,
+			Fields: []flint.Field{fields.Text("name", "Name", fields.Filterable())},
+		}, flint.ModelOptions[listEntry]{
+			Connection: business,
+			Scope:      crud.ModelScope(scope),
+			Authorize:  func(context.Context, resource.Operation, *listEntry) error { return nil },
+		})
+	}
+	assertStartupError(t, flint.New(panelConfig(), flint.CRUD(reg("missing", nil))), "requires a scope")
+	panel := flint.New(panelConfig(), flint.CRUD(
+		reg("entries", func(q *model.Builder[listEntry]) *model.Builder[listEntry] {
+			return q.WhereEq("team", "staff").OrWhereEq("team", "public")
+		}),
+		reg("none", func(*model.Builder[listEntry]) *model.Builder[listEntry] { return nil }),
+	))
+	app := laraveltest.New(t, appearanceAppOptions(t, panel, "fixture_"))
+	execConnectionFixture(t, business.Context(t.Context()),
+		"CREATE TABLE list_entries (id INTEGER PRIMARY KEY, team TEXT, city INTEGER, name TEXT, active BOOLEAN)",
+		"INSERT INTO list_entries VALUES (1,'staff',0,'local',true),(2,'public',0,'featured',true),(3,'other',0,'featured',true)")
+	app.Get("/admin/entries?filter.name=featured").AssertOK().AssertProp("total", 1).AssertProp("rows.0.id", "2")
+	app.Get("/admin/entries/3/view").AssertStatus(http.StatusNotFound)
+	app.Get("/admin/none").AssertOK().AssertProp("total", 0)
 }
 
 func showcaseEntries(q *model.Builder[listEntry]) *model.Builder[listEntry] {

@@ -10,6 +10,7 @@ import (
 	"go.laravel.com/model"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/crud"
 	"github.com/assurrussa/flint/examples/starter/database/seeders"
 	"github.com/assurrussa/flint/examples/starter/models"
 	"github.com/assurrussa/flint/resource"
@@ -249,18 +250,14 @@ func demoProducts(editable, photoUploads, video, audited bool) flint.Registratio
 	}
 	options := flint.ModelOptions[models.DemoProduct]{
 		RelationManagers: productManagers(editable),
-		Scope: func(_ context.Context, query *model.Builder[models.DemoProduct]) *model.Builder[models.DemoProduct] {
-			if !editable {
-				return (models.DemoProduct{}).Active(query)
-			}
-			return query // Resource trash applies its own active/deleted filter.
-		},
-		Authorize: demoCatalogRead[models.DemoProduct],
+		Scope:            crud.ModelScope((models.DemoProduct{}).Active),
+		Authorize:        demoCatalogRead[models.DemoProduct],
 	}
 	if editable {
 		definition.Concurrency.RevisionColumn = starterRevisionColumn
 		definition.SoftDelete = true
 		demoCatalogWriters(&options, demoProductKey)
+		options.Scope = demoCatalogScope[models.DemoProduct] // Resource trash applies its own active/deleted filter.
 		protectCollectionProducts(&options)
 		options.ValidateCreate, options.ValidateUpdate = validateDemoPrice, validateDemoPrice
 		options.Relations = []flint.Relation[models.DemoProduct]{
