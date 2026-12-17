@@ -65,6 +65,8 @@ test('preview maps a CSV again without changing the catalogue, URL or browser hi
   await trigger.press('Enter');
   const dialog = page.getByRole('dialog', { name: 'Import preview' });
   const input = dialog.locator('input[type=file]');
+  const step = dialog.getByRole('list', { name: 'Import steps' }).locator('[aria-current=step]');
+  await expect(step).toHaveText('File');
   await preview(page, () => input.setInputFiles({ ...file, buffer: Buffer.from('name,price,sku\nLamp,100,01') }));
   await expect(dialog.getByRole('alert')).toContainText('Choose a file with at least 4 columns');
   await expect(dialog.getByRole('combobox').first()).toBeDisabled();
@@ -73,11 +75,14 @@ test('preview maps a CSV again without changing the catalogue, URL or browser hi
   expect(initial.ready).toBe(false);
   expect(initial.mapping).toEqual({ sku: 1, price: 3, seller: 4 });
   const mapping = dialog.getByRole('combobox', { name: 'Product', exact: true });
+  await expect(step).toHaveText('Mapping');
+  await expect(mapping).toHaveAttribute('aria-invalid', 'true');
   const check = button(dialog, 'Preview');
   await expect(check).toBeDisabled();
   await mapping.selectOption('2');
   const result = await preview(page, () => check.click());
   expect(result).toMatchObject({ ready: true, total: 4, create: 1, update: 1, conflicts: 1, invalid: 1 });
+  await expect(step).toHaveText('Review');
   await expect(button(dialog, 'Apply import')).toHaveCount(0);
   const table = dialog.getByRole('table', { name: 'Preview rows' });
   const row = name => table.getByRole('row').filter({ hasText: name });
@@ -120,6 +125,8 @@ test('XLSX preview preserves worksheet row numbers and text SKU on mobile', asyn
   expect(result).toMatchObject({ ready: true, total: 2, create: 1, invalid: 1 });
   await expect(dialog.getByRole('table', { name: 'Preview rows' })).toContainText('0012');
   const issues = dialog.getByRole('table', { name: 'Row errors' });
+  await dialog.getByRole('button', { name: /^View errors/ }).click();
+  await expect(dialog.getByRole('region', { name: 'Row errors' })).toBeFocused();
   await expect(issues.getByRole('rowheader', { name: '7', exact: true })).toBeVisible();
   await expect(issues).toContainText('Seller');
   await issues.scrollIntoViewIfNeeded();
@@ -139,6 +146,7 @@ test('XLSX preview preserves worksheet row numbers and text SKU on mobile', asyn
   await expect.poll(() => confirmation.evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0);
   await button(confirmation, 'Apply import').click();
   const report = page.getByRole('dialog', { name: 'Import report' });
+  await expect(report.locator('[aria-current=step]')).toHaveText('Results');
   await expect(report.getByRole('rowheader', { name: '7', exact: true })).toBeVisible();
   await expect(report.getByRole('cell', { name: 'Created' })).toHaveCount(2);
   await expect.poll(() => report.evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0);

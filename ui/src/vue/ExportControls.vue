@@ -2,7 +2,8 @@
 import { computed, nextTick, ref, useId } from 'vue'
 
 import { prepareExport } from '../shared/list.ts'
-import { exportDraft, focusMovedColumn, moveExportColumn, tableExportFields, type ExportControlsProps } from '../shared/listExport.ts'
+import { exportColumnPreview, exportDraft, focusMovedColumn, moveExportColumn, tableExportFields, type ExportControlsProps } from '../shared/listExport.ts'
+import '../shared/listExport.css'
 import Icon from './Icon.vue'
 import { useLocale } from './locale.ts'
 
@@ -54,6 +55,7 @@ function switchMode() {
     <button type="button" class="flint-button flint-button-secondary" :disabled="busy || !state.ids.size"
       @click="exporter.clear">{{ t('Clear selection') }}</button>
     <button type="button" class="flint-button flint-button-secondary" @click="switchMode">{{ t('Exit') }}</button>
+    <p v-if="!state.ids.size && !state.message">{{ t('Choose records in the table to enable downloads.') }}</p>
     <p v-if="state.message" :role="state.error ? 'alert' : 'status'" :data-error="state.error || undefined">{{ state.message }}</p>
   </div>
   <template v-else>
@@ -64,7 +66,8 @@ function switchMode() {
           method="post" :action="list.exportUrl" @submit="prepareExport($event.currentTarget as HTMLFormElement)">
       <input type="hidden" name="_token">
       <input v-if="state.fields" type="hidden" name="fields" :value="JSON.stringify(state.fields)">
-      <p>{{ t('All matching records') }}<template v-if="state.fields"> · {{ t('Columns ({count})', { count: state.fields.length }) }}</template></p>
+      <p>{{ t('All matching records') }}<template v-if="keys.length"> · {{ t('Columns ({count})', { count: (state.fields ?? keys).length }) }}</template></p>
+      <p v-if="list.exportQueueUrl" class="flint-export-channel">{{ t('Download now') }}</p>
       <button v-for="format in list.exportFormats" :key="format" type="submit" class="flint-list-action"
               name="format" :value="format" :disabled="busy">{{ format.toUpperCase() }}</button>
       <button v-if="keys.length" type="button" class="flint-list-action" aria-haspopup="dialog"
@@ -72,6 +75,7 @@ function switchMode() {
       <button v-if="list.exportMaxSelected && list.exportContext" type="button" class="flint-list-action"
               :disabled="busy" @click="switchMode">{{ t('Select records') }}</button>
       <template v-if="list.exportQueueUrl">
+        <p class="flint-export-channel">{{ t('Run in background') }}</p>
         <button v-for="format in list.exportFormats" :key="'queue-' + format" type="button" class="flint-list-action"
                 :disabled="busy" @click="menu?.hidePopover(); exporter.queue(list, format)">
           <Icon name="queue" />{{ t('Queue {format}', { format: format.toUpperCase() }) }}
@@ -86,6 +90,10 @@ function switchMode() {
       <button type="button" class="flint-list-action" :aria-label="t('Close')" @click="dialog?.close()"><Icon name="close" /></button>
     </header>
     <div class="flint-grid-settings datagrid-settings">
+      <div class="flint-export-summary" aria-live="polite" aria-atomic="true">
+        <strong>{{ t('Columns in file · {count} of {total}', { count: chosen.length, total: keys.length }) }}</strong>
+        <span v-if="chosen.length">{{ exportColumnPreview(chosen, labels) }}</span>
+      </div>
       <ol class="datagrid-column-list">
         <li v-for="(item, index) in draft" :key="item.key">
           <label><input type="checkbox" v-model="item.checked">{{ labels.get(item.key) ?? item.key }}</label>

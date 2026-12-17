@@ -71,6 +71,7 @@ const changes = computed(() => review.value?.changes.map(item => changeView(item
         <strong v-if="state.remaining">{{ t('Time left · {time}', { time: state.remaining }) }}</strong>
       </p>
       <table v-if="changes.length">
+        <caption>{{ t('Proposal fields ({count})', { count: changes.length }) }}</caption>
         <thead><tr>
           <th scope="col">{{ t('Field') }}</th>
           <th v-if="review.operation === 'update'" scope="col">{{ t('Before') }}</th>
@@ -79,12 +80,13 @@ const changes = computed(() => review.value?.changes.map(item => changeView(item
         <tbody>
           <tr v-for="row in changes" :key="row.field">
             <th scope="row">{{ row.label }}</th>
-            <td v-if="review.operation === 'update'">{{ row.before }}</td>
-            <td>{{ row.after }}</td>
+            <td v-if="review.operation === 'update'"><span aria-hidden="true">{{ t('Before') }}</span><bdi>{{ row.before }}</bdi></td>
+            <td><span aria-hidden="true">{{ t(review.status === 'applied' ? 'After' : 'Proposed value') }}</span><bdi>{{ row.after }}</bdi></td>
           </tr>
         </tbody>
       </table>
       <p v-if="review.status === 'stale' || review.status === 'expired'">{{ t('Ask your assistant for a new proposal.') }}</p>
+      <p v-if="state.canApply">{{ t('Applying saves all proposed changes together.') }}</p>
       <div v-if="state.canApply || state.canReject" class="flint-actions">
         <button v-if="state.canApply" type="button" class="flint-button" :disabled="state.busy" @click="controller.decide('apply')">{{ t('Apply') }}</button>
         <button v-if="state.canReject" type="button" class="flint-button flint-button-secondary" :disabled="state.busy" @click="controller.decide('reject')">{{ t('Reject') }}</button>

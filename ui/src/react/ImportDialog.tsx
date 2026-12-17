@@ -8,6 +8,7 @@ import '../shared/importPreview.css'
 export function ImportDialog(props: ImportOptions & { trigger: HTMLButtonElement, close: (refresh: boolean) => void }) {
   const { language, t } = useLocale()
   const dialog = useRef<HTMLDialogElement>(null)
+  const errors = useRef<HTMLDivElement>(null)
   const [background, setBackground] = useState(false)
   const [controller] = useState(() => createImportPreview({ ...props, queued: () => props.close(false) }))
   const state = useSyncExternalStore(controller.subscribe, controller.getState)
@@ -25,6 +26,9 @@ export function ImportDialog(props: ImportOptions & { trigger: HTMLButtonElement
     <div className="flint-edit">
       <header className="flint-heading"><h1 id="flint-import-title">{t(report || props.operation?.reportUrl ? 'Import report' : 'Import preview')}</h1></header>
       <form className="flint-form" onSubmit={event => { event.preventDefault(); void controller.preview() }}>
+        <ol className="flint-import-steps" aria-label={t('Import steps')}>
+          {view.stages.map(stage => <li key={stage.label} aria-current={stage.current ? 'step' : undefined}>{t(stage.label)}</li>)}
+        </ol>
         {props.queueUrl && <label className="flint-filter-toggle">
           <input type="checkbox" checked={background} disabled={view.locked || state.hasFile}
             onChange={event => setBackground(event.currentTarget.checked)} />{t('Preview in background')}
@@ -44,6 +48,7 @@ export function ImportDialog(props: ImportOptions & { trigger: HTMLButtonElement
             {view.fields.map(field => <div className="flint-field" key={field.key}>
               <label htmlFor={'flint-import-column-' + field.key}>{field.label}</label>
               <select id={'flint-import-column-' + field.key} value={field.column} disabled={view.locked || !!view.columnError}
+                aria-invalid={!field.column && !view.columnError || undefined}
                 onChange={event => controller.assign(field.key, Number(event.currentTarget.value))}>
                 <option value="0">{t('Choose column')}</option>
                 {columns.headers.map((header, i) => <option key={i} value={i + 1}>{header}</option>)}
@@ -59,6 +64,11 @@ export function ImportDialog(props: ImportOptions & { trigger: HTMLButtonElement
           <dl className="flint-import-summary" aria-live="polite">
             {view.summary?.map(([label, count]) => <div key={label}><dt>{t(label)}</dt><dd>{count}</dd></div>)}
           </dl>
+          {(view.needsCorrection || view.errorCount > 0) && <div className="flint-import-issues">
+            {view.needsCorrection && <p>{t('Correct the file or column mapping and preview it again.')}</p>}
+            {view.errorCount > 0 && <button type="button" className="flint-button flint-button-secondary"
+              onClick={() => errors.current?.focus()}>{t('View errors ({count})', { count: view.errorCount })}</button>}
+          </div>}
           <section className="flint-import-rows">
             <div className="flint-import-header">
               <h2>{t(view.rowTitle)}</h2>
@@ -97,7 +107,7 @@ export function ImportDialog(props: ImportOptions & { trigger: HTMLButtonElement
             <h2>{t('Row errors')} ({view.errorCount})</h2>
             {view.errors && view.errorCount > view.errors.length &&
               <small>{t('Showing the first {count} errors.', { count: view.errors.length })}</small>}
-            <div className="flint-import-scroll" tabIndex={0}>
+            <div ref={errors} className="flint-import-scroll" tabIndex={0} role="region" aria-label={t('Row errors')}>
               <table aria-label={t('Row errors')}>
                 <thead><tr><th>{t('Row')}</th><th>{t('Field')}</th><th>{t('Error')}</th></tr></thead>
                 <tbody>{view.errors?.map((error, i) => <tr key={i}>

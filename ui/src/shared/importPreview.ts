@@ -380,12 +380,17 @@ export function createImportPreview({ url, applyUrl, queueUrl, operation, queued
 
 export function importView(state: State, { formats, maxBytes, applyUrl, operation }: ImportOptions, language: Language) {
   const { columns, preview, report, page } = state
+  const step = report || operation?.reportUrl ? 'Results' : preview ? 'Review' : columns || operation ? 'Mapping' : 'File'
+  const stages = ['File', 'Mapping', 'Review']
+  if (applyUrl || step === 'Results') stages.push('Results')
   const confirmBefore = operation && !state.retry && preview?.canApply && !expired(preview) && preview.confirmBefore
   const fields = columns?.fields.map(({ key, label, labels }) => {
     const column = Object.hasOwn(columns.mapping, key) ? columns.mapping[key] : 0
     return { key, label: localized(language, label, labels), column, sample: columns.sample?.[column - 1] }
   }) ?? []
   return {
+    stages: stages.map(label => ({ label, current: label === step })),
+    needsCorrection: !!preview && !!(preview.conflicts || preview.invalid || preview.errorCount),
     locked: !!state.applying || !!state.queuing || !!state.retry || !!operation && !operation.remapUrl,
     canApply: !!applyUrl && canApply(preview, !!operation, state.retry),
     confirmBefore: confirmBefore && translate(language, 'Confirm before {time}', {
