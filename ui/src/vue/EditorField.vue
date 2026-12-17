@@ -9,7 +9,8 @@ import type { ChoiceSource } from '../shared/choiceSearch.ts'
 import type { TreeSource } from '../shared/treePicker.ts'
 import type { EditorValue, Field, FieldChoice, GalleryState, PendingUpload, RichTextImageOption, RichTextUpload } from '../shared/contracts.ts'
 import type { FileRemoval } from '../shared/editor.ts'
-import { currencyInputHint, entryValue } from '../shared/list.ts'
+import { currencyInputHint, display, entryValue } from '../shared/list.ts'
+import '../shared/fieldFeedback.css'
 import { localized } from '../shared/locale.ts'
 import { formatJSONDraft, parseJSONDraft, rfc3339ToLocalInput } from '../shared/temporal.ts'
 import type { MediaProcessingStatus, UploadStatus } from '../shared/tusUpload.ts'
@@ -103,7 +104,8 @@ function update(event: Event) {
 </script>
 
 <template>
-  <div class="flint-field" :data-field-invalid="error ? '' : undefined" :role="readOnlyFile ? 'group' : undefined" :aria-labelledby="readOnlyFile ? id + '-label' : undefined">
+  <div class="flint-field" :data-field-invalid="error ? '' : undefined" :data-required="field.required || field.minItems ? '' : undefined"
+       :role="readOnlyFile ? 'group' : undefined" :aria-labelledby="readOnlyFile ? id + '-label' : undefined">
     <span v-if="readOnlyFile" class="flint-field-label" :id="id + '-label'">{{ localized(locale.language, field.label, field.labels) }}</span>
     <label v-else :for="id" :id="id + '-label'">{{ localized(locale.language, field.label, field.labels) }}</label>
     <ResourceFileField v-if="field.upload" :preview-aside="previewAside" :id="id" :label="localized(locale.language, field.label, field.labels)"
@@ -161,7 +163,9 @@ function update(event: Event) {
               @input="update" />
     <input v-else v-bind="attributes" type="text" :value="modelValue == null ? '' : String(modelValue)"
            :inputmode="field.kind === 'integer' ? 'numeric' : field.kind === 'decimal' || field.kind === 'float' ? 'decimal' : undefined" @input="update">
-    <p v-if="hint" :id="id + '-hint'" class="flint-field-hint">{{ hint }}</p>
+    <p v-if="hint" :id="id + '-hint'" class="flint-field-hint">{{ hint }}
+      <span v-if="/^-?\d+$/.test(String(modelValue))" class="flint-money-preview">{{ display(modelValue, locale.language, field.currency) }}</span>
+    </p>
     <button v-if="!field.upload && !field.gallery && !field.tree && !choices && field.nullable && !field.required && modelValue != null" class="flint-clear" type="button"
             :disabled="disabled" @click="emit('update:modelValue', null)">{{ t('Clear value') }}</button>
     <p v-if="error" :id="errorID" class="flint-field-error">{{ error }}</p>

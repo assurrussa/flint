@@ -10,7 +10,7 @@ export function SectionActions({ group, editor }: { group: FieldGroup, editor: F
   const { key, conflict, busy, saving, dirty, message, error } = controls
   return <div className="flint-section-actions" data-section-key={key}>
     {conflict ? <SectionConflict rows={conflict} busy={busy} onResolve={keep => editor.resolveSection(key, keep)} /> : <>
-      {error && message && <p role="alert" className="flint-alert">{t(message)}</p>}
+      {error && message && <p role="alert" className="flint-alert" tabIndex={-1} data-validation-summary="">{t(message)}</p>}
       <div className="flint-actions">
         <span role="status">{saving ? t('Saving section…') : !error && message && t(message)}</span>
         <button type="button" className="flint-button flint-button-secondary" disabled={busy || !dirty}
