@@ -3,6 +3,7 @@ package flint_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"sync/atomic"
@@ -86,6 +87,44 @@ func TestAuthorizeModelFor(t *testing.T) {
 }
 
 type otherAbilityUser struct{ abilityUser }
+
+func TestAuthorizeModelForDenialCauses(t *testing.T) {
+	t.Parallel()
+	ctx := flint.WithPrincipal(t.Context(), flint.Principal{Namespace: "staff", Subject: "42"})
+	var nilDenial *auth.Denial
+	for _, tc := range []struct {
+		name string
+		err  error
+		want error
+	}{
+		{"typed nil", nilDenial, resource.ErrForbidden},
+		{"wrapped", fmt.Errorf("hidden: %w", auth.DenyAsNotFound()), resource.ErrNotFound},
+		{"joined denials", errors.Join(auth.Allow(false), auth.Allow(false)), resource.ErrForbidden},
+		{"mixed", errors.Join(auth.DenyAsNotFound(), context.DeadlineExceeded), context.DeadlineExceeded},
+		{"nested", fmt.Errorf("policy: %w", errors.Join(context.Canceled, auth.Allow(false))), context.Canceled},
+	} {
+		for _, fromResolver := range []bool{true, false} {
+			policy := flint.ModelPolicy[abilityUser, abilityRecord]{List: func() auth.Ability[abilityUser] {
+				return func(context.Context, *abilityUser) error { return tc.err }
+			}}
+			authorize := flint.AuthorizeModelFor(policy, func(context.Context, flint.Principal) (*abilityUser, error) {
+				if fromResolver {
+					return nil, tc.err
+				}
+				return &abilityUser{ID: "42"}, nil
+			})
+			err := authorize(ctx, resource.List, nil)
+			if !errors.Is(err, tc.want) {
+				t.Errorf("%s (resolver %v): want %v", tc.name, fromResolver, tc.want)
+			}
+			if errors.Is(tc.err, context.DeadlineExceeded) || errors.Is(tc.err, context.Canceled) {
+				if !errors.Is(err, flint.ErrAccessUnavailable) {
+					t.Errorf("%s (resolver %v): missing unavailable status", tc.name, fromResolver)
+				}
+			}
+		}
+	}
+}
 
 func TestAuthorizeGuard(t *testing.T) {
 	t.Parallel()

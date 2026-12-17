@@ -36,10 +36,10 @@ func (s *store[T]) DescribeAction(
 			continue
 		}
 		if err := s.authorizeActionTarget(ctx, a, &row); err != nil {
-			if hiddenByPolicy(err) {
-				continue
+			if failure := displayPolicyError(err); failure != nil {
+				return nil, failure
 			}
-			return nil, err
+			continue
 		}
 		rev, _ := s.version(row)
 		target := resource.ActionTarget{RevisionedID: ref, Stale: strconv.FormatInt(rev, 10) != ref.Revision}

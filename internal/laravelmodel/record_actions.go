@@ -112,10 +112,7 @@ func (s *store[T]) availableRecordActions(ctx context.Context, row T, canEdit bo
 			return nil, nil
 		}
 		if err := s.authorizeResource(ctx, resource.Update, &row); err != nil {
-			if hiddenByPolicy(err) {
-				return nil, nil
-			}
-			return nil, err
+			return nil, displayPolicyError(err)
 		}
 	}
 	var states []resource.RecordActionState
@@ -125,10 +122,10 @@ func (s *store[T]) availableRecordActions(ctx context.Context, row T, canEdit bo
 			continue
 		}
 		if err := s.actionPolicy(ctx, action, &row); err != nil {
-			if hiddenByPolicy(err) {
-				continue
+			if failure := displayPolicyError(err); failure != nil {
+				return nil, failure
 			}
-			return nil, err
+			continue
 		}
 		states = append(states, action.state(ctx, row))
 	}

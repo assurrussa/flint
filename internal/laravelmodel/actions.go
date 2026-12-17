@@ -36,12 +36,11 @@ func (s *store[T]) HasActions() bool { return len(s.actions) != 0 || len(s.recor
 func (s *store[T]) availableActions(ctx context.Context, row T) ([]resource.AvailableAction, error) {
 	var allowed []resource.AvailableAction
 	for _, action := range s.actions {
-		err := action.Authorize(ctx, row)
-		if hiddenByPolicy(err) {
+		if err := action.Authorize(ctx, row); err != nil {
+			if failure := displayPolicyError(err); failure != nil {
+				return nil, failure
+			}
 			continue
-		}
-		if err != nil {
-			return nil, err
 		}
 		allowed = append(allowed, resource.AvailableAction{
 			Key: action.Key, Label: action.Label, Labels: maps.Clone(action.Labels),

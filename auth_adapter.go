@@ -8,6 +8,7 @@ import (
 	"go.laravel.com/auth"
 	"go.laravel.com/web"
 
+	"github.com/assurrussa/flint/internal/accesscheck"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -139,15 +140,18 @@ func (p ModelPolicy[U, T]) abilityFor(op resource.Operation, row *T) (auth.Abili
 }
 
 func mapAuthError(err error) error {
-	if err == nil || errors.Is(err, ErrAccessUnavailable) {
+	var denial *auth.Denial
+	if !errors.As(err, &denial) {
 		return err
 	}
-	var denial *auth.Denial
-	if errors.As(err, &denial) {
-		if denial.Status == http.StatusNotFound {
-			return resource.ErrNotFound
-		}
-		return resource.ErrForbidden
+	if failure := accesscheck.PolicyFailure(err, func(cause error) bool {
+		var d *auth.Denial
+		return errors.As(cause, &d)
+	}); failure != nil {
+		return failure
 	}
-	return err
+	if denial != nil && denial.Status == http.StatusNotFound {
+		return resource.ErrNotFound
+	}
+	return resource.ErrForbidden
 }

@@ -205,8 +205,8 @@ func (s *store[T]) listRecord(ctx context.Context, row T) (resource.Record, erro
 	if s.historyReadable(ctx) && !s.isTrashed(row) {
 		if err := s.authorizeHistory(ctx, row); err == nil {
 			record.CanViewHistory = true
-		} else if !hiddenByPolicy(err) {
-			return resource.Record{}, err
+		} else if failure := displayPolicyError(err); failure != nil {
+			return resource.Record{}, failure
 		}
 	}
 	if record.CanUpdate && len(s.actions) != 0 && accesscheck.AllowsMutation(ctx) {
@@ -559,11 +559,7 @@ func (s *store[T]) permission(ctx context.Context, operation resource.Operation,
 		return false, nil
 	}
 	err := s.authorize(ctx, operation, row)
-	if hiddenByPolicy(err) {
-		return false, nil
-	}
-
-	return err == nil, err
+	return err == nil, displayPolicyError(err)
 }
 
 func (s *store[T]) deleteEnabled() bool {
