@@ -47,11 +47,10 @@ options.Packages = append(options.Packages, panel)
 Here `catalogModule` registers the resulting models. An application using
 `flint.CRUD(...)` directly can add the same operations module to its own
 module list. A writable import additionally needs `AllowApply()`, history,
-a revision field and a journal on the same primary database.
-A queued apply publishes the operation status and receipt in one transaction
-on the panel writer. A resource with an explicit `Connection` can queue
-preview-only imports or use [synchronous writes](resource-import.md#use-a-business-database).
-Registering both `AllowQueue()` and `AllowApply()` on it fails at startup.
+a revision column and a journal on the resource writer. When the panel
+and resource share a writer pool, the operation, receipt, journal and
+requested delivery commit together. For a [different writer](#applying-on-another-database)
+Flint publishes the result after the catalogue transaction commits.
 
 - Install the application's Laravel queue tables and run the normal migration
   command. Flint registers its own prefixed tables for operations, private
@@ -151,12 +150,71 @@ Time waiting in the queue and acquiring row locks counts. An expired or
 changed plan requires a new preview and decision. Each application rechecks
 the complete source, matching records, relationships and revisions under
 the [existing transactional contract](resource-import.md#confirmation-and-retries).
-A successful commit publishes the operation, receipt, journal and requested
-delivery together. Use `ReadImportReport(ctx, apply.ID)` to read the receipt
-for up to 24 hours after commit, subject to current access. The private source
-remains available to the verification code for that period.
+Use `ReadImportReport(ctx, apply.ID)` to read the receipt for up to 24 hours
+after commit, subject to current access and the private source being available.
+Replaying a command or recovering a result never renews this deadline.
 
 ![Report for a confirmed product import in Vue](starter-operations-report-vue.png)
+
+## Applying on another database
+
+Use the [business connection and migrations](resource-import.md#use-a-business-database)
+with the existing product fields, host authorization, scope and revision checks.
+
+```go
+products.Connection = catalogDB
+products.History = flint.History[Product]().Fields("sku", "price").TrackActions()
+products.Import = flint.Import[Product]().
+    Fields("sku", "price").MatchBy("sku").Unique("sku").
+    AllowCreate().AllowUpdate().AllowApply().AllowQueue().
+    Authorize(canImportProducts)
+```
+
+The model connection selects the data store. `OperationsConfig.Connection`
+selects the Laravel queue. An explicit connection to the panel pool still
+uses one transaction. With separate pools the worker follows these steps.
+
+1. Reserve a single successor for the preview and persist its opaque link
+   to the original store in the panel. Only the operation ID enters Laravel's queue.
+2. Serialize each attempt on that store's execution row. Restore the current
+   actor and partition before any new import. Recheck the signed input, plan,
+   permissions, relationships and revisions. Commit all changed rows, audit,
+   versions, receipt and execution outcome in one catalogue transaction.
+3. Publish that outcome and schedule authorized notification delivery in a
+   separate panel transaction. Only the current lease can publish. Acknowledge
+   publication on the original writer. Workers retry lost acknowledgements.
+
+An interrupted worker checks the outcome before reading the private file or
+consuming a write attempt. A final refusal must acquire the same lock as the
+writer. If the writer already committed, that decision wins. A timeout alone
+cannot establish a rollback. Make external effects in application callbacks
+idempotent or persist a delivery request in the business transaction.
+
+| Status and code | Meaning |
+| --- | --- |
+| `running` with `reconciling` | Wait for automatic recovery. Do not submit a second file. |
+| `ready` with `applied_report_unavailable` | Changes committed. The report source is missing or invalid. |
+| `expired` with `applied_report_expired` | Changes committed. The original report deadline passed. |
+
+[Desktop in React](starter-import-outcomes-react.png) · [Phone in Vue](starter-import-outcomes-mobile-vue.png)
+
+The technical outcome holds no source, record IDs or confirmation proof.
+It survives receipt expiry and is eligible for pruning seven days after
+acknowledgement. The panel retains the technical link until acknowledgement.
+An unavailable or changed business store pauses reconciliation. Restore the
+original connection and installation identity before retrying. Never point
+unresolved commands at a replacement catalogue.
+
+### Deployment order
+
+1. Apply the panel migrations and run `flint.ImportMigrations(prefix)` and
+   journal migrations on each catalogue. Retain the original table prefix.
+2. Upgrade the web process, SDK clients and **all workers** before enabling
+   queued writes on a separate pool. Restart workers. Run `flint:doctor --json`
+   to check local and business schemas and look for old pending results.
+3. Enable the combination on one resource first. To roll back, stop accepting
+   new submissions while compatible workers drain and acknowledge existing
+   ones. Keep the original registration, keys, storage and connections available.
 
 ## Recovery and retention
 
@@ -169,8 +227,8 @@ server-provided URLs and expect HTTP 202. Do not send account or disk names.
 Each worker runs bounded maintenance on startup and every minute. Database
 claims coordinate concurrent workers. Interrupted jobs can restart from the
 beginning with a new attempt and a separate temporary object. The current
-attempt alone can commit a result. A transient error permits up to three
-execution attempts. The audit records the final export outcome once when a
+attempt alone can publish a result. A transient error permits up to three
+execution attempts. Reconciliation retries have a separate capped backoff. The audit records the final export outcome once when a
 journal is installed.
 
 Keep the worker's temporary directory private. On Unix the export scratch

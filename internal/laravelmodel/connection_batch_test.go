@@ -433,7 +433,7 @@ func TestResourceConnectionRejectsCrossPoolManagersAnd2PCFeatures(t *testing.T) 
 		t.Fatal("expected cross-pool RelationManager bind error")
 	}
 
-	// Publishing the result of a queued write needs the application transaction.
+	// Separate queued imports still require history on the business writer.
 	_, err = laravelmodel.Compile(resource.Definition[multiDBOrder]{
 		Key:         "orders-hist",
 		Title:       "Orders",
@@ -446,7 +446,7 @@ func TestResourceConnectionRejectsCrossPoolManagersAnd2PCFeatures(t *testing.T) 
 		Import: new(laravelmodel.ImportOptions[multiDBOrder]).Fields("title").MatchBy("title").
 			AllowCreate().AllowQueue().AllowApply(),
 	})
-	if err == nil || !strings.Contains(err.Error(), "queued import writes") {
-		t.Fatalf("expected an explicit queue configuration error, got %v", err)
+	if err == nil || !strings.Contains(err.Error(), "revisions and history") {
+		t.Fatalf("expected required history, got %v", err)
 	}
 }

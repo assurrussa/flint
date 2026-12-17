@@ -55,21 +55,45 @@ const errors = new Map([
   ['failed', 'The operation could not be completed.'],
 ])
 
+// Row counts describe work in progress. Only the server can confirm a commit,
+// and a committed import outlives its private report.
+function importPhase(op: Operation) {
+  if (op.kind !== 'import.apply') return
+  if (op.status === 'running') {
+    if (op.code === 'reconciling') {
+      return { label: 'Checking import result', tone: 'info', detail: 'The status will update automatically.' }
+    }
+    if (op.total && op.processed >= op.total) return { label: 'Finalizing import', tone: 'info' }
+  }
+  if (op.status === 'expired' && op.code === 'applied_report_expired') {
+    return { label: 'Import applied', tone: 'success', detail: 'The report has expired.' }
+  }
+  if (op.status === 'ready' && op.code === 'applied_report_unavailable') {
+    return { label: 'Import applied', tone: 'success', detail: 'The report is unavailable.' }
+  }
+}
+
 export function operationView(op: Operation, language: Language) {
   const t = (key: string, args?: Record<string, number | string>) => translate(language, key, args)
   const count = (value: number) => value.toLocaleString(language)
+  const phase = importPhase(op)
+  const ready = op.status === 'ready' && !phase
+  const detail = phase?.detail ?? errors.get(op.code ?? '')
   const progress = op.total == null
     ? t(op.processed === 1 ? 'Processed one row' : 'Processed {count} rows', { count: count(op.processed) })
     : t('{processed} of {total}', { processed: count(op.processed), total: count(op.total) })
   const format = op.format.toUpperCase()
   return {
     title: [t(names[op.kind]), localized(language, op.title || op.resource, op.titles), format].filter(Boolean).join(' · '),
-    status: language === 'ru' && op.status === 'ready' ? 'Готово' : t(status[op.status]),
-    tone: tones[op.status],
-    progress: op.skipped ? progress + ' · ' + t('Skipped {count}', { count: count(op.skipped) }) : progress,
+    status: phase ? t(phase.label) : language === 'ru' && ready ? 'Готово' : t(status[op.status]),
+    tone: phase?.tone ?? tones[op.status],
+    progress: phase && !op.processed ? undefined
+      : op.skipped ? progress + ' · ' + t('Skipped {count}', { count: count(op.skipped) }) : progress,
+    showProgressBar: op.status === 'running' && !!op.total && !phase,
+    canOpen: ready && (op.kind === 'import.preview' ? !!op.previewUrl : op.kind === 'import.apply' && !!op.reportUrl),
     started: monitorTime(op.createdAt, true, language),
-    expires: op.expiresAt && op.status === 'ready' && t('Available until {time}', { time: monitorTime(op.expiresAt, true, language) }),
-    reason: op.code && errors.has(op.code) ? t(errors.get(op.code)!) : undefined,
+    expires: op.expiresAt && ready && t('Available until {time}', { time: monitorTime(op.expiresAt, true, language) }),
+    reason: detail && t(detail),
     download: t('Download {format}', { format }),
   }
 }
