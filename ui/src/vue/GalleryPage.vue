@@ -49,7 +49,7 @@ async function reset(event: MouseEvent) {
   draft.value = galleryDraft(t)
   quantity.value = 24
   sort.value = undefined
-  setLayout({})
+  table.value = { ...table.value, layout: {}, narrowMode: 'table', dirty: true }
   display.value = 'records'
   drawer.value = false
 }
@@ -104,6 +104,7 @@ async function reset(event: MouseEvent) {
           <Button @click="display = 'records'; displayControl?.focus()">{{ t('Retry') }}</Button>
         </div>
         <DataGrid v-else v-bind="grid" :rows="display === 'empty' ? [] : grid.rows" :sort="sort" :on-sort="value => sort = value" :layout="table.layout" :on-layout-change="setLayout"
+          :narrow-mode="table.narrowMode ?? 'table'" :on-narrow-mode-change="narrowMode => table = { ...table, narrowMode, dirty: true }"
           :resize-label="column => t('Resize {name}', { name: column.label })" :label="t('Data table')" :empty-label="t('No records found.')" />
       </section>
       <GalleryCommand v-if="galleryCommand" :key="generation" :routes="galleryCommand" :quantity="quantity" @apply="quantity = $event" />

@@ -459,6 +459,8 @@ function actionLabel(kind: RowAction) {
         v-bind="gridScroll ? { data: 'gridScroll', manual: !gridAutoLoad, onlyNext: true, preserveUrl: true } : {}">
       <DataGrid
         :columns="gridColumns" :layout="layoutState.layout" :on-layout-change="grid.update"
+        :summary-fields="resource.presentation?.grid?.summaryFields" :translate="t"
+        :narrow-mode="layoutState.narrowMode" :on-narrow-mode-change="grid.setNarrowMode"
         :resize-label="column => t('Resize {name}', { name: column.label })"
         :sort="sort" :on-sort="changeSort"
         :rows="result.rows" :busy="state.busy || navigating" :empty-label="result.empty.label" :actions-label="t('Actions')">
