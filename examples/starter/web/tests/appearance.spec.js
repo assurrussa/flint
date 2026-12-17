@@ -1,3 +1,4 @@
+import { openSettingsSections } from './settings-navigation.js';
 import { expect, test } from '@playwright/test';
 import { field, hostHeading, signIn } from './support.js';
 
@@ -59,6 +60,7 @@ function settingsNav(page) {
 
 async function openAppearance(page) {
   await settingsNav(page).click();
+  await openSettingsSections(page);
   await page.getByRole('navigation', { name: 'Settings' }).getByRole('link', { name: 'Project appearance', exact: true }).click();
   await expect(page).toHaveURL(new RegExp(appearanceURL + '$'));
 }
@@ -76,6 +78,7 @@ function preview(page, mode) {
 }
 
 async function openInterface(page) {
+  await openSettingsSections(page);
   await page.getByRole('link', { name: 'Interface', exact: true }).click();
   await expect(page).toHaveURL(new RegExp(interfaceURL + '$'));
 }
@@ -478,6 +481,11 @@ test('isolates the mobile preview and clears an abandoned draft after browser Ba
   const initialMode = await html(page).getAttribute('data-theme-mode');
   await palette(page, 'Emerald').check();
   const previewModes = page.getByRole('group', { name: 'Preview color mode' });
+  const devices = page.getByRole('group', { name: 'Preview device' });
+  await devices.getByRole('button', { name: 'Phone' }).click();
+  await expect(preview(page, 'light').locator('.flint-preview-nav')).toBeHidden();
+  await devices.getByRole('button', { name: 'Desktop' }).click();
+  await expect(preview(page, 'light').locator('.flint-preview-nav')).toBeVisible();
   await expect(preview(page, 'light')).toBeVisible();
   await expect(preview(page, 'dark')).toBeHidden();
   await previewModes.getByRole('button', { name: 'Dark', exact: true }).click();
