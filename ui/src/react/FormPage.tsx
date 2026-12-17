@@ -19,7 +19,7 @@ import { EditorField } from './EditorField.tsx'
 import { FieldGroup } from './FieldGroup.tsx'
 import { SectionActions } from './SectionActions.tsx'
 import { wholeFormBlocked } from '../shared/sectionEditor.ts'
-import { formBackground, formLayout, formSections, invalidSection, shownSection, manageFormDialog, moveTab, previewField, recordTitle, revealInvalidTab, watchPreview } from '../shared/presentation.ts'
+import { formBackground, formLayout, formSections, hasFormReturnLink, invalidSection, shownSection, manageFormDialog, moveTab, previewField, recordTitle, revealInvalidTab, watchFormTabs, watchPreview } from '../shared/presentation.ts'
 import '../shared/list.css'
 import '../shared/presentation.css'
 
@@ -93,6 +93,8 @@ function Editor(props: FormProps & { nested?: NestedEditor }) {
   const form = useRef<HTMLFormElement>(null)
   const focusedValidation = useRef(0)
   const [background] = useState(() => formBackground(resource))
+  const [expanded, setExpanded] = useState(false)
+  const expandLabel = t(expanded ? 'Restore editor width' : 'Expand editor')
   const dialog = useRef<HTMLDialogElement>(null)
   const layout = formLayout(props)
   const sections = formSections(props, language, state.tus, state.values, state)
@@ -136,7 +138,7 @@ function Editor(props: FormProps & { nested?: NestedEditor }) {
         event.stopPropagation()
         if (props.submitUrl) void editor.submit('save', false, (event.nativeEvent as SubmitEvent).submitter?.hasAttribute('data-continue'))
       }}>
-        {tabs && <div role="tablist" aria-label={t('Form sections')} className="flint-form-tabs"
+        {tabs && <div ref={watchFormTabs} role="tablist" aria-label={t('Form sections')} className="flint-form-tabs"
           onKeyDown={event => moveTab(event.nativeEvent, select)}>
           {sections.map((section, i) => <button key={section.key} type="button" role="tab" hidden={!shownSection(section)}
             id={prefix + 'flint-tab-' + i} aria-controls={prefix + 'flint-section-' + i} aria-selected={!relation && active === section}
@@ -221,8 +223,9 @@ function Editor(props: FormProps & { nested?: NestedEditor }) {
   )
 
   const content = (
-    <div className="flint-edit" data-wide={!!resource.presentation?.previewField || !!state.draft?.groups.length || !!formAsideSlots?.length || undefined}>
-      {!background && !nested && <a className="flint-link-back" href={props.backUrl ?? resource.url} onClick={editor.leave}>
+    <div className="flint-edit" data-page-size={!background && !nested ? layout?.size : undefined}
+      data-wide={!!resource.presentation?.previewField || !!state.draft?.groups.length || !!formAsideSlots?.length || undefined}>
+      {!background && !nested && !hasFormReturnLink(props) && <a className="flint-link-back" href={props.backUrl ?? resource.url} onClick={editor.leave}>
         {localized(language, resource.title, resource.titles)}
       </a>}
       <header className="flint-heading">
@@ -232,6 +235,9 @@ function Editor(props: FormProps & { nested?: NestedEditor }) {
             target={link.newTab ? '_blank' : undefined} rel={link.newTab ? 'noopener' : undefined}
             onClick={link.newTab ? undefined : event => void editor.leave(event, link.url)}>{localized(language, link.title, link.titles)}</a>)}
         </div>}
+        {background?.surface === 'drawer' && layout?.size !== 'full' &&
+          <button type="button" className="flint-icon-button flint-editor-expand" aria-label={expandLabel} title={expandLabel}
+            onClick={() => setExpanded(value => !value)}><Icon name={expanded ? 'collapse' : 'expand'} /></button>}
         {(nested || background) && <button type="button" className="flint-icon-button" aria-label={t('Close')} disabled={!!state.section?.pending || state.busy && state.code !== 'unconfirmed_mutation'}
           onClick={() => editor.dismiss()}><Icon name="close" /></button>}
       </header>
@@ -258,7 +264,7 @@ function Editor(props: FormProps & { nested?: NestedEditor }) {
         <h1>{background.title}</h1>
         <DataGrid columns={background.columns} rows={background.rows} emptyLabel={t('No records found.')} />
       </div>
-      <dialog ref={dialog} className="flint-editor-dialog" data-surface={background.surface} data-size={layout?.size}
+      <dialog ref={dialog} className="flint-editor-dialog" data-surface={background.surface} data-size={layout?.size} data-expanded={expanded || undefined}
         data-wide={!!resource.presentation?.previewField || !!state.draft?.groups.length || undefined} aria-labelledby="flint-editor-title">
         {content}
       </dialog>
