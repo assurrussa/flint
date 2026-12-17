@@ -171,6 +171,7 @@ test('independent login, account settings and the public project brand', async (
   await expect(page.locator('html')).toHaveAttribute('lang', 'ru');
   await expect(page.locator('#app .flint-guest-outlet .auth-form')).toBeVisible();
   await page.getByLabel('Электронная почта').fill(email);
+  await expect(page.getByLabel('Пароль', { exact: true })).toHaveAccessibleDescription('Используйте не менее 12 символов и не более 72 байт.');
   await page.getByLabel('Пароль', { exact: true }).fill(password);
   await page.getByLabel('Повторите пароль').fill(password);
   await page.getByLabel('Токен установки').fill(process.env.FLINT_TEST_SETUP_TOKEN);
@@ -313,6 +314,9 @@ test('independent login, account settings and the public project brand', async (
   await openSettingsSections(page);
   await nav.getByRole('link', { name: 'Security' }).click();
   await expect(page.getByRole('heading', { name: 'Change password' })).toBeVisible();
+  await expect(page.getByText('Sign in again after changing your password.')).toBeVisible();
+  await expect(page.getByLabel('New password', { exact: true })).toHaveAccessibleDescription('Use at least 12 characters and at most 72 bytes.');
+  await expect(page.getByLabel('Current password', { exact: true }).first()).toHaveAccessibleDescription('');
   await expect(page.locator('.security-form input[name="code"]')).toHaveCount(0);
   if (process.env.FLINT_MFA_MODE === 'optional') {
     await expect(page.getByRole('button', { name: 'Set up two-step verification' })).toBeVisible();

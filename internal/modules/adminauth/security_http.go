@@ -298,8 +298,8 @@ func (h *Handler) accountSubmit(r *web.Request) *web.Response {
 		}
 		err = adminauth.UnlinkSSO(ctx, s, a, form.Current, form.Code)
 	case accountPasswordField:
-		if form.Password != form.Confirm {
-			return h.accountFailure(r, a, adminauth.ErrInvalid)
+		if issue := passwordIssue(form.Password, form.Confirm); issue != "" {
+			return h.renderAccount(r, a, issue, http.StatusUnprocessableEntity)
 		}
 		err = adminauth.ChangePassword(ctx, s, a, form.Current, form.Password, form.Code, false)
 	case accountEmailField:
@@ -342,6 +342,16 @@ func (h *Handler) accountSubmit(r *web.Request) *web.Response {
 	}
 	r.Session().Invalidate()
 	return Redirect(h.config.LoginURL)
+}
+
+func passwordIssue(password, confirm string) string {
+	if password != confirm {
+		return "Passwords do not match."
+	}
+	if !adminauth.ValidPassword(password) {
+		return passwordGuidance
+	}
+	return ""
 }
 
 func (h *Handler) accountFailure(r *web.Request, a adminauth.Account, err error) *web.Response {
@@ -411,13 +421,9 @@ func (h *Handler) resetSubmit(r *web.Request) *web.Response {
 	if len(token) != 52 {
 		return h.renderReset(r, action, false, "Enter the reset code from your email.", http.StatusUnprocessableEntity)
 	}
-	if form.Password != form.Confirm || !adminauth.ValidPassword(form.Password) {
+	if issue := passwordIssue(form.Password, form.Confirm); issue != "" {
 		r.Session().Put(resetTokenKey, token)
-		message := "Use at least 12 characters and at most 72 bytes."
-		if form.Password != form.Confirm {
-			message = "Passwords do not match."
-		}
-		return h.renderReset(r, h.authPath("reset"), true, message, http.StatusUnprocessableEntity)
+		return h.renderReset(r, h.authPath("reset"), true, issue, http.StatusUnprocessableEntity)
 	}
 	err := adminauth.CompleteReset(r.Context(), h.config.Security, token, form.Password)
 	if adminauth.IsDenied(err) {

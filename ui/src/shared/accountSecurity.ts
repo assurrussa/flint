@@ -11,6 +11,7 @@ export interface AccountSecurityView {
     inputs?: Array<{
       name: string
       label: string
+      hint?: string
       type?: string
       autocomplete?: string
       inputMode?: 'numeric'

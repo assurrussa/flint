@@ -1,4 +1,4 @@
-import type { ComponentType, ReactNode } from 'react'
+import { Fragment, type ComponentType, type ReactNode } from 'react'
 import registry from 'virtual:flint-slots'
 
 import { guestIcons, guestView } from '../shared/guest.ts'
@@ -48,17 +48,21 @@ export function GuestPage() {
         {screen.key && <><p>{t('Enter this setup key in your authenticator and choose a time-based code.')}</p>
           <div className="auth-key"><code>{screen.key}</code></div></>}
         {screen.provider && <div className="auth-provider"><a href={screen.provider.url} className="auth-button auth-button--sso">{screen.provider.label}</a></div>}
-        {screen.forms.map(form => <form key={form.submit} className={'auth-form' + (form.variant === 'sso' && doc.screen === 'login' ? ' auth-provider' : '')}
+        {screen.forms.map((form, index) => <form key={form.submit} className={'auth-form' + (form.variant === 'sso' && doc.screen === 'login' ? ' auth-provider' : '')}
           method="post" action={form.action}>
           <input type="hidden" name="_token" value={csrf} autoComplete="off" />
           {Object.entries(form.hidden).filter(([, value]) => value).map(([name, value]) => <input type="hidden" key={name} name={name} value={value} />)}
-          {form.fields.map(field => <label key={field.name} id={field.name === 'proof' ? 'invitation-proof-label' : field.name === 'token' && doc.screen === 'security' ? 'reset-token-label' : undefined}
-            hidden={field.concealed}>{field.label}
-            {field.choices ? <select name={field.name}>{field.choices.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select>
-              : <input id={field.name === 'proof' ? 'invitation-proof' : field.name === 'token' && doc.screen === 'security' ? 'reset-token' : undefined}
-                name={field.name} type={field.type ?? 'text'} autoComplete={field.auto} placeholder={field.placeholder}
-                minLength={field.min} maxLength={field.max} defaultValue={field.value} required={!field.concealed} spellCheck={false} />}
-          </label>)}
+          {form.fields.map(field => <Fragment key={field.name}>
+            <label id={field.name === 'proof' ? 'invitation-proof-label' : field.name === 'token' && doc.screen === 'security' ? 'reset-token-label' : undefined}
+              hidden={field.concealed}>{field.label}
+              {field.choices ? <select name={field.name}>{field.choices.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select>
+                : <input id={field.name === 'proof' ? 'invitation-proof' : field.name === 'token' && doc.screen === 'security' ? 'reset-token' : undefined}
+                  name={field.name} type={field.type ?? 'text'} autoComplete={field.auto} placeholder={field.placeholder}
+                  aria-describedby={field.hint ? `auth-${index}-${field.name}-hint` : undefined}
+                  minLength={field.min} maxLength={field.max} defaultValue={field.value} required={!field.concealed} spellCheck={false} />}
+            </label>
+            {field.hint && <small id={`auth-${index}-${field.name}-hint`} className="auth-field-hint">{field.hint}</small>}
+          </Fragment>)}
           {form.remember && <div className="auth-options"><label className="auth-checkbox">
             <input type="checkbox" name="remember" value="1" /> {form.remember}</label>
             {form.forgot && <a href={form.forgot.url}>{form.forgot.label}</a>}</div>}
