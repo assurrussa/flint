@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { Fragment, useEffect } from 'react'
 
 import type { AccountSecurityView } from '../shared/accountSecurity.ts'
 import type { ShellProps } from '../shared/contracts.ts'
@@ -22,8 +22,14 @@ export function SecurityPage({ accountSecurity, accountSection, ...props }: Shel
             {section.text?.map((paragraph, index) => <p key={paragraph} className={section.id === 'security-email-heading' && index === 0 ? 'security-current-email' : undefined}>{paragraph}</p>)}
             {!!section.buttons?.length && <form className="security-form" method="post" action={accountSecurity.action}>
               <input type="hidden" name="_token" value={csrfToken()} autoComplete="off" />
-              {section.inputs?.map(input => <label key={input.name}>{input.label} <input name={input.name} type={input.type}
-                autoComplete={input.autocomplete} inputMode={input.inputMode} minLength={input.min} maxLength={input.max} required /></label>)}
+              {section.inputs?.map(input => <Fragment key={input.name}>
+                <label>{input.label}
+                  <input name={input.name} type={input.type} autoComplete={input.autocomplete} inputMode={input.inputMode}
+                    aria-describedby={input.hint ? `${section.id}-${input.name}-hint` : undefined}
+                    minLength={input.min} maxLength={input.max} required />
+                </label>
+                {input.hint && <small className="auth-field-hint" id={`${section.id}-${input.name}-hint`}>{input.hint}</small>}
+              </Fragment>)}
               <div className="security-actions">
                 {section.buttons.map(button => <button key={button.action} className={button.secondary ? 'security-action security-action--secondary' : 'security-action'}
                   name="action" value={button.action}>{button.label}</button>)}

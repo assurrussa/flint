@@ -52,19 +52,23 @@ const fieldID = (name: string) => name === 'proof' ? 'invitation-proof' : name =
           <template v-if="screen.key"><p>{{ t('Enter this setup key in your authenticator and choose a time-based code.') }}</p>
             <div class="auth-key"><code>{{ screen.key }}</code></div></template>
           <div v-if="screen.provider" class="auth-provider"><a :href="screen.provider.url" class="auth-button auth-button--sso">{{ screen.provider.label }}</a></div>
-          <form v-for="form in screen.forms" :key="form.submit" class="auth-form" :class="{ 'auth-provider': form.variant === 'sso' && doc.screen === 'login' }"
+          <form v-for="(form, index) in screen.forms" :key="form.submit" class="auth-form" :class="{ 'auth-provider': form.variant === 'sso' && doc.screen === 'login' }"
                 method="post" :action="form.action">
             <input type="hidden" name="_token" :value="csrf" autocomplete="off">
             <template v-for="(value, name) in form.hidden" :key="name"><input v-if="value" type="hidden" :name="name" :value="value"></template>
-            <label v-for="field in form.fields" :key="field.name" :id="fieldID(field.name) ? fieldID(field.name) + '-label' : undefined"
-                   :hidden="field.concealed">{{ field.label }}
-              <select v-if="field.choices" :name="field.name">
-                <option v-for="option in field.choices" :key="option.value" :value="option.value">{{ option.label }}</option>
-              </select>
-              <input v-else :id="fieldID(field.name)" :name="field.name" :type="field.type ?? 'text'" :autocomplete="field.auto"
-                     :placeholder="field.placeholder" :minlength="field.min" :maxlength="field.max" :value="field.value"
-                     :required="!field.concealed" spellcheck="false">
-            </label>
+            <template v-for="field in form.fields" :key="field.name">
+              <label :id="fieldID(field.name) ? fieldID(field.name) + '-label' : undefined"
+                     :hidden="field.concealed">{{ field.label }}
+                <select v-if="field.choices" :name="field.name">
+                  <option v-for="option in field.choices" :key="option.value" :value="option.value">{{ option.label }}</option>
+                </select>
+                <input v-else :id="fieldID(field.name)" :name="field.name" :type="field.type ?? 'text'" :autocomplete="field.auto"
+                       :placeholder="field.placeholder" :minlength="field.min" :maxlength="field.max" :value="field.value"
+                       :aria-describedby="field.hint ? `auth-${index}-${field.name}-hint` : undefined"
+                       :required="!field.concealed" spellcheck="false">
+              </label>
+              <small v-if="field.hint" :id="`auth-${index}-${field.name}-hint`" class="auth-field-hint">{{ field.hint }}</small>
+            </template>
             <div v-if="form.remember" class="auth-options">
               <label class="auth-checkbox"><input type="checkbox" name="remember" value="1"> {{ form.remember }}</label>
               <a v-if="form.forgot" :href="form.forgot.url">{{ form.forgot.label }}</a>

@@ -59,6 +59,7 @@
   "Owner recovery token": "Токен восстановления владельца",
   "Password": "Пароль",
   "Passwords do not match.": "Пароли не совпадают.",
+  "Sign in again after changing your password.": "После смены пароля потребуется войти снова.",
   "QR code for your authenticator app": "QR-код для приложения-аутентификатора",
   "Recover administrator access": "Восстановить доступ администратора",
   "Recovery code": "Резервный код",

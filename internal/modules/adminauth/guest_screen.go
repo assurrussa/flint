@@ -14,6 +14,7 @@ const (
 type guestField struct {
 	Name        string        `json:"name"`
 	Label       string        `json:"label"`
+	Hint        string        `json:"hint,omitempty"`
 	Type        string        `json:"type,omitempty"`
 	Auto        string        `json:"auto,omitempty"`
 	Min         int           `json:"min,omitzero"`
@@ -125,7 +126,11 @@ func (b guestScreenBuilder) email(label string) guestField {
 }
 
 func (b guestScreenBuilder) password(name, label string) guestField {
-	return guestField{Name: name, Label: b.text(label), Type: accountPasswordField, Auto: securityNewPassword, Min: 12}
+	field := guestField{Name: name, Label: b.text(label), Type: accountPasswordField, Auto: securityNewPassword, Min: 12}
+	if name == accountPasswordField {
+		field.Hint = b.text(passwordGuidance)
+	}
+	return field
 }
 
 func (b *guestScreenBuilder) enableUtilities() {

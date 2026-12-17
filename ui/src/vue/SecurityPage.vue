@@ -29,10 +29,14 @@ watchPostEffect(() => {
              :class="{ 'security-current-email': section.id === 'security-email-heading' && index === 0 }">{{ paragraph }}</p>
           <form v-if="section.buttons?.length" class="security-form" method="post" :action="accountSecurity.action">
             <input type="hidden" name="_token" :value="csrfToken()" autocomplete="off">
-            <label v-for="input in section.inputs" :key="input.name">{{ input.label }}
-              <input :name="input.name" :type="input.type" :autocomplete="input.autocomplete" :inputmode="input.inputMode"
-                     :minlength="input.min" :maxlength="input.max" required>
-            </label>
+            <template v-for="input in section.inputs" :key="input.name">
+              <label>{{ input.label }}
+                <input :name="input.name" :type="input.type" :autocomplete="input.autocomplete" :inputmode="input.inputMode"
+                       :aria-describedby="input.hint ? `${section.id}-${input.name}-hint` : undefined"
+                       :minlength="input.min" :maxlength="input.max" required>
+              </label>
+              <small v-if="input.hint" class="auth-field-hint" :id="`${section.id}-${input.name}-hint`">{{ input.hint }}</small>
+            </template>
             <div class="security-actions">
               <button v-for="button in section.buttons" :key="button.action" class="security-action"
                       :class="{ 'security-action--secondary': button.secondary }" name="action" :value="button.action">{{ button.label }}</button>
