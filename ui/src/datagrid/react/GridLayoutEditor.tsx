@@ -32,6 +32,8 @@ export function GridLayoutEditor(props: GridLayoutEditorProps) {
             onClick={() => move(key, index + 1)}>↓</button>
         </div>
         <div className="datagrid-measure">
+          <span aria-hidden="true">{t('Width, px')}</span>
+          <span aria-hidden="true">{t('Pinning')}</span>
           <input type="number" key={width ?? 'auto'} aria-label={t('Width in pixels') + ' · ' + label}
             placeholder={t('Auto')} min={minWidth} max={maxWidth} defaultValue={width}
             onKeyDown={event => { if (event.key === 'Enter') event.currentTarget.blur() }}

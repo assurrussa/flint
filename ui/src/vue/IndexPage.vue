@@ -20,7 +20,7 @@ import { isRangeFilterKind, parseRange } from '../shared/temporal.ts'
 import { afterListReset, openResourceForm, recordTitle, restoreListFocus } from '../shared/presentation.ts'
 import { rememberRecord } from '../shared/recordNavigation.ts'
 import { createGridViews, gridQueryHint, gridScope, resourceListPager } from '../shared/gridViews.ts'
-import { confirmBatch } from '../shared/gridControls.ts'
+import { columnMinimum, confirmBatch } from '../shared/gridControls.ts'
 import GridControls from './GridControls.vue'
 import RepeaterPreview from './RepeaterPreview.vue'
 import DetailLayout from './DetailLayout.vue'
@@ -59,7 +59,7 @@ const readableDetail = computed(() => props.resource.fields.filter(field => fiel
 const { locale, t } = useLocale()
 const title = computed(() => localized(locale.value.language, props.resource.title, props.resource.titles))
 const gridColumns = computed(() => columns.value.map(field => ({ key: field.key,
-  label: localized(locale.value.language, field.label, field.labels), sortable: field.sortable, image: field.display })))
+  label: localized(locale.value.language, field.label, field.labels), minWidth: columnMinimum(field), sortable: field.sortable, image: field.display })))
 const fieldsByKey = computed(() => new Map(columns.value.map(field => [field.key, field])))
 const grid = createGridViews({ ...props }, url => router.get(url))
 const layoutState = shallowRef(grid.getSnapshot())

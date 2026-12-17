@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { moveColumn, normalizeGridLayout, visibleGridColumns } from '../src/datagrid/layout.ts'
+import { gridHeaders, moveColumn, normalizeGridLayout, visibleGridColumns } from '../src/datagrid/layout.ts'
 
 const columns = [{ key: 'id' }, { key: 'title' }, { key: 'store' }, { key: 'seller' }]
 
@@ -26,4 +26,10 @@ test('layout reconciles a change in available columns without hiding the entire 
   assert.deepEqual(visibleGridColumns([], hidden), [])
   assert.deepEqual(visibleGridColumns(columns), columns)
   assert.equal(normalizeGridLayout(columns).density, undefined)
+})
+
+test('automatic column minimums yield to explicit widths', () => {
+  const visible = [{ key: 'name', label: 'Name', minWidth: 140 }, { key: 'id', label: 'ID' }]
+  assert.deepEqual(gridHeaders(visible, undefined).map(({ header }) => header.minWidth), ['140px', '112px'])
+  assert.equal(gridHeaders(visible, { columns: [{ key: 'name', width: 80 }] })[0]?.header.minWidth, '80px')
 })
