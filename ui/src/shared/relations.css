@@ -14,9 +14,9 @@
   color: var(--flint-ink);
   font: inherit;
   background: var(--flint-surface);
-  border: 1px solid var(--flint-border);
+  border: 1px solid var(--flint-input-border);
   border-radius: var(--flint-control-radius);
-  padding: .5rem .75rem;
+  padding: .3rem .65rem;
   min-height: var(--flint-control-height);
 }
 .flint-relation-filters { align-items: end; padding: .75rem; background: var(--flint-surface-muted); border-radius: var(--flint-control-radius); }
@@ -34,5 +34,11 @@
 @media (max-width: 42rem) {
   .flint-relation-toolbar .flint-button { flex: 1 1 auto; }
   .flint-relation-search { flex-basis: 100%; }
+}
+@media (pointer: coarse), (max-width: 47rem) {
+  .flint-relation-search { min-block-size: 44px; font-size: max(16px, 1rem); }
+  .flint-relation-picker .flint-checkbox,
+  .flint-choice-selection button { min-inline-size: 44px; min-block-size: 44px; }
+  .flint-choice-popup li { display: flex; align-items: center; min-block-size: 44px; }
 }
 }

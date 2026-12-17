@@ -4,6 +4,7 @@ import { signInDirectory } from './support.js';
 test.describe('P3.1 TreePicker', () => {
   test('navigates BelongsTo categories and BelongsToMany LeafOnly departments with keyboard and search', async ({ page }) => {
     await signInDirectory(page);
+    await page.setViewportSize({ width: 320, height: 740 });
 
     // 1. Self-referential BelongsTo: Categories
     await page.goto('/panel/tree-categories/4/edit');
@@ -13,6 +14,10 @@ test.describe('P3.1 TreePicker', () => {
     const tree = page.getByRole('tree', { name: 'Parent category' });
     await expect(tree).toBeVisible();
     await expect(tree.locator('[data-tree-id="1"]')).toContainText('Electronics');
+    await page.getByPlaceholder('Search tree').press('Escape');
+    await expect(trigger).toBeFocused();
+    await trigger.click();
+    await expect(tree.locator('[data-tree-toggle="1"]')).toHaveCSS('width', '44px');
     // Hidden category #5 must never appear when expanding Electronics (#1).
     await tree.locator('[data-tree-toggle="1"]').click();
     await expect(tree.locator('[data-tree-id="2"]')).toContainText('Computers');
@@ -24,6 +29,8 @@ test.describe('P3.1 TreePicker', () => {
     await expect(tree.locator('[data-tree-id="3"]')).toContainText('Electronics / Computers');
     await tree.locator('[data-tree-id="3"]').click();
     await expect(page.locator('[data-tree-chip="3"]')).toContainText('Laptops');
+    await expect(trigger).toBeFocused();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 
     await Promise.all([
       page.waitForURL(/\/panel\/tree-categories(?:\?.*)?$/),

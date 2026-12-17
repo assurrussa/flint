@@ -5,6 +5,7 @@ import type { NestedEditor } from '../shared/editor.ts'
 import { createRelationTable, maxRelationSelection, relationRows, type RelationTab } from '../shared/relations.ts'
 import { localized } from '../shared/locale.ts'
 import { resourceSearch } from '../shared/list.ts'
+import { openFormDialog } from '../shared/presentation.ts'
 import { useLocale } from './locale.ts'
 import DataGrid from '../datagrid/vue/DataGrid.vue'
 import GridImage from '../datagrid/vue/GridImage.vue'
@@ -21,14 +22,12 @@ watch(() => props.active, active => { if (!active) table.deactivate() }, { flush
 const choosing = ref(false)
 const filtering = ref(false)
 const dialog = shallowRef<HTMLDialogElement>()
+const attachButton = shallowRef<HTMLButtonElement>()
 function cancelPicker() {
   dialog.value?.querySelector<HTMLButtonElement>('[data-picker-cancel]')?.click()
 }
 watch(dialog, (element, _, cleanup) => {
-  if (element) {
-    element.showModal()
-    cleanup(() => element.close())
-  }
+  if (element) cleanup(openFormDialog(element, cancelPicker, attachButton.value))
 }, { flush: 'post' })
 const page = computed(() => state.value.page)
 const fields = computed(() => page.value && relationRows(page.value, locale.value.language, !!props.editable))
@@ -54,7 +53,7 @@ function saved() {
       :aria-expanded="filtering" @click="filtering = !filtering">{{ t('Filters') }}</button>
     <button v-if="newURL" class="flint-button" type="button" :disabled="state.busy"
       @click="table.open(newURL)">{{ t('Add record') }}</button>
-    <button v-if="attach" class="flint-button" type="button" :disabled="state.busy"
+    <button v-if="attach" class="flint-button" type="button" :disabled="state.busy" ref="attachButton"
       @click="choosing = true">{{ t('Attach') }}</button>
   </div>
   <div v-if="filtering" class="flint-filter-fields flint-relation-filters">
@@ -94,9 +93,11 @@ function saved() {
       </div>
     </template>
     <template v-if="cancel" #leadingCell="{ row }">
-      <input v-if="row.canAttach" type="checkbox" :aria-label="t('Select record {id}', { id: row.id })"
-        :disabled="state.busy || (state.selected.length >= maxRelationSelection && !state.selected.includes(row.id))"
-        :checked="state.selected.includes(row.id)" @change="table.select(row.id)" />
+      <label v-if="row.canAttach" class="flint-checkbox">
+        <input type="checkbox" :aria-label="t('Select record {id}', { id: row.id })"
+          :disabled="state.busy || (state.selected.length >= maxRelationSelection && !state.selected.includes(row.id))"
+          :checked="state.selected.includes(row.id)" @change="table.select(row.id)" />
+      </label>
     </template>
     <template #cell="{ row, column }">
       <GridImage v-if="column.image" :value="row.values[column.key]" :display="column.image" :alt="column.label" />
@@ -112,7 +113,7 @@ function saved() {
   </footer>
   <Teleport v-if="choosing" to="body">
     <dialog class="flint-editor-dialog flint-relation-picker" ref="dialog" data-wide="" data-surface="modal"
-      aria-labelledby="flint-attach-title" @cancel.prevent="cancelPicker">
+      aria-labelledby="flint-attach-title">
       <div class="flint-edit">
         <header class="flint-heading"><h1 id="flint-attach-title">{{ t('Attach records') }} · {{ tab.title }}</h1></header>
         <RelationTable :tab="tab" :cancel="() => choosing = false" :refresh="saved" />
