@@ -2,6 +2,8 @@
   .flint-tree-picker {
     position: relative;
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    overflow-wrap: anywhere;
     gap: 0.45rem;
   }
 
@@ -23,6 +25,7 @@
   }
 
   .flint-tree-picker-chips {
+    min-inline-size: 0;
     display: flex;
     flex-wrap: wrap;
     gap: 0.3rem;
@@ -31,6 +34,7 @@
   }
 
   .flint-tree-picker-chip {
+    max-inline-size: 100%;
     display: inline-flex;
     align-items: center;
     gap: 0.3rem;
@@ -44,6 +48,7 @@
   }
 
   .flint-tree-picker-chip-remove {
+    flex: none;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -78,6 +83,7 @@
   }
 
   .flint-tree-picker-popover {
+    grid-template-columns: minmax(0, 1fr);
     border: 1px solid var(--flint-border);
     border-radius: var(--flint-control-radius);
     background: var(--flint-surface);
@@ -98,6 +104,8 @@
   }
 
   .flint-tree-list {
+    grid-template-columns: minmax(0, 1fr);
+    overscroll-behavior: contain;
     list-style: none;
     margin: 0;
     padding: 0;
@@ -114,7 +122,7 @@
     min-block-size: 2rem;
     padding-block: 0.2rem;
     padding-inline-end: 0.5rem;
-    padding-inline-start: calc((var(--flint-tree-level, 1) - 1) * 1.2rem + 0.35rem);
+    padding-inline-start: min(25%, (var(--flint-tree-level, 1) - 1) * 1.2rem + 0.35rem);
     border-radius: calc(var(--flint-control-radius) - 2px);
     color: var(--flint-ink);
     cursor: pointer;
@@ -206,15 +214,21 @@
     color: var(--flint-muted);
   }
 
-  @media (pointer: coarse) {
+  @media (pointer: coarse), (max-width: 47rem) {
     .flint-tree-row,
+    .flint-tree-picker-search,
     .flint-tree-picker-trigger {
-      min-block-size: 2.75rem;
+      min-block-size: 44px;
     }
-
-    .flint-tree-toggle {
-      inline-size: 2.25rem;
-      block-size: 2.25rem;
+    .flint-tree-picker-search { font-size: max(16px, 1rem); }
+    .flint-tree-picker-chip { padding-block: 0; padding-inline-end: 0; }
+    .flint-tree-row { flex-wrap: wrap; row-gap: .1rem; }
+    .flint-tree-row .flint-tree-label { flex-basis: 0; }
+    .flint-tree-row .flint-tree-status { flex-basis: 100%; padding-inline-start: 44px; }
+    .flint-tree-spacer { flex-basis: 44px; }
+    .flint-tree-toggle, .flint-tree-picker-chip-remove {
+      inline-size: 44px;
+      block-size: 44px;
     }
   }
 }

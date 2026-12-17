@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import type { RepeatTable } from '../shared/repeater.ts'
+import { requiredColumn, type RepeatTable } from '../shared/repeater.ts'
 import ComputedField from './ComputedField.vue'
 import { useLocale } from './locale.ts'
 import Icon from './Icon.vue'
@@ -14,11 +14,12 @@ const id = computed(() => props.prefix + 'group-' + group.value.key)
 
 <template>
   <section class="flint-repeater" :aria-labelledby="id">
-    <h3 :id="id">{{ view.label }} <small aria-hidden="true">{{ view.rows.length }}</small></h3>
+    <h3 :id="id"><span :data-required="view.actions && group.min > 0 ? '' : undefined">{{ view.label }}</span> <small aria-hidden="true">{{ view.rows.length }}</small></h3>
     <p v-if="view.error" data-field-invalid="" class="flint-field-error">{{ view.error }}</p>
     <table v-if="view.rows.length" :aria-labelledby="id">
       <thead><tr>
-        <th v-for="(text, index) in view.headers" :key="index" scope="col">{{ text }}</th>
+        <th v-for="(text, index) in view.headers" :key="index" scope="col"
+          :data-required="requiredColumn(view, index) ? '' : undefined">{{ text }}</th>
         <th v-if="view.actions" class="flint-repeat-actions" scope="col">{{ t('Actions') }}</th>
       </tr></thead>
       <tbody>
