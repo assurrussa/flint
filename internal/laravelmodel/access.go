@@ -18,6 +18,13 @@ func (s *store[T]) permissionKey(operation resource.Operation) string {
 	return accesscheck.ResourcePermission(s.descriptor.Key, string(operation))
 }
 
+// hiddenByPolicy applies only when projecting capabilities for display. An
+// unavailable permission store can also report a denial, but must surface.
+func hiddenByPolicy(err error) bool {
+	return !errors.Is(err, rbac.ErrUnavailable) &&
+		(errors.Is(err, resource.ErrForbidden) || errors.Is(err, resource.ErrNotFound))
+}
+
 func (s *store[T]) resolvedAccessScopes(ctx context.Context, row T) ([]rbac.ScopeRef, error) {
 	return s.options.AccessScopes(writeAuthorityContext(ctx), row)
 }

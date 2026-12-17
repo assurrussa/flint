@@ -100,8 +100,16 @@ func TestAuthorizeAbilityAndModelPolicy(t *testing.T) {
 			fields.Text("title", "Title", fields.Editable(), fields.Required()),
 		},
 	}, flint.ModelOptions[abilityRecord]{
-		Scope:     func(_ context.Context, q *model.Builder[abilityRecord]) *model.Builder[abilityRecord] { return q },
-		Authorize: flint.AuthorizeModel[abilityUser, abilityRecord](policy),
+		Scope:         func(_ context.Context, q *model.Builder[abilityRecord]) *model.Builder[abilityRecord] { return q },
+		Authorize:     flint.AuthorizeModel[abilityUser, abilityRecord](policy),
+		AuthorizeEdit: func(context.Context, abilityRecord) error { return nil },
+		RecordActions: []flint.RecordAction[abilityRecord]{
+			flint.Action[abilityRecord]("rename", "Rename").
+				Authorize(func(context.Context, abilityRecord) error { return nil }).
+				Writes("title").Handle(func(context.Context, abilityRecord) (map[string]any, error) {
+				return map[string]any{"title": "Renamed"}, nil
+			}),
+		},
 	})
 
 	cfg := panelConfig()
@@ -143,7 +151,10 @@ func TestAuthorizeAbilityAndModelPolicy(t *testing.T) {
 
 	// ModelPolicy checks via AuthorizeModel.
 	client.ActingAs(&denied).GetJSON("/admin/notes").AssertStatus(http.StatusForbidden)
-	client.ActingAs(&viewer).Get("/admin/notes").AssertOK().AssertInertia("Flint/Resources/Index")
+	client.ActingAs(&viewer).Get("/admin/notes").AssertOK().AssertInertia("Flint/Resources/Index").
+		AssertProp("total", 2).AssertPropMissing("recordActions").
+		AssertPropMissing("rows.0.recordActions").AssertPropMissing("rows.1.recordActions")
+	client.ActingAs(&editor).Get("/admin/notes").AssertOK().AssertProp("recordActions.0.key", "rename")
 
 	// Viewer cannot create (403); editor can create (200/201/redirect).
 	createPayload := map[string]any{"values": map[string]json.RawMessage{"title": json.RawMessage(`"New"`)}}

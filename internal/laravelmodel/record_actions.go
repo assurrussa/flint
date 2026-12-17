@@ -112,7 +112,7 @@ func (s *store[T]) availableRecordActions(ctx context.Context, row T, canEdit bo
 			return nil, nil
 		}
 		if err := s.authorizeResource(ctx, resource.Update, &row); err != nil {
-			if errors.Is(err, resource.ErrForbidden) {
+			if hiddenByPolicy(err) {
 				return nil, nil
 			}
 			return nil, err
@@ -125,7 +125,7 @@ func (s *store[T]) availableRecordActions(ctx context.Context, row T, canEdit bo
 			continue
 		}
 		if err := s.actionPolicy(ctx, action, &row); err != nil {
-			if errors.Is(err, resource.ErrForbidden) {
+			if hiddenByPolicy(err) {
 				continue
 			}
 			return nil, err

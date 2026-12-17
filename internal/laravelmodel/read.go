@@ -205,11 +205,11 @@ func (s *store[T]) listRecord(ctx context.Context, row T) (resource.Record, erro
 	if s.historyReadable(ctx) && !s.isTrashed(row) {
 		if err := s.authorizeHistory(ctx, row); err == nil {
 			record.CanViewHistory = true
-		} else if !errors.Is(err, resource.ErrForbidden) && !errors.Is(err, resource.ErrNotFound) {
+		} else if !hiddenByPolicy(err) {
 			return resource.Record{}, err
 		}
 	}
-	if record.CanUpdate && len(s.actions) != 0 {
+	if record.CanUpdate && len(s.actions) != 0 && accesscheck.AllowsMutation(ctx) {
 		record.Actions, err = s.availableActions(ctx, row)
 		if err != nil {
 			return resource.Record{}, err
@@ -559,7 +559,7 @@ func (s *store[T]) permission(ctx context.Context, operation resource.Operation,
 		return false, nil
 	}
 	err := s.authorize(ctx, operation, row)
-	if errors.Is(err, resource.ErrForbidden) || errors.Is(err, resource.ErrNotFound) {
+	if hiddenByPolicy(err) {
 		return false, nil
 	}
 

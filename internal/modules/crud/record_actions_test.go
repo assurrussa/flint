@@ -250,12 +250,14 @@ func TestRecordActionAtomicSelection(t *testing.T) {
 
 func (a *articleActions) withAccess(t *testing.T, source flint.AccessSource) *laraveltest.Client {
 	t.Helper()
+	def := a.definition()
+	def.Actions = []resource.Action[article]{legacyRename(a.policy)}
 	opts := a.options()
 	opts.RecordActions = append(opts.RecordActions,
 		flint.Action[article]("restricted", "Restricted").Permission("articles.restricted").
 			Authorize(a.policy).Writes("active").Handle(a.activate))
 	c := articlePanelClient(t, &flint.AccessConfig{Source: source},
-		flint.CRUD(flint.Model(a.definition(), opts)), flint.RolePreview())
+		flint.CRUD(flint.Model(def, opts)), flint.RolePreview())
 	panel := flint.From(c.Context())
 	if err := panel.StartAccess(c.Context()); err != nil {
 		t.Fatal(err)
@@ -294,9 +296,13 @@ func TestRecordActionRolePermission(t *testing.T) {
 func TestRecordActionRolePreview(t *testing.T) {
 	a := &articleActions{}
 	c := a.withAccess(t, &relationAccess{})
-	c.Get(articlesPath).AssertOK().AssertProp("recordActions.2.key", "restricted")
+	c.Get(articlesPath).AssertOK().AssertProp("recordActions.2.key", "restricted").
+		AssertProp("rows.0.rowActions.0.url", articlesPath+"/1/actions/rename")
 	base := "/office/access/preview/view/articles/" + base64.RawURLEncoding.EncodeToString([]byte("/office"))
-	c.Get(base + "/articles").AssertOK().AssertPropMissing("recordActions").AssertPropMissing("rows.0.recordActions")
+	c.Get(base + "/articles").AssertOK().AssertPropMissing("recordActions").
+		AssertPropMissing("rows.0.recordActions").AssertPropMissing("rows.0.rowActions")
+	c.PostJSON(base+"/articles/1/actions/rename", map[string]string{"revision": "1"}).
+		AssertStatus(http.StatusForbidden)
 	c.PostJSON(base+"/articles/1/actions/activate", map[string]any{"revision": "1", "confirmed": true}).
 		AssertStatus(http.StatusForbidden)
 	if a.calls != 0 {
