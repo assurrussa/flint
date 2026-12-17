@@ -209,6 +209,11 @@
 .flint-list-footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; align-items: center; padding: .5rem .75rem; }
 .flint-list-footer .flint-pagination { margin: 0; padding: 0; }
 
+.flint-list-pick { display: inline-grid; place-items: center; cursor: pointer; vertical-align: middle; }
+@media (max-width: 48rem), (pointer: coarse) {
+  .flint-list-pick { inline-size: 44px; block-size: 44px; }
+  .flint-list .datagrid-table :is(th, td).datagrid-leading { padding: 0; }
+}
 .flint-list-select { accent-color: var(--flint-accent); block-size: 1.15rem; inline-size: 1.15rem; margin: 0; vertical-align: middle; }
 .flint-list-popover {
   background: var(--flint-surface);
@@ -415,6 +420,29 @@
 }
 .flint-list-bulk > strong { color: var(--flint-ink); margin-inline-end: .4rem; }
 .flint-list-bulk > :last-child { margin-inline-start: auto; }
+.flint-bulk-actions { display: flex; flex: 1 1 20rem; align-items: center; flex-wrap: wrap; min-inline-size: 0; gap: .35rem; }
+@media (max-width: 48rem) {
+  .flint-list-bulk { gap: .25rem; padding: .35rem .5rem; }
+  .flint-list-bulk > :last-child { white-space: normal; }
+  .flint-bulk-actions {
+    order: 1;
+    flex-basis: 100%;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overscroll-behavior-inline: contain;
+    padding: .25rem;
+    scroll-snap-type: x proximity;
+  }
+  .flint-bulk-actions > .flint-button {
+    flex: none;
+    scroll-snap-align: start;
+    max-inline-size: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    block-size: auto;
+    min-block-size: 44px;
+  }
+}
 .flint-grid-views {
   max-inline-size: min(100%, 14rem);
   min-inline-size: 0;
