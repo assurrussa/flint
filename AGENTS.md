@@ -20,7 +20,7 @@ Put Go `TestXxx` functions in neighboring `*_test.go` files, Node tests in `ui/t
 
 ## Commits and Pull Requests
 
-Use a short, imperative commit subject. In the PR, summarize the change, list checks run, link relevant issues and attach screenshots for visible UI changes.
+Use a short, imperative commit subject. In the PR, summarize the change, list checks run, link relevant issues and attach screenshots for visible UI changes. Use English for published UI captures, including sample data and before/after pairs. Keep Russian localization examples separate and limit them to two images.
 
 ## Mission and acceptance
 
