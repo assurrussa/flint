@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
-  auditFilterError, auditGrid, auditSuggestions, createHistory, createViewReporter,
+  auditFilterError, auditInvalidField, auditPeriod, secondaryAuditFilter, auditGrid, auditSuggestions, createHistory, createViewReporter,
   eventActor, eventTitle, versionLabel,
 } from '../src/shared/history.ts'
 import { display } from '../src/shared/list.ts'
@@ -186,6 +186,18 @@ test('timeline and audit use localized labels without changing source and outcom
   }
   assert.deepEqual(auditSuggestions('source', 'ru')?.[0], { value: 'panel', label: 'Админка' })
   assert.deepEqual(auditSuggestions('outcome', 'ru')?.[0], { value: 'success', label: 'Успешно' })
+})
+
+test('advanced filters preserve UTC day boundaries and direct focus to invalid input', () => {
+  assert.equal(secondaryAuditFilter('recordId'), true)
+  assert.equal(secondaryAuditFilter('actor'), false)
+  assert.equal(auditInvalidField({ actor: '42' }), 'actor')
+  assert.equal(auditInvalidField({ from: '2026-12-19', until: '2026-12-18' }), 'until')
+  assert.equal(auditPeriod({}, 'en'), '')
+  const bounds = auditPeriod({ from: '2026-12-17', until: '2026-12-17' }, 'ru').split(' – ')
+  assert.equal(bounds.length, 2)
+  assert.notEqual(bounds[0], bounds[1])
+  assert.match(bounds[0], /2026/)
 })
 
 test('audit filters accept inclusive date ranges and require a namespaced actor', () => {

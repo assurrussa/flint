@@ -12,7 +12,7 @@ const label = computed(() => cellLabel(props.cell, t))
 <template>
   <button v-if="cell.remove" type="button" class="flint-button flint-button-secondary" @click="removeWake(cell, t, () => router.reload())">{{ label }}</button>
   <Link v-else-if="cell.url" :href="cell.url">{{ label }}</Link>
-  <template v-else-if="cell.time">{{ label ? label + ': ' : '' }}<time :datetime="cell.time" :title="cell.time">{{ monitorTime(cell.time, cell.localTime, locale.language) }}</time></template>
+  <template v-else-if="cell.time">{{ label ? label + ': ' : '' }}<time :datetime="cell.time" :title="cell.time">{{ monitorTime(cell.time, true, locale.language) }}</time></template>
   <span v-else :class="{ 'flint-monitor-status': cell.tone }" :data-tone="cell.tone">{{ label || '–' }}</span>
   <small v-if="cell.note" class="flint-monitor-note">{{ cellLabel(cell.note, t) }}</small>
 </template>

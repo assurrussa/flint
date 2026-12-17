@@ -22,7 +22,10 @@
 }
 .flint-audit-filters { padding: .85rem; border-bottom: 1px solid var(--flint-border); }
 .flint-audit-filters .flint-actions, .flint-history-review .flint-actions { flex-wrap: wrap; }
-.flint-audit-filters .flint-actions { grid-column: span 2; }
+.flint-audit-filters .flint-actions, .flint-audit-filters > p { grid-column: 1 / -1; }
+.flint-audit-filters [hidden] { display: none; }
+.flint-audit-filters .flint-actions button:first-child { margin-inline-end: auto; }
+.flint-history-review label { min-block-size: var(--flint-control-height); }
 .flint-audit-filters [role="alert"] { grid-column: 1 / -1; color: var(--flint-danger); margin: 0; }
 .flint-audit :is(td, th) { overflow-wrap: anywhere; }
 .flint-history-compare { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; }

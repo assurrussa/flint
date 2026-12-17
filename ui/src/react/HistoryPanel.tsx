@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useEffect, useId, useState, useSyncExternalStore } from 'react'
 import { createHistory, eventActor, eventTime, eventTitle, versionLabel, type Change } from '../shared/history.ts'
 import { useLocale } from './locale.ts'
 import { display } from '../shared/list.ts'
@@ -6,16 +6,17 @@ import '../shared/history.css'
 
 const secondary = 'flint-button flint-button-secondary'
 
-function Delta({ change }: { change: Change }) {
-  const { language } = useLocale()
+function Delta({ change, id }: { change: Change, id?: string }) {
+  const { language, t } = useLocale()
   return <span className="flint-history-change">
     <strong>{change.label}</strong>
-    <span><del>{display(change.before, language, change.currency)}</del> → <ins>{display(change.after, language, change.currency)}</ins></span>
+    <span id={id}>{t('Before')} <del>{display(change.before, language, change.currency)}</del> → {t('After')} <ins>{display(change.after, language, change.currency)}</ins></span>
   </span>
 }
 
 export function HistoryPanel({ url, refresh }: { url: string, refresh: () => void }) {
   const { language, t } = useLocale()
+  const prefix = useId()
   const [history] = useState(() => createHistory(url, refresh))
   const { busy, writing, error, notice, page, from, to, comparison, preview } = useSyncExternalStore(history.subscribe, history.getState)
   useEffect(() => { void history.load() }, [history])
@@ -59,17 +60,25 @@ export function HistoryPanel({ url, refresh }: { url: string, refresh: () => voi
             <p>{t('Select fields to save as a new version.')}</p>}
           {preview.changes.map((change, i) => <label key={i}>
             <input type="checkbox" checked={preview.fields.includes(change.key)} disabled={busy}
-              aria-label={change.label} onChange={() => history.toggle(change.key)} />
-            <Delta change={change} />
+              aria-label={change.label} aria-describedby={prefix + i} onChange={() => history.toggle(change.key)} />
+            <Delta change={change} id={prefix + i} />
           </label>)}
           <div className="flint-actions">
-            <button type="button" className={secondary} disabled={busy} onClick={history.cancel}>{t('Cancel')}</button>
+            <button type="button" className={secondary} disabled={busy} onClick={event => {
+              const row = event.currentTarget.closest('li')
+              history.cancel()
+              requestAnimationFrame(() => row?.querySelector<HTMLButtonElement>('[data-preview]')?.focus())
+            }}>{t('Cancel')}</button>
             <button type="button" className="flint-button" disabled={busy || !preview.fields.length}
               onClick={() => void history.restore()}>{t('Restore selected fields')}</button>
           </div>
         </div> : entry.version && page.restoreUrl && (!entry.revision || entry.revision !== page.revision) &&
           <button type="button" className={secondary} disabled={busy}
-            onClick={() => void history.preview(entry.id)}>{t('Preview restoration')}</button>}
+            data-preview="" onClick={async event => {
+              const row = event.currentTarget.closest('li')
+              await history.preview(entry.id)
+              requestAnimationFrame(() => row?.querySelector<HTMLElement>('[role="group"] :is(input, button):enabled')?.focus())
+            }}>{t('Preview restoration')}</button>}
       </li>)}
     </ol>}
     {busy && <p role="status">{t(writing ? 'Restoring fields…' : 'Loading records…')}</p>}
