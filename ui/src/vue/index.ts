@@ -1,3 +1,8 @@
+export { default as Checkbox } from './Checkbox.vue'
+export { default as IconButton } from './IconButton.vue'
+export { default as Input } from './Input.vue'
+export { default as Select } from './Select.vue'
+export { default as Tooltip } from './Tooltip.vue'
 export { mountFlint } from './mount.ts'
 export { default as HtmlEditor } from './HtmlEditor.vue'
 export { default as ChoicePicker } from './ChoicePicker.vue'

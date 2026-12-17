@@ -4,6 +4,8 @@ export const icons = {
   more: 'M5 12h.01M12 12h.01M19 12h.01',
   menu: 'M4 6h16M4 12h16M4 18h16',
   sidebar: 'M3 5h18v14H3zM9 5v14',
+  expand: 'M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5',
+  collapse: 'M9 4v5H4m16 0h-5V4M4 15h5v5m6 0v-5h5',
   close: 'm6 6 12 12M18 6 6 18',
   search: 'M21 21l-4.3-4.3M19 11a8 8 0 1 1-16 0 8 8 0 0 1 16 0Z',
   language: 'M2 5h12M8 2v3m3 0c0 5-3 8-8 11m1-8c2 3 4 5 7 7m2 5 5-12 5 12m-8-4h6',
