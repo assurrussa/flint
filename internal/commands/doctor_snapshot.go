@@ -103,6 +103,7 @@ func Snapshot(cfg DoctorConfig, registry *panelregistry.Registry, bundle clientb
 		Client:             string(cfg.Client),
 		Contract:           clientbundle.Contract,
 		BundleVersion:      bundle.Version,
+		VerifiedAssets:     len(bundle.AssetHashes),
 		CustomClient:       cfg.CustomClient,
 		BasePath:           cfg.BasePath,
 		TablePrefix:        cfg.TablePrefix,
