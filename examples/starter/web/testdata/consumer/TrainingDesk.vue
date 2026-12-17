@@ -3,7 +3,7 @@ import { ref } from 'vue'
 import { Link } from '@inertiajs/vue3'
 import {
   Button, PageHeader, Panel, SectionEditor, notify, panelRequest, readGridWorkspace, saveGridWorkspace,
-  useCommandEditor, useDraftGuard, type PageProps, type SectionForm,
+  useCommandEditor, useDraftGuard, type PageProps, type SectionDescriptor, type SectionForm,
 } from '@assurrussa/flint-vue'
 import { DataGrid, type GridLayout } from '@assurrussa/flint-vue/datagrid'
 import { columns, publication, sections, updateSession, type TrainingData } from './trainingSchedule'
@@ -15,6 +15,10 @@ const layout = ref<GridLayout>(readGridWorkspace(source, gridKey)?.layout ?? {})
 const rows = ref(props.data.rows)
 const { state, preview, confirm, reset } = useCommandEditor({}, publication(panelRequest, target))
 useDraftGuard(() => state.value.busy || state.value.dirty)
+
+function syncRow(section: SectionDescriptor) {
+  if (target) rows.value = updateSession(rows.value, target.id, section.values)
+}
 
 async function saveLayout() {
   try {
@@ -37,7 +41,7 @@ async function saveLayout() {
   </Panel>
   <template v-if="target">
     <SectionEditor v-for="{ key, save } in sections" :key="key" :section="target.sections[key]"
-      :save-label="save" @saved="saved => rows = updateSession(rows, target!.id, saved.values)" />
+      :save-label="save" @saved="syncRow" @rebased="syncRow" />
     <Panel>
       <h2>Publication</h2>
       <p v-if="state.message" role="alert">{{ state.message }}</p>

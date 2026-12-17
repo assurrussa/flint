@@ -5,6 +5,7 @@ import { notify } from '../shared/feedback.ts'
 import { sectionView, type SectionFieldSpec } from '../shared/sectionFields.ts'
 import { focusFirstInvalid } from '../shared/writeState.ts'
 import { EditorField } from './EditorField.tsx'
+import { SectionConflict } from './SectionConflict.tsx'
 import { useDraftGuard, useSectionEditor } from './hooks.ts'
 import { useLocale } from './locale.ts'
 import { Alert, Button, FormField } from './primitives.tsx'
@@ -19,6 +20,7 @@ export interface SectionEditorProps {
   keepDraftLabel?: string
   stoppedMessage?: string
   onSaved?: (section: SectionDescriptor, result: SectionResult) => void
+  onRebased?: (section: SectionDescriptor) => void
 }
 
 export function SectionEditor({
@@ -30,10 +32,12 @@ export function SectionEditor({
   keepDraftLabel,
   stoppedMessage,
   onSaved,
+  onRebased,
 }: SectionEditorProps) {
   const { language, t } = useLocale()
   const { state, setValue, save, resolveConflict } = useSectionEditor(section, {
     stoppedMessage,
+    onRebased,
     onSaved: (latest, result) => {
       if (savedMessage) notify({ type: 'success', message: t(savedMessage) })
       onSaved?.(latest, result)
@@ -45,7 +49,7 @@ export function SectionEditor({
   useLayoutEffect(() => {
     if (state.validation) focusFirstInvalid(form.current)
   }, [state.validation])
-  const { automatic, manual, generalError } = sectionView(state, language, fields)
+  const { automatic, manual, generalError, conflict } = sectionView(state, language, fields)
 
   return (
     <form ref={form} className="flint-panel flint-form" onSubmit={event => { event.preventDefault(); void save() }}>
@@ -72,18 +76,10 @@ export function SectionEditor({
         )
       })}
       {generalError && <Alert tone="error">{t(generalError)}</Alert>}
-      {state.conflict && (
-        <Alert tone="warning" title={t('Section changed')}>
-          <div className="flint-actions">
-            <Button variant="secondary" onClick={() => resolveConflict(false)}>
-              {useCurrentLabel ?? t('Use current values')}
-            </Button>
-            <Button onClick={() => resolveConflict(true)}>
-              {keepDraftLabel ?? t('Keep my changes')}
-            </Button>
-          </div>
-        </Alert>
-      )}
+      {conflict && <div className="flint-section-actions">
+        <SectionConflict rows={conflict} useCurrentLabel={useCurrentLabel} keepDraftLabel={keepDraftLabel}
+          onResolve={resolveConflict} />
+      </div>}
       <footer className="flint-actions">
         <Button type="submit" disabled={!state.canSave} loading={state.saving}>
           {saveLabel ?? t('Save')}

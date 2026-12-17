@@ -106,6 +106,7 @@ export function useSectionEditor(initial: SectionDescriptor, options?: Standalon
     get save() { return latestOptions.current?.save },
     get stoppedMessage() { return latestOptions.current?.stoppedMessage },
     onSaved: (section, result) => latestOptions.current?.onSaved?.(section, result),
+    onRebased: section => latestOptions.current?.onRebased?.(section),
   }))
   const identity = useRef(sectionIdentity(initial))
   useLayoutEffect(() => {

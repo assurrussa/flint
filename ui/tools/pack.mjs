@@ -35,7 +35,8 @@ try {
     const entry = `./${client}/index.${client === 'react' ? 'tsx' : 'ts'}`
     const gridEntry = client === 'react' ? './datagrid/react/DataGrid.tsx' : './datagrid/vue/index.ts'
     // Keep the published type surface tied to the same entry as runtime.
-    await writeFile(join(stage, 'index.d.ts'), `export * from '${entry}'\n`)
+    await writeFile(join(stage, 'index.d.ts'),
+      `/// <reference path="./shared/virtual.d.ts" />\nexport * from '${entry}'\n`)
 
     const packageJSON = {
       name: '@assurrussa/flint-' + client,

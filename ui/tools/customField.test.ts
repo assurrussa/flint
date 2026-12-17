@@ -6,7 +6,18 @@ test('custom MultiSelect keeps selections, an empty selection and null distinct'
   for (const value of [['red', 'green'], [], null]) {
     assert.deepEqual(customFieldValue('multiselect', value), value)
   }
-  assert.equal(customFieldValue('multiselect', ['red', false]), null)
+  for (const value of [['red', false], 'red', false, 1, {}, undefined]) {
+    assert.equal(customFieldValue('multiselect', value), null)
+  }
+})
+
+test('an editor changing its selection in place does not overwrite the saved baseline', () => {
+  const baseline = ['red']
+  const selection = customFieldValue('multiselect', baseline)
+  assert.ok(Array.isArray(selection))
+  selection.push('green')
+  assert.deepEqual(selection, ['red', 'green'])
+  assert.deepEqual(baseline, ['red'])
 })
 
 test('custom scalar controls exclude relationship arrays and preserve JSON', () => {

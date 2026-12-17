@@ -263,7 +263,11 @@ test('SectionForm keeps its typed controls and static choices after validation, 
     reply(200, 'v3', 'C'),
   ]
   t.mock.method(globalThis, 'fetch', async () => responses.shift()!)
-  const editor = createSectionEditorState(section)
+  const committed: unknown[] = []
+  const editor = createSectionEditorState(section, {
+    onRebased: current => committed.push(current.values.code),
+    onSaved: current => committed.push(current.values.code),
+  })
   t.after(editor.subscribe(() => {}))
   const view = () => sectionView(editor.getState(), 'ru')
   assert.deepEqual(view().automatic?.map(row => row.value), ['A', '9007199254740993', true, 'red'])
@@ -273,16 +277,69 @@ test('SectionForm keeps its typed controls and static choices after validation, 
   assert.equal(view().generalError, 'Outside this section')
   editor.setValue('code', 'C')
   await editor.save()
+  assert.deepEqual(view().conflict, [{ key: 'code', label: 'Code', current: 'B', mine: 'C' }])
   editor.resolveConflict(true)
+  assert.equal(view().conflict, undefined)
+  assert.deepEqual(committed, ['B'])
   assert.equal(editor.getState().section.snapshot, 'v2')
   assert.equal(view().automatic?.[0].value, 'C')
   await editor.save()
+  assert.deepEqual(committed, ['B', 'C'])
   assert.equal(editor.getState().section.snapshot, 'v3')
   assert.equal(editor.getState().section.targetKey, '5')
   assert.equal(view().automatic?.[0].field.component, 'catalog.code')
   assert.equal(view().automatic?.[3].choices?.[0].label, 'Красный')
   assert.equal(view().automatic?.[3].choices?.[0].disabled, true)
   assert.equal(section.choices?.category[0].label, 'Red')
+})
+
+test('section comparisons localize choices, distinguish null and blanks and reflect edits while resolving a conflict', async () => {
+  const text: Field = {
+    key: 'name', label: 'Name', kind: 'text', labels: { ru: 'Название' },
+    read: true, create: true, update: true, required: false, filter: false, nullable: true,
+  }
+  const initial: SectionForm = {
+    key: 'item', targetKey: '1', saveUrl: '/item', snapshot: 'v1',
+    fields: [text, { ...text, kind: 'select', key: 'color', label: 'Color', labels: { ru: 'Цвет' } },
+      { ...text, key: 'private', read: false }],
+    choices: { color: [
+      { value: 'red', label: 'Red', labels: { ru: 'Красный' } },
+      { value: 'blue', label: 'Blue', labels: { ru: 'Синий' } },
+    ] },
+    values: { name: 'initial', color: 'red', private: 'private', extra: 'extra' },
+  }
+  const editor = createSectionEditorState(initial, {
+    save: async () => ({ status: 409, data: {
+      version: 'v2', values: { name: null, color: 'blue', private: 'new private', extra: 'new extra' },
+    } }),
+  })
+  const rows = () => sectionView(editor.getState(), 'ru').conflict
+  editor.setValue('name', '')
+  await editor.save()
+  assert.deepEqual(rows(), [
+    { key: 'name', label: 'Название', current: '—', mine: '""' },
+    { key: 'color', label: 'Цвет', current: 'Синий', mine: 'Красный' },
+  ])
+  editor.setValue('name', 'draft')
+  editor.setValue('color', 'blue')
+  assert.deepEqual(rows(), [{ key: 'name', label: 'Название', current: '—', mine: 'draft' }])
+  editor.resolveConflict(false)
+  assert.equal(rows(), undefined)
+})
+
+test('manual section comparisons exclude masked, hidden, nested and omitted values', () => {
+  const initial = {
+    key: 'item', saveUrl: '/item', snapshot: 'v1',
+    values: { name: 'mine', password: 'secret', token: 'proof', meta: { value: 'secret' }, extra: 'private' },
+  }
+  const state = createSectionEditorState(initial).getState()
+  const conflict = { ...initial, values: { name: 'theirs', password: 'xxx', token: 'yyy', meta: null, extra: 'zzz' } }
+  const fields = [
+    { key: 'name', label: 'Name' }, { key: 'password', label: 'Password', type: 'PASSWORD' },
+    { key: 'token', label: 'Token', type: 'hidden' }, { key: 'meta', label: 'Metadata' },
+  ]
+  const view = sectionView({ ...state, conflict }, 'en', fields)
+  assert.deepEqual(view.conflict, [{ key: 'name', label: 'Name', current: 'theirs', mine: 'mine' }])
 })
 
 test('manual SectionEditor fields remain explicit and take precedence over the server form', () => {

@@ -37,6 +37,9 @@ if (host) {
     await expect(page).toHaveURL(base + '/products');
     await page.goto(base + '/products/1/edit');
     await expect(tags).toHaveValues([]);
+    const { props } = JSON.parse(await page.locator('script[data-page]').first().textContent());
+    expect(props.record.values.tags).toEqual([]);
+    await expect(tags).toHaveAttribute('data-catalog-tags', 'list');
     await page.goto(base + '/suppliers/1/edit');
     await expect(code).toHaveValue('SUP-001');
     await code.fill('sup-2');
@@ -58,6 +61,38 @@ if (host) {
     await expect(code).toHaveValue(sku);
     const price = page.getByLabel('Price', { exact: true });
     await price.fill('175');
+    const other = await page.context().newPage();
+    try {
+      await other.goto(base + '/catalog-desk');
+      await other.locator('[data-catalog-code]').fill('fresh-8');
+      await other.getByRole('button', { name: 'Save details' }).click();
+      await expect(other.getByRole('table', { name: 'Catalog' })).toContainText('FRESH-8');
+    } finally {
+      await other.close();
+    }
+    await code.fill('mine-7');
+    const conflict = page.waitForResponse(response => response.url().endsWith('/sections/general'));
+    await page.getByRole('button', { name: 'Save details' }).click();
+    expect((await conflict).status()).toBe(409);
+    const comparison = page.getByRole('alert').filter({ hasText: 'Section changed' });
+    await expect(comparison.getByRole('cell')).toHaveText(['FRESH-8', 'MINE-7']);
+    const screenshotDir = process.env.FLINT_TEST_CATALOG_SCREENSHOTS;
+    const client = process.env.FLINT_TEST_CUSTOM_CLIENT;
+    const viewport = page.viewportSize();
+    await page.setViewportSize({ width: 390, height: 844 });
+    if (screenshotDir && host === 'shop') {
+      await page.screenshot({ path: `${screenshotDir}/catalog-conflict-${client}.png`, animations: 'disabled', fullPage: true });
+    }
+    const revised = 'SKU-' + '9'.repeat(64);
+    await code.fill(revised);
+    await expect(comparison.getByRole('cell')).toHaveText(['FRESH-8', revised]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    await comparison.getByRole('button', { name: 'Use current values' }).click();
+    await expect(comparison).toHaveCount(0);
+    await page.setViewportSize(viewport);
+    await expect(table).toContainText('FRESH-8');
+    await expect(code).toHaveValue('FRESH-8');
+    await expect(price).toHaveValue('175');
     await code.fill('set-9');
     await page.getByRole('button', { name: 'Save details' }).click();
     await expect(table).toContainText('SET-9');
@@ -70,8 +105,6 @@ if (host) {
     await page.reload();
     await expect(price).toHaveValue('175');
     await expect(code).toHaveValue('SET-9');
-    const screenshotDir = process.env.FLINT_TEST_CATALOG_SCREENSHOTS;
-    const client = process.env.FLINT_TEST_CUSTOM_CLIENT;
     if (screenshotDir && host === 'shop') {
       await page.screenshot({ path: `${screenshotDir}/catalog-${client}.png`, animations: 'disabled', fullPage: true });
     }

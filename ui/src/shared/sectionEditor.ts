@@ -36,7 +36,7 @@ export function sectionChanges(section: SectionDescriptor, changed: Values) {
   return Object.fromEntries(Object.entries(changed).filter(([key]) => Object.hasOwn(section.values, key)))
 }
 
-function comparisonValue(value: EditorValue, language: Language, currency?: string) {
+export function comparisonValue(value: EditorValue, language: Language, currency?: string) {
   // A nullable text field can hold both an empty string and null. Quote
   // blank and placeholder-like strings so the two alternatives stay distinct.
   if (typeof value === 'string' && (!value.trim() || value === '—' || value.startsWith('"'))) return JSON.stringify(value)
@@ -199,6 +199,8 @@ export interface StandaloneSectionOptions {
   load?: (request: SectionRequest) => Promise<WriteReply<SectionResponse>>
   save?: (request: SectionRequest) => Promise<WriteReply<SectionResponse>>
   onSaved?: (section: SectionDescriptor, result: SectionResult) => void
+  /** The confirmed server values after resolving a conflict, excluding any retained draft. */
+  onRebased?: (section: SectionDescriptor) => void
   stoppedMessage?: string
 }
 
@@ -368,6 +370,7 @@ export function createSectionEditorState(initial: SectionDescriptor, options: St
       stopMessage = ''
     })
     publish()
+    options.onRebased?.(conflict)
   }
 
   function sync(next: SectionDescriptor) {

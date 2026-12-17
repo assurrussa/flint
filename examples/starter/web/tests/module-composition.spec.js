@@ -217,7 +217,12 @@ if (process.env.FLINT_TEST_MODULE_COMPOSITION === '1') {
       const conflict = page.waitForResponse(result => result.url().endsWith('/sections/heading'));
       await saveTitle.click();
       expect((await conflict).status()).toBe(409);
-      await page.getByRole('button', { name: 'Keep my changes' }).click();
+      const comparison = page.getByRole('alert').filter({ hasText: 'Section changed' });
+      await expect(comparison.getByRole('cell')).toHaveText(['Changed elsewhere', 'Responsive layouts']);
+      await comparison.getByRole('button', { name: 'Keep my changes' }).click();
+      await expect(comparison).toHaveCount(0);
+      await expect(grid).toContainText('Changed elsewhere');
+      await expect(title).toHaveValue('Responsive layouts');
       await saveTitle.click();
       await expect(grid).toContainText('Responsive layouts');
       await expect(room).toHaveValue('Studio 2');
