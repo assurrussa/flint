@@ -89,8 +89,12 @@ def versions():
 def comparison(head, tag, preflight=False):
     """Only a documentation-only promotion of the latest RC is eligible."""
     if tag:
-        require(re.fullmatch(TAG, tag) and git('rev-parse', 'refs/tags/' + tag + '^{commit}') == head,
-                'Missing tag or tag does not match HEAD')
+        require(re.fullmatch(TAG, tag), 'Invalid release tag')
+        try:
+            tagged = git('rev-parse', '--verify', 'refs/tags/' + tag + '^{commit}')
+        except subprocess.CalledProcessError as error:
+            raise Invalid('Missing core release tag. Fetch the published tags first.') from error
+        require(tagged == head, 'Core release tag does not match HEAD')
     if tag == 'v1.0.0' or preflight:
         labels = git('tag', '--list', 'v1.0.0-rc.*').splitlines()
         candidates = [v for v in labels if re.fullmatch(TAG, v)]
