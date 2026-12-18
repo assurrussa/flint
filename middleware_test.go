@@ -233,15 +233,43 @@ func TestMiddlewareSkippedInRolePreviewAndRejectsNilAtStartup(t *testing.T) {
 	// Role preview request MUST NOT execute arbitrary host middleware.
 	previewRedirect := ownerClient.WithoutRedirects().Get("/panel/access/preview?role=reader").AssertStatus(http.StatusFound)
 	previewBase := previewRedirect.Header.Get("Location")
-	ownerClient.Get(previewBase + "/report").AssertOK()
+	ownerClient.Get(previewBase).AssertOK().AssertDontSee("example.previewmw.report")
+	ownerClient.Get(previewBase + "/report").AssertNotFound()
 	if mwCalls.Load() != 1 {
 		t.Fatalf("role preview ran host middleware: mwCalls = %d, want 1", mwCalls.Load())
 	}
+
+	t.Run("guarded home", func(t *testing.T) {
+		mod.RootPage = "Host/Report"
+		mod.Routes = nil
+		home := flint.New(cfg, flint.Access(accessCfg), flint.RolePreview(), mod)
+		app := laraveltest.New(t, laravel.Options{
+			Env: config.NewEnv(map[string]string{
+				"APP_ENV": "testing", "APP_KEY": crypt.GenerateKey(crypt.AES256CBC),
+			}),
+			Packages: []laravel.Package{home},
+		})
+		if err := home.StartAccess(app.Context()); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(home.StopAccess)
+		waitForAccess(t, home)
+		viewer := app.WithHeader("X-Test-Subject", "owner")
+		viewer.Get("/panel").AssertOK().AssertInertia("Host/Report")
+		viewer.Get(previewBase).AssertStatus(http.StatusForbidden).AssertSee("Exit preview").AssertDontSee("Host/Report")
+		if mwCalls.Load() != 2 {
+			t.Fatal("unmarked home middleware ran during preview")
+		}
+	})
 
 	// Startup rejects nil middleware on module or route.
 	assertStartupError(t, flint.New(panelConfig(), flint.Module{
 		ID:         "bad.modmw",
 		Middleware: []web.Middleware{nil},
+	}), "middleware entry cannot be nil")
+	assertStartupError(t, flint.New(panelConfig(), flint.Module{
+		ID:         "bad.preview",
+		Middleware: []web.Middleware{flint.AllowInPreview(web.MiddlewareFunc(nil))},
 	}), "middleware entry cannot be nil")
 
 	assertStartupError(t, flint.New(panelConfig(), flint.Module{

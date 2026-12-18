@@ -378,9 +378,18 @@ operation needs record scopes. The preview does not invent a second callback
 or a second cache.
 
 The built-in CRUD, access and supported settings routes opt into this mode.
-A host can opt in a side-effect-free GET with `Route.ReadOnlyView`; its hooks
-must treat the bound permissions as authoritative and must not redirect to a
-mutation. The host must not mount routes under Flint's preview URL namespace.
+A host can opt in a side-effect-free GET with `Route.ReadOnlyView`. The
+original feature gate, permission and host policy still apply. Check that
+all callbacks are safe for reads and never redirect to a mutation.
+The host must not mount routes under Flint's preview URL namespace.
+
+Mark each side-effect-free module or route middleware with
+`flint.AllowInPreview(guard)` to run it in both modes. Middleware runs in
+module order followed by route order, under the narrowed decision. If any
+middleware is unmarked, preview omits the route from navigation and returns
+404 on direct requests. A restricted home displays a denial and the exit
+link. Unmarked middleware still runs normally outside preview.
+
 Custom components must use the URLs returned in page props, not hard-coded
 links to the live panel. `Module.ShareReadOnly` is a separate opt-in for read-only shared
 props. Personal account pages, host security links and unmarked custom GETs
