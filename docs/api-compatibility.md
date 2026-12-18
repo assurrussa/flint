@@ -44,8 +44,8 @@ changes to alias targets. Imported dependency types
 are identified by name. Test their behavior in the actual host.
 
 The SDK check compares npm export conditions and verifies that each
-archive contains the `types` and `import` targets for `.`, `./build` and
-`./datagrid`. The built manifests must preserve the client, contract,
+archive contains the `types` and `import` targets for `.`, `./build`,
+`./datagrid` and, for SDKs that export it, `./form`. The built manifests must preserve the client, contract,
 page, field and slot identifiers and all previously enabled capabilities.
 Adding a capability is additive. Disabling or removing one is breaking.
 
@@ -96,6 +96,7 @@ The core module covers these import paths under `github.com/assurrussa/flint`.
 | --- | --- |
 | Composition and resources | root, `crud`, `resource`, `resource/fields`, `dashboard` |
 | Standalone grids and Laravel binding | `datagrid`, `datagrid/laravel` |
+| Standalone forms | `form` |
 | Host features | `appearance`, `authhub`, `authmail`, `locks`, `notifyhub`, `otp`, `realtime`, `workflows/admininvite` |
 
 Use keyed struct literals. Additional fields need a safe zero value and
@@ -111,6 +112,8 @@ For both `@assurrussa/flint-react` and `@assurrussa/flint-vue`:
 - `/build` accepts extension IDs, pages, fields, slots and explicit overrides.
   Keep the same keys in host registrations and build configuration.
   Existing application-owned files must survive SDK refresh.
+- [`/form`](standalone-forms.md) includes the controlled Form, field descriptions,
+  string and boolean values, field errors, change and submit events.
 - `/datagrid` includes DataGrid, GridLayoutEditor, layout helpers and grid
   types. Preserve column keys and callbacks such as `onLayoutChange`,
   `onNarrowModeChange`, `onSort` and `onAction`. Keep [workspace](workspace.md)

@@ -28,6 +28,8 @@ const (
 	corePageOwner = "core"
 	RootRouteName = "flint.route.root"
 	InfoPage      = "Flint/Info"
+	FormPage      = "Flint/Form"
+	GridPage      = "Flint/Grid"
 )
 
 // Contributions supplies the renderers for features declared by multiple modules.
@@ -205,9 +207,13 @@ func (reg *Registry) add(module panelweb.Module) error {
 	return nil
 }
 
+func sharedPage(page string) bool {
+	return page == InfoPage || page == FormPage || page == GridPage
+}
+
 func (reg *Registry) addPages(module panelweb.Module) error {
 	for _, page := range module.Pages {
-		if page == InfoPage && reg.Pages[page] != "" {
+		if sharedPage(page) && reg.Pages[page] != "" {
 			continue
 		}
 		if page == "" || reg.Pages[page] != "" {
@@ -242,22 +248,35 @@ func validateMiddleware(list []web.Middleware) error {
 	return nil
 }
 
+func validateRoute(route panelweb.Route) error {
+	if route.Method == "" || strings.ContainsAny(route.Method, " \t\r\n") || !panelRelativePath(route.Path) || route.Path == "/" {
+		return fmt.Errorf("invalid or reserved route %q %q", route.Method, route.Path)
+	}
+	if panelweb.MissingPermission(route) {
+		return fmt.Errorf("route %q requires a nonempty permission", route.Path)
+	}
+	if (route.Page == GridPage || route.Page == FormPage) && (route.Handler == nil || route.Method != http.MethodGet) {
+		return fmt.Errorf("route %q requires a GET handler for %s", route.Path, route.Page)
+	}
+	if route.Precognition != nil && route.Method != http.MethodPost &&
+		route.Method != http.MethodPut && route.Method != http.MethodPatch {
+		return fmt.Errorf("route %q: Precognition requires POST, PUT or PATCH", route.Path)
+	}
+	return nil
+}
+
 func (reg *Registry) addRoutes(module panelweb.Module) error {
 	for i, route := range module.Routes {
-		if route.Method == "" || strings.ContainsAny(route.Method, " \t\r\n") || !panelRelativePath(route.Path) || route.Path == "/" {
-			return fmt.Errorf("invalid or reserved route %q %q", route.Method, route.Path)
-		}
-		if route.Precognition != nil && route.Method != http.MethodPost &&
-			route.Method != http.MethodPut && route.Method != http.MethodPatch {
-			return fmt.Errorf("route %q: Precognition requires POST, PUT or PATCH", route.Path)
+		if err := validateRoute(route); err != nil {
+			return err
 		}
 		if item := panelweb.RouteNavigation(route); item != nil {
 			if err := reg.addPageNavigation(module.ID, &route, *item); err != nil {
 				return err
 			}
 		}
-		if route.Page == InfoPage {
-			reg.Pages[InfoPage] = corePageOwner
+		if sharedPage(route.Page) {
+			reg.Pages[route.Page] = corePageOwner
 		} else if route.Page != "" && reg.Pages[route.Page] != module.ID {
 			return fmt.Errorf("route %q must use a page declared by its module: %q", route.Path, route.Page)
 		}

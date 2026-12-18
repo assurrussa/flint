@@ -29,7 +29,7 @@ FLINT_MINIMAL_CLIENT=vue FLINT_MINIMAL_EXTRA=0 go run ./examples/minimal
 
 `FLINT_MINIMAL_CLIENT` defaults to React. The optional Go module in `main.go` is enabled by default. Click **About** from the host homepage or from the Flint sidebar to open `/admin/about` after signing in. Use `make minimal-vue EXTRA=0` or `FLINT_MINIMAL_EXTRA=0` for the bare panel. Both links disappear and the URL returns 404 for signed-in users. Set `FLINT_MINIMAL_PORT` if 8000 is occupied and open the same loopback address at that port.
 
-For a plain-text page in the shared panel layout, declare `Page: flint.InfoPage`
+For a plain-text page in the shared panel layout, call `.Renders(flint.InfoPage).Menu(id, "About")`
 on the route and return `flint.Info(r, title, body)` from its handler. Flint
 includes the return link to the nearest accessible parent. Multiple modules
 can use this Inertia component in both clients. See `aboutModule` in

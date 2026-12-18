@@ -142,6 +142,9 @@ func build(
 	}
 	modules = append(modules, auditModules...)
 	modules, photoUploads := independentDemoCatalog(env, &panel, modules, video, surfaces)
+	if surfaces.posts {
+		modules = append(modules, Posts())
+	}
 	modules, backgroundErr := backgroundModules(env, surfaces.editableProducts, modules)
 	modules = append(modules, demoNavigation(independent))
 	modules = append(modules, workspaceModules(env, independent, surfaces)...)

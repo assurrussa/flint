@@ -14,6 +14,8 @@ const pages = {
   'Flint/Error': { react: ['Shell.tsx', 'ErrorPage'], vue: ['ErrorPage.vue', 'default'] },
   'Flint/Guest': { react: ['GuestPage.tsx', 'GuestPage'], vue: ['GuestPage.vue', 'default'] },
   'Flint/Info': { react: ['InfoPage.tsx', 'InfoPage'], vue: ['InfoPage.vue', 'default'] },
+  'Flint/Form': { react: ['StandaloneFormPage.tsx', 'StandaloneFormPage'], vue: ['StandaloneFormPage.vue', 'default'] },
+  'Flint/Grid': { react: ['StandaloneGridPage.tsx', 'StandaloneGridPage'], vue: ['StandaloneGridPage.vue', 'default'] },
   'Flint/Dashboard': { react: ['DashboardPage.tsx', 'DashboardPage'], vue: ['DashboardPage.vue', 'default'] },
   'Flint/UIGallery': { react: ['GalleryPage.tsx', 'GalleryPage'], vue: ['GalleryPage.vue', 'default'] },
   'Flint/Monitor/QueueJobs': { react: ['MonitorPage.tsx', 'MonitorPage'], vue: ['MonitorPage.vue', 'default'] },

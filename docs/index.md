@@ -14,6 +14,7 @@ client, then install only the panel features you need.
 - [Laravel Go 0.4 services](laravel-services.md) explains invitation locks and the host lifecycle.
 
 - [Installation](installation.md): try Flint locally or add it to a Laravel Go application.
+- [My posts](standalone-forms.md) connects a standalone grid and forms to ordinary Laravel handlers in both embedded clients.
 - [Custom pages](custom-pages.md) shows how to build your own React or Vue screens with initial data, protected API calls and shared navigation.
 - [Notification center](notification-center.md) covers the header bell, personal history and delivery from Go.
 - [Modules](modules.md): learn how routes, menu items, permissions, and optional services fit together.

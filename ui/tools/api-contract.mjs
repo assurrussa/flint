@@ -13,11 +13,15 @@ export function compare(before, after) {
 
 // Use TypeScript to discover re-exported types, including generic aliases.
 // vue-tsc subsequently compares both revisions in one program with actual SFC types.
-function sdkExports(dir, client) {
+function sdkExports(dir, client, manifestKeys) {
   const entries = {
     '.': client === 'react' ? 'src/react/index.tsx' : 'src/vue/index.ts',
     './build': 'tools/build.d.mts',
     './datagrid': client === 'react' ? 'src/datagrid/react/DataGrid.tsx' : 'src/datagrid/vue/index.ts',
+  }
+  // A baseline predating standalone forms has no such source entry.
+  if (Object.hasOwn(manifestKeys, 'exports:./form')) {
+    entries['./form'] = client === 'react' ? 'src/form/react/Form.tsx' : 'src/form/vue/index.ts'
   }
   const paths = Object.values(entries).map(file => join(dir, file))
   const program = ts.createProgram(paths, {
@@ -58,7 +62,9 @@ function manifest(dir, client) {
   }
   // The two conditions can share a target. Validate each in this archive,
   // even when both revisions still expose the exact same export map.
-  for (const entry of ['.', './build', './datagrid']) {
+  const entries = ['.', './build', './datagrid']
+  if (Object.hasOwn(sdk.exports ?? {}, './form')) entries.push('./form')
+  for (const entry of entries) {
     for (const condition of ['types', 'import']) {
       const target = sdk.exports?.[entry]?.[condition]
       if (typeof target !== 'string' || !target.startsWith('./') || target.endsWith('/') ||
@@ -105,6 +111,7 @@ function probes(before, after) {
   ]
   let n = 0
   for (const [entry, file] of Object.entries(before.entries)) {
+    if (!after.entries[entry]) continue // compare() already reports the removed entry.
     const prefix = 'Entry' + n++
     lines.push("import type * as " + prefix + "Old from './base/ui/" + file + "'")
     lines.push("import type * as " + prefix + "New from './candidate/" + after.entries[entry] + "'")
@@ -135,11 +142,11 @@ function probes(before, after) {
 export function checkSDK(work, ui, client) {
   const base = join(work, 'base/ui')
   const candidate = join(work, 'candidate')
-  const before = sdkExports(base, client)
-  const after = sdkExports(candidate, client)
   const previous = manifest(base, client)
   if (previous.problems.length) throw new Error('Invalid SDK base: ' + previous.problems.join(', '))
   const current = manifest(candidate, client)
+  const before = sdkExports(base, client, previous.keys)
+  const after = sdkExports(candidate, client, current.keys)
   const oldAPI = { ...before.exports, ...previous.keys }
   const newAPI = { ...after.exports, ...current.keys }
   const result = compare(oldAPI, newAPI)

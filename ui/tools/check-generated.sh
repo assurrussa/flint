@@ -49,6 +49,10 @@ import type {
 import type * as Published from '@assurrussa/flint-$client'
 import type * as Source from '../src/$client/index'
 import type { FlintExtension } from '@assurrussa/flint-$client/build'
+import { Form, type FormProps, type FormValues } from '@assurrussa/flint-$client/form'
+const values: FormValues = { title: 'Draft', published: false }
+const form: FormProps = { fields: [{ kind: 'text', key: 'title', label: 'Title' }], values }
+type FormComponent = typeof Form
 import { catalog } from './catalog/$client/index.mjs'
 const extension: FlintExtension = catalog
 type AssertNever<T extends never> = T
