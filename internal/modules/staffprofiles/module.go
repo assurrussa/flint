@@ -120,6 +120,7 @@ func New(opts Options, hooks HostHooks) panelweb.Module {
 		},
 	}
 
+	panelweb.MarkPanelJournalWriter(&module)
 	if hooks.BindCompile != nil {
 		hooks.BindCompile(&module, h.validateConfig)
 	} else {

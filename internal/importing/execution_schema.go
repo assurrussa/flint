@@ -56,17 +56,26 @@ func createExecutions(ctx context.Context) error {
 	return schema.Alter(ctx, table, func(t *schema.Blueprint) { t.Index(ackColumn, refColumn).Name(index) })
 }
 
+func executionColumns() []string {
+	return []string{
+		refColumn, bindingColumn, attemptColumn, stateColumn, codeColumn,
+		totalColumn, expiryColumn, decisionColumn, ackColumn,
+	}
+}
+
 // MissingExecutionSchema checks the extra storage required by cross-pool queued
 // writes. Restrict diagnostics to public names, even on a driver error.
 func MissingExecutionSchema(ctx context.Context) string {
 	table := panelstore.Table(ctx, executionTable)
-	columns := []string{
-		refColumn, bindingColumn, attemptColumn, stateColumn, codeColumn,
-		totalColumn, expiryColumn, decisionColumn, ackColumn,
-	}
+	columns := executionColumns()
 	if ok, err := schema.HasColumns(ctx, table, columns...); err != nil || !ok {
 		return table + " (" + strings.Join(columns, ", ") + ")"
 	}
+	return missingExecutionIndexes(ctx)
+}
+
+func missingExecutionIndexes(ctx context.Context) string {
+	table := panelstore.Table(ctx, executionTable)
 	indexes, err := schema.Indexes(ctx, table)
 	if err != nil || !slices.ContainsFunc(indexes, func(i db.IndexInfo) bool {
 		return i.Primary && slices.Equal(i.Columns, []string{refColumn})

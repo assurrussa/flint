@@ -85,6 +85,11 @@ func verifyStrictLogin(t *testing.T, options laravel.Options) {
 	other := laraveltest.New(t, wrong)
 	other.Command(legacy).AssertSuccessful()
 	assertStrictFailure(t, other, "database.schema", "panel", "alternate_admin_accounts")
+	if db.From(app.Context()).Dialect() == db.Postgres {
+		execConnectionFixture(t, app.Context(), `ALTER TABLE check_admin_sessions RENAME COLUMN payload TO "Payload"`)
+		assertStrictFailure(t, app, "database.schema", "panel", "check_admin_sessions")
+		execConnectionFixture(t, app.Context(), `ALTER TABLE check_admin_sessions RENAME COLUMN "Payload" TO payload`)
+	}
 	if _, err := db.Exec(app.Context(), "ALTER TABLE check_admin_sessions DROP COLUMN payload"); err != nil {
 		t.Fatal(err)
 	}
@@ -131,9 +136,16 @@ func TestDoctorStrictOptionalStorage(t *testing.T) {
 		"APP_URL": recoveryOrigin, "QUEUE_CONNECTION": "database", "WORKFLOW_STORE": "database",
 	}))
 	app.Command("migrate --force").AssertSuccessful()
+	checkStrictColumns(t, app, "opt_admin_owners", "member_key")
+	checkStrictColumns(t, app, "opt_rbac_roles", "role_id", "display_name")
+	checkStrictColumns(t, app, "opt_rbac_grants", "scope_kind", "scope_id")
 	checkStrictColumns(t, app, "opt_inbox_heads", "position_no")
 	checkStrictColumns(t, app, "opt_admin_invites", "delivery_id", "language", "brand")
 	checkStrictColumns(t, app, "opt_operations", "next_at", "expires_at")
+	execConnectionFixture(t, app.Context(),
+		"ALTER TABLE opt_rbac_roles RENAME TO actual_roles",
+		"CREATE VIEW opt_rbac_roles AS SELECT * FROM actual_roles")
+	assertStrictFailure(t, app, "database.schema", "panel", "opt_rbac_roles")
 }
 
 func TestDoctorStrictMCPTransports(t *testing.T) {

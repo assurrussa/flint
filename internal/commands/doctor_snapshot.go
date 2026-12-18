@@ -39,13 +39,15 @@ func Snapshot(cfg DoctorConfig, registry *panelregistry.Registry, bundle clientb
 		maps.Copy(tables, panelweb.RequiredTables(mod))
 	}
 
+	var journalMigrations []string
 	var histories []auditTarget
 	var imports []importTarget
 	if cfg.Journal != nil {
+		journalMigrations = appendUniqueMigrations(nil, cfg.Journal.Migrations())
 		for _, key := range slices.Sorted(maps.Keys(cfg.AuditSources)) {
 			histories = append(histories, auditTarget{
 				name: key, connection: cfg.AuditSources[key],
-				migrations: appendUniqueMigrations(nil, cfg.Journal.Migrations()),
+				migrations: journalMigrations,
 			})
 		}
 	}
@@ -64,7 +66,7 @@ func Snapshot(cfg DoctorConfig, registry *panelregistry.Registry, bundle clientb
 			}); ok && model.HasJournalHistory() {
 				histories = append(histories, auditTarget{
 					resource: key, name: model.HistoryConnectionName(), connection: model.HistoryConnection(),
-					migrations: appendUniqueMigrations(nil, cfg.Journal.Migrations()),
+					migrations: journalMigrations,
 				})
 			}
 		}
@@ -79,6 +81,13 @@ func Snapshot(cfg DoctorConfig, registry *panelregistry.Registry, bundle clientb
 			FieldCount:       len(def.Fields),
 			CustomComponents: customComponents,
 		})
+	}
+
+	// Record history may live on a business connection while export and
+	// staff profile events are always written on the application connection.
+	if len(journalMigrations) > 0 && slices.ContainsFunc(registry.Ordered, panelweb.WritesPanelJournal) &&
+		!slices.ContainsFunc(histories, func(target auditTarget) bool { return target.connection == nil }) {
+		histories = append(histories, auditTarget{name: panelWriter, migrations: journalMigrations, strictOnly: true})
 	}
 
 	migrationNames := appendUniqueMigrations(make([]string, 0, len(registry.Migrations)), registry.Migrations)
