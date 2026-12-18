@@ -1,22 +1,21 @@
 """B2. Install the optional Flint modules as independent Go consumers."""
+import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
 import re
-import shutil
 import subprocess
 import sys
 import tempfile
 
 from fixture_env import fixture_environment
+from release_candidate import local_source, next_candidate, prepare_candidate, release_versions, tag, verify_published_refs
+from release_modules import CORE, UPLOADS, MCP, MEDIA, MODULES, pin_dependencies, verify_adapter
 
 
 ROOT = Path(__file__).resolve().parents[1]
 GO = os.environ.get('GO', 'go')
-CORE = 'github.com/assurrussa/flint'
-UPLOADS, MCP, MEDIA = (f'{CORE}/integrations/{name}' for name in ('gouploads', 'mcp', 'mediaresizer'))
-MODULES = {CORE: 'FLINT_RELEASE', UPLOADS: 'FLINT_GOUPLOADS_VERSION',
-           MCP: 'FLINT_MCP_VERSION', MEDIA: 'FLINT_MEDIARESIZER_VERSION'}
 
 
 def output(cwd, env, *args):
@@ -33,26 +32,9 @@ def output(cwd, env, *args):
     return result.stdout.strip()
 
 
-def verify_adapter(env, commit, module, revision):
-    # An adapter can be tagged later to record final dependency checksums.
-    # Its implementation and tests must still be the ones reviewed with core.
-    folder = module[len(CORE) + 1:]
-    changed = output(ROOT, env, 'git', 'diff', '--no-renames', '--name-only', commit, revision, '--', folder)
-    if not changed:
-        return
-    metadata = {folder + '/go.mod', folder + '/go.sum'}
-    if not set(changed.splitlines()) <= metadata:
-        raise SystemExit(f'{module} sources differ from the release commit')
-    output(ROOT, env, 'git', 'merge-base', '--is-ancestor', commit, revision)
-
-
-def stage(work, env, commit, published):
-    # Ask Go for canonical module zips, including nested-module exclusions.
-    # Published runs use these as checksum witnesses only.
-    local = dict(env, GOPROXY='direct', GOMODCACHE=str(work / 'stage'), GONOSUMDB=CORE,
-                 GIT_ALLOW_PROTOCOL='file', GIT_CONFIG_NOSYSTEM='1', GIT_CONFIG_GLOBAL=os.devnull,
-                 GIT_CONFIG_COUNT='1', GIT_CONFIG_KEY_0=f'url.{ROOT.as_uri()}.insteadOf',
-                 GIT_CONFIG_VALUE_0='https://' + CORE)
+def stage(work, env, commit, source, release):
+    # A cache separate from pin generation supplies canonical checksum witnesses.
+    local = local_source(env, source, work / 'stage')
     archives = {}
 
     def download(module, ref):
@@ -61,19 +43,18 @@ def stage(work, env, commit, published):
         return item
 
     versions = {}
-    if published:
-        for variable in MODULES.values():
-            if not re.fullmatch(r'v(?:0|1)\.\d+\.\d+(?:-rc\.[1-9]\d*)?', os.environ.get(variable, '')):
-                raise SystemExit(f'Supply an exact release tag in {variable}')
-    for module, variable in MODULES.items():
-        ref = os.environ.get(variable, '') if published else commit
+    for module in MODULES:
+        ref = release[module] if release else commit
         item = download(module, ref)
-        if (not published or module == CORE) and item['Origin']['Hash'] != commit:
+        revision = item['Origin']['Hash']
+        if (not release or module == CORE) and revision != commit:
             raise SystemExit(f'{module} did not resolve to HEAD')
-        if published and item['Version'] != ref:
-            raise SystemExit(f'{module} did not resolve to the requested tag')
-        if published and module != CORE:
-            verify_adapter(local, commit, module, item['Origin']['Hash'])
+        if release:
+            expected = output(source, env, 'git', 'rev-parse', '--verify', 'refs/tags/' + tag(module, ref) + '^{commit}')
+            if item['Version'] != ref or revision != expected:
+                raise SystemExit(f'{module} did not resolve to the requested tag')
+            if module != CORE:
+                verify_adapter(source, env, commit, module, revision)
         versions[module] = item['Version']
 
     # A standalone install must work with the adapter's own dependency pins.
@@ -87,7 +68,7 @@ def stage(work, env, commit, published):
             raise SystemExit(f'Unexpected Flint dependencies in {module}')
         sums = (Path(archive['Dir']) / 'go.sum').read_text().splitlines()
         for path, version in pins.items():
-            if published and versions[path] != version:
+            if release and versions[path] != version:
                 raise SystemExit(f'{module} requires {path}@{version} outside the release set')
             if (path, version) not in archives:
                 download(path, version)
@@ -100,14 +81,25 @@ def stage(work, env, commit, published):
     return versions, singles, archives
 
 
-def prepare(app, env, commit, direct, archives):
+def prepare(app, env, commit, direct, archives, source, release):
     app.mkdir()
     if app.name == 'starter':
         archive = app.parent / 'starter.tar'
-        output(ROOT, env, 'git', 'archive', '--output=' + str(archive), commit + ':examples/starter')
+        # The rehearsal tests the exact generated Starter patch. In published
+        # mode the core commit predates the dependency-only adapter commits.
+        staged = source != ROOT
+        tree = 'HEAD' if staged else commit
+        output(source, env, 'git', 'archive', '--output=' + str(archive), tree + ':examples/starter')
         output(app, env, 'tar', '-xf', archive)
-        for fixture in (ROOT / 'testdata/integrations').glob('*_test.go'):
-            shutil.copyfile(fixture, app / ('release_' + fixture.name))
+        for name in ('media_test.go', 'mcp_test.go'):
+            fixture = subprocess.check_output(['git', 'show', commit + ':testdata/integrations/' + name],
+                                              cwd=ROOT, env=env)
+            (app / ('release_' + name)).write_bytes(fixture)
+        if release:
+            before = [(app / file).read_bytes() for file in ('go.mod', 'go.sum')]
+            pin_dependencies(app, {path: archives[path, version] for path, version in direct.items()})
+            if staged and before != [(app / file).read_bytes() for file in ('go.mod', 'go.sum')]:
+                raise SystemExit('Staged Starter pins are missing or inconsistent')
         manifest = json.loads(output(app, env, GO, 'mod', 'edit', '-json'))
         for replacement in manifest.get('Replace') or []:
             old = replacement['Old']
@@ -123,6 +115,9 @@ def prepare(app, env, commit, direct, archives):
     files = [app / 'go.sum', *(Path(archives[item]['Dir']) / 'go.sum' for item in direct.items())]
     checksums = {line for file in files if file.exists() for line in file.read_text().splitlines()
                  if not line.startswith(CORE)}
+    if release and app.name == 'starter':
+        checksums.update(line for line in (app / 'go.sum').read_text().splitlines()
+                         if line.partition(' ')[0] in MODULES)
     (app / 'go.sum').write_text('\n'.join(sorted(checksums)) + '\n')
 
 
@@ -168,13 +163,21 @@ def exercise(app, env, package, tests, subtest=None):
         raise SystemExit(f'{app.name} did not run every required test')
 
 
-def check(work, report):
+def check(work, report, source=ROOT, release=None):
     env = fixture_environment()
     env.update(GOWORK='off', GONOPROXY='none', GOFLAGS='-modcacherw -trimpath', GOTOOLCHAIN='local')
     published = report['mode'] == 'published'
-    versions, singles, archives = stage(work, env, report['commit'], published)
+    if published:
+        release = release_versions(os.environ)
+    versions, singles, archives = stage(work, env, report['commit'], source, release)
+    report['adapterCommits'] = {module: archives[module, version]['Origin']['Hash']
+                                for module, version in versions.items() if module != CORE}
+    report['sums'] = {module: {key: archives[module, version][key] for key in ('Sum', 'GoModSum')}
+                      for module, version in versions.items()}
     report['versions'] = versions
     if published:
+        expected_refs = {CORE: report['commit'], **report['adapterCommits']}
+        verify_published_refs(env, versions, expected_refs)
         env.update(GOPROXY='https://proxy.golang.org,direct', GOENV='off', GOSUMDB='sum.golang.org',
                    GONOSUMDB='none', GOPRIVATE='', GIT_ALLOW_PROTOCOL='https',
                    GIT_CONFIG_NOSYSTEM='1', GIT_CONFIG_GLOBAL=os.devnull)
@@ -190,9 +193,9 @@ def check(work, report):
     for name, direct, expected in cases:
         print('Checking', name, flush=True)
         app = work / name
-        cache_name = name if published else 'local'
+        cache_name = name if release else 'local'
         case = dict(env, GOMODCACHE=str(work / ('cache-' + cache_name)), GOPATH=str(work / ('go-' + cache_name)))
-        prepare(app, case, report['commit'], direct, archives)
+        prepare(app, case, report['commit'], direct, archives, source, release)
         selected = install(app, case, expected, archives)
         report['consumers'][name] = selected
         print('Selected', selected, flush=True)
@@ -201,31 +204,84 @@ def check(work, report):
             exercise(app, case, UPLOADS, [upload, upload + '/other-editor', upload + '/other-namespace'])
             report['checks'].append({'criteria': ['B2.2'], 'status': 'pass'})
         if name == 'starter':
-            report['checks'].append({'criteria': ['B2.1'], 'status': 'pass', 'published': published})
+            result = {'criteria': ['B2.1'], 'status': 'pass' if published else 'unverified', 'published': published}
+            if not published:
+                result['reason'] = 'Local install only. External release tags are required.'
+            report['checks'].append(result)
             exercise(app, case, '.', ['TestReleaseMediaResizer/react', 'TestReleaseMediaResizer/vue'])
             report['checks'].append({'criteria': ['B2.3'], 'status': 'pass', 'processor': 'loopback'})
             exercise(app, case, CORE, ['TestRemoteMCPGrant/sqlite'], subtest='sqlite')
             exercise(app, case, '.', ['TestStarterRemoteMCP/remote', 'TestStarterRemoteMCP/both',
                                        'TestReleaseMCPDisabled/react', 'TestReleaseMCPDisabled/vue'])
             report['checks'].append({'criteria': ['B2.4'], 'status': 'pass', 'issuer': 'loopback'})
+    if published:
+        verify_published_refs(env, versions, expected_refs)
+        for path, version in versions.items():
+            ref = 'refs/tags/' + tag(path, version) + '^{commit}'
+            if output(ROOT, env, 'git', 'rev-parse', '--verify', ref) != expected_refs[path]:
+                raise SystemExit('Release tags changed during integration checks')
+
+
+def run(mode, commit, candidate=None):
+    report = {'schemaVersion': 1, 'mode': mode, 'commit': commit, 'status': 'fail',
+              'versions': {}, 'consumers': {}, 'checks': [], 'rehearsal': candidate is not None}
+    patches = {}
+    with tempfile.TemporaryDirectory(prefix='flint-integrations-') as folder:
+        work = Path(folder)
+        if candidate:
+            env = dict(fixture_environment(), GOFLAGS='-modcacherw -trimpath', GOTOOLCHAIN='local')
+            source, patches = prepare_candidate(work, env, ROOT, commit, GO, candidate)
+            check(work, report, source, candidate)
+            report['patches'] = {name: hashlib.sha256(text.encode()).hexdigest() for name, text in patches.items()}
+        else:
+            check(work, report)
+    report['status'] = 'pass'
+    return report, patches
 
 
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--rehearse-rc', action='store_true')
+    args = parser.parse_args()
     mode = os.environ.get('FLINT_RELEASE_MODE', 'local')
-    if mode not in ('local', 'published'):
-        raise SystemExit('FLINT_RELEASE_MODE must be local or published')
+    if mode not in ('local', 'published') or (args.rehearse_rc and mode != 'local'):
+        raise SystemExit('Expected local mode for a rehearsal or published mode for external checks')
     commit = output(ROOT, None, 'git', 'rev-parse', 'HEAD')
-    report = {'schemaVersion': 1, 'mode': mode, 'commit': commit, 'status': 'fail',
-              'versions': {}, 'consumers': {}, 'checks': []}
+    directory = os.environ.get('FLINT_REPORT_DIR')
+    if args.rehearse_rc and not directory:
+        directory = tempfile.mkdtemp(prefix='flint-rehearsal-')
+    if directory and mode == 'local' and (Path(directory) / 'candidate').exists():
+        raise SystemExit('Use a fresh FLINT_REPORT_DIR to avoid mixing rehearsal results')
+    result = {'schemaVersion': 1, 'mode': mode, 'commit': commit, 'status': 'fail'}
+    filename = 'rehearsal.json' if args.rehearse_rc else 'integrations.json'
     try:
-        with tempfile.TemporaryDirectory(prefix='flint-integrations-') as folder:
-            check(Path(folder), report)
-        report['status'] = 'pass'
+        if not args.rehearse_rc:
+            result, _ = run(mode, commit)
+        if mode == 'local':
+            versions = next_candidate(output(ROOT, None, 'git', 'tag', '--list').splitlines())
+            print('Rehearsing', versions[CORE], 'with isolated tags', flush=True)
+            candidate, patches = run(mode, commit, versions)
+            if next_candidate(output(ROOT, None, 'git', 'tag', '--list').splitlines()) != versions:
+                raise SystemExit('RC tags changed during the rehearsal')
+            if args.rehearse_rc:
+                result = candidate
+            else:
+                result['candidate'] = candidate
+        if output(ROOT, None, 'git', 'rev-parse', 'HEAD') != commit:
+            raise SystemExit('HEAD changed during integration checks')
+        if directory and mode == 'local':
+            target = Path(directory) / 'candidate'
+            target.mkdir(parents=True)
+            for name, text in patches.items():
+                (target / name).write_text(text)
+    except BaseException:
+        result['status'] = 'fail'
+        raise
     finally:
-        if os.environ.get('FLINT_REPORT_DIR'):
-            directory = Path(os.environ['FLINT_REPORT_DIR'])
-            directory.mkdir(parents=True, exist_ok=True)
-            (directory / 'integrations.json').write_text(json.dumps(report, indent=2, sort_keys=True) + '\n')
+        if directory:
+            Path(directory).mkdir(parents=True, exist_ok=True)
+            (Path(directory) / filename).write_text(json.dumps(result, indent=2, sort_keys=True) + '\n')
+            print('Report', Path(directory) / filename)
     print(f'Integration checks passed ({mode})')
 
 

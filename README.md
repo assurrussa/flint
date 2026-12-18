@@ -557,6 +557,9 @@ with a local TLS issuer. All three checks use the Starter's Chromium setup.
 ### Full checks before integration
 
 For a release rehearsal, follow the [version matrix and release checklist](docs/releasing.md).
+`make rehearse-rc` tests six fresh installations and exports the proposed Go
+dependency patches for the [next candidate](docs/releasing.md#rehearse-the-module-set).
+It leaves the checkout and its tags untouched.
 `make release-check` includes `check-all`, the [adapter installs](docs/integrations-release.md)
 and the [six upgrade and recovery cases](docs/consumer-upgrade.md#rehearse-an-upgrade-and-recovery).
 It requires a clean Git checkout and provisions disposable databases through Docker.
