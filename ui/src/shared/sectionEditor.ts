@@ -60,6 +60,7 @@ export function sectionControls(state: EditorState, key: string, fields: Field[]
       mine: comparisonValue(state.values[field.key], language, field.currency),
     })),
     error: notice?.error,
+    ssoUnavailable: notice?.code === 'sso_unavailable',
     message: notice && localizedError(language, notice.message, notice.code, notice.params),
   }
 }

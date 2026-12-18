@@ -208,6 +208,9 @@ func selectAdminFactor(s adminauth.Settings, p *pendingFactor, kind string) erro
 func (h *Handler) accountPage(r *web.Request) *web.Response {
 	r, a, ok, err := h.securityAccount(r)
 	if err != nil {
+		if errors.Is(err, ErrSSOUnavailable) {
+			return h.host.SSOFailure(r)
+		}
 		status := adminAdmissionStatus(err)
 		if status == http.StatusForbidden && h.FirstReturn(r) {
 			return Redirect(h.url("/"))
@@ -273,6 +276,9 @@ func (h *Handler) accountSubmit(r *web.Request) *web.Response {
 	s := h.config.Security
 	r, a, ok, err := h.securityAccount(r)
 	if err != nil {
+		if errors.Is(err, ErrSSOUnavailable) {
+			return h.host.SSOFailure(r)
+		}
 		return web.Abort(adminAdmissionStatus(err))
 	}
 	if !ok {

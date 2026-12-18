@@ -9,6 +9,7 @@ import { relationLabel } from '../shared/relations.ts'
 import RelationPanel from './RelationPanel.vue'
 import { createEditor, editorHasChanges, editorMessage, editorUploadsReady, focusInvalidEditorField, formBreadcrumbs } from '../shared/editor.ts'
 import { localized } from '../shared/locale.ts'
+import { panelURL } from '../shared/panelPath.ts'
 import { computedField, controlProps, editableRows } from '../shared/repeater.ts'
 import Repeater from './Repeater.vue'
 import ComputedField from './ComputedField.vue'
@@ -130,7 +131,9 @@ function apply(event: MouseEvent) {
               :tabindex="tab.key === selected ? 0 : -1" :value="tab.key" @click="selected = tab.key">{{ relationLabel(tab) }}</button>
           </div>
           <button v-if="manages.failed" class="flint-button flint-button-secondary" type="button" @click="refresh">{{ t('Reload records') }}</button>
-          <p v-if="message" role="alert" class="flint-alert" tabindex="-1" :data-validation-summary="state.code === 'check_fields' ? '' : undefined">{{ message }}</p>
+          <p v-if="message" role="alert" class="flint-alert" tabindex="-1" :data-validation-summary="state.code === 'check_fields' ? '' : undefined">
+            {{ message }} <a v-if="state.code === 'sso_unavailable'" data-flint-exit :href="panelURL('/login')">{{ t('Sign in again') }}</a>
+          </p>
           <div v-if="state.draft?.failed" class="flint-alert" role="alert">
             {{ t('Could not update the preview.') }}
             <button type="button" class="flint-button flint-button-secondary" @click="editor.retryPreview">{{ t('Retry') }}</button>

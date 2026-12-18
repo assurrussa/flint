@@ -2,17 +2,20 @@ package commands
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
 	"text/template"
 
 	"go.laravel.com/console"
+
+	"github.com/assurrussa/flint/internal/rbac"
 )
 
 // A component has one server declaration and one file per supported client.
 type componentFiles struct {
-	goDir, uiDir         string
+	goDir                string
 	goName, uiName       string
 	goSource, react, vue *template.Template
 }
@@ -21,12 +24,71 @@ type clientTarget struct {
 	client, dir, subdir string
 }
 
-func (files componentFiles) write(output *console.Console, data any, client string, force bool) (string, error) {
-	paths, err := files.writeClients(output, data, force, []clientTarget{{client: client, dir: files.uiDir}})
-	if err != nil {
-		return "", err
+func componentTargets(requested, fallback, uiDir, category string) ([]clientTarget, error) {
+	if strings.TrimSpace(requested) != "both" {
+		client, err := resolveClient(requested, fallback)
+		if err != nil {
+			return nil, err
+		}
+		return []clientTarget{{client: client, dir: componentDir(uiDir, client, category)}}, nil
 	}
-	return paths[client], nil
+	if dir := strings.TrimSpace(uiDir); dir != "" {
+		return []clientTarget{
+			{client: ClientReact, dir: dir, subdir: ClientReact},
+			{client: ClientVue, dir: dir, subdir: ClientVue},
+		}, nil
+	}
+	return []clientTarget{
+		{client: ClientReact, dir: componentDir("", ClientReact, category)},
+		{client: ClientVue, dir: componentDir("", ClientVue, category)},
+	}, nil
+}
+
+const (
+	authHost = "host"
+	authRBAC = "rbac"
+)
+
+type componentAccess struct {
+	Host       bool
+	Permission string
+}
+
+func resolveComponentAccess(mode, permission string, hasAccess bool) (componentAccess, error) {
+	switch mode {
+	case authHost:
+		return componentAccess{Host: true}, nil
+	case "panel":
+		return componentAccess{}, nil
+	case authRBAC:
+		if !hasAccess {
+			return componentAccess{}, errors.New("flint: --auth=rbac requires flint.Access(...), or choose --auth=host or --auth=panel")
+		}
+		if !rbac.ValidPermission(permission) {
+			return componentAccess{}, fmt.Errorf("flint: invalid generated permission %q", permission)
+		}
+		return componentAccess{Permission: permission}, nil
+	default:
+		return componentAccess{}, fmt.Errorf("flint: choose --auth=host, --auth=rbac or --auth=panel (got %q)", mode)
+	}
+}
+
+func (access componentAccess) registration(pkg, name string) string {
+	if access.Host {
+		return pkg + "." + name + "(authorize)"
+	}
+	return pkg + "." + name + "()"
+}
+
+func (access componentAccess) guidance(output *console.Console) {
+	switch {
+	case access.Host:
+		output.Line("Supply your host policy func(*web.Request) error. A nil policy denies access.")
+	case access.Permission != "":
+		output.Line(fmt.Sprintf("Grant %q to the intended roles in Flint Access.", access.Permission))
+	default:
+		output.Line("Every admitted panel member has access.")
+	}
 }
 
 func (files componentFiles) writeClients(

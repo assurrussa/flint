@@ -45,7 +45,7 @@ func guestAuthPage(
 	request.RequestURI = canonicalURL
 	guest := r.WithHTTP(request)
 	appearance, _ := r.Context().Value(authAppearanceKey{}).(authAppearance)
-	language := guestLanguage(r)
+	language := GuestLanguage(r)
 	doc := guestDocument{
 		Screen: screen, Language: language, Mode: appearance.Mode, Brand: appearance.Name,
 		Logo: appearance.LogoURL, LogoLight: appearance.LogoLightURL, LogoDark: appearance.LogoDarkURL,

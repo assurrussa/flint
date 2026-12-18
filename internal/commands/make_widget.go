@@ -15,6 +15,8 @@ import (
 
 type makeWidgetCommand struct {
 	defaultClient string
+	hasAccess     bool
+	auth          string
 	dir           string
 	pkg           string
 	uiDir         string
@@ -25,6 +27,7 @@ type makeWidgetCommand struct {
 }
 
 type widgetTemplateData struct {
+	componentAccess
 	Package    string
 	DataStruct string
 	FuncName   string
@@ -40,7 +43,8 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/dashboard"
+	"github.com/assurrussa/flint/dashboard"{{if .Host}}
+	"github.com/assurrussa/flint/resource"{{end}}
 )
 
 // {{.DataStruct}} is the typed payload delivered to the {{.Component}} widget.
@@ -51,12 +55,17 @@ type {{.DataStruct}} struct {
 }
 
 // {{.FuncName}} declares the {{.Title}} custom dashboard widget.
-func {{.FuncName}}() flint.DashboardWidget {
-	return dashboard.Custom[{{.DataStruct}}](
+func {{.FuncName}}({{if .Host}}authorize func(*web.Request) error{{end}}) flint.DashboardWidget {
+{{if .Host}}	if authorize == nil {
+		authorize = func(*web.Request) error { return resource.ErrForbidden }
+	}
+{{else if not .Permission}}	// All admitted panel members can view this widget.
+{{end}}	widget := dashboard.Custom[{{.DataStruct}}](
 		{{printf "%q" .WidgetKey}},
 		{{printf "%q" .Title}},
 		{{printf "%q" .Component}},
-	).Span(6).Load(func(_ *web.Request) ({{.DataStruct}}, error) {
+	).Span(6){{if .Host}}.Authorize(authorize){{else if .Permission}}.Permission({{printf "%q" .Permission}}){{end}}
+	return widget.Load(func(_ *web.Request) ({{.DataStruct}}, error) {
 		return {{.DataStruct}}{
 			Label:  {{printf "%q" .Title}},
 			Value:  0,
@@ -116,8 +125,8 @@ const { t } = useLocale()
 )
 
 // MakeWidgetCommand returns the flint:make:widget Artisan command.
-func MakeWidgetCommand(defaultClient string) laravel.Command {
-	return &makeWidgetCommand{defaultClient: defaultClient}
+func MakeWidgetCommand(defaultClient string, hasAccess bool) laravel.Command {
+	return &makeWidgetCommand{defaultClient: defaultClient, hasAccess: hasAccess}
 }
 
 func (*makeWidgetCommand) Name() string { return "flint:make:widget" }
@@ -137,8 +146,9 @@ func (*makeWidgetCommand) Arguments() []laravel.Argument {
 func (c *makeWidgetCommand) Flags(flags *flag.FlagSet) {
 	flags.StringVar(&c.dir, "dir", "internal/panel/widgets", "Output directory for the Go file")
 	flags.StringVar(&c.pkg, "pkg", "", "Go package name (defaults to directory basename)")
-	flags.StringVar(&c.uiDir, "ui-dir", "", "Output directory for the UI component (defaults to flint-ui/<client>/widgets)")
-	flags.StringVar(&c.client, "client", "", "UI stack: react or vue (defaults to configured panel client)")
+	flags.StringVar(&c.uiDir, "ui-dir", "", "Widget directory (with --client both, writes react/ and vue/ subdirectories)")
+	flags.StringVar(&c.client, "client", "", "UI stack: react, vue or both (defaults to configured panel client)")
+	flags.StringVar(&c.auth, "auth", "", "Required policy: host, rbac or panel")
 	flags.StringVar(&c.key, "key", "", "Widget key (defaults to kebab-case name)")
 	flags.StringVar(&c.component, "component", "", "Client slot component ID (defaults to app.widget.<key>)")
 	flags.BoolVar(&c.force, "force", false, "Overwrite existing files")
@@ -153,7 +163,7 @@ func (c *makeWidgetCommand) Run(_ context.Context, output *console.Console) erro
 	if err != nil {
 		return err
 	}
-	client, err := resolveClient(c.client, c.defaultClient)
+	targets, err := componentTargets(c.client, c.defaultClient, c.uiDir, "widgets")
 	if err != nil {
 		return err
 	}
@@ -165,6 +175,10 @@ func (c *makeWidgetCommand) Run(_ context.Context, output *console.Console) erro
 	if !identifier.Resource.MatchString(key) {
 		return fmt.Errorf("flint: invalid widget key %q", key)
 	}
+	access, err := resolveComponentAccess(c.auth, "app.widget."+key+".view", c.hasAccess)
+	if err != nil {
+		return err
+	}
 
 	component := strings.TrimSpace(c.component)
 	if component == "" {
@@ -175,26 +189,29 @@ func (c *makeWidgetCommand) Run(_ context.Context, output *console.Console) erro
 	}
 
 	data := widgetTemplateData{
-		Package:    pkg,
-		DataStruct: entity.Pascal + "Data",
-		FuncName:   entity.Pascal + "Widget",
-		WidgetKey:  key,
-		Title:      entity.Title,
-		Component:  component,
+		componentAccess: access,
+		Package:         pkg,
+		DataStruct:      entity.Pascal + "Data",
+		FuncName:        entity.Pascal + "Widget",
+		WidgetKey:       key,
+		Title:           entity.Title,
+		Component:       component,
 	}
 
 	files := componentFiles{
-		goDir: c.dir, goName: entity.Snake, uiDir: componentDir(c.uiDir, client, "widgets"), uiName: data.FuncName,
+		goDir: c.dir, goName: entity.Snake, uiName: data.FuncName,
 		goSource: widgetGoTemplate, react: widgetReactTemplate, vue: widgetVueTemplate,
 	}
-	uiFile, err := files.write(output, data, client, c.force)
+	paths, err := files.writeClients(output, data, c.force, targets)
 	if err != nil {
 		return err
 	}
 
-	output.Line(fmt.Sprintf(
-		"Contribute %s.%s() via Module.Widgets and register slots: { %q: %q } in flintBuild, then rebuild the client.",
-		pkg, data.FuncName, component, componentImport(client, uiFile),
-	))
+	output.Line("Contribute " + access.registration(pkg, data.FuncName) + " via Module.Widgets.")
+	access.guidance(output)
+	for _, target := range targets {
+		output.Line(fmt.Sprintf("Register slots: { %q: %q } in flintBuild for %s, then rebuild the client.",
+			component, componentImport(target.client, paths[target.client]), target.client))
+	}
 	return nil
 }

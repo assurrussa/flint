@@ -19,47 +19,127 @@ account, follow [Run the starter](../examples/starter/README.md#run-the-example)
 
 ## Add Flint to your Laravel Go app
 
-For a host using Laravel Go 0.3.0, follow the [upgrade checklist](upgrade-from-177.md).
-While testing a stack of draft pull requests, pin its reviewed head commit
-and extract the SDK from that exact revision.
+Choose [a separate panel login](#new-project-without-a-site-login) for an
+application without authentication, or [keep your site's existing login](#existing-site-with-a-staff-policy).
+For Laravel Go 0.3.0, start with the [upgrade checklist](upgrade-from-177.md).
 
-This checkout uses Go 1.27.5 and Laravel Go 0.4.0. Use the
-[Laravel Go installation guide](https://laravel.com/go/docs/installation) if
-you do not already have an application. While following the guide for the
-current development branch, install Flint from that branch:
+### New project without a site login
+
+This walkthrough uses Go 1.27.5, the [official application template at
+v0.4.0](https://github.com/laravel/go/tree/v0.4.0) and PostgreSQL. The template
+has a welcome page and a session guard but no login form. Its module is
+`app`. Adjust the `app/bootstrap` import if you chose a different module path.
+
+Start from a fresh checkout, with an empty PostgreSQL database you own.
+Set `DATABASE_URL` in the new `.env` to that database. Keep
+`SESSION_DRIVER=database` for the site and set `APP_URL` to the origin you
+will open, for example `http://127.0.0.1:8000`. Generate a key once for
+this new project.
 
 ```sh
-go get github.com/assurrussa/flint@main
+git clone --branch v0.4.0 --depth 1 https://github.com/laravel/go.git shop
+cd shop
+cp .env.example .env
+# Configure the database and application URL in .env before continuing.
+go run . key:generate
+go get github.com/assurrussa/flint@c846a054fb5a
 ```
 
-For a deployed app, pin a reviewed revision or release and use its matching
-documentation.
+The first-login walkthrough pins the [tested revision](https://github.com/assurrussa/flint/commit/c846a054fb5a5519759b8176d51ebd49da6a3a2d) with the
+[page and widget policy options](extensions.md#generate-a-page-or-dashboard-widget)
+and the [versioned resource and module generators](resource-modules.md).
+Keep the resulting `go.mod` and `go.sum`. The template
+starts with `go 1.27` and the pinned Flint dependency raises it to
+`go 1.27.5`. The framework stays at `go.laravel.com v0.4.0`.
 
-In your application bootstrap, register Flint alongside the packages you
-already use. Keep your existing `laravel.Options` and supply a staff admission
-policy from your application as `authorizeStaff` below:
+Replace `main.go` in this fresh project with the [complete entry point](../testdata/first-login/main.go).
 
 ```go
-panel := flint.New(
-    flint.Config{Authorize: authorizeStaff},
-    flint.Dashboard(),
+package main
+
+import (
+    "log"
+    "os"
+
+    "app/bootstrap"
+
+    "github.com/assurrussa/flint"
 )
-options.Packages = append(options.Packages, panel)
+
+func main() {
+    panel := flint.New(flint.Config{
+        Client:   flint.Client(os.Getenv("FLINT_CLIENT")),
+        BasePath: os.Getenv("FLINT_BASE_PATH"),
+    }, flint.IndependentAuth(flint.IndependentAuthConfig{}), flint.Dashboard())
+    if err := panel.Run(bootstrap.Options()); err != nil {
+        log.Fatal(err)
+    }
+}
 ```
 
-Import `github.com/assurrussa/flint` as `flint`. The admission policy has
-signature `func(context.Context, flint.Principal) error`: return `nil` only
-for authorized staff, and `resource.ErrForbidden` for other signed-in users.
-Do not grant access to every account merely because it can sign in.
+```sh
+go mod tidy
+go run . migrate
+go run . flint:admin:create owner@example.test
+SERVER_HOST=127.0.0.1 go run . serve
+```
 
-Start the app as you normally do, then visit `/admin`. Flint uses your existing
-Laravel identity and sends guests to the host's `/login` by default. Set
-`Client: flint.Vue` to select the Vue bundle or `BasePath: "/panel"` to move the
-panel without changing the host's routes. The dashboard itself adds no database
-tables; if you enable a module that requires storage, run the normal
-`go run . migrate` from your application.
+Enter the password twice. Open `/admin` and sign in at `/admin/login`.
+The first account becomes the [independent owner](admin-auth.md#set-up-the-first-administrator).
+Creating a second account leaves it without owner privileges.
+For Vue and a different prefix, restart with
+`FLINT_CLIENT=vue FLINT_BASE_PATH=/office SERVER_HOST=127.0.0.1 go run . serve`.
+The login is now `/office/login`.
 
-For separate staff accounts, see [Administrator authentication](admin-auth.md).
+Both panel clients ship with Flint. The site's own Inertia welcome page
+at `/` needs its Vite assets. Run `npm ci && npm run build` in the
+application directory for that page. The embedded panel works before this
+step. Only a [custom panel client](#choose-how-to-extend-the-panel)
+needs its own Flint build.
+
+### Existing site with a staff policy
+
+Keep the site's Laravel session guard, migrations and sign-in form. Leave
+`IndependentAuth` out. Use the following registration in the entry point
+above, with a real staff check for your directory.
+
+```go
+panel := flint.New(flint.Config{
+    Client:    flint.Client(os.Getenv("FLINT_CLIENT")),
+    BasePath:  os.Getenv("FLINT_BASE_PATH"),
+    LoginURL:  "/staff/sign-in",
+    Authorize: authorizeStaff,
+}, flint.Dashboard())
+```
+
+The [complete host example](../testdata/first-login/host/main.go) uses
+`auth.Attempt` and a host-owned `users.is_staff` flag. `authorizeStaff`
+takes `(context.Context, flint.Principal)` and returns `nil` only for verified
+staff. Other signed-in users receive HTTP 403 via `resource.ErrForbidden`.
+A guest goes to the configured site login, which defaults to `/login` if
+omitted. A panel prefix change leaves this route alone. In the site's
+sign-in handler, use `panel.URL("/")` as the destination after a successful
+login to return to the configured dashboard. Keep existing site routes and
+API endpoints when adding the panel. The dashboard itself adds no database
+tables.
+
+To add role management without changing who signs in, follow the
+[Access migration](access.md#move-an-existing-site-to-access).
+
+### Reproduce the first login
+
+Run `make test-first-login` from a Flint Git checkout after installing the
+[Starter's browser tools](../README.md#build-and-check-flint) and pulling
+`postgres:17-alpine` with Docker. The test exports the official template
+at its pinned commit, starts with an empty Go module cache and installs
+Flint from a local file proxy pinned to the current commit. It uses no
+`replace`. Set `FLINT_FIRST_LOGIN_TEMPLATE` to an existing local clone of
+`laravel/go` containing the tag to avoid another clone. Set `FLINT_REPORT_DIR`
+to a directory to retain the resulting `go.mod` and `go.sum`.
+
+The test uses disposable PostgreSQL databases and Chromium to verify both
+embedded clients, the owner CLI, host admission, the welcome page, the
+version API and the first Access grant.
 
 ## Choose how to extend the panel
 
@@ -190,8 +270,11 @@ nullable `deleted_at` timestamp for [reversible deletion](datagrid.md#resource-t
 Every writer must advance the revision. Import `github.com/assurrussa/flint/resource/fields`
 for the field declarations.
 
-Replace the panel setup above with this registration. Keep your application's
-staff policy and supply its product scope and operation policy.
+In the [existing site](#existing-site-with-a-staff-policy), import your
+model package as `models`. Use the following body of `main` with your
+staff policy, product scope and operation policy. This assumes
+`bootstrap.Options()` already registers the site's sign-in route. If you
+register routes in `main`, keep those options and pass them to `panel.Run`.
 
 ```go
 products := flint.Model(flint.Resource[models.Product]{
@@ -206,9 +289,15 @@ products := flint.Model(flint.Resource[models.Product]{
 }, flint.ModelOptions[models.Product]{
     Scope: productScope, Authorize: authorizeProduct,
 })
-panel := flint.New(flint.Config{Authorize: authorizeStaff},
-    flint.Sidebar(), flint.CRUD(products))
-options.Packages = append(options.Packages, panel)
+panel := flint.New(flint.Config{
+    Client:    flint.Client(os.Getenv("FLINT_CLIENT")),
+    BasePath:  os.Getenv("FLINT_BASE_PATH"),
+    LoginURL:  "/staff/sign-in",
+    Authorize: authorizeStaff,
+}, flint.Dashboard(), flint.Sidebar(), flint.CRUD(products))
+if err := panel.Run(bootstrap.Options()); err != nil {
+    log.Fatal(err)
+}
 ```
 
 Open `/admin/products` to search by name, sort by price and filter by activity.

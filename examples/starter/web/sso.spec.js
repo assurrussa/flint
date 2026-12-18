@@ -4,6 +4,9 @@ import { join } from 'node:path';
 import { setTimeout as pause } from 'node:timers/promises';
 import { field } from './tests/support.js';
 
+// One panel, issuer and audit trail for the entire rotation sequence.
+test.describe.configure({ mode: 'serial' });
+
 const catalog = '/panel/demo-products';
 const section = (page, key = 'name') => page.locator(`[data-section-key="${key}"]`);
 const save = (page, key) => section(page, key).getByRole('button', { name: /^Save / }).click();
@@ -80,6 +83,9 @@ test('a real SSO renewal preserves drafts, checks current grants and never repla
     }
     expect(second[0].headers()['x-flint-auth-rejected']).toBe('sso-unavailable');
     await expect(section(other)).toContainText('SSO verification is temporarily unavailable.');
+    await expect(section(other).getByRole('link', { name: 'Sign in again' })).toHaveAttribute('href', '/panel/login');
+    await section(other).getByRole('link', { name: 'Sign in again' }).click();
+    await other.getByRole('dialog', { name: 'Discard unsaved changes?' }).getByRole('button', { name: 'Cancel' }).click();
     await expect(section(page)).toContainText('Section saved.');
     expect(first.map(r => r.status())).toEqual([419, 200]);
     expect(first[0].headers()['x-flint-csrf-recovery']).toBe('same-session');
@@ -119,3 +125,44 @@ test('a real SSO renewal preserves drafts, checks current grants and never repla
     const stored = await other.evaluate(() => JSON.stringify([localStorage, sessionStorage, history.state]));
     expect(stored).not.toMatch(/Private draft|289000|275000/);
   });
+
+test('a disconnect during rotation does not strand the next request', async ({ page }) => {
+  await page.goto('/panel/login?lang=en&return_to=' + encodeURIComponent(catalog));
+  const canceled = page.waitForResponse(r => new URL(r.url()).pathname === catalog);
+  await page.getByRole('button', { name: 'Sign in with SSO', exact: true }).click();
+  expect((await canceled).status()).toBe(503);
+  const next = await page.goto(catalog);
+  expect(next.status()).toBe(200);
+  await expect(page.getByRole('row').filter({ hasText: 'Reading Lamp' })).toBeVisible();
+});
+
+test('an interrupted refresh stays closed until an explicit new SSO login', async ({ page }) => {
+  if (test.info().project.name === 'vue') await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/panel/login?lang=en&return_to=' + encodeURIComponent(catalog));
+  const blocked = page.waitForResponse(r => new URL(r.url()).pathname === catalog && r.status() === 503);
+  await page.getByRole('button', { name: 'Sign in with SSO', exact: true }).click();
+  const response = await blocked;
+  expect(response.headers()['cache-control']).toContain('no-store');
+  await expect(page.getByRole('heading', { name: 'We could not verify your SSO session.' })).toBeVisible();
+  await expect(page.locator('code')).toHaveText(response.headers()['x-request-id']);
+  await expect(page.getByRole('row')).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  const login = page.getByRole('link', { name: 'Sign in again' });
+  await expect(login).toHaveAttribute('href', '/panel/login?return_to=' + encodeURIComponent(catalog));
+  if (process.env.FLINT_TEST_SSO_CAPTURE) {
+    await page.screenshot({ path: join(process.env.FLINT_TEST_SSO_CAPTURE, test.info().project.name + '.png') });
+  }
+  const retry = page.waitForResponse(r => new URL(r.url()).pathname === catalog && r.status() === 503);
+  await page.getByRole('link', { name: 'Retry' }).click();
+  await retry;
+  const json = await page.request.get(catalog, { headers: { Accept: 'application/json', 'X-Test-Check-Claim': '1' } });
+  expect(json.status()).toBe(503);
+  expect(await json.json()).toMatchObject({ loginUrl: '/panel/login', requestId: json.headers()['x-request-id'] });
+  await page.goto(catalog + '?lang=ru');
+  await expect(page.getByRole('heading', { name: 'Не удалось проверить вашу сессию SSO.' })).toBeVisible();
+  await page.goto(catalog);
+  await login.click();
+  await page.getByRole('button', { name: 'Sign in with SSO', exact: true }).click();
+  await expect(page).toHaveURL(catalog);
+  await expect(page.getByRole('row').filter({ hasText: 'Reading Lamp' })).toBeVisible();
+});

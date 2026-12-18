@@ -44,7 +44,8 @@ func guestPreference(r *web.Request, name string) string {
 	return cookie.Value
 }
 
-func guestLanguage(r *web.Request) string {
+// GuestLanguage resolves a public language without loading a protected profile.
+func GuestLanguage(r *web.Request) string {
 	if language := r.URL.Query().Get("lang"); language == "ru" || language == "en" {
 		return language
 	}
@@ -85,7 +86,7 @@ func guestPresentation(r *web.Request, projectAppearance bool) *web.Request {
 			brand = saved
 		}
 	}
-	language, mode := guestLanguage(r), guestMode(r)
+	language, mode := GuestLanguage(r), guestMode(r)
 	value := authAppearance{
 		PublicBrand: brand, FaviconURL: "/favicon.ico", Locale: language, Mode: mode,
 		Palette: theme.Palette, Style: appearance.AuthStyle(theme),

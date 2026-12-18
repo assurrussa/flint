@@ -39,6 +39,7 @@ type HostHooks struct {
 	UsesBuiltInAccess  func() bool
 	BindAdmission      func(*web.Request, int64) (*web.Request, error)
 	RenderPanel        func(*web.Request, web.Next, bool) *web.Response
+	SSOFailure         func(*web.Request) *web.Response
 	PublishOwnerChange func(context.Context, string, uint64)
 	NotifyAccessChange func(context.Context, uint64) error
 	RealtimeContext    func(context.Context) (context.Context, error)

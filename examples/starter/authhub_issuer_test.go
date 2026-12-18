@@ -24,15 +24,17 @@ const (
 	issuerSubject = "catalog-editor"
 )
 
-// One authorization code and one rotating token family per disposable panel.
+// One outstanding authorization code and one rotating token family at a time.
 // The issuer never receives the panel session, and has no management routes.
 type browserIssuer struct {
 	mu                              sync.Mutex
 	root, callback, secret, dir     string
 	code, nonce, challenge, refresh string
 	key                             *rsa.PrivateKey
-	start                           time.Time
+	start, firstLogin               time.Time
 	exchanges, refreshes            int
+	disconnect                      func()
+	failNextInstall                 func() error
 }
 
 func newBrowserIssuer(t *testing.T, callback, dir string) *browserIssuer {
@@ -118,10 +120,20 @@ func (i *browserIssuer) exchange(w http.ResponseWriter, r *http.Request) {
 		}
 		i.exchanges++
 		i.start, i.code = time.Now().UTC().Truncate(time.Second), ""
+		if i.exchanges == 1 {
+			i.firstLogin = i.start
+		}
 	case "refresh_token":
 		i.refreshes++
-		if i.refresh == "" || r.PostForm.Get("refresh_token") != i.refresh || !i.waitForSecondTab(r) {
+		if i.refresh == "" || r.PostForm.Get("refresh_token") != i.refresh || i.refreshes == 1 && !i.waitForSecondTab(r) {
 			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		if i.refreshes == 2 && i.disconnect != nil {
+			i.disconnect()
+		}
+		if i.refreshes == 3 && i.failNextInstall() != nil {
+			w.WriteHeader(http.StatusInternalServerError)
 			return
 		}
 	default:
@@ -161,10 +173,17 @@ func (i *browserIssuer) waitForSecondTab(r *http.Request) bool {
 
 func (i *browserIssuer) sign() (string, error) {
 	issued := time.Now().UTC().Truncate(time.Second)
+	expiry := issued.Add(time.Minute)
+	if i.exchanges == 2 && i.refreshes == 1 || i.exchanges == 3 && i.refreshes == 2 {
+		// Require immediate renewal, with an older iat so a refresh within
+		// the same second still proves that the issuer advanced the token.
+		expiry = issued.Add(20 * time.Second)
+		issued = issued.Add(-20 * time.Second)
+	}
 	payload, err := json.Marshal(map[string]any{
 		"iss": i.root, "sub": issuerSubject, "aud": issuerClient, "token_use": "id", "project_id": issuerProject,
 		"nonce": i.nonce, "sid": "73362896-500d-4ccb-b50b-389aba03b9f9", "auth_time": i.start.Unix(),
-		"iat": issued.Unix(), "exp": issued.Add(time.Minute).Unix(), "session_expires_at": i.start.Add(time.Hour),
+		"iat": issued.Unix(), "exp": expiry.Unix(), "session_expires_at": i.start.Add(time.Hour),
 	})
 	if err != nil {
 		return "", err

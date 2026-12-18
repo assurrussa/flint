@@ -28,9 +28,9 @@ func (p *Panel) registerCommands(
 	registrar.Commands(
 		commands.PrepareCommand(p.config.Client, browserFiles),
 		commands.MakeResourceCommand(),
-		commands.MakePageCommand(string(p.config.Client)),
+		commands.MakePageCommand(string(p.config.Client), p.config.access != nil),
 		commands.MakeModuleCommand(p.config.access != nil),
-		commands.MakeWidgetCommand(string(p.config.Client)),
+		commands.MakeWidgetCommand(string(p.config.Client), p.config.access != nil),
 		commands.MakeFieldCommand(string(p.config.Client)),
 		commands.DoctorCommand(doctor),
 	)
