@@ -676,7 +676,7 @@ export interface FailureDetails {
 
 export interface ErrorProps extends ShellProps {
   status?: number
-  error?: { status?: number, message?: string, requestId?: string }
+  error?: { status?: number, message?: string, requestId?: string, loginUrl?: string, retryUrl?: string }
   code?: string
   errorCode?: string
   resetUrl?: string

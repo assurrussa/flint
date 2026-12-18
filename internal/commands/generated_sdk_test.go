@@ -49,10 +49,10 @@ func TestGeneratedComponentsWithBundledSDK(t *testing.T) {
 			command laravel.Command
 			name    string
 		}{
-			{commands.MakeWidgetCommand(client), "RevenuePulse"},
-			{commands.MakePageCommand(client), "Reports/Overview"},
+			{commands.MakeWidgetCommand(client, false), "RevenuePulse"},
+			{commands.MakePageCommand(client, false), "Reports/Overview"},
 		} {
-			if _, err := runCommand(t, entry.command, "--dir", dir, "--ui-dir", dir, entry.name); err != nil {
+			if _, err := runCommand(t, entry.command, "--auth=host", "--dir", dir, "--ui-dir", dir, entry.name); err != nil {
 				t.Fatal(err)
 			}
 		}

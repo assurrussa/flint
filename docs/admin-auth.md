@@ -8,6 +8,21 @@ for the Dokploy configuration and exact environment variables.
 
 ## Set up the first administrator
 
+For a [fresh Laravel Go project](installation.md#new-project-without-a-site-login)
+register `flint.IndependentAuth()` and use `panel.Run(bootstrap.Options())`.
+Run these commands in the host application.
+
+```sh
+go run . migrate
+go run . flint:admin:create owner@example.test
+go run . serve
+```
+
+Enter the password twice in the terminal. Open `/admin/login`, or
+`/office/login` for a panel with `BasePath: "/office"`. The site keeps its
+own login. Use the first account to manage access after enabling the
+built-in Access module and running its migrations.
+
 Apply the panel migrations before serving requests. On an unused database,
 `FIRST_ADMIN_SETUP_TOKEN` in the starter enables the setup form at
 `/admin/auth/register`. The host supplies the token to `flint.IndependentAuthConfig.FirstAdminSetupToken`.
@@ -277,6 +292,37 @@ session. After a session change the user must sign in again. The old write
 is never submitted automatically, even if the same person returns. Unsaved
 fields do not follow the user across a full page reload or another login.
 
+### Recover from an unavailable SSO session
+
+If the provider cannot verify a protected request, Flint returns HTTP 503
+and keeps the page data private. On a normal panel page, use **Retry** after
+a moment. Another tab may still be rotating the token. If the error persists,
+choose **Sign in again** to open the panel's native login page and start a
+new AuthHub sign-in. The existing return-path validator allows a return to a
+registered panel document. API calls and rejected writes have no retry link.
+Save a copy of any unsaved work before leaving the editor.
+
+[React recovery screen](sso-react.png) · [Vue recovery screen](sso-vue.png)
+
+For an incident, match the displayed request ID or the `X-Request-Id` response
+header to the warning with `reason=sso_unavailable`, `requestId`, status,
+method and route name. `requestCanceled` records whether the request context
+had already ended. Flint leaves provider error text, query parameters,
+cookies and proofs out of that warning. The SDK reports several conditions as
+`ErrUnavailable`. A single warning cannot distinguish a competing refresh,
+a failed storage operation or a provider outage. Check the writer database
+and provider availability if fresh logins also fail.
+
+The [AuthHub client](https://github.com/assurrussa/gossoclient/tree/v0.7.0)
+claims a refresh token before contacting the issuer. An interruption between
+that claim and the final write can leave `refresh_state=claimed`. Discovery
+can still return HTTP 200. Flint lets an in-flight verification finish after
+a tab disconnects. Its verification context uses the earlier of the host deadline
+and 12 seconds. The SDK has separate cleanup deadlines for revoking credentials.
+An interrupted request cannot use the result to dispatch a write. A process
+exit or a failed commit can still interrupt rotation. Never reset a claim to
+`ready` or replay the old token. Start a new login through the normal form.
+
 Run `make test-sso` with the Starter browser dependencies and Chromium
 installed. This runs React and Vue against disposable SQLite databases, the
 standard AuthHub adapter and a local HTTPS OIDC issuer. The issuer signs
@@ -284,7 +330,10 @@ a one-minute ID token for a one-hour session. After 30 seconds in the editor
 the test verifies real token rotation, a concurrent submission, stale CSRF,
 a section conflict, permission revocation and sign-in as another administrator.
 It disables inbox polling to make the save trigger renewal. It checks
-the persisted revision, audit actor and version count. No external
+the persisted revision, audit actor and version count. A second case cancels
+the incoming request during rotation and verifies the next request succeeds.
+A third interrupts the SDK's SQLite commit after rotation and checks that repeated
+visits stay blocked until explicit sign-in. No external
 AuthHub tenant or credentials are required.
 
 Flint keeps security audit events and logs a shared operation ID. Audit and

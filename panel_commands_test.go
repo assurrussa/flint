@@ -64,7 +64,7 @@ func TestArtisanCLICommandsDiscoveryDoctorAndGeneratedCodeCompilation(t *testing
 
 	client.Command(fmt.Sprintf("flint:make:resource --dir=%s --pkg=generatedpanel Invoice", outDir)).AssertSuccessful()
 	client.Command(fmt.Sprintf(
-		"flint:make:page --dir=%s --pkg=generatedpanel --ui-dir=%s --client=react Reports/Revenue",
+		"flint:make:page --auth=host --dir=%s --pkg=generatedpanel --ui-dir=%s --client=react Reports/Revenue",
 		outDir, uiDir,
 	)).AssertSuccessful()
 	billing := client.Command(fmt.Sprintf("flint:make:module --dir=%s --pkg=generatedpanel Billing", outDir)).AssertSuccessful()
@@ -76,7 +76,7 @@ func TestArtisanCLICommandsDiscoveryDoctorAndGeneratedCodeCompilation(t *testing
 		"flint:make:resource --dir=%s --model=github.com/assurrussa/flint/testdata/models.Product Stock", outDir,
 	)).AssertSuccessful()
 	client.Command(fmt.Sprintf(
-		"flint:make:widget --dir=%s --pkg=generatedpanel --ui-dir=%s --client=vue RevenuePulse",
+		"flint:make:widget --auth=panel --dir=%s --pkg=generatedpanel --ui-dir=%s --client=vue RevenuePulse",
 		outDir, uiDir,
 	)).AssertSuccessful()
 	client.Command(fmt.Sprintf(

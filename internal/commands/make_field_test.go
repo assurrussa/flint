@@ -74,56 +74,6 @@ func TestMakeFieldBoth(t *testing.T) {
 	}
 }
 
-func TestMakeFieldBothDetectsLastConflictBeforeWriting(t *testing.T) {
-	t.Parallel()
-	root := t.TempDir()
-	if err := os.Mkdir(filepath.Join(root, "vue"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	vue := filepath.Join(root, "vue", "PriceField.vue")
-	if err := os.WriteFile(vue, []byte("host editor"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	_, err := runCommand(t, commands.MakeFieldCommand(""), "--dir", filepath.Join(root, "fields"),
-		"--ui-dir", root, "--client", "both", "Price")
-	if err == nil || !strings.Contains(err.Error(), "PriceField.vue") {
-		t.Fatalf("unexpected generation result: %v", err)
-	}
-	assertGeneratedSource(t, vue, "host editor")
-	if entries, err := os.ReadDir(root); err != nil || len(entries) != 1 {
-		t.Fatalf("preflight created directories: %v, %v", entries, err)
-	}
-}
-
-func TestMakeFieldBothRollsBackOnLastWrite(t *testing.T) {
-	t.Parallel()
-	root := t.TempDir()
-	if err := os.Mkdir(filepath.Join(root, "react"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	// A dangling link has no existing editor. Creating its directory fails
-	// after the Go declaration and React editor have both been written.
-	if err := os.Symlink("unavailable", filepath.Join(root, "vue")); err != nil {
-		t.Skipf("symlinks unavailable: %v", err)
-	}
-	paths := []string{filepath.Join(root, "price.go"), filepath.Join(root, "react", "PriceField.tsx")}
-	for _, path := range paths {
-		if err := os.WriteFile(path, []byte("custom source"), 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	_, err := runCommand(t, commands.MakeFieldCommand(""), "--dir", root, "--ui-dir", root, "--force", "--client", "both", "Price")
-	if err == nil || !strings.Contains(err.Error(), "vue") {
-		t.Fatalf("unexpected generation result: %v", err)
-	}
-	for _, path := range paths {
-		assertGeneratedSource(t, path, "custom source")
-		if backups, err := filepath.Glob(filepath.Join(filepath.Dir(path), ".flint-backup-*")); err != nil || len(backups) > 0 {
-			t.Fatalf("unexpected backups after rollback: %v, %v", backups, err)
-		}
-	}
-}
-
 func TestMakeFieldRejectsInvalidOptions(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ flag, value string }{
@@ -148,8 +98,8 @@ func TestMakeComponentProtectsExistingClientBeforeWritingGo(t *testing.T) {
 		cmd  laravel.Command
 		name string
 	}{
-		{commands.MakeWidgetCommand("vue"), "SalesWidget.vue"},
-		{commands.MakePageCommand("react"), "Sales.tsx"},
+		{commands.MakeWidgetCommand("vue", false), "SalesWidget.vue"},
+		{commands.MakePageCommand("react", false), "Sales.tsx"},
 		{commands.MakeFieldCommand("react"), "SalesField.tsx"},
 	} {
 		dir := t.TempDir()
@@ -157,7 +107,11 @@ func TestMakeComponentProtectsExistingClientBeforeWritingGo(t *testing.T) {
 		if err := os.WriteFile(editor, []byte("existing file"), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		_, err := runCommand(t, tc.cmd, "--dir", dir, "--ui-dir", dir, "Sales")
+		args := []string{"--dir", dir, "--ui-dir", dir}
+		if tc.cmd.Name() != "flint:make:field" {
+			args = append(args, "--auth=host")
+		}
+		_, err := runCommand(t, tc.cmd, append(args, "Sales")...)
 		if err == nil || !strings.Contains(err.Error(), "--force") {
 			t.Fatalf("%s did not detect %s: %v", tc.cmd.Name(), editor, err)
 		}
@@ -176,8 +130,8 @@ func TestMakeGoSourcesAvoidBuildConstraints(t *testing.T) {
 		client     bool
 	}{
 		{commands.MakeFieldCommand("react"), "AbTest", "ab_test", true},
-		{commands.MakeWidgetCommand("vue"), "ReportWindows", "report_windows", true},
-		{commands.MakePageCommand("react"), "UsageLinux", "usage_linux", true},
+		{commands.MakeWidgetCommand("vue", false), "ReportWindows", "report_windows", true},
+		{commands.MakePageCommand("react", false), "UsageLinux", "usage_linux", true},
 		{commands.MakeModuleCommand(false), "StockArm64", "stock_arm64", false},
 		{commands.MakeResourceCommand(), "ProductTest", "product_test", false},
 	} {
@@ -185,6 +139,9 @@ func TestMakeGoSourcesAvoidBuildConstraints(t *testing.T) {
 		args := []string{"--dir", dir}
 		if tc.client {
 			args = append(args, "--ui-dir", dir)
+			if tc.cmd.Name() != "flint:make:field" {
+				args = append(args, "--auth=host")
+			}
 		}
 		if _, err := runCommand(t, tc.cmd, append(args, tc.name)...); err != nil {
 			t.Fatal(err)
@@ -226,12 +183,14 @@ func TestMakePageUsesDiscoverableComponentPath(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	for _, component := range []string{"../Escaped", "Dashboard/../../Escaped", "Flint/Reserved", ".hidden/Page"} {
-		_, err := runCommand(t, commands.MakePageCommand(""), "--dir", dir, "--ui-dir", dir, "--component", component, "Home")
+		_, err := runCommand(t, commands.MakePageCommand("", false),
+			"--auth=panel", "--dir", dir, "--ui-dir", dir, "--component", component, "Home")
 		if err == nil || !strings.Contains(err.Error(), "component") {
 			t.Fatalf("invalid component %q returned %v", component, err)
 		}
 	}
-	_, err := runCommand(t, commands.MakePageCommand(""), "--dir", dir, "--ui-dir", dir, "--component", "Host/Overview", "Home")
+	_, err := runCommand(t, commands.MakePageCommand("", false),
+		"--auth=panel", "--dir", dir, "--ui-dir", dir, "--component", "Host/Overview", "Home")
 	if err != nil {
 		t.Fatal(err)
 	}

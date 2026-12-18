@@ -6,6 +6,7 @@ import { createEditor, editorHasChanges, editorMessage, editorUploadsReady, focu
 import type { EditorState, NestedEditor } from '../shared/editor.ts'
 import { display } from '../shared/list.ts'
 import { localized } from '../shared/locale.ts'
+import { panelURL } from '../shared/panelPath.ts'
 import { computedField, controlProps, editableRows, readonlyRows } from '../shared/repeater.ts'
 import { Repeater, Result } from './Repeater.tsx'
 import { useLocale } from './locale.ts'
@@ -151,7 +152,9 @@ function Editor(props: FormProps & { nested?: NestedEditor }) {
         </div>}
         {manages.failed && <button className="flint-button flint-button-secondary" type="button" onClick={manages.refresh}>{t('Reload records')}</button>}
         {message && <p role="alert" className="flint-alert" tabIndex={-1}
-          data-validation-summary={state.code === 'check_fields' ? '' : undefined}>{message}</p>}
+          data-validation-summary={state.code === 'check_fields' ? '' : undefined}>
+          {message} {state.code === 'sso_unavailable' && <a data-flint-exit href={panelURL('/login')}>{t('Sign in again')}</a>}
+        </p>}
         {state.draft?.failed && <div className="flint-alert" role="alert">
           {t('Could not update the preview.')} <button type="button" className="flint-button flint-button-secondary"
             onClick={editor.retryPreview}>{t('Retry')}</button>

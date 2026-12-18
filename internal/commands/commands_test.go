@@ -144,8 +144,8 @@ func TestMakePageGeneratesGoAndReactOrVueScreens(t *testing.T) {
 			uiDir := filepath.Join(t.TempDir(), "ui-pages")
 
 			_, err := runCommand(
-				t, commands.MakePageCommand(client),
-				"--dir", goDir, "--ui-dir", uiDir, "Reports/SalesOverview",
+				t, commands.MakePageCommand(client, false),
+				"--auth=panel", "--dir", goDir, "--ui-dir", uiDir, "Reports/SalesOverview",
 			)
 			if err != nil {
 				t.Fatalf("make:page %s failed: %v", client, err)
@@ -160,7 +160,7 @@ func TestMakePageGeneratesGoAndReactOrVueScreens(t *testing.T) {
 			for _, want := range []string{
 				"package pages",
 				"type SalesOverviewData struct",
-				"func SalesOverviewPage() flint.Module",
+				"func SalesOverviewPage(api ...flint.Route) flint.Module",
 				`ID:        "app.reports-sales-overview"`,
 				`Path:      "/reports/sales-overview"`,
 				`Component: "Reports/SalesOverview"`,
@@ -233,8 +233,8 @@ func TestMakeWidgetGeneratesGoAndClientComponents(t *testing.T) {
 			uiDir := filepath.Join(t.TempDir(), "ui-widgets")
 
 			_, err := runCommand(
-				t, commands.MakeWidgetCommand(client),
-				"--dir", goDir, "--ui-dir", uiDir, "RevenuePulse",
+				t, commands.MakeWidgetCommand(client, false),
+				"--auth=panel", "--dir", goDir, "--ui-dir", uiDir, "RevenuePulse",
 			)
 			if err != nil {
 				t.Fatalf("make:widget %s failed: %v", client, err)

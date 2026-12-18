@@ -247,7 +247,7 @@ func (i *InvitationPanel) issue(r *web.Request) *web.Response {
 	if saved, err := appearance.ReadBrand(r.Context()); err == nil {
 		brand = saved.Name
 	}
-	invite, err := i.service.Issue(r.Context(), ownerID, form.Email, guestLanguage(r), brand)
+	invite, err := i.service.Issue(r.Context(), ownerID, form.Email, GuestLanguage(r), brand)
 	switch {
 	case errors.Is(err, invitations.ErrEmail):
 		return i.issueRejection(r, "Enter a valid email address.", http.StatusUnprocessableEntity)

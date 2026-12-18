@@ -156,6 +156,7 @@ func (h *panelHandler) adminHandler() *modadminauth.Handler {
 	hooks := h.panel.adminHooks()
 	hooks.BindAdmission = h.bindIndependentAdmission
 	hooks.RenderPanel = h.render
+	hooks.SSOFailure = h.ssoFailure
 	routes := make([]modadminauth.ReturnRoute, len(h.registry.Routes))
 	for j, r := range h.registry.Routes {
 		routes[j] = modadminauth.ReturnRoute{Method: r.Method, Path: r.Path, Page: r.Page}

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 	"path"
+	"path/filepath"
 	"strings"
 	"text/template"
 
@@ -17,6 +18,8 @@ import (
 
 type makePageCommand struct {
 	defaultClient string
+	hasAccess     bool
+	auth          string
 	dir           string
 	pkg           string
 	uiDir         string
@@ -27,6 +30,7 @@ type makePageCommand struct {
 }
 
 type pageTemplateData struct {
+	componentAccess
 	Package    string
 	DataStruct string
 	FuncName   string
@@ -44,7 +48,8 @@ import (
 
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint"{{if .Host}}
+	"github.com/assurrussa/flint/resource"{{end}}
 )
 
 // {{.DataStruct}} is the typed Inertia payload returned to {{.Component}}.
@@ -54,13 +59,20 @@ type {{.DataStruct}} struct {
 }
 
 // {{.FuncName}} registers the {{.Title}} custom panel page.
-func {{.FuncName}}() flint.Module {
-	return flint.PageWith(flint.PageOptions{
+func {{.FuncName}}({{if .Host}}authorize func(*web.Request) error, {{end}}api ...flint.Route) flint.Module {
+{{if .Host}}	if authorize == nil {
+		authorize = func(*web.Request) error { return resource.ErrForbidden }
+	}
+{{end}}	return flint.PageWith(flint.PageOptions{
 		ID:        {{printf "%q" .ModuleID}},
 		Path:      {{printf "%q" .RoutePath}},
 		Title:     {{printf "%q" .Title}},
 		Component: {{printf "%q" .Component}},
-	}, func(_ *web.Request) ({{.DataStruct}}, error) {
+		API:       api,
+{{if .Host}}		Authorize: authorize,
+{{else if .Permission}}		Permission: {{printf "%q" .Permission}},
+{{else}}		// All admitted panel members can view this page and its API.
+{{end}}	}, func(_ *web.Request) ({{.DataStruct}}, error) {
 		return {{.DataStruct}}{
 			Summary:   "Replace this loader with your application data.",
 			UpdatedAt: time.Now().UTC().Format(time.RFC3339),
@@ -131,8 +143,8 @@ const { t } = useLocale()
 )
 
 // MakePageCommand returns the flint:make:page Artisan command.
-func MakePageCommand(defaultClient string) laravel.Command {
-	return &makePageCommand{defaultClient: defaultClient}
+func MakePageCommand(defaultClient string, hasAccess bool) laravel.Command {
+	return &makePageCommand{defaultClient: defaultClient, hasAccess: hasAccess}
 }
 
 func (*makePageCommand) Name() string { return "flint:make:page" }
@@ -152,8 +164,9 @@ func (*makePageCommand) Arguments() []laravel.Argument {
 func (c *makePageCommand) Flags(flags *flag.FlagSet) {
 	flags.StringVar(&c.dir, "dir", "internal/panel/pages", "Output directory for the Go file")
 	flags.StringVar(&c.pkg, "pkg", "", "Go package name (defaults to directory basename)")
-	flags.StringVar(&c.uiDir, "ui-dir", "", "Output directory for the UI page (defaults to flint-ui/<client>/pages)")
-	flags.StringVar(&c.client, "client", "", "UI stack: react or vue (defaults to configured panel client)")
+	flags.StringVar(&c.uiDir, "ui-dir", "", "Page directory (with --client both, writes react/ and vue/ subdirectories)")
+	flags.StringVar(&c.client, "client", "", "UI stack: react, vue or both (defaults to configured panel client)")
+	flags.StringVar(&c.auth, "auth", "", "Required policy: host, rbac or panel")
 	flags.StringVar(&c.routePath, "path", "", "Panel-relative route path (defaults to /<name>)")
 	flags.StringVar(&c.component, "component", "", "Inertia component name (defaults to Pascal/Path)")
 	flags.BoolVar(&c.force, "force", false, "Overwrite existing files")
@@ -168,7 +181,11 @@ func (c *makePageCommand) Run(_ context.Context, output *console.Console) error 
 	if err != nil {
 		return err
 	}
-	client, err := resolveClient(c.client, c.defaultClient)
+	access, err := resolveComponentAccess(c.auth, entity.ModuleID+".view", c.hasAccess)
+	if err != nil {
+		return err
+	}
+	targets, err := componentTargets(c.client, c.defaultClient, c.uiDir, "pages")
 	if err != nil {
 		return err
 	}
@@ -192,26 +209,30 @@ func (c *makePageCommand) Run(_ context.Context, output *console.Console) error 
 	}
 
 	data := pageTemplateData{
-		Package:    pkg,
-		DataStruct: entity.Pascal + "Data",
-		FuncName:   entity.Pascal + "Page",
-		ModuleID:   entity.ModuleID,
-		RoutePath:  routePath,
-		Title:      entity.Title,
-		Component:  component,
+		componentAccess: access,
+		Package:         pkg,
+		DataStruct:      entity.Pascal + "Data",
+		FuncName:        entity.Pascal + "Page",
+		ModuleID:        entity.ModuleID,
+		RoutePath:       routePath,
+		Title:           entity.Title,
+		Component:       component,
 	}
 
 	files := componentFiles{
-		goDir: c.dir, goName: entity.Snake, uiDir: componentDir(c.uiDir, client, "pages"), uiName: component,
+		goDir: c.dir, goName: entity.Snake, uiName: component,
 		goSource: pageGoTemplate, react: pageReactTemplate, vue: pageVueTemplate,
 	}
-	if _, err := files.write(output, data, client, c.force); err != nil {
+	if _, err := files.writeClients(output, data, c.force, targets); err != nil {
 		return err
 	}
 
-	output.Line(fmt.Sprintf(
-		"Register %s.%s() in flint.New(...) and set pagesDir: %q in flintBuild, then rebuild the client.",
-		pkg, data.FuncName, componentImport(client, files.uiDir),
-	))
+	output.Line("Register " + access.registration(pkg, data.FuncName) + " in flint.New(...).")
+	access.guidance(output)
+	for _, target := range targets {
+		dir := filepath.Join(target.dir, target.subdir)
+		output.Line(fmt.Sprintf("Set pagesDir: %q in flintBuild for %s, then rebuild the client.",
+			componentImport(target.client, dir), target.client))
+	}
 	return nil
 }
