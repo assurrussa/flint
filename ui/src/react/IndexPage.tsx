@@ -5,6 +5,7 @@ import { Fragment, type ComponentType, type FormEvent, useCallback, useEffect, u
 import type { ListProps, ListRecord } from '../shared/contracts.ts'
 import { feedbackWithin } from '../shared/feedback.ts'
 import { createViewReporter } from '../shared/history.ts'
+import { rowActionIcons } from '../shared/icons.ts'
 import { actionCatalog, fieldBadge, recordActionControls } from '../shared/recordActions.ts'
 import { ActionDialog } from './ActionDialog.tsx'
 import { exportChecks, exportScope, keepListExport, resumeListExport } from '../shared/listExport.ts'
@@ -314,8 +315,7 @@ export function IndexPage(props: ListProps) {
                 const buttons = kinds.map(kind => {
                   const label = t(kind === 'view' ? 'View' : kind === 'edit' ? 'Edit' : kind === 'restore' ? 'Restore'
                     : resource.softDelete ? 'Move to trash' : 'Delete')
-                  const icon = kind === 'view' ? 'eye' : kind === 'edit' ? 'pencil' : kind === 'restore' ? 'refresh' : 'trash'
-                  const content = <><Icon name={icon} />{overflow && label}</>
+                  const content = <><Icon name={rowActionIcons[kind]} />{overflow && label}</>
                   if (kind === 'edit' && row.editUrl) return <a key={kind} className="flint-list-action" href={row.editUrl + formSuffix}
                     data-flint-form-trigger={row.id} onClick={event => openResourceForm(event.nativeEvent, router, props, language, row)}
                     aria-label={label} title={label}>{content}</a>

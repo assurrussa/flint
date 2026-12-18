@@ -22,12 +22,12 @@ export function sdkPackage(root, client) {
   const files = new Map()
   const src = join(root, 'src')
   const other = client === 'react' ? 'vue' : 'react'
-  for (const folder of [client, 'shared', 'datagrid']) {
+  for (const folder of [client, 'shared', 'datagrid', 'form']) {
     for (const entry of readdirSync(join(src, folder), { recursive: true, withFileTypes: true })) {
       if (!entry.isFile()) continue
       const path = join(entry.parentPath, entry.name)
       const name = relative(src, path).split(sep).join('/')
-      if (name === client + '/entry.ts' || name.startsWith('datagrid/' + other + '/')) continue
+      if (name === client + '/entry.ts' || name.startsWith(folder + '/' + other + '/')) continue
       if (name.split('/').some(part => part.startsWith('.') || part === 'node_modules')) continue
       files.set(name, readFileSync(path))
     }
@@ -43,6 +43,7 @@ export function sdkPackage(root, client) {
   const peers = Object.fromEntries([...framework, inertia].map(name => [name, config.dependencies[name]]))
   const entry = `./${client}/index.${client === 'react' ? 'tsx' : 'ts'}`
   const gridEntry = client === 'react' ? './datagrid/react/DataGrid.tsx' : './datagrid/vue/index.ts'
+  const formEntry = client === 'react' ? './form/react/Form.tsx' : './form/vue/index.ts'
   files.set('index.d.ts', `/// <reference path="./shared/virtual.d.ts" />\nexport * from '${entry}'\n`)
 
   const version = '0.2.0'
@@ -66,6 +67,7 @@ export function sdkPackage(root, client) {
     exports: {
       '.': { types: './index.d.ts', import: entry },
       './datagrid': { types: gridEntry, import: gridEntry },
+      './form': { types: formEntry, import: formEntry },
       './build': { types: './build.d.mts', import: './build.mjs' },
     },
     dependencies: Object.fromEntries(Object.keys(config.dependencies).sort()

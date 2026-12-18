@@ -5,6 +5,9 @@ You can build a panel entirely from these pages. No resource registration,
 CRUD module or DataGrid is required. A page can contain your own chart,
 table, editor or a few lines of text.
 
+For a standard list and a form, follow [My posts](standalone-forms.md).
+The embedded clients already include those screens.
+
 ![Analytics in the React consumer with a period selector, chart and source list](custom-analytics-react.png)
 
 ## Start with one page

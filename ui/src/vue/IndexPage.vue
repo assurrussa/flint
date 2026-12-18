@@ -6,6 +6,7 @@ import { type Component, computed, onMounted, onScopeDispose, toRaw, ref, shallo
 import type { BulkUpdateAction, ListProps, ListRecord, RowAction } from '../shared/contracts.ts'
 import { feedbackWithin } from '../shared/feedback.ts'
 import { createViewReporter } from '../shared/history.ts'
+import { rowActionIcons } from '../shared/icons.ts'
 import { actionCatalog, recordActionControls, type ActionControl } from '../shared/recordActions.ts'
 import ActionButtons from './ActionButtons.vue'
 import ActionDialog from './ActionDialog.vue'
@@ -556,7 +557,7 @@ function actionLabel(kind: RowAction) {
                 @click="kind === 'edit' ? openResourceForm($event, router, props, locale.language, row)
                   : kind === 'view' ? view(row) : kind === 'restore' ? actions.restore(props, row)
                   : kind === 'delete' ? actions.confirmRemove(props, row, rowActionTrigger($event.currentTarget as HTMLElement)) : undefined">
-                <Icon :name="kind === 'view' ? 'eye' : kind === 'edit' ? 'pencil' : kind === 'restore' ? 'refresh' : 'trash'" />
+                <Icon :name="rowActionIcons[kind]" />
                 <template v-if="group.overflow">{{ actionLabel(kind) }}</template>
               </component>
             </component>

@@ -31,11 +31,13 @@ defineProps<{${props}}>()
 `)
   write('src/datagrid/react/DataGrid.tsx', 'export interface GridProps<Row> { rows: Row[] }')
   write('src/datagrid/vue/index.ts', 'export interface GridProps<Row> { rows: Row[] }')
+  write('src/form/react/Form.tsx', 'export interface FormProps { values: Record<string, string | boolean> }')
+  write('src/form/vue/index.ts', 'export interface FormProps { values: Record<string, string | boolean> }')
   write('tools/build.d.mts', 'export declare function build(client: string): void')
   write('src/shared/virtual.d.ts', '')
 }
 
-function fixturePair(t: TestContext, ownArchive = false) {
+function fixturePair(t: TestContext, ownArchive?: 'base/ui' | 'candidate') {
   const work = mkdtempSync(join(tmpdir(), 'flint-sdk-compat-'))
   t.after(() => rmSync(work, { recursive: true, force: true }))
   symlinkSync(join(ui, 'node_modules'), join(work, 'node_modules'))
@@ -49,7 +51,7 @@ function fixturePair(t: TestContext, ownArchive = false) {
         client, contract: 9, treePicker: true, htmlEditor: true, pages: [], components: [], slots: [],
       }))
     }
-    if (ownArchive && dir === 'candidate') mkdirSync(join(path, 'sdk'))
+    if (ownArchive === dir) mkdirSync(join(path, 'sdk'))
     else symlinkSync(join(ui, 'sdk'), join(path, 'sdk'))
   }
   return work
@@ -128,8 +130,29 @@ test('typed widgets and pages keep their consumer payload type', t => {
   }
 })
 
+test('adding the standalone form entry supports earlier SDKs without form sources', t => {
+  const work = fixturePair(t, 'base/ui')
+  const base = join(work, 'base/ui')
+  rmSync(join(base, 'src/form'), { recursive: true })
+  for (const client of ['react', 'vue']) {
+    const file = 'flint-' + client + '.tgz'
+    const unpacked = join(work, client)
+    mkdirSync(unpacked)
+    execFileSync('tar', ['-xzf', join(ui, 'sdk', file), '-C', unpacked])
+    const pkg = join(unpacked, 'package/package.json')
+    const sdk = JSON.parse(readFileSync(pkg, 'utf8'))
+    delete sdk.exports['./form']
+    writeFileSync(pkg, JSON.stringify(sdk))
+    execFileSync('tar', ['-czf', join(base, 'sdk', file), '--exclude=package/form', '-C', unpacked, 'package'])
+    const { result } = checkSDK(work, ui, client)
+    assert.equal(result.status, 'additive', result.diagnostics?.join('\n'))
+    assert.ok(result.added.includes('./form:FormProps'))
+    assert.ok(result.added.includes('exports:./form:types'))
+  }
+})
+
 test('a declared SDK entry must resolve inside its own archive', t => {
-  const work = fixturePair(t, true)
+  const work = fixturePair(t, 'candidate')
   const next = join(work, 'candidate')
   for (const client of ['react', 'vue']) {
     const file = 'flint-' + client + '.tgz'
@@ -138,15 +161,16 @@ test('a declared SDK entry must resolve inside its own archive', t => {
     execFileSync('tar', ['-xzf', join(ui, 'sdk', file), '-C', unpacked])
     const pkg = join(unpacked, 'package/package.json')
     const sdk = JSON.parse(readFileSync(pkg, 'utf8'))
-    // Redirect a type to an existing but different entry. Keep the DataGrid
-    // mapping untouched and omit its payload from the repacked archive.
+    // Keep both standalone mappings untouched but omit their files.
     sdk.exports['./build'].types = sdk.exports['.'].types
     writeFileSync(pkg, JSON.stringify(sdk))
-    execFileSync('tar', ['-czf', join(next, 'sdk', file), '--exclude=package/datagrid', '-C', unpacked, 'package'])
+    execFileSync('tar', ['-czf', join(next, 'sdk', file), '--exclude=package/datagrid', '--exclude=package/form', '-C', unpacked, 'package'])
     const { result } = checkSDK(work, ui, client)
     assert.equal(result.status, 'breaking', client + ' accepted a missing DataGrid entry')
     assert.deepEqual(result.changed, ['exports:./build:types'])
     assert.match(result.diagnostics.join('\n'), /datagrid.*types/)
     assert.match(result.diagnostics.join('\n'), /datagrid.*import/)
+    assert.match(result.diagnostics.join('\n'), /form.*types/)
+    assert.match(result.diagnostics.join('\n'), /form.*import/)
   }
 })

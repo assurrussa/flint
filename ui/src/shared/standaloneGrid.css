@@ -1,0 +1,11 @@
+@layer flint.components {
+.flint-standalone-grid { overflow: clip; }
+.flint-standalone-grid .datagrid-table td[data-grid-column] { overflow-wrap: anywhere; }
+.flint-standalone-grid .datagrid-actions .flint-button { white-space: nowrap; }
+.flint-standalone-grid .datagrid-pagination { border-block-start: 1px solid var(--flint-border); margin: 0; }
+.flint-standalone-grid .datagrid-pagination a {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--flint-control-height);
+}
+}

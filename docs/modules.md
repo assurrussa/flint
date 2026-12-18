@@ -6,6 +6,7 @@ A host registers Flint once with Laravel and passes the features it wants to `fl
 | --- | --- |
 | `StandardModules()` | Dashboard, CRUD, sidebar, breadcrumbs and search. The host supplies authentication and panel admission |
 | `flint.New(config)` alone | Panel shell and explicit host admission; no Flint tables when storage features are absent |
+| [Standalone grid and form](standalone-forms.md) | Use `flint.Prefix`, `Get`, `Menu` and `Child` on ordinary module routes. The host handles submissions |
 | Dashboard, CRUD, Sidebar, Search, Breadcrumbs, Version | Selected routes, navigation, components or model registrations. The host owns its model schema |
 | [NavigationBadges](#sidebar-icons-counts-and-labels) | Optional icons and host-supplied counts or labels for visible sidebar links |
 | [Workspace](workspace.md) | Per-account views, display, navigation and widget settings with one migration |
@@ -192,20 +193,17 @@ Removing the module also removes these endpoints. See the [page and API
 example](custom-pages.md#load-data-and-refresh-it) for access, data loading
 and SDK setup.
 
-For multiple screens in a single module or a custom Inertia response, use
-`Route.WithNavigation`. It declares each path and component once.
+For multiple screens in a single module, group the routes with `Prefix`.
+`Menu` adds a sidebar entry and `Child` adds a hidden detail page.
 
 ```go
 reports := flint.Module{
     ID: "app.reports",
-    Routes: []flint.Route{
-        (flint.Route{Method: http.MethodGet, Path: "/reports", Page: "Reports/Index"}).
-            WithNavigation(flint.Navigation{ID: "app.reports", Title: "Reports"}),
-        (flint.Route{Method: http.MethodGet, Path: "/reports/{report}", Page: "Reports/Show", Handler: showReport}).
-            WithNavigation(flint.Navigation{
-                ID: "app.reports.show", Title: "Report details", Parent: "app.reports", Hidden: true,
-            }),
-    },
+    Routes: flint.Prefix("/reports",
+        flint.Get("/", nil).Renders("Reports/Index").Menu("app.reports", "Reports"),
+        flint.Get("/{report}", showReport).Renders("Reports/Show").
+            Child("app.reports", "app.reports.show", "Report details"),
+    ),
 }
 ```
 
@@ -221,10 +219,11 @@ a custom page, pass `flint.PanelBack(r)` from the handler and use its URL when
 nonempty. Flint uses the nearest accessible ancestor with a link, not browser
 history.
 
-The route's existing `Permission` or `Authorize` protects both direct access
-and its link. A parent is navigation, not inherited access control: protect an
-individual report in its own handler or policy. POST actions and redirects can
+Use `.Can("reports.view")` with Access or set `Route.Authorize` for your own
+policy. The policy protects direct access and the link. Protect each report
+in its own handler or policy. POST actions and redirects can
 continue to reference an existing destination without declaring another page.
+Use `WithNavigation` to set more options, including order and localized titles.
 Existing `Route` and `Navigation` declarations keep working.
 
 ## Share a header control
