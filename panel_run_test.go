@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -18,6 +19,7 @@ import (
 	"go.laravel.com/crypt"
 	"go.laravel.com/db"
 	"go.laravel.com/db/sqlite"
+	"go.laravel.com/laraveltest"
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
 
@@ -213,5 +215,49 @@ func TestRunRejectsTypedNilModulePackage(t *testing.T) {
 	}
 	if absent.ServerReady() {
 		t.Fatal("nil panel ready")
+	}
+}
+
+func TestRunRejectsSilentServiceExit(t *testing.T) {
+	var closed int
+	panel := New(Config{Authorize: denyRunTestPrincipal}, Module{
+		ID: "test.silent",
+		ServerRuntime: func(ctx context.Context, _ func(context.Context) error) error {
+			defer func() { closed++ }()
+			return ctx.Err()
+		},
+	})
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	err := panel.run(ctx, runTestOptions(t), func(app *laravel.App, serving context.Context) error {
+		if panel.ServerReady() {
+			t.Fatal("reported ready before starting services")
+		}
+		return app.Serve(serving, "127.0.0.1:0")
+	})
+	if err == nil || !strings.Contains(err.Error(), "HTTP service returned without serving") || ctx.Err() != nil ||
+		closed != 1 || panel.ServerReady() {
+		t.Fatalf("exit %v, context %v, closed %d, ready %v", err, ctx.Err(), closed, panel.ServerReady())
+	}
+}
+
+func TestRunServerRuntimeRejectsUnboundHost(t *testing.T) {
+	var absent *Panel
+	p := New(Config{Authorize: denyRunTestPrincipal})
+	serve := func(context.Context) error { t.Fatal("invalid runtime started serving"); return nil }
+	for _, panel := range []*Panel{absent, p} {
+		if panel.ServerReady() || !errors.Is(panel.RunServerRuntime(t.Context(), serve), ErrPanelNotRegistered) {
+			t.Fatal("unregistered panel accepted")
+		}
+	}
+	options := runTestOptions(t)
+	options.Packages = []laravel.Package{p}
+	app := laraveltest.New(t, options)
+	other := laraveltest.New(t, runTestOptions(t))
+	if err := p.RunServerRuntime(other.Context(), serve); !errors.Is(err, ErrPanelNotRegistered) {
+		t.Fatalf("foreign host: %v", err)
+	}
+	if err := p.RunServerRuntime(app.Context(), nil); err == nil || !strings.Contains(err.Error(), "requires a serve function") {
+		t.Fatalf("missing serve: %v", err)
 	}
 }

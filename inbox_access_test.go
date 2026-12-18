@@ -106,3 +106,40 @@ func TestInboxAccessRejectsForeignTransaction(t *testing.T) {
 	assertConnectionCount(t, app, bootstrapGuardPrefix+"inbox", 1)
 	assertConnectionCount(t, other, bootstrapGuardPrefix+"inbox", 0)
 }
+
+// The scope checks AccessManage inside a background delivery. Both the
+// recipient and that nested check must use the same writer snapshot.
+func TestOperationDecisionSharedWithNotificationPolicy(t *testing.T) {
+	actor := flint.Principal{Namespace: "host", Subject: "one"}
+	source := &accessFixtureSource{snapshot: flint.AccessSnapshot{
+		Generation: 1, Members: []flint.Principal{actor},
+		Roles:       []flint.AccessRole{{ID: "manager", Name: "Manager", Permissions: []string{flint.AccessManage}}},
+		Assignments: []flint.AccessAssignment{{Principal: actor, RoleID: "manager"}},
+	}}
+	scope := new(inboxAccessScope)
+	scope.current = "north"
+	panel := flint.New(flint.Config{},
+		flint.Access(flint.AccessConfig{Source: source, Headless: true}),
+		flint.NotificationCenter(flint.NotificationCenterOptions{Scope: scope}))
+	scope.panel = panel
+	client := laraveltest.New(t, appearanceAppOptions(t, panel, "nested_"))
+	client.Command("migrate --force").AssertSuccessful()
+	ctx := flint.WithPrincipal(client.Context(), actor)
+	// Contact resolution and actual delivery reauthorize independently.
+	before := source.loads.Load()
+	if _, err := panel.InboxContact(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := source.loads.Load() - before; got != 1 {
+		t.Fatalf("nested policy loaded %d snapshots", got)
+	}
+	if err := panel.Notify(ctx, inboxMessage("before")); err != nil {
+		t.Fatal(err)
+	}
+	source.snapshot.Generation++
+	source.snapshot.Assignments = nil
+	if err := panel.Notify(ctx, inboxMessage("after")); !errors.Is(err, resource.ErrForbidden) {
+		t.Fatalf("after revocation: %v", err)
+	}
+	assertConnectionCount(t, ctx, "nested_inbox", 1)
+}
