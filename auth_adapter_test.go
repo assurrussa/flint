@@ -179,3 +179,64 @@ func TestAuthorizeAbilityAndModelPolicy(t *testing.T) {
 		t.Fatalf("nil row Update error = %v, want ErrForbidden", err)
 	}
 }
+
+func TestModelPolicyOperationDispatch(t *testing.T) {
+	user := &abilityUser{ID: "operator", CanEdit: true}
+	ctx := flint.WithPrincipal(auth.WithUser(t.Context(), user), flint.Principal{Namespace: "staff", Subject: user.ID})
+	row := &abilityRecord{ID: 12}
+	allow := func() auth.Ability[abilityUser] {
+		return func(_ context.Context, actor *abilityUser) error {
+			return auth.Allow(actor != nil && actor.ID == user.ID)
+		}
+	}
+	policy := flint.ModelPolicy[abilityUser, abilityRecord]{
+		Import: allow,
+		Export: func() auth.Ability[abilityUser] {
+			return func(context.Context, *abilityUser) error { return auth.DenyAsNotFound() }
+		},
+		Delete: func(r abilityRecord) auth.Ability[abilityUser] {
+			return func(context.Context, *abilityUser) error { return auth.Allow(r.ID == row.ID) }
+		},
+		Restore: func(abilityRecord) auth.Ability[abilityUser] {
+			return func(context.Context, *abilityUser) error { return auth.Allow(false) }
+		},
+	}
+	for _, tc := range []struct {
+		op      resource.Operation
+		row     *abilityRecord
+		want    error
+		resolve bool
+	}{
+		{resource.Import, nil, nil, true},
+		{resource.Export, nil, resource.ErrNotFound, true},
+		{resource.Delete, row, nil, true},
+		{resource.Restore, row, resource.ErrForbidden, true},
+		{resource.Delete, nil, resource.ErrForbidden, false},
+		{resource.Restore, nil, resource.ErrForbidden, false},
+		{resource.List, nil, resource.ErrForbidden, false},
+		{"unknown", row, resource.ErrForbidden, false},
+	} {
+		for _, active := range []bool{true, false} {
+			rules, want := policy, tc.want
+			if !active {
+				rules = flint.ModelPolicy[abilityUser, abilityRecord]{}
+				want = resource.ErrForbidden
+			}
+			calls := 0
+			resolve := func(context.Context, flint.Principal) (*abilityUser, error) {
+				calls++
+				return user, nil
+			}
+			direct := flint.AuthorizeModel(rules)(ctx, tc.op, tc.row)
+			byPrincipal := flint.AuthorizeModelFor(rules, resolve)(ctx, tc.op, tc.row)
+			wantCalls := 0
+			if active && tc.resolve {
+				wantCalls = 1
+			}
+			if !errors.Is(direct, want) || !errors.Is(byPrincipal, want) || calls != wantCalls {
+				t.Errorf("op %v, row %v, active %v: guard %v, principal %v, calls %d, want %v",
+					tc.op, tc.row, active, direct, byPrincipal, calls, want)
+			}
+		}
+	}
+}
