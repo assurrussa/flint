@@ -793,7 +793,7 @@ MySQL       × React / Vue
 make release-check FLINT_RELEASE_MODE=local
 ~~~
 
-Отдельно можно запустить `make test-integrations`, `make test-upgrade-matrix` и `make test-import-restart`. Для проверки тегов нужны опубликованные версии [ядра и трёх модулей](integrations-release.md). Перед stable укажите путь к успешному отчёту опубликованного RC в `FLINT_RC_REPORT`. Верификация не публикует теги.
+Отдельно можно запустить `make test-integrations`, `make test-upgrade-matrix` и `make test-import-restart`. Команда [`make rehearse-rc`](releasing.md#rehearse-the-module-set) готовит три патча зависимостей для текущего коммита и проверяет установку в шести приложениях. Для B2.1 нужны опубликованные версии [ядра и трёх модулей](integrations-release.md). Для B1.4 перед stable укажите путь к успешному отчёту опубликованного RC в `FLINT_RC_REPORT`. Верификация не публикует теги.
 
 ### Команды исходной ревизии bd55f25
 
