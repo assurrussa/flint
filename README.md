@@ -66,9 +66,14 @@ staff policy in a function that returns an error.
 panel := flint.New(flint.Config{
     LoginURL: "/staff/sign-in",
     Authorize: policies.PanelPrincipal,
-}, flint.Dashboard())
+}, flint.Shell()...)
 return panel.Run(bootstrap.Options())
 ```
+
+`Shell` adds a dashboard, sidebar, breadcrumbs and navigation search without
+requiring CRUD or database tables. Pass your modules to `flint.Shell(reports, posts)`
+or select individual modules in `flint.New`. See the [host integration guide](docs/host-application.md)
+for named routes, permissions and a working dashboard shortcut.
 
 `Panel.Run` registers the panel alongside the host's packages and manages its
 HTTP services. The host retains its own routes, authentication and database

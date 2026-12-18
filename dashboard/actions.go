@@ -47,7 +47,7 @@ func Create(key, label string, options ...ItemOption) flint.WidgetItem {
 	return item
 }
 
-// Span sets the required width in a twelve-column grid.
+// Span overrides the default width in a twelve-column grid.
 func (s ActionsSpec) Span(n int) ActionsSpec {
 	s.widget.Span = n
 	return s

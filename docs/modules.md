@@ -4,6 +4,7 @@ A host registers Flint once with Laravel and passes the features it wants to `fl
 
 | Option | Installs or requires |
 | --- | --- |
+| `Shell(modules...)` | Dashboard, sidebar, breadcrumbs, navigation search and the supplied modules. [Example with host handlers](host-application.md) |
 | `StandardModules()` | Dashboard, CRUD, sidebar, breadcrumbs and search. The host supplies authentication and panel admission |
 | `flint.New(config)` alone | Panel shell and explicit host admission; no Flint tables when storage features are absent |
 | [Standalone grid and form](standalone-forms.md) | Use `flint.Prefix`, `Get`, `Menu` and `Child` on ordinary module routes. The host handles submissions |
@@ -200,7 +201,7 @@ For multiple screens in a single module, group the routes with `Prefix`.
 reports := flint.Module{
     ID: "app.reports",
     Routes: flint.Prefix("/reports",
-        flint.Get("/", nil).Renders("Reports/Index").Menu("app.reports", "Reports"),
+        flint.Inertia("/", "Reports/Index").Menu("app.reports", "Reports"),
         flint.Get("/{report}", showReport).Renders("Reports/Show").
             Child("app.reports", "app.reports.show", "Report details"),
     ),
@@ -219,7 +220,7 @@ a custom page, pass `flint.PanelBack(r)` from the handler and use its URL when
 nonempty. Flint uses the nearest accessible ancestor with a link, not browser
 history.
 
-Use `.Can("reports.view")` with Access or set `Route.Authorize` for your own
+Use `.Can("reports.view")` with Access or `.Policy(check)` for your own
 policy. The policy protects direct access and the link. Protect each report
 in its own handler or policy. POST actions and redirects can
 continue to reference an existing destination without declaring another page.
@@ -255,7 +256,12 @@ only by one screen in that page's loader.
 
 ## Sidebar icons, counts and labels
 
-Register `flint.NavigationBadges` once alongside the sidebar. Match the stable
+For a fixed icon, add `.Icon("document")` to a route's `Menu`, set
+`PageOptions.Icon` or set `resource.Navigation{Icon: "package"}` on the
+resource. Dashboard metrics use the same icon as the corresponding link.
+
+For dynamic counts, text or icon overrides, register `flint.NavigationBadges`
+once alongside the sidebar. Match the stable
 `Navigation.ID` declared on a page, such as `app.reports` above. For a CRUD
 resource, pass its `Resource.Key` to `flint.ResourceDestination`. Both IDs
 stay the same across languages and panel prefixes. Custom clients can read

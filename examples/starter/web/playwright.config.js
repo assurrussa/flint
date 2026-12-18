@@ -108,7 +108,7 @@ export default defineConfig({
     orders ? {testMatch: '**/orders.spec.js'} :
     adminDirectory ? {testMatch: stockDist ? '**/administrator-directory.spec.js' : ['**/administrator-directory.spec.js', '**/posts.spec.js']} : independent
     ? {testMatch: '**/accounts.spec.js'} : profiles ? {testMatch: '**/admin-profile.spec.js'} : {
-      testIgnore: ['**/bundle-profile.spec.js', '**/screenshots.spec.js', '**/profile-editor.spec.js', '**/accounts.spec.js', '**/administrator-directory.spec.js', '**/posts.spec.js', '**/relation-manager.spec.js', '**/monitoring.spec.js',
+      testIgnore: ['**/minimal.spec.js', '**/bundle-profile.spec.js', '**/screenshots.spec.js', '**/profile-editor.spec.js', '**/accounts.spec.js', '**/administrator-directory.spec.js', '**/posts.spec.js', '**/relation-manager.spec.js', '**/monitoring.spec.js',
         '**/collections.spec.js', '**/actions.spec.js', '**/action-forms.spec.js', '**/batch-edit.spec.js', '**/staff-profiles.spec.js', '**/tree-picker.spec.js', '**/gallery.spec.js', '**/exports.spec.js', '**/history.spec.js', '**/imports.spec.js', '**/orders.spec.js', '**/sections.spec.js',
         '**/operations.spec.js', '**/mcp*.spec.js', '**/richtext.spec.js', '**/richtext_media.spec.js', '**/admin-profile.spec.js', '**/slug.spec.js'],
     }),

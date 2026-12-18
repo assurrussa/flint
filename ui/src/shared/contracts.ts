@@ -137,6 +137,7 @@ export interface Resource {
 
 export interface NavigationLink {
   id?: string
+  icon?: string
   title: string
   titles?: Localized
   url: string

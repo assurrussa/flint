@@ -17,6 +17,7 @@ async function capture(page, info, name) {
   if (dir) {
     const close = button(page, 'Close notification');
     if (await close.first().isVisible()) await close.first().click();
+    await page.mouse.move(0, 0);
     await page.evaluate(() => document.fonts.ready);
     await page.screenshot({ path: `${dir}/${info.project.name}-${name}.png`, animations: 'disabled', caret: 'hide' });
   }
@@ -33,10 +34,12 @@ test('personal posts use native Laravel requests and the shared shell without re
     if (path.startsWith(list) && req.method() !== 'GET') writes.push([req.method(), path, req.postDataJSON()]);
   });
   const nav = page.getByRole('navigation', { name: 'Administration' });
+  await expect(link(nav, 'My posts').locator('svg path').first()).toHaveAttribute('d', /^M5 2h9l5 5/);
   await link(nav, 'My posts').click();
   await expect(page).toHaveURL(/\/panel\/posts$/);
   await expect(link(nav, 'New post')).toHaveCount(0);
   await link(page, 'New post').click();
+  await expect(link(page.getByRole('main'), 'My posts')).toHaveCount(1);
   const title = page.getByRole('textbox', { name: 'Title', exact: true });
   const body = page.getByRole('textbox', { name: 'Body', exact: true });
   const create = button(page, 'Create post');

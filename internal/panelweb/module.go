@@ -149,52 +149,16 @@ type Route struct {
 	// ReadOnlyView exposes this GET handler on the read-only panel namespace.
 	// The handler and its callbacks must not write or redirect to a live action.
 	ReadOnlyView       bool
+	name               string
+	problem            string
 	requiresPermission bool
+	additional         []string
 	api                bool
 	binary             bool
 	uploadLimit        int64
 	navigation         *Navigation
 	prepare            func(*web.Request, func(string) string) (*web.Request, *web.Response)
 }
-
-// WithNavigation describes a GET page and its navigation in one declaration.
-// The route supplies the path and access policy; leave Path, Group and Authorize
-// unset here. Parent defaults to HomeDestination. Hidden pages still have
-// breadcrumbs; parameterized routes must be hidden.
-func (r Route) WithNavigation(item Navigation) Route {
-	r.navigation = &item
-	return r
-}
-
-// Can sets the Access permission for this route and its navigation entry.
-func (r Route) Can(permission string) Route {
-	r.Permission = permission
-	r.requiresPermission = true
-	return r
-}
-
-// MissingPermission distinguishes a blank Can declaration from a route without RBAC.
-func MissingPermission(r Route) bool { return r.requiresPermission && r.Permission == "" }
-
-// Renders declares the Inertia component required by this handler. List a
-// custom component in Module.Pages when the route has no inline navigation.
-func (r Route) Renders(component string) Route {
-	r.Page = component
-	return r
-}
-
-// Menu adds the GET route to the sidebar and breadcrumb hierarchy.
-func (r Route) Menu(id, title string) Route {
-	return r.WithNavigation(Navigation{ID: id, Title: title})
-}
-
-// Child adds a hidden destination under parent, with its own access policy.
-func (r Route) Child(parent, id, title string) Route {
-	return r.WithNavigation(Navigation{Parent: parent, ID: id, Title: title, Hidden: true})
-}
-
-// RouteNavigation exposes an inline declaration to the panel registry.
-func RouteNavigation(r Route) *Navigation { return r.navigation }
 
 // Navigation declares an authorized destination or a breadcrumb. Hidden
 // destinations participate in breadcrumbs. Use an empty Path for a dynamic
@@ -207,6 +171,8 @@ type Navigation struct {
 	Parent string
 	Order  int
 	Hidden bool
+	// Icon names the sidebar icon. A dynamic badge can override it.
+	Icon string
 	// Group makes this destination a non-link heading for its visible children.
 	Group bool
 	// Feature hides this destination when the named go.laravel.com/feature flag is inactive.
@@ -222,6 +188,7 @@ type NavigationItem struct {
 	URL    string            `json:"url,omitempty"`
 	Parent string            `json:"parent,omitempty"`
 	Group  bool              `json:"group,omitempty"`
+	Icon   string            `json:"icon,omitempty"`
 }
 
 // HeaderLink contributes a shortcut to one visible navigation Destination or

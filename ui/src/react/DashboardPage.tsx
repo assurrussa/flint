@@ -6,7 +6,7 @@ import { sidebarLink } from '../shared/navigation.ts'
 import { useLocale } from './locale.ts'
 import { Icon } from './Icon.tsx'
 import { DashboardWidgets } from './DashboardWidgets.tsx'
-import { dashboardKey, type Widget } from '../shared/dashboard.ts'
+import { dashboardEmpty, dashboardKey, type Widget } from '../shared/dashboard.ts'
 import { Shell } from './Shell.tsx'
 import { SlotOutlet } from './SlotOutlet.tsx'
 
@@ -26,24 +26,23 @@ export function DashboardPage({ appearanceSettingsUrl, resources = [], dashboard
             href={appearanceSettingsUrl}><Icon name="settings" /><span>{t('Appearance settings')}</span></Link>}
         </header>
         <SlotOutlet entries={shell.slots?.['dashboard.before']} props={shell} />
+        {dashboardEmpty(shell, dashboardWidgets, resources) && <p>{t('No data yet.')}</p>}
         {!!dashboardWidgets.length && <DashboardWidgets key={dashboardKey(shell, dashboardWidgets)} widgets={dashboardWidgets} shell={shell} />}
       </div>
-      <section className="flint-panel flint-section flint-dashboard-resources" aria-labelledby="resources-heading">
+      {!!links.length && <section className="flint-panel flint-section flint-dashboard-resources" aria-labelledby="resources-heading">
         <h2 id="resources-heading">{t('Resources')}</h2>
-        {links.length ? (
-          <ul className="flint-dashboard-list">
-            {links.map(resource => (
-              <li key={resource.url}>
-                <Link href={resource.url} aria-description={resource.label || undefined} title={resource.tooltip}>
-                  <Icon name={resource.icon} /><span>{resource.text}</span>
-                  {resource.label && <span className="flint-nav-badge" data-tone={resource.tone} aria-hidden="true">{resource.label}</span>}
-                  <Icon name="chevron" />
-                </Link>
-              </li>
-            ))}
-          </ul>
-        ) : <p>{t('No resources are available.')}</p>}
-      </section>
+        <ul className="flint-dashboard-list">
+          {links.map(resource => (
+            <li key={resource.url}>
+              <Link href={resource.url} aria-description={resource.label || undefined} title={resource.tooltip}>
+                <Icon name={resource.icon} /><span>{resource.text}</span>
+                {resource.label && <span className="flint-nav-badge" data-tone={resource.tone} aria-hidden="true">{resource.label}</span>}
+                <Icon name="chevron" />
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </section>}
       <SlotOutlet entries={shell.slots?.['dashboard.after']} props={shell} />
     </Shell>
   )

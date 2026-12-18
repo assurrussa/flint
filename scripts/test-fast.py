@@ -9,9 +9,15 @@ from fixture_env import fixture_environment
 
 # Use exact names and check the result. go test -run succeeds even when a test was renamed.
 CASES = {
-    ".": ("TestMinimalPanelAndRootProvider", "TestModuleNavigationAndSlots", "TestModelWithHostAuth"),
+    ".": ("TestMinimalPanelAndRootProvider", "TestModuleNavigationAndSlots", "TestModelWithHostAuth",
+          "TestHostRoutesUseLaravelNamesAndPolicies", "TestRouteGroupsKeepEachPermission",
+          "TestGroupPolicyRunsBeforeRecordChecks", "TestInvalidHostRouteDeclarations",
+          "TestStandaloneScreens", "TestRolePreviewRequiresGlobalGrantWithoutCatalogueManagement"),
     "examples/minimal": ("TestOptionalAbout",),
     "datagrid": ("TestPaginationConfig", "TestResolveActionsDoesNotPublishPartialResults"),
+    "dashboard": ("TestWidgetDefaultWidths", "TestHostLoaders"),
+    "form": ("TestPrepareKeepsHostValuesAndDefaultsPrivate", "TestPrepareRejectsMalformedDeclarations"),
+    "examples/starter/posts": ("TestPostRequestsUseLaravelValidation", "TestPostLifecycleWithoutPanel"),
     "examples/starter": ("TestStarterFlintCLIHelp", "TestStarterFlintCLIDisabledOperations", "TestStarterLoginFavicon"),
     "integrations/gouploads": ("TestTransportAcceptsOnlyConfiguredStrategies", "TestVerifyCompletedVideoUsesActualBytes"),
     "integrations/mediaresizer": ("TestImageProfileOnlyAdmitsEligibleUploads", "TestProfileNamesMustBeUnique"),

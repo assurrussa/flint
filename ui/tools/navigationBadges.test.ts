@@ -88,6 +88,11 @@ test('only visible links receive localized badges including grouped and compact 
   assert.equal(counted.tooltip, 'Files (14)')
   assert.equal(sidebarLink(files, 'en', { files: { count: 0 } }).label, '')
   assert.equal(sidebarLink(files, 'en', {}).tooltip, 'Files')
+  const declared = { ...files, icon: 'document' }
+  assert.equal(sidebarLink(declared, 'en', {}).icon, 'document')
+  assert.equal(sidebarLink(declared, 'en', { files: { count: 1 } }).icon, 'document')
+  assert.equal(sidebarLink(declared, 'en', { files: { icon: 'constructor' } }).icon, 'document')
+  assert.equal(sidebarLink(declared, 'en', badges).icon, 'folder')
 })
 
 function badgeRouter(t: TestContext) {

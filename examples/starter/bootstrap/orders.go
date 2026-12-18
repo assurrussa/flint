@@ -51,6 +51,7 @@ func demoOrders(editable, lazyDetail bool) flint.Registration {
 	delivery := resource.Equal(fulfillmentKey, "delivery")
 	definition := flint.Resource[models.DemoOrder]{
 		Key: demoOrdersKey, Title: "Demo orders", Titles: map[string]string{"ru": "Заказы"},
+		Navigation:  resource.Navigation{Icon: documentIcon},
 		Concurrency: resource.Concurrency{RevisionColumn: starterRevisionColumn}, SoftDelete: editable,
 		Fields: []flint.Field{
 			fields.Integer("id", "ID", fields.Sortable()),

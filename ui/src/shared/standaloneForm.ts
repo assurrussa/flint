@@ -3,7 +3,7 @@ import type { Router } from '@inertiajs/core'
 import type { FormField, FormValue, FormValues } from '../form/contract.ts'
 import type { NavigationLink, ShellProps } from './contracts.ts'
 import { notify } from './feedback.ts'
-import { localized, translate, type Language } from './locale.ts'
+import { translate, type Language } from './locale.ts'
 import { panelRequest, type PanelRequestOptions } from './panelRequest.ts'
 import { createWriteState, type WritePayload } from './writeState.ts'
 
@@ -20,11 +20,6 @@ export interface StandaloneForm {
 
 export interface StandaloneFormProps extends ShellProps {
   form: StandaloneForm
-}
-
-export function formBack(form: StandaloneForm, language: Language) {
-  const back = form.back
-  return back?.url ? { url: back.url, label: localized(language, back.title, back.titles) } : undefined
 }
 
 // Run after the editor's dirty guard has been removed. The return URL belongs

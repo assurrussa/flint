@@ -39,7 +39,7 @@ BROWSER_NOTIFICATIONS = cd examples/starter && $(BROWSER_ENV) FLINT_INDEPENDENT_
 
 .PHONY: help minimal-react minimal-vue starter-init starter-assets starter-react starter-vue test-dokploy-mcp \
 	deps lint-install browser-install ui-build ui-check-generated test vet tidy generate fmt fmt-check lint lint-fix \
-	test-ui test-browser test-browser-accounts test-browser-directory test-browser-relations test-browser-orders test-browser-sections test-browser-sections-sql test-browser-sections-matrix test-browser-batch-edit-matrix test-browser-actions test-browser-imports test-browser-operations test-browser-monitoring test-browser-messages \
+	test-ui test-browser-minimal test-browser test-browser-accounts test-browser-directory test-browser-relations test-browser-orders test-browser-sections test-browser-sections-sql test-browser-sections-matrix test-browser-batch-edit-matrix test-browser-actions test-browser-imports test-browser-operations test-browser-monitoring test-browser-messages \
 	test-browser-mcp test-datagrid test-starter-uploads test-starter-video test-integration-db test-realtime test-echo test-notifications test-consumer check check-all check-common
 
 help:
@@ -60,7 +60,7 @@ help:
 	  'Upgrade an installed consumer: FLINT_TEST_UPGRADE_FROM=<commit> test-upgrade' \
 	  'Release verification: release-check (local by default), test-upgrade-matrix, test-integrations, rehearse-rc' \
 	  'Opt-in local measurements: profile (server, imports, React and Vue)' \
-	  'Browser and consumer targets: test-browser, test-browser-accounts, test-browser-directory, test-browser-relations, test-browser-orders, test-browser-actions, test-browser-batch-edit-matrix, test-browser-imports, test-browser-operations, test-browser-mcp, test-browser-monitoring, test-browser-messages, test-notifications, test-datagrid, test-backoffice, test-consumer' \
+	  'Browser and consumer targets: test-browser-minimal, test-browser, test-browser-accounts, test-browser-directory, test-browser-relations, test-browser-orders, test-browser-actions, test-browser-batch-edit-matrix, test-browser-imports, test-browser-operations, test-browser-mcp, test-browser-monitoring, test-browser-messages, test-notifications, test-datagrid, test-backoffice, test-consumer' \
 	  'Optional integration checks: test-starter-uploads, test-starter-video, test-integration-db, test-realtime, test-echo' \
 	  'Dokploy MCP environment (Compose CLI only): test-dokploy-mcp' \
 	  'Fix or update Go files: fmt, lint-fix, tidy, generate' \
@@ -163,6 +163,16 @@ lint:
 lint-fix:
 	$(GOLANGCI_LINT) run -v --fix --timeout=5m $(GO_PACKAGES)
 	cd examples/starter && $(GOLANGCI_LINT_CMD) run --config ../../.golangci.yml -v --fix --timeout=5m $(GO_PACKAGES)
+
+test-browser-minimal:
+	@set -eu; \
+	  fixture=$$(mktemp -d "$${TMPDIR:-/tmp}/flint-minimal.XXXXXXXX"); \
+	  trap 'rm -rf "$$fixture"' EXIT; \
+	  trap 'exit 130' INT; trap 'exit 143' TERM; \
+	  $(GO) build -o "$$fixture/minimal" ./examples/minimal; \
+	  FLINT_TEST_MINIMAL_BIN="$$fixture/minimal" FLINT_MINIMAL_PASSWORD="$$(openssl rand -hex 24)" \
+	    $(BROWSER_ENV) $(NPM) --prefix examples/starter/web run test:browser -- \
+	    --config playwright.minimal.config.js --output "$$fixture/results"
 
 # Test servers use temporary SQLite databases unless given dedicated browser fixtures.
 test-browser:
@@ -381,7 +391,8 @@ check-fast-ui:
 	cd ui && node --test --test-concurrency=2 --test-reporter=dot \
 	  tools/sdkV2.test.ts tools/guest.test.ts tools/access.test.ts tools/csrf.test.ts \
 	  tools/customPage.test.ts tools/datagrid-boundary.test.ts tools/grid-views.test.ts \
-	  tools/reactiveForm.test.ts tools/writeState.test.ts
+	  tools/reactiveForm.test.ts tools/writeState.test.ts tools/standaloneForm.test.ts \
+	  tools/standaloneGrid.test.ts tools/navigationBadges.test.ts tools/dashboard.test.ts
 
 # Keep the browser modes sequential: they use the same local ports.
 check: test
@@ -391,7 +402,7 @@ check-all: check-section-sql-fixtures check-action-form-sql-fixtures test-integr
 	$(MAKE) check-common FLINT_CHECK_SECTION_SQL=1 FLINT_CHECK_ACTION_FORMS_SQL=1
 
 check-common:
-	$(MAKE) vet fmt-check lint test-ui ui-check-generated test-datagrid
+	$(MAKE) vet fmt-check lint test-ui ui-check-generated test-datagrid test-browser-minimal
 	@set -eu; \
 	  fixture=$$(mktemp -d "$${TMPDIR:-/tmp}/flint-check.XXXXXXXX"); \
 	  trap 'rm -rf "$$fixture"' EXIT; \

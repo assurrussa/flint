@@ -24,12 +24,10 @@ parent ID for other lists in the group.
 ```go
 func Catalog(products flint.Resource[Product], policy flint.ModelOptions[Product]) flint.Module {
     const group = "host.catalog"
-    products.Navigation = resource.Navigation{Parent: group, Order: 10}
+    products.Navigation = resource.Navigation{Parent: group, Icon: "package", Order: 10}
     return flint.Module{
         ID: group,
-        Navigation: []flint.Navigation{{
-            ID: group, Title: "Catalog", Group: true, Parent: flint.HomeDestination,
-        }},
+        Navigation: []flint.Navigation{flint.MenuGroup(group, "Catalog")},
         Resources: []flint.Registration{flint.Model(products, policy)},
     }
 }
@@ -104,8 +102,8 @@ func Widgets() flint.Module {
     return flint.DashboardWidgets(
         dashboard.Metric("product-count", "Total products").
             Titles(map[string]string{"ru": "Всего товаров"}).
-            Span(3).ForResource("products").Count(),
-        dashboard.Actions("quick-actions", "Quick actions").Span(6).Items(
+            ForResource("products").Count(),
+        dashboard.Actions("quick-actions", "Quick actions").Items(
             dashboard.Create("products", "Add product",
                 dashboard.Labels(map[string]string{"ru": "Добавить товар"})),
             dashboard.Link(flint.ResourceDestination("products"), "All products"),
@@ -114,8 +112,13 @@ func Widgets() flint.Module {
 }
 ```
 
-Each declaration needs a stable unique key, a default title, a width of
-1–12 columns and a data source. At startup the panel checks up to 100 widgets,
+Each builder takes a stable unique key and a default title. Add a data
+source to finish the declaration. Metrics occupy three of the twelve
+columns, lists and activity feeds occupy twelve, and other widgets occupy
+six. Override the width with `.Span(1)` through `.Span(12)`. When writing a
+`flint.DashboardWidget` literal, set `Span` explicitly.
+
+At startup the panel checks up to 100 widgets,
 including existing struct literals. Keys must be nonblank UTF-8 strings of up
 to 256 bytes without control characters. Keep them short. [Workspace](workspace.md)
 stores order, hidden keys and optional width overrides together. Both the
