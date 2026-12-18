@@ -1,6 +1,5 @@
 // Compare the working tree to an explicit, immutable local Git revision.
 // Use trusted revisions only. Browser probes execute the base consumer and workspace reader.
-import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { copyFileSync, cpSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -35,12 +34,8 @@ async function grid(work, base) {
   symlinkSync(join(root, 'examples'), join(stage, '../examples'))
   copyFileSync(join(ui, 'tools/test-datagrid-browser.mjs'), join(stage, 'tools/test-datagrid-browser.mjs'))
   execFileSync(process.execPath, [join(stage, 'tools/test-datagrid-browser.mjs')], { stdio: 'inherit' })
-  const prefs = { layout: { columns: [{ key: 'city', width: 123 }, { key: 'team', hidden: true }] }, narrowMode: 'summary' }
-  const props = { workspace: { entries: { 'grid:directory': { value: prefs, revision: '3' } } } }
-  const oldGrid = await import(join(oldUI, 'src/shared/gridViews.ts'))
-  const newGrid = await import(join(ui, 'src/shared/gridViews.ts'))
-  assert.deepEqual(oldGrid.readGridWorkspace(props, 'directory'), prefs)
-  assert.deepEqual(newGrid.readGridWorkspace(props, 'directory'), prefs)
+  const { checkGridWorkspace } = await import('./test-api-grid-workspace.mjs')
+  await checkGridWorkspace(stage, oldUI, ui)
   report.grid = ['react', 'vue', 'layout.columns', 'narrowMode']
 }
 

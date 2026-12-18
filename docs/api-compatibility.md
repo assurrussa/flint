@@ -40,17 +40,25 @@ struct tags, comparability and both method sets. It can conservatively
 flag type spellings or changes to alias targets. Imported dependency types
 are identified by name. Test their behavior in the actual host.
 
-The SDK check reads export conditions from the npm archives, identifiers
-from the built manifests and checks both revisions' source entry points
-under the candidate TypeScript and Vue toolchain. It compares functions,
-component input types, events and named types. Generic type probes use
-`any` arguments. Check custom specializations in the consuming project.
+The SDK check compares npm export conditions and verifies that each
+archive contains the `types` and `import` targets for `.`, `./build` and
+`./datagrid`. It also compares identifiers from the built manifests.
+The candidate TypeScript and Vue toolchain checks both revisions' source
+entry points for changes to functions, component props, events and named
+types. The probe for `CustomWidgetProps<T>` uses `{ count: number }` so a
+change to the widget payload type is visible. Other generic probes use
+`any`. Check custom specializations in the consuming project.
 Run `ui-check-generated` to verify the archives, generated assets and
 scaffold lockfiles match the candidate source.
 
 The consumer check runs both old standalone DataGrid examples unchanged
-against the new renderers and checks stored column settings and `narrowMode`.
-It then builds the earlier [Catalog package](catalog-package.md) and runs
+against the new renderers. A separate browser fixture uses a simulated
+workspace endpoint. In React and Vue, it saves column order, visibility,
+width and `narrowMode` with the previous revision, then reopens the grid with
+the candidate. It checks the rendered table and mobile summary, changes
+the settings and reloads to verify the candidate's writes.
+
+The consumer check then builds the earlier [Catalog package](catalog-package.md) and runs
 both hosts on React and Vue. The Catalog fixture predates the compact panel
 redesign, so it has a separate baseline. For only the standalone grids use
 `make test-api-grid`. Run browser suites sequentially. These tests use fresh
