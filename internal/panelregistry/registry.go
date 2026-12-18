@@ -41,10 +41,9 @@ type Contributions struct {
 
 type RegisteredRoute struct {
 	panelweb.Route
-	Name       string
-	Module     string
-	Document   bool
-	Middleware []web.Middleware
+	Name     string
+	Module   string
+	Document bool
 }
 
 type Registry struct {
@@ -238,10 +237,7 @@ func (reg *Registry) addPages(module panelweb.Module) error {
 
 func validateMiddleware(list []web.Middleware) error {
 	for _, mw := range list {
-		if mw == nil {
-			return errors.New("middleware entry cannot be nil")
-		}
-		if v := reflect.ValueOf(mw); (v.Kind() == reflect.Pointer || v.Kind() == reflect.Func) && v.IsNil() {
+		if panelweb.NilMiddleware(mw) {
 			return errors.New("middleware entry cannot be nil")
 		}
 	}
@@ -290,15 +286,11 @@ func (reg *Registry) addRoutes(module panelweb.Module) error {
 			page := route.Page
 			route.Handler = func(*web.Request) *web.Response { return inertia.Render(page) }
 		}
-		var combined []web.Middleware
-		if len(module.Middleware) > 0 || len(route.Middleware) > 0 {
-			combined = make([]web.Middleware, 0, len(module.Middleware)+len(route.Middleware))
-			combined = append(combined, module.Middleware...)
-			combined = append(combined, route.Middleware...)
-		}
+		// Every mount of this route must use the same ordered host guards.
+		route.Middleware = slices.Concat(module.Middleware, route.Middleware)
 		name := "flint.route." + module.ID + "." + strconv.Itoa(i)
 		reg.registerRoute(RegisteredRoute{
-			Route: route, Name: name, Module: module.ID, Middleware: combined,
+			Route: route, Name: name, Module: module.ID,
 		})
 	}
 
@@ -345,6 +337,7 @@ func (reg *Registry) expandRoutes() error {
 			sources = make([]panelweb.RouteSource, 0, len(reg.Routes)+1)
 			sources = append(sources, panelweb.RouteSource{Name: RootRouteName, Document: true, Route: panelweb.Route{
 				Method: http.MethodGet, Path: "/", Page: reg.Root, Destination: panelweb.HomeDestination,
+				Middleware: reg.RootMiddleware,
 			}})
 			for _, route := range reg.Routes {
 				sources = append(sources, panelweb.RouteSource{

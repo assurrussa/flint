@@ -135,6 +135,10 @@ after #177 and cover only their own host configurations.
 
 ### Fixed
 
+- [Role preview](docs/access.md) preserves the original route's feature
+  gate. GET routes with middleware stay out of preview unless the host marks
+  each guard with `flint.AllowInPreview(guard)` after verifying it is safe
+  for read-only requests. The live route keeps its existing behavior.
 - An AuthHub token rotation can finish after a browser disconnect within
   the verification deadline. If verification still fails, Flint logs the
   request ID and offers [sign-in recovery](docs/admin-auth.md#recover-from-an-unavailable-sso-session).

@@ -2,9 +2,19 @@ package panelweb
 
 import (
 	"net/http"
+	"reflect"
 
 	"go.laravel.com/web"
 )
+
+// NilMiddleware also detects typed nil middleware in an interface.
+func NilMiddleware(mw web.Middleware) bool {
+	if mw == nil {
+		return true
+	}
+	v := reflect.ValueOf(mw)
+	return (v.Kind() == reflect.Pointer || v.Kind() == reflect.Func) && v.IsNil()
+}
 
 // FileRoute serves authorized bytes without building the Inertia document.
 // The handler still checks record and field access before reading storage.

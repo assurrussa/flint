@@ -136,6 +136,11 @@ func (h *panelHandler) authorized(state *panelAccessState, next web.Next) (resul
 	state.request = r
 	err := h.panelAdmission(r)
 	route := h.registry.RoutesByName[r.Route().Name]
+	// Select the middleware of the actual mount before a route extension
+	// sets the name of the source page for links and breadcrumbs.
+	if r.Route().Name == rootRouteName {
+		route.Middleware = h.registry.RootMiddleware
+	}
 	if err == nil && h.config.access != nil {
 		r, err = h.bindWebAccess(r, route)
 	}
@@ -228,11 +233,7 @@ func (h *panelHandler) runAuthorizedRoute(r *web.Request, route registeredRoute,
 
 		return h.render(req, next, true)
 	}
-	mw := route.Middleware
-	if r.Route().Name == rootRouteName {
-		mw = h.registry.RootMiddleware
-	}
-	return applyRouteMiddleware(r, mw, final)
+	return applyRouteMiddleware(r, route.Middleware, final)
 }
 
 func (h *panelHandler) bindWebAccess(r *web.Request, route registeredRoute) (*web.Request, error) {

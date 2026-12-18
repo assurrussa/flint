@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 
 	"go.laravel.com/inertia"
@@ -17,6 +18,21 @@ import (
 	"github.com/assurrussa/flint/internal/rbac"
 	"github.com/assurrussa/flint/resource"
 )
+
+type safeMiddleware struct{ web.Middleware }
+
+// AllowInPreview marks one read-only guard for use on both mounts.
+func AllowInPreview(mw web.Middleware) web.Middleware {
+	if panelweb.NilMiddleware(mw) {
+		return nil
+	}
+	return safeMiddleware{mw}
+}
+
+func unsafeMiddleware(mw web.Middleware) bool {
+	_, ok := mw.(safeMiddleware)
+	return !ok
+}
 
 const (
 	// AccessPreview grants entry to the read-only role preview.
@@ -59,6 +75,15 @@ func rolePreviewRoutes(sources []panelweb.RouteSource) ([]panelweb.DerivedRoute,
 		if source.Method != http.MethodGet || (!source.ReadOnlyView && source.Path != "/") {
 			continue
 		}
+		if slices.ContainsFunc(source.Middleware, unsafeMiddleware) {
+			// Never execute unmarked callbacks or serve a page without its
+			// guards. Keep a forbidden landing page with an exit link.
+			if source.Path != "/" {
+				continue
+			}
+			source.Middleware = nil
+			source.Authorize = func(*web.Request) error { return resource.ErrForbidden }
+		}
 		documents[source.Path] = true
 		routes = append(routes, rolePreviewRoute(source, documents))
 	}
@@ -92,25 +117,20 @@ func rolePreviewRoute(source panelweb.RouteSource, documents map[string]bool) pa
 		}
 		handler = func(*web.Request) *web.Response { return inertia.Render(page) }
 	}
-	route := panelweb.Route{
-		Method: http.MethodGet, Path: path, Destination: source.Destination,
-		Handler: handler, Permission: source.Permission,
-		Authorize: func(r *web.Request) error {
-			if check := source.Navigation.Authorize; check != nil {
-				if err := check(r); err != nil {
-					return err
-				}
+	// Reuse the compiled route, including its feature, middleware and
+	// response mode. The restricted view only adds checks.
+	route := source.Route
+	route.Path, route.Handler, route.ReadOnlyView = path, handler, false
+	if check := source.Navigation.Authorize; check != nil {
+		route.Authorize = func(r *web.Request) error {
+			if err := check(r); err != nil {
+				return err
 			}
-			if check := source.Authorize; check != nil {
-				return check(r)
+			if source.Authorize != nil {
+				return source.Authorize(r)
 			}
 			return nil
-		},
-	}
-	if panelweb.IsFileRoute(source.Route) {
-		file := panelweb.FileRoute(path, handler, false)
-		file.Destination, file.Permission, file.Authorize = route.Destination, route.Permission, route.Authorize
-		route = file
+		}
 	}
 	panelweb.PrepareRoute(&route, func(r *web.Request, safeReturn func(string) string) (*web.Request, *web.Response) {
 		view, err := bindRolePreview(r, safeReturn, documents)

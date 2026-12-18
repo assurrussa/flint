@@ -123,7 +123,8 @@ func TestRolePreviewRequiresGlobalGrantWithoutCatalogueManagement(t *testing.T) 
 					return nil
 				},
 			}
-			panel = flint.New(cfg, flint.Access(accessCfg), flint.RolePreview(), flint.NotificationCenter(), reports)
+			panel = flint.New(cfg, flint.Access(accessCfg), flint.RolePreview(),
+				flint.NotificationCenter(), reports, previewGuardedRoutes())
 			opts := appearanceAppOptions(t, panel, "preview_")
 			opts.Routes.Web = func(router *routing.Router, _ *config.Config) {
 				router.Get("/panel/{remaining...}", func(*web.Request) *web.Response { return web.Text("host catch-all") })
@@ -146,6 +147,7 @@ func TestRolePreviewRequiresGlobalGrantWithoutCatalogueManagement(t *testing.T) 
 			viewer := client.WithHeader("X-Test-Subject", "auditor")
 			encode := base64.RawURLEncoding.EncodeToString
 			root := path + "/view/" + as + "/" + encode([]byte("/panel/reports"))
+			checkPreviewGuards(viewer, root)
 			viewer.GetJSON(path+"?role="+as).AssertOK().AssertJSONPath("role.id", as)
 			viewer.Get(path + "?role=" + as + "&return_to=%2Fpanel%2Freports").AssertRedirect(root)
 			viewer.Get("/panel").AssertOK().AssertSee("notificationCenter").AssertSee(`"saveUrl":"/panel/reports"`)
@@ -187,6 +189,47 @@ func TestRolePreviewRequiresGlobalGrantWithoutCatalogueManagement(t *testing.T) 
 			client.WithHeader("X-Test-Subject", "basic").GetJSON(path).AssertStatus(http.StatusForbidden)
 			client.WithHeader("X-Test-Subject", "owner").GetJSON("/admin/access/preview").AssertStatus(http.StatusNotFound)
 		})
+	}
+}
+
+func checkPreviewGuards(viewer *laraveltest.Client, root string) {
+	project := viewer.WithHeader("X-Project", "42")
+	allowed := project.WithHeader("X-Record", "3")
+	for _, base := range []string{"/panel", root} {
+		viewer.GetJSON(base + "/disabled").AssertStatus(http.StatusNotFound)
+		viewer.GetJSON(base + "/protected").AssertStatus(http.StatusForbidden)
+		project.GetJSON(base + "/protected").AssertStatus(http.StatusNotFound)
+		allowed.GetJSON(base+"/protected").AssertOK().AssertJSONPath("record", "3")
+	}
+	allowed.GetJSON("/panel/unmarked").AssertOK()
+	allowed.GetJSON(root + "/unmarked").AssertNotFound()
+}
+
+func previewGuardedRoutes() flint.Module {
+	// An opted-in route still requires both host guards, in declaration order.
+	project := web.MiddlewareFunc(func(r *web.Request, next web.Next) *web.Response {
+		if r.Header.Get("X-Project") != "42" {
+			return web.Abort(http.StatusForbidden)
+		}
+		return next(r)
+	})
+	record := web.MiddlewareFunc(func(r *web.Request, next web.Next) *web.Response {
+		if r.Header.Get("X-Record") != "3" {
+			return web.Abort(http.StatusNotFound)
+		}
+		return next(r)
+	})
+	handler := func(*web.Request) *web.Response { return web.JSON(map[string]string{"record": "3"}) }
+	return flint.Module{
+		ID: "example.guards", Middleware: []web.Middleware{flint.AllowInPreview(project)},
+		Routes: []flint.Route{
+			{Method: http.MethodGet, Path: "/disabled", Feature: "disabled", Handler: handler, ReadOnlyView: true},
+			{
+				Method: http.MethodGet, Path: "/protected", Handler: handler, ReadOnlyView: true,
+				Middleware: []web.Middleware{flint.AllowInPreview(record)},
+			},
+			{Method: http.MethodGet, Path: "/unmarked", Handler: handler, ReadOnlyView: true, Middleware: []web.Middleware{record}},
+		},
 	}
 }
 
