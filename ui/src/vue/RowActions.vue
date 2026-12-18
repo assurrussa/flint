@@ -3,7 +3,7 @@ import { ref, useId } from 'vue'
 
 import Icon from './Icon.vue'
 
-defineProps<{ label: string }>()
+defineProps<{ label: string, inline?: boolean }>()
 const id = useId()
 const popup = ref<HTMLDivElement | null>(null)
 function closeForAction(event: MouseEvent) {
@@ -12,10 +12,13 @@ function closeForAction(event: MouseEvent) {
 </script>
 
 <template>
+  <slot v-if="inline" />
+  <template v-else>
     <button class="flint-list-action" type="button" :popovertarget="id" :aria-label="label" :title="label">
       <Icon name="more" />
     </button>
-  <div :id="id" ref="popup" class="flint-list-popover" popover="auto" :aria-label="label" role="group" @click.capture="closeForAction">
-    <slot />
-  </div>
+    <div :id="id" ref="popup" class="flint-list-popover" popover="auto" :aria-label="label" role="group" @click.capture="closeForAction">
+      <slot />
+    </div>
+  </template>
 </template>

@@ -5,6 +5,7 @@ import {
   arrange, chartLine, dashboardCards, dashboardEmpty, dashboardKey, dashboardLayout, dashboardSnapshot, defaultLayout, mergeDashboardLayout, moveWidget, receiveDashboard, resizeWidget,
   metricIcon, saveDashboardLayout, selectedWidth, showWidget, widgetDetail, widgetEmptyText, widgetPosition, type Widget,
 } from '../src/shared/dashboard.ts'
+import { registerMessages } from '../src/shared/locale.ts'
 import { groupedNavigation } from '../src/shared/navigation.ts'
 import { searchOptions } from '../src/shared/recordNavigation.ts'
 
@@ -14,6 +15,19 @@ test('dashboard shortcuts use the same declared icons and badge overrides as nav
   assert.equal(metricIcon({ navigation }, url), 'document')
   assert.equal(metricIcon({ navigation, navigationBadges: { posts: { count: 5 } } }, url), 'document')
   assert.equal(metricIcon({ navigation, navigationBadges: { posts: { icon: 'folder' } } }, url), 'folder')
+})
+
+test('the host catalog translates headings and shortcuts while preserving live values', () => {
+  registerMessages('ru', { 'Editorial desk': 'Редакция', 'Spring': 'Весна' })
+  const item = { label: 'Spring', value: 0 }
+  const links: Widget = { key: 'links', title: 'Editorial desk', kind: 'actions', span: 6, items: [item] }
+  const list: Widget = { ...links, key: 'list', kind: 'list', titles: { ru: 'Статьи' } }
+  const [actions, records] = dashboardCards([links, list], { order: ['links', 'list'], hidden: [] }, 'ru')
+  assert.equal(actions.heading, 'Редакция')
+  assert.equal(actions.rows[0].label, 'Весна')
+  assert.equal(records.heading, 'Статьи')
+  assert.equal(records.rows[0].label, 'Spring')
+  assert.match(widgetPosition([links, list], 'links', 'ru'), /^Редакция,/)
 })
 
 test('a dashboard can consist entirely of host content without CRUD', () => {

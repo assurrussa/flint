@@ -1226,6 +1226,11 @@ export function localized(language: Language, fallback: string, choices?: Locali
   return fallback
 }
 
+// Only translate headings declared by the application. Record values are data.
+export function localizedTitle(language: Language, { title, titles }: { title: string, titles?: Localized }) {
+  return localized(language, translate(language, title), titles)
+}
+
 export function localizedError(language: Language, fallback = '', code?: string, parameters?: Parameters) {
   const message = code && Object.hasOwn(errors, code) ? errors[code] : undefined
   if (!message) return fallback

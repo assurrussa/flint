@@ -18,7 +18,7 @@ export function Form(props: ReactFormProps) {
       event.preventDefault()
       if (!props.disabled) props.onSubmit()
     }}>
-      {fields.map(({ key, id, label, kind, attrs, checked, value, blank, options, error }) => (
+      {fields.map(({ key, id, label, kind, attrs, checked, value, blank, unavailable, options, error }) => (
         <div key={key} className="flint-field" data-field-invalid={error ? '' : undefined}>
           {kind === 'checkbox' ? (
             <label className="flint-checkbox">
@@ -32,6 +32,7 @@ export function Form(props: ReactFormProps) {
             ) : kind === 'select' ? (
               <select {...attrs} value={value} onChange={event => props.onChange(key, event.currentTarget.value)}>
                 {blank && <option value="">—</option>}
+                {unavailable && <option value={value} disabled>{value}</option>}
                 {options.map(choice => <option key={choice.value} value={choice.value}>{choice.label}</option>)}
               </select>
             ) : (

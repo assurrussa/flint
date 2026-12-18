@@ -1,7 +1,7 @@
 import type { NavigationGroup, NavigationLink, ShellProps } from './contracts.ts'
-import { localized, type Language } from './locale.ts'
+import { localized, localizedTitle, translate, type Language } from './locale.ts'
 import { panelURL } from './panelPath.ts'
-import { icons, type IconName } from './icons.ts'
+import { iconName, type IconName } from './icons.ts'
 
 export { closeDisclosure, handleDisclosure } from './disclosure.ts'
 
@@ -113,8 +113,8 @@ export function preventRepeatedEnter(event: Pick<KeyboardEvent, 'repeat' | 'key'
 
 export function localizedHeaderLinks(links: ShellProps['headerLinks'], language: Language) {
   return (links ?? []).map(({ id, label, labels, icon, count, url }) => ({
-    id, url, label: localized(language, label, labels),
-    icon: icon && Object.hasOwn(icons, icon) ? icon as IconName : undefined,
+    id, url, label: localized(language, translate(language, label), labels),
+    icon: iconName(icon),
     count: count && count > 0 ? count : undefined,
   }))
 }
@@ -130,8 +130,8 @@ export function initials(name: string, email: string) {
 }
 
 export function navigationIcon(url: string, preferred?: string, declared?: string): IconName {
-  if (preferred && Object.hasOwn(icons, preferred)) return preferred as IconName
-  if (declared && Object.hasOwn(icons, declared)) return declared as IconName
+  const icon = iconName(preferred) ?? iconName(declared)
+  if (icon) return icon
   if (url === panelURL('/')) return 'home'
   if (url === panelURL('/settings/profile') || url === panelURL('/access/administrators')) return 'profile'
   if (url === panelURL('/access')) return 'lock'
@@ -142,7 +142,7 @@ export function navigationIcon(url: string, preferred?: string, declared?: strin
 
 export function sidebarLink(link: NavigationLink, language: Language, badges: ShellProps['navigationBadges']) {
   const badge = link.id && badges && Object.hasOwn(badges, link.id) ? badges[link.id] : undefined
-  const text = localized(language, link.title, link.titles)
+  const text = localizedTitle(language, link)
   const label = badge?.count && badge.count > 0
     ? String(badge.count) : localized(language, badge?.text ?? '', badge?.texts)
   return { ...link, text, label, tone: badge?.tone, tooltip: label ? `${text} (${label})` : text,

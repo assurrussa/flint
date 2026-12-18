@@ -13,7 +13,7 @@ import { ExportControls } from './ExportControls.tsx'
 import { ImportDialog } from './ImportDialog.tsx'
 import { appliedSearchFilters, createListActions, display, formQuerySuffix, listFilterURL, listSearchFilters, pageURL, preventRepeatedEnter, recordChanges, type ListFilter, listResult, rowActionGroups, rowActionTrigger, selectableRows, toggleChecked, watchListNavigation, withoutListFilter } from '../shared/list.ts'
 import { isDialogBackdrop, viewedRecord, loadDetail, resolvedDetail, type DetailResult, recordDetailProps, recordDetailSlot, recordFieldHref, recordMediaSource, recordAttachmentsURL, loadRecordAttachments, loadRecordFileSizes, recordFilePreviewURL, recordFileSize, type RecordAttachments, type RecordDetailProps } from '../shared/recordDetail.ts'
-import { localized, recordCount } from '../shared/locale.ts'
+import { localized, localizedTitle, recordCount } from '../shared/locale.ts'
 import { isRangeFilterKind, parseRange } from '../shared/temporal.ts'
 import { afterListReset, openResourceForm, recordTitle, restoreListFocus } from '../shared/presentation.ts'
 import { rememberRecord } from '../shared/recordNavigation.ts'
@@ -97,7 +97,7 @@ export function IndexPage(props: ListProps) {
   const columns = resource.fields.filter(field => field.read && !field.hideOnIndex)
   const detailFields = resource.fields.filter(field => field.read && !field.hideOnDetail)
   const { language, t } = useLocale()
-  const title = localized(language, resource.title, resource.titles)
+  const title = localizedTitle(language, resource)
   const gridColumns = columns.map(field => ({ key: field.key, label: localized(language, field.label, field.labels),
     minWidth: columnMinimum(field), sortable: field.sortable, image: field.display }))
   const scope = gridScope(props)

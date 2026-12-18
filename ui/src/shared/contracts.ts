@@ -303,7 +303,7 @@ export interface ShellProps {
 }
 
 export interface InfoProps extends ShellProps {
-  info: { title: string, body: string, back?: NavigationLink }
+  info: { title: string, titles?: Localized, body: string, back?: NavigationLink }
 }
 
 export interface SlotProps<T = Record<string, unknown>> extends ShellProps {

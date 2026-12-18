@@ -3,6 +3,19 @@ import test, { type TestContext } from 'node:test'
 import type { ReloadOptions, Router } from '@inertiajs/core'
 import { groupedNavigation, headerGroups, localizedHeaderLinks, sidebarLink, sidebarStorageKey, saveSidebar, sidebarClosed } from '../src/shared/navigation.ts'
 import { installNavigationBadges, refreshNavigationBadges } from '../src/shared/navigationBadges.ts'
+import { registerMessages } from '../src/shared/locale.ts'
+import { filterLinks } from '../src/shared/search.ts'
+
+test('one host translation supplies the sidebar and search unless a link has its own title', () => {
+  const page = { title: 'Editorial queue', url: '/office/posts' }
+  registerMessages('ru', { 'Editorial queue': 'Редакция' })
+  assert.equal(sidebarLink(page, 'ru', undefined).text, 'Редакция')
+  assert.equal(filterLinks([page], 'ru', 'редакц')[0].title, 'Редакция')
+  const links = [{ id: 'editor', label: page.title, url: page.url }]
+  assert.equal(localizedHeaderLinks(links, 'ru')[0].label, 'Редакция')
+  assert.equal(sidebarLink({ ...page, titles: { ru: 'Черновики' } }, 'ru', undefined).text, 'Черновики')
+  assert.equal(page.title, 'Editorial queue')
+})
 
 test('the sidebar isolates accounts, preserves a legacy default and adapts even if storage is blocked', t => {
   const values = new Map<string, string>()

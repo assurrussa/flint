@@ -4,7 +4,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useSyncExternalStore, useSta
 import { currentAppearance, modes, nextMode } from '../shared/appearance.ts'
 import type { ShellProps, SlotProps } from '../shared/contracts.ts'
 import { modeIcons } from '../shared/icons.ts'
-import { currentLocale, localized, translate } from '../shared/locale.ts'
+import { currentLocale, localizedTitle, translate } from '../shared/locale.ts'
 import { closeDisclosure, groupedNavigation, handleDisclosure, initials, preventRepeatedEnter, type SidebarLink } from '../shared/navigation.ts'
 import { operationSummary, watchOperationCenter, type OperationCenter } from '../shared/operations.ts'
 import '../shared/operations.css'
@@ -187,8 +187,8 @@ export function Sidebar(props: SlotProps) {
     <nav ref={nav} className="flint-nav" aria-label={t('Administration')} onKeyDown={preventRepeatedEnter}>
       {groupedNavigation(props, language, pinned).map((item, index) => {
         if ('link' in item) return navLink(item.link)
-        const { id, title, titles } = item.group
-        const label = localized(language, title, titles)
+        const { id } = item.group
+        const label = localizedTitle(language, item.group)
         const controls = groupPrefix + '-' + index
         // The compact rail always exposes every destination, including folded groups.
         const hidden = !sidebarCollapsed && folded.includes(id)
@@ -218,7 +218,7 @@ export function Breadcrumbs({ breadcrumbs }: ShellProps) {
       <ol>
         {breadcrumbs.map((crumb, index) => {
           const last = index === breadcrumbs.length - 1
-          const title = localized(language, crumb.title, crumb.titles)
+          const title = localizedTitle(language, crumb)
           return <li key={index}>
             {index > 0 && <Icon name="chevron" />}
             {crumb.url && !last ? <Link href={crumb.url} onSuccess={crumb.onSuccess}>{title}</Link>
