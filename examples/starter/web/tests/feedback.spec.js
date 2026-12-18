@@ -40,6 +40,10 @@ test('visible progress ends before the explicit refresh notification expires', a
   await expect(progress).toBeHidden();
   await expect(notice).toHaveCount(1);
   await expect(notice).toContainText(fromServer);
+  await notice.getByText(fromServer).hover();
+  await expect(notice).toHaveAttribute('data-paused', 'true');
+  await page.mouse.move(0, 0);
+  await expect(notice).not.toHaveAttribute('data-paused', 'true');
   await notice.getByRole('button', { name: 'Close notification' }).focus();
   await expect(notice).toHaveAttribute('data-paused', 'true');
   await notice.getByRole('button', { name: 'Close notification' }).press('Enter');
@@ -58,6 +62,31 @@ test('visible progress ends before the explicit refresh notification expires', a
   await page.reload();
   const boot = JSON.parse(await page.locator('script[data-page]').textContent());
   expect(boot.props.feedbackMessages).toEqual(initial.props.feedbackMessages);
+});
+
+test('narrow notifications and confirmations have reachable controls with reduced motion', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 320, height: 568 });
+  await signIn(page);
+  await page.goto('/admin/ui-gallery');
+  const button = name => page.getByRole('button', { name, exact: true });
+  async function checkClose(name) {
+    const close = button(name);
+    await expect(close).toBeInViewport({ ratio: 1 });
+    const { width, height } = await close.boundingBox();
+    expect(Math.min(width, height)).toBeGreaterThanOrEqual(44);
+    await close.click();
+  }
+  await button('Show notification').click();
+  const alert = page.locator('.flint-notification');
+  await expect(alert).toBeInViewport({ ratio: 1 });
+  await expect(alert.locator('.flint-notification-time')).toBeHidden();
+  await checkClose('Close notification');
+  await expect(alert).toHaveCount(0);
+  const reset = button('Reset example');
+  await reset.click();
+  await checkClose('Close');
+  await expect(reset).toBeFocused();
 });
 
 test('uses the saved-page notification verbatim without replaying it through history', async ({ page }) => {

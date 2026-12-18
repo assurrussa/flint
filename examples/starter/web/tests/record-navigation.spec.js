@@ -40,6 +40,38 @@ test('styles dashboard actions and separates the wrapped return link', async ({ 
   }
 });
 
+test('record search distinguishes pending, empty and unavailable responses', async ({ page }) => {
+  await signIn(page);
+  await page.goto('/admin');
+  const pending = Promise.withResolvers();
+  await page.route('**/navigation/records?q=*', async route => {
+    if (new URL(route.request().url()).searchParams.get('q') === 'missing-lamp') {
+      await pending.promise;
+      return route.fulfill({ json: { items: [] } });
+    }
+    return route.fulfill({ status: 503 });
+  });
+  await page.getByRole('button', { name: 'Search administration' }).click();
+  const search = page.getByRole('dialog', { name: 'Search administration' });
+  const input = search.getByRole('combobox', { name: 'Search pages and records' });
+  const results = search.getByRole('listbox');
+  const message = search.getByRole('status');
+  try {
+    const started = page.waitForRequest('**/navigation/records?q=missing-lamp');
+    await input.fill('missing-lamp');
+    await started;
+    await expect(message).toHaveText('Searching records…');
+    await expect(results).toHaveAttribute('aria-busy', 'true');
+  } finally {
+    pending.resolve();
+  }
+  await expect(message).toHaveText('No matching pages or records.');
+  await expect(results).toHaveAttribute('aria-busy', 'false');
+  await input.fill('Demo products');
+  await expect(message).toHaveText('Record search unavailable.');
+  await expect(search.getByRole('option', { name: /Demo products/ })).toBeVisible();
+});
+
 async function workspaceSaved(page, key) {
   const saved = await page.waitForResponse(response => response.url().endsWith('/settings/workspace') &&
     response.request().method() === 'POST' && response.request().postDataJSON().key === key);
@@ -50,6 +82,8 @@ async function workspaceSaved(page, key) {
 test('pins permitted menu links and opens authorized search results and recent records', async ({ page }) => {
   await signIn(page);
   await page.goto('/admin');
+  // Reopening the most recent record intentionally skips the write we assert below.
+  await writeLayout(page, { favoriteIDs: [], recent: [] }, 'navigation');
   const nav = page.locator('#flint-sidebar nav');
   const favorite = nav.getByRole('group', { name: 'Favorites' });
   await nav.getByRole('button', { name: 'Pin Demo products', exact: true }).click();
@@ -152,7 +186,7 @@ async function openDashboard(page, value) {
   await writeLayout(page, value);
 }
 
-// Vary the host's widget declarations for a single Inertia visit. All reads
+// Vary the host's dashboard declarations for a single Inertia visit. All reads
 // and writes of the personal layout still use the starter's Workspace.
 async function visitWidgetVariant(page, configure) {
   await page.goto(dashboard + '/categories');
@@ -166,12 +200,55 @@ async function visitWidgetVariant(page, configure) {
   await expect(page.locator('.flint-widget-editor')).toBeVisible();
 }
 
-async function writeLayout(page, value) {
+test('mobile search keeps the selected result visible after scrolling, filtering and reopening', async ({ page }) => {
+  await signIn(page);
+  const longTitle = 'Shipment' + 'Q'.repeat(96);
+  await visitWidgetVariant(page, props => {
+    props.searchItems = Array.from({ length: 14 }, (_, i) => ({
+      title: i === 1 ? longTitle : 'Shipment ' + i,
+      url: dashboard + '/categories?page=' + (i + 1),
+    }));
+  });
+  await page.route('**/navigation/records*', route => route.fulfill({ json: { items: [] } }));
+  await page.setViewportSize({ width: 320, height: 568 });
+  const open = page.getByRole('button', { name: 'Search administration' });
+  const dialog = page.getByRole('dialog', { name: 'Search administration' });
+  const input = dialog.getByRole('combobox');
+  const results = dialog.getByRole('listbox');
+  const selected = results.getByRole('option', { selected: true });
+  const scrollToEnd = () => results.evaluate(list => { list.scrollTop = list.scrollHeight });
+  await open.press('Enter');
+  await expect(input).toBeFocused();
+  await expect(results).toContainText(longTitle);
+  expect(await results.evaluate(list => list.scrollWidth <= list.clientWidth)).toBe(true);
+  await scrollToEnd();
+  await expect(selected).not.toBeInViewport();
+  await input.fill('Shipment');
+  await expect(selected).toBeInViewport({ ratio: 1 });
+  await scrollToEnd();
+  await input.press('Escape');
+  await expect(open).toBeFocused();
+  await open.press('Enter');
+  await expect(input).toHaveValue('');
+  await expect(selected).toBeInViewport({ ratio: 1 });
+
+  await page.setViewportSize({ width: 844, height: 390 });
+  const shortcuts = dialog.locator('.flint-search-help summary');
+  expect((await shortcuts.boundingBox()).height).toBeGreaterThanOrEqual(44);
+  await shortcuts.click();
+  await expect(dialog.locator('.flint-search-help kbd').last()).toBeInViewport({ ratio: 1 });
+  await input.press('ArrowUp');
+  await expect(selected).toContainText('Shipment 13');
+  await expect(selected).toBeInViewport({ ratio: 1 });
+  await expect(input).toBeInViewport({ ratio: 1 });
+});
+
+async function writeLayout(page, value, key = 'dashboard') {
   const { props } = JSON.parse(await page.locator('script[data-page]').first().textContent());
-  const revision = props.workspace.entries?.dashboard?.revision ?? '0';
+  const revision = props.workspace.entries?.[key]?.revision ?? '0';
   const saved = await page.request.post(props.workspace.url, {
     headers: { 'X-CSRF-Token': await page.locator('meta[name="csrf-token"]').getAttribute('content') },
-    data: { key: 'dashboard', revision, value },
+    data: { key, revision, value },
   });
   expect(saved.status()).toBe(200);
   await page.reload();

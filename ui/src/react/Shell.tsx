@@ -88,12 +88,13 @@ export function Shell({ title, children, operationsSummary, ...props }: Props) {
           {!hasSidebar && !configured.header?.length && !props.headerLinks?.length && <span className="flint-topbar-title">{title}</span>}
           {hasSidebar && <span className="flint-topbar-brand" title={props.brand?.name}>{props.brand?.name || 'Flint'}</span>}
           <div className="flint-header-actions">
-            {(!!props.headerLinks?.length || !!header.utilities.length) && (
-              <HeaderLinks links={props.headerLinks ?? []} narrow={narrow}>
-                <SlotOutlet entries={header.utilities} props={props} />
+            {header.map(({ key, entries }) => {
+              if (key !== 'links') return <SlotOutlet key={key} entries={entries} props={{ ...props, operationsSummary }} />
+              if (!props.headerLinks?.length && !entries.length) return null
+              return <HeaderLinks key={key} links={props.headerLinks ?? []} narrow={narrow}>
+                <SlotOutlet entries={entries} props={props} />
               </HeaderLinks>
-            )}
-            <SlotOutlet entries={header.visible} props={{ ...props, operationsSummary }} />
+            })}
           </div>
         </div>
       </header>

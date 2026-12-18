@@ -125,7 +125,28 @@
   .flint-nav-group-label { min-block-size: 44px; }
 }
 .flint-search-heading { display: block; padding: .4rem .6rem .2rem; color: var(--flint-muted); font-size: .85rem; font-weight: 600; }
-.flint-search-help { padding: .45rem .9rem; border-top: 1px solid var(--flint-border); }
-.flint-search-help summary { cursor: pointer; color: var(--flint-muted); font-size: .85rem; }
-.flint-search-help div { display: flex; justify-content: space-between; margin-block: .45rem; }
+.flint-search-help { padding-inline: var(--flint-space-3); border-top: 1px solid var(--flint-border); }
+.flint-search-help summary {
+  cursor: pointer;
+  color: var(--flint-muted);
+  font-weight: 550;
+  min-block-size: 44px;
+  padding-block: var(--flint-space-3);
+  outline-offset: -2px;
+}
+.flint-search-help div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--flint-space-2);
+  margin-block-end: var(--flint-space-1);
+}
+.flint-search-help kbd {
+  background: var(--flint-surface-muted);
+  border: 1px solid var(--flint-border);
+  border-radius: 6px;
+  padding-inline: .4rem;
+  white-space: nowrap;
+  font-size: .857rem;
+}
 }
