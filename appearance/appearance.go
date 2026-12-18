@@ -56,12 +56,14 @@ func (*ConflictError) Error() string { return "project appearance has changed" }
 // Design holds common interface choices and independent light and dark surfaces.
 // Empty values retain Flint's defaults.
 type Design struct {
-	Font     string    `json:"font,omitempty"`
-	Radius   string    `json:"radius,omitempty"`
-	Density  string    `json:"density,omitempty"`
-	TextSize string    `json:"textSize,omitempty"`
-	Light    *Surfaces `json:"light,omitempty"`
-	Dark     *Surfaces `json:"dark,omitempty"`
+	// GradientSpeed opts primary action gradients into motion. Empty and static disable it.
+	GradientSpeed string    `json:"gradientSpeed,omitempty"`
+	Font          string    `json:"font,omitempty"`
+	Radius        string    `json:"radius,omitempty"`
+	Density       string    `json:"density,omitempty"`
+	TextSize      string    `json:"textSize,omitempty"`
+	Light         *Surfaces `json:"light,omitempty"`
+	Dark          *Surfaces `json:"dark,omitempty"`
 }
 
 // Surfaces uses the same solid, gradient and intensity controls as the page.

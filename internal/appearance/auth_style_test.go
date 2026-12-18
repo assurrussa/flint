@@ -4,8 +4,26 @@ import (
 	"strings"
 	"testing"
 
+	api "github.com/assurrussa/flint/appearance"
 	"github.com/assurrussa/flint/internal/appearance"
 )
+
+func TestGuestGradientMotion(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct{ fill, speed, duration string }{
+		{"gradient", "slow", "6s"}, {"gradient", "fast", "2.5s"},
+		{"solid", "fast", ""}, {"gradient", "static", ""}, {"gradient", "1ms", ""},
+	} {
+		css := string(appearance.AuthStyle(appearance.Project{
+			Fill: tc.fill, Start: "#BE123C", End: "#E11D48", Design: &api.Design{GradientSpeed: tc.speed},
+		}))
+		const key = "--flint-gradient-duration:"
+		if strings.Contains(css, key+tc.duration) != (tc.duration != "") {
+			t.Errorf("unexpected gradient duration for %s / %s: %s", tc.fill, tc.speed, css)
+		}
+	}
+}
 
 func TestGuestStyleUsesValidatedProjectColors(t *testing.T) {
 	css := string(appearance.AuthStyle(appearance.Project{

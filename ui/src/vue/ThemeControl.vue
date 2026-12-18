@@ -21,7 +21,7 @@ const label = computed(() => t('{mode}. Switch to {next} mode', {
   <div v-if="themeUrl" class="flint-header-control">
     <button class="flint-icon-button" :title="label" :aria-label="label" :disabled="state.savingMode" type="button"
             @click="currentAppearance.setMode(next, themeUrl)">
-      <Icon :name="modeIcons[state.mode]" />
+      <Icon :name="modeIcons[state.mode]" /><span class="flint-theme-label">{{ t(modes[state.mode]) }}</span>
     </button>
     <span v-if="state.modeError" class="flint-header-error" role="status">{{ t(state.modeError) }}</span>
   </div>

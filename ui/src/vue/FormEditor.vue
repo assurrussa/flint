@@ -39,6 +39,10 @@ const title = computed(() => t(props.mode === 'create' ? 'New record' : 'Edit re
 const message = computed(() => editorMessage(locale.value.language, state.value))
 const form = shallowRef<HTMLFormElement | null>(null)
 const background = formBackground(toRaw(props.resource))
+const page = !background && !props.nested
+const saveInHeading = computed(() => page && props.mode === 'edit')
+const saveDisabled = computed(() => wholeFormBlocked(state.value) || !!state.value.conflict ||
+  !editorHasChanges(props.mode, state.value) || !editorUploadsReady(state.value))
 const expanded = shallowRef(false)
 const expandLabel = computed(() => t(expanded.value ? 'Restore editor width' : 'Expand editor'))
 const strip = shallowRef<HTMLElement>()
@@ -58,6 +62,8 @@ const file = computed(() => photo.value && state.value.files[photo.value.key])
 const current = computed(() => photo.value && state.value.values[photo.value.key])
 const viewer = shallowRef<InstanceType<typeof ImagePreview>>()
 const src = shallowRef('')
+const actionAside = computed(() => saveInHeading.value && !!props.deleteUrl && !!photo.value && !src.value && !relation.value &&
+  !props.slots?.['resource.form.aside']?.length && !props.hasRelations && !state.value.conflict)
 watch([file, current], ([chosen, saved], _, cleanup) => {
   const release = watchPreview(chosen, saved, value => { src.value = value })
   if (release) cleanup(release)
@@ -98,15 +104,19 @@ function apply(event: MouseEvent) {
     <component :is="background || nested ? 'dialog' : 'div'" ref="container" :data-related="nested ? '' : undefined"
       :class="(background || nested) && 'flint-editor-dialog'" :data-surface="nested ? 'modal' : background?.surface" :data-size="layout?.size" :data-expanded="expanded || undefined"
       :data-wide="!!resource.presentation?.previewField || !!state.draft?.groups.length || undefined" :aria-labelledby="background || nested ? prefix + 'flint-editor-title' : undefined">
-      <div class="flint-edit" :data-page-size="!background && !nested ? layout?.size : undefined"
+      <div class="flint-edit" :data-page-size="page ? layout?.size : undefined"
            :data-wide="!!resource.presentation?.previewField || !!state.draft?.groups.length || (!nested && !!props.slots?.['resource.form.aside']?.length) || undefined">
-        <a v-if="!background && !nested && !hasFormReturnLink(props)" class="flint-link-back" :href="backUrl ?? resource.url" @click="editor.leave">{{ localized(locale.language, resource.title, resource.titles) }}</a>
         <header class="flint-heading">
+          <a v-if="page && !hasFormReturnLink(props)" class="flint-button flint-button-secondary flint-editor-back"
+             :href="backUrl ?? resource.url" @click="editor.leave" :title="localized(locale.language, resource.title, resource.titles)"
+             :aria-label="localized(locale.language, resource.title, resource.titles)"><Icon name="back" /></a>
           <h1 :id="prefix + 'flint-editor-title'">{{ heading || title }}<small v-if="heading"> #{{ record?.id }}</small></h1>
-          <div v-if="formLinks?.length" class="flint-actions">
+          <div v-if="formLinks?.length || (saveInHeading && submitUrl)" class="flint-actions">
             <a v-for="link in formLinks" :key="link.url" class="flint-button flint-button-secondary" :href="link.url"
                :target="link.newTab ? '_blank' : undefined" :rel="link.newTab ? 'noopener' : undefined"
                @click="link.newTab || editor.leave($event, link.url)">{{ localized(locale.language, link.title, link.titles) }}</a>
+            <button v-if="saveInHeading && submitUrl" class="flint-button" type="submit" form="flint-page-editor"
+                    data-flint-save="" :disabled="saveDisabled"><Icon name="check" />{{ t('Save') }}</button>
           </div>
           <button v-if="background?.surface === 'drawer' && layout?.size !== 'full'" type="button"
                   class="flint-icon-button flint-editor-expand" :aria-label="expandLabel" :title="expandLabel"
@@ -116,7 +126,8 @@ function apply(event: MouseEvent) {
         </header>
         <ShellSlots v-if="!nested" :entries="props.slots?.['resource.form.before']" :props="{ ...props, resource, record, mode }" />
         <div :class="!nested && props.slots?.['resource.form.aside']?.length ? 'flint-form-shell' : 'flint-form-content'">
-        <form ref="form" class="flint-panel flint-form" @submit.prevent="submitUrl && editor.submit('save', false, ($event as SubmitEvent).submitter?.hasAttribute('data-continue'))">
+        <form ref="form" :id="page ? 'flint-page-editor' : undefined" :data-editor-page="page ? mode : undefined" :data-action-aside="actionAside || undefined"
+              class="flint-panel flint-form" @submit.prevent="submitUrl && editor.submit('save', false, ($event as SubmitEvent).submitter?.hasAttribute('data-continue'))">
           <div v-if="tabs" ref="strip" role="tablist" :aria-label="t('Form sections')" class="flint-form-tabs"
                @keydown="moveTab($event, key => selected = key)">
             <button v-for="(section, i) in sections" :key="section.key" type="button" role="tab" :hidden="!shownSection(section)"
@@ -189,8 +200,8 @@ function apply(event: MouseEvent) {
             </button>
             <button v-if="nested" type="button" class="flint-button flint-button-secondary" @click="editor.dismiss()">{{ t('Cancel') }}</button>
             <a v-else :href="backUrl ?? resource.url" @click="editor.leave">{{ t('Cancel') }}</a>
-            <button v-if="submitUrl" class="flint-button" type="submit" data-flint-save="" :disabled="wholeFormBlocked(state) || !!state.conflict || !editorHasChanges(mode, state) || !editorUploadsReady(state)">
-              {{ t('Save') }}
+            <button v-if="submitUrl && !saveInHeading" class="flint-button" type="submit" data-flint-save="" :disabled="saveDisabled">
+              <Icon name="check" />{{ t('Save') }}
             </button>
             <button v-if="hasRelations && !nested && submitUrl" type="submit" class="flint-button flint-button-secondary"
               data-continue="" :disabled="wholeFormBlocked(state) || !editorUploadsReady(state)">{{ t('Save and continue editing') }}</button>

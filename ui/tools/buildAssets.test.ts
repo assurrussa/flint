@@ -20,5 +20,13 @@ for (const client of ['react', 'vue']) {
     }
     assert.deepEqual(assetHashes, { ...expected })
     assert.ok(Object.keys(assetHashes).some(name => /^assets\/IndexPage-.*\.js$/.test(name)))
+    const notices = readFileSync(join(root, 'third-party-notices.md'), 'utf8')
+    for (const family of ['inter', 'manrope', 'fira-code']) {
+      assert.ok(notices.includes('## ' + family + ' (OFL-1.1)'), family + ' license')
+      for (const subset of ['latin', 'cyrillic']) {
+        const prefix = 'assets/' + family + '-' + subset + '-'
+        assert.ok(Object.keys(assetHashes).some(name => name.startsWith(prefix) && name.endsWith('.woff2')), prefix)
+      }
+    }
   })
 }

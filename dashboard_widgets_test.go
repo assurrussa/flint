@@ -217,6 +217,7 @@ func TestDashboardUsesViewerScopeAndCreatePolicy(t *testing.T) {
 	}
 	client.WithHeader("X-Team", "A").Get("/office").AssertOK().
 		AssertProp("dashboardWidgets.0.value", "2").
+		AssertProp("dashboardWidgets.0.metricUrl", "/office/tasks").
 		AssertProp("dashboardWidgets.1.items.0.url", "/office/tasks/create").
 		AssertProp("dashboardWidgets.1.items.1.url", "/office/tasks").
 		AssertProp("dashboardWidgets.2.items.0.url", "/office/tasks/create").

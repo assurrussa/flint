@@ -370,6 +370,7 @@ type WidgetItem struct {
 	Label       string            `json:"label"`
 	Labels      map[string]string `json:"labels,omitempty"`
 	Detail      string            `json:"detail,omitempty"`
+	Details     map[string]string `json:"details,omitempty"`
 	Value       int64             `json:"value"`
 	Destination string            `json:"-"`
 	Create      bool              `json:"-"`

@@ -1,16 +1,21 @@
 package bootstrap
 
 import (
+	"fmt"
+	"strings"
 	"time"
 
 	"go.laravel.com/config"
 	"go.laravel.com/model"
+	"go.laravel.com/number"
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/crud"
 	"github.com/assurrussa/flint/dashboard"
 	"github.com/assurrussa/flint/examples/starter/models"
 	"github.com/assurrussa/flint/examples/starter/policies"
+	"github.com/assurrussa/flint/resource"
 )
 
 func demoWorkspace(env *config.Env, independent bool, surfaces demoResourceAvailability) []flint.Module {
@@ -34,8 +39,7 @@ func demoWorkspace(env *config.Env, independent bool, surfaces demoResourceAvail
 			Span(3).ForResource("demo-products").Count())
 		if independent {
 			widgets = append(widgets, dashboard.Metric("order-count", "Total orders").
-				Titles(map[string]string{"ru": "Всего заказов"}).
-				Span(3).ForResource(demoOrdersKey).Count())
+				Titles(orderRU("Всего заказов")).Span(3).ForResource(demoOrdersKey).Count())
 		}
 	}
 	if !independent {
@@ -43,20 +47,38 @@ func demoWorkspace(env *config.Env, independent bool, surfaces demoResourceAvail
 			Titles(map[string]string{"ru": "Статус категорий"}).
 			Span(3).ForResource("categories").Rows(categoryDistribution))
 	}
+	orderDashboard := independent && surfaces.editableProducts
+	if orderDashboard {
+		widgets = append(widgets, dashboard.Metric("seller-count", "Total sellers").
+			Titles(orderRU("Всего продавцов")).Span(3).ForResource("demo-sellers").Count())
+		if !surfaces.messages {
+			widgets = append(widgets, dashboard.Metric("store-count", "Total stores").
+				Titles(orderRU("Всего магазинов")).Span(3).ForResource("demo-stores").Count())
+		}
+	}
 	if surfaces.messages {
 		keys = append(keys, demoMessageKey)
 		widgets = append(widgets, dashboard.Metric("file-count", "Total files").
 			Titles(map[string]string{"ru": "Всего файлов"}).
 			Span(3).ForResource(demoAttachmentKey).Count())
 	}
-	actions := dashboard.Actions("quick-actions", "Quick actions").
-		Titles(map[string]string{"ru": "Быстрые действия"}).Span(6)
-	widgets = append(widgets, actions.Items(
+	shortcuts := []flint.WidgetItem{
 		dashboard.Create("demo-products", "Add product", dashboard.Labels(map[string]string{"ru": "Добавить товар"})),
 		dashboard.Create("demo-sellers", "Add seller", dashboard.Labels(map[string]string{"ru": "Добавить продавца"})),
 		dashboard.Create("categories", "Add category", dashboard.Labels(map[string]string{"ru": "Добавить категорию"})),
 		dashboard.Create(demoMessageKey, "New message", dashboard.Labels(map[string]string{"ru": "Новое сообщение"})),
-	))
+	}
+	if orderDashboard {
+		status := dashboard.Distribution("order-status", "Orders by status").Titles(orderRU("Заказы по статусам")).Span(6)
+		widgets = append(widgets, orderWidget(status).Rows(orderDistribution))
+		shortcuts = append(shortcuts, dashboard.Create(demoOrdersKey, "New order", dashboard.Labels(orderRU("Создать заказ"))))
+	}
+	widgets = append(widgets, dashboard.Actions("quick-actions", "Quick actions").
+		Titles(map[string]string{"ru": "Быстрые действия"}).Span(6).Items(shortcuts...))
+	if orderDashboard {
+		recent := dashboard.List("recent-orders", "Recent orders").Titles(orderRU("Последние заказы")).Span(12)
+		widgets = append(widgets, orderWidget(recent).Rows(recentOrders))
+	}
 	return []flint.Module{
 		flint.Workspace(flint.WorkspaceOptions{
 			Grids:           map[string]string{galleryGridKey: "starter.ui-gallery"},
@@ -67,6 +89,71 @@ func demoWorkspace(env *config.Env, independent bool, surfaces demoResourceAvail
 		}),
 		flint.DashboardWidgets(widgets...),
 	}
+}
+
+func orderWidget(widget dashboard.RowsSpec) dashboard.RowsSpec {
+	// Both queries cover the entire active catalog. Require
+	// a global list grant in addition to the order resource's navigation policy.
+	return widget.ForResource(demoOrdersKey).Permission(flint.ResourcePermission(demoOrdersKey, resource.List)).
+		EmptyState("No orders yet", orderRU("Заказов пока нет"))
+}
+
+func dashboardOrders(r *web.Request) *model.Builder[models.DemoOrder] {
+	return demoCatalogScope(r, model.Query[models.DemoOrder]()).Scope((models.DemoOrder{}).Active)
+}
+
+func orderDistribution(r *web.Request) ([]flint.WidgetItem, error) {
+	var rows []struct {
+		Status string
+		Total  int64
+	}
+	query := dashboardOrders(r).GroupBy(orderStatusKey).Select(orderStatusKey).SelectRaw("count(*) as total")
+	if err := query.GetInto(r, &rows); err != nil || len(rows) == 0 {
+		return nil, err
+	}
+	totals := make(map[string]int64, len(rows))
+	for _, row := range rows {
+		totals[row.Status] = row.Total
+	}
+	badges := orderStatusBadges()
+	items := make([]flint.WidgetItem, 0, len(badges))
+	const statusFilter crud.Key[string] = orderStatusKey
+	for _, status := range []string{
+		models.OrderDraft, models.OrderConfirmed, models.OrderProcessing, models.OrderCompleted, models.OrderCancelled,
+	} {
+		badge := badges[status]
+		items = append(items, flint.WidgetItem{
+			Label: badge.Label, Labels: badge.Labels, Value: totals[status],
+			Link: flint.ResourceLink(demoOrdersKey).Filters(statusFilter.Set(status)),
+		})
+	}
+	return items, nil
+}
+
+func recentOrders(r *web.Request) ([]flint.WidgetItem, error) {
+	var orders []struct {
+		ID     int64
+		Status string
+		Total  int64
+	}
+	query := dashboardOrders(r).OrderByDesc("id").Limit(4).Select("id", orderStatusKey, orderTotalKey)
+	if err := query.GetInto(r, &orders); err != nil {
+		return nil, err
+	}
+	badges := orderStatusBadges()
+	items := make([]flint.WidgetItem, 0, len(orders))
+	rubles := strings.NewReplacer(",", "\u00a0", ".", ",", " "+demoCurrency, "\u00a0₽")
+	for _, order := range orders {
+		badge := badges[order.Status]
+		total := number.Cents(order.Total, demoCurrency)
+		items = append(items, flint.WidgetItem{
+			Label:   fmt.Sprintf("#%d · %s", order.ID, badge.Label),
+			Labels:  orderRU(fmt.Sprintf("№%d · %s", order.ID, badge.Labels["ru"])),
+			Detail:  strings.ReplaceAll(total, ",", ""),
+			Details: orderRU(rubles.Replace(total)),
+		})
+	}
+	return items, nil
 }
 
 // Limit this feed to recent changes of the team's last 20 categories. Removed

@@ -1,7 +1,7 @@
 /* Project tokens are independently scoped in each preview. Personal overrides
    only affect the mounted panel, never the shared project draft. */
 @layer flint.tokens {
-:where(:root, [data-flint-preview]) {
+:where(:root, [data-flint-preview], .flint-gradient-sample) {
   --flint-sidebar-light: initial;
   --flint-sidebar-dark: initial;
   --flint-sidebar-ink-light: initial;
@@ -51,12 +51,13 @@
 
 @layer flint.components {
 [data-flint-preview].flint-preview h4 { background: var(--flint-header-fill); color: var(--flint-header-text); }
-[data-flint-preview].flint-preview {
-  --flint-control-radius: var(--flint-project-radius, 7px);
-  --flint-control-height: var(--flint-project-height, max(34px, 2.4rem));
-  font-family: var(--flint-project-font, system-ui, sans-serif);
-  font-size: calc(.82 * var(--flint-project-size, 14px));
+:is([data-flint-preview].flint-preview, .flint-gradient-sample) {
+  --flint-control-radius: var(--flint-project-radius, 8px);
+  --flint-control-height: var(--flint-project-height, max(36px, 2.4rem));
+  font-family: var(--flint-body-font);
 }
+[data-flint-preview].flint-preview { font-size: calc(.82 * var(--flint-project-size, 14px)); }
+.flint-gradient-sample { font-size: var(--flint-project-size, 14px); }
 .flint-preview .flint-preview-content { display: grid; grid-template-columns: 15% minmax(0,1fr); padding: 0; }
 .flint-preview .flint-preview-field { margin: var(--flint-project-gap, .8rem); min-inline-size: 0; }
 .flint-preview-nav { background: var(--flint-sidebar-fill); color: var(--flint-sidebar-text); padding-top: .85rem; }

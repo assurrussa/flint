@@ -336,6 +336,7 @@ function actionLabel(kind: RowAction) {
           <input autocomplete="off" type="search" name="search" v-model="searchDraft"
                  :aria-label="localized(locale.language, searchField.label, searchField.labels)"
                  :placeholder="localized(locale.language, searchField.label, searchField.labels)">
+          <Icon name="search" />
           <button class="flint-button flint-button-secondary" type="submit" :disabled="state.busy">{{ t('Search') }}</button>
           <button class="flint-list-clear" type="button" :disabled="state.busy" :data-applied="!!searchValue || undefined"
                   :aria-label="t('Clear search')" :title="t('Clear search')" @click="search('')"><Icon name="close" /></button>
@@ -603,7 +604,7 @@ function actionLabel(kind: RowAction) {
       <DetailLayout v-else-if="viewed" :key="viewed.id" :layout="resource.presentation?.viewLayout" :relations-url="viewed.relationsUrl"
                     :fields="readableDetail" :history-url="viewed.historyUrl" :refresh-record="() => actions.refresh(props, false)" v-slot="{ group }">
         <dl :data-columns="group.columns">
-          <div v-for="item in detailFields(group.fields)" :key="item.field.key"
+          <div v-for="item in detailFields(group.fields)" :key="item.field.key" :data-field-key="item.field.key"
                :data-featured="resource.presentation?.previewField === item.field.key && !!item.source || undefined">
             <dt>{{ item.label }}</dt>
             <dd>

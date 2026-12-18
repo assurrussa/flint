@@ -4,8 +4,8 @@ import registry from 'virtual:flint-slots'
 import type { ShellProps } from '../shared/contracts.ts'
 import {
   arrange, chartLine, dashboardLayout, dashboardSnapshot, defaultLayout, focusMovedWidget, focusWidgetResult,
-  handleEditorKey, maxValue, moveWidget, receiveDashboard, resizeWidget, saveDashboardLayout, selectedWidth,
-  showWidget, widgetEmptyText, widgetPosition, widgetWidths, type CustomWidgetProps, type Layout, type Widget,
+  handleEditorKey, maxValue, metricIcon, moveWidget, receiveDashboard, resizeWidget, saveDashboardLayout, selectedWidth,
+  showWidget, widgetDetail, widgetEmptyText, widgetPosition, widgetWidths, type CustomWidgetProps, type Layout, type Widget,
 } from '../shared/dashboard.ts'
 import { localized, localizedError } from '../shared/locale.ts'
 import { workspaceErrorCode } from '../shared/workspace.ts'
@@ -87,7 +87,7 @@ export function DashboardWidgets({ widgets, shell }: { widgets: Widget[], shell:
   return <>
     {shell.workspace?.url && <details className="flint-widget-editor" ref={editor} data-widths={widths} data-show-widths={showWidths}
       onKeyDown={event => handleEditorKey(event, saving.current, close)}>
-      <summary className="flint-button" aria-disabled={busy}
+      <summary className="flint-button" title={t('Arrange widgets')} aria-disabled={busy}
         onClick={event => saving.current ? event.preventDefault() : restoreOnClose()}>
         <Icon name="grid" /><span>{t('Arrange widgets')}</span>
       </summary>
@@ -128,7 +128,9 @@ export function DashboardWidgets({ widgets, shell }: { widgets: Widget[], shell:
       {arranged.filter(widget => !layout.hidden.includes(widget.key)).map(widget => (
         <section className="flint-panel flint-widget" key={widget.key} data-kind={widget.kind} aria-label={title(widget)}
           style={{ '--widget-span': selectedWidth(layout, widget.key) ?? widget.span } as CSSProperties}>
-          <h2>{title(widget)}</h2>
+          <h2>{widget.metricUrl
+            ? <Link href={widget.metricUrl}>{title(widget)}<Icon name={metricIcon(shell, widget.metricUrl)} /></Link>
+            : title(widget)}</h2>
           {widget.failed ? <p role="status">{t('Unable to load widget.')}</p>
             : widget.kind === 'custom' ? (() => {
               const Custom = widget.component ? customWidgets[widget.component] : undefined
@@ -140,16 +142,18 @@ export function DashboardWidgets({ widgets, shell }: { widgets: Widget[], shell:
             })() : <>
             {widget.value && <strong>{widget.value}</strong>}
             {widget.kind === 'chart' && !!widget.items?.length && <svg viewBox="0 0 200 50" preserveAspectRatio="none" aria-hidden="true">
-              <polyline points={chartLine(widget)} stroke="currentColor" fill="none" strokeWidth="2" vectorEffect="non-scaling-stroke" />
+              <polygon points={`1,50 ${chartLine(widget)} 199,50`} fill="currentColor" opacity=".09" />
+              <polyline points={chartLine(widget)} stroke="currentColor" fill="none" strokeWidth="2.5"
+                strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
             </svg>}
             {!!widget.items?.length ? <ul>{widget.items.map((item, i) => {
               const label = localized(language, item.label, item.labels)
               return <li key={i}>
                 {item.url ? <Link href={item.url} className={widget.kind === 'actions' ? 'flint-button flint-button-secondary' : ''}>
-                  {widget.kind === 'actions' && <Icon name="chevron" />}<span>{label}</span>
+                  <span>{label}</span>{widget.kind === 'actions' && <Icon name="chevron" />}
                 </Link> : <span>{label}</span>}
                 {widget.kind === 'distribution' && <progress aria-label={label} value={item.value} max={maxValue(widget)} />}
-                <small>{item.detail || (['chart', 'distribution', 'monitor'].includes(widget.kind) ? item.value : '')}</small>
+                <small>{widgetDetail(widget.kind, item, language)}</small>
               </li>
             })}</ul> : !widget.value && <p className="flint-widget-empty">{widgetEmptyText(widget, language)}</p>}
           </>}

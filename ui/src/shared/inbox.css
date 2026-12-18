@@ -4,22 +4,24 @@
   position: relative;
 }
 .flint-inbox > summary::-webkit-details-marker { display: none; }
+@media (forced-colors: active) {
+  .flint-inbox > summary strong, .flint-inbox-list li[data-unread="true"]::before {
+    border: 2px solid ButtonText;
+  }
+}
 .flint-inbox > summary strong {
   position: absolute;
-  inset-block-start: .05rem;
-  inset-inline-end: -.15rem;
-  min-inline-size: 1.1rem;
-  padding-inline: .23rem;
-  border-radius: 2rem;
-  font-size: .725rem;
-  line-height: 1.1rem;
-  text-align: center;
-  color: var(--flint-accent-ink);
-  background: var(--flint-accent);
+  inset-block-start: calc(50% - 10px);
+  inset-inline-end: calc(50% - 10px);
+  inline-size: 8px;
+  block-size: 8px;
+  border-radius: 50%;
+  background: var(--flint-accent-text);
+  box-shadow: 0 0 0 1.5px var(--flint-surface);
 }
 .flint-inbox-popover {
   position: absolute;
-  inset-block-start: calc(100% + .3rem);
+  inset-block-start: calc(100% + 8px);
   inset-inline-end: var(--flint-page-gutter);
   inline-size: min(27rem, calc(100% - 2 * var(--flint-page-gutter)));
   max-block-size: calc(100dvh - var(--flint-header-height) - 1rem);
@@ -28,7 +30,7 @@
   background: var(--flint-surface);
   color: var(--flint-ink);
   border: 1px solid var(--flint-border);
-  border-radius: .75rem;
+  border-radius: var(--flint-panel-radius);
   box-shadow: var(--flint-dialog-shadow);
 }
 .flint-inbox-title { flex-wrap: wrap; }
@@ -40,15 +42,32 @@
   gap: .5rem;
   padding: .75rem var(--flint-panel-padding);
 }
-.flint-inbox-heading { padding-block-end: .45rem; }
-.flint-inbox-heading a { font-size: .9rem; }
+.flint-inbox-heading strong {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font: 650 1.15rem/1.4 var(--flint-heading-font);
+}
+.flint-inbox-heading strong > span {
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--flint-accent-text) 12%, var(--flint-surface));
+  color: var(--flint-accent-text);
+  font: 500 .875rem/1.4 var(--flint-mono-font);
+  padding: 2px 8px;
+}
+.flint-inbox-heading a { font-size: .9rem; font-weight: 550; text-decoration: none; }
+.flint-inbox-heading a:hover { text-decoration: underline; }
 .flint-inbox-popover .flint-inbox-tools { padding-block: 0 .45rem; }
 .flint-inbox-paging { border-top: 1px solid var(--flint-border); }
 .flint-inbox-tools:empty { display: none; }
 .flint-inbox-filters {
   display: inline-flex;
-  border-radius: .55rem;
-  padding: .2rem;
+  gap: 2px;
+  max-inline-size: 100%;
+  flex-wrap: wrap;
+  border: 1px solid var(--flint-border);
+  border-radius: var(--flint-control-radius);
+  padding: 3px;
   background: var(--flint-surface-muted);
 }
 .flint-inbox-action, .flint-inbox-filters button {
@@ -58,16 +77,17 @@
   padding: .4rem .65rem;
   background: transparent;
   border: 0;
-  border-radius: .4rem;
+  border-radius: max(2px, calc(var(--flint-control-radius) - 2px));
   font: inherit;
-  font-weight: 600;
-  font-size: .875rem;
-  color: var(--flint-ink);
+  font-weight: 550;
+  font-size: .925rem;
+  color: var(--flint-muted);
   cursor: pointer;
 }
 .flint-inbox-filters button[aria-pressed="true"] {
   background: var(--flint-surface);
-  box-shadow: 0 1px 3px rgb(0 0 0 / 16%);
+  color: var(--flint-ink);
+  box-shadow: 0 1px 3px rgb(24 24 27 / 12%);
 }
 .flint-inbox-action {
   color: var(--flint-link);
@@ -75,36 +95,67 @@
   margin-inline: -.35rem;
 }
 .flint-inbox-action svg { inline-size: 1rem; block-size: 1rem; }
-.flint-inbox-action:hover, .flint-inbox-filters button:hover { background: var(--flint-hover); }
+.flint-inbox-action:enabled:hover, .flint-inbox-filters button[aria-pressed="false"]:enabled:hover {
+  background: var(--flint-hover);
+}
 .flint-inbox-feed button:disabled { opacity: .65; cursor: wait; }
 .flint-inbox-message { margin: 0; padding: var(--flint-panel-padding); overflow-wrap: anywhere; }
-.flint-inbox-message[role="alert"] { color: var(--flint-danger); }
-.flint-inbox-message[role="status"] { color: var(--flint-muted); }
+.flint-inbox-message[role="alert"] { color: var(--flint-danger); background: var(--flint-danger-surface); }
+.flint-inbox-message[role="status"] {
+  display: grid;
+  justify-items: center;
+  gap: var(--flint-space-3);
+  padding-block: var(--flint-space-8);
+  text-align: center;
+  color: var(--flint-muted);
+  border-top: 1px solid var(--flint-border);
+}
+.flint-inbox-message svg {
+  inline-size: 40px;
+  block-size: 40px;
+  padding: 10px;
+  background: var(--flint-surface-muted);
+  border-radius: 50%;
+}
 .flint-inbox-list { list-style: none; margin: 0; padding: 0; }
 .flint-inbox-list li {
-  display: flex;
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: 8px minmax(0, 1fr) auto;
   align-items: center;
-  gap: 1rem;
+  gap: 4px 12px;
   padding: var(--flint-panel-padding);
   border-block-start: 1px solid var(--flint-border);
 }
 .flint-inbox-list li[data-unread="true"] {
-  background: color-mix(in srgb, var(--flint-accent) 5%, transparent);
-  box-shadow: inset .2rem 0 var(--flint-accent);
+  background: color-mix(in srgb, var(--flint-accent-text) 5%, transparent);
 }
-.flint-inbox-list li:last-child { border-end-end-radius: .7rem; border-end-start-radius: .7rem; }
-.flint-inbox-content { min-width: 0; overflow-wrap: anywhere; }
-.flint-inbox-content h2 { margin: 0; font-size: 1rem; font-weight: 550; }
-.flint-inbox-list li[data-unread="true"] h2 { font-weight: 750; }
-.flint-inbox-content p { margin: .25rem 0; white-space: pre-line; }
-.flint-inbox-content time { color: var(--flint-muted); font-size: .825rem; }
-.flint-inbox-list .flint-inbox-action { flex: none; }
-.flint-inbox-popover .flint-inbox-list li { flex-direction: column; align-items: flex-start; gap: .25rem; }
+.flint-inbox-list li[data-unread="true"]::before {
+  content: '';
+  block-size: 8px;
+  border-radius: 50%;
+  background: var(--flint-accent-text);
+  align-self: start;
+  margin-block-start: .45rem;
+}
+.flint-inbox-list li:last-child {
+  border-end-end-radius: var(--flint-panel-radius);
+  border-end-start-radius: var(--flint-panel-radius);
+}
+.flint-inbox-content { grid-column: 2; min-width: 0; overflow-wrap: anywhere; }
+.flint-inbox-content h2 { margin: 0; font-size: 1.05rem; font-weight: 550; }
+.flint-inbox-list li[data-unread="true"] h2 { font-weight: 700; }
+.flint-inbox-content h2 a { text-decoration: none; }
+.flint-inbox-content h2 a:hover { text-decoration: underline; }
+.flint-inbox-content p { margin: 4px 0; white-space: pre-line; }
+.flint-inbox-content time { color: var(--flint-muted); font: 500 .857rem/1.4 var(--flint-mono-font); }
+.flint-inbox-list .flint-inbox-action { justify-self: start; }
+.flint-inbox-popover .flint-inbox-list li { grid-template-columns: 8px minmax(0, 1fr); }
+.flint-inbox-popover .flint-inbox-list .flint-inbox-action { grid-column: 2; }
 .flint-inbox-popover .flint-inbox-content p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
 
 @container flint-main (max-width: 38rem) {
-  .flint-inbox-history .flint-inbox-list li { flex-direction: column; align-items: flex-start; gap: .25rem; }
+  .flint-inbox-history .flint-inbox-list li { grid-template-columns: 8px minmax(0, 1fr); }
+  .flint-inbox-history .flint-inbox-list .flint-inbox-action { grid-column: 2; }
 }
 @container flint-header (max-width: 32rem) {
   .flint-header-actions:has(.flint-inbox) .flint-account-identity { display: none; }

@@ -1,11 +1,11 @@
 /* Same geometry for a resource action, account form and server-rendered login. */
 @layer flint.tokens {
 :root {
-  --flint-control-height: var(--flint-personal-height, var(--flint-project-height, max(34px, 2.4rem)));
-  --flint-control-radius: var(--flint-project-radius, 7px);
-  --flint-control-font: 1rem;
+  --flint-control-height: var(--flint-personal-height, var(--flint-project-height, max(36px, 2.4rem)));
+  --flint-control-radius: var(--flint-project-radius, 8px);
+  --flint-control-font: .9375rem;
   --flint-field-font: var(--flint-control-font);
-  --flint-form-gap: var(--flint-personal-gap, var(--flint-project-gap, .7rem));
+  --flint-form-gap: var(--flint-personal-gap, var(--flint-project-gap, 1rem));
 }
 @media (pointer: coarse) {
   :root {
@@ -35,19 +35,19 @@
   font: inherit;
   font-size: var(--flint-control-font);
   font-weight: 600;
-  gap: .4rem;
+  gap: .45rem;
   justify-content: center;
   line-height: 1.3;
   max-inline-size: 100%;
   min-height: var(--flint-control-height);
   overflow-wrap: anywhere;
-  padding: .3rem .8rem;
+  padding: .35rem .9rem;
   text-align: center;
   text-decoration: none;
 }
 .flint-button svg { flex: none; inline-size: 1.2rem; block-size: 1.2rem; }
 :is(.flint-button-secondary, .auth-button--secondary, :where(.auth-card, .flint-security-content) .security-action--secondary) {
-  background: var(--flint-surface-muted);
+  background: var(--flint-surface);
   border-color: var(--flint-border);
   color: var(--flint-ink);
 }
@@ -79,6 +79,10 @@
   padding: .35rem .65rem;
 }
 .flint-input, .flint-select { width: 100%; }
+:where(.flint-main, .auth-card, .flint-editor-dialog) :is(input, select, textarea):focus-visible {
+  outline-color: var(--flint-focus);
+  outline-offset: 1px;
+}
 .flint-checkbox {
   display: inline-flex;
   align-items: center;
@@ -151,14 +155,25 @@
 :is(.flint-button, .auth-button, :where(.auth-card, .flint-security-content) .security-action):not(:disabled):active {
   box-shadow: inset 0 1px 2px rgb(0 0 0 / 16%);
 }
-@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+@keyframes flint-gradient-shift {
+  from { background-position: 0% 25%; }
+  to { background-position: 100% 75%; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :where(.flint-button, .auth-button, .flint-icon-button, .flint-input, .flint-select, .flint-field input, .flint-field textarea, .flint-field select) {
+    transition: background-color 120ms ease, border-color 120ms ease, box-shadow 120ms ease;
+  }
   :is(.flint-button, .auth-button, :where(.auth-card, .flint-security-content) .security-action):not(
     .flint-button-secondary, .flint-button-danger, .flint-confirm-danger, .security-action--secondary, .auth-button--secondary, .auth-button--sso, :disabled
   ) {
     background-position: 25% 40%;
     background-size: 145% 145%;
-    transition: background-position 220ms ease;
+    /* An unset duration leaves the animation inactive, including inherited and static fills. */
+    animation: flint-gradient-shift var(--flint-gradient-duration) ease-in-out infinite alternate;
+    transition: background-position 220ms ease, border-color 120ms ease, box-shadow 120ms ease;
   }
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
   :is(.flint-button, .auth-button, :where(.auth-card, .flint-security-content) .security-action):not(
     .flint-button-secondary, .flint-button-danger, .flint-confirm-danger, .security-action--secondary, .auth-button--secondary, .auth-button--sso, :disabled
   ):is(:hover, :focus-visible) { background-position: 75% 60%; }

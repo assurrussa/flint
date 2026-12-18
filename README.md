@@ -309,9 +309,11 @@ Choose the [presentation of each resource](docs/datagrid.md#resource-presentatio
 
 ## Appearance
 
-The default Flint palette uses a solid blue primary button in light mode and a pale blue button with dark text in dark mode. A new account follows the device. The header switches between System, Light, and Dark. Flint saves that preference to the panel account so it follows the administrator across browsers.
+The default Flint palette pairs crimson actions with neutral surfaces in light mode and rose actions with graphite surfaces in dark mode. Inter, Manrope and Fira Code ship with both clients, including Cyrillic. A new account follows the device. Switch between System, Light and Dark in the header. Flint saves the choice to the panel account across browsers.
 
 See the [project appearance screen](docs/starter-appearance-vue.png) in the Vue starter.
+
+The [gradient controls](docs/starter-gradient-react.png) offer four editable presets. Choose **Smooth**, **Fast** or **Static** and check the sample button before applying changes. The panel and guest screens respect the device's reduced motion setting. Existing gradients without a speed stay static.
 
 At `/admin/settings/appearance`, the panel shows the project palette and primary button fill. Pass the edit policy to `flint.ProjectAppearance`. Editors can preview Flint, Ocean, Graphite, Emerald, Violet, or Mono in both modes side by side and choose the palette fill, a solid color, or a two-color gradient. The preview stays local until they apply it. A revision guards concurrent project edits.
 

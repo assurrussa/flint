@@ -2,11 +2,11 @@
 .flint-filter-strip {
   display: flex;
   flex-wrap: wrap;
-  gap: .4rem;
-  padding: .5rem .75rem;
+  gap: .55rem;
+  padding: .7rem var(--flint-panel-padding);
   border-block-end: 1px solid var(--flint-border);
 }
-.flint-active-filters { display: flex; flex-wrap: wrap; gap: .4rem; min-width: 0; }
+.flint-active-filters { display: flex; flex-wrap: wrap; gap: .55rem; min-width: 0; }
 /* Let the reset action use the space left beside the final chip. */
 .flint-filter-strip:has(.flint-filter-reset) .flint-active-filters { display: contents; }
 .flint-filter-reset {
@@ -14,34 +14,44 @@
   border: 0;
   padding-inline: .35rem;
   min-block-size: 2rem;
-  color: var(--flint-link);
+  color: var(--flint-accent-text);
   background: none;
   font: inherit;
-  font-size: .875rem;
+  font-size: .857rem;
+  font-weight: 500;
+  border-radius: var(--flint-control-radius);
   cursor: pointer;
 }
 .flint-filter-reset:hover { text-decoration: underline; }
 .flint-active-filters button {
   display: inline-flex;
   align-items: center;
-  gap: .5rem;
+  gap: .4rem;
   max-inline-size: 100%;
   min-block-size: 2rem;
-  padding: .25rem .6rem .25rem .75rem;
+  padding: .25rem .55rem .25rem .75rem;
   border: 1px solid var(--flint-border);
-  border-radius: 1rem;
-  background: var(--flint-hover);
+  border-radius: 2rem;
+  background: var(--flint-surface-muted);
   color: var(--flint-ink);
   cursor: pointer;
-  font-size: .875rem;
+  font-size: .857rem;
+  font-variant-numeric: tabular-nums;
   text-align: start;
   overflow-wrap: anywhere;
 }
-.flint-active-filters button:hover { border-color: var(--flint-accent); }
+.flint-active-filters button:hover:not([aria-disabled="true"]) {
+  border-color: var(--flint-accent);
+  background: var(--flint-hover);
+  color: var(--flint-accent-text);
+}
 .flint-active-filters button[aria-disabled="true"] { cursor: default; opacity: .6; }
 .flint-active-filters strong { font-weight: 600; white-space: pre-wrap; }
 .flint-active-filters svg { flex: none; inline-size: 1rem; block-size: 1rem; }
-@media (pointer: coarse) {
+@container flint-main (max-width: 36rem) {
+  .flint-filter-strip { padding-inline: .85rem; gap: .35rem; }
+}
+@media (pointer: coarse), (max-width: 30rem) {
   .flint-active-filters button, .flint-filter-reset { min-block-size: 44px; }
 }
 }

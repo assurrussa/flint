@@ -83,7 +83,7 @@ const defaults: Appearance = {
 }
 
 const defaultStops: Record<Palette, [string, string]> = {
-  flint: ['#1D56B5', '#143E85'],
+  flint: ['#BE123C', '#E11D48'],
   ocean: ['#38BDF8', '#1E3A8A'],
   graphite: ['#475569', '#273445'],
   emerald: ['#137358', '#0B4939'],
@@ -117,7 +117,7 @@ export function selectBackground(project: ProjectAppearance, mode: PreviewMode, 
   return {
     fill,
     start: current?.start || start,
-    end: fill === 'gradient' ? current?.end || (mode === 'light' ? '#F3F6FA' : '#141820') : '',
+    end: fill === 'gradient' ? current?.end || (mode === 'light' ? '#FAFAFA' : '#111113') : '',
     intensity: current && current.fill !== 'palette' ? backgroundIntensity(current, mode) : defaultIntensity,
   }
 }
@@ -247,7 +247,9 @@ export function primaryFillStyle(project: ProjectAppearance): Record<string, str
 
   if (!validHexColor(end)) return {}
 
+  const speed = project.design?.gradientSpeed
   return {
+    ...(speed === 'slow' || speed === 'fast' ? { '--flint-gradient-duration': speed === 'slow' ? '6s' : '2.5s' } : {}),
     '--flint-custom-fill': gradientWithWhiteText(`linear-gradient(135deg in srgb, ${start}, ${end})`, [channels(start), channels(end)]),
     '--flint-custom-foreground': '#fff',
   }
@@ -419,6 +421,7 @@ function modeChanged(mode: PreviewMode, draft?: ModeAppearance, saved?: ModeAppe
 
 function designChanged(draft?: Design, saved?: Design) {
   return draft?.font !== saved?.font || draft?.radius !== saved?.radius
+    || (draft?.gradientSpeed ?? 'static') !== (saved?.gradientSpeed ?? 'static')
     || draft?.density !== saved?.density || draft?.textSize !== saved?.textSize
     || appearanceModes.some(mode =>
       backgroundChanged(mode, draft?.[mode]?.sidebar, saved?.[mode]?.sidebar)

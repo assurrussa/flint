@@ -1,14 +1,18 @@
 package main_test
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	laravel "go.laravel.com"
 	"go.laravel.com/config"
@@ -17,9 +21,12 @@ import (
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/model"
 
+	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/examples/starter/bootstrap"
 	"github.com/assurrussa/flint/examples/starter/database/migrations"
 	"github.com/assurrussa/flint/examples/starter/models"
+	"github.com/assurrussa/flint/internal/adminauth"
+	panelmodel "github.com/assurrussa/flint/internal/panel"
 )
 
 func TestStarterDemoCatalogDatabases(t *testing.T) {
@@ -145,30 +152,198 @@ func checkStarterDemoCatalog(t *testing.T, dsn string) {
 	checkSellerSlugs(t, setup, browser, h)
 }
 
-func checkProductMetric(t *testing.T, browser starterBrowser, want string) {
+type catalogWidget struct {
+	Key   string `json:"key"`
+	Value string `json:"value"`
+	Span  int    `json:"span"`
+	Items []struct {
+		URL     string            `json:"url"`
+		Value   int64             `json:"value"`
+		Label   string            `json:"label"`
+		Detail  string            `json:"detail"`
+		Details map[string]string `json:"details"`
+	} `json:"items"`
+}
+
+func catalogWidgets(t *testing.T, browser starterBrowser) []catalogWidget {
 	t.Helper()
 	var page struct {
 		Props struct {
-			Widgets []struct {
-				Key   string `json:"key"`
-				Value string `json:"value"`
-				Items []struct {
-					URL string `json:"url"`
-				} `json:"items"`
-			} `json:"dashboardWidgets"`
+			Widgets []catalogWidget `json:"dashboardWidgets"`
 		} `json:"props"`
 	}
 	readCatalogPage(t, browser.get("/admin"), &page)
-	widgets := page.Props.Widgets
-	if len(widgets) != 4 || widgets[0].Key != "product-count" || widgets[0].Value != want ||
+	return page.Props.Widgets
+}
+
+func checkProductMetric(t *testing.T, browser starterBrowser, want string) {
+	t.Helper()
+	widgets := catalogWidgets(t, browser)
+	if len(widgets) != 7 || widgets[0].Key != "product-count" || widgets[0].Value != want ||
 		widgets[1].Key != "order-count" || widgets[1].Value != "1" ||
-		widgets[2].Key != "file-count" || widgets[2].Value != "0" || widgets[3].Key != "quick-actions" {
+		widgets[2].Key != "seller-count" || widgets[2].Value != "2" ||
+		widgets[3].Key != "file-count" || widgets[3].Value != "0" ||
+		widgets[4].Key != "order-status" || widgets[5].Key != "quick-actions" || widgets[6].Key != "recent-orders" {
 		t.Fatalf("expected %s active products and quick actions, got %+v", want, widgets)
 	}
-	actions := widgets[3].Items
-	if len(actions) != 3 || actions[0].URL != "/admin/demo-products/create" ||
-		actions[1].URL != "/admin/demo-sellers/create" || actions[2].URL != "/admin/demo-messages/create" {
+	for i, span := range []int{3, 3, 3, 3, 6, 6, 12} {
+		if widgets[i].Span != span {
+			t.Fatalf("unexpected default span for %s: %d", widgets[i].Key, widgets[i].Span)
+		}
+	}
+	statuses := widgets[4].Items
+	if len(statuses) != 5 || statuses[0].URL != demoOrdersPath+"?filter.status=draft" || statuses[0].Value != 1 {
+		t.Fatalf("expected one draft order: %+v", statuses)
+	}
+	actions := widgets[5].Items
+	if len(actions) != 4 || actions[0].URL != "/admin/demo-products/create" ||
+		actions[1].URL != "/admin/demo-sellers/create" || actions[2].URL != "/admin/demo-messages/create" ||
+		actions[3].URL != demoOrdersPath+"/create" {
 		t.Fatalf("unexpected independent owner shortcuts: %+v", actions)
+	}
+	recent := widgets[6].Items
+	if len(recent) != 1 || recent[0].Detail != "3600.00 RUB" || recent[0].Details["ru"] != "3\u00a0600,00\u00a0₽" {
+		t.Fatalf("expected the seeded order total: %+v", recent)
+	}
+}
+
+func TestIndependentDashboard(t *testing.T) {
+	for _, mode := range []string{"read-only", "catalog disabled", "messages disabled", "no grants"} {
+		t.Run(mode, func(t *testing.T) {
+			settings := map[string]string{
+				"APP_ENV": "testing", "APP_KEY": crypt.GenerateKey(crypt.AES256CBC), "APP_URL": "http://127.0.0.1",
+				"APP_BASE_PATH": t.TempDir(), "BCRYPT_ROUNDS": "4", "SESSION_DRIVER": "cookie",
+				"DATABASE_URL": "sqlite:" + filepath.Join(t.TempDir(), "dashboard.sqlite"), "FLINT_INDEPENDENT_AUTH": "true",
+			}
+			switch mode {
+			case "read-only":
+				settings["FLINT_ACCESS"] = "false"
+			case "catalog disabled":
+				settings["FLINT_DEMO_CATALOG"] = "false"
+			case "messages disabled":
+				settings["FLINT_DEMO_MESSAGES"] = "false"
+			}
+			options, panel := bootstrap.Build(config.NewEnv(settings), bootstrap.DemoVideo{})
+			app := laraveltest.New(t, options)
+			app.Command("migrate --force").AssertSuccessful()
+			if mode != "catalog disabled" {
+				app.Command("db:seed demo-catalog").AssertSuccessful()
+			}
+			create := func(email string) {
+				t.Helper()
+				app.Command("flint:admin:create "+email,
+					laraveltest.Answer("Administrator password", independentSecret),
+					laraveltest.Answer("Repeat the administrator password", independentSecret)).AssertSuccessful()
+			}
+			email := independentEmail
+			create(email)
+			if mode == "no grants" {
+				email = "no-catalog-access@example.test"
+				create(email)
+				addDashboardMember(t, app, panel, email)
+			}
+			var browser starterBrowser
+			if mode == "read-only" {
+				browser = openStarterBrowser(t, options)
+			} else {
+				browser = openStarterBrowser(t, options, panel)
+			}
+			login := browser.get(adminLoginPath)
+			browser.postForm(adminLoginPath, url.Values{
+				"email": {email}, "password": {independentSecret}, "_token": {formToken(t, login.body)},
+			}).wantRedirect(t, "/admin")
+			switch mode {
+			case "messages disabled":
+				checkOrderWidgets(t, app, browser)
+			case "catalog disabled":
+				widgets := catalogWidgets(t, browser)
+				if len(widgets) != 2 || widgets[0].Key != "file-count" || widgets[1].Key != "quick-actions" ||
+					len(widgets[1].Items) != 1 || widgets[1].Items[0].URL != "/admin/demo-messages/create" {
+					t.Fatalf("unexpected widgets with catalog off: %+v", widgets)
+				}
+			case "no grants":
+				browser.get(demoOrdersPath).wantStatus(t, http.StatusForbidden)
+				fallthrough
+			case "read-only":
+				if widgets := catalogWidgets(t, browser); len(widgets) != 0 {
+					t.Fatalf("ungranted widgets: %+v", widgets)
+				}
+			}
+		})
+	}
+}
+
+func addDashboardMember(t *testing.T, app *laraveltest.Client, panel *flint.Panel, email string) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(app.Context(), 3*time.Second)
+	defer cancel()
+	if err := panel.StartAccess(ctx); err != nil {
+		t.Fatal(err)
+	}
+	defer panel.StopAccess()
+	if err := panel.WaitAccessReady(ctx); err != nil {
+		t.Fatal(err)
+	}
+	principal := func(address string) flint.Principal {
+		t.Helper()
+		account, err := adminauth.FindEmail(ctx, address)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return flint.Principal{Namespace: panelmodel.AdminNamespace, Subject: strconv.FormatInt(account.ID, 10)}
+	}
+	_, err := panel.ChangeAccess(flint.WithPrincipal(ctx, principal(independentEmail)), flint.AccessChange{
+		Operation: flint.AccessAddMember, Principal: principal(email), ExpectedGeneration: panel.AccessStatus().Generation,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func checkOrderWidgets(t *testing.T, app *laraveltest.Client, browser starterBrowser) {
+	t.Helper()
+	seed, err := model.Query[models.DemoOrder]().First(app.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	statuses := []string{
+		models.OrderDraft, models.OrderConfirmed, models.OrderProcessing, models.OrderCompleted, models.OrderCancelled,
+	}
+	ids := make([]int64, len(statuses))
+	ids[0] = seed.ID
+	for i, status := range statuses[1:] {
+		// The last kopeck would be lost if the widget rounded through float64.
+		order := models.DemoOrder{
+			Status: status, SellerID: seed.SellerID, Fulfillment: "pickup", Revision: 1, Total: 9_007_199_254_740_993,
+		}
+		if err := model.Create(app.Context(), &order); err != nil {
+			t.Fatal(err)
+		}
+		ids[i+1] = order.ID
+	}
+	now := time.Now()
+	trashed := models.DemoOrder{SellerID: seed.SellerID, Fulfillment: "pickup", Revision: 1, DeletedAt: &now}
+	if err := model.Create(app.Context(), &trashed); err != nil {
+		t.Fatal(err)
+	}
+	widgets := catalogWidgets(t, browser)
+	if len(widgets) != 7 || widgets[1].Key != "order-count" || widgets[1].Value != "5" ||
+		widgets[3].Key != "store-count" || widgets[3].Value != "2" || widgets[4].Key != "order-status" ||
+		len(widgets[4].Items) != 5 || widgets[6].Key != "recent-orders" || len(widgets[6].Items) != 4 {
+		t.Fatalf("unexpected dashboard without messages: %+v", widgets)
+	}
+	for i, status := range widgets[4].Items {
+		rows := catalogResult(t, browser.get(status.URL))
+		if status.Value != 1 || len(rows) != 1 || rows[0].ID != strconv.FormatInt(ids[i], 10) ||
+			rows[0].Values["status"] != statuses[i] {
+			t.Fatalf("expected %s order #%d at %s, got %+v", statuses[i], ids[i], status.URL, rows)
+		}
+	}
+	for i, recent := range widgets[6].Items {
+		if !strings.HasPrefix(recent.Label, fmt.Sprintf("#%d · ", ids[len(ids)-1-i])) ||
+			recent.Detail != "90071992547409.93 RUB" || recent.Details["ru"] != "90\u00a0071\u00a0992\u00a0547\u00a0409,93\u00a0₽" {
+			t.Fatalf("unexpected recent order: %+v", recent)
+		}
 	}
 }
 
@@ -193,6 +368,7 @@ func checkDemoCatalogSearch(t *testing.T, browser starterBrowser) {
 }
 
 type catalogSearchRow struct {
+	ID     string         `json:"id"`
 	Values map[string]any `json:"values"`
 }
 

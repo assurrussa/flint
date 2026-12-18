@@ -41,13 +41,16 @@ watch(details, (element, _, cleanup) => {
       </span>
       <span class="flint-account-identity">
         <strong>{{ profile.name || profile.email }}</strong>
-        <span v-if="profile.name && profile.name !== profile.email">{{ profile.email }}</span>
         <small v-if="profile.role">{{ profile.role }}</small>
       </span>
       <Icon name="down" />
     </summary>
     <div class="flint-header-menu flint-account-menu">
-      <strong class="flint-account-menu-name">{{ profile.name || profile.email }}</strong>
+      <div class="flint-account-menu-name">
+        <strong>{{ profile.name || profile.email }}</strong>
+        <span v-if="profile.name && profile.name !== profile.email">{{ profile.email }}</span>
+        <small v-if="profile.role">{{ profile.role }}</small>
+      </div>
       <Link :href="profile.profileUrl" @click="closeDisclosure(details)"><Icon name="profile" />{{ t('Profile') }}</Link>
       <Link v-if="profile.settingsUrl" :href="profile.settingsUrl" @click="closeDisclosure(details)">
         <Icon name="settings" />{{ t('Settings') }}

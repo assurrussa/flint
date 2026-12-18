@@ -126,6 +126,14 @@ background, a solid color or a gradient with adjustable intensity.
 Settings for light and dark mode are independent. Project design shares
 the existing appearance storage.
 
+Use **Button gradient animation** to preview a preset or adjust the two
+colors. **Static** keeps the gradient without motion. **Smooth** and
+**Fast** animate primary buttons unless the device requests reduced
+motion. Applications that supply a design in Go can set
+`appearance.Design.GradientSpeed` to `"static"`, `"slow"` or `"fast"`.
+Use named fields in design literals. An empty speed keeps existing
+gradients static. The setting needs no database migration.
+
 In **Settings → Interface → My display**, choose a personal text size and
 density or return to project defaults. An explicit table density takes
 precedence inside that table. The starter's **Component gallery** at

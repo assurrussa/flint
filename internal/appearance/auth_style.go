@@ -26,6 +26,14 @@ func AuthStyle(project Project) template.CSS {
 	if fill, foreground := authFill(project.Fill, project.Start, project.End); fill != "" {
 		appendCSS(&rules, "--flint-custom-fill", fill)
 		appendCSS(&rules, "--flint-custom-foreground", foreground)
+		if project.Fill == gradientFill && project.Design != nil {
+			switch project.Design.GradientSpeed {
+			case "slow":
+				appendCSS(&rules, "--flint-gradient-duration", "6s")
+			case "fast":
+				appendCSS(&rules, "--flint-gradient-duration", "2.5s")
+			}
+		}
 		firstStop = project.Start
 	}
 	for _, entry := range []struct {

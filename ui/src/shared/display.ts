@@ -18,6 +18,7 @@ export const surfaces = { sidebar: 'Sidebar background', header: 'Header backgro
 export type Surface = keyof typeof surfaces
 export type Display = { [K in keyof typeof displayChoices]?: keyof (typeof displayChoices)[K] }
 export type Design = { [K in keyof typeof designChoices]?: keyof (typeof designChoices)[K] }
+  & { gradientSpeed?: 'slow' | 'fast' | 'static' }
   & Partial<Record<PreviewMode, Partial<Record<Surface, Background>>>>
 
 export const presets: { name: string, settings: Partial<ProjectAppearance> }[] = [
