@@ -476,6 +476,10 @@ The default namespace comes from `APP_URL` and `APP_ENV`. Use the same `Namespac
 
 ## Build and check Flint
 
+Compare public packages and client types with `make check-api FLINT_API_BASE=bd55f25`.
+Run `make test-api-consumers` for the earlier Catalog and standalone grids.
+See [API compatibility](docs/api-compatibility.md) for baselines and migration rules.
+
 Use `make coverage-root` for a SQLite statement profile of the public Go package.
 It ignores external test fixtures. `make coverage-all` runs all five Go modules
 with the same instrumentation, including callers in the Starter and adapters.

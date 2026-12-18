@@ -52,6 +52,7 @@ help:
 	  'Local gate: check (Go, formatting, lint, UI, browser modes, notifications and clean consumer)' \
 	  'Root package coverage: coverage-root (SQLite), coverage-all (all modules, SQL fixtures and Redis)' \
 	  'Session renewal: test-sso (local TLS issuer, React and Vue)' \
+	  'Compare public Go and SDK contracts: FLINT_API_BASE=<commit> check-api (test-api-consumers for browsers)' \
 	  'Upgrade an installed consumer: FLINT_TEST_UPGRADE_FROM=<commit> test-upgrade' \
 	  'Opt-in local measurements: profile (server, imports, React and Vue)' \
 	  'Browser and consumer targets: test-browser, test-browser-accounts, test-browser-directory, test-browser-relations, test-browser-orders, test-browser-actions, test-browser-batch-edit-matrix, test-browser-imports, test-browser-operations, test-browser-mcp, test-browser-monitoring, test-browser-messages, test-notifications, test-datagrid, test-backoffice, test-consumer' \
@@ -237,6 +238,16 @@ test-browser-messages:
 .PHONY: profile
 profile:
 	GO="$(GO)" NPM="$(NPM)" python3 -B scripts/profile_flint.py
+
+.PHONY: check-api test-api-grid test-api-consumers
+check-api:
+	GO="$(GO)" node ui/tools/check-api.mjs
+
+test-api-grid:
+	node ui/tools/check-api.mjs --grid
+
+test-api-consumers:
+	node ui/tools/check-api.mjs --consumers
 
 .PHONY: test-upgrade
 test-upgrade:
