@@ -98,11 +98,23 @@ after #177 and cover only their own host configurations.
 
 ### Added
 
+- [Release checks](docs/releasing.md) verify clean installs and collect
+  per-command evidence for core and the three [optional adapters](docs/integrations-release.md).
+  The [recovery rehearsal](docs/consumer-upgrade.md#rehearse-an-upgrade-and-recovery)
+  carries live React and Vue sessions and pending work across upgrades and
+  restores isolated backups on SQLite, PostgreSQL and MySQL.
 - Pages and widgets support `--client both`.
   [Resource generators](docs/resource-modules.md) support an existing
   model's `--revision-column` and a module with `--kind=resources`.
 - The [installation guide](docs/installation.md) covers independent
   authentication, a host login and the initial Access grant.
+
+### Changed
+
+- Gallery, RichText and ordinary resumable fields now use the same
+  [settings selection](docs/upload-boundary.md) for registration and
+  admission. Record and attachment authorization still run on each request.
+  No client rebuild or data migration is needed for this refactor.
 
 ### Fixed
 
