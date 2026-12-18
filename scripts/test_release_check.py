@@ -44,10 +44,15 @@ class ReleaseTest(unittest.TestCase):
 
     def test_frozen_tree(self):
         identity = dict(commit='a', tree='tree', dirty=False)
+        self.report['rehearsalVersions'] = gate.next_candidate([])
         with patch.object(gate, 'identity', return_value=identity), \
              patch.object(gate, 'artifacts', return_value={'archive': 'abc'}) as hashes, \
+             patch.object(gate, 'git', return_value='') as tags, \
              patch.object(gate, 'comparison', return_value=('b', None)):
             gate.unchanged(self.report)
+            tags.return_value = 'integrations/mcp/v0.1.0-rc.1'
+            self.assertRaisesRegex(Invalid, 'Proposed RC versions changed', gate.unchanged, self.report)
+            tags.return_value = ''
             for changed in ({'dirty': True}, {'commit': 'other'}, {'tree': 'wrong'}):
                 with patch.dict(identity, changed):
                     self.assertRaises(Invalid, gate.unchanged, self.report)
