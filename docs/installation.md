@@ -42,15 +42,13 @@ cd shop
 cp .env.example .env
 # Configure the database and application URL in .env before continuing.
 go run . key:generate
-go get github.com/assurrussa/flint@f299e1617d2d
+go get github.com/assurrussa/flint@c846a054fb5a
 ```
 
-The first-login walkthrough pins `f299e1617d2d`. It predates the
+The first-login walkthrough pins the [tested revision](https://github.com/assurrussa/flint/commit/c846a054fb5a5519759b8176d51ebd49da6a3a2d) with the
 [page and widget policy options](extensions.md#generate-a-page-or-dashboard-widget)
 and the [versioned resource and module generators](resource-modules.md).
-For those features, install a reviewed Flint revision that includes them
-with `go get github.com/assurrussa/flint@COMMIT`, replacing `COMMIT` with
-its full hash. Keep the resulting `go.mod` and `go.sum`. The template
+Keep the resulting `go.mod` and `go.sum`. The template
 starts with `go 1.27` and the pinned Flint dependency raises it to
 `go 1.27.5`. The framework stays at `go.laravel.com v0.4.0`.
 
