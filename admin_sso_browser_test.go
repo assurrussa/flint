@@ -1,8 +1,10 @@
 package flint_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -12,10 +14,14 @@ import (
 	"time"
 
 	"go.laravel.com/db"
+	"go.laravel.com/inertia"
 	"go.laravel.com/laraveltest"
+	"go.laravel.com/validation"
+	"go.laravel.com/web"
 	"go.laravel.com/webtest"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/internal/panelweb"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -282,14 +288,20 @@ func TestIndependentSSORejectsWritesUntilTheOriginalLoginCanBeVerified(t *testin
 	const profile = "/admin/settings/profile"
 	const rejected = "X-Flint-Auth-Rejected"
 	editor := sendAdminCookieRequest(t, client, http.MethodGet, profile, nil, cookie).AssertOK()
+	assertSSOFailureHidesSession(t, editor.Request)
 	enhanced := csrfRecoveryClient(client, findCSRFSessionBinding(t, editor))
 	form := url.Values{"_token": {editor.Request.Session().Token()}, "name": {"Unsubmitted draft"}}
-	stub.verifyErr = flint.ErrSSOUnavailable
+	stub.verifyErr = errors.Join(flint.ErrSSOUnavailable, errors.New("private provider material"))
 	sendAdminCookieRequest(t, enhanced, http.MethodPost, profile, form, cookie).
 		AssertStatus(http.StatusServiceUnavailable).AssertHeader(rejected, "sso-unavailable").
 		AssertHeaderMissing("X-Flint-CSRF-Recovery")
-	sendAdminCookieRequest(t, client, http.MethodGet, profile, nil, cookie).
-		AssertStatus(http.StatusServiceUnavailable).AssertHeaderMissing(rejected)
+	assertSSORecovery(t, client, cookie, profile)
+	const security = ssotestAccountPath + "?section=security"
+	sendAdminCookieRequest(t, client.WithHeader("X-Inertia", "true"), http.MethodGet, security, nil, cookie).
+		AssertStatus(http.StatusServiceUnavailable).AssertInertia("Flint/Error").AssertProp("error.retryUrl", security).
+		AssertProp("error.loginUrl", "/admin/login?return_to="+url.QueryEscape(security)).AssertHeaderMissing(rejected)
+	sendAdminCookieRequest(t, enhanced, http.MethodPost, security, form, cookie).
+		AssertStatus(http.StatusServiceUnavailable).AssertHeader(rejected, "sso-unavailable")
 	stub.verifyErr = nil
 	stub.verified.Binding = "refreshed-test-binding"
 	stub.verified.Deadline = stub.verified.Deadline.Add(time.Minute)
@@ -302,6 +314,62 @@ func TestIndependentSSORejectsWritesUntilTheOriginalLoginCanBeVerified(t *testin
 		AssertStatus(http.StatusUnauthorized).AssertHeader("X-Flint-CSRF-Recovery", "session-changed").
 		AssertHeaderMissing(rejected).AssertHeaderMissing("X-Flint-CSRF-Token")
 	sendAdminCookieRequest(t, client, http.MethodGet, "/admin", nil, cookie).AssertRedirect(recoveryLogin)
+}
+
+func assertSSOFailureHidesSession(t *testing.T, r *web.Request) {
+	t.Helper()
+	request := r.Clone(r.Context())
+	request.Header.Set("X-Inertia", "true")
+	request.Header.Del("X-Inertia-Version")
+	request.URL.RawQuery = "token=private-query"
+	request.RequestURI = request.URL.RequestURI()
+	visit := r.WithHTTP(request)
+	original := visit.Session()
+	inertia.Flash(visit, "flintForm", map[string]string{"conflict": "private-record"})
+	original.FlashErrors("default", validation.Errors{{Field: "title", Messages: []string{"private-validation"}}})
+	res := (panelweb.FailureHandler{}).SSOFailure(visit, "/admin/login", "")
+	if res.Status != http.StatusServiceUnavailable || !bytes.Contains(res.Body, []byte("Flint/Error")) ||
+		bytes.Contains(res.Body, []byte("private-")) || original != visit.Session() {
+		t.Fatal("unverified Inertia response leaked or lost the original session")
+	}
+}
+
+func assertSSORecovery(t *testing.T, client *webtest.Client, cookie *http.Cookie, profile string) {
+	t.Helper()
+	var logs bytes.Buffer
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, nil)))
+	defer slog.SetDefault(previous)
+
+	const login = "/admin/login"
+	visit := client.WithHeader(web.RequestIDHeader, "sso-visit-42").WithHeader("X-Inertia", "true").
+		WithHeader("X-Inertia-Version", "stale")
+	blocked := sendAdminCookieRequest(t, visit, http.MethodGet, profile, nil, cookie)
+	blocked.AssertStatus(http.StatusServiceUnavailable).AssertHeaderMissing("X-Flint-Auth-Rejected").
+		AssertHeader("Cache-Control", "private, no-store").AssertInertia("Flint/Error").
+		AssertProp("error.requestId", "sso-visit-42").AssertProp("error.loginUrl", login+"?return_to="+url.QueryEscape(profile)).
+		AssertProp("error.retryUrl", profile).AssertPropMissing("error.diagnostic")
+	api := client.WithHeader("Accept", "application/json").WithHeader(web.RequestIDHeader, "sso-json-42")
+	rejected := sendAdminCookieRequest(t, api, http.MethodGet, profile+"?token=private-query", nil, cookie)
+	rejected.AssertStatus(http.StatusServiceUnavailable).AssertJSONPath("requestId", "sso-json-42").
+		AssertJSONPath("loginUrl", login).AssertJSONMissingPath("retryUrl").AssertJSONMissingPath("diagnostic")
+	html := client.WithHeader("Accept-Language", "ru").WithHeader(web.RequestIDHeader, "sso-document-42")
+	document := sendAdminCookieRequest(t, html, http.MethodGet, profile+"?token=private-query", nil, cookie)
+	document.AssertStatus(http.StatusServiceUnavailable).AssertInertia("Flint/Error").AssertProp("locale", "ru").
+		AssertProp("error.loginUrl", login).AssertPropMissing("error.retryUrl")
+	for _, id := range []string{"sso-visit-42", "sso-json-42", "sso-document-42"} {
+		if strings.Count(logs.String(), `"requestId":"`+id+`"`) != 1 {
+			t.Fatalf("expected one warning for %s", id)
+		}
+	}
+	if strings.Count(logs.String(), `"reason":"sso_unavailable"`) != 3 {
+		t.Fatal("missing safe SSO failure reason")
+	}
+	for _, secret := range []string{"private provider material", "private-query", cookie.Value, stubSubject} {
+		if strings.Contains(logs.String()+blocked.Body+rejected.Body+document.Body, secret) {
+			t.Fatal("unexpected sensitive SSO data in logs or recovery response")
+		}
+	}
 }
 
 func (p *testSSOProvider) Check(_ context.Context, proof flint.SSOProof) error {

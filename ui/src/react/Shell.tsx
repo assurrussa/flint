@@ -186,12 +186,14 @@ export function ErrorPage({ status: directStatus, error, code, errorCode, resetU
   const { language, t } = useLocale()
   const diagnostic = usePage().flash.flintDiagnostic as DiagnosticDetails | undefined
   const status = error?.status ?? directStatus ?? 500
+  const login = status === 503 && error?.loginUrl
   const message = t(status === 403 ? 'Access denied.' : 'The requested page could not be shown.')
   return (
     <Shell {...shell} title={String(status)}>
-      <header className="flint-heading"><h1>{status}</h1></header>
+      <header className="flint-heading"><h1>{login ? t('We could not verify your SSO session.') : status}</h1></header>
       <section className="flint-panel flint-section">
-        <p>{localizedError(language, status === 400 ? '' : message, code ?? errorCode) || message}</p>
+        <p>{login ? t('Try again in a moment. If this continues, sign in again.')
+          : localizedError(language, status === 400 ? '' : message, code ?? errorCode) || message}</p>
         {error?.requestId && <p>{t('Request ID')} <code>{error.requestId}</code></p>}
         {diagnostic && (
           <details className="flint-technical-details" data-flint-diagnostic>
@@ -203,7 +205,10 @@ export function ErrorPage({ status: directStatus, error, code, errorCode, resetU
             <p>{diagnostic.reason}</p>
           </details>
         )}
-        <Link className="flint-link-back" href={resetUrl || shell.dashboardUrl || panelURL('/')}>{t(resetUrl ? 'Clear filters' : 'Return to dashboard')}</Link>
+        {login ? <div className="flint-actions">
+          {error?.retryUrl && <a className="flint-button flint-button-secondary" href={error.retryUrl}>{t('Retry')}</a>}
+          <a className="flint-button" href={login}>{t('Sign in again')}</a>
+        </div> : <Link className="flint-link-back" href={resetUrl || shell.dashboardUrl || panelURL('/')}>{t(resetUrl ? 'Clear filters' : 'Return to dashboard')}</Link>}
       </section>
     </Shell>
   )

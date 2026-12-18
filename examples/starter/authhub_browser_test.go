@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"os/exec"
@@ -73,9 +74,30 @@ func TestAuthHubBrowser(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = app.Close() })
 	ctx := app.Context(t.Context())
+	issuer.failNextInstall = func() error {
+		// Fail the SDK's commit after the issuer has accepted the old token.
+		// A subsequent explicit sign-in must be able to create a new login.
+		_, err := db.Exec(ctx, `CREATE TRIGGER fail_refresh_install BEFORE UPDATE ON sso_example_sessions
+			WHEN OLD.refresh_state = 'claimed' AND NEW.refresh_state = 'ready'
+			BEGIN SELECT RAISE(ABORT, 'test: interrupted installation'); END`)
+		return err
+	}
 	startManagedPanelRuntime(ctx, t, p)
 	editor := grantSSOEditor(ctx, t, p, issuer.root)
-	server.Config.Handler = app
+	server.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet && r.URL.Path == "/panel/demo-products" {
+			if r.Header.Get("X-Test-Check-Claim") == "1" {
+				// Check before the new login replaces the broken session.
+				claimed, err := db.SelectOne[int](ctx, "SELECT COUNT(*) FROM sso_example_sessions WHERE refresh_state = 'claimed'")
+				if err != nil || claimed != 1 {
+					t.Errorf("expected the failed commit to leave a claim: rows=%d, err=%v", claimed, err)
+				}
+			}
+			issuer.serveCatalog(w, r, app)
+			return
+		}
+		app.ServeHTTP(w, r)
+	})
 	server.StartTLS()
 	t.Cleanup(server.Close)
 
@@ -89,6 +111,17 @@ func TestAuthHubBrowser(t *testing.T) {
 		t.Fatal(err)
 	}
 	checkSSOWrites(ctx, t, issuer, editor)
+}
+
+// Cancel the incoming request exactly when the issuer receives its
+// refresh token. Keep the socket open to observe the rejection.
+func (i *browserIssuer) serveCatalog(w http.ResponseWriter, r *http.Request, app http.Handler) {
+	ctx, cancel := context.WithCancel(r.Context())
+	defer cancel()
+	i.mu.Lock()
+	i.disconnect = cancel
+	i.mu.Unlock()
+	app.ServeHTTP(w, r.WithContext(ctx))
 }
 
 func grantSSOEditor(ctx context.Context, t *testing.T, p *flint.Panel, issuer string) flint.Principal {
@@ -131,17 +164,17 @@ func checkSSOWrites(ctx context.Context, t *testing.T, issuer *browserIssuer, ed
 	t.Helper()
 	issuer.mu.Lock()
 	defer issuer.mu.Unlock()
-	if issuer.exchanges != 1 || issuer.refreshes != 1 {
-		t.Fatalf("authorization code exchanges=%d, refresh attempts=%d, expected one each", issuer.exchanges, issuer.refreshes)
+	if issuer.exchanges != 4 || issuer.refreshes != 3 {
+		t.Fatalf("authorization code exchanges=%d, refresh attempts=%d, expected 4 and 3", issuer.exchanges, issuer.refreshes)
 	}
 	// Confirm the SDK installed a new signed proof for the original login,
 	// rather than admitting the request under the still-valid first proof.
 	rotated, err := db.SelectOne[int](ctx, `SELECT COUNT(*) FROM sso_example_sessions
 		WHERE status = 'active' AND refresh_state = 'ready' AND json_extract(proof, '$.subject') = ?
 		AND generation = json_extract(proof, '$.loginGeneration') + 1 AND fresh_until > ?`,
-		issuerSubject, issuer.start.Add(time.Minute).UnixNano())
-	if err != nil || rotated != 1 {
-		t.Fatalf("expected a rotated proof for one unchanged login: rows=%d, err=%v", rotated, err)
+		issuerSubject, issuer.firstLogin.Add(time.Minute).UnixNano())
+	if err != nil || rotated != 2 {
+		t.Fatalf("expected two rotated proofs including the disconnected login: rows=%d, err=%v", rotated, err)
 	}
 	product, err := model.Query[models.DemoProduct]().WhereEq("name", "Reading Lamp").First(ctx)
 	if err != nil || product.Revision != 2 || product.Price != 250000 {
