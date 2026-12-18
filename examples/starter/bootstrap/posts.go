@@ -37,7 +37,7 @@ func Posts() flint.Module {
 		ID:         "starter.posts",
 		Migrations: []db.Migration{posts.Migration()},
 		Routes: flint.Prefix(postsPath,
-			flint.Get("/", postIndex).Can(viewPosts).Renders(flint.GridPage).Menu("posts", "My posts").Icon("document"),
+			flint.Get("/", postIndex).Can(viewPosts).Renders(flint.GridPage).Menu("posts", "My posts").Icon(documentIcon),
 			flint.Get("/create", newPost).Can(createPost).Renders(flint.FormPage).Child("posts", "posts.new", "New post"),
 			flint.Get("/{id}/edit", editPost).Can(updatePost).Renders(flint.FormPage).Child("posts", "posts.edit", "Edit post"),
 			flint.Post("/", h.Create).Can(createPost),
