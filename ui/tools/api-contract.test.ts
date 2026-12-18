@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import test from 'node:test'
+import test, { type TestContext } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { checkSDK, compare } from './api-contract.mjs'
 
@@ -34,15 +35,22 @@ defineProps<{${props}}>()
   write('src/shared/virtual.d.ts', '')
 }
 
-test('previous React and Vue callers accept optional props and reject a changed prop type', t => {
+function fixturePair(t: TestContext, ownArchive = false) {
   const work = mkdtempSync(join(tmpdir(), 'flint-sdk-compat-'))
   t.after(() => rmSync(work, { recursive: true, force: true }))
   symlinkSync(join(ui, 'node_modules'), join(work, 'node_modules'))
   for (const dir of ['base/ui', 'candidate']) {
     const path = join(work, dir)
     fixture(path, 'title: string')
-    for (const folder of ['sdk', 'dist']) symlinkSync(join(ui, folder), join(path, folder))
+    symlinkSync(join(ui, 'dist'), join(path, 'dist'))
+    if (ownArchive && dir === 'candidate') mkdirSync(join(path, 'sdk'))
+    else symlinkSync(join(ui, 'sdk'), join(path, 'sdk'))
   }
+  return work
+}
+
+test('previous React and Vue callers accept optional props and reject a changed prop type', t => {
+  const work = fixturePair(t)
   for (const client of ['react', 'vue']) {
     fixture(join(work, 'candidate'), 'title: string, label?: string')
     const ok = checkSDK(work, ui, client).result
@@ -51,5 +59,40 @@ test('previous React and Vue callers accept optional props and reject a changed 
     const broken = checkSDK(work, ui, client).result
     assert.equal(broken.status, 'breaking', client + ' did not reject title: number')
     assert.match(broken.diagnostics.join('\n'), /title/)
+  }
+})
+
+test('a typed custom widget keeps its consumer payload type', t => {
+  const work = fixturePair(t)
+  for (const client of ['react', 'vue']) {
+    const file = client === 'react' ? 'src/react/index.tsx' : 'src/vue/index.ts'
+    appendFileSync(join(work, 'base/ui', file), '\nexport interface CustomWidgetProps<T> { data?: T }')
+    appendFileSync(join(work, 'candidate', file), '\nexport interface CustomWidgetProps<T> { data?: T | string }')
+    const { result } = checkSDK(work, ui, client)
+    assert.equal(result.status, 'breaking', client + ' accepted a widened widget payload')
+    assert.match(result.diagnostics.join('\n'), /data/)
+  }
+})
+
+test('a declared SDK entry must resolve inside its own archive', t => {
+  const work = fixturePair(t, true)
+  const next = join(work, 'candidate')
+  for (const client of ['react', 'vue']) {
+    const file = 'flint-' + client + '.tgz'
+    const unpacked = join(work, client)
+    mkdirSync(unpacked)
+    execFileSync('tar', ['-xzf', join(ui, 'sdk', file), '-C', unpacked])
+    const pkg = join(unpacked, 'package/package.json')
+    const sdk = JSON.parse(readFileSync(pkg, 'utf8'))
+    // Redirect a type to an existing but different entry. Keep the DataGrid
+    // mapping untouched and omit its payload from the repacked archive.
+    sdk.exports['./build'].types = sdk.exports['.'].types
+    writeFileSync(pkg, JSON.stringify(sdk))
+    execFileSync('tar', ['-czf', join(next, 'sdk', file), '--exclude=package/datagrid', '-C', unpacked, 'package'])
+    const { result } = checkSDK(work, ui, client)
+    assert.equal(result.status, 'breaking', client + ' accepted a missing DataGrid entry')
+    assert.deepEqual(result.changed, ['exports:./build:types'])
+    assert.match(result.diagnostics.join('\n'), /datagrid.*types/)
+    assert.match(result.diagnostics.join('\n'), /datagrid.*import/)
   }
 })

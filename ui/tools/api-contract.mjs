@@ -41,16 +41,32 @@ function sdkExports(dir, client) {
 }
 
 function manifest(dir, client) {
-  const sdk = JSON.parse(execFileSync('tar', ['-xOf', join(dir, 'sdk', 'flint-' + client + '.tgz'), 'package/package.json']))
+  const archive = join(dir, 'sdk', 'flint-' + client + '.tgz')
+  const sdk = JSON.parse(execFileSync('tar', ['-xOf', archive, 'package/package.json']))
+  const files = new Set(execFileSync('tar', ['-tzf', archive], { encoding: 'utf8' }).split('\n'))
   const bundle = JSON.parse(readFileSync(join(dir, 'dist', client, 'flint-manifest.json'), 'utf8'))
   const keys = { package: sdk.name, contract: bundle.contract }
-  for (const [entry, spec] of Object.entries(sdk.exports)) {
-    keys['exports:' + entry] = Object.keys(spec).sort().join(',')
+  const problems = []
+  for (const [entry, spec] of Object.entries(sdk.exports ?? {})) {
+    keys['exports:' + entry] = Object.keys(spec ?? {}).sort().join(',')
+  }
+  // The two conditions can share a target. Validate each in this archive,
+  // even when both revisions still expose the exact same export map.
+  for (const entry of ['.', './build', './datagrid']) {
+    for (const condition of ['types', 'import']) {
+      const target = sdk.exports?.[entry]?.[condition]
+      if (typeof target !== 'string' || !target.startsWith('./') || target.endsWith('/') ||
+          !files.has('package/' + target.slice(2))) {
+        problems.push(client + ' missing ' + entry + ' ' + condition + ' target: ' + String(target))
+        continue
+      }
+      keys['exports:' + entry + ':' + condition] = target
+    }
   }
   for (const section of ['pages', 'components', 'slots']) {
     for (const key of bundle[section]) keys[section + ':' + key] = true
   }
-  return keys
+  return { keys, problems }
 }
 
 function probes(before, after) {
@@ -67,7 +83,9 @@ function probes(before, after) {
       const [path, name] = key.split(':')
       if (path !== entry) continue
       const id = prefix + '_' + name
-      const args = typeof arity === 'number' && arity > 0 ? '<' + Array(arity).fill('any').join(', ') + '>' : ''
+      // Instantiating T with any would hide a change from T to T | string.
+      const sample = key === '.:CustomWidgetProps' ? '{ count: number }' : 'any'
+      const args = typeof arity === 'number' && arity > 0 ? '<' + Array(arity).fill(sample).join(', ') + '>' : ''
       const old = prefix + 'Old.' + name + args
       const next = prefix + 'New.' + name + args
       if (arity === 'value') {
@@ -89,8 +107,11 @@ export function checkSDK(work, ui, client) {
   const candidate = join(work, 'candidate')
   const before = sdkExports(base, client)
   const after = sdkExports(candidate, client)
-  const oldAPI = { ...before.exports, ...manifest(base, client) }
-  const newAPI = { ...after.exports, ...manifest(candidate, client) }
+  const previous = manifest(base, client)
+  if (previous.problems.length) throw new Error('Invalid SDK base: ' + previous.problems.join(', '))
+  const current = manifest(candidate, client)
+  const oldAPI = { ...before.exports, ...previous.keys }
+  const newAPI = { ...after.exports, ...current.keys }
   const result = compare(oldAPI, newAPI)
   writeFileSync(join(work, 'compare.ts'), probes(before, after))
   writeFileSync(join(work, 'tsconfig.json'), JSON.stringify({
@@ -99,9 +120,9 @@ export function checkSDK(work, ui, client) {
   }))
   const check = spawnSync(join(ui, 'node_modules/.bin/vue-tsc'), ['--noEmit', '--pretty', 'false'], { cwd: work, encoding: 'utf8' })
   if (check.error || check.signal) throw check.error || new Error('vue-tsc interrupted')
-  if (check.status) {
+  if (check.status || current.problems.length) {
     result.status = 'breaking'
-    result.diagnostics = (check.stdout + check.stderr).split('\n').slice(0, 24)
+    result.diagnostics = [...current.problems, ...(check.stdout + check.stderr).split('\n').slice(0, 24)]
   }
   return { result, before: oldAPI, after: newAPI }
 }
