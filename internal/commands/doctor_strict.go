@@ -23,10 +23,11 @@ const (
 // without any database. Do not resolve its connection merely to test it.
 func strictStorage(ctx context.Context, s DoctorSnapshot) []DoctorCheck {
 	var checks []DoctorCheck
+	operations := slices.Contains(s.Modules, "flint.operations")
 	if len(s.MigrationNames) > 0 || len(s.tables) > 0 {
 		check := inspectWriter(ctx, resolveOptionalDB(ctx), panelWriter, s.MigrationNames, s.TablePrefix, s.tables)
 		checks = append(checks, check)
-		if check.Status == statusOK && slices.Contains(s.Modules, "flint.operations") {
+		if check.Status == statusOK && operations {
 			queue := checkExecutionQueue(ctx, s.TablePrefix)
 			queue.Connection = panelWriter
 			checks = append(checks, queue)
@@ -44,6 +45,7 @@ func strictStorage(ctx context.Context, s DoctorSnapshot) []DoctorCheck {
 		checks = append(checks, inspectWriter(ctx, conn, name, target.migrations, "", auditSchema(target.migrations)))
 	}
 	for _, target := range s.imports {
+		target.queued = target.queued && operations
 		checks = append(checks, inspectImportWriter(ctx, target, s.TablePrefix))
 	}
 	return checks
@@ -73,20 +75,38 @@ func inspectImportWriter(ctx context.Context, target importTarget, prefix string
 	panel := resolveOptionalDB(ctx)
 	queued := target.queued && target.connection != nil && (panel == nil || panel.Pool() != target.connection.Pool())
 	migrations := importing.RequiredBusinessMigrations(prefix, queued)
-	check := inspectWriter(ctx, target.connection, name, appendUniqueMigrations(nil, migrations), "", nil)
+	tables := importing.RequiredBusinessTables(queued)
+	check := inspectWriter(ctx, target.connection, name, appendUniqueMigrations(nil, migrations), prefix, tables)
 	if check.Status != statusOK {
 		return check
 	}
 	writer := target.connection.Writer().Context(ctx)
-	problem := importing.MissingBusinessSchema(panelstore.WithPrefix(writer, prefix))
-	if problem == "" && queued {
-		problem = importing.MissingExecutionSchema(panelstore.WithPrefix(writer, prefix))
-	}
-	if problem != "" {
+	if problem := importing.MissingBusinessMetadata(panelstore.WithPrefix(writer, prefix), queued); problem != "" {
 		check.Status = statusFail
 		check.Message = name + ": check business import schema " + problem
 	}
 	return check
+}
+
+// Column metadata can also describe a view. Require a physical table and
+// respect PostgreSQL's case-sensitive quoted column names.
+func hasStorageTable(ctx context.Context, table string, required []string) (bool, error) {
+	if ok, err := schema.HasTable(ctx, table); err != nil || !ok {
+		return false, err
+	}
+	if db.From(ctx).Dialect() != db.Postgres {
+		return schema.HasColumns(ctx, table, required...)
+	}
+	columns, err := schema.Columns(ctx, table)
+	if err != nil {
+		return false, err
+	}
+	for _, name := range required {
+		if !slices.ContainsFunc(columns, func(c db.ColumnInfo) bool { return c.Name == name }) {
+			return false, nil
+		}
+	}
+	return true, nil
 }
 
 // Stop at the first failed prerequisite on each writer. Never forward a
@@ -127,7 +147,7 @@ func inspectWriter(ctx context.Context, conn *db.DB, name string, migrations []s
 	}
 	for _, suffix := range slices.Sorted(maps.Keys(tables)) {
 		table := prefix + suffix
-		present, err := schema.HasColumns(ctx, table, tables[suffix]...)
+		present, err := hasStorageTable(ctx, table, tables[suffix])
 		if err != nil {
 			return failure
 		}

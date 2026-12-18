@@ -117,7 +117,9 @@ required check fails. Read the failed check's `connection` and `id`.
 
 The strict check reads the actual tables of enabled built-in storage modules
 under the resolved panel prefix. It also checks journal and business import
-storage on their own connections. A host-authenticated dashboard with no
+storage on their own connections. With a configured journal, resource exports
+and staff profile edits require journal tables on the application writer even
+when record history uses a separate database. A host-authenticated dashboard with no
 storage modules needs no database. Application tables and external packages
 with their own storage still need their own deployment checks. For custom
 module migrations, Flint checks their registration in the migration ledger.

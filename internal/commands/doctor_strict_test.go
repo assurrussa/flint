@@ -8,6 +8,8 @@ import (
 
 	"go.laravel.com/db"
 	"go.laravel.com/db/sqlite"
+
+	"github.com/assurrussa/flint/internal/importing"
 )
 
 func TestStrictDoctorUsesPrimaryAndRedactsErrors(t *testing.T) {
@@ -52,5 +54,31 @@ func TestStrictDoctorMissingWriter(t *testing.T) {
 		if check.ID != checkDBConnection || check.Status != statusFail || check.Connection == "" {
 			t.Fatalf("unexpected diagnostic: %+v", check)
 		}
+	}
+}
+
+func TestStrictDoctorRequiresExecutionStorageOnlyWithOperations(t *testing.T) {
+	conn, err := db.Open(db.Config{URL: "sqlite:" + filepath.Join(t.TempDir(), "business.sqlite")}, sqlite.Driver)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+	const prefix = "shop_"
+	migrator := db.Migrator{DB: conn, Migrations: importing.RequiredBusinessMigrations(prefix, false)}
+	if _, err := migrator.Migrate(conn.Context(t.Context())); err != nil {
+		t.Fatal(err)
+	}
+	s := DoctorSnapshot{
+		TablePrefix: prefix,
+		imports:     []importTarget{{resource: "products", connection: conn, queued: true}},
+	}
+	checks := strictStorage(t.Context(), s)
+	if len(checks) != 1 || checks[0].Status != statusOK {
+		t.Fatalf("unexpected execution requirement for synchronous imports: %+v", checks)
+	}
+	s.Modules = []string{"flint.operations"}
+	checks = strictStorage(t.Context(), s)
+	if len(checks) != 1 || checks[0].Status != statusFail || checks[0].ID != checkDBMigrations {
+		t.Fatalf("missing execution migration not detected: %+v", checks)
 	}
 }
