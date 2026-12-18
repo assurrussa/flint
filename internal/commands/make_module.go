@@ -3,6 +3,7 @@ package commands
 import (
 	"bytes"
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"strings"
@@ -20,6 +21,7 @@ type makeModuleCommand struct {
 	dir       string
 	pkg       string
 	id        string
+	kind      string
 	auth      string
 	force     bool
 }
@@ -33,6 +35,25 @@ type moduleTemplateData struct {
 	Title      string
 	HostAuth   bool
 }
+
+const resourceModuleKind = "resources"
+
+var resourceModuleGoTemplate = template.Must(template.New("resource-module").Parse(`package {{.Package}}
+
+import (
+	"slices"
+
+	"github.com/assurrussa/flint"
+)
+
+// {{.FuncName}} contributes resources to the panel's existing CRUD module.
+func {{.FuncName}}(resources ...flint.Registration) flint.Module {
+	return flint.Module{
+		ID:        {{printf "%q" .ModuleID}},
+		Resources: slices.Clone(resources),
+	}
+}
+`))
 
 var moduleGoTemplate = template.Must(template.New("module").Parse(`package {{.Package}}
 
@@ -99,7 +120,15 @@ func (c *makeModuleCommand) Flags(flags *flag.FlagSet) {
 	flags.StringVar(&c.dir, "dir", "internal/panel/modules", "Output directory for the Go file")
 	flags.StringVar(&c.pkg, "pkg", "", "Go package name (defaults to directory basename)")
 	flags.StringVar(&c.id, "id", "", "Module ID (defaults to app.<name>)")
-	flags.StringVar(&c.auth, "auth", "rbac", "Authorization source: rbac or host")
+	flags.StringVar(&c.kind, "kind", "page", "Module kind: page or resources")
+	c.auth = ""
+	flags.Func("auth", "Page authorization source: rbac (default) or host", func(mode string) error {
+		if mode != authRBAC && mode != authHost {
+			return fmt.Errorf("flint: invalid --auth %q (expected rbac or host)", mode)
+		}
+		c.auth = mode
+		return nil
+	})
 	flags.BoolVar(&c.force, "force", false, "Overwrite existing files")
 }
 
@@ -117,11 +146,22 @@ func (c *makeModuleCommand) Run(_ context.Context, output *console.Console) erro
 	if id == "" {
 		id = entity.ModuleID
 	}
-	if c.auth != "rbac" && c.auth != "host" {
-		return fmt.Errorf("flint: invalid --auth %q (expected rbac or host)", c.auth)
+	tpl := moduleGoTemplate
+	switch c.kind {
+	case "page":
+		if c.auth == "" {
+			c.auth = authRBAC
+		}
+	case resourceModuleKind:
+		if c.auth != "" {
+			return errors.New("flint: --kind=resources uses each resource's policy and cannot be combined with --auth")
+		}
+		tpl = resourceModuleGoTemplate
+	default:
+		return fmt.Errorf("flint: invalid --kind %q (expected page or resources)", c.kind)
 	}
 	if !identifier.Module.MatchString(id) || strings.HasPrefix(id, "flint.") ||
-		c.auth == "rbac" && !rbac.ValidPermission(id+".view") {
+		c.auth == authRBAC && !rbac.ValidPermission(id+".view") {
 		return fmt.Errorf("flint: invalid or reserved module ID %q", id)
 	}
 
@@ -132,11 +172,11 @@ func (c *makeModuleCommand) Run(_ context.Context, output *console.Console) erro
 		Permission: id + ".view",
 		RoutePath:  entity.RoutePath,
 		Title:      entity.Title,
-		HostAuth:   c.auth == "host",
+		HostAuth:   c.auth == authHost,
 	}
 
 	var buf bytes.Buffer
-	if err := moduleGoTemplate.Execute(&buf, data); err != nil {
+	if err := tpl.Execute(&buf, data); err != nil {
 		return fmt.Errorf("flint: render module template: %w", err)
 	}
 	file := generatedFile{c.dir, goSourceName(entity.Snake), buf.Bytes()}
@@ -145,6 +185,10 @@ func (c *makeModuleCommand) Run(_ context.Context, output *console.Console) erro
 	}
 
 	output.Line("Created " + file.path())
+	if c.kind == resourceModuleKind {
+		output.Line(fmt.Sprintf("Append %s.%s(items) to flint.StandardModules(), which already includes CRUD.", pkg, data.FuncName))
+		return nil
+	}
 	if data.HostAuth {
 		output.Line(fmt.Sprintf("Register %s.%s(authorize) in flint.New with your application's route policy.", pkg, data.FuncName))
 		return nil

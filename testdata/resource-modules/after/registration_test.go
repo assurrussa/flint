@@ -1,0 +1,55 @@
+package panel
+
+import (
+	"strings"
+	"testing"
+
+	laravel "go.laravel.com"
+	"go.laravel.com/config"
+
+	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/resource/fields"
+)
+
+func TestRegistrations(t *testing.T) {
+	items := shop(shopOptions()).Resources
+	module := InventoryModule(items...)
+	items[0] = flint.Registration{}
+	opts := shopOptions()
+	title := fields.Text("title", "Title", fields.Editable())
+	wrongType := InventoryModule(MismatchResource(opts, title))
+	missing := InventoryModule(UnknownResource(opts, title))
+	primary := InventoryModule(PrimaryResource(opts, title))
+	opts.Scope = nil
+	unscoped := shop(opts)
+	opts = shopOptions()
+	opts.Authorize = nil
+	noPolicy := shop(opts)
+	for _, tc := range []struct {
+		name string
+		add  []flint.Module
+		want string
+	}{
+		{"independent registration slice", []flint.Module{module}, ""},
+		{"invalid revision type", []flint.Module{wrongType}, "requires its own int64 column"},
+		{"missing revision", []flint.Module{missing}, "requires its own int64 column"},
+		{"primary key revision", []flint.Module{primary}, "requires its own int64 column"},
+		{"nil scope", []flint.Module{unscoped}, "requires a scope and authorization policy"},
+		{"nil policy", []flint.Module{noPolicy}, "requires a scope and authorization policy"},
+		{"duplicate ID", []flint.Module{module, InventoryModule()}, "duplicate module ID"},
+		{"duplicate key", []flint.Module{module, {ID: "app.other", Resources: module.Resources}}, "duplicate resource"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			panel := flint.New(configFor(flint.React), append(flint.StandardModules(), tc.add...)...)
+			app, err := laravel.New(laravel.Options{
+				Env: config.NewEnv(map[string]string{"APP_ENV": "testing"}), Packages: []laravel.Package{panel},
+			})
+			if err == nil {
+				defer app.Close()
+			}
+			if tc.want == "" && err != nil || tc.want != "" && (err == nil || !strings.Contains(err.Error(), tc.want)) {
+				t.Fatalf("registration error = %v, want %q", err, tc.want)
+			}
+		})
+	}
+}
