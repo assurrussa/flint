@@ -26,6 +26,7 @@ function sdkExports(dir, client) {
   })
   const checker = program.getTypeChecker()
   const exports = {}
+  const parameters = {}
   for (const [entry, file] of Object.entries(entries)) {
     const source = program.getSourceFile(join(dir, file))
     if (!source?.symbol) throw new Error('Missing SDK entry ' + file)
@@ -34,10 +35,12 @@ function sdkExports(dir, client) {
       const decl = target.declarations?.find(node => ts.isInterfaceDeclaration(node) || ts.isTypeAliasDeclaration(node))
       // Plain TypeScript cannot resolve a type declared inside an SFC.
       const typeOnly = symbol.declarations?.some(d => d.isTypeOnly || d.parent?.parent?.isTypeOnly)
-      exports[entry + ':' + symbol.name] = decl || typeOnly ? decl?.typeParameters?.length ?? 0 : 'value'
+      const key = entry + ':' + symbol.name
+      exports[key] = decl || typeOnly ? 'type' : 'value'
+      if (decl?.typeParameters) parameters[key] = decl.typeParameters
     }
   }
-  return { entries, exports }
+  return { entries, exports, parameters }
 }
 
 function manifest(dir, client) {
@@ -45,7 +48,10 @@ function manifest(dir, client) {
   const sdk = JSON.parse(execFileSync('tar', ['-xOf', archive, 'package/package.json']))
   const files = new Set(execFileSync('tar', ['-tzf', archive], { encoding: 'utf8' }).split('\n'))
   const bundle = JSON.parse(readFileSync(join(dir, 'dist', client, 'flint-manifest.json'), 'utf8'))
-  const keys = { package: sdk.name, contract: bundle.contract }
+  const keys = { package: sdk.name, client: bundle.client, contract: bundle.contract }
+  for (const [name, enabled] of Object.entries(bundle)) {
+    if (enabled === true) keys['capability:' + name] = true
+  }
   const problems = []
   for (const [entry, spec] of Object.entries(sdk.exports ?? {})) {
     keys['exports:' + entry] = Object.keys(spec ?? {}).sort().join(',')
@@ -69,9 +75,32 @@ function manifest(dir, client) {
   return { keys, problems }
 }
 
+// Check every arity accepted by the old declaration, including omitted defaults.
+// Using any for the payload would conceal a change from T to T | string.
+function typeArguments(before, key, prefix) {
+  const params = before.parameters[key] ?? []
+  const entry = key.split(':')[0]
+  const args = params.map(({ constraint }, i) => {
+    const sample = '{ probe' + i + ': number }'
+    if (!constraint) return sample
+    if (ts.isTypeReferenceNode(constraint) && ts.isIdentifier(constraint.typeName) && !constraint.typeArguments) {
+      const name = constraint.typeName.text
+      if (before.exports[entry + ':' + name] === 'type') return prefix + 'Old.' + name + ' & ' + sample
+    }
+    return 'any'
+  })
+  const variants = []
+  for (let i = args.length; i >= 0; i--) {
+    variants.push(i ? '<' + args.slice(0, i).join(', ') + '>' : '')
+    if (!params[i - 1]?.default) break
+  }
+  return variants
+}
+
 function probes(before, after) {
   const lines = [
     'type Accept<T, U extends T> = U',
+    'type Args<T> = T extends (...args: infer A) => unknown ? A : never',
     'type Inputs<T> = T extends abstract new (...args: any) => { $props: infer Props } ? Props : T extends (props: infer Props, ...args: any) => any ? Props : never',
   ]
   let n = 0
@@ -79,24 +108,25 @@ function probes(before, after) {
     const prefix = 'Entry' + n++
     lines.push("import type * as " + prefix + "Old from './base/ui/" + file + "'")
     lines.push("import type * as " + prefix + "New from './candidate/" + after.entries[entry] + "'")
-    for (const [key, arity] of Object.entries(before.exports)) {
+    for (const [key, kind] of Object.entries(before.exports)) {
       const [path, name] = key.split(':')
       if (path !== entry) continue
       const id = prefix + '_' + name
-      // Instantiating T with any would hide a change from T to T | string.
-      const sample = key === '.:CustomWidgetProps' ? '{ count: number }' : 'any'
-      const args = typeof arity === 'number' && arity > 0 ? '<' + Array(arity).fill(sample).join(', ') + '>' : ''
-      const old = prefix + 'Old.' + name + args
-      const next = prefix + 'New.' + name + args
-      if (arity === 'value') {
+      const old = prefix + 'Old.' + name
+      const next = prefix + 'New.' + name
+      if (kind === 'value') {
         lines.push('type ' + id + ' = Accept<typeof ' + old + ', typeof ' + next + '>')
+        // A function with fewer arguments is assignable but rejects existing calls.
+        lines.push('type ' + id + 'Args = Accept<Args<typeof ' + next + '>, Args<typeof ' + old + '>>')
         if (!/^[A-Z]/.test(name)) continue
       }
-      const a = arity === 'value' ? 'Inputs<typeof ' + old + '>' : old
-      const b = arity === 'value' ? 'Inputs<typeof ' + next + '>' : next
-      lines.push('type ' + id + 'Input = Accept<' + b + ', ' + a + '>')
-      lines.push('type ' + id + 'Output = Accept<' + a + ', ' + b + '>')
-      lines.push('type ' + id + 'Keys = Accept<keyof ' + b + ', keyof ' + a + '>')
+      for (const [i, args] of typeArguments(before, key, prefix).entries()) {
+        const a = kind === 'value' ? 'Inputs<typeof ' + old + '>' : old + args
+        const b = kind === 'value' ? 'Inputs<typeof ' + next + '>' : next + args
+        lines.push('type ' + id + 'Input' + i + ' = Accept<' + b + ', ' + a + '>')
+        lines.push('type ' + id + 'Output' + i + ' = Accept<' + a + ', ' + b + '>')
+        lines.push('type ' + id + 'Keys' + i + ' = Accept<keyof ' + b + ', keyof ' + a + '>')
+      }
     }
   }
   return lines.join('\n') + '\n'

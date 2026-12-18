@@ -36,18 +36,28 @@ Go export data covers the active platform and build tags. The reader follows
 reachable Flint types through aliases, fields, methods and callback signatures.
 A field of `flint.Module` stays public even when declared in `internal/panelweb`.
 The comparison includes constant values, error variables, constraints,
-struct tags, comparability and both method sets. It can conservatively
-flag type spellings or changes to alias targets. Imported dependency types
+struct tags, comparability and both method sets. It checks promoted fields
+even through private embedded types. Renaming a method parameter preserves
+an ordinary interface, while adding a required method breaks existing
+implementations. The reader can conservatively flag type spellings or
+changes to alias targets. Imported dependency types
 are identified by name. Test their behavior in the actual host.
 
 The SDK check compares npm export conditions and verifies that each
 archive contains the `types` and `import` targets for `.`, `./build` and
-`./datagrid`. It also compares identifiers from the built manifests.
+`./datagrid`. The built manifests must preserve the client, contract,
+page, field and slot identifiers and all previously enabled capabilities.
+Adding a capability is additive. Disabling or removing one is breaking.
+
 The candidate TypeScript and Vue toolchain checks both revisions' source
 entry points for changes to functions, component props, events and named
-types. The probe for `CustomWidgetProps<T>` uses `{ count: number }` so a
-change to the widget payload type is visible. Other generic probes use
-`any`. Check custom specializations in the consuming project.
+types. The probes check argument tuples so that dropping an optional
+parameter such as `flintBuild`'s options breaks the check. For generic
+interfaces and aliases, the probes try each previously accepted number
+of type arguments, including omitted defaults. They use concrete payloads
+for unconstrained parameters and simple exported constraints such as
+`GridRow`. Other constraints fall back to `any`. Check custom specializations
+and overloads in the consuming project.
 Run `ui-check-generated` to verify the archives, generated assets and
 scaffold lockfiles match the candidate source.
 
