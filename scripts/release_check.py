@@ -189,6 +189,9 @@ def unchanged(report):
     require(comparison_for(report) == (report['base'], report['baseTag']), 'Revision changed')
     if report['mode'] == 'published':
         verify_adapter_tags(report)
+    else:
+        require(next_candidate(git('tag', '--list').splitlines()) == report['rehearsalVersions'],
+                'Proposed RC versions changed during the checks')
 
 
 def verify_files(report, directory):
