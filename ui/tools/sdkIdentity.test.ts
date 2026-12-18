@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -19,7 +20,7 @@ test('SDK identity follows normalized package inputs independently for React and
   const a = scratch(t)
   const b = scratch(t)
   const paths = [
-    'tools/sdk.mjs', 'tools/build.mjs', 'tools/build.d.mts', 'src/native/session-history.js',
+    'tools/sdk.mjs', 'tools/build.mjs', 'tools/build.d.mts', 'tools/typecheck.mjs', 'src/native/session-history.js',
     'src/shared/slug.ts', 'src/react/Field.tsx', 'src/vue/Field.vue', 'src/datagrid/react/Grid.tsx',
     'src/datagrid/vue/Grid.vue', 'src/react/entry.ts', 'src/vue/entry.ts', 'sdk/flint-react.tgz',
   ]
@@ -50,6 +51,22 @@ test('SDK identity follows normalized package inputs independently for React and
 })
 
 for (const client of ['react', 'vue']) {
+  test(client + ' scaffold locks the packed SDK and all its dependency declarations', () => {
+    const archive = join(ui, 'sdk', 'flint-' + client + '.tgz')
+    const sdk = JSON.parse(execFileSync('tar', ['-xOf', archive, 'package/package.json'], { encoding: 'utf8' }))
+    const lock = JSON.parse(readFileSync(join(ui, 'scaffold', client, 'package-lock.json'), 'utf8'))
+    const entry = lock.packages['node_modules/' + sdk.name]
+    assert.equal(entry.resolved, 'file:flint-sdk.tgz')
+    assert.equal(entry.integrity, 'sha512-' + createHash('sha512').update(readFileSync(archive)).digest('base64'))
+    assert.equal(entry.version, sdk.version)
+    for (const key of ['dependencies', 'peerDependencies', 'peerDependenciesMeta']) {
+      assert.deepEqual(entry[key] ?? {}, sdk[key] ?? {}, key)
+    }
+    const { dependencies } = JSON.parse(readFileSync(join(ui, 'package.json'), 'utf8'))
+    assert.ok(dependencies['@inertiajs/core'])
+    assert.equal(sdk.dependencies['@inertiajs/core'], dependencies['@inertiajs/core'])
+  })
+
   test(client + ' embedded and installed builds report the same SDK and Slug capability', async t => {
     const root = scratch(t)
     symlinkSync(join(ui, 'node_modules'), join(root, 'node_modules'))

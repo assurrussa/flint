@@ -5,7 +5,9 @@
   "exports": {
     ".": "./index.mjs",
     "./react": "./Guide.tsx",
-    "./vue": "./Guide.vue"
+    "./vue": "./Guide.vue",
+    "./react/hint": "./Hint.tsx",
+    "./vue/hint": "./Hint.vue"
   },
   "peerDependencies": {
     "@assurrussa/flint-react": "*",
