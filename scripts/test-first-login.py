@@ -1,0 +1,245 @@
+"""Install the committed Flint module into a pristine Laravel Go application."""
+import base64
+from contextlib import contextmanager
+import json
+import os
+from pathlib import Path
+import pty
+import secrets
+import select
+import shutil
+import socket
+import subprocess
+import tempfile
+import time
+from urllib.error import URLError
+from urllib.request import urlopen
+
+from fixture_env import fixture_environment
+
+root = Path(__file__).resolve().parents[1]
+fixtures = root / 'testdata/first-login'
+template = '6f005f8fb63e8beddbe2ee063b87bc764afaa156'  # github.com/laravel/go v0.4.0
+module = 'github.com/assurrussa/flint'
+go = os.environ.get('GO', 'go')
+npm = os.environ.get('NPM', 'npm')
+
+
+def output(*args, **kwargs):
+    return subprocess.check_output(args, text=True, **kwargs).strip()
+
+
+def install(work, app, env):
+    source = os.environ.get('FLINT_FIRST_LOGIN_TEMPLATE')
+    if not source:
+        source = work / 'laravel'
+        subprocess.run(['git', 'clone', '--quiet', '--depth=1', '--branch', 'v0.4.0',
+                        'https://github.com/laravel/go.git', source], check=True)
+    # Export the pinned tree even when the optional local template has edits.
+    tar = work / 'app.tar'
+    subprocess.run(['git', '-C', source, 'archive', '--output=' + str(tar), template], check=True)
+    app.mkdir()
+    subprocess.run(['tar', '-xf', tar, '-C', app], check=True)
+    print('laravel/go', template, next(line for line in (app / 'go.mod').read_text().splitlines()
+                                       if line.startswith('go ')))
+
+    # Use Go's canonical module zip and version, including tags if present.
+    # Resolve only this checkout. Git's file-only settings live in this one subprocess.
+    revision = output('git', 'rev-parse', 'HEAD', cwd=root)
+    staging = work / 'staging'
+    local = dict(env, GOPROXY='direct', GONOSUMDB=module, GOMODCACHE=str(staging), GOFLAGS='-modcacherw',
+                 GIT_ALLOW_PROTOCOL='file', GIT_CONFIG_NOSYSTEM='1', GIT_CONFIG_GLOBAL=os.devnull,
+                 GIT_CONFIG_COUNT='1', GIT_CONFIG_KEY_0=f'url.{root.as_uri()}.insteadOf',
+                 GIT_CONFIG_VALUE_0='https://' + module)
+    release = json.loads(output(go, 'mod', 'download', '-json', module + '@' + revision, cwd=work, env=local))
+    if release['Origin']['Hash'] != revision:
+        raise SystemExit('Local proxy did not resolve the selected commit')
+    version = release['Version']
+    proxy = staging / 'cache/download'
+    cache = Path(output(go, 'env', 'GOMODCACHE', cwd=root)) / 'cache/download'
+    env.update(GOPROXY=f"{proxy.as_uri()},{cache.as_uri()}," + env.get('GOPROXY', 'https://proxy.golang.org'),
+               GONOPROXY='none', GONOSUMDB=module, GOMODCACHE=str(work / 'mod'),
+               GOFLAGS='-modcacherw -trimpath', GOTOOLCHAIN='local')
+    print('Installing', revision, 'with an empty GOMODCACHE')
+    shutil.copyfile(fixtures / 'main.go', app / 'main.go')
+    # Preserve both sets of reviewed checksums as in the clean upgrade runner.
+    # Third-party dependencies absent from both still use Go's checksum DB.
+    checksums = set((app / 'go.sum').read_text().splitlines())
+    checksums.update((Path(release['Dir']) / 'go.sum').read_text().splitlines())
+    (app / 'go.sum').write_text('\n'.join(sorted(checksums)) + '\n')
+    subprocess.run([go, 'get', module + '@' + version], cwd=app, env=env, check=True)
+    subprocess.run([go, 'mod', 'tidy'], cwd=app, env=env, check=True)
+    installed = json.loads(output(go, 'list', '-m', '-json', module, cwd=app, env=env))
+    if installed['Sum'] != release['Sum'] or installed['GoModSum'] != release['GoModSum']:
+        raise SystemExit('The installed module differs from the selected commit')
+    manifest = json.loads(output(go, 'mod', 'edit', '-json', cwd=app, env=env))
+    dependencies = {dep['Path']: dep['Version'] for dep in manifest['Require']}
+    if manifest.get('Replace') or dependencies[module] != version or dependencies['go.laravel.com'] != 'v0.4.0':
+        raise SystemExit('Unexpected dependency version or local replacement')
+    print('Go directive', manifest['Go'], output(go, 'version', cwd=app, env=env), installed['Sum'])
+    print(output(go, 'list', '-m', module, 'go.laravel.com', cwd=app, env=env))
+    if os.environ.get('FLINT_REPORT_DIR'):
+        Path(os.environ['FLINT_REPORT_DIR']).mkdir(parents=True, exist_ok=True)
+        report = Path(tempfile.mkdtemp(prefix='first-login-', dir=os.environ['FLINT_REPORT_DIR']))
+        for name in ('go.mod', 'go.sum'):
+            shutil.copyfile(app / name, report / name)
+        print('Dependency report', report)
+    return revision
+
+
+@contextmanager
+def postgres():
+    password = secrets.token_hex(24)
+    container = output('docker', 'run', '-d', '--rm', '--pull=never', '-e', 'POSTGRES_PASSWORD',
+                       '-p', '127.0.0.1::5432', 'postgres:17-alpine',
+                       env={**os.environ, 'POSTGRES_PASSWORD': password})
+    try:
+        port = output('docker', 'port', container, '5432').split(':')[-1]
+        cmd = ['docker', 'exec', '-i', container, 'psql', '-U', 'postgres', '-qAt', '-v', 'ON_ERROR_STOP=1']
+        for _ in range(90):
+            ready = subprocess.run(cmd + ['-h', '127.0.0.1'], input='select 1;', text=True, capture_output=True)
+            if ready.returncode == 0:
+                break
+            time.sleep(1)
+        else:
+            raise SystemExit('PostgreSQL startup timed out')
+        yield f'postgres://postgres:{password}@127.0.0.1:{port}/', cmd
+    finally:
+        output('docker', 'stop', '-t', '2', container)
+
+
+def check_browser(work, app, env, mode, base, revision, password):
+    for client in ('react', 'vue'):
+        with socket.socket() as sock:
+            sock.bind(('127.0.0.1', 0))
+            port = str(sock.getsockname()[1])
+        url = 'http://127.0.0.1:' + port
+        config = dict(env, APP_URL=url, SERVER_HOST='127.0.0.1', SERVER_PORT=port,
+                      FLINT_CLIENT=client, FLINT_BASE_PATH=base)
+        manifest = output('git', 'show', revision + f':ui/dist/{client}/flint-manifest.json', cwd=root)
+        digest = json.loads(manifest)['assetHashes']['app.js']
+        server = subprocess.Popen([work / 'site', 'serve'], cwd=app, env=config, stdout=subprocess.DEVNULL)
+        try:
+            for _ in range(120):
+                if server.poll() is not None:
+                    raise SystemExit('Application startup failed')
+                try:
+                    with urlopen(url + base, timeout=2) as response:
+                        if response.status == 200:
+                            break
+                except (URLError, TimeoutError):
+                    time.sleep(.2)
+            else:
+                raise SystemExit('Panel startup timed out')
+            subprocess.run(['node', 'check.mjs', url, base, mode, digest], cwd=work, check=True,
+                           input=password, text=True, timeout=90)
+            print('PASS', mode, base, client)
+        finally:
+            server.terminate()
+            server.wait(timeout=20)
+
+
+def create_admin(work, app, env, email, password):
+    # Laravel disables Secret prompts on pipes. Only stdin needs a terminal.
+    reader, terminal = pty.openpty()
+    try:
+        process = subprocess.Popen([work / 'site', 'flint:admin:create', email],
+                                   cwd=app, env=env, stdin=terminal, stderr=subprocess.PIPE)
+        try:
+            for prompt in (b'Administrator password', b'Repeat the administrator password'):
+                transcript = b''
+                while prompt not in transcript:
+                    if not select.select([process.stderr], [], [], 20)[0]:
+                        raise SystemExit('Timed out waiting for administrator password prompt')
+                    data = os.read(process.stderr.fileno(), 4096)
+                    if not data:
+                        raise SystemExit('Missing administrator password prompt')
+                    transcript += data
+                os.write(reader, (password + '\n').encode())
+            if process.wait(timeout=30):
+                raise SystemExit('Administrator creation failed')
+        finally:
+            if process.poll() is None:
+                process.kill()
+                process.wait()
+    finally:
+        os.close(reader)
+        os.close(terminal)
+
+
+def test(work):
+    app = work / 'app'
+    env = fixture_environment()
+    revision = install(work, app, env)
+    shutil.copy(fixtures / 'check.mjs', work)
+    (work / 'node_modules').symlink_to(root / 'examples/starter/web/node_modules')
+    password = secrets.token_hex(20)
+    with postgres() as (url, psql):
+        env.update(APP_ENV='local', APP_DEBUG='false', APP_URL='http://127.0.0.1:8000',
+                   APP_KEY='base64:' + base64.b64encode(secrets.token_bytes(32)).decode(),
+                   SESSION_DRIVER='database', DATABASE_URL=url + 'independent')
+
+        def command(*args, **kwargs):
+            return subprocess.run([work / 'site', *args], env=env, cwd=app, text=True,
+                                  timeout=60, capture_output=True, **kwargs)
+
+        def migrate():
+            subprocess.run([go, 'build', '-o', work / 'site', '.'], cwd=app, env=env, check=True)
+            result = command('migrate')
+            if result.returncode:
+                raise SystemExit(result.stderr + result.stdout)
+
+        output(*psql, input='CREATE DATABASE independent; CREATE DATABASE site;')
+        migrate()
+        for email in ('owner', 'second'):
+            create_admin(work, app, env, email + '@example.test', password)
+        accounts = output(*psql, 'independent', input='''SELECT email, account_id IS NOT NULL
+            FROM flint_admin_accounts LEFT JOIN flint_admin_owners ON account_id = id ORDER BY id;''')
+        if accounts.splitlines() != ['owner@example.test|t', 'second@example.test|f']:
+            raise SystemExit('Only the first account should be an owner')
+        print('PASS two interactive account creations, one initial owner')
+        for base in ('/admin', '/office'):
+            check_browser(work, app, env, 'independent', base, revision, password)
+
+        # Build the stock Inertia homepage only after verifying the embedded panel.
+        subprocess.run([npm, 'ci', '--no-audit', '--no-fund'], cwd=app, env=fixture_environment(), check=True)
+        subprocess.run([npm, 'run', 'build'], cwd=app, env=fixture_environment(), check=True)
+        shutil.copyfile(fixtures / 'host/main.go', app / 'main.go')
+        env['DATABASE_URL'] = url + 'site'
+        migrate()
+
+        def query(sql):
+            return output(*psql, 'site', input=sql)
+
+        # Give the real Laravel guard three distinct host accounts and a staff directory.
+        query(f'''CREATE EXTENSION pgcrypto;
+            ALTER TABLE users ADD is_staff boolean DEFAULT false, ADD can_manage_access boolean DEFAULT false;
+            INSERT INTO users (id, name, email, email_verified_at, password, is_staff, can_manage_access,
+                               created_at, updated_at)
+            SELECT n, label, label || '@example.test', now(), crypt('{password}', gen_salt('bf')), n < 3, n = 1, now(), now()
+            FROM (VALUES (1, 'manager'), (2, 'staff'), (3, 'reader')) AS accounts(n, label);''')
+        check_browser(work, app, env, 'host', '/admin', revision, password)
+
+        env['WITH_ACCESS'] = '1'
+        result = command('migrate')
+        if result.returncode:
+            raise SystemExit(result.stderr + result.stdout)
+        bootstrap = 'flint:admin:access:bootstrap'
+        for namespace, subject in [('laravel', '2'), ('laravel', '3'), ('laravel', '99'), ('other', '1')]:
+            result = command(bootstrap, namespace, subject)
+            if not result.returncode or 'verify bootstrap target' not in result.stderr:
+                raise SystemExit('Expected an ineligible bootstrap target to be rejected')
+        if query('SELECT COUNT(*) FROM flint_rbac_members;') != '0':
+            raise SystemExit('Denied bootstrap changed the catalogue')
+        for _ in range(2):
+            command(bootstrap, 'laravel', '1', check=True)
+            if query('SELECT generation, (SELECT COUNT(*) FROM flint_rbac_grants) FROM flint_rbac_gen;') != '1|1':
+                raise SystemExit('Expected a single committed grant and no change on repeat')
+        print('PASS four ineligible targets rejected, one management grant after repeated bootstrap')
+        for base in ('/admin', '/office'):
+            check_browser(work, app, env, 'access', base, revision, password)
+
+
+if __name__ == '__main__':
+    with tempfile.TemporaryDirectory(prefix='flint-login-') as temporary:
+        test(Path(temporary).resolve())
