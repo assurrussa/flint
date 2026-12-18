@@ -108,7 +108,7 @@ if (process.env.FLINT_TEST_CUSTOM_PAGES === '1') {
     await page.emulateMedia({ forcedColors: 'none' });
     expect(await approvalStatus(page, 1)).toBe(409);
     await bell(page).click();
-    await expect(page.locator('.flint-inbox-heading strong')).toContainText('Unread 1');
+    await expect(page.locator('.flint-inbox-heading strong')).toHaveText('Notifications Unread 1');
     const notice = 'Published · A quiet workspace';
     await page.getByRole('link', { name: notice }).click();
     await expect(page).toHaveURL(reviews + '/1');

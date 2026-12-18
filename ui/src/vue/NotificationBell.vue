@@ -34,7 +34,7 @@ watch(details, (element, _, cleanup) => {
     </summary>
     <div class="flint-inbox-popover">
       <div class="flint-inbox-heading">
-        <strong>{{ t('Notifications') }}<span v-if="state.unread" :title="hint"><span class="flint-sr-only">{{ t('Unread') }} </span>{{ state.unread }}</span></strong>
+        <strong>{{ t('Notifications') }}<span v-if="state.unread" :title="hint"><span class="flint-sr-only">{{ ' ' + t('Unread') + ' ' }}</span>{{ state.unread }}</span></strong>
         <Link :href="center.url" @click="closeDisclosure(details)">{{ t('All notifications') }}</Link>
       </div>
       <NotificationList :controller="controller" view="preview" />
