@@ -58,6 +58,19 @@ The default Flint prefix is `flint_`. Set `FLINT_TABLE_PREFIX` before the first 
 
 Set `FLINT_DIAGNOSTICS=true` to enable the example diagnostic policy for the project owner. To exercise it on a disposable database, also set `FLINT_TEST_AUDIT_FAILURE=true` and try to create a category named `Rollback example`. Flint rolls back the write. The owner can open the approved cause in the error notification, and the editor sees the request ID.
 
+## Edit your own posts
+
+Run `go run . migrate` from `examples/starter` when upgrading. With independent
+accounts and Access, open **My posts** at `/admin/posts`. Create a text post,
+edit it, move it to **Trash** and restore it. Each author sees their own posts.
+Grant `posts.view` for the list and choose the write permissions separately
+from `posts.create`, `posts.update`, `posts.delete` and `posts.restore`.
+
+[The walkthrough](../../docs/standalone-forms.md) follows the routes, menu,
+DataGrid, forms and Laravel handlers. Set `FLINT_DEMO_POSTS=false` to remove
+the module and keep the `personal_posts` data. The [formatted messages
+example](#edit-a-formatted-message) uses a separate Resource with attachments.
+
 ## Personal workspace
 
 Run `go run . migrate` when updating an existing installation. Try **Customize

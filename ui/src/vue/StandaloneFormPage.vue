@@ -1,0 +1,52 @@
+<script setup lang="ts">
+import { router } from '@inertiajs/vue3'
+import { ref, shallowRef, watch } from 'vue'
+
+import { Form } from '../form/vue/index.ts'
+import { pageShell } from '../shared/page.ts'
+import { createStandaloneForm, formBack, leaveSavedForm, type StandaloneFormProps } from '../shared/standaloneForm.ts'
+import { focusFirstInvalid } from '../shared/writeState.ts'
+import Button from './Button.vue'
+import { useDraftGuard, useLocale } from './composables.ts'
+import PageHeader from './PageHeader.vue'
+import Panel from './Panel.vue'
+import Shell from './Shell.vue'
+
+const props = defineProps<StandaloneFormProps>()
+const { locale, t } = useLocale()
+const container = ref<HTMLDivElement>()
+let editor = createStandaloneForm(props.form)
+const state = shallowRef(editor.getState())
+watch(() => props.form.url, (_, previous, cleanup) => {
+  if (previous !== undefined) editor = createStandaloneForm(props.form)
+  state.value = editor.getState()
+  cleanup(editor.subscribe(() => { state.value = editor.getState() }))
+}, { immediate: true, flush: 'sync' })
+
+useDraftGuard(() => state.value.dirty || state.value.busy)
+watch(() => state.value.validation, count => {
+  if (count) focusFirstInvalid(container.value)
+}, { flush: 'post' })
+watch(() => state.value.saved, saved => {
+  if (saved) leaveSavedForm(router, props.form, locale.value.language)
+}, { flush: 'post' })
+</script>
+
+<template>
+  <Shell v-bind="pageShell(props)" :title="form.title">
+    <div class="flint-edit" ref="container">
+      <PageHeader :title="form.title" :back="formBack(form, locale.language)" />
+      <Panel>
+        <Form :fields="form.fields" :values="state.values" :errors="state.errors" :disabled="state.disabled"
+          @change="editor.change" @submit="editor.submit">
+          <p v-if="state.message" role="alert" tabindex="-1" class="flint-alert">{{ t(state.message) }}</p>
+          <footer class="flint-actions">
+            <Button type="submit" icon="check" :disabled="state.disabled" :loading="state.busy">
+              {{ t(state.busy ? 'Saving changes…' : form.submit) }}
+            </Button>
+          </footer>
+        </Form>
+      </Panel>
+    </div>
+  </Shell>
+</template>

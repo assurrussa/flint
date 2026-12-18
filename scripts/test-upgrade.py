@@ -42,7 +42,7 @@ def publish(source, version):
         print(version, file=versions)
     files = [source / "go.mod", source / "go.sum", *source.glob("*.go")]
     for name in (
-        "appearance", "authhub", "authmail", "cmd", "crud", "dashboard", "datagrid",
+        "appearance", "authhub", "authmail", "cmd", "crud", "dashboard", "datagrid", "form",
         "internal", "locks", "notifyhub", "otp", "realtime", "resource", "workflows",
         "views", "ui/dist", "ui/scaffold", "ui/sdk", "ui/src/native",
     ):
@@ -58,6 +58,8 @@ def install_host():
     host.mkdir()
     for name in ("bootstrap", "database", "handlers", "models", "policies", "resources"):
         shutil.copytree(starter / name, host / name, ignore=shutil.ignore_patterns("*_test.go"))
+    if (starter / "posts").is_dir():
+        shutil.copytree(starter / "posts", host / "posts", ignore=shutil.ignore_patterns("*_test.go"))
     shutil.copy(starter / "administrator_directory_fixture_test.go", host)
     for path in host.rglob("*.go"):
         path.write_text(path.read_text().replace(module + "/examples/starter", "example.test/upgrade"))

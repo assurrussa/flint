@@ -1,0 +1,67 @@
+import assert from 'node:assert/strict'
+import test, { type TestContext } from 'node:test'
+
+import { gridActions, rowControls, type GridState } from '../src/shared/standaloneGrid.ts'
+
+test('standard row controls match the panel and custom actions keep their label', () => {
+  const actions = ['view', 'edit', 'restore', 'delete', 'publish', 'constructor'].map(key => ({
+    key, label: 'Label ' + key, url: '/admin/' + key,
+  }))
+  const controls = rowControls({ id: '1', values: {}, actions })!
+  assert.deepEqual(controls.map(ctrl => ctrl.icon), ['eye', 'pencil', 'refresh', 'trash', undefined, undefined])
+  for (const { action, attrs, style } of controls.slice(0, 4)) {
+    assert.deepEqual(attrs, { 'aria-label': action.label, title: action.label })
+    assert.equal(style.includes('flint-list-action-danger'), action.key === 'delete')
+  }
+})
+
+const action = {
+  key: 'restore', label: 'Restore', method: 'POST' as const,
+  url: '/admin/posts/5/restore', body: { revision: '27' },
+}
+
+function setup(t: TestContext) {
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: {
+    location: { href: 'https://example.test/admin/posts?trash=1' },
+  } })
+  t.after(() => { Reflect.deleteProperty(globalThis, 'window') })
+  const states: GridState[] = []
+  const reload = t.mock.fn()
+  const actions = gridActions({ reload, visit: t.mock.fn() }, next => states.push(next))
+  return { actions, states, reload }
+}
+
+test('grid sends the host command once and waits for the new list', async t => {
+  const { actions, states, reload } = setup(t)
+  const send = t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 204 }))
+  const result = actions.run(action, null)
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(reload.mock.callCount(), 1)
+  await actions.run(action, null)
+  assert.equal(send.mock.callCount(), 1)
+  const [url, options] = send.mock.calls[0]!.arguments
+  assert.equal(url, 'https://example.test/admin/posts/5/restore')
+  assert.equal(options.method, 'POST')
+  assert.deepEqual(JSON.parse(options.body), { revision: '27' })
+  assert.equal(states.at(-1)?.busy, true)
+  const [visit] = reload.mock.calls[0]!.arguments
+  visit.onSuccess()
+  visit.onFinish()
+  await result
+  assert.equal(states.at(-1)?.busy, false)
+  assert.equal(states.at(-1)?.error, undefined)
+})
+
+test('grid reports stale commands and discards replies after leaving the page', async t => {
+  const { actions, states, reload } = setup(t)
+  const send = t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 409 }))
+  await actions.run(action, null)
+  assert.equal(states.at(-1)?.error, 'The record changed. Reload the list.')
+  const result = actions.run(action, null)
+  const count = states.length
+  actions.dispose()
+  await result
+  assert.equal(send.mock.calls[1]!.arguments[1].signal.aborted, true)
+  assert.equal(states.length, count)
+  assert.equal(reload.mock.callCount(), 0)
+})

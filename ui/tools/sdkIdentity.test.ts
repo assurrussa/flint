@@ -22,7 +22,8 @@ test('SDK identity follows normalized package inputs independently for React and
   const paths = [
     'tools/sdk.mjs', 'tools/build.mjs', 'tools/build.d.mts', 'tools/typecheck.mjs', 'src/native/session-history.js',
     'src/shared/slug.ts', 'src/shared/fonts/inter-OFL.txt', 'src/react/Field.tsx', 'src/vue/Field.vue', 'src/datagrid/react/Grid.tsx',
-    'src/datagrid/vue/Grid.vue', 'src/react/entry.ts', 'src/vue/entry.ts', 'sdk/flint-react.tgz',
+    'src/datagrid/vue/Grid.vue', 'src/form/react/Form.tsx', 'src/form/vue/Form.vue',
+    'src/react/entry.ts', 'src/vue/entry.ts', 'sdk/flint-react.tgz',
   ]
   const config = JSON.parse(readFileSync(join(ui, 'package.json'), 'utf8'))
   for (const root of [a, b]) {
@@ -38,7 +39,7 @@ test('SDK identity follows normalized package inputs independently for React and
   assert.notEqual(react, vue)
   assert.equal(fingerprint(b, 'react'), react)
   assert.equal(fingerprint(b, 'vue'), vue)
-  for (const name of ['src/react/entry.ts', 'sdk/flint-react.tgz', 'src/vue/Field.vue', 'src/datagrid/vue/Grid.vue']) {
+  for (const name of ['src/react/entry.ts', 'sdk/flint-react.tgz', 'src/vue/Field.vue', 'src/datagrid/vue/Grid.vue', 'src/form/vue/Form.vue']) {
     writeFileSync(join(b, name), 'changed')
   }
   assert.equal(fingerprint(b, 'react'), react)
