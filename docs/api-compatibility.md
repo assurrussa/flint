@@ -136,3 +136,25 @@ replacement first. Retain the old call for the remainder of v1 and
 consider removal at the next major version. Keep separate release notes
 for CLI behavior, including any new required flags, because Go and
 TypeScript comparisons cannot detect those changes.
+
+### Page and widget generators before v1
+
+Through `f299e16`, `flint:make:page Guide` and `flint:make:widget Stats`
+accepted an implicit panel-wide audience. Update scripts to supply an
+[explicit policy](extensions.md#generate-a-page-or-dashboard-widget).
+To keep the same audience, use
+
+```sh
+go run . flint:make:page Guide --auth=panel --client vue
+go run . flint:make:widget Stats --auth=panel --client both
+```
+
+Use `--auth=host` for a host callback or `--auth=rbac` for an Access
+permission. Previously generated Go modules, client files and the
+default `flint:make:module` policy are unchanged. Existing deployments
+require no data migration. Audit older loaders before adding private data.
+
+Alongside `make check-api`, run `make test-generated-components`. It builds
+the generated Go declarations and both clients in a temporary host. It
+checks the navigation, direct requests, inherited API policies and loader
+counts, then opens the React and Vue pages and widgets in Chromium.

@@ -125,26 +125,6 @@ func (c *makeFieldCommand) Flags(flags *flag.FlagSet) {
 	flags.BoolVar(&c.force, "force", false, "Overwrite existing files")
 }
 
-func (c *makeFieldCommand) targets() ([]clientTarget, error) {
-	if strings.TrimSpace(c.client) != "both" {
-		client, err := resolveClient(c.client, c.defaultClient)
-		if err != nil {
-			return nil, err
-		}
-		return []clientTarget{{client: client, dir: componentDir(c.uiDir, client, "fields")}}, nil
-	}
-	if dir := strings.TrimSpace(c.uiDir); dir != "" {
-		return []clientTarget{
-			{client: ClientReact, dir: dir, subdir: ClientReact},
-			{client: ClientVue, dir: dir, subdir: ClientVue},
-		}, nil
-	}
-	return []clientTarget{
-		{client: ClientReact, dir: componentDir("", ClientReact, "fields")},
-		{client: ClientVue, dir: componentDir("", ClientVue, "fields")},
-	}, nil
-}
-
 func (c *makeFieldCommand) Run(_ context.Context, output *console.Console) error {
 	entity, err := parseEntityName(output.Args[0])
 	if err != nil {
@@ -154,7 +134,7 @@ func (c *makeFieldCommand) Run(_ context.Context, output *console.Console) error
 	if err != nil {
 		return err
 	}
-	targets, err := c.targets()
+	targets, err := componentTargets(c.client, c.defaultClient, c.uiDir, "fields")
 	if err != nil {
 		return err
 	}
