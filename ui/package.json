@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "check": "vue-tsc --noEmit && node --test tools/*.test.ts",
+    "typecheck:fast": "vue-tsc --noEmit --incremental --tsBuildInfoFile node_modules/.cache/flint-fast.tsbuildinfo",
     "build": "vite build --mode react && vite build --mode vue",
     "pack-sdk": "node tools/pack.mjs"
   },

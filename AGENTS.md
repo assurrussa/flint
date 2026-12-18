@@ -16,7 +16,7 @@ Run Make targets from the repository root.
 
 Use Go naming conventions and `make fmt` for the configured gofumpt and gci formatters. Use two-space indentation and PascalCase component filenames in the React and Vue clients.
 
-Put Go `TestXxx` functions in neighboring `*_test.go` files, Node tests in `ui/tools/*.test.ts`, and Playwright specs in `examples/starter/web/tests/*.spec.js`. Use `make test` or `make test-ui` while iterating. Run `make check` for lint, tests, generated files, browser scenarios and the clean consumer. See [Build and check Flint](README.md#build-and-check-flint) for setup and database fixtures.
+Put Go `TestXxx` functions in neighboring `*_test.go` files, Node tests in `ui/tools/*.test.ts`, and Playwright specs in `examples/starter/web/tests/*.spec.js`. While iterating, run the affected tests and `make check-fast`, or use `make check-fast-go` or `make check-fast-ui` for a single layer. At the end, run `make check` for lint, tests, generated files, browser scenarios and the clean consumer. Use `make check-all` for the full SQL matrix. Fix failures and rerun the affected checks. See [Build and check Flint](README.md#build-and-check-flint) for setup and database fixtures.
 
 ## Commits and Pull Requests
 
