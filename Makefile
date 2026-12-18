@@ -49,6 +49,7 @@ help:
 	  'Set up checks: deps, lint-install, browser-install' \
 	  'Independent sections: test-browser-sections (SQLite), test-browser-sections-sql (PostgreSQL + MySQL), test-browser-sections-matrix (all 6 cells)' \
 	  'Packaged action forms: test-browser-action-forms (SQLite), test-browser-action-forms-sql (PostgreSQL + MySQL), test-browser-action-forms-matrix (all 6 cells)' \
+	  'check-fast: run check-fast-go and check-fast-ui locally, without browsers or external services' \
 	  'Local gate: check (Go, formatting, lint, UI, browser modes, notifications and clean consumer)' \
 	  'Root package coverage: coverage-root (SQLite), coverage-all (all modules, SQL fixtures and Redis)' \
 	  'Session renewal: test-sso (local TLS issuer, React and Vue)' \
@@ -333,6 +334,21 @@ test-consumer: test-backoffice
 .PHONY: test-extensions
 test-extensions:
 	cd examples/starter && sh web/test-clean-consumer.sh extensions
+
+# Keep Go and UI sequential even with make -j on a small development machine.
+.PHONY: check-fast check-fast-go check-fast-ui
+check-fast: check-fast-go
+	$(MAKE) check-fast-ui
+
+check-fast-go:
+	GO="$(GO)" python3 -B scripts/test-fast.py
+
+check-fast-ui:
+	$(NPM) --prefix ui run typecheck:fast
+	cd ui && node --test --test-concurrency=2 --test-reporter=dot \
+	  tools/sdkV2.test.ts tools/guest.test.ts tools/access.test.ts tools/csrf.test.ts \
+	  tools/customPage.test.ts tools/datagrid-boundary.test.ts tools/grid-views.test.ts \
+	  tools/reactiveForm.test.ts tools/writeState.test.ts
 
 # Keep the browser modes sequential: they use the same local ports.
 check: test

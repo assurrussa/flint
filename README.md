@@ -505,8 +505,30 @@ by inspecting `statements.files` and the recorded skips. Only statements in
 Independent browser processes, internal packages and client code need their own
 checks. Avoid publishing reports containing application source or local paths.
 
-From the repository root, use Go 1.27.5, Node 24, npm, Python 3 (for the
-clean consumer check), and GNU Make (including macOS's system make).
+### Quick checks during development
+
+Use Go 1.27.5, Python 3, Node 24, npm and GNU Make from the repository root.
+Install the UI dependencies once with `npm --prefix ui ci` or use the existing
+`make deps` setup. Run `make check-fast` after a small change. It runs these
+steps in order, even with `make -j`. Either step also works on its own.
+
+| Command | Scope |
+| --- | --- |
+| `make check-fast-go` | Selected tests from all five Go modules, including minimal embedding, access control, SQLite CRUD, DataGrid, Starter CLI and adapters. No Node setup required. |
+| `make check-fast-ui` | Incremental type checking for React and Vue, then selected Node tests for SDK exports, access, forms and grid settings. |
+
+The [Go selection](scripts/test-fast.py) fails if a named test goes missing
+or skips. Go uses its normal cache and defaults to two processors here.
+Set `GOMAXPROCS=1` to use one. Node runs at most two test files at once.
+TypeScript stores its incremental data under `ui/node_modules/.cache`.
+The first run can take longer while dependencies compile.
+
+### Full checks before integration
+
+Finish with `make check`, or `make check-all` when running the SQL matrix.
+The quick checks omit the rest of the suite, full vet, formatting, lint,
+regeneration checks, browser scenarios and clean consumers. For the full
+setup, run these commands from the repository root.
 
 ```sh
 make deps
