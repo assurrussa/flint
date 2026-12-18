@@ -1,0 +1,1 @@
+export{t as mountRichText}from"./richtext-tiptap-XMq20VHb.js";

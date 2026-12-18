@@ -42,6 +42,35 @@ async function capture(page, client) {
   });
 }
 
+test('product editor keeps its width across photo and relation tabs and fits a narrow phone', async ({ page }) => {
+  await page.setViewportSize({ width: 1536, height: 960 });
+  await signInDirectory(page);
+  await edit(page, products, 'Desk Mat');
+  const tabs = page.getByRole('tablist', { name: 'Form sections' });
+  const stores = tabs.getByRole('tab', { name: /^Stores \(/ });
+  await expect(stores).toBeVisible();
+  const width = () => tabs.evaluate(strip => strip.clientWidth);
+  const initialWidth = await width();
+  const trash = button(page, 'Move to trash');
+  const actionLeft = await trash.evaluate(button => button.getBoundingClientRect().left);
+
+  await page.getByLabel('Product photo', { exact: true }).setInputFiles(photo);
+  const preview = page.getByRole('img', { name: 'Product photo', exact: true });
+  await expect(preview).toBeVisible();
+  await expect.poll(() => trash.evaluate(button => button.getBoundingClientRect().left)).toBeCloseTo(actionLeft, 0);
+  await stores.click();
+  await expect(page.locator('.flint-relation:visible')).toBeVisible();
+  await expect(preview).toBeHidden();
+  await expect.poll(width).toBe(initialWidth);
+  await tabs.getByRole('tab', { name: 'Product', exact: true }).click();
+  await expect(preview).toBeVisible();
+  await expect.poll(width).toBe(initialWidth);
+
+  await page.setViewportSize({ width: 320, height: 640 });
+  await expect.poll(() => tabs.evaluate(strip => strip.scrollWidth <= strip.clientWidth)).toBe(true);
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
 test('order sections keep the local items and reconcile two open editors', async ({ page, context }, { project }) => {
   await signInDirectory(page);
   await page.setViewportSize({ width: 1370, height: 908 });

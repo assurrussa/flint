@@ -1,6 +1,6 @@
 @layer flint.components {
 /* Page, sheet and dialog share the same fields, keyboard order and actions. */
-.flint-edit[data-wide] { max-inline-size: 72rem; container: flint-edit / inline-size; }
+.flint-edit[data-wide] { max-inline-size: none; container: flint-edit / inline-size; }
 .flint-edit[data-page-size="sm"] { max-inline-size: 27rem; }
 .flint-edit[data-page-size="md"] { max-inline-size: 37rem; }
 .flint-edit[data-page-size="lg"] { max-inline-size: 52rem; }
@@ -8,7 +8,12 @@
 .flint-edit[data-page-size="full"] { max-inline-size: none; }
 .flint-edit .flint-heading { flex-wrap: wrap; gap: .75rem; }
 .flint-edit .flint-heading h1 { min-inline-size: 0; flex: 1 1 12rem; overflow-wrap: anywhere; }
-.flint-edit .flint-heading .flint-actions { gap: .6rem; }
+.flint-edit .flint-heading .flint-actions { min-inline-size: 0; gap: .6rem; }
+.flint-edit :is(.flint-heading, .flint-editor-actions) :is(.flint-button, a) {
+  max-inline-size: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 /* Keep the sole save action within reach on tall phone forms. Long
    headings and additional host actions retain their ordinary layout. */
 @media (max-width: 47rem) and (min-height: 35rem) {
@@ -36,6 +41,8 @@
 .flint-heading .flint-editor-back { padding-inline: 0; inline-size: var(--flint-control-height); }
 .flint-edit .flint-heading small, .flint-record-detail-context span {
   display: inline-block;
+  max-inline-size: calc(100% - .55rem);
+  overflow-wrap: anywhere;
   margin-inline-start: .55rem;
   padding: .2rem .55rem;
   vertical-align: middle;
@@ -61,21 +68,32 @@
 .flint-form[data-editor-page] > .flint-form-section > .flint-section-groups { gap: var(--flint-space-4); }
 .flint-form[data-editor-page] > .flint-form-section > .flint-section-groups > .flint-field-group,
 .flint-form[data-editor-page] > .flint-relation,
-.flint-form[data-editor-page] > .flint-editor-actions {
+.flint-form[data-editor-page] > .flint-editor-tools > .flint-editor-actions {
   padding: var(--flint-panel-padding);
   background: var(--flint-surface);
   border: 1px solid var(--flint-border);
   border-radius: var(--flint-panel-radius);
   box-shadow: var(--flint-panel-shadow);
 }
-.flint-form[data-editor-page] > .flint-editor-actions { margin: 0; }
+.flint-form[data-editor-page] > .flint-editor-tools > .flint-editor-actions { margin: 0; }
 .flint-form[data-editor-page] > .flint-relation-note { color: var(--flint-page-muted); }
-/* Reserve the preview column even before an image has been chosen. */
-@container flint-edit (min-width: 43rem) {
-  .flint-edit .flint-form[data-action-aside] { grid-template-columns: minmax(0, 2fr) minmax(14rem, 1fr); }
-  .flint-form[data-action-aside] > :not(.flint-form-section, .flint-editor-actions) { grid-column: 1 / -1; }
-  .flint-form[data-action-aside] > .flint-editor-actions { align-self: start; }
-  .flint-form[data-action-aside] > .flint-editor-actions .flint-button-danger { flex: 1 1 100%; }
+/* Keep the image and actions together on edit pages. Other surfaces
+   keep the save button in a full-width footer, including sticky sheets. */
+.flint-editor-tools { display: contents; }
+@container flint-edit (max-width: 48rem) {
+  .flint-edit .flint-form-shell { grid-template-columns: minmax(0, 1fr); }
+}
+@container flint-edit (min-width: 46rem) {
+  .flint-edit .flint-form[data-preview] { grid-template-columns: minmax(0, 2fr) minmax(14rem, 1fr); }
+  .flint-form[data-preview] > :not(.flint-form-section, .flint-editor-tools),
+  .flint-form[data-preview] > .flint-editor-tools > .flint-editor-actions { grid-column: 1 / -1; }
+  .flint-form[data-editor-page="edit"][data-preview] > .flint-editor-tools {
+    display: grid;
+    align-self: start;
+    min-inline-size: 0;
+    gap: var(--flint-space-4);
+  }
+  .flint-form[data-editor-page="edit"][data-preview] > .flint-editor-tools .flint-button-danger { flex: 1 1 100%; }
 }
 .flint-form-tabs {
   min-inline-size: 0;
@@ -88,10 +106,26 @@
     linear-gradient(to right, var(--flint-border), transparent) left / 10px 100% no-repeat,
     linear-gradient(to left, var(--flint-border), transparent) right / 10px 100% no-repeat;
 }
-.flint-form-tabs button { flex: none; border-block-end-width: 2px; font-size: .93rem; font-weight: 500; }
+.flint-form-tabs button {
+  flex: none;
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  border-block-end-width: 2px;
+  font-size: .93rem;
+  font-weight: 500;
+}
 .flint-form[data-editor-page] > .flint-form-tabs {
   background: transparent;
   gap: clamp(1rem, 2vw, 2rem);
+}
+/* Short tab lists fit in two rows on phones. Longer lists stay scrollable. */
+@container flint-form (max-width: 31rem) {
+  .flint-form[data-editor-page] > .flint-form-tabs:not(:has(> :nth-child(5))) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0 .5rem;
+  }
 }
 .flint-form[data-editor-page] > .flint-form-tabs button:not([aria-selected="true"]) { color: var(--flint-page-muted); }
 .flint-form[data-editor-page] > .flint-form-tabs button[aria-selected="true"] { color: var(--flint-page-link); }
@@ -109,19 +143,17 @@
 }
 .flint-form-section:not([hidden]) {
   display: grid;
+  min-inline-size: 0;
   align-items: start;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--flint-space-4);
-}
-@container flint-form (min-width: 43rem) {
-  .flint-form-section:not([hidden]):has(> .flint-form-image) {
-    grid-template-columns: minmax(0, 2fr) minmax(14rem, 1fr);
-  }
 }
 .flint-section-fields { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--flint-form-gap); }
 .flint-form-image {
   position: relative;
   display: grid;
+  inline-size: 100%;
+  align-self: start;
   padding: 0;
   overflow: hidden;
   min-inline-size: 0;
@@ -130,7 +162,7 @@
   background: var(--flint-surface-muted);
   cursor: zoom-in;
 }
-.flint-form-image img { width: 100%; aspect-ratio: 4 / 3; max-height: 28rem; object-fit: contain; }
+.flint-form-image img { width: 100%; aspect-ratio: 4 / 3; max-height: min(28rem, 48dvh); object-fit: contain; }
 .flint-form-image svg {
   position: absolute;
   inset: auto .65rem .65rem auto;
@@ -258,14 +290,17 @@ body:has(:is(.flint-editor-dialog,.flint-record-detail)[open]) { overflow: hidde
   .flint-editor-dialog .flint-heading > .flint-actions { order: 1; flex: 1 1 100%; }
   .flint-edit :is(input, textarea, [contenteditable], select) { scroll-margin-block: 5rem 8rem; }
   .flint-editor-actions .flint-button { min-height: 44px; }
-  .flint-form[data-editor-page] > .flint-editor-actions { padding-block: .65rem max(.65rem, env(safe-area-inset-bottom)); }
-  .flint-form[data-editor-page="edit"] > .flint-editor-actions { position: static; }
+  .flint-form[data-editor-page] > .flint-editor-tools > .flint-editor-actions { padding-block: .65rem max(.65rem, env(safe-area-inset-bottom)); }
+  .flint-form[data-editor-page="edit"] > .flint-editor-tools > .flint-editor-actions { position: static; }
   .flint-editor-dialog .flint-editor-actions { padding-bottom: max(1rem, env(safe-area-inset-bottom)); }
 }
-@media (max-width: 47rem) and (max-height: 24rem) {
-  .flint-editor-dialog .flint-heading, .flint-editor-actions { position: static; }
+@media (max-height: 27rem) {
+  .flint-editor-dialog .flint-heading, .flint-editor-dialog .flint-editor-actions, .flint-editor-actions,
+  .flint-record-detail[data-surface="drawer"] > header, .flint-record-detail .flint-detail-actions { position: static; }
+  .flint-editor-dialog, .flint-record-detail[data-surface="drawer"] { scroll-padding-block: 1rem; }
+  .flint-edit :is(input, textarea, [contenteditable], select) { scroll-margin-block: 1rem; }
 }
-@media (pointer: coarse) {
+@media (pointer: coarse), (max-width: 480px) {
   .flint-field-group > summary, .flint-action-selection summary { min-block-size: 44px; align-content: center; }
 }
 
@@ -348,7 +383,7 @@ body:has(:is(.flint-editor-dialog,.flint-record-detail)[open]) { overflow: hidde
 }
 /* Position the action beside the heading without reordering the tab stops.
    Errors and conflicts still occupy the full width below the fields. */
-@container flint-form (min-width: 31rem) {
+@container flint-form (min-width: 22rem) {
   div.flint-field-group:not([hidden]):has(> h3 + .flint-section-fields + .flint-section-actions > .flint-actions:only-child) {
     display: grid;
     grid-template-columns: minmax(0, 1fr) fit-content(60%);

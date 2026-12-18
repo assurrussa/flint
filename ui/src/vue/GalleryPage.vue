@@ -5,6 +5,7 @@ import DataGrid from '../datagrid/vue/DataGrid.vue'
 import type { ShellProps } from '../shared/contracts.ts'
 import { gallerySlugControl, type GallerySlug } from '../shared/gallery.ts'
 import EditorField from './EditorField.vue'
+import Icon from './Icon.vue'
 import { confirmGalleryReset, galleryDraft, galleryGrid, galleryLayout, galleryNotification, saveGalleryLayout } from '../shared/gallery.ts'
 import '../shared/gallery.css'
 import '../shared/list.css'
@@ -28,6 +29,10 @@ import RichTextField from './RichTextField.vue'
 const props = defineProps<ShellProps & { galleryCommand?: GalleryRoutes, galleryGridKey?: string, gallerySlug?: GallerySlug }>()
 const { t, locale } = useLocale()
 const slug = ref(props.gallerySlug?.choices.title ?? '')
+const showExamples = ref(false)
+function followExample(event: MouseEvent) {
+  if (event.target instanceof HTMLAnchorElement) showExamples.value = false
+}
 const generation = ref(0)
 const tone = ref('info')
 const badge = ref(true)
@@ -78,7 +83,11 @@ async function reset(event: MouseEvent) {
 <template>
   <Shell v-bind="props" :title="t('Component gallery')">
     <PageHeader :title="t('Component gallery')" />
-    <nav class="flint-example-nav" :aria-label="t('Component examples')">
+    <nav class="flint-example-nav" :aria-label="t('Component examples')" @click="followExample">
+      <button type="button" class="flint-button flint-button-secondary" :aria-expanded="showExamples"
+              @click="showExamples = !showExamples">
+        {{ t('Component examples') }} <Icon name="chevron" />
+      </button>
       <a v-for="item in examples" :key="item.target" :href="'#' + item.target">{{ t(item.title) }}</a>
       <a href="#gallery-code">{{ t('Code examples') }}</a>
     </nav>

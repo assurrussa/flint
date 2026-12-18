@@ -26,8 +26,8 @@ export function SettingsNavigation({ settingsItems, profile, settingsSection, ac
       onClick={event => { if (event.target instanceof Element && event.target.closest('a')) close() }}>
       <button ref={toggle} type="button" className="flint-button flint-button-secondary flint-settings-toggle"
         aria-expanded={open} onClick={() => setOpen(!open)}>
-        <span className="flint-sr-only">{t('Settings sections')}</span>
-        {current ? localized(language, t(current.title), current.titles) : t('Settings')}
+        {t('Settings sections')}
+        {current && <span className="flint-sr-only">{localized(language, t(current.title), current.titles)}</span>}
         <Icon name="chevron" />
       </button>
       {groups.map(group => <div key={group.title} className="flint-settings-group">

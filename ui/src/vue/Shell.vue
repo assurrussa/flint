@@ -85,6 +85,7 @@ function select(event: MouseEvent) {
           <Icon name="menu" />
         </button>
         <span v-else-if="!configured.header?.length && !quickLinks.length" class="flint-topbar-title">{{ title }}</span>
+        <span v-if="hasSidebar" class="flint-topbar-brand" :title="brand?.name">{{ brand?.name || 'Flint' }}</span>
         <div class="flint-header-actions">
           <nav v-if="quickLinks.length || header.utilities.length" class="flint-header-links" :aria-label="menuLabel">
             <Link v-if="quickLinks.length" class="flint-icon-button" :data-header-link="quickLinks[0].id" :href="quickLinks[0].url"

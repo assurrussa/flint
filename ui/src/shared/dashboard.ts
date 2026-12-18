@@ -182,6 +182,27 @@ export function arrange(widgets: Widget[], layout: Layout) {
   return layout.order.flatMap(key => widgets.find(widget => widget.key === key) ?? [])
 }
 
+// Derive each scale and translation once per visible card. Keep the original
+// widget intact for custom renderers and the independent layout editor.
+export function dashboardCards(arranged: Widget[], layout: Layout, language: Language) {
+  return arranged.filter(widget => !layout.hidden.includes(widget.key)).map(widget => {
+    const items = widget.kind === 'custom' || widget.failed ? [] : widget.items ?? []
+    return {
+      widget,
+      heading: localized(language, widget.title, widget.titles),
+      span: selectedWidth(layout, widget.key) ?? widget.span,
+      chart: widget.kind === 'chart' && items.length > 1 ? chartLine(widget) : '',
+      maximum: widget.kind === 'distribution' ? maxValue(widget) : undefined,
+      rows: items.map(item => ({
+        label: localized(language, item.label, item.labels),
+        detail: widgetDetail(widget.kind, item, language),
+        url: item.url,
+        value: item.value,
+      })),
+    }
+  })
+}
+
 export function moveWidget(layout: Layout, key: string, delta: -1 | 1): Layout {
   // A second click can reach a button before the first move is rendered.
   const index = layout.order.indexOf(key)

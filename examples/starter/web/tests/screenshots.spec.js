@@ -104,6 +104,9 @@ test('English dashboard, collection, product and profile documentation', async (
   const mobile = project.name === 'vue';
   await page.emulateMedia({ colorScheme: mobile ? 'dark' : 'light' });
   await page.setViewportSize(mobile ? { width: 390, height: 844 } : { width: 1280, height: 820 });
+  await page.goto('/panel/login?lang=en&theme=system');
+  await expect(page.locator('.auth-card')).toBeVisible();
+  await capture(page, mobile ? 'login-mobile-vue' : 'login-react');
   await signInDirectory(page);
   await expect(page.locator('.flint-dashboard-overview')).toBeVisible();
   await capture(page, mobile ? 'dashboard-mobile-vue' : 'dashboard-react');

@@ -30,8 +30,8 @@ function follow(event: MouseEvent) {
        @keydown.esc="close" @click="follow">
     <button ref="toggle" type="button" class="flint-button flint-button-secondary flint-settings-toggle"
             :aria-expanded="open" @click="open = !open">
-      <span class="flint-sr-only">{{ t('Settings sections') }}</span>
-      {{ current ? localized(locale.language, t(current.title), current.titles) : t('Settings') }}
+      {{ t('Settings sections') }}
+      <span v-if="current" class="flint-sr-only">{{ localized(locale.language, t(current.title), current.titles) }}</span>
       <Icon name="chevron" />
     </button>
     <div v-for="group in groups" :key="group.title" class="flint-settings-group">

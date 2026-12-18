@@ -1,6 +1,7 @@
 import { Fragment, type ComponentType, type ReactNode } from 'react'
 import registry from 'virtual:flint-guest-slots'
 
+import { handleDisclosure } from '../shared/disclosure.ts'
 import { guestIcons, guestView } from '../shared/guest.ts'
 
 function Icon({ name }: { name: string }) {
@@ -13,14 +14,16 @@ function Icon({ name }: { name: string }) {
 const Layout = registry['flint.guest.layout'] as ComponentType<{ children: ReactNode }> | undefined
 
 export function GuestPage() {
-  const { screen, doc, t, csrf, manual, buttonClass } = guestView()
+  const { screen, doc, t, csrf, manual, buttonClass, fieldID, fieldLabelID } = guestView()
   const light = doc.logoLight || doc.logoDark
   const dark = doc.logoDark || doc.logoLight
 
   const content = <>
     {screen.utilities && <nav className="auth-utilities" aria-label={t('Interface')}>
-      <details className="flint-header-control flint-locale">
-        <summary title={t('Language')}><Icon name="language" /> <span className="flint-sr-only">{t('Language')} </span>{doc.language.toUpperCase()}</summary>
+      <details ref={element => element ? handleDisclosure(element) : undefined} className="flint-header-control flint-locale">
+        <summary title={t('Language')} aria-label={t('Language') + ' ' + doc.language.toUpperCase()}>
+          <Icon name="language" />{doc.language.toUpperCase()}
+        </summary>
         <div className="flint-header-menu flint-locale-menu">
           {[['en', 'English'], ['ru', 'Русский']].map(([lang, label]) => <a key={lang} href={lang === 'en' ? screen.utilities!.english : screen.utilities!.russian} lang={lang}
             aria-current={lang === doc.language ? true : undefined}>{label}{lang === doc.language && <Icon name="check" />}</a>)}
@@ -47,26 +50,32 @@ export function GuestPage() {
           <img className="setup-qr" src={screen.qr} alt={t('QR code for your authenticator app')} /></div>}
         {screen.key && <><p>{t('Enter this setup key in your authenticator and choose a time-based code.')}</p>
           <div className="auth-key"><code>{screen.key}</code></div></>}
-        {screen.provider && <div className="auth-provider"><a href={screen.provider.url} className="auth-button auth-button--sso">{screen.provider.label}</a></div>}
+        {screen.provider && <div className="auth-provider">
+          <a href={screen.provider.url} className="auth-button auth-button--sso"><Icon name="sso" />{screen.provider.label}</a>
+        </div>}
         {screen.forms.map((form, index) => <form key={form.submit} className={'auth-form' + (form.variant === 'sso' && doc.screen === 'login' ? ' auth-provider' : '')}
           method="post" action={form.action}>
           <input type="hidden" name="_token" value={csrf} autoComplete="off" />
           {Object.entries(form.hidden).filter(([, value]) => value).map(([name, value]) => <input type="hidden" key={name} name={name} value={value} />)}
           {form.fields.map(field => <Fragment key={field.name}>
-            <label id={field.name === 'proof' ? 'invitation-proof-label' : field.name === 'token' && doc.screen === 'security' ? 'reset-token-label' : undefined}
-              hidden={field.concealed}>{field.label}
+            <label id={fieldLabelID(field.name)} hidden={field.concealed}>{field.label}
               {field.choices ? <select name={field.name}>{field.choices.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select>
-                : <input id={field.name === 'proof' ? 'invitation-proof' : field.name === 'token' && doc.screen === 'security' ? 'reset-token' : undefined}
-                  name={field.name} type={field.type ?? 'text'} autoComplete={field.auto} placeholder={field.placeholder}
-                  aria-describedby={field.hint ? `auth-${index}-${field.name}-hint` : undefined}
-                  minLength={field.min} maxLength={field.max} defaultValue={field.value} required={!field.concealed} spellCheck={false} />}
+                : <span className="auth-input-icon">
+                  {(field.type === 'email' || field.type === 'password') && <Icon name={field.type} />}
+                  <input id={fieldID(field.name)} name={field.name} type={field.type ?? 'text'}
+                    autoComplete={field.auto} placeholder={field.placeholder}
+                    aria-describedby={field.hint ? `auth-${index}-${field.name}-hint` : undefined}
+                    minLength={field.min} maxLength={field.max} defaultValue={field.value} required={!field.concealed} spellCheck={false} />
+                </span>}
             </label>
             {field.hint && <small id={`auth-${index}-${field.name}-hint`} className="auth-field-hint">{field.hint}</small>}
           </Fragment>)}
           {form.remember && <div className="auth-options"><label className="auth-checkbox">
             <input type="checkbox" name="remember" value="1" /> {form.remember}</label>
             {form.forgot && <a href={form.forgot.url}>{form.forgot.label}</a>}</div>}
-          <button type="submit" className={buttonClass(form)} name={form.operation ? 'action' : undefined} value={form.operation}>{form.submit}</button>
+          <button type="submit" className={buttonClass(form)} name={form.operation ? 'action' : undefined} value={form.operation}>
+            {form.variant === 'sso' && <Icon name="sso" />}{form.submit}{form.variant === 'login' && <Icon name="login" />}
+          </button>
         </form>)}
         {screen.codes.length > 0 && <><p>{t('Store these codes privately. Each works once.')}</p>
           <ul className="auth-codes">{screen.codes.map(code => <li key={code}><code>{code}</code></li>)}</ul></>}

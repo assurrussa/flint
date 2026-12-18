@@ -10,6 +10,19 @@ FLINT_UX_STATES=1 FLINT_UX_WIDTHS=390,1280 node ui/tools/ux-matrix.mjs
 FLINT_UX_OUTPUT="$PWD/.cache/ux" FLINT_UX_STRICT=1 node ui/tools/ux-matrix.mjs
 ```
 
+Run both commands below to compare React and Vue. The states pass replaces
+the ordinary pages for that run. The parity check uses identical fixtures,
+text sizes, densities and themes, waits for fonts and requests reduced motion.
+It compares visible controls and headings in document order, including labels,
+selected options, checked, pressed, expanded and disabled states. Positions
+and sizes may differ by up to one rounded CSS pixel. Use screenshots to check
+colors, typography, wrapping and the appearance of custom widgets.
+
+```sh
+FLINT_UX_STRICT=1 FLINT_UX_PARITY=1 node ui/tools/ux-matrix.mjs
+FLINT_UX_STRICT=1 FLINT_UX_PARITY=1 FLINT_UX_STATES=1 node ui/tools/ux-matrix.mjs
+```
+
 Use English for published screenshots. The probe defaults to English for
 both clients, form values, guest forms and sample business data. It rejects
 a mismatched document language or Cyrillic in the English fixture or rendered
@@ -42,6 +55,38 @@ It verifies that a denied feed exposes no items. The normal 390 px pass also
 checks the chosen audit database after a local validation failure. The default
 matrix varies several display properties together. Use separate runs for
 specific combinations.
+
+## Host layout overrides
+
+Set CSS properties on an ancestor of the built-in layout in the host stylesheet.
+React and Vue read the same properties. Use the existing guest layout slot to
+wrap the sign-in form, and keep the form and its native submission intact.
+
+| Property | Default | Applies to |
+| --- | --- | --- |
+| `--flint-sidebar-width` | `248px` | Open navigation. The phone drawer also respects the viewport limit. |
+| `--flint-rail-width` | `68px` | Collapsed desktop navigation |
+| `--flint-gutter` | `clamp(12px, 2vw, 24px)` | Header and page padding |
+| `--flint-content-width` | `92rem` | Standard page maximum. Lists and monitors use the available width. |
+| `--flint-dashboard-width` | `1440px` | Dashboard maximum |
+
+The guest card accepts `--flint-auth-width` and `--flint-auth-padding`.
+For example, a host can change one metric card and leave the others alone.
+
+```css
+:root {
+  --flint-sidebar-width: 272px;
+  --flint-dashboard-width: 1280px;
+  --flint-auth-width: 28rem;
+}
+
+.flint-widget[data-kind="metric"][data-widget-key="sales"] {
+  border-color: var(--flint-accent-text);
+}
+```
+
+Check the result with long labels and at 320 px. Keep room for the navigation
+toggle and the 44 px touch targets when adjusting the rail and gutter.
 
 ## Baseline
 

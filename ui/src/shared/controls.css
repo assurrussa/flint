@@ -7,7 +7,7 @@
   --flint-field-font: var(--flint-control-font);
   --flint-form-gap: var(--flint-personal-gap, var(--flint-project-gap, 1rem));
 }
-@media (pointer: coarse) {
+@media (pointer: coarse), (max-width: 47rem) {
   :root {
     --flint-control-height: max(44px, var(--flint-personal-height, var(--flint-project-height, 2.4rem)));
     /* Keep iOS from zooming in when an editable field receives focus. */
