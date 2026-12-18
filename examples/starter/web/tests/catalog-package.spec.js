@@ -5,10 +5,18 @@ import { signIn } from './support.js';
 const host = process.env.FLINT_TEST_CATALOG_HOST;
 const base = '/' + host;
 
+async function openProductEditor(page) {
+  await signIn(page);
+  const editor = await page.goto(base + '/products/1/edit');
+  expect(editor.status()).toBe(200);
+  if (process.env.FLINT_TEST_CATALOG_UPGRADE_FROM) {
+    await expect(page.locator('html')).toHaveAttribute('data-catalog-host', 'existing');
+  }
+}
+
 if (host && process.env.FLINT_TEST_CATALOG_HINTS === 'false') {
   test('catalog without hints keeps the original controls and drops the guide route', async ({ page }) => {
-    await signIn(page);
-    await page.goto(base + '/products/1/edit');
+    await openProductEditor(page);
     const code = page.locator('[data-catalog-code]');
     await expect(code).toHaveValue('SHOP-001');
     await code.fill('shop-2');
@@ -25,12 +33,7 @@ if (host && process.env.FLINT_TEST_CATALOG_HINTS === 'false') {
     const code = page.locator('[data-catalog-code]');
     const tags = page.locator('[data-catalog-tags]');
     const save = page.getByRole('button', { name: 'Save', exact: true });
-    await signIn(page);
-    const editor = await page.goto(base + '/products/1/edit');
-    expect(editor.status()).toBe(200);
-    if (process.env.FLINT_TEST_CATALOG_UPGRADE_FROM) {
-      await expect(page.locator('html')).toHaveAttribute('data-catalog-host', 'existing');
-    }
+    await openProductEditor(page);
     await expect(code).toHaveValue(sku);
     const hint = page.locator('[data-catalog-hint]');
     await expect(hint).toHaveText('Enter a code in uppercase.');

@@ -1,7 +1,6 @@
 """Build both releases independently. Only the installed consumer crosses the upgrade."""
 import base64
 from contextlib import closing
-import hashlib
 import json
 import os
 from pathlib import Path
@@ -14,6 +13,7 @@ import sys
 import zipfile
 
 from fixture_env import fixture_environment
+from upgrade_client import archive, check_integrity, check_unchanged, snapshot, sources
 
 work, current = map(Path, sys.argv[1:])
 previous = work / "previous"
@@ -87,17 +87,18 @@ def npm(directory, *args):
 
 def build_client(client, ext, source, upgrade):
     ui = host / "flint-ui" / client
-    archive = ui / "flint-sdk.tgz"
+    stage = "upgrade" if upgrade else "install"
     if upgrade:
-        shutil.rmtree(ui / "dist")
-        old = archive.read_bytes()
+        old = archive(ui, previous, "before upgrade")
+        check_integrity(ui, old, "before upgrade")
     run("go", "run", module + "/cmd/flint-ui", "-client", client)
-    sdk = archive.read_bytes()
-    if sdk != (source / "ui/sdk" / f"flint-{client}.tgz").read_bytes():
-        raise SystemExit(f"{client}: consumer SDK does not match the selected Go release")
+    sdk = archive(ui, source, stage)
     if upgrade:
         if old == sdk:
-            raise SystemExit(f"{client}: choose releases with different SDKs")
+            check_integrity(ui, sdk, stage)
+            print(f"{client} upgrade: retained SDK, lockfile and dist")
+            return False
+        shutil.rmtree(ui / "dist")
         npm(ui, "install", "--package-lock-only", "./flint-sdk.tgz")
     else:
         samples = starter / "web/testdata"
@@ -114,25 +115,12 @@ export default defineConfig(() => flintBuild('{client}', {{
   extensions: [{{ id: 'shop', messages: {{ en: {{ 'catalog.guide': 'Category guide', 'catalog.codeHint': 'Names use uppercase.' }} }} }}],
 }}))
 """)
-    lock = json.loads((ui / "package-lock.json").read_text())
-    integrity = lock["packages"]["node_modules/@assurrussa/flint-" + client]["integrity"]
-    if integrity != "sha512-" + base64.b64encode(hashlib.sha512(sdk).digest()).decode():
-        raise SystemExit(f"{client}: lockfile refers to a different SDK")
+    check_integrity(ui, sdk, stage)
     npm(ui, "ci")
     npm(ui, "run", "typecheck")
     npm(ui, "run", "build")
-
-
-def sources():
-    # Compare all application files, including the Vite entry point and Go policies.
-    result = {}
-    for directory, folders, names in os.walk(host):
-        folders[:] = [name for name in folders if name not in ("node_modules", "dist")]
-        for name in names:
-            path = Path(directory) / name
-            if name not in ("go.mod", "go.sum", "flint-sdk.tgz", "package-lock.json"):
-                result[path.relative_to(host)] = hashlib.sha256(path.read_bytes()).digest()
-    return result
+    print(f"{client} {stage}: built client from verified SDK")
+    return True
 
 
 def build(source, version, upgrade):
@@ -146,8 +134,7 @@ def build(source, version, upgrade):
     if run("go", "list", "-m", module, capture=True).strip() != f"{module} {version}":
         raise SystemExit("Expected the pinned release without a local replace directive")
     run("go", "build", "-buildvcs=false", "-o", work / "shop-app", ".")
-    for client, ext in clients.items():
-        build_client(client, ext, source, upgrade)
+    return {client: build_client(client, ext, source, upgrade) for client, ext in clients.items()}
 
 
 def runtime(client):
@@ -223,24 +210,39 @@ def exercise(env, stage):
             raise SystemExit("Replaying migrations changed the execution schema or queued export")
         transition = "already present before upgrade" if already_migrated else "applied during upgrade"
         print(f"Operation execution migration {transition}, queued export unchanged")
-    report = json.loads(app("flint:doctor", "--json", capture=True))
+    args = ["flint:doctor", "--json"]
+    strict = stage == "upgrade" and os.environ.get("FLINT_TEST_UPGRADE_STRICT") == "1"
+    if strict:
+        args.append("--strict")
+    report = json.loads(app(*args, capture=True))
+    if strict and not any(check["id"] == "database.schema" and check.get("connection") == "panel"
+                          and check["status"] == "ok" for check in report["checks"]):
+        raise SystemExit("The upgraded panel writer did not pass flint:doctor --strict")
     info = report["info"]
     if not (report["ok"] and info["verifiedAssets"] > 0 and info["customClient"]
             and info["client"] == env["FLINT_CLIENT"] and info["basePath"] == "/panel"):
         raise SystemExit("The custom client failed flint:doctor")
-    print(f'flint:doctor OK, {info["verifiedAssets"]} verified assets')
+    print(f'{" ".join(args)} OK, {info["verifiedAssets"]} verified assets')
     run("node_modules/.bin/playwright", "test", "--config", "upgrade.config.mjs",
         cwd=host / "web", env=dict(env, UPGRADE_STAGE=stage))
 
 
 install_host()
 build(previous, "v0.0.0-upgrade.1", False)
-original = sources()
+original = sources(host)
+installed = {client: snapshot(host / "flint-ui" / client) for client in clients}
 environments = [runtime(client) for client in clients]
 for env in environments:
     exercise(env, "install")
-build(current, "v0.0.0-upgrade.2", True)
-if sources() != original:
-    raise SystemExit("Upgrading modified the host sources")
+rebuilt = build(current, "v0.0.0-upgrade.2", True)
+check_unchanged(original, sources(host), "host upgrade")
 for env in environments:
+    client = env["FLINT_CLIENT"]
+    ui = host / "flint-ui" / client
+    # Check after both clients have been prepared, including cross-client writes.
+    check_integrity(ui, archive(ui, current, "before browser"), "before browser")
+    if not rebuilt[client]:
+        check_unchanged(installed[client], snapshot(ui), f"{client} upgrade")
     exercise(env, "upgrade")
+    action = "rebuilt" if rebuilt[client] else "retained"
+    print(f"PASS {client}: {action} SDK, install and upgrade browser checks passed")
