@@ -1,0 +1,106 @@
+# API compatibility
+
+Before changing a public type, compare the working tree to a trusted local
+commit or tag. Start with `bd55f25`, the inventory after the Slug editor.
+For a release, set the base to the last published stable version or RC.
+Review all intervening changes. Moving the base to make an unexplained
+difference disappear defeats this check.
+
+## Run the checks
+
+Use the [repository setup](../README.md#build-and-check-flint) with the
+pinned Go toolchain and the installed UI dependencies. Fetch any missing
+Git history first. The browser checks execute code from the older revision,
+including its application fixtures and workspace reader.
+
+```sh
+make check-api FLINT_API_BASE=bd55f25
+make ui-check-generated
+make test-api-consumers FLINT_API_BASE=bd55f25 FLINT_API_CATALOG_BASE=72b814a
+```
+
+The first command uses the same reader for both revisions. It records
+the selected commit, candidate HEAD and dirty state, Go declarations,
+client inventories and package results in a new directory under
+`FLINT_REPORT_DIR` or the system temporary directory. The command prints
+its report path. Check a clean tree when preparing a release.
+
+| Result | Meaning |
+| --- | --- |
+| `compatible` | Existing declarations passed the checks. Optional component props can remain compatible. |
+| `additive` | The inventory gained declarations or identifiers without losing earlier ones. Test old callers. |
+| `breaking` | A declaration disappeared, changed incompatibly or failed client type checking. The command fails. |
+| `unverified` | An earlier step could not complete, for example a missing revision or failed Go build. The command fails. |
+
+Go export data covers the active platform and build tags. The reader follows
+reachable Flint types through aliases, fields, methods and callback signatures.
+A field of `flint.Module` stays public even when declared in `internal/panelweb`.
+The comparison includes constant values, error variables, constraints,
+struct tags, comparability and both method sets. It can conservatively
+flag type spellings or changes to alias targets. Imported dependency types
+are identified by name. Test their behavior in the actual host.
+
+The SDK check reads export conditions from the npm archives, identifiers
+from the built manifests and checks both revisions' source entry points
+under the candidate TypeScript and Vue toolchain. It compares functions,
+component input types, events and named types. Generic type probes use
+`any` arguments. Check custom specializations in the consuming project.
+Run `ui-check-generated` to verify the archives, generated assets and
+scaffold lockfiles match the candidate source.
+
+The consumer check runs both old standalone DataGrid examples unchanged
+against the new renderers and checks stored column settings and `narrowMode`.
+It then builds the earlier [Catalog package](catalog-package.md) and runs
+both hosts on React and Vue. The Catalog fixture predates the compact panel
+redesign, so it has a separate baseline. For only the standalone grids use
+`make test-api-grid`. Run browser suites sequentially. These tests use fresh
+databases. See [installation upgrades](consumer-upgrade.md) for existing data.
+
+## Supported surface for the first release
+
+The core module covers these import paths under `github.com/assurrussa/flint`.
+
+| Area | Packages |
+| --- | --- |
+| Composition and resources | root, `crud`, `resource`, `resource/fields`, `dashboard` |
+| Standalone grids and Laravel binding | `datagrid`, `datagrid/laravel` |
+| Host features | `appearance`, `authhub`, `authmail`, `locks`, `notifyhub`, `otp`, `realtime`, `workflows/admininvite` |
+
+Use keyed struct literals. Additional fields need a safe zero value and
+a previous consumer build. Preserve error identities and status codes,
+including the distinction between inaccessible and missing records.
+Check authorization, side effects and saved data with regression tests.
+
+For both `@assurrussa/flint-react` and `@assurrussa/flint-vue`:
+
+- The main entry exports components, typed props, controller functions,
+  callbacks and workspace helpers. Preserve required inputs, callback
+  arguments and slot children. Additional props must be optional.
+- `/build` accepts extension IDs, pages, fields, slots and explicit overrides.
+  Keep the same keys in host registrations and build configuration.
+  Existing application-owned files must survive SDK refresh.
+- `/datagrid` includes DataGrid, GridLayoutEditor, layout helpers and grid
+  types. Preserve column keys and callbacks such as `onLayoutChange`,
+  `onNarrowModeChange`, `onSort` and `onAction`. Keep [workspace](workspace.md)
+  entries under `grid:<key>` with their revision, column order, widths,
+  visibility, pins, views and `table` or `summary` mode.
+
+Private helpers, generated chunk names, example implementations and
+undocumented deep imports have no compatibility guarantee. Optional
+integration modules have separate versions and remain experimental until
+their own functional checks pass. A passing API report alone does not
+establish release readiness.
+
+## Migration policy
+
+Record each intentional pre-v1 break in the release notes with affected
+versions, the old and replacement calls, a migration example and the
+consumer test result. Explain any configuration or data migration.
+For example, the [GridPresentation change](datagrid.md) requires keyed
+fields in existing literals.
+
+For the stable v1 line, deprecate a supported call with a documented
+replacement first. Retain the old call for the remainder of v1 and
+consider removal at the next major version. Keep separate release notes
+for CLI behavior, including any new required flags, because Go and
+TypeScript comparisons cannot detect those changes.

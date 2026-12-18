@@ -1,0 +1,107 @@
+import { execFileSync, spawnSync } from 'node:child_process'
+import { readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import ts from 'typescript'
+
+export function compare(before, after) {
+  const removed = Object.keys(before).filter(key => !Object.hasOwn(after, key))
+  const changed = Object.keys(before).filter(key => Object.hasOwn(after, key) && before[key] !== after[key])
+  const added = Object.keys(after).filter(key => !Object.hasOwn(before, key))
+  const status = removed.length || changed.length ? 'breaking' : added.length ? 'additive' : 'compatible'
+  return { status, removed, changed, added }
+}
+
+// Use TypeScript to discover re-exported types, including generic aliases.
+// vue-tsc subsequently compares both revisions in one program with actual SFC types.
+function sdkExports(dir, client) {
+  const entries = {
+    '.': client === 'react' ? 'src/react/index.tsx' : 'src/vue/index.ts',
+    './build': 'tools/build.d.mts',
+    './datagrid': client === 'react' ? 'src/datagrid/react/DataGrid.tsx' : 'src/datagrid/vue/index.ts',
+  }
+  const paths = Object.values(entries).map(file => join(dir, file))
+  const program = ts.createProgram(paths, {
+    module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler,
+    jsx: ts.JsxEmit.ReactJSX, allowImportingTsExtensions: true, noEmit: true,
+  })
+  const checker = program.getTypeChecker()
+  const exports = {}
+  for (const [entry, file] of Object.entries(entries)) {
+    const source = program.getSourceFile(join(dir, file))
+    if (!source?.symbol) throw new Error('Missing SDK entry ' + file)
+    for (const symbol of checker.getExportsOfModule(source.symbol)) {
+      const target = symbol.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol
+      const decl = target.declarations?.find(node => ts.isInterfaceDeclaration(node) || ts.isTypeAliasDeclaration(node))
+      // Plain TypeScript cannot resolve a type declared inside an SFC.
+      const typeOnly = symbol.declarations?.some(d => d.isTypeOnly || d.parent?.parent?.isTypeOnly)
+      exports[entry + ':' + symbol.name] = decl || typeOnly ? decl?.typeParameters?.length ?? 0 : 'value'
+    }
+  }
+  return { entries, exports }
+}
+
+function manifest(dir, client) {
+  const sdk = JSON.parse(execFileSync('tar', ['-xOf', join(dir, 'sdk', 'flint-' + client + '.tgz'), 'package/package.json']))
+  const bundle = JSON.parse(readFileSync(join(dir, 'dist', client, 'flint-manifest.json'), 'utf8'))
+  const keys = { package: sdk.name, contract: bundle.contract }
+  for (const [entry, spec] of Object.entries(sdk.exports)) {
+    keys['exports:' + entry] = Object.keys(spec).sort().join(',')
+  }
+  for (const section of ['pages', 'components', 'slots']) {
+    for (const key of bundle[section]) keys[section + ':' + key] = true
+  }
+  return keys
+}
+
+function probes(before, after) {
+  const lines = [
+    'type Accept<T, U extends T> = U',
+    'type Inputs<T> = T extends abstract new (...args: any) => { $props: infer Props } ? Props : T extends (props: infer Props, ...args: any) => any ? Props : never',
+  ]
+  let n = 0
+  for (const [entry, file] of Object.entries(before.entries)) {
+    const prefix = 'Entry' + n++
+    lines.push("import type * as " + prefix + "Old from './base/ui/" + file + "'")
+    lines.push("import type * as " + prefix + "New from './candidate/" + after.entries[entry] + "'")
+    for (const [key, arity] of Object.entries(before.exports)) {
+      const [path, name] = key.split(':')
+      if (path !== entry) continue
+      const id = prefix + '_' + name
+      const args = typeof arity === 'number' && arity > 0 ? '<' + Array(arity).fill('any').join(', ') + '>' : ''
+      const old = prefix + 'Old.' + name + args
+      const next = prefix + 'New.' + name + args
+      if (arity === 'value') {
+        lines.push('type ' + id + ' = Accept<typeof ' + old + ', typeof ' + next + '>')
+        if (!/^[A-Z]/.test(name)) continue
+      }
+      const a = arity === 'value' ? 'Inputs<typeof ' + old + '>' : old
+      const b = arity === 'value' ? 'Inputs<typeof ' + next + '>' : next
+      lines.push('type ' + id + 'Input = Accept<' + b + ', ' + a + '>')
+      lines.push('type ' + id + 'Output = Accept<' + a + ', ' + b + '>')
+      lines.push('type ' + id + 'Keys = Accept<keyof ' + b + ', keyof ' + a + '>')
+    }
+  }
+  return lines.join('\n') + '\n'
+}
+
+export function checkSDK(work, ui, client) {
+  const base = join(work, 'base/ui')
+  const candidate = join(work, 'candidate')
+  const before = sdkExports(base, client)
+  const after = sdkExports(candidate, client)
+  const oldAPI = { ...before.exports, ...manifest(base, client) }
+  const newAPI = { ...after.exports, ...manifest(candidate, client) }
+  const result = compare(oldAPI, newAPI)
+  writeFileSync(join(work, 'compare.ts'), probes(before, after))
+  writeFileSync(join(work, 'tsconfig.json'), JSON.stringify({
+    extends: join(ui, 'tsconfig.json'),
+    include: ['compare.ts', 'candidate/src/shared/virtual.d.ts'],
+  }))
+  const check = spawnSync(join(ui, 'node_modules/.bin/vue-tsc'), ['--noEmit', '--pretty', 'false'], { cwd: work, encoding: 'utf8' })
+  if (check.error || check.signal) throw check.error || new Error('vue-tsc interrupted')
+  if (check.status) {
+    result.status = 'breaking'
+    result.diagnostics = (check.stdout + check.stderr).split('\n').slice(0, 24)
+  }
+  return { result, before: oldAPI, after: newAPI }
+}
