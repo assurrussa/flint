@@ -4,22 +4,117 @@
 
 ### Breaking changes
 
+#### Upgrading from the API baseline `bd55f25`
+
 - [#264](https://github.com/assurrussa/flint/pull/264) requires an explicit
   `--auth` for `flint:make:page` and `flint:make:widget`. Scripts that omit
-  the flag now stop before writing files. For the old panel-wide audience,
+  the flag now stop before writing files. To keep the panel-wide audience
+  available through `f299e16`,
   change `flint:make:page Guide` to `flint:make:page Guide --auth=panel`
   and `flint:make:widget Stats` to `flint:make:widget Stats --auth=panel`.
   Choose `--auth=host` for a host policy or `--auth=rbac` for a registered
   Access permission. [Migration examples](docs/api-compatibility.md#page-and-widget-generators-before-v1)
-  cover both clients. Existing generated files need no regeneration.
+  cover both clients. Existing generated files and data need no changes.
+  `make test-generated-components` passed four Chromium scenarios across
+  React and Vue, including denial of direct requests before loading data.
+- [#262](https://github.com/assurrussa/flint/pull/262) rejects custom clients
+  missing `slugEditor` at registration when an editable field uses the
+  built-in Slug editor, including inside a section. For a Go-only upgrade
+  with an older contract-9 build, run
+  `go run github.com/assurrussa/flint/cmd/flint-ui -client react` (or `vue`)
+  from the host, then [refresh the lockfile, build and deploy the complete client](docs/installation.md#match-a-custom-client-to-the-registered-resources).
+  No schema change is needed for this check. In `make test-client-compatibility`
+  both old builds from `5680d48` were rejected only when the editor was
+  required. All six compatible combinations passed on React and Vue.
+
+#### Earlier upgrades from #177 through `bd55f25`
+
+For a host still on [#177](https://github.com/assurrussa/flint/pull/177)
+(`089c9c990c6a`), apply these migrations first. Use the
+[host upgrade checklist](docs/upgrade-from-177.md#release-checklist)
+to verify the application's own policies and data.
+
+- **Framework calls.** Upgrade Laravel Go 0.3.0 to 0.4.0 with Flint and
+  [any adapters the host imports](docs/upgrade-from-177.md#optional-go-modules).
+  Replace `q.WhereHas(name, match)` with `q.HasWhere(name, match)` and
+  `model.Associate(&row, name, parent)` with `model.Associate(&row, parent, name)`.
+  The [call-by-call migration](docs/upgrade-from-177.md#laravel-go-calls)
+  also covers named attach/detach, validation and response cleanup.
+- **Go literals and map keys.** Use keyed fields in [expanded resource and
+  module types](docs/upgrade-from-177.md#flint-registrations-and-behavior),
+  including `flint.Route`, `resource.Presentation` and `resource.FormPreview`.
+  Change `flint.WorkspaceOptions{true}` to
+  `flint.WorkspaceOptions{DashboardWidths: true}`. The new `Grids` map makes
+  the options non-comparable. Compare the fields separately and key caches
+  by a stable ID. Change `resource.GridPresentation{layout, views}` to
+  [`resource.GridPresentation{Layout: layout, Views: views}`](docs/datagrid.md#empty-resource-lists).
+- **Resource extensions.** A patch supplying the only scope or policy now
+  fails registration. [Declare both on the model registration](docs/native-scopes.md#bind-a-mandatory-model-scope)
+  with `Scope: visible, Authorize: allow`. Reserve `NarrowScope` and
+  `AuthorizeAdd` for further restrictions. A nil builder matches no rows.
+- **Standalone grid preferences.** Register previously arbitrary grid keys
+  with their owning page, for example
+  `Grids: map[string]string{"stock": "warehouse.overview"}`. Keep the same
+  key when [reading and saving with the current page props](docs/workspace.md#standalone-tables-on-custom-pages).
+- **Gallery edits.** Put parent and attachment resources on the same writer
+  pool. Assign the same `ModelOptions.Connection` to both or keep both on
+  the application connection. [Reordering requires the whole collection](docs/gallery.md#business-database).
+- **Gallery TUS staging.** Replace multipart fallback with a TUS transfer
+  followed by the receipt at the projected `uploadUrl`. Obtain fresh signed
+  receipts for previously staged uploads. [Tracked claims](docs/gallery.md#resumable-staging)
+  need a shared writer. Use multipart on separate pools.
+- **Managed media.** Move the processor onto the resource writer or remove
+  the field's `Processing` assignment. [Media Resizer admission](integrations/mediaresizer/README.md)
+  fails when a job could commit separately from its record.
+- **Live validation.** Requests with `Precognition: true` no longer invoke
+  the normal write handler. Add [`Route.Precognition`](docs/precognition.md#custom-pages)
+  beside `Handler` or enable [`fields.Precognition`](docs/precognition.md#model-forms)
+  and send the selected model field as `{ value }`.
+- **Section drafts.** Replace direct snapshot mutation with `setValue`.
+  Supply a stable `targetKey` for records sharing a URL, initialize
+  `loading` on manually built `StandaloneSectionState` values and return
+  [complete values and a version](docs/upgrade-from-177.md#react-and-vue-clients).
+- **Command retries.** Replace unconditional preview and retry controls
+  with `canPreview` and `canRetry` checks. Respect `locked` and
+  [reconcile a lost response](docs/command-editor.md#unknown-results-and-retries)
+  before submitting another write.
+- **Batch fills.** An empty selection now changes zero rows. Change
+  `fillColumn(key, value, [])` to `fillColumn(key, value)` to fill
+  [all eligible loaded rows](docs/batch-edit.md#group-fills-on-custom-pages).
+- **Custom client assets.** Deploy the entire output of one build.
+  Replacing individual chunks can fail [manifest verification](docs/extensions.md#check-the-deployed-client).
+  Older compatible manifests without hashes still load.
+- **Background jobs.** Before replacing the web process and workers, run
+  `go run . migrate` to install the operation execution columns. Keep
+  the same prefix. For separate import databases also follow the
+  [per-writer deployment order](docs/background-operations.md#deployment-order).
+
+The [existing-data checks](docs/consumer-upgrade.md#upgrade-the-go-module-and-sdk-on-existing-data)
+passed on React and Vue with SQLite for `a130edd → bd55f25` (including
+the operation migration) and `fd9e66c → d26490b` (Go-only). The
+[earlier Catalog](docs/consumer-upgrade.md#test-an-existing-catalog-installation)
+and both standalone DataGrid consumers also passed. These fixtures start
+after #177 and cover only their own host configurations.
 
 ### Added
 
+- [Release checks](docs/releasing.md) verify clean installs and collect
+  per-command evidence for core and the three [optional adapters](docs/integrations-release.md).
+  The [recovery rehearsal](docs/consumer-upgrade.md#rehearse-an-upgrade-and-recovery)
+  carries live React and Vue sessions and pending work across upgrades and
+  restores isolated backups on SQLite, PostgreSQL and MySQL.
 - Pages and widgets support `--client both`.
   [Resource generators](docs/resource-modules.md) support an existing
   model's `--revision-column` and a module with `--kind=resources`.
 - The [installation guide](docs/installation.md) covers independent
   authentication, a host login and the initial Access grant.
+
+### Changed
+
+- Gallery, RichText and ordinary resumable fields now use the same
+  [settings selection](docs/upload-boundary.md) for registration and
+  admission. Record and attachment authorization still run on each request.
+  No client rebuild or data migration is needed for this refactor.
 
 ### Fixed
 

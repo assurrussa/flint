@@ -72,8 +72,8 @@ Two tabs trigger HTTP 409, reconcile the name and retain an unsaved
 price. The upgraded client also creates another product.
 
 This opt-in test removes its temporary installation on exit. It covers
-fresh logins on both versions. Test live session continuity, external
-storage, worker restarts and production SQL drivers separately.
+fresh logins on both versions. The [recovery rehearsal](#rehearse-an-upgrade-and-recovery)
+keeps the original browser open and exercises real workers and SQL servers.
 
 ### Exercise a one-client change
 
@@ -92,6 +92,86 @@ The runner also runs negative controls in a temporary copy before building
 the consumer. To test the guards against a damaged archive, wrong integrity,
 a modified bundle or changes to host code on their own, run
 `python3 -B scripts/test_upgrade_client.py`.
+
+## Rehearse an upgrade and recovery
+
+Use a local Docker daemon with the images `postgres:17-alpine` and
+`mysql:8.4` already available. The [matrix](../scripts/upgrade_matrix.py)
+builds the shop above from two trusted commits, starting at `67f0598` and
+upgrading to `HEAD` by default. Commit the candidate first. The source
+revision needs the directory fixture, section editor and queued CSV export.
+The target needs strict diagnostics. Mixed SDK fixtures are rejected.
+
+```sh
+make test-upgrade-matrix
+
+# Choose another pair of local commits.
+FLINT_TEST_UPGRADE_FROM=f299e16 FLINT_TEST_UPGRADE_TO=67f0598 make test-upgrade-matrix
+
+# Debug both clients on one engine.
+sh scripts/test-upgrade.sh --matrix sqlite
+sh scripts/test-upgrade.sh --matrix postgres
+sh scripts/test-upgrade.sh --matrix mysql
+```
+
+Each engine runs React and Vue against separate databases and file stores.
+The harness creates private SQLite files or fresh Docker containers with
+random credentials and loopback-only ports. It ignores host application
+DSNs and never connects to a deployed panel. It uses the database queue and
+local private storage. Rehearse any external disks and queue brokers with
+their own snapshot and recovery tools before deployment.
+
+1. Keep the installed executable and both client builds. Sign in, grant a
+   role, change a grid preference, save a product and its photo, then queue
+   a CSV filtered to pickup orders. Open two editors and enter drafts.
+2. Stop web writes while the worker is idle. Verify that exactly one job
+   is pending and unreserved. Record the UTC recovery point and save a
+   database backup and a matching copy of storage.
+3. Run the candidate migrations twice, compare the records and queue,
+   and run `flint:doctor --json --strict`. Start the new web process on the
+   same origin with the same app key. Verify the original session, role
+   boundaries, history, revision, preferences and photo. Save in one tab,
+   resolve HTTP 409 in the other and keep the neighboring price draft.
+4. Process the old envelope with the candidate worker. Download the exact
+   two-line CSV, redeliver the same job and verify one unchanged result.
+   Grant a second user export access, produce one file and queue another.
+   Revoke the grant, check HTTP 403 on the file, and verify the pending
+   operation fails with `forbidden`. Sign out from a separate tab and
+   submit a stale draft. Verify HTTP 419, a fresh login and no draft replay.
+5. Stop the candidate and restore the snapshot to a new database and
+   directory. Compare the original rows, job envelope and file hashes.
+   Start the previous web executable with its matching client, verify
+   browser access and process the original queue using the old executable.
+   The recovery timer starts after candidate shutdown and ends after the
+   browser downloads the verified CSV.
+
+The runner prints one `PASS upgrade` line per completed combination.
+Set `FLINT_REPORT_DIR` to a fresh directory for a machine-readable
+`upgrade-matrix.json` with both commit IDs, UTC snapshot times and recovery
+durations. Only a complete six-cell result qualifies for release checks.
+
+### Restore an installation with separate databases
+
+Pause traffic, scheduled jobs and every other writer on both databases.
+Stop accepting new jobs, let active workers finish, then pause the workers.
+Keep the old executable, client assets and configuration, with the original
+encryption key in its secret store. Record a single recovery point while
+writes stay paused. Capture the panel and business databases, file stores
+and queue at that point. Record their snapshot references and outstanding
+operation IDs together. Separate transactions alone cannot establish a
+common recovery point.
+
+If a schema change prevents a binary rollback, restore the full set into
+an isolated environment. Keep both copies until validation is complete.
+Compare the business import receipts and affected records with the panel
+operation states and outstanding jobs. Follow the
+[operation recovery protocol](background-operations.md#recovery-and-retention)
+for committed imports awaiting publication. Run `make test-import-restart`
+to exercise that interruption independently. A retry must publish the
+existing result without applying the rows twice. If the two sides disagree,
+keep writes paused and reconcile the receipts before resuming delivery.
+Verify access, record revisions, media hashes and queue depth before
+reopening traffic. Account for writes since the snapshot separately.
 
 ## Test an existing Catalog installation
 

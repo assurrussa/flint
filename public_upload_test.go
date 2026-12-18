@@ -3,6 +3,7 @@ package flint_test
 import (
 	"context"
 	"errors"
+	"reflect"
 	"testing"
 	"time"
 
@@ -119,6 +120,60 @@ func TestCompleteRichTextUploadUsesCurrentAccess(t *testing.T) {
 	if err != nil || product.Name != "" || product.Revision != 1 {
 		t.Fatalf("edited parent: %+v, %v", product, err)
 	}
+}
+
+func TestResumableInlineSettingsAndReceiptScope(t *testing.T) {
+	revoked := false
+	clip, mod := clipResources(&revoked)
+	p := flint.New(panelConfig(), mod)
+	client := laraveltest.New(t, appearanceAppOptions(t, p, "clips_"))
+	ctx := flint.WithPrincipal(client.Context(), flint.Principal{Namespace: "staff", Subject: "staff"})
+	seedClips(t, ctx)
+	if _, err := db.Exec(ctx, "INSERT INTO history_products VALUES(2,1,0,'','','south'),(3,1,0,'','','north')"); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		fields := p.ResumableUploadFields()
+		settings, err := p.AuthorizeResumableUpload(ctx, clip.target)
+		if err != nil || len(fields) != 1 || !fields[0].Inline || fields[0].Resource != clip.target.Resource ||
+			fields[0].Field != clip.target.Field || !reflect.DeepEqual(fields[0].Settings, settings) ||
+			settings.Mode != resource.TUS || settings.Resumable != clip ||
+			len(settings.MediaTypes) != 1 || settings.MediaTypes[0] != "video/mp4" {
+			t.Fatalf("declarations %+v, admission %+v, err %v", fields, settings, err)
+		}
+		fields[0].Settings.MediaTypes[0] = "invalid"
+		if settings.MediaTypes[0] != "video/mp4" {
+			t.Fatal("admission shares the declaration's media types")
+		}
+		settings.MediaTypes[0] = "changed"
+	}
+	other := clip.target
+	other.RecordID = "3"
+	if _, err := p.AuthorizeResumableUpload(ctx, other); err != nil {
+		t.Fatalf("other editable record: %v", err)
+	}
+	if _, err := p.CompleteRichTextUpload(ctx, other, "ready"); !errors.Is(err, resource.ErrNotFound) {
+		t.Fatalf("receipt for a different record: %v", err)
+	}
+	for _, target := range []resource.UploadTarget{
+		{Resource: "products", RecordID: "2", Field: "name"},
+		{Resource: "products", RecordID: "1", Field: "price"},
+	} {
+		if _, err := p.AuthorizeResumableUpload(ctx, target); !errors.Is(err, resource.ErrNotFound) {
+			t.Errorf("admission for %+v: %v", target, err)
+		}
+		if _, err := p.CompleteRichTextUpload(ctx, target, "ready"); !errors.Is(err, resource.ErrNotFound) {
+			t.Errorf("completion for %+v: %v", target, err)
+		}
+	}
+	revoked = true
+	if _, err := p.AuthorizeResumableUpload(ctx, clip.target); !errors.Is(err, resource.ErrForbidden) {
+		t.Errorf("revoked admission: %v", err)
+	}
+	if _, err := p.CompleteRichTextUpload(ctx, clip.target, "ready"); !errors.Is(err, resource.ErrForbidden) {
+		t.Errorf("revoked completion: %v", err)
+	}
+	assertUnchangedClipParent(t, ctx, clip)
 }
 
 func TestRichTextCompletionRechecksGeneration(t *testing.T) {

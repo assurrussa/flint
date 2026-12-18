@@ -31,5 +31,5 @@ The [standalone DataGrid example](examples/datagrid-crud) runs without the panel
    Run `make ui-build` after frontend changes and `make check` before review.
    List what actually passed, and disclose skipped checks.
 
-Report potential security vulnerabilities privately to the maintainer. Do not
-include real credentials, live data or exploit details in public issues.
+Check the [release guide](docs/releasing.md) for versioned installs and recovery
+rehearsals. [Report potential security vulnerabilities privately](SECURITY.md).
