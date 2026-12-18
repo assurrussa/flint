@@ -1,9 +1,11 @@
 """Verify a disposable host and its two independently versioned client archives."""
 import base64
 import hashlib
+import io
 import json
 import os
 import sys
+import tarfile
 from pathlib import Path
 
 
@@ -20,14 +22,39 @@ def archive(ui, source, stage):
 
 
 def check_integrity(ui, sdk, stage):
+    check_package(ui, sdk, stage, "@assurrussa/flint-" + ui.name, "SDK")
+
+
+def check_package(ui, contents, stage, name, label=None):
     client = ui.name
+    label = label or name
     try:
         lock = json.loads((ui / "package-lock.json").read_text())
-        integrity = lock["packages"]["node_modules/@assurrussa/flint-" + client]["integrity"]
+        entry = lock["packages"]["node_modules/" + name]
+        integrity = entry["integrity"]
     except (OSError, ValueError, KeyError, TypeError) as exc:
-        raise SystemExit(f"{client} {stage}: cannot read SDK integrity: {exc}") from exc
-    if integrity != "sha512-" + base64.b64encode(hashlib.sha512(sdk).digest()).decode():
-        raise SystemExit(f"{client} {stage}: invalid SDK lockfile integrity")
+        raise SystemExit(f"{client} {stage}: cannot read {label} integrity: {exc}") from exc
+    if integrity != "sha512-" + base64.b64encode(hashlib.sha512(contents).digest()).decode():
+        raise SystemExit(f"{client} {stage}: invalid {label} lockfile integrity")
+
+    # Read the selected release itself, including when upgrading an older client.
+    try:
+        with tarfile.open(fileobj=io.BytesIO(contents), mode="r:gz") as package:
+            member = package.getmember("package/package.json")
+            if not member.isfile():
+                raise ValueError("package.json must be a regular file")
+            manifest = json.load(package.extractfile(member))
+        if not isinstance(manifest, dict) or manifest.get("name") != name:
+            raise ValueError(f"expected package {name}")
+    except (OSError, EOFError, ValueError, KeyError, tarfile.TarError) as exc:
+        raise SystemExit(f"{client} {stage}: cannot read {label} package.json: {exc}") from exc
+    if not manifest.get("version") or entry.get("version") != manifest["version"]:
+        raise SystemExit(f"{client} {stage}: invalid {label} lockfile version")
+    for key in ("dependencies", "peerDependencies", "peerDependenciesMeta"):
+        # npm may omit empty dependency maps.
+        expected = manifest.get(key, {})
+        if not isinstance(expected, dict) or entry.get(key, {}) != expected:
+            raise SystemExit(f"{client} {stage}: invalid {label} lockfile {key}")
 
 
 def snapshot(ui):
@@ -61,7 +88,9 @@ def check_unchanged(before, after, stage):
 
 
 if __name__ == "__main__":
-    # The separate Catalog consumer also verifies its installed SDK before npm.
-    directory, source, stage = sys.argv[1:]
+    directory, source, stage, *extensions = sys.argv[1:]
     ui = Path(directory)
     check_integrity(ui, archive(ui, Path(source), stage), stage)
+    for extension in extensions:
+        name, path = extension.split("=", 1)
+        check_package(ui, Path(path).read_bytes(), stage, name)

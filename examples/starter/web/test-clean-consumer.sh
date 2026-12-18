@@ -312,18 +312,24 @@ test_extensions() {
         FLINT_TEST_STARTER_BIN="$temporary/starter" npm --prefix web run test:browser -- --grep 'external module composition' --project="custom-$client"
 }
 
+check_catalog_config() {
+    cmp "$output/vite.config.ts" "$temporary/catalog-vite-$client.ts"
+    cmp "$output/tsconfig.json" "$temporary/catalog-tsconfig-$client.json"
+    if [ -n "${FLINT_TEST_CATALOG_UPGRADE_FROM:-}" ]; then
+        printf 'Host compiler cache\n' | cmp - "$output/host.tsbuildinfo"
+    fi
+    for file in "$output"/.flint-typecheck-* "$output"/*.tsbuildinfo; do
+        if [ -e "$file" ] && [ "$file" != "$output/host.tsbuildinfo" ]; then
+            echo "Typecheck left a temporary file: $file" >&2
+            exit 1
+        fi
+    done
+}
+
 build_catalog_client() {
     diff -r "$catalog_source/web/testdata/catalog/ui" "$output/node_modules/@example/flint-catalog"
-    # Include lazy imports from the installed packages in the isolated check.
-    cat > "$output/tsconfig.catalog.json" <<JSON
-{
-  "extends": "./tsconfig.json",
-  "include": ["*.ts", "*.$extension", "node_modules/@example/flint-catalog/$client/*.$extension",
-              "node_modules/@example/flint-catalog-hints/*.$extension"],
-  "exclude": []
-}
-JSON
-    npm --prefix "$output" run typecheck -- --project tsconfig.catalog.json
+    npm --prefix "$output" run typecheck:extensions
+    check_catalog_config
     npm --prefix "$output" run build
 }
 
@@ -355,20 +361,58 @@ test_catalog() (
     fi
     npm --prefix "$output" install --ignore-scripts --no-audit --no-fund \
         "$temporary/example-flint-catalog-1.0.0.tgz"
+    # Keep the host's Vite rules separate from its list of installed extensions.
     cat > "$output/vite.config.ts" <<VITE
 import { defineConfig } from 'vite'
 import { flintBuild } from '@assurrussa/flint-$client/build'
+import { options } from './catalog.ts'
+
+export default defineConfig(async () => ({
+  ...await flintBuild('$client', options),
+  resolve: { alias: { '@host': decodeURIComponent(new URL('./host.ts', import.meta.url).pathname) } },
+}))
+VITE
+    cat > "$output/catalog.ts" <<VITE
+import type { FlintBuildOptions } from '@assurrussa/flint-$client/build'
 import { catalog } from '@example/flint-catalog/$client'
 
-export default defineConfig(() => flintBuild('$client', { extensions: [catalog] }))
+export const options = { extensions: [catalog] } satisfies FlintBuildOptions
 VITE
+    cp "$output/vite.config.ts" "$temporary/catalog-vite-$client.ts"
+    if [ ! -f "$output/tsconfig.json" ]; then
+        # Releases before the typecheck script shipped without tsconfig.json.
+        cp "flint-ui/$client/tsconfig.json" "$output/"
+    fi
     if [ -n "${FLINT_TEST_CATALOG_UPGRADE_FROM:-}" ]; then
-        # A stock entry point can be identical in both releases.
-        printf "\ndocument.documentElement.dataset.catalogHost = 'existing';\n" >> "$output/app.ts"
+        # Exercise the alias through TypeScript, the actual build and the browser.
+        node --input-type=module - "$output/tsconfig.json" <<'JS'
+import { readFileSync, writeFileSync } from 'node:fs';
+const file = process.argv[2];
+const config = JSON.parse(readFileSync(file));
+config.compilerOptions.paths = { '@host': ['./host.ts'] };
+// A host may skip types during transpilation. The dedicated check must still run.
+config.compilerOptions.noCheck = true;
+config.compilerOptions.incremental = true;
+config.compilerOptions.tsBuildInfoFile = './host.tsbuildinfo';
+config.exclude = ['node_modules', 'ignored.ts'];
+writeFileSync(file, JSON.stringify(config, null, 2) + '\n');
+JS
+        printf 'Host compiler cache\n' > "$output/host.tsbuildinfo"
+        printf "export const catalogHost = 'existing'\n" > "$output/host.ts"
+        printf "const ignored: string = 123\n" > "$output/ignored.ts"
+        cat >> "$output/app.ts" <<'TS'
+
+import { catalogHost } from '@host'
+document.documentElement.dataset.catalogHost = catalogHost
+TS
+    fi
+    cp "$output/tsconfig.json" "$temporary/catalog-tsconfig-$client.json"
+    if [ -n "${FLINT_TEST_CATALOG_UPGRADE_FROM:-}" ]; then
         npm --prefix "$output" run build
         before="$temporary/before-$client"
         mkdir "$before"
-        for file in app.ts vite.config.ts package.json package-lock.json; do
+        host_files='app.ts catalog.ts host.ts vite.config.ts tsconfig.json package.json package-lock.json'
+        for file in $host_files; do
             cp "$output/$file" "$before/$file"
         done
         same_sdk=false
@@ -381,7 +425,7 @@ VITE
         fi
         (cd catalog-client && FLINT_CLIENT="$client" "$temporary/starter" flint:prepare-ui)
         cmp "$output/flint-sdk.tgz" "flint-ui/$client/flint-sdk.tgz"
-        for file in app.ts vite.config.ts package.json package-lock.json; do
+        for file in $host_files; do
             cmp "$output/$file" "$before/$file"
         done
         # A broken build must be recoverable without starting the host. Keep
@@ -389,7 +433,7 @@ VITE
         printf 'broken' > "$output/flint-sdk.tgz"
         (cd catalog-client && go run github.com/assurrussa/flint/cmd/flint-ui -client "$client")
         cmp "$output/flint-sdk.tgz" "flint-ui/$client/flint-sdk.tgz"
-        for file in app.ts vite.config.ts package.json package-lock.json; do
+        for file in $host_files; do
             cmp "$output/$file" "$before/$file"
         done
         if [ "$same_sdk" = true ]; then
@@ -405,7 +449,8 @@ import { readFileSync, writeFileSync } from 'node:fs';
 const [output, scaffold] = process.argv.slice(2);
 const pkg = JSON.parse(readFileSync(output + '/package.json'));
 const fresh = JSON.parse(readFileSync(scaffold + '/package.json'));
-pkg.scripts.typecheck = fresh.scripts.typecheck;
+pkg.scripts.typecheck ??= fresh.scripts.typecheck;
+pkg.scripts['typecheck:extensions'] = fresh.scripts['typecheck:extensions'];
 pkg.devDependencies = { ...fresh.devDependencies, ...pkg.devDependencies };
 writeFileSync(output + '/package.json', JSON.stringify(pkg, null, 2) + '\n');
 JS
@@ -420,22 +465,47 @@ JS
     npm --prefix "$output" install --package-lock-only --ignore-scripts --no-audit --no-fund \
         "$temporary/example-flint-catalog-hints-1.0.0.tgz"
     npm --prefix "$output" ci --no-audit --no-fund
-    cp "$output/vite.config.ts" "$temporary/catalog-only-$client.ts"
+    cp "$output/catalog.ts" "$temporary/catalog-only-$client.ts"
     cp "web/testdata/catalog-local/LocalCode.$extension" "$output/"
-    cat > "$output/vite.config.ts" <<VITE
-import { defineConfig } from 'vite'
-import { flintBuild } from '@assurrussa/flint-$client/build'
+    cat > "$output/catalog.ts" <<VITE
+import type { FlintBuildOptions } from '@assurrussa/flint-$client/build'
 import { catalog } from '@example/flint-catalog/$client'
 import { hints } from '@example/flint-catalog-hints'
 
-export default defineConfig(() => flintBuild('$client', {
+export const options = {
   extensions: [catalog, hints('$client')],
   overrides: {
     fields: { 'catalog.code': './LocalCode.$extension' },
     messages: { en: { 'catalog.codeHint': 'Enter a code in uppercase.' } },
   },
-}))
+} satisfies FlintBuildOptions
 VITE
+    # Verify the installed declarations in strict consumer code. The negative
+    # assertions would become unused if an entry point silently degraded to any.
+    cat > "$output/contracts.ts" <<TS
+import type { FlintExtension } from '@assurrussa/flint-$client/build'
+import type { GridColumn } from '@assurrussa/flint-$client/datagrid'
+import { catalog } from '@example/flint-catalog/$client'
+import { hints } from '@example/flint-catalog-hints'
+
+const guide = hints('$client')
+const installed: FlintExtension[] = [catalog, guide]
+const column: GridColumn = { key: catalog.id, label: guide.id }
+// @ts-expect-error Catalog declares a string ID.
+const invalidID: number = catalog.id
+// @ts-expect-error Hints declares string slot paths.
+const invalidSlot: number = guide.slots['catalog.hint']
+// @ts-expect-error The SDK requires an extension ID.
+installed.push({})
+// @ts-expect-error Column keys are strings.
+column.key = 123
+TS
+    python3 -B "$workspace/scripts/upgrade_client.py" "$output" "$workspace" "Catalog extensions" \
+        "@example/flint-catalog=$temporary/example-flint-catalog-1.0.0.tgz" \
+        "@example/flint-catalog-hints=$temporary/example-flint-catalog-hints-1.0.0.tgz"
+    node web/testdata/catalog-local/check-types.mjs "$output" "$client"
+    check_catalog_config
+    diff -r web/testdata/catalog-hints "$output/node_modules/@example/flint-catalog-hints"
     build_catalog_client
     cp "$workspace/ui/tools/bundleSizes.mjs" "$output/"
     (cd "$output" && node bundleSizes.mjs)
@@ -447,6 +517,7 @@ assert.deepEqual(manifest.extensions, ['catalog', 'catalog-hints']);
 assert.equal(manifest.owners.fields['catalog.code'], 'application');
 assert.equal(manifest.owners.fields['catalog.tags'], 'catalog');
 assert.equal(manifest.owners.pages['Catalog/Guide'], 'catalog-hints');
+assert.equal(manifest.owners.slots['catalog.hint'], 'catalog-hints');
 assert.equal(manifest.owners.messages['en:catalog.codeHint'], 'application');
 assert.equal(manifest.owners.messages['ru:catalog.codeHint'], 'catalog-hints');
 JS
@@ -458,7 +529,7 @@ JS
     if [ -z "${FLINT_TEST_CATALOG_UPGRADE_FROM:-}" ]; then
         # Restart a host without the package route, translations or local
         # replacement. The original Catalog editor must remain operational.
-        cp "$temporary/catalog-only-$client.ts" "$output/vite.config.ts"
+        cp "$temporary/catalog-only-$client.ts" "$output/catalog.ts"
         npm --prefix "$output" run build
         test_catalog_editor
     fi

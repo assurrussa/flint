@@ -127,7 +127,7 @@ export default defineConfig(() => flintBuild('vue', {
 
 For React use the React build helper, the `/react` entry and
 `flintBuild('react', ...)`. Preserve the existing local maps. Run
-`npm run typecheck` and `npm run build` and point `ClientFS` at the result. A second host installs
+`npm run typecheck:extensions && npm run build` and point `ClientFS` at the result. A second host installs
 the same two packages and supplies its own configuration.
 
 Each `FlintExtension` has a unique `id` and optional `fields`, `pages` and
@@ -138,10 +138,82 @@ the build. Existing app overrides and exclusions for stock entries retain
 their behavior. Extension pages receive the standard Shell automatically.
 A missing component required by the Go panel fails startup.
 
+## Check installed extensions
+
+Run the check from the generated client directory before deploying a bundle.
+In a fresh project with the packages already locked, use
+
+```sh
+npm ci
+npm run typecheck:extensions && npm run build
+```
+
+The regular `npm run typecheck` follows TypeScript imports. Vite creates some
+imports at build time, including the lazy `Catalog/Desk` page. The extension
+check loads the project's Vite configuration and resolves the registered
+fields, pages and slots, including local replacements and their package
+originals. It adds these files to the application's own TypeScript roots.
+Only the selected client and its imports enter the check. An unrelated file
+in another dependency stays out. React uses `tsc` and Vue uses `vue-tsc`.
+
+For a custom client, refresh `flint-sdk.tgz` with `flint-ui` or
+`flint:prepare-ui`. Keep the existing Vite configuration, aliases and
+`overrides`. Merge the missing development dependencies and scripts from the
+[React](../ui/scaffold/react/package.json) or [Vue](../ui/scaffold/vue/package.json)
+template into the host's `package.json`. For example, add this entry to
+`scripts` for React, substituting `flint-vue` for Vue.
+
+```json
+{
+  "scripts": {
+    "typecheck:extensions": "node ./node_modules/@assurrussa/flint-react/typecheck.mjs"
+  }
+}
+```
+
+Keep the application's `tsconfig.json`. For a client without one, start with
+the [React](../ui/scaffold/react/tsconfig.json) or [Vue](../ui/scaffold/vue/tsconfig.json)
+config. Run `npm install --package-lock-only ./flint-sdk.tgz`, then repeat
+the clean install and check above. Supply custom paths and the build mode
+when needed, for example
+`npm run typecheck:extensions -- --project tsconfig.app.json --config vite.admin.ts --mode staging`.
+The check runs without emitting JavaScript, enables type checking even if
+the build uses `noCheck`, and uses a temporary configuration and separate
+incremental cache beside the project's config. That directory must be writable.
+
+### Separate configuration for older SDKs
+
+If you keep an earlier SDK, you can maintain an explicit list instead.
+Save this example as `tsconfig.catalog.json` beside the original config
+for a React application with both example packages and the local editor.
+
+```json
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "noEmit": true, "rootDir": "." },
+  "files": [
+    "app.ts", "vite.config.ts", "LocalCode.tsx",
+    "node_modules/@example/flint-catalog/react/index.d.mts",
+    "node_modules/@example/flint-catalog/react/Code.tsx",
+    "node_modules/@example/flint-catalog/react/Tags.tsx",
+    "node_modules/@example/flint-catalog/react/Desk.tsx",
+    "node_modules/@example/flint-catalog-hints/index.d.mts",
+    "node_modules/@example/flint-catalog-hints/Guide.tsx",
+    "node_modules/@example/flint-catalog-hints/Hint.tsx"
+  ]
+}
+```
+
+For Vue, change the Catalog directory from `react/` to `vue/` and every
+`.tsx` suffix to `.vue`. Keep your own `include` patterns and copy any
+existing explicit `files` entries into this list. Add or remove entries as
+you change the registrations. Use `npx tsc -p tsconfig.catalog.json` for
+React or `npx vue-tsc -p tsconfig.catalog.json` for Vue.
+
 ## Combine packages and replace one editor
 
 The [second package](../examples/starter/web/testdata/catalog-hints)
-provides a guide page and localized hints. The host wraps the original
+provides a guide page, a hint slot and localized hints. The host wraps the original
 editor in [Vue](../examples/starter/web/testdata/catalog-local/LocalCode.vue)
 or [React](../examples/starter/web/testdata/catalog-local/LocalCode.tsx).
 The guide and field use the same translation key.

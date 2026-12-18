@@ -395,7 +395,7 @@ It covers first-admin setup, MFA, account recovery, mail and AuthHub SSO.
 
 1. [Prepare the client](docs/installation.md#choose-how-to-extend-the-panel) from the host Go module with `go run github.com/assurrussa/flint/cmd/flint-ui -client react` (or `-client vue`). It creates `flint-ui/react` or `flint-ui/vue` with a Vite project and a local `flint-sdk.tgz`.
 2. Add `pages/Analytics.tsx` or `pages/Analytics.vue`. New scaffolds include `pagesDir: './pages'` in `flintBuild`. Existing projects can enable it in `vite.config.ts`. Discovered pages use the standard shell. Explicit `pages` entries take precedence and control their own layout. Register custom fields and slots explicitly with `fields` and `slots`.
-3. Run `npm ci` and `npm run build` in the generated directory. Embed the resulting `dist` in the application's Go binary, select it as an `fs.FS` rooted at `dist`, and set `flint.Config.ClientFS` to that filesystem.
+3. Run `npm ci && npm run typecheck:extensions && npm run build` in the generated directory. The [extension check](docs/catalog-package.md#check-installed-extensions) includes lazy package components. Embed the resulting `dist` in the application's Go binary, select it as an `fs.FS` rooted at `dist`, and set `flint.Config.ClientFS` to that filesystem.
 4. Restart the application. Flint validates the client, contract and component registry at startup. The browser loads that bundle from the configured panel (by default `/admin`). Clients built with older SDK archives should be rebuilt before changing the panel path.
 
 Once the host boots, `go run . flint:prepare-ui` refreshes its selected SDK. Use the standalone command above to recover a missing or stale build.
@@ -565,8 +565,8 @@ archives and scaffold lockfiles with a fresh build.
 Run `make ui-build` to refresh those files after UI changes. See `make help`
 for individual commands and [the starter checks](examples/starter#run-the-checks)
 for prerequisites.
-Run `make test-extensions` to check only the custom module and training desk
-in a clean application with both packaged clients.
+Run `make test-extensions` for the custom module, training desk and installed
+Catalog packages in a clean application with both clients.
 
 Use `make test-integration-db` for the PostgreSQL and MySQL fixture suites, or
 `make check-all` to require them alongside the normal checks. For each engine,

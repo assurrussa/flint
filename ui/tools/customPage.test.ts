@@ -16,6 +16,7 @@ function fixture(t: TestContext) {
 async function registry(client: 'react' | 'vue', root: string, options: FlintBuildOptions) {
   const config = await flintBuild(client, options)
   const plugin = config.plugins?.[1] as {
+    api: { componentImports(): string[] }
     configResolved(config: { root: string }): void
     resolveId(id: string): string
     load(id: string): string
@@ -28,7 +29,7 @@ async function registry(client: 'react' | 'vue', root: string, options: FlintBui
     extensions?: string[], owners?: Record<string, Record<string, string>>,
   }
   plugin.generateBundle.call({ emitFile(file) { manifest = JSON.parse(file.source) } })
-  return { ...manifest, source }
+  return { ...manifest, source, imports: plugin.api.componentImports() }
 }
 
 for (const client of ['react', 'vue'] as const) {
@@ -82,6 +83,7 @@ for (const client of ['react', 'vue'] as const) {
       messages: { EN: { 'hints.code': 'Product code' } },
     }
     const result = await registry(client, root, { extensions: [catalog, hints], overrides })
+    assert.deepEqual(result.imports, ['./Code', './Desk', 'catalog/code', 'catalog/desk', 'hints/hint'])
     assert.deepEqual(result.extensions, ['catalog', 'hints'])
     assert.deepEqual(result.owners, {
       pages: { Desk: 'application' }, fields: { code: 'application' }, slots: { hint: 'hints' },
@@ -119,6 +121,9 @@ for (const client of ['react', 'vue'] as const) {
     writeFileSync(join(root, client === 'react' ? 'pages/Other.vue' : 'pages/Other.tsx'), '')
     const result = await registry(client, root, options)
     assert.deepEqual(result.pages.filter(page => !original.pages.includes(page)).sort(), ['Overview', 'Reports/Detail'])
+    assert.deepEqual(result.imports, [
+      './MyPage', join(root, 'pages', 'Overview.' + suffix), join(root, 'pages', 'Reports/Detail.' + suffix),
+    ].sort())
     assert.match(result.source, /export const automaticPages = \["Overview","Reports\/Detail"\]/)
     assert.match(result.source, /\/MyPage"/)
     assert.doesNotMatch(result.source, /\/Explicit\.|Disabled|Other\./)

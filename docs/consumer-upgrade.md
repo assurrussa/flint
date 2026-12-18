@@ -40,7 +40,9 @@ with the worker stopped so the upgrade has a pending operation to migrate.
 
 After the old processes stop, the runner changes the Go dependency and
 runs `flint-ui` for each client. It compares the installed archives with
-their respective Go releases and verifies SHA-512 integrity in each lockfile.
+their respective Go releases. For each lockfile it checks the archive's
+SHA-512 integrity, version, dependencies, peer ranges and peer metadata
+against the actual packed manifest.
 The archive bytes determine whether a client needs a rebuild, even when
 the npm version stays the same.
 
@@ -127,8 +129,8 @@ attribute in the original entry point and checks it in the upgraded browser.
 The runner also damages its temporary SDK and restores it with
 `go run github.com/assurrussa/flint/cmd/flint-ui -client vue` (or `react`)
 from the host project. This recovery command works before the host boots.
-For an older client, adopt the new scaffold's `typecheck` script and missing
-development dependencies in the host's own `package.json`. Check any existing
+For an older client, adopt the new scaffold's [extension check](catalog-package.md#check-installed-extensions)
+and missing development dependencies in the host's own `package.json`. Check any existing
 `tsconfig.json` against the matching [React](../ui/scaffold/react/tsconfig.json)
 or [Vue](../ui/scaffold/vue/tsconfig.json) configuration.
 
@@ -141,8 +143,13 @@ the existing entry point and editor before installing any overrides.
 
 As a separate extension test, the runner adds
 [a second package and a host override](catalog-package.md#combine-packages-and-replace-one-editor),
-runs `npm ci`, verifies the installed Catalog source, checks both packages
-and the local editor with `npm run typecheck`, then rebuilds the client.
+runs `npm ci` and checks both installed packages against the archives and
+lockfile. It injects a type mismatch into disposable copies of the lazy pages,
+editors, slot and application sources. The test requires TS2322 for each
+file and checks that unrelated dependencies remain outside the program.
+After restoring the sources it runs `npm run typecheck:extensions` again
+and builds the client. The host's alias, Vite configuration, TypeScript
+exclusions and incremental cache must survive both passes.
 
 The [Playwright checks](../examples/starter/web/tests/catalog-package.spec.js)
 run on **the upgraded clients**. They exercise the custom code editor in
