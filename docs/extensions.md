@@ -131,7 +131,8 @@ and data. The guest layout receives children only.
    If the page mirrors section data in a grid, keep the save handler and
    [also call it on conflict resolution](custom-pages.md#save-a-resource-section)
    using `onRebased` in React or `@rebased` in Vue.
-4. Rebuild and type-check the installed clients your application ships.
+4. [Check installed extensions](catalog-package.md#check-installed-extensions)
+   with `npm run typecheck:extensions` before rebuilding each client.
    Both SDKs export `FormGroup`, `FormLayout`, `When`, `GridView` and
    `ProfilePageProps`. Older generated field files can stay in place.
    To obtain a new factory, generate it in a separate directory and port
