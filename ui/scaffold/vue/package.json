@@ -4,7 +4,8 @@
   "type": "module",
   "scripts": {
     "build": "vite build",
-    "typecheck": "vue-tsc --noEmit"
+    "typecheck": "vue-tsc --noEmit",
+    "typecheck:extensions": "node ./node_modules/@assurrussa/flint-vue/typecheck.mjs"
   },
   "dependencies": {
     "@assurrussa/flint-vue": "file:flint-sdk.tgz",
