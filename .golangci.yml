@@ -79,6 +79,7 @@ linters:
         main:
           files:
             - "!**/role_preview_boundary_test.go"
+            - "!**/internal/apicheck/*.go"
           # Different modes: `original`, `strict`, and `lax`. Default: "original".
           list-mode: strict
           allow:
@@ -107,6 +108,17 @@ linters:
             - github.com/modelcontextprotocol/go-sdk/oauthex$
             - github.com/jackc/pgx/v5/stdlib$
             - github.com/pressly/goose/v3$
+        public-api-check:
+          files:
+            - "**/internal/apicheck/*.go"
+          list-mode: strict
+          allow:
+            - $gostd
+            - go/ast$
+            - go/importer$
+            - go/parser$
+            - go/token$
+            - go/types$
         preview-boundary-test:
           files:
             - "**/role_preview_boundary_test.go"
