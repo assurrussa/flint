@@ -17,11 +17,21 @@ const storeTable = "import_store"
 // BusinessMigrations belongs to the host's business connection. Neither
 // registering a resource nor previewing a file may run DDL on that pool.
 func BusinessMigrations(prefix string) []db.Migration {
+	return RequiredBusinessMigrations(prefix, true)
+}
+
+// RequiredBusinessMigrations selects the storage needed by the installed import policy.
+// Synchronous imports can run without an independent execution ledger.
+func RequiredBusinessMigrations(prefix string, queued bool) []db.Migration {
 	receipts := Migration()
 	migrations := []db.Migration{
 		{Name: "2026_12_17_100000_create_" + prefix + panelstore.ImportResults, Run: receipts.Run},
 		{Name: "2026_12_17_100001_create_" + prefix + storeTable, Run: createStore},
-		{Name: "2026_12_17_100002_create_" + prefix + executionTable, Run: createExecutions},
+	}
+	if queued {
+		migrations = append(migrations, db.Migration{
+			Name: "2026_12_17_100002_create_" + prefix + executionTable, Run: createExecutions,
+		})
 	}
 	for i, migration := range migrations {
 		migrations[i].Run = func(ctx context.Context) error {

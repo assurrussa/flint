@@ -24,6 +24,7 @@ func TestDoctorChecksEachJournalOnItsOwnPool(t *testing.T) {
 	// Application migrations have already run. A partial business schema still fails.
 	migrate(1)
 	const command = "flint:doctor --json"
+	assertStrictFailure(t, h.client, "database.migrations", "catalog", "")
 	before := h.client.Command(command).AssertFailed().Stdout
 	for _, want := range []string{"history.products", "catalog", migrations[1].Name} {
 		if !strings.Contains(before, want) {
@@ -31,6 +32,7 @@ func TestDoctorChecksEachJournalOnItsOwnPool(t *testing.T) {
 		}
 	}
 	migrate(len(migrations))
+	h.client.Command(strictDoctor).AssertSuccessful()
 	h.client.Command(command).AssertSuccessful()
 	disabled, _ := historyBusiness(t, false)
 	if report := disabled.client.Command(command).AssertSuccessful().Stdout; strings.Contains(report, "history.products") {
@@ -64,4 +66,5 @@ func TestDoctorChecksStandaloneAuditSourceAndMissingTable(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertFailure()
+	assertStrictFailure(t, h.client, "database.schema", "reports", "audit_versions")
 }

@@ -35,6 +35,9 @@ func (c *Service) Bind(module panelweb.Module, base string) panelweb.Module {
 		}
 		return nil
 	}
+	panelweb.SetRequiredTables(&module, map[string][]string{
+		notifyTable: {notifyAccount, notifyEvent, notifyChannel},
+	})
 	module.Migrations = append(module.Migrations, Migration())
 	if c.Headless {
 		return module

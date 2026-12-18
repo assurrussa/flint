@@ -25,6 +25,7 @@ type DoctorResource struct {
 
 // DoctorSnapshot captures panel wiring collected during registration for flint:doctor.
 type DoctorSnapshot struct {
+	tables             map[string][]string
 	histories          []auditTarget
 	imports            []importTarget
 	Client             string
@@ -54,10 +55,12 @@ type DoctorSnapshot struct {
 
 // DoctorCheck is a single diagnostic check result.
 type DoctorCheck struct {
-	ID      string   `json:"id"`
-	Status  string   `json:"status"`
-	Message string   `json:"message"`
-	Details []string `json:"details,omitempty"`
+	Connection string   `json:"connection,omitempty"`
+	Table      string   `json:"table,omitempty"`
+	ID         string   `json:"id"`
+	Status     string   `json:"status"`
+	Message    string   `json:"message"`
+	Details    []string `json:"details,omitempty"`
 }
 
 // DoctorSummary counts diagnostic outcomes.
@@ -95,6 +98,7 @@ type DoctorReport struct {
 type doctorCommand struct {
 	snapshot DoctorSnapshot
 	asJSON   bool
+	strict   bool
 }
 
 const (
@@ -119,11 +123,12 @@ func (*doctorCommand) Description() string {
 }
 
 func (c *doctorCommand) Flags(flags *flag.FlagSet) {
+	flags.BoolVar(&c.strict, "strict", false, "Require applied migrations and the installed modules on their writers")
 	flags.BoolVar(&c.asJSON, "json", false, "Emit machine-readable JSON diagnostics")
 }
 
 func (c *doctorCommand) Run(ctx context.Context, output *console.Console) error {
-	report := evaluateDoctor(ctx, c.snapshot)
+	report := evaluateDoctor(ctx, c.snapshot, c.strict)
 	if c.asJSON {
 		raw, err := json.MarshalIndent(report, "", "  ")
 		if err != nil {
@@ -139,7 +144,7 @@ func (c *doctorCommand) Run(ctx context.Context, output *console.Console) error 
 	return nil
 }
 
-func evaluateDoctor(ctx context.Context, s DoctorSnapshot) DoctorReport {
+func evaluateDoctor(ctx context.Context, s DoctorSnapshot, strict bool) DoctorReport {
 	checks := make([]DoctorCheck, 0, 6)
 	checks = append(checks,
 		checkClientBundle(s),
@@ -147,11 +152,15 @@ func evaluateDoctor(ctx context.Context, s DoctorSnapshot) DoctorReport {
 		checkConfigAndVite(s),
 		checkRegistryInventory(s),
 	)
-	checks = append(checks, checkDatabase(ctx, s)...)
-	checks = append(checks, checkAuditTargets(ctx, s.histories)...)
-	checks = append(checks, checkImportTargets(ctx, s.TablePrefix, s.imports)...)
-	if slices.Contains(s.Modules, "flint.operations") {
-		checks = append(checks, checkExecutionQueue(ctx, s.TablePrefix))
+	if strict {
+		checks = append(checks, strictStorage(ctx, s)...)
+	} else {
+		checks = append(checks, checkDatabase(ctx, s)...)
+		checks = append(checks, checkAuditTargets(ctx, s.histories)...)
+		checks = append(checks, checkImportTargets(ctx, s.TablePrefix, s.imports)...)
+		if slices.Contains(s.Modules, "flint.operations") {
+			checks = append(checks, checkExecutionQueue(ctx, s.TablePrefix))
+		}
 	}
 
 	var summary DoctorSummary

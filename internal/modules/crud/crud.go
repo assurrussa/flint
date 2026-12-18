@@ -163,6 +163,9 @@ func bindCompiledResources(
 				return fmt.Errorf("resource %q requires a journal for import writes", compiled.Definition().Key)
 			}
 			if imp.ImportConnection() == nil {
+				panelweb.SetRequiredTables(providerModule, map[string][]string{
+					"import_results": {"id", "payload", "expires_at"},
+				})
 				providerModule.Migrations = append(providerModule.Migrations, importing.Migration())
 				break
 			}

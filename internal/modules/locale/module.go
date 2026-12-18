@@ -44,7 +44,7 @@ func New(options ...Options) panelweb.Module {
 		configErr = err
 	}
 
-	return panelweb.Module{
+	module := panelweb.Module{
 		ID:         localeID,
 		Slots:      []panelweb.Slot{{ID: localeID, Position: panelweb.SlotHeader, Order: 20}},
 		Migrations: []db.Migration{store.Migration, store.WidenMigration},
@@ -75,6 +75,10 @@ func New(options ...Options) panelweb.Module {
 			return nil
 		},
 	}
+	panelweb.SetRequiredTables(&module, map[string][]string{
+		"user_locale": {"user_key", "locale", "revision"},
+	})
+	return module
 }
 
 func saveLocaleHandler(options store.Options) func(*web.Request) *web.Response {
