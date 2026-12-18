@@ -25,6 +25,8 @@ export function formControls({ fields, values, errors, disabled }: FormProps, pr
     return {
       ...field, id, error, value: typeof value === 'string' ? value : '', checked: value === true,
       options, blank: field.kind === 'select' && !options.some(choice => choice.value === ''),
+      // A retired option can still be the stored value. Keep it visible until the user chooses a replacement.
+      unavailable: field.kind === 'select' && typeof value === 'string' && value !== '' && !options.some(choice => choice.value === value),
       attrs: {
         id, name: field.key, disabled,
         'aria-invalid': error ? true : undefined,

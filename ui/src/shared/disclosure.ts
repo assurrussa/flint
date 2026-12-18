@@ -1,3 +1,9 @@
+// A popover item is hidden after activation. Restore focus to its trigger.
+export function rowActionTrigger(control: HTMLElement): HTMLElement {
+  const popup = control.closest('.flint-list-popover')
+  return popup?.parentElement?.querySelector<HTMLElement>('[popovertarget]') ?? control
+}
+
 export function closeDisclosure(details: HTMLDetailsElement | null) {
   if (!details?.open) return
   details.open = false

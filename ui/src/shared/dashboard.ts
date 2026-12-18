@@ -1,5 +1,5 @@
 import type { Localized, NavigationLink, ShellProps } from './contracts.ts'
-import { localized, translate, type Language } from './locale.ts'
+import { localized, localizedTitle, translate, type Language } from './locale.ts'
 import { navigationIcon } from './navigation.ts'
 import { readWorkspace, saveWorkspace, workspaceRevision } from './workspace.ts'
 
@@ -56,7 +56,7 @@ export function widgetPosition(arranged: Widget[], key: string, language: Langua
   if (index < 0) return ''
   const widget = arranged[index]
   return translate(language, '{title}, position {position} of {total}.', {
-    title: localized(language, widget.title, widget.titles), position: index + 1, total: arranged.length,
+    title: localizedTitle(language, widget), position: index + 1, total: arranged.length,
   })
 }
 
@@ -194,12 +194,12 @@ export function dashboardCards(arranged: Widget[], layout: Layout, language: Lan
     const items = widget.kind === 'custom' || widget.failed ? [] : widget.items ?? []
     return {
       widget,
-      heading: localized(language, widget.title, widget.titles),
+      heading: localizedTitle(language, widget),
       span: selectedWidth(layout, widget.key) ?? widget.span,
       chart: widget.kind === 'chart' && items.length > 1 ? chartLine(widget) : '',
       maximum: widget.kind === 'distribution' ? maxValue(widget) : undefined,
       rows: items.map(item => ({
-        label: localized(language, item.label, item.labels),
+        label: localized(language, widget.kind === 'actions' ? translate(language, item.label) : item.label, item.labels),
         detail: widgetDetail(widget.kind, item, language),
         url: item.url,
         value: item.value,

@@ -5,7 +5,7 @@ import type { Field, FormProps } from '../shared/contracts.ts'
 import { createEditor, editorHasChanges, editorMessage, editorUploadsReady, focusInvalidEditorField, formBreadcrumbs } from '../shared/editor.ts'
 import type { EditorState, NestedEditor } from '../shared/editor.ts'
 import { display } from '../shared/list.ts'
-import { localized } from '../shared/locale.ts'
+import { localized, localizedTitle } from '../shared/locale.ts'
 import { panelURL } from '../shared/panelPath.ts'
 import { computedField, controlProps, editableRows, readonlyRows } from '../shared/repeater.ts'
 import { Repeater, Result } from './Repeater.tsx'
@@ -243,13 +243,13 @@ function Editor(props: FormProps & { nested?: NestedEditor }) {
       data-wide={!!resource.presentation?.previewField || !!state.draft?.groups.length || !!formAsideSlots?.length || undefined}>
       <header className="flint-heading">
         {page && !hasFormReturnLink(props) && <a className="flint-button flint-button-secondary flint-editor-back"
-          href={props.backUrl ?? resource.url} onClick={editor.leave} title={localized(language, resource.title, resource.titles)}
-          aria-label={localized(language, resource.title, resource.titles)}><Icon name="back" /></a>}
+          href={props.backUrl ?? resource.url} onClick={editor.leave} title={localizedTitle(language, resource)}
+          aria-label={localizedTitle(language, resource)}><Icon name="back" /></a>}
         <h1 id={prefix + "flint-editor-title"}>{heading || title}{heading && <small> #{props.record?.id}</small>}</h1>
         {(!!props.formLinks?.length || (saveInHeading && props.submitUrl)) && <div className="flint-actions">
           {props.formLinks?.map(link => <a key={link.url} className="flint-button flint-button-secondary" href={link.url}
             target={link.newTab ? '_blank' : undefined} rel={link.newTab ? 'noopener' : undefined}
-            onClick={link.newTab ? undefined : event => void editor.leave(event, link.url)}>{localized(language, link.title, link.titles)}</a>)}
+            onClick={link.newTab ? undefined : event => void editor.leave(event, link.url)}>{localizedTitle(language, link)}</a>)}
           {saveInHeading && save}
         </div>}
         {background?.surface === 'drawer' && layout?.size !== 'full' &&

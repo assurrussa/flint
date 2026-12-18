@@ -40,5 +40,9 @@ export const icons = {
 } as const
 export type IconName = keyof typeof icons
 
+export function iconName(name?: string): IconName | undefined {
+  return name && Object.hasOwn(icons, name) ? name as IconName : undefined
+}
+
 export const modeIcons = { system: 'monitor', light: 'sun', dark: 'moon' } as const
 export const rowActionIcons = { view: 'eye', edit: 'pencil', restore: 'refresh', delete: 'trash' } as const

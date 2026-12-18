@@ -62,10 +62,12 @@ func Module() flint.Module {
 }
 
 func index(r *web.Request) *web.Response {
-    return flint.Info(r, "Sales", "Choose a reporting period in your account.")
+    return flint.Info(r, "", "Choose a reporting period in your account.")
 }
 ```
 
+- With an empty title, `Info` reuses the menu title. The host supplies
+  the body. The same title default applies to `RenderGrid` and `RenderForm`.
 - `viewSales(*web.Request) error` applies to both routes. The same
   decision governs the link, menu group, search result and shortcut.
   The totals handler must still check access to the requested record.
@@ -120,4 +122,8 @@ operation and its data scope on the server for every write.
 The [host tests](../routes_test.go) exercise both root and nested mounts,
 ordinary Laravel links, menu filtering and direct requests with only one
 of the two required permissions. [My posts](standalone-forms.md) shows
-the whole write flow with both clients.
+the whole write flow with both clients. Its list and forms reuse their route
+titles. [One host catalog](standalone-forms.md#translate-the-host-screens)
+also translates the navigation, dashboard headings and shortcuts, field
+labels and Laravel error messages. Lists and dashboard feeds keep their
+record values unchanged.

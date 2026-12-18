@@ -168,6 +168,11 @@ as `/{id?}` still work.
 Prefer keyed fields such as `flint.Navigation{ID: "sales", Title: "Sales"}`
 for navigation declarations. Existing declarations and icons from a
 dynamic badge keep working. These changes require no data migration.
+For the standalone grid introduced in #270, use keyed `flint.GridAction`
+literals to allow for the new `Icon` and `Overflow` fields. `RenderGrid`
+now projects only declared columns from `GridRow.Values`. Pass any revision
+needed for a write in the action's `Body`. Authorize it again in the handler.
+
 The [route tests](../routes_test.go) exercise the names and policies.
 `make test-browser-minimal` verifies the website, panel and optional
 module in the React and Vue clients under a custom prefix.

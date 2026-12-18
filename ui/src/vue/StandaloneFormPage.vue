@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { router } from '@inertiajs/vue3'
-import { ref, shallowRef, watch } from 'vue'
+import { computed, ref, shallowRef, watch } from 'vue'
 
 import { Form } from '../form/vue/index.ts'
+import { localizedTitle } from '../shared/locale.ts'
 import { pageBack, pageShell } from '../shared/page.ts'
-import { createStandaloneForm, leaveSavedForm, type StandaloneFormProps } from '../shared/standaloneForm.ts'
+import { createStandaloneForm, formProps, leaveSavedForm, type StandaloneFormProps } from '../shared/standaloneForm.ts'
 import { focusFirstInvalid } from '../shared/writeState.ts'
 import Button from './Button.vue'
 import { useDraftGuard, useLocale } from './composables.ts'
@@ -14,6 +15,7 @@ import Shell from './Shell.vue'
 
 const props = defineProps<StandaloneFormProps>()
 const { locale, t } = useLocale()
+const title = computed(() => localizedTitle(locale.value.language, props.form))
 const container = ref<HTMLDivElement>()
 let editor = createStandaloneForm(props.form)
 const state = shallowRef(editor.getState())
@@ -33,12 +35,11 @@ watch(() => state.value.saved, saved => {
 </script>
 
 <template>
-  <Shell v-bind="pageShell(props)" :title="form.title">
+  <Shell v-bind="pageShell(props)" :title="title">
     <div class="flint-edit" ref="container">
-      <PageHeader :title="form.title" :back="pageBack(props, form.back, locale.language)" />
+      <PageHeader :title="title" :back="pageBack(props, form.back, locale.language)" />
       <Panel>
-        <Form :fields="form.fields" :values="state.values" :errors="state.errors" :disabled="state.disabled"
-          @change="editor.change" @submit="editor.submit">
+        <Form v-bind="formProps(form, state, t)" @change="editor.change" @submit="editor.submit">
           <p v-if="state.message" role="alert" tabindex="-1" class="flint-alert">{{ t(state.message) }}</p>
           <footer class="flint-actions">
             <Button type="submit" icon="check" :disabled="state.disabled" :loading="state.busy">

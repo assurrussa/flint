@@ -22,10 +22,14 @@ const (
 const InfoPage = panelregistry.InfoPage
 
 // Info renders a plain text page with the authorized return link, if any.
+// An empty title inherits the current menu or child title.
 func Info(r *web.Request, title, body string) *web.Response {
-	return inertia.Render(InfoPage, inertia.Props{
-		"info": inertia.Props{"title": title, "body": body, "back": PanelBack(r)},
-	})
+	title, titles := panelweb.PageTitle(r, title)
+	info := inertia.Props{"title": title, "body": body, "back": PanelBack(r)}
+	if len(titles) > 0 {
+		info["titles"] = titles
+	}
+	return inertia.Render(InfoPage, inertia.Props{"info": info})
 }
 
 // HomeDestination and slot positions are part of the panel module contract.

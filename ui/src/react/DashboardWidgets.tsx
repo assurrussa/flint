@@ -7,7 +7,7 @@ import {
   handleEditorKey, metricIcon, moveWidget, receiveDashboard, resizeWidget, saveDashboardLayout, selectedWidth,
   showWidget, widgetEmptyText, widgetPosition, widgetWidths, type CustomWidgetProps, type Layout, type Widget,
 } from '../shared/dashboard.ts'
-import { localized, localizedError } from '../shared/locale.ts'
+import { localizedError, localizedTitle } from '../shared/locale.ts'
 import { workspaceErrorCode } from '../shared/workspace.ts'
 import { useLocale } from './locale.ts'
 import { Icon } from './Icon.tsx'
@@ -37,7 +37,7 @@ export function DashboardWidgets({ widgets, shell }: { widgets: Widget[], shell:
   const [showWidths, setShowWidths] = useState(false)
   const arranged = arrange(widgets, layout)
   const cards = dashboardCards(arranged, layout, language)
-  const title = (widget: Widget) => localized(language, widget.title, widget.titles)
+  const title = (widget: Widget) => localizedTitle(language, widget)
   useLayoutEffect(() => {
     if (moved.current) focusMovedWidget(moved.current)
     moved.current = null
