@@ -2,7 +2,8 @@
 
 Use a clean, full clone of the reviewed repository, including its tags.
 Each run tests one commit. The release checks create local consumers and
-disposable databases. They never create tags, push commits or deploy an app.
+disposable databases. Only the temporary rehearsal clone gets local tags.
+No check updates your Git refs, publishes versions or deploys an app.
 
 ## Version set for the first release
 
@@ -20,6 +21,44 @@ disposable databases. They never create tags, push commits or deploy an app.
 For each candidate, record the actual selected module graph in
 `test-integrations.json`. See [adapter checks and support levels](integrations-release.md).
 A consumer of core alone needs none of the optional services.
+
+## Rehearse the module set
+
+Use the intended core commit as `HEAD` and fetch all existing tags first.
+Uncommitted edits are excluded. To run just the proposed installation matrix,
+choose a fresh directory outside the checkout.
+
+```sh
+export FLINT_REPORT_DIR="$(mktemp -d "$TMPDIR/flint-rc.XXXXXXXX")"
+make rehearse-rc
+```
+
+The first set proposes `v1.0.0-rc.1` for core and `v0.1.0-rc.1` for the three
+adapters. The next proposal uses one number above the highest known RC in
+these four series. This does not reserve the versions. The runner creates
+tags in a temporary clone after removing its remote. It computes the module
+checksums, then tests independent installs of core and each adapter, a combined
+application and Starter. Each application gets an empty module cache.
+
+Review `rehearsal.json` and the three patches in `candidate/`. The report
+records SHA-256 for each patch and the selected versions and Go checksums.
+Regenerate after any change to the proposed core revision or set of tags.
+After separate approval for publication, keep the core commit fixed and
+prepare the dependency changes in order on a branch descending from it.
+
+1. After core is available, apply `01-gouploads-mcp.patch`. Verify both
+   modules against the published core before releasing those adapters.
+2. Apply `02-mediaresizer.patch` after GoUploads is available. MediaResizer
+   needs both the core and GoUploads pins.
+3. Apply `03-starter.patch` for Starter after all four modules are available.
+   The test removes development replacements only in its consumer copy.
+
+Keep these commits off the core promotion path. They change dependencies
+and would otherwise require another RC. The local `make test-integrations`
+and `make release-check` run the current manifests and the rehearsal. Their
+integration evidence includes a separate `candidate` result. Only the direct
+rehearsal and integration commands export patches to a retained output directory.
+Local installation leaves B2.1 unverified.
 
 ## Before a tag
 
@@ -100,7 +139,11 @@ make release-check FLINT_RELEASE_MODE=published \
 The official-template install runs external `go get` for the tag. Separate
 consumers verify the published modules in empty caches without local proxy
 fallback or application replacements. Local Git supplies the expected module
-checksums. The upgrade rehearsal still builds its two controlled installations
+checksums. Before and after the installation matrix, the runner checks that
+the public tag targets match the local commits. An adapter tag may descend
+from the core commit if its module differs only in the exact Flint versions
+and checksums. All four versions must be on the same release channel.
+The upgrade rehearsal still builds its two controlled installations
 from Git. Save the complete successful published report before promotion.
 
 Before tagging stable, compare the proposed checkout with the latest RC.

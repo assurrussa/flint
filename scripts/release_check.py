@@ -14,6 +14,7 @@ import threading
 import time
 
 from fixture_env import fixture_environment
+from release_candidate import next_candidate
 from release_evidence import CLIENTS, MODULE, Invalid, require, validate
 from release_fixtures import databases
 
@@ -120,6 +121,30 @@ def comparison_for(report):
     return comparison(report['commit'], report['tag'], preflight=report.get('promotion', False))
 
 
+def adapter_commits(tag, requested):
+    require(isinstance(requested, dict) and requested.keys() == ADAPTERS.keys()
+            and all(isinstance(v, str) and re.fullmatch(r'v[01]\.\d+\.\d+(?:-rc\.[1-9]\d*)?', v)
+                    for v in requested.values()), 'Published checks require three explicit adapter versions')
+    # Each module numbers its candidates independently, but promotion covers the whole set.
+    require(all(('-rc.' in v) == ('-rc.' in tag) for v in requested.values()),
+            'Core and adapter versions must all be RC or all be stable')
+    commits = {}
+    for key, module in ADAPTERS.items():
+        ref = 'refs/tags/' + module.removeprefix(MODULE + '/') + '/' + requested[key] + '^{commit}'
+        try:
+            revision = git('rev-parse', '--verify', ref)
+        except subprocess.CalledProcessError as error:
+            raise Invalid(f'Missing release tag for {module}. Fetch the published tags first.') from error
+        require(re.fullmatch(r'[a-f0-9]{40}(?:[a-f0-9]{24})?', revision), 'Invalid adapter commit')
+        commits[module] = revision
+    return commits
+
+
+def verify_adapter_tags(report):
+    current = adapter_commits(report['tag'], report.get('requestedAdapters'))
+    require(current == report.get('adapterCommits'), 'Adapter tag changed or missing from report')
+
+
 def initialize(report):
     report.update(identity())
     require(not report['dirty'], 'Dirty checkout')
@@ -130,13 +155,14 @@ def initialize(report):
     promotion = bool(os.environ.get('FLINT_RC_REPORT'))
     require(not promotion or mode == 'local' or tag == 'v1.0.0', 'RC evidence applies only to stable promotion')
     report.update(mode=mode, tag=tag, promotion=promotion)
-    if mode == 'published':
-        require(all(re.fullmatch(r'v\d+\.\d+\.\d+(?:-rc\.[1-9]\d*)?', os.getenv(key, '')) for key in ADAPTERS),
-                'Published checks require three explicit adapter versions')
-        report['requestedAdapters'] = {key: os.environ[key] for key in ADAPTERS}
     report['base'], report['baseTag'] = comparison_for(report)
+    if mode == 'published':
+        requested = {key: os.getenv(key, '') for key in ADAPTERS}
+        report['adapterCommits'] = adapter_commits(tag, requested)
+        report['requestedAdapters'] = requested
     report['pending'] = []
     if mode == 'local':
+        report['rehearsalVersions'] = next_candidate(git('tag', '--list').splitlines())
         report['pending'].append(dict(criteria=['B2.1'], reason='Local archives only. Repeat on published tags.'))
     if tag != 'v1.0.0':
         report['pending'].append(dict(criteria=['B1.4'], reason='Compare the stable candidate with the verified RC.'))
@@ -146,6 +172,8 @@ def initialize(report):
     report['versions'] = versions()
     for row in report['checks']:
         row['commit'] = report['commit']
+        if mode == 'local' and row['name'] == 'test-integrations':
+            row['criteria'].remove('B2.1')
         if row['name'] in ('check-api', 'test-api-consumers'):
             row['command'] += ' FLINT_API_BASE=' + report['base']
         if row['name'] == 'test-api-consumers':
@@ -159,6 +187,8 @@ def unchanged(report):
     require(actual == {key: report[key] for key in actual} and not actual['dirty'], 'Checkout changed')
     require(artifacts(actual['commit']) == report['artifacts'], 'Artifact checksum changed')
     require(comparison_for(report) == (report['base'], report['baseTag']), 'Revision changed')
+    if report['mode'] == 'published':
+        verify_adapter_tags(report)
 
 
 def verify_files(report, directory):
@@ -182,6 +212,8 @@ def verify_files(report, directory):
                 require(result.get('version') == report['tag'], 'Missing external installation by tag')
             if row['name'] == 'test-integrations':
                 require(result.get('published') is True, 'Missing external adapter installation')
+                require(report.get('adapterCommits') and result.get('adapterCommits') == report['adapterCommits'],
+                        'Published adapter commits differ from the checked tags')
                 expected = {path: report['requestedAdapters'][key] for key, path in ADAPTERS.items()}
                 expected[MODULE] = report['tag']
                 require(result['versions'] == report['versions']['modules'] == expected, 'Wrong published adapter set')
@@ -195,6 +227,7 @@ def verify_rc(report):
     require(label and '-rc.' in label and rc['mode'] == 'published' and rc['tag'] == label
             and rc['passed'] is True and rc['dirty'] is False and rc['commit'] == base
             and rc['tree'] == git('rev-parse', base + '^{tree}'), 'Wrong RC report')
+    verify_adapter_tags(rc)
     verify_files(rc, path.parent)
     require(rc.get('artifacts') == artifacts(base), 'RC archives changed since verification')
 
@@ -214,7 +247,7 @@ def environment(report, work):
                FLINT_TEST_UPGRADE_FROM=report['base'], FLINT_TEST_UPGRADE_TO=report['commit'],
                FLINT_RELEASE_MODE=report['mode'], GOTOOLCHAIN='local', GOENV='off', NO_COLOR='1')
     if report['mode'] == 'published':
-        env.update({key: os.environ[key] for key in (*ADAPTERS, 'FLINT_RELEASE')})
+        env.update(report['requestedAdapters'], FLINT_RELEASE=report['tag'])
     return env
 
 

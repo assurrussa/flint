@@ -1,0 +1,117 @@
+"""Construct the proposed version set in a disposable, remote-free repository."""
+import json
+import os
+import re
+import subprocess
+
+from release_modules import CORE, UPLOADS, MCP, MEDIA, MODULES, pin_dependencies
+
+PATCHES = ('01-gouploads-mcp.patch', '02-mediaresizer.patch', '03-starter.patch')
+
+
+def release_versions(env):
+    versions = {path: env.get(key, '') for path, key in MODULES.items()}
+    for path, version in versions.items():
+        if not re.fullmatch(r'v(?:0|1)\.\d+\.\d+(?:-rc\.[1-9]\d*)?', version):
+            raise SystemExit(f'Supply an exact release tag in {MODULES[path]}')
+        if ('-rc.' in version) != ('-rc.' in versions[CORE]):
+            raise SystemExit('Use the same release channel for core and every adapter')
+    return versions
+
+
+def tag(module, version):
+    return version if module == CORE else module.removeprefix(CORE + '/') + '/' + version
+
+
+def next_candidate(tags):
+    """Reserve no names. Avoid reusing any locally known RC number in the set."""
+    prefixes = {path: ('v1.0.0' if path == CORE else 'v0.1.0') + '-rc.' for path in MODULES}
+    names = '|'.join(re.escape(tag(path, prefix)) for path, prefix in prefixes.items())
+    pattern = re.compile(r'(?:' + names + r')([1-9][0-9]*)')
+    latest = max((int(m[1]) for name in tags if (m := pattern.fullmatch(name))), default=0)
+    return {path: prefix + str(latest + 1) for path, prefix in prefixes.items()}
+
+
+def verify_published_refs(env, versions, expected):
+    """Content checksums alone cannot distinguish two commits with identical module contents."""
+    refs = {path: 'refs/tags/' + tag(path, version) for path, version in versions.items()}
+    patterns = [pattern for ref in refs.values() for pattern in (ref, ref + '^{}')]
+    remote = dict(env, GIT_ALLOW_PROTOCOL='https', GIT_CONFIG_NOSYSTEM='1',
+                  GIT_CONFIG_GLOBAL=os.devnull, GIT_TERMINAL_PROMPT='0')
+    lines = subprocess.check_output(['git', 'ls-remote', '--tags', 'https://' + CORE + '.git', *patterns],
+                                    env=remote, timeout=90, text=True)
+    ids = {}
+    for line in lines.splitlines():
+        oid, ref = line.split('\t')
+        if ref in ids:
+            raise SystemExit('Duplicate published tag')
+        ids[ref] = oid
+    for path, ref in refs.items():
+        if ref not in ids or ids.get(ref + '^{}', ids[ref]) != expected[path]:
+            raise SystemExit(f'Missing or divergent published tag for {path}')
+
+
+def local_source(env, repo, cache):
+    # Limit *only* the Go process that reads the local Git history to file://.
+    return dict(env, GOPROXY='direct', GOMODCACHE=str(cache), GONOSUMDB=CORE, GOENV='off',
+                GIT_ALLOW_PROTOCOL='file', GIT_CONFIG_NOSYSTEM='1', GIT_CONFIG_GLOBAL=os.devnull,
+                GIT_CONFIG_COUNT='1', GIT_CONFIG_KEY_0=f'url.{repo.as_uri()}.insteadOf',
+                GIT_CONFIG_VALUE_0='https://' + CORE)
+
+
+def prepare_candidate(work, env, root, commit, go, versions):
+    """Return the private repository and the exact diffs for the maintainer to review.
+
+    Each checksum is computed after its dependency is committed. A second
+    cache in the consumer check verifies the final set from scratch.
+    """
+    checkout = work / 'source'
+    git_env = dict(env, GIT_ALLOW_PROTOCOL='file', GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM='1')
+
+    def git(*args, cwd=checkout):
+        return subprocess.check_output(['git', '-c', 'core.hooksPath=' + os.devnull, *args],
+                                       cwd=cwd, env=git_env, text=True)
+
+    git('clone', '--quiet', '--no-tags', '--no-checkout', '--shared', str(root), str(checkout), cwd=work)
+    git('remote', 'remove', 'origin')
+    git('checkout', '-q', '--detach', commit)
+    if git('remote').strip() or git('rev-parse', 'HEAD').strip() != commit:
+        raise SystemExit('Expected an isolated checkout at the requested commit')
+    # Fixed identity and timestamps make the rehearsal repeatable on other hosts.
+    for role in ('AUTHOR', 'COMMITTER'):
+        git_env[f'GIT_{role}_NAME'] = 'Flint rehearsal'
+        git_env[f'GIT_{role}_EMAIL'] = 'rehearsal@example.invalid'
+        git_env[f'GIT_{role}_DATE'] = git('show', '-s', '--format=%cI', commit).strip()
+
+    local = local_source(env, checkout, work / 'pin-cache')
+    pins, patches = {}, {}
+
+    def freeze(path):
+        version = versions[path]
+        git('tag', tag(path, version))
+        result = subprocess.check_output([go, 'mod', 'download', '-json', path + '@' + version],
+                                         cwd=work, env=local, text=True)
+        item = json.loads(result)
+        if item['Origin']['Hash'] != git('rev-parse', 'HEAD').strip() or item['Version'] != version:
+            raise SystemExit('Unexpected source for staged release dependency')
+        pins[path] = item
+
+    def record(name, folders):
+        files = [folder + '/' + filename for folder in folders for filename in ('go.mod', 'go.sum')]
+        git('add', '--', *files)
+        patches[name] = git('diff', '--cached', '--full-index', '--no-ext-diff', '--no-renames', '--', *files)
+        if patches[name]:
+            git('commit', '--quiet', '-m', 'Prepare ' + name)
+
+    freeze(CORE)
+    for module in (UPLOADS, MCP):
+        pin_dependencies(checkout / module.removeprefix(CORE + '/'), {CORE: pins[CORE]})
+    record(PATCHES[0], ['integrations/gouploads', 'integrations/mcp'])
+    freeze(UPLOADS)
+    freeze(MCP)
+    pin_dependencies(checkout / 'integrations/mediaresizer', {key: pins[key] for key in (CORE, UPLOADS)})
+    record(PATCHES[1], ['integrations/mediaresizer'])
+    freeze(MEDIA)
+    pin_dependencies(checkout / 'examples/starter', pins)
+    record(PATCHES[2], ['examples/starter'])
+    return checkout, patches
