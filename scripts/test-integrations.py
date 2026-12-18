@@ -177,7 +177,7 @@ def check(work, report, source=ROOT, release=None):
     report['versions'] = versions
     if published:
         expected_refs = {CORE: report['commit'], **report['adapterCommits']}
-        verify_published_refs(env, versions, expected_refs)
+        verify_published_refs(work, env, versions, expected_refs)
         env.update(GOPROXY='https://proxy.golang.org,direct', GOENV='off', GOSUMDB='sum.golang.org',
                    GONOSUMDB='none', GOPRIVATE='', GIT_ALLOW_PROTOCOL='https',
                    GIT_CONFIG_NOSYSTEM='1', GIT_CONFIG_GLOBAL=os.devnull)
@@ -215,7 +215,7 @@ def check(work, report, source=ROOT, release=None):
                                        'TestReleaseMCPDisabled/react', 'TestReleaseMCPDisabled/vue'])
             report['checks'].append({'criteria': ['B2.4'], 'status': 'pass', 'issuer': 'loopback'})
     if published:
-        verify_published_refs(env, versions, expected_refs)
+        verify_published_refs(work, env, versions, expected_refs)
         for path, version in versions.items():
             ref = 'refs/tags/' + tag(path, version) + '^{commit}'
             if output(ROOT, env, 'git', 'rev-parse', '--verify', ref) != expected_refs[path]:

@@ -32,14 +32,15 @@ def next_candidate(tags):
     return {path: prefix + str(latest + 1) for path, prefix in prefixes.items()}
 
 
-def verify_published_refs(env, versions, expected):
+def verify_published_refs(work, env, versions, expected):
     """Content checksums alone cannot distinguish two commits with identical module contents."""
     refs = {path: 'refs/tags/' + tag(path, version) for path, version in versions.items()}
     patterns = [pattern for ref in refs.values() for pattern in (ref, ref + '^{}')]
-    remote = dict(env, GIT_ALLOW_PROTOCOL='https', GIT_CONFIG_NOSYSTEM='1',
+    # Run outside the checkout so its local url.*.insteadOf cannot select a mirror.
+    remote = dict(env, GIT_ALLOW_PROTOCOL='https', GIT_CONFIG_NOSYSTEM='1', GIT_CEILING_DIRECTORIES=str(work.parent),
                   GIT_CONFIG_GLOBAL=os.devnull, GIT_TERMINAL_PROMPT='0')
     lines = subprocess.check_output(['git', 'ls-remote', '--tags', 'https://' + CORE + '.git', *patterns],
-                                    env=remote, timeout=90, text=True)
+                                    cwd=work, env=remote, timeout=90, text=True)
     ids = {}
     for line in lines.splitlines():
         oid, ref = line.split('\t')

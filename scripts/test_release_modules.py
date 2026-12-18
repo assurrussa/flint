@@ -41,10 +41,13 @@ class EvidenceTests(unittest.TestCase):
         lines[0] += '^{}'
         lines.append('e' * 40 + '\t' + refs[CORE])
         remote.return_value = '\n'.join(lines)
-        verify_published_refs({}, CANDIDATE, commits)
+        work = Path('isolated/work')
+        verify_published_refs(work, {}, CANDIDATE, commits)
+        self.assertEqual(remote.call_args.kwargs['cwd'], work)
+        self.assertEqual(remote.call_args.kwargs['env']['GIT_CEILING_DIRECTORIES'], str(work.parent))
         for bad in (lines[:-1], lines[1:], lines + [lines[1]], [lines[0].replace('1' * 40, '9' * 40), *lines[1:]]):
             remote.return_value = '\n'.join(bad)
-            self.assertRaises(SystemExit, verify_published_refs, {}, CANDIDATE, commits)
+            self.assertRaises(SystemExit, verify_published_refs, work, {}, CANDIDATE, commits)
 
     def test_patch_integrity(self):
         with tempfile.TemporaryDirectory() as work:
