@@ -530,7 +530,7 @@ steps in order, even with `make -j`. Either step also works on its own.
 
 | Command | Scope |
 | --- | --- |
-| `make check-fast-go` | Selected tests from all five Go modules, including minimal embedding, access control, SQLite CRUD, DataGrid, Starter CLI and adapters. No Node setup required. |
+| `make check-fast-go` | Release-report regression tests and selected tests from all five Go modules, including minimal embedding, access control, SQLite CRUD, DataGrid, Starter CLI and adapters. No Node setup required. |
 | `make check-fast-ui` | Incremental type checking for React and Vue, then selected Node tests for SDK exports, access, forms and grid settings. |
 
 The [Go selection](scripts/test-fast.py) fails if a named test goes missing
@@ -555,6 +555,11 @@ in built React and Vue applications. Run `make test-sso` to check
 with a local TLS issuer. All three checks use the Starter's Chromium setup.
 
 ### Full checks before integration
+
+For a release rehearsal, follow the [version matrix and release checklist](docs/releasing.md).
+`make release-check` includes `check-all`, the [adapter installs](docs/integrations-release.md)
+and the [six upgrade and recovery cases](docs/consumer-upgrade.md#rehearse-an-upgrade-and-recovery).
+It requires a clean Git checkout and provisions disposable databases through Docker.
 
 Finish with `make check`, or `make check-all` when running the SQL matrix.
 The quick checks omit the rest of the suite, full vet, formatting, lint,

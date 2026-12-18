@@ -168,6 +168,11 @@ func TestBackgroundImportWorkerRestart(t *testing.T) {
 			}
 			checkRestartCatalog(t, business, true)
 			checkRestartResult(t, f, id, mode)
+			acked, err := db.Table("restart_import_executions").WhereEq("state", "committed").
+				WhereGt("ack_at", 0).Count(business)
+			if err != nil || acked != 1 {
+				t.Fatalf("expected a single acknowledged business result: %d, %v", acked, err)
+			}
 		})
 	}
 }

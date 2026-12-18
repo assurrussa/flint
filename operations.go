@@ -3,7 +3,6 @@ package flint
 import (
 	"context"
 	"errors"
-	"slices"
 	"strconv"
 	"sync/atomic"
 
@@ -219,51 +218,14 @@ func (p *Panel) uploadContext(ctx context.Context) (context.Context, *panelOpera
 // after applying the same record visibility and update policy as the edit form.
 // Call it with a verified panel principal for each transport operation.
 func (p *Panel) AuthorizeResumableUpload(ctx context.Context, target resource.UploadTarget) (resource.Upload, error) {
-	ctx, store, err := p.resourceOperation(ctx, target.Resource, p.uploadContext)
+	ctx, operations, err := p.uploadContext(ctx)
 	if errors.Is(err, ErrOperationUnavailable) {
 		return resource.Upload{}, resource.ErrNotFound
 	}
 	if err != nil {
 		return resource.Upload{}, err
 	}
-	if target.RecordID == "" {
-		return resource.Upload{}, resource.ErrNotFound
-	}
-	for _, field := range store.Definition().Fields {
-		if field.Key != target.Field {
-			continue
-		}
-		if galleries, ok := store.(laravelmodel.GalleryResource); ok && field.Gallery != nil {
-			upload := galleries.GalleryTUS(field.Key)
-			if upload == nil {
-				return resource.Upload{}, resource.ErrNotFound
-			}
-			if err := galleries.AuthorizeGalleryTUS(ctx, target.RecordID, field.Key); err != nil {
-				return resource.Upload{}, err
-			}
-			return *upload, nil
-		}
-		if video := admincrud.RichTextVideoSettings(p.operations.Load().resources, store, field); video != nil {
-			if err := admincrud.AuthorizeRichTextVideo(db.Writer(ctx), p.operations.Load().resources, target, field); err != nil {
-				return resource.Upload{}, err
-			}
-			return *video, nil
-		}
-		if !field.Update || field.Upload == nil || field.Upload.Mode != resource.TUS {
-			continue
-		}
-		mediaCap, ok := store.(laravelmodel.MediaResource)
-		if !ok {
-			return resource.Upload{}, resource.ErrNotFound
-		}
-		if err := mediaCap.AuthorizeEditRow(db.From(ctx).Writer().Context(ctx), target.RecordID); err != nil {
-			return resource.Upload{}, err
-		}
-		settings := *field.Upload
-		settings.MediaTypes = slices.Clone(settings.MediaTypes)
-		return settings, nil
-	}
-	return resource.Upload{}, resource.ErrNotFound
+	return admincrud.AuthorizeResumableUpload(ctx, operations.resources, target)
 }
 
 // CompleteRichTextUpload runs an explicitly background-safe attachment binding under the verified actor.
@@ -317,28 +279,7 @@ func (p *Panel) ResumableUploadFields() []resource.ResumableUploadField {
 	if operations == nil {
 		return nil
 	}
-	var fields []resource.ResumableUploadField
-	for key, store := range operations.resources {
-		for _, field := range store.Definition().Fields {
-			if galleries, ok := store.(laravelmodel.GalleryResource); ok && field.Gallery != nil {
-				if u := galleries.GalleryTUS(field.Key); u != nil {
-					fields = append(fields, resource.ResumableUploadField{Resource: key, Field: field.Key, Settings: *u})
-				}
-				continue
-			}
-			if video := admincrud.RichTextVideoSettings(operations.resources, store, field); video != nil {
-				fields = append(fields, resource.ResumableUploadField{Resource: key, Field: field.Key, Settings: *video, Inline: true})
-				continue
-			}
-			if !field.Update || field.Upload == nil || field.Upload.Mode != resource.TUS {
-				continue
-			}
-			settings := *field.Upload
-			settings.MediaTypes = slices.Clone(settings.MediaTypes)
-			fields = append(fields, resource.ResumableUploadField{Resource: key, Field: field.Key, Settings: settings})
-		}
-	}
-	return fields
+	return admincrud.ResumableUploadFields(operations.resources)
 }
 
 // PromoteMediaFile switches an admitted upload to a ready rendition inside

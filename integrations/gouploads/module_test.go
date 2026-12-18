@@ -37,6 +37,8 @@ var clipBase64 string
 
 const lessonTableSQL = "CREATE TABLE lessons (id VARCHAR(96) PRIMARY KEY, source TEXT, revision INTEGER NOT NULL DEFAULT 1)"
 
+const otherEditor = "another-user"
+
 type hostLesson struct {
 	ID       string
 	Source   *string
@@ -231,7 +233,8 @@ func newUploadHost(
 				Scope: func(_ context.Context, q *model.Builder[hostLesson]) *model.Builder[hostLesson] { return q },
 				Authorize: func(ctx context.Context, _ resource.Operation, _ *hostLesson) error {
 					p, ok := flint.PrincipalFrom(ctx)
-					if !ok || p.Subject != principal.Subject {
+					// Both editors may update the row, but only the uploader may claim the receipt.
+					if !ok || (p.Subject != principal.Subject && p.Subject != otherEditor) {
 						return resource.ErrForbidden
 					}
 					return nil
@@ -268,15 +271,35 @@ func verifyFinalTransfer(
 	if err != nil || !bytes.Equal(raw, clip) {
 		t.Fatalf("private original did not round-trip: %v", err)
 	}
-	other := flint.WithPrincipal(actor, flint.Principal{Namespace: "other", Subject: principal.Subject})
-	if _, err := uploads.Resolve(other, slot, "1"); !errors.Is(err, resource.ErrNotFound) {
-		t.Fatalf("cross-namespace receipt: %v", err)
-	}
-	verifyReplacement(actor, other, t, uploads, slot, done.Key)
+	verifyReplacement(actor, t, uploads, principal, slot, done.Key)
 	client.Post(sessionPath+"/complete", nil).AssertStatus(http.StatusAccepted)
 	count, err := db.Table("gouploads_files").Count(actor)
 	if err != nil || count != 1 {
 		t.Fatalf("duplicate file: %d, %v", count, err)
+	}
+}
+
+func verifyOtherEditors(
+	actor context.Context, t *testing.T, uploads *gouploads.Uploads, principal flint.Principal,
+	slot resource.UploadTarget, claim func(context.Context) error,
+) {
+	t.Helper()
+	for name, different := range map[string]flint.Principal{
+		"other-namespace": {Namespace: "other", Subject: principal.Subject},
+		"other-editor":    {Namespace: principal.Namespace, Subject: otherEditor},
+	} {
+		t.Run(name, func(t *testing.T) {
+			other := flint.WithPrincipal(actor, different)
+			if _, err := uploads.Resolve(other, slot, "1"); !errors.Is(err, resource.ErrNotFound) {
+				t.Fatalf("another principal resolved a receipt: %v", err)
+			}
+			if pending, err := uploads.PendingReplacement(other, slot); err != nil || pending.Receipt != "" {
+				t.Fatalf("pending replacement leaked to another principal: %+v, %v", pending, err)
+			}
+			if err := db.Transaction(other, claim); !errors.Is(err, resource.ErrNotFound) {
+				t.Fatalf("another principal claimed a replacement: %v", err)
+			}
+		})
 	}
 }
 
@@ -300,16 +323,12 @@ func waitForReplacement(
 }
 
 func verifyReplacement(
-	actor, other context.Context, t *testing.T, uploads *gouploads.Uploads, slot resource.UploadTarget, key string,
+	actor context.Context, t *testing.T, uploads *gouploads.Uploads, principal flint.Principal,
+	slot resource.UploadTarget, key string,
 ) {
 	t.Helper()
-	if pending, err := uploads.PendingReplacement(other, slot); err != nil || pending.Receipt != "" {
-		t.Fatalf("pending replacement leaked to different namespace: %+v, %v", pending, err)
-	}
 	claim := func(ctx context.Context) error { return uploads.ClaimReplacement(ctx, slot, "1", key) }
-	if err := db.Transaction(other, claim); !errors.Is(err, resource.ErrNotFound) {
-		t.Fatalf("another author claimed a replacement: %v", err)
-	}
+	verifyOtherEditors(actor, t, uploads, principal, slot, claim)
 	rollback := errors.New("host mutation rolled back")
 	if err := db.Transaction(actor, func(tx context.Context) error {
 		if err := claim(tx); err != nil {

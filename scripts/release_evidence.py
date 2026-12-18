@@ -1,0 +1,202 @@
+"""Validate release evidence. Never copy arbitrary tool output into a release report."""
+from collections import Counter
+from datetime import datetime
+import json
+import math
+from pathlib import Path
+import re
+
+MODULE = 'github.com/assurrussa/flint'
+CLIENTS = ('react', 'vue')
+ENGINES = ('sqlite', 'postgres', 'mysql')
+MODULES = ('.', 'examples/starter', 'integrations/gouploads', 'integrations/mcp', 'integrations/mediaresizer')
+# Go uses e.g. v1.0.0-rc.1.0.<timestamp>-<hash> for commits after a pre-release.
+VERSION = r'v\d+\.\d+\.\d+(?:-rc\.\d+|-(?:(?:rc\.\d+\.)?0\.)?\d{14}-[a-f0-9]{12})?'
+OPTIONAL = json.loads((Path(__file__).resolve().parents[1] / 'testdata/release/optional.json').read_text())
+
+
+class Invalid(Exception):
+    """Only pass static diagnostics safe for publication."""
+
+
+def require(condition, message):
+    if not condition:
+        raise Invalid(message)
+
+
+def one(directory, pattern):
+    files = list(directory.glob(pattern))
+    require(len(files) == 1, 'Missing or ambiguous evidence')
+    return json.loads(files[0].read_text())
+
+
+def browser(log, allow_optional=False):
+    def total(pattern):
+        return sum(map(int, re.findall(pattern, log, re.M)))
+    started = total(r'^Running (\d+) tests? using ')
+    passed = total(r'^\s*(\d+) passed \(')
+    skipped = total(r'^\s*(\d+) skipped\s*$')
+    require(passed and started == passed + skipped, 'Incomplete browser runs')
+    titles = re.findall(r'^\s*-\s+\d+ \[(react|vue)\] › tests/(.+?)\.spec\.js:\d+:\d+ › (.*)$', log, re.M)
+    names = Counter(' '.join(title) for title in titles)
+    allowed = Counter(OPTIONAL['browser']) if allow_optional else Counter()
+    require(sum(names.values()) == skipped and not (names - allowed), 'Unexpected browser skip')
+    return dict(passed=passed, skipped=skipped, optional=sorted(names.elements()),
+                skipReason='Separate browser project or configuration' if skipped else None)
+
+
+def full(log):
+    ui = re.search(r'^ℹ pass (\d+)$', log, re.M)
+    require(ui and int(ui[1]) >= 449 and 'ℹ fail 0' in log and 'ℹ skipped 0' in log, 'Incomplete UI suite')
+    for module in MODULES:
+        package = MODULE if module == '.' else MODULE + '/' + module
+        require(re.search(r'^ok\s+' + re.escape(package) + r'\s', log, re.M), 'Missing Go module')
+    require(re.search(r'^ok\s+example\.test/flint-upload-consumer\s', log, re.M), 'Missing clean consumer')
+    for client in CLIENTS:
+        require(client + ': standalone DataGrid passed' in log, 'Missing DataGrid')
+        for engine in ENGINES:
+            require(f'Testing packaged {client} action-forms on {engine}' in log, 'Missing action forms')
+    for engine in ENGINES:
+        require(re.search(r'^' + engine + r'(\s+\| PASS \(6/6\)){2}', log, re.M), 'Missing sections')
+    result = browser(log, True)
+    require(result['passed'] >= 411, 'Missing browser suite')
+    return dict(uiPassed=int(ui[1]), browser=result, modules=MODULES, sections=6, actionForms=6)
+
+
+def coverage(profile, data, commit):
+    modules = data['modules']
+    require(data['mode'] == profile and data['commit'] == commit and data['dirty'] is False,
+            'Coverage measured on wrong tree')
+    extended = profile == 'all'
+    require(set(modules) == (set(MODULES) if extended else {'.'}) and data['redisFanout'] is extended,
+            'Incomplete coverage profile')
+    skipped = []
+    for summary in modules.values():
+        require(summary['passedTopLevel'] > 0, 'Empty Go suite')
+        for entry in summary['skipped']:
+            name = entry['test'].removeprefix(MODULE + '/')
+            sql = re.fullmatch(r'Test\w+/(?:SQLITE_)?(?:postgres(?:ql)?|mysql)', name, re.I)
+            require(name in OPTIONAL['coverage'] or (not extended and sql), 'Unexpected Go skip')
+            skipped.append(name)
+    stats = data['statements']
+    require(stats['meetsTarget'] is True and stats['total'] > 0 and
+            stats['covered'] * 100 >= stats['total'] * (92 if extended else 85), 'Insufficient coverage')
+    return dict(covered=stats['covered'], total=stats['total'], skipped=sorted(skipped),
+                skipReason='Opt-in fixtures/profiling' if extended else 'SQLite profile, no external services',
+                redisFanout=extended)
+
+
+def upgrades(data, report):
+    require(data['from'] == report['base'] and data['to'] == report['commit'], 'Wrong upgrade revisions')
+    seen = set()
+    cells = []
+    for row in data['cells']:
+        key = row['engine'], row['client']
+        require(key not in seen and row['status'] == 'pass' and
+                all(row[k] is True for k in ('browser', 'worker', 'redelivery', 'revoked', 'restore')),
+                'Incomplete or duplicate upgrade cell')
+        seen.add(key)
+        stamp = datetime.fromisoformat(row['snapshotAt'].replace('Z', '+00:00'))
+        seconds = row['restoreSeconds']
+        require(stamp.utcoffset() is not None and
+                stamp.utcoffset().total_seconds() == 0 and math.isfinite(seconds) and seconds >= 0,
+                'Invalid restore time')
+        cells.append(dict(engine=key[0], client=key[1], snapshotAt=stamp.isoformat(), restoreSeconds=seconds))
+    require(seen == {(e, c) for e in ENGINES for c in CLIENTS}, 'Missing upgrade cell')
+    return {'from': data['from'], 'to': data['to'], 'cells': cells}
+
+
+def api(name, log, data, report):
+    require(data['head'] == report['commit'] and data['base'] == report['base'] and data['dirty'] is False
+            and data['status'] in ('compatible', 'additive'), 'Incompatible or stale API evidence')
+    if name == 'test-api-consumers':
+        require(data['catalogBase'] == report['base'] and
+                data['grid'] == ['react', 'vue', 'layout.columns', 'narrowMode'], 'Incomplete previous clients')
+        result = browser(log)
+        require(result['passed'] >= 10, 'Incomplete previous Catalog tests')
+        return dict(grid=data['grid'], browser=result)
+    packages = data['packages']
+    require(len(packages) >= 17 and all('@assurrussa/flint-' + c in packages for c in CLIENTS)
+            and all(p['status'] in ('compatible', 'additive') for p in packages.values()), 'Missing public API')
+    return dict(packages=len(packages), compatibility=data['status'])
+
+
+def integrations(data, report):
+    require(data['mode'] == report['mode'] and data['commit'] == report['commit'] and data['status'] == 'pass',
+            'Invalid integration run')
+    checks = data['checks']
+    require(len(checks) == 4 and all(row['status'] == 'pass' for row in checks)
+            and sorted(row['criteria'] for row in checks) == [[f'B2.{n}'] for n in range(1, 5)]
+            and next(row['published'] for row in checks if row['criteria'] == ['B2.1']) is
+            (report['mode'] == 'published'), 'Missing integration case')
+    versions, consumers = data['versions'], data['consumers']
+    if report['mode'] == 'published':
+        require(versions[MODULE] == report['tag'], 'Wrong published core')
+        for key, value in report['requestedAdapters'].items():
+            module = MODULE + '/integrations/' + key.split('_')[1].lower()
+            require(versions[module] == value, 'Wrong published adapter')
+    expected = {MODULE} | {MODULE + '/' + path for path in MODULES[2:]}
+    require(set(versions) == expected and consumers['joint'] == consumers['starter'] == versions
+            and consumers['core'] == {MODULE: versions[MODULE]}, 'Unexpected selected versions')
+    selected = {}
+    for path in MODULES[2:]:
+        name = path.split('/')[-1]
+        selected[name] = consumers[name]
+        module = MODULE + '/' + path
+        required = {MODULE, module}
+        if name == 'mediaresizer':
+            required.add(MODULE + '/integrations/gouploads')
+        require(set(selected[name]) == required and selected[name][module] == versions[module],
+                'Incomplete standalone installation')
+    for dependencies in [versions, *selected.values()]:
+        for path, version in dependencies.items():
+            require(re.fullmatch(VERSION, version) and
+                    (report['mode'] == 'local' or versions[path] == version), 'Incorrect dependency pin')
+    return dict(versions=versions, standalone=selected, joint=True, starter=True,
+                published=report['mode'] == 'published', processor='loopback', issuer='loopback')
+
+
+def validate(name, log, work, report):
+    log = re.sub(r'\x1b\[[0-9;]*m', '', log)
+    if name == 'check-all':
+        return full(log)
+    if name.startswith('coverage-'):
+        return coverage(name[9:], one(work, 'flint-coverage-*/summary.json'), report['commit'])
+    if name in ('check-api', 'test-api-consumers'):
+        return api(name, log, one(work, 'flint-api-*/report.json'), report)
+    if name == 'test-upgrade-matrix':
+        return upgrades(one(work, 'upgrade-matrix.json'), report)
+    if name == 'test-integrations':
+        return integrations(one(work, 'integrations.json'), report)
+    if name == 'test-import-restart':
+        for mode in ('before_commit', 'after_commit'):
+            require('--- PASS: TestBackgroundImportWorkerRestart/' + mode + ' (' in log, 'Missing restart')
+        return dict(beforeCommit=True, afterCommit=True)
+    if name == 'test-first-login':
+        version = re.search(r'^' + re.escape(MODULE) + ' (' + VERSION + ')$', log, re.M)
+        require(version and 'Installing ' + report['commit'] + ' with an empty GOMODCACHE' in log and
+                'go.laravel.com v0.4.0' in log and 'all modules verified' in log, 'Unverified installation')
+        require(report['mode'] == 'local' or version[1] == report['tag'], 'Wrong published version')
+        for client in CLIENTS:
+            for path in ('independent /admin', 'independent /office', 'host /admin', 'access /admin', 'access /office'):
+                require(f'PASS {path} {client}' in log, 'Missing first-login case')
+        require(log.count('PASS ') >= 12, 'Missing bootstrap cases')
+        return dict(version=version[1], emptyCache=True, clients=CLIENTS)
+    if name == 'test-sso':
+        require(log.count('--- PASS: TestAuthHubBrowser (') == 2 and all(
+            len(re.findall(r'✓\s+\d+ \[' + client + r'\] › sso\.spec\.js:', log)) >= 3 for client in CLIENTS),
+            'Missing SSO cases')
+        return dict(clients=CLIENTS, casesPerClient=3)
+    if name == 'test-generated-components':
+        require('--- PASS: TestGeneratedComponentPolicies (' in log and
+                all('--- PASS: TestComponentPolicies/' + c in log for c in CLIENTS)
+                and log.count('typecheck:extensions] passed') >= 2, 'Missing extension build')
+        return dict(clients=CLIENTS, typechecked=True)
+    if name == 'test-client-compatibility':
+        for client in CLIENTS:
+            for dist in ('previous', 'rebuilt'):
+                for slug in (False, True):
+                    expected = 'rejected at registration' if dist == 'previous' and slug else 'strict doctor, browser checks:'
+                    require(f'PASS {client} {dist} slug={slug} {expected}' in log, 'Missing client compatibility case')
+        return dict(cases=8, expectedRefusals=2)
+    raise Invalid('No evidence validator')
