@@ -18,6 +18,7 @@ func validateDesign(fields map[string]string, d *appearance.Design) {
 		{"radius", d.Radius, []string{"", "square", "soft", "round"}},
 		{"density", d.Density, []string{"", "compact", "standard", "spacious"}},
 		{"textSize", d.TextSize, []string{"", "small", "standard", "large"}},
+		{"gradientSpeed", d.GradientSpeed, []string{"", "static", "slow", "fast"}},
 	}
 	for _, choice := range choices {
 		if !slices.Contains(choice.options, choice.value) {

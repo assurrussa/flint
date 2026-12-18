@@ -26,7 +26,7 @@ function submit(event: SubmitEvent) {
 <template>
   <SettingsFrame v-bind="props" :title="'Notifications'" :active-settings-url="notificationPreferences.action"
                  :back="notificationPreferences.back" :back-label="notificationPreferences.backLabel || 'Back to settings'">
-    <div class="flint-settings-stack">
+    <div class="flint-settings-stack flint-channel-settings">
       <p class="flint-field-hint">{{ t('Choose a channel for each notification. Only verified contacts are available.') }}</p>
       <p v-if="error" class="flint-panel flint-section" role="alert">{{ t(error) }}</p>
       <p v-else-if="message" class="flint-panel flint-section" role="status">{{ t(message) }}</p>

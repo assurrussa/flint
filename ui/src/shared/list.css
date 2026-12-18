@@ -1,13 +1,12 @@
 @layer flint.components {
 .flint-list-title { display: flex; flex-wrap: wrap; min-inline-size: 0; gap: .5rem; align-items: center; }
 .flint-list-total {
-  font-size: .9rem;
-  font-weight: 600;
+  font: 500 .857rem/1.4 var(--flint-mono-font);
   font-variant-numeric: tabular-nums;
-  color: var(--flint-page-muted);
-  border: 1px solid color-mix(in srgb, currentColor 35%, transparent);
-  padding: .1rem .45rem;
-  border-radius: 1rem;
+  color: var(--flint-muted);
+  background: var(--flint-surface-muted);
+  padding: .2rem .55rem;
+  border-radius: var(--flint-control-radius);
 }
 .flint-heading:has(> .flint-list-title-hint) { flex-wrap: wrap; gap: .35rem 1rem; }
 .flint-heading-actions { align-items: center; display: flex; flex-wrap: wrap; gap: .5rem; }
@@ -24,7 +23,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: .5rem;
-  padding: .65rem .75rem;
+  padding: 1rem var(--flint-panel-padding);
 }
 .flint-list-search {
   align-items: center;
@@ -36,8 +35,17 @@
 }
 .flint-list-search > input[type="search"] {
   grid-area: 1 / 1;
+  padding-inline-start: 2.4rem;
   padding-inline-end: var(--flint-control-height);
   inline-size: 100%;
+}
+.flint-list-search > svg {
+  grid-area: 1 / 1;
+  inline-size: 1.15rem;
+  block-size: 1.15rem;
+  margin-inline-start: .8rem;
+  color: var(--flint-muted);
+  pointer-events: none;
 }
 .flint-list-search input::-webkit-search-cancel-button { display: none; }
 .flint-list-clear {
@@ -57,7 +65,11 @@
 .flint-list-clear svg { inline-size: 1.15rem; block-size: 1.15rem; }
 .flint-list-search input:placeholder-shown ~ .flint-list-clear:not([data-applied]),
 .flint-list-more { display: none; }
-.flint-list [aria-expanded="true"].flint-button { border-color: var(--flint-accent); color: var(--flint-link); }
+.flint-list [aria-expanded="true"].flint-button {
+  background: var(--flint-hover);
+  border-color: var(--flint-accent);
+  color: var(--flint-accent-text);
+}
 
 @container flint-main (max-width: 58rem) {
   .flint-list-toolbar { gap: .4rem; padding: .6rem; }
@@ -86,16 +98,19 @@
   .flint-list-toolbar .flint-grid-views { padding-inline: .15rem; }
 }
 .flint-filter-count {
-  background: var(--flint-surface);
-  border: 1px solid var(--flint-border);
+  background: var(--flint-surface-muted);
+  color: var(--flint-accent-text);
   border-radius: 2rem;
-  font-size: .75rem;
+  font-size: .857rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.35rem;
   min-inline-size: 1.35rem;
   padding-inline: .3rem;
   text-align: center;
 }
-.flint-list .flint-filters { border-block-end: 1px solid var(--flint-border); }
-.flint-filter-fields, .flint-filter-actions { align-items: end; display: flex; flex-wrap: wrap; gap: .5rem; min-inline-size: 0; }
+.flint-list .flint-filters { border-block-end: 1px solid var(--flint-border); padding: 1rem var(--flint-panel-padding); }
+.flint-filter-fields, .flint-filter-actions { align-items: end; display: flex; flex-wrap: wrap; gap: .8rem; min-inline-size: 0; }
+.flint-filter-fields > .flint-field { max-inline-size: 100%; }
 .flint-range-filter { align-items: center; display: flex; gap: .35rem; min-inline-size: 0; }
 .flint-range-filter input { flex: 1 1 6.5rem; min-inline-size: 0; }
 .flint-range-filter > span { color: var(--flint-muted); flex: none; }
@@ -105,14 +120,16 @@
   cursor: pointer;
   display: inline-flex;
   font-size: .9375rem;
-  font-weight: 600;
+  font-weight: 500;
   gap: .5rem;
   min-block-size: 36px;
 }
 .flint-filter-toggle input { accent-color: var(--flint-accent); block-size: 1.2rem; flex: none; inline-size: 1.2rem; margin: 0; }
-@media (max-width: 36rem) {
+@container flint-main (max-width: 36rem) {
   .flint-filter-fields { flex-basis: 100%; }
+  .flint-filter-fields > .flint-field { flex: 1 1 12rem; }
   .flint-filter-actions { margin-inline-start: 0; }
+  .flint-list .flint-filters { padding: .85rem; }
 }
 @media (pointer: coarse) {
   .flint-filter-toggle { min-block-size: 44px; }
@@ -154,30 +171,30 @@
 .flint-list-conflict { margin: .85rem; }
 .flint-list-conflict .flint-table { margin-block-end: 0; }
 /* Flint theme adapter; the standalone grid has usable fallback colors. */
-:is(.flint-list, .flint-relation, .flint-relation-picker) {
+:is(.flint-list, .flint-relation, .flint-relation-picker, .flint-form-background, .flint-grid-dialog) {
   --datagrid-ink: var(--flint-ink);
   --datagrid-surface: var(--flint-surface);
-  --datagrid-accent: var(--flint-accent);
+  --datagrid-accent: var(--flint-accent-text);
   --datagrid-border: var(--flint-border);
-  --datagrid-heading: var(--flint-surface);
+  --datagrid-heading: var(--flint-surface-muted);
   --datagrid-muted: var(--flint-muted);
   --datagrid-hover: var(--flint-hover);
+  --datagrid-radius: var(--flint-control-radius);
+  --datagrid-mono-font: var(--flint-mono-font);
+  --datagrid-pad-x: clamp(.75rem, 1.2vw, 1.15rem);
+  --datagrid-label-size: .857rem;
+  --datagrid-text-size: .93rem;
 }
-:is(.flint-list, .flint-relation, .flint-relation-picker) .datagrid-table { font-variant-numeric: tabular-nums; }
-:is(.flint-list, .flint-relation, .flint-relation-picker) .datagrid-table th {
-  font-size: .9rem;
-  font-weight: 600;
-  letter-spacing: normal;
-  text-transform: none;
+:is(.flint-list, .flint-relation, .flint-relation-picker) .datagrid-table :is(th, td) {
+  padding-block: var(--datagrid-pad-y, var(--flint-density-y, .5rem));
 }
-:is(.flint-list, .flint-relation, .flint-relation-picker) .datagrid-table :is(th, td) { padding: var(--datagrid-pad-y, var(--flint-density-y, .4rem)) .7rem; }
-.flint-list-actions { align-items: center; display: flex; gap: .2rem; justify-content: end; }
+.flint-list-actions { align-items: center; display: flex; gap: .3rem; justify-content: end; }
 .flint-list-action {
   align-items: center;
   background: transparent;
   border: 1px solid transparent;
   border-radius: var(--flint-control-radius);
-  color: var(--flint-link);
+  color: var(--flint-muted);
   cursor: pointer;
   display: inline-flex;
   flex: 0 0 auto;
@@ -187,12 +204,25 @@
   padding: 0;
   text-decoration: none;
 }
-.flint-list-action:hover:not(:disabled) { background: var(--flint-hover); border-color: var(--flint-border); }
+.flint-list-action:hover:not(:disabled) { background: var(--flint-surface); border-color: var(--flint-border); color: var(--flint-accent-text); }
+.flint-list-action-danger:hover:not(:disabled) { background: var(--flint-danger-surface); border-color: var(--flint-danger-border); color: var(--flint-danger); }
 .flint-list-action:disabled { cursor: default; opacity: .5; }
 .flint-list-action-danger { color: var(--flint-danger); }
 .flint-list-action svg, .flint-list-boolean svg { block-size: 1.2rem; inline-size: 1.2rem; }
-.flint-list-boolean { align-items: center; color: var(--flint-danger); display: inline-flex; gap: .3rem; white-space: nowrap; }
-.flint-list-boolean[data-value="true"] { color: light-dark(#1b6843, #9de3bb); }
+.flint-list-boolean {
+  align-items: center;
+  background: var(--flint-danger-surface);
+  border-radius: 2rem;
+  color: var(--flint-danger);
+  display: inline-flex;
+  font-size: .857rem;
+  font-weight: 600;
+  gap: .3rem;
+  padding: .2rem .55rem;
+  white-space: nowrap;
+}
+.flint-list-boolean[data-value="true"] { background: light-dark(#dcfce7, #163829); color: light-dark(#14532d, #bbf7d0); }
+.flint-list-boolean svg { inline-size: 1rem; block-size: 1rem; }
 .flint-list-file-preview { display: inline-flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
 .flint-list-file-links { display: flex; flex-wrap: wrap; gap: .25rem .6rem; }
 .flint-file-meta { display: block; color: var(--flint-muted); }
@@ -205,18 +235,29 @@
   inline-size: min(30rem, calc(100% - 2rem));
   padding: 1rem 1.125rem;
 }
-.flint-list-dialog::backdrop { background: rgb(4 14 28 / 58%); }
+.flint-list-dialog::backdrop { background: rgb(9 9 11 / 45%); }
 .flint-list-dialog header { align-items: center; display: flex; gap: .6rem; justify-content: space-between; }
-.flint-list-dialog h2 { font-size: 1.15rem; margin: 0; }
+.flint-list-dialog h2 { font-size: 1.285rem; line-height: 1.35; margin: 0; overflow-wrap: anywhere; }
 .flint-list-dialog dl { margin-block: .75rem 0; }
 .flint-list-dialog dl > div { border-block-start: 1px solid var(--flint-border); padding-block: .55rem; }
-.flint-list-dialog dt { color: var(--flint-muted); font-size: .875rem; }
-.flint-list-dialog dd { margin: .125rem 0 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.flint-list-dialog dt { color: var(--flint-muted); font-size: .857rem; font-weight: 500; }
+.flint-list-dialog dd { margin: .125rem 0 0; overflow-wrap: anywhere; white-space: pre-wrap; font-variant-numeric: tabular-nums; }
 @media (pointer: coarse) {
   .flint-list-action { block-size: 44px; inline-size: 44px; }
 }
 
-.flint-list-footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; align-items: center; padding: .5rem .75rem; }
+.flint-list-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: .5rem;
+  align-items: center;
+  padding: .85rem var(--flint-panel-padding);
+  border-block-start: 1px solid var(--flint-border);
+  font-size: .93rem;
+  font-variant-numeric: tabular-nums;
+}
+.flint-list-footer:empty { display: none; }
 .flint-list-footer .flint-pagination { margin: 0; padding: 0; }
 
 .flint-list-pick { display: inline-grid; place-items: center; cursor: pointer; vertical-align: middle; }
@@ -228,8 +269,8 @@
 .flint-list-popover {
   background: var(--flint-surface);
   border: 1px solid var(--flint-border);
-  border-radius: .55rem;
-  box-shadow: 0 .4rem 1.5rem rgb(0 0 0 / 20%);
+  border-radius: .85rem;
+  box-shadow: 0 4px 16px rgb(9 9 11 / 12%);
   color: var(--flint-ink);
   min-inline-size: 10rem;
   max-inline-size: calc(100vw - 1.5rem);
@@ -247,8 +288,6 @@
   font-size: .875rem;
 }
 
-.flint-list-actions { gap: .3rem; }
-.flint-list-actions > .flint-list-action:hover:not(:disabled) { background: var(--flint-hover); }
 .flint-list-action:focus-visible { outline: 2px solid var(--flint-focus); outline-offset: 2px; }
 .flint-list-popover .flint-list-action { text-align: start; white-space: nowrap; }
 .flint-list-export p {
@@ -337,17 +376,25 @@
 .flint-record-detail {
   inline-size: min(36rem, calc(100% - 1.5rem));
   max-block-size: calc(100dvh - 1.5rem);
-  box-shadow: 0 .85rem 3rem rgb(4 14 28 / 27%);
+  padding: var(--flint-panel-padding);
+  overscroll-behavior: contain;
+  scroll-padding-block: 5rem;
 }
 .flint-record-detail-context {
   color: var(--flint-muted);
-  font-size: .875rem;
+  font-size: .857rem;
+  font-weight: 500;
   margin: 0 0 .2rem;
   overflow-wrap: anywhere;
 }
-.flint-record-detail > header { margin-block-end: .75rem; }
+.flint-record-detail > header { margin-block-end: 1rem; }
+.flint-record-detail > header > div { min-inline-size: 0; }
+.flint-record-detail > .flint-form-tabs { flex-shrink: 0; margin-block-end: .6rem; }
 .flint-record-detail dl { margin: 0; }
-.flint-record-detail dl > div { padding-block: .7rem; }
+.flint-record-detail dl > div { padding-block: .85rem; }
+.flint-record-detail :is([data-field-key="id"], [data-field-key$=".id"]) dd {
+  font: 500 .857rem/1.4 var(--flint-mono-font);
+}
 .flint-record-detail dl > div:last-child { padding-block-end: 0; }
 
 .flint-record-media { display: grid; justify-items: start; gap: .4rem; }
@@ -464,7 +511,6 @@
   color: var(--flint-ink);
 }
 .flint-grid-dialog {
-  --datagrid-radius: var(--flint-control-radius);
   max-width: 100%;
   max-height: 100dvh;
   width: 38rem;
@@ -478,19 +524,19 @@
   box-shadow: var(--flint-dialog-shadow);
 }
 .flint-grid-dialog[open] { display: flex; flex-direction: column; }
-.flint-grid-dialog::backdrop { background: rgb(5 12 25 / 43%); }
+.flint-grid-dialog::backdrop { background: rgb(9 9 11 / 36%); }
 .flint-grid-dialog > :is(header, footer) {
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
   gap: .5rem;
-  padding: .8rem 1.1rem;
+  padding: 1rem var(--flint-panel-padding);
 }
 .flint-grid-dialog > header { border-bottom: 1px solid var(--flint-border); }
-.flint-grid-dialog > footer { border-top: 1px solid var(--flint-border); }
-.flint-grid-dialog h2 { font-size: 1.15rem; margin: 0; }
-.flint-grid-settings { padding: 1rem 1.1rem; flex: 1; overflow: auto; overscroll-behavior: contain; }
+.flint-grid-dialog > footer { border-top: 1px solid var(--flint-border); padding-block-end: max(1rem, env(safe-area-inset-bottom)); }
+.flint-grid-dialog h2 { font-size: 1.285rem; margin: 0; }
+.flint-grid-settings { padding: 1rem var(--flint-panel-padding); flex: 1; overflow: auto; overscroll-behavior: contain; }
 .flint-grid-saved h3 { font-size: 1rem; margin: 1.25rem 0 .25rem; overflow-wrap: anywhere; }
 .flint-grid-saved p { color: var(--flint-muted); font-size: .9rem; margin: .25rem 0 .8rem; }
 .flint-grid-options { margin-top: .5rem; }

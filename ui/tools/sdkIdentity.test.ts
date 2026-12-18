@@ -21,7 +21,7 @@ test('SDK identity follows normalized package inputs independently for React and
   const b = scratch(t)
   const paths = [
     'tools/sdk.mjs', 'tools/build.mjs', 'tools/build.d.mts', 'tools/typecheck.mjs', 'src/native/session-history.js',
-    'src/shared/slug.ts', 'src/react/Field.tsx', 'src/vue/Field.vue', 'src/datagrid/react/Grid.tsx',
+    'src/shared/slug.ts', 'src/shared/fonts/inter-OFL.txt', 'src/react/Field.tsx', 'src/vue/Field.vue', 'src/datagrid/react/Grid.tsx',
     'src/datagrid/vue/Grid.vue', 'src/react/entry.ts', 'src/vue/entry.ts', 'sdk/flint-react.tgz',
   ]
   const config = JSON.parse(readFileSync(join(ui, 'package.json'), 'utf8'))

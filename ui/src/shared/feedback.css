@@ -31,33 +31,37 @@
 
 .flint-notifications {
   display: grid;
-  gap: .6rem;
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-rows: max-content;
+  gap: var(--flint-space-3);
   position: fixed;
-  inset: auto max(.9rem, env(safe-area-inset-right)) max(1rem, env(safe-area-inset-bottom)) auto;
-  inline-size: min(25rem, calc(100% - 1.8rem));
+  inset: auto max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) auto;
+  inline-size: min(344px, calc(100% - 24px - env(safe-area-inset-right)));
   max-block-size: min(40dvh, 25rem);
   overflow: auto;
   overscroll-behavior: contain;
-  padding: .2rem;
+  padding: var(--flint-space-3);
   pointer-events: none;
   scrollbar-width: thin;
   z-index: 2;
 }
 .flint-notifications:empty { display: none; }
 .flint-notification {
-  --flint-notification-accent: light-dark(#19734d, #85dfae);
+  --flint-notification-accent: var(--flint-success);
+  --flint-notification-surface: light-dark(var(--flint-success-surface), #27272a);
   align-items: start;
-  background: color-mix(in srgb, var(--flint-notification-accent) 9%, var(--flint-surface));
-  border: 1px solid var(--flint-border);
-  border-inline-start: .25rem solid var(--flint-notification-accent);
-  border-radius: .75rem;
-  box-shadow: 0 .35rem .85rem rgb(0 0 0 / 16%);
-  color: var(--flint-ink);
+  background: color-mix(in srgb, var(--flint-notification-surface) 96%, transparent);
+  backdrop-filter: blur(6px);
+  border: 1px solid color-mix(in srgb, var(--flint-notification-accent) 34%, var(--flint-notification-surface));
+  border-radius: var(--flint-project-radius, 12px);
+  box-shadow: 0 4px 10px rgb(24 24 27 / 12%);
+  color: light-dark(#14532d, var(--flint-ink));
   display: grid;
-  gap: .2rem .6rem;
-  grid-template-columns: 1.15rem minmax(0, 1fr) 1.75rem;
+  gap: 2px 12px;
+  grid-template-columns: 20px minmax(0, 1fr) 24px;
+  overflow: hidden;
   overflow-wrap: anywhere;
-  padding: .75rem;
+  padding: 12px 16px;
   pointer-events: none;
 }
 /* Keep persistent notices above the save bar, including full-page editors.
@@ -65,35 +69,50 @@
 body:has(.flint-editor-actions) .flint-notifications,
 dialog .flint-notifications { inset-block-end: calc(5rem + env(safe-area-inset-bottom)); }
 .flint-notification :is(button, a, details) { pointer-events: auto; }
-.flint-notification[data-type="info"] { --flint-notification-accent: light-dark(#0e6295, #78d7ff); }
-.flint-notification[data-type="warning"] { --flint-notification-accent: var(--flint-warning); }
-.flint-notification[data-type="error"] { --flint-notification-accent: var(--flint-danger); }
-.flint-notification-icon { color: var(--flint-notification-accent); padding-block-start: .125rem; }
-.flint-notification-title { line-height: 1.5; }
+.flint-notification[data-type="info"] {
+  --flint-notification-accent: light-dark(#0f766e, #2dd4bf);
+  --flint-notification-surface: light-dark(#ccfbf1, #115e59);
+  color: light-dark(#134e4a, #ccfbf1);
+}
+.flint-notification[data-type="warning"] {
+  --flint-notification-accent: light-dark(#b45309, #fbbf24);
+  --flint-notification-surface: var(--flint-warning-surface);
+  color: var(--flint-warning);
+}
+.flint-notification[data-type="error"] {
+  --flint-notification-accent: var(--flint-danger);
+  --flint-notification-surface: var(--flint-danger-surface);
+  color: light-dark(#991b1b, var(--flint-danger));
+}
+.flint-notification-icon { color: var(--flint-notification-accent); }
+.flint-notification-icon svg { display: block; inline-size: 20px; block-size: 20px; }
+.flint-notification-title { font-weight: 600; line-height: 1.45; }
 .flint-feedback-close { color: var(--flint-muted); }
 .flint-feedback-close svg { inline-size: .975rem; block-size: .975rem; }
 .flint-notification .flint-feedback-close {
   grid-column: 3;
   grid-row: 1;
-  margin-block: -.3rem;
-  min-block-size: 1.75rem;
-  min-inline-size: 1.75rem;
-  padding: .25rem;
+  color: inherit;
+  margin-block: -2px;
+  min-block-size: 24px;
+  min-inline-size: 24px;
+  padding: 2px;
 }
-.flint-notification-content { grid-column: 2 / -1; color: var(--flint-muted); font-size: .9rem; }
+.flint-notification :is(button, summary):focus-visible { outline-color: currentColor; }
+.flint-notification .flint-feedback-close:hover { background: color-mix(in srgb, currentColor 10%, transparent); }
+.flint-notification-content { grid-column: 2 / -1; font-size: .93rem; }
 .flint-notification-content p { margin: 0; }
 .flint-notification-content .flint-notification-id {
   margin-block-start: .35rem;
-  font-size: .8rem;
+  font: 500 .857rem/1.45 var(--flint-mono-font);
   pointer-events: auto;
   user-select: all;
 }
 .flint-notification-time {
-  background: color-mix(in srgb, var(--flint-notification-accent) 17%, var(--flint-surface));
-  border-radius: 1rem;
-  block-size: .22rem;
+  background: color-mix(in srgb, var(--flint-notification-accent) 20%, transparent);
+  block-size: 4px;
   grid-column: 1 / -1;
-  margin-block-start: .55rem;
+  margin: 10px -16px -12px;
   overflow: hidden;
 }
 .flint-notification-time::before {
@@ -110,9 +129,14 @@ dialog .flint-notifications { inset-block-end: calc(5rem + env(safe-area-inset-b
 
 .flint-technical-details { margin-block-start: .55rem; }
 .flint-technical-details summary { color: var(--flint-link); cursor: pointer; font-weight: 650; width: fit-content; }
+.flint-notification .flint-technical-details summary { color: inherit; text-decoration: underline; }
 .flint-technical-details dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .15rem .6rem; margin: .55rem 0; }
 .flint-technical-details dd { margin: 0; overflow-wrap: anywhere; }
 .flint-technical-details p { overflow-wrap: anywhere; white-space: pre-wrap; }
+@media (max-width: 24rem) {
+  .flint-notification .flint-technical-details dl { grid-template-columns: minmax(0, 1fr); }
+  .flint-notification .flint-technical-details dd + dt { margin-block-start: .5rem; }
+}
 
 .flint-request-progress {
   background: color-mix(in srgb, var(--flint-accent) 22%, transparent);
@@ -135,7 +159,7 @@ dialog .flint-notifications { inset-block-end: calc(5rem + env(safe-area-inset-b
 @keyframes flint-request-loading { from { transform: translateX(-100%); } to { transform: translateX(245%); } }
 
 @media (pointer: coarse) {
-  .flint-notification { grid-template-columns: 1.15rem minmax(0, 1fr) 44px; }
+  .flint-notification { grid-template-columns: 20px minmax(0, 1fr) 44px; }
   .flint-notification .flint-feedback-close { min-block-size: 44px; min-inline-size: 44px; }
 }
 @media (prefers-reduced-motion: reduce) {

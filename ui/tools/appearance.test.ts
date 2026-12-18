@@ -6,8 +6,28 @@ import {
   type Appearance, type ProjectAppearance,
 } from '../src/shared/appearance.ts'
 import { presets } from '../src/shared/display.ts'
+import { gradientControls, selectSpeed } from '../src/shared/buttonGradients.ts'
 
 const ocean: ProjectAppearance = { palette: 'ocean', fill: 'palette', start: '', end: '', revision: '1' }
+
+test('gradient motion requires a valid gradient and an explicit speed', () => {
+  const controls = gradientControls(ocean)
+  assert.equal(controls.choices.length, 4)
+  assert.equal(controls.animated, false)
+  const project = { ...ocean, ...controls.choices[0].patch }
+  const key = '--flint-gradient-duration'
+  assert.equal(appearanceStyle(project)[key], '6s')
+  const fast = { ...project, ...selectSpeed(project, 'fast') }
+  assert.equal(appearanceStyle(fast)[key], '2.5s')
+  for (const fill of ['palette', 'solid'] as const) assert.equal(appearanceStyle(selectFill(fast, fill))[key], undefined)
+  assert.equal(appearanceStyle({ ...fast, end: 'invalid' })[key], undefined)
+  const editor = createProjectEditor(fast)
+  editor.set(selectSpeed(fast, 'static'))
+  assert.equal(editor.getState().dirty, true)
+  assert.equal(appearanceStyle(editor.getState().draft)[key], undefined)
+  editor.discard()
+  assert.equal(editor.getState().dirty, false)
+})
 
 test('primary fill safely handles light, dark and mixed custom colors', () => {
   assert.deepEqual(primaryFillStyle(ocean), {})

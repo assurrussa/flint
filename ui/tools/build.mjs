@@ -285,6 +285,15 @@ function flintOutput() {
         if (style && style.type === 'asset' && typeof style.source === 'string') {
           style.source = layerHeader + style.source.replace(existing, '')
         }
+        // The typefaces ship inside the SDK, outside the dependency graph
+        // used by Vite to generate the distribution's notices.
+        const notices = bundle['third-party-notices.md']
+        if (notices && notices.type === 'asset') {
+          for (const font of ['inter', 'manrope', 'fira-code']) {
+            const license = readFileSync(new URL(`shared/fonts/${font}-OFL.txt`, source), 'utf8')
+            notices.source += `\n## ${font} (OFL-1.1)\n\n${license.trim().replaceAll('\r\n', '\n')}\n`
+          }
+        }
         // Include lazy pages, shared chunks and imported assets. Hash only
         // after CSS has its final layer order. The manifest cannot hash itself.
         const manifest = bundle['flint-manifest.json']

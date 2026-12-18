@@ -1,15 +1,82 @@
 @layer flint.components {
 /* Page, sheet and dialog share the same fields, keyboard order and actions. */
-.flint-edit[data-wide] { max-inline-size: 72rem; }
+.flint-edit[data-wide] { max-inline-size: 72rem; container: flint-edit / inline-size; }
 .flint-edit[data-page-size="sm"] { max-inline-size: 27rem; }
 .flint-edit[data-page-size="md"] { max-inline-size: 37rem; }
 .flint-edit[data-page-size="lg"] { max-inline-size: 52rem; }
 .flint-edit[data-page-size="xl"] { max-inline-size: 72rem; }
 .flint-edit[data-page-size="full"] { max-inline-size: none; }
-.flint-edit .flint-heading { flex-wrap: wrap; }
-.flint-edit .flint-heading h1 { min-inline-size: 0; overflow-wrap: anywhere; }
-.flint-edit .flint-heading small { font-size: .72em; font-weight: 450; color: var(--flint-page-muted); }
-.flint-edit .flint-form { min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.flint-edit .flint-heading { flex-wrap: wrap; gap: .75rem; }
+.flint-edit .flint-heading h1 { min-inline-size: 0; flex: 1 1 12rem; overflow-wrap: anywhere; }
+.flint-edit .flint-heading .flint-actions { gap: .6rem; }
+/* Keep the sole save action within reach on tall phone forms. Long
+   headings and additional host actions retain their ordinary layout. */
+@media (max-width: 47rem) and (min-height: 35rem) {
+  .flint-edit > .flint-heading:has([data-flint-save]:only-child) {
+    position: sticky;
+    inset-block-start: var(--flint-header-height);
+    z-index: 1;
+    padding: .5rem .75rem;
+    background: var(--flint-surface);
+    border: 1px solid var(--flint-border);
+    border-radius: var(--flint-panel-radius);
+    box-shadow: var(--flint-panel-shadow);
+  }
+  .flint-edit > .flint-heading:has([data-flint-save]:only-child) h1 {
+    flex-basis: 5rem;
+    color: var(--flint-ink);
+    font-size: 1.125rem;
+    max-block-size: 3.75em;
+    overflow: auto;
+  }
+  .flint-edit:has(> .flint-heading [data-flint-save]:only-child) .flint-form :focus {
+    scroll-margin-block-start: 6rem;
+  }
+}
+.flint-heading .flint-editor-back { padding-inline: 0; inline-size: var(--flint-control-height); }
+.flint-edit .flint-heading small, .flint-record-detail-context span {
+  display: inline-block;
+  margin-inline-start: .55rem;
+  padding: .2rem .55rem;
+  vertical-align: middle;
+  background: var(--flint-surface-muted);
+  color: var(--flint-muted);
+  border-radius: var(--flint-control-radius);
+  font: 500 .857rem/1.4 var(--flint-mono-font);
+  letter-spacing: normal;
+}
+.flint-edit .flint-form {
+  container: flint-form / inline-size;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+/* A full page groups fields into cards. Dialogs already provide a surface. */
+.flint-edit .flint-form[data-editor-page] {
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+  background: transparent;
+  gap: var(--flint-space-4);
+}
+.flint-form[data-editor-page] > .flint-form-section > .flint-section-groups { gap: var(--flint-space-4); }
+.flint-form[data-editor-page] > .flint-form-section > .flint-section-groups > .flint-field-group,
+.flint-form[data-editor-page] > .flint-relation,
+.flint-form[data-editor-page] > .flint-editor-actions {
+  padding: var(--flint-panel-padding);
+  background: var(--flint-surface);
+  border: 1px solid var(--flint-border);
+  border-radius: var(--flint-panel-radius);
+  box-shadow: var(--flint-panel-shadow);
+}
+.flint-form[data-editor-page] > .flint-editor-actions { margin: 0; }
+.flint-form[data-editor-page] > .flint-relation-note { color: var(--flint-page-muted); }
+/* Reserve the preview column even before an image has been chosen. */
+@container flint-edit (min-width: 43rem) {
+  .flint-edit .flint-form[data-action-aside] { grid-template-columns: minmax(0, 2fr) minmax(14rem, 1fr); }
+  .flint-form[data-action-aside] > :not(.flint-form-section, .flint-editor-actions) { grid-column: 1 / -1; }
+  .flint-form[data-action-aside] > .flint-editor-actions { align-self: start; }
+  .flint-form[data-action-aside] > .flint-editor-actions .flint-button-danger { flex: 1 1 100%; }
+}
 .flint-form-tabs {
   min-inline-size: 0;
   scrollbar-width: thin;
@@ -21,7 +88,13 @@
     linear-gradient(to right, var(--flint-border), transparent) left / 10px 100% no-repeat,
     linear-gradient(to left, var(--flint-border), transparent) right / 10px 100% no-repeat;
 }
-.flint-form-tabs button { flex: none; }
+.flint-form-tabs button { flex: none; border-block-end-width: 2px; font-size: .93rem; font-weight: 500; }
+.flint-form[data-editor-page] > .flint-form-tabs {
+  background: transparent;
+  gap: clamp(1rem, 2vw, 2rem);
+}
+.flint-form[data-editor-page] > .flint-form-tabs button:not([aria-selected="true"]) { color: var(--flint-page-muted); }
+.flint-form[data-editor-page] > .flint-form-tabs button[aria-selected="true"] { color: var(--flint-page-link); }
 .flint-tab-upload { display: block; font-size: .85rem; font-weight: 500; }
 .flint-tab-upload[data-failed] { color: var(--flint-danger); }
 .flint-tab-error {
@@ -37,8 +110,13 @@
 .flint-form-section:not([hidden]) {
   display: grid;
   align-items: start;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
-  gap: clamp(.9rem, 2vw, 1.5rem);
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--flint-space-4);
+}
+@container flint-form (min-width: 43rem) {
+  .flint-form-section:not([hidden]):has(> .flint-form-image) {
+    grid-template-columns: minmax(0, 2fr) minmax(14rem, 1fr);
+  }
 }
 .flint-section-fields { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--flint-form-gap); }
 .flint-form-image {
@@ -46,12 +124,13 @@
   display: grid;
   padding: 0;
   overflow: hidden;
-  border-radius: .65rem;
+  min-inline-size: 0;
+  border-radius: var(--flint-panel-radius);
   border: 1px solid var(--flint-border);
   background: var(--flint-surface-muted);
   cursor: zoom-in;
 }
-.flint-form-image img { width: 100%; height: clamp(12rem, 30vw, 28rem); object-fit: contain; }
+.flint-form-image img { width: 100%; aspect-ratio: 4 / 3; max-height: 28rem; object-fit: contain; }
 .flint-form-image svg {
   position: absolute;
   inset: auto .65rem .65rem auto;
@@ -75,12 +154,13 @@
 .flint-editor-actions a { color: var(--flint-ink); text-decoration: none; padding: .45rem .6rem; display: inline-flex; align-items: center; min-block-size: var(--flint-control-height); }
 .flint-editor-actions a:hover { text-decoration: underline; }
 .flint-form-background { min-width: 0; overflow: hidden; color: var(--flint-page-ink); }
-.flint-form-background .datagrid-scroll { background: var(--flint-surface); border-radius: .75rem; }
-.flint-form-background .datagrid-table { color: var(--flint-ink); }
-.flint-form-background .datagrid-table :is(td, th) { padding: .4rem .7rem; border-color: var(--flint-border); }
-.flint-form-background .datagrid-table th { background: var(--flint-surface-muted); color: var(--flint-muted); }
+.flint-form-background .datagrid-scroll {
+  background: var(--flint-surface);
+  border: 1px solid var(--flint-border);
+  border-radius: var(--flint-panel-radius);
+}
 .flint-editor-dialog {
-  --editor-pad: clamp(1rem, 2vw, 1.45rem);
+  --editor-pad: var(--flint-panel-padding);
   --flint-page-ink: var(--flint-ink);
   --flint-page-muted: var(--flint-muted);
   border: 1px solid var(--flint-border);
@@ -94,7 +174,7 @@
   overscroll-behavior: contain;
   scroll-padding-block: 5rem;
 }
-.flint-editor-dialog::backdrop { background: rgb(5 12 25 / 43%); }
+.flint-editor-dialog::backdrop { background: rgb(9 9 11 / 40%); }
 .flint-editor-dialog[data-wide] { width: min(61rem, 95vw); }
 .flint-editor-dialog .flint-edit { max-width: none; padding-inline: var(--editor-pad); }
 .flint-editor-dialog .flint-form-content { display: contents; }
@@ -106,9 +186,9 @@
   padding-block: var(--editor-pad) 1rem;
   margin: 0;
 }
-.flint-editor-dialog .flint-heading h1 { font-size: 1.5rem; flex: 1; }
+.flint-editor-dialog .flint-heading h1 { font-size: 1.43rem; flex: 1; }
 .flint-editor-dialog .flint-heading > .flint-icon-button { flex-shrink: 0; }
-.flint-editor-dialog .flint-form { border: 0; padding: 0; gap: 1rem; }
+.flint-editor-dialog .flint-form { border: 0; padding: 0; gap: 1rem; box-shadow: none; }
 .flint-editor-dialog .flint-editor-actions { position: sticky; bottom: 0; z-index: 1; padding-block-end: var(--editor-pad); }
 /* A popup disappearing on blur must not move the button under the pointer. */
 .flint-editor-dialog .flint-form-section:not([hidden]):has(.flint-choice-picker) { min-block-size: min(19rem, 45dvh); }
@@ -126,9 +206,9 @@
   border-width: 0 0 0 1px;
   padding: 0;
 }
-.flint-record-detail[data-surface="drawer"]::backdrop { background: rgb(5 12 25 / 15%); }
+.flint-record-detail[data-surface="drawer"]::backdrop { background: rgb(9 9 11 / 18%); }
 .flint-record-detail[data-surface="drawer"] {
-  padding-inline: 1.5rem;
+  padding-inline: var(--flint-panel-padding);
   scroll-padding-block: 6rem;
 }
 .flint-record-detail[data-surface="drawer"][open] { display: flex; flex-direction: column; }
@@ -136,10 +216,11 @@
   position: sticky;
   top: 0;
   background: var(--flint-surface);
-  padding-block: 1.5rem 1rem;
+  padding-block: var(--flint-panel-padding) 1rem;
+  margin: 0;
   z-index: 1;
 }
-.flint-record-detail[data-surface="drawer"] h2 { font-size: 1.6rem; overflow-wrap: anywhere; }
+.flint-record-detail[data-surface="drawer"] h2 { font-size: 1.43rem; }
 .flint-record-detail[data-surface="drawer"] dl { display: flex; flex-direction: column; padding-bottom: 1.25rem; }
 .flint-record-detail[data-surface="drawer"] dl > div:not([data-featured]) {
   display: grid;
@@ -150,7 +231,7 @@
 .flint-record-detail[data-surface="drawer"] dt { overflow-wrap: anywhere; }
 .flint-record-detail [data-featured] { order: -1; }
 .flint-record-detail [data-featured] :is(.datagrid-image-trigger, .datagrid-image) { width: 100%; height: auto; }
-.flint-record-detail[data-surface="drawer"] .flint-detail-actions { margin-top: auto; padding-block: 1.25rem; }
+.flint-record-detail[data-surface="drawer"] .flint-detail-actions { margin-top: auto; padding-block: 1rem max(1rem, env(safe-area-inset-bottom)); }
 .flint-record-detail[data-surface="drawer"] .flint-button { flex: 1; }
 .flint-list tr:has([data-viewing]) { background: var(--flint-hover); box-shadow: inset .2rem 0 var(--flint-accent-text); }
 body:has(:is(.flint-editor-dialog,.flint-record-detail)[open]) { overflow: hidden; }
@@ -177,6 +258,8 @@ body:has(:is(.flint-editor-dialog,.flint-record-detail)[open]) { overflow: hidde
   .flint-editor-dialog .flint-heading > .flint-actions { order: 1; flex: 1 1 100%; }
   .flint-edit :is(input, textarea, [contenteditable], select) { scroll-margin-block: 5rem 8rem; }
   .flint-editor-actions .flint-button { min-height: 44px; }
+  .flint-form[data-editor-page] > .flint-editor-actions { padding-block: .65rem max(.65rem, env(safe-area-inset-bottom)); }
+  .flint-form[data-editor-page="edit"] > .flint-editor-actions { position: static; }
   .flint-editor-dialog .flint-editor-actions { padding-bottom: max(1rem, env(safe-area-inset-bottom)); }
 }
 @media (max-width: 47rem) and (max-height: 24rem) {
@@ -225,7 +308,7 @@ body:has(:is(.flint-editor-dialog,.flint-record-detail)[open]) { overflow: hidde
   background: var(--flint-surface);
   border: 1px solid var(--flint-border);
   border-radius: .375rem;
-  font-variant-numeric: tabular-nums;
+  font: 500 .857rem/1.4 var(--flint-mono-font);
 }
 .flint-action-dialog .flint-editor-actions .flint-button { white-space: normal; overflow-wrap: anywhere; }
 .flint-action-retry { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
@@ -240,18 +323,45 @@ body:has(:is(.flint-editor-dialog,.flint-record-detail)[open]) { overflow: hidde
 .flint-section-actions { margin-block-start: .8rem; display: grid; gap: .65rem; min-width: 0; }
 .flint-section-actions .flint-actions { justify-content: flex-end; }
 .flint-section-actions .flint-button { white-space: normal; overflow-wrap: anywhere; min-width: 0; }
-.flint-section-actions [role="status"] { color: var(--flint-muted); font-size: .9rem; }
+.flint-section-actions [role="status"] { color: var(--flint-muted); font-size: .857rem; }
 .flint-section-actions .flint-conflict { min-width: 0; overflow-wrap: anywhere; }
 .flint-section-actions .flint-table :is(th, td) { white-space: pre-wrap; }
 .flint-field-group > :is(summary, h3) {
-  font-size: 1rem;
-  font-weight: 600;
-  padding-block: .45rem;
-  margin: 0 0 .5rem;
-  border-block-end: 1px solid var(--flint-border);
+  font: 600 1.075rem/1.35 var(--flint-heading-font);
+  margin: 0 0 1rem;
+  overflow-wrap: anywhere;
 }
 .flint-field-group > summary { cursor: pointer; }
+.flint-field-group:not([open]) > summary { margin-block-end: 0; }
+.flint-field-group > summary::marker { color: var(--flint-muted); font-size: .85em; }
 .flint-field-group > summary:hover { color: var(--flint-accent-text); }
+.flint-section-actions .flint-button-secondary:not(:disabled) {
+  color: var(--flint-accent-text);
+}
+.flint-section-actions .flint-button-secondary {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  font-size: .93rem;
+  font-weight: 500;
+  padding-inline: .5rem;
+}
+/* Position the action beside the heading without reordering the tab stops.
+   Errors and conflicts still occupy the full width below the fields. */
+@container flint-form (min-width: 31rem) {
+  div.flint-field-group:not([hidden]):has(> h3 + .flint-section-fields + .flint-section-actions > .flint-actions:only-child) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) fit-content(60%);
+    gap: .7rem;
+    align-items: center;
+  }
+  div.flint-field-group:has(> .flint-section-actions > .flint-actions:only-child) > h3 { margin: 0; }
+  div.flint-field-group:has(> h3) > .flint-section-fields { grid-column: 1 / -1; }
+  div.flint-field-group:has(> h3) > .flint-section-actions:has(> .flint-actions:only-child) {
+    grid-area: 1 / 2;
+    margin: 0;
+  }
+}
 .flint-field-group > :is(.flint-section-fields, dl) { min-inline-size: 0; }
 .flint-field-group > dl { display: grid; column-gap: var(--flint-form-gap); }
 @media (min-width: 47.01rem) {

@@ -39,6 +39,21 @@ async function capture(page, info, name) {
   await info.attach(name, { path, contentType: 'image/png' });
 }
 
+test('dashboard opens the authorized order list and filters by status', async ({ page }) => {
+  await signInDirectory(page);
+  await page.goto('/panel');
+  const metric = page.getByRole('link', { name: 'Total orders', exact: true });
+  const distribution = page.getByRole('region', { name: 'Orders by status' });
+  await expect(page.getByRole('region', { name: 'Recent orders' })).toContainText('RUB');
+  await expect(page.getByRole('link', { name: 'New order', exact: true })).toHaveAttribute('href', orders + '/create');
+  await metric.click();
+  await expect(page).toHaveURL(url => url.pathname === orders && !url.search);
+  await page.goBack();
+  await distribution.getByRole('link', { name: 'Draft', exact: true }).click();
+  await expect(page).toHaveURL(url => url.pathname === orders && url.searchParams.get('filter.status') === 'draft');
+  await expect(page.locator('.flint-list .datagrid-table tbody tr').first()).toContainText('Draft');
+});
+
 test('list recovery preserves a custom search verbatim and retains an empty exact filter', async ({ page }) => {
   await signInDirectory(page);
   const empty = page.locator('.flint-list .datagrid-empty[role="status"]');

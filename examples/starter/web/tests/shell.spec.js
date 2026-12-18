@@ -193,6 +193,14 @@ test.describe('touch navigation', () => {
     const drawer = page.getByRole('dialog', { name: 'Navigation' });
     await checkBrand(drawer);
     await expect(drawer).toBeHidden();
+    await page.locator('summary[aria-label="Profile"]').tap();
+    const profile = page.locator('.flint-account-menu');
+    await expect(profile).toBeVisible();
+    const box = await profile.boundingBox();
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(320);
+    await page.keyboard.press('Escape');
+    await expect(profile).toBeHidden();
   });
 });
 

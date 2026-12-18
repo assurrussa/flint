@@ -5,8 +5,8 @@ import registry from 'virtual:flint-slots'
 import type { ShellProps } from '../shared/contracts.ts'
 import {
   arrange, chartLine, dashboardLayout, dashboardSnapshot, defaultLayout, focusMovedWidget, focusWidgetResult,
-  handleEditorKey, maxValue, moveWidget, receiveDashboard, resizeWidget, saveDashboardLayout, selectedWidth,
-  showWidget, widgetEmptyText, widgetPosition, widgetWidths, type Widget,
+  handleEditorKey, maxValue, metricIcon, moveWidget, receiveDashboard, resizeWidget, saveDashboardLayout, selectedWidth,
+  showWidget, widgetDetail, widgetEmptyText, widgetPosition, widgetWidths, type Widget,
 } from '../shared/dashboard.ts'
 import { localized, localizedError } from '../shared/locale.ts'
 import { workspaceErrorCode } from '../shared/workspace.ts'
@@ -75,7 +75,7 @@ async function save() {
 <template>
   <details v-if="shell.workspace?.url" class="flint-widget-editor" ref="editor" :data-widths="widths" :data-show-widths="showWidths"
            @keydown="handleEditorKey($event, busy, close)">
-    <summary class="flint-button" :aria-disabled="busy"
+    <summary class="flint-button" :title="t('Arrange widgets')" :aria-disabled="busy"
              @click="busy ? $event.preventDefault() : restoreOnClose()">
       <Icon name="grid" /><span>{{ t('Arrange widgets') }}</span>
     </summary>
@@ -113,7 +113,10 @@ async function save() {
   <div class="flint-widgets">
     <section v-for="widget in visible" :key="widget.key" class="flint-panel flint-widget" :data-kind="widget.kind"
              :aria-label="title(widget)" :style="{ '--widget-span': selectedWidth(layout, widget.key) ?? widget.span }">
-      <h2>{{ title(widget) }}</h2>
+      <h2>
+        <Link v-if="widget.metricUrl" :href="widget.metricUrl">{{ title(widget) }}<Icon :name="metricIcon(shell, widget.metricUrl)" /></Link>
+        <template v-else>{{ title(widget) }}</template>
+      </h2>
       <p v-if="widget.failed" role="status">{{ t('Unable to load widget.') }}</p>
       <template v-else-if="widget.kind === 'custom'">
         <component :is="widget.component ? customWidgets[widget.component] : undefined"
@@ -124,17 +127,19 @@ async function save() {
       <template v-else>
         <strong v-if="widget.value">{{ widget.value }}</strong>
         <svg v-if="widget.kind === 'chart' && widget.items?.length" viewBox="0 0 200 50" preserveAspectRatio="none" aria-hidden="true">
-          <polyline :points="chartLine(widget)" stroke="currentColor" fill="none" stroke-width="2" vector-effect="non-scaling-stroke" />
+          <polygon :points="`1,50 ${chartLine(widget)} 199,50`" fill="currentColor" opacity=".09" />
+          <polyline :points="chartLine(widget)" stroke="currentColor" fill="none" stroke-width="2.5"
+                    stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" />
         </svg>
         <ul v-if="widget.items?.length">
           <li v-for="(item, i) in widget.items" :key="i">
             <Link v-if="item.url" :href="item.url" :class="widget.kind === 'actions' ? 'flint-button flint-button-secondary' : ''">
-              <Icon v-if="widget.kind === 'actions'" name="chevron" /><span>{{ localized(locale.language, item.label, item.labels) }}</span>
+              <span>{{ localized(locale.language, item.label, item.labels) }}</span><Icon v-if="widget.kind === 'actions'" name="chevron" />
             </Link>
             <span v-else>{{ localized(locale.language, item.label, item.labels) }}</span>
             <progress v-if="widget.kind === 'distribution'" :aria-label="localized(locale.language, item.label, item.labels)"
                       :value="item.value" :max="maxValue(widget)" />
-            <small>{{ item.detail || (['chart', 'distribution', 'monitor'].includes(widget.kind) ? item.value : '') }}</small>
+            <small>{{ widgetDetail(widget.kind, item, locale.language) }}</small>
           </li>
         </ul>
         <p v-else-if="!widget.value" class="flint-widget-empty">{{ widgetEmptyText(widget, locale.language) }}</p>

@@ -20,6 +20,7 @@ import (
 type loadedWidget struct {
 	panelweb.DashboardWidget
 	Value      string                     `json:"value,omitempty"`
+	MetricURL  string                     `json:"metricUrl,omitempty"`
 	Items      []widgetLink               `json:"items,omitempty"`
 	Data       any                        `json:"data,omitempty"`
 	Failed     bool                       `json:"failed,omitempty"`
@@ -92,6 +93,10 @@ func loadWidget(r *web.Request, item panelweb.DashboardWidget, links map[string]
 		return widget, true
 	}
 	widget.Value = values.Value
+	// Offer a drill-down only through the request's authorized navigation.
+	if item.Kind == panelweb.MetricWidget && item.Destination != "" {
+		widget.MetricURL = links[item.Destination]
+	}
 	widget.Data = values.Data
 	for _, entry := range values.Items {
 		link, allow, err := widgetDestination(r, entry, links, resources)

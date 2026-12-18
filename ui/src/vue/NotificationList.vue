@@ -20,12 +20,12 @@ const busy = computed(() => !!feed.value.loading || state.value.saving)
   <p v-if="state.denied" class="flint-inbox-message" role="alert">{{ t(state.denied) }}</p>
   <div v-else :aria-busy="busy" class="flint-inbox-feed" tabindex="-1" @click.capture="focusInbox">
     <div class="flint-inbox-tools">
-      <div v-if="view === 'history'" class="flint-inbox-filters">
+      <div v-if="view === 'history'" class="flint-inbox-filters" role="group" :aria-label="t('Notifications')">
         <button type="button" :aria-pressed="!state.unreadOnly" :disabled="busy" @click="controller.filter(false)">{{ t('All') }}</button>
         <button type="button" :aria-pressed="state.unreadOnly" :disabled="busy" @click="controller.filter(true)">{{ t('Unread') }}</button>
       </div>
       <button v-if="page?.readAllUrl && page.unread > 0" class="flint-inbox-action" type="button" :disabled="busy"
-              @click="controller.mark(view)">{{ t('Mark all as read') }}</button>
+              @click="controller.mark(view)"><Icon name="check" />{{ t('Mark all as read') }}</button>
     </div>
     <p v-if="feed.error" class="flint-inbox-message" role="alert">
       {{ t(feed.error) }}
@@ -45,7 +45,7 @@ const busy = computed(() => !!feed.value.loading || state.value.saving)
       </li>
     </ul>
     <p v-else-if="page" class="flint-inbox-message" role="status">
-      {{ t(view === 'history' && state.unreadOnly ? 'No unread notifications.' : 'No notifications yet.') }}
+      <Icon name="bell" />{{ t(view === 'history' && state.unreadOnly ? 'No unread notifications.' : 'No notifications yet.') }}
     </p>
     <div v-if="view === 'history' && (state.previous || page?.next)" class="flint-actions flint-inbox-paging">
       <button type="button" class="flint-button flint-button-secondary" :disabled="busy || !state.previous"
