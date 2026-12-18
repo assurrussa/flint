@@ -53,7 +53,7 @@ if [ -n "${FLINT_TEST_CATALOG_UPGRADE_FROM:-}" ]; then
         *) echo 'Select catalog or extensions to test a Catalog upgrade.' >&2; exit 1 ;;
     esac
     prior="$(git -C "$workspace" rev-parse --verify --end-of-options "$FLINT_TEST_CATALOG_UPGRADE_FROM^{commit}")"
-    printf 'Upgrading the Catalog consumer from %s\n' "$prior"
+    printf 'Upgrading the Catalog consumer from %s to working tree at %s\n' "$prior" "$(git -C "$workspace" rev-parse HEAD)"
     catalog_source="$temporary/prior"
     git -C "$workspace" archive --output="$temporary/prior.tar" "$prior" -- ui/sdk ui/scaffold \
         examples/starter/web/testdata/catalog examples/starter/web/testdata/catalog-hosts
@@ -320,6 +320,7 @@ test_catalog() (
     if [ -n "${FLINT_TEST_CATALOG_UPGRADE_FROM:-}" ]; then
         cp -R "$temporary/prior/ui/scaffold/$client" "$output"
         cp "$temporary/prior/ui/sdk/flint-$client.tgz" "$output/flint-sdk.tgz"
+        python3 -B "$workspace/scripts/upgrade_client.py" "$output" "$temporary/prior" "Catalog install"
     else
         cp -R "flint-ui/$client" "$output"
     fi
@@ -336,15 +337,18 @@ VITE
         # A stock entry point can be identical in both releases.
         printf "\ndocument.documentElement.dataset.catalogHost = 'existing';\n" >> "$output/app.ts"
         npm --prefix "$output" run build
-        # A stale chunk or a cached install must not make the next build pass.
         before="$temporary/before-$client"
-        mv "$output/dist" "$before"
+        mkdir "$before"
         for file in app.ts vite.config.ts package.json package-lock.json; do
             cp "$output/$file" "$before/$file"
         done
+        same_sdk=false
         if cmp -s "$output/flint-sdk.tgz" "flint-ui/$client/flint-sdk.tgz"; then
-            echo "Expected an older $client SDK with a different archive." >&2
-            exit 1
+            same_sdk=true
+            cp -R "$output/dist" "$before/dist"
+        else
+            # Do not allow a stale chunk to satisfy a changed SDK build.
+            mv "$output/dist" "$before/dist"
         fi
         (cd catalog-client && FLINT_CLIENT="$client" "$temporary/starter" flint:prepare-ui)
         cmp "$output/flint-sdk.tgz" "flint-ui/$client/flint-sdk.tgz"
@@ -359,9 +363,19 @@ VITE
         for file in app.ts vite.config.ts package.json package-lock.json; do
             cmp "$output/$file" "$before/$file"
         done
-        # Existing applications explicitly adopt the typecheck script and
-        # any new development dependencies. prepare-ui never edits their JSON.
-        node --input-type=module - "$output" "flint-ui/$client" <<'JS'
+        if [ "$same_sdk" = true ]; then
+            python3 -B "$workspace/scripts/upgrade_client.py" "$output" "$workspace" "Catalog upgrade"
+            diff -r "$before/dist" "$output/dist"
+            # Exercise the existing build before deliberately adding the hints package.
+            printf 'Catalog %s: testing retained SDK, lockfile and dist\n' "$client"
+            FLINT_TEST_CATALOG_HINTS=false FLINT_TEST_CATALOG_HOST=shop FLINT_TEST_CUSTOM_CLIENT="$client" \
+                FLINT_TEST_CUSTOM_FIELDDIR="$PWD/$output/dist" FLINT_TEST_STARTER_BIN="$temporary/shop" \
+                npm --prefix web run test:browser -- tests/catalog-package.spec.js --project="custom-$client" --grep 'without hints'
+        else
+            printf 'Catalog %s: refreshing changed SDK\n' "$client"
+            # Existing applications explicitly adopt the typecheck script and
+            # any new development dependencies. prepare-ui never edits their JSON.
+            node --input-type=module - "$output" "flint-ui/$client" <<'JS'
 import { readFileSync, writeFileSync } from 'node:fs';
 const [output, scaffold] = process.argv.slice(2);
 const pkg = JSON.parse(readFileSync(output + '/package.json'));
@@ -370,17 +384,9 @@ pkg.scripts.typecheck = fresh.scripts.typecheck;
 pkg.devDependencies = { ...fresh.devDependencies, ...pkg.devDependencies };
 writeFileSync(output + '/package.json', JSON.stringify(pkg, null, 2) + '\n');
 JS
-        (cd "$output" && npm install --package-lock-only --no-audit --no-fund ./flint-sdk.tgz)
-        # SDK archives can change without a change of npm version or file path.
-        node --input-type=module - "$output" "$client" <<'JS'
-import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
-const [dir, client] = process.argv.slice(2);
-const lock = JSON.parse(readFileSync(dir + '/package-lock.json'));
-const digest = createHash('sha512').update(readFileSync(dir + '/flint-sdk.tgz')).digest('base64');
-assert.equal(lock.packages['node_modules/@assurrussa/flint-' + client].integrity, 'sha512-' + digest);
-JS
+            (cd "$output" && npm install --package-lock-only --no-audit --no-fund ./flint-sdk.tgz)
+            python3 -B "$workspace/scripts/upgrade_client.py" "$output" "$workspace" "Catalog upgrade"
+        fi
     fi
     npm --prefix "$output" install --package-lock-only --ignore-scripts --no-audit --no-fund \
         "$temporary/example-flint-catalog-hints-1.0.0.tgz"
