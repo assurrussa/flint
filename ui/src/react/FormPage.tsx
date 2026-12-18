@@ -106,7 +106,8 @@ function Editor(props: FormProps & { nested?: NestedEditor }) {
   const active = shown.find(section => section.key === selected) ?? shown[0] ?? sections[0]!
   const relation = manages.relations.find(tab => tab.key === selected)
   const tabs = shown.length > 1 || manages.relations.length > 0
-  const photo = previewField(resource, active)
+  const preview = previewField(resource, active)
+  const photo = !relation && !preview?.concealed ? preview : undefined
   const file = photo && state.files[photo.key]
   const current = photo && state.values[photo.key]
   const [src, setSrc] = useState('')
@@ -134,8 +135,8 @@ function Editor(props: FormProps & { nested?: NestedEditor }) {
   const formAfterSlots = !nested ? props.slots?.['resource.form.after'] : undefined
   const formAsideSlots = !nested ? props.slots?.['resource.form.aside'] : undefined
   const formSlotProps = { ...props, resource, record: props.record, mode }
-  const actionAside = saveInHeading && !!props.deleteUrl && !!photo && !src && !relation &&
-    !formAsideSlots?.length && !props.hasRelations && !state.conflict
+  const previewAside = photo && !formAsideSlots?.length && !props.hasRelations && !state.conflict &&
+    (!!src || (saveInHeading && !!props.deleteUrl))
   const save = props.submitUrl && <button className="flint-button" type="submit" data-flint-save=""
     form={saveInHeading ? 'flint-page-editor' : undefined}
     disabled={wholeFormBlocked(state) || !!state.conflict || !editorHasChanges(mode, state) || !editorUploadsReady(state)}>
@@ -143,7 +144,8 @@ function Editor(props: FormProps & { nested?: NestedEditor }) {
   </button>
 
   const formElement = (
-      <form ref={form} id={page ? 'flint-page-editor' : undefined} data-editor-page={page ? mode : undefined} data-action-aside={actionAside || undefined}
+      <form ref={form} id={page ? 'flint-page-editor' : undefined} data-editor-page={page ? mode : undefined}
+            data-preview={previewAside || undefined}
             className="flint-panel flint-form" onSubmit={event => {
         event.preventDefault()
         event.stopPropagation()
@@ -202,15 +204,6 @@ function Editor(props: FormProps & { nested?: NestedEditor }) {
                 {group.controls && <SectionActions group={group} editor={editor} />}
               </FieldGroup>)}
             </div>
-            {active === section && photo && src && <button className="flint-form-image" type="button"
-              aria-label={t('Open image: {name}', { name: localized(language, photo.label, photo.labels) })}
-              onClick={() => {
-                setImage({ src, alt: localized(language, photo.label, photo.labels) })
-                viewer.current?.showModal()
-              }}>
-              <img src={src} alt={localized(language, photo.label, photo.labels)} />
-              <Icon name="search" />
-            </button>}
           </div>
         ))}
         {manages.relations.map(tab => <RelationPanel key={tab.url} tab={tab} active={tab === relation} refresh={manages.refresh}
@@ -220,17 +213,28 @@ function Editor(props: FormProps & { nested?: NestedEditor }) {
           if (state.conflict?.operation === 'delete') void editor.remove(true, trigger)
           else void editor.submit('save', true)
         }} />
-        <footer className="flint-actions flint-editor-actions">
-          {props.deleteUrl && <button className="flint-button flint-button-danger" type="button"
-            disabled={wholeFormBlocked(state) || !!state.conflict} onClick={event => void editor.remove(false, event.currentTarget)}>
-            <Icon name="trash" />{t(resource.softDelete ? 'Move to trash' : 'Delete')}
+        <div className="flint-editor-tools">
+          {photo && src && <button className="flint-form-image" type="button"
+            aria-label={t('Open image: {name}', { name: localized(language, photo.label, photo.labels) })}
+            onClick={() => {
+              setImage({ src, alt: localized(language, photo.label, photo.labels) })
+              viewer.current?.showModal()
+            }}>
+            <img src={src} alt={localized(language, photo.label, photo.labels)} />
+            <Icon name="search" />
           </button>}
-          {nested ? <button type="button" className="flint-button flint-button-secondary" onClick={() => editor.dismiss()}>{t('Cancel')}</button>
-            : <a href={props.backUrl ?? resource.url} onClick={editor.leave}>{t('Cancel')}</a>}
-          {!saveInHeading && save}
-          {props.hasRelations && !nested && props.submitUrl && <button className="flint-button flint-button-secondary"
-            type="submit" data-continue="" disabled={wholeFormBlocked(state) || !editorUploadsReady(state)}>{t('Save and continue editing')}</button>}
-        </footer>
+          <footer className="flint-actions flint-editor-actions">
+            {props.deleteUrl && <button className="flint-button flint-button-danger" type="button"
+              disabled={wholeFormBlocked(state) || !!state.conflict} onClick={event => void editor.remove(false, event.currentTarget)}>
+              <Icon name="trash" />{t(resource.softDelete ? 'Move to trash' : 'Delete')}
+            </button>}
+            {nested ? <button type="button" className="flint-button flint-button-secondary" onClick={() => editor.dismiss()}>{t('Cancel')}</button>
+              : <a href={props.backUrl ?? resource.url} onClick={editor.leave}>{t('Cancel')}</a>}
+            {!saveInHeading && save}
+            {props.hasRelations && !nested && props.submitUrl && <button className="flint-button flint-button-secondary"
+              type="submit" data-continue="" disabled={wholeFormBlocked(state) || !editorUploadsReady(state)}>{t('Save and continue editing')}</button>}
+          </footer>
+        </div>
       </form>
   )
 

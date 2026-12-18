@@ -8,6 +8,8 @@ const { chromium } = createRequire(new URL('../../examples/starter/web/package.j
 const failures = []
 const dist = process.env.FLINT_UX_DIST || 'ui/dist'
 const captureOnly = process.env.FLINT_UX_CAPTURE_ONLY === '1'
+const parity = process.env.FLINT_UX_PARITY === '1'
+const layouts = new Map()
 const locale = process.env.FLINT_UX_LOCALE || 'en'
 if (!['en', 'ru'].includes(locale)) throw Error('Expected FLINT_UX_LOCALE to be en or ru')
 
@@ -123,6 +125,7 @@ async function spot(
     isMobile: touch,
     hasTouch: touch,
     colorScheme: theme,
+    reducedMotion: parity ? 'reduce' : 'no-preference',
     locale,
   })
   const root = join(dist, client)
@@ -148,7 +151,7 @@ async function spot(
     if (req.isNavigationRequest()) return route.fulfill({ contentType: 'text/html', body: html })
     if (/^(app\.js|style\.css|assets\/[\w.-]+)$/.test(path) && fs.existsSync(join(root, path)))
       return route.fulfill({
-        contentType: path.endsWith('css') ? 'text/css' : 'text/javascript',
+        contentType: path.endsWith('.woff2') ? 'font/woff2' : path.endsWith('.css') ? 'text/css' : 'text/javascript',
         body: fs.readFileSync(join(root, path)),
       })
     if (path === 'admin/notices/list' && inboxState) {
@@ -199,7 +202,48 @@ async function capture(page, name) {
     if (match) return 'Unexpected Cyrillic text in English UI: ' + match[0]
   }, locale)
   if (issue) throw Error(name + ': ' + issue)
+  if (parity) await checkParity(page, name)
   if (output) await page.screenshot({ path: join(output, name + '.png'), animations: 'disabled' })
+}
+
+// Compare the rendered UI, leaving framework-specific wrappers and generated IDs out.
+async function checkParity(page, name) {
+  const key = name.slice(name.indexOf('-') + 1)
+  const layout = await page.evaluate(() => {
+    const controls = document.querySelectorAll('main, h1, h2, h3, button, summary, a[href], input, select, textarea, [role="button"]')
+    return [...controls].filter(el => el.checkVisibility() && el.offsetWidth > 1).map(el => {
+      const { x, y, width, height } = el.getBoundingClientRect()
+      const label = el.getAttribute('aria-label') || el.innerText || el.getAttribute('placeholder') || ''
+      return {
+        type: el.localName === 'input' ? el.type : el.localName,
+        label: el.localName === 'main' ? '' : label.trim().replace(/\s+/g, ' '),
+        disabled: el.matches(':disabled, [aria-disabled="true"]'),
+        state: JSON.stringify([
+          el.matches('input:checked'), el.getAttribute('aria-pressed'), el.getAttribute('aria-expanded'),
+          el.selectedOptions && Array.from(el.selectedOptions, option => option.label),
+        ]),
+        rect: [x, y, width, height].map(Math.round),
+      }
+    })
+  })
+  if (name.startsWith('react-')) {
+    layouts.set(key, layout)
+    return
+  }
+  const expected = layouts.get(key)
+  if (!expected) throw Error('Missing React screen: ' + key)
+  layouts.delete(key)
+  const i = layout.findIndex((el, index) => {
+    const peer = expected[index]
+    return !peer || peer.type !== el.type || peer.label !== el.label || peer.disabled !== el.disabled || peer.state !== el.state ||
+      el.rect.some((value, n) => Math.abs(value - peer.rect[n]) > 1)
+  })
+  if (i >= 0 || layout.length !== expected.length) {
+    const index = i >= 0 ? i : layout.length
+    const diff = [key, index, expected[index], layout[index]]
+    console.warn('React / Vue', JSON.stringify(diff))
+    failures.push(diff)
+  }
 }
 
 const pages = JSON.parse(fs.readFileSync(join(dist, 'react/flint-manifest.json'), 'utf8')).pages
@@ -250,6 +294,7 @@ const fields = [
 const resource = {
   key: 'products',
   title: t('Products', 'Товары'),
+  presentation: { grid: { views: [{ id: 'stock', name: t('Stock by seller', 'Остатки по продавцам') }] } },
   url: '/admin/products',
   fields,
   filters: [
@@ -306,7 +351,6 @@ const resOptions = [
 const guest = {
   screen: 'login',
   language: locale,
-  mode: 'dark',
   brand: 'Flint Starter',
   labels: {},
   view: {
@@ -315,6 +359,7 @@ const guest = {
     forms: [
       {
         action: '/auth',
+        variant: 'login',
         fields: [
           { name: 'email', type: 'email', label: t('Email', 'Почта') },
           { name: 'password', type: 'password', label: t('Password', 'Пароль') },
@@ -575,7 +620,8 @@ async function view(c, w, key, theme = 'dark', overrides = {}, inboxState = '') 
           ],
     ...overrides,
   }
-  return spot(c, w, page, extra, theme, name === 'Guest' ? guest : null, undefined, inboxState)
+  const documentData = name === 'Guest' ? { ...guest, mode: extra.appearance?.mode ?? theme } : null
+  return spot(c, w, page, extra, theme, documentData, undefined, inboxState)
 }
 
 // These scenarios exercise only UI states. A host must still check permissions
@@ -627,9 +673,9 @@ async function checkStates(client, width, theme, extras) {
   }
 }
 
-const widths = (process.env.FLINT_UX_WIDTHS || '320,360,390,430,768,1024,1280,1440,1920,2560')
+const widths = [...new Set((process.env.FLINT_UX_WIDTHS || '320,360,390,430,768,1024,1280,1440,1920,2560')
   .split(',')
-  .map(width => Math.floor(Number(width) / zoom))
+  .map(width => Math.floor(Number(width) / zoom)))]
 const concurrency = Number(process.env.FLINT_UX_CONCURRENCY || 3)
 if (!Number.isInteger(concurrency) || concurrency < 1) throw Error('Invalid concurrency')
 if (!widths.length || widths.some(w => !Number.isInteger(w) || w < 1)) throw Error('Invalid widths')
@@ -644,7 +690,7 @@ try {
     const manifest = JSON.parse(fs.readFileSync(join(dist, client, 'flint-manifest.json'), 'utf8'))
     if (JSON.stringify(manifest.pages) !== JSON.stringify(pages)) throw Error('Page manifests differ')
     for (const width of widths) {
-      const variant = widths.indexOf(width) + (client === 'react' ? 0 : 1)
+      const variant = widths.indexOf(width) + (parity || client === 'react' ? 0 : 1)
       const theme = variant % 2 ? 'light' : 'dark'
       const appearance = shared(theme).appearance
       if (variant % 3 === 2) appearance.mode = 'system'
@@ -741,5 +787,6 @@ try {
   await b.close()
 }
 console.log('Rendered', tested, 'screens')
+if (layouts.size) throw Error('Missing Vue screens: ' + [...layouts.keys()].join(', '))
 if (failures.length) throw Error(JSON.stringify(failures))
 if (!tested) throw Error('No matching states for the selected pages')

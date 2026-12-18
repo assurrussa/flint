@@ -86,6 +86,7 @@ export function Shell({ title, children, operationsSummary, ...props }: Props) {
             </button>
           )}
           {!hasSidebar && !configured.header?.length && !props.headerLinks?.length && <span className="flint-topbar-title">{title}</span>}
+          {hasSidebar && <span className="flint-topbar-brand" title={props.brand?.name}>{props.brand?.name || 'Flint'}</span>}
           <div className="flint-header-actions">
             {(!!props.headerLinks?.length || !!header.utilities.length) && (
               <HeaderLinks links={props.headerLinks ?? []} narrow={narrow}>

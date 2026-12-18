@@ -120,7 +120,7 @@
 @media (hover: hover) {
   .flint-nav-entry:not(:hover, :focus-within) .flint-pin[aria-pressed="false"] { opacity: 0; }
 }
-@media (pointer: coarse) {
+@media (pointer: coarse), (max-width: 47rem) {
   .flint-pin { inline-size: 44px; block-size: 44px; }
   .flint-nav-group-label { min-block-size: 44px; }
 }

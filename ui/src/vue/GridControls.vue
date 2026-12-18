@@ -2,7 +2,7 @@
 import { computed, ref, useId } from 'vue'
 import type { GridColumn } from '../datagrid/contract.ts'
 import GridLayoutEditor from '../datagrid/vue/GridLayoutEditor.vue'
-import type { GridViews, GridViewSnapshot } from '../shared/gridControls.ts'
+import { gridViewPicker, type GridViews, type GridViewSnapshot } from '../shared/gridControls.ts'
 import Icon from './Icon.vue'
 import { useLocale } from './locale.ts'
 
@@ -12,8 +12,8 @@ const id = useId()
 const dialog = ref<HTMLDialogElement>()
 const name = ref('')
 const deleting = ref('')
-const active = computed(() => props.state.views.find(view => view.id === props.state.active))
-function option(key: string, label: string) { return label + (props.state.defaultID === key ? ' ★' : '') }
+const picker = computed(() => gridViewPicker(props.state, t))
+const active = computed(() => picker.value.active)
 function open() {
   name.value = active.value?.name ?? ''
   deleting.value = ''
@@ -22,12 +22,13 @@ function open() {
 </script>
 
 <template>
-  <select v-if="state.views.length" class="flint-grid-views" :aria-label="t('Saved views')" :value="state.modified ? '~' : state.active"
-    :disabled="busy || state.busy" @change="grid.select(($event.target as HTMLSelectElement).value)">
-    <option v-if="state.modified" value="~" disabled>{{ active?.name }} · {{ t('Modified view') }}</option>
-    <option value="">{{ option('', t('Original view')) }}</option>
-    <option v-for="view in state.views" :key="view.id" :value="view.id">{{ option(view.id, view.name) }}</option>
-  </select>
+  <span v-if="state.views.length" class="flint-grid-picker">
+    <select class="flint-grid-views" :aria-label="t('Saved views')" :title="picker.title" :value="picker.value"
+      :disabled="busy || state.busy" @change="grid.select(($event.target as HTMLSelectElement).value)">
+      <option v-for="option in picker.options" :key="option.id" :value="option.id" :disabled="option.disabled">{{ option.label }}</option>
+    </select>
+    <Icon name="down" />
+  </span>
   <button type="button" class="flint-button flint-button-secondary flint-list-tool" aria-haspopup="dialog"
     :aria-label="t('Customize view')" :title="t('Customize view')" :disabled="busy" @click="open">
     <Icon name="grid" /><span>{{ t('Customize view') }}</span>

@@ -4,6 +4,7 @@ import { DataGrid } from '../datagrid/react/DataGrid.tsx'
 import type { ShellProps } from '../shared/contracts.ts'
 import { gallerySlugControl, type GallerySlug } from '../shared/gallery.ts'
 import { EditorField } from './EditorField.tsx'
+import { Icon } from './Icon.tsx'
 import { confirmGalleryReset, galleryDraft, galleryGrid, galleryLayout, galleryNotification, saveGalleryLayout } from '../shared/gallery.ts'
 import '../shared/gallery.css'
 import '../shared/list.css'
@@ -23,6 +24,7 @@ export function GalleryPage(props: ShellProps & { galleryCommand?: GalleryRoutes
   const sample = props.gallerySlug
   const [slug, setSlug] = useState(sample?.choices.title ?? '')
   const examples = galleryGuide(!!props.galleryCommand)
+  const [showExamples, setShowExamples] = useState(false)
   const [tone, setTone] = useState('info')
   const [badge, setBadge] = useState(true)
   const options = feedbackExamples(t)
@@ -65,7 +67,12 @@ export function GalleryPage(props: ShellProps & { galleryCommand?: GalleryRoutes
   }
   return <Shell {...props} title={t('Component gallery')}>
     <PageHeader title={t('Component gallery')} />
-    <nav className="flint-example-nav" aria-label={t('Component examples')}>
+    <nav className="flint-example-nav" aria-label={t('Component examples')}
+      onClick={event => { if (event.target instanceof HTMLAnchorElement) setShowExamples(false) }}>
+      <button type="button" className="flint-button flint-button-secondary" aria-expanded={showExamples}
+        onClick={() => setShowExamples(!showExamples)}>
+        {t('Component examples')} <Icon name="chevron" />
+      </button>
       {examples.map(item => <a key={item.target} href={'#' + item.target}>{t(item.title)}</a>)}
       <a href="#gallery-code">{t('Code examples')}</a>
     </nav>

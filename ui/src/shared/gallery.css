@@ -1,9 +1,8 @@
 @layer flint.components {
 .flint-example-nav {
   display: flex;
+  flex-wrap: wrap;
   gap: .35rem;
-  overflow-x: auto;
-  scrollbar-width: thin;
   padding: .2rem 0 .65rem;
   margin-bottom: .35rem;
 }
@@ -16,7 +15,7 @@
 }
 .flint-example-nav a {
   padding-inline: .8rem;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
   color: var(--flint-link);
   text-decoration: none;
   background: var(--flint-surface);
@@ -24,6 +23,13 @@
   border: 1px solid var(--flint-border);
 }
 .flint-example-nav a:is(:hover, :focus-visible) { text-decoration: underline; outline-offset: -2px; }
+.flint-example-nav > button { display: none; }
+@container flint-main (max-width: 36rem) {
+  .flint-example-nav > button { display: flex; width: 100%; justify-content: space-between; }
+  .flint-example-nav > button svg { transform: rotate(90deg); }
+  .flint-example-nav > button[aria-expanded="true"] svg { transform: rotate(-90deg); }
+  .flint-example-nav > button[aria-expanded="false"] ~ a { display: none; }
+}
 .flint-example-code { grid-column: 1 / -1; }
 .flint-example-code details { border-block-start: 1px solid var(--flint-border); }
 .flint-example-code summary { color: var(--flint-link); cursor: pointer; }
@@ -72,6 +78,11 @@
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
 }
 .flint-gallery :is(.flint-field, .flint-field input) { min-inline-size: 0; }
+.flint-gallery-fields + .flint-field-hint {
+  margin-block: 1rem .75rem;
+  padding-block-start: .75rem;
+  border-top: 1px solid var(--flint-border);
+}
 .flint-gallery .datagrid-scroll { margin-inline: calc(-1 * var(--flint-panel-padding)); }
 .flint-gallery-loading, .flint-gallery .datagrid-empty {
   color: var(--flint-muted);

@@ -193,6 +193,20 @@ function widgetEditor(page) {
   };
 }
 
+test('a metric destination leaves the links inside the card clickable', async ({ page }) => {
+  await signIn(page);
+  await visitWidgetVariant(page, props => {
+    props.dashboardWidgets = [{
+      kind: 'metric', key: 'visits', title: 'Visits', span: 6, value: '3', metricUrl: dashboard,
+      items: [{ label: 'Browse categories', url: dashboard + '/categories', value: 2 }],
+    }];
+  });
+  const metric = page.getByRole('region', { name: 'Visits' });
+  await expect(metric.getByRole('link', { name: 'Visits' })).toHaveAttribute('href', dashboard);
+  await metric.getByRole('link', { name: 'Browse categories' }).click();
+  await expect(page).toHaveURL(dashboard + '/categories');
+});
+
 test('widget empty states follow the language and stay distinct from errors and zero', async ({ page }) => {
   await openDashboard(page, { order: [], hidden: [], spans: {} });
   await visitWidgetVariant(page, props => {
