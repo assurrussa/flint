@@ -60,6 +60,7 @@ func TestInboxAccessInTransaction(t *testing.T) {
 	if !errors.Is(err, rollback) {
 		t.Fatal(err)
 	}
+	assertConnectionCount(t, ctx, "jobs", 0)
 	client.Command("queue:work --stop-when-empty").AssertSuccessful()
 	assertConnectionCount(t, ctx, bootstrapGuardPrefix+"inbox", 0)
 	if err := db.Transaction(flint.WithPrincipal(ctx, outsider), deliver); !errors.Is(err, resource.ErrForbidden) {

@@ -3,6 +3,7 @@ package flint
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"io"
 	"net"
@@ -220,6 +221,7 @@ func TestRunRejectsTypedNilModulePackage(t *testing.T) {
 
 func TestRunRejectsSilentServiceExit(t *testing.T) {
 	var closed int
+	var writer *sql.DB
 	panel := New(Config{Authorize: denyRunTestPrincipal}, Module{
 		ID: "test.silent",
 		ServerRuntime: func(ctx context.Context, _ func(context.Context) error) error {
@@ -230,6 +232,10 @@ func TestRunRejectsSilentServiceExit(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 	err := panel.run(ctx, runTestOptions(t), func(app *laravel.App, serving context.Context) error {
+		writer = db.From(app.Context(serving)).Pool()
+		if err := writer.PingContext(serving); err != nil {
+			t.Fatal(err)
+		}
 		if panel.ServerReady() {
 			t.Fatal("reported ready before starting services")
 		}
@@ -238,6 +244,9 @@ func TestRunRejectsSilentServiceExit(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "HTTP service returned without serving") || ctx.Err() != nil ||
 		closed != 1 || panel.ServerReady() {
 		t.Fatalf("exit %v, context %v, closed %d, ready %v", err, ctx.Err(), closed, panel.ServerReady())
+	}
+	if writer.PingContext(t.Context()) == nil {
+		t.Fatal("Laravel writer still open after the module and server stopped")
 	}
 }
 
