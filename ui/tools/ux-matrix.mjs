@@ -210,7 +210,9 @@ async function capture(page, name) {
 async function checkParity(page, name) {
   const key = name.slice(name.indexOf('-') + 1)
   const layout = await page.evaluate(() => {
-    const controls = document.querySelectorAll('main, h1, h2, h3, button, summary, a[href], input, select, textarea, [role="button"]')
+    const controls = document.querySelectorAll(
+      'main, h1, h2, h3, button, summary, a[href], input, select, textarea, [role="button"], .flint-money-preview, .flint-field-hint',
+    )
     return [...controls].filter(el => el.checkVisibility() && el.offsetWidth > 1).map(el => {
       const { x, y, width, height } = el.getBoundingClientRect()
       const label = el.getAttribute('aria-label') || el.innerText || el.getAttribute('placeholder') || ''
@@ -518,11 +520,14 @@ const data = {
     },
   },
   'Resources/Form': {
-    resource,
+    resource: {
+      ...resource,
+      fields: fields.map(field => field.key === 'price' ? { ...field, kind: 'integer', currency: 'USD' } : field),
+    },
     mode: 'create',
     backUrl: resource.url,
     submitUrl: resource.url,
-    initialValues: rows[0].values,
+    initialValues: { ...rows[0].values, price: 14999 },
   },
   'Resources/Index': list,
   'Settings/AdminInvitations': {

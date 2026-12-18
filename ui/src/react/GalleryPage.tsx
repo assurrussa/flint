@@ -99,7 +99,7 @@ export function GalleryPage(props: ShellProps & { galleryCommand?: GalleryRoutes
           </div>
         </div>
         {sample && <>
-          <p className="flint-field-hint">{t('Sample sources')} · Desk Lamp · 1248 · LMP-84</p>
+          <p className="flint-field-hint">{`${t('Sample sources')} · Desk Lamp · 1248 · LMP-84`}</p>
           <EditorField prefix="gallery-" field={sample.field} value={slug} disabled={false}
             slug={gallerySlugControl(sample, slug, language)} onChange={value => setSlug(String(value ?? ''))}
             previewAside={false} readOnlyFile={false} onFile={() => {}} onRetry={() => {}} onAdopt={() => {}} toggleRemoval={() => {}} />
@@ -120,8 +120,8 @@ export function GalleryPage(props: ShellProps & { galleryCommand?: GalleryRoutes
         </div>
         <Drawer open={drawer} title={t('Product details')} onClose={() => setDrawer(false)}
           actions={<Button onClick={() => setDrawer(false)}>{t('Done')}</Button>}>
-          <p>{t('Desk lamp')} · LT-002</p>
-          <p>{t('In stock')} · {quantity}</p>
+          <p>{`${t('Desk lamp')} · LT-002`}</p>
+          <p>{`${t('In stock')} · ${quantity}`}</p>
         </Drawer>
         {display === 'loading' ? <div className="flint-gallery-loading" role="status" aria-busy="true">{t('Loading…')}</div> :
           display === 'error' ? <div className="flint-alert flint-actions" role="alert">

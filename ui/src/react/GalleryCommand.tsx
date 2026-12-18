@@ -21,7 +21,7 @@ export function GalleryCommand({ routes, quantity: current, apply }: { routes: G
     onSubmit={event => { event.preventDefault(); void preview() }}>
     <div>
       <h2 id="gallery-stock">{t('Stock adjustment')}</h2>
-      <p id="gallery-current">{t('Desk lamp')} · LT-002 · {t('In stock')} · {current}</p>
+      <p id="gallery-current">{`${t('Desk lamp')} · LT-002 · ${t('In stock')} · ${current}`}</p>
     </div>
     <div className="flint-gallery-adjust">
       <FormField id="gallery-quantity" label={t('New quantity')} error={error && t(error)}>
