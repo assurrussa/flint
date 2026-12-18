@@ -7,7 +7,10 @@ import { createServer } from 'vite'
 
 const { chromium, expect } = createRequire(new URL('../../examples/starter/web/package.json', import.meta.url))('@playwright/test')
 
-export async function checkGridWorkspace(stage, oldUI, ui) {
+const [stage, oldUI, ui] = process.argv.slice(2)
+await checkGridWorkspace()
+
+async function checkGridWorkspace() {
   for (const [version, source] of [['previous', oldUI], ['candidate', ui]]) {
     const dir = join(stage, version)
     cpSync(join(source, 'src'), join(dir, 'src'), { recursive: true })
