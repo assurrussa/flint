@@ -1,1 +1,0 @@
-import{Z as e,at as t}from"./vendor-wuYBvZlt.js";var n=Symbol(`flint.notificationHistory`);function r(n){let r=t(n().getState());return e(n,(e,t,n)=>{r.value=e.getState(),n(e.subscribe(()=>{r.value=e.getState()}))},{immediate:!0}),r}export{r as n,n as t};

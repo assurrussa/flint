@@ -376,6 +376,7 @@ export function IndexPage(props: ListProps) {
               <input autoComplete="off" type="search" name="search" defaultValue={searchValue}
                      aria-label={localized(language, searchField.label, searchField.labels)}
                      placeholder={localized(language, searchField.label, searchField.labels)} />
+              <Icon name="search" />
               <button className="flint-button flint-button-secondary" type="submit" disabled={busy}>{t('Search')}</button>
               <button className="flint-list-clear" type="button" disabled={busy} data-applied={!!searchValue || undefined}
                 aria-label={t('Clear search')} title={t('Clear search')} onClick={() => search('')}><Icon name="close" /></button>
@@ -572,7 +573,7 @@ export function IndexPage(props: ListProps) {
                 const previewSource = media?.preview ? recordFilePreviewURL(source) : source
                 const size = media?.size ?? (fileSizes?.row === viewed ? fileSizes.sizes[field.key] : undefined)
                 const link = recordFieldHref(viewed.fieldLinks?.[field.key], field.externalLink)
-                return <div key={field.key} data-featured={resource.presentation?.previewField === field.key && !!source || undefined}>
+                return <div key={field.key} data-field-key={field.key} data-featured={resource.presentation?.previewField === field.key && !!source || undefined}>
                   <dt>{label}</dt>
                   <dd>{field.display ? <GridImage value={typeof value === 'string' ? value : null} display={field.display}
                     alt={label} detail preview={previewImage(label)} />

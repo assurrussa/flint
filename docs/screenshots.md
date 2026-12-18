@@ -15,12 +15,13 @@ npm --prefix examples/starter/web run docs:screenshots
 
 The [Playwright scenario](../examples/starter/web/tests/screenshots.spec.js)
 starts the React and Vue clients with separate disposable SQLite databases.
-It signs in as a demo owner, checks the page language and captures these ten
+It signs in as a demo owner, checks the page language and captures these
 files in `docs/`. The regular test suite leaves them untouched.
 
 | Screen | React | Vue |
 | --- | --- | --- |
 | Dashboard | [Desktop](starter-dashboard-react.png) | [Mobile](starter-dashboard-mobile-vue.png) |
+| Project appearance | [Gradient controls](starter-gradient-react.png) | [Project defaults](starter-appearance-vue.png) |
 | Selecting products by seller | [Desktop search](starter-collection-react.png) | [Mobile selection](starter-collection-vue.png) |
 | Profile after saving and reloading | [Desktop](starter-profile-editor-react.png) | [Mobile](starter-profile-editor-vue.png) |
 | Product with an uploaded photo | [Drawer](starter-product-drawer-react.png) and [editor](starter-product-edit-react.png) | [Creation dialog](starter-product-create-vue.png) |

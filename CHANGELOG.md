@@ -111,6 +111,16 @@ after #177 and cover only their own host configurations.
 
 ### Changed
 
+- React and Vue share a refreshed shell, navigation, forms, grids and
+  notification inbox. The default Flint palette uses crimson and graphite.
+  [Project appearance](docs/workspace.md) adds gradient presets and optional
+  motion. Use named fields for `appearance.Design` literals to accommodate
+  the new optional `GradientSpeed` field. Existing settings need no migration.
+- The independent starter [dashboard](docs/navigation-dashboard.md) links
+  metrics to authorized lists and shows order status totals and recent
+  orders to administrators with the appropriate access. Use named fields
+  in `flint.WidgetItem` literals to accommodate optional `Details` translations.
+
 - Gallery, RichText and ordinary resumable fields now use the same
   [settings selection](docs/upload-boundary.md) for registration and
   admission. Record and attachment authorization still run on each request.

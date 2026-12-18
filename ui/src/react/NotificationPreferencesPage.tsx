@@ -25,7 +25,7 @@ export function NotificationPreferencesPage({ notificationPreferences: screen, .
 
   return <SettingsFrame {...shell} title={'Notifications'} activeSettingsUrl={screen.action}
     back={screen.back} backLabel={screen.backLabel || 'Back to settings'}>
-    <div className="flint-settings-stack">
+    <div className="flint-settings-stack flint-channel-settings">
       <p className="flint-field-hint">{t('Choose a channel for each notification. Only verified contacts are available.')}</p>
       {error ? <p className="flint-panel flint-section" role="alert">{t(error)}</p> :
         message && <p className="flint-panel flint-section" role="status">{t(message)}</p>}

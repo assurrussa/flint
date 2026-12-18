@@ -101,8 +101,14 @@ if (process.env.FLINT_TEST_CUSTOM_PAGES === '1') {
     await expect(page.locator('.flint-notification')).toContainText('Review approved.');
     await expect(reviewLink(page)).toHaveAttribute('aria-description', '1');
     await expect(bell(page).locator('strong')).toHaveText('1');
+    await expect(bell(page)).toHaveAttribute('aria-description', 'Unread notifications · 1');
+    await page.emulateMedia({ forcedColors: 'active' });
+    await expect(bell(page).locator('strong')).toHaveCSS('border-top-style', 'solid');
+    await expect(bell(page).locator('strong')).toBeVisible();
+    await page.emulateMedia({ forcedColors: 'none' });
     expect(await approvalStatus(page, 1)).toBe(409);
     await bell(page).click();
+    await expect(page.locator('.flint-inbox-heading strong')).toHaveText('Notifications Unread 1');
     const notice = 'Published · A quiet workspace';
     await page.getByRole('link', { name: notice }).click();
     await expect(page).toHaveURL(reviews + '/1');

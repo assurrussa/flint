@@ -193,6 +193,7 @@ func TestDesignNormalizesAndPreservesOmittedSettings(t *testing.T) {
 	input := store.current
 	input.Design = &appearance.Design{
 		Font: "humanist", Radius: "round", Density: "compact", TextSize: "large",
+		GradientSpeed: "slow",
 		Light: &appearance.Surfaces{Sidebar: &appearance.Background{
 			Fill: "gradient", Start: "#aabbcc", End: "#bbccdd", Intensity: new(0),
 		}},
@@ -204,14 +205,15 @@ func TestDesignNormalizesAndPreservesOmittedSettings(t *testing.T) {
 	}
 	design := saved.Project.Design
 	if design == nil || design.Light.Sidebar.Start != "#AABBCC" || *design.Light.Sidebar.Intensity != 0 ||
-		design.Dark.Header.Start != "#123456" {
+		design.Dark.Header.Start != "#123456" || design.GradientSpeed != "slow" {
 		t.Fatalf("unexpected design: %+v", design)
 	}
 	oldClient := saved.Project
 	oldClient.Design = nil
 	oldClient.Palette = "violet"
 	updated, err := service.Save(t.Context(), oldClient)
-	if err != nil || updated.Project.Design == nil || updated.Project.Design.Font != "humanist" {
+	if err != nil || updated.Project.Design == nil || updated.Project.Design.Font != "humanist" ||
+		updated.Project.Design.GradientSpeed != "slow" {
 		t.Fatalf("lost design: %+v %v", updated, err)
 	}
 	empty := updated.Project
@@ -227,13 +229,13 @@ func TestRejectInvalidDesign(t *testing.T) {
 
 	input := project.Default()
 	input.Design = &appearance.Design{
-		Font: "external", Density: "zero",
+		Font: "external", Density: "zero", GradientSpeed: "10ms",
 		Dark: &appearance.Surfaces{Header: &appearance.Background{Fill: "gradient", Start: "#111111", Intensity: new(101)}},
 	}
 	store := &projectStore{current: project.Default()}
 	_, err := project.NewService(store, allowSave).Save(t.Context(), input)
 	var invalid *appearance.ValidationError
-	if !errors.As(err, &invalid) || len(invalid.Fields) != 4 {
+	if !errors.As(err, &invalid) || len(invalid.Fields) != 5 || invalid.Fields["design.gradientSpeed"] == "" {
 		t.Fatalf("invalid design: %v", err)
 	}
 }

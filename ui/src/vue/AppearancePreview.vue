@@ -2,6 +2,7 @@
 import { computed, ref, useId } from 'vue'
 
 import { appearanceStyle, modes, type PreviewMode, type ProjectAppearance } from '../shared/appearance.ts'
+import Icon from './Icon.vue'
 import { useLocale } from './locale.ts'
 
 const { t } = useLocale()
@@ -17,7 +18,10 @@ const style = computed(() => appearanceStyle(props.project))
 <template>
   <section class="flint-previews" :data-device="phone ? 'phone' : 'desktop'" :aria-labelledby="heading">
     <div class="flint-previews-heading">
-      <h3 :id="heading">{{ t('Preview') }}</h3>
+      <div>
+        <h3 :id="heading">{{ t('Preview') }}</h3>
+        <p class="flint-field-hint">{{ t('Compare the light and dark modes before applying changes.') }}</p>
+      </div>
       <div class="flint-preview-devices" role="group" :aria-label="t('Preview device')">
         <button type="button" :aria-pressed="!phone" @click="phone = false">{{ t('Desktop') }}</button>
         <button type="button" :aria-pressed="phone" @click="phone = true">{{ t('Phone') }}</button>
@@ -31,7 +35,7 @@ const style = computed(() => appearanceStyle(props.project))
     <div class="flint-preview-pair" :data-preview-mode="mode">
       <section v-for="key in previewModes" :key="key" class="flint-preview" data-flint-preview="" :data-palette="project.palette"
                :data-theme-mode="key" :style="style" :aria-label="t(modes[key])">
-        <h4>{{ t(modes[key]) }}</h4>
+        <h4>{{ t(modes[key]) }}<Icon :name="key === 'light' ? 'sun' : 'moon'" /></h4>
         <div class="flint-preview-content"><div class="flint-preview-nav" aria-hidden="true"><i /><i /><i /></div>
           <div class="flint-preview-field">
             <strong>{{ t('Name') }}</strong>

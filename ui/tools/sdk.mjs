@@ -8,7 +8,7 @@ function fingerprint(files) {
   const digest = createHash('sha256')
   for (const name of [...files.keys()].sort()) {
     const data = files.get(name)
-    const normalized = /\.(?:tsx?|mts|vue|m?js|css|json)$/.test(name)
+    const normalized = /\.(?:tsx?|mts|vue|m?js|css|json|txt)$/.test(name)
       ? data.toString('utf8').replaceAll('\r\n', '\n')
       : data
     digest.update(name).update('\0').update(createHash('sha256').update(normalized).digest())

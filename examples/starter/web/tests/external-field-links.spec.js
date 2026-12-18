@@ -14,9 +14,21 @@ test('renders external HTTPS only for opt-in fields in list and detail', async (
       const row = data.props.rows[0];
       row.values.name = 'Fixture website';
       row.fieldLinks = { name: website };
-      await route.fulfill({ response, json: data });
+      // Keep the Inertia headers, but let Playwright measure the changed JSON.
+      const headers = response.headers();
+      delete headers['content-length'];
+      delete headers['content-encoding'];
+      await route.fulfill({ status: response.status(), headers, json: data });
     }, { times: 1 });
-    await page.getByRole('navigation', { name: 'Administration' }).getByRole('link', { name: 'Categories', exact: true }).click();
+    const categories = page.getByRole('navigation', { name: 'Administration' }).getByRole('link', { name: 'Categories', exact: true });
+    // Wait for the intercepted visit before checking rows on the destination.
+    const [response] = await Promise.all([
+      page.waitForResponse(res => new URL(res.url()).pathname === '/admin/categories' && res.request().headers()['x-inertia'] === 'true'),
+      categories.click(),
+    ]);
+    expect(response.status()).toBe(200);
+    expect(Number(response.headers()['content-length'])).toBe((await response.body()).byteLength);
+    await page.waitForURL('**/admin/categories');
 
     const row = page.getByRole('row').filter({ hasText: 'Fixture website' });
     await expect(row).toHaveCount(1);

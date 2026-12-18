@@ -14,19 +14,32 @@ export interface RecordResult extends NavigationLink {
   groups?: Localized
 }
 
-const listeners = new Set<() => void>()
+const listeners = new Set<(id: string) => void>()
 const updates = new WeakMap<object, Promise<void>>()
 
-export function watchFavorites(listener: () => void) {
-  listeners.add(listener)
-  return () => { listeners.delete(listener) }
+export function watchFavorites(nav: HTMLElement, refresh: (restore?: () => void) => void) {
+  function changed(id: string) {
+    const selector = 'button[data-flint-pin="' + CSS.escape(id) + '"]'
+    // Check focus when the write completes, before either menu moves the row.
+    const pin = nav.querySelector(selector)
+    if (!pin || pin !== document.activeElement) return refresh()
+    refresh(() => {
+      if (!nav.isConnected || document.activeElement !== document.body) return
+      const next = nav.querySelector<HTMLButtonElement>(selector)
+      const folded = next?.closest('[inert]')
+      if (folded) folded.parentElement?.querySelector<HTMLButtonElement>('.flint-nav-group-label')?.focus()
+      else next?.focus()
+    })
+  }
+  listeners.add(changed)
+  return () => { listeners.delete(changed) }
 }
 
 export function favorites(props: ShellProps) {
   return readWorkspace<NavigationSettings>(props, 'navigation')?.favoriteIDs ?? []
 }
 
-function update(props: ShellProps, apply: (current: NavigationSettings) => NavigationSettings, manual: boolean) {
+function update(props: ShellProps, apply: (current: NavigationSettings) => NavigationSettings, favoriteID?: string) {
   const scope = props.workspace
   if (!scope?.url) return
   const previous = updates.get(scope) ?? Promise.resolve()
@@ -35,9 +48,9 @@ function update(props: ShellProps, apply: (current: NavigationSettings) => Navig
     const changed = apply(settings)
     if (changed === settings) return
     await saveWorkspace(props, 'navigation', changed)
-    if (manual) listeners.forEach(listener => listener())
+    if (favoriteID) listeners.forEach(listener => listener(favoriteID))
   }).catch((error: Error) => {
-    if (manual) notify({ type: 'error', message: error.message })
+    if (favoriteID) notify({ type: 'error', message: error.message })
   })
   updates.set(scope, next)
   return next
@@ -47,7 +60,7 @@ export function toggleFavorite(props: ShellProps, id: string) {
   return update(props, current => {
     const ids = current.favoriteIDs ?? []
     return { ...current, favoriteIDs: ids.includes(id) ? ids.filter(key => key !== id) : [...ids, id] }
-  }, true)
+  }, id)
 }
 
 export function rememberRecord(props: ShellProps, resource: string, id: string) {
@@ -57,7 +70,7 @@ export function rememberRecord(props: ShellProps, resource: string, id: string) 
     if (recent[0]?.resource === resource && recent[0].id === id) return current
     const rest = recent.filter(item => item.resource !== resource || item.id !== id)
     return { ...current, recent: [{ resource, id }, ...rest].slice(0, 15) }
-  }, false)
+  })
 }
 
 export function recordResults(props: ShellProps, input: string, receive: (records: RecordResult[], error?: boolean) => void) {

@@ -100,6 +100,52 @@ test('pins permitted menu links and opens authorized search results and recent r
 
 const dashboard = process.env.FLINT_BASE_PATH || '/admin';
 
+test('keyboard focus follows a moved pin, including a folded Favorites group', async ({ page }) => {
+  await signIn(page);
+  await page.goto(dashboard);
+  const nav = page.getByRole('navigation', { name: 'Administration' });
+  const button = name => nav.getByRole('button', { name, exact: true });
+  const favorites = nav.getByRole('button', { name: /^favorites$/i });
+  const home = nav.getByRole('link', { name: 'Home', exact: true });
+  await button('Pin Demo products').press('Enter');
+  await expect(button('Unpin Demo products')).toBeFocused();
+  await favorites.press('Space');
+  await expect(favorites).toHaveAttribute('aria-expanded', 'false');
+  await page.keyboard.press('Tab');
+  await expect(home).toBeFocused();
+
+  await button('Pin Demo sellers').focus();
+  await page.keyboard.down('Enter');
+  try {
+    await expect(favorites).toBeFocused();
+    await page.keyboard.down('Enter');
+  } finally {
+    await page.keyboard.up('Enter');
+  }
+  await expect(favorites).toHaveAttribute('aria-expanded', 'false');
+  await page.keyboard.press('Enter');
+  await expect(button('Unpin Demo sellers')).toBeVisible();
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole('button', { name: 'Open navigation' }).press('Enter');
+  await button('Unpin Demo sellers').press('Space');
+  await expect(button('Pin Demo sellers')).toBeFocused();
+  // The user can leave the button before the change is committed.
+  const release = Promise.withResolvers();
+  await page.route('**/settings/workspace', async route => {
+    await release.promise;
+    await route.continue();
+  }, { times: 1 });
+  try {
+    await button('Unpin Demo products').press('Enter');
+    await home.focus();
+  } finally {
+    release.resolve();
+  }
+  await expect(favorites).toHaveCount(0);
+  await expect(home).toBeFocused();
+});
+
 async function openDashboard(page, value) {
   await signIn(page);
   await page.goto(dashboard);

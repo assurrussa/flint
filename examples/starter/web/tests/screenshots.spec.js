@@ -125,4 +125,17 @@ test('English dashboard, collection, product and profile documentation', async (
   await page.reload();
   await expect(field(page, 'Job title')).toHaveValue('Sales Director');
   await capture(page, 'profile-editor-' + project.name);
+
+  await page.setViewportSize({ width: 1440, height: 960 });
+  await page.goto('/panel/settings/appearance');
+  const preset = button(page, 'Editorial Dual');
+  await expect(preset).toBeVisible();
+  if (mobile) {
+    await capture(page, 'appearance-vue');
+  } else {
+    await preset.click();
+    await expect(preset).toHaveAttribute('aria-pressed', 'true');
+    await page.locator('.flint-gradients').evaluate(el => el.scrollIntoView({ block: 'center' }));
+    await capture(page, 'gradient-react');
+  }
 });

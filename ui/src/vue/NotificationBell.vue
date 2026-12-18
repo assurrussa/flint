@@ -30,11 +30,11 @@ watch(details, (element, _, cleanup) => {
   <details ref="details" class="flint-inbox" @toggle="controller.toggle(!!details?.open)">
     <summary class="flint-icon-button" role="button" :aria-label="t('Notifications')" :aria-description="hint" :title="hint">
       <Icon name="bell" />
-      <strong v-if="state.unread">{{ state.unread }}</strong>
+      <strong v-if="state.unread" aria-hidden="true"><span class="flint-sr-only">{{ state.unread }}</span></strong>
     </summary>
     <div class="flint-inbox-popover">
       <div class="flint-inbox-heading">
-        <strong>{{ t('Notifications') }}</strong>
+        <strong>{{ t('Notifications') }}<span v-if="state.unread" :title="hint"><span class="flint-sr-only">{{ ' ' + t('Unread') + ' ' }}</span>{{ state.unread }}</span></strong>
         <Link :href="center.url" @click="closeDisclosure(details)">{{ t('All notifications') }}</Link>
       </div>
       <NotificationList :controller="controller" view="preview" />

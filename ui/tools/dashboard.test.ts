@@ -3,10 +3,17 @@ import test from 'node:test'
 
 import {
   arrange, chartLine, dashboardKey, dashboardLayout, dashboardSnapshot, defaultLayout, mergeDashboardLayout, moveWidget, receiveDashboard, resizeWidget,
-  saveDashboardLayout, selectedWidth, showWidget, widgetEmptyText, widgetPosition, type Widget,
+  saveDashboardLayout, selectedWidth, showWidget, widgetDetail, widgetEmptyText, widgetPosition, type Widget,
 } from '../src/shared/dashboard.ts'
 import { groupedNavigation } from '../src/shared/navigation.ts'
 import { searchOptions } from '../src/shared/recordNavigation.ts'
+
+test('widget details follow the active language and preserve a numeric zero', () => {
+  const row = { label: '#1', detail: '3600.00 RUB', details: { ru: '3 600,00 ₽' }, value: 0 }
+  assert.equal(widgetDetail('list', row, 'ru'), '3 600,00 ₽')
+  assert.equal(widgetDetail('list', row, 'en'), '3600.00 RUB')
+  assert.equal(widgetDetail('distribution', { label: 'Draft', value: 0 }, 'ru'), 0)
+})
 
 test('custom widgets participate in dashboard layout, width overrides and empty state text', () => {
   const custom: Widget = {

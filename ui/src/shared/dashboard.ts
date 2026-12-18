@@ -1,5 +1,6 @@
 import type { Localized, ShellProps } from './contracts.ts'
 import { localized, translate, type Language } from './locale.ts'
+import { navigationIcon } from './navigation.ts'
 import { readWorkspace, saveWorkspace, workspaceRevision } from './workspace.ts'
 
 export interface Widget {
@@ -10,10 +11,21 @@ export interface Widget {
   component?: string
   span: number
   value?: string
-  items?: Array<{ label: string, labels?: Localized, url?: string, value: number, detail?: string }>
+  metricUrl?: string
+  items?: Array<{ label: string, labels?: Localized, url?: string, value: number, detail?: string, details?: Localized }>
   data?: unknown
   emptyState?: { text: string, translations?: Localized }
   failed?: boolean
+}
+
+export function metricIcon(shell: ShellProps, url: string) {
+  const id = shell.navigation?.find(item => item.url === url)?.id
+  return navigationIcon(url, id ? shell.navigationBadges?.[id]?.icon : undefined)
+}
+
+export function widgetDetail(kind: Widget['kind'], item: NonNullable<Widget['items']>[number], language: Language) {
+  return localized(language, item.detail ?? '', item.details) ||
+    (['chart', 'distribution', 'monitor'].includes(kind) ? item.value : '')
 }
 
 export interface CustomWidgetProps<T = unknown> extends ShellProps {

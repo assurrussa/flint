@@ -1,0 +1,254 @@
+@layer flint.components {
+/* The editable project form owns its cards. Keep the regular section frame
+   for read-only appearance, host-defined settings and personal controls. */
+.flint-settings-content > .flint-panel:has(.flint-appearance-grid) {
+  background: transparent;
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+}
+.flint-appearance-grid .flint-project-form, .flint-project-form .flint-project-fields {
+  grid-template-columns: minmax(0, 1fr);
+  gap: clamp(12px, 2vw, 24px);
+}
+.flint-appearance-grid .flint-project-form > .flint-previews { grid-column: 1 / -1; }
+.flint-appearance-grid .flint-project-form :is(fieldset, .flint-previews),
+.flint-settings-content .flint-section:has(.flint-appearance-grid) > .flint-brand-editor {
+  background: var(--flint-surface);
+  border: 1px solid var(--flint-border);
+  border-radius: var(--flint-panel-radius);
+  box-shadow: var(--flint-panel-shadow);
+  color: var(--flint-ink);
+  padding: clamp(12px, 2vw, 20px);
+}
+.flint-appearance-grid .flint-project-form fieldset {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--flint-space-3);
+}
+.flint-project-form fieldset > legend {
+  float: inline-start;
+  margin: 0;
+  inline-size: 100%;
+}
+.flint-project-form fieldset > legend, .flint-gradient-heading h3, .flint-previews .flint-previews-heading h3 {
+  font: 650 1.2rem/1.4 var(--flint-heading-font);
+  letter-spacing: -.01em;
+}
+.flint-project-form .flint-palette-field > legend {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--flint-space-2);
+}
+.flint-palette-field legend span, .flint-gradient-icon {
+  background: color-mix(in srgb, var(--flint-accent-text) 12%, var(--flint-surface));
+  color: color-mix(in srgb, var(--flint-accent-text) 64%, var(--flint-ink));
+}
+.flint-palette-field legend span {
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: .875rem;
+  font-weight: 650;
+}
+.flint-project-form .flint-palette-field > .flint-field-hint { margin-block-start: -.5rem; }
+.flint-palette-field .flint-palette-choices { gap: var(--flint-space-3); }
+.flint-palette-field .flint-palette-card {
+  border-radius: var(--flint-project-radius, 12px);
+  padding: 12px 4px;
+  gap: var(--flint-space-2);
+}
+.flint-palette-field .flint-palette-name { font-size: .875rem; font-weight: 550; }
+.flint-palette-field .flint-palette-swatch span { width: 16px; height: 16px; }
+.flint-palette-field .flint-palette-swatch [data-theme-mode="dark"] { order: 0; }
+.flint-palette-field .flint-palette-check {
+  display: grid;
+  place-content: center;
+  inset: 4px 4px auto auto;
+  border-radius: 50%;
+  border: 1px solid currentColor;
+}
+.flint-palette-field .flint-palette-check svg { inline-size: .8rem; block-size: .8rem; }
+.flint-project-form .flint-color-inputs input:not([type="color"]) { font-family: var(--flint-mono-font); }
+.flint-project-form .flint-color-reset:enabled { color: var(--flint-link); }
+.flint-appearance-grid .flint-project-form > .flint-actions {
+  padding: .75rem var(--flint-panel-padding) max(.75rem, env(safe-area-inset-bottom));
+  border: 1px solid var(--flint-border);
+  border-radius: var(--flint-panel-radius);
+  background: var(--flint-surface);
+}
+.flint-appearance-grid .flint-project-form > .flint-status { color: var(--flint-page-ink); }
+.flint-appearance-grid .flint-project-form > .flint-field-error {
+  padding: .75rem;
+  border-radius: var(--flint-control-radius);
+  background: var(--flint-danger-surface);
+}
+
+.flint-gradients {
+  display: grid;
+  min-inline-size: 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--flint-space-4);
+}
+.flint-gradients button {
+  background: none;
+  color: inherit;
+  border: none;
+  cursor: pointer;
+  padding: 0;
+}
+.flint-gradients button:disabled { cursor: default; opacity: .65; }
+.flint-gradient-heading, .flint-gradient-switch, .flint-gradient-sample {
+  display: flex;
+  align-items: center;
+  gap: var(--flint-space-3);
+}
+.flint-gradient-heading {
+  flex-wrap: wrap;
+  padding-block: var(--flint-space-3);
+  border-block: 1px solid var(--flint-border);
+}
+.flint-gradient-heading h3 { margin: 0; flex: 1 1 13rem; }
+.flint-gradient-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--flint-project-radius, 12px);
+}
+.flint-gradient-icon svg { width: 20px; height: 20px; }
+.flint-gradient-heading .flint-gradient-switch {
+  font-size: .9rem;
+  font-weight: 550;
+  min-block-size: var(--flint-control-height);
+  color: var(--flint-muted);
+}
+.flint-gradient-switch span {
+  display: flex;
+  align-items: center;
+  flex: none;
+  padding: 2px;
+  width: 44px;
+  height: 24px;
+  background: var(--flint-muted);
+  border-radius: 99px;
+}
+.flint-gradient-switch span::before {
+  content: '';
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--flint-surface);
+}
+.flint-gradient-heading .flint-gradient-switch[aria-checked="true"] { color: var(--flint-accent-text); }
+.flint-gradient-switch[aria-checked="true"] span { background: var(--flint-accent-text); }
+.flint-gradient-switch[aria-checked="true"] span::before { translate: 20px; }
+.flint-gradient-switch[aria-checked="true"]:dir(rtl) span::before { translate: -20px; }
+.flint-gradient-presets {
+  display: grid;
+  gap: var(--flint-space-3);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.flint-gradient-presets p { grid-column: 1 / -1; margin: 0; font-size: .9rem; font-weight: 550; }
+.flint-gradient-presets button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--flint-space-2);
+  border: 1px solid var(--flint-border);
+  border-radius: var(--flint-project-radius, 12px);
+  text-align: start;
+  font-size: .9rem;
+  font-weight: 550;
+  padding: var(--flint-space-3);
+}
+.flint-gradient-presets button:enabled:hover { border-color: var(--flint-accent-text); }
+.flint-gradient-presets button[aria-pressed="true"] {
+  background: var(--flint-surface-muted);
+  border-color: var(--flint-accent-text);
+  box-shadow: inset 0 0 0 1px var(--flint-accent-text);
+}
+.flint-gradient-presets span { grid-column: 1 / -1; block-size: 12px; border-radius: 99px; }
+.flint-gradient-presets svg { width: 16px; height: 16px; color: var(--flint-accent-text); }
+.flint-gradient-examples {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: var(--flint-space-4);
+}
+.flint-gradient-examples > div { min-width: 0; flex: 1 1 19rem; }
+.flint-gradient-examples p { margin: 0 0 .5rem; font-size: .9rem; font-weight: 550; }
+.flint-gradient-sample {
+  flex-wrap: wrap;
+  padding: var(--flint-space-3);
+  border-radius: var(--flint-project-radius, 12px);
+  background: var(--flint-surface-muted);
+  border: 1px solid var(--flint-border);
+  font-family: var(--flint-body-font);
+  --flint-control-radius: var(--flint-project-radius, 8px);
+}
+.flint-gradient-sample .flint-button { cursor: default; }
+.flint-gradient-speed, .flint-previews :is(.flint-preview-devices, .flint-preview-modes) {
+  background: var(--flint-surface-muted);
+  border: 1px solid var(--flint-border);
+  border-radius: var(--flint-control-radius);
+  padding: 3px;
+  gap: 2px;
+  max-inline-size: 100%;
+  flex-wrap: wrap;
+}
+.flint-gradient-speed { display: inline-flex; }
+.flint-gradient-speed button, .flint-previews :is(.flint-preview-devices, .flint-preview-modes) button {
+  flex: auto;
+  min-block-size: var(--flint-control-height);
+  border: 0;
+  background: transparent;
+  border-radius: max(2px, calc(var(--flint-control-radius) - 2px));
+  color: var(--flint-muted);
+  padding: 4px 10px;
+  font-size: .9rem;
+  font-weight: 550;
+}
+.flint-gradient-speed button:enabled:hover, .flint-previews button:hover { color: var(--flint-ink); }
+.flint-gradient-speed button[aria-pressed="true"], .flint-previews button[aria-pressed="true"] {
+  background: var(--flint-surface);
+  color: var(--flint-ink);
+  box-shadow: 0 1px 3px rgb(24 24 27 / 12%);
+}
+.flint-previews .flint-previews-heading { gap: var(--flint-space-3); margin-bottom: var(--flint-space-4); }
+.flint-previews .flint-previews-heading h3 { margin-bottom: .25rem; }
+.flint-previews .flint-preview-pair { gap: var(--flint-space-4); }
+.flint-previews .flint-preview { border-radius: var(--flint-project-radius, 16px); }
+.flint-previews .flint-preview h4 { display: flex; align-items: center; gap: .5rem; padding: 12px; }
+.flint-previews .flint-preview h4 svg { margin-inline-start: auto; width: 16px; height: 16px; }
+.flint-preview .flint-preview-nav i:nth-child(2) { background: var(--flint-sidebar-highlight); opacity: 1; }
+.flint-preview .flint-preview-field { border: 1px solid var(--flint-border); padding: var(--flint-space-3); }
+.flint-preview .flint-preview-actions { gap: var(--flint-space-3); }
+
+@container flint-editor (width < 48rem) {
+  .flint-gradient-presets { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container flint-editor (width < 25rem) {
+  .flint-gradient-presets { grid-template-columns: minmax(0, 1fr); }
+  .flint-project-form .flint-fill-options { flex-direction: column; }
+  .flint-gradient-heading .flint-gradient-switch { width: 100%; justify-content: space-between; }
+  .flint-project-form .flint-gradient-heading h3 { flex-basis: 9rem; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .flint-gradient-switch span::before { transition: translate 120ms; }
+  .flint-gradient-switch span, .flint-gradient-presets button, .flint-palette-card {
+    transition: background-color 120ms, border-color 120ms, box-shadow 120ms;
+  }
+  .flint-gradient-presets[data-animated="true"] [aria-pressed="true"] span {
+    animation: flint-gradient-shift ease-in-out infinite alternate;
+    background-size: 145% 100%;
+  }
+}
+@media (forced-colors: active) {
+  .flint-gradient-switch span { outline: 1px solid ButtonText; }
+  .flint-gradient-switch span::before { background: ButtonText; }
+  .flint-gradients [aria-pressed="true"], .flint-palette-radio:checked + span { outline: 2px solid Highlight; }
+}
+}

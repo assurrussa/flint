@@ -94,6 +94,8 @@ function Editor(props: FormProps & { nested?: NestedEditor }) {
   const form = useRef<HTMLFormElement>(null)
   const focusedValidation = useRef(0)
   const [background] = useState(() => formBackground(resource))
+  const page = !background && !nested
+  const saveInHeading = page && mode === 'edit'
   const [expanded, setExpanded] = useState(false)
   const expandLabel = t(expanded ? 'Restore editor width' : 'Expand editor')
   const dialog = useRef<HTMLDialogElement>(null)
@@ -132,9 +134,17 @@ function Editor(props: FormProps & { nested?: NestedEditor }) {
   const formAfterSlots = !nested ? props.slots?.['resource.form.after'] : undefined
   const formAsideSlots = !nested ? props.slots?.['resource.form.aside'] : undefined
   const formSlotProps = { ...props, resource, record: props.record, mode }
+  const actionAside = saveInHeading && !!props.deleteUrl && !!photo && !src && !relation &&
+    !formAsideSlots?.length && !props.hasRelations && !state.conflict
+  const save = props.submitUrl && <button className="flint-button" type="submit" data-flint-save=""
+    form={saveInHeading ? 'flint-page-editor' : undefined}
+    disabled={wholeFormBlocked(state) || !!state.conflict || !editorHasChanges(mode, state) || !editorUploadsReady(state)}>
+    <Icon name="check" />{t('Save')}
+  </button>
 
   const formElement = (
-      <form ref={form} className="flint-panel flint-form" onSubmit={event => {
+      <form ref={form} id={page ? 'flint-page-editor' : undefined} data-editor-page={page ? mode : undefined} data-action-aside={actionAside || undefined}
+            className="flint-panel flint-form" onSubmit={event => {
         event.preventDefault()
         event.stopPropagation()
         if (props.submitUrl) void editor.submit('save', false, (event.nativeEvent as SubmitEvent).submitter?.hasAttribute('data-continue'))
@@ -217,8 +227,7 @@ function Editor(props: FormProps & { nested?: NestedEditor }) {
           </button>}
           {nested ? <button type="button" className="flint-button flint-button-secondary" onClick={() => editor.dismiss()}>{t('Cancel')}</button>
             : <a href={props.backUrl ?? resource.url} onClick={editor.leave}>{t('Cancel')}</a>}
-          {props.submitUrl && <button className="flint-button" type="submit" data-flint-save=""
-            disabled={wholeFormBlocked(state) || !!state.conflict || !editorHasChanges(mode, state) || !editorUploadsReady(state)}>{t('Save')}</button>}
+          {!saveInHeading && save}
           {props.hasRelations && !nested && props.submitUrl && <button className="flint-button flint-button-secondary"
             type="submit" data-continue="" disabled={wholeFormBlocked(state) || !editorUploadsReady(state)}>{t('Save and continue editing')}</button>}
         </footer>
@@ -226,17 +235,18 @@ function Editor(props: FormProps & { nested?: NestedEditor }) {
   )
 
   const content = (
-    <div className="flint-edit" data-page-size={!background && !nested ? layout?.size : undefined}
+    <div className="flint-edit" data-page-size={page ? layout?.size : undefined}
       data-wide={!!resource.presentation?.previewField || !!state.draft?.groups.length || !!formAsideSlots?.length || undefined}>
-      {!background && !nested && !hasFormReturnLink(props) && <a className="flint-link-back" href={props.backUrl ?? resource.url} onClick={editor.leave}>
-        {localized(language, resource.title, resource.titles)}
-      </a>}
       <header className="flint-heading">
+        {page && !hasFormReturnLink(props) && <a className="flint-button flint-button-secondary flint-editor-back"
+          href={props.backUrl ?? resource.url} onClick={editor.leave} title={localized(language, resource.title, resource.titles)}
+          aria-label={localized(language, resource.title, resource.titles)}><Icon name="back" /></a>}
         <h1 id={prefix + "flint-editor-title"}>{heading || title}{heading && <small> #{props.record?.id}</small>}</h1>
-        {!!props.formLinks?.length && <div className="flint-actions">
-          {props.formLinks.map(link => <a key={link.url} className="flint-button flint-button-secondary" href={link.url}
+        {(!!props.formLinks?.length || (saveInHeading && props.submitUrl)) && <div className="flint-actions">
+          {props.formLinks?.map(link => <a key={link.url} className="flint-button flint-button-secondary" href={link.url}
             target={link.newTab ? '_blank' : undefined} rel={link.newTab ? 'noopener' : undefined}
             onClick={link.newTab ? undefined : event => void editor.leave(event, link.url)}>{localized(language, link.title, link.titles)}</a>)}
+          {saveInHeading && save}
         </div>}
         {background?.surface === 'drawer' && layout?.size !== 'full' &&
           <button type="button" className="flint-icon-button flint-editor-expand" aria-label={expandLabel} title={expandLabel}

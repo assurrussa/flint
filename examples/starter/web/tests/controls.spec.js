@@ -4,7 +4,7 @@ import { signIn } from './support.js';
 for (const touch of [false, true]) {
   test.describe(touch ? 'touch controls' : 'desktop controls', () => {
     test.use(touch
-      ? { viewport: { width: 390, height: 844 }, hasTouch: true, colorScheme: 'dark', reducedMotion: 'reduce' }
+      ? { viewport: { width: 390, height: 844 }, hasTouch: true, colorScheme: 'dark' }
       : { viewport: { width: 1280, height: 800 }, colorScheme: 'light' });
 
     test('brand form keeps the native picker, visible keyboard focus and a clean primary edge', async ({ page }) => {
@@ -17,7 +17,13 @@ for (const touch of [false, true]) {
       await expect(save).toHaveCSS('background-repeat', /^no-repeat(, no-repeat)*$/);
       await expect(save).toHaveCSS('background-origin', /^border-box(, border-box)*$/);
       await expect(save).toHaveCSS('background-image', /linear-gradient/);
-      if (touch) await expect(save).toHaveCSS('transition-duration', '0s');
+      if (touch) {
+        await page.emulateMedia({ reducedMotion: 'no-preference' });
+        await expect(save).toHaveCSS('transition-duration', '0s');
+      }
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await expect(save).toHaveCSS('transition-duration', '0s');
+      await expect(save).toHaveCSS('animation-name', 'none');
       for (const picker of [light, dark]) {
         await expect(picker).toHaveAttribute('type', 'file');
         await expect(picker).toHaveAccessibleDescription(/PNG or WebP/);
