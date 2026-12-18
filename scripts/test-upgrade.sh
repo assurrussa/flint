@@ -8,6 +8,8 @@ trap 'rm -rf "$work"' EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 cd "$root"
+export GOCACHE="$work/build"
+python3 -B scripts/test_upgrade_client.py
 
 checkout() {
     commit="$(git rev-parse --verify --end-of-options "$1^{commit}")"
@@ -24,6 +26,20 @@ if [ -n "${FLINT_TEST_UPGRADE_TO:-}" ]; then
     current="$work/current"
 else
     printf 'current: working tree at %s\n' "$(git rev-parse HEAD)"
+fi
+
+# Mixed test fixtures are deliberately separate from a real release pair.
+if [ -n "${FLINT_TEST_UPGRADE_FIXTURE_KEEP_SDK:-}" ]; then
+    : "${FLINT_TEST_UPGRADE_TO:?A mixed SDK fixture needs a pinned target}"
+    keep="$FLINT_TEST_UPGRADE_FIXTURE_KEEP_SDK"
+    case "$keep" in react) change=vue ;; vue) change=react ;; *) echo "Expected react or vue" >&2; exit 1 ;; esac
+    if cmp -s "$work/previous/ui/sdk/flint-$change.tgz" "$current/ui/sdk/flint-$change.tgz"; then
+        echo "Mixed SDK fixture requires a changed $change archive" >&2
+        exit 1
+    fi
+    printf 'Synthetic fixture: keeping %s SDK from previous, changing %s only\n' "$keep" "$change"
+    cp "$work/previous/ui/sdk/flint-$keep.tgz" "$current/ui/sdk/"
+    cp "$work/previous/ui/scaffold/$keep/package-lock.json" "$current/ui/scaffold/$keep/"
 fi
 
 # Keep the toolchain outside the scratch cache. Only our two virtual releases

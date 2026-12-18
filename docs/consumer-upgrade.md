@@ -10,16 +10,18 @@ Choose **trusted local commits**. The test builds and runs their code.
 # Upgrade from the selected commit to the working tree.
 FLINT_TEST_UPGRADE_FROM=a130edd make test-upgrade
 
-# Reproduce a fixed transition.
-FLINT_TEST_UPGRADE_FROM=a130edd FLINT_TEST_UPGRADE_TO=5680d48 make test-upgrade
+# Reproduce a Go-only update and a release changing both SDKs.
+FLINT_TEST_UPGRADE_FROM=fd9e66c FLINT_TEST_UPGRADE_TO=d26490b make test-upgrade
+FLINT_TEST_UPGRADE_FROM=a130edd FLINT_TEST_UPGRADE_TO=bd55f25 make test-upgrade
 ```
 
 The [runner](../scripts/test-upgrade.sh) installs two pinned Flint modules
 through a private file proxy with Go workspaces disabled. The consumer
 uses no local `replace`. The starting revision must include the independent
 Starter, its administrator fixture, the Catalog field and guide, and both
-SDK archives. Each target SDK must differ from its starting archive.
-The target must include the operation execution migration from `5680d48`.
+SDK archives. Both archives can stay the same, either one can change,
+or both can change. The target must include the operation execution
+migration from `5680d48`.
 Use `a130edd` as the starting revision to exercise that schema change.
 When the original installation already has this migration, the runner
 reports it as already present and checks preservation across the upgrade.
@@ -33,15 +35,26 @@ assigns a role, changes a personal grid preference and creates a product
 with revisions and a photo through the panel. It also queues a CSV export
 with the worker stopped so the upgrade has a pending operation to migrate.
 
-After the old processes stop, the runner changes the Go dependency,
-replaces each SDK using `flint-ui`, verifies the lockfile digest and runs
-type checking and a clean client build. It compares the application sources
-including Go policies, entry points, fields, pages and Vite configuration.
-It runs migrations twice, compares migration status, and checks
-`flint:doctor --json` against the custom client. A read-only SQLite check
-inspects the operation columns, index and migration state before the
-upgrade and after each migration pass. It verifies the execution protocol
-and the exact owner, ID, state and encrypted payload of the queued export.
+After the old processes stop, the runner changes the Go dependency and
+runs `flint-ui` for each client. It compares the installed archives with
+their respective Go releases and verifies SHA-512 integrity in each lockfile.
+The archive bytes determine whether a client needs a rebuild, even when
+the npm version stays the same.
+
+- An unchanged SDK keeps the original lockfile and `dist`. The runner
+  compares the hashes of all those files and runs the old client against
+  the new server.
+- A changed SDK gets a refreshed lockfile, `npm ci`, type checking and a
+  clean build. Only that client loses its previous `dist`.
+
+The runner checks the host sources including Go policies, models, entry
+points, fields, pages, slots and Vite configuration. It prints the commit
+pair and each client's result. It runs migrations twice, compares migration
+status, and checks `flint:doctor --json` against the custom client.
+A read-only SQLite check inspects the operation columns, index and
+migration state before the upgrade and after each migration pass. It
+verifies the execution protocol and the exact owner, ID, state and encrypted
+payload of the queued export.
 
 New browser sessions verify the original role grant, personal preference,
 version comparison and downloaded photo bytes. A member can open the
@@ -54,6 +67,24 @@ This opt-in test removes its temporary installation on exit. It covers
 fresh logins on both versions. Test live session continuity, external
 storage, worker restarts and production SQL drivers separately.
 
+### Exercise a one-client change
+
+The following synthetic fixtures combine compatible archives in the
+disposable target checkout. The first updates React only, the second Vue
+only. The runner labels these tests separately from the real release pair.
+
+```sh
+FLINT_TEST_UPGRADE_FROM=a130edd FLINT_TEST_UPGRADE_TO=bd55f25 \
+  FLINT_TEST_UPGRADE_FIXTURE_KEEP_SDK=vue make test-upgrade
+FLINT_TEST_UPGRADE_FROM=a130edd FLINT_TEST_UPGRADE_TO=bd55f25 \
+  FLINT_TEST_UPGRADE_FIXTURE_KEEP_SDK=react make test-upgrade
+```
+
+The runner also runs negative controls in a temporary copy before building
+the consumer. To test the guards against a damaged archive, wrong integrity,
+a modified bundle or changes to host code on their own, run
+`python3 -B scripts/test_upgrade_client.py`.
+
 ## Test an existing Catalog installation
 
 Use this check when changing Flint's public client components, section
@@ -62,8 +93,9 @@ is installed into two test applications with different models, policies and URL
 prefixes. The applications keep their original editors and extension code.
 
 From the Flint repository root, select a **trusted local commit** that contains
-the Catalog examples and a different SDK archive for each client. The last
-revision before the compact panel redesign is a useful baseline.
+the Catalog examples and both SDK archives. The last revision before
+the compact panel redesign is a useful baseline. To check a server-only
+update, choose a revision with matching SDK archives.
 
 ```sh
 FLINT_TEST_CATALOG_UPGRADE_FROM=72b814a make test-extensions
@@ -83,7 +115,7 @@ models and policies against the current Flint release fixture. Both use the
 current Starter test bootstrap and fresh SQLite databases.
 
 For each client the runner calls `flint:prepare-ui` in the existing project.
-The command must replace the SDK and preserve the entry point, Vite
+The command must deliver the selected SDK and preserve the entry point, Vite
 configuration, package manifest and lockfile. The test adds a host-specific
 attribute in the original entry point and checks it in the upgraded browser.
 The runner also damages its temporary SDK and restores it with
@@ -94,11 +126,15 @@ development dependencies in the host's own `package.json`. Check any existing
 `tsconfig.json` against the matching [React](../ui/scaffold/react/tsconfig.json)
 or [Vue](../ui/scaffold/vue/tsconfig.json) configuration.
 
-The runner refreshes the lockfile with `npm install --package-lock-only ./flint-sdk.tgz`, checks
-the archive's SHA-512 integrity, runs `npm ci` and verifies the installed
-Catalog source. It adds [a second package and a host override](catalog-package.md#combine-packages-and-replace-one-editor),
-then runs `npm run typecheck` against both installed packages and the local
-editor outside the repository. It sets the old build aside before rebuilding.
+For a changed SDK the runner sets the old build aside and refreshes the
+lockfile with `npm install --package-lock-only ./flint-sdk.tgz`. For an
+unchanged SDK it checks the original lockfile and bundle, then opens the
+shop with that bundle. Both paths verify the archive's SHA-512 integrity.
+
+As a separate extension test, the runner adds
+[a second package and a host override](catalog-package.md#combine-packages-and-replace-one-editor),
+runs `npm ci`, verifies the installed Catalog source, checks both packages
+and the local editor with `npm run typecheck`, then rebuilds the client.
 
 The [Playwright checks](../examples/starter/web/tests/catalog-package.spec.js)
 run on **the upgraded clients**. They exercise the custom code editor in
