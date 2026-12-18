@@ -6,6 +6,7 @@ client, then install only the panel features you need.
 
 ## Getting started
 
+- [Add Flint to an existing application](host-application.md) starts with host login and one protected page, then adds a dashboard shortcut and application endpoints.
 - [Adopt the compact panel](ux-upgrade.md) covers summary fields, personal preferences, SDK components and the migration checklist.
 - [Interface checks](ux-review.md) explains the layout fixtures and browser scenarios.
 - [Upgrade a host from #177](upgrade-from-177.md) lists framework renames, behavior changes and SDK rebuild steps.

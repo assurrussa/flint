@@ -36,10 +36,10 @@ func demoWorkspace(env *config.Env, independent bool, surfaces demoResourceAvail
 		}
 		widgets = append(widgets, dashboard.Metric("product-count", "Total products").
 			Titles(map[string]string{"ru": "Всего товаров"}).
-			Span(3).ForResource("demo-products").Count())
+			ForResource("demo-products").Count())
 		if independent {
 			widgets = append(widgets, dashboard.Metric("order-count", "Total orders").
-				Titles(orderRU("Всего заказов")).Span(3).ForResource(demoOrdersKey).Count())
+				Titles(orderRU("Всего заказов")).ForResource(demoOrdersKey).Count())
 		}
 	}
 	if !independent {
@@ -50,17 +50,17 @@ func demoWorkspace(env *config.Env, independent bool, surfaces demoResourceAvail
 	orderDashboard := independent && surfaces.editableProducts
 	if orderDashboard {
 		widgets = append(widgets, dashboard.Metric("seller-count", "Total sellers").
-			Titles(orderRU("Всего продавцов")).Span(3).ForResource("demo-sellers").Count())
+			Titles(orderRU("Всего продавцов")).ForResource("demo-sellers").Count())
 		if !surfaces.messages {
 			widgets = append(widgets, dashboard.Metric("store-count", "Total stores").
-				Titles(orderRU("Всего магазинов")).Span(3).ForResource("demo-stores").Count())
+				Titles(orderRU("Всего магазинов")).ForResource("demo-stores").Count())
 		}
 	}
 	if surfaces.messages {
 		keys = append(keys, demoMessageKey)
 		widgets = append(widgets, dashboard.Metric("file-count", "Total files").
 			Titles(map[string]string{"ru": "Всего файлов"}).
-			Span(3).ForResource(demoAttachmentKey).Count())
+			ForResource(demoAttachmentKey).Count())
 	}
 	shortcuts := []flint.WidgetItem{
 		dashboard.Create("demo-products", "Add product", dashboard.Labels(map[string]string{"ru": "Добавить товар"})),
@@ -69,14 +69,14 @@ func demoWorkspace(env *config.Env, independent bool, surfaces demoResourceAvail
 		dashboard.Create(demoMessageKey, "New message", dashboard.Labels(map[string]string{"ru": "Новое сообщение"})),
 	}
 	if orderDashboard {
-		status := dashboard.Distribution("order-status", "Orders by status").Titles(orderRU("Заказы по статусам")).Span(6)
+		status := dashboard.Distribution("order-status", "Orders by status").Titles(orderRU("Заказы по статусам"))
 		widgets = append(widgets, orderWidget(status).Rows(orderDistribution))
 		shortcuts = append(shortcuts, dashboard.Create(demoOrdersKey, "New order", dashboard.Labels(orderRU("Создать заказ"))))
 	}
 	widgets = append(widgets, dashboard.Actions("quick-actions", "Quick actions").
-		Titles(map[string]string{"ru": "Быстрые действия"}).Span(6).Items(shortcuts...))
+		Titles(map[string]string{"ru": "Быстрые действия"}).Items(shortcuts...))
 	if orderDashboard {
-		recent := dashboard.List("recent-orders", "Recent orders").Titles(orderRU("Последние заказы")).Span(12)
+		recent := dashboard.List("recent-orders", "Recent orders").Titles(orderRU("Последние заказы"))
 		widgets = append(widgets, orderWidget(recent).Rows(recentOrders))
 	}
 	return []flint.Module{

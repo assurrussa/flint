@@ -177,7 +177,7 @@ func (h *panelHandler) authorized(state *panelAccessState, next web.Next) (resul
 		denied := func(r *web.Request) *web.Response {
 			return panelweb.PanelRejection(r, http.StatusForbidden, "Access denied.")
 		}
-		if r.ExpectsJSON() {
+		if r.ExpectsJSON() || panelweb.IsAPIRoute(route.Route) {
 			return denied(r)
 		}
 
@@ -198,7 +198,7 @@ func checkRouteFeatureAndAccess(r *web.Request, route registeredRoute) error {
 	if !featuregate.Active(r.Context(), route.Feature) {
 		return resource.ErrNotFound
 	}
-	return routeAccess(r, route)
+	return panelweb.CheckRouteAccess(r, route.Route)
 }
 
 func (ops *panelOperations) withPartition(ctx context.Context, principal Principal) context.Context {
@@ -242,14 +242,6 @@ func (h *panelHandler) bindWebAccess(r *web.Request, route registeredRoute) (*we
 
 func (h *panelHandler) isAccessRoute(route registeredRoute) bool {
 	return accessmodule.IsRoute(h.registry.Modules[accessModuleID], route.Route)
-}
-
-func routeAccess(r *web.Request, route registeredRoute) error {
-	return checkAccess(r, route.Permission, route.Authorize)
-}
-
-func checkAccess(r *web.Request, permission string, authorize func(*web.Request) error) error {
-	return panelweb.CheckAccess(r, permission, authorize)
 }
 
 func applyRouteMiddleware(r *web.Request, list []web.Middleware, final web.Next) *web.Response {

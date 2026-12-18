@@ -35,9 +35,47 @@ func Delete(path string, handler web.Handler) Route {
 	return Route{Method: http.MethodDelete, Path: path, Handler: handler}
 }
 
+// Inertia declares a static GET page. Use Get(...).Renders(...) when
+// the application handler needs to supply props.
+func Inertia(path, component string) Route {
+	return Get(path, nil).Renders(component)
+}
+
+// MenuGroup declares a sidebar heading. It appears only when it has
+// visible children. Use Menu(...).Under(id) to add a link.
+func MenuGroup(id, title string) Navigation {
+	return Navigation{ID: id, Title: title, Parent: HomeDestination, Group: true}
+}
+
+// Routes is a slice of panel routes. Group methods return copies so a base
+// declaration can be reused. Group access requirements and route checks add up.
+type Routes []Route
+
+// Can requires permission on every route, including routes with their own permissions.
+func (routes Routes) Can(permission string) Routes {
+	group := slices.Clone(routes)
+	for i, route := range group {
+		group[i] = route.Can(permission)
+	}
+	return group
+}
+
+// Policy checks the whole group before any route-specific host policy.
+func (routes Routes) Policy(check func(*web.Request) error) Routes {
+	group := slices.Clone(routes)
+	for i, route := range group {
+		group[i].Authorize = nil
+		group[i] = group[i].Policy(check)
+		if route.Authorize != nil {
+			group[i] = group[i].Policy(route.Authorize)
+		}
+	}
+	return group
+}
+
 // Prefix returns copies of the routes under a static panel-relative path.
 // A child path of "/" selects the prefix itself. Access stays on each route.
-func Prefix(prefix string, routes ...Route) []Route {
+func Prefix(prefix string, routes ...Route) Routes {
 	group := slices.Clone(routes)
 	for i, route := range group {
 		if !panelweb.ValidBasePath(prefix) || !strings.HasPrefix(route.Path, "/") {

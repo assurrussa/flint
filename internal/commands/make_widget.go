@@ -64,7 +64,7 @@ func {{.FuncName}}({{if .Host}}authorize func(*web.Request) error{{end}}) flint.
 		{{printf "%q" .WidgetKey}},
 		{{printf "%q" .Title}},
 		{{printf "%q" .Component}},
-	).Span(6){{if .Host}}.Authorize(authorize){{else if .Permission}}.Permission({{printf "%q" .Permission}}){{end}}
+	){{if .Host}}.Authorize(authorize){{else if .Permission}}.Permission({{printf "%q" .Permission}}){{end}}
 	return widget.Load(func(_ *web.Request) ({{.DataStruct}}, error) {
 		return {{.DataStruct}}{
 			Label:  {{printf "%q" .Title}},

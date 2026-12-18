@@ -1,18 +1,16 @@
-import { Link } from '@inertiajs/react'
-
 import type { InfoProps } from '../shared/contracts.ts'
-import { localized } from '../shared/locale.ts'
+import { pageBack, pageShell } from '../shared/page.ts'
 import { useLocale } from './locale.ts'
+import { PageHeader, Panel } from './primitives.tsx'
 import { Shell } from './Shell.tsx'
 
-export function InfoPage({ info, ...shell }: InfoProps) {
+export function InfoPage(props: InfoProps) {
   const { language } = useLocale()
-  const { title, body, back } = info
+  const { title, body, back } = props.info
   return (
-    <Shell {...shell} title={title}>
-      {back?.url && <Link href={back.url} className="flint-link-back">{localized(language, back.title, back.titles)}</Link>}
-      <header className="flint-heading"><h1>{title}</h1></header>
-      <section className="flint-panel flint-section"><p>{body}</p></section>
+    <Shell {...pageShell(props)} title={title}>
+      <PageHeader title={title} back={pageBack(props, back, language)} />
+      <Panel><p>{body}</p></Panel>
     </Shell>
   )
 }

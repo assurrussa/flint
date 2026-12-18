@@ -58,8 +58,6 @@ func {{.FuncName}}(resources ...flint.Registration) flint.Module {
 var moduleGoTemplate = template.Must(template.New("module").Parse(`package {{.Package}}
 
 import (
-	"net/http"
-
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint"{{if .HostAuth}}
@@ -76,23 +74,16 @@ func {{.FuncName}}(authorize func(*web.Request) error) flint.Module {
 // {{.FuncName}} returns a self-contained Flint module contributing routes, navigation and permissions.
 func {{.FuncName}}() flint.Module {
 {{end}}	const id = {{printf "%q" .ModuleID}}
+	const title = {{printf "%q" .Title}}
+	show := func(r *web.Request) *web.Response {
+		return flint.Info(r, title, "Module ready. Add Resources, Widgets, SearchProviders, or custom pages here.")
+	}
 	return flint.Module{
-{{if .HostAuth}}		ID: id,
-{{else}}		ID:          id,
-		Permissions: []string{{printf "{%q}" .Permission}},
-{{end}}		Routes: []flint.Route{(flint.Route{
-			Method:     http.MethodGet,
-			Path:       {{printf "%q" .RoutePath}},
-			Page:       flint.InfoPage,
-{{if .HostAuth}}			Authorize:  authorize,
-{{else}}			Permission: {{printf "%q" .Permission}},
-{{end}}			Handler: func(r *web.Request) *web.Response {
-				return flint.Info(r, {{printf "%q" .Title}}, "Module ready. Add Resources, Widgets, SearchProviders, or custom pages here.")
-			},
-		}).WithNavigation(flint.Navigation{
-			ID:    id,
-			Title: {{printf "%q" .Title}},
-		})},
+		ID: id,
+		Routes: []flint.Route{
+			flint.Get({{printf "%q" .RoutePath}}, show).Renders(flint.InfoPage).Menu(id, title).
+				{{if .HostAuth}}Policy(authorize){{else}}Can({{printf "%q" .Permission}}){{end}},
+		},
 	}
 }
 `))

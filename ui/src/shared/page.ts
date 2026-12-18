@@ -1,4 +1,16 @@
 import type { NavigationLink, ShellProps } from './contracts.ts'
+import { localized, type Language } from './locale.ts'
+
+// Only the stock trail is guaranteed to link each authorized ancestor.
+export function hasBreadcrumbLink({ slots, breadcrumbs }: ShellProps, ...urls: (string | undefined)[]) {
+  return !!slots?.breadcrumbs?.some(slot => slot.id === 'flint.breadcrumbs') &&
+    !!breadcrumbs?.slice(0, -1).some(crumb => crumb.url && urls.includes(crumb.url))
+}
+
+export function pageBack(shell: ShellProps, back: NavigationLink | undefined, language: Language) {
+  if (!back?.url || hasBreadcrumbLink(shell, back.url)) return
+  return { url: back.url, label: localized(language, back.title, back.titles) }
+}
 
 /** Inertia props of an application screen registered with flint.Page. */
 export interface PageProps<T = null> extends ShellProps {

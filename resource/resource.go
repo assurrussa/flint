@@ -204,6 +204,8 @@ type Navigation struct {
 	Order int
 	// Hidden omits the link from the sidebar and page search, retaining breadcrumbs.
 	Hidden bool
+	// Icon sets a built-in sidebar icon for the list.
+	Icon string
 }
 
 // Definition binds a resource declaration to its application model.

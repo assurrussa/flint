@@ -4,7 +4,8 @@ import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 
 import { formControls } from '../src/form/contract.ts'
-import { createStandaloneForm, formBack, leaveSavedForm, type StandaloneForm } from '../src/shared/standaloneForm.ts'
+import { pageBack } from '../src/shared/page.ts'
+import { createStandaloneForm, leaveSavedForm, type StandaloneForm } from '../src/shared/standaloneForm.ts'
 import { sdkPackage } from './sdk.mjs'
 
 const ui = fileURLToPath(new URL('..', import.meta.url))
@@ -135,7 +136,10 @@ test('form ignores duplicate submits and late replies after leaving a page', asy
 })
 
 test('the localized return link and post-save visit use the authorized parent', () => {
-  assert.deepEqual(formBack(post, 'ru'), { url: '/desk/posts', label: 'Публикации' })
+  assert.deepEqual(pageBack({}, post.back, 'ru'), { url: '/desk/posts', label: 'Публикации' })
+  const breadcrumbs = [post.back!, { title: 'Edit post' }]
+  assert.equal(pageBack({ breadcrumbs, slots: { breadcrumbs: [{ id: 'flint.breadcrumbs' }] } }, post.back, 'en'), undefined)
+  assert.equal(pageBack({ breadcrumbs, slots: { breadcrumbs: [{ id: 'host.trail' }] } }, post.back, 'en')?.label, 'Posts')
   let destination: unknown
   leaveSavedForm({ visit: url => { destination = url } }, post, 'ru')
   assert.equal(destination, post.back!.url)

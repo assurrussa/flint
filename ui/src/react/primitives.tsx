@@ -27,16 +27,15 @@ export interface PageHeaderProps {
 
 export function PageHeader({ title, hint, back, actions, children }: PageHeaderProps) {
   return (
-    <>
-      {back?.url && <Link className="flint-link-back" href={back.url}>{back.label}</Link>}
-      <header className="flint-heading">
-        <div className="flint-heading-meta">
-          <h1>{title}</h1>
-          {hint && <p className="flint-heading-hint">{hint}</p>}
-        </div>
-        {(actions || children) && <div className="flint-heading-actions">{actions}{children}</div>}
-      </header>
-    </>
+    <header className="flint-heading">
+      {back?.url && <Link className="flint-button flint-button-secondary flint-editor-back" href={back.url}
+        title={back.label} aria-label={back.label}><Icon name="back" /></Link>}
+      <div className="flint-heading-meta">
+        <h1>{title}</h1>
+        {hint && <p className="flint-heading-hint">{hint}</p>}
+      </div>
+      {(actions || children) && <div className="flint-heading-actions">{actions}{children}</div>}
+    </header>
   )
 }
 

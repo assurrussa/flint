@@ -4,6 +4,19 @@
 
 ### Breaking changes
 
+#### Panel routes introduced before v1
+
+- Since [#270](https://github.com/assurrussa/flint/pull/270), callers may
+  have stored `flint.Prefix` in a variable with an explicit function type.
+  Change its return type from `[]flint.Route` to `flint.Routes` to support
+  group policies. Direct calls and assignments to `Module.Routes` still work.
+  Repeated `Can` checks now require every permission. Declare only the
+  intended keys and keep query strings and dot segments out of route paths.
+  See the [migration examples](docs/api-compatibility.md#panel-routes-before-v1).
+- Use keyed literals for navigation and page options to accommodate the
+  optional `Icon` field. A route using middleware in a read-only role
+  preview now needs [explicitly safe guards](docs/access.md).
+
 #### Upgrading from the API baseline `bd55f25`
 
 - [#264](https://github.com/assurrussa/flint/pull/264) requires an explicit
@@ -98,6 +111,11 @@ after #177 and cover only their own host configurations.
 
 ### Added
 
+- [The host application guide](docs/host-application.md) covers `flint.Shell`,
+  named Laravel routes, route groups, native middleware and policies, and
+  `flint.Can`. The same route can supply a menu link, icon, breadcrumb,
+  search result and dashboard shortcut. Dashboard builders supply widths
+  unless the application chooses its own.
 - [Host-owned forms and grids](docs/standalone-forms.md) work with ordinary
   Laravel Go handlers in both embedded clients. The new `form` package and
   React and Vue `/form` exports are also usable independently. Panel routes

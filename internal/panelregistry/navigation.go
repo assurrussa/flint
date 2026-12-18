@@ -237,13 +237,13 @@ func DestinationAccess(destination panelweb.Navigation, r *web.Request, route Re
 			return err
 		}
 	}
-	return panelweb.CheckAccess(r, route.Permission, route.Authorize)
+	return panelweb.CheckRouteAccess(r, route.Route)
 }
 
 func publicDestination(r *web.Request, destination panelweb.Navigation) panelweb.NavigationItem {
 	return panelweb.NavigationItem{
 		ID: destination.ID, Title: destination.Title, Titles: destination.Titles,
-		URL: destinationURL(r, destination.Path), Parent: destination.Parent, Group: destination.Group,
+		URL: destinationURL(r, destination.Path), Parent: destination.Parent, Group: destination.Group, Icon: destination.Icon,
 	}
 }
 
