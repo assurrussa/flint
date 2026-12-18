@@ -90,11 +90,11 @@ func declaration(obj types.Object) string {
 		return "const " + o.Type().String() + " = " + o.Val().ExactString()
 	case *types.TypeName:
 		if alias, ok := o.Type().(*types.Alias); ok {
-			return "alias " + constraints(alias.TypeParams()) + " " + types.Unalias(alias).String()
+			return "alias " + constraints(alias.TypeParams()) + " " + spelling(types.Unalias(alias))
 		}
 		return "type " + o.Type().String()
 	case *types.Var:
-		return "var " + o.Type().String()
+		return "var " + spelling(o.Type())
 	default:
 		return spelling(obj.Type())
 	}
@@ -114,6 +114,15 @@ func constraints(params *types.TypeParamList) string {
 
 // Parameter names are implementation details. Retain type constraints and variadic arguments.
 func spelling(t types.Type) string {
+	t = types.Unalias(t)
+	if iface, ok := t.(*types.Interface); ok && iface.IsMethodSet() {
+		// Keep the whole method set: adding a method breaks existing implementations.
+		methods := make([]string, 0, iface.NumMethods())
+		for m := range iface.Methods() {
+			methods = append(methods, m.Id()+" "+spelling(m.Type()))
+		}
+		return "interface{" + strings.Join(methods, "; ") + "}"
+	}
 	sig, ok := t.(*types.Signature)
 	if !ok {
 		return t.String()
@@ -196,19 +205,50 @@ func (s inventory) named(t *types.Named) {
 	u := t.Underlying()
 	if st, ok := u.(*types.Struct); ok {
 		s.api[key] = fmt.Sprintf("struct%s comparable=%t", params, types.Comparable(t))
-		for i := range st.NumFields() {
-			f := st.Field(i)
-			if f.Exported() {
-				s.api[key+"."+f.Name()] = fmt.Sprintf("%s embedded=%t %q", spelling(f.Type()), f.Embedded(), st.Tag(i))
-			}
-		}
+		s.fields(key, t, st, make(map[*types.Struct]bool))
 	} else {
-		// Include the complete interface so adding a required method fails.
 		s.api[key] = params + spelling(u)
 	}
 	s.visit(u)
 	s.methods(key, t)
 	s.methods("*"+key, types.NewPointer(t))
+}
+
+// An unexported embedded type may still expose exported fields. Resolve each
+// selector on the outer type so shadowed and ambiguous fields stay private.
+func (s inventory) fields(key string, outer *types.Named, st *types.Struct, seen map[*types.Struct]bool) {
+	if seen[st] {
+		return
+	}
+	seen[st] = true
+	for i := range st.NumFields() {
+		f := st.Field(i)
+		if f.Embedded() {
+			s.fieldsOfEmbedded(key, outer, f.Type(), seen)
+		}
+		if !f.Exported() {
+			continue
+		}
+		prefix := ""
+		if st != outer.Underlying() {
+			selection, ok := types.LookupSelection(outer, true, nil, f.Name())
+			if !ok || selection.Obj() != f {
+				continue
+			}
+			prefix = "promoted "
+			s.visit(f.Type())
+		}
+		s.api[key+"."+f.Name()] = fmt.Sprintf("%s%s embedded=%t %q", prefix, spelling(f.Type()), f.Embedded(), st.Tag(i))
+	}
+}
+
+func (s inventory) fieldsOfEmbedded(key string, outer *types.Named, t types.Type, seen map[*types.Struct]bool) {
+	if ptr, ok := types.Unalias(t).(*types.Pointer); ok {
+		t = ptr.Elem()
+	}
+	if st, ok := t.Underlying().(*types.Struct); ok {
+		s.fields(key, outer, st, seen)
+	}
 }
 
 func (s inventory) methods(key string, t types.Type) {

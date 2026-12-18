@@ -42,7 +42,13 @@ function fixturePair(t: TestContext, ownArchive = false) {
   for (const dir of ['base/ui', 'candidate']) {
     const path = join(work, dir)
     fixture(path, 'title: string')
-    symlinkSync(join(ui, 'dist'), join(path, 'dist'))
+    for (const client of ['react', 'vue']) {
+      const dir = join(path, 'dist', client)
+      mkdirSync(dir, { recursive: true })
+      writeFileSync(join(dir, 'flint-manifest.json'), JSON.stringify({
+        client, contract: 9, treePicker: true, htmlEditor: true, pages: [], components: [], slots: [],
+      }))
+    }
     if (ownArchive && dir === 'candidate') mkdirSync(join(path, 'sdk'))
     else symlinkSync(join(ui, 'sdk'), join(path, 'sdk'))
   }
@@ -62,14 +68,62 @@ test('previous React and Vue callers accept optional props and reject a changed 
   }
 })
 
-test('a typed custom widget keeps its consumer payload type', t => {
+test('previous build calls still accept their argument tuples', t => {
+  const work = fixturePair(t)
+  const before = join(work, 'base/ui/tools/build.d.mts')
+  const after = join(work, 'candidate/tools/build.d.mts')
+  writeFileSync(before, 'export declare function build(client: string, options?: object): void')
+  writeFileSync(after, 'export declare function build(client: string, options?: object, debug?: boolean): void')
+  const ok = checkSDK(work, ui, 'react').result
+  assert.equal(ok.status, 'compatible', ok.diagnostics?.join('\n'))
+  writeFileSync(after, 'export declare function build(client: string): void')
+  const broken = checkSDK(work, ui, 'react').result
+  assert.equal(broken.status, 'breaking')
+  assert.match(broken.diagnostics.join('\n'), /options/)
+})
+
+test('client identity and previously enabled manifest capabilities are preserved', t => {
+  const work = fixturePair(t)
+  const file = join(work, 'candidate/dist/vue/flint-manifest.json')
+  const bundle = JSON.parse(readFileSync(file, 'utf8'))
+  bundle.slugEditor = true
+  writeFileSync(file, JSON.stringify(bundle))
+  const added = checkSDK(work, ui, 'vue').result
+  assert.equal(added.status, 'additive')
+  assert.deepEqual(added.added, ['capability:slugEditor'])
+  bundle.client = 'react'
+  delete bundle.treePicker
+  bundle.htmlEditor = false
+  writeFileSync(file, JSON.stringify(bundle))
+  const broken = checkSDK(work, ui, 'vue').result
+  assert.equal(broken.status, 'breaking')
+  assert.deepEqual(broken.removed.sort(), ['capability:htmlEditor', 'capability:treePicker'])
+  assert.deepEqual(broken.changed, ['client'])
+})
+
+test('a generic page preserves default arguments and accepts additional optional parameters', t => {
+  const work = fixturePair(t)
+  const before = join(work, 'base/ui/src/react/index.tsx')
+  const after = join(work, 'candidate/src/react/index.tsx')
+  writeFileSync(before, 'export interface PageProps<T = null> { data: T }')
+  writeFileSync(after, 'export interface PageProps<T = null, U = string> { data: T, hint?: U }')
+  const ok = checkSDK(work, ui, 'react').result
+  assert.equal(ok.status, 'compatible', ok.diagnostics?.join('\n'))
+  writeFileSync(after, 'export interface PageProps<T> { data: T }')
+  const broken = checkSDK(work, ui, 'react').result
+  assert.equal(broken.status, 'breaking')
+  assert.match(broken.diagnostics.join('\n'), /PageProps.*requires/)
+})
+
+test('typed widgets and pages keep their consumer payload type', t => {
   const work = fixturePair(t)
   for (const client of ['react', 'vue']) {
     const file = client === 'react' ? 'src/react/index.tsx' : 'src/vue/index.ts'
-    appendFileSync(join(work, 'base/ui', file), '\nexport interface CustomWidgetProps<T> { data?: T }')
-    appendFileSync(join(work, 'candidate', file), '\nexport interface CustomWidgetProps<T> { data?: T | string }')
+    const name = client === 'react' ? 'CustomWidgetProps' : 'PageProps'
+    appendFileSync(join(work, 'base/ui', file), '\nexport interface ' + name + '<T> { data?: T }')
+    appendFileSync(join(work, 'candidate', file), '\nexport interface ' + name + '<T> { data?: T | string }')
     const { result } = checkSDK(work, ui, client)
-    assert.equal(result.status, 'breaking', client + ' accepted a widened widget payload')
+    assert.equal(result.status, 'breaking', name + ' accepted a widened payload')
     assert.match(result.diagnostics.join('\n'), /data/)
   }
 })
