@@ -3,6 +3,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -54,6 +55,9 @@ class ReleaseTest(unittest.TestCase):
             self.assertRaises(Invalid, gate.unchanged, self.report)
 
     def test_promotion(self):
+        with patch.object(gate, 'git', side_effect=subprocess.CalledProcessError(1, 'git')):
+            with self.assertRaisesRegex(Invalid, 'Missing core release tag'):
+                gate.comparison('a', 'v1.0.0-rc.2')
         with patch.object(gate, 'git', return_value='other'):
             self.assertRaises(Invalid, gate.comparison, 'a', 'v1.0.0-rc.2')
         for path in ('go.mod', 'database/migrations/initial.go', 'ui/sdk/flint-vue.tgz', 'docs/tool.py'):
