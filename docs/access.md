@@ -2,26 +2,78 @@
 
 Enable role-based access control with `flint.Access(...)`. It works with the host's Laravel session, a custom identity resolver, or the independent Flint login. Each panel selects its existing login mode. Users gain membership through an explicit grant to their `Principal`. For example, `laravel/42` and `flint-admin/42` identify different participants.
 
+## Move an existing site to Access
+
+Keep the site's login, session middleware and user identifiers. When moving
+staff admission to `AccessConfig.Policies.Admission`, remove
+`Config.Authorize` in the same change. Flint rejects a configuration with
+both admission callbacks. If you keep `Config.Authorize` alone alongside
+Access, users also need catalogue membership. That mode cannot bootstrap
+a manager from an empty catalogue.
+
+The [working host example](../testdata/first-login/host/main.go) uses
+the site's verified `users` rows. The test host has two additional boolean
+columns, `is_staff` and `can_manage_access`. Ordinary staff can enter the
+panel. Only an eligible manager may receive the initial grant. Both checks
+read the writer so they work before any Flint assignments exist.
+
+```go
+panel := flint.New(flint.Config{LoginURL: "/staff/sign-in"},
+    flint.Dashboard(),
+    flint.Access(flint.AccessConfig{
+        Policies:              &flint.AccessPolicies{Admission: admitStaff},
+        VerifyBootstrapTarget: verifyManager,
+    }),
+)
+return panel.Run(bootstrap.Options())
+```
+
+`admitStaff` checks the authenticated `req.Principal` on each request.
+`verifyManager` checks the candidate named on the command line, including
+the namespace, canonical identifier, email verification, staff flag and
+management eligibility. It returns `resource.ErrForbidden` for an unknown
+or ineligible account and propagates lookup errors. Adapt these functions
+to your own directory before running the command.
+
+```sh
+go run . migrate
+# Use the actual ID of a verified manager in your host.
+go run . flint:admin:access:bootstrap laravel 42
+go run . serve
+```
+
+Open `/admin/access` with that account. Repeating the command for the same
+eligible manager preserves the existing grant. A denied target leaves the
+catalogue unchanged. For [independent accounts](admin-auth.md#set-up-the-first-administrator),
+keep `IndependentAuth`, add `flint.Access()` and migrate. The first
+independent owner can already manage the built-in catalogue.
+
 ## Enable and run
 
 Install `flint.Access(accessCfg)` in `flint.New` to add the Access page to React and Vue (or set `AccessConfig.Headless: true` for the API without the page). The management API is available through the registered panel with or without the page.
 
-For built-in storage, enable `Access` on the host's panel, run its migrations, then run the host command `flint:admin:access:bootstrap NAMESPACE SUBJECT` with the exact ID of a verified administrator. Bootstrap grants global `access.manage`
-and is safe to repeat. The command does not designate a host user as an administrator. A built-in
-independent account must exist, not be deleted, and already be a panel member. A panel
-using host identities or a custom admission policy must set `AccessConfig.VerifyBootstrapTarget`
-to a read-only check of the target’s current eligibility using its authoritative account source.
-A host that previously ran this command with only a namespace and ID must configure that
-check first; the command fails closed instead of recording an unverified grant.
-With Flint's default membership gate, an existing catalogue member is also required.
-A custom host admission policy can supply that admission independently; its bootstrap
-target check must enforce the same eligibility without relying on the prospective grant. When a broadcast bus is configured, it also sends the committed generation to running panels. Provision independent login credentials separately with `flint:admin:create EMAIL`. The namespace for those credentials is `flint-admin`, and the subject is the account's stored ID.
+With built-in storage, `flint:admin:access:bootstrap NAMESPACE SUBJECT`
+grants global `access.manage` to an eligible principal. If a broadcast bus
+is configured, it sends the committed generation to running panels.
 
-Bind the runtime to the host's server context. After constructing the Laravel app and before serving requests, start the worker as shown below. Defer `StopAccess` after the app's close defer, so Flint joins the worker and closes its subscription before the app closes its database and Redis clients. Use a context canceled on server shutdown. CLI and migration discovery can register the panel without starting the worker. Starting access binds the installation writer for built-in management. By default the panel and independent sign-in wait for the first successful publication. The loader retries temporary failures. The Access page and catalogue operations always wait for that publication. An empty host catalogue can be initialized with the bootstrap CLI only when an
-independent host admission policy and its matching bootstrap target verifier
-already admit the first administrator. Without that independent policy, the
-bootstrap CLI can only restore rights for an existing member. An independent
-Flint panel establishes its first owner with `flint:admin:create` instead.
+- Host identities and custom admission policies require a read-only
+  `AccessConfig.VerifyBootstrapTarget` check against the authoritative
+  directory. An older integration that supplied only a namespace and ID
+  must add this check before the command can succeed.
+- With the default membership gate, bootstrap can restore rights only for
+  an existing catalogue member. For an empty host catalogue, use the
+  [host policy and verifier above](#move-an-existing-site-to-access).
+- For independent login, use `flint-admin` and the stored account ID. The
+  account must already exist, remain active and have panel membership.
+  Provision credentials separately with `flint:admin:create EMAIL`.
+
+`panel.Run(bootstrap.Options())` manages the Access worker automatically.
+If your host manages the server lifecycle itself, start the worker after
+constructing the Laravel app and before serving requests. Use a context
+canceled on shutdown. Defer `StopAccess` after the app's close defer so
+Flint closes its subscription before the database and Redis clients close.
+CLI and migration discovery can register the panel without starting the
+worker.
 
 ```go
 if err := panel.StartAccess(app.Context(ctx)); err != nil {
@@ -34,6 +86,11 @@ if err := panel.WaitAccessReady(ctx); err != nil {
 
 return app.Serve(ctx, addr)
 ```
+
+Starting Access binds the installation writer for built-in management.
+By default the panel and independent sign-in wait for the first successful
+publication. The loader retries temporary failures. The Access page and
+catalogue operations always wait for that publication.
 
 For a host that serves operational routes during startup, start the worker and serve immediately. Keep liveness tied to process health. In the host's readiness handler return 503 when `panel.AccessReady()` is false or another required component is unavailable. Return success once all checks pass. Keep the readiness handler outside `/admin`. A waiting caller can use its own deadline without stopping the loader. [Kubernetes readiness probes](https://kubernetes.io/docs/concepts/workloads/pods/probes/#readiness-probe)
 
