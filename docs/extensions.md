@@ -22,6 +22,60 @@ Older compatible clients without an inventory still boot. Run
 `flint:doctor --json` and check `info.verifiedAssets`. Zero indicates a
 legacy manifest. Refresh the SDK and rebuild to enable these checks.
 
+## Generate a page or dashboard widget
+
+Choose who may see the data before connecting an application query. Both
+generators require `--auth`. A missing or unknown value stops generation
+before any file is written.
+
+| Mode | Who can open the page or see the widget |
+| --- | --- |
+| `--auth=host` | Admitted users who pass the supplied `func(*web.Request) error`. A nil function denies access. |
+| `--auth=rbac` | Admitted users with the generated permission. Install `flint.Access(...)` before running the generator. |
+| `--auth=panel` | Every admitted panel member. The host still owns login and admission. |
+
+For example, in a host with Access, run
+
+```sh
+go run . flint:make:page Insights --auth=host --client both
+go run . flint:make:widget Stats --auth=rbac --client both
+```
+
+Register the resulting Go declarations with your existing modules.
+Here `mayReadInsights` is the host's policy and `metrics` is an optional
+`flint.Route`. Include `flint.Dashboard()` if your modules do not already
+provide it.
+
+```go
+modules = append(modules,
+    pages.InsightsPage(mayReadInsights, metrics),
+    flint.DashboardWidgets(widgets.StatsWidget()),
+)
+```
+
+The page passes its optional routes to `PageOptions.API`. Navigation, the
+page loader and each API endpoint share the page check. Endpoints may
+further restrict access. Dashboard checks run before loading widget data.
+Scope each query to its viewer even when the screen itself is authorized.
+
+Grant `app.widget.stats.view` to the appropriate roles in Access. RBAC
+pages register `<module ID>.view`, such as `app.insights.view`. RBAC widgets
+register `app.widget.<key>.view`. Changing a widget's `--key` also changes
+its permission. The generator prints the exact key.
+
+New clients discover `pages/Insights.tsx` or `pages/Insights.vue` through
+`pagesDir: './pages'`. Add `'app.widget.stats': './widgets/StatsWidget.tsx'`
+to the React `slots` map in `flintBuild`, or use `./widgets/StatsWidget.vue`
+for Vue. Run `npm ci && npm run typecheck:extensions && npm run build` in
+each client, then point the panel at that client's `dist`.
+
+Omit `--client` to use the configured client or select `react` or `vue`.
+With `--client both`, each command writes one Go file and both components.
+`--dir` selects the Go directory. A custom `--ui-dir` receives separate
+`react/` and `vue/` directories in this mode. Check the paths printed by
+the generator. A collision stops all writes unless you pass `--force`.
+A later write failure restores replaced files and removes new files.
+
 ## Make one field
 
 From the root of a Laravel Go host with Flint registered, prepare the

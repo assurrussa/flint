@@ -53,6 +53,8 @@ help:
 	  'Local gate: check (Go, formatting, lint, UI, browser modes, notifications and clean consumer)' \
 	  'Root package coverage: coverage-root (SQLite), coverage-all (all modules, SQL fixtures and Redis)' \
 	  'Session renewal: test-sso (local TLS issuer, React and Vue)' \
+	  'First login in the official Laravel Go template: test-first-login' \
+	  'Generated page and widget policies in React and Vue: test-generated-components' \
 	  'Compare public Go and SDK contracts: FLINT_API_BASE=<commit> check-api (test-api-consumers for browsers)' \
 	  'Client compatibility: test-client-compatibility (React/Vue, previous/current dist, read-only/editable sellers)' \
 	  'Upgrade an installed consumer: FLINT_TEST_UPGRADE_FROM=<commit> test-upgrade' \
@@ -263,6 +265,13 @@ test-upgrade:
 .PHONY: test-sso
 test-sso:
 	sh examples/starter/web/test-sso.sh
+
+.PHONY: test-first-login test-generated-components
+test-first-login:
+	GO="$(GO)" NPM="$(NPM)" python3 -B scripts/test-first-login.py
+
+test-generated-components:
+	FLINT_TEST_GENERATED_COMPONENTS=1 $(GO) test -count=1 -v -run '^TestGeneratedComponentPolicies$$' .
 
 .PHONY: coverage-root coverage-all check-go-sql-fixtures
 coverage-root:
