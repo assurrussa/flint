@@ -97,6 +97,43 @@ development dependencies and `tsconfig.json`. Refresh the lockfile, run
 `npm ci`, then check types explicitly with `npm run typecheck`.
 Run `go run . flint:doctor --json` from the host root after startup succeeds.
 
+### Match a custom client to the registered resources
+
+The embedded React and Vue clients include the Slug editor. A custom
+contract-9 build can keep serving resources that do not need that editor
+after a Go-only upgrade. If an editable resource uses the built-in Slug
+control, including in an independently saved section, registration requires
+`slugEditor: true` in `flint-manifest.json`. This applies to the Starter's
+editable `demo-sellers.slug` field. A plain text field named `slug` does
+not require this capability.
+
+Registration stops before Artisan is available when the selected client
+lacks a required editor. The error identifies the resource and field.
+From the host module, refresh the installed client with the standalone
+command. Use `vue` instead of `react` in both places for Vue.
+
+```sh
+go run github.com/assurrussa/flint/cmd/flint-ui -client react
+cd flint-ui/react
+npm install --package-lock-only ./flint-sdk.tgz
+npm ci
+npm run typecheck
+npm run build
+```
+
+Deploy the complete new `dist` directory. To roll back, restore the previous
+server and its matching directory together. Never add a capability flag by
+hand to an older build.
+
+Once the host starts, inspect the `info` object from `flint:doctor --json`.
+`goModuleVersion` identifies the installed Go module when build information
+provides a version. Local replacements can omit it. `sdkVersion` and
+`sdkFingerprint` identify the SDK used to build the selected client.
+Older clients can omit both. `contract` identifies the manifest format and
+`capabilities` lists the features the client declares. `bundleVersion`
+identifies the deployed files, including host extensions. The server still
+checks every asset listed in the manifest against its SHA-256 digest.
+
 ### Check deployment readiness
 
 After applying migrations, check the same configuration that the web process

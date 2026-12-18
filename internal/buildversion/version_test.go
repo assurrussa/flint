@@ -7,6 +7,24 @@ import (
 	"github.com/assurrussa/flint/internal/buildversion"
 )
 
+func TestModuleVersionResolvesTheInstalledDependency(t *testing.T) {
+	const path = "github.com/assurrussa/flint"
+	const pseudo = "v0.0.0-20261203111310-b740e6e67210"
+	dependency := &debug.Module{Path: path, Version: pseudo}
+	info := &debug.BuildInfo{Main: debug.Module{Path: "example.test/shop", Version: "v2.0.0"}, Deps: []*debug.Module{dependency}}
+	if got := buildversion.ModuleVersion(info); got != pseudo {
+		t.Fatalf("missing pseudo-version: %q", got)
+	}
+	dependency.Replace = &debug.Module{Path: "example.com/fork", Version: "v1.2.0"}
+	if got := buildversion.ModuleVersion(info); got != "v1.2.0" {
+		t.Fatalf("wrong fork version: %q", got)
+	}
+	dependency.Replace = &debug.Module{Path: "../flint"}
+	if got := buildversion.ModuleVersion(info); got != "" {
+		t.Fatalf("reported version for a local replacement: %q", got)
+	}
+}
+
 func TestFlintFooterVersion(t *testing.T) {
 	const path = "github.com/assurrussa/flint"
 	tagged := debug.Module{Path: path, Version: "v1.2.3"}

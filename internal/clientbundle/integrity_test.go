@@ -25,19 +25,29 @@ func TestBundleInventory(t *testing.T) {
 				hashes[name] = hex.EncodeToString(hash[:])
 				files[name] = &fstest.MapFile{Data: content}
 			}
+			manifest := clientbundle.Manifest{Client: client, Contract: 9}
 			load := func(inventory map[string]string, want string) {
 				t.Helper()
-				data, err := json.Marshal(clientbundle.Manifest{Client: client, Contract: clientbundle.Contract, AssetHashes: inventory})
+				manifest.AssetHashes = inventory
+				data, err := json.Marshal(manifest)
 				if err != nil {
 					t.Fatal(err)
 				}
 				files["flint-manifest.json"] = &fstest.MapFile{Data: data}
-				_, err = clientbundle.Load(client, files, nil)
+				bundle, err := clientbundle.Load(client, files, nil)
 				if want == "" && err != nil || want != "" && (err == nil || !strings.Contains(err.Error(), want)) {
 					t.Fatalf("expected %q, got %v", want, err)
 				}
+				if err == nil && (bundle.SlugEditor != manifest.SlugEditor || bundle.SDKVersion != manifest.SDKVersion ||
+					bundle.SDKFingerprint != manifest.SDKFingerprint) {
+					t.Fatalf("client metadata lost: %+v", bundle.Manifest)
+				}
 			}
-			load(nil, "") // A contract-9 client built before the inventory was added.
+			load(nil, "")    // A contract-9 client built before the inventory was added.
+			load(hashes, "") // A verified client predating SDK identification.
+			manifest.SlugEditor = true
+			manifest.SDKVersion = "0.2.0"
+			manifest.SDKFingerprint = strings.Repeat("a", 64)
 			load(hashes, "")
 			for path := range hashes {
 				original := files[path]

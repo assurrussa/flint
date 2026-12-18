@@ -23,8 +23,19 @@ type DoctorResource struct {
 	CustomComponents []string `json:"customComponents,omitempty"`
 }
 
+// ClientMetadata describes the installed server and the selected client.
+// Versions are diagnostic. Resource compatibility depends on capabilities.
+type ClientMetadata struct {
+	GoModuleVersion string   `json:"goModuleVersion,omitempty"`
+	SDKVersion      string   `json:"sdkVersion,omitempty"`
+	SDKFingerprint  string   `json:"sdkFingerprint,omitempty"`
+	Capabilities    []string `json:"capabilities"`
+}
+
 // DoctorSnapshot captures panel wiring collected during registration for flint:doctor.
 type DoctorSnapshot struct {
+	ClientMetadata
+	capabilityErrors   []string
 	tables             map[string][]string
 	histories          []auditTarget
 	imports            []importTarget
@@ -72,6 +83,7 @@ type DoctorSummary struct {
 
 // DoctorInfo summarizes runtime metadata reported by flint:doctor.
 type DoctorInfo struct {
+	ClientMetadata
 	Client          string           `json:"client"`
 	Contract        int              `json:"contract"`
 	BundleVersion   string           `json:"bundleVersion"`
@@ -179,6 +191,7 @@ func evaluateDoctor(ctx context.Context, s DoctorSnapshot, strict bool) DoctorRe
 		OK:      summary.Fail == 0,
 		Summary: summary,
 		Info: DoctorInfo{
+			ClientMetadata:  s.ClientMetadata,
 			Client:          s.Client,
 			Contract:        s.Contract,
 			BundleVersion:   s.BundleVersion,
@@ -213,9 +226,23 @@ func checkClientBundle(s DoctorSnapshot) DoctorCheck {
 	if s.CustomClient {
 		source = "custom"
 	}
+	var details []string
+	if s.GoModuleVersion != "" {
+		details = append(details, "Flint Go module "+s.GoModuleVersion)
+	}
+	if s.SDKVersion != "" {
+		details = append(details, "SDK "+s.SDKVersion)
+	}
+	if s.SDKFingerprint != "" {
+		details = append(details, "SDK source SHA-256 "+s.SDKFingerprint)
+	}
+	if len(s.Capabilities) != 0 {
+		details = append(details, "Capabilities "+strings.Join(s.Capabilities, ", "))
+	}
 	return DoctorCheck{
-		ID:     "client.bundle",
-		Status: statusOK,
+		ID:      "client.bundle",
+		Status:  statusOK,
+		Details: details,
 		Message: fmt.Sprintf(
 			"%s client (%s, contract %d, %d pages, %d slots, %d field components, %s)",
 			s.Client, source, s.Contract, len(s.ManifestPages), len(s.ManifestSlots), len(s.ManifestComponents), inventory,
@@ -224,7 +251,7 @@ func checkClientBundle(s DoctorSnapshot) DoctorCheck {
 }
 
 func checkManifestParity(s DoctorSnapshot) DoctorCheck {
-	var missing []string
+	missing := slices.Clone(s.capabilityErrors)
 	for _, page := range slices.Sorted(maps.Keys(s.RequiredPages)) {
 		if !slices.Contains(s.ManifestPages, page) {
 			missing = append(missing, fmt.Sprintf("page %q (required by %s)", page, s.RequiredPages[page]))
@@ -256,14 +283,14 @@ func checkManifestParity(s DoctorSnapshot) DoctorCheck {
 		return DoctorCheck{
 			ID:      "client.manifest",
 			Status:  statusFail,
-			Message: fmt.Sprintf("%d required UI component(s) missing from client manifest", len(missing)),
+			Message: fmt.Sprintf("Client manifest is missing %d required UI component(s) or capabilities", len(missing)),
 			Details: missing,
 		}
 	}
 	return DoctorCheck{
 		ID:      "client.manifest",
 		Status:  statusOK,
-		Message: "All required pages, slots, settings, widgets, and field components are present in the manifest",
+		Message: "All required UI components and capabilities are present in the manifest",
 	}
 }
 

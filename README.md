@@ -523,6 +523,14 @@ Set `GOMAXPROCS=1` to use one. Node runs at most two test files at once.
 TypeScript stores its incremental data under `ui/node_modules/.cache`.
 The first run can take longer while dependencies compile.
 
+Run `make test-client-compatibility` with Chromium and the Starter web
+dependencies installed to check an older contract-9 client against current
+Go code. The test requires local Git commit `5680d48`. For React and Vue it
+checks a read-only seller catalog and editable sellers against the previous
+dist, then refreshes the old scaffold through standalone `flint-ui` and
+repeats both checks. The [client recovery guide](docs/installation.md#match-a-custom-client-to-the-registered-resources)
+explains which apps require a rebuild.
+
 ### Full checks before integration
 
 Finish with `make check`, or `make check-all` when running the SQL matrix.

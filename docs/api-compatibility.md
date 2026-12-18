@@ -49,6 +49,20 @@ archive contains the `types` and `import` targets for `.`, `./build` and
 page, field and slot identifiers and all previously enabled capabilities.
 Adding a capability is additive. Disabling or removing one is breaking.
 
+For a Go-only upgrade, also check the capabilities required by the
+application against the client that will actually be deployed. See
+[custom client recovery](installation.md#match-a-custom-client-to-the-registered-resources).
+The SDK version alone cannot distinguish two client builds with different
+capabilities.
+
+The `flint` section of the SDK's `package.json` and the generated client
+manifest carry the same SDK identity. The fingerprint is SHA-256 over the
+sorted relative package paths and their content digests. Text inputs use
+LF line endings. The staged package metadata excludes the fingerprint
+itself. Archive bytes, timestamps, local paths and host extensions are
+outside the input set. A custom build reads this identity from the installed
+package. Editing files under `node_modules` does not refresh it.
+
 The candidate TypeScript and Vue toolchain checks both revisions' source
 entry points for changes to functions, component props, events and named
 types. The probes check argument tuples so that dropping an optional
