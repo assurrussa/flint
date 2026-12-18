@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"go.laravel.com/db"
 	"go.laravel.com/laraveltest"
@@ -43,7 +44,7 @@ func (v *completedClip) CommitAttachment(
 	return db.TransactionValue(ctx, func(tx context.Context) (string, error) { return create(tx, "a.mp4") })
 }
 
-func TestCompleteRichTextUploadUsesCurrentAccess(t *testing.T) {
+func clipResources(revoked *bool) (*completedClip, flint.Module) {
 	clip := &completedClip{target: resource.UploadTarget{Resource: "products", RecordID: "1", Field: "name"}}
 	binding := resource.RichTextAttachmentUpload{
 		Resource: "clips", ParentField: "product", FileField: "file", IDPrefix: "clip-", BackgroundCreate: true,
@@ -57,7 +58,7 @@ func TestCompleteRichTextUploadUsesCurrentAccess(t *testing.T) {
 	}, flint.ModelOptions[historyProduct]{
 		Scope: scope, Authorize: func(context.Context, resource.Operation, *historyProduct) error { return nil },
 	})
-	revoked := false
+
 	target := flint.Model(flint.Resource[inlineClip]{
 		Key: "clips", Title: "Clips", Concurrency: flint.Concurrency{LastWriteWins: true},
 		Fields: []flint.Field{fields.File("file", "File", resource.Upload{
@@ -66,7 +67,7 @@ func TestCompleteRichTextUploadUsesCurrentAccess(t *testing.T) {
 	}, flint.ModelOptions[inlineClip]{
 		Scope: func(_ context.Context, q *model.Builder[inlineClip]) *model.Builder[inlineClip] { return q },
 		Authorize: func(_ context.Context, op resource.Operation, _ *inlineClip) error {
-			if revoked && op == resource.Create {
+			if *revoked && op == resource.Create {
 				return resource.ErrForbidden
 			}
 			return nil
@@ -76,9 +77,11 @@ func TestCompleteRichTextUploadUsesCurrentAccess(t *testing.T) {
 				func(row historyProduct) string { return row.Team }, fields.Editable()),
 		},
 	})
-	p := flint.New(panelConfig(), flint.CRUD(parent, target))
-	client := laraveltest.New(t, appearanceAppOptions(t, p, "clips_"))
-	ctx := flint.WithPrincipal(client.Context(), flint.Principal{Namespace: "staff", Subject: "staff"})
+	return clip, flint.CRUD(parent, target)
+}
+
+func seedClips(t *testing.T, ctx context.Context) {
+	t.Helper()
 	for _, sql := range []string{
 		"CREATE TABLE history_products (id INTEGER PRIMARY KEY, revision INTEGER, price INTEGER, name TEXT, secret TEXT, team TEXT)",
 		"INSERT INTO history_products VALUES(1,1,0,'','','north')",
@@ -88,6 +91,15 @@ func TestCompleteRichTextUploadUsesCurrentAccess(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+}
+
+func TestCompleteRichTextUploadUsesCurrentAccess(t *testing.T) {
+	revoked := false
+	clip, mod := clipResources(&revoked)
+	p := flint.New(panelConfig(), mod)
+	client := laraveltest.New(t, appearanceAppOptions(t, p, "clips_"))
+	ctx := flint.WithPrincipal(client.Context(), flint.Principal{Namespace: "staff", Subject: "staff"})
+	seedClips(t, ctx)
 	if _, err := p.CompleteRichTextUpload(ctx, clip.target, "unrelated"); !errors.Is(err, resource.ErrNotFound) {
 		t.Fatalf("wrong receipt: %v", err)
 	}
@@ -106,5 +118,88 @@ func TestCompleteRichTextUploadUsesCurrentAccess(t *testing.T) {
 	product, err := model.Query[historyProduct]().Find(ctx, 1)
 	if err != nil || product.Name != "" || product.Revision != 1 {
 		t.Fatalf("edited parent: %+v, %v", product, err)
+	}
+}
+
+func TestRichTextCompletionRechecksGeneration(t *testing.T) {
+	actor := flint.Principal{Namespace: "staff", Subject: "staff"}
+	source := new(previewSwitchingSource)
+	snap := flint.AccessSnapshot{Generation: 1, Members: []flint.Principal{actor}, Roles: []flint.AccessRole{
+		{ID: "editor", Name: "Editor", Permissions: []string{
+			flint.ResourcePermission("products", resource.List), flint.ResourcePermission("products", resource.Update),
+			flint.ResourcePermission("clips", resource.List), flint.ResourcePermission("clips", resource.Create),
+		}},
+	}, Assignments: []flint.AccessAssignment{{Principal: actor, RoleID: "editor"}}}
+	source.current.Store(&snap)
+	clip, mod := clipResources(new(bool))
+	p := flint.New(flint.Config{Authorize: func(context.Context, flint.Principal) error { return nil }},
+		flint.Access(flint.AccessConfig{Headless: true, Source: source, RefreshInterval: time.Hour}), mod)
+	client := laraveltest.New(t, appearanceAppOptions(t, p, "clips_"))
+	ctx := flint.WithPrincipal(client.Context(), actor)
+	seedClips(t, ctx)
+	if err := p.StartAccess(ctx); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(p.StopAccess)
+	waitForAccess(t, p)
+	fields := p.ResumableUploadFields()
+	if len(fields) != 1 || len(fields[0].Settings.MediaTypes) != 1 || !fields[0].Inline || fields[0].Field != clip.target.Field {
+		t.Fatalf("inline settings %+v", fields)
+	}
+	fields[0].Settings.MediaTypes[0] = "application/invalid"
+	for _, target := range []resource.UploadTarget{
+		{Resource: "products", RecordID: "1", Field: "missing"},
+		{Resource: "products", Field: "name"},
+		{Resource: "products", RecordID: "2", Field: "name"},
+	} {
+		if _, err := p.AuthorizeResumableUpload(ctx, target); !errors.Is(err, resource.ErrNotFound) {
+			t.Errorf("invalid target %+v: %v", target, err)
+		}
+	}
+	settings, err := p.AuthorizeResumableUpload(ctx, clip.target)
+	if err != nil || len(settings.MediaTypes) != 1 || settings.MediaTypes[0] != "video/mp4" {
+		t.Fatalf("admission %+v: %v", settings, err)
+	}
+	next := snap
+	next.Generation++
+	source.current.Store(&next)
+	if _, err = p.CompleteRichTextUpload(ctx, clip.target, "ready"); !errors.Is(err, flint.ErrAccessUnavailable) {
+		t.Fatalf("changed generation: %v", err)
+	}
+	assertUnchangedClipParent(t, ctx, clip)
+}
+
+func TestRichTextCompletionRejectsRemovedAdmin(t *testing.T) {
+	clip, mod := clipResources(new(bool))
+	p := flint.New(flint.Config{}, flint.IndependentAuth(), flint.Access(), mod)
+	client := laraveltest.New(t, appearanceAppOptions(t, p, bootstrapGuardPrefix))
+	client.Command("migrate --force").AssertSuccessful()
+	owner := bootstrapAdmin(t, client, "owner@example.test")
+	ctx := flint.WithPrincipal(client.Context(), owner)
+	seedClips(t, ctx)
+	if err := p.StartAccess(ctx); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(p.StopAccess)
+	waitForAccess(t, p)
+	if _, err := p.AuthorizeResumableUpload(ctx, clip.target); err != nil {
+		t.Fatalf("initial admission: %v", err)
+	}
+	if _, err := db.Table(bootstrapGuardPrefix+"admin_accounts").WhereEq("email", "owner@example.test").
+		Update(ctx, db.Values{"deleted_at": time.Now().UTC()}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.CompleteRichTextUpload(ctx, clip.target, "ready"); !errors.Is(err, resource.ErrForbidden) {
+		t.Fatalf("deleted actor: %v", err)
+	}
+	assertUnchangedClipParent(t, ctx, clip)
+}
+
+func assertUnchangedClipParent(t *testing.T, ctx context.Context, clip *completedClip) {
+	t.Helper()
+	assertConnectionCount(t, ctx, "inline_clips", 0)
+	parent, err := model.Query[historyProduct]().Find(ctx, 1)
+	if err != nil || clip.commits != 0 || parent.Name != "" || parent.Revision != 1 {
+		t.Fatalf("parent %+v, commits %d, error %v", parent, clip.commits, err)
 	}
 }

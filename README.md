@@ -492,8 +492,16 @@ at `FLINT_TEST_REDIS_SOCKET`. Use fresh databases on every run.
 Both commands print the report directory under the system temporary directory
 or `FLINT_REPORT_DIR`. Open `coverage.html` to inspect the source. The report
 includes Go's `root.cover`, `functions.txt`, and a `summary.json` with the
-revision, module results and optional skips. A covered block counts once across
-packages. Only statements in `github.com/assurrussa/flint` enter the denominator.
+revision, module results and optional skips. The report records a SHA-256 digest
+of the root Go sources and a `statements`
+section with covered and missed counts, per-file totals and uncovered ranges.
+A covered block counts once across packages. The command writes the report
+before failing below 85% for `root` or 92% for `all`. It compares statement
+counts before rounding. A change to HEAD or the measured Go sources during
+the run invalidates the result. Run `python3 -B scripts/test_coverage.py` to check
+the arithmetic. Compare two fresh runs with the same source digest and mode
+by inspecting `statements.files` and the recorded skips. Only statements in
+`github.com/assurrussa/flint` enter the denominator.
 Independent browser processes, internal packages and client code need their own
 checks. Avoid publishing reports containing application source or local paths.
 

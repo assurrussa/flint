@@ -43,10 +43,33 @@ func TestInboxRejectsResourceConnection(t *testing.T) {
 	}
 	assertConnectionCount(t, business, "connection_records", 1)
 	assertConnectionCount(t, business, "team_inbox", 0)
+	assertConnectionCount(t, business, "jobs", 0)
+	assertConnectionCount(t, host.actor(), "jobs", 0)
 	assertConnectionCount(t, host.actor(), "team_inbox", 0)
 
 	// After commit the caller can publish through the original application.
 	host.send(t, "1")
 	assertConnectionCount(t, host.actor(), "team_inbox", 1)
 	assertConnectionCount(t, business, "team_inbox", 0)
+}
+
+func TestInboxRejectsUnavailableDelivery(t *testing.T) {
+	active := inboxApp(t, "sqlite::memory:", flint.NotificationCenter())
+	disabled := inboxApp(t, "sqlite::memory:", flint.Dashboard())
+	check := func(panel *flint.Panel, ctx context.Context, want error) {
+		t.Helper()
+		_, contact := panel.InboxContact(ctx)
+		direct := panel.Notify(ctx, inboxMessage("direct"))
+		queued := panel.QueueNotification(ctx, inboxMessage("queued"))
+		if !errors.Is(direct, want) || !errors.Is(queued, want) || !errors.Is(contact, want) {
+			t.Errorf("contact %v, direct %v, queued %v, want %v", contact, direct, queued, want)
+		}
+	}
+	check(active.panel, disabled.actor(), flint.ErrPanelNotRegistered)
+	check(disabled.panel, disabled.actor(), flint.ErrOperationUnavailable)
+	denied := flint.WithPrincipal(active.actor(), flint.Principal{Namespace: "host", Subject: "disabled"})
+	check(active.panel, denied, resource.ErrForbidden)
+	assertConnectionCount(t, active.actor(), "team_inbox", 0)
+	assertConnectionCount(t, active.actor(), "jobs", 0)
+	assertConnectionCount(t, disabled.actor(), "jobs", 0)
 }

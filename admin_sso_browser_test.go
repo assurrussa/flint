@@ -610,3 +610,35 @@ func followSSOGuestFailure(
 	return sendAdminCookieRequest(t, client, http.MethodGet, ssotestPath, nil, guest).
 		AssertStatus(status).AssertHeaderMissing("Content-Security-Policy").AssertHeaderMissing("Location").AssertInertia("Flint/Guest")
 }
+
+type callbackProvider struct {
+	testSSOProvider
+	callback string
+}
+
+func (p *callbackProvider) ValidateCallback(origin, path string, required bool) error {
+	p.callback = path
+	return p.Validate(origin, required)
+}
+
+func TestCustomPanelSSORegistration(t *testing.T) {
+	const base = "/office"
+	for _, required := range []bool{true, false} {
+		provider := new(callbackProvider)
+		settings := flint.IndependentAuthConfig{SSO: provider}
+		if required {
+			settings.Security.MFA = flint.MFARequired
+		}
+		p := flint.New(flint.Config{BasePath: base}, flint.IndependentAuth(settings))
+		laraveltest.New(t, appearanceAppOptions(t, p, "custom_sso_"), laraveltest.Env(map[string]string{"APP_URL": recoveryOrigin}))
+		if provider.callback != "/office/auth/sso/callback" || provider.requireMFA != required {
+			t.Fatalf("callback %q, required MFA %v, want %v", provider.callback, provider.requireMFA, required)
+		}
+	}
+	legacy := flint.New(flint.Config{BasePath: base}, flint.IndependentAuth(flint.IndependentAuthConfig{SSO: new(testSSOProvider)}))
+	assertStartupError(t, legacy, "requires an SSO provider that accepts the callback path")
+	conflict := flint.New(panelConfig(), flint.Access(flint.AccessConfig{
+		Policies: &flint.AccessPolicies{Admission: bootstrapStaffAdmission("manager")},
+	}))
+	assertStartupError(t, conflict, "configure one panel admission policy")
+}

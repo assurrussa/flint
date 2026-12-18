@@ -115,7 +115,7 @@ func TestEditSectionsOnCustomPage(t *testing.T) {
 			return nil
 		},
 	}
-	c := sectionPageClient(t, options)
+	c := sectionPageClient(t, options, false)
 	page := c.Get("/office/desk/1").AssertOK().AssertInertia("Host/Desk")
 	page.AssertProp("data.cost.fields.0.currency", "USD")
 	page.AssertProp("data.identity.targetKey", "1").AssertProp("data.identity.saveUrl", "/office/products/1/sections/identity").
@@ -142,7 +142,7 @@ func TestEditSectionsOnCustomPage(t *testing.T) {
 	c.PatchJSON(cost.SaveURL, map[string]any{"snapshot": cost.Snapshot, "values": map[string]string{"price": "0"}}).AssertOK()
 }
 
-func sectionPageClient(t *testing.T, opts flint.ModelOptions[historyProduct]) *laraveltest.Client {
+func sectionPageClient(t *testing.T, opts flint.ModelOptions[historyProduct], single bool) *laraveltest.Client {
 	t.Helper()
 	cfg := panelConfig()
 	cfg.BasePath = "/office"
@@ -174,10 +174,37 @@ func sectionPageClient(t *testing.T, opts flint.ModelOptions[historyProduct]) *l
 	desk := flint.Page(flint.PageOptions{
 		ID: "desk", Path: "/desk/{id}", Title: "Desk", Component: "Host/Desk", Hidden: true,
 		Load: func(r *web.Request) (any, error) {
+			if single {
+				return flint.EditSection(r, "products", r.PathValue("id"), "identity")
+			}
 			return flint.EditSections(r, "products", r.PathValue("id"), "identity", "cost")
 		},
 	})
-	c := laraveltest.New(t, appearanceAppOptions(t, flint.New(cfg, flint.CRUD(products), desk), "desk_"))
+	modules := []flint.Module{flint.CRUD(products), desk}
+	if single {
+		// Exercise the section guard even on a host-declared safe read.
+		desk.Routes[0].ReadOnlyView = true
+		actor := flint.Principal{Namespace: "test", Subject: "operator"}
+		source := &accessFixtureSource{snapshot: flint.AccessSnapshot{
+			Generation: 1, Members: []flint.Principal{actor},
+			Roles: []flint.AccessRole{
+				{ID: "editor", Name: "Editor", Permissions: []string{
+					flint.ResourcePermission("products", resource.List), flint.ResourcePermission("products", resource.Update),
+				}},
+				{ID: "preview", Name: "Preview", Permissions: []string{flint.AccessPreview}},
+			}, Assignments: []flint.AccessAssignment{{Principal: actor, RoleID: "editor"}, {Principal: actor, RoleID: "preview"}},
+		}}
+		modules = append(modules, flint.Access(flint.AccessConfig{Source: source, Headless: true}), flint.RolePreview())
+	}
+	panel := flint.New(cfg, modules...)
+	c := laraveltest.New(t, appearanceAppOptions(t, panel, "desk_"))
+	if single {
+		if err := panel.StartAccess(c.Context()); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(panel.StopAccess)
+		waitForAccess(t, panel)
+	}
 	for _, sql := range []string{
 		"CREATE TABLE history_products (id INTEGER PRIMARY KEY, price INTEGER, revision INTEGER, name TEXT, secret TEXT, team TEXT)",
 		"INSERT INTO history_products VALUES (1, 10, 1, 'First', 'private', 'north'), (2, 20, 1, 'Second', 'secret', 'south')",
@@ -187,4 +214,32 @@ func sectionPageClient(t *testing.T, opts flint.ModelOptions[historyProduct]) *l
 		}
 	}
 	return c
+}
+
+func TestSingleSectionOnCustomPage(t *testing.T) {
+	if _, err := flint.EditSection(nil, "products", "1", "identity"); !errors.Is(err, resource.ErrForbidden) {
+		t.Fatalf("unverified request: %v", err)
+	}
+	denied := false
+	c := sectionPageClient(t, flint.ModelOptions[historyProduct]{
+		Scope: func(_ context.Context, q *model.Builder[historyProduct]) *model.Builder[historyProduct] {
+			return q.WhereEq("team", "north")
+		},
+		Authorize: func(context.Context, resource.Operation, *historyProduct) error { return nil },
+		AuthorizeEdit: func(context.Context, historyProduct) error {
+			if denied {
+				return resource.ErrForbidden
+			}
+			return nil
+		},
+	}, true)
+	const path = "/office/desk/1"
+	c.Get(path).AssertOK().AssertProp("data.values.name", "First").
+		AssertProp("data.saveUrl", "/office/products/1/sections/identity").
+		AssertPropMissing("data.values.price").AssertDontSee("private")
+	c.Get("/office/desk/2").AssertStatus(http.StatusNotFound).AssertDontSee("Second").AssertDontSee("saveUrl")
+	preview := "/office/access/preview/view/editor/" + base64.RawURLEncoding.EncodeToString([]byte("/office"))
+	c.Get(preview + "/desk/1").AssertStatus(http.StatusForbidden).AssertDontSee("First").AssertDontSee("saveUrl")
+	denied = true
+	c.Get(path).AssertStatus(http.StatusForbidden).AssertDontSee("First").AssertDontSee("saveUrl")
 }
