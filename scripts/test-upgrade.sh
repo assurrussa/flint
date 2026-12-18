@@ -1,14 +1,36 @@
 #!/bin/sh
 set -eu
 
-: "${FLINT_TEST_UPGRADE_FROM:?Select a trusted local Flint commit to upgrade from}"
+unset FLINT_MATRIX_ENGINES
+case "${1:-}" in
+    --matrix)
+        : "${FLINT_TEST_UPGRADE_FROM:=67f0598}" "${FLINT_TEST_UPGRADE_TO:=HEAD}"
+        if [ "$#" -gt 2 ]; then
+            echo 'Use --matrix for all engines or specify exactly one engine' >&2
+            exit 1
+        fi
+        if [ -n "${FLINT_TEST_UPGRADE_FIXTURE_KEEP_SDK:-}" ]; then
+            echo 'The matrix requires two unmodified releases' >&2
+            exit 1
+        fi
+        case "${2:-}" in
+            '') export FLINT_MATRIX_ENGINES='sqlite postgres mysql' ;;
+            sqlite|postgres|mysql) export FLINT_MATRIX_ENGINES="$2" ;;
+            *) echo 'Expected sqlite, postgres or mysql' >&2; exit 1 ;;
+        esac
+        ;;
+    '') : "${FLINT_TEST_UPGRADE_FROM:?Select a trusted local Flint commit to upgrade from}" ;;
+    *) echo 'Expected --matrix [sqlite|postgres|mysql]' >&2; exit 1 ;;
+esac
 root="$(CDPATH='' cd -- "$(dirname "$0")/.." && pwd)"
 work="$(mktemp -d "${TMPDIR:-/tmp}/flint-upgrade.XXXXXXXX")"
 trap 'rm -rf "$work"' EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 cd "$root"
-export GOCACHE="$work/build"
+if [ -z "${FLINT_MATRIX_ENGINES:-}" ]; then
+    export GOCACHE="$work/build"
+fi
 python3 -B scripts/test_upgrade_client.py
 
 checkout() {
@@ -20,9 +42,11 @@ checkout() {
 }
 
 checkout "$FLINT_TEST_UPGRADE_FROM" previous
+export FLINT_TEST_UPGRADE_FROM="$commit"
 current="$root"
 if [ -n "${FLINT_TEST_UPGRADE_TO:-}" ]; then
     checkout "$FLINT_TEST_UPGRADE_TO" current
+    export FLINT_TEST_UPGRADE_TO="$commit"
     current="$work/current"
 else
     printf 'current: working tree at %s\n' "$(git rev-parse HEAD)"

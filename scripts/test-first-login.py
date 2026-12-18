@@ -51,7 +51,9 @@ def install(work, app, env):
                  GIT_ALLOW_PROTOCOL='file', GIT_CONFIG_NOSYSTEM='1', GIT_CONFIG_GLOBAL=os.devnull,
                  GIT_CONFIG_COUNT='1', GIT_CONFIG_KEY_0=f'url.{root.as_uri()}.insteadOf',
                  GIT_CONFIG_VALUE_0='https://' + module)
-    release = json.loads(output(go, 'mod', 'download', '-json', module + '@' + revision, cwd=work, env=local))
+    published = os.environ.get('FLINT_RELEASE_MODE', 'local') == 'published'
+    ref = os.environ['FLINT_RELEASE'] if published else revision
+    release = json.loads(output(go, 'mod', 'download', '-json', module + '@' + ref, cwd=work, env=local))
     if release['Origin']['Hash'] != revision:
         raise SystemExit('Local proxy did not resolve the selected commit')
     version = release['Version']
@@ -60,6 +62,13 @@ def install(work, app, env):
     env.update(GOPROXY=f"{proxy.as_uri()},{cache.as_uri()}," + env.get('GOPROXY', 'https://proxy.golang.org'),
                GONOPROXY='none', GONOSUMDB=module, GOMODCACHE=str(work / 'mod'),
                GOFLAGS='-modcacherw -trimpath', GOTOOLCHAIN='local')
+    if published:
+        if version != ref:
+            raise SystemExit('Expected the exact release tag')
+        # The staged zip is only a witness. Install from outside the checkout.
+        env.update(GOPROXY='https://proxy.golang.org,direct', GOENV='off', GOPATH=str(work / 'gopath'),
+                   GOSUMDB='sum.golang.org', GONOSUMDB='none', GOPRIVATE='', GIT_ALLOW_PROTOCOL='https',
+                   GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM='1')
     print('Installing', revision, 'with an empty GOMODCACHE')
     shutil.copyfile(fixtures / 'main.go', app / 'main.go')
     # Preserve both sets of reviewed checksums as in the clean upgrade runner.
@@ -69,9 +78,15 @@ def install(work, app, env):
     (app / 'go.sum').write_text('\n'.join(sorted(checksums)) + '\n')
     subprocess.run([go, 'get', module + '@' + version], cwd=app, env=env, check=True)
     subprocess.run([go, 'mod', 'tidy'], cwd=app, env=env, check=True)
+    subprocess.run([go, 'mod', 'verify'], cwd=app, env=env, check=True)
     installed = json.loads(output(go, 'list', '-m', '-json', module, cwd=app, env=env))
-    if installed['Sum'] != release['Sum'] or installed['GoModSum'] != release['GoModSum']:
+    if (installed['Version'] != version or installed['Sum'] != release['Sum']
+            or installed['GoModSum'] != release['GoModSum']):
         raise SystemExit('The installed module differs from the selected commit')
+    for client in ('react', 'vue'):
+        for asset in (f'ui/dist/{client}/flint-manifest.json', f'ui/sdk/flint-{client}.tgz'):
+            if (Path(installed['Dir']) / asset).read_bytes() != (root / asset).read_bytes():
+                raise SystemExit('Installed client differs from the checkout')
     manifest = json.loads(output(go, 'mod', 'edit', '-json', cwd=app, env=env))
     dependencies = {dep['Path']: dep['Version'] for dep in manifest['Require']}
     if manifest.get('Replace') or dependencies[module] != version or dependencies['go.laravel.com'] != 'v0.4.0':

@@ -4,6 +4,10 @@ github.com/BurntSushi/toml v1.6.0 h1:dRaEfpa2VI55EwlIW72hMRHdWouJeRF7TPYhI+AUQjk
 github.com/BurntSushi/toml v1.6.0/go.mod h1:ukJfTF/6rtPPRCnwkur4qwRxa8vTRFBF0uk2lLoLwho=
 github.com/Masterminds/squirrel v1.5.4 h1:uUcX/aBc8O7Fg9kaISIUsHXdKuqehiXAMQTYX8afzqM=
 github.com/Masterminds/squirrel v1.5.4/go.mod h1:NNaOrjSoIDfDA40n7sr2tPNZRfjzjA400rg+riTZj10=
+github.com/assurrussa/flint v0.0.0-20261218122214-67f059812fed h1:xEXVvyEjd+9kg7wtTwLd2szbPEOGKwwld3d4N6iVY04=
+github.com/assurrussa/flint v0.0.0-20261218122214-67f059812fed/go.mod h1:4jrYanlXlmev8cJ958HykYCBNiU9NEXlVvlFMT6lUSE=
+github.com/assurrussa/flint/integrations/gouploads v0.0.0-20261218122214-67f059812fed h1:26xIR2ADj1fG9B4hprWPTFiQdcBHO+1PWabqhL/wEwE=
+github.com/assurrussa/flint/integrations/gouploads v0.0.0-20261218122214-67f059812fed/go.mod h1:cE9jJK7vBz/5fu8X+jlGnz1tZlcA6sU1FAD8CC4MKNo=
 github.com/assurrussa/gocache v0.2.2 h1:Ca2Q+rjoxpEMjKtxpBNvo7U7y0beW3JjUgXCO38DjGE=
 github.com/assurrussa/gocache v0.2.2/go.mod h1:2phNxsjBMsJ8l9pu04tuhAKEOOVR2ZmU799DLgQZEo8=
 github.com/assurrussa/godi v0.11.1 h1:ac/uoKntM+iOqBIV3uYIEwj+f7mKNOKZFmFfGXDOb8U=
