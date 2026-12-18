@@ -1,13 +1,16 @@
 """Negative controls for the consumer upgrade checks. Run from the repository root."""
+import base64
+import hashlib
 import json
 from pathlib import Path
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
 import unittest
 
-from upgrade_client import check_unchanged, snapshot, sources
+from upgrade_client import check_integrity, check_package, check_unchanged, snapshot, sources
 
 
 class UpgradeChecks(unittest.TestCase):
@@ -38,6 +41,42 @@ class UpgradeChecks(unittest.TestCase):
             result = subprocess.run(cmd, text=True, capture_output=True)
             self.assertNotEqual(result.returncode, 0)
             self.assertIn(f"{client} preflight: invalid SDK lockfile integrity", result.stderr)
+
+    def test_stale_sdk_metadata_with_valid_integrity(self):
+        for client in ("react", "vue"):
+            ui = self.host / "flint-ui" / client
+            ui.mkdir(parents=True)
+            sdk = Path(f"ui/sdk/flint-{client}.tgz").read_bytes()
+            data = json.loads(Path(f"ui/scaffold/{client}/package-lock.json").read_text())
+            path = f"node_modules/@assurrussa/flint-{client}"
+            entry = data["packages"][path]
+            changes = {
+                "version": "0.0.0-stale",
+                "dependencies": {},
+                "peerDependencies": {**entry["peerDependencies"], "vite": "*"},
+                "peerDependenciesMeta": {"vite": {"optional": True}},
+            }
+            for key, value in changes.items():
+                with self.subTest(client=client, key=key):
+                    data["packages"][path] = {**entry, key: value}
+                    (ui / "package-lock.json").write_text(json.dumps(data))
+                    with self.assertRaisesRegex(SystemExit, f"{client} upgrade: invalid SDK lockfile {key}$"):
+                        check_integrity(ui, sdk, "upgrade")
+
+    def test_missing_optional_peer_in_extension_lock(self):
+        manifest = Path("examples/starter/web/testdata/catalog/ui/package.json")
+        archive = self.host / "catalog.tgz"
+        with tarfile.open(archive, "w:gz") as package:
+            package.add(manifest, "package/package.json")
+        contents = archive.read_bytes()
+        entry = json.loads(manifest.read_text())
+        name = entry["name"]
+        entry["integrity"] = "sha512-" + base64.b64encode(hashlib.sha512(contents).digest()).decode()
+        del entry["peerDependenciesMeta"]["@assurrussa/flint-vue"]
+        lock = {"packages": {"node_modules/" + name: entry}}
+        (self.host / "package-lock.json").write_text(json.dumps(lock))
+        with self.assertRaisesRegex(SystemExit, f"invalid {name} lockfile peerDependenciesMeta$"):
+            check_package(self.host, contents, "install", name)
 
     def test_retained_client(self):
         ui = self.host / "flint-ui/react"

@@ -33,7 +33,7 @@ export function sdkPackage(root, client) {
     }
   }
   files.set('native/session-history.js', readFileSync(join(src, 'native/session-history.js')))
-  for (const name of ['build.mjs', 'build.d.mts', 'sdk.mjs']) {
+  for (const name of ['build.mjs', 'build.d.mts', 'sdk.mjs', 'typecheck.mjs']) {
     files.set(name, readFileSync(join(root, 'tools', name)))
   }
 
@@ -69,7 +69,7 @@ export function sdkPackage(root, client) {
       './build': { types: './build.d.mts', import: './build.mjs' },
     },
     dependencies: Object.fromEntries(Object.keys(config.dependencies).sort()
-      .filter(name => name === 'tus-js-client' || name.startsWith('@tiptap/'))
+      .filter(name => name === '@inertiajs/core' || name === 'tus-js-client' || name.startsWith('@tiptap/'))
       .map(name => [name, config.dependencies[name]])),
     peerDependencies: { ...peers, [plugin]: config.devDependencies[plugin], vite: config.devDependencies.vite },
   }

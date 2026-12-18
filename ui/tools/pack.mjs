@@ -14,7 +14,7 @@ try {
   await mkdir(output, { recursive: true })
   for (const client of ['react', 'vue']) {
     const stage = join(temp, client)
-    const { files, packageJSON } = sdkPackage(root, client)
+    const { files } = sdkPackage(root, client)
     for (const [name, data] of files) {
       const path = join(stage, name)
       await mkdir(dirname(path), { recursive: true })
@@ -30,10 +30,16 @@ try {
 
     const lockPath = join(root, 'scaffold', client, 'package-lock.json')
     const lock = JSON.parse(await readFile(lockPath, 'utf8'))
+    const packageJSON = JSON.parse(execFileSync('tar', ['-xOf', archive, 'package/package.json']))
     const dependency = lock.packages['node_modules/' + packageJSON.name]
     const integrity = createHash('sha512').update(await readFile(archive)).digest('base64')
     dependency.version = packageJSON.version
-    dependency.dependencies = packageJSON.dependencies
+    // Replace each map in full, including peers that stopped being optional.
+    for (const key of ['dependencies', 'peerDependencies', 'peerDependenciesMeta']) {
+      const specs = packageJSON[key]
+      if (specs) dependency[key] = Object.fromEntries(Object.keys(specs).sort().map(name => [name, specs[name]]))
+      else delete dependency[key]
+    }
     dependency.integrity = 'sha512-' + integrity
     await writeFile(lockPath, JSON.stringify(lock, null, 2) + '\n')
   }
