@@ -54,7 +54,7 @@ def collect(module, mode, env, work, report, blocks):
             action = event["Action"]
             if action in ("output", "build-output"):
                 msg = event["Output"].strip()
-                if msg and "--- SKIP:" not in msg:
+                if msg and not msg.startswith(("--- SKIP:", "--- FAIL:")):
                     last[name] = msg
             if action == "fail" or action == "build-fail":
                 print(name, last.get(name, "failed"), file=sys.stderr)
@@ -113,6 +113,17 @@ def statements(blocks, target):
             "files": files}
 
 
+def revision():
+    return subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+
+
+def verify_sources(report):
+    if revision() != report["commit"]:
+        sys.exit("Git revision changed during the coverage run")
+    if source_digest() != report["sourceSHA256"]:
+        sys.exit("Root Go sources changed during the coverage run")
+
+
 def main(mode):
     env = environment(mode)
     parent = os.environ.get("FLINT_REPORT_DIR") or None
@@ -121,7 +132,7 @@ def main(mode):
     out = Path(tempfile.mkdtemp(dir=parent, prefix="flint-coverage-")).resolve()
     report = {"mode": mode, "package": PACKAGE, "redisFanout": False, "modules": {},
               "dirty": bool(subprocess.check_output(["git", "--no-optional-locks", "status", "--porcelain"])),
-              "commit": subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()}
+              "commit": revision()}
     report["sourceSHA256"] = source_digest()
     blocks = Counter()
     with tempfile.TemporaryDirectory(prefix="flint-profiles-") as tmp:
@@ -129,8 +140,7 @@ def main(mode):
             collect(module, mode, env, Path(tmp), report, blocks)
     if not blocks or (mode == "all" and not report["redisFanout"]):
         sys.exit("Incomplete coverage run")
-    if source_digest() != report["sourceSHA256"]:
-        sys.exit("Root Go sources changed during the coverage run")
+    verify_sources(report)
     stats = statements(blocks, 85 if mode == "root" else 92)
     report["statements"] = stats
     profile = out / "root.cover"
@@ -141,6 +151,7 @@ def main(mode):
     for flag, name in (("-func", "functions.txt"), ("-html", "coverage.html")):
         subprocess.run([GO, "tool", "cover", flag, str(profile), "-o", str(out / name)],
                        env=env, check=True)
+    verify_sources(report)
     report["total"] = (out / "functions.txt").read_text().splitlines()[-1].split()[-1]
     (out / "summary.json").write_text(json.dumps(report, indent=2) + "\n")
     print("Root package coverage", report["total"], f'{stats["covered"]}/{stats["total"]}', out)

@@ -493,7 +493,8 @@ of the root Go sources and a `statements`
 section with covered and missed counts, per-file totals and uncovered ranges.
 A covered block counts once across packages. The command writes the report
 before failing below 85% for `root` or 92% for `all`. It compares statement
-counts before rounding. Run `python3 -B scripts/test_coverage.py` to check
+counts before rounding. A change to HEAD or the measured Go sources during
+the run invalidates the result. Run `python3 -B scripts/test_coverage.py` to check
 the arithmetic. Compare two fresh runs with the same source digest and mode
 by inspecting `statements.files` and the recorded skips. Only statements in
 `github.com/assurrussa/flint` enter the denominator.
