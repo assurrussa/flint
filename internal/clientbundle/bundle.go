@@ -25,6 +25,7 @@ type Manifest struct {
 	HTMLEditor          bool            `json:"htmlEditor,omitempty"`
 	TreePicker          bool            `json:"treePicker,omitempty"`
 	GalleryEditor       bool            `json:"galleryEditor,omitempty"`
+	SlugEditor          bool            `json:"slugEditor,omitempty"`
 	Client              panelweb.Client `json:"client"`
 	Contract            int             `json:"contract"`
 	Components          []string        `json:"components"`
@@ -33,8 +34,10 @@ type Manifest struct {
 	// Older contract-9 builds predate the per-file inventory.
 	AssetHashes map[string]string `json:"assetHashes,omitempty"`
 	// Optional build metadata for diagnostics. Never used for authorization.
-	Extensions []string                     `json:"extensions,omitempty"`
-	Owners     map[string]map[string]string `json:"owners,omitempty"`
+	SDKVersion     string                       `json:"sdkVersion,omitempty"`
+	SDKFingerprint string                       `json:"sdkFingerprint,omitempty"`
+	Extensions     []string                     `json:"extensions,omitempty"`
+	Owners         map[string]map[string]string `json:"owners,omitempty"`
 }
 
 type Bundle struct {
@@ -210,6 +213,20 @@ func fingerprintAssets(files fs.FS, expected map[string]string) (string, error) 
 }
 
 func (b Bundle) CheckComponents(definition resource.Descriptor) error {
+	if err := b.CheckCapabilities(definition); err != nil {
+		return err
+	}
+	for _, field := range definition.Fields {
+		if field.Component != "" && !slices.Contains(b.Components, field.Component) {
+			owner := fmt.Sprintf("flint: resource %s field %s", definition.Key, field.Key)
+			return missingRegistration(owner, "component", field.Component, "fields")
+		}
+	}
+	return nil
+}
+
+// CheckCapabilities verifies built-in features independently of host registrations.
+func (b Bundle) CheckCapabilities(definition resource.Descriptor) error {
 	if !b.LazyDetail && definition.Presentation != nil && definition.Presentation.LazyDetail {
 		return fmt.Errorf("flint: resource %s requires lazy detail. Rebuild the client with the bundled SDK", definition.Key)
 	}
@@ -220,25 +237,30 @@ func (b Bundle) CheckComponents(definition resource.Descriptor) error {
 	if !b.RelationForms && (definition.Snapshot || many) {
 		return fmt.Errorf("flint: resource %s requires relation forms. Rebuild the client with the bundled SDK", definition.Key)
 	}
+	// Sections refer to these same compiled fields by key, including fields
+	// that are only editable inside an independently saved section.
 	for _, field := range definition.Fields {
-		if field.Kind == resource.HTML && (field.Create || field.Update) && field.Component == "" && !b.HTMLEditor {
+		if field.Component != "" {
+			continue
+		}
+		editable := field.Create || field.Update
+		switch {
+		case editable && field.Slug != nil && !b.SlugEditor:
+			return fmt.Errorf("flint: resource %s field %s requires the Slug editor (slugEditor). "+
+				"Refresh the SDK with `go run github.com/assurrussa/flint/cmd/flint-ui -client %s`, "+
+				"update the lockfile and rebuild the client",
+				definition.Key, field.Key, b.Client)
+		case editable && field.Kind == resource.HTML && !b.HTMLEditor:
 			return fmt.Errorf("flint: resource %s field %s requires the HTML editor. Rebuild the client with the bundled SDK",
 				definition.Key, field.Key)
-		}
-		if field.Tree != nil && (field.Create || field.Update) && field.Component == "" && !b.TreePicker {
+		case editable && field.Tree != nil && !b.TreePicker:
 			return fmt.Errorf("flint: resource %s field %s requires the tree picker. Rebuild the client with the bundled SDK",
 				definition.Key, field.Key)
-		}
-		if field.Gallery != nil && field.Component == "" && !b.GalleryEditor {
+		case field.Gallery != nil && !b.GalleryEditor:
 			return fmt.Errorf("flint: resource %s field %s requires the gallery editor. Rebuild the client with the bundled SDK",
 				definition.Key, field.Key)
 		}
-		if field.Component != "" && !slices.Contains(b.Components, field.Component) {
-			owner := fmt.Sprintf("flint: resource %s field %s", definition.Key, field.Key)
-			return missingRegistration(owner, "component", field.Component, "fields")
-		}
 	}
-
 	return nil
 }
 

@@ -1,12 +1,12 @@
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { copyFile, cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { sdkPackage } from './sdk.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
-const config = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'))
 const output = join(root, 'sdk')
 const temp = await mkdtemp(join(tmpdir(), 'flint-sdk-'))
 
@@ -14,47 +14,12 @@ try {
   await mkdir(output, { recursive: true })
   for (const client of ['react', 'vue']) {
     const stage = join(temp, client)
-    await cp(join(root, 'src', client), join(stage, client), {
-      recursive: true,
-      filter: source => !source.endsWith('/entry.ts'),
-    })
-    await cp(join(root, 'src', 'shared'), join(stage, 'shared'), { recursive: true })
-    await mkdir(join(stage, 'native'))
-    await copyFile(join(root, 'src', 'native', 'session-history.js'), join(stage, 'native', 'session-history.js'))
-    await cp(join(root, 'src', 'datagrid'), join(stage, 'datagrid'), {
-      recursive: true,
-      filter: source => !source.endsWith('/' + (client === 'react' ? 'vue' : 'react')),
-    })
-    await copyFile(join(root, 'tools', 'build.mjs'), join(stage, 'build.mjs'))
-    await copyFile(join(root, 'tools', 'build.d.mts'), join(stage, 'build.d.mts'))
-
-    const framework = client === 'react' ? ['react', 'react-dom'] : ['vue']
-    const inertia = client === 'react' ? '@inertiajs/react' : '@inertiajs/vue3'
-    const plugin = '@vitejs/plugin-' + client
-    const peers = Object.fromEntries([...framework, inertia].map(name => [name, config.dependencies[name]]))
-    const entry = `./${client}/index.${client === 'react' ? 'tsx' : 'ts'}`
-    const gridEntry = client === 'react' ? './datagrid/react/DataGrid.tsx' : './datagrid/vue/index.ts'
-    // Keep the published type surface tied to the same entry as runtime.
-    await writeFile(join(stage, 'index.d.ts'),
-      `/// <reference path="./shared/virtual.d.ts" />\nexport * from '${entry}'\n`)
-
-    const packageJSON = {
-      name: '@assurrussa/flint-' + client,
-      version: '0.2.0',
-      type: 'module',
-      sideEffects: ['**/*.css', './native/session-history.js'],
-      types: './index.d.ts',
-      exports: {
-        '.': { types: './index.d.ts', import: entry },
-        './datagrid': { types: gridEntry, import: gridEntry },
-        './build': { types: './build.d.mts', import: './build.mjs' },
-      },
-      dependencies: Object.fromEntries(Object.entries(config.dependencies).filter(([name]) =>
-        name === 'tus-js-client' || name.startsWith('@tiptap/'))),
-      peerDependencies: { ...peers, [plugin]: config.devDependencies[plugin], vite: config.devDependencies.vite },
+    const { files, packageJSON } = sdkPackage(root, client)
+    for (const [name, data] of files) {
+      const path = join(stage, name)
+      await mkdir(dirname(path), { recursive: true })
+      await writeFile(path, data)
     }
-
-    await writeFile(join(stage, 'package.json'), JSON.stringify(packageJSON, null, 2) + '\n')
     const result = execFileSync('npm', ['pack', '--json', '--ignore-scripts', '--cache', join(temp, 'npm-cache')], {
       cwd: stage,
       encoding: 'utf8',

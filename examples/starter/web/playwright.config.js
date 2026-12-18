@@ -7,6 +7,8 @@ const preferences = process.env.FLINT_TEST_PREFERENCES === '1';
 const relations = process.env.FLINT_TEST_RELATIONS === '1';
 const orders = process.env.FLINT_TEST_ORDERS === '1';
 const sections = process.env.FLINT_TEST_SECTIONS;
+// The compatibility matrix loads a stock dist without custom SDK extensions.
+const stockDist = process.env.FLINT_TEST_STOCK_DIST;
 const actionForms = process.env.FLINT_TEST_ACTION_FORMS;
 const batchEdit = process.env.FLINT_TEST_BATCH_EDIT;
 const staffProfiles = process.env.FLINT_TEST_STAFF_PROFILES === '1';
@@ -178,7 +180,7 @@ export default defineConfig({
       ...((adminDirectory || (profileEditor && independent)) && {
         FLINT_BASE_PATH: '/panel', FLINT_TEST_ADMIN_DIRECTORY: '1',
       }),
-      FLINT_CLIENT_DIR: directory ?? '',
+      FLINT_CLIENT_DIR: directory ?? stockDist ?? '',
       FLINT_CUSTOM_FIELD: directory && !bundleProfile && !actionForms && !batchEdit && !staffProfiles && !treePicker && !gallery ? 'true' : 'false',
       FLINT_TEST_CUSTOM_SIDEBAR: directory && !bundleProfile && !actionForms && !batchEdit && !staffProfiles && !treePicker && !gallery ? 'true' : 'false',
       SESSION_DRIVER: 'database',
