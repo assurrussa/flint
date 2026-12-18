@@ -89,8 +89,8 @@ func (p *Service) ListOperations(ctx context.Context, query OperationQuery) (Ope
 	if query.After != "" {
 		q = q.WhereLt("id", query.After)
 	}
-	rows, err := q.Select("id", opKind, "resource", "format", opStatus, opCode, opAttempt, opProcessed, opTotal,
-		opRowsCount, "skipped", opUnread, "created_at", opExpiry, opSuccessor, opExecVersion).
+	rows, err := q.Select("id", opKind, "resource", opFormat, opStatus, opCode, opAttempt, opProcessed, opTotal,
+		opRowsCount, opSkipped, opUnread, "created_at", opExpiry, opSuccessor, opExecVersion).
 		OrderByDesc("id").Limit(query.Limit + 1).Get[operationRow](ctx)
 	if err != nil {
 		return OperationPage{}, err

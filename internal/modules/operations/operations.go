@@ -119,9 +119,13 @@ func Module(cfg Config) panelweb.Module {
 		},
 	}
 	panelweb.SetRequiredTables(&module, map[string][]string{
-		operationsTable: {"id", opOwner, opStatus, opPayload, "created_at", opDismissed},
-		objectsTable:    {"id", "disk", "backend", opExpiry, opNext},
-		noticeTable:     {"id", noticeLease, opAttempt, opNext, noticeDispatch},
+		operationsTable: {
+			"id", opOwner, opCommand, opDigest, opKind, opFormat, opStatus, "resource", opSuccessor, opCode, opPayload,
+			opAttempt, opProcessed, opRowsCount, opSkipped, opUnread, opExpiry, opPurge, opTotal, "created_at", opNext, opDismissed,
+			opExecRef, opExecStore, opExecBinding, opExecVersion, opExecWrites, opExecDeadline, opExecAck,
+		},
+		objectsTable: {"id", "disk", "backend", opExpiry, opNext},
+		noticeTable:  {"id", noticeLease, opAttempt, opNext, noticeDispatch},
 	})
 	return module
 }

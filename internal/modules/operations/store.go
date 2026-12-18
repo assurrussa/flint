@@ -41,6 +41,9 @@ const (
 	opAttempt        = "attempt"
 	opProcessed      = "processed"
 	opCommand        = "command_key"
+	opDigest         = "digest"
+	opSkipped        = "skipped"
+	opFormat         = "format"
 	opPurge          = "purge_at"
 	opSuccessor      = "successor"
 )
@@ -123,14 +126,14 @@ func operationDismissMigration() db.Migration {
 
 func operationColumns(t *schema.Blueprint) {
 	t.String("id").Length(64).Primary()
-	for _, col := range []string{opOwner, opCommand, "digest", opKind, "format", opStatus} {
+	for _, col := range []string{opOwner, opCommand, opDigest, opKind, opFormat, opStatus} {
 		t.String(col).Length(64)
 	}
 	t.String("resource").Length(255)
 	t.String(opSuccessor).Length(64).Default("")
 	t.String(opCode).Length(64).Default("")
 	t.LongText(opPayload)
-	for _, col := range []string{opAttempt, opProcessed, opRowsCount, "skipped", opUnread, opExpiry, opPurge} {
+	for _, col := range []string{opAttempt, opProcessed, opRowsCount, opSkipped, opUnread, opExpiry, opPurge} {
 		t.BigInteger(col).Default(0)
 	}
 	t.BigInteger(opTotal)
@@ -313,7 +316,7 @@ func (p *Service) submit(ctx context.Context, owner operationOwner, c operationC
 	saved, err := db.TransactionValue(ctx, func(tx context.Context) (operationRow, error) {
 		n, err := operationTable(tx).InsertOrIgnore(tx, db.Values{
 			"id": row.ID, opOwner: row.Owner, opCommand: row.CommandKey,
-			"digest": row.Digest, opKind: row.Kind, "resource": row.Resource, "format": row.Format, opStatus: row.Status,
+			opDigest: row.Digest, opKind: row.Kind, "resource": row.Resource, opFormat: row.Format, opStatus: row.Status,
 			"created_at": row.CreatedAt, opTotal: row.Total, opPayload: row.Payload, opNext: row.CreatedAt,
 			opExecRef: row.ExecRef, opExecBinding: row.ExecBinding, opExecVersion: row.ExecVersion,
 			opExecStore: row.ExecStore, opExecDeadline: row.ExecDeadline,

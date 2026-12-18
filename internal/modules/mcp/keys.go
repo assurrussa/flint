@@ -29,6 +29,7 @@ import (
 
 const (
 	mcpDigestColumn = "digest"
+	mcpNameColumn   = "name"
 	mcpTable        = "mcp_keys"
 	mcpPrefix       = "flint_mcp_"
 	mcpLifetime     = 30 * 24 * time.Hour
@@ -59,7 +60,7 @@ func mcpMigration() db.Migration {
 			if err = schema.Create(ctx, table, func(t *schema.Blueprint) {
 				t.String("id").Length(32).Primary()
 				t.BigInteger(mcpAccount)
-				t.String("name").Length(80)
+				t.String(mcpNameColumn).Length(80)
 				t.String(mcpDigestColumn).Length(64)
 				t.BigInteger("security_version")
 				t.Boolean("verified_mfa")
@@ -312,8 +313,9 @@ func (key *mcpKey) insert(ctx context.Context, security adminauth.Settings) erro
 	now := date.Now(ctx)
 	key.VerifiedMFA, key.CreatedAt, key.ExpiresAt = mfa, now.Unix(), now.Add(mcpLifetime).Unix()
 	err = mcpKeys(ctx).Insert(ctx, db.Values{
-		"id": key.ID, "name": key.Name, mcpDigestColumn: key.Digest, mcpAccount: key.AccountID, "security_version": key.SecurityVersion,
-		"verified_mfa": key.VerifiedMFA, "grant_json": key.GrantJSON, "created_at": key.CreatedAt, "expires_at": key.ExpiresAt,
+		"id": key.ID, mcpNameColumn: key.Name, mcpDigestColumn: key.Digest, mcpAccount: key.AccountID,
+		remoteSecurityVersion: key.SecurityVersion,
+		"verified_mfa":        key.VerifiedMFA, "grant_json": key.GrantJSON, "created_at": key.CreatedAt, "expires_at": key.ExpiresAt,
 	})
 	if err != nil {
 		return err
