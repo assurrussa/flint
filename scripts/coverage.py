@@ -1,5 +1,6 @@
 """Produce one statement profile for the public Flint package across Go modules."""
 from collections import Counter
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -78,6 +79,40 @@ def collect(module, mode, env, work, report, blocks):
             blocks[block] += int(hits)
 
 
+def source_digest():
+    """Identify the measured package separately from the tests exercising it."""
+    digest = hashlib.sha256()
+    for path in sorted(Path(".").glob("*.go")):
+        if not path.name.endswith("_test.go"):
+            digest.update(path.name.encode() + b"\0")
+            digest.update(hashlib.sha256(path.read_bytes()).digest())
+    return digest.hexdigest()
+
+
+def statements(blocks, target):
+    # Keys already contain the file, source range and NumStmt. A shared block
+    # contributes its weight once regardless of how many suites exercised it.
+    files = {}
+    covered = total = 0
+    for block, hits in sorted(blocks.items()):
+        location, weight = block.rsplit(" ", 1)
+        name, span = location.removeprefix(PACKAGE + "/").rsplit(":", 1)
+        stats = files.setdefault(name, {"covered": 0, "total": 0, "missed": 0, "uncoveredBlocks": []})
+        count = int(weight)
+        total += count
+        stats["total"] += count
+        if hits:
+            covered += count
+            stats["covered"] += count
+        elif count:
+            stats["missed"] += count
+            stats["uncoveredBlocks"].append({"range": span, "numStmt": count})
+    required = (target * total + 99) // 100
+    return {"covered": covered, "total": total, "missed": total - covered,
+            "targetPercent": target, "required": required, "meetsTarget": covered >= required,
+            "files": files}
+
+
 def main(mode):
     env = environment(mode)
     parent = os.environ.get("FLINT_REPORT_DIR") or None
@@ -87,12 +122,17 @@ def main(mode):
     report = {"mode": mode, "package": PACKAGE, "redisFanout": False, "modules": {},
               "dirty": bool(subprocess.check_output(["git", "--no-optional-locks", "status", "--porcelain"])),
               "commit": subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()}
+    report["sourceSHA256"] = source_digest()
     blocks = Counter()
     with tempfile.TemporaryDirectory(prefix="flint-profiles-") as tmp:
         for module in MODULES if mode == "all" else MODULES[:1]:
             collect(module, mode, env, Path(tmp), report, blocks)
     if not blocks or (mode == "all" and not report["redisFanout"]):
         sys.exit("Incomplete coverage run")
+    if source_digest() != report["sourceSHA256"]:
+        sys.exit("Root Go sources changed during the coverage run")
+    stats = statements(blocks, 85 if mode == "root" else 92)
+    report["statements"] = stats
     profile = out / "root.cover"
     with profile.open("w") as f:
         print("mode: atomic", file=f)
@@ -103,7 +143,9 @@ def main(mode):
                        env=env, check=True)
     report["total"] = (out / "functions.txt").read_text().splitlines()[-1].split()[-1]
     (out / "summary.json").write_text(json.dumps(report, indent=2) + "\n")
-    print("Root package coverage", report["total"], out)
+    print("Root package coverage", report["total"], f'{stats["covered"]}/{stats["total"]}', out)
+    if not stats["meetsTarget"]:
+        sys.exit(f'{mode}: need {stats["required"]} covered statements for {stats["targetPercent"]}%')
 
 
 if __name__ == "__main__":

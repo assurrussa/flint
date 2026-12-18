@@ -100,3 +100,80 @@ func TestDirectRecordActionChecksRevisionAndAdmission(t *testing.T) {
 		t.Fatalf("row %+v, calls %d, error %v", row, calls, err)
 	}
 }
+
+func TestRejectedOperationsLeaveRecordAndJournalIntact(t *testing.T) {
+	h := newHistoryFixture(t, true)
+	p, ctx := h.panel, h.actor()
+	intruder := flint.WithPrincipal(ctx, flint.Principal{Namespace: "staff", Subject: "outsider"})
+	command := resource.UpdateCommand{Revision: "1", Values: map[string]any{"name": "Rejected change"}}
+	_, err := p.UpdateRecord(intruder, "products", "1", command)
+	if !errors.Is(err, resource.ErrForbidden) {
+		t.Fatalf("outsider: %v", err)
+	}
+	command.Revision = "0"
+	if _, err = p.UpdateRecord(ctx, "products", "1", command); !errors.As(err, new(*resource.ConflictError)) {
+		t.Fatalf("old revision: %v", err)
+	}
+	_, listErr := p.ListRecords(ctx, "unknown", resource.Query{})
+	_, createErr := p.CreateRecord(ctx, "unknown", resource.Mutation{})
+	_, editErr := p.ReadRecordForUpdate(ctx, "unknown", "1")
+	_, updateErr := p.UpdateRecord(ctx, "unknown", "1", command)
+	for _, failure := range []error{
+		listErr, createErr, editErr, updateErr, p.DeleteRecord(ctx, "unknown", "1", "1"),
+		p.RunRecordAction(ctx, "unknown", "1", "save", "1"),
+	} {
+		if !errors.Is(failure, flint.ErrOperationUnavailable) {
+			t.Errorf("missing resource: %v", failure)
+		}
+	}
+	assertConnectionCount(t, ctx, "history_products", 2)
+	row, err := model.Query[historyProduct]().Find(ctx, 1)
+	if err != nil || row.Name != "First" || row.Revision != 1 {
+		t.Fatalf("record %+v: %v", row, err)
+	}
+	page, err := p.ReadRecordHistory(ctx, "products", "1", 0)
+	if err != nil || len(page.Entries) != 0 {
+		t.Fatalf("history %+v: %v", page, err)
+	}
+}
+
+func TestMediaOperationsRequireRegisteredApplication(t *testing.T) {
+	ctx := t.Context()
+	p := flint.New(panelConfig())
+	target := resource.UploadTarget{Resource: "unknown", Field: "photo", RecordID: "1"}
+	if len(p.ResumableUploadFields()) != 0 {
+		t.Fatal("fields published before registration")
+	}
+	_, admit := p.AuthorizeResumableUpload(ctx, target)
+	_, active := p.ActiveMediaKey(ctx, target)
+	_, managed := p.ManagedMediaKey(ctx, target)
+	_, promote := p.PromoteMediaFile(ctx, target, "source", "ready")
+	for _, err := range []error{admit, active, managed, promote} {
+		if !errors.Is(err, flint.ErrPanelNotRegistered) {
+			t.Fatalf("unregistered operation: %v", err)
+		}
+	}
+	client := laraveltest.New(t, appearanceAppOptions(t, p, "media_"))
+	ctx = flint.WithPrincipal(client.Context(), flint.Principal{Namespace: "staff", Subject: "operator"})
+	if _, err := p.AuthorizeResumableUpload(ctx, target); !errors.Is(err, resource.ErrNotFound) {
+		t.Fatalf("unknown field: %v", err)
+	}
+	if _, err := p.ManagedMediaKey(ctx, target); !errors.Is(err, resource.ErrNotFound) {
+		t.Fatalf("unknown reference: %v", err)
+	}
+	if _, err := p.ActiveMediaKey(ctx, target); !errors.Is(err, resource.ErrNotFound) {
+		t.Fatalf("unknown active file: %v", err)
+	}
+	if changed, err := p.PromoteMediaFile(ctx, target, "source", "ready"); err == nil || changed {
+		t.Fatalf("outside transaction: %v", err)
+	}
+	if err := db.Transaction(ctx, func(tx context.Context) error {
+		changed, err := p.PromoteMediaFile(tx, target, "source", "ready")
+		if changed {
+			t.Error("promoted unknown file")
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
