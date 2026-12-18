@@ -176,6 +176,7 @@ func accessInput(ops *panelOperations, reg *registry) access.CompileInput {
 		if route.Permission != "" {
 			in.Routes = append(in.Routes, route.Permission)
 		}
+		in.Routes = append(in.Routes, panelweb.AdditionalPermissions(route.Route)...)
 	}
 	for _, widget := range reg.Widgets {
 		if widget.Permission != "" {
@@ -242,6 +243,13 @@ func ResourcePermission(key string, operation resource.Operation) string {
 // It honors RolePreview narrowing, AccessPolicies and Delegated host wrappers.
 func CheckPermission(ctx context.Context, permission string, scopes ...ScopeRef) error {
 	return access.CheckPermission(ctx, permission, scopes...)
+}
+
+// Can reports whether the current request has a registered permission.
+// Use it to decide which controls to show. Authorize the request itself
+// on the route or in the application even when the control is hidden.
+func Can(ctx context.Context, permission string, scopes ...ScopeRef) bool {
+	return CheckPermission(ctx, permission, scopes...) == nil
 }
 
 func (p *Panel) accessBus(ctx context.Context, prefix string) (AccessBus, error) {

@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { Link } from '@inertiajs/vue3'
-
 import type { InfoProps } from '../shared/contracts.ts'
-import { localized } from '../shared/locale.ts'
+import { pageBack, pageShell } from '../shared/page.ts'
 import { useLocale } from './locale.ts'
+import PageHeader from './PageHeader.vue'
+import Panel from './Panel.vue'
 import Shell from './Shell.vue'
 
 const props = defineProps<InfoProps>()
@@ -11,9 +11,8 @@ const { locale } = useLocale()
 </script>
 
 <template>
-  <Shell v-bind="props" :title="info.title">
-    <Link v-if="info.back?.url" :href="info.back.url" class="flint-link-back">{{ localized(locale.language, info.back.title, info.back.titles) }}</Link>
-    <header class="flint-heading"><h1>{{ info.title }}</h1></header>
-    <section class="flint-panel flint-section"><p>{{ info.body }}</p></section>
+  <Shell v-bind="pageShell(props)" :title="info.title">
+    <PageHeader :title="info.title" :back="pageBack(props, info.back, locale.language)" />
+    <Panel><p>{{ info.body }}</p></Panel>
   </Shell>
 </template>

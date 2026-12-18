@@ -20,7 +20,9 @@ func TestOptionalAbout(t *testing.T) {
 			browser.Get(origin + "/").AssertOK().AssertSee(about)
 			browser.Get(origin + about).AssertRedirect("/login")
 			browser.WithSession(map[string]any{previewSessionKey: true})
-			browser.Get(origin+"/office").AssertOK().AssertProp("navigation.1.url", about)
+			browser.Get(origin+"/office").AssertOK().AssertInertia("Flint/Dashboard").
+				AssertProp("navigation.1.url", about).AssertProp("navigation.1.icon", "document").
+				AssertProp("searchItems.1.url", about).AssertSee("Quick links").AssertSee("About this panel")
 			visit := browser.WithHeader("X-Inertia", "true")
 			version := visit.Get(origin + about).AssertStatus(http.StatusConflict).Header.Get("X-Inertia-Version")
 			visit.WithHeader("X-Inertia-Version", version).Get(origin+about).

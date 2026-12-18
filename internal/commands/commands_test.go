@@ -131,7 +131,7 @@ func TestMakeModuleHostPolicy(t *testing.T) {
 		t.Fatalf("unexpected host module output: %q, %v", out, err)
 	}
 	assertGeneratedSource(t, filepath.Join(dir, "catalog.go"), "func CatalogModule(authorize func(*web.Request) error)",
-		"return resource.ErrForbidden", "Authorize:  authorize")
+		"return resource.ErrForbidden", "Policy(authorize)")
 }
 
 func TestMakePageGeneratesGoAndReactOrVueScreens(t *testing.T) {
@@ -208,8 +208,8 @@ func TestMakeModuleGeneratesDecentralizedModule(t *testing.T) {
 		"package billing",
 		"func InvoiceAuditModule() flint.Module",
 		`const id = "app.invoice-audit"`,
-		`Permissions: []string{"app.invoice-audit.view"}`,
-		"Page:       flint.InfoPage",
+		`Can("app.invoice-audit.view")`,
+		"Renders(flint.InfoPage).Menu(id, title)",
 	} {
 		if !strings.Contains(src, want) {
 			t.Fatalf("generated module missing %q:\n%s", want, src)

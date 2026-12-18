@@ -42,6 +42,7 @@ test('long localized badges fit grouped links and retain their full description'
   await nav.getByRole('link', { name: 'Demo products', exact: true }).click();
   const group = nav.getByRole('group', { name: 'Catalog' });
   const item = group.getByRole('link', { name: 'Demo products', exact: true });
+  await expect(item.locator('svg path')).toHaveAttribute('d', /^M12 2 3 7/);
   await expect(item).toHaveAccessibleDescription(label);
   await expect(item).toHaveAttribute('title', `Demo products (${label})`);
   expect(await nav.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);

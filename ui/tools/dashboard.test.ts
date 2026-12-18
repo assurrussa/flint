@@ -2,11 +2,27 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import {
-  arrange, chartLine, dashboardCards, dashboardKey, dashboardLayout, dashboardSnapshot, defaultLayout, mergeDashboardLayout, moveWidget, receiveDashboard, resizeWidget,
-  saveDashboardLayout, selectedWidth, showWidget, widgetDetail, widgetEmptyText, widgetPosition, type Widget,
+  arrange, chartLine, dashboardCards, dashboardEmpty, dashboardKey, dashboardLayout, dashboardSnapshot, defaultLayout, mergeDashboardLayout, moveWidget, receiveDashboard, resizeWidget,
+  metricIcon, saveDashboardLayout, selectedWidth, showWidget, widgetDetail, widgetEmptyText, widgetPosition, type Widget,
 } from '../src/shared/dashboard.ts'
 import { groupedNavigation } from '../src/shared/navigation.ts'
 import { searchOptions } from '../src/shared/recordNavigation.ts'
+
+test('dashboard shortcuts use the same declared icons and badge overrides as navigation', () => {
+  const url = '/staff/posts'
+  const navigation = [{ id: 'posts', title: 'Posts', icon: 'document', url }]
+  assert.equal(metricIcon({ navigation }, url), 'document')
+  assert.equal(metricIcon({ navigation, navigationBadges: { posts: { count: 5 } } }, url), 'document')
+  assert.equal(metricIcon({ navigation, navigationBadges: { posts: { icon: 'folder' } } }, url), 'folder')
+})
+
+test('a dashboard can consist entirely of host content without CRUD', () => {
+  assert.equal(dashboardEmpty({}, [], []), true)
+  assert.equal(dashboardEmpty({ slots: { 'dashboard.after': [{ id: 'host.after' }] } }), false)
+  assert.equal(dashboardEmpty({ slots: { 'dashboard.before': [{ id: 'host.before' }] } }), false)
+  assert.equal(dashboardEmpty({}, [{ key: 'links', title: 'Links', kind: 'actions', span: 6 }]), false)
+  assert.equal(dashboardEmpty({}, [], [{ title: 'Articles', url: '/panel/articles' }]), false)
+})
 
 test('widget details follow the active language and preserve a numeric zero', () => {
   const row = { label: '#1', detail: '3600.00 RUB', details: { ru: '3 600,00 ₽' }, value: 0 }

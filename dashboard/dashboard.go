@@ -33,48 +33,48 @@ type declaration struct {
 	invalid  bool
 }
 
-func declare(key, title string, kind flint.WidgetKind) declaration {
-	return declaration{widget: flint.DashboardWidget{Key: key, Title: title, Kind: kind}}
+func declare(key, title string, kind flint.WidgetKind, span int) declaration {
+	return declaration{widget: flint.DashboardWidget{Key: key, Title: title, Kind: kind, Span: span}}
 }
 
 // Metric starts a display value or a resource count.
 func Metric(key, title string) MetricSpec {
-	return MetricSpec{declare(key, title, flint.MetricWidget)}
+	return MetricSpec{declare(key, title, flint.MetricWidget, 3)}
 }
 
 // Actions starts a group of shortcuts.
 func Actions(key, title string) ActionsSpec {
-	return ActionsSpec{declare(key, title, flint.ActionsWidget)}
+	return ActionsSpec{declare(key, title, flint.ActionsWidget, 6)}
 }
 
 // Chart displays numeric points in their supplied order.
 func Chart(key, title string) RowsSpec {
-	return RowsSpec{declare(key, title, flint.ChartWidget)}
+	return RowsSpec{declare(key, title, flint.ChartWidget, 6)}
 }
 
 // Distribution compares labeled numeric values.
 func Distribution(key, title string) RowsSpec {
-	return RowsSpec{declare(key, title, flint.DistributionWidget)}
+	return RowsSpec{declare(key, title, flint.DistributionWidget, 6)}
 }
 
 // List displays labeled rows with optional links and details.
 func List(key, title string) RowsSpec {
-	return RowsSpec{declare(key, title, flint.ListWidget)}
+	return RowsSpec{declare(key, title, flint.ListWidget, 12)}
 }
 
 // Activity displays events in their supplied order.
 func Activity(key, title string) RowsSpec {
-	return RowsSpec{declare(key, title, flint.ActivityWidget)}
+	return RowsSpec{declare(key, title, flint.ActivityWidget, 12)}
 }
 
 // Monitor displays status details or numeric readings.
 func Monitor(key, title string) RowsSpec {
-	return RowsSpec{declare(key, title, flint.MonitorWidget)}
+	return RowsSpec{declare(key, title, flint.MonitorWidget, 6)}
 }
 
 // Custom starts a custom widget rendered by componentID from the client slot registry.
 func Custom[T any](key, title, componentID string) CustomSpec[T] {
-	d := declare(key, title, flint.CustomWidget)
+	d := declare(key, title, flint.CustomWidget, 6)
 	d.widget.Component = componentID
 	if componentID == "" {
 		d.invalid = true
@@ -116,7 +116,7 @@ func (d declaration) build(load func(*web.Request) (flint.WidgetData, error)) fl
 	return d.widget
 }
 
-// Span sets the required width in a twelve-column grid.
+// Span overrides the default width in a twelve-column grid.
 func (s MetricSpec) Span(n int) MetricSpec {
 	s.widget.Span = n
 	return s
@@ -182,7 +182,7 @@ func (s MetricSpec) Value(load func(*web.Request) (string, error)) flint.Dashboa
 	})
 }
 
-// Span sets the required width in a twelve-column grid.
+// Span overrides the default width in a twelve-column grid.
 func (s RowsSpec) Span(n int) RowsSpec {
 	s.widget.Span = n
 	return s
@@ -236,7 +236,7 @@ func (s RowsSpec) Rows(load func(*web.Request) ([]flint.WidgetItem, error)) flin
 	})
 }
 
-// Span sets the required width in a twelve-column grid.
+// Span overrides the default width in a twelve-column grid.
 func (s CustomSpec[T]) Span(n int) CustomSpec[T] {
 	s.widget.Span = n
 	return s

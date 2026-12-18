@@ -183,6 +183,7 @@ func validateDemoSeller(ctx context.Context, seller models.DemoSeller) (validati
 func demoSellers(editable, video bool) flint.Registration {
 	definition := flint.Resource[models.DemoSeller]{
 		Key: "demo-sellers", Title: "Demo sellers", Titles: map[string]string{"ru": "Продавцы"},
+		Navigation:   resource.Navigation{Icon: "store"},
 		Presentation: resource.Presentation{TitleField: demoCatalogNameKey, Create: resource.Modal, Edit: resource.Drawer},
 		Fields: []flint.Field{
 			fields.Integer("id", "ID", fields.Sortable()),
@@ -267,6 +268,7 @@ func demoProducts(editable, photoUploads, video, audited bool) flint.Registratio
 	price.Create, price.Update = editable, editable
 	definition := flint.Resource[models.DemoProduct]{
 		Key: "demo-products", Title: "Demo products", Titles: map[string]string{"ru": demoProductsRU},
+		Navigation: resource.Navigation{Icon: "package"},
 		Presentation: resource.Presentation{
 			View: resource.Drawer, Create: resource.Modal, Edit: resource.FullPage, TitleField: demoCatalogNameKey,
 		},

@@ -129,8 +129,9 @@ export function initials(name: string, email: string) {
   return (name.trim() || email).split(/\s+/).slice(0, 2).map(word => [...word][0]).join('').toUpperCase()
 }
 
-export function navigationIcon(url: string, preferred?: string): IconName {
+export function navigationIcon(url: string, preferred?: string, declared?: string): IconName {
   if (preferred && Object.hasOwn(icons, preferred)) return preferred as IconName
+  if (declared && Object.hasOwn(icons, declared)) return declared as IconName
   if (url === panelURL('/')) return 'home'
   if (url === panelURL('/settings/profile') || url === panelURL('/access/administrators')) return 'profile'
   if (url === panelURL('/access')) return 'lock'
@@ -145,7 +146,7 @@ export function sidebarLink(link: NavigationLink, language: Language, badges: Sh
   const label = badge?.count && badge.count > 0
     ? String(badge.count) : localized(language, badge?.text ?? '', badge?.texts)
   return { ...link, text, label, tone: badge?.tone, tooltip: label ? `${text} (${label})` : text,
-    icon: navigationIcon(link.url, badge?.icon) }
+    icon: navigationIcon(link.url, badge?.icon, link.icon) }
 }
 
 export type SidebarLink = ReturnType<typeof sidebarLink>

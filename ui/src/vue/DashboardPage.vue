@@ -8,7 +8,7 @@ import { sidebarLink } from '../shared/navigation.ts'
 import { useLocale } from './locale.ts'
 import Icon from './Icon.vue'
 import DashboardWidgets from './DashboardWidgets.vue'
-import { dashboardKey, type Widget } from '../shared/dashboard.ts'
+import { dashboardEmpty, dashboardKey, type Widget } from '../shared/dashboard.ts'
 import Shell from './Shell.vue'
 import ShellSlots from './ShellSlots.vue'
 
@@ -30,11 +30,12 @@ const links = computed(() => (props.resources ?? []).map(resource => sidebarLink
               :title="t('Appearance settings')" :href="appearanceSettingsUrl"><Icon name="settings" /><span>{{ t('Appearance settings') }}</span></Link>
       </header>
       <ShellSlots :entries="props.slots?.['dashboard.before']" :props="props" />
+      <p v-if="dashboardEmpty(props, dashboardWidgets, resources)">{{ t('No data yet.') }}</p>
       <DashboardWidgets v-if="dashboardWidgets?.length" :key="dashboardKey(props, dashboardWidgets)" :widgets="dashboardWidgets" :shell="props" />
     </div>
-    <section class="flint-panel flint-section flint-dashboard-resources" aria-labelledby="resources-heading">
+    <section v-if="links.length" class="flint-panel flint-section flint-dashboard-resources" aria-labelledby="resources-heading">
       <h2 id="resources-heading">{{ t('Resources') }}</h2>
-      <ul v-if="links.length" class="flint-dashboard-list">
+      <ul class="flint-dashboard-list">
         <li v-for="resource in links" :key="resource.url">
           <Link :href="resource.url" :aria-description="resource.label || undefined" :title="resource.tooltip">
             <Icon :name="resource.icon" /><span>{{ resource.text }}</span>
@@ -43,7 +44,6 @@ const links = computed(() => (props.resources ?? []).map(resource => sidebarLink
           </Link>
         </li>
       </ul>
-      <p v-else>{{ t('No resources are available.') }}</p>
     </section>
     <ShellSlots :entries="props.slots?.['dashboard.after']" :props="props" />
   </Shell>

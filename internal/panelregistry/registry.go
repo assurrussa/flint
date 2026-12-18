@@ -248,8 +248,12 @@ func validateRoute(route panelweb.Route) error {
 	if route.Method == "" || strings.ContainsAny(route.Method, " \t\r\n") || !panelRelativePath(route.Path) || route.Path == "/" {
 		return fmt.Errorf("invalid or reserved route %q %q", route.Method, route.Path)
 	}
-	if panelweb.MissingPermission(route) {
-		return fmt.Errorf("route %q requires a nonempty permission", route.Path)
+	if problem := panelweb.RouteProblem(route); problem != "" {
+		return fmt.Errorf("route %q: %s", route.Path, problem)
+	}
+	if panelweb.IsAPIRoute(route) && (route.Handler == nil || route.Page != "" ||
+		route.Destination != "" || panelweb.RouteNavigation(route) != nil) {
+		return fmt.Errorf("API route %q requires a handler without page or navigation", route.Path)
 	}
 	if (route.Page == GridPage || route.Page == FormPage) && (route.Handler == nil || route.Method != http.MethodGet) {
 		return fmt.Errorf("route %q requires a GET handler for %s", route.Path, route.Page)
@@ -267,14 +271,12 @@ func (reg *Registry) addRoutes(module panelweb.Module) error {
 			return err
 		}
 		if item := panelweb.RouteNavigation(route); item != nil {
-			if err := reg.addPageNavigation(module.ID, &route, *item); err != nil {
+			if err := reg.addPageNavigation(&route, *item); err != nil {
 				return err
 			}
 		}
-		if sharedPage(route.Page) {
-			reg.Pages[route.Page] = corePageOwner
-		} else if route.Page != "" && reg.Pages[route.Page] != module.ID {
-			return fmt.Errorf("route %q must use a page declared by its module: %q", route.Path, route.Page)
+		if err := reg.registerPage(module.ID, route); err != nil {
+			return err
 		}
 		if err := validateMiddleware(route.Middleware); err != nil {
 			return fmt.Errorf("route %q: %w", route.Path, err)
@@ -288,7 +290,10 @@ func (reg *Registry) addRoutes(module panelweb.Module) error {
 		}
 		// Every mount of this route must use the same ordered host guards.
 		route.Middleware = slices.Concat(module.Middleware, route.Middleware)
-		name := "flint.route." + module.ID + "." + strconv.Itoa(i)
+		name := panelweb.RouteName(route)
+		if name == "" {
+			name = "flint.route." + module.ID + "." + strconv.Itoa(i)
+		}
 		reg.registerRoute(RegisteredRoute{
 			Route: route, Name: name, Module: module.ID,
 		})
@@ -297,7 +302,24 @@ func (reg *Registry) addRoutes(module panelweb.Module) error {
 	return nil
 }
 
-func (reg *Registry) addPageNavigation(owner string, route *panelweb.Route, item panelweb.Navigation) error {
+// A route declares its own client dependency, with or without a menu.
+// Module.Pages is still useful for components selected dynamically.
+func (reg *Registry) registerPage(owner string, route panelweb.Route) error {
+	if route.Page == "" {
+		return nil
+	}
+	if sharedPage(route.Page) {
+		reg.Pages[route.Page] = corePageOwner
+		return nil
+	}
+	if existing := reg.Pages[route.Page]; existing != "" && existing != owner {
+		return fmt.Errorf("route %q uses page %q owned by module %q", route.Path, route.Page, existing)
+	}
+	reg.Pages[route.Page] = owner
+	return nil
+}
+
+func (reg *Registry) addPageNavigation(route *panelweb.Route, item panelweb.Navigation) error {
 	if !strings.EqualFold(route.Method, http.MethodGet) || route.Destination != "" ||
 		item.Path != "" || item.Group || item.Authorize != nil {
 		return fmt.Errorf("route %q: inline navigation requires a GET with no separate destination, path, group or policy", route.Path)
@@ -320,9 +342,6 @@ func (reg *Registry) addPageNavigation(owner string, route *panelweb.Route, item
 		return err
 	}
 	route.Destination = item.ID
-	if route.Page != "" && reg.Pages[route.Page] == "" {
-		reg.Pages[route.Page] = owner
-	}
 	return nil
 }
 
@@ -370,7 +389,20 @@ func (reg *Registry) registerRoute(route RegisteredRoute) {
 }
 
 func panelRelativePath(path string) bool {
-	return strings.HasPrefix(path, "/") && !strings.Contains(path, "//") && !strings.ContainsAny(path, "\\#% \t\r\n")
+	if !strings.HasPrefix(path, "/") || strings.Contains(path, "//") || strings.ContainsAny(path, "\\#% \t\r\n") {
+		return false
+	}
+	for part := range strings.SplitSeq(path, "/") {
+		// Laravel supports optional parameters such as {post?}, not a query string.
+		if part == "." || part == ".." {
+			return false
+		}
+		if strings.Contains(part, "?") && (!strings.HasPrefix(part, "{") ||
+			!strings.HasSuffix(part, "?}") || len(part) < 4 || strings.Count(part, "?") != 1) {
+			return false
+		}
+	}
+	return true
 }
 
 func (reg *Registry) addNavigation(destinations []panelweb.Navigation) error {

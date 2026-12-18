@@ -20,7 +20,7 @@ functions from the starter, declare the routes together.
 
 ```go
 routes := flint.Prefix("/posts",
-    flint.Get("/", postIndex).Can("posts.view").Renders(flint.GridPage).Menu("posts", "My posts"),
+    flint.Get("/", postIndex).Can("posts.view").Renders(flint.GridPage).Menu("posts", "My posts").Icon("document"),
     flint.Get("/create", newPost).Can("posts.create").Renders(flint.FormPage).Child("posts", "posts.new", "New post"),
     flint.Get("/{id}/edit", editPost).Can("posts.update").Renders(flint.FormPage).Child("posts", "posts.edit", "Edit post"),
     flint.Post("/", h.Create).Can("posts.create"),
@@ -38,7 +38,8 @@ its own migration there too. Run Laravel migrations before opening the list.
   the configured panel base once, so a move to `/office` gives `/office/posts`.
 - `Can` applies to that route and its menu entry. Give each write its own
   permission. A parent controls navigation only. Apps using their own policy
-  can set `Route.Authorize` directly.
+  can use `.Policy(check)`. Use `flint.Can(r, "posts.update")` to decide
+  whether to show a button. The handler still checks record ownership.
 - `Menu` creates a visible destination. `Child` adds a hidden destination
   with breadcrumbs, an active section and a return link to an authorized
   parent. Use `WithNavigation` for localized titles and other options.

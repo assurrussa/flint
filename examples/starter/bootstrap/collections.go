@@ -19,6 +19,7 @@ func demoCollections() flint.Registration {
 	const products = "products"
 	definition := flint.Resource[Collection]{
 		Key: demoCollectionsKey, Title: "Product collections", Titles: map[string]string{"ru": "Подборки товаров"},
+		Navigation:  resource.Navigation{Icon: "document"},
 		Concurrency: resource.Concurrency{RevisionColumn: starterRevisionColumn},
 		Fields: []flint.Field{
 			fields.Integer("id", "ID", fields.Sortable()),
