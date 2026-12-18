@@ -10,6 +10,9 @@ Choose **trusted local commits**. The test builds and runs their code.
 # Upgrade from the selected commit to the working tree.
 FLINT_TEST_UPGRADE_FROM=a130edd make test-upgrade
 
+# Require the strict writer check on the candidate when upgrading from bd55f25.
+FLINT_TEST_UPGRADE_FROM=bd55f25 FLINT_TEST_UPGRADE_STRICT=1 make test-upgrade
+
 # Reproduce a Go-only update and a release changing both SDKs.
 FLINT_TEST_UPGRADE_FROM=fd9e66c FLINT_TEST_UPGRADE_TO=d26490b make test-upgrade
 FLINT_TEST_UPGRADE_FROM=a130edd FLINT_TEST_UPGRADE_TO=bd55f25 make test-upgrade
@@ -51,6 +54,9 @@ The runner checks the host sources including Go policies, models, entry
 points, fields, pages, slots and Vite configuration. It prints the commit
 pair and each client's result. It runs migrations twice, compares migration
 status, and checks `flint:doctor --json` against the custom client.
+Set `FLINT_TEST_UPGRADE_STRICT=1` for the release candidate. The upgraded
+server must report a successful panel schema check with `--strict`. The
+original server and historical pairs use the original command by default.
 A read-only SQLite check inspects the operation columns, index and
 migration state before the upgrade and after each migration pass. It
 verifies the execution protocol and the exact owner, ID, state and encrypted

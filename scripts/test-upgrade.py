@@ -2,6 +2,7 @@
 import base64
 from contextlib import closing
 import json
+import os
 from pathlib import Path
 import secrets
 import shutil
@@ -209,12 +210,19 @@ def exercise(env, stage):
             raise SystemExit("Replaying migrations changed the execution schema or queued export")
         transition = "already present before upgrade" if already_migrated else "applied during upgrade"
         print(f"Operation execution migration {transition}, queued export unchanged")
-    report = json.loads(app("flint:doctor", "--json", capture=True))
+    args = ["flint:doctor", "--json"]
+    strict = stage == "upgrade" and os.environ.get("FLINT_TEST_UPGRADE_STRICT") == "1"
+    if strict:
+        args.append("--strict")
+    report = json.loads(app(*args, capture=True))
+    if strict and not any(check["id"] == "database.schema" and check.get("connection") == "panel"
+                          and check["status"] == "ok" for check in report["checks"]):
+        raise SystemExit("The upgraded panel writer did not pass flint:doctor --strict")
     info = report["info"]
     if not (report["ok"] and info["verifiedAssets"] > 0 and info["customClient"]
             and info["client"] == env["FLINT_CLIENT"] and info["basePath"] == "/panel"):
         raise SystemExit("The custom client failed flint:doctor")
-    print(f'flint:doctor OK, {info["verifiedAssets"]} verified assets')
+    print(f'{" ".join(args)} OK, {info["verifiedAssets"]} verified assets')
     run("node_modules/.bin/playwright", "test", "--config", "upgrade.config.mjs",
         cwd=host / "web", env=dict(env, UPGRADE_STAGE=stage))
 
