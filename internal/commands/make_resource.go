@@ -6,6 +6,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"regexp"
 	"strings"
 	"text/template"
 	"unicode"
@@ -19,23 +20,27 @@ import (
 )
 
 type makeResourceCommand struct {
-	dir   string
-	pkg   string
-	key   string
-	table string
-	model string
-	force bool
+	dir            string
+	pkg            string
+	key            string
+	table          string
+	model          string
+	revisionColumn string
+	force          bool
 }
 
 type resourceTemplateData struct {
-	Package     string
-	StructName  string
-	ModelPath   string
-	FuncName    string
-	TableName   string
-	ResourceKey string
-	Title       string
+	Package        string
+	StructName     string
+	ModelPath      string
+	FuncName       string
+	TableName      string
+	ResourceKey    string
+	Title          string
+	RevisionColumn string
 }
+
+var revisionColumnName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 
 var existingModelGoTemplate = template.Must(template.New("existing-model").Parse(`package {{.Package}}
 
@@ -47,16 +52,19 @@ import (
 
 // {{.FuncName}} registers the application's existing model with its fields, concurrency policy and scoped access.
 func {{.FuncName}}(
-	fields []flint.Field,
+{{if .RevisionColumn}}	options flint.ModelOptions[models.{{.StructName}}],
+	fields ...flint.Field,
+{{else}}	fields []flint.Field,
 	concurrency flint.Concurrency,
 	options flint.ModelOptions[models.{{.StructName}}],
-) flint.Registration {
+{{end}}) flint.Registration {
 	return flint.Model(flint.Resource[models.{{.StructName}}]{
 		Key:         {{printf "%q" .ResourceKey}},
 		Title:       {{printf "%q" .Title}},
 		Fields:      fields,
-		Concurrency: concurrency,
-	}, options)
+{{if .RevisionColumn}}		Concurrency: flint.Concurrency{RevisionColumn: {{printf "%q" .RevisionColumn}}},
+{{else}}		Concurrency: concurrency,
+{{end}}	}, options)
 }
 `))
 
@@ -132,6 +140,14 @@ func (c *makeResourceCommand) Flags(flags *flag.FlagSet) {
 	flags.StringVar(&c.key, "key", "", "URL resource key (defaults to plural kebab-case)")
 	flags.StringVar(&c.table, "table", "", "Database table name (defaults to plural snake_case)")
 	flags.StringVar(&c.model, "model", "", "Use an existing model (for example example.com/shop/models.Product)")
+	c.revisionColumn = ""
+	flags.Func("revision-column", "Use the model's int64 revision `column` (requires --model)", func(column string) error {
+		if !revisionColumnName.MatchString(column) {
+			return errors.New("flint: --revision-column requires an unqualified column name")
+		}
+		c.revisionColumn = column
+		return nil
+	})
 	flags.BoolVar(&c.force, "force", false, "Overwrite existing files")
 }
 
@@ -169,6 +185,9 @@ func (c *makeResourceCommand) Run(_ context.Context, output *console.Console) er
 
 	tpl := resourceGoTemplate
 	args := ""
+	if c.revisionColumn != "" && c.model == "" {
+		return errors.New("flint: --revision-column requires --model")
+	}
 	if c.model != "" {
 		if c.table != "" {
 			return errors.New("flint: --model uses the application's table mapping and cannot be combined with --table")
@@ -178,6 +197,10 @@ func (c *makeResourceCommand) Run(_ context.Context, output *console.Console) er
 		}
 		tpl = existingModelGoTemplate
 		args = "fields, concurrency, options"
+		if c.revisionColumn != "" {
+			data.RevisionColumn = c.revisionColumn
+			args = "options, fields..."
+		}
 	}
 	var buf bytes.Buffer
 	if err := tpl.Execute(&buf, data); err != nil {

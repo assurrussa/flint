@@ -4,6 +4,16 @@ Flint adds an admin panel to a Laravel Go application. Use the embedded React or
 
 ## Start here
 
+Choose how people will sign in before registering the panel.
+
+| Application | First sign-in |
+| --- | --- |
+| [New Laravel Go project](docs/installation.md#new-project-without-a-site-login) | Add `flint.IndependentAuth()`, run `go run . migrate` and `go run . flint:admin:create owner@example.test`. Open `/admin/login`. The first account becomes the owner. |
+| [Site with an existing login](docs/installation.md#existing-site-with-a-staff-policy) | Keep Laravel Auth and the site's session. Set `LoginURL` to the site's sign-in route and supply a staff policy in `Config.Authorize`. |
+
+The stock Laravel Go welcome page has no `/login` route. Use the first path
+until the site supplies its own login. Both paths support embedded React and Vue.
+
 [Read the Flint guide](docs/index.md), follow [Installation](docs/installation.md),
 or [add your first admin page](docs/custom-pages.md).
 For an existing back office, use the [admin migration roadmap](docs/admin-roadmap.md)
@@ -47,17 +57,23 @@ Each optional workflow lives in its own Go package under [`workflows/`](workflow
 
 ## Add Flint to a Laravel application
 
-Use Go 1.27.5 and Laravel Go v0.4.0. Add the Flint package to `laravel.Options.Packages` in your application's bootstrap. The host supplies its session, login route and a panel-level authorization function. It supplies a database driver when the application or enabled features need storage.
+Use Go 1.27.5 and Laravel Go v0.4.0. Start with the [complete entry point for
+a new app](testdata/first-login/main.go) or, for an existing site, use its own
+staff policy in a function that returns an error.
 
 ```go
 panel := flint.New(flint.Config{
-    Authorize: policies.PanelPrincipal, // your application's staff policy
-}, flint.Dashboard()) // omit Dashboard, or add only the features you need
-options.Packages = append(options.Packages, panel)
-laravel.Run(options)
+    LoginURL: "/staff/sign-in",
+    Authorize: policies.PanelPrincipal,
+}, flint.Dashboard())
+return panel.Run(bootstrap.Options())
 ```
 
-The host still owns its own routes, authentication and database configuration. Flint mounts `/admin` and reuses the host identity by default. Set `Client: flint.Vue` for the embedded Vue client. A plain HTML link to `/admin` loads the panel document; the login destination defaults to `/login`. With no storage modules Flint registers no database migrations of its own. After adding a module that stores data, use the host's normal `go run . migrate`.
+`Panel.Run` registers the panel alongside the host's packages and manages its
+HTTP services. The host retains its own routes, authentication and database
+configuration. A plain link to `/admin` loads the panel. Set `Client: flint.Vue`
+to use Vue. After adding a module that stores data, run `go run . migrate`.
+To add role management later, follow [the Access migration](docs/access.md#move-an-existing-site-to-access).
 
 ### Change the panel URL
 
@@ -408,11 +424,11 @@ Custom fields and pages can inherit the selected palette using `--flint-*` CSS v
 
 Every Flint panel registers these Laravel Go CLI commands:
 
-- `flint:make:resource NAME` — generates a typed `flint.Model` / `flint.Resource[T]` starter file. Use `--model example.com/shop/models.Product` to register an existing model.
-- `flint:make:page NAME` — generates a `flint.PageWith[T]` Go module and a React or Vue SDK v2 screen.
-- `flint:make:module NAME` — generates a self-contained `flint.Module` skeleton. Run `go run . flint:make:module --auth=host Catalog` for an application policy. The default RBAC permission requires Access.
+- `flint:make:resource NAME` — generates a typed `flint.Model` / `flint.Resource[T]` starter file. Use `--model example.com/shop/models.Product` to register an existing model. Add [`--revision-column revision`](docs/resource-modules.md) for a fixed revision column and a variadic field list.
+- `flint:make:page NAME --auth=host` — generates a `flint.PageWith[T]` module and a screen. [Choose a policy](docs/extensions.md#generate-a-page-or-dashboard-widget) with `--auth=host`, `--auth=rbac` or `--auth=panel`. Use `--client both` for React and Vue.
+- `flint:make:module NAME` — generates a self-contained `flint.Module` skeleton. Run `go run . flint:make:module --auth=host Catalog` for an application policy. The default RBAC permission requires Access. Choose [`--kind=resources`](docs/resource-modules.md) to group registrations under one ID using the existing CRUD provider.
 - `flint:make:field NAME` — generates a reusable Go declaration and a React or Vue field. Use `--client both` to generate both editors at once. Choose the binding with `--key` and `--component`, the output with `--client`, `--dir`, `--pkg` and `--ui-dir`. Existing files require `--force`.
-- `flint:make:widget NAME` — generates a `dashboard.Custom[T]` widget and its React or Vue component.
+- `flint:make:widget NAME --auth=rbac` — generates a `dashboard.Custom[T]` widget with a registered Access permission. The same three [policy choices](docs/extensions.md#generate-a-page-or-dashboard-widget) and `--client both` apply.
 - `flint:doctor [--json] [--strict]` — checks client bundle contract/manifest parity, `BasePath` and `Vite` safety, module inventory and migrations. Before serving traffic, [verify the installed schema](docs/installation.md#check-deployment-readiness) on each required writer.
 
 ### Customize a resource record preview
