@@ -12,6 +12,7 @@ import AppearanceFillField from './AppearanceFillField.vue'
 import DesignControls from './DesignControls.vue'
 import SurfaceControls from './SurfaceControls.vue'
 import AppearancePreview from './AppearancePreview.vue'
+import GradientControls from './GradientControls.vue'
 import Icon from './Icon.vue'
 import { useLocale } from './locale.ts'
 
@@ -71,7 +72,8 @@ const bothStops = ['start', 'end'] as const
     <form class="flint-project-form" novalidate @submit.prevent="editor.submit()">
       <fieldset class="flint-palette-field" :disabled="busy"
                 :aria-describedby="state.errors.palette ? id + '-palette-error' : undefined">
-        <legend>{{ t('Project palette') }}</legend>
+        <legend>{{ t('Project palette') }}<span aria-hidden="true">{{ palettes[state.draft.palette] }}</span></legend>
+        <p class="flint-field-hint">{{ t('Choose a palette for both light and dark modes.') }}</p>
         <div class="flint-palette-choices">
           <label v-for="(name, key) in palettes" :key="key" class="flint-palette-choice">
             <input :id="state.draft.palette === key ? id + '-palette' : undefined"
@@ -88,6 +90,31 @@ const bothStops = ['start', 'end'] as const
         </div>
         <p v-if="state.errors.palette" :id="id + '-palette-error'" class="flint-field-error">{{ fieldError('palette') }}</p>
       </fieldset>
+
+      <fieldset class="flint-primary-colors" :disabled="busy">
+        <legend>{{ t('Primary button fill') }}</legend>
+        <div class="flint-fill-options">
+          <label v-for="(name, fill) in buttonFills" :key="fill">
+            <input type="radio" :name="id + '-fill'" :value="fill" :checked="state.draft.fill === fill"
+                   :id="state.draft.fill === fill ? id + '-fill' : undefined"
+                   :aria-invalid="!!state.errors.fill" :aria-describedby="state.errors.fill ? id + '-fill-error' : undefined"
+                   @change="editor.set(selectFill(state.draft, fill))">
+            <span>{{ t(name) }}</span>
+          </label>
+        </div>
+        <p v-if="state.errors.fill" :id="id + '-fill-error'" class="flint-field-error">{{ fieldError('fill') }}</p>
+        <p class="flint-field-hint">{{ t(fillSource(state.draft, mode), { palette: palettes[state.draft.palette] }) }}</p>
+        <div v-if="state.draft.fill !== 'palette'" class="flint-color-stops">
+          <AppearanceColorField v-for="key in state.draft.fill === 'gradient' ? bothStops : startOnly" :key="key"
+                                :id="id + '-' + key" :value="state.draft[key]" :disabled="busy"
+                                :label="key === 'start' ? 'Start color' : 'End color'"
+                                :picker="key === 'start' ? 'Pick start color' : 'Pick end color'"
+                                :error="colorError(key)" @change="value => editor.set({ [key]: value })" />
+        </div>
+        <GradientControls :editor="editor" :draft="state.draft" :mode="mode" />
+      </fieldset>
+
+      <AppearancePreview v-model:mode="mode" :project="state.draft" />
 
       <div class="flint-project-fields">
         <fieldset class="flint-mode-colors" :disabled="busy">
@@ -148,29 +175,7 @@ const bothStops = ['start', 'end'] as const
         </fieldset>
 
         <DesignControls :editor="editor" :draft="state.draft" :busy="busy" />
-        <fieldset class="flint-primary-colors" :disabled="busy">
-          <legend>{{ t('Primary button fill') }}</legend>
-          <div class="flint-fill-options">
-            <label v-for="(name, fill) in buttonFills" :key="fill">
-              <input type="radio" :name="id + '-fill'" :value="fill" :checked="state.draft.fill === fill"
-                     :id="state.draft.fill === fill ? id + '-fill' : undefined"
-                     :aria-invalid="!!state.errors.fill" :aria-describedby="state.errors.fill ? id + '-fill-error' : undefined"
-                     @change="editor.set(selectFill(state.draft, fill))">
-              <span>{{ t(name) }}</span>
-            </label>
-          </div>
-          <p v-if="state.errors.fill" :id="id + '-fill-error'" class="flint-field-error">{{ fieldError('fill') }}</p>
-          <p class="flint-field-hint">{{ t(fillSource(state.draft, mode), { palette: palettes[state.draft.palette] }) }}</p>
-          <div v-if="state.draft.fill !== 'palette'" class="flint-color-stops">
-            <AppearanceColorField v-for="key in state.draft.fill === 'gradient' ? bothStops : startOnly" :key="key"
-                                  :id="id + '-' + key" :value="state.draft[key]" :disabled="busy"
-                                  :label="key === 'start' ? 'Start color' : 'End color'"
-                                  :picker="key === 'start' ? 'Pick start color' : 'Pick end color'"
-                                  :error="colorError(key)" @change="value => editor.set({ [key]: value })" />
-          </div>
-        </fieldset>
       </div>
-      <AppearancePreview v-model:mode="mode" :project="state.draft" />
       <p v-if="invalid" class="flint-field-error" role="status">{{ t('Fix the highlighted colors before applying.') }}</p>
       <section v-if="state.conflict" class="flint-conflict" role="alert">
         <h3>{{ t('Project appearance changed') }}</h3>

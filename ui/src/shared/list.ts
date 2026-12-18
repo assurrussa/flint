@@ -178,10 +178,7 @@ export function appliedSearchFilters({ resource, filters }: ListProps): Record<s
   return key && value ? { [key]: value } : {}
 }
 
-// Focus moves from Clear/Reset to a control which also acts on Enter.
-export function preventRepeatedEnter(event: Pick<KeyboardEvent, 'repeat' | 'key' | 'preventDefault'>) {
-  if (event.repeat && event.key === 'Enter') event.preventDefault()
-}
+export { preventRepeatedEnter } from './navigation.ts'
 
 export function listSearchFilters(filters: Record<string, string>, key: string, value: string) {
   const next = { ...filters }

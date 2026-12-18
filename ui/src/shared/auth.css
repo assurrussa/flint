@@ -24,7 +24,7 @@
   [data-theme-mode="system"] .brand-logo-light { display: none; }
   [data-theme-mode="system"] .brand-logo-dark { display: inline-block; }
 }
-.auth-card { display: flow-root; border: 1px solid var(--flint-border); background: var(--flint-surface); border-radius: var(--flint-panel-radius); padding: clamp(1rem, 4vw, 1.5rem); color: var(--flint-ink); }
+.auth-card { display: flow-root; border: 1px solid var(--flint-border); background: var(--flint-surface); border-radius: var(--flint-panel-radius); box-shadow: var(--flint-panel-shadow); padding: clamp(1rem, 4vw, 1.75rem); color: var(--flint-ink); }
 .auth-card p { color: var(--flint-muted); }
 .auth-card > :first-child { margin-top: 0; }
 .auth-card > :last-child { margin-bottom: 0; }

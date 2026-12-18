@@ -122,6 +122,7 @@ func cloneItems(items []flint.WidgetItem) []flint.WidgetItem {
 	items = slices.Clone(items)
 	for i := range items {
 		items[i].Labels = maps.Clone(items[i].Labels)
+		items[i].Details = maps.Clone(items[i].Details)
 	}
 	return items
 }

@@ -197,9 +197,10 @@ test('independent login, account settings and the public project brand', async (
   await expect(page.getByRole('link', { name: 'Appearance settings' })).toHaveAttribute('href', '/admin/settings/appearance');
   await expect(page.getByRole('region', { name: 'Total products' }).locator('strong')).toHaveText('3');
   const quickActions = page.getByRole('region', { name: 'Quick actions' });
-  await expect(quickActions.getByRole('link')).toHaveText(['Add product', 'Add seller']);
+  await expect(quickActions.getByRole('link')).toHaveText(['Add product', 'Add seller', 'New order']);
   await expect(quickActions.getByRole('link', { name: 'Add product' })).toHaveAttribute('href', '/admin/demo-products/create');
   await expect(quickActions.getByRole('link', { name: 'Add seller' })).toHaveAttribute('href', '/admin/demo-sellers/create');
+  await expect(quickActions.getByRole('link', { name: 'New order' })).toHaveAttribute('href', '/admin/demo-orders/create');
   await expect.poll(() => page.evaluate(() => sessionStorage.getItem('historyKey'))).toMatch(/^\[/);
   const session = (await context.cookies()).find(cookie => cookie.name === 'flint_admin_session');
   expect(session.expires).toBeGreaterThan(Date.now() / 1000);

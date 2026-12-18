@@ -171,6 +171,16 @@ layout controls display only. A hidden widget can still load data. Choose
 **Arrange widgets** to preview changes and **Save** to persist the current
 order and hidden keys.
 
+In the independent starter with the catalog and Access enabled, select
+a metric to open its authorized resource list. Select an order status
+to filter the list. The status totals and four most recent orders
+(by descending ID) require permission to list all orders. They use
+active orders on the catalog connection.
+
+Use named fields for `flint.WidgetItem` literals. The optional `Details`
+map localizes `Detail` just as `Labels` localizes `Label`. Both clients
+fall back to the original text when a translation is missing.
+
 ![Dashboard in the React starter](starter-dashboard-react.png)
 
 [See the same dashboard on a phone in Vue dark mode](starter-dashboard-mobile-vue.png).

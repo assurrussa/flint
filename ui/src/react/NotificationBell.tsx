@@ -27,10 +27,11 @@ export function NotificationBell({ center }: { center: NotificationCenter }) {
   return <details ref={details} className="flint-inbox" onToggle={event => controller.toggle(event.currentTarget.open)}>
     <summary className="flint-icon-button" role="button" aria-label={t('Notifications')} aria-description={hint} title={hint}>
       <Icon name="bell" />
-      {!!unread && <strong>{unread}</strong>}
+      {!!unread && <strong aria-hidden="true"><span className="flint-sr-only">{unread}</span></strong>}
     </summary>
     <div className="flint-inbox-popover">
-      <div className="flint-inbox-heading"><strong>{t('Notifications')}</strong>
+      <div className="flint-inbox-heading">
+        <strong>{t('Notifications')}{!!unread && <span title={hint}><span className="flint-sr-only">{' ' + t('Unread') + ' '}</span>{unread}</span>}</strong>
         <Link href={center.url} onClick={() => closeDisclosure(details.current)}>{t('All notifications')}</Link>
       </div>
       <NotificationList controller={controller} view="preview" />
@@ -48,12 +49,12 @@ export function NotificationList({ controller, view }: { controller: InboxContro
 
   return <div aria-busy={busy} className="flint-inbox-feed" tabIndex={-1} onClickCapture={focusInbox}>
     <div className="flint-inbox-tools">
-      {history && <div className="flint-inbox-filters">
+      {history && <div className="flint-inbox-filters" role="group" aria-label={t('Notifications')}>
         <button type="button" aria-pressed={!state.unreadOnly} disabled={busy} onClick={() => void controller.filter(false)}>{t('All')}</button>
         <button type="button" aria-pressed={state.unreadOnly} disabled={busy} onClick={() => void controller.filter(true)}>{t('Unread')}</button>
       </div>}
       {page?.readAllUrl && page.unread > 0 && <button className="flint-inbox-action" type="button" disabled={busy}
-        onClick={() => void controller.mark(view)}>{t('Mark all as read')}</button>}
+        onClick={() => void controller.mark(view)}><Icon name="check" />{t('Mark all as read')}</button>}
     </div>
     {error && <p className="flint-inbox-message" role="alert">{t(error)}{' '}
       <button type="button" className="flint-inbox-action" onClick={() => void controller.reload(view)}>{t('Retry')}</button>
@@ -70,7 +71,9 @@ export function NotificationList({ controller, view }: { controller: InboxContro
         {!item.readAt && <button className="flint-inbox-action" type="button" disabled={busy} aria-description={item.title}
           onClick={() => void controller.mark(view, item)}><Icon name="check" />{t('Mark as read')}</button>}
       </li>)}
-    </ul> : <p className="flint-inbox-message" role="status">{t(history && state.unreadOnly ? 'No unread notifications.' : 'No notifications yet.')}</p>)}
+    </ul> : <p className="flint-inbox-message" role="status">
+      <Icon name="bell" />{t(history && state.unreadOnly ? 'No unread notifications.' : 'No notifications yet.')}
+    </p>)}
     {history && (state.previous || page?.next) && <div className="flint-actions flint-inbox-paging">
       <button type="button" className="flint-button flint-button-secondary" disabled={busy || !state.previous}
         onClick={() => void controller.previous()}>{t('Previous')}</button>

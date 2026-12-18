@@ -18,7 +18,10 @@ func TestHostLoaders(t *testing.T) {
 	denied := errors.New("restricted")
 	check := func(*web.Request) error { return denied }
 	titles := map[string]string{"ru": "Продажи"}
-	items := []flint.WidgetItem{{Label: "June", Labels: map[string]string{"ru": "Июнь"}, Value: 7}}
+	items := []flint.WidgetItem{{
+		Label: "June", Labels: map[string]string{"ru": "Июнь"}, Value: 7,
+		Detail: "Seven orders", Details: map[string]string{"ru": "Семь заказов"},
+	}}
 	calls := 0
 	rows := func(r *web.Request) ([]flint.WidgetItem, error) {
 		if r != request {
@@ -48,8 +51,9 @@ func TestHostLoaders(t *testing.T) {
 			t.Fatalf("unexpected %s data: %+v, %v", kind, data, err)
 		}
 		data.Items[0].Labels["ru"] = "changed"
-		if items[0].Labels["ru"] != "Июнь" {
-			t.Fatalf("%s exposed the loader's labels", kind)
+		data.Items[0].Details["ru"] = "changed"
+		if items[0].Labels["ru"] != "Июнь" || items[0].Details["ru"] != "Семь заказов" {
+			t.Fatalf("%s exposed the loader's translations", kind)
 		}
 	}
 	if calls != 5 {

@@ -97,6 +97,11 @@ export function keyboardModifiesClick(event: MouseEvent) {
   return event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0
 }
 
+// A held Enter must not activate the control that just received focus.
+export function preventRepeatedEnter(event: Pick<KeyboardEvent, 'repeat' | 'key' | 'preventDefault'>) {
+  if (event.repeat && event.key === 'Enter') event.preventDefault()
+}
+
 export function localizedHeaderLinks(links: ShellProps['headerLinks'], language: Language) {
   return (links ?? []).map(({ id, label, labels, icon, count, url }) => ({
     id, url, label: localized(language, label, labels),
@@ -172,7 +177,8 @@ export function groupedNavigation({ navigation = [], navigationGroups = [], navi
   const result: ({ link: SidebarLink } | { group: NavigationGroup, children: SidebarLink[] })[] = []
   const favorites = pinned.flatMap(id => links.find(item => item.id === id) ?? [])
   if (favorites.length) result.push({
-    group: { id: 'flint.favorites', title: 'Favorites', titles: { ru: 'Избранное' } }, children: favorites,
+    // Keep the synthetic group outside the set of valid host navigation IDs.
+    group: { id: ':favorites', title: 'Favorites', titles: { ru: 'Избранное' } }, children: favorites,
   })
   for (const link of links) {
     if (link.id && pinned.includes(link.id)) continue

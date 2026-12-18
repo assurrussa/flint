@@ -2,7 +2,7 @@ import { panelURL } from '../shared/panelPath.ts'
 import { Link } from '@inertiajs/react'
 
 import type { NavigationLink, ShellProps } from '../shared/contracts.ts'
-import { localized } from '../shared/locale.ts'
+import { sidebarLink } from '../shared/navigation.ts'
 import { useLocale } from './locale.ts'
 import { Icon } from './Icon.tsx'
 import { DashboardWidgets } from './DashboardWidgets.tsx'
@@ -16,23 +16,29 @@ export function DashboardPage({ appearanceSettingsUrl, resources = [], dashboard
   dashboardWidgets?: Widget[]
 }) {
   const { language, t } = useLocale()
+  const links = resources.map(resource => sidebarLink(resource, language, shell.navigationBadges))
   return (
     <Shell {...shell} title={t('Dashboard')} active={panelURL()}>
       <div className="flint-dashboard-overview">
         <header className="flint-heading">
           <h1>{t('Dashboard')}</h1>
-          {appearanceSettingsUrl && <Link className="flint-button flint-button-secondary" href={appearanceSettingsUrl}><Icon name="settings" /><span>{t('Appearance settings')}</span></Link>}
+          {appearanceSettingsUrl && <Link className="flint-button flint-button-secondary" title={t('Appearance settings')}
+            href={appearanceSettingsUrl}><Icon name="settings" /><span>{t('Appearance settings')}</span></Link>}
         </header>
         <SlotOutlet entries={shell.slots?.['dashboard.before']} props={shell} />
         {!!dashboardWidgets.length && <DashboardWidgets key={dashboardKey(shell, dashboardWidgets)} widgets={dashboardWidgets} shell={shell} />}
       </div>
-      <section className="flint-panel flint-section" aria-labelledby="resources-heading">
+      <section className="flint-panel flint-section flint-dashboard-resources" aria-labelledby="resources-heading">
         <h2 id="resources-heading">{t('Resources')}</h2>
-        {resources.length ? (
+        {links.length ? (
           <ul className="flint-dashboard-list">
-            {resources.map(resource => (
+            {links.map(resource => (
               <li key={resource.url}>
-                <Link href={resource.url}>{localized(language, resource.title, resource.titles)}<span aria-hidden="true">→</span></Link>
+                <Link href={resource.url} aria-description={resource.label || undefined} title={resource.tooltip}>
+                  <Icon name={resource.icon} /><span>{resource.text}</span>
+                  {resource.label && <span className="flint-nav-badge" data-tone={resource.tone} aria-hidden="true">{resource.label}</span>}
+                  <Icon name="chevron" />
+                </Link>
               </li>
             ))}
           </ul>

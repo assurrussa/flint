@@ -165,15 +165,15 @@ test('previews all palettes, explains overriding fills and preserves inherited c
   const choices = page.getByRole('group', { name: 'Project palette' });
   await expect(choices.getByRole('radio')).toHaveCount(6);
   await expect(palette(page, 'Flint')).toBeChecked();
-  await expect(preview(page, 'light').locator('.flint-button')).toHaveCSS('background-image', /rgb\(29, 86, 181\)/);
-  await expect(preview(page, 'dark').locator('.flint-button')).toHaveCSS('background-image', /rgb\(167, 189, 255\)/);
-  await expect(preview(page, 'dark').locator('.flint-button')).toHaveCSS('color', 'rgb(17, 21, 27)');
+  await expect(preview(page, 'light').locator('.flint-button')).toHaveCSS('background-image', /rgb\(190, 18, 60\)/);
+  await expect(preview(page, 'dark').locator('.flint-button')).toHaveCSS('background-image', /rgb\(251, 113, 133\)/);
+  await expect(preview(page, 'dark').locator('.flint-button')).toHaveCSS('color', 'rgb(76, 5, 25)');
   for (const name of ['Ocean', 'Graphite', 'Emerald', 'Violet', 'Mono', 'Flint']) {
     await palette(page, name).check();
     const colors = await choices.locator(`.flint-palette-swatch[data-palette="${name.toLowerCase()}"] span`)
       .evaluateAll(elements => elements.map(element => getComputedStyle(element).backgroundColor));
     expect(new Set(colors).size, name + ' shows both mode accents').toBe(2);
-    if (name === 'Flint') expect(colors).toEqual(['rgb(29, 86, 181)', 'rgb(167, 189, 255)']);
+    if (name === 'Flint') expect(colors).toEqual(['rgb(190, 18, 60)', 'rgb(251, 113, 133)']);
     await expect(page.getByText(`Using the ${name} palette`, { exact: true })).toBeVisible();
     for (const mode of ['light', 'dark']) {
       const sample = preview(page, mode);
@@ -198,6 +198,47 @@ test('previews all palettes, explains overriding fills and preserves inherited c
   await expect(preview(page, 'light').locator('.flint-button')).toHaveCSS('background-image', /rgb\(19, 115, 88\)/);
   await expect(preview(page, 'dark').locator('.flint-button')).toHaveCSS('background-image', /rgb\(56, 189, 248\)/);
   await expect(html(page)).toHaveAttribute('data-palette', 'flint');
+});
+
+test('saves a gradient preset and speed, respects reduced motion and isolates preview edits', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await signIn(page);
+  await page.goto(appearanceURL);
+  const animation = page.getByRole('switch', { name: 'Animate gradient' });
+  const speed = page.getByRole('group', { name: 'Animation speed' });
+  const primary = preview(page, 'light').locator('.flint-button');
+  const secondary = page.locator('.flint-gradient-sample .flint-button-secondary');
+  await expect(animation).not.toBeChecked();
+  await page.getByRole('button', { name: 'Editorial Dual' }).click();
+  await expect(field(page, 'Start color')).toHaveValue('#BE123C');
+  await expect(field(page, 'End color')).toHaveValue('#0F766E');
+  await expect(primary).toHaveCSS('animation-duration', '6s');
+  await speed.getByRole('button', { name: 'Fast' }).click();
+  await expect(primary).toHaveCSS('animation-duration', '2.5s');
+  await expect(preview(page, 'dark').locator('.flint-button')).toHaveCSS('animation-duration', '2.5s');
+  await expect(secondary).toHaveCSS('animation-name', 'none');
+  expect((await saveProject(page)).status()).toBe(200);
+  try {
+    await page.reload();
+    await expect(animation).toBeChecked();
+    await expect(speed.getByRole('button', { name: 'Fast' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(primary).toHaveCSS('animation-duration', '2.5s');
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await expect(primary).toHaveCSS('animation-name', 'none');
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await animation.click();
+    await expect(primary).toHaveCSS('animation-name', 'none');
+    await expect(primary).toHaveCSS('background-image', /linear-gradient/);
+    const apply = page.getByRole('button', { name: 'Apply', exact: true });
+    await expect(apply).toBeEnabled();
+    await expect(apply).toHaveCSS('animation-duration', '2.5s');
+    expect((await saveProject(page)).status()).toBe(200);
+    await page.reload();
+    await expect(animation).not.toBeChecked();
+  } finally {
+    await page.getByRole('button', { name: 'Reset appearance', exact: true }).click();
+    expect((await saveProject(page)).status()).toBe(200);
+  }
 });
 
 test('accepts newer mode from another session without restoring a stale history preference', async ({ page, browser, baseURL }) => {
