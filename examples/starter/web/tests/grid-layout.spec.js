@@ -59,6 +59,14 @@ test('customizes and restores the product table on mobile and desktop', async ({
   await button('Customize view').click();
   await expect(drawer).toBeVisible();
   expect(await drawer.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+  for (const control of [
+    drawer.getByRole('button', { name: 'Close', exact: true }),
+    drawer.getByRole('combobox', { name: 'Density' }),
+    drawer.locator('.datagrid-position button:enabled').first(),
+  ]) {
+    const box = await control.boundingBox();
+    expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+  }
   await page.screenshot({ path: info.outputPath('grid-settings-mobile.png') });
   await saved(() => button('Reset layout').click());
   await button('Done').click();

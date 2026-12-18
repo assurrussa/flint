@@ -3,7 +3,7 @@ import { Link, router, usePage } from '@inertiajs/vue3'
 import { computed, onMounted, onUnmounted, ref, useId, useTemplateRef, watch } from 'vue'
 import type { SlotProps } from '../shared/contracts.ts'
 import { backdropClick, keyboardModifiesClick, manageDialog, searchShortcut } from '../shared/navigation.ts'
-import { paletteLifecycle, rememberRecord, searchOptions, selectedResultIndex, shortcutHelp, workspaceShortcut, type RecordResult } from '../shared/recordNavigation.ts'
+import { paletteLifecycle, rememberRecord, searchMessage, searchOptions, selectedResultIndex, shortcutHelp, workspaceShortcut, type RecordSearch } from '../shared/recordNavigation.ts'
 import { searchKey } from '../shared/search.ts'
 import Icon from './Icon.vue'
 import { useLocale } from './locale.ts'
@@ -11,8 +11,7 @@ import { useLocale } from './locale.ts'
 const props = defineProps<SlotProps>()
 const { locale, t } = useLocale()
 const page = usePage()
-const records = ref<RecordResult[]>([])
-const failed = ref(false)
+const search = ref<RecordSearch>({ records: [], status: 'idle' })
 const help = useTemplateRef<HTMLDetailsElement>('help')
 watch(() => [page.props, props.workspace], () => {
   const { resource, record, mode } = page.props as { resource?: { key: string }, record?: { id: string }, mode?: string }
@@ -26,12 +25,11 @@ const input = useTemplateRef<HTMLInputElement>('input')
 const id = useId()
 watch([input, dialog, () => props.recordNavigation, () => props.workspace], (_, __, onCleanup) => {
   if (!input.value || !dialog.value) return
-  onCleanup(paletteLifecycle(props, dialog.value, input.value, (results, error) => {
-    records.value = results
-    failed.value = !!error
-  }))
+  onCleanup(paletteLifecycle(props, dialog.value, input.value, result => { search.value = result }))
 }, { flush: 'post' })
-const items = computed(() => searchOptions(props, locale.value.language, query.value, records.value))
+const items = computed(() => searchOptions(props, locale.value.language, query.value, search.value.records))
+const label = computed(() => t(props.recordNavigation ? 'Search pages and records' : 'Search pages'))
+const message = computed(() => searchMessage(search.value.status, items.value.length))
 const selected = computed(() => selectedResultIndex(items.value, selection.value))
 
 function open(showHelp = false) {
@@ -85,7 +83,7 @@ watch(selected, index => {
     <section>
       <div class="flint-field flint-search-field">
         <Icon name="search" />
-        <input ref="input" v-model="query" role="combobox" :aria-label="t('Search pages')" :placeholder="t(recordNavigation ? 'Search pages and records' : 'Search pages')"
+        <input ref="input" v-model="query" role="combobox" :aria-label="label" :placeholder="label"
                :aria-controls="id" aria-expanded="true" aria-autocomplete="list"
                :aria-activedescendant="items.length ? id + '-' + selected : undefined"
                @input="selection = undefined" @keydown="keys">
@@ -93,17 +91,16 @@ watch(selected, index => {
           <Icon name="close" />
         </button>
       </div>
-      <ul :id="id" class="flint-search-items" role="listbox" :aria-label="t('Search pages')">
+      <ul :id="id" class="flint-search-items" role="listbox" :aria-label="label" :aria-busy="search.status === 'loading'">
         <li v-for="(item, index) in items" :key="item.id ?? item.url" role="presentation">
           <span v-if="item.heading" class="flint-search-heading">{{ item.heading }}</span>
           <Link :id="id + '-' + index" role="option" tabindex="-1" :aria-selected="index === selected" :href="item.url"
                 @mousemove="selection = item.url" @click="!keyboardModifiesClick($event) && dialog?.close()">
-            <span>{{ item.title }}</span><small>{{ item.detail }}</small>
+            <span>{{ item.title }}</span><small :class="{ 'flint-sr-only': item.grouped }">{{ item.detail }}</small>
           </Link>
         </li>
       </ul>
-      <p v-if="failed" class="flint-empty" role="status">{{ t('Record search unavailable.') }}</p>
-      <p v-else-if="!items.length" class="flint-empty" role="status">{{ t('No matching pages.') }}</p>
+      <p :class="message ? 'flint-empty' : 'flint-sr-only'" role="status" aria-atomic="true">{{ message ? t(message) : '' }}</p>
       <details v-if="recordNavigation" class="flint-search-help" ref="help">
         <summary>{{ t('Keyboard shortcuts') }}</summary>
         <div v-for="[key, label] in shortcutHelp(t)" :key="key"><span>{{ label }}</span><kbd>{{ key }}</kbd></div>

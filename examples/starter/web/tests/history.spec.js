@@ -46,9 +46,23 @@ test('loads history on demand, compares versions, rejects a stale restore and re
   await button(product, 'View').click();
   const detail = page.locator('.flint-record-detail[open]');
   const tab = detail.getByRole('tab', { name: 'History', exact: true });
-  await expect(tab).toBeVisible();
+  const tabs = detail.getByRole('tablist', { name: 'Form sections' });
+  const tabRows = () => tabs.evaluate(el => new Set([...el.children].map(child => child.offsetTop)).size);
+  await expect(tabs.getByRole('tab')).toHaveCount(4);
+  for (const [width, height] of [[390, 844], [320, 568]]) {
+    await page.setViewportSize({ width, height });
+    await expect.poll(tabRows).toBe(2);
+    await expect.poll(() => tabs.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await expect(tab).toBeInViewport({ ratio: 1 });
+  }
   expect(requests.filter(req => req.method() === 'GET')).toHaveLength(0);
-  await tab.click();
+  await tabs.getByRole('tab', { name: 'General' }).press('End');
+  await expect(tab).toBeFocused();
+  await expect(tab).toHaveAttribute('aria-selected', 'true');
+  await page.setViewportSize({ width: 480, height: 320 });
+  await expect.poll(tabRows).toBe(1);
+  await expect(tab).toBeInViewport({ ratio: 1 });
+  await page.setViewportSize({ width: 1680, height: 960 });
   const panel = detail.getByRole('tabpanel', { name: 'History' });
   await expect(panel.getByText('Record created', { exact: true })).toBeVisible();
   await button(panel, 'Compare').click();

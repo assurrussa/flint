@@ -25,7 +25,7 @@
 }
 .flint-confirm-icon[data-danger="true"] { background: var(--flint-danger-surface); color: var(--flint-danger); }
 .flint-confirm-icon svg, .flint-notification-icon svg { inline-size: 1.2rem; block-size: 1.2rem; }
-.flint-confirm > .flint-feedback-close { position: absolute; inset: .45rem .45rem auto auto; }
+.flint-confirm > .flint-feedback-close { position: absolute; inset-block-start: .45rem; inset-inline-end: .45rem; }
 .flint-confirm-controls { display: flex; flex-wrap: wrap; gap: .55rem; justify-content: end; margin-block-start: 1.3rem; }
 .flint-confirm-danger { background: light-dark(#a52d3b, #f4979b); color: light-dark(#fff, #241318); }
 
@@ -58,17 +58,16 @@
   color: light-dark(#14532d, var(--flint-ink));
   display: grid;
   gap: 2px 12px;
-  grid-template-columns: 20px minmax(0, 1fr) 24px;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
   overflow: hidden;
   overflow-wrap: anywhere;
   padding: 12px 16px;
-  pointer-events: none;
+  /* Let the card receive hover, selection and scrolling. Only the gaps pass clicks through. */
+  pointer-events: auto;
 }
-/* Keep persistent notices above the save bar, including full-page editors.
-   Only interactive parts of a notice may intercept a pointer. */
-body:has(.flint-editor-actions) .flint-notifications,
+/* Leave the sticky editor and appearance actions reachable. */
+body:has(.flint-editor-actions, .flint-project-form) .flint-notifications,
 dialog .flint-notifications { inset-block-end: calc(5rem + env(safe-area-inset-bottom)); }
-.flint-notification :is(button, a, details) { pointer-events: auto; }
 .flint-notification[data-type="info"] {
   --flint-notification-accent: light-dark(#0f766e, #2dd4bf);
   --flint-notification-surface: light-dark(#ccfbf1, #115e59);
@@ -88,14 +87,15 @@ dialog .flint-notifications { inset-block-end: calc(5rem + env(safe-area-inset-b
 .flint-notification-icon svg { display: block; inline-size: 20px; block-size: 20px; }
 .flint-notification-title { font-weight: 600; line-height: 1.45; }
 .flint-feedback-close { color: var(--flint-muted); }
-.flint-feedback-close svg { inline-size: .975rem; block-size: .975rem; }
+.flint-feedback-close svg { inline-size: 1.15rem; block-size: 1.15rem; }
 .flint-notification .flint-feedback-close {
   grid-column: 3;
   grid-row: 1;
   color: inherit;
-  margin-block: -2px;
-  min-block-size: 24px;
-  min-inline-size: 24px;
+  margin-block: -6px;
+  margin-inline-end: -6px;
+  min-block-size: 32px;
+  min-inline-size: 32px;
   padding: 2px;
 }
 .flint-notification :is(button, summary):focus-visible { outline-color: currentColor; }
@@ -105,7 +105,6 @@ dialog .flint-notifications { inset-block-end: calc(5rem + env(safe-area-inset-b
 .flint-notification-content .flint-notification-id {
   margin-block-start: .35rem;
   font: 500 .857rem/1.45 var(--flint-mono-font);
-  pointer-events: auto;
   user-select: all;
 }
 .flint-notification-time {
@@ -158,12 +157,25 @@ dialog .flint-notifications { inset-block-end: calc(5rem + env(safe-area-inset-b
 }
 @keyframes flint-request-loading { from { transform: translateX(-100%); } to { transform: translateX(245%); } }
 
-@media (pointer: coarse) {
-  .flint-notification { grid-template-columns: 20px minmax(0, 1fr) 44px; }
-  .flint-notification .flint-feedback-close { min-block-size: 44px; min-inline-size: 44px; }
+@media (max-width: 30rem) {
+  .flint-notifications {
+    inset-inline: env(safe-area-inset-left) env(safe-area-inset-right);
+    inset-block-end: env(safe-area-inset-bottom);
+    inline-size: auto;
+  }
+  .flint-confirm-controls > button { flex: 1 1 auto; }
+}
+@media (pointer: coarse), (max-width: 47rem) {
+  .flint-notification .flint-feedback-close {
+    min-block-size: 44px;
+    min-inline-size: 44px;
+    margin-block: -10px 0;
+    margin-inline-end: -12px;
+  }
+  .flint-notification .flint-technical-details summary { min-block-size: 44px; align-content: center; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .flint-request-progress::before, .flint-notification-time::before { animation: none; }
-  .flint-notification-time::before { transform: scaleX(.7); }
+  .flint-request-progress::before { animation: none; inline-size: 100%; }
+  .flint-notification-time { display: none; }
 }
 }

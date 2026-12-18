@@ -2,7 +2,7 @@ import { Link, router, usePage } from '@inertiajs/react'
 import { useEffect, useId, useRef, useState } from 'react'
 import type { ShellProps } from '../shared/contracts.ts'
 import { keyboardModifiesClick, manageDialog, searchShortcut } from '../shared/navigation.ts'
-import { paletteLifecycle, rememberRecord, searchOptions, selectedResultIndex, shortcutHelp, workspaceShortcut, type RecordResult } from '../shared/recordNavigation.ts'
+import { paletteLifecycle, rememberRecord, searchMessage, searchOptions, selectedResultIndex, shortcutHelp, workspaceShortcut, type RecordSearch } from '../shared/recordNavigation.ts'
 import { searchKey } from '../shared/search.ts'
 import { Icon } from './Icon.tsx'
 import { useLocale } from './locale.ts'
@@ -10,8 +10,7 @@ import { useLocale } from './locale.ts'
 export function Search(props: ShellProps) {
   const page = usePage()
   const { resource, record, mode } = page.props as { resource?: { key: string }, record?: { id: string }, mode?: string }
-  const [records, setRecords] = useState<RecordResult[]>([])
-  const [failed, setFailed] = useState(false)
+  const [search, setSearch] = useState<RecordSearch>({ records: [], status: 'idle' })
   const help = useRef<HTMLDetailsElement>(null)
   useEffect(() => {
     if (mode === 'edit' && resource && record) void rememberRecord(props, resource.key, record.id)
@@ -23,7 +22,9 @@ export function Search(props: ShellProps) {
   const trigger = useRef<HTMLButtonElement>(null)
   const input = useRef<HTMLInputElement>(null)
   const id = useId()
-  const items = searchOptions(props, language, query, records)
+  const items = searchOptions(props, language, query, search.records)
+  const label = t(props.recordNavigation ? 'Search pages and records' : 'Search pages')
+  const message = searchMessage(search.status, items.length)
   const selected = selectedResultIndex(items, selection)
   function select(index: number) { setSelection(items[index]?.url) }
 
@@ -42,10 +43,7 @@ export function Search(props: ShellProps) {
     const menu = dialog.current
     const button = trigger.current
     if (!menu || !button || !input.current) return
-    const cleanup = paletteLifecycle(props, menu, input.current, (results, error) => {
-      setRecords(results)
-      setFailed(!!error)
-    })
+    const cleanup = paletteLifecycle(props, menu, input.current, setSearch)
     const restore = manageDialog(menu, button)
     function shortcut(event: KeyboardEvent) {
       if (props.recordNavigation) workspaceShortcut(event, () => open(true))
@@ -77,7 +75,7 @@ export function Search(props: ShellProps) {
         <section>
           <div className="flint-field flint-search-field">
             <Icon name="search" />
-            <input ref={input} role="combobox" aria-label={t('Search pages')} placeholder={t(props.recordNavigation ? 'Search pages and records' : 'Search pages')}
+            <input ref={input} role="combobox" aria-label={label} placeholder={label}
                    aria-controls={id} aria-expanded="true" aria-autocomplete="list"
                    aria-activedescendant={items.length ? id + '-' + selected : undefined}
                    onKeyDown={event => searchKey(event.nativeEvent, items.length, selected, select, index => {
@@ -90,20 +88,19 @@ export function Search(props: ShellProps) {
               <Icon name="close" />
             </button>
           </div>
-          <ul id={id} className="flint-search-items" role="listbox" aria-label={t('Search pages')}>
+          <ul id={id} className="flint-search-items" role="listbox" aria-label={label} aria-busy={search.status === 'loading'}>
             {items.map((item, index) => (
               <li key={item.id ?? item.url} role="presentation">
                 {item.heading && <span className="flint-search-heading">{item.heading}</span>}
                 <Link id={id + '-' + index} role="option" tabIndex={-1} aria-selected={index === selected} href={item.url}
                       onMouseMove={() => select(index)}
                       onClick={event => { if (!keyboardModifiesClick(event.nativeEvent)) dialog.current?.close() }}>
-                  <span>{item.title}</span><small>{item.detail}</small>
+                  <span>{item.title}</span><small className={item.grouped ? 'flint-sr-only' : undefined}>{item.detail}</small>
                 </Link>
               </li>
             ))}
           </ul>
-          {failed && <p className="flint-empty" role="status">{t('Record search unavailable.')}</p>}
-          {!failed && !items.length && <p className="flint-empty" role="status">{t('No matching pages.')}</p>}
+          <p className={message ? 'flint-empty' : 'flint-sr-only'} role="status" aria-atomic="true">{message && t(message)}</p>
           {props.recordNavigation && <details className="flint-search-help" ref={help}>
             <summary>{t('Keyboard shortcuts')}</summary>
             {shortcutHelp(t).map(([key, label]) => <div key={key}><span>{label}</span><kbd>{key}</kbd></div>)}

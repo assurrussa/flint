@@ -119,9 +119,13 @@
   background: transparent;
   gap: clamp(1rem, 2vw, 2rem);
 }
-/* Short tab lists fit in two rows on phones. Longer lists stay scrollable. */
+/* On low screens keep the detail tabs in one scrollable row. */
+@media (height > 27rem) {
+  .flint-record-detail:has(> .flint-form-tabs) { container: flint-form / inline-size; }
+}
+/* Short tab lists fit in two rows on narrow forms and record panels. */
 @container flint-form (max-width: 31rem) {
-  .flint-form[data-editor-page] > .flint-form-tabs:not(:has(> :nth-child(5))) {
+  :is(.flint-form[data-editor-page], .flint-record-detail) > .flint-form-tabs:not(:has(> :nth-child(5))) {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0 .5rem;

@@ -110,6 +110,20 @@ test('English dashboard, collection, product and profile documentation', async (
   await signInDirectory(page);
   await expect(page.locator('.flint-dashboard-overview')).toBeVisible();
   await capture(page, mobile ? 'dashboard-mobile-vue' : 'dashboard-react');
+  await page.keyboard.press('Control+k');
+  const search = page.getByRole('dialog', { name: 'Search administration' });
+  await search.getByRole('combobox').fill('DEMO-LAMP');
+  await expect(search.getByRole('option', { name: /Signal Lamp/ })).toBeVisible();
+  await capture(page, 'search-' + project.name);
+  await page.keyboard.press('Escape');
+
+  await page.goto('/panel/ui-gallery');
+  await button(page, 'Show notification').click();
+  const notice = page.locator('.flint-notification[data-type="success"]');
+  await expect(notice).toBeVisible();
+  await capture(page, 'notification-' + project.name);
+  await button(notice, 'Close notification').click();
+
   await page.emulateMedia({ colorScheme: 'light' });
   await newCollection(page, project.name);
   await page.setViewportSize({ width: 1487, height: 1058 });
