@@ -176,9 +176,14 @@ func (p *Provider) Prepare(w http.ResponseWriter, r *http.Request) string {
 		http.Error(w, "AuthHub unavailable", http.StatusServiceUnavailable)
 		return ""
 	}
+	if r.Context().Err() != nil {
+		return ""
+	}
 	var csrf string
+	ctx, cancel := verificationContext(r.Context())
+	defer cancel()
 	c.Handler(func(_ http.ResponseWriter, _ *http.Request, v browser.View) { csrf = v.CSRF }).
-		ServeHTTP(w, withPath(r, "/"))
+		ServeHTTP(w, withPath(r.WithContext(ctx), "/"))
 	return csrf
 }
 
@@ -218,12 +223,32 @@ func (p *Provider) Callback(w http.ResponseWriter, r *http.Request) (flint.SSOPr
 }
 
 func (p *Provider) Verify(r *http.Request) (flint.SSOProof, error) {
+	if r.Context().Err() != nil {
+		return flint.SSOProof{}, flint.ErrSSOUnavailable
+	}
 	c, err := p.runtime(r.Context())
 	if err != nil {
 		return flint.SSOProof{}, err
 	}
-	proof, err := c.Verify(r)
+	ctx, cancel := verificationContext(r.Context())
+	defer cancel()
+	proof, err := c.Verify(r.WithContext(ctx))
+	if r.Context().Err() != nil {
+		return flint.SSOProof{}, flint.ErrSSOUnavailable
+	}
 	return toFlint(proof), mapError(err)
+}
+
+// Verify and the SDK's sign-in form preparation can both claim a rotating
+// refresh token. Allow that one exchange to finish if a tab disappears.
+// Keep the SDK's 12s bound and any earlier host deadline. The caller still
+// uses the original request for admission, session writes and dispatch.
+func verificationContext(parent context.Context) (context.Context, context.CancelFunc) {
+	deadline := time.Now().Add(12 * time.Second)
+	if d, ok := parent.Deadline(); ok && d.Before(deadline) {
+		deadline = d
+	}
+	return context.WithDeadline(context.WithoutCancel(parent), deadline)
 }
 
 // Check validates the exact previously verified proof without refreshing it.

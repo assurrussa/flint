@@ -1,6 +1,7 @@
 package panelweb
 
 import (
+	"net/http"
 	"strings"
 
 	"go.laravel.com/head"
@@ -36,6 +37,8 @@ type failureResponse struct {
 	Status       int             `json:"status"`
 	Message      string          `json:"message"`
 	RequestID    string          `json:"requestId"`
+	LoginURL     string          `json:"loginUrl,omitempty"`
+	RetryURL     string          `json:"retryUrl,omitempty"`
 	Diagnostic   *failureDetails `json:"diagnostic,omitempty"`
 	Notification *Notification   `json:"notification,omitempty"`
 }
@@ -45,6 +48,28 @@ type FailureHandler struct {
 	HomeURL       string
 	Inertia       inertia.Middleware
 	DiagnoseError func(*web.Request, Failure) (Diagnostic, error)
+}
+
+// SSOFailure is a pre-admission failure. Do not consult the diagnostic
+// policy or expose the provider's response to an unverified visitor.
+func (h FailureHandler) SSOFailure(r *web.Request, loginURL, retryURL string) *web.Response {
+	// Inertia would otherwise copy the original query, flashed form data
+	// and validation errors into the page before authentication completes.
+	request := r.Clone(r.Context())
+	request.RequestURI = retryURL
+	if request.RequestURI == "" {
+		request.RequestURI = request.URL.EscapedPath()
+	}
+	r = r.WithHTTP(request)
+	if r.HasSession() {
+		session := r.Session()
+		r.SetSession(nil)
+		defer r.SetSession(session)
+	}
+	return h.failureResponse(r, failureResponse{
+		Status: http.StatusServiceUnavailable, Message: "SSO verification is temporarily unavailable.",
+		RequestID: r.ID(), LoginURL: loginURL, RetryURL: retryURL,
+	})
 }
 
 func (h FailureHandler) ServerFailure(r *web.Request, failed *web.Response, authorized bool) *web.Response {
@@ -114,6 +139,10 @@ func (h FailureHandler) failureResponse(r *web.Request, data failureResponse) *w
 		rendered := false
 		page := web.Handler(func(r *web.Request) *web.Response {
 			props := inertia.Props{"error": data, "homeUrl": h.HomeURL}
+			if data.LoginURL != "" {
+				props["locale"] = NoticeLocale(r)
+				props["feedbackMessages"] = FeedbackMessages(NoticeLocale(r))
+			}
 			if presentation := CurrentPresentation(r.Context()); presentation.Props != nil {
 				presentation.Props(NoticeLocale(r), props)
 			}

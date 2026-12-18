@@ -1,1 +1,0 @@
-export{n as SecurityPage}from"./access-security-OSqn-W7K.js";
