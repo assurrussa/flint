@@ -83,7 +83,7 @@ go run github.com/assurrussa/flint/cmd/flint-ui -client react
 cd flint-ui/react
 # Add your pages, fields or extensions here.
 npm ci
-npm run typecheck --if-present
+npm run typecheck:extensions
 npm run build
 ```
 
@@ -92,9 +92,9 @@ of `dist` and register the matching [custom page](custom-pages.md) after
 building. Once the app boots, `go run . flint:prepare-ui` refreshes its selected
 SDK. In an existing client, run `npm install --package-lock-only ./flint-sdk.tgz`
 before `npm ci` to refresh the archive integrity. Keep your Vite configuration.
-For older clients, copy the current scaffold's `typecheck` script, TypeScript
-development dependencies and `tsconfig.json`. Refresh the lockfile, run
-`npm ci`, then check types explicitly with `npm run typecheck`.
+For older clients, [adopt the extension check](catalog-package.md#check-installed-extensions)
+and merge any missing development dependencies before refreshing the lockfile.
+Keep your existing TypeScript settings and local overrides.
 Run `go run . flint:doctor --json` from the host root after startup succeeds.
 
 ### Match a custom client to the registered resources
@@ -117,7 +117,7 @@ go run github.com/assurrussa/flint/cmd/flint-ui -client react
 cd flint-ui/react
 npm install --package-lock-only ./flint-sdk.tgz
 npm ci
-npm run typecheck
+npm run typecheck:extensions
 npm run build
 ```
 
