@@ -1,8 +1,8 @@
 import { expect, test } from '@playwright/test';
 
-import { signIn } from './support.js';
+import { checkStockClient, signIn } from './support.js';
 
-test('shows native relationships from the local demo catalog', async ({ page }) => {
+test('shows native relationships from the local demo catalog', async ({ page }, { project }) => {
   await signIn(page);
   await page.goto('/admin/demo-products');
   await expect(page.getByRole('heading', { name: 'Demo products' })).toBeVisible();
@@ -21,11 +21,15 @@ test('shows native relationships from the local demo catalog', async ({ page }) 
 
   await page.goto('/admin/demo-sellers');
   await expect(page.getByRole('heading', { name: 'Demo sellers' })).toBeVisible();
+  await checkStockClient(page, project.name);
   const seller = page.getByRole('row').filter({
     has: page.getByRole('cell', { name: 'Northwind Works', exact: true }),
   });
   await expect(page.getByRole('columnheader', { name: 'ID', exact: true })).toBeVisible();
   await expect(seller.getByRole('cell').first()).toHaveText(/^\d+$/);
+  await expect(page.getByRole('link', { name: 'New record', exact: true })).toHaveCount(0);
+  await expect(seller.getByRole('link', { name: 'Edit', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('columnheader', { name: 'Slug', exact: true })).toHaveCount(0);
   for (const product of ['Signal Lamp', 'Desk Mat', 'Cable Clip']) {
     await expect(seller.getByRole('cell', { name: new RegExp(product) })).toBeVisible();
   }

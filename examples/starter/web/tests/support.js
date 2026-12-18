@@ -1,7 +1,22 @@
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { expect } from '@playwright/test';
 
 export const hostHeading = 'Flint example host';
+
+// In the compatibility matrix a fallback to embedded assets must fail the case.
+export async function checkStockClient(page, client) {
+  const directory = process.env.FLINT_TEST_STOCK_DIST;
+  if (!directory) return;
+  const manifest = JSON.parse(await readFile(join(directory, 'flint-manifest.json'), 'utf8'));
+  expect(manifest.client).toBe(client);
+  const entry = await page.locator('script[type="module"][src*="/app.js"]').getAttribute('src');
+  const asset = await page.request.get(entry);
+  expect(asset.ok()).toBe(true);
+  expect(createHash('sha256').update(await asset.body()).digest('hex')).toBe(manifest.assetHashes['app.js']);
+}
 
 // Live validation and saving share the same HTTP method and route.
 export function isFormSubmission(request, method) {

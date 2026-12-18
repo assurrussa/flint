@@ -1,14 +1,19 @@
 package commands
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"maps"
+	"runtime/debug"
 	"slices"
 
 	audit "github.com/assurrussa/laravel-go-audit"
 	"go.laravel.com/db"
 	"go.laravel.com/vite"
+	"golang.org/x/mod/semver"
 
 	"github.com/assurrussa/flint/internal/adminauth"
+	"github.com/assurrussa/flint/internal/buildversion"
 	"github.com/assurrussa/flint/internal/clientbundle"
 	"github.com/assurrussa/flint/internal/laravelmodel"
 	"github.com/assurrussa/flint/internal/panelregistry"
@@ -42,6 +47,7 @@ func Snapshot(cfg DoctorConfig, registry *panelregistry.Registry, bundle clientb
 	var journalMigrations []string
 	var histories []auditTarget
 	var imports []importTarget
+	var capabilityErrors []string
 	if cfg.Journal != nil {
 		journalMigrations = appendUniqueMigrations(nil, cfg.Journal.Migrations())
 		for _, key := range slices.Sorted(maps.Keys(cfg.AuditSources)) {
@@ -54,6 +60,9 @@ func Snapshot(cfg DoctorConfig, registry *panelregistry.Registry, bundle clientb
 	resources := make([]DoctorResource, 0, len(models))
 	for _, key := range slices.Sorted(maps.Keys(models)) {
 		def := models[key].Definition()
+		if err := bundle.CheckCapabilities(def); err != nil {
+			capabilityErrors = append(capabilityErrors, err.Error())
+		}
 		if imp, ok := models[key].(laravelmodel.Importable); ok && imp.CanApplyImport() && imp.ImportConnection() != nil {
 			imports = append(imports, importTarget{
 				resource: key, connection: imp.ImportConnection(), queued: imp.CanQueueImport(),
@@ -112,11 +121,13 @@ func Snapshot(cfg DoctorConfig, registry *panelregistry.Registry, bundle clientb
 	}
 
 	return DoctorSnapshot{
+		ClientMetadata:     clientMetadata(bundle.Manifest),
+		capabilityErrors:   capabilityErrors,
 		tables:             tables,
 		histories:          histories,
 		imports:            imports,
 		Client:             string(cfg.Client),
-		Contract:           clientbundle.Contract,
+		Contract:           bundle.Contract,
 		BundleVersion:      bundle.Version,
 		VerifiedAssets:     len(bundle.AssetHashes),
 		CustomClient:       cfg.CustomClient,
@@ -139,6 +150,33 @@ func Snapshot(cfg DoctorConfig, registry *panelregistry.Registry, bundle clientb
 		RequiredWidgets:    maps.Clone(registry.WidgetComponents),
 		Resources:          resources,
 	}
+}
+
+func clientMetadata(m clientbundle.Manifest) ClientMetadata {
+	info, _ := debug.ReadBuildInfo()
+	flags := map[string]bool{
+		"galleryEditor": m.GalleryEditor, "htmlEditor": m.HTMLEditor, "independentSections": m.IndependentSections,
+		"lazyDetail": m.LazyDetail, "relationForms": m.RelationForms, "slugEditor": m.SlugEditor, "treePicker": m.TreePicker,
+	}
+	enabled := make([]string, 0, len(flags))
+	for name, active := range flags {
+		if active {
+			enabled = append(enabled, name)
+		}
+	}
+	slices.Sort(enabled)
+	metadata := ClientMetadata{GoModuleVersion: buildversion.ModuleVersion(info), Capabilities: enabled}
+	// Host-provided build labels are optional. Avoid printing arbitrary manifest
+	// text in the console or treating an invalid digest as a verified identity.
+	if len(m.SDKVersion) <= 256 && semver.IsValid("v"+m.SDKVersion) {
+		metadata.SDKVersion = m.SDKVersion
+	}
+	if len(m.SDKFingerprint) == sha256.Size*2 {
+		if _, err := hex.DecodeString(m.SDKFingerprint); err == nil {
+			metadata.SDKFingerprint = m.SDKFingerprint
+		}
+	}
+	return metadata
 }
 
 func appendUniqueMigrations(names []string, extra []db.Migration) []string {
