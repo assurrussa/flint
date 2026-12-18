@@ -1,14 +1,10 @@
 package flint_test
 
 import (
-	"context"
 	"encoding/json"
-	"fmt"
-	"net/url"
 	"os"
 	"strings"
 	"testing"
-	"time"
 
 	laravel "go.laravel.com"
 	"go.laravel.com/db"
@@ -30,8 +26,8 @@ func TestDoctorStrictIndependentLogin(t *testing.T) {
 		driver         db.Driver
 	}{
 		{"sqlite", "", sqlite.Driver},
-		{"postgres", "FLINT_TEST_ADMIN_POSTGRES_URL", postgres.Driver},
-		{"mysql", "FLINT_TEST_ADMIN_MYSQL_URL", mysql.Driver},
+		{"postgres", "FLINT_TEST_DOCTOR_POSTGRES_URL", postgres.Driver},
+		{"mysql", "FLINT_TEST_DOCTOR_MYSQL_URL", mysql.Driver},
 	} {
 		t.Run(backend.name, func(t *testing.T) {
 			panel := flint.New(flint.Config{}, flint.IndependentAuth(), flint.Dashboard())
@@ -39,7 +35,10 @@ func TestDoctorStrictIndependentLogin(t *testing.T) {
 			options.Env = options.Env.With(map[string]string{"APP_URL": recoveryOrigin, "BCRYPT_ROUNDS": "4"})
 			if backend.variable != "" {
 				options.Drivers = []db.Driver{backend.driver}
-				dsn := doctorDatabase(t, backend.driver, backend.variable)
+				dsn := os.Getenv(backend.variable)
+				if dsn == "" {
+					t.Skip("set " + backend.variable + " to an empty disposable database")
+				}
 				options.Env = options.Env.With(map[string]string{"DATABASE_URL": dsn})
 			}
 			verifyStrictLogin(t, options)
@@ -47,41 +46,12 @@ func TestDoctorStrictIndependentLogin(t *testing.T) {
 	}
 }
 
-// The schema drift and bootstrap tests require a genuinely empty database.
-// Use a disposable sibling to keep DDL outside other tests' transactions.
-func doctorDatabase(t *testing.T, driver db.Driver, variable string) string {
-	t.Helper()
-	source := os.Getenv(variable)
-	if source == "" {
-		t.Skip("set " + variable + " to a disposable database")
-	}
-	dsn, err := url.Parse(source)
-	if err != nil || dsn.Path == "" {
-		t.Fatal("expected a test database URL")
-	}
-	pool, _, err := driver.Open(db.Config{URL: source})
-	if err != nil {
-		t.Fatal("cannot open test database")
-	}
-	t.Cleanup(func() { _ = pool.Close() })
-	name := fmt.Sprintf("doctor_%d", time.Now().UnixNano())
-	if _, err := pool.ExecContext(t.Context(), "CREATE DATABASE "+name); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), 5*time.Second)
-		defer cancel()
-		if _, err := pool.ExecContext(ctx, "DROP DATABASE "+name); err != nil {
-			t.Error(err)
-		}
-	})
-	dsn.Path = "/" + name
-	return dsn.String()
-}
-
 func verifyStrictLogin(t *testing.T, options laravel.Options) {
 	t.Helper()
 	app := laraveltest.New(t, options)
+	if tables, err := schema.Tables(db.Writer(app.Context())); err != nil || len(tables) != 0 {
+		t.Fatal("strict doctor migration test requires an empty disposable database")
+	}
 	const legacy = "flint:doctor --json"
 	before := app.Command(legacy).AssertSuccessful().Stdout
 	if strings.Contains(before, `"connection":`) || !strings.Contains(before, `"status": "warn"`) {
@@ -152,14 +122,42 @@ func TestDoctorStrictDashboardWithoutStorage(t *testing.T) {
 }
 
 func TestDoctorStrictOptionalStorage(t *testing.T) {
-	panel := flint.New(flint.Config{}, flint.IndependentAuth(), flint.Access(), flint.Dashboard(),
+	panel := flint.New(flint.Config{}, flint.IndependentAuth(flint.IndependentAuthConfig{
+		Invitations: true, Security: flint.AdminSecurityConfig{Mail: make(accountRecoveryMailbox, 1)},
+	}), flint.Access(flint.AccessConfig{Administrators: true}), flint.Dashboard(),
 		flint.Settings(), flint.Locale(), flint.ProjectAppearance(nil), flint.PersonalTheme(),
-		flint.NotificationCenter(), flint.Workspace())
-	app := laraveltest.New(t, appearanceAppOptions(t, panel, "opt_"))
+		flint.NotificationCenter(), flint.Workspace(), flint.BackgroundOperations(flint.OperationsConfig{Connection: "database"}))
+	app := laraveltest.New(t, appearanceAppOptions(t, panel, "opt_"), laraveltest.Env(map[string]string{
+		"APP_URL": recoveryOrigin, "QUEUE_CONNECTION": "database", "WORKFLOW_STORE": "database",
+	}))
 	app.Command("migrate --force").AssertSuccessful()
-	app.Command(strictDoctor).AssertSuccessful()
-	if _, err := db.Exec(app.Context(), "ALTER TABLE opt_inbox_heads RENAME COLUMN position_no TO unused"); err != nil {
-		t.Fatal(err)
+	checkStrictColumns(t, app, "opt_inbox_heads", "position_no")
+	checkStrictColumns(t, app, "opt_admin_invites", "delivery_id", "language", "brand")
+	checkStrictColumns(t, app, "opt_operations", "next_at", "expires_at")
+}
+
+func TestDoctorStrictMCPTransports(t *testing.T) {
+	mixed, _ := setupMCPTransports(t, "", nil, remoteConfig())
+	checkStrictColumns(t, mixed.app, bootstrapGuardPrefix+"mcp_keys", "verified_mfa", "expires_at")
+	remote := remoteConfig()
+	remote.Stdio = false
+	only, _ := setupMCPTransports(t, "", nil, remote)
+	checkStrictColumns(t, only.app, bootstrapGuardPrefix+"mcp_remote_grants", "verified_mfa", "expires_at")
+}
+
+func checkStrictColumns(t *testing.T, app *laraveltest.Client, table string, columns ...string) {
+	t.Helper()
+	rename := func(from, to string) {
+		t.Helper()
+		if err := schema.Alter(app.Context(), table, func(b *schema.Blueprint) { b.RenameColumn(from, to) }); err != nil {
+			t.Fatal(err)
+		}
 	}
-	assertStrictFailure(t, app, "database.schema", "panel", "opt_inbox_heads")
+	app.Command(strictDoctor).AssertSuccessful()
+	for _, column := range columns {
+		rename(column, "unused")
+		assertStrictFailure(t, app, "database.schema", "panel", table)
+		rename("unused", column)
+	}
+	app.Command(strictDoctor).AssertSuccessful()
 }

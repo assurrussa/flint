@@ -55,7 +55,10 @@ func auditSchema(migrations []string) map[string][]string {
 	tables := make(map[string][]string)
 	for _, migration := range migrations {
 		if _, table, ok := strings.Cut(migration, "_create_"); ok {
-			columns := []string{"id", "resource", "record_id", "subject_key", "created_at", "metadata"}
+			columns := []string{
+				"id", "kind", "resource", "action", "source", "outcome", "group_id", "revision", "actor_namespace", "actor_kind", "record_id",
+				"actor_subject", "scope", "subject_key", "lifecycle", "created_at", "has_version", "is_change", "metadata",
+			}
 			if strings.HasSuffix(table, "versions") {
 				columns = []string{"event_id", "before_values", "after_values", "masked_keys"}
 			}

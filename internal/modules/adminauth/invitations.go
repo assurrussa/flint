@@ -141,7 +141,7 @@ func (i *InvitationPanel) InvitationModule(
 		}},
 	}
 	panelweb.SetRequiredTables(&module, map[string][]string{
-		"admin_invites": {"id", "email", "owner_id", "status", "expires_at", "started"},
+		"admin_invites": {"id", "email", "language", "brand", "owner_id", "status", "expires_at", "delivery_id", "started"},
 	})
 	return module
 }

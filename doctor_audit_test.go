@@ -62,6 +62,13 @@ func TestDoctorChecksStandaloneAuditSourceAndMissingTable(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.client.Command(command).AssertSuccessful()
+	if _, err = db.Exec(ctx, "ALTER TABLE audit_events RENAME COLUMN lifecycle TO unused"); err != nil {
+		t.Fatal(err)
+	}
+	assertStrictFailure(t, h.client, "database.schema", "reports", "audit_events")
+	if _, err = db.Exec(ctx, "ALTER TABLE audit_events RENAME COLUMN unused TO lifecycle"); err != nil {
+		t.Fatal(err)
+	}
 	if _, err = db.Exec(ctx, "ALTER TABLE audit_versions RENAME TO hidden_versions"); err != nil {
 		t.Fatal(err)
 	}

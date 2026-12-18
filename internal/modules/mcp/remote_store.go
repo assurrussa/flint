@@ -47,7 +47,7 @@ func mcpRemoteMigration() db.Migration {
 			if err = schema.Create(ctx, table, func(t *schema.Blueprint) {
 				t.String("id").Length(32).Primary()
 				t.String("client_id").Length(512)
-				t.String("name").Length(80)
+				t.String(mcpNameColumn).Length(80)
 				t.String(remoteClientKey).Length(64)
 				t.String(remoteIdentityKey).Length(64)
 				t.BigInteger(mcpAccount)
@@ -274,7 +274,8 @@ func (row *mcpRemoteRow) replace(ctx context.Context, grant mcpGrant, security a
 	now := date.Now(ctx)
 	row.GrantJSON, row.CreatedAt, row.ExpiresAt = string(data), now.Unix(), now.Add(mcpLifetime).Unix()
 	err = remoteGrants(ctx).Insert(ctx, db.Values{
-		"id": row.ID, "client_id": row.ClientID, "name": row.Name, remoteClientKey: row.ClientKey, remoteIdentityKey: row.IdentityKey,
+		"id": row.ID, "client_id": row.ClientID, mcpNameColumn: row.Name,
+		remoteClientKey: row.ClientKey, remoteIdentityKey: row.IdentityKey,
 		mcpAccount: row.AccountID, remoteSecurityVersion: row.SecurityVersion, "verified_mfa": row.VerifiedMFA,
 		"grant_json": row.GrantJSON, remoteCreated: row.CreatedAt, "expires_at": row.ExpiresAt,
 	})

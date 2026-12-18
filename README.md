@@ -476,6 +476,13 @@ The default namespace comes from `APP_URL` and `APP_ENV`. Use the same `Namespac
 
 ## Build and check Flint
 
+To exercise the strict doctor against PostgreSQL and MySQL, optionally set
+`FLINT_TEST_DOCTOR_POSTGRES_URL` and `FLINT_TEST_DOCTOR_MYSQL_URL` to separate,
+empty disposable databases and run `go test -count=1 -run TestDoctorStrictIndependentLogin .`.
+This test migrates each database and deliberately removes a required column.
+Supply fresh databases for every run. Never share them with the other fixtures.
+SQLite runs by default.
+
 Use `make coverage-root` for a SQLite statement profile of the public Go package.
 It ignores external test fixtures. `make coverage-all` runs all five Go modules
 with the same instrumentation, including callers in the Starter and adapters.

@@ -72,7 +72,11 @@ func Module(cfg Config, command laravel.Package, specs ...Resource) panelweb.Mod
 	return module
 }
 
-const grantJSONColumn = "grant_json"
+const (
+	grantJSONColumn   = "grant_json"
+	grantMFAColumn    = "verified_mfa"
+	grantExpiryColumn = "expires_at"
+)
 
 // Remote configurations can omit both local keys and proposal storage.
 func declareStorage(module *panelweb.Module) {
@@ -80,11 +84,20 @@ func declareStorage(module *panelweb.Module) {
 	for _, migration := range module.Migrations {
 		switch migration.Name {
 		case mcpMigration().Name:
-			tables[mcpTable] = []string{"id", mcpAccount, mcpDigestColumn, remoteSecurityVersion, grantJSONColumn, mcpRevoked}
+			tables[mcpTable] = []string{
+				"id", mcpAccount, mcpNameColumn, mcpDigestColumn, remoteSecurityVersion, grantMFAColumn,
+				grantJSONColumn, remoteCreated, grantExpiryColumn, mcpRevoked,
+			}
 		case mcpProposalMigration().Name:
-			tables[proposalTable] = []string{"id", proposalOwner, proposalPayload, proposalResult, proposalSourceKind, proposalSourceID}
+			tables[proposalTable] = []string{
+				"id", proposalKey, proposalOwner, proposalRequest, mcpDigestColumn, proposalStatus, proposalPayload, proposalResult,
+				proposalCreated, proposalExpiry, proposalPurge, proposalSourceKind, proposalSourceID,
+			}
 		case mcpRemoteMigration().Name:
-			tables[mcpRemoteTable] = []string{"id", "client_id", mcpAccount, remoteSecurityVersion, grantJSONColumn, mcpRevoked}
+			tables[mcpRemoteTable] = []string{
+				"id", "client_id", mcpNameColumn, remoteClientKey, remoteIdentityKey, mcpAccount, remoteSecurityVersion, grantMFAColumn,
+				grantJSONColumn, remoteCreated, grantExpiryColumn, "last_used_at", mcpRevoked,
+			}
 		}
 	}
 	panelweb.SetRequiredTables(module, tables)
