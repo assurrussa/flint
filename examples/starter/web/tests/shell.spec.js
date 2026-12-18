@@ -155,6 +155,28 @@ test('compact rail keeps links accessible and the two header edges aligned', asy
   await expect(page.locator('.flint-layout')).toHaveCSS('transition-duration', '0s');
 });
 
+test('host layout settings keep search aligned with the content gutter', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await signIn(page);
+  await page.goto('/admin');
+  const layout = page.locator('.flint-layout');
+  await layout.evaluate(root => {
+    root.style.setProperty('--flint-sidebar-width', '280px');
+    root.style.setProperty('--flint-rail-width', '80px');
+    root.style.setProperty('--flint-gutter', '20px');
+    root.style.setProperty('--flint-dashboard-width', '960px');
+  });
+  const sidebar = page.locator('#flint-sidebar');
+  const search = page.locator('.flint-search-trigger');
+  await expect(sidebar).toHaveCSS('width', '280px');
+  await expect(page.locator('.flint-main')).toHaveCSS('width', '960px');
+  expect((await search.boundingBox()).x).toBe(300);
+  await sidebar.getByRole('button', { name: 'Close navigation' }).click();
+  await expect(sidebar).toHaveCSS('width', '80px');
+  expect((await search.boundingBox()).x).toBe(100);
+});
+
 test.describe('touch navigation', () => {
   test.use({ hasTouch: true, viewport: { width: 1024, height: 820 } });
 
@@ -189,6 +211,10 @@ test.describe('touch navigation', () => {
 
     await checkBrand(sidebar);
     await page.setViewportSize({ width: 320, height: 740 });
+    const mobileBrand = page.locator('.flint-topbar-brand');
+    await expect(mobileBrand).toHaveText(name);
+    await expect(mobileBrand).toBeVisible();
+    await expect(mobileBrand).toHaveCSS('text-overflow', 'ellipsis');
     await page.getByRole('button', { name: 'Open navigation' }).tap();
     const drawer = page.getByRole('dialog', { name: 'Navigation' });
     await checkBrand(drawer);
@@ -261,9 +287,11 @@ test('narrow shell groups preferences and keeps header controls separate', async
   await page.keyboard.press('Escape');
   await expect(tools).toBeFocused();
   await expect(page.locator('.flint-locale summary')).toBeHidden();
-  const clear = await page.locator('.flint-topbar :is(a, button, summary):visible').evaluateAll(items => {
-    const rects = items.map(el => el.getBoundingClientRect()).sort((a, b) => a.left - b.left);
-    return rects.every((r, i) => r.left >= 0 && r.right <= innerWidth && (!i || rects[i - 1].right <= r.left + 1));
+  const clear = await page.locator('.flint-topbar :is(a, button, summary, .flint-topbar-brand):visible').evaluateAll(items => {
+    const boxes = items.map(el => ({ rect: el.getBoundingClientRect(), interactive: el.matches('a, button, summary') }));
+    boxes.sort((a, b) => a.rect.left - b.rect.left);
+    return boxes.every(({ rect, interactive }, i) => rect.left >= 0 && rect.right <= innerWidth &&
+      (!i || boxes[i - 1].rect.right <= rect.left + 1) && (!interactive || Math.min(rect.height, rect.width) >= 44));
   });
   expect(clear).toBe(true);
   await page.setViewportSize({ width: 900, height: 800 });

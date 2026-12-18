@@ -23,7 +23,7 @@
 .flint-relation-filters .flint-actions { flex-wrap: wrap; }
 .flint-relation-picker input[type="checkbox"] { accent-color: var(--flint-accent); inline-size: 1rem; block-size: 1rem; }
 .flint-record-detail .flint-relation { margin-block: .875rem; }
-.flint-edit:has(.flint-relation:not([hidden])) { max-inline-size: 72rem; }
+.flint-edit:not([data-page-size], [data-wide]):has(.flint-relation:not([hidden])) { max-inline-size: 72rem; }
 :is(.flint-relation, .flint-relation-picker) .datagrid-table td:not(.datagrid-actions) { max-width: 22rem; overflow-wrap: anywhere; }
 :is(.flint-relation, .flint-relation-picker) .datagrid-pagination:empty { display: none; }
 .flint-relation .datagrid-actions .flint-button { white-space: nowrap; padding-inline: .65rem; }

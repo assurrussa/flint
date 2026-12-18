@@ -154,7 +154,8 @@ export function EditorField({ prefix, field, slug, previewAside, choices, allowE
           type="button" disabled={disabled || !choice.value} title={choice.value || undefined}
           onClick={() => onChange(choice.value)}>{choice.label}</button>)}
       </div>}
-      {hint && <p id={`${id}-hint`} className="flint-field-hint">{hint}
+      {hint && <p id={`${id}-hint`} className="flint-field-hint">
+        <span>{hint}</span>
         {/^-?\d+$/.test(String(value)) && <span className="flint-money-preview">{display(value, language, field.currency)}</span>}
       </p>}
       {!field.upload && !field.gallery && !field.tree && !choices && field.nullable && !field.required && value != null && (

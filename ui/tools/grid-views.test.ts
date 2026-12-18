@@ -4,7 +4,9 @@ import { setImmediate } from 'node:timers/promises'
 
 import type { GridView, ListProps } from '../src/shared/contracts.ts'
 import { galleryLayout, saveGalleryLayout } from '../src/shared/gallery.ts'
+import { gridViewPicker } from '../src/shared/gridControls.ts'
 import { readGridWorkspace, saveGridWorkspace, createGridViews, gridViewPager, gridViewURL, resourceListPager } from '../src/shared/gridViews.ts'
+import { translate } from '../src/shared/locale.ts'
 import { readWorkspace } from '../src/shared/workspace.ts'
 
 const byName: GridView = { id: 'by-name', name: 'By name', sort: 'name', layout: { density: 'compact' } }
@@ -24,6 +26,27 @@ const list: ListProps = {
 function page(revision: string, value: { views?: GridView[], active?: string, defaultId?: string, layout?: GridView['layout'] }): ListProps {
   return { ...list, workspace: { url: '/admin/settings/workspace', entries: { 'grid:categories': { revision, value } } } }
 }
+
+test('the saved view title follows the full, localized option including default and modified states', () => {
+  const view = { id: office.id, name: 'Office '.repeat(11).trim(), personal: true }
+  const initial = { views: [view], active: '', defaultID: '', modified: false }
+  const original = gridViewPicker(initial, message => message)
+  assert.equal(original.value, '')
+  assert.equal(original.title, 'Original view ★')
+
+  const ru = (message: string) => translate('ru', message)
+  const saved = { ...initial, active: view.id, defaultID: view.id }
+  const current = gridViewPicker(saved, ru)
+  assert.equal(current.title, view.name + ' ★')
+  assert.equal(current.options[0].label, 'Исходный вид')
+  assert.equal(current.active?.name, view.name)
+
+  const modified = gridViewPicker({ ...saved, modified: true }, ru)
+  assert.equal(modified.value, '~')
+  assert.equal(modified.title, view.name + ' · Вид изменён')
+  assert.deepEqual(modified.options[0], { id: '~', label: modified.title, disabled: true })
+  assert.deepEqual(modified.options.slice(1), current.options)
+})
 
 test('switching account ignores old revisions, queued changes and late navigation during a new save', async t => {
   const old = page('5', { views: [office], layout: { density: 'compact' } })

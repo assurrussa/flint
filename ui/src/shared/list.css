@@ -83,8 +83,9 @@
 }
 @container flint-main (max-width: 40rem) {
   .flint-list-search { flex-basis: 100%; }
-  .flint-list-toolbar .flint-grid-views { flex: 1 1 0; }
-  .flint-list-toolbar:has(.flint-grid-views) .flint-tool-text { display: none; }
+  .flint-list-toolbar .flint-grid-picker { flex: 1 1 0; min-inline-size: 44px; }
+  .flint-list-toolbar .flint-grid-views { min-block-size: 44px; }
+  .flint-list-toolbar:has(.flint-grid-picker) .flint-tool-text { display: none; }
   .flint-list-toolbar :is(.flint-list-tool, .flint-list-more, [data-batch-toggle], [aria-controls="flint-list-filters"]) {
     min-block-size: 44px;
     min-inline-size: 44px;
@@ -92,10 +93,16 @@
   }
   .flint-list-toolbar [data-list-extra] { flex: 1 1 auto; }
 }
+@container flint-main (max-width: 25rem) {
+  /* Keep the filter and its count beside search, leaving the next row for views and tools. */
+  .flint-list-search:has(+ [aria-controls="flint-list-filters"] + .flint-grid-picker) {
+    flex-basis: calc(100% - 80px);
+  }
+  .flint-list-toolbar .flint-grid-views { font-size: .93rem; }
+}
 @container flint-main (max-width: 21rem) {
   .flint-list-toolbar { gap: .25rem; padding-inline: .35rem; }
   .flint-list-toolbar .flint-tool-text { display: none; }
-  .flint-list-toolbar .flint-grid-views { padding-inline: .15rem; }
 }
 .flint-filter-count {
   background: var(--flint-surface-muted);
@@ -500,15 +507,31 @@
     min-block-size: 44px;
   }
 }
-.flint-grid-views {
+.flint-grid-picker {
+  position: relative;
+  display: flex;
   max-inline-size: min(100%, 14rem);
+  min-inline-size: 0;
+}
+.flint-grid-views {
+  appearance: none;
+  inline-size: 100%;
   min-inline-size: 0;
   min-block-size: var(--flint-control-height);
   border: 1px solid var(--flint-border);
   border-radius: var(--flint-control-radius);
-  padding-inline: .55rem;
+  padding-inline: .55rem 1.65rem;
   background: var(--flint-surface);
   color: var(--flint-ink);
+  text-overflow: ellipsis;
+}
+.flint-grid-picker svg {
+  position: absolute;
+  inset-inline-end: .4rem;
+  align-self: center;
+  inline-size: 1rem;
+  block-size: 1rem;
+  pointer-events: none;
 }
 .flint-grid-dialog {
   max-width: 100%;

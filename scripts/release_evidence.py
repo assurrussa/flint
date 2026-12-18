@@ -48,6 +48,31 @@ def browser(log, allow_optional=False):
                 skipReason='Separate browser project or configuration' if skipped else None)
 
 
+def section_cells(log):
+    # Every database and both clients run the same sections and slug specs.
+    # Require the current baseline while allowing the shared suite to grow.
+    header = '=== Flint SQL Matrix Summary (suite: sections) ==='
+    require(log.count(header) == 1, 'Missing or duplicate sections summary')
+    section = log.partition(header)[2].partition('\n=== Flint SQL Matrix Summary')[0]
+    table, _, summary = section.partition('\nResult: ')
+    cells_expected = len(ENGINES) * len(CLIENTS)
+    require(summary.partition('\n')[0].strip() ==
+            f'{cells_expected}/{cells_expected} selected cells passed (0 failed, 0 not run, 0 unselected).',
+            'Incomplete sections summary')
+    counts = []
+    for engine in ENGINES:
+        rows = re.findall(r'^' + engine + r'[ \t]+\|(.+)$', table, re.M)
+        require(len(rows) == 1, 'Missing or duplicate sections row')
+        cells = rows[0].split('|')
+        require(len(cells) == len(CLIENTS), 'Incomplete sections row')
+        for cell in cells:
+            result = re.fullmatch(r'PASS \(([1-9]\d*)/\1\)', cell.strip())
+            require(result and int(result[1]) >= 7, 'Incomplete sections suite')
+            counts.append(int(result[1]))
+    require(len(set(counts)) == 1, 'Inconsistent sections counts')
+    return len(counts)
+
+
 def full(log):
     ui = re.search(r'^ℹ pass (\d+)$', log, re.M)
     require(ui and int(ui[1]) >= 449 and 'ℹ fail 0' in log and 'ℹ skipped 0' in log, 'Incomplete UI suite')
@@ -59,11 +84,10 @@ def full(log):
         require(client + ': standalone DataGrid passed' in log, 'Missing DataGrid')
         for engine in ENGINES:
             require(f'Testing packaged {client} action-forms on {engine}' in log, 'Missing action forms')
-    for engine in ENGINES:
-        require(re.search(r'^' + engine + r'(\s+\| PASS \(6/6\)){2}', log, re.M), 'Missing sections')
+    sections = section_cells(log)
     result = browser(log, True)
     require(result['passed'] >= 411, 'Missing browser suite')
-    return dict(uiPassed=int(ui[1]), browser=result, modules=MODULES, sections=6, actionForms=6)
+    return dict(uiPassed=int(ui[1]), browser=result, modules=MODULES, sections=sections, actionForms=6)
 
 
 def coverage(profile, data, commit):

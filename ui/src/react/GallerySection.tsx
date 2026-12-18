@@ -25,7 +25,7 @@ export function GallerySection({ name, label, initial }: { name: string; label: 
         aria-invalid={!!state.errors.value} aria-describedby={state.errors.value ? name + '-error' : state.conflict ? name + '-conflict' : undefined} />
       {state.errors.value && <p className="flint-field-error" role="alert" id={name + '-error'}>{state.errors.value}</p>}
     </div>
-    <p className="flint-gallery-saved" role="status">{t('Saved value')} · {String(state.section.values.value)}</p>
+    <p className="flint-gallery-saved" role="status">{`${t('Saved value')} · ${String(state.section.values.value)}`}</p>
     {state.message && !state.errors.value && <p role="alert">{t(state.message)}</p>}
     <div className="flint-gallery-buttons">
       <Button type="submit" loading={state.saving} disabled={!state.canSave}>{t('Save')}</Button>

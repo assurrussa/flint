@@ -234,7 +234,7 @@ export function Version({ flintVersion, flintDevelopment }: ShellProps) {
   const { t } = useLocale()
   return (
     <div className="flint-version">
-      <span>Flint · {flintVersion || t('development build')}</span>
+      <span>{`Flint · ${flintVersion || t('development build')}`}</span>
       {!flintVersion && flintDevelopment?.revision && <div className="flint-version-source">
         {flintDevelopment.branch && <bdi>{flintDevelopment.branch}</bdi>}
         <code>{flintDevelopment.revision}</code>

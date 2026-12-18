@@ -51,6 +51,60 @@ test('guest Inertia shell renders the login form without storing form data in hi
   }
 });
 
+test('guest Inertia shell adapts the branded login to narrow screens, landscape and host styles', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto('/admin/login?lang=en&theme=system');
+  const shell = customGuestLayout ? page.getByTestId('custom-guest-layout') : page.locator('.flint-guest-outlet');
+  const frame = shell.getByRole('main', { name: 'Sign in to your account' });
+  const brand = frame.locator('.auth-brand');
+  await expect(brand.getByText('Flint', { exact: true })).toBeVisible();
+  await expect(brand.locator('.auth-brand__mark')).toHaveText('F');
+  await expect(brand.locator('.auth-brand__mark')).toHaveAttribute('aria-hidden', 'true');
+
+  const language = shell.locator('.auth-utilities summary');
+  await expect(language).toHaveAccessibleName('Language EN');
+  await language.press('Enter');
+  await page.keyboard.press('Tab');
+  const english = shell.getByRole('link', { name: 'English' });
+  await expect(english).toBeFocused();
+  await expect(english).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press('Escape');
+  await expect(english).toBeHidden();
+  await expect(language).toBeFocused();
+
+  const email = frame.getByLabel('Email', { exact: true });
+  const password = frame.getByLabel('Password', { exact: true });
+  const submit = frame.getByRole('button', { name: 'Sign in to your account' });
+  for (const control of [language, shell.locator('.auth-utilities .flint-icon-button'), email, password, submit]) {
+    const box = await control.boundingBox();
+    expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+  }
+  async function checkLayout(sideBySide) {
+    const heading = await frame.locator('.auth-heading').boundingBox();
+    const card = await frame.locator('.auth-card').boundingBox();
+    if (sideBySide) expect(heading.x + heading.width).toBeLessThanOrEqual(card.x);
+    else expect(heading.y + heading.height).toBeLessThanOrEqual(card.y);
+    expect(await page.locator('html').evaluate(root => root.scrollWidth <= root.clientWidth)).toBe(true);
+  }
+  await checkLayout(false);
+  await email.fill('member@example.test');
+  await email.press('Tab');
+  await expect(password).toBeFocused();
+  await page.setViewportSize({ width: 844, height: 390 });
+  await checkLayout(true);
+  await expect(submit).toBeInViewport({ ratio: 1 });
+
+  await shell.evaluate(root => {
+    root.style.setProperty('--flint-auth-width', '332px');
+    root.style.setProperty('--flint-auth-padding', '18px');
+  });
+  await expect(frame).toHaveCSS('width', '332px');
+  await expect(frame).toHaveCSS('padding-inline-start', '18px');
+  await checkLayout(false);
+  await expect(email).toHaveValue('member@example.test');
+  await expect(password).toBeFocused();
+});
+
 test('owner opens the configured invitation form from the directory', async ({ page }, testInfo) => {
   test.skip(!invitationsEnabled, 'configured mail and invitation runtime required');
   test.setTimeout(60_000);

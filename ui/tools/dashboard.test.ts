@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import {
-  arrange, chartLine, dashboardKey, dashboardLayout, dashboardSnapshot, defaultLayout, mergeDashboardLayout, moveWidget, receiveDashboard, resizeWidget,
+  arrange, chartLine, dashboardCards, dashboardKey, dashboardLayout, dashboardSnapshot, defaultLayout, mergeDashboardLayout, moveWidget, receiveDashboard, resizeWidget,
   saveDashboardLayout, selectedWidth, showWidget, widgetDetail, widgetEmptyText, widgetPosition, type Widget,
 } from '../src/shared/dashboard.ts'
 import { groupedNavigation } from '../src/shared/navigation.ts'
@@ -13,6 +13,33 @@ test('widget details follow the active language and preserve a numeric zero', ()
   assert.equal(widgetDetail('list', row, 'ru'), '3 600,00 ₽')
   assert.equal(widgetDetail('list', row, 'en'), '3600.00 RUB')
   assert.equal(widgetDetail('distribution', { label: 'Draft', value: 0 }, 'ru'), 0)
+})
+
+test('visible cards apply the same translations, scale and personal widths without changing the host data', () => {
+  const distribution: Widget = {
+    key: 'sales', title: 'Orders', titles: { ru: 'Заказы' }, kind: 'distribution', span: 6,
+    items: [
+      { label: 'Draft', labels: { ru: 'Черновик' }, value: 0, url: '/office/orders?state=draft' },
+      { label: 'Paid', value: 7, detail: 'Settled', details: { ru: 'Оплачено' } },
+    ],
+  }
+  const chart: Widget = { key: 'chart', kind: 'chart', title: 'Revenue', span: 6, items: [{ label: 'May', value: 16 }] }
+  const hidden: Widget = { key: 'count', kind: 'metric', title: 'Count', span: 3, value: '7' }
+  const layout = { order: ['sales', 'chart', 'count'], hidden: ['count'], spans: { sales: 8 } }
+  const cards = dashboardCards([distribution, chart, hidden], layout, 'ru')
+  assert.equal(cards.length, 2)
+  assert.equal(cards[0].widget, distribution)
+  assert.equal(cards[0].heading, 'Заказы')
+  assert.equal(cards[0].span, 8)
+  assert.equal(cards[0].maximum, 7)
+  assert.equal(cards[0].rows[0].label, 'Черновик')
+  assert.equal(cards[0].rows[0].url, '/office/orders?state=draft')
+  assert.equal(cards[0].rows[0].detail, 0)
+  assert.equal(cards[0].rows[1].detail, 'Оплачено')
+  assert.equal(cards[1].chart, '') // A single observation cannot establish a trend.
+  assert.equal(cards[1].rows[0].detail, 16)
+  assert.equal(distribution.span, 6)
+  assert.equal(distribution.items?.[0].label, 'Draft')
 })
 
 test('custom widgets participate in dashboard layout, width overrides and empty state text', () => {
