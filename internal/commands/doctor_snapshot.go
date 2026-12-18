@@ -32,18 +32,22 @@ type DoctorConfig struct {
 func Snapshot(cfg DoctorConfig, registry *panelregistry.Registry, bundle clientbundle.Bundle,
 	models map[string]laravelmodel.Compiled,
 ) DoctorSnapshot {
+	tables := rbacsql.RequiredTables(cfg.IndependentAuth, cfg.BuiltInAccess)
 	modules := make([]string, 0, len(registry.Ordered))
 	for _, mod := range registry.Ordered {
 		modules = append(modules, mod.ID)
+		maps.Copy(tables, panelweb.RequiredTables(mod))
 	}
 
+	var journalMigrations []string
 	var histories []auditTarget
 	var imports []importTarget
 	if cfg.Journal != nil {
+		journalMigrations = appendUniqueMigrations(nil, cfg.Journal.Migrations())
 		for _, key := range slices.Sorted(maps.Keys(cfg.AuditSources)) {
 			histories = append(histories, auditTarget{
 				name: key, connection: cfg.AuditSources[key],
-				migrations: appendUniqueMigrations(nil, cfg.Journal.Migrations()),
+				migrations: journalMigrations,
 			})
 		}
 	}
@@ -62,7 +66,7 @@ func Snapshot(cfg DoctorConfig, registry *panelregistry.Registry, bundle clientb
 			}); ok && model.HasJournalHistory() {
 				histories = append(histories, auditTarget{
 					resource: key, name: model.HistoryConnectionName(), connection: model.HistoryConnection(),
-					migrations: appendUniqueMigrations(nil, cfg.Journal.Migrations()),
+					migrations: journalMigrations,
 				})
 			}
 		}
@@ -79,11 +83,19 @@ func Snapshot(cfg DoctorConfig, registry *panelregistry.Registry, bundle clientb
 		})
 	}
 
+	// Record history may live on a business connection while export and
+	// staff profile events are always written on the application connection.
+	if len(journalMigrations) > 0 && slices.ContainsFunc(registry.Ordered, panelweb.WritesPanelJournal) &&
+		!slices.ContainsFunc(histories, func(target auditTarget) bool { return target.connection == nil }) {
+		histories = append(histories, auditTarget{name: panelWriter, migrations: journalMigrations, strictOnly: true})
+	}
+
 	migrationNames := appendUniqueMigrations(make([]string, 0, len(registry.Migrations)), registry.Migrations)
 	if cfg.BuiltInAccess {
 		migrationNames = appendUniqueMigrations(migrationNames, rbacsql.Migrations())
 	}
 	if cfg.IndependentAuth {
+		maps.Copy(tables, adminauth.RequiredTables(cfg.SSO != nil))
 		migrationNames = appendUniqueMigrations(migrationNames, adminauth.Migrations())
 		migrationNames = appendUniqueMigrations(migrationNames, rbacsql.AdminSetupMigrations())
 		if cfg.SSO != nil {
@@ -100,6 +112,7 @@ func Snapshot(cfg DoctorConfig, registry *panelregistry.Registry, bundle clientb
 	}
 
 	return DoctorSnapshot{
+		tables:             tables,
 		histories:          histories,
 		imports:            imports,
 		Client:             string(cfg.Client),

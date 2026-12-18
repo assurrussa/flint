@@ -278,7 +278,7 @@ func (run *operationRun) complete(ctx context.Context, p *Service, cause error) 
 	}
 	n, err := row.running(ctx).Update(ctx, db.Values{
 		opStatus: row.Status, opCode: row.Code, opUnread: 1, opPayload: payload,
-		opProcessed: row.Processed, opTotal: row.Total, opRowsCount: row.RowsCount, "skipped": row.Skipped,
+		opProcessed: row.Processed, opTotal: row.Total, opRowsCount: row.RowsCount, opSkipped: row.Skipped,
 		opExpiry: row.ExpiresAt, opPurge: row.PurgeAt,
 	})
 	if err != nil {

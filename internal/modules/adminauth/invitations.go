@@ -140,6 +140,9 @@ func (i *InvitationPanel) InvitationModule(
 			URL: panelweb.URL(base, adminInvitationRecovery), Authorize: canRecoverInvitations, SettingsPage: true,
 		}},
 	}
+	panelweb.SetRequiredTables(&module, map[string][]string{
+		"admin_invites": {"id", "email", "language", "brand", "owner_id", "status", "expires_at", "delivery_id", "started"},
+	})
 	return module
 }
 

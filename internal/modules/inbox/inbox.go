@@ -86,6 +86,12 @@ func New(options ...Options) (panelweb.Module, func(Host) *Service) {
 			return nil
 		},
 	}
+	panelweb.SetRequiredTables(&module, map[string][]string{
+		inboxHeads: {inboxOwner, inboxSeq},
+		inboxTable: {
+			"id", inboxOwner, inboxSeq, "kind", "title", inboxMessageColumn, "destination", "reference", inboxCreated, inboxRead,
+		},
+	})
 	return module, func(host Host) *Service {
 		return &Service{seconds: seconds, scope: opts.Scope, resolve: opts.ResolveReference, host: host}
 	}

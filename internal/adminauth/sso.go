@@ -24,7 +24,7 @@ func SSOLinkMigration() db.Migration {
 	create := securityTable("010008", AdminSSOLinks, func(t *schema.Blueprint) {
 		t.BigInteger(accountIDField).Primary()
 		t.String("identity_key").Length(64)
-		t.Text("issuer")
+		t.Text(issuerField)
 		t.Text("subject")
 	})
 	return db.Migration{Name: create.Name, Run: func(ctx context.Context) error {
@@ -129,7 +129,7 @@ func LinkSSO(
 			return err
 		}
 		if err := securityTableQuery(tx, AdminSSOLinks).Insert(tx, db.Values{
-			accountIDField: a.ID, "identity_key": subjectKey(issuer, subject), "issuer": issuer, "subject": subject,
+			accountIDField: a.ID, "identity_key": subjectKey(issuer, subject), issuerField: issuer, "subject": subject,
 		}); err != nil {
 			return err
 		}

@@ -14,6 +14,7 @@ type auditTarget struct {
 	resource, name string
 	connection     *db.DB
 	migrations     []string
+	strictOnly     bool
 }
 
 // Consult only the selected connection. Never run a migration from doctor.
@@ -22,6 +23,9 @@ func checkAuditTargets(ctx context.Context, targets []auditTarget) []DoctorCheck
 	cached := make(map[*db.DB]string)
 	checks := make([]DoctorCheck, 0, len(targets))
 	for _, target := range targets {
+		if target.strictOnly {
+			continue
+		}
 		conn := target.connection
 		if conn == nil {
 			conn = resolveOptionalDB(ctx)

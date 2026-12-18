@@ -20,7 +20,7 @@ const (
 
 // New installs the independently persisted personal color mode.
 func New() panelweb.Module {
-	return panelweb.Module{
+	module := panelweb.Module{
 		ID: personalThemeID, Migrations: []db.Migration{appearance.ModeMigration},
 		Routes: []panelweb.Route{{Method: http.MethodPost, Path: modePath, Handler: saveMode}},
 		Slots:  []panelweb.Slot{{ID: personalThemeID, Position: panelweb.SlotHeader, Order: 30}},
@@ -41,6 +41,10 @@ func New() panelweb.Module {
 			return nil
 		},
 	}
+	panelweb.SetRequiredTables(&module, map[string][]string{
+		"user_appearance": {"user_key", "mode", "revision"},
+	})
+	return module
 }
 
 type modeUpdate struct {
