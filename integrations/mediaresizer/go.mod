@@ -3,8 +3,8 @@ module github.com/assurrussa/flint/integrations/mediaresizer
 go 1.27.5
 
 require (
-	github.com/assurrussa/flint v0.0.0-20261216191929-987c5be5d901
-	github.com/assurrussa/flint/integrations/gouploads v0.0.0-20261216191929-987c5be5d901
+	github.com/assurrussa/flint v0.0.0-20261218122214-67f059812fed
+	github.com/assurrussa/flint/integrations/gouploads v0.0.0-20261218122214-67f059812fed
 	github.com/assurrussa/gouploads v0.17.1-0.20261211110645-ca5283261bec
 	github.com/assurrussa/laravel-go-uploads v0.2.0
 	github.com/assurrussa/laravel-go-uploads/integrations/mediaresizer v0.1.1

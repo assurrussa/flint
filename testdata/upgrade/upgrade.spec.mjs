@@ -1,8 +1,10 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
-import { field, signInDirectory } from './support.js';
+import { field, grantOrderReports, readRows, signInDirectory } from './support.js';
 
-const install = process.env.UPGRADE_STAGE === 'install';
+const matrix = process.env.UPGRADE_STAGE === 'matrix';
+const install = matrix || process.env.UPGRADE_STAGE === 'install';
 const products = '/panel/demo-products';
 const original = 'UPGRADE LAMP';
 const photo = readFileSync(new URL('./signal-lamp.png', import.meta.url));
@@ -45,16 +47,16 @@ async function assignGuideRole(page) {
   await expect(page.getByRole('region', { name: 'Assigned roles' })).toContainText('Guide reader');
 }
 
-async function checkCustomField(page) {
+async function checkCustomField(page, initial = install) {
   const categories = '/panel/shop-categories';
   await page.goto(categories);
   await expect(product(page, 'Other team')).toHaveCount(0);
   await expect(product(page, 'Restricted')).toHaveCount(0);
-  const current = install ? 'Office' : 'OFFICE SUPPLIES';
+  const current = initial ? 'Office' : 'OFFICE SUPPLIES';
   await product(page, current).getByRole('link', { name: 'Edit', exact: true }).click();
   const code = page.locator('[data-catalog-code]');
   await expect(code).toHaveValue(current);
-  const updated = install ? 'Office supplies' : 'Office goods';
+  const updated = initial ? 'Office supplies' : 'Office goods';
   await code.fill(updated);
   await expect(code).toHaveValue(updated.toUpperCase());
   await button(page, 'Save').click();
@@ -63,15 +65,19 @@ async function checkCustomField(page) {
   await expect(product(page, updated.toUpperCase())).toBeVisible();
 }
 
-async function checkQueue(page) {
-  if (install) {
-    await page.goto('/panel/demo-orders?filter.fulfillment=pickup');
-    await button(page, 'Export').click();
-    const queued = page.waitForResponse(response => response.request().method() === 'POST'
-      && new URL(response.url()).pathname === '/panel/demo-orders/export/queue');
-    await button(page.getByRole('form', { name: 'Export' }), 'Queue CSV').click();
-    expect((await queued).status()).toBe(202);
-  }
+async function queueCSV(page) {
+  await page.goto('/panel/demo-orders?filter.fulfillment=pickup');
+  await button(page, 'Export').click();
+  const queued = page.waitForResponse(response => response.request().method() === 'POST'
+    && new URL(response.url()).pathname === '/panel/demo-orders/export/queue');
+  await button(page.getByRole('form', { name: 'Export' }), 'Queue CSV').click();
+  const response = await queued;
+  expect(response.status()).toBe(202);
+  return (await response.json()).id;
+}
+
+async function checkQueue(page, initial = install) {
+  if (initial) await queueCSV(page);
   await page.goto('/panel/operations');
   await expect(page.locator('li[data-operation-id]')).toHaveAttribute('data-status', 'queued');
 }
@@ -149,12 +155,16 @@ async function saveName(page, status) {
   expect((await response).status()).toBe(status);
 }
 
-async function conflict(page, href) {
+async function draftTabs(page, href) {
   const other = await page.context().newPage();
   await other.goto(href);
   await title(other).fill('NEW VALUE');
   await title(page).fill('MY DRAFT');
   await field(page, 'Price').fill('19000');
+  return other;
+}
+
+async function conflict(page, other) {
   await saveName(other, 200);
   await saveName(page, 409);
   const comparison = page.locator('[data-section-key="name"]').getByRole('alert');
@@ -169,6 +179,120 @@ async function conflict(page, href) {
   await create(other, 'AFTER UPGRADE');
 }
 
+// The Python runner owns processes and databases. Acknowledge each step only
+// when its assertions pass. No page navigation or cookie transfer at cutover.
+async function checkpoint(step) {
+  const path = join(process.env.UPGRADE_SIGNALS, step);
+  writeFileSync(path, '', { flag: 'wx' });
+  await expect.poll(() => existsSync(path + '.done'), { timeout: 90_000 }).toBe(true);
+}
+
+async function download(page) {
+  await page.goto('/panel/operations');
+  const row = page.locator('li[data-operation-id]');
+  await expect(row).toHaveAttribute('data-status', 'ready');
+  const link = row.getByRole('link', { name: 'Download CSV', exact: true });
+  const pending = page.waitForEvent('download');
+  await link.click();
+  const file = await pending;
+  expect(file.suggestedFilename()).toBe('demo-orders.csv');
+  expect(readRows(await file.path(), 'csv')).toEqual([
+    ['id', 'status', 'fulfillment', 'total'], ['1', 'draft', 'pickup', '360000'],
+  ]);
+  return link.getAttribute('href');
+}
+
+async function revoke(owner, browser, baseURL, ownerURL) {
+  await grantOrderReports(owner);
+  const member = await browser.newPage({ baseURL });
+  const options = { headers: { Accept: 'application/json' }, maxRedirects: 0 };
+  try {
+    await signInDirectory(member, 'directory-member@example.test');
+    expect((await member.request.get(ownerURL, options)).status()).toBe(404);
+    await queueCSV(member);
+    await checkpoint('member');
+    const url = await download(member);
+    expect((await owner.request.get(url, options)).status()).toBe(404);
+    const queued = await queueCSV(member);
+    const role = owner.getByRole('region', { name: 'Assigned roles' }).getByRole('listitem')
+      .filter({ hasText: 'Order reports · Entire panel' });
+    await button(role, 'Revoke role').click();
+    await button(owner.getByRole('dialog'), 'Revoke role').click();
+    await expect(role).toHaveCount(0);
+    await expect.poll(async () => (await member.request.get(url, options)).status()).toBe(403);
+    await checkpoint('revoked');
+    await member.goto('/panel/operations');
+    const failed = member.locator(`li[data-operation-id="${queued}"]`);
+    await expect(failed).toHaveAttribute('data-status', 'failed');
+    await expect(failed.getByRole('link')).toHaveCount(0);
+  } finally {
+    await member.close();
+  }
+}
+
+async function switchAccount(page, owner) {
+  await title(page).fill('PRIVATE DRAFT');
+  await owner.goto('/panel');
+  await owner.locator('.flint-account summary').click();
+  await button(owner, 'Sign out').click();
+  await expect(owner).toHaveURL(/\/panel\/login/);
+  const writes = [];
+  page.on('response', res => {
+    if (res.request().method() === 'PATCH') writes.push(res);
+  });
+  page.on('dialog', dialog => dialog.accept());
+  await saveName(page, 419);
+  await expect(page).toHaveURL(/\/panel\/login/);
+  expect(writes[0].headers()['x-flint-csrf-recovery']).toBe('session-changed');
+  let replayed = false;
+  page.context().on('request', request => {
+    const sent = request.url() + '\n' + (request.postData() ?? '');
+    replayed ||= /(?:PRIVATE|MY)(?: |\+|%20)DRAFT|\b19000\b/.test(sent);
+  });
+  await signInDirectory(page, 'directory-member@example.test');
+  const leaked = () => page.evaluate(() => /PRIVATE DRAFT|MY DRAFT|\b19000\b/.test(JSON.stringify([
+    document.body.innerText, [...document.querySelectorAll('input, textarea')].map(input => input.value),
+    localStorage, sessionStorage, history.state,
+  ])));
+  expect(await leaked()).toBe(false);
+  await page.goto('/panel/guide');
+  await expect(page.getByText('Names use uppercase.')).toBeVisible();
+  expect(writes).toHaveLength(1);
+  expect(replayed).toBe(false);
+  expect(await leaked()).toBe(false);
+}
+
+async function rehearse(page, browser, baseURL, links) {
+  const other = await draftTabs(page, links.href);
+  await checkpoint('upgrade');
+  const owner = await page.context().newPage();
+  await checkQueue(owner, false);
+  await checkCustomField(owner, false);
+  await checkMember(browser, baseURL, await checkProduct(owner));
+  await conflict(page, other);
+  await other.close();
+  await checkpoint('worker');
+  const url = await download(owner);
+  await checkpoint('redelivery');
+  expect(await download(owner)).toBe(url);
+  await revoke(owner, browser, baseURL, url);
+  await switchAccount(page, owner);
+  await owner.close();
+  await checkpoint('restore');
+  const restored = await browser.newPage({ baseURL });
+  try {
+    await signInDirectory(restored);
+    await checkQueue(restored, false);
+    await checkCustomField(restored, false);
+    await checkMember(browser, baseURL, await checkProduct(restored));
+    await checkpoint('restored-worker');
+    await download(restored);
+    await checkpoint('verified');
+  } finally {
+    await restored.close();
+  }
+}
+
 test(process.env.UPGRADE_STAGE + ' an existing shop', async ({ page, browser, baseURL }) => {
   await signInDirectory(page);
   if (install) {
@@ -179,5 +303,6 @@ test(process.env.UPGRADE_STAGE + ' an existing shop', async ({ page, browser, ba
   await checkCustomField(page);
   const links = await checkProduct(page);
   await checkMember(browser, baseURL, links);
-  if (!install) await conflict(page, links.href);
+  if (matrix) await rehearse(page, browser, baseURL, links);
+  else if (!install) await conflict(page, await draftTabs(page, links.href));
 });

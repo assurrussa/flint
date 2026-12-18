@@ -4,11 +4,13 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"image"
 	"image/color"
 	"image/png"
 	"net/http"
 	"path/filepath"
+	"reflect"
 	"testing"
 
 	laravel "go.laravel.com"
@@ -480,6 +482,66 @@ func TestGalleryResumableClaimsOriginalInSaveTransaction(t *testing.T) {
 	}
 }
 
+func TestResumableGalleryAndFileSettings(t *testing.T) {
+	actor := flint.Principal{Namespace: "staff", Subject: "editor"}
+	provider := &galleryProvider{}
+	revoked := false
+	app := newGalleryHTTPApp(t, 1<<20, func(*web.Request) flint.Principal { return actor },
+		func(_ context.Context, op resource.Operation, _ *httpGalleryProduct) error {
+			if revoked && op == resource.Update {
+				return resource.ErrForbidden
+			}
+			return nil
+		},
+		func(_ context.Context, op resource.Operation, _ *httpGalleryPhoto) error {
+			if revoked && op == resource.Update {
+				return resource.ErrForbidden
+			}
+			return nil
+		}, provider)
+	ctx := flint.WithPrincipal(app.Context(), actor)
+	panel := provider.panel
+	for _, target := range []resource.UploadTarget{
+		{Resource: "gallery-products", Field: "gallery", RecordID: "1"},
+		{Resource: "gallery-photos", Field: "file", RecordID: "10"},
+	} {
+		for range 2 {
+			fields := panel.ResumableUploadFields()
+			settings, err := panel.AuthorizeResumableUpload(ctx, target)
+			if err != nil || len(fields) != 2 || settings.Mode != resource.TUS || settings.Resumable != provider ||
+				len(settings.MediaTypes) != 1 || settings.MediaTypes[0] != "image/png" {
+				t.Fatalf("declarations %+v, admission %+v: %v", fields, settings, err)
+			}
+			field := fields[0]
+			if field.Resource != target.Resource {
+				field = fields[1]
+			}
+			if field.Resource != target.Resource || field.Field != target.Field ||
+				field.Inline || !reflect.DeepEqual(field.Settings, settings) {
+				t.Fatalf("declaration %+v, admission %+v", field, settings)
+			}
+			field.Settings.MediaTypes[0] = "changed"
+			if settings.MediaTypes[0] != "image/png" {
+				t.Fatal("admission shares the declaration's media types")
+			}
+			settings.MediaTypes[0] = "changed"
+		}
+		missing := target
+		missing.RecordID = "999"
+		if _, err := panel.AuthorizeResumableUpload(ctx, missing); !errors.Is(err, resource.ErrNotFound) {
+			t.Errorf("missing row %+v: %v", missing, err)
+		}
+		revoked = true
+		if _, err := panel.AuthorizeResumableUpload(ctx, target); !errors.Is(err, resource.ErrForbidden) {
+			t.Errorf("revoked row %+v: %v", target, err)
+		}
+		revoked = false
+	}
+	if count, err := db.Table("http_gallery_photos").Count(ctx); err != nil || count != 2 {
+		t.Fatalf("unexpected attachment count %d: %v", count, err)
+	}
+}
+
 func TestGalleryResumableUsesParentTargetAndAttachmentPolicy(t *testing.T) {
 	actor := flint.Principal{Namespace: "staff", Subject: "editor"}
 	provider := &galleryProvider{}
@@ -530,8 +592,8 @@ func TestGalleryResumableUsesParentTargetAndAttachmentPolicy(t *testing.T) {
 		t.Fatalf("missing signed receipt: %v", err)
 	}
 	deny = true
-	if _, err := provider.panel.AuthorizeResumableUpload(ctx, want); err == nil {
-		t.Fatal("revoked create policy allowed upload")
+	if _, err := provider.panel.AuthorizeResumableUpload(ctx, want); !errors.Is(err, resource.ErrForbidden) {
+		t.Fatalf("revoked create policy: %v", err)
 	}
 	app.PostJSON(state.UploadURL, map[string]string{"receipt": "ready"}).AssertStatus(http.StatusForbidden)
 }

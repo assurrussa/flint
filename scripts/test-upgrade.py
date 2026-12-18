@@ -137,8 +137,8 @@ def build(source, version, upgrade):
     return {client: build_client(client, ext, source, upgrade) for client, ext in clients.items()}
 
 
-def runtime(client):
-    directory = work / ("flint-browser." + client)
+def runtime(client, suffix=""):
+    directory = work / ("flint-browser." + client + suffix)
     directory.mkdir()
     (directory / "web").mkdir()
     (directory / "web/dist").symlink_to(host / "web/dist")
@@ -210,8 +210,14 @@ def exercise(env, stage):
             raise SystemExit("Replaying migrations changed the execution schema or queued export")
         transition = "already present before upgrade" if already_migrated else "applied during upgrade"
         print(f"Operation execution migration {transition}, queued export unchanged")
-    args = ["flint:doctor", "--json"]
     strict = stage == "upgrade" and os.environ.get("FLINT_TEST_UPGRADE_STRICT") == "1"
+    doctor(app, env, strict)
+    run("node_modules/.bin/playwright", "test", "--config", "upgrade.config.mjs",
+        cwd=host / "web", env=dict(env, UPGRADE_STAGE=stage))
+
+
+def doctor(app, env, strict):
+    args = ["flint:doctor", "--json"]
     if strict:
         args.append("--strict")
     report = json.loads(app(*args, capture=True))
@@ -223,26 +229,36 @@ def exercise(env, stage):
             and info["client"] == env["FLINT_CLIENT"] and info["basePath"] == "/panel"):
         raise SystemExit("The custom client failed flint:doctor")
     print(f'{" ".join(args)} OK, {info["verifiedAssets"]} verified assets')
-    run("node_modules/.bin/playwright", "test", "--config", "upgrade.config.mjs",
-        cwd=host / "web", env=dict(env, UPGRADE_STAGE=stage))
 
 
 install_host()
 build(previous, "v0.0.0-upgrade.1", False)
 original = sources(host)
 installed = {client: snapshot(host / "flint-ui" / client) for client in clients}
-environments = [runtime(client) for client in clients]
-for env in environments:
-    exercise(env, "install")
+engines = os.environ.get("FLINT_MATRIX_ENGINES", "").split()
+if engines:
+    shutil.copy2(work / "shop-app", work / "previous-app")
+    for client in clients:
+        shutil.copytree(host / "flint-ui" / client / "dist", work / "previous-dist" / client)
+    run("go", "test", "-c", "-o", work / "seed-test", ".")
+else:
+    environments = [runtime(client) for client in clients]
+    for env in environments:
+        exercise(env, "install")
 rebuilt = build(current, "v0.0.0-upgrade.2", True)
 check_unchanged(original, sources(host), "host upgrade")
-for env in environments:
-    client = env["FLINT_CLIENT"]
+for client in clients:
     ui = host / "flint-ui" / client
     # Check after both clients have been prepared, including cross-client writes.
     check_integrity(ui, archive(ui, current, "before browser"), "before browser")
     if not rebuilt[client]:
         check_unchanged(installed[client], snapshot(ui), f"{client} upgrade")
-    exercise(env, "upgrade")
-    action = "rebuilt" if rebuilt[client] else "retained"
-    print(f"PASS {client}: {action} SDK, install and upgrade browser checks passed")
+if engines:
+    from upgrade_matrix import rehearse
+    rehearse(work, host, engines, clients, runtime, doctor)
+else:
+    for env in environments:
+        exercise(env, "upgrade")
+        client = env["FLINT_CLIENT"]
+        action = "rebuilt" if rebuilt[client] else "retained"
+        print(f"PASS {client}: {action} SDK, install and upgrade browser checks passed")
