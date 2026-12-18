@@ -9,6 +9,12 @@ import (
 	"github.com/assurrussa/flint/internal/panelstore"
 )
 
+const (
+	lastUsedStepField = "last_used_step"
+	issuerField       = "issuer"
+	operationField    = "operation"
+)
+
 // Migrations installs Flint's administrator catalog and server-side session store.
 func Migrations() []db.Migration {
 	migrations := []db.Migration{
@@ -117,4 +123,33 @@ func migrateTrash(ctx context.Context) error {
 		return err
 	}
 	return schema.Alter(ctx, table, func(b *schema.Blueprint) { b.Timestamp("deleted_at").Nullable() })
+}
+
+// RequiredTables describes the columns used by the independent account and session stores.
+func RequiredTables(sso bool) map[string][]string {
+	tables := map[string][]string{
+		panelstore.AdminSessions: {
+			"id", "user_id", "ip_address", "user_agent", payloadField, "last_activity", absoluteColumn, idleColumn,
+		},
+		panelstore.AdminAccounts: {
+			"id", accountEmailField, accountPasswordHashField, "security_version", "display_name", "deleted_at",
+		},
+		AdminFactors: {accountIDField, "kind", "revision", secretField, lastUsedStepField},
+		AdminCodes:   {digestField, accountIDField, "used_at"},
+		AdminProofs: {
+			"id", accountIDField, purposeField, versionField, expiryField, attemptsField,
+			digestField, targetField, deliveryIDField, codeSendsField, codeLastSentField,
+		},
+		AdminSpent: {digestField, accountIDField},
+		AdminAudit: {"id", operationField, accountIDField, "action", "outcome", "created_at"},
+		AdminOutbox: {
+			"id", operationField, "event", payloadField, secretField, statusField, leaseField,
+			mailDueField, expiryField, attemptsField, mailReceiptField,
+		},
+		adminMailBudget: {"id", codeSendsField, expiryField},
+	}
+	if sso {
+		tables[AdminSSOLinks] = []string{accountIDField, "identity_key", issuerField, "subject"}
+	}
+	return tables
 }

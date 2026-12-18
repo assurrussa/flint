@@ -344,7 +344,16 @@ func (f *connectedImport) assertDoctorMissing(t *testing.T, problem string) {
 func TestDoctorBusinessImportDrift(t *testing.T) {
 	f := newConnectedImport(t, sqlite.Driver, "", crypt.GenerateKey(crypt.AES256CBC))
 	writer := f.conn.Writer().Context(f.actor())
-	execConnectionFixture(t, writer, "UPDATE fixture_import_store SET store_id = ''")
+	f.client.Command(strictDoctor).AssertSuccessful()
+	execConnectionFixture(t, writer,
+		"ALTER TABLE fixture_import_results RENAME TO actual_results",
+		"CREATE VIEW fixture_import_results AS SELECT * FROM actual_results")
+	assertStrictFailure(t, f.client, "database.schema", "import."+applyKey, "fixture_import_results")
+	f.client.Command(importDoctor).AssertSuccessful()
+	execConnectionFixture(t, writer,
+		"DROP VIEW fixture_import_results", "ALTER TABLE actual_results RENAME TO fixture_import_results",
+		"UPDATE fixture_import_store SET store_id = ''")
+	assertStrictFailure(t, f.client, "database.schema", "import."+applyKey, "")
 	f.assertDoctorMissing(t, "store_id")
 	execConnectionFixture(t, writer, "DELETE FROM fixture_import_store")
 	f.assertDoctorMissing(t, "store_id")
@@ -353,6 +362,7 @@ func TestDoctorBusinessImportDrift(t *testing.T) {
 	}
 	execConnectionFixture(t, writer, "INSERT INTO fixture_import_store VALUES (1,'example-store-secret')",
 		"ALTER TABLE fixture_import_results RENAME COLUMN payload TO old_payload")
+	assertStrictFailure(t, f.client, "database.schema", "import."+applyKey, "fixture_import_results")
 	f.assertDoctorMissing(t, "fixture_import_results")
 	execConnectionFixture(t, writer, "DROP TABLE fixture_import_results")
 	f.assertDoctorMissing(t, "fixture_import_results")
@@ -378,6 +388,7 @@ func TestDoctorBusinessPreviewNeedsNoStorage(t *testing.T) {
 	panel := flint.New(flint.Config{Authorize: authorizeStaff}, flint.Dashboard(), flint.CRUD(reg))
 	c := laraveltest.New(t, appearanceAppOptions(t, panel, "fixture_"))
 	c.Command("migrate --force").AssertSuccessful()
+	c.Command(strictDoctor).AssertSuccessful()
 	if strings.Contains(c.Command(importDoctor).AssertSuccessful().Stdout, "import."+applyKey) {
 		t.Fatal("preview-only resource unexpectedly requires import migrations")
 	}

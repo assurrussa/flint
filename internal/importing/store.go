@@ -17,11 +17,21 @@ const storeTable = "import_store"
 // BusinessMigrations belongs to the host's business connection. Neither
 // registering a resource nor previewing a file may run DDL on that pool.
 func BusinessMigrations(prefix string) []db.Migration {
+	return RequiredBusinessMigrations(prefix, true)
+}
+
+// RequiredBusinessMigrations selects the storage needed by the installed import policy.
+// Synchronous imports can run without an independent execution ledger.
+func RequiredBusinessMigrations(prefix string, queued bool) []db.Migration {
 	receipts := Migration()
 	migrations := []db.Migration{
 		{Name: "2026_12_17_100000_create_" + prefix + panelstore.ImportResults, Run: receipts.Run},
 		{Name: "2026_12_17_100001_create_" + prefix + storeTable, Run: createStore},
-		{Name: "2026_12_17_100002_create_" + prefix + executionTable, Run: createExecutions},
+	}
+	if queued {
+		migrations = append(migrations, db.Migration{
+			Name: "2026_12_17_100002_create_" + prefix + executionTable, Run: createExecutions,
+		})
 	}
 	for i, migration := range migrations {
 		migrations[i].Run = func(ctx context.Context) error {
@@ -53,18 +63,46 @@ func createStore(ctx context.Context) error {
 	return err
 }
 
+// ReceiptTables describes the result storage shared by panel and business imports.
+func ReceiptTables() map[string][]string {
+	return map[string][]string{panelstore.ImportResults: {"id", resultColumn, expiryColumn}}
+}
+
+// RequiredBusinessTables describes the tables on an explicit import connection.
+func RequiredBusinessTables(queued bool) map[string][]string {
+	tables := ReceiptTables()
+	tables[storeTable] = []string{"id", "store_id"}
+	if queued {
+		tables[executionTable] = executionColumns()
+	}
+	return tables
+}
+
+// MissingBusinessMetadata checks the installation identity and the constraints
+// on queued executions independently of the physical table and column checks.
+func MissingBusinessMetadata(ctx context.Context, queued bool) string {
+	if _, err := BindStore(ctx); err != nil {
+		return panelstore.Table(ctx, storeTable) + " (missing or unreadable store_id at id 1)"
+	}
+	if queued {
+		return missingExecutionIndexes(ctx)
+	}
+	return ""
+}
+
 // MissingBusinessSchema reports only public table names and field names. Never
 // forward driver errors, SQL parameters or a store identity to the doctor output.
 func MissingBusinessSchema(ctx context.Context) string {
+	tables := RequiredBusinessTables(false)
 	store := panelstore.Table(ctx, storeTable)
-	if ok, err := schema.HasColumns(ctx, store, "id", "store_id"); err != nil || !ok {
+	if ok, err := schema.HasColumns(ctx, store, tables[storeTable]...); err != nil || !ok {
 		return store + " (id, store_id)"
 	}
-	if _, err := BindStore(ctx); err != nil {
-		return store + " (missing or unreadable store_id at id 1)"
+	if problem := MissingBusinessMetadata(ctx, false); problem != "" {
+		return problem
 	}
 	receipts := panelstore.Table(ctx, panelstore.ImportResults)
-	if ok, err := schema.HasColumns(ctx, receipts, "id", resultColumn, expiryColumn); err != nil || !ok {
+	if ok, err := schema.HasColumns(ctx, receipts, tables[panelstore.ImportResults]...); err != nil || !ok {
 		return receipts + " (id, payload, expires_at)"
 	}
 	return ""

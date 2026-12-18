@@ -163,6 +163,7 @@ func bindCompiledResources(
 				return fmt.Errorf("resource %q requires a journal for import writes", compiled.Definition().Key)
 			}
 			if imp.ImportConnection() == nil {
+				panelweb.SetRequiredTables(providerModule, importing.ReceiptTables())
 				providerModule.Migrations = append(providerModule.Migrations, importing.Migration())
 				break
 			}
@@ -280,6 +281,7 @@ func installResource(
 		})
 	}
 	if exp, ok := compiled.(laravelmodel.Exportable); ok && len(exp.ExportFormats()) != 0 {
+		panelweb.MarkPanelJournalWriter(module)
 		download := panelweb.FileRoute(path+exportPath, h.exportRecords, false)
 		download.Method = http.MethodPost
 		module.Routes = append(module.Routes, download)

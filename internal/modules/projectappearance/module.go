@@ -66,6 +66,10 @@ func New(authorize func(context.Context, panel.Principal) error) panelweb.Module
 	}
 	panelweb.SetProjectAppearanceService(&module, service)
 
+	panelweb.SetRequiredTables(&module, map[string][]string{
+		"appearance": {"id", "palette", "fill", "start_color", "end_color", "theme_overrides", "revision"},
+		"brand":      {"id", "name", "light", "dark", "revision"},
+	})
 	return module
 }
 

@@ -112,12 +112,22 @@ func Module(cfg Config) panelweb.Module {
 	if cfg.Disk == "" {
 		cfg.Disk = "local"
 	}
-	return panelweb.Module{
+	module := panelweb.Module{
 		ID: ModuleID, Pages: []string{operationsPage}, Package: Package{cfg: cfg},
 		Migrations: []db.Migration{
 			operationMigration(), notificationOutboxMigration(), operationDismissMigration(), operationExecutionMigration(),
 		},
 	}
+	panelweb.SetRequiredTables(&module, map[string][]string{
+		operationsTable: {
+			"id", opOwner, opCommand, opDigest, opKind, opFormat, opStatus, "resource", opSuccessor, opCode, opPayload,
+			opAttempt, opProcessed, opRowsCount, opSkipped, opUnread, opExpiry, opPurge, opTotal, "created_at", opNext, opDismissed,
+			opExecRef, opExecStore, opExecBinding, opExecVersion, opExecWrites, opExecDeadline, opExecAck,
+		},
+		objectsTable: {"id", "disk", "backend", opExpiry, opNext},
+		noticeTable:  {"id", noticeLease, opAttempt, opNext, noticeDispatch},
+	})
+	return module
 }
 
 type Host struct {

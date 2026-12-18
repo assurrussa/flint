@@ -202,7 +202,7 @@ func (s *Service) show(r *web.Request) *web.Response {
 	page := r.Page(25)
 	page.URL = &url.URL{Path: requestURL(r, mcpSettings)}
 	rows, err := mcpKeys(r).WhereEq(mcpAccount, account.ID).
-		Select("id", "name", "security_version", "verified_mfa", "grant_json", "created_at", "expires_at", mcpRevoked).
+		Select("id", mcpNameColumn, "security_version", "verified_mfa", "grant_json", "created_at", "expires_at", mcpRevoked).
 		OrderByDesc("created_at").OrderByDesc("id").SimplePaginate[mcpKey](r, page)
 	if err != nil {
 		return web.Fail(err)

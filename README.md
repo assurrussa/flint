@@ -413,7 +413,7 @@ Every Flint panel registers these Laravel Go CLI commands:
 - `flint:make:module NAME` — generates a self-contained `flint.Module` skeleton. Run `go run . flint:make:module --auth=host Catalog` for an application policy. The default RBAC permission requires Access.
 - `flint:make:field NAME` — generates a reusable Go declaration and a React or Vue field. Use `--client both` to generate both editors at once. Choose the binding with `--key` and `--component`, the output with `--client`, `--dir`, `--pkg` and `--ui-dir`. Existing files require `--force`.
 - `flint:make:widget NAME` — generates a `dashboard.Custom[T]` widget and its React or Vue component.
-- `flint:doctor [--json]` — checks client bundle contract/manifest parity, `BasePath`/`Vite` safety, module inventory, and migration status.
+- `flint:doctor [--json] [--strict]` — checks client bundle contract/manifest parity, `BasePath` and `Vite` safety, module inventory and migrations. Before serving traffic, [verify the installed schema](docs/installation.md#check-deployment-readiness) on each required writer.
 
 ### Customize a resource record preview
 
@@ -549,6 +549,13 @@ panel to that engine. Give each fixture its own empty database.
 Use **dedicated disposable databases**. Tests run migrations,
 write fixtures, and may clean up tables. Redis and the PostgreSQL replica
 scenarios remain opt-in via their test environment variables.
+
+To exercise the strict doctor against PostgreSQL and MySQL, optionally set
+`FLINT_TEST_DOCTOR_POSTGRES_URL` and `FLINT_TEST_DOCTOR_MYSQL_URL` to separate,
+empty disposable databases and run `go test -count=1 -run TestDoctorStrictIndependentLogin .`.
+This test migrates each database and deliberately removes a required column.
+Supply fresh databases for every run. Never share them with the other fixtures.
+SQLite runs by default.
 
 Run `make test-browser-sections` for the React and Vue section editors on
 SQLite, `make test-browser-sections-sql` for PostgreSQL and MySQL, or
