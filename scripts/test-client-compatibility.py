@@ -53,7 +53,7 @@ def scenario(work, client, label, dist, editable):
     env.update(APP_BASE_PATH=str(directory), APP_ENV="local", DATABASE_URL=f"sqlite:{directory}/app.sqlite",
                APP_KEY="base64:" + base64.b64encode(secrets.token_bytes(32)).decode(),
                FLINT_INDEPENDENT_AUTH=str(editable).lower(), FLINT_CLIENT=client, FLINT_CLIENT_DIR=str(dist),
-               FLINT_DEMO_CATALOG="true", FLINT_ACCESS="true", FLINT_DEMO_MESSAGES="false",
+               FLINT_DEMO_CATALOG="true", FLINT_ACCESS="true", FLINT_DEMO_MESSAGES="false", FLINT_DEMO_POSTS="false",
                FLINT_STARTER_VIDEO="false", FLINT_BACKGROUND_OPERATIONS="false", SESSION_DRIVER="database")
     starter = work / "starter"
     if label == "previous" and editable:

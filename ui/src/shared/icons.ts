@@ -41,3 +41,4 @@ export const icons = {
 export type IconName = keyof typeof icons
 
 export const modeIcons = { system: 'monitor', light: 'sun', dark: 'moon' } as const
+export const rowActionIcons = { view: 'eye', edit: 'pencil', restore: 'refresh', delete: 'trash' } as const

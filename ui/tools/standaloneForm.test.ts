@@ -1,0 +1,142 @@
+import assert from 'node:assert/strict'
+import { dirname, join, relative, resolve, sep } from 'node:path'
+import test from 'node:test'
+import { fileURLToPath } from 'node:url'
+
+import { formControls } from '../src/form/contract.ts'
+import { createStandaloneForm, formBack, leaveSavedForm, type StandaloneForm } from '../src/shared/standaloneForm.ts'
+import { sdkPackage } from './sdk.mjs'
+
+const ui = fileURLToPath(new URL('..', import.meta.url))
+const post: StandaloneForm = {
+  title: 'Edit post', url: '/desk/posts/42', method: 'PATCH', submit: 'Save changes',
+  back: { url: '/desk/posts', title: 'Posts', titles: { ru: 'Публикации' } },
+  fields: [
+    { key: 'title', kind: 'text', label: 'Title' },
+    { key: 'body', kind: 'textarea', label: 'Body' },
+    { key: 'category', kind: 'select', label: 'Category', choices: [{ value: 'local', label: 'Local' }] },
+    { key: 'public', kind: 'checkbox', label: 'Public' },
+  ],
+  values: { revision: '9007199254740993', title: 'First' },
+}
+
+test('the form SDK entry only needs its own files and the selected renderer', () => {
+  for (const client of ['react', 'vue']) {
+    const { packageJSON, files } = sdkPackage(ui, client)
+    const entry = packageJSON.exports['./form']
+    assert.equal(entry.import, entry.types)
+    assert.ok(files.has(entry.import.slice(2)))
+    const root = join(ui, 'src/form')
+    for (const [name, data] of files) {
+      if (!name.startsWith('form/')) continue
+      assert.ok(!name.startsWith(client === 'react' ? 'form/vue/' : 'form/react/'))
+      for (const match of data.toString().matchAll(/(?:\bfrom\s+|^\s*import\s+|\bimport\(\s*|@import\s+)['"]([^'"]+)['"]/gm)) {
+        const specifier = match[1]!
+        if (!specifier.startsWith('.')) {
+          assert.equal(specifier, client)
+          continue
+        }
+        const target = relative(root, resolve(ui, 'src', dirname(name), specifier))
+        assert.ok(!target.startsWith('..' + sep), name + ': ' + specifier)
+      }
+    }
+  }
+})
+
+test('form controls receive unique label and error references and respect explicit checkbox values', () => {
+  const fields = formControls({ ...post, errors: { body: 'Too long' }, disabled: true }, 'panel')
+  assert.equal(fields[0]!.attrs['aria-invalid'], undefined)
+  assert.equal(fields[1]!.attrs['aria-describedby'], fields[1]!.id + '-error')
+  assert.equal(fields[1]!.attrs['aria-invalid'], true)
+  assert.ok(fields.every(field => field.attrs.disabled))
+  assert.equal(fields[2]!.blank, true)
+  assert.equal(fields[3]!.checked, false)
+  const other = formControls({ ...post, values: { public: true } }, 'second')
+  assert.equal(other[3]!.checked, true)
+  assert.notEqual(fields[0]!.id, other[0]!.id)
+})
+
+test('POST and PATCH preserve the flat host request, validation draft and empty 204 confirmation', async () => {
+  for (const method of ['POST', 'PATCH'] as const) {
+    const submissions: unknown[] = []
+    const editor = createStandaloneForm({ ...post, method }, async (url, options) => {
+      submissions.push({ url, method: options.method, body: options.body })
+      return submissions.length === 1
+        ? { response: new Response(null, { status: 422 }), data: { errors: { body: ['Required.', 'Enter text.'] } } }
+        : { response: new Response(null, { status: 204 }) }
+    })
+    editor.change('revision', '1')
+    editor.change('title', 'Draft')
+    await editor.submit()
+    assert.deepEqual(submissions[0], {
+      url: post.url, method,
+      body: { revision: post.values.revision, title: 'Draft', body: '', public: false, category: '' },
+    })
+    assert.equal(editor.getState().values.title, 'Draft')
+    assert.equal(editor.getState().errors.body, 'Required. Enter text.')
+    assert.equal(editor.getState().dirty, true)
+    editor.change('body', 'A local post')
+    assert.equal(editor.getState().errors.body, undefined)
+    await editor.submit()
+    assert.equal(editor.getState().saved, true)
+    assert.equal(editor.getState().dirty, false)
+    await editor.submit()
+    assert.equal(submissions.length, 2)
+  }
+})
+
+test('the validation summary only repeats errors that have no visible field', async () => {
+  for (const key of ['title', 'revision']) {
+    const editor = createStandaloneForm(post, async () => ({
+      response: new Response(null, { status: 422 }), data: { message: 'Required.', errors: { [key]: ['Required.'] } },
+    }))
+    await editor.submit()
+    assert.equal(editor.getState().message, key === 'title' ? '' : 'Required.')
+  }
+})
+
+test('conflicts and ambiguous writes retain the draft and prevent replay', async () => {
+  for (const status of [409, 500, 0]) {
+    let requests = 0
+    const editor = createStandaloneForm(post, async () => {
+      requests++
+      if (!status) throw new Error('disconnected')
+      return { response: new Response(null, { status }) }
+    })
+    editor.change('title', 'Draft')
+    await editor.submit()
+    await editor.submit()
+    assert.equal(requests, 1)
+    assert.equal(editor.getState().values.title, 'Draft')
+    assert.equal(editor.getState().dirty, true)
+    assert.equal(editor.getState().disabled, true)
+    assert.equal(editor.getState().saved, false)
+    assert.ok(editor.getState().message)
+  }
+})
+
+test('form ignores duplicate submits and late replies after leaving a page', async () => {
+  const delayed = Promise.withResolvers<void>()
+  const signals: AbortSignal[] = []
+  const editor = createStandaloneForm(post, async (_, { signal }) => {
+    signals.push(signal!)
+    await delayed.promise
+    return { response: new Response(null, { status: 204 }) }
+  })
+  const leave = editor.subscribe(() => {})
+  const first = editor.submit()
+  await editor.submit()
+  assert.equal(signals.length, 1)
+  leave()
+  assert.equal(signals[0]!.aborted, true)
+  delayed.resolve()
+  await first
+  assert.equal(editor.getState().saved, false)
+})
+
+test('the localized return link and post-save visit use the authorized parent', () => {
+  assert.deepEqual(formBack(post, 'ru'), { url: '/desk/posts', label: 'Публикации' })
+  let destination: unknown
+  leaveSavedForm({ visit: url => { destination = url } }, post, 'ru')
+  assert.equal(destination, post.back!.url)
+})

@@ -22,6 +22,7 @@ For an existing installation, see [Upgrading from #177](docs/upgrade-from-177.md
 To build a reusable component, follow [the extension walkthrough](docs/extensions.md).
 
 - **Add Flint to your app:** [the minimal runnable example](examples/minimal) has its own site, embedded Flint, and one optional custom module. The normal client needs neither Node nor a separate frontend build.
+- **Keep your Laravel handlers.** [My posts](docs/standalone-forms.md) connects a DataGrid and standalone forms to the application's routes, validation and use cases.
 - **Add a model-backed CRUD screen:** [the resource example](examples/laravel-resource) separates the Laravel Go model, the Flint resource, and the application build.
 - **Try or deploy the full application:** [the Flint starter](examples/starter) remains the single full starter for Go and Dokploy. It includes independent accounts, Access, theme editing, deploy configuration and optional integrations.
 

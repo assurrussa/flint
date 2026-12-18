@@ -27,7 +27,7 @@ type DemoVideo struct {
 }
 
 type demoResourceAvailability struct {
-	catalog, editableProducts, messages bool
+	catalog, editableProducts, messages, posts bool
 }
 
 func demoResources(env *config.Env, independent, access bool) demoResourceAvailability {
@@ -35,6 +35,7 @@ func demoResources(env *config.Env, independent, access bool) demoResourceAvaila
 	return demoResourceAvailability{
 		catalog: catalog, editableProducts: catalog && access,
 		messages: independent && access && env.Bool("FLINT_DEMO_MESSAGES", true),
+		posts:    independent && access && env.Bool("FLINT_DEMO_POSTS", true),
 	}
 }
 

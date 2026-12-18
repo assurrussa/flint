@@ -5,7 +5,6 @@ import (
 	"context"
 	"fmt"
 	"html"
-	"net/http"
 	"os"
 
 	laravel "go.laravel.com"
@@ -79,11 +78,8 @@ func aboutModule() flint.Module {
 	const id = "preview.about"
 	return flint.Module{
 		ID: id,
-		Routes: []flint.Route{(flint.Route{
-			Method: http.MethodGet, Path: "/about", Page: flint.InfoPage,
-			Handler: func(r *web.Request) *web.Response {
-				return flint.Info(r, "About this panel", "This page is provided by an optional Go module in the host application.")
-			},
-		}).WithNavigation(flint.Navigation{ID: id, Title: "About"})},
+		Routes: []flint.Route{flint.Get("/about", func(r *web.Request) *web.Response {
+			return flint.Info(r, "About this panel", "This page is provided by an optional Go module in the host application.")
+		}).Renders(flint.InfoPage).Menu(id, "About")},
 	}
 }

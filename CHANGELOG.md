@@ -98,6 +98,13 @@ after #177 and cover only their own host configurations.
 
 ### Added
 
+- [Host-owned forms and grids](docs/standalone-forms.md) work with ordinary
+  Laravel Go handlers in both embedded clients. The new `form` package and
+  React and Vue `/form` exports are also usable independently. Panel routes
+  can declare their path, permission, menu and required page together.
+  The independent starter includes **My posts** when Access is enabled.
+  Run migrations and rebuild any custom client before enabling it, or set
+  `FLINT_DEMO_POSTS=false` to skip this optional example.
 - [Release checks](docs/releasing.md) verify clean installs and collect
   per-command evidence for core and the three [optional adapters](docs/integrations-release.md).
   The [recovery rehearsal](docs/consumer-upgrade.md#rehearse-an-upgrade-and-recovery)

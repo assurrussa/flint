@@ -1,0 +1,29 @@
+@layer flint.components {
+  .flint-standalone-form {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--flint-form-gap, 1rem);
+    overflow-wrap: anywhere;
+  }
+  .flint-standalone-form .flint-field { min-inline-size: 0; }
+  .flint-standalone-form .flint-checkbox {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: var(--flint-control-height, 44px);
+    gap: .5rem;
+    margin: 0;
+  }
+  :where(.flint-standalone-form .flint-field > label) { display: block; margin-block-end: .25rem; font-weight: 600; }
+  :where(.flint-standalone-form .flint-field > input, .flint-standalone-form textarea, .flint-standalone-form select) {
+    box-sizing: border-box;
+    width: 100%;
+    font: inherit;
+    padding: .4rem .65rem;
+    border: 1px solid var(--flint-input-border, #a1a1aa);
+    border-radius: var(--flint-control-radius, .5rem);
+    min-height: var(--flint-control-height, 44px);
+    resize: vertical;
+  }
+  :where(.flint-standalone-form [aria-invalid="true"]) { border-color: var(--flint-danger, #be123c); }
+  :where(.flint-standalone-form .flint-field-error) { color: var(--flint-danger, #be123c); margin: .3rem 0 0; }
+}
