@@ -8,6 +8,8 @@ import (
 	"github.com/assurrussa/flint/examples/starter/models"
 )
 
+const documentIcon = "document"
+
 func demoNavigation(independent bool) flint.Module {
 	return flint.NavigationBadges(func(r *web.Request, id string) flint.NavigationBadge {
 		switch id {
