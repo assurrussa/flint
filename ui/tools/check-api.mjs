@@ -23,7 +23,7 @@ function goAPI(checker, tree, cache) {
   return JSON.parse(output(checker, [], { input }))
 }
 
-async function grid(work, base) {
+function grid(work, base) {
   // Run unchanged standalone wrappers against the candidate rendering code.
   const oldUI = join(base, 'ui')
   const stage = join(work, 'browser/ui')
@@ -34,12 +34,12 @@ async function grid(work, base) {
   symlinkSync(join(root, 'examples'), join(stage, '../examples'))
   copyFileSync(join(ui, 'tools/test-datagrid-browser.mjs'), join(stage, 'tools/test-datagrid-browser.mjs'))
   execFileSync(process.execPath, [join(stage, 'tools/test-datagrid-browser.mjs')], { stdio: 'inherit' })
-  const { checkGridWorkspace } = await import('./test-api-grid-workspace.mjs')
-  await checkGridWorkspace(stage, oldUI, ui)
+  // Keep Vite's development environment out of the subsequent Catalog production build.
+  execFileSync(process.execPath, [join(ui, 'tools/test-api-grid-workspace.mjs'), stage, oldUI, ui], { stdio: 'inherit' })
   report.grid = ['react', 'vue', 'layout.columns', 'narrowMode']
 }
 
-async function check(work, dir) {
+function check(work, dir) {
   const ref = process.env.FLINT_API_BASE || 'bd55f25'
   report.base = output('git', ['rev-parse', '--verify', '--end-of-options', ref + '^{commit}']).trim()
   report.head = output('git', ['rev-parse', 'HEAD']).trim()
@@ -53,7 +53,7 @@ async function check(work, dir) {
   symlinkSync(ui, join(work, 'candidate'))
   if (process.argv.includes('--grid')) return grid(work, base)
   if (process.argv.includes('--consumers')) {
-    await grid(work, base)
+    grid(work, base)
     const old = process.env.FLINT_API_CATALOG_BASE || '72b814a'
     report.catalogBase = output('git', ['rev-parse', '--verify', '--end-of-options', old + '^{commit}']).trim()
     execFileSync('sh', ['web/test-clean-consumer.sh', 'catalog'], {
@@ -90,7 +90,7 @@ mkdirSync(reports, { recursive: true })
 const dir = mkdtempSync(join(reports, 'flint-api-'))
 const work = mkdtempSync(join(tmpdir(), 'flint-api-work-'))
 try {
-  await check(work, dir)
+  check(work, dir)
   const additive = Object.values(report.packages).some(item => item.status === 'additive')
   report.status = process.exitCode ? 'breaking' : additive ? 'additive' : 'compatible'
 } catch (error) {
