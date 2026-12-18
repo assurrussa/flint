@@ -10,7 +10,8 @@ MODULE = 'github.com/assurrussa/flint'
 CLIENTS = ('react', 'vue')
 ENGINES = ('sqlite', 'postgres', 'mysql')
 MODULES = ('.', 'examples/starter', 'integrations/gouploads', 'integrations/mcp', 'integrations/mediaresizer')
-VERSION = r'v\d+\.\d+\.\d+(?:-rc\.\d+|-(?:0\.)?\d{14}-[a-f0-9]{12})?'
+# Go uses e.g. v1.0.0-rc.1.0.<timestamp>-<hash> for commits after a pre-release.
+VERSION = r'v\d+\.\d+\.\d+(?:-rc\.\d+|-(?:(?:rc\.\d+\.)?0\.)?\d{14}-[a-f0-9]{12})?'
 OPTIONAL = json.loads((Path(__file__).resolve().parents[1] / 'testdata/release/optional.json').read_text())
 
 

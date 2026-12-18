@@ -14,13 +14,14 @@ import threading
 import time
 
 from fixture_env import fixture_environment
-from release_evidence import CLIENTS, Invalid, require, validate
+from release_evidence import CLIENTS, MODULE, Invalid, require, validate
 from release_fixtures import databases
 
 ROOT = Path(__file__).resolve().parents[1]
 BASELINE = '67f059812fed4ba8ff5fe4c2297b46d6592c59cc'
 TAG = r'v1\.0\.0(?:-rc\.[1-9]\d*)?'
-ADAPTERS = ('FLINT_GOUPLOADS_VERSION', 'FLINT_MCP_VERSION', 'FLINT_MEDIARESIZER_VERSION')
+ADAPTERS = {f'FLINT_{name.upper()}_VERSION': MODULE + '/integrations/' + name
+            for name in ('gouploads', 'mcp', 'mediaresizer')}
 SQL = 'SQLite, PostgreSQL 17, MySQL 8.4'
 UI = 'React, Vue'
 # check-all owns the Go suite, generated assets, DataGrid, SQL browser runs
@@ -87,11 +88,11 @@ def versions():
 
 def comparison(head, tag, preflight=False):
     """Only a documentation-only promotion of the latest RC is eligible."""
-    if tag and not preflight:
+    if tag:
         require(re.fullmatch(TAG, tag) and git('rev-parse', 'refs/tags/' + tag + '^{commit}') == head,
                 'Missing tag or tag does not match HEAD')
-    if tag == 'v1.0.0':
-        labels = git('tag', '--list', tag + '-rc.*').splitlines()
+    if tag == 'v1.0.0' or preflight:
+        labels = git('tag', '--list', 'v1.0.0-rc.*').splitlines()
         candidates = [v for v in labels if re.fullmatch(TAG, v)]
         require(candidates, 'Stable requires a verified RC')
         previous = max(candidates, key=lambda s: int(s.split('.')[-1]))
@@ -109,6 +110,12 @@ def comparison(head, tag, preflight=False):
     return base, previous
 
 
+def comparison_for(report):
+    # In local preflight HEAD itself may be the last RC. In ordinary RC runs
+    # the compatibility reference is the preceding tag, never the RC itself.
+    return comparison(report['commit'], report['tag'], preflight=report.get('promotion', False))
+
+
 def initialize(report):
     report.update(identity())
     require(not report['dirty'], 'Dirty checkout')
@@ -116,12 +123,14 @@ def initialize(report):
     tag = os.environ.get('FLINT_RELEASE') or None
     require((mode == 'local' and not tag) or (mode == 'published' and tag and re.fullmatch(TAG, tag)),
             'Expected local without tag or published with exact version')
-    report.update(mode=mode, tag=tag)
+    promotion = bool(os.environ.get('FLINT_RC_REPORT'))
+    require(not promotion or mode == 'local' or tag == 'v1.0.0', 'RC evidence applies only to stable promotion')
+    report.update(mode=mode, tag=tag, promotion=promotion)
     if mode == 'published':
         require(all(re.fullmatch(r'v\d+\.\d+\.\d+(?:-rc\.[1-9]\d*)?', os.getenv(key, '')) for key in ADAPTERS),
                 'Published checks require three explicit adapter versions')
         report['requestedAdapters'] = {key: os.environ[key] for key in ADAPTERS}
-    report['base'], report['baseTag'] = comparison(report['commit'], tag)
+    report['base'], report['baseTag'] = comparison_for(report)
     report['pending'] = []
     if mode == 'local':
         report['pending'].append(dict(criteria=['B2.1'], reason='Local archives only. Repeat on published tags.'))
@@ -145,7 +154,7 @@ def unchanged(report):
     actual = identity()
     require(actual == {key: report[key] for key in actual} and not actual['dirty'], 'Checkout changed')
     require(artifacts(actual['commit']) == report['artifacts'], 'Artifact checksum changed')
-    require(comparison(actual['commit'], report['tag']) == (report['base'], report['baseTag']), 'Revision changed')
+    require(comparison_for(report) == (report['base'], report['baseTag']), 'Revision changed')
 
 
 def verify_files(report, directory):
@@ -163,6 +172,15 @@ def verify_files(report, directory):
         record = json.loads(data)
         require(record['name'] == row['name'] and record['commit'] == report['commit'] and record['result'],
                 'Incorrect evidence identity')
+        if report['mode'] == 'published':
+            result = record['result']
+            if row['name'] == 'test-first-login':
+                require(result.get('version') == report['tag'], 'Missing external installation by tag')
+            if row['name'] == 'test-integrations':
+                require(result.get('published') is True, 'Missing external adapter installation')
+                expected = {path: report['requestedAdapters'][key] for key, path in ADAPTERS.items()}
+                expected[MODULE] = report['tag']
+                require(result['versions'] == report['versions']['modules'] == expected, 'Wrong published adapter set')
 
 
 def verify_rc(report):
@@ -174,8 +192,7 @@ def verify_rc(report):
             and rc['passed'] is True and rc['dirty'] is False and rc['commit'] == base
             and rc['tree'] == git('rev-parse', base + '^{tree}'), 'Wrong RC report')
     verify_files(rc, path.parent)
-    require(comparison(report['commit'], 'v1.0.0', preflight=True) == (base, label),
-            'Expected the latest RC')
+    require(rc.get('artifacts') == artifacts(base), 'RC archives changed since verification')
 
 
 def write(path, data):

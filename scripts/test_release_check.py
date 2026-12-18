@@ -8,7 +8,7 @@ import unittest
 from unittest.mock import patch
 
 import release_check as gate
-from release_evidence import Invalid, browser, coverage, upgrades, validate
+from release_evidence import Invalid, MODULE, browser, coverage, upgrades, validate
 
 
 class ReleaseTest(unittest.TestCase):
@@ -62,6 +62,51 @@ class ReleaseTest(unittest.TestCase):
         with patch.object(gate, 'git', side_effect=['a', 'v1.0.0-rc.2\nv1.0.0-rc.10', 'b', '',
                                                   'README.md\0docs/changes.md\0']):
             self.assertEqual(gate.comparison('a', 'v1.0.0'), ('b', 'v1.0.0-rc.10'))
+
+    def test_local_promotion_on_same_commit(self):
+        self.report.update(promotion=True)
+        with patch.object(gate, 'git', side_effect=['v1.0.0-rc.1', 'a', '', '']):
+            self.assertEqual(gate.comparison_for(self.report), ('a', 'v1.0.0-rc.1'))
+
+    def test_reject_relabelled_local_report(self):
+        label = 'v1.0.0-rc.1'
+        self.report.update(mode='published', tag=label, passed=True)
+        candidate = dict(base='a', baseTag=label)
+        path = self.directory / 'report.json'
+        with patch.dict(os.environ, FLINT_RC_REPORT=str(path)), patch.object(gate, 'git', return_value='tree'), \
+             patch.object(gate, 'artifacts', return_value=self.report['artifacts']):
+            gate.write(path, self.report)
+            self.assertRaises(Invalid, gate.verify_rc, candidate)
+            versions = {MODULE: label, **{path: 'v0.1.0-rc.1' for path in gate.ADAPTERS.values()}}
+            self.report['requestedAdapters'] = dict.fromkeys(gate.ADAPTERS, 'v0.1.0-rc.1')
+            self.report['versions'] = {'modules': versions}
+            for row in self.rows:
+                if row['name'] not in ('test-integrations', 'test-first-login'):
+                    continue
+                proof = self.directory / row['evidence'][0]
+                result = (dict(version=label) if row['name'] == 'test-first-login'
+                          else dict(versions=versions, published=True))
+                gate.write(proof, dict(name=row['name'], commit='a', result=result))
+                row['sha256'] = hashlib.sha256(proof.read_bytes()).hexdigest()
+            gate.write(path, self.report)
+            gate.verify_rc(candidate)
+            self.report['requestedAdapters']['FLINT_MCP_VERSION'] = 'v0.1.0-rc.2'
+            gate.write(path, self.report)
+            self.assertRaises(Invalid, gate.verify_rc, candidate)
+
+    def test_go_versions_before_and_after_rc(self):
+        cases = ['two interactive account creations', 'four ineligible targets rejected']
+        for client in ('react', 'vue'):
+            for mode in ('independent /admin', 'independent /office', 'host /admin', 'access /admin', 'access /office'):
+                cases.append(f'{mode} {client}')
+        log = ('Installing a with an empty GOMODCACHE\nall modules verified\ngo.laravel.com v0.4.0\n'
+               + ''.join(f'PASS {name}\n' for name in cases) + MODULE + ' ')
+        for version in ('v0.0.0-20261218122214-67f059812fed', 'v1.0.0-rc.1', 'v1.0.0',
+                        'v1.0.0-rc.1.0.20261218122214-67f059812fed', 'v1.0.1-0.20261218122214-67f059812fed'):
+            evidence = validate('test-first-login', log + version, self.directory, self.report)
+            self.assertEqual(evidence['version'], version)
+        self.report.update(mode='published', tag='v1.0.0')
+        self.assertRaises(Invalid, validate, 'test-first-login', log + 'v1.0.0-rc.1', self.directory, self.report)
 
     def test_silent_success(self):
         with tempfile.TemporaryDirectory() as folder:

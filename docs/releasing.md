@@ -1,0 +1,149 @@
+# Verify a Flint release
+
+Use a clean, full clone of the reviewed repository, including its tags.
+Each run tests one commit. The release checks create local consumers and
+disposable databases. They never create tags, push commits or deploy an app.
+
+## Version set for the first release
+
+| Component | Version or selection |
+| --- | --- |
+| Go and Laravel Go | Go 1.27.5 and `go.laravel.com v0.4.0` |
+| Embedded UI and custom clients | React and Vue SDK 0.2.0, client contract 9. Compare the fingerprint and bytes, even if the version is unchanged. |
+| Builder | Node 24, npm, TypeScript and Vite from the lockfiles. Use Python 3.9+ and GNU Make. |
+| Browser tests | Chromium from the Starter Playwright installation |
+| Local stores | SQLite, PostgreSQL 17, MySQL 8.4, Redis 7 |
+| Core | The checkout commit in local mode, the exact core tag in published mode |
+| GoUploads and MCP | Separate module versions. The initial standalone fixtures require core `v0.0.0-20261218122214-67f059812fed`. |
+| MediaResizer | Separate module version. Its initial fixture pins the same core and GoUploads pseudo-version. External processing remains experimental. |
+
+For each candidate, record the actual selected module graph in
+`test-integrations.json`. See [adapter checks and support levels](integrations-release.md).
+A consumer of core alone needs none of the optional services.
+
+## Before a tag
+
+Start Docker locally and have `postgres:17-alpine`, `mysql:8.4` and
+`redis:7-alpine` available. The checks use loopback ports and private
+temporary directories. They do not pull images or require host database URLs.
+Use an output directory outside the checkout. Do not share the browser ports
+with a second test run. The suite needs the historical Git objects for
+the [previous clients](../README.md#quick-checks-during-development), npm
+dependencies, Go modules and the official Laravel Go template.
+
+```sh
+make deps
+make lint-install
+make browser-install
+make check-fast
+export FLINT_REPORT_DIR="$(mktemp -d "$TMPDIR/flint-reports.XXXXXXXX")"
+make release-check FLINT_RELEASE_MODE=local
+```
+
+The runner wraps `make check-all` once. Its Go tests, lint, generated-file
+verification, DataGrid, browser matrix and clean consumers share one result.
+The two coverage profiles and the other Go-only checks can run concurrently
+with this suite. Browser suites run in sequence. To investigate a failed
+command, repeat the entry from the report with the same revision, using
+[dedicated fixtures](../README.md#build-and-check-flint) for SQL checks.
+
+- [Public contracts](api-compatibility.md) and previous consumers use the
+  preceding reachable v1 tag. Until the first tag the fixed comparison is
+  [67f0598](https://github.com/assurrussa/flint/commit/67f059812fed4ba8ff5fe4c2297b46d6592c59cc).
+  Record intentional breaks separately in the [changelog](../CHANGELOG.md).
+- First login installs a canonical Go module from the checkout via a file
+  proxy in an empty module cache. It verifies the installed SDK archives
+  and both client manifests. Generated components, earlier shells and
+  the [upgrade matrix](consumer-upgrade.md#rehearse-an-upgrade-and-recovery)
+  exercise installed extensions. The historical single-SDK controls
+  [run separately](consumer-upgrade.md#exercise-a-one-client-change).
+- The six fresh installations retain live tabs and queued work through
+  replacement, then recover backups. `make test-import-restart` separately
+  interrupts a split-database worker before and after the business commit.
+  `make test-sso` uses a local TLS issuer. A production issuer, real iPhone
+  and external media processor require independent verification.
+
+### Read the evidence
+
+Keep the entire `flint-release-*/` directory together. `report.json` records
+the commit, tree, base, optional base tag, versions, SHA-256 of archives,
+manifests and scaffold locks, plus each command and its criteria. Each
+successful command has a relative JSON file and a checksum. The final pass
+requires all expected results and unchanged inputs. The runner keeps raw
+output, fixture credentials, addresses and private test logs out of the report.
+
+`passed` covers the requested mode. `pending` lists outstanding release
+decisions. A local pass or a verified RC always has `releaseReady: false`.
+Configuration-specific Playwright and Go skips are listed separately in
+the evidence. Review [the allowed cases](../testdata/release/optional.json)
+with each test change. A missing mandatory step, unexpected skip, failed
+command, missing proof, changed checkout or altered archive blocks acceptance.
+Keep reports in trusted storage. Checksums detect accidental changes and
+do not authenticate a report from an unknown source.
+
+## Published candidate and promotion
+
+Publication is a separate maintainer action. Publish core first, then
+GoUploads and MCP, then MediaResizer. Follow the
+[dependency order](integrations-release.md) and fetch the four tags.
+Start on the exact tagged core commit. These example versions do not imply
+that any release exists.
+
+```sh
+make release-check FLINT_RELEASE_MODE=published \
+  FLINT_RELEASE=v1.0.0-rc.1 \
+  FLINT_GOUPLOADS_VERSION=v0.1.0-rc.1 \
+  FLINT_MCP_VERSION=v0.1.0-rc.1 \
+  FLINT_MEDIARESIZER_VERSION=v0.1.0-rc.1
+```
+
+The official-template install runs external `go get` for the tag. Separate
+consumers verify the published modules in empty caches without local proxy
+fallback or application replacements. Local Git supplies the expected module
+checksums. The upgrade rehearsal still builds its two controlled installations
+from Git. Save the complete successful published report before promotion.
+
+Before tagging stable, compare the proposed checkout with the latest RC.
+Set `FLINT_RC_REPORT` to the absolute path of that published `report.json`.
+
+```sh
+make release-check FLINT_RELEASE_MODE=local FLINT_RC_REPORT="$FLINT_RC_REPORT"
+```
+
+Only changes to the top-level README, changelog, security policy or Markdown
+files directly under `docs/` are eligible for promotion. Code, migrations,
+locks, dependencies or built assets changed since the RC require a new
+candidate and a fresh acceptance run. For the published stable verification,
+repeat published mode with `FLINT_RELEASE=v1.0.0`, the actual corresponding
+adapter versions and `FLINT_RC_REPORT`. Check the remaining issues and
+[release criteria](flint-v1-plan.md) before announcing support.
+
+## Upgrade and migration inventory
+
+From `67f0598`, the upload refactoring and release tooling add no database
+migrations. Keep the existing prefix and key. For older installations,
+review the [migration examples](../CHANGELOG.md) and the
+[upgrade from #177](upgrade-from-177.md) before changing dependencies.
+
+| Scope | What to verify before opening traffic |
+| --- | --- |
+| Host and panel | Review `go run . migrate:status` for the exact enabled modules. Run the host's migrations including queue tables and the [operations execution migration](../internal/modules/operations/execution_migration.go) if applicable. |
+| Separate business writers | Apply [import receipts, store identity and execution records](../internal/importing/store.go) via `flint.ImportMigrations(prefix)` and the journal migrations on each participating writer. |
+| Starter only | Check [Starter migrations](../examples/starter/database/migrations/migrations.go), including the demo seller slug. Host applications own their own product data. |
+| Optional adapters | Review their schema and storage requirements for the selected versions. Strict panel diagnostics cover only registered checks. |
+
+Pause traffic and writers, drain active work and record a coordinated
+recovery point. Install the selected Go versions, run `go mod tidy`,
+verify the module graph and refresh any [custom client](installation.md#match-a-custom-client-to-the-registered-resources).
+Run the migrations and [strict diagnostics](installation.md#check-deployment-readiness)
+with the real application configuration. Replace web, workers and client
+assets together. Confirm identity, row visibility, uploads, queue and history.
+On mismatch keep traffic closed and follow the [recovery procedure](consumer-upgrade.md#restore-an-installation-with-separate-databases).
+
+## Support
+
+File reproducible, non-sensitive issues with the commit or release tag, SDK,
+contract, selected adapters, browser and database versions. Include a minimal
+case and the failed check ID. Follow the [v1 compatibility policy](api-compatibility.md#migration-policy)
+for deprecations and [private disclosure instructions](../SECURITY.md) for
+suspected vulnerabilities.
