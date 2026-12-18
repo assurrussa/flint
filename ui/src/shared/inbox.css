@@ -165,7 +165,7 @@
   .flint-topbar-inner:has(.flint-inbox) { padding-inline: .3rem; gap: 0; }
   .flint-header-actions:has(.flint-inbox) { gap: 0; }
 }
-@media (pointer: coarse) {
+@media (pointer: coarse), (max-width: 47rem) {
   .flint-inbox-action, .flint-inbox-filters button { min-block-size: 44px; min-inline-size: 44px; }
   .flint-inbox-heading a, .flint-inbox-content h2 a {
     display: inline-flex;

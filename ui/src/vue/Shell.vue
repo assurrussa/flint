@@ -33,7 +33,7 @@ watch([bar, sidebarKey], ([element, key], _, cleanup) => {
 })
 const menuLabel = computed(() => t(narrow.value ? 'Quick links and preferences' : 'Quick links'))
 const quickLinks = computed(() => localizedHeaderLinks(props.headerLinks, locale.value.language))
-const linksMenu = useTemplateRef<HTMLDetailsElement>('linksMenu')
+const linksMenu = ref<HTMLDetailsElement | null>(null)
 watch(linksMenu, (element, _, cleanup) => {
   if (element) cleanup(handleDisclosure(element))
 })
@@ -87,29 +87,31 @@ function select(event: MouseEvent) {
         <span v-else-if="!configured.header?.length && !quickLinks.length" class="flint-topbar-title">{{ title }}</span>
         <span v-if="hasSidebar" class="flint-topbar-brand" :title="brand?.name">{{ brand?.name || 'Flint' }}</span>
         <div class="flint-header-actions">
-          <nav v-if="quickLinks.length || header.utilities.length" class="flint-header-links" :aria-label="menuLabel">
-            <Link v-if="quickLinks.length" class="flint-icon-button" :data-header-link="quickLinks[0].id" :href="quickLinks[0].url"
-              :title="quickLinks[0].label" @click="closeDisclosure(linksMenu)">
-              <Icon v-if="quickLinks[0].icon" :name="quickLinks[0].icon" />
-              <span>{{ quickLinks[0].label }}</span>
-              <strong v-if="quickLinks[0].count">{{ quickLinks[0].count }}</strong>
-            </Link>
-            <details ref="linksMenu" :class="{ 'flint-utilities': narrow }">
-              <summary class="flint-icon-button" :aria-label="menuLabel" :title="menuLabel"><Icon name="more" /></summary>
-              <div class="flint-header-menu">
-                <Link v-for="item in quickLinks" :key="item.id" :data-header-link="item.id" :href="item.url"
-                  :title="item.label" @click="closeDisclosure(linksMenu)">
-                  <Icon v-if="item.icon" :name="item.icon" />
-                  <span>{{ item.label }}</span>
-                  <strong v-if="item.count">{{ item.count }}</strong>
-                </Link>
-                <div v-if="narrow" class="flint-utility-content">
-                  <ShellSlots :entries="header.utilities" :props="props" />
+          <template v-for="{ key, entries } in header" :key="key">
+            <ShellSlots v-if="key !== 'links'" :entries="entries" :props="props" />
+            <nav v-else-if="quickLinks.length || entries.length" class="flint-header-links" :aria-label="menuLabel">
+              <Link v-if="quickLinks.length" class="flint-icon-button" :data-header-link="quickLinks[0].id" :href="quickLinks[0].url"
+                :title="quickLinks[0].label" @click="closeDisclosure(linksMenu)">
+                <Icon v-if="quickLinks[0].icon" :name="quickLinks[0].icon" />
+                <span>{{ quickLinks[0].label }}</span>
+                <strong v-if="quickLinks[0].count">{{ quickLinks[0].count }}</strong>
+              </Link>
+              <details :ref="el => { linksMenu = el as HTMLDetailsElement | null }" :class="{ 'flint-utilities': narrow }">
+                <summary class="flint-icon-button" :aria-label="menuLabel" :title="menuLabel"><Icon name="more" /></summary>
+                <div class="flint-header-menu">
+                  <Link v-for="item in quickLinks" :key="item.id" :data-header-link="item.id" :href="item.url"
+                    :title="item.label" @click="closeDisclosure(linksMenu)">
+                    <Icon v-if="item.icon" :name="item.icon" />
+                    <span>{{ item.label }}</span>
+                    <strong v-if="item.count">{{ item.count }}</strong>
+                  </Link>
+                  <div v-if="narrow" class="flint-utility-content">
+                    <ShellSlots :entries="entries" :props="props" />
+                  </div>
                 </div>
-              </div>
-            </details>
-          </nav>
-          <ShellSlots :entries="header.visible" :props="props" />
+              </details>
+            </nav>
+          </template>
         </div>
       </div>
     </header>

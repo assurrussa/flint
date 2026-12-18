@@ -14,6 +14,18 @@ export interface RecordResult extends NavigationLink {
   groups?: Localized
 }
 
+export interface RecordSearch {
+  records: RecordResult[]
+  status: 'idle' | 'loading' | 'ready' | 'failed'
+}
+
+export function searchMessage(status: RecordSearch['status'], count: number) {
+  if (status === 'failed') return 'Record search unavailable.'
+  if (count) return
+  if (status === 'loading') return 'Searching records…'
+  return status === 'ready' ? 'No matching pages or records.' : 'No matching pages.'
+}
+
 const listeners = new Set<(id: string) => void>()
 const updates = new WeakMap<object, Promise<void>>()
 
@@ -94,14 +106,15 @@ export function recordResults(props: ShellProps, input: string, receive: (record
 }
 
 export function searchOptions(props: ShellProps, language: Language, query: string, records: RecordResult[]) {
-  const pages = filterLinks(props.searchItems ?? [], language, query).map(item => ({ ...item, heading: '', detail: item.url }))
+  const grouped = !!query.trim()
+  const pages = filterLinks(props.searchItems ?? [], language, query).map(item => ({ ...item, heading: '', detail: item.url, grouped: false }))
   const results = records.map((item, index) => {
     const group = localized(language, item.group, item.groups)
-    const heading = query.trim() ? group : translate(language, 'Recent records')
-    const first = !index || (query.trim() && item.group !== records[index - 1].group)
-    return { ...item, heading: first ? heading : '', detail: group }
+    const heading = grouped ? group : translate(language, 'Recent records')
+    const first = !index || (grouped && item.group !== records[index - 1].group)
+    return { ...item, heading: first ? heading : '', detail: group, grouped }
   })
-  return query.trim() ? [...pages, ...results] : [...results, ...pages]
+  return grouped ? [...pages, ...results] : [...results, ...pages]
 }
 
 export function selectedResultIndex(items: readonly NavigationLink[], url?: string) {
@@ -162,17 +175,28 @@ export function shortcutHelp(t: (key: string, params?: Parameters) => string) {
 }
 
 export function paletteLifecycle(props: ShellProps, menu: HTMLDialogElement, input: HTMLInputElement,
-  receive: (records: RecordResult[], error?: boolean) => void) {
+  receive: (state: RecordSearch) => void) {
   const badges = props.recordNavigation && props.navigationBadges ? badgeTriggers(props.recordNavigation.badgeSeconds) : undefined
+  const results = menu.querySelector('[role="listbox"]')
   let cancel: (() => void) | undefined
-  function reset() { cancel?.(); receive([]) }
+  function reset() {
+    if (menu.open) return
+    cancel?.()
+    receive({ records: [], status: 'idle' })
+  }
   function search() {
-    reset()
-    cancel = recordResults(props, input.value, receive)
+    cancel?.()
+    // Touch scrolling can leave the selected index at zero, even after reopening.
+    if (results) results.scrollTop = 0
+    cancel = recordResults(props, input.value, (records, failed) => {
+      receive({ records, status: failed ? 'failed' : 'ready' })
+    })
+    receive({ records: [], status: cancel ? 'loading' : 'idle' })
   }
   input.addEventListener('input', search)
   menu.addEventListener('close', reset)
   menu.addEventListener('flint:open', search)
+  if (menu.open) search()
   return () => {
     cancel?.()
     badges?.()
