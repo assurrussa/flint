@@ -249,7 +249,7 @@
 .flint-list-dialog dl > div { border-block-start: 1px solid var(--flint-border); padding-block: .55rem; }
 .flint-list-dialog dt { color: var(--flint-muted); font-size: .857rem; font-weight: 500; }
 .flint-list-dialog dd { margin: .125rem 0 0; overflow-wrap: anywhere; white-space: pre-wrap; font-variant-numeric: tabular-nums; }
-@media (pointer: coarse) {
+@media (pointer: coarse), (max-width: 47rem) {
   .flint-list-action { block-size: 44px; inline-size: 44px; }
 }
 

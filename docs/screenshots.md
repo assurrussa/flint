@@ -22,6 +22,8 @@ files in `docs/`. The regular test suite leaves them untouched.
 | --- | --- | --- |
 | Sign in | [Desktop](starter-login-react.png) | [Mobile](starter-login-mobile-vue.png) |
 | Dashboard | [Desktop](starter-dashboard-react.png) | [Mobile](starter-dashboard-mobile-vue.png) |
+| Record search | [Desktop](starter-search-react.png) | [Mobile](starter-search-vue.png) |
+| Notification | [Desktop](starter-notification-react.png) | [Mobile](starter-notification-vue.png) |
 | Project appearance | [Gradient controls](starter-gradient-react.png) | [Project defaults](starter-appearance-vue.png) |
 | Selecting products by seller | [Desktop search](starter-collection-react.png) | [Mobile selection](starter-collection-vue.png) |
 | Profile after saving and reloading | [Desktop](starter-profile-editor-react.png) | [Mobile](starter-profile-editor-vue.png) |

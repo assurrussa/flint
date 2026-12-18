@@ -277,6 +277,48 @@ test('header disclosures support keyboard dismissal and outside clicks', async (
   await expect(page).toHaveURL(new RegExp(profileURL + '$'));
 });
 
+test('Tab follows the visible header order as quick links move into the mobile menu', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await signIn(page);
+  await page.goto('/admin');
+  await page.route(`**${categoriesURL}`, async route => {
+    const response = await route.fetch();
+    const data = await response.json();
+    data.props.headerLinks = [
+      { id: 'home', label: 'Start', url: '/admin' },
+      { id: 'profile', label: 'My profile', url: profileURL },
+    ];
+    await route.fulfill({ response, json: data });
+  }, { times: 1 });
+  await visitSidebar(page, categoriesURL);
+  const bar = page.locator('.flint-topbar');
+  const menu = bar.locator('.flint-header-links > details > summary');
+  const shortcut = bar.getByRole('link', { name: 'Start', exact: true });
+  const profile = bar.getByRole('link', { name: 'My profile', exact: true });
+  for (const width of [1440, 320, 390, 1440]) {
+    await page.setViewportSize({ width, height: 844 });
+    const mobile = width < 640;
+    await expect(menu).toHaveAccessibleName(mobile ? 'Quick links and preferences' : 'Quick links');
+    await expect(shortcut).toHaveCount(mobile ? 0 : 1);
+    const controls = bar.locator(':is(a[href], button:enabled, summary):visible');
+    const order = await controls.evaluateAll(items => items
+      .map((item, index) => ({ index, x: item.getBoundingClientRect().x }))
+      .sort((a, b) => a.x - b.x).map(item => item.index));
+    await controls.nth(order[0]).focus();
+    for (const index of order.slice(1)) {
+      await page.keyboard.press('Tab');
+      await expect(controls.nth(index)).toBeFocused();
+    }
+    await menu.press('Enter');
+    await expect(shortcut).toHaveCount(1);
+    await expect(profile).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(menu).toBeFocused();
+    await expect(profile).toBeHidden();
+  }
+});
+
 test('narrow shell groups preferences and keeps header controls separate', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 680 });
   await signIn(page);

@@ -372,6 +372,8 @@ const russian: Record<string, string> = {
   'Keyboard shortcuts': 'Горячие клавиши',
   'Search pages and records': 'Поиск разделов и записей',
   'Record search unavailable.': 'Поиск записей недоступен.',
+  'Searching records…': 'Ищем записи…',
+  'No matching pages or records.': 'Подходящих страниц и записей нет.',
   'Arrange widgets': 'Настроить виджеты',
   'Width': 'Ширина',
   'Widths apply on wide screens.': 'Выбранная ширина применяется на широких экранах.',

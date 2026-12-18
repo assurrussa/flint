@@ -55,13 +55,20 @@ export function observeShell(header: HTMLElement, setNarrow: (narrow: boolean) =
   }
 }
 
+const compactActions = new Set(['flint.operations', 'flint.inbox', 'flint.profile'])
+
+// Keep Tab order in sync with the layout. Stable keys preserve the search
+// dialog and notification controller when quick links move on resize.
 export function headerGroups(header: NonNullable<ShellProps['slots']>[string] = [], narrow = false) {
-  if (!narrow) return { visible: header, utilities: [] }
-  const core = new Set(['flint.search', 'flint.operations', 'flint.inbox', 'flint.profile'])
-  return {
-    visible: header.filter(entry => core.has(entry.id)),
-    utilities: header.filter(entry => !core.has(entry.id)),
+  const search = { key: 'search', entries: [] as typeof header }
+  const actions = { key: 'actions', entries: [] as typeof header }
+  const links = { key: 'links', entries: [] as typeof header }
+  for (const entry of header) {
+    if (entry.id === 'flint.search') search.entries.push(entry)
+    else if (!narrow || compactActions.has(entry.id)) actions.entries.push(entry)
+    else links.entries.push(entry)
   }
+  return narrow ? [search, actions, links] : [search, links, actions]
 }
 
 export function sidebarClosed(key: string) {
