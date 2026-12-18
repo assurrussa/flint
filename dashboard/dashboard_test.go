@@ -13,6 +13,26 @@ import (
 	"github.com/assurrussa/flint/dashboard"
 )
 
+func TestWidgetDefaultWidths(t *testing.T) {
+	metric := dashboard.Metric("count", "Count").ForResource("orders")
+	items := func(*web.Request) ([]flint.WidgetItem, error) { return nil, nil }
+	for _, tc := range []struct {
+		widget flint.DashboardWidget
+		want   int
+	}{
+		{metric.Count(), 3},
+		{metric.Span(4).Count(), 4},
+		{dashboard.Actions("links", "Links").Items(dashboard.Link("tasks", "Tasks")), 6},
+		{dashboard.Distribution("status", "Status").Rows(items), 6},
+		{dashboard.List("recent", "Recent").Rows(items), 12},
+		{dashboard.Activity("events", "Events").Rows(items), 12},
+	} {
+		if tc.widget.Span != tc.want || tc.widget.Load == nil {
+			t.Errorf("%s got span %d, want %d and a loader", tc.widget.Key, tc.widget.Span, tc.want)
+		}
+	}
+}
+
 func TestHostLoaders(t *testing.T) {
 	request := &web.Request{}
 	denied := errors.New("restricted")
@@ -137,7 +157,7 @@ func TestInvalidDeclarationsFailAtStartup(t *testing.T) {
 		"invalid UTF-8 key":   dashboard.Metric("orders\xff", "Count").Span(1).Value(load),
 		"long key":            dashboard.Metric(strings.Repeat("x", 257), "Count").Span(1).Value(load),
 		"empty title":         dashboard.Metric("count", " ").Span(1).Value(load),
-		"missing span":        dashboard.Metric("count", "Count").Value(load),
+		"zero span":           dashboard.Metric("count", "Count").Span(0).Value(load),
 		"too wide":            metric.Span(13).Value(load),
 		"nil metric":          metric.Value(nil),
 		"nil rows":            dashboard.Chart("chart", "Chart").Span(6).Rows(nil),

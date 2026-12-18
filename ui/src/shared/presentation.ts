@@ -9,6 +9,7 @@ import { fileUploadStatusLabel } from './fileField.ts'
 import { display, rowActionTrigger } from './list.ts'
 import { type Language, localized, translate } from './locale.ts'
 import { keyboardModifiesClick } from './navigation.ts'
+import { hasBreadcrumbLink } from './page.ts'
 import { isDialogBackdrop, recordMediaSource } from './recordDetail.ts'
 
 export interface FieldGroup {
@@ -73,11 +74,8 @@ export function formLayout(props: FormProps) {
   return props.mode === 'create' ? p?.createLayout : p?.editLayout
 }
 
-// The standard breadcrumb renderer only links ancestors. Custom navigation
-// may not render a return link at all, so keep the editor's fallback there.
-export function hasFormReturnLink({ slots, breadcrumbs, resource, backUrl }: FormProps) {
-  return !!slots?.breadcrumbs?.some(slot => slot.id === 'flint.breadcrumbs') &&
-    !!breadcrumbs?.slice(0, -1).some(crumb => crumb.url === resource.url || (backUrl && crumb.url === backUrl))
+export function hasFormReturnLink(props: FormProps) {
+  return hasBreadcrumbLink(props, props.resource.url, props.backUrl)
 }
 
 // Scroll only the strip. A tab selected by validation can be outside its

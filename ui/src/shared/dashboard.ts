@@ -1,4 +1,4 @@
-import type { Localized, ShellProps } from './contracts.ts'
+import type { Localized, NavigationLink, ShellProps } from './contracts.ts'
 import { localized, translate, type Language } from './locale.ts'
 import { navigationIcon } from './navigation.ts'
 import { readWorkspace, saveWorkspace, workspaceRevision } from './workspace.ts'
@@ -18,9 +18,14 @@ export interface Widget {
   failed?: boolean
 }
 
+export function dashboardEmpty({ slots }: ShellProps, widgets?: Widget[], resources?: NavigationLink[]) {
+  return !widgets?.length && !resources?.length &&
+    !slots?.['dashboard.before']?.length && !slots?.['dashboard.after']?.length
+}
+
 export function metricIcon(shell: ShellProps, url: string) {
-  const id = shell.navigation?.find(item => item.url === url)?.id
-  return navigationIcon(url, id ? shell.navigationBadges?.[id]?.icon : undefined)
+  const link = shell.navigation?.find(item => item.url === url)
+  return navigationIcon(url, link?.id ? shell.navigationBadges?.[link.id]?.icon : undefined, link?.icon)
 }
 
 export function widgetDetail(kind: Widget['kind'], item: NonNullable<Widget['items']>[number], language: Language) {

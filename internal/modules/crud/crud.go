@@ -240,7 +240,7 @@ func installResource(
 	canList := func(r *web.Request) error { return compiled.Authorize(r, resource.List) }
 	module.Navigation = append(module.Navigation,
 		panelweb.Navigation{
-			ID: id, Title: definition.Title, Titles: definition.Titles,
+			ID: id, Title: definition.Title, Titles: definition.Titles, Icon: definition.Navigation.Icon,
 			Path: path, Parent: cmp.Or(definition.Navigation.Parent, panelweb.HomeDestination),
 			Order: cmp.Or(definition.Navigation.Order, order), Hidden: definition.Navigation.Hidden, Authorize: canList,
 		},

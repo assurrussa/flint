@@ -13,6 +13,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/dashboard"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -32,7 +33,7 @@ func options(password string) laravel.Options {
 	extra := os.Getenv("FLINT_MINIMAL_EXTRA") != "0"
 	var modules []flint.Module
 	if extra {
-		modules = append(modules, flint.Sidebar(), flint.Breadcrumbs(), aboutModule())
+		modules = flint.Shell(aboutModule())
 	}
 
 	// This is the only Flint wiring. A real application supplies its own
@@ -80,6 +81,9 @@ func aboutModule() flint.Module {
 		ID: id,
 		Routes: []flint.Route{flint.Get("/about", func(r *web.Request) *web.Response {
 			return flint.Info(r, "About this panel", "This page is provided by an optional Go module in the host application.")
-		}).Renders(flint.InfoPage).Menu(id, "About")},
+		}).Renders(flint.InfoPage).Menu(id, "About").Icon("document")},
+		Widgets: []flint.DashboardWidget{
+			dashboard.Actions("links", "Quick links").Items(dashboard.Link(id, "About this panel")),
+		},
 	}
 }

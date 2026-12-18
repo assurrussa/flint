@@ -31,6 +31,7 @@ type PageOptions struct {
 	Title      string
 	Titles     map[string]string
 	Component  string
+	Icon       string
 	Parent     string
 	Hidden     bool
 	Order      int
@@ -71,7 +72,7 @@ func Page(options PageOptions) Module {
 	routes := make([]Route, 1, 1+len(options.API))
 	routes[0] = document.WithNavigation(Navigation{
 		ID: options.ID, Title: options.Title, Titles: options.Titles,
-		Parent: options.Parent, Hidden: options.Hidden, Order: options.Order,
+		Parent: options.Parent, Hidden: options.Hidden, Order: options.Order, Icon: options.Icon,
 	})
 	for _, endpoint := range options.API {
 		authorize := endpoint.Authorize

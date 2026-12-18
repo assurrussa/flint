@@ -3,8 +3,8 @@ import { router } from '@inertiajs/vue3'
 import { ref, shallowRef, watch } from 'vue'
 
 import { Form } from '../form/vue/index.ts'
-import { pageShell } from '../shared/page.ts'
-import { createStandaloneForm, formBack, leaveSavedForm, type StandaloneFormProps } from '../shared/standaloneForm.ts'
+import { pageBack, pageShell } from '../shared/page.ts'
+import { createStandaloneForm, leaveSavedForm, type StandaloneFormProps } from '../shared/standaloneForm.ts'
 import { focusFirstInvalid } from '../shared/writeState.ts'
 import Button from './Button.vue'
 import { useDraftGuard, useLocale } from './composables.ts'
@@ -35,7 +35,7 @@ watch(() => state.value.saved, saved => {
 <template>
   <Shell v-bind="pageShell(props)" :title="form.title">
     <div class="flint-edit" ref="container">
-      <PageHeader :title="form.title" :back="formBack(form, locale.language)" />
+      <PageHeader :title="form.title" :back="pageBack(props, form.back, locale.language)" />
       <Panel>
         <Form :fields="form.fields" :values="state.values" :errors="state.errors" :disabled="state.disabled"
           @change="editor.change" @submit="editor.submit">

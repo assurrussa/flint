@@ -2,13 +2,14 @@ import { router } from '@inertiajs/react'
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 
 import { Form } from '../form/react/Form.tsx'
-import { createStandaloneForm, formBack, leaveSavedForm, type StandaloneForm, type StandaloneFormProps } from '../shared/standaloneForm.ts'
+import { pageBack, pageShell } from '../shared/page.ts'
+import { createStandaloneForm, leaveSavedForm, type StandaloneFormProps } from '../shared/standaloneForm.ts'
 import { focusFirstInvalid } from '../shared/writeState.ts'
 import { useDraftGuard, useLocale } from './hooks.ts'
 import { Button, PageHeader, Panel } from './primitives.tsx'
 import { Shell } from './Shell.tsx'
 
-function Editor({ form }: { form: StandaloneForm }) {
+function Editor({ form, ...shell }: StandaloneFormProps) {
   const { language, t } = useLocale()
   const [editor] = useState(() => createStandaloneForm(form))
   const state = useSyncExternalStore(editor.subscribe, editor.getState)
@@ -23,7 +24,7 @@ function Editor({ form }: { form: StandaloneForm }) {
 
   return (
     <div className="flint-edit" ref={container}>
-      <PageHeader title={form.title} back={formBack(form, language)} />
+      <PageHeader title={form.title} back={pageBack(shell, form.back, language)} />
       <Panel>
         <Form fields={form.fields} values={state.values} errors={state.errors} disabled={state.disabled}
           onChange={editor.change} onSubmit={editor.submit}>
@@ -39,6 +40,6 @@ function Editor({ form }: { form: StandaloneForm }) {
   )
 }
 
-export function StandaloneFormPage({ form, ...shell }: StandaloneFormProps) {
-  return <Shell {...shell} title={form.title}><Editor key={form.url} form={form} /></Shell>
+export function StandaloneFormPage(props: StandaloneFormProps) {
+  return <Shell {...pageShell(props)} title={props.form.title}><Editor key={props.form.url} {...props} /></Shell>
 }

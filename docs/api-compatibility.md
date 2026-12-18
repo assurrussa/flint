@@ -140,6 +140,38 @@ consider removal at the next major version. Keep separate release notes
 for CLI behavior, including any new required flags, because Go and
 TypeScript comparisons cannot detect those changes.
 
+### Panel routes before v1
+
+The route helpers introduced in #270 work with ordinary Go slices. Through
+`a11de5a`, `Prefix` returned an unnamed slice. Its result now has group
+methods. Direct use in `Module.Routes` or assignment to `[]flint.Route`
+still works. If the application stores the function itself, update its type.
+
+```go
+// Before
+var group func(string, ...flint.Route) []flint.Route = flint.Prefix
+// After
+var group func(string, ...flint.Route) flint.Routes = flint.Prefix
+// Or let Go infer the signature
+group := flint.Prefix
+```
+
+Each `.Can(key)` adds a requirement. If a previous declaration used
+`.Can("reports.view").Can("reports.edit")` to replace the first permission,
+use only `.Can("reports.edit")` for that behavior. For an entire section,
+use `flint.Prefix("/reports", routes...).Can("reports.view")`. This applies
+to every direct endpoint and its authorized links. Use a host `.Policy`
+for alternatives. Keep query strings in generated links. Paths with dot
+segments or queries fail registration. Laravel optional parameters such
+as `/{id?}` still work.
+
+Prefer keyed fields such as `flint.Navigation{ID: "sales", Title: "Sales"}`
+for navigation declarations. Existing declarations and icons from a
+dynamic badge keep working. These changes require no data migration.
+The [route tests](../routes_test.go) exercise the names and policies.
+`make test-browser-minimal` verifies the website, panel and optional
+module in the React and Vue clients under a custom prefix.
+
 ### Page and widget generators before v1
 
 Through `f299e16`, `flint:make:page Guide` and `flint:make:widget Stats`
