@@ -6,6 +6,21 @@ import type { createGridViews } from './gridViews.ts'
 export type GridViews = ReturnType<typeof createGridViews>
 export type GridViewSnapshot = ReturnType<GridViews['getSnapshot']>
 
+export function gridViewPicker(
+  state: Pick<GridViewSnapshot, 'views' | 'active' | 'defaultID' | 'modified'>,
+  t: (message: string) => string,
+) {
+  const active = state.views.find(view => view.id === state.active)
+  const options = [{ id: '', name: t('Original view') }, ...state.views].map(({ id, name }) => ({
+    id, label: name + (id === state.defaultID ? ' ★' : ''), disabled: false,
+  }))
+  if (active && state.modified) {
+    options.unshift({ id: '~', label: active.name + ' · ' + t('Modified view'), disabled: true })
+  }
+  const selected = state.modified ? options[0] : options.find(option => option.id === state.active) ?? options[0]
+  return { active, options, value: selected.id, title: selected.label }
+}
+
 // Give labels and amounts room to breathe while keeping identifiers compact.
 export function columnMinimum(field: Field) {
   if (field.display) return 88

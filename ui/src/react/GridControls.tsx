@@ -1,7 +1,7 @@
 import { useId, useRef, useState } from 'react'
 import type { GridColumn } from '../datagrid/contract.ts'
 import { GridLayoutEditor } from '../datagrid/react/GridLayoutEditor.tsx'
-import type { GridViews, GridViewSnapshot } from '../shared/gridControls.ts'
+import { gridViewPicker, type GridViews, type GridViewSnapshot } from '../shared/gridControls.ts'
 import { Icon } from './Icon.tsx'
 import { useLocale } from './locale.ts'
 
@@ -13,16 +13,16 @@ export function GridControls({ grid, state, columns, busy }: {
   const dialog = useRef<HTMLDialogElement>(null)
   const [name, setName] = useState('')
   const [deleting, setDeleting] = useState('')
-  const active = state.views.find(view => view.id === state.active)
+  const { active, options, value, title } = gridViewPicker(state, t)
   const blank = !name.trim()
-  const option = (key: string, label: string) => label + (state.defaultID === key ? ' ★' : '')
   return <>
-    {state.views.length > 0 && <select className="flint-grid-views" aria-label={t('Saved views')}
-      value={state.modified ? '~' : state.active} disabled={busy || state.busy} onChange={event => grid.select(event.target.value)}>
-      {state.modified && <option value="~" disabled>{active?.name} · {t('Modified view')}</option>}
-      <option value="">{option('', t('Original view'))}</option>
-      {state.views.map(view => <option key={view.id} value={view.id}>{option(view.id, view.name)}</option>)}
-    </select>}
+    {state.views.length > 0 && <span className="flint-grid-picker">
+      <select className="flint-grid-views" aria-label={t('Saved views')} title={title}
+        value={value} disabled={busy || state.busy} onChange={event => grid.select(event.target.value)}>
+        {options.map(option => <option key={option.id} value={option.id} disabled={option.disabled}>{option.label}</option>)}
+      </select>
+      <Icon name="down" />
+    </span>}
     <button type="button" className="flint-button flint-button-secondary flint-list-tool" aria-haspopup="dialog"
       aria-label={t('Customize view')} title={t('Customize view')}
       disabled={busy} onClick={() => { setName(active?.name ?? ''); setDeleting(''); dialog.current?.showModal() }}>

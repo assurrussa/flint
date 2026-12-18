@@ -3,9 +3,9 @@ import { useLayoutEffect, useRef, useState, type ComponentType, type CSSProperti
 import registry from 'virtual:flint-slots'
 import type { ShellProps } from '../shared/contracts.ts'
 import {
-  arrange, chartLine, dashboardLayout, dashboardSnapshot, defaultLayout, focusMovedWidget, focusWidgetResult,
-  handleEditorKey, maxValue, metricIcon, moveWidget, receiveDashboard, resizeWidget, saveDashboardLayout, selectedWidth,
-  showWidget, widgetDetail, widgetEmptyText, widgetPosition, widgetWidths, type CustomWidgetProps, type Layout, type Widget,
+  arrange, dashboardCards, dashboardLayout, dashboardSnapshot, defaultLayout, focusMovedWidget, focusWidgetResult,
+  handleEditorKey, metricIcon, moveWidget, receiveDashboard, resizeWidget, saveDashboardLayout, selectedWidth,
+  showWidget, widgetEmptyText, widgetPosition, widgetWidths, type CustomWidgetProps, type Layout, type Widget,
 } from '../shared/dashboard.ts'
 import { localized, localizedError } from '../shared/locale.ts'
 import { workspaceErrorCode } from '../shared/workspace.ts'
@@ -36,6 +36,7 @@ export function DashboardWidgets({ widgets, shell }: { widgets: Widget[], shell:
   const widths = shell.workspace?.dashboardWidths
   const [showWidths, setShowWidths] = useState(false)
   const arranged = arrange(widgets, layout)
+  const cards = dashboardCards(arranged, layout, language)
   const title = (widget: Widget) => localized(language, widget.title, widget.titles)
   useLayoutEffect(() => {
     if (moved.current) focusMovedWidget(moved.current)
@@ -125,13 +126,13 @@ export function DashboardWidgets({ widgets, shell }: { widgets: Widget[], shell:
       </div>
     </details>}
     <div className="flint-widgets">
-      {arranged.filter(widget => !layout.hidden.includes(widget.key)).map(widget => (
-        <section className="flint-panel flint-widget" key={widget.key} data-kind={widget.kind} aria-label={title(widget)}
-          style={{ '--widget-span': selectedWidth(layout, widget.key) ?? widget.span } as CSSProperties}>
+      {cards.map(({ widget, heading, span, chart, rows, maximum }) => (
+        <section className="flint-panel flint-widget" key={widget.key} data-kind={widget.kind}
+          data-widget-key={widget.key} aria-label={heading} style={{ '--widget-span': span } as CSSProperties}>
           <h2>{widget.metricUrl
-            ? <Link href={widget.metricUrl}>{title(widget)}<Icon name={metricIcon(shell, widget.metricUrl)} /></Link>
-            : title(widget)}</h2>
-          {widget.failed ? <p role="status">{t('Unable to load widget.')}</p>
+            ? <Link href={widget.metricUrl}>{heading}<Icon name={metricIcon(shell, widget.metricUrl)} /></Link>
+            : heading}</h2>
+          {widget.failed ? <p className="flint-widget-error" role="status">{t('Unable to load widget.')}</p>
             : widget.kind === 'custom' ? (() => {
               const Custom = widget.component ? customWidgets[widget.component] : undefined
               if (!Custom) return <p className="flint-widget-empty">{widgetEmptyText(widget, language)}</p>
@@ -141,21 +142,20 @@ export function DashboardWidgets({ widgets, shell }: { widgets: Widget[], shell:
               return <Custom {...shell} widget={widget} data={widget.data} />
             })() : <>
             {widget.value && <strong>{widget.value}</strong>}
-            {widget.kind === 'chart' && !!widget.items?.length && <svg viewBox="0 0 200 50" preserveAspectRatio="none" aria-hidden="true">
-              <polygon points={`1,50 ${chartLine(widget)} 199,50`} fill="currentColor" opacity=".09" />
-              <polyline points={chartLine(widget)} stroke="currentColor" fill="none" strokeWidth="2.5"
+            {chart && <svg className="flint-widget-chart" viewBox="0 0 200 50" preserveAspectRatio="none" aria-hidden="true">
+              <polygon points={`1,50 ${chart} 199,50`} fill="currentColor" opacity=".09" />
+              <polyline points={chart} stroke="currentColor" fill="none" strokeWidth="2.5"
                 strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
             </svg>}
-            {!!widget.items?.length ? <ul>{widget.items.map((item, i) => {
-              const label = localized(language, item.label, item.labels)
-              return <li key={i}>
+            {rows.length ? <ul className="flint-widget-items">{rows.map((item, i) => (
+              <li key={i}>
                 {item.url ? <Link href={item.url} className={widget.kind === 'actions' ? 'flint-button flint-button-secondary' : ''}>
-                  <span>{label}</span>{widget.kind === 'actions' && <Icon name="chevron" />}
-                </Link> : <span>{label}</span>}
-                {widget.kind === 'distribution' && <progress aria-label={label} value={item.value} max={maxValue(widget)} />}
-                <small>{widgetDetail(widget.kind, item, language)}</small>
+                  <span>{item.label}</span>{widget.kind === 'actions' && <Icon name="chevron" />}
+                </Link> : <span>{item.label}</span>}
+                {maximum !== undefined && <progress aria-label={item.label} value={item.value} max={maximum} />}
+                <small>{item.detail}</small>
               </li>
-            })}</ul> : !widget.value && <p className="flint-widget-empty">{widgetEmptyText(widget, language)}</p>}
+            ))}</ul> : !widget.value && <p className="flint-widget-empty">{widgetEmptyText(widget, language)}</p>}
           </>}
         </section>
       ))}

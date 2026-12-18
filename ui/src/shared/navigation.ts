@@ -3,6 +3,8 @@ import { localized, type Language } from './locale.ts'
 import { panelURL } from './panelPath.ts'
 import { icons, type IconName } from './icons.ts'
 
+export { closeDisclosure, handleDisclosure } from './disclosure.ts'
+
 let restoreOnNextPage = false
 
 export function closeNavigation(dialog: HTMLDialogElement | null, nextPage = false) {
@@ -128,35 +130,6 @@ export function navigationIcon(url: string, preferred?: string): IconName {
   if (url === panelURL('/workflows')) return 'workflow'
   if (url === panelURL('/queues')) return 'queue'
   return url === panelURL('/settings') || url.startsWith(panelURL('/settings/')) ? 'settings' : 'grid'
-}
-
-export function closeDisclosure(details: HTMLDetailsElement | null) {
-  if (!details?.open) return
-  details.open = false
-  details.querySelector('summary')?.focus()
-}
-
-export function handleDisclosure(details: HTMLDetailsElement) {
-  function outside(event: MouseEvent) {
-    if (details.open && !event.composedPath().includes(details)) details.open = false
-  }
-  function focusOut(event: FocusEvent) {
-    if (event.relatedTarget instanceof Node && !details.contains(event.relatedTarget)) details.open = false
-  }
-  function escape(event: KeyboardEvent) {
-    if (event.key !== 'Escape' || !details.open) return
-    event.preventDefault()
-    event.stopPropagation()
-    closeDisclosure(details)
-  }
-  window.addEventListener('pointerdown', outside)
-  details.addEventListener('focusout', focusOut)
-  details.addEventListener('keydown', escape)
-  return () => {
-    window.removeEventListener('pointerdown', outside)
-    details.removeEventListener('focusout', focusOut)
-    details.removeEventListener('keydown', escape)
-  }
 }
 
 export function sidebarLink(link: NavigationLink, language: Language, badges: ShellProps['navigationBadges']) {

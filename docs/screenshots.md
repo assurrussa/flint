@@ -20,6 +20,7 @@ files in `docs/`. The regular test suite leaves them untouched.
 
 | Screen | React | Vue |
 | --- | --- | --- |
+| Sign in | [Desktop](starter-login-react.png) | [Mobile](starter-login-mobile-vue.png) |
 | Dashboard | [Desktop](starter-dashboard-react.png) | [Mobile](starter-dashboard-mobile-vue.png) |
 | Project appearance | [Gradient controls](starter-gradient-react.png) | [Project defaults](starter-appearance-vue.png) |
 | Selecting products by seller | [Desktop search](starter-collection-react.png) | [Mobile selection](starter-collection-vue.png) |

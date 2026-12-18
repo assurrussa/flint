@@ -171,7 +171,8 @@ function update(event: Event) {
               type="button" :disabled="disabled || !choice.value" :title="choice.value || undefined"
               @click="emit('update:modelValue', choice.value)">{{ choice.label }}</button>
     </div>
-    <p v-if="hint" :id="id + '-hint'" class="flint-field-hint">{{ hint }}
+    <p v-if="hint" :id="id + '-hint'" class="flint-field-hint">
+      <span>{{ hint }}</span>
       <span v-if="/^-?\d+$/.test(String(modelValue))" class="flint-money-preview">{{ display(modelValue, locale.language, field.currency) }}</span>
     </p>
     <button v-if="!field.upload && !field.gallery && !field.tree && !choices && field.nullable && !field.required && modelValue != null" class="flint-clear" type="button"

@@ -57,13 +57,17 @@ const shown = computed(() => sections.value.filter(shownSection))
 const active = computed(() => shown.value.find(section => section.key === selected.value) ?? shown.value[0] ?? sections.value[0]!)
 const relation = computed(() => manages.value.relations.find(tab => tab.key === selected.value))
 const tabs = computed(() => shown.value.length > 1 || manages.value.relations.length > 0)
-const photo = computed(() => previewField(props.resource, active.value))
+const photo = computed(() => {
+  const preview = previewField(props.resource, active.value)
+  return !relation.value && !preview?.concealed ? preview : undefined
+})
 const file = computed(() => photo.value && state.value.files[photo.value.key])
 const current = computed(() => photo.value && state.value.values[photo.value.key])
 const viewer = shallowRef<InstanceType<typeof ImagePreview>>()
 const src = shallowRef('')
-const actionAside = computed(() => saveInHeading.value && !!props.deleteUrl && !!photo.value && !src.value && !relation.value &&
-  !props.slots?.['resource.form.aside']?.length && !props.hasRelations && !state.value.conflict)
+const hasAside = computed(() => !props.nested && !!props.slots?.['resource.form.aside']?.length)
+const previewAside = computed(() => photo.value && !hasAside.value && !props.hasRelations &&
+  !state.value.conflict && (!!src.value || (saveInHeading.value && !!props.deleteUrl)))
 watch([file, current], ([chosen, saved], _, cleanup) => {
   const release = watchPreview(chosen, saved, value => { src.value = value })
   if (release) cleanup(release)
@@ -105,7 +109,7 @@ function apply(event: MouseEvent) {
       :class="(background || nested) && 'flint-editor-dialog'" :data-surface="nested ? 'modal' : background?.surface" :data-size="layout?.size" :data-expanded="expanded || undefined"
       :data-wide="!!resource.presentation?.previewField || !!state.draft?.groups.length || undefined" :aria-labelledby="background || nested ? prefix + 'flint-editor-title' : undefined">
       <div class="flint-edit" :data-page-size="page ? layout?.size : undefined"
-           :data-wide="!!resource.presentation?.previewField || !!state.draft?.groups.length || (!nested && !!props.slots?.['resource.form.aside']?.length) || undefined">
+           :data-wide="!!resource.presentation?.previewField || !!state.draft?.groups.length || hasAside || undefined">
         <header class="flint-heading">
           <a v-if="page && !hasFormReturnLink(props)" class="flint-button flint-button-secondary flint-editor-back"
              :href="backUrl ?? resource.url" @click="editor.leave" :title="localized(locale.language, resource.title, resource.titles)"
@@ -125,9 +129,9 @@ function apply(event: MouseEvent) {
             :disabled="!!state.section?.pending || state.busy && state.code !== 'unconfirmed_mutation'" @click="editor.dismiss()"><Icon name="close" /></button>
         </header>
         <ShellSlots v-if="!nested" :entries="props.slots?.['resource.form.before']" :props="{ ...props, resource, record, mode }" />
-        <div :class="!nested && props.slots?.['resource.form.aside']?.length ? 'flint-form-shell' : 'flint-form-content'">
-        <form ref="form" :id="page ? 'flint-page-editor' : undefined" :data-editor-page="page ? mode : undefined" :data-action-aside="actionAside || undefined"
-              class="flint-panel flint-form" @submit.prevent="submitUrl && editor.submit('save', false, ($event as SubmitEvent).submitter?.hasAttribute('data-continue'))">
+        <div :class="hasAside ? 'flint-form-shell' : 'flint-form-content'">
+        <form ref="form" :id="page ? 'flint-page-editor' : undefined" :data-editor-page="page ? mode : undefined" :data-preview="previewAside || undefined"
+              class="flint-panel flint-form" @submit.prevent.stop="submitUrl && editor.submit('save', false, ($event as SubmitEvent).submitter?.hasAttribute('data-continue'))">
           <div v-if="tabs" ref="strip" role="tablist" :aria-label="t('Form sections')" class="flint-form-tabs"
                @keydown="moveTab($event, key => selected = key)">
             <button v-for="(section, i) in sections" :key="section.key" type="button" role="tab" :hidden="!shownSection(section)"
@@ -155,7 +159,8 @@ function apply(event: MouseEvent) {
             <div class="flint-section-groups">
               <FieldGroup v-for="(group, n) in section.groups" :key="n" :group="group">
                 <div class="flint-section-fields" :data-columns="group.columns">
-                  <template v-for="field in group.fields" :key="field.key">
+                  <div v-for="field in group.fields" :key="field.key" :hidden="field.concealed" class="flint-form-control"
+                       @focusout="field.precognitive && editor.validateField(field.key)">
                     <Repeater v-if="field.repeater" :prefix="prefix" :view="editableRows(field.repeater, locale.language, state, editor)"
                               v-slot="{ cell, uid }">
                       <EditorField :prefix="prefix + field.key + '-' + uid + '-'" :field="cell.field" :model-value="cell.value"
@@ -164,8 +169,7 @@ function apply(event: MouseEvent) {
                                    @update:model-value="editor.setRow(field.repeater!, uid, cell.field.key, $event)" />
                     </Repeater>
                     <ComputedField v-else-if="field.computed" :id="prefix + 'field-' + field.key" v-bind="computedField(field, state, locale.language)" />
-                    <EditorField v-else :prefix="prefix" v-show="!field.concealed"
-                               @focusout="field.precognitive && editor.validateField(field.key)" :preview-aside="field === photo && !!src && !file" :field="field"
+                    <EditorField v-else :prefix="prefix" :preview-aside="field === photo && !!src && !file" :field="field"
                                v-bind="controlProps(props, state, editor, field, locale.language)" :gallery="galleries?.[field.key]"
                                @gallery-saved="router.reload({ only: ['record', 'galleries'] })" :images="richTextImages?.[field.key]"
                                :video-choices-url="richTextVideoChoices?.[field.key]" :media-upload="richTextUploads?.[field.key]"
@@ -178,36 +182,38 @@ function apply(event: MouseEvent) {
                                @toggle-removal="editor.toggleFileRemoval(field)"
                                :selected-file="state.files[field.key]?.name" :upload="state.tus[field.key]" :saved-processing="state.savedProcessing[field.key]" @retry="editor.retryFile(field.key)"
                                @update:model-value="editor.set(field.key, $event)" @file="(file, processing) => editor.setFile(field.key, file, processing)" />
-                  </template>
+                  </div>
                 </div>
                 <SectionActions v-if="group.controls" :controls="group.controls" :title="group.title ?? ''" :editor="editor" />
               </FieldGroup>
             </div>
-            <button v-if="active === section && photo && src" type="button" class="flint-form-image"
+          </div>
+          <RelationPanel v-for="tab in manages.relations" :key="tab.url" :tab="tab" :active="tab === relation" editable :refresh="refresh" />
+          <p v-if="hasRelations && !nested" class="flint-relation-note">{{ t('Save this record first to manage related records.') }}</p>
+          <ConflictNotice :fields="resource.fields" :state="state" @apply="apply" />
+          <div class="flint-editor-tools">
+            <button v-if="photo && src" type="button" class="flint-form-image"
                     :aria-label="t('Open image: {name}', { name: localized(locale.language, photo.label, photo.labels) })"
                     @click="viewer?.show(src, localized(locale.language, photo.label, photo.labels))">
               <img :src="src" :alt="localized(locale.language, photo.label, photo.labels)">
               <Icon name="search" />
             </button>
+            <footer class="flint-actions flint-editor-actions">
+              <button v-if="deleteUrl" class="flint-button flint-button-danger" type="button"
+                      :disabled="wholeFormBlocked(state) || !!state.conflict" @click="editor.remove(false, $event.currentTarget as HTMLElement)">
+                <Icon name="trash" />{{ t(resource.softDelete ? 'Move to trash' : 'Delete') }}
+              </button>
+              <button v-if="nested" type="button" class="flint-button flint-button-secondary" @click="editor.dismiss()">{{ t('Cancel') }}</button>
+              <a v-else :href="backUrl ?? resource.url" @click="editor.leave">{{ t('Cancel') }}</a>
+              <button v-if="submitUrl && !saveInHeading" class="flint-button" type="submit" data-flint-save="" :disabled="saveDisabled">
+                <Icon name="check" />{{ t('Save') }}
+              </button>
+              <button v-if="hasRelations && !nested && submitUrl" type="submit" class="flint-button flint-button-secondary"
+                data-continue="" :disabled="wholeFormBlocked(state) || !editorUploadsReady(state)">{{ t('Save and continue editing') }}</button>
+            </footer>
           </div>
-          <RelationPanel v-for="tab in manages.relations" :key="tab.url" :tab="tab" :active="tab === relation" editable :refresh="refresh" />
-          <p v-if="hasRelations && !nested" class="flint-relation-note">{{ t('Save this record first to manage related records.') }}</p>
-          <ConflictNotice :fields="resource.fields" :state="state" @apply="apply" />
-          <footer class="flint-actions flint-editor-actions">
-            <button v-if="deleteUrl" class="flint-button flint-button-danger" type="button"
-                    :disabled="wholeFormBlocked(state) || !!state.conflict" @click="editor.remove(false, $event.currentTarget as HTMLElement)">
-              <Icon name="trash" />{{ t(resource.softDelete ? 'Move to trash' : 'Delete') }}
-            </button>
-            <button v-if="nested" type="button" class="flint-button flint-button-secondary" @click="editor.dismiss()">{{ t('Cancel') }}</button>
-            <a v-else :href="backUrl ?? resource.url" @click="editor.leave">{{ t('Cancel') }}</a>
-            <button v-if="submitUrl && !saveInHeading" class="flint-button" type="submit" data-flint-save="" :disabled="saveDisabled">
-              <Icon name="check" />{{ t('Save') }}
-            </button>
-            <button v-if="hasRelations && !nested && submitUrl" type="submit" class="flint-button flint-button-secondary"
-              data-continue="" :disabled="wholeFormBlocked(state) || !editorUploadsReady(state)">{{ t('Save and continue editing') }}</button>
-          </footer>
         </form>
-        <aside v-if="!nested && props.slots?.['resource.form.aside']?.length" class="flint-form-aside">
+        <aside v-if="hasAside" class="flint-form-aside">
           <ShellSlots :entries="props.slots?.['resource.form.aside']" :props="{ ...props, resource, record, mode }" />
         </aside>
         </div>

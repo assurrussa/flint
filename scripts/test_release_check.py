@@ -9,7 +9,7 @@ import unittest
 from unittest.mock import patch
 
 import release_check as gate
-from release_evidence import Invalid, MODULE, browser, coverage, upgrades, validate
+from release_evidence import Invalid, MODULE, browser, coverage, section_cells, upgrades, validate
 
 
 class ReleaseTest(unittest.TestCase):
@@ -169,6 +169,25 @@ class ReleaseTest(unittest.TestCase):
                 with self.subTest(target=target):
                     self.assertRaises(Invalid, validate, target, '', Path(folder), self.report)
         self.assertRaises(Invalid, browser, 'Running 2 tests using 1 worker\n  1 passed (3s)\n  1 skipped\n', True)
+
+    def test_section_cells(self):
+        rows = [engine + '   | PASS (7/7)   | PASS (7/7)  ' for engine in ('sqlite', 'postgres', 'mysql')]
+        header = '=== Flint SQL Matrix Summary (suite: sections) ==='
+        log = '\n'.join([header, *rows, 'Result: 6/6 selected cells passed (0 failed, 0 not run, 0 unselected).'])
+        self.assertEqual(section_cells(log), 6)
+        self.assertEqual(section_cells(log.replace('7/7', '10/10')), 6)
+        self.assertEqual(section_cells(log + '\n' + log.replace('sections', 'action-forms')), 6)
+        for invalid in (
+            log.replace('sections', 'action-forms'), log.split('Result:')[0], log + '\n' + log,
+            header + '\n' + log.replace('sections', 'action-forms'),
+            log.replace('6/6 selected', '5/6 selected'),
+            log.replace('7/7', '6/6'), log.replace('7/7', '7/8', 1),
+            log.replace('7/7', '8/8', 1), log.replace('PASS (7/7)', 'NOT RUN', 1),
+            log.replace('mysql', 'sqlite'), log.replace('mysql', rows[0] + '\nmysql'),
+            log.replace('   | PASS (7/7)', '', 1),
+        ):
+            with self.subTest(log=invalid):
+                self.assertRaises(Invalid, section_cells, invalid)
 
     def test_upgrade_cells(self):
         rows = [dict(engine=engine, client=client, status='pass', snapshotAt='2026-12-01T00:00:00Z',

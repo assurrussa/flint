@@ -128,6 +128,23 @@ test('the component gallery uses live controls without creating records', async 
   await captureGallery(page, info, true);
 });
 
+test('the mobile component index collapses after following a section link', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await signIn(page);
+  await page.goto('/admin/ui-gallery');
+  const index = page.getByRole('navigation', { name: 'Component examples' });
+  const button = index.getByRole('button', { name: 'Component examples' });
+  const code = index.getByRole('link', { name: 'Code examples' });
+  await expect(code).toBeHidden();
+  await button.press('Enter');
+  await code.click();
+  await expect(page.getByRole('heading', { name: 'Code examples' })).toBeInViewport();
+  await expect(button).toHaveAttribute('aria-expanded', 'false');
+  await page.setViewportSize({ width: 1440, height: 960 });
+  await expect(button).toBeHidden();
+  await expect(code).toBeVisible();
+});
+
 test('gallery keeps personal column widths only on explicit save', async ({ page }) => {
   await signIn(page);
   await page.goto('/admin/ui-gallery');

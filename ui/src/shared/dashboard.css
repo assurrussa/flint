@@ -41,10 +41,6 @@
 .flint-dashboard-list a > span:first-of-type { min-width: 0; flex: 1; }
 .flint-dashboard-list a svg { flex: none; inline-size: 18px; block-size: 18px; color: var(--flint-link); }
 .flint-dashboard-list a svg:last-child { inline-size: 16px; block-size: 16px; color: var(--flint-muted); }
-.flint-dashboard-list a:hover { background: var(--flint-hover); border-color: var(--flint-link); }
-@media (prefers-reduced-motion: no-preference) {
-  .flint-dashboard-list a { transition: background-color 120ms, border-color 120ms; }
-}
 .flint-widgets {
   flex: 1 0 100%;
   min-width: 0;
@@ -55,14 +51,13 @@
 .flint-widgets:empty { display: none; }
 .flint-widget {
   min-width: 0;
-  container-type: inline-size;
+  container: flint-widget / inline-size;
   padding-block: calc(12px + var(--flint-density-y));
   padding-inline: min(8%, 20px);
-  border-radius: var(--flint-project-radius, 16px);
   grid-column: span var(--widget-span);
   overflow-wrap: anywhere;
 }
-.flint-widget > h2, .flint-dashboard-resources > h2 {
+.flint-widget > h2:first-child, .flint-dashboard-resources > h2 {
   margin: 0 0 calc(8px + var(--flint-density-y));
   font-size: 1.21rem;
   line-height: 1.4;
@@ -78,26 +73,25 @@
   font: 500 .93rem/1.4 var(--flint-body-font);
   letter-spacing: normal;
 }
-.flint-widget[data-kind="metric"] { position: relative; }
+.flint-widget[data-kind="metric"] { position: relative; display: flex; flex-direction: column; }
 .flint-widget[data-kind="metric"] > h2 a {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
   flex: 1;
+  min-width: 0;
   color: inherit;
   text-decoration: none;
 }
-.flint-widget[data-kind="metric"] > h2 a::after {
+.flint-widget[data-kind="metric"]:not(:has(.flint-widget-items)) > h2 a::after,
+.flint-widget[data-kind="distribution"] .flint-widget-items a::after {
   position: absolute;
+  z-index: 1;
   content: "";
   inset: 0;
   border-radius: var(--flint-panel-radius);
 }
-.flint-widget[data-kind="metric"]:has(a:is(:hover, :focus-visible)) {
-  border-color: color-mix(in srgb, var(--flint-accent-text) 52%, var(--flint-border));
-}
-.flint-widget[data-kind="metric"] > h2 a:is(:hover, :focus-visible) { color: var(--flint-link); }
 .flint-widget[data-kind="metric"] > h2 svg {
   color: var(--flint-link);
   flex: none;
@@ -107,58 +101,95 @@
   border-radius: var(--flint-control-radius);
   background: color-mix(in srgb, currentColor 9%, transparent);
 }
-.flint-widget > strong {
+.flint-widget:not([data-kind="custom"]) > strong {
   display: block;
   font: 700 clamp(1.25rem, 13cqi, 2.55rem)/1.16 var(--flint-heading-font);
   letter-spacing: -.015em;
   font-variant-numeric: tabular-nums;
 }
-.flint-widget > strong:not(:last-child) { margin-bottom: 12px; }
-.flint-widget > p { margin: 0; }
-.flint-widget-empty { color: var(--flint-muted); font-size: .93rem; }
-.flint-widget > p[role="status"], .flint-widget-editor > p[role="alert"] {
+.flint-widget[data-kind="metric"] > strong { margin-block-start: auto; }
+.flint-widget:not([data-kind="custom"]) > strong:not(:last-child) { margin-bottom: 12px; }
+.flint-widget-empty { color: var(--flint-muted); font-size: .93rem; margin: 0; }
+.flint-widget-error, .flint-widget-editor > p[role="alert"] {
   color: var(--flint-danger);
   border-inline-start: 3px solid currentColor;
   padding-inline-start: min(5%, .6rem);
 }
-.flint-widget ul { display: grid; row-gap: var(--flint-density-y); margin: 0; padding: 0; list-style: none; }
-.flint-widget li { display: flex; gap: .65rem; align-items: baseline; justify-content: space-between; }
-.flint-widget li, .flint-widget li > * { min-width: 0; max-width: 100%; }
-.flint-widget li small { color: var(--flint-muted); font-size: .857rem; font-variant-numeric: tabular-nums; text-align: end; }
-.flint-widget li small:empty { display: none; }
-.flint-widget:is([data-kind="list"], [data-kind="activity"], [data-kind="monitor"]) li + li {
+.flint-widget-error { margin: 0; }
+/* Scope the stock layout to stock rows. A host slot owns its markup. */
+.flint-widget-items { display: grid; row-gap: var(--flint-density-y); margin: 0; padding: 0; list-style: none; }
+.flint-widget-items li { display: flex; gap: .65rem; align-items: center; justify-content: space-between; }
+.flint-widget-items li, .flint-widget-items li > * { min-width: 0; max-width: 100%; }
+.flint-widget-items small { color: var(--flint-muted); font-size: .857rem; font-variant-numeric: tabular-nums; text-align: end; }
+.flint-widget-items small:empty { display: none; }
+.flint-widget:is([data-kind="list"], [data-kind="activity"], [data-kind="monitor"]) .flint-widget-items li + li {
   padding-block-start: var(--flint-density-y);
   border-block-start: 1px solid var(--flint-border);
 }
-.flint-widget[data-kind="activity"] li small {
+.flint-widget[data-kind="list"] .flint-widget-items small {
+  color: var(--flint-ink);
+  font-weight: 600;
+}
+.flint-widget[data-kind="activity"] .flint-widget-items small {
   padding: 2px min(3%, 8px);
   background: var(--flint-surface-muted);
   border-radius: 999px;
   font-family: var(--flint-mono-font);
 }
-.flint-widget[data-kind="actions"] ul { display: flex; flex-wrap: wrap; gap: var(--flint-form-gap); }
-.flint-widget[data-kind="actions"] li { align-items: stretch; }
-.flint-widget[data-kind="actions"] a { color: var(--flint-link); }
-.flint-widget[data-kind="actions"] a svg { inline-size: 16px; block-size: 16px; }
-.flint-widget[data-kind="distribution"] ul {
-  grid-template-columns: minmax(0, 1fr) minmax(0, .9fr) fit-content(25%);
-  gap: 12px;
+.flint-widget[data-kind="actions"] .flint-widget-items {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  gap: var(--flint-density-y);
 }
-.flint-widget[data-kind="distribution"] li {
+.flint-widget[data-kind="actions"] .flint-button {
+  width: 100%;
+  height: 100%;
+  min-height: max(44px, var(--flint-control-height));
+  justify-content: space-between;
+  text-align: start;
+}
+.flint-widget[data-kind="actions"] a svg { inline-size: 16px; block-size: 16px; color: var(--flint-link); }
+.flint-widget[data-kind="distribution"] .flint-widget-items {
+  grid-template-columns: minmax(0, .7fr) minmax(0, 1fr) fit-content(25%);
+  gap: 0 12px;
+}
+.flint-widget[data-kind="distribution"] .flint-widget-items li {
+  position: relative;
   display: grid;
   grid-column: 1 / -1;
   grid-template-columns: subgrid;
-  align-items: center;
+  min-height: calc(1.4rem + var(--flint-density-y) * 1.5);
 }
+.flint-widget[data-kind="distribution"] a { font-weight: 500; text-underline-offset: .2em; }
+.flint-widget[data-kind="distribution"] .flint-widget-items a::after { border-radius: var(--flint-control-radius); }
 .flint-widget[data-kind="distribution"] small { color: inherit; font-weight: 600; }
-.flint-widget progress { width: 100%; height: 8px; accent-color: var(--flint-link); }
-@media (forced-colors: none) {
-  .flint-widget progress { appearance: none; background: var(--flint-surface-muted); border: 0; border-radius: 4px; }
-  .flint-widget progress::-webkit-progress-bar { background: var(--flint-surface-muted); border-radius: 4px; }
-  .flint-widget progress::-webkit-progress-value { background: var(--flint-link); border-radius: 4px; }
-  .flint-widget progress::-moz-progress-bar { background: var(--flint-link); border-radius: 4px; }
+.flint-widget[data-kind="distribution"] li:has(a:focus-visible) { background: var(--flint-hover); }
+.flint-widget[data-kind="metric"] > h2 a:focus-visible::after {
+  outline: 2px solid var(--flint-focus);
+  outline-offset: 2px;
 }
-.flint-widget > svg {
+.flint-widget[data-kind="metric"] > h2 a:focus-visible { outline: none; color: var(--flint-link); }
+@media (hover: hover) {
+  .flint-dashboard-list a:hover, .flint-widget[data-kind="actions"] a:hover,
+  .flint-widget[data-kind="metric"]:has(a:hover) {
+    background: var(--flint-hover);
+    border-color: color-mix(in srgb, var(--flint-link) 50%, var(--flint-border));
+  }
+  .flint-widget[data-kind="metric"] > h2 a:hover { color: var(--flint-link); }
+  .flint-widget[data-kind="distribution"] li:has(a:hover) { background: var(--flint-hover); }
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .flint-dashboard-list a, .flint-widget[data-kind="metric"], .flint-widget[data-kind="distribution"] li {
+    transition: background-color 120ms, border-color 120ms;
+  }
+}
+.flint-widget-items progress { width: 100%; height: 8px; accent-color: var(--flint-link); }
+@media (forced-colors: none) {
+  .flint-widget-items progress { appearance: none; background: var(--flint-surface-muted); border: 0; border-radius: 4px; }
+  .flint-widget-items progress::-webkit-progress-bar { background: var(--flint-surface-muted); border-radius: 4px; }
+  .flint-widget-items progress::-webkit-progress-value { background: var(--flint-link); border-radius: 4px; }
+  .flint-widget-items progress::-moz-progress-bar { background: var(--flint-link); border-radius: 4px; }
+}
+.flint-widget-chart {
   display: block;
   width: 100%;
   height: clamp(64px, 30cqi, 180px);
@@ -166,15 +197,15 @@
   color: var(--flint-link);
   background: linear-gradient(to top, var(--flint-border) 1px, transparent 1px) 0 0 / 100% 25%;
 }
-@container (max-width: 12rem) {
-  .flint-widget > h2 { font-size: 1rem; }
-  .flint-widget[data-kind="distribution"] ul { grid-template-columns: minmax(0, 1fr); }
-  .flint-widget[data-kind="distribution"] li { display: flex; align-items: start; }
-  .flint-widget li { flex-direction: column; align-items: start; gap: .25rem; }
-  .flint-widget li small { text-align: start; }
-  .flint-widget li .flint-button { padding-inline: min(5%, .5rem); }
+@container flint-widget (max-width: 12rem) {
+  .flint-widget > h2:first-child { font-size: 1rem; }
+  .flint-widget[data-kind="distribution"] .flint-widget-items { grid-template-columns: minmax(0, 1fr); row-gap: .65rem; }
+  .flint-widget[data-kind="distribution"] .flint-widget-items li { display: flex; align-items: start; }
+  .flint-widget-items li { flex-direction: column; align-items: start; gap: .25rem; }
+  .flint-widget-items li small { text-align: start; }
+  .flint-widget-items li .flint-button { padding-inline: min(5%, .5rem); }
 }
-@container (max-width: 6rem) {
+@container flint-widget (max-width: 8.5rem) {
   .flint-widget[data-kind="actions"] .flint-button svg, .flint-widget[data-kind="metric"] > h2 svg { display: none; }
 }
 .flint-widget-editor { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
@@ -193,7 +224,7 @@
 }
 .flint-widget-editor[open] summary::after { transform: rotate(225deg); margin-block: .2rem 0; }
 .flint-widget-editor[open] {
-  container-type: inline-size;
+  container: flint-widget-editor / inline-size;
   flex: 1 0 100%;
   border: 1px solid var(--flint-border);
   border-radius: var(--flint-panel-radius);
@@ -209,22 +240,25 @@
   padding-block: var(--flint-form-gap);
 }
 .flint-widget-row, .flint-widget-controls { display: flex; gap: .35rem; align-items: center; }
+.flint-widget-row { border-radius: var(--flint-control-radius); }
+.flint-widget-row:focus-within { background: var(--flint-surface-muted); }
+.flint-widget-row:has(input:not(:checked)) label { color: var(--flint-muted); }
 .flint-widget-row label { flex: 1; display: flex; align-items: center; gap: .55rem; min-width: 0; cursor: pointer; }
 .flint-widget-row input { flex: none; margin: 0; width: 1rem; height: 1rem; accent-color: var(--flint-accent); }
 .flint-widget-row select { width: 10rem; font-variant-numeric: tabular-nums; }
 .flint-widget-row button:disabled { cursor: not-allowed; opacity: .4; }
 .flint-widget-controls { border-top: 1px solid var(--flint-border); padding-top: var(--flint-form-gap); flex-wrap: wrap; gap: .5rem; }
 .flint-widget-editor[data-widths="true"] .flint-widget-controls button:first-child { margin-inline-end: auto; }
-@container (min-width: 40rem) {
+@container flint-widget-editor (min-width: 40rem) {
   .flint-widget-editor[open] summary { float: inline-start; margin-inline-end: .8rem; }
   .flint-widget-hint { display: flex; align-items: center; min-height: var(--flint-control-height); margin: 0; }
 }
-@container (min-width: 62rem) {
+@container flint-widget-editor (min-width: 62rem) {
   /* Follow the keyboard and move arrows down each column before wrapping. */
   .flint-widget-rows:has(> :nth-child(4)) { display: block; columns: 2; padding-block: .5rem; }
   .flint-widget-row { break-inside: avoid; padding-block: .15rem; }
 }
-@container (max-width: 32rem) {
+@container flint-widget-editor (max-width: 32rem) {
   .flint-widget-editor .flint-widget-width-toggle { display: flex; margin-top: var(--flint-form-gap); }
   .flint-widget-editor[data-show-widths="false"] :is(.flint-widget-row select, .flint-widget-hint) { display: none; }
   .flint-widget-rows { row-gap: var(--flint-density-y); padding-top: .25rem; }
@@ -237,7 +271,7 @@
   .flint-widget-row button { min-width: 44px; }
   .flint-widget-editor button, .flint-widget-row label { min-height: 44px; }
 }
-@container (max-width: 26rem) {
+@container flint-widget-editor (max-width: 26rem) {
   .flint-widget-editor[data-widths="true"] .flint-widget-controls button { flex: 1; min-height: 44px; }
   .flint-widget-editor[data-widths="true"] .flint-widget-controls button:first-child { flex-basis: 100%; }
 }
@@ -257,16 +291,18 @@
   }
   .flint-widgets { gap: 12px; }
   .flint-widget { grid-column: 1 / -1; padding: 16px; }
-  .flint-widget > strong { font-size: 1.86rem; }
+  .flint-widget[data-kind="metric"] { padding: 12px; }
+  .flint-widget[data-kind="metric"] > h2 { margin-block-end: 4px; }
+  .flint-widget[data-kind="metric"] > strong { font-size: 1.86rem; }
 }
-@media (min-width: 23rem) and (max-width: 42rem) {
+@media (min-width: 20rem) and (max-width: 42rem) {
   .flint-widget[data-kind="metric"]:has(+ [data-kind="metric"]),
   .flint-widget[data-kind="metric"] + [data-kind="metric"] { grid-column: span 6; }
 }
 @media (max-width: 42rem), (pointer: coarse) {
   .flint-dashboard-overview .flint-button, .flint-widget-row button, .flint-widget-row label,
-  .flint-dashboard-list a, .flint-widget-row select { min-height: 44px; }
-  .flint-widget li a:not(.flint-button) { display: inline-flex; align-items: center; min-block-size: 44px; min-inline-size: min(44px, 100%); }
+  .flint-widget[data-kind="metric"] > h2 a, .flint-widget-row select { min-height: 44px; }
+  .flint-widget-items a:not(.flint-button) { display: inline-flex; align-items: center; min-block-size: 44px; min-inline-size: min(44px, 100%); }
   .flint-widget-row button { min-width: 44px; }
 }
 }

@@ -9,7 +9,8 @@
     font-weight: 600;
     overflow-wrap: anywhere;
   }
-  .flint-slug-actions { display: flex; flex-wrap: wrap; gap: .25rem; min-width: 0; }
+  .flint-field > .flint-field-hint { margin-block-start: .3rem; }
+  .flint-slug-actions { display: flex; flex-wrap: wrap; gap: .4rem; min-width: 0; margin-block-start: .5rem; }
   .flint-slug-actions .flint-button {
     max-width: 100%;
     white-space: normal;
