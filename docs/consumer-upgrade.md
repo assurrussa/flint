@@ -126,10 +126,12 @@ development dependencies in the host's own `package.json`. Check any existing
 `tsconfig.json` against the matching [React](../ui/scaffold/react/tsconfig.json)
 or [Vue](../ui/scaffold/vue/tsconfig.json) configuration.
 
-For a changed SDK the runner sets the old build aside and refreshes the
-lockfile with `npm install --package-lock-only ./flint-sdk.tgz`. For an
-unchanged SDK it checks the original lockfile and bundle, then opens the
-shop with that bundle. Both paths verify the archive's SHA-512 integrity.
+For a changed SDK the runner sets the old build aside, refreshes the
+lockfile with `npm install --package-lock-only ./flint-sdk.tgz`, runs
+`npm ci`, checks types and rebuilds the original Catalog client. An
+unchanged SDK keeps the original lockfile and bundle. Both paths verify
+the archive's SHA-512 integrity and open the shop in Chromium to check
+the existing entry point and editor before installing any overrides.
 
 As a separate extension test, the runner adds
 [a second package and a host override](catalog-package.md#combine-packages-and-replace-one-editor),

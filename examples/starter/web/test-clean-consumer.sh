@@ -312,6 +312,35 @@ test_extensions() {
         FLINT_TEST_STARTER_BIN="$temporary/starter" npm --prefix web run test:browser -- --grep 'external module composition' --project="custom-$client"
 }
 
+build_catalog_client() {
+    diff -r "$catalog_source/web/testdata/catalog/ui" "$output/node_modules/@example/flint-catalog"
+    # Include lazy imports from the installed packages in the isolated check.
+    cat > "$output/tsconfig.catalog.json" <<JSON
+{
+  "extends": "./tsconfig.json",
+  "include": ["*.ts", "*.$extension", "node_modules/@example/flint-catalog/$client/*.$extension",
+              "node_modules/@example/flint-catalog-hints/*.$extension"],
+  "exclude": []
+}
+JSON
+    npm --prefix "$output" run typecheck -- --project tsconfig.catalog.json
+    npm --prefix "$output" run build
+}
+
+test_catalog_editor() {
+    node --input-type=module - "$output" <<'JS'
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+const manifest = JSON.parse(readFileSync(process.argv[2] + '/dist/flint-manifest.json'));
+assert.deepEqual(manifest.extensions, ['catalog']);
+assert.equal(manifest.owners.fields['catalog.code'], 'catalog');
+assert.ok(!manifest.pages.includes('Catalog/Guide'));
+JS
+    FLINT_TEST_CATALOG_HINTS=false FLINT_TEST_CATALOG_HOST=shop FLINT_TEST_CUSTOM_CLIENT="$client" \
+        FLINT_TEST_CUSTOM_FIELDDIR="$PWD/$output/dist" FLINT_TEST_STARTER_BIN="$temporary/shop" \
+        npm --prefix web run test:browser -- tests/catalog-package.spec.js --project="custom-$client" --grep 'without hints'
+}
+
 # Both apps consume the same installed bundle, including its lazy Catalog/Desk page.
 # The separate client directory keeps its custom configuration out of other suites.
 test_catalog() (
@@ -366,11 +395,7 @@ VITE
         if [ "$same_sdk" = true ]; then
             python3 -B "$workspace/scripts/upgrade_client.py" "$output" "$workspace" "Catalog upgrade"
             diff -r "$before/dist" "$output/dist"
-            # Exercise the existing build before deliberately adding the hints package.
             printf 'Catalog %s: testing retained SDK, lockfile and dist\n' "$client"
-            FLINT_TEST_CATALOG_HINTS=false FLINT_TEST_CATALOG_HOST=shop FLINT_TEST_CUSTOM_CLIENT="$client" \
-                FLINT_TEST_CUSTOM_FIELDDIR="$PWD/$output/dist" FLINT_TEST_STARTER_BIN="$temporary/shop" \
-                npm --prefix web run test:browser -- tests/catalog-package.spec.js --project="custom-$client" --grep 'without hints'
         else
             printf 'Catalog %s: refreshing changed SDK\n' "$client"
             # Existing applications explicitly adopt the typecheck script and
@@ -386,12 +411,15 @@ writeFileSync(output + '/package.json', JSON.stringify(pkg, null, 2) + '\n');
 JS
             (cd "$output" && npm install --package-lock-only --no-audit --no-fund ./flint-sdk.tgz)
             python3 -B "$workspace/scripts/upgrade_client.py" "$output" "$workspace" "Catalog upgrade"
+            npm --prefix "$output" ci --no-audit --no-fund
+            build_catalog_client
         fi
+        # Check the original registration before the local field override takes over.
+        test_catalog_editor
     fi
     npm --prefix "$output" install --package-lock-only --ignore-scripts --no-audit --no-fund \
         "$temporary/example-flint-catalog-hints-1.0.0.tgz"
     npm --prefix "$output" ci --no-audit --no-fund
-    diff -r "$catalog_source/web/testdata/catalog/ui" "$output/node_modules/@example/flint-catalog"
     cp "$output/vite.config.ts" "$temporary/catalog-only-$client.ts"
     cp "web/testdata/catalog-local/LocalCode.$extension" "$output/"
     cat > "$output/vite.config.ts" <<VITE
@@ -408,17 +436,7 @@ export default defineConfig(() => flintBuild('$client', {
   },
 }))
 VITE
-    # Include lazy imports from the installed packages in the isolated check.
-    cat > "$output/tsconfig.catalog.json" <<JSON
-{
-  "extends": "./tsconfig.json",
-  "include": ["*.ts", "*.$extension", "node_modules/@example/flint-catalog/$client/*.$extension",
-              "node_modules/@example/flint-catalog-hints/Guide.$extension"],
-  "exclude": []
-}
-JSON
-    npm --prefix "$output" run typecheck -- --project tsconfig.catalog.json
-    npm --prefix "$output" run build
+    build_catalog_client
     cp "$workspace/ui/tools/bundleSizes.mjs" "$output/"
     (cd "$output" && node bundleSizes.mjs)
     node --input-type=module - "$output" <<'JS'
@@ -442,13 +460,7 @@ JS
         # replacement. The original Catalog editor must remain operational.
         cp "$temporary/catalog-only-$client.ts" "$output/vite.config.ts"
         npm --prefix "$output" run build
-        if grep -q 'catalog-hints\|Catalog/Guide' "$output/dist/flint-manifest.json"; then
-            echo "The disabled Catalog hints package is still in the manifest." >&2
-            exit 1
-        fi
-        FLINT_TEST_CATALOG_HINTS=false FLINT_TEST_CATALOG_HOST=shop FLINT_TEST_CUSTOM_CLIENT="$client" \
-            FLINT_TEST_CUSTOM_FIELDDIR="$PWD/$output/dist" FLINT_TEST_STARTER_BIN="$temporary/shop" \
-            npm --prefix web run test:browser -- tests/catalog-package.spec.js --project="custom-$client" --grep 'without hints'
+        test_catalog_editor
     fi
 )
 
