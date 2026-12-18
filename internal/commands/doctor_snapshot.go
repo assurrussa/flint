@@ -32,9 +32,11 @@ type DoctorConfig struct {
 func Snapshot(cfg DoctorConfig, registry *panelregistry.Registry, bundle clientbundle.Bundle,
 	models map[string]laravelmodel.Compiled,
 ) DoctorSnapshot {
+	tables := rbacsql.RequiredTables(cfg.IndependentAuth, cfg.BuiltInAccess)
 	modules := make([]string, 0, len(registry.Ordered))
 	for _, mod := range registry.Ordered {
 		modules = append(modules, mod.ID)
+		maps.Copy(tables, panelweb.RequiredTables(mod))
 	}
 
 	var histories []auditTarget
@@ -84,6 +86,7 @@ func Snapshot(cfg DoctorConfig, registry *panelregistry.Registry, bundle clientb
 		migrationNames = appendUniqueMigrations(migrationNames, rbacsql.Migrations())
 	}
 	if cfg.IndependentAuth {
+		maps.Copy(tables, adminauth.RequiredTables(cfg.SSO != nil))
 		migrationNames = appendUniqueMigrations(migrationNames, adminauth.Migrations())
 		migrationNames = appendUniqueMigrations(migrationNames, rbacsql.AdminSetupMigrations())
 		if cfg.SSO != nil {
@@ -100,6 +103,7 @@ func Snapshot(cfg DoctorConfig, registry *panelregistry.Registry, bundle clientb
 	}
 
 	return DoctorSnapshot{
+		tables:             tables,
 		histories:          histories,
 		imports:            imports,
 		Client:             string(cfg.Client),

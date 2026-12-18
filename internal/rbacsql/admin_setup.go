@@ -39,21 +39,21 @@ func migrateAdminSetup(ctx context.Context) error {
 	dialect := db.From(ctx).Writer().Dialect()
 	setup := panelstore.Table(ctx, adminSetupTable)
 	if err := ensureTable(ctx, dialect, setup, func(table *schema.Blueprint) {
-		table.Integer("singleton_id").Primary()
+		table.Integer(singletonColumn).Primary()
 		table.BigInteger("revision")
-		table.Boolean("complete")
+		table.Boolean(setupCompleteColumn)
 	}); err != nil {
 		return err
 	}
 	owners := panelstore.Table(ctx, adminOwnerTable)
 	if err := ensureTable(ctx, dialect, owners, func(table *schema.Blueprint) {
 		table.BigInteger("account_id").Primary()
-		table.String("member_key").Length(64)
+		table.String(memberKeyColumn).Length(64)
 	}); err != nil {
 		return err
 	}
 
-	state := db.Table(setup).On(db.From(ctx).Writer()).WhereEq("singleton_id", 1)
+	state := db.Table(setup).On(db.From(ctx).Writer()).WhereEq(singletonColumn, 1)
 	exists, err := state.Exists(ctx)
 	if err != nil || exists {
 		return err
@@ -62,7 +62,7 @@ func migrateAdminSetup(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	return state.Insert(ctx, db.Values{"singleton_id": 1, "revision": 0, "complete": existingAdmins})
+	return state.Insert(ctx, db.Values{singletonColumn: 1, "revision": 0, setupCompleteColumn: existingAdmins})
 }
 
 func adminAccounts(ctx context.Context) *db.Query {
@@ -70,7 +70,7 @@ func adminAccounts(ctx context.Context) *db.Query {
 }
 
 func adminSetupRow(ctx context.Context) *db.Query {
-	return db.Table(panelstore.Table(ctx, adminSetupTable)).On(db.From(ctx).Writer()).WhereEq("singleton_id", 1)
+	return db.Table(panelstore.Table(ctx, adminSetupTable)).On(db.From(ctx).Writer()).WhereEq(singletonColumn, 1)
 }
 
 // AdminSetupAvailable reports whether a web bootstrap can still be attempted.
@@ -176,7 +176,7 @@ func changeAdminOwner(
 			if _, err := writer.Exec(ctx, "UPDATE "+table+" SET generation = generation + 1 WHERE singleton_id = 1"); err != nil {
 				return 0, err
 			}
-			row, err := db.Table(table).On(writer).WhereEq("singleton_id", 1).First[struct{ Generation uint64 }](ctx)
+			row, err := db.Table(table).On(writer).WhereEq(singletonColumn, 1).First[struct{ Generation uint64 }](ctx)
 			if err != nil {
 				return 0, err
 			}
@@ -196,7 +196,7 @@ func changeAdminOwner(
 		if err := addAdminOwner(ctx, id); err != nil {
 			return 0, err
 		}
-		_, err = adminSetupRow(ctx).Update(ctx, db.Values{"complete": true})
+		_, err = adminSetupRow(ctx).Update(ctx, db.Values{setupCompleteColumn: true})
 		return generation, err
 	})
 }
@@ -215,7 +215,7 @@ func addAdminOwner(ctx context.Context, id int64) error {
 	if err != nil || exists {
 		return err
 	}
-	return owners.Insert(ctx, db.Values{"account_id": id, "member_key": principalKey(adminPrincipal(id))})
+	return owners.Insert(ctx, db.Values{"account_id": id, memberKeyColumn: principalKey(adminPrincipal(id))})
 }
 
 func adminPrincipal(id int64) panel.Principal {
@@ -254,7 +254,7 @@ func (store *Store) removeOwnerMembership(ctx context.Context, tx *sql.Tx, actor
 	if !actingOwner {
 		return rbac.ErrDenied
 	}
-	if err := store.deleteBy(ctx, tx, adminOwnerTable, "member_key", targetKey); err != nil {
+	if err := store.deleteBy(ctx, tx, adminOwnerTable, memberKeyColumn, targetKey); err != nil {
 		return err
 	}
 	remaining, err := store.ownerExists(ctx, tx, "")

@@ -413,7 +413,7 @@ Every Flint panel registers these Laravel Go CLI commands:
 - `flint:make:module NAME` — generates a self-contained `flint.Module` skeleton. Run `go run . flint:make:module --auth=host Catalog` for an application policy. The default RBAC permission requires Access.
 - `flint:make:field NAME` — generates a reusable Go declaration and a React or Vue field. Use `--client both` to generate both editors at once. Choose the binding with `--key` and `--component`, the output with `--client`, `--dir`, `--pkg` and `--ui-dir`. Existing files require `--force`.
 - `flint:make:widget NAME` — generates a `dashboard.Custom[T]` widget and its React or Vue component.
-- `flint:doctor [--json]` — checks client bundle contract/manifest parity, `BasePath`/`Vite` safety, module inventory, and migration status.
+- `flint:doctor [--json] [--strict]` — checks client bundle contract/manifest parity, `BasePath` and `Vite` safety, module inventory and migrations. Before serving traffic, [verify the installed schema](docs/installation.md#check-deployment-readiness) on each required writer.
 
 ### Customize a resource record preview
 

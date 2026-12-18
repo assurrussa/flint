@@ -96,9 +96,10 @@ type Module struct {
 	ServerRuntime func(ctx context.Context, serve func(context.Context) error) error
 	// ShareReadOnly opts an existing Share callback into read-only role requests.
 	// It must use the bound access decision and must not expose personal actions.
-	ShareReadOnly bool
-	providesCRUD  bool
-	extendRoutes  RouteExtension
+	ShareReadOnly  bool
+	requiredTables map[string][]string
+	providesCRUD   bool
+	extendRoutes   RouteExtension
 
 	projectAppearance *project.Service
 	feature           any
@@ -401,3 +402,12 @@ type SearchItem struct {
 
 // SearchProvider returns authorized command-palette results for a non-empty search term.
 type SearchProvider func(r *web.Request, query string) ([]SearchItem, error)
+
+// SetRequiredTables binds immutable table suffixes and key columns to a built-in
+// module. The panel applies its resolved prefix when inspecting the writer.
+func SetRequiredTables(module *Module, tables map[string][]string) {
+	module.requiredTables = tables
+}
+
+// RequiredTables returns the read-only schema declarations for this module.
+func RequiredTables(module Module) map[string][]string { return module.requiredTables }

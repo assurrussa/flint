@@ -78,6 +78,7 @@ func RemoteModule(cfg Config, remote RemoteConfig, transport laravel.Package, sp
 	}
 	mod.Package = pkg
 	mod.Migrations = append(mod.Migrations, mcpRemoteMigration())
+	declareStorage(&mod)
 	return mod
 }
 

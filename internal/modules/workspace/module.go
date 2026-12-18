@@ -29,7 +29,7 @@ func New(options Options) panelweb.Module {
 	for key, id := range options.Grids {
 		keysByPage[id] = append(keysByPage[id], store.GridPrefix+key)
 	}
-	return panelweb.Module{
+	module := panelweb.Module{
 		ID:         store.ModuleID,
 		Migrations: []db.Migration{{Name: "2026_12_12_140001_create_flint_workspace", Run: store.Migrate}},
 		Routes:     []panelweb.Route{{Path: path, Method: http.MethodPost, Handler: options.save}},
@@ -41,6 +41,10 @@ func New(options Options) panelweb.Module {
 			return options.share(r, state, keysByPage[state.Destination])
 		},
 	}
+	panelweb.SetRequiredTables(&module, map[string][]string{
+		"workspace": {"setting_id", "payload", "revision"},
+	})
+	return module
 }
 
 func (o Options) share(r *web.Request, state *panelweb.PanelState, pageKeys []string) error {

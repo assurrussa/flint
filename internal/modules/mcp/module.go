@@ -68,7 +68,26 @@ func Module(cfg Config, command laravel.Package, specs ...Resource) panelweb.Mod
 		ID: "flint.mcp", Requires: []string{panelweb.SettingsID},
 		Package: mcpPackage{Package: command, cfg: cfg, specs: owned}, Migrations: migrations,
 	}
+	declareStorage(&module)
 	return module
+}
+
+const grantJSONColumn = "grant_json"
+
+// Remote configurations can omit both local keys and proposal storage.
+func declareStorage(module *panelweb.Module) {
+	tables := make(map[string][]string)
+	for _, migration := range module.Migrations {
+		switch migration.Name {
+		case mcpMigration().Name:
+			tables[mcpTable] = []string{"id", mcpAccount, mcpDigestColumn, remoteSecurityVersion, grantJSONColumn, mcpRevoked}
+		case mcpProposalMigration().Name:
+			tables[proposalTable] = []string{"id", proposalOwner, proposalPayload, proposalResult, proposalSourceKind, proposalSourceID}
+		case mcpRemoteMigration().Name:
+			tables[mcpRemoteTable] = []string{"id", "client_id", mcpAccount, remoteSecurityVersion, grantJSONColumn, mcpRevoked}
+		}
+	}
+	panelweb.SetRequiredTables(module, tables)
 }
 
 type Service struct {

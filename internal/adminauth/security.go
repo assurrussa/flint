@@ -166,7 +166,7 @@ func securityMigrations() []db.Migration {
 			t.String("kind").Length(24)
 			t.String("revision").Length(64)
 			t.LongText(secretField)
-			t.BigInteger("last_used_step").Default(-1)
+			t.BigInteger(lastUsedStepField).Default(-1)
 		}),
 		securityTable("010003", AdminCodes, func(t *schema.Blueprint) {
 			t.String(digestField).Length(64).Primary()
@@ -190,7 +190,7 @@ func securityMigrations() []db.Migration {
 		}),
 		securityTable("010006", AdminAudit, func(t *schema.Blueprint) {
 			t.ID()
-			t.String("operation").Length(64)
+			t.String(operationField).Length(64)
 			t.BigInteger(accountIDField)
 			t.String("action").Length(48)
 			t.String("outcome").Length(48)
@@ -204,7 +204,7 @@ func securityMigrations() []db.Migration {
 
 func outboxColumns(t *schema.Blueprint) {
 	t.String("id").Length(64).Primary()
-	t.String("operation").Length(64)
+	t.String(operationField).Length(64)
 	t.String("event").Length(48)
 	t.LongText(payloadField).Nullable()
 	t.Boolean(secretField)
@@ -249,7 +249,7 @@ func operationID(ctx context.Context) string {
 
 func Audit(ctx context.Context, id int64, action, outcome string) error {
 	return securityTableQuery(ctx, AdminAudit).Insert(ctx, db.Values{
-		"operation": operationID(ctx), accountIDField: id, "action": action, "outcome": outcome, "created_at": time.Now().Unix(),
+		operationField: operationID(ctx), accountIDField: id, "action": action, "outcome": outcome, "created_at": time.Now().Unix(),
 	})
 }
 

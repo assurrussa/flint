@@ -344,7 +344,9 @@ func (f *connectedImport) assertDoctorMissing(t *testing.T, problem string) {
 func TestDoctorBusinessImportDrift(t *testing.T) {
 	f := newConnectedImport(t, sqlite.Driver, "", crypt.GenerateKey(crypt.AES256CBC))
 	writer := f.conn.Writer().Context(f.actor())
+	f.client.Command(strictDoctor).AssertSuccessful()
 	execConnectionFixture(t, writer, "UPDATE fixture_import_store SET store_id = ''")
+	assertStrictFailure(t, f.client, "database.schema", "import."+applyKey, "")
 	f.assertDoctorMissing(t, "store_id")
 	execConnectionFixture(t, writer, "DELETE FROM fixture_import_store")
 	f.assertDoctorMissing(t, "store_id")
