@@ -83,8 +83,10 @@ def verify_adapter(root, env, commit, module, revision):
             raise SystemExit(f'Cannot verify {module} against the release commit') from error
 
     git('merge-base', '--is-ancestor', commit, revision)
-    # Raw, NUL-separated paths preserve unusual filenames and expose mode changes.
-    diff = git('diff', '--no-renames', '--raw', '-z', commit, revision, '--', folder)
+    # Go adds the root license to nested modules. Parent attributes can also
+    # change the archive even when every source in the module is identical.
+    diff = git('diff', '--no-renames', '--raw', '-z', commit, revision, '--',
+               folder, 'LICENSE', '.gitattributes', 'integrations/.gitattributes')
     if not diff:
         return
     allowed = {f'{folder}/{name}'.encode() for name in ('go.mod', 'go.sum')}

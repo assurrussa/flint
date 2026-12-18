@@ -166,7 +166,7 @@ class ModuleTests(unittest.TestCase):
         return subprocess.check_output(['git', *args], cwd=self.root, env=self.env, text=True).strip()
 
     def snapshot(self, parent=None):
-        self.git('add', 'integrations')
+        self.git('add', 'integrations', 'LICENSE', '.gitattributes')
         args = ('-p', parent) if parent else ()
         return self.git('commit-tree', self.git('write-tree'), *args, '-m', 'fixture')
 
@@ -179,6 +179,11 @@ class ModuleTests(unittest.TestCase):
         folder = self.fixture(MEDIA, [CORE, UPLOADS])
         source = folder / 'adapter.go'
         source.write_text('package mediaresizer\n')
+        license_file = self.root / 'LICENSE'
+        license_file.write_text('Terms\n')
+        attributes = [path / '.gitattributes' for path in (self.root, folder.parent)]
+        for path in attributes:
+            path.write_text('*.go text\n')
         base = self.snapshot()
 
         def verify(ref):
@@ -193,6 +198,9 @@ class ModuleTests(unittest.TestCase):
         mod, sums = folder / 'go.mod', folder / 'go.sum'
         for path, old, new in (
             (source, 'package', '// changed\npackage'),
+            (license_file, 'Terms', 'Other terms'),
+            (attributes[0], 'text', 'export-ignore'),
+            (attributes[1], 'text', 'export-ignore'),
             (mod, 'go 1.27.5', 'go 1.27.6'),
             (mod, 'v0.2.0', 'v0.2.1'),
             (mod, '../..', '../other'),
