@@ -58,7 +58,7 @@ help:
 	  'Compare public Go and SDK contracts: FLINT_API_BASE=<commit> check-api (test-api-consumers for browsers)' \
 	  'Client compatibility: test-client-compatibility (React/Vue, previous/current dist, read-only/editable sellers)' \
 	  'Upgrade an installed consumer: FLINT_TEST_UPGRADE_FROM=<commit> test-upgrade' \
-	  'Release verification: release-check (local by default), test-upgrade-matrix, test-integrations' \
+	  'Release verification: release-check (local by default), test-upgrade-matrix, test-integrations, rehearse-rc' \
 	  'Opt-in local measurements: profile (server, imports, React and Vue)' \
 	  'Browser and consumer targets: test-browser, test-browser-accounts, test-browser-directory, test-browser-relations, test-browser-orders, test-browser-actions, test-browser-batch-edit-matrix, test-browser-imports, test-browser-operations, test-browser-mcp, test-browser-monitoring, test-browser-messages, test-notifications, test-datagrid, test-backoffice, test-consumer' \
 	  'Optional integration checks: test-starter-uploads, test-starter-video, test-integration-db, test-realtime, test-echo' \
@@ -259,7 +259,7 @@ test-api-grid:
 test-api-consumers:
 	node ui/tools/check-api.mjs --consumers
 
-.PHONY: test-upgrade test-upgrade-matrix test-integrations test-import-restart release-check
+.PHONY: test-upgrade test-upgrade-matrix test-integrations rehearse-rc test-import-restart release-check
 test-upgrade:
 	sh scripts/test-upgrade.sh
 
@@ -268,6 +268,9 @@ test-upgrade-matrix:
 
 test-integrations:
 	GO="$(GO)" python3 -B scripts/test-integrations.py
+
+rehearse-rc:
+	GO="$(GO)" python3 -B scripts/test-integrations.py --rehearse-rc
 
 test-import-restart:
 	$(GO) test -count=1 -v -run '^TestBackgroundImportWorkerRestart$$' .
@@ -370,6 +373,7 @@ check-fast: check-fast-go
 
 check-fast-go:
 	python3 -B scripts/test_release_check.py
+	python3 -B scripts/test_release_modules.py
 	GO="$(GO)" python3 -B scripts/test-fast.py
 
 check-fast-ui:

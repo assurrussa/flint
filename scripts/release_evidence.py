@@ -1,10 +1,13 @@
 """Validate release evidence. Never copy arbitrary tool output into a release report."""
 from collections import Counter
 from datetime import datetime
+import hashlib
 import json
 import math
 from pathlib import Path
 import re
+
+from release_candidate import PATCHES
 
 MODULE = 'github.com/assurrussa/flint'
 CLIENTS = ('react', 'vue')
@@ -121,23 +124,40 @@ def api(name, log, data, report):
     return dict(packages=len(packages), compatibility=data['status'])
 
 
-def integrations(data, report):
-    require(data['mode'] == report['mode'] and data['commit'] == report['commit'] and data['status'] == 'pass',
-            'Invalid integration run')
+def integration_set(data, report, rehearsal=False):
+    require(data['mode'] == report['mode'] and data['commit'] == report['commit'] and data['status'] == 'pass'
+            and data['rehearsal'] is rehearsal, 'Invalid integration run')
+    published = report['mode'] == 'published'
     checks = data['checks']
-    require(len(checks) == 4 and all(row['status'] == 'pass' for row in checks)
-            and sorted(row['criteria'] for row in checks) == [[f'B2.{n}'] for n in range(1, 5)]
-            and next(row['published'] for row in checks if row['criteria'] == ['B2.1']) is
-            (report['mode'] == 'published'), 'Missing integration case')
+    require(len(checks) == 4 and sorted(row['criteria'] for row in checks) == [[f'B2.{n}'] for n in range(1, 5)],
+            'Missing integration case')
+    rows = {row['criteria'][0]: row for row in checks}
+    install = rows['B2.1']
+    require(install['published'] is published and install['status'] == ('pass' if published else 'unverified')
+            and (published or install.get('reason')), 'Incorrect installation status')
+    require(all(rows[key]['status'] == 'pass' for key in ('B2.2', 'B2.3', 'B2.4'))
+            and rows['B2.3']['processor'] == rows['B2.4']['issuer'] == 'loopback', 'Missing functional checks')
     versions, consumers = data['versions'], data['consumers']
-    if report['mode'] == 'published':
-        require(versions[MODULE] == report['tag'], 'Wrong published core')
+    commits = data['adapterCommits']
+    if published:
+        require(versions[MODULE] == report['tag'] and commits == report['adapterCommits'],
+                'Incorrect published source')
         for key, value in report['requestedAdapters'].items():
             module = MODULE + '/integrations/' + key.split('_')[1].lower()
             require(versions[module] == value, 'Wrong published adapter')
+    elif rehearsal:
+        require(versions == report['rehearsalVersions'], 'Unexpected RC version set')
+    else:
+        require(set(commits.values()) == {report['commit']}, 'Local adapter does not match checkout')
     expected = {MODULE} | {MODULE + '/' + path for path in MODULES[2:]}
+    require(set(commits) == expected - {MODULE} and all(re.fullmatch(r'[0-9a-f]{40}', v) for v in commits.values()),
+            'Missing adapter commits')
     require(set(versions) == expected and consumers['joint'] == consumers['starter'] == versions
             and consumers['core'] == {MODULE: versions[MODULE]}, 'Unexpected selected versions')
+    sums = data['sums']
+    require(set(sums) == expected and all(set(pair) == {'Sum', 'GoModSum'} and
+            all(re.fullmatch(r'h1:[A-Za-z0-9+/]{43}=', v) for v in pair.values()) for pair in sums.values()),
+            'Missing module checksums')
     selected = {}
     for path in MODULES[2:]:
         name = path.split('/')[-1]
@@ -151,9 +171,29 @@ def integrations(data, report):
     for dependencies in [versions, *selected.values()]:
         for path, version in dependencies.items():
             require(re.fullmatch(VERSION, version) and
-                    (report['mode'] == 'local' or versions[path] == version), 'Incorrect dependency pin')
-    return dict(versions=versions, standalone=selected, joint=True, starter=True,
-                published=report['mode'] == 'published', processor='loopback', issuer='loopback')
+                    (not (published or rehearsal) or versions[path] == version), 'Incorrect dependency pin')
+    return dict(versions=versions, standalone=selected, joint=True, starter=True, adapterCommits=commits, sums=sums,
+                published=published, installationStatus=install['status'], processor=rows['B2.3']['processor'],
+                issuer=rows['B2.4']['issuer'])
+
+
+def integrations(data, report):
+    result = integration_set(data, report)
+    if report['mode'] == 'local':
+        require('candidate' in data, 'Missing local RC rehearsal')
+        result['candidate'] = integration_set(data['candidate'], report, rehearsal=True)
+    return result
+
+
+def verify_patches(work, hashes):
+    directory = work / 'candidate'
+    require(isinstance(hashes, dict) and set(hashes) == set(PATCHES)
+            and directory.is_dir() and not directory.is_symlink(), 'Missing rehearsal patches')
+    for name in PATCHES:
+        path = directory / name
+        require(path.is_file() and not path.is_symlink()
+                and hashlib.sha256(path.read_bytes()).hexdigest() == hashes[name], 'Invalid rehearsal patch')
+    return hashes
 
 
 def validate(name, log, work, report):
@@ -167,7 +207,11 @@ def validate(name, log, work, report):
     if name == 'test-upgrade-matrix':
         return upgrades(one(work, 'upgrade-matrix.json'), report)
     if name == 'test-integrations':
-        return integrations(one(work, 'integrations.json'), report)
+        data = one(work, 'integrations.json')
+        result = integrations(data, report)
+        if report['mode'] == 'local':
+            result['candidate']['patches'] = verify_patches(work, data['candidate'].get('patches'))
+        return result
     if name == 'test-import-restart':
         for mode in ('before_commit', 'after_commit'):
             require('--- PASS: TestBackgroundImportWorkerRestart/' + mode + ' (' in log, 'Missing restart')

@@ -44,10 +44,15 @@ class ReleaseTest(unittest.TestCase):
 
     def test_frozen_tree(self):
         identity = dict(commit='a', tree='tree', dirty=False)
+        self.report['rehearsalVersions'] = gate.next_candidate([])
         with patch.object(gate, 'identity', return_value=identity), \
              patch.object(gate, 'artifacts', return_value={'archive': 'abc'}) as hashes, \
+             patch.object(gate, 'git', return_value='') as tags, \
              patch.object(gate, 'comparison', return_value=('b', None)):
             gate.unchanged(self.report)
+            tags.return_value = 'integrations/mcp/v0.1.0-rc.1'
+            self.assertRaisesRegex(Invalid, 'Proposed RC versions changed', gate.unchanged, self.report)
+            tags.return_value = ''
             for changed in ({'dirty': True}, {'commit': 'other'}, {'tree': 'wrong'}):
                 with patch.dict(identity, changed):
                     self.assertRaises(Invalid, gate.unchanged, self.report)
@@ -72,28 +77,74 @@ class ReleaseTest(unittest.TestCase):
         with patch.object(gate, 'git', side_effect=['v1.0.0-rc.1', 'a', '', '']):
             self.assertEqual(gate.comparison_for(self.report), ('a', 'v1.0.0-rc.1'))
 
+    def test_release_channels(self):
+        stable = dict.fromkeys(gate.ADAPTERS, 'v0.1.0')
+        candidates = {key: f'v0.1.0-rc.{n}' for n, key in enumerate(gate.ADAPTERS, 2)}
+        with patch.object(gate, 'git', return_value='a' * 40):
+            for tag, versions, wrong in [('v1.0.0', stable, candidates), ('v1.0.0-rc.1', candidates, stable)]:
+                self.assertEqual(gate.adapter_commits(tag, versions), dict.fromkeys(gate.ADAPTERS.values(), 'a' * 40))
+                for key in gate.ADAPTERS:
+                    with patch.dict(versions, {key: wrong[key]}), self.assertRaisesRegex(Invalid, 'RC or all be stable'):
+                        gate.adapter_commits(tag, versions)
+        with patch.object(gate, 'git', side_effect=subprocess.CalledProcessError(1, 'git')):
+            with self.assertRaisesRegex(Invalid, 'Missing release tag'):
+                gate.adapter_commits('v1.0.0', stable)
+        with patch.object(gate, 'git', return_value='abc1234'):
+            self.assertRaises(Invalid, gate.adapter_commits, 'v1.0.0', stable)
+
+    def test_published_adapter_tags_are_frozen(self):
+        requested = dict.fromkeys(gate.ADAPTERS, 'v0.1.0-rc.1')
+        requested['FLINT_MCP_VERSION'] = 'v0.1.0-rc.2'
+        refs = {'refs/tags/integrations/gouploads/v0.1.0-rc.1^{commit}': '1' * 40,
+                'refs/tags/integrations/mcp/v0.1.0-rc.2^{commit}': '2' * 40,
+                'refs/tags/integrations/mediaresizer/v0.1.0-rc.1^{commit}': '3' * 40}
+        with patch.dict(os.environ, requested, clear=True, FLINT_RELEASE_MODE='published', FLINT_RELEASE='v1.0.0-rc.1'), \
+             patch.object(gate, 'identity', return_value=dict(commit='a', tree='tree', dirty=False)), \
+             patch.object(gate, 'artifacts', return_value={}), patch.object(gate, 'versions', return_value={}), \
+             patch.object(gate, 'comparison', return_value=('b', None)), \
+             patch.object(gate, 'git', side_effect=lambda *args: refs[args[-1]]):
+            report = {'checks': []}
+            gate.initialize(report)
+            self.assertEqual(report['adapterCommits'], {MODULE + '/integrations/gouploads': '1' * 40,
+                                                       MODULE + '/integrations/mcp': '2' * 40,
+                                                       MODULE + '/integrations/mediaresizer': '3' * 40})
+            gate.unchanged(report)
+            refs['refs/tags/integrations/mcp/v0.1.0-rc.2^{commit}'] = '4' * 40
+            with self.assertRaisesRegex(Invalid, 'Adapter tag changed'):
+                gate.unchanged(report)
+
     def test_reject_relabelled_local_report(self):
         label = 'v1.0.0-rc.1'
         self.report.update(mode='published', tag=label, passed=True)
         candidate = dict(base='a', baseTag=label)
         path = self.directory / 'report.json'
-        with patch.dict(os.environ, FLINT_RC_REPORT=str(path)), patch.object(gate, 'git', return_value='tree'), \
+        def resolve(*args):
+            return 'tree' if args[-1] == 'a^{tree}' else 'a' * 40
+
+        with patch.dict(os.environ, FLINT_RC_REPORT=str(path)), patch.object(gate, 'git', side_effect=resolve), \
              patch.object(gate, 'artifacts', return_value=self.report['artifacts']):
             gate.write(path, self.report)
             self.assertRaises(Invalid, gate.verify_rc, candidate)
             versions = {MODULE: label, **{path: 'v0.1.0-rc.1' for path in gate.ADAPTERS.values()}}
             self.report['requestedAdapters'] = dict.fromkeys(gate.ADAPTERS, 'v0.1.0-rc.1')
+            self.report['adapterCommits'] = dict.fromkeys(gate.ADAPTERS.values(), 'a' * 40)
             self.report['versions'] = {'modules': versions}
             for row in self.rows:
                 if row['name'] not in ('test-integrations', 'test-first-login'):
                     continue
                 proof = self.directory / row['evidence'][0]
                 result = (dict(version=label) if row['name'] == 'test-first-login'
-                          else dict(versions=versions, published=True))
+                          else dict(versions=versions, published=True, adapterCommits=self.report['adapterCommits']))
                 gate.write(proof, dict(name=row['name'], commit='a', result=result))
                 row['sha256'] = hashlib.sha256(proof.read_bytes()).hexdigest()
             gate.write(path, self.report)
             gate.verify_rc(candidate)
+            with patch.object(gate, 'git', side_effect=lambda *args: 'b' * 40 if '/mcp/' in args[-1] else resolve(*args)):
+                with self.assertRaisesRegex(Invalid, 'Adapter tag changed'):
+                    gate.verify_rc(candidate)
+            with patch.dict(self.report['adapterCommits'], {MODULE + '/integrations/mcp': 'c' * 40}):
+                with self.assertRaisesRegex(Invalid, 'commits differ'):
+                    gate.verify_files(self.report, self.directory)
             self.report['requestedAdapters']['FLINT_MCP_VERSION'] = 'v0.1.0-rc.2'
             gate.write(path, self.report)
             self.assertRaises(Invalid, gate.verify_rc, candidate)
