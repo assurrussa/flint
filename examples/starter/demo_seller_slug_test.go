@@ -30,6 +30,11 @@ func checkSellerSlugs(t *testing.T, setup *laraveltest.Client, browser starterBr
 	if created.Slug == nil || *created.Slug != "stone-glass" {
 		t.Fatal("missing server-generated slug")
 	}
+	browser.send(http.MethodPost, sellers, `{"values":{"name":"Clear Glass","slug":""}}`, headers).
+		wantStatus(t, http.StatusOK)
+	if blank := load("Clear Glass"); blank.Slug != nil {
+		t.Fatal("explicit empty slug on create must stay unset")
+	}
 	record := sellers + "/" + strconv.FormatInt(created.ID, 10)
 	browser.send(http.MethodPatch, record, `{"revision":"1","values":{"name":"Stone Studio"}}`, headers).
 		wantStatus(t, http.StatusOK)

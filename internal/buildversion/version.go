@@ -25,6 +25,16 @@ type Source struct {
 	Modified bool   `json:"modified,omitempty"`
 }
 
+// ModuleVersion includes pseudo-versions for diagnostics. A local replacement
+// has no published version, even when the host requires a tagged release.
+func ModuleVersion(info *debug.BuildInfo) string {
+	installed := installedFlint(info)
+	if installed == nil || !semver.IsValid(installed.Version) {
+		return ""
+	}
+	return installed.Version
+}
+
 // Flint returns the effective release tag of the Flint module.
 func Flint(info *debug.BuildInfo) string {
 	installed := installedFlint(info)

@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto'
-import { existsSync, readdirSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { isAbsolute, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { normalizePath } from 'vite'
+import { sdkPackage } from './sdk.mjs'
 
 const pages = {
   'Flint/AuditLog': { react: ['AuditLogPage.tsx', 'AuditLogPage'], vue: ['AuditLogPage.vue', 'default'] },
@@ -50,23 +51,27 @@ const slots = {
   'flint.settings.display': 'DisplaySetting',
 }
 
-function sourceBase() {
-  const source = new URL('../src/', import.meta.url)
-  return existsSync(fileURLToPath(source)) ? source : new URL('./', import.meta.url)
+const packageFile = new URL('./package.json', import.meta.url)
+const installed = existsSync(packageFile)
+const source = new URL(installed ? './' : '../src/', import.meta.url)
+
+function sdkMetadata(client) {
+  if (!installed) return sdkPackage(fileURLToPath(new URL('../', import.meta.url)), client).packageJSON.flint
+  const sdk = JSON.parse(readFileSync(packageFile, 'utf8'))
+  if (sdk.name !== '@assurrussa/flint-' + client) throw new Error('Unexpected Flint SDK for ' + client)
+  return sdk.flint
 }
 
 function builtinPages(client) {
-  const base = sourceBase()
   return Object.fromEntries(Object.entries(pages).map(([key, targets]) => {
     const [file, name] = targets[client]
-    const path = normalizePath(fileURLToPath(new URL(`${client}/${file}`, base)))
+    const path = normalizePath(fileURLToPath(new URL(`${client}/${file}`, source)))
     return [key, { path, name }]
   }))
 }
 
 function builtins(client, kind, names) {
-  const base = sourceBase()
-  const path = normalizePath(fileURLToPath(new URL(client + '/' + kind + '.ts', base)))
+  const path = normalizePath(fileURLToPath(new URL(client + '/' + kind + '.ts', source)))
   return Object.fromEntries(Object.entries(names).map(([key, name]) => [key, { path, name }]))
 }
 
@@ -237,13 +242,7 @@ function flintRegistry(client, options) {
         fileName: 'flint-manifest.json',
         source: JSON.stringify({
           client,
-          contract: 9,
-          htmlEditor: true,
-          treePicker: true,
-          galleryEditor: true,
-          lazyDetail: true,
-          relationForms: true,
-          independentSections: true,
+          ...sdkMetadata(client),
           components: keys(registries.fields),
           pages: keys(registries.pages),
           slots: keys(registries.slots),

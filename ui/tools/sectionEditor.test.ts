@@ -176,6 +176,35 @@ for (const late of [false, true]) {
   })
 }
 
+test('an independent section omits an untouched slug and sends an explicit clear', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  function shipping(revision: string, city: string, slug: string | null) {
+    const state = baseline(revision, city)
+    state.sections.shipping.values.slug = slug
+    return state
+  }
+  const props = form(shipping('1', 'Paris', 'original'))
+  const field = props.resource.fields.find(f => f.key === 'slug')!
+  field.slug = { sources: ['city'] }
+  field.nullable = true
+  props.reactive = { url: path + '/preview', dependencies: ['city'], initial: {} }
+  const { requests } = mock(t, Response.json({ slugSuggestions: { slug: { city: 'rome' } } }),
+    saved('shipping', shipping('2', 'Rome', 'original')), saved('shipping', shipping('3', 'Rome', null)))
+  const editor = createEditor(props, () => {})
+  editor.set('city', 'Rome')
+  t.mock.timers.tick(200)
+  await setImmediate()
+  assert.equal(editor.getState().draft?.slugSuggestions?.slug.city, 'rome')
+  await editor.saveSection('shipping')
+  assert.deepEqual(requests[1].body, { snapshot: 'Paris', values: { city: 'Rome' } })
+  assert.equal(editor.getState().values.slug, 'original')
+  editor.set('slug', '')
+  await editor.saveSection('shipping')
+  assert.deepEqual(requests[2].body, { snapshot: 'Rome', values: { slug: '' } })
+  assert.equal(editor.getState().values.slug, null)
+  assert.deepEqual(editor.getState().changed, {})
+})
+
 test('a partial save preserves adjacent errors, selected files and drafts, then releases the navigation guard', async t => {
   const { window, requests } = mock(t,
     Response.json({ errors: { account: 'Invalid' }, code: 'check_fields' }, { status: 422 }),
