@@ -31,7 +31,7 @@ export function NotificationBell({ center }: { center: NotificationCenter }) {
     </summary>
     <div className="flint-inbox-popover">
       <div className="flint-inbox-heading">
-        <strong>{t('Notifications')}{!!unread && <span title={hint}><span className="flint-sr-only">{t('Unread')} </span>{unread}</span>}</strong>
+        <strong>{t('Notifications')}{!!unread && <span title={hint}><span className="flint-sr-only">{' ' + t('Unread') + ' '}</span>{unread}</span>}</strong>
         <Link href={center.url} onClick={() => closeDisclosure(details.current)}>{t('All notifications')}</Link>
       </div>
       <NotificationList controller={controller} view="preview" />
