@@ -1,0 +1,49 @@
+html {
+  --accent: #ac2642;
+  --line: #e4e4e7;
+  --datagrid-surface: #fff;
+  --datagrid-hover: #fafafa;
+  --datagrid-ink: #242429;
+  --datagrid-muted: #52525b;
+  --datagrid-border: var(--line);
+  font: 15px/1.5 system-ui, sans-serif;
+  color: var(--datagrid-ink);
+  background: var(--datagrid-surface);
+}
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --accent: #f67e97;
+  --line: #414149;
+  --datagrid-surface: #202025;
+  --datagrid-hover: #28282f;
+  --datagrid-heading: #2e2e36;
+  --datagrid-ink: #f4f4f5;
+  --datagrid-muted: #c4c4ce;
+}
+body { margin: 0; }
+main { padding: 18px; display: grid; gap: 18px; }
+form { --flint-form-gap: 12px; }
+input[type="text"] {
+  background: var(--datagrid-surface);
+  color: inherit;
+  font: inherit;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+button[type="submit"] {
+  background: #ac2642;
+  border: none;
+  border-radius: 8px;
+  color: #fff;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 600;
+  justify-self: start;
+  min-height: 44px;
+  padding: 0 16px;
+}
+button:hover { background: #8e1c36; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+.flint-field-error { color: var(--accent); margin: 4px 0 0; }
+.datagrid-scroll { border-radius: 10px; border: 1px solid var(--line); }
+td { overflow-wrap: anywhere; white-space: normal; }

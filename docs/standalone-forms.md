@@ -1,4 +1,8 @@
-# Use a grid and a form with your own Laravel handlers
+# My posts with Laravel handlers
+
+Build a list where authors can create, edit, trash and restore their own
+posts. For the smallest individual examples, start with [a grid](grids.md)
+or [a form](forms.md). This walkthrough connects the complete workflow.
 
 Open **My posts** at `/admin/posts` in the [independent starter](../examples/starter/README.md#edit-your-own-posts).
 The starter connects a list and two forms to four Laravel Go handlers.
@@ -11,6 +15,20 @@ requests, handlers and use cases. Its [HTTP tests](../examples/starter/posts/han
 mount the same handlers on a plain Laravel router.
 
 ![My posts with edit and trash actions on Vue](starter-host-posts-vue.png)
+
+## Run the example
+
+From the Flint checkout, start with the [starter setup](../examples/starter/README.md#run-the-example).
+Use an independent account with the relevant [post permissions](authorization.md#let-administrators-assign-roles).
+On a fresh install the first owner can try every operation.
+
+| Source | Responsibility |
+| --- | --- |
+| [bootstrap/posts.go](../examples/starter/bootstrap/posts.go) | Module routes, authorized links, grid projection and form descriptions |
+| [posts/post.go](../examples/starter/posts/post.go) | Model, migration and scoped lookup |
+| [posts/requests.go](../examples/starter/posts/requests.go) | Input types and Laravel validation rules |
+| [posts/handlers.go](../examples/starter/posts/handlers.go) | Parse a request and return the HTTP response |
+| [posts/usecases.go](../examples/starter/posts/usecases.go) | Apply a specific change in the application transaction |
 
 ## Mount a module
 
@@ -49,6 +67,9 @@ its own migration there too. Run Laravel migrations before opening the list.
 
 All the helpers return ordinary routes. Use `flint.Route` literals alongside
 them when convenient. Register site routes and external APIs with Laravel.
+
+The app obtains the author from a verified principal. See how the
+[requests and DTOs](requests.md) keep that identity separate from client input.
 
 ## Show a form
 
@@ -151,6 +172,24 @@ actions := []flint.GridAction{
     {Key: "history", Label: "Edit history", Path: "/posts/42/history"},
 }
 ```
+
+## Verify the post lifecycle
+
+1. Open **My posts** and choose **New post**. Enter a title without a body.
+   Submit. The empty field receives focus and the title stays in the draft.
+2. Enter a body and create the post. The first saved revision is 1.
+3. Open the editor twice. Save a new title in the first tab. Saving the
+   second draft against revision 1 must return 409. Reload before retrying.
+4. Move the current record to **Trash**. Its ordinary edit URL should stop
+   returning a record. Restore the latest revision from the trash.
+5. Try to look up or restore the same ID as a second author. The scoped
+   lookup must disclose no record. Set `FLINT_DEMO_POSTS=false` in the starter,
+   restart and verify the routes disappear while `personal_posts` remains.
+
+Run `go test ./posts` from `examples/starter` to exercise the write handlers
+without Flint. The [browser tests](../examples/starter/web/tests/posts.spec.js)
+cover form errors, icons, draft handling, translations and trash in both
+embedded clients.
 
 ## Translate the host screens
 
