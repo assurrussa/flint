@@ -65,8 +65,10 @@ export function NotificationList({ controller, view }: { controller: InboxContro
         <div className="flint-inbox-content">
           <h2>{item.url ? <Link href={item.url}>{item.title}</Link> : item.title}</h2>
           <p>{item.message}</p>
-          <time dateTime={item.createdAt} title={monitorTime(item.createdAt, true, language)}
-            aria-label={monitorTime(item.createdAt, true, language)}>{compactTime(item.createdAt, language)}</time>
+          <time dateTime={item.createdAt} title={monitorTime(item.createdAt, true, language)}>
+            <span aria-hidden="true">{compactTime(item.createdAt, language)}</span>
+            <span className="flint-sr-only">{monitorTime(item.createdAt, true, language)}</span>
+          </time>
         </div>
         {!item.readAt && <button className="flint-inbox-action" type="button" disabled={busy} aria-description={item.title}
           onClick={() => void controller.mark(view, item)}><Icon name="check" />{t('Mark as read')}</button>}

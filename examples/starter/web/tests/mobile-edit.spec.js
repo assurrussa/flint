@@ -57,7 +57,7 @@ test('mobile edit keeps the filter and draft through a server validation error',
   await save.tap();
   await expect(page).toHaveURL(filtered);
   await page.setViewportSize(phone);
-  await expect(button('Remove filter Name')).toContainText(category);
+  await expect(button('Remove filter Name · ' + category)).toContainText(category);
   await page.reload();
   await expect(row).toContainText(description);
   expect((await page.request.delete(target, { headers, data: { revision: '2' } })).ok()).toBeTruthy();

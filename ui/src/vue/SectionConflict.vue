@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import TableScroll from './TableScroll.vue'
 import type { SectionComparison } from '../shared/sectionFields.ts'
 import { useLocale } from './locale.ts'
 
@@ -15,7 +16,7 @@ const { t } = useLocale()
 <template>
   <section role="alert" class="flint-conflict">
     <h2>{{ t('Section changed') }}</h2>
-    <div v-if="rows.length" class="flint-table-wrap">
+    <TableScroll v-if="rows.length">
       <table class="flint-table">
         <thead><tr>
           <th scope="col">{{ t('Field') }}</th><th scope="col">{{ t('Current value') }}</th><th scope="col">{{ t('Your change') }}</th>
@@ -26,7 +27,7 @@ const { t } = useLocale()
           </tr>
         </tbody>
       </table>
-    </div>
+    </TableScroll>
     <div class="flint-actions">
       <button type="button" class="flint-button flint-button-secondary" :disabled="busy"
               @click="emit('resolve', false)">{{ useCurrentLabel ?? t('Use current values') }}</button>

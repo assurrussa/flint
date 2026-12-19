@@ -75,8 +75,8 @@ watch(selected, index => {
 <template>
   <button ref="trigger" type="button" class="flint-icon-button flint-search-trigger"
           aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K"
-          :aria-label="t('Search administration')" :title="t('Search administration')" @click="open()">
-    <Icon name="search" /><span>{{ t('Search administration') }}</span><kbd>⌘/Ctrl K</kbd>
+          :title="t('Search administration')" @click="open()">
+    <Icon name="search" /><span>{{ t('Search administration') }} </span><kbd>⌘/Ctrl K</kbd>
   </button>
   <dialog ref="dialog" class="flint-search" :aria-label="t('Search administration')"
           @click="backdropClick($event) && dialog?.close()">

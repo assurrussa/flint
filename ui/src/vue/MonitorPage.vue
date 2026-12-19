@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import TableScroll from './TableScroll.vue'
 import { Link } from '@inertiajs/vue3'
 import { computed } from 'vue'
 import type { ShellProps } from '../shared/contracts.ts'
@@ -29,7 +30,7 @@ const tables = computed(() => [
     </ul>
     <section v-for="{table, id} in tables" :key="id" class="flint-panel flint-section flint-monitor" :aria-labelledby="id">
       <h2 :id="id">{{ t(table.description) }}</h2>
-      <div v-if="table.rows.length" class="flint-table-wrap">
+      <TableScroll v-if="table.rows.length">
         <table class="flint-table">
           <thead><tr><th v-for="column in table.columns" :key="column" scope="col" :data-actions="column === 'Actions' || undefined">{{ t(column) }}</th></tr></thead>
           <tbody>
@@ -38,7 +39,7 @@ const tables = computed(() => [
             </tr>
           </tbody>
         </table>
-      </div>
+      </TableScroll>
       <p v-else>{{ table.empty && t(table.empty) }}</p>
     </section>
   </Shell>

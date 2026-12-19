@@ -1,4 +1,4 @@
-import type { NavigationGroup, NavigationLink, ShellProps } from './contracts.ts'
+import type { NavigationGroup, NavigationLink, Profile, ShellProps } from './contracts.ts'
 import { hostLabel, localized, localizedTitle, type Language } from './locale.ts'
 import { panelURL } from './panelPath.ts'
 import { iconName, type IconName } from './icons.ts'
@@ -127,6 +127,12 @@ export function manageDialog(dialog: HTMLDialogElement, trigger: HTMLElement) {
 
 export function initials(name: string, email: string) {
   return (name.trim() || email).split(/\s+/).slice(0, 2).map(word => [...word][0]).join('').toUpperCase()
+}
+
+// Keep the control identifiable by both its short avatar and its full account name.
+export function accountLabel(profile: Profile, label: string) {
+  const avatar = profile.avatarUrl ? '' : initials(profile.name, profile.email)
+  return [label, avatar, profile.name || profile.email, profile.role].filter(Boolean).join(' ')
 }
 
 export function navigationIcon(url: string, preferred?: string, declared?: string): IconName {

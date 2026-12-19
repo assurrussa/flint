@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import TableScroll from './TableScroll.vue'
 import slots from 'virtual:flint-slots'
 import { InfiniteScroll, router } from '@inertiajs/vue3'
 import { type Component, computed, onMounted, onScopeDispose, toRaw, ref, shallowRef, watch } from 'vue'
@@ -380,7 +381,7 @@ function actionLabel(kind: RowAction) {
       <p v-if="state.message" class="flint-list-message" :data-error="state.error || undefined">{{ t(state.message) }}</p>
       <section v-if="state.conflict && changes.length" class="flint-conflict flint-list-conflict" aria-labelledby="flint-list-conflict-title">
         <h2 id="flint-list-conflict-title">{{ t('Record changed') }}</h2>
-        <div class="flint-table-wrap">
+        <TableScroll>
           <table class="flint-table">
             <thead>
               <tr>
@@ -397,7 +398,7 @@ function actionLabel(kind: RowAction) {
               </tr>
             </tbody>
           </table>
-        </div>
+        </TableScroll>
       </section>
       <BatchEditor
         v-if="batchSelection"

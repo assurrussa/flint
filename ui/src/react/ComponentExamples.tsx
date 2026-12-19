@@ -48,7 +48,7 @@ export function ComponentExamples({ name, select, openShell }: Props) {
       </section>
       <section className="flint-example-source" aria-label={t('Example code')}>
         <Tabs items={clients} defaultKey="React" label={t('Example language')} onChange={() => setNotice('')}>
-          {item => <pre key={name} ref={code} tabIndex={0} aria-label={t('Example code')}>
+          {item => <pre key={name} ref={code} tabIndex={0}>
             <code>{sourceFor(name, item.key)}</code>
           </pre>}
         </Tabs>

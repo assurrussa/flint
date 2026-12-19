@@ -193,7 +193,7 @@ function onSubmit(event: Event, build: (form: FormData) => ReturnType<typeof ass
                 <small v-else>{{ t('No permissions.') }}</small>
               </div>
               <a :href="assignmentURL(path, role.id)" class="flint-role-assignments"
-                :aria-label="t('Assignments for {role}: {count}', { role: role.name, count: filtered.counts.get(role.id) ?? 0 })"
+                :aria-label="t('Assignments {count} for {role}', { role: role.name, count: filtered.counts.get(role.id) ?? 0 })"
                 @click="follow($event, role.id)">
                 {{ t('Assignments') }} <Badge>{{ filtered.counts.get(role.id) ?? 0 }}</Badge>
               </a>

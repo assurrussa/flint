@@ -45,6 +45,7 @@ The embedded React and Vue clients can render the same pages from Go.
 - [Dashboards and search](dashboard.md) — Add dashboard widgets, a global search provider for authorized records and flash messages.
 - [Record navigation and widgets](navigation-dashboard.md) — Open recent records, use keyboard shortcuts and customize the dashboard.
 - [Header shortcuts](header-links.md) — Link to a saved selection from the top bar.
+- [Keyboard navigation and accessibility](accessibility.md) — Try a task with the keyboard and check both embedded clients.
 - [Personal workspace](workspace.md) — Choose a language, personal theme, project appearance and table layout.
 - [Notification center](notification-center.md) — Deliver persistent messages to each employee's inbox.
 - [Notification preferences](notification-preferences.md) — Let an administrator choose which events also arrive by email.

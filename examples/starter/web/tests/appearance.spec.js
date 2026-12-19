@@ -459,7 +459,7 @@ test('opens settings from the profile and applies a localized palette draft', as
   await page.setViewportSize({ width: 1440, height: 1000 });
   await signIn(page);
   await page.goto(dashboardURL);
-  await page.locator('summary[aria-label="Profile"]').click();
+  await page.locator('summary[aria-label^="Profile "]').click();
   await page.locator('.flint-account').getByRole('link', { name: 'Settings', exact: true }).click();
   await expect(page).toHaveURL(new RegExp(interfaceURL + '$'));
   const settings = page.getByRole('navigation', { name: 'Settings' });
@@ -489,7 +489,7 @@ test('opens settings from the profile and applies a localized palette draft', as
     await preview(page, 'light').evaluate(element => getComputedStyle(element).backgroundColor));
   await expect(html(page)).toHaveAttribute('data-palette', 'flint');
 
-  await page.locator('summary[aria-label="Profile"]').click();
+  await page.locator('summary[aria-label^="Profile "]').click();
   await page.locator('.flint-account').getByRole('link', { name: 'Settings', exact: true }).click();
   await expect(page).toHaveURL(new RegExp(interfaceURL + '$'));
   await field(page, 'Interface language').selectOption('ru');

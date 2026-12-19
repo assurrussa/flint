@@ -180,7 +180,7 @@ function AccessLists({ active, data, disabled, editor, filter, follow }: ListsPr
                 </details> : <small>{t('No permissions.')}</small>}
               </div>
               <a href={assignmentURL(path, role.id)} className="flint-role-assignments"
-                aria-label={t('Assignments for {role}: {count}', { role: role.name, count: counts.get(role.id) ?? 0 })}
+                aria-label={t('Assignments {count} for {role}', { role: role.name, count: counts.get(role.id) ?? 0 })}
                 onClick={event => follow(event.nativeEvent, role.id)}>
                 {t('Assignments')} <Badge>{counts.get(role.id) ?? 0}</Badge>
               </a>

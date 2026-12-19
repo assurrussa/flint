@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import TableScroll from './TableScroll.vue'
 import { computed } from 'vue'
 
 import type { Field } from '../shared/contracts.ts'
@@ -27,7 +28,7 @@ const compared = computed(() => {
   <section v-if="conflict" class="flint-conflict" role="alert">
     <h2>{{ t('Record changed') }}</h2>
     <p>{{ t(deleting ? 'Review the current record before deleting it.' : 'Compare your changes with the current record.') }}</p>
-    <div v-if="compared.length" class="flint-table-wrap">
+    <TableScroll v-if="compared.length">
       <table class="flint-table">
         <thead>
           <tr>
@@ -44,7 +45,7 @@ const compared = computed(() => {
           </tr>
         </tbody>
       </table>
-    </div>
+    </TableScroll>
     <template v-if="conflict.reopen">
       <div v-for="group in state.draft?.groups" :key="group.key">
         <template v-if="conflict.record.repeaters">
