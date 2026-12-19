@@ -129,3 +129,125 @@ test('personal posts use native Laravel requests and the shared shell without re
   await second.goto(page.url());
   await expect(second.getByRole('textbox', { name: 'Body', exact: true })).toHaveValue('Newer version');
 });
+
+test('a custom action uses the shared row menu and returns focus after cancellation', async ({ page }, info) => {
+  await signInDirectory(page);
+  // Exercise a different host's presentation without adding demo mutations.
+  const custom = 'Review the complete editorial history before publication';
+  await page.route(list, async route => {
+    const response = await route.fetch();
+    const data = await response.json();
+    data.props.grid.rows = [{
+      id: 'sample', values: { title: 'Editorial draft' }, actions: [
+        { key: 'compose', label: 'Compose', url: list + '/create', icon: 'pencil' },
+        { key: 'history', label: custom, url: list },
+        { key: 'delete', label: 'Remove', method: 'DELETE', url: list + '/sample', overflow: true, confirm: 'Remove the draft?' },
+      ],
+    }];
+    await route.fulfill({ response, json: data });
+  });
+  await link(page, 'My posts').click();
+  await expectIcon(link(page, 'Compose'), 'Compose');
+  for (const width of [1280, 320]) {
+    await page.setViewportSize({ width, height: 760 });
+    const record = page.getByRole(width === 320 ? 'listitem' : 'row').filter({ hasText: 'Editorial draft' });
+    await expect(record).toBeVisible();
+    const more = button(record, 'Row actions');
+    await more.focus();
+    await page.keyboard.press('Enter');
+    const menu = page.getByRole('group', { name: 'Row actions' });
+    await expect(link(menu, custom)).toBeInViewport({ ratio: 1 });
+    await capture(page, info, 'row-menu-' + width);
+    const bounds = await link(menu, custom).evaluate(element => [element.scrollWidth, element.clientWidth]);
+    expect(bounds[0]).toBeLessThanOrEqual(bounds[1] + 1);
+    await button(menu, 'Remove').click();
+    await expect(menu).toBeHidden();
+    await button(page.getByRole('dialog', { name: 'Remove the draft?' }), 'Cancel').click();
+    await expect(more).toBeFocused();
+  }
+});
+
+test('an independent form preserves host values and presents field and metadata errors once', async ({ page }) => {
+  await signInDirectory(page);
+  await link(page, 'My posts').click();
+  await page.route(list + '/create', async route => {
+    const response = await route.fetch();
+    const data = await response.json();
+    data.props.form = {
+      ...data.props.form,
+      fields: [
+        { key: 'category', kind: 'select', label: 'Category', choices: [{ value: 'local', label: 'Local' }] },
+        { key: 'published', kind: 'checkbox', label: 'Published' },
+      ],
+      values: { category: 'Retired', published: false, revision: '9007199254740993' },
+    };
+    await route.fulfill({ response, json: data });
+  });
+  const writes = [];
+  await page.route(list, async route => {
+    if (route.request().method() !== 'POST') return route.continue();
+    writes.push(route.request().postDataJSON());
+    await route.fulfill({ status: 422, json: {
+      message: 'Choose a new category.',
+      errors: { category: ['Choose a new category.'], revision: ['Please review the version.'] },
+    } });
+  });
+  await link(page, 'New post').click();
+  const category = page.getByRole('combobox', { name: 'Category' });
+  await expect(category).toHaveValue('Retired');
+  await expect(category.getByRole('option', { name: 'Retired' })).toBeDisabled();
+  const published = page.getByRole('checkbox', { name: 'Published' });
+  await published.check();
+  await button(page, 'Create post').click();
+  await expect(category).toBeFocused();
+  await expect(category).toHaveAccessibleDescription('Choose a new category.');
+  await expect(page.getByRole('main').getByRole('alert')).toHaveText('Please review the version.');
+  await expect(published).toBeChecked();
+  expect(writes).toEqual([{ category: 'Retired', published: true, revision: '9007199254740993' }]);
+  await category.selectOption('local');
+  await expect(category).toHaveValue('local');
+  await expect(category.getByRole('option', { name: 'Retired' })).toHaveCount(0);
+  await expect(category).not.toHaveAttribute('aria-invalid', 'true');
+});
+
+test('switching language translates host labels and keeps the validation draft', async ({ page }, info) => {
+  await signInDirectory(page);
+  const nav = page.getByRole('navigation', { name: 'Administration' });
+  await link(nav, 'My posts').click();
+  await link(page, 'New post').click();
+  const draft = 'Title';
+  await page.getByRole('textbox', { name: 'Title', exact: true }).fill(draft);
+  await button(page, 'Create post').click();
+  await expect(page.getByRole('textbox', { name: 'Body' })).toHaveAttribute('aria-invalid', 'true');
+  await page.locator('.flint-locale summary').click();
+  await button(page, 'Русский').click();
+  const row = page.getByRole('row').filter({ hasText: 'A new draft in Russian' });
+  try {
+    const title = page.getByRole('textbox', { name: 'Заголовок', exact: true });
+    await expect(title).toHaveValue(draft);
+    await expect(page.getByRole('heading', { name: 'Новая публикация' })).toBeVisible();
+    await expect(link(page.getByRole('navigation', { name: 'Администрирование' }), 'Мои публикации')).toBeVisible();
+    const body = page.getByRole('textbox', { name: 'Текст', exact: true });
+    await expect(link(page.getByRole('navigation', { name: 'Хлебные крошки' }), 'Мои публикации')).toBeVisible();
+    await expect(body).toHaveAccessibleDescription('Введите текст.');
+    await capture(page, info, 'validation-ru');
+    await title.fill('A new draft in Russian');
+    await body.fill('Test content');
+    await button(page, 'Создать публикацию').click();
+    await expectIcon(link(row, 'Изменить'), 'Изменить');
+    await expectIcon(button(row, 'В корзину'), 'В корзину');
+    await expect(page.getByRole('columnheader', { name: 'Заголовок' })).toBeVisible();
+    await page.keyboard.press('Control+k');
+    const search = page.getByRole('dialog');
+    await search.getByRole('combobox').fill('публик');
+    await expect(search.getByRole('option', { selected: true })).toHaveAttribute('href', list);
+  } finally {
+    if (await page.getByRole('dialog').isVisible()) await page.keyboard.press('Escape');
+    await page.locator('.flint-locale summary').click();
+    await button(page, 'English').click();
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+    await expect(page.locator('.flint-locale')).toHaveAttribute('aria-busy', 'false');
+  }
+  await expect(link(nav, 'My posts')).toBeVisible();
+  await expectIcon(link(row, 'Edit'), 'Edit');
+});

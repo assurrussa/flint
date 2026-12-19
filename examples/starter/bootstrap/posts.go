@@ -20,13 +20,16 @@ import (
 )
 
 const (
-	postsPath   = "/posts"
-	postTitle   = "title"
-	viewPosts   = "posts.view"
-	createPost  = "posts.create"
-	updatePost  = "posts.update"
-	deletePost  = "posts.delete"
-	restorePost = "posts.restore"
+	postsPath      = "/posts"
+	postTitleKey   = "title"
+	postsTitle     = "My posts"
+	newPostTitle   = "New post"
+	postTrashTitle = "Trash"
+	viewPosts      = "posts.view"
+	createPost     = "posts.create"
+	updatePost     = "posts.update"
+	deletePost     = "posts.delete"
+	restorePost    = "posts.restore"
 )
 
 // Posts connects ordinary application handlers to the embedded clients.
@@ -37,8 +40,8 @@ func Posts() flint.Module {
 		ID:         "starter.posts",
 		Migrations: []db.Migration{posts.Migration()},
 		Routes: flint.Prefix(postsPath,
-			flint.Get("/", postIndex).Can(viewPosts).Renders(flint.GridPage).Menu("posts", "My posts").Icon(documentIcon),
-			flint.Get("/create", newPost).Can(createPost).Renders(flint.FormPage).Child("posts", "posts.new", "New post"),
+			flint.Get("/", postIndex).Can(viewPosts).Renders(flint.GridPage).Menu("posts", postsTitle).Icon(documentIcon),
+			flint.Get("/create", newPost).Can(createPost).Renders(flint.FormPage).Child("posts", "posts.new", newPostTitle),
 			flint.Get("/{id}/edit", editPost).Can(updatePost).Renders(flint.FormPage).Child("posts", "posts.edit", "Edit post"),
 			flint.Post("/", h.Create).Can(createPost),
 			flint.Patch("/{id}", h.Update).Can(updatePost),
@@ -58,12 +61,12 @@ func postAuthor(r *web.Request) string {
 }
 
 func postFields() []form.Field {
-	return []form.Field{form.Text(postTitle, "Title"), form.Textarea("body", "Body")}
+	return []form.Field{form.Text(postTitleKey, "Title"), form.Textarea("body", "Body")}
 }
 
 func newPost(r *web.Request) *web.Response {
 	return flint.RenderForm(r, http.MethodPost, postsPath, form.Form{
-		Title: "New post", Fields: postFields(), Submit: "Create post", Success: "Post created.",
+		Fields: postFields(), Submit: "Create post", Success: "Post created.",
 	})
 }
 
@@ -77,9 +80,9 @@ func editPost(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 	return flint.RenderForm(r, http.MethodPatch, postsPath+"/"+strconv.FormatInt(id, 10), form.Form{
-		Title: "Edit post", Fields: postFields(), Submit: "Save changes", Success: "Post saved.",
+		Fields: postFields(), Submit: "Save changes", Success: "Post saved.",
 		Values: map[string]any{
-			postTitle: post.Title, "body": post.Body, starterRevisionColumn: strconv.FormatInt(post.Revision, 10),
+			postTitleKey: post.Title, "body": post.Body, starterRevisionColumn: strconv.FormatInt(post.Revision, 10),
 		},
 	})
 }
@@ -103,18 +106,18 @@ func postIndex(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 	grid := flint.Grid{
-		Title: "My posts", EmptyLabel: "No posts yet.",
-		Columns:  []flint.GridColumn{{Key: postTitle, Label: "Title"}},
-		Previous: result.Navigation.PreviousURL, Next: result.Navigation.NextURL,
+		EmptyLabel: "No posts yet.",
+		Columns:    []flint.GridColumn{{Key: postTitleKey, Label: "Title"}},
+		Previous:   result.Navigation.PreviousURL, Next: result.Navigation.NextURL,
 	}
 	if trash {
-		grid.Title, grid.EmptyLabel = "Trash", "Trash is empty."
-		grid.Links = []flint.GridAction{{Key: "active", Label: "My posts", Path: postsPath}}
+		grid.Title, grid.EmptyLabel = postTrashTitle, "Trash is empty."
+		grid.Links = []flint.GridAction{{Key: "active", Label: postsTitle, Icon: "back", Path: postsPath}}
 	} else {
 		if flint.Can(r, createPost) {
-			grid.Links = append(grid.Links, flint.GridAction{Key: "new", Label: "New post", Path: postsPath + "/create"})
+			grid.Links = append(grid.Links, flint.GridAction{Key: "new", Label: newPostTitle, Path: postsPath + "/create"})
 		}
-		grid.Links = append(grid.Links, flint.GridAction{Key: "trash", Label: "Trash", Path: postsPath + "?trash=1"})
+		grid.Links = append(grid.Links, flint.GridAction{Key: "trash", Label: postTrashTitle, Path: postsPath + "?trash=1"})
 	}
 	for _, post := range result.Rows {
 		grid.Rows = append(grid.Rows, postRow(r, post))
@@ -126,7 +129,7 @@ func postRow(r *web.Request, post posts.Post) flint.GridRow {
 	id := strconv.FormatInt(post.ID, 10)
 	path := postsPath + "/" + id
 	version := map[string]string{starterRevisionColumn: strconv.FormatInt(post.Revision, 10)}
-	row := flint.GridRow{ID: id, Values: map[string]any{postTitle: post.Title}}
+	row := flint.GridRow{ID: id, Values: map[string]any{postTitleKey: post.Title}}
 	if post.DeletedAt != nil {
 		if flint.Can(r, restorePost) {
 			row.Actions = []flint.GridAction{{

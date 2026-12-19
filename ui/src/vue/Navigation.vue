@@ -3,7 +3,7 @@ import { Link } from '@inertiajs/vue3'
 import { computed, nextTick, onMounted, onUnmounted, ref, useId, useTemplateRef } from 'vue'
 import { favorites, toggleFavorite, watchFavorites } from '../shared/recordNavigation.ts'
 import type { SlotProps } from '../shared/contracts.ts'
-import { localized } from '../shared/locale.ts'
+import { localizedTitle } from '../shared/locale.ts'
 import { groupedNavigation, preventRepeatedEnter } from '../shared/navigation.ts'
 import '../shared/navigation.css'
 import Icon from './Icon.vue'
@@ -36,11 +36,11 @@ function toggleGroup(id: string) {
     <div v-for="(item, index) in groups" :key="'group' in item ? item.group.id : item.link.id ?? item.link.url"
          :class="'group' in item ? 'flint-nav-group' : 'flint-nav-single'"
          :role="'group' in item ? 'group' : undefined"
-         :aria-label="'group' in item ? localized(locale.language, item.group.title, item.group.titles) : undefined">
+         :aria-label="'group' in item ? localizedTitle(locale.language, item.group) : undefined">
       <button v-if="'group' in item && !sidebarCollapsed" class="flint-nav-group-label" type="button"
               :aria-expanded="!folded.includes(item.group.id)" :aria-controls="groupPrefix + '-' + index"
               @click="toggleGroup(item.group.id)">
-        <span>{{ localized(locale.language, item.group.title, item.group.titles) }}</span><Icon name="down" />
+        <span>{{ localizedTitle(locale.language, item.group) }}</span><Icon name="down" />
       </button>
       <div class="flint-nav-items" :id="'group' in item ? groupPrefix + '-' + index : undefined"
            :inert="'group' in item && !sidebarCollapsed && folded.includes(item.group.id)">

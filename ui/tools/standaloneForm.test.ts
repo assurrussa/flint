@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 
 import { formControls } from '../src/form/contract.ts'
 import { pageBack } from '../src/shared/page.ts'
-import { createStandaloneForm, leaveSavedForm, type StandaloneForm } from '../src/shared/standaloneForm.ts'
+import { createStandaloneForm, formProps, leaveSavedForm, type StandaloneForm } from '../src/shared/standaloneForm.ts'
 import { sdkPackage } from './sdk.mjs'
 
 const ui = fileURLToPath(new URL('..', import.meta.url))
@@ -57,6 +57,26 @@ test('form controls receive unique label and error references and respect explic
   assert.notEqual(fields[0]!.id, other[0]!.id)
 })
 
+test('a retired option stays visible without adding it to the available choices', () => {
+  const select = (category: string) => formControls({ ...post, values: { category } }, 'panel')[2]!
+  assert.equal(select('local').unavailable, false)
+  assert.equal(select('').unavailable, false)
+  const retired = select('old')
+  assert.equal(retired.unavailable, true)
+  assert.equal(retired.value, 'old')
+  assert.deepEqual(retired.options, [{ value: 'local', label: 'Local' }])
+})
+
+test('localizing the form leaves values, keys and choice data intact', () => {
+  const values = { title: 'Title', category: 'local' }
+  const props = formProps(post, { values, errors: { title: 'Required.' } }, text => 'Localized ' + text)
+  assert.equal(props.fields[0].label, 'Localized Title')
+  assert.equal(props.fields[0].key, 'title')
+  assert.equal(props.errors?.title, 'Localized Required.')
+  assert.equal(props.values, values)
+  assert.equal(props.fields[2].choices, post.fields[2].choices)
+})
+
 test('POST and PATCH preserve the flat host request, validation draft and empty 204 confirmation', async () => {
   for (const method of ['POST', 'PATCH'] as const) {
     const submissions: unknown[] = []
@@ -94,6 +114,16 @@ test('the validation summary only repeats errors that have no visible field', as
     await editor.submit()
     assert.equal(editor.getState().message, key === 'title' ? '' : 'Required.')
   }
+})
+
+test('hidden Laravel errors remain visible alongside the first invalid control', async () => {
+  const editor = createStandaloneForm(post, async () => ({
+    response: new Response(null, { status: 422 }),
+    data: { message: 'Required.', errors: { title: ['Required.', 'Enter text.'], revision: ['Refresh the revision.'] } },
+  }))
+  await editor.submit()
+  assert.deepEqual(editor.getState().errors, { title: 'Required. Enter text.' })
+  assert.equal(editor.getState().message, 'Refresh the revision.')
 })
 
 test('conflicts and ambiguous writes retain the draft and prevent replay', async () => {

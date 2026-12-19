@@ -8,7 +8,7 @@ import { useRelations } from './relations.ts'
 import { relationLabel } from '../shared/relations.ts'
 import RelationPanel from './RelationPanel.vue'
 import { createEditor, editorHasChanges, editorMessage, editorUploadsReady, focusInvalidEditorField, formBreadcrumbs } from '../shared/editor.ts'
-import { localized } from '../shared/locale.ts'
+import { localized, localizedTitle } from '../shared/locale.ts'
 import { panelURL } from '../shared/panelPath.ts'
 import { computedField, controlProps, editableRows } from '../shared/repeater.ts'
 import Repeater from './Repeater.vue'
@@ -112,13 +112,13 @@ function apply(event: MouseEvent) {
            :data-wide="!!resource.presentation?.previewField || !!state.draft?.groups.length || hasAside || undefined">
         <header class="flint-heading">
           <a v-if="page && !hasFormReturnLink(props)" class="flint-button flint-button-secondary flint-editor-back"
-             :href="backUrl ?? resource.url" @click="editor.leave" :title="localized(locale.language, resource.title, resource.titles)"
-             :aria-label="localized(locale.language, resource.title, resource.titles)"><Icon name="back" /></a>
+             :href="backUrl ?? resource.url" @click="editor.leave" :title="localizedTitle(locale.language, resource)"
+             :aria-label="localizedTitle(locale.language, resource)"><Icon name="back" /></a>
           <h1 :id="prefix + 'flint-editor-title'">{{ heading || title }}<small v-if="heading"> #{{ record?.id }}</small></h1>
           <div v-if="formLinks?.length || (saveInHeading && submitUrl)" class="flint-actions">
             <a v-for="link in formLinks" :key="link.url" class="flint-button flint-button-secondary" :href="link.url"
                :target="link.newTab ? '_blank' : undefined" :rel="link.newTab ? 'noopener' : undefined"
-               @click="link.newTab || editor.leave($event, link.url)">{{ localized(locale.language, link.title, link.titles) }}</a>
+               @click="link.newTab || editor.leave($event, link.url)">{{ localizedTitle(locale.language, link) }}</a>
             <button v-if="saveInHeading && submitUrl" class="flint-button" type="submit" form="flint-page-editor"
                     data-flint-save="" :disabled="saveDisabled"><Icon name="check" />{{ t('Save') }}</button>
           </div>

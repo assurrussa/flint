@@ -588,12 +588,9 @@ export function createListActions(router: ListRouter) {
   }
 }
 
-// Selection is presentation state, scoped to the latest page of server-authorized rows.
-export function rowActionTrigger(control: HTMLElement): HTMLElement {
-  const popup = control.closest('.flint-list-popover')
-  return popup?.parentElement?.querySelector<HTMLElement>('[popovertarget]') ?? control
-}
+export { rowActionTrigger } from './disclosure.ts'
 
+// Selection is presentation state, scoped to the latest page of server-authorized rows.
 export function selectableRows(props: Pick<ListProps, 'bulkTrashUrl' | 'bulkRestoreUrl' | 'bulkUpdates' | 'recordActions' | 'batchEdit' | 'rows'>) {
   return (props.rows ?? []).filter(row => row.revision && (
     props.bulkTrashUrl && row.deleteUrl || props.bulkRestoreUrl && row.restoreUrl || props.bulkUpdates?.length && row.editUrl ||

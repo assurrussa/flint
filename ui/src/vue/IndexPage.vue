@@ -16,7 +16,7 @@ import ImportDialog from './ImportDialog.vue'
 import RecordValue from './RecordValue.vue'
 import { appliedSearchFilters, createListActions, display, formQuerySuffix, listFilterURL, listSearchFilters, pageURL, preventRepeatedEnter, recordChanges, listResult, rowActionGroups, rowActionTrigger, selectableRows, toggleChecked, watchListNavigation, withoutListFilter } from '../shared/list.ts'
 import { isDialogBackdrop, viewedRecord, loadDetail, resolvedDetail, type DetailResult, recordDetailProps, recordDetailSlot, recordFieldHref, recordMediaSource, recordAttachmentsURL, loadRecordAttachments, loadRecordFileSizes, recordFilePreviewURL, recordFileSize, type RecordAttachments } from '../shared/recordDetail.ts'
-import { localized, recordCount } from '../shared/locale.ts'
+import { localized, localizedTitle, recordCount } from '../shared/locale.ts'
 import { isRangeFilterKind, parseRange } from '../shared/temporal.ts'
 import { afterListReset, openResourceForm, recordTitle, restoreListFocus } from '../shared/presentation.ts'
 import { rememberRecord } from '../shared/recordNavigation.ts'
@@ -58,7 +58,7 @@ const formSuffix = computed(() => formQuerySuffix(props))
 const columns = computed(() => props.resource.fields.filter(field => field.read && !field.hideOnIndex))
 const readableDetail = computed(() => props.resource.fields.filter(field => field.read && !field.hideOnDetail))
 const { locale, t } = useLocale()
-const title = computed(() => localized(locale.value.language, props.resource.title, props.resource.titles))
+const title = computed(() => localizedTitle(locale.value.language, props.resource))
 const gridColumns = computed(() => columns.value.map(field => ({ key: field.key,
   label: localized(locale.value.language, field.label, field.labels), minWidth: columnMinimum(field), sortable: field.sortable, image: field.display })))
 const fieldsByKey = computed(() => new Map(columns.value.map(field => [field.key, field])))

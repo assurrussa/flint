@@ -40,6 +40,7 @@ test('long localized badges fit grouped links and retain their full description'
   }, { times: 1 });
   const nav = page.locator('#flint-sidebar .flint-nav');
   await nav.getByRole('link', { name: 'Demo products', exact: true }).click();
+  await page.waitForURL('/admin/demo-products');
   const group = nav.getByRole('group', { name: 'Catalog' });
   const item = group.getByRole('link', { name: 'Demo products', exact: true });
   await expect(item.locator('svg path')).toHaveAttribute('d', /^M12 2 3 7/);

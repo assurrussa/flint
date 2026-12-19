@@ -305,13 +305,18 @@ test('widget empty states follow the language and stay distinct from errors and 
   await expect(card('Visits').locator('strong')).toHaveText('0');
   await page.locator('.flint-locale summary').click();
   await page.getByRole('button', { name: 'Русский', exact: true }).click();
-  await expect(card('Feed')).toContainText('Изменений категорий пока нет');
-  await expect(card('Jobs')).toContainText('<b>No jobs</b>');
-  await expect(card('History')).toContainText('Пока нет данных.');
-  await expect(card('Health').getByRole('status')).toHaveText('Не удалось загрузить виджет.');
-  await expect(page.locator('.flint-widget').getByText('Пока нет данных.', { exact: true })).toHaveCount(1);
-  await page.locator('.flint-locale summary').click();
-  await page.getByRole('button', { name: 'English', exact: true }).click();
+  try {
+    await expect(card('Feed')).toContainText('Изменений категорий пока нет');
+    await expect(card('Jobs')).toContainText('<b>No jobs</b>');
+    await expect(card('History')).toContainText('Пока нет данных.');
+    await expect(card('Health').getByRole('status')).toHaveText('Не удалось загрузить виджет.');
+    await expect(page.locator('.flint-widget').getByText('Пока нет данных.', { exact: true })).toHaveCount(1);
+  } finally {
+    await page.locator('.flint-locale summary').click();
+    await page.getByRole('button', { name: 'English', exact: true }).click();
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+    await expect(page.locator('.flint-locale')).toHaveAttribute('aria-busy', 'false');
+  }
   await expect(card('Feed')).toContainText('No category changes yet');
 });
 

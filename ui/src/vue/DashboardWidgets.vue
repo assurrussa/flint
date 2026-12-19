@@ -8,7 +8,7 @@ import {
   handleEditorKey, metricIcon, moveWidget, receiveDashboard, resizeWidget, saveDashboardLayout, selectedWidth,
   showWidget, widgetEmptyText, widgetPosition, widgetWidths, type Widget,
 } from '../shared/dashboard.ts'
-import { localized, localizedError } from '../shared/locale.ts'
+import { localizedError, localizedTitle } from '../shared/locale.ts'
 import { workspaceErrorCode } from '../shared/workspace.ts'
 import { useLocale } from './locale.ts'
 import Icon from './Icon.vue'
@@ -30,7 +30,7 @@ const editor = useTemplateRef<HTMLDetailsElement>('editor')
 const movedKey = ref('')
 const arranged = computed(() => arrange(props.widgets, layout.value))
 const cards = computed(() => dashboardCards(arranged.value, layout.value, locale.value.language))
-const title = (widget: Widget) => localized(locale.value.language, widget.title, widget.titles)
+const title = (widget: Widget) => localizedTitle(locale.value.language, widget)
 function move(event: Event, key: string, delta: -1 | 1) {
   if (busy.value) return
   const next = moveWidget(layout.value, key, delta)

@@ -127,9 +127,7 @@ func build(
 	auditModules, auditMigrations := catalogueHistory(env, &panel, accessCfg, surfaces.editableProducts)
 	var modules []flint.Module
 	if independent {
-		modules = independentModules(
-			independentCfg, accessCfg, env.Bool("FLINT_ACCESS_DIRECTORY", true), env.Bool("FLINT_ROLE_PREVIEW", true),
-		)
+		modules = independentModules(env, independentCfg, accessCfg, surfaces)
 	} else {
 		panel.LoginURL = signIn
 		if pilot == nil {
@@ -283,15 +281,19 @@ func workspaceModules(env *config.Env, independent bool, surfaces demoResourceAv
 }
 
 func independentModules(
-	independentCfg flint.IndependentAuthConfig, accessCfg *flint.AccessConfig, directory, preview bool,
+	env *config.Env, independentCfg flint.IndependentAuthConfig, accessCfg *flint.AccessConfig, surfaces demoResourceAvailability,
 ) []flint.Module {
-	modules := append(flint.StandardModules(), flint.IndependentAuth(independentCfg), flint.Locale(), flint.PersonalTheme(),
+	var locale flint.LocaleOptions
+	if surfaces.posts {
+		locale.Messages = map[string]map[string]string{"ru": postRussian}
+	}
+	modules := append(flint.StandardModules(), flint.IndependentAuth(independentCfg), flint.Locale(locale), flint.PersonalTheme(),
 		flint.ProjectAppearance(nil), flint.Version(), flint.Settings())
 	if accessCfg != nil {
 		cfg := *accessCfg
-		cfg.Administrators = directory
+		cfg.Administrators = env.Bool("FLINT_ACCESS_DIRECTORY", true)
 		modules = append(modules, flint.Access(cfg))
-		if preview {
+		if env.Bool("FLINT_ROLE_PREVIEW", true) {
 			modules = append(modules, flint.RolePreview())
 		}
 	}

@@ -16,6 +16,10 @@
 - Use keyed literals for navigation and page options to accommodate the
   optional `Icon` field. A route using middleware in a read-only role
   preview now needs [explicitly safe guards](docs/access.md).
+- Use keyed `flint.GridAction` literals for the new `Icon` and `Overflow`
+  fields. `RenderGrid` sends only declared column keys from `GridRow.Values`.
+  Put write metadata in the action body. Each `form.Select` choice needs
+  a unique value and a nonempty label.
 
 #### Upgrading from the API baseline `bd55f25`
 
@@ -120,6 +124,9 @@ after #177 and cover only their own host configurations.
   Laravel Go handlers in both embedded clients. The new `form` package and
   React and Vue `/form` exports are also usable independently. Panel routes
   can declare their path, permission, menu and required page together.
+  Route titles carry through to the grid and forms. One locale catalog
+  covers navigation, controls and server messages. Row actions use the
+  same icons and menu as the rest of the panel.
   The independent starter includes **My posts** when Access is enabled.
   Run migrations and rebuild any custom client before enabling it, or set
   `FLINT_DEMO_POSTS=false` to skip this optional example.

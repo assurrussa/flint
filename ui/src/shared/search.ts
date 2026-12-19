@@ -1,9 +1,9 @@
 import type { NavigationLink } from './contracts.ts'
-import { localized, type Language } from './locale.ts'
+import { localizedTitle, type Language } from './locale.ts'
 
 export function filterLinks(links: NavigationLink[], language: Language, input: string) {
   const terms = input.toLocaleLowerCase(language).trim().split(/\s+/).filter(Boolean)
-  return links.map(link => ({ ...link, title: localized(language, link.title, link.titles) }))
+  return links.map(link => ({ ...link, title: localizedTitle(language, link) }))
     .filter(link => {
       const content = (link.title + ' ' + link.url).toLocaleLowerCase(language)
       return terms.every(term => content.includes(term))

@@ -26,6 +26,7 @@ BROWSER_RELATIONS = $(BROWSER_ENV) $(NPM) --prefix examples/starter/web run test
 BROWSER_ORDERS = $(BROWSER_ENV) $(NPM) --prefix examples/starter/web run test:orders
 BROWSER_ACTIONS = $(BROWSER_ENV) $(NPM) --prefix examples/starter/web run test:actions
 # Start fresh directory fixtures to stay within the normal owner sign-in limits.
+BROWSER_POSTS = $(BROWSER_ENV) FLINT_TEST_POSTS=1 $(NPM) --prefix examples/starter/web run test:browser
 BROWSER_IMPORTS = $(BROWSER_ENV) FLINT_TEST_IMPORTS=1 $(NPM) --prefix examples/starter/web run test:browser
 BROWSER_OPERATIONS = $(BROWSER_ENV) FLINT_TEST_OPERATIONS=1 $(NPM) --prefix examples/starter/web run test:browser
 BROWSER_MCP = $(BROWSER_ENV) FLINT_TEST_MCP=1 $(NPM) --prefix examples/starter/web run test:browser
@@ -186,6 +187,7 @@ test-browser-accounts:
 test-browser-directory:
 	$(BROWSER_ASSETS)
 	$(BROWSER_DIRECTORY)
+	$(BROWSER_POSTS)
 
 test-browser-relations:
 	$(BROWSER_ASSETS)
@@ -415,6 +417,7 @@ check-common:
 	  FLINT_TEST_PROFILE_EDITOR=1 $(BROWSER_STANDARD); \
 	  FLINT_TEST_PROFILE_EDITOR=1 $(BROWSER_ACCOUNTS); \
 	  $(BROWSER_DIRECTORY); \
+	  $(BROWSER_POSTS); \
 	  $(BROWSER_RELATIONS); \
 	  $(BROWSER_ORDERS); \
 	  if [ "$(FLINT_CHECK_SECTION_SQL)" = 1 ]; then \

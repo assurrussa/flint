@@ -341,7 +341,7 @@ func (h *panelHandler) renderPage(r *web.Request, next web.Next, authorized bool
 	if state.Props[panelweb.OperationCenterProp] != nil {
 		r = panelweb.WithOperations(r)
 	}
-	r = panelweb.WithNavigationBack(r, panelweb.StateData(state).Back)
+	r = panelweb.WithPageNavigation(r, state)
 	r = panelweb.WithNoticeLocale(r, state.Locale)
 	r = panelweb.WithNoticeMessages(r, panelweb.StateData(state).LocaleMessages)
 	if authorized && accesscheck.AllowsMutation(r.Context()) && h.config.independentAuth &&

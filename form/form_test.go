@@ -29,9 +29,12 @@ func TestPrepareKeepsHostValuesAndDefaultsPrivate(t *testing.T) {
 
 func TestPrepareRejectsMalformedDeclarations(t *testing.T) {
 	title := form.Text("title", "Title")
+	option := form.Choice{Value: "blog", Label: "Blog"}
 	for _, entry := range []form.Form{
 		{Fields: []form.Field{title, title}},
 		{Fields: []form.Field{form.Select("type", "Type")}},
+		{Fields: []form.Field{form.Select("type", "Type", option, option)}},
+		{Fields: []form.Field{form.Select("type", "Type", form.Choice{Value: "x", Label: " "})}},
 		{Fields: []form.Field{form.Text("__proto__", "Key")}},
 		{Fields: []form.Field{{Kind: "unknown", Key: "body", Label: "Body"}}},
 		{Fields: []form.Field{title}, Values: map[string]any{"title": true}},

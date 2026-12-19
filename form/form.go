@@ -84,8 +84,10 @@ func (f Field) prepare(values map[string]any) error {
 	value, supplied := values[f.Key]
 	switch f.Kind {
 	case "text", "textarea", selectKind:
-		if f.Kind == selectKind && len(f.Choices) == 0 {
-			return fmt.Errorf("form: %q needs choices", f.Key)
+		if f.Kind == selectKind {
+			if err := f.checkChoices(); err != nil {
+				return err
+			}
 		}
 		if _, ok := value.(string); supplied && !ok {
 			return fmt.Errorf("form: %q requires text", f.Key)
@@ -102,6 +104,20 @@ func (f Field) prepare(values map[string]any) error {
 		}
 	default:
 		return fmt.Errorf("form: unknown control %q", f.Kind)
+	}
+	return nil
+}
+
+func (f Field) checkChoices() error {
+	if len(f.Choices) == 0 {
+		return fmt.Errorf("form: %q needs choices", f.Key)
+	}
+	seen := make(map[string]bool, len(f.Choices))
+	for _, choice := range f.Choices {
+		if strings.TrimSpace(choice.Label) == "" || seen[choice.Value] {
+			return fmt.Errorf("form: invalid or duplicate choice for %q", f.Key)
+		}
+		seen[choice.Value] = true
 	}
 	return nil
 }

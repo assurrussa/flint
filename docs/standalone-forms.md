@@ -60,7 +60,6 @@ controls and the endpoint that receives the request.
 ```go
 func newPost(r *web.Request) *web.Response {
     return flint.RenderForm(r, http.MethodPost, "/posts", form.Form{
-        Title: "New post",
         Fields: []form.Field{
             form.Text("title", "Title"),
             form.Textarea("body", "Body"),
@@ -71,7 +70,14 @@ func newPost(r *web.Request) *web.Response {
 }
 ```
 
-`form.Select` takes `form.Choice` values. `form.Checkbox` uses a boolean.
+`RenderForm` and `RenderGrid` use the current authorized `Menu` or `Child`
+title, even if the host omits the sidebar and breadcrumb modules. Set
+`Title` for a page without a destination or to override the heading.
+The default form button says **Save**.
+
+Give each `form.Select` option a distinct `form.Choice.Value` and a visible
+`Label`. A stored value that is no longer an option remains visible until
+the author replaces it. `form.Checkbox` uses a boolean.
 The other controls use strings. `Form.Prepare` checks the field description
 and fills missing values on a copy. The host validates every submission.
 
@@ -106,6 +112,11 @@ check the author, revision and trash state inside the transaction.
 | `web.NoContent()` (204), 205 or a successful JSON response | Returns to the authorized back link and shows the optional success message |
 | Laravel validation failure (422 with `errors` keyed by field) | Preserves the draft, displays the messages and focuses the first invalid control |
 | Conflict (409) | Keeps the draft visible and blocks a stale retry |
+| Lost response or server error | Keeps the draft and asks the author to check the record before retrying |
+
+Errors for a revision or another key without a visible field appear in
+the form summary. Laravel's first error can also be its top-level message.
+The form shows it once when the same text already appears beside the field.
 
 The embedded screens send panel JSON requests and reject redirects. Use a
 custom page or the controlled components below for other transports.
@@ -115,8 +126,10 @@ custom page or the controlled components below for other transports.
 [The index](../examples/starter/bootstrap/posts.go) scopes a Laravel model
 query to the author, uses `datagrid/laravel.ReadPage` for pagination, and
 passes display data to `flint.RenderGrid`. You can also project rows from
-a service. Supply a title, columns, an empty label and a stable ID for
-each row. Only include values the reader can see.
+a service. Supply columns and a stable ID for each row. The grid sends only
+the declared column keys from `GridRow.Values` to the client. All included
+values, nested data and action bodies are public to the reader. Keep them
+scoped to that reader. Set `EmptyLabel` to override the default message.
 
 `Links` and row actions with no method navigate to panel-relative paths.
 A row action with a write method submits its `Body` as JSON, optionally
@@ -124,8 +137,40 @@ asks for confirmation, then reloads the current list on success. The server
 must check the request independently of which buttons it showed.
 `Previous` and `Next` accept panel-relative paths including query strings.
 The row keys `view`, `edit`, `delete` and `restore` use the standard panel
-icons. Their labels supply the tooltip and accessible name. Other actions
-show their text. The header links `new`, `create` and `trash` include icons.
+icons. Their labels supply the tooltip and accessible name. The header links
+`new`, `create` and `trash` include icons with text. See the
+[trash and restore screen on React](starter-host-trash-react.png).
+
+Give a custom action a [panel icon](../ui/src/shared/icons.ts) to place it
+beside the standard controls. Other custom actions go into the shared row
+menu with their full text. Use `Overflow: true` to move an icon there too.
+
+```go
+actions := []flint.GridAction{
+    {Key: "review", Label: "Review", Icon: "check", Path: "/posts/42/review"},
+    {Key: "history", Label: "Edit history", Path: "/posts/42/history"},
+}
+```
+
+## Translate the host screens
+
+Register [one message catalog](../examples/starter/bootstrap/posts_locale.go)
+through the panel's locale module.
+
+```go
+flint.Locale(flint.LocaleOptions{
+    Messages: map[string]map[string]string{"ru": postRussian},
+})
+```
+
+The sidebar, navigation search, breadcrumbs, dashboard headings and
+shortcuts use the same catalog as the standalone screens' headings, column
+and field labels, actions and server messages. A destination's
+explicit `Titles` take precedence for the current language. Only application
+translations can rename a host heading. For example, a widget named
+**History** keeps that name even if the panel has a built-in **History**
+action in another language. Switching languages keeps the draft. Record
+values and option labels stay as supplied by the host.
 
 ## Use the controls on their own
 
