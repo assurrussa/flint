@@ -14,108 +14,108 @@ The embedded React and Vue clients can render the same pages from Go.
 
 ## Getting started
 
-- [Installation](installation.md)
-- [Your first panel](first-panel.md)
-- [Existing Laravel application](host-application.md)
-- [Configuration](configuration.md)
-- [Context7 and AI assistants](context7.md)
-- [Minimal runnable panel](../examples/minimal/README.md)
-- [Full starter](../examples/starter/README.md)
+- [Installation](installation.md) — Install the Go module, choose a login and create the first owner.
+- [Your first panel](first-panel.md) — Add a page to the sidebar with the embedded Inertia client.
+- [Existing Laravel application](host-application.md) — Add an admin panel with reports for staff and keep the site's login.
+- [Configuration](configuration.md) — Set BasePath, session scope and client for each environment.
+- [Context7 and AI assistants](context7.md) — Look up public examples and check answers against the installed version.
+- [Minimal runnable panel](../examples/minimal/README.md) — Serve the site and staff area from one process.
+- [Full starter](../examples/starter/README.md) — Run the demos, queue worker and independent administrator directory.
 
 ## Fundamentals
 
-- [Architecture](architecture.md)
-- [Routing](routing.md)
-- [Menus and breadcrumbs](navigation.md)
-- [Requests and validation](requests.md)
-- [Authorization](authorization.md)
-- [Modules](modules.md)
-- [Laravel services](laravel-services.md)
-- [Roles and permissions](access.md)
+- [Architecture](architecture.md) — Decide which parts of the panel belong to each module and the host.
+- [Routing](routing.md) — Group panel routes under a prefix and check permissions on direct visits.
+- [Menus and breadcrumbs](navigation.md) — Organize sidebar links and give a hidden detail page a parent.
+- [Requests and validation](requests.md) — Validate a typed request and pass a DTO to a use case.
+- [Authorization](authorization.md) — Check staff admission, direct URLs and access to individual records.
+- [Modules](modules.md) — Register services, middleware and optional features with the host.
+- [Laravel services](laravel-services.md) — Coordinate locks, database transactions and queued jobs.
+- [Roles and permissions](access.md) — Assign roles and permissions, then preview a role with read-only access.
 
 ## Interface
 
-- [Standalone grids](grids.md)
-- [Standalone forms](forms.md)
-- [Posts with your own handlers](standalone-forms.md)
-- [DataGrid](datagrid.md)
-- [Dashboards and search](dashboard.md)
-- [Record navigation and widgets](navigation-dashboard.md)
-- [Header shortcuts](header-links.md)
-- [Personal workspace](workspace.md)
-- [Notification center](notification-center.md)
-- [Notification preferences](notification-preferences.md)
-- [React and Vue components](components.md)
-- [Custom React and Vue pages](custom-pages.md)
+- [Standalone grids](grids.md) — Show a standalone DataGrid with row action icons without registering CRUD.
+- [Standalone forms](forms.md) — Send form values to an existing handler and display field errors.
+- [Posts with your own handlers](standalone-forms.md) — List, create, edit, trash and restore posts with separate handlers.
+- [DataGrid](datagrid.md) — Choose columns, filters, selection and presentation for a table.
+- [Dashboards and search](dashboard.md) — Add dashboard widgets, a global search provider for authorized records and flash messages.
+- [Record navigation and widgets](navigation-dashboard.md) — Open recent records, use keyboard shortcuts and customize the dashboard.
+- [Header shortcuts](header-links.md) — Link to a saved selection from the top bar.
+- [Personal workspace](workspace.md) — Choose a language, personal theme, project appearance and table layout.
+- [Notification center](notification-center.md) — Deliver persistent messages to each employee's inbox.
+- [Notification preferences](notification-preferences.md) — Let an administrator choose which events also arrive by email.
+- [React and Vue components](components.md) — Embed the Form and DataGrid in a client page.
+- [Custom React and Vue pages](custom-pages.md) — Register a custom Inertia page with a React or Vue client and load its data from Go.
 
 ## Resources
 
-- [Your first resource](resources.md)
-- [Model-backed catalog](../examples/laravel-resource/README.md)
-- [Resource feature map](datagrid-resource-map.md)
-- [Model scopes as filters](native-scopes.md)
-- [Filtered links](resource-links.md)
-- [Form layouts and sections](resource-forms.md)
-- [Live validation](precognition.md)
-- [Reactive forms](reactive-forms.md)
-- [Relationships](relation-forms.md)
-- [Relation managers](relation-manager.md)
-- [Tree picker](tree-picker.md)
-- [Media gallery](gallery.md)
-- [Record and bulk actions](resource-actions.md)
-- [Command editor](command-editor.md)
-- [Batch editing](batch-edit.md)
-- [History and audit log](resource-history.md)
-- [Import CSV and XLSX](resource-import.md)
-- [Export CSV and XLSX](resource-export.md)
-- [Background operations](background-operations.md)
-- [Versioned resources](resource-modules.md)
+- [Your first resource](resources.md) — Connect a typed model, fields and a policy to CRUD screens.
+- [Model-backed catalog](../examples/laravel-resource/README.md) — Run the catalog with a native Laravel model and migrations.
+- [Resource feature map](datagrid-resource-map.md) — Compare standalone lists with the features of a model resource.
+- [Model scopes as filters](native-scopes.md) — Expose an existing model scope as a filter.
+- [Filtered links](resource-links.md) — Open a resource list with a selection already applied.
+- [Form layouts and sections](resource-forms.md) — Group fields into sections, tabs or a separate editor.
+- [Live validation](precognition.md) — Validate one field on the server with Precognition.
+- [Reactive forms](reactive-forms.md) — Recalculate totals from an unsaved order draft.
+- [Relationships](relation-forms.md) — Select a related seller in a product form.
+- [Relation managers](relation-manager.md) — Manage child records from their parent.
+- [Tree picker](tree-picker.md) — Pick a value from a hierarchy.
+- [Media gallery](gallery.md) — Browse photos and play videos on a record.
+- [Record and bulk actions](resource-actions.md) — Publish a record or run an operation on a selection.
+- [Command editor](command-editor.md) — Review the effect of a server command before confirming it.
+- [Batch editing](batch-edit.md) — Change several records in one table.
+- [History and audit log](resource-history.md) — Inspect revisions and the changes recorded by the host.
+- [Import CSV and XLSX](resource-import.md) — Map columns and preview rows before applying changes.
+- [Export CSV and XLSX](resource-export.md) — Download every matching row across filtered pages.
+- [Background operations](background-operations.md) — Track queued work and retrieve completed files.
+- [Versioned resources](resource-modules.md) — Generate a module for a model with a revision column.
 
 ## Authentication and security
 
-- [Independent login, MFA and SSO](admin-auth.md)
-- [Administrator invitations](admin-invitations.md)
-- [Delegated staff profiles](staff-profiles.md)
-- [One-time codes](otp.md)
+- [Independent login, MFA and SSO](admin-auth.md) — Set up administrator sessions, two-factor authentication and single sign-on.
+- [Administrator invitations](admin-invitations.md) — Send invitations and handle acceptance, expiry and workflow recovery.
+- [Delegated staff profiles](staff-profiles.md) — Delegate profile updates to authorized staff.
+- [One-time codes](otp.md) — Confirm a sensitive action with a single-use email code.
 
 ## Integrations
 
-- [Choosing an integration](integrations.md)
-- [File uploads](../integrations/gouploads/README.md)
-- [Photo and video in the starter](../examples/starter/VIDEO.md)
-- [Media Resizer](../integrations/mediaresizer/README.md)
-- [Notification delivery](../notifyhub/README.md)
-- [Realtime updates](../realtime/README.md)
-- [Queue monitor](queue-monitor.md)
-- [Workflow monitor](workflow-monitor.md)
-- [Developer MCP](developer-mcp.md)
-- [Local record tools](mcp.md)
-- [Remote MCP](remote-mcp.md)
-- [MCP transport](../integrations/mcp/README.md)
+- [Choosing an integration](integrations.md) — Choose which features and supporting services an application needs.
+- [File uploads](../integrations/gouploads/README.md) — Resume interrupted uploads to an authorized record.
+- [Photo and video in the starter](../examples/starter/VIDEO.md) — Configure attachments, processing and playback.
+- [Media Resizer](../integrations/mediaresizer/README.md) — Request image and video variants from Media Resizer.
+- [Notification delivery](../notifyhub/README.md) — Connect Laravel notifications to NotifyHub.
+- [Realtime updates](../realtime/README.md) — Authorize private and presence channels.
+- [Queue monitor](queue-monitor.md) — Inspect pending, delayed and reserved jobs.
+- [Workflow monitor](workflow-monitor.md) — Read the native Laravel workflow journal.
+- [Developer MCP](developer-mcp.md) — Inspect page and form metadata from an IDE.
+- [Local record tools](mcp.md) — Query permitted records from a local client.
+- [Remote MCP](remote-mcp.md) — Grant remote access to selected records over HTTPS with OAuth.
+- [MCP transport](../integrations/mcp/README.md) — Add the optional MCP adapter to a host.
 
 ## Recipes
 
-- [Blog, CRM and shop](recipes.md)
-- [A grid outside the panel](../examples/datagrid-crud/README.md)
-- [A Laravel cache driver](../examples/laravel-driver/README.md)
-- [Build an extension](extensions.md)
-- [Share a catalog](catalog-package.md)
-- [Share an entire panel](backoffice.md)
+- [Blog, CRM and shop](recipes.md) — Choose between an application handler and a model resource.
+- [A grid outside the panel](../examples/datagrid-crud/README.md) — Run a standalone table in a separate frontend.
+- [A Laravel cache driver](../examples/laravel-driver/README.md) — Read cached reports through the application's own driver.
+- [Build an extension](extensions.md) — Package and verify a custom page, widget or field.
+- [Share a catalog](catalog-package.md) — Reuse a module with resources and client extensions.
+- [Share an entire panel](backoffice.md) — Distribute a panel and keep each application's policies local.
 
 ## API reference
 
-- [Go API guide](go-api.md)
-- [Go packages](../reference/packages.md)
-- [Client SDK](sdk.md)
-- [React exports](../reference/sdk/react.md)
-- [Vue exports](../reference/sdk/vue.md)
-- [Artisan commands](cli.md)
+- [Go API guide](go-api.md) — Find the import and entry point for a task.
+- [Go packages](../reference/packages.md) — Browse declarations, methods and fields with links to source.
+- [Client SDK](sdk.md) — Build a custom React or Vue client from an embedded SDK archive.
+- [React exports](../reference/sdk/react.md) — Look up components, helpers and types in the React SDK.
+- [Vue exports](../reference/sdk/vue.md) — Look up components, helpers and types in the Vue SDK.
+- [Artisan CLI commands](cli.md) — Use Artisan to create accounts, inspect the client manifest and diagnose a deployment.
 
 ## Upgrading
 
-- [Upgrading Flint](upgrading.md)
-- [Compact panel migration](ux-upgrade.md)
-- [Upgrade from an older host](upgrade-from-177.md)
+- [Upgrading Flint](upgrading.md) — Update a Go module, refresh the SDK lockfile and verify the result.
+- [Compact panel migration](ux-upgrade.md) — Review the changes to navigation and record actions.
+- [Upgrade from an older host](upgrade-from-177.md) — Move an older installation to the current Laravel Go APIs.
 
 Contributors can find the release procedure, historical notes and test
 plans in the [contributor guide](../CONTRIBUTING.md#maintainer-notes).

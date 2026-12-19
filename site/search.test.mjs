@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { markdown } from './content.mjs'
+import { catalog, markdown, read } from './content.mjs'
 import { search, sections } from './search.mjs'
 
 const text = '# flint\n\nFlint uses RenderGrid\n\n## Functions\n\n### RenderForm\n\n[Source](../forms.go)\n\n```go\nfunc RenderForm()\n```\n\n### RenderGrid\n\nSearch'
@@ -19,4 +19,52 @@ test('empty and missing queries have no results and terms are literal', () => {
   for (const value of [' ', '.', 'NotHere', '.*', '(.+)+']) assert.deepEqual(search(entries, value), [])
   assert.equal(search(entries, 'RenderForm()').length, 1)
   assert.equal(search(entries, 'flint').length, 1)
+})
+
+test('local search uses chapter summaries and falls back to the original body for archived editions', () => {
+  const chapter = { title: 'Personal workspace', summary: 'Choose a theme and language.' }
+  const source = '# Workspace\n\nRead about preferences.\n\n## Drafts\n\nEdit a draft.'
+  const headings = markdown(source).headings
+  const current = sections('/workspace', source, headings, chapter)
+  assert.equal(search(current, 'Как сменить тему?')[0].excerpt, chapter.summary)
+  const noIntro = sections('/workspace', '# Workspace', markdown('# Workspace').headings, chapter)
+  assert.equal(search(noIntro, 'workspace')[0].excerpt, chapter.summary)
+  assert.equal(search(current, 'preferences')[0].excerpt, 'Read about preferences.')
+  assert.equal(search(current, 'draft')[0].url, '/workspace#drafts')
+  assert.deepEqual(search(sections('/workspace', source, headings), 'theme'), [])
+  assert.equal(search(entries, 'flint.RenderForm()')[0].title, 'RenderForm')
+  const formatted = '# Posts\n\nOpen **Trash** and choose `Restore`.'
+  const article = sections('/posts', formatted, markdown(formatted).headings)
+  assert.equal(search(article, 'trash')[0].excerpt, 'Open Trash and choose Restore.')
+  assert.deepEqual(search(entries, 'Как открыть очереди?'), [])
+})
+
+// This measures chapter discovery on the site. Only the separate live MCP
+// check can tell whether Context7 returned the right excerpt and version.
+test('readers can find the intended chapter within the first five local results', () => {
+  const { pages, groups } = catalog()
+  const chapters = new Map(groups.flatMap(group => group.items.map(item => [item.file, item])))
+  const items = [...pages].flatMap(file => {
+    const source = read(file)
+    return sections(file, source, markdown(source).headings, chapters.get(file))
+  })
+  for (const [query, file] of [
+    ['How do I add an admin panel?', 'docs/host-application.md'],
+    ['Как настроить права доступа?', 'docs/access.md'],
+    ['Как поменять язык?', 'docs/workspace.md'],
+    ['BasePath', 'docs/configuration.md'],
+    ['CLI', 'docs/cli.md'],
+    ['flint.Prefix()', 'reference/go/flint.md#prefix'],
+  ]) assert.equal(search(items, query)[0]?.url, file, query)
+
+  const questions = JSON.parse(read('testdata/docs/context7.json'))
+  for (const language of ['en', 'ru']) {
+    const missed = []
+    for (const question of questions) {
+      const hits = search(items, question[language]).slice(0, 5)
+      if (!hits.some(hit => question.from.includes(hit.url.split('#')[0]))) missed.push(question.id)
+    }
+    console.log(language, questions.length - missed.length, 'of', questions.length, 'local top-five hits. Misses:', missed)
+    assert(missed.length <= questions.length * 0.05, language + ' chapter recall below 95%')
+  }
 })
