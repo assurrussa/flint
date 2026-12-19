@@ -295,7 +295,7 @@ docs-context7:
 	python3 -B scripts/context7_check.py --report "$$FLINT_REPORT_DIR/context7.json"
 
 docs-test-examples:
-	$(GO) test -count=1 ./testdata/docs/office ./examples/minimal ./examples/laravel-resource ./internal/apicheck
+	$(GO) test -count=1 ./testdata/docs/office ./testdata/docs/orders ./examples/minimal ./examples/laravel-resource ./internal/apicheck
 	$(GO) test -count=1 -run '^(TestMakeResource.*|TestResourceModules)$$' ./internal/commands
 	$(GO) test -count=1 -run '^(TestModelWithHostAuth|ExampleModel|TestArtisanCLICommandsDiscoveryDoctorAndGeneratedCodeCompilation)$$' .
 	$(GO) -C examples/starter test -count=1 ./bootstrap ./posts

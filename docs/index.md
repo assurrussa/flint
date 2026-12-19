@@ -34,6 +34,7 @@ The embedded React and Vue clients can render the same pages from Go.
 - [Modules](modules.md) — Register services, middleware and optional features with the host.
 - [Laravel services](laravel-services.md) — Coordinate locks, database transactions and queued jobs.
 - [Roles and permissions](access.md) — Assign roles and permissions, then preview a role with read-only access.
+- [Order fields by role and organization](organization-fields.md) — Keep costs and margins private in forms, history and downloads.
 
 ## Interface
 
