@@ -2,6 +2,11 @@
 
 Flint adds an admin panel to a Laravel Go application. Use the embedded React or Vue client for model-backed lists and forms, build [your own pages](docs/custom-pages.md), or combine both. The panel provides authentication hooks, authorized navigation, a shared layout and an optional [notification center](docs/notification-center.md).
 
+[Documentation](https://assurrussa.github.io/flint/) ·
+[Getting started](https://assurrussa.github.io/flint/docs/installation) ·
+[API reference](https://assurrussa.github.io/flint/reference/packages) ·
+[Markdown for AI](https://assurrussa.github.io/flint/llms.txt)
+
 ## Start here
 
 Choose how people will sign in before registering the panel.

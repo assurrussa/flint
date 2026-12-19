@@ -66,6 +66,7 @@ This runs the same guide and example checks as the pull request workflow.
 | `make docs-check-links` | Navigation, local files, Markdown fragments, source line ranges, image descriptions, Context7 coverage, code syntax, command names and referenced Go and SDK exports |
 | `make docs-check-api` | Regeneration in memory from Go, TypeScript and the SDK archives |
 | `make docs-test-examples` | Go page, policy, resource and CLI tests, type checking, production builds and Chromium interactions on both clients |
+| `make docs-test-site` | Build the current and archived manuals, check internal links and exercise the website in Chromium |
 | `make docs-test-install` | Published Go module, independent and host sign-in, permissions, integration modules and SDK builds in a clean consumer |
 | `make test-first-login` | The same login scenarios from the local Git commit, including changes awaiting publication |
 
@@ -73,6 +74,37 @@ The last two checks need Docker with `docker pull postgres:17-alpine`,
 Chromium and network access. The publication workflow runs the public
 consumer on `main` and on manual runs. A pull request can test a proposed
 installation revision locally before changing the guide.
+
+### Preview the site
+
+Run `make docs-preview` and follow the local link ending in `/flint/`.
+The build uses `docs/index.md` and the public Go package list as its
+navigation. It serves local search, a working React and Vue example,
+one Markdown download per page, `llms.txt` and `llms-full.txt`.
+The panel and its consumers have no dependency on the site toolchain.
+
+Run `make docs-test-site` before submitting site changes. Set
+`FLINT_REPORT_DIR` to an empty output directory to keep English screenshots.
+For WebKit, install its Playwright browser from `examples/starter/web`
+and run `npm --prefix site test -- --webkit` after a build.
+The Documentation workflow publishes the checked site from `main` to
+[GitHub Pages](https://assurrussa.github.io/flint/). To compare a published
+build with the same local commit, run `npm --prefix site test -- --published`.
+
+### Add a documentation version
+
+`Main` follows the current checkout. Each entry in `site/versions.json`
+adds a separate edition under `/flint/<key>/`. Use a short unique URL key,
+the label readers should see, and the full 40-character Git commit of
+the **manual**. The installation guide at that commit determines the
+**package** version. The initial preview is a pre-release, without a tag.
+
+Use a full clone or fetch the listed revisions before building. The site
+reads each edition from `git archive`, including its own examples and SDKs.
+The current build scripts render both editions. Keep published revisions
+fixed so that older links and copyable installation commands stay useful.
+Review the version picker, search, examples and the archive's `manual.json`
+when adding an edition.
 
 ### Keep working examples in sync
 
