@@ -1,17 +1,18 @@
 name: Documentation
 
 on:
-  pull_request:
-  push:
-    branches: [main]
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish checked documentation to GitHub Pages (main only)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
   group: documentation-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   check:
@@ -57,18 +58,17 @@ jobs:
           if-no-files-found: error
           retention-days: 14
       - name: Install the documented public version in a fresh Laravel application
-        if: github.event_name != 'pull_request'
         run: |
           docker pull postgres:17-alpine
           make docs-test-install
       - name: Upload the checked Pages site
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        if: inputs.publish && github.ref == 'refs/heads/main'
         uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: site/dist
 
   deploy:
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: inputs.publish && github.ref == 'refs/heads/main'
     needs: check
     runs-on: ubuntu-24.04
     timeout-minutes: 10
