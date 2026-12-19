@@ -182,7 +182,9 @@ For a one-time refresh, sign in to Context7 and open
 [Flint](https://context7.com/assurrussa/flint). Use the
 [manual refresh](https://context7.com/docs/library-updates) on that page.
 Wait for processing to finish and check a recently changed example.
-This path requires no GitHub secret.
+This path requires no GitHub secret. Context7 also checks public libraries
+for [automatic updates](https://context7.com/docs/library-updates) when
+someone requests them. Use the workflow below to refresh on each change.
 
 Run `make docs-context7-sample` from the checkout you published. It reads
 the [public sample](https://context7.com/assurrussa/flint/llms.txt) without
@@ -204,7 +206,8 @@ To manage the library and enable updates from GitHub Actions, follow these steps
 3. Open [the Context7 workflow](https://github.com/assurrussa/flint/actions/workflows/context7.yml).
    Select `main`. If you just updated the library manually, leave `refresh`
    unchecked. Otherwise enable it to request a new index and wait for
-   processing. Run `smoke` for eight questions or `full` for all 76.
+   processing. Run `smoke` for eight questions, `full` for all 76 or
+   `guide` for the 38 searches offered by the documentation site.
    Check the recorded update time and the retrieval report. An accepted
    refresh request alone gives no guarantee that a page is searchable.
 
@@ -224,16 +227,24 @@ does not replay previous events. Dispatch the workflow after adding it.
   directory for the full live test. For an eight-question sample, run
   `python3 -B scripts/context7_check.py --smoke --report "$FLINT_REPORT_DIR/sample.json"`.
   Set `CONTEXT7_API_KEY` through a secret manager to use the account quota.
+- To check the [question picker](docs/context7.md#choose-a-question), run
+  `python3 -B scripts/context7_check.py --guide --report "$FLINT_REPORT_DIR/guide.json"`.
+  The picker keeps the lookup in English when a reader switches the answer
+  language. Test this set separately from the original bilingual questions.
 - After a service interruption, repeat the Python command with `--resume`.
-  It skips completed questions and requires the same index, question set
-  and scoring version. Use a new output filename if any of these changed.
+  It skips completed questions and requires the same index, suite, question
+  set and scoring version. A search with no documents counts as a miss.
+  Quota or service errors interrupt the run.
 
 The [question set](testdata/docs/context7.json) covers 38 topics in English
 and Russian. Each query gets one attempt at retrieval. A hit requires an
 expected Flint source and evidence in that same excerpt. Generic library
 rules, other repositories and a term found only in a different chapter
 do not count. The passing target is 95% overall, with at least one
-installation answer containing the exact documented revision. Review
+installation answer containing the exact documented revision. The guide uses
+the same scoring criteria, with one lookup per topic. A separate `lookup`
+can name a screen or task more precisely. Keep the original `en` and `ru`
+questions intact when improving the picker. Review
 misses by language and verify examples against the pinned consumer.
 The result measures retrieval. Test any generated application separately.
 Context7 publishes its own benchmark score.

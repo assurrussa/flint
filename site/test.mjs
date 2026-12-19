@@ -276,6 +276,50 @@ async function interactive() {
   console.log('PASS search, copy, API navigation, versions, code tabs and React/Vue examples')
 }
 
+async function context7Questions() {
+  const cases = JSON.parse(readFileSync('../testdata/docs/context7.json'))
+  await open('docs/context7#choose-a-question')
+  const box = page.getByRole('region', { name: 'Context7 questions' })
+  const topic = box.getByLabel('Topic')
+  const language = box.getByLabel('Answer in')
+  const button = box.getByRole('button', { name: 'Copy prompt' })
+  await expect(topic.locator('option')).toHaveCount(cases.length)
+  await context.setOffline(true)
+  try {
+    for (const item of cases) {
+      await topic.selectOption(item.id)
+      const route = options.routes.find(entry => entry.file === item.from[0])
+      if (item.section) assert(route.headings.includes(item.section), 'Invalid guide section for ' + item.id)
+      const href = home.pathname + route.url.slice(1) + (item.section ? '#' + item.section : '')
+      await expect(box.getByRole('link')).toHaveAttribute('href', href)
+      const { exampleLanguage = 'Go', lookupLanguage = exampleLanguage } = item
+      await expect(box.locator('.prompt')).toHaveText([
+        'Use Context7 /assurrussa/flint for Laravel Go.',
+        'Search in English.' + (lookupLanguage ? ' Prefer ' + lookupLanguage + ' examples.' : ''),
+        item.lookup ?? item.en, 'Answer in English and cite the Flint guide.',
+      ].join('\n'))
+    }
+    await topic.selectOption('row-actions')
+    await button.click()
+    await expect(box.getByRole('status')).toHaveText('Copied')
+    const text = await page.evaluate(() => navigator.clipboard.readText())
+    assert.equal(text, await box.locator('.prompt').textContent())
+    await language.selectOption('Russian')
+    await expect(box.getByRole('status')).toBeEmpty()
+    await button.click()
+    await expect(box.getByRole('status')).toHaveText('Copied')
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), text.replace('Answer in English', 'Answer in Russian'))
+    await language.selectOption('English')
+    await box.evaluate(el => el.scrollIntoView({ block: 'center' }))
+    await snapshot('context7')
+  } finally {
+    await context.setOffline(false)
+  }
+  await box.getByRole('link').click()
+  await expect(page.locator('#offer-row-actions')).toBeInViewport()
+  console.log('PASS', cases.length, 'Context7 searches, guide targets and offline copy in both languages')
+}
+
 async function staticExamples() {
   const reader = await browser.newPage({ javaScriptEnabled: false })
   try {
@@ -350,6 +394,18 @@ async function mobile(engine) {
     await frame.getByRole('button', { name: 'Add draft' }).tap()
     await expect(frame.getByRole('cell', { name: 'Mobile post' })).toBeVisible()
     if (report) await view.screenshot({ path: join(report, engine.name() + '-mobile.png'), animations: 'disabled' })
+    await view.goto(new URL('docs/context7#choose-a-question', home).href)
+    const box = view.getByRole('region', { name: 'Context7 questions' })
+    await box.getByLabel('Topic').selectOption('independent-mfa')
+    await expect(box.locator('.prompt')).toContainText('IndependentAuthConfig.Security')
+    assert(await box.locator('select,button,a').evaluateAll(controls =>
+      controls.length === 4 && controls.every(el => el.getBoundingClientRect().height >= 44)))
+    assert(await box.evaluate(el => el.scrollWidth <= el.clientWidth + 1))
+    await box.evaluate(el => el.scrollIntoView({ block: 'center' }))
+    if (report) await view.screenshot({ path: join(report, engine.name() + '-context7.png'), animations: 'disabled' })
+    await view.evaluate(() => Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true }))
+    await box.getByRole('button', { name: 'Copy prompt' }).tap()
+    await expect(box.getByRole('status')).toContainText('copy it manually')
     console.log('PASS', engine.name(), 'touch navigation, search, code copy and draft')
   } finally {
     await phone.close()
@@ -367,6 +423,7 @@ try {
   }
   await staticExamples()
   await interactive()
+  await context7Questions()
   await mobile(chromium)
   if (process.argv.includes('--webkit')) await mobile(webkit)
   assert.deepEqual([...errors].slice(0, 25), [])
