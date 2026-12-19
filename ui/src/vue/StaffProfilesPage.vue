@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import TableScroll from './TableScroll.vue'
 import { router } from '@inertiajs/vue3'
 import { computed, nextTick, onScopeDispose, ref, shallowRef, watch } from 'vue'
 
@@ -110,7 +111,7 @@ function goToPage(page: number) {
         <Badge tone="neutral">{{ t('Employees: {count}', { count: staff.total }) }}</Badge>
       </div>
 
-      <div class="flint-table-wrap">
+      <TableScroll>
         <table class="flint-table" data-staff-table="">
           <thead>
             <tr>
@@ -141,7 +142,7 @@ function goToPage(page: number) {
             </tr>
           </tbody>
         </table>
-      </div>
+      </TableScroll>
 
       <div v-if="totalPages > 1" class="flint-staff-footer">
         <Button variant="secondary" :disabled="staff.page <= 1" @click="goToPage(staff.page - 1)">

@@ -5,7 +5,7 @@ import { currentAppearance, modes, nextMode } from '../shared/appearance.ts'
 import type { ShellProps, SlotProps } from '../shared/contracts.ts'
 import { modeIcons } from '../shared/icons.ts'
 import { currentLocale, localizedTitle, translate } from '../shared/locale.ts'
-import { closeDisclosure, groupedNavigation, handleDisclosure, initials, preventRepeatedEnter, type SidebarLink } from '../shared/navigation.ts'
+import { accountLabel, closeDisclosure, groupedNavigation, handleDisclosure, initials, preventRepeatedEnter, type SidebarLink } from '../shared/navigation.ts'
 import { operationSummary, watchOperationCenter, type OperationCenter } from '../shared/operations.ts'
 import '../shared/operations.css'
 import { favorites, toggleFavorite, watchFavorites } from '../shared/recordNavigation.ts'
@@ -116,12 +116,12 @@ export function Account({ profile, rolePreviewUrl }: ShellProps) {
   return (
     <>
       <details ref={details} className="flint-account">
-        <summary aria-label={t('Profile')} title={name}>
+        <summary aria-label={accountLabel(profile, t('Profile'))} title={name}>
           <span className="flint-avatar" aria-hidden="true">
-            {profile.avatarUrl ? <img src={profile.avatarUrl} alt="" /> : initials(profile.name, profile.email)}
+            {profile.avatarUrl ? <img src={profile.avatarUrl} alt="" /> : initials(profile.name, profile.email) + ' '}
           </span>
           <span className="flint-account-identity">
-            <strong>{name}</strong>
+            <strong>{name} </strong>
             {profile.role && <small>{profile.role}</small>}
           </span>
           <Icon name="down" />

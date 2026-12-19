@@ -4,7 +4,8 @@ import { Fragment, useLayoutEffect, useState } from 'react'
 import { DataGrid, type GridNarrowMode } from '../datagrid/react/DataGrid.tsx'
 import type { ShellProps } from '../shared/contracts.ts'
 import { pageShell } from '../shared/page.ts'
-import { gridActions, gridControls, gridLinks, gridProps, rowControlGroups, type GridState, type StandaloneGrid } from '../shared/standaloneGrid.ts'
+import { gridActions, gridControls, gridLinks, gridProps, rowControlGroups, visitGrid, type GridState, type StandaloneGrid } from '../shared/standaloneGrid.ts'
+import { restoreToolbarFocus, type ToolbarControl } from '../shared/toolbarFocus.ts'
 import '../shared/list.css'
 import '../shared/standaloneGrid.css'
 import { useLocale } from './locale.ts'
@@ -24,8 +25,11 @@ export function StandaloneGridPage({ grid, ...shell }: ShellProps & { grid: Stan
   useLayoutEffect(() => actions.dispose, [actions])
   const [filtersOpen, setFiltersOpen] = useState(false)
   const controls = gridControls(grid, t)
-  const navigate = (url: string) => { if (!state.busy && url) router.visit(url) }
-  const reset = () => navigate(controls.filterURL())
+  useLayoutEffect(() => restoreToolbarFocus(grid), [grid])
+  const navigate = (url: string, control?: ToolbarControl, index?: number) => {
+    if (!state.busy) visitGrid(router, url, control, index)
+  }
+  const reset = () => navigate(controls.filterURL(), 'filters')
   const table = gridProps(grid, language, t)
 
   return <Shell {...pageShell(shell)} title={table.label}>
@@ -40,7 +44,7 @@ export function StandaloneGridPage({ grid, ...shell }: ShellProps & { grid: Stan
       </Alert>}
       {(grid.searchable || controls.fields.length > 0) && <div className="flint-list-toolbar">
         {grid.searchable && <ListSearch key={controls.search} label={t('Search')} value={controls.search}
-          busy={state.busy} onSearch={term => navigate(controls.searchURL(term))} />}
+          busy={state.busy} onSearch={term => navigate(controls.searchURL(term), term.trim() ? undefined : 'search')} />}
         {controls.fields.length > 0 && <ListFiltersButton open={filtersOpen} count={controls.applied.length}
           onToggle={() => setFiltersOpen(open => !open)} />}
         {!state.error && <button className="flint-button flint-button-secondary flint-list-tool" type="button" disabled={state.busy}
@@ -49,7 +53,7 @@ export function StandaloneGridPage({ grid, ...shell }: ShellProps & { grid: Stan
         </button>}
       </div>}
       {controls.applied.length > 0 && <ActiveFilters activeFilters={controls.applied} busy={state.busy}
-        filtersOpen={filtersOpen} onReset={reset} onRemove={key => navigate(controls.removeURL(key))} />}
+        filtersOpen={filtersOpen} onReset={reset} onRemove={(key, index) => navigate(controls.removeURL(key), 'filters', index)} />}
       {controls.fields.length > 0 && <ListFilters fields={controls.fields} values={controls.values}
         count={controls.applied.length} open={filtersOpen} busy={state.busy} onReset={reset}
         onSubmit={event => {

@@ -67,8 +67,8 @@ export function Search(props: ShellProps) {
     <>
       <button ref={trigger} type="button" className="flint-icon-button flint-search-trigger"
               aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K"
-              aria-label={t('Search administration')} title={t('Search administration')} onClick={() => open()}>
-        <Icon name="search" /><span>{t('Search administration')}</span><kbd>⌘/Ctrl K</kbd>
+              title={t('Search administration')} onClick={() => open()}>
+        <Icon name="search" /><span>{t('Search administration')} </span><kbd>⌘/Ctrl K</kbd>
       </button>
       <dialog ref={dialog} className="flint-search" aria-label={t('Search administration')}
               onClick={event => { if (event.target === event.currentTarget) dialog.current?.close() }}>

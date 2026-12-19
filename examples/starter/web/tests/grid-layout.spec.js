@@ -76,6 +76,27 @@ test('customizes and restores the product table on mobile and desktop', async ({
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
+test('Tab reaches a scrollable product table only while it overflows', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signIn(page);
+  await page.goto('/admin/demo-products');
+  const area = page.locator('.flint-list .datagrid-scroll');
+  await expect(area).toHaveAttribute('tabindex', '0');
+  const first = area.locator('button:enabled, a[href], input:enabled, [tabindex="0"]').filter({ visible: true }).first();
+  await first.focus();
+  await page.keyboard.press('Shift+Tab');
+  await expect(area).toBeFocused();
+  await expect(area).toHaveCSS('outline-style', 'solid');
+  await page.keyboard.press('ArrowRight');
+  await expect.poll(() => area.evaluate(el => el.scrollLeft)).toBeGreaterThan(0);
+  await page.keyboard.press('Tab');
+  await expect(first).toBeFocused();
+  await page.setViewportSize({ width: 2560, height: 1400 });
+  await expect(area).not.toHaveAttribute('tabindex');
+  await page.setViewportSize({ width: 320, height: 650 });
+  await expect(area).toHaveAttribute('tabindex', '0');
+});
+
 test('the component gallery uses live controls without creating records', async ({ page }, info) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });

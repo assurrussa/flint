@@ -58,9 +58,10 @@ interface Visibility {
 export function ListFiltersButton({ open, count, onToggle }: Visibility & { onToggle: () => void }) {
   const { t } = useLocale()
   return <button className="flint-button flint-button-secondary" type="button" aria-expanded={open}
-          aria-label={t('Filters')} title={t('Filters')} aria-controls="flint-list-filters" onKeyDown={preventRepeatedEnter} aria-description={t('Active filters: {count}', { count })}
+          aria-label={count ? t('Filters') + ' ' + count : t('Filters')} title={t('Filters')}
+          aria-controls="flint-list-filters" onKeyDown={preventRepeatedEnter}
           onClick={onToggle}>
-    <Icon name="filters" /><span className="flint-tool-text">{t('Filters')}</span>
+    <Icon name="filters" /><span className="flint-tool-text">{t('Filters')} </span>
     {count > 0 && <span className="flint-filter-count" aria-hidden="true">{count}</span>}
   </button>
 }

@@ -10,6 +10,7 @@ import { iconName, rowActionIcons } from './icons.ts'
 import { currentLocale, localizedTitle, translate, type Language } from './locale.ts'
 import { panelRequest } from './panelRequest.ts'
 import { readAfterWrite } from './visit.ts'
+import { afterToolbarReset, type ToolbarControl } from './toolbarFocus.ts'
 import { classifyWriteReply } from './writeState.ts'
 
 interface Action extends GridAction {
@@ -89,6 +90,17 @@ function changeSelection(grid: StandaloneGrid, changes: Record<string, string>) 
   }
   params.sort()
   return params.size ? pathname + '?' + params : pathname
+}
+
+export function visitGrid(router: Pick<Router, 'visit'>, url: string, control?: ToolbarControl, filterIndex?: number) {
+  if (!url) return
+  if (!control) return router.visit(url)
+  router.visit(url, {
+    onBeforeUpdate: afterToolbarReset(page => {
+      const grid = page.props.grid as StandaloneGrid | undefined
+      if (page.component === 'Flint/Grid' && grid?.selection?.url.split('?')[0] === url.split('?')[0]) return grid
+    }, control, filterIndex),
+  })
 }
 
 export function gridControls(grid: StandaloneGrid, t: Translate) {

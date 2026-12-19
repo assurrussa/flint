@@ -140,7 +140,7 @@ export async function checkAccessRoles(page, info) {
   const discard = page.getByRole('dialog', { name: 'Discard unsaved changes?' });
   await row.getByRole('button', { name: 'Edit', exact: true }).click();
   await roles.getByLabel('Role name').fill('Keep this draft');
-  await row.getByRole('link', { name: 'Assignments for Appearance editor: 0' }).press('Enter');
+  await row.getByRole('link', { name: 'Assignments 0 for Appearance editor' }).press('Enter');
   await expect(assignmentsTab).toBeFocused();
   await refresh.click();
   await discard.getByRole('button', { name: 'Cancel' }).click();
@@ -211,7 +211,7 @@ export async function checkAccessRoles(page, info) {
   const scoped = grant.filter({ hasText: 'team/42' });
   await expect(global).toBeVisible();
   await rolesTab.click();
-  const byRole = row.getByRole('link', { name: 'Assignments for Renamed editor: 2' });
+  const byRole = row.getByRole('link', { name: 'Assignments 2 for Renamed editor' });
   await expect(byRole).toHaveAttribute('href', '/admin/access?role=appearance-editor#tab-assignments');
   await row.locator('summary').press('Enter');
   await expect(row.getByText('appearance.update')).toBeVisible();

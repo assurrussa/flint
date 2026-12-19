@@ -551,6 +551,7 @@ html:has(.flint-menu[open]) { overflow: hidden; }
 .flint-field :is(label, .flint-field-label) { display: block; font-size: .9375rem; font-weight: 600; margin-bottom: .25rem; }
 .flint-filters .flint-field { min-width: min(100%, 11rem); }
 .flint-table-wrap { overflow-x: auto; }
+.flint-table-wrap:focus-visible { outline: 2px solid var(--flint-focus); outline-offset: -3px; }
 .flint-table { border-collapse: collapse; text-align: start; width: 100%; font-variant-numeric: tabular-nums; }
 .flint-table th { background: var(--flint-surface-muted); color: var(--flint-muted); font-size: .875rem; font-weight: 550; }
 .flint-table td { font-size: .9375rem; }

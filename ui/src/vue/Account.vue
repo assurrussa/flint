@@ -2,7 +2,7 @@
 import { Link } from '@inertiajs/vue3'
 import { useTemplateRef, watch } from 'vue'
 import type { SlotProps } from '../shared/contracts.ts'
-import { closeDisclosure, handleDisclosure, initials } from '../shared/navigation.ts'
+import { accountLabel, closeDisclosure, handleDisclosure, initials } from '../shared/navigation.ts'
 import { csrfToken } from '../shared/request.ts'
 import Icon from './Icon.vue'
 import { useLocale } from './locale.ts'
@@ -34,13 +34,13 @@ watch(details, (element, _, cleanup) => {
 
 <template>
   <details v-if="profile" ref="details" class="flint-account">
-    <summary :aria-label="t('Profile')" :title="profile.name || profile.email">
+    <summary :aria-label="accountLabel(profile, t('Profile'))" :title="profile.name || profile.email">
       <span class="flint-avatar" aria-hidden="true">
         <img v-if="profile.avatarUrl" :src="profile.avatarUrl" alt="">
-        <template v-else>{{ initials(profile.name, profile.email) }}</template>
+        <template v-else>{{ initials(profile.name, profile.email) + ' ' }}</template>
       </span>
       <span class="flint-account-identity">
-        <strong>{{ profile.name || profile.email }}</strong>
+        <strong>{{ (profile.name || profile.email) + ' ' }}</strong>
         <small v-if="profile.role">{{ profile.role }}</small>
       </span>
       <Icon name="down" />

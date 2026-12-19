@@ -7,9 +7,9 @@ const button = (page, name) => page.getByRole('button', { name, exact: true });
 test('applying another condition keeps an explicit false toggle from a direct link', async ({ page }) => {
   await signIn(page);
   await page.goto('/admin/categories?filter.active=0');
-  const active = button(page, 'Remove filter Only active');
+  const active = button(page, /^Remove filter Only active · (Yes|No)$/);
   await expect(active).toHaveText('Only active · No');
-  await button(page, 'Filters').click();
+  await button(page, 'Filters 1').click();
   await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Office');
   await button(page, 'Apply filters').click();
   await expect(page).toHaveURL(url => url.searchParams.get('filter.name') === 'Office');
@@ -23,12 +23,12 @@ test('applying another condition keeps an explicit false toggle from a direct li
   await page.goBack();
   await expect(active).toHaveText('Only active · No');
   await expect(office).toHaveCount(0);
-  await button(page, 'Filters').click();
+  await button(page, 'Filters 2').click();
   await page.getByRole('checkbox', { name: 'Only active' }).check();
   await button(page, 'Apply filters').click();
   await expect(page).toHaveURL(url => url.searchParams.get('filter.active') === 'true');
   await expect(office).toBeVisible();
-  await button(page, 'Filters').click();
+  await button(page, 'Filters 2').click();
   await page.getByRole('checkbox', { name: 'Only active' }).uncheck();
   await button(page, 'Apply filters').click();
   await expect(page).toHaveURL(url => !url.searchParams.has('filter.active'));
@@ -43,9 +43,9 @@ test('a single removal keeps the applied search and other filters across history
   await signIn(page);
   const params = { 'filter.search': 'p', 'filter.stores.name': 'Riverside', sort: '-name' };
   await page.goto(products + '?' + new URLSearchParams({ ...params, 'filter.seller.name': 'Portside' }));
-  const seller = button(page, 'Remove filter Seller');
-  const stores = button(page, 'Remove filter Stores');
-  const filters = button(page, 'Filters');
+  const seller = button(page, 'Remove filter Seller · Portside');
+  const stores = button(page, 'Remove filter Stores · Riverside');
+  const filters = button(page, /^Filters(?: \d+)?$/);
   const rows = page.locator('.flint-list .datagrid-table tbody tr');
   const search = page.getByRole('searchbox', { name: 'Search' });
   await expect(page.locator('.flint-list .datagrid-empty')).toContainText('No records match this search and these filters.');
@@ -57,6 +57,10 @@ test('a single removal keeps the applied search and other filters across history
     await expect(page.locator('.flint-list-toolbar')).toBeVisible();
     expect(await page.locator('.flint-list-toolbar').evaluate(el => el.clientHeight)).toBeLessThanOrEqual(122);
     await expect(page.locator('.flint-list .datagrid-empty')).toBeInViewport();
+    for (const control of [seller, stores, button(page, 'Reset filters')]) {
+      const { width, height } = await control.boundingBox();
+      expect(Math.min(width, height)).toBeGreaterThanOrEqual(44);
+    }
   }
   const path = info.outputPath('active-filters.png');
   await page.screenshot({ path, animations: 'disabled' });
@@ -95,7 +99,7 @@ test('active filters wrap long text, change language and stay applied when remov
   await signIn(page);
   const value = '<b>' + 'x'.repeat(96) + '</b>';
   await page.goto(products + '?' + new URLSearchParams({ 'filter.stores.name': value }));
-  const remove = button(page, 'Remove filter Stores');
+  const remove = button(page, 'Remove filter Stores · ' + value);
   await expect(remove).toContainText(value);
   await expect(remove.locator('b')).toHaveCount(0);
   for (const width of [1280, 390, 320]) {
@@ -105,14 +109,14 @@ test('active filters wrap long text, change language and stay applied when remov
     expect(await remove.evaluate(node => node.scrollWidth <= node.clientWidth + 1 &&
       node.getBoundingClientRect().right <= window.innerWidth)).toBeTruthy();
   }
-  await button(page, 'Filters').click();
+  await button(page, 'Filters 1').click();
   await page.getByRole('textbox', { name: 'Stores', exact: true }).fill('Unapplied');
   await page.getByRole('searchbox').fill('Pending');
   await page.locator('details.flint-utilities > summary').click();
   await page.locator('.flint-locale summary').click();
   await button(page, 'Русский').click();
   try {
-    await expect(button(page, 'Снять фильтр Магазины')).toContainText(value);
+    await expect(button(page, 'Снять фильтр Магазины · ' + value)).toContainText(value);
     await expect(page.getByRole('textbox', { name: 'Магазины', exact: true })).toHaveValue('Unapplied');
     await expect(page.getByRole('searchbox')).toHaveValue('Pending');
   } finally {

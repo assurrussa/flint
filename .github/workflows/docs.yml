@@ -47,14 +47,8 @@ jobs:
           examples/starter/web/node_modules/.bin/playwright install --with-deps chromium
       - name: Exercise standalone controls, clean package installs and request cancellation
         run: make test-datagrid test-panel-request test-components
-      - name: Compare embedded React and Vue pages on mobile and desktop
-        env:
-          FLINT_UX_PARITY: '1'
-          FLINT_UX_STRICT: '1'
-          FLINT_UX_WIDTHS: '390,1280'
-        run: |
-          node ui/tools/ux-matrix.mjs
-          FLINT_UX_STATES=1 node ui/tools/ux-matrix.mjs
+      - name: Check accessibility and React and Vue parity on mobile and desktop
+        run: make test-accessibility
       - name: Check guides, public APIs and runnable examples
         run: make docs-check
       - name: Verify the public Context7 configuration against its published schema
