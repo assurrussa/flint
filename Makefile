@@ -54,6 +54,7 @@ help:
 	  'Local gate: check (Go, formatting, lint, UI, browser modes, notifications and clean consumer)' \
 	  'Root package coverage: coverage-root (SQLite), coverage-all (all modules, SQL fixtures and Redis)' \
 	  'Session renewal: test-sso (local TLS issuer, React and Vue)' \
+	  'Documentation API: docs-api, docs-check-api' \
 	  'First login in the official Laravel Go template: test-first-login, docs-test-install' \
 	  'Generated page and widget policies in React and Vue: test-generated-components' \
 	  'Compare public Go and SDK contracts: FLINT_API_BASE=<commit> check-api (test-api-consumers for browsers)' \
@@ -260,6 +261,13 @@ profile:
 test-client-compatibility:
 	$(NPM) --prefix examples/starter/web run build
 	GO="$(GO)" NPM="$(NPM)" python3 -B scripts/test-client-compatibility.py
+
+.PHONY: docs-api docs-check-api
+docs-api:
+	GO="$(GO)" node ui/tools/docs-reference.mjs --write
+
+docs-check-api:
+	GO="$(GO)" node ui/tools/docs-reference.mjs
 
 .PHONY: check-api test-api-grid test-api-consumers
 check-api:

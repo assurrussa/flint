@@ -1,0 +1,85 @@
+# Console commands
+
+Run commands through the host entry point that registers Flint with
+Laravel Go. From the directory containing the application's `go.mod`,
+inspect the installed commands and help before changing anything.
+
+```sh
+go run . list
+go run . flint:doctor --help
+go run . flint:doctor --json
+```
+
+Which commands can run depends on the installed modules. The starter
+supports [command discovery](../examples/starter/README.md#flint-console-commands)
+even for disabled operations. Being listed does not grant access.
+
+## Inspect a deployment
+
+| Command | Use it to |
+| --- | --- |
+| `flint:doctor --json` | Inspect the selected client, version information, migration warnings and module inventory. |
+| `flint:doctor --strict --json` | Check required database schemas after migration. Exit code 1 indicates a failed check. |
+| `flint:prepare-ui` | Materialize the configured client's SDK and scaffold in the host. |
+
+An incompatible client can prevent startup. In that case run the
+[standalone preparation tool](installation.md#match-a-custom-client-to-the-registered-resources)
+before trying the host command again. Doctor never runs migrations.
+
+## Generate application code
+
+Use the generators as starting points. Review the files and register
+them in your app. Keep the model, migrations and business policy with
+the host. Choose the commands that apply to your project.
+
+```sh
+go run . flint:make:module --auth=host Catalog
+go run . flint:make:page Insights --auth=host --client both
+go run . flint:make:widget Stats --auth=host --client both
+go run . flint:make:field StockCode --client vue
+```
+
+| Command | What you supply |
+| --- | --- |
+| `flint:make:module NAME` | A module ID and policy mode when needed. Use `--kind=resources` for a group of existing registrations. |
+| `flint:make:page NAME` | Page name, required authorization mode and optionally the client. |
+| `flint:make:widget NAME` | Widget name, required authorization mode and optionally the client. |
+| `flint:make:field NAME` | Field name and optional key, component and output directories. |
+| `flint:make:resource NAME` | Resource name and optional existing model. A fixed revision column requires `--model`. |
+
+For example, create a resource for an existing Product. Substitute the
+actual import path and physical column name.
+
+```sh
+go run . flint:make:resource Product --model example.com/shop/models.Product --revision-column revision
+```
+
+Use [host, RBAC or panel authorization](extensions.md#generate-a-page-or-dashboard-widget)
+deliberately. `--auth=panel` exposes the page to every admitted user.
+Check the output directory before using `--force`, which may overwrite files.
+See [resource modules](resource-modules.md) for registration.
+
+## Manage administrators
+
+| Command | Scope |
+| --- | --- |
+| `flint:admin:create EMAIL` | Creates an independent administrator. Enter the password at both prompts. Only the first account automatically becomes an owner. |
+| `flint:admin:password EMAIL` | Resets an independent password and revokes existing sessions. |
+| `flint:admin:owner EMAIL` | Grants ownership to an existing independent administrator. |
+| `flint:admin:access:bootstrap NAMESPACE SUBJECT` | Grants the first Access manager permission after verification by the host. |
+| `flint:invitations:recover` | Reconciles enabled administrator invitations. Use `--isolated` with shared locks where appropriate. |
+
+See [independent login](admin-auth.md), [host bootstrap](access.md#move-an-existing-site-to-access)
+and [invitation recovery](admin-invitations.md) before changing permissions.
+
+## Optional adapters
+
+| Command | When to run it |
+| --- | --- |
+| `flint:mcp-dev` | A local IDE needs [application metadata](developer-mcp.md). |
+| `flint:mcp` | A local client uses [authorized record tools](mcp.md). |
+| `flint:uploads:work` | [GoUploads](../integrations/gouploads/README.md) is explicitly configured for an external worker. |
+
+Keep authentication material out of commands, screenshots and logs.
+Laravel commands such as `migrate`, `serve` and `queue:work` retain their
+normal application-specific configuration.

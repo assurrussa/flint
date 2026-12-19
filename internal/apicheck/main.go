@@ -18,13 +18,13 @@ import (
 const module = "github.com/assurrussa/flint"
 
 func main() {
-	if err := run(os.Stdin, os.Stdout); err != nil {
+	if err := run(os.Stdin, os.Stdout, len(os.Args) == 2 && os.Args[1] == "--docs"); err != nil {
 		_, _ = fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
 }
 
-func run(input io.Reader, out io.Writer) error {
+func run(input io.Reader, out io.Writer, docs bool) error {
 	files := make(map[string]string)
 	var paths []string
 	lines := bufio.NewScanner(input)
@@ -45,16 +45,27 @@ func run(input io.Reader, out io.Writer) error {
 	if len(paths) == 0 {
 		return errors.New("no Flint libraries found")
 	}
-	imp := importer.ForCompiler(token.NewFileSet(), "gc", func(path string) (io.ReadCloser, error) {
+	positions := token.NewFileSet()
+	imp := importer.ForCompiler(positions, "gc", func(path string) (io.ReadCloser, error) {
 		return os.Open(files[path])
 	})
-	result := make(map[string]map[string]string, len(paths))
+	result := make(map[string]any, len(paths))
+	aliases := make(map[string]string)
+	seen := make(map[*types.Package]bool)
 	for _, path := range paths {
 		pkg, err := imp.Import(path)
 		if err != nil {
 			return fmt.Errorf("loading %s: %w", path, err)
 		}
-		result[path] = surface(pkg)
+		if docs {
+			result[path] = reference(positions, pkg)
+			collectAliases(pkg, aliases, seen)
+		} else {
+			result[path] = surface(pkg)
+		}
+	}
+	if docs {
+		result["aliases"] = aliases
 	}
 	return json.NewEncoder(out).Encode(result)
 }

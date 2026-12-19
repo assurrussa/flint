@@ -18,12 +18,14 @@ until the site supplies its own login. Both paths support embedded React and Vue
 or [add a page with only Go](docs/first-panel.md).
 For an existing back office, use the [admin migration roadmap](docs/admin-roadmap.md)
 to decide what belongs in the host and what Flint already supports.
-For an existing installation, see [Upgrading from #177](docs/upgrade-from-177.md).
+For an existing installation, see [Upgrading Flint](docs/upgrading.md).
+Look up a [Go function](docs/go-api.md), [client SDK export](docs/sdk.md)
+or [Artisan command](docs/cli.md).
 To build a reusable component, follow [the extension walkthrough](docs/extensions.md).
 
 - **Add Flint to your app:** [the minimal runnable example](examples/minimal) has its own site, embedded Flint, and one optional custom module. The normal client needs neither Node nor a separate frontend build.
 - **Keep your Laravel handlers.** [My posts](docs/standalone-forms.md) connects a DataGrid and standalone forms to the application's routes, validation and use cases.
-- **Add a model-backed CRUD screen:** [the resource example](examples/laravel-resource) separates the Laravel Go model, the Flint resource, and the application build.
+- **Add a model-backed CRUD screen:** [Your first resource](docs/resources.md) separates the Laravel Go model, the Flint resource, and the application build.
 - **Try or deploy the full application:** [the Flint starter](examples/starter) remains the single full starter for Go and Dokploy. It includes independent accounts, Access, theme editing, deploy configuration and optional integrations.
 
 From the repository root, run `make minimal-react` or `make minimal-vue`.

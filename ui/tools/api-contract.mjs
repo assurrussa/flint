@@ -13,7 +13,7 @@ export function compare(before, after) {
 
 // Use TypeScript to discover re-exported types, including generic aliases.
 // vue-tsc subsequently compares both revisions in one program with actual SFC types.
-function sdkExports(dir, client, manifestKeys) {
+export function sdkExports(dir, client, manifestKeys, visit) {
   const entries = {
     '.': client === 'react' ? 'src/react/index.tsx' : 'src/vue/index.ts',
     './build': 'tools/build.d.mts',
@@ -41,13 +41,14 @@ function sdkExports(dir, client, manifestKeys) {
       const typeOnly = symbol.declarations?.some(d => d.isTypeOnly || d.parent?.parent?.isTypeOnly)
       const key = entry + ':' + symbol.name
       exports[key] = decl || typeOnly ? 'type' : 'value'
+      visit?.({ entry, source, symbol, target, checker, kind: exports[key] })
       if (decl?.typeParameters) parameters[key] = decl.typeParameters
     }
   }
   return { entries, exports, parameters }
 }
 
-function manifest(dir, client) {
+export function manifest(dir, client) {
   const archive = join(dir, 'sdk', 'flint-' + client + '.tgz')
   const sdk = JSON.parse(execFileSync('tar', ['-xOf', archive, 'package/package.json']))
   const files = new Set(execFileSync('tar', ['-tzf', archive], { encoding: 'utf8' }).split('\n'))
