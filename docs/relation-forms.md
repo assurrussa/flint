@@ -169,3 +169,12 @@ at startup. Other resources continue to work with the previous client.
 
 Run `make test-browser-relations` for the Starter and `make test-consumer`
 for the packaged SDKs and the training application.
+
+<details lang="ru">
+<summary>Как выбрать продавца в форме товара</summary>
+
+Опишите связь с продавцом в модели Laravel Go. Для выбора одной записи в форме используйте
+`flint.BelongsTo`. Ограничьте выдачу доступными продавцами и проверьте выбранную запись на
+сервере, даже если идентификатор прислали вручную.
+
+</details>

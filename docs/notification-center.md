@@ -29,6 +29,16 @@ prefixed `inbox` and `inbox_heads` tables. Removing the module removes its
 routes, header control and delivery channel while retaining the saved rows.
 Personal notifications are unavailable during role preview.
 
+<details lang="ru">
+<summary>Как сохранить уведомление в личном центре</summary>
+
+Подключите `flint.NotificationCenter()` и выполните миграции. Когда выгрузка готова,
+передайте в `panel.Notify` проверенный контекст получателя и `flint.InboxMessage` со
+стабильным ключом события. Повтор задачи должен использовать тот же ключ. Всплывающее
+сообщение формы в историю не записывается.
+
+</details>
+
 ## Deliver an event
 
 Use the **recipient's** verified context. Inside an admitted panel handler,

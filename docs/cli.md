@@ -26,6 +26,15 @@ An incompatible client can prevent startup. In that case run the
 [standalone preparation tool](installation.md#match-a-custom-client-to-the-registered-resources)
 before trying the host command again. Doctor never runs migrations.
 
+<details lang="ru">
+<summary>Как проверить панель и манифест клиента перед развёртыванием</summary>
+
+Запустите команду Artisan `go run . flint:doctor --strict --json` в той же конфигурации,
+что и веб-процесс. Проверьте код завершения и причину каждого отказа. Диагностика не
+применяет миграции.
+
+</details>
+
 ## Generate application code
 
 Use the generators as starting points. Review the files and register

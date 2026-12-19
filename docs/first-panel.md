@@ -42,6 +42,36 @@ component the client must have. `Menu` gives the page a stable ID and
 a title. An empty title in `Info` reuses that title. Change "Support" in
 one place to update the sidebar, breadcrumb and heading.
 
+### Add a reports page with the embedded Inertia client
+
+A simple Go report can use the same built-in page. Register
+`flint.Get("/sales", sales).Renders(flint.InfoPage).Menu("sales", "Sales")`
+in `Module.Routes`. Limit access to the intended employees with
+`.Policy(viewSales)`. The handler returns the report text.
+
+<!-- source: testdata/first-login/host/reports.go | func sales -->
+```go
+func sales(r *web.Request) *web.Response {
+    return flint.Info(r, "", "Sales reports are available to managers.")
+}
+```
+
+The [working reports module](routing.md#group-routes-and-enforce-a-policy)
+adds a detail page and an API endpoint under the same policy. Use the
+[standalone grid](grids.md) for a report with columns and row actions.
+
+<details lang="ru">
+<summary>Как добавить страницу отчётов на Go</summary>
+
+Зарегистрируйте
+`flint.Get("/sales", sales).Renders(flint.InfoPage).Menu("sales", "Продажи")`.
+Ограничьте доступ через `.Policy(viewSales)`. Обработчик `sales` может
+вернуть `flint.Info(r, "", body)` с текстом отчёта. Встроенные
+клиенты Inertia уже содержат этот экран. Для строк с действиями используйте
+`flint.GetGrid`.
+
+</details>
+
 ## Mount the panel
 
 In a site that already has a staff sign-in route, use your own

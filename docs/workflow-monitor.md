@@ -65,3 +65,12 @@ Run `go test -count=1 -run '^TestWorkflowMonitorSummary$' .` for the summary;
 `FLINT_TEST_WORKFLOW_SUMMARY_POSTGRES_URL` and
 `FLINT_TEST_WORKFLOW_SUMMARY_MYSQL_URL` supply separate disposable journal
 databases for that test.
+
+<details lang="ru">
+<summary>Как посмотреть ход фонового процесса</summary>
+
+Подключите `flint.WorkflowMonitor` к журналу Laravel Go и укажите доступные сценарии.
+Монитор показывает состояние процесса. За выполнение, повторы и сроки хранения записей
+отвечает приложение.
+
+</details>

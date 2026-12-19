@@ -33,6 +33,15 @@ methods or Flint imports on the model. When declaring the resource in a
 different package, qualify the type with the package name, for example
 `models.Product`.
 
+<details lang="ru">
+<summary>Как добавить справочник на основе модели</summary>
+
+Оставьте модель и миграции в приложении. Зарегистрируйте `flint.Model` с коротким списком
+полей и политикой доступа, подключите `flint.CRUD` либо набор стандартных модулей. Для
+одного отчёта с собственной выборкой достаточно отдельной таблицы.
+
+</details>
+
 ## Declare fields
 
 In your admin package import `github.com/assurrussa/flint`,

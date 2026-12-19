@@ -3,6 +3,7 @@
 function plainText(content) {
   return content
     .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/<\/?(?:details|summary)(?: lang="ru")?>/g, ' ')
     .replace(/^```.*$/gm, '')
     .replace(/!?\[([^\]]*)\]\([^)]+\)/g, '$1')
     .replace(/`([^`\n]+)`/g, '$1')

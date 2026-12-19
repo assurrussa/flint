@@ -62,10 +62,10 @@ go run . key:generate
 Run this command in your Laravel application, beside `go.mod`.
 
 ```sh
-go get github.com/assurrussa/flint@v0.0.0-20261219060119-1b6c60fc179c
+go get github.com/assurrussa/flint@v0.0.0-20261219125403-59905a4f0bf9
 ```
 
-Use this [tested pre-release revision](https://github.com/assurrussa/flint/commit/1b6c60fc179cdb6db2e82aaa7769adae7f0a8dc3)
+Use this [tested pre-release revision](https://github.com/assurrussa/flint/commit/59905a4f0bf994ed96a9304b487804597deeb5a3)
 for the examples in this guide. It includes `flint.Shell`, `flint.Get`,
 `flint.Prefix`, `flint.RenderGrid` and `flint.RenderForm`.
 Keep the resulting `go.mod` and `go.sum`. The template
@@ -74,6 +74,15 @@ starts with `go 1.27` and the pinned Flint dependency raises it to
 
 If your application already has a sign-in form, continue with
 [the staff policy](#existing-site-with-a-staff-policy).
+
+<details lang="ru">
+<summary>Как подключить Flint к Laravel Go</summary>
+
+В каталоге приложения с `go.mod` выполните команду установки из этого раздела. Зафиксируйте
+`go.mod` и `go.sum`. Для страницы на встроенном React или Vue отдельная сборка клиента не
+нужна.
+
+</details>
 
 #### Register independent authentication
 
