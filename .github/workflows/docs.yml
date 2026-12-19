@@ -1,0 +1,49 @@
+name: Documentation
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: documentation-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: |
+            go.sum
+            integrations/*/go.sum
+            examples/starter/go.sum
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            site/package-lock.json
+            ui/package-lock.json
+            examples/starter/web/package-lock.json
+      - name: Install pinned dependencies and Chromium
+        run: |
+          make deps docs-deps
+          examples/starter/web/node_modules/.bin/playwright install --with-deps chromium
+      - name: Check guides, public APIs and runnable examples
+        run: make docs-check
+      - name: Install the documented public version in a fresh Laravel application
+        if: github.event_name != 'pull_request'
+        run: |
+          docker pull postgres:17-alpine
+          make docs-test-install
