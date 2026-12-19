@@ -396,3 +396,71 @@ test('a named edit link and its authorized breadcrumb preserve only the list sel
   await expect(page.getByText('Harbour journal 1', { exact: true })).toBeVisible();
   await expect(button(page, 'Restore')).toHaveCount(1);
 });
+
+test('host-owned dates, times, numbers and email use one controlled payload', async ({ page }, info) => {
+  await signInDirectory(page);
+  await link(page, 'My posts').click();
+  const values = {
+    author: 'Harbour desk', email: '', fee: '', publishOn: '', publishAt: '',
+    type: 'feature', approved: true, revision: '9007199254740993',
+  };
+  await page.route(list + '/create', async route => {
+    const response = await route.fetch();
+    const data = await response.json();
+    data.props.form = {
+      ...data.props.form, values,
+      fields: [
+        { key: 'author', kind: 'text', label: 'Author', readOnly: true, hint: 'Managed by the editorial team.' },
+        { key: 'email', kind: 'email', label: 'Contact email', hint: 'Used for review only.' },
+        { key: 'fee', kind: 'number', label: 'Fee' },
+        { key: 'publishOn', kind: 'date', label: 'Publication date' },
+        { key: 'publishAt', kind: 'time', label: 'Publication time' },
+        { key: 'type', kind: 'select', label: 'Section', readOnly: true, choices: [{ value: 'feature', label: 'Feature' }] },
+        { key: 'approved', kind: 'checkbox', label: 'Approved', readOnly: true },
+      ],
+    };
+    await route.fulfill({ response, json: data });
+  });
+  const writes = [];
+  await page.route(list, async route => {
+    if (route.request().method() !== 'POST') return route.continue();
+    writes.push(route.request().postDataJSON());
+    if (writes.length === 1) {
+      return route.fulfill({ status: 422, json: {
+        message: 'Enter an email address.', errors: { email: ['Enter an email address.'] },
+      } });
+    }
+    await route.fulfill({ status: 204 });
+  });
+  await link(page, 'New post').click();
+  const field = label => page.getByLabel(label, { exact: true });
+  const email = field('Contact email');
+  await expect(field('Author')).toHaveJSProperty('readOnly', true);
+  await expect(field('Author')).toHaveAccessibleDescription('Managed by the editorial team.');
+  await expect(field('Section')).toBeDisabled();
+  await expect(field('Approved')).toBeDisabled();
+  await expect(email).toHaveAttribute('type', 'email');
+  await expect(field('Fee')).toHaveAttribute('type', 'number');
+  await expect(field('Publication date')).toHaveAttribute('type', 'date');
+  await expect(field('Publication time')).toHaveAttribute('type', 'time');
+  await email.fill('editor');
+  await field('Fee').fill('12.50');
+  await field('Publication date').fill('2027-01-15');
+  await field('Publication time').fill('09:15:30');
+  await button(page, 'Create post').click();
+  await expect(email).toBeFocused();
+  await expect(email).toHaveAccessibleDescription('Used for review only. Enter an email address.');
+  await expect(page.getByText('Enter an email address.')).toHaveCount(1);
+  const payload = { ...values, email: 'editor', fee: '12.50', publishOn: '2027-01-15', publishAt: '09:15:30' };
+  expect(writes).toEqual([payload]);
+  await page.setViewportSize({ width: 1280, height: 930 });
+  await capture(page, info, 'native-form');
+  await page.setViewportSize({ width: 320, height: 920 });
+  await capture(page, info, 'native-form-mobile');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await email.fill('editor@example.test');
+  await expect(email).toHaveAccessibleDescription('Used for review only.');
+  await button(page, 'Create post').click();
+  await expect(page).toHaveURL(list);
+  expect(writes).toEqual([payload, { ...payload, email: 'editor@example.test' }]);
+});

@@ -108,6 +108,12 @@ the author replaces it. `form.Checkbox` uses a boolean.
 The other controls use strings. `Form.Prepare` checks the field description
 and fills missing values on a copy. The host validates every submission.
 
+For native email, number, date and time inputs, see
+[Schedule a review](forms.md#schedule-a-review). Set a value next to a
+field with `.Default("12.50")` or supply it in `Values`. Use `.Hint(...)`
+for help text. A `.ReadOnly()` field remains in the JSON, so always
+recompute trusted values in the handler.
+
 For edits, load the authorized record in the GET handler. Use `http.MethodPatch`
 or `http.MethodPut` and set `Values` to a flat map. All values are visible to the
 browser, including additional keys like the decimal string `revision`. Keep

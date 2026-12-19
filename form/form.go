@@ -23,10 +23,13 @@ type Form struct {
 
 // Field describes one control in the order it should appear.
 type Field struct {
-	Key     string   `json:"key"`
-	Label   string   `json:"label"`
-	Kind    string   `json:"kind"`
-	Choices []Choice `json:"choices,omitempty"`
+	Key        string   `json:"key"`
+	Label      string   `json:"label"`
+	Kind       string   `json:"kind"`
+	Choices    []Choice `json:"choices,omitempty"`
+	HintText   string   `json:"hint,omitempty"`
+	IsReadOnly bool     `json:"readOnly,omitempty"`
+	initial    any
 }
 
 // Choice is a single select option.
@@ -38,6 +41,18 @@ type Choice struct {
 // Text displays a single line of text.
 func Text(key, label string) Field { return Field{Key: key, Label: label, Kind: "text"} }
 
+// Email displays a native email input. The host validates the address.
+func Email(key, label string) Field { return Field{Key: key, Label: label, Kind: "email"} }
+
+// Number displays a native number control. Its JSON value stays a string.
+func Number(key, label string) Field { return Field{Key: key, Label: label, Kind: "number"} }
+
+// Date displays a calendar date (YYYY-MM-DD), without a time zone.
+func Date(key, label string) Field { return Field{Key: key, Label: label, Kind: "date"} }
+
+// Time displays a wall-clock time (HH:MM or HH:MM:SS), without a date.
+func Time(key, label string) Field { return Field{Key: key, Label: label, Kind: "time"} }
+
 // Textarea displays a multiline text control.
 func Textarea(key, label string) Field { return Field{Key: key, Label: label, Kind: "textarea"} }
 
@@ -47,6 +62,26 @@ func Checkbox(key, label string) Field { return Field{Key: key, Label: label, Ki
 // Select displays one of the supplied string options.
 func Select(key, label string, choices ...Choice) Field {
 	return Field{Key: key, Label: label, Kind: selectKind, Choices: choices}
+}
+
+// Default supplies an initial string or checkbox boolean when Form.Values
+// omits this key. Prepare copies it into Values, including false or "".
+func (f Field) Default(value any) Field {
+	f.initial = value
+	return f
+}
+
+// Hint adds help text associated with the control and its errors.
+func (f Field) Hint(text string) Field {
+	f.HintText = text
+	return f
+}
+
+// ReadOnly keeps the initial value in the flat payload. The receiving
+// handler must still ignore or verify it, just like other client data.
+func (f Field) ReadOnly() Field {
+	f.IsReadOnly = true
+	return f
 }
 
 var fieldName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_-]*$`)
@@ -76,34 +111,44 @@ func (f Form) Prepare() (Form, error) {
 			return Form{}, err
 		}
 	}
+	// An action-only SDK form has an empty control list.
+	if f.Fields == nil {
+		f.Fields = []Field{}
+	}
 	f.Values = values
 	return f, nil
 }
 
 func (f Field) prepare(values map[string]any) error {
-	value, supplied := values[f.Key]
 	switch f.Kind {
-	case "text", "textarea", selectKind:
-		if f.Kind == selectKind {
-			if err := f.checkChoices(); err != nil {
-				return err
-			}
+	case selectKind:
+		if err := f.checkChoices(); err != nil {
+			return err
 		}
-		if _, ok := value.(string); supplied && !ok {
-			return fmt.Errorf("form: %q requires text", f.Key)
-		}
-		if !supplied {
-			values[f.Key] = ""
-		}
+		fallthrough
+	case "text", "textarea", "email", "number", "date", "time":
+		return setValue[string](values, f)
 	case "checkbox":
-		if _, ok := value.(bool); supplied && !ok {
-			return fmt.Errorf("form: %q requires a boolean", f.Key)
-		}
-		if !supplied {
-			values[f.Key] = false
-		}
+		return setValue[bool](values, f)
 	default:
 		return fmt.Errorf("form: unknown control %q", f.Kind)
+	}
+}
+
+func setValue[T string | bool](values map[string]any, field Field) error {
+	var initial T
+	var ok bool
+	if field.initial != nil {
+		if initial, ok = field.initial.(T); !ok {
+			return fmt.Errorf("form: %q requires a %T default", field.Key, initial)
+		}
+	}
+	if value, supplied := values[field.Key]; supplied {
+		if _, ok = value.(T); !ok {
+			return fmt.Errorf("form: %q requires a %T", field.Key, initial)
+		}
+	} else {
+		values[field.Key] = initial
 	}
 	return nil
 }

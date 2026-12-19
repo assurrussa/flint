@@ -1,6 +1,9 @@
 package form_test
 
 import (
+	"encoding/json"
+	"maps"
+	"strings"
 	"testing"
 
 	"github.com/assurrussa/flint/form"
@@ -38,11 +41,48 @@ func TestPrepareRejectsMalformedDeclarations(t *testing.T) {
 		{Fields: []form.Field{form.Text("__proto__", "Key")}},
 		{Fields: []form.Field{{Kind: "unknown", Key: "body", Label: "Body"}}},
 		{Fields: []form.Field{title}, Values: map[string]any{"title": true}},
+		{Fields: []form.Field{title.Default(1)}, Values: map[string]any{"title": ""}},
 		{Fields: []form.Field{form.Checkbox("public", "Public")}, Values: map[string]any{"public": "yes"}},
 		{Fields: []form.Field{title}, Values: map[string]any{"private": struct{}{}}},
 	} {
 		if _, err := entry.Prepare(); err == nil {
 			t.Errorf("accepted invalid declaration: %+v", entry)
 		}
+	}
+}
+
+func TestNativeControlsKeepStringsAndExplicitValues(t *testing.T) {
+	price := form.Number("price", "Price")
+	spec := form.Form{Fields: []form.Field{
+		price.Hint("In dollars").Default("12.00"),
+		form.Date("day", "Day").Default("2026-10-01"),
+		form.Time("at", "Time").Default("14:30:15"),
+		form.Email("email", "Email").Default("unused@example.test").ReadOnly(),
+		form.Checkbox("public", "Published").Default(true),
+	}, Values: map[string]any{"public": false, "email": ""}}
+	prepared, err := spec.Prepare()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]any{"price": "12.00", "day": "2026-10-01", "at": "14:30:15", "public": false, "email": ""}
+	if !maps.Equal(prepared.Values, want) || len(spec.Values) != 2 {
+		t.Fatalf("wrong defaults: %+v", prepared.Values)
+	}
+	data, err := json.Marshal(prepared)
+	if err != nil || strings.Contains(string(data), "unused@example.test") || !strings.Contains(string(data), `"readOnly":true`) ||
+		!strings.Contains(string(data), `"hint":"In dollars"`) || price.HintText != "" {
+		t.Fatalf("unexpected projection: %s %v", data, err)
+	}
+	for _, field := range []form.Field{
+		price.Default(1), form.Date("day", "Date").Default(true),
+		form.Checkbox("public", "Published").Default("true"),
+	} {
+		if _, err := (form.Form{Fields: []form.Field{field}}).Prepare(); err == nil {
+			t.Fatalf("accepted %q", field.Key)
+		}
+	}
+	empty, err := (form.Form{}).Prepare()
+	if err != nil || empty.Fields == nil || empty.Values == nil {
+		t.Fatalf("action-only SDK form: %+v %v", empty, err)
 	}
 }
