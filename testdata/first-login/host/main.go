@@ -28,7 +28,7 @@ func main() {
 		BasePath: os.Getenv("FLINT_BASE_PATH"),
 		LoginURL: "/staff/sign-in",
 	}
-	modules := []flint.Module{flint.Dashboard()}
+	modules := flint.Shell()
 	if os.Getenv("WITH_ACCESS") == "1" {
 		modules = append(modules, flint.Access(flint.AccessConfig{
 			Policies:              &flint.AccessPolicies{Admission: admitStaff},

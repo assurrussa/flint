@@ -1,10 +1,12 @@
 """Install the committed Flint module into a pristine Laravel Go application."""
+import argparse
 import base64
 from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
 import pty
+import re
 import secrets
 import select
 import shutil
@@ -29,7 +31,17 @@ def output(*args, **kwargs):
     return subprocess.check_output(args, text=True, **kwargs).strip()
 
 
-def install(work, app, env):
+def walkthrough():
+    guide = (root / 'docs/installation.md').read_text()
+    version, = re.findall(r'^go get ' + re.escape(module) + r'@(v[\d.a-zA-Z-]+)$', guide, re.M)
+    entry, = re.findall(r'```go\n(package main\n.*?)\n```', guide, re.S)
+    fixture = (fixtures / 'main.go').read_text().split('package main\n', 1)[1]
+    if entry != 'package main\n' + fixture.expandtabs(4).rstrip():
+        raise SystemExit('The installation example differs from testdata/first-login/main.go')
+    return version, entry + '\n'
+
+
+def install(work, app, env, docs):
     source = os.environ.get('FLINT_FIRST_LOGIN_TEMPLATE')
     if not source:
         source = work / 'laravel'
@@ -42,6 +54,17 @@ def install(work, app, env):
     subprocess.run(['tar', '-xf', tar, '-C', app], check=True)
     print('laravel/go', template, next(line for line in (app / 'go.mod').read_text().splitlines()
                                        if line.startswith('go ')))
+
+    if docs:
+        version, entry = walkthrough()
+        env.update(GOPROXY='https://proxy.golang.org,direct', GOENV='off', GOPATH=str(work / 'gopath'),
+                   GOMODCACHE=str(work / 'mod'), GOFLAGS='-modcacherw -trimpath', GOTOOLCHAIN='local',
+                   GOSUMDB='sum.golang.org', GONOSUMDB='none', GOPRIVATE='', GONOPROXY='none',
+                   GIT_ALLOW_PROTOCOL='https', GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM='1')
+        print('Installing the documented version', version, 'with an empty GOMODCACHE')
+        subprocess.run([go, 'get', module + '@' + version], cwd=app, env=env, check=True)
+        (app / 'main.go').write_text(entry)
+        return verify_install(app, env, version)
 
     # Use Go's canonical module zip and version, including tags if present.
     # Resolve only this checkout. Git's file-only settings live in this one subprocess.
@@ -77,16 +100,23 @@ def install(work, app, env):
     checksums.update((Path(release['Dir']) / 'go.sum').read_text().splitlines())
     (app / 'go.sum').write_text('\n'.join(sorted(checksums)) + '\n')
     subprocess.run([go, 'get', module + '@' + version], cwd=app, env=env, check=True)
+    return verify_install(app, env, version, release)
+
+
+def verify_install(app, env, version, release=None):
     subprocess.run([go, 'mod', 'tidy'], cwd=app, env=env, check=True)
     subprocess.run([go, 'mod', 'verify'], cwd=app, env=env, check=True)
     installed = json.loads(output(go, 'list', '-m', '-json', module, cwd=app, env=env))
-    if (installed['Version'] != version or installed['Sum'] != release['Sum']
-            or installed['GoModSum'] != release['GoModSum']):
-        raise SystemExit('The installed module differs from the selected commit')
-    for client in ('react', 'vue'):
-        for asset in (f'ui/dist/{client}/flint-manifest.json', f'ui/sdk/flint-{client}.tgz'):
-            if (Path(installed['Dir']) / asset).read_bytes() != (root / asset).read_bytes():
-                raise SystemExit('Installed client differs from the checkout')
+    if installed['Version'] != version or not installed.get('Sum') or not installed.get('GoModSum'):
+        raise SystemExit('Expected the exact checksummed Flint version')
+    directory = Path(installed['Dir'])
+    if release:
+        if any(installed[key] != release[key] for key in ('Sum', 'GoModSum')):
+            raise SystemExit('The installed module differs from the selected commit')
+        for client in ('react', 'vue'):
+            for asset in (f'ui/dist/{client}/flint-manifest.json', f'ui/sdk/flint-{client}.tgz'):
+                if (directory / asset).read_bytes() != (root / asset).read_bytes():
+                    raise SystemExit('Installed client differs from the checkout')
     manifest = json.loads(output(go, 'mod', 'edit', '-json', cwd=app, env=env))
     dependencies = {dep['Path']: dep['Version'] for dep in manifest['Require']}
     if manifest.get('Replace') or dependencies[module] != version or dependencies['go.laravel.com'] != 'v0.4.0':
@@ -99,7 +129,7 @@ def install(work, app, env):
         for name in ('go.mod', 'go.sum'):
             shutil.copyfile(app / name, report / name)
         print('Dependency report', report)
-    return revision
+    return directory
 
 
 @contextmanager
@@ -123,7 +153,7 @@ def postgres():
         output('docker', 'stop', '-t', '2', container)
 
 
-def check_browser(work, app, env, mode, base, revision, password):
+def check_browser(work, app, env, mode, base, directory, password):
     for client in ('react', 'vue'):
         with socket.socket() as sock:
             sock.bind(('127.0.0.1', 0))
@@ -131,7 +161,7 @@ def check_browser(work, app, env, mode, base, revision, password):
         url = 'http://127.0.0.1:' + port
         config = dict(env, APP_URL=url, SERVER_HOST='127.0.0.1', SERVER_PORT=port,
                       FLINT_CLIENT=client, FLINT_BASE_PATH=base)
-        manifest = output('git', 'show', revision + f':ui/dist/{client}/flint-manifest.json', cwd=root)
+        manifest = (directory / f'ui/dist/{client}/flint-manifest.json').read_text()
         digest = json.loads(manifest)['assetHashes']['app.js']
         server = subprocess.Popen([work / 'site', 'serve'], cwd=app, env=config, stdout=subprocess.DEVNULL)
         try:
@@ -182,10 +212,10 @@ def create_admin(work, app, env, email, password):
         os.close(terminal)
 
 
-def test(work):
+def test(work, docs):
     app = work / 'app'
     env = fixture_environment()
-    revision = install(work, app, env)
+    directory = install(work, app, env, docs)
     shutil.copy(fixtures / 'check.mjs', work)
     (work / 'node_modules').symlink_to(root / 'examples/starter/web/node_modules')
     password = secrets.token_hex(20)
@@ -214,7 +244,7 @@ def test(work):
             raise SystemExit('Only the first account should be an owner')
         print('PASS two interactive account creations, one initial owner')
         for base in ('/admin', '/office'):
-            check_browser(work, app, env, 'independent', base, revision, password)
+            check_browser(work, app, env, 'independent', base, directory, password)
 
         # Build the stock Inertia homepage only after verifying the embedded panel.
         subprocess.run([npm, 'ci', '--no-audit', '--no-fund'], cwd=app, env=fixture_environment(), check=True)
@@ -233,7 +263,7 @@ def test(work):
                                created_at, updated_at)
             SELECT n, label, label || '@example.test', now(), crypt('{password}', gen_salt('bf')), n < 3, n = 1, now(), now()
             FROM (VALUES (1, 'manager'), (2, 'staff'), (3, 'reader')) AS accounts(n, label);''')
-        check_browser(work, app, env, 'host', '/admin', revision, password)
+        check_browser(work, app, env, 'host', '/admin', directory, password)
 
         env['WITH_ACCESS'] = '1'
         result = command('migrate')
@@ -252,9 +282,12 @@ def test(work):
                 raise SystemExit('Expected a single committed grant and no change on repeat')
         print('PASS four ineligible targets rejected, one management grant after repeated bootstrap')
         for base in ('/admin', '/office'):
-            check_browser(work, app, env, 'access', base, revision, password)
+            check_browser(work, app, env, 'access', base, directory, password)
 
 
 if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--docs', action='store_true', help='install the version printed in the guide')
+    args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix='flint-login-') as temporary:
-        test(Path(temporary).resolve())
+        test(Path(temporary).resolve(), args.docs)
