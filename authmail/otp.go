@@ -75,5 +75,9 @@ func (o *OTPOutbox) Cancel(ctx context.Context, id string) error {
 }
 
 func (o *OTPOutbox) Run(ctx context.Context) error {
-	return adminauth.RunMail(adminauth.OTPOutboxContext(ctx, o.prefix), o.settings.Mail, func(bool) {})
+	sender, err := adminauth.WorkerSender(ctx, o.settings.Mail)
+	if err != nil {
+		return err
+	}
+	return adminauth.RunMail(adminauth.OTPOutboxContext(ctx, o.prefix), sender, func(bool) {})
 }
