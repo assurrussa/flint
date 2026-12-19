@@ -34,7 +34,7 @@ New scaffolds set `pagesDir: './pages'` in
 outside this directory. The `Flint/` namespace is reserved for built-in pages.
 
 For an existing client that boots, run `go run . flint:prepare-ui` from the application
-root, then `npm install ./flint-sdk.tgz` in the client directory.
+root, then [match the Vite peer and refresh the SDK lockfile](upgrading.md#refresh-an-existing-custom-client) in the client directory.
 Preparation preserves the Vite configuration. Add `pagesDir` there to opt in.
 Explicit `pages` entries take precedence, including `false` to omit a page.
 Explicit components still control their own layout, as in the

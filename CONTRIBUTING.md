@@ -55,6 +55,44 @@ For integration packages, link the package README directly.
   entry point. Review `context7.json` when adding or retiring a guide.
   Historical releases, internal plans and performance reports stay below.
 
+## Check the documentation
+
+Use Node 24, Go from `go.mod` and Python 3. From the repository root, run
+`make deps docs-deps browser-install` once, followed by `make docs-check`.
+This runs the same guide and example checks as the pull request workflow.
+
+| Check | What it covers |
+| --- | --- |
+| `make docs-check-links` | Navigation, local files, Markdown fragments, source line ranges, image descriptions, Context7 coverage, code syntax, command names and referenced Go and SDK exports |
+| `make docs-check-api` | Regeneration in memory from Go, TypeScript and the SDK archives |
+| `make docs-test-examples` | Go page, policy, resource and CLI tests, type checking, production builds and Chromium interactions on both clients |
+| `make docs-test-install` | Published Go module, independent and host sign-in, permissions, integration modules and SDK builds in a clean consumer |
+| `make test-first-login` | The same login scenarios from the local Git commit, including changes awaiting publication |
+
+The last two checks need Docker with `docker pull postgres:17-alpine`,
+Chromium and network access. The publication workflow runs the public
+consumer on `main` and on manual runs. A pull request can test a proposed
+installation revision locally before changing the guide.
+
+### Keep working examples in sync
+
+Place a marker immediately before a fenced block to compare it with a
+whole file or named top-level Go declarations. Use a path from the
+repository root and separate declarations with ` | ` in display order.
+Close each selected declaration with an unindented `}`. The checker
+converts leading Go tabs to four spaces.
+
+```md
+<!-- source: testdata/docs/office/posts.go | func Posts -->
+```
+
+See [the grid example](docs/grids.md) and [the two client examples](docs/components.md).
+The markers guard against editing the guide without changing its runnable
+fixture. Add the fixture's test to `docs-test-examples`. A fragment without
+a marker may depend on the surrounding guide. The checker looks up known
+package names and named SDK imports in these fragments. It cannot infer
+host types or verify an application's business rules.
+
 ## Update the API reference
 
 Run `make docs-api` with Go and the UI dependencies installed. Commit

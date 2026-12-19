@@ -45,7 +45,12 @@ func checkTitle(r *web.Request) *web.Response {
     }
     return web.Fail(r.ValidateInto(&input, rule.Field(&input.Title, rule.Required)))
 }
+```
 
+Use this handler in the panel's route list alongside your application's
+`saveReport` mutation. Assign the route its normal record policy.
+
+```go
 flint.Route{
     Method: http.MethodPost, Path: "/reports",
     Handler: saveReport, Precognition: checkTitle,
