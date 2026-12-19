@@ -4,9 +4,10 @@ import { signIn } from './support.js';
 test('renders external HTTPS only for opt-in fields in list and detail', async ({ page }) => {
   await signIn(page);
   const website = 'https://example.test/services?source=flint#hours';
+  const list = '**/admin/categories';
   for (const allowed of [false, true]) {
     await page.goto('/admin');
-    await page.route('**/admin/categories', async route => {
+    const fixture = async route => {
       const response = await route.fetch();
       const data = await response.json();
       const field = data.props.resource.fields.find(item => item.key === 'name');
@@ -19,7 +20,8 @@ test('renders external HTTPS only for opt-in fields in list and detail', async (
       delete headers['content-length'];
       delete headers['content-encoding'];
       await route.fulfill({ status: response.status(), headers, json: data });
-    }, { times: 1 });
+    };
+    await page.route(list, fixture);
     const categories = page.getByRole('navigation', { name: 'Administration' }).getByRole('link', { name: 'Categories', exact: true });
     // Wait for the intercepted visit before checking rows on the destination.
     const [response] = await Promise.all([
@@ -28,10 +30,12 @@ test('renders external HTTPS only for opt-in fields in list and detail', async (
     ]);
     expect(response.status()).toBe(200);
     expect(Number(response.headers()['content-length'])).toBe((await response.body()).byteLength);
-    await page.waitForURL('**/admin/categories');
+    await page.waitForURL(list);
 
     const row = page.getByRole('row').filter({ hasText: 'Fixture website' });
     await expect(row).toHaveCount(1);
+    // Removing interception during the visit can stall Chromium's module preloads.
+    await page.unroute(list, fixture);
     await checkWebsite(row, allowed, website);
     await row.getByRole('button', { name: 'View', exact: true }).click();
     await checkWebsite(page.getByRole('dialog', { name: 'View record' }), allowed, website);
