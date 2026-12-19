@@ -1,0 +1,60 @@
+package office
+
+import (
+	"context"
+	"net/http"
+	"testing"
+
+	laravel "go.laravel.com"
+	"go.laravel.com/laraveltest"
+	"go.laravel.com/web"
+
+	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/resource"
+)
+
+func TestOffice(t *testing.T) {
+	for _, client := range []flint.Client{flint.React, flint.Vue} {
+		t.Run(string(client), func(t *testing.T) {
+			// Test identities only. A real host uses its authenticated employee.
+			cfg := flint.Config{
+				BasePath: "/office",
+				Client:   client,
+				ResolvePrincipal: func(*web.Request) (flint.Principal, bool, error) {
+					return flint.Principal{Namespace: "fixture", Subject: "employee"}, true, nil
+				},
+				Authorize: func(context.Context, flint.Principal) error { return nil },
+			}
+			publish := func(r *web.Request) error {
+				if r.Header.Get("X-Test-Role") != "writer" {
+					return resource.ErrForbidden
+				}
+				return nil
+			}
+			calls := 0
+			create := func(*web.Request) *web.Response {
+				calls++
+				return web.NoContent()
+			}
+			panel := flint.New(cfg, flint.Shell(Posts(create, publish))...)
+			app := laraveltest.New(t, laravel.Options{Packages: []laravel.Package{panel}})
+			app.Get("/office").AssertOK().AssertPropMissing("navigation.1")
+			app.Get("/office/posts").AssertStatus(http.StatusForbidden)
+			app.PostJSON("/office/posts", struct{}{}).AssertStatus(http.StatusForbidden)
+			app.GetJSON("/office/search/items?q=new").AssertOK().AssertJSONMissingPath("items.0")
+			writer := app.WithHeader("X-Test-Role", "writer")
+			writer.Get("/office").AssertOK().AssertSee(`"key":"weekly-goal"`).AssertSee("All posts")
+			writer.Get("/office/posts").AssertOK().AssertInertia(flint.GridPage).
+				AssertProp("grid.title", "Posts").AssertProp("grid.rows.0.id", "42").
+				AssertProp("grid.links.0.url", "/office/posts/create")
+			writer.Get("/office/posts/create").AssertOK().AssertInertia(flint.FormPage).
+				AssertProp("form.title", "New post").AssertProp("form.url", "/office/posts").
+				AssertProp("form.back.url", "/office/posts")
+			writer.GetJSON("/office/search/items?q=new").AssertOK().AssertJSONPath("items.0.url", "/office/posts/create")
+			writer.PostJSON("/office/posts", struct{}{}).AssertStatus(http.StatusNoContent)
+			if calls != 1 {
+				t.Fatalf("create handler called %d times", calls)
+			}
+		})
+	}
+}
