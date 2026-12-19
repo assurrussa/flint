@@ -5,6 +5,9 @@ Keep the application's login, sessions and `laravel.Options`. Start with
 the embedded client. The [minimal app](../examples/minimal/main.go) runs
 the host website and the panel in one process.
 
+For a single page, begin with [Your first panel](first-panel.md). The example
+below adds a reporting section with several routes and a shared policy.
+
 ## Mount a shell
 
 ```go

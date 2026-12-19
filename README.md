@@ -15,7 +15,7 @@ The stock Laravel Go welcome page has no `/login` route. Use the first path
 until the site supplies its own login. Both paths support embedded React and Vue.
 
 [Read the Flint guide](docs/index.md), follow [Installation](docs/installation.md),
-or [add your first admin page](docs/custom-pages.md).
+or [add a page with only Go](docs/first-panel.md).
 For an existing back office, use the [admin migration roadmap](docs/admin-roadmap.md)
 to decide what belongs in the host and what Flint already supports.
 For an existing installation, see [Upgrading from #177](docs/upgrade-from-177.md).
