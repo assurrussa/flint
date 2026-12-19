@@ -23,6 +23,10 @@
 - Use keyed `flint.Grid` and `flint.GridColumn` literals to allow for new
   optional controls, pagination and value formatting. Empty cells now
   show a dash and booleans use translated Yes and No labels.
+- Use [field constructors](docs/forms.md#choose-controls) or keyed
+  `form.Field` literals. Standalone fields now support defaults, hints,
+  read-only display and native email, number, date and time controls.
+  Rebuild custom clients with the matching SDK before using these controls.
 
 #### Upgrading from the API baseline `bd55f25`
 

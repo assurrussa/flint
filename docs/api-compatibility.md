@@ -173,6 +173,12 @@ literals to allow for the new `Icon` and `Overflow` fields. `RenderGrid`
 now projects only declared columns from `GridRow.Values`. Pass any revision
 needed for a write in the action's `Body`. Authorize it again in the handler.
 
+Use keyed `flint.Grid` and `flint.GridColumn` literals for optional list
+controls, formatting and pagination. For standalone forms replace positional
+`form.Field` literals with constructors, for example `form.Text("title", "Title")`.
+Keyed fields still work. Update the [client SDK](installation.md#match-a-custom-client-to-the-registered-resources)
+before using native inputs or read-only controls in a custom build.
+
 The [route tests](../routes_test.go) exercise the names and policies.
 `make test-browser-minimal` verifies the website, panel and optional
 module in the React and Vue clients under a custom prefix.
