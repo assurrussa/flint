@@ -5,6 +5,10 @@ Use this guide when administrators need to assign and revoke permissions.
 
 Enable role-based access control with `flint.Access(...)`. It works with the host's Laravel session, a custom identity resolver, or the independent Flint login. Each panel selects its existing login mode. Users gain membership through an explicit grant to their `Principal`. For example, `laravel/42` and `flint-admin/42` identify different participants.
 
+If the host already owns organization membership, see
+[show different order fields to managers and accountants](organization-fields.md).
+That example keeps the site's existing roles.
+
 ## Move an existing site to Access
 
 Keep the site's login, session middleware and user identifiers. When moving
@@ -330,6 +334,32 @@ Configure `AccessConfig.RedisConnection` using a named Laravel Redis connection 
 The refresh interval defaults to 30 seconds. `MaxAge=0` keeps using the latest successful snapshot through a prolonged source outage. A positive `MaxAge` starts at the beginning of the successful source read. Operations that need the snapshot return 503 after expiry until the next successful reload. Access management can still use the authoritative source for recovery. If Redis is down at startup, the worker waits briefly, loads from the source and relies on the timer until subscribing. A restored subscription triggers a reload.
 
 Expose `AccessStatus()` through the host's authenticated operations or health interface. It gives the local generation, snapshot observation, last successful reload and sanitized source and bus diagnostics. This interface remains usable while the authorization snapshot is unavailable. `WatchAccessChanges(ctx)` observes applied generations. It reports participant changes when they can be attributed safely. A changed role, a generation gap or an ambiguous update requests a full recheck.
+
+### Choose a refresh policy for several replicas
+
+For a staff panel that can tolerate up to two minutes without a successful
+catalogue read, start with this configuration. Import `time` and use the
+same installation ID on each replica of this installation. Give staging its
+own ID. Use a connection name from the host's Laravel Redis configuration.
+
+```go
+access := flint.Access(flint.AccessConfig{
+    RefreshInterval: 30 * time.Second,
+    MaxAge:          2 * time.Minute,
+    RedisConnection: "default",
+    InstallationID:  "shop-production",
+})
+```
+
+Redis notifies other replicas of a change. The periodic read also covers a
+missed notification. Choose `MaxAge` from the longest period your business
+can accept decisions based on stale permissions. Leave room for a full
+refresh and a retry. If no stale decisions are acceptable, check critical
+operations against the authoritative host service at execution time.
+
+Monitor the age of each replica's last good read and an expired snapshot's
+503 responses. Rehearse an outage and recovery using the steps below.
+An in-flight request keeps the decision it already acquired.
 
 ### Verify a revocation across replicas
 
