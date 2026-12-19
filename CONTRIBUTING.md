@@ -135,6 +135,62 @@ examples in the [Go](docs/go-api.md) and [SDK](docs/sdk.md) guides.
 without rewriting it. Review changes to the API compatibility baseline
 separately.
 
+## Maintain the Context7 library
+
+The [user guide](docs/context7.md) explains how to query `/assurrussa/flint`.
+Context7 reads the public Markdown on `main`. The site, generated
+reference and local checks share that source. Add public pages to
+[the guide contents](docs/index.md) and review [context7.json](context7.json)
+when changing folders or excluded files. Keep maintainer notes, test
+fixtures and obsolete migration instructions out of the public index.
+List real released tags in `previousVersions` only after publication.
+
+### Verify ownership and connect updates
+
+1. Open the [library](https://context7.com/assurrussa/flint) in the intended
+   teamspace. Follow [Claim your library](https://context7.com/docs/howto/claiming-libraries)
+   to finish verification. The `url` and `public_key` in the repository are
+   public proof. Confirm the claim in Library Owners.
+2. Create a [Context7 API key](https://context7.com/dashboard) that can read
+   documentation and refresh the library. Store it as `CONTEXT7_API_KEY` in
+   the repository's [Actions secrets](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets#creating-secrets-for-a-repository).
+   Never put the API key in `context7.json` or pass it as a workflow input.
+3. Open [the Context7 workflow](https://github.com/assurrussa/flint/actions/workflows/context7.yml).
+   Select `main`, enable refresh and run the smoke suite. The workflow waits
+   for a newer, nonempty, finalized index. Check the recorded update time
+   and retrieval report before running the full suite. An accepted refresh
+   request alone gives no guarantee that a specific page is searchable.
+
+The [workflow](.github/workflows/context7.yml) also requests a refresh on
+pushes to `main` that touch the configuration or documentation paths.
+Queries run only on manual dispatch. Forks and pull requests cannot run
+the synchronization job. Without a secret, the configuration job records
+a notice and the synchronization job is skipped. Setting the secret
+does not replay previous events. Dispatch the workflow after adding it.
+
+### Test the published index
+
+- `make docs-check-links` checks document selection, question sources and
+  scoring offline. `make docs-context7-schema` checks the configuration
+  against the [published schema](https://context7.com/schema/context7.json).
+- Use `make docs-context7` with `FLINT_REPORT_DIR` set to a fresh output
+  directory for the full live test. For an eight-question sample, run
+  `python3 -B scripts/context7_check.py --smoke --report "$FLINT_REPORT_DIR/sample.json"`.
+  Set `CONTEXT7_API_KEY` through a secret manager to use the account quota.
+- After a service interruption, repeat the Python command with `--resume`.
+  It skips completed questions and refuses to mix different index dates
+  or question sets. If the edition changed, use a new output filename.
+
+The [question set](testdata/docs/context7.json) covers 38 topics in English
+and Russian. Each query gets one attempt at retrieval. A hit requires an
+expected Flint source and evidence in that same excerpt. Generic library
+rules, other repositories and a term found only in a different chapter
+do not count. The passing target is 95% overall, with at least one
+installation answer containing the exact documented revision. Review
+misses by language and verify examples against the pinned consumer.
+The result measures retrieval. Test any generated application separately.
+Context7 publishes its own benchmark score.
+
 ## Maintainer notes
 
 - [Admin migration roadmap](docs/admin-roadmap.md)

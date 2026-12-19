@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import { withBase } from 'vitepress'
 import { search } from '../../search.mjs'
 
+const ready = ref(false)
 const dialog = ref()
 const field = ref()
 const query = ref('')
@@ -61,12 +62,15 @@ function move(event, step) {
   else links[next].focus()
 }
 
-onMounted(() => window.addEventListener('keydown', shortcut))
+onMounted(() => {
+  window.addEventListener('keydown', shortcut)
+  ready.value = true
+})
 onBeforeUnmount(() => window.removeEventListener('keydown', shortcut))
 </script>
 
 <template>
-  <button type="button" class="manual-trigger" aria-label="Search documentation" aria-haspopup="dialog" @click="open">
+  <button type="button" class="manual-trigger" :disabled="!ready" aria-label="Search documentation" aria-haspopup="dialog" @click="open">
     <span class="vpi-search" aria-hidden="true"></span>
     <span>Search</span><kbd aria-hidden="true">/</kbd>
   </button>

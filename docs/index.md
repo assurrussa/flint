@@ -18,6 +18,7 @@ The embedded React and Vue clients can render the same pages from Go.
 - [Your first panel](first-panel.md)
 - [Existing Laravel application](host-application.md)
 - [Configuration](configuration.md)
+- [Context7 and AI assistants](context7.md)
 - [Minimal runnable panel](../examples/minimal/README.md)
 - [Full starter](../examples/starter/README.md)
 

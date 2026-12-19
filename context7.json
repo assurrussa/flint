@@ -4,6 +4,7 @@
   "public_key": "pk_gNodxGoIvXtQByc3DVvLt",
   "projectTitle": "Flint for Laravel Go",
   "description": "Flint (github.com/assurrussa/flint) adds an Inertia admin panel to Laravel Go. Build dashboards, menus, standalone DataGrid lists and forms, model resources, roles and notifications in Go with embedded React and Vue clients.",
+  "branch": "main",
   "folders": [
     "docs",
     "reference",

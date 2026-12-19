@@ -130,7 +130,7 @@ export function contextFiles(config, files) {
       const file = join(folder, entry.name)
       if (config.excludeFolders.includes(file) || entry.name === 'node_modules') continue
       if (entry.isDirectory()) visit(file)
-      if (['.md', '.mdx', '.html', '.rst', '.asciidoc'].includes(extname(file)) && indexed(file) && !files.has(file)) {
+      if (['.md', '.mdx', '.markdown', '.txt', '.html', '.rst', '.asciidoc', '.adoc', '.ipynb'].includes(extname(file)) && indexed(file) && !files.has(file)) {
         throw new Error('Add to the contents or exclude from Context7: ' + file)
       }
     }

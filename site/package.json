@@ -9,6 +9,8 @@
     "preview": "node preview.mjs"
   },
   "devDependencies": {
+    "ajv": "8.20.0",
+    "ajv-formats": "3.0.1",
     "github-slugger": "2.0.0",
     "markdown-it": "15.1.1",
     "vitepress": "2.0.0-alpha.21",
