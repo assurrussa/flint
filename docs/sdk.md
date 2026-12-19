@@ -6,6 +6,11 @@ The host builds the selected SDK with its own extension code.
 
 ## Pick an entry point
 
+In the documentation search, include the client name to find its export.
+Try `React Button` or `Vue DataGrid`. If two entry points export the same
+name, include the subpath. For example, `Vue form.FormField` finds the
+field type for a standalone form.
+
 | Entry | React | Vue | Purpose |
 | --- | --- | --- | --- |
 | Package root | [flint-react](../reference/sdk/react.md) | [flint-vue](../reference/sdk/vue.md) | Panel components, hooks or composables, requests and notifications |

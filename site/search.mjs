@@ -1,21 +1,39 @@
 // Match headings and identifiers first. An edition's plain text is requested
 // once, on demand. No search request leaves the site.
+function plainText(content) {
+  return content
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/^```.*$/gm, '')
+    .replace(/!?\[([^\]]*)\]\([^)]+\)/g, '$1')
+    .replace(/`([^`\n]+)`/g, '$1')
+    .replace(/\*\*([^*\n]+)\*\*/g, '$1')
+    .replace(/\|/g, ' ').replace(/\s+/g, ' ').trim()
+}
+
 export function sections(url, source, headings, chapter) {
   const lines = source.split('\n')
+  // Use the documented Go import name. A package such as flintmcp need
+  // not have the same name as the last segment of its import path.
+  const pkg = source.match(/^Import `[^`]+` as `(\w+)`\./m)?.[1]
+  const sdk = headings[0]?.text.match(/^(React|Vue) SDK exports$/)?.[1].toLowerCase()
   const parents = []
   return headings.map(({ level, id, line, text }, i) => {
     parents.length = level - 1
     const group = parents.filter(Boolean).join(' › ')
     parents.push(text)
     const content = lines.slice(line, (headings[i + 1]?.line ?? lines.length + 1) - 1).join('\n')
-    const body = content
-      .replace(/<!--[\s\S]*?-->/g, '')
-      .replace(/^```.*$/gm, '')
-      .replace(/!?\[([^\]]*)\]\([^)]+\)/g, '$1')
-      .replace(/`([^`\n]+)`/g, '$1')
-      .replace(/\*\*([^*\n]+)\*\*/g, '$1')
-      .replace(/\|/g, ' ').replace(/\s+/g, ' ').trim()
+    const body = plainText(content)
     const entry = { url: level === 1 ? url : url + '#' + id, title: text, group, body }
+    if (level === 3 && pkg) {
+      entry.pkg = pkg
+      // An earlier paragraph may mention the same field. Store the start
+      // of its definition so the excerpt includes the actual signature.
+      for (const [row, key] of content.matchAll(/^\| \[`(\w+)`\].*$/gm)) {
+        const offset = body.indexOf(plainText(row))
+        if (offset >= 0) (entry.members ??= {})[key.toLowerCase()] = offset
+      }
+    }
+    if (level === 3 && sdk) entry.sdk = sdk
     // A command table defines the name. A shell example only uses it.
     if (/^\|\s*Command\s*\|/m.test(content)) {
       const names = Array.from(content.matchAll(/^\|\s*`(flint:[\w:-]+)/gm), match => match[1])
@@ -97,6 +115,8 @@ export function search(entries, query) {
   const phrase = query.trim().toLowerCase().replace(/^(\w+(?:\.\w+)*)\(\)$/, '$1')
   const words = terms(phrase)
   if (!words.length) return []
+  const sdk = phrase.match(/^(react|vue)[ .]([\w.]+)$/)
+  const selector = phrase.match(/^(?:(\w+)\.)?(\w+)\.(\w+)$/)
   const hits = []
   for (const entry of entries) {
     const title = entry.title.toLowerCase()
@@ -105,10 +125,18 @@ export function search(entries, query) {
     const summary = entry.summary?.toLowerCase()
     const body = entry.body.toLowerCase()
     const name = group.split(' › ')[0] + '.' + title
+    const member = selector && entry.members && selector[2] === title &&
+      (!selector[1] || selector[1] === entry.pkg) && Object.hasOwn(entry.members, selector[3])
     let score = 0
-    if (title === phrase || name === phrase || entry.commands?.includes(phrase)) score = 100
+    // A qualified Go declaration wins over an identically named SDK
+    // subpath (form.Form). With a client name, prefer that SDK instead.
+    if (entry.pkg && entry.pkg + '.' + title === phrase) score = 180
+    else if (member || (sdk && sdk[1] === entry.sdk && sdk[2] === title)) score = 150
+    else if (sdk && sdk[1] === entry.sdk && title.endsWith('.' + sdk[2])) score = 140
+    else if (title === phrase || name === phrase || entry.commands?.includes(phrase)) score = 100
     else if (label === phrase) score = 80
     else if (label?.split(' ').includes(phrase) || (phrase.length > 3 && title.includes(phrase))) score = 35
+    const exact = score >= 100
     let matches = 0
     let specific = false
     for (const word of words) {
@@ -120,21 +148,21 @@ export function search(entries, query) {
     }
     // Require both terms in a short query. Longer questions can match partially.
     // A package or chapter name alone should not return every child heading.
-    if (!specific || matches < Math.min(2, words.length)) continue
+    if (!exact && (!specific || matches < Math.min(2, words.length))) continue
     if (matches === words.length) score += 5
     if (body.includes(phrase) || summary?.includes(phrase)) score += 6
     if (!group) score += 2
-    hits.push({ entry, score })
+    hits.push({ entry, score, memberOffset: member ? entry.members[selector[3]] : undefined })
   }
-  return hits.sort((a, b) => b.score - a.score).slice(0, 16).map(({ entry }) => {
+  return hits.sort((a, b) => b.score - a.score).slice(0, 16).map(({ entry, memberOffset }) => {
     const summary = entry.summary?.toLowerCase()
     const text = summary && (!entry.body || words.some(word => summary.includes(word))) ? entry.summary : entry.body
     const lower = text.toLowerCase()
     const offset = Math.min(...words.map(w => lower.indexOf(w)).filter(i => i >= 0))
-    const start = text === entry.body && Number.isFinite(offset) && offset > 42
-      ? text.lastIndexOf(' ', offset - 30) + 1 : 0
+    const start = memberOffset ?? (text === entry.body && Number.isFinite(offset) && offset > 42
+      ? text.lastIndexOf(' ', offset - 30) + 1 : 0)
     const end = start + 175
     const excerpt = (start ? '…' : '') + text.slice(start, end) + (text.length > end ? '…' : '')
-    return { ...entry, excerpt, words }
+    return { ...entry, excerpt, words: memberOffset !== undefined ? [selector[3]] : words }
   })
 }

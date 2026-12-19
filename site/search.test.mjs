@@ -51,6 +51,41 @@ function manual() {
 
 const items = manual()
 
+test('a qualified Go symbol opens the package declaration, including aliased imports', () => {
+  for (const [query, target] of [
+    ['datagrid.ResolveActions()', 'datagrid.md#resolveactions'],
+    ['fields.Text', 'resource-fields.md#text'],
+    ['flintmcp.Client', 'integrations-mcp.md#client'],
+    ['form.Form', 'form.md#form'],
+  ]) assert.equal(search(items, query)[0]?.url, 'reference/go/' + target, query)
+})
+
+test('fields and methods show the requested member inside the receiving type', () => {
+  for (const [query, target, excerpt] of [
+    ['flint.Panel.Run()', 'flint.md#panel', 'Run(options'],
+    ['Config.BasePath', 'flint.md#config', 'BasePath string'],
+    ['flint.ExportFile.Read', 'flint.md#exportfile', 'Read('],
+    ['flint.AccessConfig.Source', 'flint.md#accessconfig', 'Source AccessSource'],
+    ['datagrid.Page.PageSize', 'datagrid.md#page', 'PageSize int'],
+  ]) {
+    const hit = search(items, query)[0]
+    assert.equal(hit?.url, 'reference/go/' + target, query)
+    assert.ok(hit.excerpt.includes(excerpt), hit.excerpt)
+  }
+})
+
+test('the client name selects the SDK and distinguishes subpath exports', () => {
+  for (const client of ['react', 'vue']) {
+    for (const [query, fragment] of [
+      [' Button', 'button'], ['.Field', 'field'], [' Form', 'formform'],
+      [' datagrid.DataGrid', 'datagriddatagrid'], [' form.FormField', 'formformfield'],
+    ]) {
+      const hit = search(items, client + query)[0]
+      assert.equal(hit?.url, 'reference/sdk/' + client + '.md#' + fragment, client + query)
+    }
+  }
+})
+
 test('each Artisan command opens its definition before setup examples', () => {
   for (const command of commandNames()) {
     const hit = search(items, command)[0]

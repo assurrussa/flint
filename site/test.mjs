@@ -206,6 +206,18 @@ async function interactive() {
     await field.fill('flint:admin:create')
     await expect(results.first()).toHaveAttribute('href', home.pathname + 'docs/cli#manage-administrators')
     await expect(results.first()).toContainText('flint:admin:create EMAIL')
+    for (const [query, target] of [
+      ['fields.Text', 'go/resource-fields#text'],
+      ['flintmcp.Client', 'go/integrations-mcp#client'],
+      ['form.Form', 'go/form#form'],
+      ['React Form', 'sdk/react#formform'],
+      ['Vue Button', 'sdk/vue#button'],
+      ['flint.Panel.Run()', 'go/flint#panel'],
+    ]) {
+      await field.fill(query)
+      await expect(results.first()).toHaveAttribute('href', home.pathname + 'reference/' + target)
+    }
+    await expect(results.first()).toContainText('Run(options')
     await field.fill('How do I restore a deleted post?')
     await expect(results.first()).toHaveAttribute('href', home.pathname + 'docs/requests#delete-or-restore-a-post')
     await snapshot('question')
