@@ -81,6 +81,27 @@ Choose one admission policy. Setting both `Config.Authorize` and
 migration](access.md#move-an-existing-site-to-access) before adding role
 management to an existing site.
 
+### Identify the panel account
+
+To let people edit their own details in either login mode, add
+[profile fields](admin-auth.md#add-fields-to-the-current-users-profile).
+The host supplies the fields, validation and storage. Both embedded clients
+render the form on the standard profile page.
+
+Flint uses the authenticated Laravel user's ID by default. To use another identity provider, set `Config.ResolvePrincipal` to a function that returns the stable account identity from trusted authentication state. Flint resolves the principal once before panel authorization. Policies and profile callbacks can read it with `flint.PrincipalFrom(ctx)`. With a custom resolver, use that principal for panel authorization, resource scope, permissions and profile display. Laravel continues to expose the host session through its own authentication API.
+
+```go
+func resolvePanelPrincipal(r *web.Request) (flint.Principal, bool, error) {
+    account, found, err := staffSessions.Account(r)
+    if err != nil || !found {
+        return flint.Principal{}, false, err
+    }
+    return flint.Principal{Namespace: "staff", Subject: account.ID}, true, nil
+}
+```
+
+Use a stable namespace of up to 128 bytes from `a-z`, `0-9`, `.`, `_` and `-`. Flint reserves `laravel` for the host adapter and `flint-admin` for its own accounts. The subject can use up to 4096 bytes and must contain a non-whitespace character. Account IDs are case-sensitive. The resolver returns `found=false` for a guest and an error for a provider failure. The panel still checks admission after resolving the principal. The default adapter preserves existing language and appearance preferences.
+
 ## Configure storage only where needed
 
 | Field | Behavior |
@@ -120,3 +141,7 @@ application cannot boot, fix the configuration or [rebuild an incompatible
 client](installation.md#match-a-custom-client-to-the-registered-resources)
 before running the command. See [deployment checks](installation.md#check-deployment-readiness)
 for the tables covered by strict mode.
+
+### Server error diagnostics
+
+Server failures include a request ID that matches the server log. To enable technical details, set `Config.DiagnoseError` to a function that checks a dedicated permission on the current `*web.Request` and returns a `flint.Diagnostic{Code, Reason}` from a display-safe mapping of `flint.Failure.Err`. An empty diagnostic or a policy error keeps details from the response. Configuration is optional and works in production with application debug disabled. Error pages use session flash to keep details out of browser history. Without session middleware, pages show the request ID and JSON responses still use the policy. Keep SQL, credentials, submitted values, error chains, and stack traces out of the diagnostic description.

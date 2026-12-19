@@ -41,7 +41,7 @@ narrow screen and 200% zoom. In a screen reader, check the spoken name,
 value and error for each custom field. Verify navigation after a cancelled
 request and a server redirect.
 
-After [installing the development dependencies](../README.md#build-and-check-flint),
+After [installing the development dependencies](../CONTRIBUTING.md#build-and-check-flint),
 run these commands in the Flint checkout.
 
 ```sh

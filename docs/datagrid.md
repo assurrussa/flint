@@ -277,6 +277,36 @@ restore operations use [the resource connection](resource-forms.md#use-a-separat
 when configured. Otherwise they use the request database. Selecting a different
 database inside `Scope` alone cannot redirect a native write.
 
+## Declare CRUD filters
+
+Declare exact filters and typed conditions beside each resource. The model can stay in the Laravel application without importing Flint. An exact filter refers to a readable field by its public key, even when Laravel maps it to a different column.
+
+```go
+options.Filters = []crud.Option[Category]{
+    crud.WithFilters(crud.Exact[Category]("name")),
+    crud.WithFilters(crud.Toggle("active", "Only active", func(
+        query *model.Builder[Category], enabled bool,
+    ) *model.Builder[Category] {
+        return query.WhereEq("enabled", enabled)
+    })),
+}
+```
+
+Existing models can still provide defaults through `FlintFilters() []crud.Filter[Category]`. Use `crud.ExcludeFilters[Category]("name")` when a registration must omit an inherited filter. `Field.Filter` and `FlintFilters()` share the same namespace. Flint applies exclusions to inherited filters before adding resource filters. To replace an inherited key, exclude it and add its replacement. Duplicate effective keys fail application startup.
+
+Use `crud.Scope` for a predicate with a `bool`, `int64`, or `string` input. Flint validates `filter.<key>` parameters before invoking any condition. It applies each condition as a separate `AND` group on top of the application's access scope. The same predicates apply to rows and the result count.
+
+New filters skip empty and absent inputs and accept explicit `false` or `0`. Unchecking a previously enabled toggle omits its parameter. Older exact text filters declared with `Field.Filter` continue to match the empty string when a URL explicitly requests it.
+
+Operators can [remove one applied filter](#remove-one-active-filter).
+The host can [set defaults and narrow a list](#defaults-and-context-for-model-lists)
+or [change the heading action](resource-actions.md#add-an-action-to-the-list-heading)
+based on the effective filters.
+
+The resource list can refresh the current query, preview its readable fields, and delete an authorized row after confirmation. Versioned deletions use the row revision so a concurrent update requires another review.
+
+Choose the [presentation of each resource](resource-fields.md#resource-presentation) in Go. For example, the starter opens product details in a drawer, creates products in a dialog and edits them on a full page with localized tabs.
+
 ## List search and relation filters
 
 Mark a readable mapped text field with `fields.Searchable()` to include it
@@ -354,38 +384,7 @@ and CSV downloads with two teams.
 
 ## Create form suggestions
 
-Use `fields.Initial` to suggest an editable value when someone opens a new
-record. The [starter category](../examples/starter/bootstrap/app.go) starts
-with [**Enabled** checked](starter-category-create-react.png).
-
-```go
-fields.Boolean("enabled", "Enabled", fields.Editable(), fields.Initial(true))
-fields.Select("size", "Size", sizes, fields.Editable(), fields.Initial("M"))
-fields.MultiSelect("sizes", "Available sizes", sizes, fields.Editable(),
-    fields.Initial([]string{"S", "M"}))
-```
-
-Text and Textarea accept strings, Boolean accepts booleans, and Integer
-accepts signed integers that fit the mapped column. Select takes a declared
-choice key and MultiSelect takes a slice of distinct keys. Flint checks the
-declaration when it registers the resource. Only fields writable on create
-can specify suggestions. Uploads, RichText and custom scalar decoders are
-unsupported.
-
-The form submits its displayed values, including a user's explicit `false`,
-`0` or cleared selection. An untouched suggestion does not mark the form as
-modified. Opening an edit form still reads the stored record. A direct create
-request that omits a field retains the application's usual validation and
-write behavior.
-
-For a native relation, use `fields.InitialFromFilter("post-id")` on the
-`flint.BelongsTo` declaration. The [starter attachment resource](../examples/starter/bootstrap/message_attachments.go)
-declares an integer `post-id` filter. Opening **Attach a file** from a filtered
-list [preselects the post](starter-attachment-create-vue.png). The named filter must
-exist and match the relation key's type. Only the declared filter supplies
-a candidate. The same scoped query supplies the choices and, when necessary,
-fetches the selected post beyond the first 50. An unavailable post is left
-unselected. The writer checks the chosen relation again on save.
+[Suggest editable defaults on the create form](resource-fields.md#create-form-suggestions).
 
 ## Resource acceptance
 
@@ -398,7 +397,7 @@ a conventional model-backed resource and a specialized resource.
 | --- | --- | --- |
 | Declare a resource | A typed model registration describes fields and checks policy/scope. | A short declaration for `Category` yields index, record view, and create/edit/delete UI without duplicating page or form code; hidden fields and denied operations stay hidden. |
 | Browse the resource | [RenderGrid](grids.md#search-filter-and-sort-rows) and the resource index share search, sorting, text and choice filters and page sizes. The posts browser suite covers selection, return links and last-page recovery in both clients. The host scopes the standalone query. | Advanced resource filters, saved views and automatic loading remain separate. The portable grid emits events for custom controls. |
-| Understand an [empty resource list](#empty-resource-lists) | The resource owns messages, permissions and toolbar actions. | React and Vue distinguish an empty catalog from search, filters, trash, failed refresh and an out-of-range page. A reader without a create grant sees no create link. |
+| Understand an [empty resource list](datagrid.md#empty-resource-lists) | The resource owns messages, permissions and toolbar actions. | React and Vue distinguish an empty catalog from search, filters, trash, failed refresh and an out-of-range page. A reader without a create grant sees no create link. |
 | Change a model | Create forms support explicit initial values and scoped relation suggestions. Writes use typed Laravel validation, transactional hooks and optimistic concurrency. | Suggestions can be changed or cleared. Direct writes retain their omission semantics. A stale edit cannot silently overwrite a newer record. |
 | Show per-row commands | A standalone grid resolves actions from callbacks. Versioned resources using the native writer support [typed actions](resource-actions.md) in a row, detail view and selection. | Both embedded clients hide denied actions and explain disabled transitions. The starter exercises a shared cancellation form and rollback after a conflict. |
 | Use relationships | `flint.BelongsTo` supports native Laravel Go associations with `int64` or `string` IDs. [Form selectors](relation-forms.md) save a set of links with the parent. [Collection tabs](relation-manager.md) save changes independently. | In the starter, edit a seller's products, attach stores to a product and follow the reverse collection on the store. Both clients keep parent edits while a child form is open. |
@@ -455,436 +454,40 @@ the selection only to a form submission.
 
 ## Resource presentation
 
-See [resource form layouts](resource-forms.md) for operation-specific tabs
-and sections, conditional fields, inline editing and creating a copy.
-
-Set `Presentation` on a `flint.Resource[T]` to choose how its actions open.
-With no configuration, View opens a modal and Create and Edit open full pages.
-View also supports `resource.Drawer`. Create and Edit each accept
-`resource.FullPage`, `resource.Modal` or `resource.Drawer`.
-
-For long notes or article bodies, opt in to loading a live record's detail
-when it opens. Declare a version column and keep the heavy fields off the
-index. All writers must advance that version on every change.
-
-```go
-Concurrency: resource.Concurrency{RevisionColumn: "revision"},
-Fields: []flint.Field{
-    fields.Text("name", "Name"),
-    fields.Textarea("note", "Note", fields.HideOnIndex()),
-},
-Presentation: resource.Presentation{LazyDetail: true},
-```
-
-The web list omits detail-only values and links. **View** fetches a fresh
-projection on each opening, including direct views and custom detail slots.
-The server reads from the resource writer, reapplies the scope and policies,
-and checks the viewer and revision against the list. An obsolete snapshot
-requires refreshing the list. Transient failures offer a retry. Attachments
-and repeaters retain their own loading rules. The trash list, standalone
-grid and public Go list API retain their normal behavior. The model query
-still reads and formats the full row. This reduces transferred HTML and JSON. Keep the default eager detail for small records.
-Fields also required for editing or bulk actions may be present as separate
-inputs. Use field read permissions for confidentiality.
-
-Rebuild older custom clients before enabling this option. Try it with
-`FLINT_DEMO_LAZY_ORDERS=true` on the independent Starter.
-See the [retry state on React](starter-order-retry-react.png) and
-[loaded order on Vue](starter-order-detail-vue.png).
-To compare sizes and local handler times for 25 records with 4 KiB notes,
-run `go test -count=1 -v ./internal/modules/crud -run TestDetailPayload`.
-
-See the starter's [product drawer](starter-product-drawer-react.png),
-[creation dialog](starter-product-create-vue.png) and
-[full-page editor](starter-product-edit-react.png). The photo in these
-examples was uploaded through the form. The seed data has no product images.
-
-The [starter catalog](../examples/starter/bootstrap/catalog.go) groups the
-product fields separately from the seller picker. For a resource with a
-text field, an image upload and a `BelongsTo` picker, the configuration can
-look like this.
-
-```go
-products.Presentation = resource.Presentation{
-    View: resource.Drawer, Create: resource.Modal, Edit: resource.FullPage,
-    TitleField: "name", PreviewField: "photo",
-    Tabs: []resource.FormTab{
-        {Key: "product", Title: "Product", Titles: map[string]string{"ru": "Товар"},
-            Fields: []string{"name", "photo"}},
-        {Key: "relations", Title: "Relations", Titles: map[string]string{"ru": "Связи"},
-            Fields: []string{"seller"}},
-    },
-}
-```
-
-Tab names and groups belong to the host. Each key must be unique and each
-tab needs a title and at least one declared field. Unknown or repeated fields
-fail registration. Use public field keys, including the key of an editable
-relationship. Omit optional fields from this declaration when the host disables
-them. A title must refer to readable text and a preview to a readable image
-upload, both visible in the record detail.
-
-React and Vue group the controls available for the current operation. Unassigned
-controls appear first under General. Empty groups disappear, and a single group
-needs no tab bar. Switching tabs preserves the draft and file selections. Save
-validates the whole form and brings the first invalid field into view. Tabs
-use the existing relationship operations and write policy.
-
-Opening a modal or drawer from the list visits the normal form URL. Following
-that URL directly or reloading it opens a full page. On small screens dialogs
-fill the viewport. Closing a changed form prompts before discarding the draft.
-Save, delete and cancel use the same [return link](#returning-from-a-resource-form)
-as a full page. Rebuild custom React and Vue clients with the matching SDK to
-use the optional `ResourcePresentation`, `FormSurface` and `FormTab` types.
-
-## Image and avatar fields
-
-Use `fields.Image("image_url", "Product image", fields.Editable())` or
-`fields.Avatar("avatar_url", "Avatar")` for a readable string URL. Set
-`fields.Column(...)` to point the declaration at a differently named model
-column. Both are presentation options: editable fields accept the URL as text.
-Uploads, resizing and storage drivers are not part of this feature.
-
-Standalone renderers accept `image: 'image'` or `image: 'avatar'` on a column,
-with optional `imageAlt`. The browser loads a same-origin absolute path or an
-HTTPS URL, lazily and without a referrer. A missing or failed URL gets a
-placeholder. Hosts should restrict which HTTPS origins their users may supply
-where required by their privacy policy.
-
-### Native belongs-to fields
-
-Declare the native association on the Laravel model. In Flint, declare it
-once in `ModelOptions.Relations`:
-
-```go
-flint.BelongsTo[Product]("category", "Category", "category",
-    visibleCategories, categoryLabel, fields.Editable())
-```
-
-Add `fields.SearchChoicesBy("name")` to an existing editable `flint.BelongsTo`
-field when its choices are numerous. The option declares one mapped text
-column on the related Laravel model, not another association or a new scope.
-Flint checks the same create/edit policy and choice predicates before searching.
-Search is a literal contains match (case behavior follows the database) and
-returns up to 50 matches. In the form, type into the relation field and select
-a suggestion by click or with the arrow keys and Enter. Escape closes the
-suggestions without changing the selected record. Saving the association
-still uses the ordinary write-time validation.
-
-
-The strings are the public field key, the display label and Laravel's
-association name. The foreign key defaults to `category_id`; use
-`fields.Column(...)` if Laravel maps it to another column. The field is
-appended after the ordinary resource fields. Omit `fields.Editable()` for
-a read-only field. See the [product example](../examples/laravel-resource).
-
-The related model's ID and the foreign key must have the same underlying type,
-either `int64` or `string`. The foreign key can be nullable. The related scope
-may only add WHERE predicates and must preserve the query shape and connection.
-Use an explicit `WhereRaw("1 = 1")`
-only for a catalogue fully visible to the caller. Pass a model scope method
-through this callback instead of adding `scope=...` to the association tag:
-this keeps list visibility and write validation identical. The list uses Laravel's constrained
-eager loading: one related query per configured association and page with
-matching keys. Form options are limited to 50 authorized rows in ID order,
-plus the current choice if it is still authorized. The submitted ID is
-checked again inside the write transaction on the resource's context
-connection. An unavailable association is not projected, and an update that
-omits the field preserves the stored reference. A nullable field can be
-cleared explicitly. Use the current React or Vue client for the selector.
-
-Use the default selector for a small reference catalogue. For a larger catalogue,
-enable `SearchChoicesBy` so users can find authorized records beyond the initial
-50 choices. Configure list sorting and filtering separately from the form selector.
+[Choose a page, modal or drawer for a resource](resource-fields.md#resource-presentation).
 
 ### Format the list value of an existing field
 
-Use `fields.DisplayUsing` on a readable field. For example, the product
-model can provide an ordinary Go method that combines its name and its loaded
-category. Configure the same field that the form already uses:
-
-```go
-fields.Text("name", "Name", fields.Editable(), fields.Sortable(),
-    fields.DisplayUsing(Product.NameWithCategory))
-```
-
-Flint calls the method with the model after Laravel has loaded the page and
-its configured relationships. It does not initiate another load. The method
-should handle a nil relation, which may be missing or outside the allowed
-scope. The returned string replaces the displayed value in the list. For an
-image or avatar, return an image URL. The form, writes, sorting and filtering
-still use the original mapped column.
-
-For example, a boolean field can show a label in the list and still use a
-checkbox in the form:
-
-```go
-fields.Boolean("active", "Active", fields.Editable(), fields.Filterable(),
-    fields.DisplayUsing(func(product Product) string {
-        if product.Active {
-            return "Published"
-        }
-        return "Draft"
-    }))
-```
-
-### Select and MultiSelect fields
-
-Declare the choices once on a resource field, in the order they should appear:
-
-```go
-sizes := []resource.Choice{
-    {Value: "S", Label: "Small"},
-    {Value: "M", Label: "Medium"},
-    {Value: "L", Label: "Large"},
-}
-fields.Select("size", "Default size", sizes, fields.Editable())
-fields.MultiSelect("sizes", "Available sizes", sizes, fields.Editable())
-```
-
-Use a string for Select and Laravel's `db.JSON[[]string]` backed by a JSON
-column for MultiSelect. Use pointer fields for nullable columns. The table
-shows labels; the form and model use the stored keys. An empty selection
-saves an empty array for an optional MultiSelect. Submitted values must be
-configured keys and cannot contain duplicates. A retired key already in
-storage remains readable and is preserved when the field is omitted from an
-update; to change the selection, remove retired keys before saving. Choice
-filtering is unavailable for these field types. Use [BelongsToMany](relation-forms.md) for a join table. Inline editing supports single-select fields. Use matching Flint server and client SDK versions.
-
-### HTML source and visual editing
-
-See [HTML source in React](starter-html-source-react.png) and
-[the visual editor in Vue](starter-html-visual-vue.png). Both clients offer both modes.
-
-Use `fields.HTML("html_annotation", "HTML annotation", fields.Editable())`
-for a string or nullable string containing HTML. The React and Vue clients
-start in source mode. The visual editor supports paragraphs, line breaks,
-bold, italic, underline, flat ordered and unordered lists, and clearing
-formatting. It accepts plain text from the clipboard. Switching modes without
-editing preserves the original string. Undoing the full edit restores
-the original value, including the distinction between a missing field,
-`null` and an empty string. Equivalent nesting of bold, italic and underline
-is accepted. A visual edit serializes the result as HTML and can normalize
-whitespace, tag aliases and list structure.
-
-If the visual editor cannot represent the markup, such as a table or a
-paragraph with attributes, a full HTML document or unbalanced tags, it keeps the source open and explains why.
-Source mode remains available for the full document. Read-only views show
-escaped text. The field provides no HTML sanitization policy. Validate
-submissions on the server and enforce the host's HTML policy before
-rendering saved content on another page.
-
-Custom pages can import `HtmlEditor` from `@assurrussa/flint-vue` or
-`@assurrussa/flint-react`. Pass `id`, `label`, `value` and a `change`
-callback (Vue event `@change`). A nullable input can emit `null` on undo.
-Rebuild custom bundles with the matching SDK before enabling this field.
-
-The starter's Demo messages form stores HTML and RichText independently.
-It limits the HTML annotation to 128 KiB (131,072 UTF-8 bytes) on create
-and update. Run the starter migrations to widen existing MySQL and MariaDB
-columns to nullable `MEDIUMTEXT`. Other hosts choose a limit and column
-type appropriate to their content.
-
-### Formatted text
-
-`fields.RichText("body", "Message", fields.Editable(), fields.Required())`
-binds the form editor to a Laravel model's `string` (or nullable `*string`)
-column. Use a text column. The field stores a Tiptap JSON document, not HTML.
-The compact toolbar is the default: bold, italic, H2, flat bullet/numbered
-lists and undo/redo. Use `fields.WithRichTextPreset(resource.RichTextArticle)`
-for an H2–H6 heading selector, block quotes, tables and code blocks, as in
-the starter's Demo messages. Choose the initial rows and columns when inserting a table, then
-open the table controls from a cell to add or remove rows and columns.
-Tables are rectangular, with no merged cells, and share the document limits
-below. Code blocks preserve plain text, including indentation
-and line breaks; scripts are never executed. Use Ctrl+Enter (Cmd+Enter on Mac)
-to continue below a code block or table. Both presets
-show live word and character counts, using visible text rather than JSON or
-image labels. The preset only changes the toolbar; the shared editor preserves
-supported saved content if the preset changes. Paste inserts plain text. Links,
-arbitrary attributes and media URLs are not accepted. The server validates the structure and limits it to 32 KiB and
-1,000 nodes, including marks. An empty document does not satisfy `Required`.
-
-The grid and its quick-view dialog show an escaped plain-text excerpt
-(up to 120 characters), never the editor document. For filtering or searching a
-message, declare a separate text field such as its subject.
-
-For a saved record, connect an editable RichText field to your existing
-attachment resource:
-
-```go
-fields.RichText("body", "Message", fields.Editable(),
-    fields.WithRichTextAttachmentResource(resource.RichTextAttachmentUpload{
-        Resource: "post-attachments", ParentField: "post",
-        FileField: "file", IDPrefix: "attachment-",
-    }))
-```
-
-The attachment resource declares its Laravel belongs-to field and its usual
-multipart file field. Define disk, MIME types and size on that field once.
-The relation must point to the editor's model. The attachment resource's
-normal list and create policies apply. The inline form supplies the parent
-and file; give any other required fields a server-side default. Flint reuses
-Laravel upload handling. The picker reads recent media through the attachment
-resource's relation, scope and per-row read policy. Saved references use
-their stable IDs even after they leave the recent list. To also include
-host-provided media, add `fields.WithRichTextImages(source)` using IDs outside
-the attachment prefix. Existing custom pickers can continue to supply their
-own list and lookup through `fields.WithRichTextAttachments(binding, source, lookup)`.
-
-For resumable MP4 uploads, set the attachment file's `InlineVideoProfile` to
-the name of an installed TUS video profile. The same attachment binding then
-serves both multipart photos and resumable videos. Set `BackgroundCreate`
-on the binding when the host's create policy and hook support a verified
-operator outside an HTTP request. Otherwise the operator confirms a completed
-upload in the picker. Attaching a file and inserting it into the text are
-separate actions. Saving the post commits the selected placement.
-
-The same attachment binding powers the record's read-only **View** dialog,
-without an extra host setting. It loads the related files only
-when opened, using the declared Laravel relation and the current read
-policies of both resources. Readers do not need edit access. Photos and
-videos can be previewed while the record is open. Clicking a photo opens
-the image viewer over the record. Set `OpenDetailImagesInNewTab: true` on the
-attachment binding if photos should open via their authorized file link in a
-new tab. Other files are downloads. The editor's own media lookup still
-requires edit access.
-
-Flint checks document structure and verifies each submitted image/video ID and
-its kind against the record. The browser gets private panel URLs, not disk
-names or object keys. Removing a placement does not detach the file. A newly
-uploaded attachment belongs to the saved record; save the document to persist
-its placement.
-
-#The image dialog lets authors drag or resize the frame, select a fixed aspect
-ratio or crop freely, and use arrow keys to adjust a focused frame or corner.
-**Insert original** leaves the file untouched. Crop output uses the selected
-pixels and an allowed browser encoding. If a frame is too large to encode
-safely in the browser, choose a smaller frame or insert the full original.
-Uploading still uses the attachment resource's disk, policies and validation.
-
-## File fields
-
-`fields.File` is an opt-in Flint Resource field, not a standalone
-DataGrid transport. Declare it against a mapped string or nullable string
-model column. Laravel's normal multipart parser enforces application request
-limits; each field further restricts size and the MIME type detected from
-the uploaded bytes. Files are stored under newly generated disk-relative
-keys. A record's normal write policy and revision checks still apply, and
-a JSON client cannot substitute a storage key for a file upload.
-Rebuild a custom React or Vue client with the matching Flint SDK before
-enabling file fields. Older SDKs do not have the upload control.
-
-```go
-fields.File("photo", "Product photo", resource.Upload{
-    Directory: "product-photos",
-    Preview:   resource.Image,
-    MaxBytes:  2 << 20,
-    MediaTypes: []string{"image/jpeg", "image/png", "image/webp"},
-}, fields.Column("photo_key"))
-```
-
-The disk defaults to Laravel's configured default; set `Disk` to select a
-named disk. `Preview` can also be `video` or `audio`; omit it for a download
-link. This does not transcode media: preview requires a format supported by
-the browser. Existing files are delivered through a record-authorized route
-with range support. For public sites use Laravel's own disk API with the site's
-permission rules. Saved objects follow the host's retention policy.
-
-Use `Preview: resource.PreviewMedia` on a mixed file field to show the format
-in the list and open supported raster images and videos. Images also receive
-the standard thumbnail and enlargement control. The original file URL remains
-available for download. Flint reads the file size through the same authorized
-route when a record is opened, without a disk request for each list row.
-
-Multipart is the default. To enable resumable upload for a field on an
-existing row, opt in to `resource.TUS` and supply a host provider. See the
-[optional GoUploads bridge](../integrations/gouploads/README.md).
-The [unified starter](../examples/starter/VIDEO.md) runs both modes
-in one Products form. Choose multipart for ordinary images, audio or
-documents, and configure TUS on specific fields that need resumption.
-With TUS, a pending worker response stays **Finalizing file** while the edit
-form is open. Status checks become less frequent; elapsed time alone does not
-mean failure. **Uploaded, not yet attached** means the worker has finalized the
-object. Only saving the record attaches it. **Do not attach** clears the pending
-selection without changing a saved file or deleting the uploaded object.
-Leaving the form without saving also leaves the record unchanged.
-
-On an existing revision-checked record, choose **Remove file** on an optional
-file field and save. You can undo the change before saving. This detaches the
-reference and stops serving that file through the record URL; it does not
-delete the stored bytes. A Resource form mutation expresses removal with
-`null` in `values` for that field, never combined with a new upload for the same
-field. A stale revision must be resolved through the usual edit flow.
-
-#### Shared upload profiles
-
-The host can name reusable upload settings in `flint.Config.UploadProfiles`.
-Laravel still owns the disks; omit `Disk` to use Laravel's default.
-
-```go
-cfg := flint.Config{
-    UploadProfiles: map[string]resource.Upload{
-        "image": {
-            Preview: resource.Image, MaxBytes: 2 << 20,
-            MediaTypes: []string{"image/jpeg", "image/png", "image/webp"},
-        },
-    },
-}
-```
-
-Select the profile in a resource, and declare the common directory once:
-
-```go
-products := flint.Resource[Product]{
-    Key: "products", Title: "Products", UploadDirectory: "product-photos",
-    Fields: []flint.Field{
-        fields.FileFromProfile("photo", "Product photo", "image", fields.Column("photo_key")),
-    },
-    // Other resource settings omitted.
-}
-```
-
-`UploadDirectory` applies when a file field or its named profile does not
-choose a directory. Use `fields.ConfigureUpload` to change `u.Directory` on
-a profiled field only when it needs a different prefix. The override runs
-last and changes neither the profile nor other fields. Setting
-`u.Directory = ""` in the callback uses the disk root for multipart; TUS
-requires a non-empty final-object prefix.
-
-When adopting a profile on a field that already has files, keep the
-effective disk and directory unchanged. Reads check the current disk and
-directory, so moving to another prefix or disk requires migrating the
-existing objects and updating their saved keys if those keys change.
-
-Profiles and overrides are resolved at panel startup. Unknown names or
-invalid effective settings fail registration. `fields.File` still supports
-a completely inline declaration. To share TUS settings, give a separate
-profile `Mode: resource.TUS` and the application's `Resumable` provider;
-the effective configuration must include a final-object directory. TUS fields
-remain edit-only. If a new record needs a large upload, the host can create
-and authorize a draft row, then use its ordinary resource edit form. Flint
-does not create, publish, or clean up drafts automatically.
+[Format an existing column with `DisplayUsing`](resource-fields.md#format-the-list-value-of-an-existing-field).
 
 ### Links from a resource field
 
-Use `fields.LinkUsing` to turn an existing scalar label into a link on the
-resource list and in the stock record preview. Return a site-relative path only
-after the host has authorized the destination; an empty path leaves the label
-as text. When linking to a read-only record, opt the target resource into
-`DirectView` and link to its `/{id}/view` document. The document rechecks the
-target resource's normal read policy and scope. Use the request's panel base
-for links that also appear in role preview.
+[Add a link to a readable value](resource-fields.md#links-from-a-resource-field).
 
-For a field such as a company's website, explicitly choose
-`fields.ExternalLinkUsing` instead. It accepts absolute HTTPS URLs only,
-without credentials. Invalid or empty values stay plain text. An opted-in
-link works on both the list and the stock preview, preserves its query and
-fragment, and navigates in the same tab without sending the panel referrer.
-`LinkUsing` remains same-origin; existing declarations do not change. The
-host decides whether the reader may see the destination.
+### Image and avatar fields
 
-A mixed upload field can opt into `ShowSizeOnIndex` to display the original
-object's size. This reads storage metadata for visible files on the current
-page, so enable it deliberately for remote disks. Missing metadata does not
-block the list or replace an unknown size with zero.
+[Show an image from a URL](resource-files.md#image-and-avatar-fields).
+
+### Select and MultiSelect fields
+
+[Show readable labels for stored keys](resource-fields.md#select-and-multiselect-fields).
+
+### Native belongs-to fields
+
+[Select a seller using the product model’s relation](relation-forms.md#native-belongs-to-fields).
+
+### HTML source and visual editing
+
+[Edit HTML as source or in the visual editor](rich-text.md#html-source-and-visual-editing).
+
+### Formatted text
+
+[Store a structured article with `fields.RichText`](rich-text.md#formatted-text).
+
+## File fields
+
+[Save an uploaded file on a Laravel disk](resource-files.md#file-fields).
+
+### Shared upload profiles
+
+[Reuse file rules across resources](resource-files.md#shared-upload-profiles).

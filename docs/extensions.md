@@ -195,7 +195,7 @@ and data. The guest layout receives children only.
 ## Reproduce the checks
 
 From the Flint repository, install the UI and starter test dependencies
-as described in [Build and check Flint](../README.md#build-and-check-flint).
+as described in [Build and check Flint](../CONTRIBUTING.md#build-and-check-flint).
 Run `make test-extensions` to package the module, install it in a clean host
 and exercise the two custom clients. This uses the SDK archives in the
 checkout. Rebuild them with `make ui-build` after changing SDK source.

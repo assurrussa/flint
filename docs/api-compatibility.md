@@ -8,7 +8,7 @@ difference disappear defeats this check.
 
 ## Run the checks
 
-Use the [repository setup](../README.md#build-and-check-flint) with the
+Use the [repository setup](../CONTRIBUTING.md#build-and-check-flint) with the
 pinned Go toolchain and the installed UI dependencies. Fetch any missing
 Git history first. The browser checks execute code from the older revision,
 including its application fixtures and workspace reader.

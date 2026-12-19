@@ -31,7 +31,7 @@ The root package binds the host's policies and services when it compiles a panel
 
 The baseline at `9051f35` had 20,013 lines of non-test Go in the root. The operations and MCP extraction left 12,779. The remaining modules and registration helpers reduced that count to 4,489, including public documentation. The target is fewer than 5,000.
 
-Run these checks from the repository root with the [test fixtures](../README.md#build-and-check-flint) configured. Use disposable databases for the full SQL matrix.
+Run these checks from the repository root with the [test fixtures](../CONTRIBUTING.md#build-and-check-flint) configured. Use disposable databases for the full SQL matrix.
 
 ```sh
 find . -maxdepth 1 -name '*.go' ! -name '*_test.go' -print0 | xargs -0 wc -l | sort -nr | head
