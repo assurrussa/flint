@@ -83,7 +83,7 @@ const defaults: Appearance = {
 }
 
 const defaultStops: Record<Palette, [string, string]> = {
-  flint: ['#BE123C', '#E11D48'],
+  flint: ['#AA2B48', '#BB3957'],
   ocean: ['#38BDF8', '#1E3A8A'],
   graphite: ['#475569', '#273445'],
   emerald: ['#137358', '#0B4939'],
