@@ -9,7 +9,7 @@ The embedded React and Vue clients can render the same pages from Go.
 | A back office for an existing site | [Mount a panel with your staff policy](host-application.md) |
 | A new app without a login form | [Create the first administrator](installation.md#new-project-without-a-site-login) |
 | A screen backed by your own commands | [List, edit, trash and restore posts](standalone-forms.md) |
-| A standard editor for a Laravel Go model | [Declare a product resource](installation.md#add-products-to-the-same-panel) |
+| A standard editor for a Laravel Go model | [Declare a product resource](resources.md) |
 | A custom layout or interactive page | [Extend the React or Vue client](custom-pages.md) |
 
 ## Getting started
@@ -49,6 +49,7 @@ The embedded React and Vue clients can render the same pages from Go.
 
 ## Resources
 
+- [Your first resource](resources.md)
 - [Model-backed catalog](../examples/laravel-resource/README.md)
 - [Resource feature map](datagrid-resource-map.md)
 - [Model scopes as filters](native-scopes.md)
@@ -78,6 +79,7 @@ The embedded React and Vue clients can render the same pages from Go.
 
 ## Integrations
 
+- [Choosing an integration](integrations.md)
 - [File uploads](../integrations/gouploads/README.md)
 - [Photo and video in the starter](../examples/starter/VIDEO.md)
 - [Media Resizer](../integrations/mediaresizer/README.md)
@@ -99,8 +101,18 @@ The embedded React and Vue clients can render the same pages from Go.
 - [Share a catalog](catalog-package.md)
 - [Share an entire panel](backoffice.md)
 
+## API reference
+
+- [Go API guide](go-api.md)
+- [Go packages](../reference/packages.md)
+- [Client SDK](sdk.md)
+- [React exports](../reference/sdk/react.md)
+- [Vue exports](../reference/sdk/vue.md)
+- [Artisan commands](cli.md)
+
 ## Upgrading
 
+- [Upgrading Flint](upgrading.md)
 - [Compact panel migration](ux-upgrade.md)
 - [Upgrade from an older host](upgrade-from-177.md)
 

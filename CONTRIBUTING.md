@@ -55,6 +55,16 @@ For integration packages, link the package README directly.
   entry point. Review `context7.json` when adding or retiring a guide.
   Historical releases, internal plans and performance reports stay below.
 
+## Update the API reference
+
+Run `make docs-api` with Go and the UI dependencies installed. Commit
+the changed Markdown under `reference/`. The generator reads the Go packages
+and both SDKs. Edit their source comments to explain behavior. Keep detailed
+examples in the [Go](docs/go-api.md) and [SDK](docs/sdk.md) guides.
+`make docs-check-api` compares the generated reference with the working tree
+without rewriting it. Review changes to the API compatibility baseline
+separately.
+
 ## Maintainer notes
 
 - [Admin migration roadmap](docs/admin-roadmap.md)

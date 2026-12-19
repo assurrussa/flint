@@ -6,6 +6,7 @@
   "description": "Flint (github.com/assurrussa/flint) adds an Inertia admin panel to Laravel Go. Build dashboards, menus, standalone DataGrid lists and forms, model resources, roles and notifications in Go with embedded React and Vue clients.",
   "folders": [
     "docs",
+    "reference",
     "examples/minimal",
     "examples/laravel-resource",
     "examples/datagrid-crud",
