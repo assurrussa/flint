@@ -1,14 +1,16 @@
 import type { Router } from '@inertiajs/core'
 
-import type { FormField, FormValue, FormValues } from '../form/contract.ts'
-import type { NavigationLink, ShellProps } from './contracts.ts'
+import type { FormField, FormProps, FormValue, FormValues } from '../form/contract.ts'
+import type { Localized, NavigationLink, ShellProps } from './contracts.ts'
 import { notify } from './feedback.ts'
+import { hostReply } from './hostReply.ts'
 import { translate, type Language } from './locale.ts'
 import { panelRequest, type PanelRequestOptions } from './panelRequest.ts'
-import { createWriteState, type WritePayload } from './writeState.ts'
+import { createWriteState } from './writeState.ts'
 
 export interface StandaloneForm {
   title: string
+  titles?: Localized
   back?: NavigationLink
   submit: string
   method: 'POST' | 'PATCH' | 'PUT'
@@ -22,6 +24,16 @@ export interface StandaloneFormProps extends ShellProps {
   form: StandaloneForm
 }
 
+// The embedded adapter translates presentation text. Application values,
+// field names and select choices stay exactly as supplied by the host.
+export function formProps(form: StandaloneForm, state: Omit<FormProps, 'fields'>, t: (text: string) => string): FormProps {
+  return {
+    fields: form.fields.map(field => ({ ...field, label: t(field.label) })),
+    values: state.values, disabled: state.disabled,
+    errors: Object.fromEntries(Object.entries(state.errors ?? {}).map(([key, error]) => [key, t(error)])),
+  }
+}
+
 // Run after the editor's dirty guard has been removed. The return URL belongs
 // to the authorized page hierarchy, never to the submitted draft or response.
 export function leaveSavedForm(router: Pick<Router, 'visit'>, form: StandaloneForm, language: Language) {
@@ -32,24 +44,6 @@ export function leaveSavedForm(router: Pick<Router, 'visit'>, form: StandaloneFo
       if (success) notify({ type: 'success', message: translate(language, success) })
     },
   })
-}
-
-// Laravel JSON validation errors are arrays of messages keyed by input name.
-// panelRequest accepts successful JSON or an empty 204/205.
-function formReply(status: number, data: unknown, fields: FormField[]): WritePayload {
-  if (status !== 422 && status !== 409) return {}
-  const body = data as { message?: unknown, errors?: unknown } | undefined
-  const message = typeof body?.message === 'string' && body.message.trim() ? body.message : undefined
-  if (status === 409) return { message: message ?? 'The record changed. Reload the list.' }
-  const raw = body?.errors
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { message }
-  const errors = Object.fromEntries(Object.entries(raw).flatMap(([key, value]) => {
-    const messages = (Array.isArray(value) ? value : [value]).filter(text => typeof text === 'string' && text.trim())
-    return messages.length ? [[key, messages.join(' ')]] : []
-  }))
-  // Laravel can also return the first field error as its top-level message.
-  const inline = message && fields.some(field => errors[field.key] === message)
-  return { errors, message: inline ? '' : message }
 }
 
 type Submit = (url: string, options: PanelRequestOptions) => Promise<{
@@ -92,7 +86,7 @@ export function createStandaloneForm(form: StandaloneForm, request: Submit = pan
     if (snapshot.disabled) return
     const pending = write.runWrite(async signal => {
       const { response, data } = await request(form.url, { method: form.method, body: values, signal })
-      return { status: response.status, headers: response.headers, data: formReply(response.status, data, form.fields) }
+      return { status: response.status, headers: response.headers, data: hostReply(response.status, data, form.fields) }
     })
     publish()
     const outcome = await pending

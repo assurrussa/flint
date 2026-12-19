@@ -1,1 +1,0 @@
-export{n as SecurityPage}from"./access-security-CobYx1h8.js";

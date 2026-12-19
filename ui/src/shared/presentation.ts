@@ -7,7 +7,7 @@ import { sectionControls } from './sectionEditor.ts'
 import { feedbackWithin } from './feedback.ts'
 import { fileUploadStatusLabel } from './fileField.ts'
 import { display, rowActionTrigger } from './list.ts'
-import { type Language, localized, translate } from './locale.ts'
+import { type Language, localized, localizedTitle, translate } from './locale.ts'
 import { keyboardModifiesClick } from './navigation.ts'
 import { hasBreadcrumbLink } from './page.ts'
 import { isDialogBackdrop, recordMediaSource } from './recordDetail.ts'
@@ -277,7 +277,7 @@ export function openResourceForm(event: MouseEvent, router: Pick<Router, 'visit'
       // when an infinite list has already loaded hundreds of rows.
       const start = Math.max(0, rows.findIndex(item => item.id === row?.id) - 4)
       backgrounds.set(resource, {
-        surface, position, title: localized(language, resource.title, resource.titles), columns,
+        surface, position, title: localizedTitle(language, resource), columns,
         rows: rows.slice(start, start + 16).map(item => ({
           id: item.id, values: Object.fromEntries(fields.map(({ key, currency }) => [key, display(item.values[key], language, currency)])),
         })),

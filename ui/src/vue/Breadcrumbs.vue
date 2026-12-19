@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Link } from '@inertiajs/vue3'
 import type { SlotProps } from '../shared/contracts.ts'
-import { localized } from '../shared/locale.ts'
+import { localizedTitle } from '../shared/locale.ts'
 import Icon from './Icon.vue'
 import { useLocale } from './locale.ts'
 
@@ -15,10 +15,10 @@ const { locale, t } = useLocale()
       <li v-for="(crumb, index) in breadcrumbs" :key="index">
         <Icon v-if="index > 0" name="chevron" />
         <Link v-if="crumb.url && index < breadcrumbs.length - 1" :href="crumb.url" :on-success="crumb.onSuccess">
-          {{ localized(locale.language, crumb.title, crumb.titles) }}
+          {{ localizedTitle(locale.language, crumb) }}
         </Link>
         <span v-else :aria-current="index === breadcrumbs.length - 1 ? 'page' : undefined">
-          {{ localized(locale.language, crumb.title, crumb.titles) }}
+          {{ localizedTitle(locale.language, crumb) }}
         </span>
       </li>
     </ol>

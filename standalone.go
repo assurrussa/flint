@@ -24,10 +24,16 @@ const (
 )
 
 // RenderForm displays a form that sends flat JSON to a panel-relative endpoint.
+// Title defaults to the current menu or child title and Submit defaults to Save.
 // Return a successful JSON response or 204/205, or Laravel's JSON validation errors.
 func RenderForm(r *web.Request, method, target string, f form.Form) *web.Response {
+	title, titles := panelweb.PageTitle(r, f.Title)
+	f.Title = title
+	if f.Submit == "" {
+		f.Submit = "Save"
+	}
 	if !writeMethod(method) || method == http.MethodDelete || !viewPath(target) ||
-		f.Title == "" || f.Submit == "" || len(f.Fields) == 0 {
+		f.Title == "" || len(f.Fields) == 0 {
 		return web.Fail(errors.New("flint: invalid form declaration"))
 	}
 	action := PanelMutationURL(r, target)
@@ -40,10 +46,11 @@ func RenderForm(r *web.Request, method, target string, f form.Form) *web.Respons
 	}
 	return inertia.Render(FormPage, inertia.Props{"form": struct {
 		form.Form
-		Method string         `json:"method"`
-		URL    string         `json:"url"`
-		Back   NavigationItem `json:"back"`
-	}{prepared, method, action, PanelBack(r)}})
+		Titles map[string]string `json:"titles,omitempty"`
+		Method string            `json:"method"`
+		URL    string            `json:"url"`
+		Back   NavigationItem    `json:"back"`
+	}{prepared, titles, method, action, PanelBack(r)}})
 }
 
 // Grid is a page of authorized display data. All paths, including pagination
@@ -75,18 +82,28 @@ type GridRow struct {
 // authorizes each action again on receipt, including its row and Body.
 // Writes expect a successful JSON response or 204/205, as in RenderForm.
 type GridAction struct {
-	Key     string            `json:"key"`
-	Label   string            `json:"label"`
-	Path    string            `json:"url"`
-	Method  string            `json:"method,omitempty"`
-	Body    map[string]string `json:"body,omitempty"`
-	Confirm string            `json:"confirm,omitempty"`
-	Success string            `json:"success,omitempty"`
+	Key   string `json:"key"`
+	Label string `json:"label"`
+	Path  string `json:"url"`
+	// Icon is a panel icon name. Unrecognized custom actions keep their label in the row menu.
+	Icon string `json:"icon,omitempty"`
+	// Overflow moves an icon action into the row menu. It applies only to row actions.
+	Overflow bool              `json:"overflow,omitempty"`
+	Method   string            `json:"method,omitempty"`
+	Body     map[string]string `json:"body,omitempty"`
+	Confirm  string            `json:"confirm,omitempty"`
+	Success  string            `json:"success,omitempty"`
 }
 
 // RenderGrid adds the panel prefix to links on a private copy of the page.
+// Title defaults to the current destination. EmptyLabel has a localized default.
 // It makes no model queries and registers no write endpoints.
 func RenderGrid(r *web.Request, grid Grid) *web.Response {
+	title, titles := panelweb.PageTitle(r, grid.Title)
+	grid.Title = title
+	if grid.EmptyLabel == "" {
+		grid.EmptyLabel = "No records available yet."
+	}
 	if !grid.valid() {
 		return web.Fail(errors.New("flint: invalid grid declaration"))
 	}
@@ -108,16 +125,26 @@ func RenderGrid(r *web.Request, grid Grid) *web.Response {
 		grid.Rows = []GridRow{}
 	}
 	for i, row := range grid.Rows {
+		visible := make(map[string]any, len(grid.Columns))
+		for _, column := range grid.Columns {
+			if value, ok := row.Values[column.Key]; ok {
+				visible[column.Key] = value
+			}
+		}
+		grid.Rows[i].Values = visible
 		grid.Rows[i].Actions, err = gridActions(r, row.Actions, false)
 		if err != nil {
 			return web.Fail(err)
 		}
 	}
-	return inertia.Render(GridPage, inertia.Props{"grid": grid})
+	return inertia.Render(GridPage, inertia.Props{"grid": struct {
+		Grid
+		Titles map[string]string `json:"titles,omitempty"`
+	}{grid, titles}})
 }
 
 func (grid Grid) valid() bool {
-	if grid.Title == "" || len(grid.Columns) == 0 || grid.EmptyLabel == "" {
+	if grid.Title == "" || len(grid.Columns) == 0 {
 		return false
 	}
 	keys := make(map[string]bool, len(grid.Columns))
@@ -145,6 +172,9 @@ func gridActions(r *web.Request, actions []GridAction, linksOnly bool) ([]GridAc
 			return nil, errors.New("flint: invalid or duplicate grid action")
 		}
 		seen[action.Key] = true
+		if linksOnly && action.Overflow {
+			return nil, errors.New("flint: only row actions can use the overflow menu")
+		}
 		if action.Method == "" {
 			action.Path = PanelURL(r, action.Path)
 		} else {

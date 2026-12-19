@@ -23,7 +23,7 @@ func TestStandaloneScreens(t *testing.T) {
 			ID: "3", Values: map[string]any{"title": "Draft"},
 			Actions: []flint.GridAction{
 				{Key: "edit", Label: "Edit", Path: "/notes/3/edit"},
-				{Key: "archive", Label: "Archive", Path: "/notes/3", Method: http.MethodDelete},
+				{Key: "archive", Label: "Archive", Icon: "trash", Overflow: true, Path: "/notes/3", Method: http.MethodDelete},
 			},
 		}},
 	}
@@ -49,6 +49,7 @@ func TestStandaloneScreens(t *testing.T) {
 			AssertProp("grid.next", "/office/notes?page=2").AssertProp("grid.links.0.url", "/office/notes/new").
 			AssertProp("grid.rows.0.actions.0.url", "/office/notes/3/edit").
 			AssertProp("grid.rows.0.actions.1.url", "/office/notes/3").
+			AssertProp("grid.rows.0.actions.1.icon", "trash").AssertProp("grid.rows.0.actions.1.overflow", true).
 			AssertProp("navigation.1.id", "notes").AssertPropMissing("navigation.2")
 	}
 	app.Get("/office/notes/3/edit").AssertOK().AssertInertia(flint.FormPage).AssertPropMissing("resource").
@@ -56,6 +57,50 @@ func TestStandaloneScreens(t *testing.T) {
 		AssertProp("form.back.url", "/office/notes").AssertProp("breadcrumbs.2.id", "notes.edit")
 	app.PutJSON("/office/notes/3", struct{}{}).AssertOK()
 	app.Get("/admin/notes").AssertNotFound()
+}
+
+func TestStandaloneScreenDefaults(t *testing.T) {
+	cfg := panelConfig()
+	cfg.ClientFS = nil
+	values := map[string]any{"title": "Draft", "internal": "not shared"}
+	index := func(r *web.Request) *web.Response {
+		return flint.RenderGrid(r, flint.Grid{
+			Columns: []flint.GridColumn{{Key: "title", Label: "Title"}},
+			Rows:    []flint.GridRow{{ID: "1", Values: values}},
+		})
+	}
+	create := func(r *web.Request) *web.Response {
+		return flint.RenderForm(r, http.MethodPost, "/notes", form.Form{
+			Fields: []form.Field{form.Text("title", "Title")},
+		})
+	}
+	// Navigation metadata works even without the sidebar or breadcrumbs module.
+	panel := flint.New(cfg, flint.Module{ID: "notes", Routes: flint.Prefix("/notes",
+		flint.Get("/", index).Renders(flint.GridPage).WithNavigation(flint.Navigation{
+			ID: "notes", Title: "Notes", Titles: map[string]string{"ru": "Заметки"},
+		}),
+		flint.Get("/new", create).Renders(flint.FormPage).Child("notes", "notes.new", "New note"),
+		flint.Get("/untitled", create).Renders(flint.FormPage),
+		flint.Get("/help", func(r *web.Request) *web.Response {
+			return flint.Info(r, "", "Write a note.")
+		}).Renders(flint.InfoPage).WithNavigation(flint.Navigation{
+			ID: "notes.help", Title: "Help", Titles: map[string]string{"ru": "Справка"},
+		}),
+	)})
+	app := laraveltest.New(t, laravel.Options{Packages: []laravel.Package{panel}})
+	app.Get("/admin/notes").AssertOK().AssertInertia(flint.GridPage).
+		AssertProp("grid.title", "Notes").AssertProp("grid.titles.ru", "Заметки").
+		AssertProp("grid.emptyLabel", "No records available yet.").
+		AssertProp("grid.rows.0.values.title", "Draft").AssertPropMissing("grid.rows.0.values.internal")
+	if values["internal"] != "not shared" {
+		t.Fatal("projecting display values changed the caller's map")
+	}
+	app.Get("/admin/notes/new").AssertOK().AssertInertia(flint.FormPage).
+		AssertProp("form.title", "New note").AssertProp("form.submit", "Save").
+		AssertProp("form.back.url", "/admin/notes").AssertPropMissing("form.titles")
+	app.Get("/admin/notes/untitled").AssertStatus(http.StatusInternalServerError)
+	app.Get("/admin/notes/help").AssertOK().AssertInertia(flint.InfoPage).
+		AssertProp("info.title", "Help").AssertProp("info.titles.ru", "Справка").AssertProp("info.body", "Write a note.")
 }
 
 func TestStandaloneRouteDeclarations(t *testing.T) {
@@ -85,6 +130,7 @@ func TestStandaloneInvalidTargets(t *testing.T) {
 	cfg := panelConfig()
 	cfg.ClientFS = nil
 	var target string
+	var overflow bool
 	panel := flint.New(cfg, flint.Module{ID: "notes", Routes: []flint.Route{
 		flint.Get("/new", func(r *web.Request) *web.Response {
 			return flint.RenderForm(r, http.MethodPost, target, form.Form{
@@ -94,7 +140,7 @@ func TestStandaloneInvalidTargets(t *testing.T) {
 		flint.Get("/notes", func(r *web.Request) *web.Response {
 			return flint.RenderGrid(r, flint.Grid{
 				Title: "Notes", EmptyLabel: "Empty", Columns: []flint.GridColumn{{Key: "title", Label: "Title"}},
-				Links: []flint.GridAction{{Key: "new", Label: "Create", Path: target}},
+				Links: []flint.GridAction{{Key: "new", Label: "Create", Path: target, Overflow: overflow}},
 			})
 		}).Renders(flint.GridPage),
 	}})
@@ -104,4 +150,6 @@ func TestStandaloneInvalidTargets(t *testing.T) {
 		app.Get("/admin/new").AssertStatus(http.StatusInternalServerError)
 		app.Get("/admin/notes").AssertStatus(http.StatusInternalServerError)
 	}
+	target, overflow = "/new", true
+	app.Get("/admin/notes").AssertStatus(http.StatusInternalServerError)
 }

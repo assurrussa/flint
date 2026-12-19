@@ -25,6 +25,7 @@ const controls = computed(() => formControls(props, prefix))
         <select v-else-if="field.kind === 'select'" v-bind="field.attrs" :value="field.value"
           @change="emit('change', field.key, ($event.target as HTMLSelectElement).value)">
           <option v-if="field.blank" value="">—</option>
+          <option v-if="field.unavailable" :value="field.value" disabled>{{ field.value }}</option>
           <option v-for="choice in field.options" :key="choice.value" :value="choice.value">{{ choice.label }}</option>
         </select>
         <input v-else v-bind="field.attrs" type="text" :value="field.value"
