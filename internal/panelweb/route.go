@@ -1,6 +1,8 @@
 package panelweb
 
 import (
+	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 
@@ -105,6 +107,45 @@ func (r Route) Child(parent, id, title string) Route {
 	return r.WithNavigation(Navigation{Parent: parent, ID: id, Title: title, Hidden: true})
 }
 
+// KeepQuery carries the named list parameters to direct child links built
+// with flint.To and back to this authorized destination. Use only public
+// selection keys. The application still validates the incoming values.
+func (r Route) KeepQuery(keys ...string) Route {
+	if len(keys) == 0 {
+		r.problem = "KeepQuery requires at least one key"
+	}
+	for _, key := range keys {
+		if key == "" || strings.TrimSpace(key) != key {
+			r.problem = "invalid KeepQuery key"
+		}
+	}
+	r.keepQuery = slices.Concat(r.keepQuery, keys)
+	return r
+}
+
+// CarryQuery copies only the parent's declared keys and never overwrites
+// explicit target parameters. It cannot change the destination path.
+func CarryQuery(r *web.Request, parent Route, target string) string {
+	if len(parent.keepQuery) == 0 || r.URL.RawQuery == "" {
+		return target
+	}
+	path, raw, _ := strings.Cut(target, "?")
+	values, err := url.ParseQuery(raw)
+	if err != nil {
+		return target
+	}
+	source := r.URL.Query()
+	for _, key := range parent.keepQuery {
+		if !values.Has(key) && source.Has(key) {
+			values[key] = source[key]
+		}
+	}
+	if len(values) == 0 {
+		return path
+	}
+	return path + "?" + values.Encode()
+}
+
 // Under places a menu entry under an existing group or destination.
 // A parent controls placement only.
 func (r Route) Under(parent string) Route {
@@ -133,6 +174,9 @@ func RouteNavigation(r Route) *Navigation { return r.navigation }
 
 // RouteProblem reports declaration errors when the panel starts.
 func RouteProblem(r Route) string {
+	if len(r.keepQuery) > 0 && (r.Method != http.MethodGet || r.navigation == nil || strings.Contains(r.Path, "{")) {
+		return "KeepQuery requires a static GET destination"
+	}
 	if r.requiresPermission && r.Permission == "" {
 		return "requires a nonempty permission"
 	}

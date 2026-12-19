@@ -1,6 +1,7 @@
 package flint
 
 import (
+	"context"
 	"net/http"
 
 	"go.laravel.com/db"
@@ -28,6 +29,7 @@ func (h *panelHandler) withTablePrefix(r *web.Request, next web.Next) *web.Respo
 	}
 	panelweb.LimitUpload(r, route)
 	ctx = panelweb.WithBasePath(ctx, h.config.BasePath)
+	ctx = context.WithValue(ctx, panelRoutesKey{}, h)
 	if h.registry.Modules[workspace.ModuleID] {
 		ctx = workspace.Enable(ctx, h.workspaceGridDestination, h.workspaceDestinationAllowed)
 	}

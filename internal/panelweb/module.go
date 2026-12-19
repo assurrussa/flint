@@ -157,6 +157,7 @@ type Route struct {
 	binary             bool
 	uploadLimit        int64
 	navigation         *Navigation
+	keepQuery          []string
 	prepare            func(*web.Request, func(string) string) (*web.Request, *web.Response)
 }
 

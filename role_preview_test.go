@@ -84,11 +84,11 @@ func TestRolePreviewRequiresGlobalGrantWithoutCatalogueManagement(t *testing.T) 
 					{ID: "example.privileged", Path: "/live-only", Title: "Live only"},
 				},
 				Routes: []flint.Route{
-					{
+					flint.Route{
 						Method: http.MethodGet, Path: "/reports", Page: "Flint/Dashboard", Destination: "example.reports",
 						ReadOnlyView: true, Permission: "reports.view", Handler: func(r *web.Request) *web.Response {
 							reads.Add(1)
-							if r.Route().Name != "flint.route.example.reports.0" {
+							if r.Route().Name != "reports.index" {
 								t.Errorf("expected the original route name, got %q", r.Route().Name)
 							}
 							if _, err := panel.ReadAccess(r.Context()); !errors.Is(err, resource.ErrForbidden) {
@@ -98,10 +98,12 @@ func TestRolePreviewRequiresGlobalGrantWithoutCatalogueManagement(t *testing.T) 
 							canExport := panel.CheckAccess(r.Context(), "reports.export") == nil
 							return inertia.Render("Flint/Dashboard", inertia.Props{
 								"result": "real report", "viewer": who.Subject, "canExport": canExport,
-								"saveUrl": flint.PanelMutationURL(r, "/reports"),
+								"saveUrl":   flint.PanelMutationURL(r, "/reports"),
+								"reportUrl": flint.To(r, "reports.index").URL(),
+								"writeUrl":  flint.To(r, "reports.store").URL(),
 							})
 						},
-					},
+					}.Name("reports.index"),
 					{
 						Method: http.MethodGet, Path: "/missing-report", ReadOnlyView: true, Permission: "reports.view",
 						Authorize: func(*web.Request) error { return resource.ErrNotFound },
@@ -111,10 +113,10 @@ func TestRolePreviewRequiresGlobalGrantWithoutCatalogueManagement(t *testing.T) 
 						Method: http.MethodGet, Path: "/failing-report", ReadOnlyView: true, Permission: "reports.view",
 						Handler: func(*web.Request) *web.Response { return web.Fail(errors.New("fixture failure")) },
 					},
-					{Method: http.MethodPost, Path: "/reports", Handler: func(*web.Request) *web.Response {
+					flint.Post("/reports", func(*web.Request) *web.Response {
 						saves.Add(1)
 						return web.NoContent()
-					}},
+					}).Name("reports.store"),
 					{Method: http.MethodGet, Path: "/live-only", Page: "Flint/Dashboard", Destination: "example.privileged"},
 				},
 				Share: func(r *web.Request, state *flint.PanelState) error {
@@ -156,6 +158,7 @@ func TestRolePreviewRequiresGlobalGrantWithoutCatalogueManagement(t *testing.T) 
 			viewer.GetJSON(root + "/notifications/items").AssertStatus(http.StatusNotFound)
 			viewer.PostJSON(root+"/notifications/read-all", nil).AssertStatus(http.StatusForbidden)
 			viewer.Get(root + "/reports").AssertOK().AssertDontSee("notificationCenter").
+				AssertSee(`"reportUrl":"` + root + `/reports"`).AssertSee(`"writeUrl":""`).
 				AssertSee(`"saveUrl":""`).AssertSee("real report").AssertSee(`"viewer":"auditor"`).
 				AssertSee("Role preview: Report reader").AssertSee(`"canExport":false`).AssertDontSee("never in preview")
 			client.WithHeader("X-Test-Subject", "owner").Get(root + "/reports").AssertOK()
