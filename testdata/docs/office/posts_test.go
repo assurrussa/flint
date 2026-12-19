@@ -13,18 +13,22 @@ import (
 	"github.com/assurrussa/flint/resource"
 )
 
+func officeConfig(client flint.Client) flint.Config {
+	// Test identities only. A real host uses its authenticated employee.
+	return flint.Config{
+		BasePath: "/office",
+		Client:   client,
+		ResolvePrincipal: func(*web.Request) (flint.Principal, bool, error) {
+			return flint.Principal{Namespace: "fixture", Subject: "employee"}, true, nil
+		},
+		Authorize: func(context.Context, flint.Principal) error { return nil },
+	}
+}
+
 func TestOffice(t *testing.T) {
 	for _, client := range []flint.Client{flint.React, flint.Vue} {
 		t.Run(string(client), func(t *testing.T) {
-			// Test identities only. A real host uses its authenticated employee.
-			cfg := flint.Config{
-				BasePath: "/office",
-				Client:   client,
-				ResolvePrincipal: func(*web.Request) (flint.Principal, bool, error) {
-					return flint.Principal{Namespace: "fixture", Subject: "employee"}, true, nil
-				},
-				Authorize: func(context.Context, flint.Principal) error { return nil },
-			}
+			cfg := officeConfig(client)
 			publish := func(r *web.Request) error {
 				if r.Header.Get("X-Test-Role") != "writer" {
 					return resource.ErrForbidden

@@ -2,7 +2,9 @@
 export interface FormField {
   key: string
   label: string
-  kind: 'text' | 'textarea' | 'select' | 'checkbox'
+  kind: 'text' | 'textarea' | 'select' | 'checkbox' | 'email' | 'number' | 'date' | 'time'
+  hint?: string
+  readOnly?: boolean
   choices?: readonly { value: string; label: string }[]
 }
 
@@ -22,15 +24,19 @@ export function formControls({ fields, values, errors, disabled }: FormProps, pr
     const error = errors && Object.hasOwn(errors, field.key) ? errors[field.key] : undefined
     const value = Object.hasOwn(values, field.key) ? values[field.key] : undefined
     const options = field.choices ?? []
+    const inputType = ['email', 'number', 'date', 'time'].includes(field.kind) ? field.kind : 'text'
+    const step = field.kind === 'number' ? 'any' : field.kind === 'time' ? 1 : undefined
+    const description = [field.hint && id + '-hint', error && id + '-error'].filter(Boolean).join(' ')
+    const choice = field.kind === 'select' || field.kind === 'checkbox'
     return {
-      ...field, id, error, value: typeof value === 'string' ? value : '', checked: value === true,
+      ...field, id, error, inputType, step, value: typeof value === 'string' ? value : '', checked: value === true,
       options, blank: field.kind === 'select' && !options.some(choice => choice.value === ''),
       // A retired option can still be the stored value. Keep it visible until the user chooses a replacement.
       unavailable: field.kind === 'select' && typeof value === 'string' && value !== '' && !options.some(choice => choice.value === value),
       attrs: {
-        id, name: field.key, disabled,
+        id, name: field.key, disabled: disabled || (choice && field.readOnly) || undefined,
         'aria-invalid': error ? true : undefined,
-        'aria-describedby': error ? id + '-error' : undefined,
+        'aria-describedby': description || undefined,
       },
     }
   })

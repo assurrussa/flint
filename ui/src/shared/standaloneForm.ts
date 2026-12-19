@@ -29,7 +29,7 @@ export interface StandaloneFormProps extends ShellProps {
 // field names and select choices stay exactly as supplied by the host.
 export function formProps(form: StandaloneForm, state: Omit<FormProps, 'fields'>, t: (text: string) => string): FormProps {
   return {
-    fields: form.fields.map(field => ({ ...field, label: t(field.label) })),
+    fields: form.fields.map(field => ({ ...field, label: t(field.label), hint: field.hint && t(field.hint) })),
     values: state.values, disabled: state.disabled,
     errors: Object.fromEntries(Object.entries(state.errors ?? {}).map(([key, error]) => [key, t(error)])),
   }
@@ -43,6 +43,7 @@ type Submit = (url: string, options: PanelRequestOptions) => Promise<{
 export function createStandaloneForm(form: StandaloneForm, request: Submit = panelRequest) {
   const write = createWriteState({ notifyOnOutcome: false })
   const listeners = new Set<() => void>()
+  const editable = form.fields.filter(field => !field.readOnly)
   const initial = { ...form.values }
   // Send the complete flat request, including empty controls and host metadata.
   for (const field of form.fields) {
@@ -67,7 +68,7 @@ export function createStandaloneForm(form: StandaloneForm, request: Submit = pan
   }
 
   function change(key: string, value: FormValue) {
-    if (snapshot.disabled || !form.fields.some(field => field.key === key)) return
+    if (snapshot.disabled || !editable.some(field => field.key === key)) return
     values = { ...values, [key]: value }
     write.markDirty(key)
     publish()
@@ -77,7 +78,9 @@ export function createStandaloneForm(form: StandaloneForm, request: Submit = pan
     if (snapshot.disabled) return
     const pending = write.runWrite(async signal => {
       const { response, data } = await request(form.url, { method: form.method, body: values, signal })
-      return { status: response.status, headers: response.headers, data: hostReply(response.status, data, form.fields) }
+      // A server error for an immutable value belongs in the summary.
+      // Disabled selects and checkboxes cannot receive keyboard focus.
+      return { status: response.status, headers: response.headers, data: hostReply(response.status, data, editable) }
     })
     publish()
     const outcome = await pending

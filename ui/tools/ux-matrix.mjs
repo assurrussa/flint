@@ -477,8 +477,14 @@ const data = {
       fields: [
         { key: 'title', label: t('Title', 'Заголовок'), kind: 'text' },
         { key: 'body', label: t('Body', 'Текст'), kind: 'textarea' },
+        { key: 'author', label: t('Author', 'Автор'), kind: 'text', readOnly: true },
+        { key: 'contact', label: t('Email', 'Почта'), kind: 'email', hint: t('Used for review only.', 'Только для рецензирования.') },
+        { key: 'fee', label: t('Fee', 'Гонорар'), kind: 'number' },
+        { key: 'day', label: t('Review date', 'Дата рецензии'), kind: 'date' },
+        { key: 'at', label: t('Review time', 'Время рецензии'), kind: 'time' },
       ],
-      values: { title: sampleName, body: t('A day at the coast.', 'День на побережье.'), revision: '1' },
+      values: { title: sampleName, body: t('A day at the coast.', 'День на побережье.'), revision: '1',
+        author: 'Alex', contact: 'editor@example.test', fee: '12.50', day: '2027-01-15', at: '09:15:30' },
     },
   },
   Grid: {

@@ -16,6 +16,8 @@
   :where(.flint-standalone-form .flint-field > label) { display: block; margin-block-end: .25rem; font-weight: 600; }
   :where(.flint-standalone-form .flint-field > input, .flint-standalone-form textarea, .flint-standalone-form select) {
     box-sizing: border-box;
+    min-inline-size: 0;
+    max-inline-size: 100%;
     width: 100%;
     font: inherit;
     padding: .4rem .65rem;
@@ -24,6 +26,8 @@
     min-height: var(--flint-control-height, 44px);
     resize: vertical;
   }
+  :where(.flint-standalone-form .flint-field-hint) { color: var(--flint-muted, #52525b); font-size: .875rem; margin: .3rem 0 0; }
+  .flint-standalone-form :is([readonly], select:disabled) { background-color: var(--flint-surface-muted, #f4f4f5); }
   :where(.flint-standalone-form [aria-invalid="true"]) { border-color: var(--flint-danger, #be123c); }
   :where(.flint-standalone-form .flint-field-error) { color: var(--flint-danger, #be123c); margin: .3rem 0 0; }
 }
