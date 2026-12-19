@@ -101,7 +101,8 @@ func (g Grid) checkControls(q datagrid.Query) error {
 		return err
 	}
 	for _, field := range g.Filters {
-		if field.Key == searchFilter || field.IsReadOnly || (field.Kind != "text" && field.Kind != "select") {
+		if field.Key == searchFilter || field.IsReadOnly || field.InputType != "" ||
+			(field.Kind != "text" && field.Kind != "select") {
 			return listquery.ErrInvalid
 		}
 		if value := q.Filters[field.Key]; field.Kind == "select" && value != "" && !slices.ContainsFunc(field.Choices,

@@ -9,7 +9,10 @@ import (
 	"strings"
 )
 
-const selectKind = "select"
+const (
+	textKind   = "text"
+	selectKind = "select"
+)
 
 // Form holds only public display data. Values may also include submission
 // metadata such as a decimal revision. Treat everything returned as untrusted.
@@ -23,9 +26,11 @@ type Form struct {
 
 // Field describes one control in the order it should appear.
 type Field struct {
-	Key        string   `json:"key"`
-	Label      string   `json:"label"`
-	Kind       string   `json:"kind"`
+	Key   string `json:"key"`
+	Label string `json:"label"`
+	Kind  string `json:"kind"`
+	// InputType refines text fields. Older clients still receive a string input.
+	InputType  string   `json:"inputType,omitempty"`
 	Choices    []Choice `json:"choices,omitempty"`
 	HintText   string   `json:"hint,omitempty"`
 	IsReadOnly bool     `json:"readOnly,omitempty"`
@@ -39,19 +44,27 @@ type Choice struct {
 }
 
 // Text displays a single line of text.
-func Text(key, label string) Field { return Field{Key: key, Label: label, Kind: "text"} }
+func Text(key, label string) Field { return Field{Key: key, Label: label, Kind: textKind} }
 
 // Email displays a native email input. The host validates the address.
-func Email(key, label string) Field { return Field{Key: key, Label: label, Kind: "email"} }
+func Email(key, label string) Field {
+	return Field{Key: key, Label: label, Kind: textKind, InputType: "email"}
+}
 
 // Number displays a native number control. Its JSON value stays a string.
-func Number(key, label string) Field { return Field{Key: key, Label: label, Kind: "number"} }
+func Number(key, label string) Field {
+	return Field{Key: key, Label: label, Kind: textKind, InputType: "number"}
+}
 
 // Date displays a calendar date (YYYY-MM-DD), without a time zone.
-func Date(key, label string) Field { return Field{Key: key, Label: label, Kind: "date"} }
+func Date(key, label string) Field {
+	return Field{Key: key, Label: label, Kind: textKind, InputType: "date"}
+}
 
 // Time displays a wall-clock time (HH:MM or HH:MM:SS), without a date.
-func Time(key, label string) Field { return Field{Key: key, Label: label, Kind: "time"} }
+func Time(key, label string) Field {
+	return Field{Key: key, Label: label, Kind: textKind, InputType: "time"}
+}
 
 // Textarea displays a multiline text control.
 func Textarea(key, label string) Field { return Field{Key: key, Label: label, Kind: "textarea"} }
@@ -120,13 +133,23 @@ func (f Form) Prepare() (Form, error) {
 }
 
 func (f Field) prepare(values map[string]any) error {
+	if f.InputType != "" {
+		if f.Kind != textKind {
+			return fmt.Errorf("form: input type requires a text field for %q", f.Key)
+		}
+		switch f.InputType {
+		case "email", "number", "date", "time":
+		default:
+			return fmt.Errorf("form: unknown input type %q", f.InputType)
+		}
+	}
 	switch f.Kind {
 	case selectKind:
 		if err := f.checkChoices(); err != nil {
 			return err
 		}
 		fallthrough
-	case "text", "textarea", "email", "number", "date", "time":
+	case textKind, "textarea":
 		return setValue[string](values, f)
 	case "checkbox":
 		return setValue[bool](values, f)
