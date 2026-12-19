@@ -1,6 +1,7 @@
 {
   "name": "flint-ui",
   "private": true,
+  "sideEffects": ["**/*.css", "./src/native/session-history.js"],
   "type": "module",
   "scripts": {
     "check": "vue-tsc --noEmit && node --test tools/*.test.ts",

@@ -3,6 +3,7 @@ import { computed, ref, toRef, useId, watch } from 'vue'
 
 import type { SectionDescriptor, SectionForm, SectionResult } from '../shared/contracts.ts'
 import { notify } from '../shared/feedback.ts'
+import type { StandaloneSectionOptions } from '../shared/sectionEditor.ts'
 import { sectionView, type SectionFieldSpec } from '../shared/sectionFields.ts'
 import { focusFirstInvalid } from '../shared/writeState.ts'
 import Alert from './Alert.vue'
@@ -17,6 +18,8 @@ const props = withDefaults(defineProps<{
   section: SectionDescriptor | SectionForm
   /** Required for a plain SectionDescriptor. Overrides SectionForm controls. */
   fields?: readonly SectionFieldSpec[]
+  /** Use the host's write callback in place of the default HTTP request. */
+  save?: StandaloneSectionOptions['save']
   saveLabel?: string
   savedMessage?: string
   useCurrentLabel?: string
@@ -34,6 +37,7 @@ const { locale, t } = useLocale()
 const baseId = useId()
 
 const { state, setValue, save, resolveConflict } = useSectionEditor(toRef(props, 'section'), {
+  get save() { return props.save },
   stoppedMessage: props.stoppedMessage,
   onRebased: latest => emit('rebased', latest),
   onSaved: (latest, result) => {
