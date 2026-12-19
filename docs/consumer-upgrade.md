@@ -49,8 +49,10 @@ the npm version stays the same.
 - An unchanged SDK keeps the original lockfile and `dist`. The runner
   compares the hashes of all those files and runs the old client against
   the new server.
-- A changed SDK gets a refreshed lockfile, `npm ci`, type checking and a
-  clean build. Only that client loses its previous `dist`.
+- For a changed SDK the disposable host adopts the new scaffold's Vite
+  peer when needed. The runner checks the host sources before this
+  explicit edit and again after the SDK refresh. It runs `npm ci`, type
+  checking and a clean build. Only that client loses its previous `dist`.
 
 The runner checks the host sources including Go policies, models, entry
 points, fields, pages, slots and Vite configuration. It prints the commit
@@ -210,7 +212,7 @@ The runner also damages its temporary SDK and restores it with
 `go run github.com/assurrussa/flint/cmd/flint-ui -client vue` (or `react`)
 from the host project. This recovery command works before the host boots.
 For an older client, adopt the new scaffold's [extension check](catalog-package.md#check-installed-extensions)
-and missing development dependencies in the host's own `package.json`. Check any existing
+and [match its Vite peer](upgrading.md#refresh-an-existing-custom-client) in the host's own `package.json`. Check any existing
 `tsconfig.json` against the matching [React](../ui/scaffold/react/tsconfig.json)
 or [Vue](../ui/scaffold/vue/tsconfig.json) configuration.
 

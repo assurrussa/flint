@@ -107,6 +107,7 @@ review. For example, use `vue` below or substitute `react`.
 ```sh
 go run github.com/assurrussa/flint/cmd/flint-ui -client vue
 cd flint-ui/vue
+npm pkg set devDependencies.vite=8.3.8
 npm install --package-lock-only --no-audit --no-fund ./flint-sdk.tgz
 npm ci
 npm run build
