@@ -201,6 +201,11 @@ async function interactive() {
   await page.evaluate(() => document.fonts.ready)
   await context.setOffline(true)
   try {
+    await field.fill('Как поставить админку в свой проект?')
+    await expect(results.first()).toHaveAttribute('href', home.pathname + 'docs/installation')
+    await field.fill('flint:admin:create')
+    await expect(results.first()).toHaveAttribute('href', home.pathname + 'docs/cli#manage-administrators')
+    await expect(results.first()).toContainText('flint:admin:create EMAIL')
     await field.fill('How do I restore a deleted post?')
     await expect(results.first()).toHaveAttribute('href', home.pathname + 'docs/requests#delete-or-restore-a-post')
     await snapshot('question')
