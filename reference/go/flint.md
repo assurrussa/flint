@@ -125,7 +125,7 @@ DashboardWidgets extends Dashboard without replacing the default resource list. 
 
 ### Delete
 
-`func Delete(path string, handler web.Handler) Route` · [Source](../../routes.go#L34)
+`func Delete(path string, handler web.Handler) Route` · [Source](../../routes.go#L45)
 
 Delete declares a panel DELETE route handled by the application.
 
@@ -201,6 +201,18 @@ From returns the panel registered with the Laravel application carrying ctx. Lik
 
 Get declares a panel GET route. Use Renders for Inertia screens.
 
+### GetForm
+
+`func GetForm(path string, handler web.Handler) Route` · [Source](../../routes.go#L25)
+
+GetForm declares a GET handler that renders the built-in form page. Register the write handler separately with Post, Put or Patch.
+
+### GetGrid
+
+`func GetGrid(path string, handler web.Handler) Route` · [Source](../../routes.go#L19)
+
+GetGrid declares a GET handler that renders the built-in grid page.
+
 ### GuestAuthView
 
 `func GuestAuthView(r *web.Request, tablePrefix string, name string, data any) *web.Response` · [Source](../../independent_auth.go#L233)
@@ -239,7 +251,7 @@ IndependentAuth enables Flint's own administrator accounts and a separate browse
 
 ### Inertia
 
-`func Inertia(path string, component string) Route` · [Source](../../routes.go#L40)
+`func Inertia(path string, component string) Route` · [Source](../../routes.go#L51)
 
 Inertia declares a static GET page. Use Get(...).Renders(...) when the application handler needs to supply props.
 
@@ -281,7 +293,7 @@ MCPRemoteModule shares the panel's model plans across optional transports.
 
 ### MenuGroup
 
-`func MenuGroup(id string, title string) Navigation` · [Source](../../routes.go#L46)
+`func MenuGroup(id string, title string) Navigation` · [Source](../../routes.go#L57)
 
 MenuGroup declares a sidebar heading. It appears only when it has visible children. Use Menu(...).Under(id) to add a link.
 
@@ -365,7 +377,7 @@ PanelURLFromContext returns a panel-relative URL for a request-bound callback, i
 
 ### Patch
 
-`func Patch(path string, handler web.Handler) Route` · [Source](../../routes.go#L29)
+`func Patch(path string, handler web.Handler) Route` · [Source](../../routes.go#L40)
 
 Patch declares a panel PATCH route handled by the application.
 
@@ -377,13 +389,13 @@ PersonalTheme installs the independently persisted personal color mode.
 
 ### Post
 
-`func Post(path string, handler web.Handler) Route` · [Source](../../routes.go#L19)
+`func Post(path string, handler web.Handler) Route` · [Source](../../routes.go#L30)
 
 Post declares a panel POST route handled by the application.
 
 ### Prefix
 
-`func Prefix(prefix string, routes ...Route) Routes` · [Source](../../routes.go#L78)
+`func Prefix(prefix string, routes ...Route) Routes` · [Source](../../routes.go#L89)
 
 Prefix returns copies of the routes under a static panel-relative path. A child path of "/" selects the prefix itself. Access stays on each route.
 
@@ -413,7 +425,7 @@ ProjectAppearance installs shared palette settings with a transport-independent 
 
 ### Put
 
-`func Put(path string, handler web.Handler) Route` · [Source](../../routes.go#L24)
+`func Put(path string, handler web.Handler) Route` · [Source](../../routes.go#L35)
 
 Put declares a panel PUT route handled by the application.
 
@@ -518,6 +530,12 @@ StaffProfiles installs an isolated module for delegated editing of host-managed 
 `func StandardModules() []Module` · [Source](../../preset.go#L12)
 
 StandardModules returns the baseline host-authenticated panel. Pass the result to New and append modules contributing application resources.
+
+### To
+
+`func To(r *web.Request, name string, params ...any) RouteTarget` · [Source](../../route_target.go#L28)
+
+To resolves a route declared with Name, using the same parameters as Laravel's urls.Route. Only names registered by this panel are accepted. A missing route or invalid parameter produces an empty Path and URL.
 
 ### Version
 
@@ -1080,18 +1098,18 @@ DashboardWidget describes a home-page widget. Span is its width in a twelve-colu
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Key`](../../internal/panelweb/module.go#L335) | `string` |
-| [`Title`](../../internal/panelweb/module.go#L336) | `string` |
-| [`Titles`](../../internal/panelweb/module.go#L337) | `map[string]string` |
-| [`Kind`](../../internal/panelweb/module.go#L338) | `WidgetKind` |
-| [`Component`](../../internal/panelweb/module.go#L339) | `string` |
-| [`Span`](../../internal/panelweb/module.go#L340) | `int` |
-| [`Destination`](../../internal/panelweb/module.go#L341) | `string` |
-| [`Permission`](../../internal/panelweb/module.go#L342) | `string` |
-| [`Feature`](../../internal/panelweb/module.go#L343) | `string` |
-| [`Authorize`](../../internal/panelweb/module.go#L344) | `func(*web.Request) error` |
-| [`Load`](../../internal/panelweb/module.go#L345) | `func(*web.Request) (WidgetData, error)` |
-| [`EmptyState`](../../internal/panelweb/module.go#L346) | `*WidgetEmptyState` |
+| [`Key`](../../internal/panelweb/module.go#L336) | `string` |
+| [`Title`](../../internal/panelweb/module.go#L337) | `string` |
+| [`Titles`](../../internal/panelweb/module.go#L338) | `map[string]string` |
+| [`Kind`](../../internal/panelweb/module.go#L339) | `WidgetKind` |
+| [`Component`](../../internal/panelweb/module.go#L340) | `string` |
+| [`Span`](../../internal/panelweb/module.go#L341) | `int` |
+| [`Destination`](../../internal/panelweb/module.go#L342) | `string` |
+| [`Permission`](../../internal/panelweb/module.go#L343) | `string` |
+| [`Feature`](../../internal/panelweb/module.go#L344) | `string` |
+| [`Authorize`](../../internal/panelweb/module.go#L345) | `func(*web.Request) error` |
+| [`Load`](../../internal/panelweb/module.go#L346) | `func(*web.Request) (WidgetData, error)` |
+| [`EmptyState`](../../internal/panelweb/module.go#L347) | `*WidgetEmptyState` |
 
 ### DeveloperAccess
 
@@ -1465,14 +1483,14 @@ HeaderLink opens one authorized destination or filtered resource list in the sha
 
 | Field | Type and behavior |
 | --- | --- |
-| [`ID`](../../internal/panelweb/module.go#L199) | `string` |
-| [`Label`](../../internal/panelweb/module.go#L200) | `string` |
-| [`Labels`](../../internal/panelweb/module.go#L201) | `map[string]string` |
-| [`Icon`](../../internal/panelweb/module.go#L202) | `string` |
-| [`Destination`](../../internal/panelweb/module.go#L203) | `string` |
-| [`Link`](../../internal/panelweb/module.go#L204) | `ResourceListLink` |
-| [`Authorize`](../../internal/panelweb/module.go#L205) | `func(*web.Request) error` |
-| [`Count`](../../internal/panelweb/module.go#L206) | `func(*web.Request) (int, error)` |
+| [`ID`](../../internal/panelweb/module.go#L200) | `string` |
+| [`Label`](../../internal/panelweb/module.go#L201) | `string` |
+| [`Labels`](../../internal/panelweb/module.go#L202) | `map[string]string` |
+| [`Icon`](../../internal/panelweb/module.go#L203) | `string` |
+| [`Destination`](../../internal/panelweb/module.go#L204) | `string` |
+| [`Link`](../../internal/panelweb/module.go#L205) | `ResourceListLink` |
+| [`Authorize`](../../internal/panelweb/module.go#L206) | `func(*web.Request) error` |
+| [`Count`](../../internal/panelweb/module.go#L207) | `func(*web.Request) (int, error)` |
 
 ### HistoryChange
 
@@ -2098,17 +2116,17 @@ Navigation declares an authorized destination or breadcrumb.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`ID`](../../internal/panelweb/module.go#L167) | `string` |
-| [`Title`](../../internal/panelweb/module.go#L168) | `string` |
-| [`Titles`](../../internal/panelweb/module.go#L169) | `map[string]string` |
-| [`Path`](../../internal/panelweb/module.go#L170) | `string` |
-| [`Parent`](../../internal/panelweb/module.go#L171) | `string` |
-| [`Order`](../../internal/panelweb/module.go#L172) | `int` |
-| [`Hidden`](../../internal/panelweb/module.go#L173) | `bool` |
-| [`Icon`](../../internal/panelweb/module.go#L175) | `string` Icon names the sidebar icon. A dynamic badge can override it. |
-| [`Group`](../../internal/panelweb/module.go#L177) | `bool` Group makes this destination a non-link heading for its visible children. |
-| [`Feature`](../../internal/panelweb/module.go#L179) | `string` Feature hides this destination when the named go.laravel.com/feature flag is inactive. |
-| [`Authorize`](../../internal/panelweb/module.go#L180) | `func(*web.Request) error` |
+| [`ID`](../../internal/panelweb/module.go#L168) | `string` |
+| [`Title`](../../internal/panelweb/module.go#L169) | `string` |
+| [`Titles`](../../internal/panelweb/module.go#L170) | `map[string]string` |
+| [`Path`](../../internal/panelweb/module.go#L171) | `string` |
+| [`Parent`](../../internal/panelweb/module.go#L172) | `string` |
+| [`Order`](../../internal/panelweb/module.go#L173) | `int` |
+| [`Hidden`](../../internal/panelweb/module.go#L174) | `bool` |
+| [`Icon`](../../internal/panelweb/module.go#L176) | `string` Icon names the sidebar icon. A dynamic badge can override it. |
+| [`Group`](../../internal/panelweb/module.go#L178) | `bool` Group makes this destination a non-link heading for its visible children. |
+| [`Feature`](../../internal/panelweb/module.go#L180) | `string` Feature hides this destination when the named go.laravel.com/feature flag is inactive. |
+| [`Authorize`](../../internal/panelweb/module.go#L181) | `func(*web.Request) error` |
 
 ### NavigationBadge
 
@@ -2118,11 +2136,11 @@ NavigationBadge decorates a sidebar entry. Icon names come from Flint's icon set
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Icon`](../../internal/panelweb/module.go#L380) | `string` |
-| [`Count`](../../internal/panelweb/module.go#L381) | `int` |
-| [`Text`](../../internal/panelweb/module.go#L382) | `string` |
-| [`Texts`](../../internal/panelweb/module.go#L383) | `map[string]string` |
-| [`Tone`](../../internal/panelweb/module.go#L384) | `string` |
+| [`Icon`](../../internal/panelweb/module.go#L381) | `string` |
+| [`Count`](../../internal/panelweb/module.go#L382) | `int` |
+| [`Text`](../../internal/panelweb/module.go#L383) | `string` |
+| [`Texts`](../../internal/panelweb/module.go#L384) | `map[string]string` |
+| [`Tone`](../../internal/panelweb/module.go#L385) | `string` |
 
 ### NavigationBadgeProvider
 
@@ -2138,13 +2156,13 @@ NavigationItem is the public projection of an authorized destination.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`ID`](../../internal/panelweb/module.go#L185) | `string` |
-| [`Title`](../../internal/panelweb/module.go#L186) | `string` |
-| [`Titles`](../../internal/panelweb/module.go#L187) | `map[string]string` |
-| [`URL`](../../internal/panelweb/module.go#L188) | `string` |
-| [`Parent`](../../internal/panelweb/module.go#L189) | `string` |
-| [`Group`](../../internal/panelweb/module.go#L190) | `bool` |
-| [`Icon`](../../internal/panelweb/module.go#L191) | `string` |
+| [`ID`](../../internal/panelweb/module.go#L186) | `string` |
+| [`Title`](../../internal/panelweb/module.go#L187) | `string` |
+| [`Titles`](../../internal/panelweb/module.go#L188) | `map[string]string` |
+| [`URL`](../../internal/panelweb/module.go#L189) | `string` |
+| [`Parent`](../../internal/panelweb/module.go#L190) | `string` |
+| [`Group`](../../internal/panelweb/module.go#L191) | `bool` |
+| [`Icon`](../../internal/panelweb/module.go#L192) | `string` |
 
 ### NotificationCenterOptions
 
@@ -2448,19 +2466,19 @@ PanelState contains authorized request-local context and page properties.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Locale`](../../internal/panelweb/module.go#L226) | `string` |
-| [`LocaleRevision`](../../internal/panelweb/module.go#L227) | `string` |
-| [`Navigation`](../../internal/panelweb/module.go#L228) | `[]NavigationItem` |
-| [`Breadcrumbs`](../../internal/panelweb/module.go#L229) | `[]NavigationItem` |
-| [`Destination`](../../internal/panelweb/module.go#L230) | `string` |
-| [`ActiveURL`](../../internal/panelweb/module.go#L231) | `string` |
-| [`Props`](../../internal/panelweb/module.go#L232) | `inertia.Props` |
-| [`SlotProps`](../../internal/panelweb/module.go#L233) | `map[string]any` |
-| [`ViewData`](../../internal/panelweb/module.go#L234) | `map[string]any` |
+| [`Locale`](../../internal/panelweb/module.go#L227) | `string` |
+| [`LocaleRevision`](../../internal/panelweb/module.go#L228) | `string` |
+| [`Navigation`](../../internal/panelweb/module.go#L229) | `[]NavigationItem` |
+| [`Breadcrumbs`](../../internal/panelweb/module.go#L230) | `[]NavigationItem` |
+| [`Destination`](../../internal/panelweb/module.go#L231) | `string` |
+| [`ActiveURL`](../../internal/panelweb/module.go#L232) | `string` |
+| [`Props`](../../internal/panelweb/module.go#L233) | `inertia.Props` |
+| [`SlotProps`](../../internal/panelweb/module.go#L234) | `map[string]any` |
+| [`ViewData`](../../internal/panelweb/module.go#L235) | `map[string]any` |
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`HasModule`](../../internal/panelweb/module.go#L239) | `HasModule(id string) bool` HasModule reports whether the panel includes the indicated module. |
+| [`HasModule`](../../internal/panelweb/module.go#L240) | `HasModule(id string) bool` HasModule reports whether the panel includes the indicated module. |
 
 ### Principal
 
@@ -2919,28 +2937,42 @@ Route declares a method and path relative to the panel.
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`API`](../../internal/panelweb/route.go#L80) | `API() Route` API serves a handler response without assembling an Inertia document, navigation or shared props. Admission, authorization and CSRF still apply. |
-| [`Can`](../../internal/panelweb/route.go#L25) | `Can(permission string) Route` Can requires an Access permission on direct requests and in navigation. Multiple requirements are cumulative. |
-| [`Child`](../../internal/panelweb/route.go#L104) | `Child(parent string, id string, title string) Route` Child adds a hidden destination under parent with its own access policy. |
-| [`Icon`](../../internal/panelweb/route.go#L121) | `Icon(icon string) Route` Icon sets the sidebar icon for a visible menu entry. |
-| [`Menu`](../../internal/panelweb/route.go#L99) | `Menu(id string, title string) Route` Menu adds the GET route to the sidebar and breadcrumb hierarchy. |
-| [`Name`](../../internal/panelweb/route.go#L12) | `Name(name string) Route` Name registers the route with Laravel for urls.Route and web.RedirectRoute. Names are application-wide. Flint reserves the "flint." prefix. |
-| [`Policy`](../../internal/panelweb/route.go#L54) | `Policy(check func(*web.Request) error) Route` Policy requires a host check for the route and its navigation. Each check must allow the request. Return resource.ErrForbidden to deny access. |
-| [`Renders`](../../internal/panelweb/route.go#L83) | `Renders(component string) Route` Renders declares the Inertia component required by this handler. |
-| [`Under`](../../internal/panelweb/route.go#L110) | `Under(parent string) Route` Under places a menu entry under an existing group or destination. A parent controls placement only. |
-| [`WithMiddleware`](../../internal/panelweb/route.go#L73) | `WithMiddleware(guards ...web.Middleware) Route` WithMiddleware appends Laravel middleware after the module's middleware. |
-| [`WithNavigation`](../../internal/panelweb/route.go#L93) | `WithNavigation(item Navigation) Route` WithNavigation describes a GET page and its navigation in one declaration. The route supplies the path and access policy. Parent defaults to home. |
+| [`API`](../../internal/panelweb/route.go#L82) | `API() Route` API serves a handler response without assembling an Inertia document, navigation or shared props. Admission, authorization and CSRF still apply. |
+| [`Can`](../../internal/panelweb/route.go#L27) | `Can(permission string) Route` Can requires an Access permission on direct requests and in navigation. Multiple requirements are cumulative. |
+| [`Child`](../../internal/panelweb/route.go#L106) | `Child(parent string, id string, title string) Route` Child adds a hidden destination under parent with its own access policy. |
+| [`Icon`](../../internal/panelweb/route.go#L162) | `Icon(icon string) Route` Icon sets the sidebar icon for a visible menu entry. |
+| [`KeepQuery`](../../internal/panelweb/route.go#L113) | `KeepQuery(keys ...string) Route` KeepQuery carries the named list parameters to direct child links built with flint.To and back to this authorized destination. Use only public selection keys. The application still validates the incoming values. |
+| [`Menu`](../../internal/panelweb/route.go#L101) | `Menu(id string, title string) Route` Menu adds the GET route to the sidebar and breadcrumb hierarchy. |
+| [`Name`](../../internal/panelweb/route.go#L14) | `Name(name string) Route` Name registers the route with Laravel for urls.Route and web.RedirectRoute. Names are application-wide. Flint reserves the "flint." prefix. |
+| [`Policy`](../../internal/panelweb/route.go#L56) | `Policy(check func(*web.Request) error) Route` Policy requires a host check for the route and its navigation. Each check must allow the request. Return resource.ErrForbidden to deny access. |
+| [`Renders`](../../internal/panelweb/route.go#L85) | `Renders(component string) Route` Renders declares the Inertia component required by this handler. |
+| [`Under`](../../internal/panelweb/route.go#L151) | `Under(parent string) Route` Under places a menu entry under an existing group or destination. A parent controls placement only. |
+| [`WithMiddleware`](../../internal/panelweb/route.go#L75) | `WithMiddleware(guards ...web.Middleware) Route` WithMiddleware appends Laravel middleware after the module's middleware. |
+| [`WithNavigation`](../../internal/panelweb/route.go#L95) | `WithNavigation(item Navigation) Route` WithNavigation describes a GET page and its navigation in one declaration. The route supplies the path and access policy. Parent defaults to home. |
+
+### RouteTarget
+
+`type RouteTarget struct` · [Source](../../route_target.go#L19)
+
+RouteTarget is a named panel endpoint resolved for the current request. It generates links, not permissions. Check access before offering a link and authorize the request independently in the application.
+
+| Method | Signature and behavior |
+| --- | --- |
+| [`Action`](../../route_target.go#L77) | `Action(key string, label string) GridAction` Action uses the route's HTTP method for a grid link or row command. RenderGrid rejects unresolved targets and omits read-only writes. |
+| [`Path`](../../route_target.go#L59) | `Path() string` Path returns the panel-relative path, including any query string. Write targets are unavailable in a read-only request. |
+| [`RenderForm`](../../route_target.go#L86) | `RenderForm(f form.Form) *web.Response` RenderForm uses the named route's HTTP method and path for the form. |
+| [`URL`](../../route_target.go#L67) | `URL() string` URL returns a link under the current panel base for a custom page or redirect. |
 
 ### Routes
 
-`type Routes []Route` · [Source](../../routes.go#L52)
+`type Routes []Route` · [Source](../../routes.go#L63)
 
 Routes is a slice of panel routes. Group methods return copies so a base declaration can be reused. Group access requirements and route checks add up.
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`Can`](../../routes.go#L55) | `Can(permission string) Routes` Can requires permission on every route, including routes with their own permissions. |
-| [`Policy`](../../routes.go#L64) | `Policy(check func(*web.Request) error) Routes` Policy checks the whole group before any route-specific host policy. |
+| [`Can`](../../routes.go#L66) | `Can(permission string) Routes` Can requires permission on every route, including routes with their own permissions. |
+| [`Policy`](../../routes.go#L75) | `Policy(check func(*web.Request) error) Routes` Policy checks the whole group before any route-specific host policy. |
 
 ### SSOProof
 
@@ -2983,12 +3015,12 @@ SearchItem represents one server-side result displayed in the command palette.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`ID`](../../internal/panelweb/module.go#L392) | `string` |
-| [`Title`](../../internal/panelweb/module.go#L393) | `string` |
-| [`Titles`](../../internal/panelweb/module.go#L394) | `map[string]string` |
-| [`URL`](../../internal/panelweb/module.go#L395) | `string` |
-| [`Group`](../../internal/panelweb/module.go#L396) | `string` |
-| [`Groups`](../../internal/panelweb/module.go#L397) | `map[string]string` |
+| [`ID`](../../internal/panelweb/module.go#L393) | `string` |
+| [`Title`](../../internal/panelweb/module.go#L394) | `string` |
+| [`Titles`](../../internal/panelweb/module.go#L395) | `map[string]string` |
+| [`URL`](../../internal/panelweb/module.go#L396) | `string` |
+| [`Group`](../../internal/panelweb/module.go#L397) | `string` |
+| [`Groups`](../../internal/panelweb/module.go#L398) | `map[string]string` |
 
 ### SearchProvider
 
@@ -3004,16 +3036,16 @@ Setting contributes a component or local host link to Settings.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`ID`](../../internal/panelweb/module.go#L270) | `string` |
-| [`Group`](../../internal/panelweb/module.go#L271) | `SettingGroup` |
-| [`Title`](../../internal/panelweb/module.go#L272) | `string` |
-| [`Titles`](../../internal/panelweb/module.go#L273) | `map[string]string` |
-| [`Order`](../../internal/panelweb/module.go#L274) | `int` |
-| [`Component`](../../internal/panelweb/module.go#L275) | `string` |
-| [`URL`](../../internal/panelweb/module.go#L276) | `string` |
-| [`SettingsPage`](../../internal/panelweb/module.go#L279) | `bool` SettingsPage keeps the appearance draft across visits to this Inertia settings screen. Leave false for a link to a resource or host page. |
-| [`Authorize`](../../internal/panelweb/module.go#L280) | `func(*web.Request) error` |
-| [`ShowReadOnly`](../../internal/panelweb/module.go#L281) | `bool` |
+| [`ID`](../../internal/panelweb/module.go#L271) | `string` |
+| [`Group`](../../internal/panelweb/module.go#L272) | `SettingGroup` |
+| [`Title`](../../internal/panelweb/module.go#L273) | `string` |
+| [`Titles`](../../internal/panelweb/module.go#L274) | `map[string]string` |
+| [`Order`](../../internal/panelweb/module.go#L275) | `int` |
+| [`Component`](../../internal/panelweb/module.go#L276) | `string` |
+| [`URL`](../../internal/panelweb/module.go#L277) | `string` |
+| [`SettingsPage`](../../internal/panelweb/module.go#L280) | `bool` SettingsPage keeps the appearance draft across visits to this Inertia settings screen. Leave false for a link to a resource or host page. |
+| [`Authorize`](../../internal/panelweb/module.go#L281) | `func(*web.Request) error` |
+| [`ShowReadOnly`](../../internal/panelweb/module.go#L282) | `bool` |
 
 ### SettingGroup
 
@@ -3029,13 +3061,13 @@ Slot installs a client component in a panel position.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`ID`](../../internal/panelweb/module.go#L213) | `string` |
-| [`Position`](../../internal/panelweb/module.go#L214) | `string` |
-| [`Target`](../../internal/panelweb/module.go#L215) | `string` |
-| [`Order`](../../internal/panelweb/module.go#L216) | `int` |
-| [`Permission`](../../internal/panelweb/module.go#L217) | `string` |
-| [`Authorize`](../../internal/panelweb/module.go#L218) | `func(*web.Request) error` |
-| [`ShowReadOnly`](../../internal/panelweb/module.go#L219) | `bool` |
+| [`ID`](../../internal/panelweb/module.go#L214) | `string` |
+| [`Position`](../../internal/panelweb/module.go#L215) | `string` |
+| [`Target`](../../internal/panelweb/module.go#L216) | `string` |
+| [`Order`](../../internal/panelweb/module.go#L217) | `int` |
+| [`Permission`](../../internal/panelweb/module.go#L218) | `string` |
+| [`Authorize`](../../internal/panelweb/module.go#L219) | `func(*web.Request) error` |
+| [`ShowReadOnly`](../../internal/panelweb/module.go#L220) | `bool` |
 
 ### SnapshotView
 
@@ -3232,9 +3264,9 @@ WidgetData is display data, never executable content.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Value`](../../internal/panelweb/module.go#L357) | `string` |
-| [`Items`](../../internal/panelweb/module.go#L358) | `[]WidgetItem` |
-| [`Data`](../../internal/panelweb/module.go#L359) | `any` |
+| [`Value`](../../internal/panelweb/module.go#L358) | `string` |
+| [`Items`](../../internal/panelweb/module.go#L359) | `[]WidgetItem` |
+| [`Data`](../../internal/panelweb/module.go#L360) | `any` |
 
 ### WidgetEmptyState
 
@@ -3244,8 +3276,8 @@ WidgetEmptyState supplies plain text for a widget with no visible data.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Text`](../../internal/panelweb/module.go#L351) | `string` |
-| [`Translations`](../../internal/panelweb/module.go#L352) | `map[string]string` |
+| [`Text`](../../internal/panelweb/module.go#L352) | `string` |
+| [`Translations`](../../internal/panelweb/module.go#L353) | `map[string]string` |
 
 ### WidgetItem
 
@@ -3255,14 +3287,14 @@ WidgetItem links to an authorized panel destination.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Label`](../../internal/panelweb/module.go#L365) | `string` |
-| [`Labels`](../../internal/panelweb/module.go#L366) | `map[string]string` |
-| [`Detail`](../../internal/panelweb/module.go#L367) | `string` |
-| [`Details`](../../internal/panelweb/module.go#L368) | `map[string]string` |
-| [`Value`](../../internal/panelweb/module.go#L369) | `int64` |
-| [`Destination`](../../internal/panelweb/module.go#L370) | `string` |
-| [`Create`](../../internal/panelweb/module.go#L371) | `bool` |
-| [`Link`](../../internal/panelweb/module.go#L373) | `ResourceListLink` Link opens a resource list instead of a navigation Destination. |
+| [`Label`](../../internal/panelweb/module.go#L366) | `string` |
+| [`Labels`](../../internal/panelweb/module.go#L367) | `map[string]string` |
+| [`Detail`](../../internal/panelweb/module.go#L368) | `string` |
+| [`Details`](../../internal/panelweb/module.go#L369) | `map[string]string` |
+| [`Value`](../../internal/panelweb/module.go#L370) | `int64` |
+| [`Destination`](../../internal/panelweb/module.go#L371) | `string` |
+| [`Create`](../../internal/panelweb/module.go#L372) | `bool` |
+| [`Link`](../../internal/panelweb/module.go#L374) | `ResourceListLink` Link opens a resource list instead of a navigation Destination. |
 
 ### WidgetKind
 

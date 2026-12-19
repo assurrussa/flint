@@ -25,6 +25,8 @@ const (
 	postsTitle     = "My posts"
 	newPostTitle   = "New post"
 	postTrashTitle = "Trash"
+	newPage        = "posts.new"
+	editPage       = "posts.edit"
 	viewPosts      = "posts.view"
 	createPost     = "posts.create"
 	updatePost     = "posts.update"
@@ -40,13 +42,13 @@ func Posts() flint.Module {
 		ID:         "starter.posts",
 		Migrations: []db.Migration{posts.Migration()},
 		Routes: flint.Prefix(postsPath,
-			flint.Get("/", postIndex).Can(viewPosts).Renders(flint.GridPage).Menu("posts", postsTitle).Icon(documentIcon),
-			flint.Get("/create", newPost).Can(createPost).Renders(flint.FormPage).Child("posts", "posts.new", newPostTitle),
-			flint.Get("/{id}/edit", editPost).Can(updatePost).Renders(flint.FormPage).Child("posts", "posts.edit", "Edit post"),
-			flint.Post("/", h.Create).Can(createPost),
-			flint.Patch("/{id}", h.Update).Can(updatePost),
-			flint.Delete("/{id}", h.Delete).Can(deletePost),
-			flint.Post("/{id}/restore", h.Restore).Can(restorePost),
+			flint.GetGrid("/", postIndex).Can(viewPosts).Menu("posts", postsTitle).Icon(documentIcon).KeepQuery("page"),
+			flint.GetForm("/create", newPost).Name(newPage).Can(createPost).Child("posts", newPage, newPostTitle),
+			flint.GetForm("/{id}/edit", editPost).Name(editPage).Can(updatePost).Child("posts", editPage, "Edit post"),
+			flint.Post("/", h.Create).Name(createPost).Can(createPost),
+			flint.Patch("/{id}", h.Update).Name(updatePost).Can(updatePost),
+			flint.Delete("/{id}", h.Delete).Name(deletePost).Can(deletePost),
+			flint.Post("/{id}/restore", h.Restore).Name(restorePost).Can(restorePost),
 		),
 	}
 }
@@ -65,7 +67,7 @@ func postFields() []form.Field {
 }
 
 func newPost(r *web.Request) *web.Response {
-	return flint.RenderForm(r, http.MethodPost, postsPath, form.Form{
+	return flint.To(r, createPost).RenderForm(form.Form{
 		Fields: postFields(), Submit: "Create post", Success: "Post created.",
 	})
 }
@@ -79,7 +81,7 @@ func editPost(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	return flint.RenderForm(r, http.MethodPatch, postsPath+"/"+strconv.FormatInt(id, 10), form.Form{
+	return flint.To(r, updatePost, id).RenderForm(form.Form{
 		Fields: postFields(), Submit: "Save changes", Success: "Post saved.",
 		Values: map[string]any{
 			postTitleKey: post.Title, "body": post.Body, starterRevisionColumn: strconv.FormatInt(post.Revision, 10),
@@ -115,7 +117,7 @@ func postIndex(r *web.Request) *web.Response {
 		grid.Links = []flint.GridAction{{Key: "active", Label: postsTitle, Icon: "back", Path: postsPath}}
 	} else {
 		if flint.Can(r, createPost) {
-			grid.Links = append(grid.Links, flint.GridAction{Key: "new", Label: newPostTitle, Path: postsPath + "/create"})
+			grid.Links = append(grid.Links, flint.To(r, newPage).Action("new", newPostTitle))
 		}
 		grid.Links = append(grid.Links, flint.GridAction{Key: "trash", Label: postTrashTitle, Path: postsPath + "?trash=1"})
 	}
@@ -127,26 +129,23 @@ func postIndex(r *web.Request) *web.Response {
 
 func postRow(r *web.Request, post posts.Post) flint.GridRow {
 	id := strconv.FormatInt(post.ID, 10)
-	path := postsPath + "/" + id
 	version := map[string]string{starterRevisionColumn: strconv.FormatInt(post.Revision, 10)}
 	row := flint.GridRow{ID: id, Values: map[string]any{postTitleKey: post.Title}}
 	if post.DeletedAt != nil {
 		if flint.Can(r, restorePost) {
-			row.Actions = []flint.GridAction{{
-				Key: "restore", Label: "Restore", Path: path + "/restore", Method: http.MethodPost,
-				Body: version, Success: "Post restored.",
-			}}
+			restore := flint.To(r, restorePost, id).Action("restore", "Restore")
+			restore.Body, restore.Success = version, "Post restored."
+			row.Actions = []flint.GridAction{restore}
 		}
 		return row
 	}
 	if flint.Can(r, updatePost) {
-		row.Actions = append(row.Actions, flint.GridAction{Key: "edit", Label: "Edit", Path: path + "/edit"})
+		row.Actions = append(row.Actions, flint.To(r, editPage, id).Action("edit", "Edit"))
 	}
 	if flint.Can(r, deletePost) {
-		row.Actions = append(row.Actions, flint.GridAction{
-			Key: "delete", Label: "Move to trash", Path: path, Method: http.MethodDelete,
-			Body: version, Confirm: "Move this post to trash?", Success: "Post moved to trash.",
-		})
+		remove := flint.To(r, deletePost, id).Action("delete", "Move to trash")
+		remove.Body, remove.Confirm, remove.Success = version, "Move this post to trash?", "Post moved to trash."
+		row.Actions = append(row.Actions, remove)
 	}
 	return row
 }

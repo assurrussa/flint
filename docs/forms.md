@@ -30,8 +30,8 @@ displays the form. Only POST invokes the application command.
 
 ```go
 routes := flint.Prefix("/posts",
-    flint.Get("/", index).Renders(flint.GridPage).Menu("posts", "Posts"),
-    flint.Get("/create", newPost).Renders(flint.FormPage).Child("posts", "posts.new", "New post"),
+    flint.GetGrid("/", index).Menu("posts", "Posts"),
+    flint.GetForm("/create", newPost).Child("posts", "posts.new", "New post"),
     flint.Post("/", create),
 ).Policy(canPublish)
 ```
@@ -75,7 +75,9 @@ Load the record with the viewer's scope. A PATCH or PUT form needs a
 panel-relative target, an ordered field list and a **flat** map of
 initial values. The [starter editor](../examples/starter/bootstrap/posts.go)
 keeps `revision` in the map as a decimal string. Its text fields share the
-same declaration as the create form.
+same declaration as the create form. The [named route](routing.md#generate-urls)
+`flint.Patch("/{id}", h.Update).Name(updatePost)` supplies both the method
+and the path inside the `/posts` group.
 
 <!-- source: examples/starter/bootstrap/posts.go | func postFields | func editPost -->
 ```go
@@ -92,7 +94,7 @@ func editPost(r *web.Request) *web.Response {
     if err != nil {
         return web.Fail(err)
     }
-    return flint.RenderForm(r, http.MethodPatch, postsPath+"/"+strconv.FormatInt(id, 10), form.Form{
+    return flint.To(r, updatePost, id).RenderForm(form.Form{
         Fields: postFields(), Submit: "Save changes", Success: "Post saved.",
         Values: map[string]any{
             postTitleKey: post.Title, "body": post.Body, starterRevisionColumn: strconv.FormatInt(post.Revision, 10),
