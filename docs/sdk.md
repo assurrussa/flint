@@ -3,6 +3,7 @@
 The Go package includes both production clients. Use a custom client when
 you need your own Inertia pages, field components, widgets or slots.
 The host builds the selected SDK with its own extension code.
+Try the [component gallery](component-gallery.md) to copy a working example.
 
 For a form or table in an existing application, [install the standalone
 components](components.md#prepare-the-client). They require only React or

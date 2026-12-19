@@ -6,6 +6,9 @@ from the caller. They require no panel session, CRUD endpoint or Inertia
 visit. For an embedded panel that needs no frontend build, use the Go
 [grid](grids.md) and [form](forms.md) handlers.
 
+To try each control and copy a complete example, open the
+[component gallery](component-gallery.md).
+
 ## Prepare the client
 
 Use the small component archive if your application only needs these

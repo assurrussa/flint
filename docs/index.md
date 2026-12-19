@@ -48,6 +48,7 @@ The embedded React and Vue clients can render the same pages from Go.
 - [Personal workspace](workspace.md) — Choose a language, personal theme, project appearance and table layout.
 - [Notification center](notification-center.md) — Deliver persistent messages to each employee's inbox.
 - [Notification preferences](notification-preferences.md) — Let an administrator choose which events also arrive by email.
+- [Component gallery](component-gallery.md) — Try each public component and copy its React or Vue source.
 - [React and Vue components](components.md) — Embed the Form and DataGrid in a client page.
 - [Custom React and Vue pages](custom-pages.md) — Register a custom Inertia page with a React or Vue client and load its data from Go.
 

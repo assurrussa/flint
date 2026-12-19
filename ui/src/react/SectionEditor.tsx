@@ -2,6 +2,7 @@ import { useId, useLayoutEffect, useRef } from 'react'
 
 import type { SectionDescriptor, SectionForm, SectionResult } from '../shared/contracts.ts'
 import { notify } from '../shared/feedback.ts'
+import type { StandaloneSectionOptions } from '../shared/sectionEditor.ts'
 import { sectionView, type SectionFieldSpec } from '../shared/sectionFields.ts'
 import { focusFirstInvalid } from '../shared/writeState.ts'
 import { EditorField } from './EditorField.tsx'
@@ -14,6 +15,8 @@ export interface SectionEditorProps {
   section: SectionDescriptor | SectionForm
   /** Required for a plain SectionDescriptor. Overrides SectionForm controls. */
   fields?: readonly SectionFieldSpec[]
+  /** Use the host's write callback in place of the default HTTP request. */
+  save?: StandaloneSectionOptions['save']
   saveLabel?: string
   savedMessage?: string
   useCurrentLabel?: string
@@ -26,6 +29,7 @@ export interface SectionEditorProps {
 export function SectionEditor({
   section,
   fields,
+  save: saveSection,
   saveLabel,
   savedMessage = 'Section saved.',
   useCurrentLabel,
@@ -36,6 +40,7 @@ export function SectionEditor({
 }: SectionEditorProps) {
   const { language, t } = useLocale()
   const { state, setValue, save, resolveConflict } = useSectionEditor(section, {
+    save: saveSection,
     stoppedMessage,
     onRebased,
     onSaved: (latest, result) => {

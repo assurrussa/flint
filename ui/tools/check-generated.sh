@@ -12,7 +12,7 @@ stage="$work/ui"
 mkdir "$stage"
 cp "$ui/../LICENSE" "$work/"
 cp -R "$ui/src" "$ui/tools" "$ui/scaffold" "$stage/"
-cp "$ui/package.json" "$ui/package-lock.json" "$ui/vite.config.ts" "$stage/"
+cp "$ui/package.json" "$ui/package-lock.json" "$ui/vite.config.ts" "$ui/tsconfig.json" "$stage/"
 ln -s "$ui/node_modules" "$stage/node_modules"
 "$npm_command" --prefix "$stage" run build
 "$npm_command" --prefix "$stage" run pack-sdk
@@ -36,7 +36,8 @@ cp "$consumer"/ActionDesk.* "$consumer"/SessionTitle.* "$consumer"/ConsumerBanne
 cp "$consumer"/TrainingDesk.* "$consumer"/trainingSchedule.ts "$stage/consumer/"
 cp -R "$consumer"/pages/. "$stage/consumer/pages/"
 cp -R "$consumer/../catalog/ui" "$stage/consumer/catalog"
-cp "$ui/tsconfig.json" "$stage/tsconfig.json"
+# Never resolve the samples through local source aliases in the SDK consumer.
+cp -R "$ui/src/shared/examples" "$stage/consumer/examples"
 for client in react vue; do
   case "$client" in
     react) extension=tsx ;;
@@ -67,7 +68,8 @@ TS
   cat > "$stage/consumer/tsconfig.json" <<JSON
 {
   "extends": "../tsconfig.json",
-  "include": ["$client-public.ts", "*.$extension", "pages/**/*.$extension", "catalog/$client"]
+  "compilerOptions": { "paths": {} },
+  "include": ["$client-public.ts", "*.$extension", "examples/*.$extension", "pages/**/*.$extension", "catalog/$client"]
 }
 JSON
   "$ui/node_modules/.bin/vue-tsc" --project "$stage/consumer" --noEmit

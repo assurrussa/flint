@@ -486,11 +486,11 @@ Only the row's readable values reach a host detail component.
 
 ### SectionEditor
 
-`SectionEditor({ section, fields, saveLabel, savedMessage = 'Section saved.', useCurrentLabel, keepDraftLabel, stoppedMessage, onSaved, onRebased, }: SectionEditorProps)` · [value source](../../ui/src/react/SectionEditor.tsx#L26)
+`SectionEditor({ section, fields, save: saveSection, saveLabel, savedMessage = 'Section saved.', useCurrentLabel, keepDraftLabel, stoppedMessage, onSaved, onRebased, }: SectionEditorProps)` · [value source](../../ui/src/react/SectionEditor.tsx#L29)
 
 ### SectionEditorProps
 
-`interface SectionEditorProps { section: SectionDescriptor | SectionForm; fields?: readonly SectionFieldSpec[]; saveLabel?: string; savedMessage?: string; useCurrentLabel?: string; keepDraftLabel?: string; stoppedMessage?: string; onSaved?: (section: SectionDescriptor, result: SectionResult) => void; onRebased?: (section: SectionDescriptor) => void; }` · [type source](../../ui/src/react/SectionEditor.tsx#L13)
+`interface SectionEditorProps { section: SectionDescriptor | SectionForm; fields?: readonly SectionFieldSpec[]; save?: StandaloneSectionOptions['save']; saveLabel?: string; savedMessage?: string; useCurrentLabel?: string; keepDraftLabel?: string; stoppedMessage?: string; onSaved?: (section: SectionDescriptor, result: SectionResult) => void; onRebased?: (section: SectionDescriptor) => void; }` · [type source](../../ui/src/react/SectionEditor.tsx#L14)
 
 ### SectionFieldSpec
 
