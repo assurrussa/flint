@@ -16,6 +16,7 @@ import (
 	"github.com/assurrussa/flint/datagrid"
 	"github.com/assurrussa/flint/internal/importing"
 	"github.com/assurrussa/flint/internal/laravelmodel"
+	"github.com/assurrussa/flint/internal/listquery"
 	"github.com/assurrussa/flint/internal/panelweb"
 	"github.com/assurrussa/flint/internal/rbac"
 	"github.com/assurrussa/flint/resource"
@@ -393,57 +394,20 @@ func listQuery(r *web.Request) (resource.Query, error) {
 	if err != nil {
 		return resource.Query{}, resource.ErrInvalidQuery
 	}
-	query := resource.Query{Page: 1, Filters: make(map[string]string)}
+	list, err := listquery.Parse(params)
+	if err != nil {
+		return resource.Query{}, resource.ErrInvalidQuery
+	}
+	query := resource.Query{Page: list.Page, PageSize: list.PageSize, Cursor: list.Cursor, Filters: list.Filters}
 	if values := params["view"]; len(values) == 1 && len(values[0]) <= 128 {
 		query.View = values[0]
 	}
-	for _, field := range []struct {
-		key  string
-		dest *int
-	}{{"page", &query.Page}, {"perPage", &query.PageSize}} {
-		if values, ok := params[field.key]; ok {
-			if len(values) != 1 {
-				return resource.Query{}, resource.ErrInvalidQuery
-			}
-			number, err := strconv.Atoi(values[0])
-			if err != nil || number < 1 {
-				return resource.Query{}, resource.ErrInvalidQuery
-			}
-			*field.dest = number
+	if list.Sort != "" {
+		query.Sort = resource.Sort{Key: list.Sort, Direction: resource.Ascending}
+		if list.Desc {
+			query.Sort.Direction = resource.Descending
 		}
 	}
-	if values, ok := params["cursor"]; ok {
-		if len(values) != 1 || values[0] == "" || params.Has("page") {
-			return resource.Query{}, resource.ErrInvalidQuery
-		}
-		query.Cursor = values[0]
-	}
-
-	if values, ok := params["sort"]; ok {
-		if len(values) != 1 {
-			return resource.Query{}, resource.ErrInvalidQuery
-		}
-		key, descending := strings.CutPrefix(values[0], "-")
-		if key == "" {
-			return resource.Query{}, resource.ErrInvalidQuery
-		}
-		direction := resource.Ascending
-		if descending {
-			direction = resource.Descending
-		}
-		query.Sort = resource.Sort{Key: key, Direction: direction}
-	}
-
-	for name, values := range params {
-		if key, ok := strings.CutPrefix(name, "filter."); ok {
-			if len(values) != 1 {
-				return resource.Query{}, resource.ErrInvalidQuery
-			}
-
-			query.Filters[key] = values[0]
-		}
-	}
-
 	return query, nil
 }
 

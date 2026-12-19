@@ -112,7 +112,7 @@ export function DataGrid<Row extends GridRow>(props: ReactGridProps<Row>) {
         </tr>)}</tbody>
       </table> : <p className="datagrid-empty" role="status">{props.emptyLabel}</p>}
     </div>
-    {props.pager ? <Pager pager={props.pager} pageSize={pagination?.pageSize ?? 0} busy={busy}
+    {props.pager ? <Pager pager={props.pager} pageSize={props.pager.pageSize ?? pagination?.pageSize ?? 0} busy={busy}
       label={props.paginationLabel} previousLabel={props.previousLabel} nextLabel={props.nextLabel}
       sizeLabel={props.sizeLabel} restartLabel={props.restartLabel} onNavigate={props.onNavigate} />
     : pagination && onPage && <nav className="datagrid-pagination" aria-label={props.paginationLabel ?? 'Pagination'}>

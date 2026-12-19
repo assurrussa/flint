@@ -4,6 +4,7 @@ package bootstrap
 // standard actions such as Edit, Restore and Save changes.
 var postRussian = map[string]string{
 	postsTitle:                     "Мои публикации",
+	"Edited":                       "Изменялась",
 	newPostTitle:                   "Новая публикация",
 	"Edit post":                    "Изменить публикацию",
 	"Title":                        "Заголовок",

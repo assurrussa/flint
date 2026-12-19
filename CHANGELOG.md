@@ -20,6 +20,9 @@
   fields. `RenderGrid` sends only declared column keys from `GridRow.Values`.
   Put write metadata in the action body. Each `form.Select` choice needs
   a unique value and a nonempty label.
+- Use keyed `flint.Grid` and `flint.GridColumn` literals to allow for new
+  optional controls, pagination and value formatting. Empty cells now
+  show a dash and booleans use translated Yes and No labels.
 
 #### Upgrading from the API baseline `bd55f25`
 
@@ -114,6 +117,12 @@ and both standalone DataGrid consumers also passed. These fixtures start
 after #177 and cover only their own host configurations.
 
 ### Added
+
+- [Standalone grids](docs/grids.md#search-filter-and-sort-rows) can share
+  the resource toolbar, filters, sort order, page sizes and time display.
+  `Grid.ReadQuery` is optional. The application still scopes the query
+  and handles every write. A successful row command can follow one
+  paginator recovery link if the current page has become empty.
 
 - [Named panel targets](docs/routing.md#generate-urls) reuse Laravel routes
   for links, row actions and forms. `GetGrid` and `GetForm` declare the two

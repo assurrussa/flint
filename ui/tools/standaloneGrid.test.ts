@@ -3,7 +3,7 @@ import test, { type TestContext } from 'node:test'
 
 import type { ReloadOptions } from '@inertiajs/core'
 
-import { gridActions, gridLinks, gridProps, rowControlGroups, type GridState } from '../src/shared/standaloneGrid.ts'
+import { gridActions, gridControls, gridLinks, gridProps, rowControlGroups, type GridState } from '../src/shared/standaloneGrid.ts'
 
 test('standard row controls match the panel and custom actions keep their label', () => {
   const actions = ['view', 'edit', 'restore', 'delete', 'publish', 'constructor'].map(key => ({
@@ -52,8 +52,9 @@ function setup(t: TestContext) {
   t.after(() => { Reflect.deleteProperty(globalThis, 'window') })
   const states: GridState[] = []
   const reload = t.mock.fn((options: ReloadOptions = {}) => options.onStart?.())
-  const actions = gridActions({ reload, visit: t.mock.fn() }, next => states.push(next))
-  return { actions, states, reload }
+  const visit = t.mock.fn()
+  const actions = gridActions({ reload, visit }, next => states.push(next))
+  return { actions, states, reload, visit }
 }
 
 test('grid sends the host command once and waits for the new list', async t => {
@@ -123,4 +124,56 @@ test('grid reports stale commands and discards replies after leaving the page', 
   assert.equal(send.mock.calls[1]!.arguments[1].signal.aborted, true)
   assert.equal(states.length, count)
   assert.equal(reload.mock.callCount(), 0)
+})
+
+test('a grid uses resource display rules and keeps just the applied public selection', () => {
+  const t = (value: string) => value
+  const grid = {
+    title: 'Posts', emptyLabel: 'Empty', columns: [
+      { key: 'archived', label: 'Archived' }, { key: 'author', label: 'Author' },
+      { key: 'time', label: 'Time', format: 'timestamp' as const }, { key: 'constructor', label: 'Missing' },
+    ], rows: [{ id: '1', values: { archived: false, author: null, time: '2026-01-01T01:23:45Z' } }],
+    searchable: true, filters: [{ key: 'stage', label: 'Stage', kind: 'select', choices: [{ value: 'review', label: 'Review' }] }],
+    pageSizes: [10, 25], selection: {
+      url: '/office/posts?trash=1&filter.stage=review&filter.search=R%26D&sort=-time&page=2&cursor=old',
+      sort: 'time', desc: true, filters: { stage: 'review' }, search: 'R&D', pageSize: 10,
+    },
+  }
+  const table = gridProps(grid, 'en', t)
+  assert.equal(table.rows[0].values.archived, 'No')
+  assert.equal(table.rows[0].values.author, '—')
+  assert.equal(table.rows[0].values.constructor, '—')
+  assert.match(table.rows[0].values.time, /:45/)
+  assert.equal(table.sort?.direction, 'descending')
+  assert.equal(table.pager?.sizes?.[1].url, '/office/posts?filter.search=R%26D&filter.stage=review&perPage=25&sort=-time&trash=1')
+  const controls = gridControls(grid, t)
+  assert.equal(controls.applied[0].value, 'Review')
+  assert.equal(controls.searchURL('  '), '/office/posts?filter.stage=review&sort=-time&trash=1')
+  assert.equal(controls.sortURL({ key: 'time', direction: 'ascending' }), '/office/posts?filter.search=R%26D&filter.stage=review&sort=time&trash=1')
+  assert.equal(controls.filterURL(), '/office/posts?filter.search=R%26D&sort=-time&trash=1')
+  const form = new FormData()
+  form.append('filter.stage', 'review')
+  form.append('filter.unrelated', 'private')
+  assert.equal(controls.filterURL(form), '/office/posts?filter.search=R%26D&filter.stage=review&sort=-time&trash=1')
+  const empty = gridProps({ ...grid, rows: [], reset: '/office/posts?page=1' }, 'en', t)
+  assert.equal(empty.emptyLabel, 'No records on this page.')
+  assert.equal(empty.pager?.first, '/office/posts?page=1')
+})
+
+test('an interrupted last-page correction does not repeat a command or retry indefinitely', { timeout: 3000 }, async t => {
+  const { actions, states, reload, visit } = setup(t)
+  const send = t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 204 }))
+  const reset = '/admin/posts?page=1&trash=1'
+  reload.mock.mockImplementationOnce(options => {
+    options.onStart()
+    options.onBeforeUpdate()
+    options.onSuccess({ props: { grid: { reset } } })
+    options.onFinish()
+  })
+  await actions.run(action, null)
+  assert.equal(visit.mock.calls[0].arguments[0], reset)
+  assert.equal(visit.mock.calls[0].arguments[1].replace, true)
+  assert.equal(send.mock.callCount(), 1)
+  assert.equal(visit.mock.callCount(), 1)
+  assert.deepEqual(states.at(-1), { busy: false, error: 'Saved. Reload the list to see the changes.', saved: true })
 })

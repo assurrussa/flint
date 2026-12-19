@@ -11,6 +11,7 @@ import (
 	"go.laravel.com/inertia"
 	"go.laravel.com/web"
 
+	"github.com/assurrussa/flint/datagrid"
 	"github.com/assurrussa/flint/form"
 	"github.com/assurrussa/flint/internal/panelregistry"
 	"github.com/assurrussa/flint/internal/panelweb"
@@ -56,19 +57,33 @@ func RenderForm(r *web.Request, method, target string, f form.Form) *web.Respons
 // Grid is a page of authorized display data. All paths, including pagination
 // links, are relative to the configured panel base.
 type Grid struct {
-	Title      string       `json:"title"`
-	Columns    []GridColumn `json:"columns"`
-	Rows       []GridRow    `json:"rows"`
-	Links      []GridAction `json:"links,omitempty"`
-	Previous   string       `json:"previous,omitempty"`
-	Next       string       `json:"next,omitempty"`
-	EmptyLabel string       `json:"emptyLabel"`
+	Title       string       `json:"title"`
+	Description string       `json:"description,omitempty"`
+	Columns     []GridColumn `json:"columns"`
+	Rows        []GridRow    `json:"rows"`
+	Links       []GridAction `json:"links,omitempty"`
+	EmptyLabel  string       `json:"emptyLabel"`
+	Previous    string       `json:"previous,omitempty"`
+	Next        string       `json:"next,omitempty"`
+	Searchable  bool         `json:"searchable,omitempty"`
+	// Filters accepts form.Text and form.Select controls. The host applies them.
+	Filters []form.Field `json:"filters,omitempty"`
+	// PageSizes lists the allowed sizes. The first is the default.
+	PageSizes []int `json:"pageSizes,omitempty"`
+	// Query is the current selection, supplied by the host or filled by ReadQuery.
+	Query datagrid.Query `json:"-"`
+	// Navigation accepts the native pager result, including numbered links.
+	Navigation datagrid.Navigation `json:"-"`
 }
 
 // GridColumn names a visible column in the projected rows.
 type GridColumn struct {
-	Key   string `json:"key"`
-	Label string `json:"label"`
+	Key      string `json:"key"`
+	Label    string `json:"label"`
+	Sortable bool   `json:"sortable,omitempty"`
+	// Format "datetime" localizes an RFC 3339 value in the reader's time zone.
+	// Use "timestamp" to include seconds, for example in an audit log.
+	Format string `json:"format,omitempty"`
 }
 
 // GridRow contains only values and actions this reader may see.
@@ -107,15 +122,13 @@ func RenderGrid(r *web.Request, grid Grid) *web.Response {
 	if !grid.valid() {
 		return web.Fail(errors.New("flint: invalid grid declaration"))
 	}
-	for _, link := range []*string{&grid.Previous, &grid.Next} {
-		if *link != "" {
-			if !viewPath(*link) {
-				return web.Fail(errors.New("flint: invalid grid pagination path"))
-			}
-			*link = PanelURL(r, *link)
-		}
+	selection, err := grid.selection(r)
+	if err != nil {
+		return web.Fail(err)
 	}
-	var err error
+	if err := grid.prepareNavigation(r); err != nil {
+		return web.Fail(err)
+	}
 	grid.Links, err = gridActions(r, grid.Links, true)
 	if err != nil {
 		return web.Fail(err)
@@ -139,8 +152,11 @@ func RenderGrid(r *web.Request, grid Grid) *web.Response {
 	}
 	return inertia.Render(GridPage, inertia.Props{"grid": struct {
 		Grid
-		Titles map[string]string `json:"titles,omitempty"`
-	}{grid, titles}})
+		Titles    map[string]string   `json:"titles,omitempty"`
+		Selection gridSelection       `json:"selection,omitzero"`
+		Numbers   []datagrid.PageLink `json:"numbers,omitempty"`
+		Reset     string              `json:"reset,omitempty"`
+	}{grid, titles, selection, grid.Navigation.Links, grid.Navigation.ResetURL}})
 }
 
 func (grid Grid) valid() bool {
@@ -149,7 +165,8 @@ func (grid Grid) valid() bool {
 	}
 	keys := make(map[string]bool, len(grid.Columns))
 	for _, col := range grid.Columns {
-		if col.Key == "" || keys[col.Key] || col.Label == "" {
+		if col.Key == "" || keys[col.Key] || col.Label == "" ||
+			(col.Format != "" && col.Format != "datetime" && col.Format != "timestamp") {
 			return false
 		}
 		keys[col.Key] = true
