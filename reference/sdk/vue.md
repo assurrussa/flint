@@ -320,7 +320,7 @@ Inertia props of an application screen registered with flint.Page.
 
 ### PanelRequestResult
 
-`interface PanelRequestResult<T> { response: Response; data: T; ok: boolean; status: number; }` · [type source](../../ui/src/vue/composables.ts#L12)
+`interface PanelRequestResult<T> { response: Response; data: T; ok: boolean; status: number; }` · [type source](../../ui/src/shared/panelRequest.ts#L42)
 
 ### PendingUpload
 
@@ -736,11 +736,11 @@ Restore focus to primary if still connected and enabled, otherwise fallback.
 
 ### useCommandEditor
 
-`useCommandEditor(initial: Values, options: CommandEditorOptions)` · [value source](../../ui/src/vue/composables.ts#L122)
+`useCommandEditor(initial: Values, options: CommandEditorOptions)` · [value source](../../ui/src/vue/composables.ts#L70)
 
 ### useDraftGuard
 
-`useDraftGuard(active: () => boolean)` · [value source](../../ui/src/vue/composables.ts#L116)
+`useDraftGuard(active: () => boolean)` · [value source](../../ui/src/vue/composables.ts#L64)
 
 ### useLocale
 
@@ -748,15 +748,15 @@ Restore focus to primary if still connected and enabled, otherwise fallback.
 
 ### usePanelRequest
 
-`usePanelRequest<T = unknown>()` · [value source](../../ui/src/vue/composables.ts#L19)
+`usePanelRequest<T = unknown>()` · [value source](../../ui/src/vue/composables.ts#L14)
 
 ### useSectionEditor
 
-`useSectionEditor(initial: SectionDescriptor | Ref<SectionDescriptor>, options?: StandaloneSectionOptions)` · [value source](../../ui/src/vue/composables.ts#L101)
+`useSectionEditor(initial: SectionDescriptor | Ref<SectionDescriptor>, options?: StandaloneSectionOptions)` · [value source](../../ui/src/vue/composables.ts#L49)
 
 ### useWriteState
 
-`useWriteState<TConflict = unknown>(options?: WriteStateOptions)` · [value source](../../ui/src/vue/composables.ts#L81)
+`useWriteState<TConflict = unknown>(options?: WriteStateOptions)` · [value source](../../ui/src/vue/composables.ts#L29)
 
 ## @assurrussa/flint-vue/build
 

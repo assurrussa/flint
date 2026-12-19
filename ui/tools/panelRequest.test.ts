@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
+import { getEventListeners } from 'node:events'
 import test, { type TestContext } from 'node:test'
-import { panelRequest } from '../src/shared/panelRequest.ts'
+import { createPanelRequest, panelRequest } from '../src/shared/panelRequest.ts'
 import { createEditor } from '../src/shared/editor.ts'
 
 function setup(t: TestContext, base = '/office') {
@@ -14,6 +15,65 @@ function setup(t: TestContext, base = '/office') {
     Reflect.deleteProperty(globalThis, 'window')
   })
 }
+
+test('a reused external signal is detached after each result, error and explicit cancellation', async t => {
+  setup(t)
+  const control = new AbortController()
+  const options = { signal: control.signal }
+  const listeners = () => getEventListeners(control.signal, 'abort').length
+  const state = {}
+  const request = createPanelRequest(change => Object.assign(state, change))
+  const execute = () => request.execute('/office/count', options)
+  let calls = 0
+  t.mock.method(globalThis, 'fetch', async () => {
+    if (++calls === 2) throw new Error('Disconnected')
+    return Response.json('failed', { status: 422 })
+  })
+  assert.equal((await execute())?.status, 422)
+  assert.deepEqual(state, { data: 'failed', status: 422, loading: false, error: 'Request failed with status 422' })
+  assert.equal(listeners(), 0)
+  assert.equal(await execute(), undefined)
+  assert.deepEqual(state, { data: 'failed', status: 422, loading: false, error: 'Disconnected' })
+  assert.equal(listeners(), 0)
+  const old = execute()
+  const latest = execute()
+  assert.equal(listeners(), 1)
+  request.abort()
+  assert.equal(listeners(), 0)
+  assert.deepEqual(await Promise.all([old, latest]), [undefined, undefined])
+  assert.deepEqual(state, { data: 'failed', status: 422, loading: false, error: '' })
+  control.abort()
+  assert.equal(await execute(), undefined)
+  assert.equal(calls, 4)
+  assert.equal(listeners(), 0)
+})
+
+test('external cancellation clears loading even before the transport settles and cannot overwrite its successor', async t => {
+  setup(t)
+  const state = {}
+  const request = createPanelRequest(change => Object.assign(state, change))
+  const control = new AbortController()
+  const old = Promise.withResolvers<Response>()
+  const current = Promise.withResolvers<Response>()
+  const results = [old, current]
+  let signal: AbortSignal | undefined
+  t.mock.method(globalThis, 'fetch', (_: string, init: RequestInit) => {
+    signal = init.signal!
+    return results.shift()!.promise
+  })
+  const first = request.execute('/office/first', { signal: control.signal })
+  const reason = new Error('Cancelled by host')
+  control.abort(reason)
+  assert.equal(signal?.reason, reason)
+  assert.deepEqual(state, { loading: false, error: '' })
+  const second = request.execute('/office/second')
+  old.reject(reason)
+  assert.equal(await first, undefined)
+  assert.deepEqual(state, { loading: true, error: '' })
+  current.resolve(Response.json('latest'))
+  assert.equal((await second)?.data, 'latest')
+  assert.deepEqual(state, { data: 'latest', status: 200, loading: false, error: '' })
+})
 
 test('only current panel targets acquire request credentials', async t => {
   setup(t)
