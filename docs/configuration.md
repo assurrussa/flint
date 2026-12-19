@@ -65,8 +65,21 @@ management to an existing site.
 | `Journal` | Connects an application audit journal to opted-in features. Register its migrations once with Laravel. |
 | `UploadProfiles` | Named [file settings](resource-forms.md) shared between resources. The host configures the Laravel disks. |
 
-Changing a table prefix never renames existing tables. Plan the data
-migration first. Removing a module stops its routes and contributions.
+For example, set `FLINT_TABLE_PREFIX=office_` before migrating to name the
+workspace table `office_workspace`. Flint appends the suffix directly.
+Include the underscore if you want a separator. Use up to 43 characters.
+Start with a lowercase ASCII letter and use only lowercase ASCII letters,
+digits and underscores. Avoid spaces even inside quotes. Flint validates
+the value returned by Laravel Go or the exact string in `Config.TablePrefix`.
+
+At registration Flint checks the length of generated table and index
+names, including names reserved for disabled modules. The prefix applies
+only to Flint tables. The application's models and Laravel framework
+tables keep their own names.
+
+Changing a table prefix never renames existing tables. Laravel already
+recorded which migrations ran, so plan an explicit data migration before
+switching prefixes. Removing a module stops its routes and contributions.
 Existing data stays in the database.
 
 ## Check the deployed application

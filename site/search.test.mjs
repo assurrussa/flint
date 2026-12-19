@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { commandNames } from './check.mjs'
 import { catalog, markdown, read } from './content.mjs'
 import { search, sections } from './search.mjs'
 
@@ -39,24 +40,52 @@ test('local search uses chapter summaries and falls back to the original body fo
   assert.deepEqual(search(entries, 'Как открыть очереди?'), [])
 })
 
-// This measures chapter discovery on the site. Only the separate live MCP
-// check can tell whether Context7 returned the right excerpt and version.
-test('readers can find the intended chapter within the first five local results', () => {
+function manual() {
   const { pages, groups } = catalog()
   const chapters = new Map(groups.flatMap(group => group.items.map(item => [item.file, item])))
-  const items = [...pages].flatMap(file => {
+  return [...pages].flatMap(file => {
     const source = read(file)
     return sections(file, source, markdown(source).headings, chapters.get(file))
   })
+}
+
+const items = manual()
+
+test('each Artisan command opens its definition before setup examples', () => {
+  for (const command of commandNames()) {
+    const hit = search(items, command)[0]
+    assert.ok(hit.url.startsWith('docs/cli.md#'), command)
+    assert.ok(hit.excerpt.includes(command), command)
+  }
+})
+
+test('short searches distinguish installation, post handlers and host policies', () => {
   for (const [query, file] of [
     ['How do I add an admin panel?', 'docs/host-application.md'],
+    ['Как поставить админку в свой проект?', 'docs/installation.md'],
+    ['Как построить таблицу?', 'docs/grids.md'],
+    ['Как подключить Vue вместо React?', 'docs/installation.md'],
+    ['Мои посты', 'docs/standalone-forms.md'],
+    ['Формы без CRUD', 'docs/forms.md'],
+    ['Удалённый MCP', 'docs/remote-mcp.md'],
+    ['Пост с файлом', 'examples/starter/VIDEO.md'],
+    ['Host owns validation', 'docs/requests.md'],
+    ['my login page', 'docs/host-application.md'],
+    ['Выгрузить в Excel', 'docs/resource-export.md'],
+    ['Dynamic forms', 'docs/reactive-forms.md'],
     ['Как настроить права доступа?', 'docs/access.md'],
     ['Как поменять язык?', 'docs/workspace.md'],
     ['BasePath', 'docs/configuration.md'],
     ['CLI', 'docs/cli.md'],
     ['flint.Prefix()', 'reference/go/flint.md#prefix'],
   ]) assert.equal(search(items, query)[0]?.url, file, query)
+  const install = 'docs/installation.md#add-flint-to-your-laravel-go-app'
+  assert.ok(search(items, 'Laravel Go').slice(0, 5).some(item => item.url === install))
+})
 
+// This measures chapter discovery on the site. Only the separate live MCP
+// check can tell whether Context7 returned the right excerpt and version.
+test('readers can find the intended chapter within the first five local results', () => {
   const questions = JSON.parse(read('testdata/docs/context7.json'))
   for (const language of ['en', 'ru']) {
     const missed = []
