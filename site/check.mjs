@@ -118,7 +118,7 @@ export function references(blocks, names) {
   return used
 }
 
-export function contextFiles(config, files) {
+export function contextFiles(config, files, sourceRoot = root) {
   // This project uses explicit repository paths and filename exclusions.
   const indexed = file => config.folders.some(dir => file.startsWith(dir + '/')) &&
     !config.excludeFolders.some(dir => file.startsWith(dir + '/')) && !config.excludeFiles.includes(basename(file))
@@ -126,9 +126,10 @@ export function contextFiles(config, files) {
     if (file !== 'docs/upgrade-from-177.md' && !indexed(file)) throw new Error('Missing from Context7: ' + file)
   }
   function visit(folder) {
-    for (const entry of readdirSync(join(root, folder), { withFileTypes: true })) {
+    for (const entry of readdirSync(join(sourceRoot, folder), { withFileTypes: true })) {
       const file = join(folder, entry.name)
-      if (config.excludeFolders.includes(file) || entry.name === 'node_modules') continue
+      if (config.excludeFolders.includes(file)) continue
+      if (entry.isDirectory() && (entry.name === 'node_modules' || entry.name === '.cache')) continue
       if (entry.isDirectory()) visit(file)
       if (['.md', '.mdx', '.markdown', '.txt', '.html', '.rst', '.asciidoc', '.adoc', '.ipynb'].includes(extname(file)) && indexed(file) && !files.has(file)) {
         throw new Error('Add to the contents or exclude from Context7: ' + file)
@@ -136,7 +137,7 @@ export function contextFiles(config, files) {
     }
   }
   for (const dir of config.folders) {
-    target('README.md', dir)
+    target('README.md', dir, sourceRoot)
     visit(dir)
   }
 }

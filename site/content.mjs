@@ -39,16 +39,16 @@ export function markdown(source) {
 }
 
 // Resolve relative to the Markdown file, including GitHub's directory README links.
-export function target(from, href) {
+export function target(from, href, sourceRoot = root) {
   if (/^(https?:\/\/|mailto:)/.test(href)) return null
   const [path, fragment = ''] = href.split('#')
   const name = decodeURIComponent(path.split('?')[0])
   if (!href || /^\/|\\|^[\w-]+:/.test(name)) throw new Error('Use a relative file or an HTTPS URL')
   let file = name ? join(dirname(from), name) : from
   if (file === '..' || file.startsWith('../')) throw new Error('Outside repository')
-  const absolute = join(root, file)
+  const absolute = join(sourceRoot, file)
   if (!existsSync(absolute)) throw new Error('Missing file')
-  if (relative(root, realpathSync(absolute)).startsWith('..')) throw new Error('Outside repository')
+  if (relative(sourceRoot, realpathSync(absolute)).startsWith('..')) throw new Error('Outside repository')
   const directory = statSync(absolute).isDirectory()
   if (directory && existsSync(join(absolute, 'README.md'))) file = join(file, 'README.md')
   return { file, fragment: decodeURIComponent(fragment), directory: directory && !file.endsWith('.md') }
