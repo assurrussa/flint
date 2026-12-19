@@ -5,6 +5,12 @@ builds the panel and connects modules to Laravel Go. Use the
 [package index](../reference/packages.md) for exact signatures, fields,
 methods and source locations.
 
+Press `/` on the documentation site and type the name you would write in
+Go. Search for `fields.Text` to open the field builder or `form.Form` to
+open the standalone form type. For a field or method, try
+`flint.Config.BasePath` or `Panel.Run`. The result shows its signature
+and links to the type that declares it.
+
 ## Build a panel
 
 ```go
