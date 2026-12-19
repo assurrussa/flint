@@ -56,7 +56,7 @@ help:
 	  'Session renewal: test-sso (local TLS issuer, React and Vue)' \
 	  'Documentation: docs-deps, docs-check, docs-check-links, docs-check-api, docs-test-examples, docs-api' \
 	  'Documentation site: docs-build, docs-test-site, docs-preview' \
-	  'Context7: docs-context7-schema (network), docs-context7 (live retrieval, FLINT_REPORT_DIR required)' \
+	  'Context7: docs-context7-schema, docs-context7-sample (public), docs-context7 (live retrieval, FLINT_REPORT_DIR required)' \
 	  'First login in the official Laravel Go template: test-first-login, docs-test-install' \
 	  'Generated page and widget policies in React and Vue: test-generated-components' \
 	  'Compare public Go and SDK contracts: FLINT_API_BASE=<commit> check-api (test-api-consumers for browsers)' \
@@ -283,9 +283,12 @@ docs-check-links:
 	$(NPM) --prefix site run check
 	python3 -B scripts/test_context7_check.py
 
-.PHONY: docs-context7-schema docs-context7
+.PHONY: docs-context7-schema docs-context7-sample docs-context7
 docs-context7-schema:
 	node site/schema.mjs
+
+docs-context7-sample:
+	python3 -B scripts/context7_check.py --sample
 
 docs-context7:
 	@test -n "$$FLINT_REPORT_DIR" || { echo 'Set FLINT_REPORT_DIR to the report directory.' >&2; exit 1; }
