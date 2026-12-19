@@ -191,6 +191,9 @@ version API and the first Access grant.
 
 ## Choose how to extend the panel
 
+[Build your first page](first-panel.md) with a Laravel handler and the
+embedded client. Then choose what to add.
+
 1. **Built-in UI.** Use the [model example below](#add-products-to-the-same-panel).
    The embedded clients need no Node.js, Starter application or separate login.
 2. **Go module.** With host authorization, run

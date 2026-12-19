@@ -6,6 +6,31 @@ const [origin, panel, mode, digest] = process.argv.slice(2);
 const password = readFileSync(0, 'utf8');
 const browser = await chromium.launch();
 
+async function checkOffice(page, panel, manager) {
+  await page.goto(panel + '/support');
+  await expect(page.getByRole('heading', { name: 'Support' })).toBeVisible();
+  await expect(page.getByText('Contact the service desk for access changes.')).toBeVisible();
+  const sales = panel + '/sales';
+  const api = await page.request.get(sales + '/period');
+  if (!manager) {
+    await expect(page.locator('a[href="' + sales + '"]')).toHaveCount(0);
+    expect(api.status()).toBe(403);
+    for (const path of [sales, sales + '/today']) {
+      expect((await page.request.get(path)).status()).toBe(403);
+    }
+    return;
+  }
+  expect(api.status()).toBe(200);
+  expect(await api.json()).toEqual({ period: 'today' });
+  await page.goto(panel);
+  await page.getByRole('link', { name: 'Sales', exact: true }).last().click();
+  await expect(page).toHaveURL(origin + sales);
+  await expect(page.getByRole('heading', { name: 'Sales' })).toBeVisible();
+  await page.goto(sales + '/today');
+  await expect(page.getByRole('heading', { name: 'Today' })).toBeVisible();
+  await expect(page.locator('a[href="' + sales + '"]').first()).toBeVisible();
+}
+
 async function visit(email, expected, access) {
   const page = await browser.newPage({ baseURL: origin, locale: 'en-US' });
   await page.route('**/*', route => new URL(route.request().url()).origin === origin
@@ -26,6 +51,7 @@ async function visit(email, expected, access) {
     const script = await page.locator('script[type="module"][src*="/app.js"]').getAttribute('src');
     const bundle = await page.request.get(script);
     expect(createHash('sha256').update(await bundle.body()).digest('hex')).toBe(digest);
+    if (mode !== 'independent') await checkOffice(page, panel, email === 'manager');
     if (access) expect((await page.request.get(panel + '/access')).status()).toBe(access);
   }
   const cookies = await page.context().cookies();

@@ -249,7 +249,8 @@ def test(work, docs):
         # Build the stock Inertia homepage only after verifying the embedded panel.
         subprocess.run([npm, 'ci', '--no-audit', '--no-fund'], cwd=app, env=fixture_environment(), check=True)
         subprocess.run([npm, 'run', 'build'], cwd=app, env=fixture_environment(), check=True)
-        shutil.copyfile(fixtures / 'host/main.go', app / 'main.go')
+        for source in (fixtures / 'host').glob('*.go'):
+            shutil.copyfile(source, app / source.name)
         env['DATABASE_URL'] = url + 'site'
         migrate()
 

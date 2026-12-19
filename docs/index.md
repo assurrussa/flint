@@ -15,13 +15,19 @@ The embedded React and Vue clients can render the same pages from Go.
 ## Getting started
 
 - [Installation](installation.md)
+- [Your first panel](first-panel.md)
 - [Existing Laravel application](host-application.md)
+- [Configuration](configuration.md)
 - [Minimal runnable panel](../examples/minimal/README.md)
 - [Full starter](../examples/starter/README.md)
 
 ## Fundamentals
 
 - [Architecture](architecture.md)
+- [Routing](routing.md)
+- [Menus and breadcrumbs](navigation.md)
+- [Requests and validation](requests.md)
+- [Authorization](authorization.md)
 - [Modules](modules.md)
 - [Laravel services](laravel-services.md)
 - [Roles and permissions](access.md)

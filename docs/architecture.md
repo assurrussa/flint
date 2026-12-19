@@ -2,6 +2,24 @@
 
 Flint is a Laravel Go package that adds an admin panel to a host application. An application can expose a model with `flint.Model` or register its own business action through `flint.Module`. The host owns its users, business models, record scope and business policies.
 
+## Follow a request through the panel
+
+1. The host boots Laravel with [the chosen modules](modules.md). Flint
+   checks routes, required pages and dependencies at registration.
+2. Laravel resolves the session. The panel [checks admission](authorization.md)
+   and the destination's policies. The host still scopes every record.
+3. A [handler](routing.md) returns a page, a grid, a form or an HTTP
+   response. The shared Inertia shell supplies authorized navigation.
+4. A write enters its own route. The [host request](requests.md) validates
+   input before an application use case changes data. For a registered
+   resource, the model adapter supplies the standard write path instead.
+5. The client displays the result. React and Vue consume the same server
+   decisions. A disabled module contributes no routes or menu items.
+
+For a concrete example, follow a post from the [grid and editor](standalone-forms.md)
+to the [application transaction](../examples/starter/posts/usecases.go).
+A panel can combine this path with model-backed screens in the same shell.
+
 ## Package boundaries
 
 The root `flint` package exposes panel constructors, module descriptors and resource registration. It assembles the panel and registers routes, migrations and assets with Laravel Go. `internal/modules` contains the built-in Go modules. Their shared web contract in `internal/panelweb` uses Laravel Go and Inertia. The identity contract in `internal/panel` uses the Go standard library. React and Vue consume the same panel protocol through the existing UI packages.
