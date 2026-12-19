@@ -81,7 +81,24 @@ a:focus-visible, button:focus-visible, select:focus-visible {
 .vp-doc th { text-align: left; }
 .vp-doc tr:nth-child(2n) { background-color: var(--vp-c-bg-alt); }
 .vp-doc div[class*='language-'] { border: 1px solid var(--vp-c-divider); }
-.vp-doc div[class*='language-'] pre { overscroll-behavior-x: contain; }
+/* Keep the language and copy feedback above the horizontally scrolling code. */
+.vp-doc div[class*='language-'] > span.lang {
+  position: static;
+  display: block;
+  padding-inline: 1.5rem;
+  line-height: 3.25rem;
+  color: var(--vp-c-text-2);
+}
+.vp-doc div[class*='language-']:is(:hover, :focus-within) > button.copy + span.lang { opacity: 1; }
+.vp-doc div[class*='language-'] > button.copy {
+  top: .375rem;
+  inset-inline-end: .5rem;
+  opacity: 1;
+}
+.vp-doc div[class*='language-'] > pre { padding-top: 0; overscroll-behavior-x: contain; }
+@media (scripting: none), print {
+  .vp-doc div[class*='language-'] > button.copy { display: none; }
+}
 /* Server-rendered example tabs are ordinary radio inputs. Keep the selected
    code visible even when the reader clicks before the JS bundle arrives. */
 .vp-code-group:has(input:checked + [data-title='Vue']) .blocks > .language-tsx,
