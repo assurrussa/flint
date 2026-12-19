@@ -54,14 +54,20 @@ go run . flint:make:field StockCode --client vue
 | `flint:make:page NAME` | Page name, required authorization mode and optionally the client. |
 | `flint:make:widget NAME` | Widget name, required authorization mode and optionally the client. |
 | `flint:make:field NAME` | Field name and optional key, component and output directories. |
-| `flint:make:resource NAME` | Resource name and optional existing model. A fixed revision column requires `--model`. |
+| `flint:make:resource NAME` | Supply `--model` for an existing model. Preview with `--suggest`, then pick columns using `--fields`. |
 
 For example, create a resource for an existing Product. Substitute the
 actual import path and physical column name.
 
 ```sh
-go run . flint:make:resource Product --model example.com/shop/models.Product --revision-column revision
+go run . flint:make:resource Product --model example.com/shop/models.Product --revision-column revision --suggest
+go run . flint:make:resource Product --model example.com/shop/models.Product --revision-column revision --fields=name,price,active
 ```
+
+The preview writes no files. The second command creates a
+[resource with read-only fields](resource-modules.md#choose-fields-from-a-model).
+Review its scope and policy before enabling access. Omit both flags to
+keep supplying fields and options at registration time.
 
 Use [host, RBAC or panel authorization](extensions.md#generate-a-page-or-dashboard-widget)
 deliberately. `--auth=panel` exposes the page to every admitted user.
