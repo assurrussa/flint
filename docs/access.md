@@ -1,5 +1,8 @@
 # Panel access
 
+For a simple site policy, start with [admitting employees](authorization.md).
+Use this guide when administrators need to assign and revoke permissions.
+
 Enable role-based access control with `flint.Access(...)`. It works with the host's Laravel session, a custom identity resolver, or the independent Flint login. Each panel selects its existing login mode. Users gain membership through an explicit grant to their `Principal`. For example, `laravel/42` and `flint-admin/42` identify different participants.
 
 ## Move an existing site to Access

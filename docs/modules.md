@@ -35,6 +35,31 @@ The same constructor accepts individually selected modules. Add
 [resumable uploads](../integrations/gouploads) through an optional module
 and declare fields on the resources that accept them.
 
+## Choose what a module owns
+
+Give the module a stable `ID`. Declare `Requires` for other modules that
+must already be present. Routes, navigation and dashboard widgets can be
+declared together as in the [reports example](routing.md#group-routes-and-enforce-a-policy).
+A module can also contribute migrations, a Laravel package or an HTTP
+service. Add only what the feature needs.
+
+To make a feature optional, assemble the module list in the host before
+calling `flint.New`. This example keeps Support available to every admitted
+employee and makes Sales depend on the host's `enableReports` setting.
+
+```go
+modules := flint.Shell(support())
+if enableReports {
+    modules = append(modules, reports())
+}
+panel := flint.New(cfg, modules...)
+```
+
+After restarting with reports disabled, request the sales page and its
+JSON endpoint directly. Neither should be registered. Verify the menu and
+shortcut disappear, then re-enable the module and check the original data.
+Keep authorization on enabled routes even when a feature is optional.
+
 ## Extending Flint and Laravel
 
 Choose features and drivers when building the Laravel application. Within
