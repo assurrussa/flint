@@ -54,6 +54,11 @@ def mcp(tool, **arguments):
     text = '\n'.join(item.get('text', '') for item in result.get('content', []))
     if re.search(r'(?i)(?:rate limit|quota|request limit).{0,30}(?:exceeded|reached)', text[:300]):
         raise SystemExit('Context7 quota exhausted. Resume the saved report after the quota resets.')
+    # The hosted MCP server can flag a successful search with no results as
+    # isError. Record that miss and continue, but still stop on service errors.
+    if ('error' not in message and tool == 'query-docs' and arguments.get('libraryId') == LIBRARY
+            and text.startswith(f'No documentation in "{LIBRARY}" matched this query.')):
+        return ''
     if 'error' in message or result.get('isError') or not text:
         raise SystemExit('Context7 could not complete ' + tool + '. Check service status and quota before resuming.')
     return text
@@ -95,6 +100,18 @@ def questions():
     install = next(case for case in cases if case['id'] == 'install')
     install['evidence'] = [command]
     return cases
+
+
+def lookup(case, language, guide):
+    query = case[language]
+    hint = case.get('exampleLanguage', 'Go')
+    if guide:
+        query = case.get('lookup', query)
+        hint = case.get('lookupLanguage', hint)
+    args = {'libraryId': LIBRARY, 'query': query}
+    if hint:
+        args['language'] = hint
+    return mcp('query-docs', **args)
 
 
 def has_evidence(text, term):
@@ -161,17 +178,23 @@ def main():
     mode.add_argument('--refresh', action='store_true', help='Request and wait for a new public index')
     mode.add_argument('--report', type=Path, help='Output JSON, updated after each question')
     parser.add_argument('--resume', action='store_true', help='Continue the same edition of a saved report')
-    parser.add_argument('--smoke', action='store_true', help='Limit the run to installation, roles, grid and form')
+    suites = parser.add_mutually_exclusive_group()
+    suites.add_argument('--smoke', dest='suite', action='store_const', const='smoke',
+                        help='Limit the run to installation, roles, grid and form')
+    suites.add_argument('--guide', dest='suite', action='store_const', const='guide',
+                        help='Test the English searches copied from the guide')
     parser.add_argument('--minimum', type=int, default=95, choices=range(101), metavar='0..100')
     args = parser.parse_args()
-    if not args.report and (args.resume or args.smoke):
-        parser.error('Use --resume and --smoke with --report.')
+    if not args.report and (args.resume or args.suite):
+        parser.error('Use --resume, --smoke and --guide with --report.')
     if args.sample:
         return public_sample()
     if args.refresh:
         return refresh()
     cases = questions()
-    if args.smoke:
+    suite = args.suite or 'full'
+    languages = ('en',) if suite == 'guide' else ('en', 'ru')
+    if suite == 'smoke':
         cases = [case for case in cases if case['id'] in ('install', 'roles', 'grid', 'form')]
     # Check local inputs before spending any of the library's query quota.
     results = []
@@ -181,12 +204,14 @@ def main():
         old = json.loads(args.report.read_text())
         if old.get('scoringVersion') != SCORING_VERSION or old['questions'] != cases:
             raise SystemExit('Questions or scoring changed. Start a new report.')
+        if old.get('suite') != suite:
+            raise SystemExit('The saved suite is different. Start a new report.')
         results = old['results']
     elif args.report.exists():
         raise SystemExit('Choose a new report path or use --resume.')
     args.report.parent.mkdir(parents=True, exist_ok=True)
     done = {(row['id'], row['language']) for row in results}
-    if len(done) != len(results) or not done <= {(case['id'], lang) for case in cases for lang in ('en', 'ru')}:
+    if len(done) != len(results) or not done <= {(case['id'], lang) for case in cases for lang in languages}:
         raise SystemExit('Invalid or duplicate entries in the saved report.')
 
     resolved = mcp('resolve-library-id', libraryName=TITLE, query=cases[0]['en'])
@@ -200,28 +225,28 @@ def main():
     if args.resume and old['edition'] != edition:
         raise SystemExit('Index changed. Start a new report.')
     for case in cases:
-        for language in ('en', 'ru'):
+        for language in languages:
             key = (case['id'], language)
             if key in done:
                 continue
-            reply = mcp('query-docs', libraryId=LIBRARY, query=case[language])
+            reply = lookup(case, language, suite == 'guide')
             result = dict(id=case['id'], language=language, **grade(case, reply))
             results.append(result)
             print(*key, result['match'] or result['sources'], flush=True)
-            report = {'scoringVersion': SCORING_VERSION, 'edition': edition,
+            report = {'scoringVersion': SCORING_VERSION, 'suite': suite, 'edition': edition,
                       'checkedAt': datetime.now(timezone.utc).isoformat(),
                       'questions': cases, 'results': results}
             args.report.write_text(json.dumps(report, ensure_ascii=False, indent=2) + '\n')
             time.sleep(1)
     if metadata() != edition:
         raise SystemExit('Index changed during the run. Repeat against a single revision.')
-    for lang in ('en', 'ru', 'all'):
+    for lang in (*languages, 'all'):
         rows = [r for r in results if lang == 'all' or r['language'] == lang]
         hits = sum(bool(r['match']) for r in rows)
         print(lang, len(rows), 'questions,', sum(r['sourceHit'] for r in rows), 'source hits,', hits, 'with evidence')
     if not any(row['match'] for row in results if row['id'] == 'install'):
         sys.exit('No installation answer contained the documented revision.')
-    if len(results) != 2 * len(cases) or 100 * hits < args.minimum * len(results):
+    if len(results) != len(languages) * len(cases) or 100 * hits < args.minimum * len(results):
         sys.exit('Below the configured retrieval target.')
 
 
