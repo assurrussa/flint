@@ -52,6 +52,29 @@ test('SDK identity follows normalized package inputs independently for React and
 })
 
 for (const client of ['react', 'vue']) {
+  test(client + ' standalone controls ship compiled modules and declarations with one peer', t => {
+    const root = scratch(t)
+    execFileSync('tar', ['-xzf', join(ui, 'sdk', 'flint-' + client + '-components.tgz'), '-C', root])
+    const read = (file: string) => readFileSync(join(root, 'package', file), 'utf8')
+    const pkg = JSON.parse(read('package.json'))
+    assert.equal(pkg.name, '@assurrussa/flint-' + client + '-components')
+    assert.deepEqual(Object.keys(pkg.peerDependencies), [client])
+    assert.deepEqual(pkg.dependencies ?? {}, {})
+    assert.deepEqual(pkg.optionalDependencies ?? {}, {})
+    assert.deepEqual(pkg.sideEffects, ['**/*.css'])
+    for (const name of ['datagrid', 'form']) {
+      const entry = pkg.exports['./' + name]
+      assert.ok(read(pkg.exports['.'].import).includes("'./" + name + ".js'"))
+      assert.ok(read(entry.types).includes(name === 'datagrid' ? 'DataGrid' : 'Form'))
+      const bundle = read(entry.import)
+      assert.ok(bundle.startsWith("import './" + name + ".css'"))
+      assert.ok(read(name + '.css').includes(name === 'datagrid' ? '.datagrid-scroll' : '.flint-standalone-form'))
+      for (const [, dependency] of bundle.matchAll(/from ['"]([^'"]+)['"]/g)) {
+        assert.ok(dependency === client || dependency.startsWith(client + '/'), dependency)
+      }
+    }
+  })
+
   test(client + ' scaffold locks the packed SDK and all its dependency declarations', () => {
     const archive = join(ui, 'sdk', 'flint-' + client + '.tgz')
     const sdk = JSON.parse(execFileSync('tar', ['-xOf', archive, 'package/package.json'], { encoding: 'utf8' }))

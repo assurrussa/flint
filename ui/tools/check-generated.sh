@@ -3,11 +3,14 @@ set -eu
 
 ui="$(CDPATH='' cd -- "$(dirname "$0")/.." && pwd)"
 npm_command="${1:-npm}"
-stage=$(mktemp -d "${TMPDIR:-/tmp}/flint-generated.XXXXXXXX")
-trap 'rm -rf "$stage"' EXIT
+work=$(mktemp -d "${TMPDIR:-/tmp}/flint-generated.XXXXXXXX")
+trap 'rm -rf "$work"' EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
+stage="$work/ui"
+mkdir "$stage"
+cp "$ui/../LICENSE" "$work/"
 cp -R "$ui/src" "$ui/tools" "$ui/scaffold" "$stage/"
 cp "$ui/package.json" "$ui/package-lock.json" "$ui/vite.config.ts" "$stage/"
 ln -s "$ui/node_modules" "$stage/node_modules"
