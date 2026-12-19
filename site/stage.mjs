@@ -73,7 +73,7 @@ function transform(file, text, doc, raw) {
   const body = output.join('\n')
   if (raw) return body
   return body.replace(/<!-- demo: drafts -->\n!\[[^\n]+\]\([^)]+\)/, '<DraftPreview />')
-    .replace('<!-- demo: context7 -->', '<Context7Questions />')
+    .replace(/<!-- demo: context7 -->(?:\n!\[[^\n]+\]\([^)]+\))?/, '<Context7Questions />')
 }
 
 const intro = 'Flint adds an Inertia admin panel to Laravel Go. Use existing request handlers, policies, models and authentication with embedded React or Vue clients.'
@@ -114,6 +114,7 @@ for (const file of pages) {
       const { exampleLanguage = 'Go', lookupLanguage = exampleLanguage } = item
       return {
         id: item.id, title: item.title, query: item.lookup ?? item.en, language: lookupLanguage,
+        en: item.en, ru: item.ru,
         guide: chapters.get(guide).title, url: route(guide) + (item.section ? '#' + item.section : ''),
       }
     })

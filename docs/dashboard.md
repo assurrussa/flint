@@ -53,12 +53,25 @@ save a width or position.
 See [dashboard providers](navigation-dashboard.md#dashboard-providers) for
 the full set of layouts, permission checks and empty states.
 
+<details lang="ru">
+<summary>Как вывести виджет на главной</summary>
+
+Добавьте `flint.DashboardWidget` в модуль и выберите представление из пакета `dashboard`.
+Например, покажите сотруднику число его черновиков. Ограничьте выборку до подсчёта и
+проверьте, что без права доступа запрос к данным не выполняется.
+
+</details>
+
 ## Search your own data
 
-Press **Ctrl K** or **⌘ K** to search available pages. For an application
-shortcut to the hidden creation page, contribute a `flint.SearchProvider`
-from `Module.SearchProviders`. This example checks the same publishing
-policy as the create form and matches the English title.
+Press **Ctrl K** or **⌘ K** to search available pages. The shell searches
+authorized navigation destinations. To search application records, add
+a `flint.SearchProvider` to `Module.SearchProviders`. Scope the query to
+the current employee before limiting it. Turn each visible result into
+a `flint.SearchItem` and check access again when the result opens.
+
+Start with a shortcut to the hidden creation page. This provider checks
+the same publishing policy as the create form and matches its English title.
 
 <!-- source: testdata/docs/office/posts.go | func postSearch -->
 ```go
@@ -89,6 +102,16 @@ For model-backed results, opt into
 For a live count in the sidebar, use
 [navigation badges](modules.md#sidebar-icons-counts-and-labels).
 
+<details lang="ru">
+<summary>Как искать только доступные сотруднику записи</summary>
+
+Поиск в `flint.Shell` открывает доступные разделы меню. Чтобы добавить в глобальный поиск
+записи приложения, зарегистрируйте `flint.SearchProvider` в `Module.SearchProviders`.
+Примените ограничения сотрудника к запросу до отбора результатов и возвращайте только
+допустимые заголовки и ссылки.
+
+</details>
+
 ## Choose the right notification
 
 | Situation | How to deliver it |
@@ -102,6 +125,36 @@ A temporary message never creates an inbox record by itself. Choose the
 recipient and decide whether the event needs durable delivery. Never put
 a private payload in a notification or badge. Recheck the user's rights
 when opening any link.
+
+### Save a post now and announce an export later
+
+Set `Success: "Post created."` on [the post form](forms.md#show-a-form-from-go).
+The person submitting it sees a short confirmation. Their inbox count
+stays unchanged. When that person requests an export, the application
+records the recipient and a stable export ID with the job.
+
+For a persistent message, register `flint.NotificationCenter()` alongside
+the posts module and run the [migration](notification-center.md#install).
+After committing the export, the worker verifies the recipient again and
+calls this function with its Laravel application context.
+
+<!-- source: testdata/docs/office/notifications.go | func ExportReady -->
+```go
+func ExportReady(ctx context.Context, panel *flint.Panel, recipient flint.Principal, exportID string) error {
+    return panel.Notify(flint.WithPrincipal(ctx, recipient), flint.InboxMessage{
+        IdempotencyKey: "posts.export." + exportID,
+        Kind:           "posts.export.ready",
+        Title:          "Post export ready",
+        Message:        "Open your exports to download the file.",
+    })
+}
+```
+
+Return a delivery failure to the worker and retry with the same export ID.
+The [office test](../testdata/docs/office/notifications_test.go) delivers
+the event twice, then disables and restores the inbox. Both clients show
+one unread message. The application still checks permission to download
+the file when it is requested.
 
 ## Exercise both roles
 

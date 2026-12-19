@@ -59,6 +59,15 @@ Use `fields.Badges` on a text field to display a translated state with a
 tone. See the [order field declarations](../examples/starter/bootstrap/orders.go).
 Unrecognized values appear as plain text.
 
+<details lang="ru">
+<summary>Как добавить публикацию одной записи</summary>
+
+В `RecordActions` добавьте `flint.Action[Article]("publish", "Опубликовать")`. На сервере
+проверьте право, состояние статьи и её ревизию. Оставьте массовую публикацию выключенной,
+если команда должна работать с одной записью.
+
+</details>
+
 ## Request input
 
 Use a separate struct for the action form. Inputs are writable by default.

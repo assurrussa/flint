@@ -69,6 +69,16 @@ For Vue use `-client vue` and `flint-ui/vue`. If an older app does not yet
 have the extension check, see [the migration steps](extensions.md#upgrade-an-existing-client).
 Deploy all of `dist` with the matching server, then return to the host root.
 
+<details lang="ru">
+<summary>Как обновить lock-файл при замене архива SDK</summary>
+
+Извлеките SDK из той же версии модуля Go, что использует сервер. В каталоге клиента
+выполните `npm install --package-lock-only ./flint-sdk.tgz`, затем `npm ci` и
+`npm run build`. Проверьте совместимость версий Vite и зафиксируйте обновлённый
+`package-lock.json`.
+
+</details>
+
 ## Verify before switching traffic
 
 Apply the host's reviewed migrations. Check the writer connections

@@ -29,7 +29,7 @@
   --vp-c-gutter: #343136;
   --flint-tint: #2a1e26;
 }
-a:focus-visible, button:focus-visible, select:focus-visible {
+a:focus-visible, button:focus-visible, select:focus-visible, summary:focus-visible {
   outline: 3px solid var(--vp-c-brand-1);
   outline-offset: 3px;
 }
@@ -70,6 +70,25 @@ a:focus-visible, button:focus-visible, select:focus-visible {
 }
 .vp-doc :is(p,li) { line-height: 1.82; }
 .vp-doc a { text-underline-offset: .22em; }
+.vp-doc details[lang="ru"] {
+  margin: 24px 0;
+  padding: 0 16px;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 10px;
+  background: var(--vp-c-bg-alt);
+}
+.vp-doc details[lang="ru"] summary {
+  min-height: 44px;
+  padding: 11px 0;
+  cursor: pointer;
+  color: var(--vp-c-text-2);
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.55;
+}
+.vp-doc details[lang="ru"] summary::marker { color: var(--vp-c-brand-1); }
+.vp-doc details[lang="ru"] p { margin-top: 0; }
 .vp-doc img {
   margin: 24px auto;
   border: 1px solid var(--vp-c-divider);

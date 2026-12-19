@@ -64,8 +64,11 @@ Use Node 24, Go from `go.mod` and Python 3. From the repository root, run
 `make deps docs-deps browser-install` once, followed by `make docs-check`.
 This runs the guide and example checks locally. The
 [Documentation workflow](https://github.com/assurrussa/flint/actions/workflows/docs.yml)
-runs on demand. Opening a pull request or merging it leaves the public
-site unchanged.
+checks each pull request into `main`. It runs `make docs-check` and
+`make docs-test-site` with read-only repository access, including on code
+changes that might invalidate a guide. This job uses no Context7 secret
+and uploads no artifacts. Opening or merging a pull request leaves the
+public site unchanged.
 
 | Check | What it covers |
 | --- | --- |
@@ -77,9 +80,10 @@ site unchanged.
 | `make test-first-login` | The same login scenarios from the local Git commit, including changes awaiting publication |
 
 The last two checks need Docker with `docker pull postgres:17-alpine`,
-Chromium and network access. Every Documentation run tests the published
-Go revision in a clean application. Use `make test-first-login` to try a
-proposed revision locally before changing the installation guide.
+Chromium and network access. A manual Documentation run also checks the
+public Context7 schema, installs the documented Go revision in a clean
+application and saves the English previews. Use `make test-first-login`
+to try a proposed revision locally before changing the installation guide.
 
 ### Preview the site
 

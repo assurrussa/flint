@@ -31,6 +31,15 @@ flint.Get("/", sales).Name("office.sales").Renders(flint.InfoPage).
 A group is a heading. It disappears if none of its children are visible to
 the viewer. Use a regular destination for a parent that has a page of its own.
 
+<details lang="ru">
+<summary>Как сгруппировать маршруты в боковом меню</summary>
+
+Добавьте `flint.MenuGroup("reports", "Отчёты")` в `Module.Navigation`. На маршруте продаж
+вызовите `.Menu("sales", "Продажи").Under("reports")`. Пункт появится у сотрудников,
+которым доступен этот маршрут.
+
+</details>
+
 ## Keep a detail page out of the sidebar
 
 Use `Child(parent, id, title)` for an editor or report detail. Declare its
@@ -53,6 +62,15 @@ Check `back.URL != ""` before offering a link.
 
 A parent controls placement. It never grants the child access. Test each
 direct URL even when you cannot find its link.
+
+<details lang="ru">
+<summary>Как скрыть карточку в меню и оставить хлебные крошки</summary>
+
+Привяжите карточку к списку через `.Child("posts", "posts.edit", "Изменить пост")`. Для
+возврата используйте `flint.PanelBack(r)`. Проверяйте доступ к самой карточке отдельно,
+даже если сотруднику видна родительская страница.
+
+</details>
 
 ## Return to the same list
 
