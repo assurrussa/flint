@@ -56,11 +56,11 @@ export function localInputToRFC3339(raw: string): string | null {
   return parsed.toISOString().replace(/\.\d{3}Z$/, 'Z')
 }
 
-export function formatDateTimeDisplay(raw: string, language: Language): string {
+export function formatDateTimeDisplay(raw: string, language: Language, timeStyle: 'short' | 'medium' = 'short'): string {
   if (!raw.trim()) return '—'
   const parsed = new Date(raw)
   if (Number.isNaN(parsed.getTime())) return raw
-  return new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short' }).format(parsed)
+  return new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle }).format(parsed)
 }
 
 export function formatJSONDraft(value?: unknown): string {

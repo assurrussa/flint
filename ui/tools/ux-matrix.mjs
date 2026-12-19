@@ -484,7 +484,12 @@ const data = {
   Grid: {
     grid: {
       title: t('My posts', 'Мои публикации'), emptyLabel: t('No posts yet.', 'Публикаций пока нет.'),
-      columns: [{ key: 'title', label: t('Title', 'Заголовок') }],
+      searchable: true, pageSizes: [20, 50, 100],
+      filters: [{ key: 'edited', label: t('Edited', 'Изменялась'), kind: 'select', choices: [
+        { value: 'true', label: 'Yes' }, { value: 'false', label: 'No' },
+      ] }],
+      selection: { url: '/admin/posts?filter.edited=false', filters: { edited: 'false' }, pageSize: 20 },
+      columns: [{ key: 'title', sortable: true, label: t('Title', 'Заголовок') }],
       links: [
         { key: 'new', label: t('New post', 'Новая публикация'), url: '/admin/posts/create' },
         { key: 'trash', label: t('Trash', 'Корзина'), url: '/admin/posts?trash=1' },

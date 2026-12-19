@@ -14,7 +14,7 @@ import { batchCounts } from './gridControls.ts'
 import { viewedRecord } from './recordDetail.ts'
 import { rejectionNotice, requestJSON } from './request.ts'
 import { visitStarted } from './visit.ts'
-import { formatDateTimeDisplay, formatRange, formatRangeChip, isRangeFilterKind, localInputToRFC3339 } from './temporal.ts'
+import { formatRange, formatRangeChip, isRangeFilterKind, localInputToRFC3339 } from './temporal.ts'
 
 // The server supplies the export URL with the next list. Keep the previous
 // selection unavailable during navigation, including interrupted visits.
@@ -604,39 +604,7 @@ export function selectableRows(props: Pick<ListProps, 'bulkTrashUrl' | 'bulkRest
   ))
 }
 
-const amounts = new Map<string, Intl.NumberFormat>()
-
-// Keep integer minor units exact even above Number.MAX_SAFE_INTEGER.
-function money(value: string, currency: string, language: Language, fractionDigits?: number) {
-  const key = language + currency + (fractionDigits ?? '')
-  const format = amounts.get(key) ?? new Intl.NumberFormat(language, {
-    style: 'currency', currency, minimumFractionDigits: fractionDigits, maximumFractionDigits: fractionDigits,
-  })
-  amounts.set(key, format)
-  const digits = format.resolvedOptions().maximumFractionDigits ?? 2
-  const units = BigInt(value)
-  const scale = 10n ** BigInt(digits)
-  const whole = units / scale
-  const fraction = ((units < 0n ? -units : units) % scale).toString().padStart(digits, '0')
-  return format.formatToParts(units < 0n && whole === 0n ? -0 : whole)
-    .map(part => part.type === 'fraction' ? fraction : part.value).join('')
-}
-
-export function display(value: EditorValue | undefined, language: Language = 'en', currency?: string, fractionDigits?: number, kind?: string) {
-  if (value === null || value === undefined || value === '') return '—'
-  if (Array.isArray(value)) {
-    if (!value.length) return '—'
-    if (value.every(item => typeof item === 'string' || typeof item === 'number' || typeof item === 'boolean')) {
-      return value.join(', ')
-    }
-    return JSON.stringify(value)
-  }
-  if (typeof value === 'object') return JSON.stringify(value)
-  if (typeof value === 'boolean') return translate(language, value ? 'Yes' : 'No')
-  if (kind === 'datetime' && typeof value === 'string') return formatDateTimeDisplay(value, language)
-  if (currency && /^[A-Z]{3}$/.test(currency) && /^-?\d+$/.test(String(value))) return money(String(value), currency, language, fractionDigits)
-  return String(value)
-}
+export { display } from './gridValue.ts'
 
 export function currencyInputHint(currency: string | undefined, language: Language) {
   if (!currency) return

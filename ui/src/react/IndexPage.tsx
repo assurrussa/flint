@@ -11,10 +11,10 @@ import { ActionDialog } from './ActionDialog.tsx'
 import { exportChecks, exportScope, keepListExport, resumeListExport } from '../shared/listExport.ts'
 import { ExportControls } from './ExportControls.tsx'
 import { ImportDialog } from './ImportDialog.tsx'
-import { appliedSearchFilters, createListActions, display, formQuerySuffix, listFilterURL, listSearchFilters, pageURL, preventRepeatedEnter, recordChanges, type ListFilter, listResult, rowActionGroups, rowActionTrigger, selectableRows, toggleChecked, watchListNavigation, withoutListFilter } from '../shared/list.ts'
+import { appliedSearchFilters, createListActions, display, formQuerySuffix, listFilterURL, listSearchFilters, pageURL, recordChanges, listResult, rowActionGroups, rowActionTrigger, selectableRows, watchListNavigation, withoutListFilter } from '../shared/list.ts'
 import { isDialogBackdrop, viewedRecord, loadDetail, resolvedDetail, type DetailResult, recordDetailProps, recordDetailSlot, recordFieldHref, recordMediaSource, recordAttachmentsURL, loadRecordAttachments, loadRecordFileSizes, recordFilePreviewURL, recordFileSize, type RecordAttachments, type RecordDetailProps } from '../shared/recordDetail.ts'
 import { localized, localizedTitle, recordCount } from '../shared/locale.ts'
-import { isRangeFilterKind, parseRange } from '../shared/temporal.ts'
+import { ListFilters, ListFiltersButton } from './ListFilters.tsx'
 import { afterListReset, openResourceForm, recordTitle, restoreListFocus } from '../shared/presentation.ts'
 import { rememberRecord } from '../shared/recordNavigation.ts'
 import { createGridViews, gridQueryHint, gridScope, resourceListPager } from '../shared/gridViews.ts'
@@ -26,60 +26,18 @@ import { InlineEdit } from './InlineEdit.tsx'
 import { BatchEditor } from './BatchEditor.tsx'
 import { batchEditRowLabel } from '../shared/batchEditor.ts'
 import '../shared/list.css'
-import '../shared/activeFilters.css'
+import { ActiveFilters } from './ActiveFilters.tsx'
 import '../shared/presentation.css'
 import { Icon } from './Icon.tsx'
 import { useLocale } from './locale.ts'
 import { ImagePreview, type PreviewImage } from './ImagePreview.tsx'
+import { ListSearch } from './ListSearch.tsx'
 import { RowActions } from './RowActions.tsx'
 import { Shell } from './Shell.tsx'
 import { SlotOutlet } from './SlotOutlet.tsx'
 import { DataGrid } from '../datagrid/react/DataGrid.tsx'
 import { Pager } from '../datagrid/react/Pager.tsx'
 import { GridImage } from '../datagrid/react/GridImage.tsx'
-
-function FilterControl({ filter, value }: { filter: ListFilter, value: string }) {
-  const { language, t } = useLocale()
-  const id = 'filter-' + filter.key
-  const name = 'filter.' + filter.key
-  const label = localized(language, filter.label, filter.labels)
-  if (filter.kind === 'toggle') {
-    return <label className="flint-filter-toggle">
-      <input id={id} name={name} type="checkbox" value="true" defaultChecked={toggleChecked(value, filter.defaultChecked)} />
-      {label}
-    </label>
-  }
-  if (isRangeFilterKind(filter.kind)) {
-    const { from, to } = parseRange(value)
-    const inputType = filter.kind === 'date_range' ? 'date' : 'text'
-    const inputMode = filter.kind === 'int_range' ? 'numeric'
-      : filter.kind === 'decimal_range' || filter.kind === 'number_range' ? 'decimal' : undefined
-    return (
-      <div className="flint-field">
-        <label htmlFor={id + '-from'}>{label}</label>
-        <div className="flint-range-filter">
-          <input id={id + '-from'} name={name + '.from'} type={inputType} inputMode={inputMode}
-            placeholder={t('From')} aria-label={`${label} — ${t('From')}`} defaultValue={from} />
-          <span aria-hidden="true">–</span>
-          <input id={id + '-to'} name={name + '.to'} type={inputType} inputMode={inputMode}
-            placeholder={t('To')} aria-label={`${label} — ${t('To')}`} defaultValue={to} />
-        </div>
-      </div>
-    )
-  }
-  return (
-    <div className="flint-field">
-      <label htmlFor={id}>{label}</label>
-      {filter.choices ? (
-          <select id={id} name={name} defaultValue={value}>
-            <option value="">{t('Any')}</option>
-            {filter.choices.map(choice => <option key={choice.value} value={choice.value}>{choice.label}</option>)}
-          </select>
-        ) : <input id={id} name={name} type={filter.kind === 'date' ? 'date' : 'text'} defaultValue={value}
-          inputMode={filter.kind === 'integer' ? 'numeric' : filter.kind === 'decimal' || filter.kind === 'float' ? 'decimal' : undefined} />}
-    </div>
-  )
-}
 
 export function IndexPage(props: ListProps) {
   const { resource, filters = {}, pageSize, total } = props
@@ -193,11 +151,6 @@ export function IndexPage(props: ListProps) {
     router.get(pageURL({ ...props, filters: next }, gridQueryHint(layoutState)), {}, {
       onBeforeUpdate: term.trim() ? undefined : afterListReset(resource, 'search'),
     })
-  }
-
-  function submitSearch(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    search(String(new FormData(event.currentTarget).get('search') ?? ''))
   }
 
   function resetFilters() {
@@ -372,24 +325,11 @@ export function IndexPage(props: ListProps) {
       <section key={scope} className="flint-panel flint-list" data-compact-actions={resource.compactActions || undefined} aria-label={title}>
         <div className="flint-list-toolbar" data-tools-open={moreTools || undefined}>
           {searchField && (
-            <form className="flint-list-search" role="search" onKeyDown={preventRepeatedEnter} onSubmit={submitSearch} key={searchField.key + ':' + searchValue}>
-              <input autoComplete="off" type="search" name="search" defaultValue={searchValue}
-                     aria-label={localized(language, searchField.label, searchField.labels)}
-                     placeholder={localized(language, searchField.label, searchField.labels)} />
-              <Icon name="search" />
-              <button className="flint-button flint-button-secondary" type="submit" disabled={busy}>{t('Search')}</button>
-              <button className="flint-list-clear" type="button" disabled={busy} data-applied={!!searchValue || undefined}
-                aria-label={t('Clear search')} title={t('Clear search')} onClick={() => search('')}><Icon name="close" /></button>
-            </form>
+            <ListSearch key={searchField.key + ':' + searchValue} value={searchValue} busy={busy} onSearch={search}
+              label={localized(language, searchField.label, searchField.labels)} />
           )}
-          {filterFields.length > 0 && (
-            <button className="flint-button flint-button-secondary" type="button" aria-expanded={filtersOpen}
-                    aria-label={t('Filters')} title={t('Filters')} aria-controls="flint-list-filters" onKeyDown={preventRepeatedEnter} aria-description={t('Active filters: {count}', { count: filterCount })}
-                    onClick={() => setFiltersOpen(open => !open)}>
-              <Icon name="filters" /><span className="flint-tool-text">{t('Filters')}</span>
-              {filterCount > 0 && <span className="flint-filter-count" aria-hidden="true">{filterCount}</span>}
-            </button>
-          )}
+          {filterFields.length > 0 && <ListFiltersButton open={filtersOpen} count={filterCount}
+            onToggle={() => setFiltersOpen(open => !open)} />}
           {columns.length > 0 && <GridControls grid={grid} state={layoutState} columns={gridColumns} busy={busy || editingCells > 0} />}
           <button className="flint-button flint-button-secondary flint-list-tool" type="button" disabled={busy}
                   aria-label={t('Refresh')} title={t('Refresh')} onClick={() => void actions.refresh(props, !batchSelection)}>
@@ -418,21 +358,8 @@ export function IndexPage(props: ListProps) {
           {exportKey && <ExportControls key={exportKey} list={props} exporter={exporter} revealTools={() => setMoreTools(true)}
             state={exportState} busy={exportBusy} columns={gridColumns} layout={layoutState.layout} />}
         </div>
-        {filterCount > 0 && <div className="flint-filter-strip">
-          <div className="flint-active-filters" role="group" aria-label={t('Active filters')}>
-            {activeFilters.map((filter, index) => (
-              <button key={filter.key} type="button" aria-label={t('Remove filter {name}', { name: filter.label })}
-                aria-description={filter.value || undefined} aria-disabled={busy || navigating || layoutState.busy}
-                onKeyDown={preventRepeatedEnter} onClick={() => removeFilter(filter.key, index)}>
-                <span>{filter.label}{filter.value && <> · <strong>{filter.value}</strong></>}</span>
-                <Icon name="close" />
-              </button>
-            ))}
-          </div>
-          {!filtersOpen && <button className="flint-filter-reset" type="button"
-            onKeyDown={preventRepeatedEnter} aria-disabled={busy || navigating || layoutState.busy}
-            onClick={resetFilters}>{t('Reset filters')}</button>}
-        </div>}
+        {filterCount > 0 && <ActiveFilters activeFilters={activeFilters} filtersOpen={filtersOpen}
+          busy={busy || navigating || layoutState.busy} onReset={resetFilters} onRemove={removeFilter} />}
         {!batchSelection && !exportState.ids && selected.length > 0 && <div className="flint-list-bulk" role="group" aria-label={t('Selected records')}>
           <strong aria-live="polite">{t('Selected: {count}', { count: selected.length })}</strong>
           <div className="flint-bulk-actions">
@@ -460,19 +387,10 @@ export function IndexPage(props: ListProps) {
           <button className="flint-button flint-button-secondary" type="button" disabled={busy}
             onClick={() => select([])}>{t('Clear selection')}</button>
         </div>}
-        {filterFields.length > 0 && (
-          <form id="flint-list-filters" onKeyDown={preventRepeatedEnter} className="flint-filters" onSubmit={filter} hidden={!filtersOpen} key={JSON.stringify(filters)}>
-            {searchField && <input type="hidden" name={'filter.' + searchField.key} value={searchValue} />}
-            <div className="flint-filter-fields">
-              {filterFields.map(field => <FilterControl key={field.key} filter={field} value={filters[field.key] ?? ''} />)}
-            </div>
-            <div className="flint-filter-actions">
-              <button className="flint-button flint-button-secondary" type="submit" disabled={busy}>{t('Apply filters')}</button>
-              {filterCount > 0 && <button className="flint-button flint-button-secondary" type="button" disabled={busy}
-                onClick={resetFilters}>{t('Reset filters')}</button>}
-            </div>
-          </form>
-        )}
+        {filterFields.length > 0 && <ListFilters fields={filterFields} values={filters} count={filterCount}
+          open={filtersOpen} busy={busy} onSubmit={filter} onReset={resetFilters}>
+          {searchField && <input type="hidden" name={'filter.' + searchField.key} value={searchValue} />}
+        </ListFilters>}
         {message && <p className="flint-list-message" data-error={error || undefined}>{t(message)}</p>}
         {conflict && changes.length > 0 && (
           <section className="flint-conflict flint-list-conflict" aria-labelledby="flint-list-conflict-title">

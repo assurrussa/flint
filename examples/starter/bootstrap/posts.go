@@ -5,7 +5,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"net/http"
-	"net/url"
 	"strconv"
 
 	"go.laravel.com/db"
@@ -25,6 +24,8 @@ const (
 	postsTitle     = "My posts"
 	newPostTitle   = "New post"
 	postTrashTitle = "Trash"
+	editedPost     = "true"
+	originalPost   = "false"
 	newPage        = "posts.new"
 	editPage       = "posts.edit"
 	viewPosts      = "posts.view"
@@ -42,7 +43,8 @@ func Posts() flint.Module {
 		ID:         "starter.posts",
 		Migrations: []db.Migration{posts.Migration()},
 		Routes: flint.Prefix(postsPath,
-			flint.GetGrid("/", postIndex).Can(viewPosts).Menu("posts", postsTitle).Icon(documentIcon).KeepQuery("page"),
+			flint.GetGrid("/", postIndex).Can(viewPosts).Menu("posts", postsTitle).Icon(documentIcon).
+				KeepQuery("page", "perPage", "sort", "filter.search", "filter.edited"),
 			flint.GetForm("/create", newPost).Name(newPage).Can(createPost).Child("posts", newPage, newPostTitle),
 			flint.GetForm("/{id}/edit", editPost).Name(editPage).Can(updatePost).Child("posts", editPage, "Edit post"),
 			flint.Post("/", h.Create).Name(createPost).Can(createPost),
@@ -90,28 +92,32 @@ func editPost(r *web.Request) *web.Response {
 }
 
 func postIndex(r *web.Request) *web.Response {
-	trash := r.URL.Query().Get("trash") == "1"
-	query := model.Query[posts.Post]().WhereEq("author", postAuthor(r)).OrderByDesc("id")
-	list := &url.URL{Path: postsPath}
-	if trash {
-		query = query.WhereNotNull("deleted_at")
-		list.RawQuery = "trash=1"
-	} else {
-		query = query.WhereNull("deleted_at")
+	grid := flint.Grid{
+		Columns:    []flint.GridColumn{{Key: postTitleKey, Label: "Title", Sortable: true}},
+		EmptyLabel: "No posts yet.",
+		Searchable: true,
+		PageSizes:  []int{20, 50, 100},
+		Filters: []form.Field{form.Select("edited", "Edited",
+			form.Choice{Value: editedPost, Label: "Yes"},
+			form.Choice{Value: originalPost, Label: "No"},
+		)},
 	}
-	page := r.Page(20)
-	result, err := gridmodel.ReadPage(r.Context(), query, datagrid.Query{Page: page.Number, PageSize: page.Size, PageURL: list})
+	trash := r.URL.Query().Get("trash") == "1"
+	list := postsPath
+	if trash {
+		list += "?trash=1"
+	}
+	if err := grid.ReadQuery(r, list); err != nil {
+		return web.Abort(http.StatusBadRequest)
+	}
+	result, err := gridmodel.ReadPage(r.Context(), postQuery(postAuthor(r), trash, grid.Query), grid.Query)
 	if errors.Is(err, gridmodel.ErrInvalidQuery) {
 		return web.Abort(http.StatusBadRequest)
 	}
 	if err != nil {
 		return web.Fail(err)
 	}
-	grid := flint.Grid{
-		EmptyLabel: "No posts yet.",
-		Columns:    []flint.GridColumn{{Key: postTitleKey, Label: "Title"}},
-		Previous:   result.Navigation.PreviousURL, Next: result.Navigation.NextURL,
-	}
+	grid.Navigation = result.Navigation
 	if trash {
 		grid.Title, grid.EmptyLabel = postTrashTitle, "Trash is empty."
 		grid.Links = []flint.GridAction{{Key: "active", Label: postsTitle, Icon: "back", Path: postsPath}}
@@ -125,6 +131,32 @@ func postIndex(r *web.Request) *web.Response {
 		grid.Rows = append(grid.Rows, postRow(r, post))
 	}
 	return flint.RenderGrid(r, grid)
+}
+
+func postQuery(author string, trash bool, q datagrid.Query) *model.Builder[posts.Post] {
+	query := model.Query[posts.Post]().WhereEq("author", author)
+	if trash {
+		query = query.WhereNotNull("deleted_at")
+	} else {
+		query = query.WhereNull("deleted_at")
+	}
+	if q.Search != "" {
+		query = query.WhereLike(postTitleKey, "%"+q.Search+"%", false)
+	}
+	switch q.Filters["edited"] {
+	case editedPost:
+		query = query.WhereGt(starterRevisionColumn, 1)
+	case originalPost:
+		query = query.WhereEq(starterRevisionColumn, 1)
+	}
+	if q.Sort == postTitleKey {
+		if q.Desc {
+			query = query.OrderByDesc(postTitleKey)
+		} else {
+			query = query.OrderBy(postTitleKey)
+		}
+	}
+	return query.OrderByDesc("id")
 }
 
 func postRow(r *web.Request, post posts.Post) flint.GridRow {

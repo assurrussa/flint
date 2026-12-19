@@ -4,10 +4,13 @@ import { Fragment, useLayoutEffect, useState } from 'react'
 import { DataGrid, type GridNarrowMode } from '../datagrid/react/DataGrid.tsx'
 import type { ShellProps } from '../shared/contracts.ts'
 import { pageShell } from '../shared/page.ts'
-import { gridActions, gridLinks, gridProps, rowControlGroups, type GridState, type StandaloneGrid } from '../shared/standaloneGrid.ts'
+import { gridActions, gridControls, gridLinks, gridProps, rowControlGroups, type GridState, type StandaloneGrid } from '../shared/standaloneGrid.ts'
 import '../shared/list.css'
 import '../shared/standaloneGrid.css'
 import { useLocale } from './locale.ts'
+import { ActiveFilters } from './ActiveFilters.tsx'
+import { ListFilters, ListFiltersButton } from './ListFilters.tsx'
+import { ListSearch } from './ListSearch.tsx'
 import { Icon } from './Icon.tsx'
 import { Alert, Button, PageHeader } from './primitives.tsx'
 import { RowActions } from './RowActions.tsx'
@@ -19,10 +22,14 @@ export function StandaloneGridPage({ grid, ...shell }: ShellProps & { grid: Stan
   const [state, setState] = useState<GridState>({ busy: false })
   const [actions] = useState(() => gridActions(router, setState))
   useLayoutEffect(() => actions.dispose, [actions])
+  const [filtersOpen, setFiltersOpen] = useState(false)
+  const controls = gridControls(grid, t)
+  const navigate = (url: string) => { if (!state.busy && url) router.visit(url) }
+  const reset = () => navigate(controls.filterURL())
   const table = gridProps(grid, language, t)
 
   return <Shell {...pageShell(shell)} title={table.label}>
-    <PageHeader title={table.label}>
+    <PageHeader title={table.label} hint={grid.description && t(grid.description)}>
       {gridLinks(grid, t)?.map(link => <Link key={link.key} href={link.url} className={link.style}>
         {link.icon && <Icon name={link.icon} />}{link.label}
       </Link>)}
@@ -31,7 +38,25 @@ export function StandaloneGridPage({ grid, ...shell }: ShellProps & { grid: Stan
       {state.error && <Alert tone={state.saved ? 'warning' : 'error'} actions={<Button variant="secondary" onClick={actions.refresh}>{t('Refresh list')}</Button>}>
         {state.error}
       </Alert>}
-      <DataGrid {...table} busy={state.busy} onNavigate={url => router.visit(url)}
+      {(grid.searchable || controls.fields.length > 0) && <div className="flint-list-toolbar">
+        {grid.searchable && <ListSearch key={controls.search} label={t('Search')} value={controls.search}
+          busy={state.busy} onSearch={term => navigate(controls.searchURL(term))} />}
+        {controls.fields.length > 0 && <ListFiltersButton open={filtersOpen} count={controls.applied.length}
+          onToggle={() => setFiltersOpen(open => !open)} />}
+        {!state.error && <button className="flint-button flint-button-secondary flint-list-tool" type="button" disabled={state.busy}
+          aria-label={t('Refresh')} title={t('Refresh')} onClick={actions.refresh}>
+          <Icon name="refresh" /><span>{t('Refresh')}</span>
+        </button>}
+      </div>}
+      {controls.applied.length > 0 && <ActiveFilters activeFilters={controls.applied} busy={state.busy}
+        filtersOpen={filtersOpen} onReset={reset} onRemove={key => navigate(controls.removeURL(key))} />}
+      {controls.fields.length > 0 && <ListFilters fields={controls.fields} values={controls.values}
+        count={controls.applied.length} open={filtersOpen} busy={state.busy} onReset={reset}
+        onSubmit={event => {
+          event.preventDefault()
+          navigate(controls.filterURL(new FormData(event.currentTarget)))
+        }} />}
+      <DataGrid {...table} busy={state.busy} onNavigate={navigate} onSort={sort => navigate(controls.sortURL(sort))}
         narrowMode={mode} onNarrowModeChange={setMode}
         renderActions={table.rows.some(row => row.actions?.length) ? row =>
           <div className="flint-list-actions">

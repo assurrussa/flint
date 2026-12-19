@@ -46,7 +46,8 @@ func TestStandaloneScreens(t *testing.T) {
 	app := laraveltest.New(t, laravel.Options{Packages: []laravel.Package{panel}})
 	for _, path := range []string{"/office/notes", "/office/favorites"} {
 		app.Get(path).AssertOK().AssertInertia(flint.GridPage).AssertPropMissing("resource").
-			AssertProp("grid.next", "/office/notes?page=2").AssertProp("grid.links.0.url", "/office/notes/new").
+			AssertPropMissing("grid.selection").AssertProp("grid.next", "/office/notes?page=2").
+			AssertProp("grid.links.0.url", "/office/notes/new").
 			AssertProp("grid.rows.0.actions.0.url", "/office/notes/3/edit").
 			AssertProp("grid.rows.0.actions.1.url", "/office/notes/3").
 			AssertProp("grid.rows.0.actions.1.icon", "trash").AssertProp("grid.rows.0.actions.1.overflow", true).

@@ -449,13 +449,13 @@ Related displays a native has&#95;many or belongs&#95;to&#95;many association in
 
 ### RenderForm
 
-`func RenderForm(r *web.Request, method string, target string, f form.Form) *web.Response` · [Source](../../standalone.go#L29)
+`func RenderForm(r *web.Request, method string, target string, f form.Form) *web.Response` · [Source](../../standalone.go#L30)
 
 RenderForm displays a form that sends flat JSON to a panel-relative endpoint. Title defaults to the current menu or child title and Submit defaults to Save. Return a successful JSON response or 204/205, or Laravel's JSON validation errors.
 
 ### RenderGrid
 
-`func RenderGrid(r *web.Request, grid Grid) *web.Response` · [Source](../../standalone.go#L101)
+`func RenderGrid(r *web.Request, grid Grid) *web.Response` · [Source](../../standalone.go#L116)
 
 RenderGrid adds the panel prefix to links on a private copy of the page. Title defaults to the current destination. EmptyLabel has a localized default. It makes no model queries and registers no write endpoints.
 
@@ -1414,60 +1414,72 @@ FormActionSpec configures an action with a typed input form.
 
 ### Grid
 
-`type Grid struct` · [Source](../../standalone.go#L58)
+`type Grid struct` · [Source](../../standalone.go#L59)
 
 Grid is a page of authorized display data. All paths, including pagination links, are relative to the configured panel base.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Title`](../../standalone.go#L59) | `string` |
-| [`Columns`](../../standalone.go#L60) | `[]GridColumn` |
-| [`Rows`](../../standalone.go#L61) | `[]GridRow` |
-| [`Links`](../../standalone.go#L62) | `[]GridAction` |
-| [`Previous`](../../standalone.go#L63) | `string` |
-| [`Next`](../../standalone.go#L64) | `string` |
+| [`Title`](../../standalone.go#L60) | `string` |
+| [`Description`](../../standalone.go#L61) | `string` |
+| [`Columns`](../../standalone.go#L62) | `[]GridColumn` |
+| [`Rows`](../../standalone.go#L63) | `[]GridRow` |
+| [`Links`](../../standalone.go#L64) | `[]GridAction` |
 | [`EmptyLabel`](../../standalone.go#L65) | `string` |
+| [`Previous`](../../standalone.go#L66) | `string` |
+| [`Next`](../../standalone.go#L67) | `string` |
+| [`Searchable`](../../standalone.go#L68) | `bool` |
+| [`Filters`](../../standalone.go#L70) | `[]form.Field` Filters accepts form.Text and form.Select controls. The host applies them. |
+| [`PageSizes`](../../standalone.go#L72) | `[]int` PageSizes lists the allowed sizes. The first is the default. |
+| [`Query`](../../standalone.go#L74) | `datagrid.Query` Query is the current selection, supplied by the host or filled by ReadQuery. |
+| [`Navigation`](../../standalone.go#L76) | `datagrid.Navigation` Navigation accepts the native pager result, including numbered links. |
+
+| Method | Signature and behavior |
+| --- | --- |
+| [`ReadQuery`](../../grid_query.go#L24) | `ReadQuery(r *web.Request, listURL string) error` ReadQuery fills Query from the standard list controls. Pass a panel-relative list URL containing only fixed parameters the host wants to carry forward. Set Query.Strategy first for simple or cursor pagination. The host still chooses how to scope, filter and order its data. A custom handler may set Query directly instead of calling this helper. |
 
 ### GridAction
 
-`type GridAction struct` · [Source](../../standalone.go#L84)
+`type GridAction struct` · [Source](../../standalone.go#L99)
 
 GridAction navigates to Path unless Method names a write. The application authorizes each action again on receipt, including its row and Body. Writes expect a successful JSON response or 204/205, as in RenderForm.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Key`](../../standalone.go#L85) | `string` |
-| [`Label`](../../standalone.go#L86) | `string` |
-| [`Path`](../../standalone.go#L87) | `string` |
-| [`Icon`](../../standalone.go#L89) | `string` Icon is a panel icon name. Unrecognized custom actions keep their label in the row menu. |
-| [`Overflow`](../../standalone.go#L91) | `bool` Overflow moves an icon action into the row menu. It applies only to row actions. |
-| [`Method`](../../standalone.go#L92) | `string` |
-| [`Body`](../../standalone.go#L93) | `map[string]string` |
-| [`Confirm`](../../standalone.go#L94) | `string` |
-| [`Success`](../../standalone.go#L95) | `string` |
+| [`Key`](../../standalone.go#L100) | `string` |
+| [`Label`](../../standalone.go#L101) | `string` |
+| [`Path`](../../standalone.go#L102) | `string` |
+| [`Icon`](../../standalone.go#L104) | `string` Icon is a panel icon name. Unrecognized custom actions keep their label in the row menu. |
+| [`Overflow`](../../standalone.go#L106) | `bool` Overflow moves an icon action into the row menu. It applies only to row actions. |
+| [`Method`](../../standalone.go#L107) | `string` |
+| [`Body`](../../standalone.go#L108) | `map[string]string` |
+| [`Confirm`](../../standalone.go#L109) | `string` |
+| [`Success`](../../standalone.go#L110) | `string` |
 
 ### GridColumn
 
-`type GridColumn struct` · [Source](../../standalone.go#L69)
+`type GridColumn struct` · [Source](../../standalone.go#L80)
 
 GridColumn names a visible column in the projected rows.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Key`](../../standalone.go#L70) | `string` |
-| [`Label`](../../standalone.go#L71) | `string` |
+| [`Key`](../../standalone.go#L81) | `string` |
+| [`Label`](../../standalone.go#L82) | `string` |
+| [`Sortable`](../../standalone.go#L83) | `bool` |
+| [`Format`](../../standalone.go#L86) | `string` Format "datetime" localizes an RFC 3339 value in the reader's time zone. Use "timestamp" to include seconds, for example in an audit log. |
 
 ### GridRow
 
-`type GridRow struct` · [Source](../../standalone.go#L75)
+`type GridRow struct` · [Source](../../standalone.go#L90)
 
 GridRow contains only values and actions this reader may see.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`ID`](../../standalone.go#L76) | `string` |
-| [`Values`](../../standalone.go#L77) | `map[string]any` |
-| [`Actions`](../../standalone.go#L78) | `[]GridAction` |
+| [`ID`](../../standalone.go#L91) | `string` |
+| [`Values`](../../standalone.go#L92) | `map[string]any` |
+| [`Actions`](../../standalone.go#L93) | `[]GridAction` |
 
 ### Group
 
@@ -3473,13 +3485,13 @@ AuditView permits reading event headers within explicitly granted scopes.
 
 ### FormPage
 
-`const FormPage = "Flint/Form"` · [Source](../../standalone.go#L21)
+`const FormPage = "Flint/Form"` · [Source](../../standalone.go#L22)
 
 FormPage renders an application form without a resource registration.
 
 ### GridPage
 
-`const GridPage = "Flint/Grid"` · [Source](../../standalone.go#L23)
+`const GridPage = "Flint/Grid"` · [Source](../../standalone.go#L24)
 
 GridPage renders a host-projected DataGrid without a resource registration.
 

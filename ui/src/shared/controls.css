@@ -65,6 +65,8 @@
 .flint-choice-picker > input,
 .flint-list-search > input[type="search"],
 .flint-widget-row select,
+.flint-pagination select,
+.flint-list .datagrid-mode select,
 .flint-mode select {
   background: var(--flint-input-background);
   border: 1px solid var(--flint-input-border);

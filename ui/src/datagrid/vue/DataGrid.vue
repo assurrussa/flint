@@ -135,7 +135,7 @@ function resize(key: string) {
     </table>
     <p v-else class="datagrid-empty" role="status">{{ emptyLabel }}</p>
   </div>
-  <Pager v-if="pager" :pager="pager" :page-size="pagination?.pageSize ?? 0" :busy="busy"
+  <Pager v-if="pager" :pager="pager" :page-size="pager.pageSize ?? pagination?.pageSize ?? 0" :busy="busy"
     :label="paginationLabel" :previous-label="previousLabel" :next-label="nextLabel" :size-label="sizeLabel"
     :restart-label="restartLabel" :on-navigate="onNavigate" />
   <nav v-else-if="pagination && onPage" class="datagrid-pagination" :aria-label="paginationLabel ?? 'Pagination'">
