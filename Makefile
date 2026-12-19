@@ -54,7 +54,7 @@ help:
 	  'Local gate: check (Go, formatting, lint, UI, browser modes, notifications and clean consumer)' \
 	  'Root package coverage: coverage-root (SQLite), coverage-all (all modules, SQL fixtures and Redis)' \
 	  'Session renewal: test-sso (local TLS issuer, React and Vue)' \
-	  'First login in the official Laravel Go template: test-first-login' \
+	  'First login in the official Laravel Go template: test-first-login, docs-test-install' \
 	  'Generated page and widget policies in React and Vue: test-generated-components' \
 	  'Compare public Go and SDK contracts: FLINT_API_BASE=<commit> check-api (test-api-consumers for browsers)' \
 	  'Client compatibility: test-client-compatibility (React/Vue, previous/current dist, read-only/editable sellers)' \
@@ -294,7 +294,10 @@ release-check:
 test-sso:
 	sh examples/starter/web/test-sso.sh
 
-.PHONY: test-first-login test-generated-components
+.PHONY: test-first-login test-generated-components docs-test-install
+docs-test-install:
+	GO="$(GO)" NPM="$(NPM)" python3 -B scripts/test-first-login.py --docs
+
 test-first-login:
 	GO="$(GO)" NPM="$(NPM)" python3 -B scripts/test-first-login.py
 

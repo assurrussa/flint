@@ -1,51 +1,97 @@
 # Flint documentation
 
-Flint adds an admin panel to an existing Laravel Go application. Your app
-keeps its own models, authentication, and policies. Start with the embedded
-client, then install only the panel features you need.
+Flint adds an admin panel to a Laravel Go application. Mount it under
+`/admin` or your own prefix. Keep your login, models and request handlers.
+The embedded React and Vue clients can render the same pages from Go.
+
+| What are you building? | Start here |
+| --- | --- |
+| A back office for an existing site | [Mount a panel with your staff policy](host-application.md) |
+| A new app without a login form | [Create the first administrator](installation.md#new-project-without-a-site-login) |
+| A screen backed by your own commands | [List, edit, trash and restore posts](standalone-forms.md) |
+| A standard editor for a Laravel Go model | [Declare a product resource](installation.md#add-products-to-the-same-panel) |
+| A custom layout or interactive page | [Extend the React or Vue client](custom-pages.md) |
 
 ## Getting started
 
-- [Add Flint to an existing application](host-application.md) starts with host login and one protected page, then adds a dashboard shortcut and application endpoints.
-- [Adopt the compact panel](ux-upgrade.md) covers summary fields, personal preferences, SDK components and the migration checklist.
-- [Interface checks](ux-review.md) explains the layout fixtures and browser scenarios.
-- [Upgrade a host from #177](upgrade-from-177.md) lists framework renames, behavior changes and SDK rebuild steps.
-- [Build and verify a panel extension](extensions.md) covers a generated field, a work page and an optional review module.
-- [Share a Catalog package between applications](catalog-package.md) shows existing models, host policies, two clients and independent section forms.
-- [Laravel Go 0.4 services](laravel-services.md) explains invitation locks and the host lifecycle.
+- [Installation](installation.md)
+- [Existing Laravel application](host-application.md)
+- [Minimal runnable panel](../examples/minimal/README.md)
+- [Full starter](../examples/starter/README.md)
 
-- [Installation](installation.md): try Flint locally or add it to a Laravel Go application.
-- [My posts](standalone-forms.md) connects a standalone grid and forms to ordinary Laravel handlers in both embedded clients.
-- [Custom pages](custom-pages.md) shows how to build your own React or Vue screens with initial data, protected API calls and shared navigation.
-- [Notification center](notification-center.md) covers the header bell, personal history and delivery from Go.
-- [Modules](modules.md): learn how routes, menu items, permissions, and optional services fit together.
-- [Admin migration roadmap](admin-roadmap.md) maps existing back-office tasks to Flint features and acceptance checks.
-- [A Laravel cache driver](../examples/laravel-driver) shows how to switch a named store independently of a panel page.
+## Fundamentals
 
-## Resources and forms
+- [Architecture](architecture.md)
+- [Modules](modules.md)
+- [Laravel services](laravel-services.md)
+- [Roles and permissions](access.md)
 
-- [Live validation](precognition.md) shares Laravel rules between text inputs and model writes.
+## Interface
 
-- [DataGrid and Resources](datagrid.md): display records, filter and sort them, and build forms.
-- [Personal workspace](workspace.md) covers saved views, display preferences and project appearance.
-- [Local MCP](mcp.md) covers personal keys, selected model fields and reviewed proposals over stdio.
-- [Remote MCP](remote-mcp.md) explains how to grant an OAuth client read access and review its proposed changes in Flint.
-- [Related records](relation-forms.md) covers many-to-many selectors, snapshots and the React and Vue picker.
-- [Resource forms](resource-forms.md) describes layouts, conditional controls and inline editing.
-- [Record actions](resource-actions.md) shows how to add a command, ask for input and update a selection atomically.
-- [Record history and audit log](resource-history.md) covers external writes, permissions, comparison and restoration.
-- [Record navigation and dashboard](navigation-dashboard.md) covers shortcuts, live badges and widgets.
-- [Resource examples](datagrid-resource-map.md): map common tasks to runnable examples and checked behavior.
-- [File uploads](../integrations/gouploads/README.md): use Laravel disks for final files and add resumable uploads when needed.
+- [Posts with your own handlers](standalone-forms.md)
+- [DataGrid](datagrid.md)
+- [Navigation and dashboards](navigation-dashboard.md)
+- [Header shortcuts](header-links.md)
+- [Personal workspace](workspace.md)
+- [Notification center](notification-center.md)
+- [Notification preferences](notification-preferences.md)
+- [Custom React and Vue pages](custom-pages.md)
 
-## Access and authentication
+## Resources
 
-- [Roles and permissions](access.md): grant access and scope actions in the panel.
-- [Administrator authentication](admin-auth.md): choose host login or separate Flint accounts, and configure MFA or SSO.
-- [Administrator invitations](admin-invitations.md) and [one-time codes](otp.md).
+- [Model-backed catalog](../examples/laravel-resource/README.md)
+- [Resource feature map](datagrid-resource-map.md)
+- [Model scopes as filters](native-scopes.md)
+- [Filtered links](resource-links.md)
+- [Form layouts and sections](resource-forms.md)
+- [Live validation](precognition.md)
+- [Reactive forms](reactive-forms.md)
+- [Relationships](relation-forms.md)
+- [Relation managers](relation-manager.md)
+- [Tree picker](tree-picker.md)
+- [Media gallery](gallery.md)
+- [Record and bulk actions](resource-actions.md)
+- [Command editor](command-editor.md)
+- [Batch editing](batch-edit.md)
+- [History and audit log](resource-history.md)
+- [Import CSV and XLSX](resource-import.md)
+- [Export CSV and XLSX](resource-export.md)
+- [Background operations](background-operations.md)
+- [Versioned resources](resource-modules.md)
 
-## Operations
+## Authentication and security
 
-- [Queue monitor](queue-monitor.md) and [workflow monitor](workflow-monitor.md).
-- [Notification preferences](notification-preferences.md): control which Laravel notifications reach an administrator.
-- [Architecture](architecture.md): see what the host owns and what Flint adds.
+- [Independent login, MFA and SSO](admin-auth.md)
+- [Administrator invitations](admin-invitations.md)
+- [Delegated staff profiles](staff-profiles.md)
+- [One-time codes](otp.md)
+
+## Integrations
+
+- [File uploads](../integrations/gouploads/README.md)
+- [Photo and video in the starter](../examples/starter/VIDEO.md)
+- [Media Resizer](../integrations/mediaresizer/README.md)
+- [Notification delivery](../notifyhub/README.md)
+- [Realtime updates](../realtime/README.md)
+- [Queue monitor](queue-monitor.md)
+- [Workflow monitor](workflow-monitor.md)
+- [Developer MCP](developer-mcp.md)
+- [Local record tools](mcp.md)
+- [Remote MCP](remote-mcp.md)
+- [MCP transport](../integrations/mcp/README.md)
+
+## Recipes
+
+- [A grid outside the panel](../examples/datagrid-crud/README.md)
+- [A Laravel cache driver](../examples/laravel-driver/README.md)
+- [Build an extension](extensions.md)
+- [Share a catalog](catalog-package.md)
+- [Share an entire panel](backoffice.md)
+
+## Upgrading
+
+- [Compact panel migration](ux-upgrade.md)
+- [Upgrade from an older host](upgrade-from-177.md)
+
+Contributors can find the release procedure, historical notes and test
+plans in the [contributor guide](../CONTRIBUTING.md#maintainer-notes).

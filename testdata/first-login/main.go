@@ -14,7 +14,7 @@ func main() {
 	panel := flint.New(flint.Config{
 		Client:   flint.Client(os.Getenv("FLINT_CLIENT")),
 		BasePath: os.Getenv("FLINT_BASE_PATH"),
-	}, flint.IndependentAuth(flint.IndependentAuthConfig{}), flint.Dashboard())
+	}, flint.IndependentAuth(), flint.Dashboard())
 	if err := panel.Run(bootstrap.Options()); err != nil {
 		log.Fatal(err)
 	}

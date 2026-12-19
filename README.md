@@ -556,7 +556,8 @@ repeats both checks. The [client recovery guide](docs/installation.md#match-a-cu
 explains which apps require a rebuild.
 
 For [first login](docs/installation.md#reproduce-the-first-login), run
-`make test-first-login` with Docker and the official Laravel Go template.
+`make docs-test-install` for the public installation guide or
+`make test-first-login` for the checked-out commit. Both use Docker and the official Laravel Go template.
 Use `make test-generated-components` to exercise the [new CLI policies](CHANGELOG.md)
 in built React and Vue applications. Run `make test-sso` to check
 [AuthHub rotation and sign-in recovery](docs/admin-auth.md#recover-from-an-unavailable-sso-session)
