@@ -66,10 +66,10 @@ export function catalog(index = read(contents)) {
   for (const line of index.split('\n')) {
     if (line.startsWith('## ')) groups.push({ title: line.slice(3), items: [] })
     if (!line.startsWith('- ')) continue
-    const match = /^- \[([^\]]+)\]\(([^)]+)\)$/.exec(line)
+    const match = /^- \[([^\]]+)\]\(([^)]+)\)(?: — (.+))?$/.exec(line)
     if (!match || !groups.length) throw new Error('Invalid navigation entry: ' + line)
     const file = add(target(contents, match[2]))
-    groups.at(-1).items.push({ title: match[1], file })
+    groups.at(-1).items.push({ title: match[1], summary: match[3] || '', file })
   }
   if (!pages.has(packages) || groups.some(group => !group.items.length)) throw new Error('Incomplete navigation')
   const go = markdown(read(packages)).links.filter(link => link.href.startsWith('go/'))

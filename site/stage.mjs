@@ -79,11 +79,15 @@ const intro = 'Flint adds an Inertia admin panel to Laravel Go. Use existing req
 const index = ['# Flint for Laravel Go', '', '> ' + intro, '',
   'This edition covers `github.com/assurrussa/flint@' + installation + '`. Start with installation and choose the sign-in flow for the host.']
 const full = ['# Flint for Laravel Go', '', '> ' + intro, '', 'Installation revision `' + installation + '`.']
+const chapters = new Map()
 const rawLink = file => here + 'markdown/' + file
 for (const group of [{ title: 'Overview', items: [{ title: 'Documentation', file: contents }] }, ...groups,
   { title: 'Go package reference', items: go }]) {
   index.push('', '## ' + group.title, '')
-  for (const item of group.items) index.push('- [' + item.title + '](' + rawLink(item.file) + ')')
+  for (const { title, file, summary } of group.items) {
+    chapters.set(file, { title, summary })
+    index.push('- [' + title + '](' + rawLink(file) + ')' + (summary ? ': ' + summary : ''))
+  }
 }
 index.push('', '## Optional', '', '- [Complete Markdown manual](' + here + 'llms-full.txt)', '- [Repository](' + repository + ')')
 
@@ -94,10 +98,11 @@ for (const file of pages) {
   const doc = markdown(text)
   const raw = transform(file, text, doc, true)
   const url = route(file)
-  search.push(...sections(url, text, doc.headings))
+  const chapter = chapters.get(file)
+  search.push(...sections(url, text, doc.headings, chapter))
   const front = {
     source: sourceURL(file), raw: '/markdown/' + file,
-    description: doc.headings[0].text + ' · Flint for Laravel Go. ' + intro,
+    description: chapter?.summary || doc.headings[0].text + ' · Flint for Laravel Go. ' + intro,
     outline: file.startsWith('reference/') ? 2 : [2, 3],
     editLink: false,
   }

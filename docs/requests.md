@@ -113,13 +113,13 @@ func (h Handlers) Update(r *web.Request) *web.Response {
 }
 ```
 
-Read `Target` as the complete input to a change in record state. Delete
-and restore need only this target. Update also needs `Content`. The
+The host combines the trusted author, route ID and revision in a `Target`.
+Only an update needs the new `Content`. The
 [application transaction](../examples/starter/posts/usecases.go) locks
 the author's row, checks the expected revision and trash state, applies the
 specific change and advances the revision.
 
-<!-- source: examples/starter/posts/usecases.go | type Target | func Update | func Delete | func Restore -->
+<!-- source: examples/starter/posts/usecases.go | type Target | func Update -->
 ```go
 type Target struct {
     Author   string
@@ -130,7 +130,53 @@ type Target struct {
 func Update(ctx context.Context, target Target, text Content) error {
     return change(ctx, target, false, db.Values{"title": text.Title, "body": text.Body})
 }
+```
 
+## Delete or restore a post
+
+To restore a deleted post, open **My posts → Trash** and choose **Restore**.
+The [row action](grids.md#offer-row-actions) sends the revision shown in
+the trash to `POST /posts/{id}/restore` under the panel prefix. The
+[route](standalone-forms.md#mount-a-module) requires `posts.restore`.
+Moving a post to the trash uses `DELETE /posts/{id}` and `posts.delete`.
+
+The handlers share a Laravel request for the revision. Neither operation
+accepts a replacement title, body or author.
+
+<!-- source: examples/starter/posts/handlers.go | func (h Handlers) Delete | func (h Handlers) Restore | func (h Handlers) target -->
+```go
+func (h Handlers) Delete(r *web.Request) *web.Response {
+    target, err := h.target(r)
+    if err != nil {
+        return web.Fail(err)
+    }
+    return respond(Delete(r.Context(), target))
+}
+
+func (h Handlers) Restore(r *web.Request) *web.Response {
+    target, err := h.target(r)
+    if err != nil {
+        return web.Fail(err)
+    }
+    return respond(Restore(r.Context(), target))
+}
+
+func (h Handlers) target(r *web.Request) (Target, error) {
+    input, err := r.Validate[RevisionRequest]()
+    if err != nil {
+        return Target{}, err
+    }
+    id, err := r.PathInt("id")
+    return Target{Author: h.author(r), ID: id, Revision: input.Revision}, err
+}
+```
+
+The application has two use cases. A soft delete sets `deleted_at` on an
+active record. Restore clears it only for a record in the trash. If another
+tab has already restored the post, the old revision fails with HTTP 409.
+
+<!-- source: examples/starter/posts/usecases.go | func Delete | func Restore -->
+```go
 func Delete(ctx context.Context, target Target) error {
     return change(ctx, target, false, db.Values{"deleted_at": date.Now(ctx).UTC()})
 }
