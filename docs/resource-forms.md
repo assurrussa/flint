@@ -3,7 +3,7 @@
 Use `resource.Presentation` to choose the container, tabs, field groups and
 sizes independently for each action. The [starter products](../examples/starter/bootstrap/catalog.go)
 show a record in a drawer, create it in a large dialog, and group media
-in a collapsible section on the edit page. See [resource presentation](datagrid.md#resource-presentation)
+in a collapsible section on the edit page. See [resource presentation](resource-fields.md#resource-presentation)
 for direct links and return navigation.
 
 ## Stable URL segments

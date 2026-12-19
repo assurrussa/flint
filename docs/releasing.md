@@ -84,7 +84,7 @@ verification, DataGrid, browser matrix and clean consumers share one result.
 The two coverage profiles and the other Go-only checks can run concurrently
 with this suite. Browser suites run in sequence. To investigate a failed
 command, repeat the entry from the report with the same revision, using
-[dedicated fixtures](../README.md#build-and-check-flint) for SQL checks.
+[dedicated fixtures](../CONTRIBUTING.md#build-and-check-flint) for SQL checks.
 
 - [Public contracts](api-compatibility.md) and previous consumers use the
   preceding reachable v1 tag. Until the first tag the fixed comparison is

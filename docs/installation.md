@@ -65,10 +65,10 @@ go run . key:generate
 Run this command in your Laravel application, beside `go.mod`.
 
 ```sh
-go get github.com/assurrussa/flint@v0.0.0-20261219125403-59905a4f0bf9
+go get github.com/assurrussa/flint@v0.0.0-20261219180224-a28165443d50
 ```
 
-Use this [tested pre-release revision](https://github.com/assurrussa/flint/commit/59905a4f0bf994ed96a9304b487804597deeb5a3)
+Use this [tested pre-release revision](https://github.com/assurrussa/flint/commit/a28165443d50720da53781ebbb2a6156b26a331c)
 for the examples in this guide. It includes `flint.Shell`, `flint.Get`,
 `flint.Prefix`, `flint.RenderGrid` and `flint.RenderForm`.
 Keep the resulting `go.mod` and `go.sum`. The template
@@ -187,7 +187,7 @@ management](access.md#move-an-existing-site-to-access).
 
 ### Reproduce the first login
 
-From a Flint checkout, install the [Starter's browser tools](../README.md#build-and-check-flint)
+From a Flint checkout, install the [Starter's browser tools](../CONTRIBUTING.md#build-and-check-flint)
 and pull `postgres:17-alpine` with Docker. Run `make docs-test-install` to
 execute this guide's `go get` in the official template with an empty Go
 module cache. It uses the public Go proxy, verifies the module checksums
@@ -400,4 +400,4 @@ Only inactive products can move to the trash.
    without registrations in the panel. `StandardModules()` already includes it.
 
 For a custom React or Vue component, see [Add an admin page](custom-pages.md).
-For a read-only product preview from Go, see [Read a registered resource](../README.md#read-a-registered-resource).
+For a read-only product preview from Go, see [Read a registered resource](go-api.md#read-a-registered-resource).

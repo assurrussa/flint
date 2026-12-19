@@ -3,7 +3,7 @@
 ## Upgrade the Go module and SDK on existing data
 
 Run the following from the repository root with Go, Python 3, Node, npm
-and the Starter's [Chromium installation](../README.md#build-and-check-flint).
+and the Starter's [Chromium installation](../CONTRIBUTING.md#build-and-check-flint).
 Choose **trusted local commits**. The test builds and runs their code.
 
 ```sh
@@ -250,7 +250,7 @@ check your own host's policies, custom fields and persistent data separately.
 
 The [mobile test](../examples/starter/web/tests/mobile-edit.spec.js) runs on
 both clients in the standard Chromium suite. From the repository root, after
-[setting up the Starter](../README.md#build-and-check-flint), run it separately
+[setting up the Starter](../CONTRIBUTING.md#build-and-check-flint), run it separately
 with WebKit as follows.
 
 ```sh

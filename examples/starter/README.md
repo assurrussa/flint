@@ -403,7 +403,7 @@ Choose the extension surface based on what you need:
   `inertia.Render(page, props)`. Use a server policy on each read and write
   route and, if you add a sidebar item, use the same read policy on its
   `flint.Navigation` entry. Register its client component under that ID in
-  the [custom client build](../../README.md#build-a-panel-with-custom-components).
+  the [custom client build](../../docs/sdk.md#prepare-and-build).
   Keep the page in Flint's existing Inertia shell.
 
 ## Deploy the starter on Dokploy
@@ -533,7 +533,7 @@ disk. Use **Insert image** to place both samples in the body, use the arrows
 to move an image, then save and reopen the same record. **Remove image from text**
 removes the placement without deleting the disk object. Running the seeder again
 leaves edits and existing files intact. Nothing is sent.
-See [Formatted text](../../docs/datagrid.md#formatted-text).
+See [Formatted text](../../docs/rich-text.md#formatted-text).
 
 On the Dokploy starter, leave `FLINT_DEMO_MESSAGES` enabled and let the normal
 migration step run. In the **admin** container console run

@@ -122,6 +122,14 @@ after #177 and cover only their own host configurations.
 
 ### Added
 
+- [Generate a first resource](docs/resource-modules.md#choose-fields-from-a-model) from an existing Go
+  model with `flint:make:resource`. Preview read-only fields with `--suggest`,
+  choose them with `--fields` and add the host's scope, permissions and write rules.
+- Try the [component gallery](docs/component-gallery.md) on React or Vue.
+  The [standalone entry points](docs/components.md) also ship as separate,
+  optional packages for hosts that only need the table, form or grid layout
+  editor.
+
 - [Standalone grids](docs/grids.md#search-filter-and-sort-rows) can share
   the resource toolbar, filters, sort order, page sizes and time display.
   `Grid.ReadQuery` is optional. The application still scopes the query
@@ -160,6 +168,14 @@ after #177 and cover only their own host configurations.
 
 ### Changed
 
+- Both [administrator mail](docs/admin-auth.md#configure-mail-and-authhub)
+  and [host OTP](docs/otp.md#choose-a-sender) prepare the built-in Laravel
+  transport when a worker starts. An invalid sender address or missing
+  Resend key stops startup before the first claim. Reload workers with
+  fresh configuration after rotating provider settings.
+- [Keyboard navigation](docs/accessibility.md) follows the visible controls.
+  Active filters take less vertical space on narrow lists.
+
 - React and Vue share a refreshed shell, navigation, forms, grids and
   notification inbox. The default Flint palette uses muted red for primary
   actions, blue-gray for the current menu item and keyboard focus, and warm
@@ -179,6 +195,10 @@ after #177 and cover only their own host configurations.
   No client rebuild or data migration is needed for this refactor.
 
 ### Fixed
+
+- In both clients `usePanelRequest` clears its loading flag when the
+  caller aborts. A late response cannot replace a newer request’s result
+  or clear its loading indicator.
 
 - A cancelled or failed return visit now leaves a confirmed save visible.
   Standalone forms, row actions and inline editors offer a read without
