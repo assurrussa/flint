@@ -246,10 +246,11 @@ def validate(name, log, work, report):
                 'go.laravel.com v0.4.0' in log and 'all modules verified' in log, 'Unverified installation')
         require(report['mode'] == 'local' or version[1] == report['tag'], 'Wrong published version')
         for client in CLIENTS:
-            for path in ('independent /admin', 'independent /office', 'host /admin', 'access /admin', 'access /office'):
+            for path in ('independent /admin', 'independent /office', 'posts /office',
+                         'host /admin', 'access /admin', 'access /office'):
                 require(f'PASS {path} {client}' in log, 'Missing first-login case')
-        require(log.count('PASS ') >= 12, 'Missing bootstrap cases')
-        return dict(version=version[1], emptyCache=True, clients=CLIENTS)
+        require(log.count('PASS ') >= 14, 'Missing bootstrap cases')
+        return dict(version=version[1], emptyCache=True, clients=CLIENTS, posts=True)
     if name == 'test-sso':
         require(log.count('--- PASS: TestAuthHubBrowser (') == 2 and all(
             len(re.findall(r'✓\s+\d+ \[' + client + r'\] › sso\.spec\.js:', log)) >= 3 for client in CLIENTS),

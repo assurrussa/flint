@@ -33,7 +33,10 @@ def output(*args, **kwargs):
 
 def walkthrough():
     guide = (root / 'docs/installation.md').read_text()
-    version, = re.findall(r'^go get ' + re.escape(module) + r'@(v[\d.a-zA-Z-]+)$', guide, re.M)
+    install = r'^go get ' + re.escape(module) + r'@(v[\d.a-zA-Z-]+)$'
+    version, = re.findall(install, guide, re.M)
+    if re.findall(install, (root / 'docs/posts-tutorial.md').read_text(), re.M) != [version]:
+        raise SystemExit('The posts tutorial must install the documented Flint revision')
     entry, = re.findall(r'```go\n(package main\n.*?)\n```', guide, re.S)
     fixture = (fixtures / 'main.go').read_text().split('package main\n', 1)[1]
     if entry != 'package main\n' + fixture.expandtabs(4).rstrip():
@@ -272,13 +275,13 @@ def test(work, docs):
                    APP_KEY='base64:' + base64.b64encode(secrets.token_bytes(32)).decode(),
                    SESSION_DRIVER='database', DATABASE_URL=url + 'independent')
 
-        def command(*args, **kwargs):
-            return subprocess.run([work / 'site', *args], env=env, cwd=app, text=True,
+        def command(*args, project=app, **kwargs):
+            return subprocess.run([work / 'site', *args], env=env, cwd=project, text=True,
                                   timeout=60, capture_output=True, **kwargs)
 
-        def migrate():
-            subprocess.run([go, 'build', '-o', work / 'site', '.'], cwd=app, env=env, check=True)
-            result = command('migrate')
+        def migrate(project=app):
+            subprocess.run([go, 'build', '-o', work / 'site', '.'], cwd=project, env=env, check=True)
+            result = command('migrate', project=project)
             if result.returncode:
                 raise SystemExit(result.stderr + result.stdout)
 
@@ -293,6 +296,25 @@ def test(work, docs):
         print('PASS two interactive account creations, one initial owner')
         for base in ('/admin', '/office'):
             check_browser(work, app, env, 'independent', base, directory, password)
+
+        # Keep the tutorial's generated migration out of the host-login scenario.
+        newsroom = shutil.copytree(app, work / 'newsroom')
+        tutorial = fixtures / 'tutorial'
+        command('make:migration', 'create_posts_table', project=newsroom, check=True)
+        migration, = (newsroom / 'database/migrations').glob('*_create_posts_table.go')
+        shutil.copyfile(tutorial / 'database/migrations/create_posts_table.go', migration)
+        shutil.copyfile(tutorial / 'models/post.go', newsroom / 'models/post.go')
+        shutil.copyfile(tutorial / 'posts.go', newsroom / 'posts.go')
+        main = newsroom / 'main.go'
+        main.write_text(main.read_text().replace('flint.Dashboard()', 'flint.Dashboard(), flint.Sidebar(), '
+                                                 'flint.CRUD(posts())'))
+        migrate(newsroom)
+        shutil.copyfile(tutorial / 'publish.go', newsroom / 'publish.go')
+        main.write_text(main.read_text().replace('flint.CRUD(posts())', 'flint.CRUD(posts(publishPost()))'))
+        migrate(newsroom)
+        check_browser(work, newsroom, env, 'posts', '/office', directory, password)
+        if output(*psql, 'independent', input='SELECT count(*) FROM posts WHERE published AND deleted_at IS NULL;') != '2':
+            raise SystemExit('The two tutorial posts did not survive publication')
 
         # Build the stock Inertia homepage only after verifying the embedded panel.
         subprocess.run([npm, 'ci', '--no-audit', '--no-fund'], cwd=app, env=fixture_environment(), check=True)

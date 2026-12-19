@@ -9,6 +9,15 @@ The starter connects a list and two forms to four Laravel Go handlers.
 Both embedded clients include these screens. You can use them without a
 Resource, a CRUD module or a frontend build.
 
+<details lang="ru">
+<summary>Мои посты с обработчиками Laravel</summary>
+
+В русской версии примера откройте «Мои публикации». Автор видит только свои записи.
+Валидация и сохранение остаются в приложении. Метод `.Can(...)` задаёт разрешение
+для каждого маршрута, а приложение проверяет владельца записи перед изменением.
+
+</details>
+
 Start with [the routes and screens](../examples/starter/bootstrap/posts.go).
 The [posts package](../examples/starter/posts) owns the model, migration,
 requests, handlers and use cases. Its [HTTP tests](../examples/starter/posts/handlers_test.go)
