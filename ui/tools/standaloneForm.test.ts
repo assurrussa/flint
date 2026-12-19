@@ -205,13 +205,13 @@ test('a failed return after saving only retries a read of the authorized parent'
 test('native inputs preserve local strings and connect both hints and errors', () => {
   const fields = formControls({
     fields: [
-      { key: 'raw', label: 'Amount', kind: 'number', hint: 'Before tax' },
-      { key: 'day', label: 'Day', kind: 'date' },
-      { key: 'starts', label: 'Time', kind: 'time' },
-      { key: 'contact', label: 'Contact', kind: 'email', readOnly: true },
+      { key: 'raw', label: 'Amount', kind: 'text', inputType: 'number', hint: 'Before tax' },
+      { key: 'day', label: 'Day', kind: 'text', inputType: 'date' },
+      { key: 'starts', label: 'Time', kind: 'text', inputType: 'time' },
+      { key: 'contact', label: 'Contact', kind: 'text', inputType: 'email', readOnly: true },
       { key: 'status', label: 'Status', kind: 'select', readOnly: true },
       { key: 'private', label: 'Private', kind: 'checkbox', readOnly: true },
-      { key: 'bad', label: 'Bad', kind: 'file' as 'text' },
+      { key: 'bad', label: 'Bad', kind: 'text', inputType: 'file' as 'email' },
     ],
     values: { raw: '12.50', day: '2026-11-30', starts: '08:03:59', private: true },
     errors: { raw: 'Too much.' },

@@ -852,19 +852,19 @@ Default exports addressed by package specifiers or absolute paths. Extension pag
 
 ### form.FormField
 
-`interface FormField { key: string; label: string; kind: 'text' | 'textarea' | 'select' | 'checkbox' | 'email' | 'number' | 'date' | 'time'; hint?: string; readOnly?: boolean; choices?: readonly { value: string; label: string; }[]; }` · [type source](../../ui/src/form/contract.ts#L2)
+`interface FormField { key: string; label: string; kind: 'text' | 'textarea' | 'select' | 'checkbox'; inputType?: 'email' | 'number' | 'date' | 'time'; hint?: string; readOnly?: boolean; choices?: readonly { value: string; label: string; }[]; }` · [type source](../../ui/src/form/contract.ts#L2)
 
 ### form.FormProps
 
-`interface FormProps { fields: readonly FormField[]; values: Readonly<FormValues>; errors?: Readonly<Record<string, string>>; disabled?: boolean; }` · [type source](../../ui/src/form/contract.ts#L14)
+`interface FormProps { fields: readonly FormField[]; values: Readonly<FormValues>; errors?: Readonly<Record<string, string>>; disabled?: boolean; }` · [type source](../../ui/src/form/contract.ts#L15)
 
 ### form.FormValue
 
-`type FormValue = string | boolean;` · [type source](../../ui/src/form/contract.ts#L11)
+`type FormValue = string | boolean;` · [type source](../../ui/src/form/contract.ts#L12)
 
 ### form.FormValues
 
-`type FormValues = Record<string, FormValue>;` · [type source](../../ui/src/form/contract.ts#L12)
+`type FormValues = Record<string, FormValue>;` · [type source](../../ui/src/form/contract.ts#L13)
 
 ## Pages
 
