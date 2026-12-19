@@ -34,7 +34,7 @@ test('named grid views survive reload, honor explicit filters and reset cleanly'
   await button('Customize view').click();
   await expect(density).toHaveValue(snapshot.value.views[0].layout.density ?? '');
   await button('Done').click();
-  await button('Remove filter Name').press('Enter');
+  await button('Remove filter Name · Office').press('Enter');
   await expect(page).toHaveURL(url => url.searchParams.get('view') === '~' && !url.searchParams.has('filter.name'));
   await page.reload();
   await expect(page.getByRole('row').filter({ hasText: 'Restricted' })).toBeVisible();

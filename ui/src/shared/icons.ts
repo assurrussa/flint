@@ -44,5 +44,8 @@ export function iconName(name?: string): IconName | undefined {
   return name && Object.hasOwn(icons, name) ? name as IconName : undefined
 }
 
+// This glyph belongs to the filter toolbar. Host icon names form a closed SDK type.
+export const clearFiltersPath = 'M3 4h18l-8 9v6l-3 1v-7L3 4Zm13 11 5 5m0-5-5 5'
+
 export const modeIcons = { system: 'monitor', light: 'sun', dark: 'moon' } as const
 export const rowActionIcons = { view: 'eye', edit: 'pencil', restore: 'refresh', delete: 'trash' } as const

@@ -1,4 +1,5 @@
 import type { SectionComparison } from '../shared/sectionFields.ts'
+import { TableScroll } from './TableScroll.tsx'
 import { useLocale } from './locale.ts'
 
 export function SectionConflict({ rows, busy, useCurrentLabel, keepDraftLabel, onResolve }: {
@@ -11,7 +12,7 @@ export function SectionConflict({ rows, busy, useCurrentLabel, keepDraftLabel, o
   const { t } = useLocale()
   return <section role="alert" className="flint-conflict">
     <h2>{t('Section changed')}</h2>
-    {rows.length > 0 && <div className="flint-table-wrap">
+    {rows.length > 0 && <TableScroll>
       <table className="flint-table">
         <thead><tr>
           <th scope="col">{t('Field')}</th><th scope="col">{t('Current value')}</th><th scope="col">{t('Your change')}</th>
@@ -20,7 +21,7 @@ export function SectionConflict({ rows, busy, useCurrentLabel, keepDraftLabel, o
           <th scope="row">{row.label}</th><td>{row.current}</td><td>{row.mine}</td>
         </tr>)}</tbody>
       </table>
-    </div>}
+    </TableScroll>}
     <div className="flint-actions">
       <button type="button" className="flint-button flint-button-secondary" disabled={busy}
         onClick={() => onResolve(false)}>{useCurrentLabel ?? t('Use current values')}</button>

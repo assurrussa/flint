@@ -1,4 +1,5 @@
 import slots from 'virtual:flint-slots'
+import { TableScroll } from './TableScroll.tsx'
 import { InfiniteScroll, router } from '@inertiajs/react'
 import { Fragment, type ComponentType, type FormEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 
@@ -395,7 +396,7 @@ export function IndexPage(props: ListProps) {
         {conflict && changes.length > 0 && (
           <section className="flint-conflict flint-list-conflict" aria-labelledby="flint-list-conflict-title">
             <h2 id="flint-list-conflict-title">{t('Record changed')}</h2>
-            <div className="flint-table-wrap">
+            <TableScroll>
               <table className="flint-table">
                 <thead>
                   <tr>
@@ -414,7 +415,7 @@ export function IndexPage(props: ListProps) {
                   ))}
                 </tbody>
               </table>
-            </div>
+            </TableScroll>
           </section>
         )}
         {batchSelection ? (

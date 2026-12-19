@@ -2,10 +2,61 @@
 import fs from 'node:fs'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
-const { chromium } = createRequire(new URL('../../examples/starter/web/package.json', import.meta.url))(
-  'playwright',
-)
+const require = createRequire(new URL('../../examples/starter/web/package.json', import.meta.url))
+const { chromium } = require('playwright')
 const failures = []
+const audit = process.env.FLINT_UX_ACCESSIBILITY === '1'
+const auditResults = []
+const axePath = audit && require.resolve('axe-core/axe.min.js')
+
+async function checkAccessibility(page, name) {
+  await page.addScriptTag({ path: axePath })
+  const result = await page.evaluate(async () => {
+    const summarize = rule => ({
+      id: rule.id, impact: rule.impact, help: rule.helpUrl,
+      nodes: rule.nodes.map(node => ({ target: node.target, reason: node.failureSummary })),
+    })
+    const { testEngine, violations, passes, incomplete } = await window.axe.run(document, {
+      runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'] },
+    })
+    return {
+      version: testEngine.version, passed: passes.length,
+      review: incomplete.map(summarize),
+      violations: violations.map(summarize),
+    }
+  })
+  auditResults.push({ name, ...result })
+  for (const violation of result.violations) failures.push([name, violation])
+
+  // An overflow hint must also lead to a usable keyboard stop. A fitting
+  // table should be skipped. Check after the parity snapshot to avoid scrolling it.
+  const areas = page.locator('.datagrid-scroll:visible, .flint-table-wrap:visible')
+  for (const area of await areas.all()) {
+    const { horizontal, vertical, tabIndex } = await area.evaluate(el => ({
+      horizontal: el.scrollWidth > el.clientWidth,
+      vertical: el.scrollHeight > el.clientHeight,
+      tabIndex: el.getAttribute('tabindex'),
+    }))
+    if (horizontal || vertical) {
+      if (tabIndex !== '0') throw Error(name + ': overflow cannot be reached by keyboard')
+    } else if (tabIndex !== null) throw Error(name + ': fitting table adds an unnecessary tab stop')
+    if (horizontal) {
+      await area.press('ArrowRight')
+      await page.waitForFunction(el => el.scrollLeft > 0, await area.elementHandle(), { timeout: 3000 })
+    }
+  }
+}
+
+function reportAccessibility() {
+  const manual = new Set(auditResults.flatMap(result => result.review.map(rule => rule.id)))
+  console.log('axe-core', auditResults[0]?.version, 'checked', auditResults.length, 'screens. Review:', [...manual].sort().join(', '))
+  if (process.env.FLINT_REPORT_DIR) {
+    const dir = join(process.env.FLINT_REPORT_DIR, 'accessibility')
+    fs.mkdirSync(dir, { recursive: true })
+    const file = locale + (process.env.FLINT_UX_STATES === '1' ? '-states' : '-pages') + '.json'
+    fs.writeFileSync(join(dir, file), JSON.stringify(auditResults.sort((a, b) => a.name.localeCompare(b.name)), null, 2) + '\n')
+  }
+}
 const dist = process.env.FLINT_UX_DIST || 'ui/dist'
 const captureOnly = process.env.FLINT_UX_CAPTURE_ONLY === '1'
 const parity = process.env.FLINT_UX_PARITY === '1'
@@ -134,7 +185,7 @@ async function spot(
   const html =
     '<!doctype html><html lang="' + locale + '" data-palette="flint" data-theme-mode="' +
     props.appearance.mode +
-    '"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="flint-base-path" content="/admin"><meta name="csrf-token" content="fixture"><meta name="flint-guest-url" content="' +
+    '"><head><title>Flint</title><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="flint-base-path" content="/admin"><meta name="csrf-token" content="fixture"><meta name="flint-guest-url" content="' +
     u +
     '"><link rel="stylesheet" href="/style.css"><script type=module src="/app.js"></script></head><body>' +
     (guest
@@ -204,6 +255,7 @@ async function capture(page, name) {
   if (issue) throw Error(name + ': ' + issue)
   if (parity) await checkParity(page, name)
   if (output) await page.screenshot({ path: join(output, name + '.png'), animations: 'disabled' })
+  if (audit) await checkAccessibility(page, name)
 }
 
 // Compare the rendered UI, leaving framework-specific wrappers and generated IDs out.
@@ -813,8 +865,9 @@ try {
                 metric.pageWidth > width ||
                 metric.overlap ||
                 (isTouch(width) && metric.smallTargets.length > 0) ||
-                (zoom === 1 && page === 'Flint/Resources/Index' && width === 390 &&
-                  (!metric.firstRow || metric.firstRow > 800 || !metric.toolbarRows || metric.toolbarRows > 2))
+                (zoom === 1 && page === 'Flint/Resources/Index' && [320, 390].includes(width) &&
+                  (!metric.firstRow || metric.firstRow > 800 || !metric.toolbarRows || metric.toolbarRows > 2 ||
+                    (locale === 'en' && variant % 3 === 0 && metric.firstRow > 430)))
               ) {
                 console.warn(client, width, page, JSON.stringify(metric))
                 if (process.env.FLINT_UX_STRICT === '1') failures.push([client, page, width, metric])
@@ -841,6 +894,7 @@ try {
 } finally {
   await b.close()
 }
+if (audit) reportAccessibility()
 console.log('Rendered', tested, 'screens')
 if (layouts.size) throw Error('Missing Vue screens: ' + [...layouts.keys()].join(', '))
 if (failures.length) throw Error(JSON.stringify(failures))

@@ -218,7 +218,7 @@ test('exports a cross-page selection in list order and reports only the number o
   await checkbox(page, 'Select record ' + low).check();
   await expect(toolbar).toContainText('Selected 2 of 500');
   // Reapplying unchanged filters resets pagination and remounts the list.
-  await button(page, 'Filters').click();
+  await button(page, 'Filters 2').click();
   await button(page, 'Apply filters').click();
   await expect(highBox).toBeChecked();
   await expect(toolbar).toContainText('Selected 2 of 500');
@@ -275,7 +275,7 @@ test('exports a cross-page selection in list order and reports only the number o
   await button(toolbar, 'CSV').click();
   expect((await empty).status()).toBe(409);
   await expect(toolbar).toContainText('No records are available. Refresh your selection.');
-  await button(page, 'Filters').click();
+  await button(page, 'Filters 2').click();
   await page.locator('#filter-status').selectOption('confirmed');
   await button(page, 'Apply filters').click();
   await expect(page).toHaveURL(/filter\.status=confirmed/);

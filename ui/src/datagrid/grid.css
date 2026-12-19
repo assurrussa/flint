@@ -1,5 +1,6 @@
 @layer datagrid {
 .datagrid-scroll { min-inline-size: 0; overflow-x: auto; overscroll-behavior-inline: contain; }
+.datagrid-scroll:focus-visible { outline: 2px solid var(--flint-focus, currentColor); outline-offset: -3px; }
 /* The fade follows available scroll directions, even with overlay scrollbars. */
 .datagrid-scroll[data-scroll-left] { --datagrid-left-edge: rgb(0 0 0 / 24%); }
 .datagrid-scroll[data-scroll-right] { --datagrid-right-edge: rgb(0 0 0 / 24%); }
