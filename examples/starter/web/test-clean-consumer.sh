@@ -452,6 +452,7 @@ const fresh = JSON.parse(readFileSync(scaffold + '/package.json'));
 pkg.scripts.typecheck ??= fresh.scripts.typecheck;
 pkg.scripts['typecheck:extensions'] = fresh.scripts['typecheck:extensions'];
 pkg.devDependencies = { ...fresh.devDependencies, ...pkg.devDependencies };
+pkg.devDependencies.vite = fresh.devDependencies.vite;
 writeFileSync(output + '/package.json', JSON.stringify(pkg, null, 2) + '\n');
 JS
             (cd "$output" && npm install --package-lock-only --no-audit --no-fund ./flint-sdk.tgz)

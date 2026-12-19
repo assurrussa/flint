@@ -173,7 +173,7 @@ template into the host's `package.json`. For example, add this entry to
 
 Keep the application's `tsconfig.json`. For a client without one, start with
 the [React](../ui/scaffold/react/tsconfig.json) or [Vue](../ui/scaffold/vue/tsconfig.json)
-config. Run `npm install --package-lock-only ./flint-sdk.tgz`, then repeat
+config. [Match the Vite peer and refresh the SDK lockfile](upgrading.md#refresh-an-existing-custom-client), then repeat
 the clean install and check above. Supply custom paths and the build mode
 when needed, for example
 `npm run typecheck:extensions -- --project tsconfig.app.json --config vite.admin.ts --mode staging`.
