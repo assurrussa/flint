@@ -4,10 +4,10 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } fr
 import { Form } from '../form/react/Form.tsx'
 import { localizedTitle } from '../shared/locale.ts'
 import { pageBack, pageShell } from '../shared/page.ts'
-import { createStandaloneForm, formProps, leaveSavedForm, type StandaloneFormProps } from '../shared/standaloneForm.ts'
+import { createStandaloneForm, formProps, type StandaloneFormProps } from '../shared/standaloneForm.ts'
 import { focusFirstInvalid } from '../shared/writeState.ts'
 import { useDraftGuard, useLocale } from './hooks.ts'
-import { Button, PageHeader, Panel } from './primitives.tsx'
+import { Alert, Button, PageHeader, Panel } from './primitives.tsx'
 import { Shell } from './Shell.tsx'
 
 function Editor({ form, title, ...shell }: StandaloneFormProps & { title: string }) {
@@ -20,7 +20,7 @@ function Editor({ form, title, ...shell }: StandaloneFormProps & { title: string
     if (state.validation) focusFirstInvalid(container.current)
   }, [state.validation])
   useEffect(() => {
-    if (state.saved) leaveSavedForm(router, form, language)
+    if (state.saved) void editor.leave(router, language)
   }, [state.saved])
 
   return (
@@ -29,11 +29,13 @@ function Editor({ form, title, ...shell }: StandaloneFormProps & { title: string
       <Panel>
         <Form {...formProps(form, state, t)} onChange={editor.change} onSubmit={editor.submit}>
           {state.message && <p role="alert" tabIndex={-1} className="flint-alert">{t(state.message)}</p>}
-          <footer className="flint-actions">
+          {state.retryReturn ? <Alert tone="success" actions={
+            <Button loading={state.leaving} onClick={() => void editor.leave(router, language)}>{t('Continue')}</Button>
+          }>{t('Changes saved. Continue to return to the previous page.')}</Alert> : <footer className="flint-actions">
             <Button type="submit" icon="check" disabled={state.disabled} loading={state.busy}>
               {t(state.busy ? 'Saving changes…' : form.submit)}
             </Button>
-          </footer>
+          </footer>}
         </Form>
       </Panel>
     </div>

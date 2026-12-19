@@ -244,6 +244,20 @@ test('creates, edits, and deletes with validation and revision recovery', async 
   await page.goto(categoriesURL + '/create?sort=-name&filter.active=true');
 
   await field(page, 'Description').fill('A description without a name');
+  // A host can cancel the native Inertia write before it starts. The
+  // editor must remain usable and the draft must survive that veto.
+  const submissions = [];
+  page.on('request', request => {
+    if (isFormSubmission(request, 'POST') && new URL(request.url()).pathname === categoriesURL) submissions.push(request.method());
+  });
+  await page.evaluate(() => {
+    document.addEventListener('inertia:before', event => event.preventDefault(), { once: true });
+  });
+  const save = page.getByRole('button', { name: 'Save' });
+  await save.click();
+  await expect(save).toBeEnabled();
+  await expect(field(page, 'Description')).toHaveValue('A description without a name');
+  expect(submissions).toHaveLength(0);
   const failedSave = page.waitForResponse(res =>
     isFormSubmission(res.request(), 'POST') && new URL(res.url()).pathname === categoriesURL
   );
@@ -251,8 +265,9 @@ test('creates, edits, and deletes with validation and revision recovery', async 
     res.request().method() === 'GET' && res.request().redirectedFrom()?.method() === 'POST' &&
     new URL(res.url()).pathname === categoriesURL + '/create'
   );
-  await page.getByRole('button', { name: 'Save' }).click();
+  await save.click();
   const rejected = await failedSave;
+  expect(submissions).toHaveLength(1);
   expect(rejected.status()).toBe(303);
   expect(rejected.request().headers()).toMatchObject({ 'x-inertia': 'true', 'x-flint-form': '1' });
   const validation = await (await validationPage).json();
@@ -278,7 +293,7 @@ test('creates, edits, and deletes with validation and revision recovery', async 
     res.request().method() === 'GET' && res.request().redirectedFrom()?.method() === 'POST' &&
     new URL(res.url()).pathname === categoriesURL
   );
-  await page.getByRole('button', { name: 'Save' }).click();
+  await save.click();
   const saved = await savedPage;
   expect(saved.headers()['x-inertia']).toBe('true');
   expect((await saved.json()).flash.notification).toMatchObject({ type: 'success', message: 'Record created.' });
@@ -297,7 +312,6 @@ test('creates, edits, and deletes with validation and revision recovery', async 
       updates.push(request.postDataJSON());
     }
   });
-  const save = page.getByRole('button', { name: 'Save' });
   await expect(save).toBeDisabled();
   await page.locator('form.flint-form').dispatchEvent('submit');
   await field(page, 'Name').fill('Temporary draft');

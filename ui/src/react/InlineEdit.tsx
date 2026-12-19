@@ -12,7 +12,7 @@ export function InlineEdit(props: InlineProps & { children: ReactNode, trackEdit
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const active = !!draft && inlineEnabled(props) && sameInlineCell(props, draft)
-  useDraftGuard(active && (busy || draft?.value !== inlineInput(props).value))
+  useDraftGuard(active && !draft?.saved && (busy || draft?.value !== inlineInput(props).value))
   useLayoutEffect(() => active ? props.trackEditor() : undefined, [active, props.trackEditor])
   if (!inlineEnabled(props)) return <>{props.children}</>
   const { field, blocked } = props
@@ -28,7 +28,7 @@ export function InlineEdit(props: InlineProps & { children: ReactNode, trackEdit
       {props.children}<Icon name="pencil" />
     </button>
   }
-  const input = { value: draft.value, autoFocus: true, disabled: busy || blocked, required: !!field.required,
+  const input = { value: draft.value, autoFocus: true, disabled: busy || blocked || draft.saved, required: !!field.required,
     'aria-label': label, 'aria-invalid': !!error }
   return <form className="flint-inline-editor" data-grid-editing="" onKeyDown={e => {
     if (e.key === 'Escape' && !busy) { e.preventDefault(); close() }
@@ -36,9 +36,12 @@ export function InlineEdit(props: InlineProps & { children: ReactNode, trackEdit
     event.preventDefault()
     if (busy || blocked) return
     setBusy(true)
-    const message = await saveInline(props, draft, router)
+    const result = await saveInline(props, draft, router)
     setBusy(false)
-    if (message) setError(message)
+    if (typeof result !== 'string') {
+      setDraft({ ...draft, saved: true })
+      setError(result.message)
+    } else if (result) setError(result)
     else close()
   }}>
     {options ? <select {...input} onChange={e => setDraft({ ...draft, value: e.target.value })}>
@@ -46,7 +49,9 @@ export function InlineEdit(props: InlineProps & { children: ReactNode, trackEdit
       {options.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}
     </select> : <input {...input} inputMode={field.kind === 'integer' ? 'numeric' : undefined}
       onChange={e => setDraft({ ...draft, value: e.target.value })} />}
-    <button className="flint-list-action" type="submit" disabled={busy || blocked} aria-label={t('Save')}><Icon name="check" /></button>
+    <button className="flint-list-action" type="submit" disabled={busy || blocked} aria-label={t(draft.saved ? 'Refresh list' : 'Save')}>
+      <Icon name={draft.saved ? 'refresh' : 'check'} />
+    </button>
     <button className="flint-list-action" type="button" disabled={busy} aria-label={t('Cancel')} onClick={close}><Icon name="close" /></button>
     {error && <small className="flint-field-error" role="alert">{error}</small>}
   </form>

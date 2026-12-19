@@ -160,6 +160,10 @@ after #177 and cover only their own host configurations.
 
 ### Fixed
 
+- A cancelled or failed return visit now leaves a confirmed save visible.
+  Standalone forms, row actions and inline editors offer a read without
+  replaying the mutation. Cancelling a list refresh before it starts
+  releases the busy indicator in both clients.
 - [Role preview](docs/access.md) preserves the original route's feature
   gate. GET routes with middleware stay out of preview unless the host marks
   each guard with `flint.AllowInPreview(guard)` after verifying it is safe

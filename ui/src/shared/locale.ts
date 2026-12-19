@@ -881,6 +881,8 @@ const russian: Record<string, string> = {
   'Edit {name} in table': 'Изменить «{name}» в таблице',
   'The record changed. Reload the list.': 'Запись изменилась. Обновите список.',
   'Saved. Reload the list to see the changes.': 'Сохранено. Обновите список, чтобы увидеть изменения.',
+  'Changes saved. Continue to return to the previous page.': 'Изменения сохранены. Нажмите «Продолжить», чтобы вернуться.',
+  'Continue': 'Продолжить',
   'Edit record': 'Редактирование записи',
   'Email': 'Электронная почта',
   'Enabled': 'Включено',

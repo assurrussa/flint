@@ -6,6 +6,7 @@ import { notify } from './feedback.ts'
 import { hostReply } from './hostReply.ts'
 import { translate, type Language } from './locale.ts'
 import { panelRequest, type PanelRequestOptions } from './panelRequest.ts'
+import { readAfterWrite } from './visit.ts'
 import { createWriteState } from './writeState.ts'
 
 export interface StandaloneForm {
@@ -34,18 +35,6 @@ export function formProps(form: StandaloneForm, state: Omit<FormProps, 'fields'>
   }
 }
 
-// Run after the editor's dirty guard has been removed. The return URL belongs
-// to the authorized page hierarchy, never to the submitted draft or response.
-export function leaveSavedForm(router: Pick<Router, 'visit'>, form: StandaloneForm, language: Language) {
-  const success = form.success
-  router.visit(form.back?.url || window.location.href, {
-    replace: true,
-    onSuccess: () => {
-      if (success) notify({ type: 'success', message: translate(language, success) })
-    },
-  })
-}
-
 type Submit = (url: string, options: PanelRequestOptions) => Promise<{
   response: Pick<Response, 'status' | 'headers'>
   data?: unknown
@@ -61,13 +50,15 @@ export function createStandaloneForm(form: StandaloneForm, request: Submit = pan
   }
   let values = initial
   let saved = false
+  let leaving = false
+  let retryReturn = false
   let snapshot = read()
 
   function read() {
     const { busy, errors, message, phase, stopped, validation } = write.getState()
     const dirty = !saved && form.fields.some(({ key }) => initial[key] !== values[key])
     const disabled = saved || busy || stopped || phase === 'conflict' || !form.url
-    return { values, errors, message, validation, busy, dirty, saved, disabled }
+    return { values, errors, message, validation, busy, dirty, saved, disabled, retryReturn, leaving }
   }
 
   function publish() {
@@ -94,9 +85,24 @@ export function createStandaloneForm(form: StandaloneForm, request: Submit = pan
     publish()
   }
 
+  // Run once the dirty guard is gone. Only the authorized page hierarchy
+  // supplies the destination, even if the result contains a redirect field.
+  async function leave(router: Pick<Router, 'visit'>, language: Language) {
+    if (!saved || leaving) return
+    leaving = true
+    publish()
+    const fresh = await readAfterWrite(options => router.visit(form.back?.url || window.location.href, {
+      ...options, replace: true,
+    }))
+    leaving = false
+    retryReturn = !fresh
+    publish()
+    if (fresh && form.success) notify({ type: 'success', message: translate(language, form.success) })
+  }
+
   return {
     getState: () => snapshot,
-    change, submit,
+    change, submit, leave,
     subscribe(listener: () => void) {
       listeners.add(listener)
       return () => {

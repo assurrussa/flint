@@ -393,6 +393,13 @@ const job = {
   ],
 }
 const data = {
+  // These pages use the shared shell or private guest document data alone.
+  Access: {},
+  Guest: {},
+  Notifications: {},
+  Root: {},
+  'Settings/Appearance': {},
+  UIGallery: {},
   'Access/AdministratorGrid': {
     ...list,
     resource: {
@@ -462,6 +469,32 @@ const data = {
     ],
   },
   Error: { error: { status: 403, requestId: 'aed533131e909453a702fb7850586ae92' } },
+  Form: {
+    form: {
+      title: t('Edit post', 'Редактировать публикацию'),
+      back: { title: t('My posts', 'Мои публикации'), url: '/admin/posts' },
+      method: 'PATCH', url: '/admin/posts/1', submit: t('Save changes', 'Сохранить изменения'),
+      fields: [
+        { key: 'title', label: t('Title', 'Заголовок'), kind: 'text' },
+        { key: 'body', label: t('Body', 'Текст'), kind: 'textarea' },
+      ],
+      values: { title: sampleName, body: t('A day at the coast.', 'День на побережье.'), revision: '1' },
+    },
+  },
+  Grid: {
+    grid: {
+      title: t('My posts', 'Мои публикации'), emptyLabel: t('No posts yet.', 'Публикаций пока нет.'),
+      columns: [{ key: 'title', label: t('Title', 'Заголовок') }],
+      links: [
+        { key: 'new', label: t('New post', 'Новая публикация'), url: '/admin/posts/create' },
+        { key: 'trash', label: t('Trash', 'Корзина'), url: '/admin/posts?trash=1' },
+      ],
+      rows: [{ id: '1', values: { title: sampleName }, actions: [
+        { key: 'edit', label: t('Edit', 'Изменить'), url: '/admin/posts/1/edit' },
+        { key: 'delete', label: t('Move to trash', 'В корзину'), url: '/admin/posts/1', method: 'DELETE' },
+      ] }],
+    },
+  },
   Info: {
     info: {
       title: t('Data validation', 'Проверка данных'),
@@ -598,6 +631,9 @@ const data = {
     },
   },
 }
+for (const page of pages) {
+  if (!Object.hasOwn(data, page.slice(6))) throw Error('Missing UI fixture for ' + page)
+}
 async function view(c, w, key, theme = 'dark', overrides = {}, inboxState = '') {
   const page = key
   const name = page.slice(6)
@@ -635,6 +671,9 @@ function states() {
   const access = shared('light').accessData
   return [
     ['Resources/Index', 'empty', { rows: [], total: 0, filters: {} }, '.datagrid-empty'],
+    ['Grid', 'empty', { grid: { ...data.Grid.grid, rows: [] } }, '.datagrid-empty', '.flint-list-action'],
+    ['Grid', 'readonly', { grid: { ...data.Grid.grid, links: [], rows: [{ id: '1', values: { title: sampleName } }] } },
+      '.flint-standalone-grid', '.flint-list-action, main a[href$="/create"]'],
     ['Resources/Index', 'readonly', {
       resource: { ...resource, canCreate: false },
       rows: rows.map(({ id, values }) => ({ id, values })),

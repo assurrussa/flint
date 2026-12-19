@@ -262,6 +262,7 @@ function mockRouter(total: number, fail = false, refreshed: Partial<ListProps> =
   const resets: string[][] = []
   type VisitOptions = {
     reset?: string[]
+    onStart: () => void
     onBeforeUpdate?: (page: object) => void
     onSuccess: (page: object) => void
     onFinish: () => void
@@ -272,12 +273,14 @@ function mockRouter(total: number, fail = false, refreshed: Partial<ListProps> =
   }
   const router = {
     reload(options: VisitOptions) {
+      options.onStart()
       visits.push('reload')
       resets.push(options.reset ?? [])
       if (!fail) accept(options, { props: { ...refreshed, page: 3, pageSize: 20, total, gridPager: total === 40 ? { refresh: '/admin/categories?filter.name=Office+supplies&page=2' } : undefined } })
       options.onFinish()
     },
     get(url: string, _: object, options: VisitOptions & { replace: boolean }) {
+      options.onStart()
       visits.push({ url, replace: options.replace })
       accept(options, { props: { page: 2 } })
       options.onFinish()
@@ -623,6 +626,22 @@ test('a confirmed delete remains successful when refreshing the table fails', as
   assert.equal(actions.getState().message, 'Record deleted. Could not refresh the list.')
   await actions.remove(props, row)
   assert.equal(requests.length, 1)
+})
+
+test('a host veto of the reload or last-page correction never strands a committed delete', async t => {
+  const requests = mockBrowser(t, 200, { location: props.resource.url })
+  for (const blocked of ['reload', 'get'] as const) {
+    const { router } = mockRouter(40)
+    router[blocked] = () => {}
+    const actions = createListActions(router)
+    t.after(actions.subscribe(() => {}))
+    await actions.remove(props, row)
+    assert.equal(actions.getState().busy, false)
+    assert.equal(actions.getState().needsRefresh, true)
+    assert.equal(actions.getState().message, 'Record deleted. Could not refresh the list.')
+    await actions.remove(props, row)
+  }
+  assert.equal(requests.length, 2)
 })
 
 test('an unconfirmed delete blocks repeated writes until a successful refresh', async t => {
