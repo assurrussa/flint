@@ -51,6 +51,32 @@ catalogue unchanged. For [independent accounts](admin-auth.md#set-up-the-first-a
 keep `IndependentAuth`, add `flint.Access()` and migrate. The first
 independent owner can already manage the built-in catalogue.
 
+### Assign roles and permissions to panel users
+
+For a panel with [independent login](admin-auth.md), enable the built-in
+administrator directory and role assignments together. Keep the existing
+authentication options in `login`.
+
+```go
+access := flint.Access(flint.AccessConfig{Administrators: true})
+panel := flint.New(cfg, flint.Shell(login, access)...)
+```
+
+After migrating, sign in as the owner. Create a role in **Access**, give
+it the permission for one registered list and assign it to an ordinary
+administrator. Sign in as that administrator. Verify the list opens and a
+direct write without the corresponding permission is denied. The resource
+policy still decides which rows the administrator may see.
+
+<details lang="ru">
+<summary>Как включить роли и назначать права сотрудникам</summary>
+
+Подключите `flint.Access` и миграции. Для первого управляющего с учётной записью сайта
+настройте `VerifyBootstrapTarget` и выполните `flint:admin:access:bootstrap` с проверенными
+идентификаторами. Роль открывает разрешённые операции. Область записей задаёт приложение.
+
+</details>
+
 ## Enable and run
 
 Install `flint.Access(accessCfg)` in `flint.New` to add the Access page to React and Vue (or set `AccessConfig.Headless: true` for the API without the page). The management API is available through the registered panel with or without the page.
@@ -407,3 +433,12 @@ means the request cannot mutate. Render the control only when the URL is
 present and enforce authorization in the mutation handler.
 
 Use `layoutNotice.linkUrl` for the exit target.
+
+<details lang="ru">
+<summary>Как посмотреть админку с правами роли</summary>
+
+Установите `flint.RolePreview()` и выдайте право `flint.AccessPreview` тем, кто проверяет
+роли. Просмотр сужает права текущего сотрудника. Откройте разрешённую страницу, проверьте
+отказ в записи по прямой ссылке и выйдите из режима просмотра.
+
+</details>

@@ -60,6 +60,31 @@ JSON endpoint directly. Neither should be registered. Verify the menu and
 shortcut disappear, then re-enable the module and check the original data.
 Keep authorization on enabled routes even when a feature is optional.
 
+### Turn the notification center off and on
+
+Keep the host's posts page enabled. Add the bell to the same panel only
+when the application setting is on. Use the same database and table prefix
+after every restart.
+
+```go
+modules := flint.Shell(posts)
+if enableInbox {
+    modules = append(modules, flint.NotificationCenter())
+}
+panel := flint.New(cfg, modules...)
+```
+
+1. Enable the module, migrate, then [deliver an export notice](dashboard.md#save-a-post-now-and-announce-an-export-later).
+   Verify the bell shows one unread item.
+2. Remove the module and restart. The posts page stays available.
+   Under the `/office` mount, `/office/notifications/summary` returns 404.
+   A call to `panel.Notify` reports `flint.ErrOperationUnavailable`.
+3. Re-enable the module and sign in as the same employee. The original
+   unread message is still available.
+
+Run `go test ./testdata/docs/office -run TestOfficeFeedback` in the Flint
+checkout to try this sequence on SQLite with both client configurations.
+
 ## Extending Flint and Laravel
 
 Choose features and drivers when building the Laravel application. Within

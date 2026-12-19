@@ -57,13 +57,27 @@ such as `flint.RenderGrid` can help with a broad term like “table”.
 
 ## Choose a question
 
-The guides are in English. If a search in your language misses the
-example, try the lookup in English and ask for the answer in your
-language. Name the screen and the operation. For instance, ask how the
+Choose a topic and an answer language. The card shows the question in
+that language. **Copy prompt** includes the library ID, an English search
+and your preferred answer language. **Read** opens the corresponding
+guide directly. These controls work without a Context7 account.
+
+<details lang="ru">
+<summary>Как получить ответ на русском языке</summary>
+
+Выберите тему и язык **Russian**. Под списком появится вопрос по-русски.
+Кнопка **Copy prompt** копирует английский запрос для поиска и просьбу
+ответить на русском. По ссылке рядом можно открыть пример в руководстве
+и развернуть короткое пояснение на русском.
+
+</details>
+
+For your own search, name the screen and the operation. For instance, ask how the
 **My posts** handlers declare edit, trash and restore icons on a grid row.
 Compare the result with [the row actions in the guide](grids.md#offer-row-actions).
 
 <!-- demo: context7 -->
+![Prompt for finding edit and trash icons on post rows](context7-questions.png)
 
 ## Match the installed version
 

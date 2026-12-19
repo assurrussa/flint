@@ -42,9 +42,13 @@ publishing and cache invalidation in the application.
 | Persist a standalone layout | [Workspace](workspace.md#standalone-tables-on-custom-pages) | Deny unregistered keys and edits after losing page access. |
 | Recover an invitation | [Laravel services](laravel-services.md) | Verify lock release and a second isolated worker with the same table prefix. |
 
-The [bulk history study](bulk-audit-study.md) is experimental. A production
-cross-database importer still needs a recovery design and independent load
-tests. Keep specialist editors in the host until a second use case establishes
+The [built-in importer](resource-import.md#use-a-business-database) keeps a
+receipt in the business database. Run `make test-import-restart` to stop the
+worker on either side of the business commit and verify that a retry
+[publishes one result](background-operations.md#recovery-and-retention)
+without applying the rows twice. A custom importer needs its own recovery
+and load tests. The [bulk history study](bulk-audit-study.md) is experimental.
+Keep specialist editors in the host until a second use case establishes
 which behavior belongs in a shared component.
 
 ## Before migrating an application

@@ -59,6 +59,17 @@ In production embed or deploy the directory with the server. Include
 the manifest and every hashed asset. Register the matching pages and
 components before directing traffic to the new version.
 
+<details lang="ru">
+<summary>Как собрать клиент React или Vue из модуля Go</summary>
+
+Из корня приложения запустите
+`go run github.com/assurrussa/flint/cmd/flint-ui -client vue`. Для React замените
+`-client vue` на `-client react`. Подключите соответствующий пакет
+`@assurrussa/flint-vue` или `@assurrussa/flint-react` из архива SDK. Проверьте сборку и
+укажите каталог `dist` в `ClientFS`.
+
+</details>
+
 ## Choose how to extend the UI
 
 | Goal | Host responsibility | Client API |
