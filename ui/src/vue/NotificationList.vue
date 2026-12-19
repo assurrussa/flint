@@ -37,8 +37,10 @@ const busy = computed(() => !!feed.value.loading || state.value.saving)
         <div class="flint-inbox-content">
           <h2><Link v-if="item.url" :href="item.url">{{ item.title }}</Link><template v-else>{{ item.title }}</template></h2>
           <p>{{ item.message }}</p>
-          <time :datetime="item.createdAt" :title="monitorTime(item.createdAt, true, locale.language)"
-            :aria-label="monitorTime(item.createdAt, true, locale.language)">{{ compactTime(item.createdAt, locale.language) }}</time>
+          <time :datetime="item.createdAt" :title="monitorTime(item.createdAt, true, locale.language)">
+            <span aria-hidden="true">{{ compactTime(item.createdAt, locale.language) }}</span>
+            <span class="flint-sr-only">{{ monitorTime(item.createdAt, true, locale.language) }}</span>
+          </time>
         </div>
         <button v-if="!item.readAt" class="flint-inbox-action" type="button" :disabled="busy" :aria-description="item.title"
                 @click="controller.mark(view, item)"><Icon name="check" />{{ t('Mark as read') }}</button>

@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
 
-import type { ReloadOptions } from '@inertiajs/core'
+import type { ReloadOptions, Router } from '@inertiajs/core'
 
-import { gridActions, gridControls, gridLinks, gridProps, rowControlGroups, type GridState } from '../src/shared/standaloneGrid.ts'
+import { gridActions, gridControls, gridLinks, gridProps, rowControlGroups, visitGrid, type GridState } from '../src/shared/standaloneGrid.ts'
+import { restoreToolbarFocus } from '../src/shared/toolbarFocus.ts'
 
 test('standard row controls match the panel and custom actions keep their label', () => {
   const actions = ['view', 'edit', 'restore', 'delete', 'publish', 'constructor'].map(key => ({
@@ -158,6 +159,34 @@ test('a grid uses resource display rules and keeps just the applied public selec
   const empty = gridProps({ ...grid, rows: [], reset: '/office/posts?page=1' }, 'en', t)
   assert.equal(empty.emptyLabel, 'No records on this page.')
   assert.equal(empty.pager?.first, '/office/posts?page=1')
+})
+
+test('a grid reset restores focus once and only on its own response', t => {
+  const body = {}
+  const trigger = {}
+  const focus = t.mock.fn()
+  const doc = { body, activeElement: trigger, querySelector: () => ({ focus }) }
+  Object.defineProperty(globalThis, 'document', { configurable: true, value: doc })
+  t.after(() => { Reflect.deleteProperty(globalThis, 'document') })
+
+  function navigate(component = 'Flint/Grid', path = '/office/posts', move = false) {
+    doc.activeElement = trigger
+    const grid = { selection: { url: path + '?trash=1' } }
+    const visit: Router['visit'] = (_, options) => {
+      if (move) doc.activeElement = {}
+      options?.onBeforeUpdate?.({ component, props: { grid } } as never)
+    }
+    visitGrid({ visit }, '/office/posts?trash=1', 'filters')
+    doc.activeElement = body
+    restoreToolbarFocus(grid)
+    restoreToolbarFocus(grid)
+  }
+  navigate('Flint/Form')
+  navigate('Flint/Grid', '/office/products')
+  navigate('Flint/Grid', '/office/posts', true)
+  assert.equal(focus.mock.callCount(), 0)
+  navigate()
+  assert.equal(focus.mock.callCount(), 1)
 })
 
 test('an interrupted last-page correction does not repeat a command or retry indefinitely', { timeout: 3000 }, async t => {

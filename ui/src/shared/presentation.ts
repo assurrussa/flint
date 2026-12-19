@@ -1,5 +1,6 @@
 import { getGridBackgroundColumns } from './gridViews.ts'
-import type { Page, Router } from '@inertiajs/core'
+import type { Router } from '@inertiajs/core'
+import { afterToolbarReset, restoreToolbarFocus, type ToolbarControl } from './toolbarFocus.ts'
 import { controlState, type FormField } from './formRules.ts'
 import type { Field, FormLayout, FormProps, FormTab, ListProps, ListRecord, Resource, Values } from './contracts.ts'
 import { formFields, type EditorState } from './editor.ts'
@@ -233,19 +234,13 @@ type ListPosition = { top: number, gridTop: number, gridLeft: number }
 // Associate the transition with the actual form response. No copy of a list,
 // draft, or upload credential goes into history, storage or the form request.
 const backgrounds = new WeakMap<Resource, ListBackground>()
-type ToolbarControl = 'search' | 'filters'
-const focusTargets = new WeakMap<Resource, { record: string, position?: ListPosition } | { control: ToolbarControl, filterIndex?: number }>()
+const focusTargets = new WeakMap<Resource, { record: string, position?: ListPosition }>()
 
-// Bind focus to the destination resource just before a successful list visit
-// replaces the toolbar. Interrupted visits and history restores don't inherit it.
 export function afterListReset(resource: Resource, control: ToolbarControl, filterIndex?: number) {
-  const trigger = document.activeElement
-  return (page: Page) => {
+  return afterToolbarReset(page => {
     const next = page.props as Partial<ListProps>
-    if (next.resource?.url === resource.url && next.page !== undefined && document.activeElement === trigger) {
-      focusTargets.set(next.resource, { control, filterIndex })
-    }
-  }
+    if (next.resource?.url === resource.url && next.page !== undefined) return next.resource
+  }, control, filterIndex)
 }
 
 export function openResourceForm(event: MouseEvent, router: Pick<Router, 'visit'>, props: ListProps,
@@ -369,21 +364,8 @@ export function manageFormDialog(dialog: HTMLDialogElement, props: FormProps, di
 
 export function restoreListFocus(resource: Resource) {
   const focus = focusTargets.get(resource)
-  if (!focus) return
+  if (!focus) return restoreToolbarFocus(resource)
   focusTargets.delete(resource)
-  if ('control' in focus) {
-    if (document.activeElement !== document.body) return
-    if (focus.filterIndex !== undefined) {
-      const buttons = document.querySelectorAll<HTMLButtonElement>('.flint-active-filters button')
-      if (buttons.length) {
-        buttons[Math.min(focus.filterIndex, buttons.length - 1)].focus()
-        return
-      }
-    }
-    const selector = focus.control === 'search' ? '.flint-list-search input' : '[aria-controls="flint-list-filters"]'
-    document.querySelector<HTMLElement>(selector)?.focus()
-    return
-  }
   const target = document.querySelector<HTMLElement>('[data-flint-form-trigger="' + CSS.escape(focus.record) + '"]')
   const heading = document.querySelector<HTMLElement>('[data-flint-list-heading]')
   const visible = target && rowActionTrigger(target)

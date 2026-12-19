@@ -1,4 +1,5 @@
 import { router } from '@inertiajs/react'
+import { TableScroll } from './TableScroll.tsx'
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 
 import type { Field, FormProps } from '../shared/contracts.ts'
@@ -40,7 +41,7 @@ function ConflictNotice({ fields, state, apply }: {
       <h2>{t('Record changed')}</h2>
       <p>{t(deleting ? 'Review the current record before deleting it.' : 'Compare your changes with the current record.')}</p>
       {compared.length > 0 && (
-        <div className="flint-table-wrap">
+        <TableScroll>
           <table className="flint-table">
             <thead>
               <tr>
@@ -59,7 +60,7 @@ function ConflictNotice({ fields, state, apply }: {
               ))}
             </tbody>
           </table>
-        </div>
+        </TableScroll>
       )}
       {conflict.reopen ? <>
         {state.draft?.groups.map(group => <div key={group.key}>

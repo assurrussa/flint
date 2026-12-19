@@ -1,4 +1,5 @@
 import { router } from '@inertiajs/react'
+import { TableScroll } from './TableScroll.tsx'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent } from 'react'
 
 import { localized } from '../shared/locale.ts'
@@ -103,7 +104,7 @@ export function StaffProfilesPage(props: StaffProfilesPageProps) {
           <Badge tone="neutral">{t('Employees: {count}', { count: props.staff.total })}</Badge>
         </div>
 
-        <div className="flint-table-wrap">
+        <TableScroll>
           <table className="flint-table" data-staff-table="">
             <thead>
               <tr>
@@ -141,7 +142,7 @@ export function StaffProfilesPage(props: StaffProfilesPageProps) {
               ))}
             </tbody>
           </table>
-        </div>
+        </TableScroll>
 
         {totalPages > 1 && (
           <div className="flint-staff-footer">

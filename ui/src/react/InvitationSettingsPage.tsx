@@ -1,4 +1,5 @@
 import { router, usePage } from '@inertiajs/react'
+import { TableScroll } from './TableScroll.tsx'
 import { useState, type FormEvent } from 'react'
 
 import type { ShellProps } from '../shared/contracts.ts'
@@ -36,7 +37,7 @@ export function InvitationSettingsPage({ invitationSettings: screen, ...shell }:
       <section className="flint-panel flint-section" aria-label={t(labels.list)}>
         {!screen.recovery && <h2>{t(labels.list)}</h2>}
         {screen.unavailable ? <p role="status">{t('Pending invitations could not be loaded.')}</p> :
-          screen.rows.length ? <div className="flint-table-wrap"><table className="flint-table">
+          screen.rows.length ? <TableScroll><table className="flint-table">
             <thead><tr><th scope="col">{t('Email')}</th><th scope="col">{t('Actions')}</th></tr></thead>
             <tbody>{screen.rows.map(row => <tr key={row.id}><td>{row.email}</td><td>
               <form method="post" action={screen.rowAction} onSubmit={e => submit(e, 'id')}>
@@ -44,7 +45,7 @@ export function InvitationSettingsPage({ invitationSettings: screen, ...shell }:
                 <button className="flint-button flint-button-secondary" disabled={busy} type="submit">{t(labels.rowAction)}</button>
               </form>
             </td></tr>)}</tbody>
-          </table></div> : <p>{t(labels.empty)}</p>}
+          </table></TableScroll> : <p>{t(labels.empty)}</p>}
       </section>
     </div>
   </SettingsFrame>

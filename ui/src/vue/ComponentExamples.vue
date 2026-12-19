@@ -43,7 +43,7 @@ async function copy() {
       </section>
       <section class="flint-example-source" :aria-label="t('Example code')">
         <Tabs v-slot="{ item }" :items="clients" default-key="Vue" :label="t('Example language')" @change="notice = ''">
-          <pre :key="name" ref="code" tabindex="0" :aria-label="t('Example code')"><code>{{ sourceFor(name, item.key) }}</code></pre>
+          <pre :key="name" ref="code" tabindex="0"><code>{{ sourceFor(name, item.key) }}</code></pre>
         </Tabs>
         <footer>
           <span role="status">{{ notice && t(notice) }}</span>

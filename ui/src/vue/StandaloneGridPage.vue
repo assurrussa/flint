@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { Link, router } from '@inertiajs/vue3'
-import { computed, onScopeDispose, shallowRef } from 'vue'
+import { computed, onMounted, onScopeDispose, shallowRef, toRaw } from 'vue'
 
 import type { GridNarrowMode } from '../datagrid/contract.ts'
 import DataGrid from '../datagrid/vue/DataGrid.vue'
 import type { ShellProps } from '../shared/contracts.ts'
 import { pageShell } from '../shared/page.ts'
-import { gridActions, gridControls, gridLinks, gridProps, rowControlGroups, type GridState, type StandaloneGrid } from '../shared/standaloneGrid.ts'
+import { gridActions, gridControls, gridLinks, gridProps, rowControlGroups, visitGrid, type GridState, type StandaloneGrid } from '../shared/standaloneGrid.ts'
+import { restoreToolbarFocus, type ToolbarControl } from '../shared/toolbarFocus.ts'
 import '../shared/list.css'
 import '../shared/standaloneGrid.css'
 import ActiveFilters from './ActiveFilters.vue'
@@ -30,12 +31,14 @@ onScopeDispose(actions.dispose)
 const filtersOpen = shallowRef(false)
 const controls = computed(() => gridControls(props.grid, t))
 
-function navigate(url: string) {
-  if (!state.value.busy && url) router.visit(url)
+onMounted(() => restoreToolbarFocus(toRaw(props.grid)))
+
+function navigate(url: string, control?: ToolbarControl, index?: number) {
+  if (!state.value.busy) visitGrid(router, url, control, index)
 }
 
 function reset() {
-  navigate(controls.value.filterURL())
+  navigate(controls.value.filterURL(), 'filters')
 }
 
 function apply(event: Event) {
@@ -59,7 +62,7 @@ const table = computed(() => gridProps(props.grid, locale.value.language, t))
       </Alert>
       <div v-if="grid.searchable || controls.fields.length" class="flint-list-toolbar">
         <ListSearch v-if="grid.searchable" :key="controls.search" :label="t('Search')" :value="controls.search"
-                    :busy="state.busy" @search="term => navigate(controls.searchURL(term))" />
+                    :busy="state.busy" @search="term => navigate(controls.searchURL(term), term.trim() ? undefined : 'search')" />
         <ListFiltersButton v-if="controls.fields.length" :open="filtersOpen" :count="controls.applied.length"
                            @toggle="filtersOpen = !filtersOpen" />
         <button v-if="!state.error" class="flint-button flint-button-secondary flint-list-tool" type="button" :disabled="state.busy"
@@ -68,7 +71,7 @@ const table = computed(() => gridProps(props.grid, locale.value.language, t))
         </button>
       </div>
       <ActiveFilters v-if="controls.applied.length" :active-filters="controls.applied" :busy="state.busy"
-                     :filters-open="filtersOpen" @reset="reset" @remove="key => navigate(controls.removeURL(key))" />
+                     :filters-open="filtersOpen" @reset="reset" @remove="(key, index) => navigate(controls.removeURL(key), 'filters', index)" />
       <ListFilters v-if="controls.fields.length" :fields="controls.fields" :filters="controls.values"
                    :count="controls.applied.length" :open="filtersOpen" :busy="state.busy" @reset="reset" @apply="apply" />
       <DataGrid v-bind="table" :busy="state.busy" :on-navigate="navigate" :on-sort="sort => navigate(controls.sortURL(sort))"

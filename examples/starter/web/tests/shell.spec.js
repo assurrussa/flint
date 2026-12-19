@@ -102,7 +102,7 @@ test('desktop shell, account navigation, permissions and logout', async ({ page 
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(new RegExp(profileURL + '$'));
 
-  const account = page.locator('summary[aria-label="Profile"]');
+  const account = page.locator('summary[aria-label^="Profile "]');
   await account.click();
   await page.locator('.flint-account').getByRole('link', { name: 'Settings', exact: true }).click();
   await expect(page).toHaveURL(/\/admin\/settings\/interface$/);
@@ -215,7 +215,7 @@ test.describe('touch navigation', () => {
     const drawer = page.getByRole('dialog', { name: 'Navigation' });
     await checkBrand(drawer);
     await expect(drawer).toBeHidden();
-    await page.locator('summary[aria-label="Profile"]').tap();
+    await page.locator('summary[aria-label^="Profile "]').tap();
     const profile = page.locator('.flint-account-menu');
     await expect(profile).toBeVisible();
     const box = await profile.boundingBox();

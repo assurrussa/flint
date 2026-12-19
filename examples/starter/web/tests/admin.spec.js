@@ -552,7 +552,7 @@ test('sorted pagination survives navigation, refresh and deletion on the final p
   await expect(record).toHaveCount(1);
   expect(new URL(page.url()).searchParams.get('sort')).toBe('-name');
   await expect(page.getByRole('columnheader', { name: 'Name', exact: true })).toHaveAttribute('aria-sort', 'descending');
-  await expect(page.getByRole('button', { name: 'Filters', exact: true })).toHaveAccessibleDescription('Active filters: 1');
+  await expect(page.getByRole('button', { name: 'Filters 1', exact: true })).toHaveAttribute('aria-expanded', 'false');
   let resumeRefresh;
   const waitForProgress = new Promise(resolve => { resumeRefresh = resolve; });
   await page.route(listRequests, async route => {

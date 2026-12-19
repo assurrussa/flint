@@ -121,6 +121,12 @@ export function observeNarrow(container: HTMLElement, changed: (viewport: GridVi
   }
 }
 
+// Leave a fitting table out of the tab order.
+export function updateScrollFocus(area: HTMLElement) {
+  if (area.scrollWidth > area.clientWidth || area.scrollHeight > area.clientHeight) area.tabIndex = 0
+  else area.removeAttribute('tabindex')
+}
+
 // Browser layout decides auto widths. Recompute offsets after font, image,
 // density or viewport changes, leaving room for an unpinned cell on small screens.
 export function observePins(scroll: HTMLElement) {
@@ -137,6 +143,7 @@ export function observePins(scroll: HTMLElement) {
   }
   const actions = scroll.querySelector<HTMLElement>('thead .datagrid-actions')
   function place() {
+    updateScrollFocus(scroll)
     scrollHint()
     const widths = cells.map(cell => cell.getBoundingClientRect().width)
     // A keyboard separator still needs its current value for auto-sized columns.
@@ -170,6 +177,7 @@ export function observePins(scroll: HTMLElement) {
   scroll.addEventListener('scroll', scrollHint, { passive: true })
   return () => {
     scroll.removeEventListener('scroll', scrollHint)
+    scroll.removeAttribute('tabindex')
     scroll.removeAttribute('data-scroll-left')
     scroll.removeAttribute('data-scroll-right')
     observer.disconnect()

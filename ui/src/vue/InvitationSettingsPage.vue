@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import TableScroll from './TableScroll.vue'
 import { router, usePage } from '@inertiajs/vue3'
 import { computed, ref } from 'vue'
 
@@ -38,7 +39,7 @@ function submit(event: SubmitEvent, key: 'email' | 'id') {
       <section class="flint-panel flint-section" :aria-label="t(labels.list)">
         <h2 v-if="!invitationSettings.recovery">{{ t(labels.list) }}</h2>
         <p v-if="invitationSettings.unavailable" role="status">{{ t('Pending invitations could not be loaded.') }}</p>
-        <div v-else-if="invitationSettings.rows.length" class="flint-table-wrap"><table class="flint-table">
+        <TableScroll v-else-if="invitationSettings.rows.length"><table class="flint-table">
           <thead><tr><th scope="col">{{ t('Email') }}</th><th scope="col">{{ t('Actions') }}</th></tr></thead>
           <tbody><tr v-for="row in invitationSettings.rows" :key="row.id"><td>{{ row.email }}</td><td>
             <form method="post" :action="invitationSettings.rowAction" @submit.prevent="submit($event, 'id')">
@@ -46,7 +47,7 @@ function submit(event: SubmitEvent, key: 'email' | 'id') {
               <button class="flint-button flint-button-secondary" :disabled="busy" type="submit">{{ t(labels.rowAction) }}</button>
             </form>
           </td></tr></tbody>
-        </table></div>
+        </table></TableScroll>
         <p v-else>{{ t(labels.empty) }}</p>
       </section>
     </div>

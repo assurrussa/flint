@@ -10,9 +10,9 @@ const { t } = useLocale()
 
 <template>
   <button class="flint-button flint-button-secondary" type="button"
-          :aria-expanded="open" :aria-label="t('Filters')" :title="t('Filters')" aria-controls="flint-list-filters" @keydown="preventRepeatedEnter"
-          :aria-description="t('Active filters: {count}', { count })" @click="emit('toggle')">
-    <Icon name="filters" /><span class="flint-tool-text">{{ t('Filters') }}</span>
+          :aria-expanded="open" :aria-label="count ? t('Filters') + ' ' + count : t('Filters')" :title="t('Filters')"
+          aria-controls="flint-list-filters" @keydown="preventRepeatedEnter" @click="emit('toggle')">
+    <Icon name="filters" /><span class="flint-tool-text">{{ t('Filters') + ' ' }}</span>
     <span v-if="count" class="flint-filter-count" aria-hidden="true">{{ count }}</span>
   </button>
 </template>

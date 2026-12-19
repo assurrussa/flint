@@ -804,7 +804,7 @@ test('a default sort keeps a record opened from global search in view', async ({
   await page.goto(list);
   await chooseDefault('by-name');
   await page.goto('/admin');
-  await button('Search administration').click();
+  await page.getByRole('button', { name: 'Search administration' }).click();
   const search = page.getByRole('dialog', { name: 'Search administration' });
   await search.getByRole('combobox').fill('DEMO-LAMP');
   await search.getByRole('option', { name: /Signal Lamp/ }).click();

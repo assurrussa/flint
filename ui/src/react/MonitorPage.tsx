@@ -1,4 +1,5 @@
 import { Link, router } from '@inertiajs/react'
+import { TableScroll } from './TableScroll.tsx'
 
 import type { ShellProps } from '../shared/contracts.ts'
 import { cellLabel, monitorTime, removeWake, type MonitorCell, type MonitorScreen, type MonitorTable } from '../shared/monitor.ts'
@@ -36,11 +37,11 @@ function Table({ table, id }: { table: MonitorTable, id: string }) {
   return (
     <section className="flint-panel flint-section flint-monitor" aria-labelledby={id}>
       <h2 id={id}>{t(table.description)}</h2>
-      {table.rows.length ? <div className="flint-table-wrap"><table className="flint-table">
+      {table.rows.length ? <TableScroll><table className="flint-table">
         <thead><tr>{table.columns.map(column => <th scope="col" key={column} data-actions={column === 'Actions' || undefined}>{t(column)}</th>)}</tr></thead>
         <tbody>{table.rows.map((row, i) => <tr key={i}>{row.map((cell, j) =>
           <td key={j} data-actions={table.columns[j] === 'Actions' || undefined}><Value cell={cell} /></td>)}</tr>)}</tbody>
-      </table></div> : <p>{table.empty && t(table.empty)}</p>}
+      </table></TableScroll> : <p>{table.empty && t(table.empty)}</p>}
     </section>
   )
 }

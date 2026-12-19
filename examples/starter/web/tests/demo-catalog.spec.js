@@ -108,7 +108,7 @@ test('searches related values and combines exact relation filters', async ({ pag
   await expect(search).toHaveValue('Riverside');
   expect(cleared).toBe(1);
 
-  const filters = page.getByRole('button', { name: 'Filters', exact: true });
+  const filters = page.getByRole('button', { name: /^Filters(?: 1)?$/ });
   await filters.click();
   await holdEnter(page.getByRole('button', { name: 'Reset filters' }), filters);
   await expect(page).toHaveURL(/filter\.search=Riverside/);
