@@ -62,7 +62,10 @@ For integration packages, link the package README directly.
 
 Use Node 24, Go from `go.mod` and Python 3. From the repository root, run
 `make deps docs-deps browser-install` once, followed by `make docs-check`.
-This runs the same guide and example checks as the pull request workflow.
+This runs the guide and example checks locally. The
+[Documentation workflow](https://github.com/assurrussa/flint/actions/workflows/docs.yml)
+runs on demand. Opening a pull request or merging it leaves the public
+site unchanged.
 
 | Check | What it covers |
 | --- | --- |
@@ -74,9 +77,9 @@ This runs the same guide and example checks as the pull request workflow.
 | `make test-first-login` | The same login scenarios from the local Git commit, including changes awaiting publication |
 
 The last two checks need Docker with `docker pull postgres:17-alpine`,
-Chromium and network access. The publication workflow runs the public
-consumer on `main` and on manual runs. A pull request can test a proposed
-installation revision locally before changing the guide.
+Chromium and network access. Every Documentation run tests the published
+Go revision in a clean application. Use `make test-first-login` to try a
+proposed revision locally before changing the installation guide.
 
 ### Preview the site
 
@@ -97,9 +100,27 @@ Run `make docs-test-site` before submitting site changes. Set
 `FLINT_REPORT_DIR` to an empty output directory to keep English screenshots.
 For WebKit, install its Playwright browser from `examples/starter/web`
 and run `npm --prefix site test -- --webkit` after a build.
-The Documentation workflow publishes the checked site from `main` to
-[GitHub Pages](https://assurrussa.github.io/flint/). To compare a published
-build with the same local commit, run `npm --prefix site test -- --published`.
+
+### Publish the site
+
+Open [Documentation](https://github.com/assurrussa/flint/actions/workflows/docs.yml)
+and choose **Run workflow**.
+
+| Goal | Branch | Publish checked documentation to GitHub Pages |
+| --- | --- | --- |
+| Check a change and download the English screenshots | Your branch | Leave unchecked |
+| Test the current main branch without deploying | `main` | Leave unchecked |
+| Publish the checked manual | `main` | Check the box |
+
+The `documentation-preview` artifact contains the screenshots. Only a
+successful check on `main` with `publish` enabled can run the deployment.
+After it finishes, compare the workflow commit with `ref` in the
+[published manifest](https://assurrussa.github.io/flint/manual.json).
+From a local checkout of that commit, run `make docs-build` and
+`npm --prefix site test -- --published` to verify the deployed site.
+
+[Context7](#verify-ownership-and-connect-updates) reads Markdown from
+GitHub independently. Publishing the site does not refresh its index.
 
 ### Add a documentation version
 
@@ -156,6 +177,14 @@ fixtures and obsolete migration instructions out of the public index.
 List real released tags in `previousVersions` only after publication.
 
 ### Verify ownership and connect updates
+
+For a one-time refresh, sign in to Context7 and open
+[Flint](https://context7.com/assurrussa/flint). Use the
+[manual refresh](https://context7.com/docs/library-updates) on that page.
+Wait for processing to finish and check a recently changed example.
+This path requires no GitHub secret.
+
+To manage the library and enable updates from GitHub Actions, follow these steps.
 
 1. Open the [library](https://context7.com/assurrussa/flint) in the intended
    teamspace. Follow [Claim your library](https://context7.com/docs/howto/claiming-libraries)
