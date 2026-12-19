@@ -16,8 +16,80 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/form"
 	"github.com/assurrussa/flint/resource"
 )
+
+func TestNamedPanelTargets(t *testing.T) {
+	for _, base := range []string{"/", "/office", "/staff/desk"} {
+		t.Run(base, func(t *testing.T) {
+			cfg := panelConfig()
+			cfg.BasePath, cfg.ClientFS = base, nil
+			list := func(r *web.Request) *web.Response {
+				edit := flint.To(r, "notes.edit", 3)
+				const relative = "/notes/3/edit?filter=a%26b&page=2"
+				if edit.Path() != relative || edit.URL() != flint.PanelURL(r, relative) {
+					t.Errorf("unexpected target %q %q", edit.Path(), edit.URL())
+				}
+				if got := flint.To(r, "notes.edit", "id", 5, "page", 9).Path(); got != "/notes/5/edit?filter=a%26b&page=9" {
+					t.Errorf("explicit parameter was lost in %q", got)
+				}
+				for _, target := range []flint.RouteTarget{
+					flint.To(r, "missing"), flint.To(r, "host.other"), flint.To(r, "notes.edit"),
+					flint.To(r, "notes.edit", ".."), flint.To(r, "notes.edit", "a/b"),
+				} {
+					if target.Path() != "" || target.URL() != "" {
+						t.Errorf("unexpected link %q", target.URL())
+					}
+				}
+				return flint.RenderGrid(r, flint.Grid{
+					Columns: []flint.GridColumn{{Key: "name", Label: "Name"}},
+					Rows: []flint.GridRow{{ID: "3", Values: map[string]any{}, Actions: []flint.GridAction{
+						edit.Action("edit", "Edit"), flint.To(r, "notes.remove", 3).Action("delete", "Remove"),
+					}}},
+				})
+			}
+			editor := func(r *web.Request) *web.Response {
+				return flint.To(r, "notes.update", r.PathValue("id")).RenderForm(form.Form{
+					Fields: []form.Field{form.Text("name", "Name")},
+				})
+			}
+			visible := func(r *web.Request) error {
+				if r.Header.Get("X-Child-Only") != "" {
+					return resource.ErrForbidden
+				}
+				return nil
+			}
+			module := flint.Module{ID: "notes", Routes: flint.Prefix("/notes",
+				flint.Get("/", list).Policy(visible).Menu("notes", "Notes").Renders(flint.GridPage).KeepQuery("page", "filter"),
+				flint.Get("/{id}/edit", editor).Name("notes.edit").Child("notes", "notes.edit", "Edit").Renders(flint.FormPage),
+				flint.Patch("/{id}", testRoute).Name("notes.update"),
+				flint.Delete("/{id}", testRoute).Name("notes.remove"),
+			)}
+			p := flint.New(cfg, flint.Shell(module)...)
+			app := laraveltest.New(t, laravel.Options{
+				Packages: []laravel.Package{p},
+				Routes: laravel.Routes{Web: func(router *routing.Router, _ *config.Config) {
+					router.Get("/other", testRoute).Name("host.other")
+				}},
+			})
+			const input = "?page=2&filter=a%26b&token=abc&back=https://example.test"
+			app.Get(p.URL("/notes")+input).AssertOK().AssertInertia(flint.GridPage).
+				AssertProp("grid.rows.0.actions.0.url", p.URL("/notes/3/edit?filter=a%26b&page=2")).
+				AssertPropMissing("grid.rows.0.actions.0.method").
+				AssertProp("grid.rows.0.actions.1.url", p.URL("/notes/3")).
+				AssertProp("grid.rows.0.actions.1.method", "DELETE")
+			target := p.URL("/notes/3/edit") + input
+			back := p.URL("/notes?filter=a%26b&page=2")
+			app.Get(target).AssertOK().AssertInertia(flint.FormPage).
+				AssertProp("form.url", p.URL("/notes/3")).AssertProp("form.method", "PATCH").
+				AssertProp("form.back.url", back).AssertProp("breadcrumbs.1.url", back).
+				AssertProp("navigation.1.url", p.URL("/notes")).AssertProp("activeUrl", p.URL("/notes"))
+			app.WithHeader("X-Child-Only", "1").Get(target).AssertOK().AssertInertia(flint.FormPage).
+				AssertProp("form.back.url", p.URL("/"))
+		})
+	}
+}
 
 func TestHostRoutesUseLaravelNamesAndPolicies(t *testing.T) {
 	for _, base := range []string{"/", "/staff/desk"} {
@@ -177,6 +249,9 @@ func TestInvalidHostRouteDeclarations(t *testing.T) {
 		{base.API().Menu("foo", "Foo"), "API route"},
 		{base.Under("foo"), "menu entry"},
 		{base.Icon("document"), "visible menu"},
+		{base.KeepQuery("page"), "static GET"},
+		{base.Menu("sales", "Sales").KeepQuery(), "at least one key"},
+		{base.Menu("sales", "Sales").KeepQuery(" "), "invalid KeepQuery"},
 		{flint.Get("/foo/../bar", testRoute), "invalid or reserved route"},
 		{flint.Get("/reports?active=1", testRoute), "invalid or reserved route"},
 		{flint.Get("/reports/{?}", testRoute), "invalid or reserved route"},

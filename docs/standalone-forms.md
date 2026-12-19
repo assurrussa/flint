@@ -38,13 +38,13 @@ functions from the starter, declare the routes together.
 
 ```go
 routes := flint.Prefix("/posts",
-    flint.Get("/", postIndex).Can("posts.view").Renders(flint.GridPage).Menu("posts", "My posts").Icon("document"),
-    flint.Get("/create", newPost).Can("posts.create").Renders(flint.FormPage).Child("posts", "posts.new", "New post"),
-    flint.Get("/{id}/edit", editPost).Can("posts.update").Renders(flint.FormPage).Child("posts", "posts.edit", "Edit post"),
-    flint.Post("/", h.Create).Can("posts.create"),
-    flint.Patch("/{id}", h.Update).Can("posts.update"),
-    flint.Delete("/{id}", h.Delete).Can("posts.delete"),
-    flint.Post("/{id}/restore", h.Restore).Can("posts.restore"),
+    flint.GetGrid("/", postIndex).Can("posts.view").Menu("posts", "My posts").Icon("document").KeepQuery("page"),
+    flint.GetForm("/create", newPost).Name("posts.new").Can("posts.create").Child("posts", "posts.new", "New post"),
+    flint.GetForm("/{id}/edit", editPost).Name("posts.edit").Can("posts.update").Child("posts", "posts.edit", "Edit post"),
+    flint.Post("/", h.Create).Name("posts.create").Can("posts.create"),
+    flint.Patch("/{id}", h.Update).Name("posts.update").Can("posts.update"),
+    flint.Delete("/{id}", h.Delete).Name("posts.delete").Can("posts.delete"),
+    flint.Post("/{id}/restore", h.Restore).Name("posts.restore").Can("posts.restore"),
 )
 ```
 
@@ -61,9 +61,14 @@ its own migration there too. Run Laravel migrations before opening the list.
 - `Menu` creates a visible destination. `Child` adds a hidden destination
   with breadcrumbs, an active section and a return link to an authorized
   parent. Use `WithNavigation` for localized titles and other options.
-- `Renders` tells Flint which component to check at startup. An older custom
+- `GetGrid` and `GetForm` combine `Get` with `Renders` so Flint can check the
+  selected component at startup. An older custom
   client needs a [rebuild](installation.md#choose-how-to-extend-the-panel)
   before enabling a module that uses `Flint/Grid` or `Flint/Form`.
+
+Use [named targets](routing.md#generate-urls) for links, commands and forms
+that share these paths. For example, `flint.To(r, "posts.edit", id).Action("edit", "Edit")`
+carries the allowed list selection to the editor. Plain relative paths work too.
 
 All the helpers return ordinary routes. Use `flint.Route` literals alongside
 them when convenient. Register site routes and external APIs with Laravel.

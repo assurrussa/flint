@@ -41,8 +41,8 @@ func Posts(create web.Handler, canPublish func(*web.Request) error) flint.Module
     return flint.Module{
         ID: "office.posts",
         Routes: flint.Prefix("/posts",
-            flint.Get("/", index).Renders(flint.GridPage).Menu("posts", "Posts").Icon("document"),
-            flint.Get("/create", newPost).Renders(flint.FormPage).Child("posts", "posts.new", "New post"),
+            flint.GetGrid("/", index).Menu("posts", "Posts").Icon("document"),
+            flint.GetForm("/create", newPost).Child("posts", "posts.new", "New post"),
             flint.Post("/", create),
         ).Policy(canPublish),
         Widgets:         postWidgets(canPublish),
@@ -106,7 +106,7 @@ func postIndex(r *web.Request) *web.Response {
         grid.Links = []flint.GridAction{{Key: "active", Label: postsTitle, Icon: "back", Path: postsPath}}
     } else {
         if flint.Can(r, createPost) {
-            grid.Links = append(grid.Links, flint.GridAction{Key: "new", Label: newPostTitle, Path: postsPath + "/create"})
+            grid.Links = append(grid.Links, flint.To(r, newPage).Action("new", newPostTitle))
         }
         grid.Links = append(grid.Links, flint.GridAction{Key: "trash", Label: postTrashTitle, Path: postsPath + "?trash=1"})
     }
@@ -134,26 +134,23 @@ to include. The receiving handler must check the target again.
 ```go
 func postRow(r *web.Request, post posts.Post) flint.GridRow {
     id := strconv.FormatInt(post.ID, 10)
-    path := postsPath + "/" + id
     version := map[string]string{starterRevisionColumn: strconv.FormatInt(post.Revision, 10)}
     row := flint.GridRow{ID: id, Values: map[string]any{postTitleKey: post.Title}}
     if post.DeletedAt != nil {
         if flint.Can(r, restorePost) {
-            row.Actions = []flint.GridAction{{
-                Key: "restore", Label: "Restore", Path: path + "/restore", Method: http.MethodPost,
-                Body: version, Success: "Post restored.",
-            }}
+            restore := flint.To(r, restorePost, id).Action("restore", "Restore")
+            restore.Body, restore.Success = version, "Post restored."
+            row.Actions = []flint.GridAction{restore}
         }
         return row
     }
     if flint.Can(r, updatePost) {
-        row.Actions = append(row.Actions, flint.GridAction{Key: "edit", Label: "Edit", Path: path + "/edit"})
+        row.Actions = append(row.Actions, flint.To(r, editPage, id).Action("edit", "Edit"))
     }
     if flint.Can(r, deletePost) {
-        row.Actions = append(row.Actions, flint.GridAction{
-            Key: "delete", Label: "Move to trash", Path: path, Method: http.MethodDelete,
-            Body: version, Confirm: "Move this post to trash?", Success: "Post moved to trash.",
-        })
+        remove := flint.To(r, deletePost, id).Action("delete", "Move to trash")
+        remove.Body, remove.Confirm, remove.Success = version, "Move this post to trash?", "Post moved to trash."
+        row.Actions = append(row.Actions, remove)
     }
     return row
 }

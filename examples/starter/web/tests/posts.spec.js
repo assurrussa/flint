@@ -305,3 +305,35 @@ test('switching language translates host labels and keeps the validation draft',
   await expect(link(nav, 'My posts')).toBeVisible();
   await expectIcon(link(row, 'Edit'), 'Edit');
 });
+
+test('a named edit link and its authorized breadcrumb preserve only the list selection', async ({ page }) => {
+  await signInDirectory(page);
+  const headers = {
+    Accept: 'application/json',
+    'X-CSRF-TOKEN': await page.locator('meta[name="csrf-token"]').getAttribute('content'),
+  };
+  for (let index = 1; index <= 21; index++) {
+    const res = await page.request.post(list, { headers, data: { title: 'Harbour journal ' + index, body: 'Low tide.' } });
+    expect(res.status()).toBe(204);
+  }
+  const selection = '?page=2';
+  await page.goto(list + selection + '&unrelated=omit&back=https://example.test');
+  const row = page.getByRole('row').filter({ has: page.getByText('Harbour journal 1', { exact: true }) });
+  const edit = link(row, 'Edit');
+  await expect(edit).toHaveAttribute('href', /^\/panel\/posts\/\d+\/edit\?page=2$/);
+  await expect(link(page, 'New post')).toHaveAttribute('href', list + '/create' + selection);
+  await edit.click();
+  const back = link(page.getByRole('main'), 'My posts');
+  await expect(back).toHaveAttribute('href', list + selection);
+  await back.click();
+  await expect(page).toHaveURL(list + selection);
+  await edit.click();
+  await page.getByRole('textbox', { name: 'Body', exact: true }).fill('The tide is coming in.');
+  const update = page.waitForRequest(req => req.method() === 'PATCH');
+  await button(page, 'Save changes').click();
+  expect(new URL((await update).url()).search).toBe('');
+  await expect(page).toHaveURL(list + selection);
+  await expect(row).toBeVisible();
+  await edit.click();
+  await expect(page.getByRole('textbox', { name: 'Body', exact: true })).toHaveValue('The tide is coming in.');
+});
