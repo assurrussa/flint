@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { field, isFormSubmission, signIn } from './support.js';
+import { field, isFormSubmission, signIn, visitCategoriesWith } from './support.js';
 
 const categoriesURL = '/admin/categories';
 const profileURL = '/admin/settings/profile';
@@ -188,13 +188,9 @@ test.describe('touch navigation', () => {
     await expect(page.locator('.flint-layout')).toHaveAttribute('data-sidebar', 'open');
     await expect.poll(async () => (await sidebar.boundingBox()).width).toBeGreaterThan(220);
     const name = 'FlintStarterExampleProject Administration';
-    await page.route(`**${categoriesURL}`, async route => {
-      const response = await route.fetch();
-      const data = await response.json();
-      data.props.brand = { ...data.props.brand, name };
-      await route.fulfill({ response, json: data });
-    }, { times: 1 });
-    await visitSidebar(page, categoriesURL);
+    await visitCategoriesWith(page, props => {
+      props.brand = { ...props.brand, name };
+    });
 
     async function checkBrand(container) {
       const link = container.getByRole('link', { name, exact: true });
@@ -282,16 +278,12 @@ test('Tab follows the visible header order as quick links move into the mobile m
   await page.setViewportSize({ width: 1440, height: 900 });
   await signIn(page);
   await page.goto('/admin');
-  await page.route(`**${categoriesURL}`, async route => {
-    const response = await route.fetch();
-    const data = await response.json();
-    data.props.headerLinks = [
+  await visitCategoriesWith(page, props => {
+    props.headerLinks = [
       { id: 'home', label: 'Start', url: '/admin' },
       { id: 'profile', label: 'My profile', url: profileURL },
     ];
-    await route.fulfill({ response, json: data });
-  }, { times: 1 });
-  await visitSidebar(page, categoriesURL);
+  });
   const bar = page.locator('.flint-topbar');
   const menu = bar.locator('.flint-header-links > details > summary');
   const shortcut = bar.getByRole('link', { name: 'Start', exact: true });
