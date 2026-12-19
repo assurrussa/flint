@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="flint-base-path" content="/testdata">
+  <title>Panel request lifecycle</title>
+</head>
+<body>
+  <div id="root"></div>
+  <script type="module">
+    const root = document.getElementById('root')
+    if (location.search === '?react') {
+      const { createElement, StrictMode, useEffect } = await import('react')
+      const { createRoot } = await import('react-dom/client')
+      const { usePanelRequest } = await import('../../src/react/hooks.ts')
+      const app = createRoot(root)
+      function Probe() {
+        const request = usePanelRequest()
+        useEffect(() => { window.request = request })
+        return null
+      }
+      app.render(createElement(StrictMode, null, createElement(Probe)))
+      window.unmount = () => app.unmount()
+    } else {
+      const { createApp, proxyRefs } = await import('vue')
+      const { usePanelRequest } = await import('../../src/vue/composables.ts')
+      const app = createApp({
+        setup() {
+          window.request = proxyRefs(usePanelRequest())
+          return () => null
+        },
+      })
+      app.mount(root)
+      window.unmount = () => app.unmount()
+    }
+  </script>
+</body>
+</html>

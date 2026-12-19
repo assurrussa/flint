@@ -410,6 +410,10 @@ test-starter-video:
 	$(MAKE) starter-assets
 	cd examples/starter && $(GO) test -race -count=1 -v .
 
+.PHONY: test-panel-request
+test-panel-request:
+	node ui/tools/test-panel-request.mjs
+
 test-datagrid:
 	node ui/tools/test-datagrid-browser.mjs
 
@@ -443,7 +447,7 @@ check-fast-ui:
 	cd ui && node --test --test-concurrency=2 --test-reporter=dot \
 	  tools/sdkV2.test.ts tools/guest.test.ts tools/access.test.ts tools/csrf.test.ts \
 	  tools/customPage.test.ts tools/datagrid-boundary.test.ts tools/grid-views.test.ts \
-	  tools/reactiveForm.test.ts tools/writeState.test.ts tools/standaloneForm.test.ts \
+	  tools/reactiveForm.test.ts tools/writeState.test.ts tools/panelRequest.test.ts tools/standaloneForm.test.ts \
 	  tools/standaloneGrid.test.ts tools/navigationBadges.test.ts tools/dashboard.test.ts
 
 # Keep the browser modes sequential: they use the same local ports.
@@ -454,7 +458,7 @@ check-all: check-section-sql-fixtures check-action-form-sql-fixtures test-integr
 	$(MAKE) check-common FLINT_CHECK_SECTION_SQL=1 FLINT_CHECK_ACTION_FORMS_SQL=1
 
 check-common:
-	$(MAKE) vet fmt-check lint test-ui ui-check-generated test-datagrid test-browser-minimal
+	$(MAKE) vet fmt-check lint test-ui ui-check-generated test-datagrid test-panel-request test-browser-minimal
 	@set -eu; \
 	  fixture=$$(mktemp -d "$${TMPDIR:-/tmp}/flint-check.XXXXXXXX"); \
 	  trap 'rm -rf "$$fixture"' EXIT; \
