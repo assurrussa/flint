@@ -1121,23 +1121,18 @@ const russian: Record<string, string> = {
   'This profile changed since you opened it.': 'Профиль изменился с момента открытия.',
 }
 
-const catalogs = new Map<string, Record<string, string>>([
-  ['ru', { ...russian }],
-])
+// Registered application text is separate from built-in panel copy. An
+// unrelated Flint message must never rename a host destination or widget.
+const catalogs = new Map<string, Record<string, string>>()
 
 export function registerMessages(locale: Language, messages: Record<string, string>) {
   const tag = normalizeLocaleTag(locale)
   if (!tag) throw new Error(`Invalid locale code: ${String(locale)}`)
   const key = tag.toLowerCase()
-  const existing = catalogs.get(key)
-  if (existing) {
-    Object.assign(existing, messages)
-  } else {
-    catalogs.set(key, { ...messages })
-  }
+  catalogs.set(key, { ...catalogs.get(key), ...messages })
 }
 
-function lookupCatalog(key: string, message: string): string | undefined {
+function lookupHostMessage(key: string, message: string): string | undefined {
   const exact = catalogs.get(key)
   if (exact && Object.hasOwn(exact, message)) return exact[message]
   const dash = key.indexOf('-')
@@ -1146,6 +1141,11 @@ function lookupCatalog(key: string, message: string): string | undefined {
     if (base && Object.hasOwn(base, message)) return base[message]
   }
   return undefined
+}
+
+function lookupCatalog(key: string, message: string) {
+  const builtIn = (key === 'ru' || key.startsWith('ru-')) && Object.hasOwn(russian, message)
+  return lookupHostMessage(key, message) ?? (builtIn ? russian[message] : undefined)
 }
 
 const errors: Record<string, [string, string]> = {
@@ -1226,9 +1226,12 @@ export function localized(language: Language, fallback: string, choices?: Locali
   return fallback
 }
 
-// Only translate headings declared by the application. Record values are data.
+export function hostLabel(language: Language, label: string, labels?: Localized) {
+  return localized(language, lookupHostMessage(localeKey(language), label) ?? label, labels)
+}
+
 export function localizedTitle(language: Language, { title, titles }: { title: string, titles?: Localized }) {
-  return localized(language, translate(language, title), titles)
+  return hostLabel(language, title, titles)
 }
 
 export function localizedError(language: Language, fallback = '', code?: string, parameters?: Parameters) {

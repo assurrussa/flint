@@ -22,7 +22,10 @@ test('the host catalog translates headings and shortcuts while preserving live v
   const item = { label: 'Spring', value: 0 }
   const links: Widget = { key: 'links', title: 'Editorial desk', kind: 'actions', span: 6, items: [item] }
   const list: Widget = { ...links, key: 'list', kind: 'list', titles: { ru: 'Статьи' } }
-  const [actions, records] = dashboardCards([links, list], { order: ['links', 'list'], hidden: [] }, 'ru')
+  const chart: Widget = { key: 'chart', title: 'History', kind: 'chart', span: 6 }
+  const [actions, records, history] = dashboardCards([links, list, chart], { order: [], hidden: [] }, 'ru')
+  // "History" also exists in Flint's Russian catalog, but the app never translated this title.
+  assert.equal(history.heading, 'History')
   assert.equal(actions.heading, 'Редакция')
   assert.equal(actions.rows[0].label, 'Весна')
   assert.equal(records.heading, 'Статьи')

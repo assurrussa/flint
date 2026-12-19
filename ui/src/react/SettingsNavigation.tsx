@@ -1,7 +1,7 @@
 import { Link } from '@inertiajs/react'
 import { useRef, useState } from 'react'
 import type { ShellProps } from '../shared/contracts.ts'
-import { localizedTitle } from '../shared/locale.ts'
+import { localized } from '../shared/locale.ts'
 import { activeSetting, settingsNavigation, type SettingsLink } from '../shared/settings.ts'
 import '../shared/settings.css'
 import { Icon } from './Icon.tsx'
@@ -27,7 +27,7 @@ export function SettingsNavigation({ settingsItems, profile, settingsSection, ac
       <button ref={toggle} type="button" className="flint-button flint-button-secondary flint-settings-toggle"
         aria-expanded={open} onClick={() => setOpen(!open)}>
         {t('Settings sections')}
-        {current && <span className="flint-sr-only">{localizedTitle(language, current)}</span>}
+        {current && <span className="flint-sr-only">{localized(language, t(current.title), current.titles)}</span>}
         <Icon name="chevron" />
       </button>
       {groups.map(group => <div key={group.title} className="flint-settings-group">
@@ -36,9 +36,9 @@ export function SettingsNavigation({ settingsItems, profile, settingsSection, ac
           {link.section || link.inertia
             ? <Link href={link.url} preserveState={!!link.section} preserveScroll={!!link.section}
                 aria-current={active(link) ? 'page' : undefined}>
-                {localizedTitle(language, link)}
+                {localized(language, t(link.title), link.titles)}
               </Link>
-            : <a href={link.url} aria-current={active(link) ? 'page' : undefined}>{localizedTitle(language, link)}</a>}
+            : <a href={link.url} aria-current={active(link) ? 'page' : undefined}>{localized(language, t(link.title), link.titles)}</a>}
         </li>)}</ul>
       </div>)}
     </nav>
