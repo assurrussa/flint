@@ -15,6 +15,17 @@ func Get(path string, handler web.Handler) Route {
 	return Route{Method: http.MethodGet, Path: path, Handler: handler}
 }
 
+// GetGrid declares a GET handler that renders the built-in grid page.
+func GetGrid(path string, handler web.Handler) Route {
+	return Get(path, handler).Renders(GridPage)
+}
+
+// GetForm declares a GET handler that renders the built-in form page.
+// Register the write handler separately with Post, Put or Patch.
+func GetForm(path string, handler web.Handler) Route {
+	return Get(path, handler).Renders(FormPage)
+}
+
 // Post declares a panel POST route handled by the application.
 func Post(path string, handler web.Handler) Route {
 	return Route{Method: http.MethodPost, Path: path, Handler: handler}

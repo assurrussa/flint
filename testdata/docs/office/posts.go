@@ -16,8 +16,8 @@ func Posts(create web.Handler, canPublish func(*web.Request) error) flint.Module
 	return flint.Module{
 		ID: "office.posts",
 		Routes: flint.Prefix("/posts",
-			flint.Get("/", index).Renders(flint.GridPage).Menu("posts", "Posts").Icon("document"),
-			flint.Get("/create", newPost).Renders(flint.FormPage).Child("posts", "posts.new", "New post"),
+			flint.GetGrid("/", index).Menu("posts", "Posts").Icon("document"),
+			flint.GetForm("/create", newPost).Child("posts", "posts.new", "New post"),
 			flint.Post("/", create),
 		).Policy(canPublish),
 		Widgets:         postWidgets(canPublish),

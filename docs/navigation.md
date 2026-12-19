@@ -54,6 +54,24 @@ Check `back.URL != ""` before offering a link.
 A parent controls placement. It never grants the child access. Test each
 direct URL even when you cannot find its link.
 
+## Return to the same list
+
+Use `KeepQuery` on a static GET destination to remember a selection.
+
+```go
+flint.GetGrid("/posts", index).Menu("posts", "Posts").KeepQuery("page", "sort")
+```
+
+From `/office/posts?page=2&sort=title&debug=1`, a [named link](routing.md#generate-urls)
+to a direct child carries `page=2&sort=title`. The breadcrumb, `PanelBack`
+and the built-in form's return visit point to that same selection. Explicit
+target parameters take priority. The sidebar, search results and writes
+keep their normal URLs. A hidden or denied parent never passes its query
+to a different ancestor.
+
+Keep only public selection keys. Validate their values on every request.
+Flint derives the destination from the authorized navigation tree.
+
 ## Translate and order a destination
 
 Use `WithNavigation` in place of `Menu` when you need titles in multiple

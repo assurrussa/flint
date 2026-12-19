@@ -115,6 +115,10 @@ after #177 and cover only their own host configurations.
 
 ### Added
 
+- [Named panel targets](docs/routing.md#generate-urls) reuse Laravel routes
+  for links, row actions and forms. `GetGrid` and `GetForm` declare the two
+  built-in pages. `KeepQuery` preserves selected list parameters on a
+  round trip through a child page and its breadcrumb.
 - [The host application guide](docs/host-application.md) covers `flint.Shell`,
   named Laravel routes, route groups, native middleware and policies, and
   `flint.Can`. The same route can supply a menu link, icon, breadcrumb,

@@ -108,6 +108,8 @@ individual records in the handler, including the JSON endpoint.
 | Declaration | Typical handler |
 | --- | --- |
 | `flint.Get("/posts", list)` | List records or display a form |
+| `flint.GetGrid("/posts", index)` | Declare a GET requiring the built-in grid |
+| `flint.GetForm("/posts/create", create)` | Declare a GET requiring the built-in form |
 | `flint.Post("/posts", h.Create)` | Create a post |
 | `flint.Put("/posts/{id}", h.Replace)` | Replace a representation if the application supports it |
 | `flint.Patch("/posts/{id}", h.Update)` | Change selected attributes |
@@ -119,6 +121,36 @@ your own use case. HTTP verbs select handlers. The application decides what
 each operation does. See [the complete posts module](standalone-forms.md).
 
 ## Generate URLs
+
+In a panel handler, name a route once and use `flint.To` when the path
+has parameters. The handler still decides which links the viewer may see.
+
+```go
+routes := flint.Prefix("/posts",
+    flint.GetGrid("/", index).Can("posts.view").Menu("posts", "Posts").KeepQuery("page"),
+    flint.GetForm("/{id}/edit", edit).Name("posts.edit").Can("posts.update").
+        Child("posts", "posts.edit", "Edit post"),
+    flint.Patch("/{id}", update).Name("posts.update").Can("posts.update"),
+)
+```
+
+For post 42 on page 2 of `/office/posts`, a single route supplies each
+representation. `Name` tells Laravel how to find the endpoint. `Can` checks
+a permission independently, even when both strings happen to match.
+
+| In a panel handler | Result |
+| --- | --- |
+| `flint.To(r, "posts.edit", 42).Path()` | `/posts/42/edit?page=2` |
+| `flint.To(r, "posts.edit", 42).URL()` | `/office/posts/42/edit?page=2` |
+| `flint.To(r, "posts.edit", 42).Action("edit", "Edit")` | A grid link with the standard pencil icon |
+| `flint.To(r, "posts.update", 42).RenderForm(f)` | A form submitting PATCH to `/office/posts/42` |
+
+Parameters follow Laravel's `urls.Route` conventions. For multiple path
+parameters supply names and values in pairs. A missing name, a route
+outside the panel or invalid parameters give an empty path and URL.
+Omit empty links on custom pages. The built-in renderers reject invalid
+targets. During read-only requests, write URLs are empty and grid write
+actions are omitted. See [returning to the list](navigation.md#return-to-the-same-list).
 
 From an ordinary site handler, return `web.RedirectRoute("office.sales")`.
 Use `urls.Route(r, "office.sales")` from `go.laravel.com/urls` when you need

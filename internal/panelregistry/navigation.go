@@ -176,16 +176,27 @@ func (reg *Registry) ResolveNavigation(r *web.Request, state *panelweb.PanelStat
 	}
 	state.Destination = reg.RoutesByName[name].Destination
 	state.Breadcrumbs, state.ActiveURL = reg.ancestry(state.Destination, byID)
+	runtime.Back = reg.backLink(r, state)
+}
+
+// Only a direct, authorized parent may receive its list selection. If it
+// is hidden, a more distant ancestor keeps its own URL.
+func (reg *Registry) backLink(r *web.Request, state *panelweb.PanelState) panelweb.NavigationItem {
 	current := r.URL.EscapedPath()
-	landing := panelweb.SettingsLandingURL(panelweb.BasePath(r.Context()), runtime.Settings)
+	landing := panelweb.SettingsLandingURL(panelweb.BasePath(r.Context()), panelweb.StateData(state).Settings)
 	for i := len(state.Breadcrumbs) - 1; i >= 0; i-- {
 		item := state.Breadcrumbs[i]
 		if item.URL == "" || item.URL == current || item.ID == panelweb.SettingsID && landing == current {
 			continue
 		}
-		runtime.Back = item
-		break
+		if item.ID == reg.NavByID[state.Destination].Parent {
+			parent := reg.NavRoutes[reg.NavByID[item.ID].Path]
+			item.URL = panelweb.CarryQuery(r, parent.Route, item.URL)
+			state.Breadcrumbs[i] = item
+		}
+		return item
 	}
+	return panelweb.NavigationItem{}
 }
 
 func (reg *Registry) accountAncestry(
