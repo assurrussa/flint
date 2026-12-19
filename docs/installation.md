@@ -11,6 +11,9 @@ Use Go 1.27.5 with Laravel Go v0.4.0. Choose one way to start.
 React is the default. Both embedded clients ship with the Go module. You
 can switch to Vue without installing npm packages.
 
+For a complete first project, [build a posts panel](posts-tutorial.md).
+You will publish your first draft through a Go action.
+
 ## Try Flint locally
 
 If you want to see the panel before installing it into your app, clone the

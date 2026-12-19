@@ -152,7 +152,8 @@ class ReleaseTest(unittest.TestCase):
     def test_go_versions_before_and_after_rc(self):
         cases = ['two interactive account creations', 'four ineligible targets rejected']
         for client in ('react', 'vue'):
-            for mode in ('independent /admin', 'independent /office', 'host /admin', 'access /admin', 'access /office'):
+            for mode in ('independent /admin', 'independent /office', 'posts /office',
+                         'host /admin', 'access /admin', 'access /office'):
                 cases.append(f'{mode} {client}')
         log = ('Installing a with an empty GOMODCACHE\nall modules verified\ngo.laravel.com v0.4.0\n'
                + ''.join(f'PASS {name}\n' for name in cases) + MODULE + ' ')
@@ -160,6 +161,9 @@ class ReleaseTest(unittest.TestCase):
                         'v1.0.0-rc.1.0.20261218122214-67f059812fed', 'v1.0.1-0.20261218122214-67f059812fed'):
             evidence = validate('test-first-login', log + version, self.directory, self.report)
             self.assertEqual(evidence['version'], version)
+            self.assertTrue(evidence['posts'])
+            self.assertRaises(Invalid, validate, 'test-first-login', log.replace('posts /office vue', 'unrelated') + version,
+                              self.directory, self.report)
         self.report.update(mode='published', tag='v1.0.0')
         self.assertRaises(Invalid, validate, 'test-first-login', log + 'v1.0.0-rc.1', self.directory, self.report)
 

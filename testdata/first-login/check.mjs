@@ -5,6 +5,50 @@ import { chromium, expect } from '@playwright/test';
 const [origin, panel, mode, digest] = process.argv.slice(2);
 const password = readFileSync(0, 'utf8');
 const browser = await chromium.launch();
+const independent = mode === 'independent' || mode === 'posts';
+
+async function checkPosts(page) {
+  const list = panel + '/posts';
+  const title = 'A weekend by the coast ' + digest.slice(0, 8);
+  const button = (root, name) => root.getByRole('button', { name, exact: true });
+  const row = page.getByRole('row').filter({ hasText: title });
+  await page.getByRole('navigation', { name: 'Administration' }).getByRole('link', { name: 'Posts' }).click();
+  await expect(page).toHaveURL(origin + list);
+  await page.getByRole('link', { name: 'New record' }).click();
+  const input = page.getByRole('textbox', { name: /Title/ });
+  await input.fill(title);
+  await expect(page.getByRole('checkbox', { name: 'Published' })).toHaveCount(0);
+  await button(page, 'Save').click();
+  await row.getByRole('link', { name: 'Edit' }).click();
+  await input.fill(title + ' revised');
+  await button(page, 'Save').click();
+  await expect(row).toContainText('revised');
+  await button(row, 'Move to trash').click();
+  await button(page.getByRole('dialog'), 'Move to trash').click();
+  await expect(row).toHaveCount(0);
+  await page.goto(list + '?filter.deleted=true');
+  await button(row, 'Restore').click();
+  await expect(row).toHaveCount(0);
+  await page.goto(list);
+  await button(row, 'Row actions').click();
+  await button(row, 'Publish').click();
+  const submitted = page.waitForResponse(response => response.url().endsWith('/actions/publish'));
+  await button(page.getByRole('dialog'), 'Publish').click();
+  const published = await submitted;
+  expect(published.status()).toBe(200);
+  await expect(row).toContainText('Yes');
+  await page.reload();
+  await expect(row).toContainText('Yes');
+  await expect(button(row, 'Row actions')).toHaveCount(0);
+  await expect(button(row, 'Move to trash')).toHaveCount(0);
+  const revision = BigInt(published.request().postDataJSON().revision) + 1n;
+  const token = await page.locator('meta[name="csrf-token"]').getAttribute('content');
+  const again = await page.request.post(published.url(), {
+    headers: { Accept: 'application/json', 'X-CSRF-TOKEN': token },
+    data: { revision: String(revision), confirmed: true },
+  });
+  expect(again.status()).toBe(403);
+}
 
 async function checkOffice(page, panel, manager) {
   await page.goto(panel + '/support');
@@ -37,7 +81,7 @@ async function visit(email, expected, access) {
     ? route.continue() : route.abort());
   const guest = await page.goto(panel);
   expect(guest.status()).toBe(200);
-  const path = mode === 'independent' ? panel + '/login' : '/staff/sign-in';
+  const path = independent ? panel + '/login' : '/staff/sign-in';
   expect(new URL(page.url()).pathname).toBe(path);
   await page.getByLabel('Email', { exact: true }).fill(email + '@example.test');
   await page.getByLabel('Password', { exact: true }).fill(password);
@@ -51,13 +95,14 @@ async function visit(email, expected, access) {
     const script = await page.locator('script[type="module"][src*="/app.js"]').getAttribute('src');
     const bundle = await page.request.get(script);
     expect(createHash('sha256').update(await bundle.body()).digest('hex')).toBe(digest);
-    if (mode !== 'independent') await checkOffice(page, panel, email === 'manager');
+    if (mode === 'posts') await checkPosts(page);
+    if (!independent) await checkOffice(page, panel, email === 'manager');
     if (access) expect((await page.request.get(panel + '/access')).status()).toBe(access);
   }
   const cookies = await page.context().cookies();
   const panelPaths = cookies.filter(cookie => cookie.name === 'flint_admin_session').map(cookie => cookie.path);
-  expect(panelPaths).toEqual(mode === 'independent' ? [panel] : []);
-  if (mode !== 'independent') {
+  expect(panelPaths).toEqual(independent ? [panel] : []);
+  if (!independent) {
     expect((await page.goto('/')).status()).toBe(200);
     await expect(page.getByRole('heading', { name: "Let's get started" })).toBeVisible();
     const api = await page.request.get('/api/version');
@@ -67,7 +112,7 @@ async function visit(email, expected, access) {
 }
 
 try {
-  if (mode === 'independent') {
+  if (independent) {
     await visit('owner', 200);
   } else {
     await visit('manager', 200, mode === 'access' ? 200 : undefined);
