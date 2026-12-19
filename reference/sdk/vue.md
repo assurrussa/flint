@@ -178,7 +178,7 @@ The server supplies both the action and the grants for this page of records.
 
 ### FileRemoval
 
-`type FileRemoval = 'available' | 'staged';` · [type source](../../ui/src/shared/editor.ts#L103)
+`type FileRemoval = 'available' | 'staged';` · [type source](../../ui/src/shared/editor.ts#L104)
 
 ### FileUpload
 
@@ -714,7 +714,7 @@ Invalidate the current bell count after an application event. The server supplie
 
 ### registerMessages
 
-`registerMessages(locale: Language, messages: Record<string, string>)` · [value source](../../ui/src/shared/locale.ts#L1128)
+`registerMessages(locale: Language, messages: Record<string, string>)` · [value source](../../ui/src/shared/locale.ts#L1130)
 
 ### restoreFocus
 

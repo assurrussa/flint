@@ -129,5 +129,10 @@ rejects a redirect. A Laravel 422 response supplies field errors and keeps
 the draft. An error for an invisible key appears in the summary. On 409,
 reload the current record before attempting a new edit.
 
+If the write succeeded but a host guard or network error interrupted the
+return visit, the form [confirms the save](standalone-saved-form-react.png)
+and offers **Continue**. This
+retries only the GET. The original submission stays disabled.
+
 See [the complete validation and DTOs](requests.md) or
 [use the React or Vue controls directly](components.md).

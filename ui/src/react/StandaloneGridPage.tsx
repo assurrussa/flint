@@ -28,7 +28,7 @@ export function StandaloneGridPage({ grid, ...shell }: ShellProps & { grid: Stan
       </Link>)}
     </PageHeader>
     <section className="flint-panel flint-list flint-standalone-grid" aria-label={table.label}>
-      {state.error && <Alert actions={<Button variant="secondary" onClick={actions.refresh}>{t('Refresh list')}</Button>}>
+      {state.error && <Alert tone={state.saved ? 'warning' : 'error'} actions={<Button variant="secondary" onClick={actions.refresh}>{t('Refresh list')}</Button>}>
         {state.error}
       </Alert>}
       <DataGrid {...table} busy={state.busy} onNavigate={url => router.visit(url)}

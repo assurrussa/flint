@@ -14,6 +14,26 @@ function product(size: string | null): InlineProps {
   }
 }
 
+test('inline save retries only the read after the host cancels a refresh', async t => {
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: { location: { href: 'https://example.test/admin/products' } } })
+  t.after(() => { Reflect.deleteProperty(globalThis, 'window') })
+  const send = t.mock.method(globalThis, 'fetch', async () => Response.json({ location: '/admin/products' }))
+  const props = product('S')
+  const draft = { ...inlineDraft(props), value: 'M' }
+  const stale = await saveInline(props, draft, { reload: () => {} })
+  assert.deepEqual(stale, { saved: true, message: 'Saved. Reload the list to see the changes.' })
+  const result = await saveInline(props, { ...draft, saved: true }, {
+    reload(options) {
+      options?.onStart?.({} as never)
+      options?.onBeforeUpdate?.({} as never)
+      options?.onSuccess?.({} as never)
+      options?.onFinish?.({} as never)
+    },
+  })
+  assert.equal(result, '')
+  assert.equal(send.mock.callCount(), 1)
+})
+
 test('a retired select value belongs only to the row that still uses it', () => {
   const props = product('S')
   const other = { ...product('M'), choices: props.choices }
