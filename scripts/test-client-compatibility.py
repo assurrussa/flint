@@ -9,6 +9,7 @@ import subprocess
 import tempfile
 
 from fixture_env import fixture_environment
+from upgrade_client import archive, check_integrity, vite_update
 
 BASE = "5680d481fc03edb352d8ac3210ae69c097b5d62b"
 WEB = Path("examples/starter/web").resolve()
@@ -88,7 +89,12 @@ def recover(work, client):
     shutil.copytree(work / "ui/scaffold" / client, ui)
     shutil.copyfile(work / f"ui/sdk/flint-{client}.tgz", ui / "flint-sdk.tgz")
     run(work / "prepare", "-client", client, cwd=work)
+    # The host owns package.json. Follow the same upgrade steps as the guide.
+    sdk = archive(ui, Path("."), "recovery")
+    if version := vite_update(ui, Path(".")):
+        run(NPM, "pkg", "set", "devDependencies.vite=" + version, cwd=ui)
     run(NPM, "install", "--package-lock-only", "./flint-sdk.tgz", "--no-fund", "--no-audit", cwd=ui)
+    check_integrity(ui, sdk, "recovery")
     run(NPM, "ci", "--no-fund", "--no-audit", cwd=ui)
     run(NPM, "run", "typecheck", cwd=ui)
     run(NPM, "run", "build", cwd=ui)
@@ -97,9 +103,9 @@ def recover(work, client):
 
 with tempfile.TemporaryDirectory(prefix="flint-clients-") as temp:
     work = Path(temp).resolve()
-    archive = work / "previous.tar"
-    run("git", "archive", "--output=" + str(archive), BASE, "ui/dist", "ui/sdk", "ui/scaffold")
-    run("tar", "-xf", archive, "-C", work)
+    previous = work / "previous.tar"
+    run("git", "archive", "--output=" + str(previous), BASE, "ui/dist", "ui/sdk", "ui/scaffold")
+    run("tar", "-xf", previous, "-C", work)
     run(GO, "-C", "examples/starter", "build", "-o", work / "starter", ".")
     run(GO, "build", "-o", work / "prepare", "./cmd/flint-ui")
     for client in ("react", "vue"):
