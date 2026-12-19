@@ -47,12 +47,18 @@ return links when switching an existing section.
 
 Run the standalone tool before booting a host whose current client is
 incompatible. Preserve your local Vite configuration and custom pages.
-For a React project, refresh the lockfile from the newly exported archive
-before using `npm ci`.
+The SDK declares an exact Vite peer. The current scaffold uses Vite
+`8.3.8` for both clients. When upgrading a client generated with `8.3.3`,
+update the development dependency before refreshing the lockfile or
+npm will report `ERESOLVE`. Check the version in the selected SDK if
+your application uses another revision.
+
+For a React project, run the following from the host module.
 
 ```sh
 go run github.com/assurrussa/flint/cmd/flint-ui -client react
 cd flint-ui/react
+npm pkg set devDependencies.vite=8.3.8
 npm install --package-lock-only ./flint-sdk.tgz
 npm ci
 npm run typecheck:extensions

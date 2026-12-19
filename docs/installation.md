@@ -221,8 +221,8 @@ npm run build
 Use `vue` in both places for Vue. Point `Config.ClientFS` at the **contents**
 of `dist` and register the matching [custom page](custom-pages.md) after
 building. Once the app boots, `go run . flint:prepare-ui` refreshes its selected
-SDK. In an existing client, run `npm install --package-lock-only ./flint-sdk.tgz`
-before `npm ci` to refresh the archive integrity. Keep your Vite configuration.
+SDK. For an existing project, [match the Vite peer and refresh the lockfile](upgrading.md#refresh-an-existing-custom-client)
+before `npm ci`. Keep your Vite configuration.
 For older clients, [adopt the extension check](catalog-package.md#check-installed-extensions)
 and merge any missing development dependencies before refreshing the lockfile.
 Keep your existing TypeScript settings and local overrides.
@@ -246,6 +246,7 @@ command. Use `vue` instead of `react` in both places for Vue.
 ```sh
 go run github.com/assurrussa/flint/cmd/flint-ui -client react
 cd flint-ui/react
+npm pkg set devDependencies.vite=8.3.8
 npm install --package-lock-only ./flint-sdk.tgz
 npm ci
 npm run typecheck:extensions
