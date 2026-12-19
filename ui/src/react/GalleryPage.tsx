@@ -16,6 +16,8 @@ import { GalleryCommand } from './GalleryCommand.tsx'
 import { Alert, Badge, Button, Drawer, PageHeader, Panel, Tabs } from './primitives.tsx'
 import { GallerySection } from './GallerySection.tsx'
 import { Shell } from './Shell.tsx'
+import { ComponentExamples } from './ComponentExamples.tsx'
+import ShellExample from '../shared/examples/Shell.tsx'
 import { HtmlEditor } from './HtmlEditor.tsx'
 import { RichTextField } from './RichTextField.tsx'
 
@@ -25,6 +27,14 @@ export function GalleryPage(props: ShellProps & { galleryCommand?: GalleryRoutes
   const [slug, setSlug] = useState(sample?.choices.title ?? '')
   const examples = galleryGuide(!!props.galleryCommand)
   const [showExamples, setShowExamples] = useState(false)
+  const [selected, select] = useState('Button')
+  const [fullPage, setFullPage] = useState(false)
+  function previewPage(open: boolean) {
+    setFullPage(open)
+    requestAnimationFrame(() => document.querySelector<HTMLElement>(
+      open ? '.flint-heading button' : '.flint-examples select',
+    )?.focus())
+  }
   const [tone, setTone] = useState('info')
   const [badge, setBadge] = useState(true)
   const options = feedbackExamples(t)
@@ -65,6 +75,7 @@ export function GalleryPage(props: ShellProps & { galleryCommand?: GalleryRoutes
     setValidate(false)
     setDrawer(false)
   }
+  if (fullPage) return <ShellExample shell={props} onBack={() => previewPage(false)} />
   return <Shell {...props} title={t('Component gallery')}>
     <PageHeader title={t('Component gallery')} />
     <nav className="flint-example-nav" aria-label={t('Component examples')}
@@ -73,9 +84,11 @@ export function GalleryPage(props: ShellProps & { galleryCommand?: GalleryRoutes
         onClick={() => setShowExamples(!showExamples)}>
         {t('Component examples')} <Icon name="chevron" />
       </button>
+      <a href="#gallery-components">{t('Explore components')}</a>
       {examples.map(item => <a key={item.target} href={'#' + item.target}>{t(item.title)}</a>)}
       <a href="#gallery-code">{t('Code examples')}</a>
     </nav>
+    <ComponentExamples name={selected} select={select} openShell={() => previewPage(true)} />
     <div className="flint-gallery">
       <section className="flint-panel flint-section" aria-labelledby="gallery-controls">
         <h2 id="gallery-controls">{t('Controls')}</h2>

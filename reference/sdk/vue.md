@@ -426,7 +426,7 @@ Only the row's readable values reach a host detail component.
 
 ### SectionEditor
 
-`SectionEditor · defineProps<{ section: SectionDescriptor | SectionForm /** Required for a plain SectionDescriptor. Overrides SectionForm controls. */ fields?: readonly SectionFieldSpec[] saveLabel?: string savedMessage?: string useCurrentLabel?: string keepDraftLabel?: string stoppedMessage?: string }>() · defineEmits<{ saved: [section: SectionDescriptor, result: SectionResult] rebased: [section: SectionDescriptor] }>()` · [value source](../../ui/src/vue/SectionEditor.vue#L1)
+`SectionEditor · defineProps<{ section: SectionDescriptor | SectionForm /** Required for a plain SectionDescriptor. Overrides SectionForm controls. */ fields?: readonly SectionFieldSpec[] /** Use the host's write callback in place of the default HTTP request. */ save?: StandaloneSectionOptions['save'] saveLabel?: string savedMessage?: string useCurrentLabel?: string keepDraftLabel?: string stoppedMessage?: string }>() · defineEmits<{ saved: [section: SectionDescriptor, result: SectionResult] rebased: [section: SectionDescriptor] }>()` · [value source](../../ui/src/vue/SectionEditor.vue#L1)
 
 ### SectionFieldSpec
 
