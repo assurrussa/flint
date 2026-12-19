@@ -10,7 +10,7 @@ import tarfile
 import tempfile
 import unittest
 
-from upgrade_client import check_integrity, check_package, check_unchanged, snapshot, sources
+from upgrade_client import check_integrity, check_package, check_unchanged, snapshot, sources, vite_update
 
 
 class UpgradeChecks(unittest.TestCase):
@@ -18,6 +18,22 @@ class UpgradeChecks(unittest.TestCase):
         scratch = tempfile.TemporaryDirectory()
         self.addCleanup(scratch.cleanup)
         self.host = Path(scratch.name)
+
+    def test_vite_update_uses_the_selected_client_without_editing_host_files(self):
+        for client, version in (("react", "8.3.8"), ("vue", "8.4.0")):
+            ui = self.host / "flint-ui" / client
+            scaffold = self.host / "ui/scaffold" / client
+            ui.mkdir(parents=True)
+            scaffold.mkdir(parents=True)
+            target = json.dumps({"devDependencies": {"vite": version}})
+            (scaffold / "package.json").write_text(target)
+            manifest = ui / "package.json"
+            old = json.dumps({"devDependencies": {"vite": "8.3.3"}, "private": True})
+            manifest.write_text(old)
+            self.assertEqual(vite_update(ui, self.host), version)
+            self.assertEqual(manifest.read_text(), old)
+            manifest.write_text(target)
+            self.assertIsNone(vite_update(ui, self.host))
 
     def test_corrupt_archive_and_integrity(self):
         for client in ("react", "vue"):

@@ -13,7 +13,7 @@ import sys
 import zipfile
 
 from fixture_env import fixture_environment
-from upgrade_client import archive, check_integrity, check_unchanged, snapshot, sources
+from upgrade_client import archive, check_integrity, check_unchanged, snapshot, sources, vite_update
 
 work, current = map(Path, sys.argv[1:])
 previous = work / "previous"
@@ -255,8 +255,7 @@ for client in clients:
     if (previous / f"ui/sdk/flint-{client}.tgz").read_bytes() == (current / f"ui/sdk/flint-{client}.tgz").read_bytes():
         continue
     ui = host / "flint-ui" / client
-    version = json.loads((current / "ui/scaffold" / client / "package.json").read_text())["devDependencies"]["vite"]
-    if json.loads((ui / "package.json").read_text())["devDependencies"]["vite"] != version:
+    if version := vite_update(ui, current):
         npm(ui, "pkg", "set", "devDependencies.vite=" + version)
 original = sources(host)
 rebuilt = build(current, "v0.0.0-upgrade.2", True)
