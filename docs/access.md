@@ -96,8 +96,10 @@ is configured, it sends the committed generation to running panels.
   account must already exist, remain active and have panel membership.
   Provision credentials separately with `flint:admin:create EMAIL`.
 
-`panel.Run(bootstrap.Options())` manages the Access worker automatically.
-If your host manages the server lifecycle itself, start the worker after
+`panel.Run(bootstrap.Options())` and
+[`panel.RunServerRuntime`](modules.md#optional-server-services) manage the
+Access worker automatically. Use the following code only when the host
+starts each service individually. Start the worker after
 constructing the Laravel app and before serving requests. Use a context
 canceled on shutdown. Defer `StopAccess` after the app's close defer so
 Flint closes its subscription before the database and Redis clients close.

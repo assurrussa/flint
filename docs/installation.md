@@ -315,6 +315,11 @@ at your command entry point. It registers the package, dispatches Laravel's
 commands and joins the services before closing the app. Only a serving HTTP
 host starts them. Migrations, console commands and queue workers do not.
 
+If the application calls `app.Serve` directly, wrap it once with
+[`panel.RunServerRuntime`](modules.md#optional-server-services). Both paths
+manage Access, the independent login mail worker and SSO readiness when
+configured. Starting those services again in the host would duplicate work.
+
 ### Keep list policies efficient
 
 Create the lookup once during panel composition with
