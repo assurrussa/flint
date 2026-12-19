@@ -26,6 +26,8 @@ type makeResourceCommand struct {
 	table          string
 	model          string
 	revisionColumn string
+	columns        []string
+	suggest        bool
 	force          bool
 }
 
@@ -38,6 +40,14 @@ type resourceTemplateData struct {
 	ResourceKey    string
 	Title          string
 	RevisionColumn string
+	Fields         []modelField
+}
+
+func (d resourceTemplateData) ModelType() string {
+	if d.ModelPath != "" {
+		return "models." + d.StructName
+	}
+	return d.StructName
 }
 
 var revisionColumnName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
@@ -74,13 +84,15 @@ import (
 	"context"
 
 	"go.laravel.com/model"
-
+{{if .ModelPath}}
+	models {{printf "%q" .ModelPath}}
+{{end}}
 	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/resource"
 	"github.com/assurrussa/flint/resource/fields"
 )
 
-// {{.StructName}} is the starter model backing the {{.ResourceKey}} resource.
+{{if not .ModelPath}}// {{.StructName}} is the starter model backing the {{.ResourceKey}} resource.
 // Replace this stub with your application's model type.
 type {{.StructName}} struct {
 	ID       int64  ` + "`db:\"id\"`" + `
@@ -92,22 +104,25 @@ type {{.StructName}} struct {
 // TableName returns the database table for {{.StructName}}.
 func ({{.StructName}}) TableName() string { return {{printf "%q" .TableName}} }
 
-// {{.FuncName}} declares the {{.Title}} CRUD resource for Flint.
-func {{.FuncName}}() flint.Registration {
-	return flint.Model(flint.Resource[{{.StructName}}]{
+{{end}}// {{.FuncName}} declares the {{.Title}} CRUD resource for Flint.
+func {{.FuncName}}({{if and .ModelPath (not .RevisionColumn)}}concurrency flint.Concurrency{{end}}) flint.Registration {
+	return flint.Model(flint.Resource[{{.ModelType}}]{
 		Key:   {{printf "%q" .ResourceKey}},
 		Title: {{printf "%q" .Title}},
 		Fields: []flint.Field{
-			fields.Text("name", "Name", fields.Editable(), fields.Required(), fields.Sortable()),
+{{if .Fields}}			// Review each column before enabling writes.
+{{range .Fields}}			{{.Declaration}}
+{{end}}{{else}}			fields.Text("name", "Name", fields.Editable(), fields.Required(), fields.Sortable()),
 			fields.Boolean("active", "Active", fields.Editable(), fields.Initial(true)),
-		},
-		Concurrency: flint.Concurrency{RevisionColumn: "revision"},
-	}, flint.ModelOptions[{{.StructName}}]{
-		Scope: func(_ context.Context, query *model.Builder[{{.StructName}}]) *model.Builder[{{.StructName}}] {
+{{end}}		},
+{{if .RevisionColumn}}		Concurrency: flint.Concurrency{RevisionColumn: {{printf "%q" .RevisionColumn}}},
+{{else}}		Concurrency: concurrency,
+{{end}}	}, flint.ModelOptions[{{.ModelType}}]{
+		Scope: func(_ context.Context, query *model.Builder[{{.ModelType}}]) *model.Builder[{{.ModelType}}] {
 			// Restrict visible rows here before granting access.
 			return query
 		},
-		Authorize: func(_ context.Context, _ resource.Operation, _ *{{.StructName}}) error {
+		Authorize: func(_ context.Context, _ resource.Operation, _ *{{.ModelType}}) error {
 			// Replace with an explicit authorization policy before enabling access.
 			return resource.ErrForbidden
 		},
@@ -140,6 +155,12 @@ func (c *makeResourceCommand) Flags(flags *flag.FlagSet) {
 	flags.StringVar(&c.key, "key", "", "URL resource key (defaults to plural kebab-case)")
 	flags.StringVar(&c.table, "table", "", "Database table name (defaults to plural snake_case)")
 	flags.StringVar(&c.model, "model", "", "Use an existing model (for example example.com/shop/models.Product)")
+	flags.BoolVar(&c.suggest, "suggest", false, "Print field suggestions for --model without writing a file")
+	c.columns = nil
+	flags.Func("fields", "Generate read-only fields for these comma-separated model `columns`", func(columns string) error {
+		c.columns = append(c.columns, strings.Split(columns, ",")...)
+		return nil
+	})
 	c.revisionColumn = ""
 	flags.Func("revision-column", "Use the model's int64 revision `column` (requires --model)", func(column string) error {
 		if !revisionColumnName.MatchString(column) {
@@ -175,33 +196,27 @@ func (c *makeResourceCommand) Run(_ context.Context, output *console.Console) er
 	}
 
 	data := resourceTemplateData{
-		Package:     pkg,
-		StructName:  entity.Pascal,
-		FuncName:    entity.Pascal + "Resource",
-		TableName:   table,
-		ResourceKey: key,
-		Title:       entity.PluralTitle,
+		Package:        pkg,
+		StructName:     entity.Pascal,
+		FuncName:       entity.Pascal + "Resource",
+		TableName:      table,
+		ResourceKey:    key,
+		Title:          entity.PluralTitle,
+		RevisionColumn: "revision",
 	}
 
-	tpl := resourceGoTemplate
-	args := ""
-	if c.revisionColumn != "" && c.model == "" {
-		return errors.New("flint: --revision-column requires --model")
+	if err := c.configureModel(&data); err != nil {
+		return err
 	}
-	if c.model != "" {
-		if c.table != "" {
-			return errors.New("flint: --model uses the application's table mapping and cannot be combined with --table")
+	if c.suggest {
+		output.Line("Suggested read-only fields. Choose columns with --fields. No file written.")
+		for _, field := range data.Fields {
+			output.Line(field.Declaration())
 		}
-		if err := data.useModel(c.model); err != nil {
-			return err
-		}
-		tpl = existingModelGoTemplate
-		args = "fields, concurrency, options"
-		if c.revisionColumn != "" {
-			data.RevisionColumn = c.revisionColumn
-			args = "options, fields..."
-		}
+		return nil
 	}
+
+	tpl, args := data.factory()
 	var buf bytes.Buffer
 	if err := tpl.Execute(&buf, data); err != nil {
 		return fmt.Errorf("flint: render resource template: %w", err)
@@ -212,8 +227,48 @@ func (c *makeResourceCommand) Run(_ context.Context, output *console.Console) er
 	}
 
 	output.Line("Created " + file.path())
+	if len(data.Fields) > 0 {
+		output.Line("Access is denied. Review Scope and Authorize before granting access.")
+	}
 	output.Line(fmt.Sprintf("Register with flint.CRUD(%s.%s(%s)) or a module's Resources slice.", pkg, data.FuncName, args))
 	return nil
+}
+
+func (c *makeResourceCommand) configureModel(data *resourceTemplateData) error {
+	inspect := c.suggest || len(c.columns) > 0
+	if c.model == "" {
+		if c.revisionColumn != "" {
+			return errors.New("flint: --revision-column requires --model")
+		}
+		if inspect {
+			return errors.New("flint: --suggest and --fields require --model")
+		}
+		return nil
+	}
+	if c.table != "" {
+		return errors.New("flint: --model uses the application's table mapping and cannot be combined with --table")
+	}
+	if err := data.useModel(c.model); err != nil {
+		return err
+	}
+	data.RevisionColumn = c.revisionColumn
+	if inspect {
+		return data.prepareFields(c.columns)
+	}
+	return nil
+}
+
+func (d resourceTemplateData) factory() (*template.Template, string) {
+	if d.ModelPath == "" || len(d.Fields) > 0 {
+		if d.RevisionColumn == "" {
+			return resourceGoTemplate, "concurrency"
+		}
+		return resourceGoTemplate, ""
+	}
+	if d.RevisionColumn == "" {
+		return existingModelGoTemplate, "fields, concurrency, options"
+	}
+	return existingModelGoTemplate, "options, fields..."
 }
 
 func (d *resourceTemplateData) useModel(reference string) error {

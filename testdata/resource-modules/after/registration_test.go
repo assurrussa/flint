@@ -6,10 +6,30 @@ import (
 
 	laravel "go.laravel.com"
 	"go.laravel.com/config"
+	"go.laravel.com/db"
+	"go.laravel.com/db/sqlite"
+	"go.laravel.com/laraveltest"
 
 	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/resource/fields"
 )
+
+func TestGeneratedFieldsDenyAccessUntilReviewed(t *testing.T) {
+	for _, client := range []flint.Client{flint.React, flint.Vue} {
+		panel := flint.New(configFor(client), flint.CRUD(InvoiceResource(),
+			SampleResource(flint.Concurrency{RevisionColumn: "revision"})))
+		app := laraveltest.New(t, laravel.Options{
+			Drivers: []db.Driver{sqlite.Driver}, Packages: []laravel.Package{panel},
+		}, laraveltest.Env(map[string]string{"DATABASE_URL": "sqlite::memory:", "SESSION_DRIVER": "memory"}))
+		editor := staff("editor")
+		viewer := app.ActingAs(&editor)
+		for _, path := range []string{"/office/invoices", "/office/samples"} {
+			viewer.Get(path).AssertStatus(403)
+			viewer.Get(path + "/create").AssertStatus(403)
+			viewer.PostJSON(path, map[string]any{"values": map[string]string{"subject": "Hidden"}}).AssertStatus(403)
+		}
+	}
+}
 
 func TestRegistrations(t *testing.T) {
 	items := shop(shopOptions()).Resources

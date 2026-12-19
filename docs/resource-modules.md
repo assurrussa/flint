@@ -1,5 +1,51 @@
 # Register versioned models in a module
 
+## Choose fields from a model
+
+Suppose the application already has an [Invoice model](../testdata/resource-modules/models/invoice.go).
+From the application root, use its Go import path and the physical name
+of its revision column. Previewing a model leaves the output directory untouched.
+
+```sh
+go run . flint:make:resource Invoice --model example.com/shop/models.Invoice --revision-column row_version --suggest
+```
+
+The command reads Go declarations for the current build. It uses Laravel
+column names and `db` tags. Here the Go field `Title` maps to `subject`.
+Pick the columns the panel should read, in display order.
+
+```sh
+go run . flint:make:resource Invoice --model example.com/shop/models.Invoice --revision-column row_version --fields=subject,amount,paid
+```
+
+Open `internal/panel/resources/invoice.go`. The generated fields look like this.
+
+```go
+columns := []flint.Field{
+    fields.Text("subject", "Subject", fields.Sortable()),
+    fields.Decimal("amount", "Amount", fields.Sortable()),
+    fields.Boolean("paid", "Paid", fields.Filterable()),
+}
+```
+
+1. Restrict the supplied query in `Scope`, for example to the current organization.
+2. Replace the default denial in `Authorize` with your application's policy.
+   Check the operation and the record. The list operation has no record.
+3. Add `fields.Editable()` only to columns users may change. Decide which
+   operations accept writes and validate them on the server.
+4. Register `flint.CRUD(resources.InvoiceResource())` once. If you omitted
+   `--revision-column`, pass the concurrency policy to `InvoiceResource`.
+
+The generator recognizes direct exported strings, booleans, signed integers,
+`float64`, `time.Time`, Laravel `date.Date` and `numeric.Decimal`, including
+pointers to those types. It skips the model ID, the specified revision,
+ignored columns and relationships. Unknown, repeated or unsupported names
+stop generation before an existing file can be replaced. For embedded
+columns, custom types or relationships, declare the fields directly in Go.
+The generator never reads rows or infers permissions from the model.
+
+## Supply fields at registration
+
 When an existing Laravel model already has a dedicated `int64` revision column,
 the generator can put its physical name in the resource declaration. Run these
 commands from the host application with Flint registered.
@@ -41,7 +87,7 @@ rejects a missing scope or authorization function. An omitted method of
   `flint.StandardModules()` already installs CRUD. A custom set of modules
   needs exactly one `flint.CRUD()` provider. Duplicate IDs and duplicate
   resource keys fail on startup.
-- Without `--revision-column`, an existing-model factory still takes
+- Without `--fields` or `--revision-column`, an existing-model factory still takes
   `(fields, concurrency, options)`. Without `--kind=resources`, the module
   generator retains its page with RBAC or `--auth=host`. Keep an existing
   declaration or use the full `flint.Model` for custom relationships,
