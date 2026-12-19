@@ -2,7 +2,7 @@
 import { Link } from '@inertiajs/vue3'
 import { computed, ref, useTemplateRef } from 'vue'
 import type { ShellProps } from '../shared/contracts.ts'
-import { localizedTitle } from '../shared/locale.ts'
+import { localized } from '../shared/locale.ts'
 import { activeSetting, settingsNavigation, type SettingsLink } from '../shared/settings.ts'
 import '../shared/settings.css'
 import Icon from './Icon.vue'
@@ -31,7 +31,7 @@ function follow(event: MouseEvent) {
     <button ref="toggle" type="button" class="flint-button flint-button-secondary flint-settings-toggle"
             :aria-expanded="open" @click="open = !open">
       {{ t('Settings sections') }}
-      <span v-if="current" class="flint-sr-only">{{ localizedTitle(locale.language, current) }}</span>
+      <span v-if="current" class="flint-sr-only">{{ localized(locale.language, t(current.title), current.titles) }}</span>
       <Icon name="chevron" />
     </button>
     <div v-for="group in groups" :key="group.title" class="flint-settings-group">
@@ -40,10 +40,10 @@ function follow(event: MouseEvent) {
         <li v-for="link in group.links" :key="link.id">
           <Link v-if="link.section || link.inertia" :href="link.url" :preserve-state="!!link.section" :preserve-scroll="!!link.section"
                 :aria-current="active(link) ? 'page' : undefined">
-            {{ localizedTitle(locale.language, link) }}
+            {{ localized(locale.language, t(link.title), link.titles) }}
           </Link>
           <a v-else :href="link.url" :aria-current="active(link) ? 'page' : undefined">
-            {{ localizedTitle(locale.language, link) }}
+            {{ localized(locale.language, t(link.title), link.titles) }}
           </a>
         </li>
       </ul>

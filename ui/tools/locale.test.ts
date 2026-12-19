@@ -3,7 +3,7 @@ import test from 'node:test'
 import type { Router } from '@inertiajs/core'
 
 import {
-  currentLocale, feedbackMessage, localized, localizedError, normalizeLocaleTag, recordCount, registerMessages, translate,
+  currentLocale, feedbackMessage, hostLabel, localized, localizedError, localizedTitle, normalizeLocaleTag, recordCount, registerMessages, translate,
 } from '../src/shared/locale.ts'
 import { richTextFormattingLabels } from '../src/shared/richTextFormattingLabels.ts'
 
@@ -102,6 +102,18 @@ test('coded validation errors change language without replacing host messages', 
 test('queue action and pagination labels are translated in Russian', () => {
   assert.equal(translate('ru', 'Remove'), 'Удалить')
   assert.equal(translate('ru', 'Next page'), 'Следующая страница')
+})
+
+test('a built-in label cannot silently rename a host heading or shortcut', () => {
+  const title = 'History'
+  assert.equal(translate('ru-RU', title), 'История')
+  assert.equal(localizedTitle('ru-RU', { title }), title)
+  assert.equal(hostLabel('ru', title), title)
+  registerMessages('ru-BY', { History: 'Лента событий' })
+  assert.equal(localizedTitle('ru-BY', { title }), 'Лента событий')
+  assert.equal(localizedTitle('ru-BY', { title, titles: { ru: 'Архив' } }), 'Архив')
+  assert.equal(translate('ru-BY', 'Save'), 'Сохранить')
+  assert.equal(hostLabel('ru-RU', title), title)
 })
 
 test('registerMessages supports custom locales, regional fallback, and overrides', () => {

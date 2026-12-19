@@ -166,9 +166,11 @@ flint.Locale(flint.LocaleOptions{
 The sidebar, navigation search, breadcrumbs, dashboard headings and
 shortcuts use the same catalog as the standalone screens' headings, column
 and field labels, actions and server messages. A destination's
-explicit `Titles` take precedence for the current language. Switching
-languages keeps the draft. Record values and option labels stay as supplied
-by the host.
+explicit `Titles` take precedence for the current language. Only application
+translations can rename a host heading. For example, a widget named
+**History** keeps that name even if the panel has a built-in **History**
+action in another language. Switching languages keeps the draft. Record
+values and option labels stay as supplied by the host.
 
 ## Use the controls on their own
 

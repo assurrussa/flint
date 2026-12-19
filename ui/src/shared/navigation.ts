@@ -1,5 +1,5 @@
 import type { NavigationGroup, NavigationLink, ShellProps } from './contracts.ts'
-import { localized, localizedTitle, translate, type Language } from './locale.ts'
+import { hostLabel, localized, localizedTitle, type Language } from './locale.ts'
 import { panelURL } from './panelPath.ts'
 import { iconName, type IconName } from './icons.ts'
 
@@ -113,7 +113,7 @@ export function preventRepeatedEnter(event: Pick<KeyboardEvent, 'repeat' | 'key'
 
 export function localizedHeaderLinks(links: ShellProps['headerLinks'], language: Language) {
   return (links ?? []).map(({ id, label, labels, icon, count, url }) => ({
-    id, url, label: localized(language, translate(language, label), labels),
+    id, url, label: hostLabel(language, label, labels),
     icon: iconName(icon),
     count: count && count > 0 ? count : undefined,
   }))
