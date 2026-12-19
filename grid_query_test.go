@@ -101,10 +101,13 @@ func TestGridCustomQueryAndNavigation(t *testing.T) {
 	grid.Navigation = datagrid.Navigation{}
 	grid.Query.PageURL = nil
 	app.Get(page+"&token=private").AssertOK().AssertProp("grid.selection.url", "/admin/notes?filter.search=draft")
-	grid.Filters = []form.Field{form.Text("search", "Search")}
-	app.Get(page).AssertStatus(http.StatusInternalServerError)
-	grid.Filters = []form.Field{form.Textarea("stage", "Stage")}
-	app.Get(page).AssertStatus(http.StatusInternalServerError)
+	for _, invalid := range []form.Field{
+		form.Text("search", "Search"), form.Textarea("stage", "Stage"),
+		form.Date("day", "Day"), form.Text("actor", "Actor").ReadOnly(),
+	} {
+		grid.Filters = []form.Field{invalid}
+		app.Get(page).AssertStatus(http.StatusInternalServerError)
+	}
 	grid.Filters = nil
 	grid.Columns[0].Format = "html"
 	app.Get(page).AssertStatus(http.StatusInternalServerError)

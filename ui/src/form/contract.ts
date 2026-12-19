@@ -2,7 +2,8 @@
 export interface FormField {
   key: string
   label: string
-  kind: 'text' | 'textarea' | 'select' | 'checkbox' | 'email' | 'number' | 'date' | 'time'
+  kind: 'text' | 'textarea' | 'select' | 'checkbox'
+  inputType?: 'email' | 'number' | 'date' | 'time'
   hint?: string
   readOnly?: boolean
   choices?: readonly { value: string; label: string }[]
@@ -24,8 +25,9 @@ export function formControls({ fields, values, errors, disabled }: FormProps, pr
     const error = errors && Object.hasOwn(errors, field.key) ? errors[field.key] : undefined
     const value = Object.hasOwn(values, field.key) ? values[field.key] : undefined
     const options = field.choices ?? []
-    const inputType = ['email', 'number', 'date', 'time'].includes(field.kind) ? field.kind : 'text'
-    const step = field.kind === 'number' ? 'any' : field.kind === 'time' ? 1 : undefined
+    const native = field.kind === 'text' && field.inputType
+    const inputType = native && ['email', 'number', 'date', 'time'].includes(native) ? native : 'text'
+    const step = inputType === 'number' ? 'any' : inputType === 'time' ? 1 : undefined
     const description = [field.hint && id + '-hint', error && id + '-error'].filter(Boolean).join(' ')
     const choice = field.kind === 'select' || field.kind === 'checkbox'
     return {

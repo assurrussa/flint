@@ -256,6 +256,12 @@ import { Form } from '@assurrussa/flint-vue/form'
 </template>
 ```
 
+`FormField.kind` stays `text`, `textarea`, `select` or `checkbox`. A text
+field can request a native input through the optional `inputType`. For
+example, `{ key: 'day', label: 'Review date', kind: 'text', inputType: 'date' }`
+receives a calendar date as a string. See [the same fields compiled
+against both SDKs](../testdata/docs/ui/controls.ts).
+
 `change` receives the field key and a string or boolean. `save` reads the
 current values from the caller. These controls work independently of
 Inertia and the panel. See also [standalone DataGrid](datagrid.md) and

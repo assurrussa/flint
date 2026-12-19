@@ -40,6 +40,8 @@ func TestPrepareRejectsMalformedDeclarations(t *testing.T) {
 		{Fields: []form.Field{form.Select("type", "Type", form.Choice{Value: "x", Label: " "})}},
 		{Fields: []form.Field{form.Text("__proto__", "Key")}},
 		{Fields: []form.Field{{Kind: "unknown", Key: "body", Label: "Body"}}},
+		{Fields: []form.Field{{Kind: "text", InputType: "file", Key: "image", Label: "Image"}}},
+		{Fields: []form.Field{{Kind: "checkbox", InputType: "email", Key: "public", Label: "Public"}}},
 		{Fields: []form.Field{title}, Values: map[string]any{"title": true}},
 		{Fields: []form.Field{title.Default(1)}, Values: map[string]any{"title": ""}},
 		{Fields: []form.Field{form.Checkbox("public", "Public")}, Values: map[string]any{"public": "yes"}},
@@ -67,6 +69,12 @@ func TestNativeControlsKeepStringsAndExplicitValues(t *testing.T) {
 	want := map[string]any{"price": "12.00", "day": "2026-10-01", "at": "14:30:15", "public": false, "email": ""}
 	if !maps.Equal(prepared.Values, want) || len(spec.Values) != 2 {
 		t.Fatalf("wrong defaults: %+v", prepared.Values)
+	}
+	for i, inputType := range []string{"number", "date", "time", "email"} {
+		field := prepared.Fields[i]
+		if field.Kind != "text" || field.InputType != inputType {
+			t.Fatalf("native control must preserve the text contract: %+v", field)
+		}
 	}
 	data, err := json.Marshal(prepared)
 	if err != nil || strings.Contains(string(data), "unused@example.test") || !strings.Contains(string(data), `"readOnly":true`) ||
