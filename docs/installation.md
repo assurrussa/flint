@@ -1,11 +1,24 @@
 # Installation
 
+Use Go 1.27.5 with Laravel Go v0.4.0. Choose one way to start.
+
+| Goal | What you need |
+| --- | --- |
+| [Preview the interface](#try-flint-locally) | Git, Go and Make |
+| [Mount Flint on a site](#existing-site-with-a-staff-policy) | A Laravel session, a login route and a staff policy |
+| [Create a separate login](#new-project-without-a-site-login) | The Laravel Go template and a database for administrator accounts |
+
+React is the default. Both embedded clients ship with the Go module. You
+can switch to Vue without installing npm packages.
+
 ## Try Flint locally
 
 If you want to see the panel before installing it into your app, clone the
-repository and run this from its root:
+repository and start the minimal example.
 
 ```sh
+git clone https://github.com/assurrussa/flint.git
+cd flint
 make minimal-vue
 ```
 
@@ -42,15 +55,27 @@ cd shop
 cp .env.example .env
 # Configure the database and application URL in .env before continuing.
 go run . key:generate
-go get github.com/assurrussa/flint@c846a054fb5a
 ```
 
-The first-login walkthrough pins the [tested revision](https://github.com/assurrussa/flint/commit/c846a054fb5a5519759b8176d51ebd49da6a3a2d) with the
-[page and widget policy options](extensions.md#generate-a-page-or-dashboard-widget)
-and the [versioned resource and module generators](resource-modules.md).
+#### Install the Go module
+
+Run this command in your Laravel application, beside `go.mod`.
+
+```sh
+go get github.com/assurrussa/flint@v0.0.0-20261219032015-51682e10a16f
+```
+
+Use this [tested pre-release revision](https://github.com/assurrussa/flint/commit/51682e10a16fc3db2c2f4a67a8a31d81e0a16f09)
+for the examples in this guide. It includes `flint.Shell`, `flint.Get`,
+`flint.Prefix`, `flint.RenderGrid` and `flint.RenderForm`.
 Keep the resulting `go.mod` and `go.sum`. The template
 starts with `go 1.27` and the pinned Flint dependency raises it to
 `go 1.27.5`. The framework stays at `go.laravel.com v0.4.0`.
+
+If your application already has a sign-in form, continue with
+[the staff policy](#existing-site-with-a-staff-policy).
+
+#### Register independent authentication
 
 Replace `main.go` in this fresh project with the [complete entry point](../testdata/first-login/main.go).
 
@@ -70,7 +95,7 @@ func main() {
     panel := flint.New(flint.Config{
         Client:   flint.Client(os.Getenv("FLINT_CLIENT")),
         BasePath: os.Getenv("FLINT_BASE_PATH"),
-    }, flint.IndependentAuth(flint.IndependentAuthConfig{}), flint.Dashboard())
+    }, flint.IndependentAuth(), flint.Dashboard())
     if err := panel.Run(bootstrap.Options()); err != nil {
         log.Fatal(err)
     }
@@ -99,9 +124,12 @@ needs its own Flint build.
 
 ### Existing site with a staff policy
 
+From your application's Go module, install [the same Flint version](#install-the-go-module).
 Keep the site's Laravel session guard, migrations and sign-in form. Leave
-`IndependentAuth` out. Use the following registration in the entry point
-above, with a real staff check for your directory.
+`IndependentAuth` out. Import `github.com/assurrussa/flint`, `log` and `os`.
+Use the following registration in the [entry point](../testdata/first-login/host/main.go)
+with a real staff check for your directory. Pass your existing bootstrap
+options to `panel.Run` in place of `laravel.Run`.
 
 ```go
 panel := flint.New(flint.Config{
@@ -109,7 +137,10 @@ panel := flint.New(flint.Config{
     BasePath:  os.Getenv("FLINT_BASE_PATH"),
     LoginURL:  "/staff/sign-in",
     Authorize: authorizeStaff,
-}, flint.Dashboard())
+}, flint.Shell()...)
+if err := panel.Run(bootstrap.Options()); err != nil {
+    log.Fatal(err)
+}
 ```
 
 The [complete host example](../testdata/first-login/host/main.go) uses
@@ -123,17 +154,34 @@ login to return to the configured dashboard. Keep existing site routes and
 API endpoints when adding the panel. The dashboard itself adds no database
 tables.
 
-To add role management without changing who signs in, follow the
-[Access migration](access.md#move-an-existing-site-to-access).
+Run `go mod tidy` and start the host. Visit `/admin` as a guest, as a
+signed-in customer and as an approved employee. Expect a redirect to your
+login, a 403 response and a dashboard, respectively. Confirm that the
+site's own routes still work. With a working session, [add your first
+section](host-application.md#declare-a-section-once) or [enable role
+management](access.md#move-an-existing-site-to-access).
+
+### Troubleshoot the first request
+
+| Symptom | Check |
+| --- | --- |
+| The site sends you to a missing `/login` | Configure `LoginURL` with the actual site route or install independent login for a new app. |
+| A signed-in user gets 403 | Check the verified principal and the staff policy before investigating role grants. |
+| `flint:admin:create` is missing | Run the command through the entry point that registers `IndependentAuth()`. The host-login path manages its own users. |
+| `flint.Shell` is undefined | Run `go list -m github.com/assurrussa/flint`. Check for a stale version, workspace override or local replacement. |
+| The admin panel works but the welcome page fails | Build the site's own assets with `npm ci && npm run build` in the template. |
+| A custom client fails at startup | [Rebuild the matching SDK](#match-a-custom-client-to-the-registered-resources) before starting the server. |
 
 ### Reproduce the first login
 
-Run `make test-first-login` from a Flint Git checkout after installing the
-[Starter's browser tools](../README.md#build-and-check-flint) and pulling
-`postgres:17-alpine` with Docker. The test exports the official template
-at its pinned commit, starts with an empty Go module cache and installs
-Flint from a local file proxy pinned to the current commit. It uses no
-`replace`. Set `FLINT_FIRST_LOGIN_TEMPLATE` to an existing local clone of
+From a Flint checkout, install the [Starter's browser tools](../README.md#build-and-check-flint)
+and pull `postgres:17-alpine` with Docker. Run `make docs-test-install` to
+execute this guide's `go get` in the official template with an empty Go
+module cache. It uses the public Go proxy, verifies the module checksums
+and builds the entry point printed above.
+
+To test a change before publication, `make test-first-login` uses a local
+file proxy pinned to your current commit. Neither path uses `replace`. Set `FLINT_FIRST_LOGIN_TEMPLATE` to an existing local clone of
 `laravel/go` containing the tag to avoid another clone. Set `FLINT_REPORT_DIR`
 to a directory to retain the resulting `go.mod` and `go.sum`.
 

@@ -33,3 +33,39 @@ The [standalone DataGrid example](examples/datagrid-crud) runs without the panel
 
 Check the [release guide](docs/releasing.md) for versioned installs and recovery
 rehearsals. [Report potential security vulnerabilities privately](SECURITY.md).
+
+## Write a guide
+
+Each public guide has one entry in the [documentation contents](docs/index.md).
+Use a second-level heading for a section and one Markdown link per list item.
+Keep the order you would teach to someone adding Flint to an existing app.
+For integration packages, link the package README directly.
+
+- Start with the outcome and prerequisites. Show the smallest working change
+  first, then the policy, failure cases and extension points.
+- Give each example a descriptive heading. Name the file or enclosing function,
+  label the code fence, and identify any application-owned dependencies.
+  Include a link to runnable code when a snippet only shows part of it.
+- State which work belongs to Laravel, the host and Flint. Explain how to
+  check both allowed and denied requests. Test shared screens on both clients.
+- Keep prose, examples and reference material in Markdown. Use relative links
+  to checked-in files so a guide works on GitHub and in the site build.
+  Write new guides in English. Use real versions and mark pre-release APIs.
+- Run `make docs-test-install` after changing the installation revision or
+  entry point. Review `context7.json` when adding or retiring a guide.
+  Historical releases, internal plans and performance reports stay below.
+
+## Maintainer notes
+
+- [Admin migration roadmap](docs/admin-roadmap.md)
+- [API compatibility](docs/api-compatibility.md)
+- [Measuring bulk history](docs/bulk-audit-study.md)
+- [Profile Flint locally](docs/client-profile.md)
+- [Test a consumer upgrade](docs/consumer-upgrade.md)
+- [План выпуска Flint v1.0.0](docs/flint-v1-plan.md)
+- [Проверка интеграций Flint](docs/integrations-release.md)
+- [Verify a Flint release](docs/releasing.md)
+- [Capture the Starter screenshots](docs/screenshots.md)
+- [Resumable upload settings and authorization](docs/upload-boundary.md)
+- [Flint interface acceptance](docs/ux-review.md)
+- [Phase 7 module extraction](docs/walkthrough.md)
