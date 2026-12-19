@@ -27,11 +27,21 @@ class Context7Checks(unittest.TestCase):
     def test_questions_and_evidence_exist(self):
         cases = check.questions()
         self.assertEqual(len(cases), len({case['id'] for case in cases}))
+        self.assertEqual(len(cases), len({case['title'] for case in cases}))
+        self.assertEqual(len(cases), len({case.get('lookup', case['en']) for case in cases}))
         self.assertGreaterEqual(len(cases), 25)
         for case in cases:
             with self.subTest(case=case['id']):
                 self.assertRegex(case['ru'], '[а-я]')
                 self.assertRegex(case['en'], '[a-z]')
+                self.assertTrue(case['title'].strip())
+                self.assertIn(case.get('exampleLanguage', 'Go'), ('Go', 'TypeScript', None))
+                if 'lookupLanguage' in case:
+                    self.assertIn('lookup', case)
+                    self.assertIn(case['lookupLanguage'], ('Go', 'TypeScript', None))
+                if 'lookup' in case:
+                    self.assertRegex(case['lookup'], '[a-z]')
+                    self.assertNotEqual(case['lookup'], case['en'])
                 self.assertTrue(case['from'] and case['evidence'])
                 texts = [(check.ROOT / file).read_text() for file in case['from']]
                 for term in case['evidence']:
@@ -89,6 +99,47 @@ class Context7Checks(unittest.TestCase):
             check.mcp('query-docs')
 
     @patch('context7_check.request')
+    def test_only_an_explicit_no_match_for_this_library_counts_as_a_miss(self, service):
+        empty = 'No documentation in "/assurrussa/flint" matched this query. Try a more specific query.'
+        kwargs = dict(libraryId=check.LIBRARY, query='A question')
+        service.return_value = {'result': {'isError': True, 'content': [{'text': empty}]}}
+        self.assertEqual(check.grade(QUESTION, check.mcp('query-docs', **kwargs))['sources'], [])
+        with self.assertRaisesRegex(SystemExit, 'resolve-library-id'):
+            check.mcp('resolve-library-id')
+        for error in ['Service unavailable', empty.replace('/assurrussa/flint', '/other/flint')]:
+            service.return_value['result']['content'][0]['text'] = error
+            with self.assertRaisesRegex(SystemExit, 'query-docs'):
+                check.mcp('query-docs', **kwargs)
+        service.return_value = {'error': {'message': empty}}
+        with self.assertRaisesRegex(SystemExit, 'query-docs'):
+            check.mcp('query-docs', **kwargs)
+
+    @patch('context7_check.time.sleep')
+    @patch('context7_check.metadata', return_value={'state': 'finalized'})
+    @patch('context7_check.mcp')
+    def test_guide_sends_one_english_lookup_per_topic_and_cannot_resume_as_full(self, tool, _metadata, _sleep):
+        cases = check.questions()
+        tool.side_effect = ['Context7-compatible library ID: /assurrussa/flint'] + [
+            snippet(q['from'][0], q['evidence'][0]) for q in cases]
+        with tempfile.TemporaryDirectory(prefix='flint.context7.') as tmp:
+            report = Path(tmp) / 'guide.json'
+            args = ['context7_check', '--report', str(report)]
+            with patch('sys.argv', args + ['--guide']):
+                check.main()
+            data = json.loads(report.read_text())
+            self.assertEqual(data['suite'], 'guide')
+            self.assertEqual(len(data['results']), len(cases))
+            self.assertEqual(tool.call_count, len(cases) + 1)
+            for case, call in zip(cases, tool.call_args_list[1:]):
+                self.assertEqual(call.kwargs['query'], case.get('lookup', case['en']))
+                language = case.get('lookupLanguage', case.get('exampleLanguage', 'Go'))
+                self.assertEqual(call.kwargs.get('language'), language)
+            tool.reset_mock()
+            with patch('sys.argv', args + ['--resume']), self.assertRaisesRegex(SystemExit, 'suite'):
+                check.main()
+            tool.assert_not_called()
+
+    @patch('context7_check.request')
     def test_invalid_report_paths_and_old_scores_use_no_quota(self, service):
         with tempfile.TemporaryDirectory(prefix='flint.context7.') as tmp:
             report = Path(tmp) / 'report.json'
@@ -141,6 +192,8 @@ class Context7Checks(unittest.TestCase):
 
             misses = ['No evidence'] * allowed_misses
             run('pass.json', answers[:len(answers) - allowed_misses] + misses)
+            self.assertEqual([call.kwargs['query'] for call in tool.call_args_list[1:]],
+                             [case[lang] for case in cases for lang in ('en', 'ru')])
             with self.assertRaisesRegex(SystemExit, 'Below'):
                 run('below.json', answers[:len(answers) - allowed_misses - 1] + misses + ['No evidence'])
             with self.assertRaisesRegex(SystemExit, 'No installation'):

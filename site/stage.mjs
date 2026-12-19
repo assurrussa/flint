@@ -73,6 +73,7 @@ function transform(file, text, doc, raw) {
   const body = output.join('\n')
   if (raw) return body
   return body.replace(/<!-- demo: drafts -->\n!\[[^\n]+\]\([^)]+\)/, '<DraftPreview />')
+    .replace('<!-- demo: context7 -->', '<Context7Questions />')
 }
 
 const intro = 'Flint adds an Inertia admin panel to Laravel Go. Use existing request handlers, policies, models and authentication with embedded React or Vue clients.'
@@ -105,6 +106,17 @@ for (const file of pages) {
     description: chapter?.summary || doc.headings[0].text + ' · Flint for Laravel Go. ' + intro,
     outline: file.startsWith('reference/') ? 2 : [2, 3],
     editLink: false,
+  }
+  if (text.includes('<!-- demo: context7 -->')) {
+    // Publish only the reader-facing fields, never the grading rules.
+    front.questions = JSON.parse(read('testdata/docs/context7.json')).map(item => {
+      const guide = item.from[0]
+      const { exampleLanguage = 'Go', lookupLanguage = exampleLanguage } = item
+      return {
+        id: item.id, title: item.title, query: item.lookup ?? item.en, language: lookupLanguage,
+        guide: chapters.get(guide).title, url: route(guide) + (item.section ? '#' + item.section : ''),
+      }
+    })
   }
   save(work + url + (url.endsWith('/') ? 'index' : '') + '.md', '---\n' + JSON.stringify(front) + '\n---\n\n' + transform(file, text, doc, false))
   save(assets + '/markdown/' + file, raw)
