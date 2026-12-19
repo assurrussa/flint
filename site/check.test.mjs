@@ -59,6 +59,15 @@ test('indexing keeps all public pages and omits historical or internal documents
   const config = JSON.parse(read('context7.json'))
   const { pages } = catalog()
   contextFiles(config, pages)
+  assert.equal(config.branch, 'main')
+  assert.equal(config.url, 'https://context7.com/assurrussa/flint')
+  assert.match(config.public_key, /^pk_[a-zA-Z0-9_-]+$/)
+  assert(!config.disallow && !config.redirect)
+  for (const question of JSON.parse(read('testdata/docs/context7.json'))) {
+    for (const file of question.from) {
+      assert(pages.has(file) && !config.excludeFiles.includes(file.split('/').at(-1)), 'Unpublished evidence ' + file)
+    }
+  }
   assert.throws(() => contextFiles({ ...config, folders: ['docs'] }, pages), /Missing from/)
   assert.throws(() => contextFiles({ ...config, excludeFiles: [] }, pages), /exclude from/)
 })
