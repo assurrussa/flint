@@ -46,6 +46,15 @@ views unchanged.
 
 ![Export two orders and two columns in React on a narrow screen](starter-export-selection-react.png)
 
+<details lang="ru">
+<summary>Как выгрузить отфильтрованные записи</summary>
+
+Опишите допустимые столбцы в `flint.Export`. Передайте выбранные фильтры в запрос экспорта.
+Проверьте, что при смене сотрудника выгрузка повторно применяет его права и область
+записей.
+
+</details>
+
 ## Enable the operation
 
 Import `github.com/assurrussa/laravel-go-excel` as `excel` and configure the

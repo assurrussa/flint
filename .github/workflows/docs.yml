@@ -1,6 +1,8 @@
 name: Documentation
 
 on:
+  pull_request:
+    branches: [main]
   workflow_dispatch:
     inputs:
       publish:
@@ -13,6 +15,7 @@ permissions:
 
 concurrency:
   group: documentation-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   check:
@@ -45,12 +48,14 @@ jobs:
       - name: Check guides, public APIs and runnable examples
         run: make docs-check
       - name: Verify the public Context7 configuration against its published schema
+        if: github.event_name == 'workflow_dispatch'
         run: make docs-context7-schema
       - name: Build and browse the manual and its archived editions
         env:
           FLINT_REPORT_DIR: ${{ runner.temp }}/doc-preview
         run: make docs-test-site
       - name: Attach English previews to this run
+        if: github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: documentation-preview
@@ -58,17 +63,18 @@ jobs:
           if-no-files-found: error
           retention-days: 14
       - name: Install the documented public version in a fresh Laravel application
+        if: github.event_name == 'workflow_dispatch'
         run: |
           docker pull postgres:17-alpine
           make docs-test-install
       - name: Upload the checked Pages site
-        if: inputs.publish && github.ref == 'refs/heads/main'
+        if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'
         uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: site/dist
 
   deploy:
-    if: inputs.publish && github.ref == 'refs/heads/main'
+    if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'
     needs: check
     runs-on: ubuntu-24.04
     timeout-minutes: 10

@@ -7,6 +7,12 @@ import { search, sections } from './search.mjs'
 const text = '# flint\n\nFlint uses RenderGrid\n\n## Functions\n\n### RenderForm\n\n[Source](../forms.go)\n\n```go\nfunc RenderForm()\n```\n\n### RenderGrid\n\nSearch'
 const entries = sections('/reference/go/flint', text, markdown(text).headings)
 
+test('Russian quick answers keep markup out of search excerpts', () => {
+  const source = '# Details\n\n<details lang="ru">\n<summary>Как вернуть пост</summary>\n\nИспользуйте `restore`.\n\n</details>'
+  const [section] = sections('/guide', source, markdown(source).headings)
+  assert.equal(section.body, 'Как вернуть пост Используйте restore.')
+})
+
 test('search selects the correct local anchor for symbols, including qualified Go names', () => {
   const [item] = search(entries, 'flint.RenderForm')
   assert.equal(item.url, '/reference/go/flint#renderform')

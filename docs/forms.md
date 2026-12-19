@@ -40,6 +40,15 @@ If the list has a broader audience, assign each route its own policy.
 Check the creation form and its submission separately. See [My posts](standalone-forms.md)
 for independent permissions.
 
+<details lang="ru">
+<summary>Как показать форму для отдельной команды</summary>
+
+В GET-обработчике верните `flint.RenderForm` с полями и адресом отправки. Для именованной
+операции используйте `flint.To(r, "posts.update", id).RenderForm(editor)`. Laravel Go
+передаст данные обработчику PATCH. Регистрация ресурса не требуется.
+
+</details>
+
 ## Choose controls
 
 The `form` package is independent of the panel. Describe fields in display

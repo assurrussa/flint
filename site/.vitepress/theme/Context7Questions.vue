@@ -7,6 +7,7 @@ const questions = frontmatter.value.questions
 const topic = ref(questions[0].id)
 const language = ref('English')
 const current = computed(() => questions.find(item => item.id === topic.value))
+const question = computed(() => language.value === 'Russian' ? current.value.ru : current.value.en)
 const prompt = computed(() => {
   const { query, language: hint } = current.value
   return [
@@ -45,6 +46,9 @@ async function copy() {
           </select>
         </label>
       </div>
+      <p v-if="question !== current.query" class="question" :lang="language === 'Russian' ? 'ru' : 'en'">
+        {{ question }}
+      </p>
       <p class="prompt" aria-live="polite">{{ prompt }}</p>
       <div class="actions">
         <button type="button" @click="copy">Copy prompt</button>
@@ -79,6 +83,7 @@ async function copy() {
   border: 1px solid var(--vp-c-divider);
   border-radius: 8px;
 }
+.questions .question { font-weight: 600; }
 .questions .prompt {
   white-space: pre-line;
   user-select: all;

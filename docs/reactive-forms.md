@@ -48,6 +48,16 @@ writes. Use the supplied query builder. Adding `fields.SearchChoicesBy("name")`
 enables search with the current draft. A selected item outside the first
 page can still be valid.
 
+<details lang="ru">
+<summary>Как пересчитать итог черновика заказа на сервере</summary>
+
+В `ModelOptions.Reactive` опишите зависимость через
+`flint.Computed("total", []string{"items"}, demoOrderTotal)`. Пересчитывайте сумму по
+строкам заказа на сервере. Предварительный пересчёт не сохраняет заказ. При записи снова
+проверьте цены и количество.
+
+</details>
+
 ## Save children with the parent
 
 Declare the relationship on the [Laravel models](../examples/starter/models/demo_order.go).

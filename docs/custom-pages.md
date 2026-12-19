@@ -12,10 +12,21 @@ The embedded clients already include those screens.
 
 ## Start with one page
 
+Use the [embedded report](first-panel.md#add-a-reports-page-with-the-embedded-inertia-client)
+for a short message. When you need a custom layout, pair one server
+registration with one client component.
+
+### Register a custom Vue Inertia page
+
+For example, register `pages/Analytics.vue` with `flint.Page` on the
+server. Its `flint.PageOptions` must use the same case as the Vue
+component name. Use `config.Client = flint.Vue` for this build. The
+same registration works for React with its own client build.
+
 Keep the admission policy and authentication from your
 [Flint installation](installation.md). First [prepare and build the client](installation.md#choose-how-to-extend-the-panel)
-with `pages/Analytics.tsx` or `pages/Analytics.vue`. Select the built `dist`
-in `config.ClientFS`. Then add the page alongside the sidebar and breadcrumbs.
+and select the built `dist` in `config.ClientFS`. Then add the page
+alongside the sidebar and breadcrumbs.
 
 ```go
 panel := flint.New(config,
@@ -39,6 +50,15 @@ Preparation preserves the Vite configuration. Add `pagesDir` there to opt in.
 Explicit `pages` entries take precedence, including `false` to omit a page.
 Explicit components still control their own layout, as in the
 [Reports example](#register-the-list-and-detail-routes).
+
+<details lang="ru">
+<summary>Как зарегистрировать собственную страницу Inertia для Vue</summary>
+
+Добавьте `pages/Analytics.vue` в клиент Vue. В Go вызовите
+`flint.Page(flint.PageOptions{ID: "analytics", Path: "/analytics", Title: "Аналитика", Component: "Analytics"})`.
+После сборки проверьте имя `Analytics` в манифесте клиента.
+
+</details>
 
 ## Load data and refresh it
 

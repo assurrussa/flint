@@ -27,8 +27,8 @@
   ],
   "rules": [
     "Use github.com/assurrussa/flint with Laravel Go. Start with flint.New, an explicit staff policy and flint.Shell()... for a host with login. Use IndependentAuth only for separate accounts.",
-    "Use flint.Get and the other route helpers under the panel prefix. Let the host own public routes and the Laravel lifecycle.",
-    "Use flint.RenderGrid and flint.RenderForm with host handlers, Laravel request validation and use cases. Register CRUD only for model-backed resource operations.",
+    "Set Config.BasePath once. Use panel-relative paths, or name a route and use flint.To for links, forms and actions. The host owns public routes and the Laravel lifecycle.",
+    "Pair flint.GetGrid with flint.RenderGrid or flint.GetForm with flint.RenderForm. Keep Laravel requests, validation, DTOs and use cases in the host. Register CRUD only for model-backed resource operations.",
     "Scope reads and authorize each mutation on the server. Hidden controls and client-side validation are not security boundaries.",
     "Prefer the embedded React or Vue client. Use a matching Flint SDK when the application needs custom components."
   ],

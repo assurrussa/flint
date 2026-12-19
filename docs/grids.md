@@ -57,6 +57,15 @@ in `flint.Shell(office.Posts(create, canPublish))`. Open `/admin/posts` and
 follow **New post**. The example uses a static row to demonstrate rendering.
 For writes that change the rows see [My posts](standalone-forms.md).
 
+<details lang="ru">
+<summary>Как вывести таблицу без CRUD</summary>
+
+Объявите маршрут через `flint.GetGrid`. В обработчике выберите доступные записи, задайте
+столбцы и строки и верните `flint.RenderGrid(r, grid)`. Пагинацию и фильтры можно
+подключать по мере необходимости.
+
+</details>
+
 ## Choose columns and rows
 
 `Grid.Title` defaults to the current destination. Every column needs a
@@ -256,3 +265,13 @@ Write buttons stay disabled until a fresh page arrives.
 
 Read [DataGrid](datagrid.md) for custom sources, layout, sorting, filters
 and the model-backed list. See [standalone forms](forms.md) for the editor.
+
+<details lang="ru">
+<summary>Как показать иконки редактирования и корзины в строке</summary>
+
+В `flint.GridAction` укажите ключ `edit` или `delete` и понятную подпись `Label`. Для
+другого действия укажите `Icon`, а второстепенные действия перенесите в меню с помощью
+`Overflow: true`. Сервер выбирает кнопки для каждой строки и заново проверяет право при
+запросе.
+
+</details>

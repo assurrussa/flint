@@ -78,6 +78,15 @@ running developer commands, replace the fingerprint and update the IDE secret
 before restarting. To disable the command, set `FLINT_MCP_DEV=false` and
 restart. Remove the original key from the shell with `unset FLINT_MCP_DEV_TOKEN`.
 
+<details lang="ru">
+<summary>Как посмотреть доступные инструменты разработки</summary>
+
+В каталоге приложения выполните `go run . list` и проверьте наличие `flint:mcp-dev`.
+Подключите локальный процесс к редактору. Для поиска по публичному руководству Flint
+достаточно Context7.
+
+</details>
+
 ## Inspect a panel
 
 | Tool | Example input | Result |

@@ -140,3 +140,12 @@ be dispatched long before it becomes eligible, so the table does not treat
 these timestamps as a comparable waiting age or a worker heartbeat. Unknown
 counts and backend failures show **Unavailable**, while a reported zero stays
 zero. The source callback should honor the remaining two-second shared deadline.
+
+<details lang="ru">
+<summary>Где проверить ожидающие и зарезервированные задания</summary>
+
+В `flint.QueueMonitor` укажите нужные очереди Laravel Go. Сравните счётчики ожидающих,
+отложенных и зарезервированных заданий до и после запуска воркера. По одному снимку очереди
+нельзя судить о состоянии процесса.
+
+</details>

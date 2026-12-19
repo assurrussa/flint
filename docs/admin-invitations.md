@@ -169,3 +169,12 @@ mail queued and time remaining, inspect the failure and use Laravel's
 `workflow:retry` for that specific run after restoring the configuration.
 Neither a retry nor a restart extends an invitation's deadline. Mail already
 accepted by an external provider cannot be paused by Flint.
+
+<details lang="ru">
+<summary>Как пригласить администратора при независимом входе</summary>
+
+Включите приглашения в `flint.IndependentAuthConfig`, подключите процесс `admininvite` и
+запустите воркер Laravel. Приглашение выдаёт владелец панели. После принятия приглашённый
+участник проходит обычный вход и проверку второго фактора.
+
+</details>

@@ -23,8 +23,23 @@ calling `flint.New` and restart the host to apply changes.
 
 ## Choose a mount and a client
 
-To serve the Vue client at `/office`, set `cfg.Client = flint.Vue` and
-`cfg.BasePath = "/office"`. The site still signs people in at
+The URL and the embedded renderer are independent settings. Switch one
+without changing the other.
+
+### Change the panel base path from /admin to /office
+
+Set `BasePath` once on the host's `flint.Config`. All panel routes,
+menu links and breadcrumbs use that mount. For example, in the bootstrap
+above, make these changes before calling `flint.New`.
+
+```go
+cfg.BasePath = "/office"
+cfg.Client = flint.Vue
+```
+
+The second line is optional. Keep `flint.Get("/support", help)` in the
+module and open `/office/support`. Repeating the prefix on the module
+would mount it at `/office/office/support`. The site still signs people in at
 `/staff/sign-in`. When using [independent authentication](admin-auth.md)
 the login follows the mount at `/office/login` and the separate session
 cookie is scoped to the panel.
@@ -42,6 +57,15 @@ cookie is scoped to the panel.
 The [installation example](installation.md) reads `FLINT_CLIENT` and
 `FLINT_BASE_PATH` explicitly in Go. If the application never reads these
 variables, setting them alone does not change the mount or client.
+
+<details lang="ru">
+<summary>Как перенести админку с /admin на /office</summary>
+
+До вызова `flint.New` задайте `cfg.BasePath = "/office"`. Оставьте маршруты модулей
+относительными, например `/posts`. После перезапуска проверьте `/office/posts` и отсутствие
+прежнего маршрута `/admin/posts`. Адрес входа на сайт указывается отдельно.
+
+</details>
 
 ## Set trust boundaries
 

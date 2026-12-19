@@ -25,10 +25,10 @@ page.on('response', response => {
   if (response.status() >= 400) errors.add(response.status() + ' ' + response.url())
 })
 
-async function snapshot(name) {
+async function snapshot(name, target = page) {
   if (!report) return
   await page.evaluate(() => document.fonts.ready)
-  await page.screenshot({ path: join(report, name + '.png'), animations: 'disabled' })
+  await target.screenshot({ path: join(report, name + '.png'), animations: 'disabled' })
 }
 
 function disk(path) {
@@ -74,6 +74,10 @@ async function audit(version) {
         const values = (selector, attr) => [...dom.querySelectorAll(selector)].map(el => el.getAttribute(attr))
         return {
           ids: values('[id]', 'id'), title: dom.title, h1: dom.querySelectorAll('h1').length,
+          answers: [...dom.querySelectorAll('details[lang="ru"]')].map(el => ({
+            title: el.querySelector(':scope > summary')?.textContent.trim(),
+            body: el.querySelector(':scope > p')?.textContent.trim(),
+          })),
           description: dom.querySelector('meta[name=description]')?.content,
           canonical: dom.querySelector('link[rel="canonical"]')?.getAttribute('href'),
           links: values('a[href]', 'href'),
@@ -86,6 +90,14 @@ async function audit(version) {
       const ids = new Set(doc.ids)
       headings.set(path, ids)
       const route = routes.find(item => base + item.url.slice(1) === path)
+      if (route && version.key === 'main') {
+        const source = readFileSync('../' + route.file, 'utf8')
+        const expected = source.match(/^<details lang="ru">/gm)?.length ?? 0
+        assert.equal(doc.answers.length, expected, 'Missing Russian answer on ' + path)
+        for (const { title, body } of doc.answers) {
+          assert(title && body, 'Incomplete Russian answer on ' + path)
+        }
+      }
       for (const id of route?.headings ?? []) if (!ids.has(id)) errors.add('Missing heading ' + path + '#' + id)
       for (const href of doc.links) {
         if (!href || href.startsWith('mailto:')) continue
@@ -288,6 +300,12 @@ async function context7Questions() {
   try {
     for (const item of cases) {
       await topic.selectOption(item.id)
+      if (item.lookup && item.lookup !== item.en) {
+        await expect(box.locator('.question')).toHaveText(item.en)
+        await expect(box.locator('.question')).toHaveAttribute('lang', 'en')
+      } else {
+        await expect(box.locator('.question')).toHaveCount(0)
+      }
       const route = options.routes.find(entry => entry.file === item.from[0])
       if (item.section) assert(route.headings.includes(item.section), 'Invalid guide section for ' + item.id)
       const href = home.pathname + route.url.slice(1) + (item.section ? '#' + item.section : '')
@@ -299,24 +317,41 @@ async function context7Questions() {
         item.lookup ?? item.en, 'Answer in English and cite the Flint guide.',
       ].join('\n'))
     }
+    await language.selectOption('Russian')
+    for (const item of cases) {
+      await topic.selectOption(item.id)
+      await expect(box.locator('.question')).toHaveText(item.ru)
+      await expect(box.locator('.question')).toHaveAttribute('lang', 'ru')
+      await expect(box.locator('.prompt')).toContainText('Answer in Russian and cite the Flint guide.')
+    }
+    await language.selectOption('English')
     await topic.selectOption('row-actions')
     await button.click()
     await expect(box.getByRole('status')).toHaveText('Copied')
     const text = await page.evaluate(() => navigator.clipboard.readText())
     assert.equal(text, await box.locator('.prompt').textContent())
     await language.selectOption('Russian')
+    await expect(box.locator('.question')).toHaveText(cases.find(item => item.id === 'row-actions').ru)
+    await expect(box.locator('.question')).toHaveAttribute('lang', 'ru')
     await expect(box.getByRole('status')).toBeEmpty()
     await button.click()
     await expect(box.getByRole('status')).toHaveText('Copied')
     assert.equal(await page.evaluate(() => navigator.clipboard.readText()), text.replace('Answer in English', 'Answer in Russian'))
     await language.selectOption('English')
     await box.evaluate(el => el.scrollIntoView({ block: 'center' }))
-    await snapshot('context7')
+    await snapshot('context7', box)
   } finally {
     await context.setOffline(false)
   }
   await box.getByRole('link').click()
   await expect(page.locator('#offer-row-actions')).toBeInViewport()
+  const quickAnswer = page.locator('details[lang="ru"]').filter({ hasText: 'GridAction' })
+  const title = quickAnswer.locator('summary')
+  await title.focus()
+  await title.press('Enter')
+  await expect(quickAnswer.locator('p')).toBeVisible()
+  await title.press('Space')
+  await expect(quickAnswer.locator('p')).toBeHidden()
   console.log('PASS', cases.length, 'Context7 searches, guide targets and offline copy in both languages')
 }
 
@@ -403,6 +438,9 @@ async function mobile(engine) {
     assert(await box.evaluate(el => el.scrollWidth <= el.clientWidth + 1))
     await box.evaluate(el => el.scrollIntoView({ block: 'center' }))
     if (report) await view.screenshot({ path: join(report, engine.name() + '-context7.png'), animations: 'disabled' })
+    await box.getByLabel('Answer in').selectOption('Russian')
+    await expect(box.locator('.question')).toHaveAttribute('lang', 'ru')
+    assert(await box.evaluate(el => el.scrollWidth <= el.clientWidth + 1))
     await view.evaluate(() => Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true }))
     await box.getByRole('button', { name: 'Copy prompt' }).tap()
     await expect(box.getByRole('status')).toContainText('copy it manually')
