@@ -9,6 +9,14 @@ import tarfile
 from pathlib import Path
 
 
+def vite_update(ui, source):
+    """Return the selected scaffold's Vite pin only if the disposable host needs it."""
+    scaffold = source / "ui/scaffold" / ui.name / "package.json"
+    version = json.loads(scaffold.read_text())["devDependencies"]["vite"]
+    current = json.loads((ui / "package.json").read_text())["devDependencies"]["vite"]
+    return version if current != version else None
+
+
 def archive(ui, source, stage):
     client = ui.name
     try:
