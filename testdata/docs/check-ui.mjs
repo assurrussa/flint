@@ -1,0 +1,46 @@
+import { createRequire } from 'node:module'
+import { mkdir } from 'node:fs/promises'
+import { join } from 'node:path'
+
+const require = createRequire(new URL('../../examples/starter/web/package.json', import.meta.url))
+const { chromium, expect } = require('@playwright/test')
+const [, , origin] = process.argv
+const report = process.env.FLINT_REPORT_DIR
+if (report) await mkdir(join(report, 'docs-ui'), { recursive: true })
+
+const browser = await chromium.launch()
+try {
+  for (const client of ['react', 'vue']) {
+    for (const [width, theme] of [[320, 'dark'], [800, 'light']]) {
+      const page = await browser.newPage({ viewport: { width, height: 540 } })
+      const failures = []
+      page.on('pageerror', error => failures.push(error.message))
+      page.on('response', response => {
+        if (!response.ok() && response.status() !== 304) failures.push(response.status() + ' ' + response.url())
+      })
+      await page.goto(origin + '/' + client + '/?theme=' + theme)
+      const field = page.getByRole('textbox', { name: 'Post title' })
+      const submit = page.getByRole('button', { name: 'Add draft' })
+      await expect(page.getByRole('cell', { name: 'A weekend by the coast' })).toBeVisible()
+      await field.fill('  ')
+      await submit.click()
+      await expect(field).toHaveAccessibleDescription('Enter a title.')
+      await field.fill('  The last train to Lisbon  ')
+      await field.press('Enter')
+      await expect(field).toHaveValue('')
+      await expect(page.getByText('Enter a title.')).toHaveCount(0)
+      await expect(page.getByRole('cell', { name: 'The last train to Lisbon', exact: true })).toBeVisible()
+      if (report) await page.locator('main').screenshot({ path: join(report, 'docs-ui', client + '-' + width + '.png') })
+      await field.fill('x'.repeat(256))
+      await submit.click()
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+      await page.reload()
+      await expect(page.getByRole('cell')).toHaveCount(1)
+      expect(failures).toEqual([])
+      await page.close()
+      console.log('PASS', client, width, theme, 'validation, submit, reset')
+    }
+  }
+} finally {
+  await browser.close()
+}
