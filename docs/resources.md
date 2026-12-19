@@ -1,0 +1,153 @@
+# Your first model resource
+
+A resource connects an existing Laravel Go model to standard list, detail,
+create and edit screens. The model, database schema and access policy stay
+in your app. Use [standalone grids](grids.md) and [forms](forms.md) instead
+when a workflow already has its own HTTP handlers.
+
+The example below comes from [a running Go test](../example_model_test.go).
+It exposes a product catalog. Staff can edit a price and move an inactive
+product to the trash. Trying to delete an active product must fail.
+
+## Start with the model
+
+The example uses a `products` table with an integer ID, a name, an integer
+price in cents, a boolean flag, a big integer revision and a nullable
+deletion timestamp. Run your own Laravel migration. Import `time` in the
+model file.
+
+<!-- source: example_model_test.go | type Product -->
+```go
+type Product struct {
+    ID        int64
+    Name      string
+    Price     int64
+    Active    bool
+    Revision  int64
+    DeletedAt *time.Time
+}
+```
+
+Keep the model in your application's normal package. There are no UI
+methods or Flint imports on the model. When declaring the resource in a
+different package, qualify the type with the package name, for example
+`models.Product`.
+
+## Declare fields
+
+In your admin package import `github.com/assurrussa/flint`,
+`github.com/assurrussa/flint/resource` and
+`github.com/assurrussa/flint/resource/fields`. The resource key determines
+the URL. Choose editable fields explicitly.
+
+<!-- source: example_model_test.go | func products -->
+```go
+func products() flint.Registration {
+    return flint.Model(flint.Resource[Product]{
+        Key: "products", Title: "Products",
+        Fields: []flint.Field{
+            fields.Text("name", "Name", fields.Editable(), fields.Required(), fields.Searchable()),
+            fields.Integer("price", "Price in cents", fields.Editable(), fields.Required(), fields.Sortable()),
+            fields.Boolean("active", "Active", fields.Editable(), fields.Filterable()),
+        },
+        Concurrency: flint.Concurrency{RevisionColumn: "revision"},
+        SoftDelete:  true,
+    }, flint.ModelOptions[Product]{
+        Scope: productScope, Authorize: authorizeProduct,
+    })
+}
+```
+
+- `Searchable` makes the product name available for text search.
+- `Sortable` lets the user change the order by price.
+- `Filterable` offers a filter for active and inactive products.
+- `RevisionColumn` lets the server reject an edit based on stale data.
+  Every writer, including jobs and external import tools, must advance it.
+- `SoftDelete` enables [trash and restore](datagrid.md#resource-trash) using
+  the existing deletion timestamp.
+
+The catalog uses a [revision column](resource-modules.md). If you have no
+revision column, review the [snapshot requirements](relation-forms.md#edit-without-a-revision-column)
+before choosing a concurrency strategy.
+
+## Scope reads and authorize operations
+
+Import `context` and `go.laravel.com/model`. This example admits employees
+to a single shared catalog. For a tenant application, restrict the builder
+to the verified tenant before returning it. Deny the request if you cannot
+establish that scope.
+
+<!-- source: example_model_test.go | func productScope | func authorizeProduct -->
+```go
+func productScope(_ context.Context, q *model.Builder[Product]) *model.Builder[Product] {
+    // Staff share one catalogue. Flint filters by deletion state.
+    return q
+}
+
+func authorizeProduct(_ context.Context, operation resource.Operation, row *Product) error {
+    switch operation {
+    case resource.List, resource.Create, resource.Update, resource.Restore:
+    case resource.Delete:
+        if row == nil || row.Active {
+            return resource.ErrForbidden
+        }
+    default:
+        return resource.ErrForbidden
+    }
+    return nil
+}
+```
+
+The operation policy is independent of admission. The example permits
+listing, creating, updating and restoring. Delete requires an inactive
+row. An unknown operation is denied. For per-employee grants, combine the
+policy with [Access](access.md#bind-permissions-to-operations).
+
+## Register once
+
+For an existing site with a `cfg` containing its staff policy, add one
+`CRUD` module to the shell.
+
+```go
+panel := flint.New(cfg, flint.Shell(flint.CRUD(products()))...)
+```
+
+If your app already has `flint.StandardModules()`, contribute the
+registration through a [module's Resources](modules.md#extending-flint-and-laravel).
+That preset includes CRUD. Keep [host bootstrap and service
+startup](first-panel.md#mount-the-panel) unchanged.
+
+## Verify the catalog
+
+Open `/admin/products` as an employee. Create a desk priced at 15000
+cents and a chair priced at 5000. Change the sort direction, filter on
+active products and search by name. Try the following checks.
+
+| Check | Expected result |
+| --- | --- |
+| A guest opens the list | Redirect to the configured login |
+| A customer without staff access requests the URL | HTTP 403 |
+| Delete an active desk | Denied, including on a direct write |
+| Deactivate the chair and move it to trash | It leaves the active list |
+| Restore the chair using the current revision | The original ID and data return |
+| Submit an older revision | No newer values are overwritten |
+
+Run `go test . -run TestModelWithHostAuth` from the repository root for
+the SQLite host checks on React and Vue. The [resource feature map](datagrid-resource-map.md)
+links to separately tested features.
+
+## Extend the screen
+
+| Requirement | Next step |
+| --- | --- |
+| Select a category using the model's relationship | [Native belongs-to fields](datagrid.md#native-belongs-to-fields) |
+| Manage many-to-many links | [Related records](relation-forms.md) |
+| Group fields or save one section | [Form layouts](resource-forms.md#layouts) |
+| Add a command with its own policy | [Record actions](resource-actions.md) |
+| Connect to a business database | [Connection and transaction boundaries](resource-forms.md#use-a-separate-database-for-ordinary-forms) |
+| Attach private files | [File fields and optional adapters](integrations.md) |
+| Inspect changes and recover a record | [History](resource-history.md) |
+
+The [larger product example](../examples/laravel-resource/admin/products.go)
+adds category selection, search, photos, actions and bulk restore without
+adding UI methods to the model.
