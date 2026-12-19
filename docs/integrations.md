@@ -23,15 +23,29 @@ only the commands for the adapters you use. A local checkout of the Flint
 repository is unnecessary.
 
 ```sh
-go get github.com/assurrussa/flint/integrations/gouploads@v0.0.0-20261219032015-51682e10a16f
-go get github.com/assurrussa/flint/integrations/mediaresizer@v0.0.0-20261219032015-51682e10a16f
-go get github.com/assurrussa/flint/integrations/mcp@v0.0.0-20261219032015-51682e10a16f
+go get github.com/assurrussa/flint/integrations/gouploads@v0.0.0-20261219060119-1b6c60fc179c
+go get github.com/assurrussa/flint/integrations/mediaresizer@v0.0.0-20261219060119-1b6c60fc179c
+go get github.com/assurrussa/flint/integrations/mcp@v0.0.0-20261219060119-1b6c60fc179c
 ```
 
 Import the selected adapters in your bootstrap before running `go mod tidy`.
 Inspect `go list -m all` to confirm the selected module versions. A
 consumer's Go module resolves its own dependencies. Local `replace`
 directives in an adapter's development checkout do not transfer to the host.
+
+### Diagnose a missing adapter
+
+If Go reports that the parent Flint module does not contain an adapter,
+first check the nested module at the same revision. For example, run the
+following for GoUploads.
+
+```sh
+go mod download -json github.com/assurrussa/flint/integrations/gouploads@v0.0.0-20261219060119-1b6c60fc179c
+```
+
+Check the returned module path, version and checksums. If the module
+proxy or checksum service is unreachable, restore access before retrying
+`go get`. A project that does not use this adapter can skip the step.
 
 ## Keep uploaded data with the host
 

@@ -41,8 +41,9 @@ func (c *prepareCommand) Run(ctx context.Context, output *console.Console) error
 		return err
 	}
 
-	output.Line("Prepared " + path.Join(scaffoldDirectory, string(c.client)) + ". Run npm ci and npm run build there.")
-	output.Line("If the SDK changed, refresh the lockfile with npm install ./flint-sdk.tgz before npm ci.")
+	output.Line("Prepared " + path.Join(scaffoldDirectory, string(c.client)) + ".")
+	output.Line("If the SDK changed, match its Vite peer and run npm install --package-lock-only ./flint-sdk.tgz.")
+	output.Line("Run npm ci and npm run build in the client directory.")
 
 	return nil
 }

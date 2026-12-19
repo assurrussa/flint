@@ -1,0 +1,64 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { catalog, markdown, read, target } from './content.mjs'
+import { checkLink, contextFiles, examples, references, source, syntax } from './check.mjs'
+
+test('links use the rendered GitHub heading and skip literal Markdown', () => {
+  const doc = markdown('# Use `New()`\n\n## Start!\n\n## Start!\n\n`[not a link](missing)`\n\n[Go](go.md)')
+  assert.deepEqual(doc.headings.map(h => h.id), ['use-new', 'start', 'start-1'])
+  assert.deepEqual(doc.links.map(link => link.href), ['go.md'])
+  checkLink('docs/index.md', '../examples/starter#run-the-example')
+  checkLink('docs/index.md', '../reference/sdk/vue.md#formform')
+  checkLink('docs/index.md', '../testdata/docs/office/posts.go#L1-L3')
+})
+
+test('missing files, invalid anchors and out-of-bounds sources fail', () => {
+  for (const path of ['missing.md', 'index.md#missing', '../Makefile#L0', '../Makefile#L9-L2', '../Makefile#L999999']) {
+    assert.throws(() => checkLink('docs/index.md', path))
+  }
+  for (const path of ['..%2f../private', 'file:///etc', '//invalid', '%2fetc', '..\\secrets']) {
+    assert.throws(() => target('docs/index.md', path))
+  }
+})
+
+test('navigation cannot repeat a page under a second heading', () => {
+  assert.throws(() => catalog(read('docs/index.md') + '\n- [Again](installation.md)'), /Duplicate/)
+})
+
+test('source examples must stay attached to the right fence and declaration', () => {
+  const selector = 'testdata/docs/office/posts.go | func Posts'
+  const fence = '<!-- source: ' + selector + ' -->\n```go\n' + source(selector) + '\n```'
+  assert.equal(examples(fence), 1)
+  assert.equal(examples('```md\n<!-- source: example -->\n```'), 0)
+  assert.throws(() => examples(fence.replace('func Posts', 'func Absent')), /Cannot find/)
+  assert.throws(() => examples(fence.replace('Posts(', 'Drift(')), /differs/)
+  assert.throws(() => examples(fence.replace('-->\n', '-->\n\n')), /Expected/)
+  assert.throws(() => examples(fence.slice(0, -4)), /close/)
+  assert.throws(() => examples(fence.replace('```go', '```')), /Label/)
+})
+
+test('Go, shell and JSON syntax is parsed without executing examples', () => {
+  syntax({ language: 'go', code: 'Fields: []Field{},' })
+  syntax({ language: 'sh', code: 'exit 70' })
+  assert.throws(() => syntax({ language: 'go', code: 'func test() {' }), /go block/)
+  assert.throws(() => syntax({ language: 'sh', code: 'if true; then' }), /sh block/)
+  assert.throws(() => syntax({ language: 'json', code: '{"missing":}' }), SyntaxError)
+})
+
+test('renamed Go symbols and named SDK subpath imports fail', () => {
+  const names = new Map([['flint', new Set(['Get'])], ['vue', new Set(['form.Form'])]])
+  const code = "import { Form as Input } from '@assurrussa/flint-vue/form'"
+  const only = (language, code) => references([{ language, code }], names)
+  assert.deepEqual([...only('go', 'flint.Get("a", a)')], ['flint.Get'])
+  assert.deepEqual([...only('vue', code)], ['vue.form.Form'])
+  assert.throws(() => only('go', 'flint.Unknown()'), /Unknown public/)
+  assert.throws(() => only('vue', code.replace('Form', 'Invented')), /Unknown public/)
+})
+
+test('indexing keeps all public pages and omits historical or internal documents', () => {
+  const config = JSON.parse(read('context7.json'))
+  const { pages } = catalog()
+  contextFiles(config, pages)
+  assert.throws(() => contextFiles({ ...config, folders: ['docs'] }, pages), /Missing from/)
+  assert.throws(() => contextFiles({ ...config, excludeFiles: [] }, pages), /exclude from/)
+})

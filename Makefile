@@ -54,7 +54,7 @@ help:
 	  'Local gate: check (Go, formatting, lint, UI, browser modes, notifications and clean consumer)' \
 	  'Root package coverage: coverage-root (SQLite), coverage-all (all modules, SQL fixtures and Redis)' \
 	  'Session renewal: test-sso (local TLS issuer, React and Vue)' \
-	  'Documentation API: docs-api, docs-check-api' \
+	  'Documentation: docs-deps, docs-check, docs-check-links, docs-check-api, docs-test-examples, docs-api' \
 	  'First login in the official Laravel Go template: test-first-login, docs-test-install' \
 	  'Generated page and widget policies in React and Vue: test-generated-components' \
 	  'Compare public Go and SDK contracts: FLINT_API_BASE=<commit> check-api (test-api-consumers for browsers)' \
@@ -262,7 +262,22 @@ test-client-compatibility:
 	$(NPM) --prefix examples/starter/web run build
 	GO="$(GO)" NPM="$(NPM)" python3 -B scripts/test-client-compatibility.py
 
-.PHONY: docs-api docs-check-api
+.PHONY: docs-deps docs-check docs-check-links docs-test-examples docs-api docs-check-api
+docs-deps:
+	$(NPM) --prefix site ci
+
+docs-check: docs-check-links docs-check-api docs-test-examples
+
+docs-check-links:
+	$(NPM) --prefix site run check
+
+docs-test-examples:
+	$(GO) test -count=1 ./testdata/docs/office ./examples/minimal ./examples/laravel-resource ./internal/apicheck
+	$(GO) test -count=1 -run '^(TestModelWithHostAuth|ExampleModel|TestArtisanCLICommandsDiscoveryDoctorAndGeneratedCodeCompilation)$$' .
+	$(GO) -C examples/starter test -count=1 ./bootstrap ./posts
+	$(GO) -C examples/starter test -count=1 -run '^TestStarterFlintCLI' .
+	cd ui && node --test tools/api-contract.test.ts
+	python3 -B scripts/docs-ui.py --browser
 docs-api:
 	GO="$(GO)" node ui/tools/docs-reference.mjs --write
 

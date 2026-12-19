@@ -62,10 +62,10 @@ go run . key:generate
 Run this command in your Laravel application, beside `go.mod`.
 
 ```sh
-go get github.com/assurrussa/flint@v0.0.0-20261219032015-51682e10a16f
+go get github.com/assurrussa/flint@v0.0.0-20261219060119-1b6c60fc179c
 ```
 
-Use this [tested pre-release revision](https://github.com/assurrussa/flint/commit/51682e10a16fc3db2c2f4a67a8a31d81e0a16f09)
+Use this [tested pre-release revision](https://github.com/assurrussa/flint/commit/1b6c60fc179cdb6db2e82aaa7769adae7f0a8dc3)
 for the examples in this guide. It includes `flint.Shell`, `flint.Get`,
 `flint.Prefix`, `flint.RenderGrid` and `flint.RenderForm`.
 Keep the resulting `go.mod` and `go.sum`. The template
@@ -79,6 +79,7 @@ If your application already has a sign-in form, continue with
 
 Replace `main.go` in this fresh project with the [complete entry point](../testdata/first-login/main.go).
 
+<!-- source: testdata/first-login/main.go | package main -->
 ```go
 package main
 
