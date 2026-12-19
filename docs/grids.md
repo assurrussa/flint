@@ -1,8 +1,9 @@
 # Standalone grids
 
-Display a list inside the panel using a Go handler. You choose where the
-data comes from and which actions the viewer can take. The embedded React
-and Vue clients display the same columns and controls.
+Use `flint.RenderGrid` to display a standalone DataGrid from a Go handler
+without registering CRUD. You choose the data source and the actions
+available to each viewer. The embedded React and Vue clients display the
+same columns and controls.
 
 | Goal | Start with |
 | --- | --- |
@@ -123,7 +124,9 @@ if your application also partitions records by tenant.
 
 ## Offer row actions
 
-The row below comes from the same starter. It uses the saved revision
+Use the `edit`, `delete` and `restore` action keys for the standard row
+icons. Keep each label for screen readers and the overflow menu. The
+[posts example](standalone-forms.md) uses the saved revision
 for both delete and restore. Only the server may decide which actions
 to include. The receiving handler must check the target again.
 

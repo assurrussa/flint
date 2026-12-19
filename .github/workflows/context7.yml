@@ -1,0 +1,83 @@
+name: Context7
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - context7.json
+      - docs/**/*.md
+      - reference/**/*.md
+      - examples/**/*.md
+      - integrations/**/*.md
+      - notifyhub/README.md
+      - realtime/README.md
+  workflow_dispatch:
+    inputs:
+      refresh:
+        description: Request a fresh index before checking retrieval
+        type: boolean
+        default: false
+      suite:
+        description: Questions to send to the public library
+        type: choice
+        options: [smoke, full, none]
+        default: smoke
+
+permissions:
+  contents: read
+
+concurrency:
+  group: context7-flint
+  cancel-in-progress: false
+
+jobs:
+  configuration:
+    if: github.repository == 'assurrussa/flint' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    outputs:
+      enabled: ${{ steps.key.outputs.enabled }}
+    steps:
+      - id: key
+        name: Check whether Context7 credentials are configured
+        env:
+          CONTEXT7_API_KEY: ${{ secrets.CONTEXT7_API_KEY }}
+        run: |
+          if test -z "$CONTEXT7_API_KEY"; then
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Synchronization skipped. Add CONTEXT7_API_KEY to Actions secrets."
+            echo "No refresh or queries ran. Configure the repository secret, then run Context7 on main with refresh enabled." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  synchronize:
+    needs: configuration
+    if: needs.configuration.outputs.enabled == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Refresh and wait for a newer finalized index
+        if: github.event_name == 'push' || inputs.refresh
+        env:
+          CONTEXT7_API_KEY: ${{ secrets.CONTEXT7_API_KEY }}
+        run: python3 -B scripts/context7_check.py --refresh
+      - name: Check the public MCP responses
+        if: github.event_name == 'workflow_dispatch' && inputs.suite != 'none'
+        env:
+          CONTEXT7_API_KEY: ${{ secrets.CONTEXT7_API_KEY }}
+          SUITE: ${{ inputs.suite }}
+        run: |
+          set -- --report "$RUNNER_TEMP/context7.json"
+          if test "$SUITE" = smoke; then set -- "$@" --smoke; fi
+          python3 -B scripts/context7_check.py "$@"
+      - name: Preserve the retrieval report even on a missed target
+        if: always() && github.event_name == 'workflow_dispatch' && inputs.suite != 'none'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: context7-retrieval
+          path: ${{ runner.temp }}/context7.json
+          if-no-files-found: warn
+          retention-days: 14

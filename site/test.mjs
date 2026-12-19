@@ -143,6 +143,7 @@ async function open(path, width = 1440, scheme = 'light') {
   const result = await page.goto(url.href, { waitUntil: 'load', timeout: 45000 })
   assert.equal(result.status(), 200, url.href)
   await expect(page.locator('h1')).toBeVisible()
+  await expect(page.locator('.manual-trigger')).toBeEnabled({ timeout: 30000 })
   await page.evaluate(() => document.fonts.ready)
   const layout = await page.evaluate(() => ({
     width: document.documentElement.scrollWidth,
@@ -231,6 +232,22 @@ async function interactive() {
   console.log('PASS search, copy, API navigation, versions, code tabs and React/Vue examples')
 }
 
+async function staticExamples() {
+  const reader = await browser.newPage({ javaScriptEnabled: false })
+  try {
+    await reader.goto(new URL('docs/standalone-forms', home).href)
+    const group = reader.locator('.vp-code-group').first()
+    for (const [label, show, hide] of [['Vue', 'vue', 'tsx'], ['React', 'tsx', 'vue']]) {
+      await group.getByText(label, { exact: true }).first().click()
+      await expect(group.locator('.language-' + show)).toBeVisible()
+      await expect(group.locator('.language-' + hide)).toBeHidden()
+    }
+    console.log('PASS React and Vue code tabs without JavaScript')
+  } finally {
+    await reader.close()
+  }
+}
+
 async function mobile(engine) {
   const phone = await engine.launch()
   try {
@@ -239,6 +256,7 @@ async function mobile(engine) {
     })
     view.on('pageerror', error => errors.add(error.message))
     await view.goto(new URL('docs/installation', home).href)
+    await expect(view.locator('.manual-trigger')).toBeEnabled({ timeout: 30000 })
     await view.locator('.VPLocalNav .menu').tap()
     await view.getByRole('link', { name: 'Your first panel', exact: true }).first().tap()
     await expect(view.locator('h1')).toHaveText('Your first panel')
@@ -255,6 +273,7 @@ async function mobile(engine) {
     await view.keyboard.press('Escape')
     await expect(modal).toBeHidden()
     await view.goto(new URL('docs/components#try-a-draft-list', home).href)
+    await expect(view.locator('.manual-trigger')).toBeEnabled({ timeout: 30000 })
     await view.locator('.draft-demo button').last().tap()
     const frame = view.frameLocator('iframe[title="Post drafts"]')
     await expect(view.locator('.draft-demo iframe')).toHaveAttribute('src', /\/vue\//)
@@ -279,6 +298,7 @@ try {
       await snapshot([name, width, theme].join('-'))
     }
   }
+  await staticExamples()
   await interactive()
   await mobile(chromium)
   if (process.argv.includes('--webkit')) await mobile(webkit)
