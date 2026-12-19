@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import test from 'node:test'
 import { catalog, markdown, read, target } from './content.mjs'
 import { checkLink, contextFiles, examples, references, source, syntax } from './check.mjs'
@@ -62,6 +65,20 @@ test('renamed Go symbols and named SDK subpath imports fail', () => {
   assert.deepEqual([...only('vue', code)], ['vue.form.Form'])
   assert.throws(() => only('go', 'flint.Unknown()'), /Unknown public/)
   assert.throws(() => only('vue', code.replace('Form', 'Invented')), /Unknown public/)
+})
+
+test('local Playwright reports do not mask an unlisted guide next to the cache', t => {
+  const source = realpathSync(mkdtempSync(join(tmpdir(), 'flint-index-')))
+  t.after(() => rmSync(source, { recursive: true, force: true }))
+  const folder = 'examples/starter'
+  const cache = join(source, folder, 'web/.cache/playwright')
+  mkdirSync(cache, { recursive: true })
+  writeFileSync(join(cache, 'index.html'), '<title>Local report</title>')
+  writeFileSync(join(cache, 'error-context.md'), '# Local failure')
+  const check = () => contextFiles({ folders: [folder], excludeFolders: [], excludeFiles: [] }, new Set(), source)
+  check()
+  writeFileSync(join(source, folder, 'web/guide.md'), '# Unlisted guide')
+  assert.throws(check, /exclude from Context7: examples\/starter\/web\/guide.md/)
 })
 
 test('indexing keeps all public pages and omits historical or internal documents', () => {

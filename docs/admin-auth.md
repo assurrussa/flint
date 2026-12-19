@@ -222,18 +222,29 @@ are unchanged.
 
 ## Configure mail and AuthHub
 
-With optional mail configured, the host runs `panel.RunAuthMail(app.Context(ctx))`
-alongside its server and joins it before closing Laravel. Use
-`panel.AuthMailReady()` in readiness. CLI and HTTP changes write their
+Apply migrations before serving. With independent authentication,
+`panel.Run(options)` checks the configured SSO provider and starts one mail
+worker for the HTTP server. A host that calls `app.Serve` directly can wrap it
+in [`panel.RunServerRuntime`](modules.md#optional-server-services) for the same
+lifecycle. Both paths wait for the worker on shutdown. Use
+`panel.AuthMailReady()` in readiness when mail is enabled.
+
+Only a host that owns each service individually needs to call
+`panel.ReadyAdminSSO(app.Context(ctx))` at startup and run one of
+`panel.RunAuthMail` (with a transport) or `panel.RunAuthMailCleanup` (without
+one). Pass the server's Laravel context, cancel it on shutdown and wait for
+the worker before closing the app. Skip these manual steps with either
+managed path above.
+
+CLI and HTTP changes write their
 notification with the account transaction. The worker sends it after
 commit. The outbox uses the application key and supports Laravel's
 previous application keys while they are configured. In the Compose starter,
 set `APP_PREVIOUS_KEYS` to the comma-separated previous keys. Keep a previous
 key available while persisted factors or pending mail still use it.
 Delivered and expired messages retain only delivery metadata in the active
-outbox. With mail disabled, the starter runs expiry cleanup without a sender.
-An embedding host can run `panel.RunAuthMailCleanup(app.Context(ctx))` for the
-same behavior. Cleanup resumes when the application restarts. Backups and
+outbox. With mail disabled, the worker only clears expired payloads.
+Cleanup resumes when the application restarts. Backups and
 prior database log records follow the database's retention policy. Operations
 requiring email are unavailable while mail is disabled.
 
@@ -296,11 +307,12 @@ each language when installing them. The outbox stores the final rendered
 content encrypted.
 
 AuthHub is an explicit provider set through `flint.IndependentAuthConfig.SSO`.
-Apply its migrations, then call `panel.ReadyAdminSSO(app.Context(ctx))`
-before advertising readiness. PostgreSQL, MySQL and file-backed SQLite are
+The HTTP startup check runs before the panel reports readiness.
+PostgreSQL, MySQL and file-backed SQLite are
 supported. Allow at least two database connections when setting a pool
-limit. Register the exact callback
-`https://<flint-host>/admin/auth/sso/callback` with the issuer. Finish the
+limit. Register the application origin and `panel.AdminSSOCallbackPath()`
+with the issuer. The default is `https://<flint-host>/admin/auth/sso/callback`.
+Finish the
 local account login and link an AuthHub account from security settings.
 Panel access continues to depend on that exact issuer and subject. When
 Flint requires MFA, AuthHub must supply signed `amr=mfa`. In `optional` mode,
