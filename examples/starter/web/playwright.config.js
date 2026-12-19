@@ -4,6 +4,7 @@ import { defineConfig } from '@playwright/test';
 const host = '127.0.0.1';
 const docs = process.env.FLINT_TEST_DOCS === '1';
 const preferences = process.env.FLINT_TEST_PREFERENCES === '1';
+const posts = process.env.FLINT_TEST_POSTS === '1';
 const relations = process.env.FLINT_TEST_RELATIONS === '1';
 const orders = process.env.FLINT_TEST_ORDERS === '1';
 const sections = process.env.FLINT_TEST_SECTIONS;
@@ -24,7 +25,7 @@ const remote = process.env.FLINT_TEST_MCP_REMOTE === '1';
 const localOnly = { server: 'http://127.0.0.1:9', bypass: '127.0.0.1,localhost' };
 const remoteProposals = remote && process.env.FLINT_TEST_MCP_REMOTE_PROPOSALS === '1';
 const proposals = mcp && process.env.FLINT_TEST_MCP_PROPOSALS === '1';
-const adminDirectory = mcp || remote || operations || actions || imports || orders || !!sections || !!actionForms || !!batchEdit || staffProfiles || treePicker || gallery || relations || process.env.FLINT_TEST_ADMIN_DIRECTORY === '1';
+const adminDirectory = posts || mcp || remote || operations || actions || imports || orders || !!sections || !!actionForms || !!batchEdit || staffProfiles || treePicker || gallery || relations || process.env.FLINT_TEST_ADMIN_DIRECTORY === '1';
 const monitoring = process.env.FLINT_TEST_MONITORING === '1';
 const messages = process.env.FLINT_TEST_MESSAGES === '1';
 const profiles = process.env.FLINT_TEST_ADMIN_PROFILES === '1';
@@ -106,7 +107,8 @@ export default defineConfig({
     remote ? {testMatch: remoteProposals ? '**/mcp-proposals.spec.js' : '**/mcp-clients.spec.js'} :
     mcp ? {testMatch: proposals ? '**/mcp-proposals.spec.js' : '**/mcp.spec.js'} :
     orders ? {testMatch: '**/orders.spec.js'} :
-    adminDirectory ? {testMatch: stockDist ? '**/administrator-directory.spec.js' : ['**/administrator-directory.spec.js', '**/posts.spec.js']} : independent
+    posts ? {testMatch: '**/posts.spec.js'} :
+    adminDirectory ? {testMatch: '**/administrator-directory.spec.js'} : independent
     ? {testMatch: '**/accounts.spec.js'} : profiles ? {testMatch: '**/admin-profile.spec.js'} : {
       testIgnore: ['**/minimal.spec.js', '**/bundle-profile.spec.js', '**/screenshots.spec.js', '**/profile-editor.spec.js', '**/accounts.spec.js', '**/administrator-directory.spec.js', '**/posts.spec.js', '**/relation-manager.spec.js', '**/monitoring.spec.js',
         '**/collections.spec.js', '**/actions.spec.js', '**/action-forms.spec.js', '**/batch-edit.spec.js', '**/staff-profiles.spec.js', '**/tree-picker.spec.js', '**/gallery.spec.js', '**/exports.spec.js', '**/history.spec.js', '**/imports.spec.js', '**/orders.spec.js', '**/sections.spec.js',
@@ -169,7 +171,7 @@ export default defineConfig({
       FLINT_INDEPENDENT_AUTH: String(independent),
       FLINT_DEMO_LAZY_ORDERS: String(orders),
       FLINT_DEMO_MESSAGES: messages ? 'true' : 'false',
-      FLINT_DEMO_POSTS: process.env.FLINT_TEST_ADMIN_DIRECTORY === '1' && !stockDist ? 'true' : 'false',
+      FLINT_DEMO_POSTS: String(posts),
       FLINT_DEMO_ADMIN_PROFILES: String(profiles && !independent),
       FLINT_DEMO_PROFILE_EDITOR: String(profileEditor),
       ...(docs && { FLINT_DEMO_CATALOG: 'true', FLINT_DEMO_PRODUCT_UPLOADS: 'true', FLINT_STARTER_VIDEO: 'true' }),
