@@ -22,6 +22,8 @@ try {
       const field = page.getByRole('textbox', { name: 'Post title' })
       const submit = page.getByRole('button', { name: 'Add draft' })
       await expect(page.getByRole('cell', { name: 'A weekend by the coast' })).toBeVisible()
+      await expect(page.locator('.flint-standalone-form')).toHaveCSS('display', 'grid')
+      await expect(page.locator('.datagrid-scroll')).toHaveCSS('overflow-x', 'auto')
       await field.fill('  ')
       await submit.click()
       await expect(field).toHaveAccessibleDescription('Enter a title.')
