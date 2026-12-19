@@ -6,6 +6,47 @@ run `go run . migrate` from the starter directory before opening the panel.
 Set `FLINT_WORKSPACE=false` to omit these extensions together. This preserves
 the saved settings. Rebuild custom clients with the matching React or Vue SDK.
 
+## Switch language and choose light or dark mode
+
+For a language switcher and a personal theme, add just those modules to
+the [host's shell](host-application.md#mount-a-shell). Keep the existing
+`cfg` with its staff policy. This example also adds a settings page.
+
+```go
+panel := flint.New(cfg, flint.Shell(
+    flint.Locale(),
+    flint.PersonalTheme(),
+    flint.Settings(),
+)...)
+```
+
+Run `go run . migrate` in the host. Open **Settings → Interface**, choose
+a language and set **Personal color mode** to **Light**, **Dark** or
+**System**. Refresh the panel and sign in as a second employee to verify
+that each account has its own choices. Switching to **System** follows the
+device preference. The header controls also work without `flint.Settings()`.
+
+`Locale()` offers English and Russian by default. To start in Russian and
+translate labels from the host, replace the existing `Locale()` call in
+the same shell.
+
+```go
+flint.Locale(flint.LocaleOptions{
+    Default: "ru",
+    Messages: map[string]map[string]string{
+        "ru": {"Posts": "Статьи", "New post": "Новая статья"},
+    },
+})
+```
+
+Use the exact host labels as message keys. Record values stay unchanged.
+See [the posts catalog](standalone-forms.md#translate-the-host-screens).
+To change the list of languages, supply `Supported` with one
+[`flint.LocaleSpec`](../reference/go/flint.md#localespec) per language.
+The default must be in that list. A custom language needs its own messages.
+The [locale test](../locale_options_test.go) shows regional codes and
+right-to-left layout metadata.
+
 ## Enable personal settings
 
 In an embedded application opt in alongside your existing modules. Register
@@ -117,8 +158,20 @@ conditional controls, inline changes and duplication.
 
 ## Appearance
 
-With project appearance enabled, authorized editors can open
-`/admin/settings/appearance`. **Flint default**, **Compact graphite** and
+Use `flint.ProjectAppearance(policies.AppearancePrincipal)` to give selected
+employees control of shared colors and branding. Add it alongside
+`flint.Settings()` in the shell above. The host supplies a
+[policy](../examples/starter/policies/category.go) with the signature
+`func(context.Context, flint.Principal) error`.
+Return `resource.ErrForbidden` for a viewer who may see the brand but cannot
+change it. Run the host migrations after adding this module.
+
+With [role permissions](access.md), an editor also needs `appearance.update`.
+The independent starter passes `nil` as the policy and relies on the access
+decision. Without a policy or an access decision, writes are forbidden.
+Choosing a personal color mode grants no editing rights.
+
+Authorized editors can open `/admin/settings/appearance` under the default base. **Flint default**, **Compact graphite** and
 **Ocean breeze** are starting points for the project draft. Preview both
 themes, adjust the palette, typeface, text size, corners and density, then
 choose **Apply**. The page, sidebar and header each support a palette

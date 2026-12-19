@@ -37,7 +37,10 @@ rehearsals. [Report potential security vulnerabilities privately](SECURITY.md).
 ## Write a guide
 
 Each public guide has one entry in the [documentation contents](docs/index.md).
-Use a second-level heading for a section and one Markdown link per list item.
+Use a second-level heading for a section. Give each chapter a short, plain
+description of what the reader can do. For example, write
+`- [Routing](routing.md) — Group routes under one prefix.` The same sentence
+appears in the web search results, page metadata and `llms.txt`.
 Keep the order you would teach to someone adding Flint to an existing app.
 For integration packages, link the package README directly.
 
@@ -82,6 +85,13 @@ The build uses `docs/index.md` and the public Go package list as its
 navigation. It serves local search, a working React and Vue example,
 one Markdown download per page, `llms.txt` and `llms-full.txt`.
 The panel and its consumers have no dependency on the site toolchain.
+
+Search matches symbols, chapter names and text within each edition.
+Common Russian panel terms also find the corresponding English chapters.
+Queries stay in the browser. The local search test reuses the bilingual
+questions and requires the intended chapter in the first five results
+for at least 95% of each language. The [live Context7 check](#test-the-published-index)
+separately checks the evidence returned by the hosted service.
 
 Run `make docs-test-site` before submitting site changes. Set
 `FLINT_REPORT_DIR` to an empty output directory to keep English screenshots.

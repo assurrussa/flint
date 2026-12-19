@@ -13,15 +13,17 @@ const hits = computed(() => search(index.value || [], query.value))
 const message = computed(() => {
   if (failed.value) return 'The search index could not load.'
   if (!index.value) return 'Loading the index…'
-  if (!query.value.trim()) return 'Try “staff policy”, “posts” or “flint.RenderForm”.'
+  if (!query.value.trim()) return 'Search by topic, question or symbol, such as “flint.RenderForm”.'
   if (!hits.value.length) return 'No matches. Try a shorter search or a function name.'
   return 'Showing ' + hits.value.length + (hits.value.length === 1 ? ' result' : ' results')
 })
 
-function highlight(text) {
-  const term = query.value.trim().toLowerCase()
-  const at = text.toLowerCase().indexOf(term)
-  return at < 0 ? [text] : [text.slice(0, at), text.slice(at, at + term.length), text.slice(at + term.length)]
+function highlight(text, words) {
+  const lower = text.toLowerCase()
+  const term = [query.value.trim().toLowerCase(), ...words].find(word => lower.includes(word))
+  if (!term) return [text]
+  const at = lower.indexOf(term)
+  return [text.slice(0, at), text.slice(at, at + term.length), text.slice(at + term.length)]
 }
 
 async function load() {
@@ -80,7 +82,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', shortcut))
       <div class="search-line">
         <span class="vpi-search" aria-hidden="true"></span>
         <input type="search" autofocus ref="field" v-model="query" @input="dialog.scrollTop = 0" aria-label="Search the manual"
-          placeholder="Search the manual" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="100"
+          placeholder="Search the manual" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="240"
           @keydown.enter.prevent="dialog.querySelector('a')?.click()">
         <button type="button" @click="dialog.close()">Close</button>
       </div>
@@ -91,10 +93,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', shortcut))
           <a class="result" :href="withBase(hit.url)" @click="dialog.close()">
             <small v-if="hit.group">{{ hit.group }}</small>
             <strong>
-              <template v-for="(part, i) in highlight(hit.title)" :key="i"><mark v-if="i === 1">{{ part }}</mark><template v-else>{{ part }}</template></template>
+              <template v-for="(part, i) in highlight(hit.title, hit.words)" :key="i"><mark v-if="i === 1">{{ part }}</mark><template v-else>{{ part }}</template></template>
             </strong>
-            <span v-if="hit.body">
-              <template v-for="(part, i) in highlight(hit.excerpt)" :key="i"><mark v-if="i === 1">{{ part }}</mark><template v-else>{{ part }}</template></template>
+            <span v-if="hit.excerpt">
+              <template v-for="(part, i) in highlight(hit.excerpt, hit.words)" :key="i"><mark v-if="i === 1">{{ part }}</mark><template v-else>{{ part }}</template></template>
             </span>
           </a>
         </li>

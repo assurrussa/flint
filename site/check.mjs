@@ -157,7 +157,12 @@ export function commandNames() {
 }
 
 function check() {
-  const { pages } = catalog()
+  const { pages, groups } = catalog()
+  for (const { items } of groups) {
+    for (const { file, summary } of items) {
+      if (!summary || summary.length > 155) throw new Error('Add a short description for ' + file + ' in ' + contents)
+    }
+  }
   contextFiles(JSON.parse(read('context7.json')), pages)
   const cli = new Set(read('docs/cli.md').match(/\bflint:[\w:-]+/g))
   const commands = commandNames()
