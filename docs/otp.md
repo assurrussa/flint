@@ -5,17 +5,31 @@ contact address in a Laravel Go application. The host identifies the actor and
 authorizes the action. The service owns the code, expiry, attempts and
 single-use confirmation.
 
-Build the mail outbox with `authmail.NewOTP(OTPConfig{Sender: sender,
-TablePrefix: "myapp_"})` and pass it as `Outbox` in `otp.New`. Set a stable
-`Namespace`, the same `TablePrefix`, and optionally `Digits: 8`. Register
-one mail outbox and one OTP service **per table prefix** in
-`laravel.Options.Packages`. If several namespaces share that prefix, create
-one service per namespace but only register one of them: registration installs
-the shared tables, not a namespace. This keeps the recipient budget shared
-and avoids duplicate migrations. Apply the migrations before starting the application. Start `outbox.Run(app.Context(ctx))` with the
+## Choose a sender
+
+Pass `authmail.Laravel("resend")`, `authmail.Laravel("ses")` or your own
+`flint.AuthMailSender` as `authmail.OTPConfig.Sender`. The [Laravel mail
+settings](admin-auth.md#configure-mail-and-authhub) apply to both the panel and host. You can
+share a sender and keep separate outboxes. See the [combined example](../auth_mail_laravel_test.go)
+for a host confirmation and administrator email MFA in one application.
+
+## Register the outbox
+
+Create the mail outbox with `authmail.NewOTP` and pass it as `Outbox` in
+`otp.New`. Choose a stable `Namespace` and use the same `TablePrefix` in
+both configurations. Set `Digits: 8` for eight-digit codes. Register one
+mail outbox and one OTP service **per table prefix** in
+`laravel.Options.Packages`. If several namespaces share a prefix, create
+one service per namespace and register just one. This shares the recipient
+budget and installs each migration once.
+
+Apply the migrations before starting the application.
+Start `outbox.Run(app.Context(ctx))` with the
 application's worker lifecycle and join it on shutdown. Use a stable
 `APP_KEY` and keep previous keys through the lifetime of outstanding codes
 and deliveries. Set an HTTPS `APP_URL` for the configured mail transport.
+
+## Authorize and confirm the action
 
 1. Construct an `otp.Binding` from the authenticated subject, intended
    recipient, purpose and SHA-256 digest of the canonical action parameters.

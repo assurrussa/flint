@@ -248,11 +248,22 @@ Cleanup resumes when the application restarts. Backups and
 prior database log records follow the database's retention policy. Operations
 requiring email are unavailable while mail is disabled.
 
-For security mail, `authmail.Laravel` reads the application's mail settings and
-constructs the named transport directly. This keeps one-time codes out of logs
-even when the host registers a logging mailer under the same name.
-Choose the built-in Laravel Resend or SES transport through `authmail.Laravel`,
-or configure `authmail.NotifyHub` with a gateway that accepts
+Pass `authmail.Laravel("resend")` or `authmail.Laravel("ses")` to
+`flint.AdminSecurityConfig.Mail`. When `RunAuthMail` starts, Flint uses
+the application's Laravel configuration to prepare the built-in transport
+and sender address. It bypasses the mailer registry, so a host override
+under the same name cannot redirect codes into a log. The worker reuses
+the transport across deliveries and creates a fresh message with its own
+deadline and stable delivery ID for each attempt. Preparing a transport
+sends no mail.
+
+Use a bare `MAIL_FROM_ADDRESS` and supply `RESEND_API_KEY` for Resend.
+A configuration error here stops the worker before it claims a message.
+SES can use the standard AWS credential chain. Restart the application
+with the new configuration after changing sender settings. To supply
+a custom sender, pass a ready `flint.AuthMailSender` directly.
+
+For NotifyHub, configure `authmail.NotifyHub` with a gateway accepting
 `POST /v1/notifications`. Set `NOTIFYHUB_URL` to the gateway origin or its
 deployment prefix, such as `https://notify.example/prefix`. Flint appends the
 endpoint path. Flint gives security messages that contain secrets

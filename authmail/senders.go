@@ -8,6 +8,7 @@ import (
 	standardmail "net/mail"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/assurrussa/gonotify/transport"
@@ -25,14 +26,21 @@ var (
 	errRejected = errors.New("flint: email delivery rejected")
 )
 
-// Laravel selects an explicit, built-in Laravel Go transport by name. It uses
-// the application's Laravel mail settings and bypasses the generic mailer
-// registry, where a host can replace even a built-in name with a logging mailer.
-func Laravel(name string) flint.AuthMailSender { return laravelSender{name: name} }
+// Laravel selects a built-in Resend or SES transport. Flint prepares it with
+// the worker's Laravel configuration, bypassing the host's mailer registry.
+func Laravel(name string) flint.AuthMailSender { return &laravelSender{name: name} }
 
-type laravelSender struct{ name string }
+type laravelSender struct {
+	name string
 
-func (s laravelSender) Validate() error {
+	// Keep direct calls to Laravel(name).Send reusable as well. A selector
+	// shared by two applications must never reuse the other app's credentials.
+	mu    sync.Mutex
+	app   *config.Config
+	ready *transportSender
+}
+
+func (s *laravelSender) Validate() error {
 	switch s.name {
 	case "resend", "ses":
 		return nil
@@ -41,27 +49,61 @@ func (s laravelSender) Validate() error {
 	}
 }
 
-func (s laravelSender) Send(ctx context.Context, delivery flint.AuthMailDelivery) error {
+func (s *laravelSender) PrepareAuthMail(ctx context.Context) (flint.AuthMailSender, error) {
 	if err := s.Validate(); err != nil {
-		return err
+		return nil, err
 	}
-	cfg := config.From(ctx).Mail
-	if !bareEmail(cfg.FromAddress) || !usable(delivery) {
-		return errInvalid
+	app := config.From(ctx)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.app == app {
+		return s.ready, nil
 	}
-	var provider mail.Transport
+	cfg := app.Mail
+	sender := &transportSender{from: mail.Addr(cfg.FromAddress, cfg.FromName)}
 	if s.name == "resend" {
 		if cfg.Resend.Key == "" {
-			return errInvalid
+			return nil, errors.New("flint: RESEND_API_KEY is required for auth mail")
 		}
-		provider = &resend.Transport{Key: cfg.Resend.Key}
+		sender.transport = &resend.Transport{Key: cfg.Resend.Key}
 	} else {
-		provider = ses.New(cfg.SES)
+		sender.transport = ses.New(cfg.SES)
+	}
+	if err := sender.Validate(); err != nil {
+		return nil, err
+	}
+	s.app, s.ready = app, sender
+	return sender, nil
+}
+
+func (s *laravelSender) Send(ctx context.Context, delivery flint.AuthMailDelivery) error {
+	sender, err := s.PrepareAuthMail(ctx)
+	if err != nil {
+		return err
+	}
+	return sender.Send(ctx, delivery)
+}
+
+type transportSender struct {
+	from      mail.Address
+	transport mail.Transport
+}
+
+func (s *transportSender) Validate() error {
+	if !bareEmail(s.from.Email) {
+		return errors.New("flint: MAIL_FROM_ADDRESS must be a bare email address for auth mail")
+	}
+	return nil
+}
+
+func (s *transportSender) Send(ctx context.Context, delivery flint.AuthMailDelivery) error {
+	if !usable(delivery) {
+		return errInvalid
 	}
 	ctx, cancel := context.WithDeadline(ctx, delivery.ExpiresAt)
 	defer cancel()
-	err := provider.Send(ctx, &mail.Email{
-		ID: delivery.ID, From: mail.Addr(cfg.FromAddress, cfg.FromName), To: []mail.Address{mail.Addr(delivery.To)},
+	err := s.transport.Send(ctx, &mail.Email{
+		ID: delivery.ID, From: s.from, To: []mail.Address{mail.Addr(delivery.To)},
 		Subject: delivery.Subject, Text: delivery.Text, HTML: delivery.HTML,
 	})
 	if err == nil {
