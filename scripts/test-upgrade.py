@@ -247,6 +247,18 @@ else:
     environments = [runtime(client) for client in clients]
     for env in environments:
         exercise(env, "install")
+# The host adopts the new SDK's Vite peer before refreshing its lockfile.
+# Keep this deliberate package edit separate from prepare-ui. The full source
+# snapshot on either side still catches changes to host-owned files.
+check_unchanged(original, sources(host), "before client dependency update")
+for client in clients:
+    if (previous / f"ui/sdk/flint-{client}.tgz").read_bytes() == (current / f"ui/sdk/flint-{client}.tgz").read_bytes():
+        continue
+    ui = host / "flint-ui" / client
+    version = json.loads((current / "ui/scaffold" / client / "package.json").read_text())["devDependencies"]["vite"]
+    if json.loads((ui / "package.json").read_text())["devDependencies"]["vite"] != version:
+        npm(ui, "pkg", "set", "devDependencies.vite=" + version)
+original = sources(host)
 rebuilt = build(current, "v0.0.0-upgrade.2", True)
 check_unchanged(original, sources(host), "host upgrade")
 for client in clients:
