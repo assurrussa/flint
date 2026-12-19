@@ -1,83 +1,26 @@
 import { router } from '@inertiajs/react'
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 
 import { guardEditor } from '../shared/editorGuard.ts'
 import { createCommandEditorState, type CommandEditorOptions } from '../shared/commandEditor.ts'
 import type { SectionDescriptor, Values } from '../shared/contracts.ts'
-import { panelRequest, type PanelRequestOptions } from '../shared/panelRequest.ts'
+import { createPanelRequest, type PanelRequestState } from '../shared/panelRequest.ts'
 import { createSectionEditorState, sectionIdentity, type StandaloneSectionOptions } from '../shared/sectionEditor.ts'
 import { createWriteState, type WriteStateOptions } from '../shared/writeState.ts'
 export { useLocale } from './locale.ts'
 
-export interface PanelRequestResult<T> {
-  response: Response
-  data: T
-  ok: boolean
-  status: number
-}
+export type { PanelRequestResult } from '../shared/panelRequest.ts'
 
 export function usePanelRequest<T = unknown>() {
-  const controller = useRef<AbortController | undefined>(undefined)
-  const mounted = useRef(true)
-  const epoch = useRef(0)
-  const [data, setData] = useState<T | undefined>(undefined)
-  const [status, setStatus] = useState<number | undefined>(undefined)
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState('')
-
-  useEffect(() => {
-    mounted.current = true
-    return () => {
-      mounted.current = false
-      controller.current?.abort()
-    }
-  }, [])
-
-  const abort = useCallback(() => {
-    epoch.current++
-    controller.current?.abort()
-    controller.current = undefined
-    if (mounted.current) setLoading(false)
-  }, [])
-
-  const reset = useCallback(() => {
-    abort()
-    if (!mounted.current) return
-    setData(undefined)
-    setStatus(undefined)
-    setError('')
-  }, [abort])
-
-  const execute = useCallback(async (url: string, options: PanelRequestOptions = {}): Promise<PanelRequestResult<T> | undefined> => {
-    controller.current?.abort()
-    const request = new AbortController()
-    controller.current = request
-    const runEpoch = ++epoch.current
-    if (options.signal) {
-      if (options.signal.aborted) request.abort(options.signal.reason)
-      else options.signal.addEventListener('abort', () => request.abort(options.signal?.reason), { once: true })
-    }
-    setLoading(true)
-    setError('')
-    try {
-      const result = await panelRequest<T>(url, { ...options, signal: request.signal })
-      if (!mounted.current || request.signal.aborted || epoch.current !== runEpoch) return undefined
-      setData(result.data)
-      setStatus(result.response.status)
-      setLoading(false)
-      if (!result.response.ok) setError(`Request failed with status ${result.response.status}`)
-      return { response: result.response, data: result.data, ok: result.response.ok, status: result.response.status }
-    } catch (err) {
-      if (!mounted.current || request.signal.aborted || epoch.current !== runEpoch) return undefined
-      setLoading(false)
-      setError(err instanceof Error && err.message ? err.message : 'Request failed')
-      return undefined
-    } finally {
-      if (controller.current === request) controller.current = undefined
-    }
-  }, [])
-
-  return { execute, abort, reset, data, status, loading, error }
+  const [state, setState] = useState<PanelRequestState<T>>({
+    data: undefined,
+    status: undefined,
+    loading: false,
+    error: '',
+  })
+  const [request] = useState(() => createPanelRequest<T>(change => setState(current => ({ ...current, ...change }))))
+  useEffect(() => request.abort, [request])
+  return { ...request, ...state }
 }
 
 export function useWriteState<TConflict = unknown>(options?: WriteStateOptions) {

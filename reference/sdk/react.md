@@ -368,7 +368,7 @@ Inertia props of an application screen registered with flint.Page.
 
 ### PanelRequestResult
 
-`interface PanelRequestResult<T> { response: Response; data: T; ok: boolean; status: number; }` · [type source](../../ui/src/react/hooks.ts#L12)
+`interface PanelRequestResult<T> { response: Response; data: T; ok: boolean; status: number; }` · [type source](../../ui/src/shared/panelRequest.ts#L42)
 
 ### PendingUpload
 
@@ -800,11 +800,11 @@ Restore focus to primary if still connected and enabled, otherwise fallback.
 
 ### useCommandEditor
 
-`useCommandEditor(initial: Values, options: CommandEditorOptions)` · [value source](../../ui/src/react/hooks.ts#L136)
+`useCommandEditor(initial: Values, options: CommandEditorOptions)` · [value source](../../ui/src/react/hooks.ts#L79)
 
 ### useDraftGuard
 
-`useDraftGuard(active: boolean)` · [value source](../../ui/src/react/hooks.ts#L132)
+`useDraftGuard(active: boolean)` · [value source](../../ui/src/react/hooks.ts#L75)
 
 ### useLocale
 
@@ -812,15 +812,15 @@ Restore focus to primary if still connected and enabled, otherwise fallback.
 
 ### usePanelRequest
 
-`usePanelRequest<T = unknown>()` · [value source](../../ui/src/react/hooks.ts#L19)
+`usePanelRequest<T = unknown>()` · [value source](../../ui/src/react/hooks.ts#L14)
 
 ### useSectionEditor
 
-`useSectionEditor(initial: SectionDescriptor, options?: StandaloneSectionOptions)` · [value source](../../ui/src/react/hooks.ts#L102)
+`useSectionEditor(initial: SectionDescriptor, options?: StandaloneSectionOptions)` · [value source](../../ui/src/react/hooks.ts#L45)
 
 ### useWriteState
 
-`useWriteState<TConflict = unknown>(options?: WriteStateOptions)` · [value source](../../ui/src/react/hooks.ts#L83)
+`useWriteState<TConflict = unknown>(options?: WriteStateOptions)` · [value source](../../ui/src/react/hooks.ts#L26)
 
 ## @assurrussa/flint-react/build
 
