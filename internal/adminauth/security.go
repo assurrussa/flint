@@ -366,6 +366,17 @@ func (s Settings) Configured() bool {
 		s.RecoveryToken != "" || s.RecoveryEmail != "" || s.EmailDigits != 0 || s.Templates != nil
 }
 
+// WorkerSender resolves a deferred Laravel transport once, before claiming
+// any mail. Host senders and ready clients pass through unchanged.
+func WorkerSender(ctx context.Context, sender Sender) (Sender, error) {
+	if deferred, ok := sender.(interface {
+		PrepareAuthMail(ctx context.Context) (Sender, error)
+	}); ok {
+		return deferred.PrepareAuthMail(ctx)
+	}
+	return sender, nil
+}
+
 const (
 	accountIDField = "account_id"
 	attemptsField  = "attempts"

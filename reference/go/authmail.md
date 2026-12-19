@@ -13,7 +13,7 @@ Use the public package in application code. Types marked `internal` are implemen
 
 `func Laravel(name string) flint.AuthMailSender` · [Source](../../authmail/senders.go#L31)
 
-Laravel selects an explicit, built-in Laravel Go transport by name. It uses the application's Laravel mail settings and bypasses the generic mailer registry, where a host can replace even a built-in name with a logging mailer.
+Laravel selects a built-in Resend or SES transport. Flint prepares it with the worker's Laravel configuration, bypassing the host's mailer registry.
 
 ### NewOTP
 
@@ -21,7 +21,7 @@ Laravel selects an explicit, built-in Laravel Go transport by name. It uses the 
 
 ### NotifyHub
 
-`func NotifyHub(baseURL string, projectKey string, from string) (flint.AuthMailSender, error)` · [Source](../../authmail/senders.go#L83)
+`func NotifyHub(baseURL string, projectKey string, from string) (flint.AuthMailSender, error)` · [Source](../../authmail/senders.go#L125)
 
 NotifyHub hands rendered email to NotifyHub's encrypted delivery queue. Keep the configured site and sender stable while Flint has pending mail.
 
