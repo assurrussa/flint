@@ -13,6 +13,7 @@ import {
 import { batchCounts } from './gridControls.ts'
 import { viewedRecord } from './recordDetail.ts'
 import { rejectionNotice, requestJSON } from './request.ts'
+import { visitStarted } from './visit.ts'
 import { formatDateTimeDisplay, formatRange, formatRangeChip, isRangeFilterKind, localInputToRFC3339 } from './temporal.ts'
 
 // The server supplies the export URL with the next list. Keep the previous
@@ -285,8 +286,9 @@ function refreshList(router: ListRouter, props: ListProps, isActive: () => boole
         return false
       },
     }
-    router.reload({
+    const started = visitStarted(onStart => router.reload({
       ...handlers,
+      onStart,
       showProgress: true,
       reset: props.gridScroll ? ['gridScroll'] : [],
       onSuccess: ({ props: fresh, flash }) => {
@@ -304,8 +306,9 @@ function refreshList(router: ListRouter, props: ListProps, isActive: () => boole
 
         correctingPage = true
         accepted = false
-        router.get(refresh, {}, {
+        const correcting = visitStarted(onStart => router.get(refresh, {}, {
           ...handlers,
+          onStart,
           replace: true,
           preserveScroll: true,
           preserveState: true,
@@ -314,12 +317,14 @@ function refreshList(router: ListRouter, props: ListProps, isActive: () => boole
             else if (!(corrected.gridPager as ListProps['gridPager'])?.refresh) result = { status: 'loaded', page: corrected as unknown as ListProps, notification: readNotification(flash?.notification ?? corrected.refreshNotification) }
           },
           onFinish: () => resolve(result),
-        })
+        }))
+        if (!correcting) resolve(result)
       },
       onFinish: () => {
         if (!correctingPage) resolve(result)
       },
-    })
+    }))
+    if (!started) resolve(result)
   }).catch((): RefreshResult => ({ status: 'failed' }))
 }
 

@@ -1,5 +1,6 @@
 import type { Router } from '@inertiajs/core'
 import { csrfToken } from './csrf.ts'
+import { visitStarted } from './visit.ts'
 
 export interface InvitationSettingsScreen {
   recovery: boolean
@@ -26,9 +27,11 @@ export function postInvitation(router: Pick<Router, 'post'>, form: HTMLFormEleme
     done()
     return
   }
-  router.post(form.action, { [key]: value }, {
+  const started = visitStarted(onStart => router.post(form.action, { [key]: value }, {
+    onStart,
     headers: { 'X-CSRF-TOKEN': csrfToken() },
     preserveScroll: true,
     onFinish: done,
-  })
+  }))
+  if (!started) done()
 }

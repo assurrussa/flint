@@ -172,5 +172,10 @@ Use `/posts/42/edit` even if `BasePath` is `/office`. Supply URLs without
 a scheme, host, fragment or path traversal. Flint applies the prefix.
 In read-only views write actions are omitted.
 
+If the server confirms a row action but the next read fails or is
+cancelled, [**Refresh list**](standalone-saved-grid-vue.png) reads the
+latest rows and permissions.
+Write buttons stay disabled until a fresh page arrives.
+
 Read [DataGrid](datagrid.md) for custom sources, layout, sorting, filters
 and the model-backed list. See [standalone forms](forms.md) for the editor.

@@ -34,7 +34,7 @@ const table = computed(() => gridProps(props.grid, locale.value.language, t))
       </Link>
     </PageHeader>
     <section class="flint-panel flint-list flint-standalone-grid" :aria-label="table.label">
-      <Alert v-if="state.error">
+      <Alert v-if="state.error" :tone="state.saved ? 'warning' : 'error'">
         {{ state.error }}
         <template #actions><Button variant="secondary" @click="actions.refresh">{{ t('Refresh list') }}</Button></template>
       </Alert>

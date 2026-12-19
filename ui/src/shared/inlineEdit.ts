@@ -4,6 +4,7 @@ import { mutate } from './editor.ts'
 import { notifyServer } from './feedback.ts'
 import { currentLocale, localized, localizedError, translate } from './locale.ts'
 import { rejectionNotice } from './request.ts'
+import { readAfterWrite } from './visit.ts'
 
 export interface InlineProps {
   row: ListRecord
@@ -22,7 +23,7 @@ export function inlineDraft({ row, field }: InlineProps) {
   return { id: row.id, url: row.inlineUrl, revision: row.revision, key: field.key, value: String(row.inlineValues?.[field.key] ?? '') }
 }
 
-export type InlineDraft = ReturnType<typeof inlineDraft>
+export type InlineDraft = ReturnType<typeof inlineDraft> & { saved?: boolean }
 
 export function sameInlineCell({ row, field }: InlineProps, draft: InlineDraft) {
   return row.id === draft.id && row.inlineUrl === draft.url && field.key === draft.key
@@ -51,7 +52,12 @@ export async function saveInline(props: InlineProps, draft: InlineDraft, router:
   const { row, field } = props
   const { language } = currentLocale.getState()
   const failed = translate(language, 'The operation could not be completed.')
+  async function refresh() {
+    const fresh = await readAfterWrite(options => router.reload(options))
+    return fresh ? '' : { saved: true, message: translate(language, 'Saved. Reload the list to see the changes.') }
+  }
   if (!inlineEnabled(props) || props.blocked || !sameInlineCell(props, draft)) return failed
+  if (draft.saved) return refresh()
   if (draft.revision !== row.revision) return translate(language, 'The record changed. Reload the list.')
   if (draft.value === inlineInput(props).value) return ''
   const source = window.location.href
@@ -67,12 +73,7 @@ export async function saveInline(props: InlineProps, draft: InlineDraft, router:
     if (!data.location) return failed
     notifyServer(data.notification)
     if (source !== window.location.href) return ''
-    return await new Promise<string>(resolve => {
-      router.reload({
-        onSuccess: () => resolve(''),
-        onFinish: () => resolve(translate(language, 'Saved. Reload the list to see the changes.')),
-      })
-    })
+    return refresh()
   } catch {
     return failed
   }

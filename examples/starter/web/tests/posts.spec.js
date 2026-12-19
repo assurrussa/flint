@@ -130,6 +130,60 @@ test('personal posts use native Laravel requests and the shared shell without re
   await expect(second.getByRole('textbox', { name: 'Body', exact: true })).toHaveValue('Newer version');
 });
 
+for (const failure of ['veto', 'offline']) {
+  test(`retry only the read after a confirmed post or row action (${failure})`, async ({ page }, info) => {
+    await signInDirectory(page);
+    await link(page, 'My posts').click();
+    await link(page, 'New post').click();
+    const title = failure === 'veto' ? 'A trail through the dunes' : 'Low tide in the harbour';
+    const row = page.getByRole('row').filter({ hasText: title });
+    const writes = [];
+    page.on('request', request => {
+      if (new URL(request.url()).pathname.startsWith(list) && request.method() !== 'GET') writes.push(request.method());
+    });
+    let offline = false;
+    if (failure === 'offline') {
+      await page.route(list, route => {
+        if (!offline || route.request().method() !== 'GET') return route.continue();
+        offline = false;
+        return route.abort();
+      });
+    }
+    async function blockNextRead() {
+      if (failure === 'veto') {
+        await page.evaluate(() => {
+          document.addEventListener('inertia:before', event => event.preventDefault(), { once: true });
+        });
+      } else {
+        offline = true;
+      }
+    }
+    await page.getByRole('textbox', { name: 'Title', exact: true }).fill(title);
+    await page.getByRole('textbox', { name: 'Body', exact: true }).fill('Out for a walk at sunset.');
+    await blockNextRead();
+    await button(page, 'Create post').click();
+    const main = page.getByRole('main');
+    await expect(main.getByRole('status')).toContainText('Changes saved.');
+    await expect(button(page, 'Create post')).toHaveCount(0);
+    await expect(page.getByRole('textbox', { name: 'Title', exact: true })).toBeDisabled();
+    if (failure === 'veto') await capture(page, info, 'saved-form');
+    await button(main, 'Continue').click();
+    await expect(row).toHaveCount(1);
+    const remove = button(row, 'Move to trash');
+    await remove.click();
+    await blockNextRead();
+    await button(page.getByRole('dialog'), 'Move to trash').click();
+    await expect(main.getByRole('alert')).toContainText('Saved. Reload the list');
+    await expect(main.locator('[aria-busy=true]')).toHaveCount(0);
+    await expect(remove).toBeDisabled();
+    if (failure === 'veto') await capture(page, info, 'saved-grid');
+    await button(main, 'Refresh list').click();
+    await expect(row).toHaveCount(0);
+    await expect(main.getByRole('alert')).toHaveCount(0);
+    expect(writes).toEqual(['POST', 'DELETE']);
+  });
+}
+
 test('a custom action uses the shared row menu and returns focus after cancellation', async ({ page }, info) => {
   await signInDirectory(page);
   // Exercise a different host's presentation without adding demo mutations.
