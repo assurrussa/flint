@@ -64,7 +64,7 @@ help:
 	  'Upgrade an installed consumer: FLINT_TEST_UPGRADE_FROM=<commit> test-upgrade' \
 	  'Release verification: release-check (local by default), test-upgrade-matrix, test-integrations, rehearse-rc' \
 	  'Opt-in local measurements: profile (server, imports, React and Vue)' \
-	  'Browser and consumer targets: test-browser-minimal, test-browser, test-browser-accounts, test-browser-directory, test-browser-relations, test-browser-orders, test-browser-actions, test-browser-batch-edit-matrix, test-browser-imports, test-browser-operations, test-browser-mcp, test-browser-monitoring, test-browser-messages, test-notifications, test-datagrid, test-backoffice, test-consumer' \
+	  'Browser and consumer targets: test-browser-minimal, test-browser, test-browser-accounts, test-browser-directory, test-browser-relations, test-browser-orders, test-browser-actions, test-browser-batch-edit-matrix, test-browser-imports, test-browser-operations, test-browser-mcp, test-browser-monitoring, test-browser-messages, test-notifications, test-datagrid, test-components, test-backoffice, test-consumer' \
 	  'Optional integration checks: test-starter-uploads, test-starter-video, test-integration-db, test-realtime, test-echo' \
 	  'Dokploy MCP environment (Compose CLI only): test-dokploy-mcp' \
 	  'Fix or update Go files: fmt, lint-fix, tidy, generate' \
@@ -411,7 +411,10 @@ test-starter-video:
 	$(MAKE) starter-assets
 	cd examples/starter && $(GO) test -race -count=1 -v .
 
-.PHONY: test-panel-request
+.PHONY: test-panel-request test-components
+test-components:
+	NPM="$(NPM)" python3 -B scripts/docs-ui.py --components
+
 test-panel-request:
 	node ui/tools/test-panel-request.mjs
 
@@ -459,7 +462,7 @@ check-all: check-section-sql-fixtures check-action-form-sql-fixtures test-integr
 	$(MAKE) check-common FLINT_CHECK_SECTION_SQL=1 FLINT_CHECK_ACTION_FORMS_SQL=1
 
 check-common:
-	$(MAKE) vet fmt-check lint test-ui ui-check-generated test-datagrid test-panel-request test-browser-minimal
+	$(MAKE) vet fmt-check lint test-ui ui-check-generated test-datagrid test-panel-request test-components test-browser-minimal
 	@set -eu; \
 	  fixture=$$(mktemp -d "$${TMPDIR:-/tmp}/flint-check.XXXXXXXX"); \
 	  trap 'rm -rf "$$fixture"' EXIT; \

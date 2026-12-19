@@ -107,7 +107,7 @@ export function references(blocks, names) {
       }
     }
     if (!['tsx', 'ts', 'js', 'vue'].includes(language)) continue
-    const imports = /import\s+(?:type\s+)?\{([^}]+)\}\s+from\s+['"]@assurrussa\/flint-(react|vue)(?:\/([\w-]+))?['"]/g
+    const imports = /import\s+(?:type\s+)?\{([^}]+)\}\s+from\s+['"]@assurrussa\/flint-(react|vue)(?:-components)?(?:\/([\w-]+))?['"]/g
     for (const [, specifiers, client, subpath] of code.matchAll(imports)) {
       for (const specifier of specifiers.split(',')) {
         const key = specifier.trim().replace(/^type\s+/, '').split(/\s+as\s+/)[0]
