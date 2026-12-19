@@ -1,9 +1,10 @@
 import type { Router } from '@inertiajs/core'
 
-import type { GridAction, GridColumn, GridProps, GridRow } from '../datagrid/contract.ts'
-import type { Localized } from './contracts.ts'
+import type { GridAction, GridColumn, GridProps, GridRow, GridSort, GridPagerData } from '../datagrid/contract.ts'
+import type { Filter, Localized } from './contracts.ts'
 import { rowActionTrigger } from './disclosure.ts'
 import { confirmAction, notify } from './feedback.ts'
+import { display } from './gridValue.ts'
 import { hostReply } from './hostReply.ts'
 import { iconName, rowActionIcons } from './icons.ts'
 import { currentLocale, localizedTitle, translate, type Language } from './locale.ts'
@@ -45,7 +46,21 @@ export function rowControlGroups(row: Row, t: Translate) {
 export interface StandaloneGrid {
   title: string
   titles?: Localized
-  columns: GridColumn[]
+  description?: string
+  columns: (GridColumn & { format?: 'datetime' | 'timestamp' })[]
+  searchable?: boolean
+  filters?: Filter[]
+  selection?: {
+    url: string
+    search?: string
+    filters?: Record<string, string>
+    sort?: string
+    desc?: boolean
+    pageSize?: number
+  }
+  pageSizes?: number[]
+  numbers?: GridPagerData['links']
+  reset?: string
   rows: Row[]
   links?: Action[]
   previous?: string
@@ -61,15 +76,87 @@ export function gridLinks(grid: StandaloneGrid, t: Translate) {
   })
 }
 
+// The host supplies the public selection. Never copy unrelated query
+// parameters from location or from an unsubmitted control.
+function changeSelection(grid: StandaloneGrid, changes: Record<string, string>) {
+  if (!grid.selection?.url) return ''
+  const { pathname, searchParams: params } = new URL(grid.selection.url, 'https://panel.invalid')
+  params.delete('cursor')
+  params.delete('page')
+  for (const [key, value] of Object.entries(changes)) {
+    if (value) params.set(key, value)
+    else params.delete(key)
+  }
+  params.sort()
+  return params.size ? pathname + '?' + params : pathname
+}
+
+export function gridControls(grid: StandaloneGrid, t: Translate) {
+  const values = grid.selection?.filters ?? {}
+  const fields = (grid.filters ?? []).map(field => ({
+    ...field, label: t(field.label), choices: field.choices?.map(choice => ({ ...choice, label: t(choice.label) })),
+  }))
+  const applied = fields.filter(field => values[field.key]).map(({ key, label, choices }) => ({
+    key, label, value: choices?.find(choice => choice.value === values[key])?.label ?? values[key],
+  }))
+  return {
+    fields, values, applied, search: grid.selection?.search ?? '',
+    searchURL: (term: string) => changeSelection(grid, { 'filter.search': term.trim() }),
+    sortURL: (sort: GridSort) => changeSelection(grid, {
+      sort: (sort.direction === 'descending' ? '-' : '') + sort.key,
+    }),
+    removeURL: (key: string) => changeSelection(grid, { ['filter.' + key]: '' }),
+    filterURL: (data?: FormData) => changeSelection(grid, Object.fromEntries(fields.map(field => {
+      const key = 'filter.' + field.key
+      return [key, String(data?.get(key) ?? '').trim()]
+    }))),
+  }
+}
+
+function emptyLabel(grid: StandaloneGrid) {
+  if (grid.reset) return 'No records on this page.'
+  const filtered = Object.values(grid.selection?.filters ?? {}).some(Boolean)
+  if (grid.selection?.search) return filtered ? 'No records match this search and these filters.' : 'No results for this search.'
+  return filtered ? 'No records match these filters.' : grid.emptyLabel
+}
+
 export function gridProps(grid: StandaloneGrid, language: Language, t: Translate) {
-  const { columns, rows, previous, next } = grid
+  const { columns, rows, previous, next, numbers, selection } = grid
+  const sizes = grid.pageSizes?.map(size => ({ size, url: changeSelection(grid, { perPage: String(size) }) }))
+  const pager = previous || next || numbers?.length || grid.reset || sizes?.length
+    ? { previous, next, first: grid.reset, links: numbers, sizes, pageSize: selection?.pageSize } : undefined
   return {
     columns: columns.map(column => ({ ...column, label: t(column.label) })),
-    rows: rows ?? [], label: localizedTitle(language, grid), emptyLabel: t(grid.emptyLabel),
+    rows: (rows ?? []).map(row => ({
+      ...row, values: Object.fromEntries(columns.map(({ key, format }) =>
+        [key, display(Object.hasOwn(row.values, key) ? row.values[key] : null, language, undefined, undefined, format)])),
+    })),
+    label: localizedTitle(language, grid), emptyLabel: t(emptyLabel(grid)),
     actionsLabel: t('Actions'), summaryFields: columns.map(column => column.key), translate: t,
-    pager: previous || next ? { previous, next } : undefined,
+    sort: selection?.sort ? { key: selection.sort, direction: selection.desc ? 'descending' : 'ascending' } : undefined,
+    pager,
+    sizeLabel: t('Rows per page'), restartLabel: t('Back to results'),
     paginationLabel: t('Pagination'), previousLabel: t('Previous'), nextLabel: t('Next'),
   } satisfies GridProps<Row>
+}
+
+// Follow at most one recovery link supplied by a freshly accepted list. The
+// second visit only reads data, even when the original action was a DELETE.
+async function refreshRows(router: Pick<Router, 'reload' | 'visit'>, signal: AbortSignal) {
+  let reset: string | undefined
+  const source = window.location.href
+  const fresh = await readAfterWrite(options => router.reload({
+    ...options,
+    onSuccess: page => {
+      reset = (page?.props?.grid as StandaloneGrid | undefined)?.reset
+      return options.onSuccess?.(page)
+    },
+  }))
+  if (!fresh || signal.aborted || !reset || source !== window.location.href) return fresh
+  const url = reset
+  return readAfterWrite(options => router.visit(url, {
+    ...options, replace: true, preserveScroll: true, preserveState: true,
+  }))
 }
 
 export interface GridState {
@@ -108,7 +195,7 @@ export function gridActions(router: Pick<Router, 'reload' | 'visit'>, update: (s
         return
       }
       saved = true
-      const fresh = await readAfterWrite(options => router.reload(options))
+      const fresh = await refreshRows(router, signal)
       if (!fresh) error = t('Saved. Reload the list to see the changes.')
       else if (action.success && !signal.aborted) notify({ type: 'success', message: t(action.success) })
     } catch {

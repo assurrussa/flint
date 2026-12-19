@@ -14,10 +14,11 @@ import { exportChecks, exportScope, keepListExport, resumeListExport } from '../
 import ExportControls from './ExportControls.vue'
 import ImportDialog from './ImportDialog.vue'
 import RecordValue from './RecordValue.vue'
-import { appliedSearchFilters, createListActions, display, formQuerySuffix, listFilterURL, listSearchFilters, pageURL, preventRepeatedEnter, recordChanges, listResult, rowActionGroups, rowActionTrigger, selectableRows, toggleChecked, watchListNavigation, withoutListFilter } from '../shared/list.ts'
+import { appliedSearchFilters, createListActions, display, formQuerySuffix, listFilterURL, listSearchFilters, pageURL, recordChanges, listResult, rowActionGroups, rowActionTrigger, selectableRows, watchListNavigation, withoutListFilter } from '../shared/list.ts'
 import { isDialogBackdrop, viewedRecord, loadDetail, resolvedDetail, type DetailResult, recordDetailProps, recordDetailSlot, recordFieldHref, recordMediaSource, recordAttachmentsURL, loadRecordAttachments, loadRecordFileSizes, recordFilePreviewURL, recordFileSize, type RecordAttachments } from '../shared/recordDetail.ts'
 import { localized, localizedTitle, recordCount } from '../shared/locale.ts'
-import { isRangeFilterKind, parseRange } from '../shared/temporal.ts'
+import ListFilters from './ListFilters.vue'
+import ListFiltersButton from './ListFiltersButton.vue'
 import { afterListReset, openResourceForm, recordTitle, restoreListFocus } from '../shared/presentation.ts'
 import { rememberRecord } from '../shared/recordNavigation.ts'
 import { createGridViews, gridQueryHint, gridScope, resourceListPager } from '../shared/gridViews.ts'
@@ -29,11 +30,12 @@ import InlineEdit from './InlineEdit.vue'
 import BatchEditor from './BatchEditor.vue'
 import { batchEditRowLabel } from '../shared/batchEditor.ts'
 import '../shared/list.css'
-import '../shared/activeFilters.css'
+import ActiveFilters from './ActiveFilters.vue'
 import '../shared/presentation.css'
 import Icon from './Icon.vue'
 import { useLocale } from './locale.ts'
 import ImagePreview from './ImagePreview.vue'
+import ListSearch from './ListSearch.vue'
 import RowActions from './RowActions.vue'
 import Shell from './Shell.vue'
 import ShellSlots from './ShellSlots.vue'
@@ -84,16 +86,6 @@ const filterFields = computed(() => result.value.filterFields)
 const filterCount = computed(() => result.value.filterCount)
 const filtersOpen = ref(false)
 const moreTools = ref(false)
-// A locale or loading-state update must not write applied values over a draft.
-const searchDraft = ref(searchValue.value)
-watch(searchValue, value => { searchDraft.value = value })
-const filterDraft = ref<Record<string, string>>({})
-const rangeDraft = ref<Record<string, { from: string, to: string }>>({})
-watch(() => JSON.stringify(props.filters), () => {
-  filterDraft.value = Object.fromEntries(filterFields.value.map(({ key }) => [key, props.filters?.[key] ?? '']))
-  rangeDraft.value = Object.fromEntries(filterFields.value.filter(({ kind }) => isRangeFilterKind(kind))
-    .map(({ key }) => [key, parseRange(props.filters?.[key])]))
-}, { immediate: true })
 const importTrigger = ref<HTMLButtonElement>()
 // Retain the original selection across refreshes, including missing rows.
 const batchSelection = shallowRef<string[]>()
@@ -246,12 +238,6 @@ function search(term: string) {
   }
 }
 
-function submitSearch(event: Event) {
-  if (event.currentTarget instanceof HTMLFormElement) {
-    search(String(new FormData(event.currentTarget).get('search') ?? ''))
-  }
-}
-
 function resetFilters() {
   if (!state.value.busy && !navigating.value && !layoutState.value.busy) {
     const filters = appliedSearchFilters(props)
@@ -332,22 +318,9 @@ function actionLabel(kind: RowAction) {
     <ShellSlots :entries="props.slots?.['resource.index.before']" :props="{ ...props, resource }" />
     <section :key="gridScope(props)" class="flint-panel flint-list" :data-compact-actions="resource.compactActions || undefined" :aria-label="title">
       <div class="flint-list-toolbar" :data-tools-open="moreTools || undefined">
-        <form v-if="searchField" class="flint-list-search" role="search" @keydown="preventRepeatedEnter"
-              :key="searchField.key + ':' + searchValue" @submit.prevent="submitSearch">
-          <input autocomplete="off" type="search" name="search" v-model="searchDraft"
-                 :aria-label="localized(locale.language, searchField.label, searchField.labels)"
-                 :placeholder="localized(locale.language, searchField.label, searchField.labels)">
-          <Icon name="search" />
-          <button class="flint-button flint-button-secondary" type="submit" :disabled="state.busy">{{ t('Search') }}</button>
-          <button class="flint-list-clear" type="button" :disabled="state.busy" :data-applied="!!searchValue || undefined"
-                  :aria-label="t('Clear search')" :title="t('Clear search')" @click="search('')"><Icon name="close" /></button>
-        </form>
-        <button v-if="filterFields.length" class="flint-button flint-button-secondary" type="button"
-                :aria-expanded="filtersOpen" :aria-label="t('Filters')" :title="t('Filters')" aria-controls="flint-list-filters" @keydown="preventRepeatedEnter"
-                :aria-description="t('Active filters: {count}', { count: filterCount })" @click="filtersOpen = !filtersOpen">
-          <Icon name="filters" /><span class="flint-tool-text">{{ t('Filters') }}</span>
-          <span v-if="filterCount" class="flint-filter-count" aria-hidden="true">{{ filterCount }}</span>
-        </button>
+        <ListSearch v-if="searchField" :key="searchField.key + ':' + searchValue" :value="searchValue" :busy="state.busy"
+                    :label="localized(locale.language, searchField.label, searchField.labels)" @search="search" />
+        <ListFiltersButton v-if="filterFields.length" :open="filtersOpen" :count="filterCount" @toggle="filtersOpen = !filtersOpen" />
         <GridControls v-if="columns.length" :grid="grid" :state="layoutState" :columns="gridColumns" :busy="state.busy || editingCells > 0" />
         <button class="flint-button flint-button-secondary flint-list-tool" type="button" :disabled="state.busy"
                 :aria-label="t('Refresh')" :title="t('Refresh')" @click="actions.refresh(props, !batchSelection)">
@@ -374,20 +347,8 @@ function actionLabel(kind: RowAction) {
         <ExportControls v-if="exportKey" :key="exportKey" :list="props" :exporter="exporter" :reveal-tools="() => { moreTools = true }"
           :state="exportState" :busy="exportBusy" :columns="gridColumns" :layout="layoutState.layout" />
       </div>
-      <div v-if="filterCount" class="flint-filter-strip">
-        <div class="flint-active-filters" role="group" :aria-label="t('Active filters')">
-          <button v-for="(filter, index) in result.activeFilters" :key="filter.key" type="button"
-                  :aria-label="t('Remove filter {name}', { name: filter.label })" :aria-description="filter.value || undefined"
-                  :aria-disabled="state.busy || navigating || layoutState.busy"
-                  @keydown="preventRepeatedEnter" @click="removeFilter(filter.key, index)">
-            <span>{{ filter.label }}<template v-if="filter.value"> · <strong>{{ filter.value }}</strong></template></span>
-            <Icon name="close" />
-          </button>
-        </div>
-        <button v-if="!filtersOpen" class="flint-filter-reset" type="button"
-          @keydown="preventRepeatedEnter" :aria-disabled="state.busy || navigating || layoutState.busy"
-          @click="resetFilters">{{ t('Reset filters') }}</button>
-      </div>
+      <ActiveFilters v-if="filterCount" :active-filters="result.activeFilters" :filters-open="filtersOpen"
+                     :busy="state.busy || navigating || layoutState.busy" @remove="removeFilter" @reset="resetFilters" />
       <div v-if="!batchSelection && !exportState.ids && selected.length" class="flint-list-bulk" role="group" :aria-label="t('Selected records')">
         <strong aria-live="polite">{{ t('Selected: {count}', { count: selected.length }) }}</strong>
         <div class="flint-bulk-actions">
@@ -412,51 +373,10 @@ function actionLabel(kind: RowAction) {
         <button class="flint-button flint-button-secondary" type="button" :disabled="state.busy"
           @click="selection = new Set()">{{ t('Clear selection') }}</button>
       </div>
-      <form v-if="filterFields.length" id="flint-list-filters" @keydown="preventRepeatedEnter" :key="JSON.stringify(filters)" class="flint-filters"
-            :hidden="!filtersOpen" @submit.prevent="filter">
+      <ListFilters v-if="filterFields.length" :fields="filterFields" :filters="filters" :count="filterCount"
+                   :open="filtersOpen" :busy="state.busy" @apply="filter" @reset="resetFilters">
         <input v-if="searchField" type="hidden" :name="'filter.' + searchField.key" :value="searchValue">
-        <div class="flint-filter-fields">
-          <template v-for="field in filterFields" :key="field.key">
-            <label v-if="field.kind === 'toggle'" class="flint-filter-toggle">
-              <input :id="'filter-' + field.key" :name="'filter.' + field.key" type="checkbox"
-                     value="true" :checked="toggleChecked(filters?.[field.key], field.defaultChecked)">
-              {{ localized(locale.language, field.label, field.labels) }}
-            </label>
-            <div v-else-if="isRangeFilterKind(field.kind)" class="flint-field">
-              <label :for="'filter-' + field.key + '-from'">{{ localized(locale.language, field.label, field.labels) }}</label>
-              <div class="flint-range-filter">
-                <input :id="'filter-' + field.key + '-from'" :name="'filter.' + field.key + '.from'"
-                       :type="field.kind === 'date_range' ? 'date' : 'text'"
-                       :inputmode="field.kind === 'int_range' ? 'numeric' : field.kind === 'decimal_range' || field.kind === 'number_range' ? 'decimal' : undefined"
-                       :placeholder="t('From')" :aria-label="localized(locale.language, field.label, field.labels) + ' — ' + t('From')"
-                       v-model="rangeDraft[field.key].from">
-                <span aria-hidden="true">–</span>
-                <input :id="'filter-' + field.key + '-to'" :name="'filter.' + field.key + '.to'"
-                       :type="field.kind === 'date_range' ? 'date' : 'text'"
-                       :inputmode="field.kind === 'int_range' ? 'numeric' : field.kind === 'decimal_range' || field.kind === 'number_range' ? 'decimal' : undefined"
-                       :placeholder="t('To')" :aria-label="localized(locale.language, field.label, field.labels) + ' — ' + t('To')"
-                       v-model="rangeDraft[field.key].to">
-              </div>
-            </div>
-            <div v-else class="flint-field">
-              <label :for="'filter-' + field.key">{{ localized(locale.language, field.label, field.labels) }}</label>
-              <select v-if="field.choices" :id="'filter-' + field.key" :name="'filter.' + field.key"
-                      v-model="filterDraft[field.key]">
-                <option value="">{{ t('Any') }}</option>
-                <option v-for="choice in field.choices" :key="choice.value" :value="choice.value">{{ choice.label }}</option>
-              </select>
-              <input v-else :id="'filter-' + field.key" :name="'filter.' + field.key"
-                     :type="field.kind === 'date' ? 'date' : 'text'" v-model="filterDraft[field.key]"
-                     :inputmode="field.kind === 'integer' ? 'numeric' : field.kind === 'decimal' || field.kind === 'float' ? 'decimal' : undefined">
-            </div>
-          </template>
-        </div>
-        <div class="flint-filter-actions">
-          <button class="flint-button flint-button-secondary" type="submit" :disabled="state.busy">{{ t('Apply filters') }}</button>
-          <button v-if="filterCount" class="flint-button flint-button-secondary" type="button" :disabled="state.busy"
-                  @click="resetFilters">{{ t('Reset filters') }}</button>
-        </div>
-      </form>
+      </ListFilters>
       <p v-if="state.message" class="flint-list-message" :data-error="state.error || undefined">{{ t(state.message) }}</p>
       <section v-if="state.conflict && changes.length" class="flint-conflict flint-list-conflict" aria-labelledby="flint-list-conflict-title">
         <h2 id="flint-list-conflict-title">{{ t('Record changed') }}</h2>
