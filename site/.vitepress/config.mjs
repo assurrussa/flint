@@ -13,7 +13,7 @@ export default defineConfig({
   lang: 'en-US',
   base,
   cleanUrls: true,
-  prefetchLinks: false,
+  router: { prefetchLinks: false },
   head: [
     ['link', { rel: 'icon', type: 'image/svg+xml', href: base + 'mark.svg' }],
     ['link', { rel: 'alternate', type: 'text/plain', title: 'Documentation for AI', href: base + 'llms.txt' }],
