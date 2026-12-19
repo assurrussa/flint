@@ -19,7 +19,7 @@ printf 'Local preview password: %s\n' "$FLINT_MINIMAL_PASSWORD"
 go run ./examples/minimal
 ```
 
-Open <http://127.0.0.1:8000>, choose **Open Flint**, and sign in with the generated password. No database, migrations, Node, or UI build is needed for this example. It only listens on IPv4 loopback; do not expose it through a proxy, tunnel, or a public port. The preview has no user database; sessions are lost when you restart. Do not copy the preview sign-in into a production application.
+Open `http://127.0.0.1:8000`, choose **Open Flint**, and sign in with the generated password. No database, migrations, Node, or UI build is needed for this example. It only listens on IPv4 loopback; do not expose it through a proxy, tunnel, or a public port. The preview has no user database; sessions are lost when you restart. Do not copy the preview sign-in into a production application.
 
 Stop the example and rerun it in the same shell to change a setting:
 

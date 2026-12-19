@@ -18,7 +18,7 @@ make starter-vue PORT=8001
 `starter-init` will not overwrite an existing `.env` or seed an existing SQLite
 database. The launch targets do not migrate, seed, or rebuild on each run.
 They bind to loopback and reuse the database and settings from `.env`. With
-`PORT=8001`, open <http://127.0.0.1:8001/admin>. The starter's host homepage
+`PORT=8001`, open `http://127.0.0.1:8001/admin`. The starter's host homepage
 remains React; these targets switch the Flint panel only. Run the two variants
 one at a time unless you configure separate databases and session settings.
 
@@ -38,7 +38,7 @@ go run . serve
 
 Keep the generated `.env` private. For an existing installation, reuse it and skip initialization. Use `key:generate --show` in this checkout: the plain command writes to the Go module root, not the starter directory. Run the commands from this directory so Laravel loads this application's environment and SQLite opens `./starter.sqlite` here.
 
-Open [the Flint sign-in](http://localhost:8000/admin/login) and use the account
+Open `http://localhost:8000/admin/login` and use the account
 and password you just created. The local seed only creates the Laravel site
 accounts; it does not provision a Flint administrator. The default SQLite
 database is `starter.sqlite`. Set `DATABASE_URL` to a local MySQL or PostgreSQL
@@ -290,7 +290,7 @@ For local password reset testing, run [Mailpit](https://mailpit.axllent.org/docs
 docker run --rm -p 127.0.0.1:8025:8025 axllent/mailpit:v1.31.1
 ```
 
-Set `FLINT_AUTH_MAILER=mailpit`, keep `APP_ENV=local` and `SERVER_HOST=127.0.0.1`, and set `APP_URL` to the origin you open in the browser, such as `http://127.0.0.1:8000`. Request a reset through **Forgot your password?** on `/admin/login` and open [the test inbox](http://127.0.0.1:8025). `FLINT_AUTH_MAILPIT_ADDR` defaults to `127.0.0.1:8025`. Both the inbox address and the application origin must use a loopback IP. The inbox captures mail locally.
+Set `FLINT_AUTH_MAILER=mailpit`, keep `APP_ENV=local` and `SERVER_HOST=127.0.0.1`, and set `APP_URL` to the origin you open in the browser, such as `http://127.0.0.1:8000`. Request a reset through **Forgot your password?** on `/admin/login` and open the test inbox at `http://127.0.0.1:8025`. `FLINT_AUTH_MAILPIT_ADDR` defaults to `127.0.0.1:8025`. Both the inbox address and the application origin must use a loopback IP. The inbox captures mail locally.
 
 When running multiple independent Flint previews on the same loopback host, set a distinct `FLINT_LOCAL_ADMIN_SESSION_SUFFIX` for each, such as `react` and `vue`. Browsers share cookies across ports on the same host.
 
@@ -434,7 +434,7 @@ product creation and price changes for staff review, also set
 With the standard Dokploy network, Compose resolves `dokploy-traefik` at
 startup and trusts its private address so login limits use each visitor's IP.
 An explicit `TRUSTED_PROXIES` list of IP addresses or CIDRs overrides the
-lookup. Laravel Go v0.2.0 treats `TRUSTED_PROXIES=*` as trust for the immediate peer. List each trusted proxy address or CIDR for a multi-hop setup.
+lookup. Laravel Go v0.4.0 trusts only the immediate peer when `TRUSTED_PROXIES=*`. List each trusted proxy address or CIDR for a multi-hop setup.
 If the Docker name cannot be resolved, the starter logs a warning
 and uses the direct peer address. Restart Flint if Traefik is recreated with
 a different address. [Dokploy Traefik setup](https://docs.dokploy.com/docs/core/manual-installation)

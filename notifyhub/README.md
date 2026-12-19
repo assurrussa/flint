@@ -41,9 +41,13 @@ func (n ReportReady) Messages(_ notification.Routes) (notification.Messages, err
         TelegramText:   "Your report is ready.",
     }}}, nil
 }
+```
 
-// ctx is Laravel's application/request context. route may also contain Email:
-// this notification explicitly selects only Telegram.
+In the handler, pass Laravel's request context as `ctx`. Use the
+recipient's verified Telegram chat ID. The notification above selects
+only Telegram even if the route also includes an email address.
+
+```go
 recipient := notification.Routes{notifyhub.Name: notifyhub.Route{TelegramChatID: chatID}}
 err := notification.Send(ctx, ReportReady{DeliveryKey: deliveryKey, ValidUntil: deadline}, recipient)
 ```
@@ -55,7 +59,7 @@ A model can implement `NotifyHubRoute() notifyhub.Route` instead of using on-dem
 - To defer the same notification, use `notification.OnQueue("notices").Queue(ctx, notice, recipient)` **instead of** `Send`. Configure a real Laravel queue connection and its worker; Laravel's `sync` driver runs it immediately. The standard delivery job encrypts the route and message using the application key. Keep the channel name, key, site and sender stable while jobs are pending.
 - Preserve the destination(s), content, expiry and idempotency key for a retry of the **same** delivery. Use a different key for a different event or recipient. A timeout can happen after NotifyHub accepted the request; reconcile/repeat with the original key, never silently send by another transport. Successful submission means the hub **accepted ownership**, not that the provider delivered or the recipient read the message. Laravel's standard channel API returns error/success, not a receipt ID; use the existing receipt-aware workflow where tracking is required.
 - Before each handoff an expired message is rejected, and the original absolute deadline is passed to NotifyHub for downstream enforcement. Expiry does not detect early cancellation or replacement: check the business record again in your own job if that matters. Keep security codes and password recovery on Flint's existing encrypted, revocable authentication outbox.
-- Laravel Go v0.2.0's standard notification job retries transient failures with its built-in policy (three attempts, then failed job); permanent validation/expiry/conflict refusals stop retrying. This generic job does not dynamically adopt NotifyHub's quota retry interval. For full receipt/retry control use an explicit application job; the adapter itself never launches a retry or fan-out worker.
+- Laravel Go v0.4.0 uses the [notification job's retry policy](https://github.com/laravel/go-framework/blob/v0.4.0/notification/notification.go#L196-L203) for transient failures. A permanent validation, expiry or conflict error stops retries. This generic job does not dynamically adopt NotifyHub's quota retry interval. For full receipt/retry control use an explicit application job; the adapter itself never launches a retry or fan-out worker.
 - Laravel dispatches queued work **after** the business transaction commits: a process crash between the commit and enqueue is not an atomic outbox. Use transactional staging (for example, a separately verified GoMessenger/Outbox integration) when losing that intent would be unacceptable. Do not layer another queue in front of working authentication mail by default.
 
 ## Verify without a live gateway

@@ -41,6 +41,51 @@ def walkthrough():
     return version, entry + '\n'
 
 
+def check_adapters(work, env, version):
+    guide = (root / 'docs/integrations.md').read_text()
+    pattern = r'^go get (' + re.escape(module) + r'/integrations/[\w-]+)@(v[\d.a-zA-Z-]+)$'
+    adapters = re.findall(pattern, guide, re.M)
+    expected = {module + '/integrations/' + path.parent.name for path in (root / 'integrations').glob('*/go.mod')}
+    if {name for name, _ in adapters} != expected or any(pin != version for _, pin in adapters):
+        raise SystemExit('Expected every integration to use the documented Flint revision')
+    consumer = work / 'adapters'
+    consumer.mkdir()
+    # Integration instructions start after installation. Preserve the verified
+    # host checksums and keep the optional modules out of the login fixture.
+    for name in ('go.mod', 'go.sum'):
+        shutil.copyfile(work / 'app' / name, consumer / name)
+    for package in sorted(expected):
+        # Check the nested module independently so an unreachable proxy or
+        # checksum service reports the adapter error, not a missing parent package.
+        subprocess.run([go, 'mod', 'download', package + '@' + version], cwd=consumer, env=env, check=True)
+        subprocess.run([go, 'get', package + '@' + version], cwd=consumer, env=env, check=True)
+    for package in [module, *sorted(expected)]:
+        installed = json.loads(output(go, 'list', '-m', '-json', package, cwd=consumer, env=env))
+        if installed.get('Replace') or installed['Version'] != version or not installed.get('Sum'):
+            raise SystemExit('Unexpected version or replacement for ' + package)
+    subprocess.run([go, 'build', *sorted(expected)], cwd=consumer, env=env, check=True)
+    subprocess.run([go, 'mod', 'verify'], cwd=consumer, env=env, check=True)
+    print('PASS documented adapter builds', version)
+
+
+def check_sdks(app, env):
+    guide = (root / 'docs/sdk.md').read_text()
+    for client in ('react', 'vue'):
+        command = [module + '/cmd/flint-ui', '-client', client]
+        steps = [['ci'], ['run', 'typecheck:extensions'], ['run', 'build']]
+        snippet = ['go run ' + ' '.join(command), 'cd flint-ui/' + client]
+        snippet += ['npm ' + ' '.join(args) for args in steps]
+        if '\n'.join(snippet) not in guide:
+            raise SystemExit('Review the documented SDK steps for ' + client)
+        subprocess.run([go, 'run', *command], cwd=app, env=env, check=True)
+        ui = app / 'flint-ui' / client
+        for args in steps:
+            subprocess.run([npm, *args], cwd=ui, env=env, check=True)
+        if not (ui / 'dist/flint-manifest.json').is_file():
+            raise SystemExit('Missing custom client manifest for ' + client)
+        print('PASS documented SDK build', client)
+
+
 def install(work, app, env, docs):
     source = os.environ.get('FLINT_FIRST_LOGIN_TEMPLATE')
     if not source:
@@ -64,7 +109,10 @@ def install(work, app, env, docs):
         print('Installing the documented version', version, 'with an empty GOMODCACHE')
         subprocess.run([go, 'get', module + '@' + version], cwd=app, env=env, check=True)
         (app / 'main.go').write_text(entry)
-        return verify_install(app, env, version)
+        directory = verify_install(app, env, version)
+        check_adapters(work, env, version)
+        check_sdks(app, env)
+        return directory
 
     # Use Go's canonical module zip and version, including tags if present.
     # Resolve only this checkout. Git's file-only settings live in this one subprocess.

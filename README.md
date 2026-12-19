@@ -426,7 +426,7 @@ It covers first-admin setup, MFA, account recovery, mail and AuthHub SSO.
 
 Once the host boots, `go run . flint:prepare-ui` refreshes its selected SDK. Use the standalone command above to recover a missing or stale build.
 
-Custom bundles use client contract 9. Rebuild older bundles before upgrading: contract 8 does not preserve all article heading levels, and contract 7 cannot open inline video nodes in saved rich text. Contract 6 also lacks article tables, code blocks, quotes and H4 headings. Forms use server-provided action URLs to decide which controls to render. To upgrade an older build, run the preparation command, refresh its lockfile with `npm install ./flint-sdk.tgz`, then rebuild and embed `dist`. Preparation replaces the SDK archive and preserves source, Vite configuration and lockfile. Flint starts when the selected bundle contains the fields, pages and slots required by the installed modules.
+Custom bundles use client contract 9. Rebuild older bundles before upgrading: contract 8 does not preserve all article heading levels, and contract 7 cannot open inline video nodes in saved rich text. Contract 6 also lacks article tables, code blocks, quotes and H4 headings. Forms use server-provided action URLs to decide which controls to render. To upgrade an older build, run the preparation command, [match the Vite peer and refresh the lockfile](docs/upgrading.md#refresh-an-existing-custom-client), then rebuild and embed `dist`. Preparation replaces the SDK archive and preserves source, Vite configuration and lockfile. Flint starts when the selected bundle contains the fields, pages and slots required by the installed modules.
 
 Custom fields and pages can inherit the selected palette using `--flint-*` CSS variables and the public UI-SDK v2 primitives (`PageHeader`, `Panel`, `Button`, `Badge`, `Alert`, `Modal`, `Drawer`, `Tabs`, `FormField`, `Icon`, `SectionEditor`, `RichTextEditor`, `FileUpload`) plus hooks/composables (`useLocale`, `usePanelRequest`, `useWriteState`, `useSectionEditor`). Flint's stylesheet wraps all rules in `@layer datagrid, flint.tokens, flint.base, flint.layout, flint.components, flint.utilities;` so unlayered application styles override defaults predictably, and `flintBuild` splits pages and heavy editors (`richtext-tiptap`, `tus-upload`) into lazy chunks.
 
@@ -530,6 +530,13 @@ by inspecting `statements.files` and the recorded skips. Only statements in
 `github.com/assurrussa/flint` enter the denominator.
 Independent browser processes, internal packages and client code need their own
 checks. Avoid publishing reports containing application source or local paths.
+
+### Test documentation
+
+Run `make deps docs-deps browser-install` for setup. Then run `make docs-check`
+to check links, the API reference, Go examples and interactive React and Vue
+examples. The [documentation checks](CONTRIBUTING.md#check-the-documentation)
+also cover a fresh consumer and the public installation revision.
 
 ### Quick checks during development
 
