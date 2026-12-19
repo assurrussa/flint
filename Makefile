@@ -55,6 +55,7 @@ help:
 	  'Root package coverage: coverage-root (SQLite), coverage-all (all modules, SQL fixtures and Redis)' \
 	  'Session renewal: test-sso (local TLS issuer, React and Vue)' \
 	  'Documentation: docs-deps, docs-check, docs-check-links, docs-check-api, docs-test-examples, docs-api' \
+	  'Documentation site: docs-build, docs-test-site, docs-preview' \
 	  'First login in the official Laravel Go template: test-first-login, docs-test-install' \
 	  'Generated page and widget policies in React and Vue: test-generated-components' \
 	  'Compare public Go and SDK contracts: FLINT_API_BASE=<commit> check-api (test-api-consumers for browsers)' \
@@ -262,9 +263,18 @@ test-client-compatibility:
 	$(NPM) --prefix examples/starter/web run build
 	GO="$(GO)" NPM="$(NPM)" python3 -B scripts/test-client-compatibility.py
 
-.PHONY: docs-deps docs-check docs-check-links docs-test-examples docs-api docs-check-api
+.PHONY: docs-deps docs-check docs-check-links docs-test-examples docs-api docs-check-api docs-build docs-test-site docs-preview
 docs-deps:
 	$(NPM) --prefix site ci
+
+docs-build:
+	$(NPM) --prefix site run build
+
+docs-test-site: docs-build
+	$(NPM) --prefix site test
+
+docs-preview: docs-build
+	$(NPM) --prefix site run preview
 
 docs-check: docs-check-links docs-check-api docs-test-examples
 
@@ -278,6 +288,7 @@ docs-test-examples:
 	$(GO) -C examples/starter test -count=1 -run '^TestStarterFlintCLI' .
 	cd ui && node --test tools/api-contract.test.ts
 	python3 -B scripts/docs-ui.py --browser
+
 docs-api:
 	GO="$(GO)" node ui/tools/docs-reference.mjs --write
 

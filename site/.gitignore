@@ -1,0 +1,4 @@
+.work/
+.vitepress/cache/
+.vitepress/.temp/
+dist/
