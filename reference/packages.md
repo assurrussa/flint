@@ -15,7 +15,7 @@ See the [Go API guide](../docs/go-api.md) for common tasks and imports.
 | [`flint/dashboard`](go/dashboard.md) | 17 | 31 | 0 |
 | [`flint/datagrid`](go/datagrid.md) | 21 | 2 | 40 |
 | [`flint/datagrid/laravel`](go/datagrid-laravel.md) | 7 | 0 | 5 |
-| [`flint/form`](go/form.md) | 11 | 4 | 13 |
+| [`flint/form`](go/form.md) | 11 | 4 | 14 |
 | [`flint/locks`](go/locks.md) | 2 | 1 | 4 |
 | [`flint/notifyhub`](go/notifyhub.md) | 7 | 5 | 13 |
 | [`flint/otp`](go/otp.md) | 11 | 8 | 18 |

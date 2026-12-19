@@ -11,49 +11,49 @@ Use the public package in application code. Types marked `internal` are implemen
 
 ### Checkbox
 
-`func Checkbox(key string, label string) Field` · [Source](../../form/form.go#L60)
+`func Checkbox(key string, label string) Field` · [Source](../../form/form.go#L73)
 
 Checkbox displays a boolean control.
 
 ### Date
 
-`func Date(key string, label string) Field` · [Source](../../form/form.go#L51)
+`func Date(key string, label string) Field` · [Source](../../form/form.go#L60)
 
 Date displays a calendar date (YYYY-MM-DD), without a time zone.
 
 ### Email
 
-`func Email(key string, label string) Field` · [Source](../../form/form.go#L45)
+`func Email(key string, label string) Field` · [Source](../../form/form.go#L50)
 
 Email displays a native email input. The host validates the address.
 
 ### Number
 
-`func Number(key string, label string) Field` · [Source](../../form/form.go#L48)
+`func Number(key string, label string) Field` · [Source](../../form/form.go#L55)
 
 Number displays a native number control. Its JSON value stays a string.
 
 ### Select
 
-`func Select(key string, label string, choices ...Choice) Field` · [Source](../../form/form.go#L63)
+`func Select(key string, label string, choices ...Choice) Field` · [Source](../../form/form.go#L76)
 
 Select displays one of the supplied string options.
 
 ### Text
 
-`func Text(key string, label string) Field` · [Source](../../form/form.go#L42)
+`func Text(key string, label string) Field` · [Source](../../form/form.go#L47)
 
 Text displays a single line of text.
 
 ### Textarea
 
-`func Textarea(key string, label string) Field` · [Source](../../form/form.go#L57)
+`func Textarea(key string, label string) Field` · [Source](../../form/form.go#L70)
 
 Textarea displays a multiline text control.
 
 ### Time
 
-`func Time(key string, label string) Field` · [Source](../../form/form.go#L54)
+`func Time(key string, label string) Field` · [Source](../../form/form.go#L65)
 
 Time displays a wall-clock time (HH:MM or HH:MM:SS), without a date.
 
@@ -61,50 +61,51 @@ Time displays a wall-clock time (HH:MM or HH:MM:SS), without a date.
 
 ### Choice
 
-`type Choice struct` · [Source](../../form/form.go#L36)
+`type Choice struct` · [Source](../../form/form.go#L41)
 
 Choice is a single select option.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Value`](../../form/form.go#L37) | `string` |
-| [`Label`](../../form/form.go#L38) | `string` |
+| [`Value`](../../form/form.go#L42) | `string` |
+| [`Label`](../../form/form.go#L43) | `string` |
 
 ### Field
 
-`type Field struct` · [Source](../../form/form.go#L25)
+`type Field struct` · [Source](../../form/form.go#L28)
 
 Field describes one control in the order it should appear.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Key`](../../form/form.go#L26) | `string` |
-| [`Label`](../../form/form.go#L27) | `string` |
-| [`Kind`](../../form/form.go#L28) | `string` |
-| [`Choices`](../../form/form.go#L29) | `[]Choice` |
-| [`HintText`](../../form/form.go#L30) | `string` |
-| [`IsReadOnly`](../../form/form.go#L31) | `bool` |
+| [`Key`](../../form/form.go#L29) | `string` |
+| [`Label`](../../form/form.go#L30) | `string` |
+| [`Kind`](../../form/form.go#L31) | `string` |
+| [`InputType`](../../form/form.go#L33) | `string` InputType refines text fields. Older clients still receive a string input. |
+| [`Choices`](../../form/form.go#L34) | `[]Choice` |
+| [`HintText`](../../form/form.go#L35) | `string` |
+| [`IsReadOnly`](../../form/form.go#L36) | `bool` |
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`Default`](../../form/form.go#L69) | `Default(value interface{}) Field` Default supplies an initial string or checkbox boolean when Form.Values omits this key. Prepare copies it into Values, including false or "". |
-| [`Hint`](../../form/form.go#L75) | `Hint(text string) Field` Hint adds help text associated with the control and its errors. |
-| [`ReadOnly`](../../form/form.go#L82) | `ReadOnly() Field` ReadOnly keeps the initial value in the flat payload. The receiving handler must still ignore or verify it, just like other client data. |
+| [`Default`](../../form/form.go#L82) | `Default(value interface{}) Field` Default supplies an initial string or checkbox boolean when Form.Values omits this key. Prepare copies it into Values, including false or "". |
+| [`Hint`](../../form/form.go#L88) | `Hint(text string) Field` Hint adds help text associated with the control and its errors. |
+| [`ReadOnly`](../../form/form.go#L95) | `ReadOnly() Field` ReadOnly keeps the initial value in the flat payload. The receiving handler must still ignore or verify it, just like other client data. |
 
 ### Form
 
-`type Form struct` · [Source](../../form/form.go#L16)
+`type Form struct` · [Source](../../form/form.go#L19)
 
 Form holds only public display data. Values may also include submission metadata such as a decimal revision. Treat everything returned as untrusted.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Title`](../../form/form.go#L17) | `string` |
-| [`Fields`](../../form/form.go#L18) | `[]Field` |
-| [`Values`](../../form/form.go#L19) | `map[string]any` |
-| [`Submit`](../../form/form.go#L20) | `string` |
-| [`Success`](../../form/form.go#L21) | `string` |
+| [`Title`](../../form/form.go#L20) | `string` |
+| [`Fields`](../../form/form.go#L21) | `[]Field` |
+| [`Values`](../../form/form.go#L22) | `map[string]any` |
+| [`Submit`](../../form/form.go#L23) | `string` |
+| [`Success`](../../form/form.go#L24) | `string` |
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`Prepare`](../../form/form.go#L91) | `Prepare() (Form, error)` Prepare checks the presentation contract and fills missing control values on a private copy. A handler still owns all validation of submitted input. |
+| [`Prepare`](../../form/form.go#L104) | `Prepare() (Form, error)` Prepare checks the presentation contract and fills missing control values on a private copy. A handler still owns all validation of submitted input. |

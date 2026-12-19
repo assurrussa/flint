@@ -36,9 +36,10 @@ func TestReviewRequest(t *testing.T) {
 			reviewer := app.WithHeader("X-Test-Role", "reviewer")
 			reviewer.Get(path).AssertOK().AssertInertia(flint.FormPage).AssertPropMissing("resource").
 				AssertProp("form.url", path).AssertProp("form.fields.0.readOnly", true).
-				AssertProp("form.fields.1.hint", "Used for review only.").AssertProp("form.fields.1.kind", "email").
-				AssertProp("form.fields.2.kind", "number").AssertProp("form.values.fee", "12.50").
-				AssertProp("form.fields.3.kind", "date").AssertProp("form.fields.4.kind", "time")
+				AssertProp("form.fields.1.hint", "Used for review only.").AssertProp("form.fields.1.kind", "text").
+				AssertProp("form.fields.1.inputType", "email").AssertProp("form.fields.2.inputType", "number").
+				AssertProp("form.values.fee", "12.50").AssertProp("form.fields.3.inputType", "date").
+				AssertProp("form.fields.4.inputType", "time")
 			reviewer.PostJSON(path, map[string]string{"email": "editor", "fee": "12.345", "day": "2027-02-29", "at": "24:01"}).
 				AssertStatus(http.StatusUnprocessableEntity).AssertInvalid("email", "fee", "day", "at")
 			for _, clock := range []string{"09:15", "09:15:30"} {
