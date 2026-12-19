@@ -218,7 +218,11 @@ Independent login, setup, MFA, recovery and invitation acceptance use the same I
 
 Flint uses the first nonempty value from `Config.TablePrefix` and `FLINT_TABLE_PREFIX` in the Laravel environment, with `flint_` as the default. Choose the prefix before the first Flint migration in a database. Changing the prefix later requires moving the tables explicitly because Laravel records which migrations have run.
 
-Use a lowercase ASCII letter followed by lowercase ASCII letters, digits or underscores. The trailing underscore is part of the value. Laravel Go v0.2.0 normalizes environment values before Flint receives them. Surrounding whitespace can be stripped even from quoted values in a dotenv file. Flint validates the resolved prefix and checks `Config.TablePrefix` exactly as supplied. Flint validates all built-in SQL names at registration, including names for modules that are disabled. The prefix applies to Flint-owned tables. Application models and Laravel framework tables use their configured names.
+For example, `TablePrefix: "office_"` gives the workspace table the name
+`office_workspace`. Laravel Go resolves environment values before Flint
+receives them. Flint checks an explicit `Config.TablePrefix` as supplied.
+See the [storage configuration](docs/configuration.md#configure-storage-only-where-needed)
+for naming rules and migration considerations.
 
 ## Compose the panel
 

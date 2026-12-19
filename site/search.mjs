@@ -7,7 +7,8 @@ export function sections(url, source, headings, chapter) {
     parents.length = level - 1
     const group = parents.filter(Boolean).join(' › ')
     parents.push(text)
-    const body = lines.slice(line, (headings[i + 1]?.line ?? lines.length + 1) - 1).join('\n')
+    const content = lines.slice(line, (headings[i + 1]?.line ?? lines.length + 1) - 1).join('\n')
+    const body = content
       .replace(/<!--[\s\S]*?-->/g, '')
       .replace(/^```.*$/gm, '')
       .replace(/!?\[([^\]]*)\]\([^)]+\)/g, '$1')
@@ -15,6 +16,11 @@ export function sections(url, source, headings, chapter) {
       .replace(/\*\*([^*\n]+)\*\*/g, '$1')
       .replace(/\|/g, ' ').replace(/\s+/g, ' ').trim()
     const entry = { url: level === 1 ? url : url + '#' + id, title: text, group, body }
+    // A command table defines the name. A shell example only uses it.
+    if (/^\|\s*Command\s*\|/m.test(content)) {
+      const names = Array.from(content.matchAll(/^\|\s*`(flint:[\w:-]+)/gm), match => match[1])
+      if (names.length) entry.commands = [...new Set(names)]
+    }
     if (level === 1 && chapter?.summary) {
       entry.label = chapter.title
       entry.summary = chapter.summary
@@ -26,24 +32,25 @@ export function sections(url, source, headings, chapter) {
 // Readers often know a feature by its name in the Russian panel. Map word
 // stems to the English text, without maintaining a second index or URLs.
 const vocabulary = {
-  shortcut: 'клавиш', install: 'установ подключ старт', upgrade: 'обновл обновит', settings: 'настройк', configur: 'конфиг',
+  shortcut: 'клавиш', install: 'установ подключ старт постави поставь', upgrade: 'обновл обновит', settings: 'настройк', configur: 'конфиг',
+  panel: 'админк панел', url: 'адрес', conflict: 'конфликт', download: 'скача', dynamic: 'динамич',
   owner: 'владель', first: 'перв', staff: 'сотрудник', login: 'вход логин',
   independent: 'независим', session: 'сесси', site: 'сайт', prefix: 'префикс',
   route: 'маршрут роут', page: 'страниц', report: 'отчет', embedded: 'встроен',
   menu: 'меню', sidebar: 'боков сайдбар', breadcrumb: 'крошк', parent: 'родительск',
   link: 'ссыл', hidden: 'скрыт', icon: 'икон значок', group: 'групп сгрупп',
-  authorization: 'авторизац', permission: 'прав разрешен', access: 'доступ', role: 'рол',
+  authorization: 'авторизац', permission: 'прав разрешен', access: 'доступ допуск зайти', role: 'рол',
   preview: 'просмотр посмотр предпросмотр', policy: 'политик', direct: 'прям',
   grid: 'таблиц грид', list: 'спис', row: 'строк', column: 'столбц колонк',
   filter: 'фильтр', scope: 'скоуп', action: 'действ', edit: 'редакт', trash: 'корзин',
-  restore: 'восстанов вернут', delete: 'удал', post: 'пост', standalone: 'самостоятельн автономн отдельн',
+  restore: 'восстанов вернут', delete: 'удал', standalone: 'самостоятельн автономн отдельн',
   form: 'форм', field: 'поле поля полей полям', request: 'запрос реквест',
   validat: 'валидац валидир', error: 'ошибк', handler: 'обработчик хендлер',
   dashboard: 'дашборд', widget: 'виджет', search: 'поиск', global: 'глобальн', record: 'запис',
   notification: 'уведомлен', message: 'сообщен', mail: 'почт', personal: 'личн персональн',
-  resource: 'ресурс', model: 'модел', product: 'товар', seller: 'продав',
+  resource: 'ресурс', model: 'модел', product: 'товар', seller: 'продав поставщик',
   relation: 'связ', order: 'заказ', draft: 'черновик', server: 'сервер', total: 'итог',
-  reactive: 'реактив', publish: 'публикац опубликов', import: 'импорт', export: 'экспорт',
+  reactive: 'реактив', publish: 'публикац опубликов', import: 'импорт', export: 'экспорт выгруз',
   queue: 'очеред', job: 'задан', workflow: 'процесс', monitor: 'монитор отслежив',
   journal: 'журнал', invitation: 'приглаш', administrator: 'администратор',
   authentication: 'аутентификац', 'two-factor': 'двухфакторн', password: 'парол',
@@ -55,6 +62,8 @@ const vocabulary = {
   file: 'файл', image: 'картин изображен', video: 'видео', theme: 'тема тему темы теме', language: 'язык',
 }
 const roots = Object.entries(vocabulary).flatMap(([word, terms]) => terms.split(' ').map(stem => [stem, word]))
+  // Prefer the most specific stem, e.g. удалённый (remote) over удалить (delete).
+  .sort(([a], [b]) => b.length - a.length)
 const common = new Set(('a an the do does i we my own how which what when why where can could will would should ' +
   'with to for on of from all one am is are and or by at in as this that into its it use using than ' +
   'have has be before after your me allow add show enable set change flint laravel go').split(' '))
@@ -64,17 +73,24 @@ function terms(phrase) {
   if (!/[\s?а-яё]/.test(phrase)) return phrase.split('.').filter(Boolean)
   const words = phrase.replaceAll('ё', 'е').match(/[a-zа-я0-9_:]+/g) || []
   const found = []
-  const question = words.length > 3 || phrase.endsWith('?') || words[0] === 'how'
+  const question = words.length > 1 || phrase.endsWith('?')
   for (const word of words) {
-    if (/^[а-я]/.test(word)) {
+    if (/^пост(ы|а|е|у|ом|ов|ам|ами|ах)?$/.test(word)) {
+      // A prefix match also catches поставить (install) and построить (build).
+      found.push('post')
+    } else if (word === 'без') {
+      found.push('without')
+    } else if (/^[а-я]/.test(word)) {
       const match = roots.find(([stem]) => word.startsWith(stem))
       if (match) found.push(match[1])
       else if (word.length > 4 && words.length === 1) found.push(word)
-    } else if (!question || !common.has(word)) {
-      found.push(word.replace(/^(.{2,}[^s])s$/, '$1'))
+    } else {
+      const term = word.replace(/^(.{2,}[^s])s$/, '$1')
+      if (!question || (!common.has(word) && !common.has(term))) found.push(term)
     }
   }
-  return [...new Set(found)]
+  // A short query can consist entirely of project names, such as "Laravel Go".
+  return [...new Set(found.length ? found : words.filter(word => ['flint', 'laravel', 'go'].includes(word)))]
 }
 
 export function search(entries, query) {
@@ -90,7 +106,7 @@ export function search(entries, query) {
     const body = entry.body.toLowerCase()
     const name = group.split(' › ')[0] + '.' + title
     let score = 0
-    if (title === phrase || name === phrase) score = 100
+    if (title === phrase || name === phrase || entry.commands?.includes(phrase)) score = 100
     else if (label === phrase) score = 80
     else if (label?.split(' ').includes(phrase) || (phrase.length > 3 && title.includes(phrase))) score = 35
     let matches = 0
