@@ -6,6 +6,35 @@ import { expect } from '@playwright/test';
 
 export const hostHeading = 'Flint example host';
 
+// Keep interception active until Inertia renders the destination. Removing
+// the last route mid-visit can stall a lazy-loaded module in Chromium.
+export async function visitCategoriesWith(page, change) {
+  const list = '**/admin/categories';
+  const fixture = async route => {
+    const response = await route.fetch();
+    const data = await response.json();
+    change(data.props);
+    const headers = response.headers();
+    delete headers['content-length'];
+    delete headers['content-encoding'];
+    await route.fulfill({ status: response.status(), headers, json: data });
+  };
+  await page.route(list, fixture);
+  try {
+    const [response] = await Promise.all([
+      page.waitForResponse(res => new URL(res.url()).pathname === '/admin/categories' &&
+        res.request().method() === 'GET' && res.request().headers()['x-inertia'] === 'true'),
+      page.locator('#flint-sidebar nav a[href="/admin/categories"]').click(),
+    ]);
+    expect(response.status()).toBe(200);
+    expect(Number(response.headers()['content-length'])).toBe((await response.body()).byteLength);
+    await expect(page).toHaveURL(/\/admin\/categories$/);
+    await expect(page.getByRole('heading', { name: 'Categories', exact: true })).toBeVisible();
+  } finally {
+    await page.unroute(list, fixture);
+  }
+}
+
 // In the compatibility matrix a fallback to embedded assets must fail the case.
 export async function checkStockClient(page, client) {
   const directory = process.env.FLINT_TEST_STOCK_DIST;
