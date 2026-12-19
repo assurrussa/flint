@@ -72,7 +72,8 @@ function transform(file, text, doc, raw) {
   ordinary(lines.length)
   const body = output.join('\n')
   if (raw) return body
-  return body.replace(/<!-- demo: drafts -->\n!\[[^\n]+\]\([^)]+\)/, '<DraftPreview />')
+  return body.replace(/<!-- demo: drafts -->\n!\[[^\n]+\]\([^)]+\)/, '<ClientPreview />')
+    .replace(/<!-- demo: components -->\n!\[[^\n]+\]\([^)]+\)/, '<ClientPreview gallery />')
     .replace(/<!-- demo: context7 -->(?:\n!\[[^\n]+\]\([^)]+\))?/, '<Context7Questions />')
 }
 

@@ -191,7 +191,9 @@ In **Settings → Interface → My display**, choose a personal text size and
 density or return to project defaults. An explicit table density takes
 precedence inside that table. The starter's **Component gallery** at
 `/admin/ui-gallery` exercises both themes and the active client's controls
-with local examples. With Workspace enabled, resize a column and choose
+with local examples. Choose a component to preview it and copy its React or
+Vue source. The [documentation gallery](component-gallery.md) also works
+without a starter account. With Workspace enabled, resize a column and choose
 **Save table layout** to keep the layout for your account. The other examples
 write no business records. Change the table state
 to try empty, loading and retry screens. Open details with the keyboard.

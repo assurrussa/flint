@@ -23,6 +23,8 @@ import Button from './Button.vue'
 import Drawer from './Drawer.vue'
 import GallerySection from './GallerySection.vue'
 import Shell from './Shell.vue'
+import ComponentExamples from './ComponentExamples.vue'
+import ShellExample from '../shared/examples/Shell.vue'
 import HtmlEditor from './HtmlEditor.vue'
 import RichTextField from './RichTextField.vue'
 
@@ -30,6 +32,14 @@ const props = defineProps<ShellProps & { galleryCommand?: GalleryRoutes, gallery
 const { t, locale } = useLocale()
 const slug = ref(props.gallerySlug?.choices.title ?? '')
 const showExamples = ref(false)
+const selected = ref('Button')
+const fullPage = ref(false)
+function previewPage(open: boolean) {
+  fullPage.value = open
+  requestAnimationFrame(() => document.querySelector<HTMLElement>(
+    open ? '.flint-heading button' : '.flint-examples select',
+  )?.focus())
+}
 function followExample(event: MouseEvent) {
   if (event.target instanceof HTMLAnchorElement) showExamples.value = false
 }
@@ -81,16 +91,19 @@ async function reset(event: MouseEvent) {
 </script>
 
 <template>
-  <Shell v-bind="props" :title="t('Component gallery')">
+  <ShellExample v-if="fullPage" :shell="props" :on-back="() => previewPage(false)" />
+  <Shell v-else v-bind="props" :title="t('Component gallery')">
     <PageHeader :title="t('Component gallery')" />
     <nav class="flint-example-nav" :aria-label="t('Component examples')" @click="followExample">
       <button type="button" class="flint-button flint-button-secondary" :aria-expanded="showExamples"
               @click="showExamples = !showExamples">
         {{ t('Component examples') }} <Icon name="chevron" />
       </button>
+      <a href="#gallery-components">{{ t('Explore components') }}</a>
       <a v-for="item in examples" :key="item.target" :href="'#' + item.target">{{ t(item.title) }}</a>
       <a href="#gallery-code">{{ t('Code examples') }}</a>
     </nav>
+    <ComponentExamples v-model="selected" @open-shell="previewPage(true)" />
     <div class="flint-gallery">
       <section class="flint-panel flint-section" aria-labelledby="gallery-controls">
         <h2 id="gallery-controls">{{ t('Controls') }}</h2>

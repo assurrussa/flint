@@ -230,6 +230,7 @@ a:focus-visible, button:focus-visible, select:focus-visible, summary:focus-visib
   border-bottom: 1px solid var(--vp-c-divider);
 }
 .draft-demo iframe { display: block; width: 100%; height: 382px; border: 0; }
+.draft-demo.component-demo iframe { height: clamp(32rem, 78vh, 48rem); }
 .draft-demo p {
   margin: 0;
   border-top: 1px solid var(--vp-c-divider);

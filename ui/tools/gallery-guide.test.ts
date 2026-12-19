@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import test from 'node:test'
 import ts from 'typescript'
 import { compileTemplate, parse } from 'vue/compiler-sfc'
@@ -36,6 +36,25 @@ function publicComponents(path: string) {
   }
   return names.filter(name => /^[A-Z]/.test(name))
 }
+
+test('each public component has its own runnable and copyable example for both clients', () => {
+  const directory = new URL('../src/shared/examples/', import.meta.url)
+  for (const client of ['react', 'vue'] as const) {
+    const entries = client === 'react'
+      ? ['react/index.tsx', 'datagrid/react/DataGrid.tsx', 'form/react/Form.tsx']
+      : ['vue/index.ts', 'datagrid/vue/index.ts', 'form/vue/index.ts']
+    const extension = client === 'react' ? '.tsx' : '.vue'
+    const files = readdirSync(directory).filter(name => name.endsWith(extension))
+    const components = entries.flatMap(publicComponents)
+    assert.deepEqual(files.sort(), components.map(name => name + extension).sort())
+    for (const name of components) {
+      const source = readFileSync(new URL(name + extension, directory), 'utf8')
+      assert.ok(source.includes('<' + name + ' '), name)
+      assert.ok(source.includes('@assurrussa/flint-' + client), name)
+      assert.doesNotMatch(source, /from ['"]\./)
+    }
+  }
+})
 
 test('the guide covers only public components and keeps optional commands separate from the grid SDK', () => {
   const guide = galleryGuide(false)

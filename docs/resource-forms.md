@@ -202,7 +202,12 @@ for the HTTP contract and working examples in both SDKs.
 
 ### Independent drafts on a custom page
 
-Create a separate `useSectionEditor` for each section. In both clients
+For a standard field layout, give `SectionEditor` its section and fields.
+Pass a `save` callback to use your own endpoint. The
+[component gallery](component-gallery.md) shows a complete example in both clients.
+
+For a custom layout, create a separate `useSectionEditor` for each section.
+In both clients
 the default save sends `PATCH` with `{ snapshot, values }` to the
 descriptor’s `saveUrl`. Only changed fields travel in that request.
 

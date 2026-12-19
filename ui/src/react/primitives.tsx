@@ -322,7 +322,7 @@ export function FormField({ id, label, hint, error, required, className, childre
   const classes = ['flint-field', className].filter(Boolean).join(' ')
   return (
     <div className={classes} data-field-invalid={error ? '' : undefined} data-required={required ? '' : undefined}>
-      <label htmlFor={fieldId}>{label}</label>
+      <label id={`${fieldId}-label`} htmlFor={fieldId}>{label}</label>
       {children}
       {hint && <p id={hintId} className="flint-field-hint">{hint}</p>}
       {error && <p id={errorId} role="alert" className="flint-field-error">{error}</p>}

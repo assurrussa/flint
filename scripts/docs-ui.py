@@ -37,6 +37,12 @@ def build(work, output, source):
         (app / 'index.html').write_text((examples / 'index.html').read_text().replace('ENTRY', entry))
         subprocess.run([tools / 'vite', 'build', '--base', './', '--outDir', work / 'dist' / client, '--emptyOutDir'],
                        cwd=app, check=True)
+        if (examples / 'gallery.html').is_file():
+            gallery = work / 'dist' / client / 'gallery'
+            (app / 'gallery.ts').write_text(f"import {{ mountFlint }} from '@assurrussa/flint-{client}'\nmountFlint()\n")
+            subprocess.run([tools / 'vite', 'build', '--config', 'gallery.config.mjs', '--mode', client, '--base', './',
+                            '--outDir', gallery], cwd=app, check=True)
+            shutil.copyfile(examples / 'gallery.html', gallery / 'index.html')
         if output:
             shutil.copytree(work / 'dist' / client, output / client)
 
@@ -109,6 +115,8 @@ def browser_check(work, report=None):
             if report and env.get('FLINT_REPORT_DIR'):
                 env['FLINT_REPORT_DIR'] = str(Path(env['FLINT_REPORT_DIR']) / report)
             subprocess.run(['node', root / 'testdata/docs/check-ui.mjs', origin], env=env, check=True)
+            if (work / 'dist/react/gallery').is_dir():
+                subprocess.run(['node', root / 'testdata/docs/check-gallery.mjs', origin], env=env, check=True)
         finally:
             server.shutdown()
             thread.join()

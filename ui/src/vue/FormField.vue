@@ -17,7 +17,7 @@ const errorId = computed(() => props.error ? `${fieldId.value}-error` : undefine
 
 <template>
   <div class="flint-field" :data-field-invalid="error ? '' : undefined" :data-required="required ? '' : undefined">
-    <label :for="fieldId">{{ label }}</label>
+    <label :id="fieldId + '-label'" :for="fieldId">{{ label }}</label>
     <slot :field-id="fieldId" :hint-id="hintId" :error-id="errorId" />
     <p v-if="hint" :id="hintId" class="flint-field-hint">{{ hint }}</p>
     <p v-if="error" :id="errorId" role="alert" class="flint-field-error">{{ error }}</p>
