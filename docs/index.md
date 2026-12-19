@@ -14,10 +14,10 @@ The embedded React and Vue clients can render the same pages from Go.
 
 ## Getting started
 
-- [Installation](installation.md) — Install the Go module, choose a login and create the first owner.
+- [Installation](installation.md) — Download and install the panel, choose React or Vue and set up your first login.
 - [Your first panel](first-panel.md) — Add a page to the sidebar with the embedded Inertia client.
-- [Existing Laravel application](host-application.md) — Add an admin panel with reports for staff and keep the site's login.
-- [Configuration](configuration.md) — Set BasePath, session scope and client for each environment.
+- [Existing Laravel application](host-application.md) — Add an admin panel with reports for staff and keep the site's login page.
+- [Configuration](configuration.md) — Choose the panel URL with BasePath, scope the session and switch clients.
 - [Context7 and AI assistants](context7.md) — Look up public examples and check answers against the installed version.
 - [Minimal runnable panel](../examples/minimal/README.md) — Serve the site and staff area from one process.
 - [Full starter](../examples/starter/README.md) — Run the demos, queue worker and independent administrator directory.
@@ -27,7 +27,7 @@ The embedded React and Vue clients can render the same pages from Go.
 - [Architecture](architecture.md) — Decide which parts of the panel belong to each module and the host.
 - [Routing](routing.md) — Group panel routes under a prefix and check permissions on direct visits.
 - [Menus and breadcrumbs](navigation.md) — Organize sidebar links and give a hidden detail page a parent.
-- [Requests and validation](requests.md) — Validate a typed request and pass a DTO to a use case.
+- [Requests and validation](requests.md) — Validate a typed request in the host handler and pass a DTO to a use case.
 - [Authorization](authorization.md) — Check staff admission, direct URLs and access to individual records.
 - [Modules](modules.md) — Register services, middleware and optional features with the host.
 - [Laravel services](laravel-services.md) — Coordinate locks, database transactions and queued jobs.
@@ -36,9 +36,9 @@ The embedded React and Vue clients can render the same pages from Go.
 ## Interface
 
 - [Standalone grids](grids.md) — Show a standalone DataGrid with row action icons without registering CRUD.
-- [Standalone forms](forms.md) — Send form values to an existing handler and display field errors.
-- [Posts with your own handlers](standalone-forms.md) — List, create, edit, trash and restore posts with separate handlers.
-- [DataGrid](datagrid.md) — Choose columns, filters, selection and presentation for a table.
+- [Standalone forms](forms.md) — Submit a form without a CRUD resource and display field errors from your handler.
+- [Posts with your own handlers](standalone-forms.md) — List, create, edit, trash and restore posts in the panel with separate handlers.
+- [DataGrid](datagrid.md) — Choose columns, sorting, filters, selection and presentation for a table.
 - [Dashboards and search](dashboard.md) — Add dashboard widgets, a global search provider for authorized records and flash messages.
 - [Record navigation and widgets](navigation-dashboard.md) — Open recent records, use keyboard shortcuts and customize the dashboard.
 - [Header shortcuts](header-links.md) — Link to a saved selection from the top bar.
@@ -57,8 +57,8 @@ The embedded React and Vue clients can render the same pages from Go.
 - [Filtered links](resource-links.md) — Open a resource list with a selection already applied.
 - [Form layouts and sections](resource-forms.md) — Group fields into sections, tabs or a separate editor.
 - [Live validation](precognition.md) — Validate one field on the server with Precognition.
-- [Reactive forms](reactive-forms.md) — Recalculate totals from an unsaved order draft.
-- [Relationships](relation-forms.md) — Select a related seller in a product form.
+- [Reactive forms](reactive-forms.md) — Update dynamic fields and recalculate totals from an unsaved order draft.
+- [Relationships](relation-forms.md) — Add a relation picker to a resource form and select a related seller.
 - [Relation managers](relation-manager.md) — Manage child records from their parent.
 - [Tree picker](tree-picker.md) — Pick a value from a hierarchy.
 - [Media gallery](gallery.md) — Browse photos and play videos on a record.
@@ -67,7 +67,7 @@ The embedded React and Vue clients can render the same pages from Go.
 - [Batch editing](batch-edit.md) — Change several records in one table.
 - [History and audit log](resource-history.md) — Inspect revisions and the changes recorded by the host.
 - [Import CSV and XLSX](resource-import.md) — Map columns and preview rows before applying changes.
-- [Export CSV and XLSX](resource-export.md) — Download every matching row across filtered pages.
+- [Export CSV and XLSX](resource-export.md) — Download filtered rows as a CSV file or an Excel workbook.
 - [Background operations](background-operations.md) — Track queued work and retrieve completed files.
 - [Versioned resources](resource-modules.md) — Generate a module for a model with a revision column.
 
@@ -82,7 +82,7 @@ The embedded React and Vue clients can render the same pages from Go.
 
 - [Choosing an integration](integrations.md) — Choose which features and supporting services an application needs.
 - [File uploads](../integrations/gouploads/README.md) — Resume interrupted uploads to an authorized record.
-- [Photo and video in the starter](../examples/starter/VIDEO.md) — Configure attachments, processing and playback.
+- [Photo and video in the starter](../examples/starter/VIDEO.md) — Attach a photo or video file to a saved post and configure processing and playback.
 - [Media Resizer](../integrations/mediaresizer/README.md) — Request image and video variants from Media Resizer.
 - [Notification delivery](../notifyhub/README.md) — Connect Laravel notifications to NotifyHub.
 - [Realtime updates](../realtime/README.md) — Authorize private and presence channels.
