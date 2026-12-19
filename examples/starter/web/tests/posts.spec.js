@@ -22,7 +22,19 @@ async function capture(page, info, name) {
     await expect(close).toHaveCount(0);
     await page.mouse.move(0, 0);
     await page.evaluate(() => document.fonts.ready);
-    await page.screenshot({ path: `${dir}/${info.project.name}-${name}.png`, animations: 'disabled', caret: 'hide' });
+    const snapshot = suffix => page.screenshot({
+      path: `${dir}/${info.project.name}-${name}${suffix}.png`, animations: 'disabled', caret: 'hide',
+    });
+    await snapshot('');
+    if (name === 'validation' || name === 'list') {
+      const root = page.locator('html');
+      const light = await root.evaluate(el => getComputedStyle(el).backgroundColor);
+      await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
+      await expect(root).not.toHaveCSS('background-color', light);
+      await snapshot('-dark');
+      await page.emulateMedia({ colorScheme: null, reducedMotion: null });
+      await expect(root).toHaveCSS('background-color', light);
+    }
   }
 }
 
