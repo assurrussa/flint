@@ -1,6 +1,6 @@
 // Match headings and identifiers first. An edition's plain text is requested
 // once, on demand. No search request leaves the site.
-export function sections(url, source, headings) {
+export function sections(url, source, headings, chapter) {
   const lines = source.split('\n')
   const parents = []
   return headings.map(({ level, id, line, text }, i) => {
@@ -11,38 +11,114 @@ export function sections(url, source, headings) {
       .replace(/<!--[\s\S]*?-->/g, '')
       .replace(/^```.*$/gm, '')
       .replace(/!?\[([^\]]*)\]\([^)]+\)/g, '$1')
-      .replace(/[`|]/g, ' ').replace(/\s+/g, ' ').trim()
-    return { url: level === 1 ? url : url + '#' + id, title: text, group, body }
+      .replace(/`([^`\n]+)`/g, '$1')
+      .replace(/\*\*([^*\n]+)\*\*/g, '$1')
+      .replace(/\|/g, ' ').replace(/\s+/g, ' ').trim()
+    const entry = { url: level === 1 ? url : url + '#' + id, title: text, group, body }
+    if (level === 1 && chapter?.summary) {
+      entry.label = chapter.title
+      entry.summary = chapter.summary
+    }
+    return entry
   })
 }
 
+// Readers often know a feature by its name in the Russian panel. Map word
+// stems to the English text, without maintaining a second index or URLs.
+const vocabulary = {
+  shortcut: 'клавиш', install: 'установ подключ старт', upgrade: 'обновл обновит', settings: 'настройк', configur: 'конфиг',
+  owner: 'владель', first: 'перв', staff: 'сотрудник', login: 'вход логин',
+  independent: 'независим', session: 'сесси', site: 'сайт', prefix: 'префикс',
+  route: 'маршрут роут', page: 'страниц', report: 'отчет', embedded: 'встроен',
+  menu: 'меню', sidebar: 'боков сайдбар', breadcrumb: 'крошк', parent: 'родительск',
+  link: 'ссыл', hidden: 'скрыт', icon: 'икон значок', group: 'групп сгрупп',
+  authorization: 'авторизац', permission: 'прав разрешен', access: 'доступ', role: 'рол',
+  preview: 'просмотр посмотр предпросмотр', policy: 'политик', direct: 'прям',
+  grid: 'таблиц грид', list: 'спис', row: 'строк', column: 'столбц колонк',
+  filter: 'фильтр', scope: 'скоуп', action: 'действ', edit: 'редакт', trash: 'корзин',
+  restore: 'восстанов вернут', delete: 'удал', post: 'пост', standalone: 'самостоятельн автономн отдельн',
+  form: 'форм', field: 'поле поля полей полям', request: 'запрос реквест',
+  validat: 'валидац валидир', error: 'ошибк', handler: 'обработчик хендлер',
+  dashboard: 'дашборд', widget: 'виджет', search: 'поиск', global: 'глобальн', record: 'запис',
+  notification: 'уведомлен', message: 'сообщен', mail: 'почт', personal: 'личн персональн',
+  resource: 'ресурс', model: 'модел', product: 'товар', seller: 'продав',
+  relation: 'связ', order: 'заказ', draft: 'черновик', server: 'сервер', total: 'итог',
+  reactive: 'реактив', publish: 'публикац опубликов', import: 'импорт', export: 'экспорт',
+  queue: 'очеред', job: 'задан', workflow: 'процесс', monitor: 'монитор отслежив',
+  journal: 'журнал', invitation: 'приглаш', administrator: 'администратор',
+  authentication: 'аутентификац', 'two-factor': 'двухфакторн', password: 'парол',
+  client: 'клиент', component: 'компонент', module: 'модул', command: 'команд',
+  manifest: 'манифест', deploy: 'депло развертыв', metadata: 'метаданн',
+  remote: 'удаленн', local: 'локальн', lockfile: 'локфайл лок', upload: 'загрузк загрузи',
+  sort: 'сортиров', account: 'пользовател аккаунт', appearance: 'внешн оформлен',
+  button: 'кнопк', dark: 'темн', light: 'светл', version: 'верси', translation: 'перевод',
+  file: 'файл', image: 'картин изображен', video: 'видео', theme: 'тема тему темы теме', language: 'язык',
+}
+const roots = Object.entries(vocabulary).flatMap(([word, terms]) => terms.split(' ').map(stem => [stem, word]))
+const common = new Set(('a an the do does i we my own how which what when why where can could will would should ' +
+  'with to for on of from all one am is are and or by at in as this that into its it use using than ' +
+  'have has be before after your me allow add show enable set change flint laravel go').split(' '))
+
+function terms(phrase) {
+  // Preserve literal qualified identifiers, function calls and command names.
+  if (!/[\s?а-яё]/.test(phrase)) return phrase.split('.').filter(Boolean)
+  const words = phrase.replaceAll('ё', 'е').match(/[a-zа-я0-9_:]+/g) || []
+  const found = []
+  const question = words.length > 3 || phrase.endsWith('?') || words[0] === 'how'
+  for (const word of words) {
+    if (/^[а-я]/.test(word)) {
+      const match = roots.find(([stem]) => word.startsWith(stem))
+      if (match) found.push(match[1])
+      else if (word.length > 4 && words.length === 1) found.push(word)
+    } else if (!question || !common.has(word)) {
+      found.push(word.replace(/^(.{2,}[^s])s$/, '$1'))
+    }
+  }
+  return [...new Set(found)]
+}
+
 export function search(entries, query) {
-  const phrase = query.trim().toLowerCase()
-  const words = [...new Set(phrase.split(/[\s.]+/).filter(Boolean))]
+  const phrase = query.trim().toLowerCase().replace(/^(\w+(?:\.\w+)*)\(\)$/, '$1')
+  const words = terms(phrase)
   if (!words.length) return []
   const hits = []
   for (const entry of entries) {
     const title = entry.title.toLowerCase()
     const group = entry.group.toLowerCase()
+    const label = entry.label?.toLowerCase()
+    const summary = entry.summary?.toLowerCase()
     const body = entry.body.toLowerCase()
-    if (!words.every(w => title.includes(w) || group.includes(w) || body.includes(w))) continue
-
-    // Avoid returning every symbol in a package for a package name alone.
-    if (!words.some(w => title.includes(w) || body.includes(w))) continue
     const name = group.split(' › ')[0] + '.' + title
-    let score = title === phrase || name === phrase ? 100 : title.includes(phrase) ? 60 : 0
-    for (const word of words) score += title.includes(word) ? 8 : body.includes(word) ? 2 : 1
-    if (body.includes(phrase)) score += 4
+    let score = 0
+    if (title === phrase || name === phrase) score = 100
+    else if (label === phrase) score = 80
+    else if (label?.split(' ').includes(phrase) || (phrase.length > 3 && title.includes(phrase))) score = 35
+    let matches = 0
+    let specific = false
+    for (const word of words) {
+      const weight = title.includes(word) || label?.includes(word) ? 8 : summary?.includes(word) ? 6
+        : body.includes(word) ? 3 : group.includes(word) ? 1 : 0
+      if (weight) matches++
+      if (weight > 1) specific = true
+      score += weight
+    }
+    // Require both terms in a short query. Longer questions can match partially.
+    // A package or chapter name alone should not return every child heading.
+    if (!specific || matches < Math.min(2, words.length)) continue
+    if (matches === words.length) score += 5
+    if (body.includes(phrase) || summary?.includes(phrase)) score += 6
     if (!group) score += 2
     hits.push({ entry, score })
   }
   return hits.sort((a, b) => b.score - a.score).slice(0, 16).map(({ entry }) => {
-    const lower = entry.body.toLowerCase()
+    const summary = entry.summary?.toLowerCase()
+    const text = summary && (!entry.body || words.some(word => summary.includes(word))) ? entry.summary : entry.body
+    const lower = text.toLowerCase()
     const offset = Math.min(...words.map(w => lower.indexOf(w)).filter(i => i >= 0))
-    const start = Number.isFinite(offset) && offset > 42
-      ? entry.body.lastIndexOf(' ', offset - 30) + 1 : 0
+    const start = text === entry.body && Number.isFinite(offset) && offset > 42
+      ? text.lastIndexOf(' ', offset - 30) + 1 : 0
     const end = start + 175
-    const excerpt = (start ? '…' : '') + entry.body.slice(start, end) + (entry.body.length > end ? '…' : '')
-    return { ...entry, excerpt }
+    const excerpt = (start ? '…' : '') + text.slice(start, end) + (text.length > end ? '…' : '')
+    return { ...entry, excerpt, words }
   })
 }

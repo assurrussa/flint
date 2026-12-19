@@ -25,6 +25,15 @@ test('navigation cannot repeat a page under a second heading', () => {
   assert.throws(() => catalog(read('docs/index.md') + '\n- [Again](installation.md)'), /Duplicate/)
 })
 
+test('chapter descriptions extend the reading list without changing older editions', () => {
+  const source = read('docs/index.md')
+  const now = catalog(source)
+  const legacy = catalog(source.replace(/^(- .+?\)) — .+$/gm, '$1'))
+  assert.deepEqual(legacy.pages, now.pages)
+  assert.equal(legacy.groups[0].items[0].summary, '')
+  assert(now.groups[0].items[0].summary)
+})
+
 test('source examples must stay attached to the right fence and declaration', () => {
   const selector = 'testdata/docs/office/posts.go | func Posts'
   const fence = '<!-- source: ' + selector + ' -->\n```go\n' + source(selector) + '\n```'

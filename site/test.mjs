@@ -60,6 +60,7 @@ async function audit(version) {
     const urls = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map(match => match[1])
     assert.deepEqual(urls.sort(), [...files].map(url => 'https://assurrussa.github.io' + url).sort())
   }
+  const descriptions = new Map()
   const headings = new Map()
   const links = new Map()
   const resources = new Set()
@@ -73,6 +74,7 @@ async function audit(version) {
         const values = (selector, attr) => [...dom.querySelectorAll(selector)].map(el => el.getAttribute(attr))
         return {
           ids: values('[id]', 'id'), title: dom.title, h1: dom.querySelectorAll('h1').length,
+          description: dom.querySelector('meta[name=description]')?.content,
           canonical: dom.querySelector('link[rel="canonical"]')?.getAttribute('href'),
           links: values('a[href]', 'href'),
           assets: [...values('img[src],iframe[src],script[src]', 'src'), ...values('link[rel=stylesheet]', 'href')],
@@ -80,6 +82,7 @@ async function audit(version) {
       }, html)
       assert.equal(doc.h1, 1, 'Page title missing or repeated ' + path)
       assert.equal(doc.canonical, 'https://assurrussa.github.io' + path, 'Canonical URL for ' + path)
+      descriptions.set(path, doc.description)
       const ids = new Set(doc.ids)
       headings.set(path, ids)
       const route = routes.find(item => base + item.url.slice(1) === path)
@@ -123,9 +126,13 @@ async function audit(version) {
   await Promise.all(Array.from({ length: 4 }, checkAssets))
   const index = await response(base + 'llms.txt')
   const entries = JSON.parse(await response(base + 'search.json'))
-  for (const { url } of entries) {
+  for (const { url, summary } of entries) {
     const [name, id] = url.split('#')
     const path = base + name.slice(1)
+    if (summary) {
+      assert.equal(descriptions.get(path), summary, 'Page description for ' + path)
+      assert(index.includes('): ' + summary + '\n'), 'Missing chapter summary for ' + path)
+    }
     assert(files.has(path) && (!id || headings.get(path).has(id)), 'Invalid search result ' + url)
   }
   const full = await response(base + 'llms-full.txt')
@@ -185,6 +192,21 @@ async function interactive() {
   const field = page.getByRole('searchbox', { name: 'Search the manual' })
   await field.fill('FLINT_UNMATCHED_QUERY')
   await expect(page.locator('.manual-search [role=status]')).toContainText('No matches')
+  await field.fill('Laravel services')
+  await expect(results.first()).toHaveAttribute('href', home.pathname + 'docs/laravel-services')
+  await expect(results.first()).toContainText('Coordinate locks')
+  await field.fill('Как валидировать форму?')
+  await expect(results.first()).toHaveAttribute('href', home.pathname + 'docs/requests')
+  await expect(results.first().locator('mark').first()).toBeVisible()
+  await page.evaluate(() => document.fonts.ready)
+  await context.setOffline(true)
+  try {
+    await field.fill('How do I restore a deleted post?')
+    await expect(results.first()).toHaveAttribute('href', home.pathname + 'docs/requests#delete-or-restore-a-post')
+    await snapshot('question')
+  } finally {
+    await context.setOffline(false)
+  }
   await field.fill('flint.RenderGrid')
   await field.press('ArrowDown')
   await expect(results.first()).toBeFocused()
@@ -270,6 +292,9 @@ async function mobile(engine) {
     const modal = view.getByRole('dialog', { name: 'Search documentation' })
     assert(await modal.evaluate(el => el.scrollWidth <= el.clientWidth + 1))
     if (report) await view.screenshot({ path: join(report, engine.name() + '-search.png'), animations: 'disabled' })
+    await view.locator('.manual-search input').fill('Как добавить отдельную форму без регистрации CRUD?')
+    await expect(view.locator('a.result').first()).toHaveAttribute('href', /\/docs\/(forms|standalone-forms|grids)(#|$)/)
+    assert(await modal.evaluate(el => el.scrollWidth <= el.clientWidth + 1))
     await view.keyboard.press('Escape')
     await expect(modal).toBeHidden()
     await view.goto(new URL('docs/components#try-a-draft-list', home).href)

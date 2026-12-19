@@ -125,7 +125,7 @@ func (h Handlers) Create(r *web.Request) *web.Response {
 
 The [requests](../examples/starter/posts/requests.go) define the Laravel
 rules once. The update request embeds the content and revision requests.
-Delete and restore only need the revision. The [use cases](../examples/starter/posts/usecases.go)
+[Delete and restore](requests.md#delete-or-restore-a-post) only need the revision. The [use cases](../examples/starter/posts/usecases.go)
 check the author, revision and trash state inside the transaction.
 
 | Handler response | Embedded form |
