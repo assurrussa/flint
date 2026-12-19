@@ -10,10 +10,10 @@ from threading import Thread
 
 root = Path(__file__).resolve().parents[1]
 ui = root / 'ui'
-examples = root / 'testdata/docs/ui'
 
 
-def build(work, output):
+def build(work, output, source):
+    examples = source / 'testdata/docs/ui'
     # Use the project's pinned peer dependencies. The app resolves Flint itself
     # only from the two consumer archives extracted into its own node_modules.
     (work / 'node_modules').symlink_to((ui / 'node_modules').resolve(), target_is_directory=True)
@@ -22,7 +22,7 @@ def build(work, output):
     for client in ('react', 'vue'):
         target = app / 'node_modules' / '@assurrussa' / ('flint-' + client)
         target.mkdir(parents=True)
-        subprocess.run(['tar', '-xf', ui / f'sdk/flint-{client}.tgz', '-C', target, '--strip-components=1'],
+        subprocess.run(['tar', '-xf', source / f'ui/sdk/flint-{client}.tgz', '-C', target, '--strip-components=1'],
                        check=True)
     tools = ui / 'node_modules/.bin'
     subprocess.run([tools / 'vue-tsc', '--noEmit', '-p', 'tsconfig.json'], cwd=app, check=True)
@@ -42,7 +42,7 @@ def browser_check(work):
         thread.start()
         try:
             origin = f'http://127.0.0.1:{server.server_port}'
-            subprocess.run(['node', examples.parent / 'check-ui.mjs', origin], check=True)
+            subprocess.run(['node', root / 'testdata/docs/check-ui.mjs', origin], check=True)
         finally:
             server.shutdown()
             thread.join()
@@ -50,11 +50,12 @@ def browser_check(work):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--source', type=Path, default=root, help='Revision containing the examples and SDK archives')
     parser.add_argument('--output', type=Path, help='Optional directory for fresh react/ and vue/ builds')
     parser.add_argument('--browser', action='store_true', help='Check both examples with Chromium')
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix='flint.docs-ui-') as folder:
         work = Path(folder).resolve()
-        build(work, args.output)
+        build(work, args.output, args.source.resolve())
         if args.browser:
             browser_check(work)

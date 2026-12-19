@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 import Slugger from 'github-slugger'
 import MarkdownIt from 'markdown-it'
 
-export const root = fileURLToPath(new URL('../', import.meta.url))
+export const root = process.env.FLINT_MANUAL_SOURCE || fileURLToPath(new URL('../', import.meta.url))
 export const contents = 'docs/index.md'
 export const packages = 'reference/packages.md'
 export const read = path => readFileSync(join(root, path), 'utf8')

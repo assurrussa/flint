@@ -1,0 +1,291 @@
+import assert from 'node:assert/strict'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { join, resolve } from 'node:path'
+import { preview } from './preview.mjs'
+
+const require = createRequire(new URL('../examples/starter/web/package.json', import.meta.url))
+const { chromium, webkit, expect } = require('@playwright/test')
+const report = process.env.FLINT_REPORT_DIR && join(process.env.FLINT_REPORT_DIR, 'site')
+if (report) mkdirSync(report, { recursive: true })
+const remote = process.argv.includes('--published')
+const local = remote ? null : await preview()
+const home = new URL(local?.url || 'https://assurrussa.github.io/flint/')
+const options = JSON.parse(readFileSync('.work/main.json'))
+const errors = new Set()
+const browser = await chromium.launch()
+const context = await browser.newContext({ permissions: ['clipboard-read', 'clipboard-write'], locale: 'en-US' })
+const page = await context.newPage()
+page.setDefaultTimeout(20000)
+page.on('pageerror', error => errors.add(error.message))
+page.on('console', event => {
+  if (event.type() === 'error' || /Hydration.*mismatch/i.test(event.text())) errors.add(event.text().slice(0, 300))
+})
+page.on('response', response => {
+  if (response.status() >= 400) errors.add(response.status() + ' ' + response.url())
+})
+
+async function snapshot(name) {
+  if (!report) return
+  await page.evaluate(() => document.fonts.ready)
+  await page.screenshot({ path: join(report, name + '.png'), animations: 'disabled' })
+}
+
+function disk(path) {
+  const rel = decodeURIComponent(path.slice(home.pathname.length))
+  const file = resolve('dist', rel + (path.endsWith('/') ? 'index.html' : ''))
+  assert(file.startsWith(resolve('dist') + '/'), path)
+  return existsSync(file) ? file : file + '.html'
+}
+
+async function response(path) {
+  if (!remote) return readFileSync(disk(path), 'utf8')
+  const result = await page.request.get(new URL(path, home).href, { timeout: 45000 })
+  assert.equal(result.status(), 200, path + ' returned ' + result.status())
+  const body = await result.text()
+  await result.dispose()
+  return body
+}
+
+async function audit(version) {
+  const { base, ref, routes, installation } = JSON.parse(readFileSync('.work/' + version.key + '.json'))
+  const meta = JSON.parse(await response(base + 'manual.json'))
+  assert.equal(meta.ref, ref)
+  assert.equal(meta.channel, version.key)
+  assert.equal(meta.installation, installation)
+  assert.deepEqual(meta.pages, routes.map(route => route.url))
+  const files = new Set([base, ...routes.map(item => base + item.url.slice(1))])
+  if (version.key === 'main') {
+    const sitemap = await response(base + 'sitemap.xml')
+    const urls = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map(match => match[1])
+    assert.deepEqual(urls.sort(), [...files].map(url => 'https://assurrussa.github.io' + url).sort())
+  }
+  const headings = new Map()
+  const links = new Map()
+  const resources = new Set()
+  let count = 0
+  const list = [...files]
+  async function worker() {
+    for (let path; (path = list.shift());) {
+      const html = await response(path)
+      const doc = await page.evaluate(markup => {
+        const dom = new DOMParser().parseFromString(markup, 'text/html')
+        const values = (selector, attr) => [...dom.querySelectorAll(selector)].map(el => el.getAttribute(attr))
+        return {
+          ids: values('[id]', 'id'), title: dom.title, h1: dom.querySelectorAll('h1').length,
+          canonical: dom.querySelector('link[rel="canonical"]')?.getAttribute('href'),
+          links: values('a[href]', 'href'),
+          assets: [...values('img[src],iframe[src],script[src]', 'src'), ...values('link[rel=stylesheet]', 'href')],
+        }
+      }, html)
+      assert.equal(doc.h1, 1, 'Page title missing or repeated ' + path)
+      assert.equal(doc.canonical, 'https://assurrussa.github.io' + path, 'Canonical URL for ' + path)
+      const ids = new Set(doc.ids)
+      headings.set(path, ids)
+      const route = routes.find(item => base + item.url.slice(1) === path)
+      for (const id of route?.headings ?? []) if (!ids.has(id)) errors.add('Missing heading ' + path + '#' + id)
+      for (const href of doc.links) {
+        if (!href || href.startsWith('mailto:')) continue
+        const link = new URL(href, new URL(path, home))
+        if (link.origin !== home.origin) continue
+        count++
+        if (files.has(link.pathname)) links.set(link.href, path)
+        else resources.add(link.pathname)
+      }
+      for (const value of doc.assets) {
+        if (value.startsWith('data:')) continue
+        const asset = new URL(value, new URL(path, home))
+        if (asset.origin === home.origin) resources.add(asset.pathname)
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: 4 }, worker))
+  for (const [href, from] of links) {
+    const { pathname, hash } = new URL(href)
+    if (hash && !headings.get(pathname).has(decodeURIComponent(hash.slice(1)))) errors.add(from + ' → ' + href)
+  }
+  // Published bundles can have different content hashes on Linux and macOS.
+  // Check the URLs referenced by the actual deployed HTML on a remote run.
+  for (const route of routes) resources.add(base + 'markdown/' + route.file)
+  const assets = [...resources]
+  async function checkAssets() {
+    for (let path; (path = assets.shift());) {
+      assert(path.startsWith(base), path)
+      if (!remote) {
+        if (!existsSync(disk(path))) errors.add('Missing site resource ' + path)
+        continue
+      }
+      const resource = await page.request.head(new URL(path, home).href, { timeout: 45000 })
+      if (!resource.ok()) errors.add(resource.status() + ' ' + path)
+      await resource.dispose()
+    }
+  }
+  await Promise.all(Array.from({ length: 4 }, checkAssets))
+  const index = await response(base + 'llms.txt')
+  const entries = JSON.parse(await response(base + 'search.json'))
+  for (const { url } of entries) {
+    const [name, id] = url.split('#')
+    const path = base + name.slice(1)
+    assert(files.has(path) && (!id || headings.get(path).has(id)), 'Invalid search result ' + url)
+  }
+  const full = await response(base + 'llms-full.txt')
+  for (const item of routes) {
+    const url = 'https://assurrussa.github.io' + base + 'markdown/' + item.file
+    assert(index.includes('(' + url + ')') && full.includes(url), 'Missing LLM entry ' + url)
+  }
+  console.log(version.title, files.size, 'HTML pages,', count, 'local links and', resources.size, 'served files')
+}
+
+async function open(path, width = 1440, scheme = 'light') {
+  await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' })
+  await page.setViewportSize({ width, height: width < 600 ? 844 : 960 })
+  const url = new URL(path, home)
+  const result = await page.goto(url.href, { waitUntil: 'load', timeout: 45000 })
+  assert.equal(result.status(), 200, url.href)
+  await expect(page.locator('h1')).toBeVisible()
+  await page.evaluate(() => document.fonts.ready)
+  const layout = await page.evaluate(() => ({
+    width: document.documentElement.scrollWidth,
+    dark: document.documentElement.classList.contains('dark'),
+    images: [...document.images].filter(image => image.complete && !image.naturalWidth).map(image => image.src),
+  }))
+  if (layout.width > width + 1) errors.add('Overflow ' + layout.width + 'px at ' + width + ' ' + path)
+  assert.deepEqual(layout.images, [])
+  assert.equal(layout.dark, scheme === 'dark')
+}
+
+async function interactive() {
+  await open('')
+  const install = page.getByRole('button', { name: 'Copy installation command' })
+  await install.click()
+  await expect(page.getByRole('status')).toContainText('Copied')
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), 'go get github.com/assurrussa/flint@' + options.installation)
+  await page.getByRole('button', { name: 'My posts', exact: true }).click()
+  await expect(page.locator('.preview-image img')).toHaveAttribute('src', /starter-host-posts-vue/)
+  await page.locator('.preview-image').click()
+  await expect(page.locator('h1')).toContainText('My posts')
+  await page.getByRole('button', { name: 'Copy for AI' }).click()
+  await expect(page.locator('.article-tools [role=status]')).toHaveText('Copied')
+  assert.match(await page.evaluate(() => navigator.clipboard.readText()), /^# My posts with Laravel handlers/)
+  await page.locator('.vp-doc button.copy').first().click()
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).not.toMatch(/^# My posts/)
+  await page.locator('.manual-trigger:visible').first().click()
+  await page.locator('.manual-search input').fill('RenderForm')
+  const results = page.locator('.manual-search a.result')
+  await expect(results.first()).toBeVisible({ timeout: 30000 })
+  const modal = page.getByRole('dialog', { name: 'Search documentation' })
+  assert(await modal.evaluate(el => el.scrollWidth <= el.clientWidth + 1))
+  await snapshot('search')
+  const href = await results.first().getAttribute('href')
+  await results.first().click()
+  await page.waitForURL(new URL(href, home).href)
+  await expect(page.locator('.vp-doc')).toContainText('RenderForm')
+  await page.keyboard.press('Control+k')
+  const field = page.getByRole('searchbox', { name: 'Search the manual' })
+  await field.fill('FLINT_UNMATCHED_QUERY')
+  await expect(page.locator('.manual-search [role=status]')).toContainText('No matches')
+  await field.fill('flint.RenderGrid')
+  await field.press('ArrowDown')
+  await expect(results.first()).toBeFocused()
+  await expect(results.first()).toHaveAttribute('href', home.pathname + 'reference/go/flint#rendergrid')
+  await page.keyboard.press('Enter')
+  await expect(page.locator('h3#rendergrid')).toBeInViewport()
+  await open('reference/go/flint')
+  await page.getByLabel('Jump to a symbol').selectOption('renderform')
+  await page.waitForURL('**/reference/go/flint#renderform')
+  await expect(page.locator('h3#renderform')).toBeInViewport()
+  await open('docs/standalone-forms')
+  const group = page.locator('.vp-code-group').first()
+  await group.getByText('Vue', { exact: true }).first().click()
+  await expect(group.locator('.language-vue')).toBeVisible()
+  await group.getByText('React', { exact: true }).first().click()
+  await expect(group.locator('.language-tsx')).toBeVisible()
+  await open('docs/components#try-a-draft-list')
+  const draft = page.frameLocator('iframe[title="Post drafts"]')
+  for (const client of ['React', 'Vue']) {
+    await page.getByRole('button', { name: client, exact: true }).first().click()
+    await expect(page.locator('.draft-demo iframe')).toHaveAttribute('src', new RegExp('/' + client.toLowerCase() + '/'))
+    await expect(draft.locator('html')).toHaveAttribute('data-theme', client === 'React' ? 'light' : 'dark')
+    const field = draft.getByRole('textbox', { name: 'Post title' })
+    await field.fill('A draft in ' + client)
+    await field.press('Enter')
+    await expect(draft.getByRole('cell', { name: 'A draft in ' + client })).toBeVisible()
+    await expect(page.locator('.draft-demo a')).toHaveAttribute('href', '#' + client.toLowerCase())
+    await page.locator('.VPSwitchAppearance:visible').first().click()
+    await expect(draft.locator('html')).toHaveAttribute('data-theme', client === 'React' ? 'dark' : 'light')
+    await expect(draft.getByRole('cell', { name: 'A draft in ' + client })).toBeVisible()
+    await snapshot('draft-' + client.toLowerCase())
+  }
+  if (options.versions.length > 1) {
+    await open('docs/installation#add-flint-to-your-laravel-go-app')
+    const selector = page.getByLabel('Documentation version', { exact: true })
+    await selector.selectOption(options.versions[1].key)
+    await page.waitForURL(new URL(options.versions[1].base + 'docs/installation#add-flint-to-your-laravel-go-app', home).href)
+    await expect(page.locator('.snapshot-note')).toBeVisible()
+    await expect(page.locator('.article-tools a').first()).toHaveAttribute('href', new RegExp('/' + options.versions[1].ref + '/'))
+    await expect(page.locator('#add-flint-to-your-laravel-go-app')).toBeInViewport()
+    await snapshot('archive')
+    await selector.selectOption('main')
+    await page.waitForURL(new URL('docs/installation#add-flint-to-your-laravel-go-app', home).href)
+  }
+  console.log('PASS search, copy, API navigation, versions, code tabs and React/Vue examples')
+}
+
+async function mobile(engine) {
+  const phone = await engine.launch()
+  try {
+    const view = await phone.newPage({
+      hasTouch: true, isMobile: true, viewport: { width: 375, height: 812 }, colorScheme: 'dark', reducedMotion: 'reduce',
+    })
+    view.on('pageerror', error => errors.add(error.message))
+    await view.goto(new URL('docs/installation', home).href)
+    await view.locator('.VPLocalNav .menu').tap()
+    await view.getByRole('link', { name: 'Your first panel', exact: true }).first().tap()
+    await expect(view.locator('h1')).toHaveText('Your first panel')
+    await view.locator('.VPNavBarHamburger').tap()
+    await expect(view.getByLabel('Mobile documentation version')).toBeVisible()
+    await view.locator('.VPNavBarHamburger').tap()
+    await view.locator('.manual-trigger:visible').first().tap()
+    await view.locator('.manual-search input').fill('RenderGrid')
+    await expect(view.locator('a.result').first()).toBeVisible({ timeout: 30000 })
+    assert.equal(await view.evaluate(() => document.documentElement.scrollWidth), 375)
+    const modal = view.getByRole('dialog', { name: 'Search documentation' })
+    assert(await modal.evaluate(el => el.scrollWidth <= el.clientWidth + 1))
+    if (report) await view.screenshot({ path: join(report, engine.name() + '-search.png'), animations: 'disabled' })
+    await view.keyboard.press('Escape')
+    await expect(modal).toBeHidden()
+    await view.goto(new URL('docs/components#try-a-draft-list', home).href)
+    await view.locator('.draft-demo button').last().tap()
+    const frame = view.frameLocator('iframe[title="Post drafts"]')
+    await expect(view.locator('.draft-demo iframe')).toHaveAttribute('src', /\/vue\//)
+    await expect(frame.locator('html')).toHaveAttribute('data-theme', 'dark')
+    const field = frame.getByRole('textbox', { name: 'Post title' })
+    await field.fill('Mobile post')
+    await frame.getByRole('button', { name: 'Add draft' }).tap()
+    await expect(frame.getByRole('cell', { name: 'Mobile post' })).toBeVisible()
+    if (report) await view.screenshot({ path: join(report, engine.name() + '-mobile.png'), animations: 'disabled' })
+    console.log('PASS', engine.name(), 'touch navigation, search and draft')
+  } finally {
+    await phone.close()
+  }
+}
+
+try {
+  for (const version of options.versions) await audit(version)
+  if (errors.size) console.error([...errors].slice(0, 15))
+  for (const [width, theme] of [[320, 'light'], [390, 'dark'], [768, 'light'], [1024, 'dark'], [1440, 'light'], [1440, 'dark'], [2560, 'light']]) {
+    for (const [name, path] of [['home', ''], ['guide', 'docs/installation'], ['api', 'reference/go/flint']]) {
+      await open(path, width, theme)
+      await snapshot([name, width, theme].join('-'))
+    }
+  }
+  await interactive()
+  await mobile(chromium)
+  if (process.argv.includes('--webkit')) await mobile(webkit)
+  assert.deepEqual([...errors].slice(0, 25), [])
+  if (report) writeFileSync(join(report, 'revision.txt'), options.ref + '\n')
+  console.log('PASS 21 responsive screens with system light/dark mode')
+} finally {
+  await browser.close()
+  local?.server.close()
+}

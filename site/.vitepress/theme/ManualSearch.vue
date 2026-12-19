@@ -1,0 +1,172 @@
+<script setup>
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
+import { withBase } from 'vitepress'
+import { search } from '../../search.mjs'
+
+const dialog = ref()
+const field = ref()
+const query = ref('')
+const index = shallowRef()
+const failed = ref(false)
+const hits = computed(() => search(index.value || [], query.value))
+const message = computed(() => {
+  if (failed.value) return 'The search index could not load.'
+  if (!index.value) return 'Loading the index…'
+  if (!query.value.trim()) return 'Try “staff policy”, “posts” or “flint.RenderForm”.'
+  if (!hits.value.length) return 'No matches. Try a shorter search or a function name.'
+  return 'Showing ' + hits.value.length + (hits.value.length === 1 ? ' result' : ' results')
+})
+
+function highlight(text) {
+  const term = query.value.trim().toLowerCase()
+  const at = text.toLowerCase().indexOf(term)
+  return at < 0 ? [text] : [text.slice(0, at), text.slice(at, at + term.length), text.slice(at + term.length)]
+}
+
+async function load() {
+  failed.value = false
+  try {
+    const response = await fetch(withBase('/search.json'))
+    if (!response.ok) throw new Error()
+    index.value = await response.json()
+  } catch {
+    failed.value = true
+  }
+}
+
+function open() {
+  if (dialog.value.open) return
+  dialog.value.showModal()
+  dialog.value.scrollTop = 0
+  field.value.select()
+  if (!index.value) load()
+}
+
+function shortcut(event) {
+  const target = event.target
+  if (event.isComposing || event.defaultPrevented || target.isContentEditable || target.matches('input, textarea, select')) return
+  if ((event.key === 'k' && (event.ctrlKey || event.metaKey)) || event.key === '/') {
+    event.preventDefault()
+    open()
+  }
+}
+
+function move(event, step) {
+  const links = [...dialog.value.querySelectorAll('a')]
+  const position = event.target === field.value ? -1 : links.indexOf(event.target)
+  if (!links.length || (position === -1 && event.target !== field.value)) return
+  event.preventDefault()
+  const next = position + step
+  if (next < 0 || next === links.length) field.value.focus()
+  else links[next].focus()
+}
+
+onMounted(() => window.addEventListener('keydown', shortcut))
+onBeforeUnmount(() => window.removeEventListener('keydown', shortcut))
+</script>
+
+<template>
+  <button type="button" class="manual-trigger" aria-label="Search documentation" aria-haspopup="dialog" @click="open">
+    <span class="vpi-search" aria-hidden="true"></span>
+    <span>Search</span><kbd aria-hidden="true">/</kbd>
+  </button>
+  <dialog ref="dialog" aria-label="Search documentation" class="manual-search" @click.self="dialog.close()" @keydown.esc.prevent="dialog.close()"
+    @keydown.down="move($event, 1)" @keydown.up="move($event, -1)">
+    <div class="search-body">
+      <div class="search-line">
+        <span class="vpi-search" aria-hidden="true"></span>
+        <input type="search" autofocus ref="field" v-model="query" @input="dialog.scrollTop = 0" aria-label="Search the manual"
+          placeholder="Search the manual" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="100"
+          @keydown.enter.prevent="dialog.querySelector('a')?.click()">
+        <button type="button" @click="dialog.close()">Close</button>
+      </div>
+      <p role="status">{{ message }}</p>
+      <button v-if="failed" class="retry" type="button" @click="load">Retry</button>
+      <ul v-if="hits.length" aria-label="Search results">
+        <li v-for="hit in hits" :key="hit.url">
+          <a class="result" :href="withBase(hit.url)" @click="dialog.close()">
+            <small v-if="hit.group">{{ hit.group }}</small>
+            <strong>
+              <template v-for="(part, i) in highlight(hit.title)" :key="i"><mark v-if="i === 1">{{ part }}</mark><template v-else>{{ part }}</template></template>
+            </strong>
+            <span v-if="hit.body">
+              <template v-for="(part, i) in highlight(hit.excerpt)" :key="i"><mark v-if="i === 1">{{ part }}</mark><template v-else>{{ part }}</template></template>
+            </span>
+          </a>
+        </li>
+      </ul>
+    </div>
+  </dialog>
+</template>
+
+<style scoped>
+.manual-trigger, .search-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--vp-c-text-2);
+}
+.manual-trigger {
+  min-width: 42px;
+  min-height: 42px;
+  justify-content: center;
+  font-size: 18px;
+}
+.manual-trigger :not(:first-child) { display: none; }
+@media (min-width: 768px) {
+  .manual-trigger {
+    background-color: var(--vp-c-bg-alt);
+    border: 1px solid var(--vp-c-divider);
+    border-radius: 9px;
+    font-size: 14px;
+    padding: 0 12px;
+    margin-inline-end: auto;
+  }
+  .manual-trigger :not(:first-child) { display: inline; }
+  kbd { padding: 0 6px; border-radius: 5px; border: 1px solid var(--vp-c-divider); font: inherit; }
+}
+.manual-trigger:hover, .search-line button:hover, .retry { color: var(--vp-c-brand-1); }
+:global(html:has(.manual-search[open])) { overflow: hidden; }
+.manual-search {
+  margin: min(8vh, 64px) auto 0;
+  padding: 0;
+  max-width: min(93vw, 736px);
+  width: 100%;
+  max-height: 84dvh;
+  white-space: normal;
+  text-align: left;
+  line-height: 1.5;
+  color: var(--vp-c-text-1);
+  background: var(--vp-c-bg);
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 16px;
+  box-shadow: 0 12px 54px #14051520;
+  overscroll-behavior: contain;
+}
+.manual-search::backdrop { background: #10091399; }
+.search-body { padding: 0 16px 14px; }
+.search-line {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  background: var(--vp-c-bg);
+  border-bottom: 1px solid var(--vp-c-divider);
+  padding: 10px 0;
+  gap: 12px;
+}
+input { flex: 1; min-width: 0; font-size: 16px; color: var(--vp-c-text-1); line-height: 38px; padding-inline: 4px; }
+input::placeholder { color: var(--vp-c-text-2); }
+input:focus-visible { outline: 2px solid var(--vp-c-brand-1); outline-offset: 2px; border-radius: 4px; }
+.search-line:focus-within { border-bottom-color: var(--vp-c-brand-1); }
+.search-line button, .retry { min-height: 42px; font-size: 14px; font-weight: 600; }
+p, small { font-size: 13px; color: var(--vp-c-text-2); }
+p { padding: 12px 4px; }
+li + li { margin-top: 4px; }
+.result { display: block; padding: 12px 14px; border-radius: 10px; overflow-wrap: anywhere; scroll-margin: 86px 0 12px; }
+.result:hover, .result:focus-visible, .search-body:has(input:focus) li:first-child .result {
+  background: var(--flint-tint);
+}
+.result > * { display: block; line-height: 1.55; }
+.result span { color: var(--vp-c-text-2); font-size: 14px; }
+mark { background: var(--vp-c-brand-1); color: var(--vp-c-bg); border-radius: 3px; }
+</style>
