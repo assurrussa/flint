@@ -149,6 +149,14 @@ and ignore late responses when the page closes. The helper handles session
 and CSRF headers for panel writes and rejects redirects and URLs outside
 the current panel. Use your own client for an external service.
 
+For a search box, call `usePanelRequest<T>()` once in the React component or
+Vue setup function. Each `execute(url, { signal })` replaces the previous
+request. Calling `abort()` or aborting the external signal clears `loading`
+immediately and preserves the last response. A cancelled call resolves to
+`undefined`. Only the latest request can change `data`, `status` and `error`.
+Use `reset()` to clear them too. In Vue, read these refs with `.value` in
+script. Cancelling a request cannot undo a write already accepted by the server.
+
 ## Connect actions to the shell
 
 `Permission` and `Authorize` protect the page, its menu entry and every

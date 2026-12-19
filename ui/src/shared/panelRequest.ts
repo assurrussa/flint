@@ -38,3 +38,74 @@ export async function panelRequest<T = unknown>(url: string, options: PanelReque
   const { response, payload } = await sendJSON(panelTarget(url), method, body, headers, signal, true)
   return { response, data: payload as T }
 }
+
+export interface PanelRequestResult<T> {
+  response: Response
+  data: T
+  ok: boolean
+  status: number
+}
+
+export interface PanelRequestState<T> {
+  data: T | undefined
+  status: number | undefined
+  loading: boolean
+  error: string
+}
+
+/** One owner per hook. A transport can still finish after cancellation. */
+export function createPanelRequest<T>(update: (change: Partial<PanelRequestState<T>>) => void) {
+  let pending: { controller: AbortController, detach: () => void } | undefined
+
+  function cancel(reason?: unknown) {
+    const previous = pending
+    pending = undefined
+    previous?.detach()
+    previous?.controller.abort(reason)
+  }
+
+  function abort() {
+    cancel()
+    update({ loading: false })
+  }
+
+  function reset() {
+    cancel()
+    update({ loading: false, data: undefined, status: undefined, error: '' })
+  }
+
+  async function execute(url: string, options: PanelRequestOptions = {}): Promise<PanelRequestResult<T> | undefined> {
+    cancel()
+    const { signal } = options
+    if (signal?.aborted) {
+      update({ loading: false, error: '' })
+      return
+    }
+    const controller = new AbortController()
+    const onAbort = () => {
+      cancel(signal?.reason)
+      update({ loading: false })
+    }
+    const detach = () => signal?.removeEventListener('abort', onAbort)
+    pending = { controller, detach }
+    signal?.addEventListener('abort', onAbort, { once: true })
+    update({ loading: true, error: '' })
+    try {
+      const { response, data } = await panelRequest<T>(url, { ...options, signal: controller.signal })
+      if (controller.signal.aborted) return
+      const { status, ok } = response
+      update({ loading: false, data, status, error: ok ? '' : `Request failed with status ${status}` })
+      return { response, data, ok, status }
+    } catch (err) {
+      if (controller.signal.aborted) return
+      update({ loading: false, error: err instanceof Error && err.message ? err.message : 'Request failed' })
+    } finally {
+      if (pending?.controller === controller) {
+        pending = undefined
+        detach()
+      }
+    }
+  }
+
+  return { execute, abort, reset }
+}
