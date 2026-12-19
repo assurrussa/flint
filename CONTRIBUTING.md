@@ -184,6 +184,13 @@ For a one-time refresh, sign in to Context7 and open
 Wait for processing to finish and check a recently changed example.
 This path requires no GitHub secret.
 
+Run `make docs-context7-sample` from the checkout you published. It reads
+the [public sample](https://context7.com/assurrussa/flint/llms.txt) without
+sending credentials. It checks the library rules and the exact installation
+command in an excerpt from the installation guide. The selection can change
+between requests. If the guide is missing, the sample is inconclusive. Use
+the MCP test below to measure answers to specific questions.
+
 To manage the library and enable updates from GitHub Actions, follow these steps.
 
 1. Open the [library](https://context7.com/assurrussa/flint) in the intended
@@ -195,10 +202,11 @@ To manage the library and enable updates from GitHub Actions, follow these steps
    the repository's [Actions secrets](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets#creating-secrets-for-a-repository).
    Never put the API key in `context7.json` or pass it as a workflow input.
 3. Open [the Context7 workflow](https://github.com/assurrussa/flint/actions/workflows/context7.yml).
-   Select `main`, enable refresh and run the smoke suite. The workflow waits
-   for a newer, nonempty, finalized index. Check the recorded update time
-   and retrieval report before running the full suite. An accepted refresh
-   request alone gives no guarantee that a specific page is searchable.
+   Select `main`. If you just updated the library manually, leave `refresh`
+   unchecked. Otherwise enable it to request a new index and wait for
+   processing. Run `smoke` for eight questions or `full` for all 76.
+   Check the recorded update time and the retrieval report. An accepted
+   refresh request alone gives no guarantee that a page is searchable.
 
 The [workflow](.github/workflows/context7.yml) also requests a refresh on
 pushes to `main` that touch the configuration or documentation paths.
@@ -217,8 +225,8 @@ does not replay previous events. Dispatch the workflow after adding it.
   `python3 -B scripts/context7_check.py --smoke --report "$FLINT_REPORT_DIR/sample.json"`.
   Set `CONTEXT7_API_KEY` through a secret manager to use the account quota.
 - After a service interruption, repeat the Python command with `--resume`.
-  It skips completed questions and refuses to mix different index dates
-  or question sets. If the edition changed, use a new output filename.
+  It skips completed questions and requires the same index, question set
+  and scoring version. Use a new output filename if any of these changed.
 
 The [question set](testdata/docs/context7.json) covers 38 topics in English
 and Russian. Each query gets one attempt at retrieval. A hit requires an
