@@ -22,6 +22,13 @@ The [standalone DataGrid example](examples/datagrid-crud) runs without the panel
 
 ## Submit a change
 
+Run `make check-fast` while editing. The [fast checks](.github/workflows/fast.yml)
+run the same two targets in parallel on every pull request. Use
+`make check-fast-go` for Go or `make check-fast-ui` for React and Vue.
+Neither target needs a browser or an external service. The documentation
+job also exercises real SDK hooks and standalone grids in Chromium on
+pull requests into `main`.
+
 1. Keep each PR focused. Explain the user-visible behavior, how to reproduce it,
    and the compatibility impact. Discuss new public APIs before large changes.
 2. Add a regression test for a fix or a user-flow test for a new feature.
