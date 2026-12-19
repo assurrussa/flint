@@ -82,6 +82,17 @@ a:focus-visible, button:focus-visible, select:focus-visible {
 .vp-doc tr:nth-child(2n) { background-color: var(--vp-c-bg-alt); }
 .vp-doc div[class*='language-'] { border: 1px solid var(--vp-c-divider); }
 .vp-doc div[class*='language-'] pre { overscroll-behavior-x: contain; }
+/* Server-rendered example tabs are ordinary radio inputs. Keep the selected
+   code visible even when the reader clicks before the JS bundle arrives. */
+.vp-code-group:has(input:checked + [data-title='Vue']) .blocks > .language-tsx,
+.vp-code-group:has(input:checked + [data-title='React']) .blocks > .language-vue { display: none; }
+.vp-code-group:has(input:checked + [data-title='Vue']) .blocks > .language-vue,
+.vp-code-group:has(input:checked + [data-title='React']) .blocks > .language-tsx { display: block; }
+.vp-code-group input:focus-visible + label {
+  outline: 2px solid var(--vp-c-brand-1);
+  outline-offset: -3px;
+  border-radius: 5px;
+}
 .VPSidebarItem.level-0 > .item .text { font-weight: 700; }
 .VPSidebarItem.level-1.is-active > .item {
   background: var(--vp-c-brand-soft);

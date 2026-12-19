@@ -11,6 +11,9 @@ endpoint, SQL, shell, source browsing or file editing. The IDE uses its own
 workspace access to inspect code and propose edits. For employee access to
 records, see [personal keys](mcp.md) or [Remote MCP](remote-mcp.md).
 
+To ask about Flint's public Go and SDK APIs without connecting to a host,
+use [Context7](context7.md).
+
 ## Connect an IDE to the starter
 
 Use a trusted local checkout. The IDE launches the application itself and

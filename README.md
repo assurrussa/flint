@@ -5,6 +5,7 @@ Flint adds an admin panel to a Laravel Go application. Use the embedded React or
 [Documentation](https://assurrussa.github.io/flint/) ·
 [Getting started](https://assurrussa.github.io/flint/docs/installation) ·
 [API reference](https://assurrussa.github.io/flint/reference/packages) ·
+[Context7](https://context7.com/assurrussa/flint) ·
 [Markdown for AI](https://assurrussa.github.io/flint/llms.txt)
 
 ## Start here
@@ -50,6 +51,9 @@ Connect an assistant with a [local MCP key](docs/mcp.md) or
 [Remote MCP over HTTPS with OAuth](docs/remote-mcp.md). Employees can allow
 reads and opt into [proposals to create or update records](docs/remote-mcp.md#propose-a-change).
 Only the employee who granted access can apply or reject a proposal in Flint.
+
+For help with the public API, [use Context7](docs/context7.md) with the
+library ID `/assurrussa/flint`. It works before you run the application.
 
 For IDE assistance, [Developer MCP](docs/developer-mcp.md) describes the
 registered resources, form layouts, relationships and active React or Vue

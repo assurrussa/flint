@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useData, withBase } from 'vitepress'
 
 const client = ref('react')
@@ -21,6 +21,7 @@ function resize() {
   })
   observer.observe(main)
 }
+onMounted(resize)
 watch(isDark, syncTheme)
 onBeforeUnmount(() => observer?.disconnect())
 </script>
