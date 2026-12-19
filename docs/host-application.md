@@ -1,5 +1,6 @@
 # Add a panel to an existing Laravel Go application
 
+First [install the Go module](installation.md#install-the-go-module).
 Keep the application's login, sessions and `laravel.Options`. Start with
 the embedded client. The [minimal app](../examples/minimal/main.go) runs
 the host website and the panel in one process.
