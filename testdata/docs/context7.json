@@ -1,6 +1,8 @@
 [
   {
     "id": "install",
+    "title": "Install Flint",
+    "section": "install-the-go-module",
     "en": "How do I install Flint in a new Laravel Go application with Go modules?",
     "ru": "Как подключить Flint в новое приложение Laravel Go через Go Modules?",
     "from": ["docs/installation.md"],
@@ -8,6 +10,8 @@
   },
   {
     "id": "first-owner",
+    "title": "First administrator",
+    "section": "new-project-without-a-site-login",
     "en": "How do I create the first panel owner in an independent Laravel Go application?",
     "ru": "Как создать первого владельца панели с независимым входом?",
     "from": ["docs/installation.md", "docs/admin-auth.md", "docs/cli.md"],
@@ -15,6 +19,8 @@
   },
   {
     "id": "host-login",
+    "title": "Existing site login",
+    "section": "mount-a-shell",
     "en": "How can staff use the existing Laravel Go login and staff policy to enter Flint?",
     "ru": "Как пускать в Flint только сотрудников через существующий Laravel Go логин сайта?",
     "from": ["docs/host-application.md", "docs/installation.md", "docs/authorization.md"],
@@ -22,6 +28,9 @@
   },
   {
     "id": "prefix",
+    "title": "Panel URL",
+    "section": "choose-a-mount-and-a-client",
+    "lookup": "Which flint.Config setting mounts the panel at /office and keeps module routes relative to that prefix?",
     "en": "How do I change the Flint panel base path from /admin to /office for all routes?",
     "ru": "Как перенести все маршруты админки с /admin на /office?",
     "from": ["docs/configuration.md", "docs/routing.md", "docs/host-application.md"],
@@ -29,6 +38,9 @@
   },
   {
     "id": "page",
+    "title": "First page",
+    "section": "add-a-page",
+    "lookup": "How do I register a simple Support page with a server message, a sidebar link and the built-in Inertia client in a first Flint module?",
     "en": "How do I add a small reports page using Go and the embedded Inertia client?",
     "ru": "Как добавить простую страницу отчётов на Go со встроенным клиентом Inertia?",
     "from": ["docs/first-panel.md", "docs/routing.md", "docs/host-application.md"],
@@ -36,6 +48,8 @@
   },
   {
     "id": "menu",
+    "title": "Sidebar menu",
+    "section": "group-visible-pages",
     "en": "How can I group custom routes in the Flint sidebar menu?",
     "ru": "Как сгруппировать собственные маршруты в боковом меню Flint?",
     "from": ["docs/navigation.md", "docs/routing.md", "docs/host-application.md"],
@@ -43,6 +57,8 @@
   },
   {
     "id": "breadcrumbs",
+    "title": "Breadcrumbs",
+    "section": "keep-a-detail-page-out-of-the-sidebar",
     "en": "How should a hidden detail page link back to its parent in breadcrumbs?",
     "ru": "Как настроить хлебные крошки со ссылкой на родительскую страницу для скрытой карточки?",
     "from": ["docs/navigation.md", "docs/routing.md", "docs/host-application.md", "docs/custom-pages.md"],
@@ -50,6 +66,8 @@
   },
   {
     "id": "route-policy",
+    "title": "Route permissions",
+    "section": "group-routes-and-enforce-a-policy",
     "en": "How do I check a permission when a user visits a panel route directly?",
     "ru": "Как проверять разрешение при прямом обращении к маршруту в админке?",
     "from": ["docs/routing.md", "docs/authorization.md", "docs/access.md", "docs/standalone-forms.md"],
@@ -57,6 +75,9 @@
   },
   {
     "id": "roles",
+    "title": "Roles and permissions",
+    "section": "move-an-existing-site-to-access",
+    "lookup": "How do I enable the built-in Access module and bootstrap the first roles manager for existing Laravel staff?",
     "en": "How do I add assignable roles and permissions to the administration panel?",
     "ru": "Как включить назначаемые роли и права доступа для админки?",
     "from": ["docs/access.md", "docs/authorization.md", "docs/installation.md"],
@@ -64,6 +85,8 @@
   },
   {
     "id": "preview",
+    "title": "Role preview",
+    "section": "optional-role-preview",
     "en": "How can I preview what another role sees without allowing writes?",
     "ru": "Как посмотреть панель от имени роли без возможности менять данные?",
     "from": ["docs/access.md"],
@@ -71,6 +94,8 @@
   },
   {
     "id": "grid",
+    "title": "Standalone grid",
+    "section": "render-the-first-row",
     "en": "How do I render a standalone DataGrid for my posts without registering CRUD?",
     "ru": "Как показать собственный DataGrid со списком постов без регистрации CRUD?",
     "from": ["docs/grids.md", "docs/standalone-forms.md", "docs/host-application.md"],
@@ -78,6 +103,9 @@
   },
   {
     "id": "row-actions",
+    "title": "Row action icons",
+    "section": "offer-row-actions",
+    "lookup": "How do the My posts handlers declare edit, trash and restore icons and labels on each standalone DataGrid row?",
     "en": "How do I show edit and trash row actions as icons instead of text in a standalone grid?",
     "ru": "Как показать иконки редактирования и корзины в действиях строки отдельной таблицы?",
     "from": ["docs/grids.md", "docs/standalone-forms.md", "docs/datagrid.md"],
@@ -85,6 +113,8 @@
   },
   {
     "id": "form",
+    "title": "Standalone form",
+    "section": "show-a-form-from-go",
     "en": "How do I display a standalone form with a custom Laravel POST handler instead of a CRUD resource?",
     "ru": "Как отобразить самостоятельную форму с собственным POST-хендлером Laravel без CRUD?",
     "from": ["docs/forms.md", "docs/standalone-forms.md", "docs/grids.md"],
@@ -92,6 +122,8 @@
   },
   {
     "id": "request",
+    "title": "Request validation",
+    "section": "accept-a-create-request",
     "en": "How can my own typed Laravel Go request validate a post before passing a DTO to a use case?",
     "ru": "Как валидировать пост типизированным реквестом Laravel Go до отправки DTO в юзкейс?",
     "from": ["docs/requests.md", "docs/standalone-forms.md", "docs/forms.md"],
@@ -99,6 +131,8 @@
   },
   {
     "id": "restore",
+    "title": "Restore a post",
+    "section": "verify-the-post-lifecycle",
     "en": "How do I restore a soft deleted post with a host handler and a trash view?",
     "ru": "Как восстановить удалённый пост из корзины с помощью обработчика хост-приложения?",
     "from": ["docs/standalone-forms.md", "docs/grids.md", "docs/requests.md"],
@@ -106,6 +140,8 @@
   },
   {
     "id": "widget",
+    "title": "Dashboard widget",
+    "section": "add-a-metric-beside-the-shortcut",
     "en": "How do I add a dashboard widget backed by data from the application?",
     "ru": "Как добавить на дашборд виджет с данными из приложения?",
     "from": ["docs/dashboard.md", "docs/navigation-dashboard.md", "docs/routing.md", "docs/custom-pages.md"],
@@ -113,6 +149,8 @@
   },
   {
     "id": "search",
+    "title": "Global search",
+    "section": "search-your-own-data",
     "en": "How do I add a search provider for authorized records to Flint global search?",
     "ru": "Как добавить в глобальный поиск Flint только доступные сотруднику записи?",
     "from": ["docs/dashboard.md", "docs/navigation-dashboard.md"],
@@ -120,6 +158,7 @@
   },
   {
     "id": "inbox",
+    "title": "Inbox messages",
     "en": "How can my panel deliver persistent inbox messages to employees?",
     "ru": "Как добавить сотрудникам центр уведомлений с постоянным хранением сообщений?",
     "from": ["docs/notification-center.md", "docs/notification-preferences.md"],
@@ -127,6 +166,7 @@
   },
   {
     "id": "preferences",
+    "title": "Email preferences",
     "en": "How do I set personal mail preferences for notification events?",
     "ru": "Как включить личные настройки отправки уведомлений по почте?",
     "from": ["docs/notification-preferences.md"],
@@ -134,6 +174,7 @@
   },
   {
     "id": "resource",
+    "title": "First resource",
     "en": "How do I register a product model as a typed CRUD resource with fields and policy?",
     "ru": "Как зарегистрировать модель товара как типизированный CRUD-ресурс с полями и политикой?",
     "from": ["docs/resources.md", "docs/installation.md", "examples/laravel-resource/README.md"],
@@ -141,6 +182,7 @@
   },
   {
     "id": "scope",
+    "title": "Model scopes",
     "en": "How can a Laravel Go model scope become a list filter in Flint?",
     "ru": "Как применить скоуп модели Laravel Go в качестве фильтра списка Flint?",
     "from": ["docs/native-scopes.md"],
@@ -148,6 +190,7 @@
   },
   {
     "id": "relation",
+    "title": "Related records",
     "en": "How do I select a related seller on the product form using a model relation?",
     "ru": "Как выбирать связанного продавца в форме товара через связь модели?",
     "from": ["docs/relation-forms.md", "docs/resources.md", "docs/installation.md"],
@@ -155,6 +198,7 @@
   },
   {
     "id": "precognition",
+    "title": "Live validation",
     "en": "How do I enable live Precognition validation on a field?",
     "ru": "Как включить живую валидацию поля через Precognition?",
     "from": ["docs/precognition.md"],
@@ -162,6 +206,7 @@
   },
   {
     "id": "draft",
+    "title": "Reactive totals",
     "en": "How do I calculate totals on the server when the order form draft changes?",
     "ru": "Как пересчитывать итог на сервере при изменении черновика заказа в реактивной форме?",
     "from": ["docs/reactive-forms.md", "docs/relation-forms.md"],
@@ -169,6 +214,7 @@
   },
   {
     "id": "action",
+    "title": "Record actions",
     "en": "How can I add a custom publish action to one model record?",
     "ru": "Как добавить собственное действие публикации для одной записи ресурса?",
     "from": ["docs/resource-actions.md"],
@@ -176,6 +222,7 @@
   },
   {
     "id": "import",
+    "title": "Import a file",
     "en": "How do I preview a CSV import before applying changes to products?",
     "ru": "Как сделать предпросмотр импорта товаров из CSV до записи изменений?",
     "from": ["docs/resource-import.md", "docs/background-operations.md"],
@@ -183,6 +230,7 @@
   },
   {
     "id": "export",
+    "title": "Export filtered orders",
     "en": "How do I export all filtered orders to XLSX across list pages?",
     "ru": "Как экспортировать все заказы с текущими фильтрами в XLSX со всех страниц?",
     "from": ["docs/resource-export.md", "docs/background-operations.md"],
@@ -190,6 +238,7 @@
   },
   {
     "id": "queue",
+    "title": "Queue monitor",
     "en": "How do I monitor reserved and pending jobs in a Laravel Go queue?",
     "ru": "Как в админке отслеживать зарезервированные и ожидающие задания очереди Laravel Go?",
     "from": ["docs/queue-monitor.md"],
@@ -197,6 +246,7 @@
   },
   {
     "id": "workflow",
+    "title": "Workflow monitor",
     "en": "How do I enable the read-only workflow monitor over the Laravel journal?",
     "ru": "Как подключить монитор рабочих процессов для чтения журнала Laravel Workflows?",
     "from": ["docs/workflow-monitor.md"],
@@ -204,6 +254,7 @@
   },
   {
     "id": "invite",
+    "title": "Invitations",
     "en": "How do I set up an administrator invitation workflow in independent login mode?",
     "ru": "Как настроить приглашение администраторов через workflow при независимом входе?",
     "from": ["docs/admin-invitations.md"],
@@ -211,6 +262,9 @@
   },
   {
     "id": "independent-mfa",
+    "title": "Two-factor login",
+    "section": "protect-and-recover-an-account",
+    "lookup": "How does IndependentAuthConfig.Security enforce the required second factor policy for independent administrators?",
     "en": "How can a panel with independent login require two-factor authentication?",
     "ru": "Как потребовать двухфакторную аутентификацию для независимого входа в панель?",
     "from": ["docs/admin-auth.md"],
@@ -218,6 +272,11 @@
   },
   {
     "id": "page-client",
+    "title": "Custom Vue page",
+    "section": "start-with-one-page",
+    "lookupLanguage": "Go",
+    "lookup": "How do I register an Analytics admin page in Go for the custom pages/Analytics.vue component?",
+    "exampleLanguage": "TypeScript",
     "en": "How do I register a custom Inertia page and render it with the Vue client?",
     "ru": "Как зарегистрировать собственную страницу Inertia для клиента Vue?",
     "from": ["docs/custom-pages.md", "docs/extensions.md"],
@@ -225,6 +284,9 @@
   },
   {
     "id": "react",
+    "title": "React SDK",
+    "section": "prepare-and-build",
+    "exampleLanguage": "TypeScript",
     "en": "How do I build my own React client using the Flint SDK?",
     "ru": "Как собрать свой клиент React с помощью Flint SDK?",
     "from": ["docs/sdk.md", "docs/components.md", "docs/custom-pages.md", "reference/sdk/react.md"],
@@ -232,6 +294,9 @@
   },
   {
     "id": "vue",
+    "title": "Vue SDK",
+    "section": "prepare-and-build",
+    "exampleLanguage": "TypeScript",
     "en": "How do I prepare a custom Vue client with the SDK shipped in my Go module?",
     "ru": "Как подготовить клиент Vue из SDK, поставляемого в модуле Go?",
     "from": ["docs/sdk.md", "docs/components.md", "docs/custom-pages.md", "reference/sdk/vue.md"],
@@ -239,6 +304,9 @@
   },
   {
     "id": "check",
+    "title": "Check before deploy",
+    "section": "inspect-a-deployment",
+    "exampleLanguage": null,
     "en": "Which Artisan command checks a panel configuration and client manifest before deployment?",
     "ru": "Какой командой Artisan проверить конфигурацию панели и манифест клиента перед деплоем?",
     "from": ["docs/cli.md", "docs/installation.md", "docs/configuration.md", "docs/upgrading.md", "docs/sdk.md"],
@@ -246,6 +314,8 @@
   },
   {
     "id": "dev-mcp",
+    "title": "Developer MCP",
+    "exampleLanguage": null,
     "en": "How can an IDE inspect form metadata with developer MCP without accessing records?",
     "ru": "Как дать IDE метаданные форм через Developer MCP без доступа к записям?",
     "from": ["docs/developer-mcp.md", "integrations/mcp/README.md"],
@@ -253,6 +323,8 @@
   },
   {
     "id": "remote-mcp",
+    "title": "Remote MCP",
+    "exampleLanguage": null,
     "en": "How can an employee authorize a remote MCP client to read records over HTTPS?",
     "ru": "Как дать удалённому MCP-клиенту чтение записей через OAuth и HTTPS?",
     "from": ["docs/remote-mcp.md", "integrations/mcp/README.md"],
@@ -260,6 +332,9 @@
   },
   {
     "id": "upgrade",
+    "title": "Upgrade a client",
+    "section": "refresh-an-existing-custom-client",
+    "exampleLanguage": null,
     "en": "How should I update my existing custom client lockfile after upgrading the SDK tarball?",
     "ru": "Как обновить lock-файл существующего клиента при замене архива SDK?",
     "from": ["docs/upgrading.md", "docs/sdk.md"],

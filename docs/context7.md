@@ -55,6 +55,16 @@ the module path in the description. Then call `query-docs` with the
 returned `libraryId` and one specific question. A qualified identifier
 such as `flint.RenderGrid` can help with a broad term like “table”.
 
+## Choose a question
+
+The guides are in English. If a search in your language misses the
+example, try the lookup in English and ask for the answer in your
+language. Name the screen and the operation. For instance, ask how the
+**My posts** handlers declare edit, trash and restore icons on a grid row.
+Compare the result with [the row actions in the guide](grids.md#offer-row-actions).
+
+<!-- demo: context7 -->
+
 ## Match the installed version
 
 From the host module directory, check what the application actually builds.

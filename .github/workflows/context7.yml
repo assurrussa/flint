@@ -20,7 +20,7 @@ on:
       suite:
         description: Questions to send to the public library
         type: choice
-        options: [smoke, full, none]
+        options: [smoke, full, guide, none]
         default: smoke
 
 permissions:
@@ -45,7 +45,7 @@ jobs:
           if test -z "$CONTEXT7_API_KEY"; then
             echo "enabled=false" >> "$GITHUB_OUTPUT"
             echo "::notice::Synchronization skipped. Add CONTEXT7_API_KEY to Actions secrets."
-            echo "No refresh or queries ran. Configure the repository secret, then run Context7 on main with refresh enabled." >> "$GITHUB_STEP_SUMMARY"
+            echo "No refresh or queries ran. Configure the repository secret to check the index. Enable refresh only when a new index is needed." >> "$GITHUB_STEP_SUMMARY"
           else
             echo "enabled=true" >> "$GITHUB_OUTPUT"
           fi
@@ -72,6 +72,7 @@ jobs:
         run: |
           set -- --report "$RUNNER_TEMP/context7.json"
           if test "$SUITE" = smoke; then set -- "$@" --smoke; fi
+          if test "$SUITE" = guide; then set -- "$@" --guide; fi
           python3 -B scripts/context7_check.py "$@"
       - name: Preserve the retrieval report even on a missed target
         if: always() && github.event_name == 'workflow_dispatch' && inputs.suite != 'none'
