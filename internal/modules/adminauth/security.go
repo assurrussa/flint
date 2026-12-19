@@ -35,13 +35,16 @@ var (
 // RunAuthMail runs the independent authentication outbox until ctx is canceled.
 // The caller supplies the server's Laravel application context and joins on shutdown.
 func (p *Service) RunAuthMail(ctx context.Context) error {
-	sender := p.config.Security.Mail
-	if sender == nil {
+	if p.config.Security.Mail == nil {
 		return nil
 	}
 	prefix, registered := p.host.Registration()
 	if !registered {
 		return errors.New("flint: register the panel before running auth mail")
+	}
+	sender, err := adminauth.WorkerSender(ctx, p.config.Security.Mail)
+	if err != nil {
+		return err
 	}
 	ctx = panelstore.WithPrefix(ctx, prefix)
 	if !p.config.Invitations {
