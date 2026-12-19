@@ -10,6 +10,7 @@ import { confirmRecordRemoval } from './list.ts'
 import { currentLocale, feedbackMessage, localizedError, translate, type Language, type Parameters } from './locale.ts'
 import { rejectionNotice, requestJSON } from './request.ts'
 import { panelRequest } from './panelRequest.ts'
+import { visitStarted } from './visit.ts'
 import {
   completeSections, reconcileSections, resolveSectionConflict, sectionChanges, sectionDraft,
   sectionErrors, sectionProblem, wholeFormBlocked, type SectionDraft,
@@ -160,7 +161,7 @@ export async function mutate(url: string, method: string, values: Values, revisi
 }
 
 type FormRouter = Pick<Router, 'visit'>
-type FormReply = { status: number, data: Result, page?: Page, ssoUnavailable?: boolean }
+type FormReply = { status: number, data: Result, page?: Page, ssoUnavailable?: boolean, vetoed?: boolean }
 const ssoNotice = 'SSO verification is temporarily unavailable. Your changes were not saved. Try again.'
 
 function ssoRejected(status: number, reason?: string | null) {
@@ -216,7 +217,8 @@ function visitFormOnce(router: FormRouter, form: FormRequest, formId: string, he
       else if (form.code === 'check_fields') reply = { status: 422, data }
       else if (form.code === 'record_changed' && form.record) reply = { status: 409, data }
     }
-    router.visit(form.url, {
+    const started = visitStarted(onStart => router.visit(form.url, {
+      onStart,
       method: form.method,
       data: formPayload(form.values, form.revision, form.files, form.uploads, form.processFiles, form.draft),
       headers: {
@@ -253,7 +255,8 @@ function visitFormOnce(router: FormRouter, form: FormRequest, formId: string, he
       },
       onNetworkError: () => false,
       onFinish: () => resolve({ reply, exception }),
-    })
+    }))
+    if (!started) resolve({ reply: { status: 0, data: {}, vetoed: true } })
   })
 }
 
@@ -729,6 +732,12 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
         if (native && outcome?.page) correctEmptyPage(outcome.page)
         if (nested && active) nested.saved()
         else if (!native && data.location && ownsPage()) visitDestination(data.location)
+        return
+      }
+      // A host veto before dispatch leaves the draft editable. Interruption
+      // after dispatch still requires an authoritative read before retrying.
+      if (outcome?.vetoed) {
+        resultKnown = true
         return
       }
       if (outcome?.ssoUnavailable) {

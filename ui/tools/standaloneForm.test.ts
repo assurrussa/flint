@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 
 import { formControls } from '../src/form/contract.ts'
 import { pageBack } from '../src/shared/page.ts'
-import { createStandaloneForm, formProps, leaveSavedForm, type StandaloneForm } from '../src/shared/standaloneForm.ts'
+import { createStandaloneForm, formProps, type StandaloneForm } from '../src/shared/standaloneForm.ts'
 import { sdkPackage } from './sdk.mjs'
 
 const ui = fileURLToPath(new URL('..', import.meta.url))
@@ -165,12 +165,39 @@ test('form ignores duplicate submits and late replies after leaving a page', asy
   assert.equal(editor.getState().saved, false)
 })
 
-test('the localized return link and post-save visit use the authorized parent', () => {
+test('a failed return after saving only retries a read of the authorized parent', { timeout: 3000 }, async () => {
   assert.deepEqual(pageBack({}, post.back, 'ru'), { url: '/desk/posts', label: 'Публикации' })
   const breadcrumbs = [post.back!, { title: 'Edit post' }]
   assert.equal(pageBack({ breadcrumbs, slots: { breadcrumbs: [{ id: 'flint.breadcrumbs' }] } }, post.back, 'en'), undefined)
   assert.equal(pageBack({ breadcrumbs, slots: { breadcrumbs: [{ id: 'host.trail' }] } }, post.back, 'en')?.label, 'Posts')
-  let destination: unknown
-  leaveSavedForm({ visit: url => { destination = url } }, post, 'ru')
-  assert.equal(destination, post.back!.url)
+  let writes = 0
+  const editor = createStandaloneForm(post, async () => {
+    writes++
+    return { response: new Response(null, { status: 204 }) }
+  })
+  await editor.submit()
+  for (const reason of ['veto', 'cancel', 'network', 'http', 'exception', 'ok']) {
+    let destination: unknown
+    await editor.leave({ visit(url, options) {
+      destination = url
+      assert.equal(options?.replace, true)
+      assert.equal(options?.method ?? 'get', 'get')
+      if (reason === 'veto') return
+      if (reason === 'exception') throw new Error('interrupted')
+      options?.onStart?.({} as never)
+      if (reason === 'cancel') options?.onCancel?.()
+      if (reason === 'network') options?.onNetworkError?.(new Error() as never)
+      if (reason === 'http') options?.onHttpException?.({} as never)
+      if (reason === 'ok') {
+        options?.onBeforeUpdate?.({} as never)
+        options?.onSuccess?.({} as never)
+      }
+      options?.onFinish?.({} as never)
+    } }, 'ru')
+    assert.equal(destination, post.back!.url)
+    assert.equal(editor.getState().retryReturn, reason !== 'ok')
+    assert.equal(editor.getState().disabled, true)
+    await editor.submit()
+  }
+  assert.equal(writes, 1)
 })

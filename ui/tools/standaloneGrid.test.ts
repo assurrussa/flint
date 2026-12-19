@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
 
+import type { ReloadOptions } from '@inertiajs/core'
+
 import { gridActions, gridLinks, gridProps, rowControlGroups, type GridState } from '../src/shared/standaloneGrid.ts'
 
 test('standard row controls match the panel and custom actions keep their label', () => {
@@ -49,7 +51,7 @@ function setup(t: TestContext) {
   } })
   t.after(() => { Reflect.deleteProperty(globalThis, 'window') })
   const states: GridState[] = []
-  const reload = t.mock.fn()
+  const reload = t.mock.fn((options: ReloadOptions = {}) => options.onStart?.())
   const actions = gridActions({ reload, visit: t.mock.fn() }, next => states.push(next))
   return { actions, states, reload }
 }
@@ -68,11 +70,29 @@ test('grid sends the host command once and waits for the new list', async t => {
   assert.deepEqual(JSON.parse(options.body), { revision: '27' })
   assert.equal(states.at(-1)?.busy, true)
   const [visit] = reload.mock.calls[0]!.arguments
+  visit.onBeforeUpdate()
   visit.onSuccess()
   visit.onFinish()
   await result
   assert.equal(states.at(-1)?.busy, false)
   assert.equal(states.at(-1)?.error, undefined)
+})
+
+test('a cancelled or failed grid reload releases busy state without replaying the write', { timeout: 3000 }, async t => {
+  const { actions, states, reload } = setup(t)
+  const send = t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 204 }))
+  for (const fail of [
+    () => {}, // A host can veto inertia:before without onFinish.
+    visit => { visit.onStart(); visit.onCancel(); visit.onFinish() },
+    visit => { visit.onStart(); visit.onNetworkError(); visit.onFinish() },
+    visit => { visit.onStart(); visit.onSuccess(); visit.onFinish() }, // ignored async response
+    () => { throw Error('interrupted') },
+  ]) {
+    reload.mock.mockImplementationOnce(fail)
+    await actions.run(action, null)
+    assert.deepEqual(states.at(-1), { busy: false, error: 'Saved. Reload the list to see the changes.', saved: true })
+  }
+  assert.equal(send.mock.callCount(), 5)
 })
 
 test('grid reports Laravel validation and conflict details from the host without retrying', async t => {

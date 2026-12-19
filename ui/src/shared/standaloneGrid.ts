@@ -8,6 +8,7 @@ import { hostReply } from './hostReply.ts'
 import { iconName, rowActionIcons } from './icons.ts'
 import { currentLocale, localizedTitle, translate, type Language } from './locale.ts'
 import { panelRequest } from './panelRequest.ts'
+import { readAfterWrite } from './visit.ts'
 import { classifyWriteReply } from './writeState.ts'
 
 interface Action extends GridAction {
@@ -74,6 +75,7 @@ export function gridProps(grid: StandaloneGrid, language: Language, t: Translate
 export interface GridState {
   busy: boolean
   error?: string
+  saved?: boolean
 }
 
 // Keep the action locked until the server supplies fresh rows and permissions.
@@ -86,6 +88,7 @@ export function gridActions(router: Pick<Router, 'reload' | 'visit'>, update: (s
     const { signal } = pending
     const t = (key: string) => translate(currentLocale.getState().language, key)
     let error: string | undefined
+    let saved = false
     try {
       if (action.confirm && !await confirmAction({
         title: t(action.confirm), confirmLabel: t(action.label), danger: action.method === 'DELETE',
@@ -104,18 +107,15 @@ export function gridActions(router: Pick<Router, 'reload' | 'visit'>, update: (s
         else error = ('notice' in result && result.notice?.message) || t('The operation could not be completed.')
         return
       }
-      if (action.success) notify({ type: 'success', message: t(action.success) })
-      error = t('Saved. Reload the list to see the changes.')
-      await new Promise<void>(resolve => router.reload({
-        onSuccess: () => { error = undefined },
-        onFinish: () => resolve(),
-        onHttpException: () => false, onNetworkError: () => false,
-      }))
+      saved = true
+      const fresh = await readAfterWrite(options => router.reload(options))
+      if (!fresh) error = t('Saved. Reload the list to see the changes.')
+      else if (action.success && !signal.aborted) notify({ type: 'success', message: t(action.success) })
     } catch {
       error ??= t('The result could not be confirmed. Check the record before retrying.')
     } finally {
       pending = undefined
-      if (!signal.aborted) update({ busy: false, error })
+      if (!signal.aborted) update({ busy: false, error, saved })
     }
   }
 

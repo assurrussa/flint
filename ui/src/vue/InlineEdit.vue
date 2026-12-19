@@ -16,7 +16,7 @@ const draft = ref<InlineDraft>()
 const error = ref('')
 const busy = ref(false)
 const active = computed(() => !!draft.value && inlineEnabled(props) && sameInlineCell(props, draft.value))
-useDraftGuard(() => active.value && (busy.value || draft.value?.value !== input.value.value))
+useDraftGuard(() => active.value && !draft.value?.saved && (busy.value || draft.value?.value !== input.value.value))
 watch(active, (open, _, cleanup) => {
   if (open) cleanup(props.trackEditor())
 })
@@ -33,7 +33,11 @@ function close() {
 async function save() {
   if (busy.value || props.blocked || !draft.value) return
   busy.value = true
-  error.value = await saveInline(props, draft.value, router)
+  const result = await saveInline(props, draft.value, router)
+  if (typeof result !== 'string') {
+    draft.value.saved = true
+    error.value = result.message
+  } else error.value = result
   busy.value = false
   if (!error.value) close()
 }
@@ -46,14 +50,16 @@ async function save() {
     <slot /><Icon name="pencil" />
   </button>
   <form v-else class="flint-inline-editor" data-grid-editing="" @submit.prevent="save" @keydown.esc.prevent="close">
-    <select v-if="input.options" ref="control" v-model="draft.value" :disabled="busy || blocked" :required="field.required"
+    <select v-if="input.options" ref="control" v-model="draft.value" :disabled="busy || blocked || draft.saved" :required="field.required"
             :aria-label="input.label" :aria-invalid="!!error">
       <option v-if="input.canClear" value="">—</option>
       <option v-for="item in input.options" :key="item.value" :value="item.value">{{ item.label }}</option>
     </select>
-    <input v-else ref="control" v-model="draft.value" :disabled="busy || blocked" :required="field.required"
+    <input v-else ref="control" v-model="draft.value" :disabled="busy || blocked || draft.saved" :required="field.required"
            :inputmode="field.kind === 'integer' ? 'numeric' : undefined" :aria-label="input.label" :aria-invalid="!!error">
-    <button class="flint-list-action" type="submit" :disabled="busy || blocked" :aria-label="t('Save')"><Icon name="check" /></button>
+    <button class="flint-list-action" type="submit" :disabled="busy || blocked" :aria-label="t(draft.saved ? 'Refresh list' : 'Save')">
+      <Icon :name="draft.saved ? 'refresh' : 'check'" />
+    </button>
     <button class="flint-list-action" type="button" :disabled="busy" :aria-label="t('Cancel')" @click="close"><Icon name="close" /></button>
     <small v-if="error" class="flint-field-error" role="alert">{{ error }}</small>
   </form>

@@ -5,8 +5,9 @@ import { computed, ref, shallowRef, watch } from 'vue'
 import { Form } from '../form/vue/index.ts'
 import { localizedTitle } from '../shared/locale.ts'
 import { pageBack, pageShell } from '../shared/page.ts'
-import { createStandaloneForm, formProps, leaveSavedForm, type StandaloneFormProps } from '../shared/standaloneForm.ts'
+import { createStandaloneForm, formProps, type StandaloneFormProps } from '../shared/standaloneForm.ts'
 import { focusFirstInvalid } from '../shared/writeState.ts'
+import Alert from './Alert.vue'
 import Button from './Button.vue'
 import { useDraftGuard, useLocale } from './composables.ts'
 import PageHeader from './PageHeader.vue'
@@ -30,7 +31,7 @@ watch(() => state.value.validation, count => {
   if (count) focusFirstInvalid(container.value)
 }, { flush: 'post' })
 watch(() => state.value.saved, saved => {
-  if (saved) leaveSavedForm(router, props.form, locale.value.language)
+  if (saved) void editor.leave(router, locale.value.language)
 }, { flush: 'post' })
 </script>
 
@@ -41,7 +42,13 @@ watch(() => state.value.saved, saved => {
       <Panel>
         <Form v-bind="formProps(form, state, t)" @change="editor.change" @submit="editor.submit">
           <p v-if="state.message" role="alert" tabindex="-1" class="flint-alert">{{ t(state.message) }}</p>
-          <footer class="flint-actions">
+          <Alert v-if="state.retryReturn" tone="success">
+            {{ t('Changes saved. Continue to return to the previous page.') }}
+            <template #actions>
+              <Button :loading="state.leaving" @click="editor.leave(router, locale.language)">{{ t('Continue') }}</Button>
+            </template>
+          </Alert>
+          <footer v-else class="flint-actions">
             <Button type="submit" icon="check" :disabled="state.disabled" :loading="state.busy">
               {{ t(state.busy ? 'Saving changes…' : form.submit) }}
             </Button>

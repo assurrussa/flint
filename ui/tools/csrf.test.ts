@@ -134,6 +134,7 @@ test('Inertia waits for the rejected visit to finish and retains its form correl
   const visit: Router['visit'] = (url, options) => {
     assert.equal(url, '/admin/articles/1?filter.status=draft&page=2')
     assert.ok(options)
+    options.onStart?.({} as never)
     visits.push(options)
     if (visits.length === 2) {
       options.onSuccess?.({
@@ -167,10 +168,36 @@ test('Inertia waits for the rejected visit to finish and retains its form correl
   assert.equal(editor.getState().busy, true)
 })
 
+test('only a veto before dispatch releases a native form with its draft intact', async t => {
+  browser(t)
+  let attempts = 0
+  const visit: Router['visit'] = (_, options) => {
+    if (++attempts === 1) return
+    options?.onStart?.({} as never)
+    options?.onCancel?.()
+    options?.onFinish?.({} as never)
+  }
+  const editor = createEditor({
+    mode: 'edit', submitUrl: '/admin/articles/1', nativeForms: true,
+    resource: { key: 'articles', title: 'Articles', url: '/admin/articles', fields: [], canCreate: true },
+    record: { id: '1', revision: '1', values: { name: 'Old' } },
+  }, () => {}, { visit })
+  editor.subscribe(() => {})
+  editor.set('name', 'Draft')
+  await editor.submit('save')
+  assert.equal(editor.getState().busy, false)
+  assert.equal(editor.getState().values.name, 'Draft')
+  await editor.submit('save')
+  assert.equal(editor.getState().code, 'unconfirmed_mutation')
+  await editor.submit('save')
+  assert.equal(attempts, 2)
+})
+
 test('only an explicit SSO rejection lets the user retry an Inertia write after a 503', async t => {
   const { redirects } = browser(t)
   let attempts = 0
   const visit: Router['visit'] = (_, options) => {
+    options?.onStart?.({} as never)
     attempts++
     const headers: Record<string, string> = attempts === 1 ? { 'x-flint-auth-rejected': 'sso-unavailable' } : {}
     options?.onHttpException?.({ status: 503, headers, data: '' })
