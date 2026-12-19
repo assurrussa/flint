@@ -19,7 +19,9 @@ const page = await context.newPage()
 page.setDefaultTimeout(20000)
 page.on('pageerror', error => errors.add(error.message))
 page.on('console', event => {
-  if (event.type() === 'error' || /Hydration.*mismatch/i.test(event.text())) errors.add(event.text().slice(0, 300))
+  if (event.type() === 'error' || /Hydration.*mismatch/i.test(event.text())) {
+    errors.add([event.text(), event.location().url].filter(Boolean).join(' ').slice(0, 300))
+  }
 })
 page.on('response', response => {
   if (response.status() >= 400) errors.add(response.status() + ' ' + response.url())
@@ -211,6 +213,8 @@ async function interactive() {
   await expect(results.first()).toHaveAttribute('href', home.pathname + 'docs/requests')
   await expect(results.first().locator('mark').first()).toBeVisible()
   await page.evaluate(() => document.fonts.ready)
+  // Visiting a guide must not queue downloads for the rest of the sidebar.
+  assert.deepEqual(await page.locator('link[rel="prefetch"]').evaluateAll(links => links.map(link => link.href)), [])
   await context.setOffline(true)
   try {
     await field.fill('Как поставить админку в свой проект?')
