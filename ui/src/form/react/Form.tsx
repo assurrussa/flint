@@ -18,7 +18,7 @@ export function Form(props: ReactFormProps) {
       event.preventDefault()
       if (!props.disabled) props.onSubmit()
     }}>
-      {fields.map(({ key, id, label, kind, attrs, checked, value, blank, unavailable, options, error }) => (
+      {fields.map(({ key, id, label, kind, attrs, inputType, step, checked, value, blank, unavailable, options, hint, readOnly, error }) => (
         <div key={key} className="flint-field" data-field-invalid={error ? '' : undefined}>
           {kind === 'checkbox' ? (
             <label className="flint-checkbox">
@@ -28,7 +28,7 @@ export function Form(props: ReactFormProps) {
           ) : <>
             <label htmlFor={id}>{label}</label>
             {kind === 'textarea' ? (
-              <textarea {...attrs} rows={7} value={value} onChange={event => props.onChange(key, event.currentTarget.value)} />
+              <textarea {...attrs} rows={7} value={value} readOnly={readOnly} onChange={event => props.onChange(key, event.currentTarget.value)} />
             ) : kind === 'select' ? (
               <select {...attrs} value={value} onChange={event => props.onChange(key, event.currentTarget.value)}>
                 {blank && <option value="">—</option>}
@@ -36,9 +36,10 @@ export function Form(props: ReactFormProps) {
                 {options.map(choice => <option key={choice.value} value={choice.value}>{choice.label}</option>)}
               </select>
             ) : (
-              <input {...attrs} type="text" value={value} onChange={event => props.onChange(key, event.currentTarget.value)} />
+              <input {...attrs} type={inputType} step={step} readOnly={readOnly} value={value} onChange={event => props.onChange(key, event.currentTarget.value)} />
             )}
           </>}
+          {hint && <p className="flint-field-hint" id={id + '-hint'}>{hint}</p>}
           {error && <p className="flint-field-error" id={id + '-error'}>{error}</p>}
         </div>
       ))}

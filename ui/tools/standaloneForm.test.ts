@@ -201,3 +201,56 @@ test('a failed return after saving only retries a read of the authorized parent'
   }
   assert.equal(writes, 1)
 })
+
+test('native inputs preserve local strings and connect both hints and errors', () => {
+  const fields = formControls({
+    fields: [
+      { key: 'raw', label: 'Amount', kind: 'number', hint: 'Before tax' },
+      { key: 'day', label: 'Day', kind: 'date' },
+      { key: 'starts', label: 'Time', kind: 'time' },
+      { key: 'contact', label: 'Contact', kind: 'email', readOnly: true },
+      { key: 'status', label: 'Status', kind: 'select', readOnly: true },
+      { key: 'private', label: 'Private', kind: 'checkbox', readOnly: true },
+      { key: 'bad', label: 'Bad', kind: 'file' as 'text' },
+    ],
+    values: { raw: '12.50', day: '2026-11-30', starts: '08:03:59', private: true },
+    errors: { raw: 'Too much.' },
+  }, 'editor')
+  assert.deepEqual(fields.slice(0, 4).map(field => field.inputType), ['number', 'date', 'time', 'email'])
+  assert.deepEqual(fields.slice(0, 3).map(field => field.value), ['12.50', '2026-11-30', '08:03:59'])
+  assert.equal(fields[0].step, 'any')
+  assert.equal(fields[2].step, 1)
+  assert.equal(fields[0].attrs['aria-describedby'], 'editor-field-0-hint editor-field-0-error')
+  assert.equal(fields[3].attrs.disabled, undefined)
+  assert.equal(fields[3].readOnly, true)
+  assert.ok(fields[4].attrs.disabled && fields[5].attrs.disabled && fields[5].checked)
+  assert.equal(fields[6].inputType, 'text')
+})
+
+test('read-only fields do not dirty the form or drop the original value on submit', async () => {
+  const form = {
+    ...post,
+    fields: [{ key: 'title', label: 'Title', kind: 'text' as const, readOnly: true, hint: 'Managed by the author.' }],
+  }
+  const editor = createStandaloneForm(form, async (_, options) => {
+    assert.deepEqual(options.body, post.values)
+    return { response: new Response(null, { status: 204 }) }
+  })
+  editor.change('title', 'Replaced')
+  assert.equal(editor.getState().dirty, false)
+  assert.equal(formProps(form, editor.getState(), x => 'Help: ' + x).fields[0].hint, 'Help: Managed by the author.')
+  await editor.submit()
+  assert.equal(editor.getState().saved, true)
+})
+
+test('a read-only field cannot take focus away from the first editable error', async () => {
+  const editor = createStandaloneForm({
+    ...post, fields: post.fields.map(field => ({ ...field, readOnly: field.key === 'category' })),
+  }, async () => ({
+    response: new Response(null, { status: 422 }),
+    data: { errors: { category: ['Category closed.'], title: ['Title is required.'] } },
+  }))
+  await editor.submit()
+  assert.equal(editor.getState().message, 'Category closed.')
+  assert.deepEqual(editor.getState().errors, { title: 'Title is required.' })
+})
