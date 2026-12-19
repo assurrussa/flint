@@ -23,9 +23,9 @@ only the commands for the adapters you use. A local checkout of the Flint
 repository is unnecessary.
 
 ```sh
-go get github.com/assurrussa/flint/integrations/gouploads@v0.0.0-20261219125403-59905a4f0bf9
-go get github.com/assurrussa/flint/integrations/mediaresizer@v0.0.0-20261219125403-59905a4f0bf9
-go get github.com/assurrussa/flint/integrations/mcp@v0.0.0-20261219125403-59905a4f0bf9
+go get github.com/assurrussa/flint/integrations/gouploads@v0.0.0-20261219180224-a28165443d50
+go get github.com/assurrussa/flint/integrations/mediaresizer@v0.0.0-20261219180224-a28165443d50
+go get github.com/assurrussa/flint/integrations/mcp@v0.0.0-20261219180224-a28165443d50
 ```
 
 Import the selected adapters in your bootstrap before running `go mod tidy`.
@@ -40,7 +40,7 @@ first check the nested module at the same revision. For example, run the
 following for GoUploads.
 
 ```sh
-go mod download -json github.com/assurrussa/flint/integrations/gouploads@v0.0.0-20261219125403-59905a4f0bf9
+go mod download -json github.com/assurrussa/flint/integrations/gouploads@v0.0.0-20261219180224-a28165443d50
 ```
 
 Check the returned module path, version and checksums. If the module

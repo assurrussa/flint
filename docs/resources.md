@@ -149,7 +149,7 @@ links to separately tested features.
 
 | Requirement | Next step |
 | --- | --- |
-| Select a category using the model's relationship | [Native belongs-to fields](datagrid.md#native-belongs-to-fields) |
+| Select a category using the model's relationship | [Native belongs-to fields](relation-forms.md#native-belongs-to-fields) |
 | Manage many-to-many links | [Related records](relation-forms.md) |
 | Group fields or save one section | [Form layouts](resource-forms.md#layouts) |
 | Add a command with its own policy | [Record actions](resource-actions.md) |

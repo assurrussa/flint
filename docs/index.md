@@ -38,11 +38,11 @@ The embedded React and Vue clients can render the same pages from Go.
 
 ## Interface
 
-- [Standalone grids](grids.md) — Show a standalone DataGrid with row action icons without registering CRUD.
+- [Standalone DataGrid](grids.md) — List posts without registering CRUD and show row actions as icons.
 - [Standalone forms](forms.md) — Submit a form without a CRUD resource and display field errors from your handler.
 - [Posts with your own handlers](standalone-forms.md) — List, create, edit, trash and restore posts in the panel with separate handlers.
 - [DataGrid](datagrid.md) — Choose columns, sorting, filters, selection and presentation for a table.
-- [Dashboards and search](dashboard.md) — Add dashboard widgets, a global search provider for authorized records and flash messages.
+- [Dashboard widgets and global search](dashboard.md) — Build a widget from application data, search authorized records and show flash messages.
 - [Record navigation and widgets](navigation-dashboard.md) — Open recent records, use keyboard shortcuts and customize the dashboard.
 - [Header shortcuts](header-links.md) — Link to a saved selection from the top bar.
 - [Keyboard navigation and accessibility](accessibility.md) — Try a task with the keyboard and check both embedded clients.
@@ -56,6 +56,9 @@ The embedded React and Vue clients can render the same pages from Go.
 ## Resources
 
 - [Your first resource](resources.md) — Connect a typed model, fields and a policy to CRUD screens.
+- [Resource fields and presentation](resource-fields.md) — Choose inputs, format list values and open records in a drawer or modal.
+- [Images and file uploads](resource-files.md) — Display a URL or store uploads on a Laravel disk.
+- [Rich text and HTML](rich-text.md) — Choose an editor and control the storage format.
 - [Model-backed catalog](../examples/laravel-resource/README.md) — Run the catalog with a native Laravel model and migrations.
 - [Resource feature map](datagrid-resource-map.md) — Compare standalone lists with the features of a model resource.
 - [Model scopes as filters](native-scopes.md) — Expose an existing model scope as a filter.
@@ -67,7 +70,7 @@ The embedded React and Vue clients can render the same pages from Go.
 - [Relation managers](relation-manager.md) — Manage child records from their parent.
 - [Tree picker](tree-picker.md) — Pick a value from a hierarchy.
 - [Media gallery](gallery.md) — Browse photos and play videos on a record.
-- [Record and bulk actions](resource-actions.md) — Publish a record or run an operation on a selection.
+- [Record and bulk actions](resource-actions.md) — Publish one resource record or run an operation on a selection.
 - [Command editor](command-editor.md) — Review the effect of a server command before confirming it.
 - [Batch editing](batch-edit.md) — Change several records in one table.
 - [History and audit log](resource-history.md) — Inspect revisions and the changes recorded by the host.
@@ -79,7 +82,7 @@ The embedded React and Vue clients can render the same pages from Go.
 ## Authentication and security
 
 - [Independent login, MFA and SSO](admin-auth.md) — Set up administrator sessions, two-factor authentication and single sign-on.
-- [Administrator invitations](admin-invitations.md) — Send invitations and handle acceptance, expiry and workflow recovery.
+- [Administrator invitation workflow](admin-invitations.md) — Invite staff in independent login mode and handle acceptance, expiry and recovery.
 - [Delegated staff profiles](staff-profiles.md) — Delegate profile updates to authorized staff.
 - [One-time codes](otp.md) — Confirm a sensitive action with a single-use email code.
 
@@ -118,7 +121,7 @@ The embedded React and Vue clients can render the same pages from Go.
 
 ## Upgrading
 
-- [Upgrading Flint](upgrading.md) — Update a Go module, refresh the SDK lockfile and verify the result.
+- [Upgrading Flint](upgrading.md) — Update a Go module, replace an SDK archive and refresh the client lockfile.
 - [Compact panel migration](ux-upgrade.md) — Review the changes to navigation and record actions.
 - [Upgrade from an older host](upgrade-from-177.md) — Move an older installation to the current Laravel Go APIs.
 

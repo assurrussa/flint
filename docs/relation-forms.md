@@ -6,10 +6,82 @@ exists. **Save** commits the entire form. **Cancel** leaves the links alone.
 
 | What the user edits | Declaration | When changes take effect |
 | --- | --- | --- |
+| One seller on a product | [`flint.BelongsTo`](#select-a-seller-on-the-product-form) | With the parent form |
 | A set of existing product IDs in a join table | `flint.BelongsToMany` | With the parent form |
-| A list of predefined string keys in one JSON column | [fields.MultiSelect](datagrid.md#select-and-multiselect-fields) | With the parent form |
+| A list of predefined string keys in one JSON column | [fields.MultiSelect](resource-fields.md#select-and-multiselect-fields) | With the parent form |
 | Owned rows with their own quantities and order | [flint.Repeater](reactive-forms.md#save-children-with-the-parent) | With the parent form |
 | Individual links on an existing record | [flint.Related](relation-manager.md#attach-and-detach-existing-records) | Immediately from the tab |
+
+## Native belongs-to fields
+
+### Select a seller on the product form
+
+Use `flint.BelongsTo` when a product has one seller and the user chooses
+an existing seller while editing the product. Declare the relation once
+on the [Laravel Go model](../examples/starter/models/demo_catalog.go).
+In the starter, `DemoProduct.SellerID` holds the key and `Seller` is a
+`*DemoSeller` with the tag `model:"belongs_to,foreign_key=seller_id"`.
+
+Add the selector to the product's `flint.ModelOptions`. This is the
+[starter declaration](../examples/starter/bootstrap/catalog.go) with the
+label translations and list visibility options omitted.
+
+```go
+options.Relations = []flint.Relation[models.DemoProduct]{
+    flint.BelongsTo[models.DemoProduct]("seller", "Seller account", "seller",
+        availableDemoSellers, func(seller models.DemoSeller) string { return seller.Name },
+        fields.Editable(), fields.Required(), fields.SearchChoicesBy("name")),
+}
+```
+
+The first three arguments identify the public field, its label and the
+Laravel relation. The foreign key defaults to `seller_id`. If the model
+uses another column, set `fields.Column(...)`. The selector follows the
+ordinary resource fields. Omit `fields.Editable()` for a read-only field.
+
+The starter has one shared catalog. In a multi-organization application,
+filter `availableDemoSellers` using the verified organization in the request
+context. Try selecting a seller, saving and reopening the product. Then submit
+an ID outside the permitted scope. The server must reject it.
+Use [`flint.Related`](relation-manager.md) for a tab that manages links
+on an existing record independently of a form submission.
+
+<details lang="ru">
+<summary>Как выбрать связанного продавца в форме товара</summary>
+
+Опишите связь `Seller` в модели Laravel Go. В `ModelOptions.Relations`
+укажите `flint.BelongsTo` с ключом `seller` и передайте функцию выборки
+доступных продавцов. Добавьте `fields.Editable()` и
+`fields.SearchChoicesBy("name")`. При сохранении товара Flint проверяет
+выбранный `seller_id` ещё раз в транзакции.
+
+</details>
+
+### Search and validate choices
+
+Use `fields.SearchChoicesBy("name")` to search a large catalog. The option
+selects a mapped text column on the related Laravel model.
+Flint checks the same create/edit policy and choice predicates before searching.
+Search is a literal contains match (case behavior follows the database) and
+returns up to 50 matches. In the form, type into the relation field and select
+a suggestion by click or with the arrow keys and Enter. Escape closes the
+suggestions without changing the selected record. Saving the association
+still uses the ordinary write-time validation.
+
+The related model's ID and the foreign key must have the same underlying type,
+either `int64` or `string`. The foreign key can be nullable. The related scope
+may only add WHERE predicates and must preserve the query shape and connection.
+Use an explicit `WhereRaw("1 = 1")`
+only for a catalogue fully visible to the caller. Pass a model scope method
+through this callback instead of adding `scope=...` to the association tag:
+this keeps list visibility and write validation identical. The list uses Laravel's constrained
+eager loading: one related query per configured association and page with
+matching keys. Form options are limited to 50 authorized rows in ID order,
+plus the current choice if it is still authorized. The submitted ID is
+checked again inside the write transaction on the resource's context
+connection. An unavailable association is not projected, and an update that
+omits the field preserves the stored reference. A nullable field can be
+cleared explicitly. Use the current React or Vue client for the selector.
 
 ## Build a product collection
 
@@ -169,12 +241,3 @@ at startup. Other resources continue to work with the previous client.
 
 Run `make test-browser-relations` for the Starter and `make test-consumer`
 for the packaged SDKs and the training application.
-
-<details lang="ru">
-<summary>Как выбрать продавца в форме товара</summary>
-
-Опишите связь с продавцом в модели Laravel Go. Для выбора одной записи в форме используйте
-`flint.BelongsTo`. Ограничьте выдачу доступными продавцами и проверьте выбранную запись на
-сервере, даже если идентификатор прислали вручную.
-
-</details>
