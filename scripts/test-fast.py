@@ -16,6 +16,7 @@ CASES = {
           "TestGridListSelection", "TestGridCustomQueryAndNavigation",
           "TestRolePreviewRequiresGlobalGrantWithoutCatalogueManagement"),
     "examples/minimal": ("TestOptionalAbout",),
+    "internal/commands": ("TestMakeResourceSuggestedFields", "TestMakeResourceRejectsInvalidFieldSelections"),
     "datagrid": ("TestPaginationConfig", "TestResolveActionsDoesNotPublishPartialResults"),
     "dashboard": ("TestWidgetDefaultWidths", "TestHostLoaders"),
     "form": ("TestPrepareKeepsHostValuesAndDefaultsPrivate", "TestPrepareRejectsMalformedDeclarations",

@@ -103,6 +103,11 @@ func TestResourceModules(t *testing.T) {
 		target := " --pkg=panel --dir=" + dir
 		moduleLines := 0
 		if stage == "after" {
+			app.Command("flint:make:resource Invoice --model=" + modelsPackage +
+				".Invoice --revision-column=row_version --fields=subject,amount,paid,issued_on,posted_at,rate,seats" + target).
+				AssertSuccessful()
+			app.Command("flint:make:resource Sample --model=" + modelsPackage +
+				".Product --fields=title" + target).AssertSuccessful()
 			app.Command("flint:make:module Inventory --kind=resources" + target).AssertSuccessful()
 			moduleLines = formattedLines(t, filepath.Join(dir, "inventory.go"))
 			for _, invalid := range []struct{ name, column string }{

@@ -296,6 +296,7 @@ docs-context7:
 
 docs-test-examples:
 	$(GO) test -count=1 ./testdata/docs/office ./examples/minimal ./examples/laravel-resource ./internal/apicheck
+	$(GO) test -count=1 -run '^(TestMakeResource.*|TestResourceModules)$$' ./internal/commands
 	$(GO) test -count=1 -run '^(TestModelWithHostAuth|ExampleModel|TestArtisanCLICommandsDiscoveryDoctorAndGeneratedCodeCompilation)$$' .
 	$(GO) -C examples/starter test -count=1 ./bootstrap ./posts
 	$(GO) -C examples/starter test -count=1 -run '^TestStarterFlintCLI' .
