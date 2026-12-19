@@ -240,6 +240,11 @@ async function interactive() {
   await expect(group.locator('.language-vue')).toBeVisible()
   await group.getByText('React', { exact: true }).first().click()
   await expect(group.locator('.language-tsx')).toBeVisible()
+  await open('docs/sdk', 360)
+  const command = vueCommand(page)
+  const source = await command.locator('pre').textContent()
+  await command.locator('button.copy').press('Enter')
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(source.trim())
   await open('docs/components#try-a-draft-list')
   const draft = page.frameLocator('iframe[title="Post drafts"]')
   for (const client of ['React', 'Vue']) {
@@ -280,11 +285,16 @@ async function staticExamples() {
       await group.getByText(label, { exact: true }).first().click()
       await expect(group.locator('.language-' + show)).toBeVisible()
       await expect(group.locator('.language-' + hide)).toBeHidden()
+      await expect(group.locator('button.copy:visible')).toHaveCount(0)
     }
     console.log('PASS React and Vue code tabs without JavaScript')
   } finally {
     await reader.close()
   }
+}
+
+function vueCommand(view) {
+  return view.locator('.language-sh').filter({ hasText: '-client vue' }).first()
 }
 
 async function mobile(engine) {
@@ -314,6 +324,21 @@ async function mobile(engine) {
     assert(await modal.evaluate(el => el.scrollWidth <= el.clientWidth + 1))
     await view.keyboard.press('Escape')
     await expect(modal).toBeHidden()
+    await view.goto(new URL('docs/sdk', home).href)
+    await expect(view.locator('.manual-trigger')).toBeEnabled({ timeout: 30000 })
+    const command = vueCommand(view)
+    const copy = command.locator('button.copy')
+    await expect(copy).toHaveCSS('opacity', '1')
+    await command.locator('pre').evaluate(el => { el.scrollLeft = el.scrollWidth })
+    await copy.tap()
+    await expect(copy).toHaveClass(/copied/)
+    assert(await command.evaluate(el => {
+      const pre = el.querySelector('pre')
+      const button = el.querySelector('button.copy').getBoundingClientRect()
+      const line = pre.querySelector('.line').getBoundingClientRect()
+      return pre.scrollLeft > 0 && line.right <= pre.getBoundingClientRect().right && button.bottom <= line.top
+    }), 'The copy button must leave the end of a scrolled command readable')
+    if (report) await command.screenshot({ path: join(report, engine.name() + '-code-copy.png'), animations: 'disabled' })
     await view.goto(new URL('docs/components#try-a-draft-list', home).href)
     await expect(view.locator('.manual-trigger')).toBeEnabled({ timeout: 30000 })
     await view.locator('.draft-demo button').last().tap()
@@ -325,7 +350,7 @@ async function mobile(engine) {
     await frame.getByRole('button', { name: 'Add draft' }).tap()
     await expect(frame.getByRole('cell', { name: 'Mobile post' })).toBeVisible()
     if (report) await view.screenshot({ path: join(report, engine.name() + '-mobile.png'), animations: 'disabled' })
-    console.log('PASS', engine.name(), 'touch navigation, search and draft')
+    console.log('PASS', engine.name(), 'touch navigation, search, code copy and draft')
   } finally {
     await phone.close()
   }
