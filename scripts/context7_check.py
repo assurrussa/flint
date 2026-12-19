@@ -1,4 +1,4 @@
-"""Exercise Context7's official MCP tools against the public Flint library."""
+"""Check Flint's public Context7 sample, test MCP retrieval or request a refresh."""
 import argparse
 from datetime import datetime, timezone
 import json
@@ -14,8 +14,10 @@ import urllib.request
 ROOT = Path(__file__).resolve().parents[1]
 LIBRARY = '/assurrussa/flint'
 TITLE = 'Flint for Laravel Go'
-SOURCE = re.compile(r'^Source:\s*https://github\.com/assurrussa/flint/blob/[^/]+/([^\s?#]+)', re.M)
+SOURCE = re.compile(r'^Source:[ \t]*(\S+)[^\n]*', re.M)
+FLINT_FILE = re.compile(r'https://github\.com/assurrussa/flint/blob/[^/?#]+/([^\s?#]+)')
 CASES = ROOT / 'testdata/docs/context7.json'
+SCORING_VERSION = 2
 
 
 def request(url, data=None):
@@ -95,6 +97,17 @@ def questions():
     return cases
 
 
+def has_evidence(text, term):
+    # Keep punctuation on open expressions such as .Menu( and Validate[.
+    left = r'(?<!\w)' if term[0].isalnum() else ''
+    right = r'(?!\w)' if term[-1].isalnum() else ''
+    if term.startswith(('go get ', '@assurrussa/')) or term[0].isdigit():
+        right = r'(?![\w+/@-]|\.\w)'
+    elif term.startswith('flint:'):
+        right = r'(?![\w-]|:\w)'
+    return re.search(left + re.escape(term) + right, text) is not None
+
+
 def grade(question, text):
     # The rules at the start of every reply mention several Flint symbols.
     # Only accept evidence in an excerpt attributed to the expected source.
@@ -106,34 +119,76 @@ def grade(question, text):
         if len(matches) != 1:
             continue
         source = matches[0]
-        path = urllib.parse.unquote(source[1])
+        file = FLINT_FILE.match(source[1])
+        if not file:
+            continue
+        path = urllib.parse.unquote(file[1])
         sources.append(path)
         if match or path not in question['from']:
             continue
         body = chunk[source.end():].partition('\n')[2]
-        evidence = next((word for word in question['evidence'] if word in body), None)
+        evidence = next((word for word in question['evidence'] if has_evidence(body, word)), None)
         if evidence:
             match = {'source': path, 'rank': len(sources), 'term': evidence}
     return {'sources': list(dict.fromkeys(sources)), 'sourceHit': bool(set(sources).intersection(question['from'])),
             'match': match}
 
 
+def public_sample():
+    # Public samples vary even for the same index. They cannot measure retrieval.
+    url = f'https://context7.com{LIBRARY}/llms.txt'
+    req = urllib.request.Request(url, headers={'Accept': 'text/plain'})
+    with urllib.request.urlopen(req, timeout=60) as response:
+        text = response.read().decode()
+    rules = json.loads((ROOT / 'context7.json').read_text())['rules']
+    header = text.partition('\n### ')[0].splitlines()
+    if not rules or any('- ' + rule not in header for rule in rules):
+        raise SystemExit('The public sample does not confirm the current library rules.')
+    install = next(case for case in questions() if case['id'] == 'install')
+    match = grade(install, text)['match']
+    if not match:
+        raise SystemExit('The public sample does not confirm the installation revision. Check the guide via MCP.')
+    print('Public sample:', url)
+    print(len(rules), 'rules and the installation command in', match['source'])
+    print(match['term'])
+    print('No refresh or MCP queries ran.')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument('--sample', action='store_true', help='Check the public sample without an API key')
     mode.add_argument('--refresh', action='store_true', help='Request and wait for a new public index')
     mode.add_argument('--report', type=Path, help='Output JSON, updated after each question')
     parser.add_argument('--resume', action='store_true', help='Continue the same edition of a saved report')
     parser.add_argument('--smoke', action='store_true', help='Limit the run to installation, roles, grid and form')
     parser.add_argument('--minimum', type=int, default=95, choices=range(101), metavar='0..100')
     args = parser.parse_args()
+    if not args.report and (args.resume or args.smoke):
+        parser.error('Use --resume and --smoke with --report.')
+    if args.sample:
+        return public_sample()
     if args.refresh:
-        if args.resume or args.smoke:
-            parser.error('Use --resume and --smoke with --report.')
         return refresh()
     cases = questions()
     if args.smoke:
         cases = [case for case in cases if case['id'] in ('install', 'roles', 'grid', 'form')]
+    # Check local inputs before spending any of the library's query quota.
+    results = []
+    if args.resume:
+        if not args.report.is_file():
+            raise SystemExit('Saved report is missing. Start a new report.')
+        old = json.loads(args.report.read_text())
+        if old.get('scoringVersion') != SCORING_VERSION or old['questions'] != cases:
+            raise SystemExit('Questions or scoring changed. Start a new report.')
+        results = old['results']
+    elif args.report.exists():
+        raise SystemExit('Choose a new report path or use --resume.')
+    args.report.parent.mkdir(parents=True, exist_ok=True)
+    done = {(row['id'], row['language']) for row in results}
+    if len(done) != len(results) or not done <= {(case['id'], lang) for case in cases for lang in ('en', 'ru')}:
+        raise SystemExit('Invalid or duplicate entries in the saved report.')
+
     resolved = mcp('resolve-library-id', libraryName=TITLE, query=cases[0]['en'])
     ids = re.findall(r'Context7-compatible library ID:\s*(\S+)', resolved)
     if not ids or ids[0] != LIBRARY:
@@ -142,18 +197,8 @@ def main():
     print('Resolved', LIBRARY, edition, flush=True)
     if edition['state'] != 'finalized':
         raise SystemExit('The index is not ready. Check again after processing.')
-    results = []
-    if args.resume:
-        old = json.loads(args.report.read_text())
-        if old['edition'] != edition or old['questions'] != cases:
-            raise SystemExit('Index or questions changed. Start a new report.')
-        results = old['results']
-    elif args.report.exists():
-        raise SystemExit('Choose a new report path or use --resume.')
-    args.report.parent.mkdir(parents=True, exist_ok=True)
-    done = {(row['id'], row['language']) for row in results}
-    if len(done) != len(results) or not done <= {(case['id'], lang) for case in cases for lang in ('en', 'ru')}:
-        raise SystemExit('Invalid or duplicate entries in the saved report.')
+    if args.resume and old['edition'] != edition:
+        raise SystemExit('Index changed. Start a new report.')
     for case in cases:
         for language in ('en', 'ru'):
             key = (case['id'], language)
@@ -163,7 +208,8 @@ def main():
             result = dict(id=case['id'], language=language, **grade(case, reply))
             results.append(result)
             print(*key, result['match'] or result['sources'], flush=True)
-            report = {'edition': edition, 'checkedAt': datetime.now(timezone.utc).isoformat(),
+            report = {'scoringVersion': SCORING_VERSION, 'edition': edition,
+                      'checkedAt': datetime.now(timezone.utc).isoformat(),
                       'questions': cases, 'results': results}
             args.report.write_text(json.dumps(report, ensure_ascii=False, indent=2) + '\n')
             time.sleep(1)
