@@ -404,7 +404,7 @@ retention and access controls to that database and its backups.
 
 ## Use a custom guest layout
 
-With [a custom UI build](../README.md#build-a-panel-with-custom-components),
+With [a custom UI build](sdk.md#prepare-and-build),
 register one optional slot in your existing `flintBuild` configuration:
 
 ```ts

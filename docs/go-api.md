@@ -64,10 +64,106 @@ to [CRUD](../reference/go/flint.md#crud) once. See [the product tutorial](resour
 
 Within the registered Laravel app, `flint.From(ctx)` returns the panel.
 Use an application context carrying the verified principal for a direct
-operation. See [reading a record](../README.md#read-a-registered-resource)
+operation. See [reading a record](#read-a-registered-resource)
 and [delivering an inbox event](notification-center.md#deliver-an-event).
 Bind the actor from a trusted server source. Constructing a principal does
 not verify the identity or grant access.
 
 Use the [integration guide](integrations.md) to decide when a separate Go
 module or worker is needed. For the browser APIs see [the SDK](sdk.md).
+
+## Call panel operations from Go
+
+Keep the `*flint.Panel` you register in `laravel.Options.Packages`. Set `Config.Authorize` to check admission for both the browser and Go callers. Opt-in RBAC (`flint.Access(...)`) can also supply admission. Keep rules that apply across transports in the shared admission and operation policies. HTTP middleware and custom route callbacks apply to browser requests.
+
+For shared appearance edits, install `flint.ProjectAppearance(policies.ChangeAppearance)`. Each policy takes a `context.Context` and a `flint.Principal`. Users admitted to the panel can read its project appearance. The appearance policy also checks edit access. Return `resource.ErrForbidden` to deny the operation.
+
+Register a separate `*flint.Panel` for each Laravel application. Bind the caller's context to that application using `app.Context(ctx)`. Authenticate the producer of each command in the host adapter and pass the resulting identity with `flint.WithPrincipal`.
+
+```go
+func changePalette(ctx context.Context, app *laravel.App, panel *flint.Panel,
+    principal flint.Principal, palette string,
+) (appearance.Outcome, error) {
+    ctx = flint.WithPrincipal(app.Context(ctx), principal)
+    project, err := panel.ReadProjectAppearance(ctx)
+    if err != nil {
+        return appearance.Outcome{}, err
+    }
+    project.Palette = palette
+    return panel.SaveProjectAppearance(ctx, project)
+}
+```
+
+The public `github.com/assurrussa/flint/appearance` package defines the project, outcome and errors. Use `errors.As` to handle an `*appearance.ConflictError` and inspect `Current` before submitting another edit. A successful save returns the resulting settings and `Changed`. Missing identity returns `flint.ErrUnauthenticated`. Use the registered panel instance and enable the project appearance module before calling these methods.
+
+### Read a registered resource
+
+Use `ListRecords` for a page and `ReadRecord` for a single active record by
+its exact ID. Both use the resource's list policy and scope. A reader can
+open the detail even when the edit form is forbidden.
+
+```go
+func productDetail(ctx context.Context, app *laravel.App, panel *flint.Panel,
+    principal flint.Principal, id string,
+) (resource.RecordDetail, error) {
+    ctx = flint.WithPrincipal(app.Context(ctx), principal)
+    return panel.ReadRecord(ctx, "products", id)
+}
+```
+
+`RecordDetail` contains `ID` and `Values` keyed by public field name. Values
+use the panel's display format, including related labels and RichText summaries.
+`HideOnIndex` alone keeps a field visible in the detail. Unreadable fields,
+`HideOnDetail` fields and uploads are omitted. The result carries no edit
+revision, actions or form choices. See [operation boundaries](architecture.md#application-operations)
+for error handling and guidance on external clients.
+
+### Update a registered resource
+
+Use `ReadRecordForUpdate(ctx, key, id)` to retrieve a record and its revision before editing. The resource's `Scope` and `Authorize` callbacks run for both Go and browser calls. Host callbacks that support Go callers can obtain the identity with `flint.PrincipalFrom(ctx)` and resolve its team or other scope from application data.
+
+```go
+func disableCategory(ctx context.Context, panel *flint.Panel, id string) (resource.UpdateOutcome, error) {
+    record, err := panel.ReadRecordForUpdate(ctx, "categories", id)
+    if err != nil {
+        return resource.UpdateOutcome{}, err
+    }
+    return panel.UpdateRecord(ctx, "categories", id, resource.UpdateCommand{
+        Revision: record.Revision,
+        Values:   map[string]any{"enabled": false},
+    })
+}
+```
+
+Pass strings for text fields, Booleans for Boolean fields, and signed Go integers for integer fields. An omitted key leaves the field unchanged. A `nil` value clears a nullable, nonrequired field. Zero values such as `false`, `0`, and `""` are explicit edits. Flint validates these values against the resource definition and returns the resulting record and `Changed`. Integer fields in the returned record use decimal strings, so send native Go integers when making a new patch.
+
+For a model field with a custom JSON or text decoder, pass a value of the field's named Go scalar type. Its decoder handles the HTTP representation. Use `ModelOptions.ValidateCreate` and `ValidateUpdate` for [Laravel rules and row actions](datagrid-resource-map.md#validate-a-resource-and-add-a-row-action) shared by HTTP and direct operations.
+
+For [linked records](relation-forms.md), pass the selection as a
+`[]string` of IDs. A snapshot-based edit needs the original `Snapshot`
+from the edit form in place of a numeric `Revision`.
+
+Handle `resource.ErrNotFound` for an absent or out-of-scope record, `resource.ErrForbidden` for a denied operation, and `*resource.ConflictError` for a stale revision.
+
+For a named operation, [execute a record action from Go](resource-actions.md#call-an-action-from-go)
+with `ExecuteRecordAction` or `ExecuteBulkRecordAction`. Both check the same
+permissions, state and revisions as the browser.
+
+## Coordinate work across replicas
+
+Install the optional `github.com/assurrussa/flint/locks` package in your Laravel Go application options. It works in handlers, jobs and commands that receive the application's context.
+
+```go
+options := laravel.Options{
+	Packages: []laravel.Package{locks.Package{}},
+}
+
+// In a job or handler, use a context with the job or request deadline.
+acquired, err := locks.From(ctx).WithTryLock(ctx, "catalog:rebuild", rebuildCatalog)
+```
+
+The package uses Laravel's `default` Redis connection. Set `RedisConnection` on `locks.Package` or set `FLINT_LOCKS_REDIS_CONNECTION` to use a named connection. Each lock attempt can retry a failed pool lookup. Once the service finds the pool, it uses that Laravel-owned pool until the app closes.
+
+The default namespace comes from `APP_URL` and `APP_ENV`. Use the same `Namespace` or `FLINT_LOCKS_NAMESPACE` on replicas of one installation and different values for separate installations that share Redis. Pass a `locker.Store` in `locks.Package{Store: adapter}` to use your own backend.
+
+`WithTryLock` returns `acquired == false` without an error when another worker holds the lease. `WithLock` waits within the provided context. The lease is renewed automatically, and the callback context is canceled if ownership is lost. Observe that context in the protected work. Keep database transactions, uniqueness constraints and fencing where correctness depends on them, including writes that must reject a stale worker. [Locker lease API](https://github.com/assurrussa/locker/tree/v0.1.0)

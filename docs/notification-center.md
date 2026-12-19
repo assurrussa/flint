@@ -23,19 +23,27 @@ panel := flint.New(config,
 
 Use `flint.NotificationCenter()` for the defaults. The embedded React and
 Vue clients include the bell and `Flint/Notifications`. [Rebuild a custom
-client](../README.md#build-a-panel-with-custom-components) before enabling
+client](sdk.md#prepare-and-build) before enabling
 the module. Startup checks its manifest. The migration creates the
 prefixed `inbox` and `inbox_heads` tables. Removing the module removes its
 routes, header control and delivery channel while retaining the saved rows.
 Personal notifications are unavailable during role preview.
 
 <details lang="ru">
-<summary>Как сохранить уведомление в личном центре</summary>
+<summary>Как добавить сотрудникам центр уведомлений с постоянным хранением сообщений</summary>
 
-Подключите `flint.NotificationCenter()` и выполните миграции. Когда выгрузка готова,
-передайте в `panel.Notify` проверенный контекст получателя и `flint.InboxMessage` со
-стабильным ключом события. Повтор задачи должен использовать тот же ключ. Всплывающее
-сообщение формы в историю не записывается.
+Подключите `flint.NotificationCenter()` и выполните `go run . migrate`.
+Убедитесь, что веб-приложение и воркер используют один префикс таблиц.
+В React и Vue в шапке появится колокольчик.
+
+Когда выгрузка готова, вызовите `panel.Notify(ctx, msg)`. Передайте
+проверенный контекст получателя и `flint.InboxMessage` с заголовком,
+текстом и постоянным `IdempotencyKey` этого события. Повторная отправка
+того же сообщения с тем же ключом сохраняет статус прочтения.
+
+Откройте центр уведомлений, отметьте сообщение прочитанным и обновите
+страницу. Сообщение останется в истории. Для подсказки без сохранения
+в истории используйте `notify()` из SDK.
 
 </details>
 

@@ -92,6 +92,55 @@ Keep shared business rules and permission checks in Go. Use the
 for protected interactions. Call `notify` for temporary feedback, and
 use the [inbox](notification-center.md) for events that need durable history.
 
+## Style custom pages
+
+Use `--flint-*` variables for the current theme. Open the
+[component gallery](component-gallery.md) for controls, example markup
+and keyboard behavior. A custom sidebar receives `sidebarCollapsed` in
+its slot props. Keep an accessible name on each destination when the
+sidebar only shows icons.
+
+The application stylesheet declares these cascade layers.
+
+```css
+@layer datagrid, flint.tokens, flint.base, flint.layout, flint.components, flint.utilities;
+```
+
+Unlayered host styles take precedence. `flintBuild` splits pages and
+heavy editors such as `richtext-tiptap` and `tus-upload` into lazy chunks.
+
+### Customize a resource record preview
+
+Register a slot named `flint.resource.<resource key>.detail` in the same
+client build. For example, `flint.resource.categories.detail` replaces the
+content of the Categories **View** dialog. Flint retains its header,
+close controls and focus behavior; without a slot the regular field list shows.
+
+The React or Vue component receives `RecordDetailProps`: the row's `id`
+and its readable, display-ready `values`. Use your own component markup
+for layout, links, or structured content. Stored values are data, not HTML;
+do not render them as raw markup. The slot does not fetch additional data
+or grant access to hidden fields.
+
+### Action feedback
+
+Flint's Go handlers own the type, title, and localized text of built-in operation notifications. An explicit Refresh delivers its notification with the updated Inertia list. With server-side sessions, the resource editor uses Inertia redirects and one-time flash data, with field errors on the form page. The editor uses the JSON action contract with cookie sessions or when session middleware is unavailable. Table deletion and project appearance saves deliver their operation notifications in JSON. Hosts with custom client bundles should rebuild with the bundled SDK to receive server-driven notifications.
+
+React and Vue render the same payload, including through a custom notification provider. A failure to reach the server uses a catalog supplied as an Inertia once prop. The panel loads a fresh catalog when the locale revision changes and uses it across visits. A confirmed deletion followed by a failed reload keeps its confirmed status and prompts the user to refresh. Diagnostics retain their separate permission checks.
+
+Flint compares decoded model fields and normalized appearance settings after applying authorization and revision checks. A valid request with the current values succeeds quietly and keeps the existing revision.
+
+Successful changes to the personal color mode or interface language are reflected directly in the panel. The panel shows a notification if saving or applying the preference fails.
+
+Both SDKs export `confirmAction({ title, confirmLabel, danger })` and `notify({ type, title?, message })` for custom components. Await confirmation before performing a destructive action. Notification types are `success`, `info`, `warning`, and `error`.
+
+The built-in confirmation and notification providers are enabled by default. Custom apps can replace either one with `mountFlint({ feedback: { confirm, notify } })`. A custom confirmation provider receives an `AbortSignal` so it can close its dialog on navigation. Set either provider to `false` to disable it. Disabled confirmation declines the action, and validation remains visible in the form when cards are disabled.
+
+In React and Vue, custom `notify` providers can key queued notices by
+`notification.operationId`. Pass an optional `feedback.dismissOperation(id)`
+to remove the matching notice when a result arrives, My operations displays
+the job, or Flint clears notices. Ignore IDs that have already timed out.
+
 ## Check compatibility
 
 Run `go run . flint:doctor --json` in the host once it starts. Check the
@@ -100,6 +149,12 @@ When an old client lacks an enabled page or required control, startup may
 fail before the console can run. Use the standalone tool, [refresh the
 lockfile](upgrading.md#refresh-an-existing-custom-client) and rebuild.
 Never add a capability by editing the manifest.
+
+Custom bundles use client contract 9. Contract 8 loses some article heading
+levels, contract 7 also lacks inline video, and contract 6 lacks tables, code
+blocks, quotes and H4 headings. Prepare the SDK and rebuild the embedded
+`dist` for the current contract. Form controls follow the action URLs
+provided by the server.
 
 A client source change in the Flint repository requires `make ui-build`.
 The [React](../reference/sdk/react.md) and [Vue](../reference/sdk/vue.md)
