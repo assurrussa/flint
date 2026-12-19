@@ -179,6 +179,22 @@ background, a solid color or a gradient with adjustable intensity.
 Settings for light and dark mode are independent. Project design shares
 the existing appearance storage.
 
+The **Flint** palette uses a muted red for primary actions, blue-gray for
+navigation and keyboard focus, and a warmer red for errors and destructive
+actions. The system setting follows the device in both clients. A saved
+accent changes the selection and focus in that mode. Existing custom
+button fills and named presets keep their saved colors.
+
+| Example | Light | Dark |
+| --- | --- | --- |
+| Active menu, primary action and row controls | [React list](theme-posts-light.png) | [React list](theme-posts-dark.png) |
+| Keyboard focus alongside a validation error | [Vue form](theme-form-light.png) | [Vue form](theme-form-dark.png) |
+
+When adding [a custom page](sdk.md), use `--flint-focus` for the focus
+ring, `--flint-danger` for error text and `--flint-primary-fill` with
+`--flint-primary-foreground` for the primary button. Keep a visible
+message on invalid fields and an accessible name on each icon button.
+
 Use **Button gradient animation** to preview a preset or adjust the two
 colors. **Static** keeps the gradient without motion. **Smooth** and
 **Fast** animate primary buttons unless the device requests reduced
