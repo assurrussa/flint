@@ -31,7 +31,7 @@ func index(r *web.Request) *web.Response {
 }
 ```
 
-Register the page with `Renders(flint.GridPage)`. This module gives everyone
+Register the page with `flint.GetGrid`. This module gives everyone
 with the publishing policy both list and create access. Supply an ordinary
 Laravel Go `create` handler and a `canPublish` function from your app.
 
@@ -63,44 +63,86 @@ For writes that change the rows see [My posts](standalone-forms.md).
 unique key and a label. Each row needs a unique nonempty string ID and
 a values map. Use a decimal string for database IDs to avoid rounding in
 the browser. Empty lists display `EmptyLabel` or a localized default.
+Set `Description` for a short note under the title, such as who owns
+the operations in an audit log.
+
+Both clients show a dash for missing values and translate booleans to
+Yes or No. For a time, pass an RFC 3339 value or a Go `time.Time`. Set
+`Format: "datetime"` on the column for a local date and time, or use
+`Format: "timestamp"` to include seconds. Leave the format empty for a
+string you already formatted in the application.
 
 Only declared column keys are projected from `Values`. A nested value
 under a visible key is still public. Select display values explicitly and
 apply the reader's scope before pagination.
+
+## Search, filter and sort rows
+
+Start with a plain grid and add the controls your query supports. The
+grid and a [resource index](datagrid.md) share the same toolbar and URL
+conventions. A URL like `/office/posts?filter.search=harbour&sort=-title`
+means “look for harbour and order by title descending”.
+
+[See a filtered list on React](standalone-grid-filters-react.png) or
+[open the mobile filters on Vue](standalone-grid-filters-vue.png).
+
+| Control | Declaration | Value read by the handler |
+| --- | --- | --- |
+| Search | `Searchable: true` | `grid.Query.Search` from `filter.search` |
+| Text or choice filter | `Filters: []form.Field{form.Text("team", "Team")}` | `grid.Query.Filters["team"]` from `filter.team` |
+| Sort | `Sortable: true` on a column | `grid.Query.Sort` and `grid.Query.Desc` from `sort` |
+| Rows per page | `PageSizes: []int{20, 50, 100}` | `grid.Query.PageSize` from `perPage`, defaulting to 20 |
+
+Call `grid.ReadQuery(r, "/posts")` on a grid created for this request.
+It reads the standard parameters, checks that the controls exist and
+rejects invalid choices, positions and page sizes. Handle the error in
+your HTTP handler. Include fixed application parameters in the second
+argument, for example `"/posts?trash=1"`. Unrelated request parameters
+stay out of the generated links.
+
+You can instead set `grid.Query` to an approved `datagrid.Query` from
+your own request type. Keep `PageURL` panel-relative. In either case the
+application decides how to apply the selection. Map public keys to known
+columns and add a unique tie-breaker before paginating. Use
+[`KeepQuery`](routing.md#generate-urls) to preserve these keys on the way
+to the editor and back.
 
 ## Page a Laravel query
 
 The [starter index](../examples/starter/bootstrap/posts.go) scopes posts
 by authenticated author and trash state. It requests a page from
 `github.com/assurrussa/flint/datagrid/laravel`, imported as `gridmodel`,
-and builds the next and previous links from the result. Keep the query
-parameters when changing pages. Set the path relative to the panel mount.
+and passes the resulting `Navigation` directly to the grid.
 
 <!-- source: examples/starter/bootstrap/posts.go | func postIndex -->
 ```go
 func postIndex(r *web.Request) *web.Response {
-    trash := r.URL.Query().Get("trash") == "1"
-    query := model.Query[posts.Post]().WhereEq("author", postAuthor(r)).OrderByDesc("id")
-    list := &url.URL{Path: postsPath}
-    if trash {
-        query = query.WhereNotNull("deleted_at")
-        list.RawQuery = "trash=1"
-    } else {
-        query = query.WhereNull("deleted_at")
+    grid := flint.Grid{
+        Columns:    []flint.GridColumn{{Key: postTitleKey, Label: "Title", Sortable: true}},
+        EmptyLabel: "No posts yet.",
+        Searchable: true,
+        PageSizes:  []int{20, 50, 100},
+        Filters: []form.Field{form.Select("edited", "Edited",
+            form.Choice{Value: editedPost, Label: "Yes"},
+            form.Choice{Value: originalPost, Label: "No"},
+        )},
     }
-    page := r.Page(20)
-    result, err := gridmodel.ReadPage(r.Context(), query, datagrid.Query{Page: page.Number, PageSize: page.Size, PageURL: list})
+    trash := r.URL.Query().Get("trash") == "1"
+    list := postsPath
+    if trash {
+        list += "?trash=1"
+    }
+    if err := grid.ReadQuery(r, list); err != nil {
+        return web.Abort(http.StatusBadRequest)
+    }
+    result, err := gridmodel.ReadPage(r.Context(), postQuery(postAuthor(r), trash, grid.Query), grid.Query)
     if errors.Is(err, gridmodel.ErrInvalidQuery) {
         return web.Abort(http.StatusBadRequest)
     }
     if err != nil {
         return web.Fail(err)
     }
-    grid := flint.Grid{
-        EmptyLabel: "No posts yet.",
-        Columns:    []flint.GridColumn{{Key: postTitleKey, Label: "Title"}},
-        Previous:   result.Navigation.PreviousURL, Next: result.Navigation.NextURL,
-    }
+    grid.Navigation = result.Navigation
     if trash {
         grid.Title, grid.EmptyLabel = postTrashTitle, "Trash is empty."
         grid.Links = []flint.GridAction{{Key: "active", Label: postsTitle, Icon: "back", Path: postsPath}}
@@ -121,6 +163,44 @@ The starter defines `postsPath` as `"/posts"`, `postTitleKey` as `"title"`
 and the permission keys in the same file. `postAuthor` derives a storage
 key from the signed-in principal. Pass your own [scoped query](native-scopes.md)
 if your application also partitions records by tenant.
+
+<!-- source: examples/starter/bootstrap/posts.go | func postQuery -->
+```go
+func postQuery(author string, trash bool, q datagrid.Query) *model.Builder[posts.Post] {
+    query := model.Query[posts.Post]().WhereEq("author", author)
+    if trash {
+        query = query.WhereNotNull("deleted_at")
+    } else {
+        query = query.WhereNull("deleted_at")
+    }
+    if q.Search != "" {
+        query = query.WhereLike(postTitleKey, "%"+q.Search+"%", false)
+    }
+    switch q.Filters["edited"] {
+    case editedPost:
+        query = query.WhereGt(starterRevisionColumn, 1)
+    case originalPost:
+        query = query.WhereEq(starterRevisionColumn, 1)
+    }
+    if q.Sort == postTitleKey {
+        if q.Desc {
+            query = query.OrderByDesc(postTitleKey)
+        } else {
+            query = query.OrderBy(postTitleKey)
+        }
+    }
+    return query.OrderByDesc("id")
+}
+```
+
+For a simple previous/next pair, set `Previous` and `Next` directly. For
+numbered pages, set `Navigation` to the paginator result. The client follows
+one same-list recovery link when a successful action empties the page.
+If that read fails, the saved operation stays locked until a fresh read.
+An empty page opened directly offers a link back to the results.
+Set `Query.Strategy` to `datagrid.Simple` or `datagrid.Cursor` before
+`ReadQuery` when the application uses those strategies. See
+[pagination strategies](datagrid.md) for cursor ordering requirements.
 
 ## Offer row actions
 

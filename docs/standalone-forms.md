@@ -38,7 +38,8 @@ functions from the starter, declare the routes together.
 
 ```go
 routes := flint.Prefix("/posts",
-    flint.GetGrid("/", postIndex).Can("posts.view").Menu("posts", "My posts").Icon("document").KeepQuery("page"),
+    flint.GetGrid("/", postIndex).Can("posts.view").Menu("posts", "My posts").Icon("document").
+        KeepQuery("page", "perPage", "sort", "filter.search", "filter.edited"),
     flint.GetForm("/create", newPost).Name("posts.new").Can("posts.create").Child("posts", "posts.new", "New post"),
     flint.GetForm("/{id}/edit", editPost).Name("posts.edit").Can("posts.update").Child("posts", "posts.edit", "Edit post"),
     flint.Post("/", h.Create).Name("posts.create").Can("posts.create"),
@@ -162,6 +163,9 @@ A row action with a write method submits its `Body` as JSON, optionally
 asks for confirmation, then reloads the current list on success. The server
 must check the request independently of which buttons it showed.
 `Previous` and `Next` accept panel-relative paths including query strings.
+The starter passes `grid.Navigation = result.Navigation` for the entire
+page window. See [search, filters and sorting](grids.md#search-filter-and-sort-rows)
+for the controls and the query the host applies.
 The row keys `view`, `edit`, `delete` and `restore` use the standard panel
 icons. Their labels supply the tooltip and accessible name. The header links
 `new`, `create` and `trash` include icons with text. See the

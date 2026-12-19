@@ -86,6 +86,8 @@ export function nextSort(column: string, selected?: GridSort): GridSort {
 }
 
 export interface GridPagerData {
+  /** Current size for a server pager without a known total. */
+  pageSize?: number
   previous?: string
   next?: string
   first?: string

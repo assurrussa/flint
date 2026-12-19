@@ -878,7 +878,7 @@ Default exports addressed by package specifiers or absolute paths. Extension pag
 
 ### datagrid.GridPagerData
 
-`interface GridPagerData { previous?: string; next?: string; first?: string; refresh?: string; links?: readonly { url?: string; label?: string; active?: boolean; }[]; sizes?: readonly { size: number; url: string; }[]; }` · [type source](../../ui/src/datagrid/contract.ts#L88)
+`interface GridPagerData { pageSize?: number; previous?: string; next?: string; first?: string; refresh?: string; links?: readonly { url?: string; label?: string; active?: boolean; }[]; sizes?: readonly { size: number; url: string; }[]; }` · [type source](../../ui/src/datagrid/contract.ts#L88)
 
 ### datagrid.GridPin
 

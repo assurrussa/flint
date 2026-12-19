@@ -6,9 +6,13 @@ import type { GridNarrowMode } from '../datagrid/contract.ts'
 import DataGrid from '../datagrid/vue/DataGrid.vue'
 import type { ShellProps } from '../shared/contracts.ts'
 import { pageShell } from '../shared/page.ts'
-import { gridActions, gridLinks, gridProps, rowControlGroups, type GridState, type StandaloneGrid } from '../shared/standaloneGrid.ts'
+import { gridActions, gridControls, gridLinks, gridProps, rowControlGroups, type GridState, type StandaloneGrid } from '../shared/standaloneGrid.ts'
 import '../shared/list.css'
 import '../shared/standaloneGrid.css'
+import ActiveFilters from './ActiveFilters.vue'
+import ListFilters from './ListFilters.vue'
+import ListFiltersButton from './ListFiltersButton.vue'
+import ListSearch from './ListSearch.vue'
 import Alert from './Alert.vue'
 import Button from './Button.vue'
 import Icon from './Icon.vue'
@@ -23,12 +27,27 @@ const mode = shallowRef<GridNarrowMode>('summary')
 const state = shallowRef<GridState>({ busy: false })
 const actions = gridActions(router, next => { state.value = next })
 onScopeDispose(actions.dispose)
+const filtersOpen = shallowRef(false)
+const controls = computed(() => gridControls(props.grid, t))
+
+function navigate(url: string) {
+  if (!state.value.busy && url) router.visit(url)
+}
+
+function reset() {
+  navigate(controls.value.filterURL())
+}
+
+function apply(event: Event) {
+  if (event.currentTarget instanceof HTMLFormElement) navigate(controls.value.filterURL(new FormData(event.currentTarget)))
+}
+
 const table = computed(() => gridProps(props.grid, locale.value.language, t))
 </script>
 
 <template>
   <Shell v-bind="pageShell(props)" :title="table.label">
-    <PageHeader :title="table.label">
+    <PageHeader :title="table.label" :hint="grid.description && t(grid.description)">
       <Link v-for="link in gridLinks(grid, t)" :key="link.key" :href="link.url" :class="link.style">
         <Icon v-if="link.icon" :name="link.icon" />{{ link.label }}
       </Link>
@@ -38,7 +57,21 @@ const table = computed(() => gridProps(props.grid, locale.value.language, t))
         {{ state.error }}
         <template #actions><Button variant="secondary" @click="actions.refresh">{{ t('Refresh list') }}</Button></template>
       </Alert>
-      <DataGrid v-bind="table" :busy="state.busy" :on-navigate="url => router.visit(url)"
+      <div v-if="grid.searchable || controls.fields.length" class="flint-list-toolbar">
+        <ListSearch v-if="grid.searchable" :key="controls.search" :label="t('Search')" :value="controls.search"
+                    :busy="state.busy" @search="term => navigate(controls.searchURL(term))" />
+        <ListFiltersButton v-if="controls.fields.length" :open="filtersOpen" :count="controls.applied.length"
+                           @toggle="filtersOpen = !filtersOpen" />
+        <button v-if="!state.error" class="flint-button flint-button-secondary flint-list-tool" type="button" :disabled="state.busy"
+                :aria-label="t('Refresh')" :title="t('Refresh')" @click="actions.refresh">
+          <Icon name="refresh" /><span>{{ t('Refresh') }}</span>
+        </button>
+      </div>
+      <ActiveFilters v-if="controls.applied.length" :active-filters="controls.applied" :busy="state.busy"
+                     :filters-open="filtersOpen" @reset="reset" @remove="key => navigate(controls.removeURL(key))" />
+      <ListFilters v-if="controls.fields.length" :fields="controls.fields" :filters="controls.values"
+                   :count="controls.applied.length" :open="filtersOpen" :busy="state.busy" @reset="reset" @apply="apply" />
+      <DataGrid v-bind="table" :busy="state.busy" :on-navigate="navigate" :on-sort="sort => navigate(controls.sortURL(sort))"
                 :narrow-mode="mode" :on-narrow-mode-change="next => mode = next">
         <template v-if="table.rows.some(row => row.actions?.length)" #actions="{ row }">
           <div class="flint-list-actions">

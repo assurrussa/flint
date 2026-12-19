@@ -16,7 +16,10 @@ async function capture(page, info, name) {
   const dir = process.env.FLINT_TEST_POST_SCREENSHOTS;
   if (dir) {
     const close = button(page, 'Close notification');
-    if (await close.first().isVisible()) await close.first().click();
+    for (const dismiss of (await close.all()).reverse()) {
+      if (await dismiss.isVisible()) await dismiss.click();
+    }
+    await expect(close).toHaveCount(0);
     await page.mouse.move(0, 0);
     await page.evaluate(() => document.fonts.ready);
     await page.screenshot({ path: `${dir}/${info.project.name}-${name}.png`, animations: 'disabled', caret: 'hide' });
@@ -306,7 +309,7 @@ test('switching language translates host labels and keeps the validation draft',
   await expectIcon(link(row, 'Edit'), 'Edit');
 });
 
-test('a named edit link and its authorized breadcrumb preserve only the list selection', async ({ page }) => {
+test('a named edit link and its authorized breadcrumb preserve only the list selection', async ({ page }, info) => {
   await signInDirectory(page);
   const headers = {
     Accept: 'application/json',
@@ -316,11 +319,11 @@ test('a named edit link and its authorized breadcrumb preserve only the list sel
     const res = await page.request.post(list, { headers, data: { title: 'Harbour journal ' + index, body: 'Low tide.' } });
     expect(res.status()).toBe(204);
   }
-  const selection = '?page=2';
+  const selection = '?filter.search=Harbour+journal&page=2';
   await page.goto(list + selection + '&unrelated=omit&back=https://example.test');
   const row = page.getByRole('row').filter({ has: page.getByText('Harbour journal 1', { exact: true }) });
   const edit = link(row, 'Edit');
-  await expect(edit).toHaveAttribute('href', /^\/panel\/posts\/\d+\/edit\?page=2$/);
+  await expect(edit).toHaveAttribute('href', /^\/panel\/posts\/\d+\/edit\?filter\.search=Harbour\+journal&page=2$/);
   await expect(link(page, 'New post')).toHaveAttribute('href', list + '/create' + selection);
   await edit.click();
   const back = link(page.getByRole('main'), 'My posts');
@@ -336,4 +339,60 @@ test('a named edit link and its authorized breadcrumb preserve only the list sel
   await expect(row).toBeVisible();
   await edit.click();
   await expect(page.getByRole('textbox', { name: 'Body', exact: true })).toHaveValue('The tide is coming in.');
+  await link(page.getByRole('main'), 'My posts').click();
+  const only = page.locator('.datagrid-table tbody tr');
+  await expect(only).toHaveCount(1);
+  const deletes = [];
+  page.on('request', req => { if (req.method() === 'DELETE') deletes.push(req.url()); });
+  await button(row, 'Move to trash').click();
+  await button(page.getByRole('dialog'), 'Move to trash').click();
+  await expect(only).toHaveCount(20);
+  expect(deletes).toHaveLength(1);
+  const params = () => Object.fromEntries(new URL(page.url()).searchParams);
+  expect(params()).toMatchObject({ 'filter.search': 'Harbour journal' });
+  expect(params().page ?? '1').toBe('1');
+  await expect(page.getByRole('searchbox', { name: 'Search' })).toHaveValue('Harbour journal');
+
+  await button(page.getByRole('columnheader'), 'Title').click();
+  await expect(page.getByRole('columnheader')).toHaveCount(2);
+  await expect(page.getByRole('columnheader', { name: 'Title' })).toHaveAttribute('aria-sort', 'ascending');
+  await expect(only.first()).toContainText('Harbour journal 10');
+  await button(page.getByRole('columnheader'), 'Title').click();
+  await expect(only.first()).toContainText('Harbour journal 9');
+  await page.getByRole('combobox', { name: 'Rows per page' }).selectOption('50');
+  await expect(page).toHaveURL(/perPage=50/);
+  await button(page, 'Filters').click();
+  await page.getByRole('combobox', { name: 'Edited' }).selectOption('true');
+  await button(page, 'Apply filters').click();
+  await expect(page.getByText('No records match this search and these filters.')).toBeVisible();
+  expect(params()).toEqual({ 'filter.search': 'Harbour journal', 'filter.edited': 'true', perPage: '50', sort: '-title' });
+  await button(page, 'Reset filters').click();
+  await expect(only).toHaveCount(20);
+  await button(page, 'Filters').click();
+  await page.getByRole('combobox', { name: 'Edited' }).selectOption('false');
+  await button(page, 'Apply filters').click();
+  await expect(button(page, 'Remove filter Edited')).toBeVisible();
+  await capture(page, info, 'grid-controls');
+  await button(page, 'Remove filter Edited').click();
+  await expect(button(page, 'Remove filter Edited')).toHaveCount(0);
+  await page.getByRole('searchbox', { name: 'Search' }).fill('Harbour journal 16');
+  await page.getByRole('search').getByRole('button', { name: 'Search', exact: true }).click();
+  await expect(only).toHaveCount(1);
+  await expect(only.first()).toContainText('Harbour journal 16');
+  await page.setViewportSize({ width: 320, height: 780 });
+  await expect(page.getByRole('combobox', { name: 'Sort records' })).toBeVisible();
+  await button(page, 'Filters').click();
+  await capture(page, info, 'grid-controls-mobile');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await button(page, 'Clear search').click();
+  await expect(page.getByRole('searchbox', { name: 'Search' })).toHaveValue('');
+  expect(params()).toEqual({ perPage: '50', sort: '-title' });
+  await link(page, 'Trash').click();
+  await expect(page.getByRole('heading', { name: 'Trash' })).toBeVisible();
+  await page.getByRole('searchbox', { name: 'Search' }).fill('Harbour journal');
+  await page.getByRole('searchbox', { name: 'Search' }).press('Enter');
+  await expect(page).toHaveURL(/filter.search=Harbour/);
+  expect(params()).toEqual({ 'filter.search': 'Harbour journal', trash: '1' });
+  await expect(page.getByText('Harbour journal 1', { exact: true })).toBeVisible();
+  await expect(button(page, 'Restore')).toHaveCount(1);
 });
