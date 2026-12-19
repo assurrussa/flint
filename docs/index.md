@@ -34,13 +34,17 @@ The embedded React and Vue clients can render the same pages from Go.
 
 ## Interface
 
+- [Standalone grids](grids.md)
+- [Standalone forms](forms.md)
 - [Posts with your own handlers](standalone-forms.md)
 - [DataGrid](datagrid.md)
-- [Navigation and dashboards](navigation-dashboard.md)
+- [Dashboards and search](dashboard.md)
+- [Record navigation and widgets](navigation-dashboard.md)
 - [Header shortcuts](header-links.md)
 - [Personal workspace](workspace.md)
 - [Notification center](notification-center.md)
 - [Notification preferences](notification-preferences.md)
+- [React and Vue components](components.md)
 - [Custom React and Vue pages](custom-pages.md)
 
 ## Resources
@@ -88,6 +92,7 @@ The embedded React and Vue clients can render the same pages from Go.
 
 ## Recipes
 
+- [Blog, CRM and shop](recipes.md)
 - [A grid outside the panel](../examples/datagrid-crud/README.md)
 - [A Laravel cache driver](../examples/laravel-driver/README.md)
 - [Build an extension](extensions.md)

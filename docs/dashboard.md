@@ -1,0 +1,112 @@
+# Dashboards, search and feedback
+
+A module can add a shortcut, a metric and search results to the shared
+panel. Keep the underlying data and authorization in the host. Start with
+[the small posts module](grids.md#render-the-first-row) in `flint.Shell`.
+The shell includes `Dashboard` and `Search`.
+
+![The embedded dashboard showing the host's own shortcut](host-dashboard-react.png)
+
+## Link to an existing page
+
+Use the menu ID as the destination. A shortcut to `"posts"` follows the
+configured mount, the title translations and the destination's policy.
+It disappears when the underlying page is unavailable. A dashboard
+button needs no second route declaration.
+
+## Add a metric beside the shortcut
+
+Import `github.com/assurrussa/flint/dashboard`. Return these widgets from
+your module's `Widgets` field. The example has a fixed editorial target.
+Replace the value callback with a read from your service when the target
+varies by team.
+
+<!-- source: testdata/docs/office/posts.go | func postWidgets -->
+```go
+func postWidgets(canPublish func(*web.Request) error) []flint.DashboardWidget {
+    return []flint.DashboardWidget{
+        dashboard.Actions("writing", "Writing").Items(
+            dashboard.Link("posts", "All posts"),
+        ),
+        dashboard.Metric("weekly-goal", "Weekly target").Authorize(canPublish).
+            Value(func(_ *web.Request) (string, error) {
+                return "3", nil
+            }),
+    }
+}
+```
+
+`Authorize` controls who can load the metric. A callback can use the
+request's context and verified identity to scope the query. A host policy
+still applies to the linked page. Use a stable widget key when users can
+save a width or position.
+
+| Data | Builder | Supply |
+| --- | --- | --- |
+| One number or state | `dashboard.Metric` | `Value` with a loader |
+| Active record count | `dashboard.Metric` | `ForResource("products").Count()` with a registered resource |
+| Shortcuts | `dashboard.Actions` | `Items` with authorized destinations |
+| Chart or distribution | `dashboard.Chart` or `dashboard.Distribution` | `Rows` of `flint.WidgetItem` |
+| Recent updates | `dashboard.Activity` or `dashboard.List` | Scoped, bounded rows |
+| Application-specific display | `dashboard.Custom[T]` | A matching client extension and a typed loader |
+
+See [dashboard providers](navigation-dashboard.md#dashboard-providers) for
+the full set of layouts, permission checks and empty states.
+
+## Search your own data
+
+Press **Ctrl K** or **⌘ K** to search available pages. For an application
+shortcut to the hidden creation page, contribute a `flint.SearchProvider`
+from `Module.SearchProviders`. This example checks the same publishing
+policy as the create form and matches the English title.
+
+<!-- source: testdata/docs/office/posts.go | func postSearch -->
+```go
+func postSearch(canPublish func(*web.Request) error) flint.SearchProvider {
+    return func(r *web.Request, query string) ([]flint.SearchItem, error) {
+        if err := canPublish(r); err != nil {
+            return nil, err
+        }
+        if !strings.Contains("new post", strings.ToLower(query)) {
+            return nil, nil
+        }
+        return []flint.SearchItem{{
+            ID: "posts.new", Title: "New post", Group: "Writing",
+            URL: flint.PanelURL(r, "/posts/create"),
+        }}, nil
+    }
+}
+```
+
+The provider receives a nonempty search term. Keep search read-only. For
+a service query, bound the result count and check the viewer's scope
+inside the service. Use a safe local URL and plain titles. An inaccessible
+provider can return `resource.ErrForbidden` to omit its results. The
+destination itself must still reject unauthorized requests.
+
+For model-backed results, opt into
+[RecordNavigation](navigation-dashboard.md#search-favorites-and-shortcuts).
+For a live count in the sidebar, use
+[navigation badges](modules.md#sidebar-icons-counts-and-labels).
+
+## Choose the right notification
+
+| Situation | How to deliver it |
+| --- | --- |
+| A post was saved and the author is still on the page | Set `Success` on the [form](forms.md) or [grid action](grids.md#offer-row-actions). |
+| A custom page completes a command | Call the SDK's [`notify`](custom-pages.md#connect-actions-to-the-shell) after the response succeeds. |
+| A moderator needs a message they can revisit | Enable [NotificationCenter](notification-center.md) and call `panel.Notify` with a verified recipient and a stable event key. |
+| An import or export finishes later | Use [background operation notices](notification-preferences.md#send-a-background-operation-notice) and the host's Laravel worker. |
+
+A temporary message never creates an inbox record by itself. Choose the
+recipient and decide whether the event needs durable delivery. Never put
+a private payload in a notification or badge. Recheck the user's rights
+when opening any link.
+
+## Exercise both roles
+
+Run `go test ./testdata/docs/office` from the repository root. The
+[test host](../testdata/docs/office/posts_test.go) mounts the module at
+`/office` on both client contracts. It checks the list, creation form,
+search results, shortcut data and the actual route used for submission.
+The denied request never invokes the create handler.

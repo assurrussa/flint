@@ -1,5 +1,8 @@
 # DataGrid
 
+For a panel list in one Go handler, start with [RenderGrid](grids.md).
+For a table in your own frontend, [try the standalone components](components.md).
+
 A grid can be used on a custom page or as the list of a Flint resource. Both
 paths render the same table. A host using the grid alone does not register
 CRUD, a panel session, or a default data endpoint.
