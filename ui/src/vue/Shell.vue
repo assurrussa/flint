@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, Link } from '@inertiajs/vue3'
+import { Head, Link, usePage } from '@inertiajs/vue3'
 import { computed, ref, useTemplateRef, watch } from 'vue'
 
 import { receiveDisplay } from '../shared/display.ts'
@@ -11,12 +11,16 @@ import {
 } from '../shared/navigation.ts'
 import type { OperationCenter } from '../shared/operations.ts'
 import Brand from './Brand.vue'
+import type { Inspection } from '../shared/inspector.ts'
+import Inspector from './Inspector.vue'
 import Icon from './Icon.vue'
 import { useLocale } from './locale.ts'
 import ShellSlots from './ShellSlots.vue'
 
 defineOptions({ inheritAttrs: false })
 const props = defineProps<ShellProps & { title: string, active?: string, operationsSummary?: OperationCenter }>()
+const page = usePage()
+const inspection = computed(() => page.flash?.flintInspector as Inspection | undefined)
 const trigger = useTemplateRef<HTMLButtonElement>('trigger')
 const dialog = useTemplateRef<HTMLDialogElement>('dialog')
 const sidebarKey = computed(() => sidebarStorageKey(props.workspace))
@@ -131,7 +135,9 @@ function select(event: MouseEvent) {
         </div>
       </div>
       <ShellSlots :entries="configured.breadcrumbs" :props="props" />
+      <Inspector v-if="inspection?.header" :report="inspection" position="header" />
       <slot />
+      <Inspector v-if="inspection?.footer" :report="inspection" position="footer" />
     </main>
     <footer v-if="configured.footer?.length" class="flint-panel-footer">
       <ShellSlots :entries="configured.footer" :props="props" />

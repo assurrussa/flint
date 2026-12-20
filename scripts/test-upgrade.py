@@ -43,7 +43,7 @@ def publish(source, version):
     files = [source / "go.mod", source / "go.sum", *source.glob("*.go")]
     for name in (
         "appearance", "authhub", "authmail", "oidc", "cmd", "crud", "dashboard", "datagrid", "form",
-        "internal", "locks", "notifyhub", "otp", "realtime", "resource", "workflows",
+        "internal", "locks", "notifyhub", "otp", "realtime", "resource", "telemetry", "inspector", "workflows",
         "views", "ui/dist", "ui/scaffold", "ui/sdk", "ui/src/native",
     ):
         files.extend((source / name).rglob("*"))

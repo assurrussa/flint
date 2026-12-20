@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strings"
 
 	"go.laravel.com/auth"
 	"go.laravel.com/config"
@@ -11,6 +12,7 @@ import (
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
 
+	"github.com/assurrussa/flint/inspector"
 	"github.com/assurrussa/flint/internal/accesscheck"
 	"github.com/assurrussa/flint/internal/adminauth"
 	"github.com/assurrussa/flint/internal/appearance"
@@ -44,9 +46,18 @@ func (h *panelHandler) register(router *routing.Router, _ *config.Config) {
 		panel = h.admin.RegisterRoutes(group, h.requireAccessInitialization, h.panelSessions)
 	}
 	panel = panel.Middleware(web.MiddlewareFunc(h.access))
-	panel.Inertia("/", h.registry.Root).Name(rootRouteName)
+	if observe := h.config.Inspector; observe != nil {
+		root := observe.Document(func(*web.Request) *web.Response { return inertia.Render(h.registry.Root) })
+		panel.Get("/", root).Name(rootRouteName)
+	} else {
+		panel.Inertia("/", h.registry.Root).Name(rootRouteName)
+	}
 	for _, route := range h.registry.Routes {
-		endpoint := panel.Match([]string{route.Method}, route.Path, route.Handler).Name(route.Name)
+		handler := route.Handler
+		if observe := h.config.Inspector; observe != nil && route.Method == http.MethodGet && route.Page != "" {
+			handler = observe.Document(handler)
+		}
+		endpoint := panel.Match([]string{route.Method}, route.Path, handler).Name(route.Name)
 		if route.Precognition != nil {
 			endpoint.Precognitive()
 		}
@@ -319,6 +330,20 @@ func (h *panelHandler) renderPage(r *web.Request, next web.Next, authorized bool
 	if panelweb.IsInertiaForm(r) && r.Method != http.MethodGet && r.Method != http.MethodHead {
 		// The redirect's GET builds the page and its shared state.
 		return next(r)
+	}
+	if observe := h.config.Inspector; observe != nil && authorized && r.Method == http.MethodGet {
+		name := r.Route().Name
+		route := h.registry.RoutesByName[name]
+		scope := inspector.Scope{Page: route.Path}
+		if name == rootRouteName {
+			scope.Page = "/"
+		}
+		if route.Module == "flint.crud" {
+			scope.Resource, _, _ = strings.Cut(strings.TrimPrefix(route.Path, "/"), "/")
+		}
+		if (name == rootRouteName || route.Page != "") && !h.panel.accessService().Superseded(r.Context()) {
+			r = observe.Begin(r, scope)
+		}
 	}
 	state, err := h.state(r, authorized)
 	if err != nil {

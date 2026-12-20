@@ -9,6 +9,8 @@ revisions, history and the audit log unchanged. Once all rows pass,
 With [background operations](background-operations.md#preview-and-confirm-an-import),
 reopen the preview in **My operations**. Confirming it queues a separate job.
 The worker must start writing within the original 15-minute window.
+Use [import telemetry](observability.md#application-telemetry) to measure
+file reads, batch checks and committed rows in the worker.
 
 ## Try the seeded catalogue
 
