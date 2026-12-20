@@ -13,6 +13,18 @@
 
 #### List options
 
+- [#318](https://github.com/assurrussa/flint/pull/318) added `FilterLinks`
+  to `resource.GridPresentation`. A consumer using the positional literal
+  `resource.GridPresentation{summary, layout, views, empty}` built at
+  `7efbe1a0` and failed to compile at `965c7360`. The following replacement
+  built at both revisions. No data migration is required.
+
+  ```go
+  resource.GridPresentation{
+      SummaryFields: summary, Layout: layout, Views: views, EmptyState: empty,
+  }
+  ```
+
 - Use [keyed struct literals](docs/api-compatibility.md#lists-and-sign-in-before-v1)
   for `flint.Grid` and `resource.RecordActionInfo`. A standalone grid can
   select `SummaryFields` for narrow screens. A versioned resource can put
