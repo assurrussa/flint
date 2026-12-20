@@ -16,6 +16,7 @@ const names = (await readdir(directory)).filter(file => file.endsWith('.tsx')).m
 const browser = await chromium.launch()
 try {
   for (const client of ['react', 'vue']) {
+    await testInline(client)
     for (const width of [1280, 320]) {
       const page = await browser.newPage({
         viewport: { width, height: 814 }, colorScheme: width === 320 ? 'dark' : 'light',
@@ -122,6 +123,65 @@ try {
   if (work) await testConsumers(browser)
 } finally {
   await browser.close()
+}
+
+// Hold the background import. A slow or unavailable catalogue must not block
+// the first example, reset its draft or override the latest selection.
+async function testInline(client) {
+  const page = await browser.newPage({ viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true })
+  page.setDefaultTimeout(5000)
+  const select = page.getByLabel('Select a component')
+  const draft = count => page.getByRole('button', { name: 'Add draft (' + count + ')' })
+  const catalog = '**/exampleCatalog-*.js'
+  const gate = Promise.withResolvers()
+  const scripts = []
+  page.on('request', request => {
+    if (request.resourceType() === 'script') scripts.push(request.url())
+  })
+  await page.route(catalog, async route => {
+    await gate.promise
+    await route.continue()
+  })
+  try {
+    const requested = page.waitForRequest(catalog)
+    await page.goto(origin + '/' + client + '/gallery/inline.html', { waitUntil: 'domcontentloaded' })
+    await draft(1).tap()
+    await expect(draft(2)).toBeVisible()
+    await requested
+    await expect(page.locator('.flint-gallery')).toHaveCount(0)
+    assert(scripts.length <= 6, scripts.join('\n'))
+    assert(!scripts.some(url => url.includes('richtext-tiptap')))
+    const language = client === 'react' ? 'Vue' : 'React'
+    const sourceTab = page.getByRole('tab', { name: language, exact: true })
+    await sourceTab.tap()
+    await select.selectOption('DataGrid')
+    await expect(page.getByText('Loading…', { exact: true })).toBeVisible()
+    await select.selectOption('Button')
+    await draft(1).tap()
+    await expect(sourceTab).toHaveAttribute('aria-selected', 'true')
+    gate.resolve()
+    await select.selectOption('Form')
+    const title = page.getByRole('textbox', { name: 'Post title' })
+    await title.fill('Retained')
+    await page.getByLabel('Example package').selectOption('standalone')
+    await expect(title).toHaveValue('Retained')
+    await expect(sourceTab).toHaveAttribute('aria-selected', 'true')
+    await expect(page.locator('.flint-example-source code')).toContainText('flint-' + language.toLowerCase() + '-components/form')
+    assert.equal(scripts.filter(url => url.includes('exampleCatalog-')).length, 1)
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1))
+
+    await page.route(catalog, route => route.abort())
+    await page.reload({ waitUntil: 'domcontentloaded' })
+    await select.selectOption('Form')
+    await expect(page.getByText('Could not load the examples. Reload the page.')).toBeVisible()
+    await select.selectOption('Button')
+    await draft(1).tap()
+    await expect(draft(2)).toBeVisible()
+    console.log('PASS', client, 'inline gallery, delayed and unavailable examples')
+  } finally {
+    gate.resolve()
+    await page.close()
+  }
 }
 
 // Each app resolves one extracted archive with no source aliases. Keep the
