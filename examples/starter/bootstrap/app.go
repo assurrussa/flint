@@ -37,10 +37,14 @@ import (
 	"github.com/assurrussa/flint/realtime"
 	"github.com/assurrussa/flint/resource"
 	"github.com/assurrussa/flint/resource/fields"
+	"github.com/assurrussa/flint/telemetry"
 )
 
 const (
 	databaseDriver        = "database"
+	disabledMode          = "off"
+	automaticMode         = "auto"
+	localEnvironment      = "local"
 	starterRevisionColumn = "revision"
 	neutralBadgeTone      = "neutral"
 )
@@ -140,7 +144,8 @@ func build(
 		modules = hostModules(env, accessCfg, pilot, signOut)
 	}
 	modules = append(modules, auditModules...)
-	modules, photoUploads := independentDemoCatalog(env, &panel, modules, video, surfaces)
+	monitor, monitorErr := starterMonitor(env)
+	modules, photoUploads := independentDemoCatalog(env, &panel, modules, video, surfaces, monitor.Imports())
 	if surfaces.posts {
 		modules = append(modules, Posts())
 	}
@@ -165,6 +170,7 @@ func build(
 	if pilot != nil {
 		modules = append(modules, flint.Module{ID: "starter.category-realtime", ServerRuntime: pilot.gateway.serverRuntime})
 	}
+	modules, inspectorErr := starterInspector(env, &panel, modules)
 	appPanel := flint.New(panel, compose(modules)...)
 	options := laravel.Options{
 		Env:      env,
@@ -185,7 +191,7 @@ func build(
 		Seeders:    seeders.All,
 		Drivers:    []db.Driver{sqlite.Driver, postgres.Driver, mysql.Driver},
 		Register: func(registrar *laravel.Registrar) error {
-			if err := errors.Join(adminErr, backgroundErr); err != nil {
+			if err := errors.Join(adminErr, backgroundErr, monitorErr, inspectorErr); err != nil {
 				return err
 			}
 			disks := registrar.Config().Filesystems
@@ -231,6 +237,9 @@ func build(
 	if pilot != nil {
 		wireCategoryPilot(&options, pilot, appPanel)
 	}
+	panel.Inspector.Install(&options)
+	monitor.Install(&options)
+	installExporter(&options, env, monitor)
 	return options, appPanel
 }
 
@@ -306,7 +315,7 @@ func hostModules(env *config.Env, accessCfg *flint.AccessConfig, pilot *category
 		env.Bool("FLINT_CUSTOM_FIELD", false), env.Bool("FLINT_TEST_AUDIT_FAILURE", false), pilot,
 	)}
 	if env.Bool("FLINT_DEMO_CATALOG", true) {
-		registrations = append(registrations, demoCatalog(false, false, false, false, false)...)
+		registrations = append(registrations, demoCatalog(false, false, false, false, false, telemetry.ImportObserver{})...)
 	}
 	if env.Bool("FLINT_DEMO_ADMIN_PROFILES", false) {
 		registrations = append(registrations, adminProfileResource())
@@ -356,7 +365,7 @@ func applyExampleDefaults(env *config.Env) *config.Env {
 	defaults := map[string]string{
 		"APP_BASE_PATH":    working,
 		"APP_NAME":         "Flint example",
-		"APP_ENV":          "local",
+		"APP_ENV":          localEnvironment,
 		"DATABASE_URL":     starterDatabaseURL(env),
 		"SESSION_DRIVER":   databaseDriver,
 		"LOG_LEVEL":        "warn",

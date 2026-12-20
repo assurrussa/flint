@@ -79,7 +79,7 @@ versions.mkdir(parents=True)
 )
 shutil.copyfile(source / "go.mod", versions / (version + ".mod"))
 release_directories = (
-    "workflows",
+    "telemetry", "inspector", "workflows",
     "appearance", "authhub", "authmail", "oidc", "cmd", "crud", "locks", "notifyhub", "otp", "resource", "realtime",
     "internal", "views", "ui/dist", "ui/scaffold", "ui/sdk", "ui/src/native",
     "dashboard", "datagrid", "form",

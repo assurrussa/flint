@@ -71,13 +71,13 @@ BackgroundOperations installs an optional personal operation centre.
 
 ### BelongsTo
 
-`func BelongsTo[T, R any](key string, title string, name string, scope func(context.Context, *model.Builder[R]) *model.Builder[R], label func(R) string, options ...fields.Option) Relation[T]` · [Source](../../flint.go#L83)
+`func BelongsTo[T, R any](key string, title string, name string, scope func(context.Context, *model.Builder[R]) *model.Builder[R], label func(R) string, options ...fields.Option) Relation[T]` · [Source](../../flint.go#L84)
 
 BelongsTo declares a labelled list column backed by a Laravel belongs&#95;to association. Use fields.Editable to enable the scoped form selector. The foreign key defaults to &#60;association&#62;&#95;id; override it with fields.Column. Scope must add only WHERE predicates.
 
 ### BelongsToMany
 
-`func BelongsToMany[T, R any](key string, title string, name string, scope func(context.Context, *model.Builder[R]) *model.Builder[R], label func(R) string, options ...fields.Option) ManyRelation[T, R]` · [Source](../../flint.go#L97)
+`func BelongsToMany[T, R any](key string, title string, name string, scope func(context.Context, *model.Builder[R]) *model.Builder[R], label func(R) string, options ...fields.Option) ManyRelation[T, R]` · [Source](../../flint.go#L98)
 
 BelongsToMany edits links to existing records together with the parent form. Declare the pivot on the native model, then grant each kind of change explicitly.
 
@@ -179,7 +179,7 @@ ExtendResource creates a patch for the registered resource key. By default start
 
 ### FeatureScopeFor
 
-`func FeatureScopeFor[S feature.Scope](resolve func(context.Context) S) FeatureScope` · [Source](../../flint.go#L144)
+`func FeatureScopeFor[S feature.Scope](resolve func(context.Context) S) FeatureScope` · [Source](../../flint.go#L145)
 
 FeatureScopeFor binds a typed scope resolver (such as auth.User&#91;User&#93;) to evaluate non-global Laravel feature flags across routes, navigation, dashboard widgets and record actions.
 
@@ -191,7 +191,7 @@ FormAction declares a versioned update with a separate parameter struct. Fields 
 
 ### From
 
-`func From(ctx context.Context) *Panel` · [Source](../../flint.go#L231)
+`func From(ctx context.Context) *Panel` · [Source](../../flint.go#L235)
 
 From returns the panel registered with the Laravel application carrying ctx. Like laravel.ServicesOf, it panics if the package was not installed. It does not start server services or grant the caller any permissions.
 
@@ -221,7 +221,7 @@ GuestAuthView applies Flint's public brand and guest preferences to a host-owned
 
 ### HasOne
 
-`func HasOne[T, R any](key string, title string, name string, scope func(context.Context, *model.Builder[R]) *model.Builder[R], label func(R) string, options ...fields.Option) Relation[T]` · [Source](../../flint.go#L107)
+`func HasOne[T, R any](key string, title string, name string, scope func(context.Context, *model.Builder[R]) *model.Builder[R], label func(R) string, options ...fields.Option) Relation[T]` · [Source](../../flint.go#L108)
 
 HasOne declares a read-only display column backed by a Laravel has&#95;one association. Scope must add only WHERE predicates; label formats each loaded related record.
 
@@ -299,13 +299,13 @@ MenuGroup declares a sidebar heading. It appears only when it has visible childr
 
 ### Model
 
-`func Model[T any](definition Resource[T], options ModelOptions[T]) Registration` · [Source](../../flint.go#L212)
+`func Model[T any](definition Resource[T], options ModelOptions[T]) Registration` · [Source](../../flint.go#L216)
 
 Model combines the fields and presentation of a &#91;Resource&#93; with the host's &#91;ModelOptions&#93;. Flint validates the registration when Laravel boots the panel. The host owns the model and its migrations.
 
 ### MorphTo
 
-`func MorphTo[T any](key string, title string, name string, label func(any) string, options ...fields.Option) Relation[T]` · [Source](../../flint.go#L118)
+`func MorphTo[T any](key string, title string, name string, label func(any) string, options ...fields.Option) Relation[T]` · [Source](../../flint.go#L119)
 
 MorphTo declares a read-only display column backed by a Laravel polymorphic morph&#95;to interface field. Label formats each loaded target; nil renders as empty.
 
@@ -317,7 +317,7 @@ NavigationBadges asks the host for decorations on authorized, visible destinatio
 
 ### New
 
-`func New(cfg Config, modules ...Module) *Panel` · [Source](../../flint.go#L239)
+`func New(cfg Config, modules ...Module) *Panel` · [Source](../../flint.go#L243)
 
 New prepares a panel for the host's laravel.Options.Packages. With Laravel authentication, set Config.Authorize to admit staff or install &#91;Access&#93;. Add &#91;CRUD&#93; once for model resources (&#91;StandardModules&#93; includes it). Install &#91;IndependentAuth&#93; for Flint's own administrator accounts and sessions.
 
@@ -443,7 +443,7 @@ RecordNavigation adds server-side search and direct record previews. Only explic
 
 ### Related
 
-`func Related[T, R any](name string, resourceKey string) Collection[T, R]` · [Source](../../flint.go#L75)
+`func Related[T, R any](name string, resourceKey string) Collection[T, R]` · [Source](../../flint.go#L76)
 
 Related displays a native has&#95;many or belongs&#95;to&#95;many association in a tab. The target resource supplies columns, filters, forms and access rules. Each write operation must be enabled explicitly.
 
@@ -1007,7 +1007,7 @@ BatchEdited is dispatched via go.laravel.com/event after an atomic batch edit tr
 
 ### BulkUpdate
 
-`type BulkUpdate struct` · [Source](../../flint.go#L52)
+`type BulkUpdate struct` · [Source](../../flint.go#L53)
 
 | Field | Type and behavior |
 | --- | --- |
@@ -1035,13 +1035,13 @@ Calculation is a server-owned derived value, virtual unless Persist is set.
 
 ### Client
 
-`type Client string` · [Source](../../flint.go#L127)
+`type Client string` · [Source](../../flint.go#L128)
 
 Client selects the embedded browser client.
 
 ### Collection
 
-`type Collection[T any, R any] struct` · [Source](../../flint.go#L70)
+`type Collection[T any, R any] struct` · [Source](../../flint.go#L71)
 
 Collection configures a typed relationship between a parent and its related model.
 
@@ -1058,7 +1058,7 @@ Collection configures a typed relationship between a parent and its related mode
 
 ### Concurrency
 
-`type Concurrency struct` · [Source](../../flint.go#L55)
+`type Concurrency struct` · [Source](../../flint.go#L56)
 
 Concurrency configures how a resource handles concurrent edits.
 
@@ -1070,26 +1070,27 @@ Concurrency configures how a resource handles concurrent edits.
 
 ### Config
 
-`type Config struct` · [Source](../../flint.go#L156)
+`type Config struct` · [Source](../../flint.go#L157)
 
 Config describes the core panel settings installed by the host application. Optional subsystems such as IndependentAuth, Access, NotificationPreferences and CRUD are configured through their respective modules passed to &#91;New&#93;.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`BasePath`](../../flint.go#L158) | `string` BasePath mounts panel routes. An empty value defaults to /admin. |
-| [`Client`](../../flint.go#L159) | `Client` |
-| [`ClientFS`](../../flint.go#L160) | `fs.FS` |
-| [`LoginURL`](../../flint.go#L161) | `string` |
-| [`HomeURL`](../../flint.go#L162) | `string` |
-| [`TablePrefix`](../../flint.go#L164) | `string` TablePrefix overrides FLINT&#95;TABLE&#95;PREFIX for Flint-owned tables. Set it before migrating the database. |
-| [`UploadProfiles`](../../flint.go#L167) | `map[string]resource.Upload` UploadProfiles supplies shared settings for fields.FileFromProfile. An unspecified disk still uses the host application's default Laravel disk. |
-| [`ResolvePrincipal`](../../flint.go#L169) | `func(*web.Request) (Principal, bool, error)` ResolvePrincipal supplies the trusted identity for this panel. A nil resolver uses Laravel authentication. |
-| [`Authorize`](../../flint.go#L172) | `func(context.Context, Principal) error` Authorize checks panel admission for browser, direct Go, MCP and realtime callers. Omit when Access supplies admission through RBAC. |
-| [`DiagnoseError`](../../flint.go#L177) | `func(r *web.Request, failure Failure) (Diagnostic, error)` DiagnoseError grants request-scoped access to a curated internal failure description. A nil callback, an error, or an empty diagnostic withholds it. The host must check the current administrator's permission and return only content safe to include in a browser response. |
-| [`Journal`](../../flint.go#L180) | `*audit.Journal` Journal connects opted-in resources and modules to the application's audit journal. Register its migrations once with Laravel, even when several panels share it. |
-| [`FeatureScope`](../../flint.go#L183) | `FeatureScope` FeatureScope evaluates non-global go.laravel.com/feature flags. Build it with &#91;FeatureScopeFor&#93;. Global flags are evaluated automatically. |
-| [`Vite`](../../flint.go#L187) | `*vite.Vite` Vite optionally enables Vite HMR in APP&#95;ENV=local when the dev server hot file is active. Outside APP&#95;ENV=local, Vite is strictly ignored (fail-closed) and Flint serves its embedded assets. |
-| [`ViteEntries`](../../flint.go#L190) | `[]string` ViteEntries lists the Vite entry points passed to Vite.Tags during local HMR. Defaults to &#91;&#93;string{"app.ts"} when empty. |
+| [`BasePath`](../../flint.go#L159) | `string` BasePath mounts panel routes. An empty value defaults to /admin. |
+| [`Client`](../../flint.go#L160) | `Client` |
+| [`ClientFS`](../../flint.go#L161) | `fs.FS` |
+| [`LoginURL`](../../flint.go#L162) | `string` |
+| [`HomeURL`](../../flint.go#L163) | `string` |
+| [`TablePrefix`](../../flint.go#L165) | `string` TablePrefix overrides FLINT&#95;TABLE&#95;PREFIX for Flint-owned tables. Set it before migrating the database. |
+| [`UploadProfiles`](../../flint.go#L168) | `map[string]resource.Upload` UploadProfiles supplies shared settings for fields.FileFromProfile. An unspecified disk still uses the host application's default Laravel disk. |
+| [`ResolvePrincipal`](../../flint.go#L170) | `func(*web.Request) (Principal, bool, error)` ResolvePrincipal supplies the trusted identity for this panel. A nil resolver uses Laravel authentication. |
+| [`Authorize`](../../flint.go#L173) | `func(context.Context, Principal) error` Authorize checks panel admission for browser, direct Go, MCP and realtime callers. Omit when Access supplies admission through RBAC. |
+| [`DiagnoseError`](../../flint.go#L178) | `func(r *web.Request, failure Failure) (Diagnostic, error)` DiagnoseError grants request-scoped access to a curated internal failure description. A nil callback, an error, or an empty diagnostic withholds it. The host must check the current administrator's permission and return only content safe to include in a browser response. |
+| [`Inspector`](../../flint.go#L181) | `*inspector.Inspector` Inspector measures authorized page and table reads. Install the same inspector on laravel.Options to receive SQL events. |
+| [`Journal`](../../flint.go#L184) | `*audit.Journal` Journal connects opted-in resources and modules to the application's audit journal. Register its migrations once with Laravel, even when several panels share it. |
+| [`FeatureScope`](../../flint.go#L187) | `FeatureScope` FeatureScope evaluates non-global go.laravel.com/feature flags. Build it with &#91;FeatureScopeFor&#93;. Global flags are evaluated automatically. |
+| [`Vite`](../../flint.go#L191) | `*vite.Vite` Vite optionally enables Vite HMR in APP&#95;ENV=local when the dev server hot file is active. Outside APP&#95;ENV=local, Vite is strictly ignored (fail-closed) and Flint serves its embedded assets. |
+| [`ViteEntries`](../../flint.go#L194) | `[]string` ViteEntries lists the Vite entry points passed to Vite.Tags during local HMR. Defaults to &#91;&#93;string{"app.ts"} when empty. |
 
 ### DashboardWidget
 
@@ -1332,13 +1333,13 @@ Failure describes the server error offered to Config.DiagnoseError. Operation us
 
 ### FeatureScope
 
-`type FeatureScope func(ctx context.Context, flag feature.Definition) (any, error)` · [Source](../../flint.go#L139)
+`type FeatureScope func(ctx context.Context, flag feature.Definition) (any, error)` · [Source](../../flint.go#L140)
 
 FeatureScope resolves the active scope for non-global go.laravel.com/feature flags. Construct one with &#91;FeatureScopeFor&#93;. Global flags work automatically without configuring FeatureScope.
 
 ### Field
 
-`type Field struct` · [Source](../../flint.go#L50)
+`type Field struct` · [Source](../../flint.go#L51)
 
 Field declares a model field exposed to the panel.
 
@@ -1643,20 +1644,21 @@ ImportOptions declares one resource's allowed inputs, matching rules and policy.
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`AllowApply`](../../internal/laravelmodel/import.go#L110) | `AllowApply() *ImportOptions[T]` AllowApply opts into confirmed, transactional writes. The model must have revisions, history and database uniqueness for the declared match key. |
-| [`AllowCreate`](../../internal/laravelmodel/import.go#L97) | `AllowCreate() *ImportOptions[T]` AllowCreate permits predicting a create when there is no match. |
-| [`AllowQueue`](../../internal/laravelmodel/import.go#L117) | `AllowQueue() *ImportOptions[T]` AllowQueue enables background previews and, with AllowApply, confirmed writes. Separate writers need the execution table from ImportMigrations. |
-| [`AllowUpdate`](../../internal/laravelmodel/import.go#L103) | `AllowUpdate() *ImportOptions[T]` AllowUpdate permits predicting an update for a single authorized match. |
-| [`Authorize`](../../internal/laravelmodel/import.go#L136) | `Authorize(policy func(context.Context) error) *ImportOptions[T]` Authorize adds a host policy. This is required when Access is absent. |
-| [`CreateMatchField`](../../internal/laravelmodel/import.go#L124) | `CreateMatchField(key string, column string) *ImportOptions[T]` CreateMatchField initializes the nullable text column underlying a read-only MatchField projection on creation only. It never enables general form writes. |
-| [`Fields`](../../internal/laravelmodel/import.go#L59) | `Fields(keys ...string) *ImportOptions[T]` Fields declares required public input keys in display order. |
-| [`Formats`](../../internal/laravelmodel/import.go#L130) | `Formats(formats ...excel.Format) *ImportOptions[T]` Formats restricts the input formats. The default accepts CSV and XLSX. |
-| [`Limits`](../../internal/laravelmodel/import.go#L142) | `Limits(rows int, size int64) *ImportOptions[T]` Limits sets the maximum number of data rows and encoded file bytes. |
-| [`MatchBy`](../../internal/laravelmodel/import.go#L77) | `MatchBy(keys ...string) *ImportOptions[T]` MatchBy identifies one existing record by the combined values of these keys. |
-| [`MatchField`](../../internal/laravelmodel/import.go#L65) | `MatchField(key string, projection string) *ImportOptions[T]` MatchField binds a match-only key to a readable has&#95;one text projection. |
-| [`MaxLength`](../../internal/laravelmodel/import.go#L89) | `MaxLength(chars int, keys ...string) *ImportOptions[T]` MaxLength limits one or more text inputs by character count after normalization. |
-| [`ResolveBy`](../../internal/laravelmodel/import.go#L71) | `ResolveBy(key string, target string, field string) *ImportOptions[T]` ResolveBy looks up an explicit belongs-to field by an exact, readable text field of the target resource. |
-| [`Unique`](../../internal/laravelmodel/import.go#L83) | `Unique(keys ...string) *ImportOptions[T]` Unique requires each listed field to be individually unique, including records in the trash. |
+| [`AllowApply`](../../internal/laravelmodel/import.go#L118) | `AllowApply() *ImportOptions[T]` AllowApply opts into confirmed, transactional writes. The model must have revisions, history and database uniqueness for the declared match key. |
+| [`AllowCreate`](../../internal/laravelmodel/import.go#L105) | `AllowCreate() *ImportOptions[T]` AllowCreate permits predicting a create when there is no match. |
+| [`AllowQueue`](../../internal/laravelmodel/import.go#L125) | `AllowQueue() *ImportOptions[T]` AllowQueue enables background previews and, with AllowApply, confirmed writes. Separate writers need the execution table from ImportMigrations. |
+| [`AllowUpdate`](../../internal/laravelmodel/import.go#L111) | `AllowUpdate() *ImportOptions[T]` AllowUpdate permits predicting an update for a single authorized match. |
+| [`Authorize`](../../internal/laravelmodel/import.go#L144) | `Authorize(policy func(context.Context) error) *ImportOptions[T]` Authorize adds a host policy. This is required when Access is absent. |
+| [`CreateMatchField`](../../internal/laravelmodel/import.go#L132) | `CreateMatchField(key string, column string) *ImportOptions[T]` CreateMatchField initializes the nullable text column underlying a read-only MatchField projection on creation only. It never enables general form writes. |
+| [`Fields`](../../internal/laravelmodel/import.go#L67) | `Fields(keys ...string) *ImportOptions[T]` Fields declares required public input keys in display order. |
+| [`Formats`](../../internal/laravelmodel/import.go#L138) | `Formats(formats ...excel.Format) *ImportOptions[T]` Formats restricts the input formats. The default accepts CSV and XLSX. |
+| [`Limits`](../../internal/laravelmodel/import.go#L150) | `Limits(rows int, size int64) *ImportOptions[T]` Limits sets the maximum number of data rows and encoded file bytes. |
+| [`MatchBy`](../../internal/laravelmodel/import.go#L85) | `MatchBy(keys ...string) *ImportOptions[T]` MatchBy identifies one existing record by the combined values of these keys. |
+| [`MatchField`](../../internal/laravelmodel/import.go#L73) | `MatchField(key string, projection string) *ImportOptions[T]` MatchField binds a match-only key to a readable has&#95;one text projection. |
+| [`MaxLength`](../../internal/laravelmodel/import.go#L97) | `MaxLength(chars int, keys ...string) *ImportOptions[T]` MaxLength limits one or more text inputs by character count after normalization. |
+| [`Observe`](../../internal/laravelmodel/import.go#L61) | `Observe(observer telemetry.ImportObserver) *ImportOptions[T]` Observe measures reads, batch validation and writes for this import. |
+| [`ResolveBy`](../../internal/laravelmodel/import.go#L79) | `ResolveBy(key string, target string, field string) *ImportOptions[T]` ResolveBy looks up an explicit belongs-to field by an exact, readable text field of the target resource. |
+| [`Unique`](../../internal/laravelmodel/import.go#L91) | `Unique(keys ...string) *ImportOptions[T]` Unique requires each listed field to be individually unique, including records in the trash. |
 
 ### ImportPreview
 
@@ -2031,7 +2033,7 @@ MFAPolicy defines when independent password sign-in needs a second factor.
 
 ### ManyRelation
 
-`type ManyRelation[T any, R any] struct` · [Source](../../flint.go#L93)
+`type ManyRelation[T any, R any] struct` · [Source](../../flint.go#L94)
 
 ManyRelation configures a many-to-many selector before Build adds it to Relations.
 
@@ -2045,7 +2047,7 @@ ManyRelation configures a many-to-many selector before Build adds it to Relation
 
 ### ModelOptions
 
-`type ModelOptions[T any] struct` · [Source](../../flint.go#L60)
+`type ModelOptions[T any] struct` · [Source](../../flint.go#L61)
 
 ModelOptions connects a &#91;Resource&#93; to the host application. Scope limits the query to visible rows. Authorize checks each operation. It receives nil for collection and create checks. Both callbacks are required.
 
@@ -2386,7 +2388,7 @@ PageOptions declares an application screen and its optional API. ID names both t
 
 ### Panel
 
-`type Panel struct` · [Source](../../flint.go#L217)
+`type Panel struct` · [Source](../../flint.go#L221)
 
 Panel is a Laravel package that mounts a Flint administrative panel.
 
@@ -2451,7 +2453,7 @@ Panel is a Laravel package that mounts a Flint administrative panel.
 | [`ReadRecordHistory`](../../history.go#L72) | `ReadRecordHistory(ctx context.Context, key string, id string, cursor int64) (HistoryPage, error)` ReadRecordHistory lists changes currently visible to this principal. Start at cursor zero. |
 | [`ReadRecordHistoryCursor`](../../history.go#L82) | `ReadRecordHistoryCursor(ctx context.Context, key string, id string, cursor string) (HistoryPage, error)` ReadRecordHistoryCursor lists changes using an opaque cursor string (supported by both built-in journals and external HistorySource adapters). Start with an empty string. |
 | [`ReadyAdminSSO`](../../independent_auth.go#L300) | `ReadyAdminSSO(ctx context.Context) error` |
-| [`Register`](../../flint.go#L332) | `Register(registrar *go.laravel.com.Registrar) error` Register validates the configuration before installing the panel. |
+| [`Register`](../../flint.go#L336) | `Register(registrar *go.laravel.com.Registrar) error` Register validates the configuration before installing the panel. |
 | [`ReportAdminRecovery`](../../independent_auth.go#L265) | `ReportAdminRecovery(ctx context.Context) error` ReportAdminRecovery reports a spent recovery token in the server configuration. |
 | [`ReportAdminSetup`](../../independent_auth.go#L271) | `ReportAdminSetup(ctx context.Context) error` ReportAdminSetup checks the startup status after migrations. A retained token is safe to ignore once the persistent setup fence has closed. |
 | [`ResolveNotification`](../../notification_preferences.go#L64) | `ResolveNotification(ctx context.Context, id string) (NotificationDelivery, error)` ResolveNotification looks up the current principal's policy before the host constructs its usual notification.Messages and calls notification.Send/Queue. Use the panel application's context and a verified recipient principal, with the same transport-independent admission policy required by other Go operations. |
@@ -2746,19 +2748,19 @@ RecordNavigationOptions selects the command palette resources and badge interval
 
 ### Registration
 
-`type Registration struct` · [Source](../../flint.go#L207)
+`type Registration struct` · [Source](../../flint.go#L211)
 
 Registration is a resource returned by &#91;Model&#93;. Pass it to &#91;CRUD&#93; or contribute it through &#91;Module&#93;.Resources when the panel already has CRUD.
 
 ### Relation
 
-`type Relation[T any] struct` · [Source](../../flint.go#L63)
+`type Relation[T any] struct` · [Source](../../flint.go#L64)
 
 Relation connects a resource field to a Laravel model relationship.
 
 ### RelationManager
 
-`type RelationManager[T any] interface` · [Source](../../flint.go#L67)
+`type RelationManager[T any] interface` · [Source](../../flint.go#L68)
 
 RelationManager adds a native collection to a saved record's viewer and editor. Use &#91;Related&#93; to bind the collection to a registered resource.
 
@@ -2783,7 +2785,7 @@ RepeaterSpec configures an inline group before registration.
 
 ### Resource
 
-`type Resource[T any] struct` · [Source](../../flint.go#L47)
+`type Resource[T any] struct` · [Source](../../flint.go#L48)
 
 Resource describes the screens for a Laravel model. Key determines the resource URL under the panel. Fields declare which model values to expose. For editable fields, choose a Concurrency policy or supply custom writers.
 
@@ -3653,7 +3655,7 @@ QueuesView permits reading the configured queue snapshots.
 
 ### React
 
-`const React Client = "react"` · [Source](../../flint.go#L131)
+`const React Client = "react"` · [Source](../../flint.go#L132)
 
 React is the default client.
 
@@ -3739,7 +3741,7 @@ SocketSubscribe covers admission and renewal of a protected subscription.
 
 ### Vue
 
-`const Vue Client = "vue"` · [Source](../../flint.go#L133)
+`const Vue Client = "vue"` · [Source](../../flint.go#L134)
 
 Vue is the Vue client.
 

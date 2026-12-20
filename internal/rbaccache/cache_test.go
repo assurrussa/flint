@@ -16,6 +16,34 @@ import (
 
 var errSource = errors.New("fixture source failed")
 
+func TestSupersededWhileReloadIsPending(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		data := &catalog{}
+		data.generation.Store(3)
+		cache := start(t, &source{catalog: data}, rbaccache.Options{RefreshInterval: time.Hour})
+		if err := cache.WaitReady(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		if cache.Superseded(3) || !cache.Superseded(2) {
+			t.Fatal("unexpected initial snapshot")
+		}
+		data.generation.Store(5)
+		cache.Notify(5)
+		cache.Notify(4)
+		if !cache.Superseded(3) || !cache.Superseded(4) {
+			t.Fatal("stale generation accepted before reload")
+		}
+		if index, err := cache.Current(); err != nil || index.Generation() != 3 {
+			t.Fatal("ordinary snapshot changed before reload")
+		}
+		time.Sleep(time.Second)
+		if index, err := cache.Current(); err != nil || index.Generation() != 5 || cache.Superseded(5) {
+			t.Fatal("refresh did not converge")
+		}
+	})
+}
+
 func TestFreshnessStartsBeforeReadingSnapshot(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {

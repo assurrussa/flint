@@ -538,7 +538,7 @@ An independent section returned by flint.EditSections, ready for SectionEditor.
 
 ### Shell
 
-`Shell({ title, children, operationsSummary, ...props }: Props)` · [value source](../../ui/src/react/Shell.tsx#L24)
+`Shell({ title, children, operationsSummary, ...props }: Props)` · [value source](../../ui/src/react/Shell.tsx#L26)
 
 ### ShellProps
 
@@ -778,7 +778,7 @@ Invalidate the current bell count after an application event. The server supplie
 
 ### registerMessages
 
-`registerMessages(locale: Language, messages: Record<string, string>)` · [value source](../../ui/src/shared/locale.ts#L1174)
+`registerMessages(locale: Language, messages: Record<string, string>)` · [value source](../../ui/src/shared/locale.ts#L1184)
 
 ### restoreFocus
 

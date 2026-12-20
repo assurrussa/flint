@@ -20,6 +20,7 @@ import (
 	"go.laravel.com/vite"
 	"go.laravel.com/web"
 
+	"github.com/assurrussa/flint/inspector"
 	"github.com/assurrussa/flint/internal/adminauth"
 	"github.com/assurrussa/flint/internal/clientbundle"
 	"github.com/assurrussa/flint/internal/featuregate"
@@ -175,6 +176,9 @@ type Config struct {
 	// The host must check the current administrator's permission and return only
 	// content safe to include in a browser response.
 	DiagnoseError func(r *web.Request, failure Failure) (Diagnostic, error)
+	// Inspector measures authorized page and table reads. Install the same
+	// inspector on laravel.Options to receive SQL events.
+	Inspector *inspector.Inspector
 	// Journal connects opted-in resources and modules to the application's audit journal.
 	// Register its migrations once with Laravel, even when several panels share it.
 	Journal *audit.Journal
@@ -520,6 +524,11 @@ func (p *Panel) compile(bundle clientBundle, invitation *invitationPanel) (*pane
 	)
 	if err != nil {
 		return nil, fmt.Errorf("flint: %w", err)
+	}
+	if observe := p.config.Inspector; observe != nil {
+		for _, compiled := range resources {
+			laravelmodel.ObserveSelections(compiled, observe.ForTable)
+		}
 	}
 	ctx.operations.resources = resources
 

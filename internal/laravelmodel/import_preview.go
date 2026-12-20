@@ -9,6 +9,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"go.laravel.com/db"
@@ -78,12 +79,15 @@ func (s *store[T]) previewImport(
 	seen := o.newSeen()
 	var lines []*importLine
 	start := 0
+	var validating time.Duration
 	flush := func() error {
 		batch := lines[start:]
 		if len(batch) == 0 {
 			return nil
 		}
-		if err := s.checkImportBatch(ctx, batch, seen); err != nil {
+		elapsed, err := s.measureImportBatch(ctx, batch, seen)
+		validating += elapsed
+		if err != nil {
 			return err
 		}
 		for i, line := range batch {
@@ -96,6 +100,7 @@ func (s *store[T]) previewImport(
 		importing.Progress(ctx, start)
 		return ctx.Err()
 	}
+	reading := o.observer.Read()
 	result, err := importing.Read(ctx, req, fields, o.maxRows, o.maxBytes, func(row importing.Row) error {
 		lines = append(lines, &importLine{Row: row})
 		if len(lines)-start == importBatchSize {
@@ -103,6 +108,7 @@ func (s *store[T]) previewImport(
 		}
 		return nil
 	})
+	reading.Finish(validating)
 	if err != nil {
 		return importing.Preview{}, err
 	}
@@ -138,6 +144,12 @@ func (o *ImportOptions[T]) newSeen() importSeen {
 		seen.unique[key] = make(importValues)
 	}
 	return seen
+}
+
+func (s *store[T]) measureImportBatch(ctx context.Context, batch []*importLine, seen importSeen) (time.Duration, error) {
+	validation := s.options.Import.observer.Validate()
+	err := s.checkImportBatch(ctx, batch, seen)
+	return validation.Finish(0), err
 }
 
 func (s *store[T]) checkImportBatch(ctx context.Context, batch []*importLine, seen importSeen) error {

@@ -167,10 +167,12 @@ func (s *store[T]) parseImport(
 		return importing.Confirmation{}, nil, importing.ErrInvalid
 	}
 	var lines []*importLine
+	reading := o.observer.Read()
 	mapping, err := importing.Read(ctx, in.Request, o.inputFields(), o.maxRows, o.maxBytes, func(row importing.Row) error {
 		lines = append(lines, &importLine{Row: row})
 		return nil
 	})
+	reading.Finish(0)
 	if err != nil {
 		return importing.Confirmation{}, nil, err
 	}
@@ -264,7 +266,9 @@ func (s *store[T]) commitImport(
 	if !confirmation.CanStartWrite(ctx) {
 		return importing.Report{}, importing.ErrStale
 	}
+	writing := s.options.Import.observer.Write()
 	receipt, err := s.writeImport(ctx, lines, confirmation)
+	writing.Finish(0)
 	if err != nil {
 		return importing.Report{}, err
 	}
@@ -282,6 +286,9 @@ func (s *store[T]) commitImport(
 	if err := importing.Finish(ctx, confirmation, data); err != nil {
 		return importing.Report{}, err
 	}
+	if err := s.options.Import.observer.Committed(ctx, receipt.Report.Created+receipt.Report.Updated); err != nil {
+		return importing.Report{}, err
+	}
 	return receipt.Report, ctx.Err()
 }
 
@@ -289,7 +296,7 @@ func (s *store[T]) checkImportPlan(ctx context.Context, lines []*importLine, con
 	o := s.options.Import
 	seen := o.newSeen()
 	for batch := range slices.Chunk(lines, importBatchSize) {
-		if err := s.checkImportBatch(ctx, batch, seen); err != nil {
+		if _, err := s.measureImportBatch(ctx, batch, seen); err != nil {
 			return err
 		}
 	}

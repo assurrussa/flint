@@ -203,6 +203,11 @@ separately with four empty disposable databases. Set
 `FLINT_TEST_BATCH_EDIT_REACT_MYSQL_URL` and `FLINT_TEST_BATCH_EDIT_VUE_MYSQL_URL`.
 The runner checks every selected database before it builds the consumer.
 
+Run `make test-browser-inspector` for permission changes, history and the
+two clients. `make test-telemetry` runs the same queued import with
+different server and worker settings. See [local profiling](docs/client-profile.md#measure-observation-overhead)
+for the server benchmarks and the limits of local timings.
+
 Run `make test-realtime` (local TLS/browser) and `make test-echo` (published
 GoWebSocket, or pass `GOWEBSOCKET=/path/to/checkout`) when changing those integrations.
 

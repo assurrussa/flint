@@ -50,7 +50,7 @@ def publish(module, version, manifest, source, files):
 files = list(root.glob("*.go")) + [root / "go.sum"]
 for name in (
     "appearance", "authhub", "authmail", "oidc", "cmd", "crud", "dashboard", "datagrid", "form",
-    "internal", "locks", "notifyhub", "otp", "realtime", "resource", "workflows",
+    "internal", "locks", "notifyhub", "otp", "realtime", "resource", "telemetry", "inspector", "workflows",
     "views", "ui/dist", "ui/scaffold", "ui/sdk", "ui/src/native",
 ):
     files.extend((root / name).rglob("*"))

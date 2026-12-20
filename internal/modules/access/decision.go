@@ -172,6 +172,17 @@ func (p *Service) CanManageAccess(ctx context.Context) error {
 	return p.CheckAccess(ctx, Manage)
 }
 
+// Superseded checks for a known revocation window without reloading access
+// storage or changing a request's original decision.
+func (p *Service) Superseded(ctx context.Context) bool {
+	if p.Config == nil {
+		return false
+	}
+	d, err := p.BoundAccess(ctx)
+	runtime := p.Runtime()
+	return err != nil || runtime == nil || runtime.cache.Superseded(d.Generation())
+}
+
 // BoundAccess reuses the request's verified decision and RCU generation.
 func (p *Service) BoundAccess(ctx context.Context) (Decision, error) {
 	decision, ok := accesscheck.From(ctx).(Decision)

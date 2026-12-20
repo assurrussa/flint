@@ -59,6 +59,41 @@ memory cache. It ignores host application settings such as `FLINT_BASE_PATH`,
 `FLINT_MFA_MODE` and `FLINT_DEMO_CATALOG`. Use `FLINT_REACT_PORT` and
 `FLINT_VUE_PORT` to override the local browser test ports.
 
+## Measure observation overhead
+
+See [SQL Inspector and application telemetry](observability.md) for the setup.
+
+```sh
+go test -p=1 -count=3 -benchmem -benchtime=500ms -run '^$' \
+  -bench '^Benchmark(InspectorDocument|Listener|ImportPreviewTelemetry)$' \
+  ./inspector . ./internal/laravelmodel
+```
+
+These are local medians of three runs on Apple M5 Pro, Darwin arm64,
+Go 1.27.5. Listener measures one event with an existing host listener.
+HTML includes the panel, two SQLite grids (one with COUNT), an external
+source and document serialization. Baseline has no Inspector configuration.
+Off explicitly disables it and exception enables it only elsewhere. Preview
+measures a 129-row CSV in batches of 64, 64 and 1. Small variations between
+runs are expected. Recheck on the application workload before setting budgets.
+
+| Operation and mode | ns/op | B/op | Allocations/op |
+| --- | ---: | ---: | ---: |
+| Listener, baseline | 1.638 | 0 | 0 |
+| Listener, off | 1.637 | 0 | 0 |
+| Listener, exception | 3.397 | 0 | 0 |
+| Listener, detailed | 135.9 | 64 | 1 |
+| Listener, debug | 657.4 | 332 | 9 |
+| HTML, baseline | 115462 | 89815 | 731 |
+| HTML, off | 114468 | 89537 | 729 |
+| HTML, exception | 114636 | 89644 | 732 |
+| HTML, basic | 125666 | 97088 | 804 |
+| HTML, detailed | 129407 | 100922 | 831 |
+| HTML, debug | 139502 | 111130 | 866 |
+| Preview, off | 657066 | 1470037 | 7773 |
+| Preview, basic | 653333 | 1469897 | 7773 |
+| Preview, extended | 644367 | 1470031 | 7773 |
+
 ## Profile an order list
 
 From the repository root, run `make profile-orders` with Go, Python 3,
