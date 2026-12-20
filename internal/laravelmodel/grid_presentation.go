@@ -19,7 +19,11 @@ func CloneGridPresentation(src *resource.GridPresentation) *resource.GridPresent
 	grid := *src
 	grid.SummaryFields = slices.Clone(src.SummaryFields)
 	if links := src.FilterLinks; links != nil {
-		grid.FilterLinks = &resource.GridFilterLinks{Key: links.Key, Values: slices.Clone(links.Values)}
+		labels := maps.Clone(links.Labels)
+		for value, translations := range labels {
+			labels[value] = maps.Clone(translations)
+		}
+		grid.FilterLinks = &resource.GridFilterLinks{Key: links.Key, Values: slices.Clone(links.Values), Labels: labels}
 	}
 	if empty := src.EmptyState; empty != nil {
 		grid.EmptyState = &resource.GridEmptyState{Text: empty.Text, Translations: maps.Clone(empty.Translations)}
@@ -90,8 +94,8 @@ func checkGridFilterLinks(links *resource.GridFilterLinks, available map[string]
 		return nil
 	}
 	field, ok := available[links.Key]
-	if !ok || !field.Filter || field.Kind != resource.Text || len(links.Values) == 0 {
-		return fmt.Errorf("grid filter links require a visible filterable text column and badge values for %q", links.Key)
+	if !ok || !field.Filter || (field.Kind != resource.Text && field.Kind != resource.Boolean) || len(links.Values) == 0 {
+		return fmt.Errorf("grid filter links for %q require a visible filterable text or boolean column with badges", links.Key)
 	}
 	seen := make(map[string]bool, len(links.Values))
 	for _, value := range links.Values {
@@ -99,6 +103,16 @@ func checkGridFilterLinks(links *resource.GridFilterLinks, available map[string]
 			return fmt.Errorf("unknown or repeated grid filter value %q for %q", value, links.Key)
 		}
 		seen[value] = true
+	}
+	for value, translations := range links.Labels {
+		if !seen[value] || len(translations) == 0 {
+			return fmt.Errorf("invalid grid filter link labels for %q on %q", value, links.Key)
+		}
+		for language, label := range translations {
+			if strings.TrimSpace(language) == "" || strings.TrimSpace(label) == "" {
+				return fmt.Errorf("empty grid filter link language or label for %q on %q", value, links.Key)
+			}
+		}
 	}
 	return nil
 }

@@ -271,9 +271,21 @@ test('exports a cross-page selection in list order and reports only the number o
   await confirm(low);
   const downloads = [];
   page.on('download', file => downloads.push(file.suggestedFilename()));
+  const shortcuts = page.locator('.flint-filter-links');
+  const release = Promise.withResolvers();
+  await page.route(url => url.pathname === orders + '/export', async route => {
+    await release.promise;
+    await route.continue();
+  }, { times: 1 });
   const empty = page.waitForResponse(response => new URL(response.url()).pathname === orders + '/export');
-  await button(toolbar, 'CSV').click();
+  try {
+    await button(toolbar, 'CSV').click();
+    await expect(shortcuts).toHaveJSProperty('inert', true);
+  } finally {
+    release.resolve();
+  }
   expect((await empty).status()).toBe(409);
+  await expect(shortcuts).toHaveJSProperty('inert', false);
   await expect(toolbar).toContainText('No records are available. Refresh your selection.');
   await button(page, 'Filters 2').click();
   await page.locator('#filter-status').selectOption('confirmed');

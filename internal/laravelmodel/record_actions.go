@@ -19,10 +19,23 @@ func validateBadges(field resource.Field) error {
 	if len(field.Badges) == 0 {
 		return nil
 	}
-	if field.Kind != resource.Text || field.Display != "" || field.Upload != nil {
-		return errors.New("badges require a plain text field")
+	if (field.Kind != resource.Text && field.Kind != resource.Boolean) || field.Display != "" || field.Upload != nil {
+		return errors.New("badges require a plain text or boolean field")
+	}
+	if field.Kind == resource.Boolean && field.ListText != nil {
+		return errors.New("boolean badges require the original value, without DisplayUsing")
 	}
 	for value, badge := range field.Badges {
+		if field.Kind == resource.Boolean {
+			if value != "true" && value != "false" {
+				return fmt.Errorf("unknown boolean badge %q, use true or false", value)
+			}
+			for language, label := range badge.Labels {
+				if strings.TrimSpace(language) == "" || strings.TrimSpace(label) == "" {
+					return fmt.Errorf("empty boolean badge language or label for %q", value)
+				}
+			}
+		}
 		if value == "" || strings.TrimSpace(badge.Label) == "" ||
 			!slices.Contains([]string{"neutral", "info", "success", "warning", "danger"}, badge.Tone) {
 			return fmt.Errorf("invalid status badge %q", value)

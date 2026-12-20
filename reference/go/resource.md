@@ -176,7 +176,7 @@ AvailableAction contains the public metadata of an authorized action.
 
 `type Badge struct` · [Source](../../resource/action_command.go#L41)
 
-Badge formats a text value using the client's localized status palette.
+Badge formats a text or boolean value using the client's localized status palette.
 
 | Field | Type and behavior |
 | --- | --- |
@@ -813,50 +813,51 @@ GalleryUploadConfig describes the server-enforced upload rules exposed to &#60;G
 
 ### GridColumn
 
-`type GridColumn struct` · [Source](../../resource/grid.go#L37)
+`type GridColumn struct` · [Source](../../resource/grid.go#L39)
 
 GridColumn uses CSS pixels for an optional width and left/right for Pin.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Key`](../../resource/grid.go#L38) | `string` |
-| [`Hidden`](../../resource/grid.go#L39) | `bool` |
-| [`Width`](../../resource/grid.go#L40) | `int` |
-| [`Pin`](../../resource/grid.go#L41) | `string` |
+| [`Key`](../../resource/grid.go#L40) | `string` |
+| [`Hidden`](../../resource/grid.go#L41) | `bool` |
+| [`Width`](../../resource/grid.go#L42) | `int` |
+| [`Pin`](../../resource/grid.go#L43) | `string` |
 
 ### GridEmptyState
 
-`type GridEmptyState struct` · [Source](../../resource/grid.go#L24)
+`type GridEmptyState struct` · [Source](../../resource/grid.go#L26)
 
 GridEmptyState supplies plain text for an empty, unfiltered resource list. Text is required and serves as the fallback for missing translations.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Text`](../../resource/grid.go#L25) | `string` |
-| [`Translations`](../../resource/grid.go#L26) | `map[string]string` |
+| [`Text`](../../resource/grid.go#L27) | `string` |
+| [`Translations`](../../resource/grid.go#L28) | `map[string]string` |
 
 ### GridFilterLinks
 
 `type GridFilterLinks struct` · [Source](../../resource/grid.go#L17)
 
-GridFilterLinks shows shortcuts for one filterable text column above the list. Values are badge keys in display order. The list reuses the badge labels and adds an All link that clears only this filter.
+GridFilterLinks shows shortcuts for one visible, filterable text or boolean column. Values lists badge keys in display order. Boolean keys are "true" and "false". The list adds an All link that clears only this filter.
 
 | Field | Type and behavior |
 | --- | --- |
 | [`Key`](../../resource/grid.go#L18) | `string` |
 | [`Values`](../../resource/grid.go#L19) | `[]string` |
+| [`Labels`](../../resource/grid.go#L21) | `map[string]map[string]string` Labels overrides the badge text for links only, keyed by value and then language. |
 
 ### GridLayout
 
-`type GridLayout struct` · [Source](../../resource/grid.go#L30)
+`type GridLayout struct` · [Source](../../resource/grid.go#L32)
 
 GridLayout describes a table independently of the rows currently loaded.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Columns`](../../resource/grid.go#L31) | `[]GridColumn` |
-| [`Density`](../../resource/grid.go#L32) | `string` |
-| [`StickyHeader`](../../resource/grid.go#L33) | `bool` |
+| [`Columns`](../../resource/grid.go#L33) | `[]GridColumn` |
+| [`Density`](../../resource/grid.go#L34) | `string` |
+| [`StickyHeader`](../../resource/grid.go#L35) | `bool` |
 
 ### GridPresentation
 
@@ -874,19 +875,19 @@ GridPresentation supplies the initial table layout, named views and empty state.
 
 ### GridView
 
-`type GridView struct` · [Source](../../resource/grid.go#L46)
+`type GridView struct` · [Source](../../resource/grid.go#L48)
 
 GridView defines a reusable query and optional alternative layout. Sort is a sortable field key, prefixed with "-" for descending order.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`ID`](../../resource/grid.go#L47) | `string` |
-| [`Name`](../../resource/grid.go#L48) | `string` |
-| [`Names`](../../resource/grid.go#L49) | `map[string]string` |
-| [`Layout`](../../resource/grid.go#L50) | `*GridLayout` |
-| [`Filters`](../../resource/grid.go#L51) | `map[string]string` |
-| [`Sort`](../../resource/grid.go#L52) | `string` |
-| [`PageSize`](../../resource/grid.go#L53) | `int` |
+| [`ID`](../../resource/grid.go#L49) | `string` |
+| [`Name`](../../resource/grid.go#L50) | `string` |
+| [`Names`](../../resource/grid.go#L51) | `map[string]string` |
+| [`Layout`](../../resource/grid.go#L52) | `*GridLayout` |
+| [`Filters`](../../resource/grid.go#L53) | `map[string]string` |
+| [`Sort`](../../resource/grid.go#L54) | `string` |
+| [`PageSize`](../../resource/grid.go#L55) | `int` |
 
 ### InitialValue
 

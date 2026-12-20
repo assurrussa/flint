@@ -11,12 +11,14 @@ type GridPresentation struct {
 	EmptyState    *GridEmptyState  `json:"emptyState,omitempty"`
 }
 
-// GridFilterLinks shows shortcuts for one filterable text column above the list.
-// Values are badge keys in display order. The list reuses the badge labels and
-// adds an All link that clears only this filter.
+// GridFilterLinks shows shortcuts for one visible, filterable text or boolean column.
+// Values lists badge keys in display order. Boolean keys are "true" and "false".
+// The list adds an All link that clears only this filter.
 type GridFilterLinks struct {
 	Key    string   `json:"key"`
 	Values []string `json:"values"`
+	// Labels overrides the badge text for links only, keyed by value and then language.
+	Labels map[string]map[string]string `json:"labels,omitempty"`
 }
 
 // GridEmptyState supplies plain text for an empty, unfiltered resource list.

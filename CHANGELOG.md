@@ -13,6 +13,11 @@
 
 #### List options
 
+- `resource.GridFilterLinks` gained an optional `Labels` field. Replace
+  `resource.GridFilterLinks{key, values}` with
+  `resource.GridFilterLinks{Key: key, Values: values}`. The keyed form
+  builds both before and after this change. Existing URLs still work.
+
 - [#318](https://github.com/assurrussa/flint/pull/318) added `FilterLinks`
   to `resource.GridPresentation`. A consumer using the positional literal
   `resource.GridPresentation{summary, layout, views, empty}` built at
@@ -148,6 +153,10 @@ after #177 and cover only their own host configurations.
 
 ### Added
 
+- [Boolean shortcuts](docs/datagrid.md#filter-a-boolean-field) use the
+  field's badge labels by default. Set `GridFilterLinks.Labels` to change
+  only the link text by value and language. Rebuild custom React and Vue
+  clients with the matching SDK.
 - [Status links](docs/datagrid.md#switch-between-order-statuses) let users
   switch between subsets of a resource without losing search or other filters.
   Set `FilterLinks` on a keyed `resource.GridPresentation`. Rebuild custom
