@@ -147,9 +147,11 @@ function DialogSurface({
   const { t } = useLocale()
   const dialog = useRef<HTMLDialogElement>(null)
   const trigger = useRef<HTMLElement | null>(null)
+  const fallback = useRef(focusFallback)
   const titleId = useId()
 
   useLayoutEffect(() => {
+    fallback.current = focusFallback
     const el = dialog.current
     if (!el) return
     if (open) {
@@ -164,12 +166,15 @@ function DialogSurface({
     }
   }, [open, focusFallback])
 
-  useLayoutEffect(() => () => {
-    if (dialog.current?.open) {
-      dialog.current.close()
-      restoreFocus(trigger.current, focusFallback)
+  // Changing a callback during editing must not close and reopen the dialog.
+  useLayoutEffect(() => {
+    const el = dialog.current
+    return () => {
+      if (!el?.open) return
+      el.close()
+      restoreFocus(trigger.current, fallback.current)
     }
-  }, [focusFallback])
+  }, [])
 
   const classes = ['flint-sdk-dialog', className].filter(Boolean).join(' ')
   const closeText = closeLabel ?? t('Close')

@@ -118,17 +118,17 @@ try {
       console.log('PASS', client, width, names.length, 'live examples, clipboard and local interactions')
     }
   }
-  if (work) await testCopies(browser)
+  if (work) await testConsumers(browser)
 } finally {
   await browser.close()
 }
 
-// Build exactly what went to the clipboard. Each fresh app resolves one
-// extracted archive and the pinned framework toolchain, with no source aliases.
-async function testCopies(browser) {
+// Each app resolves one extracted archive with no source aliases. Keep the
+// copied examples on stock Vite, separate from the full SDK dialog tests.
+async function testConsumers(browser) {
   assert.equal(copies.size, 8)
   const tools = join(work, 'node_modules/.bin')
-  for (const target of ['standalone', 'panel']) {
+  for (const target of ['standalone', 'panel', 'dialogs']) {
     for (const client of ['react', 'vue']) {
       const id = target + '-' + client
       const app = join(work, id)
@@ -140,32 +140,70 @@ async function testCopies(browser) {
         await copyFile(join(work, 'app', file), join(app, file))
       }
       const react = client === 'react'
-      for (const name of ['Form', 'DataGrid']) {
-        const file = name + (react ? '.tsx' : '.vue')
-        await writeFile(join(app, file), copies.get(target + '/' + file))
-      }
       const entry = react ? 'main.tsx' : 'main.ts'
       const imports = react ? "import { createRoot } from 'react-dom/client'" : "import { createApp } from 'vue'"
       const lines = [imports]
-      for (const component of ['Form', 'DataGrid']) {
+      const dialogs = target === 'dialogs'
+      const components = dialogs ? ['Dialogs'] : ['Form', 'DataGrid']
+      if (dialogs) {
+        await writeFile(join(app, 'vite.config.mjs'), `
+          import { flintBuild } from '@assurrussa/${pkg}/build'
+          export default flintBuild('${client}', { entry: './index.html' })
+        `)
+      }
+      for (const component of components) {
+        const file = component + (react ? '.tsx' : '.vue')
+        if (dialogs) await copyFile(new URL(file, import.meta.url), join(app, file))
+        else await writeFile(join(app, file), copies.get(target + '/' + file))
         lines.push("import " + component + " from './" + component + (react ? "'" : ".vue'"))
         lines.push(react ? "createRoot(document.getElementById('" + component + "')!).render(<" + component + " />)"
           : "createApp(" + component + ").mount('#" + component + "')")
       }
       await writeFile(join(app, entry), lines.join('\n'))
       await writeFile(join(app, 'index.html'), '<!doctype html><meta name="viewport" content="width=device-width">' +
-        '<div data-example="Form" id="Form"></div><div data-example="DataGrid" id="DataGrid"></div>' +
+        components.map(name => `<div data-example="${name}" id="${name}"></div>`).join('') +
         '<script type="module" src="./' + entry + '"></script>')
       const opts = { cwd: app, stdio: 'inherit' }
       execFileSync(join(tools, 'vue-tsc'), ['--noEmit'], opts)
       execFileSync(join(tools, 'vite'), ['build', '--base', './', '--outDir', join(work, 'dist', id), '--emptyOutDir'], opts)
       const page = await browser.newPage({ viewport: { width: 320, height: 640 } })
       await page.goto(origin + '/' + id + '/')
-      await exercise(page, 'Form')
-      await exercise(page, 'DataGrid')
+      if (dialogs) await testDialogs(page)
+      else for (const component of components) await exercise(page, component)
       assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
       await page.close()
-      console.log('PASS copied', id, 'Form and DataGrid')
+      console.log('PASS', id, dialogs ? 'Modal and Drawer focus' : 'copied Form and DataGrid')
+    }
+  }
+}
+
+async function testDialogs(page) {
+  const button = name => page.getByRole('button', { name, exact: true })
+  for (const name of ['Modal', 'Drawer']) {
+    const opener = button(name)
+    const note = page.getByRole('textbox', { name: 'Note', exact: true })
+    await page.reload()
+    await opener.press('Enter')
+    await opener.evaluate(el => el.addEventListener('focus', () => {
+      el.dataset.returns = String(Number(el.dataset.returns ?? 0) + 1)
+    }))
+    await note.focus()
+    await page.keyboard.type('Notes')
+    await expect(note).toHaveValue('Notes')
+    await expect(note).toBeFocused()
+    await expect(opener).not.toHaveAttribute('data-returns')
+    await note.press('Escape')
+    await expect(opener).toBeFocused()
+    await expect(opener).toHaveAttribute('data-returns', '1')
+
+    for (const exit of ['Escape', 'Unmount']) {
+      await page.reload()
+      await opener.press('Enter')
+      await button('Remove opener').click()
+      await expect(opener).toHaveCount(0)
+      if (exit === 'Escape') await page.keyboard.press('Escape')
+      else await button('Unmount').click()
+      await expect(button('Return to list')).toBeFocused()
     }
   }
 }
