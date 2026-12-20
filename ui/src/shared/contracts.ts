@@ -359,6 +359,7 @@ export interface BulkUpdateAction {
 
 export interface RecordAction {
   key: string
+  primary?: boolean
   label: string
   labels?: Localized
   icon?: string

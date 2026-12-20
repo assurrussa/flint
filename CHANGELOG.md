@@ -11,6 +11,13 @@
   [Back up and migrate account links](docs/admin-auth.md#upgrade-existing-sso-links)
   with old writers stopped. Existing SSO sessions require a fresh sign-in.
 
+#### List options
+
+- Use [keyed struct literals](docs/api-compatibility.md#lists-and-sign-in-before-v1)
+  for `flint.Grid` and `resource.RecordActionInfo`. A standalone grid can
+  select `SummaryFields` for narrow screens. A versioned resource can put
+  one command in the row with `Primary()`. Both settings are optional.
+
 #### Panel routes introduced before v1
 
 - Since [#270](https://github.com/assurrussa/flint/pull/270), callers may

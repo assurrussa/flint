@@ -7,11 +7,11 @@ See the [Go API guide](../docs/go-api.md) for common tasks and imports.
 
 | Package | Declarations | Methods | Fields |
 | --- | ---: | ---: | ---: |
-| [`flint`](go/flint.md) | 388 | 297 | 842 |
+| [`flint`](go/flint.md) | 388 | 299 | 843 |
 | [`flint/appearance`](go/appearance.md) | 8 | 2 | 28 |
 | [`flint/authhub`](go/authhub.md) | 3 | 11 | 6 |
 | [`flint/authmail`](go/authmail.md) | 5 | 4 | 4 |
-| [`flint/crud`](go/crud.md) | 21 | 9 | 0 |
+| [`flint/crud`](go/crud.md) | 22 | 9 | 0 |
 | [`flint/dashboard`](go/dashboard.md) | 17 | 31 | 0 |
 | [`flint/datagrid`](go/datagrid.md) | 21 | 2 | 40 |
 | [`flint/datagrid/laravel`](go/datagrid-laravel.md) | 7 | 0 | 5 |
@@ -21,7 +21,7 @@ See the [Go API guide](../docs/go-api.md) for common tasks and imports.
 | [`flint/oidc`](go/oidc.md) | 3 | 11 | 6 |
 | [`flint/otp`](go/otp.md) | 11 | 8 | 18 |
 | [`flint/realtime`](go/realtime.md) | 17 | 10 | 47 |
-| [`flint/resource`](go/resource.md) | 177 | 28 | 485 |
+| [`flint/resource`](go/resource.md) | 177 | 28 | 486 |
 | [`flint/resource/fields`](go/resource-fields.md) | 57 | 0 | 0 |
 | [`flint/workflows/admininvite`](go/workflows-admininvite.md) | 16 | 3 | 4 |
 | [`flint/integrations/gouploads`](go/integrations-gouploads.md) | 12 | 21 | 39 |

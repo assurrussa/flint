@@ -25,6 +25,28 @@ func officeConfig(client flint.Client) flint.Config {
 	}
 }
 
+func TestReport(t *testing.T) {
+	for _, client := range []flint.Client{flint.React, flint.Vue} {
+		t.Run(string(client), func(t *testing.T) {
+			read := func(r *web.Request) error {
+				if r.Header.Get("X-Test-Role") != "reader" {
+					return resource.ErrForbidden
+				}
+				return nil
+			}
+			panel := flint.New(officeConfig(client), flint.Shell(Report(read))...)
+			app := laraveltest.New(t, laravel.Options{Packages: []laravel.Package{panel}})
+			app.Get("/office/posts").AssertForbidden().AssertDontSee("A weekend by the coast")
+			reader := app.WithHeader("X-Test-Role", "reader")
+			reader.Get("/office/posts").AssertOK().AssertInertia(flint.GridPage).
+				AssertProp("grid.title", "Posts").AssertProp("grid.rows.0.values.title", "A weekend by the coast").
+				AssertPropMissing("grid.links.0")
+			reader.Get("/office/posts/create").AssertNotFound()
+			reader.PostJSON("/office/posts", struct{}{}).AssertStatus(http.StatusMethodNotAllowed)
+		})
+	}
+}
+
 func TestOffice(t *testing.T) {
 	for _, client := range []flint.Client{flint.React, flint.Vue} {
 		t.Run(string(client), func(t *testing.T) {

@@ -9,6 +9,12 @@ Use the public package in application code. Types marked `internal` are implemen
 
 ## Functions
 
+### AllRows
+
+`func AllRows[T any](_ context.Context, query *model.Builder[T]) *model.Builder[T]` · [Source](../../crud/scopes.go#L12)
+
+AllRows keeps the supplied Laravel query intact for a shared table. Use an explicit restricted scope for tenant or owner boundaries. AllRows never grants an operation. ModelOptions.Authorize is still required.
+
 ### DateRange
 
 `func DateRange[T any](key string, label string, column string) Filter[T]` · [Source](../../crud/range.go#L50)
@@ -53,7 +59,7 @@ IntRange filters an integer column by an inclusive "min..max" query string. Eith
 
 ### ModelScope
 
-`func ModelScope[T any](scope func(*model.Builder[T]) *model.Builder[T]) func(context.Context, *model.Builder[T]) *model.Builder[T]` · [Source](../../crud/scopes.go#L12)
+`func ModelScope[T any](scope func(*model.Builder[T]) *model.Builder[T]) func(context.Context, *model.Builder[T]) *model.Builder[T]` · [Source](../../crud/scopes.go#L19)
 
 ModelScope adapts a native Laravel scope to ModelOptions.Scope. Flint groups the predicate on the resource connection before applying any list filters. Keep a context-aware Scope for restrictions that depend on the current user.
 
@@ -71,13 +77,13 @@ Scope filters a resource by a named, typed predicate. The callback must add cond
 
 ### ScopeToggle
 
-`func ScopeToggle[T any](key Key[bool], label string, scope func(*model.Builder[T]) *model.Builder[T]) Filter[T]` · [Source](../../crud/scopes.go#L39)
+`func ScopeToggle[T any](key Key[bool], label string, scope func(*model.Builder[T]) *model.Builder[T]) Filter[T]` · [Source](../../crud/scopes.go#L46)
 
 ScopeToggle applies a Laravel model scope when the checkbox is enabled. An explicit false leaves the query unchanged. Use ScopeValue with a bool factory to filter by either value.
 
 ### ScopeValue
 
-`func ScopeValue[T any, V Value](key Key[V], label string, factory func(V) func(*model.Builder[T]) *model.Builder[T]) Filter[T]` · [Source](../../crud/scopes.go#L25)
+`func ScopeValue[T any, V Value](key Key[V], label string, factory func(V) func(*model.Builder[T]) *model.Builder[T]) Filter[T]` · [Source](../../crud/scopes.go#L32)
 
 ScopeValue binds a parameterized Laravel model scope to a list filter. The factory runs only when the query applies the validated filter.
 
@@ -123,7 +129,7 @@ Filter describes an exact field binding or an application-defined predicate.
 | [`Descriptor`](../../crud/filters.go#L145) | `Descriptor() resource.Filter` Descriptor returns metadata for the list controls. |
 | [`IsExact`](../../crud/filters.go#L153) | `IsExact() bool` IsExact reports whether this filter is bound to a readable resource field. |
 | [`IsScope`](../../crud/filters.go#L156) | `IsScope() bool` IsScope reports whether this filter declares a predicate. |
-| [`IsScopeToggle`](../../crud/scopes.go#L54) | `IsScopeToggle() bool` IsScopeToggle reports whether explicit false disables a native scope. |
+| [`IsScopeToggle`](../../crud/scopes.go#L61) | `IsScopeToggle() bool` IsScopeToggle reports whether explicit false disables a native scope. |
 | [`Prepare`](../../crud/filters.go#L159) | `Prepare(raw string) (Predicate[T], error)` Prepare validates input and binds it to a named predicate without running it. |
 | [`WithLabels`](../../crud/filters.go#L138) | `WithLabels(labels map[string]string) Filter[T]` WithLabels adds localized labels for a named filter. |
 

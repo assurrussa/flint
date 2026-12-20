@@ -38,6 +38,12 @@ func TestRecordActionConfiguration(t *testing.T) {
 		assertStartupError(t, panel, want)
 	}
 	check("duplicate record action", publish, publish)
+	archive := flint.Action[post]("archive", "Archive").Primary().
+		Authorize(func(context.Context, post) error { return nil }).
+		Writes("status").Handle(func(context.Context, post) (map[string]any, error) {
+		return map[string]any{"status": "archived"}, nil
+	})
+	check("only one primary record action", publish.Primary(), archive)
 	check("missing record action", nil)
 	check("requires AccessConfig", publish.Permission("posts.publish"))
 	def.Fields[0] = fields.Text("status", "Status", fields.Badges(map[string]resource.Badge{

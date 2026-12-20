@@ -47,6 +47,8 @@ func TestMakeResourceGeneratesFormattedGoAndProtectsOverwrite(t *testing.T) {
 		t.Fatalf("unexpected output: %s", out)
 	}
 
+	assertGeneratedSource(t, filepath.Join(dir, "order_item_test.go"),
+		"func TestOrderItemResourceDeniesUnassignedStaff", `app.Get("/admin/order-items").AssertForbidden()`)
 	target := filepath.Join(dir, "order_item.go")
 	body, err := os.ReadFile(target)
 	if err != nil {
@@ -85,6 +87,26 @@ func TestMakeResourceGeneratesFormattedGoAndProtectsOverwrite(t *testing.T) {
 	}
 	if !strings.Contains(string(updated), `Key:   "line-items"`) || !strings.Contains(string(updated), `return "sales_items"`) {
 		t.Fatalf("overwritten resource missing custom key/table:\n%s", updated)
+	}
+}
+
+func TestMakeResourceProtectsExistingTest(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	path := filepath.Join(dir, "invoice_test.go")
+	const custom = "package catalog\n\n// Host regression test.\n"
+	if err := os.WriteFile(path, []byte(custom), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, err := runCommand(t, commands.MakeResourceCommand(), "--dir", dir, "--pkg", "catalog", "Invoice")
+	if err == nil || !strings.Contains(err.Error(), "invoice_test.go") {
+		t.Fatalf("expected a test file collision, got %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "invoice.go")); !os.IsNotExist(err) {
+		t.Fatal("generator wrote half a resource")
+	}
+	if got, err := os.ReadFile(path); err != nil || string(got) != custom {
+		t.Fatal("generator overwrote the host test")
 	}
 }
 

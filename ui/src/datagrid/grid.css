@@ -95,6 +95,7 @@
 .datagrid-table tbody tr:last-child td { border-block-end: 0; }
 .datagrid-table tbody tr:hover { background: var(--datagrid-hover, #fafafa); }
 .datagrid-table .datagrid-actions { inline-size: 1%; text-align: end; }
+.datagrid-actions :focus-visible { scroll-margin-inline: 1rem; }
 .datagrid-action-list, .datagrid-pagination { display: flex; align-items: center; gap: .5rem; }
 .datagrid-action-list { justify-content: end; }
 .datagrid-pagination { justify-content: end; margin-block: .5rem; }

@@ -45,6 +45,7 @@ different package, qualify the type with the package name, for example
 ## Declare fields
 
 In your admin package import `github.com/assurrussa/flint`,
+`github.com/assurrussa/flint/crud`,
 `github.com/assurrussa/flint/resource` and
 `github.com/assurrussa/flint/resource/fields`. The resource key determines
 the URL. Choose editable fields explicitly.
@@ -62,7 +63,7 @@ func products() flint.Registration {
         Concurrency: flint.Concurrency{RevisionColumn: "revision"},
         SoftDelete:  true,
     }, flint.ModelOptions[Product]{
-        Scope: productScope, Authorize: authorizeProduct,
+        Scope: crud.AllRows[Product], Authorize: authorizeProduct,
     })
 }
 ```
@@ -81,18 +82,18 @@ before choosing a concurrency strategy.
 
 ## Scope reads and authorize operations
 
-Import `context` and `go.laravel.com/model`. This example admits employees
-to a single shared catalog. For a tenant application, restrict the builder
-to the verified tenant before returning it. Deny the request if you cannot
-establish that scope.
+Import `context` for the policy. Every admitted employee in this example
+shares the same catalog. `crud.AllRows[Product]` keeps the existing query,
+connection and filters. It never grants permission. Registration still
+requires both `Scope` and `Authorize`. On the older revision in the
+[installation guide](installation.md), use the explicit scope shown
+[in the posts tutorial](posts-tutorial.md#give-editors-a-list-and-a-form).
 
-<!-- source: example_model_test.go | func productScope | func authorizeProduct -->
+For [multiple organizations](organization-fields.md), restrict the builder
+to the verified tenant. A missing membership must deny access.
+
+<!-- source: example_model_test.go | func authorizeProduct -->
 ```go
-func productScope(_ context.Context, q *model.Builder[Product]) *model.Builder[Product] {
-    // Staff share one catalogue. Flint filters by deletion state.
-    return q
-}
-
 func authorizeProduct(_ context.Context, operation resource.Operation, row *Product) error {
     switch operation {
     case resource.List, resource.Create, resource.Update, resource.Restore:
@@ -114,12 +115,16 @@ policy with [Access](access.md#bind-permissions-to-operations).
 
 ## Register once
 
-For an existing site with a `cfg` containing its staff policy, add one
-`CRUD` module to the shell.
+Keep the application's existing `cfg`, staff policy and modules.
+If you started with `flint.Shell()`, assign it to `modules` first.
 
 ```go
-panel := flint.New(cfg, flint.Shell(flint.CRUD(products()))...)
+modules = append(modules, flint.CRUD(products()))
+panel := flint.New(cfg, modules...)
 ```
+
+If you already registered `flint.CRUD(...)`, add `products()` to that
+call. Use only one CRUD module.
 
 If your app already has `flint.StandardModules()`, contribute the
 registration through a [module's Resources](modules.md#extending-flint-and-laravel).
@@ -160,3 +165,24 @@ links to separately tested features.
 The [larger product example](../examples/laravel-resource/admin/products.go)
 adds category selection, search, photos, actions and bulk restore without
 adding UI methods to the model.
+
+### Extend the product catalogue
+
+1. To select a category, add `flint.BelongsTo[models.Product]` to
+   `ModelOptions.Relations`. The [product example](../examples/laravel-resource/admin/products.go)
+   uses the model's native relation and excludes categories in the trash.
+2. Put `name`, `price` and `active` on a Product tab and `category` on a
+   Catalogue tab using [Presentation.Tabs](resource-forms.md). Both forms
+   can share the layout.
+3. Add an Activate [row action](datagrid-resource-map.md#validate-a-resource-and-add-a-row-action)
+   to `Resource.Actions`. Authorize it for inactive products and have
+   the handler return `map[string]any{"active": true}`. Flint checks the
+   revision and both the update and action policies when the user clicks.
+4. To create products from the seller editor or link existing stores, add
+   a [relation manager](relation-manager.md) to the saved parent resource.
+5. To group products with a custom page, use a [Go module](modules.md#extending-flint-and-laravel)
+   with `Resources: []flint.Registration{products}` and the same route pattern as
+   the [About module](../examples/minimal/main.go). Keep one `flint.CRUD()`
+   without registrations in the panel. `StandardModules()` already includes it.
+
+For a read-only product preview from Go, see [Read a registered resource](go-api.md#read-a-registered-resource).

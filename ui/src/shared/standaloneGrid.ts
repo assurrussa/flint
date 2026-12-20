@@ -48,6 +48,7 @@ export interface StandaloneGrid {
   title: string
   titles?: Localized
   description?: string
+  summaryFields?: string[]
   columns: (GridColumn & { format?: 'datetime' | 'timestamp' })[]
   searchable?: boolean
   filters?: Filter[]
@@ -144,7 +145,7 @@ export function gridProps(grid: StandaloneGrid, language: Language, t: Translate
         [key, display(Object.hasOwn(row.values, key) ? row.values[key] : null, language, undefined, undefined, format)])),
     })),
     label: localizedTitle(language, grid), emptyLabel: t(emptyLabel(grid)),
-    actionsLabel: t('Actions'), summaryFields: columns.map(column => column.key), translate: t,
+    actionsLabel: t('Actions'), summaryFields: grid.summaryFields?.length ? grid.summaryFields : columns.map(column => column.key), translate: t,
     sort: selection?.sort ? { key: selection.sort, direction: selection.desc ? 'descending' : 'ascending' } : undefined,
     pager,
     sizeLabel: t('Rows per page'), restartLabel: t('Back to results'),

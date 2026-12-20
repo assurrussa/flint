@@ -176,15 +176,15 @@ management](access.md#move-an-existing-site-to-access).
 
 ### Troubleshoot the first request
 
-| Symptom | Check |
-| --- | --- |
-| The site sends you to a missing `/login` | Configure `LoginURL` with the actual site route or install independent login for a new app. |
-| A signed-in user gets 403 | Check the verified principal and the staff policy before investigating role grants. |
-| `flint:admin:create is unavailable` | Flint is registered in host-login mode. Use an existing staff account. For a separate directory, enable `flint.IndependentAuth()` (`FLINT_INDEPENDENT_AUTH=true` in Starter), migrate and run the command again. |
-| `flint:admin:create` does not appear in `go run . list` | Check that this entry point registers the panel. Both login modes list the command. Verify with `go run . flint:admin:create --help`. |
-| `flint.Shell` is undefined | Run `go list -m github.com/assurrussa/flint`. Check for a stale version, workspace override or local replacement. |
-| The admin panel works but the welcome page fails | Build the site's own assets with `npm ci && npm run build` in the template. |
-| A custom client fails at startup | [Rebuild the matching SDK](#match-a-custom-client-to-the-registered-resources) before starting the server. |
+| Symptom | Likely cause | Fix and verify |
+| --- | --- | --- |
+| The browser opens a missing `/login` | The default login URL is still active. | Set `LoginURL` to the site's sign-in route. Open the panel in a private window and check the redirect. |
+| A signed-in employee sees 403 | The staff policy rejected the principal or the resource requires another grant. | Check `Namespace`, `Subject` and the staff directory. Compare the dashboard and the direct resource URL for an editor and a reader. |
+| `flint:admin:create is unavailable` | The site owns login. | Sign in as site staff. For separate accounts, enable `flint.IndependentAuth()` (`FLINT_INDEPENDENT_AUTH=true` in Starter), migrate and run the command again. |
+| `flint:admin:create` is missing from `go run . list` | The entry point did not register the panel. | Register the panel in your Laravel options. Check `go run . flint:admin:create --help` in either login mode. |
+| `flint.Shell` is undefined | Go resolved a different version. | Check `go list -m github.com/assurrussa/flint`, the active workspace and replacements. Install the documented version and rebuild. |
+| The dashboard loads but the welcome page fails | The site has no Vite assets. | Run `npm ci && npm run build` in the site and reload `/`. |
+| The custom client fails at startup | A registered page or editor is missing from its manifest. | [Rebuild the matching SDK](#match-a-custom-client-to-the-registered-resources), restart and check `go run . flint:doctor --json`. |
 
 ### Reproduce the first login
 
@@ -201,7 +201,9 @@ to a directory to retain the resulting `go.mod` and `go.sum`.
 
 The test uses disposable PostgreSQL databases and Chromium to verify both
 embedded clients, the owner CLI, host admission, the welcome page, the
-version API and the first Access grant.
+version API and the first Access grant. It publishes posts through both
+login paths and removes the host resource without deleting data. It then
+builds the [Analytics page](custom-pages.md#start-with-one-page) for both SDKs.
 
 ## Choose how to extend the panel
 
@@ -280,125 +282,30 @@ Older clients can omit both. `contract` identifies the manifest format and
 identifies the deployed files, including host extensions. The server still
 checks every asset listed in the manifest against its SHA-256 digest.
 
-### Check deployment readiness
+## Check deployment readiness
 
-After applying migrations, check the same configuration that the web process
-will use. Run this command before directing traffic to the new version.
-
-```sh
-go run . flint:doctor --strict --json
-```
-
-The command returns exit code 1 and a JSON report with `ok: false` if a
-required check fails. Read the failed check's `connection` and `id`.
-
-| Check | What to verify |
-| --- | --- |
-| `database.connection` | The writer is reachable and can read the migration ledger and schema metadata. |
-| `database.migrations` | Run the missing migrations on the indicated writer. |
-| `database.schema` | Inspect the reported table, its required columns and the configured prefix. Restore the intended settings before retrying. |
-
-The strict check reads the actual tables of enabled built-in storage modules
-under the resolved panel prefix. It also checks journal and business import
-storage on their own connections. With a configured journal, resource exports
-and staff profile edits require journal tables on the application writer even
-when record history uses a separate database. A host-authenticated dashboard with no
-storage modules needs no database. Application tables and external packages
-with their own storage still need their own deployment checks. For custom
-module migrations, Flint checks their registration in the migration ledger.
-
-Doctor never runs migrations or repairs tables. Without `--strict`, the
-existing diagnostic mode treats pending panel migrations as warnings and
-does not require physical schema verification for the panel.
+Apply the migrations and run `go run . flint:doctor --strict --json`.
+[Diagnose a failed check](configuration.md#check-the-deployed-application)
+before sending traffic to the new version.
 
 ### Running HTTP services
 
-Registering `panel` in `options.Packages` fits a host that owns the lifecycle.
-To let Flint manage the panel's HTTP services, use `return panel.Run(options)`
-at your command entry point. It registers the package, dispatches Laravel's
-commands and joins the services before closing the app. Only a serving HTTP
-host starts them. Migrations, console commands and queue workers do not.
-
-If the application calls `app.Serve` directly, wrap it once with
-[`panel.RunServerRuntime`](modules.md#optional-server-services). Both paths
-manage Access, the independent login mail worker and SSO readiness when
-configured. Starting those services again in the host would duplicate work.
+`panel.Run(options)` manages the HTTP services for enabled modules.
+If you serve the application yourself, follow the
+[host lifecycle](host-application.md#running-http-services).
 
 ### Keep list policies efficient
 
-Create the lookup once during panel composition with
-`lookup := laravel.OnceFor(loadStaff)`. Key it by the verified Flint principal
-and any tenant that affects the read. Share directory reads within the
-current HTTP request and check each row independently.
-See [Measure list policies](access.md#measure-list-policies).
+Share directory reads [within one request](access.md#measure-list-policies).
+Keep each row's access decision separate.
 
 ## Add products to the same panel
 
-Start with your application's [Product model](../examples/laravel-resource/models/product.go)
-and migrations. Declare `Revision int64` and `DeletedAt *time.Time` directly on
-the model. Use a big integer `revision` column for concurrent edits and a
-nullable `deleted_at` timestamp for [reversible deletion](datagrid.md#resource-trash).
-Every writer must advance the revision. Import `github.com/assurrussa/flint/resource/fields`
-for the field declarations.
-
-In the [existing site](#existing-site-with-a-staff-policy), import your
-model package as `models`. Use the following body of `main` with your
-staff policy, product scope and operation policy. This assumes
-`bootstrap.Options()` already registers the site's sign-in route. If you
-register routes in `main`, keep those options and pass them to `panel.Run`.
-
-```go
-products := flint.Model(flint.Resource[models.Product]{
-    Key: "products", Title: "Products",
-    Fields: []flint.Field{
-        fields.Text("name", "Name", fields.Editable(), fields.Required(), fields.Searchable()),
-        fields.Integer("price", "Price in cents", fields.Editable(), fields.Required(), fields.Sortable()),
-        fields.Boolean("active", "Active", fields.Editable(), fields.Filterable()),
-    },
-    Concurrency: flint.Concurrency{RevisionColumn: "revision"},
-    SoftDelete:  true,
-}, flint.ModelOptions[models.Product]{
-    Scope: productScope, Authorize: authorizeProduct,
-})
-panel := flint.New(flint.Config{
-    Client:    flint.Client(os.Getenv("FLINT_CLIENT")),
-    BasePath:  os.Getenv("FLINT_BASE_PATH"),
-    LoginURL:  "/staff/sign-in",
-    Authorize: authorizeStaff,
-}, flint.Dashboard(), flint.Sidebar(), flint.CRUD(products))
-if err := panel.Run(bootstrap.Options()); err != nil {
-    log.Fatal(err)
-}
-```
-
-Open `/admin/products` to search by name, sort by price and filter by activity.
-Both embedded clients provide the list, record preview and CRUD forms.
-
-In the [working example and SQLite test](../example_model_test.go), the host
-admits one Laravel account to a single catalogue. Its scope returns the query
-unchanged. In a multi-tenant application, restrict the query to the caller's
-tenant. Flint applies the `deleted_at` filter for the catalogue and the trash.
-The product policy allows staff to list, create, edit and restore products.
-Only inactive products can move to the trash.
+Follow the [tested product resource](resources.md) to add search, filters,
+revision checks, trash and restore to your existing modules.
+For a first project with working forms and a publish command, see
+[the posts tutorial](posts-tutorial.md).
 
 ### Extend the product catalogue
 
-1. To select a category, add `flint.BelongsTo[models.Product]` to
-   `ModelOptions.Relations`. The [product example](../examples/laravel-resource/admin/products.go)
-   uses the model's native relation and excludes categories in the trash.
-2. Put `name`, `price` and `active` on a Product tab and `category` on a
-   Catalogue tab using [Presentation.Tabs](resource-forms.md). Both forms
-   can share the layout.
-3. Add an Activate [row action](datagrid-resource-map.md#validate-a-resource-and-add-a-row-action)
-   to `Resource.Actions`. Authorize it for inactive products and have
-   `Changes` return `map[string]any{"active": true}`. Flint checks the
-   revision and both the update and action policies when the user clicks.
-4. To create products from the seller editor or link existing stores, add
-   a [relation manager](relation-manager.md) to the saved parent resource.
-5. To group products with a custom page, use a [Go module](modules.md#extending-flint-and-laravel)
-   with `Resources: []flint.Registration{products}` and the same route pattern as
-   the [About module](../examples/minimal/main.go). Keep one `flint.CRUD()`
-   without registrations in the panel. `StandardModules()` already includes it.
-
-For a custom React or Vue component, see [Add an admin page](custom-pages.md).
-For a read-only product preview from Go, see [Read a registered resource](go-api.md#read-a-registered-resource).
+[Add a category, action or related records](resources.md#extend-the-product-catalogue).

@@ -2,17 +2,38 @@
 
 Create a draft, edit its title, move it to the trash, restore it and publish it.
 The same Go code serves the embedded React and Vue clients. This example uses
-one editorial team. Every independent administrator can edit posts. Only
-drafts can be published or moved to the trash.
+one editorial team. Only drafts can be published or moved to the trash.
+
+| Where are you starting? | First step |
+| --- | --- |
+| The site already has staff accounts | [Keep the site login](#keep-the-site-login) |
+| The project needs a separate administrator login | [Install the panel](#install-the-panel) |
+
+Both paths use the same table, model, forms and publish action.
 
 <details lang="ru">
 <summary>Как создать и опубликовать первый пост</summary>
 
-Установите Flint в новый проект Laravel Go, добавьте таблицу и модель `Post`.
+Сохраните вход через сайт или создайте отдельную учётную запись Flint.
+Добавьте таблицу и модель `Post`.
 В форме можно изменить только заголовок. Для публикации откройте меню строки и
 выберите **Publish**. Сервер проверит право на операцию и текущую версию записи.
 
 </details>
+
+## Keep the site login
+
+[Mount Flint with your staff policy](installation.md#existing-site-with-a-staff-policy).
+Keep the site's routes, guard and existing modules. This example calls your
+staff check `authorizeStaff` and reads a separate `users.can_publish` flag.
+Use your application's equivalent permission if you already have one. For
+the sample PostgreSQL site, a migration can add the flag with
+`ALTER TABLE users ADD can_publish boolean NOT NULL DEFAULT false`.
+Grant it to an editor in your staff directory. Leave it off for a second
+employee so you can check the denial.
+
+Continue with [the posts table](#add-the-posts-table). If your module
+path differs from `app`, adjust the imports and the generator's model path.
 
 ## Install the panel
 
@@ -123,6 +144,105 @@ type Post struct {
 }
 ```
 
+## Inspect the model
+
+From the application root, ask Flint which columns it can display.
+
+```sh
+go run . flint:make:resource Post --model app/models.Post --revision-column revision --suggest
+```
+
+The command prints field declarations without writing files. Choose
+`title` and `published`. Leave `deleted_at` to the trash and restore actions.
+
+<details>
+<summary>Generate a starting point for a larger model</summary>
+
+```sh
+go run . flint:make:resource Post --model app/models.Post --revision-column revision --fields=title,published
+```
+
+Inspect `internal/panel/resources/post.go`. It denies access until you
+supply a policy. On the current branch the generator includes a denial test.
+Run `go test ./internal/panel/resources`. The [generator guide](resource-modules.md)
+shows how to adapt that file. For this walkthrough leave it unregistered.
+The complete registration below includes editing, deletion and publication.
+
+</details>
+
+## Choose the editor policy
+
+Create **one** `editor.go` beside `main.go`. Keep your existing policy for
+admission to the panel. The resource checks each operation separately.
+
+### Site staff
+
+Use this file for a site with Laravel authentication and integer user IDs.
+An admitted staff member still needs the publishing grant.
+
+<!-- source: testdata/first-login/tutorial/site/editor.go -->
+```go
+package main
+
+import (
+    "context"
+    "strconv"
+
+    "go.laravel.com/db"
+
+    "github.com/assurrussa/flint"
+    "github.com/assurrussa/flint/resource"
+)
+
+func authorizeEditor(ctx context.Context) error {
+    p, ok := flint.PrincipalFrom(ctx)
+    if !ok || p.Namespace != "laravel" {
+        return resource.ErrForbidden
+    }
+    if err := authorizeStaff(ctx, p); err != nil {
+        return err
+    }
+    id, err := strconv.ParseInt(p.Subject, 10, 64)
+    if err != nil || id < 1 || strconv.FormatInt(id, 10) != p.Subject {
+        return resource.ErrForbidden
+    }
+    allowed, err := db.Table("users").On(db.From(ctx).Writer()).
+        WhereEq("id", id).WhereEq("can_publish", true).Exists(ctx)
+    if err != nil {
+        return err
+    }
+    if !allowed {
+        return resource.ErrForbidden
+    }
+    return nil
+}
+```
+
+### Separate administrators
+
+In this small installation every independent administrator is an editor.
+Restrict the policy if your team has other roles.
+
+<!-- source: testdata/first-login/tutorial/editor.go -->
+```go
+package main
+
+import (
+    "context"
+
+    "github.com/assurrussa/flint"
+    "github.com/assurrussa/flint/resource"
+)
+
+func authorizeEditor(ctx context.Context) error {
+    p, ok := flint.PrincipalFrom(ctx)
+    if !ok || p.Namespace != "flint-admin" {
+        return resource.ErrForbidden
+    }
+    return nil
+}
+```
+
 ## Give editors a list and a form
 
 Create `posts.go` next to `main.go`. Choose the fields that can be read,
@@ -153,6 +273,9 @@ func posts(actions ...flint.RecordAction[models.Post]) flint.Registration {
             fields.Text("title", "Title", fields.Editable(), fields.Required(), fields.Sortable()),
             fields.Boolean("published", "Published", fields.Filterable()),
         },
+        Presentation: resource.Presentation{
+            Grid: &resource.GridPresentation{SummaryFields: []string{"title", "published"}},
+        },
         Concurrency: flint.Concurrency{RevisionColumn: "revision"},
         SoftDelete:  true,
     }, flint.ModelOptions[models.Post]{
@@ -165,9 +288,8 @@ func posts(actions ...flint.RecordAction[models.Post]) flint.Registration {
 }
 
 func managePosts(ctx context.Context, op resource.Operation, post *models.Post) error {
-    user, ok := flint.PrincipalFrom(ctx)
-    if !ok || user.Namespace != "flint-admin" {
-        return resource.ErrForbidden
+    if err := authorizeEditor(ctx); err != nil {
+        return err
     }
     switch op {
     case resource.List, resource.Create, resource.Update, resource.Restore:
@@ -181,9 +303,26 @@ func managePosts(ctx context.Context, op resource.Operation, post *models.Post) 
 }
 ```
 
-Replace the module list at the end of the `flint.New` call in `main.go`.
-Pass `flint.IndependentAuth(), flint.Dashboard(), flint.Sidebar(), flint.CRUD(posts())`.
-There is no additional route or menu entry to register for this resource.
+The shared query above is for one team. With the current branch you
+can use `Scope: crud.AllRows[models.Post]` from
+`github.com/assurrussa/flint/crud` in place of the identity function.
+For multiple teams, [scope the query and authorize each write](organization-fields.md).
+
+Add the resource to the modules in `main.go` once. On the site, keep
+`cfg` and all your existing modules, including any custom pages.
+
+```go
+modules = append(modules, flint.CRUD(posts()))
+panel := flint.New(cfg, modules...)
+```
+
+If the site currently passes `flint.Shell()...` inline, give it a name
+with `modules := flint.Shell()` first. If it already has `flint.CRUD(...)`,
+append `posts()` to that call. For the new project, keep
+`flint.IndependentAuth()` and `flint.Dashboard()` and add
+`flint.Sidebar(), flint.CRUD(posts())` after them.
+
+The resource supplies its own routes and menu link.
 
 ```sh
 go run . migrate
@@ -214,7 +353,7 @@ import (
     "github.com/assurrussa/flint/resource"
 )
 
-func publishPost() flint.RecordAction[models.Post] {
+func publishPost() flint.ActionSpec[models.Post] {
     return flint.Action[models.Post]("publish", "Publish").
         Icon("check").Confirm("Publish this post?").
         Authorize(func(ctx context.Context, post models.Post) error {
@@ -236,11 +375,97 @@ select **Publish** and confirm.
 After a reload the **Published** column shows **Yes**. Both **Publish** and
 **Move to trash** disappear because the server checks the saved post.
 
+On the current branch you can put the action directly in the row with
+`flint.CRUD(posts(publishPost().Primary()))`. On a draft, press Enter on
+**Publish**, press Escape to cancel and check that focus returns to the
+button. Confirm to publish. The action uses the same permission and revision
+checks in either position. On a phone, select **Summary** to fit the
+title, status and actions on the screen. The full table scrolls horizontally.
+
+Try opening the same draft in two tabs. Change the title in one and try to
+publish the old revision in the other. The second request returns HTTP 409.
+Refresh the list, check the title and publish the current revision.
+
 To switch clients, stop the server and run the same application with Vue.
 
 ```sh
 FLINT_CLIENT=vue SERVER_HOST=127.0.0.1 go run . serve
 ```
+
+## Check the policy
+
+On the site, open the panel as the second staff member. The **Posts**
+link is absent. Opening the panel's `/posts` route directly returns 403.
+Remove just the posts registration and restart. The route now returns 404
+for the editor, the site keeps serving its own pages and the posts remain
+in the database.
+
+<details>
+<summary>Test the site policy and publication with Laravel Go</summary>
+
+Keep the posts registration for normal use. Place `posts_test.go` beside
+`main.go` in the sample site and run `go test -count=1 -run '^TestPublishPost$' .`.
+This test uses an isolated SQLite database and Laravel's `ActingAs`.
+Adjust the staff table if your policy reads other columns.
+
+<!-- source: testdata/first-login/tutorial/site/posts_test.go -->
+```go
+package main
+
+import (
+    "path/filepath"
+    "testing"
+
+    "app/models"
+
+    laravel "go.laravel.com"
+    "go.laravel.com/db"
+    "go.laravel.com/db/sqlite"
+    "go.laravel.com/laraveltest"
+
+    "github.com/assurrussa/flint"
+)
+
+func TestPublishPost(t *testing.T) {
+    panel := flint.New(flint.Config{Authorize: authorizeStaff}, flint.CRUD(posts(publishPost())))
+    app := laraveltest.New(t, laravel.Options{
+        Drivers: []db.Driver{sqlite.Driver}, Packages: []laravel.Package{panel},
+    }, laraveltest.Env(map[string]string{
+        "DATABASE_URL":   "sqlite:" + filepath.Join(t.TempDir(), "posts.sqlite"),
+        "SESSION_DRIVER": "memory",
+    }))
+    for _, query := range []string{
+        "CREATE TABLE users (id INTEGER PRIMARY KEY, email_verified_at DATETIME, is_staff BOOLEAN, can_publish BOOLEAN)",
+        "INSERT INTO users VALUES (1, CURRENT_TIMESTAMP, true, true), (2, CURRENT_TIMESTAMP, true, false)",
+        "CREATE TABLE posts (id INTEGER PRIMARY KEY, title TEXT, published BOOLEAN, revision INTEGER, deleted_at DATETIME)",
+        "INSERT INTO posts VALUES (1, 'Draft', false, 2, NULL)",
+    } {
+        if _, err := db.Exec(app.Context(), query); err != nil {
+            t.Fatal(err)
+        }
+    }
+
+    const publish = "/admin/posts/1/actions/publish"
+    request := map[string]any{"revision": "2", "confirmed": true}
+    staff := app.ActingAs(&models.User{ID: 2})
+    staff.PostJSON(publish, request).AssertForbidden()
+    editor := app.ActingAs(&models.User{ID: 1})
+    editor.PatchJSON("/admin/posts/1", map[string]any{
+        "revision": "2", "values": map[string]any{"published": true},
+    }).AssertStatus(422)
+    editor.PostJSON(publish, map[string]any{"revision": "1", "confirmed": true}).AssertStatus(409)
+    editor.PostJSON(publish, request).AssertOK()
+    request["revision"] = "3"
+    editor.PostJSON(publish, request).AssertForbidden()
+    saved, err := db.Table("posts").WhereEq("id", 1).WhereEq("revision", 3).
+        WhereEq("published", true).WhereEq("title", "Draft").Exists(app.Context())
+    if err != nil || !saved {
+        t.Fatalf("expected one publication, got %v, %v", saved, err)
+    }
+}
+```
+
+</details>
 
 ## Use the parts your application needs
 
