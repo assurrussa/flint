@@ -301,7 +301,7 @@ docs-context7:
 
 .PHONY: test-analytics test-health
 test-analytics:
-	FLINT_TEST_ANALYTICS_BROWSER=1 $(GO) -C integrations/analytics test -mod=readonly -count=1 -run '^TestReportRestart$$' -v .
+	FLINT_TEST_ANALYTICS_BROWSER=1 $(GO) -C integrations/analytics test -mod=readonly -count=1 -run '^Test(ReportRestart|ConnectionsBrowser)$$' -v .
 
 test-health:
 	FLINT_TEST_HEALTH_BROWSER=1 $(GO) -C examples/health test -mod=readonly -count=1 ./...

@@ -454,6 +454,9 @@ const data = {
   UIGallery: {},
   Analytics: {
     analytics: {
+      sites: [{ label: 'travel.example', url: '/admin/analytics?site=a', active: true }, { label: 'trips.example', url: '/admin/analytics?site=b' }],
+      sources: [{ label: 'GA4', url: '/admin/analytics', active: true }, { label: 'Search Console', url: '/admin/analytics?source=search' }],
+      settings: '/admin/analytics/connections',
       site: 'travel.example', days: 7, periods: [{ days: 7, url: '/admin/analytics?days=7' }],
       start: '2026-06-01', end: '2026-06-07', zone: 'Europe/London',
       synced: '2026-06-07T17:05:00Z', status: 'ready',

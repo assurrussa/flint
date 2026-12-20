@@ -56,21 +56,26 @@ type GA4Report struct {
 }
 
 type snapshot struct {
-	Format   int       `json:"format"`
-	Site     string    `json:"site"`
-	Source   string    `json:"source"`
-	Property string    `json:"property"`
-	Host     string    `json:"host"`
-	Version  int64     `json:"version"`
-	Zone     string    `json:"zone"`
-	Start    string    `json:"start"`
-	End      string    `json:"end"`
-	Synced   time.Time `json:"synced"`
-	Report   GA4Report `json:"report"`
+	Format   int           `json:"format"`
+	Site     string        `json:"site"`
+	Source   string        `json:"source"`
+	Property string        `json:"property"`
+	Host     string        `json:"host"`
+	Version  int64         `json:"version"`
+	Zone     string        `json:"zone"`
+	Start    string        `json:"start"`
+	End      string        `json:"end"`
+	Synced   time.Time     `json:"synced"`
+	Report   GA4Report     `json:"report"`
+	Search   *searchReport `json:"search,omitempty"`
 }
 
 func (b binding) period(now time.Time, days int) GA4Query {
 	end := now.In(b.zone)
+	if b.source == searchSource {
+		// Search Console publishes finalized data with a delay.
+		end = end.AddDate(0, 0, -3)
+	}
 	return GA4Query{
 		Property: b.property, Hostname: b.host, TimeZone: b.zone.String(),
 		Start: end.AddDate(0, 0, 1-days).Format(time.DateOnly), End: end.Format(time.DateOnly), Limit: rowLimit,
