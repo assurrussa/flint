@@ -1,6 +1,7 @@
 # Dashboards, search and feedback
 
-A module can add a shortcut, a metric and search results to the shared
+A module can add a shortcut, [a metric](#add-a-metric-beside-the-shortcut)
+and [search results](#search-your-own-data) to the shared
 panel. Keep the underlying data and authorization in the host. Start with
 [the small posts module](grids.md#render-the-first-row) in `flint.Shell`.
 The shell includes `Dashboard` and `Search`.
@@ -16,10 +17,11 @@ button needs no second route declaration.
 
 ## Add a metric beside the shortcut
 
-Import `github.com/assurrussa/flint/dashboard`. Return these widgets from
-your module's `Widgets` field. The example has a fixed editorial target.
-Replace the value callback with a read from your service when the target
-varies by team.
+Use `dashboard.Metric` for a dashboard widget backed by application data.
+Import `github.com/assurrussa/flint/dashboard` and return these widgets from
+your module's `Widgets` field. The example uses a fixed editorial target.
+If teams have different targets, load the current team's value from your
+service inside `Value`.
 
 <!-- source: testdata/docs/office/posts.go | func postWidgets -->
 ```go

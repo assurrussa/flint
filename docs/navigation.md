@@ -20,8 +20,9 @@ If you compose modules individually, install the ones you need.
 
 ## Group visible pages
 
-Add `flint.MenuGroup("reports", "Reports")` to `Module.Navigation`.
-Attach a destination with `Under`. This fragment belongs inside the
+To group custom routes under one heading in the sidebar menu, add
+`flint.MenuGroup("reports", "Reports")` to `Module.Navigation`.
+Attach each destination with `Under("reports")`. This fragment belongs inside the
 [reports module](routing.md#group-routes-and-enforce-a-policy).
 
 ```go
