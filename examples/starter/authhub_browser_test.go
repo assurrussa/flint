@@ -130,7 +130,7 @@ func grantSSOEditor(ctx context.Context, t *testing.T, p *flint.Panel, issuer st
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := adminauth.LinkSSO(ctx, adminauth.Settings{}, account, rand.Text(), issuer, issuerSubject,
+	if err := adminauth.LinkSSO(ctx, adminauth.Settings{}, account, rand.Text(), adminauth.DefaultSSOProvider, issuer, issuerSubject,
 		func(context.Context) error { return nil }); err != nil {
 		t.Fatal(err)
 	}

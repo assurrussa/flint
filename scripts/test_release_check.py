@@ -174,6 +174,21 @@ class ReleaseTest(unittest.TestCase):
                     self.assertRaises(Invalid, validate, target, '', Path(folder), self.report)
         self.assertRaises(Invalid, browser, 'Running 2 tests using 1 worker\n  1 passed (3s)\n  1 skipped\n', True)
 
+    def test_both_clients_must_link_and_recover_from_sso_outages(self):
+        rows = []
+        for client in ('react', 'vue'):
+            rows.append('--- PASS: TestAuthHubBrowser (1s)')
+            rows.extend(f'✓ {i} [{client}] › sso.spec.js:1:1 › authentication' for i in range(1, 4))
+            for scenario, name in (('links', 'TestSSOProvidersBrowser'), ('outage', 'TestSSOAvailabilityBrowser')):
+                rows.append(f'✓ 1 [{client}] › providers.spec.js:1:1 › @{scenario}')
+                rows.append(f'PASS multi-provider SSO /office {client} @{scenario}')
+                rows.append(f'--- PASS: {name} (1s)')
+        log = '\n'.join(rows)
+        result = validate('test-sso', log, self.directory, self.report)
+        self.assertEqual(result['casesPerClient'], 5)
+        for marker in ('vue @outage', 'react @links', '--- PASS: TestSSOAvailabilityBrowser', '[vue] › providers.spec.js'):
+            self.assertRaises(Invalid, validate, 'test-sso', log.replace(marker, '', 1), self.directory, self.report)
+
     def test_section_cells(self):
         rows = [engine + '   | PASS (7/7)   | PASS (7/7)  ' for engine in ('sqlite', 'postgres', 'mysql')]
         header = '=== Flint SQL Matrix Summary (suite: sections) ==='
@@ -196,10 +211,11 @@ class ReleaseTest(unittest.TestCase):
     def test_upgrade_cells(self):
         rows = [dict(engine=engine, client=client, status='pass', snapshotAt='2026-12-01T00:00:00Z',
                      restoreSeconds=3, browser=True, worker=True, redelivery=True, restore=True, revoked=True,
+                     sso=dict(source='legacy', target='providers', restored=True),
                      secret='private') for engine in ('sqlite', 'postgres', 'mysql') for client in ('react', 'vue')]
         data = {'from': 'b', 'to': 'a', 'cells': rows}
         self.assertNotIn('private', json.dumps(upgrades(data, self.report)))
-        for change in ({'status': 'skipped'}, {'revoked': False}, {'client': 'vue'}, {'restore': False}):
+        for change in ({'status': 'skipped'}, {'revoked': False}, {'client': 'vue'}, {'restore': False}, {'sso': {}}):
             with patch.dict(rows[0], change):
                 self.assertRaises(Invalid, upgrades, data, self.report)
         rows.pop()

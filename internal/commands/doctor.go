@@ -36,6 +36,7 @@ type ClientMetadata struct {
 type DoctorSnapshot struct {
 	ClientMetadata
 	capabilityErrors   []string
+	ssoReady           map[string]func(context.Context) error
 	tables             map[string][]string
 	histories          []auditTarget
 	imports            []importTarget
@@ -173,6 +174,15 @@ func evaluateDoctor(ctx context.Context, s DoctorSnapshot, strict bool) DoctorRe
 		if slices.Contains(s.Modules, "flint.operations") {
 			checks = append(checks, checkExecutionQueue(ctx, s.TablePrefix))
 		}
+	}
+
+	for _, key := range slices.Sorted(maps.Keys(s.ssoReady)) {
+		check := DoctorCheck{ID: "auth.sso." + key, Status: statusOK, Message: "SSO provider ready"}
+		if err := s.ssoReady[key](ctx); err != nil {
+			// Provider errors can contain credentials, endpoint URLs or responses.
+			check.Status, check.Message = statusWarn, "SSO provider unavailable. Verify its configuration and connectivity."
+		}
+		checks = append(checks, check)
 	}
 
 	var summary DoctorSummary

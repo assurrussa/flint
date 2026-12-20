@@ -41,6 +41,10 @@ func IndependentAuth(cfg ...IndependentAuthConfig) Module {
 		err = errors.New("flint: expected at most one IndependentAuthConfig")
 	} else if len(cfg) == 1 {
 		settings = cfg[0]
+		if settings.Providers != nil {
+			providers := slices.Clone(*settings.Providers)
+			settings.Providers = &providers
+		}
 		if settings.Profile != nil {
 			copied := *settings.Profile
 			copied.Fields = slices.Clone(copied.Fields)
@@ -94,6 +98,10 @@ type (
 	AuthMailDelivery = modadminauth.AuthMailDelivery
 	// AdminSSO is the explicit browser identity integration for IndependentAuth.
 	AdminSSO = modadminauth.SSOProvider
+	// SSOProvider names one adapter in IndependentAuthConfig.Providers.
+	SSOProvider = modadminauth.Provider
+	// SSOProviders lists the external sign-in choices in display order.
+	SSOProviders = modadminauth.ProviderList
 	// AdminSSOWithCallback is supported by providers that can move their browser
 	// callback route when the panel is mounted away from /admin.
 	AdminSSOWithCallback = modadminauth.SSOWithCallback
@@ -125,8 +133,9 @@ var (
 func adminConfig(c panelConfig) modadminauth.Config {
 	return modadminauth.Config{
 		Enabled: c.independentAuth, BasePath: c.BasePath, LoginURL: c.LoginURL, TablePrefix: c.TablePrefix,
+		Providers: c.adminSSO,
 		Options: modadminauth.Options{
-			Security: c.adminSecurity, SSO: c.adminSSO, FirstAdminSetupToken: c.firstAdminSetupToken,
+			Security: c.adminSecurity, FirstAdminSetupToken: c.firstAdminSetupToken,
 			Profile: c.adminProfile, Invitations: c.adminInvitations,
 		},
 	}

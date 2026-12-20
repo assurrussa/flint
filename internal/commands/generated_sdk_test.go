@@ -56,19 +56,22 @@ func TestGeneratedComponentsWithBundledSDK(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-	}
-	config, err := json.Marshal(map[string]any{
-		"extends": filepath.Join(ui, "tsconfig.json"),
-		"include": []string{"react", "vue"},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(consumer, "tsconfig.json"), config, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	cmd := exec.CommandContext(t.Context(), typecheck, "--project", consumer, "--noEmit")
-	if output, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("type-check generated components: %v\n%s", err, output)
+		// A consumer has no source aliases. Load each archive's declarations
+		// independently so one SDK cannot supply the other's virtual modules.
+		config, err := json.Marshal(map[string]any{
+			"extends":         filepath.Join(ui, "tsconfig.json"),
+			"compilerOptions": map[string]any{"paths": map[string]any{}},
+			"include":         []string{client},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(consumer, "tsconfig.json"), config, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		cmd := exec.CommandContext(t.Context(), typecheck, "--project", consumer, "--noEmit")
+		if output, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("type-check generated %s components: %v\n%s", client, err, output)
+		}
 	}
 }

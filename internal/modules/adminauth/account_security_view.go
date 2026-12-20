@@ -1,5 +1,11 @@
 package adminauth
 
+import (
+	"slices"
+
+	"github.com/assurrussa/flint/internal/adminauth"
+)
+
 const (
 	accountPasswordField    = "password"
 	securityOTPAutocomplete = "one-time-code"
@@ -47,7 +53,9 @@ type accountSecurityView struct {
 type accountSecurityState struct {
 	Section, Action, Email, PendingEmail, Message, LoginURL string
 	Factor                                                  accountFactorView
-	Mail, SSO, Linked                                       bool
+	Mail                                                    bool
+	Providers                                               Providers
+	Linked                                                  []string
 }
 
 func securityAccountView(state accountSecurityState, locale string) accountSecurityView {
@@ -83,17 +91,22 @@ func securityAccountView(state accountSecurityState, locale string) accountSecur
 		add("security-verification-heading", "Verify with your current email", nil, []securityInput{current},
 			button("send_reauth", "Send a verification code to the current address", true))
 	}
-	if state.SSO && state.Section != securitySectionName {
-		status := "Link an AuthHub account to sign in with SSO."
-		control := button("link_sso", "Link AuthHub", false)
-		if state.Linked {
-			status, control = "Your AuthHub account is linked.", button("unlink_sso", "Unlink AuthHub", true)
+	if state.Section != securitySectionName {
+		for _, p := range state.Providers {
+			status, action, label := "Link your account to sign in with SSO.", linkSSOAction, "Link {provider}"
+			linked := slices.Contains(state.Linked, p.Key)
+			if linked {
+				status, action, label = "Your SSO account is linked.", unlinkSSOAction, "Unlink {provider}"
+			}
+			if p.Key != adminauth.DefaultSSOProvider {
+				action += ":" + p.Key
+			}
+			var controls []securityButton
+			if !factor.Locked {
+				controls = append(controls, securityButton{Action: action, Label: providerText(locale, label, p.Label), Secondary: linked})
+			}
+			add("security-sso-"+p.Key+"-heading", p.Label, []string{t(status)}, reauth, controls...)
 		}
-		var controls []securityButton
-		if !factor.Locked {
-			controls = append(controls, control)
-		}
-		add("security-authhub-heading", "AuthHub SSO", []string{t(status)}, reauth, controls...)
 	}
 	if state.Section != AccountSectionName && !factor.Locked {
 		hints := []string{t("Sign in again after changing your password.")}

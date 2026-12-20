@@ -51,13 +51,17 @@ func (h *Handler) freshAuthFormURL(r *web.Request, retry string) string {
 		_, target := h.accountPresentation(r)
 		return target
 	case h.authPath("sso"):
+		selected, ok := h.selectedSSO(r)
+		if !ok {
+			return h.config.LoginURL
+		}
 		var mode ssoForm
 		if err := r.BindInto(&mode); err != nil {
-			return h.ssoFormURL("", "", r.URL.Query().Get("fresh") == "1")
+			return selected.ssoFormURL("", "", r.URL.Query().Get("fresh") == "1")
 		}
 		if mode.LinkIntent != "" {
-			if intent := activeSSOLink(r, mode.LinkIntent); intent.ID != "" {
-				return h.ssoFormURL("", intent.ID, mode.Fresh == "1")
+			if intent := selected.activeSSOLink(r, mode.LinkIntent); intent.ID != "" {
+				return selected.ssoFormURL("", intent.ID, mode.Fresh == "1")
 			}
 			return h.authPath("account")
 		}
@@ -65,7 +69,7 @@ func (h *Handler) freshAuthFormURL(r *web.Request, retry string) string {
 		if mode.Flow == ssoSignInFlow {
 			return h.loginAttemptFormURL(attempt)
 		}
-		return h.ssoFormURL(attempt, "", mode.Fresh == "1" || r.URL.Query().Get("fresh") == "1")
+		return selected.ssoFormURL(attempt, "", mode.Fresh == "1" || r.URL.Query().Get("fresh") == "1")
 	}
 	return retry
 }

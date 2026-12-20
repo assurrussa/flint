@@ -126,7 +126,7 @@ and permanently consumes that token. Keep the newly issued recovery codes.
 ## Profile, brand and saved sign-in
 
 Independent administrators can edit their display name in Profile. Account
-settings contain the verified email change and AuthHub link. Security settings
+settings contain the verified email change and linked identities. Security settings
 contain the password and authenticator controls available to the current session.
 
 ### Add fields to the current user's profile
@@ -220,10 +220,10 @@ Continuing discards the draft and requests the selected page from the server.
 Ordinary Inertia links inside the panel and the host site's own navigation
 are unchanged.
 
-## Configure mail and AuthHub
+## Configure mail and server services
 
 Apply migrations before serving. With independent authentication,
-`panel.Run(options)` checks the configured SSO provider and starts one mail
+`panel.Run(options)` checks each configured SSO provider and starts one mail
 worker for the HTTP server. A host that calls `app.Serve` directly can wrap it
 in [`panel.RunServerRuntime`](modules.md#optional-server-services) for the same
 lifecycle. Both paths wait for the worker on shutdown. Use
@@ -317,14 +317,132 @@ application-owned `vendor/` overrides; exercise those with a test render for
 each language when installing them. The outbox stores the final rendered
 content encrypted.
 
-AuthHub is an explicit provider set through `flint.IndependentAuthConfig.SSO`.
-The HTTP startup check runs before the panel reports readiness.
-PostgreSQL, MySQL and file-backed SQLite are
+## Connect independent accounts to SSO
+
+A site that already authenticates staff can keep its Laravel login, sessions
+and MFA policy. The following settings apply only to independent accounts.
+
+Start with a local administrator. In **Account**, choose **Link** for the
+provider, enter the current password and complete any local factor challenge.
+Finish sign-in at the provider. Subsequent sign-ins resolve the exact issuer
+and subject to the same administrator and check the current local permissions.
+Matching an email address never creates a link or an administrator.
+
+Use `IndependentAuthConfig.SSO` for a single adapter at the original callback.
+The [installation guide](installation.md#install-the-go-module) pins a revision
+that supports this option. Multiple providers and the `oidc` package are
+available on the current branch. Check your application's selected module
+before using the example.
+
+```sh
+go list -m github.com/assurrussa/flint
+go doc github.com/assurrussa/flint.SSOProviders
+```
+
+If the type is missing, keep your single adapter until you upgrade. To add
+a work login, [prepare existing links](#upgrade-existing-sso-links), import
+`github.com/assurrussa/flint/oidc` and pass your current settings with
+`SSO` populated. This keeps the original adapter, MFA, mail and recovery
+settings. Supply the confidential client settings from your application.
+
+<!-- source: admin_sso_providers_test.go | func addWorkLogin -->
+```go
+func addWorkLogin(accounts flint.IndependentAuthConfig, work oidc.Config) flint.IndependentAuthConfig {
+    accounts.Providers = &flint.SSOProviders{
+        {Key: "default", Label: "Personal", Adapter: accounts.SSO},
+        {Key: "work", Label: "Work account", Adapter: oidc.New(work)},
+    }
+    accounts.SSO = nil
+    return accounts
+}
+```
+
+Use `flint.IndependentAuth(addWorkLogin(accounts, work))` in the same place
+as your existing login module. Keep the other modules and policies.
+For a panel mounted at `/office`, both adapters must implement
+`flint.AdminSSOWithCallback`. Register the exact HTTPS origin of your
+application with these callback paths.
+
+| Stable key | Callback path in this example |
+| --- | --- |
+| `default` | `/office/auth/sso/callback` |
+| `work` | `/office/auth/sso/work/callback` |
+
+Keys start with a lowercase ASCII letter and contain up to 48 lowercase
+letters, digits, underscores or hyphens. Labels must be distinct. You can
+change the labels or reorder the list. Keep the key and issuer stable. A
+named adapter implements `flint.AdminSSOWithCallback`, uses its assigned
+callback and returns an unpredictable OAuth state in the redirect. Use a
+separate adapter instance, cookie namespace and storage for each client.
+Do not share migration names between adapters.
+
+The sign-in page shows the labels in the order you register them. See
+the two provider buttons above the password form on
+[React desktop](sso-providers-react.png) and [Vue mobile](sso-providers-vue.png).
+
+Each administrator can link one identity per provider. One external
+identity can belong to only one administrator, including across aliases.
+Unlinking requires fresh confirmation and revokes existing administrator
+sessions. Other links and local password sign-in remain available.
+
+### Use OpenID Connect on its own
+
+Use only the `work` entry to run without AuthHub. Configure `Issuer` with the
+exact HTTPS issuer, `ClientID` and `ClientSecret`. Register a confidential
+authorization-code client with PKCE. The adapter uses OIDC discovery and
+checks the signed ID token, audience, issuer, expiry, nonce and subject.
+For required MFA set `MFAAMR` to the exact signed authentication method
+reference your issuer documents for MFA. Set `FactorSettingsURL` only if the
+issuer provides a trusted HTTPS settings page.
+
+The adapter keeps no provider tokens. It uses Laravel encryption and
+Secure, HttpOnly cookies. Sign-in lasts at most five minutes and ends
+earlier if the ID token expires. Signing out at the issuer alone does
+not signal a local revocation. To enforce earlier withdrawal, supply
+`CheckSession` for HTTP and realtime checks or use an adapter with a live
+session store. Return `flint.ErrSSOUnavailable` for temporary failures.
+
+When an adapter reports temporary unavailability, a request that needs
+its proof fails closed. Other providers and password sign-in remain
+available. Run `go run . flint:doctor --json` and inspect `auth.sso.<key>`.
+A warning means the adapter could not confirm readiness. Check its credentials,
+migrations and network access. Invalid configuration fails registration.
+
+### Upgrade existing SSO links
+
+1. Verify an independent owner can sign in locally. Stop old writers,
+   including workers, and take a consistent database backup. Record each
+   linked account, issuer and subject for comparison in a protected location.
+2. Keep `SSO` in place or give the original adapter the key `default`. Keep
+   the callback registered at `panel.AdminSSOCallbackPath()`. Use named
+   fields in Go configuration literals. Replace a positional
+   `IndependentAuthConfig{security, adapter, false, "", nil}` with
+   `IndependentAuthConfig{Security: security, SSO: adapter}`.
+3. Run `go run . migrate`. Flint creates the destination tables in one
+   migration, then copies and checks every identity before removing the
+   old table. On MySQL a schema change commits separately. If migration
+   stops, keep writers offline, correct the reported problem and rerun
+   the command. It checks any rows already copied. If the original provider
+   is missing, restore it under `default`. Never assign identities by email.
+   Compare the migrated triples and check `go run . flint:doctor --strict`
+   before enabling traffic.
+4. Start the new version on all instances with the same provider list.
+   Sign in again, link the second provider and test both sign-in methods.
+   Removing an entry and restarting invalidates its pending attempts and
+   sessions while keeping its links. Restoring the entry requires a new login.
+
+To roll back, stop new writers, account for any changes made after the backup
+and restore the consistent backup with the matching application version.
+An old binary cannot represent several identities per administrator.
+
+### Use the AuthHub adapter
+
+AuthHub is one optional adapter. The HTTP startup check runs before the
+panel reports readiness. PostgreSQL, MySQL and file-backed SQLite are
 supported. Allow at least two database connections when setting a pool
 limit. Register the application origin and `panel.AdminSSOCallbackPath()`
 with the issuer. The default is `https://<flint-host>/admin/auth/sso/callback`.
-Finish the
-local account login and link an AuthHub account from security settings.
+Sign in locally and link an AuthHub account in **Account**.
 Panel access continues to depend on that exact issuer and subject. When
 Flint requires MFA, AuthHub must supply signed `amr=mfa`. In `optional` mode,
 local enrollment governs password sign-in and AuthHub applies its own policy
@@ -396,7 +514,12 @@ the persisted revision, audit actor and version count. A second case cancels
 the incoming request during rotation and verifies the next request succeeds.
 A third interrupts the SDK's SQLite commit after rotation and checks that repeated
 visits stay blocked until explicit sign-in. No external
-AuthHub tenant or credentials are required.
+AuthHub tenant or credentials are required. A separate browser test runs
+both adapters at `/office`, links two identities from Account, signs in
+through each, then removes one link and verifies the remaining login.
+Another starts with OIDC discovery offline and interrupts a token exchange
+after setup. Both failures show the affected provider and let the user
+return to sign-in, choose a working method and reach the original page.
 
 Flint keeps security audit events and logs a shared operation ID. Audit and
 delivery records are stored in the installation database. Apply your own

@@ -9,7 +9,7 @@ single-use confirmation.
 
 Pass `authmail.Laravel("resend")`, `authmail.Laravel("ses")` or your own
 `flint.AuthMailSender` as `authmail.OTPConfig.Sender`. The [Laravel mail
-settings](admin-auth.md#configure-mail-and-authhub) apply to both the panel and host. You can
+settings](admin-auth.md#configure-mail-and-server-services) apply to both the panel and host. You can
 share a sender and keep separate outboxes. See the [combined example](../auth_mail_laravel_test.go)
 for a host confirmation and administrator email MFA in one application.
 
@@ -59,4 +59,4 @@ in the application views. Its templates do not collide with panel mail.
 The email adapter also accepts the same legacy template overrides as independent Flint
 authentication through `authmail.OTPConfig.Templates`. The public API keeps
 channel delivery behind `otp.Outbox`. The current confirmation channel is
-email. [Mail settings](admin-auth.md#configure-mail-and-authhub)
+email. [Mail settings](admin-auth.md#configure-mail-and-server-services)

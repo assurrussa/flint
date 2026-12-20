@@ -73,9 +73,11 @@ options.Packages = append(options.Packages, panel)
 Here `options` is the host's `laravel.Options`. Register journal migrations
 once, on the database holding the orders. Run the application's migrations.
 The example uses `laravel.OnceFor` to share one directory lookup across
-admission, navigation and row checks in a request. A missing membership, a
-directory error or an unknown role denies access. A new request reads
-the directory again.
+admission, navigation and row checks in a request. Return `Membership{}, nil`
+when a user does not belong to the organization. A missing membership,
+invalid organization or unknown role returns 403. If the lookup fails,
+return `Membership{}, err` with the directory error. Flint returns 503.
+Neither response includes order data. A new request checks membership again.
 
 ## Declare the fields each role can receive
 

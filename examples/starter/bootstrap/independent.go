@@ -16,6 +16,7 @@ import (
 	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/authhub"
 	"github.com/assurrussa/flint/authmail"
+	"github.com/assurrussa/flint/oidc"
 )
 
 // starterInvitations enables the example automatically once its native
@@ -100,6 +101,21 @@ func configureIndependentAuth(env *config.Env) (flint.IndependentAuthConfig, *fl
 		})
 	}
 
+	if issuer := env.String("FLINT_OIDC_ISSUER", ""); issuer != "" {
+		providers := flint.SSOProviders{}
+		if cfg.SSO != nil {
+			providers = append(providers, flint.SSOProvider{Key: "default", Label: "AuthHub", Adapter: cfg.SSO})
+			cfg.SSO = nil
+		}
+		providers = append(providers, flint.SSOProvider{
+			Key: "work", Label: env.String("FLINT_OIDC_LABEL", "Work account"),
+			Adapter: oidc.New(oidc.Config{
+				Issuer: issuer, ClientID: env.String("FLINT_OIDC_CLIENT_ID", ""),
+				ClientSecret: env.String("FLINT_OIDC_CLIENT_SECRET", ""), MFAAMR: env.String("FLINT_OIDC_MFA_AMR", ""),
+			}),
+		})
+		cfg.Providers = &providers
+	}
 	return cfg, access, nil
 }
 
