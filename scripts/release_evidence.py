@@ -9,6 +9,7 @@ import re
 import subprocess
 
 from release_candidate import PATCHES
+from release_modules import ADAPTER_DIRS
 from upgrade_client import archive_proof
 
 MODULE = 'github.com/assurrussa/flint'
@@ -17,7 +18,7 @@ PACKAGE_BASE = '7d9bfd5dae225004090072ccf6229d2818a64de8'
 ARCHIVES = {f'@assurrussa/flint-{client}{suffix}': f'ui/sdk/flint-{client}{suffix}.tgz'
             for client in CLIENTS for suffix in ('', '-components')}
 ENGINES = ('sqlite', 'postgres', 'mysql')
-MODULES = ('.', 'examples/starter', 'integrations/gouploads', 'integrations/mcp', 'integrations/mediaresizer')
+MODULES = ('.', 'examples/starter', *ADAPTER_DIRS)
 # Go uses e.g. v1.0.0-rc.1.0.<timestamp>-<hash> for commits after a pre-release.
 VERSION = r'v\d+\.\d+\.\d+(?:-rc\.\d+|-(?:(?:rc\.\d+\.)?0\.)?\d{14}-[a-f0-9]{12})?'
 OPTIONAL = json.loads((Path(__file__).resolve().parents[1] / 'testdata/release/optional.json').read_text())
@@ -87,6 +88,16 @@ def video_restarts(log):
     return cases
 
 
+def analytics_restart(log):
+    for client in CLIENTS:
+        require('--- PASS: TestReportRestart/' + client + ' (' in log
+                and client + ': 7 days → 30 days → reload → 7 days, denied access, external requests: 0' in log,
+                'Missing offline Analytics browser evidence')
+    require(log.count('report restored from SQLite, outbound attempts after restart: 0') == len(CLIENTS),
+            'Missing Analytics server evidence')
+    return dict(clients=CLIENTS, source='loopback', periods=[7, 30], outboundAfterRestart=0)
+
+
 def full(log):
     ui = re.search(r'^ℹ pass (\d+)$', log, re.M)
     require(ui and int(ui[1]) >= 449 and 'ℹ fail 0' in log and 'ℹ skipped 0' in log, 'Incomplete UI suite')
@@ -102,7 +113,7 @@ def full(log):
     result = browser(log, True)
     require(result['passed'] >= 411, 'Missing browser suite')
     return dict(uiPassed=int(ui[1]), browser=result, modules=MODULES, sections=sections, actionForms=6,
-                videoRestarts=video_restarts(log))
+                videoRestarts=video_restarts(log), analytics=analytics_restart(log))
 
 
 def coverage(profile, data, commit):
@@ -202,7 +213,7 @@ def api(name, log, data, report):
         require(result['passed'] >= 10, 'Incomplete previous Catalog tests')
         return dict(grid=data['grid'], browser=result, **sdk)
     packages = data['packages']
-    require(len(packages) >= 19 and set(ARCHIVES).issubset(packages)
+    require(MODULE + '/integrations/analytics' in packages and len(packages) >= 19 and set(ARCHIVES).issubset(packages)
             and all(p['status'] in ('compatible', 'additive') for p in packages.values()), 'Missing public API')
     return dict(packages=len(packages), compatibility=data['status'], **sdk)
 

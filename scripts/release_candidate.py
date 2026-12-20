@@ -4,9 +4,9 @@ import os
 import re
 import subprocess
 
-from release_modules import CORE, UPLOADS, MCP, MEDIA, MODULES, pin_dependencies
+from release_modules import ADAPTERS, CORE, UPLOADS, MEDIA, MODULES, pin_dependencies
 
-PATCHES = ('01-gouploads-mcp.patch', '02-mediaresizer.patch', '03-starter.patch')
+PATCHES = ('01-core-adapters.patch', '02-mediaresizer.patch', '03-starter.patch')
 
 
 def release_versions(env):
@@ -105,11 +105,12 @@ def prepare_candidate(work, env, root, commit, go, versions):
             git('commit', '--quiet', '-m', 'Prepare ' + name)
 
     freeze(CORE)
-    for module in (UPLOADS, MCP):
+    direct = [path for path in ADAPTERS if path != MEDIA]
+    for module in direct:
         pin_dependencies(checkout / module.removeprefix(CORE + '/'), {CORE: pins[CORE]})
-    record(PATCHES[0], ['integrations/gouploads', 'integrations/mcp'])
-    freeze(UPLOADS)
-    freeze(MCP)
+    record(PATCHES[0], [path.removeprefix(CORE + '/') for path in direct])
+    for module in direct:
+        freeze(module)
     pin_dependencies(checkout / 'integrations/mediaresizer', {key: pins[key] for key in (CORE, UPLOADS)})
     record(PATCHES[1], ['integrations/mediaresizer'])
     freeze(MEDIA)

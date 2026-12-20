@@ -15,14 +15,14 @@ import time
 
 from fixture_env import fixture_environment
 from release_candidate import next_candidate
+from release_modules import MODULES
 from release_evidence import CLIENTS, MODULE, PACKAGE_BASE, Invalid, require, sdk_archives, validate
 from release_fixtures import databases
 
 ROOT = Path(__file__).resolve().parents[1]
 BASELINE = '67f059812fed4ba8ff5fe4c2297b46d6592c59cc'
 TAG = r'v1\.0\.0(?:-rc\.[1-9]\d*)?'
-ADAPTERS = {f'FLINT_{name.upper()}_VERSION': MODULE + '/integrations/' + name
-            for name in ('gouploads', 'mcp', 'mediaresizer')}
+ADAPTERS = {key: path for path, key in MODULES.items() if path != MODULE}
 SQL = 'SQLite, PostgreSQL 17, MySQL 8.4'
 UI = 'React, Vue'
 # check-all owns the Go suite, generated assets, DataGrid, SQL browser runs
@@ -285,7 +285,7 @@ def execute(name, report):
                     log.append(line)
                     # Only known milestones go to the terminal. Test logs can contain private URLs.
                     if re.fullmatch(r'(?:Running \d+ tests? using \d+ workers?|Testing [./\w-]+|'
-                                    r'Checking (?:core|gouploads|mediaresizer|mcp|joint|starter)|'
+                                    r'Checking (?:core|gouploads|mediaresizer|mcp|analytics|joint|starter)|'
                                     r'--- FAIL: Test\w+ \([\d.s]+\)|\s*\d+ passed \([.\dms]+\)|'
                                     r'ℹ pass \d+|0 issues\.)', line.rstrip()):
                         print(name, line.strip(), flush=True)

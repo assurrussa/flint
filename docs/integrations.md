@@ -14,10 +14,11 @@ needs. Register it alongside the application's existing modules.
 | Give an assistant application metadata | [Developer MCP](developer-mcp.md) | Separate local credential and selected resource metadata. |
 | Expose selected records to employees | [MCP integration](../integrations/mcp/README.md) | Choose local keys or remote OAuth. Configure read fields and proposals explicitly. |
 | Deliver and update notices | [NotifyHub](../notifyhub/README.md) and [realtime](../realtime/README.md) | Use the host's verified recipient and transport. |
+| View a site's GA4 reports | [Analytics](../integrations/analytics/README.md) | Register the host, property, reporting zone, service account and a per-site policy. Run the scheduler and worker. |
 
 ## Install matching versions
 
-The three integrations below have separate Go modules. Start at the
+Each integration below has a separate Go module. Start at the
 [installation revision](installation.md#install-the-go-module) and run
 only the commands for the adapters you use. A local checkout of the Flint
 repository is unnecessary.

@@ -13,6 +13,7 @@
     "examples/datagrid-crud",
     "examples/laravel-driver",
     "examples/starter",
+    "integrations/analytics",
     "integrations/gouploads",
     "integrations/mcp",
     "integrations/mediaresizer",

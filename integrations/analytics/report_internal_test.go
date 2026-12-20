@@ -1,0 +1,299 @@
+package analytics
+
+import (
+	"context"
+	"crypto/rand"
+	"errors"
+	"net/http"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+	"time"
+
+	laravel "go.laravel.com"
+	"go.laravel.com/cache"
+	"go.laravel.com/config"
+	"go.laravel.com/crypt"
+	"go.laravel.com/db"
+	"go.laravel.com/db/mysql"
+	"go.laravel.com/db/postgres"
+	"go.laravel.com/db/sqlite"
+	"go.laravel.com/laraveltest"
+	"go.laravel.com/queue"
+	"go.laravel.com/web"
+
+	"github.com/assurrussa/flint"
+)
+
+type readerFunc func(context.Context, GA4Query) (GA4Report, error)
+
+func (fn readerFunc) Read(ctx context.Context, q GA4Query) (GA4Report, error) { return fn(ctx, q) }
+
+func testConfig(reader GA4Reader) Config {
+	return Config{
+		Cron: "* * * * *",
+		CanView: func(r *web.Request, site string) bool {
+			return r.Header.Get("X-Test-Role") == "analyst" && site == "travel"
+		},
+		Sites: []Site{{
+			ID: "travel", Hostname: "travel.example", TimeZone: "America/New_York",
+			GA4: &GA4{Property: "12345", Version: 1, Reader: reader},
+		}},
+	}
+}
+
+func options(dir, key string, client flint.Client, cfg Config) laravel.Options {
+	panel := flint.New(flint.Config{
+		Client: client, BasePath: "/office",
+		ResolvePrincipal: func(*web.Request) (flint.Principal, bool, error) {
+			return flint.Principal{Namespace: "test", Subject: "employee"}, true, nil
+		},
+		Authorize: func(context.Context, flint.Principal) error { return nil },
+	}, flint.Shell(New(cfg))...)
+	return laravel.Options{
+		Env: config.NewEnv(map[string]string{
+			"APP_BASE_PATH": dir, "APP_ENV": "testing", "APP_KEY": key,
+			"DATABASE_URL": "sqlite:" + filepath.Join(dir, "app.sqlite"),
+			"CACHE_STORE":  "database", "QUEUE_CONNECTION": "database", "SESSION_DRIVER": "cookie",
+		}),
+		Drivers:    []db.Driver{sqlite.Driver},
+		Migrations: []db.Migration{{Name: "create_cache", Run: cache.CreateTables}, {Name: "create_jobs", Run: queue.CreateTables}},
+		Packages:   []laravel.Package{panel},
+	}
+}
+
+func fixture(t *testing.T, reader GA4Reader) (*laraveltest.Client, binding) {
+	t.Helper()
+	opts := options(t.TempDir(), crypt.GenerateKey(crypt.AES256CBC), flint.React, testConfig(reader))
+	app := laraveltest.New(t, opts, laraveltest.RefreshDatabase)
+	// 1–7 June inclusive in New York, already 8 June in UTC.
+	app.TravelTo(time.Date(2026, 6, 8, 3, 59, 0, 0, time.UTC))
+	return app, laravel.ServicesOf[*service](app.Context()).sites[0]
+}
+
+func runRefresh(t *testing.T, ctx context.Context, b binding) refreshJob {
+	t.Helper()
+	job, err := b.next(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = job.refresh(ctx, b); err != nil {
+		t.Fatal(err)
+	}
+	return job
+}
+
+func TestNoSource(t *testing.T) {
+	disabled := Config{Sites: []Site{{ID: "travel"}}}
+	m := New(disabled)
+	if m.Package != nil || len(m.Migrations)+len(m.Routes) != 0 || m.Validate() != nil {
+		t.Fatal("unused analytics registered background work, routes or storage")
+	}
+	opts := options(t.TempDir(), crypt.GenerateKey(crypt.AES256CBC), flint.Vue, disabled)
+	app := laraveltest.New(t, opts, laraveltest.RefreshDatabase)
+	app.Get("/office/analytics").AssertStatus(http.StatusNotFound)
+	app.Get("/office").AssertOK().AssertDontSee("/office/analytics")
+	app.Command("schedule:run").AssertSuccessful()
+	if n, err := db.Table("jobs").Count(app.Context()); err != nil || n != 0 {
+		t.Fatalf("unexpected jobs %d %v", n, err)
+	}
+}
+
+func TestReportLifecycle(t *testing.T) {
+	var upstream error
+	var empty bool
+	calls := 0
+	reader := readerFunc(func(_ context.Context, q GA4Query) (GA4Report, error) {
+		calls++
+		if empty || upstream != nil {
+			return GA4Report{}, upstream
+		}
+		return sample(q), nil
+	})
+	app, b := fixture(t, reader)
+	ctx := app.Context()
+	viewer := app.WithHeader("X-Test-Role", "analyst")
+	const pageURL = "/office/analytics"
+	viewer.Get(pageURL).AssertOK().AssertProp("analytics.status", "pending").AssertProp("analytics.start", "2026-06-01").
+		AssertProp("analytics.end", "2026-06-07").AssertPropMissing("analytics.report")
+	app.Get(pageURL).AssertStatus(http.StatusForbidden)
+	app.Get("/office").AssertOK().AssertDontSee(pageURL)
+	viewer.Get(pageURL + "?site=private").AssertStatus(http.StatusForbidden)
+	viewer.Get(pageURL + "?days=8").AssertStatus(http.StatusUnprocessableEntity)
+	if calls != 0 {
+		t.Fatal("a read triggered a refresh")
+	}
+	first := runRefresh(t, ctx, b)
+	if err := first.Handle(ctx); err != nil || calls != 2 {
+		t.Fatal("repeated job executed", calls, err)
+	}
+	viewer.Get(pageURL).AssertOK().AssertInertia(page).AssertProp("analytics.status", "ready").
+		AssertProp("analytics.report.activeUsers", 1).AssertProp("analytics.report.daily.0.activeUsers", 1).
+		AssertProp("analytics.report.daily.1.activeUsers", 1).AssertProp("analytics.report.daily.2.activeUsers", 0)
+	if _, err := b.rows(ctx, month).Delete(ctx); err != nil {
+		t.Fatal(err)
+	}
+	viewer.Get(pageURL+"?days=30").AssertOK().AssertProp("analytics.status", "pending").AssertPropMissing("analytics.report")
+	app.Travel(time.Minute)
+	viewer.Get(pageURL).AssertOK().AssertProp("analytics.status", "stale").AssertProp("analytics.end", "2026-06-07")
+	app.Get(pageURL).AssertStatus(http.StatusForbidden).AssertDontSee("travel.example")
+	upstream = errors.New("private credential")
+	runRefresh(t, ctx, b)
+	visit := viewer.WithHeader("X-Inertia", "true")
+	version := visit.Get(pageURL).AssertStatus(http.StatusConflict).Header.Get("X-Inertia-Version")
+	visit.WithHeader("X-Inertia-Version", version).Get(pageURL).AssertOK().
+		AssertJSONPath("props.analytics.status", "failed").AssertJSONPath("props.analytics.report.activeUsers", 1).
+		AssertDontSee("private credential")
+	viewer.Get(pageURL+"?days=30").AssertOK().AssertProp("analytics.status", "failed").AssertPropMissing("analytics.report")
+	upstream, empty = nil, true
+	runRefresh(t, ctx, b)
+	viewer.Get(pageURL).AssertOK().AssertProp("analytics.status", "empty").AssertPropMissing("analytics.report").
+		AssertProp("analytics.start", "2026-06-02")
+}
+
+func TestWrongPeriod(t *testing.T) {
+	app, b := fixture(t, readerFunc(func(_ context.Context, q GA4Query) (GA4Report, error) {
+		return sample(q), nil
+	}))
+	ctx := app.Context()
+	runRefresh(t, ctx, b)
+	wrong, err := b.rows(ctx, month).Value[string](ctx, bodyColumn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.rows(ctx, week).Update(ctx, db.Values{bodyColumn: wrong}); err != nil {
+		t.Fatal(err)
+	}
+	viewer := app.WithHeader("X-Test-Role", "analyst")
+	for range 2 { // Check both the storage and cache paths.
+		viewer.Get("/office/analytics?days=7").AssertStatus(http.StatusServiceUnavailable).AssertDontSee("/catalog")
+	}
+	viewer.Get("/office/analytics?days=30").AssertOK().AssertProp("analytics.report.views", 24)
+}
+
+func TestReportPublication(t *testing.T) {
+	app, b := fixture(t, readerFunc(func(_ context.Context, q GA4Query) (GA4Report, error) { return sample(q), nil }))
+	publication(t, app.Context(), b)
+}
+
+func TestReportSQL(t *testing.T) {
+	for _, engine := range []struct {
+		name   string
+		driver db.Driver
+	}{{"POSTGRES", postgres.Driver}, {"MYSQL", mysql.Driver}} {
+		t.Run(engine.name, func(t *testing.T) {
+			name := "FLINT_TEST_ANALYTICS_" + engine.name + "_URL"
+			url := os.Getenv(name)
+			if url == "" {
+				t.Skip("set " + name + " to a dedicated disposable database")
+			}
+			for _, client := range []flint.Client{flint.React, flint.Vue} {
+				t.Run(string(client), func(t *testing.T) {
+					cfg := testConfig(readerFunc(func(_ context.Context, q GA4Query) (GA4Report, error) { return sample(q), nil }))
+					id := "site-" + strings.ToLower(rand.Text())
+					cfg.Sites[0].ID = id
+					cfg.CanView = func(_ *web.Request, site string) bool { return site == id }
+					opts := options(t.TempDir(), crypt.GenerateKey(crypt.AES256CBC), client, cfg)
+					opts.Drivers = append(opts.Drivers, engine.driver)
+					opts.Env = opts.Env.With(map[string]string{"DATABASE_URL": url})
+					app := laraveltest.New(t, opts)
+					app.Command("migrate --force").AssertSuccessful()
+					app.Command("migrate --force").AssertSuccessful()
+					ctx := app.Context()
+					b := laravel.ServicesOf[*service](ctx).sites[0]
+					runRefresh(t, ctx, b)
+					app.Get("/office/analytics").AssertOK().AssertProp("analytics.report.views", 8)
+					app.Get("/office/analytics?days=30").AssertOK().AssertProp("analytics.report.views", 24)
+					publication(t, ctx, b)
+					app.Get("/office/analytics").AssertOK().AssertPropMissing("analytics.report")
+				})
+			}
+		})
+	}
+}
+
+func publication(t *testing.T, ctx context.Context, b binding) {
+	t.Helper()
+	for _, change := range []bool{false, true} {
+		slow := b
+		started, release := make(chan struct{}), make(chan struct{})
+		slow.reader = delayedReader(started, release)
+		job, err := slow.next(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		done := make(chan error, 1)
+		go func() { done <- job.refresh(ctx, slow) }()
+		select {
+		case <-started:
+		case err = <-done:
+			t.Fatal("worker stopped", err)
+		case <-time.After(5 * time.Second):
+			t.Fatal("worker never started")
+		}
+		if change {
+			b.version++
+			b.property = "88888"
+		}
+		runRefresh(t, ctx, b)
+		close(release)
+		if err = <-done; err != nil {
+			t.Fatal(err)
+		}
+		saved, failed, err := b.latest(ctx, week)
+		if err != nil || failed || saved == nil || saved.Report.ActiveUsers != 1 || saved.Property != b.property {
+			t.Fatal("stale publication", saved, failed, err)
+		}
+		if change {
+			old, _, err := slow.latest(ctx, week)
+			if err != nil || old != nil {
+				t.Fatal("old binding remains readable", err)
+			}
+			prior, err := db.Table(reportsTable).WhereEq(scopeColumn, slow.scope()).WhereEq("days", week).Value[int64](ctx, ticketColumn)
+			if err != nil || prior >= job.Ticket {
+				t.Fatal("old worker wrote after rebind", prior, err)
+			}
+			retired, err := slow.next(ctx)
+			if err != nil || retired.Ticket != 0 {
+				t.Fatal("retired scheduler reactivated", err)
+			}
+		}
+	}
+}
+
+func TestReportBounds(t *testing.T) {
+	q := GA4Query{Start: "2026-06-01", End: "2026-06-07", Limit: 2}
+	report := GA4Report{Pages: []Ranking{{"B", 3}, {"C", 1}, {"A", 3}}}
+	if err := report.normalize(q); err != nil || !reflect.DeepEqual(report.Pages, []Ranking{{"A", 3}, {"B", 3}}) {
+		t.Fatal("ordering or limit", report.Pages, err)
+	}
+	for _, invalid := range []GA4Report{
+		{Views: -1},
+		{Daily: []Day{{Date: "2026-06-08"}}},
+		{Daily: []Day{{Date: q.Start}, {Date: q.Start}}},
+		{Countries: []Ranking{{Value: -1}}},
+	} {
+		if invalid.normalize(q) == nil {
+			t.Fatal("accepted invalid report")
+		}
+	}
+}
+
+func delayedReader(started chan struct{}, release <-chan struct{}) GA4Reader {
+	return readerFunc(func(ctx context.Context, _ GA4Query) (GA4Report, error) {
+		select {
+		case <-started:
+			return GA4Report{}, errors.New("stale work for the second period")
+		default:
+			close(started)
+		}
+		select {
+		case <-ctx.Done():
+			return GA4Report{}, ctx.Err()
+		case <-release:
+			return GA4Report{ActiveUsers: 999}, nil
+		}
+	})
+}
