@@ -148,21 +148,21 @@ func realtimeSessionAccount(ctx context.Context, current *session.Session) (admi
 }
 
 func (p *Service) renewRealtimeSSO(r *web.Request, id string) (RealtimeSession, error) {
-	renew := func(current *session.Session) (SSOProof, error) {
+	renew := func(current *session.Session) (ssoSession, error) {
 		account, err := realtimeSessionAccount(r.Context(), current)
 		if err != nil {
-			return SSOProof{}, err
+			return ssoSession{}, err
 		}
-		binding, ok := current.Value[SSOProof](ssoSessionKey)
+		binding, ok := current.Value[ssoSession](ssoSessionKey)
 		if !ok {
-			return SSOProof{}, resource.ErrForbidden
+			return ssoSession{}, resource.ErrForbidden
 		}
-		proof, allowed, err := verifySSOProof(r, p.config.SSO, p.config.Security.MFA, account.ID, binding)
+		proof, allowed, err := verifySSOProof(r, p.config.Providers, p.config.Security.MFA, account.ID, binding)
 		if err != nil {
-			return SSOProof{}, err
+			return ssoSession{}, err
 		}
 		if !allowed || !date.Now(r.Context()).Before(proof.Deadline) {
-			return SSOProof{}, resource.ErrForbidden
+			return ssoSession{}, resource.ErrForbidden
 		}
 		return proof, nil
 	}
@@ -198,18 +198,26 @@ func (p *Service) checkRealtimeMFA(ctx context.Context, account adminauth.Accoun
 func (p *Service) realtimeSSODeadline(
 	ctx context.Context, current *session.Session, account adminauth.Account, deadline time.Time,
 ) (time.Time, error) {
-	proof, ok := current.Value[SSOProof](ssoSessionKey)
-	if !ok || p.config.SSO == nil || proof.Deadline.IsZero() || !date.Now(ctx).Before(proof.Deadline) {
+	proof, ok := current.Value[ssoSession](ssoSessionKey)
+	provider, enabled := p.config.Providers.lookup(proof.Provider)
+	if !ok || !enabled || proof.Deadline.IsZero() || !date.Now(ctx).Before(proof.Deadline) {
 		return time.Time{}, resource.ErrForbidden
 	}
-	if err := p.config.SSO.Check(ctx, proof); err != nil {
+	active, err := adminauth.ActiveSSOEpoch(ctx, proof.Provider, proof.Epoch)
+	if err != nil {
+		return time.Time{}, errors.Join(rbac.ErrUnavailable, err)
+	}
+	if !active {
+		return time.Time{}, resource.ErrForbidden
+	}
+	if err := provider.Adapter.Check(ctx, proof.SSOProof); err != nil {
 		if errors.Is(err, ErrSSOUnavailable) {
 			return time.Time{}, errors.Join(rbac.ErrUnavailable, err)
 		}
 		return time.Time{}, resource.ErrForbidden
 	}
 	link, err := adminauth.FindSSOLink(ctx, proof.Issuer, proof.Subject)
-	if db.IsNotFound(err) || err == nil && link.AccountID != account.ID {
+	if db.IsNotFound(err) || err == nil && (link.AccountID != account.ID || link.ProviderKey != proof.Provider) {
 		return time.Time{}, resource.ErrForbidden
 	}
 	if err != nil {

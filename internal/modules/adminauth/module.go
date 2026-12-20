@@ -20,6 +20,9 @@ type Options struct {
 	Security AdminSecurityConfig
 	// SSO is an optional external browser identity provider for IndependentAuth.
 	SSO SSOProvider
+	// Providers registers multiple independent SSO methods in display order.
+	// Use default for an existing SSO provider when switching to this list.
+	Providers *ProviderList
 	// Invitations enables owner-issued invitations for independent accounts.
 	Invitations bool
 	// FirstAdminSetupToken enables one-time browser setup for an empty installation.
@@ -33,6 +36,7 @@ type Config struct {
 	Enabled                         bool
 	BasePath, LoginURL, TablePrefix string
 	Options
+	Providers Providers // Resolved once, including the single-provider shorthand.
 }
 
 type HostHooks struct {

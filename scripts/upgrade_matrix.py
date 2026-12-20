@@ -2,9 +2,11 @@
 from contextlib import ExitStack, contextmanager
 from datetime import datetime, timezone
 from hashlib import sha256
+import base64
 import json
 import os
 from pathlib import Path
+import secrets
 import shutil
 import socket
 import subprocess
@@ -114,6 +116,40 @@ def hashes(directory):
             for path in sorted(directory.rglob("*")) if path.is_file()}
 
 
+def sso_schema(db):
+    migration = "2026_12_20_010000_flint_admin_sso_providers"
+    count = db.sql(f"SELECT COUNT(*) FROM migrations WHERE migration = '{migration}'")
+    require(count in ("0", "1"), "Ambiguous SSO migration status")
+    return "providers" if count == "1" else "legacy"
+
+
+def sso_link(db, schema):
+    columns = "account_id,identity_key,issuer,subject"
+    if schema == "legacy":
+        return db.sql(f"SELECT {columns} FROM flint_admin_sso_link")
+    require(db.sql("SELECT provider_key FROM flint_admin_sso_links") == "default", "Unexpected SSO provider")
+    return db.sql(f"SELECT {columns} FROM flint_admin_sso_links")
+
+
+def seed_sso(app, db, options):
+    # Only the offline migration command sees these origins. No issuer is contacted.
+    App(app.binary, dict(app.env, **options), db, app.env["FLINT_CLIENT_DIR"]).run("migrate", "--force")
+    schema = sso_schema(db)
+    issuer, subject = options["FLINT_SSO_ISSUER"], "Original-Subject"
+    identity = sha256(f"{len(issuer)}:{issuer}{subject}".encode()).hexdigest()
+    account = db.sql("SELECT MIN(id) FROM flint_admin_accounts")
+    require(account.isdecimal(), "SSO fixture needs an existing account")
+    columns = "account_id,identity_key,issuer,subject"
+    values = f"{account},'{identity}','{issuer}','{subject}'"
+    if schema == "legacy":
+        db.sql(f"INSERT INTO flint_admin_sso_link ({columns}) VALUES ({values})")
+    else:
+        db.sql(f"INSERT INTO flint_admin_sso_links ({columns},provider_key) VALUES ({values},'default')")
+    expected = "\t".join([account, identity, issuer, subject])
+    require(sso_link(db, schema) == expected, "Original SSO link missing")
+    return schema, expected
+
+
 def state(db):
     # Compare values, including the exact encrypted payloads, without printing them.
     product = db.sql("SELECT id,name,revision,price,photo_key FROM demo_products ORDER BY id")
@@ -184,6 +220,10 @@ def cell(work, host, engine, client, database, runtime, doctor):
     db = database("shop" + client, directory)
     old = App(work / "previous-app", env, db, work / "previous-dist" / client)
     old.seed(work, engine)
+    sso = dict(APP_URL="https://panel.example.test", FLINT_SSO_ISSUER="https://login.example.test",
+               FLINT_SSO_CLIENT_ID="upgrade", FLINT_SSO_CLIENT_SECRET=secrets.token_hex(24),
+               FLINT_SSO_STORAGE_KEY=base64.b64encode(secrets.token_bytes(32)).decode())
+    original, link = seed_sso(old, db, sso)
     doctor(old.run, old.env, False)
     browser = Browser(host / "web", env)
     with ExitStack() as session:
@@ -202,12 +242,16 @@ def cell(work, host, engine, client, database, runtime, doctor):
                 "Snapshot does not contain the original photo")
 
         current = App(work / "shop-app", env, db, env["FLINT_CLIENT_DIR"])
-        current.run("migrate", "--force")
-        status = current.run("migrate:status", capture=True)
+        migrator = App(current.binary, dict(env, **sso), db, env["FLINT_CLIENT_DIR"])
+        migrator.run("migrate", "--force")
+        status = migrator.run("migrate:status", capture=True)
+        migrated = sso_schema(db)
+        require(sso_link(db, migrated) == link, "Migration changed SSO identity")
         require(state(db) == before, "Migration changed consumer data or queue")
-        current.run("migrate", "--force")
-        require(current.run("migrate:status", capture=True) == status and state(db) == before,
+        migrator.run("migrate", "--force")
+        require(migrator.run("migrate:status", capture=True) == status and state(db) == before,
                 "Migration replay changed schema status, consumer data or queue")
+        require(sso_link(db, migrated) == link, "Migration replay changed SSO identity")
         doctor(current.run, current.env, True)
         with current.serve():
             browser.resume("upgrade")
@@ -219,6 +263,8 @@ def cell(work, host, engine, client, database, runtime, doctor):
         target = Path(restored["APP_BASE_PATH"])
         restored_db = database("restored" + client, target)
         restored_db.restore(backup / "database")
+        require(sso_schema(restored_db) == original and sso_link(restored_db, original) == link,
+                "Restore did not recover original SSO identity and schema")
         shutil.copytree(backup / "storage", target / "storage")
         require(state(restored_db) == before and hashes(target / "storage/app") == media,
                 "Restored database, queue or files differ from the recovery point")
@@ -234,7 +280,8 @@ def cell(work, host, engine, client, database, runtime, doctor):
             browser.resume("verified")
     print(f"PASS upgrade {engine} {client} snapshot={stamp} restore={seconds}s")
     return dict(engine=engine, client=client, status="pass", snapshotAt=stamp, restoreSeconds=seconds,
-                browser=True, worker=True, redelivery=True, revoked=True, restore=True)
+                browser=True, worker=True, redelivery=True, revoked=True, restore=True,
+                sso=dict(source=original, target=migrated, restored=True))
 
 
 def rehearse(work, host, engines, clients, runtime, doctor):

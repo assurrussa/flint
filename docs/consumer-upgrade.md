@@ -123,14 +123,17 @@ DSNs and never connects to a deployed panel. It uses the database queue and
 local private storage. Rehearse any external disks and queue brokers with
 their own snapshot and recovery tools before deployment.
 
-1. Keep the installed executable and both client builds. Sign in, grant a
+1. Keep the installed executable and both client builds. Prepare one
+   independent account with a linked identity. Sign in, grant a
    role, change a grid preference, save a product and its photo, then queue
    a CSV filtered to pickup orders. Open two editors and enter drafts.
 2. Stop web writes while the worker is idle. Verify that exactly one job
    is pending and unreserved. Record the UTC recovery point and save a
    database backup and a matching copy of storage.
-3. Run the candidate migrations twice, compare the records and queue,
-   and run `flint:doctor --json --strict`. Start the new web process on the
+3. Run the candidate migrations twice. Check the original account,
+   issuer and subject under provider key `default`. The fixture enables the
+   provider only for offline migration commands. A separate `make test-sso`
+   exercises sign-in. Compare the records and queue and run `flint:doctor --json --strict`. Start the new web process on the
    same origin with the same app key. Verify the original session, role
    boundaries, history, revision, preferences and photo. Save in one tab,
    resolve HTTP 409 in the other and keep the neighboring price draft.
@@ -141,7 +144,8 @@ their own snapshot and recovery tools before deployment.
    operation fails with `forbidden`. Sign out from a separate tab and
    submit a stale draft. Verify HTTP 419, a fresh login and no draft replay.
 5. Stop the candidate and restore the snapshot to a new database and
-   directory. Compare the original rows, job envelope and file hashes.
+   directory. Compare the original SSO schema, account link, job envelope,
+   records and file hashes.
    Start the previous web executable with its matching client, verify
    browser access and process the original queue using the old executable.
    The recovery timer starts after candidate shutdown and ends after the

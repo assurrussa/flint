@@ -63,3 +63,16 @@ Set `FLINT_TEST_BATCH_SCREENSHOTS` to an absolute output directory and
 run `make test-browser-batch-edit-matrix`. The SQLite run captures the
 draft warning for both clients when a refresh omits the editor descriptor.
 Regular checks leave the screenshots unchanged.
+
+## Sign-in choices
+
+Run the local HTTPS fixtures to capture the two-provider sign-in page
+before entering any credentials. The React capture uses a desktop
+viewport and the Vue capture uses a phone viewport.
+
+```sh
+captures="$(mktemp -d)"
+FLINT_TEST_SSO_CAPTURE="$captures" make test-sso
+cp "$captures/providers-react.png" docs/sso-providers-react.png
+cp "$captures/providers-vue.png" docs/sso-providers-vue.png
+```

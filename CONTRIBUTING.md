@@ -68,8 +68,10 @@ steps in order, even with `make -j`. Either step also works on its own.
 | Command | Scope |
 | --- | --- |
 | `make check-fast-go` | Release-report regression tests and selected tests from all five Go modules, including minimal embedding, access control, SQLite CRUD, DataGrid, Starter CLI and adapters. No Node setup required. |
-| `make test-accessibility` | [Keyboard, axe-core and layout checks](docs/accessibility.md) on mobile and desktop in both clients. |
 | `make check-fast-ui` | Incremental type checking for React and Vue, then selected Node tests for SDK exports, access, forms and grid settings. |
+
+Run `make test-accessibility` separately for [keyboard, axe-core and layout checks](docs/accessibility.md)
+on mobile and desktop. It needs Chromium and the Starter web dependencies.
 
 The [Go selection](scripts/test-fast.py) fails if a named test goes missing
 or skips. Go uses its normal cache and defaults to two processors here.

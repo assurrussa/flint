@@ -133,6 +133,10 @@ with dedicated test databases.
 
 ## Contributing
 
+[Report a bug](https://github.com/assurrussa/flint/issues/new) with the Flint
+revision, the client and a minimal reproduction. For vulnerabilities, use
+[private security reporting](SECURITY.md) and keep details out of public issues.
+
 See [CONTRIBUTING.md](CONTRIBUTING.md) for local development and pull request
 checks. The [resource example](examples/laravel-resource) is a good starting
 point for changes to lists, forms, or fields.

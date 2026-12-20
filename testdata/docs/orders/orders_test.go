@@ -41,14 +41,11 @@ func checkOrders(t *testing.T, client flint.Client) {
 		{Namespace: "laravel", Subject: "cy"}:  {OrganizationID: 2, Role: "manager"},
 		{Namespace: "laravel", Subject: "dia"}: {OrganizationID: 2, Role: "accountant"},
 	}
+	var unavailable error
 	reads := 0
 	panel, journal := shop.Panel(client, func(_ context.Context, p flint.Principal) (shop.Membership, error) {
 		reads++
-		m, ok := members[p]
-		if !ok {
-			return shop.Membership{}, errors.New("no membership")
-		}
-		return m, nil
+		return members[p], unavailable
 	})
 	dsn := "sqlite:" + filepath.Join(t.TempDir(), "orders.sqlite")
 	app := laraveltest.New(t, laravel.Options{
@@ -143,7 +140,16 @@ func checkOrders(t *testing.T, client flint.Client) {
 	bob.Get(books).AssertStatus(403)
 	bob.Get(orders).AssertOK().AssertDontSee("71177220")
 	delete(members, flint.Principal{Namespace: "laravel", Subject: "bob"})
-	bob.Get(orders).AssertStatus(403)
+	bob.Get(orders).AssertStatus(403).AssertDontSee("West").AssertDontSee("71177220")
+	// Even a previous positive membership cannot authorize a fresh request on error.
+	unavailable = errors.New("private directory outage")
+	ann.Get(orders).AssertStatus(503).AssertDontSee("West").AssertDontSee("71177220").AssertDontSee(unavailable.Error())
+	dia.PatchJSON(books+"/1", write("3", map[string]string{"cost": "2"})).AssertStatus(503).AssertDontSee("71177220")
+	if after, err := model.Find[shop.Order](app.Context(), 1); err != nil || after.Cost != 71177220 || after.Revision != 3 {
+		t.Fatalf("changed during directory outage: %+v, %v", after, err)
+	}
+	unavailable = nil
+	dia.Get(books).AssertOK().AssertSee("71177220")
 	for _, invalid := range []shop.Membership{{Role: "manager"}, {OrganizationID: 1, Role: "guest"}} {
 		members[flint.Principal{Namespace: "laravel", Subject: "ann"}] = invalid
 		ann.Get(orders).AssertStatus(403)

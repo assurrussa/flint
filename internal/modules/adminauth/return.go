@@ -32,7 +32,6 @@ const (
 type loginAttempt struct {
 	ID, Target string
 	Expires    int64
-	SSOState   string
 }
 
 // A login form owns its destination. A second tab cannot change the first
@@ -88,60 +87,12 @@ func (h *Handler) loadAttempt(r *web.Request, id string) loginAttempt {
 	return loginAttempt{}
 }
 
-func (h *Handler) ssoFormURL(attempt, linkIntent string, fresh bool) string {
-	query := url.Values{}
-	if attempt != "" {
-		query.Set(attemptQuery, attempt)
-	}
-	if fresh {
-		query.Set("fresh", "1")
-	}
-	if linkIntent != "" {
-		query.Set("linkIntent", linkIntent)
-	}
-	target := h.authPath("sso")
-	if len(query) > 0 {
-		target += "?" + query.Encode()
-	}
-	return target
-}
-
-// The SDK deliberately returns no callback outcome when the provider requires
-// MFA. Keep just enough session-local correlation to render a fresh-login link
-// for the exact validated attempt, without saving OAuth state as plaintext.
-func trackAttemptState(r *web.Request, id, hash string) {
-	if id == "" || hash == "" {
-		return
-	}
-	saved, _ := r.Session().Value[[]loginAttempt](loginAttemptsKey)
-	for i := range saved {
-		if saved[i].ID == id {
-			saved[i].SSOState = hash
-			r.Session().Put(loginAttemptsKey, saved)
-			return
-		}
-	}
-}
-
 func loginStateHash(state string) string {
 	if len(state) < 16 || len(state) > 256 {
 		return ""
 	}
 	sum := sha256.Sum256([]byte(state))
 	return hex.EncodeToString(sum[:])
-}
-
-func (h *Handler) ssoAttemptForState(r *web.Request) loginAttempt {
-	hash := loginStateHash(r.URL.Query().Get("state"))
-	if hash != "" {
-		saved, _ := r.Session().Value[[]loginAttempt](loginAttemptsKey)
-		for _, attempt := range saved {
-			if attempt.SSOState == hash {
-				return h.loadAttempt(r, attempt.ID)
-			}
-		}
-	}
-	return loginAttempt{}
 }
 
 func (h *Handler) finishLogin(r *web.Request, account adminauth.Account, mfa, remember bool, attempt loginAttempt) string {

@@ -138,13 +138,16 @@ func (b *guestScreenBuilder) enableUtilities() {
 		q := url.Values{key: {value}}
 		attempt := b.read(attemptQuery)
 		if attempt == "" {
-			attempt = b.read("SSOAttempt")
+			attempt = b.read(ssoAttemptField)
 		}
 		if attempt != "" {
 			q.Set(attemptQuery, attempt)
 		}
 		if b.flag("SSOFresh") {
 			q.Set("fresh", "1")
+		}
+		if provider := b.read(ssoProviderField); provider != "" {
+			q.Set(providerQuery, provider)
 		}
 		if link := b.read("SSOLinkIntent"); link != "" {
 			q.Set("linkIntent", link)
@@ -167,14 +170,21 @@ func (b *guestScreenBuilder) enableUtilities() {
 func (b *guestScreenBuilder) login() {
 	b.enableUtilities()
 	b.Summary, b.Message = b.text("Sign in to the administration panel."), b.text(b.read("message"))
-	if u := b.read("ssoURL"); u != "" {
-		if csrf := b.read("ssoCSRF"); csrf != "" {
-			f := b.add(b.read("ssoAction"), "Sign in with SSO")
+	options, _ := b.data["providers"].([]ssoLoginOption)
+	for _, option := range options {
+		label := providerText(b.lang, "Sign in with {provider}", option.Label)
+		if option.CSRF != "" {
+			f := b.add(option.Action, label)
 			f.Variant = "sso"
-			f.Hidden = map[string]string{ssoCSRFField: csrf, "flow": b.read("ssoFlow"), attemptQuery: b.read(attemptQuery)}
+			f.Hidden = map[string]string{ssoCSRFField: option.CSRF, "flow": ssoSignInFlow, attemptQuery: b.read(attemptQuery)}
 		} else {
-			l := b.link(u, "Sign in with SSO")
-			b.Provider = &l
+			l := b.link(option.URL, label)
+			if len(options) == 1 {
+				b.Provider = &l
+			} else {
+				l.Button = true
+				b.Links = append(b.Links, l)
+			}
 		}
 	}
 	email := b.email("Email")
@@ -222,9 +232,12 @@ func (b *guestScreenBuilder) security() {
 		b.enableUtilities()
 	}
 	if b.flag("SSODenied") {
-		b.Info = b.text("AuthHub needs to verify a second factor before you can sign in to Flint.")
-		b.Links = append(b.Links, b.link(b.read("SSOSettings"), "Set up two-step verification in AuthHub"),
-			b.link(b.read("SSORetryURL"), "Start a fresh AuthHub sign-in"))
+		provider := b.read("SSOLabel")
+		b.Info = providerText(b.lang, "{provider} needs to verify a second factor before you can sign in to Flint.", provider)
+		if settings := b.read("SSOSettings"); settings != "" {
+			b.Links = append(b.Links, b.link(settings, providerText(b.lang, "Set up two-step verification in {provider}", provider)))
+		}
+		b.Links = append(b.Links, b.link(b.read("SSORetryURL"), providerText(b.lang, "Start a fresh {provider} sign-in", provider)))
 	}
 	if b.flag("SSO") {
 		b.sso(action)
@@ -250,21 +263,25 @@ func (b *guestScreenBuilder) security() {
 		b.Links = append(b.Links, l)
 	}
 	if b.flag(viewLogin) {
-		b.Links = append(b.Links, b.link(b.path("/login"), "Back to sign in"))
+		target := b.path("/login")
+		if attempt := b.read(ssoAttemptField); attempt != "" {
+			target += "?" + attemptQuery + "=" + url.QueryEscape(attempt)
+		}
+		b.Links = append(b.Links, b.link(target, "Back to sign in"))
 	} else if b.read(viewContinue) == "" {
 		b.Links = append(b.Links, b.link(b.base, "Back to Flint"))
 	}
 }
 
 func (b *guestScreenBuilder) sso(action string) {
-	label := "Continue to AuthHub"
+	label := "Continue to {provider}"
 	if b.read("SSOLinkIntent") != "" {
-		label = "Link AuthHub account"
+		label = "Link {provider} account"
 	}
-	f := b.add(action, label)
+	f := b.add(action, providerText(b.lang, label, b.read("SSOLabel")))
 	f.Variant = "sso"
 	f.Hidden = map[string]string{
-		ssoCSRFField: b.read("SSOCSRF"), attemptQuery: b.read("SSOAttempt"), "linkIntent": b.read("SSOLinkIntent"),
+		ssoCSRFField: b.read("SSOCSRF"), attemptQuery: b.read(ssoAttemptField), "linkIntent": b.read("SSOLinkIntent"),
 	}
 	if b.flag("SSOFresh") {
 		f.Hidden["fresh"] = "1"

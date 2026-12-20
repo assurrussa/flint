@@ -32,6 +32,7 @@ temporary="$(mktemp -d "${TMPDIR:-/tmp}/flint-consumer.XXXXXXXX")"
 trap 'rm -rf "$temporary"' EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
+export GOCACHE="$temporary/build"
 
 # Keep Go itself outside the disposable module cache. Automatic toolchain
 # downloads are read-only even when test dependencies use -modcacherw.
@@ -79,7 +80,7 @@ versions.mkdir(parents=True)
 shutil.copyfile(source / "go.mod", versions / (version + ".mod"))
 release_directories = (
     "workflows",
-    "appearance", "authhub", "authmail", "cmd", "crud", "locks", "notifyhub", "otp", "resource", "realtime",
+    "appearance", "authhub", "authmail", "oidc", "cmd", "crud", "locks", "notifyhub", "otp", "resource", "realtime",
     "internal", "views", "ui/dist", "ui/scaffold", "ui/sdk", "ui/src/native",
     "dashboard", "datagrid", "form",
 )

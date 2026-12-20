@@ -15,7 +15,7 @@ func (h *Handler) independentAdmission(r *web.Request, id int64) error {
 }
 
 func (h *Handler) securityAccount(r *web.Request) (*web.Request, adminauth.Account, bool, error) {
-	account, ok, err := independentAccount(r, h.config.Security, h.config.SSO)
+	account, ok, err := independentAccount(r, h.config.Security, h.config.Providers)
 	if !ok || err != nil {
 		return r, account, false, err
 	}
