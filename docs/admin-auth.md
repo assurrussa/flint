@@ -329,10 +329,9 @@ and subject to the same administrator and check the current local permissions.
 Matching an email address never creates a link or an administrator.
 
 Use `IndependentAuthConfig.SSO` for a single adapter at the original callback.
-The [installation guide](installation.md#install-the-go-module) pins a revision
-that supports this option. Multiple providers and the `oidc` package are
-available on the current branch. Check your application's selected module
-before using the example.
+To offer more than one sign-in method, configure `SSOProviders`. The
+[installation guide](installation.md#install-the-go-module) includes a revision
+with the `oidc` adapter. Check which version your application uses.
 
 ```sh
 go list -m github.com/assurrussa/flint

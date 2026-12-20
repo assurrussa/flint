@@ -70,7 +70,7 @@ Unrecognized values appear as plain text.
 
 ### Keep one command in the row
 
-On the current branch, add `.Primary()` to one action builder to offer
+Add `.Primary()` to one action builder to offer
 the command directly in each authorized row. For example, the
 [posts tutorial](posts-tutorial.md#publish-a-draft) can register
 `flint.CRUD(posts(publishPost().Primary()))`. Other commands stay in
