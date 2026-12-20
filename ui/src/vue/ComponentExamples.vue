@@ -1,20 +1,30 @@
 <script setup lang="ts">
-import { computed, ref, type Component } from 'vue'
-import { clients, copyExample, examples, hasStandalonePackage, sourceFor } from '../shared/componentExamples.ts'
+import { computed, ref, shallowRef, watch } from 'vue'
+import { clients, copyExample, examples, hasStandalonePackage, loadExamples, sourceFor } from '../shared/componentExamples.ts'
+import ButtonExample from '../shared/examples/Button.vue'
 import Button from './Button.vue'
 import { useLocale } from './locale.ts'
 import Select from './Select.vue'
 import Tabs from './Tabs.vue'
 
-const previews = import.meta.glob<Component>('../shared/examples/*.vue', { eager: true, import: 'default' })
 const name = defineModel<string>({ required: true })
 const emit = defineEmits<{ openShell: [] }>()
 const { t } = useLocale()
 const generation = ref(0)
 const notice = ref('')
 const target = ref('panel')
+const language = ref('Vue')
 const code = ref<HTMLPreElement>()
-const preview = computed(() => previews['../shared/examples/' + name.value + '.vue'])
+const catalog = shallowRef<typeof import('./exampleCatalog.ts')>()
+const failed = ref(false)
+watch(name, (selected, _, cleanup) => {
+  if (catalog.value || failed.value) return
+  const cancel = loadExamples(selected, () => {
+    void import('./exampleCatalog.ts').then(value => { catalog.value = value }, () => { failed.value = true })
+  })
+  if (cancel) cleanup(cancel)
+}, { immediate: true })
+const preview = computed(() => name.value === 'Button' ? ButtonExample : catalog.value?.previews['../shared/examples/' + name.value + '.vue'])
 async function copy() {
   const element = code.value
   if (!element) return
@@ -31,7 +41,8 @@ async function copy() {
         <option v-for="key in examples" :key="key">{{ key }}</option>
       </Select>
     </header>
-    <div class="flint-example-workspace">
+    <p v-if="!preview" role="status">{{ t(failed ? 'Could not load the examples. Reload the page.' : 'Loading…') }}</p>
+    <div v-else class="flint-example-workspace">
       <section aria-labelledby="example-preview">
         <header>
           <h3 id="example-preview">{{ t('Live preview') }}</h3>
@@ -47,8 +58,8 @@ async function copy() {
           <option value="panel">{{ t('Panel SDK') }}</option>
           <option value="standalone">{{ t('Standalone components') }}</option>
         </Select>
-        <Tabs v-slot="{ item }" :items="clients" default-key="Vue" :label="t('Example language')" @change="notice = ''">
-          <pre :key="name + item.key + target" ref="code" tabindex="0"><code>{{ sourceFor(name, item.key, target === 'standalone') }}</code></pre>
+        <Tabs v-slot="{ item }" v-model="language" :items="clients" :label="t('Example language')" @change="notice = ''">
+          <pre :key="name + item.key + target" ref="code" tabindex="0"><code>{{ sourceFor(name, item.key, target === 'standalone', catalog?.sources) }}</code></pre>
         </Tabs>
         <footer>
           <span role="status">{{ notice && t(notice) }}</span>

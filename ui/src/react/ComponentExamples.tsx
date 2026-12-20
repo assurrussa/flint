@@ -1,10 +1,9 @@
-import { useRef, useState, type ComponentType } from 'react'
-import { clients, copyExample, examples, hasStandalonePackage, sourceFor } from '../shared/componentExamples.ts'
+import { useEffect, useRef, useState } from 'react'
+import { clients, copyExample, examples, hasStandalonePackage, loadExamples, sourceFor } from '../shared/componentExamples.ts'
+import ButtonExample from '../shared/examples/Button.tsx'
 import { Select } from './Controls.tsx'
 import { useLocale } from './locale.ts'
 import { Button, Tabs } from './primitives.tsx'
-
-const previews = import.meta.glob<ComponentType>('../shared/examples/*.tsx', { eager: true, import: 'default' })
 
 interface Props {
   name: string
@@ -17,8 +16,17 @@ export function ComponentExamples({ name, select, openShell }: Props) {
   const [generation, reset] = useState(0)
   const [notice, setNotice] = useState('')
   const [target, setTarget] = useState('panel')
+  const [language, setLanguage] = useState('React')
   const code = useRef<HTMLPreElement>(null)
-  const Preview = previews['../shared/examples/' + name + '.tsx']
+  const [catalog, setCatalog] = useState<typeof import('./exampleCatalog.ts')>()
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    if (catalog || failed) return
+    return loadExamples(name, () => {
+      void import('./exampleCatalog.ts').then(setCatalog, () => setFailed(true))
+    })
+  }, [name, catalog, failed])
+  const Preview = name === 'Button' ? ButtonExample : catalog?.previews['../shared/examples/' + name + '.tsx']
   async function copy() {
     const element = code.current
     if (!element) return
@@ -34,6 +42,7 @@ export function ComponentExamples({ name, select, openShell }: Props) {
         {examples.map(key => <option key={key}>{key}</option>)}
       </Select>
     </header>
+    {!Preview ? <p role="status">{t(failed ? 'Could not load the examples. Reload the page.' : 'Loading…')}</p> :
     <div className="flint-example-workspace">
       <section aria-labelledby="example-preview">
         <header>
@@ -53,9 +62,10 @@ export function ComponentExamples({ name, select, openShell }: Props) {
           <option value="panel">{t('Panel SDK')}</option>
           <option value="standalone">{t('Standalone components')}</option>
         </Select>}
-        <Tabs items={clients} defaultKey="React" label={t('Example language')} onChange={() => setNotice('')}>
+        <Tabs items={clients} activeKey={language} label={t('Example language')}
+          onChange={key => { setLanguage(key); setNotice('') }}>
           {item => <pre key={name + item.key + target} ref={code} tabIndex={0}>
-            <code>{sourceFor(name, item.key, target === 'standalone')}</code>
+            <code>{sourceFor(name, item.key, target === 'standalone', catalog?.sources)}</code>
           </pre>}
         </Tabs>
         <footer>
@@ -63,6 +73,6 @@ export function ComponentExamples({ name, select, openShell }: Props) {
           <Button variant="secondary" onClick={() => void copy()}>{t('Copy code')}</Button>
         </footer>
       </section>
-    </div>
+    </div>}
   </section>
 }

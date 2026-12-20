@@ -2,6 +2,7 @@ export const galleryRussian = {
   'Component examples': 'Примеры компонентов',
   'Explore components': 'Обзор компонентов',
   'Select a component': 'Выберите компонент',
+  'Could not load the examples. Reload the page.': 'Не удалось загрузить примеры. Обновите страницу.',
   'Live preview': 'Предпросмотр',
   'Reset preview': 'Сбросить просмотр',
   'Copy code': 'Скопировать код',

@@ -1,20 +1,35 @@
-// Read exactly the files compiled for the live preview. Code is displayed
-// as text. A visitor can never run edited text or choose an import path.
-const react = import.meta.glob<string>('./examples/*.tsx', { eager: true, query: '?raw', import: 'default' })
-const vue = import.meta.glob<string>('./examples/*.vue', { eager: true, query: '?raw', import: 'default' })
-
-export const examples = Object.keys(react).map(path => path.slice('./examples/'.length, -4)).sort()
+// Vite can list the keys without importing the other demos or their source.
+export const examples = Object.keys(import.meta.glob('./examples/*.tsx')).map(path => path.slice('./examples/'.length, -4)).sort()
+const button = import.meta.glob<string>('./examples/Button.{tsx,vue}', { eager: true, query: '?raw', import: 'default' })
 export const clients = [{ key: 'React', label: 'React' }, { key: 'Vue', label: 'Vue' }]
 
 export function hasStandalonePackage(name: string) {
   return name === 'Form' || name === 'DataGrid'
 }
 
-export function sourceFor(name: string, client: string, standalone = false) {
-  const source = client === 'React' ? react['./examples/' + name + '.tsx'] : vue['./examples/' + name + '.vue']
+export function sourceFor(name: string, client: string, standalone: boolean, sources?: Record<string, string>) {
+  const path = './examples/' + name + (client === 'React' ? '.tsx' : '.vue')
+  const source = button[path] ?? sources?.[path] ?? ''
   if (!standalone || !hasStandalonePackage(name)) return source
   const pkg = '@assurrussa/flint-' + client.toLowerCase()
   return source.replaceAll(pkg + '/', pkg + '-components/')
+}
+
+// Keep the first paint free, then start one import for the remaining examples.
+// Selecting a component can start the same import sooner.
+export function loadExamples(selected: string, load: () => void) {
+  if (selected !== 'Button') return load()
+  let idle: number | undefined
+  let timer: number | undefined
+  const id = requestAnimationFrame(() => {
+    if (typeof requestIdleCallback === 'function') idle = requestIdleCallback(load, { timeout: 1500 })
+    else timer = window.setTimeout(load, 0)
+  })
+  return () => {
+    cancelAnimationFrame(id)
+    if (idle !== undefined) cancelIdleCallback(idle)
+    clearTimeout(timer)
+  }
 }
 
 export async function copyExample(code: HTMLElement) {
