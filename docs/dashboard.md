@@ -62,7 +62,8 @@ the full set of layouts, permission checks and empty states.
 
 </details>
 
-For an example with a shared cache, [show the last worker and scheduler checks](queue-monitor.md#check-the-worker-and-scheduler).
+For a working example, [arrange the starter dashboard for order entry or processing](navigation-dashboard.md#arrange-the-dashboard-for-order-entry-or-processing).
+To monitor background work, [show the last worker and scheduler checks](queue-monitor.md#check-the-queue-worker-and-scheduler).
 
 ## Search your own data
 
@@ -82,11 +83,12 @@ func postSearch(canPublish func(*web.Request) error) flint.SearchProvider {
         if err := canPublish(r); err != nil {
             return nil, err
         }
-        if !strings.Contains("new post", strings.ToLower(query)) {
+        const title = "New post"
+        if !strings.Contains(strings.ToLower(title), strings.ToLower(query)) {
             return nil, nil
         }
         return []flint.SearchItem{{
-            ID: "posts.new", Title: "New post", Group: "Writing",
+            ID: "posts.new", Title: title, Group: "Writing",
             URL: flint.PanelURL(r, "/posts/create"),
         }}, nil
     }

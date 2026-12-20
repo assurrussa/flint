@@ -3,6 +3,7 @@
 Give each screen a stable destination ID. A destination lets the server
 connect a sidebar item, navigation search, a breadcrumb and a dashboard link
 to the same page. Changing the panel prefix then updates all of them.
+For a page reached from a list, [link the detail back to its parent](#keep-a-detail-page-out-of-the-sidebar).
 
 ## Add a menu item
 
@@ -42,9 +43,10 @@ the viewer. Use a regular destination for a parent that has a page of its own.
 
 ## Keep a detail page out of the sidebar
 
-Use `Child(parent, id, title)` for an editor or report detail. Declare its
-permission or policy explicitly. In this group the shared policy applies to
-both routes.
+For a hidden detail page with a breadcrumb link back to its parent,
+register the list with `Menu` and the detail with
+`Child(parent, id, title)`. The first argument is the parent's menu ID.
+This group applies the same policy to both routes.
 
 ```go
 routes := flint.Prefix("/sales",
@@ -54,21 +56,25 @@ routes := flint.Prefix("/sales",
 ).Policy(viewSales)
 ```
 
-Open `/admin/sales/today`. The Sales section stays active. The page inherits
-**Today** from its declaration and has no extra sidebar row. Flint uses the
-nearest authorized ancestor with a link for its return destination.
-`flint.PanelBack(r)` returns the same destination to a custom handler.
-Check `back.URL != ""` before offering a link.
+Open `/admin/sales/today`. The breadcrumb reads **Home → Sales → Today**.
+Sales stays active in the sidebar. In a custom handler, use
+`back := flint.PanelBack(r)` and show the return link only when
+`back.URL != ""`. It points to the nearest permitted ancestor with a link.
+Mounting the panel at `/office` changes the parent URL to `/office/sales`.
 
-A parent controls placement. It never grants the child access. Test each
-direct URL even when you cannot find its link.
+A parent controls placement. It never grants access to a child. Give an
+editor its own write policy when it needs one. The [posts example](../testdata/docs/office/posts.go)
+and [test](../testdata/docs/office/posts_test.go) check a hidden form,
+its parent link and a denied direct visit on both clients.
 
 <details lang="ru">
 <summary>Как скрыть карточку в меню и оставить хлебные крошки</summary>
 
-Привяжите карточку к списку через `.Child("posts", "posts.edit", "Изменить пост")`. Для
-возврата используйте `flint.PanelBack(r)`. Проверяйте доступ к самой карточке отдельно,
-даже если сотруднику видна родительская страница.
+Чтобы скрытая карточка сохранила хлебные крошки со ссылкой на список,
+укажите ID родительской страницы первым аргументом `.Child("sales", "sales.today", "Сегодня")`.
+В своём обработчике получите ссылку назад через `back := flint.PanelBack(r)`.
+Если `back.URL` пуст, не показывайте кнопку. Доступ к карточке проверяйте и
+при переходе по прямой ссылке.
 
 </details>
 

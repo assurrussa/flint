@@ -65,10 +65,10 @@ go run . key:generate
 Run this command in your Laravel application, beside `go.mod`.
 
 ```sh
-go get github.com/assurrussa/flint@v0.0.0-20261220085241-6791f82d9ad3
+go get github.com/assurrussa/flint@v0.0.0-20261220122646-aa6a4ebaaa31
 ```
 
-Use this [tested pre-release revision](https://github.com/assurrussa/flint/commit/6791f82d9ad3e6f7bff70bdb67b6ce74a65ccbe9)
+Use this [tested pre-release revision](https://github.com/assurrussa/flint/commit/aa6a4ebaaa31dcff2f3c1926efd6bb67eaf8464b)
 for the examples in this guide, the [posts tutorial](posts-tutorial.md)
 and the [optional integrations](integrations.md#install-matching-versions).
 Keep the resulting `go.mod` and `go.sum`. The template
@@ -298,7 +298,9 @@ If you serve the application yourself, follow the
 ### Keep list policies efficient
 
 Share directory reads [within one request](access.md#measure-list-policies).
-Keep each row's access decision separate.
+Keep each row's access decision separate. When deep pages are slow,
+[compare pagination strategies and query plans](client-profile.md#profile-an-order-list)
+before adding an index.
 
 ## Add products to the same panel
 

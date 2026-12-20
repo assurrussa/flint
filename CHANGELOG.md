@@ -136,6 +136,17 @@ after #177 and cover only their own host configurations.
 
 ### Added
 
+- [Status links](docs/datagrid.md#switch-between-order-statuses) let users
+  switch between subsets of a resource without losing search or other filters.
+  Set `FilterLinks` on a keyed `resource.GridPresentation`. Rebuild custom
+  clients to render the links.
+- An [optional Health example](docs/queue-monitor.md#check-the-queue-worker-and-scheduler)
+  displays worker and scheduler signals with the age of the last report.
+- [Profile an order list](docs/client-profile.md#profile-an-order-list)
+  on PostgreSQL and MySQL with `make profile-orders`. The optional
+  [`flint:doctor --index-prefix`](docs/cli.md#check-the-leading-columns-of-an-index)
+  flag checks leading column names on the default writer. It creates no indexes
+  and leaves the exit status of `--strict` unchanged.
 - [Generate a first resource](docs/resource-modules.md#choose-fields-from-a-model) from an existing Go
   model with `flint:make:resource`. Preview read-only fields with `--suggest`,
   choose them with `--fields` and add the host's scope, permissions and write rules.
@@ -182,6 +193,8 @@ after #177 and cover only their own host configurations.
 
 ### Changed
 
+- In the independent starter, [Quick actions](docs/navigation-dashboard.md#arrange-the-dashboard-for-order-entry-or-processing)
+  appear above **Orders by status** by default. Saved layouts keep their order.
 - Both [administrator mail](docs/admin-auth.md#configure-mail-and-server-services)
   and [host OTP](docs/otp.md#choose-a-sender) prepare the built-in Laravel
   transport when a worker starts. An invalid sender address or missing
@@ -210,6 +223,10 @@ after #177 and cover only their own host configurations.
 
 ### Fixed
 
+- [React Modal and Drawer](docs/component-gallery.md#return-focus-after-closing-a-modal-or-drawer)
+  keep focus in the active field when a parent render supplies a new
+  `focusFallback` callback. Closing or unmounting the dialog uses the latest
+  fallback if the opener is gone.
 - In both clients `usePanelRequest` clears its loading flag when the
   caller aborts. A late response cannot replace a newer request’s result
   or clear its loading indicator.

@@ -260,6 +260,16 @@ dependency on resource filters.
 [Order resource](../examples/starter/bootstrap/orders.go) ·
 [React desktop](order-status-react.png) · [Vue mobile](order-status-mobile-vue.png)
 
+<details lang="ru">
+<summary>Как переключать статусы заказов и сохранять остальные фильтры</summary>
+
+В `GridPresentation.FilterLinks` укажите ключ фильтра и значения статусов
+из `fields.Badges`. Для поля нужен `fields.Filterable()`. При смене статуса
+Flint сохраняет поиск, продавца, сортировку и размер страницы. Номер
+страницы, курсор и выделение сбрасываются. «Все» снимает только статус.
+
+</details>
+
 ### Remove one active filter
 
 The buttons below the toolbar show applied conditions even when **Filters**
