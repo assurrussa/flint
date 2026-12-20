@@ -96,6 +96,90 @@ test('boolean selects retain the accepted spelling in a saved or direct URL', ()
   }
 })
 
+const checked: Field = {
+  key: 'checked', label: 'Review', labels: { ru: 'Обработка' }, kind: 'boolean', read: true, filter: true,
+  create: false, update: false, nullable: true, required: false,
+  badges: {
+    false: { label: 'Pending', labels: { ru: 'К обработке' }, tone: 'neutral' },
+    true: { label: 'Reviewed', labels: { ru: 'Обработано' }, tone: 'success' },
+  },
+}
+const claims: ListProps = {
+  ...products,
+  resource: {
+    ...products.resource, fields: [checked], filters: [{ key: 'checked', label: 'Review', kind: 'boolean' }],
+    presentation: { grid: { filterLinks: {
+      key: 'checked', values: ['false', 'true'], labels: { false: { ru: 'Не обработаны', 'ru-KZ': 'Ожидают' } },
+    } } },
+  },
+}
+
+test('boolean links use the applied spelling, while the form, chip and cell keep the field labels', () => {
+  for (const [value, aliases] of [
+    [true, ['true', '1', 't', 'T', 'True', 'TRUE']],
+    [false, ['false', '0', 'f', 'F', 'False', 'FALSE']],
+  ] as const) {
+    const label = value ? 'Обработано' : 'К обработке'
+    assert.equal(fieldBadge(checked, value, 'ru')?.label, label)
+    for (const raw of aliases) {
+      const page = { ...claims, filters: { checked: raw } }
+      const result = listResult(page, 'ru', false, false)
+      assert.equal(result.filterLinks?.items.find(item => item.active)?.value, String(value))
+      assert.equal(result.showFilterStrip, false)
+      assert.equal(result.activeFilters[0].value, label)
+      const choice = result.filterFields[0].choices?.find(choice => choice.value === raw)
+      assert.equal(choice?.label, label)
+      const data = new FormData()
+      data.set('filter.checked', choice!.value)
+      assert.equal(listFilterURL(page, data), '/office/products?filter.checked=' + raw)
+    }
+  }
+  assert.equal(fieldBadge(checked, null, 'ru'), undefined)
+  for (const raw of ['', 'unknown', 'TrUe', 'fAlSe', ' 0']) {
+    const result = listResult({ ...claims, filters: { checked: raw } }, 'ru', false, false)
+    assert.equal(result.filterLinks?.items.some(item => item.active), false)
+    assert.equal(result.filterFields[0].choices?.some(choice => choice.value === raw), false)
+    assert.equal(result.activeFilters[0].value, raw || 'Пустая строка')
+  }
+})
+
+test('overrides apply to links only, with locale fallback and an independent All link', () => {
+  const filters = { q: ' Park ', entity_id: '7', viewed: '0', checked: 'F' }
+  const page: ListProps = {
+    ...claims, filters, sort: { key: 'id', direction: 'descending' }, page: 2, formQuery: 'page=2&cursor=next',
+    gridPager: { sizes: [{ size: 20, url: '/office/products' }] },
+  }
+  const base = '/office/products?view=team&perPage=20&sort=-id&filter.q=+Park+&filter.entity_id=7&filter.viewed=0'
+  const result = listResult(page, 'ru', false, false, 'team')
+  assert.deepEqual(result.filterLinks?.items, [
+    { value: '', label: 'Все', url: base, active: false },
+    { value: 'false', label: 'Не обработаны', url: base + '&filter.checked=false', active: true },
+    { value: 'true', label: 'Обработано', url: base + '&filter.checked=true', active: false },
+  ])
+  assert.equal(result.showFilterStrip, true)
+  assert.equal(result.activeFilters[0].value, 'К обработке')
+  assert.equal(listFilterLinks(page, 'ru-KZ')?.items[1].label, 'Ожидают')
+  assert.equal(listFilterLinks(page, 'ru-RU')?.items[1].label, 'Не обработаны')
+  assert.equal(listFilterLinks(page, 'en')?.items[1].label, 'Pending')
+  assert.equal(listFilterLinks(claims, 'ru')?.items[0].active, true)
+  assert.equal(filters.checked, 'F')
+})
+
+test('a single boolean shortcut leaves the other value available and keeps toggle scopes separate', () => {
+  const field = { ...checked, badges: { false: checked.badges!.false } }
+  const resource = { ...claims.resource, fields: [field], presentation: { grid: { filterLinks: {
+    key: 'checked', values: ['false'],
+  } } } }
+  const result = listResult({ ...claims, resource, filters: { checked: '1' } }, 'en', false, false)
+  assert.deepEqual(result.filterLinks?.items.map(item => item.label), ['All', 'Pending'])
+  assert.equal(result.showFilterStrip, true)
+  assert.equal(result.activeFilters[0].value, 'Yes')
+  for (const kind of ['toggle', 'integer', 'text']) {
+    const filters = [{ key: 'checked', label: 'Review', kind }]
+    assert.equal(listFilterLinks({ ...claims, resource: { ...resource, filters } }, 'en'), undefined)
+  }
+})
+
 test('a default-on scope sends false when unchecked and resets to its declared default', () => {
   const page: ListProps = { ...products, resource: { ...products.resource, filters: [
     ...products.resource.filters!,
@@ -177,6 +261,19 @@ test('filter links reuse public badge labels and change one condition on the fir
   for (const change of [{ filters: [] }, { fields: [{ ...status, read: false }] }, { fields: [{ ...status, hideOnIndex: true }] }]) {
     assert.equal(listFilterLinks({ ...page, resource: { ...resource, ...change } }, 'en'), undefined)
   }
+})
+
+test('text links preserve literal boolean-like values and support their own translated labels', () => {
+  const field = { ...checked, kind: 'text', badges: {
+    '0': { label: 'Unknown', tone: 'neutral' as const }, false: checked.badges!.false,
+  } }
+  const resource = { ...claims.resource, fields: [field], filters: [field], presentation: { grid: { filterLinks: {
+    key: 'checked', values: ['false', '0'], labels: { '0': { en: 'Not specified' } },
+  } } } }
+  const result = listResult({ ...claims, resource, filters: { checked: '0' } }, 'en', false, false)
+  assert.deepEqual(result.filterLinks?.items.map(item => [item.label, item.active]),
+    [['All', false], ['Pending', false], ['Not specified', true]])
+  assert.equal(result.activeFilters[0].value, 'Unknown')
 })
 
 test('removing one condition preserves the exact query, pinned view hint, order and size without page position', () => {
