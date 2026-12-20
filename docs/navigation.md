@@ -33,11 +33,28 @@ A group is a heading. It disappears if none of its children are visible to
 the viewer. Use a regular destination for a parent that has a page of its own.
 
 <details lang="ru">
-<summary>Как сгруппировать маршруты в боковом меню</summary>
+<summary>Как сгруппировать свои маршруты в боковом меню Flint</summary>
 
-Добавьте `flint.MenuGroup("reports", "Отчёты")` в `Module.Navigation`. На маршруте продаж
-вызовите `.Menu("sales", "Продажи").Under("reports")`. Пункт появится у сотрудников,
-которым доступен этот маршрут.
+Чтобы поместить «Продажи» и «Возвраты» под общим заголовком, задайте
+одинаковый ключ в `flint.MenuGroup` и обоих вызовах `Under`. В этом примере
+приложение предоставляет обработчики `sales`, `returns` и проверку `viewReports`.
+
+```go
+reports := flint.Module{
+    ID: "office.reports",
+    Navigation: []flint.Navigation{flint.MenuGroup("reports", "Отчёты")},
+    Routes: flint.Prefix("/reports",
+        flint.Get("/sales", sales).Renders(flint.InfoPage).
+            Menu("sales", "Продажи").Under("reports"),
+        flint.Get("/returns", returns).Renders(flint.InfoPage).
+            Menu("returns", "Возвраты").Under("reports"),
+    ).Policy(viewReports),
+}
+```
+
+`Under` задаёт место в меню, а `Prefix` добавляет общий путь.
+При `BasePath: "/office"` откройте `/office/reports/sales`. Для сотрудника
+без доступа проверьте и отсутствие группы, и отказ по прямой ссылке.
 
 </details>
 
