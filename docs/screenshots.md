@@ -34,6 +34,14 @@ The scenario uploads the [lamp photo](../examples/starter/web/testdata/signal-la
 through the product form. The seed data stays unchanged. Review the images
 after capture for clipped text, missing images and unexpected notifications.
 
+## Order form
+
+Run `FLINT_TEST_ORDER_SCREENSHOTS=1 make test-browser-orders` to refresh
+the [React desktop form](starter-order-react.png) and the
+[Vue mobile cards](starter-order-mobile-vue.png). Check the seller,
+two lines, delivery address and total of RUB 3,800.00 on desktop.
+The phone view focuses on the product quantities and prices.
+
 ## Independent sections
 
 Run the [section scenarios](../examples/starter/web/tests/sections.spec.js)

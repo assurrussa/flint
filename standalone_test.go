@@ -60,6 +60,28 @@ func TestStandaloneScreens(t *testing.T) {
 	app.Get("/admin/notes").AssertNotFound()
 }
 
+func TestStandaloneGridSummaryUsesProjectedColumns(t *testing.T) {
+	cfg := panelConfig()
+	cfg.ClientFS = nil
+	grid := flint.Grid{
+		Title:   "Report",
+		Columns: []flint.GridColumn{{Key: "title", Label: "Title"}, {Key: "date", Label: "Date", Sortable: true}},
+		Rows:    []flint.GridRow{{ID: "1", Values: map[string]any{"date": "Today", "title": "Draft", "private": "secret"}}},
+	}
+	index := func(r *web.Request) *web.Response { return flint.RenderGrid(r, grid) }
+	panel := flint.New(cfg, flint.Module{ID: "summary", Routes: []flint.Route{flint.Get("/report", index).Renders(flint.GridPage)}})
+	app := laraveltest.New(t, laravel.Options{Packages: []laravel.Package{panel}})
+	const path = "/admin/report"
+	app.Get(path).AssertOK().AssertPropMissing("grid.summaryFields")
+	grid.SummaryFields = []string{"date"}
+	app.Get(path).AssertOK().AssertProp("grid.summaryFields.0", "date").
+		AssertProp("grid.rows.0.values.title", "Draft").AssertPropMissing("grid.rows.0.values.private")
+	for _, fields := range [][]string{{"private"}, {"date", "date"}, {""}} {
+		grid.SummaryFields = fields
+		app.Get(path).AssertStatus(http.StatusInternalServerError)
+	}
+}
+
 func TestStandaloneScreenDefaults(t *testing.T) {
 	cfg := panelConfig()
 	cfg.ClientFS = nil

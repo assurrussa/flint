@@ -462,10 +462,11 @@ function actionLabel(kind: RowAction) {
         </template>
         <template #actions="{ row }">
           <div class="flint-list-actions" :data-viewing="detailSource?.id === row.id || undefined">
-            <component v-for="group in rowActionGroups(resource, row, readableDetail.length > 0 || !!detailAttachments)" :key="String(group.overflow)"
+            <component v-for="group in rowActionGroups(resource, row, readableDetail.length > 0 || !!detailAttachments,
+              recordActionControls(catalog, row, locale.language))" :key="String(group.overflow)"
               :is="group.overflow ? RowActions : 'span'" v-bind="group.overflow ? { label: t('Row actions') } : { class: 'flint-inline-actions' }">
+              <ActionButtons :menu="group.overflow" :controls="group.commands" :blocked="blocked" @start="startAction" />
               <template v-if="group.overflow">
-                <ActionButtons menu :controls="recordActionControls(catalog, row, locale.language)" :blocked="blocked" @start="startAction" />
                 <button v-for="action in row.rowActions" :key="action.url" type="button" class="flint-list-action"
                   :disabled="blocked" @click="actions.runAction(props, row, action)">
                   {{ localized(locale.language, action.label, action.labels) }}

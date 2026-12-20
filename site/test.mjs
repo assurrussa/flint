@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { checkPublicCopy, checkPublicFiles } from './public-docs.mjs'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join, resolve } from 'node:path'
@@ -53,6 +55,7 @@ async function audit(version) {
   const { base, ref, routes, installation } = JSON.parse(readFileSync('.work/' + version.key + '.json'))
   const meta = JSON.parse(await response(base + 'manual.json'))
   assert.equal(meta.ref, ref)
+  assert.equal(ref, version.ref)
   assert.equal(meta.channel, version.key)
   assert.equal(meta.installation, installation)
   assert.deepEqual(meta.pages, routes.map(route => route.url))
@@ -71,10 +74,12 @@ async function audit(version) {
   async function worker() {
     for (let path; (path = list.shift());) {
       const html = await response(path)
+      checkPublicCopy(path, html)
       const doc = await page.evaluate(markup => {
         const dom = new DOMParser().parseFromString(markup, 'text/html')
         const values = (selector, attr) => [...dom.querySelectorAll(selector)].map(el => el.getAttribute(attr))
         return {
+          text: dom.body.textContent,
           ids: values('[id]', 'id'), title: dom.title, h1: dom.querySelectorAll('h1').length,
           answers: [...dom.querySelectorAll('details[lang="ru"]')].map(el => ({
             title: el.querySelector(':scope > summary')?.textContent.trim(),
@@ -86,6 +91,7 @@ async function audit(version) {
           assets: [...values('img[src],iframe[src],script[src]', 'src'), ...values('link[rel=stylesheet]', 'href')],
         }
       }, html)
+      checkPublicCopy(path, doc.text)
       assert.equal(doc.h1, 1, 'Page title missing or repeated ' + path)
       assert.equal(doc.canonical, 'https://assurrussa.github.io' + path, 'Canonical URL for ' + path)
       descriptions.set(path, doc.description)
@@ -132,6 +138,10 @@ async function audit(version) {
         if (!existsSync(disk(path))) errors.add('Missing site resource ' + path)
         continue
       }
+      if (path.endsWith('.md') || path.endsWith('.html')) {
+        checkPublicCopy(path, await response(path))
+        continue
+      }
       const resource = await page.request.head(new URL(path, home).href, { timeout: 45000 })
       if (!resource.ok()) errors.add(resource.status() + ' ' + path)
       await resource.dispose()
@@ -139,7 +149,10 @@ async function audit(version) {
   }
   await Promise.all(Array.from({ length: 4 }, checkAssets))
   const index = await response(base + 'llms.txt')
-  const entries = JSON.parse(await response(base + 'search.json'))
+  const search = await response(base + 'search.json')
+  checkPublicCopy(base + 'search.json', search)
+  checkPublicCopy(base + 'llms.txt', index)
+  const entries = JSON.parse(search)
   for (const { url, summary } of entries) {
     const [name, id] = url.split('#')
     const path = base + name.slice(1)
@@ -150,6 +163,7 @@ async function audit(version) {
     assert(files.has(path) && (!id || headings.get(path).has(id)), 'Invalid search result ' + url)
   }
   const full = await response(base + 'llms-full.txt')
+  checkPublicCopy(base + 'llms-full.txt', full)
   for (const item of routes) {
     const url = 'https://assurrussa.github.io' + base + 'markdown/' + item.file
     assert(index.includes('(' + url + ')') && full.includes(url), 'Missing LLM entry ' + url)
@@ -480,6 +494,13 @@ async function mobile(engine) {
 }
 
 try {
+  const head = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim()
+  const channels = [{ key: 'main', title: 'Main', ref: head }, ...JSON.parse(readFileSync('versions.json'))]
+  assert.deepEqual(options.versions.map(({ key, title, ref }) => ({ key, title, ref })), channels)
+  if (!remote) {
+    const count = checkPublicFiles('dist', ['.'], /\.(?:html|json|md|txt|xml|svg|js|css)$/)
+    console.log('Checked public text and metadata in', count, 'site files')
+  }
   for (const version of options.versions) await audit(version)
   if (errors.size) console.error([...errors].slice(0, 15))
   for (const [width, theme] of [[320, 'light'], [390, 'dark'], [768, 'light'], [1024, 'dark'], [1440, 'light'], [1440, 'dark'], [2560, 'light']]) {

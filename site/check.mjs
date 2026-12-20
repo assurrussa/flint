@@ -1,3 +1,4 @@
+import { checkPublicCopy, checkPublicFiles } from './public-docs.mjs'
 import { spawnSync } from 'node:child_process'
 import { readdirSync } from 'node:fs'
 import { basename, extname, join } from 'node:path/posix'
@@ -164,7 +165,12 @@ function check() {
       if (!summary || summary.length > 155) throw new Error('Add a short description for ' + file + ' in ' + contents)
     }
   }
-  contextFiles(JSON.parse(read('context7.json')), pages)
+  const context = JSON.parse(read('context7.json'))
+  contextFiles(context, pages)
+  const inputs = new Set(['README.md', 'CONTRIBUTING.md', 'CHANGELOG.md', 'context7.json', 'testdata/docs/context7.json', ...pages])
+  for (const file of inputs) checkPublicCopy(file, file + '\n' + read(file))
+  const folders = [...context.folders.filter(dir => !dir.startsWith('examples/')), 'examples', 'testdata/docs', 'testdata/first-login']
+  checkPublicFiles(root, folders, /\.(?:mdx?|markdown|txt|html|rst|asciidoc|adoc|ipynb|svg|go|tsx?|jsx?|vue|css|mjs)$/i)
   const cli = new Set(read('docs/cli.md').match(/\bflint:[\w:-]+/g))
   const commands = commandNames()
   for (const command of commands.symmetricDifference(cli)) throw new Error('CLI reference differs for ' + command)

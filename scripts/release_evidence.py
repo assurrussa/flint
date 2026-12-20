@@ -249,10 +249,14 @@ def validate(name, log, work, report):
         require(report['mode'] == 'local' or version[1] == report['tag'], 'Wrong published version')
         for client in CLIENTS:
             for path in ('independent /admin', 'independent /office', 'posts /office',
-                         'host /admin', 'access /admin', 'access /office'):
+                         'host /admin', 'host-posts /office', 'removed /office', 'analytics /office',
+                         'access /admin', 'access /office'):
                 require(f'PASS {path} {client}' in log, 'Missing first-login case')
-        require(log.count('PASS ') >= 14, 'Missing bootstrap cases')
-        return dict(version=version[1], emptyCache=True, clients=CLIENTS, posts=True)
+        for proof in ('PASS two interactive account creations', 'PASS four ineligible targets rejected',
+                      'PASS generated resource denies unassigned staff', '--- PASS: TestPublishPost ('):
+            require(proof in log, 'Missing installation evidence ' + proof)
+        return dict(version=version[1], emptyCache=True, clients=CLIENTS, posts=True,
+                    hostPosts=True, removal=True, generatedPolicy=True, analytics=True)
     if name == 'test-sso':
         require(log.count('--- PASS: TestAuthHubBrowser (') == 2 and all(
             len(re.findall(r'✓\s+\d+ \[' + client + r'\] › sso\.spec\.js:', log)) >= 3 for client in CLIENTS),

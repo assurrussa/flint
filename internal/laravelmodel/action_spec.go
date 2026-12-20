@@ -80,6 +80,13 @@ func FormAction[T, I any](key, label string) FormActionSpec[T, I] {
 	}
 }
 
+// Primary places this action directly in each authorized row. Only one
+// record action per resource may be primary. Confirmation and checks still apply.
+func (a ActionBuilder[T, I, H]) Primary() ActionBuilder[T, I, H] {
+	a.info.Primary = true
+	return a
+}
+
 // Icon sets the name of an icon in the panel's icon set.
 func (a ActionBuilder[T, I, H]) Icon(name string) ActionBuilder[T, I, H] {
 	a.info.Icon = name

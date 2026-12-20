@@ -5,6 +5,20 @@ const list = '/panel/posts';
 const link = (scope, name) => scope.getByRole('link', { name, exact: true });
 const button = (scope, name) => scope.getByRole('button', { name, exact: true });
 
+// These cases exercise posts, not sign-in. Reuse the real owner's cookies
+// within one Playwright worker, keeping a separate page and context per case.
+let ownerCookies;
+test.beforeEach(async ({ page }) => {
+  if (!ownerCookies) {
+    await signInDirectory(page);
+    ownerCookies = await page.context().cookies();
+    return;
+  }
+  await page.context().addCookies(ownerCookies);
+  await page.goto('/panel');
+  await expect(page).toHaveURL(/\/panel$/);
+});
+
 async function expectIcon(control, name) {
   await expect(control).toHaveAttribute('title', name);
   await expect(control).toHaveAccessibleName(name);
@@ -40,7 +54,6 @@ async function capture(page, info, name) {
 
 test('personal posts use native Laravel requests and the shared shell without resource forms', async ({ page }, info) => {
   await page.setViewportSize({ width: 1366, height: 900 });
-  await signInDirectory(page);
   const documents = [];
   const writes = [];
   page.on('request', req => {
@@ -147,7 +160,6 @@ test('personal posts use native Laravel requests and the shared shell without re
 
 for (const failure of ['veto', 'offline']) {
   test(`retry only the read after a confirmed post or row action (${failure})`, async ({ page }, info) => {
-    await signInDirectory(page);
     await link(page, 'My posts').click();
     await link(page, 'New post').click();
     const title = failure === 'veto' ? 'A trail through the dunes' : 'Low tide in the harbour';
@@ -199,8 +211,42 @@ for (const failure of ['veto', 'offline']) {
   });
 }
 
+test('an embedded report keeps three columns on mobile and exposes only the projected details', async ({ page }) => {
+  const columns = Array.from({ length: 12 }, (_, i) => i === 0
+    ? { key: 'title', label: 'Title', sortable: true }
+    : { key: 'column' + i, label: 'Report column ' + i });
+  await page.route(url => url.pathname === list, async route => {
+    const response = await route.fetch();
+    const data = await response.json();
+    data.props.grid.columns = columns;
+    data.props.grid.summaryFields = ['column3', 'title', 'column11'];
+    data.props.grid.rows = [{
+      id: 'report',
+      values: { ...Object.fromEntries(columns.map((field, i) => [field.key, 'Value ' + i])), internal: 'Private notes' },
+      actions: [{ key: 'compose', label: 'New draft', url: list + '/create', icon: 'pencil' }],
+    }];
+    await route.fulfill({ response, json: data });
+  });
+  await link(page, 'My posts').click();
+  const record = page.locator('.datagrid-summary > li');
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 760 });
+    await expect(record.locator('dd:visible')).toHaveText(['Value 3', 'Value 0', 'Value 11']);
+    const details = record.locator('summary');
+    await details.press('Enter');
+    await expect(record.locator('dd:visible')).toHaveCount(12);
+    await expect(record).not.toContainText('Private notes');
+    await expect(link(record, 'New draft')).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    await details.press('Enter');
+    await page.getByRole('combobox', { name: 'Sort records' }).selectOption(width === 320 ? '1' : '0');
+    await expect.poll(() => new URL(page.url()).searchParams.get('sort')).toBe(width === 320 ? '-title' : 'title');
+  }
+  await link(record, 'New draft').press('Enter');
+  await expect(page).toHaveURL(/\/panel\/posts\/create$/);
+});
+
 test('a custom action uses the shared row menu and returns focus after cancellation', async ({ page }, info) => {
-  await signInDirectory(page);
   // Exercise a different host's presentation without adding demo mutations.
   const custom = 'Review the complete editorial history before publication';
   await page.route(list, async route => {
@@ -237,7 +283,6 @@ test('a custom action uses the shared row menu and returns focus after cancellat
 });
 
 test('an independent form preserves host values and presents field and metadata errors once', async ({ page }) => {
-  await signInDirectory(page);
   await link(page, 'My posts').click();
   await page.route(list + '/create', async route => {
     const response = await route.fetch();
@@ -280,7 +325,6 @@ test('an independent form preserves host values and presents field and metadata 
 });
 
 test('switching language translates host labels and keeps the validation draft', async ({ page }, info) => {
-  await signInDirectory(page);
   const nav = page.getByRole('navigation', { name: 'Administration' });
   await link(nav, 'My posts').click();
   await link(page, 'New post').click();
@@ -322,7 +366,6 @@ test('switching language translates host labels and keeps the validation draft',
 });
 
 test('a named edit link and its authorized breadcrumb preserve only the list selection', async ({ page }, info) => {
-  await signInDirectory(page);
   const headers = {
     Accept: 'application/json',
     'X-CSRF-TOKEN': await page.locator('meta[name="csrf-token"]').getAttribute('content'),
@@ -413,7 +456,6 @@ test('a named edit link and its authorized breadcrumb preserve only the list sel
 });
 
 test('host-owned dates, times, numbers and email use one controlled payload', async ({ page }, info) => {
-  await signInDirectory(page);
   await link(page, 'My posts').click();
   const values = {
     author: 'Harbour desk', email: '', fee: '', publishOn: '', publishAt: '',

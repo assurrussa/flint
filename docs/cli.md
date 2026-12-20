@@ -66,7 +66,10 @@ go run . flint:make:resource Product --model example.com/shop/models.Product --r
 
 The preview writes no files. The second command creates a
 [resource with read-only fields](resource-modules.md#choose-fields-from-a-model).
-Review its scope and policy before enabling access. Omit both flags to
+On the current branch the command also writes a test when the resource
+takes no arguments. Run `go test ./internal/panel/resources` to verify its
+default denial. Review its scope and policy before enabling access.
+Omit both flags to
 keep supplying fields and options at registration time.
 
 Use [host, RBAC or panel authorization](extensions.md#generate-a-page-or-dashboard-widget)

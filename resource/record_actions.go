@@ -29,8 +29,10 @@ type RecordActionInfo struct {
 	Confirm       string            `json:"confirm,omitempty"`
 	ConfirmLabels map[string]string `json:"confirmLabels,omitempty"`
 	Danger        bool              `json:"danger,omitempty"`
-	Bulk          bool              `json:"bulk,omitempty"`
-	Form          *ActionForm       `json:"form,omitempty"`
+	// Primary shows this command beside the row when the server grants it.
+	Primary bool        `json:"primary,omitempty"`
+	Bulk    bool        `json:"bulk,omitempty"`
+	Form    *ActionForm `json:"form,omitempty"`
 }
 
 // ActionForm describes the input shared by every selected record. Neither

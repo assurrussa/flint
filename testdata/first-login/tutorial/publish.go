@@ -9,7 +9,7 @@ import (
 	"github.com/assurrussa/flint/resource"
 )
 
-func publishPost() flint.RecordAction[models.Post] {
+func publishPost() flint.ActionSpec[models.Post] {
 	return flint.Action[models.Post]("publish", "Publish").
 		Icon("check").Confirm("Publish this post?").
 		Authorize(func(ctx context.Context, post models.Post) error {

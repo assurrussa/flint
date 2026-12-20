@@ -19,6 +19,9 @@ func posts(actions ...flint.RecordAction[models.Post]) flint.Registration {
 			fields.Text("title", "Title", fields.Editable(), fields.Required(), fields.Sortable()),
 			fields.Boolean("published", "Published", fields.Filterable()),
 		},
+		Presentation: resource.Presentation{
+			Grid: &resource.GridPresentation{SummaryFields: []string{"title", "published"}},
+		},
 		Concurrency: flint.Concurrency{RevisionColumn: "revision"},
 		SoftDelete:  true,
 	}, flint.ModelOptions[models.Post]{
@@ -31,9 +34,8 @@ func posts(actions ...flint.RecordAction[models.Post]) flint.Registration {
 }
 
 func managePosts(ctx context.Context, op resource.Operation, post *models.Post) error {
-	user, ok := flint.PrincipalFrom(ctx)
-	if !ok || user.Namespace != "flint-admin" {
-		return resource.ErrForbidden
+	if err := authorizeEditor(ctx); err != nil {
+		return err
 	}
 	switch op {
 	case resource.List, resource.Create, resource.Update, resource.Restore:

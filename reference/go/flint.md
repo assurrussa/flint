@@ -455,7 +455,7 @@ RenderForm displays a form that sends flat JSON to a panel-relative endpoint. Ti
 
 ### RenderGrid
 
-`func RenderGrid(r *web.Request, grid Grid) *web.Response` · [Source](../../standalone.go#L116)
+`func RenderGrid(r *web.Request, grid Grid) *web.Response` · [Source](../../standalone.go#L119)
 
 RenderGrid adds the panel prefix to links on a private copy of the page. Title defaults to the current destination. EmptyLabel has a localized default. It makes no model queries and registers no write endpoints.
 
@@ -785,22 +785,23 @@ ActionSpec configures an action without a form.
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`AllowBulk`](../../internal/laravelmodel/action_spec.go#L171) | `AllowBulk() ActionSpec[T]` AllowBulk enables atomic execution for the selection using one input. |
-| [`Authorize`](../../internal/laravelmodel/action_spec.go#L114) | `Authorize(check func(context.Context, T) error) ActionSpec[T]` Authorize requires a policy granting this action on a specific record. |
-| [`Available`](../../internal/laravelmodel/action_spec.go#L121) | `Available(check func(context.Context, T) string) ActionSpec[T]` Available returns a public reason when a permitted action cannot run in the current state. The empty string means available. |
-| [`ChoiceLabels`](../../internal/laravelmodel/action_spec.go#L133) | `ChoiceLabels(field string, labels map[string]map[string]string) ActionSpec[T]` ChoiceLabels translates a select field's options, keyed by value and then language. |
-| [`Confirm`](../../internal/laravelmodel/action_spec.go#L102) | `Confirm(message string) ActionSpec[T]` Confirm asks for confirmation in the same dialog as the form, if present. |
-| [`ConfirmLabels`](../../internal/laravelmodel/action_spec.go#L108) | `ConfirmLabels(labels map[string]string) ActionSpec[T]` ConfirmLabels provides localized confirmation prompts. |
-| [`Danger`](../../internal/laravelmodel/action_spec.go#L96) | `Danger() ActionSpec[T]` Danger gives a destructive command its warning style. |
-| [`DisabledLabels`](../../internal/laravelmodel/action_spec.go#L127) | `DisabledLabels(labels map[string]map[string]string) ActionSpec[T]` DisabledLabels translates public reasons returned by Available, keyed by reason. |
-| [`Feature`](../../internal/laravelmodel/action_spec.go#L159) | `Feature(name string) ActionSpec[T]` Feature gates this record action behind a registered go.laravel.com/feature flag. When the flag is inactive, the action is hidden from rows and rejected with ErrNotFound. |
-| [`Fields`](../../internal/laravelmodel/action_spec.go#L177) | `Fields(fields ...resource.Field) ActionSpec[T]` Fields declares the form's own writable inputs, independent of the resource fields. |
-| [`Handle`](../../internal/laravelmodel/action_spec.go#L202) | `Handle(handler func(context.Context, T) (map[string]any, error)) ActionSpec[T]` Handle supplies the side-effect-free callback that computes the changes under the record lock. The normal resource writer applies the result. |
-| [`Icon`](../../internal/laravelmodel/action_spec.go#L84) | `Icon(name string) ActionSpec[T]` Icon sets the name of an icon in the panel's icon set. |
-| [`Labels`](../../internal/laravelmodel/action_spec.go#L90) | `Labels(labels map[string]string) ActionSpec[T]` Labels provides localized action names. |
-| [`Permission`](../../internal/laravelmodel/action_spec.go#L151) | `Permission(key string) ActionSpec[T]` Permission requires this registered role permission in addition to the action policy. |
-| [`Rules`](../../internal/laravelmodel/action_spec.go#L195) | `Rules(rules map[string]resource.FieldRules) ActionSpec[T]` Rules sets conditions on action form inputs. |
-| [`Writes`](../../internal/laravelmodel/action_spec.go#L165) | `Writes(keys ...string) ActionSpec[T]` Writes limits the handler's result to the specified public scalar fields. |
+| [`AllowBulk`](../../internal/laravelmodel/action_spec.go#L178) | `AllowBulk() ActionSpec[T]` AllowBulk enables atomic execution for the selection using one input. |
+| [`Authorize`](../../internal/laravelmodel/action_spec.go#L121) | `Authorize(check func(context.Context, T) error) ActionSpec[T]` Authorize requires a policy granting this action on a specific record. |
+| [`Available`](../../internal/laravelmodel/action_spec.go#L128) | `Available(check func(context.Context, T) string) ActionSpec[T]` Available returns a public reason when a permitted action cannot run in the current state. The empty string means available. |
+| [`ChoiceLabels`](../../internal/laravelmodel/action_spec.go#L140) | `ChoiceLabels(field string, labels map[string]map[string]string) ActionSpec[T]` ChoiceLabels translates a select field's options, keyed by value and then language. |
+| [`Confirm`](../../internal/laravelmodel/action_spec.go#L109) | `Confirm(message string) ActionSpec[T]` Confirm asks for confirmation in the same dialog as the form, if present. |
+| [`ConfirmLabels`](../../internal/laravelmodel/action_spec.go#L115) | `ConfirmLabels(labels map[string]string) ActionSpec[T]` ConfirmLabels provides localized confirmation prompts. |
+| [`Danger`](../../internal/laravelmodel/action_spec.go#L103) | `Danger() ActionSpec[T]` Danger gives a destructive command its warning style. |
+| [`DisabledLabels`](../../internal/laravelmodel/action_spec.go#L134) | `DisabledLabels(labels map[string]map[string]string) ActionSpec[T]` DisabledLabels translates public reasons returned by Available, keyed by reason. |
+| [`Feature`](../../internal/laravelmodel/action_spec.go#L166) | `Feature(name string) ActionSpec[T]` Feature gates this record action behind a registered go.laravel.com/feature flag. When the flag is inactive, the action is hidden from rows and rejected with ErrNotFound. |
+| [`Fields`](../../internal/laravelmodel/action_spec.go#L184) | `Fields(fields ...resource.Field) ActionSpec[T]` Fields declares the form's own writable inputs, independent of the resource fields. |
+| [`Handle`](../../internal/laravelmodel/action_spec.go#L209) | `Handle(handler func(context.Context, T) (map[string]any, error)) ActionSpec[T]` Handle supplies the side-effect-free callback that computes the changes under the record lock. The normal resource writer applies the result. |
+| [`Icon`](../../internal/laravelmodel/action_spec.go#L91) | `Icon(name string) ActionSpec[T]` Icon sets the name of an icon in the panel's icon set. |
+| [`Labels`](../../internal/laravelmodel/action_spec.go#L97) | `Labels(labels map[string]string) ActionSpec[T]` Labels provides localized action names. |
+| [`Permission`](../../internal/laravelmodel/action_spec.go#L158) | `Permission(key string) ActionSpec[T]` Permission requires this registered role permission in addition to the action policy. |
+| [`Primary`](../../internal/laravelmodel/action_spec.go#L85) | `Primary() ActionSpec[T]` Primary places this action directly in each authorized row. Only one record action per resource may be primary. Confirmation and checks still apply. |
+| [`Rules`](../../internal/laravelmodel/action_spec.go#L202) | `Rules(rules map[string]resource.FieldRules) ActionSpec[T]` Rules sets conditions on action form inputs. |
+| [`Writes`](../../internal/laravelmodel/action_spec.go#L172) | `Writes(keys ...string) ActionSpec[T]` Writes limits the handler's result to the specified public scalar fields. |
 
 ### AdminSSO
 
@@ -1395,22 +1396,23 @@ FormActionSpec configures an action with a typed input form.
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`AllowBulk`](../../internal/laravelmodel/action_spec.go#L171) | `AllowBulk() FormActionSpec[T, Input]` AllowBulk enables atomic execution for the selection using one input. |
-| [`Authorize`](../../internal/laravelmodel/action_spec.go#L114) | `Authorize(check func(context.Context, T) error) FormActionSpec[T, Input]` Authorize requires a policy granting this action on a specific record. |
-| [`Available`](../../internal/laravelmodel/action_spec.go#L121) | `Available(check func(context.Context, T) string) FormActionSpec[T, Input]` Available returns a public reason when a permitted action cannot run in the current state. The empty string means available. |
-| [`ChoiceLabels`](../../internal/laravelmodel/action_spec.go#L133) | `ChoiceLabels(field string, labels map[string]map[string]string) FormActionSpec[T, Input]` ChoiceLabels translates a select field's options, keyed by value and then language. |
-| [`Confirm`](../../internal/laravelmodel/action_spec.go#L102) | `Confirm(message string) FormActionSpec[T, Input]` Confirm asks for confirmation in the same dialog as the form, if present. |
-| [`ConfirmLabels`](../../internal/laravelmodel/action_spec.go#L108) | `ConfirmLabels(labels map[string]string) FormActionSpec[T, Input]` ConfirmLabels provides localized confirmation prompts. |
-| [`Danger`](../../internal/laravelmodel/action_spec.go#L96) | `Danger() FormActionSpec[T, Input]` Danger gives a destructive command its warning style. |
-| [`DisabledLabels`](../../internal/laravelmodel/action_spec.go#L127) | `DisabledLabels(labels map[string]map[string]string) FormActionSpec[T, Input]` DisabledLabels translates public reasons returned by Available, keyed by reason. |
-| [`Feature`](../../internal/laravelmodel/action_spec.go#L159) | `Feature(name string) FormActionSpec[T, Input]` Feature gates this record action behind a registered go.laravel.com/feature flag. When the flag is inactive, the action is hidden from rows and rejected with ErrNotFound. |
-| [`Fields`](../../internal/laravelmodel/action_spec.go#L177) | `Fields(fields ...resource.Field) FormActionSpec[T, Input]` Fields declares the form's own writable inputs, independent of the resource fields. |
-| [`Handle`](../../internal/laravelmodel/action_spec.go#L202) | `Handle(handler func(context.Context, T, Input) (map[string]any, error)) FormActionSpec[T, Input]` Handle supplies the side-effect-free callback that computes the changes under the record lock. The normal resource writer applies the result. |
-| [`Icon`](../../internal/laravelmodel/action_spec.go#L84) | `Icon(name string) FormActionSpec[T, Input]` Icon sets the name of an icon in the panel's icon set. |
-| [`Labels`](../../internal/laravelmodel/action_spec.go#L90) | `Labels(labels map[string]string) FormActionSpec[T, Input]` Labels provides localized action names. |
-| [`Permission`](../../internal/laravelmodel/action_spec.go#L151) | `Permission(key string) FormActionSpec[T, Input]` Permission requires this registered role permission in addition to the action policy. |
-| [`Rules`](../../internal/laravelmodel/action_spec.go#L195) | `Rules(rules map[string]resource.FieldRules) FormActionSpec[T, Input]` Rules sets conditions on action form inputs. |
-| [`Writes`](../../internal/laravelmodel/action_spec.go#L165) | `Writes(keys ...string) FormActionSpec[T, Input]` Writes limits the handler's result to the specified public scalar fields. |
+| [`AllowBulk`](../../internal/laravelmodel/action_spec.go#L178) | `AllowBulk() FormActionSpec[T, Input]` AllowBulk enables atomic execution for the selection using one input. |
+| [`Authorize`](../../internal/laravelmodel/action_spec.go#L121) | `Authorize(check func(context.Context, T) error) FormActionSpec[T, Input]` Authorize requires a policy granting this action on a specific record. |
+| [`Available`](../../internal/laravelmodel/action_spec.go#L128) | `Available(check func(context.Context, T) string) FormActionSpec[T, Input]` Available returns a public reason when a permitted action cannot run in the current state. The empty string means available. |
+| [`ChoiceLabels`](../../internal/laravelmodel/action_spec.go#L140) | `ChoiceLabels(field string, labels map[string]map[string]string) FormActionSpec[T, Input]` ChoiceLabels translates a select field's options, keyed by value and then language. |
+| [`Confirm`](../../internal/laravelmodel/action_spec.go#L109) | `Confirm(message string) FormActionSpec[T, Input]` Confirm asks for confirmation in the same dialog as the form, if present. |
+| [`ConfirmLabels`](../../internal/laravelmodel/action_spec.go#L115) | `ConfirmLabels(labels map[string]string) FormActionSpec[T, Input]` ConfirmLabels provides localized confirmation prompts. |
+| [`Danger`](../../internal/laravelmodel/action_spec.go#L103) | `Danger() FormActionSpec[T, Input]` Danger gives a destructive command its warning style. |
+| [`DisabledLabels`](../../internal/laravelmodel/action_spec.go#L134) | `DisabledLabels(labels map[string]map[string]string) FormActionSpec[T, Input]` DisabledLabels translates public reasons returned by Available, keyed by reason. |
+| [`Feature`](../../internal/laravelmodel/action_spec.go#L166) | `Feature(name string) FormActionSpec[T, Input]` Feature gates this record action behind a registered go.laravel.com/feature flag. When the flag is inactive, the action is hidden from rows and rejected with ErrNotFound. |
+| [`Fields`](../../internal/laravelmodel/action_spec.go#L184) | `Fields(fields ...resource.Field) FormActionSpec[T, Input]` Fields declares the form's own writable inputs, independent of the resource fields. |
+| [`Handle`](../../internal/laravelmodel/action_spec.go#L209) | `Handle(handler func(context.Context, T, Input) (map[string]any, error)) FormActionSpec[T, Input]` Handle supplies the side-effect-free callback that computes the changes under the record lock. The normal resource writer applies the result. |
+| [`Icon`](../../internal/laravelmodel/action_spec.go#L91) | `Icon(name string) FormActionSpec[T, Input]` Icon sets the name of an icon in the panel's icon set. |
+| [`Labels`](../../internal/laravelmodel/action_spec.go#L97) | `Labels(labels map[string]string) FormActionSpec[T, Input]` Labels provides localized action names. |
+| [`Permission`](../../internal/laravelmodel/action_spec.go#L158) | `Permission(key string) FormActionSpec[T, Input]` Permission requires this registered role permission in addition to the action policy. |
+| [`Primary`](../../internal/laravelmodel/action_spec.go#L85) | `Primary() FormActionSpec[T, Input]` Primary places this action directly in each authorized row. Only one record action per resource may be primary. Confirmation and checks still apply. |
+| [`Rules`](../../internal/laravelmodel/action_spec.go#L202) | `Rules(rules map[string]resource.FieldRules) FormActionSpec[T, Input]` Rules sets conditions on action form inputs. |
+| [`Writes`](../../internal/laravelmodel/action_spec.go#L172) | `Writes(keys ...string) FormActionSpec[T, Input]` Writes limits the handler's result to the specified public scalar fields. |
 
 ### Grid
 
@@ -1429,10 +1431,11 @@ Grid is a page of authorized display data. All paths, including pagination links
 | [`Previous`](../../standalone.go#L66) | `string` |
 | [`Next`](../../standalone.go#L67) | `string` |
 | [`Searchable`](../../standalone.go#L68) | `bool` |
-| [`Filters`](../../standalone.go#L70) | `[]form.Field` Filters accepts form.Text and form.Select controls. The host applies them. |
-| [`PageSizes`](../../standalone.go#L72) | `[]int` PageSizes lists the allowed sizes. The first is the default. |
-| [`Query`](../../standalone.go#L74) | `datagrid.Query` Query is the current selection, supplied by the host or filled by ReadQuery. |
-| [`Navigation`](../../standalone.go#L76) | `datagrid.Navigation` Navigation accepts the native pager result, including numbered links. |
+| [`SummaryFields`](../../standalone.go#L71) | `[]string` SummaryFields lists the columns shown before expanding a narrow row. By default every declared column is shown. Only declared keys are valid. |
+| [`Filters`](../../standalone.go#L73) | `[]form.Field` Filters accepts form.Text and form.Select controls. The host applies them. |
+| [`PageSizes`](../../standalone.go#L75) | `[]int` PageSizes lists the allowed sizes. The first is the default. |
+| [`Query`](../../standalone.go#L77) | `datagrid.Query` Query is the current selection, supplied by the host or filled by ReadQuery. |
+| [`Navigation`](../../standalone.go#L79) | `datagrid.Navigation` Navigation accepts the native pager result, including numbered links. |
 
 | Method | Signature and behavior |
 | --- | --- |
@@ -1440,46 +1443,46 @@ Grid is a page of authorized display data. All paths, including pagination links
 
 ### GridAction
 
-`type GridAction struct` · [Source](../../standalone.go#L99)
+`type GridAction struct` · [Source](../../standalone.go#L102)
 
 GridAction navigates to Path unless Method names a write. The application authorizes each action again on receipt, including its row and Body. Writes expect a successful JSON response or 204/205, as in RenderForm.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Key`](../../standalone.go#L100) | `string` |
-| [`Label`](../../standalone.go#L101) | `string` |
-| [`Path`](../../standalone.go#L102) | `string` |
-| [`Icon`](../../standalone.go#L104) | `string` Icon is a panel icon name. Unrecognized custom actions keep their label in the row menu. |
-| [`Overflow`](../../standalone.go#L106) | `bool` Overflow moves an icon action into the row menu. It applies only to row actions. |
-| [`Method`](../../standalone.go#L107) | `string` |
-| [`Body`](../../standalone.go#L108) | `map[string]string` |
-| [`Confirm`](../../standalone.go#L109) | `string` |
-| [`Success`](../../standalone.go#L110) | `string` |
+| [`Key`](../../standalone.go#L103) | `string` |
+| [`Label`](../../standalone.go#L104) | `string` |
+| [`Path`](../../standalone.go#L105) | `string` |
+| [`Icon`](../../standalone.go#L107) | `string` Icon is a panel icon name. Unrecognized custom actions keep their label in the row menu. |
+| [`Overflow`](../../standalone.go#L109) | `bool` Overflow moves an icon action into the row menu. It applies only to row actions. |
+| [`Method`](../../standalone.go#L110) | `string` |
+| [`Body`](../../standalone.go#L111) | `map[string]string` |
+| [`Confirm`](../../standalone.go#L112) | `string` |
+| [`Success`](../../standalone.go#L113) | `string` |
 
 ### GridColumn
 
-`type GridColumn struct` · [Source](../../standalone.go#L80)
+`type GridColumn struct` · [Source](../../standalone.go#L83)
 
 GridColumn names a visible column in the projected rows.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Key`](../../standalone.go#L81) | `string` |
-| [`Label`](../../standalone.go#L82) | `string` |
-| [`Sortable`](../../standalone.go#L83) | `bool` |
-| [`Format`](../../standalone.go#L86) | `string` Format "datetime" localizes an RFC 3339 value in the reader's time zone. Use "timestamp" to include seconds, for example in an audit log. |
+| [`Key`](../../standalone.go#L84) | `string` |
+| [`Label`](../../standalone.go#L85) | `string` |
+| [`Sortable`](../../standalone.go#L86) | `bool` |
+| [`Format`](../../standalone.go#L89) | `string` Format "datetime" localizes an RFC 3339 value in the reader's time zone. Use "timestamp" to include seconds, for example in an audit log. |
 
 ### GridRow
 
-`type GridRow struct` · [Source](../../standalone.go#L90)
+`type GridRow struct` · [Source](../../standalone.go#L93)
 
 GridRow contains only values and actions this reader may see.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`ID`](../../standalone.go#L91) | `string` |
-| [`Values`](../../standalone.go#L92) | `map[string]any` |
-| [`Actions`](../../standalone.go#L93) | `[]GridAction` |
+| [`ID`](../../standalone.go#L94) | `string` |
+| [`Values`](../../standalone.go#L95) | `map[string]any` |
+| [`Actions`](../../standalone.go#L96) | `[]GridAction` |
 
 ### Group
 

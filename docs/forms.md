@@ -24,7 +24,7 @@ func newPost(r *web.Request) *web.Response {
 }
 ```
 
-Register the form under the list page in the [posts module](grids.md#render-the-first-row).
+Register the form under the list page in the [posts module](grids.md#add-a-create-form).
 `Child` gives it a title and an authorized return link. A direct GET
 displays the form. Only POST invokes the application command.
 

@@ -81,6 +81,7 @@ func TestMakeResourceRejectsInvalidFieldSelections(t *testing.T) {
 		{model, "--fields=row_version", "--revision-column=row_version"},
 		{model, "--fields=paid;drop"},
 		{"--model=" + modelsPackage + ".Missing", "--suggest"},
+		{"--model=app/missing.Post", "--suggest"},
 		{"--model=github.com/assurrussa/flint/examples/laravel-resource/models.Product", "--fields=category"},
 	} {
 		cmd := append([]string{"--dir", dir}, args...)

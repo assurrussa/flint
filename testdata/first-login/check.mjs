@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { chromium, expect } from '@playwright/test';
 
-const [origin, panel, mode, digest] = process.argv.slice(2);
+const [origin, panel, mode, digest, placement] = process.argv.slice(2);
 const password = readFileSync(0, 'utf8');
 const browser = await chromium.launch();
 const independent = mode === 'independent' || mode === 'posts';
@@ -30,8 +30,44 @@ async function checkPosts(page) {
   await button(row, 'Restore').click();
   await expect(row).toHaveCount(0);
   await page.goto(list);
-  await button(row, 'Row actions').click();
-  await button(row, 'Publish').click();
+  const edit = await row.getByRole('link', { name: 'Edit' }).getAttribute('href');
+  const action = edit.replace(/\/edit$/, '/actions/publish');
+  const token = await page.locator('meta[name="csrf-token"]').getAttribute('content');
+  const stale = await page.request.post(action, {
+    headers: { Accept: 'application/json', 'X-CSRF-TOKEN': token },
+    data: { revision: '1', confirmed: true },
+  });
+  expect(stale.status()).toBe(409);
+  const publish = button(page, 'Publish');
+  if (placement === 'primary') {
+    for (const width of [320, 390]) {
+      await page.setViewportSize({ width, height: 780 });
+      // The default table can scroll horizontally. Keyboard focus must bring
+      // the full control into view, and Summary must fit it without scrolling.
+      await button(page, 'Table').click();
+      for (let step = 0; step < 20 && !await publish.evaluate(el => el.matches(':focus')); step++) {
+        await page.keyboard.press('Tab');
+      }
+      await expect(publish).toBeFocused();
+      await expect(publish).toBeInViewport({ ratio: 1 });
+      await button(page, 'Summary').click();
+      const compact = page.locator('.datagrid-summary li').filter({ hasText: title });
+      await compact.scrollIntoViewIfNeeded();
+      await expect(button(compact, 'Publish')).toBeInViewport({ ratio: 1 });
+      expect(await page.locator('.datagrid-scroll').evaluate(grid => grid.scrollWidth - grid.clientWidth)).toBe(0);
+      await publish.focus();
+      await page.keyboard.press('Enter');
+      await expect(page.getByRole('dialog')).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(publish).toBeFocused();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    }
+    await page.setViewportSize({ width: 1280, height: 760 });
+    await button(row, 'Publish').press('Enter');
+  } else {
+    await button(row, 'Row actions').click();
+    await button(row, 'Publish').click();
+  }
   const submitted = page.waitForResponse(response => response.url().endsWith('/actions/publish'));
   await button(page.getByRole('dialog'), 'Publish').click();
   const published = await submitted;
@@ -42,7 +78,7 @@ async function checkPosts(page) {
   await expect(button(row, 'Row actions')).toHaveCount(0);
   await expect(button(row, 'Move to trash')).toHaveCount(0);
   const revision = BigInt(published.request().postDataJSON().revision) + 1n;
-  const token = await page.locator('meta[name="csrf-token"]').getAttribute('content');
+  await expect(button(row, 'Publish')).toHaveCount(0);
   const again = await page.request.post(published.url(), {
     headers: { Accept: 'application/json', 'X-CSRF-TOKEN': token },
     data: { revision: String(revision), confirmed: true },
@@ -96,6 +132,41 @@ async function visit(email, expected, access) {
     const bundle = await page.request.get(script);
     expect(createHash('sha256').update(await bundle.body()).digest('hex')).toBe(digest);
     if (mode === 'posts') await checkPosts(page);
+    if (mode === 'host-posts') {
+      if (email === 'manager') {
+        await checkPosts(page);
+      } else {
+        await expect(page.locator('a[href="' + panel + '/posts"]')).toHaveCount(0);
+        expect((await page.request.get(panel + '/posts')).status()).toBe(403);
+        const token = await page.locator('meta[name="csrf-token"]').getAttribute('content');
+        const denied = await page.request.post(panel + '/posts/1/actions/publish', {
+          headers: { Accept: 'application/json', 'X-CSRF-TOKEN': token },
+          data: { revision: '1', confirmed: true },
+        });
+        expect(denied.status()).toBe(403);
+      }
+    }
+    if (mode === 'analytics') {
+      const link = page.getByRole('navigation', { name: 'Administration' }).getByRole('link', { name: 'Analytics' });
+      const metrics = await page.request.get(panel + '/analytics/metrics');
+      if (email === 'manager') {
+        await link.click();
+        await expect(page).toHaveURL(origin + panel + '/analytics');
+        await expect(page.getByRole('heading', { name: 'Analytics' })).toBeVisible();
+        const counts = page.getByRole('list', { name: 'Daily visits' }).getByRole('listitem');
+        await expect(counts).toHaveText(['42', '56', '39']);
+        expect(metrics.status()).toBe(200);
+        expect(await metrics.json()).toEqual([42, 56, 39]);
+      } else {
+        await expect(link).toHaveCount(0);
+        expect((await page.request.get(panel + '/analytics')).status()).toBe(403);
+        expect(metrics.status()).toBe(403);
+      }
+    }
+    if (mode === 'removed') {
+      await expect(page.locator('a[href="' + panel + '/posts"]')).toHaveCount(0);
+      expect((await page.request.get(panel + '/posts')).status()).toBe(404);
+    }
     if (!independent) await checkOffice(page, panel, email === 'manager');
     if (access) expect((await page.request.get(panel + '/access')).status()).toBe(access);
   }

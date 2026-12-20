@@ -44,9 +44,7 @@ func Products(paging datagrid.Pagination) flint.Registration {
 		Pagination:      paging,
 	}, flint.ModelOptions[models.Product]{
 		// The local sample is single-tenant. An existing app supplies its own scope.
-		Scope: func(_ context.Context, query *model.Builder[models.Product]) *model.Builder[models.Product] {
-			return query
-		},
+		Scope:     crud.AllRows[models.Product],
 		Authorize: authorizeProduct,
 		Relations: []flint.Relation[models.Product]{
 			flint.BelongsTo[models.Product]("category", "Category", "category", availableCategories, categoryName,

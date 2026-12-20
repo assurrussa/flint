@@ -82,12 +82,11 @@ var resourceGoTemplate = template.Must(template.New("resource").Parse(`package {
 
 import (
 	"context"
-
-	"go.laravel.com/model"
 {{if .ModelPath}}
 	models {{printf "%q" .ModelPath}}
 {{end}}
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/crud"
 	"github.com/assurrussa/flint/resource"
 	"github.com/assurrussa/flint/resource/fields"
 )
@@ -118,10 +117,8 @@ func {{.FuncName}}({{if and .ModelPath (not .RevisionColumn)}}concurrency flint.
 {{if .RevisionColumn}}		Concurrency: flint.Concurrency{RevisionColumn: {{printf "%q" .RevisionColumn}}},
 {{else}}		Concurrency: concurrency,
 {{end}}	}, flint.ModelOptions[{{.ModelType}}]{
-		Scope: func(_ context.Context, query *model.Builder[{{.ModelType}}]) *model.Builder[{{.ModelType}}] {
-			// Restrict visible rows here before granting access.
-			return query
-		},
+		// Replace AllRows with the host's scope for a tenant or personal list.
+		Scope: crud.AllRows[{{.ModelType}}],
 		Authorize: func(_ context.Context, _ resource.Operation, _ *{{.ModelType}}) error {
 			// Replace with an explicit authorization policy before enabling access.
 			return resource.ErrForbidden
@@ -150,7 +147,7 @@ func (*makeResourceCommand) Arguments() []laravel.Argument {
 }
 
 func (c *makeResourceCommand) Flags(flags *flag.FlagSet) {
-	flags.StringVar(&c.dir, "dir", "internal/panel/resources", "Output directory for the Go file")
+	flags.StringVar(&c.dir, "dir", "internal/panel/resources", "Output directory for the resource and its test")
 	flags.StringVar(&c.pkg, "pkg", "", "Go package name (defaults to directory basename)")
 	flags.StringVar(&c.key, "key", "", "URL resource key (defaults to plural kebab-case)")
 	flags.StringVar(&c.table, "table", "", "Database table name (defaults to plural snake_case)")
@@ -172,7 +169,7 @@ func (c *makeResourceCommand) Flags(flags *flag.FlagSet) {
 	flags.BoolVar(&c.force, "force", false, "Overwrite existing files")
 }
 
-func (c *makeResourceCommand) Run(_ context.Context, output *console.Console) error {
+func (c *makeResourceCommand) Run(ctx context.Context, output *console.Console) error {
 	entity, err := parseEntityName(output.Args[0])
 	if err != nil {
 		return err
@@ -205,7 +202,7 @@ func (c *makeResourceCommand) Run(_ context.Context, output *console.Console) er
 		RevisionColumn: "revision",
 	}
 
-	if err := c.configureModel(&data); err != nil {
+	if err := c.configureModel(ctx, &data); err != nil {
 		return err
 	}
 	if c.suggest {
@@ -222,19 +219,32 @@ func (c *makeResourceCommand) Run(_ context.Context, output *console.Console) er
 		return fmt.Errorf("flint: render resource template: %w", err)
 	}
 	file := generatedFile{c.dir, goSourceName(entity.Snake), buf.Bytes()}
-	if err := writeGeneratedFiles(c.force, file); err != nil {
+	files := []generatedFile{file}
+	// A factory with host-supplied arguments cannot be booted until the host
+	// chooses its fields, revision strategy and permissions.
+	if args == "" {
+		var test bytes.Buffer
+		if err := resourceTestTemplate.Execute(&test, data); err != nil {
+			return fmt.Errorf("flint: render resource test: %w", err)
+		}
+		name := strings.TrimSuffix(file.name, ".go") + "_test.go"
+		files = append(files, generatedFile{c.dir, name, test.Bytes()})
+	}
+	if err := writeGeneratedFiles(c.force, files...); err != nil {
 		return err
 	}
 
-	output.Line("Created " + file.path())
-	if len(data.Fields) > 0 {
+	for _, created := range files {
+		output.Line("Created " + created.path())
+	}
+	if len(data.Fields) > 0 || data.ModelPath == "" {
 		output.Line("Access is denied. Review Scope and Authorize before granting access.")
 	}
 	output.Line(fmt.Sprintf("Register with flint.CRUD(%s.%s(%s)) or a module's Resources slice.", pkg, data.FuncName, args))
 	return nil
 }
 
-func (c *makeResourceCommand) configureModel(data *resourceTemplateData) error {
+func (c *makeResourceCommand) configureModel(ctx context.Context, data *resourceTemplateData) error {
 	inspect := c.suggest || len(c.columns) > 0
 	if c.model == "" {
 		if c.revisionColumn != "" {
@@ -253,7 +263,7 @@ func (c *makeResourceCommand) configureModel(data *resourceTemplateData) error {
 	}
 	data.RevisionColumn = c.revisionColumn
 	if inspect {
-		return data.prepareFields(c.columns)
+		return data.prepareFields(ctx, c.columns)
 	}
 	return nil
 }

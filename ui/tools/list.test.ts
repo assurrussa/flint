@@ -338,7 +338,17 @@ test('record controls use per-row grants, including without CRUD edit, and local
   assert.deepEqual(actionPayload(control), { revision: '3' })
   assert.deepEqual(actionPayload(recordActionControls([{ ...review, danger: true }], reviewable, 'en')[0]),
     { revision: '3', confirmed: true })
-  assert.deepEqual(rowActionGroups(props.resource, { ...reviewable, deleteUrl: undefined }, false), [{ overflow: true, actions: [] }])
+  const target = { ...reviewable, deleteUrl: undefined }
+  assert.deepEqual(rowActionGroups(props.resource, target, false, [control]),
+    [{ overflow: true, actions: [], commands: [control] }])
+  const primary = { ...control, action: { ...control.action, primary: true } }
+  assert.deepEqual(rowActionGroups(props.resource, target, false, [primary]),
+    [{ overflow: false, actions: [], commands: [primary] }])
+  assert.deepEqual(rowActionGroups(props.resource, target, false, []), [])
+  assert.deepEqual(rowActionGroups(props.resource, target, false, [primary, control]), [
+    { overflow: false, actions: [], commands: [primary] },
+    { overflow: true, actions: [], commands: [control] },
+  ])
 })
 
 test('a later Load More batch adds actions for its authorized rows, then resets on mutation', async t => {
@@ -723,18 +733,18 @@ test('row action placement keeps legacy defaults and never exposes missing row a
   const resource = { ...props.resource, compactActions: true }
   const editable = { ...row, editUrl: '/admin/categories/41/edit' }
   assert.deepEqual(rowActionGroups(resource, editable, true), [
-    { overflow: false, actions: ['view', 'edit'] },
-    { overflow: true, actions: ['delete'] },
+    { overflow: false, actions: ['view', 'edit'], commands: [] },
+    { overflow: true, actions: ['delete'], commands: [] },
   ])
   assert.deepEqual(rowActionGroups({ ...resource, overflowActions: [] }, editable, true),
-    [{ overflow: false, actions: ['view', 'edit', 'delete'] }])
+    [{ overflow: false, actions: ['view', 'edit', 'delete'], commands: [] }])
   const custom = { ...resource, overflowActions: ['view', 'edit', 'restore'] as const }
   const options = { ...custom, overflowActions: [...custom.overflowActions] }
   assert.deepEqual(rowActionGroups(options, editable, true), [
-    { overflow: false, actions: ['delete'] },
-    { overflow: true, actions: ['view', 'edit'] },
+    { overflow: false, actions: ['delete'], commands: [] },
+    { overflow: true, actions: ['view', 'edit'], commands: [] },
   ])
-  assert.deepEqual(rowActionGroups(options, row, false), [{ overflow: false, actions: ['delete'] }])
+  assert.deepEqual(rowActionGroups(options, row, false), [{ overflow: false, actions: ['delete'], commands: [] }])
 })
 
 test('the stock single confirmation reopens with the new revision after a conflict', async t => {

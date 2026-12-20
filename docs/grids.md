@@ -15,25 +15,66 @@ same columns and controls.
 ## Render the first row
 
 Import `github.com/assurrussa/flint` and `go.laravel.com/web`.
-Here the sample data consists of a single draft. Replace the row with
-the output of your own authorized query.
+Start with one authorized GET and one column. Put the following functions
+in your application's `office` package.
+
+<!-- source: testdata/docs/office/posts.go | func Report | func postGrid -->
+```go
+func Report(canRead func(*web.Request) error) flint.Module {
+    return flint.Module{
+        ID: "office.posts",
+        Routes: flint.Routes{
+            flint.GetGrid("/posts", func(r *web.Request) *web.Response {
+                return flint.RenderGrid(r, postGrid())
+            }).Menu("posts", "Posts").Policy(canRead),
+        },
+    }
+}
+
+func postGrid() flint.Grid {
+    return flint.Grid{
+        Columns: []flint.GridColumn{{Key: "title", Label: "Title"}},
+        Rows: []flint.GridRow{
+            {ID: "42", Values: map[string]any{"title": "A weekend by the coast"}},
+        },
+    }
+}
+```
+
+Append `office.Report(canRead)` to your existing modules before calling
+`flint.New`. Supply `canRead(*web.Request) error` from your application.
+Return `resource.ErrForbidden` to deny the request.
+
+```go
+modules = append(modules, office.Report(canRead))
+panel := flint.New(cfg, modules...)
+```
+
+Open `/admin/posts` or the same path under your panel prefix. You should
+see **A weekend by the coast** in the **Title** column. Replace the sample
+row with the results of your authorized query. No create route, write
+handler or frontend build is needed here.
+
+## Add a create form
+
+For a writable page, change the registration from `office.Report(canRead)`
+to `office.Posts(create, canPublish)`. Both use the same path. Keep just
+one active. Reuse `postGrid` and add the link to the
+[creation form](forms.md#show-a-form-from-go).
 
 <!-- source: testdata/docs/office/posts.go | func index -->
 ```go
 func index(r *web.Request) *web.Response {
-    return flint.RenderGrid(r, flint.Grid{
-        Columns: []flint.GridColumn{{Key: "title", Label: "Title"}},
-        Links:   []flint.GridAction{{Key: "new", Label: "New post", Path: "/posts/create"}},
-        Rows: []flint.GridRow{
-            {ID: "42", Values: map[string]any{"title": "A weekend by the coast"}},
-        },
-    })
+    grid := postGrid()
+    grid.Links = []flint.GridAction{{Key: "new", Label: "New post", Path: "/posts/create"}}
+    return flint.RenderGrid(r, grid)
 }
 ```
 
-Register the page with `flint.GetGrid`. This module gives everyone
-with the publishing policy both list and create access. Supply an ordinary
-Laravel Go `create` handler and a `canPublish` function from your app.
+The full [posts module](../testdata/docs/office/posts.go) below gives
+the same team permission to list and create. It includes a
+[dashboard widget and search provider](dashboard.md).
+Leave out the last two fields until you need those features.
 
 <!-- source: testdata/docs/office/posts.go | func Posts -->
 ```go
@@ -51,11 +92,10 @@ func Posts(create web.Handler, canPublish func(*web.Request) error) flint.Module
 }
 ```
 
-The [complete module](../testdata/docs/office/posts.go) also includes
-[the form](forms.md) and [dashboard and search](dashboard.md). Register it
-in `flint.Shell(office.Posts(create, canPublish))`. Open `/admin/posts` and
-follow **New post**. The example uses a static row to demonstrate rendering.
-For writes that change the rows see [My posts](standalone-forms.md).
+The new `create` handler is a Laravel Go `web.Handler`. Check authorization
+on the write before saving. If readers and editors differ, use separate
+route policies and omit the link for readers. For a working example with
+storage, see [My posts](standalone-forms.md).
 
 <details lang="ru">
 <summary>Как вывести таблицу без CRUD</summary>
@@ -84,6 +124,22 @@ string you already formatted in the application.
 Only declared column keys are projected from `Values`. A nested value
 under a visible key is still public. Select display values explicitly and
 apply the reader's scope before pagination.
+
+### Choose fields for narrow screens
+
+In the current branch, set `SummaryFields` on a standalone grid to show
+the most useful values first. For a report with twelve columns, keep
+three visible and put the other nine under **Show details**.
+
+```go
+grid.SummaryFields = []string{"number", "customer", "total"}
+```
+
+Use distinct keys from `grid.Columns` in display order. An omitted or empty
+selection shows all declared columns, as before. Sorting and actions work
+in either layout. **Table** switches back to the full table. Exclude sensitive
+fields from `Columns` and the query. A collapsed field is still readable.
+For a model resource use `resource.GridPresentation.SummaryFields`.
 
 ## Search, filter and sort rows
 
