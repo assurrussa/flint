@@ -5,9 +5,8 @@ import (
 
 	"app/models"
 
-	"go.laravel.com/model"
-
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/crud"
 	"github.com/assurrussa/flint/resource"
 	"github.com/assurrussa/flint/resource/fields"
 )
@@ -25,9 +24,7 @@ func posts(actions ...flint.RecordAction[models.Post]) flint.Registration {
 		Concurrency: flint.Concurrency{RevisionColumn: "revision"},
 		SoftDelete:  true,
 	}, flint.ModelOptions[models.Post]{
-		Scope: func(_ context.Context, query *model.Builder[models.Post]) *model.Builder[models.Post] {
-			return query // One editorial team shares this table.
-		},
+		Scope:         crud.AllRows[models.Post],
 		Authorize:     managePosts,
 		RecordActions: actions,
 	})

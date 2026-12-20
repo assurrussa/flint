@@ -65,12 +65,12 @@ go run . key:generate
 Run this command in your Laravel application, beside `go.mod`.
 
 ```sh
-go get github.com/assurrussa/flint@v0.0.0-20261219180224-a28165443d50
+go get github.com/assurrussa/flint@v0.0.0-20261220085241-6791f82d9ad3
 ```
 
-Use this [tested pre-release revision](https://github.com/assurrussa/flint/commit/a28165443d50720da53781ebbb2a6156b26a331c)
-for the examples in this guide. It includes `flint.Shell`, `flint.Get`,
-`flint.Prefix`, `flint.RenderGrid` and `flint.RenderForm`.
+Use this [tested pre-release revision](https://github.com/assurrussa/flint/commit/6791f82d9ad3e6f7bff70bdb67b6ce74a65ccbe9)
+for the examples in this guide, the [posts tutorial](posts-tutorial.md)
+and the [optional integrations](integrations.md#install-matching-versions).
 Keep the resulting `go.mod` and `go.sum`. The template
 starts with `go 1.27` and the pinned Flint dependency raises it to
 `go 1.27.5`. The framework stays at `go.laravel.com v0.4.0`.
@@ -201,8 +201,9 @@ to a directory to retain the resulting `go.mod` and `go.sum`.
 
 The test uses disposable PostgreSQL databases and Chromium to verify both
 embedded clients, the owner CLI, host admission, the welcome page, the
-version API and the first Access grant. It publishes posts through both
-login paths and removes the host resource without deleting data. It then
+version API and the first Access grant. It runs the generated access test,
+publishes a draft from the row menu and tries a **Publish** button on the
+host site. It removes the host resource without deleting data, then
 builds the [Analytics page](custom-pages.md#start-with-one-page) for both SDKs.
 
 ## Choose how to extend the panel

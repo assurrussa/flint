@@ -319,11 +319,10 @@ def test(work, docs):
                 raise SystemExit(result.stderr + result.stdout)
             if option == '--suggest' and any(name not in result.stdout for name in ('title', 'published')):
                 raise SystemExit('Missing post columns in the generator suggestions')
-        if not docs:
-            if not (newsroom / 'internal/panel/resources/post_test.go').is_file():
-                raise SystemExit('Missing generated resource test')
-            subprocess.run([go, 'test', '-count=1', './internal/panel/resources'], cwd=newsroom, env=env, check=True)
-            print('PASS generated resource denies unassigned staff')
+        if not (newsroom / 'internal/panel/resources/post_test.go').is_file():
+            raise SystemExit('Missing generated resource test')
+        subprocess.run([go, 'test', '-count=1', './internal/panel/resources'], cwd=newsroom, env=env, check=True)
+        print('PASS generated resource denies unassigned staff')
         shutil.copyfile(tutorial / 'posts.go', newsroom / 'posts.go')
         shutil.copyfile(tutorial / 'editor.go', newsroom / 'editor.go')
         main = newsroom / 'main.go'
@@ -331,11 +330,9 @@ def test(work, docs):
                                                  'flint.CRUD(posts())'))
         migrate(newsroom)
         shutil.copyfile(tutorial / 'publish.go', newsroom / 'publish.go')
-        publish = 'publishPost()' if docs else 'publishPost().Primary()'
-        posts = f'flint.CRUD(posts({publish}))'
-        main.write_text(main.read_text().replace('flint.CRUD(posts())', posts))
+        main.write_text(main.read_text().replace('flint.CRUD(posts())', 'flint.CRUD(posts(publishPost()))'))
         migrate(newsroom)
-        check_browser(work, newsroom, env, 'posts', '/office', directory, password, primary=not docs)
+        check_browser(work, newsroom, env, 'posts', '/office', directory, password)
         if output(*psql, 'independent', input='SELECT count(*) FROM posts WHERE published AND deleted_at IS NULL;') != '2':
             raise SystemExit('The two tutorial posts did not survive publication')
 
@@ -370,10 +367,11 @@ def test(work, docs):
         entry = app / 'main.go'
         original = entry.read_text()
         anchor = 'modules := flint.Shell(support(), reports())'
+        posts = 'flint.CRUD(posts(publishPost().Primary()))'
         entry.write_text(original.replace(anchor, anchor + f'\n\tmodules = append(modules, {posts})'))
         migrate()
         subprocess.run([go, 'test', '-count=1', '-run', '^TestPublishPost$', '-v', '.'], cwd=app, env=env, check=True)
-        check_browser(work, app, env, 'host-posts', '/office', directory, password, primary=not docs)
+        check_browser(work, app, env, 'host-posts', '/office', directory, password, primary=True)
         if query('SELECT count(*) FROM posts WHERE published AND deleted_at IS NULL;') != '2':
             raise SystemExit('Unexpected host publications')
         entry.write_text(original)
