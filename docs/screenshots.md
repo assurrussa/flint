@@ -84,3 +84,16 @@ FLINT_TEST_SSO_CAPTURE="$captures" make test-sso
 cp "$captures/providers-react.png" docs/sso-providers-react.png
 cp "$captures/providers-vue.png" docs/sso-providers-vue.png
 ```
+
+## Standalone form in the gallery
+
+Capture the form with a draft title and the standalone import visible.
+The browser checks copy, compile and run the examples from both package
+choices.
+
+```sh
+captures="$(mktemp -d)"
+FLINT_REPORT_DIR="$captures" python3 -B scripts/docs-ui.py --browser
+cp "$captures/gallery/react-form-1280.png" docs/component-gallery.png
+cp "$captures/gallery/vue-form-320.png" docs/component-gallery-vue.png
+```
