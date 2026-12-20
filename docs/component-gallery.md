@@ -6,10 +6,17 @@ whole component, including its imports. If the browser blocks clipboard
 access, copy the selected text with Control+C or Command+C.
 
 <!-- demo: components -->
-![Preview and source of the React Button example](component-gallery.png)
+![React form with an unsaved title and imports from the standalone package](component-gallery.png)
 
 The switch above the gallery changes the running client. The tabs beside
 a preview change only the source language. Switching tabs keeps your draft.
+For **Form** and **DataGrid**, choose **Panel SDK** if you are building a
+Flint page. Choose **Standalone components** for the
+[smaller packages](components.md#prepare-the-client). Only the imports
+change. Type a title in **Form**, then switch packages. Your draft stays in
+the preview. Clear the title and choose **Save draft** to see a validation
+error.
+
 **Reset preview** starts that example again. For **Shell**, open the full page
 and use **Back to gallery** to return. You can also browse the
 [example files](../ui/src/shared/examples/) directly or see the

@@ -1,7 +1,9 @@
 package posts_test
 
 import (
+	"encoding/json"
 	"net/http"
+	"os"
 	"strings"
 	"testing"
 
@@ -16,6 +18,26 @@ import (
 
 	"github.com/assurrussa/flint/examples/starter/posts"
 )
+
+// React, Vue and the bare Laravel router submit the same request bodies.
+type requests struct {
+	Invalid map[string]string `json:"invalid"`
+	Saved   map[string]string `json:"saved"`
+	Stale   map[string]string `json:"stale"`
+}
+
+func draftRequests(t *testing.T) requests {
+	t.Helper()
+	var data requests
+	raw, err := os.ReadFile("testdata/drafts.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(raw, &data); err != nil {
+		t.Fatal(err)
+	}
+	return data
+}
 
 // Exercise the same handlers on a bare Laravel router without installing a panel.
 func host(t *testing.T, author *string) *laraveltest.Client {
@@ -42,6 +64,7 @@ func host(t *testing.T, author *string) *laraveltest.Client {
 func TestPostRequestsUseLaravelValidation(t *testing.T) {
 	author := "alice"
 	app := host(t, &author)
+	app.PostJSON("/posts", draftRequests(t).Invalid).AssertStatus(http.StatusUnprocessableEntity).AssertInvalid("body")
 	app.PostJSON("/posts", map[string]string{"title": " ", "body": ""}).
 		AssertStatus(http.StatusUnprocessableEntity).AssertInvalid("title", "body")
 	app.PostJSON("/posts", map[string]string{"title": strings.Repeat("x", 256), "body": strings.Repeat("x", 10001)}).
@@ -86,4 +109,9 @@ func TestPostLifecycleWithoutPanel(t *testing.T) {
 	if err != nil || post.Title != "Updated" || post.Body != "Edited" || post.Revision != 4 || post.Author != "alice" {
 		t.Fatalf("restored post = %+v, err = %v", post, err)
 	}
+
+	drafts := draftRequests(t)
+	app.PatchJSON("/posts/1", drafts.Saved).AssertNoContent()
+	app.PatchJSON("/posts/1", drafts.Stale).AssertStatus(http.StatusConflict)
+	app.AssertDatabaseHas("personal_posts", db.Values{"id": 1, "revision": 5, "body": drafts.Saved["body"]})
 }

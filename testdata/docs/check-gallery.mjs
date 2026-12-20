@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict'
-import { mkdir, readdir, readFile } from 'node:fs/promises'
+import { execFileSync } from 'node:child_process'
+import { copyFile, mkdir, readdir, readFile, symlink, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
 
 const require = createRequire(new URL('../../examples/starter/web/package.json', import.meta.url))
 const { chromium, expect } = require('@playwright/test')
-const [, , origin] = process.argv
+const [, , origin, work] = process.argv
+const copies = new Map()
 const report = process.env.FLINT_REPORT_DIR
 if (report) await mkdir(join(report, 'gallery'), { recursive: true })
 const directory = new URL('../../ui/src/shared/examples/', import.meta.url)
@@ -46,6 +48,19 @@ try {
           await select.selectOption({ label: name })
           const demo = page.locator('[data-example="' + name + '"]')
           await expect(demo).toBeVisible()
+          const packagePicker = source.getByLabel('Example package')
+          const portable = name === 'Form' || name === 'DataGrid'
+          await expect(packagePicker).toHaveCount(portable ? 1 : 0)
+          if (report && name === 'Form') {
+            await source.getByRole('tab', { selected: true }).press(client === 'react' ? 'Home' : 'End')
+            await packagePicker.selectOption('standalone')
+            await expect(code).toContainText('@assurrussa/flint-' + client + '-components/form')
+            await demo.getByRole('textbox').fill('Weekend in Kyoto')
+            await page.evaluate(() => window.scrollTo(0, 0))
+            await page.screenshot({ path: join(report, 'gallery', client + '-form-' + width + '.png'), animations: 'disabled' })
+            await packagePicker.selectOption('panel')
+            await demo.getByRole('textbox').clear()
+          }
           if (width === 1280) {
             for (const [key, extension] of [['Home', '.tsx'], ['End', '.vue']]) {
               await source.getByRole('tab', { selected: true }).press(key)
@@ -53,9 +68,39 @@ try {
               await expect.poll(() => code.textContent()).toBe(expected)
               await copy.click()
               await expect(source.getByRole('status')).toHaveText('Code copied')
-              assert.equal(await page.evaluate(() => window.copied), expected)
+              const full = await page.evaluate(() => window.copied)
+              assert.equal(full, expected)
+              if (portable) {
+                const framework = key === 'Home' ? 'react' : 'vue'
+                copies.set('panel/' + name + extension, full)
+                await packagePicker.focus()
+                await packagePicker.selectOption('standalone')
+                await expect(packagePicker).toBeFocused()
+                await expect(source.getByRole('status')).toBeEmpty()
+                await copy.press('Enter')
+                await expect(source.getByRole('status')).toHaveText('Code copied')
+                const snippet = await page.evaluate(() => window.copied)
+                const pkg = '@assurrussa/flint-' + framework
+                assert.equal(snippet, expected.replaceAll(pkg + '/', pkg + '-components/'))
+                copies.set('standalone/' + name + extension, snippet)
+                await packagePicker.selectOption('panel')
+              }
             }
             await exercise(page, name)
+          } else if (portable) {
+            if (name === 'Form') await demo.getByRole('textbox').fill('Retain my title')
+            await packagePicker.focus()
+            await packagePicker.selectOption({ label: 'Standalone components' })
+            await expect(packagePicker).toHaveValue('standalone')
+            await expect(packagePicker).toBeFocused()
+            await expect(code).toContainText('-components/')
+            if (name === 'Form') await expect(demo.getByRole('textbox')).toHaveValue('Retain my title')
+            await packagePicker.press('Tab')
+            await expect(source.getByRole('tab', { selected: true })).toBeFocused()
+            await page.keyboard.press('Shift+Tab')
+            await expect(packagePicker).toBeFocused()
+            await packagePicker.selectOption({ label: 'Panel SDK' })
+            await expect(packagePicker).toHaveValue('panel')
           } else if (name === 'Button') {
             await copy.click()
             await expect(source.getByRole('status')).toHaveText('Code selected. Copy it from the page.')
@@ -73,8 +118,56 @@ try {
       console.log('PASS', client, width, names.length, 'live examples, clipboard and local interactions')
     }
   }
+  if (work) await testCopies(browser)
 } finally {
   await browser.close()
+}
+
+// Build exactly what went to the clipboard. Each fresh app resolves one
+// extracted archive and the pinned framework toolchain, with no source aliases.
+async function testCopies(browser) {
+  assert.equal(copies.size, 8)
+  const tools = join(work, 'node_modules/.bin')
+  for (const target of ['standalone', 'panel']) {
+    for (const client of ['react', 'vue']) {
+      const id = target + '-' + client
+      const app = join(work, id)
+      const scope = 'node_modules/@assurrussa'
+      const pkg = 'flint-' + client + (target === 'standalone' ? '-components' : '')
+      await mkdir(join(app, scope), { recursive: true })
+      await symlink(join(work, 'app', scope, pkg), join(app, scope, pkg), 'dir')
+      for (const file of ['tsconfig.json', 'vite.config.mjs']) {
+        await copyFile(join(work, 'app', file), join(app, file))
+      }
+      const react = client === 'react'
+      for (const name of ['Form', 'DataGrid']) {
+        const file = name + (react ? '.tsx' : '.vue')
+        await writeFile(join(app, file), copies.get(target + '/' + file))
+      }
+      const entry = react ? 'main.tsx' : 'main.ts'
+      const imports = react ? "import { createRoot } from 'react-dom/client'" : "import { createApp } from 'vue'"
+      const lines = [imports]
+      for (const component of ['Form', 'DataGrid']) {
+        lines.push("import " + component + " from './" + component + (react ? "'" : ".vue'"))
+        lines.push(react ? "createRoot(document.getElementById('" + component + "')!).render(<" + component + " />)"
+          : "createApp(" + component + ").mount('#" + component + "')")
+      }
+      await writeFile(join(app, entry), lines.join('\n'))
+      await writeFile(join(app, 'index.html'), '<!doctype html><meta name="viewport" content="width=device-width">' +
+        '<div data-example="Form" id="Form"></div><div data-example="DataGrid" id="DataGrid"></div>' +
+        '<script type="module" src="./' + entry + '"></script>')
+      const opts = { cwd: app, stdio: 'inherit' }
+      execFileSync(join(tools, 'vue-tsc'), ['--noEmit'], opts)
+      execFileSync(join(tools, 'vite'), ['build', '--base', './', '--outDir', join(work, 'dist', id), '--emptyOutDir'], opts)
+      const page = await browser.newPage({ viewport: { width: 320, height: 640 } })
+      await page.goto(origin + '/' + id + '/')
+      await exercise(page, 'Form')
+      await exercise(page, 'DataGrid')
+      assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+      await page.close()
+      console.log('PASS copied', id, 'Form and DataGrid')
+    }
+  }
 }
 
 function demoSnapshot(page) {
@@ -133,6 +226,13 @@ async function exercise(page, name) {
       })
       return expect(demo).toContainText('draft.txt')
     case 'Form':
+      await text.press('Enter')
+      await expect(text).toHaveAccessibleDescription('Enter a title.')
+      await expect(text).toBeFocused()
+      await text.fill('  Anne  ')
+      await text.press('Enter')
+      await expect(demo.getByText('Enter a title.')).toHaveCount(0)
+      return expect(output).toHaveText('Anne')
     case 'ProfileForm':
       await text.fill('Anne')
       await text.press('Enter')

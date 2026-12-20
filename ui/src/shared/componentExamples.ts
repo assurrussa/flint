@@ -6,8 +6,15 @@ const vue = import.meta.glob<string>('./examples/*.vue', { eager: true, query: '
 export const examples = Object.keys(react).map(path => path.slice('./examples/'.length, -4)).sort()
 export const clients = [{ key: 'React', label: 'React' }, { key: 'Vue', label: 'Vue' }]
 
-export function sourceFor(name: string, client: string) {
-  return client === 'React' ? react['./examples/' + name + '.tsx'] : vue['./examples/' + name + '.vue']
+export function hasStandalonePackage(name: string) {
+  return name === 'Form' || name === 'DataGrid'
+}
+
+export function sourceFor(name: string, client: string, standalone = false) {
+  const source = client === 'React' ? react['./examples/' + name + '.tsx'] : vue['./examples/' + name + '.vue']
+  if (!standalone || !hasStandalonePackage(name)) return source
+  const pkg = '@assurrussa/flint-' + client.toLowerCase()
+  return source.replaceAll(pkg + '/', pkg + '-components/')
 }
 
 export async function copyExample(code: HTMLElement) {

@@ -59,6 +59,22 @@
 .flint-example-workspace > section > header { min-block-size: var(--flint-control-height); margin-block-end: .7rem; }
 .flint-example-workspace > section > header h3 { font-size: .94rem; }
 .flint-example-workspace > section > header .flint-button { padding-inline: .75rem; }
+.flint-example-source > .flint-select {
+  display: block;
+  inline-size: min(100%, 17rem);
+  margin-block-end: .7rem;
+}
+.flint-example-preview .flint-standalone-form > button {
+  justify-self: start;
+  min-block-size: var(--flint-control-height);
+  padding-inline: .85rem;
+  border: 1px solid var(--flint-border);
+  border-radius: var(--flint-control-radius);
+  background: var(--flint-surface);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
 .flint-example-source > footer {
   display: flex;
   align-items: center;

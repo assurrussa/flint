@@ -36,7 +36,7 @@ BROWSER_MCP_REMOTE_PROPOSALS = $(BROWSER_ENV) FLINT_TEST_MCP_REMOTE=1 FLINT_TEST
 BROWSER_MCP_PROPOSALS = $(BROWSER_ENV) FLINT_TEST_MCP=1 FLINT_TEST_MCP_PROPOSALS=1 $(NPM) --prefix examples/starter/web run test:browser
 BROWSER_MONITORING = $(BROWSER_ENV) FLINT_TEST_MONITORING=1 $(NPM) --prefix examples/starter/web run test:browser
 BROWSER_MESSAGES = $(BROWSER_ENV) FLINT_TEST_MESSAGES=1 $(NPM) --prefix examples/starter/web run test:browser
-BROWSER_NOTIFICATIONS = cd examples/starter && $(BROWSER_ENV) FLINT_INDEPENDENT_AUTH=false sh web/test-notification-preferences.sh
+BROWSER_NOTIFICATIONS = (cd examples/starter && $(BROWSER_ENV) FLINT_INDEPENDENT_AUTH=false sh web/test-notification-preferences.sh)
 
 .PHONY: help minimal-react minimal-vue starter-init starter-assets starter-react starter-vue test-dokploy-mcp \
 	deps lint-install browser-install ui-build ui-check-generated test vet tidy generate fmt fmt-check lint lint-fix \
@@ -350,6 +350,7 @@ test-first-login:
 	GO="$(GO)" NPM="$(NPM)" python3 -B scripts/test-first-login.py
 
 test-generated-components:
+	$(GO) test -count=1 -v -run '^TestGeneratedComponentsWithBundledSDK$$' ./internal/commands
 	FLINT_TEST_GENERATED_COMPONENTS=1 $(GO) test -count=1 -v -run '^TestGeneratedComponentPolicies$$' .
 
 .PHONY: coverage-root coverage-all check-go-sql-fixtures
@@ -463,7 +464,7 @@ check: test
 	$(MAKE) check-common
 
 check-all: check-section-sql-fixtures check-action-form-sql-fixtures test-integration-db
-	$(MAKE) check-common FLINT_CHECK_SECTION_SQL=1 FLINT_CHECK_ACTION_FORMS_SQL=1
+	$(MAKE) check-common FLINT_CHECK_SECTION_SQL=1 FLINT_CHECK_ACTION_FORMS_SQL=1 FLINT_CHECK_VIDEO=1
 
 check-common:
 	$(MAKE) vet fmt-check lint test-ui ui-check-generated test-datagrid test-panel-request test-components test-accessibility test-browser-minimal
@@ -496,5 +497,9 @@ check-common:
 	  $(BROWSER_MCP_REMOTE_PROPOSALS); \
 	  $(BROWSER_MONITORING); \
 	  $(BROWSER_MESSAGES); \
-	  $(BROWSER_NOTIFICATIONS)
+	  $(BROWSER_NOTIFICATIONS); \
+	  if [ "$(FLINT_CHECK_VIDEO)" = 1 ]; then \
+	    FLINT_STARTER_VIDEO_BINARY="$$fixture/starter" FLINT_PLAYWRIGHT_PACKAGE="$$PWD/examples/starter/web/node_modules/playwright/index.mjs" \
+	      $(GO) -C examples/starter test -race -count=1 -v -run '^TestVideo(RuntimeFlagOnSharedBinary|AcrossProcessRestart)$$' .; \
+	  fi
 	$(MAKE) test-consumer
