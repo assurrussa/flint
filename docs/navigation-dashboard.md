@@ -174,16 +174,33 @@ layout controls display only. A hidden widget can still load data. Choose
 **Arrange widgets** to preview changes and **Save** to persist the current
 order and hidden keys.
 
-In the independent starter with the catalog and Access enabled, select
-a metric to open its authorized resource list. The starter places
-**Quick actions** above **Orders by status** to keep **New order** in
-reach on a phone. If you usually process existing orders, move the chart up in
-**Arrange widgets** and save. Flint keeps each person's saved order.
+### Arrange the dashboard for order entry or processing
 
-Choose a status on the chart to [filter orders](datagrid.md#switch-between-order-statuses).
-The status totals and four most recent orders
-(by descending ID) require permission to list all orders. They use
-active orders on the catalog connection.
+Use the independent starter with the catalog, Access and Workspace enabled.
+
+| Task | Dashboard layout | Where to start |
+| --- | --- | --- |
+| Take a new order on a phone | Keep **Quick actions** above the chart, as in the starter. | **New order** opens the creation form. |
+| Review incoming orders | Move **Orders by status** up in **Arrange widgets** and choose **Save**. | **Draft** opens the [filtered order list](datagrid.md#switch-between-order-statuses). |
+| Find an order regardless of status | Keep the **Total orders** metric visible. | Select the number to open the list without a status filter. |
+
+Each person can save a different order. Changing the starter's default
+leaves saved layouts intact. Use **Reset widgets** to return to the default
+for your account. Keep widget keys stable when adjusting the defaults.
+
+The chart and the four most recent orders (by descending ID) require
+permission to list all orders. Both read active orders on the catalog
+connection. Moving a shortcut never changes permission to use it.
+
+<details lang="ru">
+<summary>Как настроить главную страницу для приёма и обработки заказов</summary>
+
+Если вы принимаете заказы с телефона, оставьте быстрые действия над
+диаграммой. Если разбираете черновики, переместите «Заказы по статусам»
+выше и сохраните раскладку. Нажмите на статус, чтобы открыть список с
+нужным фильтром. У других сотрудников порядок карточек останется прежним.
+
+</details>
 
 Use named fields for `flint.WidgetItem` literals. The optional `Details`
 map localizes `Detail` just as `Labels` localizes `Label`. Both clients

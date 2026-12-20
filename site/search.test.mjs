@@ -57,6 +57,18 @@ function manual() {
 
 const items = manual()
 
+test('short questions open the relevant guide section in both languages', () => {
+  for (const [target, en, ru] of [
+    ['datagrid.md#switch-between-order-statuses', 'order status', 'статусы заказов'],
+    ['cli.md#check-the-leading-columns-of-an-index', 'composite index', 'составной индекс'],
+    ['component-gallery.md#return-focus-after-closing-a-modal-or-drawer', 'modal focus', 'фокус Drawer'],
+    ['queue-monitor.md#check-the-queue-worker-and-scheduler', 'queue worker', 'обработчик очереди'],
+  ]) {
+    for (const query of [en, ru]) assert.equal(search(items, query)[0]?.url, 'docs/' + target, query)
+  }
+  assert.equal(search(items, 'обработчик формы')[0]?.url, 'docs/forms.md')
+})
+
 test('a qualified Go symbol opens the package declaration, including aliased imports', () => {
   for (const [query, target] of [
     ['datagrid.ResolveActions()', 'datagrid.md#resolveactions'],

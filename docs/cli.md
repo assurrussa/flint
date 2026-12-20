@@ -37,10 +37,10 @@ before trying the host command again. Doctor never runs migrations.
 
 ## Check the leading columns of an index
 
-If the same list query is slow on several requests, take the table and
-column names from its SQL. For example, an application filters orders by
-organization and status, then sorts by time and ID. Inspect the **default
-Laravel writer** from the host directory.
+If an order list stays slow, check the composite index used to filter
+and sort it. For example, a query filters by organization and status,
+then sorts by time and ID. Take the table and column names from that SQL
+and inspect the **default Laravel writer** from the host directory.
 
 ```sh
 go run . flint:doctor --index-prefix=orders:organization_id,status,placed,id --json
@@ -60,6 +60,16 @@ A match says nothing about sort directions, included columns, partial indexes
 or the planner's choice. [Compare the query plans](client-profile.md#profile-an-order-list)
 with real filter values before changing a migration. The command only reads
 schema metadata for this check.
+
+<details lang="ru">
+<summary>Как проверить составной индекс для медленного списка заказов</summary>
+
+Выполните `go run . flint:doctor --index-prefix=orders:organization_id,status,placed,id`
+с именами таблицы и столбцов из запроса. Команда читает схему основного
+подключения. Совпадение первых столбцов индекса ещё не гарантирует, что
+планировщик выберет его для сортировки. Сравните планы через `EXPLAIN`.
+
+</details>
 
 ## Generate application code
 

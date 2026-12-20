@@ -339,5 +339,47 @@
     "ru": "Как обновить lock-файл существующего клиента при замене архива SDK?",
     "from": ["docs/upgrading.md", "docs/sdk.md"],
     "evidence": ["flint-sdk.tgz", "8.3.8"]
+  },
+  {
+    "id": "dialog-focus",
+    "title": "Dialog focus",
+    "section": "return-focus-after-closing-a-modal-or-drawer",
+    "exampleLanguage": "TypeScript",
+    "lookup": "How do React Modal and Vue Drawer restore focus when the button that opened a dialog disappears?",
+    "en": "How do I return focus after closing a Modal or Drawer if the opener is gone?",
+    "ru": "Как вернуть фокус после закрытия Modal или Drawer, если исходная кнопка исчезла?",
+    "from": ["docs/component-gallery.md", "reference/sdk/react.md", "reference/sdk/vue.md"],
+    "evidence": ["focusFallback", "focus-fallback"]
+  },
+  {
+    "id": "order-status",
+    "title": "Order status links",
+    "section": "switch-between-order-statuses",
+    "lookup": "How do I add status filter links above a Flint order resource using the field's badge keys?",
+    "en": "How can I switch between order statuses without losing search and other filters?",
+    "ru": "Как переключать статусы заказов в списке, сохраняя поиск и остальные фильтры?",
+    "from": ["docs/datagrid.md", "reference/go/resource.md"],
+    "evidence": ["FilterLinks", "GridFilterLinks"]
+  },
+  {
+    "id": "worker-health",
+    "title": "Worker and scheduler health",
+    "section": "check-the-queue-worker-and-scheduler",
+    "lookup": "How do I add a Laravel Health dashboard widget with separate checks for the queue worker and the scheduler?",
+    "en": "How do I check the queue worker and scheduler when the queue is empty but mail is late?",
+    "ru": "Как проверить обработчик очереди и планировщик, если очередь пуста, а письма опаздывают?",
+    "from": ["docs/queue-monitor.md"],
+    "evidence": ["QueueCheck", "ScheduleCheck", "health:check", "healthpanel.Module"]
+  },
+  {
+    "id": "index-prefix",
+    "title": "Composite index",
+    "section": "check-the-leading-columns-of-an-index",
+    "exampleLanguage": null,
+    "lookup": "How do I use flint:doctor to inspect the leading columns of a composite index on the default writer?",
+    "en": "How can I check a composite index for a slow order list without running a migration?",
+    "ru": "Как проверить составной индекс для медленного списка заказов без запуска миграции?",
+    "from": ["docs/cli.md"],
+    "evidence": ["--index-prefix", "database.index-prefix"]
   }
 ]
