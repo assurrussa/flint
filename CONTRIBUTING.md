@@ -27,7 +27,7 @@ Run `make test-api-consumers` for the earlier Catalog and standalone grids.
 See [API compatibility](docs/api-compatibility.md) for baselines and migration rules.
 
 Use `make coverage-root` for a SQLite statement profile of the public Go package.
-It ignores external test fixtures. `make coverage-all` runs all five Go modules
+It ignores external test fixtures. `make coverage-all` runs the root, Starter and three integration modules
 with the same instrumentation, including callers in the Starter and adapters.
 It requires the disposable databases for `make test-integration-db` below,
 the four `FLINT_TEST_IMPORT_{SHARED,MIXED}_{POSTGRES,MYSQL}_URL` databases,
@@ -67,7 +67,7 @@ steps in order, even with `make -j`. Either step also works on its own.
 
 | Command | Scope |
 | --- | --- |
-| `make check-fast-go` | Release-report regression tests and selected tests from all five Go modules, including minimal embedding, access control, SQLite CRUD, DataGrid, Starter CLI and adapters. No Node setup required. |
+| `make check-fast-go` | Release-report regression tests and selected tests for minimal embedding, access control, SQLite CRUD, DataGrid, Starter CLI, adapters and the optional Health widget. No Node setup required. |
 | `make check-fast-ui` | Incremental type checking for React and Vue, then selected Node tests for SDK exports, access, forms and grid settings. |
 
 Run `make test-accessibility` separately for [keyboard, axe-core and layout checks](docs/accessibility.md)
@@ -126,7 +126,10 @@ formatting rules that `make fmt-check` verifies.
 `make check` runs the Go suite (including the minimal example and SQLite),
 format and lint checks, UI checks, Chromium scenarios for React and Vue, and a
 clean consumer that installs the packaged module and both SDKs. Go tests,
-vet and lint cover the root, starter, GoUploads, Media Resizer and MCP modules.
+vet and lint cover the root, starter, GoUploads, Media Resizer, MCP and
+[Health example](docs/queue-monitor.md#check-the-worker-and-scheduler) modules.
+Use `make test-health` to run just the example with a disposable SQLite
+database, real Laravel commands and both clients. It needs no external services.
 Three further clean builds each require a single integration to check that
 its declared dependencies work without the checkout's local replacements.
 The consumer
