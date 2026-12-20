@@ -65,6 +65,7 @@ func checkRecordOperations(t *testing.T, dialect string) {
 	detail, err := panel.ReadRecord(actor, key, id)
 	want := map[string]any{
 		"name": fixture.locked.Name, "description": saved.Values["description"], "enabled": fixture.locked.Enabled,
+		"locked": fixture.locked.Locked,
 	}
 	if err != nil || detail.ID != id || !maps.Equal(detail.Values, want) {
 		t.Fatalf("category detail = %+v, %v, want id %s with values %v", detail, err, id, want)

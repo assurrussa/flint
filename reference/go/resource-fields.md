@@ -17,9 +17,9 @@ Avatar displays a string URL as a circular image without changing form input.
 
 ### Badges
 
-`func Badges(values map[string]resource.Badge) Option` · [Source](../../resource/fields/badges.go#L7)
+`func Badges(values map[string]resource.Badge) Option` · [Source](../../resource/fields/badges.go#L8)
 
-Badges displays a text field using the label and tone for its stored value. Tones are neutral, info, warning, success and danger.
+Badges displays a text or boolean field using the label and tone for its stored value. Boolean keys must be "true" or "false". Tones are neutral, info, warning, success and danger.
 
 ### Boolean
 

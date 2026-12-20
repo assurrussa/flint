@@ -457,13 +457,10 @@ function actionLabel(kind: RowAction) {
           <a v-else-if="recordFieldHref(row.fieldLinks?.[column.key], fieldsByKey.get(column.key)?.externalLink)"
              :href="recordFieldHref(row.fieldLinks?.[column.key], fieldsByKey.get(column.key)?.externalLink)"
              :referrerpolicy="fieldsByKey.get(column.key)?.externalLink ? 'no-referrer' : undefined">
-            {{ display(row.values[column.key], locale.language, fieldsByKey.get(column.key)?.currency, undefined, fieldsByKey.get(column.key)?.kind) }}
+            <RecordValue :field="fieldsByKey.get(column.key)!" :value="row.values[column.key]" />
           </a>
           <InlineEdit v-else :track-editor="trackEditor" :row="row" :field="fieldsByKey.get(column.key)!" :blocked="blocked" :choices="props.inlineChoices?.[column.key]">
-            <span v-if="typeof row.values[column.key] === 'boolean'" class="flint-list-boolean" :data-value="String(row.values[column.key])">
-              <Icon :name="row.values[column.key] ? 'check' : 'close'" />{{ display(row.values[column.key], locale.language) }}
-            </span>
-            <RecordValue v-else :field="fieldsByKey.get(column.key)!" :value="row.values[column.key]" />
+            <RecordValue boolean-icon :field="fieldsByKey.get(column.key)!" :value="row.values[column.key]" />
           </InlineEdit>
         </template>
         <template #actions="{ row }">

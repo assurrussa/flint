@@ -55,9 +55,10 @@ and any action inputs. The handler computes the changes on the server.
   order while keeping the order editor locked. Check deletion separately
   in the resource's `Authorize` policy.
 
-Use `fields.Badges` on a text field to display a translated state with a
-tone. See the [order field declarations](../examples/starter/bootstrap/orders.go).
-Unrecognized values appear as plain text.
+Use `fields.Badges` to display a translated state with a tone. See the
+[text statuses on orders](../examples/starter/bootstrap/orders.go) and
+[boolean values on categories](datagrid.md#filter-a-boolean-field).
+Unrecognized text values appear as plain text.
 
 <details lang="ru">
 <summary>Как добавить публикацию одной записи</summary>

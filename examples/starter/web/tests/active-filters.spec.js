@@ -1,8 +1,105 @@
 import { expect, test } from '@playwright/test';
-import { signIn } from './support.js';
+import { signIn, visitCategoriesWith } from './support.js';
 
 const products = '/admin/demo-products';
 const button = (page, name) => page.getByRole('button', { name, exact: true });
+
+test('boolean shortcuts filter categories by deletion protection without replacing Only active', async ({ page }, info) => {
+  await signIn(page);
+  const list = '/admin/categories';
+  await page.goto(list + '?sort=-name&page=999');
+  const bar = page.getByRole('navigation', { name: 'Deletion protection', exact: true });
+  const link = name => bar.getByRole('link', { name, exact: true });
+  const current = bar.locator('[aria-current="page"]');
+  const office = page.getByRole('row').filter({ hasText: 'Office' });
+  const restricted = page.getByRole('row').filter({ hasText: 'Restricted' });
+  await expect(bar.getByRole('link')).toHaveText(['All', 'Protected', 'Unprotected']);
+  await expect(current).toHaveText('All');
+  await expect(link('Protected')).toHaveAttribute('href', list + '?sort=-name&filter.locked=true');
+  await link('All').focus();
+  await page.keyboard.press('Tab');
+  await expect(link('Protected')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(list + '?sort=-name&filter.locked=true');
+  await expect(current).toHaveText('Protected');
+  await expect(restricted.locator('.flint-record-badge')).toHaveText('On');
+  await expect(button(restricted, 'Delete')).toHaveCount(0);
+  await expect(office).toHaveCount(0);
+  await expect(page.getByRole('group', { name: 'Active filters' })).toHaveCount(0);
+  await page.reload();
+  await expect(current).toHaveText('Protected');
+  for (const [width, height] of [[1280, 800], [390, 844]]) {
+    await page.setViewportSize({ width, height });
+    await expect(current).toBeInViewport({ ratio: 1 });
+    await expect(link('Unprotected')).toBeInViewport({ ratio: 1 });
+    await expect(restricted.locator('.flint-record-badge')).toBeInViewport({ ratio: 1 });
+    expect(await bar.evaluate(node => node.scrollWidth <= node.clientWidth && document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await page.mouse.move(1, 1);
+    await page.evaluate(() => document.fonts.ready);
+    const path = info.outputPath(`boolean-filters-${width}.png`);
+    await page.screenshot({ path, animations: 'disabled' });
+    await info.attach(`boolean-filters-${width}`, { path, contentType: 'image/png' });
+  }
+  await button(restricted, 'View').click();
+  const detail = page.getByRole('dialog', { name: 'View record' });
+  await expect(detail.locator('[data-field-key="locked"] .flint-record-badge')).toHaveText('On');
+  await page.keyboard.press('Escape');
+  await expect(detail).toBeHidden();
+  await link('Unprotected').click();
+  await expect(current).toHaveText('Unprotected');
+  await expect(office.locator('.flint-record-badge')).toHaveText('Off');
+  await expect(restricted).toHaveCount(0);
+  await page.goBack();
+  await expect(current).toHaveText('Protected');
+  await expect(restricted).toBeVisible();
+
+  await page.goto(list + '?sort=-name&filter.locked=0');
+  await expect(current).toHaveText('Unprotected');
+  await button(page, 'Filters 1').click();
+  const select = page.getByRole('combobox', { name: 'Deletion protection' });
+  await expect(select.locator('option')).toHaveText(['Any', 'On', 'Off']);
+  await expect(select).toHaveValue('0');
+  await page.getByRole('checkbox', { name: 'Only active' }).check();
+  await button(page, 'Apply filters').click();
+  await expect(button(page, 'Remove filter Deletion protection · Off')).toBeVisible();
+  expect(new URL(page.url()).searchParams.get('filter.locked')).toBe('0');
+  await expect(office).toBeVisible();
+  await link('Protected').click();
+  await expect(current).toHaveText('Protected');
+  await expect(page.locator('.flint-list .datagrid-empty')).toHaveText('No records match these filters.');
+  await expect(button(page, 'Remove filter Deletion protection · On')).toBeVisible();
+  await link('All').click();
+  await expect(current).toHaveText('All');
+  expect(Object.fromEntries(new URL(page.url()).searchParams)).toEqual({ sort: '-name', 'filter.active': 'true' });
+  await expect(office).toBeVisible();
+  await expect(restricted).toHaveCount(0);
+});
+
+test('a linked boolean badge remains clickable and inline editing blocks quick filters until cancel', async ({ page }) => {
+  await signIn(page);
+  await page.goto('/admin');
+  const target = '/admin/categories?filter.locked=1';
+  // Model an embedding that opts into inline editing and a link on another column.
+  await visitCategoriesWith(page, ({ rows }) => {
+    const row = rows.find(row => row.values.name === 'Restricted');
+    row.inlineUrl = '/admin/categories/' + row.id;
+    row.inlineValues = { name: row.values.name };
+    row.revision = '1';
+    row.fieldLinks = { locked: target };
+  });
+  const row = page.getByRole('row').filter({ hasText: 'Restricted' });
+  const badge = row.getByRole('link', { name: 'On', exact: true });
+  await expect(badge).toHaveAttribute('href', target);
+  await button(row, 'Restricted').click();
+  const bar = page.locator('.flint-filter-links');
+  await expect(bar).toHaveJSProperty('inert', true);
+  await page.keyboard.press('Escape');
+  await expect(bar).toHaveJSProperty('inert', false);
+  await badge.click();
+  await expect(page).toHaveURL(target);
+  await expect(bar.locator('[aria-current="page"]')).toHaveText('Protected');
+  await expect(row.locator('.flint-record-badge')).toHaveText('On');
+});
 
 test('applying another condition keeps an explicit false toggle from a direct link', async ({ page }) => {
   await signIn(page);
