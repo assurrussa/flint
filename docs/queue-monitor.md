@@ -6,6 +6,8 @@ plus the oldest pending job's dispatch timestamp when the driver reports it.
 It reads a snapshot on page load. It does not show job payloads, errors,
 throughput or worker health, and does not purge queues or cancel workflows.
 
+If the queue is empty but emails are late, [check the worker and scheduler](#check-the-worker-and-scheduler).
+
 In the starter, **Queues** is enabled by default with the separate Flint login
 and Access. Set `FLINT_QUEUE_MONITOR=false` to hide it. The starter monitors
 the default Laravel connection and queue, which in this mode defaults to
@@ -43,6 +45,72 @@ For `TestQueueJobControl`, set `FLINT_TEST_QUEUE_CONTROL_POSTGRES_URL` and
 `FLINT_TEST_QUEUE_CONTROL_MYSQL_URL` to a second pair of initially empty test
 databases. The suites install different Laravel queue migrations; do not point
 them at the same database.
+
+## Check the worker and scheduler
+
+An empty queue tells you how much work is waiting. To see whether a
+worker has responded recently, send a small job at a known interval. Track the
+scheduler separately so you can tell which signal is missing.
+
+The [optional host example](../examples/health/widget.go) reads one stored
+report from [Health for Laravel Go](https://github.com/spatie/laravel-health-go/tree/v0.1.3).
+It uses the built-in [dashboard list](dashboard.md#add-a-metric-beside-the-shortcut)
+on [React](health-react.png) and [Vue](health-vue.png). You can use the
+widget without enabling the queue monitor.
+
+| Dashboard result | Where to look |
+| --- | --- |
+| No data | Wait for the first report. Check that the web and command processes share the same cache. |
+| No fresh data | Check when the reporter last ran. An expired success disappears. |
+| Job delayed or missing | Check the backlog, worker and queue name. A delay alone cannot tell you why the heartbeat is late. |
+| No recent signal | Check the scheduler and the shared cache. |
+| No reliable result | Check the registration and server logs. A missing, skipped or crashed check gives no proof of health. |
+
+### Add the widget to a host
+
+1. In your application, run `go get github.com/spatie/laravel-health-go@v0.1.3`.
+   Copy [widget.go](../examples/health/widget.go) into a local `healthpanel`
+   package. Import the Health dependency as `health`.
+2. Register both checks with the same names in the web, scheduler and worker
+   processes. The host owns their [shared cache](https://laravel.com/go/docs/cache#the-database-store)
+   and [queue](https://laravel.com/go/docs/queues). For a database setup, use
+   `CACHE_STORE=database`, `QUEUE_CONNECTION=database` and run the normal
+   host migrations for the cache and queue tables.
+
+```go
+opts.Packages = append(opts.Packages, health.New(func(cfg *health.Config) {
+    cfg.Checks = []health.Registration{
+        health.Register("Queue", health.QueueCheck{MaxAge: 5 * time.Minute}),
+        health.Register("Schedule", health.ScheduleCheck{MaxAge: 2 * time.Minute}),
+    }
+}))
+```
+
+3. Add `healthpanel.Module(canViewOperations, 2*time.Minute)` to your Flint
+   shell. Supply a host policy of type `func(*web.Request) error`. A denial
+   skips the read. Opening the dashboard never dispatches a job, runs a
+   check or sends a notification. Only the two known states, the report
+   time and its age at page load reach the page.
+4. Add these commands to the host's [schedule](https://laravel.com/go/docs/scheduling).
+   Run the worker on the default queue. Run `health:check --no-notification`
+   every minute in a separate reporting process so a stopped scheduler
+   can still be detected.
+
+```go
+s.Command("health:queue-check-dispatch-jobs").EveryMinute()
+s.Command("health:schedule-check-heartbeat").EveryMinute()
+```
+
+**Last check** is the report completion time in UTC. Reload for a new
+reading. The report expires after two minutes in this example, independently
+of the five-minute [queue heartbeat](https://github.com/spatie/laravel-health-go/blob/v0.1.3/docs/available-checks/queue.md).
+If you schedule the reporter with the probes, a scheduler outage also stops
+new reports. The page then shows **No fresh data**.
+
+To disable the widget, omit its module. Existing monitors, checks, stored
+results and personal layout choices belong to the application. Run
+`make test-health` in the Flint checkout to exercise both clients, a stopped
+worker, a missed scheduler signal and recovery on temporary SQLite.
 
 ## Inspect a database queue
 

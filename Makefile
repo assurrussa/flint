@@ -54,6 +54,7 @@ help:
 	  'Local gate: check (Go, formatting, lint, UI, browser modes, notifications and clean consumer)' \
 	  'Root package coverage: coverage-root (SQLite), coverage-all (all modules, SQL fixtures and Redis)' \
 	  'Session renewal: test-sso (local TLS issuer, React and Vue)' \
+	  'Optional queue and scheduler example: test-health' \
 	  'Documentation: docs-deps, docs-check, docs-check-links, docs-check-api, docs-test-examples, docs-api' \
 	  'Documentation site: docs-build, docs-test-site, docs-preview' \
 	  'Context7: docs-context7-schema, docs-context7-sample (public), docs-context7 (live retrieval, FLINT_REPORT_DIR required)' \
@@ -140,7 +141,7 @@ test:
 vet:
 	$(GO) vet $(GO_PACKAGES)
 	$(GO) -C examples/starter vet $(GO_PACKAGES)
-	@set -e; for dir in $(GO_INTEGRATIONS); do $(GO) -C "$$dir" vet $(GO_PACKAGES); done
+	@set -e; for dir in $(GO_INTEGRATIONS) examples/health; do $(GO) -C "$$dir" vet $(GO_PACKAGES); done
 
 tidy:
 	$(GO) mod tidy
@@ -162,7 +163,7 @@ fmt-check:
 lint:
 	$(GOLANGCI_LINT) run -v --timeout=5m $(GO_PACKAGES)
 	cd examples/starter && $(GOLANGCI_LINT_CMD) run --config ../../.golangci.yml -v --timeout=5m $(GO_PACKAGES)
-	@set -e; for dir in $(GO_INTEGRATIONS); do (cd "$$dir" && $(GOLANGCI_LINT_CMD) run --config ../../.golangci.yml --timeout=5m $(GO_PACKAGES)); done
+	@set -e; for dir in $(GO_INTEGRATIONS) examples/health; do (cd "$$dir" && $(GOLANGCI_LINT_CMD) run --config ../../.golangci.yml --timeout=5m $(GO_PACKAGES)); done
 
 lint-fix:
 	$(GOLANGCI_LINT) run -v --fix --timeout=5m $(GO_PACKAGES)
@@ -294,7 +295,11 @@ docs-context7:
 	@test -n "$$FLINT_REPORT_DIR" || { echo 'Set FLINT_REPORT_DIR to the report directory.' >&2; exit 1; }
 	python3 -B scripts/context7_check.py --report "$$FLINT_REPORT_DIR/context7.json"
 
-docs-test-examples:
+.PHONY: test-health
+test-health:
+	FLINT_TEST_HEALTH_BROWSER=1 $(GO) -C examples/health test -mod=readonly -count=1 ./...
+
+docs-test-examples: test-health
 	$(GO) test -count=1 ./testdata/docs/office ./testdata/docs/orders ./examples/minimal ./examples/laravel-resource ./internal/apicheck
 	$(GO) test -count=1 -run '^(TestMakeResource.*|TestResourceModules)$$' ./internal/commands
 	$(GO) test -count=1 -run '^(TestModelWithHostAuth|ExampleModel|TestArtisanCLICommandsDiscoveryDoctorAndGeneratedCodeCompilation)$$' .
@@ -467,7 +472,7 @@ check-all: check-section-sql-fixtures check-action-form-sql-fixtures test-integr
 	$(MAKE) check-common FLINT_CHECK_SECTION_SQL=1 FLINT_CHECK_ACTION_FORMS_SQL=1 FLINT_CHECK_VIDEO=1
 
 check-common:
-	$(MAKE) vet fmt-check lint test-ui ui-check-generated test-datagrid test-panel-request test-components test-accessibility test-browser-minimal
+	$(MAKE) test-health vet fmt-check lint test-ui ui-check-generated test-datagrid test-panel-request test-components test-accessibility test-browser-minimal
 	@set -eu; \
 	  fixture=$$(mktemp -d "$${TMPDIR:-/tmp}/flint-check.XXXXXXXX"); \
 	  trap 'rm -rf "$$fixture"' EXIT; \

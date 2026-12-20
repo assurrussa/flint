@@ -81,6 +81,7 @@ linters:
             - "!**/role_preview_boundary_test.go"
             - "!**/internal/apicheck/*.go"
             - "!**/internal/commands/model_fields.go"
+            - "!**/examples/health/*.go"
           # Different modes: `original`, `strict`, and `lax`. Default: "original".
           list-mode: strict
           allow:
@@ -111,6 +112,15 @@ linters:
             - github.com/modelcontextprotocol/go-sdk/oauthex$
             - github.com/jackc/pgx/v5/stdlib$
             - github.com/pressly/goose/v3$
+        health-example:
+          files:
+            - "**/examples/health/*.go"
+          list-mode: strict
+          allow:
+            - $gostd
+            - go.laravel.com
+            - github.com/assurrussa/flint
+            - github.com/spatie/laravel-health-go$
         resource-generator:
           files:
             - "**/internal/commands/model_fields.go"

@@ -25,6 +25,7 @@ jobs:
             go.sum
             integrations/*/go.sum
             examples/starter/go.sum
+            examples/health/go.sum
       - run: make check-fast-go
 
   ui:
