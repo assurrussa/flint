@@ -28,7 +28,7 @@ import ShellExample from '../shared/examples/Shell.vue'
 import HtmlEditor from './HtmlEditor.vue'
 import RichTextField from './RichTextField.vue'
 
-const props = defineProps<ShellProps & { galleryCommand?: GalleryRoutes, galleryGridKey?: string, gallerySlug?: GallerySlug }>()
+const props = defineProps<ShellProps & { galleryCommand?: GalleryRoutes, galleryGridKey?: string, gallerySlug?: GallerySlug, examplesOnly?: boolean }>()
 const { t, locale } = useLocale()
 const slug = ref(props.gallerySlug?.choices.title ?? '')
 const showExamples = ref(false)
@@ -104,7 +104,7 @@ async function reset(event: MouseEvent) {
       <a href="#gallery-code">{{ t('Code examples') }}</a>
     </nav>
     <ComponentExamples v-model="selected" @open-shell="previewPage(true)" />
-    <div class="flint-gallery">
+    <div v-if="!examplesOnly" class="flint-gallery">
       <section class="flint-panel flint-section" aria-labelledby="gallery-controls">
         <h2 id="gallery-controls">{{ t('Controls') }}</h2>
         <p class="flint-field-hint">{{ t(canPersist ? 'Only the table layout can be saved.' : 'Changes to the examples stay on this page.') }}</p>

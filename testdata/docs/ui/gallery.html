@@ -10,15 +10,16 @@
   <style>
     .flint-topbar:has(.flint-topbar-title) { display: none; }
     /* The guide sits above the live example. Open the full page for all sections. */
-    [data-inline] .flint-example-nav, [data-inline] .flint-gallery { display: none; }
+    [data-inline] .flint-example-nav { display: none; }
     [data-inline] .flint-heading:has(+ .flint-example-nav) {
       position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden;
     }
   </style>
+  <!-- preload -->
   <script type="module" src="./app.js"></script>
 </head>
 <body>
   <div id="app"></div>
-  <script type="application/json" data-page="app">{"component":"Flint/UIGallery","props":{"locale":"en"},"url":"./","version":"examples","flash":{}}</script>
+  <script type="application/json" data-page="app">{"component":"Flint/UIGallery","props":{"locale":"en","examplesOnly":EXAMPLES_ONLY},"url":"./","version":"examples","flash":{}}</script>
 </body>
 </html>
