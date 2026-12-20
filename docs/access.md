@@ -75,19 +75,33 @@ policy still decides which rows the administrator may see.
 <details lang="ru">
 <summary>Как включить назначаемые роли и права доступа в админке</summary>
 
-Подключите `flint.Access` к панели, настройте допуск сотрудников через
-`AccessConfig.Policies.Admission` и выполните `go run . migrate`.
-Для входа через существующий сайт укажите `VerifyBootstrapTarget`.
-Эта функция проверяет, кому можно выдать право `access.manage`.
+При входе через сайт подключите модуль `flint.Access` к существующей
+панели. Перенесите проверку допуска из `cfg.Authorize` в `admitStaff`.
+Функция `verifyManager` проверяет по данным сайта, кому можно выдать
+право управления ролями `access.manage`.
 
-Выполните `go run . flint:admin:access:bootstrap laravel 42`, заменив
-`42` на идентификатор проверенного сотрудника. При отдельном входе
-Flint первый владелец уже может управлять правами.
+```go
+// Роли и права доступа для сотрудников сайта
+modules = append(modules, flint.Access(flint.AccessConfig{
+    Policies:              &flint.AccessPolicies{Admission: admitStaff},
+    VerifyBootstrapTarget: verifyManager,
+}))
+panel := flint.New(cfg, modules...)
+```
 
-На странице **Access** создайте роль, дайте ей право просмотра списка
-и назначьте роль сотруднику. Войдите под его учётной записью. Проверьте
-чтение списка и отказ в изменении по прямой ссылке. Приложение
-по-прежнему определяет, какие строки доступны сотруднику.
+Выполните `go run . migrate`. Для первого руководителя выполните
+`go run . flint:admin:access:bootstrap laravel 42`, заменив `42` на
+идентификатор проверенного сотрудника. При отдельном входе через Flint
+достаточно подключить `flint.Access()` и выполнить миграции. Первый
+владелец уже может управлять ролями.
+
+1. В разделе **Доступ → Роли** создайте роль «Читатель» с правом
+   `posts.view`, которое зарегистрировал [модуль постов](authorization.md#let-administrators-assign-roles).
+2. Найдите сотрудника на вкладке **Участники**. В **Назначениях**
+   выдайте ему роль для всей панели.
+3. Войдите под его учётной записью. Список откроется, а прямой запрос
+   формы создания поста вернёт 403. Приложение определяет, какие
+   записи читатель увидит в списке.
 
 </details>
 
@@ -296,9 +310,9 @@ directory query for ancestors. These counts describe this fixture only.
 
 `ReadAccess` reads from the authoritative source and verifies global `access.manage`. `ChangeAccess` requires the generation from that read. Built-in mutations use a separate writer transaction and reject a surrounding Laravel transaction. A conflicting generation returns `ErrAccessConflict` and HTTP 409. The built-in store prevents a change that would leave the catalogue without a global manager.
 
-For the common Go operations, use `CreateRole` and `AssignRole` rather than
-building an `AccessChange` manually. Both take an expected generation;
-use the committed generation returned by a successful write for the next one.
+Once `flint.Access` is installed, use `CreateRole` and `AssignRole` to manage
+roles from Go. Both take an expected generation. Use the committed
+generation returned by a successful write for the next one.
 Here `ctx` carries the verified manager, `operator` is an existing member, and
 `reports.view` is a registered permission:
 

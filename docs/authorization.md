@@ -59,16 +59,28 @@ in one request with [Laravel OnceFor](access.md#share-one-employee-lookup-per-ht
 
 ## Let administrators assign roles
 
-Install `flint.Access` and run the migrations. On a site with an existing
-staff gate, [move admission into Access](access.md#move-an-existing-site-to-access)
-and verify the first manager before issuing a bootstrap grant. A separate
-Flint owner can manage the catalog when independent login and Access
-are both installed.
+Suppose a manager needs to give an employee read-only access to posts.
+Keep the site's login. Add `flint.Access` to the modules alongside the
+[posts module](../examples/starter/bootstrap/posts.go). In this example
+`cfg` already points to the site's login and `posts` is the host's module.
+
+```go
+access := flint.Access(flint.AccessConfig{
+    Policies:              &flint.AccessPolicies{Admission: admitStaff},
+    VerifyBootstrapTarget: verifyManager,
+})
+panel := flint.New(cfg, flint.Shell(posts, access)...)
+```
+
+[Move the staff gate](access.md#move-an-existing-site-to-access) from
+`cfg.Authorize` to `admitStaff`. Use `verifyManager` to check the first
+manager against your directory. Migrate and grant that account
+`access.manage` with `flint:admin:access:bootstrap`. With independent
+login the first Flint owner can already manage the catalog after migration.
 
 A permission names a capability. A role groups permissions. An assignment
-connects a principal to that role globally or within a scope. For example,
-the [posts module](../examples/starter/bootstrap/posts.go) gives each
-operation its own key.
+connects a principal to that role globally or within a scope. The posts
+module gives each operation its own key.
 
 | Operation | Permission | Suggested author | Suggested reader |
 | --- | --- | --- | --- |
@@ -78,9 +90,11 @@ operation its own key.
 | Move a post to the trash | `posts.delete` | Yes | No |
 | Restore it | `posts.restore` | Yes | No |
 
-1. Register the routes with `Can`, then open **Access** as a manager.
-2. Create a reader role and add `posts.view`. Assign it to an admitted
-   account globally. Route-level `Can` checks a global grant.
+1. Register the routes with `.Can(...)`. After installing `flint.Access`,
+   open **Access → Roles** as a manager. Create a reader role with
+   `posts.view` as its only permission.
+2. Find the employee under **Members**. In **Assignments**, grant the
+   reader role globally. Route-level `Can` checks a global grant.
 3. Sign in as the reader. Open the list and try a direct request to the
    creation form. Expect the list to load and the creation form to return 403.
 4. Assign the author role and retry. Revoke it and repeat the direct check.

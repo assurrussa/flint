@@ -185,14 +185,39 @@ runs before route middleware. Use `Policy` for checks that must also affect
 discovery through navigation. With [Access](access.md), use `Can` for
 catalog permissions. Group and individual grants accumulate.
 
+### Check a permission on a direct panel request
+
+Protect the route even when the user opens a bookmarked URL. For example,
+replace the first sales route with this declaration to require both the
+global `sales.view` permission and the site's `viewSales` policy.
+
+```go
+flint.Get("/sales", sales).Renders(flint.InfoPage).
+    Menu("sales", "Sales").Can("sales.view").Policy(viewSales)
+```
+
+For an admitted employee without the grant, Flint hides the link and
+returns 403 on a direct `GET /admin/sales` under the default prefix.
+Grant the permission and repeat the request with an account that passes
+`viewSales`. Revoke it and try the same URL again. The handler should
+run only for the allowed request.
+
+### Protect writes in a route group
+
+Give the list and the write route a shared permission. Add the update
+permission to the write route itself.
+
 ```go
 routes := flint.Prefix("/posts",
-    flint.Get("/", postIndex).Renders(flint.GridPage).Menu("posts", "Posts"),
+    flint.GetGrid("/", postIndex).Menu("posts", "Posts"),
     flint.Patch("/{id}", h.Update).Can("posts.update"),
 ).Can("posts.view")
 ```
 
 Here every route needs `posts.view` and a write also needs `posts.update`.
+Use `flint.Can(r, "posts.update")` to decide whether to offer an edit
+action. The route still checks the grant if a client sends a PATCH
+directly. In `h.Update`, load the post under the caller's own data scope.
 Remove the group requirement if the permissions should be independent.
 For an opt-in read-only preview, audit the handler and all callbacks before
 setting `ReadOnlyView`. Review [role preview](access.md) for middleware
