@@ -101,6 +101,7 @@ or add a [custom page](custom-pages.md).
 - [Local record tools](mcp.md) — Query permitted records from a local client.
 - [Remote MCP](remote-mcp.md) — Grant remote access to selected records over HTTPS with OAuth.
 - [MCP transport](../integrations/mcp/README.md) — Add the optional MCP adapter to a host.
+- [Analytics](../integrations/analytics/README.md) — Read site reports after a Google outage or application restart.
 
 ## Recipes
 

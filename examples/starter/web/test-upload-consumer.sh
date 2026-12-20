@@ -59,16 +59,16 @@ def pack(root, module, version, files=None, timestamp="2026-12-11T00:00:00Z"):
             archive.write(root / name, f"{module}@{version}/{name}")
 
 
-def pack_mcp_core():
+def pack_core(adapter):
     # A local core commit may not be available from a remote proxy yet.
     # Use the exact revision required by the adapter, never the working tree.
     manifest = json.loads(subprocess.check_output(
-        ["go", "mod", "edit", "-json"], cwd=source / "integrations/mcp",
+        ["go", "mod", "edit", "-json"], cwd=source / "integrations" / adapter,
     ))
     pinned = next((m["Version"] for m in manifest["Require"] if m["Path"] == flint), None)
     if not pinned:
-        raise SystemExit("MCP must require the Flint core module")
-    (app.parent / "mcp-core-version").write_text(pinned, encoding="utf-8")
+        raise SystemExit(f"{adapter} must require the Flint core module")
+    (app.parent / (adapter + "-core-version")).write_text(pinned, encoding="utf-8")
     match = re.fullmatch(r"v0\.0\.0-(\d{14})-([a-f0-9]{12})", pinned)
     if not match:
         return  # Resolve releases normally.
@@ -80,14 +80,14 @@ def pack_mcp_core():
     if revision.returncode:
         if subprocess.check_output(["git", "rev-parse", "--is-shallow-repository"], cwd=source).strip() == b"true":
             return  # The normal module proxy can supply missing history.
-        raise SystemExit(f"Missing MCP core commit {short}")
+        raise SystemExit(f"Missing {adapter} core commit {short}")
     commit = revision.stdout.strip()
     epoch = subprocess.check_output(["git", "show", "-s", "--format=%ct", commit], cwd=source)
     when = datetime.fromtimestamp(int(epoch), timezone.utc)
     if not commit.startswith(short) or when.strftime("%Y%m%d%H%M%S") != stamp:
-        raise SystemExit(f"MCP core version {pinned} does not match commit {commit}")
-    root = app.parent / "mcp-core"
-    archive = app.parent / "mcp-core.zip"
+        raise SystemExit(f"{adapter} core version {pinned} does not match commit {commit}")
+    root = app.parent / (adapter + "-core")
+    archive = app.parent / (adapter + "-core.zip")
     subprocess.run(["git", "archive", "--format=zip", "-o", archive, commit], cwd=source, check=True)
     with zipfile.ZipFile(archive) as snapshot:
         snapshot.extractall(root)
@@ -104,12 +104,14 @@ if not flint_version:
     pack(integration, uploads, uploads_version)
     pack(source / "integrations/mediaresizer", flint + "/integrations/mediaresizer", candidate)
     pack(source / "integrations/mcp", flint + "/integrations/mcp", candidate)
-    pack_mcp_core()
+    pack(source / "integrations/analytics", flint + "/integrations/analytics", candidate)
+    pack_core("mcp")
+    pack_core("analytics")
 
     # A consumer installing just one adapter must get compatible dependencies
     # from that module's own requirements. Dependency replace directives do
     # not propagate and no sibling checkout or extra core pin is available.
-    for name in ("gouploads", "mediaresizer", "mcp"):
+    for name in ("gouploads", "mediaresizer", "mcp", "analytics"):
         standalone = app.parent / name
         standalone.mkdir()
         module = flint + "/integrations/" + name
@@ -176,17 +178,17 @@ export GONOSUMDB="github.com/assurrussa/flint,github.com/assurrussa/gouploads"
 export GONOPROXY=none
 export GOMODCACHE="$temporary/mod"
 export GOFLAGS="${GOFLAGS:-} -modcacherw"
-for name in gouploads mediaresizer mcp; do
+for name in gouploads mediaresizer mcp analytics; do
     if [ -d "$temporary/$name" ]; then
         printf 'Building standalone %s consumer\n' "$name"
         go -C "$temporary/$name" build -mod=mod -o "$temporary/$name.bin" .
-        if [ "$name" = mcp ]; then
-            selected="$(go -C "$temporary/mcp" list -m -f '{{.Version}}{{if .Replace}} replaced{{end}}' github.com/assurrussa/flint)"
-            test "$selected" = "$(cat "$temporary/mcp-core-version")" || {
-                printf 'Unexpected MCP core selection: %s\n' "$selected" >&2
+        if [ -f "$temporary/$name-core-version" ]; then
+            selected="$(go -C "$temporary/$name" list -m -f '{{.Version}}{{if .Replace}} replaced{{end}}' github.com/assurrussa/flint)"
+            test "$selected" = "$(cat "$temporary/$name-core-version")" || {
+                printf 'Unexpected adapter core selection: %s\n' "$selected" >&2
                 exit 1
             }
-            "$temporary/mcp.bin"
+            "$temporary/$name.bin"
         fi
     fi
 done

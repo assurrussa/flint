@@ -11,7 +11,7 @@ import tempfile
 
 from fixture_env import fixture_environment
 from release_candidate import local_source, next_candidate, prepare_candidate, release_versions, tag, verify_published_refs
-from release_modules import CORE, UPLOADS, MCP, MEDIA, MODULES, pin_dependencies, verify_adapter
+from release_modules import ADAPTERS, ANALYTICS, CORE, UPLOADS, MEDIA, MODULES, pin_dependencies, verify_adapter
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -60,7 +60,7 @@ def stage(work, env, commit, source, release):
     # A standalone install must work with the adapter's own dependency pins.
     # Joint consumers exercise the candidate core and candidate GoUploads.
     singles = {}
-    for module in (UPLOADS, MCP, MEDIA):
+    for module in ADAPTERS:
         archive = archives[module, versions[module]]
         manifest = json.loads(output(work, local, GO, 'mod', 'edit', '-json', archive['GoMod']))
         pins = {dep['Path']: dep['Version'] for dep in manifest['Require'] if dep['Path'] in MODULES}
@@ -199,6 +199,8 @@ def check(work, report, source=ROOT, release=None):
         selected = install(app, case, expected, archives)
         report['consumers'][name] = selected
         print('Selected', selected, flush=True)
+        if name == 'analytics':
+            exercise(app, case, ANALYTICS, ['TestReportLifecycle', 'TestServiceAccounts'])
         if name == 'joint':
             upload = 'TestModuleResumesExternalResourceAndFinalizesAfterLastPatch'
             exercise(app, case, UPLOADS, [upload, upload + '/other-editor', upload + '/other-namespace'])
