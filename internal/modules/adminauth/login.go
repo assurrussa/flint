@@ -45,20 +45,15 @@ func (h *Handler) adminLoginPage(r *web.Request, message string, status int) *we
 		"message":    message, "loginURL": h.config.LoginURL, "setupAvailable": h.adminSetupAvailable(r),
 		"mailEnabled": s.Mail != nil, "recoveryAvailable": h.recoveryAvailable(r),
 	}
-	if provider := h.config.SSO; provider != nil {
-		w := newSSOResponse()
-		request := r.Clone(r.Context())
-		request.Method, request.Body, request.GetBody, request.ContentLength = http.MethodGet, http.NoBody, nil, 0
-		request.Form, request.PostForm, request.MultipartForm = nil, nil, nil
-		props["ssoURL"] = h.ssoFormURL(attempt.ID, "", false)
-		if csrf := provider.Prepare(w, request); csrf != "" {
-			props["ssoAction"] = h.authPath("sso")
-			props["ssoCSRF"] = csrf
-			props["ssoFlow"] = ssoSignInFlow
-			return w.preparedPage(guestAuthPage(r, guestLogin, props, "Sign in to your account", status, false))
-		}
+	cookies := newSSOResponse()
+	forms := make([]ssoLoginOption, 0, len(h.config.Providers))
+	for _, provider := range h.config.Providers {
+		selected := ssoHandler{Handler: h, provider: provider}
+		option := selected.loginOption(r, attempt.ID, cookies)
+		forms = append(forms, option)
 	}
-	return guestAuthPage(r, guestLogin, props, "Sign in to your account", status, false)
+	props["providers"] = forms
+	return cookies.preparedPage(guestAuthPage(r, guestLogin, props, "Sign in to your account", status, false))
 }
 
 func (h *Handler) signInAdmin(r *web.Request) *web.Response {
@@ -144,15 +139,15 @@ func (h *Handler) signOutAdmin(r *web.Request) *web.Response {
 	return Redirect(h.config.LoginURL)
 }
 
-func IndependentPrincipal(r *web.Request, settings adminauth.Settings, provider SSOProvider) (panel.Principal, bool, error) {
-	account, ok, err := independentAccount(r, settings, provider)
+func IndependentPrincipal(r *web.Request, settings adminauth.Settings, providers Providers) (panel.Principal, bool, error) {
+	account, ok, err := independentAccount(r, settings, providers)
 	if err != nil || !ok {
 		return panel.Principal{}, false, err
 	}
 	return panel.Principal{Namespace: panel.AdminNamespace, Subject: strconv.FormatInt(account.ID, 10)}, true, nil
 }
 
-func independentAccount(r *web.Request, settings adminauth.Settings, provider SSOProvider) (adminauth.Account, bool, error) {
+func independentAccount(r *web.Request, settings adminauth.Settings, providers Providers) (adminauth.Account, bool, error) {
 	if !r.HasSession() {
 		return adminauth.Account{}, false, nil
 	}
@@ -181,7 +176,7 @@ func independentAccount(r *web.Request, settings adminauth.Settings, provider SS
 			return adminauth.Account{}, false, nil
 		}
 	}
-	valid, err := validateSSOSession(r, provider, settings.MFA, account.ID)
+	valid, err := validateSSOSession(r, providers, settings.MFA, account.ID)
 	if err != nil {
 		return account, false, err
 	}

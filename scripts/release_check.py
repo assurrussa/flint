@@ -38,7 +38,7 @@ CHECKS = {
     'test-generated-components': ('A4 B1.3', UI),
     'test-client-compatibility': ('A5', UI),
     'test-api-consumers': ('A3.3 A6.3 C3.3', 'Catalog, DataGrid, ' + UI),
-    'test-sso': ('B1.2', 'SQLite, local AuthHub fixture, ' + UI),
+    'test-sso': ('B1.2', 'SQLite, local AuthHub and OIDC fixtures, ' + UI),
     'test-upgrade-matrix': ('A7.3 A7.4 B1.3 B3', SQL + ', ' + UI),
 }
 

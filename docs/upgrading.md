@@ -89,7 +89,7 @@ go run . migrate
 go run . flint:doctor --strict --json
 ```
 
-For [administrator mail](admin-auth.md#configure-mail-and-authhub) or
+For [administrator mail](admin-auth.md#configure-mail-and-server-services) or
 [host OTP](otp.md#choose-a-sender) with a built-in Laravel transport,
 verify `MAIL_FROM_ADDRESS` and the provider settings in the worker's
 environment. A missing Resend key or invalid address stops the worker

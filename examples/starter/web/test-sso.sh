@@ -7,13 +7,15 @@ trap 'rm -rf "$work"' EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 for client in react vue; do
-    log="$work/$client.log"
-    if ! FLINT_TEST_SSO_BROWSER="$client" GODEBUG=x509usefallbackroots=1 \
-        go test -v -count=1 -run '^TestAuthHubBrowser$' . >"$log" 2>&1 ||
-       ! grep -q '^--- PASS: TestAuthHubBrowser (' "$log"; then
-        cat "$log" >&2
-        echo "SSO browser test did not pass for $client" >&2
-        exit 1
-    fi
-    cat "$log"
+    for scenario in TestAuthHubBrowser TestSSOProvidersBrowser TestSSOAvailabilityBrowser; do
+        log="$work/$client-$scenario.log"
+        if ! FLINT_TEST_SSO_BROWSER="$client" GODEBUG=x509usefallbackroots=1 \
+            go test -v -count=1 -run "^$scenario\$" . >"$log" 2>&1 ||
+           ! grep -q "^--- PASS: $scenario (" "$log"; then
+            cat "$log" >&2
+            echo "$scenario did not pass for $client" >&2
+            exit 1
+        fi
+        cat "$log"
+    done
 done

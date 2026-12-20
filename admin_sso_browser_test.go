@@ -252,7 +252,7 @@ func TestIndependentSSOExplicitLinkCanRetryWithMFA(t *testing.T) {
 				t.Fatal("fresh link did not keep the same intent")
 			}
 			sendAdminCookieRequest(t, client, http.MethodGet, callback, nil, local).AssertRedirect(ssotestAccountPath)
-			sendAdminCookieRequest(t, client, http.MethodGet, ssotestAccountPath, nil, local).AssertOK().AssertSee("Unlink AuthHub")
+			sendAdminCookieRequest(t, client, http.MethodGet, ssotestAccountPath, nil, local).AssertOK().AssertSee("Unlink SSO")
 		})
 	}
 }
@@ -425,7 +425,7 @@ func TestIndependentSSOLinkAndRequiredMFA(t *testing.T) {
 	sendAdminCookieRequest(t, client, http.MethodGet, flint.AdminSSOCallback, nil, local).AssertRedirect(ssotestAccountPath)
 	assertSSODiscard(t, stub, "test-login-3", target.RequestURI())
 	page = sendAdminCookieRequest(t, client, http.MethodGet, ssotestAccountPath, nil, local).AssertOK()
-	if !strings.Contains(page.Body, "Unlink AuthHub") {
+	if !strings.Contains(page.Body, "Unlink SSO") {
 		t.Fatal("the verified local account did not receive the explicit link")
 	}
 
@@ -627,7 +627,11 @@ func submitTestSSOForm(t *testing.T, client *webtest.Client, cookie *http.Cookie
 		}
 		form.Set("linkIntent", link)
 	}
-	return sendAdminCookieRequest(t, client, http.MethodPost, ssotestPath, form, cookie)
+	action := ssotestPath
+	if provider := location.Query().Get("provider"); provider != "" {
+		action += "?provider=" + url.QueryEscape(provider)
+	}
+	return sendAdminCookieRequest(t, client, http.MethodPost, action, form, cookie)
 }
 
 func assertSSODiscard(t *testing.T, stub *testSSOProvider, login, target string) {

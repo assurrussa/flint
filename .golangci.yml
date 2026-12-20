@@ -96,6 +96,8 @@ linters:
             - github.com/assurrussa/gonotify
             - github.com/assurrussa/gowebsocket
             - github.com/assurrussa/gossoclient
+            - github.com/coreos/go-oidc/v3/oidc$
+            - golang.org/x/oauth2$
             - github.com/redis/go-redis/v9
             - github.com/boombuler/barcode
             - github.com/assurrussa/gouploads

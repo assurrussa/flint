@@ -19,11 +19,16 @@ func (p *Panel) registerCommands(
 	invitation *invitationPanel,
 ) {
 	security := handler.config.adminSecurity
+	ssoReady := make(map[string]func(context.Context) error, len(p.config.adminSSO))
+	for _, provider := range p.config.adminSSO {
+		ssoReady[provider.Key] = provider.Adapter.Ready
+	}
 	doctor := commands.Snapshot(commands.DoctorConfig{
 		Journal: p.config.Journal, AuditSources: handler.operations.auditLog.Databases(),
 		Client: p.config.Client, CustomClient: p.config.ClientFS != nil, BasePath: p.config.BasePath, TablePrefix: prefix,
 		AppEnv: string(registrar.Config().App.Env), Vite: p.config.Vite, BuiltInAccess: p.setupUsesBuiltInAccess(),
-		IndependentAuth: p.config.independentAuth, SSO: p.config.adminSSO,
+		IndependentAuth: p.config.independentAuth, SSOReady: ssoReady,
+		SSO: append(p.config.adminSSO.LinkMigrations(), p.config.adminSSO.Migrations()...),
 	}, handler.registry, bundle, handler.operations.resources)
 	registrar.Commands(
 		commands.PrepareCommand(p.config.Client, browserFiles),

@@ -1,6 +1,7 @@
 package commands
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"maps"
@@ -30,7 +31,8 @@ type DoctorConfig struct {
 	BasePath, TablePrefix, AppEnv  string
 	Vite                           *vite.Vite
 	BuiltInAccess, IndependentAuth bool
-	SSO                            interface{ Migrations() []db.Migration }
+	SSO                            []db.Migration
+	SSOReady                       map[string]func(context.Context) error
 }
 
 // Snapshot captures immutable inputs for the diagnostic command at registration.
@@ -107,12 +109,7 @@ func Snapshot(cfg DoctorConfig, registry *panelregistry.Registry, bundle clientb
 		maps.Copy(tables, adminauth.RequiredTables(cfg.SSO != nil))
 		migrationNames = appendUniqueMigrations(migrationNames, adminauth.Migrations())
 		migrationNames = appendUniqueMigrations(migrationNames, rbacsql.AdminSetupMigrations())
-		if cfg.SSO != nil {
-			migrationNames = appendUniqueMigrations(migrationNames, []db.Migration{
-				adminauth.SSOLinkMigration(), adminauth.SSOLinkIndexMigration(),
-			})
-			migrationNames = appendUniqueMigrations(migrationNames, cfg.SSO.Migrations())
-		}
+		migrationNames = appendUniqueMigrations(migrationNames, cfg.SSO)
 	}
 
 	var viteHotFile string
@@ -123,6 +120,7 @@ func Snapshot(cfg DoctorConfig, registry *panelregistry.Registry, bundle clientb
 	return DoctorSnapshot{
 		ClientMetadata:     clientMetadata(bundle.Manifest),
 		capabilityErrors:   capabilityErrors,
+		ssoReady:           maps.Clone(cfg.SSOReady),
 		tables:             tables,
 		histories:          histories,
 		imports:            imports,

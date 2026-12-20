@@ -152,8 +152,8 @@ func securityChangeText(language, event string) string {
 		"password_changed":         {"Your password changed.", "Ваш пароль изменён."},
 		"password_reset_completed": {"Your password was reset.", "Ваш пароль сброшен."},
 		"email_changed":            {"Your email address changed.", "Ваш адрес электронной почты изменён."},
-		"sso_linked":               {"An AuthHub identity was linked.", "Привязана учётная запись AuthHub."},
-		"sso_unlinked":             {"An AuthHub identity was unlinked.", "Учётная запись AuthHub отвязана."},
+		"sso_linked":               {"An SSO identity was linked.", "Привязана учётная запись SSO."},
+		"sso_unlinked":             {"An SSO identity was unlinked.", "Учётная запись SSO отвязана."},
 	}
 	text, ok := translations[event]
 	if !ok {

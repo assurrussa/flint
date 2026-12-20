@@ -13,7 +13,6 @@ import (
 
 	"go.laravel.com/date"
 	"go.laravel.com/db"
-	"go.laravel.com/routing"
 	"go.laravel.com/session"
 	"go.laravel.com/web"
 
@@ -71,9 +70,9 @@ const (
 )
 
 type ssoIntent struct {
-	ID, StateHash string
-	Account       adminauth.Account
-	Expires       int64
+	ID      string
+	Account adminauth.Account
+	Expires int64
 }
 
 type ssoGuestNotice struct {
@@ -90,21 +89,6 @@ type ssoForm struct {
 	Attempt    string `json:"attempt"`
 	Flow       string `json:"flow"`
 	LinkIntent string `json:"linkIntent"`
-}
-
-func (p *Service) ReadyAdminSSO(ctx context.Context) error {
-	if p.config.SSO == nil {
-		return nil
-	}
-	return p.config.SSO.Ready(ctx)
-}
-
-func (h *Handler) registerAdminSSO(group *routing.Router) {
-	if h.config.SSO == nil {
-		return
-	}
-	h.securityRoute(group, "sso", h.ssoPage, h.ssoBegin)
-	group.Get(ssoCallbackRoute, h.ssoCallback).Name("flint.admin.sso.callback")
 }
 
 type ssoResponse struct {
@@ -154,82 +138,83 @@ func (w *ssoResponse) preparedPage(r *web.Response) *web.Response {
 	return r
 }
 
-func (h *Handler) ssoPage(r *web.Request) *web.Response {
-	if notice, ok := r.Session().Pull[ssoGuestNotice](ssoGuestNoticeKey); ok {
+func (h ssoHandler) ssoPage(r *web.Request) *web.Response {
+	if notice, ok := r.Session().Pull[ssoGuestNotice](h.noticeKey()); ok {
 		return h.renderSSOGuestNotice(r, notice)
 	}
 	query := r.URL.Query()
 	requestedLink := query.Get("linkIntent")
-	intent := activeSSOLink(r, requestedLink)
+	intent := h.activeSSOLink(r, requestedLink)
 	if requestedLink != "" && intent.ID == "" {
 		return Redirect(h.authPath("account"))
 	}
 	w := newSSOResponse()
-	csrf := h.config.SSO.Prepare(w, r.Request)
+	attempt := h.loadAttempt(r, query.Get(attemptQuery))
+	csrf := h.provider.Adapter.Prepare(w, r.Request)
 	if csrf == "" {
+		if w.status == http.StatusServiceUnavailable {
+			return h.ssoGuestFailure(r, w, ssoGuestNotice{Status: w.status, Attempt: attempt.ID})
+		}
 		return w.response(nil)
 	}
-	attempt := h.loadAttempt(r, query.Get(attemptQuery))
-	return w.preparedPage(authPage(r, "Sign in with AuthHub", map[string]any{
-		"SSO": true, "SSOAttempt": attempt.ID, viewAction: h.authPath("sso"), "SSOCSRF": csrf, "SSOFresh": query.Get("fresh") == "1",
-		"SSOSettings": h.config.SSO.FactorSettingsURL(), "SSOLinkIntent": intent.ID, viewLogin: true,
+	return w.preparedPage(authPage(r, providerText(GuestLanguage(r), "Sign in with {provider}", h.provider.Label), map[string]any{
+		ssoProviderField: h.provider.Key, "SSOLabel": h.provider.Label,
+		"SSO": true, ssoAttemptField: attempt.ID,
+		viewAction: h.ssoFormURL("", "", false), "SSOCSRF": csrf, "SSOFresh": query.Get("fresh") == "1",
+		"SSOSettings": h.provider.Adapter.FactorSettingsURL(), "SSOLinkIntent": intent.ID, viewLogin: true,
 	}, http.StatusOK))
 }
 
-func (h *Handler) ssoBegin(r *web.Request) *web.Response {
+func (h ssoHandler) ssoBegin(r *web.Request) *web.Response {
 	var f ssoForm
 	if err := r.BindInto(&f); err != nil || f.CSRF == "" {
 		return authFailure(r, adminauth.ErrInvalid)
 	}
-	intent := activeSSOLink(r, f.LinkIntent)
-	target := "/"
+	intent := h.activeSSOLink(r, f.LinkIntent)
+	epoch, err := adminauth.SSOEpoch(r.Context(), h.provider.Key)
+	if err != nil {
+		return web.Abort(http.StatusServiceUnavailable)
+	}
+	pending := ssoAttempt{Provider: h.provider.Key, Epoch: epoch}
 	var attempt loginAttempt
 	if f.LinkIntent != "" {
-		if intent.ID == "" || f.Flow == ssoSignInFlow {
+		if intent.ID == "" || f.Flow == ssoSignInFlow || f.Attempt != "" {
 			return authFailure(r, adminauth.ErrInvalid)
 		}
-		target = ssoIntentReturn(intent.ID)
+		pending.Link = intent.ID
 	} else {
 		attempt = h.loadAttempt(r, f.Attempt)
-		if attempt.ID != "" {
-			target = ssoLoginReturn(attempt.ID)
+		if f.Attempt != "" && attempt.ID == "" {
+			return authFailure(r, adminauth.ErrInvalid)
 		}
+		pending.Login = attempt.ID
 	}
 	if err := closeRequestBody(r.Request); err != nil {
 		return authFailure(r, err)
 	}
-	values := url.Values{ssoCSRFField: {f.CSRF}, "return": {target}}
+	values := url.Values{ssoCSRFField: {f.CSRF}, "return": {pending.target()}}
 	httpRequest := r.Clone(r.Context())
 	httpRequest.Body = http.NoBody
 	httpRequest.Form, httpRequest.PostForm = values, values
 	w := newSSOResponse()
-	h.config.SSO.Begin(w, httpRequest, f.Fresh == "1")
+	h.provider.Adapter.Begin(w, httpRequest, f.Fresh == "1")
+	if w.status == http.StatusServiceUnavailable {
+		return h.ssoGuestFailure(r, w, ssoGuestNotice{Status: w.status, Attempt: attempt.ID})
+	}
 	if w.status >= http.StatusMultipleChoices && w.status < http.StatusBadRequest {
-		rememberSSORedirect(r, attempt.ID, intent, w.header.Get("Location"))
+		if !h.rememberRedirect(r, pending, w.header.Get("Location")) {
+			return web.Abort(http.StatusBadGateway)
+		}
 	}
 	return w.response(nil)
 }
 
-func activeSSOLink(r *web.Request, id string) ssoIntent {
-	intent, _ := r.Session().Value[ssoIntent](ssoIntentKey)
+func (h ssoHandler) activeSSOLink(r *web.Request, id string) ssoIntent {
+	intent, _ := r.Session().Value[ssoIntent](h.intentKey())
 	if id != "" && id == intent.ID && intent.Expires > date.Now(r).Unix() {
 		return intent
 	}
 	return ssoIntent{}
-}
-
-func rememberSSORedirect(r *web.Request, attempt string, intent ssoIntent, location string) {
-	redirect, err := url.Parse(location)
-	if err != nil {
-		return
-	}
-	hash := loginStateHash(redirect.Query().Get("state"))
-	if intent.ID != "" {
-		intent.StateHash = hash
-		r.Session().Put(ssoIntentKey, intent)
-	} else {
-		trackAttemptState(r, attempt, hash)
-	}
 }
 
 func closeRequestBody(r *http.Request) error {
@@ -239,29 +224,27 @@ func closeRequestBody(r *http.Request) error {
 	return nil
 }
 
-func (h *Handler) ssoCallback(r *web.Request) *web.Response {
+func (h ssoHandler) ssoCallback(r *web.Request) *web.Response {
 	ctx := adminauth.WithOperation(r.Context())
 	r = r.WithContext(ctx)
-	provider := h.config.SSO
+	provider := h.provider.Adapter
 	w := newSSOResponse()
-	proof, err := provider.Callback(w, r.Request)
-	intent, _ := r.Session().Value[ssoIntent](ssoIntentKey)
+	pending, err := h.takeAttempt(r)
 	if err != nil {
-		outcome := "denied"
-		if errors.Is(err, ErrSSOMFA) {
-			outcome = "mfa_required"
-		}
-		h.auditSSO(ctx, r, 0, outcome)
-		if errors.Is(err, ErrSSOMFA) {
-			var linkIntent string
-			if intent.StateHash != "" && intent.StateHash == loginStateHash(r.URL.Query().Get("state")) {
-				linkIntent = activeSSOLink(r, intent.ID).ID
-			}
-			return h.ssoGuestFailure(r, w, ssoGuestNotice{
-				Status: http.StatusUnauthorized, Attempt: h.ssoAttemptForState(r).ID, Link: linkIntent,
-			})
-		}
-		return w.response(nil)
+		return web.Abort(http.StatusServiceUnavailable)
+	}
+	if pending.Provider == "" && (h.provider.Key != adminauth.DefaultSSOProvider || len(h.config.Providers) > 1) {
+		return web.Abort(http.StatusForbidden)
+	}
+	proof, err := provider.Callback(w, r.Request)
+	intent, _ := r.Session().Value[ssoIntent](h.intentKey())
+	if err != nil {
+		return h.callbackError(r, w, pending, err)
+	}
+	if pending.Provider == "" || proof.ReturnPath != pending.target() ||
+		proof.Issuer == "" || proof.Subject == "" || proof.Login == "" ||
+		!proof.Deadline.IsZero() && !date.Now(r).Before(proof.Deadline) {
+		return h.denySSOCallback(r, w, proof, http.StatusForbidden, "stale_login_attempt")
 	}
 	linking := intent.ID != "" && proof.ReturnPath == ssoIntentReturn(intent.ID)
 	if h.config.Security.MFA == MFARequired && !proof.MFA {
@@ -269,7 +252,7 @@ func (h *Handler) ssoCallback(r *web.Request) *web.Response {
 		h.auditSSO(ctx, r, 0, "mfa_required")
 		var linkIntent string
 		if linking {
-			linkIntent = activeSSOLink(r, intent.ID).ID
+			linkIntent = h.activeSSOLink(r, intent.ID).ID
 		}
 		return h.ssoGuestFailure(r, w, ssoGuestNotice{
 			Status: http.StatusUnauthorized, Attempt: h.ssoAttemptForProof(r, proof).ID, Link: linkIntent,
@@ -278,7 +261,7 @@ func (h *Handler) ssoCallback(r *web.Request) *web.Response {
 	// Only a verified callback for this linking attempt can change its intent.
 	// The provider consumes OIDC state, including on a rejected callback.
 	if linking {
-		r.Session().Forget(ssoIntentKey)
+		r.Session().Forget(h.intentKey())
 	}
 	var attempt loginAttempt
 	if strings.HasPrefix(proof.ReturnPath, "/?"+ssoLoginQuery+"=") {
@@ -300,11 +283,36 @@ func (h *Handler) ssoCallback(r *web.Request) *web.Response {
 		}
 	}
 
-	if err := provider.Check(ctx, proof); err != nil {
+	return h.admitSSO(r, w, proof, attempt, pending.Epoch)
+}
+
+func (h ssoHandler) callbackError(r *web.Request, w *ssoResponse, pending ssoAttempt, err error) *web.Response {
+	notice := ssoGuestNotice{Attempt: h.loadAttempt(r, pending.Login).ID}
+	switch {
+	case errors.Is(err, ErrSSOMFA):
+		h.auditSSO(r.Context(), r, 0, "mfa_required")
+		notice.Status = http.StatusUnauthorized
+		notice.Link = h.activeSSOLink(r, pending.Link).ID
+	case errors.Is(err, ErrSSOUnavailable) || w.status == http.StatusServiceUnavailable:
+		h.auditSSO(r.Context(), r, 0, "unavailable")
+		notice.Status = http.StatusServiceUnavailable
+	default:
+		h.auditSSO(r.Context(), r, 0, "denied")
+		return w.response(nil)
+	}
+	return h.ssoGuestFailure(r, w, notice)
+}
+
+func (h ssoHandler) admitSSO(r *web.Request, w *ssoResponse, proof SSOProof, attempt loginAttempt, epoch string) *web.Response {
+	ctx := r.Context()
+	if err := h.provider.Adapter.Check(ctx, proof); err != nil {
+		if errors.Is(err, ErrSSOUnavailable) {
+			return h.denySSOCallback(r, w, proof, http.StatusServiceUnavailable, "unavailable")
+		}
 		return h.denySSOCallback(r, w, proof, http.StatusForbidden, "stale_proof")
 	}
 	link, err := adminauth.FindSSOLink(ctx, proof.Issuer, proof.Subject)
-	if db.IsNotFound(err) {
+	if db.IsNotFound(err) || err == nil && link.ProviderKey != h.provider.Key {
 		return h.denySSOCallback(r, w, proof, http.StatusForbidden, "unlinked")
 	}
 	if err != nil {
@@ -329,25 +337,25 @@ func (h *Handler) ssoCallback(r *web.Request) *web.Response {
 	adminauth.LogSecurity(ctx, "sso_login", "accepted")
 	target := h.finishLogin(r, account, proof.MFA, false, attempt)
 	proof.Transient = nil
-	r.Session().Put(ssoSessionKey, proof)
+	r.Session().Put(ssoSessionKey, ssoSession{SSOProof: proof, Provider: h.provider.Key, Epoch: epoch})
 	return w.response(Redirect(target))
 }
 
-func (h *Handler) denySSOCallback(r *web.Request, w *ssoResponse, proof SSOProof, status int, outcome string) *web.Response {
+func (h ssoHandler) denySSOCallback(r *web.Request, w *ssoResponse, proof SSOProof, status int, outcome string) *web.Response {
 	ctx := r.Context()
 	h.discardCallback(ctx, r, 0, proof)
 	h.auditSSO(ctx, r, 0, outcome)
 	return h.ssoGuestFailure(r, w, ssoGuestNotice{Status: status})
 }
 
-func (h *Handler) discardCallback(ctx context.Context, r *web.Request, id int64, proof SSOProof) {
-	if err := h.config.SSO.Discard(ctx, proof); err != nil {
+func (h ssoHandler) discardCallback(ctx context.Context, r *web.Request, id int64, proof SSOProof) {
+	if err := h.provider.Adapter.Discard(ctx, proof); err != nil {
 		h.auditSSO(ctx, r, id, "cleanup_failed")
 	}
 }
 
-func (h *Handler) completeSSOLink(r *web.Request, intent ssoIntent, proof SSOProof) (int64, error) {
-	s, provider := h.config.Security, h.config.SSO
+func (h ssoHandler) completeSSOLink(r *web.Request, intent ssoIntent, proof SSOProof) (int64, error) {
+	s, provider := h.config.Security, h.provider.Adapter
 	_, account, ok, err := h.securityAccount(r)
 	if adminAdmissionStatus(err) == http.StatusForbidden {
 		return 0, adminauth.ErrInvalid
@@ -363,27 +371,30 @@ func (h *Handler) completeSSOLink(r *web.Request, intent ssoIntent, proof SSOPro
 		if date.Now(ctx).Unix() >= intent.Expires {
 			return adminauth.ErrInvalid
 		}
-		if err := checkLinkSession(ctx, r.Session().ID(), intent); err != nil {
+		if err := h.checkLinkSession(ctx, r.Session().ID(), intent); err != nil {
 			return err
 		}
 		if err := provider.Check(ctx, proof); err != nil {
+			if errors.Is(err, ErrSSOUnavailable) {
+				return ErrSSOUnavailable
+			}
 			return adminauth.ErrInvalid
 		}
 		return nil
 	}
-	err = adminauth.LinkSSO(r.Context(), s, account, intent.ID, proof.Issuer, proof.Subject, revalidate)
+	err = adminauth.LinkSSO(r.Context(), s, account, intent.ID, h.provider.Key, proof.Issuer, proof.Subject, revalidate)
 	if adminauth.IsDenied(err) {
 		return 0, adminauth.ErrInvalid
 	}
 	return account.ID, err
 }
 
-func checkLinkSession(ctx context.Context, id string, intent ssoIntent) error {
+func (h ssoHandler) checkLinkSession(ctx context.Context, id string, intent ssoIntent) error {
 	current, err := adminauth.LockLinkSession(ctx, id)
 	if err != nil {
 		return err
 	}
-	saved, ok := current.Value[ssoIntent](ssoIntentKey)
+	saved, ok := current.Value[ssoIntent](h.intentKey())
 	subject, _ := current.Value[string](session.UserIDKey)
 	version, _ := current.Value[int64](adminVersionKey)
 	if !ok || saved != intent || subject != strconv.FormatInt(intent.Account.ID, 10) || version != intent.Account.SecurityVersion {
@@ -392,7 +403,7 @@ func checkLinkSession(ctx context.Context, id string, intent ssoIntent) error {
 	return nil
 }
 
-func (h *Handler) ssoAttemptForProof(r *web.Request, proof SSOProof) loginAttempt {
+func (h ssoHandler) ssoAttemptForProof(r *web.Request, proof SSOProof) loginAttempt {
 	if id, ok := strings.CutPrefix(proof.ReturnPath, "/?"+ssoLoginQuery+"="); ok {
 		attempt := h.loadAttempt(r, id)
 		if attempt.ID != "" && proof.ReturnPath == ssoLoginReturn(attempt.ID) {
@@ -404,28 +415,36 @@ func (h *Handler) ssoAttemptForProof(r *web.Request, proof SSOProof) loginAttemp
 
 // Keep the provider's callback policy on its response, not on the document
 // that needs to boot Flint's guest client.
-func (h *Handler) ssoGuestFailure(r *web.Request, w *ssoResponse, notice ssoGuestNotice) *web.Response {
+func (h ssoHandler) ssoGuestFailure(r *web.Request, w *ssoResponse, notice ssoGuestNotice) *web.Response {
 	if w.header.Get("Content-Security-Policy") == "" {
 		return w.response(h.renderSSOGuestNotice(r, notice))
 	}
-	r.Session().Flash(ssoGuestNoticeKey, notice)
-	target := h.authPath("sso")
+	r.Session().Flash(h.noticeKey(), notice)
+	target := h.ssoFormURL("", "", false)
 	return w.response(Redirect(target)).WithHeader("Location", target)
 }
 
-func (h *Handler) renderSSOGuestNotice(r *web.Request, notice ssoGuestNotice) *web.Response {
+func (h ssoHandler) renderSSOGuestNotice(r *web.Request, notice ssoGuestNotice) *web.Response {
+	if notice.Status == http.StatusServiceUnavailable {
+		title := providerText(GuestLanguage(r), "{provider} sign-in is unavailable", h.provider.Label)
+		return authPage(r, title, map[string]any{
+			viewMessage: "Try again later or choose another sign-in method.",
+			viewLogin:   true, ssoAttemptField: notice.Attempt,
+		}, notice.Status)
+	}
 	if notice.Status == http.StatusUnauthorized {
-		return authPage(r, "AuthHub MFA required", map[string]any{
-			"SSODenied": true, "SSOSettings": h.config.SSO.FactorSettingsURL(),
+		return authPage(r, providerText(GuestLanguage(r), "{provider} MFA required", h.provider.Label), map[string]any{
+			"SSOLabel": h.provider.Label, ssoProviderField: h.provider.Key,
+			"SSODenied": true, "SSOSettings": h.provider.Adapter.FactorSettingsURL(),
 			"SSORetryURL": h.ssoFormURL(notice.Attempt, notice.Link, true), viewLogin: true,
 		}, notice.Status)
 	}
-	return authPage(r, "AuthHub access denied", map[string]any{
+	return authPage(r, providerText(GuestLanguage(r), "{provider} access denied", h.provider.Label), map[string]any{
 		viewMessage: "Return to Flint to link an account or start a fresh sign-in.", viewLogin: true,
 	}, notice.Status)
 }
 
-func (h *Handler) auditSSO(ctx context.Context, r *web.Request, id int64, outcome string) {
+func (h ssoHandler) auditSSO(ctx context.Context, r *web.Request, id int64, outcome string) {
 	if err := adminauth.Audit(ctx, id, "sso_login", outcome); err != nil {
 		r.Report(errors.New("flint SSO audit failed"))
 		return
@@ -433,50 +452,63 @@ func (h *Handler) auditSSO(ctx context.Context, r *web.Request, id int64, outcom
 	adminauth.LogSecurity(ctx, "sso_login", outcome)
 }
 
-func validateSSOSession(r *web.Request, provider SSOProvider, policy MFAPolicy, id int64) (bool, error) {
-	binding, ok := r.Session().Value[SSOProof](ssoSessionKey)
+type ssoSession struct {
+	SSOProof
+	Provider, Epoch string
+}
+
+func validateSSOSession(r *web.Request, providers Providers, policy MFAPolicy, id int64) (bool, error) {
+	binding, ok := r.Session().Value[ssoSession](ssoSessionKey)
 	if !ok {
 		return !r.Session().Exists(ssoSessionKey), nil
 	}
-	proof, valid, err := verifySSOProof(r, provider, policy, id, binding)
+	proof, valid, err := verifySSOProof(r, providers, policy, id, binding)
 	if valid {
 		r.Session().Put(ssoSessionKey, proof)
 	}
 	return valid, err
 }
 
-func verifySSOProof(r *web.Request, provider SSOProvider, policy MFAPolicy, id int64, binding SSOProof) (SSOProof, bool, error) {
-	if provider == nil {
-		return SSOProof{}, false, nil
+func verifySSOProof(
+	r *web.Request, providers Providers, policy MFAPolicy, id int64, binding ssoSession,
+) (ssoSession, bool, error) {
+	provider, ok := providers.lookup(binding.Provider)
+	if !ok {
+		return ssoSession{}, false, nil
 	}
-	p, err := provider.Verify(r.Request)
+	active, err := adminauth.ActiveSSOEpoch(r.Context(), binding.Provider, binding.Epoch)
+	if err != nil || !active {
+		return ssoSession{}, false, err
+	}
+	p, err := provider.Adapter.Verify(r.Request)
 	switch {
 	case errors.Is(err, ErrSSOUnavailable):
-		return SSOProof{}, false, err
+		return ssoSession{}, false, err
 	case err != nil:
-		return SSOProof{}, false, nil //nolint:nilerr // Provider denial is ordinary unauthenticated state.
+		return ssoSession{}, false, nil //nolint:nilerr // Provider denial is ordinary unauthenticated state.
 	}
 	if p.Login != binding.Login || p.Issuer != binding.Issuer || p.Subject != binding.Subject ||
-		policy == MFARequired && !p.MFA {
-		return SSOProof{}, false, nil
+		policy == MFARequired && !p.MFA || !p.Deadline.IsZero() && !date.Now(r).Before(p.Deadline) {
+		return ssoSession{}, false, nil
 	}
 	link, err := adminauth.FindSSOLink(r.Context(), p.Issuer, p.Subject)
 	if db.IsNotFound(err) {
-		return SSOProof{}, false, nil
+		return ssoSession{}, false, nil
 	}
-	if err == nil && link.AccountID == id {
+	if err == nil && link.AccountID == id && link.ProviderKey == binding.Provider {
 		p.ReturnPath, p.Transient = "", nil
-		return p, true, nil
+		binding.SSOProof = p
+		return binding, true, nil
 	}
-	return SSOProof{}, false, err
+	return ssoSession{}, false, err
 }
 
-func (h *Handler) startSSOLink(r *web.Request, account adminauth.Account, f securityForm) *web.Response {
+func (h ssoHandler) startSSOLink(r *web.Request, account adminauth.Account, f securityForm) *web.Response {
 	if err := adminauth.AuthorizeLink(r.Context(), h.config.Security, account, f.Current, f.Code); err != nil {
 		return h.accountFailure(r, account, err)
 	}
 	intent := ssoIntent{ID: rand.Text(), Account: account, Expires: date.Now(r).Add(5 * time.Minute).Unix()}
-	r.Session().Put(ssoIntentKey, intent)
+	r.Session().Put(h.intentKey(), intent)
 	return Redirect(h.ssoFormURL("", intent.ID, false))
 }
 

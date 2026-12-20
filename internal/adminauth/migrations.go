@@ -149,7 +149,8 @@ func RequiredTables(sso bool) map[string][]string {
 		adminMailBudget: {"id", codeSendsField, expiryField},
 	}
 	if sso {
-		tables[AdminSSOLinks] = []string{accountIDField, "identity_key", issuerField, "subject"}
+		tables[ssoLinks] = []string{accountIDField, identityKeyField, ssoKeyField, issuerField, "subject"}
+		tables[ssoKeys] = []string{ssoKeyField, "epoch"}
 	}
 	return tables
 }

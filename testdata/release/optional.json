@@ -31,6 +31,8 @@
     "TestRedisProfile",
     "benchmarks/TestImportVersionTimings",
     "examples/starter/TestAuthHubBrowser",
+    "examples/starter/TestSSOAvailabilityBrowser",
+    "examples/starter/TestSSOProvidersBrowser",
     "examples/starter/TestBrowserRealMediaProcessing",
     "examples/starter/TestCheckBrowserDatabase",
     "examples/starter/TestExternalUploadRealtimeAfterSignIn",
