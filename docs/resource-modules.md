@@ -18,7 +18,7 @@ Pick the columns the panel should read, in display order.
 go run . flint:make:resource Invoice --model example.com/shop/models.Invoice --revision-column row_version --fields=subject,amount,paid
 ```
 
-On the current branch, a resource with a complete declaration also gets
+For this complete declaration, the generator also writes
 `internal/panel/resources/invoice_test.go`. Run `go test ./internal/panel/resources`.
 The test admits a staff user to the panel and verifies that listing and
 creating invoices still return 403. Keep the unassigned user in the test

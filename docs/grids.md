@@ -127,7 +127,7 @@ apply the reader's scope before pagination.
 
 ### Choose fields for narrow screens
 
-In the current branch, set `SummaryFields` on a standalone grid to show
+Set `SummaryFields` on a standalone grid to show
 the most useful values first. For a report with twelve columns, keep
 three visible and put the other nine under **Show details**.
 
