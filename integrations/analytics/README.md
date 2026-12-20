@@ -1,6 +1,6 @@
 # Site analytics
 
-An authorized employee can read GA4 reports from the application database,
+An authorized employee can read GA4 and Search Console reports from the application database,
 including during a Google outage. The Laravel scheduler and queue worker
 collect the data. Both [React](../../docs/analytics-react.png) and
 [Vue](../../docs/analytics-vue.png) use the same saved reports.
@@ -72,6 +72,117 @@ The standard menu and direct links use the same per-site policy. Without
 access the link disappears and the direct URL returns 403. The report lives
 at `/analytics` under the configured panel prefix.
 
+## Connect Google from the panel
+
+Use the [Google web server flow](https://developers.google.com/identity/protocols/oauth2/web-server)
+if the site owner should choose a property. The employee stays signed in to
+the same Flint account. Configure the OAuth client ID and secret in the host
+environment as `FLINT_GOOGLE_CLIENT_ID` and `FLINT_GOOGLE_CLIENT_SECRET`.
+Enable the Analytics Admin API for GA4 discovery and the Search Console API
+for search reports as needed. Register only the services you actually use.
+
+In Starter, replace the service account variables for the selected source
+with its OAuth switch. For example, use these settings for search only.
+
+```dotenv
+APP_URL=https://panel.example
+QUEUE_CONNECTION=database
+FLINT_ANALYTICS=true
+FLINT_ANALYTICS_HOST=agency.example
+FLINT_GA4=false
+FLINT_SEARCH_CONSOLE=true
+FLINT_SEARCH_CONSOLE_OAUTH=true
+```
+
+To enable GA4 with OAuth set `FLINT_GA4=true`, `FLINT_GA4_OAUTH=true`,
+`FLINT_ANALYTICS_ZONE` and a positive `FLINT_GA4_VERSION`. A property ID
+is optional for OAuth. Set it to restrict the selector to one property.
+An explicit GA4 or search property must belong to the same consent attempt.
+
+1. Migrate and restart web, scheduler and worker with the same settings.
+   Grant `analytics.manage` to the person managing the connection.
+   Reading reports still requires `analytics.view`.
+2. Open **Analytics connections**. Copy **Google redirect URI** exactly
+   into Google Cloud. With a trusted `APP_URL=https://panel.example`
+   and `BasePath: "/office"` the callback is
+   `https://panel.example/office/analytics/connections/callback`.
+   For a proxy, `FLINT_GOOGLE_REDIRECT_URL` overrides the full address.
+   Route it to the panel callback with the same authenticated session.
+   Use HTTPS outside loopback. Exclude authorization parameters from access logs.
+3. Choose the site and source, then **Connect Google**. Confirm the
+   single requested read scope. Choose the property and click **Use this
+   property**. Cancellation leaves the existing connection intact.
+   A change requires fresh consent. Separate site and source connections
+   have separate tokens, jobs and report histories.
+4. Check the selected property and run the scheduled refresh. **Disconnect**
+   stops local collection and hides the old report. **Revoke Google access**
+   also requests revocation from Google, which can affect other grants for
+   the same account and Google project. If the request fails the local
+   connection remains disabled. Verify remote access in the Google account.
+
+[Connect in React](../../docs/analytics-connect-react.png) ·
+[Connect in Vue](../../docs/analytics-connect-vue.png)
+
+## Scope multiple sites
+
+Pass the host's per-site policy functions and secrets to the constructor.
+For example, an owner can manage both sites and read all reports. A manager
+can read only `travel` and has no configuration permission. The second
+site offers two independent OAuth connections.
+
+```go
+reports := analytics.New(analytics.Config{
+    CanView: policies.ViewAnalytics,
+    CanManage: policies.ManageAnalytics,
+    Google: &analytics.GoogleOAuth{
+        ClientID: env.Require("FLINT_GOOGLE_CLIENT_ID"),
+        ClientSecret: env.Require("FLINT_GOOGLE_CLIENT_SECRET"),
+        AppURL: env.Require("APP_URL"),
+    },
+    Sites: []analytics.Site{
+        {
+            ID: "travel", Hostname: "travel.example", TimeZone: "America/New_York",
+            GA4: &analytics.GA4{
+                Property: "12345", Version: 1,
+                Account: analytics.ServiceAccount{File: "/run/secrets/ga4.json"},
+            },
+        },
+        {
+            ID: "agency", Hostname: "agency.example", TimeZone: "America/New_York",
+            GA4: &analytics.GA4{Version: 1, OAuth: true},
+            SearchConsole: &analytics.SearchConsole{Version: 1, OAuth: true},
+        },
+    },
+})
+```
+
+Both policies receive a `*web.Request` and a site ID and return a boolean.
+A single authorized site opens directly. Multiple sites add a selector.
+With no view permission the reports menu disappears. Restrict management
+separately. A manager of one site cannot use another site's callback, picker
+or cached report.
+
+## Read search performance
+
+Search Console also works with a service account. Set `FLINT_SEARCH_CONSOLE=true`,
+`FLINT_SEARCH_CONSOLE_PROPERTY` and `FLINT_SEARCH_CONSOLE_VERSION`. Supply
+`FLINT_SEARCH_CONSOLE_FILE`, `FLINT_SEARCH_CONSOLE_JSON` or the matching
+`_EMAIL` and `_PRIVATE_KEY` pair. Set `FLINT_GA4=false` to disable GA4.
+Use an allowed URL prefix such as `https://agency.example/` or a domain
+property such as `sc-domain:agency.example`. Even a domain property uses
+an exact host filter and page aggregation.
+
+The [Search Analytics API](https://developers.google.com/webmaster-tools/v1/searchanalytics/query)
+uses Pacific calendar dates. The last day requested is three days before
+today to allow for processing. The screen distinguishes the requested range
+from the time of synchronization. Each period uses two requests for finalized
+data. Overall clicks, impressions, CTR and position come from the totals
+request. The top ten query rows can omit anonymized and less frequent terms.
+A failure in one source leaves the other source's refresh independent.
+
+[Search in React](../../docs/analytics-search-react.png) ·
+[Search in Vue](../../docs/analytics-search-vue.png)
+
 ## Refresh and read
 
 Run migrations on the host with the module enabled. Provide Laravel cache
@@ -89,7 +200,7 @@ installation. By default a refresh is due at the start of each hour in
 the scheduler zone. For an immediate test set `FLINT_ANALYTICS_CRON="* * * * *"`
 before invoking the scheduler, then restore the usual interval. In a host
 use `Config.Cron`. Allow for the [GA4 quotas](https://developers.google.com/analytics/devguides/reporting/data/v1/quotas).
-Each period uses nine reports in two batches. The worker limits a period
+For GA4 each period uses nine reports in two batches. The worker limits a period
 to 35 seconds and retries HTTP 429 and 503 at most twice per batch. A
 longer retry hint defers work to another refresh.
 
@@ -120,7 +231,12 @@ into the replacement binding.
 Before an upgrade, stop the scheduler and drain active work. Back up
 `flint_analytics_bindings` and `flint_analytics_reports` with the host
 database, queue and matching private configuration. Restore them together
-and clear the application cache before restarting. Disabling
+and clear the application cache before restarting. For OAuth include
+`flint_analytics_grants` and `flint_analytics_attempts` in the database backup.
+Protect the Laravel application encryption key separately. Discard pending
+attempts on recovery and verify that restored grants still belong to the
+current owner. Increase the binding version when ownership changes.
+A rotated or revoked token may require fresh consent. Disabling
 `FLINT_ANALYTICS` or removing the module leaves the tables in place.
 With no configured sources the module adds no routes, schedules or jobs.
 
@@ -132,5 +248,7 @@ The test signs a service account assertion for a loopback fixture, runs
 the Laravel commands, stops the fixture, restarts the application and
 opens both periods in Chromium. It checks both the server and the browser
 for outbound requests. This test does not establish access to a live
-property. Run `go -C integrations/analytics test ./...` for the reader,
+property. It also tests two sites on one GA4 property, different access
+levels, independent grants, local disconnect and remote revocation through
+the loopback fixture. Run `go -C integrations/analytics test ./...` for the reader,
 authorization, lifecycle and ordering tests.

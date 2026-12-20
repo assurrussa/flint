@@ -3,7 +3,7 @@ module github.com/assurrussa/flint/integrations/analytics
 go 1.27.5
 
 require (
-	github.com/assurrussa/flint v0.0.0-20261220211123-83971d1b6fe0
+	github.com/assurrussa/flint v0.0.0-20261220213651-4394ab5bdd96
 	go.laravel.com v0.4.0
 	golang.org/x/oauth2 v0.38.0
 	google.golang.org/api v0.319.0
