@@ -47,8 +47,12 @@ func testConfig(reader GA4Reader) Config {
 func options(dir, key string, client flint.Client, cfg Config) laravel.Options {
 	panel := flint.New(flint.Config{
 		Client: client, BasePath: "/office",
-		ResolvePrincipal: func(*web.Request) (flint.Principal, bool, error) {
-			return flint.Principal{Namespace: "test", Subject: "employee"}, true, nil
+		ResolvePrincipal: func(r *web.Request) (flint.Principal, bool, error) {
+			account := r.Header.Get("X-Test-Account")
+			if account == "" {
+				account = "employee"
+			}
+			return flint.Principal{Namespace: "test", Subject: account}, true, nil
 		},
 		Authorize: func(context.Context, flint.Principal) error { return nil },
 	}, flint.Shell(New(cfg))...)
@@ -194,6 +198,12 @@ func TestReportSQL(t *testing.T) {
 					cfg := testConfig(readerFunc(func(_ context.Context, q GA4Query) (GA4Report, error) { return sample(q), nil }))
 					id := "site-" + strings.ToLower(rand.Text())
 					cfg.Sites[0].ID = id
+					fakeGoogle(t)
+					group := twoSites(t)
+					cfg.Google, cfg.CanManage = group.Google, group.CanManage
+					agency := group.Sites[1]
+					agency.ID = "b-" + id
+					cfg.Sites = append(cfg.Sites, agency)
 					cfg.CanView = func(_ *web.Request, site string) bool { return site == id }
 					opts := options(t.TempDir(), crypt.GenerateKey(crypt.AES256CBC), client, cfg)
 					opts.Drivers = append(opts.Drivers, engine.driver)
@@ -207,6 +217,15 @@ func TestReportSQL(t *testing.T) {
 					app.Get("/office/analytics").AssertOK().AssertProp("analytics.report.views", 8)
 					app.Get("/office/analytics?days=30").AssertOK().AssertProp("analytics.report.views", 24)
 					publication(t, ctx, b)
+					svc := laravel.ServicesOf[*service](ctx)
+					authorized := activate(t, ctx, svc.sites[1], "12345", true)
+					checkRotation(t, ctx, authorized)
+					searchBinding := activate(t, ctx, svc.sites[2], searchID, false)
+					runRefresh(t, ctx, searchBinding)
+					report, failed, err := searchBinding.latest(ctx, month)
+					if err != nil || failed || report == nil || report.Search.Totals.CTR != 0.19 {
+						t.Fatal("SQL search", err)
+					}
 					app.Get("/office/analytics").AssertOK().AssertPropMissing("analytics.report")
 				})
 			}

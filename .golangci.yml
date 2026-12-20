@@ -121,7 +121,10 @@ linters:
             - $gostd
             - go.laravel.com
             - github.com/assurrussa/flint
+            - golang.org/x/oauth2$
             - golang.org/x/oauth2/jwt$
+            - google.golang.org/api/analyticsadmin/v1beta$
+            - google.golang.org/api/searchconsole/v1$
             - google.golang.org/api/analyticsdata/v1beta$
             - google.golang.org/api/googleapi$
             - google.golang.org/api/option$

@@ -6,8 +6,8 @@ cloud.google.com/go/compute/metadata v0.10.0 h1:pyKMUQSwchgkIBBJGdILqQbs/BNJXqwS
 cloud.google.com/go/compute/metadata v0.10.0/go.mod h1:rGFHRrIif570kSibjFTMbt6/4/tzgJWFGI/HVol4GIk=
 filippo.io/edwards25519 v1.2.0 h1:crnVqOiS4jqYleHd9vaKZ+HKtHfllngJIiOpNpoJsjo=
 filippo.io/edwards25519 v1.2.0/go.mod h1:xzAOLCNug/yB62zG1bQ8uziwrIqIuxhctzJT18Q77mc=
-github.com/assurrussa/flint v0.0.0-20261220211123-83971d1b6fe0 h1:Ppaa+wPJwlEmAWQe9KtWYXpjvAWzDwBrvj3mdeH94aA=
-github.com/assurrussa/flint v0.0.0-20261220211123-83971d1b6fe0/go.mod h1:hfqR5xz+rsmAcYDL+kP6qXGWcXGF5VAPFfr3nYtEcmo=
+github.com/assurrussa/flint v0.0.0-20261220213651-4394ab5bdd96 h1:VbCIclDBatq7UlBRLdY2Ep+EHygVJVH2SZaDOt29Af4=
+github.com/assurrussa/flint v0.0.0-20261220213651-4394ab5bdd96/go.mod h1:hfqR5xz+rsmAcYDL+kP6qXGWcXGF5VAPFfr3nYtEcmo=
 github.com/assurrussa/gocache v0.2.2 h1:Ca2Q+rjoxpEMjKtxpBNvo7U7y0beW3JjUgXCO38DjGE=
 github.com/assurrussa/gocache v0.2.2/go.mod h1:2phNxsjBMsJ8l9pu04tuhAKEOOVR2ZmU799DLgQZEo8=
 github.com/assurrussa/gonotify v0.7.1 h1:N2o/rdZ5avikeFV7+6DhiQtjmXQGvpHnaLDoEunZe0c=

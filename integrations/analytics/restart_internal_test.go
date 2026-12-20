@@ -118,7 +118,7 @@ func TestReportRestart(t *testing.T) {
 				t.Fatal("missing report", rec.Code)
 			}
 			if os.Getenv("FLINT_TEST_ANALYTICS_BROWSER") == "1" {
-				browserCheck(t, host.URL, client)
+				browserCheck(t, host.URL, client, "browser.mjs")
 			}
 			if n := guard.calls.Load(); n != 0 {
 				t.Fatal("outbound attempts after restart", n)
@@ -128,11 +128,11 @@ func TestReportRestart(t *testing.T) {
 	}
 }
 
-func browserCheck(t *testing.T, origin string, client flint.Client) {
+func browserCheck(t *testing.T, origin string, client flint.Client, script string) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 45*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "node", "browser.mjs", origin, string(client))
+	cmd := exec.CommandContext(ctx, "node", script, origin, string(client))
 	out, err := cmd.CombinedOutput()
 	checkPrivate(t, string(out))
 	if err != nil {

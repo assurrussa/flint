@@ -1,5 +1,14 @@
 @layer flint.components {
   .flint-analytics-heading h1 span { font-weight: 450; color: var(--flint-page-muted); }
+  .flint-analytics-heading, .flint-analytics-tools { display: flex; flex-wrap: wrap; gap: var(--flint-space-2); }
+  .flint-analytics-tools { align-items: center; }
+  .flint-analytics-connection { display: grid; gap: var(--flint-space-4); overflow-wrap: anywhere; }
+  .flint-analytics-connection code { display: block; margin-block-start: var(--flint-space-2); }
+  .flint-analytics-connection select { width: auto; max-width: 100%; }
+  .flint-analytics-search { grid-column: 1 / -1; min-width: 0; }
+  .flint-analytics-search table { min-width: 37rem; }
+  .flint-analytics-search table :is(th, td):not(:first-child) { text-align: end; padding-inline-start: .75rem; }
+  .flint-analytics-search tbody tr:first-child { background: var(--flint-surface-muted); }
   .flint-analytics-heading select { width: auto; max-width: 100%; }
   .flint-analytics {
     display: grid;

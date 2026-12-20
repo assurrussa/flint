@@ -62,6 +62,16 @@ func heads(ctx context.Context, key string) *db.Query {
 func (b binding) next(ctx context.Context) (refreshJob, error) {
 	var job refreshJob
 	err := db.Transaction(ctx, func(tx context.Context) error {
+		if b.oauth {
+			// Serialize with a rebind before updating the scheduler head.
+			_, err := b.currentGrant(tx).LockForUpdate().First[grantRow](tx)
+			if db.IsNotFound(err) {
+				return nil
+			}
+			if err != nil {
+				return err
+			}
+		}
 		table := db.Table(bindingsTable)
 		_, err := table.InsertOrIgnore(tx, db.Values{
 			keyColumn: b.key(), scopeColumn: b.scope(), "version": b.version, ticketColumn: 0,
@@ -76,10 +86,10 @@ func (b binding) next(ctx context.Context) (refreshJob, error) {
 		if current.Version > b.version {
 			return nil
 		}
-		if current.Version == b.version && current.ScopeKey != b.scope() {
+		if !b.oauth && current.Version == b.version && current.ScopeKey != b.scope() {
 			return errors.New("analytics: increase the binding version after changing the report scope")
 		}
-		job = refreshJob{Binding: b.key(), Version: b.version, Ticket: current.Ticket + 1}
+		job = refreshJob{Binding: b.key(), Version: b.version, Ticket: current.Ticket + 1, Generation: b.generation}
 		_, err = heads(tx, b.key()).Update(tx, db.Values{
 			ticketColumn: job.Ticket, "version": b.version, scopeColumn: b.scope(),
 		})
@@ -103,6 +113,9 @@ func (b binding) next(ctx context.Context) (refreshJob, error) {
 // Keep this predicate in the write itself: an in-flight fetch can lose access.
 func (b binding) rows(ctx context.Context, days int) *db.Query {
 	active := db.Table(bindingsTable).WhereEq(keyColumn, b.key()).WhereEq(scopeColumn, b.scope())
+	if b.oauth {
+		active = active.WhereExists(b.currentGrant(ctx))
+	}
 	return db.Table(reportsTable).On(db.From(ctx).Writer()).WhereEq(scopeColumn, b.scope()).
 		WhereEq("days", days).WhereExists(active)
 }
@@ -155,7 +168,9 @@ func (b binding) latest(ctx context.Context, days int) (*snapshot, bool, error) 
 	end, parseErr := time.ParseInLocation(time.DateOnly, record.End, b.zone)
 	if record.Format != formatVersion || record.Site != b.id || record.Source != b.source || record.Zone != b.zone.String() ||
 		record.Property != b.property || record.Host != b.host || record.Version != b.version || record.Synced.IsZero() ||
-		parseErr != nil || record.Start != b.period(end, days).Start || len(record.Report.Daily) != days {
+		parseErr != nil || record.Start != end.AddDate(0, 0, 1-days).Format(time.DateOnly) ||
+		b.source == ga4Source && (record.Search != nil || len(record.Report.Daily) != days) ||
+		b.source == searchSource && record.Search == nil {
 		return nil, false, errInvalidReport
 	}
 	return &record, row.Failed, nil
