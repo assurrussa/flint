@@ -1,6 +1,7 @@
 # Dashboards, search and feedback
 
-A module can add a shortcut, a metric and search results to the shared
+A module can add a shortcut, [a metric](#add-a-metric-beside-the-shortcut)
+and [search results](#search-your-own-data) to the shared
 panel. Keep the underlying data and authorization in the host. Start with
 [the small posts module](grids.md#render-the-first-row) in `flint.Shell`.
 The shell includes `Dashboard` and `Search`.
@@ -16,10 +17,11 @@ button needs no second route declaration.
 
 ## Add a metric beside the shortcut
 
-Import `github.com/assurrussa/flint/dashboard`. Return these widgets from
-your module's `Widgets` field. The example has a fixed editorial target.
-Replace the value callback with a read from your service when the target
-varies by team.
+Use `dashboard.Metric` for a dashboard widget backed by application data.
+Import `github.com/assurrussa/flint/dashboard` and return these widgets from
+your module's `Widgets` field. The example uses a fixed editorial target.
+If teams have different targets, load the current team's value from your
+service inside `Value`.
 
 <!-- source: testdata/docs/office/posts.go | func postWidgets -->
 ```go
@@ -54,11 +56,27 @@ See [dashboard providers](navigation-dashboard.md#dashboard-providers) for
 the full set of layouts, permission checks and empty states.
 
 <details lang="ru">
-<summary>Как вывести виджет на главной</summary>
+<summary>Как добавить на дашборд виджет с данными приложения</summary>
 
-Добавьте `flint.DashboardWidget` в модуль и выберите представление из пакета `dashboard`.
-Например, покажите сотруднику число его черновиков. Ограничьте выборку до подсчёта и
-проверьте, что без права доступа запрос к данным не выполняется.
+Чтобы показать редактору число его черновиков, передайте в
+`dashboard.Metric` две функции приложения. Первая проверяет право видеть
+виджет, вторая получает данные для текущего редактора и возвращает число
+в виде строки.
+
+```go
+func draftsWidget(
+    canRead func(*web.Request) error,
+    countDrafts func(*web.Request) (string, error),
+) flint.DashboardWidget {
+    return dashboard.Metric("my-drafts", "Мои черновики").
+        Authorize(canRead).Value(countDrafts)
+}
+```
+
+Добавьте `draftsWidget(canRead, countDrafts)` в `Module.Widgets`.
+В `countDrafts` ограничьте выборку автором и статусом до подсчёта.
+Проверьте, что чужой черновик не меняет число, а при отказе
+`canRead` функция `countDrafts` вообще не вызывается.
 
 </details>
 
