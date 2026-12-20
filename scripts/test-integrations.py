@@ -200,7 +200,8 @@ def check(work, report, source=ROOT, release=None):
         report['consumers'][name] = selected
         print('Selected', selected, flush=True)
         if name == 'analytics':
-            exercise(app, case, ANALYTICS, ['TestReportLifecycle', 'TestServiceAccounts'])
+            exercise(app, case, ANALYTICS, ['TestReportLifecycle', 'TestServiceAccounts', 'TestConsent', 'TestSiteAccess',
+                                           'TestRefreshDisconnect', 'TestSearchIndependent'])
         if name == 'joint':
             upload = 'TestModuleResumesExternalResourceAndFinalizesAfterLastPatch'
             exercise(app, case, UPLOADS, [upload, upload + '/other-editor', upload + '/other-namespace'])

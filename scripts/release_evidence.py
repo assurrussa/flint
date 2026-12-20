@@ -95,7 +95,12 @@ def analytics_restart(log):
                 'Missing offline Analytics browser evidence')
     require(log.count('report restored from SQLite, outbound attempts after restart: 0') == len(CLIENTS),
             'Missing Analytics server evidence')
-    return dict(clients=CLIENTS, source='loopback', periods=[7, 30], outboundAfterRestart=0)
+    for client in CLIENTS:
+        require('--- PASS: TestConnectionsBrowser/' + client + ' (' in log and
+                client + ': scoped GA4 and Search Console, role revocation, separate consent and reconnection passed' in log,
+                'Missing scoped Analytics browser evidence')
+    return dict(clients=CLIENTS, source='loopback', periods=[7, 30], outboundAfterRestart=0,
+                searchConsole=True, consent=True, revocation=True, liveGoogle='unverified')
 
 
 def full(log):

@@ -11,7 +11,7 @@ Use the public package in application code. Types marked `internal` are implemen
 
 ### New
 
-`func New(cfg Config) flint.Module` · [Source](../../integrations/analytics/analytics.go#L78)
+`func New(cfg Config) flint.Module` · [Source](../../integrations/analytics/analytics.go#L91)
 
 New installs only configured sources. Without sources it contributes no migration, route, queue handler or scheduled task.
 
@@ -19,16 +19,18 @@ New installs only configured sources. Without sources it contributes no migratio
 
 ### Config
 
-`type Config struct` · [Source](../../integrations/analytics/analytics.go#L31)
+`type Config struct` · [Source](../../integrations/analytics/analytics.go#L32)
 
 Config belongs to the host. CanView must authorize each individual site.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Sites`](../../integrations/analytics/analytics.go#L32) | `[]Site` |
-| [`CanView`](../../integrations/analytics/analytics.go#L33) | `func(*web.Request, string) bool` |
-| [`Cron`](../../integrations/analytics/analytics.go#L35) | `string` Cron uses Laravel's scheduler time zone. The default is hourly. |
-| [`FreshFor`](../../integrations/analytics/analytics.go#L37) | `time.Duration` FreshFor defaults to two hours. |
+| [`Sites`](../../integrations/analytics/analytics.go#L33) | `[]Site` |
+| [`CanView`](../../integrations/analytics/analytics.go#L34) | `func(*web.Request, string) bool` |
+| [`CanManage`](../../integrations/analytics/analytics.go#L36) | `func(*web.Request, string) bool` CanManage controls OAuth grants independently from report access. |
+| [`Google`](../../integrations/analytics/analytics.go#L37) | `*GoogleOAuth` |
+| [`Cron`](../../integrations/analytics/analytics.go#L39) | `string` Cron uses Laravel's scheduler time zone. The default is hourly. |
+| [`FreshFor`](../../integrations/analytics/analytics.go#L41) | `time.Duration` FreshFor defaults to two hours. |
 
 ### Day
 
@@ -44,16 +46,17 @@ Day contains counts for one calendar date.
 
 ### GA4
 
-`type GA4 struct` · [Source](../../integrations/analytics/analytics.go#L48)
+`type GA4 struct` · [Source](../../integrations/analytics/analytics.go#L53)
 
 GA4 binds a site to a numeric property ID. Increase Version when changing ownership or scope. A new client or rotated key for the same account can reuse it.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Property`](../../integrations/analytics/analytics.go#L49) | `string` |
-| [`Version`](../../integrations/analytics/analytics.go#L50) | `int64` |
-| [`Account`](../../integrations/analytics/analytics.go#L51) | `ServiceAccount` |
-| [`Reader`](../../integrations/analytics/analytics.go#L53) | `GA4Reader` Reader replaces the Google client and owns its own credentials. |
+| [`Property`](../../integrations/analytics/analytics.go#L54) | `string` |
+| [`Version`](../../integrations/analytics/analytics.go#L55) | `int64` |
+| [`Account`](../../integrations/analytics/analytics.go#L56) | `ServiceAccount` |
+| [`OAuth`](../../integrations/analytics/analytics.go#L58) | `bool` OAuth lets a manager select the property. Set Property to restrict that choice. |
+| [`Reader`](../../integrations/analytics/analytics.go#L60) | `GA4Reader` Reader replaces the Google client and owns its own credentials. |
 
 ### GA4Query
 
@@ -99,6 +102,19 @@ GA4Report keeps period totals independent of the daily breakdown. Pages and Refe
 | [`OperatingSystems`](../../integrations/analytics/report.go#L54) | `[]Ranking` |
 | [`Events`](../../integrations/analytics/report.go#L55) | `[]Ranking` |
 
+### GoogleOAuth
+
+`type GoogleOAuth struct` · [Source](../../integrations/analytics/oauth.go#L25)
+
+GoogleOAuth configures the separate, read-only Google consent flow. The trusted application URL is independent of the incoming Host header. An explicit RedirectURL must route to the same callback and panel session.
+
+| Field | Type and behavior |
+| --- | --- |
+| [`AppURL`](../../integrations/analytics/oauth.go#L26) | `string` |
+| [`RedirectURL`](../../integrations/analytics/oauth.go#L27) | `string` |
+| [`ClientID`](../../integrations/analytics/oauth.go#L28) | `string` |
+| [`ClientSecret`](../../integrations/analytics/oauth.go#L29) | `string` |
+
 ### Ranking
 
 `type Ranking struct` · [Source](../../integrations/analytics/report.go#L37)
@@ -110,29 +126,43 @@ Ranking pairs a dimension value with the count specified by its report.
 | [`Label`](../../integrations/analytics/report.go#L38) | `string` |
 | [`Value`](../../integrations/analytics/report.go#L39) | `int64` |
 
+### SearchConsole
+
+`type SearchConsole struct` · [Source](../../integrations/analytics/search.go#L19)
+
+SearchConsole selects a URL prefix or domain property. All requests use the site's exact hostname, including when a domain covers subdomains.
+
+| Field | Type and behavior |
+| --- | --- |
+| [`Property`](../../integrations/analytics/search.go#L20) | `string` |
+| [`Version`](../../integrations/analytics/search.go#L21) | `int64` |
+| [`Account`](../../integrations/analytics/search.go#L22) | `ServiceAccount` |
+| [`OAuth`](../../integrations/analytics/search.go#L23) | `bool` |
+
 ### ServiceAccount
 
-`type ServiceAccount struct` · [Source](../../integrations/analytics/google.go#L25)
+`type ServiceAccount struct` · [Source](../../integrations/analytics/google.go#L26)
 
 ServiceAccount accepts a credentials file, its JSON contents, or explicit fields. Use the host's configuration loader to read environment variables.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`File`](../../integrations/analytics/google.go#L26) | `string` |
-| [`JSON`](../../integrations/analytics/google.go#L27) | `string` |
-| [`Email`](../../integrations/analytics/google.go#L28) | `string` |
-| [`PrivateKey`](../../integrations/analytics/google.go#L29) | `string` |
+| [`File`](../../integrations/analytics/google.go#L27) | `string` |
+| [`JSON`](../../integrations/analytics/google.go#L28) | `string` |
+| [`Email`](../../integrations/analytics/google.go#L29) | `string` |
+| [`PrivateKey`](../../integrations/analytics/google.go#L30) | `string` |
 
 ### Site
 
-`type Site struct` · [Source](../../integrations/analytics/analytics.go#L41)
+`type Site struct` · [Source](../../integrations/analytics/analytics.go#L45)
 
 Site identifies one host. Hostname scopes every GA4 request, including totals.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`ID`](../../integrations/analytics/analytics.go#L42) | `string` |
-| [`Name`](../../integrations/analytics/analytics.go#L42) | `string` |
-| [`Hostname`](../../integrations/analytics/analytics.go#L42) | `string` |
-| [`TimeZone`](../../integrations/analytics/analytics.go#L42) | `string` |
-| [`GA4`](../../integrations/analytics/analytics.go#L43) | `*GA4` |
+| [`ID`](../../integrations/analytics/analytics.go#L46) | `string` |
+| [`Name`](../../integrations/analytics/analytics.go#L46) | `string` |
+| [`Hostname`](../../integrations/analytics/analytics.go#L46) | `string` |
+| [`TimeZone`](../../integrations/analytics/analytics.go#L46) | `string` |
+| [`GA4`](../../integrations/analytics/analytics.go#L47) | `*GA4` |
+| [`SearchConsole`](../../integrations/analytics/analytics.go#L48) | `*SearchConsole` |

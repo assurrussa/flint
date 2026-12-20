@@ -58,7 +58,8 @@ type loopback struct {
 
 func (l *loopback) RoundTrip(req *http.Request) (*http.Response, error) {
 	l.calls.Add(1)
-	if l.target == nil || req.URL.Host != "oauth2.googleapis.com" && req.URL.Host != "analyticsdata.googleapis.com" {
+	if l.target == nil || req.URL.Host != "oauth2.googleapis.com" && req.URL.Host != "analyticsdata.googleapis.com" &&
+		req.URL.Host != "analyticsadmin.googleapis.com" && req.URL.Host != "searchconsole.googleapis.com" {
 		return nil, errors.New("unexpected outbound request")
 	}
 	redirected := req.Clone(req.Context())

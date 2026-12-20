@@ -13,9 +13,10 @@ import (
 var periods = [...]int{week, month}
 
 type refreshJob struct {
-	Binding string `json:"binding"`
-	Version int64  `json:"version"`
-	Ticket  int64  `json:"ticket"`
+	Binding    string `json:"binding"`
+	Version    int64  `json:"version"`
+	Ticket     int64  `json:"ticket"`
+	Generation string `json:"generation,omitempty"`
 }
 
 func (refreshJob) JobOptions() queue.Options {
@@ -24,8 +25,21 @@ func (refreshJob) JobOptions() queue.Options {
 
 func (s *service) dispatch(ctx context.Context) error {
 	var errs []error
+	if s.hasOAuth() {
+		if err := pruneAttempts(ctx); err != nil {
+			errs = append(errs, err)
+		}
+	}
 	for _, b := range s.sites {
-		job, err := b.next(ctx)
+		resolved, active, err := b.resolve(ctx)
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		if !active {
+			continue
+		}
+		job, err := resolved.next(ctx)
 		if err == nil && job.Ticket != 0 {
 			_, err = queue.Dispatch(ctx, job)
 		}
@@ -43,7 +57,11 @@ func (job refreshJob) Handle(ctx context.Context) error {
 	}
 	for _, b := range s.sites {
 		if b.key() == job.Binding && b.version == job.Version {
-			return job.refresh(ctx, b)
+			resolved, active, err := b.resolve(ctx)
+			if err != nil || !active || job.Generation != resolved.generation {
+				return err
+			}
+			return job.refresh(ctx, resolved)
 		}
 	}
 	return nil
@@ -60,17 +78,15 @@ func (job refreshJob) refresh(ctx context.Context, b binding) error {
 			continue
 		}
 		q := b.period(now, days)
-		data, err := b.read(ctx, q)
+		success, err := b.fetch(ctx, q)
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		var success *snapshot
-		if err == nil {
-			success = &snapshot{
-				Format: formatVersion, Site: b.id, Source: b.source, Property: q.Property,
-				Version: b.version, Host: q.Hostname, Zone: q.TimeZone, Start: q.Start, End: q.End,
-				Synced: date.Now(ctx).UTC(), Report: data,
-			}
+		if errors.Is(err, errRefreshing) {
+			return errRefreshing
+		}
+		if err != nil {
+			success = nil
 		}
 		// Never put upstream errors, credentials or bodies into failed_jobs.
 		if err := b.publish(ctx, days, job.Ticket, success); err != nil {
@@ -80,9 +96,31 @@ func (job refreshJob) refresh(ctx context.Context, b binding) error {
 	return nil
 }
 
-func (b binding) read(ctx context.Context, q GA4Query) (GA4Report, error) {
+func (b binding) fetch(ctx context.Context, q GA4Query) (*snapshot, error) {
 	ctx, cancel := context.WithTimeout(ctx, 35*time.Second)
 	defer cancel()
+	if b.oauth {
+		reader, err := b.oauthReader(ctx)
+		if err != nil {
+			return nil, err
+		}
+		b.reader, b.search = reader, &reader
+	}
+	result := &snapshot{
+		Format: formatVersion, Site: b.id, Source: b.source, Property: q.Property,
+		Version: b.version, Host: q.Hostname, Zone: q.TimeZone, Start: q.Start, End: q.End,
+	}
+	var err error
+	if b.source == searchSource {
+		result.Search, err = b.search.readSearch(ctx, q)
+	} else {
+		result.Report, err = b.read(ctx, q)
+	}
+	result.Synced = date.Now(ctx).UTC()
+	return result, err
+}
+
+func (b binding) read(ctx context.Context, q GA4Query) (GA4Report, error) {
 	report, err := b.reader.Read(ctx, q)
 	if err == nil {
 		err = report.normalize(q)

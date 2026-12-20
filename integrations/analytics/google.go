@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"golang.org/x/oauth2"
 	"golang.org/x/oauth2/jwt"
 	data "google.golang.org/api/analyticsdata/v1beta"
 	"google.golang.org/api/googleapi"
@@ -32,17 +33,21 @@ type ServiceAccount struct {
 var errCredentials = errors.New("analytics: expected one Google service account with an email and RSA private key")
 
 func (c ServiceAccount) client() (GA4Reader, error) {
+	return c.forScope(data.AnalyticsReadonlyScope)
+}
+
+func (c ServiceAccount) forScope(scope string) (googleReader, error) {
 	if c.File != "" {
 		if c.JSON != "" {
-			return nil, errCredentials
+			return googleReader{}, errCredentials
 		}
 		contents, err := os.ReadFile(c.File)
 		if err != nil {
-			return nil, errCredentials
+			return googleReader{}, errCredentials
 		}
 		c.JSON = string(contents)
 		if c.JSON == "" {
-			return nil, errCredentials
+			return googleReader{}, errCredentials
 		}
 	}
 	if c.JSON != "" {
@@ -53,18 +58,18 @@ func (c ServiceAccount) client() (GA4Reader, error) {
 			Key   string `json:"private_key"`
 		}
 		if c.Email != "" || c.PrivateKey != "" || json.Unmarshal([]byte(c.JSON), &fields) != nil || fields.Type != "service_account" {
-			return nil, errCredentials
+			return googleReader{}, errCredentials
 		}
 		c.Email, c.PrivateKey = fields.Email, fields.Key
 	}
 	key := []byte(strings.ReplaceAll(c.PrivateKey, `\n`, "\n"))
 	if !strings.Contains(c.Email, "@") || !validKey(key) {
-		return nil, errCredentials
+		return googleReader{}, errCredentials
 	}
 	// Keep the endpoint and scope fixed even if the input contains a token_uri.
 	auth := jwt.Config{ //nolint:gosec // Only the public token endpoint is fixed.
 		Email: c.Email, PrivateKey: key, TokenURL: "https://oauth2.googleapis.com/token",
-		Scopes: []string{data.AnalyticsReadonlyScope},
+		Scopes: []string{scope},
 	}
 	return googleReader{client: auth.Client}, nil
 }
@@ -251,12 +256,26 @@ func runBatch(ctx context.Context, api *data.Service, property string, requests 
 }
 
 func retryGoogle(ctx context.Context, err error, attempt int) bool {
+	if attempt >= 2 {
+		return false
+	}
 	var apiErr *googleapi.Error
-	if attempt >= 2 || !errors.As(err, &apiErr) || apiErr.Code != 429 && apiErr.Code != 503 {
+	var tokenErr *oauth2.RetrieveError
+	var status int
+	var header http.Header
+	switch {
+	case errors.As(err, &apiErr):
+		status, header = apiErr.Code, apiErr.Header
+	case errors.As(err, &tokenErr) && tokenErr.Response != nil && tokenErr.ErrorCode != "invalid_grant":
+		status, header = tokenErr.Response.StatusCode, tokenErr.Response.Header
+	default:
+		return false
+	}
+	if status != http.StatusTooManyRequests && status != http.StatusServiceUnavailable {
 		return false
 	}
 	delay := time.Second << attempt
-	hint := apiErr.Header.Get("Retry-After")
+	hint := header.Get("Retry-After")
 	if sec, parseErr := strconv.ParseInt(hint, 10, 32); parseErr == nil {
 		delay = max(delay, time.Duration(sec)*time.Second)
 	} else if at, dateErr := http.ParseTime(hint); dateErr == nil {

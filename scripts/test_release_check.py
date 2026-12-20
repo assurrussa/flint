@@ -248,8 +248,10 @@ class ReleaseTest(unittest.TestCase):
             log += f'--- PASS: TestReportRestart/{client} (1s)\n'
             log += f'{client}: 7 days → 30 days → reload → 7 days, denied access, external requests: 0\n'
             log += 'report restored from SQLite, outbound attempts after restart: 0\n'
+            log += f'--- PASS: TestConnectionsBrowser/{client} (1s)\n'
+            log += f'{client}: scoped GA4 and Search Console, role revocation, separate consent and reconnection passed\n'
         self.assertEqual(analytics_restart(log)['outboundAfterRestart'], 0)
-        for marker in ('react:', 'Restart/vue', 'outbound attempts', 'external requests: 0'):
+        for marker in ('react:', 'Restart/vue', 'outbound attempts', 'external requests: 0', 'Browser/react', 'consent'):
             self.assertRaises(Invalid, analytics_restart, log.replace(marker, '', 1))
 
     def test_video_and_component_proofs_are_not_optional(self):
