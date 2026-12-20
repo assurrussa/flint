@@ -66,11 +66,14 @@ const vocabulary = {
   form: 'форм', field: 'поле поля полей полям', request: 'запрос реквест',
   validat: 'валидац валидир', error: 'ошибк', handler: 'обработчик хендлер',
   dashboard: 'дашборд', widget: 'виджет', search: 'поиск', global: 'глобальн', record: 'запис',
-  notification: 'уведомлен', message: 'сообщен', mail: 'почт', personal: 'личн персональн',
+  notification: 'уведомлен', message: 'сообщен', mail: 'почт письм', personal: 'личн персональн',
   resource: 'ресурс', model: 'модел', product: 'товар', seller: 'продав поставщик',
   relation: 'связ', order: 'заказ', draft: 'черновик', server: 'сервер', total: 'итог',
   reactive: 'реактив', publish: 'публикац опубликов', import: 'импорт', export: 'экспорт выгруз',
   queue: 'очеред', job: 'задан', workflow: 'процесс', monitor: 'монитор отслежив',
+  scheduler: 'планировщик', worker: 'воркер', status: 'статус', empty: 'пуст', late: 'опаздыв задержив',
+  index: 'индекс', composite: 'составн', slow: 'медлен', migration: 'миграц',
+  focus: 'фокус', dialog: 'диалог',
   journal: 'журнал', invitation: 'приглаш', administrator: 'администратор',
   authentication: 'аутентификац', 'two-factor': 'двухфакторн', password: 'парол',
   client: 'клиент', component: 'компонент', module: 'модул', command: 'команд',
@@ -97,6 +100,8 @@ function terms(phrase) {
     if (/^пост(ы|а|е|у|ом|ов|ам|ами|ах)?$/.test(word)) {
       // A prefix match also catches поставить (install) and построить (build).
       found.push('post')
+    } else if (word.startsWith('обработчик') && words.some(part => part.startsWith('очеред'))) {
+      found.push('worker')
     } else if (word === 'без') {
       found.push('without')
     } else if (/^[а-я]/.test(word)) {

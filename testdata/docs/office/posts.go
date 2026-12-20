@@ -80,11 +80,12 @@ func postSearch(canPublish func(*web.Request) error) flint.SearchProvider {
 		if err := canPublish(r); err != nil {
 			return nil, err
 		}
-		if !strings.Contains("new post", strings.ToLower(query)) {
+		const title = "New post"
+		if !strings.Contains(strings.ToLower(title), strings.ToLower(query)) {
 			return nil, nil
 		}
 		return []flint.SearchItem{{
-			ID: "posts.new", Title: "New post", Group: "Writing",
+			ID: "posts.new", Title: title, Group: "Writing",
 			URL: flint.PanelURL(r, "/posts/create"),
 		}}, nil
 	}

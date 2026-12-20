@@ -42,7 +42,7 @@ or add a [custom page](custom-pages.md).
 - [Standalone DataGrid](grids.md) — List posts without registering CRUD and show row actions as icons.
 - [Standalone forms](forms.md) — Submit a form without a CRUD resource and display field errors from your handler.
 - [Posts with your own handlers](standalone-forms.md) — List, create, edit, trash and restore posts in the panel with separate handlers.
-- [DataGrid](datagrid.md) — Choose columns, sorting, filters, selection and presentation for a table.
+- [DataGrid](datagrid.md) — Choose columns, sorting, filters and row selection for a list. Try the starter's order table.
 - [Dashboard widgets and global search](dashboard.md) — Build a widget from application data, search authorized records and show flash messages.
 - [Record navigation and widgets](navigation-dashboard.md) — Open recent records, use keyboard shortcuts and customize the dashboard.
 - [Header shortcuts](header-links.md) — Link to a saved selection from the top bar.
@@ -95,7 +95,7 @@ or add a [custom page](custom-pages.md).
 - [Media Resizer](../integrations/mediaresizer/README.md) — Request image and video variants from Media Resizer.
 - [Notification delivery](../notifyhub/README.md) — Connect Laravel notifications to NotifyHub.
 - [Realtime updates](../realtime/README.md) — Authorize private and presence channels.
-- [Queue monitor](queue-monitor.md) — Inspect pending, delayed and reserved jobs.
+- [Queue monitor](queue-monitor.md) — Inspect pending, delayed and reserved jobs. Check for missed heartbeats when the queue is empty.
 - [Workflow monitor](workflow-monitor.md) — Read the native Laravel workflow journal.
 - [Developer MCP](developer-mcp.md) — Inspect page and form metadata from an IDE.
 - [Local record tools](mcp.md) — Query permitted records from a local client.

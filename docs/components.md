@@ -80,6 +80,9 @@ components at their root. Use the subpaths to import just one control.
 
 </details>
 
+For a `Modal` or `Drawer`, use the panel SDK and
+[choose where focus goes after closing](component-gallery.md#return-focus-after-closing-a-modal-or-drawer).
+
 ## Try a draft list
 
 Enter a title and select **Add draft**. An empty title displays an inline

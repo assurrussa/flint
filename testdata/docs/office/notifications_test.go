@@ -1,4 +1,4 @@
-package office
+package office_test
 
 import (
 	"errors"
@@ -15,6 +15,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/testdata/docs/office"
 )
 
 func TestOfficeFeedback(t *testing.T) {
@@ -27,7 +28,7 @@ func TestOfficeFeedback(t *testing.T) {
 			})
 			recipient := flint.Principal{Namespace: "fixture", Subject: "employee"}
 			start := func(enabled bool) (*laraveltest.Client, *flint.Panel) {
-				posts := Posts(func(*web.Request) *web.Response { return web.NoContent() },
+				posts := office.Posts(func(*web.Request) *web.Response { return web.NoContent() },
 					func(*web.Request) error { return nil })
 				modules := flint.Shell(posts)
 				if enabled {
@@ -46,7 +47,7 @@ func TestOfficeFeedback(t *testing.T) {
 			app.PostJSON("/office/posts", map[string]string{"title": "One"}).AssertStatus(http.StatusNoContent)
 			app.GetJSON(summary).AssertOK().AssertJSONPath("unread", 0)
 			for range 2 {
-				if err := ExportReady(app.Context(), panel, recipient, "42"); err != nil {
+				if err := office.ExportReady(app.Context(), panel, recipient, "42"); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -54,7 +55,7 @@ func TestOfficeFeedback(t *testing.T) {
 			offline, disabled := start(false)
 			offline.Get("/office/posts").AssertOK().AssertPropMissing("notificationCenter")
 			offline.GetJSON(summary).AssertStatus(http.StatusNotFound)
-			if err := ExportReady(offline.Context(), disabled, recipient, "43"); !errors.Is(err, flint.ErrOperationUnavailable) {
+			if err := office.ExportReady(offline.Context(), disabled, recipient, "43"); !errors.Is(err, flint.ErrOperationUnavailable) {
 				t.Fatalf("unexpected delivery result while disabled: %v", err)
 			}
 			restarted, _ := start(true)
