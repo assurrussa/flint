@@ -52,6 +52,114 @@ stop generation before an existing file can be replaced. For embedded
 columns, custom types or relationships, declare the fields directly in Go.
 The generator never reads rows or infers permissions from the model.
 
+## Keep resource keys independent
+
+The preview prints a Go comment before each declaration. Use `--suggest`
+with `--fields=subject,amount,paid` to narrow the list without creating
+files. Given the model above, the selected fields have these bindings.
+
+| Go field | Go type | Model column | Flint constructor |
+| --- | --- | --- | --- |
+| `Invoice.Title` | `string` | `subject` | `fields.Text` |
+| `Invoice.Amount` | `numeric.Decimal` | `amount` | `fields.Decimal` |
+| `Invoice.Paid` | `bool` | `paid` | `fields.Boolean` |
+
+Keep the public key `title` in forms and filters even when the database uses
+`subject`.
+
+```go
+fields.Text("title", "Title", fields.Column("subject"))
+```
+
+Renaming `Title` to `Heading` with the same `db` tag leaves this binding
+valid. If you change the tag as well, registration reports the resource,
+the public key and the unmapped column. Update the binding before running
+any command that boots the panel.
+
+## Generate names for the editor
+
+This optional command writes only `internal/panel/resources/invoice_columns_gen.go`.
+Use the same model, resource name, revision column, directory, package and
+field selection when checking it in CI.
+
+```sh
+go run . flint:make:resource Invoice --model example.com/shop/models.Invoice --revision-column row_version --generate-columns
+go run . flint:make:resource Invoice --model example.com/shop/models.Invoice --revision-column row_version --check-columns
+```
+
+The generated Go variable lists supported direct columns. Treat it as
+read-only. Use `fields.Text(InvoiceColumns.Title, "Subject")` or
+`fields.Column(InvoiceColumns.Title)` in the resource package. Repeating
+generation leaves an identical file alone. It refuses to replace edited
+or unrelated files. The check fails on missing or stale output and never
+writes. A Go field rename changes the selector to `InvoiceColumns.Heading`.
+If the application no longer compiles, run the generator from a small
+Artisan entry point that registers Flint without importing that resource.
+You can keep using strings throughout, without any generated names.
+
+## Inspect registered fields
+
+After registration, print the bindings for one resource. After migrating,
+add the strict command to CI alongside the
+[normal deployment checks](cli.md#inspect-a-deployment).
+
+```sh
+go run . flint:doctor --fields=invoices
+go run . flint:doctor --fields=invoices --strict --json
+```
+
+JSON includes `ok`, `resource`, `model`, `connection` and `fields`. The
+focused command leaves module checks to a separate `flint:doctor --strict`
+run. Without `--strict` it uses only registered metadata. Strict mode
+checks column names on the resource writer or the connection selected
+by its Laravel scope. The scope must be safe to build in the current
+context without reading rows. Connection names in the output describe
+how the writer was chosen. Credentials and driver errors are omitted.
+
+| Status | Meaning |
+| --- | --- |
+| `unchecked` | No schema inspection was requested. |
+| `found` | The writer reports the column, including a read-only view projection. |
+| `missing` | The selected schema lacks the table or the column. Apply the appropriate migration. |
+| `unverifiable` | Flint could not resolve the source or inspect its metadata. Check the application context, connection and metadata permissions. |
+| `virtual` | This value has no direct physical field to verify. |
+
+Missing and unverifiable bindings fail strict mode. An unknown resource
+also exits with code 1. Embedded fields include their full Go path.
+A related text projection uses the target model and its column. A selector
+can store a foreign key on the current model. A computed control without
+`Persist()` is virtual. A persisted calculation checks its actual column.
+These checks do not validate column types, pivot constraints, callback
+logic or write permissions.
+
+## Show a field map to developers
+
+Register the optional module with an explicit disclosure policy. This
+example uses the panel's Access module and selects only invoices.
+
+```go
+diagnostics := flint.ModelFields(func(r *web.Request, key string) bool {
+    return key == "invoices" && flint.Can(r, flint.ModelFieldsView)
+})
+```
+
+Pass `diagnostics` to `flint.New` with the other modules. Grant
+`model-fields.view` to the intended developers. Open **Model fields** or
+visit `/admin/developer/fields/invoices` under the configured panel base.
+Use a current client that declares `Flint/ModelFields`. The page applies
+the policy to each resource on every visit and uses the same strict report
+as the CLI. It displays metadata only. The report goes into the current
+Inertia flash and stays out of common props, client history and MCP
+descriptions. Reload after returning through history to check access again.
+
+With the full Starter, enable `FLINT_MODEL_FIELDS=true` with Access and open
+`/admin/developer/fields/demo-products`. Set it back to `false` and restart
+to remove the routes. Run `make test-browser-model-fields` for both clients.
+
+![Product field map in React](model-fields-react.png)
+
+![Product field map in Vue](model-fields-vue.png)
+
 ## Supply fields at registration
 
 When an existing Laravel model already has a dedicated `int64` revision column,

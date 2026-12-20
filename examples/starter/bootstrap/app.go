@@ -170,7 +170,7 @@ func build(
 	if pilot != nil {
 		modules = append(modules, flint.Module{ID: "starter.category-realtime", ServerRuntime: pilot.gateway.serverRuntime})
 	}
-	modules, inspectorErr := starterInspector(env, &panel, modules)
+	modules, inspectorErr := developerModules(env, &panel, accessCfg != nil, modules)
 	appPanel := flint.New(panel, compose(modules)...)
 	options := laravel.Options{
 		Env:      env,
@@ -266,6 +266,17 @@ func wireCategoryPilot(options *laravel.Options, pilot *categoryLivePilot, panel
 		baseWeb(route, cfg)
 		pilot.webRoutes(route)
 	}
+}
+
+func developerModules(
+	env *config.Env, panel *flint.Config, access bool, modules []flint.Module,
+) ([]flint.Module, error) {
+	if env.Bool("FLINT_MODEL_FIELDS", false) && access {
+		modules = append(modules, flint.ModelFields(func(r *web.Request, _ string) bool {
+			return flint.Can(r, flint.ModelFieldsView)
+		}))
+	}
+	return starterInspector(env, panel, modules)
 }
 
 func backgroundModules(env *config.Env, editable bool, modules []flint.Module) ([]flint.Module, error) {

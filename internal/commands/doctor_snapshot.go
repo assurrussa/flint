@@ -119,6 +119,7 @@ func Snapshot(cfg DoctorConfig, registry *panelregistry.Registry, bundle clientb
 
 	return DoctorSnapshot{
 		ClientMetadata:     clientMetadata(bundle.Manifest),
+		models:             maps.Clone(models),
 		capabilityErrors:   capabilityErrors,
 		ssoReady:           maps.Clone(cfg.SSOReady),
 		tables:             tables,

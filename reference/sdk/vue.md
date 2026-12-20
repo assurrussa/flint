@@ -714,7 +714,7 @@ Invalidate the current bell count after an application event. The server supplie
 
 ### registerMessages
 
-`registerMessages(locale: Language, messages: Record<string, string>)` · [value source](../../ui/src/shared/locale.ts#L1184)
+`registerMessages(locale: Language, messages: Record<string, string>)` · [value source](../../ui/src/shared/locale.ts#L1208)
 
 ### restoreFocus
 
@@ -880,6 +880,7 @@ Default exports addressed by package specifiers or absolute paths. Extension pag
 - `Flint/Guest`
 - `Flint/Info`
 - `Flint/MCP/Proposals`
+- `Flint/ModelFields`
 - `Flint/Monitor/QueueJobs`
 - `Flint/Monitor/Queues`
 - `Flint/Monitor/Workflows`

@@ -6,6 +6,7 @@ import { normalizePath } from 'vite'
 import { sdkPackage } from './sdk.mjs'
 
 const pages = {
+  'Flint/ModelFields': { react: ['ModelFieldsPage.tsx', 'ModelFieldsPage'], vue: ['ModelFieldsPage.vue', 'default'] },
   'Flint/Analytics': { react: ['AnalyticsPage.tsx', 'AnalyticsPage'], vue: ['AnalyticsPage.vue', 'default'] },
   'Flint/AuditLog': { react: ['AuditLogPage.tsx', 'AuditLogPage'], vue: ['AuditLogPage.vue', 'default'] },
   'Flint/Access': { react: ['AccessPage.tsx', 'AccessPage'], vue: ['AccessPage.vue', 'default'] },

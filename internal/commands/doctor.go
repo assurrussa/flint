@@ -3,6 +3,7 @@ package commands
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"maps"
@@ -14,6 +15,9 @@ import (
 	"go.laravel.com/console"
 	"go.laravel.com/db"
 	"go.laravel.com/schema"
+
+	"github.com/assurrussa/flint/internal/identifier"
+	"github.com/assurrussa/flint/internal/laravelmodel"
 )
 
 // DoctorResource summarizes one compiled CRUD resource for diagnostics.
@@ -35,6 +39,7 @@ type ClientMetadata struct {
 // DoctorSnapshot captures panel wiring collected during registration for flint:doctor.
 type DoctorSnapshot struct {
 	ClientMetadata
+	models             map[string]laravelmodel.Compiled
 	capabilityErrors   []string
 	ssoReady           map[string]func(context.Context) error
 	tables             map[string][]string
@@ -110,6 +115,7 @@ type DoctorReport struct {
 
 type doctorCommand struct {
 	snapshot DoctorSnapshot
+	fields   string
 	prefix   indexPrefix
 	asJSON   bool
 	strict   bool
@@ -139,12 +145,23 @@ func (*doctorCommand) Description() string {
 func (c *doctorCommand) Flags(flags *flag.FlagSet) {
 	flags.BoolVar(&c.strict, "strict", false, "Require applied migrations and the installed modules on their writers")
 	flags.BoolVar(&c.asJSON, "json", false, "Emit machine-readable JSON diagnostics")
+	c.fields = ""
+	flags.Func("fields", "Inspect one `resource` and check columns with --strict", func(value string) error {
+		if c.fields != "" || !identifier.Resource.MatchString(value) {
+			return errors.New("flint: --fields requires a single resource key")
+		}
+		c.fields = value
+		return nil
+	})
 	c.prefix = indexPrefix{}
 	flags.Func("index-prefix", "Inspect leading columns (`table:col1,col2`) on the default writer (advisory)",
 		c.prefix.set)
 }
 
 func (c *doctorCommand) Run(ctx context.Context, output *console.Console) error {
+	if c.fields != "" {
+		return c.describeFields(ctx, output)
+	}
 	report := evaluateDoctor(ctx, c.snapshot, c.strict, c.prefix)
 	if c.asJSON {
 		raw, err := json.MarshalIndent(report, "", "  ")

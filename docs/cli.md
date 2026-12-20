@@ -20,6 +20,7 @@ even for disabled operations. Being listed does not grant access.
 | --- | --- |
 | `flint:doctor --json` | Inspect the selected client, version information, migration warnings and module inventory. |
 | `flint:doctor --strict --json` | Check required database schemas after migration. Exit code 1 indicates a failed check. |
+| `flint:doctor --fields=invoices --strict --json` | [Check the registered bindings](resource-modules.md#inspect-registered-fields) on the resource writer. Omit `--strict` for the declaration alone. |
 | `flint:prepare-ui` | Materialize the configured client's SDK and scaffold in the host. |
 
 An incompatible client can prevent startup. In that case run the
@@ -90,7 +91,7 @@ go run . flint:make:field StockCode --client vue
 | `flint:make:page NAME` | Page name, required authorization mode and optionally the client. |
 | `flint:make:widget NAME` | Widget name, required authorization mode and optionally the client. |
 | `flint:make:field NAME` | Field name and optional key, component and output directories. |
-| `flint:make:resource NAME` | Supply `--model` for an existing model. Preview with `--suggest`, then pick columns using `--fields`. |
+| `flint:make:resource NAME` | Supply `--model` for an existing model. Preview with `--suggest`, then pick columns using `--fields`. Optionally [generate and check names for the editor](resource-modules.md#generate-names-for-the-editor). |
 
 For example, create a resource for an existing Product. Substitute the
 actual import path and physical column name.

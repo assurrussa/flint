@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"go/ast"
+	"go/format"
 	"go/parser"
 	"go/token"
 	"os/exec"
@@ -89,6 +90,8 @@ func findModelType(file *ast.File, name string) *ast.TypeSpec {
 }
 
 type modelField struct {
+	GoName string
+	GoType string
 	Column string
 	Label  string
 	Kind   string
@@ -110,6 +113,10 @@ func (d *resourceTemplateData) directFields(file *ast.File, model *ast.StructTyp
 		if kind == "" {
 			continue
 		}
+		var typeName strings.Builder
+		if err := format.Node(&typeName, token.NewFileSet(), field.Type); err != nil {
+			return nil, fmt.Errorf("flint: format field type: %w", err)
+		}
 		for _, name := range field.Names {
 			column := modelColumn(field, name)
 			if column == "" || column == d.RevisionColumn {
@@ -123,7 +130,10 @@ func (d *resourceTemplateData) directFields(file *ast.File, model *ast.StructTyp
 			if err != nil {
 				continue
 			}
-			fields = append(fields, modelField{Column: column, Label: joinTitle(words), Kind: kind})
+			fields = append(fields, modelField{
+				GoName: name.Name, GoType: typeName.String(),
+				Column: column, Label: joinTitle(words), Kind: kind,
+			})
 		}
 	}
 	if len(fields) == 0 {
@@ -151,7 +161,7 @@ func modelColumn(field *ast.Field, name *ast.Ident) string {
 			column = key
 		}
 	}
-	if !identifier.Field.MatchString(column) || !sqlIdentifier.MatchString(column) {
+	if column == "id" || !identifier.Field.MatchString(column) || !sqlIdentifier.MatchString(column) {
 		return ""
 	}
 	return column
