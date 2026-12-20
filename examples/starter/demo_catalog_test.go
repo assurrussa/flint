@@ -183,7 +183,7 @@ func checkProductMetric(t *testing.T, browser starterBrowser, want string) {
 		widgets[1].Key != "order-count" || widgets[1].Value != "1" ||
 		widgets[2].Key != "seller-count" || widgets[2].Value != "2" ||
 		widgets[3].Key != "file-count" || widgets[3].Value != "0" ||
-		widgets[4].Key != "order-status" || widgets[5].Key != "quick-actions" || widgets[6].Key != "recent-orders" {
+		widgets[4].Key != "quick-actions" || widgets[5].Key != "order-status" || widgets[6].Key != "recent-orders" {
 		t.Fatalf("expected %s active products and quick actions, got %+v", want, widgets)
 	}
 	for i, span := range []int{3, 3, 3, 3, 6, 6, 12} {
@@ -191,11 +191,11 @@ func checkProductMetric(t *testing.T, browser starterBrowser, want string) {
 			t.Fatalf("unexpected default span for %s: %d", widgets[i].Key, widgets[i].Span)
 		}
 	}
-	statuses := widgets[4].Items
+	statuses := widgets[5].Items
 	if len(statuses) != 5 || statuses[0].URL != demoOrdersPath+"?filter.status=draft" || statuses[0].Value != 1 {
 		t.Fatalf("expected one draft order: %+v", statuses)
 	}
-	actions := widgets[5].Items
+	actions := widgets[4].Items
 	if len(actions) != 4 || actions[0].URL != "/admin/demo-products/create" ||
 		actions[1].URL != "/admin/demo-sellers/create" || actions[2].URL != "/admin/demo-messages/create" ||
 		actions[3].URL != demoOrdersPath+"/create" {
@@ -328,11 +328,12 @@ func checkOrderWidgets(t *testing.T, app *laraveltest.Client, browser starterBro
 	}
 	widgets := catalogWidgets(t, browser)
 	if len(widgets) != 7 || widgets[1].Key != "order-count" || widgets[1].Value != "5" ||
-		widgets[3].Key != "store-count" || widgets[3].Value != "2" || widgets[4].Key != "order-status" ||
-		len(widgets[4].Items) != 5 || widgets[6].Key != "recent-orders" || len(widgets[6].Items) != 4 {
+		widgets[3].Key != "store-count" || widgets[3].Value != "2" || widgets[4].Key != "quick-actions" ||
+		widgets[5].Key != "order-status" || len(widgets[5].Items) != 5 ||
+		widgets[6].Key != "recent-orders" || len(widgets[6].Items) != 4 {
 		t.Fatalf("unexpected dashboard without messages: %+v", widgets)
 	}
-	for i, status := range widgets[4].Items {
+	for i, status := range widgets[5].Items {
 		rows := catalogResult(t, browser.get(status.URL))
 		if status.Value != 1 || len(rows) != 1 || rows[0].ID != strconv.FormatInt(ids[i], 10) ||
 			rows[0].Values["status"] != statuses[i] {

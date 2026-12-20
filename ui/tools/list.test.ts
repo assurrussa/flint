@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
 
 import type { Field, ListProps, ListRecord, RecordAction } from '../src/shared/contracts.ts'
-import { appliedSearchFilters, createListActions, entryValue, formQuerySuffix, listFilterURL, listFilters, listResult, listSearchFilters, pageURL, recordChanges, rowActionGroups, selectableRows, toggleChecked, watchListNavigation, withoutListFilter } from '../src/shared/list.ts'
+import { appliedSearchFilters, createListActions, entryValue, formQuerySuffix, listFilterLinks, listFilterURL, listFilters, listResult, listSearchFilters, pageURL, recordChanges, rowActionGroups, selectableRows, toggleChecked, watchListNavigation, withoutListFilter } from '../src/shared/list.ts'
 import { recordDetailProps, viewedRecord } from '../src/shared/recordDetail.ts'
 import { actionCatalog, actionFields, actionPayload, fieldBadge, recordActionControls } from '../src/shared/recordActions.ts'
 
@@ -139,6 +139,44 @@ test('applying the filter form preserves exact empty strings and explicit toggle
   form.delete('filter.active')
   const changed = { ...page, filters: { active: 'true', name: 'old' } }
   assert.equal(listFilterURL(changed, form), '/office/products?perPage=20&sort=-name&filter.q=+item+&filter.count=0')
+})
+
+test('filter links reuse public badge labels and change one condition on the first page', () => {
+  const status: Field = {
+    key: 'status', label: 'Status', labels: { ru: 'Статус' }, kind: 'text', read: true, filter: true,
+    create: false, update: false, required: false, nullable: false,
+    badges: {
+      draft: { label: 'Draft', labels: { ru: 'Черновик' }, tone: 'neutral' },
+      done: { label: 'Done', labels: { ru: 'Выполнен' }, tone: 'success' },
+    },
+  }
+  const resource = { ...products.resource, fields: [status], filters: [status],
+    presentation: { grid: { filterLinks: { key: 'status', values: ['done', 'draft'] } } } }
+  const filters = { q: ' Lamp ', 'seller.name': 'A&B', fulfillment: 'pickup', status: 'draft' }
+  const page: ListProps = { ...products, resource, filters, page: 5, formQuery: 'page=5&cursor=old',
+    sort: { key: 'name', direction: 'descending' }, gridPager: { sizes: [{ size: 20, url: '/office/products' }] } }
+  const base = '/office/products?view=%7E&perPage=20&sort=-name&filter.q=+Lamp+&filter.seller.name=A%26B&filter.fulfillment=pickup'
+  assert.deepEqual(listFilterLinks(page, 'ru', '~'), { label: 'Статус', items: [
+    { value: '', label: 'Все', url: base, active: false },
+    { value: 'done', label: 'Выполнен', url: base + '&filter.status=done', active: false },
+    { value: 'draft', label: 'Черновик', url: base + '&filter.status=draft', active: true },
+  ] })
+  for (const value of ['', 'retired']) {
+    const links = listFilterLinks({ ...page, filters: { status: value } }, 'en', 'team')
+    assert.equal(links?.items.some(item => item.active), false)
+    assert.equal(links?.items[0].url, '/office/products?view=team&perPage=20&sort=-name')
+  }
+  assert.equal(listFilterLinks({ ...page, filters: {} }, 'en')?.items[0].active, true)
+  const strip = (filters: Record<string, string>) => listResult({ ...page, filters }, 'en', false, false).showFilterStrip
+  assert.equal(strip({ status: 'draft' }), false)
+  assert.equal(strip({ status: 'retired' }), true)
+  assert.equal(strip({ status: '' }), true)
+  assert.equal(strip(filters), true)
+  assert.equal(filters.status, 'draft')
+  assert.equal(listFilterLinks(products, 'en'), undefined)
+  for (const change of [{ filters: [] }, { fields: [{ ...status, read: false }] }, { fields: [{ ...status, hideOnIndex: true }] }]) {
+    assert.equal(listFilterLinks({ ...page, resource: { ...resource, ...change } }, 'en'), undefined)
+  }
 })
 
 test('removing one condition preserves the exact query, pinned view hint, order and size without page position', () => {

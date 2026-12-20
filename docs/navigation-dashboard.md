@@ -175,8 +175,13 @@ layout controls display only. A hidden widget can still load data. Choose
 order and hidden keys.
 
 In the independent starter with the catalog and Access enabled, select
-a metric to open its authorized resource list. Select an order status
-to filter the list. The status totals and four most recent orders
+a metric to open its authorized resource list. The starter places
+**Quick actions** above **Orders by status** to keep **New order** in
+reach on a phone. If you usually process existing orders, move the chart up in
+**Arrange widgets** and save. Flint keeps each person's saved order.
+
+Choose a status on the chart to [filter orders](datagrid.md#switch-between-order-statuses).
+The status totals and four most recent orders
 (by descending ID) require permission to list all orders. They use
 active orders on the catalog connection.
 
