@@ -274,7 +274,9 @@ function flintRegistry(client, options) {
   }
 }
 
-const coreChunkPattern = /(?:\/(?:src|flint-(?:react|vue))\/(?:shared\/(?:appearance|boot|contracts|display|feedback|feedbackView|icons|inbox|locale|monitor|navigation|navigationBadges|operations|page|panelRequest|recordNavigation|request|rolePreview|search|settings|settingsDraft|workspace|writeState)|(?:react|vue)\/(?:Account|Alert|AppearanceColorField|AppearanceFillField|AppearancePreview|AppearanceSetting|Badge|Brand|BrandEditor|Breadcrumbs|Button|CustomPage|DesignControls|DialogSurface|DisplaySetting|Drawer|FormField|Icon|LocaleControl|LocaleSetting|ModeSelect|Modal|Navigation|NotificationBell|NotificationBellSlot|NotificationList|OperationIndicator|PageHeader|Panel|ProjectAppearance|Search|SettingsControls|Shell|ShellSlots|SlotOutlet|SurfaceControls|Tabs|ThemeControl|ThemeSetting|Version|locale|slots))\.(?:tsx?|vue)(?:\?|$)|^\0virtual:flint-slots$)/
+// BrandEditor belongs to the settings pages. Reading a list, diagnostics
+// or a form should not load the logo editor with the shared shell.
+const coreChunkPattern = /(?:\/(?:src|flint-(?:react|vue))\/(?:shared\/(?:appearance|boot|contracts|display|feedback|feedbackView|icons|inbox|locale|monitor|navigation|navigationBadges|operations|page|panelRequest|recordNavigation|request|rolePreview|search|settings|settingsDraft|workspace|writeState)|(?:react|vue)\/(?:Account|Alert|AppearanceColorField|AppearanceFillField|AppearancePreview|AppearanceSetting|Badge|Brand|Breadcrumbs|Button|CustomPage|DesignControls|DialogSurface|DisplaySetting|Drawer|FormField|Icon|LocaleControl|LocaleSetting|ModeSelect|Modal|Navigation|NotificationBell|NotificationBellSlot|NotificationList|OperationIndicator|PageHeader|Panel|ProjectAppearance|Search|SettingsControls|Shell|ShellSlots|SlotOutlet|SurfaceControls|Tabs|ThemeControl|ThemeSetting|Version|locale|slots))\.(?:tsx?|vue)(?:\?|$)|^\0virtual:flint-slots$)/
 
 function flintOutput() {
   const layerHeader = '@layer datagrid,flint.tokens,flint.base,flint.layout,flint.components,flint.utilities;'
