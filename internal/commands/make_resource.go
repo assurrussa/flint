@@ -6,7 +6,6 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"regexp"
 	"strings"
 	"text/template"
 	"unicode"
@@ -49,8 +48,6 @@ func (d resourceTemplateData) ModelType() string {
 	}
 	return d.StructName
 }
-
-var revisionColumnName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 
 var existingModelGoTemplate = template.Must(template.New("existing-model").Parse(`package {{.Package}}
 
@@ -160,7 +157,7 @@ func (c *makeResourceCommand) Flags(flags *flag.FlagSet) {
 	})
 	c.revisionColumn = ""
 	flags.Func("revision-column", "Use the model's int64 revision `column` (requires --model)", func(column string) error {
-		if !revisionColumnName.MatchString(column) {
+		if !sqlIdentifier.MatchString(column) {
 			return errors.New("flint: --revision-column requires an unqualified column name")
 		}
 		c.revisionColumn = column

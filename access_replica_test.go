@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/url"
 	"path/filepath"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	audit "github.com/assurrussa/laravel-go-audit"
+	excel "github.com/assurrussa/laravel-go-excel"
 	"go.laravel.com/config"
 	"go.laravel.com/crypt"
 	"go.laravel.com/db"
@@ -84,6 +86,7 @@ func startAccessReplica(t *testing.T, root, key string, bus *replicaBus) (*queue
 		},
 		Authorize: func(context.Context, resource.Operation, *historyProduct) error { return nil },
 		History:   flint.History[historyProduct]().Fields("name", "price").TrackActions(),
+		Export:    flint.Export[historyProduct]().Fields("name", "price").Formats(excel.CSV).AllowQueue(),
 		Import: flint.Import[historyProduct]().Fields("name", "price").MatchBy("name").Unique("name").
 			AllowCreate().AllowUpdate().AllowApply().AllowQueue(),
 	}
@@ -116,7 +119,15 @@ func startAccessReplica(t *testing.T, root, key string, bus *replicaBus) (*queue
 	return &queuedImportFixture{historyFixture: historyFixture{client: client, panel: p, journal: journal}}, catalog
 }
 
-func TestAccessReplicaRevocation(t *testing.T) {
+type accessReplicas struct {
+	a, b    *queuedImportFixture
+	catalog *db.DB
+	replace func(...string) uint64
+	receive func()
+}
+
+func newAccessReplicas(t *testing.T, permissions ...string) accessReplicas {
+	t.Helper()
 	root, key := t.TempDir(), crypt.GenerateKey(crypt.AES256CBC)
 	sender := &replicaBus{}
 	a, catalog := startAccessReplica(t, root, key, sender)
@@ -130,9 +141,7 @@ func TestAccessReplicaRevocation(t *testing.T) {
 	a.client.Command("flint:admin:access:bootstrap staff manager").AssertSuccessful()
 	manager := flint.WithPrincipal(a.client.Context(), flint.Principal{Namespace: "staff", Subject: "manager"})
 	operator := flint.Principal{Namespace: "staff", Subject: "staff"}
-	list, create := flint.ResourcePermission(applyKey, resource.List), flint.ResourcePermission(applyKey, resource.Create)
-	edit, upload := flint.ResourcePermission(applyKey, resource.Update), flint.ResourcePermission(applyKey, resource.Import)
-	role := flint.AccessRole{ID: "operator", Name: "Operator", Permissions: []string{list, create, edit, upload}}
+	role := flint.AccessRole{ID: "operator", Name: "Operator", Permissions: permissions}
 	generation := uint64(1)
 	change := func(in flint.AccessChange) {
 		t.Helper()
@@ -151,6 +160,30 @@ func TestAccessReplicaRevocation(t *testing.T) {
 	waitAccessGeneration(t, a.panel, generation)
 	receiver := &replicaBus{incoming: make(chan uint64, 1)}
 	b, _ := startAccessReplica(t, root, key, receiver)
+	return accessReplicas{
+		a: a, b: b, catalog: catalog,
+		replace: func(permissions ...string) uint64 {
+			t.Helper()
+			role.Permissions = permissions
+			change(flint.AccessChange{Operation: flint.AccessPutRole, Role: role})
+			waitAccessGeneration(t, a.panel, generation)
+			return generation
+		},
+		receive: func() {
+			t.Helper()
+			receiver.incoming <- sender.published.Load()
+			waitAccessGeneration(t, b.panel, generation)
+		},
+	}
+}
+
+func TestAccessReplicaRevocation(t *testing.T) {
+	list, create := flint.ResourcePermission(applyKey, resource.List), flint.ResourcePermission(applyKey, resource.Create)
+	edit, upload := flint.ResourcePermission(applyKey, resource.Update), flint.ResourcePermission(applyKey, resource.Import)
+	pair := newAccessReplicas(t, list, create, edit, upload)
+	a, b := pair.a, pair.b
+	business := pair.catalog.Context(a.actor())
+	generation := a.panel.AccessStatus().Generation
 	for _, replica := range []*queuedImportFixture{a, b} {
 		replica.client.Get("/admin/catalog").AssertOK().AssertSee("importPreviewUrl").
 			AssertProp("rows.0.editUrl", "/admin/catalog/1/edit")
@@ -159,9 +192,7 @@ func TestAccessReplicaRevocation(t *testing.T) {
 		}
 	}
 	apply := b.submit(t, b.preview(t))
-	role.Permissions = []string{list, create, edit}
-	change(flint.AccessChange{Operation: flint.AccessPutRole, Role: role})
-	waitAccessGeneration(t, a.panel, generation)
+	generation = pair.replace(list, create, edit)
 	a.client.Get("/admin/catalog").AssertOK().AssertPropMissing("importPreviewUrl")
 	if err := b.panel.CheckAccess(b.actor(), upload); err != nil {
 		t.Fatalf("replica B should still see its previous snapshot: %v", err)
@@ -174,16 +205,13 @@ func TestAccessReplicaRevocation(t *testing.T) {
 	if got := b.panel.AccessStatus().Generation; got != generation-1 {
 		t.Fatalf("B switched snapshots during the worker decision: %d", got)
 	}
-	receiver.incoming <- sender.published.Load()
-	waitAccessGeneration(t, b.panel, generation)
+	pair.receive()
 	b.client.Get("/admin/catalog").AssertOK().AssertPropMissing("importPreviewUrl").
 		AssertProp("rows.0.editUrl", "/admin/catalog/1/edit")
 	b.client.Post("/admin/catalog/import/preview", nil).AssertForbidden()
-	role.Permissions = []string{list, create}
-	change(flint.AccessChange{Operation: flint.AccessPutRole, Role: role})
-	receiver.incoming <- sender.published.Load()
+	pair.replace(list, create)
+	pair.receive()
 	for _, replica := range []*queuedImportFixture{a, b} {
-		waitAccessGeneration(t, replica.panel, generation)
 		replica.client.Get("/admin/catalog").AssertOK().AssertPropMissing("rows.0.editUrl")
 		replica.client.Get("/admin/catalog/1/edit").AssertForbidden()
 		command := resource.UpdateCommand{Revision: "1", Values: map[string]any{"name": "Rejected"}}
@@ -198,6 +226,48 @@ func TestAccessReplicaRevocation(t *testing.T) {
 	for _, table := range []string{"audit_events", "audit_versions", "replica_import_results"} {
 		assertConnectionCount(t, business, table, 0)
 	}
+}
+
+func TestAccessReplicaExportRevocation(t *testing.T) {
+	list := flint.ResourcePermission(applyKey, resource.List)
+	download := flint.ResourcePermission(applyKey, resource.Export)
+	pair := newAccessReplicas(t, list, download)
+	b := pair.b
+	page := b.client.Get("/admin/catalog").AssertOK()
+	path := page.Prop[string]("exportQueueUrl")
+	submission := url.Values{
+		"format": {"csv"}, "mode": {"selected"}, "ids": {`["1"]`},
+		"exportContext": {page.Prop[string]("exportContext")},
+	}
+	queueExport := func(key string) string {
+		t.Helper()
+		return b.client.WithHeader("Idempotency-Key", key).Post(path, submission).
+			AssertStatus(http.StatusAccepted).AssertJSONPath("status", flint.OperationQueued).JSON[flint.Operation]().ID
+	}
+	ready := queueExport("ready")
+	b.run(t, ready, flint.OperationReady)
+	file := "/admin/operations/" + ready + "/download"
+	b.client.Get(file).AssertOK().AssertSee("One")
+	pending := queueExport("pending")
+
+	// A committed the change but the page and the snapshot on B are both old.
+	generation := pair.replace(list)
+	pair.a.client.Get("/admin/catalog").AssertOK().AssertPropMissing("exportQueueUrl")
+	if err := b.panel.CheckAccess(b.actor(), download); err != nil {
+		t.Fatalf("need a stale replica for this test: %v", err)
+	}
+	b.client.WithHeader("Idempotency-Key", "open-page").Post(path, submission).AssertForbidden()
+	b.client.GetJSON(file).AssertForbidden().AssertHeaderMissing("Content-Disposition")
+	op := b.run(t, pending, flint.OperationFailed)
+	if op.Code != "forbidden" || op.Attempt != 1 || op.Processed != 0 || op.Rows != 0 {
+		t.Fatalf("revoked export: %+v", op)
+	}
+	if got := b.panel.AccessStatus().Generation; got != generation-1 {
+		t.Fatalf("B received a new snapshot before the notification: %d", got)
+	}
+	pair.receive()
+	b.client.Get("/admin/catalog").AssertOK().AssertPropMissing("exportQueueUrl").AssertPropMissing("exportUrl")
+	b.client.GetJSON(file).AssertForbidden().AssertHeaderMissing("Content-Disposition")
 }
 
 var errReplicaOffline = errors.New("private directory error")

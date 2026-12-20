@@ -110,6 +110,7 @@ type DoctorReport struct {
 
 type doctorCommand struct {
 	snapshot DoctorSnapshot
+	prefix   indexPrefix
 	asJSON   bool
 	strict   bool
 }
@@ -138,10 +139,13 @@ func (*doctorCommand) Description() string {
 func (c *doctorCommand) Flags(flags *flag.FlagSet) {
 	flags.BoolVar(&c.strict, "strict", false, "Require applied migrations and the installed modules on their writers")
 	flags.BoolVar(&c.asJSON, "json", false, "Emit machine-readable JSON diagnostics")
+	c.prefix = indexPrefix{}
+	flags.Func("index-prefix", "Inspect leading columns (`table:col1,col2`) on the default writer (advisory)",
+		c.prefix.set)
 }
 
 func (c *doctorCommand) Run(ctx context.Context, output *console.Console) error {
-	report := evaluateDoctor(ctx, c.snapshot, c.strict)
+	report := evaluateDoctor(ctx, c.snapshot, c.strict, c.prefix)
 	if c.asJSON {
 		raw, err := json.MarshalIndent(report, "", "  ")
 		if err != nil {
@@ -157,7 +161,7 @@ func (c *doctorCommand) Run(ctx context.Context, output *console.Console) error 
 	return nil
 }
 
-func evaluateDoctor(ctx context.Context, s DoctorSnapshot, strict bool) DoctorReport {
+func evaluateDoctor(ctx context.Context, s DoctorSnapshot, strict bool, prefix indexPrefix) DoctorReport {
 	checks := make([]DoctorCheck, 0, 6)
 	checks = append(checks,
 		checkClientBundle(s),
@@ -183,6 +187,10 @@ func evaluateDoctor(ctx context.Context, s DoctorSnapshot, strict bool) DoctorRe
 			check.Status, check.Message = statusWarn, "SSO provider unavailable. Verify its configuration and connectivity."
 		}
 		checks = append(checks, check)
+	}
+
+	if prefix.table != "" {
+		checks = append(checks, prefix.check(ctx))
 	}
 
 	var summary DoctorSummary

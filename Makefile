@@ -64,7 +64,7 @@ help:
 	  'Client compatibility: test-client-compatibility (React/Vue, previous/current dist, read-only/editable sellers)' \
 	  'Upgrade an installed consumer: FLINT_TEST_UPGRADE_FROM=<commit> test-upgrade' \
 	  'Release verification: release-check (local by default), test-upgrade-matrix, test-integrations, rehearse-rc' \
-	  'Opt-in local measurements: profile (server, imports, React and Vue)' \
+	  'Opt-in local measurements: profile (server, imports, React and Vue), profile-orders (PostgreSQL and MySQL)' \
 	  'Browser and consumer targets: test-browser-minimal, test-browser, test-browser-accounts, test-browser-directory, test-browser-relations, test-browser-orders, test-browser-actions, test-browser-batch-edit-matrix, test-browser-imports, test-browser-operations, test-browser-mcp, test-browser-monitoring, test-browser-messages, test-notifications, test-datagrid, test-accessibility, test-components, test-backoffice, test-consumer' \
 	  'Optional integration checks: test-starter-uploads, test-starter-video, test-integration-db, test-realtime, test-echo' \
 	  'Dokploy MCP environment (Compose CLI only): test-dokploy-mcp' \
@@ -259,6 +259,10 @@ test-browser-messages:
 .PHONY: profile
 profile:
 	GO="$(GO)" NPM="$(NPM)" python3 -B scripts/profile_flint.py
+
+.PHONY: profile-orders
+profile-orders:
+	GO="$(GO)" python3 -B scripts/profile_orders.py
 
 .PHONY: test-client-compatibility
 test-client-compatibility:
