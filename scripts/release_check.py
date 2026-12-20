@@ -15,7 +15,7 @@ import time
 
 from fixture_env import fixture_environment
 from release_candidate import next_candidate
-from release_evidence import CLIENTS, MODULE, Invalid, require, validate
+from release_evidence import CLIENTS, MODULE, PACKAGE_BASE, Invalid, require, sdk_archives, validate
 from release_fixtures import databases
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -59,7 +59,8 @@ def identity():
 def artifacts(head):
     hashes = {}
     for client in CLIENTS:
-        for path in (f'ui/sdk/flint-{client}.tgz', f'ui/dist/{client}/flint-manifest.json',
+        for path in (f'ui/sdk/flint-{client}.tgz', f'ui/sdk/flint-{client}-components.tgz',
+                     f'ui/dist/{client}/flint-manifest.json',
                      f'ui/scaffold/{client}/package-lock.json'):
             data = Path(path).read_bytes()
             require(data == subprocess.check_output(['git', 'show', head + ':' + path], stderr=subprocess.PIPE),
@@ -156,6 +157,7 @@ def initialize(report):
     require(not promotion or mode == 'local' or tag == 'v1.0.0', 'RC evidence applies only to stable promotion')
     report.update(mode=mode, tag=tag, promotion=promotion)
     report['base'], report['baseTag'] = comparison_for(report)
+    report['packageBase'] = report['base'] if report['baseTag'] else PACKAGE_BASE
     if mode == 'published':
         requested = {key: os.getenv(key, '') for key in ADAPTERS}
         report['adapterCommits'] = adapter_commits(tag, requested)
@@ -176,6 +178,7 @@ def initialize(report):
             row['criteria'].remove('B2.1')
         if row['name'] in ('check-api', 'test-api-consumers'):
             row['command'] += ' FLINT_API_BASE=' + report['base']
+            row['command'] += ' FLINT_API_COMPONENT_BASE=' + report['packageBase']
         if row['name'] == 'test-api-consumers':
             row['command'] += ' FLINT_API_CATALOG_BASE=' + report['base']
         if row['name'] == 'test-upgrade-matrix':
@@ -209,8 +212,10 @@ def verify_files(report, directory):
         record = json.loads(data)
         require(record['name'] == row['name'] and record['commit'] == report['commit'] and record['result'],
                 'Incorrect evidence identity')
+        result = record['result']
+        if row['name'] in ('check-api', 'test-api-consumers'):
+            sdk_archives(result, report, row['name'] == 'test-api-consumers')
         if report['mode'] == 'published':
-            result = record['result']
             if row['name'] == 'test-first-login':
                 require(result.get('version') == report['tag'], 'Missing external installation by tag')
             if row['name'] == 'test-integrations':
@@ -247,11 +252,24 @@ def environment(report, work):
                 'CI', 'PLAYWRIGHT_REPORTER', 'PLAYWRIGHT_JSON_OUTPUT_NAME', 'PLAYWRIGHT_JSON_OUTPUT_FILE'):
         env.pop(key, None)
     env.update(FLINT_REPORT_DIR=str(work), FLINT_API_BASE=report['base'], FLINT_API_CATALOG_BASE=report['base'],
+               FLINT_API_COMPONENT_BASE=report['packageBase'],
                FLINT_TEST_UPGRADE_FROM=report['base'], FLINT_TEST_UPGRADE_TO=report['commit'],
                FLINT_RELEASE_MODE=report['mode'], GOTOOLCHAIN='local', GOENV='off', NO_COLOR='1')
     if report['mode'] == 'published':
         env.update(report['requestedAdapters'], FLINT_RELEASE=report['tag'])
     return env
+
+
+def command_failure(code, log):
+    # Expose a known failed target, never arbitrary command output or URLs.
+    targets = {'test-integration-db', 'vet', 'fmt-check', 'lint', 'test-ui', 'ui-check-generated',
+               'test-datagrid', 'test-panel-request', 'test-components', 'test-accessibility',
+               'test-browser-minimal', 'test-consumer', 'test-backoffice', 'check-common'}
+    for line in log:
+        failure = re.fullmatch(r'make(?:\[\d+\])?: \*\*\* \[(?:Makefile:\d+: )?([a-z-]+)\] Error \d+', line.strip())
+        if failure and failure[1] in targets:
+            return f"Command failed (exit {code}) in {failure[1]}"
+    return f"Command failed (exit {code})"
 
 
 def execute(name, report):
@@ -272,7 +290,7 @@ def execute(name, report):
                                     r'ℹ pass \d+|0 issues\.)', line.rstrip()):
                         print(name, line.strip(), flush=True)
             if proc.returncode:
-                raise Invalid(f'Command failed (exit {proc.returncode})')
+                raise Invalid(command_failure(proc.returncode, log))
         result = validate(name, ''.join(log), work, report)
     unchanged(report)
     return result

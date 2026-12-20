@@ -9,24 +9,48 @@ import unittest
 from unittest.mock import patch
 
 import release_check as gate
-from release_evidence import Invalid, MODULE, browser, coverage, section_cells, upgrades, validate
+from release_evidence import (ARCHIVES, PACKAGE_BASE, Invalid, MODULE, browser, coverage, sdk_archives,
+                              section_cells, upgrades, validate, video_restarts)
+from upgrade_client import archive_proof
 
 
 class ReleaseTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.archives = {name: archive_proof(Path(path).read_bytes(), name) for name, path in ARCHIVES.items()}
+
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.directory = Path(folder.name)
         self.rows = [dict(name=name, commit='a', status='pass', evidence=[name + '.json']) for name in gate.CHECKS]
+        hashes = {path: self.archives[name]['sha256'] for name, path in ARCHIVES.items()}
+        self.report = dict(commit='a', tree='tree', base='b', baseTag=None, tag=None, mode='local', packageBase=PACKAGE_BASE,
+                           dirty=False, artifacts=hashes, checks=self.rows)
         for row in self.rows:
             path = self.directory / row['evidence'][0]
-            gate.write(path, dict(name=row['name'], commit='a', result={'count': 1}))
+            result = {'count': 1}
+            if row['name'] in ('check-api', 'test-api-consumers'):
+                packages = {}
+                for name, archive in self.archives.items():
+                    proof = dict(**archive, sourceSHA256='a' * 64, lockSHA256='b' * 64, browser=True)
+                    packages[name] = dict(status='compatible', before=proof, after=proof)
+                result = dict(packageBase=PACKAGE_BASE, archives=packages)
+            gate.write(path, dict(name=row['name'], commit='a', result=result))
             row['sha256'] = hashlib.sha256(path.read_bytes()).hexdigest()
-        self.report = dict(commit='a', tree='tree', base='b', baseTag=None, tag=None, mode='local',
-                           dirty=False, artifacts={'archive': 'abc'}, checks=self.rows)
+
+    @staticmethod
+    def archive_at_revision(command, **kwargs):
+        return Path(command[-1].split(':')[1]).read_bytes()
+
+    def test_failure_discloses_only_a_known_target(self):
+        log = ['make[1]: *** [secret-host] Error 1', 'fake URL', 'make[2]: *** [Makefile:132: ui-check-generated] Error 1']
+        self.assertEqual(gate.command_failure(2, log), 'Command failed (exit 2) in ui-check-generated')
+        self.assertEqual(gate.command_failure(1, log[:2]), 'Command failed (exit 1)')
 
     def test_required(self):
-        gate.verify_files(self.report, self.directory)
+        with patch('release_evidence.subprocess.check_output', side_effect=self.archive_at_revision):
+            gate.verify_files(self.report, self.directory)
         for status in ('skipped', 'unverified', 'fail'):
             self.rows[-1]['status'] = status
             self.assertRaises(Invalid, gate.verify_files, self.report, self.directory)
@@ -46,7 +70,7 @@ class ReleaseTest(unittest.TestCase):
         identity = dict(commit='a', tree='tree', dirty=False)
         self.report['rehearsalVersions'] = gate.next_candidate([])
         with patch.object(gate, 'identity', return_value=identity), \
-             patch.object(gate, 'artifacts', return_value={'archive': 'abc'}) as hashes, \
+             patch.object(gate, 'artifacts', return_value=self.report['artifacts']) as hashes, \
              patch.object(gate, 'git', return_value='') as tags, \
              patch.object(gate, 'comparison', return_value=('b', None)):
             gate.unchanged(self.report)
@@ -122,7 +146,8 @@ class ReleaseTest(unittest.TestCase):
             return 'tree' if args[-1] == 'a^{tree}' else 'a' * 40
 
         with patch.dict(os.environ, FLINT_RC_REPORT=str(path)), patch.object(gate, 'git', side_effect=resolve), \
-             patch.object(gate, 'artifacts', return_value=self.report['artifacts']):
+             patch.object(gate, 'artifacts', return_value=self.report['artifacts']), \
+             patch('release_evidence.subprocess.check_output', side_effect=self.archive_at_revision):
             gate.write(path, self.report)
             self.assertRaises(Invalid, gate.verify_rc, candidate)
             versions = {MODULE: label, **{path: 'v0.1.0-rc.1' for path in gate.ADAPTERS.values()}}
@@ -177,6 +202,57 @@ class ReleaseTest(unittest.TestCase):
                 with self.subTest(target=target):
                     self.assertRaises(Invalid, validate, target, '', Path(folder), self.report)
         self.assertRaises(Invalid, browser, 'Running 2 tests using 1 worker\n  1 passed (3s)\n  1 skipped\n', True)
+
+    def test_required_sdk_archives(self):
+        packages = {}
+        lines = []
+        for name, path in ARCHIVES.items():
+            expected = archive_proof(Path(path).read_bytes(), name)
+            self.report['artifacts'][path] = expected['sha256']
+            packages[name] = dict(status='compatible')
+            for stage in ('before', 'after'):
+                packages[name][stage] = dict(**expected, sourceSHA256='a' * 64, lockSHA256='b' * 64)
+                lines.append(f'PASS archive {name} {stage} npm ci, typecheck, build, form, row action, 320px')
+        data = dict(packageBase=PACKAGE_BASE, archives=packages)
+        log = '\n'.join(lines)
+
+        with patch('release_evidence.subprocess.check_output', side_effect=self.archive_at_revision):
+            for installing in (True, False):
+                proof = sdk_archives(data, self.report, installing, log)
+                self.assertEqual(len(proof['archives']), 4)
+                self.assertEqual(sdk_archives(proof, self.report, installing), proof)
+                if installing:
+                    after = proof['archives'][next(iter(ARCHIVES))]['after']
+                    with patch.dict(after, browser=False):
+                        self.assertRaises(Invalid, sdk_archives, proof, self.report, True)
+                for name in ARCHIVES:
+                    missing = {k: v for k, v in packages.items() if k != name}
+                    with patch.dict(data, archives=missing):
+                        self.assertRaises(Invalid, sdk_archives, data, self.report, installing, log)
+                    after = packages[name]['after']
+                    keys = ['version', 'sha256']
+                    if installing:
+                        keys.extend(['integrity', 'installedSHA256', 'installedFiles', 'sourceSHA256', 'lockSHA256'])
+                    for key in keys:
+                        with self.subTest(package=name, key=key), patch.dict(after, {key: ''}):
+                            self.assertRaises(Invalid, sdk_archives, data, self.report, installing, log)
+            self.assertRaises(Invalid, sdk_archives, data, self.report, True, '\n'.join(lines[:-1]))
+            with patch.dict(data, packageBase='a'):
+                self.assertRaises(Invalid, sdk_archives, data, self.report, True, log)
+
+    def test_video_and_component_proofs_are_not_optional(self):
+        log = '--- PASS: TestVideoRuntimeFlagOnSharedBinary (1s)\n--- PASS: TestVideoAcrossProcessRestart (1s)'
+        for target in ('products', 'messages', 'sellers'):
+            for client in ('react', 'vue'):
+                log += f'\n    --- PASS: TestVideoAcrossProcessRestart/{target}/{client} (1s)'
+        self.assertEqual(len(video_restarts(log)), 6)
+        self.assertRaises(Invalid, video_restarts, log.replace('sellers/vue', 'products/vue'))
+        log = '--- PASS: TestGeneratedComponentPolicies (1s)'
+        for client in ('react', 'vue'):
+            log += f'\n--- PASS: TestComponentPolicies/{client} (1s)\n[typecheck:extensions] passed'
+        self.assertRaises(Invalid, validate, 'test-generated-components', log, self.directory, self.report)
+        log += '\n--- PASS: TestGeneratedComponentsWithBundledSDK (1s)'
+        self.assertTrue(validate('test-generated-components', log, self.directory, self.report)['bundledSDK'])
 
     def test_both_clients_must_link_and_recover_from_sso_outages(self):
         rows = []

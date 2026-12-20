@@ -10,6 +10,8 @@ import subprocess
 import tempfile
 from threading import Thread
 
+from sdk_consumers import component_dependencies, check_component_peers, draft_list, exercise
+
 root = Path(__file__).resolve().parents[1]
 ui = root / 'ui'
 
@@ -53,20 +55,7 @@ def component_app(work, client, minimum):
     config = json.loads((ui / 'package.json').read_text())
     app = work / client
     app.mkdir(parents=True)
-    entry, component = ('main.tsx', 'DraftList.tsx') if client == 'react' else ('main.ts', 'DraftList.vue')
-    deps = {'vite': '7.3.8' if minimum else config['devDependencies']['vite']}
-    if client == 'react':
-        deps.update({
-            'react': '18.2.0' if minimum else config['dependencies']['react'],
-            'react-dom': '18.2.0' if minimum else config['dependencies']['react-dom'],
-            '@types/react': '18.3.33' if minimum else config['devDependencies']['@types/react'],
-            '@types/react-dom': '18.3.7' if minimum else config['devDependencies']['@types/react-dom'],
-        })
-    else:
-        deps['vue'] = '3.5.0' if minimum else config['dependencies']['vue']
-        deps['@vitejs/plugin-vue'] = config['devDependencies']['@vitejs/plugin-vue']
-        (app / 'vite.config.mjs').write_text("import vue from '@vitejs/plugin-vue'\nexport default { plugins: [vue()] }\n")
-
+    deps = component_dependencies(app, client, config, minimum)
     name = f'@assurrussa/flint-{client}-components'
     archive = f'flint-{client}-components.tgz'
     shutil.copyfile(ui / 'sdk' / archive, app / archive)
@@ -75,25 +64,8 @@ def component_app(work, client, minimum):
     flags = ['--ignore-scripts', '--no-audit', '--no-fund', '--prefer-offline']
     subprocess.run([npm, 'install', *flags, './' + archive], cwd=app, check=True)
     subprocess.run([npm, 'ci', *flags, '--offline'], cwd=app, check=True)
-    installed = json.loads((app / 'package-lock.json').read_text())['packages']
-    package = installed['node_modules/' + name]
-    if package.get('dependencies') or set(package.get('peerDependencies', {})) != {client}:
-        raise RuntimeError(f'{name} must require only {client}')
-    for dep in installed:
-        if dep.endswith('node_modules/@assurrussa/flint-' + client) or any(
-                part in dep for part in ('@inertiajs/', '@tiptap/', 'tus-js-client')):
-            raise RuntimeError(f'Unexpected panel dependency {dep}')
-    for dep, version in deps.items():
-        if installed['node_modules/' + dep]['version'] != version:
-            raise RuntimeError(f'Changed host version for {dep}')
-
-    for file in [entry, 'preview.css', 'preview.ts']:
-        shutil.copyfile(examples / file, app / file)
-    (app / 'index.html').write_text((examples / 'index.html').read_text().replace('ENTRY', entry))
-    source = (examples / component).read_text()
-    if minimum:
-        source = source.replace(name + '/datagrid', name).replace(name + '/form', name)
-    (app / component).write_text(source)
+    check_component_peers(app, name, client, deps)
+    draft_list(app, client, examples, name, minimum)
     tsconfig = json.loads((examples / 'tsconfig.json').read_text())
     tsconfig['compilerOptions'].update(skipLibCheck=False, allowImportingTsExtensions=False)
     (app / 'tsconfig.json').write_text(json.dumps(tsconfig))
@@ -104,7 +76,7 @@ def component_app(work, client, minimum):
     print('PASS components', client, deps[client], 'Vite', deps['vite'], flush=True)
 
 
-def browser_check(work, report=None):
+def browser_check(work, report=None, upgrade=False):
     handler = partial(SimpleHTTPRequestHandler, directory=str(work / 'dist'))
     with ThreadingHTTPServer(('127.0.0.1', 0), handler) as server:
         thread = Thread(target=server.serve_forever, daemon=True)
@@ -114,9 +86,10 @@ def browser_check(work, report=None):
             env = os.environ.copy()
             if report and env.get('FLINT_REPORT_DIR'):
                 env['FLINT_REPORT_DIR'] = str(Path(env['FLINT_REPORT_DIR']) / report)
-            subprocess.run(['node', root / 'testdata/docs/check-ui.mjs', origin], env=env, check=True)
+            flags = ['--upgrade'] if upgrade else []
+            subprocess.run(['node', root / 'testdata/docs/check-ui.mjs', origin, *flags], env=env, check=True)
             if (work / 'dist/react/gallery').is_dir():
-                subprocess.run(['node', root / 'testdata/docs/check-gallery.mjs', origin], env=env, check=True)
+                subprocess.run(['node', root / 'testdata/docs/check-gallery.mjs', origin, work], env=env, check=True)
         finally:
             server.shutdown()
             thread.join()
@@ -128,10 +101,14 @@ if __name__ == '__main__':
     parser.add_argument('--output', type=Path, help='Optional directory for fresh react/ and vue/ builds')
     parser.add_argument('--browser', action='store_true', help='Check both examples with Chromium')
     parser.add_argument('--components', action='store_true', help='Test the standalone archives in clean projects')
+    parser.add_argument('--upgrade-report', type=Path, help='Compare installed SDKs from --source to the checkout')
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix='flint.docs-ui-') as folder:
         work = Path(folder).resolve()
-        if args.components:
+        if args.upgrade_report:
+            result = exercise(work, args.source.resolve(), browser_check)
+            args.upgrade_report.write_text(json.dumps(result, indent=2) + '\n')
+        elif args.components:
             for name in ('minimum', 'current'):
                 for client in ('react', 'vue'):
                     component_app(work / name, client, name == 'minimum')

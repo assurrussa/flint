@@ -1,7 +1,9 @@
 package flint_test
 
 import (
+	"encoding/json"
 	"net/http"
+	"os"
 	"testing"
 
 	laravel "go.laravel.com"
@@ -61,12 +63,20 @@ func TestStandaloneScreens(t *testing.T) {
 }
 
 func TestStandaloneGridSummaryUsesProjectedColumns(t *testing.T) {
+	data, err := os.ReadFile("testdata/sdk-consumer/readonly.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var readOnly flint.GridRow
+	if err := json.Unmarshal(data, &readOnly); err != nil {
+		t.Fatal(err)
+	}
 	cfg := panelConfig()
 	cfg.ClientFS = nil
 	grid := flint.Grid{
 		Title:   "Report",
 		Columns: []flint.GridColumn{{Key: "title", Label: "Title"}, {Key: "date", Label: "Date", Sortable: true}},
-		Rows:    []flint.GridRow{{ID: "1", Values: map[string]any{"date": "Today", "title": "Draft", "private": "secret"}}},
+		Rows:    []flint.GridRow{{ID: "1", Values: map[string]any{"date": "Today", "title": "Draft", "private": "secret"}}, readOnly},
 	}
 	index := func(r *web.Request) *web.Response { return flint.RenderGrid(r, grid) }
 	panel := flint.New(cfg, flint.Module{ID: "summary", Routes: []flint.Route{flint.Get("/report", index).Renders(flint.GridPage)}})
@@ -75,7 +85,8 @@ func TestStandaloneGridSummaryUsesProjectedColumns(t *testing.T) {
 	app.Get(path).AssertOK().AssertPropMissing("grid.summaryFields")
 	grid.SummaryFields = []string{"date"}
 	app.Get(path).AssertOK().AssertProp("grid.summaryFields.0", "date").
-		AssertProp("grid.rows.0.values.title", "Draft").AssertPropMissing("grid.rows.0.values.private")
+		AssertProp("grid.rows.0.values.title", "Draft").AssertPropMissing("grid.rows.0.values.private").
+		AssertProp("grid.rows.1.values.title", "Archived draft").AssertPropMissing("grid.rows.1.actions")
 	for _, fields := range [][]string{{"private"}, {"date", "date"}, {""}} {
 		grid.SummaryFields = fields
 		app.Get(path).AssertStatus(http.StatusInternalServerError)

@@ -89,6 +89,10 @@ command, repeat the entry from the report with the same revision, using
 - [Public contracts](api-compatibility.md) and previous consumers use the
   preceding reachable v1 tag. Until the first tag the fixed comparison is
   [67f0598](https://github.com/assurrussa/flint/commit/67f059812fed4ba8ff5fe4c2297b46d6592c59cc).
+  For the four [client archives](api-compatibility.md#run-the-checks)
+  and `/form`, start at `7d9bfd5`. Check both the archive comparison and
+  the before/after installations. Each must include React and Vue for
+  the full panel SDK and the standalone components.
   Record intentional breaks separately in the [changelog](../CHANGELOG.md).
 - First login installs a canonical Go module from the checkout via a file
   proxy in an empty module cache. It verifies the installed SDK archives
@@ -99,7 +103,10 @@ command, repeat the entry from the report with the same revision, using
 - The six fresh installations retain live tabs and queued work through
   replacement, then recover backups. `make test-import-restart` separately
   interrupts a split-database worker before and after the business commit.
-  `make test-sso` uses a local TLS issuer. A production issuer, real iPhone
+  `check-all` also replaces the HTTP process while uploading videos for
+  products, messages and sellers on each client. Generated extensions must
+  type-check against the installed archives in both frameworks.
+  `make test-sso` uses local TLS issuers. A production issuer, real iPhone
   and external media processor require independent verification.
 
 ### Read the evidence
@@ -163,8 +170,10 @@ adapter versions and `FLINT_RC_REPORT`. Check the remaining issues and
 
 ## Upgrade and migration inventory
 
-From `67f0598`, the upload refactoring and release tooling add no database
-migrations. Keep the existing prefix and key. For older installations,
+Keep the existing prefix and key. Independent sign-in includes a
+[provider migration](admin-auth.md#upgrade-existing-sso-links). Stop old
+writers before migrating and retain a restorable database backup.
+For older installations,
 review the [migration examples](../CHANGELOG.md) and the
 [upgrade from #177](upgrade-from-177.md) before changing dependencies.
 

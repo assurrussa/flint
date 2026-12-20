@@ -65,6 +65,51 @@ def check_package(ui, contents, stage, name, label=None):
             raise SystemExit(f"{client} {stage}: invalid {label} lockfile {key}")
 
 
+def package_files(contents):
+    files = {}
+    with tarfile.open(fileobj=io.BytesIO(contents), mode="r:gz") as archive:
+        for member in archive:
+            if member.isdir():
+                continue
+            key = member.name.removeprefix("package/")
+            if not member.isfile() or key == member.name or key in files or ".." in Path(key).parts:
+                raise ValueError("Unexpected archive entry")
+            files[key] = hashlib.sha256(archive.extractfile(member).read()).hexdigest()
+    return files
+
+
+def package_proof(contents, version, integrity, files):
+    return dict(version=version, sha256=hashlib.sha256(contents).hexdigest(), integrity=integrity,
+                installedFiles=len(files),
+                installedSHA256=hashlib.sha256(json.dumps(files, sort_keys=True).encode()).hexdigest())
+
+
+def archive_proof(contents, name):
+    """Derive the expected installation from a trusted Git object independently of npm."""
+    with tarfile.open(fileobj=io.BytesIO(contents), mode="r:gz") as archive:
+        meta = json.load(archive.extractfile("package/package.json"))
+    if meta["name"] != name:
+        raise ValueError("Unexpected archive identity")
+    integrity = "sha512-" + base64.b64encode(hashlib.sha512(contents).digest()).decode()
+    return package_proof(contents, meta["version"], integrity, package_files(contents))
+
+
+def installed_package(ui, name, contents, stage):
+    """Check the installed files even when two different archives have the same version."""
+    check_package(ui, contents, stage, name)
+    path = ui / "node_modules" / name
+    lock = json.loads((ui / "package-lock.json").read_text())["packages"]["node_modules/" + name]
+    if lock.get("resolved") != "file:flint-sdk.tgz" or path.resolve() != ui.resolve() / "node_modules" / name:
+        raise SystemExit(f"{name} {stage}: expected a local SDK archive")
+    if any(item.is_symlink() for item in path.rglob("*")):
+        raise SystemExit(f"{name} {stage}: expected a clean npm installation")
+    actual = {item.relative_to(path).as_posix(): hashlib.sha256(item.read_bytes()).hexdigest()
+              for item in path.rglob("*") if item.is_file() and "node_modules" not in item.relative_to(path).parts}
+    check_unchanged(package_files(contents), actual, f"{name} {stage}")
+    metadata = json.loads((path / "package.json").read_text())
+    return package_proof(contents, metadata["version"], lock["integrity"], actual)
+
+
 def snapshot(ui):
     dist = ui / "dist"
     if not (dist / "flint-manifest.json").is_file():

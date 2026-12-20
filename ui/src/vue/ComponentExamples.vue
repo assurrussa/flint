@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, type Component } from 'vue'
-import { clients, copyExample, examples, sourceFor } from '../shared/componentExamples.ts'
+import { clients, copyExample, examples, hasStandalonePackage, sourceFor } from '../shared/componentExamples.ts'
 import Button from './Button.vue'
 import { useLocale } from './locale.ts'
 import Select from './Select.vue'
@@ -12,6 +12,7 @@ const emit = defineEmits<{ openShell: [] }>()
 const { t } = useLocale()
 const generation = ref(0)
 const notice = ref('')
+const target = ref('panel')
 const code = ref<HTMLPreElement>()
 const preview = computed(() => previews['../shared/examples/' + name.value + '.vue'])
 async function copy() {
@@ -42,8 +43,12 @@ async function copy() {
         </div>
       </section>
       <section class="flint-example-source" :aria-label="t('Example code')">
+        <Select v-if="hasStandalonePackage(name)" v-model="target" :aria-label="t('Example package')" @change="notice = ''">
+          <option value="panel">{{ t('Panel SDK') }}</option>
+          <option value="standalone">{{ t('Standalone components') }}</option>
+        </Select>
         <Tabs v-slot="{ item }" :items="clients" default-key="Vue" :label="t('Example language')" @change="notice = ''">
-          <pre :key="name" ref="code" tabindex="0"><code>{{ sourceFor(name, item.key) }}</code></pre>
+          <pre :key="name + item.key + target" ref="code" tabindex="0"><code>{{ sourceFor(name, item.key, target === 'standalone') }}</code></pre>
         </Tabs>
         <footer>
           <span role="status">{{ notice && t(notice) }}</span>
