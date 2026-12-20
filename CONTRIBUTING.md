@@ -127,7 +127,7 @@ formatting rules that `make fmt-check` verifies.
 format and lint checks, UI checks, Chromium scenarios for React and Vue, and a
 clean consumer that installs the packaged module and both SDKs. Go tests,
 vet and lint cover the root, starter, GoUploads, Media Resizer, MCP and
-[Health example](docs/queue-monitor.md#check-the-worker-and-scheduler) modules.
+[Health example](docs/queue-monitor.md#check-the-queue-worker-and-scheduler) modules.
 Use `make test-health` to run just the example with a disposable SQLite
 database, real Laravel commands and both clients. It needs no external services.
 Three further clean builds each require a single integration to check that
@@ -400,8 +400,8 @@ To manage the library and enable updates from GitHub Actions, follow these steps
 3. Open [the Context7 workflow](https://github.com/assurrussa/flint/actions/workflows/context7.yml).
    Select `main`. If you just updated the library manually, leave `refresh`
    unchecked. Otherwise enable it to request a new index and wait for
-   processing. Run `smoke` for eight questions, `full` for all 76 or
-   `guide` for the 38 searches offered by the documentation site.
+   processing. Run `smoke` for eight questions, `full` for all 84 or
+   `guide` for the 42 searches offered by the documentation site.
    Check the recorded update time and the retrieval report. An accepted
    refresh request alone gives no guarantee that a page is searchable.
 
@@ -430,7 +430,7 @@ does not replay previous events. Dispatch the workflow after adding it.
   set and scoring version. A search with no documents counts as a miss.
   Quota or service errors interrupt the run.
 
-The [question set](testdata/docs/context7.json) covers 38 topics in English
+The [question set](testdata/docs/context7.json) covers 42 topics in English
 and Russian. Each query gets one attempt at retrieval. A hit requires an
 expected Flint source and evidence in that same excerpt. Generic library
 rules, other repositories and a term found only in a different chapter

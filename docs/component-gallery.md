@@ -43,6 +43,31 @@ and [Vue](../ui/src/shared/examples/SectionEditor.vue) versions. The same
 component accepts a [server section](resource-forms.md#independent-drafts-on-a-custom-page)
 with its own version and save URL.
 
+## Return focus after closing a Modal or Drawer
+
+Use `Modal` or `Drawer` from the full React or Vue SDK. In the
+[React example](../testdata/docs/Dialogs.tsx) or
+[Vue example](../testdata/docs/Dialogs.vue), choose **Modal** or **Drawer**
+and type in the **Note** field. The caret stays in that field as the parent
+updates. Press Escape to return focus to the button that opened the dialog.
+
+If a save can remove the button or disable it, supply `focusFallback`
+in React or `:focus-fallback` in Vue. Return a focusable control that
+will still be on the page, such as a **Return to list** button. The
+SDK reads the current target when the dialog closes. An inline callback
+is fine. In the same example, choose **Remove opener** while editing,
+then press Escape or choose **Unmount**. Focus moves to **Return to list**.
+
+<details lang="ru">
+<summary>Как вернуть фокус после закрытия окна</summary>
+
+Если после сохранения строка исчезнет, укажите доступную кнопку через
+`focusFallback` в React или `:focus-fallback` в Vue. Проверьте ввод
+в `Modal` и `Drawer`, затем удалите исходную кнопку и закройте окно
+клавишей Escape. Фокус должен перейти на запасную кнопку.
+
+</details>
+
 ## Use the example in your application
 
 1. For a page inside the panel, [prepare the client SDK](sdk.md). Copy the

@@ -1,4 +1,4 @@
-package office
+package office_test
 
 import (
 	"context"
@@ -11,14 +11,15 @@ import (
 
 	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/resource"
+	"github.com/assurrussa/flint/testdata/docs/office"
 )
 
 func TestReviewRequest(t *testing.T) {
 	for _, client := range []flint.Client{flint.React, flint.Vue} {
 		t.Run(string(client), func(t *testing.T) {
 			cfg := officeConfig(client)
-			var commands []ReviewRequest
-			schedule := func(_ context.Context, input ReviewRequest) error {
+			var commands []office.ReviewRequest
+			schedule := func(_ context.Context, input office.ReviewRequest) error {
 				commands = append(commands, input)
 				return nil
 			}
@@ -28,7 +29,7 @@ func TestReviewRequest(t *testing.T) {
 				}
 				return nil
 			}
-			panel := flint.New(cfg, flint.Shell(Reviews(schedule, allowed))...)
+			panel := flint.New(cfg, flint.Shell(office.Reviews(schedule, allowed))...)
 			app := laraveltest.New(t, laravel.Options{Packages: []laravel.Package{panel}})
 			const path = "/office/reviews"
 			app.Get(path).AssertStatus(http.StatusForbidden)
@@ -43,8 +44,10 @@ func TestReviewRequest(t *testing.T) {
 			reviewer.PostJSON(path, map[string]string{"email": "editor", "fee": "12.345", "day": "2027-02-29", "at": "24:01"}).
 				AssertStatus(http.StatusUnprocessableEntity).AssertInvalid("email", "fee", "day", "at")
 			for _, clock := range []string{"09:15", "09:15:30"} {
-				reviewer.PostJSON(path, map[string]string{"email": "editor@example.test", "fee": "12.50", "day": "2027-01-15",
-					"at": clock, "team": "another office"}).AssertStatus(http.StatusNoContent)
+				reviewer.PostJSON(path, map[string]string{
+					"email": "editor@example.test", "fee": "12.50", "day": "2027-01-15",
+					"at": clock, "team": "another office",
+				}).AssertStatus(http.StatusNoContent)
 			}
 			if len(commands) != 2 || commands[0].Fee != "12.50" || commands[0].At != "09:15" || commands[1].At != "09:15:30" {
 				t.Fatalf("unexpected review commands: %+v", commands)

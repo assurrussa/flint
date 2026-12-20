@@ -6,7 +6,7 @@ plus the oldest pending job's dispatch timestamp when the driver reports it.
 It reads a snapshot on page load. It does not show job payloads, errors,
 throughput or worker health, and does not purge queues or cancel workflows.
 
-If the queue is empty but emails are late, [check the worker and scheduler](#check-the-worker-and-scheduler).
+If the queue is empty but emails are late, [check the worker and scheduler](#check-the-queue-worker-and-scheduler).
 
 In the starter, **Queues** is enabled by default with the separate Flint login
 and Access. Set `FLINT_QUEUE_MONITOR=false` to hide it. The starter monitors
@@ -46,11 +46,11 @@ For `TestQueueJobControl`, set `FLINT_TEST_QUEUE_CONTROL_POSTGRES_URL` and
 databases. The suites install different Laravel queue migrations; do not point
 them at the same database.
 
-## Check the worker and scheduler
+## Check the queue worker and scheduler
 
-An empty queue tells you how much work is waiting. To see whether a
-worker has responded recently, send a small job at a known interval. Track the
-scheduler separately so you can tell which signal is missing.
+If email arrives late but the queue is empty, check when a worker last
+completed a small scheduled job. Track the scheduler separately. A missing
+job can mean it was never dispatched, or that no worker processed it.
 
 The [optional host example](../examples/health/widget.go) reads one stored
 report from [Health for Laravel Go](https://github.com/spatie/laravel-health-go/tree/v0.1.3).
@@ -111,6 +111,16 @@ To disable the widget, omit its module. Existing monitors, checks, stored
 results and personal layout choices belong to the application. Run
 `make test-health` in the Flint checkout to exercise both clients, a stopped
 worker, a missed scheduler signal and recovery on temporary SQLite.
+
+<details lang="ru">
+<summary>Как проверить, работает ли обработчик пустой очереди</summary>
+
+Отправляйте контрольное задание по расписанию и проверяйте отдельно
+сигнал планировщика. Если отчёт Health устарел, проверьте процесс,
+который запускает `health:check`, и общий кеш. Свежий отчёт с опоздавшим
+заданием — повод проверить очередь, нагрузку и обработчик.
+
+</details>
 
 ## Inspect a database queue
 
