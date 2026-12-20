@@ -15,6 +15,7 @@ import (
 	"github.com/assurrussa/flint/internal/importing"
 	"github.com/assurrussa/flint/internal/panelstore"
 	"github.com/assurrussa/flint/resource"
+	"github.com/assurrussa/flint/telemetry"
 )
 
 type (
@@ -38,6 +39,7 @@ type importColumn struct {
 
 // ImportOptions declares a bounded model-backed preview. Configuration is frozen at registration.
 type ImportOptions[T any] struct {
+	observer              telemetry.ImportObserver
 	derivedSlugs          []slugPlan
 	planFields            []string
 	fields, match, unique []string
@@ -53,6 +55,12 @@ type ImportOptions[T any] struct {
 	maxBytes              int64
 	limitsSet             bool
 	columns               map[string]*importColumn
+}
+
+// Observe measures reads, batch validation and writes for this import.
+func (o *ImportOptions[T]) Observe(observer telemetry.ImportObserver) *ImportOptions[T] {
+	o.observer = observer
+	return o
 }
 
 // Fields declares required public input keys in display order.

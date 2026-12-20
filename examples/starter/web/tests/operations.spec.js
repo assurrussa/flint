@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 import { grantOrderReports, importWorkbook, previewOrderReports, readRows, signInDirectory } from './support.js';
 
@@ -139,6 +140,14 @@ test('queued import remaps a stored source and applies only a confirmed preview'
   await button(report, 'Close').click();
   await page.goto(products + '?filter.search=QUEUE-001');
   await expect(page.getByRole('row').filter({ hasText: 'Queued lamp' })).toHaveCount(1);
+  const metrics = process.env.FLINT_TEST_METRICS_DIR;
+  if (metrics && process.env.FLINT_TEST_TELEMETRY !== 'off') {
+    // A worker can finish the import between two exports. Observe the live
+    // process before Playwright tears down the web server and its children.
+    const worker = metrics + '/' + info.project.name + '/flint-worker.prom';
+    await expect.poll(() => readFile(worker, 'utf8'), { timeout: 15000 })
+      .toContain('flint_queue_attempts_total{process="worker",outcome="succeeded"} 3');
+  }
 });
 
 test('a queued XLSX import survives sign-out and reopens its report in a new session', async ({ page }) => {

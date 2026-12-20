@@ -85,6 +85,7 @@ type Cache struct {
 	awaitingInitial bool
 	firstAck        chan struct{}
 	pending         uint64
+	announced       atomic.Uint64
 	force           bool
 	wake            chan struct{}
 
@@ -444,6 +445,16 @@ func (c *Cache) Watch(ctx context.Context) <-chan struct{} {
 	return ch
 }
 
+// Superseded reports whether a newer generation has been announced or
+// installed. The normal RCU decision remains valid for in-flight work.
+func (c *Cache) Superseded(generation uint64) bool {
+	if generation < c.announced.Load() {
+		return true
+	}
+	current, ok := c.values.Get(snapshotKey)
+	return ok && generation < current.index.Generation()
+}
+
 // Notify schedules a local refresh if generation is newer. Zero forces a refresh.
 func (c *Cache) Notify(generation uint64) {
 	if prior, ok := c.values.Get(snapshotKey); ok && generation != 0 && generation <= prior.index.Generation() {
@@ -452,6 +463,9 @@ func (c *Cache) Notify(generation uint64) {
 	c.requestsMu.Lock()
 	defer c.requestsMu.Unlock()
 	c.pending = max(c.pending, generation)
+	// Preserve the highest known version while requests are coalesced,
+	// during the load itself and if a refresh fails.
+	c.announced.Store(max(c.announced.Load(), generation))
 	c.force = c.force || generation == 0
 	signal(c.wake)
 }

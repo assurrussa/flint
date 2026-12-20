@@ -95,6 +95,7 @@ or add a [custom page](custom-pages.md).
 - [Media Resizer](../integrations/mediaresizer/README.md) — Request image and video variants from Media Resizer.
 - [Notification delivery](../notifyhub/README.md) — Connect Laravel notifications to NotifyHub.
 - [Realtime updates](../realtime/README.md) — Authorize private and presence channels.
+- [SQL Inspector and telemetry](observability.md) — Measure page preparation, table reads and queued imports.
 - [Queue monitor](queue-monitor.md) — Inspect pending, delayed and reserved jobs. Check for missed heartbeats when the queue is empty.
 - [Workflow monitor](workflow-monitor.md) — Read the native Laravel workflow journal.
 - [Developer MCP](developer-mcp.md) — Inspect page and form metadata from an IDE.

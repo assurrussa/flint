@@ -3,6 +3,7 @@ package laravelmodel_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -23,6 +24,7 @@ import (
 	"github.com/assurrussa/flint/internal/panel"
 	"github.com/assurrussa/flint/resource"
 	"github.com/assurrussa/flint/resource/fields"
+	"github.com/assurrussa/flint/telemetry"
 )
 
 type queuedItem struct {
@@ -31,11 +33,12 @@ type queuedItem struct {
 }
 
 func queuedImport(
-	t *testing.T, ctx context.Context, policy func(context.Context, resource.Operation, *queuedItem) error,
+	ctx context.Context, tb testing.TB, observer telemetry.ImportObserver,
+	policy func(context.Context, resource.Operation, *queuedItem) error,
 ) laravelmodel.Importable {
-	t.Helper()
+	tb.Helper()
 	if err := importing.Migration().Run(ctx); err != nil {
-		t.Fatal(err)
+		tb.Fatal(err)
 	}
 	if err := schema.Create(ctx, "queued_items", func(table *schema.Blueprint) {
 		table.ID()
@@ -43,7 +46,7 @@ func queuedImport(
 		table.String("label")
 		table.BigInteger("revision")
 	}); err != nil {
-		t.Fatal(err)
+		tb.Fatal(err)
 	}
 	c, err := laravelmodel.Compile(resource.Definition[queuedItem]{
 		Key: "items", Title: "Items", Concurrency: resource.Concurrency{RevisionColumn: "revision"},
@@ -55,12 +58,50 @@ func queuedImport(
 		Authorize: policy,
 		History:   laravelmodel.History[queuedItem]().Fields("name", "label"),
 		Import: new(laravelmodel.ImportOptions[queuedItem]).Fields("name", "label").MatchBy("name").
-			AllowCreate().AllowUpdate().AllowApply().AllowQueue().Authorize(func(context.Context) error { return nil }),
+			AllowCreate().AllowUpdate().AllowApply().AllowQueue().Observe(observer).Authorize(func(context.Context) error { return nil }),
 	})
+	if err != nil {
+		tb.Fatal(err)
+	}
+	return asCap[laravelmodel.Importable](tb, c)
+}
+
+func TestImportBatchDurations(t *testing.T) {
+	client := laraveltest.New(t, laravel.Options{Drivers: []db.Driver{sqlite.Driver}}, laraveltest.Env(map[string]string{
+		"DATABASE_URL": "sqlite:" + filepath.Join(t.TempDir(), "timing.sqlite"), "APP_KEY": crypt.GenerateKey(crypt.AES256CBC),
+	}))
+	ctx, _ := journalFixture(t, panel.WithPrincipal(client.Context(), panel.Principal{Namespace: "staff", Subject: "2"}))
+	ctx = importing.WithScope(ctx, "team/2")
+	monitor := telemetry.New(telemetry.Config{Mode: telemetry.Extended, Imports: true})
+	const delay = 25 * time.Millisecond
+	paused := false
+	c := queuedImport(ctx, t, monitor.Imports(), func(_ context.Context, op resource.Operation, _ *queuedItem) error {
+		if op == resource.Create && !paused {
+			paused = true
+			time.Sleep(delay)
+		}
+		return nil
+	})
+	check, err := c.PrepareImport(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return asCap[laravelmodel.Importable](t, c)
+	var csv strings.Builder
+	_, _ = csv.WriteString("name,label\n")
+	for i := range 129 {
+		fmt.Fprintf(&csv, "Item-%d,line-%d\n", i, i)
+	}
+	start := time.Now()
+	p, err := check(importing.Request{Format: excel.CSV, Reader: strings.NewReader(csv.String()), Size: int64(csv.Len())})
+	total := time.Since(start)
+	if err != nil || p.ErrorCount != 0 || p.Confirmation == "" {
+		t.Fatalf("preview errors=%d: %v", p.ErrorCount, err)
+	}
+	stats := monitor.Snapshot().Imports
+	if stats.Read.Count != 1 || stats.Validate.Count != 3 || stats.Write.Count != 0 || stats.Rows != 0 ||
+		stats.Validate.Duration < delay || stats.Read.Duration+stats.Validate.Duration > total {
+		t.Fatalf("read and validation must be disjoint: %+v, total %s", stats, total)
+	}
 }
 
 func TestImportExpiresDuringPlanLocks(t *testing.T) {
@@ -70,7 +111,7 @@ func TestImportExpiresDuringPlanLocks(t *testing.T) {
 	ctx, journal := journalFixture(t, panel.WithPrincipal(client.Context(), panel.Principal{Namespace: "staff", Subject: "2"}))
 	ctx = importing.WithScope(ctx, "team/2")
 	checks := 0
-	c := queuedImport(t, ctx, func(tx context.Context, op resource.Operation, row *queuedItem) error {
+	c := queuedImport(ctx, t, telemetry.ImportObserver{}, func(tx context.Context, op resource.Operation, row *queuedItem) error {
 		if db.InTransaction(tx) && op == resource.Update && row != nil {
 			checks++
 			// The first check sees the candidate. The second sees the locked record.
@@ -135,7 +176,9 @@ func checkImportFirstWrite(t *testing.T, rows string, started bool) {
 	})).FreezeSecond()
 	ctx, journal := journalFixture(t, panel.WithPrincipal(client.Context(), panel.Principal{Namespace: "staff", Subject: "2"}))
 	ctx = importing.WithScope(ctx, "team/2")
-	c := queuedImport(t, ctx, func(context.Context, resource.Operation, *queuedItem) error { return nil })
+	c := queuedImport(ctx, t, telemetry.ImportObserver{}, func(context.Context, resource.Operation, *queuedItem) error {
+		return nil
+	})
 	for _, name := range []string{"A", "B"} {
 		if err := model.Create(ctx, &queuedItem{Name: name, Label: "old", Revision: 1}); err != nil {
 			t.Fatal(err)
@@ -197,7 +240,8 @@ func checkBackgroundImport(t *testing.T, dsn string, driver db.Driver) {
 	ctx = laravelmodel.WithJournal(ctx, j, audit.Actor{Namespace: "staff", Subject: "2", Kind: "admin"}, audit.Panel)
 	ctx = importing.WithScope(ctx, "team/2")
 	allow := true
-	c := queuedImport(t, ctx, func(_ context.Context, op resource.Operation, _ *queuedItem) error {
+	monitor := telemetry.New(telemetry.Config{Mode: telemetry.Extended, Imports: true})
+	c := queuedImport(ctx, t, monitor.Imports(), func(_ context.Context, op resource.Operation, _ *queuedItem) error {
 		if !allow && op == resource.Create {
 			return resource.ErrForbidden
 		}
@@ -220,6 +264,9 @@ func checkBackgroundImport(t *testing.T, dsn string, driver db.Driver) {
 		t.Fatalf("reading an unapplied preview must not claim a receipt: %v", err)
 	}
 	checkImportCompletion(t, ctx, c, in, client)
+	if stats := monitor.Snapshot().Imports; stats.Rows != 2 || stats.Write.Count != 2 {
+		t.Fatalf("one failed write, one commit and one replay: %+v", stats)
+	}
 	historyEvents(t, ctx, j, 2)
 	if report, err := c.ReadImportReport(ctx, in); err != nil || report.Created != 2 {
 		t.Fatalf("missing report after confirmation expiration: %+v, %v", report, err)
@@ -278,5 +325,41 @@ func checkImportCompletion(
 	}
 	if _, err := c.ReadImportReport(ctx, in); err != nil || completions != 3 {
 		t.Fatalf("reading a report must not complete a second time: %v", err)
+	}
+}
+
+func BenchmarkImportPreviewTelemetry(b *testing.B) {
+	var csv strings.Builder
+	_, _ = csv.WriteString("name,label\n")
+	for i := range 129 {
+		fmt.Fprintf(&csv, "Item-%d,line-%d\n", i, i)
+	}
+	for _, tc := range []struct {
+		name string
+		mode telemetry.Mode
+	}{
+		{"off", telemetry.Off}, {"basic", telemetry.Basic}, {"extended", telemetry.Extended},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			m := telemetry.New(telemetry.Config{Mode: tc.mode, Imports: true})
+			options := laravel.Options{Drivers: []db.Driver{sqlite.Driver}}
+			m.Install(&options)
+			client := laraveltest.New(b, options, laraveltest.Env(map[string]string{
+				"DATABASE_URL": "sqlite:" + filepath.Join(b.TempDir(), "preview.sqlite"),
+			}))
+			ctx := client.Context()
+			c := queuedImport(ctx, b, m.Imports(), func(context.Context, resource.Operation, *queuedItem) error { return nil })
+			run, err := c.PrepareImport(ctx)
+			if err != nil {
+				b.Fatal(err)
+			}
+			b.ReportAllocs()
+			for b.Loop() {
+				p, err := run(importing.Request{Format: excel.CSV, Reader: strings.NewReader(csv.String()), Size: int64(csv.Len())})
+				if err != nil || !p.Ready || p.ErrorCount > 0 {
+					b.Fatalf("preview failed with %d errors: %v", p.ErrorCount, err)
+				}
+			}
+		})
 	}
 }

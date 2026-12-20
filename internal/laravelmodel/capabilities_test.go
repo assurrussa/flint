@@ -14,11 +14,11 @@ type minimalCompiled struct {
 
 func (m minimalCompiled) Definition() resource.Descriptor { return m.def }
 
-func asCap[C any](t *testing.T, c laravelmodel.Compiled) C {
-	t.Helper()
+func asCap[C any](tb testing.TB, c laravelmodel.Compiled) C {
+	tb.Helper()
 	v, ok := c.(C)
 	if !ok {
-		t.Fatalf("%T does not implement %T", c, *new(C))
+		tb.Fatalf("%T does not implement %T", c, *new(C))
 	}
 	return v
 }

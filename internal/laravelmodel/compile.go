@@ -130,6 +130,7 @@ type binding struct {
 }
 
 type store[T any] struct {
+	observe            func(context.Context, string) context.Context
 	slugs              []slugPlan
 	sections           map[string]editSection
 	reactive           *reactivePlan[T]

@@ -10,6 +10,8 @@ import {
   closeDisclosure, closeNavigation, handleDisclosure, keyboardModifiesClick, localizedHeaderLinks, manageNavigation, headerGroups, observeShell, saveSidebar, sidebarClosed, sidebarStorageKey,
 } from '../shared/navigation.ts'
 import type { OperationCenter } from '../shared/operations.ts'
+import type { Inspection } from '../shared/inspector.ts'
+import { Inspector } from './Inspector.tsx'
 import { Icon } from './Icon.tsx'
 import { SlotOutlet } from './SlotOutlet.tsx'
 import { useLocale } from './locale.ts'
@@ -23,6 +25,7 @@ interface Props extends ShellProps {
 
 export function Shell({ title, children, operationsSummary, ...props }: Props) {
   const { t } = useLocale()
+  const inspection = usePage().flash?.flintInspector as Inspection | undefined
   const trigger = useRef<HTMLButtonElement>(null)
   const dialog = useRef<HTMLDialogElement>(null)
   const sidebarKey = sidebarStorageKey(props.workspace)
@@ -118,7 +121,9 @@ export function Shell({ title, children, operationsSummary, ...props }: Props) {
           </div>
         </div>}
         <SlotOutlet entries={configured.breadcrumbs} props={props} />
+        {inspection?.header && <Inspector report={inspection} position="header" />}
         {children}
+        {inspection?.footer && <Inspector report={inspection} position="footer" />}
       </main>
       {configured.footer?.length ? <footer className="flint-panel-footer">{footer}</footer> : null}
     </div>

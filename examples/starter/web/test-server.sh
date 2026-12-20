@@ -75,9 +75,11 @@ pid=$!
 if [ "${FLINT_TEST_OPERATIONS:-0}" = 1 ]; then
     # Replace the real worker after its first job. Subsequent requests must
     # recover state using the same SQLite database and private storage.
-    "$app" queue:work --sleep=1 --max-jobs=1 &
-    worker=$!
-    wait "$worker"
+    if [ -z "${FLINT_TEST_TELEMETRY:-}" ]; then
+        "$app" queue:work --sleep=1 --max-jobs=1 &
+        worker=$!
+        wait "$worker"
+    fi
     "$app" queue:work --sleep=1 &
     worker=$!
 fi

@@ -1,1 +1,0 @@
-export{t as MCPProposalsPage}from"./mcp-CMYTw1e6.js";
