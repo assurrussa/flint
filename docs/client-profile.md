@@ -59,6 +59,70 @@ memory cache. It ignores host application settings such as `FLINT_BASE_PATH`,
 `FLINT_MFA_MODE` and `FLINT_DEMO_CATALOG`. Use `FLINT_REACT_PORT` and
 `FLINT_VUE_PORT` to override the local browser test ports.
 
+## Profile an order list
+
+From the repository root, run `make profile-orders` with Go, Python 3,
+Docker and local images `postgres:17-alpine` and `mysql:8.4`. It starts
+disposable servers on loopback with normal write durability. It creates
+its own databases and ignores the application's connection settings.
+
+```sh
+FLINT_REPORT_DIR="$PWD/.cache/reports" FLINT_PROFILE_SAMPLES=60 make profile-orders
+```
+
+Open `orders.json` in the printed directory. Each series contains the
+individual samples, median, nearest-rank p95 and the executed plans for
+the page, seller lookup and optional count. The default is 40 samples
+after three warmup requests. Check the SQL count first. One seller query
+should cover the whole page.
+
+The fixture serves 100,000 orders through a Laravel Go model and a
+read-only Flint resource. Each of four organizations has 251 sellers.
+One organization has 6,250 paid orders. Each page contains up to 50 rows
+sorted by `placed DESC, id ASC`. Page 101 starts within a group of tied
+timestamps. The cursor and offset must return the same IDs in the same order.
+
+### What the index changed
+
+The first pass has only primary keys. The second adds an index on
+`(organization_id, status, placed DESC, id ASC)` and refreshes the
+optimizer statistics. Use [the doctor check](cli.md#check-the-leading-columns-of-an-index)
+to inspect a candidate prefix on the default writer.
+
+These ranges are the p95 times in milliseconds from two local runs of 60
+requests per case on macOS arm64 with Go 1.27.5, PostgreSQL 17.12 and MySQL 8.4.13.
+Each cell shows the primary-key run followed by the composite-index run.
+
+| Request | SQL per request | PostgreSQL p95, ms | MySQL p95, ms |
+| --- | ---: | ---: | ---: |
+| First page with total | 3 | 7.72–7.84 → 1.95–2.02 | 20.27–20.98 → 2.73–4.34 |
+| Page 101 with total | 3 | 7.41–7.71 → 3.11–3.28 | 21.05–21.78 → 5.86–6.39 |
+| Same offset without total | 2 | 4.61–5.60 → 2.50–2.53 | 12.99–21.55 → 3.79–4.43 |
+| Cursor at the same boundary | 2 | 4.16–4.51 → 1.45–1.55 | 13.53–21.40 → 1.73–1.78 |
+| Filter by seller name | 3 | 6.58–8.35 → 2.64–3.02 | 27.12–35.60 → 11.21–13.02 |
+| Search for `lamp` in notes | 3 | 32.59–34.18 → 4.15–4.20 | 21.58–26.83 → 5.22–6.20 |
+
+In the indexed runs, MySQL returned 5,050 entries from the index for
+the deep numbered page. PostgreSQL collected 6,250 candidates with a
+bitmap scan and sorted them. The cursor query asked for 51 rows on both
+engines, including the lookahead. Filtering by seller still needed a
+relationship check. The index narrowed the search to paid orders in the
+organization. The database still tested the notes for a substring.
+
+`wallNs` covers one in-process HTTP GET including the initial Inertia
+document and database round trips. `sqlNs` sums Laravel query durations.
+`allocatedBytes` measures the Go process's increase in `TotalAlloc` during
+the GET. For the indexed cursor its p95 was about 451 KiB on PostgreSQL
+and 403–454 KiB on MySQL. Shorter requests can still allocate more memory.
+These figures exclude browser rendering and do not measure resident memory,
+database memory or throughput under concurrent load.
+
+Outside the timed interval the test replays each captured SELECT with
+synthetic values, verifies the results, then runs
+[PostgreSQL EXPLAIN ANALYZE](https://www.postgresql.org/docs/17/sql-explain.html)
+or [MySQL EXPLAIN ANALYZE](https://dev.mysql.com/doc/refman/8.4/en/explain.html).
+Both execute the query. Use a disposable copy when testing a change.
+
 ## Inspect a cold client
 
 The guest page loads its private document, native form and optional

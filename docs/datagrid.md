@@ -454,6 +454,11 @@ non-null, direct sortable columns and a unique primary-key tie-break.
 Laravel cursors encode order keys; do not configure a sensitive value as a cursor
 sort key. Cursor traversal is not a snapshot of concurrent database writes.
 
+Choose `Counted` for numbered pages. `Simple` drops the count but still
+skips preceding rows on a deep page. Use `Cursor` to walk a long ordered
+list when an exact total and jumping to an arbitrary page are unnecessary.
+[Compare the same page across all three strategies](client-profile.md#profile-an-order-list).
+
 The standalone Laravel adapter takes the same strategies via `datagrid.Query`.
 Pass a host-approved relative `PageURL` with the allowed filters and sorting;
 Laravel builds the numbered links, previous/next links, and cursor targets.

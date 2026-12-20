@@ -413,8 +413,9 @@ and the session has not expired.
 
 Run `go test . -run '^TestAccessReplica' -count=1` to exercise two panel
 instances with a shared SQLite access catalogue, a separate business
-database and controlled notification delivery. The outage test uses a
-switchable access source and a real independent browser session.
+database and controlled notification delivery. The tests also cover an
+[export grant revoked while the list is open](background-operations.md#revoke-export-access-with-an-open-list).
+The outage test uses a switchable access source and a real independent browser session.
 
 ## Observe administrator trash and restore
 
