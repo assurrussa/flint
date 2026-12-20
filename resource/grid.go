@@ -4,10 +4,19 @@ package resource
 // Columns are identified by public field key. Unlisted columns follow in declaration order.
 type GridPresentation struct {
 	// SummaryFields enables a narrow-screen summary using readable index fields, in order.
-	SummaryFields []string        `json:"summaryFields,omitempty"`
-	Layout        GridLayout      `json:"layout"`
-	Views         []GridView      `json:"views,omitempty"`
-	EmptyState    *GridEmptyState `json:"emptyState,omitempty"`
+	SummaryFields []string         `json:"summaryFields,omitempty"`
+	FilterLinks   *GridFilterLinks `json:"filterLinks,omitempty"`
+	Layout        GridLayout       `json:"layout"`
+	Views         []GridView       `json:"views,omitempty"`
+	EmptyState    *GridEmptyState  `json:"emptyState,omitempty"`
+}
+
+// GridFilterLinks shows shortcuts for one filterable text column above the list.
+// Values are badge keys in display order. The list reuses the badge labels and
+// adds an All link that clears only this filter.
+type GridFilterLinks struct {
+	Key    string   `json:"key"`
+	Values []string `json:"values"`
 }
 
 // GridEmptyState supplies plain text for an empty, unfiltered resource list.

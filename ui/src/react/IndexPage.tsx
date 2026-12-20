@@ -1,6 +1,6 @@
 import slots from 'virtual:flint-slots'
 import { TableScroll } from './TableScroll.tsx'
-import { InfiniteScroll, router } from '@inertiajs/react'
+import { InfiniteScroll, Link, router } from '@inertiajs/react'
 import { Fragment, type ComponentType, type FormEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 
 import type { ListProps, ListRecord } from '../shared/contracts.ts'
@@ -73,8 +73,8 @@ export function IndexPage(props: ListProps) {
     return () => setEditingCells(count => count - 1)
   }, [])
   const [navigating, setNavigating] = useState(false)
-  const { searchField, searchValue, filterFields, activeFilters, filterCount, rows, empty } =
-    listResult(props, language, busy || navigating, error)
+  const { searchField, searchValue, filterFields, filterLinks, activeFilters, filterCount, showFilterStrip, rows, empty } =
+    listResult(props, language, busy || navigating, error, gridQueryHint(layoutState))
   const [filtersOpen, setFiltersOpen] = useState(false)
   const [moreTools, setMoreTools] = useState(false)
   const [importTrigger, setImportTrigger] = useState<HTMLButtonElement>()
@@ -360,7 +360,11 @@ export function IndexPage(props: ListProps) {
           {exportKey && <ExportControls key={exportKey} list={props} exporter={exporter} revealTools={() => setMoreTools(true)}
             state={exportState} busy={exportBusy} columns={gridColumns} layout={layoutState.layout} />}
         </div>
-        {filterCount > 0 && <ActiveFilters activeFilters={activeFilters} filtersOpen={filtersOpen}
+        {filterLinks && <nav className="flint-filter-links" aria-label={filterLinks.label} inert={exportBusy || editingCells > 0}>
+          {filterLinks.items.map(item => <Link key={item.value} href={item.url}
+            aria-current={item.active ? 'page' : undefined}>{item.label}</Link>)}
+        </nav>}
+        {showFilterStrip && <ActiveFilters activeFilters={activeFilters} filtersOpen={filtersOpen}
           busy={busy || navigating || layoutState.busy} onReset={resetFilters} onRemove={removeFilter} />}
         {!batchSelection && !exportState.ids && selected.length > 0 && <div className="flint-list-bulk" role="group" aria-label={t('Selected records')}>
           <strong aria-live="polite">{t('Selected: {count}', { count: selected.length })}</strong>

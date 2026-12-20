@@ -126,7 +126,7 @@ function matchesEmpty(resource: Resource, key: string) {
 
 // Use the query returned with the page, never drafts in the toolbar. Trash
 // counts towards Reset filters, but has its own message when used alone.
-export function listResult(props: ListProps, language: Language, pending: boolean, failed: boolean) {
+export function listResult(props: ListProps, language: Language, pending: boolean, failed: boolean, view?: string) {
   const { resource, filters = {} } = props
   const searchField = resourceSearch(resource)
   const searchValue = searchField ? filters[searchField.key] ?? '' : ''
@@ -163,7 +163,33 @@ export function listResult(props: ListProps, language: Language, pending: boolea
     const label = custom?.translations?.[language]?.trim() || custom?.text.trim() || t('No records available yet.')
     return { label, icon: 'folder' }
   }
-  return { rows, searchField, searchValue, filterFields, activeFilters, filterCount: applied.size, empty: emptyState() }
+  const filterLinks = listFilterLinks(props, language, view)
+  // One selected shortcut already has a visible reset (All). Keep the strip
+  // for combinations, unknown values and explicit empty matches.
+  const shortcutOnly = applied.size === 1 && filterLinks?.items.some(item => item.active && item.value !== '')
+  return {
+    rows, searchField, searchValue, filterFields, filterLinks, activeFilters,
+    filterCount: applied.size, showFilterStrip: applied.size > 0 && !shortcutOnly, empty: emptyState(),
+  }
+}
+
+export function listFilterLinks(props: ListProps, language: Language, view?: string) {
+  const config = props.resource.presentation?.grid?.filterLinks
+  if (!config) return
+  const { key, values } = config
+  const filter = resourceFilters(props.resource).find(item => item.key === key && item.kind === 'text')
+  const badges = props.resource.fields.find(field => field.key === key && field.read && !field.hideOnIndex)?.badges
+  if (!filter || !badges) return
+  const current = props.filters?.[key]
+  const items = values.filter(value => value !== '' && Object.hasOwn(badges, value)).map(value => ({
+    value, label: localized(language, badges[value].label, badges[value].labels),
+    url: pageURL({ ...props, filters: { ...props.filters, [key]: value } }, view),
+    active: current === value,
+  }))
+  if (!items.length) return
+  // An explicit empty value is a real filter. All removes the key entirely.
+  items.unshift({ value: '', label: translate(language, 'All'), url: withoutListFilter(props, key, view), active: current === undefined })
+  return { label: localized(language, filter.label, filter.labels), items }
 }
 
 export function withoutListFilter(props: ListProps, key: string, view?: string) {
