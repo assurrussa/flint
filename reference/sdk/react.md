@@ -178,7 +178,7 @@ The server supplies both the action and the grants for this page of records.
 
 ### Drawer
 
-`Drawer(props: DialogSurfaceProps)` · [value source](../../ui/src/react/primitives.tsx#L210)
+`Drawer(props: DialogSurfaceProps)` · [value source](../../ui/src/react/primitives.tsx#L215)
 
 ### EditorValue
 
@@ -210,11 +210,11 @@ The server supplies both the action and the grants for this page of records.
 
 ### FileUpload
 
-`FileUpload({ id, label, config, previewAside = false, required, errorId, disabled = false, readOnly = false, current, selected, upload, pending, savedProcessing, removal, canProcess, processingRequired, onSelect, onRetry = () => {}, onAdopt = () => {}, onRetryProcessing, onToggleRemoval = () => {}, }: FileUploadProps)` · [value source](../../ui/src/react/primitives.tsx#L398)
+`FileUpload({ id, label, config, previewAside = false, required, errorId, disabled = false, readOnly = false, current, selected, upload, pending, savedProcessing, removal, canProcess, processingRequired, onSelect, onRetry = () => {}, onAdopt = () => {}, onRetryProcessing, onToggleRemoval = () => {}, }: FileUploadProps)` · [value source](../../ui/src/react/primitives.tsx#L403)
 
 ### FileUploadProps
 
-`interface FileUploadProps { id: string; label: string; config: FileFieldConfig; previewAside?: boolean; required?: boolean; errorId?: string; disabled?: boolean; readOnly?: boolean; current?: string; selected?: string; upload?: UploadStatus; pending?: PendingUpload; savedProcessing?: MediaProcessingStatus; removal?: FileRemoval; canProcess?: boolean; processingRequired?: boolean; onSelect: (value?: File, processing?: boolean) => void; onRetry?: () => void; onAdopt?: () => void; onRetryProcessing?: () => void; onToggleRemoval?: () => void; }` · [type source](../../ui/src/react/primitives.tsx#L374)
+`interface FileUploadProps { id: string; label: string; config: FileFieldConfig; previewAside?: boolean; required?: boolean; errorId?: string; disabled?: boolean; readOnly?: boolean; current?: string; selected?: string; upload?: UploadStatus; pending?: PendingUpload; savedProcessing?: MediaProcessingStatus; removal?: FileRemoval; canProcess?: boolean; processingRequired?: boolean; onSelect: (value?: File, processing?: boolean) => void; onRetry?: () => void; onAdopt?: () => void; onRetryProcessing?: () => void; onToggleRemoval?: () => void; }` · [type source](../../ui/src/react/primitives.tsx#L379)
 
 ### FlintMountOptions
 
@@ -226,11 +226,11 @@ The server supplies both the action and the grants for this page of records.
 
 ### FormField
 
-`FormField({ id, label, hint, error, required, className, children }: FormFieldProps)` · [value source](../../ui/src/react/primitives.tsx#L317)
+`FormField({ id, label, hint, error, required, className, children }: FormFieldProps)` · [value source](../../ui/src/react/primitives.tsx#L322)
 
 ### FormFieldProps
 
-`interface FormFieldProps { id?: string; label: string; hint?: string; error?: string; required?: boolean; className?: string; children: ReactNode; }` · [type source](../../ui/src/react/primitives.tsx#L307)
+`interface FormFieldProps { id?: string; label: string; hint?: string; error?: string; required?: boolean; className?: string; children: ReactNode; }` · [type source](../../ui/src/react/primitives.tsx#L312)
 
 ### FormGroup
 
@@ -330,7 +330,7 @@ The server supplies both the action and the grants for this page of records.
 
 ### Modal
 
-`Modal(props: DialogSurfaceProps)` · [value source](../../ui/src/react/primitives.tsx#L206)
+`Modal(props: DialogSurfaceProps)` · [value source](../../ui/src/react/primitives.tsx#L211)
 
 ### NavigationBadge
 
@@ -466,11 +466,11 @@ Only the row's readable values reach a host detail component.
 
 ### RichTextEditor
 
-`RichTextEditor({ id, value, disabled = false, required = false, errorId, images, videoChoicesUrl, mediaUpload, preset, onChange, }: RichTextEditorProps)` · [value source](../../ui/src/react/primitives.tsx#L346)
+`RichTextEditor({ id, value, disabled = false, required = false, errorId, images, videoChoicesUrl, mediaUpload, preset, onChange, }: RichTextEditorProps)` · [value source](../../ui/src/react/primitives.tsx#L351)
 
 ### RichTextEditorProps
 
-`interface RichTextEditorProps { id: string; value?: string | null; disabled?: boolean; required?: boolean; errorId?: string; images?: RichTextImageOption[]; videoChoicesUrl?: string; mediaUpload?: RichTextUpload; preset?: Field['richTextPreset']; onChange: (value: string) => void; }` · [type source](../../ui/src/react/primitives.tsx#L333)
+`interface RichTextEditorProps { id: string; value?: string | null; disabled?: boolean; required?: boolean; errorId?: string; images?: RichTextImageOption[]; videoChoicesUrl?: string; mediaUpload?: RichTextUpload; preset?: Field['richTextPreset']; onChange: (value: string) => void; }` · [type source](../../ui/src/react/primitives.tsx#L338)
 
 ### RichTextImageOption
 
@@ -562,15 +562,15 @@ An independent section returned by flint.EditSections, ready for SectionEditor.
 
 ### TabItem
 
-`interface TabItem { key: string; label: string; badge?: string | number; disabled?: boolean; content?: ReactNode; }` · [type source](../../ui/src/react/primitives.tsx#L214)
+`interface TabItem { key: string; label: string; badge?: string | number; disabled?: boolean; content?: ReactNode; }` · [type source](../../ui/src/react/primitives.tsx#L219)
 
 ### Tabs
 
-`Tabs({ items, activeKey, defaultKey, label, onChange, className, children }: TabsProps)` · [value source](../../ui/src/react/primitives.tsx#L232)
+`Tabs({ items, activeKey, defaultKey, label, onChange, className, children }: TabsProps)` · [value source](../../ui/src/react/primitives.tsx#L237)
 
 ### TabsProps
 
-`interface TabsProps { items: readonly TabItem[]; activeKey?: string; defaultKey?: string; label?: string; onChange?: (key: string) => void; className?: string; children?: (active: TabItem) => ReactNode; }` · [type source](../../ui/src/react/primitives.tsx#L222)
+`interface TabsProps { items: readonly TabItem[]; activeKey?: string; defaultKey?: string; label?: string; onChange?: (key: string) => void; className?: string; children?: (active: TabItem) => ReactNode; }` · [type source](../../ui/src/react/primitives.tsx#L227)
 
 ### Tooltip
 
