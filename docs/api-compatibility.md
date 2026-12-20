@@ -153,8 +153,8 @@ establish release readiness.
 Record each intentional pre-v1 break in the release notes with affected
 versions, the old and replacement calls, a migration example and the
 consumer test result. Explain any configuration or data migration.
-For example, the [GridPresentation change](datagrid.md) requires keyed
-fields in existing literals.
+See the [host migration examples](upgrading.md#update-go-callers-before-changing-versions)
+for positional `resource.GridPresentation` and `resource.GridFilterLinks` literals.
 
 For the stable v1 line, deprecate a supported call with a documented
 replacement first. Retain the old call for the remainder of v1 and
@@ -179,8 +179,8 @@ publish := resource.RecordActionInfo{Key: "publish", Label: "Publish"}
 signIn := flint.IndependentAuthConfig{Security: security, SSO: adapter}
 ```
 
-- Keep the original `SSO` setting or [migrate existing links](admin-auth.md#upgrade-existing-sso-links)
-  when moving to `Providers`. An existing site login needs no change.
+- [Migrate existing independent SSO links](admin-auth.md#upgrade-existing-sso-links)
+  whether you keep `SSO` or switch to `Providers`. An existing site login needs no change.
 - Leave `Grid.SummaryFields` empty to show all projected fields. Set it to
   [a short list of keys](grids.md#choose-fields-for-narrow-screens) for narrow screens.
 - Existing commands stay in the row menu. Use [`Primary()`](resource-actions.md#keep-one-command-in-the-row)
