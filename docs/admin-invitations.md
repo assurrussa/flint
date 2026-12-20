@@ -97,8 +97,9 @@ transport, and NotifyHub is not required.
 The scheduler attempts recovery of saved invitations missing a workflow
 (`flint:invitations:recover`) and then reconciles abandoned native wakes
 (`workflow:recover`). An invitation past its deadline cannot be used even
-without these workers. Keep these processes opt-in; the default Dokploy Compose
-does not start them.
+without these workers. The default [Dokploy Compose file](../compose.dokploy.yaml)
+starts `queue:work` as the private `worker` service. For periodic recovery,
+run `flint-starter schedule:work` separately with the same Starter configuration.
 
 Invitation settings and workflow recovery use the regular Flint Inertia panel.
 Custom bundles must include `Flint/Settings/AdminInvitations`; rebuild with
