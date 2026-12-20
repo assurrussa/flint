@@ -150,20 +150,24 @@ class ReleaseTest(unittest.TestCase):
             self.assertRaises(Invalid, gate.verify_rc, candidate)
 
     def test_go_versions_before_and_after_rc(self):
-        cases = ['two interactive account creations', 'four ineligible targets rejected']
+        cases = ['two interactive account creations', 'four ineligible targets rejected',
+                 'generated resource denies unassigned staff']
         for client in ('react', 'vue'):
             for mode in ('independent /admin', 'independent /office', 'posts /office',
-                         'host /admin', 'access /admin', 'access /office'):
+                         'host /admin', 'host-posts /office', 'removed /office', 'analytics /office',
+                         'access /admin', 'access /office'):
                 cases.append(f'{mode} {client}')
-        log = ('Installing a with an empty GOMODCACHE\nall modules verified\ngo.laravel.com v0.4.0\n'
+        log = ('--- PASS: TestPublishPost (0.01s)\nInstalling a with an empty GOMODCACHE\nall modules verified\ngo.laravel.com v0.4.0\n'
                + ''.join(f'PASS {name}\n' for name in cases) + MODULE + ' ')
         for version in ('v0.0.0-20261218122214-67f059812fed', 'v1.0.0-rc.1', 'v1.0.0',
                         'v1.0.0-rc.1.0.20261218122214-67f059812fed', 'v1.0.1-0.20261218122214-67f059812fed'):
             evidence = validate('test-first-login', log + version, self.directory, self.report)
             self.assertEqual(evidence['version'], version)
             self.assertTrue(evidence['posts'])
-            self.assertRaises(Invalid, validate, 'test-first-login', log.replace('posts /office vue', 'unrelated') + version,
-                              self.directory, self.report)
+            for proof in ('PASS posts /office vue', 'host-posts /office react', 'removed /office vue', 'analytics /office react',
+                          'generated resource denies unassigned staff', '--- PASS: TestPublishPost ('):
+                self.assertRaises(Invalid, validate, 'test-first-login', log.replace(proof, 'unrelated') + version,
+                                  self.directory, self.report)
         self.report.update(mode='published', tag='v1.0.0')
         self.assertRaises(Invalid, validate, 'test-first-login', log + 'v1.0.0-rc.1', self.directory, self.report)
 

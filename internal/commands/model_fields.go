@@ -1,12 +1,14 @@
 package commands
 
 import (
+	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"go/ast"
-	"go/build"
 	"go/parser"
 	"go/token"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -18,8 +20,8 @@ import (
 	"github.com/assurrussa/flint/internal/identifier"
 )
 
-func (d *resourceTemplateData) prepareFields(columns []string) error {
-	fields, err := d.modelFields()
+func (d *resourceTemplateData) prepareFields(ctx context.Context, columns []string) error {
+	fields, err := d.modelFields(ctx)
 	if err != nil {
 		return err
 	}
@@ -35,10 +37,22 @@ func (d *resourceTemplateData) prepareFields(columns []string) error {
 
 // Read only direct fields of the active Go declaration. No model initialization,
 // database connection or inference of permissions from names or tags.
-func (d *resourceTemplateData) modelFields() ([]modelField, error) {
-	pkg, err := build.Default.Import(d.ModelPath, "", 0)
+func (d *resourceTemplateData) modelFields(ctx context.Context) ([]modelField, error) {
+	// A binary built with -trimpath has no embedded GOROOT. Ask the host Go
+	// tool which files are active in its own module, workspace and build tags.
+	// #nosec G204 -- useModel checks the import path, passed after -- as one argument without a shell.
+	out, err := exec.CommandContext(ctx, "go", "list", "-find", "-json=Dir,GoFiles,CgoFiles", "--", d.ModelPath).Output()
 	if err != nil {
-		return nil, fmt.Errorf("flint: locate model package: %w", err)
+		return nil, fmt.Errorf("flint: locate model package (run go list -find %s): %w", d.ModelPath, err)
+	}
+	//nolint:tagliatelle // Keep the exact keys emitted by go list.
+	var pkg struct {
+		Dir      string   `json:"Dir"`
+		GoFiles  []string `json:"GoFiles"`
+		CgoFiles []string `json:"CgoFiles"`
+	}
+	if err := json.Unmarshal(out, &pkg); err != nil {
+		return nil, fmt.Errorf("flint: read model package: %w", err)
 	}
 	set := token.NewFileSet()
 	for _, filename := range slices.Concat(pkg.GoFiles, pkg.CgoFiles) {

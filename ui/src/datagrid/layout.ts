@@ -174,8 +174,21 @@ export function observePins(scroll: HTMLElement) {
   for (const target of [...(pinned || handles.some(Boolean) ? cells : []), scroll, scroll.querySelector('table'), actions]) {
     if (target) observer.observe(target)
   }
+  // A partly visible button can receive keyboard focus without the browser
+  // scrolling the rest of it into view. Never move a button under a pointer.
+  function revealAction({ target }: FocusEvent) {
+    if (!(target instanceof HTMLElement) || !target.matches(':focus-visible') ||
+      !target.closest('td.datagrid-actions') || scroll.scrollWidth <= scroll.clientWidth) return
+    const box = target.getBoundingClientRect()
+    const area = scroll.getBoundingClientRect()
+    if (box.left < area.left || box.right > area.right) {
+      target.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    }
+  }
   scroll.addEventListener('scroll', scrollHint, { passive: true })
+  scroll.addEventListener('focusin', revealAction)
   return () => {
+    scroll.removeEventListener('focusin', revealAction)
     scroll.removeEventListener('scroll', scrollHint)
     scroll.removeAttribute('tabindex')
     scroll.removeAttribute('data-scroll-left')

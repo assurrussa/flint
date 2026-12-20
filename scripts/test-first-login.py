@@ -82,6 +82,9 @@ def check_sdks(app, env):
             raise SystemExit('Review the documented SDK steps for ' + client)
         subprocess.run([go, 'run', *command], cwd=app, env=env, check=True)
         ui = app / 'flint-ui' / client
+        component = 'Analytics.tsx' if client == 'react' else 'Analytics.vue'
+        (ui / 'pages').mkdir(exist_ok=True)
+        shutil.copyfile(fixtures / 'analytics' / component, ui / 'pages' / component)
         for args in steps:
             subprocess.run([npm, *args], cwd=ui, env=env, check=True)
         if not (ui / 'dist/flint-manifest.json').is_file():
@@ -114,7 +117,6 @@ def install(work, app, env, docs):
         (app / 'main.go').write_text(entry)
         directory = verify_install(app, env, version)
         check_adapters(work, env, version)
-        check_sdks(app, env)
         return directory
 
     # Use Go's canonical module zip and version, including tags if present.
@@ -204,7 +206,7 @@ def postgres():
         output('docker', 'stop', '-t', '2', container)
 
 
-def check_browser(work, app, env, mode, base, directory, password):
+def check_browser(work, app, env, mode, base, directory, password, primary=False):
     for client in ('react', 'vue'):
         with socket.socket() as sock:
             sock.bind(('127.0.0.1', 0))
@@ -212,7 +214,8 @@ def check_browser(work, app, env, mode, base, directory, password):
         url = 'http://127.0.0.1:' + port
         config = dict(env, APP_URL=url, SERVER_HOST='127.0.0.1', SERVER_PORT=port,
                       FLINT_CLIENT=client, FLINT_BASE_PATH=base)
-        manifest = (directory / f'ui/dist/{client}/flint-manifest.json').read_text()
+        dist = app / 'flint-ui' / client / 'dist' if mode == 'analytics' else directory / 'ui/dist' / client
+        manifest = (dist / 'flint-manifest.json').read_text()
         digest = json.loads(manifest)['assetHashes']['app.js']
         server = subprocess.Popen([work / 'site', 'serve'], cwd=app, env=config, stdout=subprocess.DEVNULL)
         try:
@@ -227,7 +230,7 @@ def check_browser(work, app, env, mode, base, directory, password):
                     time.sleep(.2)
             else:
                 raise SystemExit('Panel startup timed out')
-            subprocess.run(['node', 'check.mjs', url, base, mode, digest], cwd=work, check=True,
+            subprocess.run(['node', 'check.mjs', url, base, mode, digest, 'primary' if primary else 'menu'], cwd=work, check=True,
                            input=password, text=True, timeout=90)
             print('PASS', mode, base, client)
         finally:
@@ -297,22 +300,42 @@ def test(work, docs):
         for base in ('/admin', '/office'):
             check_browser(work, app, env, 'independent', base, directory, password)
 
-        # Keep the tutorial's generated migration out of the host-login scenario.
+        # Install the same posts model with two different, explicit staff policies.
         newsroom = shutil.copytree(app, work / 'newsroom')
         tutorial = fixtures / 'tutorial'
         command('make:migration', 'create_posts_table', project=newsroom, check=True)
         migration, = (newsroom / 'database/migrations').glob('*_create_posts_table.go')
         shutil.copyfile(tutorial / 'database/migrations/create_posts_table.go', migration)
         shutil.copyfile(tutorial / 'models/post.go', newsroom / 'models/post.go')
+        resource = ('flint:make:resource', 'Post', '--model', 'app/models.Post', '--revision-column', 'revision')
+        # The published walkthrough uses go run. The candidate must also work
+        # as a standalone -trimpath binary without an embedded GOROOT.
+        executable = [go, 'run', '.'] if docs else [work / 'site']
+        generator_env = dict(env, GOFLAGS='-modcacherw') if docs else env
+        for option in ('--suggest', '--fields=title,published'):
+            result = subprocess.run([*executable, *resource, option], cwd=newsroom, env=generator_env,
+                                    text=True, timeout=180, capture_output=True)
+            if result.returncode:
+                raise SystemExit(result.stderr + result.stdout)
+            if option == '--suggest' and any(name not in result.stdout for name in ('title', 'published')):
+                raise SystemExit('Missing post columns in the generator suggestions')
+        if not docs:
+            if not (newsroom / 'internal/panel/resources/post_test.go').is_file():
+                raise SystemExit('Missing generated resource test')
+            subprocess.run([go, 'test', '-count=1', './internal/panel/resources'], cwd=newsroom, env=env, check=True)
+            print('PASS generated resource denies unassigned staff')
         shutil.copyfile(tutorial / 'posts.go', newsroom / 'posts.go')
+        shutil.copyfile(tutorial / 'editor.go', newsroom / 'editor.go')
         main = newsroom / 'main.go'
         main.write_text(main.read_text().replace('flint.Dashboard()', 'flint.Dashboard(), flint.Sidebar(), '
                                                  'flint.CRUD(posts())'))
         migrate(newsroom)
         shutil.copyfile(tutorial / 'publish.go', newsroom / 'publish.go')
-        main.write_text(main.read_text().replace('flint.CRUD(posts())', 'flint.CRUD(posts(publishPost()))'))
+        publish = 'publishPost()' if docs else 'publishPost().Primary()'
+        posts = f'flint.CRUD(posts({publish}))'
+        main.write_text(main.read_text().replace('flint.CRUD(posts())', posts))
         migrate(newsroom)
-        check_browser(work, newsroom, env, 'posts', '/office', directory, password)
+        check_browser(work, newsroom, env, 'posts', '/office', directory, password, primary=not docs)
         if output(*psql, 'independent', input='SELECT count(*) FROM posts WHERE published AND deleted_at IS NULL;') != '2':
             raise SystemExit('The two tutorial posts did not survive publication')
 
@@ -336,6 +359,29 @@ def test(work, docs):
             FROM (VALUES (1, 'manager'), (2, 'staff'), (3, 'reader')) AS accounts(n, label);''')
         check_browser(work, app, env, 'host', '/admin', directory, password)
 
+        query('''ALTER TABLE users ADD can_publish boolean NOT NULL DEFAULT false;
+                 UPDATE users SET can_publish = true WHERE id = 1;''')
+        for source in (migration, migration.parent / 'migrations.go'):
+            shutil.copyfile(source, app / 'database/migrations' / source.name)
+        for source in ('models/post.go', 'posts.go', 'publish.go'):
+            shutil.copyfile(tutorial / source, app / source)
+        for source in (tutorial / 'site').glob('*.go'):
+            shutil.copyfile(source, app / source.name)
+        entry = app / 'main.go'
+        original = entry.read_text()
+        anchor = 'modules := flint.Shell(support(), reports())'
+        entry.write_text(original.replace(anchor, anchor + f'\n\tmodules = append(modules, {posts})'))
+        migrate()
+        subprocess.run([go, 'test', '-count=1', '-run', '^TestPublishPost$', '-v', '.'], cwd=app, env=env, check=True)
+        check_browser(work, app, env, 'host-posts', '/office', directory, password, primary=not docs)
+        if query('SELECT count(*) FROM posts WHERE published AND deleted_at IS NULL;') != '2':
+            raise SystemExit('Unexpected host publications')
+        entry.write_text(original)
+        migrate()
+        check_browser(work, app, env, 'removed', '/office', directory, password)
+        if query('SELECT count(*) FROM posts;') != '2':
+            raise SystemExit('Disabling the resource changed the posts')
+
         env['WITH_ACCESS'] = '1'
         result = command('migrate')
         if result.returncode:
@@ -354,6 +400,16 @@ def test(work, docs):
         print('PASS four ineligible targets rejected, one management grant after repeated bootstrap')
         for base in ('/admin', '/office'):
             check_browser(work, app, env, 'access', base, directory, password)
+
+        # Custom clients are optional. Only build them after the embedded flows.
+        del env['WITH_ACCESS']
+        check_sdks(app, env)
+        shutil.copyfile(fixtures / 'analytics/analytics.go', app / 'analytics.go')
+        entry.write_text(original.replace(anchor, anchor + '\n\tmodules = append(modules, analyticsPage(viewSales))'
+                                          + '\n\tcfg.ClientFS = os.DirFS("flint-ui/" + string(cfg.Client) + "/dist")'))
+        env['FLINT_CLIENT'] = 'react'
+        migrate()
+        check_browser(work, app, env, 'analytics', '/office', directory, password)
 
 
 if __name__ == '__main__':

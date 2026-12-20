@@ -18,6 +18,13 @@ Pick the columns the panel should read, in display order.
 go run . flint:make:resource Invoice --model example.com/shop/models.Invoice --revision-column row_version --fields=subject,amount,paid
 ```
 
+On the current branch, a resource with a complete declaration also gets
+`internal/panel/resources/invoice_test.go`. Run `go test ./internal/panel/resources`.
+The test admits a staff user to the panel and verifies that listing and
+creating invoices still return 403. Keep the unassigned user in the test
+and add a positive case when you supply the policy. The generator checks both
+paths before writing files. Review both before using `--force`.
+
 Open `internal/panel/resources/invoice.go`. The generated fields look like this.
 
 ```go
@@ -35,6 +42,7 @@ columns := []flint.Field{
    operations accept writes and validate them on the server.
 4. Register `flint.CRUD(resources.InvoiceResource())` once. If you omitted
    `--revision-column`, pass the concurrency policy to `InvoiceResource`.
+   Factories that need arguments leave the test setup to the caller.
 
 The generator recognizes direct exported strings, booleans, signed integers,
 `float64`, `time.Time`, Laravel `date.Date` and `numeric.Decimal`, including

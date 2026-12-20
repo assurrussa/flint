@@ -140,6 +140,23 @@ consider removal at the next major version. Keep separate release notes
 for CLI behavior, including any new required flags, because Go and
 TypeScript comparisons cannot detect those changes.
 
+### Lists and sign-in before v1
+
+Use keyed Go literals for `flint.Grid`, `resource.RecordActionInfo` and
+`flint.IndependentAuthConfig`. These structs gained optional fields. A
+positional literal lists every field, so it must change before recompiling.
+For example, replace `flint.IndependentAuthConfig{security, adapter, false, "", nil}`
+with `flint.IndependentAuthConfig{Security: security, SSO: adapter}`.
+
+- Keep the original `SSO` setting or [migrate existing links](admin-auth.md#upgrade-existing-sso-links)
+  when moving to `Providers`. An existing site login needs no change.
+- Leave `Grid.SummaryFields` empty to show all projected fields. Set it to
+  [a short list of keys](grids.md#choose-fields-for-narrow-screens) for narrow screens.
+- Existing commands stay in the row menu. Use [`Primary()`](resource-actions.md#keep-one-command-in-the-row)
+  on one builder to put its button in the row.
+- Use `crud.AllRows[Product]` for an existing scope that only returns its
+  input. Keep tenant predicates, eager loads and application scopes unchanged.
+
 ### Panel routes before v1
 
 The route helpers introduced in #270 work with ordinary Go slices. Through

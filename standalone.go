@@ -66,6 +66,9 @@ type Grid struct {
 	Previous    string       `json:"previous,omitempty"`
 	Next        string       `json:"next,omitempty"`
 	Searchable  bool         `json:"searchable,omitempty"`
+	// SummaryFields lists the columns shown before expanding a narrow row.
+	// By default every declared column is shown. Only declared keys are valid.
+	SummaryFields []string `json:"summaryFields,omitempty"`
 	// Filters accepts form.Text and form.Select controls. The host applies them.
 	Filters []form.Field `json:"filters,omitempty"`
 	// PageSizes lists the allowed sizes. The first is the default.
@@ -170,6 +173,12 @@ func (grid Grid) valid() bool {
 			return false
 		}
 		keys[col.Key] = true
+	}
+	for _, key := range grid.SummaryFields {
+		if !keys[key] {
+			return false
+		}
+		delete(keys, key)
 	}
 	ids := make(map[string]bool, len(grid.Rows))
 	for _, row := range grid.Rows {

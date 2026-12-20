@@ -18,25 +18,62 @@ registration with one client component.
 
 ### Register a custom Vue Inertia page
 
-For example, register `pages/Analytics.vue` with `flint.Page` on the
-server. Its `flint.PageOptions` must use the same case as the Vue
-component name. Use `config.Client = flint.Vue` for this build. The
-same registration works for React with its own client build.
+For `pages/Analytics.vue` in Vue or `pages/Analytics.tsx` in React, use
+`Component: "Analytics"` in `flint.PageOptions`. The server supplies the
+same data to both. Create `analytics.go` beside `main.go` in the host.
 
-Keep the admission policy and authentication from your
-[Flint installation](installation.md). First [prepare and build the client](installation.md#choose-how-to-extend-the-panel)
-and select the built `dist` in `config.ClientFS`. Then add the page
-alongside the sidebar and breadcrumbs.
+<!-- source: testdata/first-login/analytics/analytics.go -->
+```go
+package main
+
+import (
+    "net/http"
+
+    "go.laravel.com/web"
+
+    "github.com/assurrussa/flint"
+)
+
+func analyticsPage(canView func(*web.Request) error) flint.Module {
+    return flint.Page(flint.PageOptions{
+        ID: "analytics", Path: "/analytics",
+        Title: "Analytics", Component: "Analytics", Authorize: canView,
+        Load: func(r *web.Request) (any, error) {
+            return map[string]any{
+                "daily":      visits(r),
+                "metricsUrl": flint.PanelURL(r, "/analytics/metrics"),
+            }, nil
+        },
+        API: []flint.Route{{
+            Method: http.MethodGet, Path: "/analytics/metrics",
+            Handler: func(r *web.Request) *web.Response {
+                return web.JSON(visits(r))
+            },
+        }},
+    })
+}
+
+func visits(_ *web.Request) []int {
+    return []int{42, 56, 39}
+}
+```
+
+Keep the application's sign-in method and existing modules. In the
+[host example](../testdata/first-login/host/main.go), `viewSales` checks
+the current viewer's permission to see a report. Pass your own
+`func(*web.Request) error` if your policy has a different name. It protects
+both the page and its metrics endpoint.
 
 ```go
-panel := flint.New(config,
-    flint.Sidebar(), flint.Breadcrumbs(),
-    flint.Page(flint.PageOptions{
-        ID: "analytics", Path: "/analytics",
-        Title: "Analytics", Component: "Analytics",
-    }),
-)
+modules = append(modules, analyticsPage(viewSales))
+cfg.Client = flint.Vue
+cfg.ClientFS = os.DirFS("flint-ui/vue/dist")
+panel := flint.New(cfg, modules...)
 ```
+
+For React, use `flint.React` and `os.DirFS("flint-ui/react/dist")`.
+[Prepare the matching SDK](sdk.md) and create the component below
+before starting the app with the new page.
 
 New scaffolds set `pagesDir: './pages'` in
 `flintBuild`. The SDK discovers components when you build, wraps each in
@@ -54,83 +91,69 @@ Explicit components still control their own layout, as in the
 <details lang="ru">
 <summary>Как зарегистрировать собственную страницу Inertia для Vue</summary>
 
-Добавьте `pages/Analytics.vue` в клиент Vue. В Go вызовите
-`flint.Page(flint.PageOptions{ID: "analytics", Path: "/analytics", Title: "Аналитика", Component: "Analytics"})`.
-После сборки проверьте имя `Analytics` в манифесте клиента.
+Добавьте `pages/Analytics.vue` в клиент Vue. В Go укажите
+`Component: "Analytics"` в `flint.PageOptions` и верните данные через `Load`.
+Подключите `analyticsPage(viewSales)` к имеющимся модулям. После сборки
+проверьте имя `Analytics` в манифесте клиента и откройте страницу.
 
 </details>
 
 ## Load data and refresh it
 
-Replace the page declaration above with `analyticsPage(visits)`. The
-application supplies `visits`, a function that returns daily counts for the
-current viewer. It can query a model, call a service or use cached data.
-The same function supplies the initial Inertia data and a separate JSON API.
-
-```go
-func analyticsPage(visits func(*web.Request) ([]int, error)) flint.Module {
-    return flint.Page(flint.PageOptions{
-        ID: "analytics", Path: "/analytics",
-        Title: "Analytics", Component: "Analytics",
-        Load: func(r *web.Request) (any, error) {
-            daily, err := visits(r)
-            if err != nil {
-                return nil, err
-            }
-            return map[string]any{
-                "daily": daily,
-                "metricsUrl": flint.PanelURL(r, "/analytics/metrics"),
-            }, nil
-        },
-        API: []flint.Route{{
-            Method: http.MethodGet, Path: "/analytics/metrics",
-            Handler: func(r *web.Request) *web.Response {
-                daily, err := visits(r)
-                if err != nil {
-                    return web.Fail(err)
-                }
-                return web.JSON(daily)
-            },
-        }},
-    })
-}
-```
+The `Load` callback gives the component three daily counts and the panel URL
+for refreshing them. Replace `visits` with the application's authorized
+query. Handle errors in both the initial loader and the JSON handler.
+Return only browser-safe values. Inertia may preserve them in history.
 
 `PageProps<T>` extends `ShellProps` with `page.title`, optional `page.back`
-and `data`. The title uses the active locale and the `Titles` map. The
-server resolves the nearest accessible parent for the back link. Without
-`Load`, `data` is `null`. Return only browser-safe, authorized values from
-the loader. Inertia may preserve them in history.
+and `data`. The title uses the active locale and the `Titles` map.
+The server resolves the nearest accessible parent for the back link.
+A page without a loader gets `data = null`. Use the loader above for
+both of these components.
 
 **React** in `pages/Analytics.tsx`
 
+<!-- source: testdata/first-login/analytics/Analytics.tsx -->
 ```tsx
 import type { PageProps } from '@assurrussa/flint-react'
 
-export default function Analytics({ page, data }: PageProps<{ daily: number[], metricsUrl: string }>) {
+type Counts = { daily: number[], metricsUrl: string }
+
+export default function Analytics({ page, data }: PageProps<Counts>) {
   return <>
     <h1>{page.title}</h1>
-    <ol>{data.daily.map((count, day) => <li key={day}>{count}</li>)}</ol>
+    <ol aria-label="Daily visits">
+      {data.daily.map((count, day) => <li key={day}>{count}</li>)}
+    </ol>
   </>
 }
 ```
 
 **Vue** in `pages/Analytics.vue`
 
+<!-- source: testdata/first-login/analytics/Analytics.vue -->
 ```vue
 <script setup lang="ts">
 import type { PageProps } from '@assurrussa/flint-vue'
-defineProps<PageProps<{ daily: number[], metricsUrl: string }>>()
+
+type Counts = { daily: number[], metricsUrl: string }
+defineProps<PageProps<Counts>>()
 </script>
 
 <template>
   <h1>{{ page.title }}</h1>
-  <ol><li v-for="(count, day) in data.daily" :key="day">{{ count }}</li></ol>
+  <ol aria-label="Daily visits">
+    <li v-for="(count, day) in data.daily" :key="day">{{ count }}</li>
+  </ol>
 </template>
 ```
 
-[Build and serve the client](#build-and-open-the-page), then open
-`/admin/analytics` or the same path under your configured panel prefix.
+[Build and serve the client](#build-and-open-the-page). Sign in and open
+`/admin/analytics` under the configured prefix. You should see **42, 56, 39**.
+A direct GET to `/admin/analytics/metrics` returns the same numbers.
+With `BasePath: "/office"`, both URLs start with `/office`.
+An employee without permission should get 403 from both endpoints.
+
 To refresh just the counts, import `panelRequest` from the same SDK.
 
 ```ts

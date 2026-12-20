@@ -118,7 +118,6 @@ linters:
           allow:
             - $gostd
             - go/ast$
-            - go/build$
             - go/parser$
             - go/token$
             - go.laravel.com/db$

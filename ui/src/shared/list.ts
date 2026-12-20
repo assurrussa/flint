@@ -623,8 +623,8 @@ export function entryValue(kind: string, input: HTMLInputElement | HTMLTextAreaE
 
 // Partition the row's available actions; placement never creates a capability.
 export function rowActionGroups(
-  resource: ListProps['resource'], row: ListRecord, canView: boolean,
-): { overflow: boolean; actions: RowAction[] }[] {
+  resource: ListProps['resource'], row: ListRecord, canView: boolean, commands: ActionControl[] = [],
+) {
   const placements = resource.overflowActions ?? (resource.compactActions ? ['delete'] : [])
   const available = [
     canView && 'view', row.editUrl && 'edit', row.restoreUrl && 'restore', row.deleteUrl && 'delete',
@@ -632,5 +632,6 @@ export function rowActionGroups(
   return [false, true].map(overflow => ({
     overflow,
     actions: available.filter(action => placements.includes(action) === overflow),
-  })).filter(group => group.actions.length > 0 || group.overflow && !!(row.rowActions?.length || row.recordActions?.length))
+    commands: commands.filter(control => !control.action.primary === overflow),
+  })).filter(group => group.actions.length || group.commands.length || group.overflow && row.rowActions?.length)
 }

@@ -139,8 +139,29 @@ go run . flint:doctor --strict --json
 Check the exit status and the reported connection and check ID. If the
 application cannot boot, fix the configuration or [rebuild an incompatible
 client](installation.md#match-a-custom-client-to-the-registered-resources)
-before running the command. See [deployment checks](installation.md#check-deployment-readiness)
-for the tables covered by strict mode.
+before running the command.
+
+The command returns exit code 1 and a JSON report with `ok: false` if a
+required check fails. Read the failed check's `connection` and `id`.
+
+| Check | What to verify |
+| --- | --- |
+| `database.connection` | The writer is reachable and can read the migration ledger and schema metadata. |
+| `database.migrations` | Run the missing migrations on the indicated writer. |
+| `database.schema` | Inspect the reported table, its required columns and the configured prefix. Restore the intended settings before retrying. |
+
+The strict check reads the actual tables of enabled built-in storage modules
+under the resolved panel prefix. It also checks journal and business import
+storage on their own connections. With a configured journal, resource exports
+and staff profile edits require journal tables on the application writer even
+when record history uses a separate database. A host-authenticated dashboard with no
+storage modules needs no database. Application tables and external packages
+with their own storage still need their own deployment checks. For custom
+module migrations, Flint checks their registration in the migration ledger.
+
+Doctor never runs migrations or repairs tables. Without `--strict`, the
+existing diagnostic mode treats pending panel migrations as warnings and
+does not require physical schema verification for the panel.
 
 ### Server error diagnostics
 

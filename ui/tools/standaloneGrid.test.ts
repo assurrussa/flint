@@ -41,6 +41,17 @@ test('a host can pick a panel icon or move a standard action into the row menu',
   assert.equal(table.rows[0].values.name, 'Name')
 })
 
+test('mobile grids use declared fields in order and default to all projected columns', () => {
+  const keys = Array.from({ length: 12 }, (_, i) => 'column' + i)
+  const grid = { title: 'Report', emptyLabel: 'Empty', columns: keys.map(key => ({ key, label: key })),
+    rows: [{ id: '1', values: { private: 'hidden' } }] }
+  const summaryFields = ['column2', 'column0', 'column5']
+  const table = gridProps({ ...grid, summaryFields }, 'en', s => s)
+  assert.deepEqual(table.summaryFields, summaryFields)
+  assert.deepEqual(Object.keys(table.rows[0].values), keys)
+  assert.deepEqual(gridProps(grid, 'en', s => s).summaryFields, keys)
+})
+
 const action = {
   key: 'restore', label: 'Restore', method: 'POST' as const,
   url: '/admin/posts/5/restore', body: { revision: '27' },
