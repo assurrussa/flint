@@ -264,8 +264,9 @@ dependency on resource filters.
 <summary>Как переключать статусы заказов в списке без потери поиска и фильтров</summary>
 
 Если у списка заказов уже есть раскладка и сохранённые представления,
-добавьте ссылки к существующему `GridPresentation`. Поле `status` должно
-поддерживать `fields.Filterable()`. Возьмите ключи статусов из `fields.Badges`.
+добавьте ссылки к существующему `GridPresentation`. Если `Grid` равен
+`nil`, создайте его по примеру выше. Для текстового поля `status` включите
+`fields.Filterable()`. Возьмите ключи статусов из `fields.Badges`.
 
 ```go
 definition.Presentation.Grid.FilterLinks = &resource.GridFilterLinks{
