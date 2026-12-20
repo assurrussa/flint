@@ -19,6 +19,65 @@ Note the panel path, login mode, table prefix, optional adapters, database
 connections and enabled modules. Back up application data according to
 the host's recovery policy before applying migrations.
 
+## Update Go callers before changing versions
+
+If your Go code supplies struct fields by position, name them before
+updating Flint. Otherwise a new optional field can break the build.
+Skip replacements that already use field names. Run your application's
+tests on the current version before changing dependencies.
+
+### Resource lists
+
+In the resource definition, replace the two positional values
+`{key, values}` in `GridFilterLinks` with named fields.
+
+```go
+resource.GridFilterLinks{
+    Key:    key,
+    Values: values,
+}
+```
+
+Leave `Labels` unset to reuse badge text. Set it only to
+[override shortcut labels](datagrid.md#filter-a-boolean-field).
+
+For `GridPresentation`, replace `{summary, layout, views, empty}` as
+shown below. Both list changes preserve existing URLs and need no
+database migration.
+
+```go
+resource.GridPresentation{
+    SummaryFields: summary,
+    Layout:        layout,
+    Views:         views,
+    EmptyState:    empty,
+}
+```
+
+### Independent sign-in
+
+For `IndependentAuthConfig`, the old values
+`{security, adapter, false, "", nil}` become the following.
+
+```go
+flint.IndependentAuthConfig{
+    Security: security,
+    SSO:      adapter,
+}
+```
+
+Keep any invitations, setup token or profile settings your app uses.
+If you already store SSO links, [migrate the links before switching traffic](#verify-before-switching-traffic).
+
+### Generators
+
+Check the other [pre-release changes](../CHANGELOG.md#breaking-changes)
+that affect your app. In particular, scripts that generate a
+[page or widget](extensions.md#generate-a-page-or-dashboard-widget)
+now need an explicit `--auth` policy. Choose `--auth=panel` only if every
+staff member admitted to the panel should have access. Use `--auth=host`
+for an application policy or `--auth=rbac` for a registered permission.
+
 ## Update the Go modules
 
 1. Use the exact [tested Go version and installation command](installation.md#install-the-go-module).
@@ -43,7 +102,16 @@ includes CRUD, while `flint.Shell()` supplies the common UI only.
 screens. Verify route names, active sidebar states, direct denials and
 return links when switching an existing section.
 
+Check [group and route permissions](routing.md#protect-writes-in-a-route-group).
+Repeated `.Can()` calls now require every listed permission. If a
+[standalone grid action](grids.md#offer-row-actions) needs a row revision,
+pass it in the action's `Body` and check it in the handler. `RenderGrid`
+now sends only declared columns from `GridRow.Values`.
+
 ## Refresh an existing custom client
+
+Skip this step for the embedded client. For standalone Form or DataGrid
+packages, follow the [component archive update](components.md#update-a-standalone-package).
 
 Run the standalone tool before booting a host whose current client is
 incompatible. Preserve your local Vite configuration and custom pages.
@@ -67,19 +135,29 @@ npm run build
 
 For Vue use `-client vue` and `flint-ui/vue`. If an older app does not yet
 have the extension check, see [the migration steps](extensions.md#upgrade-an-existing-client).
-Deploy all of `dist` with the matching server, then return to the host root.
+Stage the complete `dist` directory with the matching server, then return
+to the host root.
 
 <details lang="ru">
 <summary>Как обновить lock-файл при замене архива SDK</summary>
 
 Извлеките SDK из той же версии модуля Go, что использует сервер. В каталоге клиента
-выполните `npm install --package-lock-only ./flint-sdk.tgz`, затем `npm ci` и
-`npm run build`. Проверьте совместимость версий Vite и зафиксируйте обновлённый
-`package-lock.json`.
+сверьте версию Vite с требованиями SDK. Выполните
+`npm install --package-lock-only ./flint-sdk.tgz`, затем `npm ci`,
+`npm run typecheck:extensions` и `npm run build`. Сверьте контрольную сумму
+архива SDK с записью в `package-lock.json`.
 
 </details>
 
 ## Verify before switching traffic
+
+If you use the site's login, keep its existing authentication policy.
+For independent accounts with old single-provider links, follow the
+[SSO migration](admin-auth.md#upgrade-existing-sso-links) even if you keep
+the single `SSO` adapter. Verify local owner access, stop old writers
+including workers and take a consistent backup before migrating. If you
+switch to `Providers`, give the original adapter the key `default`, keep
+its callback and clear `SSO`.
 
 Apply the host's reviewed migrations. Check the writer connections
 used by the deployment.
@@ -88,6 +166,14 @@ used by the deployment.
 go run . migrate
 go run . flint:doctor --strict --json
 ```
+
+For a custom client, compare the [SDK fingerprint and capabilities](installation.md#match-a-custom-client-to-the-registered-resources)
+in the doctor report with your intended build. The SDK version can stay
+the same when the archive changes.
+
+After migrating SSO links, compare each account, issuer and subject with
+the backup. Sign in again through each configured provider and verify
+the linked account and permissions.
 
 For [administrator mail](admin-auth.md#configure-mail-and-server-services) or
 [host OTP](otp.md#choose-a-sender) with a built-in Laravel transport,
@@ -110,3 +196,7 @@ Check migration compatibility before restarting. A binary rollback cannot
 undo a database migration or an external effect. Use the application's
 tested recovery procedure for persisted changes, then repeat the strict
 check and admission tests.
+
+To roll back the SSO migration, stop new writers, account for changes
+since the backup and restore it with the matching application version.
+The old schema cannot represent multiple identities per account.
