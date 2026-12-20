@@ -1,3 +1,4 @@
+export { default as ModelFieldsPage } from './ModelFieldsPage.vue'
 export { default as AnalyticsPage } from './AnalyticsPage.vue'
 export { default as AuditLogPage } from './AuditLogPage.vue'
 export { default as AdministratorGridPage } from './IndexPage.vue'

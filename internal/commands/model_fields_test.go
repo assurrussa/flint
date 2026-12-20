@@ -22,6 +22,8 @@ func TestMakeResourceSuggestedFields(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, want := range []string{
+		"// Invoice.Title (string) -> subject", "// Invoice.Amount (numeric.Decimal) -> amount",
+		"// Invoice.Paid (bool) -> paid", "// Invoice.PostedAt (*clock.Time) -> posted_at",
 		`fields.Text("subject", "Subject", fields.Sortable())`,
 		`fields.Boolean("paid", "Paid", fields.Filterable())`,
 		`fields.Date("issued_on", "Issued on"`, `fields.DateTime("posted_at", "Posted at"`,
@@ -70,6 +72,11 @@ func TestMakeResourceRejectsInvalidFieldSelections(t *testing.T) {
 	model := "--model=" + modelsPackage + ".Invoice"
 	for _, args := range [][]string{
 		{"--suggest"},
+		{"--generate-columns"},
+		{model, "--check-columns", "--generate-columns"},
+		{model, "--generate-columns", "--suggest"},
+		{model, "--force", "--generate-columns"},
+		{model, "--check-columns", "--force"},
 		{"--fields=paid"},
 		{model, "--fields="},
 		{model, "--fields=paid,paid"},

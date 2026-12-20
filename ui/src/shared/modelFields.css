@@ -1,0 +1,36 @@
+@layer flint.components {
+  .flint-field-map { min-width: 0; overflow-wrap: anywhere; }
+  .flint-field-map .flint-heading { display: flex; flex-wrap: wrap; gap: var(--flint-space-2); align-items: center; }
+  .flint-field-map .flint-select { width: auto; max-width: 100%; }
+  .flint-field-map .flint-panel { overflow: hidden; }
+  .flint-field-map-meta {
+    display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--flint-space-3);
+    padding: var(--flint-space-4); font-size: .875rem; color: var(--flint-muted);
+  }
+  .flint-field-map-meta strong { color: var(--flint-ink); font-weight: 600; margin-inline-end: auto; }
+  .flint-field-map-meta b { color: var(--flint-danger); font-weight: 600; }
+  .flint-field-map .flint-table td { vertical-align: top; white-space: normal; }
+  .flint-field-map td code { font-size: .8125rem; color: var(--flint-ink); }
+  .flint-field-map td small { display: block; color: var(--flint-muted); margin-block-start: .25rem; }
+  .flint-field-map [data-state] {
+    display: inline-flex; align-items: center; gap: .375rem; border-radius: .375rem; padding: .1875rem .5rem;
+    background: var(--flint-surface-muted); color: var(--flint-muted); font-size: .8125rem; white-space: nowrap;
+  }
+  .flint-field-map [data-state=found] { color: var(--flint-ink); background: transparent; padding-inline: 0; }
+  .flint-field-map [data-state=found]::before {
+    content: ""; background: var(--flint-success); width: .5rem; height: .5rem; border-radius: 50%;
+  }
+  .flint-field-map :is([data-state=missing], [data-state=unverifiable]) {
+    background: var(--flint-danger-surface); color: var(--flint-danger); font-weight: 600;
+  }
+  @media (max-width: 42rem) {
+    .flint-field-map .flint-table, .flint-field-map tbody, .flint-field-map tr { display: block; min-width: 0; }
+    .flint-field-map thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .flint-field-map tr { padding: var(--flint-space-3); border-top: 1px solid var(--flint-border); }
+    .flint-field-map .flint-table td {
+      display: grid; text-align: start; grid-template-columns: 36% minmax(0, 1fr); padding: .3rem; border: 0; gap: .25rem;
+    }
+    .flint-field-map td::before { content: attr(data-label); color: var(--flint-muted); font-size: .8125rem; }
+    .flint-field-map td small { margin-block-start: 0; }
+  }
+}
