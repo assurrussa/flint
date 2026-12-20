@@ -454,7 +454,15 @@ to a Go duration such as `168h` to configure the local **Remember me** limit.
 AuthHub sessions follow the provider's rules. With Flint Access enabled, the
 owner can edit the project brand in Settings.
 
-To test AuthHub, register a separate client with the exact callback `https://<flint-host>/admin/auth/sso/callback`. Set `FLINT_SSO_ISSUER`, `FLINT_SSO_CLIENT_ID`, `FLINT_SSO_CLIENT_SECRET` and `FLINT_SSO_STORAGE_KEY`. Generate the storage key separately with `openssl rand -base64 32`. Set `FLINT_SSO_PROJECT_ID` if the client needs an explicit project binding. The Dokploy service enables the SDK reverse-proxy mode. Sign in locally, open **Security** from the account menu, and link the AuthHub identity there. With required MFA, AuthHub must confirm its own second factor. If the attempt stops for missing MFA, configure the factor in AuthHub and explicitly restart sign-in. Leave the issuer empty to keep SSO disabled.
+To test AuthHub, register a separate client with the exact callback `https://<flint-host>/admin/auth/sso/callback`. Set `FLINT_SSO_ISSUER`, `FLINT_SSO_CLIENT_ID`, `FLINT_SSO_CLIENT_SECRET` and `FLINT_SSO_STORAGE_KEY`. Generate the storage key separately with `openssl rand -base64 32`. Set `FLINT_SSO_PROJECT_ID` if the client needs an explicit project binding. The Dokploy service enables the SDK reverse-proxy mode. Sign in locally, open **Account**, and link the AuthHub identity there. With required MFA, AuthHub must confirm its own second factor. If the attempt stops for missing MFA, configure the factor in AuthHub and explicitly restart sign-in. Leave the issuer empty to disable this adapter.
+
+To offer a separate work login, set `FLINT_OIDC_ISSUER`, `FLINT_OIDC_CLIENT_ID`
+and `FLINT_OIDC_CLIENT_SECRET`. Register `/admin/auth/sso/work/callback` under
+your HTTPS origin. Replace `/admin` with the configured base. Set
+`FLINT_OIDC_LABEL` for the button and `FLINT_OIDC_MFA_AMR` for required MFA.
+Use either adapter or both. Leave both issuers empty for local-only login.
+Read the [session limits and upgrade instructions](../../docs/admin-auth.md#connect-independent-accounts-to-sso)
+before enabling these options.
 
 ### Administrator invitations
 

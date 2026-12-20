@@ -180,7 +180,8 @@ management](access.md#move-an-existing-site-to-access).
 | --- | --- |
 | The site sends you to a missing `/login` | Configure `LoginURL` with the actual site route or install independent login for a new app. |
 | A signed-in user gets 403 | Check the verified principal and the staff policy before investigating role grants. |
-| `flint:admin:create` is missing | Run the command through the entry point that registers `IndependentAuth()`. The host-login path manages its own users. |
+| `flint:admin:create is unavailable` | Flint is registered in host-login mode. Use an existing staff account. For a separate directory, enable `flint.IndependentAuth()` (`FLINT_INDEPENDENT_AUTH=true` in Starter), migrate and run the command again. |
+| `flint:admin:create` does not appear in `go run . list` | Check that this entry point registers the panel. Both login modes list the command. Verify with `go run . flint:admin:create --help`. |
 | `flint.Shell` is undefined | Run `go list -m github.com/assurrussa/flint`. Check for a stale version, workspace override or local replacement. |
 | The admin panel works but the welcome page fails | Build the site's own assets with `npm ci && npm run build` in the template. |
 | A custom client fails at startup | [Rebuild the matching SDK](#match-a-custom-client-to-the-registered-resources) before starting the server. |

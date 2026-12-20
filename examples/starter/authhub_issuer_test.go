@@ -30,6 +30,7 @@ type browserIssuer struct {
 	mu                              sync.Mutex
 	root, callback, secret, dir     string
 	code, nonce, challenge, refresh string
+	standard                        bool
 	key                             *rsa.PrivateKey
 	start, firstLogin               time.Time
 	exchanges, refreshes            int
@@ -39,26 +40,38 @@ type browserIssuer struct {
 
 func newBrowserIssuer(t *testing.T, callback, dir string) *browserIssuer {
 	t.Helper()
+	roots := x509.NewCertPool()
+	issuer := startBrowserIssuer(t, callback, dir, roots, false)
+	x509.SetFallbackRoots(roots)
+	return issuer
+}
+
+func startBrowserIssuer(t *testing.T, callback, dir string, roots *x509.CertPool, standard bool) *browserIssuer {
+	t.Helper()
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
 		t.Fatal(err)
 	}
-	issuer := &browserIssuer{callback: callback, secret: rand.Text(), key: key, dir: dir}
+	issuer := &browserIssuer{standard: standard, callback: callback, secret: rand.Text(), key: key, dir: dir}
 	server := httptest.NewUnstartedServer(issuer)
 	issuer.root = "https://" + server.Listener.Addr().String()
 	server.StartTLS()
 	t.Cleanup(server.Close)
 	// The dedicated test process uses only this loopback issuer certificate.
 	// No changes to machine trust, TLS verification, or the Flint adapter.
-	roots := x509.NewCertPool()
 	roots.AddCert(server.Certificate())
-	x509.SetFallbackRoots(roots)
 	return issuer
 }
 
 func (i *browserIssuer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
+	if i.standard && (r.URL.Path == "/.well-known/openid-configuration" || r.URL.Path == "/token") {
+		if _, err := os.Stat(filepath.Join(i.dir, "work-offline")); err == nil {
+			http.Error(w, "private issuer detail", http.StatusServiceUnavailable)
+			return
+		}
+	}
 	switch r.URL.Path {
 	case "/.well-known/openid-configuration":
 		issuerJSON(w, map[string]any{
@@ -180,11 +193,18 @@ func (i *browserIssuer) sign() (string, error) {
 		expiry = issued.Add(20 * time.Second)
 		issued = issued.Add(-20 * time.Second)
 	}
-	payload, err := json.Marshal(map[string]any{
+	claims := map[string]any{
 		"iss": i.root, "sub": issuerSubject, "aud": issuerClient, "token_use": "id", "project_id": issuerProject,
 		"nonce": i.nonce, "sid": "73362896-500d-4ccb-b50b-389aba03b9f9", "auth_time": i.start.Unix(),
 		"iat": issued.Unix(), "exp": expiry.Unix(), "session_expires_at": i.start.Add(time.Hour),
-	})
+	}
+	if i.standard {
+		delete(claims, "project_id")
+		delete(claims, "token_use")
+		delete(claims, "session_expires_at")
+		claims["amr"] = []string{"pwd", "mfa"}
+	}
+	payload, err := json.Marshal(claims)
 	if err != nil {
 		return "", err
 	}

@@ -234,8 +234,8 @@ func (h *Handler) renderAccount(r *web.Request, a adminauth.Account, message str
 	if err != nil {
 		return authFailure(r, err)
 	}
-	linked := false
-	if h.config.SSO != nil {
+	var linked []string
+	if len(h.config.Providers) != 0 {
 		linked, err = adminauth.LinkedSSO(r.Context(), a.ID)
 		if err != nil {
 			return authFailure(r, err)
@@ -244,7 +244,7 @@ func (h *Handler) renderAccount(r *web.Request, a adminauth.Account, message str
 	section, action := h.accountPresentation(r)
 	state := accountSecurityState{
 		Section: section, Action: action, Email: a.Email, PendingEmail: target, Message: message,
-		LoginURL: h.config.LoginURL, Factor: factor, Mail: s.Mail != nil, SSO: h.config.SSO != nil, Linked: linked,
+		LoginURL: h.config.LoginURL, Factor: factor, Mail: s.Mail != nil, Providers: h.config.Providers, Linked: linked,
 	}
 	page := web.Handler(func(pageRequest *web.Request) *web.Response {
 		items, _ := panelweb.RequestSettings(pageRequest)
@@ -292,17 +292,24 @@ func (h *Handler) accountSubmit(r *web.Request) *web.Response {
 		return h.accountFailure(r, a, adminauth.ErrInvalid)
 	}
 	ctx := r.Context()
-	switch form.Action {
-	case "link_sso":
-		if h.config.SSO == nil {
+	action, key, named := strings.Cut(form.Action, ":")
+	if !named {
+		key = adminauth.DefaultSSOProvider
+	}
+	if named && action != linkSSOAction && action != unlinkSSOAction {
+		return web.Abort(http.StatusNotFound)
+	}
+	switch action {
+	case linkSSOAction, unlinkSSOAction:
+		provider, ok := h.config.Providers.lookup(key)
+		if !ok {
 			return web.Abort(http.StatusNotFound)
 		}
-		return h.startSSOLink(r, a, form)
-	case "unlink_sso":
-		if h.config.SSO == nil {
-			return web.Abort(http.StatusNotFound)
+		if action == linkSSOAction {
+			selected := ssoHandler{Handler: h, provider: provider}
+			return selected.startSSOLink(r, a, form)
 		}
-		err = adminauth.UnlinkSSO(ctx, s, a, form.Current, form.Code)
+		err = adminauth.UnlinkSSO(ctx, s, a, key, form.Current, form.Code)
 	case accountPasswordField:
 		if issue := passwordIssue(form.Password, form.Confirm); issue != "" {
 			return h.renderAccount(r, a, issue, http.StatusUnprocessableEntity)
@@ -497,6 +504,9 @@ const (
 )
 
 func IsAdminAuthRoute(path string) bool {
+	if strings.HasPrefix(path, "/auth/sso/") {
+		return true
+	}
 	switch path {
 	case "/login", "/logout", adminSetupPath, "/auth/factor", "/auth/account", "/auth/forgot", "/auth/reset",
 		"/auth/recover", "/auth/sso", ssoCallbackRoute:

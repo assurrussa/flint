@@ -4,6 +4,13 @@
 
 ### Breaking changes
 
+#### Independent account providers
+
+- `IndependentAuthConfig` accepts a list of named `Providers`. Switch positional
+  literals to keyed fields. An existing `SSO` setting keeps its original callback.
+  [Back up and migrate account links](docs/admin-auth.md#upgrade-existing-sso-links)
+  with old writers stopped. Existing SSO sessions require a fresh sign-in.
+
 #### Panel routes introduced before v1
 
 - Since [#270](https://github.com/assurrussa/flint/pull/270), callers may
@@ -168,7 +175,7 @@ after #177 and cover only their own host configurations.
 
 ### Changed
 
-- Both [administrator mail](docs/admin-auth.md#configure-mail-and-authhub)
+- Both [administrator mail](docs/admin-auth.md#configure-mail-and-server-services)
   and [host OTP](docs/otp.md#choose-a-sender) prepare the built-in Laravel
   transport when a worker starts. An invalid sender address or missing
   Resend key stops startup before the first claim. Reload workers with

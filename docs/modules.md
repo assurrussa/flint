@@ -139,7 +139,7 @@ page](custom-pages.md) shows a complete panel with no resource registrations.
 for the subsystem you extend. For example, [NotifyHub](../notifyhub/channel.go)
 adds a notification channel with `NotificationChannels`. The host can use it
 wherever it sends Laravel notifications. Independent account security mail has
-its own [delivery configuration](admin-auth.md#configure-mail-and-authhub).
+its own [delivery configuration](admin-auth.md#configure-mail-and-server-services).
 
 ### Choose where a package lives
 

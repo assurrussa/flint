@@ -118,7 +118,10 @@ func guestHistoryURL(target *url.URL, data map[string]any, loginPage bool) strin
 	// login page can carry its bound attempt into a later GET, including after
 	// invalid credentials in a native POST response.
 	for _, entry := range []struct{ query, view string }{
-		{attemptQuery, attemptQuery}, {attemptQuery, "SSOAttempt"}, {"linkIntent", "SSOLinkIntent"},
+		{attemptQuery, attemptQuery},
+		{attemptQuery, ssoAttemptField},
+		{"linkIntent", "SSOLinkIntent"},
+		{providerQuery, ssoProviderField},
 	} {
 		allowNewAttempt := loginPage && entry.view == attemptQuery
 		if value, ok := data[entry.view].(string); ok && value != "" && (allowNewAttempt || value == query.Get(entry.query)) {

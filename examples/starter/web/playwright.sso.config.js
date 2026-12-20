@@ -6,7 +6,7 @@ if (!/^https:\/\/localhost:\d+$/.test(baseURL)) throw new Error('Run web/test-ss
 
 export default defineConfig({
   testDir: '.',
-  testMatch: 'sso.spec.js',
+  testMatch: process.env.FLINT_TEST_SSO_MULTI === '1' ? 'providers.spec.js' : 'sso.spec.js',
   workers: 1,
   timeout: 90_000,
   outputDir: join(process.env.FLINT_TEST_SSO_DIR, 'results'),

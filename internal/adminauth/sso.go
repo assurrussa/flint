@@ -16,8 +16,8 @@ import (
 const AdminSSOLinks = "admin_sso_link"
 
 type SSOLink struct {
-	AccountID       int64
-	Issuer, Subject string
+	AccountID                    int64
+	ProviderKey, Issuer, Subject string
 }
 
 func SSOLinkMigration() db.Migration {
@@ -90,15 +90,15 @@ func hasFullSSOIdentityIndex(ctx context.Context, table string) (bool, error) {
 }
 
 func FindSSOLink(ctx context.Context, issuer, subject string) (SSOLink, error) {
-	link, err := securityTableQuery(ctx, AdminSSOLinks).WhereEq("identity_key", subjectKey(issuer, subject)).First[SSOLink](ctx)
+	link, err := securityTableQuery(ctx, ssoLinks).WhereEq(identityKeyField, subjectKey(issuer, subject)).First[SSOLink](ctx)
 	if err == nil && (link.Issuer != issuer || link.Subject != subject) {
 		return SSOLink{}, ErrInvalid
 	}
 	return link, err
 }
 
-func LinkedSSO(ctx context.Context, id int64) (bool, error) {
-	return securityTableQuery(ctx, AdminSSOLinks).WhereEq(accountIDField, id).Exists(ctx)
+func LinkedSSO(ctx context.Context, id int64) ([]string, error) {
+	return securityTableQuery(ctx, ssoLinks).WhereEq(accountIDField, id).Select(ssoKeyField).Get[string](ctx)
 }
 
 func subjectKey(issuer, subject string) string {
@@ -113,7 +113,7 @@ func AuthorizeLink(ctx context.Context, s Settings, a Account, password, code st
 }
 
 func LinkSSO(
-	ctx context.Context, s Settings, a Account, intent, issuer, subject string, check func(context.Context) error,
+	ctx context.Context, s Settings, a Account, intent, provider, issuer, subject string, check func(context.Context) error,
 ) error {
 	ctx = WithOperation(ctx)
 	return db.Transaction(ctx, func(tx context.Context) error {
@@ -128,22 +128,27 @@ func LinkSSO(
 		}); err != nil {
 			return err
 		}
-		if err := securityTableQuery(tx, AdminSSOLinks).Insert(tx, db.Values{
-			accountIDField: a.ID, "identity_key": subjectKey(issuer, subject), issuerField: issuer, "subject": subject,
-		}); err != nil {
+		link := SSOLink{AccountID: a.ID, ProviderKey: provider, Issuer: issuer, Subject: subject}
+		if provider == "" || issuer == "" || subject == "" {
+			return ErrInvalid
+		}
+		if err := securityTableQuery(tx, ssoLinks).Insert(tx, link.values()); err != nil {
+			if db.IsUniqueViolation(err) {
+				return ErrInvalid
+			}
 			return err
 		}
 		return changed(tx, s, a, "sso_linked")
 	})
 }
 
-func UnlinkSSO(ctx context.Context, s Settings, a Account, password, code string) error {
+func UnlinkSSO(ctx context.Context, s Settings, a Account, provider, password, code string) error {
 	ctx = WithOperation(ctx)
 	return accountSecurityUpdate(ctx, a, func(tx context.Context) error {
 		if err := RequireFresh(tx, a, password, code, ReauthID(a), s); err != nil {
 			return err
 		}
-		n, err := securityTableQuery(tx, AdminSSOLinks).WhereEq(accountIDField, a.ID).Delete(tx)
+		n, err := securityTableQuery(tx, ssoLinks).WhereEq(accountIDField, a.ID).WhereEq(ssoKeyField, provider).Delete(tx)
 		if err != nil {
 			return err
 		}

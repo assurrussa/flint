@@ -3,6 +3,7 @@ package orders
 
 import (
 	"context"
+	"errors"
 	"strconv"
 
 	audit "github.com/assurrussa/laravel-go-audit"
@@ -42,12 +43,17 @@ func (m Membership) resource() string {
 }
 
 // Directory reads the current organization and role from trusted host storage.
+// Return an empty membership and nil for a non-member. Return the source error
+// when the lookup failed, even if the directory also returned a stale record.
 type Directory func(context.Context, flint.Principal) (Membership, error)
 
 func Panel(client flint.Client, lookup Directory) (*flint.Panel, *audit.Journal) {
 	find := laravel.OnceFor(func(ctx context.Context, user flint.Principal) (Membership, error) {
 		m, err := lookup(ctx, user)
-		if err != nil || m.OrganizationID <= 0 || m.resource() == "" {
+		if err != nil {
+			return Membership{}, errors.Join(flint.ErrAccessUnavailable, err)
+		}
+		if m.OrganizationID <= 0 || m.resource() == "" {
 			return Membership{}, flint.ErrAccessDenied
 		}
 		return m, nil

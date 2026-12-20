@@ -6,6 +6,7 @@ temporary="$(mktemp -d "${TMPDIR:-/tmp}/flint-upload-consumer.XXXXXXXX")"
 trap 'rm -rf "$temporary"' EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
+export GOCACHE="$temporary/build"
 
 # Reuse the toolchain selected by the repository. Otherwise Go can install
 # a second, read-only toolchain under the disposable module cache.

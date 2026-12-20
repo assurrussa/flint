@@ -122,13 +122,15 @@ def upgrades(data, report):
         require(key not in seen and row['status'] == 'pass' and
                 all(row[k] is True for k in ('browser', 'worker', 'redelivery', 'revoked', 'restore')),
                 'Incomplete or duplicate upgrade cell')
+        sso = dict(source='providers' if report['baseTag'] else 'legacy', target='providers', restored=True)
+        require(row.get('sso') == sso, 'Missing SSO migration or recovery')
         seen.add(key)
         stamp = datetime.fromisoformat(row['snapshotAt'].replace('Z', '+00:00'))
         seconds = row['restoreSeconds']
         require(stamp.utcoffset() is not None and
                 stamp.utcoffset().total_seconds() == 0 and math.isfinite(seconds) and seconds >= 0,
                 'Invalid restore time')
-        cells.append(dict(engine=key[0], client=key[1], snapshotAt=stamp.isoformat(), restoreSeconds=seconds))
+        cells.append(dict(engine=key[0], client=key[1], snapshotAt=stamp.isoformat(), restoreSeconds=seconds, sso=sso))
     require(seen == {(e, c) for e in ENGINES for c in CLIENTS}, 'Missing upgrade cell')
     return {'from': data['from'], 'to': data['to'], 'cells': cells}
 
@@ -255,7 +257,12 @@ def validate(name, log, work, report):
         require(log.count('--- PASS: TestAuthHubBrowser (') == 2 and all(
             len(re.findall(r'✓\s+\d+ \[' + client + r'\] › sso\.spec\.js:', log)) >= 3 for client in CLIENTS),
             'Missing SSO cases')
-        return dict(clients=CLIENTS, casesPerClient=3)
+        for scenario, test in (('links', 'TestSSOProvidersBrowser'), ('outage', 'TestSSOAvailabilityBrowser')):
+            require(log.count(f'--- PASS: {test} (') == 2 and all(
+                f'PASS multi-provider SSO /office {client} @{scenario}' in log and
+                len(re.findall(r'✓\s+\d+ \[' + client + r'\] › providers\.spec\.js:', log)) == 2 for client in CLIENTS),
+                'Missing multi-provider SSO case: ' + scenario)
+        return dict(clients=CLIENTS, casesPerClient=5, providers=['AuthHub', 'OIDC'], base='/office', outages=True)
     if name == 'test-generated-components':
         require('--- PASS: TestGeneratedComponentPolicies (' in log and
                 all('--- PASS: TestComponentPolicies/' + c in log for c in CLIENTS)

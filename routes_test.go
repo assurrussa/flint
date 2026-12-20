@@ -228,6 +228,52 @@ func TestRouteGroupsKeepEachPermission(t *testing.T) {
 	}
 }
 
+func TestSalesPermissionRevocation(t *testing.T) {
+	actor := flint.Principal{Namespace: "test", Subject: "operator"}
+	source := &changingAccessSource{}
+	set := func(generation uint64, permissions ...string) {
+		source.current.Store(&flint.AccessSnapshot{
+			Generation: generation, Members: []flint.Principal{actor},
+			Roles:       []flint.AccessRole{{ID: "staff", Name: "Staff", Permissions: permissions}},
+			Assignments: []flint.AccessAssignment{{Principal: actor, RoleID: "staff"}},
+		})
+	}
+	set(1, "sales.view", "sales.export")
+	var pages, exports int
+	index := func(*web.Request) *web.Response { pages++; return web.NoContent() }
+	export := func(*web.Request) *web.Response { exports++; return web.NoContent() }
+	routes := flint.Prefix("/sales",
+		flint.Get("/", index).Renders(flint.InfoPage).Menu("sales", "Sales"),
+		flint.Post("/export", export).Can("sales.export").API(),
+	).Can("sales.view")
+	cfg := panelConfig()
+	cfg.ClientFS = nil
+	cfg.BasePath = "/office"
+	panel := flint.New(cfg, flint.Access(flint.AccessConfig{Source: source, Headless: true}),
+		flint.Module{ID: "sales", Routes: routes})
+	app := laraveltest.New(t, laravel.Options{Packages: []laravel.Package{panel}})
+	if err := panel.StartAccess(app.Context()); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(panel.StopAccess)
+	waitAccessGeneration(t, panel, 1)
+	const sales = "/office/sales"
+	app.Get("/office").AssertOK().AssertSee(sales)
+	app.Get(sales).AssertNoContent()
+	app.PostJSON(sales+"/export", nil).AssertNoContent()
+	set(2, "sales.export")
+	if err := panel.NotifyAccessChange(app.Context(), 2); err != nil {
+		t.Fatal(err)
+	}
+	waitAccessGeneration(t, panel, 2)
+	app.Get("/office").AssertOK().AssertDontSee(sales)
+	app.Get(sales).AssertForbidden()
+	app.PostJSON(sales+"/export", nil).AssertForbidden()
+	if pages != 1 || exports != 1 {
+		t.Fatalf("handlers called after sales.view revocation: pages=%d, exports=%d", pages, exports)
+	}
+}
+
 func TestInvalidHostRouteDeclarations(t *testing.T) {
 	base := flint.Get("/reports", testRoute)
 	cleared := base.Can("reports.view")

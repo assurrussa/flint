@@ -194,7 +194,7 @@ type panelConfig struct {
 	Config
 	independentAuth      bool
 	adminSecurity        AdminSecurityConfig
-	adminSSO             AdminSSO
+	adminSSO             modadminauth.Providers
 	adminInvitations     bool
 	firstAdminSetupToken string
 	adminProfile         *ProfileEditor
@@ -274,7 +274,11 @@ func newPanel(cfg Config, modules []Module) *Panel {
 			default:
 				resolved.independentAuth = true
 				resolved.adminSecurity = feature.cfg.Security
-				resolved.adminSSO = feature.cfg.SSO
+				providers, err := modadminauth.NormalizeProviders(feature.cfg)
+				if err != nil {
+					initErrs = append(initErrs, err)
+				}
+				resolved.adminSSO = providers
 				resolved.adminInvitations = feature.cfg.Invitations
 				resolved.firstAdminSetupToken = feature.cfg.FirstAdminSetupToken
 				resolved.adminProfile = feature.cfg.Profile
@@ -412,9 +416,7 @@ func (p *Panel) Register(registrar *laravel.Registrar) error {
 		registrar.Migrations(bindMigrationPrefix(adminauth.Migrations(), prefix)...)
 		registrar.Migrations(bindMigrationPrefix(rbacsql.AdminSetupMigrations(), prefix)...)
 		if p.config.adminSSO != nil {
-			registrar.Migrations(bindMigrationPrefix([]db.Migration{
-				adminauth.SSOLinkMigration(), adminauth.SSOLinkIndexMigration(),
-			}, prefix)...)
+			registrar.Migrations(bindMigrationPrefix(p.config.adminSSO.LinkMigrations(), prefix)...)
 			registrar.Migrations(p.config.adminSSO.Migrations()...)
 		}
 		registrar.Bare(func(router *routing.Router, _ *config.Config) {
@@ -441,17 +443,7 @@ func (p *Panel) validateIndependent(app config.App) error {
 	if err := adminauth.ValidateIndependentSettings(p.config.adminSecurity, app.URL, app.Env == config.Local); err != nil {
 		return err
 	}
-	if p.config.adminSSO != nil {
-		requireMFA := p.config.adminSecurity.MFA == MFARequired
-		if provider, ok := p.config.adminSSO.(AdminSSOWithCallback); ok {
-			return provider.ValidateCallback(app.URL, p.AdminSSOCallbackPath(), requireMFA)
-		}
-		if p.config.BasePath != panelPath {
-			return errors.New("flint: a custom panel base path requires an SSO provider that accepts the callback path")
-		}
-		return p.config.adminSSO.Validate(app.URL, requireMFA)
-	}
-	return nil
+	return p.config.adminSSO.Validate(app.URL, p.config.BasePath, p.config.adminSecurity.MFA == MFARequired)
 }
 
 func bindMigrationPrefix(migrations []db.Migration, prefix string) []db.Migration {
