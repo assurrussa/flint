@@ -151,7 +151,7 @@ func modelColumn(field *ast.Field, name *ast.Ident) string {
 			column = key
 		}
 	}
-	if !identifier.Field.MatchString(column) || !revisionColumnName.MatchString(column) {
+	if !identifier.Field.MatchString(column) || !sqlIdentifier.MatchString(column) {
 		return ""
 	}
 	return column

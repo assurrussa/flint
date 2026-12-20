@@ -58,6 +58,8 @@ func verifyStrictLogin(t *testing.T, options laravel.Options) {
 		t.Fatalf("legacy report changed: %s", before)
 	}
 	assertStrictFailure(t, app, "database.migrations", "panel", "")
+	// An advisory check must never hide a real failure.
+	app.Command(strictDoctor + " --index-prefix=orders:id").AssertExitCode(1).AssertOutputContains("database.migrations")
 	if exists, err := schema.HasTable(app.Context(), "migrations"); err != nil || exists {
 		t.Fatalf("unexpected ledger before migrate: %t, %v", exists, err)
 	}
@@ -76,6 +78,7 @@ func verifyStrictLogin(t *testing.T, options laravel.Options) {
 	}
 	app.AssertDatabaseCount("check_admin_accounts", 1)
 	app.AssertDatabaseCount("check_admin_sessions", 1)
+	verifyDoctorIndexPrefix(t, app, first)
 
 	// Same database and ledger, different physical tables.
 	wrong := options
@@ -97,6 +100,47 @@ func verifyStrictLogin(t *testing.T, options laravel.Options) {
 	assertStrictFailure(t, app, "database.schema", "panel", "check_admin_sessions")
 	if ok, err := schema.HasColumn(app.Context(), "check_admin_sessions", "payload"); err != nil || ok {
 		t.Fatal("doctor changed schema")
+	}
+}
+
+func verifyDoctorIndexPrefix(t *testing.T, client *laraveltest.Client, legacy string) {
+	t.Helper()
+	const flag = " --index-prefix=orders:"
+	const keys = "organization_id,status,placed,id"
+	execConnectionFixture(t, client.Context(),
+		"CREATE TABLE orders (id INTEGER PRIMARY KEY, organization_id INT, status VARCHAR(16), placed INT)",
+		"CREATE INDEX separate_org ON orders (organization_id)",
+		"CREATE INDEX separate_status ON orders (status, placed, id)")
+	report := func(columns, want string) {
+		t.Helper()
+		raw := client.Command(strictDoctor + flag + columns).AssertSuccessful().Stdout
+		var result commands.DoctorReport
+		if err := json.Unmarshal([]byte(raw), &result); err != nil || !result.OK || result.Summary.Fail != 0 {
+			t.Fatalf("doctor result: %v, %s", err, raw)
+		}
+		for _, check := range result.Checks {
+			if check.ID == "database.index-prefix" && check.Table == "orders" && check.Status == want {
+				return
+			}
+		}
+		t.Fatalf("missing %s for %s: %s", want, columns, raw)
+	}
+	report(keys, "warn")
+	report("missing", "warn")
+	report("id", "ok")
+	if idx, err := schema.Indexes(client.Context(), "orders"); err != nil || len(idx) != 3 {
+		t.Fatalf("unexpected schema after doctor: %+v, %v", idx, err)
+	}
+	execConnectionFixture(t, client.Context(), "CREATE INDEX ordered_list ON orders (organization_id, status, placed DESC, id)")
+	report(keys, "ok")
+	report("organization_id,status", "ok")
+	report("status,organization_id", "warn")
+	report("organization_id,placed", "warn")
+	if got := client.Command(strictDoctor).AssertSuccessful().Stdout; got != legacy {
+		t.Fatal("optional prefix changed ordinary diagnostics")
+	}
+	for _, value := range []string{"orders", "orders:", "orders:id,id", "orders:id,,placed", "orders:sum(id)", "db.orders:id"} {
+		client.Command("flint:doctor --index-prefix=" + value).AssertFailed()
 	}
 }
 

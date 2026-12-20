@@ -35,6 +35,32 @@ before trying the host command again. Doctor never runs migrations.
 
 </details>
 
+## Check the leading columns of an index
+
+If the same list query is slow on several requests, take the table and
+column names from its SQL. For example, an application filters orders by
+organization and status, then sorts by time and ID. Inspect the **default
+Laravel writer** from the host directory.
+
+```sh
+go run . flint:doctor --index-prefix=orders:organization_id,status,placed,id --json
+```
+
+The argument uses one physical table and unqualified column names in order.
+Use the actual table name, including any application prefix. Flint does not
+invoke a resource scope or switch to a resource's separate database. If the
+query uses another connection, inspect its plan on that connection.
+
+The `database.index-prefix` check compares leading column names reported
+by Laravel. A longer index can match. Separate indexes on individual
+columns cannot. A missing prefix or unavailable metadata produces a warning
+and leaves the exit status unchanged, including with `--strict`.
+
+A match says nothing about sort directions, included columns, partial indexes
+or the planner's choice. [Compare the query plans](client-profile.md#profile-an-order-list)
+with real filter values before changing a migration. The command only reads
+schema metadata for this check.
+
 ## Generate application code
 
 Use the generators as starting points. Review the files and register
