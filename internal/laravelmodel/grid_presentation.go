@@ -18,6 +18,9 @@ func CloneGridPresentation(src *resource.GridPresentation) *resource.GridPresent
 	}
 	grid := *src
 	grid.SummaryFields = slices.Clone(src.SummaryFields)
+	if links := src.FilterLinks; links != nil {
+		grid.FilterLinks = &resource.GridFilterLinks{Key: links.Key, Values: slices.Clone(links.Values)}
+	}
 	if empty := src.EmptyState; empty != nil {
 		grid.EmptyState = &resource.GridEmptyState{Text: empty.Text, Translations: maps.Clone(empty.Translations)}
 	}
@@ -59,6 +62,9 @@ func validateGridPresentation(grid *resource.GridPresentation, fields []resource
 	if err := checkGridLayout(grid.Layout, available); err != nil {
 		return err
 	}
+	if err := checkGridFilterLinks(grid.FilterLinks, available); err != nil {
+		return err
+	}
 	ids := make(map[string]bool)
 	for _, view := range grid.Views {
 		if strings.TrimSpace(view.ID) == "" || view.ID == "~" || len(view.ID) > 128 || ids[view.ID] ||
@@ -75,6 +81,24 @@ func validateGridPresentation(grid *resource.GridPresentation, fields []resource
 				return err
 			}
 		}
+	}
+	return nil
+}
+
+func checkGridFilterLinks(links *resource.GridFilterLinks, available map[string]resource.Field) error {
+	if links == nil {
+		return nil
+	}
+	field, ok := available[links.Key]
+	if !ok || !field.Filter || field.Kind != resource.Text || len(links.Values) == 0 {
+		return fmt.Errorf("grid filter links require a visible filterable text column and badge values for %q", links.Key)
+	}
+	seen := make(map[string]bool, len(links.Values))
+	for _, value := range links.Values {
+		if _, ok := field.Badges[value]; value == "" || !ok || seen[value] {
+			return fmt.Errorf("unknown or repeated grid filter value %q for %q", value, links.Key)
+		}
+		seen[value] = true
 	}
 	return nil
 }

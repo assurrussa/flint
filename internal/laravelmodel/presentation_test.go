@@ -245,6 +245,50 @@ func TestGridPresentationClonesAndChecksPublicFields(t *testing.T) {
 	}
 }
 
+func TestGridFilterLinksUseDeclaredVisibleBadges(t *testing.T) {
+	t.Parallel()
+	def := presentationExample()
+	field := &def.Fields[0]
+	field.Filter = true
+	field.Badges = map[string]resource.Badge{
+		"open": {Label: "Open", Tone: "info"}, "done": {Label: "Done", Tone: "success"},
+	}
+	links := &resource.GridFilterLinks{Key: "title", Values: []string{"open", "done"}}
+	def.Presentation.Grid = &resource.GridPresentation{FilterLinks: links}
+	compiled, err := laravelmodel.Compile(def, options())
+	if err != nil {
+		t.Fatal(err)
+	}
+	links.Key, links.Values[0] = "changed", "removed"
+	returned := compiled.Definition().Presentation.Grid.FilterLinks
+	returned.Values[1] = "also removed"
+	got := compiled.Definition().Presentation.Grid.FilterLinks
+	if got.Key != "title" || !reflect.DeepEqual(got.Values, []string{"open", "done"}) {
+		t.Fatalf("grid filter links were mutated: %+v", got)
+	}
+	for _, invalid := range []resource.GridFilterLinks{
+		{Key: "missing", Values: []string{"open"}},
+		{Key: "title"},
+		{Key: "title", Values: []string{""}},
+		{Key: "title", Values: []string{"unknown"}},
+		{Key: "title", Values: []string{"done", "done"}},
+	} {
+		def.Presentation.Grid.FilterLinks = &invalid
+		if _, err := laravelmodel.Compile(def, options()); err == nil {
+			t.Fatalf("accepted invalid filter links %+v", invalid)
+		}
+	}
+	def.Presentation.Grid.FilterLinks = got
+	field.Filter = false
+	if _, err := laravelmodel.Compile(def, options()); err == nil {
+		t.Fatal("accepted links on a field without a filter")
+	}
+	field.Filter, field.HideOnIndex = true, true
+	if _, err := laravelmodel.Compile(def, options()); err == nil {
+		t.Fatal("accepted links on a hidden field")
+	}
+}
+
 func TestGridEmptyStateIsolatedFromCallerAndDescriptor(t *testing.T) {
 	t.Parallel()
 	def := presentationExample()

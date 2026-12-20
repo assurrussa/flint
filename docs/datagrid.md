@@ -227,11 +227,45 @@ literals continue to work. Rebuild custom clients with the updated SDK to
 display the new messages. Older clients ignore the optional field, and
 updated clients use the built-in text with older servers.
 
+### Switch between order statuses
+
+In **Demo orders**, choose **Processing** to see orders in progress.
+Copy the link to share that query or open it in another tab. The server
+applies the recipient's own permissions. **All** clears just the status.
+
+To offer shortcuts for an existing text field, declare it with
+`fields.Filterable()` and `fields.Badges(...)`. Choose the badge keys
+in the order you want to display them.
+
+```go
+definition.Presentation.Grid = &resource.GridPresentation{
+    FilterLinks: &resource.GridFilterLinks{
+        Key: "status", Values: []string{"draft", "confirmed", "processing", "completed", "cancelled"},
+    },
+}
+```
+
+Both clients reuse the field's translated labels. Each link changes
+`filter.status` in the [resource URL](resource-links.md) and starts on
+the first page with no records selected. Applied search, other filters,
+sort order and page size stay in place. Switching leaves saved views
+untouched. **All** removes the key. An explicit `filter.status=` still
+matches the empty string.
+
+Use one readable index field. Each listed value needs a different badge
+key. Omit `FilterLinks` to keep the regular filter form alone. Rebuild
+custom clients to display the shortcuts. The standalone DataGrid has no
+dependency on resource filters.
+
+[Order resource](../examples/starter/bootstrap/orders.go) ·
+[React desktop](order-status-react.png) · [Vue mobile](order-status-mobile-vue.png)
+
 ### Remove one active filter
 
-The buttons below the toolbar show the conditions applied to the current
-results, even when **Filters** is closed. For example, remove **Seller**
-to search across sellers while keeping the selected store. **Clear search**
+The buttons below the toolbar show applied conditions even when **Filters**
+is closed. When the only condition is a selected shortcut, use **All** to
+clear it. With both **Seller** and **Store** applied, remove **Seller** to
+search across sellers in the selected store. **Clear search**
 and **Reset filters** still operate separately. Changes in the form only
 take effect when submitted.
 
