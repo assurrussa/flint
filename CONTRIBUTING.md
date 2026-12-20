@@ -27,7 +27,7 @@ Run `make test-api-consumers` for the earlier Catalog and standalone grids.
 See [API compatibility](docs/api-compatibility.md) for baselines and migration rules.
 
 Use `make coverage-root` for a SQLite statement profile of the public Go package.
-It ignores external test fixtures. `make coverage-all` runs the root, Starter and three integration modules
+It ignores external test fixtures. `make coverage-all` runs the root, Starter and all integration modules
 with the same instrumentation, including callers in the Starter and adapters.
 It requires the disposable databases for `make test-integration-db` below,
 the four `FLINT_TEST_IMPORT_{SHARED,MIXED}_{POSTGRES,MYSQL}_URL` databases,
@@ -126,11 +126,13 @@ formatting rules that `make fmt-check` verifies.
 `make check` runs the Go suite (including the minimal example and SQLite),
 format and lint checks, UI checks, Chromium scenarios for React and Vue, and a
 clean consumer that installs the packaged module and both SDKs. Go tests,
-vet and lint cover the root, starter, GoUploads, Media Resizer, MCP and
+vet and lint cover the root, starter, GoUploads, Media Resizer, MCP, Analytics and
 [Health example](docs/queue-monitor.md#check-the-queue-worker-and-scheduler) modules.
 Use `make test-health` to run just the example with a disposable SQLite
 database, real Laravel commands and both clients. It needs no external services.
-Three further clean builds each require a single integration to check that
+Use `make test-analytics` to sync GA4 against a loopback fixture, stop it,
+restart the application and open both periods in each client.
+Four further clean builds each require a single integration to check that
 its declared dependencies work without the checkout's local replacements.
 The consumer
 checks the independent guest Inertia screen and its private initialization boundary, and verifies
@@ -148,6 +150,7 @@ Use `make test-integration-db` for the PostgreSQL and MySQL fixture suites, or
 set the `FLINT_TEST_{POSTGRES,MYSQL}_URL` starter DSN and the separate DSNs
 listed by `make test-integration-db`, including `FLINT_TEST_INBOX_POSTGRES_URL`
 and `FLINT_TEST_INBOX_MYSQL_URL` for notification delivery and reads.
+Set `FLINT_TEST_ANALYTICS_{POSTGRES,MYSQL}_URL` for Analytics publication tests.
 Use `FLINT_TEST_IMPORT_POSTGRES_URL` and `FLINT_TEST_IMPORT_MYSQL_URL` for
 [resource imports on a business database](docs/resource-import.md#use-a-business-database).
 For each engine, set `FLINT_TEST_IMPORT_PANEL_{POSTGRES,MYSQL}_URL` and

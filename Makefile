@@ -7,7 +7,7 @@ GOLANGCI_LINT_DIR := .cache/tools/golangci-lint/$(GOLANGCI_LINT_VERSION)
 GOLANGCI_LINT ?= $(or $(wildcard $(GOLANGCI_LINT_DIR)/golangci-lint),golangci-lint)
 GOLANGCI_LINT_CMD = $(if $(findstring /,$(GOLANGCI_LINT)),$(abspath $(GOLANGCI_LINT)),$(GOLANGCI_LINT))
 GO_PACKAGES := ./...
-GO_INTEGRATIONS := integrations/gouploads integrations/mediaresizer integrations/mcp
+GO_INTEGRATIONS := $(sort $(dir $(wildcard integrations/*/go.mod)))
 # The formatter skips testdata directories unless their contents are passed explicitly.
 GO_FORMAT_PATHS := . $(wildcard examples/starter/web/testdata/*) testdata/backoffice
 PORT ?=
@@ -54,7 +54,7 @@ help:
 	  'Local gate: check (Go, formatting, lint, UI, browser modes, notifications and clean consumer)' \
 	  'Root package coverage: coverage-root (SQLite), coverage-all (all modules, SQL fixtures and Redis)' \
 	  'Session renewal: test-sso (local TLS issuer, React and Vue)' \
-	  'Optional queue and scheduler example: test-health' \
+	  'Optional queue and scheduler examples: test-health, test-analytics' \
 	  'Documentation: docs-deps, docs-check, docs-check-links, docs-check-api, docs-test-examples, docs-api' \
 	  'Documentation site: docs-build, docs-test-site, docs-preview' \
 	  'Context7: docs-context7-schema, docs-context7-sample (public), docs-context7 (live retrieval, FLINT_REPORT_DIR required)' \
@@ -299,11 +299,14 @@ docs-context7:
 	@test -n "$$FLINT_REPORT_DIR" || { echo 'Set FLINT_REPORT_DIR to the report directory.' >&2; exit 1; }
 	python3 -B scripts/context7_check.py --report "$$FLINT_REPORT_DIR/context7.json"
 
-.PHONY: test-health
+.PHONY: test-analytics test-health
+test-analytics:
+	FLINT_TEST_ANALYTICS_BROWSER=1 $(GO) -C integrations/analytics test -mod=readonly -count=1 -run '^TestReportRestart$$' -v .
+
 test-health:
 	FLINT_TEST_HEALTH_BROWSER=1 $(GO) -C examples/health test -mod=readonly -count=1 ./...
 
-docs-test-examples: test-health
+docs-test-examples: test-health test-analytics
 	$(GO) test -count=1 ./testdata/docs/office ./testdata/docs/orders ./examples/minimal ./examples/laravel-resource ./internal/apicheck
 	$(GO) test -count=1 -run '^(TestMakeResource.*|TestResourceModules)$$' ./internal/commands
 	$(GO) test -count=1 -run '^(TestModelWithHostAuth|ExampleModel|TestArtisanCLICommandsDiscoveryDoctorAndGeneratedCodeCompilation)$$' .
@@ -376,7 +379,7 @@ check-go-sql-fixtures: check-datagrid-sql-fixtures
 	    for prefix in FLINT_TEST FLINT_TEST_STARTER_ACCESS FLINT_TEST_STARTER_CATALOG FLINT_TEST_ADMIN FLINT_TEST_DORMANT \
 	      FLINT_TEST_PREFS FLINT_TEST_INBOX FLINT_TEST_OTP FLINT_TEST_RBAC FLINT_TEST_NOTIFYHUB FLINT_TEST_INVITE FLINT_TEST_INVITE_DUPLICATE \
 	      FLINT_TEST_INVITE_WORKFLOW FLINT_TEST_WORKFLOW_MONITOR \
-	      FLINT_TEST_QUEUE_MONITOR FLINT_TEST_QUEUE_CONTROL FLINT_TEST_RESOURCE FLINT_TEST_IMPORT FLINT_TEST_IMPORT_PANEL FLINT_TEST_BACKGROUND_IMPORT FLINT_TEST_OPERATIONS \
+	      FLINT_TEST_ANALYTICS FLINT_TEST_QUEUE_MONITOR FLINT_TEST_QUEUE_CONTROL FLINT_TEST_RESOURCE FLINT_TEST_IMPORT FLINT_TEST_IMPORT_PANEL FLINT_TEST_BACKGROUND_IMPORT FLINT_TEST_OPERATIONS \
 	      FLINT_TEST_MCP FLINT_TEST_MCP_PROPOSALS FLINT_TEST_MCP_REMOTE FLINT_TEST_MCP_REMOTE_PROPOSALS \
 	      FLINT_TEST_MCP_MIXED_PROPOSALS FLINT_TEST_MCP_READ_ONLY_STDIO; do \
 	      var="$${prefix}_$${engine}_URL"; \
@@ -476,7 +479,7 @@ check-all: check-section-sql-fixtures check-action-form-sql-fixtures test-integr
 	$(MAKE) check-common FLINT_CHECK_SECTION_SQL=1 FLINT_CHECK_ACTION_FORMS_SQL=1 FLINT_CHECK_VIDEO=1
 
 check-common:
-	$(MAKE) test-health vet fmt-check lint test-ui ui-check-generated test-datagrid test-panel-request test-components test-accessibility test-browser-minimal
+	$(MAKE) test-health test-analytics vet fmt-check lint test-ui ui-check-generated test-datagrid test-panel-request test-components test-accessibility test-browser-minimal
 	@set -eu; \
 	  fixture=$$(mktemp -d "$${TMPDIR:-/tmp}/flint-check.XXXXXXXX"); \
 	  trap 'rm -rf "$$fixture"' EXIT; \

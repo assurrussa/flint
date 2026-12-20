@@ -24,6 +24,7 @@ See the [Go API guide](../docs/go-api.md) for common tasks and imports.
 | [`flint/resource`](go/resource.md) | 178 | 28 | 490 |
 | [`flint/resource/fields`](go/resource-fields.md) | 57 | 0 | 0 |
 | [`flint/workflows/admininvite`](go/workflows-admininvite.md) | 16 | 3 | 4 |
+| [`flint/integrations/analytics`](go/integrations-analytics.md) | 10 | 1 | 38 |
 | [`flint/integrations/gouploads`](go/integrations-gouploads.md) | 12 | 21 | 39 |
 | [`flint/integrations/mcp`](go/integrations-mcp.md) | 16 | 20 | 11 |
 | [`flint/integrations/mediaresizer`](go/integrations-mediaresizer.md) | 6 | 9 | 20 |

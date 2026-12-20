@@ -11,7 +11,7 @@ from unittest.mock import patch
 
 from release_candidate import PATCHES, next_candidate, release_versions, tag, verify_published_refs
 from release_evidence import Invalid, integration_set, integrations, verify_patches
-from release_modules import CORE, MEDIA, MCP, MODULES, UPLOADS, pin_dependencies, verify_adapter
+from release_modules import ADAPTERS, ANALYTICS, CORE, MEDIA, MCP, MODULES, UPLOADS, pin_dependencies, verify_adapter
 
 CANDIDATE = next_candidate([])
 
@@ -30,7 +30,7 @@ class EvidenceTests(unittest.TestCase):
         tags = ['v1.0.0-rc.9', 'integrations/mcp/v0.1.0-rc.10', 'v1.1.0-rc.99', 'v1.0.0-rc.12-extra']
         versions = next_candidate(tags)
         self.assertEqual(versions[CORE], 'v1.0.0-rc.11')
-        for path in (UPLOADS, MCP, MEDIA):
+        for path in ADAPTERS:
             self.assertEqual(versions[path], 'v0.1.0-rc.11')
 
     @patch('release_candidate.subprocess.check_output')
@@ -82,14 +82,14 @@ class EvidenceTests(unittest.TestCase):
         versions = dict(CANDIDATE)
         info = dict(mode='local', commit=commit, rehearsalVersions=versions)
         data = dict(info, status='pass', rehearsal=True, versions=versions,
-                    adapterCommits={path: 'b' * 40 for path in (UPLOADS, MCP, MEDIA)},
+                    adapterCommits={path: 'b' * 40 for path in ADAPTERS},
                     sums={path: {key: pin(path)[key] for key in ('Sum', 'GoModSum')} for path in MODULES},
                     consumers={'core': {CORE: versions[CORE]}, 'joint': versions, 'starter': versions},
                     checks=[dict(criteria=['B2.1'], status='unverified', published=False, reason='Local fixture'),
                             dict(criteria=['B2.2'], status='pass'),
                             dict(criteria=['B2.3'], status='pass', processor='loopback'),
                             dict(criteria=['B2.4'], status='pass', issuer='loopback')])
-        for path in (UPLOADS, MCP, MEDIA):
+        for path in ADAPTERS:
             keys = [CORE, path, UPLOADS] if path == MEDIA else [CORE, path]
             data['consumers'][path.split('/')[-1]] = {key: versions[key] for key in keys}
         baseline = copy.deepcopy(data)
@@ -132,7 +132,7 @@ class ModuleTests(unittest.TestCase):
         return folder
 
     def test_all_consumers(self):
-        for module, deps in ((UPLOADS, [CORE]), (MCP, [CORE]), (MEDIA, [CORE, UPLOADS]),
+        for module, deps in ((UPLOADS, [CORE]), (MCP, [CORE]), (ANALYTICS, [CORE]), (MEDIA, [CORE, UPLOADS]),
                              (CORE + '/examples/starter', list(MODULES))):
             with self.subTest(module=module):
                 folder = self.fixture(module, deps)
