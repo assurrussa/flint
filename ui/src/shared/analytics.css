@@ -1,0 +1,58 @@
+@layer flint.components {
+  .flint-analytics-heading h1 span { font-weight: 450; color: var(--flint-page-muted); }
+  .flint-analytics-heading select { width: auto; max-width: 100%; }
+  .flint-analytics {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--flint-space-4);
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+  }
+  .flint-analytics-meta {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: var(--flint-space-2) var(--flint-space-4);
+    padding: var(--flint-space-3) var(--flint-panel-padding);
+  }
+  .flint-analytics-meta time { color: var(--flint-muted); margin-inline-start: auto; }
+  .flint-analytics-meta [data-state] { font-weight: 600; }
+  .flint-analytics-meta [data-state="ready"] { color: var(--flint-success); }
+  .flint-analytics-meta [data-state="failed"] { color: var(--flint-danger); }
+  .flint-analytics-total { font: 750 2rem/1.2 var(--flint-heading-font); }
+  .flint-analytics-trend {
+    display: flex;
+    margin: var(--flint-space-4) 0 0;
+    padding: 0 0 var(--flint-space-2);
+    list-style: none;
+    min-width: max-content;
+    gap: var(--flint-space-2);
+    font-size: .85rem;
+    text-align: center;
+  }
+  .flint-analytics-trend li { flex: 1 0 max-content; }
+  .flint-analytics-trend div {
+    height: 7rem;
+    margin-block: var(--flint-space-2);
+    display: flex;
+    align-items: end;
+    justify-content: center;
+    background: repeating-linear-gradient(0deg, var(--flint-border) 0 1px, transparent 1px 25%);
+  }
+  .flint-analytics-trend i {
+    width: min(70%, 3rem);
+    background: var(--flint-accent-text);
+    border-radius: 5px 5px 0 0;
+  }
+  .flint-analytics-trend span:last-child { color: var(--flint-muted); }
+  .flint-analytics table { width: 100%; border-collapse: collapse; }
+  .flint-analytics :is(th, td) { text-align: start; padding-block: .6rem; font-weight: 450; }
+  .flint-analytics thead th { font-size: .875rem; color: var(--flint-muted); }
+  .flint-analytics tbody tr { border-top: 1px solid var(--flint-border); }
+  .flint-analytics :is(th, td):last-child { text-align: end; font-weight: 600; padding-inline-start: .75rem; }
+  @container flint-main (width < 52rem) {
+    .flint-analytics { grid-template-columns: minmax(0, 1fr); }
+    .flint-analytics-meta time { margin-inline-start: 0; }
+  }
+}
