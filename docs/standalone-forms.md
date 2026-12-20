@@ -244,6 +244,31 @@ translations can rename a host heading. For example, a widget named
 action in another language. Switching languages keeps the draft. Record
 values and option labels stay as supplied by the host.
 
+## Control a Wizard
+
+Import `Wizard` and the `WizardAction` type from
+`@assurrussa/flint-react-components/form` or
+`@assurrussa/flint-vue-components/form`. The
+[React example](../testdata/docs/ui/WizardExample.tsx) and
+[Vue example](../testdata/docs/ui/WizardExample.vue) render a venue
+form with an optional phone step and a review. The examples count
+confirmations locally. They make no application requests.
+
+Pass `steps` with stable keys and titles, the active `step` key and an
+`onAction` handler (`:on-action` in Vue). Render the current fields as
+children or in the default slot. Set `hidden` on an inactive step and
+`optional` to show **Skip**. Keep the current key visible when conditions
+change. Set `saveDraft` only if your application can store and restore
+answers. Supply `labels` to translate the progress label and controls.
+
+The handler owns `back`, `next`, `skip`, `saveDraft` and `finish`. Keep
+input when moving back, clear skipped choices and validate on the server
+before advancing. Return the promise for an asynchronous action so the
+controls block duplicate clicks. Set `busy` for work outside that handler.
+Only advance after success. After a lost response, check the outcome
+before allowing another submission. For model-backed forms see
+[resource steps and draft storage](resource-forms.md#create-records-in-steps).
+
 ## Use the controls on their own
 
 Import `Form` from `@assurrussa/flint-react/form` or

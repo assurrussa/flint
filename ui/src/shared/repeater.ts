@@ -54,7 +54,8 @@ export function controlProps(props: FormProps, state: EditorState, editor: FormE
   if (reactive) searchUrl = reactive.searchable ? editor.search?.(field.key) : undefined
   const treeUrl = fieldEntry(props.treeChoiceUrls, field.key)
   return {
-    choices: reactive ? fieldEntry(live?.choices, field.key) ?? [] : fieldEntry(props.choices, field.key),
+    choices: reactive ? fieldEntry(live?.choices, field.key) ?? []
+      : fieldEntry(state.wizardChoices, field.key) ?? fieldEntry(props.choices, field.key),
     searchUrl,
     treeUrl,
     slug: slugControl(field, props.resource.fields, state.values, language, live?.slugSuggestions),

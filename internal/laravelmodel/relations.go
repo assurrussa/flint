@@ -296,7 +296,7 @@ func (r relatedModel[R]) validate(ctx context.Context, field string, raw any) er
 	_, err = predicates(model.Query[R]()).LockForUpdate().Find(ctx, value)
 	if db.IsNotFound(err) {
 		return codedValidation(map[string]fieldProblem{field: {
-			code: "invalid_choice", message: "Select an available option.",
+			code: invalidChoiceCode, message: "Select an available option.",
 		}})
 	}
 	return err

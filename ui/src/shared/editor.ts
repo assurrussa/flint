@@ -17,6 +17,8 @@ import {
 } from './sectionEditor.ts'
 import type { MediaProcessingStatus, UploadStatus } from './tusUpload.ts'
 
+import { resourceWizard, wizardInitial, wizardValues } from './wizard.ts'
+
 type Mutation = 'save' | 'delete'
 
 interface Conflict {
@@ -26,6 +28,8 @@ interface Conflict {
 }
 
 export interface EditorState {
+  wizard?: ReturnType<typeof wizardInitial>
+  wizardChoices?: FormProps['choices']
   section?: SectionDraft
   draft?: Draft
   files: Record<string, File>
@@ -46,6 +50,7 @@ export interface EditorState {
 }
 
 interface Result extends FailureDetails {
+  choices?: FormProps['choices']
   saved?: boolean
   notification?: unknown
   location?: string
@@ -120,6 +125,7 @@ function validationMessage(language: Language, count: number) {
 }
 
 export function editorMessage(language: Language, state: EditorState) {
+  if (state.wizard?.stopped && state.message) return translate(language, state.message)
   if (state.section?.stopped) return translate(language, state.section.stopped)
   if (state.section?.stale) return translate(language, 'Other fields changed. Reopen the record before saving the whole form.')
   const formError = localizedError(language, state.errors._form, state.errorCodes._form, state.errorParams._form)
@@ -280,6 +286,17 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
 
   let edited: Values = {}
   let state: EditorState = { files: {}, tus: {}, savedProcessing: {}, values: { ...initial }, changed: {}, errors: {}, errorCodes: {}, errorParams: {}, message: '', busy: false, validation: 0 }
+  const wizard = props.wizard && resourceWizard(props, props.wizard, {
+    read: () => state, show,
+    clear: key => { if (state.values[key] != null) set(key, null) },
+    baseline: values => {
+      // Only advance the baseline. Edits made during a save still override it.
+      Object.assign(initial, values)
+      show(draftValues())
+    },
+    finish: () => submit('save'),
+  })
+  if (props.wizard) state.wizard = wizardInitial(props.wizard)
   if (!nested && props.mode === 'edit' && props.submitUrl && props.sectionState) {
     state.section = sectionDraft(props.sectionState)
   }
@@ -319,6 +336,17 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
   }
 
   function show(patch: Partial<EditorState>) {
+    if (wizard && patch.wizardChoices) {
+      for (const [key, choices] of Object.entries(patch.wizardChoices)) {
+        // A rejected save may describe a selection the user has already
+        // replaced. Retain the new choice only if it is still permitted.
+        const value = fieldEntry(state.values, key)
+        if (value != null && !choices.some(item => !item.disabled && item.value === String(value))) {
+          edited = { ...edited, [key]: null }
+        }
+      }
+      patch = { ...patch, ...draftValues(), wizardChoices: { ...state.wizardChoices, ...patch.wizardChoices } }
+    }
     state = { ...state, ...patch }
     if (patch.values || patch.draft) applySlugDefaults()
     syncGuard()
@@ -327,7 +355,7 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
 
   function clearError(key: string) {
     if (!Object.hasOwn(state.errors, key)) return
-    if (!form && !state.section && !fields.some(f => f.key === key && f.precognitive)) return
+    if (!wizard && !form && !state.section && !fields.some(f => f.key === key && f.precognitive)) return
     const errors = { ...state.errors }
     const errorCodes = { ...state.errorCodes }
     const errorParams = { ...state.errorParams }
@@ -391,6 +419,8 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
   }
 
   function set(key: string, value: EditorValue) {
+    if (state.wizard && (state.busy || state.wizard.pending === 'load' || state.wizard.pending === 'check')) return
+    if (state.wizard?.notice) show({ wizard: { ...state.wizard, notice: undefined } })
     cancelValidation(key)
     // A new HTML control displays an absent value as null. Undo must
     // restore omission, including for a non-nullable string column.
@@ -693,7 +723,8 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
     const url = target + query + (continueEditing ? (query ? '&' : '?') + 'continue=edit' : '')
     const revision = compare ? state.conflict?.record.revision : baseRevision
     const method = deleting ? 'delete' : props.mode === 'create' ? 'post' : 'patch'
-    const values = props.mode === 'create' ? writableValues(props, state.values, state.values) : state.changed
+    const values = wizard ? wizardValues(props, state.values)
+      : props.mode === 'create' ? writableValues(props, state.values, state.values) : state.changed
     const source = typeof window === 'undefined' ? undefined : window.location.href
     const ownsPage = () => source === undefined || (source === window.location.href && subscribers.size > 0)
     cancelValidation()
@@ -701,10 +732,11 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
 
     let resultKnown = false
     try {
-      const native = !nested && !continueEditing && props.nativeForms && router
+      const native = !wizard && !nested && !continueEditing && props.nativeForms && router
       const submitted = deleting ? {} : values
       const draft = baseSnapshot === undefined ? (deleting ? undefined : form?.payload())
         : { ...(!deleting && form?.payload()), snapshot: baseSnapshot }
+      const payload = state.wizard?.revision ? { ...draft, wizardRevision: state.wizard.revision } : draft
       const files = deleting ? undefined : state.files
       const processFiles = deleting ? undefined : [...multipartProcessing]
       const uploads = deleting ? undefined : Object.fromEntries(
@@ -714,7 +746,7 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
       const outcome: FormReply | undefined = await (native
         ? visitForm(native, { url, method, values: submitted, revision, files, uploads, processFiles, draft, ownsPage,
           beforeUpdate: () => { acceptedVisit = ownsPage() } })
-        : requestJSON<Result>(url, method.toUpperCase(), formPayload(submitted, revision, files, uploads, processFiles, draft))
+        : requestJSON<Result>(url, method.toUpperCase(), formPayload(submitted, revision, files, uploads, processFiles, payload))
           .then(({ response, data }) => ({ status: response.status, data,
             ssoUnavailable: !response.redirected && ssoRejected(response.status, response.headers.get('X-Flint-Auth-Rejected')) }))
       ).catch(() => undefined)
@@ -746,6 +778,10 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
         return
       }
       if (!status || ok || status >= 500) {
+        if (wizard) {
+          await wizard.unknownResult()
+          return
+        }
         const fallback = 'The result could not be confirmed. Check the record before retrying.'
         const notice = feedbackMessage(fallback)
         show({ message: notice?.message ?? fallback, code: 'unconfirmed_mutation' })
@@ -753,6 +789,10 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
         return
       }
       resultKnown = true
+      if (state.wizard && (status === 409 || status === 403)) {
+        show({ message: data.message ?? 'Access denied.', wizard: { ...state.wizard, stopped: true, notice: undefined } })
+        return
+      }
       if (status === 409 && data.record) {
         show({ conflict: { operation, record: data.record, reopen: deleting ? baseSnapshot !== undefined : reopen },
           message: data.message ?? '', code: data.code, params: data.params })
@@ -762,6 +802,7 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
       const notice = readNotification(data.notification) ?? rejectionNotice(status)
       if (status === 422 && Object.values(data.errorCodes ?? {}).includes('price_changed')) form?.refresh()
       show({
+        ...(wizard && data.choices && { wizardChoices: data.choices }),
         errors: data.errors ?? {},
         errorCodes: data.errorCodes ?? {},
         errorParams: data.errorParams ?? {},
@@ -779,6 +820,7 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
   }
 
   return {
+    wizard,
     validateField,
     saveSection,
     resolveSection,
@@ -803,6 +845,7 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
     subscribe(subscriber: () => void) {
       subscribers.add(subscriber)
       form?.start()
+      void wizard?.load()
       syncGuard()
       if (!savedWatch && typeof window !== 'undefined') {
         const controller = new AbortController()
@@ -833,6 +876,7 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
           cancelValidation()
           sending?.controller.abort()
           form?.cancel()
+          wizard?.cancel()
           uploads.forEach(upload => upload.controller.abort())
           savedWatch?.abort()
           savedWatch = undefined

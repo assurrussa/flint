@@ -49,7 +49,8 @@ func checkStarterDemoCatalog(t *testing.T, dsn string) {
 	options, panel := bootstrap.Build(config.NewEnv(map[string]string{
 		"APP_ENV": "testing", "APP_KEY": crypt.GenerateKey(crypt.AES256CBC), "APP_URL": "http://127.0.0.1",
 		"APP_BASE_PATH": t.TempDir(), "BCRYPT_ROUNDS": "4", "FLINT_DEMO_PRODUCT_UPLOADS": "true",
-		"DATABASE_URL": dsn, "SESSION_DRIVER": "cookie", "FLINT_INDEPENDENT_AUTH": "true",
+		"FLINT_DEMO_VENUE_DRAFTS": "true",
+		"DATABASE_URL":            dsn, "SESSION_DRIVER": "cookie", "FLINT_INDEPENDENT_AUTH": "true",
 	}), bootstrap.DemoVideo{})
 	// This is the store schema used before the resource gained its own CRUD.
 	upgrade := slices.IndexFunc(migrations.All, func(m db.Migration) bool {
@@ -142,6 +143,7 @@ func checkStarterDemoCatalog(t *testing.T, dsn string) {
 	browser.send(http.MethodPatch, record+"/restore", `{"revision":"3"}`, h).wantStatus(t, http.StatusOK)
 	checkProductMetric(t, browser, "7")
 	browser.get(record+"/edit").wantStatus(t, http.StatusOK)
+	checkVenueWizard(t, setup, browser, h, seller)
 	checkDemoCollections(t, setup, browser, h, seller)
 	checkSellerProducts(t, setup, browser, h, seller)
 	checkStoreRelations(t, setup, browser, h, product)

@@ -390,19 +390,19 @@ CommittedFile contains the trusted disk reference installed by a resource write.
 
 ### Compiled
 
-`type Compiled interface` · [Source](../../resource/resource.go#L426)
+`type Compiled interface` · [Source](../../resource/resource.go#L428)
 
 Compiled is a validated resource ready to serve HTTP operations.
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`Authorize`](../../resource/resource.go#L428) | `Authorize(ctx context.Context, operation Operation) error` |
-| [`Create`](../../resource/resource.go#L431) | `Create(ctx context.Context, mutation Mutation) (Record, error)` |
-| [`Definition`](../../resource/resource.go#L427) | `Definition() Descriptor` |
-| [`Delete`](../../resource/resource.go#L433) | `Delete(ctx context.Context, id string, revision string) error` |
-| [`Form`](../../resource/resource.go#L430) | `Form(ctx context.Context, id string, operation Operation) (Record, error)` |
-| [`List`](../../resource/resource.go#L429) | `List(ctx context.Context, query Query) (Page, error)` |
-| [`Update`](../../resource/resource.go#L432) | `Update(ctx context.Context, id string, mutation Mutation) (Record, error)` |
+| [`Authorize`](../../resource/resource.go#L430) | `Authorize(ctx context.Context, operation Operation) error` |
+| [`Create`](../../resource/resource.go#L433) | `Create(ctx context.Context, mutation Mutation) (Record, error)` |
+| [`Definition`](../../resource/resource.go#L429) | `Definition() Descriptor` |
+| [`Delete`](../../resource/resource.go#L435) | `Delete(ctx context.Context, id string, revision string) error` |
+| [`Form`](../../resource/resource.go#L432) | `Form(ctx context.Context, id string, operation Operation) (Record, error)` |
+| [`List`](../../resource/resource.go#L431) | `List(ctx context.Context, query Query) (Page, error)` |
+| [`Update`](../../resource/resource.go#L434) | `Update(ctx context.Context, id string, mutation Mutation) (Record, error)` |
 
 ### CompletedUpload
 
@@ -431,17 +431,17 @@ Concurrency selects a revision, a state snapshot or explicit last-write-wins upd
 
 ### ConflictError
 
-`type ConflictError struct` · [Source](../../resource/resource.go#L453)
+`type ConflictError struct` · [Source](../../resource/resource.go#L455)
 
 ConflictError reports a stale revision and provides fresh authorized values.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Current`](../../resource/resource.go#L454) | `Record` |
+| [`Current`](../../resource/resource.go#L456) | `Record` |
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`Error`](../../resource/resource.go#L457) | `Error() string` |
+| [`Error`](../../resource/resource.go#L459) | `Error() string` |
 
 ### Created
 
@@ -932,16 +932,17 @@ Mutation retains presence, null, and zero-value distinctions. An explicit null d
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Snapshot`](../../resource/resource.go#L392) | `string` |
-| [`Repeaters`](../../resource/resource.go#L394) | `map[string][]RowInput` Repeaters contains complete edited groups. Omitting a group preserves it. |
-| [`Removed`](../../resource/resource.go#L395) | `map[string][]RevisionedID` |
-| [`Expected`](../../resource/resource.go#L396) | `map[string]json.RawMessage` |
-| [`StoredFiles`](../../resource/resource.go#L398) | `map[string]string` StoredFiles is server-owned and never decoded from a JSON request. |
-| [`ProcessFiles`](../../resource/resource.go#L400) | `map[string]bool` ProcessFiles records the choice verified by the resumable upload provider. |
-| [`ProcessMultipartFiles`](../../resource/resource.go#L402) | `map[string]bool` ProcessMultipartFiles records a validated choice for an actual multipart file. |
-| [`Uploads`](../../resource/resource.go#L403) | `map[string]string` |
-| [`Values`](../../resource/resource.go#L404) | `map[string]json.RawMessage` |
-| [`Revision`](../../resource/resource.go#L405) | `string` |
+| [`WizardRevision`](../../resource/resource.go#L393) | `string` WizardRevision is the opaque precondition for a create with a saved draft. |
+| [`Snapshot`](../../resource/resource.go#L394) | `string` |
+| [`Repeaters`](../../resource/resource.go#L396) | `map[string][]RowInput` Repeaters contains complete edited groups. Omitting a group preserves it. |
+| [`Removed`](../../resource/resource.go#L397) | `map[string][]RevisionedID` |
+| [`Expected`](../../resource/resource.go#L398) | `map[string]json.RawMessage` |
+| [`StoredFiles`](../../resource/resource.go#L400) | `map[string]string` StoredFiles is server-owned and never decoded from a JSON request. |
+| [`ProcessFiles`](../../resource/resource.go#L402) | `map[string]bool` ProcessFiles records the choice verified by the resumable upload provider. |
+| [`ProcessMultipartFiles`](../../resource/resource.go#L404) | `map[string]bool` ProcessMultipartFiles records a validated choice for an actual multipart file. |
+| [`Uploads`](../../resource/resource.go#L405) | `map[string]string` |
+| [`Values`](../../resource/resource.go#L406) | `map[string]json.RawMessage` |
+| [`Revision`](../../resource/resource.go#L407) | `string` |
 
 ### Navigation
 
@@ -1460,26 +1461,26 @@ TusLive configures an optional private invalidation channel. Channel omits the t
 
 ### UpdateCommand
 
-`type UpdateCommand struct` · [Source](../../resource/resource.go#L413)
+`type UpdateCommand struct` · [Source](../../resource/resource.go#L415)
 
 UpdateCommand changes the supplied public fields. Keys with nil values explicitly clear nullable fields. An omitted key leaves its field unchanged. Supported values are strings for text, bools, and signed integers. For a field with a custom JSON or text decoder, supply its exact model scalar type after decoding it in the caller's transport.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Snapshot`](../../resource/resource.go#L414) | `string` |
-| [`Values`](../../resource/resource.go#L415) | `map[string]any` |
-| [`Revision`](../../resource/resource.go#L416) | `string` |
+| [`Snapshot`](../../resource/resource.go#L416) | `string` |
+| [`Values`](../../resource/resource.go#L417) | `map[string]any` |
+| [`Revision`](../../resource/resource.go#L418) | `string` |
 
 ### UpdateOutcome
 
-`type UpdateOutcome struct` · [Source](../../resource/resource.go#L420)
+`type UpdateOutcome struct` · [Source](../../resource/resource.go#L422)
 
 UpdateOutcome reports the current record and whether the update wrote it.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Record`](../../resource/resource.go#L421) | `Record` |
-| [`Changed`](../../resource/resource.go#L422) | `bool` |
+| [`Record`](../../resource/resource.go#L423) | `Record` |
+| [`Changed`](../../resource/resource.go#L424) | `bool` |
 
 ### Updated
 
@@ -1571,17 +1572,17 @@ UploadTarget identifies exactly one field on an existing resource row.
 
 ### ValidationError
 
-`type ValidationError struct` · [Source](../../resource/resource.go#L446)
+`type ValidationError struct` · [Source](../../resource/resource.go#L448)
 
 ValidationError contains safe messages keyed by public field name.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Fields`](../../resource/resource.go#L447) | `map[string]string` |
+| [`Fields`](../../resource/resource.go#L449) | `map[string]string` |
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`Error`](../../resource/resource.go#L450) | `Error() string` |
+| [`Error`](../../resource/resource.go#L452) | `Error() string` |
 
 ### VideoProcessingPolicy
 
@@ -1888,7 +1889,7 @@ ErrActionUnavailable means the record no longer allows a requested transition.
 
 ### ErrForbidden
 
-`var ErrForbidden error` · [Source](../../resource/resource.go#L438)
+`var ErrForbidden error` · [Source](../../resource/resource.go#L440)
 
 ErrForbidden describes a denied operation.
 
@@ -1900,13 +1901,13 @@ ErrInvalidConfirmation reports a malformed, expired, or tampered batch confirmat
 
 ### ErrInvalidQuery
 
-`var ErrInvalidQuery error` · [Source](../../resource/resource.go#L442)
+`var ErrInvalidQuery error` · [Source](../../resource/resource.go#L444)
 
 ErrInvalidQuery describes an invalid list filter, order or page.
 
 ### ErrNotFound
 
-`var ErrNotFound error` · [Source](../../resource/resource.go#L440)
+`var ErrNotFound error` · [Source](../../resource/resource.go#L442)
 
 ErrNotFound describes an absent or out-of-scope record.
 

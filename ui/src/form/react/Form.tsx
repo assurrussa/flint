@@ -3,6 +3,8 @@ import { useId, type ReactNode } from 'react'
 import { formControls, type FormProps, type FormValue } from '../contract.ts'
 import '../form.css'
 
+export { Wizard } from './Wizard.tsx'
+export type { WizardAction, WizardProps, WizardStep } from '../wizard.ts'
 export type { FormField, FormProps, FormValue, FormValues } from '../contract.ts'
 
 interface ReactFormProps extends FormProps {

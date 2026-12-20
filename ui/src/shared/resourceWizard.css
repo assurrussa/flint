@@ -1,0 +1,23 @@
+@layer flint.components {
+  .flint-form[data-wizard] > :is(.flint-wizard-progress, .flint-wizard-review) {
+    min-width: 0; padding: var(--flint-panel-padding);
+    background: var(--flint-surface);
+    color: var(--flint-ink);
+    border: 1px solid var(--flint-border);
+    border-radius: var(--flint-panel-radius);
+    box-shadow: var(--flint-panel-shadow);
+  }
+  .flint-form .flint-wizard-actions { flex: 1 1 auto; min-width: 0; }
+  .flint-form .flint-wizard-actions button { overflow-wrap: anywhere; white-space: normal; }
+  .flint-wizard-review { display: grid; gap: .75rem; margin: 0; overflow-wrap: anywhere; }
+  .flint-wizard-review div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: .85rem; }
+  .flint-wizard-review div + div { border-block-start: 1px solid var(--flint-border); padding-block-start: .75rem; }
+  .flint-wizard-review dt { color: var(--flint-muted); }
+  .flint-wizard-review dd { margin: 0; font-weight: 500; white-space: pre-wrap; }
+  .flint-wizard-notice { margin: 0; font-size: .9rem; color: var(--flint-page-muted); }
+  @container flint-edit (max-width: 30rem) {
+    .flint-wizard-review div { grid-template-columns: minmax(0, 1fr); gap: .2rem; }
+    .flint-form[data-wizard] .flint-editor-actions { flex-wrap: wrap; }
+    .flint-form[data-wizard] .flint-wizard-actions { flex: 1 1 100%; }
+  }
+}

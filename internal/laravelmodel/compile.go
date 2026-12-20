@@ -27,6 +27,8 @@ import (
 
 // Options connects resource operations to application scopes and policies.
 type Options[T any] struct {
+	// Wizard enables step checks for a model's create layout.
+	Wizard *Wizard[T]
 	// Connection optionally selects one Laravel database for this resource.
 	// Single-pool writes, batch edits, actions, relation managers on the same
 	// pool, and repeaters run in one transaction on its writer while policies
@@ -130,6 +132,7 @@ type binding struct {
 }
 
 type store[T any] struct {
+	wizard             *wizardPlan
 	observe            func(context.Context, string) context.Context
 	slugs              []slugPlan
 	sections           map[string]editSection
@@ -186,6 +189,9 @@ func Compile[T any](def resource.Definition[T], options Options[T]) (Compiled, e
 	}
 
 	if err := compiled.compileForm(nil); err != nil {
+		return nil, fmt.Errorf("resource %s: %w", def.Key, err)
+	}
+	if err := compiled.compileWizard(); err != nil {
 		return nil, fmt.Errorf("resource %s: %w", def.Key, err)
 	}
 	if err := compiled.compileSections(); err != nil {
