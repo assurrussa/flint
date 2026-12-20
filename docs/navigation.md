@@ -20,42 +20,38 @@ If you compose modules individually, install the ones you need.
 
 ## Group visible pages
 
-To group custom routes under one heading in the sidebar menu, add
-`flint.MenuGroup("reports", "Reports")` to `Module.Navigation`.
-Attach each destination with `Under("reports")`. This fragment belongs inside the
-[reports module](routing.md#group-routes-and-enforce-a-policy).
-
-```go
-flint.Get("/", sales).Name("office.sales").Renders(flint.InfoPage).
-    Menu("sales", "Sales").Under("reports").Icon("document")
-```
-
-A group is a heading. It disappears if none of its children are visible to
-the viewer. Use a regular destination for a parent that has a page of its own.
-
-<details lang="ru">
-<summary>Как сгруппировать свои маршруты в боковом меню Flint</summary>
-
-Чтобы поместить «Продажи» и «Возвраты» под общим заголовком, задайте
-одинаковый ключ в `flint.MenuGroup` и обоих вызовах `Under`. В этом примере
-приложение предоставляет обработчики `sales`, `returns` и проверку `viewReports`.
+To group custom routes in the sidebar menu, declare a heading with
+`flint.MenuGroup` and attach the links with `Under`. The application supplies
+the handlers and the [policy for both routes](routing.md#group-routes-and-enforce-a-policy).
 
 ```go
 reports := flint.Module{
     ID: "office.reports",
-    Navigation: []flint.Navigation{flint.MenuGroup("reports", "Отчёты")},
+    Navigation: []flint.Navigation{flint.MenuGroup("reports", "Reports")},
     Routes: flint.Prefix("/reports",
         flint.Get("/sales", sales).Renders(flint.InfoPage).
-            Menu("sales", "Продажи").Under("reports"),
+            Menu("sales", "Sales").Under("reports"),
         flint.Get("/returns", returns).Renders(flint.InfoPage).
-            Menu("returns", "Возвраты").Under("reports"),
+            Menu("returns", "Returns").Under("reports"),
     ).Policy(viewReports),
 }
 ```
 
-`Under` задаёт место в меню, а `Prefix` добавляет общий путь.
-При `BasePath: "/office"` откройте `/office/reports/sales`. Для сотрудника
-без доступа проверьте и отсутствие группы, и отказ по прямой ссылке.
+The heading disappears if none of its children are visible to the viewer.
+Use a regular destination for a parent that has a page of its own.
+
+<details lang="ru">
+<summary>Как сгруппировать свои маршруты в боковом меню Flint</summary>
+
+Чтобы собрать «Продажи» и «Возвраты» под заголовком «Отчёты», добавьте
+`flint.MenuGroup("reports", "Отчёты")` в `Module.Navigation`. Укажите у каждого
+маршрута один и тот же ключ группы. Например, для продаж добавьте
+`.Menu("sales", "Продажи").Under("reports")`. У самих ссылок ключи разные.
+
+`Under` задаёт место в меню, а `flint.Prefix("/reports", …)` добавляет общий
+путь. При `BasePath: "/office"` откройте `/office/reports/sales`. Проверьте
+вход сотрудника без доступа к отчётам. Если `viewReports` запрещает оба
+маршрута, группа исчезнет, а сервер отклонит запрос по прямой ссылке.
 
 </details>
 
@@ -117,14 +113,22 @@ Flint derives the destination from the authorized navigation tree.
 ## Translate and order a destination
 
 Use `WithNavigation` in place of `Menu` when you need titles in multiple
-languages or an explicit order. The route supplies the path and the checks.
+languages or an explicit order. In this version of the reports module,
+`Parent` refers to the same group ID that you would pass to `Under`.
+Keep the access check on the routes.
 
 ```go
-flint.Get("/sales", sales).Renders(flint.InfoPage).
-    WithNavigation(flint.Navigation{
-        ID: "sales", Title: "Sales", Parent: "reports", Order: 20,
-        Titles: map[string]string{"ru": "Продажи"}, Icon: "document",
-    })
+translated := flint.Module{
+    ID: "office.reports",
+    Navigation: []flint.Navigation{flint.MenuGroup("reports", "Reports")},
+    Routes: flint.Prefix("/reports",
+        flint.Get("/sales", sales).Renders(flint.InfoPage).
+            WithNavigation(flint.Navigation{
+                ID: "sales", Title: "Sales", Parent: "reports", Order: 20,
+                Titles: map[string]string{"ru": "Продажи"}, Icon: "document",
+            }),
+    ).Policy(viewReports),
+}
 ```
 
 Use the same ID from a [dashboard shortcut](navigation-dashboard.md) or
