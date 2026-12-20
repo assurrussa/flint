@@ -39,6 +39,7 @@ try {
       const code = source.locator('pre code')
       const copy = source.getByRole('button', { name: 'Copy code' })
       await expect(select).toHaveValue('Button')
+      await expect(page.locator('.flint-gallery')).toBeVisible()
       await expect(source.getByRole('tab', { selected: true })).toHaveText(client === 'vue' ? 'Vue' : 'React')
       assert.deepEqual(await select.locator('option').allTextContents(), names)
       await page.evaluate(() => document.fonts.ready)

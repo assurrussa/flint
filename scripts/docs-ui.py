@@ -44,7 +44,8 @@ def build(work, output, source):
             (app / 'gallery.ts').write_text(f"import {{ mountFlint }} from '@assurrussa/flint-{client}'\nmountFlint()\n")
             subprocess.run([tools / 'vite', 'build', '--config', 'gallery.config.mjs', '--mode', client, '--base', './',
                             '--outDir', gallery], cwd=app, check=True)
-            shutil.copyfile(examples / 'gallery.html', gallery / 'index.html')
+            if not (gallery / 'index.html').exists():  # Older guides shipped a single static page.
+                shutil.copyfile(examples / 'gallery.html', gallery / 'index.html')
         if output:
             shutil.copytree(work / 'dist' / client, output / client)
 

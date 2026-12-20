@@ -21,7 +21,7 @@ import ShellExample from '../shared/examples/Shell.tsx'
 import { HtmlEditor } from './HtmlEditor.tsx'
 import { RichTextField } from './RichTextField.tsx'
 
-export function GalleryPage(props: ShellProps & { galleryCommand?: GalleryRoutes, galleryGridKey?: string, gallerySlug?: GallerySlug }) {
+export function GalleryPage(props: ShellProps & { galleryCommand?: GalleryRoutes, galleryGridKey?: string, gallerySlug?: GallerySlug, examplesOnly?: boolean }) {
   const { t, language } = useLocale()
   const sample = props.gallerySlug
   const [slug, setSlug] = useState(sample?.choices.title ?? '')
@@ -89,7 +89,7 @@ export function GalleryPage(props: ShellProps & { galleryCommand?: GalleryRoutes
       <a href="#gallery-code">{t('Code examples')}</a>
     </nav>
     <ComponentExamples name={selected} select={select} openShell={() => previewPage(true)} />
-    <div className="flint-gallery">
+    {!props.examplesOnly && <div className="flint-gallery">
       <section className="flint-panel flint-section" aria-labelledby="gallery-controls">
         <h2 id="gallery-controls">{t('Controls')}</h2>
         <p className="flint-field-hint">{t(canPersist ? 'Only the table layout can be saved.' : 'Changes to the examples stay on this page.')}</p>
@@ -187,6 +187,6 @@ export function GalleryPage(props: ShellProps & { galleryCommand?: GalleryRoutes
           </div>)}
         </details>)}
       </section>
-    </div>
+    </div>}
   </Shell>
 }
