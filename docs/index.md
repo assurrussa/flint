@@ -8,15 +8,16 @@ The embedded React and Vue clients can render the same pages from Go.
 | --- | --- |
 | A back office for an existing site | [Mount a panel with your staff policy](host-application.md) |
 | A new app without a login form | [Create the first administrator](installation.md#new-project-without-a-site-login) |
-| A complete project to follow | [Create, edit and publish posts](posts-tutorial.md) |
-| A screen backed by your own commands | [List, edit, trash and restore posts](standalone-forms.md) |
-| A standard editor for a Laravel Go model | [Declare a product resource](resources.md) |
-| A custom layout or interactive page | [Extend the React or Vue client](custom-pages.md) |
+
+Both paths lead to the same [working posts panel](posts-tutorial.md).
+Create a draft, recover it from the trash and publish it with a separate
+command. Then try a [read-only report](grids.md#render-the-first-row)
+or add a [custom page](custom-pages.md).
 
 ## Getting started
 
 - [Installation](installation.md) — Download and install the panel, choose React or Vue and set up your first login.
-- [Build a posts panel](posts-tutorial.md) — Install Flint, create an account, add a model, restore a draft and publish it with a server action.
+- [Build a posts panel](posts-tutorial.md) — Use your site login or a separate panel account to manage the same model.
 - [Your first panel](first-panel.md) — Add a page to the sidebar with the embedded Inertia client.
 - [Existing Laravel application](host-application.md) — Add an admin panel with reports for staff and keep the site's login page.
 - [Configuration](configuration.md) — Choose the panel URL with BasePath, scope the session and switch clients.

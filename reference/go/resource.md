@@ -87,15 +87,15 @@ Action describes a named update on a versioned row. Authorize runs when listing 
 
 ### ActionChoice
 
-`type ActionChoice struct` · [Source](../../resource/record_actions.go#L46)
+`type ActionChoice struct` · [Source](../../resource/record_actions.go#L48)
 
 ActionChoice adds optional translations to a static action form choice.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Value`](../../resource/record_actions.go#L47) | `string` |
-| [`Label`](../../resource/record_actions.go#L48) | `string` |
-| [`Labels`](../../resource/record_actions.go#L49) | `map[string]string` |
+| [`Value`](../../resource/record_actions.go#L49) | `string` |
+| [`Label`](../../resource/record_actions.go#L50) | `string` |
+| [`Labels`](../../resource/record_actions.go#L51) | `map[string]string` |
 
 ### ActionCommand
 
@@ -124,16 +124,16 @@ ActionDescriptor describes one registered action for the visible rows of a custo
 
 ### ActionForm
 
-`type ActionForm struct` · [Source](../../resource/record_actions.go#L38)
+`type ActionForm struct` · [Source](../../resource/record_actions.go#L40)
 
 ActionForm describes the input shared by every selected record. Neither model bindings nor the action's output columns are client input.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Fields`](../../resource/record_actions.go#L39) | `[]Field` |
-| [`Rules`](../../resource/record_actions.go#L40) | `map[string]FieldRules` |
-| [`InitialValues`](../../resource/record_actions.go#L41) | `map[string]any` |
-| [`Choices`](../../resource/record_actions.go#L42) | `map[string][]ActionChoice` |
+| [`Fields`](../../resource/record_actions.go#L41) | `[]Field` |
+| [`Rules`](../../resource/record_actions.go#L42) | `map[string]FieldRules` |
+| [`InitialValues`](../../resource/record_actions.go#L43) | `map[string]any` |
+| [`Choices`](../../resource/record_actions.go#L44) | `map[string][]ActionChoice` |
 
 ### ActionOutcome
 
@@ -1124,8 +1124,9 @@ RecordActionInfo is shared by the rows that grant the action. RecordActionState 
 | [`Confirm`](../../resource/record_actions.go#L29) | `string` |
 | [`ConfirmLabels`](../../resource/record_actions.go#L30) | `map[string]string` |
 | [`Danger`](../../resource/record_actions.go#L31) | `bool` |
-| [`Bulk`](../../resource/record_actions.go#L32) | `bool` |
-| [`Form`](../../resource/record_actions.go#L33) | `*ActionForm` |
+| [`Primary`](../../resource/record_actions.go#L33) | `bool` Primary shows this command beside the row when the server grants it. |
+| [`Bulk`](../../resource/record_actions.go#L34) | `bool` |
+| [`Form`](../../resource/record_actions.go#L35) | `*ActionForm` |
 
 ### RecordActionState
 

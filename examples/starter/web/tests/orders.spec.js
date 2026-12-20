@@ -1,6 +1,8 @@
+import { copyFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 import { signInDirectory } from './support.js';
 
+const refresh = process.env.FLINT_TEST_ORDER_SCREENSHOTS === '1';
 const orders = '/panel/demo-orders';
 const sellers = '/panel/demo-sellers';
 const products = '/panel/demo-products';
@@ -35,7 +37,12 @@ async function total(scope, amount) {
 async function capture(page, info, name) {
   const path = info.outputPath(name + '.png');
   await page.mouse.move(1, 1);
+  await page.evaluate(() => document.fonts.ready);
   await page.screenshot({ path, animations: 'disabled' });
+  const image = { 'desktop-react': 'starter-order-react', 'mobile-vue': 'starter-order-mobile-vue' }[name + '-' + info.project.name];
+  if (image && refresh) {
+    await copyFile(path, new URL('../../../../docs/' + image + '.png', import.meta.url));
+  }
   await info.attach(name, { path, contentType: 'image/png' });
 }
 
@@ -126,6 +133,7 @@ test('previews an order, keeps invalid selections, and saves the reordered items
   await address.fill('42 Market Street');
   await address.blur();
   await expect(line(page)).toHaveCSS('display', 'table-row');
+  if (refresh) await page.setViewportSize({ width: 1280, height: 920 });
   await capture(page, info, 'desktop');
   await page.setViewportSize({ width: 390, height: 820 });
   await expect(line(page)).not.toHaveCSS('display', 'table-row');
@@ -134,7 +142,12 @@ test('previews an order, keeps invalid selections, and saves the reordered items
     section.scrollIntoView({ block: 'start' });
     window.scrollBy(0, -65);
   });
+  if (refresh) {
+    await page.setViewportSize({ width: 390, height: 896 });
+    await seller.evaluate(input => window.scrollBy({ top: input.getBoundingClientRect().top - 94, behavior: 'instant' }));
+  }
   await capture(page, info, 'mobile');
+  if (refresh) await page.setViewportSize({ width: 390, height: 820 });
   await quantity(page).fill('5');
   await total(page, '4,000.00');
   await button(page, 'Save').click();

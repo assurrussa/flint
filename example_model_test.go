@@ -13,10 +13,10 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/db/sqlite"
 	"go.laravel.com/laraveltest"
-	"go.laravel.com/model"
 	"go.laravel.com/schema"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/crud"
 	"github.com/assurrussa/flint/resource"
 	"github.com/assurrussa/flint/resource/fields"
 )
@@ -52,7 +52,7 @@ func products() flint.Registration {
 		Concurrency: flint.Concurrency{RevisionColumn: "revision"},
 		SoftDelete:  true,
 	}, flint.ModelOptions[Product]{
-		Scope: productScope, Authorize: authorizeProduct,
+		Scope: crud.AllRows[Product], Authorize: authorizeProduct,
 	})
 }
 
@@ -62,11 +62,6 @@ func authorizeStaff(_ context.Context, actor flint.Principal) error {
 		return nil
 	}
 	return resource.ErrForbidden
-}
-
-func productScope(_ context.Context, q *model.Builder[Product]) *model.Builder[Product] {
-	// Staff share one catalogue. Flint filters by deletion state.
-	return q
 }
 
 func authorizeProduct(_ context.Context, operation resource.Operation, row *Product) error {

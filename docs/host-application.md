@@ -113,6 +113,27 @@ func index(r *web.Request) *web.Response {
 menu entry. Reserve `Module.Pages` for extra components selected dynamically
 and for a custom root. The panel verifies the selected client on startup.
 
+## Running HTTP services
+
+Registering `panel` in `options.Packages` fits a host that owns the lifecycle.
+To let Flint manage the panel's HTTP services, use `return panel.Run(options)`
+at your command entry point. It registers the package, dispatches Laravel's
+commands and joins the services before closing the app. Only a serving HTTP
+host starts them. Migrations, console commands and queue workers do not.
+
+If the application calls `app.Serve` directly, wrap it once with
+[`panel.RunServerRuntime`](modules.md#optional-server-services). Both paths
+manage Access, the independent login mail worker and SSO readiness when
+configured. Starting those services again in the host would duplicate work.
+
+### Keep list policies efficient
+
+Create the lookup once during panel composition with
+`lookup := laravel.OnceFor(loadStaff)`. Key it by the verified Flint principal
+and any tenant that affects the read. Share directory reads within the
+current HTTP request and check each row independently.
+See [Measure list policies](access.md#measure-list-policies).
+
 ## Add roles only when needed
 
 Keep the host policy, or [install Access](access.md#move-an-existing-site-to-access)

@@ -45,6 +45,7 @@ func (s *store[T]) bindRecordActions() error {
 	for _, old := range s.bulkUpdates {
 		keys[old.Key] = true
 	}
+	var primary string
 	for _, spec := range s.options.RecordActions {
 		if v := reflect.ValueOf(spec); !v.IsValid() || v.Kind() == reflect.Pointer && v.IsNil() {
 			return errors.New("missing record action")
@@ -55,6 +56,12 @@ func (s *store[T]) bindRecordActions() error {
 		}
 		if keys[action.info.Key] {
 			return fmt.Errorf("duplicate record action %q", action.info.Key)
+		}
+		if action.info.Primary {
+			if primary != "" {
+				return fmt.Errorf("only one primary record action is allowed, got %q and %q", primary, action.info.Key)
+			}
+			primary = action.info.Key
 		}
 		keys[action.info.Key] = true
 		if s.pagination.Style == datagrid.LoadMore {

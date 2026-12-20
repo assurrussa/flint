@@ -7,7 +7,7 @@ import type { ListProps, ListRecord } from '../shared/contracts.ts'
 import { feedbackWithin } from '../shared/feedback.ts'
 import { createViewReporter } from '../shared/history.ts'
 import { rowActionIcons } from '../shared/icons.ts'
-import { actionCatalog, fieldBadge, recordActionControls } from '../shared/recordActions.ts'
+import { actionCatalog, fieldBadge, recordActionControls, type ActionControl } from '../shared/recordActions.ts'
 import { ActionDialog } from './ActionDialog.tsx'
 import { exportChecks, exportScope, keepListExport, resumeListExport } from '../shared/listExport.ts'
 import { ExportControls } from './ExportControls.tsx'
@@ -205,8 +205,8 @@ export function IndexPage(props: ListProps) {
     else select(control.checked ? [...checks.checked, id] : [...checks.checked].filter(key => key !== id))
   }
 
-  function actionButtons(target: ListRecord | ListRecord[], menu = false) {
-    return recordActionControls(catalog, target, language).map(control => {
+  function actionButtons(controls: ActionControl[], menu = false) {
+    return controls.map(control => {
       const style = menu ? 'flint-list-action' + (control.action.danger ? ' flint-list-action-danger' : '')
         : 'flint-button ' + (control.action.danger ? 'flint-button-danger' : 'flint-button-secondary')
       return <button key={control.action.key} type="button" className={'flint-record-action ' + style}
@@ -265,7 +265,8 @@ export function IndexPage(props: ListProps) {
             checked={checks.checked.has(row.id)} onChange={event => changeCheck(event.currentTarget, row.id)} /></label> : undefined}
           renderActions={row => {
             return <div className="flint-list-actions" data-viewing={detailSource?.id === row.id || undefined}>
-              {rowActionGroups(resource, row, detailFields.length > 0 || !!props.detailAttachments).map(({ overflow, actions: kinds }) => {
+              {rowActionGroups(resource, row, detailFields.length > 0 || !!props.detailAttachments,
+                recordActionControls(catalog, row, language)).map(({ overflow, actions: kinds, commands }) => {
                 const buttons = kinds.map(kind => {
                   const label = t(kind === 'view' ? 'View' : kind === 'edit' ? 'Edit' : kind === 'restore' ? 'Restore'
                     : resource.softDelete ? 'Move to trash' : 'Delete')
@@ -282,14 +283,14 @@ export function IndexPage(props: ListProps) {
                     }}>{content}</button>
                 })
                 return overflow ? <RowActions key="overflow" label={t('Row actions')}>
-                  {actionButtons(row, true)}
+                  {actionButtons(commands, true)}
                   {row.rowActions?.map(action => <button key={action.url} type="button" className="flint-list-action"
                     disabled={blocked} onClick={() => void actions.runAction(props, row, action)}>
                     {localized(language, action.label, action.labels)}
                   </button>)}
                   {buttons}
                 </RowActions>
-                  : <Fragment key="inline">{buttons}</Fragment>
+                  : <Fragment key="inline">{actionButtons(commands)}{buttons}</Fragment>
               })}
               {row.duplicateUrl && <a className="flint-list-action" href={row.duplicateUrl}
                 aria-label={t('Create from record')} title={t('Create from record')}><Icon name="plus" /></a>}
@@ -377,7 +378,7 @@ export function IndexPage(props: ListProps) {
                 () => void actions.updateSelected(props, action, selectedForUpdate))}>
               {localized(language, action.label, action.labels)} ({selectedForUpdate.length})
             </button>)}
-            {actionButtons(selected)}
+            {actionButtons(recordActionControls(catalog, selected, language))}
             {props.batchEdit && (
               <button className="flint-button flint-button-secondary" type="button" disabled={blocked || editingCells > 0}
                 onClick={() => setBatchSelection(selected.map(row => row.id))} data-batch-open-selected="">
@@ -536,7 +537,7 @@ export function IndexPage(props: ListProps) {
         </section>}
         {viewed && <SlotOutlet entries={props.slots?.['resource.detail']} props={{ ...props, resource, record: viewed }} />}
         {viewed && (viewed.editUrl || !!viewed.recordActions?.length) && <footer className="flint-detail-actions">
-          {actionButtons(viewed)}
+          {actionButtons(recordActionControls(catalog, viewed, language))}
           {viewed.editUrl && <a className="flint-button" href={viewed.editUrl + formSuffix}
             onClick={event => openResourceForm(event.nativeEvent, router, props, language, viewed)}>
             <Icon name="pencil" />{t('Edit')}

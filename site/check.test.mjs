@@ -3,6 +3,23 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
+import { checkPublicCopy, checkPublicFiles } from './public-docs.mjs'
+
+test('public copy covers names, links, metadata, translated captions and the archived demo', () => {
+  checkPublicCopy('host', 'Laravel Go admin with an innovative menu and renovations')
+  for (const text of ['Nova', '[example](https://filamentphp.com)', '<img alt="HALOGEN">', 'Филамента',
+    'https://example.org/Go%41dmin', 'N&#111;va', 'laravel/nova', 'Go-Admin', 'React-admin']) {
+    assert.throws(() => checkPublicCopy('example', text), /mentions another panel/)
+  }
+  const root = mkdtempSync(join(tmpdir(), 'public-copy-'))
+  try {
+    mkdirSync(join(root, 'preview/demo'), { recursive: true })
+    writeFileSync(join(root, 'preview/demo/menu.json'), '{"title":"Filament"}')
+    assert.throws(() => checkPublicFiles(root, ['preview'], /\.json$/), /menu\.json:2/)
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
 import { catalog, markdown, read, target } from './content.mjs'
 import { checkLink, contextFiles, examples, references, source, syntax } from './check.mjs'
 

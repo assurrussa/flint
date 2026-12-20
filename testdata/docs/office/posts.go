@@ -12,6 +12,18 @@ import (
 	"github.com/assurrussa/flint/form"
 )
 
+// Report adds one read-only page. Use Posts instead to include the writing tools.
+func Report(canRead func(*web.Request) error) flint.Module {
+	return flint.Module{
+		ID: "office.posts",
+		Routes: flint.Routes{
+			flint.GetGrid("/posts", func(r *web.Request) *web.Response {
+				return flint.RenderGrid(r, postGrid())
+			}).Menu("posts", "Posts").Policy(canRead),
+		},
+	}
+}
+
 func Posts(create web.Handler, canPublish func(*web.Request) error) flint.Module {
 	return flint.Module{
 		ID: "office.posts",
@@ -26,13 +38,18 @@ func Posts(create web.Handler, canPublish func(*web.Request) error) flint.Module
 }
 
 func index(r *web.Request) *web.Response {
-	return flint.RenderGrid(r, flint.Grid{
+	grid := postGrid()
+	grid.Links = []flint.GridAction{{Key: "new", Label: "New post", Path: "/posts/create"}}
+	return flint.RenderGrid(r, grid)
+}
+
+func postGrid() flint.Grid {
+	return flint.Grid{
 		Columns: []flint.GridColumn{{Key: "title", Label: "Title"}},
-		Links:   []flint.GridAction{{Key: "new", Label: "New post", Path: "/posts/create"}},
 		Rows: []flint.GridRow{
 			{ID: "42", Values: map[string]any{"title": "A weekend by the coast"}},
 		},
-	})
+	}
 }
 
 func newPost(r *web.Request) *web.Response {

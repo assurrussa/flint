@@ -68,6 +68,19 @@ Unrecognized values appear as plain text.
 
 </details>
 
+### Keep one command in the row
+
+On the current branch, add `.Primary()` to one action builder to offer
+the command directly in each authorized row. For example, the
+[posts tutorial](posts-tutorial.md#publish-a-draft) can register
+`flint.CRUD(posts(publishPost().Primary()))`. Other commands stay in
+**Row actions**. With a confirmation, publishing takes two steps instead
+of three. The same POST still needs the displayed revision and the current
+permission. Giving two commands primary placement fails registration.
+
+Leave the call out to keep the original menu. Rebuild a custom client with
+the matching SDK to use this placement. Older clients keep the menu action.
+
 ## Request input
 
 Use a separate struct for the action form. Inputs are writable by default.

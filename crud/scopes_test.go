@@ -15,6 +15,14 @@ type scopeEntry struct {
 	Active bool
 }
 
+func TestAllRowsKeepsTheSuppliedQuery(t *testing.T) {
+	t.Parallel()
+	before := model.Query[scopeEntry]().WhereEq("city_id", 42).OrderBy("id")
+	if got := crud.AllRows(t.Context(), before); got != before {
+		t.Fatal("AllRows replaced the host query")
+	}
+}
+
 func TestScopeValueDefersTheFactory(t *testing.T) {
 	t.Parallel()
 
