@@ -1,7 +1,7 @@
 // Compare the working tree to an explicit, immutable local Git revision.
 // Use trusted revisions only. Browser probes execute the base consumer and workspace reader.
 import { execFileSync } from 'node:child_process'
-import { copyFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { copyFileSync, cpSync, existsSync, readdirSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -60,9 +60,25 @@ function packed(work, dir, source) {
 function goAPI(checker, tree, cache) {
   const env = { ...process.env, GOWORK: 'off' }
   if (cache) env.GOCACHE = cache
-  const input = output(go, ['list', '-mod=readonly', '-export', '-deps', '-f',
-    '{{.ImportPath}}|{{.Name}}|{{.Export}}', './...'], { cwd: tree, env })
-  return JSON.parse(output(checker, [], { input }))
+  const collect = cwd => {
+    const input = output(go, ['list', '-mod=readonly', '-export', '-deps', '-f',
+      '{{.ImportPath}}|{{.Name}}|{{.Export}}', './...'], { cwd, env })
+    return JSON.parse(output(checker, [], { input }))
+  }
+  const result = collect(tree)
+  const integrations = join(tree, 'integrations')
+  if (!existsSync(integrations)) return result
+  for (const dir of readdirSync(integrations).sort()) {
+    const folder = join(integrations, dir)
+    if (!existsSync(join(folder, 'go.mod'))) continue
+    const prefix = 'github.com/assurrussa/flint/integrations/' + dir
+    const packages = collect(folder)
+    if (!packages[prefix]) throw Error('Missing public package ' + prefix)
+    for (const [name, api] of Object.entries(packages)) {
+      if (name === prefix || name.startsWith(prefix + '/')) result[name] = api
+    }
+  }
+  return result
 }
 
 function grid(work, base) {

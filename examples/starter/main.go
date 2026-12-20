@@ -34,6 +34,12 @@ func main() {
 		log.Fatal(err)
 	}
 	extras = append(extras, developer...)
+	if env.Bool("FLINT_ANALYTICS", false) {
+		extras = append(extras, siteAnalytics(env))
+	}
+	if err := env.Err(); err != nil {
+		log.Fatal(err)
+	}
 	if video == nil {
 		os.Exit(bootstrap.RunPanel(bootstrap.BuildWithExtras(env, savedStarterMedia(), extras)))
 	}

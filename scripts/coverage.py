@@ -9,10 +9,11 @@ import subprocess
 import sys
 import tempfile
 
+from release_modules import ADAPTER_DIRS
+
 GO = os.environ.get("GO", "go")
 PACKAGE = "github.com/assurrussa/flint"
-MODULES = (".", "examples/starter", "integrations/gouploads",
-           "integrations/mediaresizer", "integrations/mcp")
+MODULES = (".", "examples/starter", *ADAPTER_DIRS)
 
 
 def environment(mode):

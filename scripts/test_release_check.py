@@ -9,7 +9,7 @@ import unittest
 from unittest.mock import patch
 
 import release_check as gate
-from release_evidence import (ARCHIVES, PACKAGE_BASE, Invalid, MODULE, browser, coverage, sdk_archives,
+from release_evidence import (ARCHIVES, PACKAGE_BASE, Invalid, MODULE, analytics_restart, browser, coverage, sdk_archives,
                               section_cells, upgrades, validate, video_restarts)
 from upgrade_client import archive_proof
 
@@ -121,6 +121,7 @@ class ReleaseTest(unittest.TestCase):
         requested['FLINT_MCP_VERSION'] = 'v0.1.0-rc.2'
         refs = {'refs/tags/integrations/gouploads/v0.1.0-rc.1^{commit}': '1' * 40,
                 'refs/tags/integrations/mcp/v0.1.0-rc.2^{commit}': '2' * 40,
+                'refs/tags/integrations/analytics/v0.1.0-rc.1^{commit}': '5' * 40,
                 'refs/tags/integrations/mediaresizer/v0.1.0-rc.1^{commit}': '3' * 40}
         with patch.dict(os.environ, requested, clear=True, FLINT_RELEASE_MODE='published', FLINT_RELEASE='v1.0.0-rc.1'), \
              patch.object(gate, 'identity', return_value=dict(commit='a', tree='tree', dirty=False)), \
@@ -131,6 +132,7 @@ class ReleaseTest(unittest.TestCase):
             gate.initialize(report)
             self.assertEqual(report['adapterCommits'], {MODULE + '/integrations/gouploads': '1' * 40,
                                                        MODULE + '/integrations/mcp': '2' * 40,
+                                                       MODULE + '/integrations/analytics': '5' * 40,
                                                        MODULE + '/integrations/mediaresizer': '3' * 40})
             gate.unchanged(report)
             refs['refs/tags/integrations/mcp/v0.1.0-rc.2^{commit}'] = '4' * 40
@@ -239,6 +241,16 @@ class ReleaseTest(unittest.TestCase):
             self.assertRaises(Invalid, sdk_archives, data, self.report, True, '\n'.join(lines[:-1]))
             with patch.dict(data, packageBase='a'):
                 self.assertRaises(Invalid, sdk_archives, data, self.report, True, log)
+
+    def test_offline_report_requires_both_clients_and_server(self):
+        log = ''
+        for client in ('react', 'vue'):
+            log += f'--- PASS: TestReportRestart/{client} (1s)\n'
+            log += f'{client}: 7 days → 30 days → reload → 7 days, denied access, external requests: 0\n'
+            log += 'report restored from SQLite, outbound attempts after restart: 0\n'
+        self.assertEqual(analytics_restart(log)['outboundAfterRestart'], 0)
+        for marker in ('react:', 'Restart/vue', 'outbound attempts', 'external requests: 0'):
+            self.assertRaises(Invalid, analytics_restart, log.replace(marker, '', 1))
 
     def test_video_and_component_proofs_are_not_optional(self):
         log = '--- PASS: TestVideoRuntimeFlagOnSharedBinary (1s)\n--- PASS: TestVideoAcrossProcessRestart (1s)'

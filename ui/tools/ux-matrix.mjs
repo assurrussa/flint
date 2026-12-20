@@ -452,6 +452,19 @@ const data = {
   Root: {},
   'Settings/Appearance': {},
   UIGallery: {},
+  Analytics: {
+    analytics: {
+      site: 'travel.example', days: 7, periods: [{ days: 7, url: '/admin/analytics?days=7' }],
+      start: '2026-06-01', end: '2026-06-07', zone: 'Europe/London',
+      synced: '2026-06-07T17:05:00Z', status: 'ready',
+      report: {
+        activeUsers: 1750, views: 8600,
+        daily: Array.from({ length: 7 }, (_, i) => ({ date: '2026-06-0' + (i + 1), views: 800 + i * 143, activeUsers: 300 + i * 12 })),
+        pages: [{ label: '/explore/destinations/europe/northern-coast', value: 5750 }],
+        sessionSources: [{ label: 'google', value: 950 }], referrers: [], events: [], countries: [], browsers: [], operatingSystems: [],
+      },
+    },
+  },
   'Access/AdministratorGrid': {
     ...list,
     resource: {

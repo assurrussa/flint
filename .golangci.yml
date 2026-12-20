@@ -82,6 +82,7 @@ linters:
             - "!**/internal/apicheck/*.go"
             - "!**/internal/commands/model_fields.go"
             - "!**/examples/health/*.go"
+            - "!**/integrations/analytics/*.go"
           # Different modes: `original`, `strict`, and `lax`. Default: "original".
           list-mode: strict
           allow:
@@ -112,6 +113,18 @@ linters:
             - github.com/modelcontextprotocol/go-sdk/oauthex$
             - github.com/jackc/pgx/v5/stdlib$
             - github.com/pressly/goose/v3$
+        analytics:
+          files:
+            - "**/integrations/analytics/*.go"
+          list-mode: strict
+          allow:
+            - $gostd
+            - go.laravel.com
+            - github.com/assurrussa/flint
+            - golang.org/x/oauth2/jwt$
+            - google.golang.org/api/analyticsdata/v1beta$
+            - google.golang.org/api/googleapi$
+            - google.golang.org/api/option$
         health-example:
           files:
             - "**/examples/health/*.go"

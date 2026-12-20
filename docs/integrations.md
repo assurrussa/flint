@@ -14,18 +14,20 @@ needs. Register it alongside the application's existing modules.
 | Give an assistant application metadata | [Developer MCP](developer-mcp.md) | Separate local credential and selected resource metadata. |
 | Expose selected records to employees | [MCP integration](../integrations/mcp/README.md) | Choose local keys or remote OAuth. Configure read fields and proposals explicitly. |
 | Deliver and update notices | [NotifyHub](../notifyhub/README.md) and [realtime](../realtime/README.md) | Use the host's verified recipient and transport. |
+| View a site's GA4 reports | [Analytics](../integrations/analytics/README.md) | Register the host, property, reporting zone, service account and a per-site policy. Run the scheduler and worker. |
 
 ## Install matching versions
 
-The three integrations below have separate Go modules. Start at the
+Each integration below has a separate Go module. Start at the
 [installation revision](installation.md#install-the-go-module) and run
 only the commands for the adapters you use. A local checkout of the Flint
 repository is unnecessary.
 
 ```sh
-go get github.com/assurrussa/flint/integrations/gouploads@v0.0.0-20261220181549-582905031ae0
-go get github.com/assurrussa/flint/integrations/mediaresizer@v0.0.0-20261220181549-582905031ae0
-go get github.com/assurrussa/flint/integrations/mcp@v0.0.0-20261220181549-582905031ae0
+go get github.com/assurrussa/flint/integrations/gouploads@v0.0.0-20261220213024-da2b062b6c09
+go get github.com/assurrussa/flint/integrations/mediaresizer@v0.0.0-20261220213024-da2b062b6c09
+go get github.com/assurrussa/flint/integrations/mcp@v0.0.0-20261220213024-da2b062b6c09
+go get github.com/assurrussa/flint/integrations/analytics@v0.0.0-20261220213024-da2b062b6c09
 ```
 
 Import the selected adapters in your bootstrap before running `go mod tidy`.
@@ -40,7 +42,7 @@ first check the nested module at the same revision. For example, run the
 following for GoUploads.
 
 ```sh
-go mod download -json github.com/assurrussa/flint/integrations/gouploads@v0.0.0-20261220181549-582905031ae0
+go mod download -json github.com/assurrussa/flint/integrations/gouploads@v0.0.0-20261220213024-da2b062b6c09
 ```
 
 Check the returned module path, version and checksums. If the module

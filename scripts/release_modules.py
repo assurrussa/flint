@@ -3,10 +3,13 @@ import re
 import subprocess
 
 CORE = 'github.com/assurrussa/flint'
-UPLOADS, MCP, MEDIA = (f'{CORE}/integrations/{name}' for name in ('gouploads', 'mcp', 'mediaresizer'))
+UPLOADS, MCP, MEDIA, ANALYTICS = (f'{CORE}/integrations/{name}'
+                                  for name in ('gouploads', 'mcp', 'mediaresizer', 'analytics'))
 MODULES = {CORE: 'FLINT_RELEASE', UPLOADS: 'FLINT_GOUPLOADS_VERSION',
-           MCP: 'FLINT_MCP_VERSION', MEDIA: 'FLINT_MEDIARESIZER_VERSION'}
-DEPENDENCIES = {UPLOADS: {CORE}, MCP: {CORE}, MEDIA: {CORE, UPLOADS},
+           MCP: 'FLINT_MCP_VERSION', MEDIA: 'FLINT_MEDIARESIZER_VERSION', ANALYTICS: 'FLINT_ANALYTICS_VERSION'}
+ADAPTERS = tuple(path for path in MODULES if path != CORE)
+ADAPTER_DIRS = tuple(path.removeprefix(CORE + '/') for path in ADAPTERS)
+DEPENDENCIES = {UPLOADS: {CORE}, MCP: {CORE}, MEDIA: {CORE, UPLOADS}, ANALYTICS: {CORE},
                 CORE + '/examples/starter': set(MODULES)}
 
 
@@ -72,7 +75,7 @@ def pin_dependencies(folder, pins):
 
 def verify_adapter(root, env, commit, module, revision):
     """Adapter tags can follow core solely to record final Flint versions and sums."""
-    if module not in (UPLOADS, MCP, MEDIA):
+    if module not in ADAPTERS:
         raise SystemExit('Unexpected adapter module')
     folder = module.removeprefix(CORE + '/')
 

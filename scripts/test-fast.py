@@ -26,6 +26,8 @@ CASES = {
              "TestNativeControlsKeepStringsAndExplicitValues"),
     "examples/starter/posts": ("TestPostRequestsUseLaravelValidation", "TestPostLifecycleWithoutPanel"),
     "examples/starter": ("TestStarterFlintCLIHelp", "TestStarterFlintCLIDisabledOperations", "TestStarterLoginFavicon"),
+    "integrations/analytics": ("TestNoSource", "TestReportLifecycle", "TestWrongPeriod", "TestReportPublication", "TestReportBounds",
+                               "TestServiceAccounts", "TestReplaceReader"),
     "integrations/gouploads": ("TestTransportAcceptsOnlyConfiguredStrategies", "TestVerifyCompletedVideoUsesActualBytes"),
     "integrations/mediaresizer": ("TestImageProfileOnlyAdmitsEligibleUploads", "TestProfileNamesMustBeUnique"),
     "integrations/mcp": ("TestDeveloperBuilder", "TestReadTools", "TestResourceSelections"),
@@ -51,8 +53,30 @@ def check(directory, tests, env):
     print(f"ok  {directory} ({len(tests)} passed)", flush=True)
 
 
+def analytics_boundary(env):
+    go = os.environ.get("GO", "go")
+    module = "github.com/assurrussa/flint/integrations/analytics"
+    graph = subprocess.check_output([go, "list", "-mod=readonly", "-deps", "./...", "./examples/minimal"],
+                                    env=env, text=True)
+    if any(line.startswith((module, "google.golang.org/api/")) for line in graph.splitlines()):
+        sys.exit("Core or minimal imports analytics dependencies")
+    exports = subprocess.check_output([go, "-C", "integrations/analytics", "list", "-mod=readonly",
+                                       "-export", "-deps", "-f", "{{.ImportPath}}|{{.Name}}|{{.Export}}", "./..."],
+                                      env=env)
+    api = json.loads(subprocess.check_output([go, "run", "-mod=readonly", "./internal/apicheck"],
+                                             input=exports, env=env))
+    if module not in api:
+        sys.exit("Analytics API missing")
+    for name, symbols in api.items():
+        if name == module or name.startswith(module + "/"):
+            for provider in ("google.golang.org/api/", "cloud.google.com/go/", "github.com/spatie/", "golang.org/x/oauth2"):
+                if provider in json.dumps(symbols):
+                    sys.exit("Analytics public API exposes " + provider)
+
+
 if __name__ == "__main__":
     environment = fixture_environment()
     environment.setdefault("GOMAXPROCS", "2")
+    analytics_boundary(environment)
     for package, cases in CASES.items():
         check(package, cases, environment)
