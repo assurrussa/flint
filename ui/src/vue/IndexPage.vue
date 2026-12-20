@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import TableScroll from './TableScroll.vue'
 import slots from 'virtual:flint-slots'
-import { InfiniteScroll, router } from '@inertiajs/vue3'
+import { InfiniteScroll, Link, router } from '@inertiajs/vue3'
 import { type Component, computed, onMounted, onScopeDispose, toRaw, ref, shallowRef, watch } from 'vue'
 
 import type { BulkUpdateAction, ListProps, ListRecord, RowAction } from '../shared/contracts.ts'
@@ -80,11 +80,13 @@ function trackEditor() {
   editingCells.value++
   return () => { editingCells.value-- }
 }
-const result = computed(() => listResult(props, locale.value.language, state.value.busy || navigating.value, state.value.error))
+const result = computed(() => listResult(props, locale.value.language, state.value.busy || navigating.value,
+  state.value.error, gridQueryHint(layoutState.value)))
 const searchField = computed(() => result.value.searchField)
 const searchValue = computed(() => result.value.searchValue)
 const filterFields = computed(() => result.value.filterFields)
 const filterCount = computed(() => result.value.filterCount)
+const filterLinks = computed(() => result.value.filterLinks)
 const filtersOpen = ref(false)
 const moreTools = ref(false)
 const importTrigger = ref<HTMLButtonElement>()
@@ -348,7 +350,11 @@ function actionLabel(kind: RowAction) {
         <ExportControls v-if="exportKey" :key="exportKey" :list="props" :exporter="exporter" :reveal-tools="() => { moreTools = true }"
           :state="exportState" :busy="exportBusy" :columns="gridColumns" :layout="layoutState.layout" />
       </div>
-      <ActiveFilters v-if="filterCount" :active-filters="result.activeFilters" :filters-open="filtersOpen"
+      <nav v-if="filterLinks" class="flint-filter-links" :aria-label="filterLinks.label" :inert="exportBusy || editingCells > 0">
+        <Link v-for="item in filterLinks.items" :key="item.value" :href="item.url"
+              :aria-current="item.active ? 'page' : undefined">{{ item.label }}</Link>
+      </nav>
+      <ActiveFilters v-if="result.showFilterStrip" :active-filters="result.activeFilters" :filters-open="filtersOpen"
                      :busy="state.busy || navigating || layoutState.busy" @remove="removeFilter" @reset="resetFilters" />
       <div v-if="!batchSelection && !exportState.ids && selected.length" class="flint-list-bulk" role="group" :aria-label="t('Selected records')">
         <strong aria-live="polite">{{ t('Selected: {count}', { count: selected.length }) }}</strong>

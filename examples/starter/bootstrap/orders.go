@@ -47,6 +47,10 @@ func validateBillingAddress(_ context.Context, order models.DemoOrder) (validati
 	return invalid, nil
 }
 
+func orderStatuses() []string {
+	return []string{models.OrderDraft, models.OrderConfirmed, models.OrderProcessing, models.OrderCompleted, models.OrderCancelled}
+}
+
 func demoOrders(editable, lazyDetail bool) flint.Registration {
 	delivery := resource.Equal(fulfillmentKey, "delivery")
 	definition := flint.Resource[models.DemoOrder]{
@@ -75,7 +79,10 @@ func demoOrders(editable, lazyDetail bool) flint.Registration {
 		Presentation: resource.Presentation{
 			LazyDetail: lazyDetail,
 			View:       resource.Drawer, Edit: resource.Drawer,
-			Grid:         &resource.GridPresentation{SummaryFields: []string{"id", orderStatusKey, orderTotalKey}},
+			Grid: &resource.GridPresentation{
+				SummaryFields: []string{"id", orderStatusKey, orderTotalKey},
+				FilterLinks:   &resource.GridFilterLinks{Key: orderStatusKey, Values: orderStatuses()},
+			},
 			CreateLayout: &resource.FormLayout{Size: "xl"}, EditLayout: &resource.FormLayout{Size: "xl"},
 			Tabs: []resource.FormTab{{
 				Key: "order", Title: "Order", Titles: map[string]string{"ru": "Заказ"},

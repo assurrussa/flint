@@ -69,15 +69,14 @@ func demoWorkspace(env *config.Env, independent bool, surfaces demoResourceAvail
 		dashboard.Create(demoMessageKey, "New message", dashboard.Labels(map[string]string{"ru": "Новое сообщение"})),
 	}
 	if orderDashboard {
-		status := dashboard.Distribution("order-status", "Orders by status").Titles(orderRU("Заказы по статусам"))
-		widgets = append(widgets, orderWidget(status).Rows(orderDistribution))
 		shortcuts = append(shortcuts, dashboard.Create(demoOrdersKey, "New order", dashboard.Labels(orderRU("Создать заказ"))))
 	}
 	widgets = append(widgets, dashboard.Actions("quick-actions", "Quick actions").
 		Titles(map[string]string{"ru": "Быстрые действия"}).Items(shortcuts...))
 	if orderDashboard {
+		status := dashboard.Distribution("order-status", "Orders by status").Titles(orderRU("Заказы по статусам"))
 		recent := dashboard.List("recent-orders", "Recent orders").Titles(orderRU("Последние заказы"))
-		widgets = append(widgets, orderWidget(recent).Rows(recentOrders))
+		widgets = append(widgets, orderWidget(status).Rows(orderDistribution), orderWidget(recent).Rows(recentOrders))
 	}
 	return []flint.Module{
 		flint.Workspace(flint.WorkspaceOptions{
@@ -118,9 +117,7 @@ func orderDistribution(r *web.Request) ([]flint.WidgetItem, error) {
 	badges := orderStatusBadges()
 	items := make([]flint.WidgetItem, 0, len(badges))
 	const statusFilter crud.Key[string] = orderStatusKey
-	for _, status := range []string{
-		models.OrderDraft, models.OrderConfirmed, models.OrderProcessing, models.OrderCompleted, models.OrderCancelled,
-	} {
+	for _, status := range orderStatuses() {
 		badge := badges[status]
 		items = append(items, flint.WidgetItem{
 			Label: badge.Label, Labels: badge.Labels, Value: totals[status],

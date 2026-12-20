@@ -109,6 +109,7 @@ export interface ResourcePresentation {
   rules?: Record<string, FieldRules>
   grid?: {
     summaryFields?: string[]
+    filterLinks?: { key: string, values: string[] }
     layout?: import('../datagrid/contract.ts').GridLayout
     views?: GridView[]
     emptyState?: { text: string, translations?: Localized }

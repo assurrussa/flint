@@ -813,39 +813,50 @@ GalleryUploadConfig describes the server-enforced upload rules exposed to &#60;G
 
 ### GridColumn
 
-`type GridColumn struct` · [Source](../../resource/grid.go#L28)
+`type GridColumn struct` · [Source](../../resource/grid.go#L37)
 
 GridColumn uses CSS pixels for an optional width and left/right for Pin.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Key`](../../resource/grid.go#L29) | `string` |
-| [`Hidden`](../../resource/grid.go#L30) | `bool` |
-| [`Width`](../../resource/grid.go#L31) | `int` |
-| [`Pin`](../../resource/grid.go#L32) | `string` |
+| [`Key`](../../resource/grid.go#L38) | `string` |
+| [`Hidden`](../../resource/grid.go#L39) | `bool` |
+| [`Width`](../../resource/grid.go#L40) | `int` |
+| [`Pin`](../../resource/grid.go#L41) | `string` |
 
 ### GridEmptyState
 
-`type GridEmptyState struct` · [Source](../../resource/grid.go#L15)
+`type GridEmptyState struct` · [Source](../../resource/grid.go#L24)
 
 GridEmptyState supplies plain text for an empty, unfiltered resource list. Text is required and serves as the fallback for missing translations.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Text`](../../resource/grid.go#L16) | `string` |
-| [`Translations`](../../resource/grid.go#L17) | `map[string]string` |
+| [`Text`](../../resource/grid.go#L25) | `string` |
+| [`Translations`](../../resource/grid.go#L26) | `map[string]string` |
+
+### GridFilterLinks
+
+`type GridFilterLinks struct` · [Source](../../resource/grid.go#L17)
+
+GridFilterLinks shows shortcuts for one filterable text column above the list. Values are badge keys in display order. The list reuses the badge labels and adds an All link that clears only this filter.
+
+| Field | Type and behavior |
+| --- | --- |
+| [`Key`](../../resource/grid.go#L18) | `string` |
+| [`Values`](../../resource/grid.go#L19) | `[]string` |
 
 ### GridLayout
 
-`type GridLayout struct` · [Source](../../resource/grid.go#L21)
+`type GridLayout struct` · [Source](../../resource/grid.go#L30)
 
 GridLayout describes a table independently of the rows currently loaded.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Columns`](../../resource/grid.go#L22) | `[]GridColumn` |
-| [`Density`](../../resource/grid.go#L23) | `string` |
-| [`StickyHeader`](../../resource/grid.go#L24) | `bool` |
+| [`Columns`](../../resource/grid.go#L31) | `[]GridColumn` |
+| [`Density`](../../resource/grid.go#L32) | `string` |
+| [`StickyHeader`](../../resource/grid.go#L33) | `bool` |
 
 ### GridPresentation
 
@@ -856,25 +867,26 @@ GridPresentation supplies the initial table layout, named views and empty state.
 | Field | Type and behavior |
 | --- | --- |
 | [`SummaryFields`](../../resource/grid.go#L7) | `[]string` SummaryFields enables a narrow-screen summary using readable index fields, in order. |
-| [`Layout`](../../resource/grid.go#L8) | `GridLayout` |
-| [`Views`](../../resource/grid.go#L9) | `[]GridView` |
-| [`EmptyState`](../../resource/grid.go#L10) | `*GridEmptyState` |
+| [`FilterLinks`](../../resource/grid.go#L8) | `*GridFilterLinks` |
+| [`Layout`](../../resource/grid.go#L9) | `GridLayout` |
+| [`Views`](../../resource/grid.go#L10) | `[]GridView` |
+| [`EmptyState`](../../resource/grid.go#L11) | `*GridEmptyState` |
 
 ### GridView
 
-`type GridView struct` · [Source](../../resource/grid.go#L37)
+`type GridView struct` · [Source](../../resource/grid.go#L46)
 
 GridView defines a reusable query and optional alternative layout. Sort is a sortable field key, prefixed with "-" for descending order.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`ID`](../../resource/grid.go#L38) | `string` |
-| [`Name`](../../resource/grid.go#L39) | `string` |
-| [`Names`](../../resource/grid.go#L40) | `map[string]string` |
-| [`Layout`](../../resource/grid.go#L41) | `*GridLayout` |
-| [`Filters`](../../resource/grid.go#L42) | `map[string]string` |
-| [`Sort`](../../resource/grid.go#L43) | `string` |
-| [`PageSize`](../../resource/grid.go#L44) | `int` |
+| [`ID`](../../resource/grid.go#L47) | `string` |
+| [`Name`](../../resource/grid.go#L48) | `string` |
+| [`Names`](../../resource/grid.go#L49) | `map[string]string` |
+| [`Layout`](../../resource/grid.go#L50) | `*GridLayout` |
+| [`Filters`](../../resource/grid.go#L51) | `map[string]string` |
+| [`Sort`](../../resource/grid.go#L52) | `string` |
+| [`PageSize`](../../resource/grid.go#L53) | `int` |
 
 ### InitialValue
 

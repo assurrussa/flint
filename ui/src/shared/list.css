@@ -25,6 +25,27 @@
   gap: .5rem;
   padding: 1rem var(--flint-panel-padding);
 }
+.flint-filter-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .25rem;
+  padding: .5rem var(--flint-panel-padding);
+  border-block-end: 1px solid var(--flint-border);
+}
+.flint-filter-links a {
+  display: flex;
+  align-items: center;
+  min-block-size: var(--flint-control-height);
+  padding: .35rem .75rem;
+  border-radius: var(--flint-control-radius);
+  color: var(--flint-muted);
+  font-weight: 550;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.flint-filter-links a:hover { background: var(--flint-hover); color: var(--flint-accent-text); }
+.flint-filter-links a[aria-current] { background: var(--flint-accent); color: var(--flint-accent-ink); }
+.flint-filter-links a:focus-visible { outline: 2px solid var(--flint-focus); outline-offset: 2px; }
 .flint-list-search {
   align-items: center;
   display: grid;

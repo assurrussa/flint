@@ -82,6 +82,15 @@ test('handles row, detail and bulk order actions with conflicts and cancellation
 
   const all = page.getByRole('checkbox', { name: 'Select all on this page' });
   const bulk = page.locator('.flint-list-bulk');
+  const statuses = page.getByRole('navigation', { name: 'Status', exact: true });
+  await statuses.getByRole('link', { name: 'Confirmed' }).click();
+  await expect(page.locator('.flint-record-badge[data-tone="info"]')).toHaveCount(2);
+  await all.check();
+  await expect(bulk).toContainText('Selected: 2');
+  await statuses.getByRole('link', { name: 'All', exact: true }).click();
+  await expect(first).toBeVisible();
+  await expect(bulk).toHaveCount(0);
+  await expect(all).not.toBeChecked();
   await all.check();
   await expect(button(bulk, 'Confirm order 7 of 10')).toBeVisible();
   await capture(page, info, 'bulk');

@@ -39,7 +39,10 @@ async function capture(page, info, name) {
   await page.mouse.move(1, 1);
   await page.evaluate(() => document.fonts.ready);
   await page.screenshot({ path, animations: 'disabled' });
-  const image = { 'desktop-react': 'starter-order-react', 'mobile-vue': 'starter-order-mobile-vue' }[name + '-' + info.project.name];
+  const image = {
+    'desktop-react': 'starter-order-react', 'mobile-vue': 'starter-order-mobile-vue',
+    'status-react': 'order-status-react', 'status-mobile-vue': 'order-status-mobile-vue',
+  }[name + '-' + info.project.name];
   if (image && refresh) {
     await copyFile(path, new URL('../../../../docs/' + image + '.png', import.meta.url));
   }
@@ -52,13 +55,82 @@ test('dashboard opens the authorized order list and filters by status', async ({
   const metric = page.getByRole('link', { name: 'Total orders', exact: true });
   const distribution = page.getByRole('region', { name: 'Orders by status' });
   await expect(page.getByRole('region', { name: 'Recent orders' })).toContainText('RUB');
-  await expect(page.getByRole('link', { name: 'New order', exact: true })).toHaveAttribute('href', orders + '/create');
+  const shortcut = page.getByRole('link', { name: 'New order', exact: true });
+  await expect(shortcut).toHaveAttribute('href', orders + '/create');
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 640 });
+    await expect(shortcut).toBeInViewport({ ratio: 1 });
+    expect((await shortcut.boundingBox()).y).toBeLessThan((await distribution.boundingBox()).y);
+  }
+  await page.setViewportSize({ width: 1280, height: 810 });
   await metric.click();
   await expect(page).toHaveURL(url => url.pathname === orders && !url.search);
   await page.goBack();
   await distribution.getByRole('link', { name: 'Draft', exact: true }).click();
   await expect(page).toHaveURL(url => url.pathname === orders && url.searchParams.get('filter.status') === 'draft');
   await expect(page.locator('.flint-list .datagrid-table tbody tr').first()).toContainText('Draft');
+});
+
+test('order status links change the query without carrying the selection to a new list', async ({ page }, info) => {
+  await signInDirectory(page);
+  const query = { 'filter.search': 'pickup', 'filter.seller.name': sellerName, 'filter.fulfillment': 'pickup', sort: '-id' };
+  await page.goto(orders + '?' + new URLSearchParams(query));
+  const bar = page.getByRole('navigation', { name: 'Status', exact: true });
+  const link = name => bar.getByRole('link', { name, exact: true });
+  await expect(bar.getByRole('link')).toHaveText(['All', 'Draft', 'Confirmed', 'Processing', 'Completed', 'Cancelled']);
+  await expect(link('All')).toHaveAttribute('aria-current', 'page');
+  const first = page.getByRole('checkbox', { name: 'Select record 1', exact: true });
+  const selection = page.getByRole('group', { name: 'Selected records' });
+  await first.check();
+  await expect(selection).toBeVisible();
+  await link('Draft').focus();
+  await page.keyboard.press('Enter');
+  await expect(link('Draft')).toHaveAttribute('aria-current', 'page');
+  expect(Object.fromEntries(new URL(page.url()).searchParams)).toEqual({ ...query, 'filter.status': 'draft' });
+  await expect(first).not.toBeChecked();
+  await expect(selection).toHaveCount(0);
+  await link('Processing').click();
+  await expect(link('Processing')).toHaveAttribute('aria-current', 'page');
+  await expect(page.locator('.flint-list .datagrid-empty')).toBeVisible();
+  await page.reload();
+  await expect(link('Processing')).toHaveAttribute('aria-current', 'page');
+  await page.goBack();
+  await expect(link('Draft')).toHaveAttribute('aria-current', 'page');
+  await link('All').click();
+  await expect(link('All')).toHaveAttribute('aria-current', 'page');
+  expect(Object.fromEntries(new URL(page.url()).searchParams)).toEqual(query);
+
+  await page.goto(orders + '?filter.status=draft');
+  await expect(link('Draft')).toHaveAttribute('aria-current', 'page');
+  await expect(link('Processing')).toHaveAttribute('href', orders + '?filter.status=processing');
+  const tab = page.context().waitForEvent('page');
+  await link('Processing').click({ button: 'middle' });
+  const other = await tab;
+  await expect(other.getByRole('navigation', { name: 'Status' }).getByRole('link', { name: 'Processing' }))
+    .toHaveAttribute('aria-current', 'page');
+  await other.close();
+  await expect(link('Draft')).toHaveAttribute('aria-current', 'page');
+  await page.setViewportSize({ width: 1280, height: 810 });
+  await capture(page, info, 'status');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await capture(page, info, 'status-mobile');
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.locator('details.flint-utilities > summary').click();
+  await page.locator('.flint-locale summary').click();
+  await button(page, 'Русский').click();
+  try {
+    const ru = page.getByRole('navigation', { name: 'Статус', exact: true });
+    const cancelled = ru.getByRole('link', { name: 'Отменён' });
+    await cancelled.click();
+    await expect(cancelled).toHaveAttribute('aria-current', 'page');
+    await expect(cancelled).toBeInViewport({ ratio: 1 });
+    expect(await ru.evaluate(node => node.scrollWidth <= node.clientWidth && document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  } finally {
+    if (!await page.locator('.flint-locale summary').isVisible()) await page.locator('details.flint-utilities > summary').click();
+    await page.locator('.flint-locale summary').click();
+    await button(page, 'English').click();
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+  }
 });
 
 test('list recovery preserves a custom search verbatim and retains an empty exact filter', async ({ page }) => {
@@ -80,6 +152,7 @@ test('list recovery preserves a custom search verbatim and retains an empty exac
   await page.getByRole('link', { name: 'Back to results', exact: true }).click();
   await expect(empty).toHaveText('No records match these filters.');
   expect(new URL(page.url()).searchParams.get('filter.status')).toBe('');
+  await expect(page.getByRole('navigation', { name: 'Status' }).locator('[aria-current]')).toHaveCount(0);
   await button(page, 'Filters 1').click();
   await page.getByRole('textbox', { name: 'Seller', exact: true }).fill('Northwind');
   await button(page, 'Apply filters').click();
@@ -283,4 +356,36 @@ test('compares both versions of the order when another editor saves first', asyn
   await expect(line(versions.filter({ hasText: '6,000.00' }))).toContainText('Desk Mat');
   await expect(line(versions.filter({ hasText: '7,500.00' }))).toContainText('Desk Mat');
   await expect(page.getByText('Reopen the record to edit the latest version.')).toBeVisible();
+});
+
+test('personal widget order and a default order view survive a status shortcut', async ({ page }) => {
+  await signInDirectory(page);
+  async function save(key, target) {
+    const response = page.waitForResponse(r => r.url().endsWith('/settings/workspace') &&
+      r.request().method() === 'POST' && r.request().postDataJSON().key === key);
+    await target.click();
+    expect((await response).status()).toBe(200);
+  }
+  const editor = page.locator('.flint-widget-editor');
+  await editor.locator('summary').click();
+  await button(editor, 'Move up · Orders by status').click();
+  await save('dashboard', button(editor, 'Save'));
+  await page.reload();
+  const titles = page.locator('.flint-widget h2');
+  await expect(titles.nth(4)).toHaveText('Orders by status');
+  await expect(titles.nth(5)).toHaveText('Quick actions');
+
+  await page.goto(orders + '?filter.status=draft');
+  await button(page, 'Customize view').click();
+  await page.getByRole('textbox', { name: 'View name' }).fill('Incoming');
+  await save('grid:demo-orders', button(page, 'Save as new'));
+  await save('grid:demo-orders', button(page, 'Make default'));
+  await button(page, 'Done').click();
+  const bar = page.getByRole('navigation', { name: 'Status' });
+  await bar.getByRole('link', { name: 'All', exact: true }).click();
+  await expect(page).toHaveURL(url => url.searchParams.get('view') === '~' && !url.searchParams.has('filter.status'));
+  await page.reload();
+  await expect(bar.getByRole('link', { name: 'All', exact: true })).toHaveAttribute('aria-current', 'page');
+  await page.goto(orders);
+  await expect(bar.getByRole('link', { name: 'Draft' })).toHaveAttribute('aria-current', 'page');
 });
