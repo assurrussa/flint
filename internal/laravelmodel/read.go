@@ -113,6 +113,20 @@ func (s *store[T]) List(ctx context.Context, query resource.Query) (resource.Pag
 	}, nil
 }
 
+// ObserveSelections connects a table observer at panel compilation time.
+// Direct consumers and standalone DataGrid have no inspector dependency.
+func ObserveSelections(compiled Compiled, observe func(context.Context, string) context.Context) {
+	if store, ok := compiled.(interface {
+		observeSelections(observe func(context.Context, string) context.Context)
+	}); ok {
+		store.observeSelections(observe)
+	}
+}
+
+func (s *store[T]) observeSelections(observe func(context.Context, string) context.Context) {
+	s.observe = observe
+}
+
 // readPage applies the same stable order, eager loaders and pagination after
 // the caller has restricted the query to the visible resource or collection.
 func (s *store[T]) readPage(
@@ -129,6 +143,9 @@ func (s *store[T]) readPage(
 	builder, err = s.withRelations(ctx, builder)
 	if err != nil {
 		return datagrid.Page[T]{}, err
+	}
+	if s.observe != nil {
+		ctx = s.observe(ctx, s.descriptor.Key)
 	}
 	result, err := gridlaravel.ReadPage(ctx, builder, datagrid.Query{
 		Page: page, PageSize: size, PageURL: query.PageURL, Strategy: s.pagination.Strategy, Cursor: query.Cursor,

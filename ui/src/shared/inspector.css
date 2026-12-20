@@ -1,0 +1,71 @@
+@layer flint.components {
+  .flint-inspector {
+    min-width: 0;
+    color: var(--flint-ink);
+    background: var(--flint-surface);
+    border: 1px solid var(--flint-border);
+    border-radius: .75rem;
+    font-size: .857rem;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+    margin-block: .75rem;
+  }
+  .flint-inspector[data-position="header"] {
+    color: var(--flint-page-muted);
+    background: transparent;
+    border: 0;
+    margin-block: .25rem;
+  }
+  .flint-inspector-line, .flint-inspector-action {
+    display: flex;
+    align-items: center;
+    gap: .375rem 1.125rem;
+    flex-wrap: wrap;
+  }
+  .flint-inspector-line { padding: .75rem 1rem; }
+  .flint-inspector[data-position="header"] .flint-inspector-line { padding: .375rem 0; }
+  .flint-inspector-line > strong {
+    display: inline-flex;
+    align-items: center;
+    gap: .5rem;
+    font-weight: 600;
+  }
+  .flint-inspector-line > strong::before {
+    content: "";
+    width: .5rem;
+    height: .5rem;
+    background: currentColor;
+    border-radius: 50%;
+  }
+  .flint-inspector-line > small {
+    color: var(--flint-muted);
+    font-size: inherit;
+    font-family: ui-monospace, monospace;
+  }
+  .flint-inspector-line > b { font-weight: 600; }
+  .flint-inspector-table, .flint-inspector details { border-block-start: 1px solid var(--flint-border); }
+  .flint-inspector summary {
+    padding: .75rem 1rem;
+    cursor: pointer;
+    color: var(--flint-accent-text);
+  }
+  .flint-inspector summary:focus-visible { outline: 2px solid currentColor; outline-offset: -3px; }
+  .flint-inspector summary:hover { background: var(--flint-surface-muted); }
+  .flint-inspector-action { display: inline-flex; width: calc(100% - 1.5rem); vertical-align: middle; }
+  .flint-inspector-action > b { margin-inline-start: auto; font-weight: 550; }
+  .flint-inspector-action > strong {
+    color: var(--flint-danger);
+    background: var(--flint-danger-surface);
+    padding: .125rem .5rem;
+    border-radius: .375rem;
+  }
+  .flint-inspector code {
+    display: block;
+    margin: 0 1rem .875rem;
+    padding: .75rem 1rem;
+    font: .875rem/1.6 ui-monospace, monospace;
+    border-radius: .375rem;
+    background: var(--flint-surface-muted);
+    color: var(--flint-ink);
+  }
+}

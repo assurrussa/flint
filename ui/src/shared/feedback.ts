@@ -140,8 +140,7 @@ function install(router: Pick<Router, 'on'>, translate: (message: string) => str
   let hasHiddenDiagnostics = false
   function hidePage() {
     resetPage()
-    const details = document.querySelector<HTMLElement>('[data-flint-diagnostic]')
-    if (details) {
+    for (const details of Array.from(document.querySelectorAll<HTMLElement>('[data-flint-diagnostic]'))) {
       details.hidden = true
       hasHiddenDiagnostics = true
     }

@@ -23,6 +23,7 @@ BROWSER_STANDARD = $(BROWSER_ENV) FLINT_TEST_INDEPENDENT_AUTH=0 FLINT_INDEPENDEN
 BROWSER_ACCOUNTS = $(BROWSER_ENV) $(NPM) --prefix examples/starter/web run test:accounts
 BROWSER_DIRECTORY = $(BROWSER_ENV) $(NPM) --prefix examples/starter/web run test:directory
 BROWSER_RELATIONS = $(BROWSER_ENV) $(NPM) --prefix examples/starter/web run test:relations
+BROWSER_INSPECTOR = $(BROWSER_ENV) FLINT_TEST_INSPECTOR=1 $(NPM) --prefix examples/starter/web run test:browser
 BROWSER_ORDERS = $(BROWSER_ENV) $(NPM) --prefix examples/starter/web run test:orders
 BROWSER_ACTIONS = $(BROWSER_ENV) $(NPM) --prefix examples/starter/web run test:actions
 # Start fresh directory fixtures to stay within the normal owner sign-in limits.
@@ -40,7 +41,7 @@ BROWSER_NOTIFICATIONS = (cd examples/starter && $(BROWSER_ENV) FLINT_INDEPENDENT
 
 .PHONY: help minimal-react minimal-vue starter-init starter-assets starter-react starter-vue test-dokploy-mcp \
 	deps lint-install browser-install ui-build ui-check-generated test vet tidy generate fmt fmt-check lint lint-fix \
-	test-ui test-browser-minimal test-browser test-browser-accounts test-browser-directory test-browser-relations test-browser-orders test-browser-sections test-browser-sections-sql test-browser-sections-matrix test-browser-batch-edit-matrix test-browser-actions test-browser-imports test-browser-operations test-browser-monitoring test-browser-messages \
+	test-ui test-browser-minimal test-browser test-browser-accounts test-browser-directory test-browser-relations test-browser-orders test-browser-sections test-browser-sections-sql test-browser-sections-matrix test-browser-batch-edit-matrix test-browser-actions test-browser-imports test-browser-operations test-telemetry test-browser-inspector test-browser-monitoring test-browser-messages \
 	test-browser-mcp test-datagrid test-starter-uploads test-starter-video test-integration-db test-realtime test-echo test-notifications test-consumer check check-all check-common
 
 help:
@@ -65,7 +66,7 @@ help:
 	  'Upgrade an installed consumer: FLINT_TEST_UPGRADE_FROM=<commit> test-upgrade' \
 	  'Release verification: release-check (local by default), test-upgrade-matrix, test-integrations, rehearse-rc' \
 	  'Opt-in local measurements: profile (server, imports, React and Vue), profile-orders (PostgreSQL and MySQL)' \
-	  'Browser and consumer targets: test-browser-minimal, test-browser, test-browser-accounts, test-browser-directory, test-browser-relations, test-browser-orders, test-browser-actions, test-browser-batch-edit-matrix, test-browser-imports, test-browser-operations, test-browser-mcp, test-browser-monitoring, test-browser-messages, test-notifications, test-datagrid, test-accessibility, test-components, test-backoffice, test-consumer' \
+	  'Browser and consumer targets: test-browser-minimal, test-browser, test-browser-accounts, test-browser-directory, test-browser-relations, test-browser-orders, test-browser-actions, test-browser-batch-edit-matrix, test-browser-imports, test-browser-operations, test-telemetry, test-browser-inspector, test-browser-mcp, test-browser-monitoring, test-browser-messages, test-notifications, test-datagrid, test-accessibility, test-components, test-backoffice, test-consumer' \
 	  'Optional integration checks: test-starter-uploads, test-starter-video, test-integration-db, test-realtime, test-echo' \
 	  'Dokploy MCP environment (Compose CLI only): test-dokploy-mcp' \
 	  'Fix or update Go files: fmt, lint-fix, tidy, generate' \
@@ -236,6 +237,14 @@ test-browser-batch-edit-matrix:
 test-browser-imports:
 	$(BROWSER_ASSETS)
 	$(BROWSER_IMPORTS)
+
+test-browser-inspector:
+	$(BROWSER_ASSETS)
+	$(BROWSER_INSPECTOR)
+
+test-telemetry:
+	$(BROWSER_ASSETS)
+	$(BROWSER_ENV) GO="$(GO)" NPM="$(NPM)" python3 -B scripts/test-telemetry.py
 
 test-browser-operations:
 	$(BROWSER_ASSETS)
@@ -495,6 +504,7 @@ check-common:
 	  $(BROWSER_POSTS); \
 	  $(BROWSER_RELATIONS); \
 	  $(BROWSER_ORDERS); \
+	  $(BROWSER_INSPECTOR); \
 	  if [ "$(FLINT_CHECK_SECTION_SQL)" = 1 ]; then \
 	    GO="$(GO)" NPM="$(NPM)" sh scripts/test-sql-matrix.sh --engines all sections; \
 	  else \
@@ -503,6 +513,7 @@ check-common:
 	  $(BROWSER_ACTIONS); \
 	  $(BROWSER_IMPORTS); \
 	  $(BROWSER_OPERATIONS); \
+	  $(MAKE) test-telemetry; \
 	  $(BROWSER_MCP); \
 	  $(BROWSER_MCP_PROPOSALS); \
 	  $(BROWSER_MCP_REMOTE); \

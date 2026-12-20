@@ -119,7 +119,7 @@ export function field(page, name) {
 
 const button = (scope, name) => scope.getByRole('button', { name, exact: true });
 
-export async function grantOrderReports(page) {
+export async function grantOrderReports(page, permissions = []) {
   await page.goto('/panel/access');
   await button(page, 'Create role').click();
   await page.getByLabel('Role ID').fill('reports');
@@ -127,6 +127,7 @@ export async function grantOrderReports(page) {
   for (const suffix of ['demo-orders.list', 'demo-orders.export', 'demo-sellers.list', 'demo-products.list']) {
     await page.getByRole('checkbox', { name: 'resource.' + suffix }).check();
   }
+  for (const name of permissions) await page.getByRole('checkbox', { name, exact: true }).check();
   await button(page, 'Save').click();
   await expect(page.getByRole('region', { name: 'Roles', exact: true })
     .getByRole('listitem').filter({ hasText: 'Order reports' })).toBeVisible();

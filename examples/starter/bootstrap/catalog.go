@@ -17,10 +17,13 @@ import (
 	"github.com/assurrussa/flint/examples/starter/models"
 	"github.com/assurrussa/flint/resource"
 	"github.com/assurrussa/flint/resource/fields"
+	"github.com/assurrussa/flint/telemetry"
 )
 
 const (
 	demoCatalogNameKey = "name"
+	productsResource   = "demo-products"
+	sellersResource    = "demo-sellers"
 	demoPriceKey       = "price"
 	demoPriceRU        = "Цена"
 	demoSellerKey      = "seller"
@@ -36,8 +39,8 @@ const (
 
 func starterOperations(env *config.Env, editable bool) (bool, error) {
 	available := editable && env.String("QUEUE_CONNECTION", "") == databaseDriver
-	switch env.String("FLINT_BACKGROUND_OPERATIONS", "auto") {
-	case "auto":
+	switch env.String("FLINT_BACKGROUND_OPERATIONS", automaticMode) {
+	case automaticMode:
 		return available, nil
 	case "false":
 		return false, nil
@@ -53,6 +56,7 @@ func starterOperations(env *config.Env, editable bool) (bool, error) {
 
 func independentDemoCatalog(
 	env *config.Env, panel *flint.Config, modules []flint.Module, video DemoVideo, surfaces demoResourceAvailability,
+	imports telemetry.ImportObserver,
 ) ([]flint.Module, bool) {
 	if !surfaces.catalog && !surfaces.messages {
 		return modules, false
@@ -79,7 +83,7 @@ func independentDemoCatalog(
 	if surfaces.catalog {
 		modules = append(modules, flint.Module{
 			ID: "starter.catalog", Resources: demoCatalog(editable, photoUploads, editable && hasVideo,
-				panel.Journal != nil, env.Bool("FLINT_DEMO_LAZY_ORDERS", false)),
+				panel.Journal != nil, env.Bool("FLINT_DEMO_LAZY_ORDERS", false), imports),
 		})
 	}
 	if surfaces.messages {
@@ -92,9 +96,9 @@ func independentDemoCatalog(
 	return modules, photoUploads
 }
 
-func demoCatalog(editable, photoUploads, video, audited, lazyOrders bool) []flint.Registration {
+func demoCatalog(editable, photoUploads, video, audited, lazyOrders bool, imports telemetry.ImportObserver) []flint.Registration {
 	resources := []flint.Registration{
-		demoProducts(editable, photoUploads, video, audited), demoSellers(editable, video),
+		demoProducts(editable, photoUploads, video, audited, imports), demoSellers(editable, video),
 		demoStores(editable), demoOrders(editable, lazyOrders),
 	}
 	if editable {
@@ -182,7 +186,7 @@ func validateDemoSeller(ctx context.Context, seller models.DemoSeller) (validati
 
 func demoSellers(editable, video bool) flint.Registration {
 	definition := flint.Resource[models.DemoSeller]{
-		Key: "demo-sellers", Title: "Demo sellers", Titles: map[string]string{"ru": "Продавцы"},
+		Key: sellersResource, Title: "Demo sellers", Titles: map[string]string{"ru": "Продавцы"},
 		Navigation:   resource.Navigation{Icon: "store"},
 		Presentation: resource.Presentation{TitleField: demoCatalogNameKey, Create: resource.Modal, Edit: resource.Drawer},
 		Fields: []flint.Field{
@@ -207,7 +211,7 @@ func demoSellers(editable, video bool) flint.Registration {
 	options := flint.ModelOptions[models.DemoSeller]{
 		Scope: demoCatalogScope[models.DemoSeller], Authorize: demoCatalogRead[models.DemoSeller],
 	}
-	products := flint.Related[models.DemoSeller, models.DemoProduct]("products", "demo-products").
+	products := flint.Related[models.DemoSeller, models.DemoProduct]("products", productsResource).
 		Title("Products").Titles(map[string]string{"ru": demoProductsRU}).Columns("name", "detail.sku")
 	orders := flint.Related[models.DemoSeller, models.DemoOrder]("orders", demoOrdersKey).
 		Title("Orders").Titles(map[string]string{"ru": "Заказы"}).Columns("id", orderStatusKey, fulfillmentKey, orderTotalKey)
@@ -262,12 +266,12 @@ func demoUploadProfiles() map[string]resource.Upload {
 	}
 }
 
-func demoProducts(editable, photoUploads, video, audited bool) flint.Registration {
+func demoProducts(editable, photoUploads, video, audited bool, imports telemetry.ImportObserver) flint.Registration {
 	price := fields.Integer(demoPriceKey, "Price", fields.Sortable(), fields.Currency(demoCurrency),
 		fields.Labels(map[string]string{"ru": demoPriceRU}))
 	price.Create, price.Update = editable, editable
 	definition := flint.Resource[models.DemoProduct]{
-		Key: "demo-products", Title: "Demo products", Titles: map[string]string{"ru": demoProductsRU},
+		Key: productsResource, Title: "Demo products", Titles: map[string]string{"ru": demoProductsRU},
 		Navigation: resource.Navigation{Icon: "package"},
 		Presentation: resource.Presentation{
 			View: resource.Drawer, Create: resource.Modal, Edit: resource.FullPage, TitleField: demoCatalogNameKey,
@@ -307,11 +311,11 @@ func demoProducts(editable, photoUploads, video, audited bool) flint.Registratio
 		options.Import = flint.Import[models.DemoProduct]().
 			Fields(demoCatalogNameKey, "sku", demoPriceKey, demoSellerKey).
 			MatchField("sku", "detail.sku").
-			ResolveBy(demoSellerKey, "demo-sellers", demoCatalogNameKey).
+			ResolveBy(demoSellerKey, sellersResource, demoCatalogNameKey).
 			MatchBy(demoSellerKey, "sku").
 			Unique(demoCatalogNameKey).
 			MaxLength(255, demoCatalogNameKey, "sku").
-			AllowCreate().AllowUpdate().AllowQueue()
+			AllowCreate().AllowUpdate().AllowQueue().Observe(imports)
 		if audited {
 			options.Import.CreateMatchField("sku", "sku").AllowApply()
 		}
@@ -389,7 +393,7 @@ func productEditLayout(media []string, relations resource.FormTab) *resource.For
 func productManagers(editable bool) []flint.RelationManager[models.DemoProduct] {
 	stores := flint.Related[models.DemoProduct, models.DemoStore]("stores", "demo-stores").
 		Title("Stores").Titles(map[string]string{"ru": demoStoresRU}).Columns("name")
-	related := flint.Related[models.DemoProduct, models.DemoProduct]("related_products", "demo-products").
+	related := flint.Related[models.DemoProduct, models.DemoProduct]("related_products", productsResource).
 		Title("Related products").Titles(map[string]string{"ru": "Связанные товары"}).Columns("name", "detail.sku")
 	if editable {
 		stores = stores.AllowAttach(canLinkStore).AllowDetach(canLinkStore)
@@ -426,7 +430,7 @@ func demoCatalogPermission[T any](ctx context.Context, operation resource.Operat
 
 // Orders and collections both expose seller and product names.
 func checkCatalogChoices(ctx context.Context) error {
-	for _, key := range []string{"demo-products", "demo-sellers"} {
+	for _, key := range []string{productsResource, sellersResource} {
 		if err := flint.From(ctx).CheckAccess(ctx, flint.ResourcePermission(key, resource.List)); err != nil {
 			return err
 		}
