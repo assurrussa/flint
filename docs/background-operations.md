@@ -124,6 +124,15 @@ column was omitted. This costs a second query and a file integrity check.
 If the projection changed, `ErrExportStale` requires a fresh export. A failed
 or expired operation never releases bytes.
 
+### Revoke export access with an open list
+
+With the built-in Access store, revoking the export grant can leave an
+export button visible on a page opened earlier. A new queued export from
+that page and a second download of an existing file both return HTTP 403.
+A pending job fails with `forbidden` before it processes a row. These checks
+use the current grant even while an application instance is waiting for
+the role change notification. A list-only grant still permits the list.
+
 ## Preview and confirm an import
 
 ```go
