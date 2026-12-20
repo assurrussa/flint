@@ -1,8 +1,10 @@
 # API compatibility
 
 Before changing a public type, compare the working tree to a trusted local
-commit or tag. Start with `bd55f25`, the inventory after the Slug editor.
-For a release, set the base to the last published stable version or RC.
+commit or tag. The initial comparison uses `67f0598` for Go, the panel SDKs
+and Catalog. The four archives and the `/form` entry point share a later
+baseline, `7d9bfd5`, which includes both DraftList examples.
+For subsequent releases, use the last supported stable version or RC.
 Review all intervening changes. Moving the base to make an unexplained
 difference disappear defeats this check.
 
@@ -14,9 +16,9 @@ Git history first. The browser checks execute code from the older revision,
 including its application fixtures and workspace reader.
 
 ```sh
-make check-api FLINT_API_BASE=bd55f25
+make check-api FLINT_API_BASE=67f0598
 make ui-check-generated
-make test-api-consumers FLINT_API_BASE=bd55f25 FLINT_API_CATALOG_BASE=72b814a
+make test-api-consumers FLINT_API_BASE=67f0598 FLINT_API_CATALOG_BASE=67f0598
 ```
 
 The first command uses the same reader for both revisions. It records
@@ -43,9 +45,11 @@ implementations. The reader can conservatively flag type spellings or
 changes to alias targets. Imported dependency types
 are identified by name. Test their behavior in the actual host.
 
-The SDK check compares npm export conditions and verifies that each
-archive contains the `types` and `import` targets for `.`, `./build`,
-`./datagrid` and, for SDKs that export it, `./form`. The built manifests must preserve the client, contract,
+For each React and Vue archive, the check loads the published TypeScript
+declarations and verifies the `types` and `import` targets of `.`, `./datagrid`
+and `./form`. The full SDKs also have `./build`. Standalone components must
+include the styles and have only their own framework as a peer dependency.
+The built panel manifests must preserve the client, contract,
 page, field and slot identifiers and all previously enabled capabilities.
 Adding a capability is additive. Disabling or removing one is breaking.
 
@@ -88,6 +92,19 @@ redesign, so it has a separate baseline. For only the standalone grids use
 `make test-api-grid`. Run browser suites sequentially. These tests use fresh
 databases. See [installation upgrades](consumer-upgrade.md) for existing data.
 
+The final step builds four independent applications. Each installs the
+previous archive, runs `npm ci`, checks types and opens a form and a table in
+Chromium. It repeats the same steps after replacing the archive and updating
+the lockfile. Both rounds check validation, submission, a row with no action,
+keyboard activation and a 320 px viewport. The full SDK builds must preserve
+a custom page. Run `make test-components` for the minimum framework versions.
+
+The report includes `packageBase`, `head` and an `archives` entry per package.
+Compare archive SHA-256 and lockfile integrity even when the version is
+unchanged. The upgrade also checks every installed file and hashes the host
+sources before and after. For a separate trusted baseline, set
+`FLINT_API_COMPONENT_BASE` to the same revision for both checks.
+
 ## Supported surface for the first release
 
 The core module covers these import paths under `github.com/assurrussa/flint`.
@@ -97,7 +114,7 @@ The core module covers these import paths under `github.com/assurrussa/flint`.
 | Composition and resources | root, `crud`, `resource`, `resource/fields`, `dashboard` |
 | Standalone grids and Laravel binding | `datagrid`, `datagrid/laravel` |
 | Standalone forms | `form` |
-| Host features | `appearance`, `authhub`, `authmail`, `locks`, `notifyhub`, `otp`, `realtime`, `workflows/admininvite` |
+| Host features | `appearance`, `authhub`, `authmail`, `locks`, `notifyhub`, `oidc`, `otp`, `realtime`, `workflows/admininvite` |
 
 Use keyed struct literals. Additional fields need a safe zero value and
 a previous consumer build. Preserve error identities and status codes,
@@ -119,6 +136,11 @@ For both `@assurrussa/flint-react` and `@assurrussa/flint-vue`:
   `onNarrowModeChange`, `onSort` and `onAction`. Keep [workspace](workspace.md)
   entries under `grid:<key>` with their revision, column order, widths,
   visibility, pins, views and `table` or `summary` mode.
+
+The same v1 policy covers [standalone components](components.md) in
+`@assurrussa/flint-react-components` and `@assurrussa/flint-vue-components`.
+It covers root and subpath imports, documented types, props, events, styles
+and behavior. Applications can use Form or DataGrid without a panel.
 
 Private helpers, generated chunk names, example implementations and
 undocumented deep imports have no compatibility guarantee. Optional
@@ -147,6 +169,15 @@ Use keyed Go literals for `flint.Grid`, `resource.RecordActionInfo` and
 positional literal lists every field, so it must change before recompiling.
 For example, replace `flint.IndependentAuthConfig{security, adapter, false, "", nil}`
 with `flint.IndependentAuthConfig{Security: security, SSO: adapter}`.
+A consumer using all three positional literals built at `ee7741f9` and
+failed after the new fields were added. These replacements build on both
+revisions, so the host can migrate before updating Flint.
+
+```go
+grid := flint.Grid{Title: "Posts"}
+publish := resource.RecordActionInfo{Key: "publish", Label: "Publish"}
+signIn := flint.IndependentAuthConfig{Security: security, SSO: adapter}
+```
 
 - Keep the original `SSO` setting or [migrate existing links](admin-auth.md#upgrade-existing-sso-links)
   when moving to `Providers`. An existing site login needs no change.

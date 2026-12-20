@@ -1,5 +1,6 @@
 import { execFileSync, spawnSync } from 'node:child_process'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import ts from 'typescript'
 
@@ -23,6 +24,10 @@ export function sdkExports(dir, client, manifestKeys, visit) {
   if (Object.hasOwn(manifestKeys, 'exports:./form')) {
     entries['./form'] = client === 'react' ? 'src/form/react/Form.tsx' : 'src/form/vue/index.ts'
   }
+  return readExports(dir, entries, visit)
+}
+
+function readExports(dir, entries, visit) {
   const paths = Object.values(entries).map(file => join(dir, file))
   const program = ts.createProgram(paths, {
     module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler,
@@ -48,27 +53,43 @@ export function sdkExports(dir, client, manifestKeys, visit) {
   return { entries, exports, parameters }
 }
 
-export function manifest(dir, client) {
-  const archive = join(dir, 'sdk', 'flint-' + client + '.tgz')
+export function manifest(dir, client, standalone = false, requireForm = false) {
+  const id = 'flint-' + client + (standalone ? '-components' : '')
+  const archive = join(dir, 'sdk', id + '.tgz')
   const sdk = JSON.parse(execFileSync('tar', ['-xOf', archive, 'package/package.json']))
   const files = new Set(execFileSync('tar', ['-tzf', archive], { encoding: 'utf8' }).split('\n'))
-  const bundle = JSON.parse(readFileSync(join(dir, 'dist', client, 'flint-manifest.json'), 'utf8'))
-  const keys = { package: sdk.name, client: bundle.client, contract: bundle.contract }
+  const bundle = standalone ? {} : JSON.parse(readFileSync(join(dir, 'dist', client, 'flint-manifest.json'), 'utf8'))
+  const keys = { package: sdk.name }
+  if (standalone) {
+    keys.framework = sdk.peerDependencies?.[client]
+  } else {
+    keys.client = bundle.client
+    keys.contract = bundle.contract
+  }
   for (const [name, enabled] of Object.entries(bundle)) {
     if (enabled === true) keys['capability:' + name] = true
   }
   const problems = []
+  if (sdk.name !== '@assurrussa/' + id || !sdk.version) problems.push('Invalid SDK identity: ' + id)
+  if (standalone) {
+    if (!keys.framework || Object.keys(sdk.peerDependencies).length !== 1 || Object.keys(sdk.dependencies ?? {}).length) {
+      problems.push(id + ' must only require ' + client)
+    }
+    for (const file of ['datagrid.css', 'form.css']) {
+      if (!files.has('package/' + file)) problems.push(id + ' missing ' + file)
+    }
+  }
   for (const [entry, spec] of Object.entries(sdk.exports ?? {})) {
     keys['exports:' + entry] = Object.keys(spec ?? {}).sort().join(',')
   }
   // The two conditions can share a target. Validate each in this archive,
   // even when both revisions still expose the exact same export map.
-  const entries = ['.', './build', './datagrid']
-  if (Object.hasOwn(sdk.exports ?? {}, './form')) entries.push('./form')
+  const entries = standalone ? ['.', './datagrid'] : ['.', './build', './datagrid']
+  if (standalone || requireForm || Object.hasOwn(sdk.exports ?? {}, './form')) entries.push('./form')
   for (const entry of entries) {
     for (const condition of ['types', 'import']) {
       const target = sdk.exports?.[entry]?.[condition]
-      if (typeof target !== 'string' || !target.startsWith('./') || target.endsWith('/') ||
+      if (typeof target !== 'string' || !target.startsWith('./') || target.endsWith('/') || target.split('/').includes('..') ||
           !files.has('package/' + target.slice(2))) {
         problems.push(client + ' missing ' + entry + ' ' + condition + ' target: ' + String(target))
         continue
@@ -77,9 +98,10 @@ export function manifest(dir, client) {
     }
   }
   for (const section of ['pages', 'components', 'slots']) {
-    for (const key of bundle[section]) keys[section + ':' + key] = true
+    for (const key of bundle[section] ?? []) keys[section + ':' + key] = true
   }
-  return { keys, problems }
+  const digest = createHash('sha256').update(readFileSync(archive)).digest('hex')
+  return { keys, problems, entries, archive, identity: { version: sdk.version, sha256: digest } }
 }
 
 // Check every arity accepted by the old declaration, including omitted defaults.
@@ -148,12 +170,39 @@ export function checkSDK(work, ui, client) {
   const current = manifest(candidate, client)
   const before = sdkExports(base, client, previous.keys)
   const after = sdkExports(candidate, client, current.keys)
+  return compareEntries(work, ui, previous, current, before, after)
+}
+
+// Compare the actual published type entry points as well as the source
+// inventory. Both trees resolve peers from the same pinned toolchain.
+export function checkPackedSDK(work, ui, baseUI, client, standalone) {
+  const previous = manifest(baseUI, client, standalone, true)
+  const current = manifest(ui, client, standalone, true)
+  if (previous.problems.length) throw new Error('Invalid comparison archive: ' + previous.problems.join(', '))
+  const evidence = { before: previous.identity, after: current.identity }
+  if (current.problems.length) {
+    return { result: { ...compare(previous.keys, current.keys), status: 'breaking', diagnostics: current.problems }, evidence }
+  }
+  const unpack = (item, path) => {
+    const dir = join(work, path)
+    mkdirSync(dir, { recursive: true })
+    execFileSync('tar', ['-xzf', item.archive, '-C', dir, '--strip-components=1'])
+    const entries = Object.fromEntries(item.entries.map(key => [key, item.keys['exports:' + key + ':types'].slice(2)]))
+    return readExports(dir, entries)
+  }
+  const before = unpack(previous, 'base/ui')
+  const after = unpack(current, 'candidate')
+  return { ...compareEntries(work, ui, previous, current, before, after), evidence }
+}
+
+function compareEntries(work, ui, previous, current, before, after) {
   const oldAPI = { ...before.exports, ...previous.keys }
   const newAPI = { ...after.exports, ...current.keys }
   const result = compare(oldAPI, newAPI)
   writeFileSync(join(work, 'compare.ts'), probes(before, after))
   writeFileSync(join(work, 'tsconfig.json'), JSON.stringify({
     extends: join(ui, 'tsconfig.json'),
+    compilerOptions: { paths: {} },
     include: ['compare.ts', 'candidate/src/shared/virtual.d.ts'],
   }))
   const check = spawnSync(join(ui, 'node_modules/.bin/vue-tsc'), ['--noEmit', '--pretty', 'false'], { cwd: work, encoding: 'utf8' })

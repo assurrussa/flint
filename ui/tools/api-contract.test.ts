@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import test, { type TestContext } from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { checkSDK, compare } from './api-contract.mjs'
+import { checkPackedSDK, checkSDK, compare } from './api-contract.mjs'
 
 const ui = fileURLToPath(new URL('..', import.meta.url))
 
@@ -172,5 +172,38 @@ test('a declared SDK entry must resolve inside its own archive', t => {
     assert.match(result.diagnostics.join('\n'), /datagrid.*import/)
     assert.match(result.diagnostics.join('\n'), /form.*types/)
     assert.match(result.diagnostics.join('\n'), /form.*import/)
+  }
+})
+
+test('an archive with a missing /form or incompatible change event is not an upgrade', t => {
+  const work = fixturePair(t, 'candidate')
+  const candidate = join(work, 'candidate')
+  symlinkSync(join(ui, 'tsconfig.json'), join(candidate, 'tsconfig.json'))
+  symlinkSync(join(ui, 'node_modules'), join(candidate, 'node_modules'))
+  for (const client of ['react', 'vue']) {
+    const file = 'flint-' + client + '-components.tgz'
+    const unpacked = join(work, 'unpack-' + client)
+    mkdirSync(unpacked)
+    execFileSync('tar', ['-xzf', join(ui, 'sdk', file), '-C', unpacked])
+    const compareArchive = (probe: string) => {
+      execFileSync('tar', ['-czf', join(candidate, 'sdk', file), '-C', unpacked, 'package'])
+      return checkPackedSDK(join(work, client + probe), candidate, ui, client, true).result
+    }
+    const manifest = join(unpacked, 'package/package.json')
+    const original = readFileSync(manifest, 'utf8')
+    const pkg = JSON.parse(original)
+    delete pkg.exports['./form']
+    writeFileSync(manifest, JSON.stringify(pkg))
+    const missing = compareArchive('missing')
+    assert.equal(missing.status, 'breaking')
+    assert.match(missing.diagnostics.join('\n'), /missing \.\/form/)
+    writeFileSync(manifest, original)
+    const decl = join(unpacked, 'package/form', client, 'Form.d.ts')
+    const text = readFileSync(decl, 'utf8')
+    assert.match(text, /key: string, value: FormValue/)
+    writeFileSync(decl, text.replaceAll('key: string, value: FormValue', 'key: number, value: FormValue'))
+    const changed = compareArchive('event')
+    assert.equal(changed.status, 'breaking')
+    assert.match(changed.diagnostics.join('\n'), /onChange|key: number/)
   }
 })

@@ -10,7 +10,8 @@ import tarfile
 import tempfile
 import unittest
 
-from upgrade_client import check_integrity, check_package, check_unchanged, snapshot, sources, vite_update
+from upgrade_client import (archive_proof, check_integrity, check_package, check_unchanged, installed_package,
+                            snapshot, sources, vite_update)
 
 
 class UpgradeChecks(unittest.TestCase):
@@ -57,6 +58,32 @@ class UpgradeChecks(unittest.TestCase):
             result = subprocess.run(cmd, text=True, capture_output=True)
             self.assertNotEqual(result.returncode, 0)
             self.assertIn(f"{client} preflight: invalid SDK lockfile integrity", result.stderr)
+
+    def test_installed_files_match_archive_even_at_the_same_version(self):
+        for client in ("react", "vue"):
+            for suffix in ("", "-components"):
+                package = f"flint-{client}{suffix}"
+                name = "@assurrussa/" + package
+                archive = Path("ui/sdk") / (package + ".tgz")
+                contents = archive.read_bytes()
+                expected = archive_proof(contents, name)
+                installed = self.host / "node_modules" / name
+                installed.mkdir(parents=True)
+                with tarfile.open(archive, "r:gz") as source:
+                    source.extractall(installed, filter="data")
+                for item in (installed / "package").iterdir():
+                    item.rename(installed / item.name)
+                lock = json.loads((installed / "package.json").read_text())
+                lock.update(resolved="file:flint-sdk.tgz", integrity=expected["integrity"])
+                entry = {"packages": {"node_modules/" + name: lock}}
+                (self.host / "package-lock.json").write_text(json.dumps(entry))
+                self.assertEqual(installed_package(self.host, name, contents, "upgrade"), expected)
+                changed = next(installed.rglob("*.js"))
+                changed.write_text("throw new Error('stale SDK')")
+                with self.assertRaisesRegex(SystemExit, "unexpected change"):
+                    installed_package(self.host, name, contents, "upgrade")
+                with self.assertRaisesRegex(SystemExit, "lockfile integrity"):
+                    installed_package(self.host, name, contents + b"extra", "upgrade")
 
     def test_stale_sdk_metadata_with_valid_integrity(self):
         for client in ("react", "vue"):

@@ -1,7 +1,9 @@
+import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { signInDirectory } from './support.js';
 
 const list = '/panel/posts';
+const drafts = JSON.parse(readFileSync(new URL('../../posts/testdata/drafts.json', import.meta.url), 'utf8'));
 const link = (scope, name) => scope.getByRole('link', { name, exact: true });
 const button = (scope, name) => scope.getByRole('button', { name, exact: true });
 
@@ -71,13 +73,18 @@ test('personal posts use native Laravel requests and the shared shell without re
   const title = page.getByRole('textbox', { name: 'Title', exact: true });
   const body = page.getByRole('textbox', { name: 'Body', exact: true });
   const create = button(page, 'Create post');
-  const headline = 'A weekend by the coast';
+  const headline = drafts.invalid.title;
   const text = 'The first boats return at sunrise. By noon, the harbour is full of people.';
   await title.fill(headline);
+  const invalid = page.waitForResponse(res => res.request().method() === 'POST' && new URL(res.url()).pathname === list);
   await create.click();
+  const validation = await invalid;
+  expect(validation.status()).toBe(422);
+  expect(validation.request().postDataJSON()).toEqual(drafts.invalid);
+  expect((await validation.json()).errors.body).toContain(drafts.error);
   await expect(body).toHaveAttribute('aria-invalid', 'true');
   await expect(body).toHaveAccessibleDescription(/required/i);
-  await expect(page.getByRole('main').getByText('The body field is required.', { exact: true })).toHaveCount(1);
+  await expect(page.getByRole('main').getByText(drafts.error, { exact: true })).toHaveCount(1);
   await expect(body).toBeFocused();
   await expect(title).toHaveValue(headline);
   await capture(page, info, 'validation');
@@ -144,18 +151,22 @@ test('personal posts use native Laravel requests and the shared shell without re
   // A second tab saves first. The stale submission must preserve both drafts.
   const second = await page.context().newPage();
   await second.goto(page.url());
-  await second.getByRole('textbox', { name: 'Body', exact: true }).fill('Newer version');
+  await second.getByRole('textbox', { name: 'Body', exact: true }).fill(drafts.saved.body);
+  const saved = second.waitForResponse(res => res.request().method() === 'PATCH');
   await button(second, 'Save changes').click();
   await expect(second).toHaveURL(/\/panel\/posts$/);
-  await body.fill('Unsaved draft');
+  expect((await saved).request().postDataJSON()).toEqual(drafts.saved);
+  await body.fill(drafts.stale.body);
   const conflict = page.waitForResponse(res => res.request().method() === 'PATCH' && res.status() === 409);
   await button(page, 'Save changes').click();
-  await conflict;
+  const stale = await conflict;
+  expect(new URL(stale.url()).pathname).toBe(target);
+  expect(stale.request().postDataJSON()).toEqual(drafts.stale);
   await expect(page.getByRole('main').getByRole('alert')).toBeVisible();
-  await expect(body).toHaveValue('Unsaved draft');
+  await expect(body).toHaveValue(drafts.stale.body);
   await expect(button(page, 'Save changes')).toBeDisabled();
   await second.goto(page.url());
-  await expect(second.getByRole('textbox', { name: 'Body', exact: true })).toHaveValue('Newer version');
+  await expect(second.getByRole('textbox', { name: 'Body', exact: true })).toHaveValue(drafts.saved.body);
 });
 
 for (const failure of ['veto', 'offline']) {

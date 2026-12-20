@@ -43,15 +43,32 @@ npm install ./flint-vue-components.tgz
 
 Commit the selected archive and the npm manifests together. A frontend
 without a Go module can copy the archive from the same Flint checkout.
-Repeat the copy and install when updating. Run `npm ci` in a clean checkout
-to verify the lockfile.
+For [updates](#update-a-standalone-package), give each archive a distinct filename.
 
 ### Keep the full panel SDK
 
 If your project already uses the [panel SDK](sdk.md), keep that package.
-In the examples below, replace `flint-react-components` with `flint-react`
-or `flint-vue-components` with `flint-vue`. The `/form` and `/datagrid`
-entry points have the same props and events. You only need one package.
+The props and events are identical. Use these two imports in place of
+the standalone imports in the [draft list](#try-a-draft-list).
+
+**React inside a panel**
+
+```tsx
+import { Form, type FormField } from '@assurrussa/flint-react/form'
+import { DataGrid } from '@assurrussa/flint-react/datagrid'
+```
+
+**Vue inside a panel**
+
+```ts
+import { Form, type FormField } from '@assurrussa/flint-vue/form'
+import { DataGrid } from '@assurrussa/flint-vue/datagrid'
+```
+
+For a complete file, select **Form** or **DataGrid** in the
+[gallery](component-gallery.md) and choose **Panel SDK** or
+**Standalone components**. The standalone packages also export both
+components at their root. Use the subpaths to import just one control.
 
 <details lang="ru">
 <summary>Как установить только таблицу и форму без Inertia</summary>
@@ -161,6 +178,7 @@ function add() {
 | One error string per key | `errors={errors}` | `:errors="errors"` |
 | A field change | `onChange` | `@change` |
 | Submit with the current values | `onSubmit` | `@submit` |
+| Sort a column | `onSort` | `:on-sort` |
 | Grid action | `onAction` | `:on-action` |
 | Custom cell | `renderCell` | `#cell` slot |
 | Row actions | `renderActions` | `#actions` slot |
@@ -174,6 +192,48 @@ and clear only the errors you have handled.
 example uses each insertion position as an ID. For mutable records use
 stable server-issued IDs. The caller owns loading, sort, pagination and
 action dispatch. Send only authorized data to the browser.
+
+A change handler receives `(key, value)`. Submit uses the values held by
+your component. For a validation response (422), set `errors` by field
+key and keep the draft. For a stale write (409), keep the unsaved input
+and let the user reload the current record. A sort handler receives
+`{ key, direction }`. An action handler receives `(row, action)`. Check the
+row and revision again on the server. See the [publication example](resource-actions.md).
+
+### Styles
+
+Both subpaths load their CSS. Keep CSS imports enabled in the bundler.
+Set variables on a wrapper to adapt spacing and focus to your site.
+
+```css
+.drafts {
+  --flint-form-gap: .75rem;
+  --flint-control-height: 44px;
+  --flint-focus: #2563eb;
+}
+```
+
+### Update a standalone package
+
+After updating the Go dependency, copy the matching archive and install it
+under a new filename. npm can reuse an old lock entry when two archives
+have the same path and package version. Run this in the client directory.
+Set `client=vue` for Vue.
+
+```sh
+client=react
+flint=$(go list -m -f '{{.Dir}}' github.com/assurrussa/flint)
+version=$(go list -m -f '{{.Version}}' github.com/assurrussa/flint)
+archive="flint-$client-components-$version.tgz"
+cp "$flint/ui/sdk/flint-$client-components.tgz" "$archive"
+npm install "./$archive"
+npm ci
+```
+
+For a local checkout, use its commit in the filename. Verify the new
+`resolved` and `integrity` entries in `package-lock.json` and run the app's
+type check and build. Commit the archive and both npm manifests together.
+For a panel client, [refresh its SDK and lockfile](upgrading.md#refresh-an-existing-custom-client).
 
 Continue with [custom Inertia pages](custom-pages.md),
 [grid layout and actions](datagrid.md#row-actions) or

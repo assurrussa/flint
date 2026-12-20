@@ -1,5 +1,5 @@
 import { useRef, useState, type ComponentType } from 'react'
-import { clients, copyExample, examples, sourceFor } from '../shared/componentExamples.ts'
+import { clients, copyExample, examples, hasStandalonePackage, sourceFor } from '../shared/componentExamples.ts'
 import { Select } from './Controls.tsx'
 import { useLocale } from './locale.ts'
 import { Button, Tabs } from './primitives.tsx'
@@ -16,6 +16,7 @@ export function ComponentExamples({ name, select, openShell }: Props) {
   const { t } = useLocale()
   const [generation, reset] = useState(0)
   const [notice, setNotice] = useState('')
+  const [target, setTarget] = useState('panel')
   const code = useRef<HTMLPreElement>(null)
   const Preview = previews['../shared/examples/' + name + '.tsx']
   async function copy() {
@@ -47,9 +48,14 @@ export function ComponentExamples({ name, select, openShell }: Props) {
         </div>
       </section>
       <section className="flint-example-source" aria-label={t('Example code')}>
+        {hasStandalonePackage(name) && <Select aria-label={t('Example package')} value={target}
+          onChange={event => { setTarget(event.currentTarget.value); setNotice('') }}>
+          <option value="panel">{t('Panel SDK')}</option>
+          <option value="standalone">{t('Standalone components')}</option>
+        </Select>}
         <Tabs items={clients} defaultKey="React" label={t('Example language')} onChange={() => setNotice('')}>
-          {item => <pre key={name} ref={code} tabIndex={0}>
-            <code>{sourceFor(name, item.key)}</code>
+          {item => <pre key={name + item.key + target} ref={code} tabIndex={0}>
+            <code>{sourceFor(name, item.key, target === 'standalone')}</code>
           </pre>}
         </Tabs>
         <footer>

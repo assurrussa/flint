@@ -6,11 +6,16 @@ import json
 import math
 from pathlib import Path
 import re
+import subprocess
 
 from release_candidate import PATCHES
+from upgrade_client import archive_proof
 
 MODULE = 'github.com/assurrussa/flint'
 CLIENTS = ('react', 'vue')
+PACKAGE_BASE = '7d9bfd5dae225004090072ccf6229d2818a64de8'
+ARCHIVES = {f'@assurrussa/flint-{client}{suffix}': f'ui/sdk/flint-{client}{suffix}.tgz'
+            for client in CLIENTS for suffix in ('', '-components')}
 ENGINES = ('sqlite', 'postgres', 'mysql')
 MODULES = ('.', 'examples/starter', 'integrations/gouploads', 'integrations/mcp', 'integrations/mediaresizer')
 # Go uses e.g. v1.0.0-rc.1.0.<timestamp>-<hash> for commits after a pre-release.
@@ -73,6 +78,15 @@ def section_cells(log):
     return len(counts)
 
 
+def video_restarts(log):
+    for test in ('TestVideoRuntimeFlagOnSharedBinary', 'TestVideoAcrossProcessRestart'):
+        require('--- PASS: ' + test + ' (' in log, 'Missing video process check')
+    cases = [target + '/' + client for target in ('products', 'messages', 'sellers') for client in CLIENTS]
+    for case in cases:
+        require('--- PASS: TestVideoAcrossProcessRestart/' + case + ' (' in log, 'Missing video restart ' + case)
+    return cases
+
+
 def full(log):
     ui = re.search(r'^ℹ pass (\d+)$', log, re.M)
     require(ui and int(ui[1]) >= 449 and 'ℹ fail 0' in log and 'ℹ skipped 0' in log, 'Incomplete UI suite')
@@ -87,7 +101,8 @@ def full(log):
     sections = section_cells(log)
     result = browser(log, True)
     require(result['passed'] >= 411, 'Missing browser suite')
-    return dict(uiPassed=int(ui[1]), browser=result, modules=MODULES, sections=sections, actionForms=6)
+    return dict(uiPassed=int(ui[1]), browser=result, modules=MODULES, sections=sections, actionForms=6,
+                videoRestarts=video_restarts(log))
 
 
 def coverage(profile, data, commit):
@@ -135,19 +150,61 @@ def upgrades(data, report):
     return {'from': data['from'], 'to': data['to'], 'cells': cells}
 
 
+def sdk_archives(data, report, installing, log=None):
+    baseline = report['base'] if report['baseTag'] else PACKAGE_BASE
+    require(data.get('packageBase') == report['packageBase'] == baseline, 'Wrong SDK comparison base')
+    archives = data.get('archives', {})
+    require(set(archives) == set(ARCHIVES), 'Missing SDK archive')
+    checked = {}
+    for name, path in ARCHIVES.items():
+        item = archives[name]
+        proof = {}
+        for stage, revision in (('before', baseline), ('after', report['commit'])):
+            entry = item.get(stage, {})
+            contents = subprocess.check_output(['git', 'show', revision + ':' + path], stderr=subprocess.PIPE)
+            expected = archive_proof(contents, name)
+            if stage == 'after':
+                require(expected['sha256'] == report['artifacts'][path], 'Changed SDK archive')
+            if not installing:
+                expected = {key: expected[key] for key in ('sha256', 'version')}
+            require(all(entry.get(k) == v for k, v in expected.items()), 'Incorrect SDK proof ' + name + ' ' + stage)
+            if installing:
+                for field in ('sourceSHA256', 'lockSHA256'):
+                    require(re.fullmatch('[0-9a-f]{64}', entry.get(field, '')), 'Missing host hashes')
+                    expected[field] = entry[field]
+                # The live run must show the browser marker. A retained RC
+                # stores that verdict next to the verified installation hashes.
+                marker = f'PASS archive {name} {stage} npm ci, typecheck, build, form, row action, 320px'
+                passed = entry.get('browser') is True if log is None else marker in log
+                require(passed, 'Missing browser proof for ' + name)
+                expected['browser'] = True
+            proof[stage] = expected
+        if installing:
+            before, after = proof['before'], proof['after']
+            require(before['sourceSHA256'] == after['sourceSHA256'], 'Changed host sources')
+            require(before['sha256'] == after['sha256'] or before['lockSHA256'] != after['lockSHA256'],
+                    'Unchanged SDK lock')
+        else:
+            require(item.get('status') in ('compatible', 'additive'), 'Incompatible SDK archive')
+            proof['status'] = item['status']
+        checked[name] = proof
+    return dict(packageBase=baseline, archives=checked)
+
+
 def api(name, log, data, report):
     require(data['head'] == report['commit'] and data['base'] == report['base'] and data['dirty'] is False
             and data['status'] in ('compatible', 'additive'), 'Incompatible or stale API evidence')
+    sdk = sdk_archives(data, report, name == 'test-api-consumers', log)
     if name == 'test-api-consumers':
         require(data['catalogBase'] == report['base'] and
                 data['grid'] == ['react', 'vue', 'layout.columns', 'narrowMode'], 'Incomplete previous clients')
         result = browser(log)
         require(result['passed'] >= 10, 'Incomplete previous Catalog tests')
-        return dict(grid=data['grid'], browser=result)
+        return dict(grid=data['grid'], browser=result, **sdk)
     packages = data['packages']
-    require(len(packages) >= 17 and all('@assurrussa/flint-' + c in packages for c in CLIENTS)
+    require(len(packages) >= 19 and set(ARCHIVES).issubset(packages)
             and all(p['status'] in ('compatible', 'additive') for p in packages.values()), 'Missing public API')
-    return dict(packages=len(packages), compatibility=data['status'])
+    return dict(packages=len(packages), compatibility=data['status'], **sdk)
 
 
 def integration_set(data, report, rehearsal=False):
@@ -268,10 +325,11 @@ def validate(name, log, work, report):
                 'Missing multi-provider SSO case: ' + scenario)
         return dict(clients=CLIENTS, casesPerClient=5, providers=['AuthHub', 'OIDC'], base='/office', outages=True)
     if name == 'test-generated-components':
+        require('--- PASS: TestGeneratedComponentsWithBundledSDK (' in log, 'Missing bundled SDK typecheck')
         require('--- PASS: TestGeneratedComponentPolicies (' in log and
                 all('--- PASS: TestComponentPolicies/' + c in log for c in CLIENTS)
                 and log.count('typecheck:extensions] passed') >= 2, 'Missing extension build')
-        return dict(clients=CLIENTS, typechecked=True)
+        return dict(clients=CLIENTS, typechecked=True, bundledSDK=True)
     if name == 'test-client-compatibility':
         for client in CLIENTS:
             for dist in ('previous', 'rebuilt'):

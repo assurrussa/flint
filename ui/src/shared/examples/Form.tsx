@@ -1,15 +1,22 @@
 import { useState } from 'react'
-import { Button } from '@assurrussa/flint-react'
 import { Form, type FormField } from '@assurrussa/flint-react/form'
 
+const fields: FormField[] = [{ key: 'title', label: 'Post title', kind: 'text' }]
+
 export default function Example() {
-  const fields: FormField[] = [{ key: 'title', label: 'Post title', kind: 'text' }]
   const [title, setTitle] = useState('')
+  const [error, setError] = useState('')
   const [draft, save] = useState('')
+
+  function submit() {
+    setError(title.trim() ? '' : 'Enter a title.')
+    save(title.trim())
+  }
+
   return (
-    <Form fields={fields} values={{ title }} onChange={(_, value) => setTitle(String(value))}
-      onSubmit={() => save(title.trim())}>
-      <Button type="submit">Save draft</Button>
+    <Form fields={fields} values={{ title }} errors={{ title: error }}
+      onChange={(_, value) => setTitle(String(value))} onSubmit={submit}>
+      <button type="submit">Save draft</button>
       <output>{draft}</output>
     </Form>
   )

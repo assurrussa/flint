@@ -1,11 +1,11 @@
 // Compare the working tree to an explicit, immutable local Git revision.
 // Use trusted revisions only. Browser probes execute the base consumer and workspace reader.
 import { execFileSync } from 'node:child_process'
-import { copyFileSync, cpSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { copyFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { compare, checkSDK } from './api-contract.mjs'
+import { compare, checkSDK, checkPackedSDK } from './api-contract.mjs'
 
 const root = fileURLToPath(new URL('../..', import.meta.url))
 const ui = join(root, 'ui')
@@ -13,7 +13,49 @@ const go = process.env.GO || 'go'
 const reports = resolve(process.env.FLINT_REPORT_DIR || tmpdir())
 const writeJSON = (path, value) => writeFileSync(path, JSON.stringify(value, null, 2) + '\n')
 const output = (cmd, args, options) => execFileSync(cmd, args, { cwd: root, encoding: 'utf8', maxBuffer: 16 << 20, ...options })
-const report = { base: null, packages: {} }
+const report = { base: null, packages: {}, archives: {} }
+const firstPackages = '7d9bfd5dae225004090072ccf6229d2818a64de8' // first release-shaped DraftList consumers
+
+function packageBaseline(work, base) {
+  const requested = process.env.FLINT_API_COMPONENT_BASE
+  report.packageBase = requested
+    ? output('git', ['rev-parse', '--verify', '--end-of-options', requested + '^{commit}']).trim()
+    : output('git', ['merge-base', firstPackages, report.base]).trim() === firstPackages ? report.base : firstPackages
+  output('git', ['merge-base', '--is-ancestor', report.packageBase, report.head])
+  if (report.packageBase === report.base) return base
+  const dir = join(work, 'packages')
+  mkdirSync(dir)
+  const archive = join(work, 'packages.tar')
+  output('git', ['archive', '--output=' + archive, report.packageBase, 'ui/sdk', 'ui/scaffold',
+    'ui/package.json', 'ui/dist', 'testdata/docs/ui'])
+  output('tar', ['-xf', archive, '-C', dir])
+  return dir
+}
+
+function packed(work, dir, source) {
+  for (const client of ['react', 'vue']) {
+    for (const standalone of [false, true]) {
+      const id = client + (standalone ? '-components' : '')
+      const name = '@assurrussa/flint-' + id
+      const stage = join(work, 'packed', id)
+      const { result, before, after, evidence } = checkPackedSDK(stage, ui, join(source, 'ui'), client, standalone)
+      report.archives[name] = { ...evidence, status: result.status }
+      writeJSON(join(dir, id + '-archive.json'), { result, before, after, evidence })
+      if (result.diagnostics) {
+        console.error(id, result.diagnostics.join('\n'))
+        if (before) copyFileSync(join(stage, 'compare.ts'), join(dir, id + '-archive-probes.ts'))
+      }
+      const existing = report.packages[name]
+      if (!existing) report.packages[name] = result
+      else if (result.status !== 'compatible') {
+        if (existing.status !== 'breaking') existing.status = result.status
+        for (const key of ['added', 'changed', 'removed']) {
+          existing[key] = [...new Set([...existing[key], ...result[key]])]
+        }
+      }
+    }
+  }
+}
 
 function goAPI(checker, tree, cache) {
   const env = { ...process.env, GOWORK: 'off' }
@@ -40,7 +82,7 @@ function grid(work, base) {
 }
 
 function check(work, dir) {
-  const ref = process.env.FLINT_API_BASE || 'bd55f25'
+  const ref = process.env.FLINT_API_BASE || '67f059812fed4ba8ff5fe4c2297b46d6592c59cc'
   report.base = output('git', ['rev-parse', '--verify', '--end-of-options', ref + '^{commit}']).trim()
   report.head = output('git', ['rev-parse', 'HEAD']).trim()
   report.dirty = Boolean(output('git', ['status', '--porcelain']))
@@ -52,14 +94,29 @@ function check(work, dir) {
   symlinkSync(join(ui, 'node_modules'), join(work, 'node_modules'))
   symlinkSync(ui, join(work, 'candidate'))
   if (process.argv.includes('--grid')) return grid(work, base)
+  const packageBase = packageBaseline(work, base)
   if (process.argv.includes('--consumers')) {
     grid(work, base)
-    const old = process.env.FLINT_API_CATALOG_BASE || '72b814a'
+    const old = process.env.FLINT_API_CATALOG_BASE || report.base
     report.catalogBase = output('git', ['rev-parse', '--verify', '--end-of-options', old + '^{commit}']).trim()
     execFileSync('sh', ['web/test-clean-consumer.sh', 'catalog'], {
       cwd: join(root, 'examples/starter'), stdio: 'inherit',
       env: { ...process.env, FLINT_TEST_CATALOG_UPGRADE_FROM: report.catalogBase, GOCACHE: join(work, 'build-cache') },
     })
+    const evidence = join(dir, 'upgrade.json')
+    execFileSync('python3', ['-B', join(root, 'scripts/docs-ui.py'), '--source', packageBase,
+      '--upgrade-report', evidence], { cwd: root, stdio: 'inherit' })
+    report.archives = JSON.parse(readFileSync(evidence, 'utf8'))
+    for (const client of ['react', 'vue']) {
+      for (const suffix of ['', '-components']) {
+        const name = '@assurrussa/flint-' + client + suffix
+        const proof = report.archives[name]
+        if (!proof?.before || !proof?.after || !proof.before.sourceSHA256 ||
+            proof.before.sourceSHA256 !== proof.after.sourceSHA256) {
+          throw new Error('Missing or changed host for ' + name)
+        }
+      }
+    }
     return
   }
   const checker = join(work, 'apicheck')
@@ -80,6 +137,7 @@ function check(work, dir) {
       copyFileSync(join(work, 'compare.ts'), join(dir, client + '-probes.ts'))
     }
   }
+  packed(work, dir, packageBase)
   for (const [name, result] of Object.entries(report.packages)) {
     console.log(result.status, name, ...result.removed, ...result.changed)
     if (result.status === 'breaking') process.exitCode = 1
