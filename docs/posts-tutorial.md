@@ -53,7 +53,7 @@ application key once and install Flint.
 
 ```sh
 go run . key:generate
-go get github.com/assurrussa/flint@v0.0.0-20261219180224-a28165443d50
+go get github.com/assurrussa/flint@v0.0.0-20261220085241-6791f82d9ad3
 ```
 
 Replace `main.go` with this entry point.
@@ -163,8 +163,9 @@ go run . flint:make:resource Post --model app/models.Post --revision-column revi
 ```
 
 Inspect `internal/panel/resources/post.go`. It denies access until you
-supply a policy. On the current branch the generator includes a denial test.
-Run `go test ./internal/panel/resources`. The [generator guide](resource-modules.md)
+supply a policy. Run `go test ./internal/panel/resources` to check that
+an unassigned staff member cannot list or create posts.
+The [generator guide](resource-modules.md)
 shows how to adapt that file. For this walkthrough leave it unregistered.
 The complete registration below includes editing, deletion and publication.
 
@@ -259,9 +260,8 @@ import (
 
     "app/models"
 
-    "go.laravel.com/model"
-
     "github.com/assurrussa/flint"
+    "github.com/assurrussa/flint/crud"
     "github.com/assurrussa/flint/resource"
     "github.com/assurrussa/flint/resource/fields"
 )
@@ -279,9 +279,7 @@ func posts(actions ...flint.RecordAction[models.Post]) flint.Registration {
         Concurrency: flint.Concurrency{RevisionColumn: "revision"},
         SoftDelete:  true,
     }, flint.ModelOptions[models.Post]{
-        Scope: func(_ context.Context, query *model.Builder[models.Post]) *model.Builder[models.Post] {
-            return query // One editorial team shares this table.
-        },
+        Scope:         crud.AllRows[models.Post],
         Authorize:     managePosts,
         RecordActions: actions,
     })
@@ -303,10 +301,9 @@ func managePosts(ctx context.Context, op resource.Operation, post *models.Post) 
 }
 ```
 
-The shared query above is for one team. With the current branch you
-can use `Scope: crud.AllRows[models.Post]` from
-`github.com/assurrussa/flint/crud` in place of the identity function.
-For multiple teams, [scope the query and authorize each write](organization-fields.md).
+One editorial team shares this table. `crud.AllRows` keeps the Laravel
+query intact. `managePosts` still checks every operation. If teams own
+separate records, [scope the query and authorize each write](organization-fields.md).
 
 Add the resource to the modules in `main.go` once. On the site, keep
 `cfg` and all your existing modules, including any custom pages.
@@ -375,7 +372,7 @@ select **Publish** and confirm.
 After a reload the **Published** column shows **Yes**. Both **Publish** and
 **Move to trash** disappear because the server checks the saved post.
 
-On the current branch you can put the action directly in the row with
+To put **Publish** directly in each authorized row, use
 `flint.CRUD(posts(publishPost().Primary()))`. On a draft, press Enter on
 **Publish**, press Escape to cancel and check that focus returns to the
 button. Confirm to publish. The action uses the same permission and revision
