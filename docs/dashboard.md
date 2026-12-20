@@ -62,6 +62,8 @@ the full set of layouts, permission checks and empty states.
 
 </details>
 
+For an example with a shared cache, [show the last worker and scheduler checks](queue-monitor.md#check-the-worker-and-scheduler).
+
 ## Search your own data
 
 Press **Ctrl K** or **⌘ K** to search available pages. The shell searches
