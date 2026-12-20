@@ -53,7 +53,7 @@ application key once and install Flint.
 
 ```sh
 go run . key:generate
-go get github.com/assurrussa/flint@v0.0.0-20261220122646-aa6a4ebaaa31
+go get github.com/assurrussa/flint@v0.0.0-20261220155925-cd00d17569c3
 ```
 
 Replace `main.go` with this entry point.
