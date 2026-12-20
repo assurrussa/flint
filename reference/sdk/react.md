@@ -206,7 +206,7 @@ The server supplies both the action and the grants for this page of records.
 
 ### FileRemoval
 
-`type FileRemoval = 'available' | 'staged';` · [type source](../../ui/src/shared/editor.ts#L104)
+`type FileRemoval = 'available' | 'staged';` · [type source](../../ui/src/shared/editor.ts#L109)
 
 ### FileUpload
 
@@ -440,7 +440,7 @@ Inertia props of an application screen registered with flint.Page.
 
 ### ReactFieldProps
 
-`interface ReactFieldProps extends FieldProps { value: FieldValue; onChange: (value: FieldValue) => void; }` · [type source](../../ui/src/shared/contracts.ts#L697)
+`interface ReactFieldProps extends FieldProps { value: FieldValue; onChange: (value: FieldValue) => void; }` · [type source](../../ui/src/shared/contracts.ts#L698)
 
 ### RecordActionButton
 
@@ -778,7 +778,7 @@ Invalidate the current bell count after an application event. The server supplie
 
 ### registerMessages
 
-`registerMessages(locale: Language, messages: Record<string, string>)` · [value source](../../ui/src/shared/locale.ts#L1208)
+`registerMessages(locale: Language, messages: Record<string, string>)` · [value source](../../ui/src/shared/locale.ts#L1229)
 
 ### restoreFocus
 
@@ -912,7 +912,7 @@ Default exports addressed by package specifiers or absolute paths. Extension pag
 
 ### form.Form
 
-`Form(props: ReactFormProps)` · [value source](../../ui/src/form/react/Form.tsx#L14)
+`Form(props: ReactFormProps)` · [value source](../../ui/src/form/react/Form.tsx#L16)
 
 ### form.FormField
 
@@ -929,6 +929,22 @@ Default exports addressed by package specifiers or absolute paths. Extension pag
 ### form.FormValues
 
 `type FormValues = Record<string, FormValue>;` · [type source](../../ui/src/form/contract.ts#L13)
+
+### form.Wizard
+
+`Wizard({ children, ...props }: WizardProps & { children?: ReactNode })` · [value source](../../ui/src/form/react/Wizard.tsx#L45)
+
+### form.WizardAction
+
+`type WizardAction = 'back' | 'next' | 'skip' | 'finish' | 'saveDraft';` · [type source](../../ui/src/form/wizard.ts#L1)
+
+### form.WizardProps
+
+`interface WizardProps { steps: readonly WizardStep[]; step: string; busy?: boolean; saveDraft?: boolean; labels?: Partial<Record<WizardAction | 'progress', string>>; onAction: (action: WizardAction) => void | Promise<void>; }` · [type source](../../ui/src/form/wizard.ts#L12)
+
+### form.WizardStep
+
+`interface WizardStep { key: string; title: string; optional?: boolean; hidden?: boolean; }` · [type source](../../ui/src/form/wizard.ts#L3)
 
 ## Pages
 

@@ -108,6 +108,78 @@ sizes fail registration. Closing a section or switching tabs retains the
 draft, editor history and selected files. Validation opens the section
 containing the first invalid control.
 
+## Create records in steps
+
+In the independent Starter with Access and the demo catalogue enabled,
+open **Venues** at `/admin/demo-venues/create` under the default prefix.
+Select a seller or choose **Skip** to clear the owner. Enter the venue name
+and address. Clearing **Add contact details** removes the contact step
+and excludes its values from the submission. Go back to change an answer,
+then check the summary and choose **Confirm**. Only confirmation creates a
+venue. The owner list follows the current seller policy.
+
+[React venue form](wizard-react.png) · [Vue on a phone](wizard-vue.png)
+
+The [venue resource](../examples/starter/bootstrap/venues.go) sets
+`ModelOptions[Venue].Wizard` to `&flint.Wizard[Venue]{Optional: []string{"owner"}, ValidateStep: validateVenueStep}`.
+Define one keyed tab per step in `Presentation.CreateLayout.Tabs` and
+assign every create field to a tab or a section within one. Flint adds
+the final review. Omit `Wizard` to keep ordinary tabs. Edit and view
+layouts are independent. For a custom page see the
+[controlled Wizard](standalone-forms.md#control-a-wizard).
+
+- Use ordinary fields and single selections. Keep file uploads on a saved
+  record. Reactive calculations, repeaters and to-many editors need the
+  ordinary form. A skippable step cannot contain required fields.
+- Use field rules whose inputs belong to the current or an earlier step.
+  Flint hides a step when all its fields are hidden. **Back** keeps input
+  in memory. **Next** checks access, active fields, choices and dependencies
+  through the current step, using the server's layout.
+- Keep `ValidateStep` free of writes. It receives the step key and a
+  partially filled model. Return Laravel validation errors keyed by field.
+  The client opens the first affected step and focuses the field.
+  On create, Flint checks active steps again and runs the ordinary full
+  model validation, policy and write hooks, even for a direct POST.
+  Keep whole-record invariants in `ValidateCreate`.
+
+### Save and resume a draft
+
+By default, leaving a changed form prompts the user to discard edits.
+Closing it discards the input. There is no draft table, browser storage or
+automatic draft save. The normal step checks still send input to the server.
+
+To try **Save draft**, set `FLINT_DEMO_VENUE_DRAFTS=true` before running
+`go run . migrate` in `examples/starter` and restart the Starter.
+The [application migration](../examples/starter/database/migrations/demo_venues.go)
+adds `demo_venue_drafts`. Turn the flag off to remove the save and resume
+routes. Set `FLINT_DEMO_VENUES=false` to remove the venue example. Both
+switches preserve stored rows.
+
+The [Starter store](../examples/starter/bootstrap/venue_drafts.go) supplies
+`Wizard.Drafts` with a form version, allowed field keys, a scope function
+and a `flint.WizardStore`. Choose a stable business scope on the server.
+Flint combines it with the panel storage prefix, partition, staff identity
+and resource. Allow only readable scalar input. Never include secrets,
+confirmation data, files, upload receipts or editor internals. Bump the
+version when saved answers become incompatible. Migrate or retire old
+drafts in the application before accepting the new version.
+
+Use the supplied transaction on the resource writer. `Load` returns an
+empty draft for a new key. `CompareAndSwap` checks the previous revision
+atomically, including the first insert. On completion keep the new revision
+and discard the payload. The example expires saved values after 24 hours
+and clears them on the next read. Schedule application cleanup if you need
+physical deletion at a fixed deadline.
+
+A fresh authorized request restores allowed values and rechecks visibility
+and relationships. An unavailable choice must be selected again or skipped.
+A version or revision conflict stops the write. A failed create leaves the
+saved draft intact. A successful create and draft retirement commit together.
+After a lost response the client checks the draft when possible and stops
+automatic submission. Check the list before trying to create another record.
+
+Run `make test-browser-wizard` to exercise both modes in React and Vue.
+
 ## Save one section at a time
 
 Open a draft [starter order](../examples/starter/bootstrap/orders.go), edit

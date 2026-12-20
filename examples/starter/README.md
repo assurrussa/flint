@@ -136,6 +136,17 @@ In **Demo products**, search for `Riverside` or `DEMO-LAMP` to find
 **Signal Lamp**, or open **Filters** and enter `Riverside` under **Stores**
 to match the exact related name.
 
+### Create a venue
+
+With independent login, Access and the catalogue enabled, open **Venues**
+to create a venue in steps. The owner is optional. The
+[form guide](../../docs/resource-forms.md#create-records-in-steps) covers
+conditional contacts and review. Set `FLINT_DEMO_VENUES=false` to hide
+the example. By default the form keeps input in memory. Set
+`FLINT_DEMO_VENUE_DRAFTS=true`, run `go run . migrate` and restart the
+Starter to enable explicit draft saving for 24 hours. Disabling storage
+leaves its rows intact.
+
 ### Build a product collection
 
 With independent login and Access, open **Product collections → New record**.

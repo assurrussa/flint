@@ -267,6 +267,7 @@ func installResource(
 		},
 		panelweb.Route{Method: http.MethodDelete, Path: path + "/{id}", Handler: h.delete},
 	)
+	h.wizardRoutes(module, path)
 	if definition.Presentation != nil && definition.Presentation.LazyDetail {
 		module.Routes = append(module.Routes, panelweb.Route{
 			Method: http.MethodGet, ReadOnlyView: true, Path: path + "/{id}" + detailPath, Handler: h.detailValues,

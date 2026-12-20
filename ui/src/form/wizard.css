@@ -1,0 +1,58 @@
+@layer flint.components {
+  .flint-wizard { display: grid; min-width: 0; gap: 1.25rem; }
+  .flint-wizard-progress { min-width: 0; overflow-wrap: anywhere; container-type: inline-size; }
+  .flint-wizard-progress ol {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: .75rem;
+    padding: 0;
+    margin: 0;
+    list-style: none;
+    color: var(--flint-muted, currentColor);
+    font-size: .875rem;
+  }
+  .flint-wizard-progress li {
+    flex: 1 1 5.5rem;
+    display: flex;
+    align-items: center;
+    gap: .45rem;
+    min-width: 0;
+    padding-block: .6rem;
+    border-block-start: 3px solid var(--flint-border, #a1a1aa);
+  }
+  .flint-wizard-progress li[aria-current] {
+    color: var(--flint-link, currentColor);
+    border-color: currentColor;
+    font-weight: 600;
+  }
+  .flint-wizard-progress li[data-done] { border-color: var(--flint-success, #23825e); }
+  .flint-wizard-progress li span {
+    display: grid;
+    place-items: center;
+    flex: 0 0 auto;
+    width: 1.65rem;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    border: 1px solid currentColor;
+    font-size: .8rem;
+    font-weight: 600;
+  }
+  .flint-wizard-progress li[aria-current] span {
+    background: var(--flint-primary, #b32146);
+    color: var(--flint-on-primary, white);
+    border-color: transparent;
+  }
+  .flint-wizard-progress h2 { font-size: 1.2rem; margin: .85rem 0 0; }
+  .flint-wizard-progress h2:focus { outline: none; }
+  .flint-wizard-progress h2 small { margin-inline-start: .55rem; font-weight: 400; color: var(--flint-muted, currentColor); font-size: .8rem; }
+  @container (width < 28rem) {
+    .flint-wizard-progress ol { gap: .4rem; }
+    .flint-wizard-progress li { flex: 1 1 2rem; justify-content: center; padding-block: .45rem; }
+    .flint-wizard-progress li strong { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  }
+  .flint-wizard-progress strong { font-weight: inherit; }
+  .flint-wizard-actions { display: flex; align-items: center; justify-content: flex-end; gap: .6rem; flex-wrap: wrap; }
+  .flint-wizard-actions button { font: inherit; min-height: var(--flint-control-height, 44px); }
+  .flint-wizard-actions button[data-action="back"] { margin-inline-end: auto; }
+}

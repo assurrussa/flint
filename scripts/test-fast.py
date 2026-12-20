@@ -27,7 +27,7 @@ CASES = {
     "form": ("TestPrepareKeepsHostValuesAndDefaultsPrivate", "TestPrepareRejectsMalformedDeclarations",
              "TestNativeControlsKeepStringsAndExplicitValues"),
     "examples/starter/posts": ("TestPostRequestsUseLaravelValidation", "TestPostLifecycleWithoutPanel"),
-    "examples/starter": ("TestStarterFlintCLIHelp", "TestStarterFlintCLIDisabledOperations", "TestStarterLoginFavicon"),
+    "examples/starter": ("TestStarterFlintCLIHelp", "TestStarterFlintCLIDisabledOperations", "TestStarterLoginFavicon", "TestVenueDraftOptIn"),
     "integrations/analytics": ("TestConsent", "TestExplicitCallback", "TestSiteAccess",
                               "TestRefreshDisconnect", "TestRotatingToken", "TestSearchIndependent",
                               "TestNoSource", "TestReportLifecycle", "TestWrongPeriod", "TestReportPublication", "TestReportBounds",

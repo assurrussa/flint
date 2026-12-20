@@ -425,6 +425,7 @@ func (h resourceHandler) createForm(r *web.Request) *web.Response {
 	}
 
 	props := h.createProps(r, record, h.formDescriptor(), h.collectionURL(r))
+	h.putWizard(r, props)
 	if err := h.putReactive(r, props, record, nil); err != nil {
 		return h.resourceError(r, err)
 	}
@@ -751,6 +752,8 @@ func (h resourceHandler) resourceError(r *web.Request, err error) *web.Response 
 		// A policy failure can wrap a validation error or a record conflict.
 		// Its details are not authorized for the caller.
 		return web.Abort(http.StatusServiceUnavailable)
+	case errors.Is(err, laravelmodel.ErrDraftChanged):
+		return panelweb.CodedResponseError(r, http.StatusConflict, "draft_changed", "This draft has changed. Reopen the form.")
 	case errors.As(err, &validation):
 		response := panelweb.MutationError{
 			Message: panelweb.CheckFieldsMessage,
@@ -759,6 +762,7 @@ func (h resourceHandler) resourceError(r *web.Request, err error) *web.Response 
 		}
 		if errors.As(err, &coded) {
 			response.ErrorCodes = coded.FieldErrorCodes()
+			response.Choices = h.wizardChoices(r, response.ErrorCodes)
 		}
 		notice := validationNotice(r, len(validation.Fields))
 		// A delete has no field to highlight. Return the one safe reason so

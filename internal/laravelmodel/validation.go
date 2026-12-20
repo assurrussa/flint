@@ -5,6 +5,8 @@ import (
 	"reflect"
 	"strings"
 
+	"go.laravel.com/validation"
+
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -17,8 +19,15 @@ func (s *store[T]) validateModel(ctx context.Context, op resource.Operation, row
 		return nil
 	}
 	failed, err := check(ctx, row)
-	if err != nil || len(failed) == 0 {
+	if err != nil {
 		return err
+	}
+	return s.modelProblems(op, failed)
+}
+
+func (s *store[T]) modelProblems(op resource.Operation, failed validation.Errors) error {
+	if len(failed) == 0 {
+		return nil
 	}
 	problems := make(map[string]string)
 	for path, messages := range failed.All() {

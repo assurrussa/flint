@@ -51,10 +51,14 @@ type categoryLivePilot struct {
 	gateway RealtimeGateway
 }
 
+func webScheme(scheme string) bool {
+	return scheme == "http" || scheme == "https"
+}
+
 // RealtimeBrowserOrigin validates and canonicalizes the same-origin gateway setting.
 func RealtimeBrowserOrigin(value string) (string, error) {
 	base, err := url.Parse(value)
-	if err != nil || (base.Scheme != "http" && base.Scheme != "https") ||
+	if err != nil || !webScheme(base.Scheme) ||
 		base.User != nil || base.ForceQuery || base.RawQuery != "" || strings.Contains(value, "#") ||
 		(base.EscapedPath() != "" && base.EscapedPath() != "/") {
 		return "", errCategoryOrigin

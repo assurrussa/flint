@@ -1,3 +1,5 @@
+import { defineAsyncComponent } from 'vue'
+
 export { default as Account } from './Account.vue'
 export { default as Breadcrumbs } from './Breadcrumbs.vue'
 export { default as LocaleControl } from './LocaleControl.vue'
@@ -7,7 +9,7 @@ export { default as Search } from './Search.vue'
 export { default as Sidebar } from './Navigation.vue'
 export { default as ThemeControl } from './ThemeControl.vue'
 export { default as Version } from './Version.vue'
-export { default as AppearanceSetting } from './AppearanceSetting.vue'
+export const AppearanceSetting = defineAsyncComponent(() => import('./AppearanceSetting.vue'))
 export { default as LocaleSetting } from './LocaleSetting.vue'
 export { default as ThemeSetting } from './ThemeSetting.vue'
 export { default as DisplaySetting } from './DisplaySetting.vue'
