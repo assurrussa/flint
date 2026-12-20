@@ -245,6 +245,16 @@ definition.Presentation.Grid = &resource.GridPresentation{
 }
 ```
 
+If you already configured a layout or saved views, set `FilterLinks` on the
+existing grid. Replacing the whole grid would discard those settings.
+
+```go
+definition.Presentation.Grid.FilterLinks = &resource.GridFilterLinks{
+    Key:    "status",
+    Values: []string{"draft", "processing", "completed"},
+}
+```
+
 Both clients reuse the field's translated labels. Each link changes
 `filter.status` in the [resource URL](resource-links.md) and starts on
 the first page with no records selected. Applied search, other filters,
@@ -261,24 +271,21 @@ dependency on resource filters.
 [React desktop](order-status-react.png) · [Vue mobile](order-status-mobile-vue.png)
 
 <details lang="ru">
-<summary>Как переключать статусы заказов в списке без потери поиска и фильтров</summary>
-
-Если у списка заказов уже есть раскладка и сохранённые представления,
-добавьте ссылки к существующему `GridPresentation`. Если `Grid` равен
-`nil`, создайте его по примеру выше. Для текстового поля `status` включите
-`fields.Filterable()`. Возьмите ключи статусов из `fields.Badges`.
-
-```go
-definition.Presentation.Grid.FilterLinks = &resource.GridFilterLinks{
-    Key:    "status",
-    Values: []string{"draft", "processing", "completed"},
-}
-```
+<summary>Как переключать статусы заказов в списке, сохраняя поиск и фильтры</summary>
 
 Выберите продавца, введите поисковый запрос и переключитесь с черновиков
-на заказы в обработке. Flint сохранит поиск, продавца, сортировку и размер
-страницы. Список откроется с начала без выделенных строк. Ссылка «Все»
-уберёт только статус. Значение `filter.status=` покажет заказы с пустым статусом.
+на заказы в обработке. Ссылки над списком меняют только фильтр статуса.
+Поиск, остальные фильтры, сортировка и размер страницы сохранятся.
+Список откроется с первой страницы без выделенных строк.
+
+Чтобы добавить ссылки, включите `fields.Filterable()` у текстового поля
+`status`. В `GridPresentation.FilterLinks` передайте `&resource.GridFilterLinks{…}`
+с ключом `status` и значениями из `fields.Badges` в нужном порядке.
+Если у списка уже есть раскладка, измените только `FilterLinks`, как во
+втором примере выше.
+
+Ссылка «Все» убирает `filter.status` из адреса. Если оставить `filter.status=`,
+в списке будут только заказы с пустым статусом.
 
 </details>
 
