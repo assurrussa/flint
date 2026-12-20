@@ -37,7 +37,7 @@ type RecordActionState struct {
 	DisabledLabels map[string]string `json:"disabledLabels,omitempty"`
 }
 
-// Badge formats a text value using the client's localized status palette.
+// Badge formats a text or boolean value using the client's localized status palette.
 type Badge struct {
 	Label  string            `json:"label"`
 	Labels map[string]string `json:"labels,omitempty"`

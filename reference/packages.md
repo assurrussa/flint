@@ -21,7 +21,7 @@ See the [Go API guide](../docs/go-api.md) for common tasks and imports.
 | [`flint/oidc`](go/oidc.md) | 3 | 11 | 6 |
 | [`flint/otp`](go/otp.md) | 11 | 8 | 18 |
 | [`flint/realtime`](go/realtime.md) | 17 | 10 | 47 |
-| [`flint/resource`](go/resource.md) | 178 | 28 | 489 |
+| [`flint/resource`](go/resource.md) | 178 | 28 | 490 |
 | [`flint/resource/fields`](go/resource-fields.md) | 57 | 0 | 0 |
 | [`flint/workflows/admininvite`](go/workflows-admininvite.md) | 16 | 3 | 4 |
 | [`flint/integrations/gouploads`](go/integrations-gouploads.md) | 12 | 21 | 39 |

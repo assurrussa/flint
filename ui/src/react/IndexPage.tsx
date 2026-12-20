@@ -3,7 +3,7 @@ import { TableScroll } from './TableScroll.tsx'
 import { InfiniteScroll, Link, router } from '@inertiajs/react'
 import { Fragment, type ComponentType, type FormEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 
-import type { ListProps, ListRecord } from '../shared/contracts.ts'
+import type { Field, FieldValue, ListProps, ListRecord } from '../shared/contracts.ts'
 import { feedbackWithin } from '../shared/feedback.ts'
 import { createViewReporter } from '../shared/history.ts'
 import { rowActionIcons } from '../shared/icons.ts'
@@ -14,7 +14,7 @@ import { ExportControls } from './ExportControls.tsx'
 import { ImportDialog } from './ImportDialog.tsx'
 import { appliedSearchFilters, createListActions, display, formQuerySuffix, listFilterURL, listSearchFilters, pageURL, recordChanges, listResult, rowActionGroups, rowActionTrigger, selectableRows, watchListNavigation, withoutListFilter } from '../shared/list.ts'
 import { isDialogBackdrop, viewedRecord, loadDetail, resolvedDetail, type DetailResult, recordDetailProps, recordDetailSlot, recordFieldHref, recordMediaSource, recordAttachmentsURL, loadRecordAttachments, loadRecordFileSizes, recordFilePreviewURL, recordFileSize, type RecordAttachments, type RecordDetailProps } from '../shared/recordDetail.ts'
-import { localized, localizedTitle, recordCount } from '../shared/locale.ts'
+import { localized, localizedTitle, recordCount, type Language } from '../shared/locale.ts'
 import { ListFilters, ListFiltersButton } from './ListFilters.tsx'
 import { afterListReset, openResourceForm, recordTitle, restoreListFocus } from '../shared/presentation.ts'
 import { rememberRecord } from '../shared/recordNavigation.ts'
@@ -39,6 +39,15 @@ import { SlotOutlet } from './SlotOutlet.tsx'
 import { DataGrid } from '../datagrid/react/DataGrid.tsx'
 import { Pager } from '../datagrid/react/Pager.tsx'
 import { GridImage } from '../datagrid/react/GridImage.tsx'
+
+function recordValue(field: Field, value: FieldValue | undefined, language: Language, booleanIcon = false) {
+  const badge = fieldBadge(field, value, language)
+  if (badge) return <span className="flint-record-badge" data-tone={badge.tone}>{badge.label}</span>
+  if (booleanIcon && typeof value === 'boolean') return <span className="flint-list-boolean" data-value={String(value)}>
+    <Icon name={value ? 'check' : 'close'} />{display(value, language)}
+  </span>
+  return display(value, language, field.currency, undefined, field.kind)
+}
 
 export function IndexPage(props: ListProps) {
   const { resource, filters = {}, pageSize, total } = props
@@ -245,15 +254,11 @@ export function IndexPage(props: ListProps) {
               </div>
             </div>
             const field = columns.find(field => field.key === column.key)!
-            const badge = fieldBadge(field, value, language)
             if (typeof value === 'string' && value && field.upload) return <a href={value} download>{t('Download')}</a>
             const link = recordFieldHref(row.fieldLinks?.[column.key], field.externalLink)
-            if (link) return <a href={link} referrerPolicy={field.externalLink ? 'no-referrer' : undefined}>{display(value, language, field.currency, undefined, field.kind)}</a>
+            if (link) return <a href={link} referrerPolicy={field.externalLink ? 'no-referrer' : undefined}>{recordValue(field, value, language)}</a>
             return <InlineEdit trackEditor={trackEditor} row={row} field={field} blocked={blocked} choices={props.inlineChoices?.[column.key]}>
-              {badge ? <span className="flint-record-badge" data-tone={badge.tone}>{badge.label}</span>
-                : typeof value === 'boolean'
-                ? <span className="flint-list-boolean" data-value={String(value)}><Icon name={value ? 'check' : 'close'} />{display(value, language)}</span>
-                : display(value, language, field.currency, undefined, field.kind)}
+              {recordValue(field, value, language, true)}
             </InlineEdit>
           }}
           renderLeadingHeader={() => <label className="flint-list-pick"><input className="flint-list-select" type="checkbox"
@@ -490,7 +495,6 @@ export function IndexPage(props: ListProps) {
               {group.fields.map(field => {
                 const label = localized(language, field.label, field.labels)
                 const value = viewed.values[field.key]
-                const badge = fieldBadge(field, value, language)
                 const source = field.upload ? recordMediaSource(value) : ''
                 const media = viewed.fileInfo?.[field.key]
                 const preview = media?.preview ?? field.upload?.preview
@@ -509,8 +513,8 @@ export function IndexPage(props: ListProps) {
                         : preview === 'image' && <img src={source} alt={label} loading="lazy" />}
                       {media?.preview && <a href={recordFilePreviewURL(source, 'primary')} target="_blank" rel="noopener">{t('Open file')}</a>}
                       <a href={source} download>{t('Download')}</a>
-                    </div> : link ? <a href={link} referrerPolicy={field.externalLink ? 'no-referrer' : undefined}>{display(value, language, field.currency, undefined, field.kind)}</a> : badge ? <span className="flint-record-badge" data-tone={badge.tone}>{badge.label}</span>
-                      : display(value, language, field.currency, undefined, field.kind)}
+                    </div> : link ? <a href={link} referrerPolicy={field.externalLink ? 'no-referrer' : undefined}>{recordValue(field, value, language)}</a>
+                      : recordValue(field, value, language)}
                     {media?.mime && <small className="flint-file-meta">{media.mime}</small>}
                     {size !== undefined && <small className="flint-file-meta">{recordFileSize(size, language)}</small>}
                   </dd>

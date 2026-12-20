@@ -7,7 +7,7 @@ import { csrfToken } from './csrf.ts'
 import type { IconName } from './icons.ts'
 import { currentLocale, feedbackMessage, localized, translate, type Language } from './locale.ts'
 import {
-  actionCatalog, actionError, actionPayload, changeActionValue, confirmWithHost, invalidActionDraft, newActionDraft,
+  actionCatalog, actionError, actionPayload, changeActionValue, confirmWithHost, fieldBadge, invalidActionDraft, newActionDraft,
   recordActionControls, reviewActionDraft, type ActionControl, type ActionDraft, type ActionValidation,
 } from './recordActions.ts'
 import { batchCounts } from './gridControls.ts'
@@ -50,10 +50,16 @@ export function listFilters({ resource, filters }: Pick<ListProps, 'resource' | 
     if (filter.kind === 'boolean') {
       // Keep direct or saved URLs like enabled=1 selected on a second submit.
       const current = filters?.[filter.key]
-      return { ...filter, choices: [
-        { value: current && toggleChecked(current) ? current : 'true', label: translate(language, 'Yes') },
-        { value: current && !toggleChecked(current) ? current : 'false', label: translate(language, 'No') },
-      ] }
+      const selected = booleanFilterKey(current)
+      const field = resource.fields.find(f => f.key === filter.key && f.kind === 'boolean' && f.read && !f.hideOnIndex)
+      const choices = ['true', 'false'].map(key => {
+        const badge = field && fieldBadge(field, key, language)
+        return {
+          value: current && selected === key ? current : key,
+          label: badge?.label ?? translate(language, key === 'true' ? 'Yes' : 'No'),
+        }
+      })
+      return { ...filter, choices }
     }
     if ('choices' in filter && filter.choices?.length) {
       const choices = filter.choices.map(choice => ({
@@ -84,10 +90,16 @@ export function resourceSearch(resource: Resource) {
   return resource.filters?.find(field => field.kind === 'search')
 }
 
-// The server accepts Go's boolean spellings in direct and saved URLs.
+// Match strconv.ParseBool without treating absent or invalid values as false.
+function booleanFilterKey(value?: string) {
+  switch (value) {
+    case 'true': case '1': case 't': case 'T': case 'True': case 'TRUE': return 'true'
+    case 'false': case '0': case 'f': case 'F': case 'False': case 'FALSE': return 'false'
+  }
+}
+
 export function toggleChecked(value?: string, defaultChecked = false) {
-  if (!value) return defaultChecked
-  return value === 'true' || value === '1' || value === 't' || value === 'T' || value === 'True' || value === 'TRUE'
+  return value ? booleanFilterKey(value) === 'true' : defaultChecked
 }
 
 interface EmptyList {
@@ -98,14 +110,12 @@ interface EmptyList {
 
 function filterLabelValue(filter: ListFilter, raw: string, language: Language) {
   if (raw === '') return translate(language, 'Empty string')
-  if (filter.kind === 'toggle' && toggleChecked(raw)) return ''
-  if (filter.kind === 'boolean' || filter.kind === 'toggle') {
-    return translate(language, toggleChecked(raw) ? 'Yes' : 'No')
-  }
+  if (filter.kind === 'toggle') return toggleChecked(raw) ? '' : translate(language, 'No')
   const choice = filter.choices?.find(item => item.value === raw)
   if (choice) return localized(language, choice.label, choice.labels)
   if (isRangeFilterKind(filter.kind)) return formatRangeChip(raw)
   switch (filter.kind) {
+    case 'boolean':
     case 'text':
     case 'integer':
     case 'date':
@@ -176,16 +186,22 @@ export function listResult(props: ListProps, language: Language, pending: boolea
 export function listFilterLinks(props: ListProps, language: Language, view?: string) {
   const config = props.resource.presentation?.grid?.filterLinks
   if (!config) return
-  const { key, values } = config
-  const filter = resourceFilters(props.resource).find(item => item.key === key && item.kind === 'text')
-  const badges = props.resource.fields.find(field => field.key === key && field.read && !field.hideOnIndex)?.badges
-  if (!filter || !badges) return
+  const { key, values, labels } = config
+  const field = props.resource.fields.find(item => item.key === key && item.read && !item.hideOnIndex)
+  if (!field?.badges || (field.kind !== 'text' && field.kind !== 'boolean')) return
+  const filter = resourceFilters(props.resource).find(item => item.key === key && item.kind === field.kind)
+  if (!filter) return
   const current = props.filters?.[key]
-  const items = values.filter(value => value !== '' && Object.hasOwn(badges, value)).map(value => ({
-    value, label: localized(language, badges[value].label, badges[value].labels),
-    url: pageURL({ ...props, filters: { ...props.filters, [key]: value } }, view),
-    active: current === value,
-  }))
+  const selected = filter.kind === 'boolean' ? booleanFilterKey(current) : current
+  const items = values.flatMap(value => {
+    const badge = fieldBadge(field, value, language)
+    if (!value || !badge) return []
+    return [{
+      value, label: localized(language, badge.label, labels?.[value]),
+      url: pageURL({ ...props, filters: { ...props.filters, [key]: value } }, view),
+      active: selected === value,
+    }]
+  })
   if (!items.length) return
   // An explicit empty value is a real filter. All removes the key entirely.
   items.unshift({ value: '', label: translate(language, 'All'), url: withoutListFilter(props, key, view), active: current === undefined })

@@ -28,7 +28,7 @@ const (
 
 func orderStatusBadges() map[string]resource.Badge {
 	return map[string]resource.Badge{
-		models.OrderDraft:      {Label: "Draft", Labels: orderRU("Черновик"), Tone: "neutral"},
+		models.OrderDraft:      {Label: "Draft", Labels: orderRU("Черновик"), Tone: neutralBadgeTone},
 		models.OrderConfirmed:  {Label: "Confirmed", Labels: orderRU("Подтверждён"), Tone: "info"},
 		models.OrderProcessing: {Label: "Processing", Labels: orderRU("В обработке"), Tone: "warning"},
 		models.OrderCompleted:  {Label: "Completed", Labels: orderRU("Выполнен"), Tone: "success"},
@@ -60,7 +60,7 @@ func orderReasonBadges() map[string]resource.Badge {
 	badges := make(map[string]resource.Badge)
 	labels := cancellationLabels()
 	for _, reason := range cancellationReasons() {
-		badges[reason.Value] = resource.Badge{Label: reason.Label, Labels: labels[reason.Value], Tone: "neutral"}
+		badges[reason.Value] = resource.Badge{Label: reason.Label, Labels: labels[reason.Value], Tone: neutralBadgeTone}
 	}
 	return badges
 }

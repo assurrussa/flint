@@ -289,6 +289,53 @@ dependency on resource filters.
 
 </details>
 
+### Filter a boolean field
+
+In Starter, open **Categories** and select **Protected**. The list shows
+categories with deletion protection turned on. **All** clears
+`filter.locked` and keeps **Only active** if you selected it.
+
+[React desktop](boolean-filters-react.png) · [Vue mobile](boolean-filters-mobile-vue.png)
+
+Declare the labels once on the [resource field](../examples/starter/bootstrap/app.go).
+Both clients use them in the cell, the filter form, the active condition
+and the shortcuts.
+
+```go
+fields.Boolean("locked", "Deletion protection", fields.Filterable(),
+    fields.Badges(map[string]resource.Badge{
+        "true":  {Label: "On", Labels: map[string]string{"ru": "Включена"}, Tone: "info"},
+        "false": {Label: "Off", Labels: map[string]string{"ru": "Выключена"}, Tone: "neutral"},
+    }))
+```
+
+Enable shortcuts explicitly on the existing grid. List either or both
+keys once, in display order. Each needs a badge with a label and tone.
+
+```go
+definition.Presentation.Grid.FilterLinks = &resource.GridFilterLinks{
+    Key: "locked", Values: []string{"true", "false"},
+}
+```
+
+This gives **All / On / Off**. To match the Starter wording, override
+just the shortcuts. Missing translations fall back to the field label
+for that value in the current language.
+
+```go
+definition.Presentation.Grid.FilterLinks.Labels = map[string]map[string]string{
+    "true":  {"en": "Protected", "ru": "С защитой"},
+    "false": {"en": "Unprotected", "ru": "Без защиты"},
+}
+```
+
+Use `"true"` and `"false"` in the definition. Existing URLs with `1` or
+`0` still select the matching shortcut. A false filter excludes SQL
+`NULL`. An empty or invalid value fails validation. Keep the original
+boolean value for badges and omit `fields.DisplayUsing`. Editable booleans
+keep their checkbox. Without badges the regular filter still offers
+**Yes** and **No**.
+
 ### Remove one active filter
 
 The buttons below the toolbar show applied conditions even when **Filters**

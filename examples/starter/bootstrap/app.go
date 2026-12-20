@@ -42,6 +42,7 @@ import (
 const (
 	databaseDriver        = "database"
 	starterRevisionColumn = "revision"
+	neutralBadgeTone      = "neutral"
 )
 
 func independentAuth(env *config.Env) bool {
@@ -411,6 +412,7 @@ func profileIdentity(r *web.Request) (flint.ProfileIdentity, error) {
 }
 
 func categoryResource(customField, failAudit bool, pilot *categoryLivePilot) flint.Registration {
+	const protected, unprotected = "true", "false"
 	descriptionOptions := []fields.Option{fields.Editable(), fields.Labels(map[string]string{"ru": "Описание"})}
 	if customField {
 		descriptionOptions = append(descriptionOptions, fields.Component("demo.description"))
@@ -423,10 +425,27 @@ func categoryResource(customField, failAudit bool, pilot *categoryLivePilot) fli
 		Fields: []flint.Field{
 			fields.Text("name", "Name", fields.Column("display_name"), fields.Editable(), fields.Required(), fields.Sortable(),
 				fields.Precognition(rule.Max(255)), fields.Labels(map[string]string{"ru": "Название"})),
+			fields.Boolean("locked", "Deletion protection", fields.Filterable(),
+				fields.Labels(map[string]string{"ru": "Защита от удаления"}),
+				fields.Badges(map[string]resource.Badge{
+					protected:   {Label: "On", Labels: map[string]string{"ru": "Включена"}, Tone: "info"},
+					unprotected: {Label: "Off", Labels: map[string]string{"ru": "Выключена"}, Tone: neutralBadgeTone},
+				})),
 			fields.Textarea("description", "Description", descriptionOptions...),
 			fields.Boolean("enabled", "Enabled", fields.Editable(), fields.Initial(true),
 				fields.Labels(map[string]string{"ru": "Активна"}),
 				fields.ToggleFilter("active", "Only active", map[string]string{"ru": "Только активные"})),
+		},
+		Presentation: resource.Presentation{
+			Grid: &resource.GridPresentation{
+				FilterLinks: &resource.GridFilterLinks{
+					Key: "locked", Values: []string{protected, unprotected},
+					Labels: map[string]map[string]string{
+						protected:   {"en": "Protected", "ru": "С защитой"},
+						unprotected: {"en": "Unprotected", "ru": "Без защиты"},
+					},
+				},
+			},
 		},
 		Concurrency: flint.Concurrency{RevisionColumn: starterRevisionColumn},
 	}, flint.ModelOptions[models.Category]{
