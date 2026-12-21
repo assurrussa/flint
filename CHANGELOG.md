@@ -2,6 +2,28 @@
 
 ## Unreleased
 
+### Upgrading from v1.0.0-rc.1
+
+- [#340](https://github.com/assurrussa/flint/pull/340) adds
+  `IndependentAuthConfig.SocialProviders` and `AdminSecurityConfig.EmailVerification`.
+  Replace positional literals of these types with keyed fields before upgrading.
+  Both features default to off. [Social login](docs/admin-auth.md#sign-in-with-laravel-social)
+  requires an explicit account link. A matching email grants no access.
+- For independent accounts, back up the database and run `go run . migrate`
+  with verification off. The `2026_12_21_000001_flint_admin_verification`
+  migration adds two columns even when verification is disabled. Upgrade all
+  processes that create administrators and test mail delivery before
+  [requiring verification](docs/admin-auth.md#verify-the-current-administrator-email).
+- [#341](https://github.com/assurrussa/flint/pull/341) and
+  [#342](https://github.com/assurrussa/flint/pull/342) show preparation and
+  SQL timings in [Starter](docs/observability.md#read-the-resource-list).
+  Local and development environments enable inspection by default for
+  independent Flint administrators with Access and `inspector.view`.
+  Query shapes also require `inspector.debug`. Production defaults to off.
+  Use `FLINT_SQL_INSPECTOR=orders` to opt in for Demo orders only.
+- Rebuild custom React and Vue clients with the matching SDK for the new
+  sign-in screens and the fix that hides timings when leaving a page.
+
 ### Breaking changes
 
 #### Panel configuration and model writes

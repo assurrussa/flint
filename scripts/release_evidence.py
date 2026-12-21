@@ -107,20 +107,42 @@ def analytics_restart(log):
 def panel_extensions(log):
     for mode, export in (('off', True), ('extended', False), ('basic', True), ('extended', True)):
         require(f'Telemetry mode={mode} export={export} passed in ' in log, 'Missing telemetry mode')
+    inspector = {
+        'siteSessionDenied': 'a site session and site credentials cannot open the independent panel or inspect SQL',
+        'separateSQL': 'inspect page and SQL separately, expand queries by keyboard in both themes',
+        'revocation': 'a second user receives metrics only and loses them on history traversal after revocation',
+    }
     results = {}
-    for scenario, minimum in (('inspector', 2), ('model-fields', 2), ('wizard', 6)):
+    for scenario, minimum in (('inspector', len(inspector)), ('model-fields', 2), ('wizard', 6)):
         cases = {}
         for client in CLIENTS:
             pattern = rf'✓\s+\d+ \[{client}\] › tests/{scenario}\.spec\.js:\d+:\d+ › (.+) \('
             names = set(re.findall(pattern, log))
             require(len(names) >= minimum, f'Missing {scenario} tests for {client}')
+            if scenario == 'inspector':
+                for case, title in inspector.items():
+                    require(title in names, f'Missing Inspector {case} for {client}')
             if scenario == 'wizard':
                 require(all(any(title.startswith(prefix) for title in names)
                             for prefix in ('memory-only steps', 'restores one staff draft')),
                         'Missing Wizard storage mode')
             cases[client] = len(names)
         results[scenario] = cases
-    return dict(telemetry=['off', 'without exporter', 'basic', 'extended'], browser=results)
+    return dict(telemetry=['off', 'without exporter', 'basic', 'extended'], browser=results,
+                inspector={client: list(inspector) for client in CLIENTS})
+
+
+def host_sign_in(log):
+    passed = set(re.findall(r'^[ \t]*--- PASS: (\S+) \(', log, re.M))
+    for test in ('TestStaffPolicy', 'TestSiteReset', 'TestSiteVerification', 'TestSiteSocialPolicy'):
+        require(test in passed, 'Missing first-login evidence ' + test)
+    cases = {}
+    for mode in ('site', 'independent'):
+        cases[mode] = [client + base for client in CLIENTS for base in ('/admin', '/office')]
+        for case in cases[mode]:
+            test = f'TestSiteSocialBrowser/{mode}/{case}'
+            require(test in passed, 'Missing first-login evidence ' + test)
+    return dict(staffPolicy=True, passwordReset=True, verification=True, socialPolicy=True, socialBrowser=cases)
 
 
 def full(log):
@@ -366,7 +388,7 @@ def validate(name, log, work, report):
                       'PASS generated resource denies unassigned staff', '--- PASS: TestPublishPost ('):
             require(proof in log, 'Missing installation evidence ' + proof)
         return dict(version=version[1], emptyCache=True, clients=CLIENTS, posts=True,
-                    hostPosts=True, removal=True, generatedPolicy=True, analytics=True)
+                    hostPosts=True, removal=True, generatedPolicy=True, analytics=True, hostSignIn=host_sign_in(log))
     if name == 'test-sso':
         require(log.count('--- PASS: TestAuthHubBrowser (') == 2 and all(
             len(re.findall(r'✓\s+\d+ \[' + client + r'\] › sso\.spec\.js:', log)) >= 3 for client in CLIENTS),
