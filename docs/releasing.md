@@ -20,6 +20,11 @@ No check updates your Git refs, publishes versions or deploys an app.
 
 For each candidate, record the actual selected module graph in
 `test-integrations.json`. See [adapter checks and support levels](integrations-release.md).
+
+Run [the real processor fixture](../examples/starter/VIDEO.md#verify-a-real-media-resizer)
+separately on the same clean commit. Keep the resulting `real-media.json` with
+the release evidence. The HTTP simulator in B2.3 and the optional browser
+skip in coverage do not verify a processor deployment.
 A consumer of core alone needs none of the optional services.
 
 ## Rehearse the module set

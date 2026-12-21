@@ -34,6 +34,7 @@
     "examples/starter/TestSSOAvailabilityBrowser",
     "examples/starter/TestSSOProvidersBrowser",
     "examples/starter/TestBrowserRealMediaProcessing",
+    "examples/starter/TestRealMediaRecovery",
     "examples/starter/TestCheckBrowserDatabase",
     "examples/starter/TestExternalUploadRealtimeAfterSignIn",
     "examples/starter/TestMessageVideoAfterSignIn",

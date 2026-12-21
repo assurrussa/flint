@@ -93,6 +93,13 @@ func startManagedMediaFixture(t *testing.T, env *config.Env, active *atomic.Poin
 	if err != nil || runtime == nil {
 		t.Fatalf("starter did not enable managed media: %v", err)
 	}
+	return startManagedRuntime(t, env, active, runtime)
+}
+
+func startManagedRuntime(
+	t *testing.T, env *config.Env, active *atomic.Pointer[laravel.App], runtime *videoRuntime,
+) context.Context {
+	t.Helper()
 	app, err := laravel.New(runtime.starterOptions(env))
 	if err != nil {
 		t.Fatal(err)
