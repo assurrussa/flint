@@ -17,6 +17,16 @@ routes, sign-in, validation, transactions and business logic.
 Use Go 1.27.5 with Laravel Go v0.4.0. The Go module includes both React
 and Vue. The embedded clients work without a Node build.
 
+Install the [first release candidate](https://github.com/assurrussa/flint/releases/tag/v1.0.0-rc.1)
+in your application directory.
+
+```sh
+go get github.com/assurrussa/flint@v1.0.0-rc.1
+```
+
+The [optional adapters](docs/integrations.md#install-matching-versions)
+use their own version, `v0.1.0-rc.1`.
+
 | Your starting point | First step |
 | --- | --- |
 | New Laravel Go project | [Install Flint and create an owner](docs/installation.md#new-project-without-a-site-login). The Laravel welcome page has no login. |

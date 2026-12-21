@@ -18,31 +18,34 @@ needs. Register it alongside the application's existing modules.
 
 ## Install matching versions
 
-Each integration below has a separate Go module. Start at the
-[installation revision](installation.md#install-the-go-module) and run
-only the commands for the adapters you use. A local checkout of the Flint
-repository is unnecessary.
+Install [Flint core `v1.0.0-rc.1`](installation.md#install-the-go-module)
+in your application first. Each adapter is a separate Go module. For this
+release candidate, use `v0.1.0-rc.1` for each adapter you need. MediaResizer
+also depends on GoUploads. You can install these modules without a local
+checkout of Flint.
 
 ```sh
-go get github.com/assurrussa/flint/integrations/gouploads@v0.0.0-20261221001332-71965b9f62cf
-go get github.com/assurrussa/flint/integrations/mediaresizer@v0.0.0-20261221001332-71965b9f62cf
-go get github.com/assurrussa/flint/integrations/mcp@v0.0.0-20261221001332-71965b9f62cf
-go get github.com/assurrussa/flint/integrations/analytics@v0.0.0-20261221001332-71965b9f62cf
+go get github.com/assurrussa/flint/integrations/gouploads@v0.1.0-rc.1
+go get github.com/assurrussa/flint/integrations/mediaresizer@v0.1.0-rc.1
+go get github.com/assurrussa/flint/integrations/mcp@v0.1.0-rc.1
+go get github.com/assurrussa/flint/integrations/analytics@v0.1.0-rc.1
 ```
 
 Import the selected adapters in your bootstrap before running `go mod tidy`.
 Inspect `go list -m all` to confirm the selected module versions. A
 consumer's Go module resolves its own dependencies. Local `replace`
 directives in an adapter's development checkout do not transfer to the host.
+See the [Starter with all five versions pinned](https://github.com/assurrussa/flint/blob/5822005ef91fe870439e06d809bb1024bc2646e4/examples/starter/go.mod)
+for the complete set.
 
 ### Diagnose a missing adapter
 
 If Go reports that the parent Flint module does not contain an adapter,
-first check the nested module at the same revision. For example, run the
+first check the nested module at its own version. For example, run the
 following for GoUploads.
 
 ```sh
-go mod download -json github.com/assurrussa/flint/integrations/gouploads@v0.0.0-20261221001332-71965b9f62cf
+go mod download -json github.com/assurrussa/flint/integrations/gouploads@v0.1.0-rc.1
 ```
 
 Check the returned module path, version and checksums. If the module
