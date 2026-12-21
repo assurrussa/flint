@@ -117,7 +117,7 @@ func (backend sessionBackend) newSocialLoginBrowser(
 	panel := flint.New(cfg, flint.IndependentAuth(flint.IndependentAuthConfig{
 		SocialProviders: &flint.SocialProviders{provider}, Security: security,
 	}))
-	app := backend.start(t, panel)
+	app := backend.socialBrowser(t, panel)
 	if err := panel.ReadyAdminSSO(app.Context()); err != nil {
 		t.Fatal(err)
 	}
