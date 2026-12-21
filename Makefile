@@ -67,7 +67,7 @@ help:
 	  'Compare public Go and SDK contracts: FLINT_API_BASE=<commit> check-api (test-api-consumers for browsers)' \
 	  'Client compatibility: test-client-compatibility (React/Vue, previous/current dist, read-only/editable sellers)' \
 	  'Upgrade an installed consumer: FLINT_TEST_UPGRADE_FROM=<commit> test-upgrade' \
-	  'Release verification: release-check (local by default), test-upgrade-matrix, test-integrations, rehearse-rc' \
+	  'Release verification: release-check (local by default), test-upgrade-matrix, test-integrations, test-real-media, rehearse-rc' \
 	  'Opt-in local measurements: profile (server, imports, React and Vue), profile-orders (PostgreSQL and MySQL)' \
 	  'Browser and consumer targets: test-browser-minimal, test-browser, test-browser-accounts, test-browser-directory, test-browser-relations, test-browser-orders, test-browser-actions, test-browser-batch-edit-matrix, test-browser-imports, test-browser-operations, test-telemetry, test-browser-inspector, test-browser-model-fields, test-browser-wizard, test-browser-mcp, test-browser-monitoring, test-browser-messages, test-notifications, test-datagrid, test-accessibility, test-components, test-backoffice, test-consumer' \
 	  'Optional integration checks: test-starter-uploads, test-starter-video, test-integration-db, test-realtime, test-echo' \
@@ -352,12 +352,15 @@ test-api-grid:
 test-api-consumers:
 	node ui/tools/check-api.mjs --consumers
 
-.PHONY: test-upgrade test-upgrade-matrix test-integrations rehearse-rc test-import-restart release-check
+.PHONY: test-upgrade test-upgrade-matrix test-integrations test-real-media rehearse-rc test-import-restart release-check
 test-upgrade:
 	sh scripts/test-upgrade.sh
 
 test-upgrade-matrix:
 	sh scripts/test-upgrade.sh --matrix
+
+test-real-media: starter-assets
+	GO="$(GO)" python3 -B scripts/real_media.py
 
 test-integrations:
 	GO="$(GO)" python3 -B scripts/test-integrations.py
@@ -482,6 +485,7 @@ check-fast: check-fast-go
 check-fast-go:
 	python3 -B scripts/test_release_check.py
 	python3 -B scripts/test_release_modules.py
+	python3 -B scripts/test_real_media.py
 	GO="$(GO)" python3 -B scripts/test-fast.py
 
 check-fast-ui:
