@@ -103,13 +103,17 @@ func startPending(r *web.Request, a adminauth.Account, mode string) (pendingFact
 	return pendingFactor{Account: a, ID: id, Mode: mode, Expires: date.Now(r).Add(adminauth.PendingLifetime).Unix()}, nil
 }
 
-func pendingFrom(r *web.Request) (pendingFactor, bool) {
+func (h *Handler) pendingFrom(r *web.Request) (pendingFactor, bool) {
 	p, ok := r.Session().Value[pendingFactor](pendingKey)
+	if ok && p.Mode == factorEnrollMode && p.RecoveryDigest == "" && p.Account.NeedsEmail(h.config.Security) {
+		r.Session().Invalidate()
+		return pendingFactor{}, false
+	}
 	return p, ok && p.Account.ID > 0 && p.Expires > date.Now(r).Unix()
 }
 
 func (h *Handler) factorPage(r *web.Request) *web.Response {
-	p, ok := pendingFrom(r)
+	p, ok := h.pendingFrom(r)
 	if !ok {
 		return Redirect(h.config.LoginURL)
 	}
@@ -145,7 +149,7 @@ func (h *Handler) factorFailure(r *web.Request, p pendingFactor, err error) *web
 }
 
 func (h *Handler) factorSubmit(r *web.Request) *web.Response {
-	p, ok := pendingFrom(r)
+	p, ok := h.pendingFrom(r)
 	if !ok {
 		return Redirect(h.config.LoginURL)
 	}
@@ -155,6 +159,10 @@ func (h *Handler) factorSubmit(r *web.Request) *web.Response {
 	}
 	s := h.config.Security
 	ctx := r.Context()
+	if p.Social != nil && (!s.MFAOn() || !h.pendingSocialValid(r, p)) {
+		r.Session().Invalidate()
+		return web.Abort(http.StatusForbidden)
+	}
 	if form.Action == factorSetupAction && p.Kind == "" {
 		if err := selectAdminFactor(s, &p, form.Kind); err != nil {
 			return authFailure(r, err)
@@ -172,10 +180,6 @@ func (h *Handler) factorSubmit(r *web.Request) *web.Response {
 		return authFailure(r, adminauth.ErrInvalid)
 	}
 	if p.Mode == factorLoginMode {
-		if p.Social != nil && (!s.MFAOn() || !h.pendingSocialValid(r, p)) {
-			r.Session().Invalidate()
-			return web.Abort(http.StatusForbidden)
-		}
 		if err := adminauth.CompleteLogin(ctx, p.Account, s, p.ID, form.Code); err != nil {
 			return h.factorFailure(r, p, err)
 		}

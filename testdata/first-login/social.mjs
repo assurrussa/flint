@@ -91,7 +91,12 @@ try {
     await page.getByLabel('Email', { exact: true }).fill('owner@example.test');
     await page.getByLabel('Password', { exact: true }).fill('local-test-password');
     await button(page, 'Sign in to your account').click();
+    await expect(page).toHaveURL(origin + base + '/auth/verify-email');
+    expect((await page.request.get(base, { maxRedirects: 0 })).status()).toBe(302);
+    await emailCode(page);
     if (localFactor) {
+      await expect(page).toHaveURL(origin + base + '/auth/factor');
+      expect((await page.request.get(base, { maxRedirects: 0 })).status()).toBe(302);
       await page.getByLabel('Verification method').selectOption('email');
       await button(page, 'Continue').click();
       await emailCode(page);
@@ -100,9 +105,6 @@ try {
       recoveryCodes = await codes.allTextContents();
       await page.getByRole('link', { name: 'Continue', exact: true }).click();
     }
-    await expect(page).toHaveURL(origin + base + '/auth/verify-email');
-    expect((await page.request.get(base, { maxRedirects: 0 })).status()).toBe(302);
-    await emailCode(page);
     await expect(page).toHaveURL(origin + base + '/auth/account');
     await parallelLinks(page);
     await expect(button(page, 'Unlink Company')).toBeVisible();
