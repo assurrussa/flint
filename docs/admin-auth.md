@@ -77,11 +77,12 @@ Restoring a trashed account preserves both fields.
 
 A password, SSO or social login that still needs verification leads to
 `/auth/verify-email` under the panel prefix. Request a code, then enter it
-on the same screen. When the first sign-in also requires MFA setup, verify
-the address before enrolling a factor. Administrators who already have a
-factor must pass that challenge first. A resend replaces the previous code
-subject to the delivery limit. Neither the pending session nor old unverified sessions
-authorize panel or realtime access under the active requirement. Successful
+on the same [verification screen](verify-email-mobile-vue.png). When the
+first sign-in also requires MFA setup, verify the address before enrolling
+a factor. Administrators who already have a factor must pass that challenge
+first. A resend replaces the previous code subject to the delivery limit.
+Neither the pending session nor old unverified sessions authorize panel
+or realtime access under the active requirement. Successful
 verification invalidates earlier sessions. A valid accepted invitation
 proves the destination in the account creation transaction. Sending a
 message alone proves nothing. A change of address always requires its own
@@ -382,9 +383,11 @@ For site passwords and current-address verification, see
 queue, mail and shared cache. The independent password reset uses a separate
 database proof even if both accounts have the same numeric identifier.
 
-In the independent panel, sign in with a password, open the account settings,
-confirm your identity and choose **Link**. An email match never links,
-creates or grants access. GitHub can withhold the address. Unlinking revokes
+The [independent sign-in screen](social-login-react.png) shows each enabled
+provider alongside the password form. To link an account, sign in with a
+password and open the account settings. Confirm your identity and choose
+**Link**. Matching email addresses never create accounts, establish links
+or grant access. GitHub can withhold the address. Unlinking revokes
 the old sessions. Start the panel runtime on every configuration change
 so disabled providers' sessions retire. Re-enabling keeps the links but
 requires a fresh login.
