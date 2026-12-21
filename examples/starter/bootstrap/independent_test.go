@@ -6,8 +6,53 @@ import (
 	"testing"
 	"time"
 
+	laravel "go.laravel.com"
+	"go.laravel.com/auth/social"
 	"go.laravel.com/config"
+	"go.laravel.com/crypt"
+	"go.laravel.com/laraveltest"
+
+	"github.com/assurrussa/flint"
 )
+
+func TestIndependentGoogleLoginAndAnalytics(t *testing.T) {
+	env := map[string]string{
+		"APP_ENV": "testing", "APP_KEY": crypt.GenerateKey(crypt.AES256CBC),
+		"APP_URL": "https://office.example", "FLINT_GA4": "true", "FLINT_GA4_OAUTH": "true",
+		"FLINT_GOOGLE_CLIENT_ID": "analytics", "FLINT_GOOGLE_CLIENT_SECRET": "analytics-secret",
+		"SITE_SOCIAL_PROVIDERS": "google",
+	}
+	cfg, _, err := configureIndependentAuth(config.NewEnv(env))
+	if err != nil || cfg.SocialProviders != nil || cfg.Security.EmailVerification != flint.EmailVerificationOff {
+		t.Fatalf("unexpected independent sign-in defaults: %v", err)
+	}
+
+	env["FLINT_SOCIAL_PROVIDERS"] = "google"
+	env["FLINT_EMAIL_VERIFICATION"] = "new"
+	cfg, _, err = configureIndependentAuth(config.NewEnv(env))
+	if err != nil || cfg.SocialProviders == nil || len(*cfg.SocialProviders) != 1 ||
+		cfg.Security.EmailVerification != flint.EmailVerificationNew {
+		t.Fatalf("explicit sign-in configuration was not applied: %v", err)
+	}
+	provider := (*cfg.SocialProviders)[0]
+	const callback = "/office/auth/social/google/callback"
+	t.Run("analytics credentials only", func(t *testing.T) {
+		app := laraveltest.New(t, laravel.Options{Env: config.NewEnv(env)})
+		opts, _ := provider.Settings(app.Context(), callback)
+		if opts.Client != nil {
+			t.Fatal("panel login used analytics credentials")
+		}
+	})
+	t.Run("both clients", func(t *testing.T) {
+		env["GOOGLE_CLIENT_ID"], env["GOOGLE_CLIENT_SECRET"] = "login", "login-secret"
+		app := laraveltest.New(t, laravel.Options{Env: config.NewEnv(env)})
+		opts, _ := provider.Settings(app.Context(), callback)
+		if provider.Driver != social.Google || opts.Client == nil || opts.Client.ClientID != "login" ||
+			opts.Client.ClientSecret != "login-secret" || opts.Client.RedirectURI != env["APP_URL"]+callback {
+			t.Fatal("panel login did not use its own credentials and callback")
+		}
+	})
+}
 
 func TestStarterBackgroundOperations(t *testing.T) {
 	for _, tc := range []struct {

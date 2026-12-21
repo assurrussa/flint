@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	laravel "go.laravel.com"
 	"go.laravel.com/auth/social"
 	"go.laravel.com/laraveltest"
 
@@ -37,9 +38,11 @@ func socialFixture(t *testing.T, policy flint.MFAPolicy, enroll, verified bool) 
 		}
 	}
 	settings := flint.AdminSecurityConfig{MFA: policy}
-	panel := flint.New(flint.Config{}, flint.IndependentAuth(flint.IndependentAuthConfig{
-		SocialProviders: []flint.SocialProvider{provider}, Security: settings,
-	}))
+	providers := flint.SocialProviders{provider}
+	module := flint.IndependentAuth(flint.IndependentAuthConfig{SocialProviders: &providers, Security: settings})
+	// Changing the caller's list after registration must not change the login policy.
+	providers[0] = flint.SocialProvider{}
+	panel := flint.New(flint.Config{}, module)
 	app := newRealtimeSSOBrowser(t, panel, recoveryEmail)
 	if err := panel.ReadyAdminSSO(app.Context()); err != nil {
 		t.Fatal(err)
@@ -176,7 +179,7 @@ func TestExternalLoginRequiresCurrentEmail(t *testing.T) {
 			provider := flint.SocialProvider{Driver: social.GitHub, Label: "GitHub"}
 			settings := flint.AdminSecurityConfig{EmailVerification: flint.EmailVerificationRequired, Mail: box}
 			panel := flint.New(flint.Config{}, flint.IndependentAuth(flint.IndependentAuthConfig{
-				SSO: &testSSOProvider{mfa: true}, SocialProviders: []flint.SocialProvider{provider}, Security: settings,
+				SSO: &testSSOProvider{mfa: true}, SocialProviders: &flint.SocialProviders{provider}, Security: settings,
 			}))
 			app := newRealtimeSSOBrowser(t, panel, recoveryEmail)
 			ctx, cancel := context.WithCancel(panelstore.WithPrefix(app.Context(), "test_realtime_sso_"))
@@ -230,4 +233,26 @@ func TestExternalLoginRequiresCurrentEmail(t *testing.T) {
 			sendAdminCookieRequest(t, client, http.MethodGet, "/admin", nil, current).AssertRedirect(recoveryLogin)
 		})
 	}
+}
+
+func TestSocialBuiltinsRejectApplicationOverrides(t *testing.T) {
+	for _, driver := range []social.Provider{social.Google, social.GitHub, social.Microsoft} {
+		panel := flint.New(flint.Config{}, flint.IndependentAuth(flint.IndependentAuthConfig{
+			SocialProviders: &flint.SocialProviders{{Driver: driver, Label: "Login"}},
+		}))
+		err := panel.Run(laravel.Options{SocialProviders: map[social.Provider]social.OAuth2{
+			driver: {User: social.UserInfo("https://other.example/userinfo")},
+		}})
+		if err == nil || !strings.Contains(err.Error(), "distinct driver name") {
+			t.Fatalf("expected %s override to fail before startup, got %v", driver, err)
+		}
+	}
+}
+
+func TestSocialExpiryDuringExchange(t *testing.T) {
+	client, _, _ := socialExchangeFixture(t, false, func(app *laraveltest.Client) {
+		app.Travel(5 * time.Minute)
+	})
+	cookie, _ := beginSocialExchange(t, client, false)
+	sendAdminCookieRequest(t, client, http.MethodGet, socialReturn, nil, cookie).AssertForbidden()
 }
