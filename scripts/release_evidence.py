@@ -9,6 +9,7 @@ import re
 import subprocess
 
 from release_candidate import PATCHES
+from release_policy import BASELINE, PINS, shared_dependencies
 from release_modules import ADAPTER_DIRS
 from upgrade_client import archive_proof
 
@@ -103,6 +104,25 @@ def analytics_restart(log):
                 searchConsole=True, consent=True, revocation=True, liveGoogle='unverified')
 
 
+def panel_extensions(log):
+    for mode, export in (('off', True), ('extended', False), ('basic', True), ('extended', True)):
+        require(f'Telemetry mode={mode} export={export} passed in ' in log, 'Missing telemetry mode')
+    results = {}
+    for scenario, minimum in (('inspector', 2), ('model-fields', 2), ('wizard', 6)):
+        cases = {}
+        for client in CLIENTS:
+            pattern = rf'✓\s+\d+ \[{client}\] › tests/{scenario}\.spec\.js:\d+:\d+ › (.+) \('
+            names = set(re.findall(pattern, log))
+            require(len(names) >= minimum, f'Missing {scenario} tests for {client}')
+            if scenario == 'wizard':
+                require(all(any(title.startswith(prefix) for title in names)
+                            for prefix in ('memory-only steps', 'restores one staff draft')),
+                        'Missing Wizard storage mode')
+            cases[client] = len(names)
+        results[scenario] = cases
+    return dict(telemetry=['off', 'without exporter', 'basic', 'extended'], browser=results)
+
+
 def full(log):
     ui = re.search(r'^ℹ pass (\d+)$', log, re.M)
     require(ui and int(ui[1]) >= 449 and 'ℹ fail 0' in log and 'ℹ skipped 0' in log, 'Incomplete UI suite')
@@ -118,7 +138,7 @@ def full(log):
     result = browser(log, True)
     require(result['passed'] >= 411, 'Missing browser suite')
     return dict(uiPassed=int(ui[1]), browser=result, modules=MODULES, sections=sections, actionForms=6,
-                videoRestarts=video_restarts(log), analytics=analytics_restart(log))
+                videoRestarts=video_restarts(log), analytics=analytics_restart(log), extensions=panel_extensions(log))
 
 
 def coverage(profile, data, commit):
@@ -153,17 +173,29 @@ def upgrades(data, report):
         require(key not in seen and row['status'] == 'pass' and
                 all(row[k] is True for k in ('browser', 'worker', 'redelivery', 'revoked', 'restore')),
                 'Incomplete or duplicate upgrade cell')
-        sso = dict(source='providers' if report['baseTag'] else 'legacy', target='providers', restored=True)
+        sso = dict(source='legacy' if data['from'] == BASELINE else 'providers', target='providers', restored=True)
         require(row.get('sso') == sso, 'Missing SSO migration or recovery')
+        optional = dict(source='first-schema', reports=True, drafts=True, disabled=True, restored=True)
+        require(row.get('optional') == optional, 'Missing report, draft or disable and restore case')
         seen.add(key)
         stamp = datetime.fromisoformat(row['snapshotAt'].replace('Z', '+00:00'))
         seconds = row['restoreSeconds']
         require(stamp.utcoffset() is not None and
                 stamp.utcoffset().total_seconds() == 0 and math.isfinite(seconds) and seconds >= 0,
                 'Invalid restore time')
-        cells.append(dict(engine=key[0], client=key[1], snapshotAt=stamp.isoformat(), restoreSeconds=seconds, sso=sso))
+        cells.append(dict(engine=key[0], client=key[1], snapshotAt=stamp.isoformat(), restoreSeconds=seconds,
+                          status='pass', browser=True, worker=True, redelivery=True, revoked=True, restore=True,
+                          sso=sso, optional=optional))
     require(seen == {(e, c) for e in ENGINES for c in CLIENTS}, 'Missing upgrade cell')
     return {'from': data['from'], 'to': data['to'], 'cells': cells}
+
+
+def verify_upgrade_paths(result, report):
+    sources = report.get('upgradeSources')
+    paths = result.get('paths')
+    require(sources and isinstance(paths, list) and len(paths) == len(sources), 'Incomplete upgrade paths')
+    for path, source in zip(paths, sources):
+        upgrades(path, dict(report, base=source['commit']))
 
 
 def sdk_archives(data, report, installing, log=None):
@@ -271,7 +303,10 @@ def integration_set(data, report, rehearsal=False):
         for path, version in dependencies.items():
             require(re.fullmatch(VERSION, version) and
                     (not (published or rehearsal) or versions[path] == version), 'Incorrect dependency pin')
+    profiles = {name: shared_dependencies(consumers[name]) for name in ('core', 'joint', 'starter', *selected)}
+    require(data.get('dependencies') == profiles, 'Missing or incorrect resolved dependency versions')
     return dict(versions=versions, standalone=selected, joint=True, starter=True, adapterCommits=commits, sums=sums,
+                dependencies=profiles,
                 published=published, installationStatus=install['status'], processor=rows['B2.3']['processor'],
                 issuer=rows['B2.4']['issuer'])
 
@@ -318,7 +353,9 @@ def validate(name, log, work, report):
     if name == 'test-first-login':
         version = re.search(r'^' + re.escape(MODULE) + ' (' + VERSION + ')$', log, re.M)
         require(version and 'Installing ' + report['commit'] + ' with an empty GOMODCACHE' in log and
-                'go.laravel.com v0.4.0' in log and 'all modules verified' in log, 'Unverified installation')
+                ('go.laravel.com ' + PINS['laravel']) in log.splitlines() and
+                ('laravel/go ' + PINS['template']['commit'] + ' go ') in log and
+                ('go version ' + PINS['go'] + ' ') in log and 'all modules verified' in log, 'Unverified installation')
         require(report['mode'] == 'local' or version[1] == report['tag'], 'Wrong published version')
         for client in CLIENTS:
             for path in ('independent /admin', 'independent /office', 'posts /office',

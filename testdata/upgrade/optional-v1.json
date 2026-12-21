@@ -1,0 +1,85 @@
+{
+  "bindingKey": "site.ga4",
+  "scope": "58b670e204af25c2de6f76bc453aec349e481b7150b3b3a1329ef2ba24071590",
+  "snapshot": {
+    "format": 1,
+    "site": "site",
+    "source": "ga4",
+    "property": "12345",
+    "host": "store.example",
+    "version": 1,
+    "zone": "UTC",
+    "start": "2026-06-01",
+    "end": "2026-06-07",
+    "synced": "2026-06-07T22:00:00Z",
+    "report": {
+      "activeUsers": 11,
+      "views": 42,
+      "daily": [
+        {
+          "date": "2026-06-01",
+          "activeUsers": 2,
+          "views": 6
+        },
+        {
+          "date": "2026-06-02",
+          "activeUsers": 2,
+          "views": 6
+        },
+        {
+          "date": "2026-06-03",
+          "activeUsers": 2,
+          "views": 6
+        },
+        {
+          "date": "2026-06-04",
+          "activeUsers": 2,
+          "views": 6
+        },
+        {
+          "date": "2026-06-05",
+          "activeUsers": 2,
+          "views": 6
+        },
+        {
+          "date": "2026-06-06",
+          "activeUsers": 2,
+          "views": 6
+        },
+        {
+          "date": "2026-06-07",
+          "activeUsers": 2,
+          "views": 6
+        }
+      ],
+      "pages": [
+        {
+          "label": "/signal-lamps",
+          "value": 42
+        }
+      ],
+      "sessionSources": [
+        {
+          "label": "catalogue",
+          "value": 3
+        }
+      ],
+      "referrers": [],
+      "countries": [],
+      "browsers": [],
+      "operatingSystems": [],
+      "events": []
+    }
+  },
+  "draft": {
+    "revision": "",
+    "version": "1",
+    "step": "contacts",
+    "values": {
+      "name": "Canal Hall",
+      "address": "8 Wharf Road",
+      "contacts": true,
+      "website": "https://venue.example"
+    }
+  }
+}

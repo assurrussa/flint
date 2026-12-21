@@ -187,6 +187,61 @@ async function checkpoint(step) {
   await expect.poll(() => existsSync(path + '.done'), { timeout: 90_000 }).toBe(true);
 }
 
+async function optionalData(browser, baseURL) {
+  await checkpoint('enable-extras');
+  const page = await browser.newPage({ baseURL });
+  const form = '/panel/demo-venues/create';
+  const draft = form + '/wizard/draft';
+  const analytics = '/panel/analytics';
+  const at = key => expect(page.locator('form[data-wizard]')).toHaveAttribute('data-wizard', key);
+  async function report() {
+    await page.goto(analytics);
+    await expect(page.getByRole('region', { name: 'Views' }).locator('strong')).toHaveText('42');
+    await expect(page.getByText('/signal-lamps', { exact: true })).toBeVisible();
+  }
+  try {
+    await signInDirectory(page);
+    await report();
+    await page.goto(form);
+    await at('owner');
+    await button(page, 'Skip').click();
+    await field(page, 'Venue name').fill('Canal Hall');
+    await field(page, 'Address').fill('8 Wharf Road');
+    await button(page, 'Next').click();
+    await at('contacts');
+    await field(page, 'Website').fill('https://venue.example');
+    await button(page, 'Save draft').click();
+    await expect(page.getByText('Draft saved.', { exact: true })).toBeVisible();
+    const saved = await (await page.request.get(draft)).json();
+    expect(saved.step).toBe('contacts');
+    expect(saved.values.name).toBe('Canal Hall');
+    await checkpoint('disable-extras');
+    await page.goto(form);
+    await at('owner');
+    await expect(button(page, 'Save draft')).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'Analytics' })).toHaveCount(0);
+    for (const path of [analytics, draft]) {
+      const response = await page.request.get(path, { maxRedirects: 0 });
+      expect([403, 404]).toContain(response.status());
+      expect(await response.text()).not.toMatch(/signal-lamps|Canal Hall/);
+    }
+
+    for (const step of ['resume-extras', 'recover-extras']) {
+      await checkpoint(step);
+      await report();
+      await page.goto(form);
+      await at('contacts');
+      await expect(field(page, 'Website')).toHaveValue('https://venue.example');
+      expect(await (await page.request.get(draft)).json()).toEqual(saved);
+      await button(page, 'Back').click();
+      await expect(field(page, 'Venue name')).toHaveValue('Canal Hall');
+      await expect(field(page, 'Address')).toHaveValue('8 Wharf Road');
+    }
+  } finally {
+    await page.close();
+  }
+}
+
 async function download(page) {
   await page.goto('/panel/operations');
   const row = page.locator('li[data-operation-id]');
@@ -278,6 +333,7 @@ async function rehearse(page, browser, baseURL, links) {
   await revoke(owner, browser, baseURL, url);
   await switchAccount(page, owner);
   await owner.close();
+  if (process.env.UPGRADE_EXTRAS) await optionalData(browser, baseURL);
   await checkpoint('restore');
   const restored = await browser.newPage({ baseURL });
   try {

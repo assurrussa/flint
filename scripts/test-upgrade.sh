@@ -1,10 +1,12 @@
 #!/bin/sh
 set -eu
 
+root="$(CDPATH='' cd -- "$(dirname "$0")/.." && pwd)"
 unset FLINT_MATRIX_ENGINES
 case "${1:-}" in
     --matrix)
-        : "${FLINT_TEST_UPGRADE_FROM:=67f0598}" "${FLINT_TEST_UPGRADE_TO:=HEAD}"
+        : "${FLINT_TEST_UPGRADE_TO:=HEAD}"
+        FLINT_TEST_UPGRADE_FROM="$(python3 -B "$root/scripts/release_policy.py" "${FLINT_TEST_UPGRADE_FROM:-}" "$FLINT_TEST_UPGRADE_TO")"
         if [ "$#" -gt 2 ]; then
             echo 'Use --matrix for all engines or specify exactly one engine' >&2
             exit 1
@@ -22,7 +24,6 @@ case "${1:-}" in
     '') : "${FLINT_TEST_UPGRADE_FROM:?Select a trusted local Flint commit to upgrade from}" ;;
     *) echo 'Expected --matrix [sqlite|postgres|mysql]' >&2; exit 1 ;;
 esac
-root="$(CDPATH='' cd -- "$(dirname "$0")/.." && pwd)"
 work="$(mktemp -d "${TMPDIR:-/tmp}/flint-upgrade.XXXXXXXX")"
 trap 'rm -rf "$work"' EXIT
 trap 'exit 130' INT
