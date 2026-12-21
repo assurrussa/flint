@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import TableScroll from './TableScroll.vue'
 import slots from 'virtual:flint-slots'
-import { InfiniteScroll, Link, router } from '@inertiajs/vue3'
-import { type Component, computed, onMounted, onScopeDispose, toRaw, ref, shallowRef, watch } from 'vue'
+import { InfiniteScroll, Link, router, usePage } from '@inertiajs/vue3'
+import { type Component, computed, onMounted, onScopeDispose, provide, toRaw, ref, shallowRef, watch } from 'vue'
 
 import type { BulkUpdateAction, ListProps, ListRecord, RowAction } from '../shared/contracts.ts'
 import { feedbackWithin } from '../shared/feedback.ts'
@@ -39,6 +39,9 @@ import ImagePreview from './ImagePreview.vue'
 import ListSearch from './ListSearch.vue'
 import RowActions from './RowActions.vue'
 import Shell from './Shell.vue'
+import { resourceInspection, type Inspection } from '../shared/inspector.ts'
+import { inlineInspection } from './inspection.ts'
+import ResourceInspector from './ResourceInspector.vue'
 import ShellSlots from './ShellSlots.vue'
 import type { GridSort } from '../datagrid/contract.ts'
 import DataGrid from '../datagrid/vue/DataGrid.vue'
@@ -46,6 +49,7 @@ import Pager from '../datagrid/vue/Pager.vue'
 import GridImage from '../datagrid/vue/GridImage.vue'
 
 const props = defineProps<ListProps>()
+const page = usePage()
 const exportKey = computed(() => exportScope(props))
 const exporter = resumeListExport(router, exportKey.value)
 const exportState = shallowRef(exporter.getState())
@@ -61,6 +65,9 @@ const formSuffix = computed(() => formQuerySuffix(props))
 const columns = computed(() => props.resource.fields.filter(field => field.read && !field.hideOnIndex))
 const readableDetail = computed(() => props.resource.fields.filter(field => field.read && !field.hideOnDetail))
 const { locale, t } = useLocale()
+const inspection = computed(() =>
+  resourceInspection(page.flash?.flintInspector as Inspection | undefined, props.resource.key, locale.value.language, t))
+provide(inlineInspection, inspection)
 const title = computed(() => localizedTitle(locale.value.language, props.resource))
 const gridColumns = computed(() => columns.value.map(field => ({ key: field.key,
   label: localized(locale.value.language, field.label, field.labels), minWidth: columnMinimum(field), sortable: field.sortable, image: field.display })))
@@ -297,6 +304,7 @@ function actionLabel(kind: RowAction) {
       <div class="flint-list-title">
         <h1 tabindex="-1" data-flint-list-heading>{{ title }}</h1>
         <span v-if="total >= 0" class="flint-list-total" :title="recordCount(locale.language, total)">{{ total.toLocaleString(locale.language) }}</span>
+        <ResourceInspector v-if="inspection?.header" :report="inspection" position="header" />
       </div>
       <div v-if="props.slots?.['resource.header.actions']?.length" class="flint-heading-actions">
         <ShellSlots :entries="props.slots?.['resource.header.actions']" :props="{ ...props, resource }" />
@@ -506,6 +514,7 @@ function actionLabel(kind: RowAction) {
           :label="t('Pagination')" :previous-label="t(gridPager?.refresh && total >= 0 ? 'Back to results' : 'Previous')" :next-label="t('Next')"
           :size-label="t('Rows per page')" :restart-label="t('First page')" :on-navigate="navigate" />
       </div>
+      <ResourceInspector v-if="inspection?.footer" :report="inspection" position="footer" />
     </section>
     <ShellSlots :entries="props.slots?.['resource.index.after']" :props="{ ...props, resource }" />
     <dialog ref="dialog" :data-surface="resource.presentation?.view" :data-size="resource.presentation?.viewLayout?.size" class="flint-list-dialog flint-record-detail" aria-labelledby="flint-list-record-title"

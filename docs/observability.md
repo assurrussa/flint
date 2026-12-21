@@ -1,5 +1,33 @@
 # SQL Inspector and application telemetry
 
+SQL Inspector displays timings for the current request on the page.
+Telemetry aggregates measurements for the web process and the queue
+worker separately.
+
+## Try the starter
+
+From the repository root, build the host assets with `make starter-assets`
+if needed. Run `make starter-inspector-react` on port 17821 or
+`make starter-inspector-vue` on port 17822. Append `PORT=8001` to change
+the port. Each preview uses a temporary SQLite database. Sign in at
+`/panel/login?lang=en` with the owner credentials printed at startup, open
+`/panel/demo-orders` and [read the timings](#read-the-resource-list).
+The preview enables extended telemetry in memory. For textfile export,
+use the configured starter below.
+
+For a [configured independent starter](../examples/starter/README.md#use-your-existing-starter)
+with Access and the demo catalogue enabled, use one of these commands.
+
+```sh
+FLINT_SQL_INSPECTOR=auto FLINT_TELEMETRY=extended make starter-react
+# Or stop the React server and run Vue.
+FLINT_SQL_INSPECTOR=auto FLINT_TELEMETRY=extended make starter-vue
+```
+
+Open **Demo orders** at `/admin/demo-orders`, replacing `/admin` with your
+`FLINT_BASE_PATH` if configured. Use the preview for an installation that
+uses host login without Flint Access.
+
 ## Application telemetry
 
 Create one monitor per process and install it before Laravel boots. The zero
@@ -45,9 +73,16 @@ outside the web root, owned by the process user.
 ```sh
 export FLINT_PROMETHEUS_DIR="$(mktemp -d)"
 export FLINT_TELEMETRY=extended
+printf '%s\n' "$FLINT_PROMETHEUS_DIR"
 ```
 
-Pass both variables to the two processes. A Laravel tick replaces
+Start the configured starter in this shell. Visit the panel, wait five
+seconds and open `flint-web.prom` in the printed directory for HTTP counts.
+For job attempts and committed import rows, export the same two variables
+in another terminal, using the printed directory. Run `go run . queue:work`
+from `examples/starter`, queue an import and read `flint-worker.prom`.
+
+A Laravel tick replaces
 `flint-web.prom` and `flint-worker.prom` atomically at startup, every five
 seconds and on shutdown. Use one directory per pair, with an absolute path,
 mode `0700` and no symlink at that path. The files are owner-only. The host
@@ -132,6 +167,26 @@ development mode, grant `inspector.view` for summaries and also
 products show Detailed below the table only. In production `auto` stays
 off. Use `orders` for an explicit exception on `/demo-orders`. Run
 `make test-telemetry test-browser-inspector` for both clients.
+
+### Read the resource list
+
+On **Demo orders**, the badge beside the record count shows the page
+preparation time and Go. It includes the database engine when observed,
+for example **Go + SQLite**.
+The SQL time below the pager covers queries during that preparation.
+Adding the two times would count database work twice. Both measurements
+exclude network transfer and browser rendering.
+
+The SQL summary includes the number of observed queries and the COUNT
+status. **Show queries** expands the available redacted shapes together.
+It appears only when the server sends query details. The summary can count
+more queries than it displays because the inspector omits unsupported
+shapes and limits the number of examples.
+
+This layout applies to built-in resource lists with a single table whose
+key matches the resource. It respects the header and footer settings.
+Other pages, reports with multiple tables or mismatched keys, and reports
+whose placement settings require separate sections keep the original layout.
 
 ![React SQL Inspector on the order list](inspector-react.png)
 
