@@ -16,13 +16,17 @@ const (
 	inspectQueries = "inspector.debug"
 )
 
-func starterInspector(env *config.Env, panel *flint.Config, modules []flint.Module) ([]flint.Module, error) {
-	mode := env.String("FLINT_SQL_INSPECTOR", disabledMode)
+func starterDevelopment(env *config.Env) bool {
+	environment := env.String("APP_ENV", "production")
+	return environment == localEnvironment || environment == "development"
+}
+
+func starterInspector(env *config.Env, panel *flint.Config, access bool, modules []flint.Module) ([]flint.Module, error) {
+	mode := env.String("FLINT_SQL_INSPECTOR", automaticMode)
 	if mode == disabledMode {
 		return modules, nil
 	}
-	environment := env.String("APP_ENV", "production")
-	local := environment == localEnvironment || environment == "development"
+	local := starterDevelopment(env)
 	cfg := inspector.Config{
 		Enabled: true,
 		Authorize: func(r *web.Request, _ inspector.Scope) inspector.Access {
@@ -50,6 +54,10 @@ func starterInspector(env *config.Env, panel *flint.Config, modules []flint.Modu
 		}
 	default:
 		return modules, errors.New("FLINT_SQL_INSPECTOR must be off, auto or orders")
+	}
+	// The site's session and the Realtime demo's Access policy cannot authorize inspection.
+	if !independentAuth(env) || !access {
+		return modules, nil
 	}
 	panel.Inspector = inspector.New(cfg)
 	if panel.Inspector == nil {
