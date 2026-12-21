@@ -1,0 +1,32 @@
+{
+  "go": "go1.27.5",
+  "laravel": "v0.4.0",
+  "template": {
+    "tag": "v0.4.0",
+    "commit": "6f005f8fb63e8beddbe2ee063b87bc764afaa156"
+  },
+  "sdk": "0.2.0",
+  "contract": 9,
+  "nodeMajor": 24,
+  "modules": {
+    "github.com/assurrussa/flint": "v1.0.0",
+    "github.com/assurrussa/flint/integrations/gouploads": "v0.1.0",
+    "github.com/assurrussa/flint/integrations/mediaresizer": "v0.1.0",
+    "github.com/assurrussa/flint/integrations/mcp": "v0.1.0",
+    "github.com/assurrussa/flint/integrations/analytics": "v0.1.0"
+  },
+  "upgradeFrom": [],
+  "dependencies": {
+    "core": {
+      "golang.org/x/crypto": "v0.60.0",
+      "golang.org/x/oauth2": "v0.37.0",
+      "golang.org/x/text": "v0.44.0"
+    },
+    "analytics": {
+      "golang.org/x/crypto": "v0.61.0",
+      "golang.org/x/oauth2": "v0.38.0",
+      "golang.org/x/text": "v0.45.0",
+      "google.golang.org/api": "v0.319.0"
+    }
+  }
+}

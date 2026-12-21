@@ -9,6 +9,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+from release_policy import SERIES, shared_dependencies
 from release_candidate import PATCHES, next_candidate, release_versions, tag, verify_published_refs
 from release_evidence import Invalid, integration_set, integrations, verify_patches
 from release_modules import ADAPTERS, ANALYTICS, CORE, MEDIA, MCP, MODULES, UPLOADS, pin_dependencies, verify_adapter
@@ -21,17 +22,17 @@ def pin(path):
         digest = hashlib.sha256((path + label).encode()).digest()
         return 'h1:' + base64.b64encode(digest).decode()
 
-    version = 'v1.0.0-rc.1' if path == CORE else 'v0.1.0-rc.1'
+    version = CANDIDATE.get(path, 'v0.2.0')
     return dict(Path=path, Version=version, Sum=checksum('zip'), GoModSum=checksum('mod'))
 
 
 class EvidenceTests(unittest.TestCase):
     def test_existing_rc_numbers(self):
-        tags = ['v1.0.0-rc.9', 'integrations/mcp/v0.1.0-rc.10', 'v1.1.0-rc.99', 'v1.0.0-rc.12-extra']
+        tags = [SERIES[CORE] + '-rc.9', tag(MCP, SERIES[MCP] + '-rc.10'), 'v1.708.0-rc.99', SERIES[CORE] + '-rc.12-extra']
         versions = next_candidate(tags)
-        self.assertEqual(versions[CORE], 'v1.0.0-rc.11')
+        self.assertEqual(versions[CORE], SERIES[CORE] + '-rc.11')
         for path in ADAPTERS:
-            self.assertEqual(versions[path], 'v0.1.0-rc.11')
+            self.assertEqual(versions[path], SERIES[path] + '-rc.11')
 
     @patch('release_candidate.subprocess.check_output')
     def test_public_tags_match_commits(self, remote):
@@ -71,8 +72,8 @@ class EvidenceTests(unittest.TestCase):
     def test_release_channels(self):
         env = {key: CANDIDATE[path] for path, key in MODULES.items()}
         self.assertEqual(release_versions(env), CANDIDATE)
-        self.assertEqual(tag(CORE, CANDIDATE[CORE]), 'v1.0.0-rc.1')
-        self.assertEqual(tag(MCP, CANDIDATE[MCP]), 'integrations/mcp/v0.1.0-rc.1')
+        self.assertEqual(tag(CORE, CANDIDATE[CORE]), SERIES[CORE] + '-rc.1')
+        self.assertEqual(tag(MCP, CANDIDATE[MCP]), 'integrations/mcp/' + SERIES[MCP] + '-rc.1')
         for bad in ('v0.1.0', 'latest', 'v0.1.0-rc.1\n', ''):
             with self.assertRaises(SystemExit):
                 release_versions(dict(env, FLINT_MCP_VERSION=bad))
@@ -92,6 +93,7 @@ class EvidenceTests(unittest.TestCase):
         for path in ADAPTERS:
             keys = [CORE, path, UPLOADS] if path == MEDIA else [CORE, path]
             data['consumers'][path.split('/')[-1]] = {key: versions[key] for key in keys}
+        data['dependencies'] = {name: shared_dependencies(selected) for name, selected in data['consumers'].items()}
         baseline = copy.deepcopy(data)
         baseline.update(rehearsal=False, adapterCommits=dict.fromkeys(data['adapterCommits'], commit))
         self.assertRaises(Invalid, integrations, baseline, info)
@@ -102,6 +104,8 @@ class EvidenceTests(unittest.TestCase):
                        lambda d: d['checks'][3].update(status='skipped'),
                        lambda d: d['consumers']['mediaresizer'].update({UPLOADS: 'v0.1.0'}),
                        lambda d: d['sums'].pop(MCP),
+                       lambda d: d['dependencies']['starter'].pop('google.golang.org/api'),
+                       lambda d: d['dependencies']['core'].update({'golang.org/x/oauth2': 'v0.0.1'}),
                        lambda d: d['adapterCommits'].pop(UPLOADS)):
             wrong = copy.deepcopy(data)
             mutate(wrong)

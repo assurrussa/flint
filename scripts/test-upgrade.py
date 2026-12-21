@@ -268,6 +268,11 @@ for client in clients:
         check_unchanged(installed[client], snapshot(ui), f"{client} upgrade")
 if engines:
     from upgrade_matrix import rehearse
+    # The consumer above remains unchanged. Use the candidate Starter for
+    # opt-in features which did not exist in its original dependencies.
+    if (current / "examples/starter/analytics.go").exists() and (current / "examples/starter/bootstrap/venue_drafts.go").exists():
+        run("go", "build", "-mod=readonly", "-buildvcs=false", "-o", work / "candidate-starter", ".",
+            cwd=current / "examples/starter")
     rehearse(work, host, engines, clients, runtime, doctor)
 else:
     for env in environments:

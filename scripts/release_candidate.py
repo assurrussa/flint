@@ -4,6 +4,7 @@ import os
 import re
 import subprocess
 
+from release_policy import SERIES, matches
 from release_modules import ADAPTERS, CORE, UPLOADS, MEDIA, MODULES, pin_dependencies
 
 PATCHES = ('01-core-adapters.patch', '02-mediaresizer.patch', '03-starter.patch')
@@ -12,8 +13,8 @@ PATCHES = ('01-core-adapters.patch', '02-mediaresizer.patch', '03-starter.patch'
 def release_versions(env):
     versions = {path: env.get(key, '') for path, key in MODULES.items()}
     for path, version in versions.items():
-        if not re.fullmatch(r'v(?:0|1)\.\d+\.\d+(?:-rc\.[1-9]\d*)?', version):
-            raise SystemExit(f'Supply an exact release tag in {MODULES[path]}')
+        if not matches(path, version):
+            raise SystemExit(f'Supply an exact {SERIES[path]} release or RC tag in {MODULES[path]}')
         if ('-rc.' in version) != ('-rc.' in versions[CORE]):
             raise SystemExit('Use the same release channel for core and every adapter')
     return versions
@@ -25,7 +26,7 @@ def tag(module, version):
 
 def next_candidate(tags):
     """Reserve no names. Avoid reusing any locally known RC number in the set."""
-    prefixes = {path: ('v1.0.0' if path == CORE else 'v0.1.0') + '-rc.' for path in MODULES}
+    prefixes = {path: SERIES[path] + '-rc.' for path in MODULES}
     names = '|'.join(re.escape(tag(path, prefix)) for path, prefix in prefixes.items())
     pattern = re.compile(r'(?:' + names + r')([1-9][0-9]*)')
     latest = max((int(m[1]) for name in tags if (m := pattern.fullmatch(name))), default=0)

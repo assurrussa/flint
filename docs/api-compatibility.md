@@ -4,7 +4,12 @@ Before changing a public type, compare the working tree to a trusted local
 commit or tag. The initial comparison uses `67f0598` for Go, the panel SDKs
 and Catalog. The four archives and the `/form` entry point share a later
 baseline, `7d9bfd5`, which includes both DraftList examples.
-For subsequent releases, use the last supported stable version or RC.
+For subsequent release candidates compare against the previous supported
+stable tag in [versions.json](../testdata/release/versions.json). Stable
+promotion requires the verified RC from the same series. Compare all four
+adapter modules even when only the core changes. A clean core install
+must exclude `google.golang.org/api`. Check the exact selected versions
+in the `dependencies` section of the integration evidence.
 Review all intervening changes. Moving the base to make an unexplained
 difference disappear defeats this check.
 
