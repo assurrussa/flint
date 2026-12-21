@@ -194,43 +194,63 @@ func TestAnalyticsRetryMigration(t *testing.T) {
 		t.Cleanup(func() { _ = conn.Close() })
 		return conn
 	}
-	original := open("previous.sqlite")
-	ctx := original.Context(t.Context())
-	legacy := migrations()[:2]
-	m := db.Migrator{DB: original, Migrations: legacy}
-	if n, err := m.Migrate(ctx); err != nil || n != len(legacy) {
-		t.Fatal("first schema", n, err)
-	}
-	data := db.Values{keyColumn: "site.ga4", scopeColumn: "previous", "version": 1, ticketColumn: 7}
-	if err := db.Table(bindingsTable).Insert(ctx, data); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := db.Exec(ctx, "VACUUM INTO ?", filepath.Join(dir, "backup.sqlite")); err != nil {
-		t.Fatal(err)
-	}
-	m.Migrations = migrations()
-	for _, want := range []int{len(m.Migrations) - len(legacy), 0} {
-		if n, err := m.Migrate(ctx); err != nil || n != want {
-			t.Fatal("additive migration", n, err)
-		}
-	}
-	got, err := heads(ctx, "site.ga4").First[head](ctx)
-	if err != nil || got != (head{Version: 1, Ticket: 7, ScopeKey: "previous"}) {
-		t.Fatal("existing binding changed", got, err)
-	}
-	// The previous writer omits retry_after, as does the v1 upgrade fixture.
-	data[keyColumn] = "other.ga4"
-	if err := db.Table(bindingsTable).Insert(ctx, data); err != nil {
-		t.Fatal(err)
-	}
+	backup := filepath.Join(dir, "backup.sqlite")
+	key := checkRetryMigration(t, open("previous.sqlite"), backup)
 	restored := open("backup.sqlite")
 	old := restored.Context(t.Context())
 	if exists, err := schema.HasColumn(old, bindingsTable, retryColumn); err != nil || exists {
 		t.Fatal("backup did not restore the previous schema", err)
 	}
-	if ticket, err := heads(old, "site.ga4").Value[int64](old, ticketColumn); err != nil || ticket != 7 {
+	if ticket, err := heads(old, key).Value[int64](old, ticketColumn); err != nil || ticket != 7 {
 		t.Fatal("backup lost existing binding", ticket, err)
 	}
+}
+
+func checkRetryMigration(t *testing.T, conn *db.DB, backup string) string {
+	t.Helper()
+	ctx := conn.Context(t.Context())
+	legacy := migrations()[:2]
+	m := db.Migrator{DB: conn, Migrations: legacy}
+	n, err := m.Migrate(ctx)
+	if err != nil || n != len(legacy) && n != 0 {
+		t.Fatal("first schema", n, err)
+	}
+	// A developer may rerun TestReportSQL on the same disposable database.
+	// The release fixtures always start with an empty database.
+	alreadyMigrated, err := schema.HasColumn(ctx, bindingsTable, retryColumn)
+	if err != nil || alreadyMigrated && n != 0 {
+		t.Fatal("unexpected initial schema", err)
+	}
+	key := strings.ToLower(rand.Text()) + ".ga4"
+	data := db.Values{keyColumn: key, scopeColumn: "previous", "version": 1, ticketColumn: 7}
+	if err := db.Table(bindingsTable).Insert(ctx, data); err != nil {
+		t.Fatal(err)
+	}
+	if backup != "" {
+		if _, err := db.Exec(ctx, "VACUUM INTO ?", backup); err != nil {
+			t.Fatal(err)
+		}
+	}
+	m.Migrations = migrations()
+	pending := len(m.Migrations) - len(legacy)
+	if alreadyMigrated {
+		pending = 0
+	}
+	for _, want := range []int{pending, 0} {
+		if n, err := m.Migrate(ctx); err != nil || n != want {
+			t.Fatal("additive migration", n, err)
+		}
+	}
+	got, err := heads(ctx, key).First[head](ctx)
+	if err != nil || got != (head{Version: 1, Ticket: 7, ScopeKey: "previous"}) {
+		t.Fatal("existing binding changed", got, err)
+	}
+	// The previous writer omits retry_after, as does the v1 upgrade fixture.
+	data[keyColumn] = "other-" + key
+	if err := db.Table(bindingsTable).Insert(ctx, data); err != nil {
+		t.Fatal(err)
+	}
+	return key
 }
 
 func TestLatestDuringPublication(t *testing.T) {
@@ -277,6 +297,14 @@ func TestReportSQL(t *testing.T) {
 			if url == "" {
 				t.Skip("set " + name + " to a dedicated disposable database")
 			}
+			t.Run("retry-migration", func(t *testing.T) {
+				conn, err := db.Open(db.Config{URL: url}, engine.driver)
+				if err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { _ = conn.Close() })
+				checkRetryMigration(t, conn, "")
+			})
 			for _, client := range []flint.Client{flint.React, flint.Vue} {
 				t.Run(string(client), func(t *testing.T) {
 					cfg := testConfig(readerFunc(func(_ context.Context, q GA4Query) (GA4Report, error) { return sample(q), nil }))

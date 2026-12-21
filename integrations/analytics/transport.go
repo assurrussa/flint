@@ -3,6 +3,7 @@ package analytics
 import (
 	"context"
 	"net/http"
+	"sync/atomic"
 
 	"go.laravel.com/date"
 	"go.laravel.com/db"
@@ -11,7 +12,10 @@ import (
 
 // Scope the SDK and token client to this job. A static access token can
 // outlive the local grant, including across a retry or a second batch.
-func (b binding) collectionContext(ctx context.Context) context.Context {
+func (b binding) collectionContext(ctx context.Context) (context.Context, *atomic.Bool) {
+	// Token clients can flatten transport errors into strings. Keep the
+	// local refusal separate from an actual upstream failure.
+	var skipped atomic.Bool
 	client := *oauth2.NewClient(ctx, nil)
 	base := client.Transport
 	if base == nil {
@@ -23,9 +27,9 @@ func (b binding) collectionContext(ctx context.Context) context.Context {
 		if req.Context().Done() == nil {
 			req = req.WithContext(ctx)
 		}
-		return b.send(ctx, base, req)
+		return b.send(ctx, base, req, &skipped)
 	})
-	return context.WithValue(ctx, oauth2.HTTPClient, &client)
+	return context.WithValue(ctx, oauth2.HTTPClient, &client), &skipped
 }
 
 type collectionTransport func(*http.Request) (*http.Response, error)
@@ -34,9 +38,14 @@ func (send collectionTransport) RoundTrip(req *http.Request) (*http.Response, er
 	return send(req)
 }
 
-func (b binding) send(ctx context.Context, base http.RoundTripper, req *http.Request) (*http.Response, error) {
+func (b binding) send(ctx context.Context, base http.RoundTripper, req *http.Request, skipped *atomic.Bool) (
+	*http.Response, error,
+) {
 	active, err := b.active(ctx).WhereLe(retryColumn, date.Now(ctx).UnixMilli()).Exists(ctx)
 	if err != nil || !active {
+		if err == nil {
+			skipped.Store(true)
+		}
 		if req.Body != nil {
 			_ = req.Body.Close()
 		}
