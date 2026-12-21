@@ -1,6 +1,6 @@
 import { copyFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
-import { grantOrderReports, signInDirectory } from './support.js';
+import { grantOrderReports, signIn, signInDirectory } from './support.js';
 
 const orders = '/panel/demo-orders';
 const diagnostic = page => page.getByRole('region', { name: /^SQL Inspector/ });
@@ -23,6 +23,28 @@ async function capture(page, info, width, scheme, open) {
     }
   }
 }
+
+test('a site session and site credentials cannot open the independent panel or inspect SQL', async ({ page }) => {
+  const email = 'admin@example.test';
+  await signIn(page, email);
+  for (const path of ['/panel', orders]) {
+    const response = await page.request.get(path, { maxRedirects: 0 });
+    expect(response.status()).toBe(302);
+    expect(response.headers().location).toMatch(/^\/panel\/login(?:\?|$)/);
+    expect(await response.text()).not.toMatch(/Northwind Works|flintInspector|SELECT COUNT/);
+  }
+
+  await page.goto('/panel/login?lang=en');
+  await page.getByLabel('Email', { exact: true }).fill(email);
+  await page.getByLabel('Password', { exact: true }).fill('local-flint-demo');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByRole('alert')).toContainText('Email or password is incorrect.');
+
+  const refresh = await page.request.get(orders, { headers: { 'X-Inertia': 'true', 'X-Flint-Refresh': '1' } });
+  expect(refresh.status()).toBe(409);
+  expect(refresh.headers()['x-inertia-location']).toMatch(/^\/panel\/login(?:\?|$)/);
+  expect(await refresh.text()).not.toMatch(/Northwind Works|flintInspector|SELECT COUNT/);
+});
 
 test('inspect page and SQL separately, expand queries by keyboard in both themes', async ({ page }, info) => {
   await signInDirectory(page);
