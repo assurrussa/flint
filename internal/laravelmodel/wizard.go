@@ -55,7 +55,7 @@ type WizardStore interface {
 // WizardForm is the optional capability used by the built-in create page.
 type WizardForm interface {
 	WizardSettings() *WizardSettings
-	CheckStep(ctx context.Context, input WizardInput) error
+	CheckStep(ctx context.Context, input WizardInput) (map[string][]resource.Choice, error)
 	LoadDraft(ctx context.Context) (WizardState, error)
 	SaveDraft(ctx context.Context, input WizardInput) (WizardState, error)
 }
@@ -72,10 +72,11 @@ type WizardInput struct {
 }
 
 type WizardState struct {
-	Revision    string                     `json:"revision"`
-	Step        string                     `json:"step,omitempty"`
-	Values      map[string]json.RawMessage `json:"values,omitempty"`
-	Unavailable []string                   `json:"unavailable,omitempty"`
+	Revision    string                       `json:"revision"`
+	Step        string                       `json:"step,omitempty"`
+	Values      map[string]json.RawMessage   `json:"values,omitempty"`
+	Unavailable []string                     `json:"unavailable,omitempty"`
+	Choices     map[string][]resource.Choice `json:"choices,omitempty"`
 }
 
 const wizardReview = "__review"

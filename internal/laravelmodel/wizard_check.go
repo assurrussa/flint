@@ -13,38 +13,76 @@ import (
 
 // A transition decodes the server's entire prefix. Later answers cannot
 // satisfy a dependency or make an incomplete model pass a write policy.
-func (s *store[T]) CheckStep(ctx context.Context, in WizardInput) error {
+func (s *store[T]) CheckStep(ctx context.Context, in WizardInput) (map[string][]resource.Choice, error) {
 	if s.wizard == nil {
-		return resource.ErrNotFound
+		return nil, resource.ErrNotFound
 	}
 	if err := s.Authorize(ctx, resource.Create); err != nil {
-		return err
+		return nil, err
 	}
 	n := slices.Index(s.wizard.steps, in.Step)
 	if n < 0 {
-		return resource.ErrInvalidQuery
+		return nil, resource.ErrInvalidQuery
 	}
 	fields, supplied := s.wizard.prefix(n, in.Values)
 	changes, err := validateValues(fields, resource.Create, supplied, binding.decode)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	var row T
 	s.assign(reflect.ValueOf(&row).Elem(), changes, resource.Create, false)
 	if err = s.checkFieldRules(resource.Create, row, changes, fields); err != nil {
-		return err
+		return nil, err
 	}
 	ctx, err = s.writeContext(ctx)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if _, err = s.mutationScope(ctx); err != nil {
-		return err
+		return nil, err
 	}
 	if err = s.validateRelations(ctx, changes); err != nil {
-		return err
+		return nil, err
 	}
-	return s.checkSteps(ctx, row, n)
+	if err = s.checkSteps(ctx, row, n); err != nil {
+		return nil, err
+	}
+	return s.wizardChoices(ctx, in.Step, supplied, changes)
+}
+
+// Reuse the scoped form list, which includes the selected row even if a
+// search found it outside the first page. Only resolve active, checked keys.
+func (s *store[T]) wizardChoices(
+	ctx context.Context, step string, values map[string]json.RawMessage, changes db.Values,
+) (map[string][]resource.Choice, error) {
+	var choices map[string][]resource.Choice
+	for _, rel := range s.relations {
+		field := rel.field.field
+		if rel.list == nil || values[field.Key] == nil {
+			continue
+		}
+		// Next only needs remote picks on this step. On restore the catalog
+		// may also have moved an ordinary selection past its first page.
+		if step != "" && (rel.search == nil && rel.tree == nil || s.wizard.steps[s.wizard.order[field.Key]] != step) {
+			continue
+		}
+		current := reflect.ValueOf(changes[field.Column])
+		if _, held := relationID(current); !held {
+			continue
+		}
+		items, found, err := rel.list(ctx, db.From(ctx), current, false)
+		if err != nil {
+			return nil, err
+		}
+		if !found {
+			return nil, unavailableDraftFields([]string{field.Key})
+		}
+		if choices == nil {
+			choices = make(map[string][]resource.Choice)
+		}
+		choices[field.Key] = items
+	}
+	return choices, nil
 }
 
 func (p *wizardPlan) prefix(n int, raw map[string]json.RawMessage) ([]binding, map[string]json.RawMessage) {

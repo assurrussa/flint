@@ -3,10 +3,12 @@ import test, { type TestContext } from 'node:test'
 
 import type { FormProps, Values } from '../src/shared/contracts.ts'
 import { createEditor } from '../src/shared/editor.ts'
+import { controlState } from '../src/shared/formRules.ts'
 import { formSections } from '../src/shared/presentation.ts'
 import { wizardView } from '../src/shared/wizard.ts'
 
-async function fixture(t: TestContext, replies: object[], initial?: Values, showOn = 'true') {
+async function fixture(t: TestContext, replies: object[], initial?: Values, showOn = 'true',
+  driver?: { kind: string, value: string, nullable: boolean }) {
   const tab = new EventTarget()
   const document = Object.assign(new EventTarget(), { querySelector: () => null })
   for (const [name, value] of [['window', tab], ['document', document]] as const) {
@@ -31,8 +33,8 @@ async function fixture(t: TestContext, replies: object[], initial?: Values, show
     resource: {
       key: 'venues', title: 'Venues', url: '/venues', canCreate: true,
       fields: keys.map((key, index) => ({
-        key, label: key, kind: ['boolean', 'text', 'select'][index]!, read: true, create: true, update: true,
-        nullable: key === 'owner', required: false, filter: false,
+        key, label: key, kind: [driver?.kind ?? 'boolean', 'text', 'select'][index]!, read: true, create: true, update: true,
+        nullable: key === 'owner' || key === 'contacts' && !!driver?.nullable, required: false, filter: false,
       })),
       presentation: {
         createLayout: { tabs: keys.map(key => ({ key, title: key, fields: [key] })) },
@@ -40,7 +42,7 @@ async function fixture(t: TestContext, replies: object[], initial?: Values, show
       },
     },
     choices: { owner: [{ value: '1', label: 'Private owner' }, { value: '2', label: 'Available owner' }] },
-    initialValues: { contacts: true },
+    initialValues: { contacts: driver?.value ?? true },
     mode: 'create', submitUrl: '/venues',
     wizard: { checkUrl: '/check', optional: ['contacts'], ...(drafts && { draftUrl: '/draft', draftFields: keys }) },
   }
@@ -53,7 +55,7 @@ async function fixture(t: TestContext, replies: object[], initial?: Values, show
     const sections = formSections(props, 'en', state.tus, state.values, state)
     return wizardView(props, state, sections, 'en', wizard.move)!
   }
-  return { editor, sent, view, canLeave: () => tab.dispatchEvent(new Event('beforeunload', { cancelable: true })) }
+  return { editor, sent, props, view, canLeave: () => tab.dispatchEvent(new Event('beforeunload', { cancelable: true })) }
 }
 
 test('Skip immediately passes the step hidden by clearing its controller', async t => {
@@ -71,6 +73,21 @@ test('Skip reveals a step that depends on an unchecked boolean', async t => {
   await view().controls.onAction('skip')
   assert.equal(view().step, 'phone')
 })
+
+for (const [kind, value, zero] of [['integer', '3', '0'], ['text', 'abc', '']] as const) {
+  for (const nullable of [false, true]) {
+    test(`Skip uses the server's ${nullable ? 'null' : 'zero'} value for ${kind} conditions`, async t => {
+      const { editor, sent, props, view } = await fixture(t, [{ valid: true }], undefined, zero, { kind, value, nullable })
+      assert.equal(view().controls.steps[1]?.key, 'owner')
+      await view().controls.onAction('skip')
+      assert.deepEqual(sent, [nullable ? { contacts: null } : {}])
+      assert.equal(view().step, nullable ? 'owner' : 'phone')
+      const phone = props.resource.fields[1]!
+      const { values } = editor.getState()
+      assert.equal(controlState({ ...props, wizard: undefined }, phone, values).concealed, true)
+    })
+  }
+}
 
 test('a draft re-read must confirm each value before clearing the unsaved changes guard', async t => {
   const { editor, sent, view, canLeave } = await fixture(t, [
@@ -96,6 +113,32 @@ test('a previous draft value omitted from a later save remains an unsaved edit',
   assert.equal(editor.getState().values.phone, '123')
   assert.equal(editor.getState().changed.phone, '123')
   assert.equal(canLeave(), false)
+})
+
+for (const restoring of [false, true]) {
+  test('review uses the authorized selection outside the initial choices after ' + (restoring ? 'restore' : 'Next'), async t => {
+    const choices = { owner: [{ value: '51', label: 'Outside first page' }] }
+    const { editor, view } = await fixture(t, restoring ? [] : [{ valid: true, choices }],
+      restoring ? { step: '__review', values: { owner: '51' }, choices } : { step: 'owner' })
+    if (!restoring) {
+      editor.set('owner', '51')
+      await view().controls.onAction('next')
+    }
+    assert.equal(view().summary?.find(field => field.key === 'owner')?.text, 'Outside first page')
+    assert.deepEqual(editor.getState().wizardChoices?.owner, choices.owner)
+  })
+}
+
+test('a draft confirmation does not clear a later search result outside its choice list', async t => {
+  const { editor, view } = await fixture(t, [
+    { revision: 'r2' }, { revision: 'r2', step: 'owner', values: { owner: '51' },
+      choices: { owner: [{ value: '51', label: 'Earlier choice' }] } },
+  ], { step: 'owner', values: { owner: '51' } })
+  const saving = view().controls.onAction('saveDraft')
+  editor.set('owner', '52')
+  await saving
+  assert.equal(editor.getState().values.owner, '52')
+  assert.equal(editor.getState().changed.owner, '52')
 })
 
 for (const edit of [false, true]) {

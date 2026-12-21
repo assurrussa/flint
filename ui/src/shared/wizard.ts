@@ -1,7 +1,7 @@
 import type { WizardAction, WizardProps } from '../form/wizard.ts'
 import type { Field, FormProps, Values } from './contracts.ts'
 import type { EditorState } from './editor.ts'
-import { controlState, fieldEntry, writableValues } from './formRules.ts'
+import { controlState, fieldEntry, omitWizardValue, writableValues } from './formRules.ts'
 import { display } from './gridValue.ts'
 import { localized, translate, type Language } from './locale.ts'
 import type { FormSection } from './presentation.ts'
@@ -80,7 +80,7 @@ export function wizardView(props: FormProps, state: EditorState, sections: FormS
 export function wizardValues(props: FormProps, values: Values) {
   const filtered = { ...writableValues(props, values, values) }
   for (const field of props.resource.fields) {
-    if (!field.nullable && !field.required && filtered[field.key] === null) delete filtered[field.key]
+    if (omitWizardValue(field, filtered[field.key])) delete filtered[field.key]
   }
   return filtered
 }
@@ -147,6 +147,11 @@ export function resourceWizard(props: FormProps, config: Config, editor: WizardE
     // Only the authorized read can confirm which answers survived the save.
     editor.baseline(data.values ?? {}, before && config.draftFields)
     const wizard = { step: data.step ?? '', revision: data.revision }
+    // A confirmed choice can be outside the initial result page. A newer
+    // search selection need not be present in that earlier bounded list.
+    const confirmed = Object.entries(data.choices ?? {}).filter(([key]) =>
+      !missing.includes(key) && (!before || fieldEntry(before, key) === fieldEntry(read().values, key)))
+    if (confirmed.length) show({ wizardChoices: Object.fromEntries(confirmed) })
     if (missing.length) {
       show({
         wizardChoices: Object.fromEntries(missing.map(key => [key, fieldEntry(data.choices, key) ?? []])),
@@ -230,7 +235,8 @@ export function resourceWizard(props: FormProps, config: Config, editor: WizardE
     if (!response.ok) return reject(response.status, data)
     if (saving) return confirmSave(data.revision!, before)
     if (!data.valid) return fail('Could not check the step. Try again.')
-    show({ wizard: patch({ step: keys[pos + 1]!, pending: undefined }) })
+    show({ wizard: patch({ step: keys[pos + 1]!, pending: undefined }),
+      ...(data.choices && { wizardChoices: data.choices }) })
   }
   return { load, move, reveal, unknownResult, cancel: () => lifetime.abort() }
 }

@@ -22,6 +22,8 @@ CASES = {
     "benchmarks": ("TestOrderListProfile",),
     "internal/commands": ("TestMakeResourceSuggestedFields", "TestMakeResourceRejectsInvalidFieldSelections",
                           "TestMakeResourceColumnNames"),
+    "internal/laravelmodel": ("TestWizardSearchSelection", "TestWizardDraftDependencies",
+                              "TestWizardServerPrefix", "TestWizardDraftTransaction"),
     "datagrid": ("TestPaginationConfig", "TestResolveActionsDoesNotPublishPartialResults"),
     "dashboard": ("TestWidgetDefaultWidths", "TestHostLoaders"),
     "form": ("TestPrepareKeepsHostValuesAndDefaultsPrivate", "TestPrepareRejectsMalformedDeclarations",
