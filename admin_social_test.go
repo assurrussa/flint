@@ -250,7 +250,7 @@ func TestSocialBuiltinsRejectApplicationOverrides(t *testing.T) {
 }
 
 func TestSocialExpiryDuringExchange(t *testing.T) {
-	client, _, _ := socialExchangeFixture(t, false, func(app *laraveltest.Client) {
+	client, _, _ := sessionBackend{}.socialExchangeFixture(t, false, func(app *laraveltest.Client) {
 		app.Travel(5 * time.Minute)
 	})
 	cookie, _ := beginSocialExchange(t, client, false)

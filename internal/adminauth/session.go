@@ -122,13 +122,7 @@ func serveSession(r *web.Request, next web.Next, interactive bool) *web.Response
 	touch := interactive && response.Status < http.StatusBadRequest &&
 		(ForegroundNavigation(r) || (r.Method != http.MethodGet && r.Method != http.MethodHead))
 	if err := saveSession(r, encrypter, current, loaded, touch); err != nil {
-		if errors.Is(err, ErrInvalid) {
-			return web.Abort(http.StatusForbidden).WithHeader("Cache-Control", "private, no-store")
-		}
-		if errors.Is(err, ErrExpired) {
-			return web.Text("Session expired. Sign in again.").WithStatus(419).WithHeader("Cache-Control", "private, no-store")
-		}
-		return web.Fail(err)
+		return sessionSaveFailure(err)
 	}
 	if current.ID() != loaded.id || source != name && loaded.id != "" && response.Status < http.StatusBadRequest {
 		// Issue a cookie for a new session ID or an adopted local session.
@@ -144,6 +138,16 @@ func serveSession(r *web.Request, next web.Next, interactive bool) *web.Response
 		response.Header.Add("Set-Cookie", fresh.String())
 	}
 	return response
+}
+
+func sessionSaveFailure(err error) *web.Response {
+	if errors.Is(err, ErrInvalid) {
+		return web.Abort(http.StatusForbidden).WithHeader("Cache-Control", "private, no-store")
+	}
+	if errors.Is(err, ErrExpired) {
+		return web.Text("Session expired. Sign in again.").WithStatus(419).WithHeader("Cache-Control", "private, no-store")
+	}
+	return web.Fail(err)
 }
 
 func sessionCookieSource(r *web.Request, name string, count int) string {
@@ -246,28 +250,34 @@ func saveSession(r *web.Request, encrypter *crypt.Encrypter, current *session.Se
 	data["ip_address"], data["user_agent"] = r.IP(), str.Take(r.UserAgent(), 500)
 	newSessionDeadlines(current, now, data)
 	return db.Transaction(r, func(tx context.Context) error {
-		if loaded.id != "" {
-			q := activeSessionRows(tx).WhereEq("id", loaded.id)
-			if loaded.social != nil {
-				q = matchingSessionPayload(tx, q, loaded.ciphertext)
-			}
-			n, err := q.Delete(tx)
-			if err != nil {
-				return err
-			}
-			if loaded.social != nil {
-				if n != 1 {
-					return ErrInvalid
-				}
-				if err := loaded.social.lockProvider(tx); err != nil {
-					return err
-				}
-			} else if n != 1 {
-				return ErrExpired
-			}
+		if err := loaded.deleteForRotation(tx); err != nil {
+			return err
 		}
 		return sessionRows(tx).Insert(tx, data)
 	})
+}
+
+func (loaded loadedSession) deleteForRotation(tx context.Context) error {
+	if loaded.id == "" {
+		return nil
+	}
+	q := activeSessionRows(tx).WhereEq("id", loaded.id)
+	mismatch := ErrExpired
+	if loaded.social != nil {
+		q = matchingSessionPayload(tx, q, loaded.ciphertext)
+		mismatch = ErrInvalid
+	}
+	n, err := q.Delete(tx)
+	if err != nil {
+		return err
+	}
+	if n != 1 {
+		return mismatch
+	}
+	if loaded.social != nil {
+		return loaded.social.lockProvider(tx)
+	}
+	return nil
 }
 
 func sessionPayload(encrypter *crypt.Encrypter, current *session.Session) db.Values {

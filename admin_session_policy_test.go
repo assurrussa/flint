@@ -63,30 +63,43 @@ func policyLogin(t *testing.T, client *webtest.Client, target string, remember b
 	return sendAdminCookieRequest(t, client, http.MethodPost, recoveryLogin, form, flintWireCookie(t, page))
 }
 
-func TestLocalSessionDeadlines(t *testing.T) {
-	const rememberLife = 4 * 24 * time.Hour
-	for _, backend := range []struct {
-		name, variable string
-		driver         db.Driver
-	}{
+type sessionBackend struct {
+	name, variable string
+	driver         db.Driver
+}
+
+func sessionDatabases() []sessionBackend {
+	return []sessionBackend{
 		{"sqlite", "", sqlite.Driver},
 		{"postgres", "FLINT_TEST_ADMIN_POSTGRES_URL", postgres.Driver},
 		{"mysql", "FLINT_TEST_ADMIN_MYSQL_URL", mysql.Driver},
-	} {
+	}
+}
+
+func (backend sessionBackend) start(t *testing.T, panel *flint.Panel) *laraveltest.Client {
+	t.Helper()
+	options := appearanceAppOptions(t, panel, policyPrefix)
+	if backend.driver != nil {
+		options.Drivers = []db.Driver{backend.driver}
+	}
+	if backend.variable != "" {
+		databaseURL := os.Getenv(backend.variable)
+		if databaseURL == "" {
+			t.Skip("set " + backend.variable + " to a disposable database")
+		}
+		options.Env = options.Env.With(map[string]string{"DATABASE_URL": databaseURL})
+	}
+	return startPolicyBrowser(t, options, true)
+}
+
+func TestLocalSessionDeadlines(t *testing.T) {
+	const rememberLife = 4 * 24 * time.Hour
+	for _, backend := range sessionDatabases() {
 		t.Run(backend.name, func(t *testing.T) {
 			panel := flint.New(flint.Config{}, flint.IndependentAuth(flint.IndependentAuthConfig{
 				Security: flint.AdminSecurityConfig{RememberDuration: rememberLife},
 			}))
-			options := appearanceAppOptions(t, panel, policyPrefix)
-			options.Drivers = []db.Driver{backend.driver}
-			if backend.variable != "" {
-				databaseURL := os.Getenv(backend.variable)
-				if databaseURL == "" {
-					t.Skip("set " + backend.variable + " to a disposable database")
-				}
-				options.Env = options.Env.With(map[string]string{"DATABASE_URL": databaseURL})
-			}
-			verifyLocalSessionDeadlines(t, startPolicyBrowser(t, options, true), rememberLife)
+			verifyLocalSessionDeadlines(t, backend.start(t, panel), rememberLife)
 		})
 	}
 }

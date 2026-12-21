@@ -109,14 +109,15 @@ func (h *Handler) checkPendingEmailLogin(r *web.Request, p emailPending) *web.Re
 	if !r.Session().Exists(ssoSessionKey) {
 		// A password login can still owe initial enrollment. A factor
 		// already on the account must have been satisfied before this step.
-		if !p.MFA && s.MFAOn() {
-			factor, err := adminauth.ReadFactor(r.Context(), p.Account.ID)
-			if err != nil {
-				return authFailure(r, err)
-			}
-			if factor.Kind != "" {
-				return Redirect(h.config.LoginURL)
-			}
+		if p.MFA || !s.MFAOn() {
+			return nil
+		}
+		factor, err := adminauth.ReadFactor(r.Context(), p.Account.ID)
+		if err != nil {
+			return authFailure(r, err)
+		}
+		if factor.Kind != "" {
+			return Redirect(h.config.LoginURL)
 		}
 		return nil
 	}

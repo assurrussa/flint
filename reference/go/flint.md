@@ -2477,7 +2477,7 @@ Panel is a Laravel package that mounts a Flint administrative panel.
 | [`RunAuthMail`](../../independent_auth.go#L261) | `RunAuthMail(ctx context.Context) error` RunAuthMail runs the independent authentication outbox until ctx is canceled. The caller supplies the server's Laravel application context and joins on shutdown. |
 | [`RunAuthMailCleanup`](../../independent_auth.go#L268) | `RunAuthMailCleanup(ctx context.Context) error` RunAuthMailCleanup clears expired outbox payloads without sending mail. Run it instead of RunAuthMail when independent authentication has no transport. Supply the server's Laravel application context and join it on shutdown. |
 | [`RunRecordAction`](../../operations.go#L395) | `RunRecordAction(ctx context.Context, key string, id string, action string, revision string) error` RunRecordAction applies a declared row action at the expected revision. The host supplies the actor. The action computes its own changes under lock. |
-| [`RunServerRuntime`](../../runtime.go#L140) | `RunServerRuntime(ctx context.Context, serve func(context.Context) error) (result error)` RunServerRuntime runs the enabled Flint services around a host's server. Pass the registered Laravel application's context and the host's normal server function (for example app.Run after selecting serve, or a closure around app.Serve). Call it once after migrations and before closing the application. Package registration and ordinary CLI commands never start it. |
+| [`RunServerRuntime`](../../runtime.go#L143) | `RunServerRuntime(ctx context.Context, serve func(context.Context) error) (result error)` RunServerRuntime runs the enabled Flint services around a host's server. Pass the registered Laravel application's context and the host's normal server function (for example app.Run after selecting serve, or a closure around app.Serve). Call it once after migrations and before closing the application. Package registration and ordinary CLI commands never start it. |
 | [`SaveProjectAppearance`](../../operations.go#L169) | `SaveProjectAppearance(ctx context.Context, input appearance.Project) (appearance.Outcome, error)` SaveProjectAppearance saves appearance at the expected revision in input. It requires the shared panel and appearance edit policies to grant access. |
 | [`ServerReady`](../../runtime.go#L27) | `ServerReady() bool` ServerReady reports whether the serving runtime has started its configured services. A registered panel managed directly by a host is ready here; that host may also check the services it starts itself. |
 | [`SetNotificationPreference`](../../notification_preferences.go#L81) | `SetNotificationPreference(ctx context.Context, id string, choice string) error` SetNotificationPreference changes an event choice for the verified principal on the panel application's context. The host must authenticate the acting account before binding the principal and enforce CSRF on its own HTTP form. It does not send a message. Use NotificationDefault or NotificationOff to restore the project default or turn off an optional event. |
@@ -3031,9 +3031,9 @@ SSOProvider names one adapter in IndependentAuthConfig.Providers.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Key`](../../internal/modules/adminauth/providers.go#L29) | `string` |
-| [`Label`](../../internal/modules/adminauth/providers.go#L30) | `string` |
-| [`Adapter`](../../internal/modules/adminauth/providers.go#L31) | `AdminSSO` |
+| [`Key`](../../internal/modules/adminauth/providers.go#L30) | `string` |
+| [`Label`](../../internal/modules/adminauth/providers.go#L31) | `string` |
+| [`Adapter`](../../internal/modules/adminauth/providers.go#L32) | `AdminSSO` |
 
 ### SSOProviders
 
