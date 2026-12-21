@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	laravel "go.laravel.com"
 	"go.laravel.com/db"
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/model"
@@ -248,6 +249,42 @@ func TestRichTextCompletionRejectsRemovedAdmin(t *testing.T) {
 		t.Fatalf("deleted actor: %v", err)
 	}
 	assertUnchangedClipParent(t, ctx, clip)
+}
+
+func TestRichTextCompletionRequiresCurrentEmailPolicy(t *testing.T) {
+	clip, mod := clipResources(new(bool))
+	p := flint.New(flint.Config{}, flint.IndependentAuth(), flint.Access(), mod)
+	opts := appearanceAppOptions(t, p, bootstrapGuardPrefix)
+	opts.Env = opts.Env.With(map[string]string{"APP_URL": recoveryOrigin, "BCRYPT_ROUNDS": "4"})
+	client := laraveltest.New(t, opts)
+	client.Command("migrate --force").AssertSuccessful()
+	owner := bootstrapAdmin(t, client, recoveryEmail)
+	ctx := flint.WithPrincipal(client.Context(), owner)
+	seedClips(t, ctx)
+	startInvitationTestAccess(t, ctx, p)
+	if _, err := p.AuthorizeResumableUpload(ctx, clip.target); err != nil {
+		t.Fatalf("initial admission: %v", err)
+	}
+
+	// The finalizer restores the original actor after a restart with stricter admission.
+	clip, mod = clipResources(new(bool))
+	p = flint.New(flint.Config{}, flint.IndependentAuth(flint.IndependentAuthConfig{
+		Security: flint.AdminSecurityConfig{EmailVerification: flint.EmailVerificationRequired, Mail: make(accountRecoveryMailbox, 1)},
+	}), flint.Access(), mod)
+	opts.Packages = []laravel.Package{p}
+	ctx = flint.WithPrincipal(laraveltest.New(t, opts).Context(), owner)
+	startInvitationTestAccess(t, ctx, p)
+	if _, err := p.CompleteRichTextUpload(ctx, clip.target, "ready"); !errors.Is(err, resource.ErrForbidden) {
+		t.Fatalf("unverified actor: %v", err)
+	}
+	assertUnchangedClipParent(t, ctx, clip)
+	if _, err := db.Table(bootstrapGuardPrefix+"admin_accounts").WhereEq("email", recoveryEmail).
+		Update(ctx, db.Values{"verified_email": recoveryEmail}); err != nil {
+		t.Fatal(err)
+	}
+	if id, err := p.CompleteRichTextUpload(ctx, clip.target, "ready"); err != nil || id != "clip-1" {
+		t.Fatalf("verified actor: %q %v", id, err)
+	}
 }
 
 func assertUnchangedClipParent(t *testing.T, ctx context.Context, clip *completedClip) {

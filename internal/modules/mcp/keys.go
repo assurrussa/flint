@@ -350,7 +350,7 @@ func (s *Service) checkMCPAccount(ctx context.Context, id, version int64, verifi
 	if err != nil && !db.IsNotFound(err) {
 		return rbac.ErrUnavailable
 	}
-	if err != nil || account.SecurityVersion != version {
+	if err != nil || account.SecurityVersion != version || account.NeedsEmail(s.security) {
 		return auth.ErrUnauthenticated
 	}
 	if !verified {
