@@ -64,18 +64,22 @@ go run . key:generate
 
 #### Install the Go module
 
-Run this command in your Laravel application, beside `go.mod`.
+To install Flint in a new Laravel Go application with Go modules, run
+these commands in the directory containing `go.mod`. The second command
+shows the versions Go selected for Flint and the framework.
 
 ```sh
 go get github.com/assurrussa/flint@v1.0.0-rc.1
+go list -m github.com/assurrussa/flint go.laravel.com
 ```
+
+In the fresh application, expect `github.com/assurrussa/flint v1.0.0-rc.1`
+and `go.laravel.com v0.4.0`. Keep the resulting `go.mod` and `go.sum`.
+The template starts with `go 1.27` and Flint raises it to `go 1.27.5`.
 
 The [posts tutorial](posts-tutorial.md) uses the same core tag.
 Install [optional adapters](integrations.md#install-matching-versions)
 separately at `v0.1.0-rc.1` if your application needs them.
-Keep the resulting `go.mod` and `go.sum`. The template
-starts with `go 1.27` and the pinned Flint dependency raises it to
-`go 1.27.5`. The framework stays at `go.laravel.com v0.4.0`.
 
 If your application already has a sign-in form, continue with
 [the staff policy](#existing-site-with-a-staff-policy).
@@ -83,9 +87,10 @@ If your application already has a sign-in form, continue with
 <details lang="ru">
 <summary>Как подключить Flint к Laravel Go</summary>
 
-В каталоге приложения с `go.mod` выполните команду установки из этого раздела. Зафиксируйте
-`go.mod` и `go.sum`. Для страницы на встроенном React или Vue отдельная сборка клиента не
-нужна.
+В каталоге приложения с `go.mod` установите Flint командой
+`go get github.com/assurrussa/flint@v1.0.0-rc.1`. Проверьте версии через
+`go list -m` из примера выше и сохраните `go.mod` и `go.sum`.
+Для встроенных клиентов React и Vue отдельная сборка не нужна.
 
 </details>
 
