@@ -1,0 +1,85 @@
+import { copyFile } from 'node:fs/promises';
+import { expect, test } from '@playwright/test';
+import { grantOrderReports, signInDirectory } from './support.js';
+
+const path = '/panel/developer/fields';
+const products = path + '/demo-products';
+const orders = path + '/demo-orders';
+const data = async page => JSON.parse(await page.locator('script[data-page]').first().textContent());
+
+test('a developer can inspect bindings across resources without storing schema or row values', async ({ page }, info) => {
+  await signInDirectory(page);
+  await page.goto('/panel/demo-products');
+  await expect(page.getByRole('link', { name: 'Model fields', exact: true }).first()).toBeVisible();
+  expect(JSON.stringify(await data(page))).not.toContain('flintModelFields');
+  await page.getByRole('link', { name: 'Model fields', exact: true }).first().click();
+  await expect(page.getByRole('heading', { name: 'Model fields', exact: true })).toBeVisible();
+  const picker = page.getByRole('combobox', { name: 'Resource', exact: true });
+  await picker.selectOption({ label: 'demo-products' });
+  await expect(page).toHaveURL(new RegExp(products + '$'));
+  const table = page.getByRole('table', { name: 'Field map' });
+  await expect(table).toContainText('SellerID');
+  await expect(table).toContainText('seller_id');
+  await expect(table).toContainText('belongs_to');
+  await expect(table).toContainText('Column found');
+  await expect(table).not.toContainText('Column missing');
+  await expect(table).not.toContainText('Cannot verify');
+  await page.reload();
+  const initial = await data(page);
+  const snapshot = initial.flash.flintModelFields;
+  expect(snapshot.report.ok).toBe(true);
+  expect(snapshot.report.resource).toBe('demo-products');
+  expect(snapshot.report.fields.some(f => f.goField === 'SellerID' && f.column === 'seller_id')).toBeTruthy();
+  expect(JSON.stringify(snapshot)).not.toMatch(/Northwind Works|directory-owner@|csrf|DATABASE_URL|sqlite:/i);
+  expect(JSON.stringify(initial.props)).not.toMatch(/flintModelFields|SellerID|goField/);
+  expect(await page.evaluate(() => JSON.stringify(history.state))).not.toMatch(/flintModelFields|SellerID|goField/);
+  for (const width of [1280, 375]) {
+    await page.emulateMedia({ colorScheme: width === 375 ? 'dark' : 'light' });
+    await page.setViewportSize({ width, height: 900 });
+    await expect(table).toBeVisible();
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    if (width === (info.project.name === 'react' ? 1280 : 375)) {
+      await page.mouse.move(1, 1);
+      await page.evaluate(() => document.fonts.ready);
+      const file = info.outputPath('model-fields.png');
+      await page.screenshot({ path: file, animations: 'disabled' });
+      await info.attach('model-fields', { path: file, contentType: 'image/png' });
+      if (process.env.FLINT_TEST_FIELDS_SCREENSHOTS === '1') {
+        await copyFile(file, new URL('../../../../docs/model-fields-' + info.project.name + '.png', import.meta.url));
+      }
+    }
+  }
+  await picker.selectOption({ label: 'demo-orders' });
+  await expect(page).toHaveURL(new RegExp(orders + '$'));
+  await expect(table).toContainText('has_many');
+  await expect(table).not.toContainText('Northwind Works');
+  await expect(table).not.toContainText('Cannot verify');
+  await page.goBack();
+  await expect(page).toHaveURL(new RegExp(products + '$'));
+  await expect(page.locator('[data-flint-diagnostic]')).toHaveCount(0);
+});
+
+test('ordinary list grants cannot disclose bindings via HTML, Inertia or partial visits', async ({ page, browser }) => {
+  await signInDirectory(page);
+  await grantOrderReports(page);
+  const reader = await browser.newPage({ baseURL: new URL(page.url()).origin });
+  try {
+    await signInDirectory(reader, 'directory-member@example.test');
+    await reader.goto('/panel/demo-orders');
+    await expect(reader.getByRole('heading', { name: 'Demo orders' })).toBeVisible();
+    await expect(reader.getByRole('link', { name: 'Model fields', exact: true })).toHaveCount(0);
+    const initial = await data(reader);
+    expect(JSON.stringify(initial)).not.toMatch(/flintModelFields|SellerID|goField/);
+    const inertia = { 'X-Inertia': 'true', 'X-Inertia-Version': initial.version };
+    for (const url of [path, orders, products]) {
+      for (const headers of [{}, inertia, { ...inertia, 'X-Inertia-Partial-Component': 'Flint/ModelFields',
+        'X-Inertia-Partial-Data': 'fields,flintModelFields,report' }]) {
+        const response = await reader.request.get(url, { headers, maxRedirects: 0 });
+        expect(response.status()).toBe(403);
+        expect(await response.text()).not.toMatch(/flintModelFields|SellerID|goField|field_invoices|Northwind Works/);
+      }
+    }
+  } finally {
+    await reader.close();
+  }
+});

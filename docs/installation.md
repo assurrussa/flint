@@ -65,10 +65,10 @@ go run . key:generate
 Run this command in your Laravel application, beside `go.mod`.
 
 ```sh
-go get github.com/assurrussa/flint@v0.0.0-20261220223550-684882896fe6
+go get github.com/assurrussa/flint@v0.0.0-20261220233916-5660e906c692
 ```
 
-Use this [tested pre-release revision](https://github.com/assurrussa/flint/commit/684882896fe66a2a18953ea2271da7d4277acc35)
+Use this [tested pre-release revision](https://github.com/assurrussa/flint/commit/5660e906c69290dd2a86a48f72e35884f16e21d1)
 for the examples in this guide, the [posts tutorial](posts-tutorial.md)
 and the [optional integrations](integrations.md#install-matching-versions).
 Keep the resulting `go.mod` and `go.sum`. The template

@@ -180,7 +180,7 @@ async function spot(
     locale,
   })
   const root = join(dist, client)
-  const props = { ...shared(theme), ...extra }
+  const { fixtureFlash: flash = {}, ...props } = { ...shared(theme), ...extra }
   const u = props.activeUrl || '/admin/access'
   const html =
     '<!doctype html><html lang="' + locale + '" data-palette="flint" data-theme-mode="' +
@@ -192,7 +192,7 @@ async function spot(
       ? '<script type="application/json" id="flint-document-data">' + JSON.stringify(guest) + '</script>'
       : '') +
     '<div id="app"></div><script type="application/json" data-page="app">' +
-    JSON.stringify({ component, props, url: u, version: 'fixture', flash: {} }) +
+    JSON.stringify({ component, props, url: u, version: 'fixture', flash }) +
     '</script></body></html>'
   if (locale === 'en' && /\p{Script=Cyrillic}/u.test(html)) throw Error('Untranslated fixture for ' + component)
   p.on('pageerror', (e) => failures.push([client, component, width, e.message]))
@@ -696,6 +696,25 @@ const data = {
           buttons: [{ action: 'change', label: t('Change password', 'Изменить пароль') }],
         },
       ],
+    },
+  },
+  ModelFields: {
+    activeUrl: '/admin/developer/fields/invoices',
+    fixtureFlash: {
+      flintModelFields: {
+        choices: [{ key: 'invoices', url: '/admin/developer/fields/invoices' }],
+        report: {
+          ok: false, resource: 'invoices', model: 'models.Invoice',
+          fields: [
+            { key: 'title', kind: 'text', model: 'models.Invoice', goField: 'Title', goType: 'string',
+              table: 'invoices', column: 'subject', source: 'field', status: 'found' },
+            { key: 'seller.company', kind: 'text', model: 'models.Seller', goField: 'DisplayName', goType: 'string',
+              table: 'sellers', column: 'company', source: 'related', relation: 'belongs_to', target: 'models.Seller', status: 'missing' },
+            { key: 'amount', kind: 'decimal', model: 'models.Invoice', goField: 'Amount', goType: 'numeric.Decimal',
+              table: 'invoices', column: 'amount', source: 'field', status: 'unverifiable' },
+          ],
+        },
+      },
     },
   },
   StaffProfiles: {
