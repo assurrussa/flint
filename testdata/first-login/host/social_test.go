@@ -184,7 +184,7 @@ func checkSocialBrowser(t *testing.T, mode, client, base string) {
 			security.MFA, security.EmailFactor = flint.MFARequired, true
 		}
 		modules = append(modules, flint.IndependentAuth(flint.IndependentAuthConfig{
-			SocialProviders: []flint.SocialProvider{provider},
+			SocialProviders: &flint.SocialProviders{provider},
 			Security:        security,
 		}))
 	}

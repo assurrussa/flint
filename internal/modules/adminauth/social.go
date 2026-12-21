@@ -38,7 +38,7 @@ func (h ssoHandler) socialBegin(r *web.Request) *web.Response {
 func (h ssoHandler) socialCallback(r *web.Request) *web.Response {
 	ctx := r.Context()
 	pending, ok := r.Session().Value[ssoAttempt](h.socialKey())
-	if !ok || pending.Provider != h.provider.Key {
+	if !ok || pending.Provider != h.provider.Key || !adminauth.GuardSocialExchange(ctx, pending.Provider, pending.Epoch) {
 		return web.Abort(http.StatusForbidden)
 	}
 	active, err := adminauth.ActiveSSOEpoch(ctx, h.provider.Key, pending.Epoch)

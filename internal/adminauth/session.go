@@ -108,6 +108,7 @@ func serveSession(r *web.Request, next web.Next, interactive bool) *web.Response
 	}
 
 	request := bindCSRFRecovery(panelweb.WithServerSession(r), encrypter, loaded.id)
+	request = request.WithContext(context.WithValue(request.Context(), loadedSessionKey{}, &loaded))
 	response := next(request)
 	response.Header.Set("Cache-Control", "private, no-store")
 	if live || response.Header.Get(CSRFRecoveryHeader) != "" {
@@ -121,6 +122,9 @@ func serveSession(r *web.Request, next web.Next, interactive bool) *web.Response
 	touch := interactive && response.Status < http.StatusBadRequest &&
 		(ForegroundNavigation(r) || (r.Method != http.MethodGet && r.Method != http.MethodHead))
 	if err := saveSession(r, encrypter, current, loaded, touch); err != nil {
+		if errors.Is(err, ErrInvalid) {
+			return web.Abort(http.StatusForbidden).WithHeader("Cache-Control", "private, no-store")
+		}
 		if errors.Is(err, ErrExpired) {
 			return web.Text("Session expired. Sign in again.").WithStatus(419).WithHeader("Cache-Control", "private, no-store")
 		}
@@ -198,7 +202,10 @@ func expireConflictingSessionCookies(r *web.Request, response *web.Response, nam
 	}
 }
 
+type loadedSessionKey struct{}
+
 type loadedSession struct {
+	social         *socialExchange
 	id, ciphertext string
 	encoded        []byte
 }
@@ -240,11 +247,22 @@ func saveSession(r *web.Request, encrypter *crypt.Encrypter, current *session.Se
 	newSessionDeadlines(current, now, data)
 	return db.Transaction(r, func(tx context.Context) error {
 		if loaded.id != "" {
-			n, err := activeSessionRows(tx).WhereEq("id", loaded.id).Delete(tx)
+			q := activeSessionRows(tx).WhereEq("id", loaded.id)
+			if loaded.social != nil {
+				q = matchingSessionPayload(tx, q, loaded.ciphertext)
+			}
+			n, err := q.Delete(tx)
 			if err != nil {
 				return err
 			}
-			if n != 1 {
+			if loaded.social != nil {
+				if n != 1 {
+					return ErrInvalid
+				}
+				if err := loaded.social.lockProvider(tx); err != nil {
+					return err
+				}
+			} else if n != 1 {
 				return ErrExpired
 			}
 		}

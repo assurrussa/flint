@@ -122,7 +122,10 @@ func configureIndependentAuth(env *config.Env) (flint.IndependentAuthConfig, *fl
 	if err != nil {
 		return cfg, access, err
 	}
-	cfg.SocialProviders = social
+	if len(social) > 0 {
+		providers := flint.SocialProviders(social)
+		cfg.SocialProviders = &providers
+	}
 	return cfg, access, nil
 }
 

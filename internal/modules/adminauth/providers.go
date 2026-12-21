@@ -13,6 +13,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"go.laravel.com/auth/social"
 	"go.laravel.com/db"
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
@@ -33,6 +34,9 @@ type Provider struct {
 
 // ProviderList is an ordered list of configured sign-in methods.
 type ProviderList []Provider
+
+// SocialProviderList lists the Laravel Social drivers enabled for the panel.
+type SocialProviderList []sociallogin.Provider
 
 // Providers is in display order. Lookup always uses an exact key.
 type Providers []method
@@ -64,10 +68,29 @@ func NormalizeProviders(o Options) (Providers, error) {
 			result = append(result, method{Provider: p})
 		}
 	}
-	for _, p := range o.SocialProviders {
-		result = append(result, method{Provider: Provider{Key: string(p.Driver), Label: p.Label}, social: &p})
+	if o.SocialProviders != nil {
+		for _, p := range *o.SocialProviders {
+			result = append(result, method{Provider: Provider{Key: string(p.Driver), Label: p.Label}, social: &p})
+		}
 	}
 	return result, nil
+}
+
+// ValidateSocialDrivers rejects application overrides that would silently
+// reuse a built-in provider's existing subject namespace.
+func (providers Providers) ValidateSocialDrivers(registered map[social.Provider]social.OAuth2) error {
+	for _, provider := range providers {
+		if provider.social == nil {
+			continue
+		}
+		switch driver := provider.social.Driver; driver {
+		case social.Google, social.GitHub, social.Microsoft:
+			if _, replaced := registered[driver]; replaced {
+				return fmt.Errorf("flint: use a distinct driver name instead of overriding %q for social login", driver)
+			}
+		}
+	}
+	return nil
 }
 
 func (providers Providers) lookup(key string) (method, bool) {

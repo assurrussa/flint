@@ -4,6 +4,7 @@ package sociallogin
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"net/url"
 	"regexp"
@@ -90,8 +91,8 @@ func (p Provider) Settings(ctx context.Context, callback string) (social.Options
 }
 
 type attempt struct {
-	Source, Callback string
-	Expires          int64
+	Source, Callback, ID string
+	Expires              int64
 }
 
 func (p Provider) key() string { return "flint.social." + string(p.Driver) }
@@ -101,7 +102,9 @@ func (p Provider) Begin(r *web.Request, callback string) *web.Response {
 		return web.Abort(403)
 	}
 	options, source := p.Settings(r.Context(), callback)
-	r.Session().Put(p.key(), attempt{source, callback, date.Now(r).Add(5 * time.Minute).Unix()})
+	r.Session().Put(p.key(), attempt{
+		Source: source, Callback: callback, ID: rand.Text(), Expires: date.Now(r).Add(5 * time.Minute).Unix(),
+	})
 	return social.RedirectWith(r, p.Driver, options)
 }
 
@@ -129,6 +132,9 @@ func (p Provider) Finish(r *web.Request, callback string) (Identity, error) {
 		if err != nil {
 			return Identity{}, ErrDenied
 		}
+	}
+	if saved.Expires <= date.Now(r).Unix() {
+		return Identity{}, ErrDenied
 	}
 	return identity, nil
 }
