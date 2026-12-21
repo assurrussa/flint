@@ -87,25 +87,27 @@ To choose another port, run `make starter-inspector-react PORT=8001`.
 
 ### Use your existing starter
 
-After [setting up the starter](#run-the-example), run one client at a time
-from the repository root. These commands assume the local independent login,
-Flint Access and demo catalogue from `.env.example`.
+With `APP_ENV=local` or `development`, the starter enables SQL inspection
+and extended in-memory telemetry by default. [Set up the starter](#run-the-example)
+with independent login and Flint Access. Run one client at a time.
 
 ```sh
-FLINT_SQL_INSPECTOR=auto FLINT_TELEMETRY=extended make starter-react
+make starter-react
 # Stop the server before switching clients.
-FLINT_SQL_INSPECTOR=auto FLINT_TELEMETRY=extended make starter-vue
+make starter-vue
 ```
 
-Sign in as the panel owner at `/admin/login` and open **Demo orders** at
-`/admin/demo-orders`. If you set `FLINT_BASE_PATH`, replace `/admin` with
-that prefix.
+Sign in at `/admin/login` and open **Demo orders** at `/admin/demo-orders`.
+Replace `/admin` with your configured panel prefix. A site session at
+`/login` cannot open the independent panel, even for a site user marked as
+an admin. The starter never grants inspection rights through the `users` table.
 
-Other roles need access to the list and `inspector.view` for timings.
-Query shapes also require `inspector.debug`. With ordinary host login
-(`FLINT_INDEPENDENT_AUTH=false`, `FLINT_REALTIME=false`), the starter
-uses site policies without Flint Access, so the inspector stays hidden.
-Use the disposable preview above to keep your login settings.
+The panel owner can inspect orders. For another Flint administrator, use
+**Access → Roles** to grant access to the list and `inspector.view` for
+timings. Add `inspector.debug` to show anonymized query shapes. Debug alone
+grants nothing. The inspector stays disabled with host login or without
+Flint Access. Set `FLINT_SQL_INSPECTOR=off` or `FLINT_TELEMETRY=off` to
+disable each feature separately.
 
 Telemetry tracks HTTP requests, database pool use, jobs and imports across
 a process. To read the counters, configure a private directory for
@@ -473,6 +475,13 @@ Choose the extension surface based on what you need:
   Keep the page in Flint's existing Inertia shell.
 
 ## Deploy the starter on Dokploy
+
+The production example uses independent Flint accounts and disables SQL
+inspection by default. To demonstrate inspection only on **Demo orders**,
+set `FLINT_SQL_INSPECTOR=orders` for the HTTP service and recreate it.
+The [same permissions](#use-your-existing-starter) apply. Remove the
+override and recreate the service to disable it. The `auto` setting never
+enables inspection in production.
 
 1. Create a Docker Compose service from the Flint Git repository, select `main`, and set the Compose path to `./compose.dokploy.yaml`. Enable Dokploy's .env creation and deploy manually. Use the standard Dokploy network for the public `admin` service. PostgreSQL and the queue worker stay on the private Compose network. [Docker Compose in Dokploy](https://docs.dokploy.com/docs/core/docker-compose)
 2. Set `APP_URL` to the public HTTPS origin with no path. Set a dedicated `POSTGRES_PASSWORD`. Generate `APP_KEY` as `base64:` followed by the output of `openssl rand -base64 32`. Generate `FIRST_ADMIN_SETUP_TOKEN` separately with `openssl rand -hex 32`. Keep the application key, database credentials and named PostgreSQL volume through redeployments.

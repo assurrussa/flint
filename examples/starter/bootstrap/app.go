@@ -91,9 +91,9 @@ func BuildWithModules(env *config.Env, compose func([]flint.Module) []flint.Modu
 }
 
 func build(
-	env *config.Env, video DemoVideo, compose func([]flint.Module) []flint.Module, queueSnapshots ...flint.QueueSnapshotSource,
+	raw *config.Env, video DemoVideo, compose func([]flint.Module) []flint.Module, queueSnapshots ...flint.QueueSnapshotSource,
 ) (laravel.Options, *flint.Panel) {
-	env = applyExampleDefaults(env)
+	env := applyExampleDefaults(raw)
 	independent := independentAuth(env)
 	panel := flint.Config{BasePath: env.String("FLINT_BASE_PATH", "")}
 	site, signIn, signOut := "/", "/login", "/logout"
@@ -170,7 +170,8 @@ func build(
 	if pilot != nil {
 		modules = append(modules, flint.Module{ID: "starter.category-realtime", ServerRuntime: pilot.gateway.serverRuntime})
 	}
-	modules, inspectorErr := developerModules(env, &panel, accessCfg != nil, modules)
+	// The implicit local app default must not enable inspection without an explicit APP_ENV.
+	modules, inspectorErr := developerModules(raw, &panel, accessCfg != nil, modules)
 	appPanel := flint.New(panel, compose(modules)...)
 	options := laravel.Options{
 		Env:      env,
@@ -277,7 +278,7 @@ func developerModules(
 			return flint.Can(r, flint.ModelFieldsView)
 		}))
 	}
-	return starterInspector(env, panel, modules)
+	return starterInspector(env, panel, access, modules)
 }
 
 func backgroundModules(env *config.Env, editable bool, modules []flint.Module) ([]flint.Module, error) {
@@ -382,6 +383,10 @@ func applyExampleDefaults(env *config.Env) *config.Env {
 		"SESSION_DRIVER":   databaseDriver,
 		"LOG_LEVEL":        "warn",
 		"QUEUE_CONNECTION": "sync",
+	}
+	// Only an explicit development environment opts into local diagnostics.
+	if starterDevelopment(env) {
+		defaults["FLINT_TELEMETRY"] = "extended"
 	}
 	// Screens observe the configured drivers. Hiding a monitor must never
 	// change execution, migration registration or invitation availability.

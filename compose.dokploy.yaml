@@ -102,6 +102,8 @@ services:
       SERVER_HOST: 0.0.0.0
       SERVER_PORT: "8080"
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-dokploy-traefik}
+      # Optional demo for authorized Flint administrators on Demo orders only.
+      FLINT_SQL_INSPECTOR: ${FLINT_SQL_INSPECTOR:-off}
       FLINT_AUTO_MIGRATE: ${FLINT_AUTO_MIGRATE:-true}
       FLINT_MCP_REMOTE: ${FLINT_MCP_REMOTE:-false}
       FLINT_MCP_REMOTE_PROPOSALS: ${FLINT_MCP_REMOTE_PROPOSALS:-false}

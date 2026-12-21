@@ -41,6 +41,17 @@ def check(flags):
                 raise SystemExit(f"postgres must not receive {key}")
 
 
+for overrides in ({}, {"FLINT_SQL_INSPECTOR": "orders"}):
+    rendered = render(overrides)
+    admin = rendered["admin"]["environment"]
+    if admin.get("FLINT_SQL_INSPECTOR") != overrides.get("FLINT_SQL_INSPECTOR", "off"):
+        raise SystemExit("unexpected SQL inspector mode")
+    if admin.get("APP_ENV") != "production" or any(admin.get(k) != "true" for k in ("FLINT_INDEPENDENT_AUTH", "FLINT_ACCESS")):
+        raise SystemExit("the deployed starter requires independent Flint login and Access")
+    if any("FLINT_SQL_INSPECTOR" in rendered[name]["environment"] for name in ("worker", "postgres")):
+        raise SystemExit("SQL inspection must be confined to the HTTP service")
+
+
 check({})
 for local, proposals in itertools.product(("false", "true"), repeat=2):
     check({"FLINT_MCP": local, "FLINT_MCP_PROPOSALS": proposals})
