@@ -208,6 +208,7 @@ func build(
 		},
 	}
 	options.Migrations = append(options.Migrations, profileMigrations...)
+	options.Migrations = append(options.Migrations, venueMigrations(env, surfaces.editableProducts)...)
 	if !independent && env.Bool("FLINT_DEMO_ADMIN_PROFILES", false) {
 		options.Migrations = append(slices.Clone(options.Migrations), migrations.AdminProfile())
 		options.Seeders = append(slices.Clone(options.Seeders), seeders.AdminProfile)

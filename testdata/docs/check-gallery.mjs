@@ -8,6 +8,7 @@ const require = createRequire(new URL('../../examples/starter/web/package.json',
 const { chromium, expect } = require('@playwright/test')
 const [, , origin, work] = process.argv
 const copies = new Map()
+const portableComponents = ['Form', 'Wizard', 'DataGrid']
 const report = process.env.FLINT_REPORT_DIR
 if (report) await mkdir(join(report, 'gallery'), { recursive: true })
 const directory = new URL('../../ui/src/shared/examples/', import.meta.url)
@@ -51,7 +52,7 @@ try {
           const demo = page.locator('[data-example="' + name + '"]')
           await expect(demo).toBeVisible()
           const packagePicker = source.getByLabel('Example package')
-          const portable = name === 'Form' || name === 'DataGrid'
+          const portable = portableComponents.includes(name)
           await expect(packagePicker).toHaveCount(portable ? 1 : 0)
           if (report && name === 'Form') {
             await source.getByRole('tab', { selected: true }).press(client === 'react' ? 'Home' : 'End')
@@ -187,7 +188,7 @@ async function testInline(client) {
 // Each app resolves one extracted archive with no source aliases. Keep the
 // copied examples on stock Vite, separate from the full SDK dialog tests.
 async function testConsumers(browser) {
-  assert.equal(copies.size, 8)
+  assert.equal(copies.size, portableComponents.length * 2 * 2) // two packages, two clients
   const tools = join(work, 'node_modules/.bin')
   for (const target of ['standalone', 'panel', 'dialogs']) {
     for (const client of ['react', 'vue']) {
@@ -205,7 +206,7 @@ async function testConsumers(browser) {
       const imports = react ? "import { createRoot } from 'react-dom/client'" : "import { createApp } from 'vue'"
       const lines = [imports]
       const dialogs = target === 'dialogs'
-      const components = dialogs ? ['Dialogs'] : ['Form', 'DataGrid']
+      const components = dialogs ? ['Dialogs'] : portableComponents
       if (dialogs) {
         await writeFile(join(app, 'vite.config.mjs'), `
           import { flintBuild } from '@assurrussa/${pkg}/build'
@@ -233,7 +234,7 @@ async function testConsumers(browser) {
       else for (const component of components) await exercise(page, component)
       assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
       await page.close()
-      console.log('PASS', id, dialogs ? 'Modal and Drawer focus' : 'copied Form and DataGrid')
+      console.log('PASS', id, dialogs ? 'Modal and Drawer focus' : 'copied Form, Wizard and DataGrid')
     }
   }
 }
@@ -324,6 +325,15 @@ async function exercise(page, name) {
         name: 'draft.txt', mimeType: 'text/plain', buffer: Buffer.from('Draft'),
       })
       return expect(demo).toContainText('draft.txt')
+    case 'Wizard':
+      await text.fill('Canal Hall')
+      await button('Next').click()
+      await expect(demo.getByText('Canal Hall', { exact: true })).toBeVisible()
+      await button('Back').click()
+      await expect(text).toHaveValue('Canal Hall')
+      await button('Next').click()
+      await button('Confirm').click()
+      return expect(output).toHaveText('Confirmed Canal Hall')
     case 'Form':
       await text.press('Enter')
       await expect(text).toHaveAccessibleDescription('Enter a title.')

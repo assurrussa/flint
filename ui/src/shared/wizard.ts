@@ -1,0 +1,213 @@
+import type { WizardAction, WizardProps } from '../form/wizard.ts'
+import type { FormProps, Values } from './contracts.ts'
+import type { EditorState } from './editor.ts'
+import { fieldEntry, writableValues } from './formRules.ts'
+import { display } from './gridValue.ts'
+import { localized, translate, type Language } from './locale.ts'
+import type { FormSection } from './presentation.ts'
+import { requestJSON } from './request.ts'
+
+const review = '__review'
+const changed = 'This draft has changed. Reopen the form.'
+const unavailable = 'This choice is no longer available.'
+const uncertain = 'The result could not be confirmed. Check the record before retrying.'
+type Config = NonNullable<FormProps['wizard']>
+type Pending = 'load' | 'check' | 'save'
+type WizardState = {
+  step: string
+  revision?: string
+  pending?: Pending
+  notice?: string
+  stopped?: boolean
+}
+
+interface Reply {
+  step?: string
+  revision?: string
+  values?: Values
+  unavailable?: string[]
+  valid?: boolean
+  choices?: FormProps['choices']
+  message?: string
+  errors?: Record<string, string>
+  errorCodes?: Record<string, string>
+}
+
+export function wizardInitial(config: Config): WizardState {
+  return { step: '', pending: config.draftUrl ? 'load' : undefined }
+}
+
+type Move = (action: WizardAction, key: string, shown: FormSection[]) => Promise<void>
+
+export function wizardView(props: FormProps, state: EditorState, shown: FormSection[], language: Language, move: Move) {
+  const config = props.wizard
+  const w = state.wizard
+  if (!config || !w) return
+  const t = (text: string) => translate(language, text)
+  const steps = shown.map(section => ({
+    key: section.key, title: section.label, optional: config.optional?.includes(section.key),
+  }))
+  steps.push({ key: review, title: t('Review'), optional: false })
+  const step = steps.some(item => item.key === w.step) ? w.step : steps[0]!.key
+  const controls: WizardProps = {
+    steps, step, saveDraft: !!config.draftUrl, busy: state.busy || !!w.pending || w.stopped,
+    onAction: action => move(action, step, shown),
+    labels: { progress: t('Progress'), back: t('Back'), next: t('Next'), skip: t('Skip'), finish: t('Confirm'), saveDraft: t('Save draft') },
+  }
+  const summary = step !== review ? undefined : shown.flatMap(section => section.fields
+    .filter(field => !field.inactive && field.read && !field.component)
+    .map(field => {
+      const value = fieldEntry(state.values, field.key)
+      const choices = fieldEntry(state.wizardChoices, field.key) ?? fieldEntry(props.choices, field.key)
+      const choice = choices?.find(item => item.value === String(value))
+      const text = choice ? localized(language, choice.label, choice.labels) :
+        choices || value == null || value === '' ? '—' : display(value, language, field.currency, undefined, field.kind)
+      return { key: field.key, label: localized(language, field.label, field.labels), text }
+    }))
+  return {
+    controls, step, summary,
+    notice: w.pending === 'load' ? t('Loading draft…') : w.pending === 'save' ? t('Saving draft…') : w.notice && t(w.notice),
+    advance: () => controls.onAction(step === review ? 'finish' : 'next'),
+  }
+}
+
+export function wizardValues(props: FormProps, values: Values) {
+  const filtered = { ...writableValues(props, values, values) }
+  for (const field of props.resource.fields) {
+    if (!field.nullable && !field.required && filtered[field.key] === null) delete filtered[field.key]
+  }
+  return filtered
+}
+
+interface WizardEditor {
+  read: () => EditorState
+  show: (patch: Partial<EditorState>) => void
+  clear: (key: string) => void
+  baseline: (values: Values) => void
+  finish: () => Promise<void>
+}
+
+export function resourceWizard(props: FormProps, config: Config, editor: WizardEditor) {
+  const { read, show } = editor
+  const lifetime = new AbortController()
+  let started = false
+  const current = () => read().wizard!
+  const patch = (values: Partial<WizardState>) => ({ ...current(), ...values })
+  const fail = (message: string, stopped = false) => show({
+    message, code: undefined, wizard: patch({ pending: undefined, notice: undefined, stopped }),
+  })
+
+  function reject(status: number, data: Reply, stop = false) {
+    if (status === 422) {
+      show({
+        message: '', code: 'check_fields', errors: data.errors ?? {}, errorCodes: data.errorCodes ?? {},
+        ...(data.choices && { wizardChoices: data.choices }),
+        errorParams: {}, validation: read().validation + 1, wizard: patch({ pending: undefined, notice: undefined }),
+      })
+      return
+    }
+    fail(status === 409 ? changed : data.message ?? 'The operation could not be completed.', stop || status === 409 || status === 403)
+  }
+
+  async function load() {
+    if (!config.draftUrl || started) return
+    started = true
+    const result = await requestJSON<Reply>(config.draftUrl, 'GET', undefined, {}, lifetime.signal).catch(() => undefined)
+    if (lifetime.signal.aborted) return
+    if (!result) return fail('Could not load the draft. Reopen the form.', true)
+    const { response, data } = result
+    if (!response.ok || !data.revision) return reject(response.status, data, true)
+    if (data.values) editor.baseline(data.values)
+    const errors = Object.fromEntries((data.unavailable ?? []).map(key => [key, unavailable]))
+    const invalid = Object.keys(errors).length > 0
+    show({
+      errors, code: invalid ? 'check_fields' : undefined, validation: read().validation + Number(invalid),
+      wizard: { step: data.step ?? '', revision: data.revision, notice: data.step && !invalid ? 'Draft restored.' : undefined },
+    })
+  }
+
+  // Re-read after a save, including when a delayed response looks successful.
+  // A closed or newer draft never replaces the values in the open editor.
+  async function inspect() {
+    if (!config.draftUrl) return
+    const result = await requestJSON<Reply>(config.draftUrl, 'GET', undefined, {}, lifetime.signal).catch(() => undefined)
+    if (result?.response.ok && result.data.revision) return result.data
+  }
+
+  async function confirmSave(revision: string, saved: Values, before: Values) {
+    const latest = await inspect()
+    if (lifetime.signal.aborted) return
+    if (!latest) return fail('Could not confirm the saved draft. Reopen the form.', true)
+    if (!latest.step || latest.revision !== revision) return fail(changed, true)
+    const untouched = read().values === before
+    editor.baseline(saved)
+    const notice = untouched && !Object.keys(read().changed).length ? 'Draft saved.' : 'Earlier edits saved. You have unsaved changes.'
+    show({ wizard: patch({ revision, pending: undefined, notice }) })
+  }
+
+  async function unknownResult() {
+    const latest = await inspect()
+    if (lifetime.signal.aborted) return
+    const closed = latest && !latest.step && latest.revision !== current().revision
+    show({ message: closed ? 'This draft is closed. Check the list before creating another record.' : uncertain,
+      code: 'unconfirmed_mutation', wizard: patch({ pending: undefined, notice: undefined, stopped: true }) })
+  }
+
+  function reveal(step: string) {
+    if (step !== current().step) show({ wizard: patch({ step }) })
+  }
+
+  const move: Move = async (action, step, shown) => {
+    if (read().busy || current().stopped || current().pending || lifetime.signal.aborted) return
+    if (action === 'finish') {
+      if (step === review) await editor.finish()
+      return
+    }
+    const keys = [...shown.map(section => section.key), review]
+    const pos = keys.indexOf(step)
+    if (pos < 0) return
+    const reset = { message: '', code: undefined, errors: {}, errorCodes: {}, errorParams: {} }
+    if (action === 'back') {
+      if (pos > 0) show({ ...reset, wizard: patch({ step: keys[pos - 1]!, notice: undefined }) })
+      return
+    }
+    const saving = action === 'saveDraft'
+    const url = saving ? config.draftUrl : config.checkUrl
+    if (!url || (!saving && step === review)) return
+    if (action === 'skip') {
+      if (!config.optional?.includes(step)) return
+      for (const field of shown[pos]!.fields) editor.clear(field.key)
+    }
+    const before = read().values
+    const input = wizardValues(props, before)
+    const keysToSend = new Set(saving ? config.draftFields : shown.slice(0, pos + 1).flatMap(s => s.fields.map(f => f.key)))
+    const values = Object.fromEntries(Object.entries(input).filter(([key]) => keysToSend.has(key)))
+    show({ ...reset, wizard: patch({ pending: saving ? 'save' : 'check', notice: undefined }) })
+    const body = { step, values, revision: saving ? current().revision : undefined }
+    const result = await requestJSON<Reply>(url, 'POST', body, {}, lifetime.signal).catch(() => undefined)
+    if (lifetime.signal.aborted) return
+    if (saving && (!result || result.response.status >= 500 || result.response.ok && !result.data.revision)) {
+      const latest = await inspect()
+      if (lifetime.signal.aborted) return
+      return fail('Could not confirm the saved draft. Reopen the form.', latest?.revision !== current().revision)
+    }
+    if (!result) return fail('Could not check the step. Try again.')
+    const { response, data } = result
+    if (saving && response.status === 422 && data.choices) {
+      const keys = Object.keys(data.errors ?? {})
+      if (keys.length && keys.every(key => {
+        const value = fieldEntry(read().values, key)
+        return value !== fieldEntry(before, key) && (value == null ||
+          fieldEntry(data.choices, key)?.some(choice => !choice.disabled && choice.value === String(value)))
+      })) {
+        show({ wizardChoices: data.choices })
+        return fail('The earlier selection could not be saved. Save your changes again.')
+      }
+    }
+    if (!response.ok) return reject(response.status, data)
+    if (saving) return confirmSave(data.revision!, values, before)
+    if (!data.valid) return fail('Could not check the step. Try again.')
+    show({ wizard: patch({ step: keys[pos + 1]!, pending: undefined }) })
+  }
+  return { load, move, reveal, unknownResult, cancel: () => lifetime.abort() }
+}

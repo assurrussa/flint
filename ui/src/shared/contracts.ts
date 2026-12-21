@@ -642,6 +642,7 @@ export interface StagedGalleryUpload {
 }
 
 export interface FormProps extends ShellProps {
+  wizard?: { checkUrl: string, optional?: string[], draftUrl?: string, draftFields?: string[] }
   galleries?: Record<string, GalleryState>
   sectionState?: SectionState
   reactive?: ReactiveForm

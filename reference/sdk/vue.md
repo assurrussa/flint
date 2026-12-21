@@ -178,7 +178,7 @@ The server supplies both the action and the grants for this page of records.
 
 ### FileRemoval
 
-`type FileRemoval = 'available' | 'staged';` · [type source](../../ui/src/shared/editor.ts#L104)
+`type FileRemoval = 'available' | 'staged';` · [type source](../../ui/src/shared/editor.ts#L109)
 
 ### FileUpload
 
@@ -550,7 +550,7 @@ An independent section returned by flint.EditSections, ready for SectionEditor.
 
 ### VueFieldProps
 
-`interface VueFieldProps extends FieldProps { modelValue: FieldValue; }` · [type source](../../ui/src/shared/contracts.ts#L702)
+`interface VueFieldProps extends FieldProps { modelValue: FieldValue; }` · [type source](../../ui/src/shared/contracts.ts#L703)
 
 ### When
 
@@ -714,7 +714,7 @@ Invalidate the current bell count after an application event. The server supplie
 
 ### registerMessages
 
-`registerMessages(locale: Language, messages: Record<string, string>)` · [value source](../../ui/src/shared/locale.ts#L1208)
+`registerMessages(locale: Language, messages: Record<string, string>)` · [value source](../../ui/src/shared/locale.ts#L1229)
 
 ### restoreFocus
 
@@ -865,6 +865,22 @@ Default exports addressed by package specifiers or absolute paths. Extension pag
 ### form.FormValues
 
 `type FormValues = Record<string, FormValue>;` · [type source](../../ui/src/form/contract.ts#L13)
+
+### form.Wizard
+
+`Wizard · defineProps<WizardProps>()` · [value source](../../ui/src/form/vue/Wizard.vue#L1)
+
+### form.WizardAction
+
+`type WizardAction = 'back' | 'next' | 'skip' | 'finish' | 'saveDraft';` · [type source](../../ui/src/form/wizard.ts#L1)
+
+### form.WizardProps
+
+`interface WizardProps { steps: readonly WizardStep[]; step: string; busy?: boolean; saveDraft?: boolean; labels?: Partial<Record<WizardAction | 'progress', string>>; onAction: (action: WizardAction) => void | Promise<void>; }` · [type source](../../ui/src/form/wizard.ts#L12)
+
+### form.WizardStep
+
+`interface WizardStep { key: string; title: string; optional?: boolean; hidden?: boolean; }` · [type source](../../ui/src/form/wizard.ts#L3)
 
 ## Pages
 

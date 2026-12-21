@@ -1,0 +1,129 @@
+package laravelmodel
+
+import (
+	"context"
+	"encoding/json"
+	"reflect"
+	"slices"
+
+	"go.laravel.com/db"
+
+	"github.com/assurrussa/flint/resource"
+)
+
+// A transition decodes the server's entire prefix. Later answers cannot
+// satisfy a dependency or make an incomplete model pass a write policy.
+func (s *store[T]) CheckStep(ctx context.Context, in WizardInput) error {
+	if s.wizard == nil {
+		return resource.ErrNotFound
+	}
+	if err := s.Authorize(ctx, resource.Create); err != nil {
+		return err
+	}
+	n := slices.Index(s.wizard.steps, in.Step)
+	if n < 0 {
+		return resource.ErrInvalidQuery
+	}
+	fields, supplied := s.wizard.prefix(n, in.Values)
+	changes, err := validateValues(fields, resource.Create, supplied, binding.decode)
+	if err != nil {
+		return err
+	}
+	var row T
+	s.assign(reflect.ValueOf(&row).Elem(), changes, resource.Create, false)
+	if err = s.checkFieldRules(resource.Create, row, changes, fields); err != nil {
+		return err
+	}
+	ctx, err = s.writeContext(ctx)
+	if err != nil {
+		return err
+	}
+	if _, err = s.mutationScope(ctx); err != nil {
+		return err
+	}
+	if err = s.validateRelations(ctx, changes); err != nil {
+		return err
+	}
+	return s.checkSteps(ctx, row, n)
+}
+
+func (p *wizardPlan) prefix(n int, raw map[string]json.RawMessage) ([]binding, map[string]json.RawMessage) {
+	var fields []binding
+	values := make(map[string]json.RawMessage)
+	for _, b := range p.fields {
+		key := b.field.Key
+		if p.order[key] > n {
+			continue
+		}
+		fields = append(fields, b)
+		if v, ok := raw[key]; ok {
+			values[key] = v
+		}
+	}
+	return fields, values
+}
+
+func (p *wizardPlan) visible(n int, values map[string]any) bool {
+	for _, b := range p.fields {
+		key := b.field.Key
+		if p.order[key] == n && matchesWhen(p.rules[key].VisibleWhen, values) {
+			return true
+		}
+	}
+	return false
+}
+
+// A direct create checks every active step in the normal transaction.
+// A step handler never replaces the final, complete model validator.
+func (s *store[T]) checkSteps(ctx context.Context, row T, through int) error {
+	if s.wizard == nil {
+		return nil
+	}
+	values := s.ruleValues(row)
+	for i, key := range s.wizard.steps {
+		if through >= 0 && i > through {
+			break
+		}
+		if !s.wizard.visible(i, values) {
+			if i == through {
+				return resource.ErrInvalidQuery
+			}
+			continue
+		}
+		if validate := s.options.Wizard.ValidateStep; validate != nil {
+			problems, err := validate(ctx, key, row)
+			if err != nil {
+				return err
+			}
+			if err := s.modelProblems(resource.Create, problems); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func (s *store[T]) createWizard(
+	ctx context.Context, row T, values db.Values, mutation resource.Mutation,
+) (resource.Record, error) {
+	if s.wizard == nil || s.wizard.drafts == nil {
+		return s.createInTransaction(ctx, row, values, mutation, writePlan[T]{})
+	}
+	session, err := s.wizard.open(ctx, s.descriptor.Key)
+	if err != nil {
+		return resource.Record{}, err
+	}
+	if !session.matches(mutation.WizardRevision) {
+		return resource.Record{}, ErrDraftChanged
+	}
+	record, err := s.createInTransaction(ctx, row, values, mutation, writePlan[T]{})
+	if err != nil {
+		return resource.Record{}, err
+	}
+	// CAS and the record commit together. Even a competing first save
+	// cannot resurrect the old revision after a successful creation.
+	if _, err = session.write(ctx, WizardDraft{}); err != nil {
+		return resource.Record{}, err
+	}
+	return record, nil
+}

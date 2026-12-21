@@ -12,6 +12,8 @@ import (
 	"github.com/assurrussa/flint/resource"
 )
 
+const invalidChoiceCode = "invalid_choice"
+
 func compileChoiceOptions(field resource.Field, typ reflect.Type) (map[string]string, error) {
 	if field.Kind != resource.Select && field.Kind != resource.MultiSelect {
 		if len(field.Options) != 0 {
@@ -94,7 +96,7 @@ func (b binding) validateChoice(value reflect.Value) fieldProblem {
 }
 
 func invalidChoice() fieldProblem {
-	return fieldProblem{code: "invalid_choice", message: "Select an available option."}
+	return fieldProblem{code: invalidChoiceCode, message: "Select an available option."}
 }
 
 func (b binding) publicChoiceValue(value reflect.Value) any {

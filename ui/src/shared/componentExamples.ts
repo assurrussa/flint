@@ -4,7 +4,7 @@ const button = import.meta.glob<string>('./examples/Button.{tsx,vue}', { eager: 
 export const clients = [{ key: 'React', label: 'React' }, { key: 'Vue', label: 'Vue' }]
 
 export function hasStandalonePackage(name: string) {
-  return name === 'Form' || name === 'DataGrid'
+  return name === 'Form' || name === 'Wizard' || name === 'DataGrid'
 }
 
 export function sourceFor(name: string, client: string, standalone: boolean, sources?: Record<string, string>) {

@@ -389,7 +389,9 @@ type Record struct {
 // An explicit null detaches an optional file on a versioned model update,
 // without deleting the stored bytes. Only StoredFiles may supply a disk key.
 type Mutation struct {
-	Snapshot string `json:"snapshot,omitempty"`
+	// WizardRevision is the opaque precondition for a create with a saved draft.
+	WizardRevision string `json:"wizardRevision,omitempty"`
+	Snapshot       string `json:"snapshot,omitempty"`
 	// Repeaters contains complete edited groups. Omitting a group preserves it.
 	Repeaters map[string][]RowInput      `json:"repeaters,omitempty"`
 	Removed   map[string][]RevisionedID  `json:"removed,omitempty"`

@@ -768,6 +768,13 @@ async function view(c, w, key, theme = 'dark', overrides = {}, inboxState = '') 
 function states() {
   const access = shared('light').accessData
   return [
+    ['Resources/Form', 'wizard', {
+      resource: { ...resource, presentation: { createLayout: { size: 'md', tabs: [
+        { key: 'product', title: t('Product', 'Товар'), fields: ['title', 'status', 'price'] },
+        { key: 'details', title: t('Details', 'Подробности'), fields: ['seller', 'updated', 'description'] },
+      ] } } },
+      wizard: { checkUrl: resource.url + '/create/wizard/check' },
+    }, '.flint-wizard-progress [aria-current="step"]'],
     ['Resources/Index', 'empty', { rows: [], total: 0, filters: {} }, '.datagrid-empty'],
     ['Grid', 'empty', { grid: { ...data.Grid.grid, rows: [] } }, '.datagrid-empty', '.flint-list-action'],
     ['Grid', 'readonly', { grid: { ...data.Grid.grid, links: [], rows: [{ id: '1', values: { title: sampleName } }] } },
