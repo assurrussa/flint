@@ -93,12 +93,16 @@ class EvidenceTests(unittest.TestCase):
         for pins in (local, CANDIDATE, SERIES, {**CANDIDATE, MCP: SERIES[MCP] + '-rc.3'}):
             self.assertEqual(documented_versions(pins[CORE], commands(pins)), pins)
         guide = commands(CANDIDATE)
+        self.assertEqual(documented_versions(CANDIDATE[CORE], guide.replace('go get ', '  go get ')), CANDIDATE)
         for version, text in (
                 (revision, commands({**local, MCP: revision[:-1] + '0'})),
                 (CANDIDATE[CORE], commands({**CANDIDATE, MCP: CANDIDATE[CORE]})),
                 (CANDIDATE[CORE], commands({**CANDIDATE, MCP: SERIES[MCP]})),
                 (CANDIDATE[CORE], commands({**CANDIDATE, ANALYTICS: 'latest'})),
                 (CANDIDATE[CORE], guide + guide.splitlines()[0]),
+                (CANDIDATE[CORE], guide + f'go get {ANALYTICS}'),
+                (CANDIDATE[CORE], guide + f'  go get {ANALYTICS}@latest'),
+                (revision, commands(local) + f'go get {MCP}@latest # extra command'),
                 (CANDIDATE[CORE], guide.split('\n', 1)[1]),
                 (CANDIDATE[CORE], guide.replace(ANALYTICS, MCP))):
             with self.subTest(version=version, guide=text), self.assertRaises(SystemExit):
