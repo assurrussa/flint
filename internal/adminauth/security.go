@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"go.laravel.com/crypt"
+	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/schema"
 
@@ -268,7 +269,7 @@ func operationID(ctx context.Context) string {
 
 func Audit(ctx context.Context, id int64, action, outcome string) error {
 	return securityTableQuery(ctx, AdminAudit).Insert(ctx, db.Values{
-		operationField: operationID(ctx), accountIDField: id, "action": action, "outcome": outcome, "created_at": time.Now().Unix(),
+		operationField: operationID(ctx), accountIDField: id, "action": action, "outcome": outcome, "created_at": date.Now(ctx).Unix(),
 	})
 }
 

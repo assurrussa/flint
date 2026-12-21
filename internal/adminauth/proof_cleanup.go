@@ -2,7 +2,8 @@ package adminauth
 
 import (
 	"context"
-	"time"
+
+	"go.laravel.com/date"
 )
 
 const proofCleanupBatch = 100
@@ -17,7 +18,7 @@ func pruneExpiredProofs(ctx context.Context) error {
 }
 
 func pruneExpiredRows(ctx context.Context, table string) error {
-	now := time.Now().Unix()
+	now := date.Now(ctx).Unix()
 	rows, err := securityTableQuery(ctx, table).Select("id").WhereLe(expiryField, now).
 		OrderBy(expiryField).OrderBy("id").Limit(proofCleanupBatch).Get[struct{ ID string }](ctx)
 	if err != nil || len(rows) == 0 {

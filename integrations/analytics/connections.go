@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"go.laravel.com/date"
 	"go.laravel.com/inertia"
 	"go.laravel.com/web"
 	"golang.org/x/oauth2"
@@ -95,7 +96,7 @@ func (s *service) connections(r *web.Request) *web.Response {
 		c.Choose, c.Cancel = b.link(r, selectPath, 0)+suffix, b.link(r, cancelPath, 0)+suffix
 		c.Options = a.Options
 	}
-	q := b.period(time.Now(), week)
+	q := b.period(date.Now(r.Context()), week)
 	view := screen{Site: b.name, Zone: q.TimeZone, Start: q.Start, End: q.End, Status: "pending", Periods: []choice{}, Connection: c}
 	s.targets(r, b, &view, true)
 	return inertia.Render(page, inertia.Props{"analytics": view})
