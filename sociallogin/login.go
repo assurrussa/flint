@@ -58,7 +58,8 @@ func (p Provider) Validate() error {
 // Settings pins the client and principal namespace for both halves of a flow.
 // The framework owns provider endpoints, tenant selection and token exchange.
 func (p Provider) Settings(ctx context.Context, callback string) (social.Options, string) {
-	cfg := config.From(ctx).Social
+	app := config.From(ctx)
+	cfg := app.Social
 	client := p.Client
 	var builtin *config.OAuthClient
 	var realm string
@@ -73,10 +74,18 @@ func (p Provider) Settings(ctx context.Context, callback string) (social.Options
 	if client.ClientID == "" && builtin != nil {
 		client = *builtin
 	}
-	client.RedirectURI = callback
+	client.RedirectURI = ""
+	if callback != "" {
+		client.RedirectURI = strings.TrimRight(app.App.URL, "/") + callback
+	}
 	source := "laravel-social:" + string(p.Driver) + "?" + url.Values{
 		"source": {p.Source}, "realm": {realm}, "client": {client.ClientID},
 	}.Encode()
+	// Leave the override unset for a missing built-in client. Laravel then
+	// reports ErrNotConfigured instead of redirecting with an empty ID.
+	if client.ClientID == "" {
+		return social.Options{}, source
+	}
 	return social.Options{Client: &client}, source
 }
 
@@ -137,7 +146,7 @@ func Builtins(names string) ([]Provider, error) {
 	}
 	labels := map[social.Provider]string{social.Google: "Google", social.GitHub: "GitHub", social.Microsoft: "Microsoft"}
 	var result []Provider
-	for _, name := range strings.Split(names, ",") {
+	for name := range strings.SplitSeq(names, ",") {
 		key := social.Provider(strings.TrimSpace(name))
 		if labels[key] == "" {
 			return nil, errors.New("invalid or repeated social login provider")

@@ -3147,8 +3147,8 @@ SnapshotView lets a policy read one immutable generation of Flint's usual grants
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`Begin`](../../sociallogin/login.go#L90) | `Begin(r *web.Request, callback string) *web.Response` |
-| [`Finish`](../../sociallogin/login.go#L99) | `Finish(r *web.Request, callback string) (sociallogin.Identity, error)` |
+| [`Begin`](../../sociallogin/login.go#L99) | `Begin(r *web.Request, callback string) *web.Response` |
+| [`Finish`](../../sociallogin/login.go#L108) | `Finish(r *web.Request, callback string) (sociallogin.Identity, error)` |
 | [`Settings`](../../sociallogin/login.go#L60) | `Settings(ctx context.Context, callback string) (social.Options, string)` Settings pins the client and principal namespace for both halves of a flow. The framework owns provider endpoints, tenant selection and token exchange. |
 | [`Validate`](../../sociallogin/login.go#L44) | `Validate() error` |
 

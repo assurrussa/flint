@@ -79,7 +79,7 @@ type testMailbox string
 
 func (testMailbox) Validate() error { return nil }
 func (m testMailbox) Send(_ context.Context, d flint.AuthMailDelivery) error {
-	if d.Event == "verify_email_code" {
+	if d.Event == "verify_email_code" || d.Event == "factor_code" {
 		return os.WriteFile(string(m), []byte(regexp.MustCompile("[0-9]{6}").FindString(d.Text)), 0600)
 	}
 	return nil
@@ -179,9 +179,13 @@ func checkSocialBrowser(t *testing.T, mode, client, base string) {
 		options.Middleware = func(m *laravel.Middleware, _ *config.Config) { m.Web.Append(auth.Session[models.User]{}) }
 		options.Routes.Web = func(r *routing.Router, _ *config.Config) { signIn(r, base, siteSocial(r, base, provider)) }
 	} else {
+		security := flint.AdminSecurityConfig{EmailVerification: flint.EmailVerificationNew, Mail: mailbox}
+		if base == "/office" {
+			security.MFA, security.EmailFactor = flint.MFARequired, true
+		}
 		modules = append(modules, flint.IndependentAuth(flint.IndependentAuthConfig{
 			SocialProviders: []flint.SocialProvider{provider},
-			Security:        flint.AdminSecurityConfig{EmailVerification: flint.EmailVerificationNew, Mail: mailbox},
+			Security:        security,
 		}))
 	}
 	panel := flint.New(cfg, modules...)

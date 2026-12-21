@@ -91,7 +91,10 @@ func verifyAtomicSetup(t *testing.T, database *db.DB, prefix string) {
 	for i, email := range []string{"web@example.test", "cli@example.test"} {
 		group.Go(func() {
 			<-start
-			_, errorsByRequest[i] = rbacsql.ProvisionAdmin(ctx, true, i == 0, email, "test-digest", nil)
+			_, errorsByRequest[i] = rbacsql.ProvisionAdmin(ctx, true, i == 0, email, "test-digest",
+				func(tx context.Context, id int64) error {
+					return adminauth.RecordEmailPolicy(tx, id, adminauth.EmailNew, "")
+				})
 		})
 	}
 	close(start)
@@ -109,6 +112,14 @@ func verifyAtomicSetup(t *testing.T, database *db.DB, prefix string) {
 		t.Fatalf("initial access catalog: %+v", snapshot)
 	}
 	owner := snapshot.Superusers[0]
+	ownerID, err := strconv.ParseInt(owner.Subject, 10, 64)
+	if err != nil {
+		t.Fatal(err)
+	}
+	created, err := adminauth.Find(ctx, ownerID)
+	if err != nil || !created.EmailRequired || created.VerifiedEmail != "" {
+		t.Fatal("concurrent signup lost the email requirement", err)
+	}
 	// A legacy manager remains authorized to manage roles, but cannot remove a system owner.
 	manager := panel.Principal{Namespace: panel.LaravelNamespace, Subject: "account-manager"}
 	generation, err := store.Bootstrap(ctx, manager)
