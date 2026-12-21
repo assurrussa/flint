@@ -105,6 +105,13 @@ For live Starter examples, see [active filters](starter-active-filters-vue.png),
 [the optional summary](ux/orders-summary-vue.png), [a product editor](starter-product-drawer-react.png)
 and [selective restore](starter-history-restore-mobile.png).
 
+In the [component gallery](component-gallery.md), click the label in **Checkbox**
+and **Badge**. The box and its text should stay vertically centered with an 8 px
+gap. Compare **Checkbox** in React [before](ux/gallery-react-checkbox-1440-before.png)
+and [after](ux/gallery-react-checkbox-1440-after.png), and **Badge** in Vue
+at 360 px [before](ux/gallery-vue-badge-360-before.png)
+and [after](ux/gallery-vue-badge-360-after.png).
+
 | Area | Interactions to verify in both clients |
 | --- | --- |
 | Shell, home, settings | Keyboard and touch navigation, saved layout, custom slots, theme and locale, narrow header |
