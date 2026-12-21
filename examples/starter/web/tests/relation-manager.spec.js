@@ -44,6 +44,14 @@ test('creates and edits a seller product without replacing the seller draft', as
   await button(child, 'Save').click();
   await expect(name).toHaveAttribute('aria-invalid', 'true');
   await name.fill('Signal Lamp');
+  await expect(child.locator('.flint-notification[data-type="warning"]')).toBeVisible();
+  const actions = child.locator('.flint-editor-actions');
+  await expect(actions).toBeInViewport();
+  expect(await actions.evaluate(bar => {
+    const rect = bar.getBoundingClientRect();
+    const stack = bar.closest('dialog').querySelector('.flint-notifications').getBoundingClientRect();
+    return rect.bottom <= stack.top || stack.bottom <= rect.top || rect.right <= stack.left || stack.right <= rect.left;
+  })).toBe(true);
   await button(child, 'Save').click();
   await expect(child.getByText('A product with this name already exists.')).toBeVisible();
   await expect(name).toHaveValue('Signal Lamp');

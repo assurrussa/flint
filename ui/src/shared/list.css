@@ -288,6 +288,25 @@
 .flint-list-footer:empty { display: none; }
 .flint-list-footer .flint-pagination { margin: 0; padding: 0; }
 
+/* Align the outer columns with the toolbar on wide panel lists. Embedded
+   examples, narrow lists and the grid's internal columns keep their spacing. */
+@container flint-main (width > 58rem) {
+  :where(:root[data-palette="flint"], :root:not([data-palette])) .flint-list:has(> .flint-list-toolbar) {
+    --datagrid-text-size: .96rem;
+    --datagrid-pad-y: var(--flint-personal-padding, var(--flint-project-padding, .75rem));
+
+    & > .flint-list-toolbar {
+      gap: .65rem;
+      padding-block: calc(.8rem + var(--flint-density-y));
+    }
+    & > .flint-filters .flint-filter-toggle { min-block-size: var(--flint-control-height); }
+    & > :is(.flint-list-bulk, .flint-list-message) { padding-inline: var(--flint-panel-padding); }
+    &.flint-standalone-grid .datagrid-pagination { padding-inline: var(--flint-panel-padding); }
+    & .datagrid-table :where(tr > :first-child) { padding-inline-start: var(--flint-panel-padding); }
+    & .datagrid-table :where(tr > :last-child) { padding-inline-end: var(--flint-panel-padding); }
+  }
+}
+
 .flint-list-pick { display: inline-grid; place-items: center; cursor: pointer; vertical-align: middle; }
 @media (max-width: 48rem), (pointer: coarse) {
   .flint-list-actions .flint-record-action.flint-button { min-block-size: 44px; }
