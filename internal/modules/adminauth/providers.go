@@ -20,6 +20,7 @@ import (
 	"github.com/assurrussa/flint/internal/adminauth"
 	"github.com/assurrussa/flint/internal/panelstore"
 	"github.com/assurrussa/flint/internal/panelweb"
+	"github.com/assurrussa/flint/sociallogin"
 )
 
 // Provider registers one independent sign-in method. Key is a stable identifier,
@@ -34,30 +35,48 @@ type Provider struct {
 type ProviderList []Provider
 
 // Providers is in display order. Lookup always uses an exact key.
-type Providers []Provider
+type Providers []method
+
+type method struct {
+	Provider
+	social *sociallogin.Provider
+}
+
+func (p method) Ready(ctx context.Context) error {
+	if p.social != nil {
+		return p.social.Validate()
+	}
+	return p.Adapter.Ready(ctx)
+}
 
 var providerKey = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,47}$`)
 
 func NormalizeProviders(o Options) (Providers, error) {
+	var result Providers
 	if o.SSO != nil {
 		if o.Providers != nil {
 			return nil, errors.New("flint: use either SSO or Providers, register the original provider as default")
 		}
-		return Providers{{Key: adminauth.DefaultSSOProvider, Label: "SSO", Adapter: o.SSO}}, nil
+		result = append(result, method{Provider: Provider{Key: adminauth.DefaultSSOProvider, Label: "SSO", Adapter: o.SSO}})
 	}
-	if o.Providers == nil {
-		return nil, nil
+	if o.Providers != nil {
+		for _, p := range *o.Providers {
+			result = append(result, method{Provider: p})
+		}
 	}
-	return append(Providers(nil), (*o.Providers)...), nil
+	for _, p := range o.SocialProviders {
+		result = append(result, method{Provider: Provider{Key: string(p.Driver), Label: p.Label}, social: &p})
+	}
+	return result, nil
 }
 
-func (providers Providers) lookup(key string) (Provider, bool) {
+func (providers Providers) lookup(key string) (method, bool) {
 	for _, p := range providers {
 		if p.Key == key {
 			return p, true
 		}
 	}
-	return Provider{}, false
+	return method{}, false
 }
 
 func (p Provider) callback() string {
@@ -70,7 +89,7 @@ func (p Provider) callback() string {
 func (providers Providers) Validate(origin, base string, requireMFA bool) error {
 	keys, labels := make(map[string]bool), make(map[string]bool)
 	instances := make(map[SSOProvider]string)
-	migrations := map[string]bool{}
+
 	for _, p := range providers {
 		if !providerKey.MatchString(p.Key) || keys[p.Key] {
 			return fmt.Errorf("flint: invalid or duplicate SSO provider key %q", p.Key)
@@ -82,6 +101,9 @@ func (providers Providers) Validate(origin, base string, requireMFA bool) error 
 			return fmt.Errorf("flint: invalid or duplicate SSO label for %s", p.Key)
 		}
 		labels[label] = true
+		if p.social != nil {
+			continue
+		}
 		v := reflect.ValueOf(p.Adapter)
 		if !v.IsValid() || v.Kind() == reflect.Pointer && v.IsNil() {
 			return fmt.Errorf("flint: SSO provider %s requires an adapter", p.Key)
@@ -95,7 +117,18 @@ func (providers Providers) Validate(origin, base string, requireMFA bool) error 
 			instances[p.Adapter] = p.Key
 		}
 	}
+	return providers.validateDrivers(origin, base, requireMFA)
+}
+
+func (providers Providers) validateDrivers(origin, base string, requireMFA bool) error {
+	migrations := map[string]bool{}
 	for _, p := range providers {
+		if p.social != nil {
+			if err := p.social.Validate(); err != nil {
+				return err
+			}
+			continue
+		}
 		if err := p.validate(origin, base, requireMFA); err != nil {
 			return fmt.Errorf("flint: SSO provider %s: %w", p.Key, err)
 		}
@@ -139,7 +172,9 @@ func (providers Providers) LinkMigrations() []db.Migration {
 func (providers Providers) Migrations() []db.Migration {
 	var result []db.Migration
 	for _, provider := range providers {
-		result = append(result, provider.Adapter.Migrations()...)
+		if provider.social == nil {
+			result = append(result, provider.Adapter.Migrations()...)
+		}
 	}
 	return result
 }
@@ -159,7 +194,7 @@ func (p *Service) ReadyAdminSSO(ctx context.Context) error {
 		}
 	}
 	for _, provider := range providers {
-		if err := provider.Adapter.Ready(ctx); err != nil {
+		if err := provider.Ready(ctx); err != nil {
 			if !errors.Is(err, ErrSSOUnavailable) {
 				return fmt.Errorf("flint: SSO provider %s: %w", provider.Key, err)
 			}
@@ -171,7 +206,7 @@ func (p *Service) ReadyAdminSSO(ctx context.Context) error {
 
 type ssoHandler struct {
 	*Handler
-	provider Provider
+	provider method
 }
 
 const (
@@ -198,20 +233,30 @@ func (h *Handler) registerAdminSSO(group *routing.Router) {
 	if len(h.config.Providers) == 0 {
 		return
 	}
-	h.securityRoute(group, "sso", h.ssoDispatch, h.ssoDispatch)
+	legacy := false
 	for _, provider := range h.config.Providers {
 		s := ssoHandler{Handler: h, provider: provider}
+		if provider.social != nil {
+			path := "/auth/social/" + provider.Key
+			group.Get(path, s.socialBegin).Name("flint.admin.social." + provider.Key)
+			group.Get(path+"/callback", s.socialCallback).Name("flint.admin.social." + provider.Key + ".callback")
+			continue
+		}
+		legacy = true
 		name := "flint.admin.sso.callback"
 		if provider.Key != adminauth.DefaultSSOProvider {
 			name += "." + provider.Key
 		}
 		group.Get(provider.callback(), s.ssoCallback).Name(name)
 	}
+	if legacy {
+		h.securityRoute(group, "sso", h.ssoDispatch, h.ssoDispatch)
+	}
 }
 
 func (h *Handler) ssoDispatch(r *web.Request) *web.Response {
 	selected, ok := h.selectedSSO(r)
-	if !ok {
+	if !ok || selected.provider.social != nil {
 		return web.Abort(http.StatusNotFound)
 	}
 	if r.Method == http.MethodPost {
@@ -238,6 +283,10 @@ func (h ssoHandler) ssoFormURL(attempt, linkIntent string, fresh bool) string {
 		q.Set("fresh", "1")
 	}
 	route := h.authPath("sso")
+	if h.provider.social != nil {
+		route = h.authPath("social/" + h.provider.Key)
+		q.Del(providerQuery)
+	}
 	if len(q) > 0 {
 		return route + "?" + q.Encode()
 	}

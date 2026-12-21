@@ -106,7 +106,8 @@ func (p *Service) readIndependentRealtimeSession(ctx context.Context, id string)
 	}
 	mfa, _ := current.Value[bool](adminMFAKey)
 	sso := current.Exists(ssoSessionKey)
-	if err := p.checkRealtimeMFA(ctx, account, sso, mfa); err != nil {
+	binding, _ := current.Value[ssoSession](ssoSessionKey)
+	if err := p.checkRealtimeMFA(ctx, account, sso && !binding.Social, mfa); err != nil {
 		return RealtimeSession{}, err
 	}
 	if sso {
@@ -212,6 +213,19 @@ func (p *Service) realtimeSSODeadline(
 	}
 	if !active {
 		return time.Time{}, resource.ErrForbidden
+	}
+	if proof.Social || provider.social != nil {
+		ok, err := provider.socialValid(ctx, proof, account.ID)
+		if err != nil {
+			return time.Time{}, errors.Join(rbac.ErrUnavailable, err)
+		}
+		if !ok {
+			return time.Time{}, resource.ErrForbidden
+		}
+		if proof.Deadline.Before(deadline) {
+			deadline = proof.Deadline
+		}
+		return deadline, nil
 	}
 	if err := provider.Adapter.Check(ctx, proof.SSOProof); err != nil {
 		if errors.Is(err, ErrSSOUnavailable) {

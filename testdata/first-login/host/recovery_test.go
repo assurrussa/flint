@@ -25,13 +25,13 @@ func siteClient(t *testing.T) (*laraveltest.Client, *mailtest.Fake) {
 		Drivers:    []db.Driver{sqlite.Driver},
 		Middleware: func(m *laravel.Middleware, _ *config.Config) { m.Web.Append(auth.Session[models.User]{}) },
 		Routes: laravel.Routes{Web: func(router *routing.Router, _ *config.Config) {
-			signIn(router, "/admin")
+			signIn(router, "/admin", "")
 			recovery(router)
 			verification(router)
 		}},
 	}, laraveltest.Env(map[string]string{"DATABASE_URL": "sqlite::memory:", "SESSION_DRIVER": "memory", "BCRYPT_ROUNDS": "4"}))
 	for _, stmt := range []string{
-		"CREATE TABLE users (id integer primary key, name text, email text, password text, remember_token text, email_verified_at datetime, created_at datetime, updated_at datetime, is_staff boolean, can_manage_access boolean, can_publish boolean)",
+		"CREATE TABLE users (id integer primary key, name text, email text, password text, remember_token text, email_verified_at datetime, created_at datetime DEFAULT CURRENT_TIMESTAMP, updated_at datetime DEFAULT CURRENT_TIMESTAMP, is_staff boolean, can_manage_access boolean DEFAULT false, can_publish boolean DEFAULT false)",
 		"INSERT INTO users (id,name,email,password,is_staff) VALUES (1,'Owner','owner@example.test','unused',true),(2,'Other','other@example.test','unused',false)",
 	} {
 		if _, err := db.Exec(app.Context(), stmt); err != nil {

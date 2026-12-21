@@ -19,6 +19,7 @@ import (
 	"github.com/assurrussa/flint/internal/panelweb"
 	"github.com/assurrussa/flint/internal/rbaccache"
 	"github.com/assurrussa/flint/resource"
+	"github.com/assurrussa/flint/sociallogin"
 )
 
 const independentAuthModuleID = "flint.independent-auth"
@@ -41,6 +42,7 @@ func IndependentAuth(cfg ...IndependentAuthConfig) Module {
 		err = errors.New("flint: expected at most one IndependentAuthConfig")
 	} else if len(cfg) == 1 {
 		settings = cfg[0]
+		settings.SocialProviders = slices.Clone(settings.SocialProviders)
 		if settings.Providers != nil {
 			providers := slices.Clone(*settings.Providers)
 			settings.Providers = &providers
@@ -102,7 +104,8 @@ type (
 	// SSOProvider names one adapter in IndependentAuthConfig.Providers.
 	SSOProvider = modadminauth.Provider
 	// SSOProviders lists the external sign-in choices in display order.
-	SSOProviders = modadminauth.ProviderList
+	SSOProviders   = modadminauth.ProviderList
+	SocialProvider = sociallogin.Provider
 	// AdminSSOWithCallback is supported by providers that can move their browser
 	// callback route when the panel is mounted away from /admin.
 	AdminSSOWithCallback = modadminauth.SSOWithCallback

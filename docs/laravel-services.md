@@ -77,8 +77,9 @@ unless a directory is given.
 
 1. High priority (2–3). Add flags to the site's User alongside its columns.
    A revoked employee must fail on the next request. Keep recovery stores
-   separate. Resend replaces a proof, failure rolls back consumption, and
-   concurrent code and link submissions have one winner.
+   separate. A new email code supersedes the old one. A queued reset
+   keeps its proof across retries. A failed write rolls back consumption
+   and concurrent code and link submissions have one winner.
 2. High priority (4). Apply additive migrations in the default off mode.
    Upgrade every account writer before enabling verification. Existing
    accounts keep their unverified status. Record the creation requirement

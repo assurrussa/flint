@@ -10,7 +10,10 @@ import (
 	"github.com/assurrussa/flint/internal/adminauth"
 )
 
-const emailPendingKey = "flint.admin.pending_email"
+const (
+	sendCodeAction  = "send"
+	emailPendingKey = "flint.admin.pending_email"
+)
 
 type emailPending struct {
 	Account       adminauth.Account
@@ -55,7 +58,7 @@ func (h *Handler) verifyEmailSubmit(r *web.Request) *web.Response {
 	if a != p.Account || !a.NeedsEmail(s) {
 		return Redirect(h.config.LoginURL)
 	}
-	if f.Action == "send" {
+	if f.Action == sendCodeAction {
 		err = adminauth.RequestVerification(ctx, s, a)
 		if errors.Is(err, adminauth.ErrSendLimited) {
 			return h.verificationForm(r, "Wait before requesting another code.", http.StatusTooManyRequests)

@@ -54,7 +54,9 @@ func setupSecurityTest(t *testing.T, s Settings) (*laraveltest.Client, context.C
 	return setupSecurityDB(t, s, "sqlite:"+filepath.Join(t.TempDir(), "auth.sqlite"), sqlite.Driver)
 }
 
-func setupSecurityDB(t *testing.T, s Settings, dsn string, driver db.Driver, configure ...func(*laravel.Options)) (*laraveltest.Client, context.Context, Account) {
+func setupSecurityDB(t *testing.T, s Settings, dsn string, driver db.Driver,
+	configure ...func(*laravel.Options),
+) (*laraveltest.Client, context.Context, Account) {
 	t.Helper()
 	prefix := "auth_test_" + strings.ToLower(rand.Text()[:12]) + "_"
 	migrations := Migrations()

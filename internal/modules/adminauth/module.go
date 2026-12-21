@@ -11,6 +11,7 @@ import (
 	"github.com/assurrussa/flint/internal/adminauth"
 	"github.com/assurrussa/flint/internal/modules/profile"
 	"github.com/assurrussa/flint/internal/panelweb"
+	"github.com/assurrussa/flint/sociallogin"
 )
 
 // Options configures Flint's separate administrator accounts,
@@ -23,6 +24,8 @@ type Options struct {
 	// Providers registers multiple independent SSO methods in display order.
 	// Use default for an existing SSO provider when switching to this list.
 	Providers *ProviderList
+	// SocialProviders explicitly enables Laravel Social drivers for the panel.
+	SocialProviders []sociallogin.Provider
 	// Invitations enables owner-issued invitations for independent accounts.
 	Invitations bool
 	// FirstAdminSetupToken enables one-time browser setup for an empty installation.

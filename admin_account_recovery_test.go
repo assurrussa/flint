@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	laravel "go.laravel.com"
 	"go.laravel.com/laraveltest"
 
 	"github.com/assurrussa/flint"
@@ -182,7 +183,8 @@ func TestIndependentEmailBeforeAdmission(t *testing.T) {
 			client := app.Client.WithoutRedirects()
 			const verify = "/admin/auth/verify-email"
 			page := sendAdminCookieRequest(t, client, http.MethodGet, recoveryLogin, nil).AssertOK()
-			login := sendAdminCookieRequest(t, client, http.MethodPost, recoveryLogin, adminCredentials(page.Request.Session().Token()), flintWireCookie(t, page)).AssertRedirect(verify)
+			login := sendAdminCookieRequest(t, client, http.MethodPost, recoveryLogin,
+				adminCredentials(page.Request.Session().Token()), flintWireCookie(t, page)).AssertRedirect(verify)
 			pending := flintWireCookie(t, login)
 			sendAdminCookieRequest(t, client, http.MethodGet, "/admin", nil, pending).AssertRedirect(recoveryLogin)
 			form := sendAdminCookieRequest(t, client, http.MethodGet, verify, nil, pending).AssertOK()
@@ -198,5 +200,31 @@ func TestIndependentEmailBeforeAdmission(t *testing.T) {
 			sendAdminCookieRequest(t, client, http.MethodGet, "/admin", nil, flintWireCookie(t, verified)).AssertOK()
 			sendAdminCookieRequest(t, client, http.MethodGet, "/admin", nil, pending).AssertRedirect(recoveryLogin)
 		})
+	}
+}
+
+func TestEmailPolicyUpgradeWithSession(t *testing.T) {
+	options := appearanceAppOptions(t, flint.New(flint.Config{}, flint.IndependentAuth()), "email_upgrade_")
+	env := laraveltest.Env(map[string]string{"APP_URL": recoveryOrigin, "BCRYPT_ROUNDS": "4"})
+	initial := laraveltest.New(t, options, env)
+	initial.Command("migrate --force").AssertSuccessful()
+	initial.Command("flint:admin:create "+recoveryEmail,
+		laraveltest.Answer("Administrator password", recoveryPassword),
+		laraveltest.Answer("Repeat the administrator password", recoveryPassword)).AssertSuccessful()
+	cookie := loginForCookie(t, initial.Client.WithoutRedirects())
+	for _, mode := range []flint.EmailVerificationPolicy{
+		flint.EmailVerificationNew, flint.EmailVerificationOff, flint.EmailVerificationNew, flint.EmailVerificationRequired,
+	} {
+		panel := flint.New(flint.Config{}, flint.IndependentAuth(flint.IndependentAuthConfig{
+			Security: flint.AdminSecurityConfig{EmailVerification: mode, Mail: make(accountRecoveryMailbox, 1)},
+		}))
+		options.Packages = []laravel.Package{panel}
+		client := laraveltest.New(t, options, env).Client.WithoutRedirects()
+		res := sendAdminCookieRequest(t, client, http.MethodGet, "/admin", nil, cookie)
+		if mode == flint.EmailVerificationRequired {
+			res.AssertRedirect(recoveryLogin)
+		} else {
+			res.AssertOK()
+		}
 	}
 }

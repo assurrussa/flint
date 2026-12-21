@@ -68,3 +68,26 @@ func TestFirstAdminSetupBrowser(t *testing.T) {
 	sendAdminCookieRequest(t, client, http.MethodPost, recoveryLogin, credentials, cookie).AssertRedirect("/admin")
 	sendAdminCookieRequest(t, client, http.MethodGet, setupPath, nil).AssertStatus(http.StatusNotFound)
 }
+
+func TestWebSetupRecordsEmailRequirement(t *testing.T) {
+	const path = "/admin/auth/register"
+	token := strings.Repeat("1f", 32)
+	panel := flint.New(flint.Config{}, flint.IndependentAuth(flint.IndependentAuthConfig{
+		FirstAdminSetupToken: token,
+		Security: flint.AdminSecurityConfig{
+			EmailVerification: flint.EmailVerificationNew, Mail: make(accountRecoveryMailbox, 1),
+		},
+	}))
+	app := laraveltest.New(t, appearanceAppOptions(t, panel, "web_verification_"),
+		laraveltest.Env(map[string]string{"APP_URL": recoveryOrigin, "BCRYPT_ROUNDS": "4"}))
+	app.Command("migrate --force").AssertSuccessful()
+	client := app.Client.WithoutRedirects()
+	page := sendAdminCookieRequest(t, client, http.MethodGet, path, nil).AssertOK()
+	form := adminCredentials(page.Request.Session().Token())
+	form.Set("token", token)
+	form.Set("confirmation", recoveryPassword)
+	sendAdminCookieRequest(t, client, http.MethodPost, path, form, flintWireCookie(t, page)).AssertRedirect(recoveryLogin)
+	login := sendAdminCookieRequest(t, client, http.MethodGet, recoveryLogin, nil).AssertOK()
+	sendAdminCookieRequest(t, client, http.MethodPost, recoveryLogin, adminCredentials(login.Request.Session().Token()),
+		flintWireCookie(t, login)).AssertRedirect("/admin/auth/verify-email")
+}

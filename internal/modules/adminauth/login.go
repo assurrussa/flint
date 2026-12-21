@@ -189,7 +189,7 @@ func independentAccount(r *web.Request, settings adminauth.Settings, providers P
 }
 
 func needsAdminSessionMFA(r *web.Request, settings adminauth.Settings, accountID int64) (bool, error) {
-	if r.Session().Exists(ssoSessionKey) {
+	if proof, ok := r.Session().Value[ssoSession](ssoSessionKey); ok && !proof.Social {
 		return settings.MFA == MFARequired, nil
 	}
 	return adminauth.RequiresSessionMFA(r.Context(), settings, accountID)

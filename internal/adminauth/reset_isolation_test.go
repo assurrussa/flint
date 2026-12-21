@@ -34,7 +34,7 @@ func TestIndependentResetIsolation(t *testing.T) {
 	mailer := &securityTestMailer{}
 	s := Settings{Mail: mailer}
 	var siteToken string
-	client, ctx, a := setupSecurityDB(t, s, "sqlite:"+filepath.Join(t.TempDir(), "shared.sqlite"), sqlite.Driver, func(o *laravel.Options) {
+	configure := func(o *laravel.Options) {
 		o.Middleware = func(m *laravel.Middleware, _ *config.Config) { m.Web.Append(auth.Session[resetUser]{}) }
 		o.Routes.Web = func(r *routing.Router, _ *config.Config) {
 			r.Get("/reset/{token}", func(*web.Request) *web.Response { return web.Text("") }).Name("password.reset")
@@ -58,9 +58,13 @@ func TestIndependentResetIsolation(t *testing.T) {
 				return web.Text("ok")
 			})
 		}
-	})
-	for _, stmt := range []string{"CREATE TABLE reset_users (id INTEGER PRIMARY KEY, email text, password text, remember_token text, updated_at datetime)",
-		"INSERT INTO reset_users VALUES (1,'owner@example.test','old',NULL,NULL)"} {
+	}
+	dsn := "sqlite:" + filepath.Join(t.TempDir(), "shared.sqlite")
+	client, ctx, a := setupSecurityDB(t, s, dsn, sqlite.Driver, configure)
+	for _, stmt := range []string{
+		"CREATE TABLE reset_users (id INTEGER PRIMARY KEY, email text, password text, remember_token text, updated_at datetime)",
+		"INSERT INTO reset_users VALUES (1,'owner@example.test','old',NULL,NULL)",
+	} {
 		if _, err := db.Exec(ctx, stmt); err != nil {
 			t.Fatal(err)
 		}
@@ -88,8 +92,14 @@ func TestIndependentResetIsolation(t *testing.T) {
 	if len(token) != 52 {
 		t.Fatal("missing reset token")
 	}
+	checkResetRollback(t, ctx, s, a, token)
+}
+
+func checkResetRollback(t *testing.T, ctx context.Context, s Settings, a Account, token string) {
+	t.Helper()
 	audit := panelstore.Table(ctx, AdminAudit)
-	if _, err := db.Exec(ctx, "CREATE TRIGGER reject_reset BEFORE INSERT ON "+audit+" BEGIN SELECT RAISE(ABORT, 'write failure'); END"); err != nil {
+	trigger := "CREATE TRIGGER reject_reset BEFORE INSERT ON " + audit + " BEGIN SELECT RAISE(ABORT, 'write failure'); END"
+	if _, err := db.Exec(ctx, trigger); err != nil {
 		t.Fatal(err)
 	}
 	const next = "panel-only-password"

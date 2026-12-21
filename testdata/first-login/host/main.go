@@ -42,7 +42,7 @@ func main() {
 	panel := flint.New(cfg, modules...)
 	options := bootstrap.Options()
 	options.Routes.Web = func(router *routing.Router, cfg *config.Config) {
-		signIn(router, panel.URL("/"))
+		siteSignIn(router, panel.URL("/"))
 		recovery(router)
 		verification(router)
 		routes.Web(router, cfg)
@@ -94,7 +94,7 @@ func verifyManager(ctx context.Context, p flint.Principal) error {
 }
 
 // A loopback test host supplies its own login with Laravel's existing session guard.
-func signIn(router *routing.Router, destination string) {
+func signIn(router *routing.Router, destination, links string) {
 	router.Get("/staff/sign-in", func(r *web.Request) *web.Response {
 		return web.HTML(`<!doctype html><html lang="en"><title>Site</title>
 <form method="post">
@@ -105,7 +105,7 @@ func signIn(router *routing.Router, destination string) {
 <form method="post" action="/staff/forgot">
 <input type="hidden" name="_token" value="`+html.EscapeString(r.Session().Token())+`">
 <label>Recovery address <input name="email" type="email" required></label>
-<button>Request a reset link</button></form>`).WithHeader("Cache-Control", "no-store")
+<button>Request a reset link</button></form>`+links).WithHeader("Cache-Control", "no-store")
 	})
 	router.Post("/staff/sign-in", func(r *web.Request) *web.Response {
 		if err := auth.Attempt(r, r.FormValue("email"), r.FormValue("password"), false); err != nil {
