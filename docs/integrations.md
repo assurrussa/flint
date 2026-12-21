@@ -35,8 +35,9 @@ Import the selected adapters in your bootstrap before running `go mod tidy`.
 Inspect `go list -m all` to confirm the selected module versions. A
 consumer's Go module resolves its own dependencies. Local `replace`
 directives in an adapter's development checkout do not transfer to the host.
-See the [Starter with all five versions pinned](https://github.com/assurrussa/flint/blob/5822005ef91fe870439e06d809bb1024bc2646e4/examples/starter/go.mod)
-for the complete set.
+The [Starter module](https://github.com/assurrussa/flint/blob/5822005ef91fe870439e06d809bb1024bc2646e4/examples/starter/go.mod)
+lists all five versions under `require`. Leave its `replace` directives out
+of your application. They point to a local Flint checkout.
 
 ### Diagnose a missing adapter
 
