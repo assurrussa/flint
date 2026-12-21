@@ -26,6 +26,29 @@ updating Flint. Otherwise a new optional field can break the build.
 Skip replacements that already use field names. Run your application's
 tests on the current version before changing dependencies.
 
+### Panel, model and mutation literals
+
+Between `a9e49f4a` and `6faa44f4`, the panel gained `Config.Inspector`,
+model registration gained `ModelOptions.Wizard` and a resource write gained
+`Mutation.WizardRevision`. A positional caller built at the first revision
+and failed at the second. The [keyed caller](../testdata/upgrade/caller/keyed.go)
+builds at both revisions. The API check builds it against the comparison
+revision and the current source.
+
+Replace positional values in all three literals. For example, name the
+first two panel values `BasePath` and `Client`, the model callbacks
+`Scope` and `Authorize`, and the first mutation value `Snapshot`.
+Retain any other host settings and write inputs by name.
+
+```go
+panel := flint.Config{BasePath: "/office", Client: flint.React}
+options := flint.ModelOptions[Invoice]{Scope: scope, Authorize: authorize}
+input := resource.Mutation{Snapshot: snapshot, Values: values}
+```
+
+Leaving the new fields at their zero values preserves ordinary forms
+and keeps Inspector off. This source change requires no data migration.
+
 ### Resource lists
 
 In the resource definition, replace the two positional values

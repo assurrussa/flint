@@ -137,6 +137,13 @@ function check(work, dir) {
   }
   const checker = join(work, 'apicheck')
   output(go, ['build', '-mod=readonly', '-o', checker, './internal/apicheck'], { env: { ...process.env, GOWORK: 'off' } })
+  // The declaration inventory treats additional struct fields as additive.
+  // Keep the migration example buildable before and after the change.
+  for (const cwd of [base, root]) {
+    const env = { ...process.env, GOWORK: 'off' }
+    if (cwd === base) env.GOCACHE = join(work, 'build-cache')
+    output(go, ['build', '-buildvcs=false', '-mod=readonly', join(root, 'testdata/upgrade/caller/keyed.go')], { cwd, env })
+  }
   const before = goAPI(checker, base, join(work, 'build-cache'))
   const after = goAPI(checker, root)
   for (const name of new Set([...Object.keys(before), ...Object.keys(after)])) {

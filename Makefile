@@ -494,7 +494,8 @@ check-fast-ui:
 	  tools/sdkV2.test.ts tools/guest.test.ts tools/access.test.ts tools/csrf.test.ts \
 	  tools/customPage.test.ts tools/datagrid-boundary.test.ts tools/grid-views.test.ts \
 	  tools/reactiveForm.test.ts tools/writeState.test.ts tools/panelRequest.test.ts tools/standaloneForm.test.ts \
-	  tools/standaloneGrid.test.ts tools/navigationBadges.test.ts tools/dashboard.test.ts
+	  tools/standaloneGrid.test.ts tools/navigationBadges.test.ts tools/dashboard.test.ts \
+	  tools/inspector.test.ts tools/wizard.test.ts
 
 # Keep the browser modes sequential: they use the same local ports.
 check: test

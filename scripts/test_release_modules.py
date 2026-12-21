@@ -27,6 +27,12 @@ def pin(path):
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_never_propose_an_rc_for_a_released_series(self):
+        for module, version in SERIES.items():
+            with self.subTest(module=module), self.assertRaisesRegex(ValueError, 'already stable'):
+                next_candidate([tag(module, version), tag(module, version + '-rc.3')])
+        self.assertEqual(next_candidate(['v0.9.9', tag(MCP, 'v0.0.9')]), CANDIDATE)
+
     def test_existing_rc_numbers(self):
         tags = [SERIES[CORE] + '-rc.9', tag(MCP, SERIES[MCP] + '-rc.10'), 'v1.708.0-rc.99', SERIES[CORE] + '-rc.12-extra']
         versions = next_candidate(tags)

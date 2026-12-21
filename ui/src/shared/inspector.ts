@@ -10,7 +10,7 @@ interface Table {
   key: string
   header: boolean
   footer: boolean
-  sql?: { dialect?: string, elapsedMs: number, count: number, counted: boolean, queries?: Query[] }
+  sql?: { dialect?: string, elapsedMs: number, count: number, counted: boolean, countUnknown?: boolean, queries?: Query[] }
 }
 
 export interface Inspection {
@@ -37,7 +37,7 @@ export function inspectionView(report: Inspection, position: 'header' | 'footer'
         ...query, label: t('Query {number}', { number: index + 1 }), duration: time(query.elapsedMs),
       })),
       count: sql && t('Queries {count}', { count: sql.count }),
-      counted: sql && (sql.counted ? t('With COUNT') : t('Without COUNT')),
+      counted: sql && (sql.countUnknown ? t('COUNT unknown') : sql.counted ? t('With COUNT') : t('Without COUNT')),
     })),
   }
 }

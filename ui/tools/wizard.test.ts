@@ -1,0 +1,126 @@
+import assert from 'node:assert/strict'
+import test, { type TestContext } from 'node:test'
+
+import type { FormProps, Values } from '../src/shared/contracts.ts'
+import { createEditor } from '../src/shared/editor.ts'
+import { formSections } from '../src/shared/presentation.ts'
+import { wizardView } from '../src/shared/wizard.ts'
+
+async function fixture(t: TestContext, replies: object[], initial?: Values, showOn = 'true') {
+  const tab = new EventTarget()
+  const document = Object.assign(new EventTarget(), { querySelector: () => null })
+  for (const [name, value] of [['window', tab], ['document', document]] as const) {
+    const original = Object.getOwnPropertyDescriptor(globalThis, name)
+    Object.defineProperty(globalThis, name, { configurable: true, value })
+    t.after(() => {
+      if (original) Object.defineProperty(globalThis, name, original)
+      else Reflect.deleteProperty(globalThis, name)
+    })
+  }
+  const sent: Values[] = []
+  const drafts = !!initial
+  if (drafts) replies.unshift({ revision: 'r1', ...initial })
+  t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
+    if (init.body) sent.push(JSON.parse(String(init.body)).values)
+    const reply = replies.shift()
+    assert.ok(reply)
+    return Response.json(reply)
+  })
+  const keys = ['contacts', 'phone', 'owner']
+  const props: FormProps = {
+    resource: {
+      key: 'venues', title: 'Venues', url: '/venues', canCreate: true,
+      fields: keys.map((key, index) => ({
+        key, label: key, kind: ['boolean', 'text', 'select'][index]!, read: true, create: true, update: true,
+        nullable: key === 'owner', required: false, filter: false,
+      })),
+      presentation: {
+        createLayout: { tabs: keys.map(key => ({ key, title: key, fields: [key] })) },
+        rules: { phone: { visibleWhen: { field: 'contacts', equals: showOn } } },
+      },
+    },
+    choices: { owner: [{ value: '1', label: 'Private owner' }, { value: '2', label: 'Available owner' }] },
+    initialValues: { contacts: true },
+    mode: 'create', submitUrl: '/venues',
+    wizard: { checkUrl: '/check', optional: ['contacts'], ...(drafts && { draftUrl: '/draft', draftFields: keys }) },
+  }
+  const editor = createEditor(props, () => assert.fail('unexpected navigation'), { visit() {}, on: () => () => {} })
+  const wizard = editor.wizard!
+  await wizard.load()
+  t.after(editor.subscribe(() => {}))
+  const view = () => {
+    const state = editor.getState()
+    const sections = formSections(props, 'en', state.tus, state.values, state)
+    return wizardView(props, state, sections, 'en', wizard.move)!
+  }
+  return { editor, sent, view, canLeave: () => tab.dispatchEvent(new Event('beforeunload', { cancelable: true })) }
+}
+
+test('Skip immediately passes the step hidden by clearing its controller', async t => {
+  const { editor, sent, view } = await fixture(t, [{ valid: true }])
+  editor.set('phone', '123')
+  assert.equal(view().controls.steps[1]?.key, 'phone')
+  await view().controls.onAction('skip')
+  assert.equal(view().step, 'owner')
+  assert.deepEqual(sent, [{ contacts: false }])
+})
+
+test('Skip reveals a step that depends on an unchecked boolean', async t => {
+  const { view } = await fixture(t, [{ valid: true }], undefined, 'false')
+  assert.equal(view().controls.steps[1]?.key, 'owner')
+  await view().controls.onAction('skip')
+  assert.equal(view().step, 'phone')
+})
+
+test('a draft re-read must confirm each value before clearing the unsaved changes guard', async t => {
+  const { editor, sent, view, canLeave } = await fixture(t, [
+    { revision: 'r2' }, { revision: 'r2', step: 'phone', values: { contacts: true } },
+    { revision: 'r3' }, { revision: 'r3', step: 'phone', values: { contacts: true, phone: '123' } },
+  ], { step: 'phone' })
+  editor.set('phone', '123')
+  await view().controls.onAction('saveDraft')
+  assert.equal(sent[0]?.phone, '123')
+  assert.equal(editor.getState().changed.phone, '123')
+  assert.equal(canLeave(), false)
+  assert.match(view().notice!, /unsaved changes/)
+  await view().controls.onAction('saveDraft')
+  assert.equal(canLeave(), true)
+  assert.equal(view().notice, 'Draft saved.')
+})
+
+test('a previous draft value omitted from a later save remains an unsaved edit', async t => {
+  const { editor, view, canLeave } = await fixture(t, [
+    { revision: 'r2' }, { revision: 'r2', step: 'phone', values: { contacts: true } },
+  ], { step: 'phone', values: { contacts: true, phone: '123' } })
+  await view().controls.onAction('saveDraft')
+  assert.equal(editor.getState().values.phone, '123')
+  assert.equal(editor.getState().changed.phone, '123')
+  assert.equal(canLeave(), false)
+})
+
+for (const edit of [false, true]) {
+  test('revoked owner during save ' + (edit ? 'preserves a new permitted choice' : 'is cleared and flagged'), async t => {
+    const { editor, view, canLeave } = await fixture(t, [
+      { revision: 'r2' }, {
+        revision: 'r2', step: 'owner', values: { contacts: true }, unavailable: ['owner'],
+        choices: { owner: [{ value: '2', label: 'Available owner' }] },
+      },
+    ], { step: edit ? 'owner' : '__review', values: { contacts: true, owner: '1' } })
+    const saving = view().controls.onAction('saveDraft')
+    if (edit) editor.set('owner', '2')
+    await saving
+    const state = editor.getState()
+    assert.equal(state.wizard?.revision, 'r2')
+    assert.equal(view().step, 'owner')
+    assert.notEqual(view().notice, 'Draft saved.')
+    assert.equal(JSON.stringify(state.wizardChoices).includes('Private owner'), false)
+    if (edit) {
+      assert.equal(state.values.owner, '2')
+      assert.equal(state.errors.owner, undefined)
+      assert.equal(canLeave(), false)
+    } else {
+      assert.equal(state.values.owner, null)
+      assert.ok(state.errors.owner)
+    }
+  })
+}

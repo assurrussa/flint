@@ -126,8 +126,10 @@ how the writer was chosen. Credentials and driver errors are omitted.
 
 Missing and unverifiable bindings fail strict mode. An unknown resource
 also exits with code 1. Embedded fields include their full Go path.
-A related text projection uses the target model and its column. A selector
-can store a foreign key on the current model. A computed control without
+A related text projection checks the target column. For `belongs_to`,
+`has_one` and `has_many`, the map also checks both join columns, including
+overrides in the model tag. A missing key appears separately even when
+the projected text column exists. A computed control without
 `Persist()` is virtual. A persisted calculation checks its actual column.
 These checks do not validate column types, pivot constraints, callback
 logic or write permissions.

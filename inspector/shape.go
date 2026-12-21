@@ -8,36 +8,59 @@ import (
 const (
 	selectKeyword = "SELECT"
 	countKeyword  = "COUNT"
+	maxShapeBytes = 8192
 )
+
+type countState uint8
+
+const (
+	countAbsent countState = iota
+	countUnknown
+	countFound
+)
+
+// A partial scan can establish the presence of COUNT, never its absence.
+func (c countState) incomplete() countState {
+	return max(c, countUnknown)
+}
 
 var columnList = regexp.MustCompile(`(?:_\.)?_(?:, (?:_\.)?_)+`)
 
 // Only fixed tokens can reach the client. Never splice parts of the SQL
 // into the output, including names, comments or the contents of quoted text.
 // For unrecognized syntax, keep only the aggregate measurements.
-func shape(sql string, debug bool) (string, bool) {
-	if len(sql) > 8192 {
-		return "", false
+func shape(sql string, debug bool) (string, countState) {
+	if len(sql) > maxShapeBytes {
+		_, status := scanSelect(sql[:maxShapeBytes], false)
+		return "", status.incomplete()
 	}
+	return scanSelect(sql, debug)
+}
+
+func scanSelect(sql string, debug bool) (string, countState) {
 	var out template
-	sawSelect, afterCount, counted := false, false, false
+	sawSelect, afterCount := false, false
+	status := countAbsent
 	for len(sql) > 0 {
 		sql = strings.TrimLeft(sql, " \n\r\t")
 		if sql == "" {
 			break
 		}
-		token, n := nextToken(sql)
-		if n == 0 {
-			return "", counted
+		if !sawSelect {
+			if rest, ok := afterComment(sql); ok {
+				sql, debug = rest, false
+				continue
+			}
 		}
-		if !sawSelect && token != selectKeyword {
-			return "", false
+		token, n := nextToken(sql)
+		if n == 0 || (!sawSelect && token != selectKeyword) {
+			return "", status.incomplete()
 		}
 		sawSelect = true
 		if afterCount && token == "(" {
-			counted = true
+			status = countFound
 			if !debug {
-				return "", true
+				return "", status
 			}
 		}
 		afterCount = token == countKeyword
@@ -49,10 +72,27 @@ func shape(sql string, debug bool) (string, bool) {
 		}
 		sql = sql[n:]
 	}
-	if !debug {
-		return "", counted
+	if !sawSelect {
+		return "", countUnknown
 	}
-	return columnList.ReplaceAllString(out.String(), "…"), counted
+	if !debug {
+		return "", status
+	}
+	return columnList.ReplaceAllString(out.String(), "…"), status
+}
+
+// Look past plain leading comments for metrics only. Nested and executable
+// comments depend on the dialect, so leave the result unknown.
+func afterComment(sql string) (string, bool) {
+	if strings.HasPrefix(sql, "-- ") {
+		_, rest, ok := strings.Cut(sql, "\n")
+		return rest, ok
+	}
+	if !strings.HasPrefix(sql, "/*") || strings.HasPrefix(sql, "/*!") || strings.HasPrefix(sql, "/*M!") {
+		return "", false
+	}
+	body, rest, ok := strings.Cut(sql[2:], "*/")
+	return rest, ok && !strings.Contains(body, "/*")
 }
 
 func nextToken(sql string) (string, int) {

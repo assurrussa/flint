@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -22,6 +23,7 @@ import (
 	"go.laravel.com/db/sqlite"
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/queue"
+	"go.laravel.com/schema"
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint"
@@ -182,6 +184,88 @@ func TestReportPublication(t *testing.T) {
 	publication(t, app.Context(), b)
 }
 
+func TestAnalyticsRetryMigration(t *testing.T) {
+	dir := t.TempDir()
+	open := func(name string) *db.DB {
+		conn, err := db.Open(db.Config{URL: "sqlite:" + filepath.Join(dir, name)}, sqlite.Driver)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = conn.Close() })
+		return conn
+	}
+	original := open("previous.sqlite")
+	ctx := original.Context(t.Context())
+	legacy := migrations()[:2]
+	m := db.Migrator{DB: original, Migrations: legacy}
+	if n, err := m.Migrate(ctx); err != nil || n != len(legacy) {
+		t.Fatal("first schema", n, err)
+	}
+	data := db.Values{keyColumn: "site.ga4", scopeColumn: "previous", "version": 1, ticketColumn: 7}
+	if err := db.Table(bindingsTable).Insert(ctx, data); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(ctx, "VACUUM INTO ?", filepath.Join(dir, "backup.sqlite")); err != nil {
+		t.Fatal(err)
+	}
+	m.Migrations = migrations()
+	for _, want := range []int{len(m.Migrations) - len(legacy), 0} {
+		if n, err := m.Migrate(ctx); err != nil || n != want {
+			t.Fatal("additive migration", n, err)
+		}
+	}
+	got, err := heads(ctx, "site.ga4").First[head](ctx)
+	if err != nil || got != (head{Version: 1, Ticket: 7, ScopeKey: "previous"}) {
+		t.Fatal("existing binding changed", got, err)
+	}
+	// The previous writer omits retry_after, as does the v1 upgrade fixture.
+	data[keyColumn] = "other.ga4"
+	if err := db.Table(bindingsTable).Insert(ctx, data); err != nil {
+		t.Fatal(err)
+	}
+	restored := open("backup.sqlite")
+	old := restored.Context(t.Context())
+	if exists, err := schema.HasColumn(old, bindingsTable, retryColumn); err != nil || exists {
+		t.Fatal("backup did not restore the previous schema", err)
+	}
+	if ticket, err := heads(old, "site.ga4").Value[int64](old, ticketColumn); err != nil || ticket != 7 {
+		t.Fatal("backup lost existing binding", ticket, err)
+	}
+}
+
+func TestLatestDuringPublication(t *testing.T) {
+	reader := readerFunc(func(_ context.Context, q GA4Query) (GA4Report, error) { return sample(q), nil })
+	opts := options(t.TempDir(), crypt.GenerateKey(crypt.AES256CBC), flint.React, testConfig(reader))
+	// Publish after the metadata query has closed its rows and before the
+	// empty cache causes the reader to request the body.
+	var armed atomic.Bool
+	var publish func()
+	opts.QueryListener = func(_ context.Context, q db.ExecutedQuery) {
+		if strings.Contains(q.SQL, successColumn) && strings.Contains(q.SQL, failedColumn) && armed.Swap(false) {
+			publish()
+		}
+	}
+	app := laraveltest.New(t, opts, laraveltest.RefreshDatabase)
+	ctx := app.Context()
+	b := laravel.ServicesOf[*service](ctx).sites[0]
+	runRefresh(t, ctx, b)
+	publish = func() {
+		b.reader = readerFunc(func(_ context.Context, q GA4Query) (GA4Report, error) {
+			report := sample(q)
+			report.Views++
+			return report, nil
+		})
+		runRefresh(t, ctx, b)
+	}
+	armed.Store(true)
+	for range 2 {
+		saved, failed, err := b.latest(ctx, week)
+		if armed.Load() || err != nil || failed || saved == nil || saved.Report.Views != 9 {
+			t.Fatalf("lost a committed snapshot during publication: %#v, failed=%t, err=%v", saved, failed, err)
+		}
+	}
+}
+
 func TestReportSQL(t *testing.T) {
 	for _, engine := range []struct {
 		name   string
@@ -198,7 +282,7 @@ func TestReportSQL(t *testing.T) {
 					cfg := testConfig(readerFunc(func(_ context.Context, q GA4Query) (GA4Report, error) { return sample(q), nil }))
 					id := "site-" + strings.ToLower(rand.Text())
 					cfg.Sites[0].ID = id
-					fakeGoogle(t)
+					p := fakeGoogle(t)
 					group := twoSites(t)
 					cfg.Google, cfg.CanManage = group.Google, group.CanManage
 					agency := group.Sites[1]
@@ -220,6 +304,11 @@ func TestReportSQL(t *testing.T) {
 					svc := laravel.ServicesOf[*service](ctx)
 					authorized := activate(t, ctx, svc.sites[1], "12345", true)
 					checkRotation(t, ctx, authorized)
+					p.reportStatus.Store(429)
+					runRefresh(t, ctx, authorized)
+					if next, err := authorized.next(ctx); err != nil || next.Ticket != 0 || p.gaCalls.Load() != 5 {
+						t.Fatal("missing quota delay", err, p.gaCalls.Load())
+					}
 					searchBinding := activate(t, ctx, svc.sites[2], searchID, false)
 					runRefresh(t, ctx, searchBinding)
 					report, failed, err := searchBinding.latest(ctx, month)

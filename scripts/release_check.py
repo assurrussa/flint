@@ -14,7 +14,7 @@ import threading
 import time
 
 from fixture_env import fixture_environment
-from release_candidate import next_candidate
+from release_candidate import ReleasedSeries, next_candidate
 from release_modules import MODULES
 from release_policy import BASELINE, CHECKPOINT, PINS, SERIES, matches, stable_sources
 from release_evidence import CLIENTS, MODULE, PACKAGE_BASE, Invalid, require, sdk_archives, validate, verify_upgrade_paths
@@ -391,7 +391,7 @@ def main():
         if report['tag'] == TARGET or os.environ.get('FLINT_RC_REPORT'):
             verify_rc(report)
         report.update(passed=True, releaseReady=not report['pending'])
-    except Invalid as error:
+    except (Invalid, ReleasedSeries) as error:
         report['reason'] = str(error)
     except Exception as error:
         report['reason'] = 'Preflight or verification error: ' + type(error).__name__

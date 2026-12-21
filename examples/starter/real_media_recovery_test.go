@@ -64,14 +64,17 @@ func TestRealMediaRecovery(t *testing.T) {
 // Record only the job identities and the callback URLs (in memory). Status
 // and artifacts always come from the real API, including after restart.
 type recoveryFixture struct {
-	app      atomic.Pointer[laravel.App]
-	admitted chan managedTestRequest
-	dropped  atomic.Int32
-	hold     atomic.Bool
-	outage   atomic.Bool
-	damage   atomic.Bool
-	damaged  atomic.Int32
-	calls    atomic.Int32
+	app         atomic.Pointer[laravel.App]
+	admitted    chan managedTestRequest
+	transfer    chan struct{}
+	interrupted chan struct{}
+	reads       atomic.Int32
+	dropped     atomic.Int32
+	hold        atomic.Bool
+	outage      atomic.Bool
+	damage      atomic.Bool
+	damaged     atomic.Int32
+	calls       atomic.Int32
 }
 
 func (f *recoveryFixture) relay(t *testing.T, port uint64) string {
@@ -124,19 +127,44 @@ func (f *recoveryFixture) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		} else {
 			w.WriteHeader(http.StatusNoContent)
 		}
-	case f.damage.Load() && r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/_flint/media-processing/source/"):
-		// Corrupt only the response to the processor, after source authorization.
-		checked := httptest.NewRecorder()
-		app.ServeHTTP(checked, r)
-		if checked.Code != http.StatusOK {
-			w.WriteHeader(checked.Code)
-			return
-		}
-		f.damaged.Add(1)
-		w.Header().Set("Content-Type", "image/png")
-		_, _ = io.WriteString(w, "truncated")
+	case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/_flint/media-processing/source/"):
+		f.source(app, w, r)
 	default:
 		app.ServeHTTP(w, r)
+	}
+}
+
+func (f *recoveryFixture) source(app *laravel.App, w http.ResponseWriter, r *http.Request) {
+	first := f.reads.Add(1) == 1
+	if !first && !f.damage.Load() {
+		app.ServeHTTP(w, r)
+		return
+	}
+	checked := httptest.NewRecorder()
+	app.ServeHTTP(checked, r)
+	if checked.Code != http.StatusOK {
+		w.WriteHeader(checked.Code)
+		return
+	}
+	w.Header().Set("Content-Type", "image/png")
+	if !first {
+		f.damaged.Add(1)
+		_, _ = io.WriteString(w, "truncated")
+		return
+	}
+	// Flush the PNG signature, then leave the first transfer open until
+	// the supervisor kills its worker. A server-side timeout fails the test.
+	if _, err := w.Write(checked.Body.Next(8)); err != nil {
+		return
+	}
+	if err := http.NewResponseController(w).Flush(); err != nil {
+		return
+	}
+	close(f.transfer)
+	select {
+	case <-r.Context().Done():
+		close(f.interrupted)
+	case <-time.After(65 * time.Second):
 	}
 }
 
@@ -272,7 +300,9 @@ func (p recoveryPhoto) ready(ctx context.Context, t *testing.T, b managedTestBro
 
 func checkRealRecovery(t *testing.T, processorPort uint64, token string, control *os.Root, client string, keep bool) {
 	t.Helper()
-	test := &recoveryFixture{admitted: make(chan managedTestRequest, 4)}
+	test := &recoveryFixture{
+		admitted: make(chan managedTestRequest, 4), transfer: make(chan struct{}), interrupted: make(chan struct{}),
+	}
 	server := httptest.NewUnstartedServer(test)
 	t.Cleanup(server.Close)
 	origin := "http://" + server.Listener.Addr().String()
@@ -283,19 +313,44 @@ func checkRealRecovery(t *testing.T, processorPort uint64, token string, control
 	if err := control.WriteFile("port", []byte(port), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	processorSignal(t, control, "normal-reserve")
+	processorSignal(t, control, "short-reserve")
 	env := disabled.With(map[string]string{"FLINT_MEDIA_RESIZER_URL": relay, "FLINT_MEDIA_RESIZER_TOKEN": token})
 	seedVideoBrowser(t, env, "products")
 	var browser managedTestBrowser
 	var photo recoveryPhoto
 	var job managedTestRequest
 	test.hold.Store(true)
-	if !t.Run("missed", func(t *testing.T) {
+	if !t.Run("inflight", func(t *testing.T) {
 		ctx := test.start(t, env, keep)
 		browser = signInManagedBrowser(t, ctx, server, origin)
 		photo = uploadRecoveryPhoto(ctx, t, browser, "Missed callback", 73)
 		job = test.next(t, origin)
+		select {
+		case <-test.transfer:
+			processorSignal(t, control, "crash")
+		case <-time.After(30 * time.Second):
+			t.Fatal("worker never started downloading the accepted source")
+		}
+		select {
+		case <-test.interrupted:
+			if test.reads.Load() != 1 {
+				t.Fatal("source transfer retried before restart")
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("worker crash did not interrupt the source transfer")
+		}
+		photo.unchanged(ctx, t, browser)
+		assertOperationCount(ctx, t, 1)
+	}) {
+		return
+	}
+	if !t.Run("missed", func(t *testing.T) {
+		ctx := test.start(t, env, keep)
+		processorSignal(t, control, "normal-reserve")
 		awaitMediaEvent(t, "missing callback redelivery", 90*time.Second, func() bool { return test.dropped.Load() >= 2 })
+		if test.reads.Load() < 2 || len(test.admitted) != 0 {
+			t.Fatal("worker did not resume the admitted job")
+		}
 		photo.unchanged(ctx, t, browser)
 	}) {
 		return

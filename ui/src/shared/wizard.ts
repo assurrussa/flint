@@ -1,7 +1,7 @@
 import type { WizardAction, WizardProps } from '../form/wizard.ts'
-import type { FormProps, Values } from './contracts.ts'
+import type { Field, FormProps, Values } from './contracts.ts'
 import type { EditorState } from './editor.ts'
-import { fieldEntry, writableValues } from './formRules.ts'
+import { controlState, fieldEntry, writableValues } from './formRules.ts'
 import { display } from './gridValue.ts'
 import { localized, translate, type Language } from './locale.ts'
 import type { FormSection } from './presentation.ts'
@@ -37,13 +37,19 @@ export function wizardInitial(config: Config): WizardState {
   return { step: '', pending: config.draftUrl ? 'load' : undefined }
 }
 
-type Move = (action: WizardAction, key: string, shown: FormSection[]) => Promise<void>
+type Move = (action: WizardAction, key: string, sections: FormSection[]) => Promise<void>
 
-export function wizardView(props: FormProps, state: EditorState, shown: FormSection[], language: Language, move: Move) {
+function visibleSteps(sections: FormSection[], props: FormProps, afterSkip?: Values) {
+  return sections.filter(section => section.fields.some(field =>
+    !(afterSkip ? controlState(props, field, afterSkip) : field).concealed))
+}
+
+export function wizardView(props: FormProps, state: EditorState, sections: FormSection[], language: Language, move: Move) {
   const config = props.wizard
   const w = state.wizard
   if (!config || !w) return
   const t = (text: string) => translate(language, text)
+  const shown = visibleSteps(sections, props)
   const steps = shown.map(section => ({
     key: section.key, title: section.label, optional: config.optional?.includes(section.key),
   }))
@@ -51,7 +57,7 @@ export function wizardView(props: FormProps, state: EditorState, shown: FormSect
   const step = steps.some(item => item.key === w.step) ? w.step : steps[0]!.key
   const controls: WizardProps = {
     steps, step, saveDraft: !!config.draftUrl, busy: state.busy || !!w.pending || w.stopped,
-    onAction: action => move(action, step, shown),
+    onAction: action => move(action, step, sections),
     labels: { progress: t('Progress'), back: t('Back'), next: t('Next'), skip: t('Skip'), finish: t('Confirm'), saveDraft: t('Save draft') },
   }
   const summary = step !== review ? undefined : shown.flatMap(section => section.fields
@@ -82,8 +88,8 @@ export function wizardValues(props: FormProps, values: Values) {
 interface WizardEditor {
   read: () => EditorState
   show: (patch: Partial<EditorState>) => void
-  clear: (key: string) => void
-  baseline: (values: Values) => void
+  clear: (field: Field) => void
+  baseline: (values: Values, saved?: string[]) => void
   finish: () => Promise<void>
 }
 
@@ -117,13 +123,7 @@ export function resourceWizard(props: FormProps, config: Config, editor: WizardE
     if (!result) return fail('Could not load the draft. Reopen the form.', true)
     const { response, data } = result
     if (!response.ok || !data.revision) return reject(response.status, data, true)
-    if (data.values) editor.baseline(data.values)
-    const errors = Object.fromEntries((data.unavailable ?? []).map(key => [key, unavailable]))
-    const invalid = Object.keys(errors).length > 0
-    show({
-      errors, code: invalid ? 'check_fields' : undefined, validation: read().validation + Number(invalid),
-      wizard: { step: data.step ?? '', revision: data.revision, notice: data.step && !invalid ? 'Draft restored.' : undefined },
-    })
+    acceptDraft(data)
   }
 
   // Re-read after a save, including when a delayed response looks successful.
@@ -134,15 +134,40 @@ export function resourceWizard(props: FormProps, config: Config, editor: WizardE
     if (result?.response.ok && result.data.revision) return result.data
   }
 
-  async function confirmSave(revision: string, saved: Values, before: Values) {
+  function replaced(key: string, before: Values, choices: Reply['choices']) {
+    const value = fieldEntry(read().values, key)
+    return value !== fieldEntry(before, key) && (value == null ||
+      fieldEntry(choices, key)?.some(choice => !choice.disabled && choice.value === String(value)))
+  }
+
+  function acceptDraft(data: Reply, before?: Values) {
+    const untouched = !before || read().values === before
+    const missing = data.unavailable ?? []
+    const rejected = missing.filter(key => !before || !replaced(key, before, data.choices))
+    // Only the authorized read can confirm which answers survived the save.
+    editor.baseline(data.values ?? {}, before && config.draftFields)
+    const wizard = { step: data.step ?? '', revision: data.revision }
+    if (missing.length) {
+      show({
+        wizardChoices: Object.fromEntries(missing.map(key => [key, fieldEntry(data.choices, key) ?? []])),
+        errors: Object.fromEntries(rejected.map(key => [key, unavailable])),
+        code: rejected.length ? 'check_fields' : undefined,
+        validation: read().validation + Number(rejected.length > 0),
+        wizard,
+      })
+      if (rejected.length) return
+    }
+    const saved = untouched && !Object.keys(read().changed).length
+    const notice = before ? (saved ? 'Draft saved.' : 'Earlier edits saved. You have unsaved changes.') : 'Draft restored.'
+    show({ wizard: { ...wizard, notice: data.step ? notice : undefined } })
+  }
+
+  async function confirmSave(revision: string, before: Values) {
     const latest = await inspect()
     if (lifetime.signal.aborted) return
     if (!latest) return fail('Could not confirm the saved draft. Reopen the form.', true)
     if (!latest.step || latest.revision !== revision) return fail(changed, true)
-    const untouched = read().values === before
-    editor.baseline(saved)
-    const notice = untouched && !Object.keys(read().changed).length ? 'Draft saved.' : 'Earlier edits saved. You have unsaved changes.'
-    show({ wizard: patch({ revision, pending: undefined, notice }) })
+    acceptDraft(latest, before)
   }
 
   async function unknownResult() {
@@ -157,12 +182,19 @@ export function resourceWizard(props: FormProps, config: Config, editor: WizardE
     if (step !== current().step) show({ wizard: patch({ step }) })
   }
 
-  const move: Move = async (action, step, shown) => {
+  const move: Move = async (action, step, sections) => {
     if (read().busy || current().stopped || current().pending || lifetime.signal.aborted) return
     if (action === 'finish') {
       if (step === review) await editor.finish()
       return
     }
+    if (action === 'skip') {
+      const currentStep = sections.find(section => section.key === step)
+      if (!config.optional?.includes(step) || !currentStep) return
+      for (const field of currentStep.fields) editor.clear(field)
+    }
+    const before = read().values
+    const shown = visibleSteps(sections, props, action === 'skip' ? before : undefined)
     const keys = [...shown.map(section => section.key), review]
     const pos = keys.indexOf(step)
     if (pos < 0) return
@@ -174,11 +206,6 @@ export function resourceWizard(props: FormProps, config: Config, editor: WizardE
     const saving = action === 'saveDraft'
     const url = saving ? config.draftUrl : config.checkUrl
     if (!url || (!saving && step === review)) return
-    if (action === 'skip') {
-      if (!config.optional?.includes(step)) return
-      for (const field of shown[pos]!.fields) editor.clear(field.key)
-    }
-    const before = read().values
     const input = wizardValues(props, before)
     const keysToSend = new Set(saving ? config.draftFields : shown.slice(0, pos + 1).flatMap(s => s.fields.map(f => f.key)))
     const values = Object.fromEntries(Object.entries(input).filter(([key]) => keysToSend.has(key)))
@@ -195,17 +222,13 @@ export function resourceWizard(props: FormProps, config: Config, editor: WizardE
     const { response, data } = result
     if (saving && response.status === 422 && data.choices) {
       const keys = Object.keys(data.errors ?? {})
-      if (keys.length && keys.every(key => {
-        const value = fieldEntry(read().values, key)
-        return value !== fieldEntry(before, key) && (value == null ||
-          fieldEntry(data.choices, key)?.some(choice => !choice.disabled && choice.value === String(value)))
-      })) {
+      if (keys.length && keys.every(key => replaced(key, before, data.choices))) {
         show({ wizardChoices: data.choices })
         return fail('The earlier selection could not be saved. Save your changes again.')
       }
     }
     if (!response.ok) return reject(response.status, data)
-    if (saving) return confirmSave(data.revision!, values, before)
+    if (saving) return confirmSave(data.revision!, before)
     if (!data.valid) return fail('Could not check the step. Try again.')
     show({ wizard: patch({ step: keys[pos + 1]!, pending: undefined }) })
   }

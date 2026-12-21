@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 
 	laravel "go.laravel.com"
@@ -85,6 +86,31 @@ func TestWizardConfiguration(t *testing.T) {
 			}
 			if _, err := laravelmodel.Compile(def, opts); err == nil {
 				t.Fatal("unsafe wizard configuration compiled")
+			}
+		})
+	}
+}
+
+func TestWizardDraftDependencies(t *testing.T) {
+	when := resource.Equal("delivery", "true")
+	for name, rule := range map[string]resource.FieldRules{
+		"visibility": {VisibleWhen: when},
+		"editing":    {EditableWhen: &resource.When{All: []*resource.When{when}}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			def, opts := wizardDefinition()
+			def.Presentation.Rules["shipping"] = rule
+			opts.Wizard.Drafts = &laravelmodel.WizardDrafts{
+				Fields: []string{"shipping"}, Version: "orders-v1", Store: &wizardStore{},
+				Scope: func(context.Context) (string, error) { return "one", nil },
+			}
+			if _, err := laravelmodel.Compile(def, opts); err == nil ||
+				!strings.Contains(err.Error(), "shipping") || !strings.Contains(err.Error(), "delivery") {
+				t.Fatalf("draft must include the controlling field: %v", err)
+			}
+			opts.Wizard.Drafts.Fields = append(opts.Wizard.Drafts.Fields, "delivery")
+			if _, err := laravelmodel.Compile(def, opts); err != nil {
+				t.Fatal(err)
 			}
 		})
 	}

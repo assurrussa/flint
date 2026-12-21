@@ -171,6 +171,7 @@ func (p *wizardPlan) bindFields(fields []binding) error {
 }
 
 func (p *wizardPlan) dependencies(key string, rule resource.FieldRules) error {
+	saved := p.drafts != nil && slices.Contains(p.drafts.Fields, key)
 	for _, condition := range []*resource.When{rule.VisibleWhen, rule.EditableWhen, rule.RequiredWhen} {
 		if condition == nil {
 			continue
@@ -178,6 +179,10 @@ func (p *wizardPlan) dependencies(key string, rule resource.FieldRules) error {
 		if err := walkCondition(condition, make(map[*resource.When]bool), func(driver string) error {
 			if pos, ok := p.order[driver]; !ok || pos > p.order[key] {
 				return fmt.Errorf("wizard field %q depends on later field %q", key, driver)
+			}
+			// Restore evaluates visibility and editability from the saved answers alone.
+			if saved && (condition == rule.VisibleWhen || condition == rule.EditableWhen) && !slices.Contains(p.drafts.Fields, driver) {
+				return fmt.Errorf("wizard draft field %q requires saving its controlling field %q", key, driver)
 			}
 			return nil
 		}); err != nil {

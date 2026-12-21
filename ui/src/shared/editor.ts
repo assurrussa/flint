@@ -288,9 +288,17 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
   let state: EditorState = { files: {}, tus: {}, savedProcessing: {}, values: { ...initial }, changed: {}, errors: {}, errorCodes: {}, errorParams: {}, message: '', busy: false, validation: 0 }
   const wizard = props.wizard && resourceWizard(props, props.wizard, {
     read: () => state, show,
-    clear: key => { if (state.values[key] != null) set(key, null) },
-    baseline: values => {
-      // Only advance the baseline. Edits made during a save still override it.
+    clear: ({ key, kind, nullable }) => {
+      if (state.values[key] != null) set(key, kind === 'boolean' && !nullable ? false : null)
+    },
+    baseline: (values, saved) => {
+      // Keep omitted local answers as edits, even if they came from an earlier draft.
+      for (const key of saved ?? []) {
+        if (!Object.hasOwn(values, key) && Object.hasOwn(initial, key)) {
+          if (!Object.hasOwn(edited, key)) edited[key] = initial[key]!
+          delete initial[key]
+        }
+      }
       Object.assign(initial, values)
       show(draftValues())
     },
