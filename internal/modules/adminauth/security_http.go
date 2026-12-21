@@ -31,6 +31,7 @@ const (
 
 type pendingFactor struct {
 	Remember                               bool
+	Social                                 *ssoSession
 	ReturnAttempt                          loginAttempt
 	Account                                adminauth.Account
 	ID, Mode, Kind, Secret, RecoveryDigest string
@@ -161,7 +162,7 @@ func (h *Handler) factorSubmit(r *web.Request) *web.Response {
 		r.Session().Put(pendingKey, p)
 		return Redirect(h.authPath("factor"))
 	}
-	if form.Action == "send" && p.Kind == adminauth.FactorEmail && s.EmailFactor {
+	if form.Action == sendCodeAction && p.Kind == adminauth.FactorEmail && s.EmailFactor {
 		if err := adminauth.IssueCode(ctx, s, p.Account, p.ID, "factor", p.Account.Email); err != nil {
 			return authFailure(r, err)
 		}
@@ -171,10 +172,18 @@ func (h *Handler) factorSubmit(r *web.Request) *web.Response {
 		return authFailure(r, adminauth.ErrInvalid)
 	}
 	if p.Mode == factorLoginMode {
+		if p.Social != nil && (!s.MFAOn() || !h.pendingSocialValid(r, p)) {
+			r.Session().Invalidate()
+			return web.Abort(http.StatusForbidden)
+		}
 		if err := adminauth.CompleteLogin(ctx, p.Account, s, p.ID, form.Code); err != nil {
 			return h.factorFailure(r, p, err)
 		}
-		return Redirect(h.finishLogin(r, p.Account, true, p.Remember, p.ReturnAttempt))
+		target := h.finishLogin(r, p.Account, true, p.Remember, p.ReturnAttempt)
+		if p.Social != nil {
+			r.Session().Put(ssoSessionKey, *p.Social)
+		}
+		return Redirect(target)
 	}
 	codes, err := adminauth.CompleteFactor(ctx, s, p.Account, p.ID, p.Kind, p.Secret, form.Code, p.RecoveryDigest)
 	if err != nil {
@@ -507,7 +516,7 @@ const (
 )
 
 func IsAdminAuthRoute(path string) bool {
-	if strings.HasPrefix(path, "/auth/sso/") {
+	if strings.HasPrefix(path, "/auth/sso/") || strings.HasPrefix(path, "/auth/social/") {
 		return true
 	}
 	switch path {

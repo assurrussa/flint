@@ -56,6 +56,35 @@ grants and owner status for `flint-admin` identities through that source.
 Choose the second-factor policy for panel accounts, then decide how a
 user who loses their device can recover access.
 
+### Verify the current administrator email
+
+Set `AdminSecurityConfig.EmailVerification` or the starter's
+`FLINT_EMAIL_VERIFICATION`. This applies to independent accounts only.
+
+| Value | Before entering the panel |
+| --- | --- |
+| `off` (default) | No first-login code. Existing verification and enrollment records survive. |
+| `new` | Require a code for an unverified account created under `new` or `required`. |
+| `required` | Require a code for every unverified address, including the owner. |
+
+Migrate with verification off and upgrade **all** processes that can create
+administrators first. Test delivery through the [auth mail worker](#configure-mail-and-server-services)
+and check the owner's mailbox and CLI recovery access before enabling a
+requirement. Startup rejects an enabled requirement without a mail transport.
+Switching back to off temporarily leaves both columns intact. Existing
+accounts and accounts created while off have no creation requirement.
+Restoring a trashed account preserves both fields.
+
+A password, SSO or social login that still needs verification leads to
+`/auth/verify-email` under the panel prefix. Request a code, then enter it
+on the same screen. A resend replaces the previous code subject to the
+delivery limit. Neither the pending session nor old unverified sessions
+authorize panel or realtime access under the active requirement. Successful
+verification invalidates earlier sessions. A valid accepted invitation
+proves the destination in the account creation transaction. Sending a
+message alone proves nothing. A change of address always requires its own
+code and only the replacement address is verified on success.
+
 ### Require two-factor authentication for independent sign-in
 
 Set the MFA policy when registering `flint.IndependentAuth` in the host
@@ -316,6 +345,89 @@ languages during registration. Laravel applies its normal view validation to
 application-owned `vendor/` overrides; exercise those with a test render for
 each language when installing them. The outbox stores the final rendered
 content encrypted.
+
+## Sign in with Laravel Social
+
+Enable drivers separately in each application. Set the starter's
+`FLINT_SOCIAL_PROVIDERS=google,github,microsoft` or the example site's
+`SITE_SOCIAL_PROVIDERS` to a comma-separated subset. Both default to empty.
+Configure Laravel's client ID and secret for each driver, for example
+`GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET`. Choose `MICROSOFT_TENANT`
+for Microsoft. Google Analytics grants are independent. Register these
+callback paths at the trusted application origin.
+
+| Application | Example callback |
+| --- | --- |
+| [Site example](../testdata/first-login/host/social.go) | `/staff/social/github/callback` |
+| Independent panel | `/admin/auth/social/github/callback` or `/office/auth/social/github/callback` |
+| Existing named SSO | `/office/auth/sso/work/callback` |
+
+For the [Laravel Go social drivers](https://laravel.com/go/docs/social-login),
+the panel uses the current web request's isolated Laravel session. A second
+attempt for the same driver replaces the first, including a link attempt.
+The callback must arrive within five minutes. The original SSO adapters
+keep their separate multi-tab flow and the `default` key.
+
+On the site, provision the example's `social_accounts` table with a primary
+key `id`, `user_id`, `source`, `subject` and `require_mfa`. Enforce a unique
+pair of source and subject. The executable [site fixture](../testdata/first-login/host/social_test.go)
+shows how to get the source from the selected provider's Settings and
+store the stable subject. Site policy decides MFA before Laravel login.
+Flint then checks the [staff model](authorization.md#admit-employees-from-the-host).
+For site passwords and current-address verification, see
+[the native site routes](../testdata/first-login/host/recovery.go) and
+[User methods](../testdata/first-login/models/mail.go). Configure the site's
+queue, mail and shared cache. The independent password reset uses a separate
+database proof even if both accounts have the same numeric identifier.
+
+In the independent panel, sign in with a password, open the account settings,
+confirm your identity and choose **Link**. An email match never links,
+creates or grants access. GitHub can withhold the address. Unlinking revokes
+the old sessions. Start the panel runtime on every configuration change
+so disabled providers' sessions retire. Re-enabling keeps the links but
+requires a fresh login.
+
+### Register a custom provider
+
+Use `go.laravel.com/auth/social`, `go.laravel.com/config` and
+`github.com/assurrussa/flint`. Given the application's Laravel `options`,
+independent `accounts`, trusted authority URL and OAuth credentials, register
+the driver and explicitly enable it in Flint.
+
+```go
+client := config.OAuthClient{ClientID: clientID, ClientSecret: secret}
+if options.SocialProviders == nil {
+    options.SocialProviders = make(map[social.Provider]social.OAuth2)
+}
+options.SocialProviders["company"] = social.OAuth2{
+    AuthorizeURL: authority + "/authorize",
+    TokenURL: authority + "/token",
+    Scopes: []string{"openid", "profile"},
+    User: social.UserInfo(authority + "/userinfo"),
+}
+accounts.SocialProviders = append(accounts.SocialProviders, flint.SocialProvider{
+    Driver: "company", Label: "Company", Client: client, Source: authority,
+})
+```
+
+For a different profile schema replace `User` with a function taking
+`context.Context` and `social.Token`. Fetch the account from the trusted
+API, check the response and return `&social.Profile{ID: record.StableID}`
+or an error. Register a distinct driver name per authority. The source
+includes driver, client ID and the configured realm. For custom providers
+set Source to the exact issuer and tenant and change it when the trust
+boundary changes. Existing subjects then require new links. Keep tokens,
+raw profiles and authorization codes out of props, logs and persistent links.
+
+A social profile alone never proves MFA. An optional `VerifyMFA` function
+receives the context, stable subject and this exchange's token. Return
+`true, nil` only after independently validating fresh evidence of a second
+factor for this subject and client. Invalid evidence must return an error.
+Absent evidence (`false, nil`) requires an enrolled local factor under
+`required`, or under `optional` for an enrolled user. Without enrollment
+under `required`, use password login to set up a factor first. Under `off`,
+enrollment survives without a local challenge. AuthHub and OIDC still
+require their own MFA proof under `required`.
 
 ## Connect independent accounts to SSO
 

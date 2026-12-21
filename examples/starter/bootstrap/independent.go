@@ -17,6 +17,7 @@ import (
 	"github.com/assurrussa/flint/authhub"
 	"github.com/assurrussa/flint/authmail"
 	"github.com/assurrussa/flint/oidc"
+	"github.com/assurrussa/flint/sociallogin"
 )
 
 // starterInvitations enables the example automatically once its native
@@ -117,6 +118,11 @@ func configureIndependentAuth(env *config.Env) (flint.IndependentAuthConfig, *fl
 		})
 		cfg.Providers = &providers
 	}
+	social, err := sociallogin.Builtins(env.String("FLINT_SOCIAL_PROVIDERS", ""))
+	if err != nil {
+		return cfg, access, err
+	}
+	cfg.SocialProviders = social
 	return cfg, access, nil
 }
 

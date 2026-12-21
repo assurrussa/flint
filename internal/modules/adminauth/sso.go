@@ -233,7 +233,7 @@ func (h ssoHandler) ssoCallback(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Abort(http.StatusServiceUnavailable)
 	}
-	if pending.Provider == "" && (h.provider.Key != adminauth.DefaultSSOProvider || len(h.config.Providers) > 1) {
+	if pending.Provider == "" && !h.singleDefaultSSO() {
 		return web.Abort(http.StatusForbidden)
 	}
 	proof, err := provider.Callback(w, r.Request)
@@ -374,6 +374,9 @@ func (h ssoHandler) completeSSOLink(r *web.Request, intent ssoIntent, proof SSOP
 		if err := h.checkLinkSession(ctx, r.Session().ID(), intent); err != nil {
 			return err
 		}
+		if h.provider.social != nil {
+			return nil
+		}
 		if err := provider.Check(ctx, proof); err != nil {
 			if errors.Is(err, ErrSSOUnavailable) {
 				return ErrSSOUnavailable
@@ -455,6 +458,7 @@ func (h ssoHandler) auditSSO(ctx context.Context, r *web.Request, id int64, outc
 type ssoSession struct {
 	SSOProof
 	Provider, Epoch string
+	Social          bool
 }
 
 func validateSSOSession(r *web.Request, providers Providers, policy MFAPolicy, id int64) (bool, error) {
@@ -479,6 +483,10 @@ func verifySSOProof(
 	active, err := adminauth.ActiveSSOEpoch(r.Context(), binding.Provider, binding.Epoch)
 	if err != nil || !active {
 		return ssoSession{}, false, err
+	}
+	if binding.Social || provider.social != nil {
+		valid, err := provider.socialValid(r.Context(), binding, id)
+		return binding, valid, err
 	}
 	p, err := provider.Adapter.Verify(r.Request)
 	switch {

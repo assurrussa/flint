@@ -290,6 +290,7 @@ def test(work, docs):
     env = fixture_environment()
     directory = install(work, app, env, docs)
     shutil.copy(fixtures / 'check.mjs', work)
+    shutil.copy(fixtures / 'social.mjs', work)
     (work / 'node_modules').symlink_to(root / 'examples/starter/web/node_modules')
     password = secrets.token_hex(20)
     with postgres() as (url, psql):
@@ -358,25 +359,34 @@ def test(work, docs):
         # Build the stock Inertia homepage only after verifying the embedded panel.
         subprocess.run([npm, 'ci', '--no-audit', '--no-fund'], cwd=app, env=fixture_environment(), check=True)
         subprocess.run([npm, 'run', 'build'], cwd=app, env=fixture_environment(), check=True)
+        # The published walkthrough can target a release predating Social Login.
+        legacy = docs and not (directory / 'sociallogin').is_dir()
         for source in (fixtures / 'host').glob('*.go'):
+            if legacy and source.name in ('social.go', 'social_test.go'):
+                continue
             shutil.copyfile(source, app / source.name)
+        if legacy:
+            entry = app / 'main.go'
+            entry.write_text(entry.read_text().replace('siteSignIn(router, panel.URL("/"))',
+                                                       'signIn(router, panel.URL("/"), "")'))
+        shutil.copyfile(fixtures / 'models/mail.go', app / 'models/mail.go')
         env['DATABASE_URL'] = url + 'site'
         migrate()
 
         def query(sql):
             return output(*psql, 'site', input=sql)
 
-        shutil.copyfile(fixtures / 'models/mail.go', app / 'models/mail.go')
         add_user_flags(app, 'IsStaff', 'CanManageAccess')
         # Give the real Laravel guard three distinct host accounts and a staff directory.
         query(f'''CREATE EXTENSION pgcrypto;
-            ALTER TABLE users ADD is_staff boolean DEFAULT false, ADD can_manage_access boolean DEFAULT false;
+            ALTER TABLE users ADD is_staff boolean NOT NULL DEFAULT false, ADD can_manage_access boolean NOT NULL DEFAULT false;
             INSERT INTO users (id, name, email, email_verified_at, password, is_staff, can_manage_access,
                                created_at, updated_at)
             SELECT n, label, label || '@example.test', now(), crypt('{password}', gen_salt('bf')), n < 3, n = 1, now(), now()
             FROM (VALUES (1, 'manager'), (2, 'staff'), (3, 'reader')) AS accounts(n, label);''')
         migrate()
-        subprocess.run([go, 'test', '-count=1', '-run', '^Test(StaffPolicy|Site.*)$', '.'], cwd=app, env=env, check=True)
+        subprocess.run([go, 'test', '-count=1', '-run', '^Test(StaffPolicy|Site.*)$', '-v', '.'], cwd=app,
+                       env=dict(env, FLINT_SOCIAL_TEST=str(work / 'social.mjs')), check=True)
         env['FLINT_TEST_PSQL'] = json.dumps(psql + ['site'])
         check_browser(work, app, env, 'host', '/admin', directory, password)
 

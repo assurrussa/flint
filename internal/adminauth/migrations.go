@@ -133,7 +133,8 @@ func RequiredTables(sso bool) map[string][]string {
 			"id", "user_id", "ip_address", "user_agent", payloadField, "last_activity", absoluteColumn, idleColumn,
 		},
 		panelstore.AdminAccounts: {
-			"id", accountEmailField, accountPasswordHashField, "security_version", "display_name", "deleted_at", emailRequiredField, verifiedEmailField,
+			"id", accountEmailField, accountPasswordHashField, "security_version", "display_name", "deleted_at",
+			emailRequiredField, verifiedEmailField,
 		},
 		AdminFactors: {accountIDField, "kind", "revision", secretField, lastUsedStepField},
 		AdminCodes:   {digestField, accountIDField, "used_at"},

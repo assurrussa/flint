@@ -203,7 +203,8 @@ func (cmd *adminOwnerCommand) Run(ctx context.Context, output *console.Console) 
 	}
 	const action = "admin.owner.grant"
 	ctx = adminauth.WithOperation(panelstore.WithPrefix(ctx, cmd.prefix))
-	generation, err := rbacsql.DesignateAdminOwner(ctx, cmd.panel.host.UsesBuiltInAccess(), email, func(ctx context.Context, id int64) error { return adminauth.Audit(ctx, id, action, "succeeded") })
+	generation, err := rbacsql.DesignateAdminOwner(ctx, cmd.panel.host.UsesBuiltInAccess(), email,
+		func(ctx context.Context, id int64) error { return adminauth.Audit(ctx, id, action, "succeeded") })
 	if err != nil {
 		return err
 	}

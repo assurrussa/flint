@@ -225,7 +225,9 @@ func checkInvitationHTTP(t *testing.T, driver db.Driver, dsn string) {
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	if ok, err := db.Table("http_invite_admin_accounts").WhereEq("email", invitedAddress).WhereEq("verified_email", invitedAddress).Exists(app.Context()); err != nil || !ok {
+	verified, err := db.Table("http_invite_admin_accounts").WhereEq("email", invitedAddress).
+		WhereEq("verified_email", invitedAddress).Exists(app.Context())
+	if err != nil || !verified {
 		t.Fatal("invited address unverified", err)
 	}
 	account := signInForInvitation(t, client, invitedAddress, invitedPassword)
