@@ -215,6 +215,16 @@ def postgres():
         output('docker', 'stop', '-t', '2', container)
 
 
+def add_user_flags(app, *flags):
+    model = app / 'models/user.go'
+    anchor = 'type User struct {'
+    source = model.read_text()
+    if source.count(anchor) != 1:
+        raise SystemExit('Expected a single Laravel User model')
+    fields = ''.join(f'\n\t{name} bool `json:"-"`' for name in flags)
+    model.write_text(source.replace(anchor, anchor + fields))
+
+
 def check_browser(work, app, env, mode, base, directory, password, primary=False):
     for client in ('react', 'vue'):
         with socket.socket() as sock:
@@ -240,7 +250,7 @@ def check_browser(work, app, env, mode, base, directory, password, primary=False
             else:
                 raise SystemExit('Panel startup timed out')
             subprocess.run(['node', 'check.mjs', url, base, mode, digest, 'primary' if primary else 'menu'], cwd=work, check=True,
-                           input=password, text=True, timeout=90)
+                           env={**os.environ, 'FLINT_TEST_PSQL': env.get('FLINT_TEST_PSQL', '')}, input=password, text=True, timeout=90)
             print('PASS', mode, base, client)
         finally:
             server.terminate()
@@ -356,6 +366,7 @@ def test(work, docs):
         def query(sql):
             return output(*psql, 'site', input=sql)
 
+        add_user_flags(app, 'IsStaff', 'CanManageAccess')
         # Give the real Laravel guard three distinct host accounts and a staff directory.
         query(f'''CREATE EXTENSION pgcrypto;
             ALTER TABLE users ADD is_staff boolean DEFAULT false, ADD can_manage_access boolean DEFAULT false;
@@ -363,8 +374,13 @@ def test(work, docs):
                                created_at, updated_at)
             SELECT n, label, label || '@example.test', now(), crypt('{password}', gen_salt('bf')), n < 3, n = 1, now(), now()
             FROM (VALUES (1, 'manager'), (2, 'staff'), (3, 'reader')) AS accounts(n, label);''')
+        migrate()
+        subprocess.run([go, 'test', '-count=1', '-run', '^TestStaffPolicy$', '.'], cwd=app, env=env, check=True)
+        env['FLINT_TEST_PSQL'] = json.dumps(psql + ['site'])
         check_browser(work, app, env, 'host', '/admin', directory, password)
 
+        del env['FLINT_TEST_PSQL']
+        add_user_flags(app, 'CanPublish')
         query('''ALTER TABLE users ADD can_publish boolean NOT NULL DEFAULT false;
                  UPDATE users SET can_publish = true WHERE id = 1;''')
         for source in (migration, migration.parent / 'migrations.go'):
