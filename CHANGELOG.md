@@ -233,10 +233,10 @@ after #177 and cover only their own host configurations.
   Active filters take less vertical space on narrow lists.
 
 - React and Vue share a refreshed shell, navigation, forms, grids and
-  notification inbox. The default Flint palette uses muted red for primary
-  actions, blue-gray for the current menu item and keyboard focus, and warm
-  red for errors and destructive actions. Existing project palettes, custom
-  fills and named gradients retain their settings.
+  notification inbox. The default Flint palette pairs teal actions with
+  cool gray or deep blue surfaces. Wide lists align the outer columns with
+  the toolbar. Other palettes, custom fills and named gradients retain
+  their settings.
   [Project appearance](docs/workspace.md) adds gradient presets and optional
   motion. Use named fields for `appearance.Design` literals to accommodate
   the new optional `GradientSpeed` field. Existing settings need no migration.

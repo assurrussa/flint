@@ -64,9 +64,9 @@ wrap the sign-in form, and keep the form and its native submission intact.
 
 | Property | Default | Applies to |
 | --- | --- | --- |
-| `--flint-sidebar-width` | `248px` | Open navigation. The phone drawer also respects the viewport limit. |
+| `--flint-sidebar-width` | `222px` for Flint above `64rem`, otherwise `248px` | Open navigation. The phone drawer also respects the viewport limit. |
 | `--flint-rail-width` | `68px` | Collapsed desktop navigation |
-| `--flint-gutter` | `clamp(12px, 2vw, 24px)` | Header and page padding |
+| `--flint-gutter` | `clamp(18px, 2.6vw, 42px)` for Flint above `64rem`, otherwise `clamp(12px, 2vw, 24px)` | Header and page padding. On wide screens Flint uses `25px` above the page unless the host sets this property. |
 | `--flint-content-width` | `92rem` | Standard page maximum. Lists and monitors use the available width. |
 | `--flint-dashboard-width` | `1440px` | Dashboard maximum |
 
