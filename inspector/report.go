@@ -27,11 +27,12 @@ type tableReport struct {
 }
 
 type sqlReport struct {
-	Dialect string        `json:"dialect,omitempty"`
-	Count   int           `json:"count"`
-	Elapsed float64       `json:"elapsedMs"`
-	Counted bool          `json:"counted"`
-	Queries []queryReport `json:"queries,omitempty"`
+	Dialect      string        `json:"dialect,omitempty"`
+	Count        int           `json:"count"`
+	Elapsed      float64       `json:"elapsedMs"`
+	Counted      bool          `json:"counted"`
+	CountUnknown bool          `json:"countUnknown,omitempty"`
+	Queries      []queryReport `json:"queries,omitempty"`
 }
 
 type queryReport struct {
@@ -62,8 +63,9 @@ func (s *selection) record(q db.ExecutedQuery) {
 	stats.Count++
 	stats.Elapsed += millis(q.Duration)
 	debug := s.settings.Mode == Debug && len(stats.Queries) < maxQueries
-	pattern, counted := shape(q.SQL, debug)
-	stats.Counted = stats.Counted || counted
+	pattern, status := shape(q.SQL, debug)
+	stats.Counted = stats.Counted || status == countFound
+	stats.CountUnknown = !stats.Counted && (stats.CountUnknown || status == countUnknown)
 	if pattern != "" {
 		stats.Queries = append(stats.Queries, queryReport{
 			Pattern: pattern, Elapsed: millis(q.Duration), Slow: q.Duration >= s.settings.Slow,

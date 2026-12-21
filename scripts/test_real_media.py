@@ -5,7 +5,7 @@ import unittest
 from unittest.mock import patch
 
 from fixture_env import fixture_environment, real_media_environment
-from real_media import BROWSER, RECOVERY, require_pass
+from real_media import BROWSER, CLIENTS, PHASES, POLICIES, RECOVERY, require_pass
 
 
 class RealMediaTests(unittest.TestCase):
@@ -33,11 +33,16 @@ class RealMediaTests(unittest.TestCase):
             return "".join(f"--- PASS: {test}{suffix} (1.0s)\n" for suffix in ("", "/react", "/vue"))
 
         self.assertEqual(len(require_pass(BROWSER, subprocess.CompletedProcess([], 0, output(BROWSER)))), 2)
+        recovery = output(RECOVERY) + "".join(
+            f"--- PASS: {RECOVERY}/{client}/{policy}/{phase} (1.0s)\n"
+            for client in CLIENTS for policy in POLICIES for phase in PHASES)
+        require_pass(RECOVERY, subprocess.CompletedProcess([], 0, recovery))
         for test, status, text in [
             (BROWSER, 1, output(BROWSER)), (BROWSER, 0, ""),
             (BROWSER, 0, output(BROWSER).replace("/react", "/other")),
             (BROWSER, 0, output(BROWSER).replace(f"PASS: {BROWSER}/vue", f"SKIP: {BROWSER}/vue")),
             (RECOVERY, 0, output(RECOVERY)),
+            (RECOVERY, 0, recovery.replace("vue/keep/inflight", "vue/keep/extra")),
         ]:
             with self.assertRaises(RuntimeError):
                 require_pass(test, subprocess.CompletedProcess([], status, text))

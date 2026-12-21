@@ -18,6 +18,7 @@ from urllib.error import URLError
 from urllib.request import urlopen
 
 from fixture_env import fixture_environment
+from release_candidate import documented_versions
 from release_policy import PINS, matches
 
 root = Path(__file__).resolve().parents[1]
@@ -47,11 +48,10 @@ def walkthrough():
 
 def check_adapters(work, env, version):
     guide = (root / 'docs/integrations.md').read_text()
-    pattern = r'^go get (' + re.escape(module) + r'/integrations/[\w-]+)@(v[\d.a-zA-Z-]+)$'
-    adapters = re.findall(pattern, guide, re.M)
+    versions = documented_versions(version, guide)
     expected = {module + '/integrations/' + path.parent.name for path in (root / 'integrations').glob('*/go.mod')}
-    if {name for name, _ in adapters} != expected or any(pin != version for _, pin in adapters):
-        raise SystemExit('Expected every integration to use the documented Flint revision')
+    if versions.keys() != expected | {module}:
+        raise SystemExit('The documented modules differ from the integration directories')
     consumer = work / 'adapters'
     consumer.mkdir()
     # Integration instructions start after installation. Preserve the verified
@@ -61,15 +61,16 @@ def check_adapters(work, env, version):
     for package in sorted(expected):
         # Check the nested module independently so an unreachable proxy or
         # checksum service reports the adapter error, not a missing parent package.
-        subprocess.run([go, 'mod', 'download', package + '@' + version], cwd=consumer, env=env, check=True)
-        subprocess.run([go, 'get', package + '@' + version], cwd=consumer, env=env, check=True)
-    for package in [module, *sorted(expected)]:
+        ref = package + '@' + versions[package]
+        subprocess.run([go, 'mod', 'download', ref], cwd=consumer, env=env, check=True)
+        subprocess.run([go, 'get', ref], cwd=consumer, env=env, check=True)
+    for package, pin in versions.items():
         installed = json.loads(output(go, 'list', '-m', '-json', package, cwd=consumer, env=env))
-        if installed.get('Replace') or installed['Version'] != version or not installed.get('Sum'):
+        if installed.get('Replace') or installed['Version'] != pin or not installed.get('Sum'):
             raise SystemExit('Unexpected version or replacement for ' + package)
     subprocess.run([go, 'build', *sorted(expected)], cwd=consumer, env=env, check=True)
     subprocess.run([go, 'mod', 'verify'], cwd=consumer, env=env, check=True)
-    print('PASS documented adapter builds', version)
+    print('PASS documented adapter builds', versions)
 
 
 def check_sdks(app, env):

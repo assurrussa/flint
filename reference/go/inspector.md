@@ -52,9 +52,9 @@ Inspector holds immutable configuration shared by panel requests.
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`Begin`](../../inspector/inspector.go#L188) | `Begin(r *web.Request, scope Scope) *web.Request` Begin starts a page after route authorization and before shared props. Unselected routes pass through without a timer or a new request context. |
-| [`Document`](../../inspector/inspector.go#L256) | `Document(handler web.Handler) web.Handler` Document finishes preparation immediately after the declared page handler returns. Laravel serializes Inertia later in web.Handler.Respond. Flash data is consumed by this render and excluded from history and partial prop merges. |
-| [`ForTable`](../../inspector/inspector.go#L216) | `ForTable(ctx context.Context, key string) context.Context` ForTable derives the context for a single selection, including its pagination and eager loading. Keep the original context for other work. |
+| [`Begin`](../../inspector/inspector.go#L193) | `Begin(r *web.Request, scope Scope) *web.Request` Begin starts a page after route authorization and before shared props. Unselected routes pass through without a timer or a new request context. |
+| [`Document`](../../inspector/inspector.go#L252) | `Document(handler web.Handler) web.Handler` Document finishes preparation immediately after the declared page handler returns. Laravel serializes Inertia later in web.Handler.Respond. Flash data is consumed by this render and excluded from history and partial prop merges. |
+| [`ForTable`](../../inspector/inspector.go#L212) | `ForTable(ctx context.Context, key string) context.Context` ForTable derives the context for a single selection, including its pagination and eager loading. Keep the original context for other work. |
 | [`Install`](../../inspector/inspector.go#L124) | `Install(options *go.laravel.com.Options)` Install composes Laravel's existing listener once, before application boot. A fully disabled or Basic-only inspector leaves it untouched. |
 
 ### Mode

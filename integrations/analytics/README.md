@@ -115,7 +115,10 @@ An explicit GA4 or search property must belong to the same consent attempt.
    A change requires fresh consent. Separate site and source connections
    have separate tokens, jobs and report histories.
 4. Check the selected property and run the scheduled refresh. **Disconnect**
-   stops local collection and hides the old report. **Revoke Google access**
+   stops local collection and hides the old report. The worker checks the
+   grant before each batch, retry and token exchange. A request already
+   in flight can finish, but its result cannot restore a disconnected grant
+   or replace a report after reconnection. **Revoke Google access**
    also requests revocation from Google, which can affect other grants for
    the same account and Google project. If the request fails the local
    connection remains disabled. Verify remote access in the Google account.
@@ -201,8 +204,11 @@ the scheduler zone. For an immediate test set `FLINT_ANALYTICS_CRON="* * * * *"`
 before invoking the scheduler, then restore the usual interval. In a host
 use `Config.Cron`. Allow for the [GA4 quotas](https://developers.google.com/analytics/devguides/reporting/data/v1/quotas).
 For GA4 each period uses nine reports in two batches. The worker limits a period
-to 35 seconds and retries HTTP 429 and 503 at most twice per batch. A
-longer retry hint defers work to another refresh.
+to 35 seconds and retries HTTP 429 and 503 at most twice per batch.
+The built-in Google clients share a `Retry-After` deadline across both
+periods and all workers for the same binding. A delay over ten seconds
+defers work to the first scheduled refresh after that deadline. A different
+source or a new connection can still refresh independently.
 
 Open **Analytics** and choose the last 7 or 30 calendar days, including
 today in the property's zone. Active users are distinct across the whole
@@ -230,10 +236,16 @@ into the replacement binding.
 
 Before an upgrade, stop the scheduler and drain active work. Back up
 `flint_analytics_bindings` and `flint_analytics_reports` with the host
-database, queue and matching private configuration. Restore them together
-and clear the application cache before restarting. For OAuth include
+database, queue and matching private configuration. For OAuth include
 `flint_analytics_grants` and `flint_analytics_attempts` in the database backup.
-Protect the Laravel application encryption key separately. Discard pending
+Protect the Laravel application encryption key separately.
+
+Run `go run . migrate --force` on the upgraded host with Analytics enabled
+before starting the new scheduler or workers. The additive migration adds
+`flint_analytics_bindings.retry_after` with a default of zero. Existing
+reports and grants keep their identities. For rollback, restore the previous
+application, database, queue and configuration together. Clear the application
+cache before restarting. Discard pending
 attempts on recovery and verify that restored grants still belong to the
 current owner. Increase the binding version when ownership changes.
 A rotated or revoked token may require fresh consent. Disabling

@@ -288,9 +288,17 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
   let state: EditorState = { files: {}, tus: {}, savedProcessing: {}, values: { ...initial }, changed: {}, errors: {}, errorCodes: {}, errorParams: {}, message: '', busy: false, validation: 0 }
   const wizard = props.wizard && resourceWizard(props, props.wizard, {
     read: () => state, show,
-    clear: key => { if (state.values[key] != null) set(key, null) },
-    baseline: values => {
-      // Only advance the baseline. Edits made during a save still override it.
+    clear: ({ key, kind, nullable }) => {
+      if (state.values[key] != null) set(key, kind === 'boolean' && !nullable ? false : null)
+    },
+    baseline: (values, saved) => {
+      // Keep omitted local answers as edits, even if they came from an earlier draft.
+      for (const key of saved ?? []) {
+        if (!Object.hasOwn(values, key) && Object.hasOwn(initial, key)) {
+          if (!Object.hasOwn(edited, key)) edited[key] = initial[key]!
+          delete initial[key]
+        }
+      }
       Object.assign(initial, values)
       show(draftValues())
     },
@@ -335,11 +343,11 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
     }
   }
 
-  function show(patch: Partial<EditorState>) {
+  function show(patch: Partial<EditorState>, keepEdits?: Set<string>) {
     if (wizard && patch.wizardChoices) {
       for (const [key, choices] of Object.entries(patch.wizardChoices)) {
-        // A rejected save may describe a selection the user has already
-        // replaced. Retain the new choice only if it is still permitted.
+        // Refresh revoked labels even when the reply predates a local edit.
+        if (keepEdits?.has(key)) continue
         const value = fieldEntry(state.values, key)
         if (value != null && !choices.some(item => !item.disabled && item.value === String(value))) {
           edited = { ...edited, [key]: null }

@@ -27,10 +27,14 @@ func (h resourceHandler) wizardRoutes(module *panelweb.Module, path string) {
 			if invalid != nil {
 				return invalid
 			}
-			if err := form.CheckStep(r, in); err != nil {
+			choices, err := form.CheckStep(r, in)
+			if err != nil {
 				return h.resourceError(r, err)
 			}
-			return web.JSON(map[string]bool{"valid": true})
+			return web.JSON(struct {
+				Valid   bool                         `json:"valid"`
+				Choices map[string][]resource.Choice `json:"choices,omitempty"`
+			}{true, choices}).WithHeader("Cache-Control", "private, no-store")
 		},
 	})
 	if len(form.WizardSettings().DraftFields) == 0 {
@@ -52,6 +56,12 @@ func (h resourceHandler) wizardRoutes(module *panelweb.Module, path string) {
 				}
 				if err != nil {
 					return h.resourceError(r, err)
+				}
+				for key, choices := range h.refreshWizardChoices(r, state.Unavailable) {
+					if state.Choices == nil {
+						state.Choices = make(map[string][]resource.Choice)
+					}
+					state.Choices[key] = choices
 				}
 				return web.JSON(state).WithHeader("Cache-Control", "private, no-store")
 			},
@@ -91,23 +101,25 @@ func (h resourceHandler) wizardChoices(r *web.Request, codes map[string]string) 
 	if r.URL.Path != base && r.URL.Path != base+wizardStepPath && r.URL.Path != base+wizardDraftPath {
 		return nil
 	}
-	var choices map[string][]resource.Choice
+	var invalid []string
 	for key, code := range codes {
-		if code != "invalid_choice" {
-			continue
+		if code == "invalid_choice" {
+			invalid = append(invalid, key)
 		}
-		if choices == nil {
-			choices = make(map[string][]resource.Choice)
-		}
-		choices[key] = []resource.Choice{}
 	}
-	if choices != nil {
-		if fresh, err := h.resource.CreateForm(r, nil); err == nil {
-			for key := range choices {
-				if allowed := fresh.Choices[key]; len(allowed) > 0 {
-					choices[key] = allowed
-				}
-			}
+	return h.refreshWizardChoices(r, invalid)
+}
+
+func (h resourceHandler) refreshWizardChoices(r *web.Request, unavailable []string) map[string][]resource.Choice {
+	if len(unavailable) == 0 {
+		return nil
+	}
+	fresh, err := h.resource.CreateForm(r, nil)
+	choices := make(map[string][]resource.Choice, len(unavailable))
+	for _, key := range unavailable {
+		choices[key] = []resource.Choice{}
+		if err == nil && len(fresh.Choices[key]) > 0 {
+			choices[key] = fresh.Choices[key]
 		}
 	}
 	return choices

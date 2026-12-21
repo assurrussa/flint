@@ -133,7 +133,7 @@ func TestSearchIndependent(t *testing.T) {
 	runRefresh(t, ctx, b)
 	app.Get(prefix+path).AssertOK().AssertProp("analytics.status", "failed").AssertProp("analytics.search.totals.clicks", 19).
 		AssertPropMissing("analytics.report")
-	if p.gaCalls.Load() != 0 || p.searchCalls.Load() != 6 {
+	if p.gaCalls.Load() != 0 || p.searchCalls.Load() != 5 {
 		t.Fatal("other source or unbounded retry")
 	}
 }
@@ -158,6 +158,11 @@ func TestSearchServiceAccount(t *testing.T) {
 	app.Get(prefix+path).AssertOK().AssertProp("analytics.search.totals.impressions", 100).AssertPropMissing("analytics.settings")
 	if p.gaCalls.Load() != 0 || p.searchCalls.Load() != 4 || p.exchanges.Load() != 0 {
 		t.Fatal("unexpected provider call")
+	}
+	p.searchStatus.Store(-503)
+	runRefresh(t, ctx, s.sites[0])
+	if p.searchCalls.Load() != 5 {
+		t.Fatal("service account ignored Retry-After")
 	}
 	for _, bad := range []string{
 		"sc-domain:other.example", "https://agency.example.evil/", "https://agency.example@other.example/",

@@ -274,13 +274,7 @@ func retryGoogle(ctx context.Context, err error, attempt int) bool {
 	if status != http.StatusTooManyRequests && status != http.StatusServiceUnavailable {
 		return false
 	}
-	delay := time.Second << attempt
-	hint := header.Get("Retry-After")
-	if sec, parseErr := strconv.ParseInt(hint, 10, 32); parseErr == nil {
-		delay = max(delay, time.Duration(sec)*time.Second)
-	} else if at, dateErr := http.ParseTime(hint); dateErr == nil {
-		delay = max(delay, time.Until(at))
-	}
+	delay := max(time.Second<<attempt, retryAfter(header))
 	if delay > 10*time.Second {
 		return false
 	}
@@ -290,4 +284,15 @@ func retryGoogle(ctx context.Context, err error, attempt int) bool {
 	case <-time.After(delay):
 		return true
 	}
+}
+
+func retryAfter(header http.Header) time.Duration {
+	hint := header.Get("Retry-After")
+	if sec, err := strconv.ParseUint(hint, 10, 32); err == nil {
+		return time.Duration(sec) * time.Second
+	}
+	if at, err := http.ParseTime(hint); err == nil {
+		return time.Until(at)
+	}
+	return 0
 }

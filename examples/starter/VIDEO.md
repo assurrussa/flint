@@ -344,10 +344,10 @@ Without `FLINT_REPORT_DIR` the same checks run without saving evidence.
 
 | Run | Evidence |
 | --- | --- |
-| Managed, per-attempt proof | React and Vue open the editor, save and reopen a private MP4 and a two-colour PNG, check byte ranges, image dimensions, colours, stable placement and guest denial. |
+| Managed, per-attempt proof | React and Vue open the editor, save and reopen a private MP4 and a two-colour PNG, check byte ranges, image dimensions, colours, stable placement and guest denial. A signed-in staff member without access to the post receives 403 for the post, photo and variants. |
 | Legacy signed callback | Each client exercises the signed video path for draining existing jobs. |
 | Managed recovery | Starter HTTP tests for each client configuration run both photo policies. The real worker receives a damaged copy, exhausts its attempts and accepts a new retry. The private original remains readable during failure. |
-| Restart and opt-out | A relay rejects a callback, then acknowledges a redelivery without forwarding it. The app and processor restart with their own data. Reconciliation recovers the variants. Repeated and stale wakeups cannot promote twice. Disabling the integration keeps saved data and adds no jobs. |
+| Restart and opt-out | The supervisor kills its test worker during an authorized source download. After restart the worker fetches the source again without a second admission. A relay rejects a callback, then acknowledges a redelivery without forwarding it. Another restart and reconciliation recover the variants. Repeated and stale wakeups cannot promote twice. Disabling the integration keeps saved data and adds no jobs. |
 
 The recovery fixture deliberately blocks status requests during delivery,
 shortens the queue reservation for damaged input and replays callback URLs.

@@ -159,7 +159,10 @@ The [Starter store](../examples/starter/bootstrap/venue_drafts.go) supplies
 `Wizard.Drafts` with a form version, allowed field keys, a scope function
 and a `flint.WizardStore`. Choose a stable business scope on the server.
 Flint combines it with the panel storage prefix, partition, staff identity
-and resource. Allow only readable scalar input. Never include secrets,
+and resource. Allow only readable scalar input. For each saved field include
+the inputs that control its visibility and editability in the allowlist.
+For example, saving `phone` in Venues also requires `contacts`. Flint rejects
+an incomplete list at registration. Never include secrets,
 confirmation data, files, upload receipts or editor internals. Bump the
 version when saved answers become incompatible. Migrate or retire old
 drafts in the application before accepting the new version.
@@ -172,7 +175,9 @@ and clears them on the next read. Schedule application cleanup if you need
 physical deletion at a fixed deadline.
 
 A fresh authorized request restores allowed values and rechecks visibility
-and relationships. An unavailable choice must be selected again or skipped.
+and relationships. After saving, the form reads the draft again. It keeps
+unconfirmed edits in memory and returns to the affected step if a choice
+has become unavailable. Select a permitted choice or skip the optional step.
 A version or revision conflict stops the write. A failed create leaves the
 saved draft intact. A successful create and draft retirement commit together.
 After a lost response the client checks the draft when possible and stops

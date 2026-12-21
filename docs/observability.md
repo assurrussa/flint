@@ -104,7 +104,9 @@ both a scoped Debug setting and `ProductionDebug` for query details.
 * **Basic** shows elapsed time from before shared page data through handler
   return, excluding later Inertia serialization and deferred work.
 * **Detailed** adds the observed database dialect, elapsed SQL sum, number
-  of queries and whether a COUNT was observed. Only successful Laravel
+  of queries and whether a COUNT was observed. If no COUNT was found and
+  the SQL could not be fully recognized, the indicator shows an unknown
+  result. Only successful Laravel
   query events inside the selection contribute. With no events there
   is no SQL summary.
 * **Debug** adds individual durations and highlights queries at or above

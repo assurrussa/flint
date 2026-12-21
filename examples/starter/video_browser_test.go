@@ -384,6 +384,10 @@ func seedVideoBrowser(t *testing.T, env *config.Env, target string) {
 			laraveltest.Answer("Repeat the administrator password", browserPassword)).AssertSuccessful()
 		setup.Command("flint:admin:owner " + email).AssertSuccessful()
 	}
+	if target == "all" {
+		setup.Command("flint:admin:create media-member@example.test", laraveltest.Answer("Administrator password", browserPassword),
+			laraveltest.Answer("Repeat the administrator password", browserPassword)).AssertSuccessful()
+	}
 }
 
 func runVideoBrowser(t *testing.T, client, playwright, origin, target, root string, environment ...string) {

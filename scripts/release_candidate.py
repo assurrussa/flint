@@ -10,6 +10,10 @@ from release_modules import ADAPTERS, CORE, UPLOADS, MEDIA, MODULES, pin_depende
 PATCHES = ('01-core-adapters.patch', '02-mediaresizer.patch', '03-starter.patch')
 
 
+class ReleasedSeries(ValueError):
+    """A module in the proposed set has already reached stable."""
+
+
 def release_versions(env):
     versions = {path: env.get(key, '') for path, key in MODULES.items()}
     for path, version in versions.items():
@@ -20,12 +24,39 @@ def release_versions(env):
     return versions
 
 
+def documented_versions(core, guide):
+    """Before tags, all modules use one revision. Tagged modules have independent versions."""
+    message = 'Document exactly one pinned installation command for each integration'
+    pins = {CORE: core}
+    for line in guide.splitlines():
+        args = line.split()
+        if args[:2] != ['go', 'get'] or CORE + '/integrations/' not in line:
+            continue
+        if len(args) != 3:
+            raise SystemExit(message)
+        path, _, version = args[2].partition('@')
+        if path not in ADAPTERS or path in pins or not version:
+            raise SystemExit(message)
+        pins[path] = version
+    if pins.keys() != MODULES.keys():
+        raise SystemExit(message)
+    if re.fullmatch(r'v[01]\.\d+\.\d+-(?:(?:rc\.\d+\.)?0\.)?\d{14}-[a-f0-9]{12}', core):
+        if set(pins.values()) != {core}:
+            raise SystemExit('Expected every integration to use the documented Flint revision')
+        return pins
+    return release_versions({MODULES[path]: pin for path, pin in pins.items()})
+
+
 def tag(module, version):
     return version if module == CORE else module.removeprefix(CORE + '/') + '/' + version
 
 
 def next_candidate(tags):
     """Reserve no names. Avoid reusing any locally known RC number in the set."""
+    tags = set(tags)
+    for path, stable in SERIES.items():
+        if tag(path, stable) in tags:
+            raise ReleasedSeries(f'{path} {stable} is already stable. Update the proposed series in versions.json.')
     prefixes = {path: SERIES[path] + '-rc.' for path in MODULES}
     names = '|'.join(re.escape(tag(path, prefix)) for path, prefix in prefixes.items())
     pattern = re.compile(r'(?:' + names + r')([1-9][0-9]*)')
