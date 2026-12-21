@@ -1,7 +1,10 @@
 package analytics
 
 import (
+	"context"
 	"net/http"
+	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -14,6 +17,7 @@ import (
 )
 
 func TestCollectionRetryAfter(t *testing.T) {
+	t.Run("already queued during a short retry", checkQueuedRetry)
 	p := fakeGoogle(t)
 	opts := options(t.TempDir(), crypt.GenerateKey(crypt.AES256CBC), flint.React, twoSites(t))
 	app := laraveltest.New(t, opts)
@@ -50,6 +54,9 @@ func TestCollectionRetryAfter(t *testing.T) {
 	if next, err := ga.next(worker.Context()); err != nil || next.Ticket != 0 || p.gaCalls.Load() != 1 {
 		t.Fatal("another worker ignored Retry-After", err, p.gaCalls.Load())
 	}
+	if ticket, err := ga.rows(ctx, week).Value[int64](ctx, ticketColumn); err != nil || ticket != first.Ticket {
+		t.Fatal("a skipped request advanced the publication ticket", ticket, err)
+	}
 	worker.TravelTo(now.Add(time.Minute))
 	runRefresh(t, worker.Context(), ga)
 	if p.gaCalls.Load() != 5 {
@@ -62,6 +69,50 @@ func TestCollectionRetryAfter(t *testing.T) {
 	runRefresh(t, worker.Context(), next)
 	if p.gaCalls.Load() != 10 {
 		t.Fatal("replacement grant inherited a previous delay", p.gaCalls.Load())
+	}
+}
+
+func checkQueuedRetry(t *testing.T) {
+	p := fakeGoogle(t)
+	opts := options(t.TempDir(), crypt.GenerateKey(crypt.AES256CBC), flint.React, twoSites(t))
+	var armed atomic.Bool
+	var queued refreshJob
+	// Run the second job after the first has persisted the deadline and
+	// before the SDK has a chance to retry its request.
+	opts.QueryListener = func(ctx context.Context, q db.ExecutedQuery) {
+		if strings.Contains(q.SQL, retryColumn) && strings.Contains(strings.ToUpper(q.SQL), "UPDATE") && armed.Swap(false) {
+			if err := queued.Handle(ctx); err != nil {
+				t.Error(err)
+			}
+		}
+	}
+	app := laraveltest.New(t, opts, laraveltest.RefreshDatabase)
+	ctx := app.Context()
+	ga := activate(t, ctx, laravel.ServicesOf[*service](ctx).sites[1], "12345", false)
+	first, err := ga.next(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	queued, err = ga.next(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	http.DefaultClient.Transport = &afterResponse{RoundTripper: http.DefaultClient.Transport, first: func(resp *http.Response) {
+		resp.StatusCode = http.StatusTooManyRequests
+		resp.Header.Set("Retry-After", "1")
+		armed.Store(true)
+	}}
+	if err := first.Handle(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for _, days := range periods {
+		saved, failed, err := ga.latest(ctx, days)
+		if err != nil || failed || saved == nil {
+			t.Fatalf("queued job displaced the successful %d-day report: failed=%t, err=%v", days, failed, err)
+		}
+	}
+	if armed.Load() || p.gaCalls.Load() != 5 {
+		t.Fatal("expected a single retry and two successful periods", p.gaCalls.Load())
 	}
 }
 
