@@ -317,18 +317,61 @@ controls to the Outbox rows. Turning off video leaves the native queue monitor.
 
 ### Verify a real Media Resizer
 
-Set `FLINT_PLAYWRIGHT_PACKAGE`, `FLINT_TEST_MEDIA_RESIZER_URL` (loopback
-service origin or jobs endpoint) and `FLINT_TEST_MEDIA_RESIZER_TOKEN` for
-a disposable processor with durable admission. Run from this directory:
+Run the opt-in check from the Flint root on an isolated development machine.
+It requires a local Media Resizer checkout containing the pinned object
+`1bf91178204ccd1430c487203da27b60bf998f4c` (`v0.0.12`), Go, Node,
+Python 3.12+, Chromium, Docker with `postgres:17-alpine` already present,
+FFmpeg and libvips command-line tools. Install the browser with
+`make browser-install`. Use a clean working tree when recording evidence.
 
 ```sh
-go test -race -count=1 -v -run '^TestBrowserRealMediaProcessing$' .
+export FLINT_TEST_MEDIA_RESIZER_SOURCE=../media-resizer
+export FLINT_REPORT_DIR="$(mktemp -d)"
+make test-real-media
 ```
 
-The test uses the same starter and worker as the original-only scenarios.
-It checks both React and Vue, including opt-in, the private MP4 result,
-reopening and guest denial. For PostgreSQL or
-MySQL and a private S3-compatible bucket, use the fixture variables above
-and one browser subtest per fresh disposable database and bucket, e.g.
-`-run '^TestBrowserRealMediaProcessing$/^react$'`. Keep both storage and
-processor endpoints on loopback. Do not use production data or credentials.
+The runner builds the pinned Git archive in a temporary directory. It
+creates a new PostgreSQL database, queue, local storage, API token and
+signing keys. Only loopback addresses are used. The test discards them
+when it exits. If native libvips is unavailable, set
+`FLINT_TEST_VIPS_IMAGE` to a trusted local image ID (`sha256:…`) containing
+`vips`, `vipsthumbnail` and `vipsheader`. The runner disables the container
+network, mounts only the processor work directory and never pulls the image.
+
+The report in `$FLINT_REPORT_DIR/real-media.json` records the two revisions,
+tool versions and explicit passes. A missing or skipped client fails the run.
+Without `FLINT_REPORT_DIR` the same checks run without saving evidence.
+
+| Run | Evidence |
+| --- | --- |
+| Managed, per-attempt proof | React and Vue open the editor, save and reopen a private MP4 and a two-colour PNG, check byte ranges, image dimensions, colours, stable placement and guest denial. |
+| Legacy signed callback | Each client exercises the signed video path for draining existing jobs. |
+| Managed recovery | Starter HTTP tests for each client configuration run both photo policies. The real worker receives a damaged copy, exhausts its attempts and accepts a new retry. The private original remains readable during failure. |
+| Restart and opt-out | A relay rejects a callback, then acknowledges a redelivery without forwarding it. The app and processor restart with their own data. Reconciliation recovers the variants. Repeated and stale wakeups cannot promote twice. Disabling the integration keeps saved data and adds no jobs. |
+
+The recovery fixture deliberately blocks status requests during delivery,
+shortens the queue reservation for damaged input and replays callback URLs.
+The real worker supplies job states and artifacts. Allow several minutes
+for its retry policy. The separate B2.3 check in `make test-integrations`
+uses an HTTP simulator and needs no processor.
+
+#### Use an existing disposable loopback service
+
+After `make starter-assets`, set `FLINT_PLAYWRIGHT_PACKAGE` to the absolute
+path of `examples/starter/web/node_modules/playwright/index.mjs`.
+Provide `FLINT_TEST_MEDIA_RESIZER_URL` (service origin or jobs endpoint),
+`FLINT_TEST_MEDIA_RESIZER_TOKEN` and `FLINT_TEST_MANAGED_MEDIA=true`.
+Supply `FLINT_TEST_MEDIA_RESIZER_WEBHOOK_SECRET` only when the processor
+signs its notifications. For the legacy signed video check set
+`FLINT_TEST_MANAGED_MEDIA=false` and provide that signing secret. A legacy
+run without a secret exercises polling and cannot prove signed delivery.
+
+```sh
+go -C examples/starter test -race -count=1 -v -run '^TestBrowserRealMediaProcessing$' .
+```
+
+For PostgreSQL or MySQL and a private S3-compatible bucket, use the
+fixture variables above and one browser subtest per fresh disposable
+database and bucket, e.g. `-run '^TestBrowserRealMediaProcessing$/^react$'`.
+Keep both storage and processor endpoints on loopback. Do not use production
+data or credentials. This browser command never stops the service.
