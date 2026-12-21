@@ -4,7 +4,10 @@ import (
 	"context"
 	"strconv"
 
+	"app/models"
+
 	"go.laravel.com/db"
+	"go.laravel.com/model"
 
 	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/resource"
@@ -22,7 +25,7 @@ func authorizeEditor(ctx context.Context) error {
 	if err != nil || id < 1 || strconv.FormatInt(id, 10) != p.Subject {
 		return resource.ErrForbidden
 	}
-	allowed, err := db.Table("users").On(db.From(ctx).Writer()).
+	allowed, err := model.Query[models.User]().On(db.From(ctx).Writer()).
 		WhereEq("id", id).WhereEq("can_publish", true).Exists(ctx)
 	if err != nil {
 		return err

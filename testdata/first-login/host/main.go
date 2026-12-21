@@ -10,11 +10,13 @@ import (
 	"strconv"
 
 	"app/bootstrap"
+	"app/models"
 	"app/routes"
 
 	"go.laravel.com/auth"
 	"go.laravel.com/config"
 	"go.laravel.com/db"
+	"go.laravel.com/model"
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
 
@@ -54,7 +56,7 @@ func eligible(ctx context.Context, p flint.Principal, manager bool) (bool, error
 	if p.Namespace != "laravel" || err != nil || id <= 0 || strconv.FormatInt(id, 10) != p.Subject {
 		return false, nil
 	}
-	users := db.Table("users").On(db.From(ctx).Writer()).WhereEq("id", id).
+	users := model.Query[models.User]().On(db.From(ctx).Writer()).WhereEq("id", id).
 		WhereNotNull("email_verified_at").WhereEq("is_staff", true)
 	if manager {
 		users = users.WhereEq("can_manage_access", true)
