@@ -61,8 +61,8 @@ test('Flint is the new default while stored palettes keep their overrides until 
 test('new Flint fills use the palette accent and keep existing project colors', () => {
   const project: ProjectAppearance = { ...ocean, palette: 'flint', light: { accent: '#137358' } }
   const gradient = selectFill(project, 'gradient')
-  assert.equal(gradient.start, '#AA2B48')
-  assert.equal(gradient.end, '#BB3957')
+  assert.equal(gradient.start, '#08756F')
+  assert.equal(gradient.end, '#115D78')
   assert.equal(selectFill(project, 'solid').start, gradient.start)
   assert.deepEqual(selectFill(gradient, 'palette'), project)
   const saved = { ...gradient, start: '#BE123C', end: '#E11D48' }

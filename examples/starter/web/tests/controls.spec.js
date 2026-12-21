@@ -31,8 +31,8 @@ for (const touch of [false, true]) {
       }
       const [input, first, second, button] = await Promise.all([name, light, dark, save].map(el => el.boundingBox()));
       for (const box of [input, first, second, button]) {
-        expect(box.height).toBeGreaterThanOrEqual(touch ? 44 : 34);
-        if (!touch) expect(box.height).toBeLessThanOrEqual(38);
+        if (touch) expect(box.height).toBeGreaterThanOrEqual(44);
+        else expect(box.height).toBe(39);
       }
       expect(touch ? second.y > first.y : Math.abs(first.y - second.y) < 1).toBe(true);
       if (touch) await expect(name).toHaveCSS('font-size', '16px');

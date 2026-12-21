@@ -545,6 +545,7 @@ const data = {
       fields: [
         { key: 'title', label: t('Title', 'Заголовок'), kind: 'text' },
         { key: 'body', label: t('Body', 'Текст'), kind: 'textarea' },
+        { key: 'public', label: t('Published', 'Опубликовано'), kind: 'checkbox' },
         { key: 'author', label: t('Author', 'Автор'), kind: 'text', readOnly: true },
         { key: 'contact', label: t('Email', 'Почта'), kind: 'text', inputType: 'email', hint: t('Used for review only.', 'Только для рецензирования.') },
         { key: 'fee', label: t('Fee', 'Гонорар'), kind: 'text', inputType: 'number' },
@@ -915,6 +916,11 @@ try {
                 if (process.env.FLINT_UX_STRICT === '1') failures.push([client, page, width, metric])
               }
               await capture(p, [client, width, page.replaceAll('/', '-')].join('-'))
+              if (page === 'Flint/Form') {
+                const checkbox = p.locator('.flint-standalone-form label.flint-checkbox')
+                const spacing = await checkbox.evaluate(label => getComputedStyle(label).marginBlockEnd)
+                if (spacing !== '0px') throw Error(client + ' adds a second gap under the checkbox: ' + spacing)
+              }
               if (page === 'Flint/AuditLog' && width === 390 && !captureOnly) {
                 const database = p.locator('#audit-database')
                 await database.selectOption('biz')

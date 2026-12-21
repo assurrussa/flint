@@ -7,6 +7,12 @@
   --flint-field-font: var(--flint-control-font);
   --flint-form-gap: var(--flint-personal-gap, var(--flint-project-gap, 1rem));
 }
+@media (width > 64rem) {
+  :root:where([data-palette="flint"], :not([data-palette])) {
+    --flint-control-height: var(--flint-personal-height, var(--flint-project-height, max(39px, 2.4rem)));
+    --flint-form-gap: var(--flint-personal-gap, var(--flint-project-gap, 1.15rem));
+  }
+}
 @media (pointer: coarse), (max-width: 47rem) {
   :root {
     --flint-control-height: max(44px, var(--flint-personal-height, var(--flint-project-height, 2.4rem)));
@@ -17,6 +23,14 @@
 }
 
 @layer flint.components {
+
+:where(:root[data-palette="flint"], :root:not([data-palette])) {
+  & .flint-form .flint-field select { font-weight: 450; }
+  & .flint-form .flint-field-group > :is(h3, summary) {
+    font-size: 1.2rem;
+    font-weight: 675;
+  }
+}
 
 :is(.flint-button, .auth-button, :where(.auth-card, .flint-security-content) .security-action) {
   appearance: none;

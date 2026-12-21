@@ -166,10 +166,43 @@ test('Flint separates selection, focus, primary and danger colors in both modes'
   await expect(html(page)).toHaveAttribute('data-theme-mode', 'system');
   const create = page.getByRole('link', { name: 'New record' });
   const remove = page.locator('.flint-list-action-danger:visible').first();
+  const index = page.locator('.flint-list:has(> .flint-list-toolbar)');
+  await expect(index.locator('.datagrid-table tbody tr').first()).toBeVisible();
+  const alignment = await index.evaluate(panel => {
+    const inset = (el, side) => parseFloat(getComputedStyle(el)[side]);
+    const first = panel.querySelector('thead th:first-child');
+    const toolbar = panel.querySelector('.flint-list-toolbar');
+    const row = panel.querySelector('tbody tr');
+    const footer = panel.querySelector('.flint-list-footer');
+    return {
+      start: inset(toolbar, 'paddingInlineStart'),
+      column: inset(first, 'paddingInlineStart'),
+      body: inset(row.firstElementChild, 'paddingInlineStart'),
+      end: inset(row.lastElementChild, 'paddingInlineEnd'),
+      footer: inset(footer, 'paddingInlineEnd'),
+    };
+  });
+  expect(alignment.start).toBe(alignment.column);
+  expect(alignment.body).toBe(alignment.footer);
+  expect(alignment.end).toBe(alignment.footer);
   const modes = ['light', 'dark'];
+  const surfaces = {
+    light: {
+      canvas: 'rgb(242, 246, 248)', panel: 'rgb(255, 255, 255)',
+      input: 'rgb(252, 253, 254)', sidebar: 'rgb(248, 251, 252)',
+    },
+    dark: {
+      canvas: 'rgb(16, 29, 42)', panel: 'rgb(26, 43, 59)',
+      input: 'rgb(21, 37, 52)', sidebar: 'rgb(19, 35, 49)',
+    },
+  };
   const list = new Map();
   for (const colorScheme of modes) {
     await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
+    const { canvas, panel, sidebar } = surfaces[colorScheme];
+    await expect(html(page)).toHaveCSS('background-color', canvas);
+    await expect(index).toHaveCSS('background-color', panel);
+    await expect(page.locator('#flint-sidebar')).toHaveCSS('background-color', sidebar);
     await remove.hover();
     const colors = await page.locator('#flint-sidebar nav a[aria-current="page"]').evaluate(link => ({
       ink: getComputedStyle(link).color,
@@ -210,6 +243,7 @@ test('Flint separates selection, focus, primary and danger colors in both modes'
         error: getComputedStyle(el.closest('.flint-field').querySelector('.flint-field-error')).color,
       };
     });
+    expect(input.background).toBe(surfaces[colorScheme].input);
     expect(input.error).toBe(danger);
     expect(new Set([active, primary, input.focus, danger]).size).toBe(4);
     expect(contrastRatio(input.error, input.background)).toBeGreaterThanOrEqual(4.5);
@@ -224,15 +258,15 @@ test('previews all palettes, explains overriding fills and preserves inherited c
   const choices = page.getByRole('group', { name: 'Project palette' });
   await expect(choices.getByRole('radio')).toHaveCount(6);
   await expect(palette(page, 'Flint')).toBeChecked();
-  await expect(preview(page, 'light').locator('.flint-button')).toHaveCSS('background-image', /rgb\(170, 43, 72\)/);
-  await expect(preview(page, 'dark').locator('.flint-button')).toHaveCSS('background-image', /rgb\(241, 147, 165\)/);
-  await expect(preview(page, 'dark').locator('.flint-button')).toHaveCSS('color', 'rgb(64, 17, 30)');
+  await expect(preview(page, 'light').locator('.flint-button')).toHaveCSS('background-image', /rgb\(8, 117, 111\)/);
+  await expect(preview(page, 'dark').locator('.flint-button')).toHaveCSS('background-image', /rgb\(101, 214, 196\)/);
+  await expect(preview(page, 'dark').locator('.flint-button')).toHaveCSS('color', 'rgb(11, 50, 54)');
   for (const name of ['Ocean', 'Graphite', 'Emerald', 'Violet', 'Mono', 'Flint']) {
     await palette(page, name).check();
     const colors = await choices.locator(`.flint-palette-swatch[data-palette="${name.toLowerCase()}"] span`)
       .evaluateAll(elements => elements.map(element => getComputedStyle(element).backgroundColor));
     expect(new Set(colors).size, name + ' shows both mode accents').toBe(2);
-    if (name === 'Flint') expect(colors).toEqual(['rgb(170, 43, 72)', 'rgb(241, 147, 165)']);
+    if (name === 'Flint') expect(colors).toEqual(['rgb(8, 117, 111)', 'rgb(101, 214, 196)']);
     await expect(page.getByText(`Using the ${name} palette`, { exact: true })).toBeVisible();
     for (const mode of ['light', 'dark']) {
       const sample = preview(page, mode);
@@ -245,11 +279,11 @@ test('previews all palettes, explains overriding fills and preserves inherited c
     }
   }
   const selection = mode => preview(page, mode).locator('.flint-preview-nav i:nth-child(2)');
-  await expect(selection('light')).toHaveCSS('background-color', 'rgb(51, 73, 97)');
-  await expect(selection('dark')).toHaveCSS('background-color', 'rgb(216, 231, 248)');
+  await expect(selection('light')).toHaveCSS('background-color', 'rgb(0, 103, 98)');
+  await expect(selection('dark')).toHaveCSS('background-color', 'rgb(137, 226, 213)');
   await field(page, 'Accent color').fill('#137358');
-  await expect(selection('light')).not.toHaveCSS('background-color', 'rgb(51, 73, 97)');
-  await expect(selection('dark')).toHaveCSS('background-color', 'rgb(216, 231, 248)');
+  await expect(selection('light')).not.toHaveCSS('background-color', 'rgb(0, 103, 98)');
+  await expect(selection('dark')).toHaveCSS('background-color', 'rgb(137, 226, 213)');
   await expect(page.getByText('Using the accent for this mode', { exact: true })).toBeVisible();
   await buttonFill(page, 'Custom color').check();
   await field(page, 'Start color').fill('#774ABA');
