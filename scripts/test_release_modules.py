@@ -10,7 +10,7 @@ import unittest
 from unittest.mock import patch
 
 from release_policy import SERIES, shared_dependencies
-from release_candidate import PATCHES, next_candidate, release_versions, tag, verify_published_refs
+from release_candidate import PATCHES, documented_versions, next_candidate, release_versions, tag, verify_published_refs
 from release_evidence import Invalid, integration_set, integrations, verify_patches
 from release_modules import ADAPTERS, ANALYTICS, CORE, MEDIA, MCP, MODULES, UPLOADS, pin_dependencies, verify_adapter
 
@@ -83,6 +83,26 @@ class EvidenceTests(unittest.TestCase):
         for bad in ('v0.1.0', 'latest', 'v0.1.0-rc.1\n', ''):
             with self.assertRaises(SystemExit):
                 release_versions(dict(env, FLINT_MCP_VERSION=bad))
+
+    def test_documented_adapter_versions(self):
+        def commands(pins):
+            return ''.join(f'go get {path}@{pins[path]}\n' for path in ADAPTERS)
+
+        revision = 'v0.0.0-20261221001332-71965b9f62cf'
+        local = dict.fromkeys(MODULES, revision)
+        for pins in (local, CANDIDATE, SERIES, {**CANDIDATE, MCP: SERIES[MCP] + '-rc.3'}):
+            self.assertEqual(documented_versions(pins[CORE], commands(pins)), pins)
+        guide = commands(CANDIDATE)
+        for version, text in (
+                (revision, commands({**local, MCP: revision[:-1] + '0'})),
+                (CANDIDATE[CORE], commands({**CANDIDATE, MCP: CANDIDATE[CORE]})),
+                (CANDIDATE[CORE], commands({**CANDIDATE, MCP: SERIES[MCP]})),
+                (CANDIDATE[CORE], commands({**CANDIDATE, ANALYTICS: 'latest'})),
+                (CANDIDATE[CORE], guide + guide.splitlines()[0]),
+                (CANDIDATE[CORE], guide.split('\n', 1)[1]),
+                (CANDIDATE[CORE], guide.replace(ANALYTICS, MCP))):
+            with self.subTest(version=version, guide=text), self.assertRaises(SystemExit):
+                documented_versions(version, text)
 
     def test_rc_evidence(self):
         commit = 'a' * 40
