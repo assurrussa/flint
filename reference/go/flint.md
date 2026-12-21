@@ -303,6 +303,12 @@ MenuGroup declares a sidebar heading. It appears only when it has visible childr
 
 Model combines the fields and presentation of a &#91;Resource&#93; with the host's &#91;ModelOptions&#93;. Flint validates the registration when Laravel boots the panel. The host owns the model and its migrations.
 
+### ModelFields
+
+`func ModelFields(authorize func(r *web.Request, resource string) bool) Module` · [Source](../../model_fields.go#L16)
+
+ModelFields installs an optional read-only diagnostic page. Authorize must explicitly permit disclosure of a resource's storage metadata. The ordinary CRUD policy grants no such access. With Access, check Can(r, ModelFieldsView).
+
 ### MorphTo
 
 `func MorphTo[T any](key string, title string, name string, label func(any) string, options ...fields.Option) Relation[T]` · [Source](../../flint.go#L119)
@@ -3566,6 +3572,12 @@ MCPUse is the global permission for using MCP.
 ### MetricWidget
 
 `const MetricWidget WidgetKind = "metric"` · [Source](../../dashboard_widgets.go#L12)
+
+### ModelFieldsView
+
+`const ModelFieldsView = "model-fields.view"` · [Source](../../model_fields.go#L11)
+
+ModelFieldsView is the permission registered for the model field map with Access.
 
 ### MonitorWidget
 

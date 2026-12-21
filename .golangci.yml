@@ -81,6 +81,7 @@ linters:
             - "!**/role_preview_boundary_test.go"
             - "!**/internal/apicheck/*.go"
             - "!**/internal/commands/model_fields.go"
+            - "!**/internal/commands/model_columns.go"
             - "!**/examples/health/*.go"
             - "!**/integrations/analytics/*.go"
           # Different modes: `original`, `strict`, and `lax`. Default: "original".
@@ -140,10 +141,12 @@ linters:
         resource-generator:
           files:
             - "**/internal/commands/model_fields.go"
+            - "**/internal/commands/model_columns.go"
           list-mode: strict
           allow:
             - $gostd
             - go/ast$
+            - go/format$
             - go/parser$
             - go/token$
             - go.laravel.com/db$

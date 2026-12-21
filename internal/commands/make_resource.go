@@ -19,15 +19,17 @@ import (
 )
 
 type makeResourceCommand struct {
-	dir            string
-	pkg            string
-	key            string
-	table          string
-	model          string
-	revisionColumn string
-	columns        []string
-	suggest        bool
-	force          bool
+	dir             string
+	pkg             string
+	key             string
+	table           string
+	model           string
+	revisionColumn  string
+	columns         []string
+	generateColumns bool
+	checkColumns    bool
+	suggest         bool
+	force           bool
 }
 
 type resourceTemplateData struct {
@@ -150,6 +152,8 @@ func (c *makeResourceCommand) Flags(flags *flag.FlagSet) {
 	flags.StringVar(&c.table, "table", "", "Database table name (defaults to plural snake_case)")
 	flags.StringVar(&c.model, "model", "", "Use an existing model (for example example.com/shop/models.Product)")
 	flags.BoolVar(&c.suggest, "suggest", false, "Print field suggestions for --model without writing a file")
+	flags.BoolVar(&c.generateColumns, "generate-columns", false, "Generate only model column names for editor completion")
+	flags.BoolVar(&c.checkColumns, "check-columns", false, "Verify generated column names without changing files")
 	c.columns = nil
 	flags.Func("fields", "Generate read-only fields for these comma-separated model `columns`", func(columns string) error {
 		c.columns = append(c.columns, strings.Split(columns, ",")...)
@@ -202,9 +206,21 @@ func (c *makeResourceCommand) Run(ctx context.Context, output *console.Console) 
 	if err := c.configureModel(ctx, &data); err != nil {
 		return err
 	}
+	if c.generateColumns || c.checkColumns {
+		file, err := data.columnFile(c.dir, entity.Snake)
+		if err != nil {
+			return err
+		}
+		if err := file.syncColumns(c.checkColumns); err != nil {
+			return err
+		}
+		output.Line("Column names are current in " + file.path())
+		return nil
+	}
 	if c.suggest {
 		output.Line("Suggested read-only fields. Choose columns with --fields. No file written.")
 		for _, field := range data.Fields {
+			output.Line(fmt.Sprintf("// %s.%s (%s) -> %s", data.StructName, field.GoName, field.GoType, field.Column))
 			output.Line(field.Declaration())
 		}
 		return nil
@@ -242,13 +258,17 @@ func (c *makeResourceCommand) Run(ctx context.Context, output *console.Console) 
 }
 
 func (c *makeResourceCommand) configureModel(ctx context.Context, data *resourceTemplateData) error {
-	inspect := c.suggest || len(c.columns) > 0
+	names := c.generateColumns || c.checkColumns
+	if names && (c.generateColumns && c.checkColumns || c.suggest || c.force) {
+		return errors.New("flint: choose either --generate-columns or --check-columns, without --suggest or --force")
+	}
+	inspect := c.suggest || names || len(c.columns) > 0
 	if c.model == "" {
 		if c.revisionColumn != "" {
 			return errors.New("flint: --revision-column requires --model")
 		}
 		if inspect {
-			return errors.New("flint: --suggest and --fields require --model")
+			return errors.New("flint: --suggest, --fields, --generate-columns and --check-columns require --model")
 		}
 		return nil
 	}

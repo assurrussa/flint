@@ -485,7 +485,8 @@ func compileField(declared resource.Field, columns map[string]binding, key, revi
 	}
 	column, exists := columns[declared.Column]
 	if !exists {
-		return binding{}, fmt.Errorf("column %q is not mapped", declared.Column)
+		return binding{}, fmt.Errorf("column %q is not mapped by the Laravel model. "+
+			"Check its db tag or use fields.Column to keep the public key", declared.Column)
 	}
 	if declared.Create || declared.Update {
 		if declared.Column == key.field.Column || declared.Column == revision.field.Column {
