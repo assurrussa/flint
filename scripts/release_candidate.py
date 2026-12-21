@@ -24,6 +24,20 @@ def release_versions(env):
     return versions
 
 
+def documented_versions(core, guide):
+    """Before tags, all modules use one revision. Tagged modules have independent versions."""
+    pattern = r'^go get (' + re.escape(CORE) + r'/integrations/[\w-]+)@(\S+)$'
+    entries = re.findall(pattern, guide, re.M)
+    pins = {CORE: core, **dict(entries)}
+    if len(entries) != len(ADAPTERS) or pins.keys() != MODULES.keys():
+        raise SystemExit('Document exactly one installation command for each integration')
+    if re.fullmatch(r'v[01]\.\d+\.\d+-(?:(?:rc\.\d+\.)?0\.)?\d{14}-[a-f0-9]{12}', core):
+        if set(pins.values()) != {core}:
+            raise SystemExit('Expected every integration to use the documented Flint revision')
+        return pins
+    return release_versions({MODULES[path]: pin for path, pin in pins.items()})
+
+
 def tag(module, version):
     return version if module == CORE else module.removeprefix(CORE + '/') + '/' + version
 
