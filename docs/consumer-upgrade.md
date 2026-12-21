@@ -99,16 +99,17 @@ a modified bundle or changes to host code on their own, run
 
 Use a local Docker daemon with the images `postgres:17-alpine` and
 `mysql:8.4` already available. The [matrix](../scripts/upgrade_matrix.py)
-builds the shop above from two trusted commits, starting at `67f0598` and
-upgrading to `HEAD` by default. Commit the candidate first. The source
+builds the shop above from two trusted commits. It defaults to `HEAD` and
+the most recent stable version listed in [versions.json](../testdata/release/versions.json).
+Before the first release, its default source is `67f0598`. Commit the candidate first. The source
 revision needs the directory fixture, section editor and queued CSV export.
 The target needs strict diagnostics. Mixed SDK fixtures are rejected.
 
 ```sh
 make test-upgrade-matrix
 
-# Choose another pair of local commits.
-FLINT_TEST_UPGRADE_FROM=f299e16 FLINT_TEST_UPGRADE_TO=67f0598 make test-upgrade-matrix
+# Also exercise the last pre-feature checkout.
+FLINT_TEST_UPGRADE_FROM=a9e49f4a FLINT_TEST_UPGRADE_TO=HEAD make test-upgrade-matrix
 
 # Debug both clients on one engine.
 sh scripts/test-upgrade.sh --matrix sqlite
@@ -143,7 +144,16 @@ their own snapshot and recovery tools before deployment.
    Revoke the grant, check HTTP 403 on the file, and verify the pending
    operation fails with `forbidden`. Sign out from a separate tab and
    submit a stale draft. Verify HTTP 419, a fresh login and no draft replay.
-5. Stop the candidate and restore the snapshot to a new database and
+5. For candidates with Analytics and venue drafts, the Starter opens the
+   upgraded database with the same employee. It reads a saved
+   [first-schema fixture](../testdata/upgrade/optional-v1.json) and saves a
+   Wizard draft through the browser. Turn both features off, verify direct
+   access is closed and compare the stored entries. Turn both back on and
+   repeat after restoring to an isolated database. Check the seven-day
+   report, the contacts step, the revision and all saved answers. This
+   exercises pre-release data formats without contacting Google. It
+   requires OpenSSL to generate a disposable key.
+6. Stop the candidate and restore the original snapshot to a new database and
    directory. Compare the original SSO schema, account link, job envelope,
    records and file hashes.
    Start the previous web executable with its matching client, verify
@@ -155,6 +165,11 @@ The runner prints one `PASS upgrade` line per completed combination.
 Set `FLINT_REPORT_DIR` to a fresh directory for a machine-readable
 `upgrade-matrix.json` with both commit IDs, UTC snapshot times and recovery
 durations. Only a complete six-cell result qualifies for release checks.
+Named stable sources must be supported by `upgradeFrom`. For a supported
+jump, rehearse the direct path from the exact starting tag, with no
+intermediate migrations. For an unlisted path, upgrade through a supported
+intermediate version first. A trusted commit pair is useful for diagnosis
+and does not change the support list.
 
 ### Restore an installation with separate databases
 

@@ -9,8 +9,9 @@ import unittest
 from unittest.mock import patch
 
 import release_check as gate
+from release_policy import PINS, SERIES, CHECKPOINT, BASELINE, matrix_source, stable_sources, supported
 from release_evidence import (ARCHIVES, PACKAGE_BASE, Invalid, MODULE, analytics_restart, browser, coverage, sdk_archives,
-                              section_cells, upgrades, validate, video_restarts)
+                              panel_extensions, section_cells, upgrades, validate, video_restarts)
 from upgrade_client import archive_proof
 
 
@@ -20,16 +21,25 @@ class ReleaseTest(unittest.TestCase):
         cls.archives = {name: archive_proof(Path(path).read_bytes(), name) for name, path in ARCHIVES.items()}
 
     def setUp(self):
+        # The fixtures below model the v1.0.0 series even after the live pins move.
+        versions = {key: 'v1.0.0' if key == MODULE else 'v0.1.0' for key in SERIES}
+        for override in (patch.dict(SERIES, versions), patch.object(gate, 'TARGET', 'v1.0.0'),
+                         patch.dict(PINS, upgradeFrom=[])):
+            override.start()
+            self.addCleanup(override.stop)
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.directory = Path(folder.name)
         self.rows = [dict(name=name, commit='a', status='pass', evidence=[name + '.json']) for name in gate.CHECKS]
         hashes = {path: self.archives[name]['sha256'] for name, path in ARCHIVES.items()}
         self.report = dict(commit='a', tree='tree', base='b', baseTag=None, tag=None, mode='local', packageBase=PACKAGE_BASE,
-                           dirty=False, artifacts=hashes, checks=self.rows)
+                           dirty=False, artifacts=hashes, checks=self.rows,
+                           upgradeSources=[dict(commit=sha, tag=None) for sha in (BASELINE, CHECKPOINT)])
         for row in self.rows:
             path = self.directory / row['evidence'][0]
             result = {'count': 1}
+            if row['name'] == 'test-upgrade-matrix':
+                result = dict(paths=[self.upgrade_proof(sha) for sha in (BASELINE, CHECKPOINT)])
             if row['name'] in ('check-api', 'test-api-consumers'):
                 packages = {}
                 for name, archive in self.archives.items():
@@ -38,6 +48,16 @@ class ReleaseTest(unittest.TestCase):
                 result = dict(packageBase=PACKAGE_BASE, archives=packages)
             gate.write(path, dict(name=row['name'], commit='a', result=result))
             row['sha256'] = hashlib.sha256(path.read_bytes()).hexdigest()
+
+    @staticmethod
+    def upgrade_proof(sha):
+        schema = 'legacy' if sha == BASELINE else 'providers'
+        rows = [dict(engine=engine, client=client, status='pass', snapshotAt='2026-12-01T00:00:00Z',
+                     restoreSeconds=3, browser=True, worker=True, redelivery=True, restore=True, revoked=True,
+                     sso=dict(source=schema, target='providers', restored=True),
+                     optional=dict(source='first-schema', reports=True, drafts=True, disabled=True, restored=True))
+                for engine in ('sqlite', 'postgres', 'mysql') for client in ('react', 'vue')]
+        return {'from': sha, 'to': 'a', 'cells': rows}
 
     @staticmethod
     def archive_at_revision(command, **kwargs):
@@ -74,6 +94,8 @@ class ReleaseTest(unittest.TestCase):
              patch.object(gate, 'git', return_value='') as tags, \
              patch.object(gate, 'comparison', return_value=('b', None)):
             gate.unchanged(self.report)
+            with patch.dict(self.report, upgradeSources=[]):
+                self.assertRaisesRegex(Invalid, 'Upgrade sources changed', gate.unchanged, self.report)
             tags.return_value = 'integrations/mcp/v0.1.0-rc.1'
             self.assertRaisesRegex(Invalid, 'Proposed RC versions changed', gate.unchanged, self.report)
             tags.return_value = ''
@@ -82,6 +104,48 @@ class ReleaseTest(unittest.TestCase):
                     self.assertRaises(Invalid, gate.unchanged, self.report)
             hashes.return_value = {'archive': 'wrong'}
             self.assertRaises(Invalid, gate.unchanged, self.report)
+
+    def test_stable_upgrade_paths(self):
+        for target, tags, sources in (
+                ('v1.0.2', ['v1.0.1'], ['v1.0.1']),
+                ('v1.1.0', ['v1.0.9', 'v1.0.10', 'v1.1.0-rc.3'], ['v1.0.10']),
+                ('v1.2.0', ['v1.0.3', 'v1.1.0', 'v1.1.1'], ['v1.1.1', 'v1.0.3'])):
+            with self.subTest(target=target):
+                self.assertEqual(stable_sources(tags, sources[::-1], target), sources)
+        self.assertRaisesRegex(ValueError, 'preceding stable', stable_sources,
+                               ['v1.0.1', 'v1.0.2'], ['v1.0.1'], 'v1.1.0')
+        self.assertRaisesRegex(ValueError, 'Missing supported stable', stable_sources,
+                               ['v1.0.1-rc.2'], ['v1.0.1'], 'v1.1.0')
+        for source in ('v0.9.0', 'v1.1.0', 'v1.1.1', 'v1.0.0-rc.1', 'v1.00.1', 'latest'):
+            self.assertRaises(ValueError, supported, [source], 'v1.1.0')
+        for sources in ('v1.0.0', [{}], ['v1.0.0', 'v1.0.0']):
+            self.assertRaisesRegex(ValueError, 'exactly once', supported, sources, 'v1.1.0')
+
+    def test_matrix_defaults_and_explicit_skips(self):
+        self.assertEqual(matrix_source('', 'HEAD'), BASELINE)
+        self.assertEqual(matrix_source('a9e49f4a', 'HEAD'), 'a9e49f4a')
+        with patch.dict(SERIES, {MODULE: 'v1.2.0'}), patch.dict(PINS, upgradeFrom=['v1.0.3', 'v1.1.1']):
+            self.assertEqual(matrix_source('', 'HEAD'), 'refs/tags/v1.1.1')
+            self.assertEqual(matrix_source('v1.0.3', 'v1.2.0-rc.3'), 'refs/tags/v1.0.3')
+            self.assertRaisesRegex(ValueError, 'Unsupported direct', matrix_source, 'refs/tags/v1.0.2', 'HEAD')
+            self.assertRaisesRegex(ValueError, 'outside', matrix_source, 'v1.1.1', 'v1.3.0')
+
+    def test_first_candidate_checks_both_schema_commits_even_after_an_rc(self):
+        with patch.object(gate, 'git', return_value='v1.0.0-rc.1'):
+            sources = gate.upgrade_sources('head')
+        self.assertEqual(sources, [(BASELINE, None), (CHECKPOINT, None)])
+        report = dict(upgradeSources=[dict(commit=sha, tag=label) for sha, label in sources])
+        with patch.object(gate, 'run_case', side_effect=lambda _name, _report, source: source['commit']):
+            self.assertEqual(gate.execute('test-upgrade-matrix', report)['paths'], [BASELINE, CHECKPOINT])
+
+    def test_patch_promotion_uses_only_the_selected_series(self):
+        versions = 'v1.0.1-rc.2\nv1.0.1-rc.10\nv1.1.0-rc.30'
+        with patch.dict(SERIES, {MODULE: 'v1.0.1'}), patch.object(gate, 'TARGET', 'v1.0.1'):
+            with patch.object(gate, 'git', side_effect=['a', versions, 'b', '', '']):
+                self.assertEqual(gate.comparison('a', 'v1.0.1'), ('b', 'v1.0.1-rc.10'))
+            with patch.object(gate, 'git', side_effect=['a', 'v1.0.0-rc.1']):
+                self.assertRaisesRegex(Invalid, 'verified RC', gate.comparison, 'a', 'v1.0.1')
+            self.assertRaises(Invalid, gate.comparison, 'a', 'v1.0.0')
 
     def test_promotion(self):
         with patch.object(gate, 'git', side_effect=subprocess.CalledProcessError(1, 'git')):
@@ -127,6 +191,7 @@ class ReleaseTest(unittest.TestCase):
              patch.object(gate, 'identity', return_value=dict(commit='a', tree='tree', dirty=False)), \
              patch.object(gate, 'artifacts', return_value={}), patch.object(gate, 'versions', return_value={}), \
              patch.object(gate, 'comparison', return_value=('b', None)), \
+             patch.object(gate, 'upgrade_sources', return_value=[(BASELINE, None), (CHECKPOINT, None)]), \
              patch.object(gate, 'git', side_effect=lambda *args: refs[args[-1]]):
             report = {'checks': []}
             gate.initialize(report)
@@ -141,7 +206,7 @@ class ReleaseTest(unittest.TestCase):
 
     def test_reject_relabelled_local_report(self):
         label = 'v1.0.0-rc.1'
-        self.report.update(mode='published', tag=label, passed=True)
+        self.report.update(mode='published', tag=label, passed=True, pins=PINS)
         candidate = dict(base='a', baseTag=label)
         path = self.directory / 'report.json'
         def resolve(*args):
@@ -166,6 +231,12 @@ class ReleaseTest(unittest.TestCase):
                 row['sha256'] = hashlib.sha256(proof.read_bytes()).hexdigest()
             gate.write(path, self.report)
             gate.verify_rc(candidate)
+            for change in (dict(commit='other'), dict(tree='wrong'), dict(tag='v1.1.0-rc.1'),
+                           dict(pins={}), dict(upgradeSources=[]), dict(artifacts={'old.tgz': 'outdated'})):
+                with self.subTest(change=change):
+                    gate.write(path, dict(self.report, **change))
+                    self.assertRaises(Invalid, gate.verify_rc, candidate)
+            gate.write(path, self.report)
             with patch.object(gate, 'git', side_effect=lambda *args: 'b' * 40 if '/mcp/' in args[-1] else resolve(*args)):
                 with self.assertRaisesRegex(Invalid, 'Adapter tag changed'):
                     gate.verify_rc(candidate)
@@ -184,7 +255,9 @@ class ReleaseTest(unittest.TestCase):
                          'host /admin', 'host-posts /office', 'removed /office', 'analytics /office',
                          'access /admin', 'access /office'):
                 cases.append(f'{mode} {client}')
-        log = ('--- PASS: TestPublishPost (0.01s)\nInstalling a with an empty GOMODCACHE\nall modules verified\ngo.laravel.com v0.4.0\n'
+        log = ('--- PASS: TestPublishPost (0.01s)\nInstalling a with an empty GOMODCACHE\nall modules verified\ngo.laravel.com ' + PINS['laravel'] + '\n'
+               + 'laravel/go ' + PINS['template']['commit'] + ' go 1.27.5\n'
+               + 'go version ' + PINS['go'] + ' linux/amd64\n'
                + ''.join(f'PASS {name}\n' for name in cases) + MODULE + ' ')
         for version in ('v0.0.0-20261218122214-67f059812fed', 'v1.0.0-rc.1', 'v1.0.0',
                         'v1.0.0-rc.1.0.20261218122214-67f059812fed', 'v1.0.1-0.20261218122214-67f059812fed'):
@@ -302,18 +375,48 @@ class ReleaseTest(unittest.TestCase):
             with self.subTest(log=invalid):
                 self.assertRaises(Invalid, section_cells, invalid)
 
+    def test_both_clients_and_storage_modes_are_required(self):
+        cases = {'wizard': ['memory-only steps', 'restores one staff draft', 'save', 'back', 'skip', 'access'],
+                 'model-fields': ['grant', 'deny'], 'inspector': ['grant', 'revoke']}
+        log = '\n'.join(f'✓  1 [{client}] › tests/{name}.spec.js:3:1 › {title} (1.0s)'
+                        for client in ('react', 'vue') for name, titles in cases.items() for title in titles)
+        log += '\n'.join(f'Telemetry mode={mode} export={export} passed in 1s'
+                         for mode, export in (('off', True), ('extended', False), ('basic', True), ('extended', True)))
+        self.assertEqual(panel_extensions(log)['browser']['wizard']['vue'], 6)
+        for item in ('[react]', '[vue]', 'mode=basic', 'export=False', 'model-fields.spec.js',
+                     'restores one staff draft', 'memory-only steps'):
+            self.assertRaises(Invalid, panel_extensions, log.replace(item, 'missing'))
+
     def test_upgrade_cells(self):
-        rows = [dict(engine=engine, client=client, status='pass', snapshotAt='2026-12-01T00:00:00Z',
-                     restoreSeconds=3, browser=True, worker=True, redelivery=True, restore=True, revoked=True,
-                     sso=dict(source='legacy', target='providers', restored=True),
-                     secret='private') for engine in ('sqlite', 'postgres', 'mysql') for client in ('react', 'vue')]
-        data = {'from': 'b', 'to': 'a', 'cells': rows}
+        data = self.upgrade_proof(BASELINE)
+        rows = data['cells']
+        rows[0]['secret'] = 'private'
+        self.report.update(base=BASELINE, baseTag='unrelated')
         self.assertNotIn('private', json.dumps(upgrades(data, self.report)))
-        for change in ({'status': 'skipped'}, {'revoked': False}, {'client': 'vue'}, {'restore': False}, {'sso': {}}):
+        for change in ({'status': 'skipped'}, {'revoked': False}, {'client': 'vue'}, {'restore': False}, {'sso': {}},
+                       {'optional': {}}, {'optional': dict(rows[0]['optional'], drafts=False)}):
             with patch.dict(rows[0], change):
                 self.assertRaises(Invalid, upgrades, data, self.report)
+        self.report.update(base=CHECKPOINT, baseTag=None)
+        data['from'] = CHECKPOINT
+        self.assertRaises(Invalid, upgrades, data, self.report)
+        for row in rows:
+            row['sso']['source'] = 'providers'
+        self.assertEqual(len(upgrades(data, self.report)['cells']), 6)
         rows.pop()
         self.assertRaises(Invalid, upgrades, data, self.report)
+
+    def test_recheck_upgrade_paths_even_with_matching_file_hash(self):
+        row = next(row for row in self.rows if row['name'] == 'test-upgrade-matrix')
+        proof = self.directory / row['evidence'][0]
+        first = self.upgrade_proof(BASELINE)
+        partial = self.upgrade_proof(CHECKPOINT)
+        partial['cells'][1]['optional']['restored'] = False
+        with patch('release_evidence.subprocess.check_output', side_effect=self.archive_at_revision):
+            for paths in ([first], [first, first], [first, partial]):
+                gate.write(proof, dict(name=row['name'], commit='a', result=dict(paths=paths)))
+                row['sha256'] = hashlib.sha256(proof.read_bytes()).hexdigest()
+                self.assertRaises(Invalid, gate.verify_files, self.report, self.directory)
 
     def test_filtered_coverage(self):
         row = dict(passedTopLevel=1, skipped=[{'test': 'github.com/assurrussa/flint/TestHTTPProfile',

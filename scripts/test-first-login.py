@@ -18,10 +18,11 @@ from urllib.error import URLError
 from urllib.request import urlopen
 
 from fixture_env import fixture_environment
+from release_policy import PINS, matches
 
 root = Path(__file__).resolve().parents[1]
 fixtures = root / 'testdata/first-login'
-template = '6f005f8fb63e8beddbe2ee063b87bc764afaa156'  # github.com/laravel/go v0.4.0
+template = PINS['template']['commit']
 module = 'github.com/assurrussa/flint'
 go = os.environ.get('GO', 'go')
 npm = os.environ.get('NPM', 'npm')
@@ -96,11 +97,11 @@ def install(work, app, env, docs):
     source = os.environ.get('FLINT_FIRST_LOGIN_TEMPLATE')
     if not source:
         source = work / 'laravel'
-        subprocess.run(['git', 'clone', '--quiet', '--depth=1', '--branch', 'v0.4.0',
+        subprocess.run(['git', 'clone', '--quiet', '--depth=1', '--branch', PINS['template']['tag'],
                         'https://github.com/laravel/go.git', source], check=True)
     # Export the pinned tree even when the optional local template has edits.
     tar = work / 'app.tar'
-    subprocess.run(['git', '-C', source, 'archive', '--output=' + str(tar), template], check=True)
+    subprocess.run(['git', '--no-replace-objects', '-C', source, 'archive', '--output=' + str(tar), template], check=True)
     app.mkdir()
     subprocess.run(['tar', '-xf', tar, '-C', app], check=True)
     print('laravel/go', template, next(line for line in (app / 'go.mod').read_text().splitlines()
@@ -129,6 +130,8 @@ def install(work, app, env, docs):
                  GIT_CONFIG_VALUE_0='https://' + module)
     published = os.environ.get('FLINT_RELEASE_MODE', 'local') == 'published'
     ref = os.environ['FLINT_RELEASE'] if published else revision
+    if published and not matches(module, ref):
+        raise SystemExit('Core tag does not match the selected release series')
     release = json.loads(output(go, 'mod', 'download', '-json', module + '@' + ref, cwd=work, env=local))
     if release['Origin']['Hash'] != revision:
         raise SystemExit('Local proxy did not resolve the selected commit')
@@ -172,10 +175,15 @@ def verify_install(app, env, version, release=None):
                     raise SystemExit('Installed client differs from the checkout')
     manifest = json.loads(output(go, 'mod', 'edit', '-json', cwd=app, env=env))
     dependencies = {dep['Path']: dep['Version'] for dep in manifest['Require']}
-    if manifest.get('Replace') or dependencies[module] != version or dependencies['go.laravel.com'] != 'v0.4.0':
+    if manifest.get('Replace') or dependencies[module] != version or dependencies['go.laravel.com'] != PINS['laravel']:
         raise SystemExit('Unexpected dependency version or local replacement')
-    print('Go directive', manifest['Go'], output(go, 'version', cwd=app, env=env), installed['Sum'])
-    print(output(go, 'list', '-m', module, 'go.laravel.com', cwd=app, env=env))
+    tool = output(go, 'version', cwd=app, env=env)
+    graph = output(go, 'list', '-mod=readonly', '-m', module, 'go.laravel.com', cwd=app, env=env)
+    if tool.split()[2] != PINS['go'] or graph.splitlines() != [
+            module + ' ' + version, 'go.laravel.com ' + PINS['laravel']]:
+        raise SystemExit('Unexpected resolved Go, Laravel Go or core version')
+    print('Go directive', manifest['Go'], tool, installed['Sum'])
+    print(graph)
     if os.environ.get('FLINT_REPORT_DIR'):
         Path(os.environ['FLINT_REPORT_DIR']).mkdir(parents=True, exist_ok=True)
         report = Path(tempfile.mkdtemp(prefix='first-login-', dir=os.environ['FLINT_REPORT_DIR']))

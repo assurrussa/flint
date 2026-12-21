@@ -5,16 +5,36 @@ Each run tests one commit. The release checks create local consumers and
 disposable databases. Only the temporary rehearsal clone gets local tags.
 No check updates your Git refs, publishes versions or deploys an app.
 
+## Select a version set
+
+[versions.json](../testdata/release/versions.json) binds each core and
+adapter series to an exact Go and Laravel Go version, the official template
+tag and commit, the client contract and the supported direct upgrade paths.
+Update this file and the corresponding manifests together. The setup check
+exports [laravel/go at the pinned commit](https://github.com/laravel/go/commit/6f005f8fb63e8beddbe2ee063b87bc764afaa156)
+and checks the versions Go resolves after installation. Use
+`FLINT_FIRST_LOGIN_TEMPLATE` to supply a local Git checkout containing this
+object. Local changes in that checkout are excluded.
+
+For a new patch or minor release, set each proposed version without its
+RC suffix. List the previous stable core tag in `upgradeFrom`. Add an
+older stable tag only for a supported direct upgrade. The gate checks the
+latest supported stable ancestor and every listed older source. A missing
+ancestor, an omitted preceding stable release, a downgrade or a different
+major fails before the matrix. An empty list is reserved for the first
+release, which has no stable predecessor.
+
 ## Version set for the first release
 
 | Component | Version or selection |
 | --- | --- |
-| Go and Laravel Go | Go 1.27.5 and `go.laravel.com v0.4.0` |
+| Go and Laravel Go | Go 1.27.5, `go.laravel.com v0.4.0` and `laravel/go v0.4.0` at `6f005f8` |
 | Embedded UI and custom clients | React and Vue SDK 0.2.0, client contract 9. Compare the fingerprint and bytes, even if the version is unchanged. |
 | Builder | Node 24, npm, TypeScript and Vite from the lockfiles. Use Python 3.9+ and GNU Make. |
 | Browser tests | Chromium from the Starter Playwright installation |
 | Local stores | SQLite, PostgreSQL 17, MySQL 8.4, Redis 7 |
 | Core | The checkout commit in local mode, the exact core tag in published mode |
+| Analytics | Optional. Its first fixture requires core `v0.0.0-20261220213651-4394ab5bdd96`. Compare the Google API and shared dependencies in the resolved graph. |
 | GoUploads and MCP | Separate module versions. The initial standalone fixtures require core `v0.0.0-20261218122214-67f059812fed`. |
 | MediaResizer | Separate module version. Its initial fixture pins the same core and GoUploads pseudo-version. External processing remains experimental. |
 
@@ -87,7 +107,8 @@ command, repeat the entry from the report with the same revision, using
 [dedicated fixtures](../CONTRIBUTING.md#build-and-check-flint) for SQL checks.
 
 - [Public contracts](api-compatibility.md) and previous consumers use the
-  preceding reachable v1 tag. Until the first tag the fixed comparison is
+  previous supported stable tag. During stable promotion compare only
+  with the latest verified RC of that series. Before the first stable tag the initial comparison is
   [67f0598](https://github.com/assurrussa/flint/commit/67f059812fed4ba8ff5fe4c2297b46d6592c59cc).
   For the four [client archives](api-compatibility.md#run-the-checks)
   and `/form`, start at `7d9bfd5`. Check both the archive comparison and
@@ -103,8 +124,11 @@ command, repeat the entry from the report with the same revision, using
 - The Analytics check records both browser clients switching windows after a
   restart with the loopback Google fixture stopped. It requires zero outbound
   attempts on the server and in both browsers. Live account access remains unverified.
-- The six fresh installations retain live tabs and queued work through
-  replacement, then recover backups. `make test-import-restart` separately
+- Each source has six fresh installations. The first candidate checks both
+  `67f0598` (old SSO schema) and `a9e49f4a` (pre-feature checkout). All
+  installations retain live tabs and queued work through replacement, then
+  recover backups. The separate first-schema fixture checks optional reports
+  and staff drafts without claiming an earlier published version. `make test-import-restart` separately
   interrupts a split-database worker before and after the business commit.
   `check-all` also replaces the HTTP process while uploading videos for
   products, messages and sellers on each client. Generated extensions must
@@ -167,7 +191,9 @@ make release-check FLINT_RELEASE_MODE=local FLINT_RC_REPORT="$FLINT_RC_REPORT"
 Only changes to the top-level README, changelog, security policy or Markdown
 files directly under `docs/` are eligible for promotion. Code, migrations,
 locks, dependencies or built assets changed since the RC require a new
-candidate and a fresh acceptance run. For the published stable verification,
+candidate and a fresh acceptance run. The RC report must match the selected
+series, module tags, commit, tree, version pins and archive hashes. For the
+published stable verification,
 repeat published mode with `FLINT_RELEASE=v1.0.0`, the actual corresponding
 adapter versions and `FLINT_RC_REPORT`. Check the remaining issues and
 [release criteria](flint-v1-plan.md) before announcing support.

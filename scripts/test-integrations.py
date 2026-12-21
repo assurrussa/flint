@@ -10,6 +10,7 @@ import sys
 import tempfile
 
 from fixture_env import fixture_environment
+from release_policy import PINS, shared_dependencies
 from release_candidate import local_source, next_candidate, prepare_candidate, release_versions, tag, verify_published_refs
 from release_modules import ADAPTERS, ANALYTICS, CORE, UPLOADS, MEDIA, MODULES, pin_dependencies, verify_adapter
 
@@ -128,11 +129,14 @@ def install(app, env, expected, archives):
         raise SystemExit(f'{app.name} still contains replace directives')
     fields = '{{.Path}}|{{.Version}}|{{.Sum}}|{{.GoModSum}}|{{if .Replace}}replaced{{end}}'
     graph = output(app, env, GO, 'list', '-mod=readonly', '-m', '-f', fields, 'all')
-    selected = {}
+    selected, shared = {}, {}
+    tracked = set().union(*PINS['dependencies'].values(), {'go.laravel.com'})
     for line in graph.splitlines():
         path, version, checksum, modsum, replacement = line.split('|')
         if replacement:
             raise SystemExit(f'{app.name} uses a replacement for {path}')
+        if path in tracked:
+            shared[path] = version
         if path in MODULES:
             if expected.get(path) != version:
                 raise SystemExit(f'{app.name} selected unexpected {path}@{version}')
@@ -143,7 +147,9 @@ def install(app, env, expected, archives):
     if selected != expected:
         raise SystemExit(f'{app.name} is missing a required module')
     output(app, env, GO, 'build', '-mod=readonly', '-o', 'host', '.')
-    return selected
+    if shared != shared_dependencies(selected):
+        raise SystemExit(f'{app.name} selected unexpected shared dependencies: {shared}')
+    return selected, shared
 
 
 def exercise(app, env, package, tests, subtest=None):
@@ -196,7 +202,8 @@ def check(work, report, source=ROOT, release=None):
         cache_name = name if release else 'local'
         case = dict(env, GOMODCACHE=str(work / ('cache-' + cache_name)), GOPATH=str(work / ('go-' + cache_name)))
         prepare(app, case, report['commit'], direct, archives, source, release)
-        selected = install(app, case, expected, archives)
+        selected, shared = install(app, case, expected, archives)
+        report.setdefault('dependencies', {})[name] = shared
         report['consumers'][name] = selected
         print('Selected', selected, flush=True)
         if name == 'analytics':
