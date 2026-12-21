@@ -247,10 +247,15 @@ class ReleaseTest(unittest.TestCase):
             gate.write(path, self.report)
             self.assertRaises(Invalid, gate.verify_rc, candidate)
 
-    def test_go_versions_before_and_after_rc(self):
+    @staticmethod
+    def first_login_fixture():
         cases = ['two interactive account creations', 'four ineligible targets rejected',
                  'generated resource denies unassigned staff']
+        host = ['TestStaffPolicy', 'TestSiteReset', 'TestSiteVerification', 'TestSiteSocialPolicy']
         for client in ('react', 'vue'):
+            for mode in ('site', 'independent'):
+                for base in ('admin', 'office'):
+                    host.append(f'TestSiteSocialBrowser/{mode}/{client}/{base}')
             for mode in ('independent /admin', 'independent /office', 'posts /office',
                          'host /admin', 'host-posts /office', 'removed /office', 'analytics /office',
                          'access /admin', 'access /office'):
@@ -258,7 +263,28 @@ class ReleaseTest(unittest.TestCase):
         log = ('--- PASS: TestPublishPost (0.01s)\nInstalling a with an empty GOMODCACHE\nall modules verified\ngo.laravel.com ' + PINS['laravel'] + '\n'
                + 'laravel/go ' + PINS['template']['commit'] + ' go 1.27.5\n'
                + 'go version ' + PINS['go'] + ' linux/amd64\n'
+               + '--- PASS: TestSiteSocialBrowser (1.00s)\n--- PASS: TestPrivate (0.01s)\n'
+               + ''.join(f'    --- PASS: {test} (0.01s)\n' for test in host)
                + ''.join(f'PASS {name}\n' for name in cases) + MODULE + ' ')
+        return log, host
+
+    def test_first_login_requires_host_policy_and_every_social_browser_case(self):
+        log, host = self.first_login_fixture()
+        version = 'v1.0.0-rc.2'
+        cells = ['react/admin', 'react/office', 'vue/admin', 'vue/office']
+        for mode in ('local', 'published'):
+            report = dict(self.report, mode=mode, tag=version if mode == 'published' else None)
+            result = validate('test-first-login', log + version, self.directory, report)
+            self.assertEqual(result['hostSignIn'], dict(staffPolicy=True, passwordReset=True, verification=True,
+                                                       socialPolicy=True, socialBrowser=dict(site=cells, independent=cells)))
+            self.assertNotIn('TestPrivate', json.dumps(result))
+            for test in host:
+                with self.subTest(mode=mode, test=test):
+                    skipped = log.replace('--- PASS: ' + test, '--- SKIP: ' + test)
+                    self.assertRaises(Invalid, validate, 'test-first-login', skipped + version, self.directory, report)
+
+    def test_go_versions_before_and_after_rc(self):
+        log, _ = self.first_login_fixture()
         for version in ('v0.0.0-20261218122214-67f059812fed', 'v1.0.0-rc.1', 'v1.0.0',
                         'v1.0.0-rc.1.0.20261218122214-67f059812fed', 'v1.0.1-0.20261218122214-67f059812fed'):
             evidence = validate('test-first-login', log + version, self.directory, self.report)
@@ -377,12 +403,25 @@ class ReleaseTest(unittest.TestCase):
 
     def test_both_clients_and_storage_modes_are_required(self):
         cases = {'wizard': ['memory-only steps', 'restores one staff draft', 'save', 'back', 'skip', 'access'],
-                 'model-fields': ['grant', 'deny'], 'inspector': ['grant', 'revoke']}
+                 'model-fields': ['grant', 'deny'], 'inspector': [
+                     'a site session and site credentials cannot open the independent panel or inspect SQL',
+                     'inspect page and SQL separately, expand queries by keyboard in both themes',
+                     'a second user receives metrics only and loses them on history traversal after revocation',
+                 ]}
         log = '\n'.join(f'✓  1 [{client}] › tests/{name}.spec.js:3:1 › {title} (1.0s)'
                         for client in ('react', 'vue') for name, titles in cases.items() for title in titles)
-        log += '\n'.join(f'Telemetry mode={mode} export={export} passed in 1s'
-                         for mode, export in (('off', True), ('extended', False), ('basic', True), ('extended', True)))
-        self.assertEqual(panel_extensions(log)['browser']['wizard']['vue'], 6)
+        log += '\n' + '\n'.join(f'Telemetry mode={mode} export={export} passed in 1s'
+                                for mode, export in (('off', True), ('extended', False), ('basic', True), ('extended', True)))
+        evidence = panel_extensions(log)
+        self.assertEqual(evidence['browser']['wizard']['vue'], 6)
+        self.assertEqual(evidence['browser']['inspector'], {'react': 3, 'vue': 3})
+        self.assertNotIn('site credentials', json.dumps(evidence))
+        for client in ('react', 'vue'):
+            self.assertEqual(evidence['inspector'][client], ['siteSessionDenied', 'separateSQL', 'revocation'])
+            prefix = f'[{client}] › tests/inspector.spec.js:3:1 › '
+            for title in cases['inspector']:
+                with self.subTest(client=client, title=title):
+                    self.assertRaises(Invalid, panel_extensions, log.replace(prefix + title, prefix + 'unrelated'))
         for item in ('[react]', '[vue]', 'mode=basic', 'export=False', 'model-fields.spec.js',
                      'restores one staff draft', 'memory-only steps'):
             self.assertRaises(Invalid, panel_extensions, log.replace(item, 'missing'))

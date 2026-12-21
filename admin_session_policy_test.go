@@ -77,17 +77,25 @@ func sessionDatabases() []sessionBackend {
 	}
 }
 
+func (backend sessionBackend) databaseURL(t *testing.T) string {
+	t.Helper()
+	if backend.variable == "" {
+		return ""
+	}
+	databaseURL := os.Getenv(backend.variable)
+	if databaseURL == "" {
+		t.Skip("set " + backend.variable + " to a disposable database")
+	}
+	return databaseURL
+}
+
 func (backend sessionBackend) options(t *testing.T, panel *flint.Panel) laravel.Options {
 	t.Helper()
 	options := appearanceAppOptions(t, panel, policyPrefix)
 	if backend.driver != nil {
 		options.Drivers = []db.Driver{backend.driver}
 	}
-	if backend.variable != "" {
-		databaseURL := os.Getenv(backend.variable)
-		if databaseURL == "" {
-			t.Skip("set " + backend.variable + " to a disposable database")
-		}
+	if databaseURL := backend.databaseURL(t); databaseURL != "" {
 		options.Env = options.Env.With(map[string]string{"DATABASE_URL": databaseURL})
 	}
 	return options
