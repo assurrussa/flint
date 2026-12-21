@@ -26,7 +26,7 @@ async function fixture(t: TestContext, replies: object[], initial?: Values, show
     if (init.body) sent.push(JSON.parse(String(init.body)).values)
     const reply = replies.shift()
     assert.ok(reply)
-    return Response.json(reply)
+    return reply instanceof Response ? reply : Response.json(reply)
   })
   const keys = ['contacts', 'phone', 'owner']
   const props: FormProps = {
@@ -165,5 +165,41 @@ for (const edit of [false, true]) {
       assert.equal(state.values.owner, null)
       assert.ok(state.errors.owner)
     }
+  })
+}
+
+for (const response of ['confirmation', 'rejection', 'multiple errors']) {
+  test(`an old owner's ${response} keeps a newer remote selection until the server checks it`, async t => {
+    const choices = { owner: [{ value: '2', label: 'Available owner' }] }
+    const multiple = response === 'multiple errors'
+    const replies = response === 'confirmation'
+      ? [{ revision: 'r2' }, { revision: 'r2', step: 'owner', unavailable: ['owner'], choices }]
+      : [Response.json({
+        choices, errors: { owner: 'Unavailable', ...(multiple && { phone: 'Required' }) },
+        errorCodes: { owner: 'invalid_choice', ...(multiple && { phone: 'required' }) },
+      }, { status: 422 })]
+    const { editor, props, view, canLeave, sent } = await fixture(t, [
+      ...replies, { valid: true, choices: { owner: [{ value: '52', label: 'Second page' }] } },
+    ], { step: 'owner', values: { owner: '1' } })
+    if (multiple) props.treeChoiceUrls = { owner: '/tree' }
+    else props.choiceSearchUrls = { owner: '/search' }
+    const saving = view().controls.onAction('saveDraft')
+    editor.set('owner', '52')
+    await saving
+    const state = editor.getState()
+    assert.equal(state.values.owner, '52')
+    assert.equal(state.changed.owner, '52')
+    assert.equal(canLeave(), false)
+    assert.deepEqual(state.wizardChoices?.owner, choices.owner)
+    assert.equal(state.errors.owner, undefined)
+    assert.equal(state.errorCodes.owner, undefined)
+    if (multiple) {
+      assert.equal(state.errors.phone, 'Required')
+      assert.equal(state.errorCodes.phone, 'required')
+      return
+    }
+    await view().controls.onAction('next')
+    assert.equal(sent[1]?.owner, '52')
+    assert.equal(view().summary?.find(field => field.key === 'owner')?.text, 'Second page')
   })
 }

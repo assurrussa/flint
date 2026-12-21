@@ -87,7 +87,7 @@ export function wizardValues(props: FormProps, values: Values) {
 
 interface WizardEditor {
   read: () => EditorState
-  show: (patch: Partial<EditorState>) => void
+  show: (patch: Partial<EditorState>, keepEdits?: Set<string>) => void
   clear: (field: Field) => void
   baseline: (values: Values, saved?: string[]) => void
   finish: () => Promise<void>
@@ -103,13 +103,24 @@ export function resourceWizard(props: FormProps, config: Config, editor: WizardE
     message, code: undefined, wizard: patch({ pending: undefined, notice: undefined, stopped }),
   })
 
-  function reject(status: number, data: Reply, stop = false) {
+  function reject(status: number, data: Reply, stop = false, before?: Values) {
     if (status === 422) {
+      const errors = { ...data.errors }
+      const errorCodes = { ...data.errorCodes }
+      const newer = newerChoices(Object.keys(data.choices ?? {}), before, data.choices)
+      for (const key of newer) {
+        delete errors[key]
+        delete errorCodes[key]
+      }
+      if (newer.size && !Object.keys(errors).length) {
+        show({ wizardChoices: data.choices }, newer)
+        return fail('The earlier selection could not be saved. Save your changes again.')
+      }
       show({
-        message: '', code: 'check_fields', errors: data.errors ?? {}, errorCodes: data.errorCodes ?? {},
+        message: '', code: 'check_fields', errors, errorCodes,
         ...(data.choices && { wizardChoices: data.choices }),
         errorParams: {}, validation: read().validation + 1, wizard: patch({ pending: undefined, notice: undefined }),
-      })
+      }, newer)
       return
     }
     fail(status === 409 ? changed : data.message ?? 'The operation could not be completed.', stop || status === 409 || status === 403)
@@ -134,16 +145,23 @@ export function resourceWizard(props: FormProps, config: Config, editor: WizardE
     if (result?.response.ok && result.data.revision) return result.data
   }
 
-  function replaced(key: string, before: Values, choices: Reply['choices']) {
-    const value = fieldEntry(read().values, key)
-    return value !== fieldEntry(before, key) && (value == null ||
-      fieldEntry(choices, key)?.some(choice => !choice.disabled && choice.value === String(value)))
+  function newerChoices(keys: string[], before: Values | undefined, choices: Reply['choices']) {
+    return new Set(keys.filter(key => {
+      const value = fieldEntry(read().values, key)
+      if (!before || value === fieldEntry(before, key)) return false
+      if (value == null) return true
+      const option = fieldEntry(choices, key)?.find(choice => choice.value === String(value))
+      if (option) return !option.disabled
+      // Remote lists are incomplete. The next request must validate the new ID.
+      return !!(fieldEntry(props.choiceSearchUrls, key) || fieldEntry(props.treeChoiceUrls, key))
+    }))
   }
 
   function acceptDraft(data: Reply, before?: Values) {
     const untouched = !before || read().values === before
     const missing = data.unavailable ?? []
-    const rejected = missing.filter(key => !before || !replaced(key, before, data.choices))
+    const newer = newerChoices(missing, before, data.choices)
+    const rejected = missing.filter(key => !newer.has(key))
     // Only the authorized read can confirm which answers survived the save.
     editor.baseline(data.values ?? {}, before && config.draftFields)
     const wizard = { step: data.step ?? '', revision: data.revision }
@@ -159,7 +177,7 @@ export function resourceWizard(props: FormProps, config: Config, editor: WizardE
         code: rejected.length ? 'check_fields' : undefined,
         validation: read().validation + Number(rejected.length > 0),
         wizard,
-      })
+      }, newer)
       if (rejected.length) return
     }
     const saved = untouched && !Object.keys(read().changed).length
@@ -225,14 +243,7 @@ export function resourceWizard(props: FormProps, config: Config, editor: WizardE
     }
     if (!result) return fail('Could not check the step. Try again.')
     const { response, data } = result
-    if (saving && response.status === 422 && data.choices) {
-      const keys = Object.keys(data.errors ?? {})
-      if (keys.length && keys.every(key => replaced(key, before, data.choices))) {
-        show({ wizardChoices: data.choices })
-        return fail('The earlier selection could not be saved. Save your changes again.')
-      }
-    }
-    if (!response.ok) return reject(response.status, data)
+    if (!response.ok) return reject(response.status, data, false, saving ? before : undefined)
     if (saving) return confirmSave(data.revision!, before)
     if (!data.valid) return fail('Could not check the step. Try again.')
     show({ wizard: patch({ step: keys[pos + 1]!, pending: undefined }),
