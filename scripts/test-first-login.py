@@ -366,6 +366,7 @@ def test(work, docs):
         def query(sql):
             return output(*psql, 'site', input=sql)
 
+        shutil.copyfile(fixtures / 'models/mail.go', app / 'models/mail.go')
         add_user_flags(app, 'IsStaff', 'CanManageAccess')
         # Give the real Laravel guard three distinct host accounts and a staff directory.
         query(f'''CREATE EXTENSION pgcrypto;
@@ -375,7 +376,7 @@ def test(work, docs):
             SELECT n, label, label || '@example.test', now(), crypt('{password}', gen_salt('bf')), n < 3, n = 1, now(), now()
             FROM (VALUES (1, 'manager'), (2, 'staff'), (3, 'reader')) AS accounts(n, label);''')
         migrate()
-        subprocess.run([go, 'test', '-count=1', '-run', '^TestStaffPolicy$', '.'], cwd=app, env=env, check=True)
+        subprocess.run([go, 'test', '-count=1', '-run', '^Test(StaffPolicy|Site.*)$', '.'], cwd=app, env=env, check=True)
         env['FLINT_TEST_PSQL'] = json.dumps(psql + ['site'])
         check_browser(work, app, env, 'host', '/admin', directory, password)
 

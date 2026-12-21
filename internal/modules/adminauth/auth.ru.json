@@ -1,4 +1,7 @@
 {
+  "Verify your email address": "Подтвердите адрес электронной почты",
+  "Request an email code to finish signing in.": "Запросите код на почту, чтобы завершить вход.",
+  "Code requested. Check your email.": "Код запрошен. Проверьте почту.",
   "In less than a minute": "Меньше чем через минуту",
   "In %d min": "Через %d мин",
   "In %d h %02d min": "Через %d ч %02d мин",

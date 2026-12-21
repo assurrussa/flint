@@ -162,7 +162,7 @@ func independentAccount(r *web.Request, settings adminauth.Settings, providers P
 	}
 	version, _ := r.Session().Value[int64](adminVersionKey)
 	mfa, _ := r.Session().Value[bool](adminMFAKey)
-	if db.IsNotFound(err) || version != account.SecurityVersion {
+	if db.IsNotFound(err) || version != account.SecurityVersion || account.NeedsEmail(settings) {
 		r.Session().Invalidate()
 		return adminauth.Account{}, false, nil
 	}

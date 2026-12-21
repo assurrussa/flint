@@ -230,6 +230,9 @@ func (s *Service) Accept(ctx context.Context, id, proof, password string) (uint6
 			return 0, ErrUnavailable
 		}
 		generation, err := rbacsql.InsertInvitedAdmin(ctx, row.Email, digest, func(ctx context.Context, id int64) error {
+			if err := adminauth.RecordEmailPolicy(ctx, id, s.Mail.EmailVerification, row.Email); err != nil {
+				return err
+			}
 			return adminauth.Audit(ctx, id, "admin.invite.accept", "succeeded")
 		})
 		if rbacsql.AdminEmailInUse(err) {
