@@ -18,3 +18,13 @@ def fixture_environment(*extra):
     env.update(GOWORK="off", CACHE_STORE="memory", FILESYSTEM_DISK="local",
                MAIL_MAILER="log", QUEUE_CONNECTION="sync")
     return env
+
+
+def real_media_environment(playwright, origin, token, *, managed, secret=""):
+    """Give only the supervised Go fixture the new local processor credentials."""
+    env = fixture_environment()
+    env.update(FLINT_PLAYWRIGHT_PACKAGE=str(playwright), FLINT_TEST_MEDIA_RESIZER_URL=origin,
+               FLINT_TEST_MEDIA_RESIZER_TOKEN=token, FLINT_TEST_MANAGED_MEDIA="true" if managed else "false")
+    if secret:
+        env["FLINT_TEST_MEDIA_RESIZER_WEBHOOK_SECRET"] = secret
+    return env

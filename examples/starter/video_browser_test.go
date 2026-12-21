@@ -100,6 +100,9 @@ func TestBrowserRealMediaProcessing(t *testing.T) {
 	endpoint := os.Getenv("FLINT_TEST_MEDIA_RESIZER_URL")
 	token := os.Getenv("FLINT_TEST_MEDIA_RESIZER_TOKEN")
 	if playwright == "" || endpoint == "" || token == "" {
+		if endpoint != "" || token != "" || os.Getenv("FLINT_TEST_MANAGED_MEDIA") == "true" {
+			t.Fatal("the real media fixture requires Playwright, a loopback endpoint and a disposable token")
+		}
 		t.Skip("requires Playwright and a disposable local Media Resizer with a test token")
 	}
 	u := videoFixtureLoopbackURL(t, endpoint)
@@ -230,8 +233,19 @@ func browserVideoHandler(
 				return
 			}
 		}
-		serve(w, r)
-		if processor != nil && processor.isExpectedWebhook(r) {
+		if processor == nil || !processor.isExpectedWebhook(r) {
+			serve(w, r)
+			return
+		}
+		// Count delivery only when the Starter accepted the actual callback.
+		response := httptest.NewRecorder()
+		serve(response, r)
+		for key, values := range response.Header() {
+			w.Header()[key] = values
+		}
+		w.WriteHeader(response.Code)
+		_, _ = response.Body.WriteTo(w)
+		if response.Code >= 200 && response.Code < 300 {
 			select {
 			case webhookSeen <- struct{}{}:
 			default:
@@ -264,7 +278,7 @@ func (processor *browserMediaProcessor) isExpectedWebhook(r *http.Request) bool 
 	}
 	signed := r.Header.Get("X-Signature") != ""
 	if processor.managed {
-		return !signed && r.URL.Query().Get("proof") != ""
+		return signed == (processor.secret != "") && r.URL.Query().Get("proof") != ""
 	}
 	return processor.secret != "" && signed
 }
@@ -385,7 +399,12 @@ func runVideoBrowserScript(
 	//nolint:gosec // Fixed Node invocation of the repository fixture; fixture inputs are passed as arguments.
 	command := exec.CommandContext(t.Context(), "node", script, playwright, origin, fixture)
 	command.Args = append(command.Args, args...)
-	command.Env = append(os.Environ(), "FLINT_VIDEO_TEST_PASSWORD="+browserPassword, "FLINT_FILE_FIELD_CAPTURE_CLIENT="+client)
+	for _, entry := range os.Environ() {
+		if !strings.HasPrefix(entry, "FLINT_TEST_MEDIA_") {
+			command.Env = append(command.Env, entry)
+		}
+	}
+	command.Env = append(command.Env, "FLINT_VIDEO_TEST_PASSWORD="+browserPassword, "FLINT_FILE_FIELD_CAPTURE_CLIENT="+client)
 	command.Env = append(command.Env, environment...)
 	data, err := command.CombinedOutput()
 	if err != nil {
