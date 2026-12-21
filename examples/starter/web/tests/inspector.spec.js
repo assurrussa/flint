@@ -110,7 +110,18 @@ test('inspect page and SQL separately, expand queries by keyboard in both themes
       }
     }
   }
+  await page.evaluate(() => {
+    window.addEventListener('pagehide', () => {
+      const regions = Array.from(document.querySelectorAll('[data-flint-diagnostic][data-position]'),
+        el => [el.dataset.position, el.hidden, getComputedStyle(el).display]);
+      sessionStorage.setItem('inspector-pagehide', JSON.stringify(regions));
+    }, { once: true });
+  });
   await page.goto('/panel/demo-products');
+  expect(await page.evaluate(() => JSON.parse(sessionStorage.getItem('inspector-pagehide')))).toEqual([
+    ['header', true, 'none'],
+    ['footer', true, 'none'],
+  ]);
   await expect(diagnostic(page)).toHaveCount(1);
   await expect(details(page)).toBeVisible();
   await expect(diagnostic(page)).toContainText('SQLite');
