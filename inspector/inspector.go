@@ -67,10 +67,10 @@ type Config struct {
 
 // Inspector holds immutable configuration shared by panel requests.
 type Inspector struct {
-	cfg     Config
-	base    Settings
-	tables  map[string][]string
-	queries bool
+	cfg        Config
+	base       Settings
+	tablePages map[string]bool
+	queries    bool
 }
 
 // New freezes the configuration. A missing policy denies all access.
@@ -78,7 +78,7 @@ func New(cfg Config) *Inspector {
 	if !cfg.Enabled || cfg.Authorize == nil {
 		return nil
 	}
-	i := &Inspector{cfg: cfg, tables: make(map[string][]string)}
+	i := &Inspector{cfg: cfg, tablePages: make(map[string]bool)}
 	if cfg.Development {
 		i.base.Mode = Debug
 	}
@@ -109,7 +109,7 @@ func New(cfg Config) *Inspector {
 	}
 	for table, s := range cfg.Tables {
 		if s.visible() && validKey.MatchString(table.Key) {
-			i.tables[table.Page] = append(i.tables[table.Page], table.Key)
+			i.tablePages[table.Page] = true
 			enable(s)
 		}
 	}
@@ -140,7 +140,7 @@ func (s Settings) visible() bool {
 	return s.Mode > Off && s.Mode <= Debug && (!s.HideFooter || !s.HideHeader)
 }
 
-func (i *Inspector) settings(r *web.Request, scope Scope) Settings {
+func (i *Inspector) configured(scope Scope) Settings {
 	s := i.base
 	if item, ok := i.cfg.Resources[scope.Resource]; ok && scope.Resource != "" {
 		s = item
@@ -151,6 +151,11 @@ func (i *Inspector) settings(r *web.Request, scope Scope) Settings {
 	if item, ok := i.cfg.Tables[Table{scope.Page, scope.Table}]; ok && scope.Table != "" {
 		s = item
 	}
+	return s
+}
+
+func (i *Inspector) settings(r *web.Request, scope Scope) Settings {
+	s := i.configured(scope)
 	if !s.visible() {
 		return Settings{}
 	}
@@ -190,21 +195,12 @@ func (i *Inspector) Begin(r *web.Request, scope Scope) *web.Request {
 		return r
 	}
 	scope.Table = ""
-	base := i.settings(r, scope)
-	allowed := base.visible()
-	if !allowed {
-		for _, key := range i.tables[scope.Page] {
-			selected := scope
-			selected.Table = key
-			if i.settings(r, selected).visible() {
-				allowed = true
-				break
-			}
-		}
-	}
-	if !allowed {
+	// A table can inherit the page mode and have its own grant. The table
+	// keys become known only when ForTable authorizes each selection.
+	if !i.configured(scope).visible() && !i.tablePages[scope.Page] {
 		return r
 	}
+	base := i.settings(r, scope)
 	v := &visit{owner: i, request: r, scope: scope, settings: base, start: time.Now()}
 	return r.WithContext(context.WithValue(r.Context(), pageKey{}, v))
 }
@@ -272,13 +268,10 @@ func (i *Inspector) Document(handler web.Handler) web.Handler {
 			return res
 		}
 		inertia.Flash(r, flashKey, report)
-		// Finish while the request owns the flash. A failed render, or an
-		// empty response which did not actually render an Inertia document,
-		// must not leave these details for a later request.
-		page := web.Handler(func(*web.Request) *web.Response { return res }).Respond(r)
-		if page.Status != http.StatusOK || len(page.Body) == 0 {
-			inertia.Flash(r, flashKey, nil)
-		}
-		return page
+		// Laravel Go's Inertia render consumes inertia.flash_data. A deferred
+		// HTML view can also finish with 200 and a body, leaving it untouched.
+		// Remove only our entry on every exit and preserve host notifications.
+		defer r.Session().Forget("inertia.flash_data." + flashKey)
+		return web.Handler(func(*web.Request) *web.Response { return res }).Respond(r)
 	}
 }

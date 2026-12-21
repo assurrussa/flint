@@ -83,30 +83,64 @@ func TestPolicyModes(t *testing.T) {
 func TestQueryShapes(t *testing.T) {
 	cases := []struct {
 		sql, want string
-		counted   bool
+		status    countState
 	}{
 		{
 			`select count(*) as "secret" from "orders" where "secret" = 'select ''secret'' here'`,
-			"SELECT COUNT(*) AS _ FROM _ WHERE _ = ?", true,
+			"SELECT COUNT(*) AS _ FROM _ WHERE _ = ?", countFound,
 		},
-		{`SELECT secret, 81295 FROM secret WHERE token = $1 LIMIT 25`, "SELECT _, ? FROM _ WHERE _ = ? LIMIT ?", false},
-		{"SELECT * FROM \x60secret\x60 WHERE name IN (?, ?)", "SELECT * FROM _ WHERE _ IN (?, ?)", false},
-		{`SELECT "COUNT" FROM "orders" WHERE title='COUNT(*)'`, "SELECT _ FROM _ WHERE _ = ?", false},
-		{"SELECT count(*) FROM secret /* secret */", "", true},
-		{"SELECT $$private$$", "", false},
-		{"SELECT 'secret", "", false},
-		{"SELECT a -- secret", "", false},
-		{"DELETE FROM secret", "", false},
-		{"SELECT 1; SELECT 2", "", false},
-		{"SELECT " + strings.Repeat("x", 8193), "", false},
+		{`SELECT secret, 81295 FROM secret WHERE token = $1 LIMIT 25`, "SELECT _, ? FROM _ WHERE _ = ? LIMIT ?", countAbsent},
+		{"SELECT * FROM \x60secret\x60 WHERE name IN (?, ?)", "SELECT * FROM _ WHERE _ IN (?, ?)", countAbsent},
+		{`SELECT "COUNT" FROM "orders" WHERE title='COUNT(*)'`, "SELECT _ FROM _ WHERE _ = ?", countAbsent},
+		{"SELECT count(*) FROM secret /* secret */", "", countFound},
+		{"/* listing */ SELECT COUNT(*) FROM secret", "", countFound},
+		{"-- SELECT COUNT(*)\n SELECT id FROM secret", "", countAbsent},
+		{"/* private /* nested */ SELECT COUNT(*) */ SELECT id", "", countUnknown},
+		{"/*! SELECT COUNT(*) */ SELECT id", "", countUnknown},
+		{"WITH t AS (SELECT id FROM secret) SELECT COUNT(*) FROM t", "", countUnknown},
+		{"SELECT count(*) FROM secret WHERE id IN (" + strings.Repeat("?,", 4100) + "?)", "", countFound},
+		{"SELECT " + strings.Repeat(" ", maxShapeBytes) + "COUNT(*)", "", countUnknown},
+		{"SELECT $$private$$", "", countUnknown},
+		{"SELECT 'secret", "", countUnknown},
+		{"SELECT a -- secret", "", countUnknown},
+		{"DELETE FROM secret", "", countUnknown},
+		{"SELECT 1; SELECT 2", "", countUnknown},
+		{"SELECT " + strings.Repeat("x", 8193), "", countUnknown},
 	}
 	for _, c := range cases {
-		got, counted := shape(c.sql, true)
-		if got != c.want || counted != c.counted {
-			t.Errorf("got %q/%t; want %q/%t", got, counted, c.want, c.counted)
+		got, status := shape(c.sql, true)
+		if got != c.want || status != c.status {
+			t.Errorf("got %q/%d; want %q/%d", got, status, c.want, c.status)
 		}
-		if text, _ := shape(c.sql, false); text != "" {
-			t.Fatal("metrics-only scan emitted SQL")
+		if text, detail := shape(c.sql, false); text != "" || detail != c.status {
+			t.Errorf("metrics-only scan emitted %q and count status %d, want no SQL and %d", text, detail, c.status)
+		}
+	}
+}
+
+func TestCountAcrossQueries(t *testing.T) {
+	const (
+		regular = "SELECT * FROM orders"
+		unknown = "SELECT $$private$$"
+		counted = "SELECT COUNT(*) FROM orders"
+	)
+	for _, tc := range []struct {
+		queries          []string
+		found, uncertain bool
+	}{
+		{[]string{regular}, false, false},
+		{[]string{unknown, regular}, false, true},
+		{[]string{unknown, counted}, true, false},
+		{[]string{counted, unknown}, true, false},
+	} {
+		s := selection{settings: Settings{Mode: Detailed}}
+		for _, q := range tc.queries {
+			s.record(db.ExecutedQuery{SQL: q})
+		}
+		stats := s.info.SQL
+		if stats.Counted != tc.found || stats.CountUnknown != tc.uncertain ||
+			stats.Count != len(tc.queries) || len(stats.Queries) != 0 {
+			t.Fatalf("wrong COUNT summary for %v: %+v", tc.queries, stats)
 		}
 	}
 }

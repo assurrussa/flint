@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 
 	laravel "go.laravel.com"
@@ -16,6 +17,7 @@ import (
 	"github.com/assurrussa/flint/internal/laravelmodel"
 	"github.com/assurrussa/flint/internal/panel"
 	"github.com/assurrussa/flint/resource"
+	"github.com/assurrussa/flint/resource/fields"
 )
 
 type wizardStore struct {
@@ -90,6 +92,31 @@ func TestWizardConfiguration(t *testing.T) {
 	}
 }
 
+func TestWizardDraftDependencies(t *testing.T) {
+	when := resource.Equal("delivery", "true")
+	for name, rule := range map[string]resource.FieldRules{
+		"visibility": {VisibleWhen: when},
+		"editing":    {EditableWhen: &resource.When{All: []*resource.When{when}}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			def, opts := wizardDefinition()
+			def.Presentation.Rules["shipping"] = rule
+			opts.Wizard.Drafts = &laravelmodel.WizardDrafts{
+				Fields: []string{"shipping"}, Version: "orders-v1", Store: &wizardStore{},
+				Scope: func(context.Context) (string, error) { return "one", nil },
+			}
+			if _, err := laravelmodel.Compile(def, opts); err == nil ||
+				!strings.Contains(err.Error(), "shipping") || !strings.Contains(err.Error(), "delivery") {
+				t.Fatalf("draft must include the controlling field: %v", err)
+			}
+			opts.Wizard.Drafts.Fields = append(opts.Wizard.Drafts.Fields, "delivery")
+			if _, err := laravelmodel.Compile(def, opts); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
 func wizardContext(t *testing.T) context.Context {
 	t.Helper()
 	app := laraveltest.New(t, laravel.Options{Drivers: []db.Driver{sqlite.Driver}},
@@ -97,6 +124,77 @@ func wizardContext(t *testing.T) context.Context {
 	ctx := panel.WithPrincipal(app.Context(), panel.Principal{Namespace: "staff", Subject: "1"})
 	sectionData(t, ctx)
 	return ctx
+}
+
+func TestWizardSearchSelection(t *testing.T) {
+	ctx := relationDB(t).Context(wizardContext(t))
+	for i := 1; i <= 51; i++ {
+		row := relatedCategory{Name: "Other", Available: true}
+		if i == 51 {
+			row.Name = "Outside first page"
+		}
+		if err := model.Create(ctx, &row); err != nil {
+			t.Fatal(err)
+		}
+	}
+	scope := func(_ context.Context, q *model.Builder[relatedCategory]) *model.Builder[relatedCategory] {
+		return q.WhereEq("available", true)
+	}
+	def, opts := relatedResource(scope)
+	opts.Relations[0] = laravelmodel.BelongsTo[relatedProduct]("category", "Category", "category", scope,
+		func(c relatedCategory) string { return c.Name }, fields.Editable(), fields.SearchChoicesBy("name"))
+	def.Presentation.CreateLayout = &resource.FormLayout{Tabs: []resource.FormTab{
+		{Key: "pick", Title: "Pick", Fields: []string{"category"}},
+	}}
+	opts.Wizard = &laravelmodel.Wizard[relatedProduct]{Drafts: &laravelmodel.WizardDrafts{
+		Fields: []string{"category"}, Version: "v1", Store: &wizardStore{data: map[string]laravelmodel.WizardDraft{}},
+		Scope: func(context.Context) (string, error) { return "one", nil },
+	}}
+	c, err := laravelmodel.Compile(def, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	form, err := c.Form(ctx, "", resource.Create)
+	if err != nil || len(form.Choices["category"]) != 50 {
+		t.Fatalf("create choices %v: %v", form.Choices, err)
+	}
+	matches, err := c.SearchChoices(ctx, "", resource.Create, "category", "Outside")
+	if err != nil || len(matches) != 1 || matches[0].Value != "51" {
+		t.Fatalf("search %v: %v", matches, err)
+	}
+	w := asCap[laravelmodel.WizardForm](t, c)
+	initial, err := w.LoadDraft(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := laravelmodel.WizardInput{
+		Step: "pick", Revision: initial.Revision,
+		Values: map[string]json.RawMessage{"category": rawJSON(t, matches[0].Value)},
+	}
+	choices, err := w.CheckStep(ctx, in)
+	if err != nil || len(choices["category"]) != 51 || choices["category"][50].Label != matches[0].Label {
+		t.Fatalf("checked selection missing outside first page: %v, %v", choices, err)
+	}
+	if _, err := w.SaveDraft(ctx, in); err != nil {
+		t.Fatal(err)
+	}
+	state, err := w.LoadDraft(ctx)
+	if err != nil || len(state.Choices["category"]) != 51 || state.Choices["category"][50].Label != matches[0].Label {
+		t.Fatalf("restored selection missing outside first page: %+v, %v", state, err)
+	}
+	if _, err := db.Table("related_categories").WhereEq("id", 51).Update(ctx, db.Values{"available": false}); err != nil {
+		t.Fatal(err)
+	}
+	choices, err = w.CheckStep(ctx, in)
+	wantWizardProblem(t, err, "category")
+	if len(choices) != 0 {
+		t.Fatal("revoked selection returned by step check")
+	}
+	state, err = w.LoadDraft(ctx)
+	if err != nil || len(state.Values) != 0 || len(state.Choices) != 0 ||
+		len(state.Unavailable) != 1 || state.Unavailable[0] != "category" {
+		t.Fatalf("restored revoked category: %+v, %v", state, err)
+	}
 }
 
 func TestWizardServerPrefix(t *testing.T) {
@@ -135,21 +233,25 @@ func TestWizardServerPrefix(t *testing.T) {
 	in := laravelmodel.WizardInput{
 		Step: "options", Values: map[string]json.RawMessage{"delivery": rawJSON(t, true), "billing": rawJSON(t, "bad")},
 	}
-	if err := w.CheckStep(ctx, in); err != nil || stepCalls != 1 || finalCalls != 0 {
+	check := func() error {
+		_, err := w.CheckStep(ctx, in)
+		return err
+	}
+	if err := check(); err != nil || stepCalls != 1 || finalCalls != 0 {
 		t.Fatal("wrong validation phase", err)
 	}
 	in.Step = "invoice"
-	wantWizardProblem(t, w.CheckStep(ctx, in), "shipping")
+	wantWizardProblem(t, check(), "shipping")
 	in.Values["shipping"] = rawJSON(t, "Ship here")
-	wantWizardProblem(t, w.CheckStep(ctx, in), "billing")
+	wantWizardProblem(t, check(), "billing")
 	_, err = c.Create(ctx, resource.Mutation{Values: in.Values})
 	wantWizardProblem(t, err, "billing")
 	in.Values["billing"] = rawJSON(t, "Bill here")
 	in.Values["delivery"] = rawJSON(t, false)
-	wantWizardProblem(t, w.CheckStep(ctx, in), "shipping")
+	wantWizardProblem(t, check(), "shipping")
 	delete(in.Values, "shipping")
 	granted = false
-	if !errors.Is(w.CheckStep(ctx, in), resource.ErrForbidden) {
+	if !errors.Is(check(), resource.ErrForbidden) {
 		t.Fatal("step missed revoked grant")
 	}
 	if _, err := c.Create(ctx, resource.Mutation{Values: in.Values}); !errors.Is(err, resource.ErrForbidden) {

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"go.laravel.com/cache"
+	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/schema"
 )
@@ -19,6 +20,7 @@ const (
 	scopeColumn   = "scope_key"
 	keyColumn     = "binding_key"
 	ticketColumn  = "ticket"
+	retryColumn   = "retry_after"
 	bodyColumn    = "snapshot"
 	successColumn = "success_id"
 	failedColumn  = "failed"
@@ -45,12 +47,22 @@ func migrations() []db.Migration {
 				t.LongText(bodyColumn)
 			})
 		}},
+		{Name: "2026_12_21_030001_add_flint_analytics_retry_after", Run: func(ctx context.Context) error {
+			exists, err := schema.HasColumn(ctx, bindingsTable, retryColumn)
+			if err != nil || exists {
+				return err
+			}
+			return schema.Alter(ctx, bindingsTable, func(t *schema.Blueprint) {
+				t.BigInteger(retryColumn).Default(0)
+			})
+		}},
 	}
 }
 
 type head struct {
 	Version, Ticket int64
 	ScopeKey        string
+	RetryAfter      int64
 }
 
 func heads(ctx context.Context, key string) *db.Query {
@@ -89,9 +101,12 @@ func (b binding) next(ctx context.Context) (refreshJob, error) {
 		if !b.oauth && current.Version == b.version && current.ScopeKey != b.scope() {
 			return errors.New("analytics: increase the binding version after changing the report scope")
 		}
+		if current.ScopeKey == b.scope() && current.RetryAfter > date.Now(tx).UnixMilli() {
+			return nil
+		}
 		job = refreshJob{Binding: b.key(), Version: b.version, Ticket: current.Ticket + 1, Generation: b.generation}
 		_, err = heads(tx, b.key()).Update(tx, db.Values{
-			ticketColumn: job.Ticket, "version": b.version, scopeColumn: b.scope(),
+			ticketColumn: job.Ticket, "version": b.version, scopeColumn: b.scope(), retryColumn: 0,
 		})
 		if err != nil {
 			return err
@@ -111,13 +126,17 @@ func (b binding) next(ctx context.Context) (refreshJob, error) {
 
 // Scope includes site, source, version, property, hostname and reporting zone.
 // Keep this predicate in the write itself: an in-flight fetch can lose access.
-func (b binding) rows(ctx context.Context, days int) *db.Query {
-	active := db.Table(bindingsTable).WhereEq(keyColumn, b.key()).WhereEq(scopeColumn, b.scope())
+func (b binding) active(ctx context.Context) *db.Query {
+	active := heads(ctx, b.key()).WhereEq(scopeColumn, b.scope())
 	if b.oauth {
 		active = active.WhereExists(b.currentGrant(ctx))
 	}
+	return active
+}
+
+func (b binding) rows(ctx context.Context, days int) *db.Query {
 	return db.Table(reportsTable).On(db.From(ctx).Writer()).WhereEq(scopeColumn, b.scope()).
-		WhereEq("days", days).WhereExists(active)
+		WhereEq("days", days).WhereExists(b.active(ctx))
 }
 
 func (b binding) publish(ctx context.Context, days int, ticket int64, success *snapshot) error {
@@ -137,6 +156,7 @@ func (b binding) publish(ctx context.Context, days int, ticket int64, success *s
 type savedReport struct {
 	Failed    bool
 	SuccessID string `db:"success_id"`
+	Snapshot  string
 }
 
 // Check the current version on the writer before serving even a cached
@@ -149,21 +169,23 @@ func (b binding) latest(ctx context.Context, days int) (*snapshot, bool, error) 
 	if err != nil || row.SuccessID == "" {
 		return nil, row.Failed, err
 	}
-	key := fmt.Sprintf("flint:analytics:%s:%d:%s", b.scope(), days, row.SuccessID)
-	record, ok, err := cache.Get[snapshot](ctx, key)
+	cacheKey := func(id string) string { return fmt.Sprintf("flint:analytics:%s:%d:%s", b.scope(), days, id) }
+	record, ok, err := cache.Get[snapshot](ctx, cacheKey(row.SuccessID))
 	if err != nil || !ok {
-		raw, readErr := b.rows(ctx, days).WhereEq(successColumn, row.SuccessID).Value[string](ctx, bodyColumn)
-		if db.IsNotFound(readErr) {
+		// A publication may have superseded the initial success while we
+		// checked the cache. Read the current body and its key atomically.
+		row, err = b.rows(ctx, days).Select(failedColumn, successColumn, bodyColumn).First[savedReport](ctx)
+		if db.IsNotFound(err) {
 			return nil, false, nil
 		}
-		if readErr != nil {
-			return nil, false, readErr
+		if err != nil || row.SuccessID == "" {
+			return nil, row.Failed, err
 		}
-		if json.Unmarshal([]byte(raw), &record) != nil {
+		if json.Unmarshal([]byte(row.Snapshot), &record) != nil {
 			return nil, false, errInvalidReport
 		}
 		// A cache outage must not prevent reading a committed report.
-		_ = cache.Put(ctx, key, record, 10*time.Minute)
+		_ = cache.Put(ctx, cacheKey(row.SuccessID), record, 10*time.Minute)
 	}
 	end, parseErr := time.ParseInLocation(time.DateOnly, record.End, b.zone)
 	if record.Format != formatVersion || record.Site != b.id || record.Source != b.source || record.Zone != b.zone.String() ||

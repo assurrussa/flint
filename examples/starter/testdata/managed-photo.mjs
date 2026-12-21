@@ -70,13 +70,24 @@ export async function verifyManagedPhoto(page, browser, editor, articleURL) {
     await img.decode()
     return [img.naturalWidth, img.naturalHeight]
   }), [1280, 640])
-  const guest = await browser.newContext()
+  const visitor = await browser.newContext()
   try {
-    for (const url of [link.href, ...variants.map(([url]) => url)]) {
-      const response = await guest.request.get(url, { maxRedirects: 0 })
+    const urls = [link.href, ...variants.map(([url]) => url)]
+    for (const url of urls) {
+      const response = await visitor.request.get(url, { maxRedirects: 0 })
       assert.ok([302, 303, 401, 403, 404].includes(response.status()), 'guest read a private photo')
     }
+    const member = await visitor.newPage()
+    await member.goto(base + '/admin/login?lang=en')
+    await member.getByLabel('Email', { exact: true }).fill('media-member@example.test')
+    await member.getByLabel('Password', { exact: true }).fill(process.env.FLINT_VIDEO_TEST_PASSWORD)
+    await member.getByRole('button', { name: 'Sign in' }).click()
+    await member.waitForURL(base + '/admin')
+    for (const url of [articleURL.replace(/\/edit$/, '/view'), ...urls]) {
+      const response = await visitor.request.get(url, { maxRedirects: 0 })
+      assert.equal(response.status(), 403, 'expected a signed-in member without access to this post')
+    }
   } finally {
-    await guest.close()
+    await visitor.close()
   }
 }

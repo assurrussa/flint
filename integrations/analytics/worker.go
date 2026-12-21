@@ -12,6 +12,8 @@ import (
 
 var periods = [...]int{week, month}
 
+var errSkipped = errors.New("analytics: collection skipped")
+
 type refreshJob struct {
 	Binding    string `json:"binding"`
 	Version    int64  `json:"version"`
@@ -82,6 +84,11 @@ func (job refreshJob) refresh(ctx context.Context, b binding) error {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
+		// A queued job inside another worker's Retry-After window must
+		// not advance the ticket and discard that worker's successful retry.
+		if errors.Is(err, errSkipped) {
+			return nil
+		}
 		if errors.Is(err, errRefreshing) {
 			return errRefreshing
 		}
@@ -99,6 +106,18 @@ func (job refreshJob) refresh(ctx context.Context, b binding) error {
 func (b binding) fetch(ctx context.Context, q GA4Query) (*snapshot, error) {
 	ctx, cancel := context.WithTimeout(ctx, 35*time.Second)
 	defer cancel()
+	if _, sdk := b.reader.(googleReader); !sdk && b.search == nil && !b.oauth {
+		return b.collect(ctx, q)
+	}
+	ctx, skipped := b.collectionContext(ctx)
+	result, err := b.collect(ctx, q)
+	if skipped.Load() {
+		return nil, errSkipped
+	}
+	return result, err
+}
+
+func (b binding) collect(ctx context.Context, q GA4Query) (*snapshot, error) {
 	if b.oauth {
 		reader, err := b.oauthReader(ctx)
 		if err != nil {

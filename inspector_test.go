@@ -28,6 +28,53 @@ type inspectionRow struct {
 	PrivateName string
 }
 
+func inspectionAccess(r *web.Request, scope inspector.Scope) inspector.Access {
+	switch r.Header.Get("X-Test-User") {
+	case "engineer":
+		return inspector.Access{Max: inspector.Debug, ProductionDebug: true}
+	case "staff":
+		return inspector.Access{Max: inspector.Debug}
+	case "first-only":
+		if scope.Table == "first" {
+			return inspector.Access{Max: inspector.Detailed}
+		}
+	}
+	return inspector.Access{}
+}
+
+func TestInspectorFlashBoundToCurrentPage(t *testing.T) {
+	const component = "Host/Report"
+	cfg := panelConfig()
+	cfg.Inspector = inspector.New(inspector.Config{
+		Enabled:   true,
+		Pages:     map[string]inspector.Settings{"/observed": {Mode: inspector.Debug}},
+		Authorize: inspectionAccess,
+	})
+	handler := func(r *web.Request) *web.Response {
+		ctx := cfg.Inspector.ForTable(r.Context(), "private")
+		if _, err := db.Table("sqlite_master").Count(ctx); err != nil {
+			return web.Fail(err)
+		}
+		inertia.Flash(r, "hostNotice", "saved")
+		return web.HTML("").Then(func(_ *web.Request, res *web.Response) error {
+			res.Body = []byte("Deferred document")
+			return nil
+		})
+	}
+	panel := flint.New(cfg, flint.Module{ID: "host.metrics", Pages: []string{component}, Routes: []flint.Route{
+		{Method: http.MethodGet, Path: "/observed", Page: component, Handler: handler},
+	}})
+	opts := laravel.Options{Drivers: []db.Driver{sqlite.Driver}, Packages: []laravel.Package{panel}}
+	cfg.Inspector.Install(&opts)
+	client := laraveltest.New(t, opts, laraveltest.Env(map[string]string{
+		"DATABASE_URL": "sqlite:" + filepath.Join(t.TempDir(), "app.sqlite"),
+	}))
+	client.WithHeader("X-Test-User", "engineer").Get("/admin/observed").AssertOK().AssertSee("Deferred document")
+	client.WithHeader("X-Test-User", "revoked").Get("/admin").AssertOK().
+		AssertFlash("hostNotice", "saved").AssertFlashMissing("flintInspector").AssertDontSee("SELECT COUNT")
+	client.Get("/admin").AssertOK().AssertFlashMissing("hostNotice").AssertFlashMissing("flintInspector")
+}
+
 func TestInspectorInertiaAndPagination(t *testing.T) {
 	const component = "Host/Report"
 	cfg := panelConfig()
@@ -39,15 +86,7 @@ func TestInspectorInertiaAndPagination(t *testing.T) {
 			{Page: "/observed", Key: "second"}:   {Mode: inspector.Detailed, HideHeader: true},
 			{Page: "/observed", Key: "external"}: {Mode: inspector.Basic},
 		},
-		Authorize: func(r *web.Request, _ inspector.Scope) inspector.Access {
-			switch r.Header.Get("X-Test-User") {
-			case "engineer":
-				return inspector.Access{Max: inspector.Debug, ProductionDebug: true}
-			case "staff":
-				return inspector.Access{Max: inspector.Debug}
-			}
-			return inspector.Access{}
-		},
+		Authorize: inspectionAccess,
 	})
 	cfg.Inspector = i
 	handler := func(r *web.Request) *web.Response { return inspectionPage(t, i, r) }
@@ -116,6 +155,13 @@ func TestInspectorInertiaAndPagination(t *testing.T) {
 	if monitor.Snapshot().HTTP["2xx"].Count != 9 {
 		t.Fatal("telemetry did not observe all visits")
 	}
+	// Only this table inherits the page settings. The page itself and both
+	// tables with explicit settings are denied to this user.
+	client.WithHeader("X-Test-User", "first-only").Get("/admin/observed").AssertOK().
+		AssertFlash("flintInspector.tables.0.key", "first").
+		AssertFlash("flintInspector.tables.0.sql.count", 2).
+		AssertFlashMissing("flintInspector.tables.0.sql.queries").
+		AssertFlashMissing("flintInspector.tables.1")
 }
 
 func inspectionPage(tb testing.TB, i *inspector.Inspector, r *web.Request) *web.Response {

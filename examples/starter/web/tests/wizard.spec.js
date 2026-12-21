@@ -253,7 +253,9 @@ if (persistent) {
     await button(page, 'Save draft').click();
     await expect(page.getByText('Draft saved.', { exact: true })).toBeVisible();
     await grantOrderReports(page, [/resource\.demo-venues\.list$/, /resource\.demo-venues\.create$/]);
-    const reader = await browser.newPage({ baseURL: new URL(page.url()).origin });
+    const member = await browser.newContext({ baseURL: new URL(page.url()).origin });
+    const reader = await member.newPage();
+    const release = Promise.withResolvers();
     try {
       await signInDirectory(reader, 'directory-member@example.test');
       await start(reader);
@@ -265,10 +267,22 @@ if (persistent) {
       await field(reader, 'Add contact details').uncheck();
       await button(reader, 'Next').click();
       await at(reader, '__review');
+      const committed = Promise.withResolvers();
+      await reader.route('**/create/wizard/draft', async route => {
+        const response = await route.fetch();
+        committed.resolve(response.status());
+        await release.promise;
+        await route.fulfill({ response });
+      }, { times: 1 });
       await button(reader, 'Save draft').click();
-      await expect(reader.getByText('Draft saved.', { exact: true })).toBeVisible();
+      expect(await committed.promise).toBe(200);
       const saved = await (await reader.request.get(draft)).json();
       expect(String(saved.values.owner)).toBe(owner);
+      // Keep another review open to exercise the ordinary final POST as well.
+      const other = await member.newPage();
+      await other.goto(form);
+      await at(other, '__review');
+      await expect(other.locator('.flint-wizard-review')).toContainText('Northwind Works');
       await page.getByRole('tab', { name: 'Roles', exact: true }).click();
       const role = page.getByRole('region', { name: 'Roles', exact: true }).getByRole('listitem').filter({ hasText: 'Order reports' });
       await button(role, 'Edit').click();
@@ -276,16 +290,27 @@ if (persistent) {
       await button(page, 'Save').click();
       await expect(button(role, 'Edit')).toBeEnabled();
       await expect.poll(async () => (await (await reader.request.get(draft)).json()).unavailable).toEqual(['owner']);
-      await button(reader, 'Confirm').click();
+      const resumed = await (await reader.request.get(draft)).json();
+      expect(resumed.revision).toBe(saved.revision);
+      expect(resumed.values).not.toHaveProperty('owner');
+      expect(resumed.choices.owner).toEqual([]);
+      expect(JSON.stringify(resumed)).not.toContain('Northwind Works');
+      release.resolve();
       await at(reader, 'owner');
       await expect(field(reader, 'Owner')).toBeFocused();
-      await expect(field(reader, 'Owner')).not.toContainText('Northwind Works');
+      await expect(field(reader, 'Owner').locator('option:checked')).toHaveText('No selection');
+      await expect(field(reader, 'Owner')).toHaveAttribute('aria-invalid', 'true');
+      await expect(field(reader, 'Owner').locator('option')).toHaveText(['Choose an option', 'No selection']);
+      await expect(reader.locator('body')).not.toContainText('Northwind Works');
+      await expect(reader.getByText('Draft saved.', { exact: true })).toHaveCount(0);
+      await button(other, 'Confirm').click();
+      await at(other, 'owner');
+      await expect(field(other, 'Owner')).toBeFocused();
+      await expect(field(other, 'Owner')).not.toContainText('Northwind Works');
       const rejected = await post(reader, root, { values: saved.values, wizardRevision: saved.revision }, 422);
       expect(rejected.errors).toHaveProperty('owner');
       expect(JSON.stringify(rejected)).not.toContain('Northwind Works');
       await post(reader, step, { step: 'owner', values: { owner } }, 422);
-      const resumed = await (await reader.request.get(draft)).json();
-      expect(resumed.values).not.toHaveProperty('owner');
       await reader.reload();
       await at(reader, 'owner');
       await expect(reader.locator('body')).not.toContainText('Northwind Works');
@@ -298,7 +323,8 @@ if (persistent) {
       await expect(reader.getByRole('row').filter({ hasText: 'Third Avenue' })).toHaveCount(1);
       await expect(reader.locator('body')).not.toContainText('Northwind Works');
     } finally {
-      await reader.close();
+      release.resolve();
+      await member.close();
     }
   });
 }

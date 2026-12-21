@@ -1,1 +1,0 @@
-export{t as MCPProposalsPage}from"./mcp-HTLp3jdH.js";

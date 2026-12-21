@@ -92,6 +92,7 @@
   overflow-wrap: anywhere;
 }
 .flint-example-preview > :is(label, output) { display: block; }
+.flint-example-preview > .flint-checkbox { display: flex; inline-size: fit-content; }
 .flint-example-preview > * + * { margin-block-start: .7rem; }
 .flint-example-preview > .flint-button { max-inline-size: 100%; white-space: normal; }
 .flint-example-workspace pre {

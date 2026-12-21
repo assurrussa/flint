@@ -13,10 +13,17 @@ export function fieldEntry<T>(entries: Record<string, T> | undefined, key: strin
 }
 
 export function controlState(props: FormProps, field: Field, values: Values): FormField {
-  return applyRules(props.resource.fields, field, values, props.mode, fieldEntry(props.resource.presentation?.rules, field.key))
+  const rule = fieldEntry(props.resource.presentation?.rules, field.key)
+  return applyRules(props.resource.fields, field, values, props.mode, rule, !!props.wizard)
 }
 
-export function applyRules(fields: Field[], field: Field, values: Values, mode: FormProps['mode'], rule?: FieldRules): FormField {
+// Skip can clear an optional, non-nullable field. The omitted input leaves
+// its Go zero value in the model used to evaluate the next step.
+export function omitWizardValue(field: Field, value: Values[string] | undefined) {
+  return value === null && !field.nullable && !field.required
+}
+
+export function applyRules(fields: Field[], field: Field, values: Values, mode: FormProps['mode'], rule?: FieldRules, wizard = false): FormField {
   if (!rule) return field
 
   function matches(test: When | undefined): boolean {
@@ -26,10 +33,9 @@ export function applyRules(fields: Field[], field: Field, values: Values, mode: 
     if (!test.field) return false
     let current = fieldEntry(values, test.field)
     const driver = fields.find(item => item.key === test.field)
-    if (current === undefined && mode === 'create') {
-      if (driver && !driver.nullable) {
-        current = driver.kind === 'boolean' ? false : driver.kind === 'integer' ? 0 : ''
-      }
+    if (mode === 'create' && driver && !driver.nullable &&
+      (current === undefined || wizard && omitWizardValue(driver, current))) {
+      current = driver.kind === 'boolean' ? false : driver.kind === 'integer' ? 0 : ''
     }
     if (driver?.kind === 'integer' && typeof current === 'string' && /^[+-]?[0-9]+$/.test(current)) {
       // Preserve int64 values beyond Number's safe integer range.
