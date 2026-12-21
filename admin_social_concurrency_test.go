@@ -26,6 +26,8 @@ func TestSocialCallbackSupersededDuringExchange(t *testing.T) {
 
 func (backend sessionBackend) checkSocialCallbacks(t *testing.T) {
 	t.Helper()
+	// Skip an unavailable database once, before registering its callback cases.
+	backend.databaseURL(t)
 	for _, tc := range []struct {
 		name         string
 		link, retire bool

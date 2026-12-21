@@ -78,7 +78,7 @@
     font: 600 .8rem/1.4 var(--flint-mono-font);
     border-radius: .35rem;
   }
-  .flint-preparation {
+  .flint-preparation:not([hidden]) {
     display: inline-flex;
     align-items: center;
     flex-wrap: wrap;
