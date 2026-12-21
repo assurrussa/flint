@@ -1,6 +1,10 @@
+import { createContext } from 'react'
+
 import { inspectionView, type Inspection } from '../shared/inspector.ts'
 import '../shared/inspector.css'
 import { useLocale } from './locale.ts'
+
+export const InlineInspection = createContext(false)
 
 export function Inspector({ report, position }: { report: Inspection, position: 'header' | 'footer' }) {
   const { language, t } = useLocale()

@@ -61,6 +61,58 @@ The default Flint prefix is `flint_`. Set `FLINT_TABLE_PREFIX` before the first 
 
 Set `FLINT_DIAGNOSTICS=true` to enable the example diagnostic policy for the project owner. To exercise it on a disposable database, also set `FLINT_TEST_AUDIT_FAILURE=true` and try to create a category named `Rollback example`. Flint rolls back the write. The owner can open the approved cause in the error notification, and the editor sees the request ID.
 
+## Inspect a request and collect metrics
+
+### Try the inspector on a disposable database
+
+From the repository root, run `make starter-assets` if the host assets in
+`examples/starter/web/dist` are missing. Then choose a preview.
+
+| Client | Command | Sign in |
+| --- | --- | --- |
+| React | `make starter-inspector-react` | `http://127.0.0.1:17821/panel/login?lang=en` |
+| Vue | `make starter-inspector-vue` | `http://127.0.0.1:17822/panel/login?lang=en` |
+
+Use the owner credentials printed at startup. Open **Demo orders** at
+`/panel/demo-orders` and change a filter. Compare the preparation time
+beside the record count with the SQL summary below the table. **Show queries**
+reveals the available redacted query shapes.
+
+Each preview uses its own temporary SQLite database and independent login.
+The session cookie names include the port, so you can use both clients in
+the same browser.
+It leaves your starter database and `.env` untouched. Press Ctrl+C to stop
+the preview and remove its temporary database.
+To choose another port, run `make starter-inspector-react PORT=8001`.
+
+### Use your existing starter
+
+After [setting up the starter](#run-the-example), run one client at a time
+from the repository root. These commands assume the local independent login,
+Flint Access and demo catalogue from `.env.example`.
+
+```sh
+FLINT_SQL_INSPECTOR=auto FLINT_TELEMETRY=extended make starter-react
+# Stop the server before switching clients.
+FLINT_SQL_INSPECTOR=auto FLINT_TELEMETRY=extended make starter-vue
+```
+
+Sign in as the panel owner at `/admin/login` and open **Demo orders** at
+`/admin/demo-orders`. If you set `FLINT_BASE_PATH`, replace `/admin` with
+that prefix.
+
+Other roles need access to the list and `inspector.view` for timings.
+Query shapes also require `inspector.debug`. With ordinary host login
+(`FLINT_INDEPENDENT_AUTH=false`, `FLINT_REALTIME=false`), the starter
+uses site policies without Flint Access, so the inspector stays hidden.
+Use the disposable preview above to keep your login settings.
+
+Telemetry tracks HTTP requests, database pool use, jobs and imports across
+a process. To read the counters, configure a private directory for
+[Prometheus export](../../docs/observability.md#application-telemetry).
+The [SQL Inspector](../../docs/observability.md#sql-inspector) works with
+telemetry off too.
+
 ## Edit your own posts
 
 Run `go run . migrate` from `examples/starter` when upgrading. With independent

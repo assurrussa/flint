@@ -22,8 +22,25 @@ export interface Inspection {
 
 const dialects: Record<string, string> = { sqlite: 'SQLite', postgres: 'PostgreSQL', mysql: 'MySQL', mariadb: 'MariaDB' }
 
-export function inspectionView(report: Inspection, position: 'header' | 'footer', language: string,
-  t: (message: string, parameters?: Parameters) => string) {
+type Translate = (message: string, parameters?: Parameters) => string
+
+// Keep the shell report for custom pages, ambiguous selections and any
+// layout that needs to show SQL without a footer.
+export function resourceInspection(report: Inspection | undefined, key: string, language: string, t: Translate) {
+  if (report?.tables?.length !== 1) return
+  const table = report.tables[0]
+  if (table.key !== key || table.header !== report.header || table.footer !== report.footer) return
+  if (table.sql ? !table.footer : !table.header) return
+  const view = inspectionView(report, table.footer ? 'footer' : 'header', language, t)
+  return {
+    source: report, preparation: view.preparation, table: view.tables[0],
+    header: table.header, footer: !!table.sql,
+  }
+}
+
+export type ResourceInspection = NonNullable<ReturnType<typeof resourceInspection>>
+
+export function inspectionView(report: Inspection, position: 'header' | 'footer', language: string, t: Translate) {
   const duration = new Intl.NumberFormat(language, { maximumFractionDigits: 3 })
   const time = (n: number) => t('{duration} ms', { duration: duration.format(n) })
   const tables = (report.tables ?? []).filter(table => table[position] && (position === 'footer' || !table.footer))

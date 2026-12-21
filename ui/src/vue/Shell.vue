@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Head, Link, usePage } from '@inertiajs/vue3'
-import { computed, ref, useTemplateRef, watch } from 'vue'
+import { computed, inject, ref, useTemplateRef, watch } from 'vue'
 
 import { receiveDisplay } from '../shared/display.ts'
 import { currentAppearance } from '../shared/appearance.ts'
@@ -11,6 +11,7 @@ import {
 } from '../shared/navigation.ts'
 import type { OperationCenter } from '../shared/operations.ts'
 import Brand from './Brand.vue'
+import { inlineInspection } from './inspection.ts'
 import type { Inspection } from '../shared/inspector.ts'
 import Inspector from './Inspector.vue'
 import Icon from './Icon.vue'
@@ -20,7 +21,8 @@ import ShellSlots from './ShellSlots.vue'
 defineOptions({ inheritAttrs: false })
 const props = defineProps<ShellProps & { title: string, active?: string, operationsSummary?: OperationCenter }>()
 const page = usePage()
-const inspection = computed(() => page.flash?.flintInspector as Inspection | undefined)
+const inline = inject(inlineInspection, undefined)
+const inspection = computed(() => inline?.value ? undefined : page.flash?.flintInspector as Inspection | undefined)
 const trigger = useTemplateRef<HTMLButtonElement>('trigger')
 const dialog = useTemplateRef<HTMLDialogElement>('dialog')
 const sidebarKey = computed(() => sidebarStorageKey(props.workspace))

@@ -1,6 +1,6 @@
 import slots from 'virtual:flint-slots'
 import { TableScroll } from './TableScroll.tsx'
-import { InfiniteScroll, Link, router } from '@inertiajs/react'
+import { InfiniteScroll, Link, router, usePage } from '@inertiajs/react'
 import { Fragment, type ComponentType, type FormEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 
 import type { Field, FieldValue, ListProps, ListRecord } from '../shared/contracts.ts'
@@ -35,6 +35,9 @@ import { ImagePreview, type PreviewImage } from './ImagePreview.tsx'
 import { ListSearch } from './ListSearch.tsx'
 import { RowActions } from './RowActions.tsx'
 import { Shell } from './Shell.tsx'
+import { resourceInspection, type Inspection } from '../shared/inspector.ts'
+import { InlineInspection } from './Inspector.tsx'
+import { ResourceInspector } from './ResourceInspector.tsx'
 import { SlotOutlet } from './SlotOutlet.tsx'
 import { DataGrid } from '../datagrid/react/DataGrid.tsx'
 import { Pager } from '../datagrid/react/Pager.tsx'
@@ -65,6 +68,7 @@ export function IndexPage(props: ListProps) {
   const columns = resource.fields.filter(field => field.read && !field.hideOnIndex)
   const detailFields = resource.fields.filter(field => field.read && !field.hideOnDetail)
   const { language, t } = useLocale()
+  const inspection = resourceInspection(usePage().flash?.flintInspector as Inspection | undefined, resource.key, language, t)
   const title = localizedTitle(language, resource)
   const gridColumns = columns.map(field => ({ key: field.key, label: localized(language, field.label, field.labels),
     minWidth: columnMinimum(field), sortable: field.sortable, image: field.display }))
@@ -314,12 +318,13 @@ export function IndexPage(props: ListProps) {
       onClick={event => openResourceForm(event.nativeEvent, router, props, language)}><Icon name="plus" />{t('New record')}</a>
   ) : null
 
-  return (
+  return <InlineInspection.Provider value={!!inspection}>
     <Shell {...props} title={title} active={resource.url}>
       <header className="flint-heading">
         <div className="flint-list-title">
           <h1 tabIndex={-1} data-flint-list-heading="">{title}</h1>
           {total >= 0 && <span className="flint-list-total" title={recordCount(language, total)}>{total.toLocaleString(language)}</span>}
+          {inspection?.header && <ResourceInspector report={inspection} position="header" />}
         </div>
         {headerActionSlots?.length ? (
           <div className="flint-heading-actions">
@@ -455,6 +460,7 @@ export function IndexPage(props: ListProps) {
             sizeLabel={t('Rows per page')} restartLabel={t('First page')} busy={busy}
             onNavigate={url => router.get(url, {}, { preserveScroll: true })} />}
         </div>
+        {inspection?.footer && <ResourceInspector report={inspection} position="footer" />}
       </section>
       <SlotOutlet entries={props.slots?.['resource.index.after']} props={{ ...props, resource }} />
       <dialog ref={dialog} data-surface={resource.presentation?.view} data-size={resource.presentation?.viewLayout?.size} className="flint-list-dialog flint-record-detail" aria-labelledby="flint-list-record-title"
@@ -560,5 +566,5 @@ export function IndexPage(props: ListProps) {
         change={actions.changeActionField} submit={() => void actions.submitAction(props)} />}
       <ImagePreview dialog={imageDialog} image={image} onClose={() => setImage(null)} />
     </Shell>
-  )
+  </InlineInspection.Provider>
 }

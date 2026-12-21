@@ -1,6 +1,6 @@
 import { panelURL } from '../shared/panelPath.ts'
 import { Head, Link, usePage } from '@inertiajs/react'
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useContext, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 
 import { receiveDisplay } from '../shared/display.ts'
 import { currentAppearance } from '../shared/appearance.ts'
@@ -11,7 +11,7 @@ import {
 } from '../shared/navigation.ts'
 import type { OperationCenter } from '../shared/operations.ts'
 import type { Inspection } from '../shared/inspector.ts'
-import { Inspector } from './Inspector.tsx'
+import { InlineInspection, Inspector } from './Inspector.tsx'
 import { Icon } from './Icon.tsx'
 import { SlotOutlet } from './SlotOutlet.tsx'
 import { useLocale } from './locale.ts'
@@ -25,7 +25,8 @@ interface Props extends ShellProps {
 
 export function Shell({ title, children, operationsSummary, ...props }: Props) {
   const { t } = useLocale()
-  const inspection = usePage().flash?.flintInspector as Inspection | undefined
+  const page = usePage()
+  const inspection = useContext(InlineInspection) ? undefined : page.flash?.flintInspector as Inspection | undefined
   const trigger = useRef<HTMLButtonElement>(null)
   const dialog = useRef<HTMLDialogElement>(null)
   const sidebarKey = sidebarStorageKey(props.workspace)

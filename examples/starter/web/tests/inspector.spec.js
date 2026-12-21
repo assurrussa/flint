@@ -5,56 +5,99 @@ import { grantOrderReports, signInDirectory } from './support.js';
 const orders = '/panel/demo-orders';
 const diagnostic = page => page.getByRole('region', { name: /^SQL Inspector/ });
 const button = (scope, name) => scope.getByRole('button', { name, exact: true });
+const overview = page => page.locator('.flint-list-title').getByRole('region', { name: 'SQL Inspector overview' });
+const details = page => page.locator('.flint-list .flint-list-footer + [data-position="footer"]');
+
+async function capture(page, info, width, scheme, open) {
+  const sample = open && (info.project.name === 'react' ? width === 1280 && scheme === 'light' : width === 375 && scheme === 'dark');
+  const name = sample ? 'inspector' : `inspector-${width}-${scheme}-${open ? 'open' : 'closed'}`;
+  await page.mouse.move(1, 1);
+  await page.evaluate(() => document.fonts.ready);
+  await details(page).evaluate(el => el.scrollIntoView({ block: 'end' }));
+  const path = info.outputPath(name + '.png');
+  await page.screenshot({ path, animations: 'disabled' });
+  if (sample) {
+    await info.attach(name, { path, contentType: 'image/png' });
+    if (process.env.FLINT_TEST_INSPECTOR_SCREENSHOTS === '1') {
+      await copyFile(path, new URL('../../../../docs/inspector-' + info.project.name + '.png', import.meta.url));
+    }
+  }
+}
 
 test('inspect page and SQL separately, expand queries by keyboard in both themes', async ({ page }, info) => {
   await signInDirectory(page);
   for (const colorScheme of ['light', 'dark']) {
     await page.emulateMedia({ colorScheme });
     for (const width of [1280, 375]) {
-      await page.setViewportSize({ width, height: 880 });
+      await page.setViewportSize({ width, height: width === 375 ? 1160 : 800 });
       await page.goto(orders);
-      const header = diagnostic(page).first();
-      const footer = diagnostic(page).last();
+      const header = overview(page);
+      const footer = details(page);
       await expect(diagnostic(page)).toHaveCount(2);
+      await expect(header).toHaveAttribute('data-position', 'header');
       await expect(header).toContainText('Page preparation');
-      await expect(header).not.toContainText('SQLite');
+      await expect(header).toContainText('Go + SQLite');
+      await expect(header).toContainText(/[\d.]+ ms/);
+      await expect(footer).toHaveAccessibleName('SQL Inspector details');
       await expect(footer).toContainText('SQLite');
+      await expect(footer).toContainText(/SQL\s*[\d.]+ ms/);
+      await expect(footer).toContainText('Queries 3');
       await expect(footer).toContainText('With COUNT');
-      const summaries = footer.locator('summary');
-      await summaries.first().focus();
-      await page.keyboard.press('Enter');
-      await page.keyboard.press('Tab');
-      await expect(summaries.nth(1)).toBeFocused();
-      await page.keyboard.press('Space');
-      await expect(footer.locator('details[open]')).toHaveCount(2);
-      await expect(footer.locator('code').first()).toContainText('SELECT COUNT');
-      expect(await footer.locator('code').allTextContents()).not.toEqual([]);
-      expect((await footer.locator('code').allTextContents()).join(' ')).not.toMatch(/demo_|price|northwind|password|secret|\d/i);
+      const initial = JSON.parse(await page.locator('script[data-page]').first().textContent());
+      const queries = initial.flash.flintInspector.tables[0].sql.queries;
+      const toggle = footer.getByRole('button');
+      await expect(toggle).toHaveCount(1);
+      await expect(toggle).toHaveAccessibleName('Show queries');
+      await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+      await expect(footer.locator('code')).toHaveCount(0);
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+      await capture(page, info, width, colorScheme, false);
+
+      const reloads = [];
+      const watch = request => {
+        const path = new URL(request.url()).pathname;
+        if (path.startsWith(orders) || path.includes('/inspector')) reloads.push(path);
+      };
+      page.on('request', watch);
+      await toggle.press('Enter');
+      await expect(toggle).toHaveAccessibleName('Hide queries');
+      await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+      const visible = footer.locator('code:visible');
+      await expect(visible).toHaveText(queries.map(query => query.pattern));
+      await expect(visible.first()).toContainText('SELECT COUNT');
+      expect((await visible.allTextContents()).join(' ')).not.toMatch(/demo_|price|northwind|password|secret|\d/i);
       expect(await page.evaluate(() => JSON.stringify(history.state))).not.toContain('flintInspector');
       await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
-      const capture = info.project.name === 'react' ? width === 1280 && colorScheme === 'light' : width === 375 && colorScheme === 'dark';
-      if (capture) {
-        await page.mouse.move(1, 1);
-        await page.evaluate(() => document.fonts.ready);
-        await footer.evaluate(el => el.scrollIntoView({ block: 'end' }));
-        const path = info.outputPath('inspector.png');
-        await page.screenshot({ path, animations: 'disabled' });
-        await info.attach('inspector', { path, contentType: 'image/png' });
-        if (process.env.FLINT_TEST_INSPECTOR_SCREENSHOTS === '1') {
-          await copyFile(path, new URL('../../../../docs/inspector-' + info.project.name + '.png', import.meta.url));
-        }
+      await capture(page, info, width, colorScheme, true);
+      await expect(toggle).toBeFocused();
+      await page.keyboard.press('Space');
+      await expect(toggle).toHaveAccessibleName('Show queries');
+      await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+      await expect(footer.locator('code')).toHaveCount(0);
+      page.off('request', watch);
+      expect(reloads).toEqual([]);
+      if (colorScheme === 'light' && width === 1280) {
+        await toggle.click();
+        await expect(visible).toHaveCount(queries.length);
+        await Promise.all([
+          page.waitForResponse(response => new URL(response.url()).pathname === orders && response.ok()),
+          button(page, 'Refresh').click(),
+        ]);
+        await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+        await expect(footer.locator('code')).toHaveCount(0);
       }
     }
   }
   await page.goto('/panel/demo-products');
   await expect(diagnostic(page)).toHaveCount(1);
-  await expect(diagnostic(page)).toHaveAttribute('data-position', 'footer');
+  await expect(details(page)).toBeVisible();
   await expect(diagnostic(page)).toContainText('SQLite');
-  await expect(diagnostic(page).locator('summary')).toHaveCount(0);
+  await expect(details(page).locator('button, code')).toHaveCount(0);
   await page.goto('/panel/demo-sellers');
   await expect(diagnostic(page)).toHaveCount(1);
-  await expect(diagnostic(page)).toHaveAttribute('data-position', 'header');
-  await expect(diagnostic(page)).toContainText('Page preparation');
+  await expect(overview(page)).toContainText('Page preparation');
+  await expect(overview(page)).toContainText('Go');
+  await expect(overview(page)).toContainText(/[\d.]+ ms/);
   await expect(diagnostic(page)).not.toContainText('SQLite');
 });
 
@@ -65,9 +108,10 @@ test('a second user receives metrics only and loses them on history traversal af
   try {
     await signInDirectory(reader, 'directory-member@example.test');
     await reader.goto(orders);
-    const footer = diagnostic(reader).last();
+    await expect(diagnostic(reader)).toHaveCount(2);
+    const footer = details(reader);
     await expect(footer).toContainText('SQLite');
-    await expect(footer.locator('summary')).toHaveCount(0);
+    await expect(footer.locator('button, code')).toHaveCount(0);
     const initial = JSON.parse(await reader.locator('script[data-page]').first().textContent());
     expect(initial.flash.flintInspector.tables[0].sql).not.toHaveProperty('queries');
     await reader.goto('/panel');
