@@ -19,14 +19,14 @@ For a [configured independent starter](../examples/starter/README.md#use-your-ex
 with Access and the demo catalogue enabled, use one of these commands.
 
 ```sh
-FLINT_SQL_INSPECTOR=auto FLINT_TELEMETRY=extended make starter-react
+make starter-react
 # Or stop the React server and run Vue.
-FLINT_SQL_INSPECTOR=auto FLINT_TELEMETRY=extended make starter-vue
+make starter-vue
 ```
 
 Open **Demo orders** at `/admin/demo-orders`, replacing `/admin` with your
 `FLINT_BASE_PATH` if configured. Use the preview for an installation that
-uses host login without Flint Access.
+uses host login.
 
 ## Application telemetry
 
@@ -63,7 +63,8 @@ measuring this import. Set `Mode: telemetry.Off` to disable all observation.
   stats. Each callback is read once per snapshot. Starter has no such native
   counters and installs no additional cache hooks.
 
-Starter accepts `FLINT_TELEMETRY=off` (default), `basic` or `extended`.
+Starter accepts `FLINT_TELEMETRY=off`, `basic` or `extended`. It defaults to
+`extended` with an explicit `APP_ENV=local` or `development` and `off` elsewhere.
 Set `FLINT_TELEMETRY_CONNECTION` to choose a pool and
 `FLINT_TELEMETRY_IMPORTS=false` to omit import measurements in Extended.
 Export is independent. With `FLINT_PROMETHEUS_DIR` empty there is no
@@ -161,12 +162,14 @@ the report until the new access snapshot is ready. A replica cannot act on
 a revocation it has not received. Use an authoritative host check for
 policies requiring immediate cross-replica revocation.
 
-Starter defaults to `FLINT_SQL_INSPECTOR=off`. With `auto` in local or
-development mode, grant `inspector.view` for summaries and also
-`inspector.debug` for shapes. Sellers show Basic in the header only and
-products show Detailed below the table only. In production `auto` stays
-off. Use `orders` for an explicit exception on `/demo-orders`. Run
-`make test-telemetry test-browser-inspector` for both clients.
+Starter requires independent Flint login and Access for inspection.
+The default `auto` mode enables it only with an explicit `APP_ENV=local` or
+`development`. Grant `inspector.view` for summaries and also `inspector.debug`
+for shapes. Sellers show Basic in the header only and products show Detailed
+below the table only. Set `FLINT_SQL_INSPECTOR=off` to disable inspection.
+Production keeps it off by default. The [Dokploy example](../examples/starter/README.md#deploy-the-starter-on-dokploy)
+accepts `orders` for an explicit exception on `/demo-orders`.
+Run `make test-telemetry test-browser-inspector` for both clients.
 
 ### Read the resource list
 

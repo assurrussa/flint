@@ -7,6 +7,7 @@ test('shows native relationships from the local demo catalog', async ({ page }, 
   await page.goto('/admin/demo-products');
   await expect(page.getByRole('heading', { name: 'Demo products' })).toBeVisible();
 
+  expect(await page.locator('script[data-page]').first().textContent()).not.toContain('flintInspector');
   const lamp = page.getByRole('row').filter({
     has: page.getByRole('cell', { name: 'Signal Lamp', exact: true }),
   });
