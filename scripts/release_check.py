@@ -16,12 +16,12 @@ import time
 from fixture_env import fixture_environment
 from release_candidate import next_candidate
 from release_modules import MODULES
-from release_evidence import CLIENTS, MODULE, PACKAGE_BASE, Invalid, require, sdk_archives, validate
+from release_policy import BASELINE, CHECKPOINT, PINS, SERIES, matches, stable_sources
+from release_evidence import CLIENTS, MODULE, PACKAGE_BASE, Invalid, require, sdk_archives, validate, verify_upgrade_paths
 from release_fixtures import databases
 
 ROOT = Path(__file__).resolve().parents[1]
-BASELINE = '67f059812fed4ba8ff5fe4c2297b46d6592c59cc'
-TAG = r'v1\.0\.0(?:-rc\.[1-9]\d*)?'
+TARGET = SERIES[MODULE]
 ADAPTERS = {key: path for path, key in MODULES.items() if path != MODULE}
 SQL = 'SQLite, PostgreSQL 17, MySQL 8.4'
 UI = 'React, Vue'
@@ -34,7 +34,7 @@ CHECKS = {
     'coverage-all': ('C1 C3.4', SQL + ', Redis 7'),
     'check-api': ('A3.1 A3.2 C3.3', 'Go, ' + UI),
     'test-integrations': ('B2.1 B2.2 B2.3 B2.4', 'Go, independent applications, combined application, Starter'),
-    'test-first-login': ('A1 B1.3', 'Laravel Go 0.4.0, PostgreSQL 17, ' + UI),
+    'test-first-login': ('A1 B1.3', 'Laravel Go ' + PINS['laravel'] + ', PostgreSQL 17, ' + UI),
     'test-generated-components': ('A4 B1.3', UI),
     'test-client-compatibility': ('A5', UI),
     'test-api-consumers': ('A3.3 A6.3 C3.3', 'Catalog, DataGrid, ' + UI),
@@ -72,14 +72,15 @@ def artifacts(head):
 def versions():
     go = output(os.environ.get('GO', 'go'), 'version').split()[2]
     laravel = output(os.environ.get('GO', 'go'), 'list', '-mod=readonly', '-m', '-f', '{{.Version}}', 'go.laravel.com')
-    require(go == 'go1.27.5' and laravel == 'v0.4.0', 'Wrong Go or Laravel Go version')
+    require(go == PINS['go'] and laravel == PINS['laravel'], 'Wrong Go or Laravel Go version')
     node, npm = output('node', '--version'), output(os.environ.get('NPM', 'npm'), '--version')
-    require(re.fullmatch(r'v24\.\d+\.\d+', node) and re.fullmatch(r'\d+\.\d+\.\d+', npm), 'Check Node 24 and npm')
+    require(re.fullmatch('v' + str(PINS['nodeMajor']) + r'\.\d+\.\d+', node) and re.fullmatch(r'\d+\.\d+\.\d+', npm), 'Check the selected Node version and npm')
     for client in CLIENTS:
         manifest = json.loads(Path(f'ui/dist/{client}/flint-manifest.json').read_text())
-        require(manifest['client'] == client and manifest['sdkVersion'] == '0.2.0' and manifest['contract'] == 9,
+        require(manifest['client'] == client and manifest['sdkVersion'] == PINS['sdk'] and manifest['contract'] == PINS['contract'],
                 'Unexpected client, SDK or protocol')
-    tools = dict(go=go, laravel=laravel, node=node, npm=npm, sdk='0.2.0', contract=9, python=platform.python_version())
+    tools = dict(go=go, laravel=laravel, node=node, npm=npm, sdk=PINS['sdk'], contract=PINS['contract'],
+                 template=PINS['template'], python=platform.python_version())
     for package in ('react', 'vue', 'typescript', 'vite', '@playwright/test'):
         root = 'examples/starter/web' if package == '@playwright/test' else 'ui'
         version = json.loads(Path(root, 'node_modules', package, 'package.json').read_text())['version']
@@ -91,15 +92,15 @@ def versions():
 def comparison(head, tag, preflight=False):
     """Only a documentation-only promotion of the latest RC is eligible."""
     if tag:
-        require(re.fullmatch(TAG, tag), 'Invalid release tag')
+        require(matches(MODULE, tag), 'Invalid release tag')
         try:
             tagged = git('rev-parse', '--verify', 'refs/tags/' + tag + '^{commit}')
         except subprocess.CalledProcessError as error:
             raise Invalid('Missing core release tag. Fetch the published tags first.') from error
         require(tagged == head, 'Core release tag does not match HEAD')
-    if tag == 'v1.0.0' or preflight:
-        labels = git('tag', '--list', 'v1.0.0-rc.*').splitlines()
-        candidates = [v for v in labels if re.fullmatch(TAG, v)]
+    if tag == TARGET or preflight:
+        labels = git('tag', '--list', TARGET + '-rc.*').splitlines()
+        candidates = [v for v in labels if matches(MODULE, v) and '-rc.' in v]
         require(candidates, 'Stable requires a verified RC')
         previous = max(candidates, key=lambda s: int(s.split('.')[-1]))
         base = git('rev-parse', 'refs/tags/' + previous + '^{commit}')
@@ -109,23 +110,37 @@ def comparison(head, tag, preflight=False):
                     re.fullmatch(r'docs/[^/]+\.md', path) for path in changes),
                 'Executable or migration changes since RC require a new RC')
         return base, previous
-    tags = git('tag', '--merged', head + '^', '--sort=-version:refname').splitlines()
-    previous = next((v for v in tags if v != tag and re.fullmatch(TAG, v)), None)
-    base = git('rev-parse', 'refs/tags/' + previous + '^{commit}') if previous else BASELINE
-    git('merge-base', '--is-ancestor', base, head)
+    base, previous = upgrade_sources(head)[0]
     return base, previous
 
 
+def upgrade_sources(head):
+    # Pin the schema checkpoints separately from published version history.
+    tags = git('tag', '--merged', head, '--list', 'v*').splitlines()
+    try:
+        labels = stable_sources(tags, PINS['upgradeFrom'], TARGET)
+    except ValueError as error:
+        raise Invalid(str(error)) from error
+    sources = [(git('rev-parse', '--verify', 'refs/tags/' + label + '^{commit}'), label)
+               for label in labels] or [(BASELINE, None), (CHECKPOINT, None)]
+    for commit, _ in sources:
+        git('merge-base', '--is-ancestor', commit, head)
+    return sources
+
+
 def comparison_for(report):
-    # In local preflight HEAD itself may be the last RC. In ordinary RC runs
-    # the compatibility reference is the preceding tag, never the RC itself.
+    # Promotion checks the RC. Migration checks still use the stable sources.
     return comparison(report['commit'], report['tag'], preflight=report.get('promotion', False))
+
+
+def source_records(commit):
+    return [dict(commit=sha, tag=tag) for sha, tag in upgrade_sources(commit)]
 
 
 def adapter_commits(tag, requested):
     require(isinstance(requested, dict) and requested.keys() == ADAPTERS.keys()
-            and all(isinstance(v, str) and re.fullmatch(r'v[01]\.\d+\.\d+(?:-rc\.[1-9]\d*)?', v)
-                    for v in requested.values()), 'Published checks require three explicit adapter versions')
+            and all(matches(ADAPTERS[key], version) for key, version in requested.items()),
+            'Pin every adapter to a version of the selected release series')
     # Each module numbers its candidates independently, but promotion covers the whole set.
     require(all(('-rc.' in v) == ('-rc.' in tag) for v in requested.values()),
             'Core and adapter versions must all be RC or all be stable')
@@ -151,13 +166,14 @@ def initialize(report):
     require(not report['dirty'], 'Dirty checkout')
     mode = os.environ.get('FLINT_RELEASE_MODE', 'local')
     tag = os.environ.get('FLINT_RELEASE') or None
-    require((mode == 'local' and not tag) or (mode == 'published' and tag and re.fullmatch(TAG, tag)),
+    require((mode == 'local' and not tag) or (mode == 'published' and tag and matches(MODULE, tag)),
             'Expected local without tag or published with exact version')
     promotion = bool(os.environ.get('FLINT_RC_REPORT'))
-    require(not promotion or mode == 'local' or tag == 'v1.0.0', 'RC evidence applies only to stable promotion')
-    report.update(mode=mode, tag=tag, promotion=promotion)
+    require(not promotion or mode == 'local' or tag == TARGET, 'RC evidence applies only to stable promotion')
+    report.update(mode=mode, tag=tag, promotion=promotion, pins=PINS)
     report['base'], report['baseTag'] = comparison_for(report)
     report['packageBase'] = report['base'] if report['baseTag'] else PACKAGE_BASE
+    report['upgradeSources'] = source_records(report['commit'])
     if mode == 'published':
         requested = {key: os.getenv(key, '') for key in ADAPTERS}
         report['adapterCommits'] = adapter_commits(tag, requested)
@@ -166,9 +182,9 @@ def initialize(report):
     if mode == 'local':
         report['rehearsalVersions'] = next_candidate(git('tag', '--list').splitlines())
         report['pending'].append(dict(criteria=['B2.1'], reason='Local archives only. Repeat on published tags.'))
-    if tag != 'v1.0.0':
+    if tag != TARGET:
         report['pending'].append(dict(criteria=['B1.4'], reason='Compare the stable candidate with the verified RC.'))
-    if tag == 'v1.0.0' or os.environ.get('FLINT_RC_REPORT'):
+    if tag == TARGET or os.environ.get('FLINT_RC_REPORT'):
         verify_rc(report)
     report['artifacts'] = artifacts(report['commit'])
     report['versions'] = versions()
@@ -182,7 +198,9 @@ def initialize(report):
         if row['name'] == 'test-api-consumers':
             row['command'] += ' FLINT_API_CATALOG_BASE=' + report['base']
         if row['name'] == 'test-upgrade-matrix':
-            row['command'] += f" FLINT_TEST_UPGRADE_FROM={report['base']} FLINT_TEST_UPGRADE_TO={report['commit']}"
+            row['commands'] = [f"make test-upgrade-matrix FLINT_TEST_UPGRADE_FROM={source['commit']} "
+                               f"FLINT_TEST_UPGRADE_TO={report['commit']}" for source in report['upgradeSources']]
+            row['command'] = ' && '.join(row['commands'])
 
 
 def unchanged(report):
@@ -190,6 +208,7 @@ def unchanged(report):
     require(actual == {key: report[key] for key in actual} and not actual['dirty'], 'Checkout changed')
     require(artifacts(actual['commit']) == report['artifacts'], 'Artifact checksum changed')
     require(comparison_for(report) == (report['base'], report['baseTag']), 'Revision changed')
+    require(report.get('upgradeSources') == source_records(report['commit']), 'Upgrade sources changed')
     if report['mode'] == 'published':
         verify_adapter_tags(report)
     else:
@@ -215,6 +234,8 @@ def verify_files(report, directory):
         result = record['result']
         if row['name'] in ('check-api', 'test-api-consumers'):
             sdk_archives(result, report, row['name'] == 'test-api-consumers')
+        if row['name'] == 'test-upgrade-matrix':
+            verify_upgrade_paths(result, report)
         if report['mode'] == 'published':
             if row['name'] == 'test-first-login':
                 require(result.get('version') == report['tag'], 'Missing external installation by tag')
@@ -232,12 +253,14 @@ def verify_rc(report):
     path = Path(os.environ['FLINT_RC_REPORT'])
     rc = json.loads(path.read_text())
     base, label = report['base'], report['baseTag']
-    require(label and '-rc.' in label and rc['mode'] == 'published' and rc['tag'] == label
+    require(label and matches(MODULE, label) and '-rc.' in label and rc.get('pins') == PINS
+            and rc['mode'] == 'published' and rc['tag'] == label
             and rc['passed'] is True and rc['dirty'] is False and rc['commit'] == base
             and rc['tree'] == git('rev-parse', base + '^{tree}'), 'Wrong RC report')
+    require(rc.get('artifacts') == artifacts(base), 'RC archives changed since verification')
+    require(rc.get('upgradeSources') == source_records(base), 'RC upgrade sources changed')
     verify_adapter_tags(rc)
     verify_files(rc, path.parent)
-    require(rc.get('artifacts') == artifacts(base), 'RC archives changed since verification')
 
 
 def write(path, data):
@@ -273,10 +296,21 @@ def command_failure(code, log):
 
 
 def execute(name, report):
+    if name != 'test-upgrade-matrix':
+        return run_case(name, report)
+    results = []
+    for source in report['upgradeSources']:
+        print('Checking upgrade from', source['tag'] or source['commit'], flush=True)
+        results.append(run_case(name, report, source))
+    return dict(paths=results)
+
+
+def run_case(name, report, source=None):
     unchanged(report)
     with tempfile.TemporaryDirectory() as scratch:
         work = Path(scratch)
-        env = environment(report, work)
+        current = dict(report, base=source['commit'], baseTag=source['tag']) if source else report
+        env = environment(current, work)
         with databases() if name in ('check-all', 'coverage-all') else nullcontext({}) as fixtures:
             log = []
             with subprocess.Popen(['make', name], env={**env, **fixtures}, text=True, errors='replace',
@@ -291,7 +325,7 @@ def execute(name, report):
                         print(name, line.strip(), flush=True)
             if proc.returncode:
                 raise Invalid(command_failure(proc.returncode, log))
-        result = validate(name, ''.join(log), work, report)
+        result = validate(name, ''.join(log), work, current)
     unchanged(report)
     return result
 
@@ -354,7 +388,7 @@ def main():
         run_checks(report, directory)
         verify_files(report, directory)
         unchanged(report)
-        if report['tag'] == 'v1.0.0' or os.environ.get('FLINT_RC_REPORT'):
+        if report['tag'] == TARGET or os.environ.get('FLINT_RC_REPORT'):
             verify_rc(report)
         report.update(passed=True, releaseReady=not report['pending'])
     except Invalid as error:

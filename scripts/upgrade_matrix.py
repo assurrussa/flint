@@ -6,6 +6,7 @@ import base64
 import json
 import os
 from pathlib import Path
+import re
 import secrets
 import shutil
 import socket
@@ -205,9 +206,80 @@ def execute(app, db, browser):
     browser.wait("revoked")
     work_one(app, db, 2, forbidden=1)
     browser.resume("revoked")
-    browser.wait("restore")
+    browser.wait("enable-extras" if browser.env.get("UPGRADE_EXTRAS") else "restore")
     require(db.sql("SELECT price FROM demo_products WHERE name='NEW VALUE'") == "12020",
             "A stale draft changed the product")
+
+
+def prepare_optional_data(db):
+    # This is the stored v1 format, not a claim about a published predecessor.
+    fixture = json.loads((Path(__file__).resolve().parents[1] / "testdata/upgrade/optional-v1.json").read_text())
+    scope = fixture["scope"]
+    require(re.fullmatch(r"[a-f0-9]{64}", scope) and fixture["bindingKey"] == "site.ga4",
+            "Invalid optional report identity")
+    snapshot = json.dumps(fixture["snapshot"], separators=(",", ":")).replace("'", "''")
+    require(db.sql("SELECT COUNT(*) FROM flint_analytics_reports") == "0" and
+            db.sql("SELECT COUNT(*) FROM demo_venue_drafts") == "0", "Unclean optional fixture")
+    db.sql("INSERT INTO flint_analytics_bindings (binding_key, scope_key, version, ticket) "
+           f"VALUES ('{fixture['bindingKey']}', '{scope}', 1, 1)")
+    db.sql("INSERT INTO flint_analytics_reports (scope_key, days, ticket, success_id, failed, snapshot) "
+           f"VALUES ('{scope}', 7, 1, 'upgrade-seven', FALSE, '{snapshot}')")
+    return fixture
+
+
+def optional_state(db):
+    return (db.sql("SELECT binding_key,scope_key,version,ticket FROM flint_analytics_bindings"),
+            db.sql("SELECT scope_key,days,ticket,success_id,failed,snapshot FROM flint_analytics_reports"),
+            db.sql("SELECT scope_key,revision,expires_at,payload FROM demo_venue_drafts"))
+
+
+def optional_data(work, client, env, db, database, runtime, browser):
+    # Use the candidate's real Starter on the upgraded database, with the same
+    # employee and no scheduler. Only the enabled Starter processes receive
+    # the test key. The browser reads the stored report offline.
+    key = subprocess.check_output(["openssl", "genpkey", "-algorithm", "RSA", "-pkeyopt", "rsa_keygen_bits:2048"],
+                                  stderr=subprocess.DEVNULL, text=True)
+    enabled = dict(FLINT_ANALYTICS="true", FLINT_ANALYTICS_HOST="store.example", FLINT_ANALYTICS_ZONE="UTC",
+                   FLINT_GA4_PROPERTY="12345", FLINT_GA4_EMAIL="fixture@shop.iam.gserviceaccount.com",
+                   FLINT_GA4_PRIVATE_KEY=key, FLINT_DEMO_VENUE_DRAFTS="true",
+                   HTTPS_PROXY="http://127.0.0.1:1", NO_PROXY="localhost,127.0.0.1")
+    binary = work / "candidate-starter"
+    app = App(binary, dict(env, **enabled), db, "")
+    app.run("migrate", "--force")
+    fixture = prepare_optional_data(db)
+    with app.serve():
+        browser.resume("enable-extras")
+        browser.wait("disable-extras")
+    saved = optional_state(db)
+    require(json.loads(db.sql("SELECT payload FROM demo_venue_drafts")) == fixture["draft"],
+            "Stored Wizard payload no longer matches its version")
+    backup = app.directory / "snapshot/optional"
+    db.dump(backup)
+    off = App(binary, env, db, "")
+    off.run("migrate", "--force")
+    with off.serve():
+        browser.resume("disable-extras")
+        browser.wait("resume-extras")
+    require(optional_state(db) == saved, "Disabling optional features changed their data")
+    app.run("migrate", "--force")
+    with app.serve():
+        browser.resume("resume-extras")
+        browser.wait("recover-extras")
+    require(optional_state(db) == saved, "Migration replay changed saved reports or drafts")
+
+    # Restore to a different database and process, without an in-memory cache.
+    restored = runtime(client, "." + app.directory.name + ".optional")
+    target = Path(restored["APP_BASE_PATH"])
+    copy = database("optional" + client, target)
+    copy.restore(backup)
+    restored.update(APP_KEY=env["APP_KEY"], APP_URL=env["APP_URL"], **enabled)
+    recovered = App(binary, restored, copy, "")
+    recovered.run("migrate", "--force")
+    with recovered.serve():
+        browser.resume("recover-extras")
+        browser.wait("restore")
+    require(optional_state(copy) == saved, "Did not recover the same optional data")
+    return dict(source="first-schema", reports=True, drafts=True, disabled=True, restored=True)
 
 
 def cell(work, host, engine, client, database, runtime, doctor):
@@ -226,6 +298,9 @@ def cell(work, host, engine, client, database, runtime, doctor):
     original, link = seed_sso(old, db, sso)
     doctor(old.run, old.env, False)
     browser = Browser(host / "web", env)
+    extras = None
+    if (work / 'candidate-starter').is_file():
+        browser.env['UPGRADE_EXTRAS'] = '1'
     with ExitStack() as session:
         with old.serve():
             session.enter_context(browser.run())
@@ -256,6 +331,8 @@ def cell(work, host, engine, client, database, runtime, doctor):
         with current.serve():
             browser.resume("upgrade")
             execute(current, db, browser)
+        if browser.env.get("UPGRADE_EXTRAS"):
+            extras = optional_data(work, client, env, db, database, runtime, browser)
 
         start = time.monotonic()
         restored = runtime(client, "." + engine + ".restored")
@@ -281,7 +358,7 @@ def cell(work, host, engine, client, database, runtime, doctor):
     print(f"PASS upgrade {engine} {client} snapshot={stamp} restore={seconds}s")
     return dict(engine=engine, client=client, status="pass", snapshotAt=stamp, restoreSeconds=seconds,
                 browser=True, worker=True, redelivery=True, revoked=True, restore=True,
-                sso=dict(source=original, target=migrated, restored=True))
+                sso=dict(source=original, target=migrated, restored=True), optional=extras)
 
 
 def rehearse(work, host, engines, clients, runtime, doctor):
