@@ -43,6 +43,7 @@ BROWSER_MESSAGES = $(BROWSER_ENV) FLINT_TEST_MESSAGES=1 $(NPM) --prefix examples
 BROWSER_NOTIFICATIONS = (cd examples/starter && $(BROWSER_ENV) FLINT_INDEPENDENT_AUTH=false sh web/test-notification-preferences.sh)
 
 .PHONY: help minimal-react minimal-vue starter-init starter-assets starter-react starter-vue test-dokploy-mcp \
+	starter-inspector-react starter-inspector-vue \
 	deps lint-install browser-install ui-build ui-check-generated test vet tidy generate fmt fmt-check lint lint-fix \
 	test-ui test-browser-minimal test-browser test-browser-accounts test-browser-directory test-browser-relations test-browser-orders test-browser-sections test-browser-sections-sql test-browser-sections-matrix test-browser-batch-edit-matrix test-browser-actions test-browser-imports test-browser-operations test-telemetry test-browser-inspector test-browser-model-fields test-browser-wizard test-browser-monitoring test-browser-messages \
 	test-browser-mcp test-datagrid test-starter-uploads test-starter-video test-integration-db test-realtime test-echo test-notifications test-consumer check check-all check-common
@@ -51,6 +52,7 @@ help:
 	@printf '%s\n' \
 	  'Local: minimal-react, minimal-vue [EXTRA=0 hides About] [PORT=8001]' \
 	  'Full starter: starter-assets, starter-init (fresh SQLite only), starter-react, starter-vue [PORT=8001]' \
+	  'Disposable SQL Inspector: starter-inspector-react (17821), starter-inspector-vue (17822) [PORT=8001]' \
 	  'Set up checks: deps, lint-install, browser-install' \
 	  'Independent sections: test-browser-sections (SQLite), test-browser-sections-sql (PostgreSQL + MySQL), test-browser-sections-matrix (all 6 cells)' \
 	  'Packaged action forms: test-browser-action-forms (SQLite), test-browser-action-forms-sql (PostgreSQL + MySQL), test-browser-action-forms-matrix (all 6 cells)' \
@@ -105,6 +107,9 @@ starter-init:
 starter-assets:
 	$(NPM) --prefix examples/starter/web ci
 	$(NPM) --prefix examples/starter/web run build
+
+starter-inspector-react starter-inspector-vue:
+	@exec python3 -B scripts/preview-inspector.py $(@:starter-inspector-%=%)
 
 starter-react starter-vue:
 	@cd examples/starter && set -eu; \

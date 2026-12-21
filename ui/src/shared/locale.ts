@@ -801,6 +801,8 @@ const russian: Record<string, string> = {
   'Missing columns: {count}': 'Нет столбцов: {count}',
   'Unverified: {count}': 'Не проверено: {count}',
   'Reload to check access and refresh this field map.': 'Обновите страницу, чтобы проверить доступ и заново загрузить карту полей.',
+  'Show queries': 'Показать запросы',
+  'Hide queries': 'Скрыть запросы',
   'Page preparation': 'Подготовка страницы',
   '{duration} ms': '{duration} мс',
   'Query {number}': 'Запрос {number}',
