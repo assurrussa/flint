@@ -7,11 +7,12 @@ React and Vue clients need no npm step in a host.
 
 ## Required application changes
 
-Use Go 1.27.5. Set `FLINT_REF` to the full core commit or a verified
-published core tag. Remove local Flint replacements from the host module
-before verifying the installation. Run these commands in a core-only host.
+Use Go 1.27.5. Remove local Flint replacements from the host module before
+verifying the installation. Run these commands in a core-only host to
+install the first release candidate.
 
 ```sh
+FLINT_REF=v1.0.0-rc.1
 GOWORK=off go get "github.com/assurrussa/flint@$FLINT_REF" go.laravel.com@v0.4.0
 GOWORK=off go mod tidy
 GOWORK=off go list -m github.com/assurrussa/flint go.laravel.com
@@ -19,12 +20,12 @@ GOWORK=off go list -m github.com/assurrussa/flint go.laravel.com
 
 ### Optional Go modules
 
-The `gouploads`, `mediaresizer` and `mcp` adapters have their own Go
+The `gouploads`, `mediaresizer`, `mcp` and `analytics` adapters have their own Go
 modules under `github.com/assurrussa/flint/integrations/`. If the host
 imports an adapter, upgrade it together with Flint. Select each module's
-version from the same [verified release set](integrations-release.md).
-For example, once the first RC is published and verified, a host using
-GoUploads can switch from commit references to tags in one `go get` call.
+version from the [matching adapters](integrations.md#install-matching-versions).
+For example, a host using GoUploads can switch from commit references
+to the published RC tags in one `go get` call.
 
 ```sh
 FLINT_REF=v1.0.0-rc.1
@@ -38,8 +39,8 @@ GOWORK=off go list -m github.com/assurrussa/flint github.com/assurrussa/flint/in
 ```
 
 The Git tag `integrations/gouploads/v0.1.0-rc.1` maps to the Go module
-version `v0.1.0-rc.1`. Use the corresponding module versions for MCP and
-MediaResizer. For a commit-based install, use the reviewed SHA for each
+version `v0.1.0-rc.1`. Use the corresponding module versions for Analytics,
+MCP and MediaResizer. For a commit-based install, use the reviewed SHA for each
 module. Adapter commits can follow the core commit to pin dependencies.
 
 Check the resolved versions with `GOWORK=off go list -m all` from the

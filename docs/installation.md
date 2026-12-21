@@ -1,6 +1,8 @@
 # Installation
 
-Use Go 1.27.5 with Laravel Go v0.4.0. Choose one way to start.
+This guide uses [Flint v1.0.0-rc.1](https://github.com/assurrussa/flint/releases/tag/v1.0.0-rc.1),
+the first release candidate, with Go 1.27.5 and Laravel Go v0.4.0.
+Choose one way to start.
 
 | Goal | What you need |
 | --- | --- |
@@ -20,7 +22,7 @@ If you want to see the panel before installing it into your app, clone the
 repository and start the minimal example.
 
 ```sh
-git clone https://github.com/assurrussa/flint.git
+git clone --branch v1.0.0-rc.1 https://github.com/assurrussa/flint.git
 cd flint
 make minimal-vue
 ```
@@ -65,12 +67,12 @@ go run . key:generate
 Run this command in your Laravel application, beside `go.mod`.
 
 ```sh
-go get github.com/assurrussa/flint@v0.0.0-20261221001332-71965b9f62cf
+go get github.com/assurrussa/flint@v1.0.0-rc.1
 ```
 
-Use this [tested pre-release revision](https://github.com/assurrussa/flint/commit/71965b9f62cf0dda0f5f7613ab9dc2dbd7ff32a1)
-for the examples in this guide, the [posts tutorial](posts-tutorial.md)
-and the [optional integrations](integrations.md#install-matching-versions).
+The [posts tutorial](posts-tutorial.md) uses the same core tag.
+Install [optional adapters](integrations.md#install-matching-versions)
+separately at `v0.1.0-rc.1` if your application needs them.
 Keep the resulting `go.mod` and `go.sum`. The template
 starts with `go 1.27` and the pinned Flint dependency raises it to
 `go 1.27.5`. The framework stays at `go.laravel.com v0.4.0`.
