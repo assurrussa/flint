@@ -1,7 +1,7 @@
 # Upgrading a host application
 
-These guides target a tested **pre-release** revision of Flint with
-Laravel Go v0.4.0. Record the current versions before changing your app.
+These guides target the first Flint release candidate, `v1.0.0-rc.1`,
+with Laravel Go v0.4.0. Record the current versions before changing your app.
 For the earlier Laravel Go 0.3 integration, follow the
 [older host migration](upgrade-from-177.md) first.
 
@@ -105,7 +105,7 @@ for an application policy or `--auth=rbac` for a registered permission.
 
 1. Use the exact [tested Go version and installation command](installation.md#install-the-go-module).
 2. Update the [separate adapters](integrations.md#install-matching-versions)
-   used by your application at the same revision. Check `go list -m all`.
+   used by your application to `v0.1.0-rc.1`. Check `go list -m all`.
 3. Run `go mod tidy` and `go mod verify`. Check that no development
    replacement or workspace overrides the intended module.
 4. Compile the host and run its tests. For a stock embedded client,
@@ -189,6 +189,11 @@ used by the deployment.
 go run . migrate
 go run . flint:doctor --strict --json
 ```
+
+If you already use [Analytics](../integrations/analytics/README.md#change-or-remove-the-binding),
+keep it enabled during migration. Run `go run . migrate --force` for an
+unattended upgrade before starting the new scheduler or workers. This
+adds `flint_analytics_bindings.retry_after` for shared quota pauses.
 
 For a custom client, compare the [SDK fingerprint and capabilities](installation.md#match-a-custom-client-to-the-registered-resources)
 in the doctor report with your intended build. The SDK version can stay
