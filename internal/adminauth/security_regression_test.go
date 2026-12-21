@@ -185,11 +185,18 @@ func TestResetAndEmailChangeConsumeLatestDelivery(t *testing.T) {
 	if target, err := PendingEmailChange(ctx, Settings{}, current); err != nil || target != "" {
 		t.Fatalf("disabled mail offered pending address: %v", err)
 	}
+	if err := ConfirmEmailChange(ctx, s, current, "wrong"); !IsDenied(err) {
+		t.Fatal("incorrect code accepted", err)
+	}
+	if unchanged, err := Find(ctx, current.ID); err != nil || unchanged != current {
+		t.Fatal("failed confirmation changed the account", err)
+	}
 	if err := ConfirmEmailChange(ctx, s, current, code); err != nil {
 		t.Fatal(err)
 	}
 	accountAfter, err := FindEmail(ctx, targetEmail)
-	if err != nil || accountAfter.ID != account.ID || accountAfter.SecurityVersion != current.SecurityVersion+1 {
+	if err != nil || accountAfter.ID != account.ID || accountAfter.SecurityVersion != current.SecurityVersion+1 ||
+		accountAfter.VerifiedEmail != targetEmail || accountAfter.NeedsEmail(Settings{EmailVerification: EmailRequired}) {
 		t.Fatalf("email change lost identity or didn't revoke sessions: %+v %v", accountAfter, err)
 	}
 }

@@ -11,7 +11,7 @@ Use the public package in application code. Types marked `internal` are implemen
 
 ### Builtins
 
-`func Builtins(names string) ([]Provider, error)` · [Source](../../sociallogin/login.go#L134)
+`func Builtins(names string) (#rv1 []Provider, #rv2 error)` · [Source](../../sociallogin/login.go#L143)
 
 Builtins parses the site's or panel's separate opt-in list. Configuring OAuth credentials elsewhere never enables a login method.
 
@@ -43,8 +43,8 @@ Provider selects one registered Laravel driver. For a custom driver, Source iden
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`Begin`](../../sociallogin/login.go#L90) | `Begin(r *web.Request, callback string) *web.Response` |
-| [`Finish`](../../sociallogin/login.go#L99) | `Finish(r *web.Request, callback string) (Identity, error)` |
+| [`Begin`](../../sociallogin/login.go#L99) | `Begin(r *web.Request, callback string) *web.Response` |
+| [`Finish`](../../sociallogin/login.go#L108) | `Finish(r *web.Request, callback string) (Identity, error)` |
 | [`Settings`](../../sociallogin/login.go#L60) | `Settings(ctx context.Context, callback string) (social.Options, string)` Settings pins the client and principal namespace for both halves of a flow. The framework owns provider endpoints, tenant selection and token exchange. |
 | [`Validate`](../../sociallogin/login.go#L44) | `Validate() error` |
 

@@ -354,7 +354,7 @@ Enable drivers separately in each application. Set the starter's
 Configure Laravel's client ID and secret for each driver, for example
 `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET`. Choose `MICROSOFT_TENANT`
 for Microsoft. Google Analytics grants are independent. Register these
-callback paths at the trusted application origin.
+callback paths at the trusted application origin set by `APP_URL`.
 
 | Application | Example callback |
 | --- | --- |

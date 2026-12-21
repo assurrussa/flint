@@ -1,4 +1,4 @@
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync, existsSync, unlinkSync } from 'node:fs';
 import { chromium, expect } from '@playwright/test';
 
 const [origin, base, start, mode, mailbox] = process.argv.slice(2);
@@ -24,10 +24,23 @@ async function denied(page, target) {
   expect((await page.request.get(target, { maxRedirects: 0 })).status()).toBe(403);
 }
 
+const localFactor = mode === 'independent' && base === '/office';
+let recoveryCodes = [];
+
+async function emailCode(page) {
+  await button(page, 'Send a new email code').click();
+  await expect.poll(() => existsSync(mailbox), { timeout: 10000 }).toBe(true);
+  const code = readFileSync(mailbox, 'utf8');
+  unlinkSync(mailbox);
+  await page.locator('input[name=code]').fill(code);
+  await button(page, 'Verify').click();
+}
+
 async function binding(page, operation) {
   const submit = button(page, operation + ' Company');
   const form = submit.locator('xpath=ancestor::form');
   await form.getByLabel('Current password').fill('local-test-password');
+  if (localFactor) await form.locator('input[name=code]').fill(recoveryCodes.shift());
   await submit.click();
 }
 
@@ -78,12 +91,18 @@ try {
     await page.getByLabel('Email', { exact: true }).fill('owner@example.test');
     await page.getByLabel('Password', { exact: true }).fill('local-test-password');
     await button(page, 'Sign in to your account').click();
+    if (localFactor) {
+      await page.getByLabel('Verification method').selectOption('email');
+      await button(page, 'Continue').click();
+      await emailCode(page);
+      const codes = page.locator('.auth-codes code');
+      await expect(codes.first()).toBeVisible();
+      recoveryCodes = await codes.allTextContents();
+      await page.getByRole('link', { name: 'Continue', exact: true }).click();
+    }
     await expect(page).toHaveURL(origin + base + '/auth/verify-email');
     expect((await page.request.get(base, { maxRedirects: 0 })).status()).toBe(302);
-    await button(page, 'Send a new email code').click();
-    await expect.poll(() => existsSync(mailbox)).toBe(true);
-    await page.getByLabel('Verification code', { exact: true }).fill(readFileSync(mailbox, 'utf8'));
-    await button(page, 'Verify').click();
+    await emailCode(page);
     await expect(page).toHaveURL(origin + base + '/auth/account');
     await parallelLinks(page);
     await expect(button(page, 'Unlink Company')).toBeVisible();
@@ -94,6 +113,11 @@ try {
   await page.getByText('Sign in with Company', { exact: true }).click();
   await page.getByRole('link', { name: 'Approve' }).click();
   const response = await finished;
+  if (localFactor) {
+    await expect(page).toHaveURL(origin + base + '/auth/factor');
+    expect((await page.request.get(base, { maxRedirects: 0 })).status()).toBe(302);
+    await emailCode(page);
+  }
   await expect(page).toHaveURL(origin + base);
   await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
   await denied(page, response.url());
