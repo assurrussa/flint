@@ -22,6 +22,8 @@ type Account struct {
 	Email           string
 	DisplayName     string
 	SecurityVersion int64
+	EmailRequired   bool
+	VerifiedEmail   string
 }
 
 func (a Account) sameSecurityState(other Account) bool {
@@ -34,12 +36,14 @@ type credentials struct {
 	PasswordHash    string
 	DisplayName     string
 	SecurityVersion int64
+	EmailRequired   bool
+	VerifiedEmail   string
 }
 
 // Find loads a current administrator from the writer connection.
 func Find(ctx context.Context, id int64) (Account, error) {
 	return db.Table(panelstore.Table(ctx, panelstore.AdminAccounts)).On(db.From(ctx).Writer()).
-		Select("id", "email", "display_name", "security_version").
+		Select("id", "email", "display_name", "security_version", emailRequiredField, verifiedEmailField).
 		WhereNull("deleted_at").WhereEq("id", id).First[Account](ctx)
 }
 
@@ -51,7 +55,7 @@ func Authenticate(ctx context.Context, email, password string) (Account, bool, e
 	}
 
 	record, err := db.Table(panelstore.Table(ctx, panelstore.AdminAccounts)).On(db.From(ctx).Writer()).
-		Select("id", "email", "password_hash", "display_name", "security_version").
+		Select("id", "email", "password_hash", "display_name", "security_version", emailRequiredField, verifiedEmailField).
 		WhereNull("deleted_at").WhereEq("email", email).First[credentials](ctx)
 	if err != nil && !db.IsNotFound(err) {
 		return Account{}, false, fmt.Errorf("flint: load administrator credentials: %w", err)
@@ -67,6 +71,7 @@ func Authenticate(ctx context.Context, email, password string) (Account, bool, e
 	}
 
 	return Account{
+		EmailRequired: record.EmailRequired, VerifiedEmail: record.VerifiedEmail,
 		ID: record.ID, Email: record.Email, DisplayName: record.DisplayName, SecurityVersion: record.SecurityVersion,
 	}, true, nil
 }

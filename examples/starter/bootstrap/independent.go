@@ -84,6 +84,7 @@ func configureIndependentAuth(env *config.Env) (flint.IndependentAuthConfig, *fl
 		RememberDuration:     remember,
 		PasswordResetMinutes: resetMinutes,
 		EmailDigits:          env.Int("FLINT_AUTH_CODE_DIGITS", 6),
+		EmailVerification:    flint.EmailVerificationPolicy(env.String("FLINT_EMAIL_VERIFICATION", "off")),
 		MFA:                  flint.MFAPolicy(env.String("FLINT_MFA_MODE", "off")),
 		EmailFactor:          env.Bool("FLINT_MFA_EMAIL", false),
 		Mail:                 sender,

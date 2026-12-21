@@ -54,7 +54,7 @@ func setupSecurityTest(t *testing.T, s Settings) (*laraveltest.Client, context.C
 	return setupSecurityDB(t, s, "sqlite:"+filepath.Join(t.TempDir(), "auth.sqlite"), sqlite.Driver)
 }
 
-func setupSecurityDB(t *testing.T, s Settings, dsn string, driver db.Driver) (*laraveltest.Client, context.Context, Account) {
+func setupSecurityDB(t *testing.T, s Settings, dsn string, driver db.Driver, configure ...func(*laravel.Options)) (*laraveltest.Client, context.Context, Account) {
 	t.Helper()
 	prefix := "auth_test_" + strings.ToLower(rand.Text()[:12]) + "_"
 	migrations := Migrations()
@@ -62,7 +62,7 @@ func setupSecurityDB(t *testing.T, s Settings, dsn string, driver db.Driver) (*l
 		migrations[i].Name += "_" + prefix
 		migrations[i].Run = func(ctx context.Context) error { return migration.Run(panelstore.WithPrefix(ctx, prefix)) }
 	}
-	client := laraveltest.New(t, laravel.Options{
+	options := laravel.Options{
 		Drivers: []db.Driver{driver}, Migrations: migrations,
 		Register: func(r *laravel.Registrar) error {
 			prepared, err := s.PrepareTemplates()
@@ -72,7 +72,11 @@ func setupSecurityDB(t *testing.T, s Settings, dsn string, driver db.Driver) (*l
 			return err
 		},
 		Commands: []laravel.Command{CreateCommand(prefix), PasswordCommand(prefix, s)},
-	}, laraveltest.Env(map[string]string{
+	}
+	for _, set := range configure {
+		set(&options)
+	}
+	client := laraveltest.New(t, options, laraveltest.Env(map[string]string{
 		"DATABASE_URL": dsn,
 		"APP_URL":      "https://flint-auth.test", "BCRYPT_ROUNDS": "4",
 	}))

@@ -178,6 +178,9 @@ func (p *Service) renewRealtimeSSO(r *web.Request, id string) (RealtimeSession, 
 }
 
 func (p *Service) checkRealtimeMFA(ctx context.Context, account adminauth.Account, sso, verified bool) error {
+	if account.NeedsEmail(p.config.Security) {
+		return resource.ErrForbidden
+	}
 	if verified {
 		return nil
 	}

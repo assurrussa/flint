@@ -43,6 +43,8 @@ func main() {
 	options := bootstrap.Options()
 	options.Routes.Web = func(router *routing.Router, cfg *config.Config) {
 		signIn(router, panel.URL("/"))
+		recovery(router)
+		verification(router)
 		routes.Web(router, cfg)
 	}
 	if err := panel.Run(options); err != nil {
@@ -99,7 +101,11 @@ func signIn(router *routing.Router, destination string) {
 <input type="hidden" name="_token" value="`+html.EscapeString(r.Session().Token())+`">
 <label>Email <input name="email" type="email"></label>
 <label>Password <input name="password" type="password"></label>
-<button>Sign in</button></form>`).WithHeader("Cache-Control", "no-store")
+<button>Sign in</button></form>
+<form method="post" action="/staff/forgot">
+<input type="hidden" name="_token" value="`+html.EscapeString(r.Session().Token())+`">
+<label>Recovery address <input name="email" type="email" required></label>
+<button>Request a reset link</button></form>`).WithHeader("Cache-Control", "no-store")
 	})
 	router.Post("/staff/sign-in", func(r *web.Request) *web.Response {
 		if err := auth.Attempt(r, r.FormValue("email"), r.FormValue("password"), false); err != nil {

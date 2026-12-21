@@ -194,7 +194,7 @@ func ConfirmEmailChange(ctx context.Context, s Settings, a Account, code string)
 			rejected = true
 			return rejectProof(tx, p, "email_change")
 		}
-		if err := bumpVersion(tx, a, db.Values{accountEmailField: p.Target}); err != nil {
+		if err := bumpVersion(tx, a, db.Values{accountEmailField: p.Target, verifiedEmailField: p.Target}); err != nil {
 			return err
 		}
 		if err := deleteProof(tx, p); err != nil {

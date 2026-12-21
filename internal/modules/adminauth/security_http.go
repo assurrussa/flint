@@ -74,6 +74,9 @@ func (h *Handler) registerAdminSecurity(group *routing.Router) {
 	if h.config.Security.MFAOn() || h.config.Security.RecoveryToken != "" {
 		h.securityRoute(group, "factor", h.factorPage, h.factorSubmit)
 	}
+	if h.config.Security.VerificationEnabled() {
+		h.securityRoute(group, "verify-email", h.verifyEmailPage, h.verifyEmailSubmit)
+	}
 	h.securityRoute(group, "account", h.accountPage, h.accountSubmit)
 	if h.config.Security.Mail != nil {
 		h.securityRoute(group, "forgot", h.forgotPage, h.forgotSubmit)
@@ -509,7 +512,7 @@ func IsAdminAuthRoute(path string) bool {
 	}
 	switch path {
 	case "/login", "/logout", adminSetupPath, "/auth/factor", "/auth/account", "/auth/forgot", "/auth/reset",
-		"/auth/recover", "/auth/sso", ssoCallbackRoute:
+		"/auth/verify-email", "/auth/recover", "/auth/sso", ssoCallbackRoute:
 		return true
 	default:
 		return false

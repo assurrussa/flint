@@ -91,7 +91,8 @@ type (
 	// AdminSecurityConfig configures optional security features of IndependentAuth.
 	AdminSecurityConfig = modadminauth.AdminSecurityConfig
 	// MFAPolicy defines when independent password sign-in needs a second factor.
-	MFAPolicy = modadminauth.MFAPolicy
+	MFAPolicy               = modadminauth.MFAPolicy
+	EmailVerificationPolicy = adminauth.EmailPolicy
 	// AuthMailSender is the host's explicitly selected transportation for auth mail.
 	AuthMailSender = modadminauth.AuthMailSender
 	// AuthMailDelivery is an immutable delivery attempt, including its expiry and ID.
@@ -115,10 +116,13 @@ type (
 )
 
 const (
-	MFAOff           = modadminauth.MFAOff
-	MFAOptional      = modadminauth.MFAOptional
-	MFARequired      = modadminauth.MFARequired
-	AdminSSOCallback = modadminauth.AdminSSOCallback
+	EmailVerificationOff      = adminauth.EmailOff
+	EmailVerificationNew      = adminauth.EmailNew
+	EmailVerificationRequired = adminauth.EmailRequired
+	MFAOff                    = modadminauth.MFAOff
+	MFAOptional               = modadminauth.MFAOptional
+	MFARequired               = modadminauth.MFARequired
+	AdminSSOCallback          = modadminauth.AdminSSOCallback
 	// AdminInvitationsRecover permits recovering a missing native workflow for a persisted invitation.
 	AdminInvitationsRecover = modadminauth.AdminInvitationsRecover
 )
