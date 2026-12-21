@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
+import { verifyManagedPhoto } from './managed-photo.mjs'
 
 const [module, origin] = process.argv.slice(2)
 const { chromium } = await import(pathToFileURL(module).href)
@@ -205,6 +206,16 @@ try {
     await page.waitForURL(origin + '/admin/demo-messages')
     await page.goto(articleURL)
     assert.equal(new URL(await player.getAttribute('src'), origin).href, selected.href)
+    await player.evaluate(async video => {
+      video.muted = true
+      await video.play()
+      video.pause()
+    })
+    const guest = await browser.newContext()
+    try {
+      const denied = await guest.request.get(selected.href, { headers: { Range: 'bytes=4-7' }, maxRedirects: 0 })
+      assert.ok([302, 303, 401, 403, 404].includes(denied.status()))
+    } finally { await guest.close() }
     const range = await page.request.get(selected.href, { headers: { Range: 'bytes=4-7' } })
     assert.equal(range.status(), 206)
     assert.equal((await range.body()).toString('ascii'), 'ftyp')
@@ -214,6 +225,7 @@ try {
     const current = await currentResponse.body()
     if (managed) assert.notDeepEqual(current, clip.buffer)
     else assert.deepEqual(current, clip.buffer)
+    if (managed) await verifyManagedPhoto(page, browser, editor, articleURL)
   }
 } finally {
   await browser.close()
