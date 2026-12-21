@@ -10,6 +10,7 @@ import (
 	"time"
 
 	laravel "go.laravel.com"
+	"go.laravel.com/config"
 	"go.laravel.com/db"
 	"go.laravel.com/db/mysql"
 	"go.laravel.com/db/postgres"
@@ -76,7 +77,7 @@ func sessionDatabases() []sessionBackend {
 	}
 }
 
-func (backend sessionBackend) start(t *testing.T, panel *flint.Panel) *laraveltest.Client {
+func (backend sessionBackend) options(t *testing.T, panel *flint.Panel) laravel.Options {
 	t.Helper()
 	options := appearanceAppOptions(t, panel, policyPrefix)
 	if backend.driver != nil {
@@ -89,6 +90,18 @@ func (backend sessionBackend) start(t *testing.T, panel *flint.Panel) *laravelte
 		}
 		options.Env = options.Env.With(map[string]string{"DATABASE_URL": databaseURL})
 	}
+	return options
+}
+
+// RefreshDatabase migrates a shared copy only once per test binary. Give
+// the optional SSO tables a separate schema from the password-only copy
+// using the dedicated admin test database and Laravel's test transactions.
+func (backend sessionBackend) socialBrowser(t *testing.T, panel *flint.Panel) *laraveltest.Client {
+	t.Helper()
+	options := backend.options(t, panel)
+	if backend.variable != "" {
+		options.Config = config.FromEnv(options.Env.With(map[string]string{"APP_URL": recoveryOrigin, "BCRYPT_ROUNDS": "4"}))
+	}
 	return startPolicyBrowser(t, options, true)
 }
 
@@ -99,7 +112,7 @@ func TestLocalSessionDeadlines(t *testing.T) {
 			panel := flint.New(flint.Config{}, flint.IndependentAuth(flint.IndependentAuthConfig{
 				Security: flint.AdminSecurityConfig{RememberDuration: rememberLife},
 			}))
-			verifyLocalSessionDeadlines(t, backend.start(t, panel), rememberLife)
+			verifyLocalSessionDeadlines(t, startPolicyBrowser(t, backend.options(t, panel), true), rememberLife)
 		})
 	}
 }
