@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"go.laravel.com/date"
 	"go.laravel.com/db"
 )
 
@@ -22,7 +23,7 @@ func BeginFactor(ctx context.Context, account Account) (string, error) {
 	id := rand.Text()
 	return id, securityTableQuery(ctx, AdminProofs).Insert(ctx, db.Values{
 		"id": id, purposeField: "factor", accountIDField: account.ID, versionField: account.SecurityVersion,
-		expiryField: time.Now().Add(PendingLifetime).Unix(), attemptsField: 0, digestField: "", targetField: "", deliveryIDField: "",
+		expiryField: date.Now(ctx).Add(PendingLifetime).Unix(), attemptsField: 0, digestField: "", targetField: "", deliveryIDField: "",
 	})
 }
 
@@ -37,7 +38,7 @@ func liveProof(ctx context.Context, account Account, id, purpose string) (Proof,
 	if p.AccountID != account.ID || p.Version != account.SecurityVersion || p.Purpose != purpose {
 		return Proof{}, ErrInvalid
 	}
-	if p.ExpiresAt <= time.Now().Unix() || p.Attempts >= MaxAttempts {
+	if p.ExpiresAt <= date.Now(ctx).Unix() || p.Attempts >= MaxAttempts {
 		return Proof{}, ErrExpired
 	}
 	return p, nil
@@ -80,7 +81,7 @@ func IssueCode(ctx context.Context, s Settings, account Account, id, purpose, ta
 		if err != nil && !db.IsNotFound(err) {
 			return err
 		}
-		now := time.Now()
+		now := date.Now(tx)
 		window, err := replacementWindow(p, account, purpose, now)
 		if err != nil {
 			return err
@@ -162,7 +163,7 @@ func consumeMailCode(ctx context.Context, id, code string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	if p.Attempts >= MaxAttempts || p.ExpiresAt <= time.Now().Unix() || !matches(ctx, "mail-code", id, code, p.Digest) {
+	if p.Attempts >= MaxAttempts || p.ExpiresAt <= date.Now(ctx).Unix() || !matches(ctx, "mail-code", id, code, p.Digest) {
 		return false, nil
 	}
 	query := securityTableQuery(ctx, AdminProofs).WhereEq("id", id).WhereEq(digestField, p.Digest)
@@ -179,7 +180,7 @@ func changed(ctx context.Context, s Settings, a Account, event string) error {
 	outcome := "mail_disabled"
 	if s.Mail != nil {
 		_, err := EnqueueTemplate(ctx, s, a.Email, event, "security_changed",
-			MailData{Name: a.DisplayName}, false, time.Now().Add(24*time.Hour))
+			MailData{Name: a.DisplayName}, false, date.Now(ctx).Add(24*time.Hour))
 		if err != nil {
 			return err
 		}

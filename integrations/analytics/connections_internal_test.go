@@ -194,3 +194,17 @@ func TestGoogleRetry(t *testing.T) {
 		t.Fatal("retried after cancellation, long hint or permanent failure")
 	}
 }
+
+func TestConnectionSharesReportClock(t *testing.T) {
+	fakeGoogle(t)
+	app, _ := connectionApp(t, twoSites(t), flint.React)
+	for _, tc := range []struct {
+		hour       int
+		end, start string
+	}{{3, "2026-06-10", "2026-06-04"}, {4, "2026-06-11", "2026-06-05"}} {
+		app.TravelTo(time.Date(2026, 6, 11, tc.hour, 0, 0, 0, time.UTC))
+		for _, target := range []string{agencyURL, connectionURL + agencyQuery} {
+			app.Get(target).AssertOK().AssertProp("analytics.end", tc.end).AssertProp("analytics.start", tc.start)
+		}
+	}
+}

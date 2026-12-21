@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"go.laravel.com/config"
+	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/hash"
 
@@ -68,7 +69,7 @@ func BeginReset(ctx context.Context, s Settings, a Account) error {
 		if err != nil && !db.IsNotFound(err) {
 			return err
 		}
-		now := time.Now()
+		now := date.Now(tx)
 		// Only replace a live proof when its delivery definitely failed.
 		// A queued or uncertain delivery might still reach the owner.
 		if old.Version == a.SecurityVersion && old.ExpiresAt > now.Unix() {
