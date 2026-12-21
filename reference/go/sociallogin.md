@@ -11,7 +11,7 @@ Use the public package in application code. Types marked `internal` are implemen
 
 ### Builtins
 
-`func Builtins(names string) (#rv1 []Provider, #rv2 error)` · [Source](../../sociallogin/login.go#L143)
+`func Builtins(names string) (#rv1 []Provider, #rv2 error)` · [Source](../../sociallogin/login.go#L149)
 
 Builtins parses the site's or panel's separate opt-in list. Configuring OAuth credentials elsewhere never enables a login method.
 
@@ -19,37 +19,37 @@ Builtins parses the site's or panel's separate opt-in list. Configuring OAuth cr
 
 ### Identity
 
-`type Identity struct` · [Source](../../sociallogin/login.go#L39)
+`type Identity struct` · [Source](../../sociallogin/login.go#L40)
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Source`](../../sociallogin/login.go#L40) | `string` |
-| [`Subject`](../../sociallogin/login.go#L40) | `string` |
-| [`MFA`](../../sociallogin/login.go#L41) | `bool` |
+| [`Source`](../../sociallogin/login.go#L41) | `string` |
+| [`Subject`](../../sociallogin/login.go#L41) | `string` |
+| [`MFA`](../../sociallogin/login.go#L42) | `bool` |
 
 ### Provider
 
-`type Provider struct` · [Source](../../sociallogin/login.go#L26)
+`type Provider struct` · [Source](../../sociallogin/login.go#L27)
 
 Provider selects one registered Laravel driver. For a custom driver, Source identifies the trusted authority and tenant. Change it when either changes. The optional verifier must validate the provider's evidence for this exchange, including subject, audience and freshness. Return false, nil for absent evidence and an error for an invalid assertion.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Driver`](../../sociallogin/login.go#L27) | `social.Provider` |
-| [`Label`](../../sociallogin/login.go#L28) | `string` |
-| [`Source`](../../sociallogin/login.go#L29) | `string` |
-| [`Client`](../../sociallogin/login.go#L30) | `config.OAuthClient` |
-| [`VerifyMFA`](../../sociallogin/login.go#L31) | `func(context.Context, string, social.Token) (bool, error)` |
+| [`Driver`](../../sociallogin/login.go#L28) | `social.Provider` |
+| [`Label`](../../sociallogin/login.go#L29) | `string` |
+| [`Source`](../../sociallogin/login.go#L30) | `string` |
+| [`Client`](../../sociallogin/login.go#L31) | `config.OAuthClient` |
+| [`VerifyMFA`](../../sociallogin/login.go#L32) | `func(context.Context, string, social.Token) (bool, error)` |
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`Begin`](../../sociallogin/login.go#L99) | `Begin(r *web.Request, callback string) *web.Response` |
-| [`Finish`](../../sociallogin/login.go#L108) | `Finish(r *web.Request, callback string) (Identity, error)` |
-| [`Settings`](../../sociallogin/login.go#L60) | `Settings(ctx context.Context, callback string) (social.Options, string)` Settings pins the client and principal namespace for both halves of a flow. The framework owns provider endpoints, tenant selection and token exchange. |
-| [`Validate`](../../sociallogin/login.go#L44) | `Validate() error` |
+| [`Begin`](../../sociallogin/login.go#L100) | `Begin(r *web.Request, callback string) *web.Response` |
+| [`Finish`](../../sociallogin/login.go#L111) | `Finish(r *web.Request, callback string) (Identity, error)` |
+| [`Settings`](../../sociallogin/login.go#L61) | `Settings(ctx context.Context, callback string) (social.Options, string)` Settings pins the client and principal namespace for both halves of a flow. The framework owns provider endpoints, tenant selection and token exchange. |
+| [`Validate`](../../sociallogin/login.go#L45) | `Validate() error` |
 
 ## Variables
 
 ### ErrDenied
 
-`var ErrDenied error` · [Source](../../sociallogin/login.go#L35)
+`var ErrDenied error` · [Source](../../sociallogin/login.go#L36)
