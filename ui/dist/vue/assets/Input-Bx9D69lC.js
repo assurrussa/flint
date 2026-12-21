@@ -1,0 +1,1 @@
+import{J as e,T as t,V as n,g as r,j as i,tt as a}from"./vendor-B6OepPQo.js";var o=i({__name:`Input`,props:{modelValue:{},modelModifiers:{}},emits:[`update:modelValue`],setup(i){let o=e(i,`modelValue`);return(e,i)=>a((n(),t(`input`,{"onUpdate:modelValue":i[0]||=e=>o.value=e,class:`flint-input`},null,512)),[[r,o.value]])}});export{o as t};

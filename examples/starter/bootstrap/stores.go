@@ -16,7 +16,7 @@ import (
 func demoStores(editable bool) flint.Registration {
 	definition := flint.Resource[models.DemoStore]{
 		Key: "demo-stores", Title: "Demo stores", Titles: map[string]string{"ru": demoStoresRU},
-		Navigation:   resource.Navigation{Icon: "store"},
+		Navigation:   resource.Navigation{Icon: demoStoreIcon},
 		Presentation: resource.Presentation{TitleField: demoCatalogNameKey, Create: resource.Modal, Edit: resource.Drawer},
 		Fields: []flint.Field{
 			fields.Integer("id", "ID", fields.Sortable()),

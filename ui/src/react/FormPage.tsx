@@ -10,6 +10,9 @@ import { localized, localizedTitle } from '../shared/locale.ts'
 import { panelURL } from '../shared/panelPath.ts'
 import { computedField, controlProps, editableRows, readonlyRows } from '../shared/repeater.ts'
 import { Repeater, Result } from './Repeater.tsx'
+import { WizardProgress, WizardActions } from '../form/react/Wizard.tsx'
+import { wizardView } from '../shared/wizard.ts'
+import '../shared/resourceWizard.css'
 import { useLocale } from './locale.ts'
 import { Shell } from './Shell.tsx'
 import { SlotOutlet } from './SlotOutlet.tsx'
@@ -104,9 +107,10 @@ function Editor(props: FormProps & { nested?: NestedEditor }) {
   const sections = formSections(props, language, state.tus, state.values, state)
   const [selected, select] = useState(sections[0]!.key)
   const shown = sections.filter(shownSection)
-  const active = shown.find(section => section.key === selected) ?? shown[0] ?? sections[0]!
+  const wizardPage = editor.wizard && wizardView(props, state, shown, language, editor.wizard.move)
+  const active = shown.find(section => section.key === (wizardPage?.step ?? selected)) ?? shown[0] ?? sections[0]!
   const relation = manages.relations.find(tab => tab.key === selected)
-  const tabs = shown.length > 1 || manages.relations.length > 0
+  const tabs = !wizardPage && (shown.length > 1 || manages.relations.length > 0)
   const preview = previewField(resource, active)
   const photo = !relation && !preview?.concealed ? preview : undefined
   const file = photo && state.files[photo.key]
@@ -124,6 +128,10 @@ function Editor(props: FormProps & { nested?: NestedEditor }) {
   useLayoutEffect(() => {
     if (state.busy || state.validation <= focusedValidation.current || !form.current) return
     const problem = firstInvalidSection(sections, state)
+    if (problem && wizardPage && wizardPage.step !== problem.key) {
+      editor.wizard?.reveal(problem.key)
+      return
+    }
     if (problem && (active !== problem || relation)) {
       select(problem.key)
       return
@@ -146,12 +154,18 @@ function Editor(props: FormProps & { nested?: NestedEditor }) {
 
   const formElement = (
       <form ref={form} id={page ? 'flint-page-editor' : undefined} data-editor-page={page ? mode : undefined}
-            data-preview={previewAside || undefined}
+            data-preview={previewAside || undefined} noValidate={!!wizardPage} data-wizard={wizardPage?.step}
             className="flint-panel flint-form" onSubmit={event => {
         event.preventDefault()
         event.stopPropagation()
+        if (wizardPage) return void wizardPage.advance()
         if (props.submitUrl) void editor.submit('save', false, (event.nativeEvent as SubmitEvent).submitter?.hasAttribute('data-continue'))
       }}>
+        {wizardPage && <>
+          <button hidden type="submit" tabIndex={-1} disabled={wizardPage.controls.busy} />
+          <WizardProgress {...wizardPage.controls} />
+          {wizardPage.notice && <p role="status" className="flint-wizard-notice">{wizardPage.notice}</p>}
+        </>}
         {tabs && <div ref={watchFormTabs} role="tablist" aria-label={t('Form sections')} className="flint-form-tabs"
           onKeyDown={event => moveTab(event.nativeEvent, select)}>
           {sections.map((section, i) => <button key={section.key} type="button" role="tab" hidden={!shownSection(section)}
@@ -174,7 +188,8 @@ function Editor(props: FormProps & { nested?: NestedEditor }) {
         </div>}
         {sections.map((section, i) => (
           <div key={section.key} data-tab-key={section.key} id={prefix + 'flint-section-' + i} role={tabs ? 'tabpanel' : undefined}
-            aria-labelledby={tabs ? prefix + 'flint-tab-' + i : undefined} hidden={!!relation || section !== active}
+            aria-labelledby={tabs ? prefix + 'flint-tab-' + i : undefined} hidden={!!relation || !!wizardPage?.summary || section !== active}
+            inert={state.wizard?.pending === 'load' || state.wizard?.pending === 'check' || undefined}
             className="flint-form-section">
             <div className="flint-section-groups">
               {section.groups.map((group, n) => <FieldGroup key={n} group={group}>
@@ -207,6 +222,9 @@ function Editor(props: FormProps & { nested?: NestedEditor }) {
             </div>
           </div>
         ))}
+        {wizardPage?.summary && <dl className="flint-wizard-review">
+          {wizardPage.summary.map(row => <div key={row.key}><dt>{row.label}</dt><dd>{row.text}</dd></div>)}
+        </dl>}
         {manages.relations.map(tab => <RelationPanel key={tab.url} tab={tab} active={tab === relation} refresh={manages.refresh}
           renderForm={(form, callbacks) => <Editor {...form} nested={callbacks} />} />)}
         {props.hasRelations && !nested && <p className="flint-relation-note">{t('Save this record first to manage related records.')}</p>}
@@ -231,8 +249,8 @@ function Editor(props: FormProps & { nested?: NestedEditor }) {
             </button>}
             {nested ? <button type="button" className="flint-button flint-button-secondary" onClick={() => editor.dismiss()}>{t('Cancel')}</button>
               : <a href={props.backUrl ?? resource.url} onClick={editor.leave}>{t('Cancel')}</a>}
-            {!saveInHeading && save}
-            {props.hasRelations && !nested && props.submitUrl && <button className="flint-button flint-button-secondary"
+            {wizardPage ? <WizardActions {...wizardPage.controls} /> : !saveInHeading && save}
+            {!wizardPage && props.hasRelations && !nested && props.submitUrl && <button className="flint-button flint-button-secondary"
               type="submit" data-continue="" disabled={wholeFormBlocked(state) || !editorUploadsReady(state)}>{t('Save and continue editing')}</button>}
           </footer>
         </div>

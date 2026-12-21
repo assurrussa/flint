@@ -45,7 +45,7 @@ func (s *store[T]) create(ctx context.Context, mutation resource.Mutation, initi
 		return resource.Record{}, err
 	}
 	return db.TransactionValue(ctx, func(ctx context.Context) (resource.Record, error) {
-		return s.createInTransaction(ctx, row, values, mutation, writePlan[T]{})
+		return s.createWizard(ctx, row, values, mutation)
 	})
 }
 
@@ -108,6 +108,9 @@ func (s *store[T]) validateCreateCandidate(ctx context.Context, row T, values db
 
 func (s *store[T]) checkCreateValues(ctx context.Context, row T, values db.Values) error {
 	if err := s.checkFormRules(resource.Create, row, values); err != nil {
+		return err
+	}
+	if err := s.checkSteps(ctx, row, -1); err != nil {
 		return err
 	}
 	return s.validateModel(ctx, resource.Create, row)

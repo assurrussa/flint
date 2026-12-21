@@ -49,11 +49,17 @@ def draft_list(app, client, examples, name, minimum=False):
     for file in [entry, 'preview.css', 'preview.ts']:
         shutil.copyfile(examples / file, app / file)
     (app / 'index.html').write_text((examples / 'index.html').read_text().replace('ENTRY', entry))
-    source = (examples / component).read_text()
-    source = source.replace(f'@assurrussa/flint-{client}-components/', name + '/')
-    if minimum:
-        source = source.replace(name + '/datagrid', name).replace(name + '/form', name)
-    (app / component).write_text(source)
+    # Old consumer snapshots predate the optional wizard example.
+    sources = [component]
+    wizard = component.replace('DraftList', 'WizardExample')
+    if (examples / wizard).exists():
+        sources.append(wizard)
+    for filename in sources:
+        source = (examples / filename).read_text()
+        source = source.replace(f'@assurrussa/flint-{client}-components/', name + '/')
+        if minimum:
+            source = source.replace(name + '/datagrid', name).replace(name + '/form', name)
+        (app / filename).write_text(source)
 
 
 def prepare(app, client, standalone, source):

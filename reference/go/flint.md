@@ -2059,31 +2059,32 @@ ModelOptions connects a &#91;Resource&#93; to the host application. Scope limits
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Connection`](../../internal/laravelmodel/compile.go#L35) | `*db.DB` Connection optionally selects one Laravel database for this resource. Single-pool writes, batch edits, actions, relation managers on the same pool, and repeaters run in one transaction on its writer while policies and RBAC continue reading the calling application connection. Deletion requires SoftDelete or a Delete callback. Leave this nil for the app connection. |
-| [`Scope`](../../internal/laravelmodel/compile.go#L39) | `func(context.Context, *model.Builder[T]) *model.Builder[T]` Scope defines which rows the active principal may see. Add predicates to the supplied query and return it. Flint groups these predicates separately from record IDs and user-supplied filters. |
-| [`MediaScope`](../../internal/laravelmodel/compile.go#L43) | `func(*model.Builder[T]) *model.Builder[T]` MediaScope adds record liveness predicates for the background reader and publisher of an admitted upload. Use the supplied query and its writer; the worker does not have a request or a current principal. |
-| [`Authorize`](../../internal/laravelmodel/compile.go#L46) | `func(context.Context, resource.Operation, *T) error` Authorize grants an operation by returning nil. List, Export, Import and Create receive no record. Return resource.ErrForbidden for an ordinary denial. |
-| [`AuthorizeEdit`](../../internal/laravelmodel/compile.go#L49) | `func(context.Context, T) error` AuthorizeEdit further restricts ordinary editing and legacy updates. RecordActions still require Update and their own action policy. |
-| [`RecordActions`](../../internal/laravelmodel/compile.go#L51) | `[]RecordAction[T]` RecordActions are typed, explicitly authorized transitions on a saved record. |
-| [`History`](../../internal/laravelmodel/compile.go#L53) | `*HistoryOptions[T]` History declares the subset of the record that may enter the application journal. |
-| [`Export`](../../internal/laravelmodel/compile.go#L55) | `*ExportOptions[T]` Export declares the readable scalar columns and allowed formats for full-list downloads. |
-| [`Import`](../../internal/laravelmodel/compile.go#L57) | `*ImportOptions[T]` Import enables spreadsheet previews. Writing additionally requires AllowApply. |
-| [`AccessScopes`](../../internal/laravelmodel/compile.go#L60) | `func(ctx context.Context, row T) ([]ScopeRef, error)` AccessScopes resolves a stored row or a write candidate with validated fields to its exact scope followed by verified ancestors. Omit for panel-wide records. |
-| [`AccessScopeQuery`](../../internal/laravelmodel/compile.go#L63) | `func(ctx context.Context, grants []ScopeRef) (*db.Query, error)` AccessScopeQuery builds a correlated EXISTS subquery for the typed scopes granted to the current reader. It must match AccessScopes for the queried model. |
-| [`ValidateCreate`](../../internal/laravelmodel/compile.go#L67) | `func(context.Context, T) (validation.Errors, error)` ValidateCreate and ValidateUpdate accept a prospective model inside the write transaction. Return validation.Validate results for public field keys. Update includes existing values for fields omitted from the patch. |
-| [`ValidateUpdate`](../../internal/laravelmodel/compile.go#L68) | `func(context.Context, T) (validation.Errors, error)` |
-| [`Create`](../../internal/laravelmodel/compile.go#L70) | `func(context.Context, *T) error` Create replaces model.Create. It must populate the stored ID. |
-| [`Update`](../../internal/laravelmodel/compile.go#L73) | `func(context.Context, *T, db.Values) error` Update replaces model.Update. It receives validated changed columns, including any new revision, and must update the supplied model. |
-| [`Delete`](../../internal/laravelmodel/compile.go#L75) | `func(context.Context, *T) error` Delete replaces model.Delete. |
-| [`AfterWrite`](../../internal/laravelmodel/compile.go#L77) | `func(context.Context, resource.Operation, T) error` AfterWrite runs in the same Laravel database transaction as the write. |
-| [`TitleAction`](../../internal/laravelmodel/compile.go#L80) | `func(context.Context, resource.ListContext) (resource.ListTitleAction, error)` TitleAction can replace the default create button with an authorized local link or hint. A zero result retains the standard list header. |
-| [`Filters`](../../internal/laravelmodel/compile.go#L82) | `[]crud.Option[T]` Filters adds to or excludes filters inherited from fields and the model. |
-| [`DefaultFilters`](../../internal/laravelmodel/compile.go#L85) | `map[string]string` DefaultFilters supplies server-side fallbacks for absent list filters. A request can override these values. Keep access restrictions in Scope. |
-| [`ListScope`](../../internal/laravelmodel/compile.go#L88) | `func(ctx context.Context, filters map[string]string) (crud.Predicate[T], error)` ListScope adds a condition group after validating the effective list filters. The map is private to this call. Return nil for no extra condition. |
-| [`Relations`](../../internal/laravelmodel/compile.go#L90) | `[]Relation[T]` Relations declares native belongs&#95;to and belongs&#95;to&#95;many form selectors. |
-| [`RelationManagers`](../../internal/laravelmodel/compile.go#L92) | `[]RelationManager[T]` RelationManagers adds collection tabs to the saved record's viewer and editor. |
-| [`Reactive`](../../internal/laravelmodel/compile.go#L94) | `[]Reaction[T]` Reactive resolves choices and derived fields using the authorized draft. |
-| [`Repeaters`](../../internal/laravelmodel/compile.go#L96) | `[]Group[T]` Repeaters binds child collections saved in the parent transaction. |
+| [`Wizard`](../../internal/laravelmodel/compile.go#L31) | `*Wizard[T]` Wizard enables step checks for a model's create layout. |
+| [`Connection`](../../internal/laravelmodel/compile.go#L37) | `*db.DB` Connection optionally selects one Laravel database for this resource. Single-pool writes, batch edits, actions, relation managers on the same pool, and repeaters run in one transaction on its writer while policies and RBAC continue reading the calling application connection. Deletion requires SoftDelete or a Delete callback. Leave this nil for the app connection. |
+| [`Scope`](../../internal/laravelmodel/compile.go#L41) | `func(context.Context, *model.Builder[T]) *model.Builder[T]` Scope defines which rows the active principal may see. Add predicates to the supplied query and return it. Flint groups these predicates separately from record IDs and user-supplied filters. |
+| [`MediaScope`](../../internal/laravelmodel/compile.go#L45) | `func(*model.Builder[T]) *model.Builder[T]` MediaScope adds record liveness predicates for the background reader and publisher of an admitted upload. Use the supplied query and its writer; the worker does not have a request or a current principal. |
+| [`Authorize`](../../internal/laravelmodel/compile.go#L48) | `func(context.Context, resource.Operation, *T) error` Authorize grants an operation by returning nil. List, Export, Import and Create receive no record. Return resource.ErrForbidden for an ordinary denial. |
+| [`AuthorizeEdit`](../../internal/laravelmodel/compile.go#L51) | `func(context.Context, T) error` AuthorizeEdit further restricts ordinary editing and legacy updates. RecordActions still require Update and their own action policy. |
+| [`RecordActions`](../../internal/laravelmodel/compile.go#L53) | `[]RecordAction[T]` RecordActions are typed, explicitly authorized transitions on a saved record. |
+| [`History`](../../internal/laravelmodel/compile.go#L55) | `*HistoryOptions[T]` History declares the subset of the record that may enter the application journal. |
+| [`Export`](../../internal/laravelmodel/compile.go#L57) | `*ExportOptions[T]` Export declares the readable scalar columns and allowed formats for full-list downloads. |
+| [`Import`](../../internal/laravelmodel/compile.go#L59) | `*ImportOptions[T]` Import enables spreadsheet previews. Writing additionally requires AllowApply. |
+| [`AccessScopes`](../../internal/laravelmodel/compile.go#L62) | `func(ctx context.Context, row T) ([]ScopeRef, error)` AccessScopes resolves a stored row or a write candidate with validated fields to its exact scope followed by verified ancestors. Omit for panel-wide records. |
+| [`AccessScopeQuery`](../../internal/laravelmodel/compile.go#L65) | `func(ctx context.Context, grants []ScopeRef) (*db.Query, error)` AccessScopeQuery builds a correlated EXISTS subquery for the typed scopes granted to the current reader. It must match AccessScopes for the queried model. |
+| [`ValidateCreate`](../../internal/laravelmodel/compile.go#L69) | `func(context.Context, T) (validation.Errors, error)` ValidateCreate and ValidateUpdate accept a prospective model inside the write transaction. Return validation.Validate results for public field keys. Update includes existing values for fields omitted from the patch. |
+| [`ValidateUpdate`](../../internal/laravelmodel/compile.go#L70) | `func(context.Context, T) (validation.Errors, error)` |
+| [`Create`](../../internal/laravelmodel/compile.go#L72) | `func(context.Context, *T) error` Create replaces model.Create. It must populate the stored ID. |
+| [`Update`](../../internal/laravelmodel/compile.go#L75) | `func(context.Context, *T, db.Values) error` Update replaces model.Update. It receives validated changed columns, including any new revision, and must update the supplied model. |
+| [`Delete`](../../internal/laravelmodel/compile.go#L77) | `func(context.Context, *T) error` Delete replaces model.Delete. |
+| [`AfterWrite`](../../internal/laravelmodel/compile.go#L79) | `func(context.Context, resource.Operation, T) error` AfterWrite runs in the same Laravel database transaction as the write. |
+| [`TitleAction`](../../internal/laravelmodel/compile.go#L82) | `func(context.Context, resource.ListContext) (resource.ListTitleAction, error)` TitleAction can replace the default create button with an authorized local link or hint. A zero result retains the standard list header. |
+| [`Filters`](../../internal/laravelmodel/compile.go#L84) | `[]crud.Option[T]` Filters adds to or excludes filters inherited from fields and the model. |
+| [`DefaultFilters`](../../internal/laravelmodel/compile.go#L87) | `map[string]string` DefaultFilters supplies server-side fallbacks for absent list filters. A request can override these values. Keep access restrictions in Scope. |
+| [`ListScope`](../../internal/laravelmodel/compile.go#L90) | `func(ctx context.Context, filters map[string]string) (crud.Predicate[T], error)` ListScope adds a condition group after validating the effective list filters. The map is private to this call. Return nil for no extra condition. |
+| [`Relations`](../../internal/laravelmodel/compile.go#L92) | `[]Relation[T]` Relations declares native belongs&#95;to and belongs&#95;to&#95;many form selectors. |
+| [`RelationManagers`](../../internal/laravelmodel/compile.go#L94) | `[]RelationManager[T]` RelationManagers adds collection tabs to the saved record's viewer and editor. |
+| [`Reactive`](../../internal/laravelmodel/compile.go#L96) | `[]Reaction[T]` Reactive resolves choices and derived fields using the authorized draft. |
+| [`Repeaters`](../../internal/laravelmodel/compile.go#L98) | `[]Group[T]` Repeaters binds child collections saved in the parent transaction. |
 
 ### ModelPolicy
 
@@ -3343,6 +3344,55 @@ WidgetItem links to an authorized panel destination.
 `type WidgetKind string` · [Source](../../dashboard_widgets.go#L9)
 
 WidgetKind selects a built-in or custom widget renderer in both clients.
+
+### Wizard
+
+`type Wizard[T any] struct` · [Source](../../wizard.go#L6)
+
+Wizard uses the create layout's tabs as steps and adds a review before Create.
+
+| Field | Type and behavior |
+| --- | --- |
+| [`Optional`](../../internal/laravelmodel/wizard.go#L20) | `[]string` Optional names the steps with a Skip action. Their inputs must be optional. |
+| [`ValidateStep`](../../internal/laravelmodel/wizard.go#L23) | `func(context.Context, string, T) (validation.Errors, error)` ValidateStep checks an incomplete model on Next and again on Create. This callback must not write. ValidateCreate still checks the final model. |
+| [`Drafts`](../../internal/laravelmodel/wizard.go#L25) | `*WizardDrafts` Drafts enables explicit saving using the application's private store. |
+
+### WizardDraft
+
+`type WizardDraft struct` · [Source](../../wizard.go#L12)
+
+WizardDraft holds one versioned form draft or a completed revision without values.
+
+| Field | Type and behavior |
+| --- | --- |
+| [`Revision`](../../internal/laravelmodel/wizard.go#L40) | `string` |
+| [`Version`](../../internal/laravelmodel/wizard.go#L41) | `string` |
+| [`Step`](../../internal/laravelmodel/wizard.go#L42) | `string` |
+| [`Values`](../../internal/laravelmodel/wizard.go#L43) | `map[string]json.RawMessage` |
+
+### WizardDrafts
+
+`type WizardDrafts struct` · [Source](../../wizard.go#L9)
+
+WizardDrafts enables explicit saving of permitted scalar values for a scoped employee.
+
+| Field | Type and behavior |
+| --- | --- |
+| [`Version`](../../internal/laravelmodel/wizard.go#L31) | `string` |
+| [`Fields`](../../internal/laravelmodel/wizard.go#L32) | `[]string` |
+| [`Scope`](../../internal/laravelmodel/wizard.go#L33) | `func(context.Context) (string, error)` |
+| [`Store`](../../internal/laravelmodel/wizard.go#L34) | `WizardStore` |
+
+### WizardStore
+
+`type WizardStore interface` · [Source](../../wizard.go#L15)
+
+WizardStore lets the application load, replace and retire a draft on the business writer.
+
+| Method | Signature and behavior |
+| --- | --- |
+| [`CompareAndSwap`](../../internal/laravelmodel/wizard.go#L52) | `CompareAndSwap(ctx context.Context, key string, expected string, next WizardDraft) (bool, error)` |
+| [`Load`](../../internal/laravelmodel/wizard.go#L51) | `Load(ctx context.Context, key string) (WizardDraft, error)` |
 
 ### WorkflowMonitorConfig
 

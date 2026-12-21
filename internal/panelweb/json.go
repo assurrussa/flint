@@ -41,12 +41,13 @@ func ReadJSONBody[T any](r *web.Request, inputBody io.Reader) (T, *web.Response)
 }
 
 type MutationError struct {
-	Message      string            `json:"message"`
-	Code         string            `json:"code,omitempty"`
-	Errors       map[string]string `json:"errors,omitempty"`
-	ErrorCodes   map[string]string `json:"errorCodes,omitempty"`
-	Record       *resource.Record  `json:"record,omitempty"`
-	Notification *Notification     `json:"notification,omitempty"`
+	Choices      map[string][]resource.Choice `json:"choices,omitempty"`
+	Message      string                       `json:"message"`
+	Code         string                       `json:"code,omitempty"`
+	Errors       map[string]string            `json:"errors,omitempty"`
+	ErrorCodes   map[string]string            `json:"errorCodes,omitempty"`
+	Record       *resource.Record             `json:"record,omitempty"`
+	Notification *Notification                `json:"notification,omitempty"`
 }
 
 func ResponseError(r *web.Request, status int, message string) *web.Response {

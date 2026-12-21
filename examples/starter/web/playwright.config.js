@@ -6,6 +6,7 @@ const docs = process.env.FLINT_TEST_DOCS === '1';
 const preferences = process.env.FLINT_TEST_PREFERENCES === '1';
 const posts = process.env.FLINT_TEST_POSTS === '1';
 const relations = process.env.FLINT_TEST_RELATIONS === '1';
+const wizard = process.env.FLINT_TEST_WIZARD;
 const modelFields = process.env.FLINT_TEST_MODEL_FIELDS === '1';
 const inspector = process.env.FLINT_TEST_INSPECTOR === '1';
 const orders = process.env.FLINT_TEST_ORDERS === '1';
@@ -27,7 +28,7 @@ const remote = process.env.FLINT_TEST_MCP_REMOTE === '1';
 const localOnly = { server: 'http://127.0.0.1:9', bypass: '127.0.0.1,localhost' };
 const remoteProposals = remote && process.env.FLINT_TEST_MCP_REMOTE_PROPOSALS === '1';
 const proposals = mcp && process.env.FLINT_TEST_MCP_PROPOSALS === '1';
-const adminDirectory = modelFields || inspector || posts || mcp || remote || operations || actions || imports || orders || !!sections || !!actionForms || !!batchEdit || staffProfiles || treePicker || gallery || relations || process.env.FLINT_TEST_ADMIN_DIRECTORY === '1';
+const adminDirectory = !!wizard || modelFields || inspector || posts || mcp || remote || operations || actions || imports || orders || !!sections || !!actionForms || !!batchEdit || staffProfiles || treePicker || gallery || relations || process.env.FLINT_TEST_ADMIN_DIRECTORY === '1';
 const monitoring = process.env.FLINT_TEST_MONITORING === '1';
 const messages = process.env.FLINT_TEST_MESSAGES === '1';
 const profiles = process.env.FLINT_TEST_ADMIN_PROFILES === '1';
@@ -108,6 +109,7 @@ export default defineConfig({
     operations ? {testMatch: '**/operations.spec.js'} :
     remote ? {testMatch: remoteProposals ? '**/mcp-proposals.spec.js' : '**/mcp-clients.spec.js'} :
     mcp ? {testMatch: proposals ? '**/mcp-proposals.spec.js' : '**/mcp.spec.js'} :
+    wizard ? {testMatch: '**/wizard.spec.js'} :
     modelFields ? {testMatch: '**/model-fields.spec.js'} :
     inspector ? {testMatch: '**/inspector.spec.js'} :
     orders ? {testMatch: '**/orders.spec.js'} :
@@ -115,7 +117,7 @@ export default defineConfig({
     adminDirectory ? {testMatch: '**/administrator-directory.spec.js'} : independent
     ? {testMatch: '**/accounts.spec.js'} : profiles ? {testMatch: '**/admin-profile.spec.js'} : {
       testIgnore: ['**/minimal.spec.js', '**/bundle-profile.spec.js', '**/screenshots.spec.js', '**/profile-editor.spec.js', '**/accounts.spec.js', '**/administrator-directory.spec.js', '**/posts.spec.js', '**/relation-manager.spec.js', '**/monitoring.spec.js',
-        '**/collections.spec.js', '**/actions.spec.js', '**/action-forms.spec.js', '**/batch-edit.spec.js', '**/staff-profiles.spec.js', '**/tree-picker.spec.js', '**/gallery.spec.js', '**/exports.spec.js', '**/history.spec.js', '**/imports.spec.js', '**/orders.spec.js', '**/inspector.spec.js', '**/model-fields.spec.js', '**/sections.spec.js',
+        '**/collections.spec.js', '**/actions.spec.js', '**/action-forms.spec.js', '**/batch-edit.spec.js', '**/staff-profiles.spec.js', '**/tree-picker.spec.js', '**/gallery.spec.js', '**/exports.spec.js', '**/history.spec.js', '**/imports.spec.js', '**/orders.spec.js', '**/inspector.spec.js', '**/model-fields.spec.js', '**/wizard.spec.js', '**/sections.spec.js',
         '**/operations.spec.js', '**/mcp*.spec.js', '**/richtext.spec.js', '**/richtext_media.spec.js', '**/admin-profile.spec.js', '**/slug.spec.js'],
     }),
   fullyParallel: false,
@@ -137,6 +139,8 @@ export default defineConfig({
       APP_URL: `http://${host}:${port}`,
       FLINT_TEST_PORT: String(port),
       FLINT_MODEL_FIELDS: String(modelFields),
+      FLINT_DEMO_VENUES: 'true',
+      FLINT_DEMO_VENUE_DRAFTS: String(wizard === 'draft'),
       FLINT_SQL_INSPECTOR: inspector ? 'auto' : 'off',
       FLINT_TELEMETRY: process.env.FLINT_TEST_TELEMETRY ?? 'off',
       FLINT_TELEMETRY_IMPORTS: 'true',

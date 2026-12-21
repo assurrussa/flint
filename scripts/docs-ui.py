@@ -88,6 +88,8 @@ def browser_check(work, report=None, upgrade=False):
             if report and env.get('FLINT_REPORT_DIR'):
                 env['FLINT_REPORT_DIR'] = str(Path(env['FLINT_REPORT_DIR']) / report)
             flags = ['--upgrade'] if upgrade else []
+            if report and report.startswith('components-'):
+                flags.append('--wizard')
             subprocess.run(['node', root / 'testdata/docs/check-ui.mjs', origin, *flags], env=env, check=True)
             if (work / 'dist/react/gallery').is_dir():
                 subprocess.run(['node', root / 'testdata/docs/check-gallery.mjs', origin, work], env=env, check=True)

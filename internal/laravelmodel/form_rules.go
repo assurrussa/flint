@@ -141,13 +141,17 @@ func (s *store[T]) ruleValues(row T) map[string]any {
 // Check the final row inside the ordinary model validation path. A hidden
 // draft value is omitted, leaving any previously saved value untouched.
 func (s *store[T]) checkFormRules(op resource.Operation, row T, changes map[string]any) error {
+	return s.checkFieldRules(op, row, changes, s.fields)
+}
+
+func (s *store[T]) checkFieldRules(op resource.Operation, row T, changes map[string]any, fields []binding) error {
 	if !s.hasFormRules() {
 		return nil
 	}
 	model := reflect.ValueOf(row)
 	values := s.ruleValues(row)
 	problems := make(map[string]fieldProblem)
-	for _, f := range s.fields {
+	for _, f := range fields {
 		key := f.field.Key
 		rule, ok := s.descriptor.Presentation.Rules[key]
 		if !ok || !f.writable(op) {

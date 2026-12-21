@@ -2,7 +2,8 @@ import { appearanceURL } from '../shared/appearance.ts'
 import type { ShellProps } from '../shared/contracts.ts'
 import { useLocale } from './locale.ts'
 import { BrandEditor } from './BrandEditor.tsx'
-import { AppearanceSetting, ThemeSetting } from './SettingsControls.tsx'
+import AppearanceSetting from './AppearanceSetting.tsx'
+import { ThemeSetting } from './SettingsControls.tsx'
 import { Shell } from './Shell.tsx'
 
 export function AppearancePage(props: ShellProps) {

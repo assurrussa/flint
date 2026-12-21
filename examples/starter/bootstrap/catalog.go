@@ -32,6 +32,7 @@ const (
 	demoProductRU      = "Товар"
 	demoProductsRU     = "Товары"
 	demoStoresRU       = "Магазины"
+	demoStoreIcon      = "store"
 	demoImageJPEG      = "image/jpeg"
 	demoImagePNG       = "image/png"
 	demoImageWebP      = "image/webp"
@@ -85,6 +86,10 @@ func independentDemoCatalog(
 			ID: "starter.catalog", Resources: demoCatalog(editable, photoUploads, editable && hasVideo,
 				panel.Journal != nil, env.Bool("FLINT_DEMO_LAZY_ORDERS", false), imports),
 		})
+	}
+	if editable && env.Bool(venuesFlag, true) {
+		venues := demoVenues(env.Bool(venueDraftsFlag, false))
+		modules = append(modules, flint.Module{ID: "starter.venues", Resources: []flint.Registration{venues}})
 	}
 	if surfaces.messages {
 		_, inline := video.Profile.Resumable.(resource.RichTextVideoUpload)
@@ -187,7 +192,7 @@ func validateDemoSeller(ctx context.Context, seller models.DemoSeller) (validati
 func demoSellers(editable, video bool) flint.Registration {
 	definition := flint.Resource[models.DemoSeller]{
 		Key: sellersResource, Title: "Demo sellers", Titles: map[string]string{"ru": "Продавцы"},
-		Navigation:   resource.Navigation{Icon: "store"},
+		Navigation:   resource.Navigation{Icon: demoStoreIcon},
 		Presentation: resource.Presentation{TitleField: demoCatalogNameKey, Create: resource.Modal, Edit: resource.Drawer},
 		Fields: []flint.Field{
 			fields.Integer("id", "ID", fields.Sortable()),
