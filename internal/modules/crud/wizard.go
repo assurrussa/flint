@@ -27,10 +27,14 @@ func (h resourceHandler) wizardRoutes(module *panelweb.Module, path string) {
 			if invalid != nil {
 				return invalid
 			}
-			if err := form.CheckStep(r, in); err != nil {
+			choices, err := form.CheckStep(r, in)
+			if err != nil {
 				return h.resourceError(r, err)
 			}
-			return web.JSON(map[string]bool{"valid": true})
+			return web.JSON(struct {
+				Valid   bool                         `json:"valid"`
+				Choices map[string][]resource.Choice `json:"choices,omitempty"`
+			}{true, choices}).WithHeader("Cache-Control", "private, no-store")
 		},
 	})
 	if len(form.WizardSettings().DraftFields) == 0 {
@@ -53,10 +57,13 @@ func (h resourceHandler) wizardRoutes(module *panelweb.Module, path string) {
 				if err != nil {
 					return h.resourceError(r, err)
 				}
-				return web.JSON(struct {
-					laravelmodel.WizardState
-					Choices map[string][]resource.Choice `json:"choices,omitempty"`
-				}{state, h.refreshWizardChoices(r, state.Unavailable)}).WithHeader("Cache-Control", "private, no-store")
+				for key, choices := range h.refreshWizardChoices(r, state.Unavailable) {
+					if state.Choices == nil {
+						state.Choices = make(map[string][]resource.Choice)
+					}
+					state.Choices[key] = choices
+				}
+				return web.JSON(state).WithHeader("Cache-Control", "private, no-store")
 			},
 		})
 	}

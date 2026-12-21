@@ -157,6 +157,40 @@ test('the component gallery uses live controls without creating records', async 
   await captureGallery(page, info, true);
 });
 
+test('Checkbox and Badge previews keep the checkbox aligned with its clickable label', async ({ page }) => {
+  await signIn(page);
+  await page.goto('/admin/ui-gallery');
+  for (const width of [1440, 360]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const [example, caption] of [['Checkbox', 'Email me weekly'], ['Badge', 'Reviewed']]) {
+      await page.getByLabel('Select a component').selectOption(example);
+      const preview = page.locator(`[data-example="${example}"]`);
+      const box = preview.getByRole('checkbox', { name: caption });
+      await expect(box).toBeVisible();
+      const layout = await box.evaluate(async input => {
+        await document.fonts.ready;
+        const label = input.closest('label');
+        const range = document.createRange();
+        range.selectNodeContents(label);
+        range.setStartAfter(input);
+        const text = range.getBoundingClientRect();
+        const check = input.getBoundingClientRect();
+        return {
+          gap: text.left - check.right,
+          offset: Math.abs(text.top + text.height / 2 - check.top - check.height / 2),
+          indent: check.left - label.getBoundingClientRect().left,
+        };
+      });
+      expect(layout.gap).toBeGreaterThanOrEqual(6);
+      expect(layout.offset).toBeLessThan(2);
+      expect(layout.indent).toBeLessThan(2);
+      await preview.getByText(caption, { exact: true }).click();
+      await expect(box).toBeChecked({ checked: example === 'Badge' });
+      if (example === 'Badge') await expect(preview).toContainText('Ready');
+    }
+  }
+});
+
 test('the mobile component index collapses after following a section link', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 568 });
   await signIn(page);

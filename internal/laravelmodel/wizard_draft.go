@@ -197,6 +197,14 @@ func (s *store[T]) draftState(ctx context.Context, state WizardState, raw map[st
 	s.assign(reflect.ValueOf(&row).Elem(), changes, resource.Create, false)
 	values := s.ruleValues(row)
 	s.wizard.restoreStep(&state, values)
+	// Only a fresh read has a revision here. Never store labels in a draft.
+	if state.Revision != "" {
+		choices, err := s.wizardChoices(ctx, "", state.Values, changes)
+		if err != nil {
+			return WizardState{}, err
+		}
+		state.Choices = choices
+	}
 	return state, nil
 }
 
