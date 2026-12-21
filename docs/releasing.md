@@ -166,8 +166,8 @@ do not authenticate a report from an unknown source.
 Publication is a separate maintainer action. Publish core first, then
 GoUploads, MCP and Analytics, then MediaResizer. Follow the
 [dependency order](integrations-release.md) and fetch the five tags.
-Start on the exact tagged core commit. These example versions do not imply
-that any release exists.
+Start on the exact tagged core commit. The following command verifies the
+[first published release candidate](https://github.com/assurrussa/flint/releases/tag/v1.0.0-rc.1).
 
 ```sh
 make release-check FLINT_RELEASE_MODE=published \

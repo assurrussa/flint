@@ -49,11 +49,11 @@ cp .env.example .env
 
 Set `DATABASE_URL` in `.env` to your empty database. Use
 `APP_URL=http://127.0.0.1:8000` and `SESSION_DRIVER=database`. Generate the
-application key once and install Flint.
+application key once and install the first Flint release candidate.
 
 ```sh
 go run . key:generate
-go get github.com/assurrussa/flint@v0.0.0-20261221001332-71965b9f62cf
+go get github.com/assurrussa/flint@v1.0.0-rc.1
 ```
 
 Replace `main.go` with this entry point.
