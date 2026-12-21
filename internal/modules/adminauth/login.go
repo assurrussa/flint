@@ -108,7 +108,9 @@ func (h *Handler) passwordFactor(
 		const message = "The enrolled factor is unavailable. Use owner recovery or contact the installation owner."
 		return h.adminLoginPage(r, message, http.StatusForbidden)
 	}
-	if settings.MFA != MFARequired && factor.Kind == "" {
+	// Verify a required mailbox before a password holder can enroll the
+	// first factor. Already enrolled factors still gate email verification.
+	if factor.Kind == "" && (settings.MFA != MFARequired || account.NeedsEmail(settings)) {
 		return nil
 	}
 	pending, err := startPending(r, account, factorLoginMode)
