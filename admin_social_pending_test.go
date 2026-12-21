@@ -55,7 +55,7 @@ func checkPendingSocialCode(t *testing.T, path, event string, confirm, retire bo
 		settings.EmailVerification = flint.EmailVerificationRequired
 	}
 	provider := flint.SocialProvider{Driver: social.GitHub, Label: "GitHub"}
-	app, ctx, account := newSocialLoginBrowser(t, provider, cfg, settings, true)
+	app, ctx, account := sessionBackend{}.newSocialLoginBrowser(t, provider, cfg, settings, true)
 	client := app.Client.WithoutRedirects()
 	if path == realtimeFactorEndpoint {
 		// Start with an enrolled account, without spending its email send budget.

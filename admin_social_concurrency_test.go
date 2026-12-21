@@ -19,6 +19,13 @@ import (
 // Run a second request after the callback has loaded its session and the
 // provider has identified the user, but before Flint can grant access or link.
 func TestSocialCallbackSupersededDuringExchange(t *testing.T) {
+	for _, backend := range sessionDatabases() {
+		t.Run(backend.name, backend.checkSocialCallbacks)
+	}
+}
+
+func (backend sessionBackend) checkSocialCallbacks(t *testing.T) {
+	t.Helper()
 	for _, tc := range []struct {
 		name         string
 		link, retire bool
@@ -30,7 +37,7 @@ func TestSocialCallbackSupersededDuringExchange(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var duringExchange func()
-			client, ctx, account := socialExchangeFixture(t, tc.link, func(*laraveltest.Client) {
+			client, ctx, account := backend.socialExchangeFixture(t, tc.link, func(*laraveltest.Client) {
 				if duringExchange != nil {
 					duringExchange()
 					duringExchange = nil
@@ -87,7 +94,7 @@ func retireSocialProvider(t *testing.T, ctx context.Context) {
 	}
 }
 
-func socialExchangeFixture(t *testing.T, link bool, verify func(*laraveltest.Client)) (
+func (backend sessionBackend) socialExchangeFixture(t *testing.T, link bool, verify func(*laraveltest.Client)) (
 	*webtest.Client, context.Context, adminauth.Account,
 ) {
 	t.Helper()
@@ -99,22 +106,22 @@ func socialExchangeFixture(t *testing.T, link bool, verify func(*laraveltest.Cli
 			return true, nil
 		},
 	}
-	app, ctx, account := newSocialLoginBrowser(t, provider, flint.Config{}, flint.AdminSecurityConfig{}, !link)
+	app, ctx, account := backend.newSocialLoginBrowser(t, provider, flint.Config{}, flint.AdminSecurityConfig{}, !link)
 	return app.Client.WithoutRedirects(), ctx, account
 }
 
-func newSocialLoginBrowser(t *testing.T, provider flint.SocialProvider, cfg flint.Config, security flint.AdminSecurityConfig,
-	linked bool,
+func (backend sessionBackend) newSocialLoginBrowser(
+	t *testing.T, provider flint.SocialProvider, cfg flint.Config, security flint.AdminSecurityConfig, linked bool,
 ) (*laraveltest.Client, context.Context, adminauth.Account) {
 	t.Helper()
 	panel := flint.New(cfg, flint.IndependentAuth(flint.IndependentAuthConfig{
 		SocialProviders: &flint.SocialProviders{provider}, Security: security,
 	}))
-	app := newRealtimeSSOBrowser(t, panel, recoveryEmail).FreezeSecond()
+	app := backend.start(t, panel)
 	if err := panel.ReadyAdminSSO(app.Context()); err != nil {
 		t.Fatal(err)
 	}
-	ctx := panelstore.WithPrefix(app.Context(), "test_realtime_sso_")
+	ctx := panelstore.WithPrefix(app.Context(), policyPrefix)
 	a, err := adminauth.FindEmail(ctx, recoveryEmail)
 	if err != nil {
 		t.Fatal(err)
