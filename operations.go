@@ -265,8 +265,8 @@ func (p *Panel) verifyUploadActor(ctx context.Context) error {
 	if err != nil {
 		return resource.ErrForbidden
 	}
-	_, err = adminauth.Find(ctx, id)
-	if db.IsNotFound(err) {
+	account, err := adminauth.Find(ctx, id)
+	if db.IsNotFound(err) || err == nil && account.NeedsEmail(p.config.adminSecurity) {
 		return resource.ErrForbidden
 	}
 	return err
