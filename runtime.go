@@ -46,6 +46,9 @@ func (p *Panel) run(
 	if p == nil {
 		return ErrPanelNotRegistered
 	}
+	if err := p.config.adminSSO.ValidateSocialDrivers(options.SocialProviders); err != nil {
+		return err
+	}
 	if !slices.Contains(options.Packages, laravel.Package(p)) {
 		options.Packages = append(slices.Clone(options.Packages), p)
 	}

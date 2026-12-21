@@ -156,3 +156,28 @@ func ActiveSSOEpoch(ctx context.Context, key, epoch string) (bool, error) {
 	}
 	return securityTableQuery(ctx, ssoKeys).WhereEq(ssoKeyField, key).WhereEq("epoch", epoch).Exists(ctx)
 }
+
+type socialExchange struct {
+	provider, epoch string
+}
+
+// GuardSocialExchange binds the link or session rotation transaction to the
+// exact session and provider that started the exchange. Neither lock is held
+// during a network request to the provider.
+func GuardSocialExchange(ctx context.Context, provider, epoch string) bool {
+	loaded, _ := ctx.Value(loadedSessionKey{}).(*loadedSession)
+	if loaded == nil || loaded.id == "" || provider == "" || epoch == "" {
+		return false
+	}
+	loaded.social = &socialExchange{provider, epoch}
+	return true
+}
+
+func (s socialExchange) lockProvider(ctx context.Context) error {
+	epoch, err := securityTableQuery(ctx, ssoKeys).WhereEq(ssoKeyField, s.provider).
+		Select("epoch").LockForUpdate().First[string](ctx)
+	if db.IsNotFound(err) || err == nil && epoch != s.epoch {
+		return ErrInvalid
+	}
+	return err
+}

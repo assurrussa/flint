@@ -470,14 +470,8 @@ func TestMCPStricterMFA(t *testing.T) {
 	}
 }
 
-func TestMCPKeyWithEmailMFA(t *testing.T) {
-	f, opts := mcpSetup(t, "", nil)
-	mailbox := make(accountRecoveryMailbox, 8)
-	f.p = testMCPPanel(f.scope, flint.MCPResource{Key: exportKey, List: []string{"id"}},
-		flint.AdminSecurityConfig{MFA: flint.MFARequired, EmailFactor: true, Mail: mailbox})
-	opts.Packages = []laravel.Package{f.p}
-	f.app = laraveltest.New(t, opts)
-	startInvitationTestAccess(t, f.app.Context(), f.p)
+func (f mcpFixture) startCodeMail(t *testing.T, mailbox accountRecoveryMailbox) func(string) string {
+	t.Helper()
 	ctx, cancel := context.WithCancel(f.app.Context())
 	done := make(chan error, 1)
 	go func() { done <- f.p.RunAuthMail(ctx) }()
@@ -487,14 +481,26 @@ func TestMCPKeyWithEmailMFA(t *testing.T) {
 			t.Errorf("unexpected mail runner exit: %v", err)
 		}
 	})
-	code := func(event string) string {
+	return func(event string) string {
 		t.Helper()
 		msg := mailbox.requireEvent(t, event)
 		if msg.To != mcpStaffEmail || !msg.Secret {
-			t.Fatal("MFA code was not sent privately to the member")
+			t.Fatal("code was not sent privately to the member")
 		}
 		return strings.TrimSuffix(strings.TrimPrefix(msg.Text, "Your Flint confirmation code is "), ".")
 	}
+}
+
+func TestMCPKeyWithEmailMFA(t *testing.T) {
+	f, opts := mcpSetup(t, "", nil)
+	mailbox := make(accountRecoveryMailbox, 8)
+	f.p = testMCPPanel(f.scope, flint.MCPResource{Key: exportKey, List: []string{"id"}},
+		flint.AdminSecurityConfig{MFA: flint.MFARequired, EmailFactor: true, Mail: mailbox})
+	opts.Packages = []laravel.Package{f.p}
+	f.app = laraveltest.New(t, opts)
+	ctx := f.app.Context()
+	startInvitationTestAccess(t, ctx, f.p)
+	code := f.startCodeMail(t, mailbox)
 
 	const factor = "/panel/auth/factor"
 	client := f.app.Client.WithoutRedirects()

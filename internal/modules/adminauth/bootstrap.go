@@ -121,7 +121,7 @@ func (h *Handler) submitAdminSetup(r *web.Request) *web.Response {
 	const action = "admin.setup.web"
 	ctx := adminauth.WithOperation(r.Context())
 	generation, err := rbacsql.ProvisionAdmin(ctx, h.host.UsesBuiltInAccess(), true,
-		email, digest, auditAdminProvision(action))
+		email, digest, auditAdminProvision(action, h.config.Security))
 	if errors.Is(err, rbacsql.ErrAdminSetupClosed) {
 		return web.Abort(http.StatusNotFound)
 	}
@@ -135,8 +135,11 @@ func (h *Handler) submitAdminSetup(r *web.Request) *web.Response {
 	return web.Redirect(h.config.LoginURL).WithStatus(http.StatusSeeOther)
 }
 
-func auditAdminProvision(action string) func(context.Context, int64) error {
+func auditAdminProvision(action string, settings adminauth.Settings) func(context.Context, int64) error {
 	return func(ctx context.Context, accountID int64) error {
+		if err := adminauth.RecordEmailPolicy(ctx, accountID, settings.EmailVerification, ""); err != nil {
+			return err
+		}
 		return adminauth.Audit(ctx, accountID, action, "succeeded")
 	}
 }
@@ -154,7 +157,7 @@ func (p *Service) provisionCLIAdmin(ctx context.Context, prefix, email, digest s
 	const createAction, setupAction = "admin.create.cli", "admin.setup.cli"
 	ctx = adminauth.WithOperation(ctx)
 	tryAdditional := func() (bool, error) {
-		created, err := rbacsql.ProvisionAdditionalAdmin(ctx, email, digest, auditAdminProvision(createAction))
+		created, err := rbacsql.ProvisionAdditionalAdmin(ctx, email, digest, auditAdminProvision(createAction, p.config.Security))
 		if created && err == nil {
 			adminauth.LogSecurity(ctx, createAction, "succeeded")
 		}
@@ -164,7 +167,7 @@ func (p *Service) provisionCLIAdmin(ctx context.Context, prefix, email, digest s
 		return err
 	}
 	generation, err := rbacsql.ProvisionAdmin(ctx, p.host.UsesBuiltInAccess(), false,
-		email, digest, auditAdminProvision(setupAction))
+		email, digest, auditAdminProvision(setupAction, p.config.Security))
 	if errors.Is(err, rbacsql.ErrAdminSetupClosed) {
 		// Web setup or another CLI command may have created the owner in between.
 		if created, retryErr := tryAdditional(); created || retryErr != nil {
@@ -200,7 +203,8 @@ func (cmd *adminOwnerCommand) Run(ctx context.Context, output *console.Console) 
 	}
 	const action = "admin.owner.grant"
 	ctx = adminauth.WithOperation(panelstore.WithPrefix(ctx, cmd.prefix))
-	generation, err := rbacsql.DesignateAdminOwner(ctx, cmd.panel.host.UsesBuiltInAccess(), email, auditAdminProvision(action))
+	generation, err := rbacsql.DesignateAdminOwner(ctx, cmd.panel.host.UsesBuiltInAccess(), email,
+		func(ctx context.Context, id int64) error { return adminauth.Audit(ctx, id, action, "succeeded") })
 	if err != nil {
 		return err
 	}

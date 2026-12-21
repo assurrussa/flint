@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/url"
 	"os"
 	"strings"
 	"testing"
@@ -324,6 +325,56 @@ func TestRemoteMCPLocalDenial(t *testing.T) {
 	if _, err := f.p.OpenRemoteMCP(ctx, token); !errors.Is(err, resource.ErrForbidden) {
 		t.Fatal("local denial must not challenge OAuth credentials", err)
 	}
+}
+
+func TestMCPEmailVerificationPolicy(t *testing.T) {
+	f, opts := setupMCPTransports(t, "", nil, remoteConfig())
+	f.permissions(t, flint.MCPUse, flint.MCPRemote, "reports.related")
+	key := f.issue(t)
+	_, token := f.remoteIssue(t)
+	mailbox := make(accountRecoveryMailbox, 8)
+	restart := func(policy flint.EmailVerificationPolicy) {
+		t.Helper()
+		f.p = testMCPPanel(f.scope, flint.MCPResource{Key: exportKey, List: []string{"id"}},
+			flint.AdminSecurityConfig{EmailVerification: policy, Mail: mailbox})
+		opts.Packages = []laravel.Package{f.p}
+		f.app = laraveltest.New(t, opts)
+		f.app.Travel(5 * time.Second)
+	}
+	check := func(local, remote error) {
+		t.Helper()
+		if _, err := f.p.OpenMCP(f.app.Context(), key.Token); !errors.Is(err, local) {
+			t.Errorf("stdio key: got %v, want %v", err, local)
+		}
+		if _, err := f.p.OpenRemoteMCP(f.app.Context(), token); !errors.Is(err, remote) {
+			t.Errorf("remote grant: got %v, want %v", err, remote)
+		}
+	}
+	restart(flint.EmailVerificationNew)
+	check(nil, nil)
+	restart(flint.EmailVerificationRequired)
+	check(flint.ErrUnauthenticated, resource.ErrForbidden)
+
+	startInvitationTestAccess(t, f.app.Context(), f.p)
+	code := f.startCodeMail(t, mailbox)
+	client := f.app.Client.WithoutRedirects()
+	const verify = "/panel/auth/verify-email"
+	page := sendAdminCookieRequest(t, client, http.MethodGet, inviteLogin, nil).AssertOK()
+	form := url.Values{"email": {mcpStaffEmail}, "password": {mcpPassword}, "_token": {page.Request.Session().Token()}}
+	login := sendAdminCookieRequest(t, client, http.MethodPost, inviteLogin, form, flintWireCookie(t, page)).AssertRedirect(verify)
+	pending := flintWireCookie(t, login)
+	page = sendAdminCookieRequest(t, client, http.MethodGet, verify, nil, pending).AssertOK()
+	form = url.Values{"action": {"send"}, "_token": {page.Request.Session().Token()}}
+	sendAdminCookieRequest(t, client, http.MethodPost, verify, form, pending).AssertOK()
+	form.Set("action", "confirm")
+	form.Set("code", code("verify_email_code"))
+	verified := sendAdminCookieRequest(t, client, http.MethodPost, verify, form, pending).AssertRedirect("/panel")
+	f.cookie = flintWireCookie(t, verified)
+	// Confirming the address must not reactivate earlier credentials.
+	check(flint.ErrUnauthenticated, resource.ErrForbidden)
+	key = f.issue(t)
+	_, token = f.remoteIssue(t)
+	check(nil, nil)
 }
 
 func TestRemoteMCPMappingAndMFA(t *testing.T) {

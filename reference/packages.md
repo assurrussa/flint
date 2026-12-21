@@ -7,7 +7,7 @@ See the [Go API guide](../docs/go-api.md) for common tasks and imports.
 
 | Package | Declarations | Methods | Fields |
 | --- | ---: | ---: | ---: |
-| [`flint`](go/flint.md) | 394 | 302 | 856 |
+| [`flint`](go/flint.md) | 400 | 307 | 863 |
 | [`flint/appearance`](go/appearance.md) | 8 | 2 | 28 |
 | [`flint/authhub`](go/authhub.md) | 3 | 11 | 6 |
 | [`flint/authmail`](go/authmail.md) | 5 | 4 | 4 |
@@ -24,6 +24,7 @@ See the [Go API guide](../docs/go-api.md) for common tasks and imports.
 | [`flint/realtime`](go/realtime.md) | 17 | 10 | 47 |
 | [`flint/resource`](go/resource.md) | 178 | 28 | 491 |
 | [`flint/resource/fields`](go/resource-fields.md) | 57 | 0 | 0 |
+| [`flint/sociallogin`](go/sociallogin.md) | 4 | 4 | 8 |
 | [`flint/telemetry`](go/telemetry.md) | 13 | 8 | 20 |
 | [`flint/telemetry/prometheus`](go/telemetry-prometheus.md) | 1 | 0 | 0 |
 | [`flint/workflows/admininvite`](go/workflows-admininvite.md) | 16 | 3 | 4 |

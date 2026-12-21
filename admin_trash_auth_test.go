@@ -78,6 +78,10 @@ func TestTrashedAdministratorPasswordSSOSessionsAndRealtime(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if _, err := db.Table(panelstore.Table(ctx, panelstore.AdminAccounts)).WhereEq("id", target.ID).
+		Update(ctx, db.Values{"email_required": true, "verified_email": target.Email}); err != nil {
+		t.Fatal(err)
+	}
 	if err := rbacsql.ChangeAdminTrash(ctx, actor.ID, target.ID, target.SecurityVersion, false); err != nil {
 		t.Fatal(err)
 	}
@@ -93,8 +97,9 @@ func TestTrashedAdministratorPasswordSSOSessionsAndRealtime(t *testing.T) {
 	// must not revive it, even if its underlying row and roles are unchanged.
 	sendAdminCookieRequest(t, client, http.MethodGet, "/admin", nil, local).AssertRedirect(recoveryLogin)
 	sendAdminCookieRequest(t, client, http.MethodGet, "/admin", nil, ssoCookie).AssertRedirect(recoveryLogin)
-	if _, ok, err := adminauth.Authenticate(ctx, recoveryEmail, recoveryPassword); err != nil || !ok {
-		t.Fatalf("restored password rejected: %v %v", ok, err)
+	restored, ok, err := adminauth.Authenticate(ctx, recoveryEmail, recoveryPassword)
+	if err != nil || !ok || !restored.EmailRequired || restored.VerifiedEmail != target.Email {
+		t.Fatalf("restored credentials or email status changed: %v %v", ok, err)
 	}
 	fresh := sendAdminCookieRequest(t, client, http.MethodGet, flint.AdminSSOCallback, nil, begin()).AssertRedirect("/admin")
 	sendAdminCookieRequest(t, client, http.MethodGet, "/admin", nil, flintWireCookie(t, fresh)).AssertOK()

@@ -42,7 +42,7 @@ def publish(source, version):
         print(version, file=versions)
     files = [source / "go.mod", source / "go.sum", *source.glob("*.go")]
     for name in (
-        "appearance", "authhub", "authmail", "oidc", "cmd", "crud", "dashboard", "datagrid", "form",
+        "appearance", "authhub", "authmail", "oidc", "sociallogin", "cmd", "crud", "dashboard", "datagrid", "form",
         "internal", "locks", "notifyhub", "otp", "realtime", "resource", "telemetry", "inspector", "workflows",
         "views", "ui/dist", "ui/scaffold", "ui/sdk", "ui/src/native",
     ):

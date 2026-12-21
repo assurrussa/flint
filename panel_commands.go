@@ -21,7 +21,7 @@ func (p *Panel) registerCommands(
 	security := handler.config.adminSecurity
 	ssoReady := make(map[string]func(context.Context) error, len(p.config.adminSSO))
 	for _, provider := range p.config.adminSSO {
-		ssoReady[provider.Key] = provider.Adapter.Ready
+		ssoReady[provider.Key] = provider.Ready
 	}
 	doctor := commands.Snapshot(commands.DoctorConfig{
 		Journal: p.config.Journal, AuditSources: handler.operations.auditLog.Databases(),

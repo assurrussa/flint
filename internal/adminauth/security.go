@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"go.laravel.com/crypt"
+	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/schema"
 
@@ -45,7 +46,17 @@ const (
 	Required Policy = "required"
 )
 
+type EmailPolicy string
+
+const (
+	EmailOff      EmailPolicy = "off"
+	EmailNew      EmailPolicy = "new"
+	EmailRequired EmailPolicy = "required"
+)
+
 type Settings struct {
+	// EmailVerification gates independent sign-in separately from local MFA.
+	EmailVerification EmailPolicy
 	// Templates overlays the built-in mail files using en/ and ru/ directories.
 	Templates fs.FS
 	// EmailDigits sets the length of new email codes. Zero defaults to six.
@@ -101,6 +112,15 @@ func (s Settings) validate(origin string, local bool) error {
 	}
 	if s.RememberDuration != 0 && s.RememberDuration < time.Second {
 		return errors.New("flint: remember duration must be at least one second")
+	}
+	switch s.EmailVerification {
+	case "", EmailOff:
+	case EmailNew, EmailRequired:
+		if s.Mail == nil {
+			return errors.New("flint: email verification requires an auth mail transport")
+		}
+	default:
+		return errors.New("flint: email verification must be off, new or required")
 	}
 	switch s.MFA {
 	case "", Off, Optional, Required:
@@ -249,7 +269,7 @@ func operationID(ctx context.Context) string {
 
 func Audit(ctx context.Context, id int64, action, outcome string) error {
 	return securityTableQuery(ctx, AdminAudit).Insert(ctx, db.Values{
-		operationField: operationID(ctx), accountIDField: id, "action": action, "outcome": outcome, "created_at": time.Now().Unix(),
+		operationField: operationID(ctx), accountIDField: id, "action": action, "outcome": outcome, "created_at": date.Now(ctx).Unix(),
 	})
 }
 
@@ -362,7 +382,7 @@ func randomBytes(n int) []byte {
 }
 
 func (s Settings) Configured() bool {
-	return s.RememberDuration != 0 || s.MFA != "" || s.EmailFactor || s.Mail != nil ||
+	return s.EmailVerification != "" || s.RememberDuration != 0 || s.MFA != "" || s.EmailFactor || s.Mail != nil ||
 		s.RecoveryToken != "" || s.RecoveryEmail != "" || s.EmailDigits != 0 || s.Templates != nil
 }
 

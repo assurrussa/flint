@@ -49,7 +49,7 @@ def publish(module, version, manifest, source, files):
 # Ship the library and its embedded clients, excluding examples and test hosts.
 files = list(root.glob("*.go")) + [root / "go.sum"]
 for name in (
-    "appearance", "authhub", "authmail", "oidc", "cmd", "crud", "dashboard", "datagrid", "form",
+    "appearance", "authhub", "authmail", "oidc", "sociallogin", "cmd", "crud", "dashboard", "datagrid", "form",
     "internal", "locks", "notifyhub", "otp", "realtime", "resource", "telemetry", "inspector", "workflows",
     "views", "ui/dist", "ui/scaffold", "ui/sdk", "ui/src/native",
 ):

@@ -14,8 +14,8 @@ with the subject, since `laravel/42` and `flint-admin/42` are separate identitie
 The [first-login application](../testdata/first-login/host/main.go) stores
 verified users in `users` and has two application columns, `is_staff` and
 `can_manage_access`. It uses the writer to verify eligibility. Adapt the
-query to your own IDs and directory. This file imports `context`, `strconv`,
-`go.laravel.com/db`, `github.com/assurrussa/flint` and its `resource` package.
+query to your own IDs and directory. Add `IsStaff bool` and `CanManageAccess bool` to `models.User` with the corresponding columns. Mark both fields `json:"-"` to exclude them from serialized users. This file imports `context`, `strconv`,
+`app/models`, `go.laravel.com/model`, `go.laravel.com/db`, `github.com/assurrussa/flint` and its `resource` package.
 
 <!-- source: testdata/first-login/host/main.go | func authorizeStaff | func eligible -->
 ```go
@@ -35,7 +35,7 @@ func eligible(ctx context.Context, p flint.Principal, manager bool) (bool, error
     if p.Namespace != "laravel" || err != nil || id <= 0 || strconv.FormatInt(id, 10) != p.Subject {
         return false, nil
     }
-    users := db.Table("users").On(db.From(ctx).Writer()).WhereEq("id", id).
+    users := model.Query[models.User]().On(db.From(ctx).Writer()).WhereEq("id", id).
         WhereNotNull("email_verified_at").WhereEq("is_staff", true)
     if manager {
         users = users.WhereEq("can_manage_access", true)

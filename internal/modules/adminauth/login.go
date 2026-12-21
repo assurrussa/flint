@@ -108,7 +108,9 @@ func (h *Handler) passwordFactor(
 		const message = "The enrolled factor is unavailable. Use owner recovery or contact the installation owner."
 		return h.adminLoginPage(r, message, http.StatusForbidden)
 	}
-	if settings.MFA != MFARequired && factor.Kind == "" {
+	// Verify a required mailbox before a password holder can enroll the
+	// first factor. Already enrolled factors still gate email verification.
+	if factor.Kind == "" && (settings.MFA != MFARequired || account.NeedsEmail(settings)) {
 		return nil
 	}
 	pending, err := startPending(r, account, factorLoginMode)
@@ -162,7 +164,7 @@ func independentAccount(r *web.Request, settings adminauth.Settings, providers P
 	}
 	version, _ := r.Session().Value[int64](adminVersionKey)
 	mfa, _ := r.Session().Value[bool](adminMFAKey)
-	if db.IsNotFound(err) || version != account.SecurityVersion {
+	if db.IsNotFound(err) || version != account.SecurityVersion || account.NeedsEmail(settings) {
 		r.Session().Invalidate()
 		return adminauth.Account{}, false, nil
 	}
@@ -189,7 +191,7 @@ func independentAccount(r *web.Request, settings adminauth.Settings, providers P
 }
 
 func needsAdminSessionMFA(r *web.Request, settings adminauth.Settings, accountID int64) (bool, error) {
-	if r.Session().Exists(ssoSessionKey) {
+	if proof, ok := r.Session().Value[ssoSession](ssoSessionKey); ok && !proof.Social {
 		return settings.MFA == MFARequired, nil
 	}
 	return adminauth.RequiresSessionMFA(r.Context(), settings, accountID)

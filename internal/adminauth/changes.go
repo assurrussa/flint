@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"go.laravel.com/config"
+	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/hash"
 
@@ -68,7 +69,7 @@ func BeginReset(ctx context.Context, s Settings, a Account) error {
 		if err != nil && !db.IsNotFound(err) {
 			return err
 		}
-		now := time.Now()
+		now := date.Now(tx)
 		// Only replace a live proof when its delivery definitely failed.
 		// A queued or uncertain delivery might still reach the owner.
 		if old.Version == a.SecurityVersion && old.ExpiresAt > now.Unix() {
@@ -194,7 +195,7 @@ func ConfirmEmailChange(ctx context.Context, s Settings, a Account, code string)
 			rejected = true
 			return rejectProof(tx, p, "email_change")
 		}
-		if err := bumpVersion(tx, a, db.Values{accountEmailField: p.Target}); err != nil {
+		if err := bumpVersion(tx, a, db.Values{accountEmailField: p.Target, verifiedEmailField: p.Target}); err != nil {
 			return err
 		}
 		if err := deleteProof(tx, p); err != nil {
