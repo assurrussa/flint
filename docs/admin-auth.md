@@ -77,8 +77,10 @@ Restoring a trashed account preserves both fields.
 
 A password, SSO or social login that still needs verification leads to
 `/auth/verify-email` under the panel prefix. Request a code, then enter it
-on the same screen. A resend replaces the previous code subject to the
-delivery limit. Neither the pending session nor old unverified sessions
+on the same screen. When the first sign-in also requires MFA setup, verify
+the address before enrolling a factor. Administrators who already have a
+factor must pass that challenge first. A resend replaces the previous code
+subject to the delivery limit. Neither the pending session nor old unverified sessions
 authorize panel or realtime access under the active requirement. Successful
 verification invalidates earlier sessions. A valid accepted invitation
 proves the destination in the account creation transaction. Sending a
@@ -405,16 +407,23 @@ options.SocialProviders["company"] = social.OAuth2{
     Scopes: []string{"openid", "profile"},
     User: social.UserInfo(authority + "/userinfo"),
 }
-accounts.SocialProviders = append(accounts.SocialProviders, flint.SocialProvider{
-    Driver: "company", Label: "Company", Client: client, Source: authority,
-})
+accounts.SocialProviders = &flint.SocialProviders{
+    {Driver: "company", Label: "Company", Client: client, Source: authority},
+}
 ```
 
 For a different profile schema replace `User` with a function taking
 `context.Context` and `social.Token`. Fetch the account from the trusted
 API, check the response and return `&social.Profile{ID: record.StableID}`
-or an error. Register a distinct driver name per authority. The source
-includes driver, client ID and the configured realm. For custom providers
+or an error. Register a distinct driver name per authority. Reserve
+`google`, `github` and `microsoft` for the corresponding Laravel drivers.
+Overriding those names can give a different authority access to existing
+links. `Panel.Run` rejects overrides in `Options.SocialProviders` for built-in
+drivers enabled on the panel. Applications using `laravel.New` directly,
+site login or an application registration callback must enforce that rule
+themselves. Laravel does not expose the resolved driver registry.
+
+The source includes driver, client ID and the configured realm. For custom providers
 set Source to the exact issuer and tenant and change it when the trust
 boundary changes. Existing subjects then require new links. Keep tokens,
 raw profiles and authorization codes out of props, logs and persistent links.
