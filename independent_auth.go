@@ -19,6 +19,7 @@ import (
 	"github.com/assurrussa/flint/internal/panelweb"
 	"github.com/assurrussa/flint/internal/rbaccache"
 	"github.com/assurrussa/flint/resource"
+	"github.com/assurrussa/flint/sociallogin"
 )
 
 const independentAuthModuleID = "flint.independent-auth"
@@ -41,6 +42,10 @@ func IndependentAuth(cfg ...IndependentAuthConfig) Module {
 		err = errors.New("flint: expected at most one IndependentAuthConfig")
 	} else if len(cfg) == 1 {
 		settings = cfg[0]
+		if settings.SocialProviders != nil {
+			providers := slices.Clone(*settings.SocialProviders)
+			settings.SocialProviders = &providers
+		}
 		if settings.Providers != nil {
 			providers := slices.Clone(*settings.Providers)
 			settings.Providers = &providers
@@ -91,7 +96,8 @@ type (
 	// AdminSecurityConfig configures optional security features of IndependentAuth.
 	AdminSecurityConfig = modadminauth.AdminSecurityConfig
 	// MFAPolicy defines when independent password sign-in needs a second factor.
-	MFAPolicy = modadminauth.MFAPolicy
+	MFAPolicy               = modadminauth.MFAPolicy
+	EmailVerificationPolicy = adminauth.EmailPolicy
 	// AuthMailSender is the host's explicitly selected transportation for auth mail.
 	AuthMailSender = modadminauth.AuthMailSender
 	// AuthMailDelivery is an immutable delivery attempt, including its expiry and ID.
@@ -102,6 +108,10 @@ type (
 	SSOProvider = modadminauth.Provider
 	// SSOProviders lists the external sign-in choices in display order.
 	SSOProviders = modadminauth.ProviderList
+	// SocialProvider selects a Laravel Social driver for independent sign-in.
+	SocialProvider = sociallogin.Provider
+	// SocialProviders lists the panel's Laravel Social drivers in display order.
+	SocialProviders = modadminauth.SocialProviderList
 	// AdminSSOWithCallback is supported by providers that can move their browser
 	// callback route when the panel is mounted away from /admin.
 	AdminSSOWithCallback = modadminauth.SSOWithCallback
@@ -115,10 +125,13 @@ type (
 )
 
 const (
-	MFAOff           = modadminauth.MFAOff
-	MFAOptional      = modadminauth.MFAOptional
-	MFARequired      = modadminauth.MFARequired
-	AdminSSOCallback = modadminauth.AdminSSOCallback
+	EmailVerificationOff      = adminauth.EmailOff
+	EmailVerificationNew      = adminauth.EmailNew
+	EmailVerificationRequired = adminauth.EmailRequired
+	MFAOff                    = modadminauth.MFAOff
+	MFAOptional               = modadminauth.MFAOptional
+	MFARequired               = modadminauth.MFARequired
+	AdminSSOCallback          = modadminauth.AdminSSOCallback
 	// AdminInvitationsRecover permits recovering a missing native workflow for a persisted invitation.
 	AdminInvitationsRecover = modadminauth.AdminInvitationsRecover
 )

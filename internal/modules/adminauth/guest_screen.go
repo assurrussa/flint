@@ -304,7 +304,7 @@ func (b *guestScreenBuilder) factor(action string) {
 	}
 	if b.flag("EmailCode") {
 		f := b.add(action, "Send a new email code")
-		f.Operation, f.Variant = "send", "secondary"
+		f.Operation, f.Variant = sendCodeAction, "secondary"
 	}
 	label := "Verification code"
 	if b.flag("RecoveryOnly") {

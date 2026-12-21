@@ -124,7 +124,7 @@ The core module covers these import paths under `github.com/assurrussa/flint`.
 | Composition and resources | root, `crud`, `resource`, `resource/fields`, `dashboard` |
 | Standalone grids and Laravel binding | `datagrid`, `datagrid/laravel` |
 | Standalone forms | `form` |
-| Host features | `appearance`, `authhub`, `authmail`, `locks`, `notifyhub`, `oidc`, `otp`, `realtime`, `workflows/admininvite` |
+| Host features | `appearance`, `authhub`, `authmail`, `locks`, `notifyhub`, `oidc`, `otp`, `realtime`, `sociallogin`, `workflows/admininvite` |
 
 Use keyed struct literals. Additional fields need a safe zero value and
 a previous consumer build. Preserve error identities and status codes,

@@ -215,7 +215,7 @@ GetGrid declares a GET handler that renders the built-in grid page.
 
 ### GuestAuthView
 
-`func GuestAuthView(r *web.Request, tablePrefix string, name string, data any) *web.Response` · [Source](../../independent_auth.go#L242)
+`func GuestAuthView(r *web.Request, tablePrefix string, name string, data any) *web.Response` · [Source](../../independent_auth.go#L255)
 
 GuestAuthView applies Flint's public brand and guest preferences to a host-owned form.
 
@@ -245,7 +245,7 @@ ImportMigrations returns receipt and execution migrations for a resource with an
 
 ### IndependentAuth
 
-`func IndependentAuth(cfg ...IndependentAuthConfig) Module` · [Source](../../independent_auth.go#L37)
+`func IndependentAuth(cfg ...IndependentAuthConfig) Module` · [Source](../../independent_auth.go#L38)
 
 IndependentAuth enables Flint's own administrator accounts and a separate browser session scoped under the panel's BasePath.
 
@@ -811,7 +811,7 @@ ActionSpec configures an action without a form.
 
 ### AdminSSO
 
-`type AdminSSO interface` · [Source](../../independent_auth.go#L100)
+`type AdminSSO interface` · [Source](../../independent_auth.go#L106)
 
 AdminSSO is the explicit browser identity integration for IndependentAuth.
 
@@ -830,7 +830,7 @@ AdminSSO is the explicit browser identity integration for IndependentAuth.
 
 ### AdminSSOWithCallback
 
-`type AdminSSOWithCallback interface` · [Source](../../independent_auth.go#L107)
+`type AdminSSOWithCallback interface` · [Source](../../independent_auth.go#L117)
 
 AdminSSOWithCallback is supported by providers that can move their browser callback route when the panel is mounted away from /admin.
 
@@ -850,30 +850,32 @@ AdminSSOWithCallback is supported by providers that can move their browser callb
 
 ### AdminSecurityConfig
 
-`type AdminSecurityConfig struct` · [Source](../../independent_auth.go#L92)
+`type AdminSecurityConfig struct` · [Source](../../independent_auth.go#L97)
 
 AdminSecurityConfig configures optional security features of IndependentAuth.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Templates`](../../internal/adminauth/security.go#L50) | `fs.FS` Templates overlays the built-in mail files using en/ and ru/ directories. |
-| [`EmailDigits`](../../internal/adminauth/security.go#L52) | `int` EmailDigits sets the length of new email codes. Zero defaults to six. |
-| [`PasswordResetMinutes`](../../internal/adminauth/security.go#L55) | `int` PasswordResetMinutes sets the lifetime of newly issued reset proofs. Zero defaults to 60 minutes. |
-| [`RememberDuration`](../../internal/adminauth/security.go#L57) | `time.Duration` RememberDuration is the fixed lifetime of a remembered local login; zero uses seven days. |
-| [`MFA`](../../internal/adminauth/security.go#L58) | `MFAPolicy` |
-| [`EmailFactor`](../../internal/adminauth/security.go#L59) | `bool` |
-| [`Mail`](../../internal/adminauth/security.go#L60) | `AuthMailSender` |
-| [`RecoveryEmail`](../../internal/adminauth/security.go#L61) | `string` |
-| [`RecoveryToken`](../../internal/adminauth/security.go#L62) | `string` |
+| [`EmailVerification`](../../internal/adminauth/security.go#L59) | `EmailVerificationPolicy` EmailVerification gates independent sign-in separately from local MFA. |
+| [`Templates`](../../internal/adminauth/security.go#L61) | `fs.FS` Templates overlays the built-in mail files using en/ and ru/ directories. |
+| [`EmailDigits`](../../internal/adminauth/security.go#L63) | `int` EmailDigits sets the length of new email codes. Zero defaults to six. |
+| [`PasswordResetMinutes`](../../internal/adminauth/security.go#L66) | `int` PasswordResetMinutes sets the lifetime of newly issued reset proofs. Zero defaults to 60 minutes. |
+| [`RememberDuration`](../../internal/adminauth/security.go#L68) | `time.Duration` RememberDuration is the fixed lifetime of a remembered local login; zero uses seven days. |
+| [`MFA`](../../internal/adminauth/security.go#L69) | `MFAPolicy` |
+| [`EmailFactor`](../../internal/adminauth/security.go#L70) | `bool` |
+| [`Mail`](../../internal/adminauth/security.go#L71) | `AuthMailSender` |
+| [`RecoveryEmail`](../../internal/adminauth/security.go#L72) | `string` |
+| [`RecoveryToken`](../../internal/adminauth/security.go#L73) | `string` |
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`Configured`](../../internal/adminauth/security.go#L364) | `Configured() bool` |
-| [`MFAOn`](../../internal/adminauth/security.go#L145) | `MFAOn() bool` |
+| [`Configured`](../../internal/adminauth/security.go#L384) | `Configured() bool` |
+| [`MFAOn`](../../internal/adminauth/security.go#L165) | `MFAOn() bool` |
 | [`PrepareOTPTemplates`](../../internal/adminauth/mailtemplates.go#L59) | `PrepareOTPTemplates(prefix string) (AdminSecurityConfig, error)` PrepareOTPTemplates keeps a standalone OTP adapter's overrides independent of panel mail. |
 | [`PrepareTemplates`](../../internal/adminauth/mailtemplates.go#L54) | `PrepareTemplates() (AdminSecurityConfig, error)` PrepareTemplates preflights both locales with the configured lifetime before serving requests. |
 | [`RegisterMailViews`](../../internal/adminauth/mailtemplates.go#L76) | `RegisterMailViews(registrar *go.laravel.com.Registrar)` RegisterMailViews installs the effective mail files in the host application's native view registry. |
-| [`Validate`](../../internal/adminauth/security.go#L86) | `Validate(origin string) error` |
+| [`Validate`](../../internal/adminauth/security.go#L97) | `Validate(origin string) error` |
+| [`VerificationEnabled`](../../internal/adminauth/verification.go#L42) | `VerificationEnabled() bool` |
 
 ### AdministratorRestored
 
@@ -956,31 +958,31 @@ AuditSource describes a server-owned journal database. A nil connection uses the
 
 ### AuthMailDelivery
 
-`type AuthMailDelivery struct` · [Source](../../independent_auth.go#L98)
+`type AuthMailDelivery struct` · [Source](../../independent_auth.go#L104)
 
 AuthMailDelivery is an immutable delivery attempt, including its expiry and ID.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`ID`](../../internal/adminauth/security.go#L66) | `string` |
-| [`To`](../../internal/adminauth/security.go#L66) | `string` |
-| [`Event`](../../internal/adminauth/security.go#L66) | `string` |
-| [`Subject`](../../internal/adminauth/security.go#L66) | `string` |
-| [`Text`](../../internal/adminauth/security.go#L66) | `string` |
-| [`HTML`](../../internal/adminauth/security.go#L66) | `string` |
-| [`ExpiresAt`](../../internal/adminauth/security.go#L67) | `time.Time` |
-| [`Secret`](../../internal/adminauth/security.go#L68) | `bool` |
+| [`ID`](../../internal/adminauth/security.go#L77) | `string` |
+| [`To`](../../internal/adminauth/security.go#L77) | `string` |
+| [`Event`](../../internal/adminauth/security.go#L77) | `string` |
+| [`Subject`](../../internal/adminauth/security.go#L77) | `string` |
+| [`Text`](../../internal/adminauth/security.go#L77) | `string` |
+| [`HTML`](../../internal/adminauth/security.go#L77) | `string` |
+| [`ExpiresAt`](../../internal/adminauth/security.go#L78) | `time.Time` |
+| [`Secret`](../../internal/adminauth/security.go#L79) | `bool` |
 
 ### AuthMailSender
 
-`type AuthMailSender interface` · [Source](../../independent_auth.go#L96)
+`type AuthMailSender interface` · [Source](../../independent_auth.go#L102)
 
 AuthMailSender is the host's explicitly selected transportation for auth mail.
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`Send`](../../internal/adminauth/security.go#L73) | `Send(ctx context.Context, delivery AuthMailDelivery) error` |
-| [`Validate`](../../internal/adminauth/security.go#L72) | `Validate() error` |
+| [`Send`](../../internal/adminauth/security.go#L84) | `Send(ctx context.Context, delivery AuthMailDelivery) error` |
+| [`Validate`](../../internal/adminauth/security.go#L83) | `Validate() error` |
 
 ### BackgroundJob
 
@@ -1229,6 +1231,10 @@ Draft contains the candidate and, on edit, the original model.
 | [`Original`](../../internal/laravelmodel/reactive.go#L20) | `*T` |
 | [`Parent`](../../internal/laravelmodel/reactive.go#L21) | `any` |
 | [`Saving`](../../internal/laravelmodel/reactive.go#L22) | `bool` |
+
+### EmailVerificationPolicy
+
+`type EmailVerificationPolicy string` · [Source](../../independent_auth.go#L100)
 
 ### ExportDownload
 
@@ -1781,7 +1787,7 @@ InboxMessage is plain text intended for one verified recipient. Use a stable Ide
 
 ### IndependentAuthConfig
 
-`type IndependentAuthConfig struct` · [Source](../../independent_auth.go#L28)
+`type IndependentAuthConfig struct` · [Source](../../independent_auth.go#L29)
 
 IndependentAuthConfig configures Flint's separate administrator accounts, browser sessions, MFA, optional SSO, invitations and default profile.
 
@@ -1790,13 +1796,14 @@ IndependentAuthConfig configures Flint's separate administrator accounts, browse
 | [`Security`](../../internal/modules/adminauth/module.go#L20) | `AdminSecurityConfig` Security configures independent login, MFA, recovery and optional mail. |
 | [`SSO`](../../internal/modules/adminauth/module.go#L22) | `AdminSSO` SSO is an optional external browser identity provider for IndependentAuth. |
 | [`Providers`](../../internal/modules/adminauth/module.go#L25) | `*SSOProviders` Providers registers multiple independent SSO methods in display order. Use default for an existing SSO provider when switching to this list. |
-| [`Invitations`](../../internal/modules/adminauth/module.go#L27) | `bool` Invitations enables owner-issued invitations for independent accounts. |
-| [`FirstAdminSetupToken`](../../internal/modules/adminauth/module.go#L29) | `string` FirstAdminSetupToken enables one-time browser setup for an empty installation. |
-| [`Profile`](../../internal/modules/adminauth/module.go#L32) | `*ProfileEditor` Profile adds host-owned fields to the built-in independent profile. For a host-owned profile, install flint.Profile instead. |
+| [`SocialProviders`](../../internal/modules/adminauth/module.go#L27) | `*SocialProviders` SocialProviders explicitly enables Laravel Social drivers for the panel. |
+| [`Invitations`](../../internal/modules/adminauth/module.go#L29) | `bool` Invitations enables owner-issued invitations for independent accounts. |
+| [`FirstAdminSetupToken`](../../internal/modules/adminauth/module.go#L31) | `string` FirstAdminSetupToken enables one-time browser setup for an empty installation. |
+| [`Profile`](../../internal/modules/adminauth/module.go#L34) | `*ProfileEditor` Profile adds host-owned fields to the built-in independent profile. For a host-owned profile, install flint.Profile instead. |
 
 ### IndependentRealtimeSession
 
-`type IndependentRealtimeSession struct` · [Source](../../independent_auth.go#L113)
+`type IndependentRealtimeSession struct` · [Source](../../independent_auth.go#L123)
 
 IndependentRealtimeSession is an observation of a server-side Flint session. SessionRef is for a trusted authorization service. Keep it out of browser responses.
 
@@ -2033,7 +2040,7 @@ MCPResource declares the upper limit on one model's external operations.
 
 ### MFAPolicy
 
-`type MFAPolicy string` · [Source](../../independent_auth.go#L94)
+`type MFAPolicy string` · [Source](../../independent_auth.go#L99)
 
 MFAPolicy defines when independent password sign-in needs a second factor.
 
@@ -2407,10 +2414,10 @@ Panel is a Laravel package that mounts a Flint administrative panel.
 | [`AccessStatus`](../../access.go#L278) | `AccessStatus() AccessStatus` AccessStatus gives the host diagnostics independently of RBAC admission. |
 | [`AccessWritable`](../../access.go#L336) | `AccessWritable() bool` AccessWritable reports whether the configured authoritative source accepts changes. |
 | [`ActiveMediaKey`](../../operations.go#L322) | `ActiveMediaKey(ctx context.Context, target resource.UploadTarget) (string, error)` ActiveMediaKey lets a server-side processor stop serving an original once the resource has detached it or moved the record to the trash. |
-| [`AdminSSOCallbackPath`](../../independent_auth.go#L296) | `AdminSSOCallbackPath() string` AdminSSOCallbackPath returns the browser callback route for this panel. |
+| [`AdminSSOCallbackPath`](../../independent_auth.go#L309) | `AdminSSOCallbackPath() string` AdminSSOCallbackPath returns the browser callback route for this panel. |
 | [`ApplyImport`](../../import.go#L92) | `ApplyImport(ctx context.Context, key string, request ImportApplyRequest) (ImportReport, error)` ApplyImport atomically applies a confirmed preview under the current principal. Retry the identical request after a lost response. A stale or invalid plan may include a report describing rejected rows, with zero committed changes. |
 | [`AssignRole`](../../access.go#L357) | `AssignRole(ctx context.Context, expectedGeneration uint64, assignment AccessAssignment) (uint64, error)` AssignRole grants a role to an existing participant at expectedGeneration. It retains the assignment's scope and the checks performed by ChangeAccess. |
-| [`AuthMailReady`](../../independent_auth.go#L260) | `AuthMailReady() bool` AuthMailReady reports the outbox database's last observed status. |
+| [`AuthMailReady`](../../independent_auth.go#L273) | `AuthMailReady() bool` AuthMailReady reports the outbox database's last observed status. |
 | [`AuthorizeResumableUpload`](../../operations.go#L220) | `AuthorizeResumableUpload(ctx context.Context, target resource.UploadTarget) (resource.Upload, error)` AuthorizeResumableUpload resolves the installed field's upload settings after applying the same record visibility and update policy as the edit form. Call it with a verified panel principal for each transport operation. |
 | [`CanManageAccess`](../../access.go#L320) | `CanManageAccess(ctx context.Context) error` CanManageAccess checks cached eligibility for displaying the access navigation. |
 | [`ChangeAccess`](../../access.go#L345) | `ChangeAccess(ctx context.Context, change AccessChange) (uint64, error)` ChangeAccess applies a change with a fresh authoritative check and publishes its committed generation. Publish failure is recorded by the runtime. |
@@ -2429,8 +2436,8 @@ Panel is a Laravel package that mounts a Flint administrative panel.
 | [`ExportRows`](../../export.go#L55) | `ExportRows(ctx context.Context, source StandaloneExport, format excel.Format) (*ExportFile, error)` ExportRows prepares a bounded download for a host-owned list with no CRUD registration. The caller owns the route and supplies a server-controlled source. The context must carry the verified panel principal. Close the returned file even if it is not delivered. |
 | [`ExportRowsWithOptions`](../../export.go#L61) | `ExportRowsWithOptions(ctx context.Context, source StandaloneExport, format excel.Format, options excel.FormatOptions) (*ExportFile, error)` ExportRowsWithOptions applies server-controlled codec options to ExportRows. Set a CSV delimiter only when exporting CSV. The default delimiter is a comma. |
 | [`InboxContact`](../../inbox.go#L51) | `InboxContact(ctx context.Context) (NotificationContact, error)` InboxContact returns a native verified destination for NotificationPreferencesConfig. Bind the recipient, not the user who generated the event, to the application context. |
-| [`IndependentRealtimeIdentity`](../../independent_auth.go#L283) | `IndependentRealtimeIdentity(r *web.Request) (IndependentRealtimeSession, error)` IndependentRealtimeIdentity admits only durable sessions loaded by Flint's middleware. A pending MFA session and a Laravel host session both deny. |
-| [`IndependentSessionMiddleware`](../../independent_auth.go#L277) | `IndependentSessionMiddleware(r *web.Request, next web.Next) *web.Response` IndependentSessionMiddleware loads the separate Flint cookie and checks its CSRF token on a bare HTTP route beneath BasePath, such as its broadcasting/auth route. |
+| [`IndependentRealtimeIdentity`](../../independent_auth.go#L296) | `IndependentRealtimeIdentity(r *web.Request) (IndependentRealtimeSession, error)` IndependentRealtimeIdentity admits only durable sessions loaded by Flint's middleware. A pending MFA session and a Laravel host session both deny. |
+| [`IndependentSessionMiddleware`](../../independent_auth.go#L290) | `IndependentSessionMiddleware(r *web.Request, next web.Next) *web.Response` IndependentSessionMiddleware loads the separate Flint cookie and checks its CSRF token on a bare HTTP route beneath BasePath, such as its broadcasting/auth route. |
 | [`ListAuditEvents`](../../audit_log.go#L48) | `ListAuditEvents(ctx context.Context, f AuditFilter) (HistoryPage, error)` ListAuditEvents runs the same policy as the HTTP log and never returns snapshot contents, arbitrary metadata or counts of inaccessible events. |
 | [`ListOperations`](../../background.go#L177) | `ListOperations(ctx context.Context, query OperationQuery) (OperationPage, error)` ListOperations returns metadata only, without loading encrypted commands or samples. |
 | [`ListRecords`](../../operations.go#L364) | `ListRecords(ctx context.Context, key string, query resource.Query) (resource.Page, error)` ListRecords returns one page under the resource's read policy and scope. |
@@ -2452,25 +2459,25 @@ Panel is a Laravel package that mounts a Flint administrative panel.
 | [`ReadAccess`](../../access.go#L339) | `ReadAccess(ctx context.Context) (AccessSnapshot, error)` ReadAccess reads the authoritative catalogue and checks the manager in the same generation. |
 | [`ReadImportPreview`](../../background.go#L145) | `ReadImportPreview(ctx context.Context, id string) (OperationPreview, error)` ReadImportPreview returns a private sample without minting or extending a confirmation. |
 | [`ReadImportReport`](../../background.go#L156) | `ReadImportReport(ctx context.Context, id string) (ImportReport, error)` ReadImportReport reauthorizes the committed receipt without a write path. |
-| [`ReadIndependentRealtimeSession`](../../independent_auth.go#L289) | `ReadIndependentRealtimeSession(ctx context.Context, reference string) (IndependentRealtimeSession, error)` ReadIndependentRealtimeSession checks a previous binding using the writer database and the caller's registered Laravel application context. |
+| [`ReadIndependentRealtimeSession`](../../independent_auth.go#L302) | `ReadIndependentRealtimeSession(ctx context.Context, reference string) (IndependentRealtimeSession, error)` ReadIndependentRealtimeSession checks a previous binding using the writer database and the caller's registered Laravel application context. |
 | [`ReadOperation`](../../background.go#L161) | `ReadOperation(ctx context.Context, id string) (Operation, error)` ReadOperation returns one safe status summary for the current owner and partition. |
 | [`ReadProjectAppearance`](../../operations.go#L156) | `ReadProjectAppearance(ctx context.Context) (appearance.Project, error)` ReadProjectAppearance returns the installed panel's shared appearance and revision. Bind a verified Principal and the Laravel application to ctx. |
 | [`ReadRecord`](../../operations.go#L184) | `ReadRecord(ctx context.Context, key string, id string) (resource.RecordDetail, error)` ReadRecord returns the display values of an active record under the list policy and scope. Supply the registered application's context and a verified Principal. The result omits uploads and does not require edit permission. Use ReadRecordForUpdate for editable values and the current revision. |
 | [`ReadRecordForUpdate`](../../operations.go#L194) | `ReadRecordForUpdate(ctx context.Context, key string, id string) (resource.Record, error)` ReadRecordForUpdate returns the fields and revision that the verified caller can see when editing the identified record in a registered model. |
 | [`ReadRecordHistory`](../../history.go#L72) | `ReadRecordHistory(ctx context.Context, key string, id string, cursor int64) (HistoryPage, error)` ReadRecordHistory lists changes currently visible to this principal. Start at cursor zero. |
 | [`ReadRecordHistoryCursor`](../../history.go#L82) | `ReadRecordHistoryCursor(ctx context.Context, key string, id string, cursor string) (HistoryPage, error)` ReadRecordHistoryCursor lists changes using an opaque cursor string (supported by both built-in journals and external HistorySource adapters). Start with an empty string. |
-| [`ReadyAdminSSO`](../../independent_auth.go#L300) | `ReadyAdminSSO(ctx context.Context) error` |
+| [`ReadyAdminSSO`](../../independent_auth.go#L313) | `ReadyAdminSSO(ctx context.Context) error` |
 | [`Register`](../../flint.go#L336) | `Register(registrar *go.laravel.com.Registrar) error` Register validates the configuration before installing the panel. |
-| [`ReportAdminRecovery`](../../independent_auth.go#L265) | `ReportAdminRecovery(ctx context.Context) error` ReportAdminRecovery reports a spent recovery token in the server configuration. |
-| [`ReportAdminSetup`](../../independent_auth.go#L271) | `ReportAdminSetup(ctx context.Context) error` ReportAdminSetup checks the startup status after migrations. A retained token is safe to ignore once the persistent setup fence has closed. |
+| [`ReportAdminRecovery`](../../independent_auth.go#L278) | `ReportAdminRecovery(ctx context.Context) error` ReportAdminRecovery reports a spent recovery token in the server configuration. |
+| [`ReportAdminSetup`](../../independent_auth.go#L284) | `ReportAdminSetup(ctx context.Context) error` ReportAdminSetup checks the startup status after migrations. A retained token is safe to ignore once the persistent setup fence has closed. |
 | [`ResolveNotification`](../../notification_preferences.go#L64) | `ResolveNotification(ctx context.Context, id string) (NotificationDelivery, error)` ResolveNotification looks up the current principal's policy before the host constructs its usual notification.Messages and calls notification.Send/Queue. Use the panel application's context and a verified recipient principal, with the same transport-independent admission policy required by other Go operations. |
 | [`RestoreRecordVersion`](../../history.go#L109) | `RestoreRecordVersion(ctx context.Context, key string, id string, command RestoreVersionCommand) (resource.UpdateOutcome, error)` RestoreRecordVersion applies only the selected fields through the regular update path. |
 | [`ResumableUploadFields`](../../operations.go#L277) | `ResumableUploadFields() []resource.ResumableUploadField` ResumableUploadFields returns the server-side declarations for editable TUS fields after the panel has been registered. No record data is returned. |
 | [`Run`](../../runtime.go#L39) | `Run(options go.laravel.com.Options) error` Run registers the panel alongside the host's packages and runs Laravel's normal command dispatcher. Only an actual HTTP server starts the panel's services. It returns Laravel command errors (including console.ExitError) to the host and waits for services before closing the Laravel application. |
-| [`RunAuthMail`](../../independent_auth.go#L248) | `RunAuthMail(ctx context.Context) error` RunAuthMail runs the independent authentication outbox until ctx is canceled. The caller supplies the server's Laravel application context and joins on shutdown. |
-| [`RunAuthMailCleanup`](../../independent_auth.go#L255) | `RunAuthMailCleanup(ctx context.Context) error` RunAuthMailCleanup clears expired outbox payloads without sending mail. Run it instead of RunAuthMail when independent authentication has no transport. Supply the server's Laravel application context and join it on shutdown. |
+| [`RunAuthMail`](../../independent_auth.go#L261) | `RunAuthMail(ctx context.Context) error` RunAuthMail runs the independent authentication outbox until ctx is canceled. The caller supplies the server's Laravel application context and joins on shutdown. |
+| [`RunAuthMailCleanup`](../../independent_auth.go#L268) | `RunAuthMailCleanup(ctx context.Context) error` RunAuthMailCleanup clears expired outbox payloads without sending mail. Run it instead of RunAuthMail when independent authentication has no transport. Supply the server's Laravel application context and join it on shutdown. |
 | [`RunRecordAction`](../../operations.go#L395) | `RunRecordAction(ctx context.Context, key string, id string, action string, revision string) error` RunRecordAction applies a declared row action at the expected revision. The host supplies the actor. The action computes its own changes under lock. |
-| [`RunServerRuntime`](../../runtime.go#L140) | `RunServerRuntime(ctx context.Context, serve func(context.Context) error) (result error)` RunServerRuntime runs the enabled Flint services around a host's server. Pass the registered Laravel application's context and the host's normal server function (for example app.Run after selecting serve, or a closure around app.Serve). Call it once after migrations and before closing the application. Package registration and ordinary CLI commands never start it. |
+| [`RunServerRuntime`](../../runtime.go#L143) | `RunServerRuntime(ctx context.Context, serve func(context.Context) error) (result error)` RunServerRuntime runs the enabled Flint services around a host's server. Pass the registered Laravel application's context and the host's normal server function (for example app.Run after selecting serve, or a closure around app.Serve). Call it once after migrations and before closing the application. Package registration and ordinary CLI commands never start it. |
 | [`SaveProjectAppearance`](../../operations.go#L169) | `SaveProjectAppearance(ctx context.Context, input appearance.Project) (appearance.Outcome, error)` SaveProjectAppearance saves appearance at the expected revision in input. It requires the shared panel and appearance edit policies to grant access. |
 | [`ServerReady`](../../runtime.go#L27) | `ServerReady() bool` ServerReady reports whether the serving runtime has started its configured services. A registered panel managed directly by a host is ready here; that host may also check the services it starts itself. |
 | [`SetNotificationPreference`](../../notification_preferences.go#L81) | `SetNotificationPreference(ctx context.Context, id string, choice string) error` SetNotificationPreference changes an event choice for the verified principal on the panel application's context. The host must authenticate the acting account before binding the principal and enforce CSRF on its own HTTP form. It does not send a message. Use NotificationDefault or NotificationOff to restore the project default or turn off an optional event. |
@@ -3001,7 +3008,7 @@ Routes is a slice of panel routes. Group methods return copies so a base declara
 
 ### SSOProof
 
-`type SSOProof struct` · [Source](../../independent_auth.go#L110)
+`type SSOProof struct` · [Source](../../independent_auth.go#L120)
 
 SSOProof contains verified identity and the provider session ownership fence. Transient carries provider-owned callback state and is excluded from sessions.
 
@@ -3018,19 +3025,19 @@ SSOProof contains verified identity and the provider session ownership fence. Tr
 
 ### SSOProvider
 
-`type SSOProvider struct` · [Source](../../independent_auth.go#L102)
+`type SSOProvider struct` · [Source](../../independent_auth.go#L108)
 
 SSOProvider names one adapter in IndependentAuthConfig.Providers.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Key`](../../internal/modules/adminauth/providers.go#L28) | `string` |
-| [`Label`](../../internal/modules/adminauth/providers.go#L29) | `string` |
-| [`Adapter`](../../internal/modules/adminauth/providers.go#L30) | `AdminSSO` |
+| [`Key`](../../internal/modules/adminauth/providers.go#L30) | `string` |
+| [`Label`](../../internal/modules/adminauth/providers.go#L31) | `string` |
+| [`Adapter`](../../internal/modules/adminauth/providers.go#L32) | `AdminSSO` |
 
 ### SSOProviders
 
-`type SSOProviders []SSOProvider` · [Source](../../independent_auth.go#L104)
+`type SSOProviders []SSOProvider` · [Source](../../independent_auth.go#L110)
 
 SSOProviders lists the external sign-in choices in display order.
 
@@ -3125,6 +3132,33 @@ SnapshotView lets a policy read one immutable generation of Flint's usual grants
 | [`Member`](../../internal/modules/access/policy.go#L146) | `Member() (bool, error)` Member checks admission under Flint's ordinary snapshot policy. |
 | [`Observation`](../../internal/modules/access/policy.go#L191) | `Observation() (AccessObservation, error)` Observation describes the available snapshot's source observation. |
 | [`Superuser`](../../internal/modules/access/policy.go#L138) | `Superuser() (bool, error)` Superuser reports the system role from the same generation as other grants. |
+
+### SocialProvider
+
+`type SocialProvider struct` · [Source](../../independent_auth.go#L112)
+
+SocialProvider selects a Laravel Social driver for independent sign-in.
+
+| Field | Type and behavior |
+| --- | --- |
+| [`Driver`](../../sociallogin/login.go#L28) | `social.Provider` |
+| [`Label`](../../sociallogin/login.go#L29) | `string` |
+| [`Source`](../../sociallogin/login.go#L30) | `string` |
+| [`Client`](../../sociallogin/login.go#L31) | `config.OAuthClient` |
+| [`VerifyMFA`](../../sociallogin/login.go#L32) | `func(context.Context, string, social.Token) (bool, error)` |
+
+| Method | Signature and behavior |
+| --- | --- |
+| [`Begin`](../../sociallogin/login.go#L100) | `Begin(r *web.Request, callback string) *web.Response` |
+| [`Finish`](../../sociallogin/login.go#L111) | `Finish(r *web.Request, callback string) (sociallogin.Identity, error)` |
+| [`Settings`](../../sociallogin/login.go#L61) | `Settings(ctx context.Context, callback string) (social.Options, string)` Settings pins the client and principal namespace for both halves of a flow. The framework owns provider endpoints, tenant selection and token exchange. |
+| [`Validate`](../../sociallogin/login.go#L45) | `Validate() error` |
+
+### SocialProviders
+
+`type SocialProviders []sociallogin.Provider` · [Source](../../independent_auth.go#L114)
+
+SocialProviders lists the panel's Laravel Social drivers in display order.
 
 ### SocketAccess
 
@@ -3531,13 +3565,13 @@ AccessScopes permits just the named scopes. An empty set grants nothing.
 
 ### AdminInvitationsRecover
 
-`const AdminInvitationsRecover = "admin-invitations:recover"` · [Source](../../independent_auth.go#L123)
+`const AdminInvitationsRecover = "admin-invitations:recover"` · [Source](../../independent_auth.go#L136)
 
 AdminInvitationsRecover permits recovering a missing native workflow for a persisted invitation.
 
 ### AdminSSOCallback
 
-`const AdminSSOCallback = "/admin/auth/sso/callback"` · [Source](../../independent_auth.go#L121)
+`const AdminSSOCallback = "/admin/auth/sso/callback"` · [Source](../../independent_auth.go#L134)
 
 ### AppearanceUpdate
 
@@ -3562,6 +3596,18 @@ AuditView permits reading event headers within explicitly granted scopes.
 ### DistributionWidget
 
 `const DistributionWidget WidgetKind = "distribution"` · [Source](../../dashboard_widgets.go#L14)
+
+### EmailVerificationNew
+
+`const EmailVerificationNew EmailVerificationPolicy = "new"` · [Source](../../independent_auth.go#L129)
+
+### EmailVerificationOff
+
+`const EmailVerificationOff EmailVerificationPolicy = "off"` · [Source](../../independent_auth.go#L128)
+
+### EmailVerificationRequired
+
+`const EmailVerificationRequired EmailVerificationPolicy = "required"` · [Source](../../independent_auth.go#L130)
 
 ### FormPage
 
@@ -3609,15 +3655,15 @@ MCPUse is the global permission for using MCP.
 
 ### MFAOff
 
-`const MFAOff MFAPolicy = "off"` · [Source](../../independent_auth.go#L118)
+`const MFAOff MFAPolicy = "off"` · [Source](../../independent_auth.go#L131)
 
 ### MFAOptional
 
-`const MFAOptional MFAPolicy = "optional"` · [Source](../../independent_auth.go#L119)
+`const MFAOptional MFAPolicy = "optional"` · [Source](../../independent_auth.go#L132)
 
 ### MFARequired
 
-`const MFARequired MFAPolicy = "required"` · [Source](../../independent_auth.go#L120)
+`const MFARequired MFAPolicy = "required"` · [Source](../../independent_auth.go#L133)
 
 ### MetricWidget
 
@@ -3867,11 +3913,11 @@ ErrAccessUnavailable means an access decision could not be made.
 
 ### ErrAuthMailRetry
 
-`var ErrAuthMailRetry error` · [Source](../../independent_auth.go#L127)
+`var ErrAuthMailRetry error` · [Source](../../independent_auth.go#L140)
 
 ### ErrAuthMailUnknown
 
-`var ErrAuthMailUnknown error` · [Source](../../independent_auth.go#L128)
+`var ErrAuthMailUnknown error` · [Source](../../independent_auth.go#L141)
 
 ### ErrExportLimit
 
@@ -3971,11 +4017,11 @@ ErrPanelNotRegistered means this panel is unavailable in the caller's Laravel ap
 
 ### ErrSSOMFA
 
-`var ErrSSOMFA error` · [Source](../../independent_auth.go#L129)
+`var ErrSSOMFA error` · [Source](../../independent_auth.go#L142)
 
 ### ErrSSOUnavailable
 
-`var ErrSSOUnavailable error` · [Source](../../independent_auth.go#L130)
+`var ErrSSOUnavailable error` · [Source](../../independent_auth.go#L143)
 
 ### ErrStaffVersionConflict
 

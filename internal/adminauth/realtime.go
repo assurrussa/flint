@@ -21,7 +21,19 @@ func ReadRealtimeSession(ctx context.Context, id string) (*session.Session, time
 // transaction. Logout and session rotation must use the same writer database.
 func LockLinkSession(ctx context.Context, id string) (*session.Session, error) {
 	snapshot, err := readAdminSession(ctx, id, true)
-	return snapshot.current, err
+	if err != nil {
+		return nil, err
+	}
+	loaded, _ := ctx.Value(loadedSessionKey{}).(*loadedSession)
+	if loaded != nil && loaded.social != nil {
+		if id != loaded.id || snapshot.ciphertext != loaded.ciphertext {
+			return nil, ErrInvalid
+		}
+		if err := loaded.social.lockProvider(ctx); err != nil {
+			return nil, err
+		}
+	}
+	return snapshot.current, nil
 }
 
 // RefreshRealtimeBinding replaces one value only if the encrypted session read

@@ -28,6 +28,7 @@ func Migrations() []db.Migration {
 		db.Migration{Name: "2026_12_04_010010_flint_admin_proof_indexes", Run: migrateProofIndexes},
 		db.Migration{Name: "2026_12_06_230000_flint_admin_trash", Run: migrateTrash},
 		db.Migration{Name: "2026_12_05_010100_flint_admin_session_deadlines", Run: migrateSessionDeadlines},
+		db.Migration{Name: "2026_12_21_000001_flint_admin_verification", Run: migrateVerification},
 	)
 }
 
@@ -133,6 +134,7 @@ func RequiredTables(sso bool) map[string][]string {
 		},
 		panelstore.AdminAccounts: {
 			"id", accountEmailField, accountPasswordHashField, "security_version", "display_name", "deleted_at",
+			emailRequiredField, verifiedEmailField,
 		},
 		AdminFactors: {accountIDField, "kind", "revision", secretField, lastUsedStepField},
 		AdminCodes:   {digestField, accountIDField, "used_at"},

@@ -17,6 +17,7 @@ import (
 	"github.com/assurrussa/flint/authhub"
 	"github.com/assurrussa/flint/authmail"
 	"github.com/assurrussa/flint/oidc"
+	"github.com/assurrussa/flint/sociallogin"
 )
 
 // starterInvitations enables the example automatically once its native
@@ -84,6 +85,7 @@ func configureIndependentAuth(env *config.Env) (flint.IndependentAuthConfig, *fl
 		RememberDuration:     remember,
 		PasswordResetMinutes: resetMinutes,
 		EmailDigits:          env.Int("FLINT_AUTH_CODE_DIGITS", 6),
+		EmailVerification:    flint.EmailVerificationPolicy(env.String("FLINT_EMAIL_VERIFICATION", "off")),
 		MFA:                  flint.MFAPolicy(env.String("FLINT_MFA_MODE", "off")),
 		EmailFactor:          env.Bool("FLINT_MFA_EMAIL", false),
 		Mail:                 sender,
@@ -115,6 +117,14 @@ func configureIndependentAuth(env *config.Env) (flint.IndependentAuthConfig, *fl
 			}),
 		})
 		cfg.Providers = &providers
+	}
+	social, err := sociallogin.Builtins(env.String("FLINT_SOCIAL_PROVIDERS", ""))
+	if err != nil {
+		return cfg, access, err
+	}
+	if len(social) > 0 {
+		providers := flint.SocialProviders(social)
+		cfg.SocialProviders = &providers
 	}
 	return cfg, access, nil
 }

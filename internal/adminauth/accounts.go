@@ -22,6 +22,8 @@ type Account struct {
 	Email           string
 	DisplayName     string
 	SecurityVersion int64
+	EmailRequired   bool
+	VerifiedEmail   string
 }
 
 func (a Account) sameSecurityState(other Account) bool {
@@ -34,12 +36,14 @@ type credentials struct {
 	PasswordHash    string
 	DisplayName     string
 	SecurityVersion int64
+	EmailRequired   bool
+	VerifiedEmail   string
 }
 
 // Find loads a current administrator from the writer connection.
 func Find(ctx context.Context, id int64) (Account, error) {
 	return db.Table(panelstore.Table(ctx, panelstore.AdminAccounts)).On(db.From(ctx).Writer()).
-		Select("id", "email", "display_name", "security_version").
+		Select("id", "email", "display_name", "security_version", emailRequiredField, verifiedEmailField).
 		WhereNull("deleted_at").WhereEq("id", id).First[Account](ctx)
 }
 
@@ -51,7 +55,7 @@ func Authenticate(ctx context.Context, email, password string) (Account, bool, e
 	}
 
 	record, err := db.Table(panelstore.Table(ctx, panelstore.AdminAccounts)).On(db.From(ctx).Writer()).
-		Select("id", "email", "password_hash", "display_name", "security_version").
+		Select("id", "email", "password_hash", "display_name", "security_version", emailRequiredField, verifiedEmailField).
 		WhereNull("deleted_at").WhereEq("email", email).First[credentials](ctx)
 	if err != nil && !db.IsNotFound(err) {
 		return Account{}, false, fmt.Errorf("flint: load administrator credentials: %w", err)
@@ -62,13 +66,37 @@ func Authenticate(ctx context.Context, email, password string) (Account, bool, e
 	if record.Email != email {
 		record = credentials{}
 	}
-	if !hash.From(ctx).CheckLogin(password, record.PasswordHash) {
+	hasher := hash.From(ctx)
+	if !hasher.CheckLogin(password, record.PasswordHash) {
 		return Account{}, false, nil
 	}
 
+	if hasher.NeedsRehash(record.PasswordHash) {
+		digest, err := hasher.Make(password)
+		if err != nil {
+			return Account{}, false, err
+		}
+		written, err := replacePasswordHash(ctx, record, digest)
+		if err != nil || !written {
+			return Account{}, false, err
+		}
+	}
+
 	return Account{
+		EmailRequired: record.EmailRequired, VerifiedEmail: record.VerifiedEmail,
 		ID: record.ID, Email: record.Email, DisplayName: record.DisplayName, SecurityVersion: record.SecurityVersion,
 	}, true, nil
+}
+
+// A cost upgrade never changes the security version or revives a deleted
+// account. A concurrent credential write wins and requires a fresh attempt.
+func replacePasswordHash(ctx context.Context, record credentials, digest string) (bool, error) {
+	n, err := securityTableQuery(ctx, panelstore.AdminAccounts).
+		WhereEq("id", record.ID).WhereNull("deleted_at").
+		WhereEq("security_version", record.SecurityVersion).
+		WhereEq(accountPasswordHashField, record.PasswordHash).
+		Update(ctx, db.Values{accountPasswordHashField: digest})
+	return n == 1, err
 }
 
 func canonicalEmail(raw string) (string, bool) {

@@ -33,6 +33,20 @@ func (a ssoAttempt) target() string {
 	return "/"
 }
 
+// Social drivers have their own state, route and callback. They do not
+// participate in dispatching a legacy adapter's state-less response.
+func (h ssoHandler) singleDefaultSSO() bool {
+	if h.provider.Key != adminauth.DefaultSSOProvider {
+		return false
+	}
+	for _, method := range h.config.Providers {
+		if method.social == nil && method.Key != adminauth.DefaultSSOProvider {
+			return false
+		}
+	}
+	return true
+}
+
 func (h ssoHandler) rememberRedirect(r *web.Request, a ssoAttempt, location string) bool {
 	u, err := url.Parse(location)
 	if err != nil {
@@ -44,7 +58,7 @@ func (h ssoHandler) rememberRedirect(r *web.Request, a ssoAttempt, location stri
 	}
 	// Only the original single-provider contract may use an adapter that
 	// correlates the browser exchange without an OAuth state in the redirect.
-	if a.StateHash == "" && (len(states) != 0 || len(h.config.Providers) != 1 || a.Provider != adminauth.DefaultSSOProvider) {
+	if a.StateHash == "" && (len(states) != 0 || !h.singleDefaultSSO()) {
 		return false
 	}
 	now := date.Now(r)
@@ -96,6 +110,9 @@ type ssoLoginOption struct {
 
 func (h ssoHandler) loginOption(r *web.Request, attempt string, cookies *ssoResponse) ssoLoginOption {
 	item := ssoLoginOption{Label: h.provider.Label, URL: h.ssoFormURL(attempt, "", false), Action: h.ssoFormURL("", "", false)}
+	if h.provider.social != nil {
+		return item
+	}
 	request := r.Clone(r.Context())
 	request.Method, request.Body, request.GetBody, request.ContentLength = http.MethodGet, http.NoBody, nil, 0
 	request.Form, request.PostForm, request.MultipartForm = nil, nil, nil

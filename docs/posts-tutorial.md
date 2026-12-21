@@ -29,6 +29,7 @@ staff check `authorizeStaff` and reads a separate `users.can_publish` flag.
 Use your application's equivalent permission if you already have one. For
 the sample PostgreSQL site, a migration can add the flag with
 `ALTER TABLE users ADD can_publish boolean NOT NULL DEFAULT false`.
+Add `CanPublish bool` with a `json:"-"` tag to `models.User` in the same migration step.
 Grant it to an editor in your staff directory. Leave it off for a second
 employee so you can check the denial.
 
@@ -189,7 +190,10 @@ import (
     "context"
     "strconv"
 
+    "app/models"
+
     "go.laravel.com/db"
+    "go.laravel.com/model"
 
     "github.com/assurrussa/flint"
     "github.com/assurrussa/flint/resource"
@@ -207,7 +211,7 @@ func authorizeEditor(ctx context.Context) error {
     if err != nil || id < 1 || strconv.FormatInt(id, 10) != p.Subject {
         return resource.ErrForbidden
     }
-    allowed, err := db.Table("users").On(db.From(ctx).Writer()).
+    allowed, err := model.Query[models.User]().On(db.From(ctx).Writer()).
         WhereEq("id", id).WhereEq("can_publish", true).Exists(ctx)
     if err != nil {
         return err
@@ -419,6 +423,7 @@ import (
     "go.laravel.com/db"
     "go.laravel.com/db/sqlite"
     "go.laravel.com/laraveltest"
+    "go.laravel.com/model"
 
     "github.com/assurrussa/flint"
 )
@@ -454,7 +459,7 @@ func TestPublishPost(t *testing.T) {
     editor.PostJSON(publish, request).AssertOK()
     request["revision"] = "3"
     editor.PostJSON(publish, request).AssertForbidden()
-    saved, err := db.Table("posts").WhereEq("id", 1).WhereEq("revision", 3).
+    saved, err := model.Query[models.Post]().On(db.From(app.Context()).Writer()).WhereEq("id", 1).WhereEq("revision", 3).
         WhereEq("published", true).WhereEq("title", "Draft").Exists(app.Context())
     if err != nil || !saved {
         t.Fatalf("expected one publication, got %v, %v", saved, err)

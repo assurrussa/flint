@@ -96,6 +96,14 @@ func loginStateHash(state string) string {
 }
 
 func (h *Handler) finishLogin(r *web.Request, account adminauth.Account, mfa, remember bool, attempt loginAttempt) string {
+	if account.NeedsEmail(h.config.Security) {
+		r.Session().Invalidate()
+		r.Session().Put(emailPendingKey, emailPending{
+			Account: account, MFA: mfa, Remember: remember, Attempt: attempt,
+			Expires: date.Now(r).Add(adminauth.PendingLifetime).Unix(),
+		})
+		return h.authPath("verify-email")
+	}
 	setIndependentSession(r, account, mfa)
 	if remember {
 		adminauth.RememberLocal(r, h.config.Security.RememberDuration)

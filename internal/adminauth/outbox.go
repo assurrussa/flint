@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"time"
 
+	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/schema"
 
@@ -47,7 +48,7 @@ func EnqueueDelivery(ctx context.Context, message Delivery) (string, error) {
 	}
 	err = securityTableQuery(ctx, AdminOutbox).Insert(ctx, db.Values{
 		"id": id, "operation": operationID(ctx), "event": message.Event, payloadField: payload, secretField: message.Secret,
-		statusField: mailQueued, leaseField: "", mailDueField: time.Now().Unix(),
+		statusField: mailQueued, leaseField: "", mailDueField: date.Now(ctx).Unix(),
 		expiryField: message.ExpiresAt.Unix(), attemptsField: 0,
 	})
 	return id, err
@@ -67,7 +68,7 @@ func CancelDelivery(ctx context.Context, id string) error {
 func DeliveryPendingOrCooling(ctx context.Context, id string) (bool, error) {
 	return securityTableQuery(ctx, AdminOutbox).WhereEq("id", id).WhereEq("event", InvitationMailEvent).
 		WhereGroup(func(q *db.Query) *db.Query {
-			return q.WhereNotNull(payloadField).OrWhere(mailDueField, ">", time.Now().Unix())
+			return q.WhereNotNull(payloadField).OrWhere(mailDueField, ">", date.Now(ctx).Unix())
 		}).Exists(ctx)
 }
 
@@ -104,7 +105,7 @@ func activeOutbox(ctx context.Context) *db.Query {
 }
 
 func deliverNext(ctx context.Context, sender Sender, excludedEvent string) (bool, error) {
-	now := time.Now().Unix()
+	now := date.Now(ctx).Unix()
 	if err := expireMail(ctx, now); err != nil {
 		return false, err
 	}
@@ -143,7 +144,7 @@ func deliverNext(ctx context.Context, sender Sender, excludedEvent string) (bool
 
 	outcome := deliveryOutcome{status: failedState(ambiguous)}
 	if canSend {
-		current, err := claimedMail(ctx, row.ID, key).WhereGt(expiryField, time.Now().Unix()).Exists(ctx)
+		current, err := claimedMail(ctx, row.ID, key).WhereGt(expiryField, date.Now(ctx).Unix()).Exists(ctx)
 		if err != nil || !current {
 			return true, err
 		}
@@ -174,10 +175,11 @@ func sendMail(ctx context.Context, sender Sender, row outboxRow, ambiguous, reco
 	if err != nil {
 		return deliveryOutcome{status: failedState(ambiguous)}
 	}
-	if !message.ExpiresAt.After(time.Now()) {
+	remaining := message.ExpiresAt.Sub(date.Now(ctx))
+	if remaining <= 0 {
 		return deliveryOutcome{status: mailExpired}
 	}
-	attempt, cancel := context.WithDeadline(ctx, deliveryDeadline(message.ExpiresAt))
+	attempt, cancel := context.WithTimeout(ctx, min(remaining, deliveryTimeout))
 	defer cancel()
 	var receiptID string
 	if withReceipt, ok := sender.(interface {
@@ -239,7 +241,7 @@ func settleMail(ctx context.Context, row outboxRow, key string, attempts int64, 
 	delay := max(time.Duration(1<<min(row.Attempts, 5))*time.Second, outcome.retryAfter)
 	// due_at has second resolution. Round up so a gateway's Retry-After
 	// is never shortened by truncation.
-	next := time.Now().Add(delay).Add(time.Second - time.Nanosecond).Unix()
+	next := date.Now(ctx).Add(delay).Add(time.Second - time.Nanosecond).Unix()
 	if outcome.retry && attempts < maxDeliveries && next < row.ExpiresAt {
 		state := retryState
 		if outcome.status == mailUnknown {
@@ -327,7 +329,7 @@ func RunMailCleanup(ctx context.Context) error {
 	ticker := time.NewTicker(mailCleanupInterval)
 	defer ticker.Stop()
 	for ctx.Err() == nil {
-		if err := expireMail(ctx, time.Now().Unix()); err != nil && ctx.Err() == nil {
+		if err := expireMail(ctx, date.Now(ctx).Unix()); err != nil && ctx.Err() == nil {
 			slog.WarnContext(ctx, "Flint auth mail expiry failed")
 		}
 		select {
@@ -336,14 +338,6 @@ func RunMailCleanup(ctx context.Context) error {
 		}
 	}
 	return ctx.Err()
-}
-
-func deliveryDeadline(expires time.Time) time.Time {
-	limit := time.Now().Add(deliveryTimeout)
-	if expires.Before(limit) {
-		return expires
-	}
-	return limit
 }
 
 const statusField = "status"

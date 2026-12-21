@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"go.laravel.com/date"
 	"go.laravel.com/db"
 )
 
@@ -133,7 +134,7 @@ func consumeFactor(ctx context.Context, factor Factor, proofID, code string) (bo
 				continue
 			}
 			n, err := securityTableQuery(ctx, AdminCodes).WhereEq(digestField, row.Digest).WhereNull("used_at").
-				Update(ctx, db.Values{"used_at": time.Now().Unix()})
+				Update(ctx, db.Values{"used_at": date.Now(ctx).Unix()})
 			return n == 1, err
 		}
 		return false, nil
@@ -148,7 +149,7 @@ func consumeFactor(ctx context.Context, factor Factor, proofID, code string) (bo
 	if err != nil {
 		return false, err
 	}
-	step, ok := totpStep(secret, code, time.Now())
+	step, ok := totpStep(secret, code, date.Now(ctx))
 	if !ok {
 		return false, nil
 	}
@@ -282,7 +283,7 @@ func CompleteFactor(
 func proveEnrollment(ctx context.Context, s Settings, id, kind, secret, code string) (int64, bool, error) {
 	switch kind {
 	case FactorTOTP:
-		step, valid := totpStep(secret, code, time.Now())
+		step, valid := totpStep(secret, code, date.Now(ctx))
 		return step, valid, nil
 	case FactorEmail:
 		if !s.EmailFactor {

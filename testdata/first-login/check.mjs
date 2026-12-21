@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { chromium, expect } from '@playwright/test';
@@ -168,6 +169,17 @@ async function visit(email, expected, access) {
       expect((await page.request.get(panel + '/posts')).status()).toBe(404);
     }
     if (!independent) await checkOffice(page, panel, email === 'manager');
+    if (mode === 'host' && email === 'staff') {
+      const [docker, ...args] = JSON.parse(process.env.FLINT_TEST_PSQL);
+      const grant = value => execFileSync(docker, args, { input: `UPDATE users SET is_staff = ${value} WHERE id = 2;` });
+      grant(false);
+      try {
+        expect((await page.request.get(panel)).status()).toBe(403);
+      } finally {
+        grant(true);
+      }
+      expect((await page.request.get(panel)).status()).toBe(200);
+    }
     if (access) expect((await page.request.get(panel + '/access')).status()).toBe(access);
   }
   const cookies = await page.context().cookies();

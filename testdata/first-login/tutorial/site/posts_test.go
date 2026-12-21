@@ -10,6 +10,7 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/db/sqlite"
 	"go.laravel.com/laraveltest"
+	"go.laravel.com/model"
 
 	"github.com/assurrussa/flint"
 )
@@ -45,7 +46,7 @@ func TestPublishPost(t *testing.T) {
 	editor.PostJSON(publish, request).AssertOK()
 	request["revision"] = "3"
 	editor.PostJSON(publish, request).AssertForbidden()
-	saved, err := db.Table("posts").WhereEq("id", 1).WhereEq("revision", 3).
+	saved, err := model.Query[models.Post]().On(db.From(app.Context()).Writer()).WhereEq("id", 1).WhereEq("revision", 3).
 		WhereEq("published", true).WhereEq("title", "Draft").Exists(app.Context())
 	if err != nil || !saved {
 		t.Fatalf("expected one publication, got %v, %v", saved, err)
