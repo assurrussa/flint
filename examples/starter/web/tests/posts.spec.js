@@ -96,6 +96,10 @@ test('personal posts use native Laravel requests and the shared shell without re
   await create.click();
   const row = page.getByRole('row').filter({ hasText: headline });
   await expect(row).toBeVisible();
+  const search = page.locator('.flint-list-search input[type="search"]');
+  const firstCell = await row.locator('td').first().evaluate(cell =>
+    cell.getBoundingClientRect().left + parseFloat(getComputedStyle(cell).paddingInlineStart));
+  expect(Math.abs((await search.boundingBox()).x - firstCell)).toBeLessThanOrEqual(1);
   const edit = link(row, 'Edit');
   await expectIcon(edit, 'Edit');
   await expectIcon(button(row, 'Move to trash'), 'Move to trash');

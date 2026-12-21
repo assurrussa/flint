@@ -31,6 +31,24 @@
   .flint-record-detail:has(.flint-relation:not([hidden])),
   .flint-editor-dialog:has(.flint-relation:not([hidden])) { width: min(95vw, 61rem); }
 }
+/* Related editors are centered. A viewport corner can land on top of Save.
+   Give notices their own row while keeping the editor actions in view. */
+@media (width > 47rem) {
+  .flint-editor-dialog[data-related][open] {
+    display: grid;
+    grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
+  }
+  .flint-editor-dialog[data-related] > .flint-edit {
+    overflow: auto;
+    scroll-padding-block: 5rem;
+  }
+  .flint-editor-dialog[data-related] > .flint-feedback .flint-notifications {
+    position: static;
+    inline-size: 100%;
+    max-block-size: 28dvh;
+    padding: 0 var(--editor-pad) var(--editor-pad);
+  }
+}
 @media (max-width: 42rem) {
   .flint-relation-toolbar .flint-button { flex: 1 1 auto; }
   .flint-relation-search { flex-basis: 100%; }

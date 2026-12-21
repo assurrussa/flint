@@ -49,6 +49,18 @@
   .flint-nav :is(.flint-nav-entry, a, button) { transition: background-color 120ms cubic-bezier(.2, 0, 0, 1); }
 }
 .flint-nav a { position: relative; }
+:where(:root[data-palette="flint"], :root:not([data-palette])) {
+  & .flint-nav-group:has(> .flint-nav-group-label) { border-block-start: 0; }
+  & .flint-nav-group-label { font-size: .8rem; letter-spacing: .08em; }
+  & .flint-nav a[aria-current="page"]::before {
+    content: "";
+    position: absolute;
+    inset-inline-start: 0;
+    inset-block: 25%;
+    border-inline-start: 3px solid currentColor;
+    border-radius: 3px;
+  }
+}
 .flint-nav-label { min-inline-size: 0; overflow-wrap: anywhere; }
 .flint-nav-badge {
   background: var(--flint-surface-muted);

@@ -179,11 +179,16 @@ background, a solid color or a gradient with adjustable intensity.
 Settings for light and dark mode are independent. Project design shares
 the existing appearance storage.
 
-The **Flint** palette uses a muted red for primary actions, blue-gray for
-navigation and keyboard focus, and a warmer red for errors and destructive
-actions. The system setting follows the device in both clients. A saved
-accent changes the selection and focus in that mode. Existing custom
-button fills and named presets keep their saved colors.
+The default **Flint** palette pairs teal actions with cool gray surfaces
+in light mode and deep blue surfaces in dark mode. A vertical mark
+identifies the active menu item. Blue outlines show keyboard focus and
+red identifies errors and destructive actions. Choose **System** to
+follow your device in either client.
+
+Projects using **Flint** pick up these defaults when they update the
+client. The palette key stays `flint`. A saved accent still changes
+selection and focus in its mode. Other palettes, including **Ocean**,
+and saved button fills keep their colors.
 
 | Example | Light | Dark |
 | --- | --- | --- |

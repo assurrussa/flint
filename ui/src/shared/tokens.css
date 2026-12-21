@@ -158,35 +158,44 @@
   }
 }
 
-/* The base rules above retain Ocean for existing projects. A new project
-   uses a neutral canvas with a distinct primary action in each mode. */
+/* Ocean keeps the base rules. Flint uses the Bay palette, including in
+   nested settings previews. Explicit project colors take precedence. */
 :root:not([data-palette]), [data-palette="flint"] {
-  --flint-hue: 240;
-  --flint-chroma: .12;
-  --flint-canvas-light: #f6f7f9;
-  --flint-canvas-dark: #14181e;
-  --flint-accent-light: #aa2b48;
-  --flint-accent-dark: #f193a5;
+  --flint-panel-radius: var(--flint-project-radius, 13px);
+  --flint-hue: 206;
+  --flint-chroma: .65;
+  --flint-canvas-light: #f2f6f8;
+  --flint-canvas-dark: #101d2a;
+  --flint-accent-light: #08756f;
+  --flint-accent-dark: #65d6c4;
+  --flint-accent-text-light: var(--flint-tinted-text-light, #096e6d);
+  --flint-accent-text-dark: var(--flint-tinted-text-dark, #83dbd0);
   --flint-palette-fill: linear-gradient(var(--flint-accent), var(--flint-accent));
-  --flint-palette-ink-dark: #40111e;
-  --flint-surface: light-dark(var(--flint-tinted-surface-light, #fff), var(--flint-tinted-surface-dark, #1c2129));
-  --flint-surface-muted: light-dark(#f1f3f6, #242b35);
-  --flint-hover: light-dark(#ebeff3, #2b333e);
-  --flint-ink: light-dark(#202532, #edf1f6);
-  --flint-muted: light-dark(#555f6d, #b0bac8);
-  --flint-border: light-dark(#dce1e8, #36404c);
-  --flint-input-border: light-dark(#808a99, #7e8998);
-  --flint-danger: light-dark(#b52a14, #ffa58c);
-  --flint-danger-surface: light-dark(#fff0eb, #46261f);
-  --flint-danger-border: light-dark(#cb5b45, #c67965);
+  --flint-palette-ink-dark: #0b3236;
+  --flint-accent-ink: light-dark(var(--flint-custom-accent-ink-light, #fff), var(--flint-custom-accent-ink-dark, var(--flint-palette-ink-dark)));
+  --flint-surface: light-dark(var(--flint-tinted-surface-light, #fff), var(--flint-tinted-surface-dark, #1a2b3b));
+  --flint-surface-muted: light-dark(#f5f8fa, #203344);
+  --flint-hover: light-dark(#f0f7f8, #23394a);
+  --flint-ink: light-dark(#192d3c, #e4eef5);
+  --flint-muted: light-dark(#506779, #a1b8cb);
+  --flint-border: light-dark(#dce6eb, #2c4152);
+  --flint-input-background: light-dark(var(--flint-tinted-surface-light, #fcfdfe), var(--flint-tinted-surface-dark, #152534));
+  --flint-input-border: light-dark(#7b909d, #6e879b);
+  --flint-success: light-dark(#0f674f, #86dcb9);
+  --flint-success-surface: light-dark(#e0f4eb, #183f39);
+  --flint-warning: light-dark(#805012, #f0c37f);
+  --flint-warning-surface: light-dark(#fcf1d9, #413628);
+  --flint-danger: light-dark(#a22f3b, #ffa19d);
+  --flint-danger-surface: light-dark(#ffebed, #482c36);
+  --flint-danger-border: light-dark(#c55456, #eb8785);
   --flint-focus: light-dark(var(--flint-tinted-text-light, #4a6686), var(--flint-tinted-text-dark, #a6c4e4));
-  --flint-nav-background: var(--flint-surface);
+  --flint-nav-background: light-dark(var(--flint-tinted-surface-light, #f8fbfc), var(--flint-tinted-surface-dark, #132331));
   /* A project accent still tints the selection in its own mode. */
   --flint-tinted-selection-light: color-mix(in srgb, var(--flint-tinted-text-light) 10%, var(--flint-nav-background));
   --flint-tinted-selection-dark: color-mix(in srgb, var(--flint-tinted-text-dark) 10%, var(--flint-nav-background));
-  --flint-nav-active: light-dark(var(--flint-tinted-selection-light, #e7edf4), var(--flint-tinted-selection-dark, #303d4c));
-  --flint-nav-ink: var(--flint-ink);
-  --flint-nav-accent: light-dark(var(--flint-tinted-text-light, #334961), var(--flint-tinted-text-dark, #d8e7f8));
+  --flint-nav-active: light-dark(var(--flint-tinted-selection-light, #dbf1ef), var(--flint-tinted-selection-dark, #1c4148));
+  --flint-nav-ink: light-dark(#425a6b, #afc3d4);
+  --flint-nav-accent: light-dark(var(--flint-tinted-text-light, #006762), var(--flint-tinted-text-dark, #89e2d5));
   --flint-nav-border: var(--flint-border);
 }
 
