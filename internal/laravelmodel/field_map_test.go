@@ -70,6 +70,51 @@ func TestFieldMapWriters(t *testing.T) {
 	resourceDatabases(t, checkFieldWriters)
 }
 
+func TestFieldMapRelationColumns(t *testing.T) {
+	type location struct {
+		ID       int64  `db:"place_key"`
+		Code     string `db:"public_code"`
+		Name     string
+		BranchID int64
+	}
+	type branch struct {
+		ID          int64 `db:"branch_key"`
+		LocationID  int64
+		BillingCode string
+		Location    *location  `model:"belongs_to"`
+		Billing     *location  `model:"belongs_to,foreign_key=billing_code,owner_key=public_code"`
+		Locations   []location `model:"has_many,local_key=branch_key,foreign_key=branch_id"`
+	}
+	def := resource.Definition[branch]{
+		Key: "branches", Title: "Branches",
+		Fields: []resource.Field{
+			fields.Text("location.name", "Place"), fields.Text("billing.name", "Billing"),
+			fields.Text("locations.name", "Branches"),
+		},
+	}
+	opts := laravelmodel.Options[branch]{
+		Scope:     func(_ context.Context, q *model.Builder[branch]) *model.Builder[branch] { return q },
+		Authorize: func(context.Context, resource.Operation, *branch) error { return resource.ErrForbidden },
+	}
+	compiled, err := laravelmodel.Compile(def, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	report := laravelmodel.InspectFields(t.Context(), compiled, false)
+	counts := map[string]int{}
+	for _, field := range report.Fields {
+		counts[field.Table+"."+field.Column]++
+	}
+	for _, column := range []string{
+		"branches.branch_key", "branches.location_id", "branches.billing_code",
+		"locations.place_key", "locations.public_code", "locations.branch_id",
+	} {
+		if counts[column] != 1 {
+			t.Fatalf("expected one mapping for %s: %v", column, counts)
+		}
+	}
+}
+
 func checkFieldWriters(t *testing.T, dsn string, driver db.Driver) {
 	t.Helper()
 	app, err := db.Open(db.Config{URL: "sqlite:" + filepath.Join(t.TempDir(), "application.sqlite")}, sqlite.Driver)
@@ -153,6 +198,7 @@ func checkFieldMigration(t *testing.T, ctx, business context.Context, opts larav
 	if checked := laravelmodel.InspectFields(ctx, compiled, true); !checked.OK {
 		t.Fatalf("migration not picked up: %+v", checked)
 	}
+	checkMissingRelationKeys(t, ctx, business, compiled)
 	opts.Connection = nil
 	opts.Scope = func(_ context.Context, q *model.Builder[fieldBill]) *model.Builder[fieldBill] { return q.On(catalog) }
 	scoped, err := laravelmodel.Compile(billDefinition(), opts)
@@ -176,6 +222,34 @@ func checkFieldMigration(t *testing.T, ctx, business context.Context, opts larav
 	})
 	if check := laravelmodel.InspectFields(ctx, scoped, true); !check.OK || mapping(t, check, "seller.company").Status != "found" {
 		t.Fatalf("read-only projection has an available column: %+v", check)
+	}
+}
+
+func checkMissingRelationKeys(t *testing.T, ctx, business context.Context, compiled laravelmodel.Compiled) {
+	t.Helper()
+	for _, key := range []struct{ table, column string }{
+		{"field_invoices", "seller_id"}, {"field_sellers", "id"},
+	} {
+		alter := "ALTER TABLE " + key.table + " RENAME COLUMN "
+		if _, err := db.Exec(business, alter+key.column+" TO old_key"); err != nil {
+			t.Fatal(err)
+		}
+		check := laravelmodel.InspectFields(ctx, compiled, true)
+		missing := false
+		for _, field := range check.Fields {
+			if field.Table == key.table && field.Column == key.column && field.Status == "missing" {
+				missing = true
+			}
+		}
+		if check.OK || !missing || mapping(t, check, "seller.company").Status != "found" {
+			t.Fatalf("expected missing %s.%s with present text projection: %+v", key.table, key.column, check)
+		}
+		if _, err := db.Exec(business, alter+"old_key TO "+key.column); err != nil {
+			t.Fatal(err)
+		}
+		if restored := laravelmodel.InspectFields(ctx, compiled, true); !restored.OK {
+			t.Fatalf("restored relation: %+v", restored)
+		}
 	}
 }
 

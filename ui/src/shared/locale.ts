@@ -807,6 +807,7 @@ const russian: Record<string, string> = {
   'Queries {count}': 'Запросов {count}',
   'With COUNT': 'С COUNT',
   'Without COUNT': 'Без COUNT',
+  'COUNT unknown': 'Наличие COUNT неизвестно',
   'Slow query': 'Медленный запрос',
   'Technical details': 'Технические детали',
   'Warning': 'Внимание',

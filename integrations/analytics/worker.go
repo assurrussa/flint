@@ -99,6 +99,9 @@ func (job refreshJob) refresh(ctx context.Context, b binding) error {
 func (b binding) fetch(ctx context.Context, q GA4Query) (*snapshot, error) {
 	ctx, cancel := context.WithTimeout(ctx, 35*time.Second)
 	defer cancel()
+	if _, sdk := b.reader.(googleReader); sdk || b.search != nil || b.oauth {
+		ctx = b.collectionContext(ctx)
+	}
 	if b.oauth {
 		reader, err := b.oauthReader(ctx)
 		if err != nil {

@@ -60,7 +60,9 @@ make rehearse-rc
 
 The first set proposes `v1.0.0-rc.1` for core and `v0.1.0-rc.1` for the four
 adapters. The next proposal uses one number above the highest known RC in
-these five series. This does not reserve the versions. The runner creates
+these five series. If any selected module already has its stable tag,
+update the proposed series in `versions.json` before rehearsing another RC.
+The rehearsal does not reserve versions. The runner creates
 tags in a temporary clone after removing its remote. It computes the module
 checksums, then tests independent installs of core and each adapter, a combined
 application and Starter. Each application gets an empty module cache.

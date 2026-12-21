@@ -1,6 +1,7 @@
 package laravelmodel
 
 import (
+	"cmp"
 	"context"
 	"reflect"
 	"slices"
@@ -199,12 +200,80 @@ func (s *store[T]) fieldMappings() []FieldMapping {
 			fields = append(fields, mappedField(t, extra.value.index, "", "", column, extra.role))
 		}
 	}
+	fields = s.appendRelationKeys(fields)
 	for _, g := range s.groups {
 		if group, ok := g.(fieldGroup); ok {
 			fields = append(fields, group.fieldMappings()...)
 		}
 	}
 	return fields
+}
+
+// Native eager loading also reads the join keys, even when the resource
+// only exposes a text projection. Include each physical column once.
+func (s *store[T]) appendRelationKeys(fields []FieldMapping) []FieldMapping {
+	parent := s.ModelType()
+	names := projectedRelationNames(s.fields)
+	for _, rel := range s.options.Relations {
+		if !slices.Contains(names, rel.name) {
+			names = append(names, rel.name)
+		}
+	}
+	for _, name := range names {
+		field, ok := parent.FieldByNameFunc(func(key string) bool { return db.ColumnName(key) == name })
+		if !ok {
+			continue
+		}
+		for _, key := range relationKeys(parent, field) {
+			if !slices.ContainsFunc(fields, func(f FieldMapping) bool {
+				return f.Model == key.Model && f.Column == key.Column && f.Status != statusVirtual
+			}) {
+				fields = append(fields, key)
+			}
+		}
+	}
+	return fields
+}
+
+func relationKeys(parent reflect.Type, field reflect.StructField) []FieldMapping {
+	kind, options, _ := strings.Cut(field.Tag.Get("model"), ",")
+	target := field.Type
+	for target.Kind() == reflect.Pointer || target.Kind() == reflect.Slice {
+		target = target.Elem()
+	}
+	keys := make(map[string]string)
+	for option := range strings.SplitSeq(options, ",") {
+		name, column, _ := strings.Cut(option, "=")
+		keys[name] = column
+	}
+	var local, remote string
+	switch kind {
+	case belongsToKind:
+		local = cmp.Or(keys["foreign_key"], db.ColumnName(field.Name)+"_id")
+		remote = keys["owner_key"]
+	case hasManyKind, hasOneKind:
+		local = keys["local_key"]
+		remote = cmp.Or(keys["foreign_key"], db.ColumnName(parent.Name())+"_id")
+	default:
+		return nil
+	}
+	return []FieldMapping{
+		relationKey(parent, local, kind, target), relationKey(target, remote, kind, parent),
+	}
+}
+
+func relationKey(t reflect.Type, column, kind string, other reflect.Type) FieldMapping {
+	// The default key is the mapped ID field, which may carry a custom db tag.
+	id, _ := t.FieldByName("ID")
+	key := FieldMapping{Model: t.String(), Table: modelTable(t), Column: column, Source: sourceRelated, Status: statusUnchecked}
+	for _, f := range db.Fields(t) {
+		if f.Column == column || column == "" && slices.Equal(f.Index, id.Index) {
+			key = mappedField(t, f.Index, "", "", f.Column, sourceRelated)
+			break
+		}
+	}
+	key.Relation, key.Target = kind, other.String()
+	return key
 }
 
 func (s *store[T]) describeBinding(b binding) FieldMapping {

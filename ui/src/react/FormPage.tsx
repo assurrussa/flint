@@ -107,7 +107,7 @@ function Editor(props: FormProps & { nested?: NestedEditor }) {
   const sections = formSections(props, language, state.tus, state.values, state)
   const [selected, select] = useState(sections[0]!.key)
   const shown = sections.filter(shownSection)
-  const wizardPage = editor.wizard && wizardView(props, state, shown, language, editor.wizard.move)
+  const wizardPage = editor.wizard && wizardView(props, state, sections, language, editor.wizard.move)
   const active = shown.find(section => section.key === (wizardPage?.step ?? selected)) ?? shown[0] ?? sections[0]!
   const relation = manages.relations.find(tab => tab.key === selected)
   const tabs = !wizardPage && (shown.length > 1 || manages.relations.length > 0)

@@ -11,7 +11,8 @@ import tempfile
 
 from fixture_env import fixture_environment
 from release_policy import PINS, shared_dependencies
-from release_candidate import local_source, next_candidate, prepare_candidate, release_versions, tag, verify_published_refs
+from release_candidate import (ReleasedSeries, local_source, next_candidate, prepare_candidate,
+                               release_versions, tag, verify_published_refs)
 from release_modules import ADAPTERS, ANALYTICS, CORE, UPLOADS, MEDIA, MODULES, pin_dependencies, verify_adapter
 
 
@@ -296,4 +297,7 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    try:
+        main()
+    except ReleasedSeries as error:
+        raise SystemExit(str(error)) from error

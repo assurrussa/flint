@@ -4,6 +4,14 @@
 
 ### Breaking changes
 
+#### Panel configuration and model writes
+
+- Between `a9e49f4a` and `6faa44f4`, Inspector and Wizard added optional
+  fields to `flint.Config`, `flint.ModelOptions[T]` and `resource.Mutation`.
+  A positional caller built on the first revision and failed on the second.
+  [Name existing fields before upgrading](docs/upgrading.md#panel-model-and-mutation-literals).
+  The keyed caller builds on both revisions without a data migration.
+
 #### Independent account providers
 
 - `IndependentAuthConfig` accepts a list of named `Providers`. Switch positional

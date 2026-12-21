@@ -10,6 +10,10 @@ from release_modules import ADAPTERS, CORE, UPLOADS, MEDIA, MODULES, pin_depende
 PATCHES = ('01-core-adapters.patch', '02-mediaresizer.patch', '03-starter.patch')
 
 
+class ReleasedSeries(ValueError):
+    """A module in the proposed set has already reached stable."""
+
+
 def release_versions(env):
     versions = {path: env.get(key, '') for path, key in MODULES.items()}
     for path, version in versions.items():
@@ -26,6 +30,10 @@ def tag(module, version):
 
 def next_candidate(tags):
     """Reserve no names. Avoid reusing any locally known RC number in the set."""
+    tags = set(tags)
+    for path, stable in SERIES.items():
+        if tag(path, stable) in tags:
+            raise ReleasedSeries(f'{path} {stable} is already stable. Update the proposed series in versions.json.')
     prefixes = {path: SERIES[path] + '-rc.' for path in MODULES}
     names = '|'.join(re.escape(tag(path, prefix)) for path, prefix in prefixes.items())
     pattern = re.compile(r'(?:' + names + r')([1-9][0-9]*)')

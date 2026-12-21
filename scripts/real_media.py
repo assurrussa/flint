@@ -26,7 +26,7 @@ BROWSER = "TestBrowserRealMediaProcessing"
 RECOVERY = "TestRealMediaRecovery"
 CLIENTS = ("react", "vue")
 POLICIES = ("replace", "keep")
-PHASES = ("missed", "reconcile", "failure", "disabled", "retry")
+PHASES = ("inflight", "missed", "reconcile", "failure", "disabled", "retry")
 
 
 def prepare_source(root):
@@ -152,11 +152,16 @@ class Worker:
         finally:
             http.close()
 
-    def stop(self):
+    def stop(self, *, crash=False):
+        if crash and (self.proc is None or self.proc.poll() is not None):
+            raise RuntimeError("expected a running worker during source transfer")
         if self.proc is None:
             return
-        if self.proc.poll() is None:
-            self.proc.terminate()
+        if crash or self.proc.poll() is None:
+            if crash:
+                self.proc.kill()
+            else:
+                self.proc.terminate()
             try:
                 self.proc.wait(timeout=18)
             except subprocess.TimeoutExpired:
@@ -188,22 +193,23 @@ def supervised(env, root, server, cmd):
                 while process.poll() is None:
                     if time.monotonic() >= deadline:
                         raise RuntimeError("real media acceptance timed out")
-                    for action in ("stop", "start", "short-reserve", "normal-reserve"):
+                    for action in ("crash", "stop", "start", "short-reserve", "normal-reserve"):
                         marker = Path(directory) / action
                         if not marker.exists():
                             continue
                         if action != "start":
-                            server.stop()
+                            server.stop(crash=action == "crash")
                         if action == "short-reserve":
-                            # Bound the real service's 30 attempts on damaged input.
+                            # Bound recovery after a crash and retries on damaged input.
                             server.env["OUTBOX_RESERVE_FOR"] = "4s"
                         elif action == "normal-reserve":
                             server.env.pop("OUTBOX_RESERVE_FOR", None)
+                        if action in ("short-reserve", "normal-reserve"):
                             port = int((Path(directory) / "port").read_text())
                             if not 1024 <= port <= 65535:
                                 raise ValueError("expected a private relay port")
                             server.env["MEDIA_SIGN_PUBLIC_BASE_URL"] = f"http://127.0.0.1:{port}"
-                        if action != "stop":
+                        if action not in ("stop", "crash"):
                             server.start()
                         print("MediaResizer", action, flush=True)
                         marker.unlink()
@@ -275,7 +281,7 @@ def main():
         report = {
             "flint": commit, "processor": {"version": VERSION, "commit": REVISION, "tools": versions},
             "browser": "Chromium", "recovery": "Starter HTTP and private disk",
-            "faults": ["rejected and dropped callback", "processor stop/start", "temporary status outage",
+            "faults": ["worker crash during source transfer", "rejected and dropped callback", "processor stop/start", "temporary status outage",
                        "truncated download to real worker", "repeat and stale wakeups"],
             "simulatedJobStates": False, "runs": results,
         }
