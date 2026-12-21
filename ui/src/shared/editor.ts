@@ -343,11 +343,11 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
     }
   }
 
-  function show(patch: Partial<EditorState>) {
+  function show(patch: Partial<EditorState>, keepEdits?: Set<string>) {
     if (wizard && patch.wizardChoices) {
       for (const [key, choices] of Object.entries(patch.wizardChoices)) {
-        // A rejected save may describe a selection the user has already
-        // replaced. Retain the new choice only if it is still permitted.
+        // Refresh revoked labels even when the reply predates a local edit.
+        if (keepEdits?.has(key)) continue
         const value = fieldEntry(state.values, key)
         if (value != null && !choices.some(item => !item.disabled && item.value === String(value))) {
           edited = { ...edited, [key]: null }
