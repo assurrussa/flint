@@ -14,7 +14,7 @@ panel := flint.New(flint.Config{
 },
     flint.IndependentAuth(flint.IndependentAuthConfig{
         Security: flint.AdminSecurityConfig{
-            RequireMFA: true,
+            MFA: flint.MFARequired,
         },
     }),
     flint.Access(flint.AccessConfig{Administrators: true}),
@@ -64,7 +64,7 @@ go run . flint:admin:password staff@example.test
 
 ```go
 flint.IndependentAuthConfig{
-    Security: flint.AdminSecurityConfig{RequireMFA: true},
+    Security: flint.AdminSecurityConfig{MFA: flint.MFARequired},
     Providers: []flint.SSOProvider{
         {Key: "work", Label: "Корпоративный SSO", Adapter: oidcAdapter},
     },

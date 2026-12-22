@@ -11,13 +11,13 @@ Use the public package in application code. Types marked `internal` are implemen
 
 ### MCP
 
-`func MCP(panel *flint.Panel) MCPBridge` · [Source](../../ext/ext.go#L26)
+`func MCP(panel *flint.Panel) MCPBridge` · [Source](../../ext/ext.go#L27)
 
 MCP returns transport and agent operation hooks for panel.
 
 ### Media
 
-`func Media(panel *flint.Panel) MediaBridge` · [Source](../../ext/ext.go#L23)
+`func Media(panel *flint.Panel) MediaBridge` · [Source](../../ext/ext.go#L24)
 
 Media returns server-side upload and media maintenance hooks for panel.
 
@@ -25,29 +25,29 @@ Media returns server-side upload and media maintenance hooks for panel.
 
 ### MCPBridge
 
-`type MCPBridge struct` · [Source](../../ext/ext.go#L18)
+`type MCPBridge struct` · [Source](../../ext/ext.go#L19)
 
 MCPBridge provides MCP transport and agent operation hooks for MCP and AI adapters.
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`AgentOperations`](../../ext/ext.go#L133) | `AgentOperations(ctx context.Context, limits ...flint.MCPResource) (*flint.AgentOperations, error)` AgentOperations binds a trusted, explicitly selected application projection to one employee. |
-| [`AgentSection`](../../ext/ext.go#L150) | `AgentSection(ctx context.Context, key string, field string, permission string, section flint.MCPSection) (*flint.AgentOperations, error)` AgentSection binds one draft-only host field. No external grant is created. |
-| [`Open`](../../ext/ext.go#L106) | `Open(ctx context.Context, token string) (*flint.MCPReader, error)` Open verifies a local client's personal key before transport startup. |
-| [`OpenDeveloper`](../../ext/ext.go#L124) | `OpenDeveloper(ctx context.Context, token string) (*flint.DeveloperSession, error)` OpenDeveloper verifies a dedicated developer token before starting stdio. |
-| [`OpenRemote`](../../ext/ext.go#L115) | `OpenRemote(ctx context.Context, identity flint.MCPIdentity) (*flint.MCPReader, error)` OpenRemote admits one HTTP request after verification by the host. |
+| [`AgentOperations`](../../ext/ext.go#L134) | `AgentOperations(ctx context.Context, limits ...mcp.Resource) (mcp.AgentOperations, error)` AgentOperations binds a trusted, explicitly selected application projection to one employee. |
+| [`AgentSection`](../../ext/ext.go#L143) | `AgentSection(ctx context.Context, key string, field string, permission string, section mcp.Section) (mcp.AgentOperations, error)` AgentSection binds one draft-only host field. No external grant is created. |
+| [`Open`](../../ext/ext.go#L107) | `Open(ctx context.Context, token string) (*mcp.Reader, error)` Open verifies a local client's personal key before transport startup. |
+| [`OpenDeveloper`](../../ext/ext.go#L125) | `OpenDeveloper(ctx context.Context, token string) (*mcp.DeveloperSession, error)` OpenDeveloper verifies a dedicated developer token before starting stdio. |
+| [`OpenRemote`](../../ext/ext.go#L116) | `OpenRemote(ctx context.Context, identity mcp.Identity) (*mcp.Reader, error)` OpenRemote admits one HTTP request after verification by the host. |
 
 ### MediaBridge
 
-`type MediaBridge struct` · [Source](../../ext/ext.go#L13)
+`type MediaBridge struct` · [Source](../../ext/ext.go#L14)
 
 MediaBridge provides upload admission and media lifecycle hooks for storage adapters.
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`ActiveKey`](../../ext/ext.go#L90) | `ActiveKey(ctx context.Context, target resource.UploadTarget) (string, error)` ActiveKey lets a server-side processor stop serving an original once the resource has detached it or moved the record to the trash. |
-| [`AuthorizeUpload`](../../ext/ext.go#L37) | `AuthorizeUpload(ctx context.Context, target resource.UploadTarget) (resource.Upload, error)` AuthorizeUpload resolves the installed field's upload settings after applying the same record visibility and update policy as the edit form. |
-| [`CompleteRichTextUpload`](../../ext/ext.go#L46) | `CompleteRichTextUpload(ctx context.Context, target resource.UploadTarget, receipt string) (string, error)` CompleteRichTextUpload runs an explicitly background-safe attachment binding under the verified actor. |
-| [`ManagedKey`](../../ext/ext.go#L80) | `ManagedKey(ctx context.Context, target resource.UploadTarget) (string, error)` ManagedKey verifies the stored reference before an integration reclaims a superseded source. It is for server-side storage maintenance only. |
-| [`PromoteFile`](../../ext/ext.go#L68) | `PromoteFile(ctx context.Context, target resource.UploadTarget, source string, ready string) (bool, error)` PromoteFile switches an admitted upload to a ready rendition inside the integration's writer transaction. This is a server-only maintenance API. |
-| [`ResumableFields`](../../ext/ext.go#L58) | `ResumableFields() []resource.ResumableUploadField` ResumableFields returns the server-side declarations for editable TUS fields after the panel has been registered. No record data is returned. |
+| [`ActiveKey`](../../ext/ext.go#L91) | `ActiveKey(ctx context.Context, target resource.UploadTarget) (string, error)` ActiveKey lets a server-side processor stop serving an original once the resource has detached it or moved the record to the trash. |
+| [`AuthorizeUpload`](../../ext/ext.go#L38) | `AuthorizeUpload(ctx context.Context, target resource.UploadTarget) (resource.Upload, error)` AuthorizeUpload resolves the installed field's upload settings after applying the same record visibility and update policy as the edit form. |
+| [`CompleteRichTextUpload`](../../ext/ext.go#L47) | `CompleteRichTextUpload(ctx context.Context, target resource.UploadTarget, receipt string) (string, error)` CompleteRichTextUpload runs an explicitly background-safe attachment binding under the verified actor. |
+| [`ManagedKey`](../../ext/ext.go#L81) | `ManagedKey(ctx context.Context, target resource.UploadTarget) (string, error)` ManagedKey verifies the stored reference before an integration reclaims a superseded source. It is for server-side storage maintenance only. |
+| [`PromoteFile`](../../ext/ext.go#L69) | `PromoteFile(ctx context.Context, target resource.UploadTarget, source string, ready string) (bool, error)` PromoteFile switches an admitted upload to a ready rendition inside the integration's writer transaction. This is a server-only maintenance API. |
+| [`ResumableFields`](../../ext/ext.go#L59) | `ResumableFields() []resource.ResumableUploadField` ResumableFields returns the server-side declarations for editable TUS fields after the panel has been registered. No record data is returned. |

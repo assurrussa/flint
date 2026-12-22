@@ -16,13 +16,14 @@ authentication, validation, database transactions and business logic.
 
 ## Start here
 
-Requires Go 1.27.5 and Laravel Go v0.4.0. React 19 and Vue 3.5 clients have full
-feature and SDK parity. Prebuilt client bundles live in the zero-dependency
-`github.com/assurrussa/flint-assets` module so Go-only apps need no Node.js build.
+Requires Go 1.27.5 and Laravel Go v0.5.0. React 19 and Vue 3.5 clients have full
+feature and SDK parity (263 exports each). Prebuilt client bundles live in the
+zero-dependency `github.com/assurrussa/flint-assets` module so Go-only apps need
+no Node.js build.
 
-[Install Flint v1.0.0-rc.2](docs/installation.md#install-the-go-module) and add
+[Install Flint v1.0.0](docs/installation.md#install-the-go-module) and add
 only the [optional adapters](docs/integrations.md#install-matching-versions)
-you need at `v0.1.0-rc.2`.
+you need at `v0.1.0`.
 
 | Your starting point | First step |
 | --- | --- |
@@ -79,7 +80,11 @@ See [Posts with your own handlers](docs/standalone-forms.md).
 ## Optional model-backed CRUD
 
 When you want conventional resource screens, [declare a typed model resource](docs/resources.md)
-with explicit fields, scopes, policies and per-actor/per-record dynamic field
+with unified `flint.Model[T](flint.Resource[T]{...})`: explicit fields
+(`Text`, `Select`, `KeyValue`, `Color`, lazy `Markdown`/`Code`, `JSONRepeater`,
+`Tags`, `RichText`, files), multi-value `WhereIn` filters, rich `When` rules,
+native relationships (`BelongsTo` with `+ Create` modal, `BelongsToMany` with
+editable `PivotFields`), scopes, policies and per-actor/per-record dynamic field
 visibility (`AuthorizeFields` / `AuthorizeRecordFields`). See the
 [posts tutorial](docs/posts-tutorial.md) or
 [Order fields by role and organization](docs/organization-fields.md).
@@ -108,9 +113,12 @@ Browse the [complete English guide](docs/index.md), the
 ## Build a panel with custom components
 
 Scaffold a React or Vue workspace with `go run . flint:install --ui`, run
-`npm run dev` for Vite HMR in `APP_ENV=local`, and drop pages, fields or
-widgets into `pages/`, `fields/` and `widgets/` for auto-discovery. See
-[Client SDK](docs/sdk.md#prepare-and-build) and the
+`npm run dev` for Vite HMR in `APP_ENV=local`, and drop pages, fields, cells or
+widgets into `pages/`, `fields/`, `cells/` and `widgets/` for auto-discovery.
+Build dashboards and custom screens with zero-dependency `<Chart>`, `<MetricCard>`,
+`Card`, `Popover`, `DropdownMenu`, `EmptyState`, `Skeleton`, open SVG icons
+(`registerIcons` / `Config.Icons`) and standalone `notify()` / `confirmAction()`.
+See [Client SDK](docs/sdk.md#prepare-and-build) and the
 [component gallery](docs/component-gallery.md).
 
 ## Call panel operations from Go
@@ -118,7 +126,7 @@ widgets into `pages/`, `fields/` and `widgets/` for auto-discovery. See
 ### Read a registered resource
 
 [Read a record or list a page](docs/go-api.md#read-a-registered-resource)
-through `panel.Resources()` using the caller's verified principal and scope.
+through `panel.Records()` using the caller's verified principal and scope.
 
 ### Update a registered resource
 
@@ -133,12 +141,12 @@ Use `make check-fast` while iterating, `make check` before opening a PR and
 
 ### Quick checks during development
 
-[Choose a focused check](CONTRIBUTING.md#quick-checks-during-development) for
+[Choose a focused check](CONTRIBUTING.md#build-and-check-flint) for
 Go, clients, generated assets or documentation.
 
 ### Full checks before integration
 
-[Run the complete checks](CONTRIBUTING.md#full-checks-before-integration) with
+[Run the complete checks](CONTRIBUTING.md#additional-targeted-checks) with
 dedicated test databases.
 
 ## Contributing

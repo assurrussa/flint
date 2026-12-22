@@ -25,20 +25,26 @@ npm run dev
   В продакшене HMR полностью отключён, и сервер проверяет SHA-256 целостность
   всех ассетов по `flint-manifest.json`.
 
-## 2. Auto-discovery страниц, полей и виджетов
+## 2. Автоматическое обнаружение страниц, полей, ячеек и виджетов
 
-Плагин `flintBuild` в `vite.config.ts` автоматически обнаруживает компоненты по
+Плагин `flintBuild` в `vite.config.ts` автоматически находит компоненты по
 каталогам и перезагружает виртуальные модули при добавлении новых файлов в `dev`:
 
 ```ts
-export default flintBuild({
-  pagesDir: './pages',     // pages/SalesReport.tsx -> "App/SalesReport"
+import { defineConfig } from 'vite'
+import { flintBuild } from '@assurrussa/flint-react/build'
+
+export default defineConfig(() => flintBuild('react', {
+  pagesDir: './pages',     // pages/Analytics.tsx -> "Analytics"
   fieldsDir: './fields',   // fields/StockCodeField.tsx -> "app.field.stock-code"
   widgetsDir: './widgets', // widgets/RevenueWidget.tsx -> "app.widget.revenue"
-})
+  cellsDir: './cells',     // cells/StatusCell.tsx -> "app.cell.status"
+}))
 ```
 
-Поддерживаются и явные мапы (`pages`, `fields`, `slots`) для нестандартных путей.
+Для Vue замените `'react'` на `'vue'` и импортируйте `flintBuild` из
+`@assurrussa/flint-vue/build`. Поддерживаются и явные мапы (`pages`, `fields`,
+`cells`, `slots`) для нестандартных идентификаторов и путей.
 
 ## 3. Генерация через Artisan CLI
 
@@ -57,20 +63,22 @@ func AnalyticsPage(authorize func(*web.Request) error) flint.Module {
     return flint.Page(flint.PageOptions{
         ID:        "app.analytics",
         Path:      "/analytics",
-        Component: "App/Analytics",
+        Component: "Analytics",
         Title:     "Аналитика",
-        Menu:      true,
+        Icon:      "chart",
         Authorize: authorize,
-        Load: func(r *web.Request) (inertia.Props, error) {
-            return inertia.Props{"summary": loadSummary(r.Context())}, nil
+        Load: func(r *web.Request) (any, error) {
+            return map[string]any{"summary": loadSummary(r.Context())}, nil
         },
     })
 }
 ```
 
-Для слотов интерфейса (шапка, дашборд, до/после формы ресурса) используйте
-`flint.ShareSlot` с позициями `flint.SlotDashboardBefore`,
-`flint.SlotDashboardAfter`, `flint.SlotResourceFormAside` и др.
+Страница с `Title` попадает в боковое меню автоматически; чтобы скрыть её из
+навигации (например, детальную страницу), задайте `Hidden: true` и `Parent`.
+Для передачи данных в слоты интерфейса (`flint.SlotDashboardBefore`,
+`flint.SlotDashboardAfter`, `flint.SlotResourceFormAside` и др.) используйте
+`flint.ShareSlot` в поле `Module.Share`.
 
 ## 5. Проверка перед продакшеном
 

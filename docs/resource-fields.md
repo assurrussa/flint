@@ -246,3 +246,38 @@ fill the viewport. Closing a changed form prompts before discarding the draft.
 Save, delete and cancel use the same [return link](datagrid.md#returning-from-a-resource-form)
 as a full page. Rebuild custom React and Vue clients with the matching SDK to
 use the optional `ResourcePresentation`, `FormSurface` and `FormTab` types.
+
+## Structured fields, lazy editors and custom cells
+
+Flint includes built-in Go builders and matching React/Vue controls for common
+structured fields:
+
+- **Key-value pairs (`fields.KeyValue`)** — edit flat `map[string]string` maps
+  with optional `fields.MaxPairs`, `fields.KeyValueLabels` and `fields.KeyValuePlaceholders`.
+- **Hex colors (`fields.Color`)** — normalized `#rrggbb` swatch picker with
+  server-side hex validation.
+- **Markdown (`fields.Markdown`) and Code (`fields.Code`)** — lazy-loaded
+  editors (0 KB added to cold list/form bundles until rendered) with
+  `fields.CodeLanguage`, `fields.CodeLineNumbers` and `fields.CodeRows`.
+- **JSON arrays (`fields.JSONRepeater`)** — edit structured sub-objects stored
+  in a single JSON column with `fields.MinItems`, `fields.MaxItems` and
+  `fields.RepeaterReorderable`.
+- **Inline tags (`fields.Tags`)** — free-form string chips stored as JSON arrays
+  with `fields.TagSuggestions` and `fields.MaxTagLength`.
+
+```go
+extraFields := []flint.Field{
+    fields.Color("accent", "Brand color", fields.Editable()),
+    fields.KeyValue("meta", "Metadata", fields.Editable(), fields.MaxPairs(20)),
+    fields.Markdown("notes", "Release notes", fields.Editable()),
+    fields.Code("template", "HTML template", fields.Editable(), fields.CodeLanguage("html")),
+    fields.Tags("labels", "Labels", fields.Editable(), fields.TagSuggestions("urgent", "vip")),
+}
+```
+
+To customize how a column renders in the index table or detail view with a
+React/Vue component instead of plain text, declare `fields.IndexComponent("app.cell.status")`
+or `fields.DisplayComponent("app.cell.status")` (auto-discovered from `cells/`).
+For multi-value list filtering over SQL `WHERE IN`, combine `fields.FilterMultiSelect()`
+or `crud.In("status", ...)` on your resource filters. Conditional visibility via
+`resource.When` supports `Equals`, `NotEqual`, `In`, `NotIn`, `Empty` and `NotEmpty`.

@@ -31,14 +31,22 @@ Flint добавляет модульную Inertia-админку в прило
 - [Авторизация и политики](authorization.md) — Проверка допуска сотрудников, политики маршрутов и защита записей на сервере.
 - [Роли, права и предпросмотр роли](access.md) — Модуль `flint.Access`, разрешения, области действия и безопасный read-only Role Preview.
 - [Динамические права на поля](organization-fields.md) — Видимость и редактируемость полей по роли и записи через `AuthorizeFields` и `AuthorizeRecordFields`.
+- [Программный Go API панели](go-api.md) — Под-фасады `Records()`, `Access()`, `Auth()`, `Operations()`, `Appearance()`, `History()` и `Inbox()`.
 
-## Интерфейс и данные
+## Ресурсы и данные
 
-- [Model-backed CRUD ресурсы](resources.md) — Подключение типизированной модели Laravel Go, полей, скоупов, ревизий, корзины и восстановления.
+- [CRUD-ресурсы на моделях](resources.md) — Подключение типизированной модели Laravel Go, полей, скоупов, ревизий, корзины и восстановления.
+- [Поля, фильтры, файлы и локализация](fields-and-files.md) — `KeyValue`, `Color`, `Markdown`, `Code`, `JSONRepeater`, `Tags`, `WhereIn`, загрузки и `lang/*.json`.
+- [Связи, Pivot-поля и быстрое создание](relations.md) — `BelongsTo` с `+ Create`, зависимые списки, `Tree`, `BelongsToMany` с `PivotFields` и `flint.Related`.
+- [Действия, пакетное редактирование и аудит](actions-and-data.md) — `Action`, `CommandEditor`, `BatchEdit`, импорт/экспорт CSV/XLSX и история с откатом.
+
+## Интерфейс и расширение
+
 - [Автономный DataGrid](grids.md) — Таблицы, фильтры, сортировка и действия строк через `GetGrid` и `RenderGrid` без регистрации CRUD.
 - [Автономные формы](forms.md) — Формы на собственных POST/PUT-обработчиках Laravel через `GetForm` и `RenderForm`.
-- [Кастомные страницы React и Vue](custom-pages.md) — Регистрация собственных Inertia-страниц, auto-discovery (`pagesDir`, `fieldsDir`, `widgetsDir`) и Vite HMR.
-- [Клиентский SDK и компоненты](sdk.md) — Пакеты `@assurrussa/flint-react` и `@assurrussa/flint-vue`, автономные `./ui`, `./datagrid`, `./form` и Tailwind v4.
+- [Кастомные страницы React и Vue](custom-pages.md) — Собственные Inertia-страницы, auto-discovery (`pagesDir`, `fieldsDir`, `widgetsDir`, `cellsDir`) и Vite HMR.
+- [UI-компоненты, ячейки и графики](ui-components.md) — Кастомные ячейки, открытые SVG-иконки, `<Chart>`, `<MetricCard>`, примитивы и автономные пакеты.
+- [Клиентский SDK и автономные пакеты](sdk.md) — Пакеты `@assurrussa/flint-react` и `@assurrussa/flint-vue`, subpath-точки входа и Tailwind v4.
 
 ## Безопасность и эксплуатация
 

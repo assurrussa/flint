@@ -276,3 +276,46 @@ at startup. Other resources continue to work with the previous client.
 
 Run `make test-browser-relations` for the Starter and `make test-consumer`
 for the packaged SDKs and the training application.
+
+## Editable pivot fields on BelongsToMany
+
+When a join table carries extra attributes (such as `role` or `expires_at` on a
+project membership), declare them directly on `flint.BelongsToMany` with
+`PivotFields(...)` (or on a relation manager via `flint.Related.PivotFields(...)`):
+
+```go
+members := flint.BelongsToMany[Project](
+    "members", "Members", "members", availableUsers,
+    func(u User) string { return u.Name },
+    fields.Editable(), fields.SearchChoicesBy("name"),
+).AllowAttach(canLinkMember).AllowDetach(canLinkMember).PivotFields(
+    fields.Select("role", "Project role", memberRoles, fields.Editable(), fields.Required()),
+    fields.Date("expires_at", "Access until", fields.Editable(), fields.Nullable()),
+).Build()
+```
+
+Pivot fields respect `AuthorizeFields` and `AuthorizeRecordFields` using
+composite keys (`members.role`, `members.expires_at`), participate in signed
+concurrency snapshots, advance numeric revisions on pivot-only edits, and record
+diffs in audit history.
+
+## QuickCreate modal on BelongsTo
+
+Allow staff to create a missing related record without leaving an unsaved parent
+form by chaining `WithQuickCreate(targetResourceKey, fieldKeys...)` on
+`flint.BelongsTo` (or `fields.QuickCreate(...)` on options):
+
+```go
+seller := flint.BelongsTo[Product](
+    "seller", "Seller", "seller", availableSellers,
+    func(s Seller) string { return s.Name },
+    fields.Editable(), fields.Required(),
+).WithQuickCreate("sellers", "name", "email")
+```
+
+The server checks `resource.Create` on the target resource and hides the
+`+ Create` button automatically when the actor lacks permission or when
+read-only `RolePreview` is active. Submitting the modal runs the target
+resource's normal `AuthorizeFields`, `ValidateCreate` and database transaction,
+then selects the newly created record in the parent form without losing unsaved
+edits.

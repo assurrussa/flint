@@ -1,12 +1,12 @@
 # Add an admin page
 
-Use `flint.Page` for a screen whose data and markup belong to your application.
-You can build a panel entirely from these pages. No resource registration,
-CRUD module or DataGrid is required. A page can contain your own chart,
-table, editor or a few lines of text.
+Use `flint.Page` whenever a screen needs custom markup, visualizations or
+interactive workflows owned directly by your application. You can build an
+entire panel from custom pages without registering CRUD or DataGrid, or mix
+them alongside model resources in the same navigation shell.
 
-For a standard list and a form, follow [My posts](standalone-forms.md).
-The embedded clients already include those screens.
+For standard lists and forms that require no frontend build, follow
+[My posts](standalone-forms.md) to use the prebuilt React and Vue screens.
 
 ![Analytics in the React consumer with a period selector, chart and source list](custom-analytics-react.png)
 
@@ -75,11 +75,13 @@ For React, use `flint.React` and `os.DirFS("flint-ui/react/dist")`.
 [Prepare the matching SDK](sdk.md) and create the component below
 before starting the app with the new page.
 
-New scaffolds set `pagesDir: './pages'` in
-`flintBuild`. The SDK discovers components when you build, wraps each in
-`Shell` and includes its name in the client manifest. A nested file such as
-`pages/Reviews/Show.vue` maps to `Reviews/Show`. Keep reusable components
-outside this directory. The `Flint/` namespace is reserved for built-in pages.
+New scaffolds configure `pagesDir: './pages'`, `fieldsDir: './fields'`,
+`widgetsDir: './widgets'` and `cellsDir: './cells'` in `flintBuild`. The SDK
+discovers components automatically during `npm run dev` (Vite HMR) and
+`npm run build`, wraps discovered pages in `Shell` and records their names in
+`flint-manifest.json`. A nested file such as `pages/Reviews/Show.vue` maps to
+`Reviews/Show`. Keep shared helper components outside these directories; the
+`Flint/` namespace is reserved for built-in pages.
 
 For an existing client that boots, run `go run . flint:prepare-ui` from the application
 root, then [match the Vite peer and refresh the SDK lockfile](upgrading.md#refresh-an-existing-custom-client) in the client directory.

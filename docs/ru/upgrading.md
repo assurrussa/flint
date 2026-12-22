@@ -1,6 +1,6 @@
 # Обновление Flint
 
-Инструкция описывает обновление приложения до Flint `v1.0.0-rc.2` и Laravel Go `v0.4.0`.
+Инструкция описывает обновление приложения до Flint `v1.0.0` и Laravel Go `v0.5.0`.
 Перед обновлением сделайте резервную копию базы данных и зафиксируйте текущие
 версии зависимостей.
 
@@ -17,28 +17,33 @@ go run . flint:upgrade --json
 Обновляйте ядро `flint` и модуль предсобранных ассетов `flint-assets` синхронно:
 
 ```sh
-go get github.com/assurrussa/flint@v1.0.0-rc.2
-go get github.com/assurrussa/flint-assets@v1.0.0-rc.2
+go get github.com/assurrussa/flint@v1.0.0
+go get github.com/assurrussa/flint-assets@v1.0.0
 ```
 
 Если вы используете опциональные адаптеры (`gouploads`, `mediaresizer`, `mcp`,
 `analytics`, `authhub`, `notifyhub`, `oidc`, `locks`), обновите их до
-соответствующего тега `v0.1.0-rc.2`:
+соответствующего тега `v0.1.0`:
 
 ```sh
 go mod tidy
 go mod verify
 ```
 
-### Основные изменения Go API в v1.0.0-rc.2
+### Основные изменения Go API в v1.0.0
 
+- **Laravel Go v0.5.0:** поддержка `go.laravel.com/lang` (`lang/*.json`) и
+  адаптеров AI SDK (`ai.LaravelAgent`, `ai.LaravelPrompt`).
+- **Единый `flint.Resource[T]` и пакет `flint/mcp`:** опции модели можно задавать
+  прямо в `flint.Resource[T]`; конструкторы MCP вынесены в
+  `github.com/assurrussa/flint/mcp`.
 - **Вынесенные ассеты:** внешние потребители встроенного UI передают
   `ClientFS: flintreact.FS()` или `flintvue.FS()` из
   `github.com/assurrussa/flint-assets/{react,vue}`.
 - **Вынесенные интеграции:** `authhub`, `notifyhub`, `oidc` и `locks`
   импортируются из `github.com/assurrussa/flint/integrations/<name>`.
 - **Именованные поля структур:** используйте keyed-литералы для `flint.Config`,
-  `flint.ModelOptions[T]`, `flint.Grid`, `flint.GridAction`,
+  `flint.Resource[T]`, `flint.ModelOptions[T]`, `flint.Grid`, `flint.GridAction`,
   `flint.IndependentAuthConfig`, `resource.Mutation`, `resource.GridPresentation`
   и `resource.GridFilterLinks`.
 

@@ -1,6 +1,6 @@
 # Upgrading a host application
 
-These steps target Flint `v1.0.0-rc.2` with Laravel Go `v0.4.0`. Record your
+These steps target Flint `v1.0.0` with Laravel Go `v0.5.0`. Record your
 running versions and take a database backup before modifying dependencies.
 
 ## Record the running version
@@ -22,10 +22,13 @@ prefix, enabled optional adapters and custom UI workspace directory.
 Always use keyed struct literals (`flint.Config{BasePath: ...}`) rather than
 positional literals so newly added optional fields never break compilation.
 
-### Panel, model and mutation literals
+### Panel, model, MCP and mutation literals
 
-Use keyed fields on `flint.Config`, `flint.ModelOptions[T]` and
-`resource.Mutation`:
+Use keyed fields on `flint.Config`, unified `flint.Resource[T]` (or
+`flint.ModelOptions[T]` when kept separate) and `resource.Mutation`. Import MCP
+builders from `github.com/assurrussa/flint/mcp` and call `*flint.Panel`
+operations through `Records()`, `Access()`, `Auth()`, `Operations()`,
+`Appearance()`, `History()` and `Inbox()`:
 
 ```go
 panel := flint.Config{BasePath: "/office", Client: flint.React}
@@ -79,11 +82,11 @@ the full command list and recent API cleanups.
 
 1. Update Flint and `flint-assets` together (keep versions aligned):
    ```sh
-   go get github.com/assurrussa/flint@v1.0.0-rc.2
-   go get github.com/assurrussa/flint-assets@v1.0.0-rc.2
+   go get github.com/assurrussa/flint@v1.0.0
+   go get github.com/assurrussa/flint-assets@v1.0.0
    ```
 2. Update any [optional adapters](integrations.md#install-matching-versions)
-   used by your application to `v0.1.0-rc.2` (including `authhub`, `notifyhub`,
+   used by your application to `v0.1.0` (including `authhub`, `notifyhub`,
    `oidc` and `locks` if extracted from older imports).
 3. Run `go mod tidy` and `go mod verify`, confirming no local `replace` rules
    remain.

@@ -14,28 +14,27 @@ needs. Register it alongside the application's existing modules.
 | Give an assistant application metadata | [Developer MCP](developer-mcp.md) | Separate local credential and selected resource metadata. |
 | Expose selected records to employees | [MCP integration](../integrations/mcp/README.md) | Choose local keys or remote OAuth. Configure read fields and proposals explicitly. |
 | Deliver and update notices | [NotifyHub](../integrations/notifyhub/README.md) and [realtime](../realtime/README.md) | Use the host's verified recipient and transport. |
-| Sign in with AuthHub | [AuthHub](../reference/go/integrations-authhub.md) | Connect independent accounts to an AuthHub server. See [SSO](admin-auth.md#connect-independent-accounts-to-sso). |
-| Sign in with OpenID Connect | [OIDC](../reference/go/integrations-oidc.md) | Connect independent accounts to a confidential OIDC provider. See [OpenID Connect](admin-auth.md#use-openid-connect-on-its-own). |
-| Coordinate leases across replicas | [Locks](../reference/go/integrations-locks.md) | Add distributed locks over Laravel Redis. See [Coordinate work across replicas](go-api.md#coordinate-work-across-replicas). |
+| Sign in with AuthHub | [AuthHub](../integrations/authhub/README.md) | Connect independent accounts to an AuthHub server. See [SSO](admin-auth.md#connect-independent-accounts-to-sso). |
+| Sign in with OpenID Connect | [OIDC](../integrations/oidc/README.md) | Connect independent accounts to a confidential OIDC provider. See [OpenID Connect](admin-auth.md#use-openid-connect-on-its-own). |
+| Coordinate leases across replicas | [Locks](../integrations/locks/README.md) | Add distributed locks over Laravel Redis. See [Coordinate work across replicas](go-api.md#coordinate-work-across-replicas). |
 | Read GA4 or Search Console reports | [Analytics](../integrations/analytics/README.md) | Choose service accounts or per-site OAuth. Set view and connection policies. Run the scheduler and worker. |
 
 ## Install matching versions
 
-Install [Flint core `v1.0.0-rc.2`](installation.md#install-the-go-module)
-in your application first. Each adapter is a separate Go module. For this
-release candidate, use `v0.1.0-rc.2` for each adapter you need. MediaResizer
-also depends on GoUploads. You can install these modules without a local
-checkout of Flint.
+Install [Flint core `v1.0.0`](installation.md#install-the-go-module)
+in your application first. Each adapter is a separate Go module tagged at
+`v0.1.0`. MediaResizer also depends on GoUploads. You can install these modules
+without a local checkout of Flint.
 
 ```sh
-go get github.com/assurrussa/flint/integrations/gouploads@v0.1.0-rc.2
-go get github.com/assurrussa/flint/integrations/mediaresizer@v0.1.0-rc.2
-go get github.com/assurrussa/flint/integrations/mcp@v0.1.0-rc.2
-go get github.com/assurrussa/flint/integrations/analytics@v0.1.0-rc.2
-go get github.com/assurrussa/flint/integrations/authhub@v0.1.0-rc.2
-go get github.com/assurrussa/flint/integrations/notifyhub@v0.1.0-rc.2
-go get github.com/assurrussa/flint/integrations/oidc@v0.1.0-rc.2
-go get github.com/assurrussa/flint/integrations/locks@v0.1.0-rc.2
+go get github.com/assurrussa/flint/integrations/gouploads@v0.1.0
+go get github.com/assurrussa/flint/integrations/mediaresizer@v0.1.0
+go get github.com/assurrussa/flint/integrations/mcp@v0.1.0
+go get github.com/assurrussa/flint/integrations/analytics@v0.1.0
+go get github.com/assurrussa/flint/integrations/authhub@v0.1.0
+go get github.com/assurrussa/flint/integrations/notifyhub@v0.1.0
+go get github.com/assurrussa/flint/integrations/oidc@v0.1.0
+go get github.com/assurrussa/flint/integrations/locks@v0.1.0
 ```
 
 Import the selected adapters in your bootstrap before running `go mod tidy`.
@@ -53,7 +52,7 @@ first check the nested module at its own version. For example, run the
 following for GoUploads.
 
 ```sh
-go mod download -json github.com/assurrussa/flint/integrations/gouploads@v0.1.0-rc.2
+go mod download -json github.com/assurrussa/flint/integrations/gouploads@v0.1.0
 ```
 
 Check the returned module path, version and checksums. If the module

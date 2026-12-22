@@ -63,11 +63,23 @@ pages register `<module ID>.view`, such as `app.insights.view`. RBAC widgets
 register `app.widget.<key>.view`. Changing a widget's `--key` also changes
 its permission. The generator prints the exact key.
 
-New clients discover `pages/Insights.tsx` or `pages/Insights.vue` through
-`pagesDir: './pages'`. Add `'app.widget.stats': './widgets/StatsWidget.tsx'`
-to the React `slots` map in `flintBuild`, or use `./widgets/StatsWidget.vue`
-for Vue. Run `npm ci && npm run typecheck:extensions && npm run build` in
-each client, then point the panel at that client's `dist`.
+New workspaces scaffolded with `flint:install --ui` enable zero-config
+auto-discovery in `vite.config.ts`:
+
+- `pagesDir: './pages'` maps `pages/Insights.tsx` (or `.vue`) to `Insights`
+- `fieldsDir: './fields'` maps `fields/StockCodeField.tsx` to `app.field.stock-code`
+- `widgetsDir: './widgets'` maps `widgets/StatsWidget.tsx` to `app.widget.stats`
+- `cellsDir: './cells'` maps `cells/StatusCell.tsx` to `app.cell.status` (used with `fields.DisplayComponent` or `fields.IndexComponent`)
+
+You can still supply explicit `pages`, `fields`, `cells` or `slots` maps when
+you need custom IDs or paths. Run `npm ci && npm run typecheck:extensions && npm run build`
+in each client, then point the panel at that client's `dist` (or use
+`npm run dev` with `Config.Vite` in `APP_ENV=local`).
+
+To register custom SVG icons alongside the built-in set, call
+`registerIcons({ invoice: '<svg ...>...</svg>' })` in your client entry point
+(or pass SVG markup via `Config.Icons` on the Go side so React and Vue share
+the exact same icons).
 
 Omit `--client` to use the configured client or select `react` or `vue`.
 With `--client both`, each command writes one Go file and both components.
@@ -104,12 +116,16 @@ With a custom `--ui-dir`, this mode writes to `react/` and `vue/` beneath
 that directory. The generator checks all destinations before writing.
 Failing to write the last editor also rolls back the first editor.
 
-Add the component ID to `fields` in `flint-ui/vue/vite.config.ts`.
-Keep existing fields, pages and slots.
+If you use auto-discovery (`fieldsDir: './fields'`), `fields/StockCodeField.vue`
+is registered automatically as `app.field.stock-code`. To bind a custom ID or
+path explicitly, pass it in `flintBuild` inside `flint-ui/vue/vite.config.ts`:
 
 ```ts
 export default defineConfig(() => flintBuild('vue', {
   pagesDir: './pages',
+  fieldsDir: './fields',
+  widgetsDir: './widgets',
+  cellsDir: './cells',
   fields: { 'app.field.stock-code': './fields/StockCodeField.vue' },
 }))
 ```
