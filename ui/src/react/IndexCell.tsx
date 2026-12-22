@@ -4,6 +4,8 @@ import registeredFields from 'virtual:flint-fields'
 import { GridImage } from '../datagrid/react/GridImage.tsx'
 import type { Field, FieldChoice, FieldValue, ListRecord } from '../shared/contracts.ts'
 import { display } from '../shared/list.ts'
+import { isValidHexColor, normalizeTagList } from '../shared/extraFields.ts'
+import '../shared/extraFields.css'
 import type { Language } from '../shared/locale.ts'
 import type { FieldDisplayProps } from '../shared/primitives.ts'
 import { fieldBadge } from '../shared/recordActions.ts'
@@ -30,6 +32,25 @@ export function recordValue(field: Field, value: FieldValue | undefined, languag
         <Icon name={value ? 'check' : 'close'} />{display(value, language)}
       </span>
     )
+  }
+  if (field.kind === 'color' && typeof value === 'string' && isValidHexColor(value)) {
+    return (
+      <span className="flint-color-badge">
+        <span className="flint-color-dot" style={{ background: value }} aria-hidden="true" />
+        {value}
+      </span>
+    )
+  }
+  if (field.kind === 'tags' && Array.isArray(value)) {
+    const tags = normalizeTagList(value)
+    return tags.length ? <span className="flint-tags-chips">{tags.map(tag => <span key={tag} className="flint-tag-chip">{tag}</span>)}</span> : '—'
+  }
+  if (field.kind === 'keyvalue' && value && typeof value === 'object' && !Array.isArray(value)) {
+    const entries = Object.entries(value)
+    return entries.length ? entries.map(([k, v]) => `${k}: ${String(v ?? '')}`).join(', ') : '—'
+  }
+  if (field.kind === 'json_repeater' && Array.isArray(value)) {
+    return value.length ? `${value.length}` : '—'
   }
   return display(value, language, field.currency, undefined, field.kind)
 }

@@ -11,6 +11,7 @@ export type { FormField, FormProps, FormValue, FormValues, SelectionField, Selec
 
 interface ReactSelectionFormProps extends SelectionFormProps {
   onSelection?: (key: string, values: string[]) => void
+  onKeyValue?: (key: string, value: Record<string, string>) => void
   renderSelection?: (field: ReturnType<typeof formControls>[number]) => ReactNode
   onChange: (key: string, value: FormValue) => void
   onSubmit: () => void
@@ -42,7 +43,7 @@ export function SelectionForm(props: ReactSelectionFormProps) {
       event.preventDefault()
       if (!props.disabled && !fields.some(f => !f.readOnly && f.limit?.over)) props.onSubmit()
     }}>
-      {fields.map(({ key, id, limit, tooltip, placeholder, label, kind, attrs, inputType, step, checked, value, blank, unavailable, options, hint, readOnly, error, selected }, index) => (
+      {fields.map(({ key, id, limit, tooltip, placeholder, label, kind, attrs, inputType, step, checked, value, blank, unavailable, options, hint, readOnly, error, selected, entries }, index) => (
         <div key={key} className="flint-field" data-field-invalid={error ? '' : undefined}>
           {kind === 'checkbox' ? (
             <label className="flint-checkbox">
@@ -60,6 +61,20 @@ export function SelectionForm(props: ReactSelectionFormProps) {
                 onChange={event => props.onSelection?.(key, Array.from(event.currentTarget.selectedOptions, option => option.value))}>
                 {options.map(choice => <option key={choice.value} value={choice.value}>{choice.label}</option>)}
               </select>
+            ) : kind === 'tags' ? (
+              <input {...attrs} type="text" readOnly={readOnly} value={selected.join(', ')}
+                onChange={event => props.onSelection?.(key, event.currentTarget.value.split(',').map(item => item.trim()).filter(Boolean))} />
+            ) : kind === 'keyvalue' ? (
+              <textarea {...attrs} rows={4} readOnly={readOnly}
+                value={entries.map(item => `${item.key}=${item.value}`).join('\n')}
+                onChange={event => {
+                  const next: Record<string, string> = {}
+                  for (const line of event.currentTarget.value.split('\n')) {
+                    const sep = line.indexOf('=')
+                    if (sep > 0) next[line.slice(0, sep).trim()] = line.slice(sep + 1).trim()
+                  }
+                  props.onKeyValue?.(key, next)
+                }} />
             ) : kind === 'select' ? (
               <select {...attrs} value={value} onChange={event => {
                 props.onChange(key, event.currentTarget.value)

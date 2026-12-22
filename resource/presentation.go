@@ -113,14 +113,35 @@ type SectionForm struct {
 // When compares a scalar field against its public string representation,
 // or groups comparisons with All or Any.
 type When struct {
-	Field  string  `json:"field,omitempty"`
-	Equals string  `json:"equals"`
-	All    []*When `json:"all,omitempty"`
-	Any    []*When `json:"any,omitempty"`
+	Field    string   `json:"field,omitempty"`
+	Operator string   `json:"op,omitempty"`
+	Equals   string   `json:"equals,omitempty"`
+	Values   []string `json:"values,omitempty"`
+	All      []*When  `json:"all,omitempty"`
+	Any      []*When  `json:"any,omitempty"`
 }
 
 // Equal compares a field's public value to value.
 func Equal(field, value string) *When { return &When{Field: field, Equals: value} }
+
+// NotEqual matches when a field's public value differs from value.
+func NotEqual(field, value string) *When { return &When{Field: field, Operator: "neq", Equals: value} }
+
+// In matches when a field's public value equals any of the provided values.
+func In(field string, values ...string) *When {
+	return &When{Field: field, Operator: "in", Values: append([]string{}, values...)}
+}
+
+// NotIn matches when a field's public value does not equal any of the provided values.
+func NotIn(field string, values ...string) *When {
+	return &When{Field: field, Operator: "not_in", Values: append([]string{}, values...)}
+}
+
+// Empty matches when a field's value is nil, empty string, or whitespace.
+func Empty(field string) *When { return &When{Field: field, Operator: "empty"} }
+
+// NotEmpty matches when a field's value is present and non-blank.
+func NotEmpty(field string) *When { return &When{Field: field, Operator: "not_empty"} }
 
 // All matches when every condition in a nonempty group is satisfied.
 func All(tests ...*When) *When { return &When{All: append([]*When{}, tests...)} }

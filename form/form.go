@@ -14,6 +14,8 @@ const (
 	textareaKind = "textarea"
 	textKind     = "text"
 	selectKind   = "select"
+	keyValueKind = "keyvalue"
+	tagsKind     = "tags"
 )
 
 // Form holds only public display data. Values may also include submission
@@ -72,6 +74,26 @@ func Date(key, label string) Field {
 	return Field{Key: key, Label: label, Kind: textKind, InputType: "date"}
 }
 
+// DateTime displays a local date and time picker (datetime-local).
+func DateTime(key, label string) Field {
+	return Field{Key: key, Label: label, Kind: textKind, InputType: "datetime-local"}
+}
+
+// Color displays a native color swatch input (#RRGGBB).
+func Color(key, label string) Field {
+	return Field{Key: key, Label: label, Kind: textKind, InputType: "color"}
+}
+
+// KeyValue displays a key/value string pair editor.
+func KeyValue(key, label string) Field {
+	return Field{Key: key, Label: label, Kind: keyValueKind}
+}
+
+// Tags displays a free-form string tag list editor.
+func Tags(key, label string) Field {
+	return Field{Key: key, Label: label, Kind: tagsKind}
+}
+
 // Time displays a wall-clock time (HH:MM or HH:MM:SS), without a date.
 func Time(key, label string) Field {
 	return Field{Key: key, Label: label, Kind: textKind, InputType: "time"}
@@ -122,8 +144,12 @@ func (f Form) Prepare() (Form, error) {
 		switch value.(type) {
 		case string, bool:
 		case []string:
-			if !f.multiKey(key) {
-				return Form{}, fmt.Errorf("form: %q needs a multiselect", key)
+			if !f.multiKey(key) && !f.kindKey(key, tagsKind) {
+				return Form{}, fmt.Errorf("form: %q needs a multiselect or tags field", key)
+			}
+		case map[string]string:
+			if !f.kindKey(key, keyValueKind) {
+				return Form{}, fmt.Errorf("form: %q needs a keyvalue field", key)
 			}
 		default:
 			return Form{}, fmt.Errorf("form: %q requires a string or boolean", key)
@@ -160,7 +186,7 @@ func (f Field) prepare(values map[string]any) error {
 			return fmt.Errorf("form: input type requires a text field for %q", f.Key)
 		}
 		switch f.InputType {
-		case emailInput, "number", "date", "time":
+		case emailInput, "number", "date", "time", "datetime-local", "color":
 		default:
 			return fmt.Errorf("form: unknown input type %q", f.InputType)
 		}
@@ -168,6 +194,10 @@ func (f Field) prepare(values map[string]any) error {
 	switch f.Kind {
 	case multiKind:
 		return f.prepareMulti(values)
+	case tagsKind:
+		return f.prepareTags(values)
+	case keyValueKind:
+		return f.prepareKeyValue(values)
 	case selectKind:
 		if err := f.checkChoices(); err != nil {
 			return err
@@ -196,6 +226,61 @@ func setValue[T string | bool](values map[string]any, field Field) error {
 		}
 	} else {
 		values[field.Key] = initial
+	}
+	return nil
+}
+
+func (f Form) kindKey(key, kind string) bool {
+	for _, field := range f.Fields {
+		if field.Key == key {
+			return field.Kind == kind
+		}
+	}
+	return false
+}
+
+func (f Field) prepareTags(values map[string]any) error {
+	var initial []string
+	if f.initial != nil {
+		typed, ok := f.initial.([]string)
+		if !ok {
+			return fmt.Errorf("form: %q requires a []string default", f.Key)
+		}
+		initial = append([]string{}, typed...)
+	} else {
+		initial = []string{}
+	}
+	if value, supplied := values[f.Key]; supplied {
+		typed, ok := value.([]string)
+		if !ok {
+			return fmt.Errorf("form: %q requires a []string", f.Key)
+		}
+		values[f.Key] = append([]string{}, typed...)
+	} else {
+		values[f.Key] = initial
+	}
+	return nil
+}
+
+func (f Field) prepareKeyValue(values map[string]any) error {
+	var initial map[string]string
+	if f.initial != nil {
+		typed, ok := f.initial.(map[string]string)
+		if !ok {
+			return fmt.Errorf("form: %q requires a map[string]string default", f.Key)
+		}
+		initial = maps.Clone(typed)
+	} else {
+		initial = map[string]string{}
+	}
+	if value, supplied := values[f.Key]; supplied {
+		typed, ok := value.(map[string]string)
+		if !ok {
+			return fmt.Errorf("form: %q requires a map[string]string", f.Key)
+		}
+		values[f.Key] = maps.Clone(typed)
+	} else {
+		values[f.Key] = initial
 	}
 	return nil
 }

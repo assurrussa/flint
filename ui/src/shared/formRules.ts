@@ -52,7 +52,25 @@ export function applyRules(fields: Field[], field: Field, values: Values, mode: 
       current = current.replace(/^\+/, '').replace(/^(-?)0+(?=\d)/, '$1')
       if (current === '-0') current = '0'
     }
-    return current != null && String(current) === test.equals
+    const present = current != null
+    const str = present ? String(current) : ''
+    switch (test.op) {
+      case undefined:
+      case 'eq':
+        return present && str === (test.equals ?? '')
+      case 'neq':
+        return !present || str !== (test.equals ?? '')
+      case 'in':
+        return present && (test.values ?? []).includes(str)
+      case 'not_in':
+        return !present || !(test.values ?? []).includes(str)
+      case 'empty':
+        return !present || str.trim() === ''
+      case 'not_empty':
+        return present && str.trim() !== ''
+      default:
+        return false
+    }
   }
 
   const concealed = !matches(rule.visibleWhen)

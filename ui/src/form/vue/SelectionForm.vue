@@ -11,7 +11,7 @@ const form = ref<HTMLFormElement>()
 let release: (() => void) | undefined
 onMounted(() => { if (form.value) release = formTooltips(form.value) })
 onUnmounted(() => release?.())
-const emit = defineEmits<{ change: [key: string, value: FormValue], selection: [key: string, values: string[]], submit: [] }>()
+const emit = defineEmits<{ change: [key: string, value: FormValue], selection: [key: string, values: string[]], keyvalue: [key: string, value: Record<string, string>], submit: [] }>()
 const prefix = useId()
 const rejected = ref<string>()
 const controls = computed(() => formControls(props, prefix, rejected.value))
@@ -41,6 +41,12 @@ function edit(field: ReturnType<typeof formControls>[number], event: Event) {
             <option v-for="choice in field.options" :key="choice.value" :value="choice.value" :selected="field.selected.includes(choice.value)">{{ choice.label }}</option>
           </select>
         </slot>
+        <input v-else-if="field.kind === 'tags'" v-bind="field.attrs" type="text" :readonly="field.readOnly"
+               :value="field.selected.join(', ')"
+               @input="emit('selection', field.key, ($event.target as HTMLInputElement).value.split(',').map(item => item.trim()).filter(Boolean))">
+        <textarea v-else-if="field.kind === 'keyvalue'" v-bind="field.attrs" rows="4" :readonly="field.readOnly"
+                  :value="field.entries.map(item => `${item.key}=${item.value}`).join('\n')"
+                  @input="emit('keyvalue', field.key, Object.fromEntries(($event.target as HTMLTextAreaElement).value.split('\n').map(l => l.split('=')).filter(p => p.length >= 2 && p[0]!.trim()).map(p => [p[0]!.trim(), p.slice(1).join('=').trim()])))" />
         <select v-else-if="field.kind === 'select'" v-bind="field.attrs" :value="field.value"
           @change="emit('change', field.key, ($event.target as HTMLSelectElement).value)">
           <option v-if="field.blank" value="">{{ field.placeholder || '—' }}</option>

@@ -667,7 +667,8 @@ func validateFieldDisplay(field resource.Field) error {
 
 func compatibleKind(kind string, goKind reflect.Kind) error {
 	switch kind {
-	case resource.Text, resource.Textarea, resource.HTML, resource.Select, resource.RichText:
+	case resource.Text, resource.Textarea, resource.HTML, resource.Select, resource.RichText,
+		resource.Color, resource.Markdown, resource.Code:
 		if goKind == reflect.String {
 			return nil
 		}
@@ -700,6 +701,24 @@ func (s *store[T]) Definition() resource.Descriptor {
 		descriptor.Fields[i].Badges = resource.CloneBadges(descriptor.Fields[i].Badges)
 		descriptor.Fields[i].Tree = resource.CloneTree(descriptor.Fields[i].Tree)
 		descriptor.Fields[i].Gallery = resource.CloneGalleryUpload(descriptor.Fields[i].Gallery)
+		if kv := descriptor.Fields[i].KeyValue; kv != nil {
+			cloned := *kv
+			descriptor.Fields[i].KeyValue = &cloned
+		}
+		if codeCfg := descriptor.Fields[i].Code; codeCfg != nil {
+			cloned := *codeCfg
+			descriptor.Fields[i].Code = &cloned
+		}
+		if rep := descriptor.Fields[i].JSONRepeater; rep != nil {
+			cloned := *rep
+			cloned.Fields = slices.Clone(rep.Fields)
+			descriptor.Fields[i].JSONRepeater = &cloned
+		}
+		if tagsCfg := descriptor.Fields[i].Tags; tagsCfg != nil {
+			cloned := *tagsCfg
+			cloned.Suggestions = slices.Clone(tagsCfg.Suggestions)
+			descriptor.Fields[i].Tags = &cloned
+		}
 		if input := descriptor.Fields[i].TranslationInput; input != nil {
 			cloned := *input
 			descriptor.Fields[i].TranslationInput = &cloned

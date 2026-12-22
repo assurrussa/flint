@@ -148,12 +148,16 @@ func bindFilter[T any](filter crud.Filter[T], fields map[string]binding) (filter
 
 func exactFilter[T any](field binding, legacy bool) filterBinding[T] {
 	kind := field.field.Kind
-	if kind == resource.Textarea || kind == resource.HTML {
+	if kind == resource.Textarea || kind == resource.HTML || kind == resource.Markdown ||
+		kind == resource.Code || kind == resource.Color {
 		kind = resource.Text
 	}
 	var choices []resource.Choice
 	if field.field.Kind == resource.Select && len(field.field.Options) > 0 {
 		choices = slices.Clone(field.field.Options)
+	}
+	if field.field.FilterMulti {
+		return multiExactFilter[T](field, choices, legacy)
 	}
 
 	return filterBinding[T]{
@@ -177,6 +181,34 @@ func exactFilter[T any](field binding, legacy bool) filterBinding[T] {
 					return query.WhereRelationEq(related.name, related.column, parsed)
 				}
 				return query.WhereEq(field.field.Column, parsed)
+			}, nil
+		},
+	}
+}
+
+func multiExactFilter[T any](field binding, choices []resource.Choice, legacy bool) filterBinding[T] {
+	return filterBinding[T]{
+		descriptor: resource.Filter{
+			Key: field.field.Key, Kind: resource.MultiSelect, Label: field.field.Label,
+			Labels: field.field.Labels, Choices: choices, Tooltip: field.field.Tooltip,
+		},
+		fieldKey: field.field.Key,
+		legacy:   legacy,
+		prepare: func(raw string, _ map[string]managerProjection[T], _ resolvedFieldPolicy) (crud.Predicate[T], error) {
+			items, err := crud.ParseMultiValues(raw, nil)
+			if err != nil {
+				return nil, err
+			}
+			parsed := make([]any, 0, len(items))
+			for _, item := range items {
+				val, parseErr := field.parseFilter(item)
+				if parseErr != nil {
+					return nil, parseErr
+				}
+				parsed = append(parsed, val)
+			}
+			return func(query *model.Builder[T]) *model.Builder[T] {
+				return query.WhereIn(field.field.Column, parsed)
 			}, nil
 		},
 	}

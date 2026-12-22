@@ -225,6 +225,7 @@ func (b binding) readablePrimitive() bool {
 	f := b.field
 	if !f.Read || f.Upload != nil || f.Kind == resource.RichText ||
 		f.Kind == resource.HTML || f.Kind == resource.JSON ||
+		f.Kind == resource.KeyValue || f.Kind == resource.JSONRepeater || f.Kind == resource.Tags ||
 		f.Component != "" || f.Display != "" || f.ListText != nil ||
 		b.relation || b.projection != nil {
 		return false

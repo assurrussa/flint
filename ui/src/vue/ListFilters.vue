@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
 
-import { toggleChecked, type ListFilter } from '../shared/list.ts'
+import { parseMultiFilter, toggleChecked, type ListFilter } from '../shared/list.ts'
 import { localized } from '../shared/locale.ts'
 import { preventRepeatedEnter } from '../shared/navigation.ts'
 import { isRangeFilterKind, parseRange } from '../shared/temporal.ts'
+import ChoicePicker from './ChoicePicker.vue'
 import { useLocale } from './locale.ts'
 
 const props = defineProps<{
@@ -19,9 +20,12 @@ const { locale, t } = useLocale()
 
 // A locale or loading-state update must not write applied values over a draft.
 const filterDraft = ref<Record<string, string>>({})
+const multiDraft = ref<Record<string, string[]>>({})
 const rangeDraft = ref<Record<string, { from: string, to: string }>>({})
 watch(() => JSON.stringify(props.filters), () => {
   filterDraft.value = Object.fromEntries(props.fields.map(({ key }) => [key, props.filters?.[key] ?? '']))
+  multiDraft.value = Object.fromEntries(props.fields.filter(({ kind }) => kind === 'multiselect')
+    .map(({ key }) => [key, parseMultiFilter(props.filters?.[key])]))
   rangeDraft.value = Object.fromEntries(props.fields.filter(({ kind }) => isRangeFilterKind(kind))
     .map(({ key }) => [key, parseRange(props.filters?.[key])]))
 }, { immediate: true })
@@ -53,6 +57,13 @@ watch(() => JSON.stringify(props.filters), () => {
                    :placeholder="t('To')" :aria-label="localized(locale.language, field.label, field.labels) + ' — ' + t('To')"
                    v-model="rangeDraft[field.key].to">
           </div>
+        </div>
+        <div v-else-if="field.kind === 'multiselect' && field.choices" class="flint-field" :data-flint-tooltip="field.tooltip && t(field.tooltip)">
+          <label :for="'filter-' + field.key">{{ localized(locale.language, field.label, field.labels) }}</label>
+          <ChoicePicker :id="'filter-' + field.key" :label="localized(locale.language, field.label, field.labels)"
+                        multiple list-only :choices="field.choices" :model-value="multiDraft[field.key] ?? []"
+                        @update:model-value="multiDraft[field.key] = Array.isArray($event) ? $event : []" />
+          <input type="hidden" :name="'filter.' + field.key" :value="(multiDraft[field.key] ?? []).join(',')">
         </div>
         <div v-else class="flint-field" :data-flint-tooltip="field.tooltip && t(field.tooltip)">
           <label :for="'filter-' + field.key">{{ localized(locale.language, field.label, field.labels) }}</label>

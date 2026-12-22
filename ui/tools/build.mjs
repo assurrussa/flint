@@ -487,6 +487,16 @@ export async function flintBuild(client, { entry = './app.ts', outDir = 'dist', 
                 priority: 40,
               },
               {
+                name: 'markdown-editor',
+                test: /\/(?:MarkdownEditor|MarkdownInlineNodes)\.(?:tsx|vue(?:_vue_type_[^/]+)?\.js|vue|js)(?:\?|$)|\/shared\/markdown\.(?:ts|js)$/,
+                priority: 40,
+              },
+              {
+                name: 'code-editor',
+                test: /\/CodeEditor\.(?:tsx|vue(?:_vue_type_[^/]+)?\.js|vue|js)(?:\?|$)|\/shared\/code\.(?:ts|js)$/,
+                priority: 40,
+              },
+              {
                 name: 'access-security',
                 test: /\/(?:AccessPage|AdministratorsPage|InvitationSettingsPage|RolePermissions|SecurityPage|StaffProfilesPage)\.(?:tsx|vue(?:_vue_type_[^/]+)?\.js|vue|js)(?:\?|$)|\/shared\/(?:access|accessPermissions|accessTabs|administrators|accountSecurity|invitationSettings|staffProfiles)\.(?:ts|js)$/,
                 priority: 30,

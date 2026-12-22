@@ -25,6 +25,12 @@ const GalleryEditor = defineAsyncComponent(() => import('./GalleryEditor.vue'))
 import ResourceFileField from './ResourceFileField.vue'
 import HtmlEditor from './HtmlEditor.vue'
 import RichTextField from './RichTextField.vue'
+import ColorField from './ColorField.vue'
+import KeyValueField from './KeyValueField.vue'
+import JSONRepeaterField from './JSONRepeaterField.vue'
+import TagsField from './TagsField.vue'
+const MarkdownEditor = defineAsyncComponent(() => import('./MarkdownEditor.vue'))
+const CodeEditor = defineAsyncComponent(() => import('./CodeEditor.vue'))
 const Rating = defineAsyncComponent(() => import('./Rating.vue'))
 import { useLocale } from './locale.ts'
 
@@ -180,6 +186,23 @@ function update(event: Event) {
            :value="rfc3339ToLocalInput(modelValue)" @input="update">
     <textarea v-else-if="field.kind === 'json'" v-bind="attributes" class="flint-json-input" spellcheck="false"
               :value="jsonText" @input="updateJSON" />
+    <KeyValueField v-else-if="field.kind === 'keyvalue'" :id="id" :field="field" :model-value="modelValue"
+                   :disabled="disabled" :error-id="errorID" @update:model-value="emit('update:modelValue', $event)" />
+    <ColorField v-else-if="field.kind === 'color'" :id="id" :model-value="modelValue" :disabled="disabled"
+                :required="field.required" :error-id="errorID" :placeholder="attributes.placeholder"
+                @update:model-value="emit('update:modelValue', $event)" />
+    <MarkdownEditor v-else-if="field.kind === 'markdown'" :id="id" :model-value="typeof scalarValue === 'string' ? scalarValue : ''"
+                    :disabled="disabled" :required="field.required" :error-id="errorID" :placeholder="attributes.placeholder"
+                    @update:model-value="emit('update:modelValue', $event)" />
+    <CodeEditor v-else-if="field.kind === 'code'" :id="id" :model-value="typeof scalarValue === 'string' ? scalarValue : ''"
+                :language="field.code?.language" :line-numbers="field.code?.lineNumbers ?? true" :rows="field.code?.rows ?? 8"
+                :disabled="disabled" :required="field.required" :error-id="errorID" :placeholder="attributes.placeholder"
+                @update:model-value="emit('update:modelValue', $event)" />
+    <JSONRepeaterField v-else-if="field.kind === 'json_repeater'" :id="id" :field="field" :model-value="modelValue"
+                       :disabled="disabled" :error-id="errorID" @update:model-value="emit('update:modelValue', $event)" />
+    <TagsField v-else-if="field.kind === 'tags'" :id="id" :field="field" :model-value="modelValue"
+               :disabled="disabled" :error-id="errorID" :placeholder="attributes.placeholder"
+               @update:model-value="emit('update:modelValue', $event)" />
     <textarea v-else-if="field.kind === 'textarea'" v-bind="attributes" :value="String(modelValue ?? '')"
               @input="update" />
     <input v-else v-bind="attributes" type="text" :value="modelValue == null ? '' : String(modelValue)"
