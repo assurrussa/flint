@@ -244,7 +244,8 @@ func (s *store[T]) listRecord(ctx context.Context, row T) (resource.Record, erro
 	}
 	s.formatDisplayValues(row, record.Values, func(f *resource.Field) bool {
 		// The browser uses the same row to render both the table and the preview.
-		return f.Read && (!f.HideOnIndex || !f.HideOnDetail)
+		index, detail := BrowserVisibility(s.descriptor.Fields, f)
+		return index || detail
 	})
 	s.formatTooltips(&record, row)
 	for _, link := range s.listLinks {

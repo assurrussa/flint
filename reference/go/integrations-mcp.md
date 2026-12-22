@@ -23,13 +23,13 @@ Developer starts a declaration with no access to resources or client metadata.
 
 ### New
 
-`func New(cfg Config, resources ...ResourceSpec) flint.Module` · [Source](../../integrations/mcp/module.go#L104)
+`func New(cfg Config, resources ...ResourceSpec) flint.Module` · [Source](../../integrations/mcp/module.go#L111)
 
 New registers personal key management and the flint:mcp stdio command.
 
 ### Remote
 
-`func Remote(resourceURL string) RemoteSpec` · [Source](../../integrations/mcp/remote.go#L107)
+`func Remote(resourceURL string) RemoteSpec` · [Source](../../integrations/mcp/remote.go#L114)
 
 Remote declares the canonical HTTPS resource URL including the route path.
 
@@ -49,13 +49,14 @@ ClientSpec limits one registered OAuth client to selected resources.
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`BulkUpdate`](../../integrations/mcp/remote.go#L65) | `BulkUpdate(keys ...string) ClientSpec` BulkUpdate explicitly permits requesting this operation on the selected resources. |
-| [`DirectUpdate`](../../integrations/mcp/remote.go#L58) | `DirectUpdate(keys ...string) ClientSpec` DirectUpdate explicitly permits requesting this operation on the selected resources. |
-| [`ProposeCreate`](../../integrations/mcp/remote.go#L86) | `ProposeCreate(keys ...string) ClientSpec` ProposeCreate allows this client to request creation proposals for these resources. |
-| [`ProposeUpdate`](../../integrations/mcp/remote.go#L93) | `ProposeUpdate(keys ...string) ClientSpec` ProposeUpdate allows this client to request update proposals for these resources. |
-| [`QueueUpdate`](../../integrations/mcp/remote.go#L72) | `QueueUpdate(keys ...string) ClientSpec` QueueUpdate explicitly permits requesting this operation on the selected resources. |
+| [`BulkUpdate`](../../integrations/mcp/remote.go#L72) | `BulkUpdate(keys ...string) ClientSpec` BulkUpdate explicitly permits requesting this operation on the selected resources. |
+| [`DirectCreate`](../../integrations/mcp/remote.go#L58) | `DirectCreate(keys ...string) ClientSpec` DirectCreate explicitly permits requesting this operation on the selected resources. |
+| [`DirectUpdate`](../../integrations/mcp/remote.go#L65) | `DirectUpdate(keys ...string) ClientSpec` DirectUpdate explicitly permits requesting this operation on the selected resources. |
+| [`ProposeCreate`](../../integrations/mcp/remote.go#L93) | `ProposeCreate(keys ...string) ClientSpec` ProposeCreate allows this client to request creation proposals for these resources. |
+| [`ProposeUpdate`](../../integrations/mcp/remote.go#L100) | `ProposeUpdate(keys ...string) ClientSpec` ProposeUpdate allows this client to request update proposals for these resources. |
+| [`QueueUpdate`](../../integrations/mcp/remote.go#L79) | `QueueUpdate(keys ...string) ClientSpec` QueueUpdate explicitly permits requesting this operation on the selected resources. |
 | [`Read`](../../integrations/mcp/remote.go#L51) | `Read(keys ...string) ClientSpec` Read allows the client to request read access to these resource keys. |
-| [`Summary`](../../integrations/mcp/remote.go#L79) | `Summary(keys ...string) ClientSpec` Summary limits summaries to the listed resources already enabled for reads. |
+| [`Summary`](../../integrations/mcp/remote.go#L86) | `Summary(keys ...string) ClientSpec` Summary limits summaries to the listed resources already enabled for reads. |
 
 ### Config
 
@@ -116,18 +117,18 @@ Identity contains the verified attributes of a user access token.
 
 ### RemoteSpec
 
-`type RemoteSpec struct` · [Source](../../integrations/mcp/remote.go#L100)
+`type RemoteSpec struct` · [Source](../../integrations/mcp/remote.go#L107)
 
 RemoteSpec configures an HTTP endpoint. Methods return independent copies.
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`Accounts`](../../integrations/mcp/remote.go#L119) | `Accounts(resolve ResolveAccount) RemoteSpec` Accounts provides the trusted subject binding for this issuer. |
-| [`Clients`](../../integrations/mcp/remote.go#L126) | `Clients(clients ...ClientSpec) RemoteSpec` Clients declares all accepted OAuth clients and their respective operation limits. |
-| [`New`](../../integrations/mcp/remote.go#L167) | `New(cfg Config, resources ...ResourceSpec) flint.Module` New registers a single panel module for the selected transports. |
-| [`OAuth`](../../integrations/mcp/remote.go#L112) | `OAuth(issuer string, verify VerifyAccessToken) RemoteSpec` OAuth pins the issuer and the host's access token verifier. |
-| [`WithStdio`](../../integrations/mcp/remote.go#L137) | `WithStdio() RemoteSpec` WithStdio also enables personal keys and the local flint:mcp command. |
-| [`WithStdioReadOnly`](../../integrations/mcp/remote.go#L145) | `WithStdioReadOnly(keys ...string) RemoteSpec` WithStdioReadOnly enables personal keys for reads of just the selected resource keys. Use it instead of WithStdio to keep proposals HTTP-only. |
+| [`Accounts`](../../integrations/mcp/remote.go#L126) | `Accounts(resolve ResolveAccount) RemoteSpec` Accounts provides the trusted subject binding for this issuer. |
+| [`Clients`](../../integrations/mcp/remote.go#L133) | `Clients(clients ...ClientSpec) RemoteSpec` Clients declares all accepted OAuth clients and their respective operation limits. |
+| [`New`](../../integrations/mcp/remote.go#L174) | `New(cfg Config, resources ...ResourceSpec) flint.Module` New registers a single panel module for the selected transports. |
+| [`OAuth`](../../integrations/mcp/remote.go#L119) | `OAuth(issuer string, verify VerifyAccessToken) RemoteSpec` OAuth pins the issuer and the host's access token verifier. |
+| [`WithStdio`](../../integrations/mcp/remote.go#L144) | `WithStdio() RemoteSpec` WithStdio also enables personal keys and the local flint:mcp command. |
+| [`WithStdioReadOnly`](../../integrations/mcp/remote.go#L152) | `WithStdioReadOnly(keys ...string) RemoteSpec` WithStdioReadOnly enables personal keys for reads of just the selected resource keys. Use it instead of WithStdio to keep proposals HTTP-only. |
 
 ### ResolveAccount
 
@@ -143,17 +144,18 @@ ResourceSpec describes explicit reads and proposals. Its methods return copies, 
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`BulkUpdate`](../../integrations/mcp/module.go#L62) | `BulkUpdate(keys ...string) ResourceSpec` BulkUpdate explicitly permits requesting this operation on the selected fields. |
+| [`BulkUpdate`](../../integrations/mcp/module.go#L69) | `BulkUpdate(keys ...string) ResourceSpec` BulkUpdate explicitly permits requesting this operation on the selected fields. |
 | [`Detail`](../../integrations/mcp/module.go#L34) | `Detail(fields ...string) ResourceSpec` Detail enables reading the selected detail fields of an active record. |
-| [`DirectUpdate`](../../integrations/mcp/module.go#L55) | `DirectUpdate(keys ...string) ResourceSpec` DirectUpdate explicitly permits requesting this operation on the selected fields. |
-| [`Filters`](../../integrations/mcp/module.go#L83) | `Filters(keys ...string) ResourceSpec` Filters permits the selected registered filter keys on lists. |
+| [`DirectCreate`](../../integrations/mcp/module.go#L55) | `DirectCreate(keys ...string) ResourceSpec` DirectCreate explicitly permits requesting this operation on the selected fields. |
+| [`DirectUpdate`](../../integrations/mcp/module.go#L62) | `DirectUpdate(keys ...string) ResourceSpec` DirectUpdate explicitly permits requesting this operation on the selected fields. |
+| [`Filters`](../../integrations/mcp/module.go#L90) | `Filters(keys ...string) ResourceSpec` Filters permits the selected registered filter keys on lists. |
 | [`List`](../../integrations/mcp/module.go#L27) | `List(fields ...string) ResourceSpec` List enables listing the selected index fields. |
-| [`PageSize`](../../integrations/mcp/module.go#L97) | `PageSize(size int) ResourceSpec` PageSize fixes the number of rows requested from the resource per page. |
+| [`PageSize`](../../integrations/mcp/module.go#L104) | `PageSize(size int) ResourceSpec` PageSize fixes the number of rows requested from the resource per page. |
 | [`ProposeCreate`](../../integrations/mcp/module.go#L41) | `ProposeCreate(fields ...string) ResourceSpec` ProposeCreate declares all input fields for a creation proposal. |
 | [`ProposeUpdate`](../../integrations/mcp/module.go#L48) | `ProposeUpdate(fields ...string) ResourceSpec` ProposeUpdate declares the fields accepted in an update proposal. |
-| [`QueueUpdate`](../../integrations/mcp/module.go#L69) | `QueueUpdate(keys ...string) ResourceSpec` QueueUpdate explicitly permits requesting this operation on the selected fields. |
-| [`Sorts`](../../integrations/mcp/module.go#L90) | `Sorts(keys ...string) ResourceSpec` Sorts permits the selected sortable index fields. |
-| [`Summary`](../../integrations/mcp/module.go#L76) | `Summary(fields ...string) ResourceSpec` Summary allows explicitly consented counts and sums of these integer list fields. |
+| [`QueueUpdate`](../../integrations/mcp/module.go#L76) | `QueueUpdate(keys ...string) ResourceSpec` QueueUpdate explicitly permits requesting this operation on the selected fields. |
+| [`Sorts`](../../integrations/mcp/module.go#L97) | `Sorts(keys ...string) ResourceSpec` Sorts permits the selected sortable index fields. |
+| [`Summary`](../../integrations/mcp/module.go#L83) | `Summary(fields ...string) ResourceSpec` Summary allows explicitly consented counts and sums of these integer list fields. |
 
 ### VerifyAccessToken
 

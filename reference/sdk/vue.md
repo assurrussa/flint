@@ -722,7 +722,7 @@ Invalidate the current bell count after an application event. The server supplie
 
 ### registerMessages
 
-`registerMessages(locale: Language, messages: Record<string, string>)` · [value source](../../ui/src/shared/locale.ts#L1300)
+`registerMessages(locale: Language, messages: Record<string, string>)` · [value source](../../ui/src/shared/locale.ts#L1312)
 
 ### restoreFocus
 

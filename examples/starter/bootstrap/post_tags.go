@@ -26,6 +26,7 @@ const (
 	attachPostTags = "posts.tags.attach"
 	detachPostTags = "posts.tags.detach"
 	postTagLimit   = 12
+	postTagsOnSave = "tags"
 	maxPostChoices = 50
 )
 
@@ -35,7 +36,7 @@ type tagFieldSpec struct {
 }
 
 var postTagFields = []tagFieldSpec{
-	{"tags", "Tags on save", "New tags appear in the catalog when you save this post.", tags.OnSave},
+	{postTagsOnSave, "Tags on save", "New tags appear in the catalog when you save this post.", tags.OnSave},
 	{"instantTags", "Instant tags", "Enter adds a permanent tag even if you cancel this post.", tags.OnEnter},
 	{"draftTags", "Temporary tags", "Only you can see new tags until you save this post.", tags.Temporary},
 }
@@ -87,7 +88,7 @@ func searchPostTags(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	return web.JSON(map[string]any{"choices": choices}).WithHeader("Cache-Control", "private, no-store")
+	return web.JSON(map[string]any{choicesKey: choices}).WithHeader("Cache-Control", "private, no-store")
 }
 
 func createPostTag(r *web.Request) *web.Response {
@@ -216,7 +217,7 @@ func savePostTags(ctx context.Context, post posts.Post, input posts.TagInput, cr
 	if !flint.Can(ctx, viewPostTags) {
 		return posts.ErrTagAccess
 	}
-	values := map[string][]string{"tags": input.Tags, "instantTags": input.InstantTags, "draftTags": input.DraftTags}
+	values := map[string][]string{postTagsOnSave: input.Tags, "instantTags": input.InstantTags, "draftTags": input.DraftTags}
 	for _, f := range postTagFields {
 		list := values[f.key]
 		if list == nil {

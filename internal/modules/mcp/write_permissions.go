@@ -15,13 +15,17 @@ const (
 )
 
 type writeSelections struct {
+	CreateFields map[string][]string `json:"createFields"`
+	DirectCreate map[string][]string `json:"directCreate"`
 	UpdateFields map[string][]string `json:"updateFields"`
 	DirectUpdate map[string][]string `json:"directUpdate"`
 	BulkUpdate   map[string][]string `json:"bulkUpdate"`
 	QueueUpdate  map[string][]string `json:"queueUpdate"`
 }
 
-func clearWriteSpec(s *Resource) { s.DirectUpdate, s.BulkUpdate, s.QueueUpdate = nil, nil, nil }
+func clearWriteSpec(s *Resource) {
+	s.DirectCreate, s.DirectUpdate, s.BulkUpdate, s.QueueUpdate = nil, nil, nil, nil
+}
 
 func subset(fields, allowed []string) bool {
 	for i, k := range fields {
@@ -36,12 +40,19 @@ func validWriteSpec(s Resource) bool {
 	if len(s.DirectUpdate)+len(s.BulkUpdate) > 0 && slices.Contains(s.Detail, versionKey) {
 		return false
 	}
-	return subset(s.DirectUpdate, s.ProposeUpdate) && subset(s.BulkUpdate, s.ProposeUpdate) && subset(s.QueueUpdate, s.BulkUpdate)
+	return subset(s.DirectCreate, s.ProposeCreate) && subset(s.DirectUpdate, s.ProposeUpdate) &&
+		subset(s.BulkUpdate, s.ProposeUpdate) && subset(s.QueueUpdate, s.BulkUpdate)
 }
 
 func (s *Service) validClientWrites(c RemoteClient) bool {
-	if !subset(c.DirectUpdate, c.ProposeUpdate) || !subset(c.BulkUpdate, c.ProposeUpdate) || !subset(c.QueueUpdate, c.BulkUpdate) {
+	if !subset(c.DirectCreate, c.ProposeCreate) || !subset(c.DirectUpdate, c.ProposeUpdate) ||
+		!subset(c.BulkUpdate, c.ProposeUpdate) || !subset(c.QueueUpdate, c.BulkUpdate) {
 		return false
+	}
+	for _, k := range c.DirectCreate {
+		if len(s.spec(k).DirectCreate) == 0 {
+			return false
+		}
 	}
 	for _, k := range c.ProposeUpdate {
 		spec := s.spec(k)
@@ -54,7 +65,14 @@ func (s *Service) validClientWrites(c RemoteClient) bool {
 	return true
 }
 
-func (s *Service) grantWrites(ctx context.Context, g *mcpGrant, w writeSelections, c *RemoteClient) error {
+func (g *mcpGrant) validateWriteSelections(w writeSelections) error {
+	for _, selection := range []map[string][]string{w.CreateFields, w.DirectCreate} {
+		for key, fields := range selection {
+			if len(g.issued(key).ProposeCreate) == 0 || len(fields) == 0 {
+				return resource.ErrInvalidQuery
+			}
+		}
+	}
 	for _, selection := range []map[string][]string{w.UpdateFields, w.DirectUpdate, w.BulkUpdate, w.QueueUpdate} {
 		for key, fields := range selection {
 			if len(g.issued(key).ProposeUpdate) == 0 || len(fields) == 0 {
@@ -62,14 +80,31 @@ func (s *Service) grantWrites(ctx context.Context, g *mcpGrant, w writeSelection
 			}
 		}
 	}
+	return nil
+}
+
+func (s *Service) grantWrites(ctx context.Context, g *mcpGrant, w writeSelections, c *RemoteClient) error {
+	if err := g.validateWriteSelections(w); err != nil {
+		return err
+	}
 	for i, granted := range g.Resources {
-		if len(granted.ProposeUpdate) == 0 {
+		if len(granted.ProposeUpdate)+len(granted.ProposeCreate) == 0 {
 			continue
 		}
 		key := granted.Key
-		option := s.proposalOption(ctx, s.spec(key)).Resource
+		option := s.proposalOption(ctx, s.spec(key))
 		if c != nil {
-			option = c.restrict(option)
+			option.Resource = c.restrict(option.Resource)
+		}
+		if selected, ok := w.CreateFields[key]; ok {
+			if !subset(selected, granted.ProposeCreate) || !subset(option.RequiredCreate, selected) {
+				return resource.ErrForbidden
+			}
+			granted.ProposeCreate = intersectFields(granted.ProposeCreate, selected)
+		}
+		granted.DirectCreate = w.DirectCreate[key]
+		if !subset(granted.DirectCreate, option.DirectCreate) {
+			return resource.ErrForbidden
 		}
 		if selected, ok := w.UpdateFields[key]; ok {
 			if !subset(selected, granted.ProposeUpdate) {
@@ -138,6 +173,7 @@ func RecordVersion(key, id, revision string) string {
 }
 
 type operationView struct {
+	DirectCreate map[string][]string `json:"directCreate,omitempty"`
 	Summary      map[string][]string `json:"summary,omitempty"`
 	DirectUpdate map[string][]string `json:"directUpdate,omitempty"`
 	BulkUpdate   map[string][]string `json:"bulkUpdate,omitempty"`
@@ -146,7 +182,7 @@ type operationView struct {
 
 func (v *operationView) add(spec Resource) {
 	for target, fields := range map[*map[string][]string][]string{
-		&v.Summary: spec.Summary, &v.DirectUpdate: spec.DirectUpdate,
+		&v.DirectCreate: spec.DirectCreate, &v.Summary: spec.Summary, &v.DirectUpdate: spec.DirectUpdate,
 		&v.BulkUpdate: spec.BulkUpdate, &v.QueueUpdate: spec.QueueUpdate,
 	} {
 		if len(fields) > 0 {

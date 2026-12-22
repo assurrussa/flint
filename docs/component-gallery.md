@@ -24,6 +24,12 @@ and use **Back to gallery** to return. You can also browse the
 
 ## Pick a starting point
 
+In **Field options**, compare the simple list and local search, then type
+`LT` into **Server search by SKU**. The server searches a fixed set of
+examples. Paste 315 characters into **Summary** with **Strict limit** off
+and then on. Hiding the counter keeps the limit and its errors active.
+**Reset example** restores the initial selections and rating as well as the text.
+
 | Task | Components to try |
 | --- | --- |
 | Build a page | `Shell`, `PageHeader`, `Panel`, `Tabs` |

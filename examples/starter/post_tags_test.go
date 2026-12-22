@@ -104,10 +104,11 @@ func TestPersonalPostTags(t *testing.T) {
 			edit.AssertProp(temporaryPath+".url", post+"/tags")
 			colleague.PostJSON(post+"/tags", req).AssertNotFound()
 			req.Draft = edit.Prop[string](temporaryPath + ".draft")
+			req.Name = "Lost " + rand.Text()
 			expired := editor.PostJSON(post+"/tags", req).AssertOK().JSON[resource.Choice]()
 			editor.PostJSON(list, submit("draftTags", expired.Value)).AssertForbidden()
 			expiry := db.Values{"expires_at": time.Now().Add(-time.Minute).Unix()}
-			if _, err := db.Table("personal_tag_drafts").WhereEq("name", hidden).Update(app.Context(), expiry); err != nil {
+			if _, err := db.Table("personal_tag_drafts").WhereEq("name", expired.Label).Update(app.Context(), expiry); err != nil {
 				t.Fatal(err)
 			}
 			update := submit("draftTags", expired.Value)
@@ -119,6 +120,9 @@ func TestPersonalPostTags(t *testing.T) {
 			privateName := "Cancel " + rand.Text()
 			req.Name = privateName
 			cancel := editor.PostJSON(post+"/tags", req).AssertOK().JSON[resource.Choice]()
+			// A lost discard request cannot leave an expired label usable or visible.
+			app.AssertDatabaseMissing("personal_tag_drafts", db.Values{"name": expired.Label})
+			app.AssertDatabaseMissing("personal_tags", db.Values{"name": expired.Label})
 			token := strings.TrimPrefix(cancel.Value, "~flint:temp:"+req.Draft+":")
 			editor.PostJSON(post+"/tags", tags.Request{Field: req.Field, Draft: req.Draft, Discard: token}).AssertOK()
 			app.AssertDatabaseMissing("personal_tag_drafts", db.Values{"name": privateName})

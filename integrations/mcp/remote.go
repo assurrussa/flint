@@ -54,6 +54,13 @@ func (c ClientSpec) Read(keys ...string) ClientSpec {
 	return c
 }
 
+// DirectCreate explicitly permits requesting this operation on the selected resources.
+func (c ClientSpec) DirectCreate(keys ...string) ClientSpec {
+	c.invalid = c.invalid || c.client.DirectCreate != nil || len(keys) == 0
+	c.client.DirectCreate = append([]string{}, keys...)
+	return c
+}
+
 // DirectUpdate explicitly permits requesting this operation on the selected resources.
 func (c ClientSpec) DirectUpdate(keys ...string) ClientSpec {
 	c.invalid = c.invalid || c.client.DirectUpdate != nil || len(keys) == 0
@@ -151,7 +158,7 @@ func (r RemoteSpec) WithStdioReadOnly(keys ...string) RemoteSpec {
 
 func (r RemoteSpec) scopes() []string {
 	for _, c := range r.config.Clients {
-		if len(c.DirectUpdate) > 0 {
+		if len(c.DirectCreate)+len(c.DirectUpdate) > 0 {
 			return []string{readScope, proposeScope, "flint.write"}
 		}
 	}

@@ -19,6 +19,7 @@ const maxReadPage = 100
 // ReadSpec is an explicit ceiling for external operations. A nil field list
 // disables that operation. No model registration grants access by default.
 type ReadSpec struct {
+	DirectCreate  []string `json:"directCreate,omitempty"`
 	DirectUpdate  []string `json:"directUpdate,omitempty"`
 	BulkUpdate    []string `json:"bulkUpdate,omitempty"`
 	QueueUpdate   []string `json:"queueUpdate,omitempty"`
@@ -49,6 +50,7 @@ type ReadField struct {
 
 // ReadCatalog only includes capabilities enabled for the caller.
 type ReadCatalog struct {
+	DirectCreate  []string    `json:"directCreate,omitempty"`
 	DirectUpdate  []string    `json:"directUpdate,omitempty"`
 	BulkUpdate    []string    `json:"bulkUpdate,omitempty"`
 	QueueUpdate   []string    `json:"queueUpdate,omitempty"`
@@ -388,4 +390,30 @@ func (p *readProjection[T]) ReadVersion(ctx context.Context, id string) (map[str
 	}
 	out, err := p.values(*row, p.detail)
 	return out, p.store.historyRevision(*row), err
+}
+
+// UpdateReader checks visibility and edit policy against the same version
+// before projecting fields for a proposed change.
+type UpdateReader interface {
+	ReadUpdateVersion(ctx context.Context, plan ProposalPlan, id string) (map[string]any, string, error)
+}
+
+func (p *readProjection[T]) ReadUpdateVersion(ctx context.Context, plan ProposalPlan, id string) (map[string]any, string, error) {
+	w, ok := plan.(*proposalPlan[T])
+	if !ok || w.store.descriptor.Key != p.store.descriptor.Key || len(p.detail) == 0 {
+		return nil, "", resource.ErrForbidden
+	}
+	if err := w.Authorize(ctx, resource.Update); err != nil {
+		return nil, "", err
+	}
+	// The edit policy may need relations omitted from ordinary scalar reads.
+	row, err := w.store.detailRow(ctx, id)
+	if err != nil {
+		return nil, "", err
+	}
+	if err = w.store.authorize(ctx, resource.Update, row); err != nil {
+		return nil, "", err
+	}
+	out, err := p.values(*row, p.detail)
+	return out, w.store.historyRevision(*row), err
 }

@@ -439,5 +439,11 @@
 .flint-translation label, .flint-translation small { display: grid; width: 100%; gap: .375rem; }
 .flint-assistant, .flint-assistant label, .flint-ai-preview { display: grid; gap: .625rem; min-width: 0; }
 .flint-assistant .flint-button { justify-self: start; }
+.flint-assistant :is(input, select) { min-width: 0; }
+.flint-assistant small { color: var(--flint-muted); }
+.flint-assistant [role="status"]:empty { display: none; }
+.flint-ai-preview > div { display: grid; gap: .375rem; }
+.flint-ai-preview p { margin: 0; }
+.flint-ai-preview del { color: var(--flint-muted); }
 .flint-ai-preview { border-block-start: 1px solid var(--flint-line); padding-block-start: .875rem; white-space: pre-wrap; overflow-wrap: anywhere; }
 }

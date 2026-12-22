@@ -42,7 +42,12 @@ func (reader *Reader) Summary(ctx context.Context, key string, filters map[strin
 	if !call.canSummarize(ctx, key) {
 		return Summary{}, resource.ErrForbidden
 	}
-	out, err := laravelmodel.Summarize(ctx, plan, filters)
+	var out Summary
+	if section, ok := plan.(*sectionPlan); ok {
+		out, err = section.summarize(ctx, filters)
+	} else {
+		out, err = laravelmodel.Summarize(ctx, plan, filters)
+	}
 	if err != nil {
 		return Summary{}, err
 	}

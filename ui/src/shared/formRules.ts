@@ -20,10 +20,11 @@ export function controlState(props: FormProps, field: Field, values: Values): Fo
 
 // Only project values already authorized for this particular form or section.
 export function translatedControl(field: FormField, values: Readonly<Record<string, unknown>>): FormField {
-  if (!field.translationInput || fieldEntry(values, field.key)) return field
+  if (!field.translationInput || fieldEntry(values, field.key) ||
+    (field.key === field.translationInput.source && !field.translationInput.fallback)) return field
   const key = field.translationInput.fallback
   const source = key && fieldEntry(values, key)
-  return { ...field, translationHint: typeof source === 'string' ? source : '' }
+  return { ...field, translationHint: typeof source === 'string' && source.trim() ? source : '' }
 }
 
 // Skip can clear an optional, non-nullable field. The omitted input leaves

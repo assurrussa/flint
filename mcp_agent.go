@@ -205,6 +205,16 @@ func (a *AgentOperations) List(ctx context.Context, key string, q resource.Query
 }
 
 func (a *AgentOperations) Read(ctx context.Context, key, id string) (map[string]any, error) {
+	return a.read(ctx, key, id, false)
+}
+
+// ReadForReview requires permission to update this row before its projected
+// fields may be used to generate a proposed change.
+func (a *AgentOperations) ReadForReview(ctx context.Context, key, id string) (map[string]any, error) {
+	return a.read(ctx, key, id, true)
+}
+
+func (a *AgentOperations) read(ctx context.Context, key, id string, review bool) (map[string]any, error) {
 	plan := a.reads[key]
 	if plan == nil {
 		return nil, resource.ErrForbidden
@@ -214,13 +224,17 @@ func (a *AgentOperations) Read(ctx context.Context, key, id string) (map[string]
 		return nil, err
 	}
 	var out map[string]any
-	if a.writes[key] != nil || a.sectionPermission != "" {
-		var revision string
-		out, revision, err = laravelmodel.ReadVersion(child, plan, id)
-		if err == nil {
-			out["_version"] = mcpmod.RecordVersion(key, id, revision)
+	var revision string
+	switch {
+	case review:
+		reader, ok := plan.(laravelmodel.UpdateReader)
+		if !ok || a.writes[key] == nil {
+			return nil, resource.ErrForbidden
 		}
-	} else {
+		out, revision, err = reader.ReadUpdateVersion(child, a.writes[key], id)
+	case a.writes[key] != nil || a.sectionPermission != "":
+		out, revision, err = laravelmodel.ReadVersion(child, plan, id)
+	default:
 		out, err = plan.Read(child, id)
 	}
 	if err != nil {
@@ -228,6 +242,9 @@ func (a *AgentOperations) Read(ctx context.Context, key, id string) (map[string]
 	}
 	if err = a.finishRead(ctx, key, grant); err != nil {
 		return nil, err
+	}
+	if a.writes[key] != nil || a.sectionPermission != "" {
+		out["_version"] = mcpmod.RecordVersion(key, id, revision)
 	}
 	return out, nil
 }

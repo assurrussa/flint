@@ -28,23 +28,34 @@ function close() {
   <Modal :open="open" :title="t('Assistant')" @close="close">
     <div class="flint-assistant">
       <label>{{ t('Task') }}
-        <select :value="state.tool" :disabled="state.busy" @change="editor.select(Number(($event.target as HTMLSelectElement).value), '')">
+        <select class="flint-select" :value="state.tool" :disabled="state.busy" @change="editor.select(Number(($event.target as HTMLSelectElement).value), '')">
           <option v-for="(item, i) in config.tools" :key="i" :value="i">{{ t(item.task) }} · {{ item.resource }} / {{ item.field }}</option>
         </select>
       </label>
       <label>{{ t('Record ID') }}
-        <input type="text" :value="state.id" :disabled="state.busy"
+        <input class="flint-input" type="text" :value="state.id" :disabled="state.busy"
           @input="editor.select(state.tool, ($event.target as HTMLInputElement).value, state.locale)">
       </label>
+      <small v-if="state.current?.canBatch">{{ t('Separate record IDs with commas (up to 10).') }}</small>
       <label v-if="state.current?.locales?.length">{{ t('Language') }}
-        <select :value="state.locale" :disabled="state.busy" @change="editor.select(state.tool, state.id, ($event.target as HTMLSelectElement).value)">
+        <select class="flint-select" :value="state.locale" :disabled="state.busy" @change="editor.select(state.tool, state.id, ($event.target as HTMLSelectElement).value)">
           <option v-for="key in state.current.locales" :key="key">{{ key }}</option>
         </select>
       </label>
       <button class="flint-button" type="button" :disabled="state.busy || !state.id.trim()" @click="editor.submit(false)">{{ t('Generate draft') }}</button>
       <div v-if="state.result" class="flint-ai-preview">
-        <del v-for="(change, index) in state.result.changes" :key="index">{{ String(change.before) }}</del>
-        <p>{{ state.result.text }}</p>
+        <template v-if="state.result.records">
+          <div v-for="(change, index) in state.result.changes" :key="index">
+            <strong>{{ change.label }}</strong>
+            <p><del>{{ String(change.before) }}</del></p>
+            <p>{{ String(change.after) }}</p>
+          </div>
+          <p v-if="!state.result.changes?.length">{{ t('No changes to save.') }}</p>
+        </template>
+        <template v-else>
+          <del v-for="(change, index) in state.result.changes" :key="index">{{ String(change.before) }}</del>
+          <p>{{ state.result.text }}</p>
+        </template>
         <button v-if="state.current?.canApply && state.result.changes?.length" type="button" class="flint-button"
           :disabled="state.busy" @click="editor.submit(true)">{{ t('Confirm changes') }}</button>
       </div>

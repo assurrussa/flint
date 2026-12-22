@@ -16,6 +16,8 @@ import ComputedField from './ComputedField.vue'
 import { useLocale } from './locale.ts'
 import ConflictNotice from './ConflictNotice.vue'
 import EditorField from './EditorField.vue'
+import RecordLanguage from './RecordLanguage.vue'
+import { invalidLanguage, recordLanguages } from '../shared/recordLanguages.ts'
 import Shell from './Shell.vue'
 import ShellSlots from './ShellSlots.vue'
 import Icon from './Icon.vue'
@@ -56,6 +58,8 @@ const heading = computed(() => recordTitle(props.resource, props.record && manag
   ? { ...props.record, values: { ...props.record.values, ...manages.value.values } } : props.record, state.value.section))
 const layout = computed(() => formLayout(props))
 const sections = computed(() => formSections(props, locale.value.language, state.value.tus, state.value.values, state.value))
+const languages = computed(() => recordLanguages(props.resource.fields, sections.value.flatMap(section => section.fields)))
+const contentLocale = shallowRef(languages.value[0])
 const inlineOnly = computed(() => !!state.value.section && sections.value.every(tab => tab.groups.every(group => group.inline)))
 const selected = shallowRef(sections.value[0]!.key)
 const shown = computed(() => sections.value.filter(shownSection))
@@ -93,6 +97,8 @@ watch(state, (next) => {
   if (!next.busy && next.validation > focusedValidation && form.value) {
     focusedValidation = next.validation
     const problem = firstInvalidSection(sections.value, next)
+    const requiredLocale = invalidLanguage(problem, next)
+    if (requiredLocale) contentLocale.value = requiredLocale
     if (problem && editor.wizard) editor.wizard.reveal(problem.key)
     else if (problem) selected.value = problem.key
     void nextTick(() => { if (form.value) focusInvalidEditorField(form.value, next.validationSection) })
@@ -145,6 +151,7 @@ function apply(event: MouseEvent) {
             <WizardProgress v-bind="wizardPage.controls" />
             <p v-if="wizardPage.notice" role="status" class="flint-wizard-notice">{{ wizardPage.notice }}</p>
           </template>
+          <RecordLanguage v-if="!relation && !wizardPage?.summary" v-model="contentLocale" :locales="languages" />
           <div v-if="tabs" ref="strip" role="tablist" :aria-label="t('Form sections')" class="flint-form-tabs"
                @keydown="moveTab($event, key => selected = key)">
             <button v-for="(section, i) in sections" :key="section.key" type="button" role="tab" :data-flint-tooltip="section.tooltip" :hidden="!shownSection(section)"
@@ -173,7 +180,7 @@ function apply(event: MouseEvent) {
             <div class="flint-section-groups">
               <FieldGroup v-for="(group, n) in section.groups" :key="n" :group="group" :editor="editor">
                 <div class="flint-section-fields" :data-columns="group.columns">
-                  <div v-for="field in group.fields" :key="field.key" :hidden="field.concealed" class="flint-form-control"
+                  <div v-for="field in group.fields" :key="field.key" :hidden="field.concealed || !!field.translationInput && field.translationInput.locale !== contentLocale" class="flint-form-control"
                        @focusout="field.precognitive && editor.validateField(field.key)">
                     <Repeater v-if="field.repeater" :prefix="prefix" :view="editableRows(field.repeater, locale.language, state, editor)"
                               v-slot="{ cell, uid }">

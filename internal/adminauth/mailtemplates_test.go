@@ -14,7 +14,9 @@ import (
 	"time"
 
 	laravel "go.laravel.com"
+	"go.laravel.com/crypt"
 	"go.laravel.com/db"
+	"go.laravel.com/db/sqlite"
 	"go.laravel.com/laraveltest"
 )
 
@@ -217,6 +219,56 @@ func TestNativeAuthMailRetainsLegacyPartialsAndLayouts(t *testing.T) {
 	}
 	if got.HTML != "<main><p>004567 <i>A &lt; B</i></p></main><b>A &lt; B</b>" || got.Text != "Body[004567] A < B" {
 		t.Fatalf("changed legacy layout, partial or escaping: %+v", got)
+	}
+}
+
+func TestRecipientLanguageSurvivesOutboxRestart(t *testing.T) {
+	env := laraveltest.Env(map[string]string{
+		"DATABASE_URL": "sqlite:" + filepath.Join(t.TempDir(), "mail.sqlite"),
+		"APP_KEY":      crypt.GenerateKey(crypt.AES256CBC),
+	})
+	mailer := &securityTestMailer{}
+	settings, err := (Settings{Mail: mailer, Templates: fstest.MapFS{
+		"ru/code/subject.tmpl": &fstest.MapFile{Data: []byte("Код для {{.Brand}}")},
+		"en/code/subject.tmpl": &fstest.MapFile{Data: []byte("Code for {{.Brand}}")},
+	}}).PrepareTemplates()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Run("enqueue", func(t *testing.T) {
+		app := laraveltest.New(t, laravel.Options{
+			Drivers: []db.Driver{sqlite.Driver}, Migrations: Migrations(),
+			Register: func(r *laravel.Registrar) error {
+				settings.RegisterMailViews(r)
+				return nil
+			},
+		}, env)
+		app.Command("migrate --force").AssertSuccessful()
+		for _, lang := range []string{"ru-RU", "en"} {
+			ctx := WithMailPresentation(app.Context(), lang, "Team")
+			if _, err := EnqueueTemplate(ctx, settings, lang+"@example.test", "factor", "code",
+				MailData{Code: "123456", ValidMinutes: 10}, true, time.Now().Add(time.Hour)); err != nil {
+				t.Fatal(err)
+			}
+		}
+	})
+	if len(mailer.delivered) != 0 {
+		t.Fatal("mail sent before the worker started")
+	}
+	worker := laraveltest.New(t, laravel.Options{Drivers: []db.Driver{sqlite.Driver}}, env)
+	ctx := WithMailPresentation(worker.Context(), "en", "Other")
+	for range 2 {
+		processSecurityDelivery(t, ctx, mailer)
+	}
+	expected := map[string]string{"en@example.test": "Code for Team", "ru-RU@example.test": "Код для Team"}
+	for _, delivery := range mailer.delivered {
+		if expected[delivery.To] != delivery.Subject || !strings.Contains(delivery.Text, "123456") {
+			t.Fatal("worker replaced the recipient's language or template")
+		}
+		delete(expected, delivery.To)
+	}
+	if len(expected) != 0 {
+		t.Fatal("missing localized delivery")
 	}
 }
 

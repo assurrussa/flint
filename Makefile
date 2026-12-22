@@ -9,7 +9,7 @@ GOLANGCI_LINT_CMD = $(if $(findstring /,$(GOLANGCI_LINT)),$(abspath $(GOLANGCI_L
 GO_PACKAGES := ./...
 GO_INTEGRATIONS := $(sort $(dir $(wildcard integrations/*/go.mod)))
 # The formatter skips testdata directories unless their contents are passed explicitly.
-GO_FORMAT_PATHS := . $(wildcard examples/starter/web/testdata/*) testdata/backoffice
+GO_FORMAT_PATHS := . $(wildcard examples/starter/web/testdata/*) testdata/backoffice testdata/office/main.go
 PORT ?=
 EXTRA ?= 1
 GOWEBSOCKET ?= v0.4.0
@@ -22,6 +22,9 @@ BROWSER_STANDARD = $(BROWSER_ENV) FLINT_TEST_INDEPENDENT_AUTH=0 FLINT_INDEPENDEN
 	$(NPM) --prefix examples/starter/web run test:browser
 BROWSER_ACCOUNTS = $(BROWSER_ENV) $(NPM) --prefix examples/starter/web run test:accounts
 BROWSER_DIRECTORY = $(BROWSER_ENV) $(NPM) --prefix examples/starter/web run test:directory
+BROWSER_TRANSLATIONS = for rule in fallback missing required; do \
+	$(BROWSER_ENV) FLINT_TEST_SECTIONS=sqlite FLINT_TEST_MANUAL_TRANSLATIONS=1 FLINT_TEST_TRANSLATION_RULE=$$rule \
+	$(NPM) --prefix examples/starter/web run test:browser -- --grep 'manual translations without AI' || exit $$?; done
 BROWSER_RELATIONS = $(BROWSER_ENV) $(NPM) --prefix examples/starter/web run test:relations
 BROWSER_WIZARD = $(BROWSER_ENV) FLINT_TEST_WIZARD=memory $(NPM) --prefix examples/starter/web run test:browser
 BROWSER_WIZARD_DRAFTS = $(BROWSER_ENV) FLINT_TEST_WIZARD=draft $(NPM) --prefix examples/starter/web run test:browser
@@ -185,9 +188,12 @@ test-browser-minimal:
 	  trap 'rm -rf "$$fixture"' EXIT; \
 	  trap 'exit 130' INT; trap 'exit 143' TERM; \
 	  $(GO) build -o "$$fixture/minimal" ./examples/minimal; \
+	  GO="$(GO)" python3 -B scripts/test_office.py prepare "$$fixture"; \
+	  FLINT_TEST_OFFICE="$$fixture" \
 	  FLINT_TEST_MINIMAL_BIN="$$fixture/minimal" FLINT_MINIMAL_PASSWORD="$$(openssl rand -hex 24)" \
 	    $(BROWSER_ENV) $(NPM) --prefix examples/starter/web run test:browser -- \
-	    --config playwright.minimal.config.js --output "$$fixture/results"
+	    --config playwright.minimal.config.js --output "$$fixture/results"; \
+	  python3 -B scripts/test_office.py verify "$$fixture"
 
 # Test servers use temporary SQLite databases unless given dedicated browser fixtures.
 test-browser:
@@ -219,6 +225,7 @@ test-browser-sections-sql:
 
 test-browser-sections-matrix:
 	GO="$(GO)" NPM="$(NPM)" sh scripts/test-sql-matrix.sh --engines all sections
+	$(BROWSER_TRANSLATIONS)
 
 .PHONY: check-section-sql-fixtures check-action-form-sql-fixtures test-browser-action-forms test-browser-action-forms-sql test-browser-action-forms-matrix
 check-section-sql-fixtures:
@@ -525,6 +532,7 @@ check-common:
 	  FLINT_TEST_PROFILE_EDITOR=1 $(BROWSER_STANDARD); \
 	  FLINT_TEST_PROFILE_EDITOR=1 $(BROWSER_ACCOUNTS); \
 	  $(BROWSER_DIRECTORY); \
+	  $(BROWSER_TRANSLATIONS); \
 	  $(BROWSER_POSTS); \
 	  $(BROWSER_RELATIONS); \
 	  $(BROWSER_ORDERS); \

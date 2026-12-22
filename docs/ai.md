@@ -19,12 +19,29 @@ The [example provider](../examples/starter/bootstrap/assistant.go) converts
 a product name to uppercase locally. The demo is off by default.
 
 Use an account with `ai.use` and permission to read and update products.
-Open **Assistant**, choose **Uppercase product name** and enter the ID of
-a product whose name contains lowercase letters. Select **Generate draft**.
-Close the dialog to discard the suggestion or choose **Confirm changes**
-to save it. Reopen the product to check the result.
+In **Access**, administrators can restrict which fields the local provider
+may receive by granting these additional permissions to the staff role.
 
-In a saved product, select **Translate saved text** beside **Product (EN)**.
+| Permission | Enabled source |
+| --- | --- |
+| `ai.local.product-name` | The saved product name |
+| `ai.local.post-body` | The saved body of the employee's own post |
+
+Each grant is available only when the corresponding demo is enabled.
+These permissions narrow the provider's Go allowlist. The role cannot
+add a field the application has excluded. Removing a grant takes the
+corresponding tasks out of the assistant for that employee.
+
+Open **Assistant**, choose **Uppercase product name** and enter one product
+ID or a comma-separated list of up to ten IDs. Select **Generate draft**.
+Compare each change with its original. Close the dialog to discard the
+suggestions or choose **Confirm changes** to save them together. Reopen
+the products to check the result.
+
+![Review two product names in the Vue assistant before applying them together](assistant-review-vue.png)
+
+In a saved product, set **Record language** to **EN**, then select
+**Translate saved text** beside **Product (EN)**.
 The example prefixes the saved name with `Sample (en)` so you can test
 the workflow offline. Edit the preview or cancel it. **Use draft** puts
 the suggestion into the field. The ordinary section save checks the
@@ -33,12 +50,19 @@ pending suggestion and preserves your input.
 
 ### Draft text for a personal post
 
-With **My posts** enabled, save a post and reopen it. Use the number in
-the edit URL as the record ID in **Assistant**. Choose the translation,
-summary or tag task for `my-posts / body`. This local example adds a
-sample language prefix, shortens the saved text or returns its first
-three words. Copy any text you want to keep into the form. Closing the
-dialog leaves your edits intact. The assistant cannot save these drafts.
+With **My posts** enabled, save a post and reopen it. Choose **Suggest
+summary** or **Suggest tags** on the form. The local example shortens
+the saved text or returns the first three words. Edit the preview.
+**Cancel** keeps your current input. **Use draft** puts the suggestion
+into the form without sending a write request. Only **Save changes**
+persists the summary, creates missing tags and attaches them to the post.
+The tag action requires the same permissions as **Tags on save** and
+keeps existing selections. Editing the source or target drops a pending
+suggestion.
+
+To preview a translation, enter the post ID from the edit URL in
+**Assistant**, select the translation task for `my-posts / body` and
+choose a language. This example adds a sample language prefix.
 
 The [Starter source](../examples/starter/bootstrap/assistant.go) registers
 an `ai.Section` with its own read permission and a host-owned `MCPSection`.
@@ -46,6 +70,12 @@ The read callback checks the author and returns the saved body and revision.
 Flint checks the permission, record and revision again before showing a
 draft. The external [MCP](mcp.md) section still exposes only IDs and titles.
 An application can enable the personal post example without the catalog.
+To connect a standalone edit form, call `ai.ShareFormDrafts` in the host's
+share callback after the AI module has shared its tools. Pass an
+`ai.FormDraft` for each target with the configured tool, saved record ID
+and destination field key. The embedded clients accept editable text
+targets and create-on-save tag selectors. The form handler still owns
+validation, version checks and persistence.
 
 ## Add a translation task to your application
 
@@ -140,3 +170,19 @@ version returns HTTP 409. Reopen the record before generating another draft.
 
 The [panel integration test](../ai_integration_test.go) covers a denied
 record, permission revocation before confirmation and a repeated confirmation.
+
+### Review multiple records
+
+Use `.ReviewBatch()` on a reviewed action to accept several IDs in the
+same request. Ordinary `.Review()` actions keep the single-record protocol.
+Flint checks every selected source before the first call. Each provider
+request contains one record's allowed field. The entire group shares
+a 45-second deadline. A failed generation, changed record or revoked
+permission invalidates the preview.
+
+When staff confirm, the server prepares one command from the submitted
+IDs, versions and proposed values. It applies all changes in a single
+transaction using the same access, version and audit checks as a reviewed
+single record. A stale version or denied record prevents the whole write.
+The provider never receives the confirmation or another record's result.
+See the [batch integration test](../ai_batch_integration_test.go).

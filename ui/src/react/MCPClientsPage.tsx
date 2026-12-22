@@ -70,6 +70,7 @@ export function MCPClientsPage({ mcpClients: screen, ...shell }: ShellProps & { 
               <p>{grant.resources.join(', ')}</p>
               {view.create && <p>{t('Creation proposals')} · {view.create}</p>}
               {view.summary && <p>{t('Order summaries')} · {view.summary}</p>}
+              {view.directCreate && <p>{t('Direct creation')} · {view.directCreate}</p>}
               {view.direct && <p>{t('Direct updates')} · {view.direct}</p>}
               {view.bulk && <p>{t('Bulk updates')} · {view.bulk}</p>}
               {view.queue && <p>{t('Background updates')} · {view.queue}</p>}

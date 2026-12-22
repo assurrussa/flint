@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -25,7 +26,9 @@ func translationFields[T any](def resource.Definition[T], cfg *resource.Translat
 	}
 	suffixes := make(map[string]string)
 	for i, locale := range cfg.Locales {
-		if !contentLocale.MatchString(locale) || slices.Contains(cfg.Locales[:i], locale) {
+		if !contentLocale.MatchString(locale) || slices.ContainsFunc(cfg.Locales[:i], func(tag string) bool {
+			return strings.EqualFold(locale, tag)
+		}) {
 			return nil, fmt.Errorf("invalid or duplicate content locale %q", locale)
 		}
 		if i != 0 {
@@ -43,6 +46,15 @@ func translationFields[T any](def resource.Definition[T], cfg *resource.Translat
 			return nil, err
 		}
 		base.Translation = nil
+		inputFor := func(locale string) *resource.TranslationInput {
+			input := &resource.TranslationInput{Locale: locale, Source: base.Key, SourceLocale: cfg.Locales[0]}
+			if spec.Fallback != "" && spec.Fallback != locale {
+				input.FallbackLocale = spec.Fallback
+				input.Fallback = base.Key + suffixes[spec.Fallback]
+			}
+			return input
+		}
+		base.TranslationInput = inputFor(cfg.Locales[0])
 		base.Required = base.Required || slices.Contains(spec.Required, cfg.Locales[0])
 		out = append(out, base)
 		for _, locale := range cfg.Locales[1:] {
@@ -55,20 +67,61 @@ func translationFields[T any](def resource.Definition[T], cfg *resource.Translat
 			for lang, label := range labels {
 				labels[lang] = label + suffix
 			}
-			input := &resource.TranslationInput{Locale: locale, Source: base.Key, SourceLocale: cfg.Locales[0]}
-			if spec.Fallback != "" && spec.Fallback != locale {
-				input.FallbackLocale = spec.Fallback
-				input.Fallback = base.Key + suffixes[spec.Fallback]
-			}
 			out = append(out, resource.Field{
 				Key: base.Key + suffixes[locale], Column: col, Kind: base.Kind, Label: base.Label + suffix, Labels: labels,
 				Read: base.Read, Create: base.Create, Update: base.Update, HideOnIndex: true, HideOnDetail: true,
 				Required: slices.Contains(spec.Required, locale), MaxLength: base.MaxLength, StrictLimit: base.StrictLimit,
-				Counter: base.Counter, Tooltip: base.Tooltip, TranslationInput: input,
+				Counter: base.Counter, Tooltip: base.Tooltip, TranslationInput: inputFor(locale),
 			})
 		}
 	}
 	return out, nil
+}
+
+// BrowserVisibility keeps translations inside their source column. Additional
+// bindings stay hidden as independent fields in exports, MCP and other readers.
+func BrowserVisibility(fields []resource.Field, field *resource.Field) (index, detail bool) {
+	if !field.Read {
+		return false, false
+	}
+	if input := field.TranslationInput; input != nil && input.Source != field.Key {
+		for i := range fields {
+			source := &fields[i]
+			if source.Key == input.Source && source.Read && source.TranslationInput != nil &&
+				source.TranslationInput.Source == source.Key && source.TranslationInput.Locale == input.SourceLocale {
+				return !source.HideOnIndex, !source.HideOnDetail
+			}
+		}
+		return false, false
+	}
+	return !field.HideOnIndex, !field.HideOnDetail
+}
+
+// A full edit sends only changed fields. Check the resulting row as well,
+// including existing records that predate a required translation. Independent
+// section patches retain their own scope and the host's validation rules.
+func (s *store[T]) checkRequiredTranslations(row T) error {
+	if s.options.Translations == nil {
+		return nil
+	}
+	var problems map[string]fieldProblem
+	for i := range s.fields {
+		b := &s.fields[i]
+		if !b.field.Update || !b.field.Required || b.field.TranslationInput == nil {
+			continue
+		}
+		value, err := reflect.ValueOf(row).FieldByIndexErr(b.index)
+		if err != nil || !reflect.Indirect(value).IsValid() || blankString(value) {
+			if problems == nil {
+				problems = make(map[string]fieldProblem)
+			}
+			problems[b.field.Key] = requiredFieldProblem()
+		}
+	}
+	if len(problems) != 0 {
+		return codedValidation(problems)
+	}
+	return nil
 }
 
 func validateTranslation[T any](def resource.Definition[T], cfg *resource.TranslationColumns, base resource.Field) error {

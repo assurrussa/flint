@@ -21,3 +21,18 @@ test('MCP writes keep review, direct and queued fields distinct when a resource 
   assert.equal(fieldConsent(form, options, ['products']), null)
   assert.deepEqual(grantPresets({ maxDays: 29, defaultDays: 6 }), [1, 7])
 })
+
+test('create grants omit excluded fields and never inherit update permission', () => {
+  const options = [{ key: 'posts', proposeCreate: ['name', 'note'], requiredCreate: ['name'], directCreate: ['name'] }]
+  const form = new FormData()
+  const create = (field: string) => JSON.stringify(['posts', field, 'create'])
+  form.set(create('name'), 'direct')
+  form.set(create('note'), 'none')
+  assert.deepEqual(fieldConsent(form, options, [], ['posts']), {
+    createFields: { posts: ['name'] }, directCreate: { posts: ['name'] },
+  })
+  assert.deepEqual(fieldConsent(form, options, [], []), {})
+  form.set(create('name'), 'none')
+  form.set(create('note'), 'review')
+  assert.equal(fieldConsent(form, options, [], ['posts']), null)
+})

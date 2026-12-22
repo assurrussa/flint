@@ -35,6 +35,17 @@ const id = useId()
             @change="select('proposeCreate', item.key, ($event.currentTarget as HTMLInputElement).checked)">
             {{ t('Allow creation proposals for {resource} ({fields})', { resource: item.key, fields: item.proposeCreate.join(', ') }) }}
           </label>
+          <template v-if="state.proposeCreate.includes(item.key)">
+            <div v-for="field in item.proposeCreate" :key="field" class="flint-mcp-mode">
+              <label>{{ t('Create with {field}', { field }) }}
+                <select :name="JSON.stringify([item.key, field, 'create'])">
+                  <option value="review">{{ t('Require approval') }}</option>
+                  <option v-if="!item.requiredCreate?.includes(field)" value="none">{{ t('Exclude field') }}</option>
+                  <option v-if="item.directCreate?.includes(field)" value="direct">{{ t('Write directly') }}</option>
+                </select>
+              </label>
+            </div>
+          </template>
           <p v-if="missingReads(item, state.resources).length" :id="id + '-' + index" class="flint-field-hint">
             {{ t('Select {resources} to allow creation proposals.', { resources: missingReads(item, state.resources).join(', ') }) }}
           </p>

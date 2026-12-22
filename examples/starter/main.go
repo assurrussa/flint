@@ -83,7 +83,7 @@ func optionalMCP(env *config.Env, transport http.RoundTripper) ([]flint.Module, 
 			mcpConfig = mcpConfig.WithSection("my-posts", bootstrap.MCPPosts())
 			mcpConfig = mcpConfig.WithSection("trash-my-posts", bootstrap.MCPPostTrash())
 			resources = append(resources, flintmcp.Resource("my-posts").
-				List("id", "title").Detail("id", "title").ProposeUpdate("title").DirectUpdate("title"),
+				List("id", "title").Filters("title").Detail("id", "title").ProposeUpdate("title").DirectUpdate("title"),
 				flintmcp.Resource("trash-my-posts").Detail("id", "state").ProposeUpdate("state"))
 		}
 	}

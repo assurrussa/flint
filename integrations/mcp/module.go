@@ -51,6 +51,13 @@ func (r ResourceSpec) ProposeUpdate(fields ...string) ResourceSpec {
 	return r
 }
 
+// DirectCreate explicitly permits requesting this operation on the selected fields.
+func (r ResourceSpec) DirectCreate(keys ...string) ResourceSpec {
+	r.invalid = r.invalid || r.spec.DirectCreate != nil || len(keys) == 0
+	r.spec.DirectCreate = append([]string{}, keys...)
+	return r
+}
+
 // DirectUpdate explicitly permits requesting this operation on the selected fields.
 func (r ResourceSpec) DirectUpdate(keys ...string) ResourceSpec {
 	r.invalid = r.invalid || r.spec.DirectUpdate != nil || len(keys) == 0

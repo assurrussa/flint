@@ -26,6 +26,8 @@ import { GridControls } from './GridControls.tsx'
 import { RepeaterPreview } from './Repeater.tsx'
 import { DetailLayout } from './DetailLayout.tsx'
 import { InlineEdit } from './InlineEdit.tsx'
+import { RecordLanguage } from './RecordLanguage.tsx'
+import { recordLanguagesView } from '../shared/recordLanguages.ts'
 import { BatchEditor } from './BatchEditor.tsx'
 import { batchEditRowLabel } from '../shared/batchEditor.ts'
 import '../shared/list.css'
@@ -70,6 +72,8 @@ export function IndexPage(props: ListProps) {
   const columns = resource.fields.filter(field => field.read && !field.hideOnIndex)
   const detailFields = resource.fields.filter(field => field.read && !field.hideOnDetail)
   const { language, t } = useLocale()
+  const [contentLocale, selectLocale] = useState('')
+  const content = useMemo(() => recordLanguagesView(resource.fields, contentLocale, language), [resource.fields, contentLocale, language])
   const inspection = resourceInspection(usePage().flash?.flintInspector as Inspection | undefined, resource.key, language, t)
   const title = localizedTitle(language, resource)
   const gridColumns = columns.map(field => ({ key: field.key, tooltip: field.tooltip && t(field.tooltip), label: localized(language, field.label, field.labels),
@@ -113,6 +117,7 @@ export function IndexPage(props: ListProps) {
   const [detailResult, setDetailResult] = useState<DetailResult>()
   const [detailAttempt, setDetailAttempt] = useState(0)
   const viewed = resolvedDetail(detailSource, detailResult)
+  const shownRecord = content.detail(viewed)
   useLayoutEffect(() => {
     setDetailResult(undefined)
     if (!detailSource?.detailUrl) return
@@ -243,7 +248,7 @@ export function IndexPage(props: ListProps) {
           sort={props.sort} onSort={sort => router.get(pageURL({ ...props, sort }, gridQueryHint(layoutState)), {}, { preserveState: true, preserveScroll: true })}
           rows={rows} busy={busy || navigating} emptyLabel={empty.label} actionsLabel={t('Actions')}
           renderCell={(row, column) => {
-            const value = row.values[column.key]
+            const value = content.display(row, column.key)
             if (column.image) return <GridImage value={typeof value === 'string' ? value : null} display={column.image} alt={column.label} preview={previewImage(column.label)} />
             const file = row.fileInfo?.[column.key]
             const source = file ? recordMediaSource(value) : ''
@@ -264,6 +269,7 @@ export function IndexPage(props: ListProps) {
             if (typeof value === 'string' && value && field.upload) return <a href={value} download>{t('Download')}</a>
             const link = recordFieldHref(row.fieldLinks?.[column.key], field.externalLink)
             return link ? <a href={link} referrerPolicy={field.externalLink ? 'no-referrer' : undefined}>{recordValue(field, value, language)}</a>
+              : content.secondary(column.key) ? recordValue(field, value, language)
               : <InlineEdit trackEditor={trackEditor} row={row} field={field} blocked={blocked} choices={props.inlineChoices?.[column.key]}>
               {recordValue(field, value, language, true)}
             </InlineEdit>
@@ -328,6 +334,7 @@ export function IndexPage(props: ListProps) {
         <div className="flint-list-title">
           <h1 tabIndex={resource.presentation?.tooltip ? 0 : -1} data-flint-tooltip={resource.presentation?.tooltip && t(resource.presentation.tooltip)} data-flint-list-heading="">{title}</h1>
           {total >= 0 && <span className="flint-list-total" title={recordCount(language, total)}>{total.toLocaleString(language)}</span>}
+          <RecordLanguage locales={content.locales} value={content.current} onChange={selectLocale} disabled={editingCells > 0} />
           {inspection?.header && <ResourceInspector report={inspection} position="header" />}
         </div>
         {headerActionSlots?.length ? (
@@ -482,7 +489,8 @@ export function IndexPage(props: ListProps) {
         <header>
           <div>
             <p className="flint-record-detail-context">{title}{viewed && <span> #{viewed.id}</span>}</p>
-            <h2 id="flint-list-record-title">{recordTitle(resource, viewed) ?? t('View record')}</h2>
+            <h2 id="flint-list-record-title">{recordTitle(resource, shownRecord) ?? t('View record')}</h2>
+            <RecordLanguage locales={content.locales} value={content.current} onChange={selectLocale} disabled={editingCells > 0} />
           </div>
           <button className="flint-list-action" type="button" aria-label={t('Close')} title={t('Close')}
                   onClick={() => dialog.current?.close()}><Icon name="close" /></button>
@@ -498,13 +506,13 @@ export function IndexPage(props: ListProps) {
                 } else setDetailAttempt(attempt => attempt + 1)
               }}>{t(detailResult.refresh ? 'Refresh list' : 'Retry')}</button>
             </div>)}
-        {viewed && (Detail ? <Detail key={viewed.id} {...recordDetailProps(viewed, detailFields)} /> :
+        {viewed && shownRecord && (Detail ? <Detail key={viewed.id} {...recordDetailProps(shownRecord, detailFields)} /> :
           <DetailLayout key={viewed.id} relationsUrl={viewed.relationsUrl} layout={resource.presentation?.viewLayout} fields={detailFields}
             historyUrl={viewed.historyUrl} refreshRecord={() => void actions.refresh(props, false)}>
             {group => <dl data-columns={group.columns}>
               {group.fields.map(field => {
                 const label = localized(language, field.label, field.labels)
-                const value = viewed.values[field.key]
+                const value = shownRecord.values[field.key]
                 const source = field.upload ? recordMediaSource(value) : ''
                 const media = viewed.fileInfo?.[field.key]
                 const preview = media?.preview ?? field.upload?.preview

@@ -20,7 +20,7 @@ func (f *mcpProposalFixture) commandReader(t *testing.T, queued bool) *flint.MCP
 	body := `{"name":"Commands","resources":["reports"],"current":"` + mcpPassword + `",` +
 		`"proposeUpdate":["reports"],"directUpdate":{"reports":["name"]},"bulkUpdate":{"reports":["name","price"]}}`
 	if queued {
-		body = body[:len(body)-1] + `,"queueUpdate":{"reports":["name"]}}`
+		body = body[:len(body)-1] + `,"queueUpdate":{"reports":["name","price"]}}`
 	}
 	r := f.post(t, f.cookie, mcpPath, body).AssertOK()
 	var issued issuedMCPKey
@@ -57,6 +57,9 @@ func TestMCPCommandAccessAndAtomicity(t *testing.T) {
 	}
 	reader := f.commandReader(t, false)
 	first := f.commandChange(t, reader, "1", "direct")
+	if _, e := reader.Update(ctx, exportKey, "no-queue", []flint.MCPChange{first}, true); e == nil {
+		t.Fatal("unavailable queue silently executed an update")
+	}
 	if row, err := f.reader.Read(ctx, exportKey, "1"); err != nil || row["_version"] != nil {
 		t.Fatal("old grant exposed command state", err)
 	}

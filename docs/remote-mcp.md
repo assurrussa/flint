@@ -1,5 +1,9 @@
 # Use Flint from a remote MCP client
 
+See [Delegate creation](mcp.md#delegate-creation) for the separate permissions
+needed to create records directly. Existing connections keep their previous
+limits when an application enables new operations.
+
 A staff member can give a registered OAuth application read access to selected
 model resources for a chosen [duration](mcp.md#key-lifecycle), 30 days by
 default. Over HTTPS the client can call `flint_catalog`,

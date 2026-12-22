@@ -137,7 +137,9 @@ export default defineConfig({
     gracefulShutdown: { signal: "SIGTERM", timeout: 5_000 },
     env: {
       APP_ENV: 'local',
-      FLINT_DEMO_AI: String(!!sections || posts),
+      FLINT_DEMO_AI: String((!!sections && process.env.FLINT_TEST_MANUAL_TRANSLATIONS !== '1') || posts),
+      FLINT_TEST_NAME_TRANSLATION: sections && process.env.FLINT_TEST_MANUAL_TRANSLATIONS === '1'
+        ? process.env.FLINT_TEST_TRANSLATION_RULE ?? 'fallback' : '',
       ...(sections && { FLINT_DEMO_AUDIT: 'true' }),
       APP_KEY: `base64:${randomBytes(32).toString('base64')}`,
       APP_URL: `http://${host}:${port}`,

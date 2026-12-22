@@ -43,6 +43,7 @@ func (cfg Config) WithSection(key string, section Section) Config {
 	if cfg.sections != nil {
 		maps.Copy(sections, *cfg.sections)
 	}
+	section.RequiredCreate = slices.Clone(section.RequiredCreate)
 	sections[key] = section
 	cfg.sections = &sections
 	return cfg
@@ -73,6 +74,7 @@ func Module(cfg Config, command laravel.Package, specs ...Resource) panelweb.Mod
 	migrations := []db.Migration{mcpMigration()}
 	owned := slices.Clone(specs)
 	for i, spec := range owned {
+		owned[i].DirectCreate = slices.Clone(spec.DirectCreate)
 		owned[i].DirectUpdate = slices.Clone(spec.DirectUpdate)
 		owned[i].BulkUpdate = slices.Clone(spec.BulkUpdate)
 		owned[i].QueueUpdate = slices.Clone(spec.QueueUpdate)
@@ -207,7 +209,7 @@ func Compile(mod *panelweb.Module, in CompileInput) (*Service, error) {
 	if slices.ContainsFunc(s.specs, func(spec Resource) bool { return len(spec.Summary) > 0 }) {
 		mod.Permissions = append(mod.Permissions, MCPSummary)
 	}
-	if slices.ContainsFunc(s.specs, func(spec Resource) bool { return len(spec.DirectUpdate) > 0 }) {
+	if slices.ContainsFunc(s.specs, func(spec Resource) bool { return len(spec.DirectCreate)+len(spec.DirectUpdate) > 0 }) {
 		mod.Permissions = append(mod.Permissions, MCPWrite)
 	}
 	if slices.ContainsFunc(s.specs, func(spec Resource) bool { return len(spec.BulkUpdate) > 0 }) {
@@ -254,10 +256,10 @@ func effectiveMCP(current, granted Resource) Resource {
 // Reader is bound to one panel and credential. It never caches an
 // authorization decision, membership, model data or the cleartext token.
 type Reader struct {
-	service                           *Service
-	credential                        mcpCredential
-	remote                            *mcpRemoteSession
-	create, update, summary, commands bool
+	service                                           *Service
+	credential                                        mcpCredential
+	remote                                            *mcpRemoteSession
+	create, update, summary, commands, createCommands bool
 }
 
 // OpenMCP verifies a local client's personal key before transport startup.
@@ -278,6 +280,7 @@ func (s *Service) OpenMCP(ctx context.Context, token string) (*Reader, error) {
 	if len(s.proposals) != 0 {
 		reader.create, reader.update = call.tools(ctx)
 		reader.commands = call.commandTool(ctx)
+		reader.createCommands = call.createCommandTool(ctx)
 		if err := call.finish(ctx); err != nil {
 			return nil, err
 		}
@@ -408,6 +411,7 @@ func (reader *Reader) Catalog(ctx context.Context) ([]CatalogEntry, error) {
 		}
 		if reader.create {
 			entry.ProposeCreate = call.fields(ctx, current.Key, resource.Create)
+			entry.DirectCreate = call.directCreateFields(ctx, current.Key, entry.ProposeCreate)
 		}
 		if reader.update {
 			entry.ProposeUpdate = call.fields(ctx, current.Key, resource.Update)

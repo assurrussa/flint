@@ -13,6 +13,7 @@ from release_policy import PINS, SERIES, CHECKPOINT, BASELINE, matrix_source, st
 from release_evidence import (ARCHIVES, PACKAGE_BASE, Invalid, MODULE, analytics_restart, browser, coverage, sdk_archives,
                               panel_extensions, section_cells, upgrades, validate, video_restarts)
 from upgrade_client import archive_proof
+from upgrade_mcp import RC1
 
 
 class ReleaseTest(unittest.TestCase):
@@ -444,6 +445,20 @@ class ReleaseTest(unittest.TestCase):
         self.assertEqual(len(upgrades(data, self.report)['cells']), 6)
         rows.pop()
         self.assertRaises(Invalid, upgrades, data, self.report)
+
+    def test_rc1_requires_complete_mcp_evidence_in_each_cell(self):
+        data = self.upgrade_proof(RC1)
+        self.report.update(base=RC1)
+        self.assertRaises(Invalid, upgrades, data, self.report)
+        for row in data['cells']:
+            row['mcp'] = dict(personalKey=True, remoteGrant=True, lifetimeDays=30, pendingReplay=True,
+                              restored=True, externalProvider=False)
+        checked = upgrades(data, self.report)
+        self.assertEqual([cell['mcp'] for cell in checked['cells']], [row['mcp'] for row in data['cells']])
+        for row in data['cells']:
+            for key, value in row['mcp'].copy().items():
+                with patch.dict(row['mcp'], {key: 7 if key == 'lifetimeDays' else not value}):
+                    self.assertRaises(Invalid, upgrades, data, self.report)
 
     def test_recheck_upgrade_paths_even_with_matching_file_hash(self):
         row = next(row for row in self.rows if row['name'] == 'test-upgrade-matrix')

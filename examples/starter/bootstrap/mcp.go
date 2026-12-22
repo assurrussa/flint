@@ -52,8 +52,11 @@ func MCPPosts() flint.MCPSection {
 			return nil
 		},
 		List: func(ctx context.Context, q resource.Query) (flint.MCPPage, error) {
-			rows, err := model.Query[posts.Post]().WhereEq("author", mcpAuthor(ctx)).WhereNull("deleted_at").
-				OrderBy("id").Offset((q.Page - 1) * q.PageSize).Limit(q.PageSize + 1).Get(ctx)
+			query := model.Query[posts.Post]().WhereEq("author", mcpAuthor(ctx)).WhereNull("deleted_at")
+			if title := q.Filters[postTitleKey]; title != "" {
+				query = query.WhereLike(postTitleKey, "%"+title+"%", false)
+			}
+			rows, err := query.OrderBy("id").Offset((q.Page - 1) * q.PageSize).Limit(q.PageSize + 1).Get(ctx)
 			if err != nil {
 				return flint.MCPPage{}, err
 			}

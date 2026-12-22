@@ -689,6 +689,10 @@ func (s *store[T]) Definition() resource.Descriptor {
 		descriptor.Fields[i].Badges = resource.CloneBadges(descriptor.Fields[i].Badges)
 		descriptor.Fields[i].Tree = resource.CloneTree(descriptor.Fields[i].Tree)
 		descriptor.Fields[i].Gallery = resource.CloneGalleryUpload(descriptor.Fields[i].Gallery)
+		if input := descriptor.Fields[i].TranslationInput; input != nil {
+			cloned := *input
+			descriptor.Fields[i].TranslationInput = &cloned
+		}
 		if settings := descriptor.Fields[i].RichTextUpload; settings != nil {
 			binding := *settings
 			descriptor.Fields[i].RichTextUpload = &binding

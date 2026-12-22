@@ -302,8 +302,11 @@ func (s *store[T]) writeUpdate(ctx context.Context, row *T, changes map[string]a
 }
 
 func (s *store[T]) validateUpdateCandidate(ctx context.Context, candidate T, changes map[string]any) error {
-	_, err := s.evaluateUpdateCandidate(ctx, candidate, changes, candidateOptions[T]{})
-	return err
+	next, err := s.evaluateUpdateCandidate(ctx, candidate, changes, candidateOptions[T]{})
+	if err != nil {
+		return err
+	}
+	return s.checkRequiredTranslations(next.Prospective)
 }
 
 func (s *store[T]) dropUnchanged(row T, values map[string]any) {

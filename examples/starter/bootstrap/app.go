@@ -342,7 +342,7 @@ func hostModules(env *config.Env, accessCfg *flint.AccessConfig, pilot *category
 		env.Bool("FLINT_CUSTOM_FIELD", false), env.Bool("FLINT_TEST_AUDIT_FAILURE", false), pilot,
 	)}
 	if env.Bool("FLINT_DEMO_CATALOG", true) {
-		registrations = append(registrations, demoCatalog(false, false, false, false, false, telemetry.ImportObserver{})...)
+		registrations = append(registrations, demoCatalog(false, false, false, false, false, telemetry.ImportObserver{}, "")...)
 	}
 	if env.Bool("FLINT_DEMO_ADMIN_PROFILES", false) {
 		registrations = append(registrations, adminProfileResource())

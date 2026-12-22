@@ -35,10 +35,10 @@ type Identity struct {
 
 // RemoteClient pins an OAuth client ID to its maximum set of operations on resources.
 type RemoteClient struct {
-	DirectUpdate, BulkUpdate, QueueUpdate []string
-	Summary                               []string
-	ID, Name                              string
-	Read, ProposeCreate, ProposeUpdate    []string
+	DirectCreate, DirectUpdate, BulkUpdate, QueueUpdate []string
+	Summary                                             []string
+	ID, Name                                            string
+	Read, ProposeCreate, ProposeUpdate                  []string
 }
 
 // RemoteConfig belongs to the transport. ResolveAccount returns the unique,
@@ -61,6 +61,7 @@ func RemoteModule(cfg Config, remote RemoteConfig, transport laravel.Package, sp
 	for i := range remote.Clients {
 		client := &remote.Clients[i]
 		client.Read = slices.Clone(client.Read)
+		client.DirectCreate = slices.Clone(client.DirectCreate)
 		client.DirectUpdate = slices.Clone(client.DirectUpdate)
 		client.BulkUpdate = slices.Clone(client.BulkUpdate)
 		client.QueueUpdate = slices.Clone(client.QueueUpdate)
@@ -191,6 +192,7 @@ func (s *Service) OpenRemoteMCP(ctx context.Context, identity Identity) (*Reader
 	if call.service.remoteProposals {
 		reader.remoteTools(ctx, call)
 		reader.commands = call.commandTool(ctx)
+		reader.createCommands = call.createCommandTool(ctx)
 	}
 	if err = call.finish(ctx); err != nil {
 		return nil, err

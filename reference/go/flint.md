@@ -281,19 +281,19 @@ Locale adds the language switcher and account storage. Without options it instal
 
 ### MCPDeveloperModule
 
-`func MCPDeveloperModule(cfg MCPDeveloperConfig, command go.laravel.com.Package) Module` · [Source](../../mcp.go#L103)
+`func MCPDeveloperModule(cfg MCPDeveloperConfig, command go.laravel.com.Package) Module` · [Source](../../mcp.go#L105)
 
 MCPDeveloperModule connects a command to the local, metadata-only service.
 
 ### MCPModule
 
-`func MCPModule(cfg MCPConfig, command go.laravel.com.Package, specs ...MCPResource) Module` · [Source](../../mcp.go#L89)
+`func MCPModule(cfg MCPConfig, command go.laravel.com.Package, specs ...MCPResource) Module` · [Source](../../mcp.go#L91)
 
 MCPModule connects a transport package to the panel's optional personal key service.
 
 ### MCPRemoteModule
 
-`func MCPRemoteModule(cfg MCPConfig, remote MCPRemoteConfig, transport go.laravel.com.Package, specs ...MCPResource) Module` · [Source](../../mcp.go#L96)
+`func MCPRemoteModule(cfg MCPConfig, remote MCPRemoteConfig, transport go.laravel.com.Package, specs ...MCPResource) Module` · [Source](../../mcp.go#L98)
 
 MCPRemoteModule shares the panel's model plans across optional transports.
 
@@ -953,10 +953,11 @@ AgentOperations binds a trusted, explicitly selected application projection to o
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`Apply`](../../mcp_agent.go#L288) | `Apply(ctx context.Context, command AgentCommand) error` Apply belongs to an authenticated browser confirmation endpoint only. Never expose it as a model tool. An encoded or client-supplied command is unusable. |
+| [`Apply`](../../mcp_agent.go#L305) | `Apply(ctx context.Context, command AgentCommand) error` Apply belongs to an authenticated browser confirmation endpoint only. Never expose it as a model tool. An encoded or client-supplied command is unusable. |
 | [`List`](../../mcp_agent.go#L188) | `List(ctx context.Context, key string, q resource.Query) (MCPPage, error)` |
-| [`Prepare`](../../mcp_agent.go#L235) | `Prepare(ctx context.Context, key string, changes []MCPChange) (AgentCommand, error)` |
+| [`Prepare`](../../mcp_agent.go#L252) | `Prepare(ctx context.Context, key string, changes []MCPChange) (AgentCommand, error)` |
 | [`Read`](../../mcp_agent.go#L207) | `Read(ctx context.Context, key string, id string) (map[string]any, error)` |
+| [`ReadForReview`](../../mcp_agent.go#L213) | `ReadForReview(ctx context.Context, key string, id string) (map[string]any, error)` ReadForReview requires permission to update this row before its projected fields may be used to generate a proposed change. |
 
 ### AuditFilter
 
@@ -1161,7 +1162,7 @@ DashboardWidget describes a home-page widget. Span is its width in a twelve-colu
 
 ### DeveloperAccess
 
-`type DeveloperAccess struct` · [Source](../../mcp.go#L71)
+`type DeveloperAccess struct` · [Source](../../mcp.go#L73)
 
 DeveloperAccess is a host's current grant for an opaque developer identity. Empty selections never grant access. The host must verify token purpose and expiry.
 
@@ -1173,7 +1174,7 @@ DeveloperAccess is a host's current grant for an opaque developer identity. Empt
 
 ### DeveloperCapabilities
 
-`type DeveloperCapabilities struct` · [Source](../../mcp.go#L79)
+`type DeveloperCapabilities struct` · [Source](../../mcp.go#L81)
 
 DeveloperCapabilities controls tool discovery, never individual resource access.
 
@@ -1184,7 +1185,7 @@ DeveloperCapabilities controls tool discovery, never individual resource access.
 
 ### DeveloperCatalogEntry
 
-`type DeveloperCatalogEntry struct` · [Source](../../mcp.go#L77)
+`type DeveloperCatalogEntry struct` · [Source](../../mcp.go#L79)
 
 DeveloperCatalogEntry summarizes an explicitly selected model registration.
 
@@ -1197,7 +1198,7 @@ DeveloperCatalogEntry summarizes an explicitly selected model registration.
 
 ### DeveloperClientContract
 
-`type DeveloperClientContract struct` · [Source](../../mcp.go#L85)
+`type DeveloperClientContract struct` · [Source](../../mcp.go#L87)
 
 DeveloperClientContract lists supported IDs in the active bundle. Pages are build capabilities, not routes or staff permissions.
 
@@ -1212,7 +1213,7 @@ DeveloperClientContract lists supported IDs in the active bundle. Pages are buil
 
 ### DeveloperResource
 
-`type DeveloperResource struct` · [Source](../../mcp.go#L75)
+`type DeveloperResource struct` · [Source](../../mcp.go#L77)
 
 DeveloperResource describes declarations, independent of any record or staff policy.
 
@@ -1234,7 +1235,7 @@ DeveloperResource describes declarations, independent of any record or staff pol
 
 ### DeveloperSession
 
-`type DeveloperSession struct` · [Source](../../mcp.go#L82)
+`type DeveloperSession struct` · [Source](../../mcp.go#L84)
 
 DeveloperSession is bound to one installed panel and one developer. It retains a verifier for the supplied credential, never a cached grant.
 
@@ -1901,29 +1902,30 @@ LocaleSpec describes one selectable panel language.
 
 ### MCPCatalogEntry
 
-`type MCPCatalogEntry struct` · [Source](../../mcp.go#L47)
+`type MCPCatalogEntry struct` · [Source](../../mcp.go#L49)
 
 MCPCatalogEntry describes the effective capabilities of a single resource.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`DirectUpdate`](../../internal/laravelmodel/read_projection.go#L52) | `[]string` |
-| [`BulkUpdate`](../../internal/laravelmodel/read_projection.go#L53) | `[]string` |
-| [`QueueUpdate`](../../internal/laravelmodel/read_projection.go#L54) | `[]string` |
-| [`Summary`](../../internal/laravelmodel/read_projection.go#L55) | `[]MCPField` |
-| [`Key`](../../internal/laravelmodel/read_projection.go#L56) | `string` |
-| [`Title`](../../internal/laravelmodel/read_projection.go#L57) | `string` |
-| [`List`](../../internal/laravelmodel/read_projection.go#L58) | `[]MCPField` |
-| [`Detail`](../../internal/laravelmodel/read_projection.go#L59) | `[]MCPField` |
-| [`ProposeCreate`](../../internal/laravelmodel/read_projection.go#L60) | `[]MCPField` |
-| [`ProposeUpdate`](../../internal/laravelmodel/read_projection.go#L61) | `[]MCPField` |
-| [`Filters`](../../internal/laravelmodel/read_projection.go#L62) | `[]MCPField` |
-| [`Sorts`](../../internal/laravelmodel/read_projection.go#L63) | `[]string` |
-| [`PageSize`](../../internal/laravelmodel/read_projection.go#L64) | `int` |
+| [`DirectCreate`](../../internal/laravelmodel/read_projection.go#L53) | `[]string` |
+| [`DirectUpdate`](../../internal/laravelmodel/read_projection.go#L54) | `[]string` |
+| [`BulkUpdate`](../../internal/laravelmodel/read_projection.go#L55) | `[]string` |
+| [`QueueUpdate`](../../internal/laravelmodel/read_projection.go#L56) | `[]string` |
+| [`Summary`](../../internal/laravelmodel/read_projection.go#L57) | `[]MCPField` |
+| [`Key`](../../internal/laravelmodel/read_projection.go#L58) | `string` |
+| [`Title`](../../internal/laravelmodel/read_projection.go#L59) | `string` |
+| [`List`](../../internal/laravelmodel/read_projection.go#L60) | `[]MCPField` |
+| [`Detail`](../../internal/laravelmodel/read_projection.go#L61) | `[]MCPField` |
+| [`ProposeCreate`](../../internal/laravelmodel/read_projection.go#L62) | `[]MCPField` |
+| [`ProposeUpdate`](../../internal/laravelmodel/read_projection.go#L63) | `[]MCPField` |
+| [`Filters`](../../internal/laravelmodel/read_projection.go#L64) | `[]MCPField` |
+| [`Sorts`](../../internal/laravelmodel/read_projection.go#L65) | `[]string` |
+| [`PageSize`](../../internal/laravelmodel/read_projection.go#L66) | `int` |
 
 ### MCPChange
 
-`type MCPChange struct` · [Source](../../mcp.go#L58)
+`type MCPChange struct` · [Source](../../mcp.go#L60)
 
 | Field | Type and behavior |
 | --- | --- |
@@ -1933,7 +1935,7 @@ MCPCatalogEntry describes the effective capabilities of a single resource.
 
 ### MCPConfig
 
-`type MCPConfig struct` · [Source](../../mcp.go#L41)
+`type MCPConfig struct` · [Source](../../mcp.go#L43)
 
 MCPConfig binds a key to an application partition when the host selects one. Scope.Current must derive it from trusted state. Restore verifies membership and returns a child of the supplied context, preserving its cancellation.
 
@@ -1949,7 +1951,7 @@ MCPConfig binds a key to an application partition when the host selects one. Sco
 
 ### MCPDeveloperConfig
 
-`type MCPDeveloperConfig struct` · [Source](../../mcp.go#L73)
+`type MCPDeveloperConfig struct` · [Source](../../mcp.go#L75)
 
 MCPDeveloperConfig limits the metadata a local developer command can disclose.
 
@@ -1961,25 +1963,25 @@ MCPDeveloperConfig limits the metadata a local developer command can disclose.
 
 ### MCPField
 
-`type MCPField struct` · [Source](../../mcp.go#L49)
+`type MCPField struct` · [Source](../../mcp.go#L51)
 
 MCPField describes one projected scalar or accepted filter.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Key`](../../internal/laravelmodel/read_projection.go#L39) | `string` |
-| [`Label`](../../internal/laravelmodel/read_projection.go#L40) | `string` |
-| [`Kind`](../../internal/laravelmodel/read_projection.go#L41) | `string` |
-| [`Currency`](../../internal/laravelmodel/read_projection.go#L42) | `string` |
-| [`MinorUnits`](../../internal/laravelmodel/read_projection.go#L43) | `bool` |
-| [`FractionDigits`](../../internal/laravelmodel/read_projection.go#L44) | `*int` |
-| [`Target`](../../internal/laravelmodel/read_projection.go#L45) | `string` |
-| [`Nullable`](../../internal/laravelmodel/read_projection.go#L46) | `bool` |
-| [`Choices`](../../internal/laravelmodel/read_projection.go#L47) | `[]resource.Choice` |
+| [`Key`](../../internal/laravelmodel/read_projection.go#L40) | `string` |
+| [`Label`](../../internal/laravelmodel/read_projection.go#L41) | `string` |
+| [`Kind`](../../internal/laravelmodel/read_projection.go#L42) | `string` |
+| [`Currency`](../../internal/laravelmodel/read_projection.go#L43) | `string` |
+| [`MinorUnits`](../../internal/laravelmodel/read_projection.go#L44) | `bool` |
+| [`FractionDigits`](../../internal/laravelmodel/read_projection.go#L45) | `*int` |
+| [`Target`](../../internal/laravelmodel/read_projection.go#L46) | `string` |
+| [`Nullable`](../../internal/laravelmodel/read_projection.go#L47) | `bool` |
+| [`Choices`](../../internal/laravelmodel/read_projection.go#L48) | `[]resource.Choice` |
 
 ### MCPIdentity
 
-`type MCPIdentity struct` · [Source](../../mcp.go#L63)
+`type MCPIdentity struct` · [Source](../../mcp.go#L65)
 
 MCPIdentity is the verified user access token projection from the host. The HTTP adapter never passes the raw token to the panel.
 
@@ -1995,20 +1997,20 @@ MCPIdentity is the verified user access token projection from the host. The HTTP
 
 ### MCPPage
 
-`type MCPPage struct` · [Source](../../mcp.go#L51)
+`type MCPPage struct` · [Source](../../mcp.go#L53)
 
 MCPPage is a projected page without panel controls or editor state.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Items`](../../internal/laravelmodel/read_projection.go#L69) | `[]map[string]any` |
-| [`Page`](../../internal/laravelmodel/read_projection.go#L70) | `int` |
-| [`PageSize`](../../internal/laravelmodel/read_projection.go#L71) | `int` |
-| [`HasNext`](../../internal/laravelmodel/read_projection.go#L72) | `bool` |
+| [`Items`](../../internal/laravelmodel/read_projection.go#L71) | `[]map[string]any` |
+| [`Page`](../../internal/laravelmodel/read_projection.go#L72) | `int` |
+| [`PageSize`](../../internal/laravelmodel/read_projection.go#L73) | `int` |
+| [`HasNext`](../../internal/laravelmodel/read_projection.go#L74) | `bool` |
 
 ### MCPProposal
 
-`type MCPProposal struct` · [Source](../../mcp.go#L59)
+`type MCPProposal struct` · [Source](../../mcp.go#L61)
 
 | Field | Type and behavior |
 | --- | --- |
@@ -2023,7 +2025,7 @@ MCPPage is a projected page without panel controls or editor state.
 
 ### MCPProposalChange
 
-`type MCPProposalChange struct` · [Source](../../mcp.go#L57)
+`type MCPProposalChange struct` · [Source](../../mcp.go#L59)
 
 MCPProposalChange contains only the explicitly authorized display values.
 
@@ -2040,7 +2042,7 @@ MCPProposalChange contains only the explicitly authorized display values.
 
 ### MCPProposalStatus
 
-`type MCPProposalStatus struct` · [Source](../../mcp.go#L60)
+`type MCPProposalStatus struct` · [Source](../../mcp.go#L62)
 
 | Field | Type and behavior |
 | --- | --- |
@@ -2049,36 +2051,39 @@ MCPProposalChange contains only the explicitly authorized display values.
 
 ### MCPReader
 
-`type MCPReader struct` · [Source](../../mcp.go#L55)
+`type MCPReader struct` · [Source](../../mcp.go#L57)
 
 MCPReader is bound to one panel and credential. It never caches an authorization decision, membership, model data or the cleartext token.
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`Catalog`](../../internal/modules/mcp/module.go#L387) | `Catalog(ctx context.Context) ([]MCPCatalogEntry, error)` Catalog reports accessible operations without fetching any model rows. |
-| [`CheckRemote`](../../internal/modules/mcp/remote.go#L242) | `CheckRemote(ctx context.Context) error` CheckRemote repeats admission and the resource policies for this request's buffered response. Ordinary reads check row visibility during the query. Proposal snapshots also require a current review of the record and relations. |
-| [`CommandTool`](../../internal/modules/mcp/write_permissions.go#L134) | `CommandTool() bool` |
-| [`DiscloseProposalTools`](../../internal/modules/mcp/permissions.go#L245) | `DiscloseProposalTools()` DiscloseProposalTools includes the advertised operations in CheckRemote. Registering tools for a request does not itself disclose their schemas. |
-| [`List`](../../internal/modules/mcp/module.go#L439) | `List(ctx context.Context, key string, query resource.Query) (MCPPage, error)` List reads a page of visible records using only approved query controls. |
-| [`ProposalScopeRequired`](../../internal/modules/mcp/remote_proposals.go#L124) | `ProposalScopeRequired(operation string, resourceKey string) bool` ProposalScopeRequired reports whether the requested operation would be available if this HTTP caller obtained the additional OAuth scope. |
-| [`ProposalStatus`](../../internal/modules/mcp/proposals.go#L316) | `ProposalStatus(ctx context.Context, id string) (MCPProposalStatus, error)` ProposalStatus reveals no historical values, action URL or browser proof. |
-| [`ProposalTools`](../../internal/modules/mcp/permissions.go#L239) | `ProposalTools() (create bool, update bool)` ProposalTools reports the tools to register at transport startup. Each call independently checks the current permissions and row policies. |
+| [`Catalog`](../../internal/modules/mcp/module.go#L390) | `Catalog(ctx context.Context) ([]MCPCatalogEntry, error)` Catalog reports accessible operations without fetching any model rows. |
+| [`CheckRemote`](../../internal/modules/mcp/remote.go#L244) | `CheckRemote(ctx context.Context) error` CheckRemote repeats admission and the resource policies for this request's buffered response. Ordinary reads check row visibility during the query. Proposal snapshots also require a current review of the record and relations. |
+| [`CommandTool`](../../internal/modules/mcp/write_permissions.go#L169) | `CommandTool() bool` |
+| [`Create`](../../internal/modules/mcp/create.go#L65) | `Create(ctx context.Context, key string, requestID string, values map[string]any) (MCPProposal, error)` Create requests an explicitly authorized insert. A mixed grant needs a single approval. ProposeCreate always requires approval, even on this key. |
+| [`CreateCommandTool`](../../internal/modules/mcp/create.go#L61) | `CreateCommandTool() bool` CreateCommandTool reports whether the separate create command is available. |
+| [`DiscloseProposalTools`](../../internal/modules/mcp/permissions.go#L266) | `DiscloseProposalTools()` DiscloseProposalTools includes the advertised operations in CheckRemote. Registering tools for a request does not itself disclose their schemas. |
+| [`List`](../../internal/modules/mcp/module.go#L443) | `List(ctx context.Context, key string, query resource.Query) (MCPPage, error)` List reads a page of visible records using only approved query controls. |
+| [`ProposalScopeRequired`](../../internal/modules/mcp/remote_proposals.go#L127) | `ProposalScopeRequired(operation string, resourceKey string) bool` ProposalScopeRequired reports whether the requested operation would be available if this HTTP caller obtained the additional OAuth scope. |
+| [`ProposalStatus`](../../internal/modules/mcp/proposals.go#L327) | `ProposalStatus(ctx context.Context, id string) (MCPProposalStatus, error)` ProposalStatus reveals no historical values, action URL or browser proof. |
+| [`ProposalTools`](../../internal/modules/mcp/permissions.go#L260) | `ProposalTools() (create bool, update bool)` ProposalTools reports the tools to register at transport startup. Each call independently checks the current permissions and row policies. |
 | [`ProposeCreate`](../../internal/modules/mcp/proposals.go#L48) | `ProposeCreate(ctx context.Context, key string, values map[string]any, requestID string) (MCPProposal, error)` ProposeCreate prepares one candidate. Only an authenticated panel decision can insert it. |
 | [`ProposeUpdate`](../../internal/modules/mcp/proposals.go#L55) | `ProposeUpdate(ctx context.Context, key string, id string, values map[string]any, requestID string) (MCPProposal, error)` ProposeUpdate prepares one patch, leaving the original record untouched. |
-| [`Read`](../../internal/modules/mcp/module.go#L459) | `Read(ctx context.Context, key string, id string) (map[string]any, error)` Read returns only the declared detail values of a visible active row. |
-| [`RemoteGrantID`](../../internal/modules/mcp/remote.go#L232) | `RemoteGrantID() string` RemoteGrantID is an opaque audit identifier. Local readers have no remote grant. |
+| [`Read`](../../internal/modules/mcp/module.go#L463) | `Read(ctx context.Context, key string, id string) (map[string]any, error)` Read returns only the declared detail values of a visible active row. |
+| [`RemoteGrantID`](../../internal/modules/mcp/remote.go#L234) | `RemoteGrantID() string` RemoteGrantID is an opaque audit identifier. Local readers have no remote grant. |
 | [`Summary`](../../internal/modules/mcp/summary.go#L33) | `Summary(ctx context.Context, key string, filters map[string]string) (MCPSummaryResult, error)` |
 | [`SummaryTool`](../../internal/modules/mcp/summary.go#L17) | `SummaryTool() bool` SummaryTool indicates whether this connection can discover the tool. A tool invocation always loads a fresh decision. |
 | [`Update`](../../internal/modules/mcp/commands.go#L30) | `Update(ctx context.Context, key string, requestID string, changes []MCPChange, queued bool) (MCPProposal, error)` Update resolves an entire command before invoking a writer. An explicit proposal still uses ProposeUpdate, even when the field allows direct writes. |
 
 ### MCPRemoteClient
 
-`type MCPRemoteClient struct` · [Source](../../mcp.go#L65)
+`type MCPRemoteClient struct` · [Source](../../mcp.go#L67)
 
 MCPRemoteClient pins an OAuth client ID to its maximum set of operations on resources.
 
 | Field | Type and behavior |
 | --- | --- |
+| [`DirectCreate`](../../internal/modules/mcp/remote.go#L38) | `[]string` |
 | [`DirectUpdate`](../../internal/modules/mcp/remote.go#L38) | `[]string` |
 | [`BulkUpdate`](../../internal/modules/mcp/remote.go#L38) | `[]string` |
 | [`QueueUpdate`](../../internal/modules/mcp/remote.go#L38) | `[]string` |
@@ -2091,7 +2096,7 @@ MCPRemoteClient pins an OAuth client ID to its maximum set of operations on reso
 
 ### MCPRemoteConfig
 
-`type MCPRemoteConfig struct` · [Source](../../mcp.go#L68)
+`type MCPRemoteConfig struct` · [Source](../../mcp.go#L70)
 
 MCPRemoteConfig belongs to the transport. ResolveAccount returns the unique, trusted subject for an existing principal at Issuer. It must fail closed.
 
@@ -2106,51 +2111,56 @@ MCPRemoteConfig belongs to the transport. ResolveAccount returns the unique, tru
 
 ### MCPResource
 
-`type MCPResource struct` · [Source](../../mcp.go#L45)
+`type MCPResource struct` · [Source](../../mcp.go#L47)
 
 MCPResource declares the upper limit on one model's external operations.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`DirectUpdate`](../../internal/laravelmodel/read_projection.go#L22) | `[]string` |
-| [`BulkUpdate`](../../internal/laravelmodel/read_projection.go#L23) | `[]string` |
-| [`QueueUpdate`](../../internal/laravelmodel/read_projection.go#L24) | `[]string` |
-| [`Summary`](../../internal/laravelmodel/read_projection.go#L25) | `[]string` |
-| [`Key`](../../internal/laravelmodel/read_projection.go#L26) | `string` |
-| [`List`](../../internal/laravelmodel/read_projection.go#L27) | `[]string` |
-| [`Detail`](../../internal/laravelmodel/read_projection.go#L28) | `[]string` |
-| [`ProposeCreate`](../../internal/laravelmodel/read_projection.go#L29) | `[]string` |
-| [`ProposeUpdate`](../../internal/laravelmodel/read_projection.go#L30) | `[]string` |
-| [`Filters`](../../internal/laravelmodel/read_projection.go#L31) | `[]string` |
-| [`Sorts`](../../internal/laravelmodel/read_projection.go#L32) | `[]string` |
-| [`PageSize`](../../internal/laravelmodel/read_projection.go#L33) | `int` |
+| [`DirectCreate`](../../internal/laravelmodel/read_projection.go#L22) | `[]string` |
+| [`DirectUpdate`](../../internal/laravelmodel/read_projection.go#L23) | `[]string` |
+| [`BulkUpdate`](../../internal/laravelmodel/read_projection.go#L24) | `[]string` |
+| [`QueueUpdate`](../../internal/laravelmodel/read_projection.go#L25) | `[]string` |
+| [`Summary`](../../internal/laravelmodel/read_projection.go#L26) | `[]string` |
+| [`Key`](../../internal/laravelmodel/read_projection.go#L27) | `string` |
+| [`List`](../../internal/laravelmodel/read_projection.go#L28) | `[]string` |
+| [`Detail`](../../internal/laravelmodel/read_projection.go#L29) | `[]string` |
+| [`ProposeCreate`](../../internal/laravelmodel/read_projection.go#L30) | `[]string` |
+| [`ProposeUpdate`](../../internal/laravelmodel/read_projection.go#L31) | `[]string` |
+| [`Filters`](../../internal/laravelmodel/read_projection.go#L32) | `[]string` |
+| [`Sorts`](../../internal/laravelmodel/read_projection.go#L33) | `[]string` |
+| [`PageSize`](../../internal/laravelmodel/read_projection.go#L34) | `int` |
 
 ### MCPSection
 
-`type MCPSection struct` · [Source](../../mcp.go#L42)
+`type MCPSection struct` · [Source](../../mcp.go#L44)
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Title`](../../internal/modules/mcp/sections.go#L21) | `string` |
-| [`Authorize`](../../internal/modules/mcp/sections.go#L22) | `func(context.Context, resource.Operation) error` |
-| [`Read`](../../internal/modules/mcp/sections.go#L23) | `func(context.Context, string) (MCPSectionRecord, error)` |
-| [`List`](../../internal/modules/mcp/sections.go#L24) | `func(context.Context, resource.Query) (MCPPage, error)` |
-| [`Validate`](../../internal/modules/mcp/sections.go#L25) | `func(context.Context, MCPSectionRecord, map[string]any) error` |
-| [`Apply`](../../internal/modules/mcp/sections.go#L26) | `func(context.Context, MCPSectionRecord, map[string]any) error` |
+| [`Summary`](../../internal/modules/mcp/sections.go#L25) | `func(context.Context, map[string]string, []string) (MCPSummaryResult, error)` Summary must use the same visibility and filters as List over the entire selection. Return exactly the requested sums as decimal integers. |
+| [`ValidateCreate`](../../internal/modules/mcp/sections.go#L28) | `func(context.Context, map[string]any) error` Creation has independent validation and write callbacks. The writer returns the ID of a new record visible through Read in this transaction. |
+| [`Create`](../../internal/modules/mcp/sections.go#L29) | `func(context.Context, map[string]any) (string, error)` |
+| [`RequiredCreate`](../../internal/modules/mcp/sections.go#L30) | `[]string` |
+| [`Title`](../../internal/modules/mcp/sections.go#L31) | `string` |
+| [`Authorize`](../../internal/modules/mcp/sections.go#L32) | `func(context.Context, resource.Operation) error` |
+| [`Read`](../../internal/modules/mcp/sections.go#L33) | `func(context.Context, string) (MCPSectionRecord, error)` |
+| [`List`](../../internal/modules/mcp/sections.go#L34) | `func(context.Context, resource.Query) (MCPPage, error)` |
+| [`Validate`](../../internal/modules/mcp/sections.go#L35) | `func(context.Context, MCPSectionRecord, map[string]any) error` |
+| [`Apply`](../../internal/modules/mcp/sections.go#L36) | `func(context.Context, MCPSectionRecord, map[string]any) error` |
 
 ### MCPSectionRecord
 
-`type MCPSectionRecord struct` · [Source](../../mcp.go#L43)
+`type MCPSectionRecord struct` · [Source](../../mcp.go#L45)
 
 | Field | Type and behavior |
 | --- | --- |
-| [`ID`](../../internal/modules/mcp/sections.go#L30) | `string` |
-| [`Revision`](../../internal/modules/mcp/sections.go#L30) | `string` |
-| [`Values`](../../internal/modules/mcp/sections.go#L31) | `map[string]any` |
+| [`ID`](../../internal/modules/mcp/sections.go#L40) | `string` |
+| [`Revision`](../../internal/modules/mcp/sections.go#L40) | `string` |
+| [`Values`](../../internal/modules/mcp/sections.go#L41) | `map[string]any` |
 
 ### MCPSummaryResult
 
-`type MCPSummaryResult struct` · [Source](../../mcp.go#L52)
+`type MCPSummaryResult struct` · [Source](../../mcp.go#L54)
 
 | Field | Type and behavior |
 | --- | --- |
@@ -2574,10 +2584,10 @@ Panel is a Laravel package that mounts a Flint administrative panel.
 | [`MarkOperationRead`](../../background.go#L172) | `MarkOperationRead(ctx context.Context, id string) error` MarkOperationRead acknowledges only a terminal operation belonging to this caller. |
 | [`Notify`](../../inbox.go#L62) | `Notify(ctx context.Context, msg InboxMessage) error` Notify delivers to the verified recipient bound to ctx. On the same database it participates in an existing transaction. No queue or external provider is needed. |
 | [`NotifyAccessChange`](../../access.go#L294) | `NotifyAccessChange(ctx context.Context, generation uint64) error` NotifyAccessChange schedules a local reload and publishes a committed generation. Call it after a change committed outside Flint's management API. |
-| [`OpenDeveloperMCP`](../../mcp.go#L258) | `OpenDeveloperMCP(ctx context.Context, token string) (*DeveloperSession, error)` OpenDeveloperMCP verifies a dedicated developer token before starting stdio. |
+| [`OpenDeveloperMCP`](../../mcp.go#L261) | `OpenDeveloperMCP(ctx context.Context, token string) (*DeveloperSession, error)` OpenDeveloperMCP verifies a dedicated developer token before starting stdio. |
 | [`OpenExport`](../../background.go#L141) | `OpenExport(ctx context.Context, id string) (*ExportDownload, error)` OpenExport rechecks the complete ordered projection on the writer before releasing any bytes. |
-| [`OpenMCP`](../../mcp.go#L240) | `OpenMCP(ctx context.Context, token string) (*MCPReader, error)` OpenMCP verifies a local client's personal key before transport startup. |
-| [`OpenRemoteMCP`](../../mcp.go#L249) | `OpenRemoteMCP(ctx context.Context, identity MCPIdentity) (*MCPReader, error)` OpenRemoteMCP admits one HTTP request after verification by the host. |
+| [`OpenMCP`](../../mcp.go#L243) | `OpenMCP(ctx context.Context, token string) (*MCPReader, error)` OpenMCP verifies a local client's personal key before transport startup. |
+| [`OpenRemoteMCP`](../../mcp.go#L252) | `OpenRemoteMCP(ctx context.Context, identity MCPIdentity) (*MCPReader, error)` OpenRemoteMCP admits one HTTP request after verification by the host. |
 | [`PreviewImport`](../../import.go#L77) | `PreviewImport(ctx context.Context, key string, request ImportRequest) (ImportPreview, error)` PreviewImport checks an entire spreadsheet using the current principal and resource policies. The caller retains ownership of the source. A nil mapping asks Flint to suggest a mapping. |
 | [`PreviewRecordRestore`](../../history.go#L100) | `PreviewRecordRestore(ctx context.Context, key string, id string, version string) (RestorePreview, error)` PreviewRecordRestore returns the permitted changes and the expected current revision. |
 | [`PromoteMediaFile`](../../operations.go#L287) | `PromoteMediaFile(ctx context.Context, target resource.UploadTarget, source string, ready string) (bool, error)` PromoteMediaFile switches an admitted upload to a ready rendition inside the integration's writer transaction. This is a server-only maintenance API. |
@@ -3767,33 +3777,33 @@ InfoPage is the built-in Inertia component for a text page. Multiple independent
 
 ### MCPBulk
 
-`const MCPBulk = "mcp.bulk"` · [Source](../../mcp.go#L22)
+`const MCPBulk = "mcp.bulk"` · [Source](../../mcp.go#L24)
 
 ### MCPPropose
 
-`const MCPPropose = "mcp.propose"` · [Source](../../mcp.go#L25)
+`const MCPPropose = "mcp.propose"` · [Source](../../mcp.go#L27)
 
 MCPPropose permits a member to request review of explicitly enabled changes.
 
 ### MCPRemote
 
-`const MCPRemote = "mcp.remote"` · [Source](../../mcp.go#L27)
+`const MCPRemote = "mcp.remote"` · [Source](../../mcp.go#L29)
 
 MCPRemote permits an active member to grant and use remote MCP access.
 
 ### MCPSummary
 
-`const MCPSummary = "mcp.summary"` · [Source](../../mcp.go#L23)
+`const MCPSummary = "mcp.summary"` · [Source](../../mcp.go#L25)
 
 ### MCPUse
 
-`const MCPUse = "mcp.use"` · [Source](../../mcp.go#L20)
+`const MCPUse = "mcp.use"` · [Source](../../mcp.go#L22)
 
 MCPUse is the global permission for using MCP.
 
 ### MCPWrite
 
-`const MCPWrite = "mcp.write"` · [Source](../../mcp.go#L21)
+`const MCPWrite = "mcp.write"` · [Source](../../mcp.go#L23)
 
 ### MFAOff
 
@@ -4109,11 +4119,11 @@ ErrInvalidImport indicates an invalid file, format or column mapping.
 
 ### ErrMCPConflict
 
-`var ErrMCPConflict error` · [Source](../../mcp.go#L31)
+`var ErrMCPConflict error` · [Source](../../mcp.go#L33)
 
 ### ErrMCPLimited
 
-`var ErrMCPLimited error` · [Source](../../mcp.go#L32)
+`var ErrMCPLimited error` · [Source](../../mcp.go#L34)
 
 ### ErrNotificationChoice
 

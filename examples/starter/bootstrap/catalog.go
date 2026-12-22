@@ -82,9 +82,13 @@ func independentDemoCatalog(
 		modules = append(modules, video.Transport)
 	}
 	if surfaces.catalog {
+		nameMode := ""
+		if env.String("APP_ENV", "") == localEnvironment {
+			nameMode = env.String("FLINT_TEST_NAME_TRANSLATION", "")
+		}
 		modules = append(modules, flint.Module{
 			ID: "starter.catalog", Resources: demoCatalog(editable, photoUploads, editable && hasVideo,
-				panel.Journal != nil, env.Bool("FLINT_DEMO_LAZY_ORDERS", false), imports),
+				panel.Journal != nil, env.Bool("FLINT_DEMO_LAZY_ORDERS", false), imports, nameMode),
 		})
 	}
 	if editable && env.Bool(venuesFlag, true) {
@@ -101,9 +105,11 @@ func independentDemoCatalog(
 	return modules, photoUploads
 }
 
-func demoCatalog(editable, photoUploads, video, audited, lazyOrders bool, imports telemetry.ImportObserver) []flint.Registration {
+func demoCatalog(editable, photoUploads, video, audited, lazyOrders bool,
+	imports telemetry.ImportObserver, nameMode string,
+) []flint.Registration {
 	resources := []flint.Registration{
-		demoProducts(editable, photoUploads, video, audited, imports), demoSellers(editable, video),
+		demoProducts(editable, photoUploads, video, audited, imports, nameMode), demoSellers(editable, video),
 		demoStores(editable), demoOrders(editable, lazyOrders),
 	}
 	if editable {
@@ -271,7 +277,9 @@ func demoUploadProfiles() map[string]resource.Upload {
 	}
 }
 
-func demoProducts(editable, photoUploads, video, audited bool, imports telemetry.ImportObserver) flint.Registration {
+func demoProducts(editable, photoUploads, video, audited bool,
+	imports telemetry.ImportObserver, nameMode string,
+) flint.Registration {
 	price := fields.Integer(demoPriceKey, "Price", fields.Sortable(), fields.Currency(demoCurrency),
 		fields.Labels(map[string]string{"ru": demoPriceRU}))
 	price.Create, price.Update = editable, editable
@@ -302,9 +310,16 @@ func demoProducts(editable, photoUploads, video, audited bool, imports telemetry
 		definition.Concurrency.RevisionColumn = starterRevisionColumn
 		definition.SoftDelete = true
 		options.Translations = flint.Translations(func(key, _ string) string { return key + "_english" }, "ru", "en")
+		translation := fields.FallbackLocale("ru")
+		switch nameMode {
+		case "missing":
+			translation = fields.ShowMissing()
+		case "required":
+			translation = fields.RequiredLocales("ru", "en")
+		}
 		for i := range definition.Fields {
 			if definition.Fields[i].Key == demoCatalogNameKey {
-				fields.FallbackLocale("ru")(&definition.Fields[i])
+				translation(&definition.Fields[i])
 				fields.MaxLength(255, fields.SoftLimit)(&definition.Fields[i])
 			}
 		}
@@ -327,7 +342,11 @@ func demoProducts(editable, photoUploads, video, audited bool, imports telemetry
 			MatchBy(demoSellerKey, "sku").
 			Unique(demoCatalogNameKey).
 			MaxLength(255, demoCatalogNameKey, "sku").
-			AllowCreate().AllowUpdate().AllowQueue().Observe(imports)
+			AllowUpdate().AllowQueue().Observe(imports)
+		// The demo spreadsheet does not contain a translated name.
+		if nameMode != "required" {
+			options.Import.AllowCreate()
+		}
 		if audited {
 			options.Import.CreateMatchField("sku", "sku").AllowApply()
 		}

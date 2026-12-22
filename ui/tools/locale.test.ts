@@ -139,6 +139,8 @@ test('registerMessages supports custom locales, regional fallback, and overrides
   assert.equal(recordCount('de', 5), '5 Einträge')
   assert.equal(recordCount('en', 1), '1 record')
   assert.equal(recordCount('ru', 2), '2 записи')
+  assert.deepEqual([1, 2, 5, 11, 21].map(n => recordCount('ru-RU', n)),
+    ['1 запись', '2 записи', '5 записей', '11 записей', '21 запись'])
   assert.equal(richTextFormattingLabels('de').table.insert, 'Tabelle einfügen')
   assert.equal(translate('de', 'Role preview'), 'Rollenvorschau')
   assert.equal(normalizeLocaleTag(' pt-BR '), 'pt-BR')

@@ -10,6 +10,11 @@ type Translate = (message: string) => string
 
 export interface GallerySlug { field: Field, sources: Field[], choices: Record<string, string> }
 
+export function gallerySummary(label: string, strictLimit: boolean, counter: boolean): Field {
+  return { key: 'summary', label, kind: 'textarea', read: true, create: true, update: true,
+    nullable: false, required: false, filter: false, maxLength: 300, strictLimit, counter }
+}
+
 export function gallerySlugControl(sample: GallerySlug, value: string, language: Language) {
   return slugControl(sample.field, sample.sources, { slug: value }, language, { slug: sample.choices })
 }

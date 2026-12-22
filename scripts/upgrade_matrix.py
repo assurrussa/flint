@@ -290,7 +290,9 @@ def optional_state(db, fields=False):
     if not fields:
         return saved
     return saved + (products(db), translations(db), old_posts(db),
-                    db.sql("SELECT id,seed_key,name,make_id,model_id,quality,revision FROM demo_clients ORDER BY id"),
+                    db.sql("SELECT id,summary FROM personal_posts ORDER BY id"),
+                    db.sql("SELECT id,seed_key,name,make_id,model_id,year,note,quality,service,review,follow_up,rate_before,revision "
+                           "FROM demo_clients ORDER BY id"),
                     db.sql("SELECT id,name,normalized,label_hash FROM personal_tags ORDER BY id"),
                     db.sql("SELECT id,post_id,tag_id,field_key FROM personal_post_tags ORDER BY id"),
                     db.sql("SELECT id,token_hash,binding,name,expires_at FROM personal_tag_drafts ORDER BY id"))
@@ -327,6 +329,11 @@ def optional_data(work, client, env, db, database, runtime, browser, posts, mcp)
         browser.resume("enable-extras")
         browser.wait("disable-extras")
     saved = optional_state(db, fields)
+    if fields:
+        require(db.sql("SELECT summary FROM personal_posts WHERE title='Upgrade article'") == "Saved after upgrade",
+                "Missing upgraded post summary")
+        require(db.sql("SELECT name_english FROM demo_products WHERE name='NEW VALUE'") == "Edited lamp",
+                "Missing translated product name")
     require(json.loads(db.sql("SELECT payload FROM demo_venue_drafts")) == fixture["draft"],
             "Stored Wizard payload no longer matches its version")
     backup = app.directory / "snapshot/optional"
@@ -467,6 +474,10 @@ def rehearse(work, host, engines, clients, runtime, doctor, check_fields):
         with databases(engine) as database:
             for client in clients:
                 cells.append(cell(work, host, engine, client, database, runtime, doctor, check_fields))
+    if os.environ.get("FLINT_TEST_UPGRADE_FROM") == RC1 and set(engines) == {"sqlite", "postgres", "mysql"}:
+        from release_evidence import upgrades
+        target = os.environ["FLINT_TEST_UPGRADE_TO"]
+        upgrades({"from": RC1, "to": target, "cells": cells}, {"base": RC1, "commit": target})
     if os.environ.get("FLINT_REPORT_DIR"):
         path = Path(os.environ["FLINT_REPORT_DIR"]) / "upgrade-matrix.json"
         path.parent.mkdir(exist_ok=True, parents=True)

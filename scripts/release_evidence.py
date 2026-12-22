@@ -12,6 +12,7 @@ from release_candidate import PATCHES
 from release_policy import BASELINE, PINS, shared_dependencies
 from release_modules import ADAPTER_DIRS
 from upgrade_client import archive_proof
+from upgrade_mcp import RC1
 
 MODULE = 'github.com/assurrussa/flint'
 CLIENTS = ('react', 'vue')
@@ -199,6 +200,13 @@ def upgrades(data, report):
         require(row.get('sso') == sso, 'Missing SSO migration or recovery')
         optional = dict(source='first-schema', reports=True, drafts=True, disabled=True, restored=True)
         require(row.get('optional') == optional, 'Missing report, draft or disable and restore case')
+        extras = {}
+        if data['from'] == RC1:
+            mcp = dict(personalKey=True, remoteGrant=True, lifetimeDays=30, pendingReplay=True,
+                       restored=True, externalProvider=False)
+            require(row.get('mcp') == mcp and all(type(row['mcp'][k]) is type(v) for k, v in mcp.items()),
+                    'Incomplete RC1 MCP upgrade or recovery')
+            extras['mcp'] = mcp
         seen.add(key)
         stamp = datetime.fromisoformat(row['snapshotAt'].replace('Z', '+00:00'))
         seconds = row['restoreSeconds']
@@ -207,7 +215,7 @@ def upgrades(data, report):
                 'Invalid restore time')
         cells.append(dict(engine=key[0], client=key[1], snapshotAt=stamp.isoformat(), restoreSeconds=seconds,
                           status='pass', browser=True, worker=True, redelivery=True, revoked=True, restore=True,
-                          sso=sso, optional=optional))
+                          sso=sso, optional=optional, **extras))
     require(seen == {(e, c) for e in ENGINES for c in CLIENTS}, 'Missing upgrade cell')
     return {'from': data['from'], 'to': data['to'], 'cells': cells}
 

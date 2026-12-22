@@ -266,6 +266,54 @@ test('personal post tags are created at the selected time, isolated until saved 
   expect(await inCatalog(temporary)).toBe(1);
 });
 
+test('suggestions stay editable and only a form save publishes the post summary and tags', async ({ page }) => {
+  const title = 'Draft suggestions ' + Date.now();
+  const text = 'Fresh winter air';
+  const summary = page.getByPlaceholder('Write a short introduction');
+  const choice = page.getByRole('combobox', { name: 'Tags on save' });
+  const edit = link(page.getByRole('row').filter({ hasText: title }), 'Edit');
+  await link(page, 'My posts').click();
+  await link(page, 'New post').click();
+  await expect(button(page, 'Suggest summary')).toHaveCount(0);
+  await page.getByRole('textbox', { name: 'Title', exact: true }).fill(title);
+  await page.getByRole('textbox', { name: 'Body', exact: true }).fill(text);
+  await button(page, 'Create post').click();
+  await edit.click();
+  const writes = [];
+  page.on('request', req => {
+    if (req.method() !== 'GET' && new URL(req.url()).pathname.startsWith(list)) writes.push(req.method());
+  });
+  await summary.fill('Still editing');
+  const preview = page.getByRole('textbox', { name: 'Summary draft' });
+  await button(page, 'Suggest summary').click();
+  await expect(preview).toHaveValue(text);
+  await button(page.locator('.flint-translation').filter({ has: preview }), 'Cancel').click();
+  await expect(summary).toHaveValue('Still editing');
+  await button(page, 'Suggest summary').click();
+  await preview.fill('a'.repeat(301));
+  await expect(button(page, 'Use draft')).toBeDisabled();
+  await preview.fill('Revised introduction');
+  await button(page, 'Use draft').click();
+  await expect(summary).toHaveValue('Revised introduction');
+  await choice.fill('Previously selected');
+  await choice.press('Enter');
+  await expect(button(page, 'Remove Previously selected')).toBeVisible();
+  await button(page, 'Suggest tags').click();
+  const tags = page.getByRole('textbox', { name: 'Suggested tags (comma-separated)' });
+  await expect(tags).toHaveValue('fresh, winter, air');
+  await tags.fill('Mountain, Mountain, Visiting');
+  await button(page, 'Use draft').click();
+  await expect(button(page, 'Remove Mountain')).toHaveCount(1);
+  expect(writes).toEqual([]);
+  await button(page, 'Save changes').click();
+  await edit.click();
+  await expect(summary).toHaveValue('Revised introduction');
+  for (const name of ['Previously selected', 'Mountain', 'Visiting']) {
+    await expect(button(page, 'Remove ' + name)).toBeVisible();
+  }
+  expect(writes).toEqual(['PATCH']);
+});
+
 for (const failure of ['veto', 'offline']) {
   test(`retry only the read after a confirmed post or row action (${failure})`, async ({ page }, info) => {
     await link(page, 'My posts').click();

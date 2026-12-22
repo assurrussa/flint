@@ -7,8 +7,8 @@ See the [Go API guide](../docs/go-api.md) for common tasks and imports.
 
 | Package | Declarations | Methods | Fields |
 | --- | ---: | ---: | ---: |
-| [`flint`](go/flint.md) | 411 | 323 | 916 |
-| [`flint/ai`](go/ai.md) | 10 | 3 | 14 |
+| [`flint`](go/flint.md) | 411 | 326 | 923 |
+| [`flint/ai`](go/ai.md) | 12 | 4 | 18 |
 | [`flint/appearance`](go/appearance.md) | 8 | 2 | 28 |
 | [`flint/authhub`](go/authhub.md) | 3 | 11 | 6 |
 | [`flint/authmail`](go/authmail.md) | 5 | 4 | 4 |
@@ -32,5 +32,5 @@ See the [Go API guide](../docs/go-api.md) for common tasks and imports.
 | [`flint/workflows/admininvite`](go/workflows-admininvite.md) | 16 | 3 | 4 |
 | [`flint/integrations/analytics`](go/integrations-analytics.md) | 12 | 1 | 50 |
 | [`flint/integrations/gouploads`](go/integrations-gouploads.md) | 12 | 21 | 39 |
-| [`flint/integrations/mcp`](go/integrations-mcp.md) | 16 | 29 | 13 |
+| [`flint/integrations/mcp`](go/integrations-mcp.md) | 16 | 31 | 13 |
 | [`flint/integrations/mediaresizer`](go/integrations-mediaresizer.md) | 6 | 9 | 20 |

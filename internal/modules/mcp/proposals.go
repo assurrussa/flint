@@ -59,13 +59,14 @@ func (reader *Reader) ProposeUpdate(
 }
 
 type mcpInput struct {
-	changes   []Change
-	queued    bool
-	key       string
-	op        resource.Operation
-	id        string
-	values    map[string]any
-	requestID string
+	createCommand bool
+	changes       []Change
+	queued        bool
+	key           string
+	op            resource.Operation
+	id            string
+	values        map[string]any
+	requestID     string
 }
 
 func (call *mcpCall) owner() string {
@@ -115,6 +116,9 @@ func (reader *Reader) propose(ctx context.Context, in mcpInput) (Proposal, error
 	row, err := call.inputRow(ctx, in)
 	if err != nil {
 		return Proposal{}, err
+	}
+	if in.createCommand {
+		row.Digest = panel.OperationHash("flint:create", row.Digest)
 	}
 	if len(in.changes) > 0 {
 		if err = call.commandRow(ctx, &row, in); err != nil {
@@ -186,8 +190,12 @@ func (call *mcpCall) persist(ctx context.Context, row mcpProposalRow, in mcpInpu
 		if _, err = call.permitted(ctx, in.key, in.op); err != nil {
 			return Proposal{}, err
 		}
+		plan, e := call.writer(in.key, in.op)
+		if e != nil {
+			return Proposal{}, e
+		}
 		for _, c := range data.candidates() {
-			if _, err = call.service.proposals[in.key].Review(ctx, c, ""); err != nil {
+			if _, err = plan.Review(ctx, c, ""); err != nil {
 				return Proposal{}, err
 			}
 		}
@@ -273,7 +281,10 @@ func (call *mcpCall) review(ctx context.Context, row mcpProposalRow) (mcpProposa
 			}
 		}
 	}
-	plan := call.service.proposals[data.Resource]
+	plan, err := call.writer(data.Resource, data.Candidate.Operation)
+	if err != nil {
+		return empty, "", err
+	}
 	for _, c := range data.Batch {
 		if _, e := plan.Review(ctx, c, ""); e != nil {
 			return empty, "", e

@@ -30,6 +30,8 @@ import GridControls from './GridControls.vue'
 import RepeaterPreview from './RepeaterPreview.vue'
 import DetailLayout from './DetailLayout.vue'
 import InlineEdit from './InlineEdit.vue'
+import RecordLanguage from './RecordLanguage.vue'
+import { recordLanguagesView } from '../shared/recordLanguages.ts'
 import BatchEditor from './BatchEditor.vue'
 import { batchEditRowLabel } from '../shared/batchEditor.ts'
 import '../shared/list.css'
@@ -67,6 +69,12 @@ const formSuffix = computed(() => formQuerySuffix(props))
 const columns = computed(() => props.resource.fields.filter(field => field.read && !field.hideOnIndex))
 const readableDetail = computed(() => props.resource.fields.filter(field => field.read && !field.hideOnDetail))
 const { locale, t } = useLocale()
+const selectedLanguage = ref('')
+const content = computed(() => recordLanguagesView(props.resource.fields, selectedLanguage.value, locale.value.language))
+const contentLocale = computed({
+  get: () => content.value.current,
+  set: value => { selectedLanguage.value = value },
+})
 const inspection = computed(() =>
   resourceInspection(page.flash?.flintInspector as Inspection | undefined, props.resource.key, locale.value.language, t))
 provide(inlineInspection, inspection)
@@ -123,6 +131,7 @@ const detailSource = computed(() => viewedRecord(props, viewedID.value))
 const detailResult = shallowRef<DetailResult>()
 const detailAttempt = ref(0)
 const viewed = computed(() => resolvedDetail(detailSource.value, detailResult.value))
+const shownRecord = computed(() => content.value.detail(viewed.value))
 watch([detailSource, detailAttempt], ([row], _, onCleanup) => {
   detailResult.value = undefined
   if (!row?.detailUrl) return
@@ -142,7 +151,7 @@ const fileSizes = shallowRef<{ row: ListRecord, sizes: Record<string, number> }>
 function detailFields(fields: typeof readableDetail.value) {
   return fields.map(field => {
     const row = viewed.value
-    const value = row?.values[field.key]
+    const value = shownRecord.value?.values[field.key]
     const media = row?.fileInfo?.[field.key]
     const source = field.upload ? recordMediaSource(value) : ''
     return {
@@ -307,6 +316,7 @@ function actionLabel(kind: RowAction) {
       <div class="flint-list-title">
         <h1 :tabindex="resource.presentation?.tooltip ? 0 : -1" :data-flint-tooltip="resource.presentation?.tooltip && t(resource.presentation.tooltip)" data-flint-list-heading>{{ title }}</h1>
         <span v-if="total >= 0" class="flint-list-total" :title="recordCount(locale.language, total)">{{ total.toLocaleString(locale.language) }}</span>
+        <RecordLanguage v-model="contentLocale" :locales="content.locales" :disabled="editingCells > 0" />
         <ResourceInspector v-if="inspection?.header" :report="inspection" position="header" />
       </div>
       <div v-if="props.slots?.['resource.header.actions']?.length" class="flint-heading-actions">
@@ -468,10 +478,11 @@ function actionLabel(kind: RowAction) {
           <a v-else-if="recordFieldHref(row.fieldLinks?.[column.key], fieldsByKey.get(column.key)?.externalLink)"
              :href="recordFieldHref(row.fieldLinks?.[column.key], fieldsByKey.get(column.key)?.externalLink)"
              :referrerpolicy="fieldsByKey.get(column.key)?.externalLink ? 'no-referrer' : undefined">
-            <RecordValue :field="fieldsByKey.get(column.key)!" :value="row.values[column.key]" />
+            <RecordValue :field="fieldsByKey.get(column.key)!" :value="content.display(row, column.key)" />
           </a>
+          <RecordValue v-else-if="content.secondary(column.key)" :field="fieldsByKey.get(column.key)!" :value="content.display(row, column.key)" />
           <InlineEdit v-else :track-editor="trackEditor" :row="row" :field="fieldsByKey.get(column.key)!" :blocked="blocked" :choices="props.inlineChoices?.[column.key]">
-            <RecordValue boolean-icon :field="fieldsByKey.get(column.key)!" :value="row.values[column.key]" />
+            <RecordValue boolean-icon :field="fieldsByKey.get(column.key)!" :value="content.display(row, column.key)" />
           </InlineEdit>
         </template>
         <template #actions="{ row }">
@@ -526,7 +537,8 @@ function actionLabel(kind: RowAction) {
       <header>
         <div>
           <p class="flint-record-detail-context">{{ title }}<span v-if="viewed"> #{{ viewed.id }}</span></p>
-          <h2 id="flint-list-record-title">{{ recordTitle(resource, viewed) ?? t('View record') }}</h2>
+          <h2 id="flint-list-record-title">{{ recordTitle(resource, shownRecord) ?? t('View record') }}</h2>
+          <RecordLanguage v-model="contentLocale" :locales="content.locales" :disabled="editingCells > 0" />
         </div>
         <button class="flint-list-action" type="button" :aria-label="t('Close')" :title="t('Close')" @click="dialog?.close()">
           <Icon name="close" />
@@ -539,7 +551,7 @@ function actionLabel(kind: RowAction) {
           <button type="button" class="flint-button" @click="retryDetail">{{ t(detailResult.refresh ? 'Refresh list' : 'Retry') }}</button>
         </div>
       </template>
-      <component :is="detail" v-if="viewed && detail" :key="viewed.id" v-bind="recordDetailProps(viewed, readableDetail)" />
+      <component :is="detail" v-if="shownRecord && detail" :key="shownRecord.id" v-bind="recordDetailProps(shownRecord, readableDetail)" />
       <DetailLayout v-else-if="viewed" :key="viewed.id" :layout="resource.presentation?.viewLayout" :relations-url="viewed.relationsUrl"
                     :fields="readableDetail" :history-url="viewed.historyUrl" :refresh-record="() => actions.refresh(props, false)" v-slot="{ group }">
         <dl :data-columns="group.columns">

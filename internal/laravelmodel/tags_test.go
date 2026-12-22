@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"strconv"
+	"strings"
 	"testing"
 
 	laravel "go.laravel.com"
@@ -13,6 +14,7 @@ import (
 	"go.laravel.com/db/sqlite"
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/model"
+	"go.laravel.com/schema"
 
 	"github.com/assurrussa/flint/internal/laravelmodel"
 	"github.com/assurrussa/flint/internal/panel"
@@ -132,5 +134,92 @@ func TestTagRelationLifecycle(t *testing.T) {
 	}
 	if _, err = disabled.CreateTag(ctx, "", request); !errors.Is(err, resource.ErrForbidden) {
 		t.Fatal("disabled tag creation succeeded", err)
+	}
+	service.deny = false
+	staged := build(relation.CreateTemporaryUsing(&mentorDrafts{service}))
+	checkMentorDraft(ctx, t, app, access, staged)
+}
+
+// A test host keeps the complete binding and consumes the row in the parent's
+// transaction. An in-memory map would conceal a lost token on rollback.
+type mentorDrafts struct{ *mentorTags }
+
+func mentorBinding(key tags.Key) string {
+	data, err := json.Marshal([]string{key.Resource, key.Record, key.Field, key.Actor, key.Partition, key.Scope, key.Draft})
+	if err != nil {
+		panic(err)
+	}
+	return string(data)
+}
+
+func (*mentorDrafts) Keep(ctx context.Context, key tags.Key, name string) (string, error) {
+	token := tags.NewDraft()
+	return token, db.Table("mentor_drafts").Insert(ctx, db.Values{"token": token, "owner": mentorBinding(key), "name": name})
+}
+
+func (m *mentorDrafts) Take(ctx context.Context, key tags.Key, token string) (string, error) {
+	row, err := db.Table("mentor_drafts").WhereEq("owner", mentorBinding(key)).WhereEq("token", token).
+		First[struct{ Name string }](ctx)
+	if db.IsNotFound(err) {
+		return "", resource.ErrForbidden
+	}
+	if err != nil {
+		return "", err
+	}
+	return row.Name, m.Discard(ctx, key, token)
+}
+
+func (*mentorDrafts) Discard(ctx context.Context, key tags.Key, token string) error {
+	_, err := db.Table("mentor_drafts").WhereEq("owner", mentorBinding(key)).WhereEq("token", token).Delete(ctx)
+	return err
+}
+
+func checkMentorDraft(ctx context.Context, t *testing.T, app *laraveltest.Client,
+	access *lessonAccess, staged laravelmodel.Compiled,
+) {
+	t.Helper()
+	if err := schema.Create(ctx, "mentor_drafts", func(b *schema.Blueprint) {
+		b.String("token")
+		b.Text("owner")
+		b.String("name")
+	}); err != nil {
+		t.Fatal(err)
+	}
+	req := tags.Request{Field: "teachers", Name: "Autumn", Draft: tags.NewDraft()}
+	created, err := asCap[laravelmodel.TagResource](t, staged).CreateTag(ctx, "", req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	input := func(value string) resource.Mutation {
+		return lessonInput("[" + strconv.Quote(value) + "]")
+	}
+	other := panel.WithPrincipal(ctx, panel.Principal{Namespace: "staff", Subject: "2"})
+	if _, err = staged.Create(other, input(created.Value)); !errors.Is(err, resource.ErrForbidden) {
+		t.Fatal("another staff member used the token", err)
+	}
+	changed := strings.Replace(created.Value, req.Draft, tags.NewDraft(), 1)
+	if _, err = staged.Create(ctx, input(changed)); !errors.Is(err, resource.ErrForbidden) {
+		t.Fatal("another draft used the token", err)
+	}
+	access.denyAttach = true
+	if _, err = staged.Create(ctx, input(created.Value)); !errors.Is(err, resource.ErrForbidden) {
+		t.Fatal("attach permission ignored", err)
+	}
+	access.denyAttach = false
+	access.rollback = true
+	if _, err = staged.Create(ctx, input(created.Value)); err == nil {
+		t.Fatal("expected hook rollback")
+	}
+	access.rollback = false
+	where := db.Values{"name": req.Name}
+	app.AssertDatabaseHas("mentor_drafts", where)
+	app.AssertDatabaseMissing("mentors", where)
+	if _, err = staged.Create(ctx, input(created.Value)); err != nil {
+		t.Fatal(err)
+	}
+	app.AssertDatabaseMissing("mentor_drafts", where)
+	app.AssertDatabaseHas("mentors", where)
+	if _, err = staged.Create(ctx, input(created.Value)); !errors.Is(err, resource.ErrForbidden) {
+		t.Fatal("replayed temporary tag", err)
 	}
 }

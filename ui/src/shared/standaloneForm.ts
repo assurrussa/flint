@@ -3,6 +3,8 @@ import type { Router } from '@inertiajs/core'
 import type { SelectionField as FormField, SelectionFormProps as FormProps, FormValue, SelectionValues as FormValues } from '../form/contract.ts'
 import type { formControls } from '../form/contract.ts'
 import type { Localized, NavigationLink, ShellProps } from './contracts.ts'
+import type { Assistant, TranslationTarget } from './assistant.ts'
+import { pendingTag, pendingTagLabel } from './choiceSearch.ts'
 import { notify } from './feedback.ts'
 import { hostReply } from './hostReply.ts'
 import { translate, type Language } from './locale.ts'
@@ -24,6 +26,53 @@ export interface StandaloneForm {
 
 export interface StandaloneFormProps extends ShellProps {
   form: StandaloneForm
+  assistantDrafts?: { tool: Assistant['tools'][number], record: string, target: string }[]
+}
+
+// Only the create-on-save selector can accept a draft without a server write.
+// Keep the user's existing selection and use host IDs for known options.
+export function suggestedTags(text: string, field: FormField, current: string[]) {
+  if (field.tagCreate?.mode !== 'save') return
+  const clean = (v: string) => v.trim().replace(/\s+/gu, ' ').toLowerCase()
+  const catalog = new Map(field.choices?.map(c => [clean(c.label), c.value]))
+  const labels = new Set(current.map(id => clean(pendingTagLabel(id))))
+  const ids = new Set(current)
+  for (const part of text.split(',')) {
+    const name = part.trim()
+    if (!name || /\p{Cc}/u.test(name) || Array.from(name).length > 100) return
+    const key = clean(name)
+    if (!labels.has(key)) ids.add(catalog.get(key) ?? pendingTag(name).value)
+    if (field.maxItems && ids.size > field.maxItems) return
+    labels.add(key)
+  }
+  return ids.size > current.length ? [...ids] : undefined
+}
+
+export function standaloneDrafts({ assistant: config, assistantDrafts, form }: StandaloneFormProps,
+  state: { disabled: boolean, values: FormValues }, change: (key: string, value: string | string[]) => void) {
+  if (!config || !assistantDrafts || state.disabled) return []
+  return assistantDrafts.flatMap(({ record, tool, target }) => {
+    const index = config.tools.findIndex(t => t.resource === tool.resource && t.field === tool.field &&
+      t.task === tool.task && !t.canApply && !t.locales?.length)
+    const field = form.fields.find(f => f.key === target && !f.readOnly)
+    const current = state.values[target]
+    if (index < 0 || !field || !record) return []
+    const tags = tool.task === 'suggest-tags'
+    if (tags ? field.tagCreate?.mode !== 'save' || !Array.isArray(current) || field.kind !== 'multiselect'
+      : field.kind !== 'text' && field.kind !== 'textarea') return []
+    const merge = (value: string) => suggestedTags(value, field, Array.isArray(current) ? current : [])
+    const editor: TranslationTarget = {
+      config, index, record, locale: '', sourceLocale: '',
+      key: JSON.stringify([config, tool, record, target, current, state.values[tool.field], form.values.revision]),
+      action: tags ? 'Suggest tags' : tool.task === 'summarize' ? 'Suggest summary' : tool.task,
+      draftLabel: tags ? 'Suggested tags (comma-separated)' : tool.task === 'summarize' ? 'Summary draft' : field.label,
+      validTags: tags ? text => !!merge(text) : undefined,
+    }
+    return [{ target: editor, maxLength: field.maxLength, accept(text: string) {
+      const next = tags ? merge(text) : text
+      if (next !== undefined) change(target, next)
+    } }]
+  })
 }
 
 // The embedded adapter translates presentation text. Application values,

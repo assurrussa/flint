@@ -176,6 +176,13 @@ func checkMyPosts(ctx context.Context, t *testing.T, r *flint.MCPReader, browser
 			t.Fatal("post selection leaked private data")
 		}
 	}
+	for _, term := range []string{"name me", other.Title} {
+		filtered, e := r.List(ctx, "my-posts", resource.Query{Filters: map[string]string{"title": term}})
+		if e != nil || term == other.Title && len(filtered.Items) != 0 ||
+			term != other.Title && (len(filtered.Items) != 1 || filtered.Items[0]["title"] != own.Title) {
+			t.Fatal("scoped title filter", e)
+		}
+	}
 	id := strconv.FormatInt(own.ID, 10)
 	row, err := r.Read(ctx, "my-posts", id)
 	if err != nil {
