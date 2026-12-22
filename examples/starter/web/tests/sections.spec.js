@@ -4,6 +4,20 @@ import { field, signInDirectory } from './support.js';
 
 test.use({ locale: 'en-US', reducedMotion: 'reduce', deviceScaleFactor: 1 });
 
+// Exercise sign-in once per worker. Replaying it for every editor test
+// exhausts the login throttle when the slug suite uses the same server.
+let ownerCookies;
+test.beforeEach(async ({ page }) => {
+  if (!ownerCookies) {
+    await signInDirectory(page);
+    ownerCookies = await page.context().cookies();
+    return;
+  }
+  await page.context().addCookies(ownerCookies);
+  await page.goto('/panel');
+  await expect(page).toHaveURL(/\/panel$/);
+});
+
 const orders = '/panel/demo-orders';
 const products = '/panel/demo-products';
 const photo = fileURLToPath(new URL('../testdata/signal-lamp.png', import.meta.url));
@@ -44,7 +58,6 @@ async function capture(page, client) {
 
 test('product editor keeps its width across photo and relation tabs and fits a narrow phone', async ({ page }) => {
   await page.setViewportSize({ width: 1536, height: 960 });
-  await signInDirectory(page);
   await edit(page, products, 'Desk Mat');
   const tabs = page.getByRole('tablist', { name: 'Form sections' });
   const stores = tabs.getByRole('tab', { name: /^Stores \(/ });
@@ -72,7 +85,6 @@ test('product editor keeps its width across photo and relation tabs and fits a n
 });
 
 test('order sections keep the local items and reconcile two open editors', async ({ page, context }, { project }) => {
-  await signInDirectory(page);
   await page.setViewportSize({ width: 1370, height: 908 });
   const url = await edit(page, orders, 'Northwind Works');
   const other = await context.newPage();
@@ -130,7 +142,6 @@ test('order sections keep the local items and reconcile two open editors', async
 });
 
 test('product conflict requires explicit resubmission and keeps an uncommitted photo', async ({ page, context }, { project }) => {
-  await signInDirectory(page);
   const url = await edit(page, products, 'Signal Lamp');
   const other = await context.newPage();
   await other.goto(url);
@@ -178,7 +189,6 @@ test('product conflict requires explicit resubmission and keeps an uncommitted p
 });
 
 test('editing while a section saves preserves the newer input and the navigation guard', async ({ page }) => {
-  await signInDirectory(page);
   const url = await edit(page, products, 'Desk Mat');
   // WebKit can complete this PATCH without calling a Playwright route handler.
   // Delay delivery to the editor only after the real server has committed.
@@ -218,7 +228,6 @@ test('editing while a section saves preserves the newer input and the navigation
 });
 
 test('a translated product name survives a price-only patch without copying the fallback', async ({ page }) => {
-  await signInDirectory(page);
   const url = await edit(page, products, 'Desk Mat');
   const translated = field(page, 'Product (EN)');
   await expect(translated).toHaveValue('');
@@ -245,7 +254,6 @@ test('a translated product name survives a price-only patch without copying the 
 // The browser fixture explicitly runs db:seed --force. In the independent
 // Starter that includes the demo-clients seeder registered by bootstrap.
 test('the client card commits one car, leaves sibling drafts alone and checks every rating mode', async ({ page, context }) => {
-  await signInDirectory(page);
   await page.goto('/panel/demo-clients');
   const record = page.getByRole('row').filter({ hasText: 'Alex Morgan' });
   await record.getByRole('link', { name: 'Edit', exact: true }).click();
@@ -343,7 +351,6 @@ test('the client card commits one car, leaves sibling drafts alone and checks ev
 });
 
 test('assistant drafts need a separate staff confirmation before the product changes', async ({ page }) => {
-  await signInDirectory(page);
   const url = await edit(page, products, 'Cable Clip');
   const id = url.match(/\/demo-products\/(\d+)/)?.[1];
   expect(id).toBeTruthy();
@@ -373,7 +380,6 @@ test('assistant drafts need a separate staff confirmation before the product cha
 });
 
 test('translation draft allows edits and ignores responses after the editor changed the text', async ({ page }) => {
-  await signInDirectory(page);
   await edit(page, products, 'Desk Mat');
   const input = field(page, 'Product (EN)');
   const generate = page.getByRole('button', { name: /Translate saved text/ });

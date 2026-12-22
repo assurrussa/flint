@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -96,10 +97,18 @@ func Translate(key, field string, locales ...string) Tool {
 // field. Translations and tag suggestions are drafts only.
 func (t Tool) Review() Tool { t.CanApply = true; return t }
 
+// Section reads a host-owned page under its named permission and row policy.
+// The assistant never receives write access to a section.
+type Section struct {
+	Permission string
+	Source     flint.MCPSection
+}
+
 // Config is immutable after registration. Authorize can narrow access for
 // each action, employee and record, including after an external model call.
 // The empty ID checks whether the user may see the tool in the panel.
 type Config struct {
+	Sections  map[string]Section
 	Providers []ProviderConfig
 	Tools     []Tool
 	Authorize func(context.Context, Tool, string) error
@@ -118,6 +127,10 @@ func (c Config) validate() error {
 	}
 	seen := make(map[toolRef]bool, len(c.Tools))
 	for _, t := range c.Tools {
+		if s, ok := c.Sections[t.Resource]; ok && (t.CanApply || s.Permission == "" ||
+			s.Source.Authorize == nil || s.Source.Read == nil || s.Source.Title == "") {
+			return errors.New("ai: host sections require an authorized read-only source")
+		}
 		if seen[t.ref()] {
 			return errors.New("ai: duplicate tool")
 		}
@@ -141,6 +154,7 @@ func (p ProviderConfig) allows(t Tool) bool {
 // New registers only panel-relative authenticated POST routes. The public
 // MCP endpoint and its credentials are independent of this module.
 func New(c Config) flint.Module {
+	c.Sections = maps.Clone(c.Sections)
 	c.Tools = slices.Clone(c.Tools)
 	for i := range c.Tools {
 		c.Tools[i].Locales = slices.Clone(c.Tools[i].Locales)
@@ -181,8 +195,14 @@ func (c Config) visibleTools(ctx context.Context) []Tool {
 	}
 	var out []Tool
 	for _, t := range c.Tools {
-		if !permitted(t.Resource, resource.List) || t.CanApply && !permitted(t.Resource, resource.Update) ||
-			c.Authorize(ctx, t, "") != nil {
+		if c.Authorize(ctx, t, "") != nil {
+			continue
+		}
+		if s, ok := c.Sections[t.Resource]; ok {
+			if !flint.Can(ctx, s.Permission) || s.Source.Authorize(ctx, resource.List) != nil {
+				continue
+			}
+		} else if !permitted(t.Resource, resource.List) || t.CanApply && !permitted(t.Resource, resource.Update) {
 			continue
 		}
 		if slices.ContainsFunc(c.Providers, func(p ProviderConfig) bool {
@@ -243,11 +263,7 @@ func (c Config) handler(apply bool) web.Handler {
 		if c.Authorize(ctx, t, q.ID) != nil {
 			return web.Abort(http.StatusForbidden)
 		}
-		spec := flint.MCPResource{Key: t.Resource, Detail: []string{t.Field}}
-		if t.CanApply {
-			spec.ProposeUpdate = []string{t.Field}
-		}
-		ops, err := flint.From(ctx).AgentOperations(ctx, spec)
+		ops, err := c.bind(ctx, t)
 		if err != nil {
 			return web.Abort(http.StatusForbidden)
 		}
@@ -262,6 +278,17 @@ func (c Config) handler(apply bool) web.Handler {
 		}
 		return web.JSON(result).WithHeader("Cache-Control", "private, no-store")
 	}
+}
+
+func (c Config) bind(ctx context.Context, t Tool) (*flint.AgentOperations, error) {
+	if s, ok := c.Sections[t.Resource]; ok {
+		return flint.From(ctx).AgentSection(ctx, t.Resource, t.Field, s.Permission, s.Source)
+	}
+	spec := flint.MCPResource{Key: t.Resource, Detail: []string{t.Field}}
+	if t.CanApply {
+		spec.ProposeUpdate = []string{t.Field}
+	}
+	return flint.From(ctx).AgentOperations(ctx, spec)
 }
 
 func validRequest(t Tool, q request, apply bool) bool {

@@ -36,6 +36,17 @@ func (h Handlers) Update(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
+	// Laravel can normalize an empty input to nil. Only an explicitly
+	// submitted field clears the summary. Older forms omit it entirely.
+	if input.Summary == nil && r.IsJSON() {
+		fields, err := r.JSON[map[string]any]()
+		if err != nil {
+			return web.Fail(err)
+		}
+		if _, present := fields["summary"]; present {
+			input.Summary = new(string)
+		}
+	}
 	id, err := r.PathInt("id")
 	if err != nil {
 		return web.Fail(err)

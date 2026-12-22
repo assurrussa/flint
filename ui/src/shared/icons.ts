@@ -1,6 +1,5 @@
 export const icons = {
   bell: 'M18 9a6 6 0 0 0-12 0c0 6-2.5 6-2.5 8h17C20.5 15 18 15 18 9ZM10 20a2.5 2.5 0 0 0 4 0',
-  sparkles: 'M10 3c-.7 6-2.5 8-8 9 5.5 1 7.3 3 8 9 .8-6 2.6-8 8-9-5.4-1-7.2-3-8-9ZM19 2v6m-3-3h6m-2 11v4m-2-2h4',
   star: 'M12 3l2.8 5.8 6.4.9-4.6 4.5 1.1 6.4-5.7-3-5.7 3 1.1-6.4-4.6-4.5 6.4-.9Z',
   more: 'M5 12h.01M12 12h.01M19 12h.01',
   menu: 'M4 6h16M4 12h16M4 18h16',
@@ -46,6 +45,7 @@ export function iconName(name?: string): IconName | undefined {
 }
 
 // These glyphs belong to specific controls. Host icon names form a closed SDK type.
+export const assistantPath = 'M10 3c-.7 6-2.5 8-8 9 5.5 1 7.3 3 8 9 .8-6 2.6-8 8-9-5.4-1-7.2-3-8-9ZM19 2v6m-3-3h6m-2 11v4m-2-2h4'
 export const preparationPath = 'M13.5 2 4 14h7l-.5 8L20 10h-7l.5-8Z'
 export const clearFiltersPath = 'M3 4h18l-8 9v6l-3 1v-7L3 4Zm13 11 5 5m0-5-5 5'
 

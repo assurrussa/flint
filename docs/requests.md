@@ -15,7 +15,8 @@ those handlers to the panel and supplies a trusted author resolver.
 In `posts/requests.go` define a request struct. Import
 `go.laravel.com/validation` and `go.laravel.com/validation/rule`.
 The keys match the form fields. The host rejects an empty title or body
-and bounds both values.
+and bounds both values. The optional summary has a limit of 300 Unicode code points.
+An update that omits the summary preserves it. Send an empty string to clear it.
 
 <!-- source: examples/starter/posts/requests.go | type TagInput | type CreateRequest | func (f *CreateRequest) Rules -->
 ```go
@@ -26,8 +27,9 @@ type TagInput struct {
 }
 
 type CreateRequest struct {
-    Title string `json:"title"`
-    Body  string `json:"body"`
+    Title   string  `json:"title"`
+    Body    string  `json:"body"`
+    Summary *string `json:"summary"`
     TagInput
 }
 
@@ -35,6 +37,7 @@ func (f *CreateRequest) Rules() validation.Rules {
     return validation.For(f,
         rule.Field(&f.Title, rule.Required, rule.Max(255)),
         rule.Field(&f.Body, rule.Required, rule.Max(10000)),
+        rule.Field(&f.Summary, rule.Max(SummaryLimit)),
     )
 }
 ```
@@ -66,18 +69,29 @@ application's create operation. When the author submits tag selections,
 `h.save` calls the [host's tag writer](../examples/starter/bootstrap/post_tags.go)
 in the same transaction. An omitted selection preserves the existing links.
 
-<!-- source: examples/starter/posts/usecases.go | type Content | func Create -->
+<!-- source: examples/starter/posts/usecases.go | type Content | func (text Content) newPost | func Create -->
 ```go
 type Content struct {
     Title string
     Body  string
+    // A client that predates summaries must not erase an author's existing text.
+    Summary *string
+}
+
+func (text Content) newPost(author string) Post {
+    post := Post{Author: author, Title: text.Title, Body: text.Body, Revision: 1}
+    if text.Summary != nil {
+        post.Summary = *text.Summary
+    }
+    return post
 }
 
 func Create(ctx context.Context, author string, text Content) error {
     if author == "" {
         return errMissingAuthor
     }
-    return model.Create(ctx, &Post{Author: author, Title: text.Title, Body: text.Body, Revision: 1})
+    post := text.newPost(author)
+    return model.Create(ctx, &post)
 }
 ```
 
@@ -123,6 +137,17 @@ func (h Handlers) Update(r *web.Request) *web.Response {
     if err != nil {
         return web.Fail(err)
     }
+    // Laravel can normalize an empty input to nil. Only an explicitly
+    // submitted field clears the summary. Older forms omit it entirely.
+    if input.Summary == nil && r.IsJSON() {
+        fields, err := r.JSON[map[string]any]()
+        if err != nil {
+            return web.Fail(err)
+        }
+        if _, present := fields["summary"]; present {
+            input.Summary = new(string)
+        }
+    }
     id, err := r.PathInt("id")
     if err != nil {
         return web.Fail(err)
@@ -138,7 +163,7 @@ Only an update needs the new `Content`. The
 the author's row, checks the expected revision and trash state, applies the
 specific change and advances the revision.
 
-<!-- source: examples/starter/posts/usecases.go | type Target | func Update -->
+<!-- source: examples/starter/posts/usecases.go | type Target | func (text Content) changes | func Update -->
 ```go
 type Target struct {
     Author   string
@@ -146,8 +171,16 @@ type Target struct {
     Revision int64
 }
 
+func (text Content) changes() db.Values {
+    values := db.Values{titleColumn: text.Title, "body": text.Body}
+    if text.Summary != nil {
+        values["summary"] = *text.Summary
+    }
+    return values
+}
+
 func Update(ctx context.Context, target Target, text Content) error {
-    return change(ctx, target, false, db.Values{titleColumn: text.Title, "body": text.Body})
+    return change(ctx, target, false, text.changes())
 }
 ```
 

@@ -12,7 +12,8 @@ external client, its credentials and its data retention policy.
 ## Try the Starter
 
 In the [Starter](../examples/starter/README.md), keep independent
-administrator sign-in, Access, the demo catalog and audit history enabled.
+administrator sign-in and Access enabled. The product example also needs
+the demo catalog and audit history.
 Set `APP_ENV=local` and `FLINT_DEMO_AI=true`, then restart the application.
 The [example provider](../examples/starter/bootstrap/assistant.go) converts
 a product name to uppercase locally. The demo is off by default.
@@ -29,6 +30,22 @@ the workflow offline. Edit the preview or cancel it. **Use draft** puts
 the suggestion into the field. The ordinary section save checks the
 revision and persists the translation. Editing either field drops a
 pending suggestion and preserves your input.
+
+### Draft text for a personal post
+
+With **My posts** enabled, save a post and reopen it. Use the number in
+the edit URL as the record ID in **Assistant**. Choose the translation,
+summary or tag task for `my-posts / body`. This local example adds a
+sample language prefix, shortens the saved text or returns its first
+three words. Copy any text you want to keep into the form. Closing the
+dialog leaves your edits intact. The assistant cannot save these drafts.
+
+The [Starter source](../examples/starter/bootstrap/assistant.go) registers
+an `ai.Section` with its own read permission and a host-owned `MCPSection`.
+The read callback checks the author and returns the saved body and revision.
+Flint checks the permission, record and revision again before showing a
+draft. The external [MCP](mcp.md) section still exposes only IDs and titles.
+An application can enable the personal post example without the catalog.
 
 ## Add a translation task to your application
 

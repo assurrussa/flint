@@ -23,6 +23,18 @@ func mcpAuthor(ctx context.Context) string {
 	return posts.AuthorKey(actor.Namespace, actor.Subject)
 }
 
+func authorPost(ctx context.Context, id string) (posts.Post, error) {
+	n, err := strconv.ParseInt(id, 10, 64)
+	if err != nil || n < 1 || strconv.FormatInt(n, 10) != id {
+		return posts.Post{}, resource.ErrNotFound
+	}
+	row, err := posts.Find(ctx, mcpAuthor(ctx), n)
+	if db.IsNotFound(err) {
+		return posts.Post{}, resource.ErrNotFound
+	}
+	return row, err
+}
+
 // MCPPosts demonstrates a host page without registering its data as a CRUD model.
 func MCPPosts() flint.MCPSection {
 	return flint.MCPSection{
@@ -52,14 +64,7 @@ func MCPPosts() flint.MCPSection {
 			return out, nil
 		},
 		Read: func(ctx context.Context, id string) (flint.MCPSectionRecord, error) {
-			n, err := strconv.ParseInt(id, 10, 64)
-			if err != nil || n < 1 || strconv.FormatInt(n, 10) != id {
-				return flint.MCPSectionRecord{}, resource.ErrNotFound
-			}
-			row, err := posts.Find(ctx, mcpAuthor(ctx), n)
-			if db.IsNotFound(err) {
-				return flint.MCPSectionRecord{}, resource.ErrNotFound
-			}
+			row, err := authorPost(ctx, id)
 			if err != nil {
 				return flint.MCPSectionRecord{}, err
 			}
@@ -80,6 +85,52 @@ func MCPPosts() flint.MCPSection {
 			rev, _ := strconv.ParseInt(row.Revision, 10, 64)
 			title, _ := values[postTitleKey].(string)
 			return posts.Rename(ctx, posts.Target{Author: mcpAuthor(ctx), ID: id, Revision: rev}, title)
+		},
+	}
+}
+
+// MCPPostTrash is a separate grant. It cannot rename, restore or permanently
+// delete a post. Its state stays readable after approval for idempotent replay.
+func MCPPostTrash() flint.MCPSection {
+	return flint.MCPSection{
+		Title: "Move my post to trash",
+		Authorize: func(ctx context.Context, _ resource.Operation) error {
+			if err := MCPPosts().Authorize(ctx, resource.List); err != nil {
+				return err
+			}
+			return flint.CheckPermission(ctx, deletePost)
+		},
+		Read: func(ctx context.Context, id string) (flint.MCPSectionRecord, error) {
+			n, err := strconv.ParseInt(id, 10, 64)
+			if err != nil || n < 1 || strconv.FormatInt(n, 10) != id {
+				return flint.MCPSectionRecord{}, resource.ErrNotFound
+			}
+			row, err := model.Query[posts.Post]().WhereEq("author", mcpAuthor(ctx)).Find(ctx, n)
+			if db.IsNotFound(err) {
+				return flint.MCPSectionRecord{}, resource.ErrNotFound
+			}
+			if err != nil {
+				return flint.MCPSectionRecord{}, err
+			}
+			state := postStateActive
+			if row.DeletedAt != nil {
+				state = postStateTrash
+			}
+			return flint.MCPSectionRecord{
+				ID: id, Revision: strconv.FormatInt(row.Revision, 10),
+				Values: map[string]any{"id": id, "state": state},
+			}, nil
+		},
+		Validate: func(_ context.Context, row flint.MCPSectionRecord, values map[string]any) error {
+			if row.Values["state"] != postStateActive || values["state"] != postStateTrash {
+				return resource.ErrInvalidQuery
+			}
+			return nil
+		},
+		Apply: func(ctx context.Context, row flint.MCPSectionRecord, _ map[string]any) error {
+			id, _ := strconv.ParseInt(row.ID, 10, 64)
+			rev, _ := strconv.ParseInt(row.Revision, 10, 64)
+			return posts.Delete(ctx, posts.Target{Author: mcpAuthor(ctx), ID: id, Revision: rev})
 		},
 	}
 }

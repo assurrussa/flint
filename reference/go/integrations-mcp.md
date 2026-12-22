@@ -65,10 +65,13 @@ Config supplies the host's optional scope binding.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Sections`](../../internal/modules/mcp/module.go#L33) | `map[string]flint.MCPSection` |
 | [`Scope`](../../internal/modules/mcp/module.go#L34) | `flint.OperationScope` |
 | [`DefaultGrantDays`](../../internal/modules/mcp/module.go#L36) | `int` New personal keys and remote grants default to 30 days, capped at MaxGrantDays (90 by default). |
 | [`MaxGrantDays`](../../internal/modules/mcp/module.go#L36) | `int` New personal keys and remote grants default to 30 days, capped at MaxGrantDays (90 by default). |
+
+| Method | Signature and behavior |
+| --- | --- |
+| [`WithSection`](../../internal/modules/mcp/module.go#L41) | `WithSection(key string, section flint.MCPSection) flint.MCPConfig` WithSection returns a config with an independent set of host callbacks. Keep Config comparable for existing callers that check for a zero config. |
 
 ### DeveloperAccess
 

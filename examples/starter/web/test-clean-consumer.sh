@@ -82,7 +82,7 @@ release_directories = (
     "telemetry", "inspector", "workflows",
     "appearance", "authhub", "authmail", "oidc", "sociallogin", "cmd", "crud", "locks", "notifyhub", "otp", "resource", "realtime",
     "internal", "views", "ui/dist", "ui/scaffold", "ui/sdk", "ui/src/native",
-    "dashboard", "datagrid", "form",
+    "ai", "dashboard", "datagrid", "form", "tags",
 )
 with zipfile.ZipFile(versions / (version + ".zip"), "w", compression=zipfile.ZIP_DEFLATED) as archive:
     files = list(source.glob("*.go")) + [source / "go.mod", source / "go.sum"]

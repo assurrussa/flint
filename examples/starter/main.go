@@ -76,13 +76,15 @@ func optionalMCP(env *config.Env, transport http.RoundTripper) ([]flint.Module, 
 	resources = append(resources, products)
 	mcpConfig := flintmcp.Config{}
 	if commands && localProposals {
-		mcpConfig.Sections = map[string]flint.MCPSection{"cancel-orders": bootstrap.MCPOrderCancellation()}
+		mcpConfig = mcpConfig.WithSection("cancel-orders", bootstrap.MCPOrderCancellation())
 		resources = append(resources, flintmcp.Resource("cancel-orders").
 			Detail("id", "status", "reason", "comment").ProposeUpdate("reason", "comment"))
 		if env.Bool("FLINT_DEMO_POSTS", true) {
-			mcpConfig.Sections["my-posts"] = bootstrap.MCPPosts()
+			mcpConfig = mcpConfig.WithSection("my-posts", bootstrap.MCPPosts())
+			mcpConfig = mcpConfig.WithSection("trash-my-posts", bootstrap.MCPPostTrash())
 			resources = append(resources, flintmcp.Resource("my-posts").
-				List("id", "title").Detail("id", "title").ProposeUpdate("title").DirectUpdate("title"))
+				List("id", "title").Detail("id", "title").ProposeUpdate("title").DirectUpdate("title"),
+				flintmcp.Resource("trash-my-posts").Detail("id", "state").ProposeUpdate("state"))
 		}
 	}
 	if !remote {

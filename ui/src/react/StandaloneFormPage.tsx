@@ -1,7 +1,7 @@
 import { router } from '@inertiajs/react'
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 
-import { Form } from '../form/react/Form.tsx'
+import { SelectionForm as Form } from '../form/react/Form.tsx'
 import { localizedTitle } from '../shared/locale.ts'
 import { pageBack, pageShell } from '../shared/page.ts'
 import { createStandaloneForm, formProps, standaloneChoices, type StandaloneFormProps } from '../shared/standaloneForm.ts'

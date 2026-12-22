@@ -137,7 +137,7 @@ export default defineConfig({
     gracefulShutdown: { signal: "SIGTERM", timeout: 5_000 },
     env: {
       APP_ENV: 'local',
-      FLINT_DEMO_AI: String(!!sections),
+      FLINT_DEMO_AI: String(!!sections || posts),
       ...(sections && { FLINT_DEMO_AUDIT: 'true' }),
       APP_KEY: `base64:${randomBytes(32).toString('base64')}`,
       APP_URL: `http://${host}:${port}`,

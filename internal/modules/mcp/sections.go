@@ -41,6 +41,11 @@ func (s *Service) readPlan(spec Resource) (laravelmodel.ReadPlan, error) {
 	if !ok {
 		return laravelmodel.CompileRead(s.models[spec.Key], spec)
 	}
+	return CompileSectionRead(host, spec)
+}
+
+// CompileSectionRead shares the same host policy and field projection with panel drafts.
+func CompileSectionRead(host Section, spec Resource) (laravelmodel.ReadPlan, error) {
 	if spec.Key == "" || host.Title == "" || host.Authorize == nil || len(spec.Detail)+len(spec.List) == 0 ||
 		len(spec.Detail) > 0 && host.Read == nil || len(spec.List) > 0 && host.List == nil ||
 		len(spec.ProposeCreate)+len(spec.Summary) > 0 ||

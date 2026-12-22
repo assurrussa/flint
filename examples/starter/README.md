@@ -123,6 +123,11 @@ edit it, move it to **Trash** and restore it. Each author sees their own posts.
 Grant `posts.view` for the list and choose the write permissions separately
 from `posts.create`, `posts.update`, `posts.delete` and `posts.restore`.
 
+The optional summary allows 300 Unicode code points. Older forms that
+omit the summary keep its saved value. To try [local drafts](../../docs/ai.md#draft-text-for-a-personal-post),
+set `APP_ENV=local` and `FLINT_DEMO_AI=true` and grant `ai.use` to an
+author with view and update access. The sample provider runs offline.
+
 [The walkthrough](../../docs/standalone-forms.md) follows the routes, menu,
 DataGrid, forms and Laravel handlers. Set `FLINT_DEMO_POSTS=false` to remove
 the module and keep the `personal_posts` data. The [formatted messages

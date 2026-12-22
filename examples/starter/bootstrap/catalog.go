@@ -87,9 +87,6 @@ func independentDemoCatalog(
 				panel.Journal != nil, env.Bool("FLINT_DEMO_LAZY_ORDERS", false), imports),
 		})
 	}
-	if editable && panel.Journal != nil && env.String("APP_ENV", "") == localEnvironment && env.Bool("FLINT_DEMO_AI", false) {
-		modules = append(modules, demoAssistant())
-	}
 	if editable && env.Bool(venuesFlag, true) {
 		venues := demoVenues(env.Bool(venueDraftsFlag, false))
 		modules = append(modules, flint.Module{ID: "starter.venues", Resources: []flint.Registration{venues}})

@@ -145,7 +145,10 @@ and `posts.tags.detach` separately. Creating a tag never grants access to a
 post. [The example store](../examples/starter/bootstrap/post_tag_store.go)
 uses a shared catalog and expires private temporary entries after 24 hours.
 
-The isolated SDK form uses a native multiple select by default. Receive
+For a standalone SDK form with multiple selections, import `SelectionForm`,
+`SelectionField` and `SelectionValues` from the same `/form` entry point.
+Existing `Form` consumers retain their scalar value and field types.
+`SelectionForm` uses a native multiple select by default. Receive
 arrays with `onSelection` in React or `@selection` in Vue. The embedded
 form supplies `ChoicePicker` through `renderSelection` or the `selection` slot.
 

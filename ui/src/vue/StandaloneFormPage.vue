@@ -2,7 +2,7 @@
 import { router } from '@inertiajs/vue3'
 import { computed, ref, shallowRef, watch } from 'vue'
 
-import { Form } from '../form/vue/index.ts'
+import { SelectionForm as Form } from '../form/vue/index.ts'
 import { localizedTitle } from '../shared/locale.ts'
 import { pageBack, pageShell } from '../shared/page.ts'
 import { createStandaloneForm, formProps, standaloneChoices, type StandaloneFormProps } from '../shared/standaloneForm.ts'

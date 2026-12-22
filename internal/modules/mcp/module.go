@@ -30,10 +30,22 @@ const MCPPropose = "mcp.propose"
 // Scope.Current must derive it from trusted state. Restore verifies membership
 // and returns a child of the supplied context, preserving its cancellation.
 type Config struct {
-	Sections map[string]Section
+	sections *map[string]Section
 	Scope    panel.OperationScope
 	// New personal keys and remote grants default to 30 days, capped at MaxGrantDays (90 by default).
 	DefaultGrantDays, MaxGrantDays int
+}
+
+// WithSection returns a config with an independent set of host callbacks.
+// Keep Config comparable for existing callers that check for a zero config.
+func (cfg Config) WithSection(key string, section Section) Config {
+	sections := make(map[string]Section)
+	if cfg.sections != nil {
+		maps.Copy(sections, *cfg.sections)
+	}
+	sections[key] = section
+	cfg.sections = &sections
+	return cfg
 }
 
 // Resource declares the upper limit on one model's external operations.
@@ -59,7 +71,6 @@ type mcpPackage struct {
 // service. Applications normally use integrations/mcp.New.
 func Module(cfg Config, command laravel.Package, specs ...Resource) panelweb.Module {
 	migrations := []db.Migration{mcpMigration()}
-	cfg.Sections = maps.Clone(cfg.Sections)
 	owned := slices.Clone(specs)
 	for i, spec := range owned {
 		owned[i].DirectUpdate = slices.Clone(spec.DirectUpdate)
@@ -167,9 +178,12 @@ func Compile(mod *panelweb.Module, in CompileInput) (*Service, error) {
 		return nil, err
 	}
 	s := &Service{
-		lifetimePolicy: policy, sections: pkg.cfg.Sections,
-		host: in.Host, scope: pkg.cfg.Scope, specs: pkg.specs, remote: pkg.remote,
+		lifetimePolicy: policy,
+		host:           in.Host, scope: pkg.cfg.Scope, specs: pkg.specs, remote: pkg.remote,
 		plans: make(map[string]laravelmodel.ReadPlan), models: in.Resources,
+	}
+	if pkg.cfg.sections != nil {
+		s.sections = *pkg.cfg.sections
 	}
 	for _, spec := range pkg.specs {
 		if !validWriteSpec(spec) {

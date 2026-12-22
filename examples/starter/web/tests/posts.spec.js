@@ -93,6 +93,14 @@ test('personal posts use native Laravel requests and the shared shell without re
   await page.keyboard.press('Escape');
   await expect(title).toHaveValue(headline);
   await body.fill(text);
+  const summary = page.getByPlaceholder('Write a short introduction');
+  await summary.fill('🌊'.repeat(301));
+  await expect(summary).toHaveValue('🌊'.repeat(301));
+  await expect(page.getByText('Shorten by 1 · Limit 300')).toBeVisible();
+  await create.click();
+  await expect(summary).toBeEditable();
+  expect(writes).toHaveLength(1);
+  await summary.fill(drafts.saved.summary);
   await create.click();
   const row = page.getByRole('row').filter({ hasText: headline });
   await expect(row).toBeVisible();
@@ -107,6 +115,7 @@ test('personal posts use native Laravel requests and the shared shell without re
   expect(target).toMatch(/^\/panel\/posts\/\d+$/);
   await edit.click();
   await expect(body).toHaveValue(text);
+  await expect(summary).toHaveValue(drafts.saved.summary);
   await capture(page, info, 'edit');
   await page.setViewportSize({ width: 320, height: 780 });
   await capture(page, info, 'edit-mobile');
@@ -142,15 +151,31 @@ test('personal posts use native Laravel requests and the shared shell without re
   await edit.click();
   await expect(body).toHaveValue('Revised text');
   expect(writes).toEqual([
-    ['POST', list, { title: headline, body: '' }],
-    ['POST', list, { title: headline, body: text }],
-    ['PATCH', target, { title: headline, body: 'Revised text', revision: '1' }],
+    ['POST', list, drafts.invalid],
+    ['POST', list, { title: headline, body: text, summary: drafts.saved.summary }],
+    ['PATCH', target, { title: headline, body: 'Revised text', summary: drafts.saved.summary, revision: '1' }],
     ['DELETE', target, { revision: '2' }],
     ['POST', target + '/restore', { revision: '3' }],
   ]);
   expect(documents).toEqual([]);
   await page.reload();
   await expect(body).toHaveValue('Revised text');
+  await expect(summary).toHaveValue(drafts.saved.summary);
+  await summary.fill('Private draft');
+  const assistant = page.getByRole('dialog', { name: 'Assistant' });
+  await button(page, 'Assistant').click();
+  const tasks = assistant.getByLabel('Task');
+  for (const [task, expected] of [['translate', 'Sample (en) Revised text'], ['summarize', 'Revised text'], ['suggest-tags', 'revised, text']]) {
+    const option = tasks.locator('option').filter({ hasText: task + ' · my-posts / body' });
+    await tasks.selectOption({ label: await option.innerText() });
+    await assistant.getByLabel('Record ID').fill(target.split('/').at(-1));
+    await button(assistant, 'Generate draft').click();
+    await expect(assistant.locator('.flint-ai-preview p')).toHaveText(expected);
+    await expect(button(assistant, 'Confirm changes')).toHaveCount(0);
+  }
+  await page.keyboard.press('Escape');
+  await expect(summary).toHaveValue('Private draft');
+  await summary.fill(drafts.saved.summary);
 
   // A second tab saves first. The stale submission must preserve both drafts.
   const second = await page.context().newPage();

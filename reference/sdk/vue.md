@@ -266,7 +266,7 @@ The server supplies both the action and the grants for this page of records.
 
 ### IconName
 
-`type IconName = keyof typeof icons;` · [type source](../../ui/src/shared/icons.ts#L42)
+`type IconName = keyof typeof icons;` · [type source](../../ui/src/shared/icons.ts#L41)
 
 ### Input
 
@@ -856,15 +856,15 @@ Default exports addressed by package specifiers or absolute paths. Extension pag
 
 ### form.Form
 
-`Form · defineProps<FormProps>() · defineEmits<{ change: [key: string, value: FormValue], selection: [key: string, values: string[]], submit: [] }>()` · [value source](../../ui/src/form/vue/Form.vue#L1)
+`Form · defineProps<FormProps>() · defineEmits<{ change: [key: string, value: FormValue], submit: [] }>()` · [value source](../../ui/src/form/vue/Form.vue#L1)
 
 ### form.FormField
 
-`interface FormField extends TextOptions { key: string; label: string; kind: 'text' | 'textarea' | 'select' | 'checkbox' | 'multiselect'; choiceMode?: 'local' | 'list' | 'remote'; searchUrl?: string; maxItems?: number; tagCreate?: { field: string; mode: 'save' | 'enter' | 'temporary'; url?: string; draft?: string; }; inputType?: 'email' | 'number' | 'date' | 'time'; hint?: string; readOnly?: boolean; choices?: readonly { value: string; label: string; }[]; }` · [type source](../../ui/src/form/contract.ts#L4)
+`interface FormField extends TextOptions { key: string; label: string; kind: 'text' | 'textarea' | 'select' | 'checkbox'; choiceMode?: 'local' | 'list' | 'remote'; searchUrl?: string; maxItems?: number; tagCreate?: { field: string; mode: 'save' | 'enter' | 'temporary'; url?: string; draft?: string; }; inputType?: 'email' | 'number' | 'date' | 'time'; hint?: string; readOnly?: boolean; choices?: readonly { value: string; label: string; }[]; }` · [type source](../../ui/src/form/contract.ts#L4)
 
 ### form.FormProps
 
-`interface FormProps { fields: readonly FormField[]; values: Readonly<FormValues>; errors?: Readonly<Record<string, string>>; disabled?: boolean; translateLimit?: (message: string) => string; }` · [type source](../../ui/src/form/contract.ts#L21)
+`interface FormProps { fields: readonly FormField[]; values: Readonly<FormValues>; errors?: Readonly<Record<string, string>>; disabled?: boolean; translateLimit?: (message: string) => string; }` · [type source](../../ui/src/form/contract.ts#L26)
 
 ### form.FormValue
 
@@ -872,7 +872,23 @@ Default exports addressed by package specifiers or absolute paths. Extension pag
 
 ### form.FormValues
 
-`type FormValues = Record<string, FormValue | string[]>;` · [type source](../../ui/src/form/contract.ts#L19)
+`type FormValues = Record<string, FormValue>;` · [type source](../../ui/src/form/contract.ts#L19)
+
+### form.SelectionField
+
+`interface SelectionField extends Omit<FormField, 'kind'> { kind: FormField['kind'] | 'multiselect'; }` · [type source](../../ui/src/form/contract.ts#L21)
+
+### form.SelectionForm
+
+`SelectionForm · defineProps<SelectionFormProps>() · defineEmits<{ change: [key: string, value: FormValue], selection: [key: string, values: string[]], submit: [] }>()` · [value source](../../ui/src/form/vue/SelectionForm.vue#L1)
+
+### form.SelectionFormProps
+
+`interface SelectionFormProps extends Omit<FormProps, 'fields' | 'values'> { fields: readonly SelectionField[]; values: Readonly<SelectionValues>; }` · [type source](../../ui/src/form/contract.ts#L35)
+
+### form.SelectionValues
+
+`type SelectionValues = Record<string, FormValue | string[]>;` · [type source](../../ui/src/form/contract.ts#L24)
 
 ### form.Wizard
 

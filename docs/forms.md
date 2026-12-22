@@ -188,7 +188,12 @@ and the path inside the `/posts` group.
 <!-- source: examples/starter/bootstrap/posts.go | func postFields | func editPost -->
 ```go
 func postFields() []form.Field {
-    return []form.Field{form.Text(postTitleKey, "Title"), form.Textarea("body", "Body")}
+    return []form.Field{
+        form.Text(postTitleKey, "Title").MaxLength(255, form.SoftLimit),
+        form.Textarea("body", "Body").MaxLength(10000, form.SoftLimit),
+        form.Textarea("summary", "Post summary").MaxLength(posts.SummaryLimit, form.SoftLimit).
+            Placeholder("Write a short introduction").Counter(),
+    }
 }
 
 func editPost(r *web.Request) *web.Response {
@@ -203,7 +208,8 @@ func editPost(r *web.Request) *web.Response {
     return renderPostForm(r, flint.To(r, updatePost, id), id, form.Form{
         Fields: postFields(), Submit: "Save changes", Success: "Post saved.",
         Values: map[string]any{
-            postTitleKey: post.Title, "body": post.Body, starterRevisionColumn: strconv.FormatInt(post.Revision, 10),
+            postTitleKey: post.Title, "body": post.Body, "summary": post.Summary,
+            starterRevisionColumn: strconv.FormatInt(post.Revision, 10),
         },
     })
 }
