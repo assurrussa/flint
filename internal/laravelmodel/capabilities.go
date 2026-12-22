@@ -147,6 +147,11 @@ type GalleryResource interface {
 	GalleryItemFile(ctx context.Context, parentID, fieldKey, itemID string) (DetailAttachment, error)
 }
 
+// QuickCreateHost resolves scoped labels for BelongsTo QuickCreate mutations.
+type QuickCreateHost interface {
+	QuickCreateLabel(ctx context.Context, fieldKey, id string) (string, error)
+}
+
 // FieldScoped is implemented by compiled resources that can narrow field
 // visibility and editability dynamically per request or per record.
 type FieldScoped interface {
@@ -183,6 +188,7 @@ var (
 	_ ManagerHost      = (*store[struct{}])(nil)
 	_ MediaResource    = (*store[struct{}])(nil)
 	_ FieldScoped      = (*store[struct{}])(nil)
+	_ QuickCreateHost  = (*store[struct{}])(nil)
 	_ importBinder     = (*store[struct{}])(nil)
 	_ managerBinder    = (*store[struct{}])(nil)
 )

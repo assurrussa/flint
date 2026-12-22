@@ -36,18 +36,21 @@ func (h resourceHandler) installRelationRoutes(module *panelweb.Module) {
 		panelweb.Route{Method: http.MethodPost, Path: records, Handler: h.relation(relationHandler.save)},
 		panelweb.Route{Method: http.MethodPatch, Path: record, Handler: h.relation(relationHandler.save)},
 		panelweb.Route{Method: http.MethodPost, Path: tab + "/attach", Handler: h.relation(relationHandler.attach)},
+		panelweb.Route{Method: http.MethodPatch, Path: record + "/pivot", Handler: h.relation(relationHandler.updatePivot)},
 		panelweb.Route{Method: http.MethodDelete, Path: record, Handler: h.relation(relationHandler.detach)},
 	)
 }
 
 type relationTab struct {
-	Key           string `json:"key"`
-	Title         string `json:"title"`
-	URL           string `json:"url"`
-	Count         *int   `json:"count,omitempty"`
-	CreateURL     string `json:"createUrl,omitempty"`
-	CandidatesURL string `json:"candidatesUrl,omitempty"`
-	AttachURL     string `json:"attachUrl,omitempty"`
+	Key           string                       `json:"key"`
+	Title         string                       `json:"title"`
+	URL           string                       `json:"url"`
+	Count         *int                         `json:"count,omitempty"`
+	CreateURL     string                       `json:"createUrl,omitempty"`
+	CandidatesURL string                       `json:"candidatesUrl,omitempty"`
+	AttachURL     string                       `json:"attachUrl,omitempty"`
+	PivotFields   []resource.Field             `json:"pivotFields,omitempty"`
+	PivotChoices  map[string][]resource.Choice `json:"pivotChoices,omitempty"`
 }
 
 func (h resourceHandler) relationsURL(r *web.Request, id string) string {
@@ -102,6 +105,11 @@ func (h resourceHandler) relationTabs(r *web.Request) *web.Response {
 		if info.CanAttach {
 			tab.CandidatesURL = panelweb.MutationURL(r.Context(), target+"/candidates")
 			tab.AttachURL = panelweb.MutationURL(r.Context(), target+"/attach")
+		}
+		if len(info.PivotFields) > 0 {
+			prefix := "flint.resources." + h.resource.Definition().Key + ".relations." + manager.Key() + ".pivot"
+			tab.PivotFields = panelweb.LocalizeFields(r, prefix, info.PivotFields)
+			tab.PivotChoices = info.PivotChoices
 		}
 		tabs = append(tabs, tab)
 	}
@@ -186,13 +194,18 @@ func (h relationHandler) grid(r *web.Request, collection string, candidates bool
 	}
 	rows := make([]panelweb.ResourceListRow, 0, len(page.Records))
 	for _, record := range page.Records {
-		row := panelweb.ResourceListRow{ID: record.ID, Values: record.Values, FileInfo: h.fileLinks(r, &record, false)}
+		row := panelweb.ResourceListRow{
+			ID: record.ID, Values: record.Values, Pivot: record.Pivot, FileInfo: h.fileLinks(r, &record, false),
+		}
 		if candidates {
 			row.CanAttach = page.CanAttach[row.ID]
 		} else {
 			target := h.tabURL + "/records/" + url.PathEscape(row.ID)
 			if record.CanUpdate {
 				row.EditURL = panelweb.MutationURL(r.Context(), target+"/edit")
+			}
+			if page.CanUpdatePivot {
+				row.PivotURL = panelweb.MutationURL(r.Context(), target+"/pivot")
 			}
 			if page.CanDetach[row.ID] {
 				row.DetachURL = panelweb.MutationURL(r.Context(), target)

@@ -156,6 +156,12 @@ type TagsConfig struct {
 	Suggestions  []string `json:"suggestions,omitempty"`
 }
 
+// QuickCreateConfig declares an inline creation modal for a BelongsTo selector.
+type QuickCreateConfig struct {
+	Resource string   `json:"resource"`
+	Fields   []string `json:"fields,omitempty"`
+}
+
 // Field declares a public form, list, or filter field. Column defaults to Key.
 type Field struct {
 	Translation      *Translation      `json:"-"`
@@ -170,7 +176,11 @@ type Field struct {
 	Slug             *SlugOptions      `json:"slug,omitempty"`
 	ChoiceMode       string            `json:"choiceMode,omitempty"`
 	// RelationMany is a form selection backed by native pivot rows, never a JSON column.
-	RelationMany     bool                `json:"relationMany,omitempty"`
+	RelationMany bool `json:"relationMany,omitempty"`
+	// PivotFields declares editable attributes stored on a belongs_to_many join table.
+	PivotFields []Field `json:"pivotFields,omitempty"`
+	// QuickCreate enables an inline "+ Create" modal on an editable BelongsTo selector.
+	QuickCreate      *QuickCreateConfig  `json:"quickCreate,omitempty"`
 	MinItems         int                 `json:"minItems,omitempty"`
 	MaxItems         int                 `json:"maxItems,omitempty"`
 	Initial          *InitialValue       `json:"-"`
@@ -415,25 +425,27 @@ type RecordDetail struct {
 
 // Record exposes only fields approved for a particular operation.
 type Record struct {
-	LockedRatings     map[string]bool            `json:"lockedRatings,omitempty"`
-	Snapshot          string                     `json:"snapshot,omitempty"`
-	FieldTooltips     map[string]string          `json:"-"`
-	FieldLinks        map[string]string          `json:"-"`
-	CanViewHistory    bool                       `json:"-"`
-	RecordActions     []RecordActionState        `json:"-"`
-	Repeaters         map[string][]FormRow       `json:"repeaters,omitempty"`
-	InlineValues      map[string]any             `json:"-"`
-	BatchEditValues   map[string]any             `json:"-"`
-	RichTextImages    map[string][]RichTextImage `json:"-"`
-	Choices           map[string][]Choice        `json:"-"`
-	SearchableChoices []string                   `json:"-"`
-	TreeFields        []string                   `json:"-"`
-	ID                string                     `json:"id"`
-	Revision          string                     `json:"revision,omitempty"`
-	Values            map[string]any             `json:"values"`
-	CanUpdate         bool                       `json:"canUpdate"`
-	CanDelete         bool                       `json:"canDelete"`
-	CanRestore        bool                       `json:"canRestore,omitempty"`
+	LockedRatings     map[string]bool                      `json:"lockedRatings,omitempty"`
+	Snapshot          string                               `json:"snapshot,omitempty"`
+	FieldTooltips     map[string]string                    `json:"-"`
+	FieldLinks        map[string]string                    `json:"-"`
+	CanViewHistory    bool                                 `json:"-"`
+	RecordActions     []RecordActionState                  `json:"-"`
+	Repeaters         map[string][]FormRow                 `json:"repeaters,omitempty"`
+	InlineValues      map[string]any                       `json:"-"`
+	BatchEditValues   map[string]any                       `json:"-"`
+	RichTextImages    map[string][]RichTextImage           `json:"-"`
+	Choices           map[string][]Choice                  `json:"-"`
+	SearchableChoices []string                             `json:"-"`
+	TreeFields        []string                             `json:"-"`
+	ID                string                               `json:"id"`
+	Revision          string                               `json:"revision,omitempty"`
+	Values            map[string]any                       `json:"values"`
+	Pivot             map[string]any                       `json:"pivot,omitempty"`
+	PivotValues       map[string]map[string]map[string]any `json:"pivotValues,omitempty"`
+	CanUpdate         bool                                 `json:"canUpdate"`
+	CanDelete         bool                                 `json:"canDelete"`
+	CanRestore        bool                                 `json:"canRestore,omitempty"`
 }
 
 // Mutation retains presence, null, and zero-value distinctions.
@@ -452,10 +464,11 @@ type Mutation struct {
 	// ProcessFiles records the choice verified by the resumable upload provider.
 	ProcessFiles map[string]bool `json:"-"`
 	// ProcessMultipartFiles records a validated choice for an actual multipart file.
-	ProcessMultipartFiles map[string]bool            `json:"-"`
-	Uploads               map[string]string          `json:"uploads,omitempty"`
-	Values                map[string]json.RawMessage `json:"values"`
-	Revision              string                     `json:"revision,omitempty"`
+	ProcessMultipartFiles map[string]bool                                  `json:"-"`
+	Uploads               map[string]string                                `json:"uploads,omitempty"`
+	Values                map[string]json.RawMessage                       `json:"values"`
+	PivotValues           map[string]map[string]map[string]json.RawMessage `json:"pivotValues,omitempty"`
+	Revision              string                                           `json:"revision,omitempty"`
 }
 
 // UpdateCommand changes the supplied public fields. Keys with nil values

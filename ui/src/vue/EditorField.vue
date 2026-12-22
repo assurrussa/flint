@@ -10,7 +10,7 @@ import { choiceValue, emptyRelationValue } from '../shared/choiceSearch.ts'
 import { customFieldValue } from '../shared/customField.ts'
 import type { ChoiceSource, TagCreation } from '../shared/choiceSearch.ts'
 import type { TreeSource } from '../shared/treePicker.ts'
-import type { EditorValue, Field, FieldChoice, GalleryState, PendingUpload, RichTextImageOption, RichTextUpload } from '../shared/contracts.ts'
+import type { EditorValue, Field, FieldChoice, FieldValue, GalleryState, PendingUpload, QuickCreateForm, RichTextImageOption, RichTextUpload } from '../shared/contracts.ts'
 import type { FileRemoval } from '../shared/editor.ts'
 import type { SlugControl } from '../shared/slug.ts'
 import { currencyInputHint, display, entryValue } from '../shared/list.ts'
@@ -29,6 +29,8 @@ import ColorField from './ColorField.vue'
 import KeyValueField from './KeyValueField.vue'
 import JSONRepeaterField from './JSONRepeaterField.vue'
 import TagsField from './TagsField.vue'
+import PivotFieldsEditor from './PivotFieldsEditor.vue'
+import QuickCreateModal from './QuickCreateModal.vue'
 const MarkdownEditor = defineAsyncComponent(() => import('./MarkdownEditor.vue'))
 const CodeEditor = defineAsyncComponent(() => import('./CodeEditor.vue'))
 const Rating = defineAsyncComponent(() => import('./Rating.vue'))
@@ -62,8 +64,28 @@ const props = defineProps<{
   canProcess?: boolean
   processingRequired?: boolean
   retryProcessing?: () => void
+  pivotValues?: Record<string, Record<string, FieldValue>>
+  pivotChoices?: Record<string, FieldChoice[]>
+  pivotErrors?: Record<string, string>
+  quickCreate?: QuickCreateForm
 }>()
-const emit = defineEmits<{ 'update:modelValue': [value: EditorValue], 'file': [value?: File, processing?: boolean], 'retry': [], 'adopt': [], 'toggle-removal': [], 'gallery-saved': [gallery: GalleryState] }>()
+const emit = defineEmits<{
+  'update:modelValue': [value: EditorValue]
+  'file': [value?: File, processing?: boolean]
+  'retry': []
+  'adopt': []
+  'toggle-removal': []
+  'gallery-saved': [gallery: GalleryState]
+  'pivot-change': [itemId: string, pivotKey: string, value: FieldValue]
+  'quick-created': [created: { id: string; label: string }]
+}>()
+const quickCreateOpen = ref(false)
+const quickCreateBtn = ref<HTMLButtonElement | null>(null)
+function onQuickCreated(created: { id: string; label: string }) {
+  quickCreateOpen.value = false
+  emit('quick-created', created)
+  emit('update:modelValue', created.id)
+}
 const { locale, t } = useLocale()
 const customFields = registeredFields as Record<string, Component>
 const options = computed(() => props.choices)
@@ -221,6 +243,37 @@ function update(event: Event) {
             :disabled="disabled" @click="emit('update:modelValue', null)">{{ t('Clear value') }}</button>
     <TranslationDraft v-if="translation && !disabled" :key="translation.key" :target="translation"
                       :max-length="field.maxLength" @accept="emit('update:modelValue', $event)" />
+    <div v-if="quickCreate && !disabled" class="flint-quick-create-row">
+      <button
+        ref="quickCreateBtn"
+        type="button"
+        class="flint-button flint-button-secondary flint-quick-create-btn"
+        :data-quick-create-trigger="field.key"
+        @click="quickCreateOpen = true"
+      >
+        + {{ t('Create') }}
+      </button>
+      <QuickCreateModal
+        v-if="quickCreateOpen"
+        :form="quickCreate"
+        :trigger="quickCreateBtn"
+        @close="quickCreateOpen = false"
+        @created="onQuickCreated"
+      />
+    </div>
+    <PivotFieldsEditor
+      v-if="field.relationMany && field.pivotFields?.length && Array.isArray(modelValue) && modelValue.length > 0"
+      :id="id"
+      :field-key="field.key"
+      :pivot-fields="field.pivotFields"
+      :selected-ids="modelValue.map(String)"
+      :choices="choices"
+      :pivot-choices="pivotChoices"
+      :values="pivotValues"
+      :errors="pivotErrors"
+      :disabled="disabled"
+      @change="(itemId, pivotKey, val) => emit('pivot-change', itemId, pivotKey, val)"
+    />
     <p v-if="error" :id="errorID" class="flint-field-error">{{ error }}</p>
   </div>
 </template>

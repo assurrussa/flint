@@ -164,6 +164,21 @@ func (fp resolvedFieldPolicy) effectiveField(f resource.Field) (resource.Field, 
 		f.LiveRules = nil
 		f.ChoiceSearchColumn = ""
 		f.Tree = nil
+		f.QuickCreate = nil
+	}
+	if len(f.PivotFields) > 0 {
+		allowed := make([]resource.Field, 0, len(f.PivotFields))
+		for _, pf := range f.PivotFields {
+			scoped := pf
+			scoped.Key = f.Key + "." + pf.Key
+			pf.Read = f.Read && fp.canRead(scoped)
+			pf.Create = f.Create && fp.canCreate(scoped)
+			pf.Update = f.Update && fp.canUpdate(scoped)
+			if pf.Read || pf.Create || pf.Update {
+				allowed = append(allowed, pf)
+			}
+		}
+		f.PivotFields = allowed
 	}
 	return f, f.Read || f.Create || f.Update
 }

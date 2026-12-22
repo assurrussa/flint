@@ -2,6 +2,7 @@ package crud
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/url"
 	"slices"
@@ -115,15 +116,29 @@ func (h relationHandler) save(r *web.Request) *web.Response {
 
 func (h relationHandler) attach(r *web.Request) *web.Response {
 	request, invalid := panelweb.ReadJSON[struct {
-		IDs []string `json:"ids"`
+		IDs   []string                   `json:"ids"`
+		Pivot map[string]json.RawMessage `json:"pivot,omitempty"`
 	}](r)
 	if invalid != nil {
 		return invalid
 	}
-	if err := h.manager.Attach(r, h.parentID, request.IDs); err != nil {
+	if err := h.manager.AttachWithPivot(r, h.parentID, request.IDs, request.Pivot); err != nil {
 		return h.resourceError(r, err)
 	}
 	return relationSaved(r, "Records attached.")
+}
+
+func (h relationHandler) updatePivot(r *web.Request) *web.Response {
+	request, invalid := panelweb.ReadJSON[struct {
+		Pivot map[string]json.RawMessage `json:"pivot"`
+	}](r)
+	if invalid != nil {
+		return invalid
+	}
+	if err := h.manager.UpdatePivot(r, h.parentID, r.PathValue("id"), request.Pivot); err != nil {
+		return h.resourceError(r, err)
+	}
+	return relationSaved(r, "Relation updated.")
 }
 
 func (h relationHandler) detach(r *web.Request) *web.Response {

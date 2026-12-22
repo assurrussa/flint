@@ -28,6 +28,7 @@ type ManyRelation[T, R any] struct {
 	scope          func(context.Context, *model.Builder[R]) *model.Builder[R]
 	label          func(R) string
 	attach, detach func(context.Context, T, R) error
+	pivotFields    []resource.Field
 }
 
 // BelongsToMany starts a form-only selector. The relation owns the join table and keys.
@@ -58,6 +59,12 @@ func (m ManyRelation[T, R]) AllowDetach(fn func(context.Context, T, R) error) Ma
 	return m
 }
 
+// PivotFields declares editable scalar attributes persisted on the belongs_to_many join table.
+func (m ManyRelation[T, R]) PivotFields(pivotFields ...resource.Field) ManyRelation[T, R] {
+	m.pivotFields = clonePivotFields(pivotFields)
+	return m
+}
+
 // Build finalizes a relation for ModelOptions.Relations. Missing grants deny that change.
 func (m ManyRelation[T, R]) Build() Relation[T] {
 	if m.field.Required && m.field.MinItems == 0 {
@@ -72,23 +79,30 @@ type manyBinding[T any] interface {
 	tagPolicy() tags.Policy
 	createdChoice(ctx context.Context, draft Draft[T], id string) (resource.Choice, error)
 	metadata() resource.Field
+	pivotSpecs() []compiledPivotField
 	validationBinding() binding
 	treeLookup() treeLookup
 	current(ctx context.Context, parent T, lock bool) ([]string, error)
-	resolve(ctx context.Context, draft *Draft[T], raw json.RawMessage, term string,
+	currentPivot(ctx context.Context, parent T, ids []string, fp resolvedFieldPolicy) (map[string]map[string]any, error)
+	resolve(ctx context.Context, draft *Draft[T], raw json.RawMessage,
+		pivotRaw map[string]map[string]json.RawMessage, fp resolvedFieldPolicy, term string,
 		preview *resource.FormPreview) (groupWriter[T], error)
 }
 
 type manyField[T, R any] struct {
-	spec   ManyRelation[T, R]
-	index  []int
-	target relatedModel[R]
-	tree   *treeBinding[R]
-	ready  func(T) bool
-	narrow func(context.Context, Draft[T], *model.Builder[R]) *model.Builder[R]
+	spec      ManyRelation[T, R]
+	index     []int
+	parentKey binding
+	join      joinTableSpec
+	pivot     []compiledPivotField
+	target    relatedModel[R]
+	tree      *treeBinding[R]
+	ready     func(T) bool
+	narrow    func(context.Context, Draft[T], *model.Builder[R]) *model.Builder[R]
 }
 
-func (m *manyField[T, R]) metadata() resource.Field { return m.spec.field }
+func (m *manyField[T, R]) metadata() resource.Field         { return m.spec.field }
+func (m *manyField[T, R]) pivotSpecs() []compiledPivotField { return m.pivot }
 
 func (m *manyField[T, R]) validationBinding() binding {
 	return binding{field: m.spec.field, index: m.index}
@@ -158,7 +172,23 @@ func (m ManyRelation[T, R]) bind() (_ manyBinding[T], err error) {
 			return nil, err
 		}
 	}
-	return &manyField[T, R]{spec: m, index: field.Index, target: target, tree: tree}, nil
+	pivotSpecs, pivotPublic, err := compilePivotFields(m.pivotFields)
+	if err != nil {
+		return nil, fmt.Errorf("relation %q: %w", f.Key, err)
+	}
+	m.field.PivotFields = pivotPublic
+	parentCols, err := mappedColumns(reflect.TypeFor[T]())
+	if err != nil {
+		return nil, err
+	}
+	parentKey, err := primaryKey(reflect.TypeFor[T](), parentCols, "")
+	if err != nil {
+		return nil, err
+	}
+	joinSpec := resolveJoinTableSpec[T, R](opts)
+	return &manyField[T, R]{
+		spec: m, index: field.Index, parentKey: parentKey, join: joinSpec, pivot: pivotSpecs, target: target, tree: tree,
+	}, nil
 }
 
 func compileSelectors[T any](d *resource.Descriptor, declared []Relation[T], fields []binding, bulk []resource.BulkUpdate,
@@ -266,11 +296,12 @@ func (s *store[T]) resolveManyFor(ctx context.Context, draft *Draft[T], input re
 	for _, m := range s.many {
 		f := m.metadata()
 		raw, supplied := input.Values[f.Key]
+		pivotRaw := input.PivotValues[f.Key]
 		if supplied && raw == nil {
 			return nil, codedValidation(map[string]fieldProblem{f.Key: invalidChoice()})
 		}
 		if !fp.canWrite(f, op) {
-			if raw != nil || search != nil && search.Field == f.Key {
+			if raw != nil || len(pivotRaw) > 0 || search != nil && search.Field == f.Key {
 				return nil, resource.ErrForbidden
 			}
 			if !draft.Saving || op != resource.Update {
@@ -292,7 +323,7 @@ func (s *store[T]) resolveManyFor(ctx context.Context, draft *Draft[T], input re
 		if err != nil {
 			return nil, err
 		}
-		write, err := m.resolve(ctx, draft, raw, term, preview)
+		write, err := m.resolve(ctx, draft, raw, pivotRaw, fp, term, preview)
 		if err != nil {
 			return nil, err
 		}
