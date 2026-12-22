@@ -5,6 +5,7 @@ import type { ShellProps } from '../shared/contracts.ts'
 import { localized } from '../shared/locale.ts'
 import { createMCPKeys, mcpKeyView, type MCPKeysScreen } from '../shared/mcpKeys.ts'
 import { useLocale } from './locale.ts'
+import { MCPDuration } from './MCPDuration.tsx'
 import { MCPResources } from './MCPResources.tsx'
 import { SettingsFrame } from './SettingsFrame.tsx'
 
@@ -20,8 +21,8 @@ export function MCPKeysPage({ mcpKeys: screen, ...shell }: ShellProps & { mcpKey
       <div className="flint-actions">
         <p className="flint-field-hint">{t(!screen.canIssue ? 'New keys are unavailable for your account.'
           : screen.previousUrl ? 'Create new keys on the first page.'
-          : screen.proposalsUrl ? 'Keys allow reading for 30 days. You can also let an assistant suggest changes for your approval.'
-          : 'Give an AI assistant read-only access to selected resources for 30 days.')}</p>
+          : screen.proposalsUrl ? 'Choose what this key allows and when it expires.'
+          : 'Give an AI assistant read-only access to selected resources.')}</p>
         {screen.proposalsUrl && idle && <Link className="flint-button flint-button-secondary" href={screen.proposalsUrl}>{t('MCP proposals')}</Link>}
         {screen.canIssue && idle && (screen.previousUrl
           ? <Link className="flint-button flint-button-secondary" href={screen.issueUrl}>{t('First page')}</Link>
@@ -36,6 +37,7 @@ export function MCPKeysPage({ mcpKeys: screen, ...shell }: ShellProps & { mcpKey
           <label htmlFor="mcp-name">{t('Key name')}</label>
           <input id="mcp-name" name="name" maxLength={80} required autoFocus />
         </div>
+        {screen.lifetime && <MCPDuration policy={screen.lifetime} />}
         <MCPResources options={screen.resources} state={state} select={controller.select} />
         <div className="flint-field">
           <label htmlFor="mcp-current">{t('Current password')}</label>
@@ -72,6 +74,11 @@ export function MCPKeysPage({ mcpKeys: screen, ...shell }: ShellProps & { mcpKey
             <div>
               <h3>{key.name}</h3><p>{key.resources.join(', ')}</p>
               {view.create && <p>{t('Creation proposals')} · {view.create}</p>}
+              {view.summary && <p>{t('Order summaries')} · {view.summary}</p>}
+              {view.directCreate && <p>{t('Direct creation')} · {view.directCreate}</p>}
+              {view.direct && <p>{t('Direct updates')} · {view.direct}</p>}
+              {view.bulk && <p>{t('Bulk updates')} · {view.bulk}</p>}
+              {view.queue && <p>{t('Background updates')} · {view.queue}</p>}
               {view.update && <p>{t('Update proposals')} · {view.update}</p>}
             </div>
             <div>

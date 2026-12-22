@@ -9,6 +9,7 @@ import (
 	"errors"
 	"log/slog"
 	"slices"
+	"time"
 
 	"go.laravel.com/auth"
 	"go.laravel.com/date"
@@ -134,13 +135,16 @@ func (row mcpRemoteRow) checkCurrent(ctx context.Context, generation uint64) err
 }
 
 type mcpRemoteForm struct {
-	ProposeCreate []string `json:"proposeCreate"`
-	ProposeUpdate []string `json:"proposeUpdate"`
-	ClientID      string   `json:"clientId"`
-	Revision      string   `json:"revision"`
-	Resources     []string `json:"resources"`
-	Current       string   `json:"current"`
-	Code          string   `json:"code"`
+	writeSelections
+	Summary       []string        `json:"summary"`
+	Days          json.RawMessage `json:"days"`
+	ProposeCreate []string        `json:"proposeCreate"`
+	ProposeUpdate []string        `json:"proposeUpdate"`
+	ClientID      string          `json:"clientId"`
+	Revision      string          `json:"revision"`
+	Resources     []string        `json:"resources"`
+	Current       string          `json:"current"`
+	Code          string          `json:"code"`
 }
 
 // Build the grant from the same authorized options as the form. Recheck
@@ -175,15 +179,23 @@ func (s *Service) remoteSelection(ctx context.Context, a adminauth.Account, clie
 			return grant, "", resource.ErrForbidden
 		}
 		spec := option.Resource
+		clearWriteSpec(&spec)
+		spec.Summary = nil
 		spec.ProposeCreate, spec.ProposeUpdate = nil, nil
 		grant.Resources = append(grant.Resources, spec)
 	}
 	if len(grant.Resources) == 0 || len(grant.Resources) != len(form.Resources) {
 		return grant, "", resource.ErrInvalidQuery
 	}
+	if err = s.grantSummaries(ctx, &grant, form.Summary, &client); err != nil {
+		return grant, "", err
+	}
 	err = s.grantProposals(ctx, &grant, mcpIssueForm{
 		Resources: form.Resources, ProposeCreate: form.ProposeCreate, ProposeUpdate: form.ProposeUpdate,
 	})
+	if err == nil {
+		err = s.grantWrites(ctx, &grant, form.writeSelections, &client)
+	}
 	return grant, binding, err
 }
 
@@ -191,6 +203,10 @@ func (s *Service) issueRemote(ctx context.Context, account adminauth.Account, ge
 	form mcpRemoteForm,
 ) (mcpRemoteRow, string, error) {
 	var row mcpRemoteRow
+	lifetime, err := s.lifetimePolicy.lifetime(form.Days)
+	if err != nil {
+		return row, "", err
+	}
 	client, err := s.remote.client(form.ClientID)
 	if err != nil {
 		return row, "", err
@@ -225,7 +241,7 @@ func (s *Service) issueRemote(ctx context.Context, account adminauth.Account, ge
 			return e
 		}
 		row.IdentityKey = binding
-		replaced, e = row.replace(tx, fresh, s.security)
+		replaced, e = row.replace(tx, fresh, s.security, lifetime)
 		return e
 	}
 	err = adminauth.WithFreshAccount(ctx, account, s.security, form.Current, form.Code, rbacsql.LockGeneration, apply)
@@ -237,7 +253,9 @@ func (s *Service) issueRemote(ctx context.Context, account adminauth.Account, ge
 
 // WithFreshAccount serializes issuance under the Access generation and account
 // locks. Keep the original partition pinned even after revocation or expiry.
-func (row *mcpRemoteRow) replace(ctx context.Context, grant mcpGrant, security adminauth.Settings) (string, error) {
+func (row *mcpRemoteRow) replace(ctx context.Context, grant mcpGrant, security adminauth.Settings,
+	lifetime time.Duration,
+) (string, error) {
 	previous, err := remoteGrants(ctx).WhereEq(mcpAccount, row.AccountID).WhereEq(remoteClientKey, row.ClientKey).
 		OrderBy(mcpRevoked).OrderByDesc(remoteCreated).LockForUpdate().First[mcpRemoteRow](ctx)
 	if err != nil && !db.IsNotFound(err) {
@@ -272,7 +290,7 @@ func (row *mcpRemoteRow) replace(ctx context.Context, grant mcpGrant, security a
 		return "", err
 	}
 	now := date.Now(ctx)
-	row.GrantJSON, row.CreatedAt, row.ExpiresAt = string(data), now.Unix(), now.Add(mcpLifetime).Unix()
+	row.GrantJSON, row.CreatedAt, row.ExpiresAt = string(data), now.Unix(), now.Add(lifetime).Unix()
 	err = remoteGrants(ctx).Insert(ctx, db.Values{
 		"id": row.ID, "client_id": row.ClientID, mcpNameColumn: row.Name,
 		remoteClientKey: row.ClientKey, remoteIdentityKey: row.IdentityKey,

@@ -134,6 +134,12 @@ func parseValue(kind, raw string) (any, error) {
 	}
 }
 
+// WithTooltip supplies plain text help for this filter.
+func (f Filter[T]) WithTooltip(text string) Filter[T] {
+	f.descriptor.Tooltip = text
+	return f
+}
+
 // WithLabels adds localized labels for a named filter.
 func (f Filter[T]) WithLabels(labels map[string]string) Filter[T] {
 	f.descriptor.Labels = maps.Clone(labels)

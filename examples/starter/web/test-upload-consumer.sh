@@ -69,7 +69,7 @@ def pack_core(adapter):
     if not pinned:
         raise SystemExit(f"{adapter} must require the Flint core module")
     (app.parent / (adapter + "-core-version")).write_text(pinned, encoding="utf-8")
-    match = re.fullmatch(r"v0\.0\.0-(\d{14})-([a-f0-9]{12})", pinned)
+    match = re.fullmatch(r"v\d+\.\d+\.\d+-(?:(?:rc\.\d+\.)?0\.)?(\d{14})-([a-f0-9]{12})", pinned)
     if not match:
         return  # Resolve releases normally.
     stamp, short = match.groups()

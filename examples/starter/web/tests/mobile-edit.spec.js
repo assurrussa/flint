@@ -32,8 +32,12 @@ test('mobile edit keeps the filter and draft through a server validation error',
   await expect(page).toHaveURL(url => url.searchParams.get('filter.name') === category);
   const filtered = page.url();
   const row = page.getByRole('row').filter({ hasText: category });
-  await row.getByRole('link', { name: 'Edit', exact: true }).tap();
+  const edit = row.getByRole('link', { name: 'Edit', exact: true });
+  // A host can annotate a real action link. Its help must not consume the first tap.
+  await edit.evaluate(link => { link.dataset.flintTooltip = 'Edit this category'; });
+  await edit.tap();
   await expect(page).toHaveURL(url => url.pathname === target + '/edit');
+  await expect(page.getByRole('tooltip')).toHaveCount(0);
 
   const name = field(page, 'Name');
   const save = button('Save');

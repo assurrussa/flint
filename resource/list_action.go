@@ -12,7 +12,8 @@ type ListContext struct {
 // ListTitleAction is a server-authorized native link or an explanation when
 // that action is unavailable. Empty URL means no interactive control.
 type ListTitleAction struct {
-	URL    string            `json:"url,omitempty"`
-	Label  string            `json:"label"`
-	Labels map[string]string `json:"labels,omitempty"`
+	Tooltip string            `json:"tooltip,omitempty"`
+	URL     string            `json:"url,omitempty"`
+	Label   string            `json:"label"`
+	Labels  map[string]string `json:"labels,omitempty"`
 }

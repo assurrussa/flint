@@ -46,9 +46,27 @@ function errorFor(state: EditorState, path: string, language: Language) {
   return translate(language, problem || message)
 }
 
+function translationTarget(props: FormProps, state: EditorState, field: FormField) {
+  const input = field.translationInput
+  const config = props.assistant
+  if (!config || !input || input.source === field.key || !props.record?.id || !field.update || field.concealed) return
+  const index = config.tools.findIndex(tool => tool.task === 'translate' && tool.field === input.source &&
+    tool.resource === props.resource.key && tool.locales?.includes(input.locale))
+  if (index < 0) return
+  const { locale, sourceLocale } = input
+  const record = props.record.id
+  // Replacing the component aborts a pending request and drops any draft
+  // when the editor changes either input, reloads or changes records.
+  const key = JSON.stringify([config, record, index, locale, props.record.revision, state.values[field.key], state.values[input.source]])
+  return { config, index, record, locale, sourceLocale, key }
+}
+
 export function controlProps(props: FormProps, state: EditorState, editor: FormEditor, field: FormField, language: Language) {
   const reactive = props.reactive?.fields?.find(item => item.key === field.key)
   const live = state.draft
+  const section = field.rating && Object.values(state.section?.base.sections ?? {}).find(group => Object.hasOwn(group.values, field.key))
+  const locks = section ? state.section?.conflicts.get(section.key)?.lockedRatings ?? section.lockedRatings : props.record?.lockedRatings
+  const locked = !!fieldEntry(locks, field.key)
   const blocked = !!live?.disabled?.includes(field.key)
   let searchUrl: ChoiceSource | undefined = fieldEntry(props.choiceSearchUrls, field.key)
   if (reactive) searchUrl = reactive.searchable ? editor.search?.(field.key) : undefined
@@ -57,6 +75,8 @@ export function controlProps(props: FormProps, state: EditorState, editor: FormE
     choices: reactive ? fieldEntry(live?.choices, field.key) ?? []
       : fieldEntry(state.wizardChoices, field.key) ?? fieldEntry(props.choices, field.key),
     searchUrl,
+    tagCreate: fieldEntry(props.tagCreation, field.key),
+    translation: translationTarget(props, state, field),
     treeUrl,
     slug: slugControl(field, props.resource.fields, state.values, language, live?.slugSuggestions),
     error: field.inactive ? undefined : field.slug && state.errorCodes[field.key] === 'duplicate_value'
@@ -64,7 +84,7 @@ export function controlProps(props: FormProps, state: EditorState, editor: FormE
     // A missing parent disables additions. Existing links may still need
     // explicit removal before a user can save the now-empty parent field.
     searchDisabled: !!field.relationMany && (blocked || !!live?.failed),
-    disabled: !!field.inactive || state.busy || !props.submitUrl || (blocked && !field.relationMany) || !!(reactive && live?.pending)
+    disabled: locked || !!field.inactive || state.busy || !props.submitUrl || (blocked && !field.relationMany) || !!(reactive && live?.pending)
       || ((props.mode === 'create' || field.update) && field.upload?.mode === 'tus' && !props.tusUploads?.[field.key]),
   }
 }

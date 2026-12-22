@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { defineAsyncComponent } from 'vue'
+const Assistant = defineAsyncComponent(() => import('./Assistant.vue'))
 import { Head, Link, usePage } from '@inertiajs/vue3'
 import { computed, inject, ref, useTemplateRef, watch } from 'vue'
 
@@ -93,11 +95,12 @@ function select(event: MouseEvent) {
         <span v-else-if="!configured.header?.length && !quickLinks.length" class="flint-topbar-title">{{ title }}</span>
         <span v-if="hasSidebar" class="flint-topbar-brand" :title="brand?.name">{{ brand?.name || 'Flint' }}</span>
         <div class="flint-header-actions">
+          <Assistant v-if="assistant" :key="JSON.stringify(assistant)" :config="assistant" />
           <template v-for="{ key, entries } in header" :key="key">
             <ShellSlots v-if="key !== 'links'" :entries="entries" :props="props" />
             <nav v-else-if="quickLinks.length || entries.length" class="flint-header-links" :aria-label="menuLabel">
               <Link v-if="quickLinks.length" class="flint-icon-button" :data-header-link="quickLinks[0].id" :href="quickLinks[0].url"
-                :title="quickLinks[0].label" @click="closeDisclosure(linksMenu)">
+                :title="quickLinks[0].tooltip ? undefined : quickLinks[0].label" :data-flint-tooltip="quickLinks[0].tooltip" @click="closeDisclosure(linksMenu)">
                 <Icon v-if="quickLinks[0].icon" :name="quickLinks[0].icon" />
                 <span>{{ quickLinks[0].label }}</span>
                 <strong v-if="quickLinks[0].count">{{ quickLinks[0].count }}</strong>
@@ -106,7 +109,7 @@ function select(event: MouseEvent) {
                 <summary class="flint-icon-button" :aria-label="menuLabel" :title="menuLabel"><Icon name="more" /></summary>
                 <div class="flint-header-menu">
                   <Link v-for="item in quickLinks" :key="item.id" :data-header-link="item.id" :href="item.url"
-                    :title="item.label" @click="closeDisclosure(linksMenu)">
+                    :title="item.tooltip ? undefined : item.label" :data-flint-tooltip="item.tooltip" @click="closeDisclosure(linksMenu)">
                     <Icon v-if="item.icon" :name="item.icon" />
                     <span>{{ item.label }}</span>
                     <strong v-if="item.count">{{ item.count }}</strong>

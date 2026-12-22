@@ -57,6 +57,7 @@ func RenderForm(r *web.Request, method, target string, f form.Form) *web.Respons
 // Grid is a page of authorized display data. All paths, including pagination
 // links, are relative to the configured panel base.
 type Grid struct {
+	Tooltip     string       `json:"tooltip,omitempty"`
 	Title       string       `json:"title"`
 	Description string       `json:"description,omitempty"`
 	Columns     []GridColumn `json:"columns"`
@@ -81,6 +82,7 @@ type Grid struct {
 
 // GridColumn names a visible column in the projected rows.
 type GridColumn struct {
+	Tooltip  string `json:"tooltip,omitempty"`
 	Key      string `json:"key"`
 	Label    string `json:"label"`
 	Sortable bool   `json:"sortable,omitempty"`
@@ -91,18 +93,20 @@ type GridColumn struct {
 
 // GridRow contains only values and actions this reader may see.
 type GridRow struct {
-	ID      string         `json:"id"`
-	Values  map[string]any `json:"values"`
-	Actions []GridAction   `json:"actions,omitempty"`
+	FieldTooltips map[string]string `json:"fieldTooltips,omitempty"`
+	ID            string            `json:"id"`
+	Values        map[string]any    `json:"values"`
+	Actions       []GridAction      `json:"actions,omitempty"`
 }
 
 // GridAction navigates to Path unless Method names a write. The application
 // authorizes each action again on receipt, including its row and Body.
 // Writes expect a successful JSON response or 204/205, as in RenderForm.
 type GridAction struct {
-	Key   string `json:"key"`
-	Label string `json:"label"`
-	Path  string `json:"url"`
+	Tooltip string `json:"tooltip,omitempty"`
+	Key     string `json:"key"`
+	Label   string `json:"label"`
+	Path    string `json:"url"`
 	// Icon is a panel icon name. Unrecognized custom actions keep their label in the row menu.
 	Icon string `json:"icon,omitempty"`
 	// Overflow moves an icon action into the row menu. It applies only to row actions.
@@ -142,12 +146,20 @@ func RenderGrid(r *web.Request, grid Grid) *web.Response {
 	}
 	for i, row := range grid.Rows {
 		visible := make(map[string]any, len(grid.Columns))
+		var tips map[string]string
 		for _, column := range grid.Columns {
 			if value, ok := row.Values[column.Key]; ok {
 				visible[column.Key] = value
+				if tip := row.FieldTooltips[column.Key]; tip != "" {
+					if tips == nil {
+						tips = make(map[string]string)
+					}
+					tips[column.Key] = tip
+				}
 			}
 		}
 		grid.Rows[i].Values = visible
+		grid.Rows[i].FieldTooltips = tips
 		grid.Rows[i].Actions, err = gridActions(r, row.Actions, false)
 		if err != nil {
 			return web.Fail(err)

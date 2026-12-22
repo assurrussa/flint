@@ -1,5 +1,6 @@
 import type { EditorValue, FieldChoice } from './contracts.ts'
 import { localized, translate, type Language } from './locale.ts'
+import { panelRequest } from './panelRequest.ts'
 
 // A relation can have any nonempty string ID. Keep the disabled placeholder
 // ("") separate from an explicit null without reserving a real ID.
@@ -14,6 +15,9 @@ export type ChoiceSource = string | ((term: string, signal: AbortSignal) => Prom
 
 export interface ChoicePickerProps {
   id: string
+  placeholder?: string
+  listOnly?: boolean
+  tagCreate?: TagCreation
   label?: string
   /** Available choices, including the labels of preselected IDs when known. */
   choices?: FieldChoice[]
@@ -30,6 +34,41 @@ export interface ChoicePickerProps {
   /** Block new choices while allowing the user to remove existing selections. */
   searchDisabled?: boolean
   errorId?: string
+}
+
+export interface TagCreation {
+  field: string
+  mode: 'save' | 'enter' | 'temporary'
+  url?: string
+  draft?: string
+}
+
+const pendingTagPrefix = '~flint:new:'
+
+export function pendingTag(name: string): FieldChoice {
+  return { value: pendingTagPrefix + name, label: name }
+}
+
+export function pendingTagLabel(id: string) {
+  return id.startsWith(pendingTagPrefix) ? id.slice(pendingTagPrefix.length) : ''
+}
+
+export async function createTag(config: TagCreation, name: string): Promise<FieldChoice> {
+  if (config.mode === 'save') return pendingTag(name)
+  const { response, data } = await panelRequest<FieldChoice>(config.url ?? '', {
+    method: 'POST', body: { field: config.field, draft: config.draft, name },
+  })
+  if (!response.ok || !data?.value || !remoteChoices([data])[0].label) throw new Error('Invalid new option')
+  return data
+}
+
+function discardTag(config: TagCreation, value: string) {
+  const prefix = '~flint:temp:' + config.draft + ':'
+  if (config.mode !== 'temporary' || !config.url || !value.startsWith(prefix)) return
+  // Expiration in the host handles abrupt tab closures or a connection loss.
+  void panelRequest(config.url, { method: 'POST',
+    body: { field: config.field, draft: config.draft, discard: value.slice(prefix.length) },
+  }).catch(() => {})
 }
 
 export function choiceValue(value?: EditorValue): ChoiceValue {
@@ -86,6 +125,8 @@ export interface ChoicePickerState {
   index: number
   status: 'idle' | 'loading' | 'error'
   lookupFailed: boolean
+  creating?: boolean
+  createFailed?: boolean
 }
 
 export function initialChoicePicker(): ChoicePickerState {
@@ -97,9 +138,13 @@ export function createChoicePicker(publish: (state: ChoicePickerState) => void) 
   let cancel = () => {}
   let sourceContext: ChoiceSource | undefined
   let resolving: AbortController | undefined
+  let generation = 0
+  const staged = new Map<string, TagCreation>()
+  let afterSearch: ((results: ChoicePickerState) => void) | undefined
   const patch = (next: Partial<ChoicePickerState>) => { state = { ...state, ...next }; publish(state) }
   const close = () => {
     cancel()
+    afterSearch = undefined
     if (state.query === undefined) return
     patch({ query: undefined, results: undefined, index: -1, status: 'idle' })
   }
@@ -108,22 +153,62 @@ export function createChoicePicker(publish: (state: ChoicePickerState) => void) 
     search(source: ChoiceSource | undefined, query: string) {
       const term = query.trim()
       cancel()
-      patch({ query, results: undefined, index: -1, status: term && source ? 'loading' : 'idle' })
+      afterSearch = undefined
+      patch({ query, results: undefined, index: -1, createFailed: false, status: term && source ? 'loading' : 'idle' })
       if (term && source) cancel = scheduleChoiceSearch(source, term,
-        results => patch({ results, status: 'idle' }),
+        results => {
+          patch({ results, status: 'idle' })
+          afterSearch?.(state)
+          afterSearch = undefined
+        },
         () => patch({ results: [], status: 'error' }))
     },
     close,
     cancel() { cancel() },
+    dispose() {
+      generation++
+      cancel()
+      resolving?.abort()
+      for (const [value, config] of staged) discardTag(config, value)
+      staged.clear()
+    },
+    enter(fn: (current: ChoicePickerState) => void) {
+      if (state.creating) return
+      if (state.status === 'loading') afterSearch = fn
+      else fn(state)
+    },
+    async create(config: TagCreation, name: string, receive: (choice: FieldChoice) => void) {
+      if (state.creating || !name || !state.query) return
+      const current = generation
+      patch({ creating: true, createFailed: false })
+      try {
+        const item = await createTag(config, name)
+        if (current !== generation) { discardTag(config, item.value); return }
+        if (config.mode === 'temporary') staged.set(item.value, config)
+        patch({ creating: false })
+        receive(item)
+      } catch {
+        if (current === generation) patch({ creating: false, createFailed: true })
+      }
+    },
     // Keep labels only for current values. The search results are not an
     // authority for preselected IDs, which may lie outside the first page.
     sync(value: ChoiceValue | undefined, choices: FieldChoice[] = [], resolve?: ChoicePickerProps['resolve'], source?: ChoiceSource) {
       resolving?.abort()
+      for (const [id,config] of staged) {
+        if (selectedIDs(value).includes(id)) continue
+        discardTag(config, id)
+        staged.delete(id)
+      }
       // The same ID can name different records in two sources. Keep the
       // controlled IDs and explicit choices, never a previous source's cache.
       const changed = sourceContext !== source
       sourceContext = source
-      if (changed) close()
+      if (changed) {
+        generation++
+        if (state.creating) patch({ creating: false })
+        close()
+      }
       const missing = selectedIDs(value).filter(id => !choices.some(choice => choice.value === id))
       const selected = changed ? [] : state.selected.filter(choice => missing.includes(choice.value))
       if (state.lookupFailed || selected.length !== state.selected.length) patch({ selected, lookupFailed: false })
@@ -141,7 +226,7 @@ export function createChoicePicker(publish: (state: ChoicePickerState) => void) 
       return () => controller.abort()
     },
     select(choice: FieldChoice) {
-      state = { ...state, selected: [...state.selected.filter(item => item.value !== choice.value), choice] }
+      patch({ selected: [...state.selected.filter(item => item.value !== choice.value), choice] })
       close()
     },
     move(direction: 1 | -1, count: number) {
@@ -174,19 +259,30 @@ export function pickerView(state: ChoicePickerState, props: ChoicePickerProps, v
   const options = limit || inputDisabled ? [] : pickerOptions(state, choices, clearLabel, language)
     .filter(item => !multiple || !ids.includes(item.value))
     .map(item => ({ ...item, label: localized(language, item.label, item.labels) }))
-  const notice = limit ? translate(language, 'Selection limit reached ({count}).', { count: maxItems })
+  const query = state.query?.trim() || ''
+  const matches = (name: string) => name.trim().normalize().toLocaleLowerCase() === query.normalize().toLocaleLowerCase()
+  const exact = options.findIndex(item => matches(item.label))
+  if (query && props.tagCreate && multiple && !inputDisabled && !limit && state.status === 'idle' &&
+      ![...choices, ...state.selected, ...(state.results ?? [])].some(item => matches(localized(language, item.label, item.labels)))) {
+    options.push({ value: '', label: translate(language, 'Create “{name}”', { name: query }) })
+  }
+  const active = state.index >= 0 ? state.index : !query ? -1 : exact >= 0 ? exact
+    : props.tagCreate && options.at(-1)?.value === '' ? options.length - 1 : 0
+  const notice = state.creating ? translate(language, 'Creating option…')
+    : limit ? translate(language, 'Selection limit reached ({count}).', { count: maxItems })
     : state.status === 'loading' ? translate(language, 'Searching options…')
     : state.status === 'error' ? translate(language, 'Could not search options.')
     : !options.length ? translate(language, 'No matching options.') : ''
   const hint = multiple && minItems && ids.length < minItems
     ? translate(language, 'Select at least {count}.', { count: minItems }) : ''
   const selection = multiple ? ids.map(id => ({
-    value: id, label: pickerLabel(state, choices, id, language) || translate(language, 'Unavailable'),
+    value: id, label: pickerLabel(state, choices, id, language) ||
+      (props.tagCreate?.mode === 'save' && pendingTagLabel(id)) || translate(language, 'Unavailable'),
   })) : []
   return {
     inputDisabled, open: state.query !== undefined && !inputDisabled, label: multiple ? '' : pickerLabel(state, choices, value, language),
-    selection, options, notice, hint,
-    add: (choice: FieldChoice) => multiple ? [...ids, choice.value] : choice.value || null,
+    selection, options, notice, hint, active,
+    add: (choice: FieldChoice) => multiple ? Array.from(new Set([...ids, choice.value])) : choice.value || null,
     remove: (id: string) => ids.filter(key => key !== id),
   }
 }

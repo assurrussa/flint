@@ -54,6 +54,41 @@ func (c ClientSpec) Read(keys ...string) ClientSpec {
 	return c
 }
 
+// DirectCreate explicitly permits requesting this operation on the selected resources.
+func (c ClientSpec) DirectCreate(keys ...string) ClientSpec {
+	c.invalid = c.invalid || c.client.DirectCreate != nil || len(keys) == 0
+	c.client.DirectCreate = append([]string{}, keys...)
+	return c
+}
+
+// DirectUpdate explicitly permits requesting this operation on the selected resources.
+func (c ClientSpec) DirectUpdate(keys ...string) ClientSpec {
+	c.invalid = c.invalid || c.client.DirectUpdate != nil || len(keys) == 0
+	c.client.DirectUpdate = append([]string{}, keys...)
+	return c
+}
+
+// BulkUpdate explicitly permits requesting this operation on the selected resources.
+func (c ClientSpec) BulkUpdate(keys ...string) ClientSpec {
+	c.invalid = c.invalid || c.client.BulkUpdate != nil || len(keys) == 0
+	c.client.BulkUpdate = append([]string{}, keys...)
+	return c
+}
+
+// QueueUpdate explicitly permits requesting this operation on the selected resources.
+func (c ClientSpec) QueueUpdate(keys ...string) ClientSpec {
+	c.invalid = c.invalid || c.client.QueueUpdate != nil || len(keys) == 0
+	c.client.QueueUpdate = append([]string{}, keys...)
+	return c
+}
+
+// Summary limits summaries to the listed resources already enabled for reads.
+func (c ClientSpec) Summary(keys ...string) ClientSpec {
+	c.invalid = c.invalid || c.client.Summary != nil || len(keys) == 0
+	c.client.Summary = slices.Clone(keys)
+	return c
+}
+
 // ProposeCreate allows this client to request creation proposals for these resources.
 func (c ClientSpec) ProposeCreate(keys ...string) ClientSpec {
 	c.invalid = c.invalid || c.client.ProposeCreate != nil || len(keys) == 0
@@ -122,6 +157,11 @@ func (r RemoteSpec) WithStdioReadOnly(keys ...string) RemoteSpec {
 }
 
 func (r RemoteSpec) scopes() []string {
+	for _, c := range r.config.Clients {
+		if len(c.DirectCreate)+len(c.DirectUpdate) > 0 {
+			return []string{readScope, proposeScope, "flint.write"}
+		}
+	}
 	for _, client := range r.config.Clients {
 		if len(client.ProposeCreate)+len(client.ProposeUpdate) > 0 {
 			return []string{readScope, proposeScope}

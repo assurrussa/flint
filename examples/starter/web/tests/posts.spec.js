@@ -93,6 +93,14 @@ test('personal posts use native Laravel requests and the shared shell without re
   await page.keyboard.press('Escape');
   await expect(title).toHaveValue(headline);
   await body.fill(text);
+  const summary = page.getByPlaceholder('Write a short introduction');
+  await summary.fill('🌊'.repeat(301));
+  await expect(summary).toHaveValue('🌊'.repeat(301));
+  await expect(page.getByText('Shorten by 1 · Limit 300')).toBeVisible();
+  await create.click();
+  await expect(summary).toBeEditable();
+  expect(writes).toHaveLength(1);
+  await summary.fill(drafts.saved.summary);
   await create.click();
   const row = page.getByRole('row').filter({ hasText: headline });
   await expect(row).toBeVisible();
@@ -107,6 +115,7 @@ test('personal posts use native Laravel requests and the shared shell without re
   expect(target).toMatch(/^\/panel\/posts\/\d+$/);
   await edit.click();
   await expect(body).toHaveValue(text);
+  await expect(summary).toHaveValue(drafts.saved.summary);
   await capture(page, info, 'edit');
   await page.setViewportSize({ width: 320, height: 780 });
   await capture(page, info, 'edit-mobile');
@@ -142,15 +151,31 @@ test('personal posts use native Laravel requests and the shared shell without re
   await edit.click();
   await expect(body).toHaveValue('Revised text');
   expect(writes).toEqual([
-    ['POST', list, { title: headline, body: '' }],
-    ['POST', list, { title: headline, body: text }],
-    ['PATCH', target, { title: headline, body: 'Revised text', revision: '1' }],
+    ['POST', list, drafts.invalid],
+    ['POST', list, { title: headline, body: text, summary: drafts.saved.summary }],
+    ['PATCH', target, { title: headline, body: 'Revised text', summary: drafts.saved.summary, revision: '1' }],
     ['DELETE', target, { revision: '2' }],
     ['POST', target + '/restore', { revision: '3' }],
   ]);
   expect(documents).toEqual([]);
   await page.reload();
   await expect(body).toHaveValue('Revised text');
+  await expect(summary).toHaveValue(drafts.saved.summary);
+  await summary.fill('Private draft');
+  const assistant = page.getByRole('dialog', { name: 'Assistant' });
+  await button(page, 'Assistant').click();
+  const tasks = assistant.getByLabel('Task');
+  for (const [task, expected] of [['translate', 'Sample (en) Revised text'], ['summarize', 'Revised text'], ['suggest-tags', 'revised, text']]) {
+    const option = tasks.locator('option').filter({ hasText: task + ' · my-posts / body' });
+    await tasks.selectOption({ label: await option.innerText() });
+    await assistant.getByLabel('Record ID').fill(target.split('/').at(-1));
+    await button(assistant, 'Generate draft').click();
+    await expect(assistant.locator('.flint-ai-preview p')).toHaveText(expected);
+    await expect(button(assistant, 'Confirm changes')).toHaveCount(0);
+  }
+  await page.keyboard.press('Escape');
+  await expect(summary).toHaveValue('Private draft');
+  await summary.fill(drafts.saved.summary);
 
   // A second tab saves first. The stale submission must preserve both drafts.
   const second = await page.context().newPage();
@@ -171,6 +196,122 @@ test('personal posts use native Laravel requests and the shared shell without re
   await expect(button(page, 'Save changes')).toBeDisabled();
   await second.goto(page.url());
   await expect(second.getByRole('textbox', { name: 'Body', exact: true })).toHaveValue(drafts.saved.body);
+});
+
+test('personal post tags are created at the selected time, isolated until saved and cleared explicitly', async ({ page }) => {
+  const id = Date.now().toString(36);
+  const onSave = 'Winter ' + id;
+  const immediate = 'Summer ' + id;
+  const temporary = 'Autumn ' + id;
+  const title = 'Tagged article ' + id;
+  const picker = name => page.getByRole('combobox', { name, exact: true });
+  const chip = name => button(page, 'Remove ' + name);
+  async function tag(field, value) {
+    const input = picker(field);
+    await input.fill(value);
+    await input.press('Enter');
+    await expect(chip(value)).toBeVisible();
+  }
+  async function inCatalog(value) {
+    const response = await page.request.get(list + '/tags', { params: { q: value } });
+    expect(response.ok()).toBeTruthy();
+    return (await response.json()).choices.filter(option => option.label === value).length;
+  }
+  await link(page, 'My posts').click();
+  await link(page, 'New post').click();
+  await tag('Tags on save', onSave);
+  await tag('Instant tags', immediate);
+  await tag('Temporary tags', temporary);
+  expect(await inCatalog(onSave)).toBe(0);
+  expect(await inCatalog(immediate)).toBe(1);
+  expect(await inCatalog(temporary)).toBe(0);
+  const discarded = page.waitForResponse(res => res.url().endsWith(list + '/tags') &&
+    res.request().method() === 'POST' && res.request().postDataJSON().discard);
+  await link(page.getByRole('navigation', { name: 'Administration' }), 'My posts').click();
+  await button(page, 'Discard changes').click();
+  expect((await discarded).ok()).toBeTruthy();
+  expect(await inCatalog(onSave)).toBe(0);
+  expect(await inCatalog(immediate)).toBe(1);
+  expect(await inCatalog(temporary)).toBe(0);
+
+  await link(page, 'New post').click();
+  await page.getByRole('textbox', { name: 'Title', exact: true }).fill(title);
+  await tag('Tags on save', onSave);
+  await tag('Instant tags', immediate);
+  await tag('Temporary tags', temporary);
+  await button(page, 'Create post').click();
+  await expect(page.getByRole('textbox', { name: 'Body', exact: true })).toHaveAttribute('aria-invalid', 'true');
+  await expect(chip(temporary)).toBeVisible();
+  await page.getByRole('textbox', { name: 'Body', exact: true }).fill('Visible only to its author');
+  await button(page, 'Create post').click();
+  const edit = link(page.getByRole('row').filter({ hasText: title }), 'Edit');
+  await edit.click();
+  for (const label of [onSave, immediate, temporary]) {
+    await expect(chip(label)).toBeVisible();
+    expect(await inCatalog(label)).toBe(1);
+  }
+  await page.setViewportSize({ width: 360, height: 780 });
+  await chip(temporary).click();
+  const all = page.locator('.flint-choice-picker').filter({ has: picker('Tags on save') });
+  await button(all, 'Clear all').click();
+  await expect(chip(onSave)).toHaveCount(0);
+  await expect(chip(immediate)).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  await page.setViewportSize({ width: 1366, height: 900 });
+  await button(page, 'Save changes').click();
+  await edit.click();
+  await expect(chip(immediate)).toBeVisible();
+  await expect(chip(onSave)).toHaveCount(0);
+  await expect(chip(temporary)).toHaveCount(0);
+  expect(await inCatalog(temporary)).toBe(1);
+});
+
+test('suggestions stay editable and only a form save publishes the post summary and tags', async ({ page }) => {
+  const title = 'Draft suggestions ' + Date.now();
+  const text = 'Fresh winter air';
+  const summary = page.getByPlaceholder('Write a short introduction');
+  const choice = page.getByRole('combobox', { name: 'Tags on save' });
+  const edit = link(page.getByRole('row').filter({ hasText: title }), 'Edit');
+  await link(page, 'My posts').click();
+  await link(page, 'New post').click();
+  await expect(button(page, 'Suggest summary')).toHaveCount(0);
+  await page.getByRole('textbox', { name: 'Title', exact: true }).fill(title);
+  await page.getByRole('textbox', { name: 'Body', exact: true }).fill(text);
+  await button(page, 'Create post').click();
+  await edit.click();
+  const writes = [];
+  page.on('request', req => {
+    if (req.method() !== 'GET' && new URL(req.url()).pathname.startsWith(list)) writes.push(req.method());
+  });
+  await summary.fill('Still editing');
+  const preview = page.getByRole('textbox', { name: 'Summary draft' });
+  await button(page, 'Suggest summary').click();
+  await expect(preview).toHaveValue(text);
+  await button(page.locator('.flint-translation').filter({ has: preview }), 'Cancel').click();
+  await expect(summary).toHaveValue('Still editing');
+  await button(page, 'Suggest summary').click();
+  await preview.fill('a'.repeat(301));
+  await expect(button(page, 'Use draft')).toBeDisabled();
+  await preview.fill('Revised introduction');
+  await button(page, 'Use draft').click();
+  await expect(summary).toHaveValue('Revised introduction');
+  await choice.fill('Previously selected');
+  await choice.press('Enter');
+  await expect(button(page, 'Remove Previously selected')).toBeVisible();
+  await button(page, 'Suggest tags').click();
+  const tags = page.getByRole('textbox', { name: 'Suggested tags (comma-separated)' });
+  await expect(tags).toHaveValue('fresh, winter, air');
+  await tags.fill('Mountain, Mountain, Visiting');
+  await button(page, 'Use draft').click();
+  await expect(button(page, 'Remove Mountain')).toHaveCount(1);
+  expect(writes).toEqual([]);
+  await button(page, 'Save changes').click();
+  await edit.click();
+  await expect(summary).toHaveValue('Revised introduction');
+  for (const name of ['Previously selected', 'Mountain', 'Visiting']) {
+    await expect(button(page, 'Remove ' + name)).toBeVisible();
+  }
+  expect(writes).toEqual(['PATCH']);
 });
 
 for (const failure of ['veto', 'offline']) {

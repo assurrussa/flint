@@ -158,6 +158,7 @@ func exactFilter[T any](field binding, legacy bool) filterBinding[T] {
 	return filterBinding[T]{
 		descriptor: resource.Filter{
 			Key: field.field.Key, Kind: kind, Label: field.field.Label, Labels: field.field.Labels, Choices: choices,
+			Tooltip: field.field.Tooltip,
 		},
 		fieldKey: field.field.Key,
 		legacy:   legacy,

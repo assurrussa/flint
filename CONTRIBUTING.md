@@ -150,6 +150,8 @@ Use `make test-integration-db` for the PostgreSQL and MySQL fixture suites, or
 set the `FLINT_TEST_{POSTGRES,MYSQL}_URL` starter DSN and the separate DSNs
 listed by `make test-integration-db`, including `FLINT_TEST_INBOX_POSTGRES_URL`
 and `FLINT_TEST_INBOX_MYSQL_URL` for notification delivery and reads.
+Use a separate `FLINT_TEST_MCP_QUEUE_{POSTGRES,MYSQL}_URL` for the worker
+test that invalidates an administrator session during a queued command.
 Set `FLINT_TEST_ANALYTICS_{POSTGRES,MYSQL}_URL` for Analytics publication tests.
 Use `FLINT_TEST_IMPORT_POSTGRES_URL` and `FLINT_TEST_IMPORT_MYSQL_URL` for
 [resource imports on a business database](docs/resource-import.md#use-a-business-database).

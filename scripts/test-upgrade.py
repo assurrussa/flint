@@ -42,8 +42,8 @@ def publish(source, version):
         print(version, file=versions)
     files = [source / "go.mod", source / "go.sum", *source.glob("*.go")]
     for name in (
-        "appearance", "authhub", "authmail", "oidc", "sociallogin", "cmd", "crud", "dashboard", "datagrid", "form",
-        "internal", "locks", "notifyhub", "otp", "realtime", "resource", "telemetry", "inspector", "workflows",
+        "ai", "appearance", "authhub", "authmail", "oidc", "sociallogin", "cmd", "crud", "dashboard", "datagrid", "form",
+        "internal", "locks", "notifyhub", "otp", "realtime", "resource", "tags", "telemetry", "inspector", "workflows",
         "views", "ui/dist", "ui/scaffold", "ui/sdk", "ui/src/native",
     ):
         files.extend((source / name).rglob("*"))
@@ -268,12 +268,19 @@ for client in clients:
         check_unchanged(installed[client], snapshot(ui), f"{client} upgrade")
 if engines:
     from upgrade_matrix import rehearse
+    from upgrade_mcp import RC1, build_mcp_checkpoint
     # The consumer above remains unchanged. Use the candidate Starter for
     # opt-in features which did not exist in its original dependencies.
     if (current / "examples/starter/analytics.go").exists() and (current / "examples/starter/bootstrap/venue_drafts.go").exists():
         run("go", "build", "-mod=readonly", "-buildvcs=false", "-o", work / "candidate-starter", ".",
             cwd=current / "examples/starter")
-    rehearse(work, host, engines, clients, runtime, doctor)
+    check_fields = (current / "examples/starter/bootstrap/post_tag_store.go").is_file()
+    if os.environ["FLINT_TEST_UPGRADE_FROM"] == RC1:
+        if not check_fields:
+            raise SystemExit("The RC1 migration rehearsal requires the RC2 Starter")
+        build_mcp_checkpoint(run, work, "previous", previous)
+        build_mcp_checkpoint(run, work, "candidate", current)
+    rehearse(work, host, engines, clients, runtime, doctor, check_fields=check_fields)
 else:
     for env in environments:
         exercise(env, "upgrade")

@@ -131,6 +131,7 @@ func Module(cfg Config) panelweb.Module {
 }
 
 type Host struct {
+	MCPBatch            func(ctx context.Context, id, proposal, key string, start, end, total int) error
 	CheckApp            func(context.Context) bool
 	Prefix              func() string
 	URL                 func(string) string

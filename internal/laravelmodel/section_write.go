@@ -44,7 +44,7 @@ func (s *store[T]) SaveSection(ctx context.Context, id, key string, input Sectio
 	return db.TransactionValue(ctx, func(tx context.Context) (SectionOutcome, error) {
 		ops := s.operationsFor(resource.Mutation{}, writePlan[T]{})
 		// This route uses the section guard instead of the full-record snapshot.
-		// Its declared scalars cannot drive computations or collection writes.
+		// Local dependent choices cannot drive computations or collection writes.
 		ops.Authorize = func(ctx context.Context, row *T) error { return s.authorize(ctx, resource.Update, row) }
 		ops.Prepare = func(ctx context.Context, row T, changes map[string]any) (func(context.Context, T) error, error) {
 			return nil, s.validateSectionCandidate(ctx, row, changes)
@@ -52,7 +52,11 @@ func (s *store[T]) SaveSection(ctx context.Context, id, key string, input Sectio
 		out, err := recordupdate.RunChecked(tx, ops, id, func(row T) error {
 			return s.checkSection(tx, row, key, group, input.Snapshot)
 		}, func(row T) (map[string]any, error) {
-			return s.sectionChanges(row, group, input.Values)
+			changes, err := s.sectionChanges(row, group, input.Values)
+			if err != nil {
+				return nil, err
+			}
+			return changes, s.checkSectionRelations(tx, row, group, changes)
 		})
 		if err != nil {
 			return SectionOutcome{}, err

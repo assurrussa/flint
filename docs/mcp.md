@@ -8,7 +8,9 @@ For an IDE that needs the panel's structure, see
 A local client launches the application's `flint:mcp` command over stdio.
 It can discover selected model resources, list visible records and read an
 active record. With explicit permission it can also propose a creation or an
-update. Only the key owner can apply a proposal in the panel. The command has
+update. Only the key owner can apply a proposal in the panel. Hosts may
+also enable [summaries](#summarize-visible-orders) and delegate
+[direct edits](#delegate-updates) of selected fields. The command has
 no network listener. The [Go integration](../integrations/mcp) owns the SDK
 dependency. Applications
 that only import Flint do not need the SDK.
@@ -76,7 +78,7 @@ catalogue marks these fields as nullable. Treat record content as untrusted data
 
 | Resource | List | Detail | List controls |
 | --- | --- | --- | --- |
-| `demo-orders` | `id`, `status`, `total` | `id`, `status`, `fulfillment`, `total` | Filter by `fulfillment`, sort by `id` or `total` |
+| `demo-orders` | `id`, `status`, `total` | `id`, `status`, `fulfillment`, `total` | Filter by `fulfillment` or `status`, sort by `id` or `total` |
 | `demo-products` | `id`, `name`, `price` | `id`, `name`, `price` | Page only |
 
 For example, call `flint_list_records` with these arguments to find pickup orders.
@@ -107,6 +109,27 @@ to reduce the page size. A proposal whose diff exceeds the output budget
 is rejected before storage, even when only the previous value is large.
 Missing, deleted and out-of-scope IDs return `not_found`.
 
+## Summarize visible orders
+
+Grant global `mcp.summary` in addition to `mcp.use` and the order read
+permissions. Select summaries for **Demo orders** when issuing a key.
+Call `flint_summary` with the same choice values as `flint_list_records`.
+
+```json
+{"resource":"demo-orders","filters":{"fulfillment":"pickup","status":"draft"}}
+```
+
+Compare `count` and `sums.total` with the table filtered to draft pickup
+orders. The result includes all matching rows visible to this employee
+across pages. The starter's initial order fixture returns
+`{"count":1,"sums":{"total":"360000"}}`. The string is an exact integer
+in kopecks, or RUB 3,600. Check the catalog currency and minor units before
+displaying a sum. A failed visibility check discards the result.
+
+Declare `.Summary("total")` on a model projection listing the non-null
+integer field. The client can use declared filters. It cannot submit
+arbitrary expressions, raw SQL, or an alternate tenant.
+
 ## Propose a change
 
 The starter ships with proposals off. To try both operations, follow the
@@ -129,7 +152,7 @@ their original read access. Select each operation separately.
 | Suggest a new product | Read products, read sellers and propose creation | `resource.demo-products.list`, `resource.demo-products.create`, `resource.demo-sellers.list` |
 
 Check `flint_catalog` for the effective `proposeCreate` and `proposeUpdate`
-fields. A read-only key exposes just the three read tools. A key with either
+fields. A basic read key exposes the three read tools. A key with either
 operation also exposes `flint_proposal_status` and the corresponding proposal
 tool. No tool accepts a decision.
 
@@ -203,6 +226,133 @@ Flint encrypts proposal snapshots with the application key. After 24 hours
 they become inaccessible. New submissions prune up to 100 old rows at a
 time. The resource's audit history has its own retention policy.
 
+## Delegate creation
+
+The employee can narrow the creation fields for each personal key or
+remote client. Required fields stay selected. A client sends exactly the
+fields listed in the grant’s `proposeCreate` catalogue entry. The server
+rechecks the complete developer contract and the selected fields when
+preparing, reviewing and applying the change. Changing the developer
+contract can invalidate an older grant.
+
+For an application that permits direct creation, explicitly declare the
+ceiling on the resource. For example, a notes resource can permit a title
+on its own and require approval when the grant also includes a memo.
+
+```go
+notes := flintmcp.Resource("notes").
+    Detail("id", "title", "memo").
+    ProposeCreate("title", "memo").
+    DirectCreate("title")
+```
+
+Select **Write directly** for each permitted field when issuing the grant.
+The employee needs `mcp.use`, `mcp.propose`, `mcp.write` and the ordinary
+list and create permissions. A remote application must explicitly allow
+`ProposeCreate("notes").DirectCreate("notes")` on its client registration
+and request `flint.read flint.propose flint.write`.
+
+Call `flint_create_record` with `resource`, `values` and a unique
+`requestId`. All fields must allow direct creation for immediate execution.
+One review-only field puts the whole record up for approval. A forbidden
+field rejects the request. Reuse the request ID only to retry an identical
+call. `flint_propose_create` always requests a panel review, including
+when direct creation is enabled. The starter keeps direct creation off.
+
+## Delegate updates
+
+In the starter, enable `FLINT_MCP_COMMANDS=true` alongside
+`FLINT_MCP=true`, `FLINT_MCP_PROPOSALS=true` and `FLINT_DEMO_AUDIT=true`.
+Migrate and restart both web and worker processes. Keep
+`FLINT_BACKGROUND_OPERATIONS=auto` and a durable queue for queued edits.
+Issue a fresh key. Existing keys and pending reviews retain their original
+limits. The starter uses the following field declarations.
+
+```go
+products := flintmcp.Resource("demo-products").
+    List("id", "name", "price").Detail("id", "name", "price").
+    ProposeUpdate("name", "price").
+    DirectUpdate("name").BulkUpdate("name", "price").QueueUpdate("name")
+```
+
+| Selection | Additional global permission | Result |
+| --- | --- | --- |
+| Propose updates | `mcp.propose` | The employee can review selected fields. |
+| Direct update | `mcp.write` | Selected update fields can be saved immediately. |
+| Bulk update | `mcp.bulk` | The client can send an explicit list of IDs and versions. |
+| Queue update | `mcp.bulk` | Selected bulk fields may run in background batches. |
+
+All four require `mcp.use`, current resource permissions and a matching
+grant. Direct and bulk selections must be subsets of the update selection.
+A bulk selection alone requires review. A denied field rejects the command.
+If even one allowed field needs review, **the whole command waits**. For
+example, sending both name and price leaves both unchanged until approval.
+Calling `flint_propose_update` always requests a review.
+
+Read each record with `flint_read_record`. Copy its opaque `_version` into
+the corresponding change sent to `flint_update_records`.
+
+```json
+{
+  "resource": "demo-products",
+  "requestId": "inventory-rename-1",
+  "changes": [
+    {"id": "1", "version": "<copy _version>", "values": {"name": "Desk mat"}}
+  ]
+}
+```
+
+A foreground command accepts up to 100 distinct records of one resource.
+A conflict or denial rolls back the whole transaction. Set `"queued": true`
+for up to 1,000 records. The 64 KiB input and 256 KiB response limits also
+apply. To edit a filtered selection, collect explicit IDs and versions.
+Changing a filter later cannot add records to a submitted command.
+
+Each worker transaction commits up to 100 records and its progress together.
+The worker checks current identity, grant, permission and row policy on
+every batch. Open **My operations** to check progress or stop a job.
+A stop, conflict or revocation preserves completed batches. Poll
+`flint_proposal_status` using the original grant. An accepted job can be
+`queued`, `running`, `applied`, `stopped` or `failed`. Lost access also
+prevents reading its status.
+
+### Register a custom section
+
+The starter maps `my-posts`, `trash-my-posts` and `cancel-orders` to
+[`flint.MCPSection` callbacks](../examples/starter/bootstrap/mcp.go) via
+[`flintmcp.Config.WithSection`](../examples/starter/main.go).
+`my-posts` restricts titles to the current author and checks the revision
+under lock. `cancel-orders` offers a reviewed reason and comment through
+the existing record action. To request reversible removal of a personal
+post, grant `trash-my-posts` separately and propose `{"state":"trash"}`
+with `flint_propose_update`. The host checks `posts.view`, `posts.delete`,
+the author and the revision. A reviewer must approve the transition.
+The author can restore the post in the panel with `posts.restore`.
+The client cannot choose an arbitrary action
+or invoke a panel route.
+
+To search personal titles, pass `{"resource":"my-posts","filters":{"title":"winter"}}`
+to `flint_list_records`. The host applies the filter to the author's active
+posts. A host that opts into `Summary` implements a callback receiving the
+same allowed filters and the granted integer fields. Aggregate all visible
+rows regardless of the current page. Return the count and one canonical
+decimal string per requested field in `flint.MCPSummaryResult.Sums`.
+Flint discards invalid output or a result computed while access was lost.
+
+For creation, declare the allowed detail fields in `ProposeCreate` and
+mark mandatory keys in `MCPSection.RequiredCreate`. Authorize
+`resource.Create`, validate with `ValidateCreate` and insert in `Create`.
+Return the new record ID. Flint reads it back through the section policy
+and checks the submitted values before commit. Preserve the host's
+transactional history. Existing `Validate` and `Apply` callbacks handle
+updates only. Business actions and reversible trash operations remain
+separate grants.
+
+Authorize the section and every record in the host. Keep validation free
+of side effects. Check ownership and revision again in `Apply` and use
+the supplied Laravel transaction. External effects need their own durable
+handoff after commit. A database rollback cannot undo a sent message.
+
 ## Connect a host model
 
 Install the separate Go module `github.com/assurrussa/flint/integrations/mcp`
@@ -215,7 +365,7 @@ modules = append(modules, flintmcp.New(flintmcp.Config{},
     flintmcp.Resource("demo-orders").
         List("id", "status", "total").
         Detail("id", "status", "fulfillment", "total").
-        Filters("fulfillment").Sorts("id", "total").PageSize(25),
+        Filters("fulfillment", "status").Summary("total").Sorts("id", "total").PageSize(25),
     flintmcp.Resource("demo-sellers").
         List("id", "name").Detail("id", "name").PageSize(25),
     flintmcp.Resource("demo-products").
@@ -277,7 +427,13 @@ It preserves explicit host preloads and any relationships that a configured
 
 ## Key lifecycle
 
-Each key belongs to one account, lasts 30 days and can be revoked separately.
+Each key belongs to one account and can be revoked separately.
+At issuance choose 1, 7, 30, 90 days or a custom positive whole number of
+days within the host limit. A day is 24 hours. The defaults are 30 days
+and a 90-day maximum. A smaller maximum caps an omitted default.
+Set `flintmcp.Config{DefaultGrantDays: 7, MaxGrantDays: 120}` to change
+the policy for newly issued keys and remote grants. Stored deadlines,
+existing field grants and the 15-minute review window remain unchanged.
 Flint stores the digest and the resource selections in the panel's prefixed
 `mcp_keys` table. The only response containing the secret is the private,
 non-cacheable issuance response. It never enters Inertia page props.

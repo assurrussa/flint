@@ -259,6 +259,16 @@ func (o Options) IsDefaultOnly() bool {
 	return o.Contains("en") && o.Contains("ru")
 }
 
+// Base resolves a valid regional tag without changing the saved preference.
+// Guest callers must separately restrict the result to a supported language.
+func Base(code string) string {
+	if !ValidCode(code) {
+		return ""
+	}
+	base, _, _ := strings.Cut(code, "-")
+	return strings.ToLower(base)
+}
+
 // MessagesFor returns a merged translation dictionary for language (base tag + exact tag).
 func (o Options) MessagesFor(language string) map[string]string {
 	merged := make(map[string]string)

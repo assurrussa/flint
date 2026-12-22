@@ -39,9 +39,10 @@ type RecordActionState struct {
 
 // Badge formats a text or boolean value using the client's localized status palette.
 type Badge struct {
-	Label  string            `json:"label"`
-	Labels map[string]string `json:"labels,omitempty"`
-	Tone   string            `json:"tone"`
+	Tooltip string            `json:"tooltip,omitempty"`
+	Label   string            `json:"label"`
+	Labels  map[string]string `json:"labels,omitempty"`
+	Tone    string            `json:"tone"`
 }
 
 // CloneBadges makes an independent copy, including translations.

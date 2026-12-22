@@ -244,8 +244,10 @@ func (s *store[T]) listRecord(ctx context.Context, row T) (resource.Record, erro
 	}
 	s.formatDisplayValues(row, record.Values, func(f *resource.Field) bool {
 		// The browser uses the same row to render both the table and the preview.
-		return f.Read && (!f.HideOnIndex || !f.HideOnDetail)
+		index, detail := BrowserVisibility(s.descriptor.Fields, f)
+		return index || detail
 	})
+	s.formatTooltips(&record, row)
 	for _, link := range s.listLinks {
 		label := reflect.Indirect(reflect.ValueOf(record.Values[link.key]))
 		if label.Kind() != reflect.String || strings.TrimSpace(label.String()) == "" {
@@ -405,6 +407,7 @@ func (s *store[T]) editForm(ctx context.Context, builder *model.Builder[T], row 
 	if err := s.withRichTextImages(ctx, &record); err != nil {
 		return resource.Record{}, err
 	}
+	record.LockedRatings = lockedRatings(ctx, row, s.fields)
 	return s.formChoices(ctx, builder, resource.Update, reflect.ValueOf(row), nil, record)
 }
 
@@ -586,4 +589,18 @@ func (s *store[T]) deleteEnabled() bool {
 		return s.descriptor.SoftDelete || s.options.Delete != nil
 	}
 	return s.descriptor.Versioned || s.options.Delete != nil || s.lastWriteWins
+}
+
+func (s *store[T]) formatTooltips(record *resource.Record, row T) {
+	for _, tip := range s.listTooltips {
+		if _, visible := record.Values[tip.key]; !visible {
+			continue
+		}
+		if text := strings.TrimSpace(tip.format(row)); text != "" {
+			if record.FieldTooltips == nil {
+				record.FieldTooltips = make(map[string]string)
+			}
+			record.FieldTooltips[tip.key] = text
+		}
+	}
 }

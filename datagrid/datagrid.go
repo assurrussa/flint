@@ -38,8 +38,9 @@ type Source[T any] func(context.Context, Query) (Page[T], error)
 
 // RowAction is presentation metadata, not authorization to invoke an operation.
 type RowAction struct {
-	Key   string `json:"key"`
-	Label string `json:"label"`
+	Tooltip string `json:"tooltip,omitempty"`
+	Key     string `json:"key"`
+	Label   string `json:"label"`
 }
 
 // Action exposes a button for an individual row when its callback allows it.

@@ -75,6 +75,12 @@ func compileBackgroundBefore(raw any) error {
 	}
 	p, ops := ctx.panel, ctx.operations
 	host := operations.Host{
+		MCPBatch: func(ctx context.Context, id, proposal, key string, start, end, total int) error {
+			if ops.mcp == nil {
+				return ErrOperationUnavailable
+			}
+			return ops.mcp.RunBatch(ctx, id, proposal, key, start, end, total)
+		},
 		CheckApp:       p.checkRegistration(ops),
 		Prefix:         func() string { return ops.prefix },
 		URL:            p.URL,

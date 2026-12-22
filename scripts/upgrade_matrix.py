@@ -16,6 +16,7 @@ import urllib.request
 
 from fixture_env import fixture_environment
 from upgrade_database import databases
+from upgrade_mcp import MCPUpgrade, RC1
 
 
 def require(condition, message):
@@ -151,9 +152,13 @@ def seed_sso(app, db, options):
     return schema, expected
 
 
+def products(db):
+    return db.sql("SELECT id,name,revision,price,photo_key FROM demo_products ORDER BY id")
+
+
 def state(db):
     # Compare values, including the exact encrypted payloads, without printing them.
-    product = db.sql("SELECT id,name,revision,price,photo_key FROM demo_products ORDER BY id")
+    product = products(db)
     require("UPGRADE LAMP" in product, "Product missing at checkpoint")
     operation = db.sql("SELECT id,owner,status,payload FROM flint_operations ORDER BY id")
     require(len(operation.splitlines()) == 1 and "\tqueued\t" in operation and operation.split("\t")[-1],
@@ -227,13 +232,73 @@ def prepare_optional_data(db):
     return fixture
 
 
-def optional_state(db):
-    return (db.sql("SELECT binding_key,scope_key,version,ticket FROM flint_analytics_bindings"),
-            db.sql("SELECT scope_key,days,ticket,success_id,failed,snapshot FROM flint_analytics_reports"),
-            db.sql("SELECT scope_key,revision,expires_at,payload FROM demo_venue_drafts"))
+def old_posts(db):
+    return db.sql("SELECT id,author,title,body,revision,deleted_at FROM personal_posts ORDER BY id")
 
 
-def optional_data(work, client, env, db, database, runtime, browser):
+def insert_post(db):
+    owner = db.sql("SELECT id FROM flint_admin_accounts WHERE email='directory-owner@example.test'")
+    require(owner.isdecimal(), "Missing original post owner")
+    author = sha256(("flint-admin\x00" + owner).encode()).hexdigest()
+    db.sql("INSERT INTO personal_posts (author,title,body,revision) "
+           f"VALUES ('{author}','Upgrade article','Body before tagging',7)")
+
+
+def original_posts(db):
+    # Some historical sources predate the personal posts module.
+    if db.sql("SELECT COUNT(*) FROM migrations WHERE migration='2026_12_19_000001_create_personal_posts'") == "0":
+        return None
+    insert_post(db)
+    return old_posts(db)
+
+
+def translations(db):
+    return db.sql("SELECT id,name_english FROM demo_products ORDER BY id")
+
+
+def prepare_fields(db, before, posts, previous_translations=None):
+    require(products(db) == before, "Starter migration rewrote original products")
+    if previous_translations is None:
+        require(db.sql("SELECT COUNT(*) FROM demo_products WHERE name_english IS NULL OR name_english <> ''") == "0",
+                "Unexpected translation for a pre-existing product")
+    else:
+        require(translations(db) == previous_translations, "Starter migration rewrote translations")
+    db.sql("UPDATE demo_products SET name_english='Translated lamp' WHERE name='NEW VALUE'")
+    require(db.sql("SELECT name_english FROM demo_products WHERE name='NEW VALUE'") == "Translated lamp"
+            and products(db) == before, "Translation changed the original product")
+    if posts is None:
+        insert_post(db)
+    else:
+        require(old_posts(db) == posts, "Starter migration rewrote original posts")
+    digest = sha256(b"upgrade label").hexdigest()
+    db.sql("INSERT INTO personal_tags (name,normalized,label_hash) "
+           f"VALUES ('Upgrade label','upgrade label','{digest}')")
+    db.sql("INSERT INTO personal_post_tags (post_id,tag_id,field_key) "
+           "SELECT p.id,t.id,'tags' FROM personal_posts p CROSS JOIN personal_tags t "
+           f"WHERE p.title='Upgrade article' AND t.label_hash='{digest}'")
+    require(db.sql("SELECT COUNT(*) FROM personal_post_tags WHERE field_key='tags'") == "1",
+            "Missing tag link for saved post")
+    now = int(time.time())
+    db.sql("INSERT INTO personal_tag_drafts (token_hash,binding,name,expires_at) "
+           f"VALUES ('{'a' * 64}','{'b' * 64}','Private draft',{now + 3600})")
+
+
+def optional_state(db, fields=False):
+    saved = (db.sql("SELECT binding_key,scope_key,version,ticket FROM flint_analytics_bindings"),
+             db.sql("SELECT scope_key,days,ticket,success_id,failed,snapshot FROM flint_analytics_reports"),
+             db.sql("SELECT scope_key,revision,expires_at,payload FROM demo_venue_drafts"))
+    if not fields:
+        return saved
+    return saved + (products(db), translations(db), old_posts(db),
+                    db.sql("SELECT id,summary FROM personal_posts ORDER BY id"),
+                    db.sql("SELECT id,seed_key,name,make_id,model_id,year,note,quality,service,review,follow_up,rate_before,revision "
+                           "FROM demo_clients ORDER BY id"),
+                    db.sql("SELECT id,name,normalized,label_hash FROM personal_tags ORDER BY id"),
+                    db.sql("SELECT id,post_id,tag_id,field_key FROM personal_post_tags ORDER BY id"),
+                    db.sql("SELECT id,token_hash,binding,name,expires_at FROM personal_tag_drafts ORDER BY id"))
+
+
+def optional_data(work, client, env, db, database, runtime, browser, posts, mcp):
     # Use the candidate's real Starter on the upgraded database, with the same
     # employee and no scheduler. Only the enabled Starter processes receive
     # the test key. The browser reads the stored report offline.
@@ -244,28 +309,51 @@ def optional_data(work, client, env, db, database, runtime, browser):
                    FLINT_GA4_PRIVATE_KEY=key, FLINT_DEMO_VENUE_DRAFTS="true",
                    HTTPS_PROXY="http://127.0.0.1:1", NO_PROXY="localhost,127.0.0.1")
     binary = work / "candidate-starter"
+    fields = bool(browser.env.get("UPGRADE_FIELDS"))
+    if fields:
+        before = products(db)
+        translated = db.sql("SELECT COUNT(*) FROM migrations WHERE migration='2026_12_22_100000_product_translation'")
+        previous_translations = translations(db) if translated == "1" else None
+        enabled.update(FLINT_DEMO_POSTS="true", FLINT_DEMO_CLIENTS="true")
+    if mcp:
+        enabled.update(mcp.settings, FLINT_MCP_COMMANDS="true")
     app = App(binary, dict(env, **enabled), db, "")
     app.run("migrate", "--force")
+    if fields:
+        prepare_fields(db, before, posts, previous_translations)
+        app.run("db:seed", "demo-clients", "--force")
+    if mcp:
+        mcp.replay(env, db)
     fixture = prepare_optional_data(db)
     with app.serve():
         browser.resume("enable-extras")
         browser.wait("disable-extras")
-    saved = optional_state(db)
+    saved = optional_state(db, fields)
+    if fields:
+        require(db.sql("SELECT summary FROM personal_posts WHERE title='Upgrade article'") == "Saved after upgrade",
+                "Missing upgraded post summary")
+        require(db.sql("SELECT name_english FROM demo_products WHERE name='NEW VALUE'") == "Edited lamp",
+                "Missing translated product name")
     require(json.loads(db.sql("SELECT payload FROM demo_venue_drafts")) == fixture["draft"],
             "Stored Wizard payload no longer matches its version")
     backup = app.directory / "snapshot/optional"
     db.dump(backup)
-    off = App(binary, env, db, "")
+    off_env = dict(env, FLINT_DEMO_POSTS="false", FLINT_DEMO_CLIENTS="false", FLINT_MCP="false") if fields else env
+    off = App(binary, off_env, db, "")
     off.run("migrate", "--force")
     with off.serve():
         browser.resume("disable-extras")
         browser.wait("resume-extras")
-    require(optional_state(db) == saved, "Disabling optional features changed their data")
+    require(optional_state(db, fields) == saved, "Disabling optional features changed their data")
+    if mcp:
+        mcp.unchanged(db)
     app.run("migrate", "--force")
     with app.serve():
         browser.resume("resume-extras")
         browser.wait("recover-extras")
-    require(optional_state(db) == saved, "Migration replay changed saved reports or drafts")
+    require(optional_state(db, fields) == saved, "Migration replay changed saved Starter data")
+    if mcp:
+        mcp.unchanged(db)
 
     # Restore to a different database and process, without an in-memory cache.
     restored = runtime(client, "." + app.directory.name + ".optional")
@@ -275,14 +363,16 @@ def optional_data(work, client, env, db, database, runtime, browser):
     restored.update(APP_KEY=env["APP_KEY"], APP_URL=env["APP_URL"], **enabled)
     recovered = App(binary, restored, copy, "")
     recovered.run("migrate", "--force")
+    if mcp:
+        mcp.replay(restored, copy)
     with recovered.serve():
         browser.resume("recover-extras")
         browser.wait("restore")
-    require(optional_state(copy) == saved, "Did not recover the same optional data")
+    require(optional_state(copy, fields) == saved, "Did not recover the same optional data")
     return dict(source="first-schema", reports=True, drafts=True, disabled=True, restored=True)
 
 
-def cell(work, host, engine, client, database, runtime, doctor):
+def cell(work, host, engine, client, database, runtime, doctor, check_fields):
     print("Starting upgrade", engine, client)
     env = runtime(client, "." + engine)
     with socket.socket() as port:
@@ -292,6 +382,8 @@ def cell(work, host, engine, client, database, runtime, doctor):
     db = database("shop" + client, directory)
     old = App(work / "previous-app", env, db, work / "previous-dist" / client)
     old.seed(work, engine)
+    posts = original_posts(db) if check_fields else None
+    mcp = MCPUpgrade(work, env, db) if os.environ.get("FLINT_TEST_UPGRADE_FROM") == RC1 else None
     sso = dict(APP_URL="https://panel.example.test", FLINT_SSO_ISSUER="https://login.example.test",
                FLINT_SSO_CLIENT_ID="upgrade", FLINT_SSO_CLIENT_SECRET=secrets.token_hex(24),
                FLINT_SSO_STORAGE_KEY=base64.b64encode(secrets.token_bytes(32)).decode())
@@ -301,6 +393,11 @@ def cell(work, host, engine, client, database, runtime, doctor):
     extras = None
     if (work / 'candidate-starter').is_file():
         browser.env['UPGRADE_EXTRAS'] = '1'
+    if check_fields:
+        require(browser.env.get('UPGRADE_EXTRAS'), "Missing candidate Starter for field migrations")
+        browser.env['UPGRADE_FIELDS'] = '1'
+    if mcp:
+        browser.env['UPGRADE_MCP'] = '1'
     with ExitStack() as session:
         with old.serve():
             session.enter_context(browser.run())
@@ -308,6 +405,8 @@ def cell(work, host, engine, client, database, runtime, doctor):
         # The web server has stopped. No worker runs until explicitly invoked.
         stamp = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
         before = state(db)
+        if mcp:
+            mcp.unchanged(db)
         backup = directory / "snapshot"
         backup.mkdir()
         db.dump(backup / "database")
@@ -332,7 +431,7 @@ def cell(work, host, engine, client, database, runtime, doctor):
             browser.resume("upgrade")
             execute(current, db, browser)
         if browser.env.get("UPGRADE_EXTRAS"):
-            extras = optional_data(work, client, env, db, database, runtime, browser)
+            extras = optional_data(work, client, env, db, database, runtime, browser, posts, mcp)
 
         start = time.monotonic()
         restored = runtime(client, "." + engine + ".restored")
@@ -340,12 +439,16 @@ def cell(work, host, engine, client, database, runtime, doctor):
         target = Path(restored["APP_BASE_PATH"])
         restored_db = database("restored" + client, target)
         restored_db.restore(backup / "database")
+        if posts is not None:
+            require(old_posts(restored_db) == posts, "Restore did not recover original posts")
         require(sso_schema(restored_db) == original and sso_link(restored_db, original) == link,
                 "Restore did not recover original SSO identity and schema")
         shutil.copytree(backup / "storage", target / "storage")
         require(state(restored_db) == before and hashes(target / "storage/app") == media,
                 "Restored database, queue or files differ from the recovery point")
         recovered = App(old.binary, restored, restored_db, old.env["FLINT_CLIENT_DIR"])
+        if mcp:
+            mcp.replay(restored, restored_db, "previous")
         doctor(recovered.run, recovered.env, False)
         with recovered.serve():
             browser.resume("restore")
@@ -356,17 +459,25 @@ def cell(work, host, engine, client, database, runtime, doctor):
             seconds = round(time.monotonic() - start, 3)
             browser.resume("verified")
     print(f"PASS upgrade {engine} {client} snapshot={stamp} restore={seconds}s")
-    return dict(engine=engine, client=client, status="pass", snapshotAt=stamp, restoreSeconds=seconds,
-                browser=True, worker=True, redelivery=True, revoked=True, restore=True,
-                sso=dict(source=original, target=migrated, restored=True), optional=extras)
+    result = dict(engine=engine, client=client, status="pass", snapshotAt=stamp, restoreSeconds=seconds,
+                  browser=True, worker=True, redelivery=True, revoked=True, restore=True,
+                  sso=dict(source=original, target=migrated, restored=True), optional=extras)
+    if mcp:
+        result["mcp"] = dict(personalKey=True, remoteGrant=True, lifetimeDays=30,
+                             pendingReplay=True, restored=True, externalProvider=False)
+    return result
 
 
-def rehearse(work, host, engines, clients, runtime, doctor):
+def rehearse(work, host, engines, clients, runtime, doctor, check_fields):
     cells = []
     for engine in engines:
         with databases(engine) as database:
             for client in clients:
-                cells.append(cell(work, host, engine, client, database, runtime, doctor))
+                cells.append(cell(work, host, engine, client, database, runtime, doctor, check_fields))
+    if os.environ.get("FLINT_TEST_UPGRADE_FROM") == RC1 and set(engines) == {"sqlite", "postgres", "mysql"}:
+        from release_evidence import upgrades
+        target = os.environ["FLINT_TEST_UPGRADE_TO"]
+        upgrades({"from": RC1, "to": target, "cells": cells}, {"base": RC1, "commit": target})
     if os.environ.get("FLINT_REPORT_DIR"):
         path = Path(os.environ["FLINT_REPORT_DIR"]) / "upgrade-matrix.json"
         path.parent.mkdir(exist_ok=True, parents=True)

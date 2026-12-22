@@ -32,7 +32,7 @@ func Badges(resolve func(*web.Request, string) panelweb.NavigationBadge) panelwe
 }
 
 func emptyNavigationBadge(badge panelweb.NavigationBadge) bool {
-	return badge.Icon == "" && badge.Count <= 0 && badge.Text == "" && len(badge.Texts) == 0
+	return badge.Tooltip == "" && badge.Icon == "" && badge.Count <= 0 && badge.Text == "" && len(badge.Texts) == 0
 }
 
 func ShareBadges(r *web.Request, state *panelweb.PanelState, providers []panelweb.NavigationBadgeProvider) {

@@ -1,7 +1,8 @@
 import type { EditorValue, Field, Localized, SectionDescriptor, SectionForm } from './contracts.ts'
-import { fieldEntry } from './formRules.ts'
+import { fieldEntry, translatedControl } from './formRules.ts'
+import { sectionLookup } from './inlineSection.ts'
 import { localized, localizedError, type Language } from './locale.ts'
-import { comparisonValue, type StandaloneSectionState } from './sectionEditor.ts'
+import { comparisonValue, relationLabel, type StandaloneSectionState } from './sectionEditor.ts'
 
 /** An explicit field list keeps the original, host-defined input controls. */
 export interface SectionFieldSpec {
@@ -19,6 +20,7 @@ function isSectionForm(section: SectionDescriptor): section is SectionForm {
 
 export interface SectionComparison {
   key: string
+  locked?: boolean
   label: string
   current: string
   mine: string
@@ -30,7 +32,7 @@ function comparable(field: Field | SectionFieldSpec) {
   if ('type' in field && field.type && ![
     'text', 'email', 'number', 'search', 'tel', 'url', 'date', 'datetime-local', 'month', 'week', 'time',
   ].includes(field.type.toLowerCase())) return false
-  return !('kind' in field) || (field.read && ['text', 'integer', 'boolean', 'select'].includes(field.kind))
+  return !('kind' in field) || (field.read && ['text', 'textarea', 'integer', 'boolean', 'select'].includes(field.kind))
 }
 
 function scalar(value: EditorValue | undefined): value is string | number | boolean | null {
@@ -49,12 +51,17 @@ function conflictRows(
     const mine = fieldEntry(state.values, key)
     if (!scalar(current) || !scalar(mine) || current === mine) continue
 
-    const text = (value: EditorValue) => {
+    const text = (value: EditorValue, section: SectionDescriptor) => {
+      if (fieldEntry(section.relations, key)) return relationLabel(section, key, value, language) ?? '—'
       const choice = fieldEntry(form?.choices, key)?.find(option => option.value === value)
       return choice ? localized(language, choice.label, choice.labels)
         : comparisonValue(value, language, 'currency' in field ? field.currency : undefined)
     }
-    rows.push({ key, label: localized(language, field.label, field.labels), current: text(current), mine: text(mine) })
+    rows.push({
+      key, label: localized(language, field.label, field.labels),
+      ...(fieldEntry(state.conflict.lockedRatings, key) && { locked: true }),
+      current: text(current, state.conflict), mine: text(mine, state.section),
+    })
   }
   return rows
 }
@@ -80,11 +87,25 @@ export function sectionView(state: StandaloneSectionState, language: Language, f
       field, value: fieldEntry(state.values, field.key), error: error(field.key),
       label: localized(language, field.label, field.labels),
     })),
-    automatic: form?.fields.map(field => ({
-      field, value: fieldEntry(state.values, field.key), error: error(field.key),
-      choices: fieldEntry(form.choices, field.key)?.map(choice => ({
-        ...choice, label: localized(language, choice.label, choice.labels),
-      })),
-    })),
+    inline: form?.inline ? {
+      title: localized(language, form.title ?? '', form.titles),
+      section: form, fields: form.fields.map(field => translatedControl(field, state.values)), choices: form.choices,
+      dirty: state.dirty, saving: state.saving, busy: state.saving || state.loading,
+      conflict: !!state.conflict, stopped: state.stopped, failed: !!generalError,
+    } : undefined,
+    automatic: form?.fields.map(field => {
+      const deps = fieldEntry(form.relations, field.key)
+      const changed = deps?.some(key => fieldEntry(state.values, key) !== fieldEntry(form.values, key))
+      const options = fieldEntry(form.relationChoices, field.key) ?? fieldEntry(form.choices, field.key)
+      return {
+        field: translatedControl(field, state.values), value: fieldEntry(state.values, field.key), error: error(field.key),
+        disabled: state.stopped || !!fieldEntry(state.conflict?.lockedRatings ?? form.lockedRatings, field.key) ||
+          !!deps?.some(key => !fieldEntry(state.values, key)),
+        searchUrl: sectionLookup(form, field.key, state.values),
+        choices: changed ? [] : options?.map(choice => ({
+          ...choice, label: localized(language, choice.label, choice.labels),
+        })),
+      }
+    }),
   }
 }

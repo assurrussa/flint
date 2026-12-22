@@ -11,7 +11,7 @@ Use the public package in application code. Types marked `internal` are implemen
 
 ### ResolveActions
 
-`func ResolveActions[T any](ctx context.Context, row T, actions ...Action[T]) ([]RowAction, error)` · [Source](../../datagrid/datagrid.go#L54)
+`func ResolveActions[T any](ctx context.Context, row T, actions ...Action[T]) ([]RowAction, error)` · [Source](../../datagrid/datagrid.go#L55)
 
 ResolveActions projects only buttons the server allows for this row. It preserves declaration order and returns no partial actions on error.
 
@@ -19,14 +19,14 @@ ResolveActions projects only buttons the server allows for this row. It preserve
 
 ### Action
 
-`type Action[T any] struct` · [Source](../../datagrid/datagrid.go#L47)
+`type Action[T any] struct` · [Source](../../datagrid/datagrid.go#L48)
 
 Action exposes a button for an individual row when its callback allows it. An action without a callback is hidden; mutation handlers must authorize again.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`RowAction`](../../datagrid/datagrid.go#L48) | `RowAction` |
-| [`Visible`](../../datagrid/datagrid.go#L49) | `func(context.Context, T) (bool, error)` |
+| [`RowAction`](../../datagrid/datagrid.go#L49) | `RowAction` |
+| [`Visible`](../../datagrid/datagrid.go#L50) | `func(context.Context, T) (bool, error)` |
 
 ### Navigation
 
@@ -118,8 +118,9 @@ RowAction is presentation metadata, not authorization to invoke an operation.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Key`](../../datagrid/datagrid.go#L41) | `string` |
-| [`Label`](../../datagrid/datagrid.go#L42) | `string` |
+| [`Tooltip`](../../datagrid/datagrid.go#L41) | `string` |
+| [`Key`](../../datagrid/datagrid.go#L42) | `string` |
+| [`Label`](../../datagrid/datagrid.go#L43) | `string` |
 
 ### ScrollPage
 

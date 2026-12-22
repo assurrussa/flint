@@ -6,6 +6,7 @@ import type { ShellProps } from '../shared/contracts.ts'
 import { localized } from '../shared/locale.ts'
 import { createMCPClients, grantView, type MCPClientsScreen } from '../shared/mcpClients.ts'
 import { useLocale } from './locale.ts'
+import MCPDuration from './MCPDuration.vue'
 import MCPResources from './MCPResources.vue'
 import SettingsFrame from './SettingsFrame.vue'
 
@@ -29,8 +30,8 @@ const idle = computed(() => !state.value.client && !state.value.busy)
       <div class="flint-actions">
         <p class="flint-field-hint">{{ t(!mcpClients.canIssue ? 'Your account cannot grant new access.'
           : mcpClients.previousUrl ? 'Grant access on the first page.'
-          : mcpClients.proposalsUrl ? 'Grant access for 30 days. You must approve each proposed change in Flint.'
-          : 'Give an AI assistant read-only access to selected resources for 30 days.') }}</p>
+          : mcpClients.proposalsUrl ? 'Choose what this client can do and when access expires.'
+          : 'Give an AI assistant read-only access to selected resources.') }}</p>
         <Link v-if="mcpClients.proposalsUrl && idle" class="flint-button flint-button-secondary" :href="mcpClients.proposalsUrl">{{ t('MCP proposals') }}</Link>
         <template v-if="mcpClients.canIssue && idle">
           <Link v-if="mcpClients.previousUrl" class="flint-button flint-button-secondary" :href="mcpClients.issueUrl">{{ t('First page') }}</Link>
@@ -48,6 +49,7 @@ const idle = computed(() => !state.value.client && !state.value.busy)
           </select>
           <p class="flint-field-hint">{{ t('This replaces any previous access for this client on all devices.') }}</p>
         </div>
+        <MCPDuration v-if="mcpClients.lifetime" :policy="mcpClients.lifetime" />
         <MCPResources :options="state.client.resources" :state="state" :select="controller.select" />
         <div class="flint-field">
           <label for="mcp-current">{{ t('Current password') }}</label>
@@ -72,6 +74,11 @@ const idle = computed(() => !state.value.client && !state.value.busy)
             <h3>{{ grant.name }}</h3><p>{{ grant.clientId }}</p>
             <p>{{ grant.resources.join(', ') }}</p>
             <p v-if="view.create">{{ t('Creation proposals') }} · {{ view.create }}</p>
+            <p v-if="view.summary">{{ t('Order summaries') }} · {{ view.summary }}</p>
+            <p v-if="view.directCreate">{{ t('Direct creation') }} · {{ view.directCreate }}</p>
+            <p v-if="view.direct">{{ t('Direct updates') }} · {{ view.direct }}</p>
+            <p v-if="view.bulk">{{ t('Bulk updates') }} · {{ view.bulk }}</p>
+            <p v-if="view.queue">{{ t('Background updates') }} · {{ view.queue }}</p>
             <p v-if="view.update">{{ t('Update proposals') }} · {{ view.update }}</p>
           </div>
           <div>

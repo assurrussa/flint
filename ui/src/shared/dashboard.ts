@@ -4,6 +4,7 @@ import { navigationIcon } from './navigation.ts'
 import { readWorkspace, saveWorkspace, workspaceRevision } from './workspace.ts'
 
 export interface Widget {
+  tooltip?: string
   key: string
   title: string
   titles?: Localized
@@ -12,7 +13,7 @@ export interface Widget {
   span: number
   value?: string
   metricUrl?: string
-  items?: Array<{ label: string, labels?: Localized, url?: string, value: number, detail?: string, details?: Localized }>
+  items?: Array<{ tooltip?: string, label: string, labels?: Localized, url?: string, value: number, detail?: string, details?: Localized }>
   data?: unknown
   emptyState?: { text: string, translations?: Localized }
   failed?: boolean
@@ -201,6 +202,7 @@ export function dashboardCards(arranged: Widget[], layout: Layout, language: Lan
       maximum: widget.kind === 'distribution' ? maxValue(widget) : undefined,
       rows: items.map(item => ({
         label: itemLabel(language, item.label, item.labels),
+        ...(item.tooltip && { tooltip: translate(language, item.tooltip) }),
         detail: widgetDetail(widget.kind, item, language),
         url: item.url,
         value: item.value,

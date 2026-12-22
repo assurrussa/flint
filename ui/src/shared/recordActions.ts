@@ -7,7 +7,7 @@ import { localized, localizedError, translate, type Language, type Parameters } 
 export function fieldBadge(field: Field, value: FieldValue | undefined, language: Language) {
   if (value == null || !field.badges || !Object.hasOwn(field.badges, String(value))) return
   const badge = field.badges[String(value)]
-  return { label: localized(language, badge.label, badge.labels), tone: badge.tone }
+  return { label: localized(language, badge.label, badge.labels), tone: badge.tone, ...(badge.tooltip && { tooltip: translate(language, badge.tooltip) }) }
 }
 
 export interface ActionControl {

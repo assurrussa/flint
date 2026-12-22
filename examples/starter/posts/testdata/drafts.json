@@ -1,17 +1,20 @@
 {
   "invalid": {
     "title": "A weekend by the coast",
+    "summary": "",
     "body": ""
   },
   "error": "The body field is required.",
   "saved": {
     "title": "A weekend by the coast",
     "body": "Newer version",
+    "summary": "A short introduction",
     "revision": "4"
   },
   "stale": {
     "title": "A weekend by the coast",
     "body": "Unsaved draft",
+    "summary": "A short introduction",
     "revision": "4"
   }
 }

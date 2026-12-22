@@ -41,13 +41,13 @@ Exact filters a readable resource field by its public key.
 
 ### ExcludeFilters
 
-`func ExcludeFilters[T any](keys ...string) Option[T]` · [Source](../../crud/filters.go#L179)
+`func ExcludeFilters[T any](keys ...string) Option[T]` · [Source](../../crud/filters.go#L185)
 
 ExcludeFilters removes inherited exact or named filters by public key.
 
 ### FilterOptions
 
-`func FilterOptions[T any](options []Option[T]) ([]Filter[T], []string)` · [Source](../../crud/filters.go#L185)
+`func FilterOptions[T any](options []Option[T]) ([]Filter[T], []string)` · [Source](../../crud/filters.go#L191)
 
 FilterOptions collects all resource additions and exclusions. Exclusions apply only to inherited filters, regardless of option order.
 
@@ -101,7 +101,7 @@ Toggle declares a boolean scope rendered as a checkbox. A checked box sends true
 
 ### WithFilters
 
-`func WithFilters[T any](filters ...Filter[T]) Option[T]` · [Source](../../crud/filters.go#L174)
+`func WithFilters[T any](filters ...Filter[T]) Option[T]` · [Source](../../crud/filters.go#L180)
 
 WithFilters adds filters to this resource, after applying exclusions.
 
@@ -126,12 +126,13 @@ Filter describes an exact field binding or an application-defined predicate.
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`Descriptor`](../../crud/filters.go#L145) | `Descriptor() resource.Filter` Descriptor returns metadata for the list controls. |
-| [`IsExact`](../../crud/filters.go#L153) | `IsExact() bool` IsExact reports whether this filter is bound to a readable resource field. |
-| [`IsScope`](../../crud/filters.go#L156) | `IsScope() bool` IsScope reports whether this filter declares a predicate. |
+| [`Descriptor`](../../crud/filters.go#L151) | `Descriptor() resource.Filter` Descriptor returns metadata for the list controls. |
+| [`IsExact`](../../crud/filters.go#L159) | `IsExact() bool` IsExact reports whether this filter is bound to a readable resource field. |
+| [`IsScope`](../../crud/filters.go#L162) | `IsScope() bool` IsScope reports whether this filter declares a predicate. |
 | [`IsScopeToggle`](../../crud/scopes.go#L61) | `IsScopeToggle() bool` IsScopeToggle reports whether explicit false disables a native scope. |
-| [`Prepare`](../../crud/filters.go#L159) | `Prepare(raw string) (Predicate[T], error)` Prepare validates input and binds it to a named predicate without running it. |
-| [`WithLabels`](../../crud/filters.go#L138) | `WithLabels(labels map[string]string) Filter[T]` WithLabels adds localized labels for a named filter. |
+| [`Prepare`](../../crud/filters.go#L165) | `Prepare(raw string) (Predicate[T], error)` Prepare validates input and binds it to a named predicate without running it. |
+| [`WithLabels`](../../crud/filters.go#L144) | `WithLabels(labels map[string]string) Filter[T]` WithLabels adds localized labels for a named filter. |
+| [`WithTooltip`](../../crud/filters.go#L138) | `WithTooltip(text string) Filter[T]` WithTooltip supplies plain text help for this filter. |
 
 ### Key
 
@@ -145,7 +146,7 @@ Key names a public filter and fixes the type accepted by its Set method.
 
 ### Option
 
-`type Option[T any] struct` · [Source](../../crud/filters.go#L168)
+`type Option[T any] struct` · [Source](../../crud/filters.go#L174)
 
 Option changes the inherited filters for one resource registration.
 

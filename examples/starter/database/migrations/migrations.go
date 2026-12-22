@@ -40,6 +40,11 @@ var All = []db.Migration{
 	{Name: "2026_12_15_100001_create_demo_collection_products", Run: createDemoCollectionProducts},
 	{Name: "2026_12_15_130000_add_demo_order_billing_address", Run: addDemoOrderBillingAddress},
 	{Name: "2026_12_18_100000_add_demo_seller_slug", Run: addDemoSellerSlug},
+	{Name: "2026_12_22_100000_product_translation", Run: func(ctx context.Context) error {
+		return schema.Alter(ctx, "demo_products", func(table *schema.Blueprint) {
+			table.String("name_english").Length(255).Default("")
+		})
+	}},
 }
 
 func createUsers(ctx context.Context) error {

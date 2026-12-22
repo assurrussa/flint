@@ -16,6 +16,7 @@ type Post struct {
 	Author    string
 	Title     string
 	Body      string
+	Summary   string
 	Revision  int64
 	DeletedAt *time.Time
 }
@@ -34,6 +35,15 @@ func Migration() db.Migration {
 			table.BigInteger("revision").Default(1)
 			table.SoftDeletes()
 			table.Index("author", "deleted_at")
+		})
+	}}
+}
+
+// SummaryMigration keeps previously saved posts readable with an empty summary.
+func SummaryMigration() db.Migration {
+	return db.Migration{Name: "2026_12_22_010004_personal_post_summary", Run: func(ctx context.Context) error {
+		return schema.Alter(ctx, Post{}.TableName(), func(table *schema.Blueprint) {
+			table.String("summary").Length(SummaryLimit).Default("")
 		})
 	}}
 }

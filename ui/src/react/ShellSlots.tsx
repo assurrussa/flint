@@ -171,7 +171,7 @@ export function Sidebar(props: SlotProps) {
     const selected = !!link.id && pinned.includes(link.id)
     const pin = t(selected ? 'Unpin {label}' : 'Pin {label}', { label: link.text })
     return <div className="flint-nav-entry" key={link.id ?? link.url}><Link href={link.url} onClick={event => onNavigate?.(event.nativeEvent)}
-      title={link.tooltip} aria-description={link.label || undefined}
+      title={link.help ? undefined : link.tooltip} data-flint-tooltip={link.help} aria-description={link.label || undefined}
       aria-current={link.active || link.url === (activeUrl ?? active) ? 'page' : undefined}>
       <Icon name={link.icon} />
       <span className="flint-nav-label">{link.text}</span>
@@ -193,7 +193,8 @@ export function Sidebar(props: SlotProps) {
         // The compact rail always exposes every destination, including folded groups.
         const hidden = !sidebarCollapsed && folded.includes(id)
         return <div className="flint-nav-group" key={id} role="group" aria-label={label}>
-          {!sidebarCollapsed && <button type="button" className="flint-nav-group-label" aria-expanded={!hidden}
+          {!sidebarCollapsed && <button type="button" className="flint-nav-group-label"
+            data-flint-tooltip={item.group.tooltip && t(item.group.tooltip)} aria-expanded={!hidden}
             aria-controls={controls} onClick={() => setFolded(ids => ids.includes(id)
               ? ids.filter(key => key !== id) : [...ids, id])}>
             <span>{label}</span><Icon name="down" />

@@ -161,7 +161,7 @@ EditSection loads an independent section for a Page loader using this panel requ
 
 ### EditSections
 
-`func EditSections(r *web.Request, resourceKey string, id string, keys ...string) (map[string]resource.SectionForm, error)` · [Source](../../section.go#L24)
+`func EditSections(r *web.Request, resourceKey string, id string, keys ...string) (map[string]resource.SectionForm, error)` · [Source](../../section.go#L29)
 
 EditSections loads the requested independent forms from one authorized row. Supply one or more unique section keys. The automatic editor supports unconditional fields only. Use EditSection for a manually rendered section.
 
@@ -261,6 +261,12 @@ Inertia declares a static GET page. Use Get(...).Renders(...) when the applicati
 
 Info renders a plain text page with the authorized return link, if any. An empty title inherits the current menu or child title.
 
+### Inline
+
+`func Inline(key string, title string, fields ...string) resource.FormSection` · [Source](../../section.go#L22)
+
+Inline declares an independently saved group for a resource's EditLayout.
+
 ### Load
 
 `func Load[T any](fn func(*web.Request) (T, error)) func(*web.Request) (any, error)` · [Source](../../custom_page.go#L14)
@@ -275,19 +281,19 @@ Locale adds the language switcher and account storage. Without options it instal
 
 ### MCPDeveloperModule
 
-`func MCPDeveloperModule(cfg MCPDeveloperConfig, command go.laravel.com.Package) Module` · [Source](../../mcp.go#L96)
+`func MCPDeveloperModule(cfg MCPDeveloperConfig, command go.laravel.com.Package) Module` · [Source](../../mcp.go#L105)
 
 MCPDeveloperModule connects a command to the local, metadata-only service.
 
 ### MCPModule
 
-`func MCPModule(cfg MCPConfig, command go.laravel.com.Package, specs ...MCPResource) Module` · [Source](../../mcp.go#L82)
+`func MCPModule(cfg MCPConfig, command go.laravel.com.Package, specs ...MCPResource) Module` · [Source](../../mcp.go#L91)
 
 MCPModule connects a transport package to the panel's optional personal key service.
 
 ### MCPRemoteModule
 
-`func MCPRemoteModule(cfg MCPConfig, remote MCPRemoteConfig, transport go.laravel.com.Package, specs ...MCPResource) Module` · [Source](../../mcp.go#L89)
+`func MCPRemoteModule(cfg MCPConfig, remote MCPRemoteConfig, transport go.laravel.com.Package, specs ...MCPResource) Module` · [Source](../../mcp.go#L98)
 
 MCPRemoteModule shares the panel's model plans across optional transports.
 
@@ -461,7 +467,7 @@ RenderForm displays a form that sends flat JSON to a panel-relative endpoint. Ti
 
 ### RenderGrid
 
-`func RenderGrid(r *web.Request, grid Grid) *web.Response` · [Source](../../standalone.go#L119)
+`func RenderGrid(r *web.Request, grid Grid) *web.Response` · [Source](../../standalone.go#L123)
 
 RenderGrid adds the panel prefix to links on a private copy of the page. Title defaults to the current destination. EmptyLabel has a localized default. It makes no model queries and registers no write endpoints.
 
@@ -542,6 +548,12 @@ StandardModules returns the baseline host-authenticated panel. Pass the result t
 `func To(r *web.Request, name string, params ...any) RouteTarget` · [Source](../../route_target.go#L28)
 
 To resolves a route declared with Name, using the same parameters as Laravel's urls.Route. Only names registered by this panel are accepted. A missing route or invalid parameter produces an empty Path and URL.
+
+### Translations
+
+`func Translations(column func(field string, locale string) string, locales ...string) *resource.TranslationColumns` · [Source](../../translations.go#L11)
+
+Translations maps each additional language to an explicit Laravel model column. The first locale uses the existing field and its normal column.
 
 ### Version
 
@@ -791,23 +803,24 @@ ActionSpec configures an action without a form.
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`AllowBulk`](../../internal/laravelmodel/action_spec.go#L178) | `AllowBulk() ActionSpec[T]` AllowBulk enables atomic execution for the selection using one input. |
-| [`Authorize`](../../internal/laravelmodel/action_spec.go#L121) | `Authorize(check func(context.Context, T) error) ActionSpec[T]` Authorize requires a policy granting this action on a specific record. |
-| [`Available`](../../internal/laravelmodel/action_spec.go#L128) | `Available(check func(context.Context, T) string) ActionSpec[T]` Available returns a public reason when a permitted action cannot run in the current state. The empty string means available. |
-| [`ChoiceLabels`](../../internal/laravelmodel/action_spec.go#L140) | `ChoiceLabels(field string, labels map[string]map[string]string) ActionSpec[T]` ChoiceLabels translates a select field's options, keyed by value and then language. |
-| [`Confirm`](../../internal/laravelmodel/action_spec.go#L109) | `Confirm(message string) ActionSpec[T]` Confirm asks for confirmation in the same dialog as the form, if present. |
-| [`ConfirmLabels`](../../internal/laravelmodel/action_spec.go#L115) | `ConfirmLabels(labels map[string]string) ActionSpec[T]` ConfirmLabels provides localized confirmation prompts. |
-| [`Danger`](../../internal/laravelmodel/action_spec.go#L103) | `Danger() ActionSpec[T]` Danger gives a destructive command its warning style. |
-| [`DisabledLabels`](../../internal/laravelmodel/action_spec.go#L134) | `DisabledLabels(labels map[string]map[string]string) ActionSpec[T]` DisabledLabels translates public reasons returned by Available, keyed by reason. |
-| [`Feature`](../../internal/laravelmodel/action_spec.go#L166) | `Feature(name string) ActionSpec[T]` Feature gates this record action behind a registered go.laravel.com/feature flag. When the flag is inactive, the action is hidden from rows and rejected with ErrNotFound. |
-| [`Fields`](../../internal/laravelmodel/action_spec.go#L184) | `Fields(fields ...resource.Field) ActionSpec[T]` Fields declares the form's own writable inputs, independent of the resource fields. |
-| [`Handle`](../../internal/laravelmodel/action_spec.go#L209) | `Handle(handler func(context.Context, T) (map[string]any, error)) ActionSpec[T]` Handle supplies the side-effect-free callback that computes the changes under the record lock. The normal resource writer applies the result. |
-| [`Icon`](../../internal/laravelmodel/action_spec.go#L91) | `Icon(name string) ActionSpec[T]` Icon sets the name of an icon in the panel's icon set. |
-| [`Labels`](../../internal/laravelmodel/action_spec.go#L97) | `Labels(labels map[string]string) ActionSpec[T]` Labels provides localized action names. |
-| [`Permission`](../../internal/laravelmodel/action_spec.go#L158) | `Permission(key string) ActionSpec[T]` Permission requires this registered role permission in addition to the action policy. |
-| [`Primary`](../../internal/laravelmodel/action_spec.go#L85) | `Primary() ActionSpec[T]` Primary places this action directly in each authorized row. Only one record action per resource may be primary. Confirmation and checks still apply. |
-| [`Rules`](../../internal/laravelmodel/action_spec.go#L202) | `Rules(rules map[string]resource.FieldRules) ActionSpec[T]` Rules sets conditions on action form inputs. |
-| [`Writes`](../../internal/laravelmodel/action_spec.go#L172) | `Writes(keys ...string) ActionSpec[T]` Writes limits the handler's result to the specified public scalar fields. |
+| [`AllowBulk`](../../internal/laravelmodel/action_spec.go#L184) | `AllowBulk() ActionSpec[T]` AllowBulk enables atomic execution for the selection using one input. |
+| [`Authorize`](../../internal/laravelmodel/action_spec.go#L127) | `Authorize(check func(context.Context, T) error) ActionSpec[T]` Authorize requires a policy granting this action on a specific record. |
+| [`Available`](../../internal/laravelmodel/action_spec.go#L134) | `Available(check func(context.Context, T) string) ActionSpec[T]` Available returns a public reason when a permitted action cannot run in the current state. The empty string means available. |
+| [`ChoiceLabels`](../../internal/laravelmodel/action_spec.go#L146) | `ChoiceLabels(field string, labels map[string]map[string]string) ActionSpec[T]` ChoiceLabels translates a select field's options, keyed by value and then language. |
+| [`Confirm`](../../internal/laravelmodel/action_spec.go#L115) | `Confirm(message string) ActionSpec[T]` Confirm asks for confirmation in the same dialog as the form, if present. |
+| [`ConfirmLabels`](../../internal/laravelmodel/action_spec.go#L121) | `ConfirmLabels(labels map[string]string) ActionSpec[T]` ConfirmLabels provides localized confirmation prompts. |
+| [`Danger`](../../internal/laravelmodel/action_spec.go#L109) | `Danger() ActionSpec[T]` Danger gives a destructive command its warning style. |
+| [`DisabledLabels`](../../internal/laravelmodel/action_spec.go#L140) | `DisabledLabels(labels map[string]map[string]string) ActionSpec[T]` DisabledLabels translates public reasons returned by Available, keyed by reason. |
+| [`Feature`](../../internal/laravelmodel/action_spec.go#L172) | `Feature(name string) ActionSpec[T]` Feature gates this record action behind a registered go.laravel.com/feature flag. When the flag is inactive, the action is hidden from rows and rejected with ErrNotFound. |
+| [`Fields`](../../internal/laravelmodel/action_spec.go#L190) | `Fields(fields ...resource.Field) ActionSpec[T]` Fields declares the form's own writable inputs, independent of the resource fields. |
+| [`Handle`](../../internal/laravelmodel/action_spec.go#L215) | `Handle(handler func(context.Context, T) (map[string]any, error)) ActionSpec[T]` Handle supplies the side-effect-free callback that computes the changes under the record lock. The normal resource writer applies the result. |
+| [`Icon`](../../internal/laravelmodel/action_spec.go#L97) | `Icon(name string) ActionSpec[T]` Icon sets the name of an icon in the panel's icon set. |
+| [`Labels`](../../internal/laravelmodel/action_spec.go#L103) | `Labels(labels map[string]string) ActionSpec[T]` Labels provides localized action names. |
+| [`Permission`](../../internal/laravelmodel/action_spec.go#L164) | `Permission(key string) ActionSpec[T]` Permission requires this registered role permission in addition to the action policy. |
+| [`Primary`](../../internal/laravelmodel/action_spec.go#L91) | `Primary() ActionSpec[T]` Primary places this action directly in each authorized row. Only one record action per resource may be primary. Confirmation and checks still apply. |
+| [`Rules`](../../internal/laravelmodel/action_spec.go#L208) | `Rules(rules map[string]resource.FieldRules) ActionSpec[T]` Rules sets conditions on action form inputs. |
+| [`Tooltip`](../../internal/laravelmodel/action_spec.go#L84) | `Tooltip(text string) ActionSpec[T]` Tooltip adds plain text guidance to permitted action controls. |
+| [`Writes`](../../internal/laravelmodel/action_spec.go#L178) | `Writes(keys ...string) ActionSpec[T]` Writes limits the handler's result to the specified public scalar fields. |
 
 ### AdminSSO
 
@@ -871,9 +884,9 @@ AdminSecurityConfig configures optional security features of IndependentAuth.
 | --- | --- |
 | [`Configured`](../../internal/adminauth/security.go#L384) | `Configured() bool` |
 | [`MFAOn`](../../internal/adminauth/security.go#L165) | `MFAOn() bool` |
-| [`PrepareOTPTemplates`](../../internal/adminauth/mailtemplates.go#L59) | `PrepareOTPTemplates(prefix string) (AdminSecurityConfig, error)` PrepareOTPTemplates keeps a standalone OTP adapter's overrides independent of panel mail. |
-| [`PrepareTemplates`](../../internal/adminauth/mailtemplates.go#L54) | `PrepareTemplates() (AdminSecurityConfig, error)` PrepareTemplates preflights both locales with the configured lifetime before serving requests. |
-| [`RegisterMailViews`](../../internal/adminauth/mailtemplates.go#L76) | `RegisterMailViews(registrar *go.laravel.com.Registrar)` RegisterMailViews installs the effective mail files in the host application's native view registry. |
+| [`PrepareOTPTemplates`](../../internal/adminauth/mailtemplates.go#L61) | `PrepareOTPTemplates(prefix string) (AdminSecurityConfig, error)` PrepareOTPTemplates keeps a standalone OTP adapter's overrides independent of panel mail. |
+| [`PrepareTemplates`](../../internal/adminauth/mailtemplates.go#L56) | `PrepareTemplates() (AdminSecurityConfig, error)` PrepareTemplates preflights both locales with the configured lifetime before serving requests. |
+| [`RegisterMailViews`](../../internal/adminauth/mailtemplates.go#L78) | `RegisterMailViews(registrar *go.laravel.com.Registrar)` RegisterMailViews installs the effective mail files in the host application's native view registry. |
 | [`Validate`](../../internal/adminauth/security.go#L97) | `Validate(origin string) error` |
 | [`VerificationEnabled`](../../internal/adminauth/verification.go#L42) | `VerificationEnabled() bool` |
 
@@ -921,6 +934,30 @@ AdmissionRequest identifies the authenticated participant seeking panel access.
 | --- | --- |
 | [`Principal`](../../internal/modules/access/policy.go#L35) | `Principal` |
 | [`Socket`](../../internal/modules/access/policy.go#L36) | `*SocketAccess` |
+
+### AgentCommand
+
+`type AgentCommand struct` · [Source](../../mcp_agent.go#L31)
+
+AgentCommand is server-only. Only Changes can be rendered in the browser. A separate authenticated handler must obtain the employee's approval.
+
+| Field | Type and behavior |
+| --- | --- |
+| [`Changes`](../../mcp_agent.go#L32) | `[]MCPProposalChange` |
+
+### AgentOperations
+
+`type AgentOperations struct` · [Source](../../mcp_agent.go#L21)
+
+AgentOperations binds a trusted, explicitly selected application projection to one employee. No external grant or MCP credential is created.
+
+| Method | Signature and behavior |
+| --- | --- |
+| [`Apply`](../../mcp_agent.go#L305) | `Apply(ctx context.Context, command AgentCommand) error` Apply belongs to an authenticated browser confirmation endpoint only. Never expose it as a model tool. An encoded or client-supplied command is unusable. |
+| [`List`](../../mcp_agent.go#L188) | `List(ctx context.Context, key string, q resource.Query) (MCPPage, error)` |
+| [`Prepare`](../../mcp_agent.go#L252) | `Prepare(ctx context.Context, key string, changes []MCPChange) (AgentCommand, error)` |
+| [`Read`](../../mcp_agent.go#L207) | `Read(ctx context.Context, key string, id string) (map[string]any, error)` |
+| [`ReadForReview`](../../mcp_agent.go#L213) | `ReadForReview(ctx context.Context, key string, id string) (map[string]any, error)` ReadForReview requires permission to update this row before its projected fields may be used to generate a proposed change. |
 
 ### AuditFilter
 
@@ -1019,10 +1056,11 @@ BatchEdited is dispatched via go.laravel.com/event after an atomic batch edit tr
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Key`](../../resource/resource.go#L273) | `string` |
-| [`Label`](../../resource/resource.go#L274) | `string` |
-| [`Labels`](../../resource/resource.go#L275) | `map[string]string` |
-| [`Values`](../../resource/resource.go#L276) | `map[string]any` |
+| [`Tooltip`](../../resource/resource.go#L284) | `string` |
+| [`Key`](../../resource/resource.go#L285) | `string` |
+| [`Label`](../../resource/resource.go#L286) | `string` |
+| [`Labels`](../../resource/resource.go#L287) | `map[string]string` |
+| [`Values`](../../resource/resource.go#L288) | `map[string]any` |
 
 ### BusinessAccessPolicy
 
@@ -1072,9 +1110,9 @@ Concurrency configures how a resource handles concurrent edits.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Snapshot`](../../resource/resource.go#L183) | `bool` Snapshot compares editable columns and related IDs without a revision column. |
-| [`RevisionColumn`](../../resource/resource.go#L184) | `string` |
-| [`LastWriteWins`](../../resource/resource.go#L185) | `bool` |
+| [`Snapshot`](../../resource/resource.go#L193) | `bool` Snapshot compares editable columns and related IDs without a revision column. |
+| [`RevisionColumn`](../../resource/resource.go#L194) | `string` |
+| [`LastWriteWins`](../../resource/resource.go#L195) | `bool` |
 
 ### Config
 
@@ -1108,22 +1146,23 @@ DashboardWidget describes a home-page widget. Span is its width in a twelve-colu
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Key`](../../internal/panelweb/module.go#L336) | `string` |
-| [`Title`](../../internal/panelweb/module.go#L337) | `string` |
-| [`Titles`](../../internal/panelweb/module.go#L338) | `map[string]string` |
-| [`Kind`](../../internal/panelweb/module.go#L339) | `WidgetKind` |
-| [`Component`](../../internal/panelweb/module.go#L340) | `string` |
-| [`Span`](../../internal/panelweb/module.go#L341) | `int` |
-| [`Destination`](../../internal/panelweb/module.go#L342) | `string` |
-| [`Permission`](../../internal/panelweb/module.go#L343) | `string` |
-| [`Feature`](../../internal/panelweb/module.go#L344) | `string` |
-| [`Authorize`](../../internal/panelweb/module.go#L345) | `func(*web.Request) error` |
-| [`Load`](../../internal/panelweb/module.go#L346) | `func(*web.Request) (WidgetData, error)` |
-| [`EmptyState`](../../internal/panelweb/module.go#L347) | `*WidgetEmptyState` |
+| [`Tooltip`](../../internal/panelweb/module.go#L338) | `string` |
+| [`Key`](../../internal/panelweb/module.go#L340) | `string` |
+| [`Title`](../../internal/panelweb/module.go#L341) | `string` |
+| [`Titles`](../../internal/panelweb/module.go#L342) | `map[string]string` |
+| [`Kind`](../../internal/panelweb/module.go#L343) | `WidgetKind` |
+| [`Component`](../../internal/panelweb/module.go#L344) | `string` |
+| [`Span`](../../internal/panelweb/module.go#L345) | `int` |
+| [`Destination`](../../internal/panelweb/module.go#L346) | `string` |
+| [`Permission`](../../internal/panelweb/module.go#L347) | `string` |
+| [`Feature`](../../internal/panelweb/module.go#L348) | `string` |
+| [`Authorize`](../../internal/panelweb/module.go#L349) | `func(*web.Request) error` |
+| [`Load`](../../internal/panelweb/module.go#L350) | `func(*web.Request) (WidgetData, error)` |
+| [`EmptyState`](../../internal/panelweb/module.go#L351) | `*WidgetEmptyState` |
 
 ### DeveloperAccess
 
-`type DeveloperAccess struct` · [Source](../../mcp.go#L64)
+`type DeveloperAccess struct` · [Source](../../mcp.go#L73)
 
 DeveloperAccess is a host's current grant for an opaque developer identity. Empty selections never grant access. The host must verify token purpose and expiry.
 
@@ -1135,7 +1174,7 @@ DeveloperAccess is a host's current grant for an opaque developer identity. Empt
 
 ### DeveloperCapabilities
 
-`type DeveloperCapabilities struct` · [Source](../../mcp.go#L72)
+`type DeveloperCapabilities struct` · [Source](../../mcp.go#L81)
 
 DeveloperCapabilities controls tool discovery, never individual resource access.
 
@@ -1146,7 +1185,7 @@ DeveloperCapabilities controls tool discovery, never individual resource access.
 
 ### DeveloperCatalogEntry
 
-`type DeveloperCatalogEntry struct` · [Source](../../mcp.go#L70)
+`type DeveloperCatalogEntry struct` · [Source](../../mcp.go#L79)
 
 DeveloperCatalogEntry summarizes an explicitly selected model registration.
 
@@ -1159,7 +1198,7 @@ DeveloperCatalogEntry summarizes an explicitly selected model registration.
 
 ### DeveloperClientContract
 
-`type DeveloperClientContract struct` · [Source](../../mcp.go#L78)
+`type DeveloperClientContract struct` · [Source](../../mcp.go#L87)
 
 DeveloperClientContract lists supported IDs in the active bundle. Pages are build capabilities, not routes or staff permissions.
 
@@ -1174,7 +1213,7 @@ DeveloperClientContract lists supported IDs in the active bundle. Pages are buil
 
 ### DeveloperResource
 
-`type DeveloperResource struct` · [Source](../../mcp.go#L68)
+`type DeveloperResource struct` · [Source](../../mcp.go#L77)
 
 DeveloperResource describes declarations, independent of any record or staff policy.
 
@@ -1196,7 +1235,7 @@ DeveloperResource describes declarations, independent of any record or staff pol
 
 ### DeveloperSession
 
-`type DeveloperSession struct` · [Source](../../mcp.go#L75)
+`type DeveloperSession struct` · [Source](../../mcp.go#L84)
 
 DeveloperSession is bound to one installed panel and one developer. It retains a verifier for the supplied credential, never a cached grant.
 
@@ -1357,49 +1396,59 @@ Field declares a model field exposed to the panel.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Slug`](../../resource/resource.go#L115) | `*resource.SlugOptions` |
-| [`RelationMany`](../../resource/resource.go#L117) | `bool` RelationMany is a form selection backed by native pivot rows, never a JSON column. |
-| [`MinItems`](../../resource/resource.go#L118) | `int` |
-| [`MaxItems`](../../resource/resource.go#L119) | `int` |
-| [`Initial`](../../resource/resource.go#L120) | `*resource.InitialValue` |
-| [`RichTextImages`](../../resource/resource.go#L121) | `resource.RichTextImageSource` |
-| [`RichTextMedia`](../../resource/resource.go#L122) | `resource.RichTextMediaLookup` |
-| [`RichTextPreset`](../../resource/resource.go#L123) | `resource.RichTextPreset` |
-| [`Upload`](../../resource/resource.go#L124) | `*resource.Upload` |
-| [`Key`](../../resource/resource.go#L125) | `string` |
-| [`Label`](../../resource/resource.go#L126) | `string` |
-| [`Kind`](../../resource/resource.go#L127) | `string` |
-| [`Component`](../../resource/resource.go#L128) | `string` |
-| [`Display`](../../resource/resource.go#L129) | `string` |
-| [`Currency`](../../resource/resource.go#L130) | `string` |
-| [`Badges`](../../resource/resource.go#L131) | `map[string]resource.Badge` |
-| [`Read`](../../resource/resource.go#L132) | `bool` |
-| [`HideOnIndex`](../../resource/resource.go#L134) | `bool` HideOnIndex and HideOnDetail change presentation only. Read controls disclosure. |
-| [`HideOnDetail`](../../resource/resource.go#L135) | `bool` |
-| [`Create`](../../resource/resource.go#L136) | `bool` |
-| [`Update`](../../resource/resource.go#L137) | `bool` |
-| [`Filter`](../../resource/resource.go#L138) | `bool` |
-| [`Sortable`](../../resource/resource.go#L139) | `bool` |
-| [`Required`](../../resource/resource.go#L140) | `bool` |
-| [`Nullable`](../../resource/resource.go#L141) | `bool` |
-| [`Column`](../../resource/resource.go#L142) | `string` |
-| [`Precognitive`](../../resource/resource.go#L145) | `bool` Precognitive fields share native validation rules between live checks and writes. |
-| [`LiveRules`](../../resource/resource.go#L146) | `[]validation.Rule` |
-| [`RichTextUpload`](../../resource/resource.go#L149) | `*resource.RichTextAttachmentUpload` RichTextUpload reuses an attachment resource; only the authorized form receives its actions. |
-| [`UploadProfile`](../../resource/resource.go#L151) | `*string` UploadProfile and ConfigureUpload are host-only declarations resolved during panel startup. |
-| [`ConfigureUpload`](../../resource/resource.go#L152) | `func(*resource.Upload)` |
-| [`Searchable`](../../resource/resource.go#L154) | `bool` Searchable opts a mapped text value into server-side list search. |
-| [`ChoiceSearchColumn`](../../resource/resource.go#L156) | `string` ChoiceSearchColumn opts an editable relation's existing choices into search. |
-| [`Tree`](../../resource/resource.go#L158) | `*resource.Tree` Tree configures an editable BelongsTo or BelongsToMany relation as a hierarchical picker. |
-| [`Gallery`](../../resource/resource.go#L160) | `*resource.GalleryUpload` Gallery binds this virtual field to an ordered attachment resource. |
-| [`ListText`](../../resource/resource.go#L162) | `any` ListText is the typed server formatter set by fields.DisplayUsing. |
-| [`ListLink`](../../resource/resource.go#L165) | `any` ListLink is the typed, context-aware link configured by fields.LinkUsing or fields.ExternalLinkUsing. |
-| [`ExternalLink`](../../resource/resource.go#L167) | `bool` ExternalLink opts this field into absolute HTTPS links instead of panel paths. |
-| [`Options`](../../resource/resource.go#L169) | `[]resource.Choice` Options are the static choices for Select and MultiSelect. |
-| [`Labels`](../../resource/resource.go#L170) | `map[string]string` |
-| [`ToggleFilter`](../../resource/resource.go#L173) | `resource.Filter` ToggleFilter optionally projects this readable boolean field as a named checkbox. Only the compiled filter descriptor is sent to clients. |
-| [`MaxJSONBytes`](../../resource/resource.go#L175) | `int` MaxJSONBytes limits the encoded byte size of a JSON field (default 64 KiB). |
-| [`MaxJSONDepth`](../../resource/resource.go#L177) | `int` MaxJSONDepth limits the container nesting depth of a JSON field (default 16). |
+| [`Translation`](../../resource/resource.go#L115) | `*resource.Translation` |
+| [`TranslationInput`](../../resource/resource.go#L116) | `*resource.TranslationInput` |
+| [`Placeholder`](../../resource/resource.go#L117) | `string` |
+| [`MaxLength`](../../resource/resource.go#L118) | `int` |
+| [`StrictLimit`](../../resource/resource.go#L119) | `bool` |
+| [`Counter`](../../resource/resource.go#L120) | `bool` |
+| [`Tooltip`](../../resource/resource.go#L121) | `string` |
+| [`ListTooltip`](../../resource/resource.go#L122) | `any` |
+| [`Rating`](../../resource/resource.go#L123) | `*resource.RatingOptions` |
+| [`Slug`](../../resource/resource.go#L124) | `*resource.SlugOptions` |
+| [`ChoiceMode`](../../resource/resource.go#L125) | `string` |
+| [`RelationMany`](../../resource/resource.go#L127) | `bool` RelationMany is a form selection backed by native pivot rows, never a JSON column. |
+| [`MinItems`](../../resource/resource.go#L128) | `int` |
+| [`MaxItems`](../../resource/resource.go#L129) | `int` |
+| [`Initial`](../../resource/resource.go#L130) | `*resource.InitialValue` |
+| [`RichTextImages`](../../resource/resource.go#L131) | `resource.RichTextImageSource` |
+| [`RichTextMedia`](../../resource/resource.go#L132) | `resource.RichTextMediaLookup` |
+| [`RichTextPreset`](../../resource/resource.go#L133) | `resource.RichTextPreset` |
+| [`Upload`](../../resource/resource.go#L134) | `*resource.Upload` |
+| [`Key`](../../resource/resource.go#L135) | `string` |
+| [`Label`](../../resource/resource.go#L136) | `string` |
+| [`Kind`](../../resource/resource.go#L137) | `string` |
+| [`Component`](../../resource/resource.go#L138) | `string` |
+| [`Display`](../../resource/resource.go#L139) | `string` |
+| [`Currency`](../../resource/resource.go#L140) | `string` |
+| [`Badges`](../../resource/resource.go#L141) | `map[string]resource.Badge` |
+| [`Read`](../../resource/resource.go#L142) | `bool` |
+| [`HideOnIndex`](../../resource/resource.go#L144) | `bool` HideOnIndex and HideOnDetail change presentation only. Read controls disclosure. |
+| [`HideOnDetail`](../../resource/resource.go#L145) | `bool` |
+| [`Create`](../../resource/resource.go#L146) | `bool` |
+| [`Update`](../../resource/resource.go#L147) | `bool` |
+| [`Filter`](../../resource/resource.go#L148) | `bool` |
+| [`Sortable`](../../resource/resource.go#L149) | `bool` |
+| [`Required`](../../resource/resource.go#L150) | `bool` |
+| [`Nullable`](../../resource/resource.go#L151) | `bool` |
+| [`Column`](../../resource/resource.go#L152) | `string` |
+| [`Precognitive`](../../resource/resource.go#L155) | `bool` Precognitive fields share native validation rules between live checks and writes. |
+| [`LiveRules`](../../resource/resource.go#L156) | `[]validation.Rule` |
+| [`RichTextUpload`](../../resource/resource.go#L159) | `*resource.RichTextAttachmentUpload` RichTextUpload reuses an attachment resource; only the authorized form receives its actions. |
+| [`UploadProfile`](../../resource/resource.go#L161) | `*string` UploadProfile and ConfigureUpload are host-only declarations resolved during panel startup. |
+| [`ConfigureUpload`](../../resource/resource.go#L162) | `func(*resource.Upload)` |
+| [`Searchable`](../../resource/resource.go#L164) | `bool` Searchable opts a mapped text value into server-side list search. |
+| [`ChoiceSearchColumn`](../../resource/resource.go#L166) | `string` ChoiceSearchColumn opts an editable relation's existing choices into search. |
+| [`Tree`](../../resource/resource.go#L168) | `*resource.Tree` Tree configures an editable BelongsTo or BelongsToMany relation as a hierarchical picker. |
+| [`Gallery`](../../resource/resource.go#L170) | `*resource.GalleryUpload` Gallery binds this virtual field to an ordered attachment resource. |
+| [`ListText`](../../resource/resource.go#L172) | `any` ListText is the typed server formatter set by fields.DisplayUsing. |
+| [`ListLink`](../../resource/resource.go#L175) | `any` ListLink is the typed, context-aware link configured by fields.LinkUsing or fields.ExternalLinkUsing. |
+| [`ExternalLink`](../../resource/resource.go#L177) | `bool` ExternalLink opts this field into absolute HTTPS links instead of panel paths. |
+| [`Options`](../../resource/resource.go#L179) | `[]resource.Choice` Options are the static choices for Select and MultiSelect. |
+| [`Labels`](../../resource/resource.go#L180) | `map[string]string` |
+| [`ToggleFilter`](../../resource/resource.go#L183) | `resource.Filter` ToggleFilter optionally projects this readable boolean field as a named checkbox. Only the compiled filter descriptor is sent to clients. |
+| [`MaxJSONBytes`](../../resource/resource.go#L185) | `int` MaxJSONBytes limits the encoded byte size of a JSON field (default 64 KiB). |
+| [`MaxJSONDepth`](../../resource/resource.go#L187) | `int` MaxJSONDepth limits the container nesting depth of a JSON field (default 16). |
 
 ### FormActionSpec
 
@@ -1409,23 +1458,24 @@ FormActionSpec configures an action with a typed input form.
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`AllowBulk`](../../internal/laravelmodel/action_spec.go#L178) | `AllowBulk() FormActionSpec[T, Input]` AllowBulk enables atomic execution for the selection using one input. |
-| [`Authorize`](../../internal/laravelmodel/action_spec.go#L121) | `Authorize(check func(context.Context, T) error) FormActionSpec[T, Input]` Authorize requires a policy granting this action on a specific record. |
-| [`Available`](../../internal/laravelmodel/action_spec.go#L128) | `Available(check func(context.Context, T) string) FormActionSpec[T, Input]` Available returns a public reason when a permitted action cannot run in the current state. The empty string means available. |
-| [`ChoiceLabels`](../../internal/laravelmodel/action_spec.go#L140) | `ChoiceLabels(field string, labels map[string]map[string]string) FormActionSpec[T, Input]` ChoiceLabels translates a select field's options, keyed by value and then language. |
-| [`Confirm`](../../internal/laravelmodel/action_spec.go#L109) | `Confirm(message string) FormActionSpec[T, Input]` Confirm asks for confirmation in the same dialog as the form, if present. |
-| [`ConfirmLabels`](../../internal/laravelmodel/action_spec.go#L115) | `ConfirmLabels(labels map[string]string) FormActionSpec[T, Input]` ConfirmLabels provides localized confirmation prompts. |
-| [`Danger`](../../internal/laravelmodel/action_spec.go#L103) | `Danger() FormActionSpec[T, Input]` Danger gives a destructive command its warning style. |
-| [`DisabledLabels`](../../internal/laravelmodel/action_spec.go#L134) | `DisabledLabels(labels map[string]map[string]string) FormActionSpec[T, Input]` DisabledLabels translates public reasons returned by Available, keyed by reason. |
-| [`Feature`](../../internal/laravelmodel/action_spec.go#L166) | `Feature(name string) FormActionSpec[T, Input]` Feature gates this record action behind a registered go.laravel.com/feature flag. When the flag is inactive, the action is hidden from rows and rejected with ErrNotFound. |
-| [`Fields`](../../internal/laravelmodel/action_spec.go#L184) | `Fields(fields ...resource.Field) FormActionSpec[T, Input]` Fields declares the form's own writable inputs, independent of the resource fields. |
-| [`Handle`](../../internal/laravelmodel/action_spec.go#L209) | `Handle(handler func(context.Context, T, Input) (map[string]any, error)) FormActionSpec[T, Input]` Handle supplies the side-effect-free callback that computes the changes under the record lock. The normal resource writer applies the result. |
-| [`Icon`](../../internal/laravelmodel/action_spec.go#L91) | `Icon(name string) FormActionSpec[T, Input]` Icon sets the name of an icon in the panel's icon set. |
-| [`Labels`](../../internal/laravelmodel/action_spec.go#L97) | `Labels(labels map[string]string) FormActionSpec[T, Input]` Labels provides localized action names. |
-| [`Permission`](../../internal/laravelmodel/action_spec.go#L158) | `Permission(key string) FormActionSpec[T, Input]` Permission requires this registered role permission in addition to the action policy. |
-| [`Primary`](../../internal/laravelmodel/action_spec.go#L85) | `Primary() FormActionSpec[T, Input]` Primary places this action directly in each authorized row. Only one record action per resource may be primary. Confirmation and checks still apply. |
-| [`Rules`](../../internal/laravelmodel/action_spec.go#L202) | `Rules(rules map[string]resource.FieldRules) FormActionSpec[T, Input]` Rules sets conditions on action form inputs. |
-| [`Writes`](../../internal/laravelmodel/action_spec.go#L172) | `Writes(keys ...string) FormActionSpec[T, Input]` Writes limits the handler's result to the specified public scalar fields. |
+| [`AllowBulk`](../../internal/laravelmodel/action_spec.go#L184) | `AllowBulk() FormActionSpec[T, Input]` AllowBulk enables atomic execution for the selection using one input. |
+| [`Authorize`](../../internal/laravelmodel/action_spec.go#L127) | `Authorize(check func(context.Context, T) error) FormActionSpec[T, Input]` Authorize requires a policy granting this action on a specific record. |
+| [`Available`](../../internal/laravelmodel/action_spec.go#L134) | `Available(check func(context.Context, T) string) FormActionSpec[T, Input]` Available returns a public reason when a permitted action cannot run in the current state. The empty string means available. |
+| [`ChoiceLabels`](../../internal/laravelmodel/action_spec.go#L146) | `ChoiceLabels(field string, labels map[string]map[string]string) FormActionSpec[T, Input]` ChoiceLabels translates a select field's options, keyed by value and then language. |
+| [`Confirm`](../../internal/laravelmodel/action_spec.go#L115) | `Confirm(message string) FormActionSpec[T, Input]` Confirm asks for confirmation in the same dialog as the form, if present. |
+| [`ConfirmLabels`](../../internal/laravelmodel/action_spec.go#L121) | `ConfirmLabels(labels map[string]string) FormActionSpec[T, Input]` ConfirmLabels provides localized confirmation prompts. |
+| [`Danger`](../../internal/laravelmodel/action_spec.go#L109) | `Danger() FormActionSpec[T, Input]` Danger gives a destructive command its warning style. |
+| [`DisabledLabels`](../../internal/laravelmodel/action_spec.go#L140) | `DisabledLabels(labels map[string]map[string]string) FormActionSpec[T, Input]` DisabledLabels translates public reasons returned by Available, keyed by reason. |
+| [`Feature`](../../internal/laravelmodel/action_spec.go#L172) | `Feature(name string) FormActionSpec[T, Input]` Feature gates this record action behind a registered go.laravel.com/feature flag. When the flag is inactive, the action is hidden from rows and rejected with ErrNotFound. |
+| [`Fields`](../../internal/laravelmodel/action_spec.go#L190) | `Fields(fields ...resource.Field) FormActionSpec[T, Input]` Fields declares the form's own writable inputs, independent of the resource fields. |
+| [`Handle`](../../internal/laravelmodel/action_spec.go#L215) | `Handle(handler func(context.Context, T, Input) (map[string]any, error)) FormActionSpec[T, Input]` Handle supplies the side-effect-free callback that computes the changes under the record lock. The normal resource writer applies the result. |
+| [`Icon`](../../internal/laravelmodel/action_spec.go#L97) | `Icon(name string) FormActionSpec[T, Input]` Icon sets the name of an icon in the panel's icon set. |
+| [`Labels`](../../internal/laravelmodel/action_spec.go#L103) | `Labels(labels map[string]string) FormActionSpec[T, Input]` Labels provides localized action names. |
+| [`Permission`](../../internal/laravelmodel/action_spec.go#L164) | `Permission(key string) FormActionSpec[T, Input]` Permission requires this registered role permission in addition to the action policy. |
+| [`Primary`](../../internal/laravelmodel/action_spec.go#L91) | `Primary() FormActionSpec[T, Input]` Primary places this action directly in each authorized row. Only one record action per resource may be primary. Confirmation and checks still apply. |
+| [`Rules`](../../internal/laravelmodel/action_spec.go#L208) | `Rules(rules map[string]resource.FieldRules) FormActionSpec[T, Input]` Rules sets conditions on action form inputs. |
+| [`Tooltip`](../../internal/laravelmodel/action_spec.go#L84) | `Tooltip(text string) FormActionSpec[T, Input]` Tooltip adds plain text guidance to permitted action controls. |
+| [`Writes`](../../internal/laravelmodel/action_spec.go#L178) | `Writes(keys ...string) FormActionSpec[T, Input]` Writes limits the handler's result to the specified public scalar fields. |
 
 ### Grid
 
@@ -1435,20 +1485,21 @@ Grid is a page of authorized display data. All paths, including pagination links
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Title`](../../standalone.go#L60) | `string` |
-| [`Description`](../../standalone.go#L61) | `string` |
-| [`Columns`](../../standalone.go#L62) | `[]GridColumn` |
-| [`Rows`](../../standalone.go#L63) | `[]GridRow` |
-| [`Links`](../../standalone.go#L64) | `[]GridAction` |
-| [`EmptyLabel`](../../standalone.go#L65) | `string` |
-| [`Previous`](../../standalone.go#L66) | `string` |
-| [`Next`](../../standalone.go#L67) | `string` |
-| [`Searchable`](../../standalone.go#L68) | `bool` |
-| [`SummaryFields`](../../standalone.go#L71) | `[]string` SummaryFields lists the columns shown before expanding a narrow row. By default every declared column is shown. Only declared keys are valid. |
-| [`Filters`](../../standalone.go#L73) | `[]form.Field` Filters accepts form.Text and form.Select controls. The host applies them. |
-| [`PageSizes`](../../standalone.go#L75) | `[]int` PageSizes lists the allowed sizes. The first is the default. |
-| [`Query`](../../standalone.go#L77) | `datagrid.Query` Query is the current selection, supplied by the host or filled by ReadQuery. |
-| [`Navigation`](../../standalone.go#L79) | `datagrid.Navigation` Navigation accepts the native pager result, including numbered links. |
+| [`Tooltip`](../../standalone.go#L60) | `string` |
+| [`Title`](../../standalone.go#L61) | `string` |
+| [`Description`](../../standalone.go#L62) | `string` |
+| [`Columns`](../../standalone.go#L63) | `[]GridColumn` |
+| [`Rows`](../../standalone.go#L64) | `[]GridRow` |
+| [`Links`](../../standalone.go#L65) | `[]GridAction` |
+| [`EmptyLabel`](../../standalone.go#L66) | `string` |
+| [`Previous`](../../standalone.go#L67) | `string` |
+| [`Next`](../../standalone.go#L68) | `string` |
+| [`Searchable`](../../standalone.go#L69) | `bool` |
+| [`SummaryFields`](../../standalone.go#L72) | `[]string` SummaryFields lists the columns shown before expanding a narrow row. By default every declared column is shown. Only declared keys are valid. |
+| [`Filters`](../../standalone.go#L74) | `[]form.Field` Filters accepts form.Text and form.Select controls. The host applies them. |
+| [`PageSizes`](../../standalone.go#L76) | `[]int` PageSizes lists the allowed sizes. The first is the default. |
+| [`Query`](../../standalone.go#L78) | `datagrid.Query` Query is the current selection, supplied by the host or filled by ReadQuery. |
+| [`Navigation`](../../standalone.go#L80) | `datagrid.Navigation` Navigation accepts the native pager result, including numbered links. |
 
 | Method | Signature and behavior |
 | --- | --- |
@@ -1456,46 +1507,49 @@ Grid is a page of authorized display data. All paths, including pagination links
 
 ### GridAction
 
-`type GridAction struct` · [Source](../../standalone.go#L102)
+`type GridAction struct` · [Source](../../standalone.go#L105)
 
 GridAction navigates to Path unless Method names a write. The application authorizes each action again on receipt, including its row and Body. Writes expect a successful JSON response or 204/205, as in RenderForm.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Key`](../../standalone.go#L103) | `string` |
-| [`Label`](../../standalone.go#L104) | `string` |
-| [`Path`](../../standalone.go#L105) | `string` |
-| [`Icon`](../../standalone.go#L107) | `string` Icon is a panel icon name. Unrecognized custom actions keep their label in the row menu. |
-| [`Overflow`](../../standalone.go#L109) | `bool` Overflow moves an icon action into the row menu. It applies only to row actions. |
-| [`Method`](../../standalone.go#L110) | `string` |
-| [`Body`](../../standalone.go#L111) | `map[string]string` |
-| [`Confirm`](../../standalone.go#L112) | `string` |
-| [`Success`](../../standalone.go#L113) | `string` |
+| [`Tooltip`](../../standalone.go#L106) | `string` |
+| [`Key`](../../standalone.go#L107) | `string` |
+| [`Label`](../../standalone.go#L108) | `string` |
+| [`Path`](../../standalone.go#L109) | `string` |
+| [`Icon`](../../standalone.go#L111) | `string` Icon is a panel icon name. Unrecognized custom actions keep their label in the row menu. |
+| [`Overflow`](../../standalone.go#L113) | `bool` Overflow moves an icon action into the row menu. It applies only to row actions. |
+| [`Method`](../../standalone.go#L114) | `string` |
+| [`Body`](../../standalone.go#L115) | `map[string]string` |
+| [`Confirm`](../../standalone.go#L116) | `string` |
+| [`Success`](../../standalone.go#L117) | `string` |
 
 ### GridColumn
 
-`type GridColumn struct` · [Source](../../standalone.go#L83)
+`type GridColumn struct` · [Source](../../standalone.go#L84)
 
 GridColumn names a visible column in the projected rows.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Key`](../../standalone.go#L84) | `string` |
-| [`Label`](../../standalone.go#L85) | `string` |
-| [`Sortable`](../../standalone.go#L86) | `bool` |
-| [`Format`](../../standalone.go#L89) | `string` Format "datetime" localizes an RFC 3339 value in the reader's time zone. Use "timestamp" to include seconds, for example in an audit log. |
+| [`Tooltip`](../../standalone.go#L85) | `string` |
+| [`Key`](../../standalone.go#L86) | `string` |
+| [`Label`](../../standalone.go#L87) | `string` |
+| [`Sortable`](../../standalone.go#L88) | `bool` |
+| [`Format`](../../standalone.go#L91) | `string` Format "datetime" localizes an RFC 3339 value in the reader's time zone. Use "timestamp" to include seconds, for example in an audit log. |
 
 ### GridRow
 
-`type GridRow struct` · [Source](../../standalone.go#L93)
+`type GridRow struct` · [Source](../../standalone.go#L95)
 
 GridRow contains only values and actions this reader may see.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`ID`](../../standalone.go#L94) | `string` |
-| [`Values`](../../standalone.go#L95) | `map[string]any` |
-| [`Actions`](../../standalone.go#L96) | `[]GridAction` |
+| [`FieldTooltips`](../../standalone.go#L96) | `map[string]string` |
+| [`ID`](../../standalone.go#L97) | `string` |
+| [`Values`](../../standalone.go#L98) | `map[string]any` |
+| [`Actions`](../../standalone.go#L99) | `[]GridAction` |
 
 ### Group
 
@@ -1511,14 +1565,15 @@ HeaderLink opens one authorized destination or filtered resource list in the sha
 
 | Field | Type and behavior |
 | --- | --- |
-| [`ID`](../../internal/panelweb/module.go#L200) | `string` |
-| [`Label`](../../internal/panelweb/module.go#L201) | `string` |
-| [`Labels`](../../internal/panelweb/module.go#L202) | `map[string]string` |
-| [`Icon`](../../internal/panelweb/module.go#L203) | `string` |
-| [`Destination`](../../internal/panelweb/module.go#L204) | `string` |
-| [`Link`](../../internal/panelweb/module.go#L205) | `ResourceListLink` |
-| [`Authorize`](../../internal/panelweb/module.go#L206) | `func(*web.Request) error` |
-| [`Count`](../../internal/panelweb/module.go#L207) | `func(*web.Request) (int, error)` |
+| [`Tooltip`](../../internal/panelweb/module.go#L202) | `string` |
+| [`ID`](../../internal/panelweb/module.go#L203) | `string` |
+| [`Label`](../../internal/panelweb/module.go#L204) | `string` |
+| [`Labels`](../../internal/panelweb/module.go#L205) | `map[string]string` |
+| [`Icon`](../../internal/panelweb/module.go#L206) | `string` |
+| [`Destination`](../../internal/panelweb/module.go#L207) | `string` |
+| [`Link`](../../internal/panelweb/module.go#L208) | `ResourceListLink` |
+| [`Authorize`](../../internal/panelweb/module.go#L209) | `func(*web.Request) error` |
+| [`Count`](../../internal/panelweb/module.go#L210) | `func(*web.Request) (int, error)` |
 
 ### HistoryChange
 
@@ -1830,7 +1885,7 @@ LocaleOptions configures supported panel languages and optional server-shared tr
 | --- | --- |
 | [`Contains`](../../internal/locale/locale.go#L248) | `Contains(language string) bool` Contains reports whether language is declared in o.Supported. |
 | [`IsDefaultOnly`](../../internal/locale/locale.go#L255) | `IsDefaultOnly() bool` IsDefaultOnly reports whether only Flint's built-in en/ru locales are configured. |
-| [`MessagesFor`](../../internal/locale/locale.go#L263) | `MessagesFor(language string) map[string]string` MessagesFor returns a merged translation dictionary for language (base tag + exact tag). |
+| [`MessagesFor`](../../internal/locale/locale.go#L273) | `MessagesFor(language string) map[string]string` MessagesFor returns a merged translation dictionary for language (base tag + exact tag). |
 
 ### LocaleSpec
 
@@ -1847,35 +1902,56 @@ LocaleSpec describes one selectable panel language.
 
 ### MCPCatalogEntry
 
-`type MCPCatalogEntry struct` · [Source](../../mcp.go#L42)
+`type MCPCatalogEntry struct` · [Source](../../mcp.go#L49)
 
 MCPCatalogEntry describes the effective capabilities of a single resource.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Key`](../../internal/laravelmodel/read_projection.go#L48) | `string` |
-| [`Title`](../../internal/laravelmodel/read_projection.go#L49) | `string` |
-| [`List`](../../internal/laravelmodel/read_projection.go#L50) | `[]MCPField` |
-| [`Detail`](../../internal/laravelmodel/read_projection.go#L51) | `[]MCPField` |
-| [`ProposeCreate`](../../internal/laravelmodel/read_projection.go#L52) | `[]MCPField` |
-| [`ProposeUpdate`](../../internal/laravelmodel/read_projection.go#L53) | `[]MCPField` |
-| [`Filters`](../../internal/laravelmodel/read_projection.go#L54) | `[]MCPField` |
-| [`Sorts`](../../internal/laravelmodel/read_projection.go#L55) | `[]string` |
-| [`PageSize`](../../internal/laravelmodel/read_projection.go#L56) | `int` |
+| [`DirectCreate`](../../internal/laravelmodel/read_projection.go#L53) | `[]string` |
+| [`DirectUpdate`](../../internal/laravelmodel/read_projection.go#L54) | `[]string` |
+| [`BulkUpdate`](../../internal/laravelmodel/read_projection.go#L55) | `[]string` |
+| [`QueueUpdate`](../../internal/laravelmodel/read_projection.go#L56) | `[]string` |
+| [`Summary`](../../internal/laravelmodel/read_projection.go#L57) | `[]MCPField` |
+| [`Key`](../../internal/laravelmodel/read_projection.go#L58) | `string` |
+| [`Title`](../../internal/laravelmodel/read_projection.go#L59) | `string` |
+| [`List`](../../internal/laravelmodel/read_projection.go#L60) | `[]MCPField` |
+| [`Detail`](../../internal/laravelmodel/read_projection.go#L61) | `[]MCPField` |
+| [`ProposeCreate`](../../internal/laravelmodel/read_projection.go#L62) | `[]MCPField` |
+| [`ProposeUpdate`](../../internal/laravelmodel/read_projection.go#L63) | `[]MCPField` |
+| [`Filters`](../../internal/laravelmodel/read_projection.go#L64) | `[]MCPField` |
+| [`Sorts`](../../internal/laravelmodel/read_projection.go#L65) | `[]string` |
+| [`PageSize`](../../internal/laravelmodel/read_projection.go#L66) | `int` |
+
+### MCPChange
+
+`type MCPChange struct` · [Source](../../mcp.go#L60)
+
+| Field | Type and behavior |
+| --- | --- |
+| [`ID`](../../internal/modules/mcp/commands.go#L21) | `string` |
+| [`Version`](../../internal/modules/mcp/commands.go#L22) | `string` |
+| [`Values`](../../internal/modules/mcp/commands.go#L23) | `map[string]any` |
 
 ### MCPConfig
 
-`type MCPConfig struct` · [Source](../../mcp.go#L38)
+`type MCPConfig struct` · [Source](../../mcp.go#L43)
 
 MCPConfig binds a key to an application partition when the host selects one. Scope.Current must derive it from trusted state. Restore verifies membership and returns a child of the supplied context, preserving its cancellation.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Scope`](../../internal/modules/mcp/module.go#L32) | `OperationScope` |
+| [`Scope`](../../internal/modules/mcp/module.go#L34) | `OperationScope` |
+| [`DefaultGrantDays`](../../internal/modules/mcp/module.go#L36) | `int` New personal keys and remote grants default to 30 days, capped at MaxGrantDays (90 by default). |
+| [`MaxGrantDays`](../../internal/modules/mcp/module.go#L36) | `int` New personal keys and remote grants default to 30 days, capped at MaxGrantDays (90 by default). |
+
+| Method | Signature and behavior |
+| --- | --- |
+| [`WithSection`](../../internal/modules/mcp/module.go#L41) | `WithSection(key string, section MCPSection) MCPConfig` WithSection returns a config with an independent set of host callbacks. Keep Config comparable for existing callers that check for a zero config. |
 
 ### MCPDeveloperConfig
 
-`type MCPDeveloperConfig struct` · [Source](../../mcp.go#L66)
+`type MCPDeveloperConfig struct` · [Source](../../mcp.go#L75)
 
 MCPDeveloperConfig limits the metadata a local developer command can disclose.
 
@@ -1887,25 +1963,25 @@ MCPDeveloperConfig limits the metadata a local developer command can disclose.
 
 ### MCPField
 
-`type MCPField struct` · [Source](../../mcp.go#L44)
+`type MCPField struct` · [Source](../../mcp.go#L51)
 
 MCPField describes one projected scalar or accepted filter.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Key`](../../internal/laravelmodel/read_projection.go#L35) | `string` |
-| [`Label`](../../internal/laravelmodel/read_projection.go#L36) | `string` |
-| [`Kind`](../../internal/laravelmodel/read_projection.go#L37) | `string` |
-| [`Currency`](../../internal/laravelmodel/read_projection.go#L38) | `string` |
-| [`MinorUnits`](../../internal/laravelmodel/read_projection.go#L39) | `bool` |
-| [`FractionDigits`](../../internal/laravelmodel/read_projection.go#L40) | `*int` |
-| [`Target`](../../internal/laravelmodel/read_projection.go#L41) | `string` |
-| [`Nullable`](../../internal/laravelmodel/read_projection.go#L42) | `bool` |
-| [`Choices`](../../internal/laravelmodel/read_projection.go#L43) | `[]resource.Choice` |
+| [`Key`](../../internal/laravelmodel/read_projection.go#L40) | `string` |
+| [`Label`](../../internal/laravelmodel/read_projection.go#L41) | `string` |
+| [`Kind`](../../internal/laravelmodel/read_projection.go#L42) | `string` |
+| [`Currency`](../../internal/laravelmodel/read_projection.go#L43) | `string` |
+| [`MinorUnits`](../../internal/laravelmodel/read_projection.go#L44) | `bool` |
+| [`FractionDigits`](../../internal/laravelmodel/read_projection.go#L45) | `*int` |
+| [`Target`](../../internal/laravelmodel/read_projection.go#L46) | `string` |
+| [`Nullable`](../../internal/laravelmodel/read_projection.go#L47) | `bool` |
+| [`Choices`](../../internal/laravelmodel/read_projection.go#L48) | `[]resource.Choice` |
 
 ### MCPIdentity
 
-`type MCPIdentity struct` · [Source](../../mcp.go#L56)
+`type MCPIdentity struct` · [Source](../../mcp.go#L65)
 
 MCPIdentity is the verified user access token projection from the host. The HTTP adapter never passes the raw token to the panel.
 
@@ -1921,34 +1997,35 @@ MCPIdentity is the verified user access token projection from the host. The HTTP
 
 ### MCPPage
 
-`type MCPPage struct` · [Source](../../mcp.go#L46)
+`type MCPPage struct` · [Source](../../mcp.go#L53)
 
 MCPPage is a projected page without panel controls or editor state.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Items`](../../internal/laravelmodel/read_projection.go#L61) | `[]map[string]any` |
-| [`Page`](../../internal/laravelmodel/read_projection.go#L62) | `int` |
-| [`PageSize`](../../internal/laravelmodel/read_projection.go#L63) | `int` |
-| [`HasNext`](../../internal/laravelmodel/read_projection.go#L64) | `bool` |
+| [`Items`](../../internal/laravelmodel/read_projection.go#L71) | `[]map[string]any` |
+| [`Page`](../../internal/laravelmodel/read_projection.go#L72) | `int` |
+| [`PageSize`](../../internal/laravelmodel/read_projection.go#L73) | `int` |
+| [`HasNext`](../../internal/laravelmodel/read_projection.go#L74) | `bool` |
 
 ### MCPProposal
 
-`type MCPProposal struct` · [Source](../../mcp.go#L52)
+`type MCPProposal struct` · [Source](../../mcp.go#L61)
 
 | Field | Type and behavior |
 | --- | --- |
-| [`ProposalID`](../../internal/modules/mcp/proposals.go#L32) | `string` |
-| [`Operation`](../../internal/modules/mcp/proposals.go#L33) | `string` |
-| [`Status`](../../internal/modules/mcp/proposals.go#L34) | `string` |
-| [`Changes`](../../internal/modules/mcp/proposals.go#L35) | `[]MCPProposalChange` |
-| [`ReviewURL`](../../internal/modules/mcp/proposals.go#L36) | `string` |
-| [`ReviewPath`](../../internal/modules/mcp/proposals.go#L37) | `string` |
-| [`ExpiresAt`](../../internal/modules/mcp/proposals.go#L38) | `*time.Time` |
+| [`OperationID`](../../internal/modules/mcp/proposals.go#L32) | `string` |
+| [`ProposalID`](../../internal/modules/mcp/proposals.go#L33) | `string` |
+| [`Operation`](../../internal/modules/mcp/proposals.go#L34) | `string` |
+| [`Status`](../../internal/modules/mcp/proposals.go#L35) | `string` |
+| [`Changes`](../../internal/modules/mcp/proposals.go#L36) | `[]MCPProposalChange` |
+| [`ReviewURL`](../../internal/modules/mcp/proposals.go#L37) | `string` |
+| [`ReviewPath`](../../internal/modules/mcp/proposals.go#L38) | `string` |
+| [`ExpiresAt`](../../internal/modules/mcp/proposals.go#L39) | `*time.Time` |
 
 ### MCPProposalChange
 
-`type MCPProposalChange struct` · [Source](../../mcp.go#L51)
+`type MCPProposalChange struct` · [Source](../../mcp.go#L59)
 
 MCPProposalChange contains only the explicitly authorized display values.
 
@@ -1965,78 +2042,130 @@ MCPProposalChange contains only the explicitly authorized display values.
 
 ### MCPProposalStatus
 
-`type MCPProposalStatus struct` · [Source](../../mcp.go#L53)
+`type MCPProposalStatus struct` · [Source](../../mcp.go#L62)
 
 | Field | Type and behavior |
 | --- | --- |
-| [`ProposalID`](../../internal/modules/mcp/proposals.go#L42) | `string` |
-| [`Status`](../../internal/modules/mcp/proposals.go#L43) | `string` |
+| [`ProposalID`](../../internal/modules/mcp/proposals.go#L43) | `string` |
+| [`Status`](../../internal/modules/mcp/proposals.go#L44) | `string` |
 
 ### MCPReader
 
-`type MCPReader struct` · [Source](../../mcp.go#L49)
+`type MCPReader struct` · [Source](../../mcp.go#L57)
 
 MCPReader is bound to one panel and credential. It never caches an authorization decision, membership, model data or the cleartext token.
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`Catalog`](../../internal/modules/mcp/module.go#L337) | `Catalog(ctx context.Context) ([]MCPCatalogEntry, error)` Catalog reports accessible operations without fetching any model rows. |
-| [`CheckRemote`](../../internal/modules/mcp/remote.go#L224) | `CheckRemote(ctx context.Context) error` CheckRemote repeats admission and the resource policies for this request's buffered response. Ordinary reads check row visibility during the query. Proposal snapshots also require a current review of the record and relations. |
-| [`DiscloseProposalTools`](../../internal/modules/mcp/permissions.go#L224) | `DiscloseProposalTools()` DiscloseProposalTools includes the advertised operations in CheckRemote. Registering tools for a request does not itself disclose their schemas. |
-| [`List`](../../internal/modules/mcp/module.go#L382) | `List(ctx context.Context, key string, query resource.Query) (MCPPage, error)` List reads a page of visible records using only approved query controls. |
-| [`ProposalScopeRequired`](../../internal/modules/mcp/remote_proposals.go#L111) | `ProposalScopeRequired(operation string, resourceKey string) bool` ProposalScopeRequired reports whether the requested operation would be available if this HTTP caller obtained the additional OAuth scope. |
-| [`ProposalStatus`](../../internal/modules/mcp/proposals.go#L264) | `ProposalStatus(ctx context.Context, id string) (MCPProposalStatus, error)` ProposalStatus reveals no historical values, action URL or browser proof. |
-| [`ProposalTools`](../../internal/modules/mcp/permissions.go#L218) | `ProposalTools() (create bool, update bool)` ProposalTools reports the tools to register at transport startup. Each call independently checks the current permissions and row policies. |
-| [`ProposeCreate`](../../internal/modules/mcp/proposals.go#L47) | `ProposeCreate(ctx context.Context, key string, values map[string]any, requestID string) (MCPProposal, error)` ProposeCreate prepares one candidate. Only an authenticated panel decision can insert it. |
-| [`ProposeUpdate`](../../internal/modules/mcp/proposals.go#L54) | `ProposeUpdate(ctx context.Context, key string, id string, values map[string]any, requestID string) (MCPProposal, error)` ProposeUpdate prepares one patch, leaving the original record untouched. |
-| [`Read`](../../internal/modules/mcp/module.go#L402) | `Read(ctx context.Context, key string, id string) (map[string]any, error)` Read returns only the declared detail values of a visible active row. |
-| [`RemoteGrantID`](../../internal/modules/mcp/remote.go#L214) | `RemoteGrantID() string` RemoteGrantID is an opaque audit identifier. Local readers have no remote grant. |
+| [`Catalog`](../../internal/modules/mcp/module.go#L390) | `Catalog(ctx context.Context) ([]MCPCatalogEntry, error)` Catalog reports accessible operations without fetching any model rows. |
+| [`CheckRemote`](../../internal/modules/mcp/remote.go#L244) | `CheckRemote(ctx context.Context) error` CheckRemote repeats admission and the resource policies for this request's buffered response. Ordinary reads check row visibility during the query. Proposal snapshots also require a current review of the record and relations. |
+| [`CommandTool`](../../internal/modules/mcp/write_permissions.go#L169) | `CommandTool() bool` |
+| [`Create`](../../internal/modules/mcp/create.go#L65) | `Create(ctx context.Context, key string, requestID string, values map[string]any) (MCPProposal, error)` Create requests an explicitly authorized insert. A mixed grant needs a single approval. ProposeCreate always requires approval, even on this key. |
+| [`CreateCommandTool`](../../internal/modules/mcp/create.go#L61) | `CreateCommandTool() bool` CreateCommandTool reports whether the separate create command is available. |
+| [`DiscloseProposalTools`](../../internal/modules/mcp/permissions.go#L266) | `DiscloseProposalTools()` DiscloseProposalTools includes the advertised operations in CheckRemote. Registering tools for a request does not itself disclose their schemas. |
+| [`List`](../../internal/modules/mcp/module.go#L443) | `List(ctx context.Context, key string, query resource.Query) (MCPPage, error)` List reads a page of visible records using only approved query controls. |
+| [`ProposalScopeRequired`](../../internal/modules/mcp/remote_proposals.go#L127) | `ProposalScopeRequired(operation string, resourceKey string) bool` ProposalScopeRequired reports whether the requested operation would be available if this HTTP caller obtained the additional OAuth scope. |
+| [`ProposalStatus`](../../internal/modules/mcp/proposals.go#L327) | `ProposalStatus(ctx context.Context, id string) (MCPProposalStatus, error)` ProposalStatus reveals no historical values, action URL or browser proof. |
+| [`ProposalTools`](../../internal/modules/mcp/permissions.go#L260) | `ProposalTools() (create bool, update bool)` ProposalTools reports the tools to register at transport startup. Each call independently checks the current permissions and row policies. |
+| [`ProposeCreate`](../../internal/modules/mcp/proposals.go#L48) | `ProposeCreate(ctx context.Context, key string, values map[string]any, requestID string) (MCPProposal, error)` ProposeCreate prepares one candidate. Only an authenticated panel decision can insert it. |
+| [`ProposeUpdate`](../../internal/modules/mcp/proposals.go#L55) | `ProposeUpdate(ctx context.Context, key string, id string, values map[string]any, requestID string) (MCPProposal, error)` ProposeUpdate prepares one patch, leaving the original record untouched. |
+| [`Read`](../../internal/modules/mcp/module.go#L463) | `Read(ctx context.Context, key string, id string) (map[string]any, error)` Read returns only the declared detail values of a visible active row. |
+| [`RemoteGrantID`](../../internal/modules/mcp/remote.go#L234) | `RemoteGrantID() string` RemoteGrantID is an opaque audit identifier. Local readers have no remote grant. |
+| [`Summary`](../../internal/modules/mcp/summary.go#L33) | `Summary(ctx context.Context, key string, filters map[string]string) (MCPSummaryResult, error)` |
+| [`SummaryTool`](../../internal/modules/mcp/summary.go#L17) | `SummaryTool() bool` SummaryTool indicates whether this connection can discover the tool. A tool invocation always loads a fresh decision. |
+| [`Update`](../../internal/modules/mcp/commands.go#L30) | `Update(ctx context.Context, key string, requestID string, changes []MCPChange, queued bool) (MCPProposal, error)` Update resolves an entire command before invoking a writer. An explicit proposal still uses ProposeUpdate, even when the field allows direct writes. |
 
 ### MCPRemoteClient
 
-`type MCPRemoteClient struct` · [Source](../../mcp.go#L58)
+`type MCPRemoteClient struct` · [Source](../../mcp.go#L67)
 
 MCPRemoteClient pins an OAuth client ID to its maximum set of operations on resources.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`ID`](../../internal/modules/mcp/remote.go#L38) | `string` |
-| [`Name`](../../internal/modules/mcp/remote.go#L38) | `string` |
-| [`Read`](../../internal/modules/mcp/remote.go#L39) | `[]string` |
-| [`ProposeCreate`](../../internal/modules/mcp/remote.go#L39) | `[]string` |
-| [`ProposeUpdate`](../../internal/modules/mcp/remote.go#L39) | `[]string` |
+| [`DirectCreate`](../../internal/modules/mcp/remote.go#L38) | `[]string` |
+| [`DirectUpdate`](../../internal/modules/mcp/remote.go#L38) | `[]string` |
+| [`BulkUpdate`](../../internal/modules/mcp/remote.go#L38) | `[]string` |
+| [`QueueUpdate`](../../internal/modules/mcp/remote.go#L38) | `[]string` |
+| [`Summary`](../../internal/modules/mcp/remote.go#L39) | `[]string` |
+| [`ID`](../../internal/modules/mcp/remote.go#L40) | `string` |
+| [`Name`](../../internal/modules/mcp/remote.go#L40) | `string` |
+| [`Read`](../../internal/modules/mcp/remote.go#L41) | `[]string` |
+| [`ProposeCreate`](../../internal/modules/mcp/remote.go#L41) | `[]string` |
+| [`ProposeUpdate`](../../internal/modules/mcp/remote.go#L41) | `[]string` |
 
 ### MCPRemoteConfig
 
-`type MCPRemoteConfig struct` · [Source](../../mcp.go#L61)
+`type MCPRemoteConfig struct` · [Source](../../mcp.go#L70)
 
 MCPRemoteConfig belongs to the transport. ResolveAccount returns the unique, trusted subject for an existing principal at Issuer. It must fail closed.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`URL`](../../internal/modules/mcp/remote.go#L45) | `string` |
-| [`Issuer`](../../internal/modules/mcp/remote.go#L45) | `string` |
-| [`Clients`](../../internal/modules/mcp/remote.go#L46) | `[]MCPRemoteClient` |
-| [`ResolveAccount`](../../internal/modules/mcp/remote.go#L47) | `func(ctx context.Context, actor Principal) (string, error)` |
-| [`Stdio`](../../internal/modules/mcp/remote.go#L48) | `bool` |
-| [`StdioReadOnly`](../../internal/modules/mcp/remote.go#L49) | `[]string` |
+| [`URL`](../../internal/modules/mcp/remote.go#L47) | `string` |
+| [`Issuer`](../../internal/modules/mcp/remote.go#L47) | `string` |
+| [`Clients`](../../internal/modules/mcp/remote.go#L48) | `[]MCPRemoteClient` |
+| [`ResolveAccount`](../../internal/modules/mcp/remote.go#L49) | `func(ctx context.Context, actor Principal) (string, error)` |
+| [`Stdio`](../../internal/modules/mcp/remote.go#L50) | `bool` |
+| [`StdioReadOnly`](../../internal/modules/mcp/remote.go#L51) | `[]string` |
 
 ### MCPResource
 
-`type MCPResource struct` · [Source](../../mcp.go#L40)
+`type MCPResource struct` · [Source](../../mcp.go#L47)
 
 MCPResource declares the upper limit on one model's external operations.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Key`](../../internal/laravelmodel/read_projection.go#L22) | `string` |
-| [`List`](../../internal/laravelmodel/read_projection.go#L23) | `[]string` |
-| [`Detail`](../../internal/laravelmodel/read_projection.go#L24) | `[]string` |
-| [`ProposeCreate`](../../internal/laravelmodel/read_projection.go#L25) | `[]string` |
-| [`ProposeUpdate`](../../internal/laravelmodel/read_projection.go#L26) | `[]string` |
-| [`Filters`](../../internal/laravelmodel/read_projection.go#L27) | `[]string` |
-| [`Sorts`](../../internal/laravelmodel/read_projection.go#L28) | `[]string` |
-| [`PageSize`](../../internal/laravelmodel/read_projection.go#L29) | `int` |
+| [`DirectCreate`](../../internal/laravelmodel/read_projection.go#L22) | `[]string` |
+| [`DirectUpdate`](../../internal/laravelmodel/read_projection.go#L23) | `[]string` |
+| [`BulkUpdate`](../../internal/laravelmodel/read_projection.go#L24) | `[]string` |
+| [`QueueUpdate`](../../internal/laravelmodel/read_projection.go#L25) | `[]string` |
+| [`Summary`](../../internal/laravelmodel/read_projection.go#L26) | `[]string` |
+| [`Key`](../../internal/laravelmodel/read_projection.go#L27) | `string` |
+| [`List`](../../internal/laravelmodel/read_projection.go#L28) | `[]string` |
+| [`Detail`](../../internal/laravelmodel/read_projection.go#L29) | `[]string` |
+| [`ProposeCreate`](../../internal/laravelmodel/read_projection.go#L30) | `[]string` |
+| [`ProposeUpdate`](../../internal/laravelmodel/read_projection.go#L31) | `[]string` |
+| [`Filters`](../../internal/laravelmodel/read_projection.go#L32) | `[]string` |
+| [`Sorts`](../../internal/laravelmodel/read_projection.go#L33) | `[]string` |
+| [`PageSize`](../../internal/laravelmodel/read_projection.go#L34) | `int` |
+
+### MCPSection
+
+`type MCPSection struct` · [Source](../../mcp.go#L44)
+
+| Field | Type and behavior |
+| --- | --- |
+| [`Summary`](../../internal/modules/mcp/sections.go#L25) | `func(context.Context, map[string]string, []string) (MCPSummaryResult, error)` Summary must use the same visibility and filters as List over the entire selection. Return exactly the requested sums as decimal integers. |
+| [`ValidateCreate`](../../internal/modules/mcp/sections.go#L28) | `func(context.Context, map[string]any) error` Creation has independent validation and write callbacks. The writer returns the ID of a new record visible through Read in this transaction. |
+| [`Create`](../../internal/modules/mcp/sections.go#L29) | `func(context.Context, map[string]any) (string, error)` |
+| [`RequiredCreate`](../../internal/modules/mcp/sections.go#L30) | `[]string` |
+| [`Title`](../../internal/modules/mcp/sections.go#L31) | `string` |
+| [`Authorize`](../../internal/modules/mcp/sections.go#L32) | `func(context.Context, resource.Operation) error` |
+| [`Read`](../../internal/modules/mcp/sections.go#L33) | `func(context.Context, string) (MCPSectionRecord, error)` |
+| [`List`](../../internal/modules/mcp/sections.go#L34) | `func(context.Context, resource.Query) (MCPPage, error)` |
+| [`Validate`](../../internal/modules/mcp/sections.go#L35) | `func(context.Context, MCPSectionRecord, map[string]any) error` |
+| [`Apply`](../../internal/modules/mcp/sections.go#L36) | `func(context.Context, MCPSectionRecord, map[string]any) error` |
+
+### MCPSectionRecord
+
+`type MCPSectionRecord struct` · [Source](../../mcp.go#L45)
+
+| Field | Type and behavior |
+| --- | --- |
+| [`ID`](../../internal/modules/mcp/sections.go#L40) | `string` |
+| [`Revision`](../../internal/modules/mcp/sections.go#L40) | `string` |
+| [`Values`](../../internal/modules/mcp/sections.go#L41) | `map[string]any` |
+
+### MCPSummaryResult
+
+`type MCPSummaryResult struct` · [Source](../../mcp.go#L54)
+
+| Field | Type and behavior |
+| --- | --- |
+| [`Count`](../../internal/laravelmodel/read_summary.go#L17) | `int64` |
+| [`Sums`](../../internal/laravelmodel/read_summary.go#L18) | `map[string]string` |
 
 ### MFAPolicy
 
@@ -2052,11 +2181,14 @@ ManyRelation configures a many-to-many selector before Build adds it to Relation
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`AllowAttach`](../../internal/laravelmodel/many.go#L48) | `AllowAttach(fn func(context.Context, T, R) error) ManyRelation[T, R]` AllowAttach grants a change for a particular candidate parent and selected record. |
-| [`AllowDetach`](../../internal/laravelmodel/many.go#L54) | `AllowDetach(fn func(context.Context, T, R) error) ManyRelation[T, R]` AllowDetach grants removal of a particular existing link. |
-| [`Build`](../../internal/laravelmodel/many.go#L60) | `Build() Relation[T]` Build finalizes a relation for ModelOptions.Relations. Missing grants deny that change. |
-| [`MaxItems`](../../internal/laravelmodel/many.go#L45) | `MaxItems(n int) ManyRelation[T, R]` MaxItems bounds the selection independently of the search result page. |
-| [`MinItems`](../../internal/laravelmodel/many.go#L42) | `MinItems(n int) ManyRelation[T, R]` MinItems sets the lower bound, including on create. |
+| [`AllowAttach`](../../internal/laravelmodel/many.go#L50) | `AllowAttach(fn func(context.Context, T, R) error) ManyRelation[T, R]` AllowAttach grants a change for a particular candidate parent and selected record. |
+| [`AllowDetach`](../../internal/laravelmodel/many.go#L56) | `AllowDetach(fn func(context.Context, T, R) error) ManyRelation[T, R]` AllowDetach grants removal of a particular existing link. |
+| [`Build`](../../internal/laravelmodel/many.go#L62) | `Build() Relation[T]` Build finalizes a relation for ModelOptions.Relations. Missing grants deny that change. |
+| [`CreateOnEnterUsing`](../../internal/laravelmodel/tags.go#L23) | `CreateOnEnterUsing(service tags.Creator) ManyRelation[T, R]` CreateOnEnterUsing creates a visible, permanent option before parent submission. |
+| [`CreateOnSaveUsing`](../../internal/laravelmodel/tags.go#L17) | `CreateOnSaveUsing(service tags.Creator) ManyRelation[T, R]` CreateOnSaveUsing creates pending labels inside the parent transaction. |
+| [`CreateTemporaryUsing`](../../internal/laravelmodel/tags.go#L29) | `CreateTemporaryUsing(drafts tags.Drafts) ManyRelation[T, R]` CreateTemporaryUsing stages a private option and promotes it on successful save. |
+| [`MaxItems`](../../internal/laravelmodel/many.go#L47) | `MaxItems(n int) ManyRelation[T, R]` MaxItems bounds the selection independently of the search result page. |
+| [`MinItems`](../../internal/laravelmodel/many.go#L44) | `MinItems(n int) ManyRelation[T, R]` MinItems sets the lower bound, including on create. |
 
 ### ModelOptions
 
@@ -2066,32 +2198,33 @@ ModelOptions connects a &#91;Resource&#93; to the host application. Scope limits
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Wizard`](../../internal/laravelmodel/compile.go#L31) | `*Wizard[T]` Wizard enables step checks for a model's create layout. |
-| [`Connection`](../../internal/laravelmodel/compile.go#L37) | `*db.DB` Connection optionally selects one Laravel database for this resource. Single-pool writes, batch edits, actions, relation managers on the same pool, and repeaters run in one transaction on its writer while policies and RBAC continue reading the calling application connection. Deletion requires SoftDelete or a Delete callback. Leave this nil for the app connection. |
-| [`Scope`](../../internal/laravelmodel/compile.go#L41) | `func(context.Context, *model.Builder[T]) *model.Builder[T]` Scope defines which rows the active principal may see. Add predicates to the supplied query and return it. Flint groups these predicates separately from record IDs and user-supplied filters. |
-| [`MediaScope`](../../internal/laravelmodel/compile.go#L45) | `func(*model.Builder[T]) *model.Builder[T]` MediaScope adds record liveness predicates for the background reader and publisher of an admitted upload. Use the supplied query and its writer; the worker does not have a request or a current principal. |
-| [`Authorize`](../../internal/laravelmodel/compile.go#L48) | `func(context.Context, resource.Operation, *T) error` Authorize grants an operation by returning nil. List, Export, Import and Create receive no record. Return resource.ErrForbidden for an ordinary denial. |
-| [`AuthorizeEdit`](../../internal/laravelmodel/compile.go#L51) | `func(context.Context, T) error` AuthorizeEdit further restricts ordinary editing and legacy updates. RecordActions still require Update and their own action policy. |
-| [`RecordActions`](../../internal/laravelmodel/compile.go#L53) | `[]RecordAction[T]` RecordActions are typed, explicitly authorized transitions on a saved record. |
-| [`History`](../../internal/laravelmodel/compile.go#L55) | `*HistoryOptions[T]` History declares the subset of the record that may enter the application journal. |
-| [`Export`](../../internal/laravelmodel/compile.go#L57) | `*ExportOptions[T]` Export declares the readable scalar columns and allowed formats for full-list downloads. |
-| [`Import`](../../internal/laravelmodel/compile.go#L59) | `*ImportOptions[T]` Import enables spreadsheet previews. Writing additionally requires AllowApply. |
-| [`AccessScopes`](../../internal/laravelmodel/compile.go#L62) | `func(ctx context.Context, row T) ([]ScopeRef, error)` AccessScopes resolves a stored row or a write candidate with validated fields to its exact scope followed by verified ancestors. Omit for panel-wide records. |
-| [`AccessScopeQuery`](../../internal/laravelmodel/compile.go#L65) | `func(ctx context.Context, grants []ScopeRef) (*db.Query, error)` AccessScopeQuery builds a correlated EXISTS subquery for the typed scopes granted to the current reader. It must match AccessScopes for the queried model. |
-| [`ValidateCreate`](../../internal/laravelmodel/compile.go#L69) | `func(context.Context, T) (validation.Errors, error)` ValidateCreate and ValidateUpdate accept a prospective model inside the write transaction. Return validation.Validate results for public field keys. Update includes existing values for fields omitted from the patch. |
-| [`ValidateUpdate`](../../internal/laravelmodel/compile.go#L70) | `func(context.Context, T) (validation.Errors, error)` |
-| [`Create`](../../internal/laravelmodel/compile.go#L72) | `func(context.Context, *T) error` Create replaces model.Create. It must populate the stored ID. |
-| [`Update`](../../internal/laravelmodel/compile.go#L75) | `func(context.Context, *T, db.Values) error` Update replaces model.Update. It receives validated changed columns, including any new revision, and must update the supplied model. |
-| [`Delete`](../../internal/laravelmodel/compile.go#L77) | `func(context.Context, *T) error` Delete replaces model.Delete. |
-| [`AfterWrite`](../../internal/laravelmodel/compile.go#L79) | `func(context.Context, resource.Operation, T) error` AfterWrite runs in the same Laravel database transaction as the write. |
-| [`TitleAction`](../../internal/laravelmodel/compile.go#L82) | `func(context.Context, resource.ListContext) (resource.ListTitleAction, error)` TitleAction can replace the default create button with an authorized local link or hint. A zero result retains the standard list header. |
-| [`Filters`](../../internal/laravelmodel/compile.go#L84) | `[]crud.Option[T]` Filters adds to or excludes filters inherited from fields and the model. |
-| [`DefaultFilters`](../../internal/laravelmodel/compile.go#L87) | `map[string]string` DefaultFilters supplies server-side fallbacks for absent list filters. A request can override these values. Keep access restrictions in Scope. |
-| [`ListScope`](../../internal/laravelmodel/compile.go#L90) | `func(ctx context.Context, filters map[string]string) (crud.Predicate[T], error)` ListScope adds a condition group after validating the effective list filters. The map is private to this call. Return nil for no extra condition. |
-| [`Relations`](../../internal/laravelmodel/compile.go#L92) | `[]Relation[T]` Relations declares native belongs&#95;to and belongs&#95;to&#95;many form selectors. |
-| [`RelationManagers`](../../internal/laravelmodel/compile.go#L94) | `[]RelationManager[T]` RelationManagers adds collection tabs to the saved record's viewer and editor. |
-| [`Reactive`](../../internal/laravelmodel/compile.go#L96) | `[]Reaction[T]` Reactive resolves choices and derived fields using the authorized draft. |
-| [`Repeaters`](../../internal/laravelmodel/compile.go#L98) | `[]Group[T]` Repeaters binds child collections saved in the parent transaction. |
+| [`Translations`](../../internal/laravelmodel/compile.go#L30) | `*resource.TranslationColumns` |
+| [`Wizard`](../../internal/laravelmodel/compile.go#L32) | `*Wizard[T]` Wizard enables step checks for a model's create layout. |
+| [`Connection`](../../internal/laravelmodel/compile.go#L38) | `*db.DB` Connection optionally selects one Laravel database for this resource. Single-pool writes, batch edits, actions, relation managers on the same pool, and repeaters run in one transaction on its writer while policies and RBAC continue reading the calling application connection. Deletion requires SoftDelete or a Delete callback. Leave this nil for the app connection. |
+| [`Scope`](../../internal/laravelmodel/compile.go#L42) | `func(context.Context, *model.Builder[T]) *model.Builder[T]` Scope defines which rows the active principal may see. Add predicates to the supplied query and return it. Flint groups these predicates separately from record IDs and user-supplied filters. |
+| [`MediaScope`](../../internal/laravelmodel/compile.go#L46) | `func(*model.Builder[T]) *model.Builder[T]` MediaScope adds record liveness predicates for the background reader and publisher of an admitted upload. Use the supplied query and its writer; the worker does not have a request or a current principal. |
+| [`Authorize`](../../internal/laravelmodel/compile.go#L49) | `func(context.Context, resource.Operation, *T) error` Authorize grants an operation by returning nil. List, Export, Import and Create receive no record. Return resource.ErrForbidden for an ordinary denial. |
+| [`AuthorizeEdit`](../../internal/laravelmodel/compile.go#L52) | `func(context.Context, T) error` AuthorizeEdit further restricts ordinary editing and legacy updates. RecordActions still require Update and their own action policy. |
+| [`RecordActions`](../../internal/laravelmodel/compile.go#L54) | `[]RecordAction[T]` RecordActions are typed, explicitly authorized transitions on a saved record. |
+| [`History`](../../internal/laravelmodel/compile.go#L56) | `*HistoryOptions[T]` History declares the subset of the record that may enter the application journal. |
+| [`Export`](../../internal/laravelmodel/compile.go#L58) | `*ExportOptions[T]` Export declares the readable scalar columns and allowed formats for full-list downloads. |
+| [`Import`](../../internal/laravelmodel/compile.go#L60) | `*ImportOptions[T]` Import enables spreadsheet previews. Writing additionally requires AllowApply. |
+| [`AccessScopes`](../../internal/laravelmodel/compile.go#L63) | `func(ctx context.Context, row T) ([]ScopeRef, error)` AccessScopes resolves a stored row or a write candidate with validated fields to its exact scope followed by verified ancestors. Omit for panel-wide records. |
+| [`AccessScopeQuery`](../../internal/laravelmodel/compile.go#L66) | `func(ctx context.Context, grants []ScopeRef) (*db.Query, error)` AccessScopeQuery builds a correlated EXISTS subquery for the typed scopes granted to the current reader. It must match AccessScopes for the queried model. |
+| [`ValidateCreate`](../../internal/laravelmodel/compile.go#L70) | `func(context.Context, T) (validation.Errors, error)` ValidateCreate and ValidateUpdate accept a prospective model inside the write transaction. Return validation.Validate results for public field keys. Update includes existing values for fields omitted from the patch. |
+| [`ValidateUpdate`](../../internal/laravelmodel/compile.go#L71) | `func(context.Context, T) (validation.Errors, error)` |
+| [`Create`](../../internal/laravelmodel/compile.go#L73) | `func(context.Context, *T) error` Create replaces model.Create. It must populate the stored ID. |
+| [`Update`](../../internal/laravelmodel/compile.go#L76) | `func(context.Context, *T, db.Values) error` Update replaces model.Update. It receives validated changed columns, including any new revision, and must update the supplied model. |
+| [`Delete`](../../internal/laravelmodel/compile.go#L78) | `func(context.Context, *T) error` Delete replaces model.Delete. |
+| [`AfterWrite`](../../internal/laravelmodel/compile.go#L80) | `func(context.Context, resource.Operation, T) error` AfterWrite runs in the same Laravel database transaction as the write. |
+| [`TitleAction`](../../internal/laravelmodel/compile.go#L83) | `func(context.Context, resource.ListContext) (resource.ListTitleAction, error)` TitleAction can replace the default create button with an authorized local link or hint. A zero result retains the standard list header. |
+| [`Filters`](../../internal/laravelmodel/compile.go#L85) | `[]crud.Option[T]` Filters adds to or excludes filters inherited from fields and the model. |
+| [`DefaultFilters`](../../internal/laravelmodel/compile.go#L88) | `map[string]string` DefaultFilters supplies server-side fallbacks for absent list filters. A request can override these values. Keep access restrictions in Scope. |
+| [`ListScope`](../../internal/laravelmodel/compile.go#L91) | `func(ctx context.Context, filters map[string]string) (crud.Predicate[T], error)` ListScope adds a condition group after validating the effective list filters. The map is private to this call. Return nil for no extra condition. |
+| [`Relations`](../../internal/laravelmodel/compile.go#L93) | `[]Relation[T]` Relations declares native belongs&#95;to and belongs&#95;to&#95;many form selectors. |
+| [`RelationManagers`](../../internal/laravelmodel/compile.go#L95) | `[]RelationManager[T]` RelationManagers adds collection tabs to the saved record's viewer and editor. |
+| [`Reactive`](../../internal/laravelmodel/compile.go#L97) | `[]Reaction[T]` Reactive resolves choices and derived fields using the authorized draft. |
+| [`Repeaters`](../../internal/laravelmodel/compile.go#L99) | `[]Group[T]` Repeaters binds child collections saved in the parent transaction. |
 
 ### ModelPolicy
 
@@ -2148,17 +2281,18 @@ Navigation declares an authorized destination or breadcrumb.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`ID`](../../internal/panelweb/module.go#L168) | `string` |
-| [`Title`](../../internal/panelweb/module.go#L169) | `string` |
-| [`Titles`](../../internal/panelweb/module.go#L170) | `map[string]string` |
-| [`Path`](../../internal/panelweb/module.go#L171) | `string` |
-| [`Parent`](../../internal/panelweb/module.go#L172) | `string` |
-| [`Order`](../../internal/panelweb/module.go#L173) | `int` |
-| [`Hidden`](../../internal/panelweb/module.go#L174) | `bool` |
-| [`Icon`](../../internal/panelweb/module.go#L176) | `string` Icon names the sidebar icon. A dynamic badge can override it. |
-| [`Group`](../../internal/panelweb/module.go#L178) | `bool` Group makes this destination a non-link heading for its visible children. |
-| [`Feature`](../../internal/panelweb/module.go#L180) | `string` Feature hides this destination when the named go.laravel.com/feature flag is inactive. |
-| [`Authorize`](../../internal/panelweb/module.go#L181) | `func(*web.Request) error` |
+| [`Tooltip`](../../internal/panelweb/module.go#L168) | `string` |
+| [`ID`](../../internal/panelweb/module.go#L169) | `string` |
+| [`Title`](../../internal/panelweb/module.go#L170) | `string` |
+| [`Titles`](../../internal/panelweb/module.go#L171) | `map[string]string` |
+| [`Path`](../../internal/panelweb/module.go#L172) | `string` |
+| [`Parent`](../../internal/panelweb/module.go#L173) | `string` |
+| [`Order`](../../internal/panelweb/module.go#L174) | `int` |
+| [`Hidden`](../../internal/panelweb/module.go#L175) | `bool` |
+| [`Icon`](../../internal/panelweb/module.go#L177) | `string` Icon names the sidebar icon. A dynamic badge can override it. |
+| [`Group`](../../internal/panelweb/module.go#L179) | `bool` Group makes this destination a non-link heading for its visible children. |
+| [`Feature`](../../internal/panelweb/module.go#L181) | `string` Feature hides this destination when the named go.laravel.com/feature flag is inactive. |
+| [`Authorize`](../../internal/panelweb/module.go#L182) | `func(*web.Request) error` |
 
 ### NavigationBadge
 
@@ -2168,11 +2302,12 @@ NavigationBadge decorates a sidebar entry. Icon names come from Flint's icon set
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Icon`](../../internal/panelweb/module.go#L381) | `string` |
-| [`Count`](../../internal/panelweb/module.go#L382) | `int` |
-| [`Text`](../../internal/panelweb/module.go#L383) | `string` |
-| [`Texts`](../../internal/panelweb/module.go#L384) | `map[string]string` |
-| [`Tone`](../../internal/panelweb/module.go#L385) | `string` |
+| [`Tooltip`](../../internal/panelweb/module.go#L386) | `string` |
+| [`Icon`](../../internal/panelweb/module.go#L387) | `string` |
+| [`Count`](../../internal/panelweb/module.go#L388) | `int` |
+| [`Text`](../../internal/panelweb/module.go#L389) | `string` |
+| [`Texts`](../../internal/panelweb/module.go#L390) | `map[string]string` |
+| [`Tone`](../../internal/panelweb/module.go#L391) | `string` |
 
 ### NavigationBadgeProvider
 
@@ -2188,13 +2323,14 @@ NavigationItem is the public projection of an authorized destination.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`ID`](../../internal/panelweb/module.go#L186) | `string` |
-| [`Title`](../../internal/panelweb/module.go#L187) | `string` |
-| [`Titles`](../../internal/panelweb/module.go#L188) | `map[string]string` |
-| [`URL`](../../internal/panelweb/module.go#L189) | `string` |
-| [`Parent`](../../internal/panelweb/module.go#L190) | `string` |
-| [`Group`](../../internal/panelweb/module.go#L191) | `bool` |
-| [`Icon`](../../internal/panelweb/module.go#L192) | `string` |
+| [`Tooltip`](../../internal/panelweb/module.go#L187) | `string` |
+| [`ID`](../../internal/panelweb/module.go#L188) | `string` |
+| [`Title`](../../internal/panelweb/module.go#L189) | `string` |
+| [`Titles`](../../internal/panelweb/module.go#L190) | `map[string]string` |
+| [`URL`](../../internal/panelweb/module.go#L191) | `string` |
+| [`Parent`](../../internal/panelweb/module.go#L192) | `string` |
+| [`Group`](../../internal/panelweb/module.go#L193) | `bool` |
+| [`Icon`](../../internal/panelweb/module.go#L194) | `string` |
 
 ### NotificationCenterOptions
 
@@ -2386,19 +2522,20 @@ PageOptions declares an application screen and its optional API. ID names both t
 
 | Field | Type and behavior |
 | --- | --- |
-| [`ID`](../../internal/panelweb/custom_page.go#L29) | `string` |
-| [`Path`](../../internal/panelweb/custom_page.go#L30) | `string` |
-| [`Title`](../../internal/panelweb/custom_page.go#L31) | `string` |
-| [`Titles`](../../internal/panelweb/custom_page.go#L32) | `map[string]string` |
-| [`Component`](../../internal/panelweb/custom_page.go#L33) | `string` |
-| [`Icon`](../../internal/panelweb/custom_page.go#L34) | `string` |
-| [`Parent`](../../internal/panelweb/custom_page.go#L35) | `string` |
-| [`Hidden`](../../internal/panelweb/custom_page.go#L36) | `bool` |
-| [`Order`](../../internal/panelweb/custom_page.go#L37) | `int` |
-| [`Permission`](../../internal/panelweb/custom_page.go#L38) | `string` |
-| [`Authorize`](../../internal/panelweb/custom_page.go#L39) | `func(*web.Request) error` |
-| [`Load`](../../internal/panelweb/custom_page.go#L42) | `func(*web.Request) (any, error)` Load supplies the data prop. Return only data the viewer may see. An absent loader supplies null and makes no application query. |
-| [`API`](../../internal/panelweb/custom_page.go#L45) | `[]Route` API handlers inherit Permission and Authorize on the actual API request. Their own permissions and policies can further restrict each action. |
+| [`Tooltip`](../../internal/panelweb/custom_page.go#L30) | `string` |
+| [`ID`](../../internal/panelweb/custom_page.go#L31) | `string` |
+| [`Path`](../../internal/panelweb/custom_page.go#L32) | `string` |
+| [`Title`](../../internal/panelweb/custom_page.go#L33) | `string` |
+| [`Titles`](../../internal/panelweb/custom_page.go#L34) | `map[string]string` |
+| [`Component`](../../internal/panelweb/custom_page.go#L35) | `string` |
+| [`Icon`](../../internal/panelweb/custom_page.go#L36) | `string` |
+| [`Parent`](../../internal/panelweb/custom_page.go#L37) | `string` |
+| [`Hidden`](../../internal/panelweb/custom_page.go#L38) | `bool` |
+| [`Order`](../../internal/panelweb/custom_page.go#L39) | `int` |
+| [`Permission`](../../internal/panelweb/custom_page.go#L40) | `string` |
+| [`Authorize`](../../internal/panelweb/custom_page.go#L41) | `func(*web.Request) error` |
+| [`Load`](../../internal/panelweb/custom_page.go#L44) | `func(*web.Request) (any, error)` Load supplies the data prop. Return only data the viewer may see. An absent loader supplies null and makes no application query. |
+| [`API`](../../internal/panelweb/custom_page.go#L47) | `[]Route` API handlers inherit Permission and Authorize on the actual API request. Their own permissions and policies can further restrict each action. |
 
 ### Panel
 
@@ -2415,6 +2552,8 @@ Panel is a Laravel package that mounts a Flint administrative panel.
 | [`AccessWritable`](../../access.go#L336) | `AccessWritable() bool` AccessWritable reports whether the configured authoritative source accepts changes. |
 | [`ActiveMediaKey`](../../operations.go#L322) | `ActiveMediaKey(ctx context.Context, target resource.UploadTarget) (string, error)` ActiveMediaKey lets a server-side processor stop serving an original once the resource has detached it or moved the record to the trash. |
 | [`AdminSSOCallbackPath`](../../independent_auth.go#L309) | `AdminSSOCallbackPath() string` AdminSSOCallbackPath returns the browser callback route for this panel. |
+| [`AgentOperations`](../../mcp_agent.go#L38) | `AgentOperations(ctx context.Context, limits ...MCPResource) (*AgentOperations, error)` |
+| [`AgentSection`](../../mcp_agent.go#L71) | `AgentSection(ctx context.Context, key string, field string, permission string, section MCPSection) (*AgentOperations, error)` AgentSection binds one draft-only host field. No external grant is created. |
 | [`ApplyImport`](../../import.go#L92) | `ApplyImport(ctx context.Context, key string, request ImportApplyRequest) (ImportReport, error)` ApplyImport atomically applies a confirmed preview under the current principal. Retry the identical request after a lost response. A stale or invalid plan may include a report describing rejected rows, with zero committed changes. |
 | [`AssignRole`](../../access.go#L357) | `AssignRole(ctx context.Context, expectedGeneration uint64, assignment AccessAssignment) (uint64, error)` AssignRole grants a role to an existing participant at expectedGeneration. It retains the assignment's scope and the checks performed by ChangeAccess. |
 | [`AuthMailReady`](../../independent_auth.go#L273) | `AuthMailReady() bool` AuthMailReady reports the outbox database's last observed status. |
@@ -2428,7 +2567,7 @@ Panel is a Laravel package that mounts a Flint administrative panel.
 | [`CreateRecord`](../../operations.go#L385) | `CreateRecord(ctx context.Context, key string, mutation resource.Mutation) (resource.Record, error)` CreateRecord validates and creates a record using the registered model operation. It returns an ID without values if the caller cannot read the result. |
 | [`CreateRole`](../../access.go#L351) | `CreateRole(ctx context.Context, expectedGeneration uint64, role AccessRole) (uint64, error)` CreateRole inserts a new role at expectedGeneration. It rejects existing IDs and requires a verified manager. |
 | [`DeleteRecord`](../../operations.go#L409) | `DeleteRecord(ctx context.Context, key string, id string, revision string) error` DeleteRecord removes an authorized record at the expected revision. |
-| [`DismissOperation`](../../background.go#L172) | `DismissOperation(ctx context.Context, id string) error` DismissOperation removes a terminal operation from its owner's history without deleting its result, idempotency record or audit data. |
+| [`DismissOperation`](../../background.go#L178) | `DismissOperation(ctx context.Context, id string) error` DismissOperation removes a terminal operation from its owner's history without deleting its result, idempotency record or audit data. |
 | [`EvaluateAccess`](../../access.go#L315) | `EvaluateAccess(ctx context.Context, request AccessRequest) (AccessObservation, error)` EvaluateAccess checks a registered operation and returns its authorization freshness. The caller supplies the verified principal in the Laravel app context. Use Socket only for trusted socket metadata verified by an adapter. |
 | [`ExecuteBulkRecordAction`](../../record_actions.go#L37) | `ExecuteBulkRecordAction(ctx context.Context, key string, action string, cmd resource.BulkActionCommand) (resource.ActionOutcome, error)` ExecuteBulkRecordAction applies the action to the whole selection atomically. |
 | [`ExecuteRecordAction`](../../record_actions.go#L27) | `ExecuteRecordAction(ctx context.Context, key string, id string, action string, cmd resource.ActionCommand) (resource.ActionOutcome, error)` ExecuteRecordAction applies an authorized action to a single saved record. |
@@ -2439,28 +2578,28 @@ Panel is a Laravel package that mounts a Flint administrative panel.
 | [`IndependentRealtimeIdentity`](../../independent_auth.go#L296) | `IndependentRealtimeIdentity(r *web.Request) (IndependentRealtimeSession, error)` IndependentRealtimeIdentity admits only durable sessions loaded by Flint's middleware. A pending MFA session and a Laravel host session both deny. |
 | [`IndependentSessionMiddleware`](../../independent_auth.go#L290) | `IndependentSessionMiddleware(r *web.Request, next web.Next) *web.Response` IndependentSessionMiddleware loads the separate Flint cookie and checks its CSRF token on a bare HTTP route beneath BasePath, such as its broadcasting/auth route. |
 | [`ListAuditEvents`](../../audit_log.go#L48) | `ListAuditEvents(ctx context.Context, f AuditFilter) (HistoryPage, error)` ListAuditEvents runs the same policy as the HTTP log and never returns snapshot contents, arbitrary metadata or counts of inaccessible events. |
-| [`ListOperations`](../../background.go#L177) | `ListOperations(ctx context.Context, query OperationQuery) (OperationPage, error)` ListOperations returns metadata only, without loading encrypted commands or samples. |
+| [`ListOperations`](../../background.go#L183) | `ListOperations(ctx context.Context, query OperationQuery) (OperationPage, error)` ListOperations returns metadata only, without loading encrypted commands or samples. |
 | [`ListRecords`](../../operations.go#L364) | `ListRecords(ctx context.Context, key string, query resource.Query) (resource.Page, error)` ListRecords returns one page under the resource's read policy and scope. |
 | [`ManagedMediaKey`](../../operations.go#L306) | `ManagedMediaKey(ctx context.Context, target resource.UploadTarget) (string, error)` ManagedMediaKey verifies the stored reference before an integration reclaims a superseded source. It is for server-side storage maintenance only. |
-| [`MarkOperationRead`](../../background.go#L166) | `MarkOperationRead(ctx context.Context, id string) error` MarkOperationRead acknowledges only a terminal operation belonging to this caller. |
+| [`MarkOperationRead`](../../background.go#L172) | `MarkOperationRead(ctx context.Context, id string) error` MarkOperationRead acknowledges only a terminal operation belonging to this caller. |
 | [`Notify`](../../inbox.go#L62) | `Notify(ctx context.Context, msg InboxMessage) error` Notify delivers to the verified recipient bound to ctx. On the same database it participates in an existing transaction. No queue or external provider is needed. |
 | [`NotifyAccessChange`](../../access.go#L294) | `NotifyAccessChange(ctx context.Context, generation uint64) error` NotifyAccessChange schedules a local reload and publishes a committed generation. Call it after a change committed outside Flint's management API. |
-| [`OpenDeveloperMCP`](../../mcp.go#L224) | `OpenDeveloperMCP(ctx context.Context, token string) (*DeveloperSession, error)` OpenDeveloperMCP verifies a dedicated developer token before starting stdio. |
-| [`OpenExport`](../../background.go#L135) | `OpenExport(ctx context.Context, id string) (*ExportDownload, error)` OpenExport rechecks the complete ordered projection on the writer before releasing any bytes. |
-| [`OpenMCP`](../../mcp.go#L206) | `OpenMCP(ctx context.Context, token string) (*MCPReader, error)` OpenMCP verifies a local client's personal key before transport startup. |
-| [`OpenRemoteMCP`](../../mcp.go#L215) | `OpenRemoteMCP(ctx context.Context, identity MCPIdentity) (*MCPReader, error)` OpenRemoteMCP admits one HTTP request after verification by the host. |
+| [`OpenDeveloperMCP`](../../mcp.go#L261) | `OpenDeveloperMCP(ctx context.Context, token string) (*DeveloperSession, error)` OpenDeveloperMCP verifies a dedicated developer token before starting stdio. |
+| [`OpenExport`](../../background.go#L141) | `OpenExport(ctx context.Context, id string) (*ExportDownload, error)` OpenExport rechecks the complete ordered projection on the writer before releasing any bytes. |
+| [`OpenMCP`](../../mcp.go#L243) | `OpenMCP(ctx context.Context, token string) (*MCPReader, error)` OpenMCP verifies a local client's personal key before transport startup. |
+| [`OpenRemoteMCP`](../../mcp.go#L252) | `OpenRemoteMCP(ctx context.Context, identity MCPIdentity) (*MCPReader, error)` OpenRemoteMCP admits one HTTP request after verification by the host. |
 | [`PreviewImport`](../../import.go#L77) | `PreviewImport(ctx context.Context, key string, request ImportRequest) (ImportPreview, error)` PreviewImport checks an entire spreadsheet using the current principal and resource policies. The caller retains ownership of the source. A nil mapping asks Flint to suggest a mapping. |
 | [`PreviewRecordRestore`](../../history.go#L100) | `PreviewRecordRestore(ctx context.Context, key string, id string, version string) (RestorePreview, error)` PreviewRecordRestore returns the permitted changes and the expected current revision. |
 | [`PromoteMediaFile`](../../operations.go#L287) | `PromoteMediaFile(ctx context.Context, target resource.UploadTarget, source string, ready string) (bool, error)` PromoteMediaFile switches an admitted upload to a ready rendition inside the integration's writer transaction. This is a server-only maintenance API. |
-| [`QueueExport`](../../background.go#L130) | `QueueExport(ctx context.Context, key string, req QueueExportRequest) (Operation, error)` QueueExport validates and freezes one selection, preserving the resource's existing limits. |
-| [`QueueImportApply`](../../background.go#L151) | `QueueImportApply(ctx context.Context, id string, req QueueImportApplyRequest) (Operation, error)` QueueImportApply never extends the original 15-minute write window. The worker validates the same token, file, mapping and plan inside the ordinary import path. |
-| [`QueueImportPreview`](../../background.go#L140) | `QueueImportPreview(ctx context.Context, key string, req QueueImportPreviewRequest) (Operation, error)` QueueImportPreview stages a bounded input before accepting the command. |
+| [`QueueExport`](../../background.go#L136) | `QueueExport(ctx context.Context, key string, req QueueExportRequest) (Operation, error)` QueueExport validates and freezes one selection, preserving the resource's existing limits. |
+| [`QueueImportApply`](../../background.go#L157) | `QueueImportApply(ctx context.Context, id string, req QueueImportApplyRequest) (Operation, error)` QueueImportApply never extends the original 15-minute write window. The worker validates the same token, file, mapping and plan inside the ordinary import path. |
+| [`QueueImportPreview`](../../background.go#L146) | `QueueImportPreview(ctx context.Context, key string, req QueueImportPreviewRequest) (Operation, error)` QueueImportPreview stages a bounded input before accepting the command. |
 | [`QueueNotification`](../../inbox.go#L72) | `QueueNotification(ctx context.Context, msg InboxMessage) error` QueueNotification enqueues a native Laravel notification. Workers must have a transport-independent admission policy and the same NotificationCenter module. |
 | [`ReadAccess`](../../access.go#L339) | `ReadAccess(ctx context.Context) (AccessSnapshot, error)` ReadAccess reads the authoritative catalogue and checks the manager in the same generation. |
-| [`ReadImportPreview`](../../background.go#L145) | `ReadImportPreview(ctx context.Context, id string) (OperationPreview, error)` ReadImportPreview returns a private sample without minting or extending a confirmation. |
-| [`ReadImportReport`](../../background.go#L156) | `ReadImportReport(ctx context.Context, id string) (ImportReport, error)` ReadImportReport reauthorizes the committed receipt without a write path. |
+| [`ReadImportPreview`](../../background.go#L151) | `ReadImportPreview(ctx context.Context, id string) (OperationPreview, error)` ReadImportPreview returns a private sample without minting or extending a confirmation. |
+| [`ReadImportReport`](../../background.go#L162) | `ReadImportReport(ctx context.Context, id string) (ImportReport, error)` ReadImportReport reauthorizes the committed receipt without a write path. |
 | [`ReadIndependentRealtimeSession`](../../independent_auth.go#L302) | `ReadIndependentRealtimeSession(ctx context.Context, reference string) (IndependentRealtimeSession, error)` ReadIndependentRealtimeSession checks a previous binding using the writer database and the caller's registered Laravel application context. |
-| [`ReadOperation`](../../background.go#L161) | `ReadOperation(ctx context.Context, id string) (Operation, error)` ReadOperation returns one safe status summary for the current owner and partition. |
+| [`ReadOperation`](../../background.go#L167) | `ReadOperation(ctx context.Context, id string) (Operation, error)` ReadOperation returns one safe status summary for the current owner and partition. |
 | [`ReadProjectAppearance`](../../operations.go#L156) | `ReadProjectAppearance(ctx context.Context) (appearance.Project, error)` ReadProjectAppearance returns the installed panel's shared appearance and revision. Bind a verified Principal and the Laravel application to ctx. |
 | [`ReadRecord`](../../operations.go#L184) | `ReadRecord(ctx context.Context, key string, id string) (resource.RecordDetail, error)` ReadRecord returns the display values of an active record under the list policy and scope. Supply the registered application's context and a verified Principal. The result omits uploads and does not require edit permission. Use ReadRecordForUpdate for editable values and the current revision. |
 | [`ReadRecordForUpdate`](../../operations.go#L194) | `ReadRecordForUpdate(ctx context.Context, key string, id string) (resource.Record, error)` ReadRecordForUpdate returns the fields and revision that the verified caller can see when editing the identified record in a registered model. |
@@ -2498,19 +2637,19 @@ PanelState contains authorized request-local context and page properties.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Locale`](../../internal/panelweb/module.go#L227) | `string` |
-| [`LocaleRevision`](../../internal/panelweb/module.go#L228) | `string` |
-| [`Navigation`](../../internal/panelweb/module.go#L229) | `[]NavigationItem` |
-| [`Breadcrumbs`](../../internal/panelweb/module.go#L230) | `[]NavigationItem` |
-| [`Destination`](../../internal/panelweb/module.go#L231) | `string` |
-| [`ActiveURL`](../../internal/panelweb/module.go#L232) | `string` |
-| [`Props`](../../internal/panelweb/module.go#L233) | `inertia.Props` |
-| [`SlotProps`](../../internal/panelweb/module.go#L234) | `map[string]any` |
-| [`ViewData`](../../internal/panelweb/module.go#L235) | `map[string]any` |
+| [`Locale`](../../internal/panelweb/module.go#L230) | `string` |
+| [`LocaleRevision`](../../internal/panelweb/module.go#L231) | `string` |
+| [`Navigation`](../../internal/panelweb/module.go#L232) | `[]NavigationItem` |
+| [`Breadcrumbs`](../../internal/panelweb/module.go#L233) | `[]NavigationItem` |
+| [`Destination`](../../internal/panelweb/module.go#L234) | `string` |
+| [`ActiveURL`](../../internal/panelweb/module.go#L235) | `string` |
+| [`Props`](../../internal/panelweb/module.go#L236) | `inertia.Props` |
+| [`SlotProps`](../../internal/panelweb/module.go#L237) | `map[string]any` |
+| [`ViewData`](../../internal/panelweb/module.go#L238) | `map[string]any` |
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`HasModule`](../../internal/panelweb/module.go#L240) | `HasModule(id string) bool` HasModule reports whether the panel includes the indicated module. |
+| [`HasModule`](../../internal/panelweb/module.go#L243) | `HasModule(id string) bool` HasModule reports whether the panel includes the indicated module. |
 
 ### Principal
 
@@ -2805,25 +2944,25 @@ Resource describes the screens for a Laravel model. Key determines the resource 
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Key`](../../resource/resource.go#L213) | `string` |
-| [`Title`](../../resource/resource.go#L214) | `string` |
-| [`Titles`](../../resource/resource.go#L215) | `map[string]string` |
-| [`PrimaryKeyColumn`](../../resource/resource.go#L219) | `string` PrimaryKeyColumn optionally overrides the column used for record identity, lookup and routing. Leave empty to use the model's ID field (including an ID promoted from an embedded value struct). |
-| [`Navigation`](../../resource/resource.go#L220) | `resource.Navigation` |
-| [`Fields`](../../resource/resource.go#L221) | `[]resource.Field` |
-| [`Concurrency`](../../resource/resource.go#L222) | `resource.Concurrency` |
-| [`Pagination`](../../resource/resource.go#L223) | `datagrid.Pagination` |
-| [`UploadDirectory`](../../resource/resource.go#L226) | `string` UploadDirectory is the default disk-relative prefix for this resource’s file fields. An explicit field or profile directory takes precedence. |
-| [`SoftDelete`](../../resource/resource.go#L228) | `bool` SoftDelete opts a versioned resource with a nullable deleted&#95;at into the trash lifecycle. |
-| [`BulkRestore`](../../resource/resource.go#L230) | `bool` BulkRestore adds atomic, versioned recovery from a paginated trash list. |
-| [`BulkTrash`](../../resource/resource.go#L232) | `bool` BulkTrash adds atomic, versioned removal from a paginated live list. |
-| [`BulkUpdates`](../../resource/resource.go#L234) | `[]resource.BulkUpdate` BulkUpdates opts a versioned resource into named, server-declared batch updates. |
-| [`BatchEdit`](../../resource/resource.go#L236) | `[]string` BatchEdit opts a versioned resource into per-row multi-cell batch editing of scalar columns. |
-| [`Actions`](../../resource/resource.go#L238) | `[]resource.Action[T]` Actions offers scoped, versioned updates computed on the server for a single row. |
-| [`CompactActions`](../../resource/resource.go#L240) | `bool` CompactActions groups a resource's row actions in a popover. |
-| [`OverflowActions`](../../resource/resource.go#L243) | `[]resource.RowAction` OverflowActions explicitly selects which allowed actions go into the row menu. Nil uses CompactActions; an empty slice keeps all actions inline. |
-| [`DirectView`](../../resource/resource.go#L245) | `bool` DirectView enables the read-only /{id}/view document for this resource. |
-| [`Presentation`](../../resource/resource.go#L247) | `resource.Presentation` Presentation configures the built-in viewer and editor without changing permissions. |
+| [`Key`](../../resource/resource.go#L224) | `string` |
+| [`Title`](../../resource/resource.go#L225) | `string` |
+| [`Titles`](../../resource/resource.go#L226) | `map[string]string` |
+| [`PrimaryKeyColumn`](../../resource/resource.go#L230) | `string` PrimaryKeyColumn optionally overrides the column used for record identity, lookup and routing. Leave empty to use the model's ID field (including an ID promoted from an embedded value struct). |
+| [`Navigation`](../../resource/resource.go#L231) | `resource.Navigation` |
+| [`Fields`](../../resource/resource.go#L232) | `[]resource.Field` |
+| [`Concurrency`](../../resource/resource.go#L233) | `resource.Concurrency` |
+| [`Pagination`](../../resource/resource.go#L234) | `datagrid.Pagination` |
+| [`UploadDirectory`](../../resource/resource.go#L237) | `string` UploadDirectory is the default disk-relative prefix for this resource’s file fields. An explicit field or profile directory takes precedence. |
+| [`SoftDelete`](../../resource/resource.go#L239) | `bool` SoftDelete opts a versioned resource with a nullable deleted&#95;at into the trash lifecycle. |
+| [`BulkRestore`](../../resource/resource.go#L241) | `bool` BulkRestore adds atomic, versioned recovery from a paginated trash list. |
+| [`BulkTrash`](../../resource/resource.go#L243) | `bool` BulkTrash adds atomic, versioned removal from a paginated live list. |
+| [`BulkUpdates`](../../resource/resource.go#L245) | `[]resource.BulkUpdate` BulkUpdates opts a versioned resource into named, server-declared batch updates. |
+| [`BatchEdit`](../../resource/resource.go#L247) | `[]string` BatchEdit opts a versioned resource into per-row multi-cell batch editing of scalar columns. |
+| [`Actions`](../../resource/resource.go#L249) | `[]resource.Action[T]` Actions offers scoped, versioned updates computed on the server for a single row. |
+| [`CompactActions`](../../resource/resource.go#L251) | `bool` CompactActions groups a resource's row actions in a popover. |
+| [`OverflowActions`](../../resource/resource.go#L254) | `[]resource.RowAction` OverflowActions explicitly selects which allowed actions go into the row menu. Nil uses CompactActions; an empty slice keeps all actions inline. |
+| [`DirectView`](../../resource/resource.go#L256) | `bool` DirectView enables the read-only /{id}/view document for this resource. |
+| [`Presentation`](../../resource/resource.go#L258) | `resource.Presentation` Presentation configures the built-in viewer and editor without changing permissions. |
 
 ### ResourceCreated
 
@@ -3065,12 +3204,12 @@ SearchItem represents one server-side result displayed in the command palette.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`ID`](../../internal/panelweb/module.go#L393) | `string` |
-| [`Title`](../../internal/panelweb/module.go#L394) | `string` |
-| [`Titles`](../../internal/panelweb/module.go#L395) | `map[string]string` |
-| [`URL`](../../internal/panelweb/module.go#L396) | `string` |
-| [`Group`](../../internal/panelweb/module.go#L397) | `string` |
-| [`Groups`](../../internal/panelweb/module.go#L398) | `map[string]string` |
+| [`ID`](../../internal/panelweb/module.go#L399) | `string` |
+| [`Title`](../../internal/panelweb/module.go#L400) | `string` |
+| [`Titles`](../../internal/panelweb/module.go#L401) | `map[string]string` |
+| [`URL`](../../internal/panelweb/module.go#L402) | `string` |
+| [`Group`](../../internal/panelweb/module.go#L403) | `string` |
+| [`Groups`](../../internal/panelweb/module.go#L404) | `map[string]string` |
 
 ### SearchProvider
 
@@ -3086,16 +3225,16 @@ Setting contributes a component or local host link to Settings.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`ID`](../../internal/panelweb/module.go#L271) | `string` |
-| [`Group`](../../internal/panelweb/module.go#L272) | `SettingGroup` |
-| [`Title`](../../internal/panelweb/module.go#L273) | `string` |
-| [`Titles`](../../internal/panelweb/module.go#L274) | `map[string]string` |
-| [`Order`](../../internal/panelweb/module.go#L275) | `int` |
-| [`Component`](../../internal/panelweb/module.go#L276) | `string` |
-| [`URL`](../../internal/panelweb/module.go#L277) | `string` |
-| [`SettingsPage`](../../internal/panelweb/module.go#L280) | `bool` SettingsPage keeps the appearance draft across visits to this Inertia settings screen. Leave false for a link to a resource or host page. |
-| [`Authorize`](../../internal/panelweb/module.go#L281) | `func(*web.Request) error` |
-| [`ShowReadOnly`](../../internal/panelweb/module.go#L282) | `bool` |
+| [`ID`](../../internal/panelweb/module.go#L274) | `string` |
+| [`Group`](../../internal/panelweb/module.go#L275) | `SettingGroup` |
+| [`Title`](../../internal/panelweb/module.go#L276) | `string` |
+| [`Titles`](../../internal/panelweb/module.go#L277) | `map[string]string` |
+| [`Order`](../../internal/panelweb/module.go#L278) | `int` |
+| [`Component`](../../internal/panelweb/module.go#L279) | `string` |
+| [`URL`](../../internal/panelweb/module.go#L280) | `string` |
+| [`SettingsPage`](../../internal/panelweb/module.go#L283) | `bool` SettingsPage keeps the appearance draft across visits to this Inertia settings screen. Leave false for a link to a resource or host page. |
+| [`Authorize`](../../internal/panelweb/module.go#L284) | `func(*web.Request) error` |
+| [`ShowReadOnly`](../../internal/panelweb/module.go#L285) | `bool` |
 
 ### SettingGroup
 
@@ -3111,13 +3250,13 @@ Slot installs a client component in a panel position.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`ID`](../../internal/panelweb/module.go#L214) | `string` |
-| [`Position`](../../internal/panelweb/module.go#L215) | `string` |
-| [`Target`](../../internal/panelweb/module.go#L216) | `string` |
-| [`Order`](../../internal/panelweb/module.go#L217) | `int` |
-| [`Permission`](../../internal/panelweb/module.go#L218) | `string` |
-| [`Authorize`](../../internal/panelweb/module.go#L219) | `func(*web.Request) error` |
-| [`ShowReadOnly`](../../internal/panelweb/module.go#L220) | `bool` |
+| [`ID`](../../internal/panelweb/module.go#L217) | `string` |
+| [`Position`](../../internal/panelweb/module.go#L218) | `string` |
+| [`Target`](../../internal/panelweb/module.go#L219) | `string` |
+| [`Order`](../../internal/panelweb/module.go#L220) | `int` |
+| [`Permission`](../../internal/panelweb/module.go#L221) | `string` |
+| [`Authorize`](../../internal/panelweb/module.go#L222) | `func(*web.Request) error` |
+| [`ShowReadOnly`](../../internal/panelweb/module.go#L223) | `bool` |
 
 ### SnapshotView
 
@@ -3341,9 +3480,9 @@ WidgetData is display data, never executable content.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Value`](../../internal/panelweb/module.go#L358) | `string` |
-| [`Items`](../../internal/panelweb/module.go#L359) | `[]WidgetItem` |
-| [`Data`](../../internal/panelweb/module.go#L360) | `any` |
+| [`Value`](../../internal/panelweb/module.go#L362) | `string` |
+| [`Items`](../../internal/panelweb/module.go#L363) | `[]WidgetItem` |
+| [`Data`](../../internal/panelweb/module.go#L364) | `any` |
 
 ### WidgetEmptyState
 
@@ -3353,8 +3492,8 @@ WidgetEmptyState supplies plain text for a widget with no visible data.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Text`](../../internal/panelweb/module.go#L352) | `string` |
-| [`Translations`](../../internal/panelweb/module.go#L353) | `map[string]string` |
+| [`Text`](../../internal/panelweb/module.go#L356) | `string` |
+| [`Translations`](../../internal/panelweb/module.go#L357) | `map[string]string` |
 
 ### WidgetItem
 
@@ -3364,14 +3503,15 @@ WidgetItem links to an authorized panel destination.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Label`](../../internal/panelweb/module.go#L366) | `string` |
-| [`Labels`](../../internal/panelweb/module.go#L367) | `map[string]string` |
-| [`Detail`](../../internal/panelweb/module.go#L368) | `string` |
-| [`Details`](../../internal/panelweb/module.go#L369) | `map[string]string` |
-| [`Value`](../../internal/panelweb/module.go#L370) | `int64` |
-| [`Destination`](../../internal/panelweb/module.go#L371) | `string` |
-| [`Create`](../../internal/panelweb/module.go#L372) | `bool` |
-| [`Link`](../../internal/panelweb/module.go#L374) | `ResourceListLink` Link opens a resource list instead of a navigation Destination. |
+| [`Tooltip`](../../internal/panelweb/module.go#L370) | `string` |
+| [`Label`](../../internal/panelweb/module.go#L371) | `string` |
+| [`Labels`](../../internal/panelweb/module.go#L372) | `map[string]string` |
+| [`Detail`](../../internal/panelweb/module.go#L373) | `string` |
+| [`Details`](../../internal/panelweb/module.go#L374) | `map[string]string` |
+| [`Value`](../../internal/panelweb/module.go#L375) | `int64` |
+| [`Destination`](../../internal/panelweb/module.go#L376) | `string` |
+| [`Create`](../../internal/panelweb/module.go#L377) | `bool` |
+| [`Link`](../../internal/panelweb/module.go#L379) | `ResourceListLink` Link opens a resource list instead of a navigation Destination. |
 
 ### WidgetKind
 
@@ -3635,23 +3775,35 @@ InfoPage is the built-in Inertia component for a text page. Multiple independent
 
 `const ListWidget WidgetKind = "list"` · [Source](../../dashboard_widgets.go#L15)
 
+### MCPBulk
+
+`const MCPBulk = "mcp.bulk"` · [Source](../../mcp.go#L24)
+
 ### MCPPropose
 
-`const MCPPropose = "mcp.propose"` · [Source](../../mcp.go#L22)
+`const MCPPropose = "mcp.propose"` · [Source](../../mcp.go#L27)
 
 MCPPropose permits a member to request review of explicitly enabled changes.
 
 ### MCPRemote
 
-`const MCPRemote = "mcp.remote"` · [Source](../../mcp.go#L24)
+`const MCPRemote = "mcp.remote"` · [Source](../../mcp.go#L29)
 
 MCPRemote permits an active member to grant and use remote MCP access.
 
+### MCPSummary
+
+`const MCPSummary = "mcp.summary"` · [Source](../../mcp.go#L25)
+
 ### MCPUse
 
-`const MCPUse = "mcp.use"` · [Source](../../mcp.go#L20)
+`const MCPUse = "mcp.use"` · [Source](../../mcp.go#L22)
 
 MCPUse is the global permission for using MCP.
+
+### MCPWrite
+
+`const MCPWrite = "mcp.write"` · [Source](../../mcp.go#L23)
 
 ### MFAOff
 
@@ -3967,11 +4119,11 @@ ErrInvalidImport indicates an invalid file, format or column mapping.
 
 ### ErrMCPConflict
 
-`var ErrMCPConflict error` · [Source](../../mcp.go#L28)
+`var ErrMCPConflict error` · [Source](../../mcp.go#L33)
 
 ### ErrMCPLimited
 
-`var ErrMCPLimited error` · [Source](../../mcp.go#L29)
+`var ErrMCPLimited error` · [Source](../../mcp.go#L34)
 
 ### ErrNotificationChoice
 

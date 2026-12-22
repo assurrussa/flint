@@ -9,6 +9,7 @@ import { focusFirstInvalid } from '../shared/writeState.ts'
 import Alert from './Alert.vue'
 import Button from './Button.vue'
 import EditorField from './EditorField.vue'
+import InlineSection from './InlineSection.vue'
 import FormField from './FormField.vue'
 import SectionConflict from './SectionConflict.vue'
 import { useDraftGuard, useSectionEditor } from './composables.ts'
@@ -36,7 +37,7 @@ const emit = defineEmits<{
 const { locale, t } = useLocale()
 const baseId = useId()
 
-const { state, setValue, save, resolveConflict } = useSectionEditor(toRef(props, 'section'), {
+const { state, setValue, save, resolveConflict, sync } = useSectionEditor(toRef(props, 'section'), {
   get save() { return props.save },
   stoppedMessage: props.stoppedMessage,
   onRebased: latest => emit('rebased', latest),
@@ -56,9 +57,11 @@ const view = computed(() => sectionView(state.value, locale.value.language, prop
 
 <template>
   <form ref="form" class="flint-panel flint-form" @submit.prevent="save">
-    <EditorField v-for="{ field, value, error, choices } in view.automatic" :key="field.key"
+    <component :is="view.inline ? InlineSection : 'div'" v-bind="view.inline ?? { style: 'display: contents' }"
+               v-on="view.inline ? { change: setValue, save, cancel: () => sync(state.conflict ?? state.section) } : {}">
+    <EditorField v-for="{ field, value, error, choices, searchUrl, disabled } in view.automatic" :key="field.key"
       :prefix="baseId + '-'" :field="field" :choices="choices" :model-value="value" :error="error"
-      :disabled="state.stopped" :read-only-file="false" @update:model-value="setValue(field.key, $event)" />
+      :disabled="disabled" :search-url="searchUrl" :read-only-file="false" @update:model-value="setValue(field.key, $event)" />
     <FormField
       v-for="{ field, label, value, error } in view.manual"
       :key="field.key"
@@ -88,5 +91,6 @@ const view = computed(() => sectionView(state.value, locale.value.language, prop
         {{ saveLabel ?? t('Save') }}
       </Button>
     </footer>
+    </component>
   </form>
 </template>

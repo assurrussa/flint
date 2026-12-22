@@ -21,6 +21,25 @@ const post: StandaloneForm = {
   values: { revision: '9007199254740993', title: 'First' },
 }
 
+test('multiselect keeps IDs as strings and sends explicit clearing without changing untouched empty fields', async () => {
+  const form: StandaloneForm = { ...post, fields: [
+    { key: 'tags', kind: 'multiselect', label: 'Catalog' },
+    { key: 'other', kind: 'multiselect', label: 'Other' },
+  ], values: { tags: ['9007199254740993'], other: [] } }
+  const writes: unknown[] = []
+  const editor = createStandaloneForm(form, async (_url, options) => {
+    writes.push(options.body)
+    return { response: new Response(null, { status: 204 }) }
+  })
+  assert.deepEqual(formControls(form, 'edit')[0].selected, ['9007199254740993'])
+  editor.change('tags', 'not-an-array')
+  assert.equal(editor.getState().dirty, false)
+  editor.change('tags', [])
+  await editor.submit()
+  assert.deepEqual(writes, [{ tags: [] }])
+  assert.deepEqual(form.values.tags, ['9007199254740993'])
+})
+
 test('the form SDK entry only needs its own files and the selected renderer', () => {
   for (const client of ['react', 'vue']) {
     const { packageJSON, files } = sdkPackage(ui, client)

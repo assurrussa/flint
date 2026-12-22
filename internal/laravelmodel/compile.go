@@ -27,6 +27,7 @@ import (
 
 // Options connects resource operations to application scopes and policies.
 type Options[T any] struct {
+	Translations *resource.TranslationColumns
 	// Wizard enables step checks for a model's create layout.
 	Wizard *Wizard[T]
 	// Connection optionally selects one Laravel database for this resource.
@@ -147,6 +148,7 @@ type store[T any] struct {
 	relations          []relationBinding[T]
 	many               []manyBinding[T]
 	managers           []boundManager[T]
+	listTooltips       []listFormatter[T]
 	listText           []listFormatter[T]
 	listLinks          []listLink[T]
 	projectedRelations []string
@@ -241,6 +243,7 @@ func buildResourceDescriptor[T any](
 	for _, field := range fields {
 		metadata := field.field
 		metadata.Initial = nil
+		metadata.ListTooltip = nil
 		metadata.ListText = nil
 		metadata.ListLink = nil
 		metadata.Options = nil
@@ -271,6 +274,10 @@ func compileModel[T any](def resource.Definition[T], options Options[T]) (*store
 		return nil, err
 	}
 	revision, err := revisionField(typ, def.Concurrency, columns, key)
+	if err != nil {
+		return nil, err
+	}
+	def.Fields, err = translationFields(def, options.Translations)
 	if err != nil {
 		return nil, err
 	}
@@ -318,6 +325,10 @@ func compileModel[T any](def resource.Definition[T], options Options[T]) (*store
 	if err != nil {
 		return nil, err
 	}
+	listTooltips, err := compileTooltips[T](fields)
+	if err != nil {
+		return nil, err
+	}
 	listText, err := compileListFormatters[T](fields)
 	if err != nil {
 		return nil, err
@@ -353,7 +364,8 @@ func compileModel[T any](def resource.Definition[T], options Options[T]) (*store
 	return &store[T]{
 		slugs:         slugs,
 		initialValues: initial, many: many, galleries: galleries,
-		pagination: paging, descriptor: descriptor, fields: fields, relations: relations, listText: listText, listLinks: listLinks,
+		pagination: paging, descriptor: descriptor, fields: fields, relations: relations,
+		listTooltips: listTooltips, listText: listText, listLinks: listLinks,
 		key: key, revision: revision, options: options, filters: filters, bulkUpdates: bulkUpdates, actions: actions,
 		projectedRelations: projectedRelationNames(fields),
 		lastWriteWins:      def.Concurrency.LastWriteWins, deletedAt: deletedAt,
@@ -473,6 +485,9 @@ func compileFields[T any](fields []resource.Field, columns map[string]binding, k
 		if err != nil {
 			return nil, fmt.Errorf("field %q: %w", declared.Key, err)
 		}
+		if err := compileRating[T](&field); err != nil {
+			return nil, fmt.Errorf("field %q: %w", declared.Key, err)
+		}
 		if declared.Create || declared.Update {
 			if writable[field.field.Column] {
 				return nil, fmt.Errorf("field %q duplicates writable column %q", declared.Key, field.field.Column)
@@ -538,16 +553,16 @@ func compileField(declared resource.Field, columns map[string]binding, key, revi
 	if err := validateBadges(declared); err != nil {
 		return binding{}, err
 	}
+	if !validTextLimit(declared) {
+		return binding{}, fmt.Errorf("field %q: MaxLength requires a positive limit on a text input", declared.Key)
+	}
 	if err := validateRichTextField(declared); err != nil {
 		return binding{}, err
 	}
 	if err := validateFieldDisplay(declared); err != nil {
 		return binding{}, err
 	}
-	if declared.Upload != nil && typ != reflect.TypeFor[string]() {
-		return binding{}, errors.New("file fields require string or *string")
-	}
-	if err := normalizeUpload(&declared); err != nil {
+	if err := normalizeUpload(&declared, typ); err != nil {
 		return binding{}, err
 	}
 	column.field = declared
@@ -555,9 +570,19 @@ func compileField(declared resource.Field, columns map[string]binding, key, revi
 	return column, nil
 }
 
-func normalizeUpload(field *resource.Field) error {
+func validTextLimit(f resource.Field) bool {
+	if f.MaxLength == 0 {
+		return !f.Counter && !f.StrictLimit
+	}
+	return f.MaxLength > 0 && (f.Kind == resource.Text || f.Kind == resource.Textarea) && f.Upload == nil && f.Component == ""
+}
+
+func normalizeUpload(field *resource.Field, typ reflect.Type) error {
 	if field.Upload == nil {
 		return nil
+	}
+	if typ != reflect.TypeFor[string]() {
+		return errors.New("file fields require string or *string")
 	}
 	settings := *field.Upload
 	settings.MediaTypes = slices.Clone(settings.MediaTypes)
@@ -591,17 +616,24 @@ func normalizeUpload(field *resource.Field) error {
 	if !validUploadDirectory(settings.Directory) {
 		return errors.New("file directory must be a normalized disk-relative prefix")
 	}
-	for _, value := range settings.MediaTypes {
+	if err := validateUploadMedia(settings.MediaTypes, settings.Preview); err != nil {
+		return err
+	}
+	field.Upload = &settings
+	return nil
+}
+
+func validateUploadMedia(types []string, preview string) error {
+	for _, value := range types {
 		kind, params, err := mime.ParseMediaType(value)
 		if err != nil || kind != value || len(params) != 0 || !strings.Contains(kind, "/") || strings.Contains(kind, "*") {
 			return fmt.Errorf("invalid file media type %q", value)
 		}
-		if settings.Preview != "" && settings.Preview != resource.PreviewMedia &&
-			(!strings.HasPrefix(kind, settings.Preview+"/") || kind == "image/svg+xml") {
+		if preview != "" && preview != resource.PreviewMedia &&
+			(!strings.HasPrefix(kind, preview+"/") || kind == "image/svg+xml") {
 			return fmt.Errorf("file media type %q does not support the requested preview", value)
 		}
 	}
-	field.Upload = &settings
 	return nil
 }
 
@@ -657,6 +689,10 @@ func (s *store[T]) Definition() resource.Descriptor {
 		descriptor.Fields[i].Badges = resource.CloneBadges(descriptor.Fields[i].Badges)
 		descriptor.Fields[i].Tree = resource.CloneTree(descriptor.Fields[i].Tree)
 		descriptor.Fields[i].Gallery = resource.CloneGalleryUpload(descriptor.Fields[i].Gallery)
+		if input := descriptor.Fields[i].TranslationInput; input != nil {
+			cloned := *input
+			descriptor.Fields[i].TranslationInput = &cloned
+		}
 		if settings := descriptor.Fields[i].RichTextUpload; settings != nil {
 			binding := *settings
 			descriptor.Fields[i].RichTextUpload = &binding

@@ -80,6 +80,12 @@ func FormAction[T, I any](key, label string) FormActionSpec[T, I] {
 	}
 }
 
+// Tooltip adds plain text guidance to permitted action controls.
+func (a ActionBuilder[T, I, H]) Tooltip(text string) ActionBuilder[T, I, H] {
+	a.info.Tooltip = text
+	return a
+}
+
 // Primary places this action directly in each authorized row. Only one
 // record action per resource may be primary. Confirmation and checks still apply.
 func (a ActionBuilder[T, I, H]) Primary() ActionBuilder[T, I, H] {

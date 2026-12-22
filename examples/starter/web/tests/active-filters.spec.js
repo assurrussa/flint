@@ -93,6 +93,8 @@ test('a linked boolean badge remains clickable and inline editing blocks quick f
   await button(row, 'Restricted').click();
   const bar = page.locator('.flint-filter-links');
   await expect(bar).toHaveJSProperty('inert', true);
+  await expect(page.locator('[data-grid-editing]').getByRole('textbox')).toBeFocused();
+  await expect(page.getByRole('tooltip')).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expect(bar).toHaveJSProperty('inert', false);
   await badge.click();

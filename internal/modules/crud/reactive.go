@@ -9,13 +9,24 @@ import (
 	"github.com/assurrussa/flint/internal/laravelmodel"
 	"github.com/assurrussa/flint/internal/panelweb"
 	"github.com/assurrussa/flint/resource"
+	"github.com/assurrussa/flint/tags"
 )
 
 func (h resourceHandler) installFormRoutes(module *panelweb.Module) {
+	if target, ok := h.resource.(laravelmodel.TagResource); ok && target.HasTags() {
+		for _, suffix := range []string{"/create/tags", "/{id}/edit/tags"} {
+			module.Routes = append(module.Routes, panelweb.Route{Method: http.MethodPost, Path: h.base + suffix, Handler: h.createTag})
+		}
+	}
 	if editable, ok := h.sections(); ok && editable.HasSections() {
 		module.Routes = append(module.Routes, panelweb.Route{
 			Method: http.MethodPatch, Path: h.base + "/{id}/sections/{section}", Handler: h.saveSection,
 		})
+		if editable.HasSectionChoices() {
+			module.Routes = append(module.Routes, panelweb.Route{
+				Method: http.MethodPost, Path: h.base + "/{id}/sections/{section}/choices", Handler: h.sectionChoices,
+			})
+		}
 	}
 	if reactive, ok := h.reactive(); ok {
 		if reactive.HasRepeaters() {
@@ -60,6 +71,13 @@ func (h resourceHandler) putReactive(r *web.Request, props inertia.Props, record
 		return err
 	}
 	spec.URL = panelweb.MutationURL(r.Context(), r.URL.EscapedPath()+"/preview")
+	if target, ok := h.resource.(laravelmodel.TagResource); ok && m == nil && target.HasTags() {
+		modes, err := target.TagModes(r, id)
+		if err != nil {
+			return err
+		}
+		putTagModes(r, props, modes)
+	}
 	props["reactive"] = spec
 	return nil
 }
@@ -67,6 +85,22 @@ func (h resourceHandler) putReactive(r *web.Request, props inertia.Props, record
 type draftRequest struct {
 	resource.Mutation
 	Search *resource.FormSearch `json:"search,omitempty"`
+}
+
+func (h resourceHandler) createTag(r *web.Request) *web.Response {
+	target, ok := h.resource.(laravelmodel.TagResource)
+	if !ok {
+		return h.resourceError(r, resource.ErrNotFound)
+	}
+	input, invalid := panelweb.ReadJSON[tags.Request](r)
+	if invalid != nil {
+		return invalid
+	}
+	choice, err := target.CreateTag(r, r.PathValue("id"), input)
+	if err != nil {
+		return h.resourceError(r, err)
+	}
+	return relationJSON(choice)
 }
 
 func (h resourceHandler) preview(r *web.Request) *web.Response {
@@ -98,4 +132,23 @@ func (h resourceHandler) readPreview(r *web.Request, m laravelmodel.Manager) *we
 		return h.resourceError(r, err)
 	}
 	return relationJSON(preview)
+}
+
+const tagModeKey = "mode"
+
+func putTagModes(r *web.Request, props inertia.Props, modes map[string]tags.Mode) {
+	if len(modes) > 0 {
+		config := make(map[string]map[string]string, len(modes))
+		for key, mode := range modes {
+			control := map[string]string{tagModeKey: string(mode), "field": key}
+			if mode != tags.OnSave {
+				control["url"] = panelweb.MutationURL(r.Context(), r.URL.EscapedPath()+"/tags")
+			}
+			if mode == tags.Temporary {
+				control["draft"] = tags.NewDraft()
+			}
+			config[key] = control
+		}
+		props["tagCreation"] = config
+	}
 }

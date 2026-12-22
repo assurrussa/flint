@@ -37,7 +37,10 @@ export function rowControlGroups(row: Row, t: Translate) {
     const danger = action.method === 'DELETE' || action.key === 'delete'
     const style = 'flint-list-action' + (danger ? ' flint-list-action-danger' : '')
     const overflow = !icon || !!action.overflow
-    return { action, icon, label, style, overflow, attrs: icon ? { 'aria-label': label, title: label } : {} }
+    return { action, icon, label, style, overflow, attrs: {
+      ...(icon && { 'aria-label': label, title: action.tooltip ? undefined : label }),
+      ...(action.tooltip && { 'data-flint-tooltip': t(action.tooltip) }),
+    } }
   })
   return [false, true].map(overflow => ({
     overflow, controls: controls.filter(control => control.overflow === overflow),
@@ -45,6 +48,7 @@ export function rowControlGroups(row: Row, t: Translate) {
 }
 
 export interface StandaloneGrid {
+  tooltip?: string
   title: string
   titles?: Localized
   description?: string
@@ -139,7 +143,7 @@ export function gridProps(grid: StandaloneGrid, language: Language, t: Translate
   const pager = previous || next || numbers?.length || grid.reset || sizes?.length
     ? { previous, next, first: grid.reset, links: numbers, sizes, pageSize: selection?.pageSize } : undefined
   return {
-    columns: columns.map(column => ({ ...column, label: t(column.label) })),
+    columns: columns.map(column => ({ ...column, label: t(column.label), ...(column.tooltip && { tooltip: t(column.tooltip) }) })),
     rows: (rows ?? []).map(row => ({
       ...row, values: Object.fromEntries(columns.map(({ key, format }) =>
         [key, display(Object.hasOwn(row.values, key) ? row.values[key] : null, language, undefined, undefined, format)])),

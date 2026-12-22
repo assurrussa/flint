@@ -1,8 +1,6 @@
 package bootstrap
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"net/http"
 	"strconv"
@@ -19,34 +17,41 @@ import (
 )
 
 const (
-	postsPath      = "/posts"
-	postTitleKey   = "title"
-	postsTitle     = "My posts"
-	newPostTitle   = "New post"
-	postTrashTitle = "Trash"
-	editedPost     = "true"
-	originalPost   = "false"
-	newPage        = "posts.new"
-	editPage       = "posts.edit"
-	viewPosts      = "posts.view"
-	createPost     = "posts.create"
-	updatePost     = "posts.update"
-	deletePost     = "posts.delete"
-	restorePost    = "posts.restore"
+	postStateActive = "active"
+	postStateTrash  = "trash"
+	postsPath       = "/posts"
+	postTitleKey    = "title"
+	postSummaryKey  = "summary"
+	postsTitle      = "My posts"
+	newPostTitle    = "New post"
+	postTrashTitle  = "Trash"
+	editedPost      = "true"
+	originalPost    = "false"
+	newPage         = "posts.new"
+	editPage        = "posts.edit"
+	viewPosts       = "posts.view"
+	createPost      = "posts.create"
+	updatePost      = "posts.update"
+	deletePost      = "posts.delete"
+	restorePost     = "posts.restore"
 )
 
 // Posts connects ordinary application handlers to the embedded clients.
 // This module works in a panel with Access and no CRUD registrations.
 func Posts() flint.Module {
-	h := posts.Handlers{Author: postAuthor}
+	h := posts.Handlers{Author: postAuthor, SaveTags: savePostTags}
 	return flint.Module{
-		ID:         "starter.posts",
-		Migrations: []db.Migration{posts.Migration()},
+		ID:          "starter.posts",
+		Migrations:  append([]db.Migration{posts.Migration(), posts.SummaryMigration()}, postTagMigrations()...),
+		Permissions: []string{attachPostTags, detachPostTags},
 		Routes: flint.Prefix(postsPath,
 			flint.GetGrid("/", postIndex).Can(viewPosts).Menu("posts", postsTitle).Icon(documentIcon).
 				KeepQuery("page", "perPage", "sort", "filter.search", "filter.edited"),
 			flint.GetForm("/create", newPost).Name(newPage).Can(createPost).Child("posts", newPage, newPostTitle),
 			flint.GetForm("/{id}/edit", editPost).Name(editPage).Can(updatePost).Child("posts", editPage, "Edit post"),
+			flint.Get("/tags", searchPostTags).Name(viewPostTags).Can(viewPostTags),
+			flint.Post("/tags", createPostTag).Name(createPostTags).Can(createPostTags),
+			flint.Post("/{id}/tags", createPostTag).Name(editPostTags).Can(createPostTags),
 			flint.Post("/", h.Create).Name(createPost).Can(createPost),
 			flint.Patch("/{id}", h.Update).Name(updatePost).Can(updatePost),
 			flint.Delete("/{id}", h.Delete).Name(deletePost).Can(deletePost),
@@ -60,16 +65,20 @@ func postAuthor(r *web.Request) string {
 	if !ok {
 		return ""
 	}
-	sum := sha256.Sum256([]byte(p.Namespace + "\x00" + p.Subject))
-	return hex.EncodeToString(sum[:])
+	return posts.AuthorKey(p.Namespace, p.Subject)
 }
 
 func postFields() []form.Field {
-	return []form.Field{form.Text(postTitleKey, "Title"), form.Textarea("body", "Body")}
+	return []form.Field{
+		form.Text(postTitleKey, "Title").MaxLength(255, form.SoftLimit),
+		form.Textarea("body", "Body").MaxLength(10000, form.SoftLimit),
+		form.Textarea(postSummaryKey, "Post summary").MaxLength(posts.SummaryLimit, form.SoftLimit).
+			Placeholder("Write a short introduction").Counter(),
+	}
 }
 
 func newPost(r *web.Request) *web.Response {
-	return flint.To(r, createPost).RenderForm(form.Form{
+	return renderPostForm(r, flint.To(r, createPost), 0, form.Form{
 		Fields: postFields(), Submit: "Create post", Success: "Post created.",
 	})
 }
@@ -83,10 +92,11 @@ func editPost(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	return flint.To(r, updatePost, id).RenderForm(form.Form{
+	return renderPostForm(r, flint.To(r, updatePost, id), id, form.Form{
 		Fields: postFields(), Submit: "Save changes", Success: "Post saved.",
 		Values: map[string]any{
-			postTitleKey: post.Title, "body": post.Body, starterRevisionColumn: strconv.FormatInt(post.Revision, 10),
+			postTitleKey: post.Title, "body": post.Body, postSummaryKey: post.Summary,
+			starterRevisionColumn: strconv.FormatInt(post.Revision, 10),
 		},
 	})
 }
@@ -102,7 +112,7 @@ func postIndex(r *web.Request) *web.Response {
 			form.Choice{Value: originalPost, Label: "No"},
 		)},
 	}
-	trash := r.URL.Query().Get("trash") == "1"
+	trash := r.URL.Query().Get(postStateTrash) == "1"
 	list := postsPath
 	if trash {
 		list += "?trash=1"
@@ -120,12 +130,12 @@ func postIndex(r *web.Request) *web.Response {
 	grid.Navigation = result.Navigation
 	if trash {
 		grid.Title, grid.EmptyLabel = postTrashTitle, "Trash is empty."
-		grid.Links = []flint.GridAction{{Key: "active", Label: postsTitle, Icon: "back", Path: postsPath}}
+		grid.Links = []flint.GridAction{{Key: postStateActive, Label: postsTitle, Icon: "back", Path: postsPath}}
 	} else {
 		if flint.Can(r, createPost) {
 			grid.Links = append(grid.Links, flint.To(r, newPage).Action("new", newPostTitle))
 		}
-		grid.Links = append(grid.Links, flint.GridAction{Key: "trash", Label: postTrashTitle, Path: postsPath + "?trash=1"})
+		grid.Links = append(grid.Links, flint.GridAction{Key: postStateTrash, Label: postTrashTitle, Path: postsPath + "?trash=1"})
 	}
 	for _, post := range result.Rows {
 		grid.Rows = append(grid.Rows, postRow(r, post))

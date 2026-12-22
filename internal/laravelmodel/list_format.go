@@ -32,6 +32,22 @@ func compileListFormatters[T any](fields []binding) ([]listFormatter[T], error) 
 	return formatters, nil
 }
 
+func compileTooltips[T any](fields []binding) ([]listFormatter[T], error) {
+	var tips []listFormatter[T]
+	for _, b := range fields {
+		f := b.field
+		if f.ListTooltip == nil {
+			continue
+		}
+		format, ok := f.ListTooltip.(func(T) string)
+		if !ok || format == nil || !f.Read || (f.HideOnIndex && f.HideOnDetail) {
+			return nil, fmt.Errorf("field %q: TooltipUsing requires a visible readable field and its model type", f.Key)
+		}
+		tips = append(tips, listFormatter[T]{key: f.Key, format: format})
+	}
+	return tips, nil
+}
+
 type listLink[T any] struct {
 	key      string
 	url      func(context.Context, T) string

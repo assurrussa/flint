@@ -6,6 +6,7 @@ The server checks the resource's policy and write rules on every save.
 
 | What you want to change | Use |
 | --- | --- |
+| Length, placeholders and help | [Text options](#text-length-and-help) |
 | Initial values on create | [`fields.Initial`](#create-form-suggestions) |
 | A fixed set of values | [Select or MultiSelect](#select-and-multiselect-fields) |
 | A choice backed by a model | [BelongsTo or BelongsToMany](relation-forms.md) |
@@ -13,6 +14,41 @@ The server checks the resource's policy and write rules on every save.
 | A photo, avatar or document | [Image, Avatar or File](resource-files.md) |
 | An article or HTML source | [RichText or HTML](rich-text.md) |
 | Where to open a record | [Page, modal or drawer](#resource-presentation) |
+
+## Text length and help
+
+For an editable string column, declare its limit once. The server checks
+the submitted text in Unicode code points. Spaces count and a combined
+emoji can use several code points. Choose how editors handle excess input.
+
+```go
+summary := fields.Textarea("summary", "Annotation", fields.Editable(),
+    fields.Placeholder("Describe the product"),
+    fields.MaxLength(300, fields.SoftLimit), fields.Counter(),
+    fields.Tooltip("Shown in the product list"))
+```
+
+`fields.SoftLimit` keeps an overlong draft visible and tells the editor
+how much to remove. `fields.StrictLimit` rejects an overlong paste as a
+whole. An existing value over the limit can still be shortened. Omit
+`fields.Counter()` to hide the remaining count while keeping validation.
+Omit `fields.MaxLength` for an unrestricted field. Zero is invalid.
+
+Use `fields.Tooltip("View")` for shared help or compute a label for the
+authorized row. Supply plain text the viewer may read. A tooltip travels
+to the browser even when the user never opens it.
+
+```go
+price := fields.Integer("price", "Price",
+    fields.TooltipUsing(func(row models.Product) string {
+        return row.PublicTariffLabel
+    }))
+```
+
+The callback here uses a host-defined public label. Keep confidential
+attributes out of it. The same declaration works in React and Vue.
+See also [translated fields](translations.md) and
+[standalone forms](standalone-forms.md).
 
 ## Create form suggestions
 
@@ -62,6 +98,11 @@ sizes := []resource.Choice{
 fields.Select("size", "Default size", sizes, fields.Editable())
 fields.MultiSelect("sizes", "Available sizes", sizes, fields.Editable())
 ```
+
+MultiSelect shows removable selections and a **Clear all** button. Use the
+plain list for a few values. Add `fields.LocalChoices()` to search the
+supplied labels. For a large catalog, use [a scoped relationship](relation-forms.md)
+with `fields.SearchChoicesBy("name")`. Fixed choices need no endpoints or draft store.
 
 Use a string for Select and Laravel's `db.JSON[[]string]` backed by a JSON
 column for MultiSelect. Use pointer fields for nullable columns. The table

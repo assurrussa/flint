@@ -18,13 +18,13 @@ func TestStandaloneScreens(t *testing.T) {
 	cfg := panelConfig()
 	cfg.BasePath, cfg.ClientFS = "/office", nil
 	grid := flint.Grid{
-		Title: "Notes", EmptyLabel: "No notes", Next: "/notes?page=2",
+		Title: "Notes", Tooltip: "Team notes", EmptyLabel: "No notes", Next: "/notes?page=2",
 		Columns: []flint.GridColumn{{Key: "title", Label: "Title"}},
-		Links:   []flint.GridAction{{Key: "create", Label: "Create", Path: "/notes/new"}},
+		Links:   []flint.GridAction{{Key: "create", Label: "Create", Path: "/notes/new", Tooltip: "New draft"}},
 		Rows: []flint.GridRow{{
 			ID: "3", Values: map[string]any{"title": "Draft"},
 			Actions: []flint.GridAction{
-				{Key: "edit", Label: "Edit", Path: "/notes/3/edit"},
+				{Key: "edit", Label: "Edit", Path: "/notes/3/edit", Tooltip: "Edit draft"},
 				{Key: "archive", Label: "Archive", Icon: "trash", Overflow: true, Path: "/notes/3", Method: http.MethodDelete},
 			},
 		}},
@@ -50,6 +50,8 @@ func TestStandaloneScreens(t *testing.T) {
 		app.Get(path).AssertOK().AssertInertia(flint.GridPage).AssertPropMissing("resource").
 			AssertPropMissing("grid.selection").AssertProp("grid.next", "/office/notes?page=2").
 			AssertProp("grid.links.0.url", "/office/notes/new").
+			AssertProp("grid.tooltip", "Team notes").AssertProp("grid.links.0.tooltip", "New draft").
+			AssertProp("grid.rows.0.actions.0.tooltip", "Edit draft").
 			AssertProp("grid.rows.0.actions.0.url", "/office/notes/3/edit").
 			AssertProp("grid.rows.0.actions.1.url", "/office/notes/3").
 			AssertProp("grid.rows.0.actions.1.icon", "trash").AssertProp("grid.rows.0.actions.1.overflow", true).
@@ -75,8 +77,11 @@ func TestStandaloneGridSummaryUsesProjectedColumns(t *testing.T) {
 	cfg.ClientFS = nil
 	grid := flint.Grid{
 		Title:   "Report",
-		Columns: []flint.GridColumn{{Key: "title", Label: "Title"}, {Key: "date", Label: "Date", Sortable: true}},
-		Rows:    []flint.GridRow{{ID: "1", Values: map[string]any{"date": "Today", "title": "Draft", "private": "secret"}}, readOnly},
+		Columns: []flint.GridColumn{{Key: "title", Label: "Title", Tooltip: "Note name"}, {Key: "date", Label: "Date", Sortable: true}},
+		Rows: []flint.GridRow{{
+			ID: "1", Values: map[string]any{"date": "Today", "title": "Draft", "private": "secret"},
+			FieldTooltips: map[string]string{"title": "Unpublished", "private": "secret annotation"},
+		}, readOnly},
 	}
 	index := func(r *web.Request) *web.Response { return flint.RenderGrid(r, grid) }
 	panel := flint.New(cfg, flint.Module{ID: "summary", Routes: []flint.Route{flint.Get("/report", index).Renders(flint.GridPage)}})
@@ -86,6 +91,9 @@ func TestStandaloneGridSummaryUsesProjectedColumns(t *testing.T) {
 	grid.SummaryFields = []string{"date"}
 	app.Get(path).AssertOK().AssertProp("grid.summaryFields.0", "date").
 		AssertProp("grid.rows.0.values.title", "Draft").AssertPropMissing("grid.rows.0.values.private").
+		AssertProp("grid.columns.0.tooltip", "Note name").
+		AssertProp("grid.rows.0.fieldTooltips.title", "Unpublished").
+		AssertPropMissing("grid.rows.0.fieldTooltips.private").AssertPropMissing("grid.rows.1.fieldTooltips").
 		AssertProp("grid.rows.1.values.title", "Archived draft").AssertPropMissing("grid.rows.1.actions")
 	for _, fields := range [][]string{{"private"}, {"date", "date"}, {""}} {
 		grid.SummaryFields = fields

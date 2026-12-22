@@ -113,7 +113,7 @@ async function save() {
   <div class="flint-widgets">
     <section v-for="{ widget, heading, span, chart, rows, maximum } in cards" :key="widget.key" class="flint-panel flint-widget"
              :data-kind="widget.kind" :data-widget-key="widget.key" :aria-label="heading" :style="{ '--widget-span': span }">
-      <h2>
+      <h2 :data-flint-tooltip="widget.tooltip && t(widget.tooltip)" :tabindex="widget.tooltip && !widget.metricUrl ? 0 : undefined">
         <Link v-if="widget.metricUrl" :href="widget.metricUrl">{{ heading }}<Icon :name="metricIcon(shell, widget.metricUrl)" /></Link>
         <template v-else>{{ heading }}</template>
       </h2>
@@ -132,7 +132,7 @@ async function save() {
                     stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" />
         </svg>
         <ul v-if="rows.length" class="flint-widget-items">
-          <li v-for="(item, i) in rows" :key="i">
+          <li v-for="(item, i) in rows" :key="i" :data-flint-tooltip="item.tooltip" :tabindex="item.tooltip && !item.url ? 0 : undefined">
             <Link v-if="item.url" :href="item.url" :class="widget.kind === 'actions' ? 'flint-button flint-button-secondary' : ''">
               <span>{{ item.label }}</span><Icon v-if="widget.kind === 'actions'" name="chevron" />
             </Link>

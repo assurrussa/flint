@@ -9,7 +9,7 @@ GOLANGCI_LINT_CMD = $(if $(findstring /,$(GOLANGCI_LINT)),$(abspath $(GOLANGCI_L
 GO_PACKAGES := ./...
 GO_INTEGRATIONS := $(sort $(dir $(wildcard integrations/*/go.mod)))
 # The formatter skips testdata directories unless their contents are passed explicitly.
-GO_FORMAT_PATHS := . $(wildcard examples/starter/web/testdata/*) testdata/backoffice
+GO_FORMAT_PATHS := . $(wildcard examples/starter/web/testdata/*) testdata/backoffice testdata/office/main.go
 PORT ?=
 EXTRA ?= 1
 GOWEBSOCKET ?= v0.4.0
@@ -22,6 +22,9 @@ BROWSER_STANDARD = $(BROWSER_ENV) FLINT_TEST_INDEPENDENT_AUTH=0 FLINT_INDEPENDEN
 	$(NPM) --prefix examples/starter/web run test:browser
 BROWSER_ACCOUNTS = $(BROWSER_ENV) $(NPM) --prefix examples/starter/web run test:accounts
 BROWSER_DIRECTORY = $(BROWSER_ENV) $(NPM) --prefix examples/starter/web run test:directory
+BROWSER_TRANSLATIONS = for rule in fallback missing required; do \
+	$(BROWSER_ENV) FLINT_TEST_SECTIONS=sqlite FLINT_TEST_MANUAL_TRANSLATIONS=1 FLINT_TEST_TRANSLATION_RULE=$$rule \
+	$(NPM) --prefix examples/starter/web run test:browser -- --grep 'manual translations without AI' || exit $$?; done
 BROWSER_RELATIONS = $(BROWSER_ENV) $(NPM) --prefix examples/starter/web run test:relations
 BROWSER_WIZARD = $(BROWSER_ENV) FLINT_TEST_WIZARD=memory $(NPM) --prefix examples/starter/web run test:browser
 BROWSER_WIZARD_DRAFTS = $(BROWSER_ENV) FLINT_TEST_WIZARD=draft $(NPM) --prefix examples/starter/web run test:browser
@@ -33,6 +36,7 @@ BROWSER_ACTIONS = $(BROWSER_ENV) $(NPM) --prefix examples/starter/web run test:a
 BROWSER_POSTS = $(BROWSER_ENV) FLINT_TEST_POSTS=1 $(NPM) --prefix examples/starter/web run test:browser
 BROWSER_IMPORTS = $(BROWSER_ENV) FLINT_TEST_IMPORTS=1 $(NPM) --prefix examples/starter/web run test:browser
 BROWSER_OPERATIONS = $(BROWSER_ENV) FLINT_TEST_OPERATIONS=1 $(NPM) --prefix examples/starter/web run test:browser
+BROWSER_MCP_COMMANDS = $(BROWSER_ENV) FLINT_TEST_MCP_COMMANDS=1 $(NPM) --prefix examples/starter/web run test:browser
 BROWSER_MCP = $(BROWSER_ENV) FLINT_TEST_MCP=1 $(NPM) --prefix examples/starter/web run test:browser
 BROWSER_MCP_REMOTE = $(BROWSER_ENV) FLINT_TEST_MCP_REMOTE=1 $(NPM) --prefix examples/starter/web run test:browser
 BROWSER_MCP_REMOTE_PROPOSALS = $(BROWSER_ENV) FLINT_TEST_MCP_REMOTE=1 FLINT_TEST_MCP_REMOTE_PROPOSALS=1 \
@@ -184,9 +188,12 @@ test-browser-minimal:
 	  trap 'rm -rf "$$fixture"' EXIT; \
 	  trap 'exit 130' INT; trap 'exit 143' TERM; \
 	  $(GO) build -o "$$fixture/minimal" ./examples/minimal; \
+	  GO="$(GO)" python3 -B scripts/test_office.py prepare "$$fixture"; \
+	  FLINT_TEST_OFFICE="$$fixture" \
 	  FLINT_TEST_MINIMAL_BIN="$$fixture/minimal" FLINT_MINIMAL_PASSWORD="$$(openssl rand -hex 24)" \
 	    $(BROWSER_ENV) $(NPM) --prefix examples/starter/web run test:browser -- \
-	    --config playwright.minimal.config.js --output "$$fixture/results"
+	    --config playwright.minimal.config.js --output "$$fixture/results"; \
+	  python3 -B scripts/test_office.py verify "$$fixture"
 
 # Test servers use temporary SQLite databases unless given dedicated browser fixtures.
 test-browser:
@@ -218,6 +225,7 @@ test-browser-sections-sql:
 
 test-browser-sections-matrix:
 	GO="$(GO)" NPM="$(NPM)" sh scripts/test-sql-matrix.sh --engines all sections
+	$(BROWSER_TRANSLATIONS)
 
 .PHONY: check-section-sql-fixtures check-action-form-sql-fixtures test-browser-action-forms test-browser-action-forms-sql test-browser-action-forms-matrix
 check-section-sql-fixtures:
@@ -273,6 +281,7 @@ test-browser-mcp:
 	$(BROWSER_MCP_PROPOSALS)
 	$(BROWSER_MCP_REMOTE)
 	$(BROWSER_MCP_REMOTE_PROPOSALS)
+	$(BROWSER_MCP_COMMANDS)
 
 test-browser-monitoring:
 	$(BROWSER_ASSETS)
@@ -409,7 +418,7 @@ check-go-sql-fixtures: check-datagrid-sql-fixtures
 	      FLINT_TEST_PREFS FLINT_TEST_INBOX FLINT_TEST_OTP FLINT_TEST_RBAC FLINT_TEST_NOTIFYHUB FLINT_TEST_INVITE FLINT_TEST_INVITE_DUPLICATE \
 	      FLINT_TEST_INVITE_WORKFLOW FLINT_TEST_WORKFLOW_MONITOR \
 	      FLINT_TEST_ANALYTICS FLINT_TEST_QUEUE_MONITOR FLINT_TEST_QUEUE_CONTROL FLINT_TEST_RESOURCE FLINT_TEST_IMPORT FLINT_TEST_IMPORT_PANEL FLINT_TEST_BACKGROUND_IMPORT FLINT_TEST_OPERATIONS \
-	      FLINT_TEST_MCP FLINT_TEST_MCP_PROPOSALS FLINT_TEST_MCP_REMOTE FLINT_TEST_MCP_REMOTE_PROPOSALS \
+	      FLINT_TEST_MCP FLINT_TEST_MCP_QUEUE FLINT_TEST_MCP_PROPOSALS FLINT_TEST_MCP_REMOTE FLINT_TEST_MCP_REMOTE_PROPOSALS \
 	      FLINT_TEST_MCP_MIXED_PROPOSALS FLINT_TEST_MCP_READ_ONLY_STDIO; do \
 	      var="$${prefix}_$${engine}_URL"; \
 	      if [ -z "$$(printenv "$$var")" ]; then printf 'Set %s to a disposable test database.\n' "$$var" >&2; missing=1; fi; \
@@ -500,7 +509,7 @@ check-fast-ui:
 	  tools/customPage.test.ts tools/datagrid-boundary.test.ts tools/grid-views.test.ts \
 	  tools/reactiveForm.test.ts tools/writeState.test.ts tools/panelRequest.test.ts tools/standaloneForm.test.ts \
 	  tools/standaloneGrid.test.ts tools/navigationBadges.test.ts tools/dashboard.test.ts \
-	  tools/inspector.test.ts tools/wizard.test.ts
+	  tools/inspector.test.ts tools/wizard.test.ts tools/textLength.test.ts tools/sectionEditor.test.ts tools/inlineSection.test.ts
 
 # Keep the browser modes sequential: they use the same local ports.
 check: test
@@ -523,6 +532,7 @@ check-common:
 	  FLINT_TEST_PROFILE_EDITOR=1 $(BROWSER_STANDARD); \
 	  FLINT_TEST_PROFILE_EDITOR=1 $(BROWSER_ACCOUNTS); \
 	  $(BROWSER_DIRECTORY); \
+	  $(BROWSER_TRANSLATIONS); \
 	  $(BROWSER_POSTS); \
 	  $(BROWSER_RELATIONS); \
 	  $(BROWSER_ORDERS); \
@@ -542,6 +552,7 @@ check-common:
 	  $(BROWSER_MCP); \
 	  $(BROWSER_MCP_PROPOSALS); \
 	  $(BROWSER_MCP_REMOTE); \
+	  $(BROWSER_MCP_COMMANDS); \
 	  $(BROWSER_MCP_REMOTE_PROPOSALS); \
 	  $(BROWSER_MONITORING); \
 	  $(BROWSER_MESSAGES); \

@@ -39,6 +39,7 @@ type mcpProposalFixture struct {
 	rewrite                            bool
 	expireDuringValidation             bool
 	denyUpdate, revokeDuringValidation bool
+	denyUpdateID                       int64
 	denyCreate                         bool
 	beforeScopedRead                   func()
 }
@@ -74,8 +75,8 @@ func (f *mcpProposalFixture) registration() flint.Registration {
 		}
 		return nil
 	}
-	opts.AuthorizeEdit = func(context.Context, historyProduct) error {
-		if f.denyUpdate {
+	opts.AuthorizeEdit = func(_ context.Context, row historyProduct) error {
+		if f.denyUpdate || f.denyUpdateID != 0 && f.denyUpdateID == row.ID {
 			return resource.ErrForbidden
 		}
 		return nil
@@ -98,20 +99,28 @@ func newMCPProposalFixture(t *testing.T, dsn string, driver db.Driver) *mcpPropo
 }
 
 func proposalPanelFor(remote *flint.MCPRemoteConfig) *mcpProposalFixture {
+	return proposalPanelModules(remote, nil)
+}
+
+func proposalPanelModules(remote *flint.MCPRemoteConfig, extra []flint.Module) *mcpProposalFixture {
 	f := &mcpProposalFixture{journal: audit.New(audit.Config{Authorize: func(context.Context, audit.Entry) error { return nil }})}
 	f.scope = &mcpPartition{current: "north", remote: remote}
 	spec := flint.MCPResource{
 		Key: exportKey, List: []string{"id", "name"}, Detail: []string{"id", "team", "name", "price"},
 		ProposeCreate: []string{"name", "team", "price"}, ProposeUpdate: []string{"price", "name"},
+		DirectCreate: []string{"name", "team"}, DirectUpdate: []string{"name"},
+		BulkUpdate: []string{"name", "price"}, QueueUpdate: []string{"name", "price"},
 	}
 	mod := flint.MCPModule(flint.MCPConfig{Scope: f.scope}, testMCPPackage{}, spec)
 	if remote != nil {
 		mod = flint.MCPRemoteModule(flint.MCPConfig{Scope: f.scope}, *remote, testMCPPackage{}, spec)
 	}
-	f.p = flint.New(flint.Config{
-		BasePath: "/panel", Journal: f.journal,
-	}, flint.IndependentAuth(), flint.Access(flint.AccessConfig{Headless: true}),
-		flint.Dashboard(), flint.Settings(), flint.CRUD(f.registration()), mod)
+	modules := make([]flint.Module, 0, 6+len(extra))
+	modules = append(modules,
+		flint.IndependentAuth(), flint.Access(flint.AccessConfig{Headless: true}),
+		flint.Dashboard(), flint.Settings(), flint.CRUD(f.registration()), mod,
+	)
+	f.p = flint.New(flint.Config{BasePath: "/panel", Journal: f.journal}, append(modules, extra...)...)
 	return f
 }
 
@@ -126,6 +135,11 @@ func proposalFixtureFor(t *testing.T, dsn string, driver db.Driver, remote *flin
 	}
 	opts.Env = opts.Env.With(map[string]string{"APP_URL": recoveryOrigin, "BCRYPT_ROUNDS": "4"})
 	f.app = laraveltest.New(t, opts)
+	return f.bootstrapProposal(t, remote)
+}
+
+func (f *mcpProposalFixture) bootstrapProposal(t *testing.T, remote *flint.MCPRemoteConfig) *mcpProposalFixture {
+	t.Helper()
 	f.app.Command("migrate --force").AssertSuccessful()
 	if err := schema.Create(f.app.Context(), "history_products", func(table *schema.Blueprint) {
 		table.ID()
@@ -232,6 +246,11 @@ func (f *mcpProposalFixture) status(t *testing.T, proposal flint.MCPProposal, wa
 
 func (f *mcpProposalFixture) check(t *testing.T, price, revision int64, events int) {
 	t.Helper()
+	f.checkSource(t, price, revision, events, audit.Panel)
+}
+
+func (f *mcpProposalFixture) checkSource(t *testing.T, price, revision int64, events int, source string) {
+	t.Helper()
 	ctx := f.app.Context()
 	rows, err := model.Query[historyProduct]().Get(ctx)
 	if err != nil {
@@ -249,8 +268,8 @@ func (f *mcpProposalFixture) check(t *testing.T, price, revision int64, events i
 		t.Fatalf("history count %d, expected %d: %v", len(page.Entries), events, err)
 	}
 	for _, event := range page.Entries {
-		if event.Actor.Subject != f.member.Subject || event.Metadata["proposal_id"] == nil || event.Source != audit.Panel {
-			t.Fatal("missing panel attribution")
+		if event.Actor.Subject != f.member.Subject || event.Metadata["proposal_id"] == nil || event.Source != source {
+			t.Fatal("missing operation attribution", event.Source, source)
 		}
 	}
 }

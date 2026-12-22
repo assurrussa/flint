@@ -1,0 +1,51 @@
+@layer flint.components {
+  .flint-rating {
+    display: flex;
+    min-inline-size: 0;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px;
+  }
+  .flint-rating > button {
+    width: 2rem;
+    height: var(--flint-control-height);
+    border: 0;
+    background: transparent;
+    color: var(--flint-muted);
+    border-radius: var(--flint-control-radius);
+    font: 1.6rem/1 system-ui;
+    padding: 0;
+    cursor: pointer;
+  }
+  .flint-rating > button[data-filled] { color: light-dark(#a15b03, #fbbf24); }
+  .flint-rating > button:disabled { cursor: default; }
+  .flint-rating:has(> button:hover:enabled) > button { color: var(--flint-muted); }
+  .flint-rating:has(> button:hover:enabled) > button:is(:hover, :has(~ button:hover)) { color: light-dark(#a15b03, #fbbf24); }
+  .flint-rating > span { color: var(--flint-muted); font-size: .875rem; margin-inline-start: .5rem; }
+  .flint-inline-section {
+    min-inline-size: 0;
+    padding-block: .85rem;
+    border-block-end: 1px solid var(--flint-border);
+    container-type: inline-size;
+  }
+  .flint-inline-section:last-child { border-block-end: 0; }
+  .flint-inline-summary {
+    display: grid;
+    grid-template-columns: minmax(7rem, 30%) 1fr auto;
+    align-items: center;
+    gap: .75rem;
+    overflow-wrap: anywhere;
+  }
+  .flint-inline-summary strong { font-size: .9rem; }
+  .flint-inline-summary > span { white-space: pre-wrap; color: var(--flint-ink); }
+  .flint-inline-summary > button { color: var(--flint-accent-text); }
+  .flint-inline-section > .flint-section-fields { margin-block-start: .75rem; }
+  .flint-inline-section > .flint-inline-toolbar { display: flex; justify-content: flex-end; margin-block-start: .6rem; }
+  @media (pointer: coarse) {
+    .flint-rating > button { width: 44px; height: 44px; }
+  }
+  @container (width < 30rem) {
+    .flint-inline-summary { grid-template-columns: 1fr auto; gap: .4rem; }
+    .flint-inline-summary > strong { grid-column: 1 / -1; }
+  }
+}

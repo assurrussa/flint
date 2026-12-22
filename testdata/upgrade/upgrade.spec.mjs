@@ -187,6 +187,96 @@ async function checkpoint(step) {
   await expect.poll(() => existsSync(path + '.done'), { timeout: 90_000 }).toBe(true);
 }
 
+async function starterFields(page, first = false) {
+  if (!process.env.UPGRADE_FIELDS) return;
+  await page.goto('/panel/ui-gallery');
+  await expect(page.locator('#gallery-multi')).toHaveAttribute('aria-autocomplete', 'list');
+  await expect(page.locator('#gallery-simple')).toHaveAttribute('aria-autocomplete', 'none');
+  await expect(page.getByRole('radio', { name: '3 out of 5' })).toHaveAttribute('aria-checked', 'true');
+  await expect(page.locator('#gallery-remote')).toBeVisible();
+  await expect(page.locator('#gallery-field-summary-limit')).toContainText('300 left');
+  await page.goto(products);
+  await product(page, 'NEW VALUE').getByRole('link', { name: 'Edit', exact: true }).click();
+  await expect(title(page)).toHaveValue('NEW VALUE');
+  const language = page.locator('form#flint-page-editor .flint-record-language select');
+  await language.selectOption('en');
+  const translation = page.locator('input[id$="field-name_en"]:visible');
+  if (first) {
+    await expect(translation).toHaveValue('Translated lamp');
+    await translation.fill('Edited lamp');
+    await saveName(page, 200);
+    await page.reload();
+    await language.selectOption('en');
+  }
+  await expect(translation).toHaveValue('Edited lamp');
+  await language.selectOption('ru');
+  await expect(title(page)).toHaveValue('NEW VALUE');
+  await page.goto('/panel/demo-clients');
+  const client = page.getByRole('row').filter({ hasText: 'Alex Morgan' });
+  await client.getByRole('link', { name: 'Edit', exact: true }).click();
+  await expect(page.locator('[data-inline-section="car"]')).toContainText('Hyundai Santa Fe 2013');
+  const quality = page.locator('[data-inline-section="quality"]').getByRole('radio', { name: '4 out of 5' });
+  if (first) {
+    await button(page, 'Edit Note').click();
+    await field(page, 'Note').fill('Keep this note after restore');
+    const note = page.waitForResponse(r => r.url().endsWith('/sections/note') && r.request().method() === 'PATCH');
+    await button(page, 'Save Note').click();
+    expect((await note).status()).toBe(200);
+    await expect(page.locator('[data-inline-section="note"]')).toContainText('Keep this note after restore');
+    await quality.click();
+    const dialog = page.getByRole('dialog', { name: 'Rate 4?' });
+    await expect(dialog).toContainText('This rating is final.');
+    const response = page.waitForResponse(r => r.url().endsWith('/sections/quality') && r.request().method() === 'PATCH');
+    await button(dialog, 'Confirm rating').click();
+    expect((await response).status()).toBe(200);
+    await expect(quality).toBeDisabled();
+    await page.reload();
+  }
+  await expect(quality).toHaveAttribute('aria-checked', 'true');
+  await expect(quality).toBeDisabled();
+  await expect(page.locator('[data-inline-section="note"]')).toContainText('Keep this note after restore');
+  await page.goto('/panel/posts');
+  const article = page.getByRole('row').filter({ hasText: 'Upgrade article' });
+  await article.getByRole('link', { name: 'Edit', exact: true }).click();
+  await expect(page.getByRole('textbox', { name: 'Body', exact: true })).toHaveValue('Body before tagging');
+  await expect(button(page, 'Remove Upgrade label')).toBeVisible();
+  const summary = page.getByPlaceholder('Write a short introduction');
+  if (first) {
+    await summary.fill('Saved after upgrade');
+    const tags = page.getByRole('combobox', { name: 'Tags on save', exact: true });
+    await tags.fill('Form label');
+    await tags.press('Enter');
+    await expect(button(page, 'Remove Form label')).toBeVisible();
+    await button(page, 'Save changes').click();
+    await article.getByRole('link', { name: 'Edit', exact: true }).click();
+  }
+  await expect(summary).toHaveValue('Saved after upgrade');
+  await expect(button(page, 'Remove Form label')).toBeVisible();
+  await expect(button(page, 'Remove Upgrade label')).toBeVisible();
+  const catalog = await page.request.get('/panel/posts/tags');
+  expect(catalog.ok()).toBeTruthy();
+  expect((await catalog.json()).choices.map(choice => choice.label).sort()).toEqual(['Form label', 'Upgrade label']);
+
+  if (!process.env.UPGRADE_MCP) return;
+  await page.goto('/panel/settings/mcp-keys');
+  await expect(page.getByRole('heading', { name: 'Legacy inventory' })).toBeVisible();
+  const { props: { mcpKeys } } = JSON.parse(await page.locator('script[data-page]').first().textContent());
+  const key = mcpKeys.keys.find(item => item.name === 'Legacy inventory');
+  expect(key.proposeUpdate).toEqual({ 'demo-products': ['price'] });
+  expect(mcpKeys.resources.find(item => item.key === 'demo-products').directUpdate).toContain('name');
+  await page.goto('/panel/settings/mcp-clients');
+  const { props: { mcpClients } } = JSON.parse(await page.locator('script[data-page]').first().textContent());
+  const grant = mcpClients.grants.find(item => item.clientId === 'inventory');
+  expect(grant).not.toHaveProperty('proposeUpdate');
+  for (const access of [key, grant]) {
+    expect(access).toMatchObject({ status: 'active', resources: ['demo-products'] });
+    expect(Date.parse(access.expiresAt) - Date.parse(access.createdAt)).toBe(30 * 86400000);
+    for (const operation of ['summary', 'proposeCreate', 'directCreate', 'directUpdate', 'bulkUpdate', 'queueUpdate']) {
+      expect(access).not.toHaveProperty(operation);
+    }
+  }
+}
+
 async function optionalData(browser, baseURL) {
   await checkpoint('enable-extras');
   const page = await browser.newPage({ baseURL });
@@ -201,6 +291,7 @@ async function optionalData(browser, baseURL) {
   }
   try {
     await signInDirectory(page);
+    await starterFields(page, true);
     await report();
     await page.goto(form);
     await at('owner');
@@ -220,14 +311,18 @@ async function optionalData(browser, baseURL) {
     await at('owner');
     await expect(button(page, 'Save draft')).toHaveCount(0);
     await expect(page.getByRole('link', { name: 'Analytics' })).toHaveCount(0);
-    for (const path of [analytics, draft]) {
+    const disabled = [analytics, draft];
+    if (process.env.UPGRADE_FIELDS) disabled.push('/panel/posts/tags', '/panel/demo-clients');
+    if (process.env.UPGRADE_MCP) disabled.push('/panel/settings/mcp-keys', '/panel/settings/mcp-clients');
+    for (const path of disabled) {
       const response = await page.request.get(path, { maxRedirects: 0 });
       expect([403, 404]).toContain(response.status());
-      expect(await response.text()).not.toMatch(/signal-lamps|Canal Hall/);
+      expect(await response.text()).not.toMatch(/signal-lamps|Canal Hall|Upgrade label|Private draft|Legacy inventory/);
     }
 
     for (const step of ['resume-extras', 'recover-extras']) {
       await checkpoint(step);
+      await starterFields(page);
       await report();
       await page.goto(form);
       await at('contacts');
