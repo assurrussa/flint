@@ -87,12 +87,182 @@ export function examples(text) {
 
 function inventory(files) {
   const names = new Map()
+  const structs = new Map()
+  const methods = new Map()
   for (const file of files) {
     if (!/^reference\/(go|sdk)\//.test(file)) continue
     const pkg = file.endsWith('/datagrid-laravel.md') ? 'gridlaravel' : basename(file, '.md').split('-').at(-1)
+    const text = read(file)
     names.set(pkg, new Set(page(file).headings.filter(h => h.level === 3).map(h => h.text)))
+    if (!file.startsWith('reference/go/')) continue
+    for (const section of text.split(/(?=^### )/m)) {
+      const heading = /^### (\w+)\n/.exec(section)?.[1]
+      if (!heading) continue
+      const key = pkg + '.' + heading
+      const fieldTable = /\| Field \| Type and behavior \|\n\| --- \| --- \|\n([\s\S]*?)(?:\n\n|$)/.exec(section)?.[1]
+      if (fieldTable) {
+        const fields = new Set([...fieldTable.matchAll(/^\| \[`(\w+)`\]/gm)].map(m => m[1]))
+        if (fields.size) structs.set(key, fields)
+      }
+      const methodTable = /\| Method \| Signature and behavior \|\n\| --- \| --- \|\n([\s\S]*?)(?:\n\n|$)/.exec(section)?.[1]
+      if (methodTable) {
+        const decls = new Set([...methodTable.matchAll(/^\| \[`(\w+)`\]/gm)].map(m => m[1]))
+        if (decls.size) methods.set(key, decls)
+      }
+    }
   }
-  return names
+  return { names, structs, methods }
+}
+
+function stripGoStringsAndComments(code) {
+  return code
+    .replace(/\/\/[^\n]*/g, '')
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/`[^`]*`/g, '""')
+    .replace(/"(?:\\.|[^"\\])*"/g, '""')
+}
+
+export function checkGoContracts(blocks, structs, panelMethods) {
+  for (const { language, code, start } of blocks) {
+    if (language !== 'go') continue
+    const clean = stripGoStringsAndComments(code)
+    if (panelMethods?.size) {
+      for (const [, method] of clean.matchAll(/\bpanel\.([A-Z]\w*)\s*\(/g)) {
+        if (!panelMethods.has(method)) {
+          throw new Error('Unknown *flint.Panel method panel.' + method + ' at line ' + (start + 1))
+        }
+      }
+    }
+    if (!structs?.size) continue
+    const lit = /(?<![\w.])(\w+)\.([A-Z]\w*)(?:\[[^\]\n]+\])?\s*\{/g
+    for (const match of clean.matchAll(lit)) {
+      const key = match[1] + '.' + match[2]
+      const allowed = structs.get(key)
+      if (!allowed) continue
+      let depth = 1
+      let pos = match.index + match[0].length
+      let token = ''
+      let atFieldStart = true
+      while (pos < clean.length && depth > 0) {
+        const ch = clean[pos++]
+        if (ch === '{' || ch === '(' || ch === '[') {
+          depth++
+          atFieldStart = false
+          token = ''
+        } else if (ch === '}' || ch === ')' || ch === ']') {
+          depth--
+          if (depth === 1) { atFieldStart = false; token = '' }
+        } else if (depth === 1) {
+          if (ch === ',') {
+            atFieldStart = true
+            token = ''
+          } else if (ch === ':') {
+            const name = token.trim()
+            if (atFieldStart && /^[A-Z]\w*$/.test(name) && !allowed.has(name)) {
+              throw new Error('Unknown struct field ' + key + '.' + name + ' at line ' + (start + 1))
+            }
+            atFieldStart = false
+            token = ''
+          } else if (atFieldStart) {
+            if (/\s/.test(ch)) {
+              if (token.trim()) token += ch
+            } else if (/\w/.test(ch)) {
+              token += ch
+            } else {
+              atFieldStart = false
+              token = ''
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+export function checkFlintBuildCalls(blocks) {
+  for (const { language, code, start } of blocks) {
+    if (!['ts', 'tsx', 'js', 'mjs'].includes(language)) continue
+    for (const [, arg] of code.matchAll(/\bflintBuild\s*\(\s*([^\s,)]+)/g)) {
+      if (arg.startsWith('{') || arg.startsWith('[')) {
+        throw new Error('flintBuild() first argument must be "react" or "vue" at line ' + (start + 1))
+      }
+      if (/^['"]/.test(arg) && !/^['"](?:react|vue)['"]$/.test(arg)) {
+        throw new Error('flintBuild() client must be "react" or "vue" at line ' + (start + 1))
+      }
+    }
+  }
+}
+
+export function checkInlinePanelMethods(text, panelMethods) {
+  if (!panelMethods?.size) return
+  for (const [, method] of text.matchAll(/`panel\.([A-Z]\w*)\(\)`/g)) {
+    if (!panelMethods.has(method)) throw new Error('Unknown *flint.Panel method panel.' + method + '()')
+  }
+}
+
+export function commandSpec() {
+  const specs = new Map()
+  for (const dir of ['internal', 'integrations']) {
+    for (const path of readdirSync(join(root, dir), { recursive: true })) {
+      if (!path.endsWith('.go') || path.endsWith('_test.go') || path.includes('/testdata/')) continue
+      const text = read(join(dir, path))
+      const byReceiver = new Map()
+      for (const [, recv, key] of text.matchAll(/^func \((?:\w+\s+)?\*?(\w+)\)\s*Name\(\) string\s*\{\s*return ("flint:[\w:-]+"|\w+)\s*}/gm)) {
+        const value = key.startsWith('"') ? key : text.match(new RegExp('\\b' + key + '\\s*=\\s*("flint:[\\w:-]+")'))?.[1]
+        if (!value) continue
+        const cmd = JSON.parse(value)
+        byReceiver.set(recv, cmd)
+        if (!specs.has(cmd)) specs.set(cmd, new Set(['help', 'h']))
+      }
+      for (const [recv, cmd] of byReceiver) {
+        const fn = new RegExp('^func \\((?:\\w+\\s+)?\\*?' + recv + '\\)\\s*Flags\\([^)]*\\)\\s*\\{([\\s\\S]*?)^\\}', 'gm')
+        for (const [, body] of text.matchAll(fn)) {
+          for (const [, flagName] of body.matchAll(/\.(?:BoolVar|StringVar|IntVar|Int64Var|UintVar|Float64Var|DurationVar|Var)\([^,]+,\s*"([\w-]+)"/g)) {
+            specs.get(cmd).add(flagName)
+          }
+          for (const [, flagName] of body.matchAll(/\.(?:Bool|String|Int|Int64|Uint|Float64|Duration|Func)\(\s*"([\w-]+)"/g)) {
+            specs.get(cmd).add(flagName)
+          }
+        }
+      }
+    }
+  }
+  return specs
+}
+
+export function commandNames() {
+  return new Set(commandSpec().keys())
+}
+
+export function extractCLICommands(text) {
+  const withoutDomEvents = text.replace(/\b(?:new\s+(?:Custom)?Event|addEventListener|removeEventListener)\s*\(\s*['"][^'"]+['"]/g, '')
+  return [...withoutDomEvents.matchAll(/\b(flint:[a-z0-9:*-]+)/g)]
+    .map(m => m[1])
+    .filter(cmd => !cmd.includes('*') && /[a-z0-9]$/.test(cmd))
+}
+
+export function checkCLIUsage(text, blocks, specs) {
+  const valid = new Set(specs.keys())
+  // Check every concrete flint:<name> mention (skip wildcard prefixes like flint:make:*).
+  for (const cmd of extractCLICommands(text)) {
+    if (!valid.has(cmd)) throw new Error('Unknown CLI command ' + cmd)
+  }
+  // Check flags passed to flint:<cmd> in shell blocks.
+  for (const { language, code, start } of blocks) {
+    if (language !== 'sh') continue
+    for (const line of code.split('\n')) {
+      const m = /\b(flint:[a-z][a-z0-9:-]*[a-z0-9])\b(.*)$/.exec(line)
+      if (!m) continue
+      const [, cmd, rest] = m
+      const allowed = specs.get(cmd)
+      if (!allowed) continue
+      for (const [, flag] of rest.matchAll(/(?:^|\s)--([a-z][a-z0-9-]*)/g)) {
+        if (!allowed.has(flag)) {
+          throw new Error('Unknown flag --' + flag + ' for ' + cmd + ' at line ' + (start + 1))
+        }
+      }
+    }
+  }
 }
 
 export function references(blocks, names) {
@@ -144,21 +314,6 @@ export function contextFiles(config, files, sourceRoot = root) {
   }
 }
 
-export function commandNames() {
-  const names = new Set()
-  for (const dir of ['internal', 'integrations']) {
-    for (const path of readdirSync(join(root, dir), { recursive: true })) {
-      if (!path.endsWith('.go') || path.endsWith('_test.go') || path.includes('/testdata/')) continue
-      const text = read(join(dir, path))
-      for (const [, key] of text.matchAll(/^func \([^)]+\) Name\(\) string\s*\{\s*return ("flint:[\w:-]+"|\w+)\s*}/gm)) {
-        const value = key.startsWith('"') ? key : text.match(new RegExp('\\b' + key + '\\s*=\\s*("flint:[\\w:-]+")'))?.[1]
-        if (value) names.add(JSON.parse(value))
-      }
-    }
-  }
-  return names
-}
-
 function check() {
   const { pages, groups } = catalog()
   const ru = ruCatalog()
@@ -178,9 +333,14 @@ function check() {
   for (const file of inputs) checkPublicCopy(file, file + '\n' + read(file))
   const folders = [...context.folders.filter(dir => !dir.startsWith('examples/')), 'examples', 'testdata/docs', 'testdata/first-login']
   checkPublicFiles(root, folders, /\.(?:mdx?|markdown|txt|html|rst|asciidoc|adoc|ipynb|svg|go|tsx?|jsx?|vue|css|mjs)$/i)
-  const cli = new Set(read('docs/cli.md').match(/\bflint:[\w:-]+/g))
-  const commands = commandNames()
+  const cli = new Set(extractCLICommands(read('docs/cli.md')))
+  const specs = commandSpec()
+  const commands = new Set(specs.keys())
   for (const command of commands.symmetricDifference(cli)) throw new Error('CLI reference differs for ' + command)
+  if (existsSync(join(root, 'docs/ru/cli.md'))) {
+    const ruCLI = new Set(extractCLICommands(read('docs/ru/cli.md')))
+    for (const command of commands.symmetricDifference(ruCLI)) throw new Error('RU CLI reference differs for ' + command)
+  }
 
   const maintainerDocs = readdirSync(join(root, 'maintainers'))
     .filter(entry => entry.endsWith('.md'))
@@ -201,12 +361,14 @@ function check() {
       throw new Error(file + ' has no entry in CONTRIBUTING.md')
     }
   }
-  const names = inventory(pages)
+  const { names, structs, methods } = inventory(pages)
+  const panelMethods = methods.get('flint.Panel')
   const used = new Set()
   let synced = 0
   let links = 0
   let blocks = 0
   for (const file of documents) {
+    const raw = read(file)
     const doc = page(file)
     try {
       if (doc.headings.filter(h => h.level === 1).length !== 1) throw new Error('Use a single page title')
@@ -219,10 +381,14 @@ function check() {
           throw new Error('line ' + link.line + ' ' + link.href + ' ' + error.message)
         }
       }
-      if (doc.blocks.length) synced += examples(read(file))
+      if (doc.blocks.length) synced += examples(raw)
       doc.blocks.forEach(syntax)
       blocks += doc.blocks.length
       for (const name of references(doc.blocks, names)) used.add(name)
+      checkGoContracts(doc.blocks, structs, panelMethods)
+      checkFlintBuildCalls(doc.blocks)
+      checkInlinePanelMethods(raw, panelMethods)
+      if (!file.startsWith('maintainers/')) checkCLIUsage(raw, doc.blocks, specs)
     } catch (error) {
       throw new Error(file + ' ' + error.message)
     }

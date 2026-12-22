@@ -54,24 +54,30 @@ or add a [custom page](custom-pages.md).
 - [React and Vue components](components.md) — Embed the Form and DataGrid in a client page.
 - [Custom React and Vue pages](custom-pages.md) — Register a custom Inertia page with a React or Vue client and load its data from Go.
 
-## Resources
+## Core CRUD & Fields
 
 - [Your first resource](resources.md) — Connect a typed model, fields and a policy to CRUD screens.
-- [Resource fields and presentation](resource-fields.md) — Choose inputs, format list values and open records in a drawer or modal.
+- [Resource fields and presentation](resource-fields.md) — Choose inputs, format list values, use custom cells and open records in a drawer or modal.
 - [Translated resource fields](translations.md) — Store multiple product names and choose how to handle missing translations.
 - [Images and file uploads](resource-files.md) — Display a URL or store uploads on a Laravel disk.
 - [Rich text and HTML](rich-text.md) — Choose an editor and control the storage format.
 - [Model-backed catalog](../examples/laravel-resource/README.md) — Run the catalog with a native Laravel model and migrations.
 - [Resource feature map](datagrid-resource-map.md) — Compare standalone lists with the features of a model resource.
-- [Model scopes as filters](native-scopes.md) — Expose an existing model scope as a filter.
+- [Model scopes as filters](native-scopes.md) — Expose an existing model scope or multi-value WhereIn list as a filter.
 - [Filtered links](resource-links.md) — Open a resource list with a selection already applied.
+
+## Forms, Layouts & Relationships
+
 - [Form layouts and sections](resource-forms.md) — Group fields into sections, tabs or a separate editor.
 - [Live validation](precognition.md) — Validate one field on the server with Precognition.
 - [Reactive forms](reactive-forms.md) — Update dynamic fields and recalculate totals from an unsaved order draft.
-- [Relationships](relation-forms.md) — Add a relation picker to a resource form and select a related seller.
-- [Relation managers](relation-manager.md) — Manage child records from their parent.
+- [Relationships](relation-forms.md) — Configure BelongsTo with QuickCreate, BelongsToMany with editable PivotFields and dependent pickers.
+- [Relation managers](relation-manager.md) — Manage child records and pivot attributes from their parent.
 - [Tree picker](tree-picker.md) — Pick a value from a hierarchy.
 - [Media gallery](gallery.md) — Browse photos and play videos on a record.
+
+## Actions, Import/Export & History
+
 - [Record and bulk actions](resource-actions.md) — Publish one resource record or run an operation on a selection.
 - [Command editor](command-editor.md) — Review the effect of a server command before confirming it.
 - [Batch editing](batch-edit.md) — Change several records in one table.
@@ -95,6 +101,9 @@ or add a [custom page](custom-pages.md).
 - [Photo and video in the starter](../examples/starter/VIDEO.md) — Attach a photo or video file to a saved post and configure processing and playback.
 - [Media Resizer](../integrations/mediaresizer/README.md) — Request image and video variants from Media Resizer.
 - [Notification delivery](../integrations/notifyhub/README.md) — Connect Laravel notifications to NotifyHub.
+- [AuthHub SSO](../integrations/authhub/README.md) — Connect independent panel accounts to an AuthHub identity server.
+- [OpenID Connect SSO](../integrations/oidc/README.md) — Sign in independent administrators with a confidential OIDC provider.
+- [Distributed locks](../integrations/locks/README.md) — Coordinate background jobs and invitation recovery leases over Laravel Redis.
 - [Realtime updates](../realtime/README.md) — Authorize private and presence channels.
 - [SQL Inspector and telemetry](observability.md) — Measure page preparation, table reads and queued imports.
 - [Queue monitor](queue-monitor.md) — Inspect pending, delayed and reserved jobs. Check for missed heartbeats when the queue is empty.

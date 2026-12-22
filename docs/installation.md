@@ -1,7 +1,7 @@
 # Installation
 
-This guide uses [Flint v1.0.0-rc.2](https://github.com/assurrussa/flint/releases/tag/v1.0.0-rc.2)
-with Go 1.27.5 and Laravel Go v0.4.0. Choose the track that matches your project.
+This guide uses [Flint v1.0.0](https://github.com/assurrussa/flint/releases/tag/v1.0.0)
+with Go 1.27.5 and Laravel Go v0.5.0. Choose the track that matches your project.
 
 | Goal | What you need |
 | --- | --- |
@@ -24,7 +24,7 @@ To preview the panel before adding it to your own application, clone the
 repository and start the minimal example:
 
 ```sh
-git clone --branch v1.0.0-rc.2 https://github.com/assurrussa/flint.git
+git clone --branch v1.0.0 https://github.com/assurrussa/flint.git
 cd flint
 make minimal-vue
 ```
@@ -45,11 +45,11 @@ to keep your current authentication and sessions.
 ### New project without a site login
 
 This 5-minute walkthrough uses Go 1.27.5, the
-[Laravel Go v0.4.0 template](https://github.com/laravel/go/tree/v0.4.0) and
+[Laravel Go v0.5.0 template](https://github.com/laravel/go/tree/v0.5.0) and
 local SQLite (PostgreSQL and MySQL work identically by setting `DATABASE_URL`).
 
 ```sh
-git clone --branch v0.4.0 --depth 1 https://github.com/laravel/go.git shop
+git clone --branch v0.5.0 --depth 1 https://github.com/laravel/go.git shop
 cd shop
 cp .env.example .env
 ```
@@ -76,14 +76,14 @@ Install Flint and the prebuilt React (or Vue) asset module in your project
 directory:
 
 ```sh
-go get github.com/assurrussa/flint@v1.0.0-rc.2
-go get github.com/assurrussa/flint-assets@v1.0.0-rc.2
+go get github.com/assurrussa/flint@v1.0.0
+go get github.com/assurrussa/flint-assets@v1.0.0
 go list -m github.com/assurrussa/flint go.laravel.com
 ```
 
-Expect `github.com/assurrussa/flint v1.0.0-rc.2` and `go.laravel.com v0.4.0`.
+Expect `github.com/assurrussa/flint v1.0.0` and `go.laravel.com v0.5.0`.
 Install [optional adapters](integrations.md#install-matching-versions)
-separately at `v0.1.0-rc.2` only when your application needs them.
+separately at `v0.1.0` only when your application needs them.
 
 If your site already has its own sign-in page, continue with
 [Existing site with a staff policy](#existing-site-with-a-staff-policy).
@@ -91,8 +91,7 @@ If your site already has its own sign-in page, continue with
 #### Register independent authentication
 
 Replace `main.go` with the [complete entry point](../testdata/first-login/main.go)
-(add `ClientFS: flintreact.FS()` from `github.com/assurrussa/flint-assets/react`
-for a standalone consumer outside a Flint source checkout, or run
+using prebuilt `github.com/assurrussa/flint-assets/{react,vue}` (or run
 `go run . flint:install` once Flint is registered to scaffold `internal/panel/panel.go`):
 
 <!-- source: testdata/first-login/main.go | package main -->
@@ -106,11 +105,19 @@ import (
     "app/bootstrap"
 
     "github.com/assurrussa/flint"
+    flintreact "github.com/assurrussa/flint-assets/react"
+    flintvue "github.com/assurrussa/flint-assets/vue"
 )
 
 func main() {
+    client := flint.Client(os.Getenv("FLINT_CLIENT"))
+    assets := flintreact.FS()
+    if client == flint.Vue {
+        assets = flintvue.FS()
+    }
     panel := flint.New(flint.Config{
-        Client:   flint.Client(os.Getenv("FLINT_CLIENT")),
+        Client:   client,
+        ClientFS: assets,
         BasePath: os.Getenv("FLINT_BASE_PATH"),
     }, flint.IndependentAuth(), flint.Dashboard())
     if err := panel.Run(bootstrap.Options()); err != nil {

@@ -1,4 +1,4 @@
-# Model-backed CRUD ресурсы
+# CRUD-ресурсы на моделях Laravel Go
 
 Когда вам нужен стандартный список, карточка просмотра, создание, редактирование,
 корзина, восстановление, история изменений и экспорт поверх модели Laravel Go,
@@ -65,11 +65,10 @@ panel := flint.New(cfg,
 
 ## Расширение ресурса
 
-На тот же `ModelOptions[T]` декларативно подключаются:
+В `flint.Resource[T]` (или отдельном `flint.ModelOptions[T]`) декларативно подключаются:
 
 - [Динамические права на поля](organization-fields.md) (`AuthorizeFields` / `AuthorizeRecordFields`).
-- Кастомные действия записи и массовые действия (`flint:make:action`, [Record and bulk actions](../resource-actions.md)).
-- Дочерние таблицы связей (`flint:make:relation-manager`, [Relation managers](../relation-manager.md)).
+- [Связи и менеджеры связей](relations.md) (`BelongsTo` с `+ Create`, `BelongsToMany` с редактируемыми `PivotFields`, `flint.Related`).
+- [Поля, файлы и локализация](fields-and-files.md) (`KeyValue`, `Color`, `Markdown`, `Code`, `JSONRepeater`, `Tags`, `RichText`, загрузки и галереи).
+- [Действия, пакетное редактирование, импорт/экспорт и аудит](actions-and-data.md) (`flint.Action`, `CommandEditor`, `BatchEdit`, CSV/XLSX, `History`).
 - Формы по шагам, секции с независимым сохранением, live-валидация Precognition и реактивные черновики ([Form layouts](../resource-forms.md), [Reactive forms](../reactive-forms.md)).
-- Загрузки файлов, галереи и общий RichText-редактор ([Files and images](../resource-files.md), [Rich text](../rich-text.md)).
-- Импорт и экспорт CSV/XLSX, включая фоновый режим ([Export](../resource-export.md), [Import](../resource-import.md)).

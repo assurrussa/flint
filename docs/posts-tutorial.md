@@ -33,18 +33,19 @@ run the following commands. If you already followed [Installation](installation.
 keep your application, key and account and [add the table](#add-the-posts-table).
 
 ```sh
-git clone --branch v0.4.0 --depth 1 https://github.com/laravel/go.git newsroom
+git clone --branch v0.5.0 --depth 1 https://github.com/laravel/go.git newsroom
 cd newsroom
 cp .env.example .env
 ```
 
 Point `.env` to your SQLite file (or empty PostgreSQL database), set
 `APP_URL=http://127.0.0.1:8000` and `SESSION_DRIVER=database`, generate the
-application key once and install Flint.
+application key once and install Flint and its prebuilt client assets.
 
 ```sh
 go run . key:generate
-go get github.com/assurrussa/flint@v1.0.0-rc.2
+go get github.com/assurrussa/flint@v1.0.0
+go get github.com/assurrussa/flint-assets@v1.0.0
 ```
 
 Replace `main.go` with this entry point.
@@ -60,11 +61,19 @@ import (
     "app/bootstrap"
 
     "github.com/assurrussa/flint"
+    flintreact "github.com/assurrussa/flint-assets/react"
+    flintvue "github.com/assurrussa/flint-assets/vue"
 )
 
 func main() {
+    client := flint.Client(os.Getenv("FLINT_CLIENT"))
+    assets := flintreact.FS()
+    if client == flint.Vue {
+        assets = flintvue.FS()
+    }
     panel := flint.New(flint.Config{
-        Client:   flint.Client(os.Getenv("FLINT_CLIENT")),
+        Client:   client,
+        ClientFS: assets,
         BasePath: os.Getenv("FLINT_BASE_PATH"),
     }, flint.IndependentAuth(), flint.Dashboard())
     if err := panel.Run(bootstrap.Options()); err != nil {

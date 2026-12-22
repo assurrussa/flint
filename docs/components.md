@@ -11,18 +11,17 @@ To try each control and copy a complete example, open the
 
 ## Prepare the client
 
-Use the small component archive if your application only needs these
-controls. Each package contains JavaScript modules, CSS and TypeScript
-declarations. Its only peer is the framework you use. You can keep the
-application's router and bundler. The examples below use a bundler that
-can import CSS.
+Install the standalone component package from npm when your application only
+needs UI controls without the full Inertia panel shell. Each package ships
+compiled ESM modules, CSS cascade layers and clean Inertia-free TypeScript
+declarations. Its only peer dependency is your UI framework, so you keep your
+existing router and bundler (any bundler that supports CSS imports works).
 
-From the directory with your `package.json` inside a Go application that
-[depends on Flint](installation.md), choose one of these installs.
+From the directory containing your `package.json`, install the matching package:
 
 ### Install for React
 
-Use React 18.2 or 19 and your existing React DOM renderer.
+Use React 18.2 or 19 with your existing React DOM renderer.
 
 ```sh
 npm install @assurrussa/flint-react-components
@@ -30,8 +29,8 @@ npm install @assurrussa/flint-react-components
 
 ### Install for Vue
 
-Use Vue 3.5 or a compatible 3.x release. The package ships compiled components.
-Your app can keep its own Vue compiler for its pages.
+Use Vue 3.5 or a compatible 3.x release. The package ships precompiled
+components so your app keeps its own Vue compiler for application pages.
 
 ```sh
 npm install @assurrussa/flint-vue-components
@@ -41,11 +40,7 @@ Each standalone package exposes three subpath entries (plus `.` re-exporting all
 
 - `/datagrid` — `DataGrid`, `GridLayoutEditor`, and layout helpers
 - `/form` — `Form`, `Wizard`, and form state helpers
-- `/ui` — Inertia-free primitives (`Alert`, `Badge`, `Button`, `Checkbox`, `ChoicePicker`, `Drawer`, `FormField`, `Icon`, `IconButton`, `Input`, `Modal`, `Panel`, `Rating`, `Select`, `Tabs`, `Tooltip`, `TreePicker`)
-
-Commit the selected archive and the npm manifests together. A frontend
-without a Go module can copy the archive from the same Flint checkout.
-For [updates](#update-a-standalone-package), give each archive a distinct filename.
+- `/ui` — Inertia-free primitives (`Alert`, `Badge`, `Button`, `Card`, `Chart`, `Checkbox`, `ChoicePicker`, `Drawer`, `DropdownMenu`, `EmptyState`, `FormField`, `Icon`, `IconButton`, `Input`, `MetricCard`, `Modal`, `Panel`, `Popover`, `Rating`, `Select`, `Skeleton`, `Tabs`, `Tooltip`, `TreePicker`), open SVG icons (`registerIcons`), and lazy standalone helpers (`notify`, `confirmAction`)
 
 ### Keep the full panel SDK
 
@@ -210,25 +205,16 @@ Set variables on a wrapper to adapt spacing and focus to your site.
 
 ### Update a standalone package
 
-After updating the Go dependency, copy the matching archive and install it
-under a new filename. npm can reuse an old lock entry when two archives
-have the same path and package version. Run this in the client directory.
-Set `client=vue` for Vue.
+Update the npm package to the matching Flint version, then run your app's
+typecheck and build. Replace `react` with `vue` for Vue projects:
 
 ```sh
-client=react
-flint=$(go list -m -f '{{.Dir}}' github.com/assurrussa/flint)
-version=$(go list -m -f '{{.Version}}' github.com/assurrussa/flint)
-archive="flint-$client-components-$version.tgz"
-cp "$flint/ui/sdk/flint-$client-components.tgz" "$archive"
-npm install "./$archive"
-npm ci
+npm install @assurrussa/flint-react-components@latest
+npm run build
 ```
 
-For a local checkout, use its commit in the filename. Verify the new
-`resolved` and `integrity` entries in `package-lock.json` and run the app's
-type check and build. Commit the archive and both npm manifests together.
-For a panel client, [refresh its SDK and lockfile](upgrading.md#refresh-an-existing-custom-client).
+Commit `package.json` and `package-lock.json` together. For a full custom panel
+client, [refresh the panel SDK](upgrading.md#refresh-an-existing-custom-client).
 
 Continue with [custom Inertia pages](custom-pages.md),
 [grid layout and actions](datagrid.md#row-actions) or

@@ -11,31 +11,31 @@ Use the public package in application code. Types marked `internal` are implemen
 
 ### Client
 
-`func Client(id string, name string) ClientSpec` · [Source](../../integrations/mcp/remote.go#L46)
+`func Client(id string, name string) ClientSpec` · [Source](../../integrations/mcp/remote.go#L47)
 
 Client declares a trusted OAuth client ID and a name for the panel.
 
 ### Developer
 
-`func Developer() DeveloperSpec` · [Source](../../integrations/mcp/developer.go#L26)
+`func Developer() DeveloperSpec` · [Source](../../integrations/mcp/developer.go#L27)
 
 Developer starts a declaration with no access to resources or client metadata.
 
 ### New
 
-`func New(cfg Config, resources ...ResourceSpec) flint.Module` · [Source](../../integrations/mcp/module.go#L111)
+`func New(cfg Config, resources ...ResourceSpec) flint.Module` · [Source](../../integrations/mcp/module.go#L112)
 
 New registers personal key management and the flint:mcp stdio command.
 
 ### Remote
 
-`func Remote(resourceURL string) RemoteSpec` · [Source](../../integrations/mcp/remote.go#L114)
+`func Remote(resourceURL string) RemoteSpec` · [Source](../../integrations/mcp/remote.go#L115)
 
 Remote declares the canonical HTTPS resource URL including the route path.
 
 ### Resource
 
-`func Resource(key string) ResourceSpec` · [Source](../../integrations/mcp/module.go#L22)
+`func Resource(key string) ResourceSpec` · [Source](../../integrations/mcp/module.go#L23)
 
 Resource selects an installed model by its registered key.
 
@@ -43,24 +43,24 @@ Resource selects an installed model by its registered key.
 
 ### ClientSpec
 
-`type ClientSpec struct` · [Source](../../integrations/mcp/remote.go#L40)
+`type ClientSpec struct` · [Source](../../integrations/mcp/remote.go#L41)
 
 ClientSpec limits one registered OAuth client to selected resources.
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`BulkUpdate`](../../integrations/mcp/remote.go#L72) | `BulkUpdate(keys ...string) ClientSpec` BulkUpdate explicitly permits requesting this operation on the selected resources. |
-| [`DirectCreate`](../../integrations/mcp/remote.go#L58) | `DirectCreate(keys ...string) ClientSpec` DirectCreate explicitly permits requesting this operation on the selected resources. |
-| [`DirectUpdate`](../../integrations/mcp/remote.go#L65) | `DirectUpdate(keys ...string) ClientSpec` DirectUpdate explicitly permits requesting this operation on the selected resources. |
-| [`ProposeCreate`](../../integrations/mcp/remote.go#L93) | `ProposeCreate(keys ...string) ClientSpec` ProposeCreate allows this client to request creation proposals for these resources. |
-| [`ProposeUpdate`](../../integrations/mcp/remote.go#L100) | `ProposeUpdate(keys ...string) ClientSpec` ProposeUpdate allows this client to request update proposals for these resources. |
-| [`QueueUpdate`](../../integrations/mcp/remote.go#L79) | `QueueUpdate(keys ...string) ClientSpec` QueueUpdate explicitly permits requesting this operation on the selected resources. |
-| [`Read`](../../integrations/mcp/remote.go#L51) | `Read(keys ...string) ClientSpec` Read allows the client to request read access to these resource keys. |
-| [`Summary`](../../integrations/mcp/remote.go#L86) | `Summary(keys ...string) ClientSpec` Summary limits summaries to the listed resources already enabled for reads. |
+| [`BulkUpdate`](../../integrations/mcp/remote.go#L73) | `BulkUpdate(keys ...string) ClientSpec` BulkUpdate explicitly permits requesting this operation on the selected resources. |
+| [`DirectCreate`](../../integrations/mcp/remote.go#L59) | `DirectCreate(keys ...string) ClientSpec` DirectCreate explicitly permits requesting this operation on the selected resources. |
+| [`DirectUpdate`](../../integrations/mcp/remote.go#L66) | `DirectUpdate(keys ...string) ClientSpec` DirectUpdate explicitly permits requesting this operation on the selected resources. |
+| [`ProposeCreate`](../../integrations/mcp/remote.go#L94) | `ProposeCreate(keys ...string) ClientSpec` ProposeCreate allows this client to request creation proposals for these resources. |
+| [`ProposeUpdate`](../../integrations/mcp/remote.go#L101) | `ProposeUpdate(keys ...string) ClientSpec` ProposeUpdate allows this client to request update proposals for these resources. |
+| [`QueueUpdate`](../../integrations/mcp/remote.go#L80) | `QueueUpdate(keys ...string) ClientSpec` QueueUpdate explicitly permits requesting this operation on the selected resources. |
+| [`Read`](../../integrations/mcp/remote.go#L52) | `Read(keys ...string) ClientSpec` Read allows the client to request read access to these resource keys. |
+| [`Summary`](../../integrations/mcp/remote.go#L87) | `Summary(keys ...string) ClientSpec` Summary limits summaries to the listed resources already enabled for reads. |
 
 ### Config
 
-`type Config struct` · [Source](../../integrations/mcp/module.go#L12)
+`type Config struct` · [Source](../../integrations/mcp/module.go#L13)
 
 Config supplies the host's optional scope binding.
 
@@ -72,11 +72,11 @@ Config supplies the host's optional scope binding.
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`WithSection`](../../internal/modules/mcp/module.go#L41) | `WithSection(key string, section flint.MCPSection) flint.MCPConfig` WithSection returns a config with an independent set of host callbacks. Keep Config comparable for existing callers that check for a zero config. |
+| [`WithSection`](../../internal/modules/mcp/module.go#L41) | `WithSection(key string, section mcp.Section) mcp.Config` WithSection returns a config with an independent set of host callbacks. Keep Config comparable for existing callers that check for a zero config. |
 
 ### DeveloperAccess
 
-`type DeveloperAccess struct` · [Source](../../integrations/mcp/developer.go#L13)
+`type DeveloperAccess struct` · [Source](../../integrations/mcp/developer.go#L14)
 
 DeveloperAccess is the current grant for a verified developer. The subject must stay stable for a session, even when the developer's permissions change.
 
@@ -88,20 +88,20 @@ DeveloperAccess is the current grant for a verified developer. The subject must 
 
 ### DeveloperSpec
 
-`type DeveloperSpec struct` · [Source](../../integrations/mcp/developer.go#L20)
+`type DeveloperSpec struct` · [Source](../../integrations/mcp/developer.go#L21)
 
 DeveloperSpec configures a local metadata service. Its methods return copies.
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`Authorize`](../../integrations/mcp/developer.go#L29) | `Authorize(verify VerifyDeveloper) DeveloperSpec` Authorize requires the host to authenticate and authorize the developer. |
-| [`ClientContract`](../../integrations/mcp/developer.go#L52) | `ClientContract() DeveloperSpec` ClientContract permits inspection of the selected client's public extensions. |
-| [`New`](../../integrations/mcp/developer.go#L59) | `New() flint.Module` New registers flint:mcp-dev independently of personal keys and Remote MCP. |
-| [`Resources`](../../integrations/mcp/developer.go#L45) | `Resources(keys ...string) DeveloperSpec` Resources selects the registered resources whose declarations may be inspected. |
+| [`Authorize`](../../integrations/mcp/developer.go#L30) | `Authorize(verify VerifyDeveloper) DeveloperSpec` Authorize requires the host to authenticate and authorize the developer. |
+| [`ClientContract`](../../integrations/mcp/developer.go#L53) | `ClientContract() DeveloperSpec` ClientContract permits inspection of the selected client's public extensions. |
+| [`New`](../../integrations/mcp/developer.go#L60) | `New() flint.Module` New registers flint:mcp-dev independently of personal keys and Remote MCP. |
+| [`Resources`](../../integrations/mcp/developer.go#L46) | `Resources(keys ...string) DeveloperSpec` Resources selects the registered resources whose declarations may be inspected. |
 
 ### Identity
 
-`type Identity struct` · [Source](../../integrations/mcp/remote.go#L25)
+`type Identity struct` · [Source](../../integrations/mcp/remote.go#L26)
 
 Identity contains the verified attributes of a user access token.
 
@@ -117,55 +117,55 @@ Identity contains the verified attributes of a user access token.
 
 ### RemoteSpec
 
-`type RemoteSpec struct` · [Source](../../integrations/mcp/remote.go#L107)
+`type RemoteSpec struct` · [Source](../../integrations/mcp/remote.go#L108)
 
 RemoteSpec configures an HTTP endpoint. Methods return independent copies.
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`Accounts`](../../integrations/mcp/remote.go#L126) | `Accounts(resolve ResolveAccount) RemoteSpec` Accounts provides the trusted subject binding for this issuer. |
-| [`Clients`](../../integrations/mcp/remote.go#L133) | `Clients(clients ...ClientSpec) RemoteSpec` Clients declares all accepted OAuth clients and their respective operation limits. |
-| [`New`](../../integrations/mcp/remote.go#L174) | `New(cfg Config, resources ...ResourceSpec) flint.Module` New registers a single panel module for the selected transports. |
-| [`OAuth`](../../integrations/mcp/remote.go#L119) | `OAuth(issuer string, verify VerifyAccessToken) RemoteSpec` OAuth pins the issuer and the host's access token verifier. |
-| [`WithStdio`](../../integrations/mcp/remote.go#L144) | `WithStdio() RemoteSpec` WithStdio also enables personal keys and the local flint:mcp command. |
-| [`WithStdioReadOnly`](../../integrations/mcp/remote.go#L152) | `WithStdioReadOnly(keys ...string) RemoteSpec` WithStdioReadOnly enables personal keys for reads of just the selected resource keys. Use it instead of WithStdio to keep proposals HTTP-only. |
+| [`Accounts`](../../integrations/mcp/remote.go#L127) | `Accounts(resolve ResolveAccount) RemoteSpec` Accounts provides the trusted subject binding for this issuer. |
+| [`Clients`](../../integrations/mcp/remote.go#L134) | `Clients(clients ...ClientSpec) RemoteSpec` Clients declares all accepted OAuth clients and their respective operation limits. |
+| [`New`](../../integrations/mcp/remote.go#L175) | `New(cfg Config, resources ...ResourceSpec) flint.Module` New registers a single panel module for the selected transports. |
+| [`OAuth`](../../integrations/mcp/remote.go#L120) | `OAuth(issuer string, verify VerifyAccessToken) RemoteSpec` OAuth pins the issuer and the host's access token verifier. |
+| [`WithStdio`](../../integrations/mcp/remote.go#L145) | `WithStdio() RemoteSpec` WithStdio also enables personal keys and the local flint:mcp command. |
+| [`WithStdioReadOnly`](../../integrations/mcp/remote.go#L153) | `WithStdioReadOnly(keys ...string) RemoteSpec` WithStdioReadOnly enables personal keys for reads of just the selected resource keys. Use it instead of WithStdio to keep proposals HTTP-only. |
 
 ### ResolveAccount
 
-`type ResolveAccount func(context.Context, flint.Principal) (string, error)` · [Source](../../integrations/mcp/remote.go#L37)
+`type ResolveAccount func(context.Context, flint.Principal) (string, error)` · [Source](../../integrations/mcp/remote.go#L38)
 
 ResolveAccount returns the unique subject of the linked account at the configured issuer. Return an error when the link cannot be verified.
 
 ### ResourceSpec
 
-`type ResourceSpec struct` · [Source](../../integrations/mcp/module.go#L16)
+`type ResourceSpec struct` · [Source](../../integrations/mcp/module.go#L17)
 
 ResourceSpec describes explicit reads and proposals. Its methods return copies, so a base declaration can safely be reused.
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`BulkUpdate`](../../integrations/mcp/module.go#L69) | `BulkUpdate(keys ...string) ResourceSpec` BulkUpdate explicitly permits requesting this operation on the selected fields. |
-| [`Detail`](../../integrations/mcp/module.go#L34) | `Detail(fields ...string) ResourceSpec` Detail enables reading the selected detail fields of an active record. |
-| [`DirectCreate`](../../integrations/mcp/module.go#L55) | `DirectCreate(keys ...string) ResourceSpec` DirectCreate explicitly permits requesting this operation on the selected fields. |
-| [`DirectUpdate`](../../integrations/mcp/module.go#L62) | `DirectUpdate(keys ...string) ResourceSpec` DirectUpdate explicitly permits requesting this operation on the selected fields. |
-| [`Filters`](../../integrations/mcp/module.go#L90) | `Filters(keys ...string) ResourceSpec` Filters permits the selected registered filter keys on lists. |
-| [`List`](../../integrations/mcp/module.go#L27) | `List(fields ...string) ResourceSpec` List enables listing the selected index fields. |
-| [`PageSize`](../../integrations/mcp/module.go#L104) | `PageSize(size int) ResourceSpec` PageSize fixes the number of rows requested from the resource per page. |
-| [`ProposeCreate`](../../integrations/mcp/module.go#L41) | `ProposeCreate(fields ...string) ResourceSpec` ProposeCreate declares all input fields for a creation proposal. |
-| [`ProposeUpdate`](../../integrations/mcp/module.go#L48) | `ProposeUpdate(fields ...string) ResourceSpec` ProposeUpdate declares the fields accepted in an update proposal. |
-| [`QueueUpdate`](../../integrations/mcp/module.go#L76) | `QueueUpdate(keys ...string) ResourceSpec` QueueUpdate explicitly permits requesting this operation on the selected fields. |
-| [`Sorts`](../../integrations/mcp/module.go#L97) | `Sorts(keys ...string) ResourceSpec` Sorts permits the selected sortable index fields. |
-| [`Summary`](../../integrations/mcp/module.go#L83) | `Summary(fields ...string) ResourceSpec` Summary allows explicitly consented counts and sums of these integer list fields. |
+| [`BulkUpdate`](../../integrations/mcp/module.go#L70) | `BulkUpdate(keys ...string) ResourceSpec` BulkUpdate explicitly permits requesting this operation on the selected fields. |
+| [`Detail`](../../integrations/mcp/module.go#L35) | `Detail(fields ...string) ResourceSpec` Detail enables reading the selected detail fields of an active record. |
+| [`DirectCreate`](../../integrations/mcp/module.go#L56) | `DirectCreate(keys ...string) ResourceSpec` DirectCreate explicitly permits requesting this operation on the selected fields. |
+| [`DirectUpdate`](../../integrations/mcp/module.go#L63) | `DirectUpdate(keys ...string) ResourceSpec` DirectUpdate explicitly permits requesting this operation on the selected fields. |
+| [`Filters`](../../integrations/mcp/module.go#L91) | `Filters(keys ...string) ResourceSpec` Filters permits the selected registered filter keys on lists. |
+| [`List`](../../integrations/mcp/module.go#L28) | `List(fields ...string) ResourceSpec` List enables listing the selected index fields. |
+| [`PageSize`](../../integrations/mcp/module.go#L105) | `PageSize(size int) ResourceSpec` PageSize fixes the number of rows requested from the resource per page. |
+| [`ProposeCreate`](../../integrations/mcp/module.go#L42) | `ProposeCreate(fields ...string) ResourceSpec` ProposeCreate declares all input fields for a creation proposal. |
+| [`ProposeUpdate`](../../integrations/mcp/module.go#L49) | `ProposeUpdate(fields ...string) ResourceSpec` ProposeUpdate declares the fields accepted in an update proposal. |
+| [`QueueUpdate`](../../integrations/mcp/module.go#L77) | `QueueUpdate(keys ...string) ResourceSpec` QueueUpdate explicitly permits requesting this operation on the selected fields. |
+| [`Sorts`](../../integrations/mcp/module.go#L98) | `Sorts(keys ...string) ResourceSpec` Sorts permits the selected sortable index fields. |
+| [`Summary`](../../integrations/mcp/module.go#L84) | `Summary(fields ...string) ResourceSpec` Summary allows explicitly consented counts and sums of these integer list fields. |
 
 ### VerifyAccessToken
 
-`type VerifyAccessToken func(context.Context, string) (Identity, error)` · [Source](../../integrations/mcp/remote.go#L33)
+`type VerifyAccessToken func(context.Context, string) (Identity, error)` · [Source](../../integrations/mcp/remote.go#L34)
 
 VerifyAccessToken verifies a user access token for the configured issuer. The verifier must reject ID, refresh and service tokens, and enforce nbf.
 
 ### VerifyDeveloper
 
-`type VerifyDeveloper func(context.Context, string) (DeveloperAccess, error)` · [Source](../../integrations/mcp/developer.go#L17)
+`type VerifyDeveloper func(context.Context, string) (DeveloperAccess, error)` · [Source](../../integrations/mcp/developer.go#L18)
 
 VerifyDeveloper authenticates a dedicated developer credential on each check. Return ErrInvalidToken for a revoked, expired or invalid credential.
 
@@ -173,6 +173,6 @@ VerifyDeveloper authenticates a dedicated developer credential on each check. Re
 
 ### ErrInvalidToken
 
-`var ErrInvalidToken error` · [Source](../../integrations/mcp/remote.go#L29)
+`var ErrInvalidToken error` · [Source](../../integrations/mcp/remote.go#L30)
 
 ErrInvalidToken signals rejected credentials. Other verifier errors are reported as service outages. Neither error's text crosses the HTTP boundary.

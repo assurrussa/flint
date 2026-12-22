@@ -56,8 +56,11 @@ Flint поддерживает три режима загрузки фронте
 ```go
 panel := flint.New(cfg,
     flint.Locale(flint.LocaleOptions{
-        Default:   "ru",
-        Supported: []string{"ru", "en"},
+        Default: "ru",
+        Supported: []flint.LocaleSpec{
+            {Code: "ru", Label: "Русский", ShortLabel: "RU"},
+            {Code: "en", Label: "English", ShortLabel: "EN"},
+        },
         Messages: map[string]map[string]string{
             "ru": {"Dashboard": "Обзор"},
         },
@@ -67,8 +70,11 @@ panel := flint.New(cfg,
 ```
 
 Если в `Supported` указан только один язык, переключатель языков на экране
-входа автоматически скрывается. Серверные переводы из `Messages` имеют высший
-приоритет над встроенным клиентским словарём.
+входа автоматически скрывается. На Laravel Go `v0.5.0` Flint также загружает
+приложенческие переводы из стандартных файлов `lang/*.json` через
+`go.laravel.com/lang`; явные ключи из `LocaleOptions.Messages` перекрывают
+встроенный словарь. Для добавления собственных SVG-иконок с сервера передайте
+их в `flint.Config{Icons: map[string]string{...}}`.
 
 ### Диагностика перед деплоем (`flint:doctor`)
 

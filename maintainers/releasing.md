@@ -116,7 +116,7 @@ includes provisioning and removing the database containers.
 
 Client compatibility rebuilds Starter assets and API consumers use the Vite
 cache, so they wait for `check-all` to finish. The remaining checks can run
-up to three at a time. With four or more [stage slots](../CONTRIBUTING.md#full-checks-before-integration),
+up to three at a time. With four or more [stage slots](../CONTRIBUTING.md#additional-targeted-checks),
 two upgrade paths can also run together. Each has its own module proxy,
 module cache, hosts and databases. Each clean consumer builds its own test
 executable from the installed module. Set `FLINT_TEST_SERIAL=1` to run the

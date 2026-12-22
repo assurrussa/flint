@@ -33,6 +33,36 @@ Boolean declares a boolean field.
 
 CanRateUsing adds an application policy to the ordinary write permission. The callback receives the locked original on update, or the proposed model on create. It is also called to determine editability, so keep it read-only.
 
+### Code
+
+`func Code(key string, label string, options ...Option) resource.Field` · [Source](../../resource/fields/code.go#L6)
+
+Code declares a source-code text field backed by a lazy-loaded editor chunk.
+
+### CodeLanguage
+
+`func CodeLanguage(language string) Option` · [Source](../../resource/fields/code.go#L15)
+
+CodeLanguage sets the syntax highlighting hint (json, yaml, sql, go, ts, html, sh).
+
+### CodeLineNumbers
+
+`func CodeLineNumbers(show bool) Option` · [Source](../../resource/fields/code.go#L25)
+
+CodeLineNumbers controls whether line numbers are shown in the Code editor.
+
+### CodeRows
+
+`func CodeRows(rows int) Option` · [Source](../../resource/fields/code.go#L35)
+
+CodeRows sets the visible row height for the Code editor.
+
+### Color
+
+`func Color(key string, label string, options ...Option) resource.Field` · [Source](../../resource/fields/color.go#L6)
+
+Color declares a hex color field (#RRGGBB) with a visual swatch picker.
+
 ### Column
 
 `func Column(column string) Option` · [Source](../../resource/fields/fields.go#L186)
@@ -41,13 +71,13 @@ Column maps the public key to a different Laravel model column.
 
 ### Component
 
-`func Component(name string) Option` · [Source](../../resource/fields/fields.go#L278)
+`func Component(name string) Option` · [Source](../../resource/fields/fields.go#L314)
 
-Component selects a separately registered field renderer.
+Component selects a separately registered field editor renderer.
 
 ### ConfigureUpload
 
-`func ConfigureUpload(configure func(*resource.Upload)) Option` · [Source](../../resource/fields/fields.go#L292)
+`func ConfigureUpload(configure func(*resource.Upload)) Option` · [Source](../../resource/fields/fields.go#L340)
 
 ConfigureUpload adjusts a copy of a named profile for this field. Overrides are resolved once when Flint registers the resource, not on each upload.
 
@@ -87,6 +117,12 @@ DateTime declares a timestamp field backed by time.Time or &#42;time.Time, trans
 
 Decimal declares an exact decimal field backed by go.laravel.com/numeric.Decimal or &#42;numeric.Decimal. Keep Integer(..., Currency("...")) for monetary amounts stored in minor units.
 
+### DisplayComponent
+
+`func DisplayComponent(name string) Option` · [Source](../../resource/fields/fields.go#L320)
+
+DisplayComponent selects a registered client component used to render this field in both CRUD list table cells and the record detail view.
+
 ### DisplayUsing
 
 `func DisplayUsing[T any](format func(T) string) Option` · [Source](../../resource/fields/fields.go#L181)
@@ -119,19 +155,25 @@ FallbackLocale displays another language as a hint when a translation is missing
 
 ### File
 
-`func File(key string, label string, upload resource.Upload, options ...Option) resource.Field` · [Source](../../resource/fields/fields.go#L298)
+`func File(key string, label string, upload resource.Upload, options ...Option) resource.Field` · [Source](../../resource/fields/fields.go#L346)
 
 File declares an editable model string that stores a Laravel disk object key. Pass Column when the database column differs from the public field key.
 
 ### FileFromProfile
 
-`func FileFromProfile(key string, label string, profile string, options ...Option) resource.Field` · [Source](../../resource/fields/fields.go#L284)
+`func FileFromProfile(key string, label string, profile string, options ...Option) resource.Field` · [Source](../../resource/fields/fields.go#L332)
 
 FileFromProfile declares a file field using a named panel upload profile. Pass Column when the database column differs from the public field key.
 
+### FilterMultiSelect
+
+`func FilterMultiSelect() Option` · [Source](../../resource/fields/fields.go#L276)
+
+FilterMultiSelect adds a multi-value WHERE col IN (...) filter for this field.
+
 ### Filterable
 
-`func Filterable() Option` · [Source](../../resource/fields/fields.go#L253)
+`func Filterable() Option` · [Source](../../resource/fields/fields.go#L271)
 
 Filterable adds an exact filter for this field, including a mapped related value.
 
@@ -171,6 +213,12 @@ HideOnIndex omits a readable field from the table. The detail can still show it.
 
 Image displays a string URL as a thumbnail without changing form input.
 
+### IndexComponent
+
+`func IndexComponent(name string) Option` · [Source](../../resource/fields/fields.go#L326)
+
+IndexComponent selects a registered client component used to render this field in CRUD list table cells only.
+
 ### Initial
 
 `func Initial(value any) Option` · [Source](../../resource/fields/fields.go#L207)
@@ -195,9 +243,39 @@ Integer declares an integer field.
 
 JSON declares a structured document field backed by go.laravel.com/db.JSON&#91;T&#93; or &#42;db.JSON&#91;T&#93;. JSON fields enforce size and nesting depth limits and cannot be sorted or filtered directly.
 
+### JSONRepeater
+
+`func JSONRepeater[Item any](key string, label string, subfields []resource.Field, options ...Option) resource.Field` · [Source](../../resource/fields/json_repeater.go#L10)
+
+JSONRepeater declares an inline structured repeater backed by db.JSON&#91;&#91;&#93;Item&#93;.
+
+### KeyValue
+
+`func KeyValue(key string, label string, options ...Option) resource.Field` · [Source](../../resource/fields/keyvalue.go#L6)
+
+KeyValue declares a string dictionary field backed by db.JSON&#91;map&#91;string&#93;string&#93;.
+
+### KeyValueLabels
+
+`func KeyValueLabels(keyLabel string, valueLabel string) Option` · [Source](../../resource/fields/keyvalue.go#L15)
+
+KeyValueLabels customizes the column headings for a KeyValue field.
+
+### KeyValueLimits
+
+`func KeyValueLimits(maxKeyLength int, maxValueLength int) Option` · [Source](../../resource/fields/keyvalue.go#L47)
+
+KeyValueLimits sets per-key and per-value rune limits for a KeyValue field.
+
+### KeyValuePlaceholders
+
+`func KeyValuePlaceholders(keyPlaceholder string, valuePlaceholder string) Option` · [Source](../../resource/fields/keyvalue.go#L26)
+
+KeyValuePlaceholders customizes the input placeholders for a KeyValue field.
+
 ### Labels
 
-`func Labels(labels map[string]string) Option` · [Source](../../resource/fields/fields.go#L272)
+`func Labels(labels map[string]string) Option` · [Source](../../resource/fields/fields.go#L308)
 
 Labels supplies localized presentation labels.
 
@@ -219,6 +297,18 @@ ListChoices presents a multiselect without a search input.
 
 LocalChoices enables filtering over the already loaded choices of a multiselect.
 
+### Markdown
+
+`func Markdown(key string, label string, options ...Option) resource.Field` · [Source](../../resource/fields/markdown.go#L7)
+
+Markdown declares a Markdown text field backed by a lazy-loaded split editor and safe AST preview (never executing raw HTML or scripts).
+
+### MaxItems
+
+`func MaxItems(limit int) Option` · [Source](../../resource/fields/fields.go#L289)
+
+MaxItems sets the maximum number of items allowed for multi-value fields.
+
 ### MaxJSONBytes
 
 `func MaxJSONBytes(limit int) Option` · [Source](../../resource/fields/json.go#L12)
@@ -237,11 +327,35 @@ MaxJSONDepth sets the maximum nesting depth of objects and arrays for a JSON fie
 
 MaxLength counts Unicode code points, including spaces.
 
+### MaxPairs
+
+`func MaxPairs(limit int) Option` · [Source](../../resource/fields/keyvalue.go#L37)
+
+MaxPairs limits the number of entries in a KeyValue field.
+
+### MaxTagLength
+
+`func MaxTagLength(limit int) Option` · [Source](../../resource/fields/tags.go#L32)
+
+MaxTagLength sets the maximum rune length of a single tag in a Tags field.
+
+### MinItems
+
+`func MinItems(limit int) Option` · [Source](../../resource/fields/fields.go#L284)
+
+MinItems sets the minimum number of items required for multi-value fields.
+
 ### MultiSelect
 
 `func MultiSelect(key string, label string, choices []resource.Choice, options ...Option) resource.Field` · [Source](../../resource/fields/fields.go#L145)
 
 MultiSelect declares multiple choices stored as a Laravel db.JSON&#91;&#91;&#93;string&#93;.
+
+### Nullable
+
+`func Nullable() Option` · [Source](../../resource/fields/fields.go#L240)
+
+Nullable marks the field (such as a join-table pivot field) as accepting null values.
 
 ### Placeholder
 
@@ -255,6 +369,12 @@ Placeholder describes empty input without replacing its label.
 
 Precognition adds live validation to a plain string field. The same rules run against the candidate on save. Rules must be safe to run without a write.
 
+### QuickCreate
+
+`func QuickCreate(targetResource string, fieldKeys ...string) Option` · [Source](../../resource/fields/fields.go#L260)
+
+QuickCreate enables an inline "+ Create" modal on an editable BelongsTo selector targeting another registered resource. Optionally pass fieldKeys to restrict the modal form to a subset of creatable fields in order.
+
 ### RateOnce
 
 `func RateOnce() Option` · [Source](../../resource/fields/rating.go#L41)
@@ -266,6 +386,18 @@ RateOnce rejects changes to an existing non-zero rating.
 `func Rating(key string, label string, options ...Option) resource.Field` · [Source](../../resource/fields/rating.go#L10)
 
 Rating displays an integer as stars. Pass Editable to accept a rating.
+
+### RepeaterAddLabel
+
+`func RepeaterAddLabel(label string) Option` · [Source](../../resource/fields/json_repeater.go#L36)
+
+RepeaterAddLabel customizes the add-row button text for a JSONRepeater field.
+
+### RepeaterReorderable
+
+`func RepeaterReorderable() Option` · [Source](../../resource/fields/json_repeater.go#L26)
+
+RepeaterReorderable enables moving rows up and down in a JSONRepeater field.
 
 ### Required
 
@@ -287,13 +419,13 @@ RichText declares a Tiptap JSON document stored in a string or &#42;string. List
 
 ### SearchChoicesBy
 
-`func SearchChoicesBy(column string) Option` · [Source](../../resource/fields/fields.go#L248)
+`func SearchChoicesBy(column string) Option` · [Source](../../resource/fields/fields.go#L253)
 
 SearchChoicesBy adds search to an existing editable BelongsTo input using one mapped text column on the related Laravel model.
 
 ### Searchable
 
-`func Searchable() Option` · [Source](../../resource/fields/fields.go#L242)
+`func Searchable() Option` · [Source](../../resource/fields/fields.go#L247)
 
 Searchable includes a readable text field in the resource's list search. For a dotted field, Laravel applies the model's native relationship scope. Do not opt in if a display-only callback conceals values from the viewer.
 
@@ -335,7 +467,7 @@ SlugUnicode keeps Unicode letters instead of applying ASCII transliteration.
 
 ### Sortable
 
-`func Sortable() Option` · [Source](../../resource/fields/fields.go#L258)
+`func Sortable() Option` · [Source](../../resource/fields/fields.go#L294)
 
 Sortable allows server-side list ordering by this readable field.
 
@@ -344,6 +476,18 @@ Sortable allows server-side list ordering by this readable field.
 `func Stars(count int) Option` · [Source](../../resource/fields/rating.go#L31)
 
 Stars sets the size of a rating scale.
+
+### TagSuggestions
+
+`func TagSuggestions(suggestions ...string) Option` · [Source](../../resource/fields/tags.go#L22)
+
+TagSuggestions supplies autocomplete suggestions for a Tags field.
+
+### Tags
+
+`func Tags(key string, label string, options ...Option) resource.Field` · [Source](../../resource/fields/tags.go#L10)
+
+Tags declares a free-form string tag list backed by db.JSON&#91;&#91;&#93;string&#93;.
 
 ### Text
 
@@ -359,7 +503,7 @@ Textarea declares a multiline text field.
 
 ### ToggleFilter
 
-`func ToggleFilter(key string, label string, labels map[string]string) Option` · [Source](../../resource/fields/fields.go#L264)
+`func ToggleFilter(key string, label string, labels map[string]string) Option` · [Source](../../resource/fields/fields.go#L300)
 
 ToggleFilter adds a checkbox bound to the boolean field's mapped column. The filter key is independent of the field key, so existing links stay valid.
 

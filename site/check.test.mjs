@@ -21,7 +21,10 @@ test('public copy covers names, links, metadata, translated captions and the arc
   }
 })
 import { catalog, markdown, read, target } from './content.mjs'
-import { checkLink, contextFiles, examples, references, source, syntax } from './check.mjs'
+import {
+  checkCLIUsage, checkFlintBuildCalls, checkGoContracts, checkInlinePanelMethods,
+  checkLink, commandSpec, contextFiles, examples, references, source, syntax,
+} from './check.mjs'
 
 test('links use the rendered GitHub heading and skip literal Markdown', () => {
   const doc = markdown('# Use `New()`\n\n## Start!\n\n## Start!\n\n`[not a link](missing)`\n\n[Go](go.md)')
@@ -116,4 +119,28 @@ test('indexing keeps all public pages and omits historical or internal documents
   }
   assert.throws(() => contextFiles({ ...config, folders: ['docs'] }, pages), /Missing from/)
   assert.throws(() => contextFiles({ ...config, excludeFiles: [] }, pages), /exclude from/)
+})
+
+test('Go contract, CLI flags, inline panel methods, and flintBuild checks reject drift', () => {
+  const structs = new Map([
+    ['flint.AdminSecurityConfig', new Set(['MFA', 'EmailFactor'])],
+    ['flint.PageOptions', new Set(['ID', 'Path', 'Component', 'Title', 'Hidden'])],
+  ])
+  const panelMethods = new Set(['Records', 'Access', 'Auth', 'Operations', 'Appearance', 'History', 'Inbox', 'Run'])
+  checkGoContracts([{ language: 'go', start: 0, code: 'panel.Records().Read(ctx, "products", "1")\n_ = flint.AdminSecurityConfig{MFA: flint.MFARequired}' }], structs, panelMethods)
+  assert.throws(() => checkGoContracts([{ language: 'go', start: 0, code: 'panel.Resources()' }], structs, panelMethods), /panel\.Resources/)
+  assert.throws(() => checkGoContracts([{ language: 'go', start: 0, code: '_ = flint.AdminSecurityConfig{RequireMFA: true}' }], structs, panelMethods), /RequireMFA/)
+  assert.throws(() => checkGoContracts([{ language: 'go', start: 0, code: '_ = flint.PageOptions{ID: "a", Menu: true}' }], structs, panelMethods), /Menu/)
+  assert.throws(() => checkInlinePanelMethods('Use `panel.AdminAuth()` directly.', panelMethods), /panel\.AdminAuth/)
+  checkInlinePanelMethods('Use `panel.Auth()` directly.', panelMethods)
+
+  checkFlintBuildCalls([{ language: 'ts', start: 0, code: "export default defineConfig(() => flintBuild('react', { pagesDir: './pages' }))" }])
+  assert.throws(() => checkFlintBuildCalls([{ language: 'ts', start: 0, code: "export default flintBuild({ pagesDir: './pages' })" }]), /first argument/)
+  assert.throws(() => checkFlintBuildCalls([{ language: 'ts', start: 0, code: "export default flintBuild('svelte', {})" }]), /react" or "vue/)
+
+  const specs = commandSpec()
+  assert(specs.has('flint:admin:list') && specs.get('flint:admin:list').has('trashed'))
+  checkCLIUsage('Run `flint:admin:list`', [{ language: 'sh', start: 0, code: 'go run . flint:admin:list --trashed --json' }], specs)
+  assert.throws(() => checkCLIUsage('Run `flint:dev:mcp`', [], specs), /Unknown CLI command/)
+  assert.throws(() => checkCLIUsage('Run `flint:admin:list`', [{ language: 'sh', start: 0, code: 'go run . flint:admin:list --all' }], specs), /Unknown flag --all/)
 })

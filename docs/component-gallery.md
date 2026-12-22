@@ -32,11 +32,12 @@ and then on. Hiding the counter keeps the limit and its errors active.
 
 | Task | Components to try |
 | --- | --- |
-| Build a page | `Shell`, `PageHeader`, `Panel`, `Tabs` |
-| Offer an action | `Button`, `IconButton`, `Icon`, `Tooltip` |
-| Show feedback | `Alert`, `Badge` |
+| Build a page | `Shell`, `PageHeader`, `Panel`, `Card`, `Tabs` |
+| Offer an action | `Button`, `IconButton`, `DropdownMenu`, `Popover`, `Icon`, `Tooltip` |
+| Show metrics & charts | `MetricCard`, `Chart` |
+| Show feedback & loading | `Alert`, `Badge`, `EmptyState`, `Skeleton` |
 | Open a focused view | `Drawer`, `Modal` |
-| Collect input | `Form`, `FormField`, `Input`, `Select`, `Checkbox` |
+| Collect input | `Form`, `FormField`, `Input`, `Select`, `Checkbox`, `Rating` |
 | Choose an existing item | `ChoicePicker`, `TreePicker` |
 | Edit text and files | `RichTextEditor`, `HtmlEditor`, `FileUpload`, `GalleryEditor` |
 | Update part of a page | `SectionEditor`, `ProfileForm` |

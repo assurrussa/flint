@@ -2,7 +2,25 @@
 
 All notable changes to Flint are documented in this file.
 
-## Unreleased
+## [v1.0.0]
+
+### Highlights
+
+- **Laravel Go v0.5.0 native foundation.** Upgraded core, starter, minimal example and all 8 optional adapters to `go.laravel.com v0.5.0`. Added native `go.laravel.com/lang` JSON translation loading (`lang/*.json`) and native AI SDK adapters (`ai.LaravelAgent`, `ai.LaravelPrompt`).
+- **Unified `flint.Model` resource API & extracted `flint/mcp`.** Consolidated model resource declaration into one cohesive `flint.Resource[T]` struct passed to `flint.Model[T]`, added RBAC/policy helpers (`AuthorizeRBAC`, `DenyOperationWhen`, `AllowOperationWhen`), concurrency helpers (`Revision`, `SnapshotConcurrency`, `LastWriteWins`), extracted `github.com/assurrussa/flint/mcp`, and decoupled Artisan CLI commands from requiring a built UI bundle on disk (HTTP serving remains fail-closed; `flint:doctor` reports missing bundles as `FAIL`).
+- **Custom CRUD cell renderers, open SVG icons, zero-dep `<Chart>`, and core UI primitives.** Added `fields.DisplayComponent` / `fields.IndexComponent` for custom React/Vue cells, open SVG icon registries (`registerIcons` and `Config.Icons`), zero-dependency interactive SVG `<Chart>` (line, bar, area, donut), `<MetricCard>`, `Card`, `Popover`, `DropdownMenu`, `EmptyState`, `Skeleton`, and lazy standalone `notify()` / `confirmAction()` across React 19 and Vue 3.5 (263/263 exports, clean Inertia-free `.d.ts`).
+- **Six rich field types, extended `When` conditions, and `WhereIn` filters.** Added `fields.KeyValue`, `fields.Color`, lazy-loaded `fields.Markdown` and `fields.Code` (0 KB cold-load impact), `fields.JSONRepeater`, and `fields.Tags`; extended `When` with `NotEqual`, `In`, `NotIn`, `Empty`, `NotEmpty`; added `crud.In` and `fields.FilterMultiSelect()` backed by SQL `WHERE IN`.
+- **Editable `BelongsToMany` pivot fields and `BelongsTo` QuickCreate modal.** Added `PivotFields(...)` on `flint.BelongsToMany` and `flint.Related` (with `AuthorizeFields`/`AuthorizeRecordFields`, signed snapshot HMAC coverage, pivot-only update detection and audit history) and `BelongsTo.WithQuickCreate(...)` (`+ Create` nested modal with strict `RolePreview` isolation).
+- **Hardened v1.0.0 release gates & bilingual EN/RU documentation.** Updated release verification for `flint-assets` and compiled npm SDKs, pinned `release-assets.yml` actions to 40-char commit SHAs with immutable Go tag checks, added `authhub`/`oidc`/`locks` READMEs, restructured the EN Resources sidebar into 3 focused groups, expanded the Russian guide with 5 new practical chapters, and hardened `site/check.mjs` validation.
+
+### Breaking changes (since v1.0.0-rc.2)
+
+- **Laravel Go v0.5.0 minimum.** Requires `go.laravel.com v0.5.0` across core and all adapters.
+- **Dedicated `flint/mcp` package.** Import `github.com/assurrussa/flint/mcp` for `mcp.Module`, `mcp.RemoteModule`, `mcp.DeveloperModule`, `mcp.Config`, `mcp.Resource` and `mcp.Section` instead of root `flint.MCP*` aliases.
+- **Exact `*flint.Panel` sub-facades.** Use `panel.Records()`, `panel.Access()`, `panel.Auth()`, `panel.Operations()`, `panel.Appearance()`, `panel.History()` and `panel.Inbox()`.
+- **Prebuilt client assets.** External consumers using the stock React or Vue UI must pass `ClientFS: flintreact.FS()` or `flintvue.FS()` from `github.com/assurrussa/flint-assets/{react,vue}` (or `os.DirFS(...)` for a custom build). Source checkouts of Flint continue to fall back to local `ui/dist/`.
+
+## [v1.0.0-rc.2]
 
 ### Highlights (v1.0.0-rc.2)
 

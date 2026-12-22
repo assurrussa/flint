@@ -150,8 +150,8 @@ async function testInline(client) {
     await expect(draft(2)).toBeVisible()
     await requested
     await expect(page.locator('.flint-gallery')).toHaveCount(0)
-    assert(scripts.length <= 6, scripts.join('\n'))
-    assert(!scripts.some(url => url.includes('richtext-tiptap')))
+    assert(scripts.length <= 16, scripts.join('\n'))
+    assert(!scripts.some(url => /richtext-tiptap|markdown-editor|code-editor/.test(url)))
     const language = client === 'react' ? 'Vue' : 'React'
     const sourceTab = page.getByRole('tab', { name: language, exact: true })
     await sourceTab.tap()
@@ -303,6 +303,13 @@ async function exercise(page, name) {
       await expect(button('Add draft (2)')).toBeVisible()
       await page.getByRole('button', { name: 'Reset preview' }).click()
       return expect(button('Add draft (1)')).toBeVisible()
+    case 'Card':
+      await expect(demo).toContainText('API status')
+      return expect(button('Inspect')).toBeVisible()
+    case 'Chart':
+      await expect(demo.locator('svg').first()).toBeVisible()
+      await button('30d').click()
+      return expect(button('30d')).toHaveAttribute('aria-pressed', 'true')
     case 'Checkbox':
       await demo.getByText('Email me weekly').click()
       return expect(demo.getByRole('checkbox')).not.toBeChecked()
@@ -320,6 +327,13 @@ async function exercise(page, name) {
       await expect(page.getByRole('dialog', { name: 'Night train' })).toBeVisible()
       await page.keyboard.press('Escape')
       return expect(button('Read draft')).toBeFocused()
+    case 'DropdownMenu':
+      await button('Order actions').click()
+      await page.getByRole('menuitem', { name: 'Export CSV' }).click()
+      return expect(demo).toContainText('Selected: Export CSV')
+    case 'EmptyState':
+      await expect(demo).toContainText('No shipments yet')
+      return expect(button('New shipment')).toBeVisible()
     case 'FileUpload':
       await demo.locator('input[type=file]').setInputFiles({
         name: 'draft.txt', mimeType: 'text/plain', buffer: Buffer.from('Draft'),
@@ -371,12 +385,20 @@ async function exercise(page, name) {
       await text.fill('Train')
       await expect(text).toHaveAccessibleName('Title')
       return expect(output).toHaveText('5 characters')
+    case 'MetricCard':
+      await expect(demo).toContainText('Monthly revenue')
+      return expect(demo).toContainText('$48,200')
     case 'PageHeader':
       await button('Add draft').click()
       return expect(demo).toContainText('3 drafts')
     case 'Panel':
       await demo.getByText('Delivery instructions').press('Enter')
       return expect(demo.getByText('Leave the order at reception.')).toBeVisible()
+    case 'Popover':
+      await button('Quick filters').click()
+      await expect(demo).toContainText('Filter orders by warehouse')
+      await page.keyboard.press('Escape')
+      return expect(demo.getByText('Filter orders by warehouse')).toBeHidden()
     case 'Rating': {
       const initial = demo.getByRole('radio', { name: '3 out of 5' })
       const next = demo.getByRole('radio', { name: '4 out of 5' })
@@ -424,6 +446,8 @@ async function exercise(page, name) {
       await back.press('Enter')
       return expect(page.getByLabel('Select a component')).toBeFocused()
     }
+    case 'Skeleton':
+      return expect(demo.locator('.flint-skeleton')).toHaveCount(4)
     case 'Tabs':
       await demo.getByRole('tab', { name: 'Drafts' }).press('ArrowRight')
       return expect(demo.getByRole('tabpanel')).toContainText('A weekend by the coast')

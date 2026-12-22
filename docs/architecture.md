@@ -1,30 +1,47 @@
 # Flint architecture
 
-Flint is a Laravel Go package that adds an admin panel to a host application. An application can expose a model with `flint.Model` or register its own business action through `flint.Module`. The host owns its users, business models, record scope and business policies.
+Flint is a composable Laravel Go package that mounts an admin panel inside an
+existing host application rather than replacing the framework. Applications can
+combine model-backed CRUD (`flint.Model`) with custom Go handlers and business
+modules (`flint.Module`) in one shell, while the host retains ownership of its
+users, domain models, record scopes, database transactions and access policies.
 
 ## Follow a request through the panel
 
-1. The host boots Laravel with [the chosen modules](modules.md). Flint
-   checks routes, required pages and dependencies at registration.
-2. Laravel resolves the session. The panel [checks admission](authorization.md)
-   and the destination's policies. The host still scopes every record.
-3. A [handler](routing.md) returns a page, a grid, a form or an HTTP
-   response. The shared Inertia shell supplies authorized navigation.
-4. A write enters its own route. The [host request](requests.md) validates
-   input before an application use case changes data. For a registered
-   resource, the model adapter supplies the standard write path instead.
-5. The client displays the result. React and Vue consume the same server
-   decisions. A disabled module contributes no routes or menu items.
+1. **Boot and registration.** The host boots Laravel Go with its selected
+   [modules](modules.md). Flint validates route prefixes, required client pages
+   and module dependencies at startup (while letting Artisan CLI commands run
+   without a prebuilt frontend bundle).
+2. **Authentication and admission.** Laravel resolves the session and Flint
+   checks [panel admission](authorization.md) and route/resource policies. The
+   host remains responsible for scoping every record query.
+3. **Rendering.** A [handler](routing.md) returns an Inertia page, DataGrid,
+   form or JSON response, and the shared Inertia shell injects only authorized
+   navigation, breadcrumbs and slot props.
+4. **Writes.** Custom mutations flow through your own Laravel routes, where the
+   [host request](requests.md) validates input before calling a domain use case.
+   Registered CRUD resources execute through Flint's model adapter inside one
+   native Laravel transaction.
+5. **Client parity.** React 19 and Vue 3.5 consume the exact same server
+   contract. Disabling any optional module removes its routes and menu entries
+   without deleting stored database tables or settings.
 
-For a concrete example, follow a post from the [grid and editor](standalone-forms.md)
-to the [application transaction](../examples/starter/posts/usecases.go).
-A panel can combine this path with model-backed screens in the same shell.
+For a concrete end-to-end walkthrough, trace a post from the
+[grid and editor](standalone-forms.md) to the
+[application transaction](../examples/starter/posts/usecases.go). Both custom
+handlers and model-backed screens coexist cleanly inside the same shell.
 
 ## Package boundaries
 
-The root `flint` package exposes panel constructors, module descriptors and resource registration. It assembles the panel and registers routes, migrations and assets with Laravel Go. `internal/modules` contains the built-in Go modules. Their shared web contract in `internal/panelweb` uses Laravel Go and Inertia. The identity contract in `internal/panel` uses the Go standard library. React and Vue consume the same panel protocol through the existing UI packages.
-
-Built-in modules use the shared web contract. Modules that need the current principal also import the identity package. Hosts can use `flint.New` with both built-in constructors and their own `flint.Module` values. The public `flint/crud` package supplies typed model filters.
+The root `flint` package exposes panel constructors, module descriptors, unified
+`flint.Model` resource registration and typed sub-facades (`Records()`,
+`Access()`, `Auth()`, `Operations()`, `Appearance()`, `History()`, `Inbox()`).
+Standalone packages (`datagrid`, `dashboard`, `form`, `resource`, `mcp`, `ext`)
+keep clear boundaries so external adapters and UI consumers stay decoupled from
+panel internals. Built-in panel modules live under `internal/modules` and share
+one web contract (`internal/panelweb`) and identity contract (`internal/panel`).
+The public `flint/crud` package provides typed model filters (including
+`crud.In` for SQL `WHERE IN` filters).
 
 The [module extraction walkthrough](../maintainers/walkthrough.md) maps public entry points to their implementations and describes how to verify registration, access decisions and queued data across upgrades.
 
@@ -55,9 +72,23 @@ A panel principal is a stable pair of namespace and subject. A web request resol
 
 The host can use one user catalog and maintain explicit admin membership. An account can hold both customer and admin access if the host grants them. Account linking and session sharing are separate decisions. Link identities through an explicit mapping of stable IDs. Email and overlapping local IDs are insufficient to establish that mapping.
 
-The personal locale and color mode stores derive their keys from the principal. The default Laravel adapter uses the existing lowercase hex SHA-256 of the original user ID. The `laravel` namespace is reserved for it. Custom adapters use a namespace of up to 128 ASCII bytes and a subject of up to 4096 bytes with a non-whitespace character.
+The personal locale and color mode stores derive their keys from the verified
+principal. The built-in Laravel adapter reserves the `laravel` namespace and
+hashes the host user ID; custom identity adapters use an opaque namespace (up
+to 128 ASCII bytes) and subject (up to 4096 non-whitespace bytes).
 
-The `p1` preference key encodes the namespace and subject as raw bytes. Each is preceded by its unsigned four-byte big-endian length. Flint hashes the concatenation with SHA-256, encodes the digest with RFC 4648 `base32.StdEncoding` without padding, converts it to lowercase and prepends `p1`. The resulting 54-character key fits the existing 64-character columns. It supports lookup or deletion given the original pair. A namespace alone cannot identify its hashed rows.
+<details>
+<summary>Reference: binary format of `p1` preference keys</summary>
+
+The `p1` preference key encodes the namespace and subject as raw bytes, each
+preceded by its unsigned four-byte big-endian length. Flint hashes the
+concatenation with SHA-256, encodes the digest with RFC 4648 `base32.StdEncoding`
+without padding, lowercases the result and prepends `p1`. The resulting
+54-character key fits existing 64-character columns and supports direct lookup
+or deletion given the original pair, while preventing enumeration by namespace
+alone.
+
+</details>
 
 ## Application operations
 

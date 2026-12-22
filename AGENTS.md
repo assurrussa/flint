@@ -2,7 +2,8 @@
 
 ## Project Structure
 
-- Root `flint` package: public Go facade, panel composition (`flint.New(cfg, modules...)`) and sub-facades (`Resources()`, `Access()`, `AdminAuth()`, `Runtime()`, `Operations()`).
+- Root `flint` package: public Go facade, panel composition (`flint.New(cfg, modules...)`), unified `flint.Model[T](flint.Resource[T]{...})` and sub-facades (`Records()`, `Access()`, `Auth()`, `Operations()`, `Appearance()`, `History()`, `Inbox()`).
+- `mcp/`: public MCP projection, proposal and developer-metadata package (`github.com/assurrussa/flint/mcp`).
 - `ext/`: stable extension hooks for optional external/integration modules.
 - `datagrid/`, `dashboard/`, `form/`, `resource/`: standalone, extractable Go packages.
 - `internal/modules/` & `internal/panelweb/`: built-in panel modules and shared web contract.

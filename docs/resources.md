@@ -1,20 +1,19 @@
 # Your first model resource
 
-A resource connects an existing Laravel Go model to standard list, detail,
-create and edit screens. The model, database schema and access policy stay
-in your app. Use [standalone grids](grids.md) and [forms](forms.md) instead
-when a workflow already has its own HTTP handlers.
+A model resource binds an existing Laravel Go model to standard list, detail,
+create and edit screens without moving schema ownership or business rules into
+Flint. When a screen already relies on custom HTTP handlers, prefer
+[standalone grids](grids.md) and [forms](forms.md) instead.
 
-The example below comes from [a running Go test](../example_model_test.go).
-It exposes a product catalog. Staff can edit a price and move an inactive
-product to the trash. Trying to delete an active product must fail.
+The example below comes from [a running Go test](../example_model_test.go) for
+a product catalog where staff can edit prices and move inactive items to the
+trash, while attempts to delete an active product are rejected on the server.
 
 ## Start with the model
 
-The example uses a `products` table with an integer ID, a name, an integer
-price in cents, a boolean flag, a big integer revision and a nullable
-deletion timestamp. Run your own Laravel migration. Import `time` in the
-model file.
+Start from a regular Laravel Go model backed by your own migration — here a
+`products` table with an integer ID, name, integer price in cents, active flag,
+revision counter and nullable `deleted_at` timestamp (import `time` in the model file):
 
 <!-- source: example_model_test.go | type Product -->
 ```go
@@ -28,18 +27,20 @@ type Product struct {
 }
 ```
 
-Keep the model in your application's normal package. There are no UI
-methods or Flint imports on the model. When declaring the resource in a
-different package, qualify the type with the package name, for example
-`models.Product`.
+The model stays in your application's ordinary `models` package with zero UI
+methods or Flint imports. When registering the resource from another package,
+qualify the type as `models.Product`.
 
 ## Declare fields
 
-In your admin package import `github.com/assurrussa/flint`,
-`github.com/assurrussa/flint/crud`,
-`github.com/assurrussa/flint/resource` and
-`github.com/assurrussa/flint/resource/fields`. The resource key determines
-the URL. Choose editable fields explicitly.
+In your admin package, import `github.com/assurrussa/flint`,
+`github.com/assurrussa/flint/crud`, `github.com/assurrussa/flint/resource` and
+`github.com/assurrussa/flint/resource/fields`. The resource `Key` determines
+its URL under `BasePath`, and only fields explicitly marked `fields.Editable()`
+appear on write forms. You can declare `Scope` and `Authorize` directly on the
+unified `flint.Resource[T]` struct or pass them via `flint.ModelOptions[T]`
+(using `flint.AuthorizeRBAC`, `flint.Revision("revision")` or
+`flint.SnapshotConcurrency()` for common defaults):
 
 <!-- source: example_model_test.go | func products -->
 ```go
@@ -53,9 +54,10 @@ func products() flint.Registration {
         },
         Concurrency: flint.Concurrency{RevisionColumn: "revision"},
         SoftDelete:  true,
-    }, flint.ModelOptions[Product]{
+
         Scope: crud.AllRows[Product], Authorize: authorizeProduct,
-    })
+    },
+    )
 }
 ```
 

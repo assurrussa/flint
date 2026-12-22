@@ -1,6 +1,6 @@
 # Установка и быстрый старт
 
-Руководство рассчитано на Flint `v1.0.0-rc.2`, Go `1.27.5` и Laravel Go `v0.4.0`.
+Руководство рассчитано на Flint `v1.0.0`, Go `1.27.5` и Laravel Go `v0.5.0`.
 Выберите подходящий сценарий старта:
 
 | Задача | Что потребуется |
@@ -19,7 +19,7 @@ Go-модулем `github.com/assurrussa/flint-assets` без внешних з�
 Чтобы быстро оценить интерфейс без интеграции в свой проект:
 
 ```sh
-git clone --branch v1.0.0-rc.2 https://github.com/assurrussa/flint.git
+git clone --branch v1.0.0 https://github.com/assurrussa/flint.git
 cd flint
 make minimal-vue
 ```
@@ -34,7 +34,7 @@ make minimal-vue
 за 5 минут (для PostgreSQL или MySQL достаточно указать `DATABASE_URL`).
 
 ```sh
-git clone --branch v0.4.0 --depth 1 https://github.com/laravel/go.git shop
+git clone --branch v0.5.0 --depth 1 https://github.com/laravel/go.git shop
 cd shop
 cp .env.example .env
 ```
@@ -52,15 +52,15 @@ SESSION_DRIVER=database
 
 ```sh
 go run . key:generate
-go get github.com/assurrussa/flint@v1.0.0-rc.2
-go get github.com/assurrussa/flint-assets@v1.0.0-rc.2
+go get github.com/assurrussa/flint@v1.0.0
+go get github.com/assurrussa/flint-assets@v1.0.0
 go list -m github.com/assurrussa/flint go.laravel.com
 ```
 
-Ожидаемые версии: `github.com/assurrussa/flint v1.0.0-rc.2` и
-`go.laravel.com v0.4.0`. Опциональные адаптеры (GoUploads, MediaResizer, MCP,
+Ожидаемые версии: `github.com/assurrussa/flint v1.0.0` и
+`go.laravel.com v0.5.0`. Опциональные адаптеры (GoUploads, MediaResizer, MCP,
 Analytics, AuthHub, OIDC, NotifyHub, Locks) устанавливаются отдельно на теге
-`v0.1.0-rc.2` ([подробнее об интеграциях](../integrations.md)).
+`v0.1.0` ([подробнее об интеграциях](../integrations.md)).
 
 ### Регистрация панели с независимым входом
 

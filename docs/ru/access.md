@@ -25,7 +25,7 @@ panel := flint.New(cfg,
 командой Artisan:
 
 ```sh
-go run . flint:admin:access:bootstrap --namespace=app --subject=1
+go run . flint:admin:access:bootstrap laravel 1
 ```
 
 ## Использование разрешений в маршрутах и ресурсах

@@ -1,16 +1,17 @@
 # Your first panel
 
-Give employees a **Support** link in the sidebar. It will open a page with
-a breadcrumb and a message from the server. The only new code is Go.
+This guide adds a **Support** entry to the panel sidebar that renders a
+server-authored page with breadcrumbs and a localized heading — using only Go
+code and the prebuilt Inertia client.
 
-Start with the [installation guide](installation.md#install-the-go-module).
-Keep your existing Laravel session and staff policy. If your app has no
-login route, finish the [independent login setup](installation.md#new-project-without-a-site-login)
-before adding this page.
+Before starting, complete the [installation guide](installation.md#install-the-go-module)
+so your application has Flint registered alongside either your existing Laravel
+session and staff policy or [independent administrator sign-in](installation.md#new-project-without-a-site-login).
 
 ## Add a page
 
-Create `support.go` beside `main.go`. This is the complete file.
+Create `support.go` next to `main.go`. A single `flint.Module` wires the route,
+its built-in Inertia screen, and its sidebar label in one place:
 
 <!-- source: testdata/first-login/host/support.go -->
 ```go
@@ -37,10 +38,11 @@ func help(r *web.Request) *web.Response {
 }
 ```
 
-`Get` takes a Laravel Go handler. `Renders` tells Flint which Inertia
-component the client must have. `Menu` gives the page a stable ID and
-a title. An empty title in `Info` reuses that title. Change "Support" in
-one place to update the sidebar, breadcrumb and heading.
+`flint.Get` accepts a standard Laravel Go handler, while `.Renders(flint.InfoPage)`
+declares the Inertia screen the client must provide at startup. `.Menu("support", "Support")`
+assigns both a stable navigation identifier and the display label; passing an
+empty title to `flint.Info` reuses that label automatically, so changing
+`"Support"` in one place updates the sidebar, breadcrumbs and page heading together.
 
 ### Add a reports page with the embedded Inertia client
 
