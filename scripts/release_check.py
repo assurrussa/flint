@@ -270,7 +270,7 @@ def write(path, data):
 
 
 def environment(report, work):
-    env = fixture_environment('GO', 'NPM', 'GOLANGCI_LINT', 'FLINT_FIRST_LOGIN_TEMPLATE')
+    env = fixture_environment('GO', 'NPM', 'GOLANGCI_LINT', 'FLINT_FIRST_LOGIN_TEMPLATE', 'FLINT_TEST_SERIAL')
     for key in ('CACHE_STORE', 'FILESYSTEM_DISK', 'MAIL_MAILER', 'QUEUE_CONNECTION', 'GOFLAGS',
                 'CI', 'PLAYWRIGHT_REPORTER', 'PLAYWRIGHT_JSON_OUTPUT_NAME', 'PLAYWRIGHT_JSON_OUTPUT_FILE'):
         env.pop(key, None)

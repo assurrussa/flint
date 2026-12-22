@@ -260,7 +260,10 @@ export GONOPROXY=none
 export GOMODCACHE="$temporary/mod"
 export GOFLAGS="${GOFLAGS:-} -modcacherw"
 go mod tidy
-go test -run '^TestConsumer' .
+# Save the test executable built from this installed consumer. Never seed
+# its databases with a fixture compiled against the checkout's module.
+export FLINT_TEST_FIXTURE_BIN="$temporary/consumer.test"
+go test -count=1 -o "$FLINT_TEST_FIXTURE_BIN" -run '^TestConsumer' .
 # The consumer is generated from a released module, not a VCS checkout.
 # Do not stamp a parent checkout or any inherited Git metadata.
 go build -buildvcs=false -o "$temporary/starter" .

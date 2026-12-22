@@ -73,7 +73,8 @@ steps in order, even with `make -j`. Either step also works on its own.
 Run `make test-accessibility` separately for [keyboard, axe-core and layout checks](docs/accessibility.md)
 on mobile and desktop. It needs Chromium and the Starter web dependencies.
 
-The [Go selection](scripts/test-fast.py) fails if a named test goes missing
+The [Go selection](scripts/test-fast.py) runs packages together by module.
+It checks every named test against its package and fails on missing tests
 or skips. Go uses its normal cache and defaults to two processors here.
 Set `GOMAXPROCS=1` to use one. Node runs at most two test files at once.
 TypeScript stores its incremental data under `ui/node_modules/.cache`.
@@ -105,7 +106,16 @@ It leaves the checkout and its tags untouched.
 and the [six upgrade and recovery cases](docs/consumer-upgrade.md#rehearse-an-upgrade-and-recovery).
 It requires a clean Git checkout and provisions disposable databases through Docker.
 
-Finish with `make check`, or `make check-all` when running the SQL matrix.
+Choose one final check for the same revision and environment. Use `make check`
+for the standard suite, `make check-all` for the full SQL matrix, or
+`make release-check FLINT_RELEASE_MODE=local` for a release rehearsal.
+Running all three in sequence repeats the shared browser and consumer tests.
+
+Browser profiles such as `make test-browser-mcp` build Starter and its test
+executable once per invocation. Each server gets fresh data. Independent
+React and Vue projects can run together, with one worker per client. Set
+`FLINT_TEST_SERIAL=1` to run them in sequence on a small machine.
+
 The quick checks omit the rest of the suite, full vet, formatting, lint,
 regeneration checks, browser scenarios and clean consumers. For the full
 setup, run these commands from the repository root.

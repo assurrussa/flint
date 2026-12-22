@@ -34,10 +34,22 @@ mkdir "$sandbox/web"
 ln -s "$starter/web/dist" "$sandbox/web/dist"
 cd "$sandbox"
 export APP_BASE_PATH="$sandbox" DATABASE_URL="sqlite:$sandbox/starter.sqlite" DB_WRITE_URL= DB_READ_HOSTS=
-# A clean consumer normally omits tests. A missing or skipped fixture would
-# otherwise return a successful go test exit status and permit migrations.
+# Only the executable is reusable. Every call starts a new test process with
+# the current server's environment, in the package directory as with go test.
+fixture_process() (
+    cd "$starter" || exit 1
+    # Always check an external SQL database against the current package
+    # before migration, even when a caller supplies a fixture executable.
+    if [ "$1" != TestCheckBrowserDatabase ] && [ -n "${FLINT_TEST_FIXTURE_BIN:-}" ]; then
+        "$FLINT_TEST_FIXTURE_BIN" -test.count=1 -test.timeout=10m -test.v -test.run="^$1\$"
+    else
+        go test -count=1 -v -run "^$1\$" .
+    fi
+)
+
+# A missing or skipped fixture must fail even when the process exits zero.
 run_browser_fixture() {
-    if ! (cd "$starter" && go test -count=1 -v -run "^$1\$" .) >"$sandbox/fixture.log" 2>&1 ||
+    if ! fixture_process "$1" >"$sandbox/fixture.log" 2>&1 ||
        ! grep -q "^--- PASS: $1 (" "$sandbox/fixture.log"; then
         cat "$sandbox/fixture.log" >&2
         echo "Browser fixture $1 did not pass" >&2
@@ -61,14 +73,13 @@ esac
 "$app" db:seed --force
 if [ "${FLINT_MONITOR_DEMO:-false}" = true ]; then
     "$app" db:seed demo-monitoring --force
-    (cd "$starter" && FLINT_TEST_QUEUE_BROWSER_DIR="$sandbox" go test -count=1 -run '^TestSeedQueueJobBrowserFixture$' .)
+    FLINT_TEST_QUEUE_BROWSER_DIR="$sandbox" run_browser_fixture TestSeedQueueJobBrowserFixture
 fi
 if [ "${FLINT_TEST_ADMIN_DIRECTORY:-0}" = 1 ]; then
     FLINT_TEST_DIRECTORY_FIXTURE="$sandbox" run_browser_fixture TestSeedAdministratorDirectoryBrowserFixture
 fi
 if [ "${FLINT_MCP_PROPOSALS:-false}" = true ] || [ "${FLINT_MCP_REMOTE_PROPOSALS:-false}" = true ]; then
-    (cd "$starter" && FLINT_TEST_MCP_FIXTURE="$sandbox" FLINT_TEST_STARTER_BIN="$app" \
-        go test -count=1 -run '^TestSeedMCPBrowserProposals$' .)
+    FLINT_TEST_MCP_FIXTURE="$sandbox" FLINT_TEST_STARTER_BIN="$app" run_browser_fixture TestSeedMCPBrowserProposals
 fi
 "$app" serve --host=127.0.0.1 --port="$FLINT_TEST_PORT" &
 pid=$!
