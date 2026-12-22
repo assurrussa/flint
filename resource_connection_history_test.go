@@ -61,7 +61,7 @@ func TestResourceConnectionHistory(t *testing.T) {
 func checkBusinessHistory(ctx, business context.Context, t *testing.T, h historyFixture) {
 	t.Helper()
 	change := func(c context.Context, revision, name string) error {
-		_, err := h.panel.UpdateRecord(c, "products", "1", resource.UpdateCommand{
+		_, err := h.panel.Records().Update(c, "products", "1", resource.UpdateCommand{
 			Revision: revision, Values: map[string]any{"name": name},
 		})
 		return err
@@ -96,27 +96,27 @@ func checkBusinessHistory(ctx, business context.Context, t *testing.T, h history
 	if err := change(ctx, "3", "Changed"); err != nil {
 		t.Fatal(err)
 	}
-	page, err := h.panel.ReadRecordHistory(ctx, "products", "1", 0)
+	page, err := h.panel.History().Read(ctx, "products", "1", "")
 	if err != nil || len(page.Entries) != 2 {
 		t.Fatalf("history: %+v %v", page, err)
 	}
 	from, to := page.Entries[1].ID, page.Entries[0].ID
-	diff, err := h.panel.CompareRecordVersions(ctx, "products", "1", from, to)
+	diff, err := h.panel.History().Compare(ctx, "products", "1", from, to)
 	if err != nil || len(diff) != 1 || diff[0].Before != "Tracked" {
 		t.Fatalf("compare: %+v %v", diff, err)
 	}
 	reader := flint.WithPrincipal(ctx, flint.Principal{Namespace: "staff", Subject: "reader"})
 	cmd := flint.RestoreVersionCommand{Version: from, Revision: "4", Fields: []string{"name"}}
-	if _, err = h.panel.RestoreRecordVersion(reader, "products", "1", cmd); !errors.Is(err, resource.ErrForbidden) {
+	if _, err = h.panel.History().Restore(reader, "products", "1", cmd); !errors.Is(err, resource.ErrForbidden) {
 		t.Fatalf("restore permission: %v", err)
 	}
-	if _, err = h.panel.RestoreRecordVersion(ctx, "products", "1", cmd); err != nil {
+	if _, err = h.panel.History().Restore(ctx, "products", "1", cmd); err != nil {
 		t.Fatal(err)
 	}
 	const path = "/manage/products/1/history"
 	h.client.WithHeader("X-User", "reader").Get(path).AssertStatus(http.StatusForbidden)
 	h.client.PostJSON(path+"/view", map[string]any{}).AssertOK()
-	page, err = h.panel.ReadRecordHistory(ctx, "products", "1", 0)
+	page, err = h.panel.History().Read(ctx, "products", "1", "")
 	if err != nil || len(page.Entries) != 4 || page.Entries[0].Kind != audit.Viewed ||
 		page.Entries[1].Kind != "record.version_restored" || page.Revision != "5" {
 		t.Fatalf("restored history: %+v %v", page, err)
@@ -127,12 +127,12 @@ func checkBusinessHistory(ctx, business context.Context, t *testing.T, h history
 
 func TestResourceConnectionHistoryDisabled(t *testing.T) {
 	h, _ := historyBusiness(t, false)
-	if _, err := h.panel.UpdateRecord(h.actor(), "products", "1", resource.UpdateCommand{
+	if _, err := h.panel.Records().Update(h.actor(), "products", "1", resource.UpdateCommand{
 		Revision: "1", Values: map[string]any{"name": "No journal"},
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := h.panel.ReadRecordHistory(h.actor(), "products", "1", 0); !errors.Is(err, flint.ErrOperationUnavailable) {
+	if _, err := h.panel.History().Read(h.actor(), "products", "1", ""); !errors.Is(err, flint.ErrOperationUnavailable) {
 		t.Fatalf("history enabled: %v", err)
 	}
 }

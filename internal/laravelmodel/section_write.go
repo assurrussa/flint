@@ -50,9 +50,17 @@ func (s *store[T]) SaveSection(ctx context.Context, id, key string, input Sectio
 			return nil, s.validateSectionCandidate(ctx, row, changes)
 		}
 		out, err := recordupdate.RunChecked(tx, ops, id, func(row T) error {
-			return s.checkSection(tx, row, key, group, input.Snapshot)
+			fp, err := s.effectiveFieldPolicy(tx, &row)
+			if err != nil {
+				return err
+			}
+			return s.checkSectionFor(tx, row, key, group, input.Snapshot, fp)
 		}, func(row T) (map[string]any, error) {
-			changes, err := s.sectionChanges(row, group, input.Values)
+			fp, err := s.effectiveFieldPolicy(tx, &row)
+			if err != nil {
+				return nil, err
+			}
+			changes, err := s.sectionChangesFor(row, group, input.Values, fp)
 			if err != nil {
 				return nil, err
 			}
@@ -90,19 +98,8 @@ func (s *store[T]) validateSectionCandidate(ctx context.Context, row T, changes 
 }
 
 func (s *store[T]) prepareSectionCandidate(ctx context.Context, original, prospective *T) error {
-	if len(s.many) != 0 {
-		draft := Draft[T]{Current: *prospective, Original: original, Saving: true}
-		if err := s.checkDriverChoices(ctx, draft.Current, s.formDependencies(), true); err != nil {
-			return err
-		}
-		writes, err := s.resolveMany(ctx, &draft, resource.Mutation{}, nil, &resource.FormPreview{}, nil)
-		if err != nil {
-			return err
-		}
-		if len(writes) != 0 {
-			return resource.ErrForbidden
-		}
-		*prospective = draft.Current
+	if err := s.prepareSectionMany(ctx, original, prospective); err != nil {
+		return err
 	}
 	for _, group := range s.groups {
 		if _, err := group.sectionRows(ctx, prospective); err != nil {
@@ -112,11 +109,43 @@ func (s *store[T]) prepareSectionCandidate(ctx context.Context, original, prospe
 	return nil
 }
 
-func (s *store[T]) sectionChanges(row T, group editSection, values map[string]json.RawMessage) (map[string]any, error) {
+func (s *store[T]) prepareSectionMany(ctx context.Context, original, prospective *T) error {
+	if len(s.many) == 0 {
+		return nil
+	}
+	draft := Draft[T]{Current: *prospective, Original: original, Saving: true}
+	if err := s.checkDriverChoices(ctx, draft.Current, s.formDependencies(), true); err != nil {
+		return err
+	}
+	fp := resolvedFieldPolicyFrom(ctx)
+	if !fp.restricted && s.HasFieldPolicy() {
+		var err error
+		fp, err = s.effectiveFieldPolicy(ctx, original)
+		if err != nil {
+			return err
+		}
+	}
+	writes, err := s.resolveManyFor(ctx, &draft, resource.Mutation{}, nil, &resource.FormPreview{}, nil, fp)
+	if err != nil {
+		return err
+	}
+	if len(writes) != 0 {
+		return resource.ErrForbidden
+	}
+	*prospective = draft.Current
+	return nil
+}
+
+func (s *store[T]) sectionChangesFor(
+	row T, group editSection, values map[string]json.RawMessage, fp resolvedFieldPolicy,
+) (map[string]any, error) {
 	if values == nil {
 		return nil, formValidation("invalid_section_values", "Provide the values for this section.")
 	}
-	changes, err := validateValues(group.fields, resource.Update, values, binding.decode)
+	if len(group.allowedFields(fp)) == 0 {
+		return nil, resource.ErrForbidden
+	}
+	changes, err := validateValuesFor(group.fields, resource.Update, values, binding.decode, fp)
 	if err != nil {
 		return nil, err
 	}
@@ -131,30 +160,42 @@ func (s *store[T]) sectionChanges(row T, group editSection, values map[string]js
 }
 
 func (s *store[T]) currentSections(ctx context.Context, row T) (*SectionState, error) {
-	record, err := s.project(ctx, row)
+	fp, err := s.effectiveFieldPolicy(ctx, &row)
+	if err != nil {
+		return nil, err
+	}
+	record, err := s.projectFor(ctx, row, fp)
 	if err != nil {
 		return nil, err
 	}
 	if !record.CanUpdate {
 		return nil, resource.ErrForbidden
 	}
-	if err := s.editState(ctx, row, &record, true); err != nil {
+	if err := s.editStateFor(ctx, row, &record, true, fp); err != nil {
 		return nil, err
 	}
-	return s.sectionState(ctx, row, record)
+	return s.sectionStateFor(ctx, row, record, fp)
 }
 
-func (s *store[T]) checkSection(ctx context.Context, row T, key string, group editSection, expected string) error {
-	signer, err := s.sectionSigner(ctx, row)
+func (s *store[T]) checkSectionFor(
+	ctx context.Context, row T, key string, group editSection, expected string, fp resolvedFieldPolicy,
+) error {
+	if len(group.allowedFields(fp)) == 0 {
+		return resource.ErrForbidden
+	}
+	signer, err := s.sectionSigner(ctx, row, fp)
 	if err != nil {
 		return err
 	}
 	if !signer.valid(key, expected) {
 		return invalidSnapshot()
 	}
-	current, err := group.descriptor(signer, key, reflect.ValueOf(row))
+	current, ok, err := group.descriptorFor(signer, key, reflect.ValueOf(row), fp)
 	if err != nil {
 		return err
+	}
+	if !ok {
+		return resource.ErrForbidden
 	}
 	if hmac.Equal([]byte(expected), []byte(current.Snapshot)) {
 		return nil

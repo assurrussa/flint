@@ -86,10 +86,10 @@ func workflowSummaryHTTP(t *testing.T, variant flint.Client, driver db.Driver, d
 	client := laraveltest.New(t, options, laraveltest.Env(env))
 	// The SQLite React and Vue apps use distinct journals.
 	client.Command("migrate --force").AssertSuccessful()
-	if err := panel.StartAccess(client.Context()); err != nil {
+	if err := panel.Access().Start(client.Context()); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(panel.StopAccess)
+	t.Cleanup(panel.Access().Stop)
 	waitForAccess(t, panel)
 
 	seedWorkflowSummary(t, client)
@@ -170,10 +170,10 @@ func TestWorkflowMonitorSummaryUsesApplicationDefault(t *testing.T) {
 	seed(reportingStore, reportingCtx, reportingRun)
 	seed(reportingStore, reportingCtx, "12345678-1234-1234-1234-000000000003")
 
-	if err := panel.StartAccess(ctx); err != nil {
+	if err := panel.Access().Start(ctx); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(panel.StopAccess)
+	t.Cleanup(panel.Access().Stop)
 	waitForAccess(t, panel)
 
 	request := client.WithHeader("X-Inertia", "true")

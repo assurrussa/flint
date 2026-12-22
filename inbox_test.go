@@ -103,7 +103,7 @@ func inboxMessage(key string) flint.InboxMessage {
 
 func (f inboxFixture) send(t *testing.T, key string) {
 	t.Helper()
-	if err := f.panel.Notify(f.actor(), inboxMessage(key)); err != nil {
+	if err := f.panel.Inbox().Notify(f.actor(), inboxMessage(key)); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -147,7 +147,7 @@ func (f inboxFixture) testDelivery(t *testing.T) {
 	var wg sync.WaitGroup
 	for range 3 {
 		wg.Go(func() {
-			if err := f.panel.Notify(ctx, inboxMessage("1")); err != nil {
+			if err := f.panel.Inbox().Notify(ctx, inboxMessage("1")); err != nil {
 				t.Error(err)
 			}
 		})
@@ -155,15 +155,15 @@ func (f inboxFixture) testDelivery(t *testing.T) {
 	wg.Wait()
 	conflict := inboxMessage("1")
 	conflict.Title = "Different"
-	if err := f.panel.Notify(ctx, conflict); !errors.Is(err, flint.ErrInboxConflict) {
+	if err := f.panel.Inbox().Notify(ctx, conflict); !errors.Is(err, flint.ErrInboxConflict) {
 		t.Fatalf("conflict: %v", err)
 	}
 	rollback := errors.New("rollback")
 	err := db.Transaction(ctx, func(tx context.Context) error {
-		if err := f.panel.Notify(tx, inboxMessage("2")); err != nil {
+		if err := f.panel.Inbox().Notify(tx, inboxMessage("2")); err != nil {
 			return err
 		}
-		if err := f.panel.QueueNotification(tx, inboxMessage("3")); err != nil {
+		if err := f.panel.Inbox().Queue(tx, inboxMessage("3")); err != nil {
 			return err
 		}
 		return rollback
@@ -172,7 +172,7 @@ func (f inboxFixture) testDelivery(t *testing.T) {
 		t.Fatal(err)
 	}
 	c := f.client.WithHeader("X-Test-Account", "one")
-	if err := f.panel.QueueNotification(ctx, inboxMessage("4")); err != nil {
+	if err := f.panel.Inbox().Queue(ctx, inboxMessage("4")); err != nil {
 		t.Fatal(err)
 	}
 	c.GetJSON(summaryURL).AssertOK().AssertJSONPath("unread", 1)
@@ -237,7 +237,7 @@ func TestInboxRestartAndDisable(t *testing.T) {
 	disabled.client.WithHeader("X-Test-Account", "one").GetJSON(itemsURL).AssertStatus(404)
 	disabled.client.WithHeader("X-Test-Account", "one").Get("/office").
 		AssertInertia("Flint/Root").AssertPropMissing("notificationCenter")
-	if err := disabled.panel.Notify(disabled.actor(), inboxMessage("1")); !errors.Is(err, flint.ErrOperationUnavailable) {
+	if err := disabled.panel.Inbox().Notify(disabled.actor(), inboxMessage("1")); !errors.Is(err, flint.ErrOperationUnavailable) {
 		t.Fatal(err)
 	}
 	off := 0
@@ -286,7 +286,7 @@ func (f inboxFixture) testConcurrentReads(t *testing.T) {
 	}
 	ctx := f.actor()
 	group.Go(func() {
-		if err := f.panel.Notify(ctx, inboxMessage("late")); err != nil {
+		if err := f.panel.Inbox().Notify(ctx, inboxMessage("late")); err != nil {
 			t.Error(err)
 		}
 	})
@@ -300,19 +300,19 @@ func TestInboxScopeFailureAndValidation(t *testing.T) {
 	c.Get("/office").AssertOK().AssertPropMissing("notificationCenter")
 	c.Get(inboxURL).AssertStatus(403)
 	c.GetJSON(itemsURL).AssertStatus(403)
-	if err := f.panel.Notify(f.actor(), inboxMessage("1")); !errors.Is(err, resource.ErrForbidden) {
+	if err := f.panel.Inbox().Notify(f.actor(), inboxMessage("1")); !errors.Is(err, resource.ErrForbidden) {
 		t.Fatal(err)
 	}
 	f.tenant.current = "all"
-	if err := f.panel.Notify(f.client.Context(), inboxMessage("1")); !errors.Is(err, flint.ErrUnauthenticated) {
+	if err := f.panel.Inbox().Notify(f.client.Context(), inboxMessage("1")); !errors.Is(err, flint.ErrUnauthenticated) {
 		t.Fatal(err)
 	}
-	if err := f.panel.Notify(f.actor(), flint.InboxMessage{}); err == nil {
+	if err := f.panel.Inbox().Notify(f.actor(), flint.InboxMessage{}); err == nil {
 		t.Fatal("accepted empty notification")
 	}
 	msg := inboxMessage("1")
 	msg.Reference = ""
-	if err := f.panel.Notify(f.actor(), msg); err != nil {
+	if err := f.panel.Inbox().Notify(f.actor(), msg); err != nil {
 		t.Fatal(err)
 	}
 	c.GetJSON(itemsURL).AssertOK().AssertJSONPath("items.0.url", "/office/reviews")
@@ -320,7 +320,7 @@ func TestInboxScopeFailureAndValidation(t *testing.T) {
 
 func TestInboxQueuedScopeRevoked(t *testing.T) {
 	f := testInbox(t, "sqlite:"+filepath.Join(t.TempDir(), "queued.sqlite"), "north")
-	if err := f.panel.QueueNotification(f.actor(), inboxMessage("4")); err != nil {
+	if err := f.panel.Inbox().Queue(f.actor(), inboxMessage("4")); err != nil {
 		t.Fatal(err)
 	}
 	f.tenant.current = "south"
@@ -358,7 +358,7 @@ func TestInboxModuleReuseAndDecoration(t *testing.T) {
 			AssertProp("inboxDecorated", true).AssertProp("notificationCenter.unread", 1-i)
 		c.Get("/office/extra").AssertStatus(http.StatusNoContent)
 	}
-	if err := first.panel.Notify(second.actor(), inboxMessage("cross")); !errors.Is(err, flint.ErrPanelNotRegistered) {
+	if err := first.panel.Inbox().Notify(second.actor(), inboxMessage("cross")); !errors.Is(err, flint.ErrPanelNotRegistered) {
 		t.Fatalf("foreign application: %v", err)
 	}
 }

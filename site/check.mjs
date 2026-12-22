@@ -130,7 +130,7 @@ export function contextFiles(config, files, sourceRoot = root) {
     for (const entry of readdirSync(join(sourceRoot, folder), { withFileTypes: true })) {
       const file = join(folder, entry.name)
       if (config.excludeFolders.includes(file)) continue
-      if (entry.isDirectory() && (entry.name === 'node_modules' || entry.name === '.cache')) continue
+      if (entry.isDirectory() && (entry.name === 'node_modules' || entry.name === '.cache' || entry.name === 'test-results')) continue
       if (entry.isDirectory()) visit(file)
       if (['.md', '.mdx', '.markdown', '.txt', '.html', '.rst', '.asciidoc', '.adoc', '.ipynb'].includes(extname(file)) && indexed(file) && !files.has(file)) {
         throw new Error('Add to the contents or exclude from Context7: ' + file)
@@ -175,11 +175,17 @@ function check() {
   const commands = commandNames()
   for (const command of commands.symmetricDifference(cli)) throw new Error('CLI reference differs for ' + command)
 
-  const documents = [...pages, 'README.md', 'CONTRIBUTING.md']
+  const maintainerDocs = readdirSync(join(root, 'maintainers'))
+    .filter(entry => entry.endsWith('.md'))
+    .map(entry => 'maintainers/' + entry)
+  const documents = [...pages, 'README.md', 'CONTRIBUTING.md', ...maintainerDocs]
   for (const entry of readdirSync(join(root, 'docs'))) {
     if (!entry.endsWith('.md') || pages.has('docs/' + entry)) continue
-    if (!page('CONTRIBUTING.md').links.some(link => link.href.split('#')[0] === 'docs/' + entry)) {
-      throw new Error(entry + ' has no entry in ' + contents + ' or CONTRIBUTING.md')
+    throw new Error(entry + ' has no entry in ' + contents + '; move internal notes to maintainers/')
+  }
+  for (const file of maintainerDocs) {
+    if (!page('CONTRIBUTING.md').links.some(link => link.href.split('#')[0] === file)) {
+      throw new Error(file + ' has no entry in CONTRIBUTING.md')
     }
   }
   const names = inventory(pages)

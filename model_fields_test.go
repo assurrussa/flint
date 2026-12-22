@@ -17,6 +17,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/ext"
 	"github.com/assurrussa/flint/internal/laravelmodel"
 	"github.com/assurrussa/flint/resource"
 	"github.com/assurrussa/flint/resource/fields"
@@ -123,7 +124,7 @@ func TestModelFieldsDoNotExpandDeveloperMCP(t *testing.T) {
 		flint.ModelFields(func(*web.Request, string) bool { return true }),
 		developerModule(&access, key))
 	ctx := developerApp(t, panel)
-	session, err := panel.OpenDeveloperMCP(ctx, "key")
+	session, err := ext.MCP(panel).OpenDeveloper(ctx, "key")
 	if err != nil {
 		t.Fatal(err)
 	}

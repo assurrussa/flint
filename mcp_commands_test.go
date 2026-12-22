@@ -9,6 +9,7 @@ import (
 	"go.laravel.com/model"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/ext"
 )
 
 func (f *mcpProposalFixture) commandReader(t *testing.T, queued bool) *flint.MCPReader {
@@ -27,7 +28,7 @@ func (f *mcpProposalFixture) commandReader(t *testing.T, queued bool) *flint.MCP
 	if err := json.Unmarshal([]byte(r.Body), &issued); err != nil {
 		t.Fatal(err)
 	}
-	reader, err := f.p.OpenMCP(f.app.Context(), issued.Token)
+	reader, err := ext.MCP(f.p).Open(f.app.Context(), issued.Token)
 	if err != nil || !reader.CommandTool() {
 		t.Fatal("command unavailable", err)
 	}

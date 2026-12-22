@@ -183,6 +183,10 @@ func (m *manager[T, R]) List(ctx context.Context, parentID string, query resourc
 	if err != nil {
 		return ManagerPage{}, err
 	}
+	schemaFP, err := m.target.schemaFieldPolicy(ctx)
+	if err != nil {
+		return ManagerPage{}, err
+	}
 	page := ManagerPage{
 		Page: resource.Page{
 			Records: make([]resource.Record, 0, len(result.Rows)), Page: result.Page, PageSize: result.PageSize,
@@ -191,15 +195,21 @@ func (m *manager[T, R]) List(ctx context.Context, parentID string, query resourc
 		CanAttach: map[string]bool{}, CanDetach: map[string]bool{},
 	}
 	for i := range result.Rows {
-		if err := m.appendRow(ctx, &page, parent, &result.Rows[i], canChange, candidates); err != nil {
+		if err := m.appendRow(ctx, &page, parent, &result.Rows[i], schemaFP, canChange, candidates); err != nil {
 			return ManagerPage{}, err
 		}
 	}
 	return page, nil
 }
 
-func (m *manager[T, R]) appendRow(ctx context.Context, page *ManagerPage, parent *T, row *R, canChange, candidates bool) error {
+func (m *manager[T, R]) appendRow(
+	ctx context.Context, page *ManagerPage, parent *T, row *R, schemaFP resolvedFieldPolicy, canChange, candidates bool,
+) error {
 	if err := m.target.checkVisibility(ctx, row); err != nil {
+		return err
+	}
+	rowFP, err := m.target.recordFieldPolicy(ctx, schemaFP, *row)
+	if err != nil {
 		return err
 	}
 	v := reflect.ValueOf(*row)
@@ -207,8 +217,8 @@ func (m *manager[T, R]) appendRow(ctx context.Context, page *ManagerPage, parent
 	if err != nil {
 		return err
 	}
-	record := resource.Record{ID: id, Values: m.target.visibleValues(v)}
-	m.target.formatDisplayValues(*row, record.Values, func(f *resource.Field) bool {
+	record := resource.Record{ID: id, Values: m.target.visibleValuesFor(v, rowFP)}
+	m.target.formatDisplayValuesFor(*row, record.Values, rowFP, func(f *resource.Field) bool {
 		return f.Read && !f.HideOnIndex && (len(m.spec.columns) == 0 || slices.Contains(m.spec.columns, f.Key))
 	})
 	switch {

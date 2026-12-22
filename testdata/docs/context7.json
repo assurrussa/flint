@@ -218,7 +218,7 @@
     "en": "How can I add a custom publish action to one model record?",
     "ru": "Как добавить собственное действие публикации для одной записи ресурса?",
     "from": ["docs/resource-actions.md"],
-    "evidence": ["flint.Action[", "flint.FormAction[", "RecordActions"]
+    "evidence": ["flint.Action[", "flint.FormAction[", "Actions"]
   },
   {
     "id": "import",
@@ -234,7 +234,7 @@
     "en": "How do I export all filtered orders to XLSX across list pages?",
     "ru": "Как экспортировать все заказы с текущими фильтрами в XLSX со всех страниц?",
     "from": ["docs/resource-export.md", "docs/background-operations.md"],
-    "evidence": ["flint.Export[", "ExportRecords", "filters"]
+    "evidence": ["flint.Export[", "Records().Export", "filters"]
   },
   {
     "id": "queue",

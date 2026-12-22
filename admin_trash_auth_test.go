@@ -23,8 +23,8 @@ func TestTrashedAdministratorPasswordSSOSessionsAndRealtime(t *testing.T) {
 	stub := &testSSOProvider{mfa: true}
 	p := flint.New(flint.Config{},
 		flint.IndependentAuth(flint.IndependentAuthConfig{
-			Security: flint.AdminSecurityConfig{MFA: flint.MFARequired},
-			SSO:      stub,
+			Security:  flint.AdminSecurityConfig{MFA: flint.MFARequired},
+			Providers: []flint.SSOProvider{{Key: "default", Label: "Single sign-on", Adapter: stub}},
 		}),
 		flint.Access(flint.AccessConfig{Headless: true}),
 	)
@@ -54,10 +54,10 @@ func TestTrashedAdministratorPasswordSSOSessionsAndRealtime(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := p.StartAccess(app.Context()); err != nil {
+	if err := p.Access().Start(app.Context()); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(p.StopAccess)
+	t.Cleanup(p.Access().Stop)
 	waitForAccess(t, p)
 	client := app.Client.WithoutRedirects()
 	local, codes := enrollSSOBrowserTOTP(t, client)

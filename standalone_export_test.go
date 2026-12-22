@@ -57,10 +57,10 @@ func TestStandaloneExportCustomRoute(t *testing.T) {
 	options.Migrations = journal.Migrations()
 	client := laraveltest.New(t, options)
 	client.Command("migrate --force").AssertSuccessful()
-	if err := panel.StartAccess(client.Context()); err != nil {
+	if err := panel.Access().Start(client.Context()); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(panel.StopAccess)
+	t.Cleanup(panel.Access().Stop)
 	waitForAccess(t, panel)
 
 	path := "/admin/host-list?prefix=A"
@@ -122,7 +122,7 @@ func standaloneExportRoute(t *testing.T, tmp string, actor flint.Principal, rows
 					}
 				},
 			}
-			file, err := flint.From(r.Context()).ExportRows(r.Context(), source, excel.CSV)
+			file, err := flint.From(r.Context()).Records().ExportRows(r.Context(), source, excel.CSV)
 			if errors.Is(err, resource.ErrForbidden) {
 				return web.Abort(http.StatusForbidden)
 			}
@@ -161,7 +161,7 @@ func TestStandaloneExportBoundariesAndCleanup(t *testing.T) {
 	if _, err := db.Exec(ctx, "DROP TABLE audit_events"); err != nil {
 		t.Fatal(err)
 	}
-	if file, err := h.panel.ExportRows(ctx, spec, excel.CSV); file != nil || err == nil {
+	if file, err := h.panel.Records().ExportRows(ctx, spec, excel.CSV); file != nil || err == nil {
 		t.Fatalf("audit failure released a file: file=%v err=%v", file, err)
 	}
 	assertExportDirEmpty(t, tmp)
@@ -171,7 +171,7 @@ func assertStandaloneExportFormats(t *testing.T, h historyFixture, spec flint.St
 	t.Helper()
 	ctx := h.actor()
 	for _, format := range spec.Formats {
-		file, err := h.panel.ExportRows(ctx, spec, format)
+		file, err := h.panel.Records().ExportRows(ctx, spec, format)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -206,7 +206,7 @@ func assertStandaloneExportFailures(t *testing.T, h historyFixture, tmp string, 
 		t.Fatal("encoder rejected headers after opening the source")
 		return nil
 	}
-	if file, err := h.panel.ExportRows(ctx, badHeader, excel.CSV); file != nil || !errors.Is(err, excel.ErrInvalid) {
+	if file, err := h.panel.Records().ExportRows(ctx, badHeader, excel.CSV); file != nil || !errors.Is(err, excel.ErrInvalid) {
 		t.Fatalf("unsupported CSV header released file=%v err=%v", file, err)
 	}
 	assertExportDirEmpty(t, tmp)
@@ -231,7 +231,7 @@ func assertStandaloneExportFailures(t *testing.T, h historyFixture, tmp string, 
 		t.Run(test.name, func(t *testing.T) {
 			scenario := spec
 			test.change(&scenario)
-			file, err := h.panel.ExportRows(ctx, scenario, excel.CSV)
+			file, err := h.panel.Records().ExportRows(ctx, scenario, excel.CSV)
 			if file != nil || !errors.Is(err, test.err) {
 				t.Fatalf("partial export escaped: file=%v err=%v", file, err)
 			}
@@ -252,7 +252,7 @@ func assertStandaloneExportIdentityAndCancellation(t *testing.T, h historyFixtur
 		t.Fatal("unauthenticated export reached the host policy")
 		return "", resource.ErrForbidden
 	}
-	file, err := h.panel.ExportRows(h.client.Context(), never, excel.CSV)
+	file, err := h.panel.Records().ExportRows(h.client.Context(), never, excel.CSV)
 	if file != nil || !errors.Is(err, flint.ErrUnauthenticated) {
 		t.Fatalf("unverified export: file=%v err=%v", file, err)
 	}
@@ -267,7 +267,9 @@ func assertStandaloneExportIdentityAndCancellation(t *testing.T, h historyFixtur
 			}
 		}
 	}
-	if file, err := h.panel.ExportRows(cancelCtx, cancelDuringCursor, excel.CSV); file != nil || !errors.Is(err, context.Canceled) {
+	if file, err := h.panel.Records().ExportRows(
+		cancelCtx, cancelDuringCursor, excel.CSV,
+	); file != nil || !errors.Is(err, context.Canceled) {
 		t.Fatalf("canceled export: file=%v err=%v", file, err)
 	}
 	assertExportDirEmpty(t, tmp)
@@ -312,7 +314,7 @@ func TestStandaloneExportReleasesSQLiteCursor(t *testing.T) {
 			}
 		},
 	}
-	file, err := h.panel.ExportRows(ctx, spec, excel.XLSX)
+	file, err := h.panel.Records().ExportRows(ctx, spec, excel.XLSX)
 	if file != nil || !errors.Is(err, flint.ErrExportLimit) {
 		if file != nil {
 			_ = file.Close()
@@ -353,11 +355,11 @@ func TestStandaloneExportCSVOptions(t *testing.T) {
 	}
 	assertExportDirEmpty(t, tmp)
 
-	file, err := h.panel.ExportRows(ctx, spec, excel.CSV)
+	file, err := h.panel.Records().ExportRows(ctx, spec, excel.CSV)
 	if body := readStandaloneExport(t, file, err); string(body) != "ID,Name\n7,A; B\n" {
 		t.Fatalf("legacy CSV default changed: %q", body)
 	}
-	file, err = h.panel.ExportRowsWithOptions(ctx, spec, excel.CSV, excel.FormatOptions{CSVDelimiter: ';'})
+	file, err = h.panel.Records().ExportRows(ctx, spec, excel.CSV, excel.FormatOptions{CSVDelimiter: ';'})
 	if body := readStandaloneExport(t, file, err); string(body) != "ID;Name\n7;\"A; B\"\n" {
 		t.Fatalf("expected a semicolon and a quoted value: %q", body)
 	}
@@ -374,7 +376,7 @@ func checkCSVOptionFailures(t *testing.T, h historyFixture, spec flint.Standalon
 		format excel.Format
 		delim  rune
 	}{{excel.CSV, '"'}, {excel.XLSX, ';'}} {
-		file, err := h.panel.ExportRowsWithOptions(h.actor(), spec, choice.format, excel.FormatOptions{CSVDelimiter: choice.delim})
+		file, err := h.panel.Records().ExportRows(h.actor(), spec, choice.format, excel.FormatOptions{CSVDelimiter: choice.delim})
 		if file != nil {
 			_ = file.Close()
 			t.Fatalf("invalid %s option delivered a file", choice.format)
@@ -388,7 +390,7 @@ func checkCSVOptionFailures(t *testing.T, h historyFixture, spec flint.Standalon
 func assertStandaloneXLSXWithOptions(t *testing.T, h historyFixture, spec flint.StandaloneExport) {
 	t.Helper()
 	ctx := h.actor()
-	file, err := h.panel.ExportRowsWithOptions(ctx, spec, excel.XLSX, excel.FormatOptions{})
+	file, err := h.panel.Records().ExportRows(ctx, spec, excel.XLSX, excel.FormatOptions{})
 	body := readStandaloneExport(t, file, err)
 	var rows int
 	err = excel.Read(ctx, bytes.NewReader(body), int64(len(body)), excel.XLSX, excel.ReadOptions{Headers: spec.Headers},

@@ -108,7 +108,7 @@ func (f *mcpProposalFixture) queueInventory(t *testing.T, reader *flint.MCPReade
 func (f *mcpProposalFixture) verifyInventoryProgress(t *testing.T, id, status string, done int) {
 	t.Helper()
 	ctx := f.app.Context()
-	op, e := f.p.ReadOperation(flint.WithPrincipal(ctx, f.member), id)
+	op, e := f.p.Operations().Read(flint.WithPrincipal(ctx, f.member), id)
 	if e != nil || op.Status != status || op.Total == nil || *op.Total != 250 || op.Processed != done || op.Rows != done {
 		t.Fatal("wrong progress", op, e)
 	}

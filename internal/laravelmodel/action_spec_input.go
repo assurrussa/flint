@@ -98,7 +98,10 @@ func (s *store[T]) checkActionLabels(labels map[string]map[string]map[string]str
 }
 
 func (s *store[T]) actionForm(labels map[string]map[string]map[string]string) *resource.ActionForm {
-	form := &resource.ActionForm{InitialValues: s.createValues(), Fields: make([]resource.Field, len(s.fields))}
+	form := &resource.ActionForm{
+		InitialValues: s.createValuesFor(resolvedFieldPolicy{}),
+		Fields:        make([]resource.Field, len(s.fields)),
+	}
 	if s.hasFormRules() {
 		form.Rules = copyActionRules(s.descriptor.Presentation.Rules)
 	}

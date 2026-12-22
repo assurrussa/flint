@@ -88,17 +88,17 @@ func TestAccessBootstrapRequiresCurrentIndependentMembership(t *testing.T) {
 	for _, target := range []string{"flint-admin " + member.Subject, "flint-admin 999999", "laravel " + owner.Subject} {
 		client.Command("flint:admin:access:bootstrap " + target).AssertFailed()
 	}
-	if err := panel.StartAccess(client.Context()); err != nil {
+	if err := panel.Access().Start(client.Context()); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(panel.StopAccess)
+	t.Cleanup(panel.Access().Stop)
 	waitForAccess(t, panel)
 	ownerContext := flint.WithPrincipal(client.Context(), owner)
-	catalog, err := panel.ReadAccess(ownerContext)
+	catalog, err := panel.Access().Read(ownerContext)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := panel.ChangeAccess(ownerContext, flint.AccessChange{
+	if _, err := panel.Access().Change(ownerContext, flint.AccessChange{
 		Operation: flint.AccessAddMember, Principal: member, ExpectedGeneration: catalog.Generation,
 	}); err != nil {
 		t.Fatal(err)

@@ -19,7 +19,6 @@ import (
 	"github.com/assurrussa/flint/internal/adminauth"
 	"github.com/assurrussa/flint/internal/commands"
 	"github.com/assurrussa/flint/internal/panelstore"
-	"github.com/assurrussa/flint/oidc"
 )
 
 const (
@@ -60,16 +59,16 @@ func (s *namedIssuer) Callback(w http.ResponseWriter, r *http.Request) (flint.SS
 func TestSSOProviderSelectionAndDiagnostics(t *testing.T) {
 	offline, work := &namedIssuer{offline: true}, new(namedIssuer)
 	offline.prepareUnavailable = true
-	settings := flint.IndependentAuthConfig{Providers: &flint.SSOProviders{
+	settings := flint.IndependentAuthConfig{Providers: []flint.SSOProvider{
 		{Key: "work", Label: workLabel, Adapter: work},
 		{Key: "default", Label: "Personal", Adapter: offline},
 	}}
 	settings.Security.MFA = flint.MFARequired
 	panel := flint.New(flint.Config{}, flint.IndependentAuth(settings))
 	// Changing the caller’s list must not change the sign-in choices.
-	(*settings.Providers)[0] = flint.SSOProvider{}
+	settings.Providers[0] = flint.SSOProvider{}
 	app := newRealtimeSSOBrowser(t, panel, recoveryEmail)
-	if err := panel.ReadyAdminSSO(app.Context()); err != nil {
+	if err := panel.Auth().ReadySSO(app.Context()); err != nil {
 		t.Fatal(err)
 	}
 	raw := app.Command("flint:doctor --json").AssertSuccessful().Stdout
@@ -120,7 +119,7 @@ func TestSSOProviderSelectionAndDiagnostics(t *testing.T) {
 func TestNamedSSORetirementRevokesHTTPAndRealtime(t *testing.T) {
 	work := new(namedIssuer)
 	work.mfa = true
-	cfg := flint.IndependentAuthConfig{Providers: &flint.SSOProviders{{Key: "work", Label: workLabel, Adapter: work}}}
+	cfg := flint.IndependentAuthConfig{Providers: []flint.SSOProvider{{Key: "work", Label: workLabel, Adapter: work}}}
 	cfg.Security.MFA = flint.MFARequired
 	panel := flint.New(flint.Config{}, flint.IndependentAuth(cfg))
 	app := newRealtimeSSOBrowser(t, panel, recoveryEmail)
@@ -167,19 +166,20 @@ func TestNamedSSORetirementRevokesHTTPAndRealtime(t *testing.T) {
 	sendAdminCookieRequest(t, client, http.MethodGet, path, nil, guest).AssertRedirect("/admin")
 }
 
-func addWorkLogin(accounts flint.IndependentAuthConfig, work oidc.Config) flint.IndependentAuthConfig {
-	accounts.Providers = &flint.SSOProviders{
-		{Key: "default", Label: "Personal", Adapter: accounts.SSO},
-		{Key: "work", Label: "Work account", Adapter: oidc.New(work)},
-	}
-	accounts.SSO = nil
+func addWorkLogin(accounts flint.IndependentAuthConfig, work flint.AdminSSO) flint.IndependentAuthConfig {
+	accounts.Providers = append(slices.Clone(accounts.Providers),
+		flint.SSOProvider{Key: "work", Label: "Work account", Adapter: work},
+	)
 	return accounts
 }
 
 func TestDocumentedSSOUpgradePreservesLinkAfterReordering(t *testing.T) {
 	legacy := new(callbackProvider)
 	legacy.mfa = true
-	settings := flint.IndependentAuthConfig{SSO: legacy, Security: flint.AdminSecurityConfig{MFA: flint.MFARequired}}
+	settings := flint.IndependentAuthConfig{
+		Providers: []flint.SSOProvider{{Key: "default", Label: "Personal", Adapter: legacy}},
+		Security:  flint.AdminSecurityConfig{MFA: flint.MFARequired},
+	}
 	options := appearanceAppOptions(t, flint.New(flint.Config{}, flint.IndependentAuth(settings)), "sso_upgrade_")
 	env := laraveltest.Env(map[string]string{"APP_URL": recoveryOrigin, "BCRYPT_ROUNDS": "4"})
 	before := laraveltest.New(t, options, env)
@@ -198,16 +198,14 @@ func TestDocumentedSSOUpgradePreservesLinkAfterReordering(t *testing.T) {
 	// change both the button order and label. No OIDC network call is needed.
 	original := new(callbackProvider)
 	original.mfa, original.authorizationState = true, rand.Text()
-	settings.SSO = original
-	next := addWorkLogin(settings, oidc.Config{
-		Issuer: "https://work.example.test", ClientID: "staff", ClientSecret: "fixture", MFAAMR: "mfa",
-	})
-	slices.Reverse(*next.Providers)
-	(*next.Providers)[1].Label = "Personal account"
+	settings.Providers = []flint.SSOProvider{{Key: "default", Label: "Personal", Adapter: original}}
+	next := addWorkLogin(settings, new(namedIssuer))
+	slices.Reverse(next.Providers)
+	next.Providers[1].Label = "Personal account"
 	options.Packages[0] = flint.New(flint.Config{}, flint.IndependentAuth(next))
 	after := laraveltest.New(t, options, env)
 	after.Command("migrate --force").AssertSuccessful()
-	if !original.requireMFA || original.callback != flint.AdminSSOCallback || settings.SSO != original {
+	if !original.requireMFA || original.callback != flint.AdminSSOCallback || settings.Providers[0].Adapter != original {
 		t.Fatal("adding a provider changed MFA, the legacy callback or the caller's settings")
 	}
 	client = after.Client.WithoutRedirects()
@@ -235,13 +233,11 @@ func TestSSOProviderConfigurationIsUnambiguous(t *testing.T) {
 		{flint.SSOProvider{Key: "other", Label: "Other", Adapter: (*namedIssuer)(nil)}, "requires an adapter"},
 		{flint.SSOProvider{Key: "other", Label: "Other", Adapter: provider.Adapter}, "separate adapter instances"},
 	} {
-		cfg := flint.IndependentAuthConfig{Providers: &flint.SSOProviders{provider, tc.second}}
+		cfg := flint.IndependentAuthConfig{Providers: []flint.SSOProvider{provider, tc.second}}
 		assertStartupError(t, flint.New(flint.Config{}, flint.IndependentAuth(cfg)), tc.want)
 	}
-	named := flint.IndependentAuthConfig{Providers: &flint.SSOProviders{
+	named := flint.IndependentAuthConfig{Providers: []flint.SSOProvider{
 		{Key: "team", Label: "Team", Adapter: new(testSSOProvider)},
 	}}
 	assertStartupError(t, flint.New(flint.Config{}, flint.IndependentAuth(named)), "require flint.AdminSSOWithCallback")
-	cfg := flint.IndependentAuthConfig{SSO: new(testSSOProvider), Providers: &flint.SSOProviders{provider}}
-	assertStartupError(t, flint.New(flint.Config{}, flint.IndependentAuth(cfg)), "either SSO or Providers")
 }

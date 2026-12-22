@@ -202,13 +202,13 @@ func TestRouteGroupsKeepEachPermission(t *testing.T) {
 	}
 	panel := flint.New(cfg, flint.Access(flint.AccessConfig{Source: source, Headless: true, RefreshInterval: time.Hour}), module)
 	app := laraveltest.New(t, laravel.Options{Packages: []laravel.Package{panel}})
-	if err := panel.StartAccess(app.Context()); err != nil {
+	if err := panel.Access().Start(app.Context()); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(panel.StopAccess)
+	t.Cleanup(panel.Access().Stop)
 	waitForAccess(t, panel)
 	for _, key := range []string{"reports.view", "reports.edit"} {
-		if !slices.Contains(panel.AccessPermissions(), key) {
+		if !slices.Contains(panel.Access().Permissions(), key) {
 			t.Fatalf("missing permission %s", key)
 		}
 	}
@@ -252,17 +252,17 @@ func TestSalesPermissionRevocation(t *testing.T) {
 	panel := flint.New(cfg, flint.Access(flint.AccessConfig{Source: source, Headless: true}),
 		flint.Module{ID: "sales", Routes: routes})
 	app := laraveltest.New(t, laravel.Options{Packages: []laravel.Package{panel}})
-	if err := panel.StartAccess(app.Context()); err != nil {
+	if err := panel.Access().Start(app.Context()); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(panel.StopAccess)
+	t.Cleanup(panel.Access().Stop)
 	waitAccessGeneration(t, panel, 1)
 	const sales = "/office/sales"
 	app.Get("/office").AssertOK().AssertSee(sales)
 	app.Get(sales).AssertNoContent()
 	app.PostJSON(sales+"/export", nil).AssertNoContent()
 	set(2, "sales.export")
-	if err := panel.NotifyAccessChange(app.Context(), 2); err != nil {
+	if err := panel.Access().NotifyChange(app.Context(), 2); err != nil {
 		t.Fatal(err)
 	}
 	waitAccessGeneration(t, panel, 2)

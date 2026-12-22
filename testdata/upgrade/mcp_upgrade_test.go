@@ -24,6 +24,7 @@ import (
 
 	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/examples/starter/bootstrap"
+	"github.com/assurrussa/flint/ext"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -77,14 +78,14 @@ func TestUpgradeMCP(t *testing.T) {
 		}
 		token = string(key)
 	}
-	local, err := panel.OpenMCP(ctx, token)
+	local, err := ext.MCP(panel).Open(ctx, token)
 	if err != nil {
 		t.Fatal("original key no longer works", err)
 	}
 	// As in the Starter's remote proposal fixture, exercise the panel after
 	// provider verification. No network request is made to the issuer.
 	now := time.Now()
-	remote, err := panel.OpenRemoteMCP(ctx, flint.MCPIdentity{
+	remote, err := ext.MCP(panel).OpenRemote(ctx, flint.MCPIdentity{
 		Issuer: os.Getenv("FLINT_MCP_REMOTE_ISSUER"), Subject: "upgrade-subject", ClientID: "inventory",
 		Audience: []string{os.Getenv("FLINT_MCP_REMOTE_URL")}, Scopes: []string{"flint.read", "flint.propose", "flint.write"},
 		IssuedAt: now, ExpiresAt: now.Add(15 * time.Minute),

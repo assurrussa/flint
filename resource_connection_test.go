@@ -207,7 +207,7 @@ func TestResourceConnectionReadIsolation(t *testing.T) {
 			staff := f.app.ActingAs(&operator)
 			ctx := flint.WithPrincipal(f.app.Context(), flint.Principal{Namespace: "laravel", Subject: "42"})
 			request := flint.ExportRequest{Format: excel.CSV}
-			file, err := f.panel.ExportRecords(ctx, "connected-records", request)
+			file, err := f.panel.Records().Export(ctx, "connected-records", request)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -219,7 +219,7 @@ func TestResourceConnectionReadIsolation(t *testing.T) {
 			for _, path := range []string{connectedList, connectedRow + "/edit", connectedList + "/create"} {
 				staff.Get(path).AssertStatus(http.StatusInternalServerError).AssertDontSee("panel sentinel")
 			}
-			if file, err = f.panel.ExportRecords(ctx, "connected-records", request); err == nil {
+			if file, err = f.panel.Records().Export(ctx, "connected-records", request); err == nil {
 				_ = file.Close()
 				t.Fatal("export opened a cursor on the wrong connection")
 			}
@@ -252,7 +252,7 @@ func assertConnectionRejections(t *testing.T, f *resourceConnectionFixture, staf
 
 	actor := flint.Principal{Namespace: "laravel", Subject: "42"}
 	err := db.Transaction(flint.WithPrincipal(f.app.Context(), actor), func(ctx context.Context) error {
-		_, err := f.panel.UpdateRecord(ctx, "connected-records", "1", resource.UpdateCommand{
+		_, err := f.panel.Records().Update(ctx, "connected-records", "1", resource.UpdateCommand{
 			Values: map[string]any{"name": "wrong transaction"}, Revision: "2",
 		})
 		return err
@@ -322,19 +322,19 @@ func TestResourceConnectionLegacyReadScope(t *testing.T) {
 	business := tenant.Context(t.Context())
 	execConnectionFixture(t, business, connectionRecordsDDL,
 		"INSERT INTO connection_records VALUES (1, 'tenant', 1), (2, 'tenant second', 1)")
-	row, err := panel.ReadRecord(ctx, key, "1")
+	row, err := panel.Records().Read(ctx, key, "1")
 	if err != nil || row.Values["name"] != "tenant" {
 		t.Fatalf("legacy scope read: %+v, %v", row, err)
 	}
 	mutation := resource.Mutation{Values: map[string]json.RawMessage{"name": json.RawMessage(`"created"`)}}
-	if _, err = panel.CreateRecord(ctx, key, mutation); err == nil {
+	if _, err = panel.Records().Create(ctx, key, mutation); err == nil {
 		t.Error("create used the panel database with an unrelated post-write scope")
 	}
 	update := resource.UpdateCommand{Revision: "1", Values: map[string]any{"name": "changed"}}
-	if _, err = panel.UpdateRecord(ctx, key, "1", update); err == nil {
+	if _, err = panel.Records().Update(ctx, key, "1", update); err == nil {
 		t.Error("update used a tenant row to modify the panel database")
 	}
-	if err = panel.DeleteRecord(ctx, key, "1", "1"); err == nil {
+	if err = panel.Records().Delete(ctx, key, "1", "1"); err == nil {
 		t.Error("delete used a tenant row to remove a panel record")
 	}
 	assertConnectionRecord(t, ctx, 1, "panel sentinel", 1)
@@ -342,28 +342,28 @@ func TestResourceConnectionLegacyReadScope(t *testing.T) {
 	assertConnectionRecord(t, business, 1, "tenant", 1)
 	assertConnectionCount(t, business, "connection_records", 2)
 
-	if _, err = panel.CreateRecord(ctx, "custom-records", mutation); !errors.Is(err, stop) {
+	if _, err = panel.Records().Create(ctx, "custom-records", mutation); !errors.Is(err, stop) {
 		t.Fatalf("custom create: %v", err)
 	}
-	if _, err = panel.UpdateRecord(ctx, "custom-records", "1", update); !errors.Is(err, stop) {
+	if _, err = panel.Records().Update(ctx, "custom-records", "1", update); !errors.Is(err, stop) {
 		t.Fatalf("custom update: %v", err)
 	}
-	if err = panel.DeleteRecord(ctx, "custom-records", "1", "1"); !errors.Is(err, stop) {
+	if err = panel.Records().Delete(ctx, "custom-records", "1", "1"); !errors.Is(err, stop) {
 		t.Fatalf("custom delete: %v", err)
 	}
 
 	// A handle for the app pool must join the write transaction, including
 	// when reloading a change that has not yet committed.
 	selected = db.From(ctx)
-	created, err := panel.CreateRecord(ctx, key, mutation)
+	created, err := panel.Records().Create(ctx, key, mutation)
 	if err != nil || created.ID != "2" || created.Values["name"] != "created" {
 		t.Fatalf("same-pool create: %+v, %v", created, err)
 	}
-	updated, err := panel.UpdateRecord(ctx, key, "2", update)
+	updated, err := panel.Records().Update(ctx, key, "2", update)
 	if err != nil || updated.Record.Values["name"] != "changed" {
 		t.Fatalf("same-pool update: %+v, %v", updated, err)
 	}
-	if err = panel.DeleteRecord(ctx, key, "2", "2"); err != nil {
+	if err = panel.Records().Delete(ctx, key, "2", "2"); err != nil {
 		t.Fatalf("same-pool delete: %v", err)
 	}
 	assertConnectionRecord(t, ctx, 1, "panel sentinel", 1)

@@ -12,6 +12,7 @@ import (
 	"go.laravel.com/db"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/ext"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -163,7 +164,7 @@ func TestMCPReadGrantWithProposalsInstalled(t *testing.T) {
 	f := newMCPProposalFixture(t, "", nil)
 	ctx := f.app.Context()
 	key := f.issue(t)
-	reader, err := f.p.OpenMCP(ctx, key.Token)
+	reader, err := ext.MCP(f.p).Open(ctx, key.Token)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -216,7 +217,7 @@ func TestProposalIndependentGrants(t *testing.T) {
 		if err := json.Unmarshal([]byte(resp.Body), &key); err != nil {
 			t.Fatal(err)
 		}
-		reader, err := f.p.OpenMCP(ctx, key.Token)
+		reader, err := ext.MCP(f.p).Open(ctx, key.Token)
 		if err != nil {
 			t.Fatal(err)
 		}

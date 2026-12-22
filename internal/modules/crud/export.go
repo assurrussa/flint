@@ -50,13 +50,26 @@ func (h resourceHandler) putExport(
 		}
 		return err
 	}
+	exportFields := exp.ExportFields()
+	if scoped, ok := h.fieldScoped(); ok && scoped.HasFieldPolicy() {
+		exportFields, err = scoped.ExportFieldsFor(r)
+		if err != nil {
+			if errors.Is(err, resource.ErrForbidden) {
+				return nil
+			}
+			return err
+		}
+	}
+	if len(exportFields) == 0 {
+		return nil
+	}
 	selection := resource.Query{Filters: query.Filters, Sort: query.Sort}
 	props["exportUrl"] = panelweb.ListPageURL(target, selection, 0).String()
 	if panelweb.OperationsEnabled(r) && exp.CanQueueExport() {
 		props["exportQueueUrl"] = panelweb.ListPageURL(target+"/queue", selection, 0).String()
 	}
 	props["exportFormats"] = formats
-	props["exportFields"] = exp.ExportFields()
+	props["exportFields"] = exportFields
 	props["exportMaxSelected"] = exp.ExportMaxSelected()
 	key := exporting.SelectionContext(r, h.resource.Definition().Key, scope, query.Filters)
 	props["exportContext"] = key

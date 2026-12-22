@@ -71,7 +71,7 @@ func startVerificationTest(t *testing.T, policy flint.EmailVerificationPolicy) (
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		_ = panel.RunAuthMail(ctx)
+		_ = panel.Auth().RunMail(ctx)
 	}()
 	t.Cleanup(func() {
 		cancel()
@@ -214,9 +214,9 @@ func TestEmailPolicyUpgradeWithSession(t *testing.T) {
 	var binding flint.IndependentRealtimeSession
 	initialOptions := options
 	initialOptions.Routes.Bare = func(router *routing.Router, _ *config.Config) {
-		group := router.Middleware(web.MiddlewareFunc(initialPanel.IndependentSessionMiddleware))
+		group := router.Middleware(web.MiddlewareFunc(initialPanel.Auth().SessionMiddleware))
 		group.Post(realtimeAuthEndpoint, func(r *web.Request) *web.Response {
-			identity, err := initialPanel.IndependentRealtimeIdentity(r)
+			identity, err := initialPanel.Auth().RealtimeIdentity(r)
 			if err != nil {
 				return web.Abort(http.StatusForbidden)
 			}
@@ -244,7 +244,7 @@ func TestEmailPolicyUpgradeWithSession(t *testing.T) {
 		options.Packages = []laravel.Package{panel}
 		app := laraveltest.New(t, options, env)
 		// Check delivery before the HTTP guard can invalidate the old session.
-		current, err := panel.ReadIndependentRealtimeSession(app.Context(), binding.SessionRef)
+		current, err := panel.Auth().ReadRealtimeSession(app.Context(), binding.SessionRef)
 		if mode == flint.EmailVerificationRequired {
 			if !errors.Is(err, resource.ErrForbidden) {
 				t.Fatalf("unverified realtime session under required policy: got %v, want forbidden", err)

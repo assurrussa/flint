@@ -808,11 +808,11 @@ Restore focus to primary if still connected and enabled, otherwise fallback.
 
 ### useCommandEditor
 
-`useCommandEditor(initial: Values, options: CommandEditorOptions)` · [value source](../../ui/src/react/hooks.ts#L79)
+`useCommandEditor(initial: Values, options: CommandEditorOptions)` · [value source](../../ui/src/react/hooks.ts#L87)
 
 ### useDraftGuard
 
-`useDraftGuard(active: boolean)` · [value source](../../ui/src/react/hooks.ts#L75)
+`useDraftGuard(active: boolean)` · [value source](../../ui/src/react/hooks.ts#L83)
 
 ### useLocale
 
@@ -824,7 +824,7 @@ Restore focus to primary if still connected and enabled, otherwise fallback.
 
 ### useSectionEditor
 
-`useSectionEditor(initial: SectionDescriptor, options?: StandaloneSectionOptions)` · [value source](../../ui/src/react/hooks.ts#L45)
+`useSectionEditor(initial: SectionDescriptor, options?: StandaloneSectionOptions)` · [value source](../../ui/src/react/hooks.ts#L53)
 
 ### useWriteState
 
@@ -834,7 +834,7 @@ Restore focus to primary if still connected and enabled, otherwise fallback.
 
 ### build.FlintBuildOptions
 
-`interface FlintBuildOptions { extensions?: readonly FlintExtension[]; overrides?: Omit<FlintExtension, 'id'>; entry?: string; outDir?: string; fields?: Record<string, string>; pagesDir?: string; pages?: Record<string, string | false>; slots?: Record<string, string | false>; }` · [type source](../../ui/tools/build.d.mts#L14)
+`interface FlintBuildOptions { extensions?: readonly FlintExtension[]; overrides?: Omit<FlintExtension, 'id'>; entry?: string; outDir?: string; fields?: Record<string, string>; gallery?: boolean; pagesDir?: string; pages?: Record<string, string | false>; slots?: Record<string, string | false>; }` · [type source](../../ui/tools/build.d.mts#L14)
 
 ### build.FlintExtension
 
@@ -844,7 +844,7 @@ Default exports addressed by package specifiers or absolute paths. Extension pag
 
 ### build.flintBuild
 
-`flintBuild(client: 'react' | 'vue', options?: FlintBuildOptions): Promise<UserConfig>` · [value source](../../ui/tools/build.d.mts#L27)
+`flintBuild(client: 'react' | 'vue', options?: FlintBuildOptions): Promise<UserConfig>` · [value source](../../ui/tools/build.d.mts#L29)
 
 ## @assurrussa/flint-react/datagrid
 

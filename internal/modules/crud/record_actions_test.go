@@ -65,7 +65,7 @@ func (a *articleActions) options() flint.ModelOptions[article] {
 			}
 			return nil
 		},
-		RecordActions: []flint.RecordAction[article]{
+		Actions: []flint.RecordAction[article]{
 			flint.Action[article]("activate", "Activate").Confirm("Activate?").AllowBulk().
 				Authorize(a.policy).Available(func(_ context.Context, row article) string {
 				if row.Active {
@@ -177,15 +177,15 @@ func TestRecordActionFormAndDirectGo(t *testing.T) {
 	seedActionArticles(t, c)
 	ctx := flint.WithPrincipal(c.Context(), articleEditor())
 	p := flint.From(ctx)
-	if err := p.RunRecordAction(ctx, "articles", "1", "activate", "1"); err == nil {
-		t.Fatal("legacy call bypassed confirmation")
+	if _, err := p.Records().RunAction(ctx, "articles", "1", "activate", resource.ActionCommand{Revision: "1"}); err == nil {
+		t.Fatal("call bypassed confirmation")
 	}
-	out, err := p.ExecuteRecordAction(ctx, "articles", "1", "activate", resource.ActionCommand{Revision: "1", Confirmed: true})
+	out, err := p.Records().RunAction(ctx, "articles", "1", "activate", resource.ActionCommand{Revision: "1", Confirmed: true})
 	if err != nil || out.Changed != 1 || !slices.Equal(out.Records, []resource.RevisionedID{{ID: "1", Revision: "2"}}) {
 		t.Fatalf("activate: %+v, %v", out, err)
 	}
 	edit := resource.UpdateCommand{Revision: "2", Values: map[string]any{"title": "Ignored"}}
-	if _, err := p.UpdateRecord(ctx, "articles", "1", edit); !errors.Is(err, resource.ErrForbidden) {
+	if _, err := p.Records().Update(ctx, "articles", "1", edit); !errors.Is(err, resource.ErrForbidden) {
 		t.Fatalf("edit policy: %v", err)
 	}
 	for _, values := range []map[string]string{
@@ -198,7 +198,7 @@ func TestRecordActionFormAndDirectGo(t *testing.T) {
 		t.Fatal("invalid form reached the handler")
 	}
 	form := resource.ActionCommand{Revision: "2", Confirmed: true, Values: map[string]any{"reason": "other", "comment": "Reviewed"}}
-	out, err = p.ExecuteRecordAction(ctx, "articles", "1", "archive", form)
+	out, err = p.Records().RunAction(ctx, "articles", "1", "archive", form)
 	if err != nil || out.Changed != 1 || !slices.Equal(out.Records, []resource.RevisionedID{{ID: "1", Revision: "3"}}) {
 		t.Fatalf("archive: %+v, %v", out, err)
 	}
@@ -240,7 +240,7 @@ func TestRecordActionAtomicSelection(t *testing.T) {
 	}
 	a.abortSecond = false
 	ctx := flint.WithPrincipal(c.Context(), articleEditor())
-	out, err := flint.From(ctx).ExecuteBulkRecordAction(ctx, "articles", "activate",
+	out, err := flint.From(ctx).Records().RunBulkAction(ctx, "articles", "activate",
 		resource.BulkActionCommand{Records: refs, Confirmed: true})
 	want := []resource.RevisionedID{{ID: "1", Revision: "2"}, {ID: "2", Revision: "2"}}
 	if err != nil || out.Changed != 2 || !slices.Equal(out.Records, want) || refs[0].ID != "2" {
@@ -251,21 +251,20 @@ func TestRecordActionAtomicSelection(t *testing.T) {
 func (a *articleActions) withAccess(t *testing.T, source flint.AccessSource) *laraveltest.Client {
 	t.Helper()
 	def := a.definition()
-	def.Actions = []resource.Action[article]{legacyRename(a.policy)}
 	opts := a.options()
-	opts.RecordActions = append(opts.RecordActions,
+	opts.Actions = append(opts.Actions,
 		flint.Action[article]("restricted", "Restricted").Permission("articles.restricted").
 			Authorize(a.policy).Writes("active").Handle(a.activate))
 	c := articlePanelClient(t, &flint.AccessConfig{Source: source},
 		flint.CRUD(flint.Model(def, opts)), flint.RolePreview())
 	panel := flint.From(c.Context())
-	if err := panel.StartAccess(c.Context()); err != nil {
+	if err := panel.Access().Start(c.Context()); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(panel.StopAccess)
+	t.Cleanup(panel.Access().Stop)
 	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 	defer cancel()
-	if err := panel.WaitAccessReady(ctx); err != nil {
+	if err := panel.Access().WaitReady(ctx); err != nil {
 		t.Fatal(err)
 	}
 	seedActionArticles(t, c)
@@ -287,7 +286,7 @@ func TestRecordActionRolePermission(t *testing.T) {
 	c.Get(articlesPath).AssertOK().AssertProp("recordActions.0.key", "activate").AssertPropMissing("recordActions.2")
 	c.PostJSON(articlesPath+"/1/actions/restricted", map[string]any{"revision": "1"}).AssertStatus(http.StatusForbidden)
 	ctx := flint.WithPrincipal(c.Context(), articleEditor())
-	err := flint.From(ctx).RunRecordAction(ctx, "articles", "1", "restricted", "1")
+	_, err := flint.From(ctx).Records().RunAction(ctx, "articles", "1", "restricted", resource.ActionCommand{Revision: "1"})
 	if !errors.Is(err, resource.ErrForbidden) || a.calls != 0 {
 		t.Fatalf("restricted action with ordinary update grant: %v, calls %d", err, a.calls)
 	}
@@ -296,13 +295,10 @@ func TestRecordActionRolePermission(t *testing.T) {
 func TestRecordActionRolePreview(t *testing.T) {
 	a := &articleActions{}
 	c := a.withAccess(t, &relationAccess{})
-	c.Get(articlesPath).AssertOK().AssertProp("recordActions.2.key", "restricted").
-		AssertProp("rows.0.rowActions.0.url", articlesPath+"/1/actions/rename")
+	c.Get(articlesPath).AssertOK().AssertProp("recordActions.2.key", "restricted")
 	base := "/office/access/preview/view/articles/" + base64.RawURLEncoding.EncodeToString([]byte("/office"))
 	c.Get(base + "/articles").AssertOK().AssertPropMissing("recordActions").
-		AssertPropMissing("rows.0.recordActions").AssertPropMissing("rows.0.rowActions")
-	c.PostJSON(base+"/articles/1/actions/rename", map[string]string{"revision": "1"}).
-		AssertStatus(http.StatusForbidden)
+		AssertPropMissing("rows.0.recordActions")
 	c.PostJSON(base+"/articles/1/actions/activate", map[string]any{"revision": "1", "confirmed": true}).
 		AssertStatus(http.StatusForbidden)
 	if a.calls != 0 {

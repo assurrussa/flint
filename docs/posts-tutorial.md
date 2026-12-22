@@ -283,9 +283,9 @@ func posts(actions ...flint.RecordAction[models.Post]) flint.Registration {
         Concurrency: flint.Concurrency{RevisionColumn: "revision"},
         SoftDelete:  true,
     }, flint.ModelOptions[models.Post]{
-        Scope:         crud.AllRows[models.Post],
-        Authorize:     managePosts,
-        RecordActions: actions,
+        Scope:     crud.AllRows[models.Post],
+        Authorize: managePosts,
+        Actions:   actions,
     })
 }
 

@@ -59,39 +59,39 @@ func TestAutonomousAccessBeforeFirstSnapshot(t *testing.T) {
 		{Method: "GET", Path: "/cached", Permission: fromFlint, Handler: noContent},
 	}})
 	client := laraveltest.New(t, appearanceAppOptions(t, panel, "autonomous_"))
-	if err := panel.StartAccess(client.Context()); err != nil {
+	if err := panel.Access().Start(client.Context()); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(panel.StopAccess)
+	t.Cleanup(panel.Access().Stop)
 	select {
 	case <-source.failed:
 	case <-time.After(3 * time.Second):
 		t.Fatal("source failure was not exercised")
 	}
-	if panel.AccessReady() {
+	if panel.Access().Ready() {
 		t.Fatal("autonomous operation marked the RCU ready")
 	}
 	client.GetJSON("/admin/autonomous").AssertStatus(http.StatusNoContent)
 	client.GetJSON("/admin/cached").AssertStatus(http.StatusServiceUnavailable)
 	client.GetJSON("/admin/access").AssertStatus(http.StatusServiceUnavailable)
 	ctx := flint.WithPrincipal(client.Context(), actor)
-	observation, err := panel.EvaluateAccess(ctx, flint.AccessRequest{Permission: autonomous})
+	observation, err := panel.Access().Evaluate(ctx, flint.AccessRequest{Permission: autonomous})
 	if err != nil || !observation.ObservedAt.Equal(observed) {
 		t.Fatalf("autonomous authorization: %+v, %v", observation, err)
 	}
-	_, err = panel.EvaluateAccess(ctx, flint.AccessRequest{
+	_, err = panel.Access().Evaluate(ctx, flint.AccessRequest{
 		Permission: denied, Socket: &flint.SocketAccess{Action: flint.SocketDeliver, EventName: "audit"},
 	})
 	if !errors.Is(err, resource.ErrForbidden) {
 		t.Fatalf("specific denial fell through to the general allow: %v", err)
 	}
 	source.online.Store(true)
-	if err := panel.NotifyAccessChange(client.Context(), 7); err != nil {
+	if err := panel.Access().NotifyChange(client.Context(), 7); err != nil {
 		t.Fatal(err)
 	}
 	waitForAccess(t, panel)
 	client.GetJSON("/admin/cached").AssertStatus(http.StatusNoContent)
-	expired := time.NewTimer(time.Until(panel.AccessStatus().ObservedAt.Add(200 * time.Millisecond)))
+	expired := time.NewTimer(time.Until(panel.Access().Status().ObservedAt.Add(200 * time.Millisecond)))
 	defer expired.Stop()
 	<-expired.C
 	client.GetJSON("/admin/autonomous").AssertStatus(http.StatusNoContent)
@@ -136,31 +136,31 @@ func TestHostListGrantControlsVisibilityBeforeCount(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := panel.StartAccess(client.Context()); err != nil {
+	if err := panel.Access().Start(client.Context()); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(panel.StopAccess)
+	t.Cleanup(panel.Access().Stop)
 	waitForAccess(t, panel)
-	page, err := panel.ListRecords(ctx, "tasks", resource.Query{})
+	page, err := panel.Records().List(ctx, "tasks", resource.Query{})
 	if err != nil || page.Total != 1 || len(page.Records) != 1 || page.Records[0].ID != "2" {
 		t.Fatalf("scopes leaked rows or total: %+v, %v", page, err)
 	}
-	if n, err := panel.CountRecords(ctx, "tasks"); err != nil || n != page.Total {
+	if n, err := panel.Records().Count(ctx, "tasks"); err != nil || n != page.Total {
 		t.Fatalf("scoped count = %d, %v", n, err)
 	}
 	selected.Store(uint32(flint.AccessDeny))
-	if _, err := panel.ListRecords(ctx, "tasks", resource.Query{}); !errors.Is(err, resource.ErrForbidden) {
+	if _, err := panel.Records().List(ctx, "tasks", resource.Query{}); !errors.Is(err, resource.ErrForbidden) {
 		t.Fatalf("empty grant did not deny despite the built-in global grant: %v", err)
 	}
-	if _, err := panel.CountRecords(ctx, "tasks"); !errors.Is(err, resource.ErrForbidden) {
+	if _, err := panel.Records().Count(ctx, "tasks"); !errors.Is(err, resource.ErrForbidden) {
 		t.Fatalf("count ignored the revoked list grant: %v", err)
 	}
 	selected.Store(uint32(flint.AccessAll))
-	page, err = panel.ListRecords(ctx, "tasks", resource.Query{})
+	page, err = panel.Records().List(ctx, "tasks", resource.Query{})
 	if err != nil || page.Total != 3 {
 		t.Fatalf("explicit all: %+v, %v", page, err)
 	}
-	if n, err := panel.CountRecords(ctx, "tasks"); err != nil || n != page.Total {
+	if n, err := panel.Records().Count(ctx, "tasks"); err != nil || n != page.Total {
 		t.Fatalf("global count = %d, %v", n, err)
 	}
 }
@@ -199,12 +199,12 @@ func TestAccessInvalidationReportsSubjectAndFallsBackOnGenerationGap(t *testing.
 	source.current.Store(&flint.AccessSnapshot{Generation: 1, Members: []flint.Principal{anna, boris}})
 	panel := flint.New(flint.Config{}, flint.Access(flint.AccessConfig{Headless: true, Source: source}))
 	client := laraveltest.New(t, appearanceAppOptions(t, panel, "watch_policy_"))
-	if err := panel.StartAccess(client.Context()); err != nil {
+	if err := panel.Access().Start(client.Context()); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(panel.StopAccess)
+	t.Cleanup(panel.Access().Stop)
 	waitForAccess(t, panel)
-	changes := panel.WatchAccessChanges(t.Context())
+	changes := panel.Access().WatchChanges(t.Context())
 	select {
 	case baseline := <-changes:
 		if baseline.Generation != 1 || len(baseline.Principals) != 0 {
@@ -225,7 +225,7 @@ func TestAccessInvalidationReportsSubjectAndFallsBackOnGenerationGap(t *testing.
 		{generation: 5, members: []flint.Principal{boris, anna}, roles: roles},
 	} {
 		source.current.Store(&flint.AccessSnapshot{Generation: step.generation, Members: step.members, Roles: step.roles})
-		if err := panel.NotifyAccessChange(client.Context(), step.generation); err != nil {
+		if err := panel.Access().NotifyChange(client.Context(), step.generation); err != nil {
 			t.Fatal(err)
 		}
 		select {
@@ -243,10 +243,10 @@ func TestAccessInvalidationReportsSubjectAndFallsBackOnGenerationGap(t *testing.
 			t.Fatalf("generation %d was not signaled", step.generation)
 		}
 	}
-	if err := panel.ValidateAccessRevocationDelay(time.Minute, 5*time.Second); err != nil {
+	if err := panel.Access().ValidateRevocationDelay(time.Minute, 5*time.Second); err != nil {
 		t.Fatal(err)
 	}
-	if err := panel.ValidateAccessRevocationDelay(45*time.Second, 5*time.Second); !errors.Is(err, flint.ErrAccessInvalid) {
+	if err := panel.Access().ValidateRevocationDelay(45*time.Second, 5*time.Second); !errors.Is(err, flint.ErrAccessInvalid) {
 		t.Fatalf("rejected timeout: %v", err)
 	}
 }
@@ -254,10 +254,10 @@ func TestAccessInvalidationReportsSubjectAndFallsBackOnGenerationGap(t *testing.
 func TestAccessRevocationWindowAllowsForBackToBackSlowReads(t *testing.T) {
 	t.Parallel()
 	panel := flint.New(flint.Config{}, flint.Access(flint.AccessConfig{Headless: true, RefreshInterval: time.Second}))
-	if err := panel.ValidateAccessRevocationDelay(25*time.Second, 5*time.Second); !errors.Is(err, flint.ErrAccessInvalid) {
+	if err := panel.Access().ValidateRevocationDelay(25*time.Second, 5*time.Second); !errors.Is(err, flint.ErrAccessInvalid) {
 		t.Fatalf("short window accepted despite the source read timeout: %v", err)
 	}
-	if err := panel.ValidateAccessRevocationDelay(40*time.Second, 5*time.Second); err != nil {
+	if err := panel.Access().ValidateRevocationDelay(40*time.Second, 5*time.Second); err != nil {
 		t.Fatalf("enough time for back-to-back slow reads: %v", err)
 	}
 }
@@ -287,19 +287,19 @@ func TestSuperuserUsesCurrentOwnedPermissionsAndHostPolicy(t *testing.T) {
 		Policies: &flint.AccessPolicies{ByPermission: map[string]flint.BusinessAccessPolicy{delegated: policy}},
 	}), flint.CRUD(scopedAccessRegistration()))
 	client := laraveltest.New(t, appearanceAppOptions(t, panel, "owner_policy_"))
-	if err := panel.StartAccess(client.Context()); err != nil {
+	if err := panel.Access().Start(client.Context()); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(panel.StopAccess)
+	t.Cleanup(panel.Access().Stop)
 	waitForAccess(t, panel)
 	ctx := flint.WithPrincipal(client.Context(), actor)
-	if err := panel.CheckAccess(ctx, list, flint.ScopeRef{Kind: "crm.team", ID: "future-team"}); err != nil {
+	if err := panel.Access().Check(ctx, list, flint.ScopeRef{Kind: "crm.team", ID: "future-team"}); err != nil {
 		t.Errorf("owner was denied an owned permission in a future scope: %v", err)
 	}
-	if err := panel.CheckAccess(ctx, delegated); !errors.Is(err, resource.ErrForbidden) {
+	if err := panel.Access().Check(ctx, delegated); !errors.Is(err, resource.ErrForbidden) {
 		t.Errorf("delegated host denial was bypassed: %v", err)
 	}
-	if err := panel.CheckAccess(ctx, "unregistered"); !errors.Is(err, flint.ErrOperationUnavailable) {
+	if err := panel.Access().Check(ctx, "unregistered"); !errors.Is(err, flint.ErrOperationUnavailable) {
 		t.Errorf("owner used an unregistered permission: %v", err)
 	}
 }

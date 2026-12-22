@@ -16,6 +16,7 @@ import (
 	"go.laravel.com/schema"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/ext"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -195,7 +196,7 @@ func (v *moduleRuntime) binding(ctx context.Context, target resource.UploadTarge
 	if _, ok := v.targets[kind]; !ok {
 		return Binding{}, resource.ErrNotFound
 	}
-	if _, err := v.panel.AuthorizeResumableUpload(ctx, target); err != nil {
+	if _, err := ext.Media(v.panel).AuthorizeUpload(ctx, target); err != nil {
 		return Binding{}, err
 	}
 	actor, err := v.uploadActor(ctx, nil)

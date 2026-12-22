@@ -18,7 +18,15 @@ func (reader *Reader) SummaryTool() bool { return reader.summary }
 
 func (reader *Reader) summaryTool(ctx context.Context, call *mcpCall) bool {
 	for _, spec := range call.grant.Resources {
-		if len(spec.Summary) > 0 && len(call.service.spec(spec.Key).Summary) > 0 && call.canSummarize(ctx, spec.Key) {
+		if len(spec.Summary) == 0 || !call.canSummarize(ctx, spec.Key) {
+			continue
+		}
+		plan, err := call.plan(call.service.spec(spec.Key))
+		if err != nil {
+			continue
+		}
+		cat, err := laravelmodel.ReadCatalogFor(ctx, plan)
+		if err == nil && len(cat.Summary) > 0 {
 			return true
 		}
 	}
@@ -81,10 +89,14 @@ func (s *Service) grantSummaries(ctx context.Context, grant *mcpGrant, selection
 		if client != nil {
 			declared = client.restrict(declared)
 		}
-		if len(declared.Summary) == 0 {
+		scoped, ok, err := s.scopedSpec(ctx, declared)
+		if err != nil {
+			return err
+		}
+		if !ok || len(scoped.Summary) == 0 {
 			return resource.ErrForbidden
 		}
-		grant.Resources[i].Summary = declared.Summary
+		grant.Resources[i].Summary = scoped.Summary
 		matched++
 	}
 	if matched != len(selections) {

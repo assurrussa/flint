@@ -267,6 +267,6 @@ func (g *groupBinding[T, R]) metadata() resource.Repeater {
 	return resource.Repeater{
 		Key: spec.key, Label: spec.label, Labels: maps.Clone(spec.labels),
 		Min: spec.min, Max: spec.max, Reorderable: spec.position != "",
-		Fields: fields, Rules: rules, InitialValues: g.child.createValues(), Reactive: reactive,
+		Fields: fields, Rules: rules, InitialValues: g.child.createValuesFor(resolvedFieldPolicy{}), Reactive: reactive,
 	}
 }

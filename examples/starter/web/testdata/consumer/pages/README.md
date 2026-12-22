@@ -35,7 +35,7 @@ custom fields, slots or explicitly registered pages.
 
 The [action example](../action_desks.go) keeps the starter's independent
 administrator login and catalogue under `/panel`. It adds a Ticket model,
-migration and seeder. Each page calls `ListRecords` for the current query
+migration and seeder. Each page calls `Records().List` for the current query
 and passes those IDs and revisions to `flint.DescribeAction`.
 
 - [TicketDesk](TicketDesk.tsx) ([Vue](TicketDesk.vue)) moves open tickets

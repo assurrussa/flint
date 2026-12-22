@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"slices"
 
 	"go.laravel.com/db"
 
@@ -28,11 +29,15 @@ func (p *proposalPlan[T]) Apply(
 	if err != nil {
 		return "", err
 	}
-	values, err := p.decode(c.Operation, c.values())
+	fp, err := p.fieldPolicyFor(ctx, c.Operation, &original)
 	if err != nil {
 		return "", err
 	}
-	fresh, row, err := p.preview(ctx, original, c.Operation, c.ID, values, true)
+	values, err := p.decodeFor(c.Operation, c.values(), fp)
+	if err != nil {
+		return "", err
+	}
+	fresh, row, err := p.preview(withResolvedFieldPolicy(ctx, fp), original, c.Operation, c.ID, values, true)
 	if err != nil {
 		return "", err
 	}
@@ -46,22 +51,7 @@ func (p *proposalPlan[T]) Apply(
 	plan.metadata = map[string]any{"proposal_id": proposalID}
 	var started bool
 	plan.beforeWrite = func() error {
-		// Validation may outlive the policy for the source, proposed
-		// scope or a related record. Stop before invoking a host writer.
-		if c.Operation == resource.Update {
-			if err := p.store.authorize(ctx, resource.Update, &original); err != nil {
-				return err
-			}
-		}
-		if _, scope, err := p.candidate(ctx, original, c.Operation, values); err != nil {
-			return err
-		} else if scope != c.Scope {
-			return resource.ErrForbidden
-		}
-		if err := p.verifyChoices(ctx, c); err != nil {
-			return err
-		}
-		if err := beforeWrite(); err != nil {
+		if err := p.verifyBeforeWrite(ctx, c, original, values, beforeWrite); err != nil {
 			return err
 		}
 		started = true
@@ -69,12 +59,13 @@ func (p *proposalPlan[T]) Apply(
 	}
 	plan.checkScope = p.checkStored(c, original)
 	var id string
+	writeCtx := withResolvedFieldPolicy(ctx, fp)
 	if c.Operation == resource.Create {
 		var created resource.Record
-		created, err = p.store.createInTransaction(ctx, row, values, resource.Mutation{}, plan)
+		created, err = p.store.createInTransaction(writeCtx, row, values, resource.Mutation{}, plan)
 		id = created.ID
 	} else {
-		id, err = p.update(ctx, c, original, values, plan)
+		id, err = p.update(writeCtx, c, original, values, plan)
 	}
 	// Stale is a committable decision. A hook must never convert a partial
 	// write into a stale result, even if it returns that same error.
@@ -82,6 +73,37 @@ func (p *proposalPlan[T]) Apply(
 		return "", errProposalWrite
 	}
 	return id, err
+}
+
+func (p *proposalPlan[T]) verifyBeforeWrite(
+	ctx context.Context, c ProposalCandidate, original T, values db.Values, beforeWrite func() error,
+) error {
+	// Validation may outlive the policy for the source, proposed
+	// scope or a related record. Stop before invoking a host writer.
+	if c.Operation == resource.Update {
+		if err := p.store.authorize(ctx, resource.Update, &original); err != nil {
+			return err
+		}
+	}
+	currentFP, err := p.fieldPolicyFor(ctx, c.Operation, &original)
+	if err != nil {
+		return err
+	}
+	allowed := p.allowedFieldsFor(c.Operation, currentFP)
+	for _, change := range c.Changes {
+		if !slices.ContainsFunc(allowed, func(f proposalField) bool { return f.field.Key == change.Field }) {
+			return resource.ErrForbidden
+		}
+	}
+	if _, scope, err := p.candidate(ctx, original, c.Operation, values); err != nil {
+		return err
+	} else if scope != c.Scope {
+		return resource.ErrForbidden
+	}
+	if err := p.verifyChoices(ctx, c); err != nil {
+		return err
+	}
+	return beforeWrite()
 }
 
 func (p *proposalPlan[T]) update(

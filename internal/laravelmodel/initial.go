@@ -80,25 +80,38 @@ func (s *store[T]) CreateForm(ctx context.Context, filters map[string]string) (r
 	if err := s.Authorize(ctx, resource.Create); err != nil {
 		return resource.Record{}, err
 	}
+	fp, err := s.schemaFieldPolicy(ctx)
+	if err != nil {
+		return resource.Record{}, err
+	}
 	builder, err := s.readScope(ctx)
 	if err != nil {
 		return resource.Record{}, err
 	}
-	return s.formChoices(ctx, builder, resource.Create, reflect.Value{}, filters, resource.Record{Values: s.createValues()})
+	return s.formChoicesFor(
+		ctx, builder, resource.Create, reflect.Value{}, filters, resource.Record{Values: s.createValuesFor(fp)}, fp,
+	)
 }
 
-func (s *store[T]) createValues() map[string]any {
+func (s *store[T]) createValuesFor(fp resolvedFieldPolicy) map[string]any {
 	values := make(map[string]any, len(s.initialValues))
 	for _, m := range s.many {
-		if f := m.metadata(); f.Create {
+		if f := m.metadata(); fp.canCreate(f) {
 			values[f.Key] = []string{}
 		}
 	}
-	for key, value := range s.initialValues {
+	for _, field := range s.fields {
+		if !fp.canCreate(field.field) {
+			continue
+		}
+		value, ok := s.initialValues[field.field.Key]
+		if !ok {
+			continue
+		}
 		if keys, ok := value.([]string); ok {
 			value = slices.Clone(keys)
 		}
-		values[key] = value
+		values[field.field.Key] = value
 	}
 	return values
 }
@@ -146,10 +159,19 @@ func (s *store[T]) DuplicateForm(ctx context.Context, id string, filters map[str
 	if err != nil {
 		return resource.Record{}, err
 	}
-	values := s.createValues()
+	createFP, err := s.schemaFieldPolicy(ctx)
+	if err != nil {
+		return resource.Record{}, err
+	}
+	sourceFP, err := s.recordFieldPolicy(ctx, createFP, row)
+	if err != nil {
+		return resource.Record{}, err
+	}
+	values := s.createValuesFor(createFP)
 	raw := reflect.ValueOf(row)
 	for _, field := range s.fields {
-		if field.relation || !slices.Contains(p.Duplicate, field.field.Key) {
+		if field.relation || !slices.Contains(p.Duplicate, field.field.Key) ||
+			!sourceFP.canRead(field.field) || !createFP.canCreate(field.field) {
 			continue
 		}
 		value, err := raw.FieldByIndexErr(field.index)
@@ -164,5 +186,5 @@ func (s *store[T]) DuplicateForm(ctx context.Context, id string, filters map[str
 	if err != nil {
 		return resource.Record{}, err
 	}
-	return s.formChoices(ctx, builder, resource.Create, raw, filters, resource.Record{Values: values})
+	return s.formChoicesFor(ctx, builder, resource.Create, raw, filters, resource.Record{Values: values}, createFP)
 }

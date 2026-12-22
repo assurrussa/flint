@@ -22,6 +22,7 @@ import (
 	"go.laravel.com/webtest"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/ext"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -88,7 +89,7 @@ func testMCPPanel(scope *mcpPartition, spec flint.MCPResource, security flint.Ad
 		if op != resource.List {
 			return errors.New("unexpected mutation policy")
 		}
-		return flint.From(ctx).CheckAccess(ctx, "reports.related")
+		return flint.From(ctx).Access().Check(ctx, "reports.related")
 	}
 	extra := def
 	extra.Key = "private-reports"
@@ -136,12 +137,12 @@ type mcpFixture struct {
 func (f mcpFixture) change(t *testing.T, change flint.AccessChange) {
 	t.Helper()
 	ctx := flint.WithPrincipal(f.app.Context(), f.owner)
-	current, err := f.p.ReadAccess(ctx)
+	current, err := f.p.Access().Read(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
 	change.ExpectedGeneration = current.Generation
-	gen, err := f.p.ChangeAccess(ctx, change)
+	gen, err := f.p.Access().Change(ctx, change)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -277,11 +278,11 @@ func checkMCPAccess(t *testing.T, f mcpFixture) {
 	first := f.issue(t)
 	second := f.issue(t)
 	for _, token := range []string{"", first.Token[:43] + second.Token[43:]} {
-		if _, err := f.p.OpenMCP(ctx, token); !errors.Is(err, flint.ErrUnauthenticated) {
+		if _, err := ext.MCP(f.p).Open(ctx, token); !errors.Is(err, flint.ErrUnauthenticated) {
 			t.Fatal("accepted forged key", err)
 		}
 	}
-	r, err := f.p.OpenMCP(ctx, first.Token)
+	r, err := ext.MCP(f.p).Open(ctx, first.Token)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -331,7 +332,7 @@ func checkMCPAccess(t *testing.T, f mcpFixture) {
 func checkMCPGrantChanges(t *testing.T, f mcpFixture, second issuedMCPKey) {
 	t.Helper()
 	ctx := f.app.Context()
-	r, err := f.p.OpenMCP(ctx, second.Token)
+	r, err := ext.MCP(f.p).Open(ctx, second.Token)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -350,7 +351,7 @@ func checkMCPGrantChanges(t *testing.T, f mcpFixture, second issuedMCPKey) {
 	f.post(t, f.cookie, second.Key.RevokeURL, "{}").AssertOK()
 	f.permissions(t, flint.MCPUse, "reports.related")
 	third := f.issue(t)
-	r, err = f.p.OpenMCP(ctx, third.Token)
+	r, err = ext.MCP(f.p).Open(ctx, third.Token)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -382,7 +383,7 @@ func TestMCPPersonalRevocationSurvivesPolicyChanges(t *testing.T) {
 	show("unavailable", false)
 	f.post(t, f.cookie, key.Key.RevokeURL, "{}").AssertOK()
 	f.scope.listErr = nil
-	if _, err := f.p.OpenMCP(f.app.Context(), key.Token); !errors.Is(err, flint.ErrUnauthenticated) {
+	if _, err := ext.MCP(f.p).Open(f.app.Context(), key.Token); !errors.Is(err, flint.ErrUnauthenticated) {
 		t.Fatal("key recovered after revocation", err)
 	}
 }
@@ -420,7 +421,7 @@ func TestMCPPartialCatalogue(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx := f.app.Context()
-	r, err := f.p.OpenMCP(ctx, issued.Token)
+	r, err := ext.MCP(f.p).Open(ctx, issued.Token)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -445,7 +446,7 @@ func TestMCPGrantCeilingAndWriter(t *testing.T) {
 	client := laraveltest.New(t, opts)
 	ctx := client.Context()
 	// A separate CLI application has no access runtime and its replica is empty.
-	r, err := p.OpenMCP(ctx, key.Token)
+	r, err := ext.MCP(p).Open(ctx, key.Token)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -478,7 +479,7 @@ func TestMCPStricterMFA(t *testing.T) {
 		flint.AdminSecurityConfig{MFA: flint.MFARequired})
 	opts.Packages = []laravel.Package{p}
 	client := laraveltest.New(t, opts)
-	if _, err := p.OpenMCP(client.Context(), key.Token); !errors.Is(err, flint.ErrUnauthenticated) {
+	if _, err := ext.MCP(p).Open(client.Context(), key.Token); !errors.Is(err, flint.ErrUnauthenticated) {
 		t.Fatal("accepted a password-only key after requiring MFA", err)
 	}
 }
@@ -487,7 +488,7 @@ func (f mcpFixture) startCodeMail(t *testing.T, mailbox accountRecoveryMailbox) 
 	t.Helper()
 	ctx, cancel := context.WithCancel(f.app.Context())
 	done := make(chan error, 1)
-	go func() { done <- f.p.RunAuthMail(ctx) }()
+	go func() { done <- f.p.Auth().RunMail(ctx) }()
 	t.Cleanup(func() {
 		cancel()
 		if err := <-done; !errors.Is(err, context.Canceled) {
@@ -557,7 +558,7 @@ func TestMCPKeyWithEmailMFA(t *testing.T) {
 	if err := json.Unmarshal([]byte(response.Body), &key); err != nil {
 		t.Fatal(err)
 	}
-	reader, err := f.p.OpenMCP(ctx, key.Token)
+	reader, err := ext.MCP(f.p).Open(ctx, key.Token)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -570,7 +571,7 @@ func TestMCPKeyWithEmailMFA(t *testing.T) {
 func TestMCPExpiry(t *testing.T) {
 	f, _ := mcpSetup(t, "", nil)
 	key := f.issue(t)
-	reader, err := f.p.OpenMCP(f.app.Context(), key.Token)
+	reader, err := ext.MCP(f.p).Open(f.app.Context(), key.Token)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -22,7 +22,7 @@ func TestDetailPayload(t *testing.T) {
 		a := &articleActions{}
 		def, options := a.definition(), a.options()
 		def.Fields[0].HideOnIndex = true
-		options.RecordActions = nil
+		options.Actions = nil
 		def.Presentation = resource.Presentation{LazyDetail: lazy}
 		c := articleClient(t, flint.Model(def, options))
 		for range 25 {
@@ -65,7 +65,7 @@ func TestLazyDetailChecksCurrentAccessAndVersion(t *testing.T) {
 	def.Fields[0].HideOnIndex = true
 	def.Fields[1].HideOnDetail = true
 	def.DirectView = true
-	opts.RecordActions = nil
+	opts.Actions = nil
 	deny := false
 	opts.Authorize = func(_ context.Context, op resource.Operation, _ *article) error {
 		if deny || op != resource.List {

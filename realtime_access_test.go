@@ -39,10 +39,10 @@ func TestRealtimeAccessErrorClassification(t *testing.T) {
 	}))
 	client := laraveltest.New(t, appearanceAppOptions(t, panel, "realtime_"))
 	ctx := client.Context()
-	if err := panel.StartAccess(ctx); err != nil {
+	if err := panel.Access().Start(ctx); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(panel.StopAccess)
+	t.Cleanup(panel.Access().Stop)
 	waitForAccess(t, panel)
 
 	cfg := realtimeConfig(t, panel)
@@ -125,68 +125,60 @@ func TestRealtimeBusinessPolicyErrorClassification(t *testing.T) {
 		{"orders.denied_unavailable", errors.Join(flint.ErrAccessDenied, flint.ErrAccessUnavailable), unavailable},
 	}
 	actor := flint.Principal{Namespace: "staff", Subject: "test"}
-	for _, implementation := range []string{"business", "delegated"} {
-		t.Run(implementation, func(t *testing.T) {
-			access := &flint.AccessConfig{Source: readOnlyAccessSource{snapshot: flint.AccessSnapshot{
+	t.Run("business", func(t *testing.T) {
+		access := &flint.AccessConfig{
+			Source: readOnlyAccessSource{snapshot: flint.AccessSnapshot{
 				Generation: 1, Members: []flint.Principal{actor},
-			}}}
-			if implementation == "business" {
-				access.Policies = &flint.AccessPolicies{ByPermission: make(map[string]flint.BusinessAccessPolicy)}
-			} else {
-				access.Delegated = make(map[string]flint.AccessPolicy)
+			}},
+			Policies: &flint.AccessPolicies{ByPermission: make(map[string]flint.BusinessAccessPolicy)},
+		}
+		for _, tc := range cases {
+			access.Permissions = append(access.Permissions, tc.permission)
+			errVal := tc.err
+			access.Policies.ByPermission[tc.permission] = func(
+				context.Context, flint.AccessRequest, flint.SnapshotView,
+			) (flint.AccessDecision, error) {
+				return flint.AccessDecision{}, errVal
 			}
-			for _, tc := range cases {
-				access.Permissions = append(access.Permissions, tc.permission)
-				if access.Policies != nil {
-					policy := func(context.Context, flint.AccessRequest, flint.SnapshotView) (flint.AccessDecision, error) {
-						return flint.AccessDecision{}, tc.err
-					}
-					access.Policies.ByPermission[tc.permission] = policy
-				} else {
-					access.Delegated[tc.permission] = func(context.Context, flint.Principal) ([]flint.ScopeRef, error) {
-						return nil, tc.err
-					}
+		}
+		access.Headless = true
+		panel := flint.New(flint.Config{}, flint.Access(*access))
+		cfg := realtimeConfig(t, panel)
+		cfg.Identity = func(*web.Request) (realtime.Identity, error) {
+			return realtime.Identity{Principal: actor, SessionRef: "active"}, nil
+		}
+		cfg.Channel = func(_ context.Context, channel string) (realtime.ChannelAccess, error) {
+			return realtime.ChannelAccess{Permission: strings.TrimPrefix(channel, "private-"), CheckEvent: true}, nil
+		}
+		cfg.ReadSession = func(context.Context, string) (realtime.Session, error) {
+			return realtime.Session{Principal: actor, ObservedAt: time.Now()}, nil
+		}
+		module, err := realtime.New(cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		options := appearanceAppOptions(t, panel, "realtime_policy_")
+		options.Routes.Bare = func(router *routing.Router, _ *config.Config) {
+			router.Post("/broadcasting/auth", func(r *web.Request) *web.Response {
+				allowed, err := module.Private(r)
+				if allowed {
+					return web.NoContent()
 				}
-			}
-			access.Headless = true
-			panel := flint.New(flint.Config{}, flint.Access(*access))
-			cfg := realtimeConfig(t, panel)
-			cfg.Identity = func(*web.Request) (realtime.Identity, error) {
-				return realtime.Identity{Principal: actor, SessionRef: "active"}, nil
-			}
-			cfg.Channel = func(_ context.Context, channel string) (realtime.ChannelAccess, error) {
-				return realtime.ChannelAccess{Permission: strings.TrimPrefix(channel, "private-"), CheckEvent: true}, nil
-			}
-			cfg.ReadSession = func(context.Context, string) (realtime.Session, error) {
-				return realtime.Session{Principal: actor, ObservedAt: time.Now()}, nil
-			}
-			module, err := realtime.New(cfg)
-			if err != nil {
-				t.Fatal(err)
-			}
-			options := appearanceAppOptions(t, panel, "realtime_policy_")
-			options.Routes.Bare = func(router *routing.Router, _ *config.Config) {
-				router.Post("/broadcasting/auth", func(r *web.Request) *web.Response {
-					allowed, err := module.Private(r)
-					if allowed {
-						return web.NoContent()
-					}
-					return web.Fail(err)
-				})
-			}
-			client := laraveltest.New(t, options)
-			if err := panel.StartAccess(client.Context()); err != nil {
-				t.Fatal(err)
-			}
-			t.Cleanup(panel.StopAccess)
-			waitForAccess(t, panel)
-			for _, tc := range cases {
-				t.Run(tc.permission, func(t *testing.T) {
-					checkRealtimePolicyError(t, client, panel, module, cfg.AppID, actor, tc)
-				})
-			}
-		})
-	}
+				return web.Fail(err)
+			})
+		}
+		client := laraveltest.New(t, options)
+		if err := panel.Access().Start(client.Context()); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(panel.Access().Stop)
+		waitForAccess(t, panel)
+		for _, tc := range cases {
+			t.Run(tc.permission, func(t *testing.T) {
+				checkRealtimePolicyError(t, client, panel, module, cfg.AppID, actor, tc)
+			})
+		}
+	})
 }
 
 func checkRealtimePolicyError(
@@ -197,7 +189,7 @@ func checkRealtimePolicyError(
 	ctx := client.Context()
 	wantUnavailable := tc.status == http.StatusServiceUnavailable
 	if wantUnavailable {
-		err := panel.CheckAccess(flint.WithPrincipal(ctx, actor), tc.permission)
+		err := panel.Access().Check(flint.WithPrincipal(ctx, actor), tc.permission)
 		if !errors.Is(err, flint.ErrAccessUnavailable) ||
 			(!errors.Is(err, resource.ErrForbidden) && !errors.Is(err, flint.ErrAccessDenied)) {
 			t.Errorf("CheckAccess returned %v, want both unavailability and the underlying denial", err)

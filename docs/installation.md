@@ -306,7 +306,7 @@ If you serve the application yourself, follow the
 
 Share directory reads [within one request](access.md#measure-list-policies).
 Keep each row's access decision separate. When deep pages are slow,
-[compare pagination strategies and query plans](client-profile.md#profile-an-order-list)
+[compare pagination strategies and query plans](../maintainers/client-profile.md#profile-an-order-list)
 before adding an index.
 
 ## Add products to the same panel

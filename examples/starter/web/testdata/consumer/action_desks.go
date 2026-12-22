@@ -113,7 +113,7 @@ func tickets() flint.Registration {
 			}
 			return resource.ErrForbidden
 		},
-		RecordActions: []flint.RecordAction[Ticket]{move},
+		Actions: []flint.RecordAction[Ticket]{move},
 	})
 }
 
@@ -126,7 +126,7 @@ func (desk actionDesk) page() flint.Module {
 		ID: desk.resource + ".desk", Path: desk.path, Title: desk.title, Titles: map[string]string{"ru": desk.russian},
 		Component: desk.component,
 		Authorize: func(r *web.Request) error {
-			return flint.From(r).CheckAccess(r, flint.ResourcePermission(desk.resource, resource.List))
+			return flint.From(r).Access().Check(r, flint.ResourcePermission(desk.resource, resource.List))
 		},
 		Load: desk.load,
 		API:  []flint.Route{{Method: http.MethodGet, Path: desk.path + "/rows", Handler: desk.refresh}},
@@ -147,7 +147,7 @@ func (desk actionDesk) load(r *web.Request) (any, error) {
 	if value := params.Get("filter"); value != "" {
 		query.Filters = map[string]string{desk.filter: value}
 	}
-	page, err := flint.From(r).ListRecords(r, desk.resource, query)
+	page, err := flint.From(r).Records().List(r, desk.resource, query)
 	if err != nil {
 		return nil, err
 	}

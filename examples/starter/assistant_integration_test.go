@@ -51,13 +51,13 @@ func TestPersonalAssistantFieldPermission(t *testing.T) {
 	replaceStarterPanel(t, &options, panel)
 	app := laraveltest.New(t, options)
 	app.Command("migrate --force").AssertSuccessful()
-	if err := panel.StartAccess(app.Context()); err != nil {
+	if err := panel.Access().Start(app.Context()); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(panel.StopAccess)
+	t.Cleanup(panel.Access().Stop)
 	ctx, cancel := context.WithTimeout(app.Context(), 3*time.Second)
 	defer cancel()
-	if err := panel.WaitAccessReady(ctx); err != nil {
+	if err := panel.Access().WaitReady(ctx); err != nil {
 		t.Fatal(err)
 	}
 	const posts = "/office/posts"

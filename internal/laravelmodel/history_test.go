@@ -47,7 +47,7 @@ func TestHistoryOrdersRepeaterAndActionBatches(t *testing.T) {
 	def, opts := p.definition()
 	opts.History = laravelmodel.History[basket]().Fields("total").Repeaters("lines").TrackActions().
 		AuthorizeView(func(context.Context, basket) error { return nil })
-	opts.RecordActions = []laravelmodel.RecordAction[basket]{
+	opts.Actions = []laravelmodel.RecordAction[basket]{
 		laravelmodel.Action[basket]("rename", "Rename").Writes("name").AllowBulk().
 			Authorize(func(context.Context, basket) error { return nil }).
 			Handle(func(context.Context, basket) (map[string]any, error) { return map[string]any{"name": "revised"}, nil }),

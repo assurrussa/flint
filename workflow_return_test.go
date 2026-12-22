@@ -31,10 +31,10 @@ func TestReturnToWorkflowViewsAfterLocalLogin(t *testing.T) {
 	options.Migrations = []db.Migration{{Name: "2026_12_09_010001_workflow_return", Run: workflow.CreateTables}}
 	app := startPolicyBrowser(t, options, false)
 	app.Command("flint:admin:owner " + recoveryEmail).AssertSuccessful()
-	if err := panel.StartAccess(app.Context()); err != nil {
+	if err := panel.Access().Start(app.Context()); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(panel.StopAccess)
+	t.Cleanup(panel.Access().Stop)
 	waitForAccess(t, panel)
 	client := app.Client.WithoutRedirects()
 

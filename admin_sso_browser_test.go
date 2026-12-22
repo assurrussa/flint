@@ -558,8 +558,8 @@ func newSSOBrowser(
 		cfg.Authorize = authorize[0]
 	}
 	p := flint.New(cfg, flint.IndependentAuth(flint.IndependentAuthConfig{
-		Security: flint.AdminSecurityConfig{MFA: flint.MFARequired},
-		SSO:      stub,
+		Security:  flint.AdminSecurityConfig{MFA: flint.MFARequired},
+		Providers: []flint.SSOProvider{{Key: "default", Label: "SSO", Adapter: stub}},
 	}))
 	app := laraveltest.New(t, appearanceAppOptions(t, p, "test_sso_"), laraveltest.Env(map[string]string{
 		"APP_URL": recoveryOrigin, "BCRYPT_ROUNDS": "4",
@@ -697,7 +697,9 @@ func TestCustomPanelSSORegistration(t *testing.T) {
 	const base = "/office"
 	for _, required := range []bool{true, false} {
 		provider := new(callbackProvider)
-		settings := flint.IndependentAuthConfig{SSO: provider}
+		settings := flint.IndependentAuthConfig{
+			Providers: []flint.SSOProvider{{Key: "default", Label: "SSO", Adapter: provider}},
+		}
 		if required {
 			settings.Security.MFA = flint.MFARequired
 		}
@@ -707,7 +709,9 @@ func TestCustomPanelSSORegistration(t *testing.T) {
 			t.Fatalf("callback %q, required MFA %v, want %v", provider.callback, provider.requireMFA, required)
 		}
 	}
-	legacy := flint.New(flint.Config{BasePath: base}, flint.IndependentAuth(flint.IndependentAuthConfig{SSO: new(testSSOProvider)}))
+	legacy := flint.New(flint.Config{BasePath: base}, flint.IndependentAuth(flint.IndependentAuthConfig{
+		Providers: []flint.SSOProvider{{Key: "default", Label: "SSO", Adapter: new(testSSOProvider)}},
+	}))
 	assertStartupError(t, legacy, "requires an SSO provider that accepts the callback path")
 	conflict := flint.New(panelConfig(), flint.Access(flint.AccessConfig{
 		Policies: &flint.AccessPolicies{Admission: bootstrapStaffAdmission("manager")},

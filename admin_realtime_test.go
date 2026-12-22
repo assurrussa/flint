@@ -46,11 +46,11 @@ func TestIndependentMFAControlsBroadcastAndDelivery(t *testing.T) {
 		return access, nil
 	}
 	cfg.Identity = func(r *web.Request) (realtime.Identity, error) {
-		identity, err := p.IndependentRealtimeIdentity(r)
+		identity, err := p.Auth().RealtimeIdentity(r)
 		return realtime.Identity{Principal: identity.Principal, SessionRef: identity.SessionRef}, err
 	}
 	cfg.ReadSession = func(ctx context.Context, ref string) (realtime.Session, error) {
-		current, err := p.ReadIndependentRealtimeSession(ctx, ref)
+		current, err := p.Auth().ReadRealtimeSession(ctx, ref)
 		return realtime.Session{Principal: current.Principal, ObservedAt: current.ObservedAt, ExpiresAt: current.ExpiresAt}, err
 	}
 	module, err := realtime.New(cfg)
@@ -61,7 +61,7 @@ func TestIndependentMFAControlsBroadcastAndDelivery(t *testing.T) {
 	channels := &routing.Channels{}
 	module.RegisterPrivate(channels, "chat.{id}")
 	options.Routes.Bare = func(router *routing.Router, _ *config.Config) {
-		router.Middleware(web.MiddlewareFunc(p.IndependentSessionMiddleware)).Post(realtimeAuthEndpoint, channels.Authorize)
+		router.Middleware(web.MiddlewareFunc(p.Auth().SessionMiddleware)).Post(realtimeAuthEndpoint, channels.Authorize)
 	}
 	setup := laraveltest.New(t, options, laraveltest.Env(map[string]string{
 		"APP_URL": recoveryOrigin, "BCRYPT_ROUNDS": "4",
@@ -74,10 +74,10 @@ func TestIndependentMFAControlsBroadcastAndDelivery(t *testing.T) {
 		laraveltest.Answer("Repeat the administrator password", recoveryPassword),
 	).AssertSuccessful()
 	setup.Command("flint:admin:owner " + recoveryEmail).AssertSuccessful()
-	if err := p.StartAccess(setup.Context()); err != nil {
+	if err := p.Access().Start(setup.Context()); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(p.StopAccess)
+	t.Cleanup(p.Access().Stop)
 	waitForAccess(t, p)
 
 	exerciseIndependentRealtime(t, setup, module, &captured)
@@ -86,8 +86,8 @@ func TestIndependentMFAControlsBroadcastAndDelivery(t *testing.T) {
 func TestIndependentRealtimeRenewsOnlyTheSameSSOLogin(t *testing.T) {
 	stub := &testSSOProvider{mfa: true}
 	p := flint.New(flint.Config{}, flint.IndependentAuth(flint.IndependentAuthConfig{
-		Security: flint.AdminSecurityConfig{MFA: flint.MFARequired},
-		SSO:      stub,
+		Security:  flint.AdminSecurityConfig{MFA: flint.MFARequired},
+		Providers: []flint.SSOProvider{{Key: "default", Label: "SSO", Adapter: stub}},
 	}))
 	app := newRealtimeSSOBrowser(t, p, recoveryEmail)
 	client := app.Client.WithoutRedirects()
@@ -127,15 +127,15 @@ func newRealtimeSSOBrowser(t *testing.T, p *flint.Panel, initialEmail string) *l
 	t.Helper()
 	options := appearanceAppOptions(t, p, "test_realtime_sso_")
 	options.Routes.Bare = func(router *routing.Router, _ *config.Config) {
-		group := router.Middleware(web.MiddlewareFunc(p.IndependentSessionMiddleware))
+		group := router.Middleware(web.MiddlewareFunc(p.Auth().SessionMiddleware))
 		group.Post(realtimeAuthEndpoint, func(r *web.Request) *web.Response {
-			identity, err := p.IndependentRealtimeIdentity(r)
+			identity, err := p.Auth().RealtimeIdentity(r)
 			if err != nil {
 				return web.Abort(http.StatusForbidden)
 			}
 			// The production channel authorizer reads durable state again in the
 			// same request, before the ordinary session middleware can save it.
-			current, err := p.ReadIndependentRealtimeSession(r.Context(), identity.SessionRef)
+			current, err := p.Auth().ReadRealtimeSession(r.Context(), identity.SessionRef)
 			if err != nil || current.Principal != identity.Principal {
 				return web.Abort(http.StatusForbidden)
 			}

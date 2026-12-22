@@ -105,13 +105,13 @@ func TestAccessScopesAcrossTransports(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := panel.StartAccess(client.Context()); err != nil {
+	if err := panel.Access().Start(client.Context()); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(panel.StopAccess)
+	t.Cleanup(panel.Access().Stop)
 	waitForAccess(t, panel)
 
-	page, err := panel.ListRecords(ctx, "tasks", resource.Query{})
+	page, err := panel.Records().List(ctx, "tasks", resource.Query{})
 	if err != nil || page.Total != 2 || len(page.Records) != 2 {
 		t.Fatalf("list = %#v, %v", page, err)
 	}
@@ -122,17 +122,17 @@ func TestAccessScopesAcrossTransports(t *testing.T) {
 	}{
 		{"1", nil, 200}, {"2", resource.ErrForbidden, 403}, {"3", resource.ErrNotFound, 404}, {"99", resource.ErrNotFound, 404},
 	} {
-		_, err := panel.ReadRecordForUpdate(ctx, "tasks", test.id)
+		_, err := panel.Records().ReadForUpdate(ctx, "tasks", test.id)
 		if !errors.Is(err, test.err) {
 			t.Errorf("Go access for %s: %v, want %v", test.id, err, test.err)
 		}
 		client.Get("/admin/tasks/" + test.id + "/edit").AssertStatus(test.status)
 	}
 	move := resource.UpdateCommand{Values: map[string]any{"team": "B"}}
-	if _, err := panel.UpdateRecord(ctx, "tasks", "1", move); !errors.Is(err, resource.ErrForbidden) {
+	if _, err := panel.Records().Update(ctx, "tasks", "1", move); !errors.Is(err, resource.ErrForbidden) {
 		t.Fatalf("move from A to B = %v", err)
 	}
-	updated, err := panel.UpdateRecord(ctx, "tasks", "1", resource.UpdateCommand{Values: map[string]any{"name": "changed"}})
+	updated, err := panel.Records().Update(ctx, "tasks", "1", resource.UpdateCommand{Values: map[string]any{"name": "changed"}})
 	if err != nil || updated.Record.Values["team"] != "A" || updated.Record.Values["name"] != "changed" {
 		t.Fatalf("update after rollback = %#v, %v", updated, err)
 	}
@@ -145,7 +145,7 @@ func waitForAccess(t *testing.T, panel *flint.Panel) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 	defer cancel()
-	if err := panel.WaitAccessReady(ctx); err != nil {
+	if err := panel.Access().WaitReady(ctx); err != nil {
 		t.Fatalf("access snapshot not ready: %v", err)
 	}
 }
@@ -156,39 +156,43 @@ func TestDelegatedPermissionUsesHostScopes(t *testing.T) {
 	target := flint.ScopeRef{Kind: "billing.project", ID: "A"}
 	source := &accessFixtureSource{snapshot: flint.AccessSnapshot{Generation: 1, Members: []flint.Principal{actor}}}
 	failure := errors.New("temporary provider failure")
-	policy := func(ctx context.Context, principal flint.Principal) ([]flint.ScopeRef, error) {
-		if principal != actor {
+	policy := func(ctx context.Context, req flint.AccessRequest, _ flint.SnapshotView) (flint.AccessDecision, error) {
+		if req.Principal != actor {
 			t.Error("policy received an unverified participant")
 		}
 		if ctx.Err() != nil {
-			return nil, failure
+			return flint.AccessDecision{}, failure
 		}
-		return []flint.ScopeRef{target}, nil
+		return flint.AccessDecision{Mode: flint.AccessScopes, Scopes: []flint.ScopeRef{target}}, nil
 	}
 	panel := flint.New(flint.Config{}, flint.Access(flint.AccessConfig{
 		Headless: true, Source: source, Permissions: []string{delegated},
-		Delegated: map[string]flint.AccessPolicy{delegated: policy},
+		Policies: &flint.AccessPolicies{
+			ByPermission: map[string]flint.BusinessAccessPolicy{delegated: policy},
+		},
 	}))
 	client := laraveltest.New(t, appearanceAppOptions(t, panel, "flint_"))
 	ctx := flint.WithPrincipal(client.Context(), actor)
-	if err := panel.StartAccess(client.Context()); err != nil {
+	if err := panel.Access().Start(client.Context()); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(panel.StopAccess)
+	t.Cleanup(panel.Access().Stop)
 	waitForAccess(t, panel)
-	if err := panel.CheckAccess(ctx, delegated, target); err != nil {
+	if err := panel.Access().Check(ctx, delegated, target); err != nil {
 		t.Fatalf("host grant without role = %v", err)
 	}
-	if err := panel.CheckAccess(ctx, delegated, flint.ScopeRef{Kind: "crm.team", ID: "A"}); !errors.Is(err, resource.ErrForbidden) {
+	if err := panel.Access().Check(
+		ctx, delegated, flint.ScopeRef{Kind: "crm.team", ID: "A"},
+	); !errors.Is(err, resource.ErrForbidden) {
 		t.Fatalf("host grant for different domain = %v", err)
 	}
-	if err := panel.CheckAccess(flint.WithPrincipal(client.Context(), flint.Principal{Namespace: "staff", Subject: "guest"}),
+	if err := panel.Access().Check(flint.WithPrincipal(client.Context(), flint.Principal{Namespace: "staff", Subject: "guest"}),
 		delegated, target); !errors.Is(err, resource.ErrForbidden) {
 		t.Fatalf("guest grant = %v", err)
 	}
 	canceled, cancel := context.WithCancel(ctx)
 	cancel()
-	err := panel.CheckAccess(canceled, delegated, target)
+	err := panel.Access().Check(canceled, delegated, target)
 	if !errors.Is(err, flint.ErrAccessUnavailable) || !errors.Is(err, failure) {
 		t.Fatalf("failed host policy = %v", err)
 	}

@@ -748,7 +748,7 @@ func TestBatchEditCompileRejectsIncompatibleDeclarations(t *testing.T) {
 		{
 			name: "column owned by record action",
 			edit: func(d *resource.Definition[invalidModel], o *laravelmodel.Options[invalidModel]) {
-				o.RecordActions = []laravelmodel.RecordAction[invalidModel]{
+				o.Actions = []laravelmodel.RecordAction[invalidModel]{
 					laravelmodel.Action[invalidModel]("close", "Close").Writes("status").
 						Authorize(func(context.Context, invalidModel) error { return nil }).
 						Handle(func(context.Context, invalidModel) (map[string]any, error) {

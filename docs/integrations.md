@@ -13,7 +13,10 @@ needs. Register it alongside the application's existing modules.
 | Produce image or video variants | [Media Resizer](../integrations/mediaresizer/README.md) | Attach a processor to GoUploads and select a named profile on the field. |
 | Give an assistant application metadata | [Developer MCP](developer-mcp.md) | Separate local credential and selected resource metadata. |
 | Expose selected records to employees | [MCP integration](../integrations/mcp/README.md) | Choose local keys or remote OAuth. Configure read fields and proposals explicitly. |
-| Deliver and update notices | [NotifyHub](../notifyhub/README.md) and [realtime](../realtime/README.md) | Use the host's verified recipient and transport. |
+| Deliver and update notices | [NotifyHub](../integrations/notifyhub/README.md) and [realtime](../realtime/README.md) | Use the host's verified recipient and transport. |
+| Sign in with AuthHub | [AuthHub](../reference/go/integrations-authhub.md) | Connect independent accounts to an AuthHub server. See [SSO](admin-auth.md#connect-independent-accounts-to-sso). |
+| Sign in with OpenID Connect | [OIDC](../reference/go/integrations-oidc.md) | Connect independent accounts to a confidential OIDC provider. See [OpenID Connect](admin-auth.md#use-openid-connect-on-its-own). |
+| Coordinate leases across replicas | [Locks](../reference/go/integrations-locks.md) | Add distributed locks over Laravel Redis. See [Coordinate work across replicas](go-api.md#coordinate-work-across-replicas). |
 | Read GA4 or Search Console reports | [Analytics](../integrations/analytics/README.md) | Choose service accounts or per-site OAuth. Set view and connection policies. Run the scheduler and worker. |
 
 ## Install matching versions
@@ -29,6 +32,10 @@ go get github.com/assurrussa/flint/integrations/gouploads@v0.1.0-rc.1
 go get github.com/assurrussa/flint/integrations/mediaresizer@v0.1.0-rc.1
 go get github.com/assurrussa/flint/integrations/mcp@v0.1.0-rc.1
 go get github.com/assurrussa/flint/integrations/analytics@v0.1.0-rc.1
+go get github.com/assurrussa/flint/integrations/authhub@v0.1.0-rc.1
+go get github.com/assurrussa/flint/integrations/notifyhub@v0.1.0-rc.1
+go get github.com/assurrussa/flint/integrations/oidc@v0.1.0-rc.1
+go get github.com/assurrussa/flint/integrations/locks@v0.1.0-rc.1
 ```
 
 Import the selected adapters in your bootstrap before running `go mod tidy`.
@@ -36,7 +43,7 @@ Inspect `go list -m all` to confirm the selected module versions. A
 consumer's Go module resolves its own dependencies. Local `replace`
 directives in an adapter's development checkout do not transfer to the host.
 The [Starter module](https://github.com/assurrussa/flint/blob/5822005ef91fe870439e06d809bb1024bc2646e4/examples/starter/go.mod)
-lists all five versions under `require`. Leave its `replace` directives out
+lists the pinned versions under `require`. Leave its `replace` directives out
 of your application. They point to a local Flint checkout.
 
 ### Diagnose a missing adapter

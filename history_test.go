@@ -162,10 +162,10 @@ func historyFixtureOn(t *testing.T, enabled bool, conn *db.DB, databases ...flin
 			t.Fatal(err)
 		}
 	}
-	if err := p.StartAccess(c.Context()); err != nil {
+	if err := p.Access().Start(c.Context()); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(p.StopAccess)
+	t.Cleanup(p.Access().Stop)
 	waitForAccess(t, p)
 	return historyFixture{client: c, panel: p, journal: j}
 }
@@ -199,7 +199,7 @@ func TestHistorySharedByAPIAndPanel(t *testing.T) {
 	h.client.WithHeader("X-User", "reader").Get(path).AssertStatus(http.StatusForbidden)
 	h.client.Get("/manage/products/2/history").AssertStatus(http.StatusNotFound)
 	h.client.WithHeader("X-User", "reader").Get("/manage/audit-log").AssertStatus(http.StatusForbidden)
-	_, err := h.panel.UpdateRecord(ctx, "products", "1", resource.UpdateCommand{
+	_, err := h.panel.Records().Update(ctx, "products", "1", resource.UpdateCommand{
 		Revision: "2", Values: map[string]any{"price": int64(20), "name": "Changed"},
 	})
 	if err != nil {
@@ -210,12 +210,12 @@ func TestHistorySharedByAPIAndPanel(t *testing.T) {
 		page.Entries[0].After["name"] != "Changed" {
 		t.Fatalf("independent reader: %+v %v", page, err)
 	}
-	panelPage, err := h.panel.ReadRecordHistory(ctx, "products", "1", 0)
+	panelPage, err := h.panel.History().Read(ctx, "products", "1", "")
 	if err != nil || len(panelPage.Entries) != 2 {
 		t.Fatalf("history: %+v %v", panelPage, err)
 	}
 	versions := panelPage.Entries
-	changes, err := h.panel.CompareRecordVersions(ctx, "products", "1", versions[1].ID, versions[0].ID)
+	changes, err := h.panel.History().Compare(ctx, "products", "1", versions[1].ID, versions[0].ID)
 	if err != nil || len(changes) != 2 {
 		t.Fatalf("diff: %+v %v", changes, err)
 	}
@@ -225,16 +225,16 @@ func TestHistorySharedByAPIAndPanel(t *testing.T) {
 func checkHistoryRestore(t *testing.T, h historyFixture, key string) {
 	t.Helper()
 	ctx := h.actor()
-	preview, err := h.panel.PreviewRecordRestore(ctx, "products", "1", key)
+	preview, err := h.panel.History().PreviewRestore(ctx, "products", "1", key)
 	if err != nil || preview.Revision != "3" || len(preview.Changes) != 2 {
 		t.Fatalf("preview: %+v %v", preview, err)
 	}
 	cmd := flint.RestoreVersionCommand{Version: key, Revision: preview.Revision, Fields: []string{"secret"}}
-	if _, err := h.panel.RestoreRecordVersion(ctx, "products", "1", cmd); !errors.Is(err, resource.ErrInvalidQuery) {
+	if _, err := h.panel.History().Restore(ctx, "products", "1", cmd); !errors.Is(err, resource.ErrInvalidQuery) {
 		t.Fatalf("hidden: %v", err)
 	}
 	cmd.Fields = []string{"price"}
-	result, err := h.panel.RestoreRecordVersion(ctx, "products", "1", cmd)
+	result, err := h.panel.History().Restore(ctx, "products", "1", cmd)
 	if err != nil || !result.Changed {
 		t.Fatalf("restore: %+v %v", result, err)
 	}
@@ -243,17 +243,17 @@ func checkHistoryRestore(t *testing.T, h historyFixture, key string) {
 		t.Fatalf("restored: %+v %v", product, err)
 	}
 	var conflict *resource.ConflictError
-	if _, err = h.panel.RestoreRecordVersion(ctx, "products", "1", cmd); !errors.As(err, &conflict) {
+	if _, err = h.panel.History().Restore(ctx, "products", "1", cmd); !errors.As(err, &conflict) {
 		t.Fatalf("stale: %v", err)
 	}
-	log, err := h.panel.ListAuditEvents(ctx, flint.AuditFilter{Resource: "products", Limit: 2})
+	log, err := h.panel.History().AuditEvents(ctx, flint.AuditFilter{Resource: "products", Limit: 2})
 	if err != nil || len(log.Entries) != 2 || log.Entries[0].Kind != "record.version_restored" ||
 		!log.Entries[0].Version || log.Entries[0].RestoredFrom != "" || log.Next == "" {
 		t.Fatalf("audit: %+v %v", log, err)
 	}
 	h.client.GetJSON("/manage/products/1/history").AssertOK().
 		AssertJSONPath("entries.0.restoredFrom", "2").AssertDontSee("source_event_id")
-	log, err = h.panel.ListAuditEvents(ctx, flint.AuditFilter{Action: "restore_version"})
+	log, err = h.panel.History().AuditEvents(ctx, flint.AuditFilter{Action: "restore_version"})
 	if err != nil || len(log.Entries) != 1 || log.Entries[0].RestoredFrom != "" {
 		t.Fatalf("source outside the visible audit page: %+v %v", log, err)
 	}
@@ -277,7 +277,7 @@ func TestHistoryInRolePreviewIsReadOnly(t *testing.T) {
 	h.client.PostJSON(history+"/restore", map[string]any{
 		"revision": "3", "version": "1", "fields": []string{"price"},
 	}).AssertStatus(http.StatusForbidden)
-	page, err := h.panel.ReadRecordHistory(h.actor(), "products", "1", 0)
+	page, err := h.panel.History().Read(h.actor(), "products", "1", "")
 	if err != nil || len(page.Entries) != 2 || page.Revision != "3" {
 		t.Fatalf("preview changed product or history: %+v %v", page, err)
 	}
@@ -295,11 +295,11 @@ func TestHistoryRejectsIncompatibleExternalFieldShapes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	page, err := h.panel.ReadRecordHistory(ctx, "products", "1", 0)
+	page, err := h.panel.History().Read(ctx, "products", "1", "")
 	if err != nil || len(page.Entries) != 1 || len(page.Entries[0].Changes) != 0 {
 		t.Fatalf("incompatible snapshot exposed: %+v %v", page, err)
 	}
-	preview, err := h.panel.PreviewRecordRestore(ctx, "products", "1", page.Entries[0].ID)
+	preview, err := h.panel.History().PreviewRestore(ctx, "products", "1", page.Entries[0].ID)
 	if err != nil || len(preview.Changes) != 0 {
 		t.Fatalf("incompatible snapshot offered for restore: %+v %v", preview, err)
 	}
@@ -317,7 +317,7 @@ func TestHistoryScopesBeforePagination(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	page, err := h.panel.ListAuditEvents(h.actor(), flint.AuditFilter{Limit: 1})
+	page, err := h.panel.History().AuditEvents(h.actor(), flint.AuditFilter{Limit: 1})
 	if err != nil || len(page.Entries) != 1 || page.Entries[0].Actor != "site/mine" {
 		t.Fatalf("first: %+v %v", page, err)
 	}
@@ -325,7 +325,7 @@ func TestHistoryScopesBeforePagination(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	page, err = h.panel.ListAuditEvents(h.actor(), flint.AuditFilter{Limit: 1, Cursor: cursor})
+	page, err = h.panel.History().AuditEvents(h.actor(), flint.AuditFilter{Limit: 1, Cursor: cursor})
 	if err != nil || len(page.Entries) != 1 || page.Next != "" || page.Entries[0].Actor != "site/staff" {
 		t.Fatalf("second: %+v %v", page, err)
 	}
@@ -334,7 +334,7 @@ func TestHistoryScopesBeforePagination(t *testing.T) {
 	if _, err := db.Exec(h.actor(), "UPDATE history_products SET team='south' WHERE id=1"); err != nil {
 		t.Fatal(err)
 	}
-	page, err = h.panel.ListAuditEvents(h.actor(), flint.AuditFilter{})
+	page, err = h.panel.History().AuditEvents(h.actor(), flint.AuditFilter{})
 	if err != nil || len(page.Entries) != 0 {
 		t.Fatalf("left scope: %+v %v", page, err)
 	}
@@ -344,10 +344,10 @@ func TestHistoryDisabledNeedsNoJournalTables(t *testing.T) {
 	h := newHistoryFixture(t, false)
 	h.client.Get("/manage/products").AssertOK().AssertDontSee("historyUrl")
 	h.client.Get("/manage/products/1/history").AssertStatus(http.StatusNotFound)
-	if _, err := h.panel.ReadRecordHistory(h.actor(), "products", "1", 0); !errors.Is(err, flint.ErrOperationUnavailable) {
+	if _, err := h.panel.History().Read(h.actor(), "products", "1", ""); !errors.Is(err, flint.ErrOperationUnavailable) {
 		t.Fatalf("history enabled: %v", err)
 	}
-	if _, err := h.panel.UpdateRecord(h.actor(), "products", "1", resource.UpdateCommand{
+	if _, err := h.panel.Records().Update(h.actor(), "products", "1", resource.UpdateCommand{
 		Revision: "1", Values: map[string]any{"name": "without audit"},
 	}); err != nil {
 		t.Fatal(err)
@@ -367,15 +367,15 @@ func TestHistoryNeverRestoresAnExternalMask(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	page, err := h.panel.ReadRecordHistory(ctx, "products", "1", 0)
+	page, err := h.panel.History().Read(ctx, "products", "1", "")
 	if err != nil || len(page.Entries) != 1 {
 		t.Fatalf("history: %+v %v", page, err)
 	}
-	preview, err := h.panel.PreviewRecordRestore(ctx, "products", "1", page.Entries[0].ID)
+	preview, err := h.panel.History().PreviewRestore(ctx, "products", "1", page.Entries[0].ID)
 	if err != nil || len(preview.Changes) != 1 || preview.Changes[0].Key != "price" {
 		t.Fatalf("changes: %+v %v", preview, err)
 	}
-	_, err = h.panel.RestoreRecordVersion(ctx, "products", "1", flint.RestoreVersionCommand{
+	_, err = h.panel.History().Restore(ctx, "products", "1", flint.RestoreVersionCommand{
 		Version: page.Entries[0].ID, Fields: []string{"name"}, Revision: preview.Revision,
 	})
 	if !errors.Is(err, resource.ErrInvalidQuery) {

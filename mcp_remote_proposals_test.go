@@ -17,6 +17,7 @@ import (
 	"go.laravel.com/schema"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/ext"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -47,7 +48,7 @@ func (f mcpFixture) proposalToken(t *testing.T, client, operations string) (remo
 
 func (f mcpFixture) connectRemote(t *testing.T, token flint.MCPIdentity, create, update bool) *flint.MCPReader {
 	t.Helper()
-	reader, err := f.p.OpenRemoteMCP(f.app.Context(), token)
+	reader, err := ext.MCP(f.p).OpenRemote(f.app.Context(), token)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -366,7 +367,7 @@ func checkReadOnlyStdio(t *testing.T, f *mcpProposalFixture) {
 	if _, err := db.Table("guard_mcp_keys").WhereEq("id", key.Key.ID).Update(ctx, db.Values{"grant_json": grant}); err != nil {
 		t.Fatal(err)
 	}
-	local, err := f.p.OpenMCP(ctx, key.Token)
+	local, err := ext.MCP(f.p).Open(ctx, key.Token)
 	if err != nil {
 		t.Fatal(err)
 	}

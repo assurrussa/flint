@@ -27,8 +27,11 @@ func compareImportIDs(a, b *importLine) int { return strings.Compare(a.id, b.id)
 
 // Resolve again under locks. An exact name may have moved to a different
 // seller between the non-locking plan query and this transaction's writes.
-func (o *ImportOptions[T]) lockImportRelations(ctx context.Context, lines []*importLine) error {
+func (o *ImportOptions[T]) lockImportRelationsFor(ctx context.Context, lines []*importLine, allowed []string) error {
 	for _, spec := range o.relations {
+		if !slices.Contains(allowed, spec.key) {
+			continue
+		}
 		expected := make(map[string]string)
 		for _, line := range lines {
 			name, id := line.Values[spec.key], line.keys[spec.key]
@@ -72,7 +75,7 @@ func (s *store[T]) checkImportedRow(ctx context.Context, line *importLine, row *
 	return nil
 }
 
-func (s *store[T]) checkLockedImport(ctx context.Context, line *importLine) error {
+func (s *store[T]) checkLockedImportFor(ctx context.Context, line *importLine, schemaFP resolvedFieldPolicy) error {
 	row, err := s.lockBulkUpdate(ctx, line.id)
 	if err != nil {
 		return err
@@ -81,6 +84,13 @@ func (s *store[T]) checkLockedImport(ctx context.Context, line *importLine) erro
 		return err
 	}
 	if err := s.authorize(ctx, resource.Update, &row); err != nil {
+		return err
+	}
+	rowFP, err := s.recordFieldPolicy(ctx, schemaFP, row)
+	if err != nil {
+		return err
+	}
+	if err := s.checkImportFieldWrite(resource.Update, &row, line.values, rowFP); err != nil {
 		return err
 	}
 	return s.checkRevision(ctx, row, strconv.FormatInt(line.revision, 10))
@@ -96,8 +106,8 @@ func (s *store[T]) checkImportSource(ctx context.Context, line *importLine, row 
 	return nil
 }
 
-func (s *store[T]) writeImport(
-	ctx context.Context, lines []*importLine, confirmation importing.Confirmation,
+func (s *store[T]) writeImportFor(
+	ctx context.Context, lines []*importLine, confirmation importing.Confirmation, schemaFP resolvedFieldPolicy,
 ) (importReceipt, error) {
 	plan := s.batchPlan(ctx, "import")
 	// Each changed import row needs an event in the same transaction as the receipt.
@@ -121,7 +131,7 @@ func (s *store[T]) writeImport(
 			line.stored = s.options.Import.storedDigest(row)
 			return nil
 		}
-		id, status, err := s.writeImportLine(ctx, line, plan)
+		id, status, err := s.writeImportLineFor(ctx, line, plan, schemaFP)
 		if err != nil {
 			return importReceipt{}, s.options.Import.importWriteError(line, err)
 		}
@@ -146,11 +156,15 @@ func (s *store[T]) writeImport(
 	return receipt, nil
 }
 
-func (s *store[T]) writeImportLine(ctx context.Context, line *importLine, plan writePlan[T],
+func (s *store[T]) writeImportLineFor(
+	ctx context.Context, line *importLine, plan writePlan[T], schemaFP resolvedFieldPolicy,
 ) (id, status string, err error) {
 	mutation := resource.Mutation{}
 	if line.Status == string(resource.Create) {
 		if err := s.Authorize(ctx, resource.Create); err != nil {
+			return "", "", err
+		}
+		if err := s.checkImportFieldWrite(resource.Create, nil, line.values, schemaFP); err != nil {
 			return "", "", err
 		}
 		var row T
@@ -161,7 +175,7 @@ func (s *store[T]) writeImportLine(ctx context.Context, line *importLine, plan w
 		if err := plan.checkScope(ctx, &row); err != nil {
 			return "", "", err
 		}
-		record, err := s.createInTransaction(ctx, row, line.values, mutation, plan)
+		record, err := s.createInTransaction(withResolvedFieldPolicy(ctx, schemaFP), row, line.values, mutation, plan)
 		return record.ID, importCreated, err
 	}
 	// Recheck the locked source after preceding hooks, before discarding
@@ -170,6 +184,13 @@ func (s *store[T]) writeImportLine(ctx context.Context, line *importLine, plan w
 	expected := strconv.FormatInt(line.revision, 10)
 	outcome, err := recordupdate.Run(ctx, ops, line.id, expected, func(row T) (map[string]any, error) {
 		if err := s.checkImportSource(ctx, line, &row); err != nil {
+			return nil, err
+		}
+		rowFP, err := s.recordFieldPolicy(ctx, schemaFP, row)
+		if err != nil {
+			return nil, err
+		}
+		if err := s.checkImportFieldWrite(resource.Update, &row, line.values, rowFP); err != nil {
 			return nil, err
 		}
 		return line.values, s.validateRelations(ctx, line.values)

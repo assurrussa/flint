@@ -187,10 +187,10 @@ func TestPanelDocumentNavigationRefreshesLocalSession(t *testing.T) {
 		flint.RolePreview(), flint.Settings(), flint.Locale(),
 	)
 	app := startPolicyBrowser(t, appearanceAppOptions(t, p, policyPrefix), false)
-	if err := p.StartAccess(app.Context()); err != nil {
+	if err := p.Access().Start(app.Context()); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(p.StopAccess)
+	t.Cleanup(p.Access().Stop)
 	waitForAccess(t, p)
 
 	client := app.Client.WithoutRedirects().WithHeader("Sec-Fetch-Mode", "navigate")

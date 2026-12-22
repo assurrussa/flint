@@ -24,6 +24,7 @@ import (
 	"go.laravel.com/storage"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/ext"
 	"github.com/assurrussa/flint/integrations/gouploads"
 	"github.com/assurrussa/flint/resource"
 )
@@ -247,7 +248,7 @@ func (p *Processor) managedJobs(ctx context.Context, rt gouploads.ProcessingRunt
 		return nil, nil, errors.New("media profiles require the Flint panel and GoUploads writer")
 	}
 	if p.config.Promote == nil {
-		p.config.Promote = rt.Panel.PromoteMediaFile
+		p.config.Promote = ext.Media(rt.Panel).PromoteFile
 	}
 	stage, err := laraveloutbox.NewProducer(rt.Writer, "gouploads_jobs")
 	if err != nil {
@@ -333,7 +334,7 @@ func (p *Processor) buildManagedProfile(
 			if err != nil || row.Original != file.GetData().Presets["main"].RelativePath || row.Renditions != "" {
 				return nil, err
 			}
-			key, err := rt.Panel.ActiveMediaKey(ctx, row.target())
+			key, err := ext.Media(rt.Panel).ActiveKey(ctx, row.target())
 			if errors.Is(err, resource.ErrNotFound) {
 				return nil, nil //nolint:nilnil // The pipeline treats a nil disk as a detached source.
 			}
@@ -575,7 +576,7 @@ func (p *Processor) readyManaged(ctx context.Context, m *managedRuntime, file ho
 	changes := db.Values{"renditions": string(metadata)}
 	var discarded bool
 	if row.KeepOriginal {
-		current, err := m.panel.ActiveMediaKey(ctx, row.target())
+		current, err := ext.Media(m.panel).ActiveKey(ctx, row.target())
 		if err != nil && !errors.Is(err, resource.ErrNotFound) {
 			return err
 		}
@@ -630,7 +631,7 @@ func (j removeOriginal) Handle(ctx context.Context, payload string) error {
 	if row.KeepOriginal || row.Original == row.Current {
 		return nil
 	}
-	current, err := j.panel.ManagedMediaKey(ctx, row.target())
+	current, err := ext.Media(j.panel).ManagedKey(ctx, row.target())
 	if err != nil && !errors.Is(err, resource.ErrNotFound) {
 		return err
 	}

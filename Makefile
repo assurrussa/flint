@@ -95,7 +95,7 @@ help:
 	  'Optional integration checks: test-starter-uploads, test-starter-video, test-integration-db, test-realtime, test-echo' \
 	  'Dokploy MCP environment (Compose CLI only): test-dokploy-mcp' \
 	  'Fix or update Go files: fmt, lint-fix, tidy, generate' \
-	  'check: Go tests (including SQLite), vet, format, lint, UI and browser; check-all: also require external SQL fixtures' \
+	  'check: Go tests (including SQLite), vet, format, lint, UI and browser; check-all: also require external SQL fixtures (or check-all-docker via Docker)' \
 	  'Rebuild embedded assets and SDK after UI changes: ui-build' \
 	  'Verify generated assets and SDK: ui-check-generated'
 
@@ -523,8 +523,12 @@ check: test
 
 # The runner checks all SQL fixtures before starting writers. Each stage
 # invokes one recipe with its own log, ports and Playwright output directory.
+.PHONY: check-all-docker
 check-all:
 	@python3 -B scripts/check_all.py --sql
+
+check-all-docker:
+	@python3 -B scripts/check_all.py --sql --docker
 
 check-common:
 	@python3 -B scripts/check_all.py

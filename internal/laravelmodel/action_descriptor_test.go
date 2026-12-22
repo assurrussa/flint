@@ -64,7 +64,7 @@ func (p *deskPolicy) compile(t *testing.T) laravelmodel.ActionExecutable {
 		},
 		Authorize:     func(context.Context, resource.Operation, *deskTicket) error { return nil },
 		AuthorizeEdit: func(context.Context, deskTicket) error { return resource.ErrForbidden },
-		RecordActions: []laravelmodel.RecordAction[deskTicket]{move},
+		Actions:       []laravelmodel.RecordAction[deskTicket]{move},
 		AfterWrite: func(ctx context.Context, _ resource.Operation, row deskTicket) error {
 			if !db.InTransaction(ctx) {
 				return errors.New("missing transaction")

@@ -165,7 +165,7 @@ func (s MetricSpec) Count() flint.DashboardWidget {
 		return s.build(nil)
 	}
 	return s.Value(func(r *web.Request) (string, error) {
-		total, err := flint.From(r).CountRecords(r, key)
+		total, err := flint.From(r).Records().Count(r, key)
 		// Hide the count widget when direct counting is unauthenticated.
 		if errors.Is(err, flint.ErrUnauthenticated) {
 			return "", resource.ErrForbidden

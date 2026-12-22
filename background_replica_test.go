@@ -78,7 +78,7 @@ func queuedReplicaFixture(t *testing.T, scope flint.OperationScope) (historyFixt
 
 func queueReplicaExport(t *testing.T, h historyFixture, key string) string {
 	t.Helper()
-	op, err := h.panel.QueueExport(db.TrackWrites(h.actor()), exportKey, flint.QueueExportRequest{
+	op, err := h.panel.Operations().QueueExport(db.TrackWrites(h.actor()), exportKey, flint.QueueExportRequest{
 		IdempotencyKey: key, Request: flint.ExportRequest{Format: excel.CSV, RecordIDs: []string{"1"}},
 	})
 	if err != nil || op.Status != flint.OperationQueued {
@@ -143,13 +143,17 @@ func TestQueuedExportChecksStaffOnWriter(t *testing.T) {
 	revokeStaffOnWriter(t, h)
 
 	req := flint.QueueExportRequest{IdempotencyKey: "revoked", Request: flint.ExportRequest{Format: excel.CSV}}
-	if _, err := h.panel.QueueExport(db.TrackWrites(h.actor()), exportKey, req); !errors.Is(err, resource.ErrForbidden) {
+	if _, err := h.panel.Operations().QueueExport(
+		db.TrackWrites(h.actor()), exportKey, req,
+	); !errors.Is(err, resource.ErrForbidden) {
 		t.Fatalf("admission with stale grant: %v", err)
 	}
 	h.client.WithHeader("Idempotency-Key", "revoked").Post(exportPath+"/queue", url.Values{"format": {"csv"}}).
 		AssertStatus(http.StatusForbidden)
 	h.client.Command("queue:work --stop-when-empty").AssertSuccessful()
-	if file, err := h.panel.OpenExport(db.TrackWrites(h.actor()), ready); file != nil || !errors.Is(err, resource.ErrForbidden) {
+	if file, err := h.panel.Operations().OpenExport(
+		db.TrackWrites(h.actor()), ready,
+	); file != nil || !errors.Is(err, resource.ErrForbidden) {
 		t.Fatalf("download with stale grant: %v, %v", file, err)
 	}
 	h.client.GetJSON(path).AssertStatus(http.StatusForbidden).AssertHeaderMissing("Content-Disposition")
@@ -158,7 +162,7 @@ func TestQueuedExportChecksStaffOnWriter(t *testing.T) {
 	if _, err := db.Exec(h.actor(), "INSERT INTO current_staff (id) VALUES (1)"); err != nil {
 		t.Fatal(err)
 	}
-	op, err := h.panel.ReadOperation(db.TrackWrites(h.actor()), pending)
+	op, err := h.panel.Operations().Read(db.TrackWrites(h.actor()), pending)
 	if err != nil || op.Status != flint.OperationFailed || op.Code != "forbidden" || op.Rows != 0 {
 		t.Fatalf("worker with stale grant: %+v, %v", op, err)
 	}

@@ -165,13 +165,13 @@ func TestAuthorizeModelForHTTPGoAndWorker(t *testing.T) {
 	h := operationFixtureWithPolicy(t, nil, "", nil, authorize)
 	ctx := h.actor()
 	h.client.Get("/backoffice/reports").AssertOK().AssertProp("total", 3)
-	page, err := h.panel.ListRecords(ctx, exportKey, resource.Query{Page: 1})
+	page, err := h.panel.Records().List(ctx, exportKey, resource.Query{Page: 1})
 	if err != nil || page.Total != 3 {
 		t.Fatalf("list: %v, total %d", err, page.Total)
 	}
 	run := func(key string, revoke bool) flint.Operation {
 		t.Helper()
-		op, err := h.panel.QueueExport(ctx, exportKey, flint.QueueExportRequest{
+		op, err := h.panel.Operations().QueueExport(ctx, exportKey, flint.QueueExportRequest{
 			IdempotencyKey: key, Request: flint.ExportRequest{Format: excel.CSV, RecordIDs: []string{"1"}},
 		})
 		if err != nil {
@@ -179,7 +179,7 @@ func TestAuthorizeModelForHTTPGoAndWorker(t *testing.T) {
 		}
 		revoked.Store(revoke)
 		h.client.Command("queue:work --stop-when-empty").AssertSuccessful()
-		result, err := h.panel.ReadOperation(ctx, op.ID)
+		result, err := h.panel.Operations().Read(ctx, op.ID)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -191,7 +191,7 @@ func TestAuthorizeModelForHTTPGoAndWorker(t *testing.T) {
 	if denied := run("revoked", true); denied.Status != flint.OperationFailed || denied.Code != "forbidden" || denied.Rows != 0 {
 		t.Fatalf("revoked export: %+v", denied)
 	}
-	if _, err := h.panel.ListRecords(ctx, exportKey, resource.Query{}); !errors.Is(err, resource.ErrForbidden) {
+	if _, err := h.panel.Records().List(ctx, exportKey, resource.Query{}); !errors.Is(err, resource.ErrForbidden) {
 		t.Fatalf("revoked list: %v", err)
 	}
 	h.client.Get("/backoffice/reports").AssertStatus(http.StatusForbidden)

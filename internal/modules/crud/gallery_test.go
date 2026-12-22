@@ -24,6 +24,7 @@ import (
 	"go.laravel.com/webtest"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/ext"
 	"github.com/assurrussa/flint/internal/accesscheck"
 	"github.com/assurrussa/flint/internal/rbac"
 	"github.com/assurrussa/flint/resource"
@@ -506,8 +507,8 @@ func TestResumableGalleryAndFileSettings(t *testing.T) {
 		{Resource: "gallery-photos", Field: "file", RecordID: "10"},
 	} {
 		for range 2 {
-			fields := panel.ResumableUploadFields()
-			settings, err := panel.AuthorizeResumableUpload(ctx, target)
+			fields := ext.Media(panel).ResumableFields()
+			settings, err := ext.Media(panel).AuthorizeUpload(ctx, target)
 			if err != nil || len(fields) != 2 || settings.Mode != resource.TUS || settings.Resumable != provider ||
 				len(settings.MediaTypes) != 1 || settings.MediaTypes[0] != "image/png" {
 				t.Fatalf("declarations %+v, admission %+v: %v", fields, settings, err)
@@ -528,11 +529,11 @@ func TestResumableGalleryAndFileSettings(t *testing.T) {
 		}
 		missing := target
 		missing.RecordID = "999"
-		if _, err := panel.AuthorizeResumableUpload(ctx, missing); !errors.Is(err, resource.ErrNotFound) {
+		if _, err := ext.Media(panel).AuthorizeUpload(ctx, missing); !errors.Is(err, resource.ErrNotFound) {
 			t.Errorf("missing row %+v: %v", missing, err)
 		}
 		revoked = true
-		if _, err := panel.AuthorizeResumableUpload(ctx, target); !errors.Is(err, resource.ErrForbidden) {
+		if _, err := ext.Media(panel).AuthorizeUpload(ctx, target); !errors.Is(err, resource.ErrForbidden) {
 			t.Errorf("revoked row %+v: %v", target, err)
 		}
 		revoked = false
@@ -573,7 +574,7 @@ func TestGalleryResumableUsesParentTargetAndAttachmentPolicy(t *testing.T) {
 		t.Fatalf("multipart body limit affected TUS: %+v", state.Upload)
 	}
 	ctx := flint.WithPrincipal(app.Context(), actor)
-	settings, err := provider.panel.AuthorizeResumableUpload(ctx, want)
+	settings, err := ext.Media(provider.panel).AuthorizeUpload(ctx, want)
 	if err != nil || settings.MaxBytes != 1<<20 || settings.Directory != "product-photos" {
 		t.Fatalf("settings %+v, err %v", settings, err)
 	}
@@ -592,7 +593,7 @@ func TestGalleryResumableUsesParentTargetAndAttachmentPolicy(t *testing.T) {
 		t.Fatalf("missing signed receipt: %v", err)
 	}
 	deny = true
-	if _, err := provider.panel.AuthorizeResumableUpload(ctx, want); !errors.Is(err, resource.ErrForbidden) {
+	if _, err := ext.Media(provider.panel).AuthorizeUpload(ctx, want); !errors.Is(err, resource.ErrForbidden) {
 		t.Fatalf("revoked create policy: %v", err)
 	}
 	app.PostJSON(state.UploadURL, map[string]string{"receipt": "ready"}).AssertStatus(http.StatusForbidden)

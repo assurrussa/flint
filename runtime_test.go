@@ -23,23 +23,23 @@ func TestServerRuntimeIsExplicitAndStopsAccess(t *testing.T) {
 		"DATABASE_URL": "sqlite:" + filepath.Join(t.TempDir(), "runtime.sqlite"),
 	}))
 	client.Command("migrate --force").AssertSuccessful()
-	if panel.AccessReady() {
+	if panel.Access().Ready() {
 		t.Fatal("register and migrate started an access runtime")
 	}
 	stop := errors.New("stopped by host")
 	ctx, cancel := context.WithTimeout(client.Context(), 5*time.Second)
 	defer cancel()
 	err := panel.RunServerRuntime(ctx, func(running context.Context) error {
-		if err := panel.WaitAccessReady(running); err != nil {
+		if err := panel.Access().WaitReady(running); err != nil {
 			return err
 		}
-		if !panel.AccessReady() {
+		if !panel.Access().Ready() {
 			return errors.New("no usable access snapshot")
 		}
 		return stop
 	})
-	if !errors.Is(err, stop) || panel.AccessReady() {
-		t.Fatalf("server result %v, access ready %v", err, panel.AccessReady())
+	if !errors.Is(err, stop) || panel.Access().Ready() {
+		t.Fatalf("server result %v, access ready %v", err, panel.Access().Ready())
 	}
 }
 

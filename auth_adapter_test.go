@@ -103,7 +103,7 @@ func TestAuthorizeAbilityAndModelPolicy(t *testing.T) {
 		Scope:         func(_ context.Context, q *model.Builder[abilityRecord]) *model.Builder[abilityRecord] { return q },
 		Authorize:     flint.AuthorizeModel[abilityUser, abilityRecord](policy),
 		AuthorizeEdit: func(context.Context, abilityRecord) error { return nil },
-		RecordActions: []flint.RecordAction[abilityRecord]{
+		Actions: []flint.RecordAction[abilityRecord]{
 			flint.Action[abilityRecord]("rename", "Rename").
 				Authorize(func(context.Context, abilityRecord) error { return nil }).
 				Writes("title").Handle(func(context.Context, abilityRecord) (map[string]any, error) {

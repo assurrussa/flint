@@ -180,7 +180,10 @@ func (h relationHandler) grid(r *web.Request, collection string, candidates bool
 	if err != nil {
 		return h.resourceError(r, err)
 	}
-	definition := h.gridDescriptor()
+	definition, err := h.gridDescriptor(r)
+	if err != nil {
+		return h.resourceError(r, err)
+	}
 	rows := make([]panelweb.ResourceListRow, 0, len(page.Records))
 	for _, record := range page.Records {
 		row := panelweb.ResourceListRow{ID: record.ID, Values: record.Values, FileInfo: h.fileLinks(r, &record, false)}
@@ -214,8 +217,11 @@ func (h relationHandler) grid(r *web.Request, collection string, candidates bool
 	return relationJSON(props)
 }
 
-func (h relationHandler) gridDescriptor() resource.Descriptor {
-	d := h.resource.Definition()
+func (h relationHandler) gridDescriptor(r *web.Request) (resource.Descriptor, error) {
+	d, err := h.descriptorFor(r, "", resource.List)
+	if err != nil {
+		return resource.Descriptor{}, err
+	}
 	columns := h.manager.Columns()
 	fields := make([]resource.Field, 0, len(d.Fields))
 	for _, f := range d.Fields {
@@ -237,5 +243,5 @@ func (h relationHandler) gridDescriptor() resource.Descriptor {
 		d.Filters[i].DefaultChecked = false
 	}
 	d.Fields, d.Presentation, d.OverflowActions = fields, nil, nil
-	return d
+	return d, nil
 }

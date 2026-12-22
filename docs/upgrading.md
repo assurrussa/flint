@@ -79,13 +79,12 @@ resource.GridPresentation{
 
 ### Independent sign-in
 
-For `IndependentAuthConfig`, the old values
-`{security, adapter, false, "", nil}` become the following.
+For `IndependentAuthConfig`, pass `Providers` as a slice with named fields:
 
 ```go
 flint.IndependentAuthConfig{
-    Security: security,
-    SSO:      adapter,
+    Security:  security,
+    Providers: []flint.SSOProvider{{Key: "default", Label: "Single sign-on", Adapter: adapter}},
 }
 ```
 
@@ -176,11 +175,9 @@ to the host root.
 
 If you use the site's login, keep its existing authentication policy.
 For independent accounts with old single-provider links, follow the
-[SSO migration](admin-auth.md#upgrade-existing-sso-links) even if you keep
-the single `SSO` adapter. Verify local owner access, stop old writers
-including workers and take a consistent backup before migrating. If you
-switch to `Providers`, give the original adapter the key `default`, keep
-its callback and clear `SSO`.
+[SSO migration](admin-auth.md#upgrade-existing-sso-links). Verify local owner access, stop old writers
+including workers and take a consistent backup before migrating. Put the original adapter
+under `Providers` with the key `default` to preserve its callback.
 
 Apply the host's reviewed migrations. Check the writer connections
 used by the deployment.

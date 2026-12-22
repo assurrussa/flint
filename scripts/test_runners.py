@@ -39,6 +39,27 @@ class RunnerTest(unittest.TestCase):
         self.assertEqual(check_all.concurrency(dict(FLINT_TEST_SERIAL='1', FLINT_CHECK_JOBS='4')), 1)
         self.assertRaises(SystemExit, check_all.concurrency, dict(FLINT_CHECK_JOBS='0'))
 
+    def test_docker_flag_requires_sql_and_injects_disposable_fixtures(self):
+        with self.assertRaisesRegex(SystemExit, '--docker requires --sql'):
+            check_all.main(sql=False, docker=True)
+        from contextlib import contextmanager
+        seen = {}
+
+        @contextmanager
+        def fake_databases():
+            yield {'FLINT_TEST_POSTGRES_URL': 'postgres://u@127.0.0.1:5432/db0'}
+
+        def fake_batch(names, env, *_args):
+            seen.update(env)
+            return True
+
+        with patch('release_fixtures.databases', fake_databases), \
+                patch('check_all.run_batch', side_effect=fake_batch), \
+                patch('check_all.plan', return_value=[['check-runners']]):
+            check_all.main(sql=True, docker=True)
+        self.assertEqual(seen.get('FLINT_TEST_POSTGRES_URL'), 'postgres://u@127.0.0.1:5432/db0')
+        self.assertEqual(seen.get('FLINT_CHECK_SECTION_SQL'), '1')
+
     def test_failed_preflight_blocks_build_and_parallel_failure_survives(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)

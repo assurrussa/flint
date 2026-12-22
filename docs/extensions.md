@@ -141,14 +141,14 @@ Then remove the unused client registration and rebuild.
 The [training resource](../examples/starter/web/testdata/consumer/training.go)
 declares a host model, a policy and two sections. Its
 [desk](../examples/starter/web/testdata/consumer/training_desk.go) loads
-the visible rows through `ListRecords`. Selecting one retrieves its two
+the visible rows through `Records().List`. Selecting one retrieves its two
 `SectionForm` values with a single `flint.EditSections` call. Each editor
 reuses the server's field declarations, has an independent snapshot and
 uses the saved record ID as its target. A 409 in one section leaves the
 other draft in place.
 
 The publication preview reads the current record through the update
-policy. Confirmation sends its snapshot to `UpdateRecord`. A competing
+policy. Confirmation sends its snapshot to `Records().Update`. A competing
 edit requires another preview. This example deliberately does not opt
 into automatic retries of an unknown publication result.
 

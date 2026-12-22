@@ -256,7 +256,16 @@ func (s *Service) issuanceOptions(r *web.Request, account adminauth.Account, scr
 		if err != nil {
 			return err
 		}
-		option := s.proposalOption(ctx, spec)
+		option, err := s.proposalOption(ctx, spec)
+		if accesscheck.IsPolicyDenial(err) || errors.Is(err, resource.ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if len(option.List)+len(option.Detail) == 0 {
+			continue
+		}
 		if hasProposals(option.Resource) {
 			screen.ProposalsURL = requestURL(r, mcpProposalsPath)
 		}

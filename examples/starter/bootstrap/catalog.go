@@ -465,7 +465,7 @@ func demoCatalogPermission[T any](ctx context.Context, operation resource.Operat
 // Orders and collections both expose seller and product names.
 func checkCatalogChoices(ctx context.Context) error {
 	for _, key := range []string{productsResource, sellersResource} {
-		if err := flint.From(ctx).CheckAccess(ctx, flint.ResourcePermission(key, resource.List)); err != nil {
+		if err := flint.From(ctx).Access().Check(ctx, flint.ResourcePermission(key, resource.List)); err != nil {
 			return err
 		}
 	}

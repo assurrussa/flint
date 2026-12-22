@@ -144,14 +144,14 @@ func measureImport(
 	meter.count.Store(0)
 	meter.nanos.Store(0)
 	start := time.Now()
-	preview, err := panel.PreviewImport(ctx, key, req)
+	preview, err := panel.Records().PreviewImport(ctx, key, req)
 	read = meter.finish(start)
 	if err != nil || preview.Confirmation == "" {
 		t.Fatalf("preview %d errors: %v", preview.ErrorCount, err)
 	}
 	req.Mapping = preview.Mapping
 	start = time.Now()
-	report, err := panel.ApplyImport(ctx, key, flint.ImportApplyRequest{Request: req, Confirmation: preview.Confirmation})
+	report, err := panel.Records().ApplyImport(ctx, key, flint.ImportApplyRequest{Request: req, Confirmation: preview.Confirmation})
 	write = meter.finish(start)
 	if err != nil || report.Updated != 1000 {
 		t.Fatalf("updated %d: %v", report.Updated, err)

@@ -109,10 +109,10 @@ func TestStaffPoliciesReadOncePerRequest(t *testing.T) {
 		Handler: func(*web.Request) *web.Response { return web.NoContent() },
 	}}})
 	client := laraveltest.New(t, appearanceAppOptions(t, panel, "external_staff_"))
-	if err := panel.StartAccess(client.Context()); err != nil {
+	if err := panel.Access().Start(client.Context()); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(panel.StopAccess)
+	t.Cleanup(panel.Access().Stop)
 	waitForAccess(t, panel)
 	client.GetJSON("/admin/reports").AssertStatus(http.StatusNoContent)
 	if reads != 1 {

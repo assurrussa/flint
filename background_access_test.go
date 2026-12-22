@@ -21,7 +21,7 @@ import (
 
 func TestQueuedExportRevokedBeforeWorker(t *testing.T) {
 	f := newNoticeFixture(t)
-	op, err := f.panel.QueueExport(f.actor(), exportKey, flint.QueueExportRequest{
+	op, err := f.panel.Operations().QueueExport(f.actor(), exportKey, flint.QueueExportRequest{
 		IdempotencyKey: "before-worker", Request: flint.ExportRequest{Format: excel.CSV},
 	})
 	if err != nil || op.Status != flint.OperationQueued {
@@ -29,7 +29,7 @@ func TestQueuedExportRevokedBeforeWorker(t *testing.T) {
 	}
 	f.canExport = false
 	f.client.Command("queue:work --stop-when-empty").AssertSuccessful()
-	result, err := f.panel.ReadOperation(f.actor(), op.ID)
+	result, err := f.panel.Operations().Read(f.actor(), op.ID)
 	if err != nil || result.Status != flint.OperationFailed || result.Code != "forbidden" ||
 		result.Attempt != 1 || result.Processed != 0 || result.Rows != 0 {
 		t.Fatalf("revoked job: %+v, %v", result, err)
@@ -50,7 +50,7 @@ func TestQueuedExportRevokedAfterReady(t *testing.T) {
 	f.canExport = false
 	f.client.GetJSON(path).AssertStatus(http.StatusForbidden).AssertJSONPath("code", "forbidden").
 		AssertHeaderMissing("Content-Disposition").AssertDontSee("1,One,10")
-	if file, err := f.panel.OpenExport(f.actor(), id); file != nil || !errors.Is(err, resource.ErrForbidden) {
+	if file, err := f.panel.Operations().OpenExport(f.actor(), id); file != nil || !errors.Is(err, resource.ErrForbidden) {
 		t.Fatalf("revoked download: %v, %v", file, err)
 	}
 }
@@ -58,7 +58,7 @@ func TestQueuedExportRevokedAfterReady(t *testing.T) {
 func TestQueuedExportHiddenIDChanges(t *testing.T) {
 	h := operationFixture(t, nil, "", nil)
 	ctx := h.actor()
-	op, err := h.panel.QueueExport(ctx, exportKey, flint.QueueExportRequest{
+	op, err := h.panel.Operations().QueueExport(ctx, exportKey, flint.QueueExportRequest{
 		IdempotencyKey: "price-only", Request: flint.ExportRequest{
 			Format: excel.CSV, Fields: []string{"price"}, RecordIDs: []string{"1", "2"},
 		},
@@ -84,7 +84,7 @@ func TestQueuedExportHiddenIDChanges(t *testing.T) {
 	}
 	h.client.GetJSON(path).AssertStatus(http.StatusConflict).AssertJSONPath("code", "export_stale").
 		AssertHeaderMissing("Content-Disposition")
-	result, err := h.panel.ReadOperation(ctx, op.ID)
+	result, err := h.panel.Operations().Read(ctx, op.ID)
 	if err != nil || result.Status != flint.OperationExpired || result.Code != "export_stale" {
 		t.Fatalf("replaced row: %+v, %v", result, err)
 	}
@@ -99,18 +99,18 @@ func TestQueuedExportRejectsLossyFilter(t *testing.T) {
 			Format: excel.CSV, Filters: map[string]string{"name": "\xff"},
 		},
 	}
-	if _, err := h.panel.QueueExport(ctx, exportKey, req); !errors.Is(err, resource.ErrInvalidQuery) {
+	if _, err := h.panel.Operations().QueueExport(ctx, exportKey, req); !errors.Is(err, resource.ErrInvalidQuery) {
 		t.Errorf("invalid filter from Go: %v", err)
 	}
 	h.client.WithHeader("Idempotency-Key", "http-filter").Post(
 		"/backoffice/reports/export/queue?filter.name=%FF", url.Values{"format": {"csv"}},
 	).AssertStatus(http.StatusUnprocessableEntity)
-	if page, err := h.panel.ListOperations(ctx, flint.OperationQuery{}); err != nil || len(page.Items) != 0 {
+	if page, err := h.panel.Operations().List(ctx, flint.OperationQuery{}); err != nil || len(page.Items) != 0 {
 		t.Fatalf("invalid filters created operations: %+v, %v", page, err)
 	}
 	// A literal replacement character is valid input and must keep its own meaning.
 	req.Request.Filters["name"] = "\ufffd"
-	if _, err := h.panel.QueueExport(ctx, exportKey, req); err != nil {
+	if _, err := h.panel.Operations().QueueExport(ctx, exportKey, req); err != nil {
 		t.Fatalf("valid Unicode filter: %v", err)
 	}
 }
@@ -136,7 +136,7 @@ func TestQueuedExportSelectionLimitHTTP(t *testing.T) {
 	}
 	h.client.WithHeader("Idempotency-Key", "limit").Post(path, input(501)).
 		AssertStatus(http.StatusRequestEntityTooLarge).AssertJSONPath("code", "export_limit")
-	if page, err := h.panel.ListOperations(h.actor(), flint.OperationQuery{}); err != nil || len(page.Items) != 0 {
+	if page, err := h.panel.Operations().List(h.actor(), flint.OperationQuery{}); err != nil || len(page.Items) != 0 {
 		t.Fatalf("rejected command created an operation: %+v, %v", page, err)
 	}
 	h.client.WithHeader("Idempotency-Key", "limit").Post(path, input(500)).
@@ -152,7 +152,7 @@ func TestQueuedExportWithoutModule(t *testing.T) {
 	h.client.Post(exportPath, form).AssertOK().AssertSee("1,One,10")
 	h.client.WithHeader("Idempotency-Key", "disabled").Post(exportPath+"/queue", form).AssertStatus(http.StatusNotFound)
 	h.client.GetJSON("/manage/operations").AssertStatus(http.StatusNotFound)
-	_, err := h.panel.QueueExport(h.actor(), exportKey, flint.QueueExportRequest{
+	_, err := h.panel.Operations().QueueExport(h.actor(), exportKey, flint.QueueExportRequest{
 		IdempotencyKey: "disabled", Request: flint.ExportRequest{Format: excel.CSV},
 	})
 	if !errors.Is(err, flint.ErrOperationUnavailable) {

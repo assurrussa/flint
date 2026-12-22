@@ -127,13 +127,13 @@ func TestModelWithHostAuth(t *testing.T) {
 			staff.Get(path+"?filter.deleted=true").AssertOK().AssertProp("rows.0.restoreUrl", chair+"/restore").
 				AssertProp("rows.0.revision", "3")
 			ctx := flint.WithPrincipal(client.Context(), flint.Principal{Namespace: "laravel", Subject: operator.AuthIdentifier()})
-			if _, err := panel.ReadRecord(ctx, "products", "2"); !errors.Is(err, resource.ErrNotFound) {
+			if _, err := panel.Records().Read(ctx, "products", "2"); !errors.Is(err, resource.ErrNotFound) {
 				t.Fatalf("read from trash: %v", err)
 			}
 			staff.PatchJSON(chair+"/restore", map[string]string{"revision": "3"}).AssertOK()
 			staff.Get(path+"?filter.search=Chair").AssertOK().
 				AssertProp("rows.0.values.price", "5500").AssertProp("rows.0.revision", "4")
-			detail, err := panel.ReadRecord(ctx, "products", "2")
+			detail, err := panel.Records().Read(ctx, "products", "2")
 			want := map[string]any{"name": "Chair", "price": "5500", "active": false}
 			if err != nil || detail.ID != "2" || !maps.Equal(detail.Values, want) {
 				t.Fatalf("restored product = %+v, %v", detail, err)

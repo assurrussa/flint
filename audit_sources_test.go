@@ -35,7 +35,7 @@ func TestAuditSources(t *testing.T) {
 	if _, err = m.Migrate(conn.Context(ctx)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = h.panel.UpdateRecord(ctx, "products", "1", resource.UpdateCommand{
+	if _, err = h.panel.Records().Update(ctx, "products", "1", resource.UpdateCommand{
 		Revision: "1", Values: map[string]any{"price": 42},
 	}); err != nil {
 		t.Fatal(err)
@@ -52,12 +52,12 @@ func TestAuditSources(t *testing.T) {
 		t.Fatal(err)
 	}
 	f := flint.AuditFilter{Database: "business", Source: audit.API}
-	page, err := h.panel.ListAuditEvents(ctx, f)
+	page, err := h.panel.History().AuditEvents(ctx, f)
 	if err != nil || len(page.Entries) != 1 || page.Entries[0].RecordID != "1" {
 		t.Fatalf("business: %v %v", page, err)
 	}
 	for _, filter := range []flint.AuditFilter{{Database: "panel"}, {Database: "business", Source: audit.Panel}} {
-		if got, err := h.panel.ListAuditEvents(ctx, filter); err != nil || len(got.Entries) != 0 {
+		if got, err := h.panel.History().AuditEvents(ctx, filter); err != nil || len(got.Entries) != 0 {
 			t.Fatalf("filters: %v %v", got, err)
 		}
 	}
@@ -68,7 +68,7 @@ func TestAuditSources(t *testing.T) {
 	hidden.Store(true)
 	h.client.Get(route).AssertOK().AssertPropMissing("audit.databases").AssertDontSee("Catalog")
 	h.client.Get(route + "?database=business").AssertStatus(http.StatusForbidden)
-	if _, err = h.panel.ListAuditEvents(ctx, f); !errors.Is(err, resource.ErrForbidden) {
+	if _, err = h.panel.History().AuditEvents(ctx, f); !errors.Is(err, resource.ErrForbidden) {
 		t.Fatalf("source permission: %v", err)
 	}
 }
@@ -95,17 +95,17 @@ func TestAuditSourcesRejectNestedBusinessWriterBeforeAuthorization(t *testing.T)
 	called := false
 	ctx = context.WithValue(ctx, historyWriteHook{}, func(tx context.Context) error {
 		called = true
-		if _, err := h.panel.ListAuditEvents(tx, flint.AuditFilter{}); !errors.Is(err, resource.ErrForbidden) {
+		if _, err := h.panel.History().AuditEvents(tx, flint.AuditFilter{}); !errors.Is(err, resource.ErrForbidden) {
 			t.Fatalf("nested source selection: %v", err)
 		}
 		return nil
 	})
-	if _, err = h.panel.UpdateRecord(ctx, "products", "1", resource.UpdateCommand{
+	if _, err = h.panel.Records().Update(ctx, "products", "1", resource.UpdateCommand{
 		Revision: "1", Values: map[string]any{"price": 42},
 	}); err != nil || !called {
 		t.Fatalf("update: called=%v, err=%v", called, err)
 	}
-	if page, err := h.panel.ListAuditEvents(ctx, flint.AuditFilter{}); err != nil || len(page.Entries) != 0 {
+	if page, err := h.panel.History().AuditEvents(ctx, flint.AuditFilter{}); err != nil || len(page.Entries) != 0 {
 		t.Fatalf("application journal: %+v, %v", page, err)
 	}
 }

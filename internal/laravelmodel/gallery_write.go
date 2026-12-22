@@ -67,6 +67,13 @@ func (s *store[T]) galleryForUpload(
 	if err := s.authorize(ctx, resource.Update, &parent); err != nil {
 		return nil, err
 	}
+	fp, err := s.effectiveFieldPolicy(ctx, &parent)
+	if err != nil {
+		return nil, err
+	}
+	if !fp.canUpdate(g.field) {
+		return nil, resource.ErrForbidden
+	}
 	if err := g.target.Authorize(ctx, resource.Create); err != nil {
 		return nil, err
 	}
@@ -246,16 +253,50 @@ func (s *store[T]) SaveGallery(
 		return resource.GalleryState{}, err
 	}
 
-	var savedItems galleryItems
-	var nextRev int64
-	writer, err := s.writeContext(ctx)
+	savedItems, nextRev, err := s.saveGalleryTx(ctx, g, parentID, expectedRev, input, verified)
+	if errors.Is(err, errGalleryConflict) {
+		return resource.GalleryState{}, &resource.ConflictError{}
+	}
 	if err != nil {
 		return resource.GalleryState{}, err
 	}
+
+	canCreate, canDelete := g.target.galleryPermissions(ctx)
+	return resource.GalleryState{
+		Field:      fieldKey,
+		Revision:   strconv.FormatInt(nextRev, 10),
+		Items:      savedItems.public(),
+		Upload:     g.target.galleryUploadInfo(g.bind),
+		MinItems:   g.cfg.MinItems,
+		MaxItems:   g.cfg.MaxItems,
+		AllowCover: g.cfg.AllowCover,
+		CanUpload:  canCreate && s.galleryUploadAvailable(ctx, g.bind),
+		CanSave:    true,
+		CanDelete:  canDelete,
+	}, nil
+}
+
+func (s *store[T]) saveGalleryTx(
+	ctx context.Context, g *boundGallery, parentID string, expectedRev int64,
+	input resource.GallerySaveInput, verified map[int]galleryreceipt.Payload,
+) (galleryItems, int64, error) {
+	writer, err := s.writeContext(ctx)
+	if err != nil {
+		return nil, 0, err
+	}
+	var savedItems galleryItems
+	var nextRev int64
 	err = db.Transaction(writer, func(tx context.Context) error {
 		parent, err := s.lockGalleryParent(tx, parentID, expectedRev)
 		if err != nil {
 			return err
+		}
+		fp, err := s.effectiveFieldPolicy(tx, &parent)
+		if err != nil {
+			return err
+		}
+		if !fp.canUpdate(g.field) {
+			return resource.ErrForbidden
 		}
 		before, err := s.updateHistory(tx, parent, s.actionPlan(tx, "gallery", false))
 		if err != nil {
@@ -278,26 +319,7 @@ func (s *store[T]) SaveGallery(
 		}
 		return g.checkSavedItems(tx, parentID, savedItems)
 	})
-	if errors.Is(err, errGalleryConflict) {
-		return resource.GalleryState{}, &resource.ConflictError{}
-	}
-	if err != nil {
-		return resource.GalleryState{}, err
-	}
-
-	canCreate, canDelete := g.target.galleryPermissions(ctx)
-	return resource.GalleryState{
-		Field:      fieldKey,
-		Revision:   strconv.FormatInt(nextRev, 10),
-		Items:      savedItems.public(),
-		Upload:     g.target.galleryUploadInfo(g.bind),
-		MinItems:   g.cfg.MinItems,
-		MaxItems:   g.cfg.MaxItems,
-		AllowCover: g.cfg.AllowCover,
-		CanUpload:  canCreate && s.galleryUploadAvailable(ctx, g.bind),
-		CanSave:    true,
-		CanDelete:  canDelete,
-	}, nil
+	return savedItems, nextRev, err
 }
 
 func (s *store[T]) lockGalleryParent(ctx context.Context, parentID string, expectedRev int64) (T, error) {

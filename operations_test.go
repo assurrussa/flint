@@ -47,28 +47,28 @@ func TestDirectOperationsBelongToRegisteredApplication(t *testing.T) {
 	foreign := laraveltest.New(t, appearanceAppOptions(t, other, prefix))
 	foreign.Command("migrate --force").AssertSuccessful()
 	ctx := flint.WithPrincipal(foreign.Context(), want)
-	if _, err := panel.ReadRecord(ctx, "products", "1"); !errors.Is(err, flint.ErrPanelNotRegistered) {
+	if _, err := panel.Records().Read(ctx, "products", "1"); !errors.Is(err, flint.ErrPanelNotRegistered) {
 		t.Fatalf("record read from another installation: %v", err)
 	}
-	if _, err := panel.ReadRecord(client.Context(), "products", "1"); !errors.Is(err, flint.ErrUnauthenticated) {
+	if _, err := panel.Records().Read(client.Context(), "products", "1"); !errors.Is(err, flint.ErrUnauthenticated) {
 		t.Fatalf("anonymous record read: %v", err)
 	}
-	if _, err := panel.CountRecords(ctx, "products"); !errors.Is(err, flint.ErrPanelNotRegistered) {
+	if _, err := panel.Records().Count(ctx, "products"); !errors.Is(err, flint.ErrPanelNotRegistered) {
 		t.Fatalf("record count from another installation: %v", err)
 	}
-	if _, err := panel.CountRecords(client.Context(), "products"); !errors.Is(err, flint.ErrUnauthenticated) {
+	if _, err := panel.Records().Count(client.Context(), "products"); !errors.Is(err, flint.ErrUnauthenticated) {
 		t.Fatalf("anonymous record count: %v", err)
 	}
-	if _, err := other.CountRecords(ctx, "products"); !errors.Is(err, resource.ErrForbidden) {
+	if _, err := other.Records().Count(ctx, "products"); !errors.Is(err, resource.ErrForbidden) {
 		t.Fatalf("denied policy admitted a direct count: %v", err)
 	}
-	if _, err := panel.ReadProjectAppearance(ctx); !errors.Is(err, flint.ErrPanelNotRegistered) {
+	if _, err := panel.Appearance().Read(ctx); !errors.Is(err, flint.ErrPanelNotRegistered) {
 		t.Fatalf("read with context from another installation: %v", err)
 	}
-	if _, err := other.ReadProjectAppearance(ctx); !errors.Is(err, resource.ErrForbidden) {
+	if _, err := other.Appearance().Read(ctx); !errors.Is(err, resource.ErrForbidden) {
 		t.Fatalf("denied policy admitted a direct call: %v", err)
 	}
-	if _, err := panel.ReadProjectAppearance(t.Context()); !errors.Is(err, flint.ErrUnauthenticated) {
+	if _, err := panel.Appearance().Read(t.Context()); !errors.Is(err, flint.ErrUnauthenticated) {
 		t.Fatalf("anonymous direct call: %v", err)
 	}
 	if policyCalls != 1 {
@@ -81,7 +81,7 @@ func TestDirectOperationsBelongToRegisteredApplication(t *testing.T) {
 	if _, err := laravel.Migrations(options); err != nil {
 		t.Fatal(err)
 	}
-	project, err := panel.ReadProjectAppearance(flint.WithPrincipal(client.Context(), want))
+	project, err := panel.Appearance().Read(flint.WithPrincipal(client.Context(), want))
 	if err != nil || project.Revision == "" {
 		t.Fatalf("read after collecting migration metadata = %+v, %v", project, err)
 	}

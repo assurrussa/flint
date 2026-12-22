@@ -11,13 +11,14 @@ import (
 	"go.laravel.com/laraveltest"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/ext"
 	"github.com/assurrussa/flint/resource"
 )
 
 func TestMCPStdioRechecksPolicyAfterRead(t *testing.T) {
 	f, _ := mcpSetup(t, "", nil)
 	ctx := f.app.Context()
-	reader, err := f.p.OpenMCP(ctx, f.issue(t).Token)
+	reader, err := ext.MCP(f.p).Open(ctx, f.issue(t).Token)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,7 +67,7 @@ func TestMCPStdioRechecksCustomSection(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx := f.app.Context()
-	reader, err := f.p.OpenMCP(ctx, key.Token)
+	reader, err := ext.MCP(f.p).Open(ctx, key.Token)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -84,7 +85,7 @@ func (f mcpFixture) reportAssistant(t *testing.T) (context.Context, *flint.Agent
 	t.Helper()
 	f.permissions(t, flint.MCPUse, "reports.related", "ai.use")
 	ctx := flint.WithPrincipal(f.app.Context(), f.member)
-	ops, err := f.p.AgentOperations(ctx, flint.MCPResource{
+	ops, err := ext.MCP(f.p).AgentOperations(ctx, flint.MCPResource{
 		Key: exportKey, List: []string{"id", "name"}, Detail: []string{"id", "name"},
 	})
 	if err != nil {
@@ -176,7 +177,9 @@ func TestMCPAgentRevokedDuringFinalReview(t *testing.T) {
 	if err := db.Table("history_products").Insert(ctx, row); err != nil {
 		t.Fatal(err)
 	}
-	ops, err := f.p.AgentOperations(ctx, flint.MCPResource{Key: key, Detail: []string{"name"}, ProposeUpdate: []string{"name"}})
+	ops, err := ext.MCP(f.p).AgentOperations(ctx, flint.MCPResource{
+		Key: key, Detail: []string{"name"}, ProposeUpdate: []string{"name"},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}

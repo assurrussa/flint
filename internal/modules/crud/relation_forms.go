@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"slices"
 
+	"go.laravel.com/db"
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint/internal/laravelmodel"
@@ -19,7 +20,14 @@ func (h relationHandler) form(r *web.Request) *web.Response {
 	if err != nil {
 		return h.resourceError(r, err)
 	}
-	definition := h.formDescriptor()
+	op := resource.Create
+	if id != "" {
+		op = resource.Update
+	}
+	definition, err := h.formDescriptorFor(db.Writer(r), record.ID, op)
+	if err != nil {
+		return h.resourceError(r, err)
+	}
 	if key := h.manager.ParentField(); key != "" {
 		definition.Fields = slices.DeleteFunc(definition.Fields, func(f resource.Field) bool { return f.Key == key })
 	}

@@ -14,6 +14,7 @@ import (
 	"go.laravel.com/model"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/ext"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -36,7 +37,7 @@ func TestMCPCreateNarrowing(t *testing.T) {
 		if err := json.Unmarshal([]byte(res.Body), &key); err != nil {
 			t.Fatal(err)
 		}
-		r, err := f.p.OpenMCP(f.app.Context(), key.Token)
+		r, err := ext.MCP(f.p).Open(f.app.Context(), key.Token)
 		if err != nil || !r.CreateCommandTool() {
 			t.Fatal("missing explicit grant", err)
 		}

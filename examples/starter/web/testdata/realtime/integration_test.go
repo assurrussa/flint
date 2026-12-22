@@ -173,7 +173,7 @@ func buildReplica(t *testing.T, source *accessSource, sessions fixtureSessions, 
 			},
 			Bare: func(r *routing.Router, _ *config.Config) {
 				r.Get("/generation", func(*web.Request) *web.Response {
-					return web.JSON(store.panel.AccessStatus().Generation)
+					return web.JSON(store.panel.Access().Status().Generation)
 				})
 				r.Post("/publish", func(r *web.Request) *web.Response {
 					var channel broadcast.Channel
@@ -197,7 +197,7 @@ func buildReplica(t *testing.T, source *accessSource, sessions fixtureSessions, 
 				if handleRevoke {
 					r.Post("/revoke", func(r *web.Request) *web.Response {
 						source.revoked.Store(true)
-						if err := store.panel.NotifyAccessChange(r, 2); err != nil {
+						if err := store.panel.Access().NotifyChange(r, 2); err != nil {
 							return web.Fail(err)
 						}
 						return web.NoContent()
@@ -213,13 +213,13 @@ func buildReplica(t *testing.T, source *accessSource, sessions fixtureSessions, 
 	initializeFixtureSessions(t, store.app.Context(t.Context()))
 	accessCtx, stop := context.WithCancel(t.Context())
 	t.Cleanup(stop)
-	if err := store.panel.StartAccess(store.app.Context(accessCtx)); err != nil {
+	if err := store.panel.Access().Start(store.app.Context(accessCtx)); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(store.panel.StopAccess)
+	t.Cleanup(store.panel.Access().Stop)
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
-	if err := store.panel.WaitAccessReady(ctx); err != nil {
+	if err := store.panel.Access().WaitReady(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if handleRevoke && notify != nil {

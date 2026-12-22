@@ -35,7 +35,6 @@ type ResourceListRow struct {
 	InlineValues   map[string]any              `json:"inlineValues,omitempty"`
 	InlineURL      string                      `json:"inlineUrl,omitempty"`
 	DuplicateURL   string                      `json:"duplicateUrl,omitempty"`
-	Actions        []BulkUpdateAction          `json:"rowActions,omitempty"`
 	ID             string                      `json:"id"`
 	Values         map[string]any              `json:"values"`
 	FileInfo       map[string]ResourceFileInfo `json:"fileInfo,omitempty"`

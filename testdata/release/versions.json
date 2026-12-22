@@ -13,7 +13,11 @@
     "github.com/assurrussa/flint/integrations/gouploads": "v0.1.0",
     "github.com/assurrussa/flint/integrations/mediaresizer": "v0.1.0",
     "github.com/assurrussa/flint/integrations/mcp": "v0.1.0",
-    "github.com/assurrussa/flint/integrations/analytics": "v0.1.0"
+    "github.com/assurrussa/flint/integrations/analytics": "v0.1.0",
+    "github.com/assurrussa/flint/integrations/authhub": "v0.1.0",
+    "github.com/assurrussa/flint/integrations/notifyhub": "v0.1.0",
+    "github.com/assurrussa/flint/integrations/oidc": "v0.1.0",
+    "github.com/assurrussa/flint/integrations/locks": "v0.1.0"
   },
   "upgradeFrom": [],
   "dependencies": {

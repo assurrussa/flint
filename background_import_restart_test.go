@@ -150,7 +150,7 @@ func TestBackgroundImportWorkerRestart(t *testing.T) {
 			id := f.submit(t, f.preview(t))
 			runImportWorker(t, root, key, mode)
 			checkRestartCatalog(t, business, mode == afterCommit)
-			if _, err := f.panel.ReadImportReport(ctx, id); !errors.Is(err, flint.ErrOperationPending) {
+			if _, err := f.panel.Operations().ReadImportReport(ctx, id); !errors.Is(err, flint.ErrOperationPending) {
 				t.Fatalf("unpublished report: %v", err)
 			}
 			// Expire only the operation lease. Leave the original job reserved.
@@ -205,11 +205,11 @@ func checkRestartCatalog(t *testing.T, ctx context.Context, committed bool) {
 func checkRestartResult(t *testing.T, f *queuedImportFixture, id, mode string) {
 	t.Helper()
 	ctx := f.actor()
-	op, err := f.panel.ReadOperation(ctx, id)
+	op, err := f.panel.Operations().Read(ctx, id)
 	if err != nil || op.Status != flint.OperationReady || op.Attempt != 2 {
 		t.Fatalf("recovered operation: %+v %v", op, err)
 	}
-	report, err := f.panel.ReadImportReport(ctx, id)
+	report, err := f.panel.Operations().ReadImportReport(ctx, id)
 	if err != nil || report.Updated != 1 || report.Created != 1 || report.Unchanged != 1 {
 		t.Fatalf("wrong recovered report: %+v %v", report, err)
 	}

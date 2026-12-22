@@ -13,7 +13,7 @@ func ActionLocale(ctx context.Context) string {
 	return panelweb.ContextLocale(ctx)
 }
 
-// RecordAction is a typed, server-defined record mutation in ModelOptions.RecordActions.
+// RecordAction is a typed, server-defined record mutation in ModelOptions.Actions.
 type RecordAction[T any] = laravelmodel.RecordAction[T]
 
 // ActionSpec configures an action without a form.

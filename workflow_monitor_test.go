@@ -106,10 +106,10 @@ func workflowMonitorHTTP(t *testing.T, variant flint.Client, driver db.Driver, d
 	options.Migrations = []db.Migration{{Name: "2026_12_06_100001_test_create_workflow_tables", Run: workflow.CreateTables}}
 	client := laraveltest.New(t, options, laraveltest.Env(env))
 	client.Command("migrate --force").AssertSuccessful()
-	if err := panel.StartAccess(client.Context()); err != nil {
+	if err := panel.Access().Start(client.Context()); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(panel.StopAccess)
+	t.Cleanup(panel.Access().Stop)
 	waitForAccess(t, panel)
 
 	seedMonitorStore(t, client)

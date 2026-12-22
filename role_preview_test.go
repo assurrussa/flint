@@ -48,13 +48,10 @@ func TestRolePreviewRequiresGlobalGrantWithoutCatalogueManagement(t *testing.T) 
 							}
 							return flint.AccessDecision{Mode: flint.AccessAll}, nil
 						},
-					},
-				},
-
-				Delegated: map[string]flint.AccessPolicy{
-					"reports.delegated": func(context.Context, flint.Principal) ([]flint.ScopeRef, error) {
-						t.Error("preview must not run this host policy")
-						return nil, nil
+						"reports.delegated": func(context.Context, flint.AccessRequest, flint.SnapshotView) (flint.AccessDecision, error) {
+							t.Error("preview must not run this host policy")
+							return flint.AccessDecision{}, nil
+						},
 					},
 				},
 				Source: &accessFixtureSource{snapshot: flint.AccessSnapshot{
@@ -91,11 +88,11 @@ func TestRolePreviewRequiresGlobalGrantWithoutCatalogueManagement(t *testing.T) 
 							if r.Route().Name != "reports.index" {
 								t.Errorf("expected the original route name, got %q", r.Route().Name)
 							}
-							if _, err := panel.ReadAccess(r.Context()); !errors.Is(err, resource.ErrForbidden) {
+							if _, err := panel.Access().Read(r.Context()); !errors.Is(err, resource.ErrForbidden) {
 								t.Errorf("host callback bypassed the preview catalogue restriction: %v", err)
 							}
 							who, _ := flint.PrincipalFrom(r.Context())
-							canExport := panel.CheckAccess(r.Context(), "reports.export") == nil
+							canExport := panel.Access().Check(r.Context(), "reports.export") == nil
 							return inertia.Render("Flint/Dashboard", inertia.Props{
 								"result": "real report", "viewer": who.Subject, "canExport": canExport,
 								"saveUrl":   flint.PanelMutationURL(r, "/reports"),
@@ -133,10 +130,10 @@ func TestRolePreviewRequiresGlobalGrantWithoutCatalogueManagement(t *testing.T) 
 			}
 			client := laraveltest.New(t, opts)
 			client.Command("migrate --force").AssertSuccessful()
-			if err := panel.StartAccess(client.Context()); err != nil {
+			if err := panel.Access().Start(client.Context()); err != nil {
 				t.Fatal(err)
 			}
-			t.Cleanup(panel.StopAccess)
+			t.Cleanup(panel.Access().Stop)
 			waitForAccess(t, panel)
 			source, ok := accessCfg.Source.(*accessFixtureSource)
 			if !ok {
@@ -276,7 +273,7 @@ func runPreviewScopedCRUD(t *testing.T, dsn string, driver db.Driver) {
 	detail := flint.Module{ID: "example.detail", Routes: []flint.Route{{
 		Method: http.MethodGet, Path: "/detail", ReadOnlyView: true,
 		Handler: func(r *web.Request) *web.Response {
-			record, err := flint.From(r.Context()).ReadRecord(r.Context(), "scoped", "1")
+			record, err := flint.From(r.Context()).Records().Read(r.Context(), "scoped", "1")
 			if errors.Is(err, resource.ErrForbidden) {
 				return web.Abort(http.StatusForbidden)
 			}
@@ -319,10 +316,10 @@ func runPreviewScopedCRUD(t *testing.T, dsn string, driver db.Driver) {
 			t.Fatal(err)
 		}
 	}
-	if err := panel.StartAccess(ctx); err != nil {
+	if err := panel.Access().Start(ctx); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(panel.StopAccess)
+	t.Cleanup(panel.Access().Stop)
 	waitForAccess(t, panel)
 
 	view := func(role string) string {
@@ -348,7 +345,7 @@ func runPreviewScopedCRUD(t *testing.T, dsn string, driver db.Driver) {
 	}
 
 	direct := flint.WithPrincipal(ctx, actor)
-	row, err := panel.ReadRecord(direct, "scoped", "1")
+	row, err := panel.Records().Read(direct, "scoped", "1")
 	if err != nil || row.ID != "1" || row.Values["name"] != "visible row" {
 		t.Fatalf("read with active grant: %#v, %v", row, err)
 	}
@@ -357,7 +354,7 @@ func runPreviewScopedCRUD(t *testing.T, dsn string, driver db.Driver) {
 		t.Fatal(err)
 	}
 	for _, id := range []string{"3", "4"} {
-		row, err := panel.ReadRecord(direct, "scoped", id)
+		row, err := panel.Records().Read(direct, "scoped", id)
 		if !errors.Is(err, resource.ErrNotFound) || row.ID != "" || row.Values != nil {
 			t.Fatalf("inconsistent scopes for %s: %#v, %v", id, row, err)
 		}
@@ -366,11 +363,11 @@ func runPreviewScopedCRUD(t *testing.T, dsn string, driver db.Driver) {
 	revoked.Generation++
 	revoked.Assignments = nil
 	source.current.Store(&revoked)
-	if err := panel.NotifyAccessChange(ctx, revoked.Generation); err != nil {
+	if err := panel.Access().NotifyChange(ctx, revoked.Generation); err != nil {
 		t.Fatal(err)
 	}
 	waitAccessGeneration(t, panel, revoked.Generation)
-	row, err = panel.ReadRecord(direct, "scoped", "1")
+	row, err = panel.Records().Read(direct, "scoped", "1")
 	if !errors.Is(err, resource.ErrForbidden) || row.ID != "" || row.Values != nil {
 		t.Fatalf("read after grant revocation: %#v, %v", row, err)
 	}
@@ -412,10 +409,10 @@ func TestRolePreviewIsOptionalAndUsesPublishedGeneration(t *testing.T) {
 			panel := flint.New(cfg, modules...)
 			client := laraveltest.New(t, appearanceAppOptions(t, panel, "preview_"))
 			ctx := client.Context()
-			if err := panel.StartAccess(ctx); err != nil {
+			if err := panel.Access().Start(ctx); err != nil {
 				t.Fatal(err)
 			}
-			t.Cleanup(panel.StopAccess)
+			t.Cleanup(panel.Access().Stop)
 			waitForAccess(t, panel)
 			client.Get("/admin").AssertOK().AssertDontSee("layoutNotice").AssertDontSee(`"readOnly":`).
 				AssertProp("dashboardWidgets.0.value", "live")
@@ -442,11 +439,11 @@ func TestRolePreviewIsOptionalAndUsesPublishedGeneration(t *testing.T) {
 			if source.loads.Load() != loads {
 				t.Fatal("preview bypassed the published index")
 			}
-			if err := panel.NotifyAccessChange(ctx, next.Generation); err != nil {
+			if err := panel.Access().NotifyChange(ctx, next.Generation); err != nil {
 				t.Fatal(err)
 			}
 			deadline := time.Now().Add(3 * time.Second)
-			for panel.AccessStatus().Generation != next.Generation {
+			for panel.Access().Status().Generation != next.Generation {
 				if time.Now().After(deadline) {
 					t.Fatal("new access generation was not published")
 				}

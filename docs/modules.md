@@ -79,7 +79,7 @@ panel := flint.New(cfg, modules...)
    Verify the bell shows one unread item.
 2. Remove the module and restart. The posts page stays available.
    Under the `/office` mount, `/office/notifications/summary` returns 404.
-   A call to `panel.Notify` reports `flint.ErrOperationUnavailable`.
+   A call to `panel.Inbox().Notify` reports `flint.ErrOperationUnavailable`.
 3. Re-enable the module and sign in as the same employee. The original
    unread message is still available.
 
@@ -137,7 +137,7 @@ page](custom-pages.md) shows a complete panel with no resource registrations.
 
 **For a Laravel service or driver**, install a `laravel.Package` in the host's
 `laravel.Options.Packages`. In its `Register` method, use the Laravel registrar
-for the subsystem you extend. For example, [NotifyHub](../notifyhub/channel.go)
+for the subsystem you extend. For example, [NotifyHub](../integrations/notifyhub/channel.go)
 adds a notification channel with `NotificationChannels`. The host can use it
 wherever it sends Laravel notifications. Independent account security mail has
 its own [delivery configuration](admin-auth.md#configure-mail-and-server-services).
@@ -389,7 +389,7 @@ err := panel.RunServerRuntime(app.Context(ctx), func(ctx context.Context) error 
 })
 ```
 
-The helper starts and joins only configured Flint services around the host's serving function. It does not run migrations, replace Laravel's server or register a queue or transport. Hosts with custom orchestration can still use `StartAccess` / `StopAccess` and the individual auth helpers. Use `AccessReady()` and `AuthMailReady()` in the host's readiness check when applicable. Select the actual serve branch before calling this helper; a one-off console command must not start workers.
+The helper starts and joins only configured Flint services around the host's serving function. It does not run migrations, replace Laravel's server or register a queue or transport. Hosts with custom orchestration can still use `Access().Start` / `Access().Stop` and the individual auth helpers. Use `Access().Ready()` and `Auth().MailReady()` in the host's readiness check when applicable. Select the actual serve branch before calling this helper; a one-off console command must not start workers.
 
 
 ## Optional workflow packages

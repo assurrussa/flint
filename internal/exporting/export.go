@@ -217,6 +217,13 @@ func LogOutcome(
 	return logOutcome(ctx, model, scope, req, rows, skipped, cause, Event)
 }
 
+func exportFieldsFor(ctx context.Context, model source) ([]string, error) {
+	if scoped, ok := model.(laravelmodel.FieldScoped); ok {
+		return scoped.ExportFieldsFor(ctx)
+	}
+	return model.ExportFields(), nil
+}
+
 func logOutcome(
 	ctx context.Context, model source, scope string, req Request, rows, skipped int, cause error, kind string,
 ) error {
@@ -236,7 +243,11 @@ func logOutcome(
 	if cause == nil || errors.Is(cause, ErrSelectionEmpty) {
 		columns := len(req.Fields)
 		if req.Fields == nil {
-			columns = len(model.ExportFields())
+			fields, err := exportFieldsFor(ctx, model)
+			if err != nil {
+				return err
+			}
+			columns = len(fields)
 		}
 		event = event.Metadata("rows", rows).Metadata("skipped", skipped).Metadata("columns", columns)
 	}

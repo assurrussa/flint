@@ -90,10 +90,10 @@ func newConnectionScopeFixture(t *testing.T, frontend flint.Client) (*laraveltes
 	execConnectionFixture(t, client.Context(),
 		"CREATE TABLE connection_scope_map (team TEXT PRIMARY KEY, scope_id TEXT NOT NULL UNIQUE)",
 		"INSERT INTO connection_scope_map VALUES ('A', 'allowed'), ('B', 'denied')")
-	if err := panel.StartAccess(client.Context()); err != nil {
+	if err := panel.Access().Start(client.Context()); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(panel.StopAccess)
+	t.Cleanup(panel.Access().Stop)
 	waitForAccess(t, panel)
 	return client, businessCtx
 }

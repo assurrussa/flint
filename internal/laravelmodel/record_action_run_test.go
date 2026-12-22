@@ -17,7 +17,7 @@ func basketRename(
 ) laravelmodel.Compiled {
 	t.Helper()
 	def, opts := policy.definition()
-	opts.RecordActions = []laravelmodel.RecordAction[basket]{
+	opts.Actions = []laravelmodel.RecordAction[basket]{
 		laravelmodel.Action[basket]("rename", "Rename").
 			Authorize(func(context.Context, basket) error { return nil }).
 			Writes("name").AllowBulk().

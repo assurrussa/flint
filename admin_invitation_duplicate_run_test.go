@@ -154,7 +154,7 @@ func assertDuplicateInvitationAccept(t *testing.T, app *laraveltest.Client, pane
 		return sendAdminCookieRequest(t, client, http.MethodPost, path, form, flintWireCookie(t, open))
 	}
 	accept(strings.Repeat("0", 64)).AssertStatus(http.StatusUnprocessableEntity)
-	generation := panel.AccessStatus().Generation
+	generation := panel.Access().Status().Generation
 	accept(proof).AssertRedirect(inviteLogin)
 	accept(proof).AssertStatus(http.StatusUnprocessableEntity)
 	accounts, err := db.Table(prefix+"admin_accounts").WhereEq("email", email).Count(ctx)

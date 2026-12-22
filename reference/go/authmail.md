@@ -11,19 +11,13 @@ Use the public package in application code. Types marked `internal` are implemen
 
 ### Laravel
 
-`func Laravel(name string) flint.AuthMailSender` · [Source](../../authmail/senders.go#L31)
+`func Laravel(name string) flint.AuthMailSender` · [Source](../../authmail/senders.go#L28)
 
 Laravel selects a built-in Resend or SES transport. Flint prepares it with the worker's Laravel configuration, bypassing the host's mailer registry.
 
 ### NewOTP
 
 `func NewOTP(config OTPConfig) (*OTPOutbox, error)` · [Source](../../authmail/otp.go#L34)
-
-### NotifyHub
-
-`func NotifyHub(baseURL string, projectKey string, from string) (flint.AuthMailSender, error)` · [Source](../../authmail/senders.go#L125)
-
-NotifyHub hands rendered email to NotifyHub's encrypted delivery queue. Keep the configured site and sender stable while Flint has pending mail.
 
 ## Types
 

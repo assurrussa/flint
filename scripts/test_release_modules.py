@@ -12,7 +12,7 @@ from unittest.mock import patch
 from release_policy import SERIES, shared_dependencies
 from release_candidate import PATCHES, documented_versions, next_candidate, release_versions, tag, verify_published_refs
 from release_evidence import Invalid, integration_set, integrations, verify_patches
-from release_modules import ADAPTERS, ANALYTICS, CORE, MEDIA, MCP, MODULES, UPLOADS, pin_dependencies, verify_adapter
+from release_modules import ADAPTERS, ANALYTICS, CORE, DEPENDENCIES, MEDIA, MCP, MODULES, UPLOADS, pin_dependencies, verify_adapter
 
 CANDIDATE = next_candidate([])
 
@@ -121,7 +121,7 @@ class EvidenceTests(unittest.TestCase):
                             dict(criteria=['B2.3'], status='pass', processor='loopback'),
                             dict(criteria=['B2.4'], status='pass', issuer='loopback')])
         for path in ADAPTERS:
-            keys = [CORE, path, UPLOADS] if path == MEDIA else [CORE, path]
+            keys = [path, *sorted(DEPENDENCIES[path])]
             data['consumers'][path.split('/')[-1]] = {key: versions[key] for key in keys}
         data['dependencies'] = {name: shared_dependencies(selected) for name, selected in data['consumers'].items()}
         baseline = copy.deepcopy(data)
@@ -166,8 +166,8 @@ class ModuleTests(unittest.TestCase):
         return folder
 
     def test_all_consumers(self):
-        for module, deps in ((UPLOADS, [CORE]), (MCP, [CORE]), (ANALYTICS, [CORE]), (MEDIA, [CORE, UPLOADS]),
-                             (CORE + '/examples/starter', list(MODULES))):
+        cases = [(module, sorted(deps)) for module, deps in DEPENDENCIES.items() if deps]
+        for module, deps in cases:
             with self.subTest(module=module):
                 folder = self.fixture(module, deps)
                 pins = {path: pin(path) for path in deps}

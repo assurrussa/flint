@@ -302,10 +302,10 @@ func TestRolePreviewUsesDeclaredReadOnlySettings(t *testing.T) {
 	}}
 	panel := flint.New(cfg, access, flint.Dashboard(), flint.Settings(), controls, flint.RolePreview())
 	client := laraveltest.New(t, appearanceAppOptions(t, panel, "flint_"))
-	if err := panel.StartAccess(client.Context()); err != nil {
+	if err := panel.Access().Start(client.Context()); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(panel.StopAccess)
+	t.Cleanup(panel.Access().Stop)
 	waitForAccess(t, panel)
 
 	client.Get(appearanceURL).AssertOK().AssertProp("settingsItems.0.url", "/auth/security")

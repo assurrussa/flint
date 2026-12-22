@@ -34,10 +34,23 @@ func (s *store[T]) scoped(ctx context.Context) *model.Builder[T] {
 // ValidateListQuery checks return navigation without fetching a page or
 // running host predicates. List still authorizes and scopes the actual read.
 func (s *store[T]) ValidateListQuery(query resource.Query) error {
+	return s.validateListQueryFor(query, resolvedFieldPolicy{})
+}
+
+// ValidateListQueryFor checks return navigation against dynamic schema field permissions.
+func (s *store[T]) ValidateListQueryFor(ctx context.Context, query resource.Query) error {
+	fp, err := s.schemaFieldPolicy(ctx)
+	if err != nil {
+		return err
+	}
+	return s.validateListQueryFor(query, fp)
+}
+
+func (s *store[T]) validateListQueryFor(query resource.Query, fp resolvedFieldPolicy) error {
 	if _, _, err := s.pagination.Resolve(query.Page, query.PageSize, query.Cursor); err != nil {
 		return resource.ErrInvalidQuery
 	}
-	column, err := s.sortColumn(query.Sort)
+	column, err := s.sortColumnFor(query.Sort, fp)
 	if err != nil {
 		return err
 	}
@@ -51,7 +64,7 @@ func (s *store[T]) ValidateListQuery(query resource.Query) error {
 	if err != nil {
 		return err
 	}
-	_, err = s.prepareFilters(filters, nil)
+	_, err = s.prepareFiltersFor(filters, nil, fp)
 	return err
 }
 
@@ -88,6 +101,10 @@ func (s *store[T]) List(ctx context.Context, query resource.Query) (resource.Pag
 	if err := s.Authorize(ctx, resource.List); err != nil {
 		return resource.Page{}, err
 	}
+	schemaFP, err := s.schemaFieldPolicy(ctx)
+	if err != nil {
+		return resource.Page{}, err
+	}
 	canCreate, err := s.permission(ctx, resource.Create, nil)
 	if err != nil {
 		return resource.Page{}, err
@@ -96,13 +113,13 @@ func (s *store[T]) List(ctx context.Context, query resource.Query) (resource.Pag
 	if err != nil {
 		return resource.Page{}, err
 	}
-	result, err := s.readPage(ctx, query, func() (*model.Builder[T], error) {
-		return s.listQuery(ctx, filters, trashed)
+	result, err := s.readPageFor(ctx, query, schemaFP, func() (*model.Builder[T], error) {
+		return s.listQueryFor(ctx, filters, trashed, schemaFP)
 	})
 	if err != nil {
 		return resource.Page{}, err
 	}
-	records, err := s.records(ctx, result.Rows)
+	records, err := s.recordsFor(ctx, result.Rows, schemaFP)
 	if err != nil {
 		return resource.Page{}, err
 	}
@@ -132,15 +149,25 @@ func (s *store[T]) observeSelections(observe func(context.Context, string) conte
 func (s *store[T]) readPage(
 	ctx context.Context, query resource.Query, source func() (*model.Builder[T], error),
 ) (datagrid.Page[T], error) {
+	fp, err := s.schemaFieldPolicy(ctx)
+	if err != nil {
+		return datagrid.Page[T]{}, err
+	}
+	return s.readPageFor(ctx, query, fp, source)
+}
+
+func (s *store[T]) readPageFor(
+	ctx context.Context, query resource.Query, fp resolvedFieldPolicy, source func() (*model.Builder[T], error),
+) (datagrid.Page[T], error) {
 	page, size, err := s.pagination.Resolve(query.Page, query.PageSize, query.Cursor)
 	if err != nil {
 		return datagrid.Page[T]{}, resource.ErrInvalidQuery
 	}
-	builder, err := s.ordered(query.Sort, source)
+	builder, err := s.orderedFor(query.Sort, fp, source)
 	if err != nil {
 		return datagrid.Page[T]{}, err
 	}
-	builder, err = s.withRelations(ctx, builder)
+	builder, err = s.withRelationsFor(ctx, builder, fp)
 	if err != nil {
 		return datagrid.Page[T]{}, err
 	}
@@ -160,9 +187,11 @@ func (s *store[T]) readPage(
 	return result, nil
 }
 
-// ordered keeps list, collection and export ordering stable before any paging.
-func (s *store[T]) ordered(sort resource.Sort, source func() (*model.Builder[T], error)) (*model.Builder[T], error) {
-	column, err := s.sortColumn(sort)
+// orderedFor keeps list, collection and export ordering stable before any paging.
+func (s *store[T]) orderedFor(
+	sort resource.Sort, fp resolvedFieldPolicy, source func() (*model.Builder[T], error),
+) (*model.Builder[T], error) {
+	column, err := s.sortColumnFor(sort, fp)
 	if err != nil {
 		return nil, err
 	}
@@ -186,7 +215,7 @@ func (s *store[T]) ordered(sort resource.Sort, source func() (*model.Builder[T],
 	return builder, nil
 }
 
-func (s *store[T]) sortColumn(sort resource.Sort) (string, error) {
+func (s *store[T]) sortColumnFor(sort resource.Sort, fp resolvedFieldPolicy) (string, error) {
 	if sort == (resource.Sort{}) {
 		return "", nil
 	}
@@ -194,7 +223,7 @@ func (s *store[T]) sortColumn(sort resource.Sort) (string, error) {
 		return "", resource.ErrInvalidQuery
 	}
 	for _, binding := range s.fields {
-		if binding.field.Key == sort.Key && binding.field.Sortable {
+		if binding.field.Key == sort.Key && binding.field.Sortable && fp.canRead(binding.field) {
 			return binding.field.Column, nil
 		}
 	}
@@ -202,9 +231,17 @@ func (s *store[T]) sortColumn(sort resource.Sort) (string, error) {
 }
 
 func (s *store[T]) records(ctx context.Context, rows []T) ([]resource.Record, error) {
+	schemaFP, err := s.schemaFieldPolicy(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return s.recordsFor(ctx, rows, schemaFP)
+}
+
+func (s *store[T]) recordsFor(ctx context.Context, rows []T, schemaFP resolvedFieldPolicy) ([]resource.Record, error) {
 	out := make([]resource.Record, 0, len(rows))
 	for _, row := range rows {
-		record, err := s.listRecord(ctx, row)
+		record, err := s.listRecordFor(ctx, row, schemaFP)
 		if err != nil {
 			return nil, err
 		}
@@ -215,7 +252,19 @@ func (s *store[T]) records(ctx context.Context, rows []T) ([]resource.Record, er
 }
 
 func (s *store[T]) listRecord(ctx context.Context, row T) (resource.Record, error) {
-	record, err := s.project(ctx, row)
+	schemaFP, err := s.schemaFieldPolicy(ctx)
+	if err != nil {
+		return resource.Record{}, err
+	}
+	return s.listRecordFor(ctx, row, schemaFP)
+}
+
+func (s *store[T]) listRecordFor(ctx context.Context, row T, schemaFP resolvedFieldPolicy) (resource.Record, error) {
+	rowFP, err := s.recordFieldPolicy(ctx, schemaFP, row)
+	if err != nil {
+		return resource.Record{}, err
+	}
+	record, err := s.projectFor(ctx, row, rowFP)
 	if err != nil {
 		return resource.Record{}, err
 	}
@@ -226,23 +275,17 @@ func (s *store[T]) listRecord(ctx context.Context, row T) (resource.Record, erro
 			return resource.Record{}, failure
 		}
 	}
-	if record.CanUpdate && len(s.actions) != 0 && accesscheck.AllowsMutation(ctx) {
-		record.Actions, err = s.availableActions(ctx, row)
-		if err != nil {
-			return resource.Record{}, err
-		}
-	}
 	if len(s.recordActions) != 0 && !s.isTrashed(row) {
 		record.RecordActions, err = s.availableRecordActions(ctx, row, record.CanUpdate)
 		if err != nil {
 			return resource.Record{}, err
 		}
 	}
-	s.inlineValues(&record)
+	s.inlineValuesFor(&record, rowFP)
 	if record.CanUpdate && !s.isTrashed(row) && s.HasBatchEdit() && accesscheck.AllowsMutation(ctx) {
-		record.BatchEditValues = s.batchEditValues(row)
+		record.BatchEditValues = s.batchEditValuesFor(row, rowFP)
 	}
-	s.formatDisplayValues(row, record.Values, func(f *resource.Field) bool {
+	s.formatDisplayValuesFor(row, record.Values, rowFP, func(f *resource.Field) bool {
 		// The browser uses the same row to render both the table and the preview.
 		index, detail := BrowserVisibility(s.descriptor.Fields, f)
 		return index || detail
@@ -263,17 +306,21 @@ func (s *store[T]) listRecord(ctx context.Context, row T) (resource.Record, erro
 	return record, nil
 }
 
-func (s *store[T]) formatDisplayValues(row T, values map[string]any, include func(*resource.Field) bool) {
+func (s *store[T]) formatDisplayValuesFor(
+	row T, values map[string]any, fp resolvedFieldPolicy, include func(*resource.Field) bool,
+) {
 	for i := range s.relations {
 		related := &s.relations[i]
-		if include(&related.field.field) {
+		if fp.canRead(related.field.field) && include(&related.field.field) {
 			values[related.field.field.Key] = related.label(row)
+		} else {
+			delete(values, related.field.field.Key)
 		}
 	}
 	for i := range s.fields {
 		field := &s.fields[i]
 		key := field.field.Key
-		if !include(&field.field) {
+		if !fp.canRead(field.field) || !include(&field.field) {
 			delete(values, key)
 			continue
 		}
@@ -297,6 +344,16 @@ func (s *store[T]) formatDisplayValues(row T, values map[string]any, include fun
 }
 
 func (s *store[T]) filter(ctx context.Context, filters map[string]string, trashed bool) (*model.Builder[T], error) {
+	fp, err := s.schemaFieldPolicy(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return s.filterFor(ctx, filters, trashed, fp)
+}
+
+func (s *store[T]) filterFor(
+	ctx context.Context, filters map[string]string, trashed bool, fp resolvedFieldPolicy,
+) (*model.Builder[T], error) {
 	var projections map[string]managerProjection[T]
 	if len(filters) > 0 && s.HasManagers() {
 		var err error
@@ -305,7 +362,7 @@ func (s *store[T]) filter(ctx context.Context, filters map[string]string, trashe
 			return nil, err
 		}
 	}
-	predicates, err := s.prepareFilters(filters, projections)
+	predicates, err := s.prepareFiltersFor(filters, projections, fp)
 	if err != nil {
 		return nil, err
 	}
@@ -396,19 +453,23 @@ func (s *store[T]) editForm(ctx context.Context, builder *model.Builder[T], row 
 	if err := s.authorize(ctx, resource.Update, &row); err != nil {
 		return resource.Record{}, err
 	}
-
-	record, err := s.project(ctx, row)
+	fp, err := s.effectiveFieldPolicy(ctx, &row)
 	if err != nil {
 		return resource.Record{}, err
 	}
-	if err := s.editState(ctx, row, &record, true); err != nil {
+
+	record, err := s.projectFor(ctx, row, fp)
+	if err != nil {
 		return resource.Record{}, err
 	}
-	if err := s.withRichTextImages(ctx, &record); err != nil {
+	if err := s.editStateFor(ctx, row, &record, true, fp); err != nil {
 		return resource.Record{}, err
 	}
-	record.LockedRatings = lockedRatings(ctx, row, s.fields)
-	return s.formChoices(ctx, builder, resource.Update, reflect.ValueOf(row), nil, record)
+	if err := s.withRichTextImagesFor(ctx, &record, fp); err != nil {
+		return resource.Record{}, err
+	}
+	record.LockedRatings = lockedRatingsFor(ctx, row, s.fields, fp)
+	return s.formChoicesFor(ctx, builder, resource.Update, reflect.ValueOf(row), nil, record, fp)
 }
 
 func (s *store[T]) find(ctx context.Context, id string, lock bool) (T, error) {
@@ -478,12 +539,20 @@ func (s *store[T]) findOn(ctx context.Context, builder *model.Builder[T], id str
 }
 
 func (s *store[T]) project(ctx context.Context, row T) (resource.Record, error) {
+	fp, err := s.effectiveFieldPolicy(ctx, &row)
+	if err != nil {
+		return resource.Record{}, err
+	}
+	return s.projectFor(ctx, row, fp)
+}
+
+func (s *store[T]) projectFor(ctx context.Context, row T, fp resolvedFieldPolicy) (resource.Record, error) {
 	modelValue := reflect.ValueOf(row)
 	id, err := s.id(modelValue)
 	if err != nil {
 		return resource.Record{}, err
 	}
-	record := resource.Record{ID: id, Values: s.visibleValues(modelValue)}
+	record := resource.Record{ID: id, Values: s.visibleValuesFor(modelValue, fp)}
 	if s.isTrashed(row) {
 		// Assets of trashed records are not served by FileKey until restored.
 		for _, field := range s.fields {
@@ -509,9 +578,13 @@ func (s *store[T]) project(ctx context.Context, row T) (resource.Record, error) 
 }
 
 func (s *store[T]) visibleValues(row reflect.Value) map[string]any {
+	return s.visibleValuesFor(row, resolvedFieldPolicy{})
+}
+
+func (s *store[T]) visibleValuesFor(row reflect.Value, fp resolvedFieldPolicy) map[string]any {
 	values := make(map[string]any, len(s.fields))
 	for _, field := range s.fields {
-		if field.field.Read && !field.relation && field.projection == nil {
+		if fp.canRead(field.field) && !field.relation && field.projection == nil {
 			value, err := row.FieldByIndexErr(field.index)
 			switch {
 			case err != nil:

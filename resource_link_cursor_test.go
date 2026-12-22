@@ -19,7 +19,7 @@ func TestResourceLinkFollowsCursor(t *testing.T) {
 	def.Pagination = datagrid.Pagination{Strategy: datagrid.Cursor, DefaultSize: 1}
 	order := resource.Sort{Key: "name", Direction: resource.Ascending}
 	handler := func(r *web.Request) *web.Response {
-		first, err := flint.From(r).ListRecords(r, def.Key, resource.Query{Sort: order})
+		first, err := flint.From(r).Records().List(r, def.Key, resource.Query{Sort: order})
 		if err != nil || first.Navigation.NextCursor == "" {
 			t.Errorf("first page cursor = %q, %v", first.Navigation.NextCursor, err)
 			return web.Abort(http.StatusInternalServerError)

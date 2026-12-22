@@ -58,7 +58,7 @@ views unchanged.
 Для ресурса включите формат `excel.XLSX` в `flint.Export[Order]()`.
 При вызове из Go передайте фильтры в `ExportRequest.Filters` и оставьте
 `RecordIDs` равным `nil`. Пустой срез идентификаторов вызовет ошибку.
-При каждом вызове `panel.ExportRecords` сервер заново проверяет права
+При каждом вызове `panel.Records().Export` сервер заново проверяет права
 на список и экспорт и применяет ограничения приложения.
 
 </details>
@@ -123,7 +123,7 @@ path after a successful call.
 
 ```go
 func writeOrders(ctx context.Context, panel *flint.Panel, dst io.Writer) error {
-    file, err := panel.ExportRecords(ctx, "demo-orders", flint.ExportRequest{
+    file, err := panel.Records().Export(ctx, "demo-orders", flint.ExportRequest{
         Format:    excel.XLSX,
         RecordIDs: []string{"17", "42", "105"},
         Fields:    []string{"total", "status", "id"},
@@ -215,7 +215,7 @@ all changes together. Both operations run synchronously.
 ## Export from a host-owned list without CRUD
 
 A standalone DataGrid does not register a Flint resource. Its host can call
-`Panel.ExportRows(ctx, source, format)` from its own authenticated route. No
+`Panel.Records().ExportRows(ctx, source, format)` from its own authenticated route. No
 routes, navigation entries, grid controls, or CRUD permissions are installed.
 The server-controlled `flint.StandaloneExport` declares a stable audit and
 filename key, ordered headers, permitted CSV/XLSX formats, and explicit
@@ -251,7 +251,7 @@ CSV uses a comma by default. A host can opt in to another separator
 (such as a semicolon for a local spreadsheet convention) per download:
 
 ```go
-file, err := panel.ExportRowsWithOptions(ctx, source, excel.CSV, excel.FormatOptions{CSVDelimiter: ';'})
+file, err := panel.Records().ExportRows(ctx, source, excel.CSV, excel.FormatOptions{CSVDelimiter: ';'})
 ```
 
 Use zero options for XLSX. A nonzero delimiter on XLSX or an unsupported

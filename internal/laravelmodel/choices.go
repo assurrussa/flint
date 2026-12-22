@@ -143,9 +143,9 @@ func (b binding) choiceLabel(key string) string {
 	return key
 }
 
-func (s *store[T]) staticFormChoices(op resource.Operation, record resource.Record) resource.Record {
+func (s *store[T]) staticFormChoicesFor(op resource.Operation, record resource.Record, fp resolvedFieldPolicy) resource.Record {
 	for _, field := range s.fields {
-		if field.choices == nil || !field.writable(op) {
+		if field.choices == nil || !fp.canWrite(field.field, op) {
 			continue
 		}
 		if record.Choices == nil {

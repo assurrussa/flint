@@ -27,6 +27,7 @@ import (
 
 	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/examples/starter/bootstrap"
+	"github.com/assurrussa/flint/ext"
 	flintmcp "github.com/assurrussa/flint/integrations/mcp"
 	"github.com/assurrussa/flint/resource"
 )
@@ -281,7 +282,7 @@ func TestDeveloperMCPSellerRevocation(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = app.Close() })
 	ctx := app.Context(t.Context())
-	session, err := panel.OpenDeveloperMCP(ctx, "fixture")
+	session, err := ext.MCP(panel).OpenDeveloper(ctx, "fixture")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -323,7 +324,7 @@ func TestDeveloperMCPOrderMetadata(t *testing.T) {
 	t.Cleanup(func() { _ = app.Close() })
 	ctx := app.Context(t.Context())
 	before := queries.Load()
-	session, err := panel.OpenDeveloperMCP(ctx, "fixture")
+	session, err := ext.MCP(panel).OpenDeveloper(ctx, "fixture")
 	if err != nil {
 		t.Fatal(err)
 	}

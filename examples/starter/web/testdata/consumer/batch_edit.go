@@ -189,7 +189,7 @@ func shiftLimitsResource() flint.Registration {
 
 func priceDeskPage() flint.Module {
 	load := func(r *web.Request) (any, error) {
-		page, err := flint.From(r).ListRecords(r, "store-prices", resource.Query{
+		page, err := flint.From(r).Records().List(r, "store-prices", resource.Query{
 			Page: 1,
 			Sort: resource.Sort{Key: "id", Direction: resource.Ascending},
 		})
@@ -228,7 +228,7 @@ func priceDeskPage() flint.Module {
 		Titles:    map[string]string{"ru": "Пульт цен"},
 		Component: "PriceDesk",
 		Authorize: func(r *web.Request) error {
-			return flint.From(r).CheckAccess(r, flint.ResourcePermission("store-prices", resource.List))
+			return flint.From(r).Access().Check(r, flint.ResourcePermission("store-prices", resource.List))
 		},
 		Load: load,
 		API: []flint.Route{{

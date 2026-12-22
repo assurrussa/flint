@@ -78,7 +78,7 @@ func TestPostCommitResourceEventsLifecycleRollbackAndListenerError(t *testing.T)
 			}
 			return nil
 		},
-		RecordActions: []flint.RecordAction[eventItem]{publishAction},
+		Actions: []flint.RecordAction[eventItem]{publishAction},
 	})
 
 	hardReg := flint.Model(flint.Resource[hardDeleteEventItem]{

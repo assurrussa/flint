@@ -333,7 +333,7 @@ def run_case(name, report, source=None):
                     if stage and (stage[1] or stage[2]) in CHECK_STAGES:
                         print(name, line.strip(), flush=True)
                     elif re.fullmatch(r'(?:Running \d+ tests? using \d+ workers?|Testing [./\w-]+|'
-                                    r'Checking (?:core|gouploads|mediaresizer|mcp|analytics|joint|starter)|'
+                                    r'Checking (?:core|gouploads|mediaresizer|mcp|analytics|authhub|notifyhub|oidc|locks|joint|starter)|'
                                     r'--- FAIL: Test\w+ \([\d.s]+\)|\s*\d+ passed \([.\dms]+\)|'
                                     r'ℹ pass \d+|0 issues\.)', line.rstrip()):
                         print(name, line.strip(), flush=True)

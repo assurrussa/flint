@@ -35,7 +35,7 @@ func localModelAllowed(ctx context.Context, tool ai.Tool, id string) bool {
 	if id == "" {
 		return flint.Can(ctx, permission)
 	}
-	return flint.From(ctx).CheckAccess(ctx, permission) == nil
+	return flint.From(ctx).Access().Check(ctx, permission) == nil
 }
 
 // demoAssistant exercises the same draft and review paths without sending

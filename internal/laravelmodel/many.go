@@ -256,8 +256,8 @@ func manySearchTerm(f resource.Field, search *resource.FormSearch) (string, erro
 	return strings.TrimSpace(search.Term), nil
 }
 
-func (s *store[T]) resolveMany(ctx context.Context, draft *Draft[T], input resource.Mutation,
-	search *resource.FormSearch, preview *resource.FormPreview, writes []groupWriter[T],
+func (s *store[T]) resolveManyFor(ctx context.Context, draft *Draft[T], input resource.Mutation,
+	search *resource.FormSearch, preview *resource.FormPreview, writes []groupWriter[T], fp resolvedFieldPolicy,
 ) ([]groupWriter[T], error) {
 	op := resource.Create
 	if draft.Original != nil {
@@ -269,7 +269,7 @@ func (s *store[T]) resolveMany(ctx context.Context, draft *Draft[T], input resou
 		if supplied && raw == nil {
 			return nil, codedValidation(map[string]fieldProblem{f.Key: invalidChoice()})
 		}
-		if !(binding{field: f}).writable(op) {
+		if !fp.canWrite(f, op) {
 			if raw != nil || search != nil && search.Field == f.Key {
 				return nil, resource.ErrForbidden
 			}

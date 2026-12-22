@@ -166,7 +166,7 @@ func approveReview(r *web.Request) *web.Response {
 		if n == 0 {
 			return errReviewChanged
 		}
-		return flint.From(tx).Notify(tx, flint.InboxMessage{
+		return flint.From(tx).Inbox().Notify(tx, flint.InboxMessage{
 			IdempotencyKey: "review.published." + id, Kind: "review.published",
 			Title: "Published · " + row.Title, Message: "The review is now visible to readers.",
 			Destination: "reviews", Reference: id,

@@ -160,10 +160,10 @@ func (p *listProfile) app(t *testing.T, mode string) *laraveltest.Client {
 	opts := appearanceAppOptions(t, panel, "profile_")
 	opts.QueryListener = p.query
 	client := laraveltest.New(t, opts)
-	if err := panel.StartAccess(client.Context()); err != nil {
+	if err := panel.Access().Start(client.Context()); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(panel.StopAccess)
+	t.Cleanup(panel.Access().Stop)
 	waitForAccess(t, panel)
 	execConnectionFixture(t, client.Context(),
 		"CREATE TABLE profile_directory (id TEXT PRIMARY KEY)",

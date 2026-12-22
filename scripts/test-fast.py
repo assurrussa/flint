@@ -44,6 +44,10 @@ CASES = {
     "integrations/gouploads": ("TestTransportAcceptsOnlyConfiguredStrategies", "TestVerifyCompletedVideoUsesActualBytes"),
     "integrations/mediaresizer": ("TestImageProfileOnlyAdmitsEligibleUploads", "TestProfileNamesMustBeUnique"),
     "integrations/mcp": ("TestDeveloperBuilder", "TestReadTools", "TestResourceSelections"),
+    "integrations/authhub": ("TestProviderBindsConfiguredCallback",),
+    "integrations/locks": ("TestLaravelPackageUsesCustomStore", "TestLaravelPackageRejectsInvalidSetup"),
+    "integrations/notifyhub": ("TestNativeSendSelectsExplicitChannelAndReusesHandoff", "TestAuthMailRepeatsTheExactQueueHandoff"),
+    "integrations/oidc": ("TestProviderConfiguration", "TestAuthorizationCodeFlow"),
 }
 
 

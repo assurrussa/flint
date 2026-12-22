@@ -14,7 +14,16 @@ func (h resourceHandler) formSelection(r *web.Request) resource.Query {
 		return resource.Query{}
 	}
 	query, err := listQuery(r)
-	if err != nil || h.resource.ValidateListQuery(query) != nil {
+	if err != nil {
+		return resource.Query{}
+	}
+	if scoped, ok := h.fieldScoped(); ok && scoped.HasFieldPolicy() {
+		if scoped.ValidateListQueryFor(r, query) != nil {
+			return resource.Query{}
+		}
+		return query
+	}
+	if h.resource.ValidateListQuery(query) != nil {
 		return resource.Query{}
 	}
 	return query

@@ -224,8 +224,8 @@ options.History = flint.History[Invoice]().
 ## Read, compare and restore
 
 The browser loads the history tab on demand. Go callers can use
-`Panel.ReadRecordHistory` starting at cursor zero. The next cursor and event
-IDs are decimal strings on the wire. `CompareRecordVersions` accepts two
+`Panel.History().Read` starting with an empty cursor (`""`). The next cursor and event
+IDs are decimal strings on the wire. `History().Compare` accepts two
 event IDs in the same current lifetime. The record revision is a separate
 concurrency token.
 
@@ -234,8 +234,8 @@ snapshots shows only compatible values present in both, including explicit
 nulls. A missing field in a partial snapshot does not mean it was cleared.
 Masking in either snapshot excludes that field or collection from comparison.
 
-`PreviewRecordRestore` returns eligible differences and the current revision.
-`RestoreRecordVersion` takes a `flint.RestoreVersionCommand` with the source
+`History().PreviewRestore` returns eligible differences and the current revision.
+`History().Restore` takes a `flint.RestoreVersionCommand` with the source
 event ID in `Version`, the preview's `Revision` and selected `Fields`. The
 server resolves values again, verifies the source under the row lock, and
 uses the normal update operation. A stale preview returns a conflict. Refresh
@@ -256,7 +256,7 @@ change to delivery can require an address that was deliberately never stored.
 ## Audit access and maintenance
 
 Include `flint.AuditLog()` in `flint.New` alongside `flint.Access(...)`. Assign `audit.view` globally or for the permitted scope.
-Both the page under the configured panel base and `Panel.ListAuditEvents`
+Both the page under the configured panel base and `Panel.History().AuditEvents`
 apply those grants, the journal policy and the subject's current history
 access before pagination. Removed and inaccessible subjects are hidden.
 The log omits arbitrary metadata and snapshot payloads. Date filters include
@@ -341,5 +341,5 @@ Ordinary edits, reads and version restores keep their original behavior.
 Leave batching off if hooks read earlier events or update the same subjects
 through nested operations before a group is flushed. A hook must still use
 the supplied transaction. No extra audit migration or background projector
-is required. See the [timing study](bulk-audit-study.md) for the measurement
+is required. See the [timing study](../maintainers/bulk-audit-study.md) for the measurement
 procedure and trade-offs.

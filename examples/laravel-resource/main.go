@@ -45,10 +45,18 @@ func main() {
 	default:
 		log.Fatal("RESOURCE_EXAMPLE_PAGINATION must be links, simple, cursor, load-more, or infinite")
 	}
-	laravel.Run(options(root, port, os.Getenv("APP_KEY"), flint.Client(os.Getenv("FLINT_CLIENT")), paging))
+	opts, panel := buildOptions(root, port, os.Getenv("APP_KEY"), flint.Client(os.Getenv("FLINT_CLIENT")), paging)
+	if err := panel.Run(opts); err != nil {
+		log.Fatal(err)
+	}
 }
 
 func options(root, port, key string, client flint.Client, paging datagrid.Pagination) laravel.Options {
+	opts, _ := buildOptions(root, port, key, client, paging)
+	return opts
+}
+
+func buildOptions(root, port, key string, client flint.Client, paging datagrid.Pagination) (laravel.Options, *flint.Panel) {
 	panel := flint.New(
 		flint.Config{
 			Client: client,
@@ -86,7 +94,7 @@ func options(root, port, key string, client flint.Client, paging datagrid.Pagina
 <a href="/admin/products">Open Products in Flint</a></html>`)
 			})
 		}},
-	}
+	}, panel
 }
 
 func loopbackOnly(m *laravel.Middleware, cfg *config.Config) {

@@ -111,10 +111,10 @@ func startAccessReplica(t *testing.T, root, key string, bus *replicaBus) (*queue
 	client := laraveltest.New(t, app).FreezeSecond()
 	client.Travel(time.Minute)
 	client.Command("migrate --force").AssertSuccessful()
-	if err := p.StartAccess(client.Context()); err != nil {
+	if err := p.Access().Start(client.Context()); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(p.StopAccess)
+	t.Cleanup(p.Access().Stop)
 	waitForAccess(t, p)
 	return &queuedImportFixture{historyFixture: historyFixture{client: client, panel: p, journal: journal}}, catalog
 }
@@ -146,7 +146,7 @@ func newAccessReplicas(t *testing.T, permissions ...string) accessReplicas {
 	change := func(in flint.AccessChange) {
 		t.Helper()
 		in.ExpectedGeneration = generation
-		next, err := a.panel.ChangeAccess(manager, in)
+		next, err := a.panel.Access().Change(manager, in)
 		if err != nil || next != generation+1 || sender.published.Load() != next {
 			t.Fatalf("%s: generation %d, published %d, error %v", in.Operation, next, sender.published.Load(), err)
 		}
@@ -183,18 +183,18 @@ func TestAccessReplicaRevocation(t *testing.T) {
 	pair := newAccessReplicas(t, list, create, edit, upload)
 	a, b := pair.a, pair.b
 	business := pair.catalog.Context(a.actor())
-	generation := a.panel.AccessStatus().Generation
+	generation := a.panel.Access().Status().Generation
 	for _, replica := range []*queuedImportFixture{a, b} {
 		replica.client.Get("/admin/catalog").AssertOK().AssertSee("importPreviewUrl").
 			AssertProp("rows.0.editUrl", "/admin/catalog/1/edit")
-		if status := replica.panel.AccessStatus(); status.Generation != generation || !status.BusConnected {
+		if status := replica.panel.Access().Status(); status.Generation != generation || !status.BusConnected {
 			t.Fatalf("cold replica: %+v", status)
 		}
 	}
 	apply := b.submit(t, b.preview(t))
 	generation = pair.replace(list, create, edit)
 	a.client.Get("/admin/catalog").AssertOK().AssertPropMissing("importPreviewUrl")
-	if err := b.panel.CheckAccess(b.actor(), upload); err != nil {
+	if err := b.panel.Access().Check(b.actor(), upload); err != nil {
 		t.Fatalf("replica B should still see its previous snapshot: %v", err)
 	}
 	// The worker needs an authoritative decision even before B gets the signal.
@@ -202,7 +202,7 @@ func TestAccessReplicaRevocation(t *testing.T) {
 	if op.Code != "forbidden" || op.Attempt != 1 || op.Processed != 0 || op.Rows != 0 {
 		t.Fatalf("worker did not reject the revoked import: %+v", op)
 	}
-	if got := b.panel.AccessStatus().Generation; got != generation-1 {
+	if got := b.panel.Access().Status().Generation; got != generation-1 {
 		t.Fatalf("B switched snapshots during the worker decision: %d", got)
 	}
 	pair.receive()
@@ -215,7 +215,7 @@ func TestAccessReplicaRevocation(t *testing.T) {
 		replica.client.Get("/admin/catalog").AssertOK().AssertPropMissing("rows.0.editUrl")
 		replica.client.Get("/admin/catalog/1/edit").AssertForbidden()
 		command := resource.UpdateCommand{Revision: "1", Values: map[string]any{"name": "Rejected"}}
-		if _, err := replica.panel.UpdateRecord(replica.actor(), applyKey, "1", command); !errors.Is(err, resource.ErrForbidden) {
+		if _, err := replica.panel.Records().Update(replica.actor(), applyKey, "1", command); !errors.Is(err, resource.ErrForbidden) {
 			t.Fatalf("update after revoke: %v", err)
 		}
 	}
@@ -253,7 +253,7 @@ func TestAccessReplicaExportRevocation(t *testing.T) {
 	// A committed the change but the page and the snapshot on B are both old.
 	generation := pair.replace(list)
 	pair.a.client.Get("/admin/catalog").AssertOK().AssertPropMissing("exportQueueUrl")
-	if err := b.panel.CheckAccess(b.actor(), download); err != nil {
+	if err := b.panel.Access().Check(b.actor(), download); err != nil {
 		t.Fatalf("need a stale replica for this test: %v", err)
 	}
 	b.client.WithHeader("Idempotency-Key", "open-page").Post(path, submission).AssertForbidden()
@@ -262,7 +262,7 @@ func TestAccessReplicaExportRevocation(t *testing.T) {
 	if op.Code != "forbidden" || op.Attempt != 1 || op.Processed != 0 || op.Rows != 0 {
 		t.Fatalf("revoked export: %+v", op)
 	}
-	if got := b.panel.AccessStatus().Generation; got != generation-1 {
+	if got := b.panel.Access().Status().Generation; got != generation-1 {
 		t.Fatalf("B received a new snapshot before the notification: %d", got)
 	}
 	pair.receive()
@@ -290,7 +290,7 @@ func awaitReplicaStatus(t *testing.T, p *flint.Panel, ready func(flint.AccessSta
 	ticker := time.NewTicker(5 * time.Millisecond)
 	defer ticker.Stop()
 	for {
-		status := p.AccessStatus()
+		status := p.Access().Status()
 		if ready(status) {
 			return status
 		}
@@ -328,10 +328,10 @@ func checkReplicaOutage(t *testing.T, maxAge time.Duration) {
 		Handler: func(*web.Request) *web.Response { return web.NoContent() },
 	}}})
 	app := startPolicyBrowser(t, appearanceAppOptions(t, p, policyPrefix), false)
-	if err := p.StartAccess(app.Context()); err != nil {
+	if err := p.Access().Start(app.Context()); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(p.StopAccess)
+	t.Cleanup(p.Access().Stop)
 	waitForAccess(t, p)
 	ctx := flint.WithPrincipal(app.Context(), viewer)
 	client := app.Client.WithoutRedirects()
@@ -360,22 +360,22 @@ func checkReplicaOutage(t *testing.T, maxAge time.Duration) {
 	// Fail just the permission directory. Sessions and the application DB stay up.
 	source.current.Store(nil)
 	last := awaitReplicaStatus(t, p, func(s flint.AccessStatus) bool { return s.LastError != "" })
-	if !last.Available || last.Generation != 2 || !p.AccessReady() || last.LastError == errReplicaOffline.Error() {
+	if !last.Available || last.Generation != 2 || !p.Access().Ready() || last.LastError == errReplicaOffline.Error() {
 		t.Fatalf("unexpected warm snapshot after load failure: %+v", last)
 	}
 	check("/admin", http.StatusOK)
 	check("/admin/access", http.StatusServiceUnavailable)
-	if _, err := p.ReadAccess(ctx); !errors.Is(err, flint.ErrAccessUnavailable) || !errors.Is(err, errReplicaOffline) {
+	if _, err := p.Access().Read(ctx); !errors.Is(err, flint.ErrAccessUnavailable) || !errors.Is(err, errReplicaOffline) {
 		t.Fatalf("authoritative management read: %v", err)
 	}
 	if maxAge > 0 {
 		expired := awaitReplicaStatus(t, p, func(s flint.AccessStatus) bool { return !s.Available })
-		if expired.Age < maxAge || !expired.ObservedAt.Equal(last.ObservedAt) || p.AccessReady() {
+		if expired.Age < maxAge || !expired.ObservedAt.Equal(last.ObservedAt) || p.Access().Ready() {
 			t.Fatalf("wrong expiry: %+v", expired)
 		}
 		check("/admin", http.StatusServiceUnavailable)
 		check("/admin/reports/edit", http.StatusServiceUnavailable)
-		if err := p.CheckAccess(ctx, edit); !errors.Is(err, flint.ErrAccessUnavailable) || errors.Is(err, resource.ErrForbidden) {
+		if err := p.Access().Check(ctx, edit); !errors.Is(err, flint.ErrAccessUnavailable) || errors.Is(err, resource.ErrForbidden) {
 			t.Fatalf("expired permission lookup: %v", err)
 		}
 	} else {
@@ -383,7 +383,7 @@ func checkReplicaOutage(t *testing.T, maxAge time.Duration) {
 	}
 	store(3, flint.AccessManage, edit)
 	waitAccessGeneration(t, p, 3)
-	if status := p.AccessStatus(); !p.AccessReady() || status.LastError != "" || status.BusConnected {
+	if status := p.Access().Status(); !p.Access().Ready() || status.LastError != "" || status.BusConnected {
 		t.Fatalf("source failed to recover independently of the bus: %+v", status)
 	}
 	check("/admin", http.StatusOK)

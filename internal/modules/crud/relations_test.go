@@ -102,13 +102,13 @@ func managedArticles(t *testing.T, access *relationAccess) *laraveltest.Client {
 	})
 	client := articlePanelClient(t, &flint.AccessConfig{Source: access}, flint.CRUD(parent, child, topics), flint.RolePreview())
 	panel := flint.From(client.Context())
-	if err := panel.StartAccess(client.Context()); err != nil {
+	if err := panel.Access().Start(client.Context()); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(panel.StopAccess)
+	t.Cleanup(panel.Access().Stop)
 	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 	defer cancel()
-	if err := panel.WaitAccessReady(ctx); err != nil {
+	if err := panel.Access().WaitReady(ctx); err != nil {
 		t.Fatal(err)
 	}
 	for _, query := range []string{

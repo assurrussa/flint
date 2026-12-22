@@ -79,9 +79,9 @@ func TestFeatureFlagsGateRoutesNavigationWidgetsAndRecordActions(t *testing.T) {
 			fields.Text("status", "Status", fields.Editable()),
 		},
 	}, flint.ModelOptions[featureTicket]{
-		Scope:         func(_ context.Context, q *model.Builder[featureTicket]) *model.Builder[featureTicket] { return q },
-		Authorize:     func(context.Context, resource.Operation, *featureTicket) error { return nil },
-		RecordActions: []flint.RecordAction[featureTicket]{betaAction, unregisteredAction},
+		Scope:     func(_ context.Context, q *model.Builder[featureTicket]) *model.Builder[featureTicket] { return q },
+		Authorize: func(context.Context, resource.Operation, *featureTicket) error { return nil },
+		Actions:   []flint.RecordAction[featureTicket]{betaAction, unregisteredAction},
 	})
 
 	mod := flint.Module{

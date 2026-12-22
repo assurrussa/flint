@@ -19,6 +19,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/ext"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -84,7 +85,7 @@ func newEndpoint(spec RemoteSpec, u *url.URL) *endpoint {
 		metadata: origin + metadataPrefix + u.Path,
 		verify:   spec.verify, clients: clients, slots: make(chan struct{}, maxConcurrent),
 		open: func(ctx context.Context, id Identity) (remoteReader, error) {
-			return flint.From(ctx).OpenRemoteMCP(ctx, id)
+			return ext.MCP(flint.From(ctx)).OpenRemote(ctx, id)
 		},
 	}
 }

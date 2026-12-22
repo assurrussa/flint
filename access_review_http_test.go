@@ -28,20 +28,24 @@ func TestAccessMutationRequiresAnExplicitGeneration(t *testing.T) {
 	panel := flint.New(cfg, flint.Access(flint.AccessConfig{
 		Source:      source,
 		Permissions: []string{"reports.review"},
-		Delegated: map[string]flint.AccessPolicy{
-			"reports.review": func(context.Context, flint.Principal) ([]flint.ScopeRef, error) { return nil, nil },
+		Policies: &flint.AccessPolicies{
+			ByPermission: map[string]flint.BusinessAccessPolicy{
+				"reports.review": func(context.Context, flint.AccessRequest, flint.SnapshotView) (flint.AccessDecision, error) {
+					return flint.AccessDecision{}, nil
+				},
+			},
 		},
 	}))
 	client := laraveltest.New(t, appearanceAppOptions(t, panel, "rights_"))
-	if err := panel.StartAccess(client.Context()); err != nil {
+	if err := panel.Access().Start(client.Context()); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(panel.StopAccess)
+	t.Cleanup(panel.Access().Stop)
 	waitForAccess(t, panel)
 
 	client.GetJSON(path).AssertOK().
 		AssertJSONPath("registeredPermissions", []string{"access.manage", "reports.review"}).
-		AssertJSONPath("permissions", []string{"access.manage"}).
+		AssertJSONPath("permissions", []string{"access.manage", "reports.review"}).
 		AssertJSONPath("snapshot.roles.0.permissions", []string{"access.manage", "reports.review", "reports.retired"})
 
 	payload := map[string]any{"operation": flint.AccessAddMember, "principal": manager}

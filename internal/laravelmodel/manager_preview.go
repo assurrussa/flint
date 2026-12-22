@@ -71,6 +71,10 @@ func (m *manager[T, R]) PreviewForm(
 	if err != nil {
 		return resource.FormPreview{}, err
 	}
-	deps := m.target.previewInputs(draft, m.ParentField())
-	return m.target.preview(ctx, draft, input, search, deps)
+	fp, err := m.target.effectiveFieldPolicy(ctx, draft.Original)
+	if err != nil {
+		return resource.FormPreview{}, err
+	}
+	deps := m.target.previewInputsFor(draft, m.ParentField(), fp)
+	return m.target.previewFor(ctx, draft, input, search, deps, fp)
 }

@@ -15,22 +15,48 @@ import (
 // Precognitive resolves the authorized model and the writer used by its validation rules.
 type Precognitive interface {
 	PrecognitionContext(ctx context.Context, op resource.Operation, id string) (context.Context, error)
+	PrecognitionFieldContext(ctx context.Context, op resource.Operation, id, fieldKey string) (context.Context, error)
 }
 
 func (s *store[T]) PrecognitionContext(ctx context.Context, op resource.Operation, id string) (context.Context, error) {
+	return s.PrecognitionFieldContext(ctx, op, id, "")
+}
+
+func (s *store[T]) PrecognitionFieldContext(
+	ctx context.Context, op resource.Operation, id, fieldKey string,
+) (context.Context, error) {
 	// Keep the policy on the calling panel's connection. Only the validation
 	// queries (e.g. Exists) should follow the form onto its business writer.
-	var err error
+	var row *T
 	switch op {
 	case resource.Create:
-		err = s.Authorize(ctx, op)
+		if err := s.Authorize(ctx, op); err != nil {
+			return nil, err
+		}
 	case resource.Update:
-		err = s.AuthorizeEditRow(ctx, id)
+		found, err := s.find(ctx, id, false)
+		if err != nil {
+			return nil, err
+		}
+		if err := s.authorize(ctx, op, &found); err != nil {
+			return nil, err
+		}
+		row = &found
 	default:
 		return nil, resource.ErrForbidden
 	}
-	if err != nil {
-		return nil, err
+	if fieldKey != "" {
+		f, ok := s.fieldByKey(fieldKey)
+		if !ok {
+			return nil, resource.ErrNotFound
+		}
+		fp, err := s.effectiveFieldPolicy(ctx, row)
+		if err != nil {
+			return nil, err
+		}
+		if !fp.canWrite(f, op) {
+			return nil, resource.ErrForbidden
+		}
 	}
 	return s.formContext(ctx)
 }
@@ -91,9 +117,10 @@ func withLiveRules[T any](
 	fields []binding, op resource.Operation, next func(context.Context, T) (validation.Errors, error),
 ) func(context.Context, T) (validation.Errors, error) {
 	return func(ctx context.Context, row T) (validation.Errors, error) {
+		fp := resolvedFieldPolicyFrom(ctx)
 		var problems validation.Errors
 		for _, b := range fields {
-			if !b.writable(op) {
+			if !fp.canWrite(b.field, op) {
 				continue
 			}
 			input := LiveText{Value: reflect.ValueOf(row).FieldByIndex(b.index).String()}

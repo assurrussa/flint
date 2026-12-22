@@ -1,6 +1,7 @@
 package crud
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io/fs"
@@ -13,6 +14,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"go.laravel.com/db"
 	"go.laravel.com/storage"
 	"go.laravel.com/web"
 
@@ -64,8 +66,14 @@ func (h resourceHandler) readFormMutation(r *web.Request, operation resource.Ope
 		mutation.StoredFiles = make(map[string]string, len(form.Files))
 	}
 	for key, uploads := range form.Files {
-		if operation == resource.Create {
-			applyFilenameDefault(&mutation, settings[key].FilenameField, uploads[0].Name)
+		if operation == resource.Create && settings[key].FilenameField != "" {
+			applyFilename := true
+			if scoped, ok := h.fieldScoped(); ok && scoped.HasFieldPolicy() {
+				applyFilename = scoped.AuthorizeFieldAccess(r, "", settings[key].FilenameField, resource.Create) == nil
+			}
+			if applyFilename {
+				applyFilenameDefault(&mutation, settings[key].FilenameField, uploads[0].Name)
+			}
 		}
 		// A non-empty placeholder allows the ordinary validator to check all
 		// other values before the disk write. Only actual keys reach the model.
@@ -134,11 +142,18 @@ func (h resourceHandler) checkUploads(
 		}
 	}
 	problems := make(map[string]string)
+	scoped, hasPolicy := h.fieldScoped()
+	hasPolicy = hasPolicy && scoped.HasFieldPolicy()
 	for key, uploads := range files {
 		field := settings[key]
 		if field == nil {
 			problems["_form"] = "The request contains an unknown file field."
 			continue
+		}
+		if hasPolicy {
+			if err := scoped.AuthorizeFieldAccess(db.Writer(r), r.PathValue("id"), key, op); err != nil {
+				return nil, h.resourceError(r, err)
+			}
 		}
 		if _, duplicate := mutation.Values[key]; duplicate || len(uploads) != 1 || uploads[0] == nil {
 			problems[key] = "Choose one file to upload."
@@ -152,8 +167,13 @@ func (h resourceHandler) checkUploads(
 	return settings, nil
 }
 
-func (h resourceHandler) formDescriptor() resource.Descriptor {
-	descriptor := h.resource.Definition()
+func (h resourceHandler) formDescriptorFor(
+	ctx context.Context, id string, op resource.Operation,
+) (resource.Descriptor, error) {
+	descriptor, err := h.descriptorFor(ctx, id, op)
+	if err != nil {
+		return resource.Descriptor{}, err
+	}
 	descriptor.Fields = slices.Clone(descriptor.Fields)
 	for i, field := range descriptor.Fields {
 		if field.Upload == nil || field.Upload.Mode != resource.Multipart {
@@ -168,7 +188,7 @@ func (h resourceHandler) formDescriptor() resource.Descriptor {
 			descriptor.Fields[i].Upload = &upload
 		}
 	}
-	return descriptor
+	return descriptor, nil
 }
 
 func fileDisk(r *web.Request, field *resource.Upload) *storage.Disk {

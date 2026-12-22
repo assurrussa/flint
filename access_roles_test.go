@@ -41,10 +41,10 @@ func TestTypedAccessRoleOperations(t *testing.T) {
 			app := laraveltest.New(t, options)
 			app.Command("migrate --force").AssertSuccessful()
 			app.Command("flint:admin:access:bootstrap staff owner").AssertSuccessful()
-			if err := panel.StartAccess(app.Context()); err != nil {
+			if err := panel.Access().Start(app.Context()); err != nil {
 				t.Fatal(err)
 			}
-			t.Cleanup(panel.StopAccess)
+			t.Cleanup(panel.Access().Stop)
 			waitForAccess(t, panel)
 
 			testTypedAccessRoles(t, panel, app)
@@ -57,11 +57,11 @@ func testTypedAccessRoles(t *testing.T, panel *flint.Panel, app *laraveltest.Cli
 	owner := flint.WithPrincipal(app.Context(), flint.Principal{Namespace: "staff", Subject: "owner"})
 	member := flint.Principal{Namespace: "staff", Subject: "operator"}
 	operator := flint.WithPrincipal(app.Context(), member)
-	catalogue, err := panel.ReadAccess(owner)
+	catalogue, err := panel.Access().Read(owner)
 	if err != nil {
 		t.Fatal(err)
 	}
-	gen, err := panel.ChangeAccess(owner, flint.AccessChange{
+	gen, err := panel.Access().Change(owner, flint.AccessChange{
 		ExpectedGeneration: catalogue.Generation, Operation: flint.AccessAddMember, Principal: member,
 	})
 	if err != nil {
@@ -69,35 +69,35 @@ func testTypedAccessRoles(t *testing.T, panel *flint.Panel, app *laraveltest.Cli
 	}
 	role := flint.AccessRole{ID: "reader", Name: "Reader", Permissions: []string{"reports.view"}}
 	assignment := flint.AccessAssignment{Principal: member, RoleID: role.ID, Scope: flint.ScopeRef{Kind: "store", ID: "42"}}
-	if _, err := panel.CreateRole(operator, gen, role); !errors.Is(err, flint.ErrAccessDenied) {
+	if _, err := panel.Access().CreateRole(operator, gen, role); !errors.Is(err, flint.ErrAccessDenied) {
 		t.Fatalf("create by non-manager: %v", err)
 	}
-	created, err := panel.CreateRole(owner, gen, role)
+	created, err := panel.Access().CreateRole(owner, gen, role)
 	if err != nil || created != gen+1 {
 		t.Fatalf("create = %d, %v", created, err)
 	}
-	if _, err := panel.CreateRole(owner, created, role); !errors.Is(err, flint.ErrAccessRoleExists) {
+	if _, err := panel.Access().CreateRole(owner, created, role); !errors.Is(err, flint.ErrAccessRoleExists) {
 		t.Fatalf("duplicate create: %v", err)
 	}
-	if _, err := panel.AssignRole(operator, created, assignment); !errors.Is(err, flint.ErrAccessDenied) {
+	if _, err := panel.Access().AssignRole(operator, created, assignment); !errors.Is(err, flint.ErrAccessDenied) {
 		t.Fatalf("assign by non-manager: %v", err)
 	}
-	if _, err := panel.AssignRole(owner, gen, assignment); !errors.Is(err, flint.ErrAccessConflict) {
+	if _, err := panel.Access().AssignRole(owner, gen, assignment); !errors.Is(err, flint.ErrAccessConflict) {
 		t.Fatalf("assign from stale generation: %v", err)
 	}
-	assigned, err := panel.AssignRole(owner, created, assignment)
+	assigned, err := panel.Access().AssignRole(owner, created, assignment)
 	if err != nil || assigned != created+1 {
 		t.Fatalf("assign = %d, %v", assigned, err)
 	}
-	catalogue, err = panel.ReadAccess(owner)
+	catalogue, err = panel.Access().Read(owner)
 	if err != nil || catalogue.Generation != assigned || !slices.Contains(catalogue.Assignments, assignment) {
 		t.Fatalf("committed scoped assignment: %+v, %v", catalogue, err)
 	}
 	waitAccessGeneration(t, panel, assigned)
-	if err := panel.CheckAccess(operator, "reports.view", assignment.Scope); err != nil {
+	if err := panel.Access().Check(operator, "reports.view", assignment.Scope); err != nil {
 		t.Fatalf("assigned store denied: %v", err)
 	}
-	if err := panel.CheckAccess(operator, "reports.view", flint.ScopeRef{Kind: "store", ID: "43"}); err == nil {
+	if err := panel.Access().Check(operator, "reports.view", flint.ScopeRef{Kind: "store", ID: "43"}); err == nil {
 		t.Fatal("role granted access to another store")
 	}
 }

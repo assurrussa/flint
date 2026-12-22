@@ -82,15 +82,23 @@ func (s *store[T]) SearchChoices(
 	if err != nil {
 		return nil, err
 	}
-	if err := s.authorizeChoiceForm(ctx, builder, id, op); err != nil {
+	row, err := s.authorizeChoiceForm(ctx, builder, id, op)
+	if err != nil {
 		return nil, err
 	}
 	if !publicKey.MatchString(key) || !utf8.ValidString(term) || utf8.RuneCountInString(term) > maxChoiceSearchRunes ||
 		strings.ContainsRune(term, 0) {
 		return nil, resource.ErrInvalidQuery
 	}
+	fp, err := s.effectiveFieldPolicy(ctx, row)
+	if err != nil {
+		return nil, err
+	}
 	for _, relation := range s.relations {
 		if relation.field.field.Key == key && relation.search != nil && relation.field.writable(op) {
+			if !fp.canWrite(relation.field.field, op) {
+				return nil, resource.ErrForbidden
+			}
 			conn, err := s.scopeConnection(ctx, builder)
 			if err != nil {
 				return nil, err
@@ -101,17 +109,22 @@ func (s *store[T]) SearchChoices(
 	return nil, resource.ErrNotFound
 }
 
-func (s *store[T]) authorizeChoiceForm(ctx context.Context, builder *model.Builder[T], id string, op resource.Operation) error {
+func (s *store[T]) authorizeChoiceForm(
+	ctx context.Context, builder *model.Builder[T], id string, op resource.Operation,
+) (*T, error) {
 	switch op {
 	case resource.Create:
-		return s.Authorize(ctx, op)
+		return nil, s.Authorize(ctx, op)
 	case resource.Update:
 		row, err := s.findOn(ctx, s.trashScope(builder, false), id, false, true)
 		if err != nil {
-			return err
+			return nil, err
 		}
-		return s.authorize(ctx, op, &row)
+		if err := s.authorize(ctx, op, &row); err != nil {
+			return nil, err
+		}
+		return &row, nil
 	default:
-		return resource.ErrForbidden
+		return nil, resource.ErrForbidden
 	}
 }

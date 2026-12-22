@@ -122,6 +122,11 @@ func (h resourceHandler) retryFileProcessing(r *web.Request) *web.Response {
 	if err != nil {
 		return h.resourceError(r, err)
 	}
+	if scoped, ok := h.fieldScoped(); ok && scoped.HasFieldPolicy() {
+		if err := scoped.AuthorizeFieldAccess(db.Writer(r), target.RecordID, target.Field, resource.Update); err != nil {
+			return h.resourceError(r, err)
+		}
+	}
 	retry, ok := field.Processing.(resource.FileProcessingRetry)
 	if !ok {
 		return h.resourceError(r, resource.ErrNotFound)

@@ -29,7 +29,7 @@ func (h resourceHandler) precognition(op resource.Operation) web.Handler {
 		if !ok {
 			return web.Abort(http.StatusForbidden)
 		}
-		ctx, err := policy.PrecognitionContext(db.Writer(r.Context()), op, r.PathValue("id"))
+		ctx, err := policy.PrecognitionFieldContext(db.Writer(r.Context()), op, r.PathValue("id"), field.Key)
 		if err != nil {
 			return h.resourceError(r, err)
 		}

@@ -130,7 +130,7 @@ func TestBackgroundExportWorkerRestart(t *testing.T) {
 	req := flint.QueueExportRequest{
 		IdempotencyKey: "restart", Request: flint.ExportRequest{Format: excel.CSV, RecordIDs: []string{"1"}},
 	}
-	op, err := h.panel.QueueExport(ctx, exportKey, req)
+	op, err := h.panel.Operations().QueueExport(ctx, exportKey, req)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -147,7 +147,7 @@ func TestBackgroundExportWorkerRestart(t *testing.T) {
 	if info, err := os.Stat(filepath.Join(restartObjects(root), files[0].Name(), "data")); err != nil || info.Size() == 0 {
 		t.Fatalf("worker did not finish the private PUT: %v", err)
 	}
-	if _, err := h.panel.OpenExport(ctx, op.ID); !errors.Is(err, flint.ErrOperationPending) {
+	if _, err := h.panel.Operations().OpenExport(ctx, op.ID); !errors.Is(err, flint.ErrOperationPending) {
 		t.Fatalf("released an uncommitted file: %v", err)
 	}
 	// Move only the operation lease. The original queue reservation stays live.
@@ -162,7 +162,7 @@ func TestBackgroundExportWorkerRestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	runExportWorker(t, root, key, "recover")
-	result, err := h.panel.QueueExport(ctx, exportKey, req)
+	result, err := h.panel.Operations().QueueExport(ctx, exportKey, req)
 	if err != nil || result.ID != op.ID || result.Attempt != 2 || result.Status != flint.OperationReady {
 		t.Fatalf("expected one recovered operation, got %+v: %v", result, err)
 	}
@@ -181,7 +181,7 @@ func checkRecoveredExport(t *testing.T, h historyFixture, id, root, orphan strin
 	if err != nil || len(files) != 1 || files[0].Name() == orphan {
 		t.Fatalf("cleanup must keep only the replacement file: %v, %v", files, err)
 	}
-	file, err := h.panel.OpenExport(h.actor(), id)
+	file, err := h.panel.Operations().OpenExport(h.actor(), id)
 	if err != nil {
 		t.Fatal(err)
 	}

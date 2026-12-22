@@ -217,10 +217,10 @@ func TestMiddlewareSkippedInRolePreviewAndRejectsNilAtStartup(t *testing.T) {
 		}),
 		Packages: []laravel.Package{panel},
 	})
-	if err := panel.StartAccess(client.Context()); err != nil {
+	if err := panel.Access().Start(client.Context()); err != nil {
 		t.Fatalf("StartAccess failed: %v", err)
 	}
-	t.Cleanup(panel.StopAccess)
+	t.Cleanup(panel.Access().Stop)
 	waitForAccess(t, panel)
 
 	ownerClient := client.WithHeader("X-Test-Subject", "owner")
@@ -249,10 +249,10 @@ func TestMiddlewareSkippedInRolePreviewAndRejectsNilAtStartup(t *testing.T) {
 			}),
 			Packages: []laravel.Package{home},
 		})
-		if err := home.StartAccess(app.Context()); err != nil {
+		if err := home.Access().Start(app.Context()); err != nil {
 			t.Fatal(err)
 		}
-		t.Cleanup(home.StopAccess)
+		t.Cleanup(home.Access().Stop)
 		waitForAccess(t, home)
 		viewer := app.WithHeader("X-Test-Subject", "owner")
 		viewer.Get("/panel").AssertOK().AssertInertia("Host/Report")

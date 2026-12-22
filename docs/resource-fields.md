@@ -13,6 +13,7 @@ The server checks the resource's policy and write rules on every save.
 | The text or link shown on a list | [DisplayUsing](#format-the-list-value-of-an-existing-field) or [LinkUsing](#links-from-a-resource-field) |
 | A photo, avatar or document | [Image, Avatar or File](resource-files.md) |
 | An article or HTML source | [RichText or HTML](rich-text.md) |
+| Per-role or per-record field visibility | [AuthorizeFields and AuthorizeRecordFields](organization-fields.md) |
 | Where to open a record | [Page, modal or drawer](#resource-presentation) |
 
 ## Text length and help

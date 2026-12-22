@@ -36,7 +36,7 @@ Personal notifications are unavailable during role preview.
 Убедитесь, что веб-приложение и воркер используют один префикс таблиц.
 В React и Vue в шапке появится колокольчик.
 
-Когда выгрузка готова, вызовите `panel.Notify(ctx, msg)`. Передайте
+Когда выгрузка готова, вызовите `panel.Inbox().Notify(ctx, msg)`. Передайте
 проверенный контекст получателя и `flint.InboxMessage` с заголовком,
 текстом и постоянным `IdempotencyKey` этого события. Повторная отправка
 того же сообщения с тем же ключом сохраняет статус прочтения.
@@ -66,7 +66,7 @@ msg := flint.InboxMessage{
     Destination:    "reviews",
     Reference:      "478",
 }
-if err := panel.Notify(ctx, msg); err != nil {
+if err := panel.Inbox().Notify(ctx, msg); err != nil {
     return err
 }
 ```
@@ -87,7 +87,7 @@ to an [OperationScope](background-operations.md#identity-and-data-scope).
 membership, restore that partition for the worker and preserve the Laravel
 application and panel database. Choose stable keys across restarts.
 
-`Notify` uses the native [Laravel Go notification channel](https://laravel.com/go/docs/notifications)
+`Inbox().Notify` uses the native [Laravel Go notification channel](https://laravel.com/go/docs/notifications)
 named `flint.NotificationInbox`. On the panel database, pass the transaction
 context to deliver atomically with a write. See the
 [moderation handler](../examples/starter/web/testdata/consumer/reviews.go).
@@ -99,8 +99,8 @@ When using built-in Access inside a transaction, the panel reads the access
 catalogue through that transaction. Pass the original panel connection to
 the delivery methods and preserve it in custom scope adapters.
 
-For deferred delivery, call `panel.QueueNotification(ctx, msg)` in place of
-`Notify`. Configure the host's Laravel queue, apply its migrations and run
+For deferred delivery, call `panel.Inbox().Queue(ctx, msg)` in place of
+`Inbox().Notify`. Configure the host's Laravel queue, apply its migrations and run
 `go run . queue:work` with the same module, policies and scope adapter. A
 worker rechecks admission and the original partition before storing the
 message. A request-only policy cannot authorize queued delivery.
@@ -166,10 +166,10 @@ preserves the open list's read boundary. No socket connection is required.
 
 ## Preferences and My operations
 
-`Notify` and `QueueNotification` explicitly select the inbox. To let an
+`Inbox().Notify` and `Inbox().Queue` explicitly select the inbox. To let an
 administrator choose the channel, add `flint.NotificationInbox` to the
 event's allowed channels in [notification preferences](notification-preferences.md).
-In `VerifiedContacts`, obtain `panel.InboxContact(ctx)` for the verified
+In `VerifiedContacts`, obtain `panel.Inbox().Contact(ctx)` for the verified
 recipient and include it under that key. Follow the resolved choice,
 including a disabled event.
 
@@ -179,7 +179,7 @@ and its own unread status. To announce an important result, use
 `flint.InboxMessage{IdempotencyKey: notice.IdempotencyKey, Kind: notice.Event,
 Title: "Export ready", Destination: "flint.operations", Reference: notice.Operation.ID}.Messages(nil)`
 from the message builder. In the resolver, check the current export policy
-and `panel.ReadOperation(r.Context(), id)` before linking to
+and `panel.Operations().Read(r.Context(), id)` before linking to
 `flint.PanelURL(r, "/operations") + "#" + op.ID`. The
 [integration test](../background_notifications_test.go) demonstrates both
 read states and revocation.

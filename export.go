@@ -8,6 +8,7 @@ import (
 
 	"github.com/assurrussa/flint/internal/exporting"
 	"github.com/assurrussa/flint/internal/laravelmodel"
+	"github.com/assurrussa/flint/resource"
 )
 
 type (
@@ -33,11 +34,11 @@ var (
 // Export opts in to downloading a model-backed collection.
 func Export[T any]() *ExportOptions[T] { return &ExportOptions[T]{} }
 
-// ExportRecords prepares the whole authorized selection. The caller must
+// Export prepares the whole authorized selection. The caller must
 // close the returned file even if it does not finish reading it. With a
-// journal configured, call ExportRecords outside any host transaction.
-func (p *Panel) ExportRecords(ctx context.Context, key string, request ExportRequest) (*ExportFile, error) {
-	ctx, model, err := p.resourceOperation(db.ReadFromWriter(ctx), key, p.operationContext)
+// journal configured, call Export outside any host transaction.
+func (s RecordService) Export(ctx context.Context, key string, request ExportRequest) (*ExportFile, error) {
+	ctx, model, err := s.panel.resourceOperation(db.ReadFromWriter(ctx), key, s.panel.operationContext)
 	if err != nil {
 		return nil, err
 	}
@@ -49,21 +50,22 @@ func (p *Panel) ExportRecords(ctx context.Context, key string, request ExportReq
 }
 
 // ExportRows prepares a bounded download for a host-owned list with no CRUD
-// registration. The caller owns the route and supplies a server-controlled
-// source. The context must carry the verified panel principal. Close the
-// returned file even if it is not delivered.
-func (p *Panel) ExportRows(ctx context.Context, source StandaloneExport, format excel.Format) (*ExportFile, error) {
-	return p.ExportRowsWithOptions(ctx, source, format, excel.FormatOptions{})
-}
-
-// ExportRowsWithOptions applies server-controlled codec options to ExportRows.
-// Set a CSV delimiter only when exporting CSV. The default delimiter is a comma.
-func (p *Panel) ExportRowsWithOptions(
-	ctx context.Context, source StandaloneExport, format excel.Format, options excel.FormatOptions,
+// registration. Pass at most one excel.FormatOptions for server-controlled
+// codec settings (for example a CSV delimiter). Close the returned file even
+// if it is not delivered.
+func (s RecordService) ExportRows(
+	ctx context.Context, source StandaloneExport, format excel.Format, options ...excel.FormatOptions,
 ) (*ExportFile, error) {
-	ctx, _, err := p.operationContext(db.ReadFromWriter(ctx))
+	if len(options) > 1 {
+		return nil, resource.ErrInvalidQuery
+	}
+	var opts excel.FormatOptions
+	if len(options) == 1 {
+		opts = options[0]
+	}
+	ctx, _, err := s.panel.operationContext(db.ReadFromWriter(ctx))
 	if err != nil {
 		return nil, err
 	}
-	return exporting.PrepareStandalone(ctx, source, format, options)
+	return exporting.PrepareStandalone(ctx, source, format, opts)
 }

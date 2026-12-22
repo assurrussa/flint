@@ -50,19 +50,19 @@ func checkRecordOperations(t *testing.T, dialect string) {
 	const detailURL = "/admin/navigation/records/categories/"
 	pages := client.ActingAs(&user)
 	pages.Get(detailURL + otherID).AssertStatus(http.StatusNotFound)
-	if _, err := panel.ReadRecord(actor, key, otherID); !errors.Is(err, resource.ErrNotFound) {
+	if _, err := panel.Records().Read(actor, key, otherID); !errors.Is(err, resource.ErrNotFound) {
 		t.Fatalf("cross-team detail: %v", err)
 	}
-	if _, err := panel.ReadRecordForUpdate(actor, key, otherID); !errors.Is(err, resource.ErrNotFound) {
+	if _, err := panel.Records().ReadForUpdate(actor, key, otherID); !errors.Is(err, resource.ErrNotFound) {
 		t.Fatalf("cross-team edit form: %v", err)
 	}
 	id := strconv.FormatInt(fixture.locked.ID, 10)
-	before, err := panel.ReadRecordForUpdate(actor, key, id)
+	before, err := panel.Records().ReadForUpdate(actor, key, id)
 	if err != nil {
 		t.Fatal(err)
 	}
 	saved := raceRecordUpdate(t, actor, panel, before)
-	detail, err := panel.ReadRecord(actor, key, id)
+	detail, err := panel.Records().Read(actor, key, id)
 	want := map[string]any{
 		"name": fixture.locked.Name, "description": saved.Values["description"], "enabled": fixture.locked.Enabled,
 		"locked": fixture.locked.Locked,
@@ -91,7 +91,7 @@ func raceRecordUpdate(t *testing.T, ctx context.Context, panel *flint.Panel, bef
 	for i, description := range []string{"first caller", "second caller"} {
 		workers.Go(func() {
 			<-start
-			results[i].out, results[i].err = panel.UpdateRecord(ctx, "categories", before.ID, resource.UpdateCommand{
+			results[i].out, results[i].err = panel.Records().Update(ctx, "categories", before.ID, resource.UpdateCommand{
 				Revision: before.Revision,
 				Values:   map[string]any{"description": description},
 			})

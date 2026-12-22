@@ -16,7 +16,7 @@ import (
 	"github.com/assurrussa/flint/examples/starter/database/seeders"
 	"github.com/assurrussa/flint/examples/starter/models"
 	"github.com/assurrussa/flint/examples/starter/policies"
-	"github.com/assurrussa/flint/locks"
+	"github.com/assurrussa/flint/integrations/locks"
 	"github.com/assurrussa/flint/resource"
 )
 

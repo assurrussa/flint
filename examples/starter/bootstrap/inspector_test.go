@@ -49,7 +49,7 @@ func TestStarterInspectorRequiresIndependentAccess(t *testing.T) {
 			}
 			// Flint compiles module permissions when Laravel registers the panel.
 			laraveltest.New(t, options)
-			permissions := panel.AccessPermissions()
+			permissions := panel.Access().Permissions()
 			for _, permission := range []string{"inspector.view", "inspector.debug"} {
 				if slices.Contains(permissions, permission) != tc.enabled {
 					t.Errorf("unexpected registration of %s, want enabled=%t", permission, tc.enabled)
