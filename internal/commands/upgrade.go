@@ -198,7 +198,7 @@ func (c *upgradeCommand) inspectUIWorkspace(client, uiDir string, report *Upgrad
 }
 
 func (c *upgradeCommand) scaffoldSDKRange(client string) string {
-	const fallback = "^1.0.0-rc.2"
+	const fallback = "^1.0.0"
 	if c.scaffoldFiles == nil {
 		return fallback
 	}

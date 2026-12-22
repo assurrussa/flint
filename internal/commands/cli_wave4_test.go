@@ -14,9 +14,9 @@ import (
 
 func testScaffoldFS() fstest.MapFS {
 	reactPkg := `{"name":"flint-react-panel","scripts":{"dev":"vite","build":"vite build"},` +
-		`"dependencies":{"@assurrussa/flint-react":"^1.0.0-rc.2"}}`
+		`"dependencies":{"@assurrussa/flint-react":"^1.0.0"}}`
 	vuePkg := `{"name":"flint-vue-panel","scripts":{"dev":"vite","build":"vite build"},` +
-		`"dependencies":{"@assurrussa/flint-vue":"^1.0.0-rc.2"}}`
+		`"dependencies":{"@assurrussa/flint-vue":"^1.0.0"}}`
 	return fstest.MapFS{
 		"ui/scaffold/react/package.json":   {Data: []byte(reactPkg)},
 		"ui/scaffold/react/vite.config.ts": {Data: []byte("export default {}\n")},

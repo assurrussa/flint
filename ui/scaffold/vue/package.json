@@ -9,7 +9,7 @@
     "typecheck:extensions": "node ./node_modules/@assurrussa/flint-vue/typecheck.mjs"
   },
   "dependencies": {
-    "@assurrussa/flint-vue": "^1.0.0-rc.2",
+    "@assurrussa/flint-vue": "^1.0.0",
     "@inertiajs/vue3": "^3.8.0",
     "vue": "^3.5.0"
   },

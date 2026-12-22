@@ -9,7 +9,7 @@
     "typecheck:extensions": "node ./node_modules/@assurrussa/flint-react/typecheck.mjs"
   },
   "dependencies": {
-    "@assurrussa/flint-react": "^1.0.0-rc.2",
+    "@assurrussa/flint-react": "^1.0.0",
     "@inertiajs/react": "^3.8.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"

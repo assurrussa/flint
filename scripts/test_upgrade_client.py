@@ -39,6 +39,18 @@ class UpgradeChecks(unittest.TestCase):
             manifest.write_text(target)
             self.assertIsNone(vite_update(ui, self.host))
 
+    @staticmethod
+    def lock_for_archive(client):
+        name = f"@assurrussa/flint-{client}"
+        archive = Path(f"ui/sdk/flint-{client}.tgz")
+        contents = archive.read_bytes()
+        expected = archive_proof(contents, name)
+        with tarfile.open(archive, "r:gz") as source:
+            entry = json.load(source.extractfile("package/package.json"))
+        entry["resolved"] = "file:flint-sdk.tgz"
+        entry["integrity"] = expected["integrity"]
+        return {"packages": {"node_modules/" + name: entry}}
+
     def test_corrupt_archive_and_integrity(self):
         for client in ("react", "vue"):
             ui = self.host / "flint-ui" / client
@@ -47,7 +59,7 @@ class UpgradeChecks(unittest.TestCase):
             lock = ui / "package-lock.json"
             original = Path(f"ui/sdk/flint-{client}.tgz")
             shutil.copyfile(original, archive)
-            shutil.copyfile(f"ui/scaffold/{client}/package-lock.json", lock)
+            lock.write_text(json.dumps(self.lock_for_archive(client)))
             cmd = [sys.executable, "-B", "scripts/upgrade_client.py", ui, ".", "preflight"]
             subprocess.run(cmd, check=True)
             archive.write_bytes(b"damaged archive")
@@ -93,7 +105,7 @@ class UpgradeChecks(unittest.TestCase):
             ui = self.host / "flint-ui" / client
             ui.mkdir(parents=True)
             sdk = Path(f"ui/sdk/flint-{client}.tgz").read_bytes()
-            data = json.loads(Path(f"ui/scaffold/{client}/package-lock.json").read_text())
+            data = self.lock_for_archive(client)
             path = f"node_modules/@assurrussa/flint-{client}"
             entry = data["packages"][path]
             changes = {

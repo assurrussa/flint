@@ -14,10 +14,13 @@
     "examples/laravel-driver",
     "examples/starter",
     "integrations/analytics",
+    "integrations/authhub",
     "integrations/gouploads",
+    "integrations/locks",
     "integrations/mcp",
     "integrations/mediaresizer",
     "integrations/notifyhub",
+    "integrations/oidc",
     "realtime"
   ],
   "excludeFolders": [

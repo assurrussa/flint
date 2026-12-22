@@ -13,6 +13,7 @@ import tempfile
 import threading
 import time
 
+from build_flint_assets import build_assets_module
 from check_all import concurrency
 from fixture_env import fixture_environment
 from release_candidate import ReleasedSeries, next_candidate
@@ -61,13 +62,30 @@ def identity():
 def artifacts(head):
     hashes = {}
     for client in CLIENTS:
-        for path in (f'ui/sdk/flint-{client}.tgz', f'ui/sdk/flint-{client}-components.tgz',
-                     f'ui/dist/{client}/flint-manifest.json',
-                     f'ui/scaffold/{client}/package-lock.json'):
-            data = Path(path).read_bytes()
-            require(data == subprocess.check_output(['git', 'show', head + ':' + path], stderr=subprocess.PIPE),
-                    'Artifact differs from the selected commit')
-            hashes[path] = hashlib.sha256(data).hexdigest()
+        scaffold_pkg = f'ui/scaffold/{client}/package.json'
+        scaffold_data = Path(scaffold_pkg).read_bytes()
+        require(scaffold_data == subprocess.check_output(['git', 'show', head + ':' + scaffold_pkg], stderr=subprocess.PIPE),
+                'Artifact differs from the selected commit')
+        hashes[scaffold_pkg] = hashlib.sha256(scaffold_data).hexdigest()
+
+        for path in (f'ui/dist/{client}/flint-manifest.json',
+                     f'ui/packages/flint-{client}/package.json',
+                     f'ui/packages/flint-{client}-components/package.json',
+                     f'ui/sdk/flint-{client}.tgz',
+                     f'ui/sdk/flint-{client}-components.tgz'):
+            target = Path(path)
+            require(target.is_file(), 'Missing built UI artifact: ' + path)
+            hashes[path] = hashlib.sha256(target.read_bytes()).hexdigest()
+
+    with tempfile.TemporaryDirectory(prefix='flint-assets-check-') as staged:
+        out = Path(staged) / 'flint-assets'
+        build_assets_module(ROOT / 'ui' / 'dist', out)
+        for client in CLIENTS:
+            staged_manifest = out / client / 'dist' / 'flint-manifest.json'
+            require(staged_manifest.is_file()
+                    and staged_manifest.read_bytes() == Path(f'ui/dist/{client}/flint-manifest.json').read_bytes(),
+                    'Staged flint-assets manifest mismatch for ' + client)
+        hashes['flint-assets/go.mod'] = hashlib.sha256((out / 'go.mod').read_bytes()).hexdigest()
     return hashes
 
 
@@ -109,7 +127,7 @@ def comparison(head, tag, preflight=False):
         git('merge-base', '--is-ancestor', base, head)
         changes = git('diff', '--name-only', '--no-renames', '-z', base, head).strip('\0').split('\0')
         require(all(path in ('', 'README.md', 'CHANGELOG.md', 'SECURITY.md') or
-                    re.fullmatch(r'docs/[^/]+\.md', path) for path in changes),
+                    re.fullmatch(r'docs/(?:ru/)?[^/]+\.md', path) for path in changes),
                 'Executable or migration changes since RC require a new RC')
         return base, previous
     base, previous = upgrade_sources(head)[0]

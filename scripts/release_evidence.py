@@ -257,7 +257,10 @@ def sdk_archives(data, report, installing, log=None):
         proof = {}
         for stage, revision in (('before', baseline), ('after', report['commit'])):
             entry = item.get(stage, {})
-            contents = subprocess.check_output(['git', 'show', revision + ':' + path], stderr=subprocess.PIPE)
+            if stage == 'after' and Path(path).is_file():
+                contents = Path(path).read_bytes()
+            else:
+                contents = subprocess.check_output(['git', 'show', revision + ':' + path], stderr=subprocess.PIPE)
             expected = archive_proof(contents, name)
             if stage == 'after':
                 require(expected['sha256'] == report['artifacts'][path], 'Changed SDK archive')
