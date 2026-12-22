@@ -167,8 +167,10 @@ func (c *makeFieldCommand) Run(_ context.Context, output *console.Console) error
 	output.Line(fmt.Sprintf("Add %s.%s() or %s.%sFor(key, label, options...) to Resource.Fields.",
 		pkg, data.FuncName, pkg, data.FuncName))
 	for _, target := range targets {
-		output.Line(fmt.Sprintf("Register fields: { %q: %q } in flintBuild for %s, then rebuild the client.",
-			component, componentImport(target.client, paths[target.client]), target.client))
+		output.Line(fmt.Sprintf(
+			"Auto-discovered when fieldsDir: './fields' is configured, or register fields: { %q: %q } in flintBuild for %s.",
+			component, componentImport(target.client, paths[target.client]), target.client,
+		))
 	}
 	return nil
 }

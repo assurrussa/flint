@@ -75,7 +75,7 @@ export function manifest(dir, client, standalone = false, requireForm = false) {
     if (!keys.framework || Object.keys(sdk.peerDependencies).length !== 1 || Object.keys(sdk.dependencies ?? {}).length) {
       problems.push(id + ' must only require ' + client)
     }
-    for (const file of ['datagrid.css', 'form.css']) {
+    for (const file of ['datagrid.css', 'form.css', 'ui.css']) {
       if (!files.has('package/' + file)) problems.push(id + ' missing ' + file)
     }
   }
@@ -84,7 +84,7 @@ export function manifest(dir, client, standalone = false, requireForm = false) {
   }
   // The two conditions can share a target. Validate each in this archive,
   // even when both revisions still expose the exact same export map.
-  const entries = standalone ? ['.', './datagrid'] : ['.', './build', './datagrid']
+  const entries = standalone ? ['.', './datagrid', './ui'] : ['.', './build', './datagrid']
   if (standalone || requireForm || Object.hasOwn(sdk.exports ?? {}, './form')) entries.push('./form')
   for (const entry of entries) {
     for (const condition of ['types', 'import']) {

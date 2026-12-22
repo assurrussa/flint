@@ -2,9 +2,11 @@ import type { Router } from '@inertiajs/core'
 
 import type { ShellProps } from './contracts.ts'
 import { installFeedback, notifyServer, type FlintMountOptions } from './feedback.ts'
-import { currentLocale, registerMessages, translate } from './locale.ts'
+import { currentLocale, ensureLocale, registerMessages, translate } from './locale.ts'
 import { installNavigationBadges } from './navigationBadges.ts'
 import { installSettingsNavigation } from './settingsDraft.ts'
+
+export { ensureLocale }
 
 export function bootPanel(
   router: Router, props: ShellProps & Record<string, unknown>, notification: unknown, options: FlintMountOptions,

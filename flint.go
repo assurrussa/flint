@@ -22,9 +22,9 @@ import (
 
 	"github.com/assurrussa/flint/inspector"
 	"github.com/assurrussa/flint/internal/adminauth"
-	"github.com/assurrussa/flint/internal/clientbundle"
 	"github.com/assurrussa/flint/internal/featuregate"
 	"github.com/assurrussa/flint/internal/laravelmodel"
+	"github.com/assurrussa/flint/internal/locale"
 	modadminauth "github.com/assurrussa/flint/internal/modules/adminauth"
 	admincrud "github.com/assurrussa/flint/internal/modules/crud"
 	"github.com/assurrussa/flint/internal/modules/dashboard"
@@ -204,6 +204,7 @@ type panelConfig struct {
 	adminProfile         *ProfileEditor
 	access               *AccessConfig
 	notifications        *notifprefs.Service
+	locales              locale.Options
 }
 
 // Registration is a resource returned by [Model]. Pass it to [CRUD] or
@@ -300,6 +301,8 @@ func newPanel(cfg Config, modules []Module) *Panel {
 				resolved.notifications = notifprefs.New(feature.cfg.Config)
 				cloned = resolved.notifications.Bind(cloned, resolved.BasePath)
 			}
+		case locale.Options:
+			resolved.locales = feature
 		}
 		owned = append(owned, cloned)
 	}
@@ -345,7 +348,7 @@ func (p *Panel) Register(registrar *laravel.Registrar) error {
 		return err
 	}
 
-	bundle, err := clientbundle.Load(p.config.Client, p.config.ClientFS, browserFiles)
+	bundle, err := p.loadClientBundle(registrar.Config().App.Env)
 	if err != nil {
 		return err
 	}
@@ -384,7 +387,9 @@ func (p *Panel) Register(registrar *laravel.Registrar) error {
 	handler.config.adminSecurity.RegisterMailViews(registrar)
 	p.registerServices(registrar, handler.operations)
 	registrar.Views("flint", panelViews)
-	registrar.Assets("flint", bundle.Files)
+	if bundle.Files != nil {
+		registrar.Assets("flint", bundle.Files)
+	}
 	registrar.Migrations(bindMigrationPrefix(handler.registry.Migrations, prefix)...)
 	// Commands remain discoverable independently of feature registration.
 	p.registerCommands(registrar, handler, bundle, prefix, invitation)

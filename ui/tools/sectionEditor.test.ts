@@ -1,3 +1,4 @@
+import { ensureLocale } from '../src/shared/locale.ts'
 import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
 import { setImmediate } from 'node:timers/promises'
@@ -71,6 +72,8 @@ function liveEditor() {
   editor.set('account', 'Bob')
   return editor
 }
+
+await ensureLocale('ru')
 
 test('a live hint cannot clear a section rejection or interrupt validation of a different draft', async t => {
   const city = Promise.withResolvers<Response>()

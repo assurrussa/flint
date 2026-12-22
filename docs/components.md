@@ -25,9 +25,7 @@ From the directory with your `package.json` inside a Go application that
 Use React 18.2 or 19 and your existing React DOM renderer.
 
 ```sh
-flint=$(go list -m -f '{{.Dir}}' github.com/assurrussa/flint)
-cp "$flint/ui/sdk/flint-react-components.tgz" .
-npm install ./flint-react-components.tgz
+npm install @assurrussa/flint-react-components
 ```
 
 ### Install for Vue
@@ -36,10 +34,14 @@ Use Vue 3.5 or a compatible 3.x release. The package ships compiled components.
 Your app can keep its own Vue compiler for its pages.
 
 ```sh
-flint=$(go list -m -f '{{.Dir}}' github.com/assurrussa/flint)
-cp "$flint/ui/sdk/flint-vue-components.tgz" .
-npm install ./flint-vue-components.tgz
+npm install @assurrussa/flint-vue-components
 ```
+
+Each standalone package exposes three subpath entries (plus `.` re-exporting all of them):
+
+- `/datagrid` — `DataGrid`, `GridLayoutEditor`, and layout helpers
+- `/form` — `Form`, `Wizard`, and form state helpers
+- `/ui` — Inertia-free primitives (`Alert`, `Badge`, `Button`, `Checkbox`, `ChoicePicker`, `Drawer`, `FormField`, `Icon`, `IconButton`, `Input`, `Modal`, `Panel`, `Rating`, `Select`, `Tabs`, `Tooltip`, `TreePicker`)
 
 Commit the selected archive and the npm manifests together. A frontend
 without a Go module can copy the archive from the same Flint checkout.

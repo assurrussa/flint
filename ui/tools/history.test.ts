@@ -1,3 +1,4 @@
+import { ensureLocale } from '../src/shared/locale.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
@@ -15,6 +16,8 @@ const second = { ...first, id: '9007199254741002', revision: '2', kind: 'record.
 const attached = { ...first, id: '9007199254741000', kind: 'relation.attached', version: false }
 const page = { entries: [second, attached, first], revision: '2', compareUrl: url + '/diff', restoreUrl: url + '/restore' }
 const price = { key: 'price', label: 'Price', before: '2', after: '1' }
+
+await ensureLocale('ru')
 
 test('reporting views is opt-in and runs once per opening even on failure', async t => {
   const report = createViewReporter()

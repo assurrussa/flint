@@ -19,11 +19,17 @@ func TestArtisanCLICommandsDiscoveryDoctorAndGeneratedCodeCompilation(t *testing
 	// 1. Generators and diagnostics are discoverable via Laravel's command list.
 	list := client.Command("list").AssertSuccessful().Stdout
 	for _, name := range []string{
+		"flint:install",
+		"flint:upgrade",
 		"flint:make:resource",
 		"flint:make:page",
 		"flint:make:module",
 		"flint:make:widget",
 		"flint:make:field",
+		"flint:make:grid",
+		"flint:make:form",
+		"flint:make:action",
+		"flint:make:relation-manager",
 		"flint:doctor",
 	} {
 		if !strings.Contains(list, name) {
@@ -83,6 +89,22 @@ func TestArtisanCLICommandsDiscoveryDoctorAndGeneratedCodeCompilation(t *testing
 		"flint:make:field --dir=%s --pkg=generatedpanel --ui-dir=%s --client=both StockCode",
 		outDir, uiDir,
 	)).AssertSuccessful()
+	client.Command(fmt.Sprintf(
+		"flint:make:grid --auth=host --dir=%s --pkg=generatedpanel SalesReport",
+		outDir,
+	)).AssertSuccessful()
+	client.Command(fmt.Sprintf(
+		"flint:make:form --auth=panel --dir=%s --pkg=generatedpanel PartnerInvite",
+		outDir,
+	)).AssertSuccessful()
+	client.Command(fmt.Sprintf(
+		"flint:make:action --form --danger --dir=%s --pkg=generatedpanel ApproveOrder",
+		outDir,
+	)).AssertSuccessful()
+	client.Command(fmt.Sprintf(
+		"flint:make:relation-manager --allow-create --allow-edit --dir=%s --pkg=generatedpanel OrderItems",
+		outDir,
+	)).AssertSuccessful()
 
 	smokeTest := filepath.Join(outDir, "generated_test.go")
 	if err := os.WriteFile(smokeTest, []byte(generatedRegistrationTest), 0o600); err != nil {
@@ -96,6 +118,10 @@ func TestArtisanCLICommandsDiscoveryDoctorAndGeneratedCodeCompilation(t *testing
 		filepath.Join(outDir, "stock.go"),
 		filepath.Join(outDir, "revenue_pulse.go"),
 		filepath.Join(outDir, "stock_code.go"),
+		filepath.Join(outDir, "sales_report_grid.go"),
+		filepath.Join(outDir, "partner_invite_form.go"),
+		filepath.Join(outDir, "approve_order_action.go"),
+		filepath.Join(outDir, "order_items_relation_manager.go"),
 		smokeTest,
 	}
 	args := append([]string{"test", "-mod=readonly"}, goFiles...)

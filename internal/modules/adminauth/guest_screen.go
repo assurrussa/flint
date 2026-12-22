@@ -4,6 +4,8 @@ import (
 	"html/template"
 	"net/url"
 	"strings"
+
+	"github.com/assurrussa/flint/internal/locale"
 )
 
 const (
@@ -63,23 +65,34 @@ type guestScreenView struct {
 	Utilities *guestUtilities `json:"utilities,omitempty"`
 }
 
+type guestLocaleLink struct {
+	Code       string `json:"code"`
+	Label      string `json:"label"`
+	ShortLabel string `json:"shortLabel,omitempty"`
+	URL        string `json:"url"`
+}
+
 type guestUtilities struct {
-	English    string `json:"english"`
-	Russian    string `json:"russian"`
-	Theme      string `json:"theme"`
-	ThemeLabel string `json:"themeLabel"`
+	English    string            `json:"english,omitempty"`
+	Russian    string            `json:"russian,omitempty"`
+	Locales    []guestLocaleLink `json:"locales,omitempty"`
+	Theme      string            `json:"theme"`
+	ThemeLabel string            `json:"themeLabel"`
 }
 
 type guestScreenBuilder struct {
 	guestScreenView
-	data map[string]any
-	base string
-	lang string
-	mode string
+	data    map[string]any
+	base    string
+	lang    string
+	mode    string
+	locales locale.Options
 }
 
-func makeGuestScreen(screen, title, notice, base, lang, mode string, data map[string]any) guestScreenView {
-	b := guestScreenBuilder{data: data, base: base, lang: lang, mode: mode}
+func makeGuestScreen(
+	screen, title, notice, base, lang, mode string, locales locale.Options, data map[string]any,
+) guestScreenView {
+	b := guestScreenBuilder{data: data, base: base, lang: lang, mode: mode, locales: locales}
 	b.Title, b.Notice = b.text(title), b.text(notice)
 	b.Forms, b.Links, b.Codes = []guestForm{}, []guestLink{}, []string{}
 	switch screen {
@@ -161,8 +174,23 @@ func (b *guestScreenBuilder) enableUtilities() {
 	case ThemeModeDark:
 		current, next = "Dark", "System"
 	}
+	supported := resolvedGuestLocales(b.locales)
+	links := make([]guestLocaleLink, 0, len(supported))
+	var english, russian string
+	for _, spec := range supported {
+		href := query("lang", spec.Code)
+		links = append(links, guestLocaleLink{
+			Code: spec.Code, Label: spec.Label, ShortLabel: spec.ShortLabel, URL: href,
+		})
+		switch strings.ToLower(spec.Code) {
+		case "en":
+			english = href
+		case "ru":
+			russian = href
+		}
+	}
 	b.Utilities = &guestUtilities{
-		English: query("lang", "en"), Russian: query("lang", "ru"), Theme: query("theme", strings.ToLower(next)),
+		English: english, Russian: russian, Locales: links, Theme: query("theme", strings.ToLower(next)),
 		ThemeLabel: b.text("Theme") + " · " + b.text(current) + " → " + b.text(next),
 	}
 }

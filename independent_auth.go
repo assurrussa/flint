@@ -136,7 +136,7 @@ var (
 func adminConfig(c panelConfig) modadminauth.Config {
 	return modadminauth.Config{
 		Enabled: c.independentAuth, BasePath: c.BasePath, LoginURL: c.LoginURL, TablePrefix: c.TablePrefix,
-		Providers: c.adminSSO,
+		Providers: c.adminSSO, Locales: c.locales,
 		Options: modadminauth.Options{
 			Security: c.adminSecurity, FirstAdminSetupToken: c.firstAdminSetupToken,
 			Profile: c.adminProfile, Invitations: c.adminInvitations,

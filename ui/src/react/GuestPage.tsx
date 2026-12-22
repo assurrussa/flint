@@ -2,7 +2,7 @@ import { Fragment, type ComponentType, type ReactNode } from 'react'
 import registry from 'virtual:flint-guest-slots'
 
 import { handleDisclosure } from '../shared/disclosure.ts'
-import { guestIcons, guestView } from '../shared/guest.ts'
+import { guestIcons, guestLocales, guestView } from '../shared/guest.ts'
 
 function Icon({ name }: { name: string }) {
   return <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor"
@@ -17,18 +17,23 @@ export function GuestPage() {
   const { screen, doc, t, csrf, manual, buttonClass, fieldID, fieldLabelID } = guestView()
   const light = doc.logoLight || doc.logoDark
   const dark = doc.logoDark || doc.logoLight
+  const locales = guestLocales(screen.utilities)
+  const currentLocale = locales.find(item => item.code.toLowerCase() === doc.language.toLowerCase())
+  const shortLang = currentLocale?.shortLabel || doc.language.toUpperCase()
 
   const content = <>
     {screen.utilities && <nav className="auth-utilities" aria-label={t('Interface')}>
-      <details ref={element => element ? handleDisclosure(element) : undefined} className="flint-header-control flint-locale">
-        <summary title={t('Language')} aria-label={t('Language') + ' ' + doc.language.toUpperCase()}>
-          <Icon name="language" />{doc.language.toUpperCase()}
+      {locales.length > 1 && <details ref={element => element ? handleDisclosure(element) : undefined} className="flint-header-control flint-locale">
+        <summary title={t('Language')} aria-label={t('Language') + ' ' + shortLang}>
+          <Icon name="language" />{shortLang}
         </summary>
         <div className="flint-header-menu flint-locale-menu">
-          {[['en', 'English'], ['ru', 'Русский']].map(([lang, label]) => <a key={lang} href={lang === 'en' ? screen.utilities!.english : screen.utilities!.russian} lang={lang}
-            aria-current={lang === doc.language ? true : undefined}>{label}{lang === doc.language && <Icon name="check" />}</a>)}
+          {locales.map(option => <a key={option.code} href={option.url} lang={option.code}
+            aria-current={option.code.toLowerCase() === doc.language.toLowerCase() ? true : undefined}>
+            {option.label}{option.code.toLowerCase() === doc.language.toLowerCase() && <Icon name="check" />}
+          </a>)}
         </div>
-      </details>
+      </details>}
       <a className="flint-icon-button" href={screen.utilities.theme} aria-label={screen.utilities.themeLabel} title={screen.utilities.themeLabel}><Icon name={doc.mode} /></a>
     </nav>}
     <main className={screen.codes.length ? 'auth-frame auth-frame--wide' : 'auth-frame'} aria-labelledby="auth-title">

@@ -35,6 +35,19 @@ interface Form {
   remember?: string
   forgot?: Link
 }
+export interface GuestLocaleOption {
+  code: string
+  label: string
+  shortLabel?: string
+  url: string
+}
+interface GuestUtilities {
+  english?: string
+  russian?: string
+  locales?: GuestLocaleOption[]
+  theme: string
+  themeLabel: string
+}
 interface GuestScreen {
   title: string
   summary?: string
@@ -48,7 +61,16 @@ interface GuestScreen {
   key?: string
   qr?: string
   manual?: Link
-  utilities?: { english: string; russian: string; theme: string; themeLabel: string }
+  utilities?: GuestUtilities
+}
+
+export function guestLocales(utilities?: GuestUtilities): GuestLocaleOption[] {
+  if (!utilities) return []
+  if (Array.isArray(utilities.locales) && utilities.locales.length > 0) return utilities.locales
+  const fallback: GuestLocaleOption[] = []
+  if (utilities.english) fallback.push({ code: 'en', label: 'English', shortLabel: 'EN', url: utilities.english })
+  if (utilities.russian) fallback.push({ code: 'ru', label: 'Русский', shortLabel: 'RU', url: utilities.russian })
+  return fallback
 }
 
 let page: GuestDocument | undefined

@@ -16,7 +16,7 @@ jobs:
   go:
     name: Go lint, vet, and unit tests
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -29,6 +29,16 @@ jobs:
             integrations/*/go.sum
             examples/starter/go.sum
             examples/health/go.sum
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+      - name: Build local UI bundles for Go tests
+        run: |
+          npm --prefix ui ci
+          npm --prefix ui run build
+          npm --prefix ui run pack-sdk
       - name: Restore golangci-lint binary
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
@@ -38,7 +48,7 @@ jobs:
       - run: make check-fast-go vet fmt-check lint test
 
   ui:
-    name: React and Vue types, unit tests, and generated assets
+    name: React and Vue types, unit tests, and compiled npm SDKs
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -51,4 +61,4 @@ jobs:
           cache: npm
           cache-dependency-path: ui/package-lock.json
       - run: npm --prefix ui ci
-      - run: make test-ui ui-check-generated
+      - run: make ui-build test-ui ui-check-generated

@@ -1,4 +1,4 @@
-@layer datagrid, flint.tokens, flint.base, flint.layout, flint.components, flint.utilities;
+@layer theme, base, datagrid, flint.tokens, flint.base, flint.layout, flint.components, flint.utilities, components, utilities;
 
 @layer flint.tokens {
 :where(:root, [data-palette]) {

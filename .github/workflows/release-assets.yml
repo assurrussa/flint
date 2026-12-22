@@ -1,0 +1,104 @@
+name: Release npm SDKs and flint-assets
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag (e.g. v1.0.0)
+        required: true
+        type: string
+      dry_run:
+        description: Build and test without publishing
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  npm-packages:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+      - name: Determine release version
+        id: version
+        run: |
+          tag="${{ github.event.inputs.tag || github.ref_name }}"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "npm=${tag#v}" >> "$GITHUB_OUTPUT"
+      - name: Build UI bundles and compiled npm packages
+        env:
+          FLINT_SDK_VERSION: ${{ steps.version.outputs.npm }}
+        run: |
+          npm --prefix ui ci
+          npm --prefix ui run build
+          npm --prefix ui run pack-sdk
+          npm --prefix ui run check
+      - name: Publish 4 npm packages via Trusted Publishing (OIDC)
+        if: ${{ github.event_name == 'push' || inputs.dry_run == false }}
+        run: |
+          for pkg in flint-react flint-vue flint-react-components flint-vue-components; do
+            npm publish "ui/packages/$pkg" --provenance --access public
+          done
+      - name: Upload built ui/dist artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: flint-ui-dist
+          path: ui/dist
+          retention-days: 1
+
+  flint-assets:
+    needs: npm-packages
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: flint-ui-dist
+          path: ui/dist
+      - name: Determine release tag
+        id: version
+        run: |
+          tag="${{ github.event.inputs.tag || github.ref_name }}"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+      - name: Build and verify standalone flint-assets Go module
+        run: |
+          python3 -B scripts/build_flint_assets.py --dist ui/dist --out /tmp/flint-assets
+          (cd /tmp/flint-assets && go test -count=1 ./...)
+      - name: Push tag to github.com/assurrussa/flint-assets
+        if: ${{ github.event_name == 'push' || inputs.dry_run == false }}
+        env:
+          ASSETS_TOKEN: ${{ secrets.FLINT_ASSETS_PUSH_TOKEN }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          test -n "$ASSETS_TOKEN" || { echo "Configure FLINT_ASSETS_PUSH_TOKEN secret" >&2; exit 1; }
+          git clone "https://x-access-token:${ASSETS_TOKEN}@github.com/assurrussa/flint-assets.git" /tmp/flint-assets-repo
+          python3 -B scripts/build_flint_assets.py --dist ui/dist --out /tmp/flint-assets-repo
+          cd /tmp/flint-assets-repo
+          go test -count=1 ./...
+          git config user.name "flint-release-bot"
+          git config user.email "flint-release-bot@users.noreply.github.com"
+          git add -A
+          if ! git diff --cached --quiet; then
+            git commit -m "Release ${TAG}"
+          fi
+          git tag -f "${TAG}"
+          git push origin HEAD:main
+          git push origin "refs/tags/${TAG}"
