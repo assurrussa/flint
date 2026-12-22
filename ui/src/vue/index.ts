@@ -38,6 +38,13 @@ export type {
   BatchEditApplyResult, BatchEditChange, BatchEditColumn, BatchEditConflict,
   BatchEditDescriptor, BatchEditPreview, BatchEditPreviewRow, BatchEditRow,
 } from '../shared/contracts.ts'
+export { default as Card } from './Card.vue'
+export { default as Chart } from './Chart.vue'
+export { default as DropdownMenu } from './DropdownMenu.vue'
+export { default as EmptyState } from './EmptyState.vue'
+export { default as MetricCard } from './MetricCard.vue'
+export { default as Popover } from './Popover.vue'
+export { default as Skeleton } from './Skeleton.vue'
 export {
   Alert, Badge, Button, Drawer, FileUpload, FormField, Icon, Modal, PageHeader, Panel, RichTextEditor, SectionEditor, Tabs,
   type AlertProps, type AlertTone, type BadgeProps, type BadgeTone, type BatchEditorProps, type ButtonProps,
@@ -58,7 +65,17 @@ export {
 export {
   createSectionEditorState, type SectionRequest, type SectionResponse, type StandaloneSectionOptions, type StandaloneSectionState,
 } from '../shared/sectionEditor.ts'
-export type { IconName } from '../shared/icons.ts'
+export {
+  registerIcons, resolveIcon, type BuiltInIconName, type IconDefinition, type IconName, type ResolvedIcon,
+} from '../shared/icons.ts'
+export {
+  computeChartGeometry, defaultChartValueFormat,
+  type ChartGeometry, type ChartPeriodOption, type ChartPoint, type ChartProps, type ChartSeries, type ChartTone, type ChartType,
+} from '../shared/chart.ts'
+export type {
+  CardProps, DropdownMenuItem, DropdownMenuProps, EmptyStateProps, FieldDisplayProps,
+  MetricCardProps, MetricDeltaTone, PopoverProps, SkeletonProps,
+} from '../shared/primitives.ts'
 export type { FileFieldConfig } from '../shared/fileField.ts'
 export type { MediaProcessingStatus, UploadStatus } from '../shared/tusUpload.ts'
 export type { FileRemoval } from '../shared/editor.ts'

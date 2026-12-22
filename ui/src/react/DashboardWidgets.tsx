@@ -7,10 +7,12 @@ import {
   handleEditorKey, metricIcon, moveWidget, receiveDashboard, resizeWidget, saveDashboardLayout, selectedWidth,
   showWidget, widgetEmptyText, widgetPosition, widgetWidths, type CustomWidgetProps, type Layout, type Widget,
 } from '../shared/dashboard.ts'
-import { localizedError, localizedTitle } from '../shared/locale.ts'
+import { localized, localizedError, localizedTitle } from '../shared/locale.ts'
 import { workspaceErrorCode } from '../shared/workspace.ts'
 import { useLocale } from './locale.ts'
+import { Chart } from './Chart.tsx'
 import { Icon } from './Icon.tsx'
+import { Badge } from './uiPrimitives.tsx'
 import '../shared/dashboard.css'
 
 const customWidgets = registry as Record<string, ComponentType<CustomWidgetProps> | undefined>
@@ -141,8 +143,25 @@ export function DashboardWidgets({ widgets, shell }: { widgets: Widget[], shell:
               }
               return <Custom {...shell} widget={widget} data={widget.data} />
             })() : <>
-            {widget.value && <strong>{widget.value}</strong>}
-            {chart && <svg className="flint-widget-chart" viewBox="0 0 200 50" preserveAspectRatio="none" aria-hidden="true">
+            {widget.value && <div className="flint-metric-card-value-row">
+              <strong>{widget.value}</strong>
+              {widget.delta?.text && <Badge tone={widget.delta.tone ?? 'neutral'}>{widget.delta.text}</Badge>}
+            </div>}
+            {widget.chart?.series?.length ? <Chart
+              type={widget.chart.type ?? 'line'}
+              yLabel={widget.chart.yLabel ? localized(language, widget.chart.yLabel, widget.chart.yLabels) : undefined}
+              series={widget.chart.series.map(s => ({
+                key: s.key,
+                label: localized(language, s.label, s.labels),
+                tone: s.tone,
+                points: s.points.map(p => ({
+                  label: localized(language, p.label, p.labels),
+                  value: p.value,
+                  detail: p.detail,
+                })),
+              }))}
+              emptyLabel={widgetEmptyText(widget, language)}
+            /> : chart && <svg className="flint-widget-chart" viewBox="0 0 200 50" preserveAspectRatio="none" aria-hidden="true">
               <polygon points={`1,50 ${chart} 199,50`} fill="currentColor" opacity=".09" />
               <polyline points={chart} stroke="currentColor" fill="none" strokeWidth="2.5"
                 strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
@@ -155,7 +174,7 @@ export function DashboardWidgets({ widgets, shell }: { widgets: Widget[], shell:
                 {maximum !== undefined && <progress aria-label={item.label} value={item.value} max={maximum} />}
                 <small>{item.detail}</small>
               </li>
-            ))}</ul> : !widget.value && <p className="flint-widget-empty">{widgetEmptyText(widget, language)}</p>}
+            ))}</ul> : !widget.value && !widget.chart?.series?.length && <p className="flint-widget-empty">{widgetEmptyText(widget, language)}</p>}
           </>}
         </section>
       ))}

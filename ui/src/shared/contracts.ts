@@ -1,5 +1,4 @@
 import type { TextOptions } from '../form/length.ts'
-import type { Page } from '@inertiajs/core'
 
 import type { Appearance } from './appearance.ts'
 import type { Language, LocaleSpec, Parameters } from './locale.ts'
@@ -44,6 +43,8 @@ export interface Field extends TextOptions {
   maxItems?: number
   sortable?: boolean
   component?: string
+  displayComponent?: string
+  indexComponent?: string
   tree?: { leafOnly?: boolean }
   gallery?: { minItems?: number, maxItems?: number, allowCover?: boolean }
   richTextPreset?: 'compact' | 'article'
@@ -175,7 +176,8 @@ export interface NavigationBadge {
 }
 
 export interface Breadcrumb {
-  onSuccess?: (page: Page) => void
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  onSuccess?: (page: any) => void
   title: string
   titles?: Localized
   url?: string
@@ -296,6 +298,7 @@ export interface ShellProps {
   breadcrumbs?: Breadcrumb[]
   homeUrl?: string
   appearance?: Appearance
+  icons?: Record<string, import('./icons.ts').IconDefinition>
   rolePreviewUrl?: string
   dashboardUrl?: string
   layoutNotice?: { text: string, linkUrl: string, linkLabel: string }

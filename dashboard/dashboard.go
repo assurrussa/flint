@@ -188,6 +188,17 @@ func (s MetricSpec) Value(load func(*web.Request) (string, error)) flint.Dashboa
 	})
 }
 
+// MetricValue loads a formatted value together with an optional trend delta badge.
+func (s MetricSpec) MetricValue(load func(*web.Request) (string, *flint.WidgetDelta, error)) flint.DashboardWidget {
+	if load == nil {
+		return s.build(nil)
+	}
+	return s.build(func(r *web.Request) (flint.WidgetData, error) {
+		value, delta, err := load(r)
+		return flint.WidgetData{Value: value, Delta: delta}, err
+	})
+}
+
 // Span overrides the default width in a twelve-column grid.
 func (s RowsSpec) Span(n int) RowsSpec {
 	s.widget.Span = n
@@ -245,6 +256,20 @@ func (s RowsSpec) Rows(load func(*web.Request) ([]flint.WidgetItem, error)) flin
 	return s.build(func(r *web.Request) (flint.WidgetData, error) {
 		items, err := load(r)
 		return flint.WidgetData{Items: cloneItems(items)}, err
+	})
+}
+
+// Series loads multi-series chart datasets rendered by Flint's SVG Chart component.
+func (s RowsSpec) Series(load func(*web.Request) (flint.WidgetChart, error)) flint.DashboardWidget {
+	if load == nil {
+		return s.build(nil)
+	}
+	return s.build(func(r *web.Request) (flint.WidgetData, error) {
+		chart, err := load(r)
+		if err != nil {
+			return flint.WidgetData{}, err
+		}
+		return flint.WidgetData{Chart: &chart}, nil
 	})
 }
 

@@ -23,7 +23,7 @@ export interface PageProps<T = null> extends ShellProps {
 const shellFields: Record<keyof ShellProps, true> = {
   assistant: true, operationCenter: true, notificationCenter: true, recordNavigation: true, workspace: true,
   navigation: true, navigationGroups: true, navigationBadges: true, headerLinks: true, searchItems: true,
-  breadcrumbs: true, homeUrl: true, appearance: true, rolePreviewUrl: true, dashboardUrl: true,
+  breadcrumbs: true, homeUrl: true, appearance: true, icons: true, rolePreviewUrl: true, dashboardUrl: true,
   layoutNotice: true, profile: true, brand: true, locale: true, localeRevision: true,
   locales: true, localeMessages: true,
   feedbackMessages: true, localeUrl: true, themeUrl: true, activeUrl: true, flintVersion: true,

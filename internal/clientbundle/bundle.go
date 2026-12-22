@@ -247,9 +247,11 @@ func (b Bundle) CheckComponents(definition resource.Descriptor) error {
 		return err
 	}
 	for _, field := range definition.Fields {
-		if field.Component != "" && !slices.Contains(b.Components, field.Component) {
-			owner := fmt.Sprintf("flint: resource %s field %s", definition.Key, field.Key)
-			return missingRegistration(owner, "component", field.Component, "fields")
+		for _, comp := range []string{field.Component, field.DisplayComponent, field.IndexComponent} {
+			if comp != "" && !slices.Contains(b.Components, comp) {
+				owner := fmt.Sprintf("flint: resource %s field %s", definition.Key, field.Key)
+				return missingRegistration(owner, "component", comp, "fields")
+			}
 		}
 	}
 	return nil

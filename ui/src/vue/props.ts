@@ -10,38 +10,11 @@ import type { IconName } from '../shared/icons.ts'
 import type { StandaloneSectionOptions } from '../shared/sectionEditor.ts'
 import type { SectionFieldSpec } from '../shared/sectionFields.ts'
 import type { MediaProcessingStatus, UploadStatus } from '../shared/tusUpload.ts'
-import type { FocusTarget } from '../shared/writeState.ts'
-import type { TabItem } from './Tabs.vue'
 
-export type AlertTone = 'info' | 'warning' | 'error' | 'danger' | 'success'
-
-export interface AlertProps {
-  tone?: AlertTone
-  title?: string
-  role?: 'alert' | 'status'
-}
-
-export type BadgeTone = 'neutral' | 'info' | 'warning' | 'success' | 'danger'
-
-export interface BadgeProps {
-  tone?: BadgeTone
-}
-
-export interface ButtonProps {
-  variant?: 'primary' | 'secondary' | 'danger'
-  icon?: IconName
-  loading?: boolean
-  disabled?: boolean
-  type?: 'button' | 'submit' | 'reset'
-}
-
-export interface DialogSurfaceProps {
-  open: boolean
-  title: string
-  size?: 'sm' | 'md' | 'lg' | 'xl' | 'full'
-  closeLabel?: string
-  focusFallback?: FocusTarget
-}
+export type {
+  AlertProps, AlertTone, BadgeProps, BadgeTone, ButtonProps, DialogSurfaceProps,
+  FormFieldProps, PanelProps, TabsProps,
+} from './uiProps.ts'
 
 export interface FileUploadProps {
   id: string
@@ -63,24 +36,11 @@ export interface FileUploadProps {
   retryProcessing?: () => void
 }
 
-export interface FormFieldProps {
-  id?: string
-  label: string
-  hint?: string
-  error?: string
-  required?: boolean
-}
-
 export interface PageHeaderProps {
   title: string
   tooltip?: string
   hint?: string
   back?: { url: string; label: string }
-}
-
-export interface PanelProps {
-  title?: string
-  padded?: boolean
 }
 
 export interface RichTextEditorProps {
@@ -94,14 +54,6 @@ export interface RichTextEditorProps {
   videoChoicesUrl?: string
   mediaUpload?: RichTextUpload
   preset?: Field['richTextPreset']
-}
-
-export interface TabsProps {
-  items: readonly TabItem[]
-  modelValue?: string
-  activeKey?: string
-  defaultKey?: string
-  label?: string
 }
 
 export interface GalleryEditorProps {

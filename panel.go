@@ -400,6 +400,9 @@ func (h *panelHandler) state(r *web.Request, authorized bool) (*PanelState, erro
 	)
 	state.Props["nativeForms"] = accesscheck.AllowsMutation(r.Context()) && panelweb.SupportsInertiaForms(r)
 	state.Props["appearance"] = runtime.Appearance
+	if len(h.config.Icons) > 0 {
+		state.Props["icons"] = h.config.Icons
+	}
 	viteTags, err := h.viteDevTags(r.Context())
 	if err != nil {
 		return nil, err

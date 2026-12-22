@@ -124,22 +124,24 @@ type Field struct {
 	Slug             *SlugOptions      `json:"slug,omitempty"`
 	ChoiceMode       string            `json:"choiceMode,omitempty"`
 	// RelationMany is a form selection backed by native pivot rows, never a JSON column.
-	RelationMany   bool                `json:"relationMany,omitempty"`
-	MinItems       int                 `json:"minItems,omitempty"`
-	MaxItems       int                 `json:"maxItems,omitempty"`
-	Initial        *InitialValue       `json:"-"`
-	RichTextImages RichTextImageSource `json:"-"`
-	RichTextMedia  RichTextMediaLookup `json:"-"`
-	RichTextPreset RichTextPreset      `json:"richTextPreset,omitempty"`
-	Upload         *Upload             `json:"upload,omitempty"`
-	Key            string              `json:"key"`
-	Label          string              `json:"label"`
-	Kind           string              `json:"kind"`
-	Component      string              `json:"component,omitempty"`
-	Display        string              `json:"display,omitempty"`
-	Currency       string              `json:"currency,omitempty"`
-	Badges         map[string]Badge    `json:"badges,omitempty"`
-	Read           bool                `json:"read"`
+	RelationMany     bool                `json:"relationMany,omitempty"`
+	MinItems         int                 `json:"minItems,omitempty"`
+	MaxItems         int                 `json:"maxItems,omitempty"`
+	Initial          *InitialValue       `json:"-"`
+	RichTextImages   RichTextImageSource `json:"-"`
+	RichTextMedia    RichTextMediaLookup `json:"-"`
+	RichTextPreset   RichTextPreset      `json:"richTextPreset,omitempty"`
+	Upload           *Upload             `json:"upload,omitempty"`
+	Key              string              `json:"key"`
+	Label            string              `json:"label"`
+	Kind             string              `json:"kind"`
+	Component        string              `json:"component,omitempty"`
+	DisplayComponent string              `json:"displayComponent,omitempty"`
+	IndexComponent   string              `json:"indexComponent,omitempty"`
+	Display          string              `json:"display,omitempty"`
+	Currency         string              `json:"currency,omitempty"`
+	Badges           map[string]Badge    `json:"badges,omitempty"`
+	Read             bool                `json:"read"`
 	// HideOnIndex and HideOnDetail change presentation only. Read controls disclosure.
 	HideOnIndex  bool   `json:"hideOnIndex,omitempty"`
 	HideOnDetail bool   `json:"hideOnDetail,omitempty"`

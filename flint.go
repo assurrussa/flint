@@ -248,6 +248,9 @@ type Config struct {
 	// FeatureScope evaluates non-global go.laravel.com/feature flags. Build it
 	// with [FeatureScopeFor]. Global flags are evaluated automatically.
 	FeatureScope FeatureScope
+	// Icons optionally registers custom SVG path icons available to sidebar navigation,
+	// actions, and <Icon name="..." /> without requiring a custom frontend bundle.
+	Icons map[string]IconSpec
 	// Vite optionally enables Vite HMR in APP_ENV=local when the dev server hot
 	// file is active. Outside APP_ENV=local, Vite is strictly ignored (fail-closed)
 	// and Flint serves its embedded assets.
@@ -269,6 +272,9 @@ type panelConfig struct {
 	notifications        *notifprefs.Service
 	locales              locale.Options
 }
+
+// IconSpec defines a custom SVG path icon registered via [Config.Icons].
+type IconSpec = panelweb.IconSpec
 
 // Registration is a resource returned by [Model]. Pass it to [CRUD] or
 // contribute it through [Module].Resources when the panel already has CRUD.

@@ -45,6 +45,11 @@ export async function componentPackage(root, client, temp) {
     typeIndex += "export * from './" + entryType + ".js'\n"
     await bundle(root, client, name, entry, files)
   }
+  const formTypeEntry = entries.form.replace(/\.tsx?$/, '')
+  const uiTypeEntry = entries.ui.replace(/\.tsx?$/, '')
+  index += "export { FormField as UIFormField } from './ui.js'\n"
+  typeIndex += `export type { FormField } from './${formTypeEntry}.js'\n`
+  typeIndex += `export { FormField as UIFormField } from './${uiTypeEntry}.js'\n`
 
   files.set('index.js', index)
   files.set('index.d.ts', typeIndex)
@@ -65,7 +70,7 @@ Standalone ${framework} components extracted from [Flint](https://github.com/ass
 - \`${pkgName}\` — re-exports DataGrid, Form, and UI primitives
 - \`${pkgName}/datagrid\` — \`DataGrid\`, \`GridLayoutEditor\`, layout helpers and types
 - \`${pkgName}/form\` — \`Form\`, \`Wizard\`, form state helpers and types
-- \`${pkgName}/ui\` — \`Alert\`, \`Badge\`, \`Button\`, \`Checkbox\`, \`ChoicePicker\`, \`Drawer\`, \`FormField\`, \`Icon\`, \`IconButton\`, \`Input\`, \`Modal\`, \`Panel\`, \`Rating\`, \`Select\`, \`Tabs\`, \`Tooltip\`, \`TreePicker\`
+- \`${pkgName}/ui\` — \`Alert\`, \`Badge\`, \`Button\`, \`Card\`, \`Chart\`, \`Checkbox\`, \`ChoicePicker\`, \`Drawer\`, \`DropdownMenu\`, \`EmptyState\`, \`FormField\`, \`Icon\`, \`IconButton\`, \`Input\`, \`MetricCard\`, \`Modal\`, \`Panel\`, \`Popover\`, \`Rating\`, \`Select\`, \`Skeleton\`, \`Tabs\`, \`Tooltip\`, \`TreePicker\`
 
 ## License
 

@@ -35,6 +35,13 @@ export type {
   BatchEditDescriptor, BatchEditPreview, BatchEditPreviewRow, BatchEditRow,
 } from '../shared/contracts.ts'
 export { Icon } from './Icon.tsx'
+export { Card } from './Card.tsx'
+export { Chart } from './Chart.tsx'
+export { DropdownMenu } from './DropdownMenu.tsx'
+export { EmptyState } from './EmptyState.tsx'
+export { MetricCard } from './MetricCard.tsx'
+export { Popover } from './Popover.tsx'
+export { Skeleton } from './Skeleton.tsx'
 export { SectionEditor, type SectionEditorProps } from './SectionEditor.tsx'
 export type { SectionFieldSpec } from '../shared/sectionFields.ts'
 export {
@@ -56,7 +63,17 @@ export {
 export {
   createSectionEditorState, type SectionRequest, type SectionResponse, type StandaloneSectionOptions, type StandaloneSectionState,
 } from '../shared/sectionEditor.ts'
-export type { IconName } from '../shared/icons.ts'
+export {
+  registerIcons, resolveIcon, type BuiltInIconName, type IconDefinition, type IconName, type ResolvedIcon,
+} from '../shared/icons.ts'
+export {
+  computeChartGeometry, defaultChartValueFormat,
+  type ChartGeometry, type ChartPeriodOption, type ChartPoint, type ChartProps, type ChartSeries, type ChartTone, type ChartType,
+} from '../shared/chart.ts'
+export type {
+  CardProps, DropdownMenuItem, DropdownMenuProps, EmptyStateProps, FieldDisplayProps,
+  MetricCardProps, MetricDeltaTone, PopoverProps, SkeletonProps,
+} from '../shared/primitives.ts'
 export type { FileFieldConfig } from '../shared/fileField.ts'
 export type { MediaProcessingStatus, UploadStatus } from '../shared/tusUpload.ts'
 export type { FileRemoval } from '../shared/editor.ts'

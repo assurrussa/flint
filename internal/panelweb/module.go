@@ -57,6 +57,13 @@ const (
 	SlotDashboardAfter = "dashboard.after"
 )
 
+// IconSpec defines a custom SVG path icon that can be registered from Go and
+// rendered anywhere <Icon name="..." /> or menu icons are displayed.
+type IconSpec struct {
+	ViewBox string   `json:"viewBox,omitempty"`
+	Paths   []string `json:"paths"`
+}
+
 // Module contributes routes, navigation and client components to a panel.
 // Install one implementation of a module ID per panel. Requires lists module
 // IDs that must also be present and whose Share callbacks run first.
@@ -357,9 +364,44 @@ type WidgetEmptyState struct {
 	Translations map[string]string `json:"translations,omitempty"`
 }
 
+// WidgetDelta describes an optional trend delta badge displayed on a metric widget.
+type WidgetDelta struct {
+	Text string `json:"text"`
+	Tone string `json:"tone,omitempty"`
+}
+
+// ChartPoint is one labeled numeric sample within a chart series.
+type ChartPoint struct {
+	Label  string            `json:"label"`
+	Labels map[string]string `json:"labels,omitempty"`
+	Value  float64           `json:"value"`
+	Detail string            `json:"detail,omitempty"`
+}
+
+// ChartSeries is one named data series in a multi-series dashboard chart.
+type ChartSeries struct {
+	Key    string            `json:"key"`
+	Label  string            `json:"label"`
+	Labels map[string]string `json:"labels,omitempty"`
+	Tone   string            `json:"tone,omitempty"`
+	Points []ChartPoint      `json:"points"`
+}
+
+// WidgetChart carries multi-series chart data rendered by Flint's SVG Chart component.
+type WidgetChart struct {
+	Type         string            `json:"type,omitempty"` // line | area | bar | donut
+	Series       []ChartSeries     `json:"series"`
+	Periods      []string          `json:"periods,omitempty"`
+	ActivePeriod string            `json:"activePeriod,omitempty"`
+	YLabel       string            `json:"yLabel,omitempty"`
+	YLabels      map[string]string `json:"yLabels,omitempty"`
+}
+
 // WidgetData is display data, never executable content.
 type WidgetData struct {
 	Value string       `json:"value,omitempty"`
+	Delta *WidgetDelta `json:"delta,omitempty"`
+	Chart *WidgetChart `json:"chart,omitempty"`
 	Items []WidgetItem `json:"items,omitempty"`
 	Data  any          `json:"data,omitempty"`
 }

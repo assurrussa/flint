@@ -1,22 +1,21 @@
 import { lazy, Suspense } from 'react'
-import { Tooltip } from './Controls.tsx'
 import slots from 'virtual:flint-slots'
 import { TableScroll } from './TableScroll.tsx'
 import { InfiniteScroll, Link, router, usePage } from '@inertiajs/react'
 import { Fragment, type ComponentType, type FormEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 
-import type { Field, FieldValue, ListProps, ListRecord } from '../shared/contracts.ts'
+import type { ListProps, ListRecord } from '../shared/contracts.ts'
 import { feedbackWithin } from '../shared/feedback.ts'
 import { createViewReporter } from '../shared/history.ts'
 import { rowActionIcons } from '../shared/icons.ts'
-import { actionCatalog, fieldBadge, recordActionControls, type ActionControl } from '../shared/recordActions.ts'
+import { actionCatalog, recordActionControls, type ActionControl } from '../shared/recordActions.ts'
 const ActionDialog = lazy(async () => ({ default: (await import('./ActionDialog.tsx')).ActionDialog }))
 import { exportChecks, exportScope, keepListExport, resumeListExport } from '../shared/listExport.ts'
 import { ExportControls } from './ExportControls.tsx'
 const ImportDialog = lazy(async () => ({ default: (await import('./ImportDialog.tsx')).ImportDialog }))
 import { appliedSearchFilters, createListActions, display, formQuerySuffix, listFilterURL, listSearchFilters, pageURL, recordChanges, listResult, rowActionGroups, rowActionTrigger, selectableRows, watchListNavigation, withoutListFilter } from '../shared/list.ts'
-import { isDialogBackdrop, viewedRecord, loadDetail, resolvedDetail, type DetailResult, recordDetailProps, recordDetailSlot, recordFieldHref, recordMediaSource, recordAttachmentsURL, loadRecordAttachments, loadRecordFileSizes, recordFilePreviewURL, recordFileSize, type RecordAttachments, type RecordDetailProps } from '../shared/recordDetail.ts'
-import { localized, localizedTitle, recordCount, type Language } from '../shared/locale.ts'
+import { isDialogBackdrop, viewedRecord, loadDetail, resolvedDetail, type DetailResult, recordDetailProps, recordDetailSlot, recordAttachmentsURL, loadRecordAttachments, loadRecordFileSizes, type RecordAttachments, type RecordDetailProps } from '../shared/recordDetail.ts'
+import { localized, localizedTitle, recordCount } from '../shared/locale.ts'
 import { ListFilters, ListFiltersButton } from './ListFilters.tsx'
 import { afterListReset, openResourceForm, recordTitle, restoreListFocus } from '../shared/presentation.ts'
 import { rememberRecord } from '../shared/recordNavigation.ts'
@@ -25,7 +24,8 @@ import { columnMinimum, confirmBatch } from '../shared/gridControls.ts'
 import { GridControls } from './GridControls.tsx'
 import { RepeaterPreview } from './Repeater.tsx'
 import { DetailLayout } from './DetailLayout.tsx'
-import { InlineEdit } from './InlineEdit.tsx'
+import { IndexCell } from './IndexCell.tsx'
+import { RecordDetailFields } from './RecordDetailFields.tsx'
 import { RecordLanguage } from './RecordLanguage.tsx'
 import { recordLanguagesView } from '../shared/recordLanguages.ts'
 import { BatchEditor } from './BatchEditor.tsx'
@@ -45,16 +45,6 @@ import { ResourceInspector } from './ResourceInspector.tsx'
 import { SlotOutlet } from './SlotOutlet.tsx'
 import { DataGrid } from '../datagrid/react/DataGrid.tsx'
 import { Pager } from '../datagrid/react/Pager.tsx'
-import { GridImage } from '../datagrid/react/GridImage.tsx'
-
-function recordValue(field: Field, value: FieldValue | undefined, language: Language, booleanIcon = false) {
-  const badge = fieldBadge(field, value, language)
-  if (badge) return <span className="flint-record-badge" tabIndex={badge.tooltip ? 0 : undefined} data-flint-tooltip={badge.tooltip} data-tone={badge.tone}>{badge.label}</span>
-  if (booleanIcon && typeof value === 'boolean') return <span className="flint-list-boolean" data-value={String(value)}>
-    <Icon name={value ? 'check' : 'close'} />{display(value, language)}
-  </span>
-  return display(value, language, field.currency, undefined, field.kind)
-}
 
 export function IndexPage(props: ListProps) {
   const { resource, filters = {}, pageSize, total } = props
@@ -248,31 +238,10 @@ export function IndexPage(props: ListProps) {
           sort={props.sort} onSort={sort => router.get(pageURL({ ...props, sort }, gridQueryHint(layoutState)), {}, { preserveState: true, preserveScroll: true })}
           rows={rows} busy={busy || navigating} emptyLabel={empty.label} actionsLabel={t('Actions')}
           renderCell={(row, column) => {
-            const value = content.display(row, column.key)
-            if (column.image) return <GridImage value={typeof value === 'string' ? value : null} display={column.image} alt={column.label} preview={previewImage(column.label)} />
-            const file = row.fileInfo?.[column.key]
-            const source = file ? recordMediaSource(value) : ''
-            const primary = recordFilePreviewURL(source, 'primary')
-            if (file && source) return <div className="flint-list-file-preview">
-              {file.preview === 'image' && <GridImage value={recordFilePreviewURL(source)} display="image" alt={column.label} preview={previewImage(column.label, primary)} />}
-              <div>
-                <div className="flint-list-file-links">
-                  {file.preview && <a href={primary} target="_blank" rel="noopener">{t('Open file')}</a>}
-                  <a href={source} download>{t('Download')}</a>
-                </div>
-                {(file.mime || file.size !== undefined) && <small className="flint-file-meta">
-                  {[file.mime, file.size === undefined ? '' : recordFileSize(file.size, language)].filter(Boolean).join(' · ')}
-                </small>}
-              </div>
-            </div>
-            const field = columns.find(field => field.key === column.key)!
-            if (typeof value === 'string' && value && field.upload) return <a href={value} download>{t('Download')}</a>
-            const link = recordFieldHref(row.fieldLinks?.[column.key], field.externalLink)
-            return link ? <a href={link} referrerPolicy={field.externalLink ? 'no-referrer' : undefined}>{recordValue(field, value, language)}</a>
-              : content.secondary(column.key) ? recordValue(field, value, language)
-              : <InlineEdit trackEditor={trackEditor} row={row} field={field} blocked={blocked} choices={props.inlineChoices?.[column.key]}>
-              {recordValue(field, value, language, true)}
-            </InlineEdit>
+            const field = columns.find(item => item.key === column.key)!
+            return <IndexCell row={row} field={field} label={column.label} value={content.display(row, column.key)}
+              secondary={content.secondary(column.key)} blocked={blocked} choices={props.inlineChoices?.[column.key]}
+              trackEditor={trackEditor} previewImage={previewImage} />
           }}
           renderLeadingHeader={() => <label className="flint-list-pick"><input className="flint-list-select" type="checkbox"
             aria-label={t(props.gridScroll ? 'Select all loaded records' : 'Select all on this page')}
@@ -509,36 +478,9 @@ export function IndexPage(props: ListProps) {
         {viewed && shownRecord && (Detail ? <Detail key={viewed.id} {...recordDetailProps(shownRecord, detailFields)} /> :
           <DetailLayout key={viewed.id} relationsUrl={viewed.relationsUrl} layout={resource.presentation?.viewLayout} fields={detailFields}
             historyUrl={viewed.historyUrl} refreshRecord={() => void actions.refresh(props, false)}>
-            {group => <dl data-columns={group.columns}>
-              {group.fields.map(field => {
-                const label = localized(language, field.label, field.labels)
-                const value = shownRecord.values[field.key]
-                const source = field.upload ? recordMediaSource(value) : ''
-                const media = viewed.fileInfo?.[field.key]
-                const preview = media?.preview ?? field.upload?.preview
-                const previewSource = media?.preview ? recordFilePreviewURL(source) : source
-                const size = media?.size ?? (fileSizes?.row === viewed ? fileSizes.sizes[field.key] : undefined)
-                const link = recordFieldHref(viewed.fieldLinks?.[field.key], field.externalLink)
-                return <div key={field.key} data-field-key={field.key} data-featured={resource.presentation?.previewField === field.key && !!source || undefined}>
-                  <dt>{label}<FieldTip text={viewed.fieldTooltips?.[field.key] || (field.tooltip && t(field.tooltip))} /></dt>
-                  <dd>{field.display ? <GridImage value={typeof value === 'string' ? value : null} display={field.display}
-                    alt={label} detail preview={previewImage(label)} />
-                    : source ? <div className="flint-record-media">
-                      {preview === 'video' && <video src={previewSource} controls playsInline preload="metadata" aria-label={label} />}
-                      {preview === 'audio' && <audio src={source} controls preload="metadata" aria-label={label} />}
-                      {media?.preview === 'image' ? <GridImage value={previewSource} display="image"
-                        alt={label} detail preview={previewImage(label, recordFilePreviewURL(source, 'primary'))} />
-                        : preview === 'image' && <img src={source} alt={label} loading="lazy" />}
-                      {media?.preview && <a href={recordFilePreviewURL(source, 'primary')} target="_blank" rel="noopener">{t('Open file')}</a>}
-                      <a href={source} download>{t('Download')}</a>
-                    </div> : link ? <a href={link} referrerPolicy={field.externalLink ? 'no-referrer' : undefined}>{recordValue(field, value, language)}</a>
-                      : recordValue(field, value, language)}
-                    {media?.mime && <small className="flint-file-meta">{media.mime}</small>}
-                    {size !== undefined && <small className="flint-file-meta">{recordFileSize(size, language)}</small>}
-                  </dd>
-                </div>
-              })}
-            </dl>}
+            {group => <RecordDetailFields resource={resource} viewed={viewed} shownRecord={shownRecord}
+              fields={group.fields} columns={group.columns} fileSizes={fileSizes?.row === viewed ? fileSizes.sizes : undefined}
+              previewImage={previewImage} />}
           </DetailLayout>
         )}
         {!Detail && viewed?.repeaterUrl && <RepeaterPreview
@@ -579,10 +521,4 @@ export function IndexPage(props: ListProps) {
       <ImagePreview dialog={imageDialog} image={image} onClose={() => setImage(null)} />
     </Shell>
   </InlineInspection.Provider>
-}
-
-function FieldTip({ text }: { text?: string }) {
-  return text ? <Tooltip text={text}>{id =>
-    <span tabIndex={0} className="flint-field-tip" aria-describedby={id}>ⓘ</span>}
-  </Tooltip> : null
 }

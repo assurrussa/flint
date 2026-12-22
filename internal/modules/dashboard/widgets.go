@@ -20,6 +20,8 @@ import (
 type loadedWidget struct {
 	panelweb.DashboardWidget
 	Value      string                     `json:"value,omitempty"`
+	Delta      *panelweb.WidgetDelta      `json:"delta,omitempty"`
+	Chart      *panelweb.WidgetChart      `json:"chart,omitempty"`
 	MetricURL  string                     `json:"metricUrl,omitempty"`
 	Items      []widgetLink               `json:"items,omitempty"`
 	Data       any                        `json:"data,omitempty"`
@@ -94,6 +96,8 @@ func loadWidget(r *web.Request, item panelweb.DashboardWidget, links map[string]
 		return widget, true
 	}
 	widget.Value = values.Value
+	widget.Delta = values.Delta
+	widget.Chart = values.Chart
 	// Offer a drill-down only through the request's authorized navigation.
 	if item.Kind == panelweb.MetricWidget && item.Destination != "" {
 		widget.MetricURL = links[item.Destination]
@@ -108,7 +112,7 @@ func loadWidget(r *web.Request, item panelweb.DashboardWidget, links map[string]
 			widget.Items = append(widget.Items, widgetLink{WidgetItem: entry, URL: link})
 		}
 	}
-	if widget.Value == "" && len(widget.Items) == 0 && widget.Data == nil {
+	if widget.Value == "" && len(widget.Items) == 0 && widget.Data == nil && widget.Chart == nil {
 		widget.EmptyState = item.EmptyState
 	}
 	return widget, item.Kind != panelweb.ActionsWidget || len(widget.Items) > 0
