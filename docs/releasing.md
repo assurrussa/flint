@@ -36,7 +36,7 @@ release, which has no stable predecessor.
 | Core | The checkout commit in local mode, the exact core tag in published mode |
 | Analytics | Optional. Its first fixture requires core `v0.0.0-20261220213651-4394ab5bdd96`. Compare the Google API and shared dependencies in the resolved graph. |
 | GoUploads | The standalone fixture requires core `v0.0.0-20261218122214-67f059812fed`. |
-| MCP | The standalone fixture requires the scoped command API in core `v1.0.0-rc.1.0.20261222074330-5d253b6472b5`. The rehearsal replaces this development pin with the candidate version. |
+| MCP | The standalone fixture requires the scoped command API in core `v1.0.0-rc.1.0.20261222115503-020a34103989`. The rehearsal replaces this development pin with the candidate version. |
 | MediaResizer | Its initial fixture pins core and GoUploads at `v0.0.0-20261218122214-67f059812fed`. External processing remains experimental. |
 
 For each candidate, record the actual selected module graph in

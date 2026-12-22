@@ -3,7 +3,7 @@ module github.com/assurrussa/flint/examples/starter
 go 1.27.5
 
 require (
-	github.com/assurrussa/flint v1.0.0-rc.1.0.20261222074330-5d253b6472b5
+	github.com/assurrussa/flint v1.0.0-rc.1.0.20261222115503-020a34103989
 	github.com/assurrussa/flint/integrations/analytics v0.0.0
 	github.com/assurrussa/flint/integrations/gouploads v0.0.0
 	github.com/assurrussa/flint/integrations/mcp v0.0.0
