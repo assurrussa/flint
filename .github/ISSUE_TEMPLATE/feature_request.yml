@@ -1,0 +1,33 @@
+name: Feature request
+description: Propose a focused improvement or missing capability in Flint.
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or use case
+      description: What workflow in your Laravel Go application is hard or impossible today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed direction
+      description: Sketch the Go API, UI behavior, or CLI flow you have in mind.
+    validations:
+      required: false
+  - type: dropdown
+    id: scope
+    attributes:
+      label: Affected layer
+      options:
+        - Core panel / routing / modules
+        - Model resources / CRUD
+        - Standalone DataGrid / Form
+        - Auth / RBAC / Access
+        - React / Vue SDK & UI
+        - CLI / Generators / Doctor
+        - Optional integration
+        - Documentation
+    validations:
+      required: true

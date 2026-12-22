@@ -81,7 +81,7 @@ func checkBatchRotation(t *testing.T, dsn string, driver db.Driver) {
 	if err = <-done; err != nil {
 		t.Fatal(err)
 	}
-	op, err := f.p.ReadOperation(flint.WithPrincipal(ctx, f.member), p.OperationID)
+	op, err := f.p.Operations().Read(flint.WithPrincipal(ctx, f.member), p.OperationID)
 	if err != nil || op.Status != "failed" || op.Processed != 0 {
 		t.Fatal("batch ignored changed account version", op, err)
 	}

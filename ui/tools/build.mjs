@@ -66,8 +66,11 @@ function sdkMetadata(client) {
   return sdk.flint
 }
 
-function builtinPages(client) {
-  return Object.fromEntries(Object.entries(pages).map(([key, targets]) => {
+function builtinPages(client, options = {}) {
+  const entries = Object.entries(pages).filter(([key]) =>
+    key !== 'Flint/UIGallery' || !installed || options.gallery === true,
+  )
+  return Object.fromEntries(entries.map(([key, targets]) => {
     const [file, name] = targets[client]
     const path = normalizePath(fileURLToPath(new URL(`${client}/${file}`, source)))
     return [key, { path, name }]
@@ -136,7 +139,7 @@ function resolveMessages(extensions, overrides, owners) {
 function resolveRegistries(client, options, root) {
   const defaults = {
     fields: {},
-    pages: builtinPages(client),
+    pages: builtinPages(client, options),
     slots: builtins(client, 'slots', slots),
   }
   const discovered = options.pagesDir

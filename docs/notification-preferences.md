@@ -46,9 +46,9 @@ The map keys are **preferences**. `Name` is the registered Laravel channel; `Val
 
 ## Use a host-owned settings page
 
-Set `NotificationPreferencesConfig.Headless: true` to keep preference storage and `Panel.ResolveNotification` without the built-in routes, settings section, or test button. `Settings()` is not required; combining headless with `TelegramTest` is a configuration error. Migration names and existing choices are unchanged when switching between the two modes.
+Set `NotificationPreferencesConfig.Headless: true` to keep preference storage and `Panel.Inbox().ResolvePreference` without the built-in routes, settings section, or test button. `Settings()` is not required; combining headless with `TelegramTest` is a configuration error. Migration names and existing choices are unchanged when switching between the two modes.
 
-A host-owned form can call `panel.SetNotificationPreference(ctx, id, choice)` with the verified **acting account** bound to the panel application context. The host must enforce its own browser authentication and CSRF; never copy a recipient identity from the form. Use `flint.NotificationDefault` to clear an override, `flint.NotificationOff` only for optional events, or an allowed logical channel with a verified contact. Changing a choice does not send a message. Send through Laravel as before.
+A host-owned form can call `panel.Inbox().SetPreference(ctx, id, choice)` with the verified **acting account** bound to the panel application context. The host must enforce its own browser authentication and CSRF; never copy a recipient identity from the form. Use `flint.NotificationDefault` to clear an override, `flint.NotificationOff` only for optional events, or an allowed logical channel with a verified contact. Changing a choice does not send a message. Send through Laravel as before.
 
 ## Send an ordinary event
 
@@ -58,7 +58,7 @@ A host-owned form can call `panel.SetNotificationPreference(ctx, id, choice)` wi
 
 ```go
 ctx = flint.WithPrincipal(ctx, trustedRecipient)
-target, err := panel.ResolveNotification(ctx, "report.ready")
+target, err := panel.Inbox().ResolvePreference(ctx, "report.ready")
 if err != nil {
     return err // ErrNotificationKind, ErrNotificationNoRoute, admission or storage error
 }
@@ -81,7 +81,7 @@ A ready preview may still contain validation errors. Applying changes requires
 the owner's confirmation.
 
 This example uses Laravel mail and the optional [NotifyHub Telegram
-channel](../notifyhub/README.md). Install the channel on the worker, and have
+channel](../integrations/notifyhub/README.md). Install the channel on the worker, and have
 `contactsFor` return a verified `mail.Address` for mail and a Telegram-only
 `notifyhub.Route` under `notifyhub.Name` for Telegram. Set `siteOrigin` to the
 trusted application origin without a trailing slash.
@@ -136,7 +136,7 @@ database queue, fake transports, changed preferences and revoked access.
 
 **Profile → Settings → Notifications** (or the Settings navigation): each event offers **Project default**, verified allowed channels, and **Off** for optional events. Save applies to that event and signed-in account only. Project default removes the stored override, so updated defaults apply without data rewrites. Two tabs changing different events do not overwrite each other; for the same event the last successful write wins. If an explicit channel becomes disallowed or a contact is revoked, resolution returns `ErrNotificationNoRoute` instead of silently picking another. An event changed from optional to required no longer honors an old Off selection. The database contains a principal key, event ID and selected channel only.
 
-**Optional Telegram check.** Preferences work with any host-configured native channel; the bundled test adapter is intentionally narrower. Install the application's [NotifyHub channel](../notifyhub/README.md), set `TelegramTest: notifyhub.TelegramProbe{}`, and return a Telegram-only `notifyhub.Route{TelegramChatID: verifiedID}` for the signed-in account. Without both the registered channel and an exact verified Telegram-only route, the button is hidden (a mixed email/Telegram route is rejected, not converted). With no test adapter configured, even the test endpoint is absent.
+**Optional Telegram check.** Preferences work with any host-configured native channel; the bundled test adapter is intentionally narrower. Install the application's [NotifyHub channel](../integrations/notifyhub/README.md), set `TelegramTest: notifyhub.TelegramProbe{}`, and return a Telegram-only `notifyhub.Route{TelegramChatID: verifiedID}` for the signed-in account. Without both the registered channel and an exact verified Telegram-only route, the button is hidden (a mixed email/Telegram route is rejected, not converted). With no test adapter configured, even the test endpoint is absent.
 
 Submitting calls the existing native `notification.Send` with fixed text and an internally generated idempotency key. Neither the browser nor the configuration supplies a test payload. The built-in adapter requires a nonempty acknowledgement from the actual NotifyHub transport before the form reports success; this is **not** confirmation that Telegram displayed the message. A host integrating another channel can explicitly implement `TelegramSelfTest` under the same single-destination, fixed-message, acknowledged-delivery contract. The Laravel rate limiter allows one attempt per minute per installation/account; configure a shared cache when running multiple replicas (an in-memory cache limits each process independently). The real starter does not enable this probe; the browser fixture uses a stub transport.
 

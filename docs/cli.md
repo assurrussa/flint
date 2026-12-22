@@ -58,7 +58,7 @@ columns cannot. A missing prefix or unavailable metadata produces a warning
 and leaves the exit status unchanged, including with `--strict`.
 
 A match says nothing about sort directions, included columns, partial indexes
-or the planner's choice. [Compare the query plans](client-profile.md#profile-an-order-list)
+or the planner's choice. [Compare the query plans](../maintainers/client-profile.md#profile-an-order-list)
 with real filter values before changing a migration. The command only reads
 schema metadata for this check.
 

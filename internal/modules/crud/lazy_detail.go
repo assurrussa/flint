@@ -62,7 +62,10 @@ func (h resourceHandler) detailValues(r *web.Request) *web.Response {
 	if err != nil {
 		return h.resourceError(r, err)
 	}
-	def := h.resource.Definition()
+	def, err := h.descriptorFor(db.Writer(r), record.ID, resource.List)
+	if err != nil {
+		return h.resourceError(r, err)
+	}
 	if r.URL.Query().Get("v") != detailVersion(actor, def.Key, record) {
 		return web.Abort(http.StatusConflict).WithHeader("Cache-Control", "private, no-store")
 	}

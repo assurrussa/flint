@@ -19,6 +19,7 @@ import (
 	"go.laravel.com/laraveltest"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/ext"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -69,7 +70,7 @@ func TestRemoteMCPConsent(t *testing.T) {
 	f.post(t, f.cookie, remotePath, body).AssertStatus(http.StatusConflict)
 	f.scope.listErr = nil
 	f.post(t, f.cookie, remotePath, remoteBody).AssertStatus(http.StatusConflict)
-	if _, err := f.p.OpenRemoteMCP(f.app.Context(), token); err != nil {
+	if _, err := ext.MCP(f.p).OpenRemote(f.app.Context(), token); err != nil {
 		t.Fatal("failed consent check replaced a valid grant", err)
 	}
 }
@@ -202,7 +203,7 @@ func checkRemoteGrant(t *testing.T, f mcpFixture) {
 	t.Helper()
 	first, token := f.remoteIssue(t)
 	ctx := f.app.Context()
-	r, err := f.p.OpenRemoteMCP(ctx, token)
+	r, err := ext.MCP(f.p).OpenRemote(ctx, token)
 	if err != nil {
 		t.Fatal("open", err)
 	}
@@ -236,10 +237,10 @@ func checkRemoteGrant(t *testing.T, f mcpFixture) {
 	if e := r.CheckRemote(ctx); e == nil {
 		t.Fatal("reader switched grants")
 	}
-	if _, e := f.p.OpenRemoteMCP(ctx, token); e == nil {
+	if _, e := ext.MCP(f.p).OpenRemote(ctx, token); e == nil {
 		t.Fatal("old bearer after reissue")
 	}
-	reader, err := f.p.OpenRemoteMCP(ctx, fresh)
+	reader, err := ext.MCP(f.p).OpenRemote(ctx, fresh)
 	if err != nil {
 		t.Fatal("refresh", err)
 	}
@@ -247,7 +248,7 @@ func checkRemoteGrant(t *testing.T, f mcpFixture) {
 	if row, e := reader.Read(ctx, exportKey, "1"); e == nil || row != nil {
 		t.Fatal("revoked during read")
 	}
-	if _, e := f.p.OpenRemoteMCP(ctx, fresh); e == nil {
+	if _, e := ext.MCP(f.p).OpenRemote(ctx, fresh); e == nil {
 		t.Fatal("access after revocation")
 	}
 }
@@ -268,7 +269,7 @@ func TestRemoteMCPIdentity(t *testing.T) {
 	} {
 		invalid := token
 		mutate(&invalid)
-		if _, e := f.p.OpenRemoteMCP(ctx, invalid); e == nil {
+		if _, e := ext.MCP(f.p).OpenRemote(ctx, invalid); e == nil {
 			t.Fatal("accepted invalid identity")
 		}
 	}
@@ -276,7 +277,7 @@ func TestRemoteMCPIdentity(t *testing.T) {
 	opts.Packages = []laravel.Package{p}
 	app := laraveltest.New(t, opts)
 	app.Travel(5 * time.Second)
-	r, err := p.OpenRemoteMCP(app.Context(), token)
+	r, err := ext.MCP(p).OpenRemote(app.Context(), token)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -288,7 +289,7 @@ func TestRemoteMCPIdentity(t *testing.T) {
 	if row, e := r.List(app.Context(), exportKey, resource.Query{}); e == nil || len(row.Items) > 0 {
 		t.Fatal("removed permission during read")
 	}
-	if _, e := f.p.OpenRemoteMCP(ctx, token); e == nil {
+	if _, e := ext.MCP(f.p).OpenRemote(ctx, token); e == nil {
 		t.Fatal("missing remote permission")
 	}
 	client := f.app.Client.WithoutRedirects()
@@ -304,7 +305,7 @@ func TestRemoteMCPExpiry(t *testing.T) {
 	f.permissions(t, flint.MCPUse, flint.MCPRemote, "reports.related")
 	_, token := f.remoteIssue(t)
 	ctx := f.app.Context()
-	r, err := f.p.OpenRemoteMCP(ctx, token)
+	r, err := ext.MCP(f.p).OpenRemote(ctx, token)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -322,7 +323,7 @@ func TestRemoteMCPLocalDenial(t *testing.T) {
 	if _, err := db.Exec(ctx, "UPDATE guard_admin_accounts SET security_version = security_version + 1"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.p.OpenRemoteMCP(ctx, token); !errors.Is(err, resource.ErrForbidden) {
+	if _, err := ext.MCP(f.p).OpenRemote(ctx, token); !errors.Is(err, resource.ErrForbidden) {
 		t.Fatal("local denial must not challenge OAuth credentials", err)
 	}
 }
@@ -343,10 +344,10 @@ func TestMCPEmailVerificationPolicy(t *testing.T) {
 	}
 	check := func(local, remote error) {
 		t.Helper()
-		if _, err := f.p.OpenMCP(f.app.Context(), key.Token); !errors.Is(err, local) {
+		if _, err := ext.MCP(f.p).Open(f.app.Context(), key.Token); !errors.Is(err, local) {
 			t.Errorf("stdio key: got %v, want %v", err, local)
 		}
-		if _, err := f.p.OpenRemoteMCP(f.app.Context(), token); !errors.Is(err, remote) {
+		if _, err := ext.MCP(f.p).OpenRemote(f.app.Context(), token); !errors.Is(err, remote) {
 			t.Errorf("remote grant: got %v, want %v", err, remote)
 		}
 	}
@@ -386,7 +387,7 @@ func TestRemoteMCPMappingAndMFA(t *testing.T) {
 	_, token := f.remoteIssue(t)
 	token.Subject = mapping
 	ctx := f.app.Context()
-	r, err := f.p.OpenRemoteMCP(ctx, token)
+	r, err := ext.MCP(f.p).OpenRemote(ctx, token)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -400,7 +401,7 @@ func TestRemoteMCPMappingAndMFA(t *testing.T) {
 	opts.Packages = []laravel.Package{p}
 	app := laraveltest.New(t, opts)
 	app.Travel(5 * time.Second)
-	if _, err = p.OpenRemoteMCP(app.Context(), token); !errors.Is(err, resource.ErrForbidden) {
+	if _, err = ext.MCP(p).OpenRemote(app.Context(), token); !errors.Is(err, resource.ErrForbidden) {
 		t.Fatal("stricter MFA", err)
 	}
 }

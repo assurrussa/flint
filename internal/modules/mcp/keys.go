@@ -223,10 +223,17 @@ func (s *Service) selectGrant(ctx context.Context, account adminauth.Account, fo
 		if err := s.plans[spec.Key].Authorize(ctx); err != nil {
 			return grant, err
 		}
-		clearWriteSpec(&spec)
-		spec.Summary = nil
-		spec.ProposeCreate, spec.ProposeUpdate = nil, nil
-		grant.Resources = append(grant.Resources, spec)
+		scoped, ok, err := s.scopedSpec(ctx, spec)
+		if err != nil {
+			return grant, err
+		}
+		if !ok {
+			return grant, resource.ErrForbidden
+		}
+		clearWriteSpec(&scoped)
+		scoped.Summary = nil
+		scoped.ProposeCreate, scoped.ProposeUpdate = nil, nil
+		grant.Resources = append(grant.Resources, scoped)
 	}
 	if len(grant.Resources) != len(selected) {
 		return grant, resource.ErrInvalidQuery

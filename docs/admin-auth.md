@@ -115,9 +115,9 @@ that mailbox.
 In required mode, password verification creates a five-minute pending
 session. This session can enroll or prove a factor but has no administrator
 authority. Successful verification issues a new administrator session. For
-a realtime channel, use `Panel.IndependentSessionMiddleware` under
-`/admin`, then bind `IndependentRealtimeIdentity` and
-`ReadIndependentRealtimeSession` to the realtime adapter. Preserve the
+a realtime channel, use `Panel.Auth().SessionMiddleware` under
+`/admin`, then bind `Auth().RealtimeIdentity` and
+`Auth().ReadRealtimeSession` to the realtime adapter. Preserve the
 session expiry and observation times. The realtime module's existing
 access and lease policies still apply.
 
@@ -259,11 +259,11 @@ Apply migrations before serving. With independent authentication,
 worker for the HTTP server. A host that calls `app.Serve` directly can wrap it
 in [`panel.RunServerRuntime`](modules.md#optional-server-services) for the same
 lifecycle. Both paths wait for the worker on shutdown. Use
-`panel.AuthMailReady()` in readiness when mail is enabled.
+`panel.Auth().MailReady()` in readiness when mail is enabled.
 
 Only a host that owns each service individually needs to call
-`panel.ReadyAdminSSO(app.Context(ctx))` at startup and run one of
-`panel.RunAuthMail` (with a transport) or `panel.RunAuthMailCleanup` (without
+`panel.Auth().ReadySSO(app.Context(ctx))` at startup and run one of
+`panel.Auth().RunMail` (with a transport) or `panel.Auth().RunMailCleanup` (without
 one). Pass the server's Laravel context, cancel it on shutdown and wait for
 the worker before closing the app. Skip these manual steps with either
 managed path above.
@@ -281,7 +281,7 @@ prior database log records follow the database's retention policy. Operations
 requiring email are unavailable while mail is disabled.
 
 Pass `authmail.Laravel("resend")` or `authmail.Laravel("ses")` to
-`flint.AdminSecurityConfig.Mail`. When `RunAuthMail` starts, Flint uses
+`flint.AdminSecurityConfig.Mail`. When `Auth().RunMail` starts, Flint uses
 the application's Laravel configuration to prepare the built-in transport
 and sender address. It bypasses the mailer registry, so a host override
 under the same name cannot redirect codes into a log. The worker reuses
@@ -295,7 +295,7 @@ SES can use the standard AWS credential chain. Restart the application
 with the new configuration after changing sender settings. To supply
 a custom sender, pass a ready `flint.AuthMailSender` directly.
 
-For NotifyHub, configure `authmail.NotifyHub` with a gateway accepting
+For NotifyHub, configure `notifyhub.AuthMail` from `github.com/assurrussa/flint/integrations/notifyhub` with a gateway accepting
 `POST /v1/notifications`. Set `NOTIFYHUB_URL` to the gateway origin or its
 deployment prefix, such as `https://notify.example/prefix`. Flint appends the
 endpoint path. Flint gives security messages that contain secrets
@@ -315,7 +315,7 @@ independent administrator accounts.
 
 Flint renders security emails with Laravel Go Mail before it commits the encrypted
 outbox entry. Rendering does not send or queue a Laravel email. Choosing
-`authmail.NotifyHub`, `authmail.Laravel("resend")`, or
+`notifyhub.AuthMail`, `authmail.Laravel("resend")`, or
 `authmail.Laravel("ses")` changes delivery, not the template or auth flow.
 NotifyHub needs its own sender and project credentials, not `MAIL_FROM_ADDRESS`.
 Never use the general-purpose log mailer for real one-time codes.
@@ -410,7 +410,7 @@ options.SocialProviders["company"] = social.OAuth2{
     Scopes: []string{"openid", "profile"},
     User: social.UserInfo(authority + "/userinfo"),
 }
-accounts.SocialProviders = &flint.SocialProviders{
+accounts.SocialProviders = []flint.SocialProvider{
     {Driver: "company", Label: "Company", Client: client, Source: authority},
 }
 ```
@@ -452,30 +452,27 @@ Finish sign-in at the provider. Subsequent sign-ins resolve the exact issuer
 and subject to the same administrator and check the current local permissions.
 Matching an email address never creates a link or an administrator.
 
-Use `IndependentAuthConfig.SSO` for a single adapter at the original callback.
-To offer more than one sign-in method, configure `SSOProviders`. The
-[installation guide](installation.md#install-the-go-module) includes a revision
-with the `oidc` adapter. Check which version your application uses.
+Configure one or more sign-in providers in `IndependentAuthConfig.Providers`.
+The [optional integrations guide](integrations.md#install-matching-versions)
+lists the separate `integrations/oidc` and `integrations/authhub` adapters.
+Check which provider type your application uses.
 
 ```sh
 go list -m github.com/assurrussa/flint
-go doc github.com/assurrussa/flint.SSOProviders
+go doc github.com/assurrussa/flint.SSOProvider
 ```
 
-If the type is missing, keep your single adapter until you upgrade. To add
-a work login, [prepare existing links](#upgrade-existing-sso-links), import
-`github.com/assurrussa/flint/oidc` and pass your current settings with
-`SSO` populated. This keeps the original adapter, MFA, mail and recovery
-settings. Supply the confidential client settings from your application.
+To add a work login, [prepare existing links](#upgrade-existing-sso-links),
+import `github.com/assurrussa/flint/integrations/oidc`, construct `oidc.New(work)`
+with your confidential client settings, and append it to `accounts.Providers`.
+This keeps the original adapter, MFA, mail and recovery settings.
 
 <!-- source: admin_sso_providers_test.go | func addWorkLogin -->
 ```go
-func addWorkLogin(accounts flint.IndependentAuthConfig, work oidc.Config) flint.IndependentAuthConfig {
-    accounts.Providers = &flint.SSOProviders{
-        {Key: "default", Label: "Personal", Adapter: accounts.SSO},
-        {Key: "work", Label: "Work account", Adapter: oidc.New(work)},
-    }
-    accounts.SSO = nil
+func addWorkLogin(accounts flint.IndependentAuthConfig, work flint.AdminSSO) flint.IndependentAuthConfig {
+    accounts.Providers = append(slices.Clone(accounts.Providers),
+        flint.SSOProvider{Key: "work", Label: "Work account", Adapter: work},
+    )
     return accounts
 }
 ```
@@ -536,11 +533,18 @@ migrations and network access. Invalid configuration fails registration.
 1. Verify an independent owner can sign in locally. Stop old writers,
    including workers, and take a consistent database backup. Record each
    linked account, issuer and subject for comparison in a protected location.
-2. Keep `SSO` in place or give the original adapter the key `default`. Keep
-   the callback registered at `panel.AdminSSOCallbackPath()`. Use named
-   fields in Go configuration literals. Replace a positional
-   `IndependentAuthConfig{security, adapter, false, "", nil}` with
-   `IndependentAuthConfig{Security: security, SSO: adapter}`.
+2. Give the original adapter the key `default` inside `Providers`. Keep
+   the callback registered at `panel.Auth().SSOCallbackPath()`. Use named
+   fields in Go configuration literals:
+
+   ```go
+   accounts := flint.IndependentAuthConfig{
+       Security: security,
+       Providers: []flint.SSOProvider{
+           {Key: "default", Label: "Single sign-on", Adapter: adapter},
+       },
+   }
+   ```
 3. Run `go run . migrate`. Flint creates the destination tables in one
    migration, then copies and checks every identity before removing the
    old table. On MySQL a schema change commits separately. If migration
@@ -563,7 +567,7 @@ An old binary cannot represent several identities per administrator.
 AuthHub is one optional adapter. The HTTP startup check runs before the
 panel reports readiness. PostgreSQL, MySQL and file-backed SQLite are
 supported. Allow at least two database connections when setting a pool
-limit. Register the application origin and `panel.AdminSSOCallbackPath()`
+limit. Register the application origin and `panel.Auth().SSOCallbackPath()`
 with the issuer. The default is `https://<flint-host>/admin/auth/sso/callback`.
 Sign in locally and link an AuthHub account in **Account**.
 Panel access continues to depend on that exact issuer and subject. When

@@ -52,7 +52,7 @@ func (p *Service) OperationDecision(ctx context.Context, actor Principal) (Decis
 		return Decision{}, err
 	}
 	return Decision{
-		owner: p.State, principal: actor, view: view, policies: p.Config.Policies, delegated: p.Config.Delegated,
+		owner: p.State, principal: actor, view: view, policies: p.Config.Policies,
 		admission: admission.observation, admissionUsedSnapshot: admission.usedSnapshot,
 	}, nil
 }

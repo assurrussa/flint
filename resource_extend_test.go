@@ -144,20 +144,18 @@ func TestExtendResourceAddsCapabilitiesAndChainsHooks(t *testing.T) {
 				ext.Filters = []crud.Option[extendItem]{
 					crud.WithFilters(crud.Exact[extendItem]("tag")),
 				}
-				ext.Actions = []resource.Action[extendItem]{
-					{
-						Key:   "publish",
-						Label: "Publish",
-						Authorize: func(_ context.Context, row extendItem) error {
+				ext.Actions = []flint.RecordAction[extendItem]{
+					flint.Action[extendItem]("publish", "Publish").
+						Authorize(func(_ context.Context, row extendItem) error {
 							if row.Status == "published" {
 								return resource.ErrForbidden
 							}
 							return nil
-						},
-						Changes: func(context.Context, extendItem) (map[string]any, error) {
+						}).
+						Writes("status").
+						Handle(func(context.Context, extendItem) (map[string]any, error) {
 							return map[string]any{"status": "published"}, nil
-						},
-					},
+						}),
 				}
 				ext.AddTabs = []resource.FormTab{
 					{Key: "extra", Title: "Extra", Fields: []string{"status"}},
@@ -185,7 +183,7 @@ func TestExtendResourceAddsCapabilitiesAndChainsHooks(t *testing.T) {
 	ctx := flint.WithPrincipal(client.Context(), flint.Principal{Namespace: "test", Subject: "operator"})
 
 	// Merged ValidateCreate errors from both base and extension.
-	_, err := panel.CreateRecord(ctx, "items", resource.Mutation{
+	_, err := panel.Records().Create(ctx, "items", resource.Mutation{
 		Values: extendRawValues(t, map[string]any{
 			"name": "bad", "category": "books", "status": "draft", "tag": "forbidden-tag",
 		}),
@@ -199,7 +197,7 @@ func TestExtendResourceAddsCapabilitiesAndChainsHooks(t *testing.T) {
 	}
 
 	// Valid creation runs base AfterWrite then extension AfterWrite.
-	created, err := panel.CreateRecord(ctx, "items", resource.Mutation{
+	created, err := panel.Records().Create(ctx, "items", resource.Mutation{
 		Values: extendRawValues(t, map[string]any{
 			"name": "Novel", "category": "books", "status": "draft", "tag": "featured",
 		}),
@@ -222,12 +220,12 @@ func TestExtendResourceAddsCapabilitiesAndChainsHooks(t *testing.T) {
 	client.Get("/admin/items?filter.tag=other").AssertOK().AssertDontSee("Novel")
 
 	// Extended Action is visible on the created record.
-	rows, err := panel.ListRecords(ctx, "items", resource.Query{})
+	rows, err := panel.Records().List(ctx, "items", resource.Query{})
 	if err != nil || len(rows.Records) != 1 {
 		t.Fatalf("ListRecords = %v (err=%v), want 1 record", len(rows.Records), err)
 	}
-	if len(rows.Records[0].Actions) != 1 || rows.Records[0].Actions[0].Key != "publish" {
-		t.Fatalf("row actions = %#v, want publish", rows.Records[0].Actions)
+	if len(rows.Records[0].RecordActions) != 1 || rows.Records[0].RecordActions[0].Key != "publish" {
+		t.Fatalf("row actions = %#v, want publish", rows.Records[0].RecordActions)
 	}
 
 	// Verify base registration was not mutated when reused without patchMod.
@@ -285,7 +283,7 @@ func TestExtendResourceFailClosedNarrowScopeAndAuthorizeAdd(t *testing.T) {
 	}
 
 	ctx := flint.WithPrincipal(client.Context(), flint.Principal{Namespace: "test", Subject: "operator"})
-	list, err := panel.ListRecords(ctx, "items", resource.Query{})
+	list, err := panel.Records().List(ctx, "items", resource.Query{})
 	if err != nil {
 		t.Fatalf("ListRecords failed: %v", err)
 	}
@@ -305,7 +303,7 @@ func TestExtendResourceFailClosedNarrowScopeAndAuthorizeAdd(t *testing.T) {
 
 	// Base denies Update even though extension allows -> must fail closed.
 	denyBase = true
-	_, err = panel.UpdateRecord(ctx, "items", list.Records[0].ID, resource.UpdateCommand{
+	_, err = panel.Records().Update(ctx, "items", list.Records[0].ID, resource.UpdateCommand{
 		Revision: "1", Values: map[string]any{"name": "Changed"},
 	})
 	if !errors.Is(err, resource.ErrForbidden) {
@@ -315,7 +313,7 @@ func TestExtendResourceFailClosedNarrowScopeAndAuthorizeAdd(t *testing.T) {
 
 	// Extension denies Delete even though base allows -> must fail closed.
 	denyExt = true
-	err = panel.DeleteRecord(ctx, "items", list.Records[0].ID, "1")
+	err = panel.Records().Delete(ctx, "items", list.Records[0].ID, "1")
 	if !errors.Is(err, resource.ErrForbidden) {
 		t.Fatalf("DeleteRecord when extension denies = %v, want ErrForbidden", err)
 	}
@@ -375,11 +373,11 @@ func TestExtendResourceNilScopeResult(t *testing.T) {
 			if _, err := db.Exec(ctx, "INSERT INTO extend_items (id, name) VALUES (1, 'private')"); err != nil {
 				t.Fatal(err)
 			}
-			list, err := panel.ListRecords(ctx, "items", resource.Query{})
+			list, err := panel.Records().List(ctx, "items", resource.Query{})
 			if err != nil || list.Total != 0 || len(list.Records) != 0 {
 				t.Fatalf("ListRecords = %+v, %v", list, err)
 			}
-			_, err = panel.UpdateRecord(ctx, "items", "1", resource.UpdateCommand{
+			_, err = panel.Records().Update(ctx, "items", "1", resource.UpdateCommand{
 				Revision: "1", Values: map[string]any{"name": "Changed"},
 			})
 			if !errors.Is(err, resource.ErrNotFound) {
@@ -427,7 +425,7 @@ func TestExtendResourceOrderingAndStartupValidation(t *testing.T) {
 	panel := flint.New(panelConfig(), flint.CRUD(base), second, first, optionalAbsent)
 	client := newExtendTestApp(t, panel)
 	ctx := flint.WithPrincipal(client.Context(), flint.Principal{Namespace: "test", Subject: "operator"})
-	if _, err := panel.CreateRecord(ctx, "items", resource.Mutation{
+	if _, err := panel.Records().Create(ctx, "items", resource.Mutation{
 		Values: extendRawValues(t, map[string]any{
 			"name": "Ordered", "category": "books", "status": "draft",
 		}),

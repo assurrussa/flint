@@ -84,12 +84,11 @@ See the independent React and Vue examples in
 
 ### Model-backed resource actions
 
-Use [`flint.Action` and `flint.FormAction`](resource-actions.md) for a row
+Use [`flint.Action` and `flint.FormAction`](resource-actions.md) in `ModelOptions.Actions` for a row
 menu command that also appears in the detail view. A command can request
 input, require a separate permission and opt into atomic execution for
 selected rows. The resource owns the action and its transaction.
 
-For an existing row-only update, keep `resource.Action[T]` in `Actions`.
 The React and Vue row menus show the commands the server permits for that
 record. A click sends the current revision to the server-provided URL. Flint
 locks the scoped record and checks both update and action permissions again.
@@ -486,7 +485,7 @@ constraints. Direct record lookups, recent record IDs and relation managers
 keep their own query context. A record found with a different city filter
 can still be read if its access policy allows it. The browser's `/view`
 route opens that record over the index, so the list query must also succeed.
-For example, a denied default list returns HTTP 403 even if `ReadRecord`
+For example, a denied default list returns HTTP 403 even if `panel.Records().Read`
 can read that record directly.
 Keep mandatory row restrictions in `Scope` and permissions in `Authorize`.
 The [list tests](../resource_list_scope_test.go) exercise the HTTP and Go APIs
@@ -533,7 +532,7 @@ sort key. Cursor traversal is not a snapshot of concurrent database writes.
 Choose `Counted` for numbered pages. `Simple` drops the count but still
 skips preceding rows on a deep page. Use `Cursor` to walk a long ordered
 list when an exact total and jumping to an arbitrary page are unnecessary.
-[Compare the same page across all three strategies](client-profile.md#profile-an-order-list).
+[Compare the same page across all three strategies](../maintainers/client-profile.md#profile-an-order-list).
 
 The standalone Laravel adapter takes the same strategies via `datagrid.Query`.
 Pass a host-approved relative `PageURL` with the allowed filters and sorting;

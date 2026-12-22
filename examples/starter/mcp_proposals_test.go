@@ -26,6 +26,7 @@ import (
 	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/examples/starter/bootstrap"
 	"github.com/assurrussa/flint/examples/starter/models"
+	"github.com/assurrussa/flint/ext"
 )
 
 type proposalClient struct {
@@ -338,7 +339,7 @@ func seedRemoteProposals(ctx context.Context, t *testing.T, panel *flint.Panel, 
 		IssuedAt: now, ExpiresAt: now.Add(15 * time.Minute),
 	}
 	open := func() *flint.MCPReader {
-		reader, err := panel.OpenRemoteMCP(ctx, identity)
+		reader, err := ext.MCP(panel).OpenRemote(ctx, identity)
 		if err != nil {
 			t.Fatal(err)
 		}

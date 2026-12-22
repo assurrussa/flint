@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"go.laravel.com/db"
 	"go.laravel.com/inertia"
 	"go.laravel.com/web"
 
@@ -79,6 +80,22 @@ func (h resourceHandler) media() (laravelmodel.MediaResource, bool) {
 	return v, ok
 }
 
+func (h resourceHandler) fieldScoped() (laravelmodel.FieldScoped, bool) {
+	if target, ok := h.resource.(relatedUploadTarget); ok {
+		v, ok := target.Compiled.(laravelmodel.FieldScoped)
+		return v, ok
+	}
+	v, ok := h.resource.(laravelmodel.FieldScoped)
+	return v, ok
+}
+
+func (h resourceHandler) descriptorFor(ctx context.Context, id string, op resource.Operation) (resource.Descriptor, error) {
+	if scoped, ok := h.fieldScoped(); ok && scoped.HasFieldPolicy() {
+		return scoped.DescriptorFor(ctx, id, op)
+	}
+	return h.resource.Definition(), nil
+}
+
 func (h resourceHandler) index(r *web.Request) *web.Response {
 	query, err := listQuery(r)
 	if err != nil {
@@ -100,9 +117,17 @@ func (h resourceHandler) index(r *web.Request) *web.Response {
 		return h.resourceError(r, err)
 	}
 
-	definition := h.resource.Definition()
+	definition, err := h.descriptorFor(r, "", resource.List)
+	if err != nil {
+		return h.resourceError(r, err)
+	}
 	var bulkUpdates []resource.BulkUpdate
-	if actions, ok := h.actions(); ok {
+	if scoped, ok := h.fieldScoped(); ok && scoped.HasFieldPolicy() {
+		bulkUpdates, err = scoped.BulkUpdatesFor(r)
+		if err != nil {
+			return h.resourceError(r, err)
+		}
+	} else if actions, ok := h.actions(); ok {
 		bulkUpdates = actions.BulkUpdates()
 	}
 	withBatchEdit := false
@@ -131,7 +156,9 @@ func (h resourceHandler) index(r *web.Request) *web.Response {
 		props["openRecord"] = items[0]
 	}
 	h.putRecordActions(r, props, rows)
-	h.putBatchEdit(r, props, page.Records, query)
+	if err := h.putBatchEdit(r, props, page.Records, query); err != nil {
+		return h.resourceError(r, err)
+	}
 	if err := h.putExport(r, props, query, rows); err != nil {
 		return h.resourceError(r, err)
 	}
@@ -302,15 +329,6 @@ func (h resourceHandler) indexRows(
 		if record.CanUpdate {
 			row.EditURL = h.recordURL(r, record.ID) + "/edit"
 			h.inlineAction(r, &row, record)
-			for _, action := range record.Actions {
-				target := panelweb.MutationURL(r.Context(), h.recordURL(r, record.ID)+"/actions/"+action.Key)
-				if target != "" {
-					row.Actions = append(row.Actions, panelweb.BulkUpdateAction{
-						URL: target, Label: action.Label, Labels: action.Labels, Tooltip: action.Tooltip,
-					})
-					row.Revision = record.Revision
-				}
-			}
 			if withBulkUpdate && record.Revision != "" {
 				row.Revision = record.Revision
 				hasUpdate = true
@@ -431,8 +449,12 @@ func (h resourceHandler) createForm(r *web.Request) *web.Response {
 		return h.resourceError(r, err)
 	}
 
-	props := h.createProps(r, record, h.formDescriptor(), h.collectionURL(r))
-	h.putWizard(r, props)
+	definition, err := h.formDescriptorFor(r, "", resource.Create)
+	if err != nil {
+		return h.resourceError(r, err)
+	}
+	props := h.createProps(r, record, definition, h.collectionURL(r))
+	h.putWizard(r, props, definition)
 	if err := h.putReactive(r, props, record, nil); err != nil {
 		return h.resourceError(r, err)
 	}
@@ -476,7 +498,11 @@ func (h resourceHandler) editForm(r *web.Request) *web.Response {
 		return h.resourceError(r, err)
 	}
 	target := h.recordURL(r, record.ID)
-	props, err := h.editProps(r, record, h.formDescriptor(), target)
+	definition, err := h.formDescriptorFor(db.Writer(r), record.ID, resource.Update)
+	if err != nil {
+		return h.resourceError(r, err)
+	}
+	props, err := h.editProps(r, record, definition, target)
 	if err != nil {
 		return h.resourceError(r, err)
 	}
@@ -520,7 +546,7 @@ func (h resourceHandler) editProps(
 		if err := h.putRichTextUploads(r, props, record); err != nil {
 			return nil, err
 		}
-		if err := h.putTusProps(r, props, record.ID); err != nil {
+		if err := h.putTusProps(r, props, record.ID, definition); err != nil {
 			return nil, err
 		}
 	}
@@ -651,20 +677,7 @@ func (h resourceHandler) runAction(r *web.Request) *web.Response {
 	if _, ok := actions.RecordActionInfo(r.PathValue("action")); ok {
 		return h.runRecordAction(r)
 	}
-	command, invalid := panelweb.ReadJSON[struct {
-		Revision string `json:"revision"`
-	}](r)
-	if invalid != nil {
-		return invalid
-	}
-	changed, err := actions.RunAction(r, r.PathValue("id"), r.PathValue("action"), command.Revision)
-	if err != nil {
-		return h.resourceError(r, err)
-	}
-	if !changed {
-		return mutationSuccess(r, h.collectionURL(r), "")
-	}
-	return mutationSuccess(r, h.collectionURL(r), "Record updated.")
+	return h.resourceError(r, resource.ErrNotFound)
 }
 
 func (h resourceHandler) trashMany(r *web.Request) *web.Response {

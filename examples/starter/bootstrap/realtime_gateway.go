@@ -105,7 +105,7 @@ func (g *RealtimeGateway) Wire(options *laravel.Options, cfg realtime.Config, pa
 		if independent {
 			channels := &routing.Channels{}
 			registerPrivate(channels)
-			router.Middleware(web.MiddlewareFunc(cfg.Panel.IndependentSessionMiddleware)).
+			router.Middleware(web.MiddlewareFunc(cfg.Panel.Auth().SessionMiddleware)).
 				Post(cfg.Panel.URL("/broadcasting/auth"), channels.Authorize)
 		}
 	}

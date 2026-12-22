@@ -57,35 +57,35 @@ type notificationsFeature struct {
 	cfg *notifprefs.Service
 }
 
-// ResolveNotification looks up the current principal's policy before the host
+// ResolvePreference looks up the current principal's policy before the host
 // constructs its usual notification.Messages and calls notification.Send/Queue.
 // Use the panel application's context and a verified recipient principal, with
 // the same transport-independent admission policy required by other Go operations.
-func (p *Panel) ResolveNotification(ctx context.Context, id string) (NotificationDelivery, error) {
-	if p.config.notifications == nil {
+func (s InboxService) ResolvePreference(ctx context.Context, id string) (NotificationDelivery, error) {
+	if s.panel.config.notifications == nil {
 		return NotificationDelivery{}, ErrOperationUnavailable
 	}
-	ctx, _, err := p.operationContext(ctx)
+	ctx, _, err := s.panel.operationContext(ctx)
 	if err != nil {
 		return NotificationDelivery{}, err
 	}
 	principal, _ := PrincipalFrom(ctx)
-	return p.config.notifications.Resolve(ctx, principal, id)
+	return s.panel.config.notifications.Resolve(ctx, principal, id)
 }
 
-// SetNotificationPreference changes an event choice for the verified principal
+// SetPreference changes an event choice for the verified principal
 // on the panel application's context. The host must authenticate the acting
 // account before binding the principal and enforce CSRF on its own HTTP form.
 // It does not send a message. Use NotificationDefault or NotificationOff to
 // restore the project default or turn off an optional event.
-func (p *Panel) SetNotificationPreference(ctx context.Context, id, choice string) error {
-	if p.config.notifications == nil {
+func (s InboxService) SetPreference(ctx context.Context, id, choice string) error {
+	if s.panel.config.notifications == nil {
 		return ErrOperationUnavailable
 	}
-	ctx, _, err := p.operationContext(ctx)
+	ctx, _, err := s.panel.operationContext(ctx)
 	if err != nil {
 		return err
 	}
 	principal, _ := PrincipalFrom(ctx)
-	return p.config.notifications.Set(ctx, principal, id, choice)
+	return s.panel.config.notifications.Set(ctx, principal, id, choice)
 }

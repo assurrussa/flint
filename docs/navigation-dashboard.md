@@ -150,7 +150,7 @@ Paths and external URLs are invalid. `Create(resourceKey, label)` also checks
 create permission and opens the ordinary form. Unavailable shortcuts disappear
 individually. A group with no remaining actions disappears as well.
 
-`Count()` calls `flint.From(r).CountRecords(r, key)`. This read requires a
+`Count()` calls `flint.From(r).Records().Count(r, key)`. This read requires a
 verified principal. Use `Config.Authorize` for shared admission or
 let built-in Access handle admission. The query applies the resource's
 list permission, host scope and access grants, excluding records in the trash.

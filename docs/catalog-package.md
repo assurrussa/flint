@@ -76,7 +76,7 @@ Both receive the authorized `choices` when available. Preserve the distinction
 between an empty array and a missing selection. See the [React](../examples/starter/web/testdata/catalog/ui/react/Tags.tsx)
 and [Vue](../examples/starter/web/testdata/catalog/ui/vue/Tags.vue) implementations.
 
-The desk lists scoped products through `ListRecords`. It requests two
+The desk lists scoped products through `Records().List`. It requests two
 [automatic section forms](custom-pages.md#save-a-resource-section) for the
 first visible product. The general section reuses the SKU editor. Pricing
 saves separately. The tags control belongs to the full CRUD form. The module
@@ -284,4 +284,4 @@ grid while the unsaved price remains in its own editor.
 
 For existing hosts, see [upgrading the extension SDK](extensions.md#upgrade-an-existing-client).
 To exercise the upgrade with a previous version of Catalog, run the
-[existing consumer check](consumer-upgrade.md).
+[existing consumer check](../maintainers/consumer-upgrade.md).

@@ -28,20 +28,20 @@ func TestAccessManagementUsesInstallationDatabase(t *testing.T) {
 	t.Cleanup(func() { _ = other.Close() })
 	owner := flint.Principal{Namespace: "staff", Subject: "owner"}
 	ctx := flint.WithPrincipal(other.Context(client.Context()), owner)
-	if _, err := panel.ReadAccess(ctx); !errors.Is(err, flint.ErrAccessUnavailable) {
+	if _, err := panel.Access().Read(ctx); !errors.Is(err, flint.ErrAccessUnavailable) {
 		t.Fatalf("management before binding its writer = %v", err)
 	}
-	if err := panel.StartAccess(client.Context()); err != nil {
+	if err := panel.Access().Start(client.Context()); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(panel.StopAccess)
+	t.Cleanup(panel.Access().Stop)
 	waitForAccess(t, panel)
 
-	state, err := panel.ReadAccess(ctx)
+	state, err := panel.Access().Read(ctx)
 	if err != nil || state.Generation != 1 {
 		t.Fatalf("access catalogue under another business database context = %#v, %v", state, err)
 	}
-	_, err = panel.ChangeAccess(ctx, flint.AccessChange{
+	_, err = panel.Access().Change(ctx, flint.AccessChange{
 		ExpectedGeneration: state.Generation, Operation: flint.AccessRemoveMember, Principal: owner,
 	})
 	if !errors.Is(err, flint.ErrAccessLastManager) {

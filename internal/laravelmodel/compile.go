@@ -48,10 +48,20 @@ type Options[T any] struct {
 	// no record. Return resource.ErrForbidden for an ordinary denial.
 	Authorize func(context.Context, resource.Operation, *T) error
 	// AuthorizeEdit further restricts ordinary editing and legacy updates.
-	// RecordActions still require Update and their own action policy.
+	// Actions still require Update and their own action policy.
 	AuthorizeEdit func(context.Context, T) error
-	// RecordActions are typed, explicitly authorized transitions on a saved record.
-	RecordActions []RecordAction[T]
+	// AuthorizeFields narrows static field visibility and editability once per
+	// request across lists, filters, sorting, search, forms, exports, imports,
+	// batch edits and MCP. Returning an error fails closed. The zero FieldPolicy
+	// denies every field; start from resource.NoFields() or resource.AllFields().
+	AuthorizeFields func(context.Context) (resource.FieldPolicy, error)
+	// AuthorizeRecordFields further narrows field visibility and editability for
+	// one specific record across details, edit forms, updates, independent
+	// sections, batch edits, exports, history and MCP. The effective permission
+	// is the intersection of static field flags, AuthorizeFields and this policy.
+	AuthorizeRecordFields func(context.Context, T) (resource.FieldPolicy, error)
+	// Actions are typed, explicitly authorized transitions on a saved record.
+	Actions []RecordAction[T]
 	// History declares the subset of the record that may enter the application journal.
 	History *HistoryOptions[T]
 	// Export declares the readable scalar columns and allowed formats for full-list downloads.
@@ -144,6 +154,7 @@ type store[T any] struct {
 	inlineVideos       map[string]resource.Upload
 	pagination         datagrid.Pagination
 	descriptor         resource.Descriptor
+	knownFields        map[string]bool
 	fields             []binding
 	relations          []relationBinding[T]
 	many               []manyBinding[T]
@@ -159,7 +170,6 @@ type store[T any] struct {
 	bulkUpdates        []resource.BulkUpdate
 	batchEdit          []binding
 	galleries          map[string]*boundGallery
-	actions            []resource.Action[T]
 	recordActions      []boundAction[T]
 	lastWriteWins      bool
 	deletedAt          binding
@@ -321,10 +331,6 @@ func compileModel[T any](def resource.Definition[T], options Options[T]) (*store
 	if err != nil {
 		return nil, err
 	}
-	actions, err := compileActions(def.Actions, revision.typ != nil, options.Update != nil)
-	if err != nil {
-		return nil, err
-	}
 	listTooltips, err := compileTooltips[T](fields)
 	if err != nil {
 		return nil, err
@@ -361,12 +367,17 @@ func compileModel[T any](def resource.Definition[T], options Options[T]) (*store
 		return nil, err
 	}
 
+	knownFields := make(map[string]bool, len(descriptor.Fields))
+	for _, field := range descriptor.Fields {
+		knownFields[field.Key] = true
+	}
+
 	return &store[T]{
 		slugs:         slugs,
 		initialValues: initial, many: many, galleries: galleries,
-		pagination: paging, descriptor: descriptor, fields: fields, relations: relations,
+		pagination: paging, descriptor: descriptor, knownFields: knownFields, fields: fields, relations: relations,
 		listTooltips: listTooltips, listText: listText, listLinks: listLinks,
-		key: key, revision: revision, options: options, filters: filters, bulkUpdates: bulkUpdates, actions: actions,
+		key: key, revision: revision, options: options, filters: filters, bulkUpdates: bulkUpdates,
 		projectedRelations: projectedRelationNames(fields),
 		lastWriteWins:      def.Concurrency.LastWriteWins, deletedAt: deletedAt,
 	}, nil

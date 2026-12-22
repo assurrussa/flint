@@ -19,7 +19,7 @@ func validateDefaultFilters[T any](filters []filterBinding[T], defaults map[stri
 				(filter.trimSearch && strings.TrimSpace(raw) != raw) {
 				continue
 			}
-			_, err := filter.prepare(raw, nil)
+			_, err := filter.prepare(raw, nil, resolvedFieldPolicy{})
 			valid = err == nil
 			break
 		}
@@ -30,7 +30,7 @@ func validateDefaultFilters[T any](filters []filterBinding[T], defaults map[stri
 	return nil
 }
 
-func (s *store[T]) effectiveFilters(submitted map[string]string) (map[string]string, error) {
+func (s *store[T]) effectiveFiltersFor(submitted map[string]string, fp resolvedFieldPolicy) (map[string]string, error) {
 	values := make(map[string]string, len(submitted)+len(s.options.DefaultFilters))
 	maps.Copy(values, submitted)
 	for _, filter := range s.filters {
@@ -44,7 +44,7 @@ func (s *store[T]) effectiveFilters(submitted map[string]string) (map[string]str
 		}
 		if ok && (raw != "" || filter.legacy) {
 			values[key] = raw
-		} else if fallback, found := s.options.DefaultFilters[key]; found {
+		} else if fallback, found := s.options.DefaultFilters[key]; found && (!fp.restricted || s.filterAllowed(filter, nil, fp)) {
 			values[key] = fallback
 		} else {
 			delete(values, key)
@@ -56,14 +56,24 @@ func (s *store[T]) effectiveFilters(submitted map[string]string) (map[string]str
 // listQuery is shared by resource lists, counts, navigation and exports.
 // Record resolution and relation managers retain their own query context.
 func (s *store[T]) listQuery(ctx context.Context, submitted map[string]string, trashed bool) (*model.Builder[T], error) {
-	if len(s.options.DefaultFilters) == 0 && s.options.ListScope == nil {
-		return s.filter(ctx, submitted, trashed)
-	}
-	values, err := s.effectiveFilters(submitted)
+	fp, err := s.schemaFieldPolicy(ctx)
 	if err != nil {
 		return nil, err
 	}
-	query, err := s.filter(ctx, values, trashed)
+	return s.listQueryFor(ctx, submitted, trashed, fp)
+}
+
+func (s *store[T]) listQueryFor(
+	ctx context.Context, submitted map[string]string, trashed bool, fp resolvedFieldPolicy,
+) (*model.Builder[T], error) {
+	if len(s.options.DefaultFilters) == 0 && s.options.ListScope == nil {
+		return s.filterFor(ctx, submitted, trashed, fp)
+	}
+	values, err := s.effectiveFiltersFor(submitted, fp)
+	if err != nil {
+		return nil, err
+	}
+	query, err := s.filterFor(ctx, values, trashed, fp)
 	if err != nil || s.options.ListScope == nil {
 		return query, err
 	}

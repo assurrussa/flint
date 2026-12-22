@@ -218,10 +218,11 @@ class ReleaseTest(unittest.TestCase):
     def test_published_adapter_tags_are_frozen(self):
         requested = dict.fromkeys(gate.ADAPTERS, 'v0.1.0-rc.1')
         requested['FLINT_MCP_VERSION'] = 'v0.1.0-rc.2'
-        refs = {'refs/tags/integrations/gouploads/v0.1.0-rc.1^{commit}': '1' * 40,
-                'refs/tags/integrations/mcp/v0.1.0-rc.2^{commit}': '2' * 40,
-                'refs/tags/integrations/analytics/v0.1.0-rc.1^{commit}': '5' * 40,
-                'refs/tags/integrations/mediaresizer/v0.1.0-rc.1^{commit}': '3' * 40}
+        expected = {path: str(index) * 40 for index, path in enumerate(gate.ADAPTERS.values(), 1)}
+        refs = {
+            f'refs/tags/{path.removeprefix(MODULE + "/")}/{requested[key]}^{{commit}}': expected[path]
+            for key, path in gate.ADAPTERS.items()
+        }
         with patch.dict(os.environ, requested, clear=True, FLINT_RELEASE_MODE='published', FLINT_RELEASE='v1.0.0-rc.1'), \
              patch.object(gate, 'identity', return_value=dict(commit='a', tree='tree', dirty=False)), \
              patch.object(gate, 'artifacts', return_value={}), patch.object(gate, 'versions', return_value={}), \
@@ -230,12 +231,9 @@ class ReleaseTest(unittest.TestCase):
              patch.object(gate, 'git', side_effect=lambda *args: refs[args[-1]]):
             report = {'checks': []}
             gate.initialize(report)
-            self.assertEqual(report['adapterCommits'], {MODULE + '/integrations/gouploads': '1' * 40,
-                                                       MODULE + '/integrations/mcp': '2' * 40,
-                                                       MODULE + '/integrations/analytics': '5' * 40,
-                                                       MODULE + '/integrations/mediaresizer': '3' * 40})
+            self.assertEqual(report['adapterCommits'], expected)
             gate.unchanged(report)
-            refs['refs/tags/integrations/mcp/v0.1.0-rc.2^{commit}'] = '4' * 40
+            refs['refs/tags/integrations/mcp/v0.1.0-rc.2^{commit}'] = '9' * 40
             with self.assertRaisesRegex(Invalid, 'Adapter tag changed'):
                 gate.unchanged(report)
 

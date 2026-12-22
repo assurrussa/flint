@@ -110,7 +110,7 @@ func applyFixture(t *testing.T, policy *importPolicy) historyFixture {
 func confirmFile(t *testing.T, h historyFixture, file string) flint.ImportApplyRequest {
 	t.Helper()
 	req := importRequest(file)
-	preview, err := h.panel.PreviewImport(h.actor(), applyKey, req)
+	preview, err := h.panel.Records().PreviewImport(h.actor(), applyKey, req)
 	if err != nil || preview.Confirmation == "" || preview.ErrorCount != 0 {
 		t.Fatalf("preview: %+v %v", preview, err)
 	}
@@ -156,7 +156,7 @@ func TestExportChecksStaffOnWriter(t *testing.T) {
 	revokeStaffOnWriter(t, h)
 	h.client.Post(endpoint, input).AssertStatus(http.StatusForbidden)
 	req := flint.ExportRequest{Format: excel.CSV, RecordIDs: []string{"1"}}
-	file, err := h.panel.ExportRecords(db.TrackWrites(h.actor()), applyKey, req)
+	file, err := h.panel.Records().Export(db.TrackWrites(h.actor()), applyKey, req)
 	if file != nil || !errors.Is(err, resource.ErrForbidden) {
 		t.Fatalf("export after staff revocation: %v %v", file, err)
 	}
@@ -166,10 +166,12 @@ func TestImportChecksStaffOnWriter(t *testing.T) {
 	h := replicaFixture(t)
 	in := confirmFile(t, h, applyFile)
 	revokeStaffOnWriter(t, h)
-	if _, err := h.panel.PreviewImport(db.TrackWrites(h.actor()), applyKey, in.Request); !errors.Is(err, resource.ErrForbidden) {
+	if _, err := h.panel.Records().PreviewImport(
+		db.TrackWrites(h.actor()), applyKey, in.Request,
+	); !errors.Is(err, resource.ErrForbidden) {
 		t.Errorf("preview after staff revocation: %v", err)
 	}
-	if _, err := h.panel.ApplyImport(db.TrackWrites(h.actor()), applyKey, in); !errors.Is(err, resource.ErrForbidden) {
+	if _, err := h.panel.Records().ApplyImport(db.TrackWrites(h.actor()), applyKey, in); !errors.Is(err, resource.ErrForbidden) {
 		t.Errorf("apply after staff revocation: %v", err)
 	}
 	for _, endpoint := range []string{"preview", "apply"} {
@@ -185,20 +187,20 @@ func TestApplyImportOutsideHTTP(t *testing.T) {
 	h := applyFixture(t, policy)
 	in := confirmFile(t, h, applyFile)
 	ctx := h.actor()
-	report, err := h.panel.ApplyImport(ctx, applyKey, in)
+	report, err := h.panel.Records().ApplyImport(ctx, applyKey, in)
 	if err != nil || report.Total != 3 || report.Created != 1 || report.Updated != 1 || report.Unchanged != 1 ||
 		!reflect.DeepEqual(report.Rows, []flint.ImportResult{
 			{Number: 2, Status: "updated"}, {Number: 3, Status: "unchanged"}, {Number: 4, Status: "created"},
 		}) {
 		t.Fatalf("apply: %+v %v", report, err)
 	}
-	replayed, err := h.panel.ApplyImport(ctx, applyKey, in)
+	replayed, err := h.panel.Records().ApplyImport(ctx, applyKey, in)
 	if err != nil || !reflect.DeepEqual(report, replayed) {
 		t.Fatalf("replay: %+v %v", replayed, err)
 	}
 	for _, op := range []resource.Operation{resource.List, resource.Import, resource.Create, resource.Update} {
 		policy.deny = op
-		if _, err := h.panel.ApplyImport(ctx, applyKey, in); !errors.Is(err, resource.ErrForbidden) {
+		if _, err := h.panel.Records().ApplyImport(ctx, applyKey, in); !errors.Is(err, resource.ErrForbidden) {
 			t.Fatalf("replay without %s: %v", op, err)
 		}
 	}
@@ -219,29 +221,29 @@ func TestApplyImportRequiresVerifiedInputsAndCurrentPolicy(t *testing.T) {
 	policy := new(importPolicy)
 	h := applyFixture(t, policy)
 	in := confirmFile(t, h, applyFile)
-	if _, err := h.panel.ApplyImport(h.client.Context(), applyKey, in); !errors.Is(err, flint.ErrUnauthenticated) {
+	if _, err := h.panel.Records().ApplyImport(h.client.Context(), applyKey, in); !errors.Is(err, flint.ErrUnauthenticated) {
 		t.Fatal(err)
 	}
-	if _, err := h.panel.ApplyImport(h.actor(), "missing", in); !errors.Is(err, flint.ErrOperationUnavailable) {
+	if _, err := h.panel.Records().ApplyImport(h.actor(), "missing", in); !errors.Is(err, flint.ErrOperationUnavailable) {
 		t.Fatal(err)
 	}
 	other := flint.WithPrincipal(h.client.Context(), flint.Principal{Namespace: "staff", Subject: "other"})
-	if _, err := h.panel.ApplyImport(other, applyKey, in); !errors.Is(err, flint.ErrImportStale) {
+	if _, err := h.panel.Records().ApplyImport(other, applyKey, in); !errors.Is(err, flint.ErrImportStale) {
 		t.Fatalf("wrong actor: %v", err)
 	}
 	changed := in
 	changed.Mapping = maps.Clone(in.Mapping)
 	changed.Mapping["name"], changed.Mapping["price"] = 2, 1
-	if _, err := h.panel.ApplyImport(h.actor(), applyKey, changed); !errors.Is(err, flint.ErrImportStale) {
+	if _, err := h.panel.Records().ApplyImport(h.actor(), applyKey, changed); !errors.Is(err, flint.ErrImportStale) {
 		t.Fatalf("changed mapping: %v", err)
 	}
 	changed.Request = importRequest(strings.Replace(applyFile, "99", "98", 1))
-	if _, err := h.panel.ApplyImport(h.actor(), applyKey, changed); !errors.Is(err, flint.ErrImportStale) {
+	if _, err := h.panel.Records().ApplyImport(h.actor(), applyKey, changed); !errors.Is(err, flint.ErrImportStale) {
 		t.Fatalf("changed file: %v", err)
 	}
 	for _, op := range []resource.Operation{resource.List, resource.Import, resource.Create, resource.Update} {
 		policy.deny = op
-		if _, err := h.panel.ApplyImport(h.actor(), applyKey, in); !errors.Is(err, resource.ErrForbidden) {
+		if _, err := h.panel.Records().ApplyImport(h.actor(), applyKey, in); !errors.Is(err, resource.ErrForbidden) {
 			t.Fatalf("revoked %s: %v", op, err)
 		}
 	}
@@ -272,7 +274,7 @@ func TestApplyImportRejectsEarlyHookChangingNextRow(t *testing.T) {
 		return nil
 	}})
 	in := confirmFile(t, h, "name,price\nOne,99\nThree,88\n")
-	got, err := h.panel.ApplyImport(h.actor(), applyKey, in)
+	got, err := h.panel.Records().ApplyImport(h.actor(), applyKey, in)
 	if !errors.Is(err, flint.ErrImportStale) || len(got.Rows) != 2 ||
 		got.Rows[0].Status != "not_applied" || got.Rows[1].Status != "conflict" {
 		t.Fatalf("expected rollback on second row: %+v %v", got, err)
@@ -345,7 +347,7 @@ func TestApplyImportRollsBackEntireFile(t *testing.T) {
 			in := confirmFile(t, h, applyFile)
 			ctx := h.actor()
 			clearFailure := installImportFailure(t, ctx, stage)
-			got, err := h.panel.ApplyImport(ctx, applyKey, in)
+			got, err := h.panel.Records().ApplyImport(ctx, applyKey, in)
 			if err == nil || got.Updated != 0 || got.Created != 0 {
 				t.Fatalf("partial success: %+v %v", got, err)
 			}
@@ -365,7 +367,7 @@ func TestApplyImportRollsBackEntireFile(t *testing.T) {
 			checkImportRollback(t, h, 1)
 			failure = ""
 			clearFailure()
-			if _, err := h.panel.ApplyImport(ctx, applyKey, in); err != nil {
+			if _, err := h.panel.Records().ApplyImport(ctx, applyKey, in); err != nil {
 				t.Fatalf("retry after rollback: %v", err)
 			}
 		})
@@ -382,7 +384,7 @@ func TestApplyImportCountsAllErrors(t *testing.T) {
 	}
 	in := confirmFile(t, h, file.String())
 	policy.invalid = true
-	got, err := h.panel.ApplyImport(h.actor(), applyKey, in)
+	got, err := h.panel.Records().ApplyImport(h.actor(), applyKey, in)
 	if !errors.Is(err, flint.ErrImportStale) || got.ErrorCount != 101 || len(got.Errors) != 100 ||
 		len(got.Rows) != 101 || got.Rows[100].Status != "invalid" {
 		t.Fatalf("truncated error count: %+v %v", got, err)
@@ -402,7 +404,7 @@ func TestApplyImportChecksLastRevision(t *testing.T) {
 	if _, err := db.Exec(h.actor(), "UPDATE history_products SET revision=2 WHERE id=3"); err != nil {
 		t.Fatal(err)
 	}
-	got, err := h.panel.ApplyImport(h.actor(), applyKey, in)
+	got, err := h.panel.Records().ApplyImport(h.actor(), applyKey, in)
 	if !errors.Is(err, flint.ErrImportStale) || got.Total != 66 || got.Created != 0 {
 		t.Fatalf("stale: %+v %v", got, err)
 	}
@@ -420,7 +422,7 @@ func TestConcurrentApplyImport(t *testing.T) {
 	for _, in := range []flint.ImportApplyRequest{first, first, second} {
 		wg.Go(func() {
 			<-start
-			_, err := h.panel.ApplyImport(ctx, applyKey, in)
+			_, err := h.panel.Records().ApplyImport(ctx, applyKey, in)
 			results <- err
 		})
 	}
@@ -450,12 +452,12 @@ func TestImportPreviewOnlyDoesNotEnableWrites(t *testing.T) {
 	allowed := true
 	h := importPanel(t, &allowed)
 	in := importRequest("name,price\nOne,99\n")
-	p, err := h.panel.PreviewImport(h.actor(), applyKey, in)
+	p, err := h.panel.Records().PreviewImport(h.actor(), applyKey, in)
 	if err != nil || !p.Ready || p.ErrorCount != 0 || p.Confirmation != "" {
 		t.Fatalf("preview-only: %+v %v", p, err)
 	}
 	h.client.Get("/manage/catalog").AssertOK().AssertDontSee("importApplyUrl")
-	_, err = h.panel.ApplyImport(h.actor(), applyKey, flint.ImportApplyRequest{Request: in, Confirmation: "forged"})
+	_, err = h.panel.Records().ApplyImport(h.actor(), applyKey, flint.ImportApplyRequest{Request: in, Confirmation: "forged"})
 	if !errors.Is(err, flint.ErrOperationUnavailable) {
 		t.Fatalf("preview enabled a write: %v", err)
 	}
@@ -465,13 +467,13 @@ func TestApplyImportReplayDoesNotClaimRollback(t *testing.T) {
 	h := applyFixture(t, new(importPolicy))
 	in := confirmFile(t, h, applyFile)
 	ctx := h.actor()
-	if _, err := h.panel.ApplyImport(ctx, applyKey, in); err != nil {
+	if _, err := h.panel.Records().ApplyImport(ctx, applyKey, in); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.Exec(ctx, "UPDATE history_products SET name='Moved' WHERE name='New'"); err != nil {
 		t.Fatal(err)
 	}
-	report, err := h.panel.ApplyImport(ctx, applyKey, in)
+	report, err := h.panel.Records().ApplyImport(ctx, applyKey, in)
 	if !errors.Is(err, flint.ErrImportStale) || report.Total != 0 || len(report.Rows) != 0 {
 		t.Fatalf("replay asserted a rollback of a committed file: %+v %v", report, err)
 	}

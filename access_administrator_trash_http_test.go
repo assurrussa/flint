@@ -75,11 +75,11 @@ func checkAdministratorDirectoryTrash(t *testing.T, frontend flint.Client) {
 		app.Command("flint:admin:create "+email, laraveltest.Answer("Administrator password", recoveryPassword),
 			laraveltest.Answer("Repeat the administrator password", recoveryPassword)).AssertSuccessful()
 	}
-	if err := panel.StartAccess(app.Context()); err != nil {
+	if err := panel.Access().Start(app.Context()); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(panel.StopAccess)
-	if err := panel.WaitAccessReady(app.Context()); err != nil {
+	t.Cleanup(panel.Access().Stop)
+	if err := panel.Access().WaitReady(app.Context()); err != nil {
 		t.Fatal(err)
 	}
 	client := app.Client.WithoutRedirects()

@@ -66,7 +66,7 @@ With `filter.city_id=7&filter.showcase=true`, Flint selects visible products
 in city 7 that are active or featured. Each condition group is combined with
 the others using `AND`. An `OrWhere` in `Showcase` stays inside its group.
 The page total and an authorized export use the same filters. A separate
-`CountRecords` call uses the default list settings.
+`Records().Count` call uses the default list settings.
 
 Keep mandatory row restrictions in `ModelOptions.Scope` and operation permissions
 in `Authorize` and the panel's access policy. Anyone can remove a list filter

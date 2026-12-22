@@ -97,13 +97,13 @@ func TestStaffProfilesRolePreviewForcesReadOnly(t *testing.T) {
 		"DATABASE_URL":   "sqlite:" + filepath.Join(t.TempDir(), "staff-access.sqlite"),
 		"SESSION_DRIVER": "memory",
 	}))
-	if err := panel.StartAccess(app.Context()); err != nil {
+	if err := panel.Access().Start(app.Context()); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(panel.StopAccess)
+	t.Cleanup(panel.Access().Stop)
 	waitCtx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 	defer cancel()
-	if err := panel.WaitAccessReady(waitCtx); err != nil {
+	if err := panel.Access().WaitReady(waitCtx); err != nil {
 		t.Fatal(err)
 	}
 
@@ -151,13 +151,13 @@ func TestStaffProfilesAdminDirectoryLinkAuthorizedOnly(t *testing.T) {
 			laraveltest.Answer("Repeat the administrator password", recoveryPassword),
 		).AssertSuccessful()
 	}
-	if err := panel.StartAccess(app.Context()); err != nil {
+	if err := panel.Access().Start(app.Context()); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(panel.StopAccess)
+	t.Cleanup(panel.Access().Stop)
 	waitCtx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 	defer cancel()
-	if err := panel.WaitAccessReady(waitCtx); err != nil {
+	if err := panel.Access().WaitReady(waitCtx); err != nil {
 		t.Fatal(err)
 	}
 
@@ -196,12 +196,12 @@ func TestStaffProfilesAdminDirectoryLinkAuthorizedOnly(t *testing.T) {
 	sendAdminJSONRequest(t, client, http.MethodPost, "/panel/access", string(addOrdinary), ownerCookie, token).AssertOK()
 
 	wantGen := snapshot.Snapshot.Generation + 1
-	watch := panel.WatchAccess(waitCtx)
-	for panel.AccessStatus().Generation < wantGen {
+	watch := panel.Access().Watch(waitCtx)
+	for panel.Access().Status().Generation < wantGen {
 		select {
 		case <-watch:
 		case <-waitCtx.Done():
-			t.Fatalf("timed out waiting for access generation %d (got %d)", wantGen, panel.AccessStatus().Generation)
+			t.Fatalf("timed out waiting for access generation %d (got %d)", wantGen, panel.Access().Status().Generation)
 		}
 	}
 

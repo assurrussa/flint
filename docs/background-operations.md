@@ -95,7 +95,7 @@ Keep one command key across retries of the same user action.
 
 ```go
 ctx = flint.WithPrincipal(app.Context(ctx), principal)
-op, err := panel.QueueExport(ctx, "demo-orders", flint.QueueExportRequest{
+op, err := panel.Operations().QueueExport(ctx, "demo-orders", flint.QueueExportRequest{
     IdempotencyKey: requestID,
     Request: flint.ExportRequest{
         Format:    excel.XLSX,
@@ -108,15 +108,15 @@ if err != nil {
 }
 ```
 
-Pass `op.ID` to `ReadOperation`. Use `ListOperations(ctx, flint.OperationQuery{})`
+Pass `op.ID` to `Operations().Read`. Use `Operations().List(ctx, flint.OperationQuery{})`
 to read the newest 25 operations and `After: page.Next` for the next page.
-The maximum page size is 100. Call `MarkOperationRead` to acknowledge a result.
+The maximum page size is 100. Call `Operations().MarkRead` to acknowledge a result.
 The states are `queued`, `running`, `ready`, `failed` and `expired`.
 `Processed` counts work in the current attempt. A nil `Total` means that
 the total is unknown. A selected export can finish with fewer rows than
 requested. `Skipped` gives the difference without identifying hidden rows.
 
-Call `OpenExport(ctx, op.ID)` to retrieve a ready export and close the returned
+Call `Operations().OpenExport(ctx, op.ID)` to retrieve a ready export and close the returned
 stream after copying it. Closing the stream permits subsequent downloads.
 The file reflects the writer query at execution time. Each open rechecks
 permissions, scope, ordered row IDs and projected values, even when the ID
@@ -136,12 +136,12 @@ the role change notification. A list-only grant still permits the list.
 ## Preview and confirm an import
 
 ```go
-preview, err := panel.QueueImportPreview(ctx, "demo-products",
+preview, err := panel.Operations().QueueImportPreview(ctx, "demo-products",
     flint.QueueImportPreviewRequest{IdempotencyKey: uploadID, Request: source})
 ```
 
 Supply the same `flint.ImportRequest` as for a synchronous preview. Wait for
-`ready` and call `ReadImportPreview(ctx, preview.ID)`. The result may still
+`ready` and call `Operations().ReadImportPreview(ctx, preview.ID)`. The result may still
 need a mapping or corrections. To reuse the private source, queue a new
 preview with a new key, `PreviewID: preview.ID` and just `Request.Mapping`.
 This supersedes the previous confirmation.
@@ -150,7 +150,7 @@ Present the checked plan and obtain an explicit decision. Only after
 acceptance and with `CanApply` true, submit the following command.
 
 ```go
-apply, err := panel.QueueImportApply(ctx, preview.ID,
+apply, err := panel.Operations().QueueImportApply(ctx, preview.ID,
     flint.QueueImportApplyRequest{IdempotencyKey: decisionID, Confirmed: true})
 ```
 
@@ -159,7 +159,7 @@ Time waiting in the queue and acquiring row locks counts. An expired or
 changed plan requires a new preview and decision. Each application rechecks
 the complete source, matching records, relationships and revisions under
 the [existing transactional contract](resource-import.md#confirmation-and-retries).
-Use `ReadImportReport(ctx, apply.ID)` to read the receipt for up to 24 hours
+Use `Operations().ReadImportReport(ctx, apply.ID)` to read the receipt for up to 24 hours
 after commit, subject to current access and the private source being available.
 Replaying a command or recovering a result never renews this deadline.
 

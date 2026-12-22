@@ -9,6 +9,7 @@ import (
 	"go.laravel.com/laraveltest"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/ext"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -24,18 +25,18 @@ func TestMCPAgentProjectionBoundary(t *testing.T) {
 		{{Key: exportKey, Detail: []string{"name"}, ProposeUpdate: []string{"name"}}}, // no audit journal
 		{{Key: exportKey, Detail: []string{"not_a_field"}}},
 	} {
-		if bound, err := f.p.AgentOperations(ctx, specs...); err == nil || bound != nil {
+		if bound, err := ext.MCP(f.p).AgentOperations(ctx, specs...); err == nil || bound != nil {
 			t.Fatalf("invalid projection accepted: %+v", specs)
 		}
 	}
-	if bound, err := f.p.AgentOperations(f.app.Context(), read); err == nil || bound != nil {
+	if bound, err := ext.MCP(f.p).AgentOperations(f.app.Context(), read); err == nil || bound != nil {
 		t.Fatal("anonymous access")
 	}
-	_, err := f.p.AgentSection(ctx, "posts", "_version", "posts.view", flint.MCPSection{})
+	_, err := ext.MCP(f.p).AgentSection(ctx, "posts", "_version", "posts.view", flint.MCPSection{})
 	if !errors.Is(err, resource.ErrInvalidQuery) {
 		t.Fatal("opaque version accepted as a section field", err)
 	}
-	if _, err := f.p.AgentSection(ctx, "posts", "title", "posts.view", flint.MCPSection{}); err == nil {
+	if _, err := ext.MCP(f.p).AgentSection(ctx, "posts", "title", "posts.view", flint.MCPSection{}); err == nil {
 		t.Fatal("section without read or policy")
 	}
 	denied := func(c context.Context, key string) {
@@ -54,7 +55,7 @@ func TestMCPAgentProjectionBoundary(t *testing.T) {
 	f.scope.listErr = nil
 	f.permissions(t, flint.MCPUse, "reports.related")
 	denied(ctx, exportKey)
-	if bound, err := f.p.AgentOperations(ctx, read); err == nil || bound != nil {
+	if bound, err := ext.MCP(f.p).AgentOperations(ctx, read); err == nil || bound != nil {
 		t.Fatal("new assistant opened after revocation")
 	}
 }
@@ -68,7 +69,7 @@ func TestMCPAgentBatchConfirmation(t *testing.T) {
 	f.bootstrapProposal(t, nil)
 	f.permissions(t, flint.MCPUse, flint.MCPPropose, "ai.use")
 	ctx := flint.WithPrincipal(f.app.Context(), f.member)
-	ops, err := f.p.AgentOperations(ctx, flint.MCPResource{
+	ops, err := ext.MCP(f.p).AgentOperations(ctx, flint.MCPResource{
 		Key: exportKey, Detail: []string{"name"}, ProposeUpdate: []string{"name"},
 	})
 	if err != nil {

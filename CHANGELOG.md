@@ -88,7 +88,7 @@
   }
   ```
 
-- Use [keyed struct literals](docs/api-compatibility.md#lists-and-sign-in-before-v1)
+- Use [keyed struct literals](maintainers/api-compatibility.md#lists-and-sign-in-before-v1)
   for `flint.Grid` and `resource.RecordActionInfo`. A standalone grid can
   select `SummaryFields` for narrow screens. A versioned resource can put
   one command in the row with `Primary()`. Both settings are optional.
@@ -101,7 +101,7 @@
   group policies. Direct calls and assignments to `Module.Routes` still work.
   Repeated `Can` checks now require every permission. Declare only the
   intended keys and keep query strings and dot segments out of route paths.
-  See the [migration examples](docs/api-compatibility.md#panel-routes-before-v1).
+  See the [migration examples](maintainers/api-compatibility.md#panel-routes-before-v1).
 - Use keyed literals for navigation and page options to accommodate the
   optional `Icon` field. A route using middleware in a read-only role
   preview now needs [explicitly safe guards](docs/access.md).
@@ -126,7 +126,7 @@
   change `flint:make:page Guide` to `flint:make:page Guide --auth=panel`
   and `flint:make:widget Stats` to `flint:make:widget Stats --auth=panel`.
   Choose `--auth=host` for a host policy or `--auth=rbac` for a registered
-  Access permission. [Migration examples](docs/api-compatibility.md#page-and-widget-generators-before-v1)
+  Access permission. [Migration examples](maintainers/api-compatibility.md#page-and-widget-generators-before-v1)
   cover both clients. Existing generated files and data need no changes.
   `make test-generated-components` passed four Chromium scenarios across
   React and Vue, including denial of direct requests before loading data.
@@ -202,10 +202,10 @@ to verify the application's own policies and data.
   the same prefix. For separate import databases also follow the
   [per-writer deployment order](docs/background-operations.md#deployment-order).
 
-The [existing-data checks](docs/consumer-upgrade.md#upgrade-the-go-module-and-sdk-on-existing-data)
+The [existing-data checks](maintainers/consumer-upgrade.md#upgrade-the-go-module-and-sdk-on-existing-data)
 passed on React and Vue with SQLite for `a130edd → bd55f25` (including
 the operation migration) and `fd9e66c → d26490b` (Go-only). The
-[earlier Catalog](docs/consumer-upgrade.md#test-an-existing-catalog-installation)
+[earlier Catalog](maintainers/consumer-upgrade.md#test-an-existing-catalog-installation)
 and both standalone DataGrid consumers also passed. These fixtures start
 after #177 and cover only their own host configurations.
 
@@ -221,7 +221,7 @@ after #177 and cover only their own host configurations.
   clients to render the links.
 - An [optional Health example](docs/queue-monitor.md#check-the-queue-worker-and-scheduler)
   displays worker and scheduler signals with the age of the last report.
-- [Profile an order list](docs/client-profile.md#profile-an-order-list)
+- [Profile an order list](maintainers/client-profile.md#profile-an-order-list)
   on PostgreSQL and MySQL with `make profile-orders`. The optional
   [`flint:doctor --index-prefix`](docs/cli.md#check-the-leading-columns-of-an-index)
   flag checks leading column names on the default writer. It creates no indexes
@@ -259,9 +259,9 @@ after #177 and cover only their own host configurations.
   The independent starter includes **My posts** when Access is enabled.
   Run migrations and rebuild any custom client before enabling it, or set
   `FLINT_DEMO_POSTS=false` to skip this optional example.
-- [Release checks](docs/releasing.md) verify clean installs and collect
-  per-command evidence for core and the three [optional adapters](docs/integrations-release.md).
-  The [recovery rehearsal](docs/consumer-upgrade.md#rehearse-an-upgrade-and-recovery)
+- [Release checks](maintainers/releasing.md) verify clean installs and collect
+  per-command evidence for core and the [optional adapters](docs/integrations.md).
+  The [recovery rehearsal](maintainers/consumer-upgrade.md#rehearse-an-upgrade-and-recovery)
   carries live React and Vue sessions and pending work across upgrades and
   restores isolated backups on SQLite, PostgreSQL and MySQL.
 - Pages and widgets support `--client both`.
@@ -296,7 +296,7 @@ after #177 and cover only their own host configurations.
   in `flint.WidgetItem` literals to accommodate optional `Details` translations.
 
 - Gallery, RichText and ordinary resumable fields now use the same
-  [settings selection](docs/upload-boundary.md) for registration and
+  [settings selection](maintainers/upload-boundary.md) for registration and
   admission. Record and attachment authorization still run on each request.
   No client rebuild or data migration is needed for this refactor.
 

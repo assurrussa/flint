@@ -117,10 +117,10 @@ func (backend sessionBackend) newSocialLoginBrowser(
 ) (*laraveltest.Client, context.Context, adminauth.Account) {
 	t.Helper()
 	panel := flint.New(cfg, flint.IndependentAuth(flint.IndependentAuthConfig{
-		SocialProviders: &flint.SocialProviders{provider}, Security: security,
+		SocialProviders: []flint.SocialProvider{provider}, Security: security,
 	}))
 	app := backend.socialBrowser(t, panel)
-	if err := panel.ReadyAdminSSO(app.Context()); err != nil {
+	if err := panel.Auth().ReadySSO(app.Context()); err != nil {
 		t.Fatal(err)
 	}
 	ctx := panelstore.WithPrefix(app.Context(), policyPrefix)

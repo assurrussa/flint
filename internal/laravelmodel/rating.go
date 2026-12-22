@@ -43,10 +43,10 @@ func canRate[T any](ctx context.Context, row T, b binding, create bool) bool {
 	return ok && policy != nil && policy(writeAuthorityContext(ctx), row)
 }
 
-func lockedRatings[T any](ctx context.Context, row T, fields []binding) map[string]bool {
+func lockedRatingsFor[T any](ctx context.Context, row T, fields []binding, fp resolvedFieldPolicy) map[string]bool {
 	var locked map[string]bool
 	for _, b := range fields {
-		if b.field.Rating != nil && b.field.Update && !canRate(ctx, row, b, false) {
+		if b.field.Rating != nil && fp.canRead(b.field) && fp.canUpdate(b.field) && !canRate(ctx, row, b, false) {
 			if locked == nil {
 				locked = make(map[string]bool)
 			}

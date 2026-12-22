@@ -74,13 +74,13 @@ func TestDescribeActionRolePreview(t *testing.T) {
 	c := articlePanelClient(t, &flint.AccessConfig{Source: &relationAccess{}},
 		flint.CRUD(flint.Model(a.definition(), a.options())), flint.RolePreview(), actionDesk(rows))
 	panel := flint.From(c.Context())
-	if err := panel.StartAccess(c.Context()); err != nil {
+	if err := panel.Access().Start(c.Context()); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(panel.StopAccess)
+	t.Cleanup(panel.Access().Stop)
 	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 	defer cancel()
-	if err := panel.WaitAccessReady(ctx); err != nil {
+	if err := panel.Access().WaitReady(ctx); err != nil {
 		t.Fatal(err)
 	}
 	seedActionArticles(t, c)

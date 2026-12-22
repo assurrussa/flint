@@ -239,8 +239,7 @@ func (h developerHost) BundleManifest() (mcpmod.BundleManifest, error) {
 	}, nil
 }
 
-// OpenMCP verifies a local client's personal key before transport startup.
-func (p *Panel) OpenMCP(ctx context.Context, token string) (*MCPReader, error) {
+func (p *Panel) openMCP(ctx context.Context, token string) (*MCPReader, error) {
 	ops := p.operations.Load()
 	if ops == nil || ops.app != config.From(ctx) {
 		return nil, ErrPanelNotRegistered
@@ -248,8 +247,7 @@ func (p *Panel) OpenMCP(ctx context.Context, token string) (*MCPReader, error) {
 	return ops.mcp.OpenMCP(ctx, token)
 }
 
-// OpenRemoteMCP admits one HTTP request after verification by the host.
-func (p *Panel) OpenRemoteMCP(ctx context.Context, identity MCPIdentity) (*MCPReader, error) {
+func (p *Panel) openRemoteMCP(ctx context.Context, identity MCPIdentity) (*MCPReader, error) {
 	ops := p.operations.Load()
 	if ops == nil || ops.app != config.From(ctx) {
 		return nil, ErrPanelNotRegistered
@@ -257,8 +255,7 @@ func (p *Panel) OpenRemoteMCP(ctx context.Context, identity MCPIdentity) (*MCPRe
 	return ops.mcp.OpenRemoteMCP(ctx, identity)
 }
 
-// OpenDeveloperMCP verifies a dedicated developer token before starting stdio.
-func (p *Panel) OpenDeveloperMCP(ctx context.Context, token string) (*DeveloperSession, error) {
+func (p *Panel) openDeveloperMCP(ctx context.Context, token string) (*DeveloperSession, error) {
 	ops := p.operations.Load()
 	if ops == nil || ops.app != config.From(ctx) {
 		return nil, ErrPanelNotRegistered

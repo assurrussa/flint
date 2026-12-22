@@ -14,9 +14,10 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/authhub"
 	"github.com/assurrussa/flint/authmail"
-	"github.com/assurrussa/flint/oidc"
+	"github.com/assurrussa/flint/integrations/authhub"
+	"github.com/assurrussa/flint/integrations/notifyhub"
+	"github.com/assurrussa/flint/integrations/oidc"
 	"github.com/assurrussa/flint/sociallogin"
 )
 
@@ -52,7 +53,7 @@ func configureIndependentAuth(env *config.Env) (flint.IndependentAuthConfig, *fl
 		}
 	case "notifyhub":
 		var err error
-		sender, err = authmail.NotifyHub(
+		sender, err = notifyhub.AuthMail(
 			env.String("NOTIFYHUB_URL", ""), env.String("NOTIFYHUB_PROJECT_KEY", ""), env.String("AUTH_MAIL_FROM", ""),
 		)
 		if err != nil {
@@ -93,38 +94,34 @@ func configureIndependentAuth(env *config.Env) (flint.IndependentAuthConfig, *fl
 		RecoveryToken:        env.String("FLINT_RECOVERY_TOKEN", ""),
 	}
 	if issuer := env.String("FLINT_SSO_ISSUER", ""); issuer != "" {
-		cfg.SSO = authhub.New(authhub.Config{
-			Issuer:       issuer,
-			ClientID:     env.String("FLINT_SSO_CLIENT_ID", ""),
-			ClientSecret: env.String("FLINT_SSO_CLIENT_SECRET", ""),
-			ProjectID:    env.String("FLINT_SSO_PROJECT_ID", ""),
-			StorageKey:   env.String("FLINT_SSO_STORAGE_KEY", ""),
-			ReverseProxy: env.Bool("FLINT_SSO_REVERSE_PROXY", false),
+		cfg.Providers = append(cfg.Providers, flint.SSOProvider{
+			Key: "default", Label: "AuthHub",
+			Adapter: authhub.New(authhub.Config{
+				Issuer:       issuer,
+				ClientID:     env.String("FLINT_SSO_CLIENT_ID", ""),
+				ClientSecret: env.String("FLINT_SSO_CLIENT_SECRET", ""),
+				ProjectID:    env.String("FLINT_SSO_PROJECT_ID", ""),
+				StorageKey:   env.String("FLINT_SSO_STORAGE_KEY", ""),
+				ReverseProxy: env.Bool("FLINT_SSO_REVERSE_PROXY", false),
+			}),
 		})
 	}
 
 	if issuer := env.String("FLINT_OIDC_ISSUER", ""); issuer != "" {
-		providers := flint.SSOProviders{}
-		if cfg.SSO != nil {
-			providers = append(providers, flint.SSOProvider{Key: "default", Label: "AuthHub", Adapter: cfg.SSO})
-			cfg.SSO = nil
-		}
-		providers = append(providers, flint.SSOProvider{
+		cfg.Providers = append(cfg.Providers, flint.SSOProvider{
 			Key: "work", Label: env.String("FLINT_OIDC_LABEL", "Work account"),
 			Adapter: oidc.New(oidc.Config{
 				Issuer: issuer, ClientID: env.String("FLINT_OIDC_CLIENT_ID", ""),
 				ClientSecret: env.String("FLINT_OIDC_CLIENT_SECRET", ""), MFAAMR: env.String("FLINT_OIDC_MFA_AMR", ""),
 			}),
 		})
-		cfg.Providers = &providers
 	}
 	social, err := sociallogin.Builtins(env.String("FLINT_SOCIAL_PROVIDERS", ""))
 	if err != nil {
 		return cfg, access, err
 	}
 	if len(social) > 0 {
-		providers := flint.SocialProviders(social)
-		cfg.SocialProviders = &providers
+		cfg.SocialProviders = social
 	}
 	return cfg, access, nil
 }
@@ -157,7 +154,7 @@ func starterDatabaseURL(env *config.Env) string {
 }
 
 func starterReadiness(r *web.Request, panel *flint.Panel) *web.Response {
-	if !panel.ServerReady() || !panel.AccessReady() || !panel.AuthMailReady() {
+	if !panel.ServerReady() || !panel.Access().Ready() || !panel.Auth().MailReady() {
 		return web.Text("Flint is starting").WithStatus(http.StatusServiceUnavailable)
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), time.Second)

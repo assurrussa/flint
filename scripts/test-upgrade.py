@@ -42,11 +42,12 @@ def publish(source, version):
         print(version, file=versions)
     files = [source / "go.mod", source / "go.sum", *source.glob("*.go")]
     for name in (
-        "ai", "appearance", "authhub", "authmail", "oidc", "sociallogin", "cmd", "crud", "dashboard", "datagrid", "form",
+        "ai", "appearance", "authhub", "authmail", "ext", "oidc", "sociallogin", "cmd", "crud", "dashboard", "datagrid", "form",
         "internal", "locks", "notifyhub", "otp", "realtime", "resource", "tags", "telemetry", "inspector", "workflows",
         "views", "ui/dist", "ui/scaffold", "ui/sdk", "ui/src/native",
     ):
-        files.extend((source / name).rglob("*"))
+        if (source / name).exists():
+            files.extend((source / name).rglob("*"))
     with zipfile.ZipFile(out / (version + ".zip"), "w", zipfile.ZIP_DEFLATED) as archive:
         for path in sorted(files):
             if path.is_file() and not path.name.endswith("_test.go"):

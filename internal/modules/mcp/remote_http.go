@@ -205,7 +205,17 @@ func (s *Service) remoteOption(ctx context.Context, a adminauth.Account, client 
 			return view, err
 		}
 		spec := client.restrict(s.spec(key))
-		view.Resources = append(view.Resources, s.proposalOption(ctx, spec))
+		option, err := s.proposalOption(ctx, spec)
+		if accesscheck.IsPolicyDenial(err) || errors.Is(err, resource.ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			return view, err
+		}
+		if len(option.List)+len(option.Detail) == 0 {
+			continue
+		}
+		view.Resources = append(view.Resources, option)
 	}
 	enc, err := crypt.From(ctx)
 	if err != nil {

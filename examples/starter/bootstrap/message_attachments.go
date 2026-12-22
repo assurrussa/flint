@@ -196,7 +196,7 @@ func (a demoAttachmentAccess) authorizeMessageAttachment(
 }
 
 func (a demoAttachmentAccess) checkDemoResource(ctx context.Context, key string, operation resource.Operation) error {
-	return flint.From(ctx).CheckAccess(ctx, flint.ResourcePermission(key, operation))
+	return flint.From(ctx).Access().Check(ctx, flint.ResourcePermission(key, operation))
 }
 
 func (a demoAttachmentAccess) module(video bool) flint.Module {

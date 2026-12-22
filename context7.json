@@ -17,13 +17,14 @@
     "integrations/gouploads",
     "integrations/mcp",
     "integrations/mediaresizer",
-    "notifyhub",
+    "integrations/notifyhub",
     "realtime"
   ],
   "excludeFolders": [
     "examples/starter/web/testdata",
     "examples/starter/web/node_modules",
     "examples/starter/web/dist",
+    "examples/starter/web/test-results",
     "examples/starter/resources"
   ],
   "rules": [
@@ -34,19 +35,7 @@
     "Prefer the embedded React or Vue client. Use a matching Flint SDK when the application needs custom components."
   ],
   "excludeFiles": [
-    "admin-roadmap.md",
-    "api-compatibility.md",
-    "bulk-audit-study.md",
-    "client-profile.md",
-    "consumer-upgrade.md",
-    "flint-v1-plan.md",
-    "integrations-release.md",
     "products.html",
-    "releasing.md",
-    "screenshots.md",
-    "upgrade-from-177.md",
-    "upload-boundary.md",
-    "ux-review.md",
-    "walkthrough.md"
+    "upgrade-from-177.md"
   ]
 }

@@ -42,19 +42,6 @@ func TestRowActionAndModelRules(t *testing.T) {
 			fields.Boolean("active", "Active", fields.Editable(), fields.HideOnDetail()),
 			fields.Integer("team_id", "Team", fields.Editable(), fields.HideOnIndex(), fields.HideOnDetail()),
 		},
-		Actions: []resource.Action[article]{{
-			Key: "publish", Label: "Publish", Labels: map[string]string{"ru": "Опубликовать"},
-			Authorize: func(_ context.Context, row article) error {
-				if denied || row.Active {
-					return resource.ErrForbidden
-				}
-				return nil
-			},
-			Changes: func(context.Context, article) (map[string]any, error) {
-				changes++
-				return map[string]any{"active": true}, nil
-			},
-		}},
 	}
 	opts := flint.ModelOptions[article]{
 		Scope: func(_ context.Context, q *model.Builder[article]) *model.Builder[article] {
@@ -65,6 +52,20 @@ func TestRowActionAndModelRules(t *testing.T) {
 				return resource.ErrForbidden
 			}
 			return nil
+		},
+		Actions: []flint.RecordAction[article]{
+			flint.Action[article]("publish", "Publish").Labels(map[string]string{"ru": "Опубликовать"}).
+				Authorize(func(_ context.Context, row article) error {
+					if denied || row.Active {
+						return resource.ErrForbidden
+					}
+					return nil
+				}).
+				Writes("active").
+				Handle(func(context.Context, article) (map[string]any, error) {
+					changes++
+					return map[string]any{"active": true}, nil
+				}),
 		},
 		ValidateCreate: func(ctx context.Context, row article) (validation.Errors, error) {
 			return validation.Validate(ctx, &row, rule.Field(&row.Name, rule.Min(3)))
@@ -92,23 +93,23 @@ func TestRowActionAndModelRules(t *testing.T) {
 	client.Get(path).AssertOK().AssertProp("resource.fields.0.hideOnIndex", true).
 		AssertProp("resource.fields.1.hideOnDetail", true).
 		AssertProp("rows.0.values.title", "Few").AssertPropMissing("rows.0.values.team_id").
-		AssertProp("rows.0.rowActions.0.url", publish).AssertProp("rows.0.rowActions.0.labels.ru", "Опубликовать").
+		AssertProp("rows.0.recordActions.0.url", publish).AssertProp("recordActions.0.labels.ru", "Опубликовать").
 		AssertProp("rows.0.revision", "1").AssertPropMissing("rows.1")
 	client.Get(path+"/1/edit").AssertOK().AssertProp("record.values.team_id", "1")
 	request := map[string]string{"revision": "1"}
 	denied = true
 	client.PostJSON(publish, request).AssertStatus(http.StatusForbidden)
-	client.Get(path).AssertOK().AssertPropMissing("rows.0.rowActions")
+	client.Get(path).AssertOK().AssertPropMissing("rows.0.recordActions")
 	denied, disallowWrite = false, true
 	client.PostJSON(publish, request).AssertStatus(http.StatusForbidden)
 	client.Get(path + "/1/edit").AssertStatus(http.StatusForbidden)
 	ctx := flint.WithPrincipal(client.Context(), articleEditor())
 	panel := flint.From(ctx)
-	detail, err := panel.ReadRecord(ctx, "articles", "1")
+	detail, err := panel.Records().Read(ctx, "articles", "1")
 	if err != nil || detail.ID != "1" || len(detail.Values) != 1 || detail.Values["title"] != "Few" {
 		t.Fatalf("read-only detail = %+v, %v", detail, err)
 	}
-	if _, err := panel.ReadRecordForUpdate(ctx, "articles", "1"); !errors.Is(err, resource.ErrForbidden) {
+	if _, err := panel.Records().ReadForUpdate(ctx, "articles", "1"); !errors.Is(err, resource.ErrForbidden) {
 		t.Fatalf("read-only edit form = %v", err)
 	}
 	disallowWrite = false
@@ -116,7 +117,7 @@ func TestRowActionAndModelRules(t *testing.T) {
 	client.PostJSON(path+"/1/actions/unlisted", request).AssertStatus(http.StatusNotFound)
 	client.PostJSON(publish, map[string]string{"revision": "0"}).AssertStatus(http.StatusConflict)
 	client.PostJSON(publish, map[string]any{"revision": "1", "values": map[string]bool{"active": false}}).
-		AssertStatus(http.StatusBadRequest)
+		AssertStatus(http.StatusUnprocessableEntity)
 	if changes != 0 || writes != 0 {
 		t.Fatal("a rejected request ran a business action")
 	}
@@ -126,7 +127,9 @@ func TestRowActionAndModelRules(t *testing.T) {
 	client.PostJSON(publish, request).AssertStatus(http.StatusUnprocessableEntity).
 		AssertJSONPath("errors.title", "The name field must be at least 5 characters.")
 	var invalid *resource.ValidationError
-	if err := panel.RunRecordAction(ctx, "articles", "1", "publish", "1"); !errors.As(err, &invalid) ||
+	if _, err := panel.Records().RunAction(
+		ctx, "articles", "1", "publish", resource.ActionCommand{Revision: "1"},
+	); !errors.As(err, &invalid) ||
 		invalid.Fields["title"] != "The name field must be at least 5 characters." {
 		t.Fatalf("Go action validation differed from HTTP: %v", err)
 	}
@@ -144,13 +147,15 @@ func TestRowActionAndModelRules(t *testing.T) {
 		AssertProp("rows.0.values.active", false)
 	client.PatchJSON(path+"/1", map[string]any{"revision": "1", "values": map[string]string{"title": "Ready"}}).AssertOK()
 	client.PostJSON(publish, map[string]string{"revision": "2"}).AssertOK().AssertJSONPath("location", path)
-	client.Get(path).AssertOK().AssertProp("rows.0.values.active", true).AssertPropMissing("rows.0.rowActions")
+	client.Get(path).AssertOK().AssertProp("rows.0.values.active", true).AssertPropMissing("rows.0.recordActions")
 	client.PostJSON(publish, map[string]string{"revision": "3"}).AssertStatus(http.StatusForbidden)
 	row, err := model.Query[article]().Find(client.Context(), 1)
 	if err != nil || !row.Active || row.Revision != 3 || writes != 2 || changes != 3 {
 		t.Fatalf("invalid action lifecycle: %+v %v, changes=%d writes=%d", row, err, changes, writes)
 	}
-	if err := panel.RunRecordAction(ctx, "articles", "1", "publish", "3"); !errors.Is(err, resource.ErrForbidden) {
+	if _, err := panel.Records().RunAction(
+		ctx, "articles", "1", "publish", resource.ActionCommand{Revision: "3"},
+	); !errors.Is(err, resource.ErrForbidden) {
 		t.Fatalf("Go action did not recheck its policy: %v", err)
 	}
 }
@@ -160,19 +165,20 @@ func TestUnchangedRowActionIsSilent(t *testing.T) {
 	def := flint.Resource[article]{
 		Key: "articles", Title: "Articles", Concurrency: flint.Concurrency{RevisionColumn: "revision"},
 		Fields: []flint.Field{fields.Boolean("active", "Active", fields.Editable())},
-		Actions: []resource.Action[article]{{
-			Key: "publish", Label: "Publish",
-			Authorize: func(context.Context, article) error { return nil },
-			Changes: func(context.Context, article) (map[string]any, error) {
-				return map[string]any{"active": true}, nil
-			},
-		}},
 	}
 	client := articleClient(t, flint.Model(def, flint.ModelOptions[article]{
 		Scope: func(_ context.Context, q *model.Builder[article]) *model.Builder[article] {
 			return q.WhereEq("team_id", 1)
 		},
 		Authorize: func(context.Context, resource.Operation, *article) error { return nil },
+		Actions: []flint.RecordAction[article]{
+			flint.Action[article]("publish", "Publish").
+				Authorize(func(context.Context, article) error { return nil }).
+				Writes("active").
+				Handle(func(context.Context, article) (map[string]any, error) {
+					return map[string]any{"active": true}, nil
+				}),
+		},
 		AfterWrite: func(context.Context, resource.Operation, article) error {
 			t.Fatal("unchanged row action ran its write hook")
 			return nil

@@ -24,6 +24,7 @@ import (
 	"go.laravel.com/webtest"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/ext"
 	"github.com/assurrussa/flint/internal/mcpwire"
 	"github.com/assurrussa/flint/internal/panelstore"
 	"github.com/assurrussa/flint/resource"
@@ -188,7 +189,7 @@ func (f *mcpProposalFixture) issueProposals(t *testing.T) (issuedMCPKey, *flint.
 	if err := json.Unmarshal([]byte(r.Body), &key); err != nil {
 		t.Fatal(err)
 	}
-	reader, err := f.p.OpenMCP(f.app.Context(), key.Token)
+	reader, err := ext.MCP(f.p).Open(f.app.Context(), key.Token)
 	if err != nil {
 		t.Fatal(err)
 	}

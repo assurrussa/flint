@@ -30,11 +30,11 @@ func TestIndependentGoogleLoginAndAnalytics(t *testing.T) {
 	env["FLINT_SOCIAL_PROVIDERS"] = "google"
 	env["FLINT_EMAIL_VERIFICATION"] = "new"
 	cfg, _, err = configureIndependentAuth(config.NewEnv(env))
-	if err != nil || cfg.SocialProviders == nil || len(*cfg.SocialProviders) != 1 ||
+	if err != nil || len(cfg.SocialProviders) != 1 ||
 		cfg.Security.EmailVerification != flint.EmailVerificationNew {
 		t.Fatalf("explicit sign-in configuration was not applied: %v", err)
 	}
-	provider := (*cfg.SocialProviders)[0]
+	provider := cfg.SocialProviders[0]
 	const callback = "/office/auth/social/google/callback"
 	t.Run("analytics credentials only", func(t *testing.T) {
 		app := laraveltest.New(t, laravel.Options{Env: config.NewEnv(env)})

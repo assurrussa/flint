@@ -202,10 +202,10 @@ func queueMonitorApp(
 	}
 	app := laraveltest.New(t, opts, laraveltest.Env(env))
 	app.Command("migrate --force").AssertSuccessful()
-	if err := panel.StartAccess(app.Context()); err != nil {
+	if err := panel.Access().Start(app.Context()); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(panel.StopAccess)
+	t.Cleanup(panel.Access().Stop)
 	waitForAccess(t, panel)
 	return app
 }

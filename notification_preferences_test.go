@@ -12,7 +12,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/assurrussa/gonotify/transport"
 	laravel "go.laravel.com"
 	"go.laravel.com/db"
 	"go.laravel.com/db/mysql"
@@ -26,7 +25,6 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/notifyhub"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -52,12 +50,18 @@ type prefFixture struct {
 	table  string
 }
 
-func (f *prefFixture) Submit(_ context.Context, req transport.Request) (transport.Receipt, error) {
-	if req.Telegram == nil || req.Email != nil || req.Telegram.Text != "Flint: this is a test notification." {
-		return transport.Receipt{}, errors.New("unexpected synthetic payload")
+func (f *prefFixture) Ready(_ context.Context, name string, value any) bool {
+	chat, ok := value.(string)
+	return name == "fixture-tg" && ok && strings.TrimSpace(chat) != ""
+}
+
+func (f *prefFixture) Send(ctx context.Context, name string, value any) error {
+	if !f.Ready(ctx, name, value) {
+		return errors.New("unexpected synthetic payload")
 	}
-	f.probes = append(f.probes, req.Telegram.ChatID+":"+req.Telegram.Text)
-	return transport.Receipt{ID: "stub-handoff"}, nil
+	chat, _ := value.(string)
+	f.probes = append(f.probes, chat+":Flint: this is a test notification.")
+	return nil
 }
 
 func newPrefFixture(t *testing.T, dsn string, probe bool) *prefFixture {
@@ -86,15 +90,12 @@ func newPrefFixtureCache(t *testing.T, dsn string, probe bool, cache string, hea
 			out := map[string]flint.NotificationContact{"mail": {Name: "mail", Value: mail.Addr(p.Subject + "@example.test")}}
 			if chat := f.chats[p.Subject]; chat != "" {
 				out["telegram"] = flint.NotificationContact{Name: "fixture-tg", Value: chat}
-				if probe {
-					out["telegram"] = flint.NotificationContact{Name: notifyhub.Name, Value: notifyhub.Route{TelegramChatID: chat}}
-				}
 			}
 			return out, nil
 		},
 	}
 	if probe {
-		prefs.TelegramTest = notifyhub.TelegramProbe{}
+		prefs.TelegramTest = f
 	}
 	if len(headless) == 1 && headless[0] {
 		prefs.Headless = true
@@ -107,9 +108,6 @@ func newPrefFixtureCache(t *testing.T, dsn string, probe bool, cache string, hea
 	opts := appearanceAppOptions(t, f.panel, prefix)
 	opts.Env = opts.Env.With(map[string]string{"DATABASE_URL": dsn, "CACHE_STORE": cache})
 	opts.Drivers = []db.Driver{sqlite.Driver, postgres.Driver, mysql.Driver}
-	if probe {
-		opts.Packages = append(opts.Packages, notifyhub.Package{Transport: f})
-	}
 	opts.Register = func(reg *laravel.Registrar) error {
 		send := func(_ context.Context, route string, msg telegramText) error {
 			f.probes = append(f.probes, route+":"+msg.Text)
@@ -135,18 +133,18 @@ func (f *prefFixture) post(subject, event, choice string, status int) {
 func TestNotificationPreferencePolicy(t *testing.T) {
 	f := newPrefFixture(t, "sqlite:"+filepath.Join(t.TempDir(), "preferences.sqlite"), false)
 	ctx := f.ctx("one")
-	if _, err := f.panel.ResolveNotification(ctx, "typo"); !errors.Is(err, flint.ErrNotificationKind) {
+	if _, err := f.panel.Inbox().ResolvePreference(ctx, "typo"); !errors.Is(err, flint.ErrNotificationKind) {
 		t.Fatalf("unregistered kind: %v", err)
 	}
-	if _, err := f.panel.ResolveNotification(f.ctx("denied"), "report"); !errors.Is(err, resource.ErrForbidden) {
+	if _, err := f.panel.Inbox().ResolvePreference(f.ctx("denied"), "report"); !errors.Is(err, resource.ErrForbidden) {
 		t.Fatalf("denied: %v", err)
 	}
-	if _, err := f.panel.ResolveNotification(f.client.Context(), "report"); !errors.Is(err, flint.ErrUnauthenticated) {
+	if _, err := f.panel.Inbox().ResolvePreference(f.client.Context(), "report"); !errors.Is(err, flint.ErrUnauthenticated) {
 		t.Fatalf("unbound: %v", err)
 	}
 	routes := func(subject string) flint.NotificationDelivery {
 		t.Helper()
-		got, err := f.panel.ResolveNotification(f.ctx(subject), "report")
+		got, err := f.panel.Inbox().ResolvePreference(f.ctx(subject), "report")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -177,7 +175,7 @@ func TestNotificationPreferencePolicy(t *testing.T) {
 		t.Fatal("changed another account")
 	}
 	delete(f.chats, "one")
-	if _, err := f.panel.ResolveNotification(ctx, "report"); !errors.Is(err, flint.ErrNotificationNoRoute) {
+	if _, err := f.panel.Inbox().ResolvePreference(ctx, "report"); !errors.Is(err, flint.ErrNotificationNoRoute) {
 		t.Fatalf("revoked contact: %v", err)
 	}
 	visit := client.WithHeader("X-Inertia", "true")
@@ -262,7 +260,7 @@ func TestNotificationPreferenceStorage(t *testing.T) {
 				}
 			}
 			f.post("one", "report", "mail", 303)
-			if dst, err := f.panel.ResolveNotification(f.ctx("one"), "report"); err != nil || dst.Channel != "mail" {
+			if dst, err := f.panel.Inbox().ResolvePreference(f.ctx("one"), "report"); err != nil || dst.Channel != "mail" {
 				t.Fatalf("updated route: %+v %v", dst, err)
 			}
 			f.post("one", "report", "default", 303)
@@ -293,7 +291,7 @@ func TestNotificationPreferencesDisabled(t *testing.T) {
 		t.Fatalf("opt-out migration: %v %v", has, err)
 	}
 	client.Get(prefsURL).AssertStatus(404)
-	if _, err := p.ResolveNotification(client.Context(), "report"); !errors.Is(err, flint.ErrOperationUnavailable) {
+	if _, err := p.Inbox().ResolvePreference(client.Context(), "report"); !errors.Is(err, flint.ErrOperationUnavailable) {
 		t.Fatalf("opt-out resolve: %v", err)
 	}
 }
@@ -322,21 +320,21 @@ func TestHeadlessNotificationPreferences(t *testing.T) {
 		{"unknown", "report", "telegram", resource.ErrForbidden},
 		{"one", "report", "telegram", nil},
 	} {
-		err := f.panel.SetNotificationPreference(f.ctx(scenario.principal), scenario.id, scenario.choice)
+		err := f.panel.Inbox().SetPreference(f.ctx(scenario.principal), scenario.id, scenario.choice)
 		if !errors.Is(err, scenario.want) {
 			t.Fatalf("setting %s/%s/%s: %v, want %v", scenario.principal, scenario.id, scenario.choice, err, scenario.want)
 		}
 	}
 	for subject, want := range map[string]string{"one": "telegram", "two": "mail"} {
-		got, err := f.panel.ResolveNotification(f.ctx(subject), "report")
+		got, err := f.panel.Inbox().ResolvePreference(f.ctx(subject), "report")
 		if err != nil || got.Channel != want {
 			t.Fatalf("%s resolved %+v, %v, wanted %s", subject, got, err, want)
 		}
 	}
-	if err := f.panel.SetNotificationPreference(f.ctx("one"), "report", flint.NotificationDefault); err != nil {
+	if err := f.panel.Inbox().SetPreference(f.ctx("one"), "report", flint.NotificationDefault); err != nil {
 		t.Fatal(err)
 	}
-	got, err := f.panel.ResolveNotification(f.ctx("one"), "report")
+	got, err := f.panel.Inbox().ResolvePreference(f.ctx("one"), "report")
 	if err != nil || got.Channel != "mail" {
 		t.Fatalf("restoring project default: %+v, %v", got, err)
 	}

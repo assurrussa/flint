@@ -2,9 +2,7 @@ package access
 
 import (
 	"context"
-	"errors"
 	"slices"
-	"time"
 
 	"github.com/assurrussa/flint/internal/accesscheck"
 	"github.com/assurrussa/flint/internal/panel"
@@ -20,7 +18,6 @@ type Decision struct {
 	admission             Observation
 	admissionUsedSnapshot bool
 	policies              *Policies
-	delegated             map[string]Policy
 	socket                *SocketAccess
 	limitPermission       func(string) bool
 	mutationDenied        bool
@@ -43,43 +40,11 @@ func (d Decision) ObservedGrants(ctx context.Context, key string) ([]ScopeRef, O
 	if policy := d.businessPolicy(key); policy != nil {
 		return d.customGrant(ctx, policy, Request{Permission: key, Intent: QueryGrants})
 	}
-	grants, err := d.legacyGrants(ctx, key)
-	observation := combineAccessObservation(d.admission, d.view.observation)
-	if d.delegated[key] != nil {
-		observation.ObservedAt = time.Time{}
-	}
-	return grants, observation, err
-}
-
-func (d Decision) legacyGrants(ctx context.Context, key string) ([]ScopeRef, error) {
-	policy := d.delegated[key]
 	if err := d.view.use(); err != nil {
-		return nil, err
+		return nil, d.view.observation, err
 	}
-	if policy == nil {
-		return d.view.grants(key), nil
-	}
-	if !d.view.index.Member(d.principal) {
-		return nil, resource.ErrForbidden
-	}
-	grants, err := policy(ctx, d.principal)
-	if isPolicyDenial(err) {
-		grants, err = nil, nil
-	}
-	if err == nil {
-		for _, scope := range grants {
-			if !scope.Valid() {
-				return nil, errors.Join(ErrAccessUnavailable, ErrAccessInvalid)
-			}
-		}
-	}
-	if !d.view.fresh() {
-		return nil, ErrAccessUnavailable
-	}
-	if err != nil {
-		return nil, errors.Join(ErrAccessUnavailable, err)
-	}
-	return slices.Clone(grants), nil
+	observation := combineAccessObservation(d.admission, d.view.observation)
+	return d.view.grants(key), observation, nil
 }
 
 func isPolicyDenial(err error) bool { return accesscheck.IsPolicyDenial(err) }
@@ -101,22 +66,14 @@ func (d Decision) checkObserved(ctx context.Context, key string, scopes []ScopeR
 		return observation, matchAccessScope(grants, scopes)
 	}
 	observation := combineAccessObservation(d.admission, d.view.observation)
-	if d.delegated[key] == nil {
-		allowed, err := d.view.Allows(key, scopes...)
-		if err != nil {
-			return observation, err
-		}
-		if allowed {
-			return observation, nil
-		}
-		return observation, resource.ErrForbidden
-	}
-	grants, err := d.legacyGrants(ctx, key)
-	observation.ObservedAt = time.Time{} // Legacy delegated policies supply no freshness proof.
+	allowed, err := d.view.Allows(key, scopes...)
 	if err != nil {
 		return observation, err
 	}
-	return observation, matchAccessScope(grants, scopes)
+	if allowed {
+		return observation, nil
+	}
+	return observation, resource.ErrForbidden
 }
 
 func matchAccessScope(grants, scopes []ScopeRef) error {
@@ -136,7 +93,7 @@ func (p *Service) CheckAccess(ctx context.Context, permission string, scopes ...
 
 // CheckPermission checks a registered RBAC permission against the current
 // request's bound RCU access decision without reloading access storage.
-// It honors RolePreview narrowing, Policies and Delegated host wrappers.
+// It honors RolePreview narrowing and configured AccessPolicies.
 func CheckPermission(ctx context.Context, permission string, scopes ...ScopeRef) error {
 	decision, ok := accesscheck.From(ctx).(Decision)
 	if !ok {
@@ -226,7 +183,7 @@ func (d Decision) ProfileRoles() []rbac.RoleAssignment {
 func (d Decision) Roles() []rbac.RoleRef               { return d.view.index.Roles() }
 func (d Decision) Role(id string) (rbac.RoleRef, bool) { return d.view.index.Role(id) }
 func (d Decision) RoleAllowsStatic(id, key string) bool {
-	return d.view.index.RoleAllows(id, key) && d.delegated[key] == nil && d.businessPolicy(key) == nil
+	return d.view.index.RoleAllows(id, key) && d.businessPolicy(key) == nil
 }
 
 // Narrow intersects a static permission ceiling with every existing restriction.

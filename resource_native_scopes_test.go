@@ -128,10 +128,10 @@ func TestNativeScopeFiltersStayInsideTheTeam(t *testing.T) {
 	app.Get(path + "/4/view?filter.city=0&filter.showcase=true").AssertStatus(http.StatusNotFound)
 
 	ctx := flint.WithPrincipal(app.Context(), actor)
-	if _, err := panel.ReadRecord(ctx, "entries", "4"); !errors.Is(err, resource.ErrNotFound) {
+	if _, err := panel.Records().Read(ctx, "entries", "4"); !errors.Is(err, resource.ErrNotFound) {
 		t.Fatalf("other team detail: %v", err)
 	}
-	file, err := panel.ExportRecords(ctx, "entries", flint.ExportRequest{
+	file, err := panel.Records().Export(ctx, "entries", flint.ExportRequest{
 		Format: excel.CSV, Filters: map[string]string{"city": "0", "showcase": "true"},
 	})
 	if err != nil {

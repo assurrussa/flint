@@ -85,12 +85,12 @@ func changePalette(ctx context.Context, app *laravel.App, panel *flint.Panel,
     principal flint.Principal, palette string,
 ) (appearance.Outcome, error) {
     ctx = flint.WithPrincipal(app.Context(ctx), principal)
-    project, err := panel.ReadProjectAppearance(ctx)
+    project, err := panel.Appearance().Read(ctx)
     if err != nil {
         return appearance.Outcome{}, err
     }
     project.Palette = palette
-    return panel.SaveProjectAppearance(ctx, project)
+    return panel.Appearance().Save(ctx, project)
 }
 ```
 
@@ -98,7 +98,7 @@ The public `github.com/assurrussa/flint/appearance` package defines the project,
 
 ### Read a registered resource
 
-Use `ListRecords` for a page and `ReadRecord` for a single active record by
+Use `panel.Records().List` for a page and `panel.Records().Read` for a single active record by
 its exact ID. Both use the resource's list policy and scope. A reader can
 open the detail even when the edit form is forbidden.
 
@@ -107,7 +107,7 @@ func productDetail(ctx context.Context, app *laravel.App, panel *flint.Panel,
     principal flint.Principal, id string,
 ) (resource.RecordDetail, error) {
     ctx = flint.WithPrincipal(app.Context(ctx), principal)
-    return panel.ReadRecord(ctx, "products", id)
+    return panel.Records().Read(ctx, "products", id)
 }
 ```
 
@@ -120,15 +120,15 @@ for error handling and guidance on external clients.
 
 ### Update a registered resource
 
-Use `ReadRecordForUpdate(ctx, key, id)` to retrieve a record and its revision before editing. The resource's `Scope` and `Authorize` callbacks run for both Go and browser calls. Host callbacks that support Go callers can obtain the identity with `flint.PrincipalFrom(ctx)` and resolve its team or other scope from application data.
+Use `panel.Records().ReadForUpdate(ctx, key, id)` to retrieve a record and its revision before editing. The resource's `Scope` and `Authorize` callbacks run for both Go and browser calls. Host callbacks that support Go callers can obtain the identity with `flint.PrincipalFrom(ctx)` and resolve its team or other scope from application data.
 
 ```go
 func disableCategory(ctx context.Context, panel *flint.Panel, id string) (resource.UpdateOutcome, error) {
-    record, err := panel.ReadRecordForUpdate(ctx, "categories", id)
+    record, err := panel.Records().ReadForUpdate(ctx, "categories", id)
     if err != nil {
         return resource.UpdateOutcome{}, err
     }
-    return panel.UpdateRecord(ctx, "categories", id, resource.UpdateCommand{
+    return panel.Records().Update(ctx, "categories", id, resource.UpdateCommand{
         Revision: record.Revision,
         Values:   map[string]any{"enabled": false},
     })
@@ -146,12 +146,12 @@ from the edit form in place of a numeric `Revision`.
 Handle `resource.ErrNotFound` for an absent or out-of-scope record, `resource.ErrForbidden` for a denied operation, and `*resource.ConflictError` for a stale revision.
 
 For a named operation, [execute a record action from Go](resource-actions.md#call-an-action-from-go)
-with `ExecuteRecordAction` or `ExecuteBulkRecordAction`. Both check the same
+with `panel.Records().RunAction` or `panel.Records().RunBulkAction`. Both check the same
 permissions, state and revisions as the browser.
 
 ## Coordinate work across replicas
 
-Install the optional `github.com/assurrussa/flint/locks` package in your Laravel Go application options. It works in handlers, jobs and commands that receive the application's context.
+Install the optional `github.com/assurrussa/flint/integrations/locks` package in your Laravel Go application options. It works in handlers, jobs and commands that receive the application's context.
 
 ```go
 options := laravel.Options{

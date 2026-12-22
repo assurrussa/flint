@@ -49,7 +49,7 @@ func (f *noticeFixture) contacts(ctx context.Context, p flint.Principal) (map[st
 		out["mail"] = flint.NotificationContact{Name: "mail", Value: mail.Addr("staff@example.test")}
 	}
 	if f.inbox {
-		contact, err := f.panel.InboxContact(ctx)
+		contact, err := f.panel.Inbox().Contact(ctx)
 		if err != nil {
 			return nil, err
 		}
@@ -114,7 +114,7 @@ func newNoticeApp(t *testing.T, inbox bool) *noticeFixture {
 				if destination != "flint.operations" || !f.canExport {
 					return ""
 				}
-				op, err := f.panel.ReadOperation(r.Context(), id)
+				op, err := f.panel.Operations().Read(r.Context(), id)
 				if err != nil || op.Status != flint.OperationReady {
 					return ""
 				}
@@ -146,7 +146,7 @@ func newNoticeApp(t *testing.T, inbox bool) *noticeFixture {
 
 func (f *noticeFixture) submit(t *testing.T, key, id string) string {
 	t.Helper()
-	op, err := f.panel.QueueExport(f.actor(), exportKey, flint.QueueExportRequest{
+	op, err := f.panel.Operations().QueueExport(f.actor(), exportKey, flint.QueueExportRequest{
 		IdempotencyKey: key, Request: flint.ExportRequest{Format: excel.CSV, RecordIDs: []string{id}},
 	})
 	if err != nil {
@@ -167,7 +167,7 @@ func (f *noticeFixture) retry(t *testing.T) {
 
 func TestOperationNoticeInbox(t *testing.T) {
 	f := newNoticeApp(t, true)
-	if err := f.panel.SetNotificationPreference(f.actor(), "export.ready", flint.NotificationInbox); err != nil {
+	if err := f.panel.Inbox().SetPreference(f.actor(), "export.ready", flint.NotificationInbox); err != nil {
 		t.Fatal(err)
 	}
 	const feed = "/manage/notifications/items"
@@ -181,13 +181,13 @@ func TestOperationNoticeInbox(t *testing.T) {
 
 	// Acknowledging a notification leaves the operation itself unread.
 	f.client.PostJSON(page.Items[0].ReadURL, nil).AssertOK().AssertJSONPath("unread", 0)
-	if op, err := f.panel.ReadOperation(f.actor(), id); err != nil || !op.Unread {
+	if op, err := f.panel.Operations().Read(f.actor(), id); err != nil || !op.Unread {
 		t.Fatalf("notification changed operation: %+v, %v", op, err)
 	}
 
 	// Acknowledging a second operation leaves its notification unread.
 	second := f.submit(t, "inbox-second", "3")
-	if err := f.panel.MarkOperationRead(f.actor(), second); err != nil {
+	if err := f.panel.Operations().MarkRead(f.actor(), second); err != nil {
 		t.Fatal(err)
 	}
 	f.client.GetJSON(feed+"?unread=1").AssertOK().AssertJSONPath("unread", 1).
@@ -210,7 +210,7 @@ func TestOperationNoticeUsesLatestChannelOnRetry(t *testing.T) {
 	if err := job.Handle(f.client.Context()); err != nil || len(f.built) != 1 {
 		t.Fatalf("duplicate job bypassed backoff: %v, %+v", err, f.built)
 	}
-	if err := f.panel.SetNotificationPreference(f.actor(), "export.ready", flint.NotificationTelegram); err != nil {
+	if err := f.panel.Inbox().SetPreference(f.actor(), "export.ready", flint.NotificationTelegram); err != nil {
 		t.Fatal(err)
 	}
 	f.retry(t)
@@ -242,7 +242,7 @@ func TestOperationNoticeRevokedBeforeRetry(t *testing.T) {
 			case "access":
 				f.canExport = false
 			case "off":
-				if err := f.panel.SetNotificationPreference(f.actor(), "export.ready", flint.NotificationOff); err != nil {
+				if err := f.panel.Inbox().SetPreference(f.actor(), "export.ready", flint.NotificationOff); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -295,7 +295,7 @@ func TestOperationWorkersRejectStaleRegistration(t *testing.T) {
 	f.fail = true
 	noticeID := f.submit(t, "pending-notice", "1")
 	f.client.Travel(3 * time.Minute)
-	op, err := f.panel.QueueExport(f.actor(), exportKey, flint.QueueExportRequest{
+	op, err := f.panel.Operations().QueueExport(f.actor(), exportKey, flint.QueueExportRequest{
 		IdempotencyKey: "pending-export", Request: flint.ExportRequest{Format: excel.CSV},
 	})
 	if err != nil {

@@ -15,6 +15,7 @@ import (
 	"go.laravel.com/model"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/ext"
 	"github.com/assurrussa/flint/resource"
 	"github.com/assurrussa/flint/resource/fields"
 )
@@ -65,7 +66,9 @@ func TestDeveloperMCPRegistration(t *testing.T) {
 		assertStartupError(t, flint.New(panelConfig(), crud, m), tc.want)
 	}
 	noDeveloper := flint.New(panelConfig(), crud)
-	if _, err := noDeveloper.OpenDeveloperMCP(developerApp(t, noDeveloper), "key"); !errors.Is(err, flint.ErrOperationUnavailable) {
+	if _, err := ext.MCP(noDeveloper).OpenDeveloper(
+		developerApp(t, noDeveloper), "key",
+	); !errors.Is(err, flint.ErrOperationUnavailable) {
 		t.Fatalf("disabled: %v", err)
 	}
 }
@@ -97,7 +100,7 @@ func checkDeveloperCustomBundle(t *testing.T, client flint.Client) {
 	panel := flint.New(cfg, module, flint.CRUD(
 		developerModel("books", "book.field"), developerModel("tags", "tag.field"), developerModel("hidden", "private.control")))
 	ctx := developerApp(t, panel)
-	s, err := panel.OpenDeveloperMCP(ctx, "key")
+	s, err := ext.MCP(panel).OpenDeveloper(ctx, "key")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -155,11 +158,11 @@ func TestDeveloperMCPIsolatedPanels(t *testing.T) {
 	}
 	first, second := makePanel("one", flint.React), makePanel("two", flint.Vue)
 	a, b := developerApp(t, first), developerApp(t, second)
-	s, err := first.OpenDeveloperMCP(a, "key")
+	s, err := ext.MCP(first).OpenDeveloper(a, "key")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = first.OpenDeveloperMCP(b, "key"); !errors.Is(err, flint.ErrPanelNotRegistered) {
+	if _, err = ext.MCP(first).OpenDeveloper(b, "key"); !errors.Is(err, flint.ErrPanelNotRegistered) {
 		t.Fatal(err)
 	}
 	if _, err = s.Catalog(b); !errors.Is(err, flint.ErrPanelNotRegistered) {
@@ -168,7 +171,7 @@ func TestDeveloperMCPIsolatedPanels(t *testing.T) {
 	if _, err = s.Describe(a, "two"); !errors.Is(err, resource.ErrNotFound) {
 		t.Fatal(err)
 	}
-	other, err := second.OpenDeveloperMCP(b, "key")
+	other, err := ext.MCP(second).OpenDeveloper(b, "key")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -206,12 +209,12 @@ func TestDeveloperMCPRechecksGrant(t *testing.T) {
 	panel := flint.New(panelConfig(), module, flint.CRUD(developerModel("books", "")))
 	ctx := developerApp(t, panel)
 	for _, token := range []string{"", "flint_mcp_personal", "key"} {
-		if _, err := panel.OpenDeveloperMCP(ctx, token); err == nil {
+		if _, err := ext.MCP(panel).OpenDeveloper(ctx, token); err == nil {
 			t.Fatalf("empty grant accepted for %q", token)
 		}
 	}
 	access.Resources = []string{"books"}
-	s, err := panel.OpenDeveloperMCP(ctx, "key")
+	s, err := ext.MCP(panel).OpenDeveloper(ctx, "key")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -268,7 +271,7 @@ func TestDeveloperMCPRevocationDuringConcurrentCall(t *testing.T) {
 	panel := flint.New(panelConfig(), flint.MCPDeveloperModule(cfg, testMCPPackage{}),
 		flint.CRUD(developerModel("books", "")))
 	ctx := developerApp(t, panel)
-	s, err := panel.OpenDeveloperMCP(ctx, "key")
+	s, err := ext.MCP(panel).OpenDeveloper(ctx, "key")
 	if err != nil {
 		t.Fatal(err)
 	}

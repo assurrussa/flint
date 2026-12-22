@@ -24,7 +24,7 @@ The [standalone DataGrid example](examples/datagrid-crud) runs without the panel
 
 Compare public packages and client types with `make check-api FLINT_API_BASE=bd55f25`.
 Run `make test-api-consumers` for the earlier Catalog and standalone grids.
-See [API compatibility](docs/api-compatibility.md) for baselines and migration rules.
+See [API compatibility](maintainers/api-compatibility.md) for baselines and migration rules.
 
 Use `make coverage-root` for a SQLite statement profile of the public Go package.
 It ignores external test fixtures. `make coverage-all` runs the root, Starter and all integration modules
@@ -98,13 +98,14 @@ with a local TLS issuer. All three checks use the Starter's Chromium setup.
 
 ### Full checks before integration
 
-For a release rehearsal, follow the [version matrix and release checklist](docs/releasing.md).
+For a release rehearsal, follow the [version matrix and release checklist](maintainers/releasing.md).
 `make rehearse-rc` tests six fresh installations and exports the proposed Go
-dependency patches for the [next candidate](docs/releasing.md#rehearse-the-module-set).
+dependency patches for the [next candidate](maintainers/releasing.md#rehearse-the-module-set).
 It leaves the checkout and its tags untouched.
-`make release-check` includes `check-all`, the [adapter installs](docs/integrations-release.md)
-and the [six upgrade and recovery cases](docs/consumer-upgrade.md#rehearse-an-upgrade-and-recovery).
+`make release-check` includes `check-all`, the [adapter installs](maintainers/releasing.md#version-set-for-the-first-release)
+and the [six upgrade and recovery cases](maintainers/consumer-upgrade.md#rehearse-an-upgrade-and-recovery).
 It requires a clean Git checkout and provisions disposable databases through Docker.
+For local full SQL checks without creating manual databases, run `make check-all-docker`.
 
 Choose one final check for the same revision and environment. Use `make check`
 for the standard suite, `make check-all` for the full SQL matrix, or
@@ -233,7 +234,7 @@ The runner checks every selected database before it builds the consumer.
 
 Run `make test-browser-inspector` for permission changes, history and the
 two clients. `make test-telemetry` runs the same queued import with
-different server and worker settings. See [local profiling](docs/client-profile.md#measure-observation-overhead)
+different server and worker settings. See [local profiling](maintainers/client-profile.md#measure-observation-overhead)
 for the server benchmarks and the limits of local timings.
 
 Run `make test-realtime` (local TLS/browser) and `make test-echo` (published
@@ -257,7 +258,7 @@ pull requests into `main`.
    Run `make ui-build` after frontend changes and `make check` before review.
    List what actually passed, and disclose skipped checks.
 
-Check the [release guide](docs/releasing.md) for versioned installs and recovery
+Check the [release guide](maintainers/releasing.md) for versioned installs and recovery
 rehearsals. [Report potential security vulnerabilities privately](SECURITY.md).
 
 ## Write a guide
@@ -481,15 +482,13 @@ Context7 publishes its own benchmark score.
 
 ## Maintainer notes
 
-- [Admin migration roadmap](docs/admin-roadmap.md)
-- [API compatibility](docs/api-compatibility.md)
-- [Measuring bulk history](docs/bulk-audit-study.md)
-- [Profile Flint locally](docs/client-profile.md)
-- [Test a consumer upgrade](docs/consumer-upgrade.md)
-- [План выпуска Flint v1.0.0](docs/flint-v1-plan.md)
-- [Проверка интеграций Flint](docs/integrations-release.md)
-- [Verify a Flint release](docs/releasing.md)
-- [Capture the Starter screenshots](docs/screenshots.md)
-- [Resumable upload settings and authorization](docs/upload-boundary.md)
-- [Flint interface acceptance](docs/ux-review.md)
-- [Phase 7 module extraction](docs/walkthrough.md)
+- [Admin migration roadmap](maintainers/admin-roadmap.md)
+- [API compatibility](maintainers/api-compatibility.md)
+- [Measuring bulk history](maintainers/bulk-audit-study.md)
+- [Profile Flint locally](maintainers/client-profile.md)
+- [Test a consumer upgrade](maintainers/consumer-upgrade.md)
+- [Verify a Flint release](maintainers/releasing.md)
+- [Capture the Starter screenshots](maintainers/screenshots.md)
+- [Resumable upload settings and authorization](maintainers/upload-boundary.md)
+- [Flint interface acceptance](maintainers/ux-review.md)
+- [Phase 7 module extraction](maintainers/walkthrough.md)

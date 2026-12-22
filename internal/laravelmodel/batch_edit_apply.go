@@ -22,18 +22,22 @@ import (
 func (s *store[T]) ApplyBatchEdit(
 	ctx context.Context, records []resource.BatchEditRecordInput, confirmation string,
 ) (resource.BatchEditApplyResult, error) {
-	if _, err := s.validateBatchEditInput(records); err != nil {
-		return resource.BatchEditApplyResult{}, err
-	}
 	if !accesscheck.AllowsMutation(ctx) {
 		return resource.BatchEditApplyResult{}, resource.ErrForbidden
+	}
+	if err := s.Authorize(ctx, resource.List); err != nil {
+		return resource.BatchEditApplyResult{}, err
+	}
+	schemaFP, err := s.schemaFieldPolicy(ctx)
+	if err != nil {
+		return resource.BatchEditApplyResult{}, err
+	}
+	if _, err := s.validateBatchEditInputFor(records, schemaFP); err != nil {
+		return resource.BatchEditApplyResult{}, err
 	}
 	verified, err := batchconfirm.Verify(ctx, s.descriptor.Key, confirmation)
 	if err != nil {
 		return resource.BatchEditApplyResult{}, resource.ErrInvalidConfirmation
-	}
-	if err := s.Authorize(ctx, resource.List); err != nil {
-		return resource.BatchEditApplyResult{}, err
 	}
 
 	ordered := slices.Clone(records)
@@ -64,7 +68,14 @@ func (s *store[T]) applyBatchEditTx(
 	}
 
 	// Step 2: Preflight authorization, revisions, decoding, and model validation across all locked rows.
-	evaluated, _, err := s.evaluateBatchRows(tx, ordered, loaded)
+	schemaFP, err := s.schemaFieldPolicy(tx)
+	if err != nil {
+		return resource.BatchEditApplyResult{}, err
+	}
+	if _, err := s.validateBatchEditInputFor(ordered, schemaFP); err != nil {
+		return resource.BatchEditApplyResult{}, err
+	}
+	evaluated, _, err := s.evaluateBatchRows(tx, ordered, loaded, schemaFP)
 	if err != nil {
 		return resource.BatchEditApplyResult{}, err
 	}
@@ -141,11 +152,15 @@ func (s *store[T]) wrapBatchRowError(tx context.Context, id string, err error) e
 		fresh, lockErr := s.lockBulkUpdate(tx, id)
 		if lockErr == nil {
 			rev, _ := s.version(fresh)
+			fp, fpErr := s.effectiveFieldPolicy(tx, &fresh)
+			if fpErr != nil {
+				return fpErr
+			}
 			return &resource.BatchEditConflictError{
 				Conflicts: []resource.BatchEditConflict{{
 					ID:       id,
 					Revision: strconv.FormatInt(rev, 10),
-					Values:   s.batchEditValues(fresh),
+					Values:   s.batchEditValuesFor(fresh, fp),
 				}},
 			}
 		}

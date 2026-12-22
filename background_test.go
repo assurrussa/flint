@@ -122,26 +122,26 @@ func checkQueuedExport(t *testing.T, h historyFixture, scope *reportTenant) {
 	req := flint.QueueExportRequest{IdempotencyKey: time.Now().String(), Request: flint.ExportRequest{
 		Format: excel.CSV, Fields: []string{"name", "price"}, RecordIDs: []string{"1", "2"},
 	}}
-	first, err := h.panel.QueueExport(ctx, exportKey, req)
+	first, err := h.panel.Operations().QueueExport(ctx, exportKey, req)
 	if err != nil || first.Status != flint.OperationQueued || first.Total == nil || *first.Total != 2 {
 		t.Fatalf("queue: %+v %v", first, err)
 	}
-	if err := h.panel.DismissOperation(ctx, first.ID); !errors.Is(err, flint.ErrOperationPending) {
+	if err := h.panel.Operations().Dismiss(ctx, first.ID); !errors.Is(err, flint.ErrOperationPending) {
 		t.Fatalf("queued operation dismissal: %v", err)
 	}
 	req.Request.RecordIDs = []string{"2", "1"}
-	if op, err := h.panel.QueueExport(ctx, exportKey, req); err != nil || op.ID != first.ID {
+	if op, err := h.panel.Operations().QueueExport(ctx, exportKey, req); err != nil || op.ID != first.ID {
 		t.Fatalf("retry: %+v %v", op, err)
 	}
 	req.Request.Fields = []string{"price"}
-	if _, err := h.panel.QueueExport(ctx, exportKey, req); !errors.Is(err, flint.ErrOperationConflict) {
+	if _, err := h.panel.Operations().QueueExport(ctx, exportKey, req); !errors.Is(err, flint.ErrOperationConflict) {
 		t.Fatalf("changed: %v", err)
 	}
 	scope.current = "another"
-	if _, err := h.panel.ReadOperation(ctx, first.ID); !errors.Is(err, resource.ErrNotFound) {
+	if _, err := h.panel.Operations().Read(ctx, first.ID); !errors.Is(err, resource.ErrNotFound) {
 		t.Fatalf("other tenant: %v", err)
 	}
-	if err := h.panel.DismissOperation(ctx, first.ID); !errors.Is(err, resource.ErrNotFound) {
+	if err := h.panel.Operations().Dismiss(ctx, first.ID); !errors.Is(err, resource.ErrNotFound) {
 		t.Fatalf("other tenant dismissal: %v", err)
 	}
 	scope.current = "north"
@@ -175,28 +175,28 @@ func deliverConcurrently(t *testing.T, h historyFixture, id string) {
 func checkReadyExport(t *testing.T, h historyFixture, id string) {
 	t.Helper()
 	ctx := h.actor()
-	op, err := h.panel.ReadOperation(ctx, id)
+	op, err := h.panel.Operations().Read(ctx, id)
 	if err != nil || op.Status != flint.OperationReady || op.Attempt != 1 || op.Processed != 1 || op.Skipped != 1 || !op.Unread {
 		t.Fatalf("result: %+v %v", op, err)
 	}
 	foreign := flint.WithPrincipal(ctx, flint.Principal{Namespace: "staff", Subject: "reader"})
-	if _, err := h.panel.OpenExport(foreign, id); !errors.Is(err, resource.ErrNotFound) {
+	if _, err := h.panel.Operations().OpenExport(foreign, id); !errors.Is(err, resource.ErrNotFound) {
 		t.Fatalf("other user: %v", err)
 	}
-	if err := h.panel.DismissOperation(foreign, id); !errors.Is(err, resource.ErrNotFound) {
+	if err := h.panel.Operations().Dismiss(foreign, id); !errors.Is(err, resource.ErrNotFound) {
 		t.Fatalf("foreign owner dismissal: %v", err)
 	}
 	for range 2 {
-		if err := h.panel.DismissOperation(ctx, id); err != nil {
+		if err := h.panel.Operations().Dismiss(ctx, id); err != nil {
 			t.Fatal(err)
 		}
 	}
-	hidden, err := h.panel.ListOperations(ctx, flint.OperationQuery{})
+	hidden, err := h.panel.Operations().List(ctx, flint.OperationQuery{})
 	if err != nil || len(hidden.Items) != 0 || hidden.Active != 0 || hidden.Unread != 0 {
 		t.Fatalf("dismissed result still listed: %+v, %v", hidden, err)
 	}
 	for range 2 {
-		file, err := h.panel.OpenExport(ctx, id)
+		file, err := h.panel.Operations().OpenExport(ctx, id)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -209,13 +209,13 @@ func checkReadyExport(t *testing.T, h historyFixture, id string) {
 	if _, err := db.Exec(ctx, "UPDATE history_products SET price=11 WHERE id=1"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := h.panel.OpenExport(ctx, id); !errors.Is(err, flint.ErrExportStale) {
+	if _, err := h.panel.Operations().OpenExport(ctx, id); !errors.Is(err, flint.ErrExportStale) {
 		t.Fatalf("changed projection: %v", err)
 	}
 	if _, err := db.Exec(ctx, "UPDATE history_products SET price=10 WHERE id=1"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := h.panel.OpenExport(ctx, id); !errors.Is(err, flint.ErrExportStale) {
+	if _, err := h.panel.Operations().OpenExport(ctx, id); !errors.Is(err, flint.ErrExportStale) {
 		t.Fatalf("stale file revived: %v", err)
 	}
 }
@@ -223,7 +223,7 @@ func checkReadyExport(t *testing.T, h historyFixture, id string) {
 func TestBackgroundExpiryAndRecovery(t *testing.T) {
 	h := operationFixture(t, nil, "", nil)
 	req := flint.QueueExportRequest{IdempotencyKey: "lost", Request: flint.ExportRequest{Format: excel.XLSX}}
-	op, err := h.panel.QueueExport(h.actor(), exportKey, req)
+	op, err := h.panel.Operations().QueueExport(h.actor(), exportKey, req)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -236,12 +236,12 @@ func TestBackgroundExpiryAndRecovery(t *testing.T) {
 	h.client.Travel(3 * time.Minute)
 	tickOperations(t, h)
 	h.client.Command("queue:work --stop-when-empty").AssertSuccessful()
-	result, err := h.panel.ReadOperation(h.actor(), op.ID)
+	result, err := h.panel.Operations().Read(h.actor(), op.ID)
 	if err != nil || result.Status != flint.OperationReady || result.Rows != 2 {
 		t.Fatalf("recovered result: %+v %v", result, err)
 	}
 	h.client.Travel(25 * time.Hour)
-	if _, err := h.panel.OpenExport(h.actor(), op.ID); !errors.Is(err, flint.ErrOperationExpired) {
+	if _, err := h.panel.Operations().OpenExport(h.actor(), op.ID); !errors.Is(err, flint.ErrOperationExpired) {
 		t.Fatalf("ttl: %v", err)
 	}
 	tickOperations(t, h)
@@ -250,7 +250,7 @@ func TestBackgroundExpiryAndRecovery(t *testing.T) {
 	}
 	h.client.Travel(7 * 24 * time.Hour)
 	tickOperations(t, h)
-	if _, err := h.panel.ReadOperation(h.actor(), op.ID); !errors.Is(err, resource.ErrNotFound) {
+	if _, err := h.panel.Operations().Read(h.actor(), op.ID); !errors.Is(err, resource.ErrNotFound) {
 		t.Fatalf("purge: %v", err)
 	}
 }
@@ -266,7 +266,7 @@ func TestBackgroundDispatchDoesNotForwardHostContext(t *testing.T) {
 	h := operationFixture(t, nil, "", nil)
 	ctx := log.With(h.actor(), "staff_note", "private-logged-value")
 	ctx = log.WithHidden(ctx, "tenant", "private-hidden-value")
-	op, err := h.panel.QueueExport(ctx, exportKey, flint.QueueExportRequest{
+	op, err := h.panel.Operations().QueueExport(ctx, exportKey, flint.QueueExportRequest{
 		IdempotencyKey: "private-command-key", Request: flint.ExportRequest{Format: excel.CSV},
 	})
 	if err != nil {
@@ -281,7 +281,7 @@ func TestBackgroundDispatchDoesNotForwardHostContext(t *testing.T) {
 func TestBackgroundCorruptedFileInvalidatesResult(t *testing.T) {
 	h := operationFixture(t, nil, "", nil)
 	ctx := h.actor()
-	op, err := h.panel.QueueExport(ctx, exportKey, flint.QueueExportRequest{
+	op, err := h.panel.Operations().QueueExport(ctx, exportKey, flint.QueueExportRequest{
 		IdempotencyKey: "corrupt", Request: flint.ExportRequest{Format: excel.CSV, RecordIDs: []string{"1"}},
 	})
 	if err != nil {
@@ -297,10 +297,10 @@ func TestBackgroundCorruptedFileInvalidatesResult(t *testing.T) {
 		[]byte("id,name,price\n1,One,99\n")); err != nil {
 		t.Fatal(err)
 	}
-	if file, err := h.panel.OpenExport(ctx, op.ID); file != nil || !errors.Is(err, flint.ErrExportStale) {
+	if file, err := h.panel.Operations().OpenExport(ctx, op.ID); file != nil || !errors.Is(err, flint.ErrExportStale) {
 		t.Fatalf("damaged file: %v, %v", file, err)
 	}
-	if result, err := h.panel.ReadOperation(ctx, op.ID); err != nil || result.Status != flint.OperationExpired {
+	if result, err := h.panel.Operations().Read(ctx, op.ID); err != nil || result.Status != flint.OperationExpired {
 		t.Fatalf("damaged file still available: %+v, %v", result, err)
 	}
 }
@@ -327,7 +327,7 @@ func TestBackgroundLiveProgress(t *testing.T) {
 	scope := &publicationBarrier{reportTenant: reportTenant{current: "north"}, resume: make(chan struct{})}
 	h := operationFixture(t, nil, "", scope)
 	db.From(h.actor()).Pool().SetMaxOpenConns(1)
-	op, err := h.panel.QueueExport(h.actor(), exportKey, flint.QueueExportRequest{
+	op, err := h.panel.Operations().QueueExport(h.actor(), exportKey, flint.QueueExportRequest{
 		IdempotencyKey: "progress", Request: flint.ExportRequest{Format: excel.CSV},
 	})
 	if err != nil {
@@ -350,13 +350,13 @@ func TestBackgroundLiveProgress(t *testing.T) {
 		case <-ctx.Done():
 			t.Fatal("no live progress before publication")
 		case <-ticker.C:
-			page, err := h.panel.ListOperations(h.actor(), flint.OperationQuery{})
+			page, err := h.panel.Operations().List(h.actor(), flint.OperationQuery{})
 			if err != nil || page.Active != 1 || page.Unread != 0 || len(page.Items) != 1 {
 				t.Fatalf("progress page %+v: %v", page, err)
 			}
 			row := page.Items[0]
 			if row.Status == flint.OperationRunning && row.Processed == 2 && row.Total == nil {
-				if err := h.panel.DismissOperation(h.actor(), row.ID); !errors.Is(err, flint.ErrOperationPending) {
+				if err := h.panel.Operations().Dismiss(h.actor(), row.ID); !errors.Is(err, flint.ErrOperationPending) {
 					t.Fatalf("running operation dismissal: %v", err)
 				}
 				return

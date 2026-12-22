@@ -12,6 +12,7 @@ import (
 	"go.laravel.com/console"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/ext"
 	"github.com/assurrussa/flint/internal/mcpwire"
 )
 
@@ -52,7 +53,7 @@ func (cmd command) Run(ctx context.Context, c *console.Console) error {
 		return errors.New("flint: set FLINT_MCP_TOKEN in the MCP process environment")
 	}
 	open, cancel := context.WithTimeout(ctx, timeout)
-	reader, err := flint.From(ctx).OpenMCP(open, token)
+	reader, err := ext.MCP(flint.From(ctx)).Open(open, token)
 	cancel()
 	if err != nil {
 		return errors.New("flint: cannot open MCP session")

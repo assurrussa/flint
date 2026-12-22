@@ -159,29 +159,29 @@ func (p *Panel) RunServerRuntime(ctx context.Context, serve func(context.Context
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	if p.config.independentAuth {
-		if err := p.ReportAdminSetup(ctx); err != nil {
+		if err := p.Auth().ReportSetup(ctx); err != nil {
 			return err
 		}
-		if err := p.ReportAdminRecovery(ctx); err != nil {
+		if err := p.Auth().ReportRecovery(ctx); err != nil {
 			return err
 		}
-		if err := p.ReadyAdminSSO(ctx); err != nil {
+		if err := p.Auth().ReadySSO(ctx); err != nil {
 			return err
 		}
 	}
 	if p.config.access != nil {
-		if err := p.StartAccess(ctx); err != nil {
+		if err := p.Access().Start(ctx); err != nil {
 			return err
 		}
-		defer p.StopAccess()
+		defer p.Access().Stop()
 	}
 	if !p.config.independentAuth {
 		return serve(ctx)
 	}
 
-	maintain := p.RunAuthMailCleanup
+	maintain := p.Auth().RunMailCleanup
 	if p.config.adminSecurity.Mail != nil {
-		maintain = p.RunAuthMail
+		maintain = p.Auth().RunMail
 	}
 	stopped := make(chan error, 1)
 	go func() {

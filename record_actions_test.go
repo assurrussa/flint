@@ -33,7 +33,7 @@ func TestRecordActionConfiguration(t *testing.T) {
 	}
 	check := func(want string, actions ...flint.RecordAction[post]) {
 		t.Helper()
-		opts.RecordActions = actions
+		opts.Actions = actions
 		panel := flint.New(panelConfig(), flint.CRUD(flint.Model(def, opts)))
 		assertStartupError(t, panel, want)
 	}

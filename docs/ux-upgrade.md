@@ -111,4 +111,4 @@ required field. Code examples are displayed as text. See the
 - On narrow screens use the current settings section to reveal other sections.
   Review the phone and desktop previews before applying a project appearance.
 
-See [the layout and interaction checks](ux-review.md) for reproducible fixtures.
+See [the layout and interaction checks](../maintainers/ux-review.md) for reproducible fixtures.

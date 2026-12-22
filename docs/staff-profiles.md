@@ -45,7 +45,7 @@ Both personal `flint.ProfileEditor` (under host login or `IndependentAuth`) and 
 1. **Isolation from Personal Profile and Access Management**:
    - Lives in its own package (`internal/modules/staffprofiles/`) with its own Inertia page (`Flint/StaffProfiles`).
    - Removing the module removes all its routes, navigation links, and access.
-   - A link to the administrator directory (`adminDirectoryUrl`) is exposed **only** when the administrator directory is installed and the current viewer passes `CanManageAccess`.
+   - A link to the administrator directory (`adminDirectoryUrl`) is exposed **only** when the administrator directory is installed and the current viewer passes `Access().CanManage`.
 2. **Hard Credential & Access Denylist**:
    - Both startup validation and runtime `PATCH` handlers strictly reject identity, credential, MFA, session, and RBAC keys (`id`, `email`, `password`, `mfa`, `roles`, `owner`, `permissions`, `security_version`, `principal`, and `password_*`/`mfa_*`/`sso_*`/`token_*`/`recovery_*`/`role_*`/`permission_*` prefixes).
    - `List` and `Load` filter returned maps strictly to declared, authorized field keys.

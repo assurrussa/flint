@@ -11,7 +11,7 @@ import subprocess
 from check_all import plan
 from release_candidate import PATCHES
 from release_policy import BASELINE, PINS, shared_dependencies
-from release_modules import ADAPTER_DIRS
+from release_modules import ADAPTER_DIRS, DEPENDENCIES
 from upgrade_client import archive_proof
 from upgrade_mcp import RC1
 
@@ -342,9 +342,7 @@ def integration_set(data, report, rehearsal=False):
         name = path.split('/')[-1]
         selected[name] = consumers[name]
         module = MODULE + '/' + path
-        required = {MODULE, module}
-        if name == 'mediaresizer':
-            required.add(MODULE + '/integrations/gouploads')
+        required = {module} | DEPENDENCIES[module]
         require(set(selected[name]) == required and selected[name][module] == versions[module],
                 'Incomplete standalone installation')
     for dependencies in [versions, *selected.values()]:

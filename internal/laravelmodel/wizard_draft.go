@@ -100,7 +100,11 @@ func (s *store[T]) wizardDraft(ctx context.Context, input *WizardInput) (WizardS
 	if err := s.Authorize(ctx, resource.Create); err != nil {
 		return WizardState{}, err
 	}
-	ctx, err := s.writeContext(ctx)
+	fp, err := s.schemaFieldPolicy(ctx)
+	if err != nil {
+		return WizardState{}, err
+	}
+	ctx, err = s.writeContext(ctx)
 	if err != nil {
 		return WizardState{}, err
 	}
@@ -119,24 +123,29 @@ func (s *store[T]) wizardDraft(ctx context.Context, input *WizardInput) (WizardS
 			if input.Step != wizardReview && !slices.Contains(s.wizard.steps, input.Step) {
 				return WizardState{}, resource.ErrInvalidQuery
 			}
-			return s.saveWizard(ctx, session, *input)
+			return s.saveWizardFor(ctx, session, *input, fp)
 		}
 		state := WizardState{Revision: session.token(session.current)}
 		if session.current.Step == "" {
 			return state, nil
 		}
 		state.Step = session.current.Step
-		return s.draftState(ctx, state, session.current.Values)
+		return s.draftStateFor(ctx, state, session.current.Values, fp)
 	})
 }
 
-func (s *store[T]) saveWizard(ctx context.Context, session wizardSession, input WizardInput) (WizardState, error) {
+func (s *store[T]) saveWizardFor(
+	ctx context.Context, session wizardSession, input WizardInput, fp resolvedFieldPolicy,
+) (WizardState, error) {
 	for key := range input.Values {
 		if !slices.Contains(s.wizard.settings.DraftFields, key) {
 			return WizardState{}, resource.ErrInvalidQuery
 		}
+		if f, ok := s.fieldByKey(key); !ok || !fp.canCreate(f) {
+			return WizardState{}, resource.ErrForbidden
+		}
 	}
-	state, err := s.draftState(ctx, WizardState{Step: input.Step}, input.Values)
+	state, err := s.draftStateFor(ctx, WizardState{Step: input.Step}, input.Values, fp)
 	if err != nil {
 		return WizardState{}, err
 	}
@@ -157,14 +166,16 @@ func unavailableDraftFields(keys []string) error {
 
 // A draft can contain unfinished text. Only primitive field input is
 // restorable. Check choice bindings again before returning even an ID.
-func (s *store[T]) draftState(ctx context.Context, state WizardState, raw map[string]json.RawMessage) (WizardState, error) {
+func (s *store[T]) draftStateFor(
+	ctx context.Context, state WizardState, raw map[string]json.RawMessage, fp resolvedFieldPolicy,
+) (WizardState, error) {
 	var row T
 	state.Values = make(map[string]json.RawMessage)
 	changes := make(db.Values)
 	for _, b := range s.wizard.fields {
 		key := b.field.Key
 		data, ok := raw[key]
-		if !ok || !slices.Contains(s.wizard.settings.DraftFields, key) {
+		if !ok || !slices.Contains(s.wizard.settings.DraftFields, key) || !fp.canCreate(b.field) {
 			continue
 		}
 		if !draftScalar(b.field, data) {
@@ -196,7 +207,7 @@ func (s *store[T]) draftState(ctx context.Context, state WizardState, raw map[st
 	}
 	s.assign(reflect.ValueOf(&row).Elem(), changes, resource.Create, false)
 	values := s.ruleValues(row)
-	s.wizard.restoreStep(&state, values)
+	s.wizard.restoreStepFor(&state, values, fp)
 	// Only a fresh read has a revision here. Never store labels in a draft.
 	if state.Revision != "" {
 		choices, err := s.wizardChoices(ctx, "", state.Values, changes)
@@ -208,7 +219,7 @@ func (s *store[T]) draftState(ctx context.Context, state WizardState, raw map[st
 	return state, nil
 }
 
-func (p *wizardPlan) restoreStep(state *WizardState, values map[string]any) {
+func (p *wizardPlan) restoreStepFor(state *WizardState, values map[string]any, fp resolvedFieldPolicy) {
 	for key := range state.Values {
 		if !fieldEnabled(p.rules[key], values) {
 			delete(state.Values, key)
@@ -219,7 +230,7 @@ func (p *wizardPlan) restoreStep(state *WizardState, values map[string]any) {
 	if pos < 0 {
 		pos = len(p.steps)
 	}
-	for pos < len(p.steps) && !p.visible(pos, values) {
+	for pos < len(p.steps) && !p.visibleFor(pos, values, fp) {
 		pos++
 	}
 	for _, key := range state.Unavailable {

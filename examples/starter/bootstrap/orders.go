@@ -125,7 +125,7 @@ func demoOrders(editable, lazyDetail bool) flint.Registration {
 		options.Scope = demoCatalogScope[models.DemoOrder]
 		options.Authorize = authorizeDemoOrder
 		options.AuthorizeEdit = canEditDemoOrder
-		options.RecordActions = demoOrderActions()
+		options.Actions = demoOrderActions()
 		options.Export = flint.Export[models.DemoOrder]().
 			Fields("id", orderStatusKey, fulfillmentKey, orderTotalKey).Formats(excel.CSV, excel.XLSX).AllowQueue()
 		options.History = flint.History[models.DemoOrder]().

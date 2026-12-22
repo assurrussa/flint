@@ -72,16 +72,19 @@ func slugSource(b, target binding, presentation *resource.Presentation) bool {
 
 // Use the same authorized draft as other previews. A blank numeric driver
 // on create must not become a suggestion of "0".
-func slugSuggestions(
-	plans []slugPlan, op resource.Operation, row reflect.Value, inputs map[string]json.RawMessage,
+func slugSuggestionsFor(
+	plans []slugPlan, op resource.Operation, row reflect.Value, inputs map[string]json.RawMessage, fp resolvedFieldPolicy,
 ) map[string]map[string]string {
 	out := make(map[string]map[string]string, len(plans))
 	for _, plan := range plans {
-		if !plan.target.writable(op) {
+		if !fp.canWrite(plan.target.field, op) {
 			continue
 		}
 		choices := make(map[string]string, len(plan.sources))
 		for _, b := range plan.sources {
+			if !fp.canRead(b.field) {
+				continue
+			}
 			raw, ok := inputs[b.field.Key]
 			if !ok && op == resource.Create || ok && (string(raw) == "null" || string(raw) == `""`) {
 				continue
@@ -103,17 +106,17 @@ func (p slugPlan) firstSuggestion(value func(binding) string) string {
 	return ""
 }
 
-func supplySlugs(plans []slugPlan, values map[string]json.RawMessage, allowed []string) error {
+func supplySlugsFor(plans []slugPlan, values map[string]json.RawMessage, allowed []string, fp resolvedFieldPolicy) error {
 	for _, p := range plans {
 		f := p.target.field
 		// A deliberate clear must survive submission, even if the user
 		// edited the source again. Only an omitted field asks for a default.
-		if _, supplied := values[f.Key]; !f.Create || supplied || allowed != nil && !slices.Contains(allowed, f.Key) {
+		if _, supplied := values[f.Key]; !fp.canCreate(f) || supplied || allowed != nil && !slices.Contains(allowed, f.Key) {
 			continue
 		}
 		text := p.firstSuggestion(func(b binding) string {
 			value, ok := values[b.field.Key]
-			if !ok || !b.field.Create {
+			if !ok || !fp.canCreate(b.field) {
 				return ""
 			}
 			v, problem := b.decode(value, true, resource.Create)

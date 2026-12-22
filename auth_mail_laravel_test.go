@@ -88,7 +88,7 @@ func TestAdminAndHostCodesUseTrustedLaravelMail(t *testing.T) {
 		t.Fatal("rolled-back email reached the outbox or committed request went missing")
 	}
 	proxy.AssertNothingSent()
-	runMailWorkers(t, ctx, panel.RunAuthMail, outbox.Run)
+	runMailWorkers(t, ctx, panel.Auth().RunMail, outbox.Run)
 	if trap.called.Load() {
 		t.Fatal("host mailer override received a code")
 	}
@@ -194,7 +194,7 @@ func TestBothMailWorkersPrepareBeforeClaim(t *testing.T) {
 	app := laraveltest.New(t, opts, laraveltest.Env(map[string]string{"APP_URL": recoveryOrigin, "RESEND_API_KEY": ""}))
 	proxy := httpclienttest.New(app)
 	// Neither outbox exists. A worker that entered the polling loop would wait until cancellation.
-	for _, run := range []func(context.Context) error{panel.RunAuthMail, host.Run} {
+	for _, run := range []func(context.Context) error{panel.Auth().RunMail, host.Run} {
 		ctx, cancel := context.WithTimeout(app.Context(), time.Second)
 		err := run(ctx)
 		cancel()

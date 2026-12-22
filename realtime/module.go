@@ -135,7 +135,7 @@ func New(cfg Config) (*Module, error) {
 		return nil, errors.New("flint realtime: invalid application, access window, or callbacks")
 	}
 	if !cfg.Autonomous {
-		if err := cfg.Panel.ValidateAccessRevocationDelay(cfg.MaxRevocationDelay, RenewalReserve); err != nil {
+		if err := cfg.Panel.Access().ValidateRevocationDelay(cfg.MaxRevocationDelay, RenewalReserve); err != nil {
 			return nil, err
 		}
 	}
@@ -301,7 +301,7 @@ func (m *Module) evaluate(ctx context.Context, req AccessRequest, sessions map[s
 		request.Socket.EventName = req.Event.Name
 		request.Socket.EventData = req.Event.Data
 	}
-	observed, err := m.cfg.Panel.EvaluateAccess(flint.WithPrincipal(ctx, principal), request)
+	observed, err := m.cfg.Panel.Access().Evaluate(flint.WithPrincipal(ctx, principal), request)
 	if observed.Generation < req.MinGeneration || err != nil && !isDenial(err) {
 		return Decision{Unavailable: true}
 	}
@@ -356,7 +356,7 @@ func (m *Module) RevokeSession(ctx context.Context, sessionRef string) error {
 }
 
 // Run publishes applied RCU changes until ctx is canceled. Run once per
-// application replica, after StartAccess. Delivery failures are retried as
+// application replica, after Access().Start. Delivery failures are retried as
 // an application-wide invalidation so no partially sent event is lost.
 // With DisableInvalidationSignals it returns immediately.
 func (m *Module) Run(ctx context.Context) error {
@@ -367,7 +367,7 @@ func (m *Module) Run(ctx context.Context) error {
 		return errors.New("flint realtime: invalidation worker is already running")
 	}
 	defer m.running.Store(false)
-	for update := range m.cfg.Panel.WatchAccessChanges(ctx) {
+	for update := range m.cfg.Panel.Access().WatchChanges(ctx) {
 		if ctx.Err() != nil {
 			return nil
 		}

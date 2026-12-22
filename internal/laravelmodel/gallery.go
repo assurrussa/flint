@@ -363,12 +363,20 @@ func (s *store[T]) LoadGallery(ctx context.Context, parentID, fieldKey string) (
 	if err != nil {
 		return resource.GalleryState{}, err
 	}
+	fp, err := s.effectiveFieldPolicy(ctx, &parent)
+	if err != nil {
+		return resource.GalleryState{}, err
+	}
+	if !fp.canRead(g.field) {
+		return resource.GalleryState{}, resource.ErrForbidden
+	}
 	items, complete, err := g.target.loadGalleryItems(ctx, parentID, g.bind)
 	if err != nil {
 		return resource.GalleryState{}, err
 	}
 	rev, _ := s.version(parent)
-	canSave := complete && g.field.Update && accesscheck.AllowsMutation(ctx) && s.authorize(ctx, resource.Update, &parent) == nil
+	canSave := complete && fp.canUpdate(g.field) && accesscheck.AllowsMutation(ctx) &&
+		s.authorize(ctx, resource.Update, &parent) == nil
 	canCreate, canDelete := g.target.galleryPermissions(ctx)
 	return resource.GalleryState{
 		Field:      fieldKey,
@@ -391,8 +399,16 @@ func (s *store[T]) GalleryItemFile(ctx context.Context, parentID, fieldKey, item
 		return DetailAttachment{}, err
 	}
 	ctx = panelstore.OperationWriter(ctx)
-	if _, err := s.galleryParent(ctx, parentID); err != nil {
+	parent, err := s.galleryParent(ctx, parentID)
+	if err != nil {
 		return DetailAttachment{}, err
+	}
+	fp, err := s.effectiveFieldPolicy(ctx, &parent)
+	if err != nil {
+		return DetailAttachment{}, err
+	}
+	if !fp.canRead(g.field) {
+		return DetailAttachment{}, resource.ErrForbidden
 	}
 	return g.target.galleryItemFile(ctx, parentID, g.bind, itemID)
 }

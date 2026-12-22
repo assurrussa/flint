@@ -18,7 +18,6 @@ import (
 	"testing"
 
 	"app/models"
-
 	laravel "go.laravel.com"
 	"go.laravel.com/auth"
 	"go.laravel.com/auth/social"
@@ -80,7 +79,7 @@ type testMailbox string
 func (testMailbox) Validate() error { return nil }
 func (m testMailbox) Send(_ context.Context, d flint.AuthMailDelivery) error {
 	if d.Event == "verify_email_code" || d.Event == "factor_code" {
-		return os.WriteFile(string(m), []byte(regexp.MustCompile("[0-9]{6}").FindString(d.Text)), 0600)
+		return os.WriteFile(string(m), []byte(regexp.MustCompile("[0-9]{6}").FindString(d.Text)), 0o600)
 	}
 	return nil
 }
@@ -184,7 +183,7 @@ func checkSocialBrowser(t *testing.T, mode, client, base string) {
 			security.MFA, security.EmailFactor = flint.MFARequired, true
 		}
 		modules = append(modules, flint.IndependentAuth(flint.IndependentAuthConfig{
-			SocialProviders: &flint.SocialProviders{provider},
+			SocialProviders: []flint.SocialProvider{provider},
 			Security:        security,
 		}))
 	}
@@ -205,11 +204,11 @@ func checkSocialBrowser(t *testing.T, mode, client, base string) {
 	ctx, cancel := context.WithCancel(app.Context(t.Context()))
 	defer cancel()
 	if mode != "site" {
-		if err := panel.ReadyAdminSSO(ctx); err != nil {
+		if err := panel.Auth().ReadySSO(ctx); err != nil {
 			t.Fatal(err)
 		}
 		done := make(chan struct{})
-		go func() { defer close(done); _ = panel.RunAuthMail(ctx) }()
+		go func() { defer close(done); _ = panel.Auth().RunMail(ctx) }()
 		defer func() { cancel(); <-done }()
 	}
 	server.Config.Handler = app

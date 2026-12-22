@@ -160,7 +160,7 @@ func (s *store[T]) checkFieldRules(op resource.Operation, row T, changes map[str
 		_, supplied := changes[f.field.Column]
 		if !fieldEnabled(rule, values) {
 			if supplied {
-				problems[key] = fieldProblem{code: "field_readonly", message: "This field cannot be written."}
+				problems[key] = fieldProblem{code: fieldReadOnlyCode, message: fieldReadOnlyMessage}
 			}
 			continue
 		}
@@ -195,7 +195,7 @@ func filledFormField(field binding, value reflect.Value) bool {
 
 // Only collect unformatted values after row authorization and before list
 // formatters replace them with labels. Choices are fixed by the host.
-func (s *store[T]) inlineValues(record *resource.Record) {
+func (s *store[T]) inlineValuesFor(record *resource.Record, fp resolvedFieldPolicy) {
 	p := s.descriptor.Presentation
 	if !record.CanUpdate || p == nil || len(p.Inline) == 0 {
 		return
@@ -203,7 +203,8 @@ func (s *store[T]) inlineValues(record *resource.Record) {
 	record.InlineValues = make(map[string]any)
 	for _, field := range s.fields {
 		key := field.field.Key
-		if slices.Contains(p.Inline, key) && fieldEnabled(p.Rules[key], record.Values) {
+		if slices.Contains(p.Inline, key) && fp.canRead(field.field) && fp.canUpdate(field.field) &&
+			fieldEnabled(p.Rules[key], record.Values) {
 			record.InlineValues[key] = field.initialFormValue(record.Values[key])
 			if field.choices != nil {
 				if record.Choices == nil {

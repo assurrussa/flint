@@ -245,6 +245,7 @@ func New(cfg Config, modules ...Module) *Panel {
 }
 
 func newPanel(cfg Config, modules []Module) *Panel {
+	registerPanelBridge()
 	cfg.UploadProfiles = maps.Clone(cfg.UploadProfiles)
 	cfg.ViteEntries = slices.Clone(cfg.ViteEntries)
 	for name, upload := range cfg.UploadProfiles {
@@ -278,11 +279,7 @@ func newPanel(cfg Config, modules []Module) *Panel {
 			default:
 				resolved.independentAuth = true
 				resolved.adminSecurity = feature.cfg.Security
-				providers, err := modadminauth.NormalizeProviders(feature.cfg)
-				if err != nil {
-					initErrs = append(initErrs, err)
-				}
-				resolved.adminSSO = providers
+				resolved.adminSSO = modadminauth.NormalizeProviders(feature.cfg)
 				resolved.adminInvitations = feature.cfg.Invitations
 				resolved.firstAdminSetupToken = feature.cfg.FirstAdminSetupToken
 				resolved.adminProfile = feature.cfg.Profile
@@ -323,7 +320,6 @@ func newPanel(cfg Config, modules []Module) *Panel {
 func cloneAccessConfig(cfg AccessConfig) *AccessConfig {
 	access := cfg
 	access.Permissions = slices.Clone(access.Permissions)
-	access.Delegated = maps.Clone(access.Delegated)
 	if access.Policies != nil {
 		policies := *access.Policies
 		policies.ByPermission = maps.Clone(policies.ByPermission)

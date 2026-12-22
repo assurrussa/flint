@@ -159,7 +159,7 @@ func MCPOrderCancellation() flint.MCPSection {
 			if err != nil || n < 1 || strconv.FormatInt(n, 10) != id {
 				return flint.MCPSectionRecord{}, resource.ErrNotFound
 			}
-			if _, err = flint.From(ctx).ReadRecord(ctx, demoOrdersKey, id); err != nil {
+			if _, err = flint.From(ctx).Records().Read(ctx, demoOrdersKey, id); err != nil {
 				return flint.MCPSectionRecord{}, err
 			}
 			row, err := model.Query[models.DemoOrder]().WhereNull("deleted_at").Find(ctx, n)
@@ -188,7 +188,7 @@ func MCPOrderCancellation() flint.MCPSection {
 			return err
 		},
 		Apply: func(ctx context.Context, row flint.MCPSectionRecord, values map[string]any) error {
-			_, err := flint.From(ctx).ExecuteRecordAction(ctx, demoOrdersKey, row.ID, "cancel",
+			_, err := flint.From(ctx).Records().RunAction(ctx, demoOrdersKey, row.ID, "cancel",
 				resource.ActionCommand{Revision: row.Revision, Values: values, Confirmed: true})
 			return err
 		},

@@ -24,8 +24,12 @@ func (s *store[T]) prepareCreate(
 	if err := s.validateRelations(ctx, changes); err != nil {
 		return nil, err
 	}
+	fp, err := s.schemaFieldPolicy(ctx)
+	if err != nil {
+		return nil, err
+	}
 	draft := Draft[T]{Current: *row, Saving: true}
-	_, writes, err := s.resolveDraft(ctx, &draft, input, changes, nil)
+	_, writes, err := s.resolveDraftFor(ctx, &draft, input, changes, nil, fp)
 	if errors.Is(err, errGroupChanged) {
 		return nil, resource.ErrInvalidQuery
 	}
@@ -45,12 +49,16 @@ func (s *store[T]) prepareUpdate(
 		if !s.HasReactiveForm() {
 			return nil, s.validateUpdateCandidate(ctx, original, changes)
 		}
+		fp, err := s.effectiveFieldPolicy(ctx, &original)
+		if err != nil {
+			return nil, err
+		}
 		draft := Draft[T]{Current: original, Original: &original, Saving: true}
 		s.assign(reflect.ValueOf(&draft.Current).Elem(), changes, resource.Update, true)
 		if err := s.checkDriverChoices(ctx, draft.Current, s.formDependencies(), true); err != nil {
 			return nil, err
 		}
-		_, writes, err := s.resolveDraft(ctx, &draft, input, changes, nil)
+		_, writes, err := s.resolveDraftFor(ctx, &draft, input, changes, nil, fp)
 		if errors.Is(err, errGroupChanged) {
 			return nil, s.collectionConflict(ctx, &original)
 		}

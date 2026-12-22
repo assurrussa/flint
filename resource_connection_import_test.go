@@ -210,17 +210,17 @@ func TestResourceConnectionImport(t *testing.T) {
 			f.assertUnchanged(t)
 			f.checkRollback(t, in)
 			f.validated = false
-			report, err := f.panel.ApplyImport(f.actor(), applyKey, in)
+			report, err := f.panel.Records().ApplyImport(f.actor(), applyKey, in)
 			if err != nil || report.Total != 3 || report.Created != 1 || report.Updated != 1 ||
 				report.Unchanged != 1 || !f.validated {
 				t.Fatalf("apply: %+v %v (validator in transaction: %v)", report, err, f.validated)
 			}
-			replay, err := f.panel.ApplyImport(f.actor(), applyKey, in)
+			replay, err := f.panel.Records().ApplyImport(f.actor(), applyKey, in)
 			if err != nil || !reflect.DeepEqual(report, replay) {
 				t.Fatalf("replay: %+v %v", replay, err)
 			}
 			execConnectionFixture(t, f.actor(), "DELETE FROM import_staff")
-			if _, err := f.panel.ApplyImport(f.actor(), applyKey, in); !errors.Is(err, resource.ErrForbidden) {
+			if _, err := f.panel.Records().ApplyImport(f.actor(), applyKey, in); !errors.Is(err, resource.ErrForbidden) {
 				t.Fatalf("replay after panel permission revoked: %v", err)
 			}
 			f.assertCommitted(t, audit.API)
@@ -231,21 +231,21 @@ func TestResourceConnectionImport(t *testing.T) {
 func (f *connectedImport) checkRollback(t *testing.T, in flint.ImportApplyRequest) {
 	t.Helper()
 	if err := db.Transaction(f.actor(), func(tx context.Context) error {
-		_, err := f.panel.ApplyImport(tx, applyKey, in)
+		_, err := f.panel.Records().ApplyImport(tx, applyKey, in)
 		return err
 	}); err == nil {
 		t.Fatal("import joined a foreign transaction")
 	}
 	f.assertUnchanged(t)
 	f.failHook = true
-	if _, err := f.panel.ApplyImport(f.actor(), applyKey, in); !errors.Is(err, resource.ErrForbidden) {
+	if _, err := f.panel.Records().ApplyImport(f.actor(), applyKey, in); !errors.Is(err, resource.ErrForbidden) {
 		t.Fatalf("late hook failure: %v", err)
 	}
 	f.failHook = false
 	f.assertUnchanged(t)
 	business := db.ReadFromWriter(f.conn.Context(f.actor()))
 	execConnectionFixture(t, business, "ALTER TABLE audit_versions RENAME TO hidden_versions")
-	if _, err := f.panel.ApplyImport(f.actor(), applyKey, in); err == nil {
+	if _, err := f.panel.Records().ApplyImport(f.actor(), applyKey, in); err == nil {
 		t.Fatal("import committed without snapshots")
 	}
 	execConnectionFixture(t, business, "ALTER TABLE hidden_versions RENAME TO audit_versions")
@@ -293,12 +293,12 @@ func TestResourceConnectionImportRejectsDatabaseChange(t *testing.T) {
 	first := newConnectedImport(t, sqlite.Driver, "", key)
 	other := newConnectedImport(t, sqlite.Driver, "", key)
 	in := confirmFile(t, first.historyFixture, applyFile)
-	if _, err := other.panel.ApplyImport(other.actor(), applyKey, in); !errors.Is(err, flint.ErrImportStale) {
+	if _, err := other.panel.Records().ApplyImport(other.actor(), applyKey, in); !errors.Is(err, flint.ErrImportStale) {
 		t.Fatalf("same actor, key and rows on a different business database: %v", err)
 	}
 	for _, partition := range []string{"south", ""} {
 		first.tenant.current = partition
-		if _, err := first.panel.ApplyImport(first.actor(), applyKey, in); !errors.Is(err, flint.ErrImportStale) {
+		if _, err := first.panel.Records().ApplyImport(first.actor(), applyKey, in); !errors.Is(err, flint.ErrImportStale) {
 			t.Fatalf("accepted a proof after changing the partition to %q: %v", partition, err)
 		}
 	}

@@ -26,7 +26,7 @@ The root `flint` package exposes panel constructors, module descriptors and reso
 
 Built-in modules use the shared web contract. Modules that need the current principal also import the identity package. Hosts can use `flint.New` with both built-in constructors and their own `flint.Module` values. The public `flint/crud` package supplies typed model filters.
 
-The [module extraction walkthrough](walkthrough.md) maps public entry points to their implementations and describes how to verify registration, access decisions and queued data across upgrades.
+The [module extraction walkthrough](../maintainers/walkthrough.md) maps public entry points to their implementations and describes how to verify registration, access decisions and queued data across upgrades.
 
 ## Contracts to preserve when changing adapters
 
@@ -61,7 +61,7 @@ The `p1` preference key encodes the namespace and subject as raw bytes. Each is 
 
 ## Application operations
 
-`Panel.ReadRecord` shares its exact record lookup with the web preview opened
+`Panel.Records().Read` shares its exact record lookup with the web preview opened
 from search. The registered resource supplies its list policy, active-row
 scope and relation loaders. The lookup checks the resolved row scopes before
 formatting values. Direct reads do not evaluate update, delete or row action
@@ -74,11 +74,11 @@ returns `flint.ErrOperationUnavailable`. A denied list operation returns
 `resource.ErrForbidden`. A malformed ID returns `resource.ErrInvalidQuery`.
 An absent, trashed or out-of-scope row returns `resource.ErrNotFound`.
 
-Treat Go callers as trusted host code. `ListRecords` can include storage keys
+Treat Go callers as trusted host code. `Records().List` can include storage keys
 and values intended for different screens. The [MCP module](mcp.md) compiles
-separate scalar projections from the registered model bindings. `Panel.OpenMCP`
+separate scalar projections from the registered model bindings. `ext.MCP(panel).Open`
 binds a reader to a personal key. For [Remote MCP](remote-mcp.md),
-`Panel.OpenRemoteMCP` binds one HTTP request to a verified OAuth identity and
+`ext.MCP(panel).OpenRemote` binds one HTTP request to a verified OAuth identity and
 the employee's grant. Each call intersects the grant with the running
 declarations, checks current access on the writer and applies the model's
 row scope. Registering a model alone grants no external access.
@@ -89,11 +89,11 @@ key or remote grant. Only the granting employee can decide in a panel
 session. Approval rechecks access and the proposed values under lock and
 commits the change, history, decision and audit in one transaction.
 
-`Panel.ReadProjectAppearance` and `Panel.SaveProjectAppearance` use the same built-in module as the browser. The Go caller supplies an application context carrying an authenticated `Principal`. Panel membership and the configured shared host policy check admission on every call. The appearance module checks the same edit policy for both entry points. The HTTP adapter owns request decoding, statuses and notifications. Go callers receive the result and typed errors.
+`Panel.Appearance().Read` and `Panel.Appearance().Save` use the same built-in module as the browser. The Go caller supplies an application context carrying an authenticated `Principal`. Panel membership and the configured shared host policy check admission on every call. The appearance module checks the same edit policy for both entry points. The HTTP adapter owns request decoding, statuses and notifications. Go callers receive the result and typed errors.
 
 Project appearance uses a use case with a read and compare-and-swap storage contract. The use case validates input, normalizes the draft, checks the expected revision and decides whether to write. The Laravel adapter performs the database read and conditional update. On conflict the use case returns the latest state, so consumers can review it before resubmitting.
 
-`Panel.ReadRecordForUpdate` and `Panel.UpdateRecord` use the resource compiled during registration. The host defines record scope with its Laravel model query and checks the selected record with its operation policy. The update use case checks the expected revision, validates the supplied fields, compares them with the stored values and returns whether it wrote a change. If the caller supplies a transaction, its outer commit still controls durability. The Laravel adapter supplies a transaction for the scoped lock, write, re-read and `AfterWrite` hook. The HTTP adapter translates the existing JSON request into the same operation and maps its outcome to the existing web response.
+`Panel.Records().ReadForUpdate` and `Panel.Records().Update` use the resource compiled during registration. The host defines record scope with its Laravel model query and checks the selected record with its operation policy. The update use case checks the expected revision, validates the supplied fields, compares them with the stored values and returns whether it wrote a change. If the caller supplies a transaction, its outer commit still controls durability. The Laravel adapter supplies a transaction for the scoped lock, write, re-read and `AfterWrite` hook. The HTTP adapter translates the existing JSON request into the same operation and maps its outcome to the existing web response.
 
 An [independent section](resource-forms.md#save-one-section-at-a-time) uses
 the same locked update path. Its signed snapshot binds the verified

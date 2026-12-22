@@ -21,11 +21,16 @@ func (s *store[T]) HasReactiveForm() bool { return s.reactive != nil || s.HasRep
 func (s *store[T]) HasFormPreview() bool  { return s.HasReactiveForm() || len(s.slugs) != 0 }
 func (s *store[T]) HasRepeaters() bool    { return len(s.groups) > 0 }
 
-func (s *store[T]) formSpec() *resource.ReactiveForm {
+func (s *store[T]) formSpecFor(fp resolvedFieldPolicy) *resource.ReactiveForm {
 	spec := &resource.ReactiveForm{
-		Fields:       append([]resource.ReactiveField{}, s.reactiveFields()...),
+		Fields:       []resource.ReactiveField{},
 		Dependencies: []string{},
 		Repeaters:    []resource.Repeater{},
+	}
+	for _, rf := range s.reactiveFields() {
+		if f, ok := s.fieldByKey(rf.Key); !ok || fp.canRead(f) {
+			spec.Fields = append(spec.Fields, rf)
+		}
 	}
 	for _, group := range s.groups {
 		spec.Repeaters = append(spec.Repeaters, group.metadata())
@@ -43,7 +48,7 @@ func (s *store[T]) formDependencies() []string {
 	return deps
 }
 
-func (s *store[T]) previewInputs(draft Draft[T], locked string) []string {
+func (s *store[T]) previewInputsFor(draft Draft[T], locked string, fp resolvedFieldPolicy) []string {
 	op := resource.Create
 	if draft.Original != nil {
 		op = resource.Update
@@ -54,20 +59,22 @@ func (s *store[T]) previewInputs(draft Draft[T], locked string) []string {
 	// Sources drive suggestions only. Saving a source in its own section
 	// does not change the address or require a dependent write.
 	for _, plan := range s.slugs {
-		if plan.target.writable(op) {
+		if fp.canWrite(plan.target.field, op) {
 			for _, source := range plan.sources {
-				deps = addKey(deps, source.field.Key)
+				if fp.canRead(source.field) {
+					deps = addKey(deps, source.field.Key)
+				}
 			}
 		}
 	}
 	for _, f := range s.fields {
-		if f.field.Key != locked && f.writable(op) && slices.Contains(deps, f.field.Key) {
+		if f.field.Key != locked && fp.canWrite(f.field, op) && slices.Contains(deps, f.field.Key) {
 			inputs = append(inputs, f.field.Key)
 		}
 	}
 	for _, m := range s.many {
 		f := m.metadata()
-		if (binding{field: f}).writable(op) {
+		if fp.canWrite(f, op) {
 			inputs = append(inputs, f.Key)
 		}
 	}
@@ -76,7 +83,9 @@ func (s *store[T]) previewInputs(draft Draft[T], locked string) []string {
 
 // Decode a partial set of dependency values. Required controls can be blank
 // during typing. Unknown and server-owned controls never enter the draft.
-func (s *store[T]) previewInput(values map[string]json.RawMessage, op resource.Operation, allowed []string) (db.Values, error) {
+func (s *store[T]) previewInputFor(
+	values map[string]json.RawMessage, op resource.Operation, allowed []string, fp resolvedFieldPolicy,
+) (db.Values, error) {
 	changes := make(db.Values, len(values))
 	for key, raw := range values {
 		if allowed != nil && !slices.Contains(allowed, key) {
@@ -90,7 +99,7 @@ func (s *store[T]) previewInput(values map[string]json.RawMessage, op resource.O
 			return nil, resource.ErrInvalidQuery
 		}
 		f := s.fields[i]
-		if !f.writable(op) || f.field.Upload != nil {
+		if !fp.canWrite(f.field, op) || f.field.Upload != nil {
 			return nil, resource.ErrForbidden
 		}
 		if string(raw) == "null" || string(raw) == `""` {
@@ -154,8 +163,12 @@ func (s *store[T]) ReactiveForm(ctx context.Context, id string, record resource.
 func (s *store[T]) initialForm(
 	ctx context.Context, draft Draft[T], record resource.Record, locked string,
 ) (*resource.ReactiveForm, error) {
-	spec := s.formSpec()
-	spec.Dependencies = s.previewInputs(draft, locked)
+	fp, err := s.effectiveFieldPolicy(ctx, draft.Original)
+	if err != nil {
+		return nil, err
+	}
+	spec := s.formSpecFor(fp)
+	spec.Dependencies = s.previewInputsFor(draft, locked, fp)
 	input := resource.Mutation{Snapshot: record.Snapshot, Values: map[string]json.RawMessage{}}
 	if draft.Original == nil {
 		for _, key := range spec.Dependencies {
@@ -170,8 +183,7 @@ func (s *store[T]) initialForm(
 	} else if rev, _ := s.version(*draft.Original); record.Revision != "" && record.Revision != strconv.FormatInt(rev, 10) {
 		return nil, s.collectionConflict(ctx, draft.Original)
 	}
-	var err error
-	spec.Initial, err = s.preview(ctx, draft, input, nil, spec.Dependencies)
+	spec.Initial, err = s.previewFor(ctx, draft, input, nil, spec.Dependencies, fp)
 	return spec, err
 }
 
@@ -186,11 +198,15 @@ func (s *store[T]) PreviewForm(
 	if err != nil {
 		return resource.FormPreview{}, err
 	}
-	return s.preview(ctx, draft, input, search, s.previewInputs(draft, ""))
+	fp, err := s.effectiveFieldPolicy(ctx, draft.Original)
+	if err != nil {
+		return resource.FormPreview{}, err
+	}
+	return s.previewFor(ctx, draft, input, search, s.previewInputsFor(draft, "", fp), fp)
 }
 
-func (s *store[T]) preview(
-	ctx context.Context, draft Draft[T], input resource.Mutation, search *resource.FormSearch, deps []string,
+func (s *store[T]) previewFor(
+	ctx context.Context, draft Draft[T], input resource.Mutation, search *resource.FormSearch, deps []string, fp resolvedFieldPolicy,
 ) (resource.FormPreview, error) {
 	var empty resource.FormPreview
 	if search != nil && (!publicKey.MatchString(search.Field) || !utf8.ValidString(search.Term) ||
@@ -214,11 +230,11 @@ func (s *store[T]) preview(
 		// A native reaction depending on a slug sees the same default as
 		// creation. Keep the request and the input allowlist unchanged.
 		input.Values = maps.Clone(input.Values)
-		if err := supplySlugs(s.slugs, input.Values, deps); err != nil {
+		if err := supplySlugsFor(s.slugs, input.Values, deps, fp); err != nil {
 			return empty, err
 		}
 	}
-	changes, err := s.previewInput(input.Values, op, deps)
+	changes, err := s.previewInputFor(input.Values, op, deps, fp)
 	if err != nil {
 		return empty, err
 	}
@@ -226,9 +242,9 @@ func (s *store[T]) preview(
 	if err = s.checkDriverChoices(ctx, draft.Current, deps, false); err != nil {
 		return empty, err
 	}
-	preview, _, err := s.resolveDraft(ctx, &draft, input, changes, search)
+	preview, _, err := s.resolveDraftFor(ctx, &draft, input, changes, search, fp)
 	if err == nil && len(s.slugs) > 0 {
-		preview.SlugSuggestions = slugSuggestions(s.slugs, op, reflect.ValueOf(draft.Current), input.Values)
+		preview.SlugSuggestions = slugSuggestionsFor(s.slugs, op, reflect.ValueOf(draft.Current), input.Values, fp)
 	}
 	if errors.Is(err, errGroupChanged) {
 		err = s.collectionConflict(ctx, draft.Original)
@@ -274,7 +290,11 @@ func (s *store[T]) DetailGroups(ctx context.Context, id string) (*resource.React
 	if err != nil {
 		return nil, err
 	}
-	result := s.formSpec()
+	fp, err := s.effectiveFieldPolicy(ctx, parent)
+	if err != nil {
+		return nil, err
+	}
+	result := s.formSpecFor(fp)
 	result.Initial.Rows, err = s.detailRows(ctx, *parent)
 	return result, err
 }
@@ -292,9 +312,13 @@ func (s *store[T]) detailRows(ctx context.Context, row T) (map[string][]resource
 }
 
 func (s *store[T]) projectWithRows(ctx context.Context, row T) (resource.Record, error) {
-	record, err := s.project(ctx, row)
+	fp, err := s.effectiveFieldPolicy(ctx, &row)
+	if err != nil {
+		return resource.Record{}, err
+	}
+	record, err := s.projectFor(ctx, row, fp)
 	if err == nil && record.CanUpdate {
-		err = s.editState(ctx, row, &record, false)
+		err = s.editStateFor(ctx, row, &record, false, fp)
 	}
 	if err == nil && s.HasRepeaters() {
 		record.Repeaters, err = s.detailRows(ctx, row)

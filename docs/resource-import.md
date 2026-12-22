@@ -233,7 +233,7 @@ unchanged across both calls.
 func previewProducts(
     ctx context.Context, panel *flint.Panel, src io.ReaderAt, size int64,
 ) (flint.ImportPreview, error) {
-    return panel.PreviewImport(ctx, "demo-products", flint.ImportRequest{
+    return panel.Records().PreviewImport(ctx, "demo-products", flint.ImportRequest{
         Reader: src, Size: size, Format: excel.CSV,
     })
 }
@@ -242,7 +242,7 @@ func previewProducts(
 func applyProducts(
     ctx context.Context, panel *flint.Panel, src io.ReaderAt, size int64, approved flint.ImportPreview,
 ) (flint.ImportReport, error) {
-    return panel.ApplyImport(ctx, "demo-products", flint.ImportApplyRequest{
+    return panel.Records().ApplyImport(ctx, "demo-products", flint.ImportApplyRequest{
         Request: flint.ImportRequest{
             Reader: src, Size: size, Format: excel.CSV, Mapping: approved.Mapping,
         },

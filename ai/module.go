@@ -16,6 +16,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/ext"
 	"github.com/assurrussa/flint/internal/accesscheck"
 	"github.com/assurrussa/flint/internal/panelweb"
 	"github.com/assurrussa/flint/resource"
@@ -293,13 +294,13 @@ func (c Config) handler(apply bool) web.Handler {
 
 func (c Config) bind(ctx context.Context, t Tool) (*flint.AgentOperations, error) {
 	if s, ok := c.Sections[t.Resource]; ok {
-		return flint.From(ctx).AgentSection(ctx, t.Resource, t.Field, s.Permission, s.Source)
+		return ext.MCP(flint.From(ctx)).AgentSection(ctx, t.Resource, t.Field, s.Permission, s.Source)
 	}
 	spec := flint.MCPResource{Key: t.Resource, Detail: []string{t.Field}}
 	if t.CanApply {
 		spec.ProposeUpdate = []string{t.Field}
 	}
-	return flint.From(ctx).AgentOperations(ctx, spec)
+	return ext.MCP(flint.From(ctx)).AgentOperations(ctx, spec)
 }
 
 func validRequest(t Tool, q request, apply bool) bool {

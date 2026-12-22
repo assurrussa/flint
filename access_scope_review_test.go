@@ -120,22 +120,22 @@ func TestAccessScopeReviewActions(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := panel.StartAccess(client.Context()); err != nil {
+	if err := panel.Access().Start(client.Context()); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(panel.StopAccess)
+	t.Cleanup(panel.Access().Stop)
 	waitForAccess(t, panel)
 
 	t.Run("scoped role cannot open a global collection", func(t *testing.T) {
 		client.Get("/admin/global").AssertStatus(http.StatusForbidden)
-		if _, err := panel.ListRecords(ctx, "global", resource.Query{}); !errors.Is(err, resource.ErrForbidden) {
+		if _, err := panel.Records().List(ctx, "global", resource.Query{}); !errors.Is(err, resource.ErrForbidden) {
 			t.Fatalf("scoped list permission authorized global resource: %v", err)
 		}
 	})
 
 	t.Run("creation commits without granting visibility", func(t *testing.T) {
 		input := resource.Mutation{Values: map[string]json.RawMessage{"team": json.RawMessage(`"B"`), "name": json.RawMessage(`"new"`)}}
-		record, err := panel.CreateRecord(ctx, "scoped", input)
+		record, err := panel.Records().Create(ctx, "scoped", input)
 		if err != nil || record.ID == "" || record.Values != nil || record.CanUpdate || record.CanDelete {
 			t.Fatalf("create in unreadable scope: %#v, %v", record, err)
 		}
@@ -154,11 +154,11 @@ func TestAccessScopeReviewActions(t *testing.T) {
 
 	t.Run("update checks destination before invoking its writer", func(t *testing.T) {
 		rejected := resource.UpdateCommand{Values: map[string]any{"team": "C"}}
-		if _, err := panel.UpdateRecord(ctx, "scoped", "1", rejected); !errors.Is(err, resource.ErrForbidden) || writes != 0 {
+		if _, err := panel.Records().Update(ctx, "scoped", "1", rejected); !errors.Is(err, resource.ErrForbidden) || writes != 0 {
 			t.Fatalf("unauthorized destination reached writer: err=%v calls=%d", err, writes)
 		}
 		allowed := resource.UpdateCommand{Values: map[string]any{"team": "B"}}
-		outcome, err := panel.UpdateRecord(ctx, "scoped", "1", allowed)
+		outcome, err := panel.Records().Update(ctx, "scoped", "1", allowed)
 		if err != nil || !outcome.Changed || outcome.Record.ID != "1" || outcome.Record.Values != nil || writes != 1 {
 			t.Fatalf("authorized move into unreadable scope: %#v, err=%v calls=%d", outcome, err, writes)
 		}

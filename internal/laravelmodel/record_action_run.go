@@ -32,10 +32,7 @@ func (s *store[T]) ExecuteAction(ctx context.Context, request ActionRequest) (re
 	}
 	a := s.recordAction(request.Key)
 	if a == nil {
-		if request.Bulk {
-			return empty, resource.ErrNotFound
-		}
-		return s.executeLegacy(ctx, request)
+		return empty, resource.ErrNotFound
 	}
 	if !featuregate.Active(ctx, a.feature) {
 		return empty, resource.ErrNotFound
@@ -60,23 +57,6 @@ func (s *store[T]) ExecuteAction(ctx context.Context, request ActionRequest) (re
 	})
 	if err != nil {
 		return empty, err
-	}
-	return result, nil
-}
-
-func (s *store[T]) executeLegacy(ctx context.Context, r ActionRequest) (resource.ActionOutcome, error) {
-	var result resource.ActionOutcome
-	if len(r.Values) != 0 || len(r.Raw) != 0 || r.Confirmed {
-		return result, resource.ErrInvalidQuery
-	}
-	ref := r.Records[0]
-	out, err := s.runLegacyAction(ctx, ref.ID, r.Key, ref.Revision)
-	if err != nil {
-		return result, err
-	}
-	result.Records = []resource.RevisionedID{{ID: ref.ID, Revision: out.Record.Revision}}
-	if out.Changed {
-		result.Changed = 1
 	}
 	return result, nil
 }

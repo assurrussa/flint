@@ -20,7 +20,7 @@ type inboxAccessScope struct {
 }
 
 func (s *inboxAccessScope) Current(ctx context.Context, actor flint.Principal) (string, error) {
-	if err := s.panel.CheckAccess(ctx, flint.AccessManage); err != nil {
+	if err := s.panel.Access().Check(ctx, flint.AccessManage); err != nil {
 		return "", err
 	}
 	return s.reportTenant.Current(ctx, actor)
@@ -45,10 +45,10 @@ func TestInboxAccessInTransaction(t *testing.T) {
 	ctx, cancel := context.WithTimeout(flint.WithPrincipal(client.Context(), owner), 10*time.Second)
 	defer cancel()
 	deliver := func(tx context.Context) error {
-		if err := panel.Notify(tx, inboxMessage("direct")); err != nil {
+		if err := panel.Inbox().Notify(tx, inboxMessage("direct")); err != nil {
 			return err
 		}
-		return panel.QueueNotification(tx, inboxMessage("queued"))
+		return panel.Inbox().Queue(tx, inboxMessage("queued"))
 	}
 	rollback := errors.New("rollback")
 	err := db.Transaction(ctx, func(tx context.Context) error {
@@ -91,13 +91,13 @@ func TestInboxAccessRejectsForeignTransaction(t *testing.T) {
 	}
 	panel, app := install()
 	_, other := install()
-	if err := panel.StartAccess(app); err != nil {
+	if err := panel.Access().Start(app); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(panel.StopAccess)
+	t.Cleanup(panel.Access().Stop)
 	waitForAccess(t, panel)
 	ctx := flint.WithPrincipal(app, flint.Principal{Namespace: "staff", Subject: "manager"})
-	deliver := func(tx context.Context) error { return panel.Notify(tx, inboxMessage("direct")) }
+	deliver := func(tx context.Context) error { return panel.Inbox().Notify(tx, inboxMessage("direct")) }
 	if err := db.Transaction(db.From(other).Context(ctx), deliver); !errors.Is(err, flint.ErrAccessDenied) {
 		t.Fatalf("delivery on unrelated pool: %v", err)
 	}
@@ -128,18 +128,18 @@ func TestOperationDecisionSharedWithNotificationPolicy(t *testing.T) {
 	ctx := flint.WithPrincipal(client.Context(), actor)
 	// Contact resolution and actual delivery reauthorize independently.
 	before := source.loads.Load()
-	if _, err := panel.InboxContact(ctx); err != nil {
+	if _, err := panel.Inbox().Contact(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if got := source.loads.Load() - before; got != 1 {
 		t.Fatalf("nested policy loaded %d snapshots", got)
 	}
-	if err := panel.Notify(ctx, inboxMessage("before")); err != nil {
+	if err := panel.Inbox().Notify(ctx, inboxMessage("before")); err != nil {
 		t.Fatal(err)
 	}
 	source.snapshot.Generation++
 	source.snapshot.Assignments = nil
-	if err := panel.Notify(ctx, inboxMessage("after")); !errors.Is(err, resource.ErrForbidden) {
+	if err := panel.Inbox().Notify(ctx, inboxMessage("after")); !errors.Is(err, resource.ErrForbidden) {
 		t.Fatalf("after revocation: %v", err)
 	}
 	assertConnectionCount(t, ctx, "nested_inbox", 1)

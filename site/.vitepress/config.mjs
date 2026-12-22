@@ -37,7 +37,7 @@ export default defineConfig({
     logo: '/mark.svg',
     siteTitle: 'Flint',
     nav: [
-      { text: 'Guide', link: '/docs/', activeMatch: '^/(docs|examples|integrations|realtime|notifyhub)/' },
+      { text: 'Guide', link: '/docs/', activeMatch: '^/(docs|examples|integrations|realtime)/' },
       { text: 'API', link: '/reference/packages', activeMatch: '^/reference/' },
       { text: 'Context7', link: 'https://context7.com/assurrussa/flint', target: '_blank' },
     ],

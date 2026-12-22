@@ -219,7 +219,7 @@ func grantQueueReader(
 		client.Do(request).AssertOK()
 	}
 	deadline := time.Now().Add(3 * time.Second)
-	for flintPanel.AccessStatus().Generation < current.Snapshot.Generation+uint64(len(changes)) {
+	for flintPanel.Access().Status().Generation < current.Snapshot.Generation+uint64(len(changes)) {
 		if time.Now().After(deadline) {
 			t.Fatal("queue reader grant did not reach the panel")
 		}
@@ -266,10 +266,10 @@ func newQueueControlApp(t *testing.T, driver db.Driver, dsn string) (*laraveltes
 			laraveltest.Answer("Administrator password", recoveryPassword),
 			laraveltest.Answer("Repeat the administrator password", recoveryPassword)).AssertSuccessful()
 	}
-	if err := panel.StartAccess(app.Context()); err != nil {
+	if err := panel.Access().Start(app.Context()); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(panel.StopAccess)
+	t.Cleanup(panel.Access().Stop)
 	waitForAccess(t, panel)
 	return app, panel
 }

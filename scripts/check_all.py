@@ -1,5 +1,6 @@
 """Run the Flint Make recipes in bounded, isolated stages."""
 import argparse
+from contextlib import nullcontext
 import json
 import os
 from pathlib import Path
@@ -169,38 +170,48 @@ def run_batch(names, env, work, report, start, allocated):
     return not failed
 
 
-def main(sql):
+def main(sql, docker=False):
+    if docker and not sql:
+        raise SystemExit('--docker requires --sql')
     env = dict(os.environ)
     jobs = concurrency(env)
     for key in ('FLINT_TEST_STARTER_BIN', 'FLINT_TEST_FIXTURE_BIN', 'FLINT_TEST_BROWSER_ASSETS_READY'):
         env.pop(key, None)
     if jobs > 1:
         env.setdefault('GOMAXPROCS', str(max(2, (os.cpu_count() or 1) // jobs)))
-    if sql:
-        check_sql_isolation(env)
-        env.update(FLINT_CHECK_SECTION_SQL='1', FLINT_CHECK_ACTION_FORMS_SQL='1', FLINT_CHECK_VIDEO='1')
-    report = dict(jobs=jobs, stages={})
-    start = time.monotonic()
-    with tempfile.TemporaryDirectory(prefix='flint-check-') as tmp:
-        work = Path(tmp).resolve()
-        ports = set()
-        for batch in plan(sql, env.get('FLINT_CHECK_VIDEO') == '1'):
-            if not run_batch(batch, env, work, report, start, ports):
-                break
-    report['seconds'] = round(time.monotonic() - start, 2)
-    print(f"Checked {len(report['stages'])} stages in {report['seconds']:.2f}s with {jobs} jobs")
-    if env.get('FLINT_REPORT_DIR'):
-        directory = Path(env['FLINT_REPORT_DIR'])
-        directory.mkdir(parents=True, exist_ok=True)
-        path = directory / ('check-all-timings.json' if sql else 'check-common-timings.json')
-        path.write_text(json.dumps(report, indent=2) + '\n')
-    failures = [name for name, row in report['stages'].items() if row['status'] != 'pass']
-    if failures:
-        raise SystemExit('Failed stages: ' + ', '.join(failures))
+    fixtures = nullcontext({})
+    if docker:
+        from release_fixtures import databases
+        fixtures = databases()
+    with fixtures as fixture_env:
+        env.update(fixture_env)
+        if sql:
+            check_sql_isolation(env)
+            env.update(FLINT_CHECK_SECTION_SQL='1', FLINT_CHECK_ACTION_FORMS_SQL='1', FLINT_CHECK_VIDEO='1')
+        report = dict(jobs=jobs, stages={})
+        start = time.monotonic()
+        with tempfile.TemporaryDirectory(prefix='flint-check-') as tmp:
+            work = Path(tmp).resolve()
+            ports = set()
+            for batch in plan(sql, env.get('FLINT_CHECK_VIDEO') == '1'):
+                if not run_batch(batch, env, work, report, start, ports):
+                    break
+        report['seconds'] = round(time.monotonic() - start, 2)
+        print(f"Checked {len(report['stages'])} stages in {report['seconds']:.2f}s with {jobs} jobs")
+        if env.get('FLINT_REPORT_DIR'):
+            directory = Path(env['FLINT_REPORT_DIR'])
+            directory.mkdir(parents=True, exist_ok=True)
+            path = directory / ('check-all-timings.json' if sql else 'check-common-timings.json')
+            path.write_text(json.dumps(report, indent=2) + '\n')
+        failures = [name for name, row in report['stages'].items() if row['status'] != 'pass']
+        if failures:
+            raise SystemExit('Failed stages: ' + ', '.join(failures))
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--sql', action='store_true')
+    parser.add_argument('--docker', action='store_true')
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
-    main(parser.parse_args().sql)
+    args = parser.parse_args()
+    main(args.sql, docker=args.docker)

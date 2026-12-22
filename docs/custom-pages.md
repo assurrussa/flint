@@ -208,7 +208,7 @@ async function approve(approveUrl: string) {
 
 Import these functions from `@assurrussa/flint-react` or `@assurrussa/flint-vue`.
 `notify` shows a temporary message. Send a persistent notification explicitly
-from Go with `panel.Notify` when the [notification center](notification-center.md)
+from Go with `panel.Inbox().Notify` when the [notification center](notification-center.md)
 is installed. Use `await confirmAction(options)` to request confirmation.
 For custom asynchronous work, call `const finish = beginProgress()` before the
 operation and `finish()` in a `finally` block. Refresh

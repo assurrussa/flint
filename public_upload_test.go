@@ -13,6 +13,7 @@ import (
 	"go.laravel.com/model"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/ext"
 	"github.com/assurrussa/flint/resource"
 	"github.com/assurrussa/flint/resource/fields"
 )
@@ -102,15 +103,15 @@ func TestCompleteRichTextUploadUsesCurrentAccess(t *testing.T) {
 	client := laraveltest.New(t, appearanceAppOptions(t, p, "clips_"))
 	ctx := flint.WithPrincipal(client.Context(), flint.Principal{Namespace: "staff", Subject: "staff"})
 	seedClips(t, ctx)
-	if _, err := p.CompleteRichTextUpload(ctx, clip.target, "unrelated"); !errors.Is(err, resource.ErrNotFound) {
+	if _, err := ext.Media(p).CompleteRichTextUpload(ctx, clip.target, "unrelated"); !errors.Is(err, resource.ErrNotFound) {
 		t.Fatalf("wrong receipt: %v", err)
 	}
-	id, err := p.CompleteRichTextUpload(ctx, clip.target, "ready")
+	id, err := ext.Media(p).CompleteRichTextUpload(ctx, clip.target, "ready")
 	if err != nil || id != "clip-1" {
 		t.Fatalf("completion: %q %v", id, err)
 	}
 	revoked = true
-	if _, err := p.CompleteRichTextUpload(ctx, clip.target, "ready"); !errors.Is(err, resource.ErrForbidden) {
+	if _, err := ext.Media(p).CompleteRichTextUpload(ctx, clip.target, "ready"); !errors.Is(err, resource.ErrForbidden) {
 		t.Fatalf("revoked: %v", err)
 	}
 	row, err := model.Query[inlineClip]().Find(ctx, 1)
@@ -134,8 +135,8 @@ func TestResumableInlineSettingsAndReceiptScope(t *testing.T) {
 		t.Fatal(err)
 	}
 	for range 2 {
-		fields := p.ResumableUploadFields()
-		settings, err := p.AuthorizeResumableUpload(ctx, clip.target)
+		fields := ext.Media(p).ResumableFields()
+		settings, err := ext.Media(p).AuthorizeUpload(ctx, clip.target)
 		if err != nil || len(fields) != 1 || !fields[0].Inline || fields[0].Resource != clip.target.Resource ||
 			fields[0].Field != clip.target.Field || !reflect.DeepEqual(fields[0].Settings, settings) ||
 			settings.Mode != resource.TUS || settings.Resumable != clip ||
@@ -150,28 +151,28 @@ func TestResumableInlineSettingsAndReceiptScope(t *testing.T) {
 	}
 	other := clip.target
 	other.RecordID = "3"
-	if _, err := p.AuthorizeResumableUpload(ctx, other); err != nil {
+	if _, err := ext.Media(p).AuthorizeUpload(ctx, other); err != nil {
 		t.Fatalf("other editable record: %v", err)
 	}
-	if _, err := p.CompleteRichTextUpload(ctx, other, "ready"); !errors.Is(err, resource.ErrNotFound) {
+	if _, err := ext.Media(p).CompleteRichTextUpload(ctx, other, "ready"); !errors.Is(err, resource.ErrNotFound) {
 		t.Fatalf("receipt for a different record: %v", err)
 	}
 	for _, target := range []resource.UploadTarget{
 		{Resource: "products", RecordID: "2", Field: "name"},
 		{Resource: "products", RecordID: "1", Field: "price"},
 	} {
-		if _, err := p.AuthorizeResumableUpload(ctx, target); !errors.Is(err, resource.ErrNotFound) {
+		if _, err := ext.Media(p).AuthorizeUpload(ctx, target); !errors.Is(err, resource.ErrNotFound) {
 			t.Errorf("admission for %+v: %v", target, err)
 		}
-		if _, err := p.CompleteRichTextUpload(ctx, target, "ready"); !errors.Is(err, resource.ErrNotFound) {
+		if _, err := ext.Media(p).CompleteRichTextUpload(ctx, target, "ready"); !errors.Is(err, resource.ErrNotFound) {
 			t.Errorf("completion for %+v: %v", target, err)
 		}
 	}
 	revoked = true
-	if _, err := p.AuthorizeResumableUpload(ctx, clip.target); !errors.Is(err, resource.ErrForbidden) {
+	if _, err := ext.Media(p).AuthorizeUpload(ctx, clip.target); !errors.Is(err, resource.ErrForbidden) {
 		t.Errorf("revoked admission: %v", err)
 	}
-	if _, err := p.CompleteRichTextUpload(ctx, clip.target, "ready"); !errors.Is(err, resource.ErrForbidden) {
+	if _, err := ext.Media(p).CompleteRichTextUpload(ctx, clip.target, "ready"); !errors.Is(err, resource.ErrForbidden) {
 		t.Errorf("revoked completion: %v", err)
 	}
 	assertUnchangedClipParent(t, ctx, clip)
@@ -193,12 +194,12 @@ func TestRichTextCompletionRechecksGeneration(t *testing.T) {
 	client := laraveltest.New(t, appearanceAppOptions(t, p, "clips_"))
 	ctx := flint.WithPrincipal(client.Context(), actor)
 	seedClips(t, ctx)
-	if err := p.StartAccess(ctx); err != nil {
+	if err := p.Access().Start(ctx); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(p.StopAccess)
+	t.Cleanup(p.Access().Stop)
 	waitForAccess(t, p)
-	fields := p.ResumableUploadFields()
+	fields := ext.Media(p).ResumableFields()
 	if len(fields) != 1 || len(fields[0].Settings.MediaTypes) != 1 || !fields[0].Inline || fields[0].Field != clip.target.Field {
 		t.Fatalf("inline settings %+v", fields)
 	}
@@ -208,18 +209,18 @@ func TestRichTextCompletionRechecksGeneration(t *testing.T) {
 		{Resource: "products", Field: "name"},
 		{Resource: "products", RecordID: "2", Field: "name"},
 	} {
-		if _, err := p.AuthorizeResumableUpload(ctx, target); !errors.Is(err, resource.ErrNotFound) {
+		if _, err := ext.Media(p).AuthorizeUpload(ctx, target); !errors.Is(err, resource.ErrNotFound) {
 			t.Errorf("invalid target %+v: %v", target, err)
 		}
 	}
-	settings, err := p.AuthorizeResumableUpload(ctx, clip.target)
+	settings, err := ext.Media(p).AuthorizeUpload(ctx, clip.target)
 	if err != nil || len(settings.MediaTypes) != 1 || settings.MediaTypes[0] != "video/mp4" {
 		t.Fatalf("admission %+v: %v", settings, err)
 	}
 	next := snap
 	next.Generation++
 	source.current.Store(&next)
-	if _, err = p.CompleteRichTextUpload(ctx, clip.target, "ready"); !errors.Is(err, flint.ErrAccessUnavailable) {
+	if _, err = ext.Media(p).CompleteRichTextUpload(ctx, clip.target, "ready"); !errors.Is(err, flint.ErrAccessUnavailable) {
 		t.Fatalf("changed generation: %v", err)
 	}
 	assertUnchangedClipParent(t, ctx, clip)
@@ -233,19 +234,19 @@ func TestRichTextCompletionRejectsRemovedAdmin(t *testing.T) {
 	owner := bootstrapAdmin(t, client, "owner@example.test")
 	ctx := flint.WithPrincipal(client.Context(), owner)
 	seedClips(t, ctx)
-	if err := p.StartAccess(ctx); err != nil {
+	if err := p.Access().Start(ctx); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(p.StopAccess)
+	t.Cleanup(p.Access().Stop)
 	waitForAccess(t, p)
-	if _, err := p.AuthorizeResumableUpload(ctx, clip.target); err != nil {
+	if _, err := ext.Media(p).AuthorizeUpload(ctx, clip.target); err != nil {
 		t.Fatalf("initial admission: %v", err)
 	}
 	if _, err := db.Table(bootstrapGuardPrefix+"admin_accounts").WhereEq("email", "owner@example.test").
 		Update(ctx, db.Values{"deleted_at": time.Now().UTC()}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := p.CompleteRichTextUpload(ctx, clip.target, "ready"); !errors.Is(err, resource.ErrForbidden) {
+	if _, err := ext.Media(p).CompleteRichTextUpload(ctx, clip.target, "ready"); !errors.Is(err, resource.ErrForbidden) {
 		t.Fatalf("deleted actor: %v", err)
 	}
 	assertUnchangedClipParent(t, ctx, clip)
@@ -262,7 +263,7 @@ func TestRichTextCompletionRequiresCurrentEmailPolicy(t *testing.T) {
 	ctx := flint.WithPrincipal(client.Context(), owner)
 	seedClips(t, ctx)
 	startInvitationTestAccess(t, ctx, p)
-	if _, err := p.AuthorizeResumableUpload(ctx, clip.target); err != nil {
+	if _, err := ext.Media(p).AuthorizeUpload(ctx, clip.target); err != nil {
 		t.Fatalf("initial admission: %v", err)
 	}
 
@@ -274,7 +275,7 @@ func TestRichTextCompletionRequiresCurrentEmailPolicy(t *testing.T) {
 	opts.Packages = []laravel.Package{p}
 	ctx = flint.WithPrincipal(laraveltest.New(t, opts).Context(), owner)
 	startInvitationTestAccess(t, ctx, p)
-	if _, err := p.CompleteRichTextUpload(ctx, clip.target, "ready"); !errors.Is(err, resource.ErrForbidden) {
+	if _, err := ext.Media(p).CompleteRichTextUpload(ctx, clip.target, "ready"); !errors.Is(err, resource.ErrForbidden) {
 		t.Fatalf("unverified actor: %v", err)
 	}
 	assertUnchangedClipParent(t, ctx, clip)
@@ -282,7 +283,7 @@ func TestRichTextCompletionRequiresCurrentEmailPolicy(t *testing.T) {
 		Update(ctx, db.Values{"verified_email": recoveryEmail}); err != nil {
 		t.Fatal(err)
 	}
-	if id, err := p.CompleteRichTextUpload(ctx, clip.target, "ready"); err != nil || id != "clip-1" {
+	if id, err := ext.Media(p).CompleteRichTextUpload(ctx, clip.target, "ready"); err != nil || id != "clip-1" {
 		t.Fatalf("verified actor: %q %v", id, err)
 	}
 }

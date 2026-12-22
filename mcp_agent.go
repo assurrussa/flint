@@ -35,7 +35,7 @@ type AgentCommand struct {
 	candidates []laravelmodel.ProposalCandidate
 }
 
-func (p *Panel) AgentOperations(ctx context.Context, limits ...MCPResource) (*AgentOperations, error) {
+func (p *Panel) agentOperations(ctx context.Context, limits ...MCPResource) (*AgentOperations, error) {
 	if len(limits) == 0 {
 		return nil, resource.ErrForbidden
 	}
@@ -67,8 +67,7 @@ func (p *Panel) AgentOperations(ctx context.Context, limits ...MCPResource) (*Ag
 	return a, nil
 }
 
-// AgentSection binds one draft-only host field. No external grant is created.
-func (p *Panel) AgentSection(ctx context.Context, key, field, permission string, section MCPSection) (*AgentOperations, error) {
+func (p *Panel) agentSection(ctx context.Context, key, field, permission string, section MCPSection) (*AgentOperations, error) {
 	if permission == "" || field == "_version" {
 		return nil, resource.ErrInvalidQuery
 	}

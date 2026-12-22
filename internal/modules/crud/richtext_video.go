@@ -61,6 +61,11 @@ func AuthorizeRichTextVideo(
 	if err := parentMedia.AuthorizeEditRow(ctx, slot.RecordID); err != nil {
 		return err
 	}
+	if scoped, ok := parent.(laravelmodel.FieldScoped); ok && scoped.HasFieldPolicy() {
+		if err := scoped.AuthorizeFieldAccess(ctx, slot.RecordID, slot.Field, resource.Update); err != nil {
+			return err
+		}
+	}
 	target := resources[field.RichTextUpload.Resource]
 	if err := target.Authorize(ctx, resource.List); err != nil {
 		return err

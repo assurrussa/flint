@@ -43,15 +43,15 @@ func AuditLogFrom(sources ...AuditSource) Module {
 	return module
 }
 
-// ListAuditEvents runs the same policy as the HTTP log and never returns
+// AuditEvents runs the same policy as the HTTP log and never returns
 // snapshot contents, arbitrary metadata or counts of inaccessible events.
-func (p *Panel) ListAuditEvents(ctx context.Context, f AuditFilter) (HistoryPage, error) {
+func (s HistoryService) AuditEvents(ctx context.Context, f AuditFilter) (HistoryPage, error) {
 	// A resource hook may be running on a different writer. Never interpret
 	// that transaction as the application journal or use it for admission.
 	if laravelmodel.UsesSeparateWriter(ctx) {
 		return HistoryPage{}, resource.ErrForbidden
 	}
-	ctx, ops, err := p.readOperationContext(ctx)
+	ctx, ops, err := s.panel.readOperationContext(ctx)
 	if err != nil {
 		return HistoryPage{}, err
 	}

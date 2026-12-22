@@ -14,7 +14,11 @@ func (s *store[T]) ListTitleAction(ctx context.Context, list resource.ListContex
 	if err != nil {
 		return resource.ListTitleAction{}, err
 	}
-	values, err := s.effectiveFilters(filters)
+	fp, err := s.schemaFieldPolicy(ctx)
+	if err != nil {
+		return resource.ListTitleAction{}, err
+	}
+	values, err := s.effectiveFiltersFor(filters, fp)
 	if err != nil {
 		return resource.ListTitleAction{}, err
 	}

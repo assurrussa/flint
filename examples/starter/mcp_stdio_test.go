@@ -234,11 +234,11 @@ func mcpReaderRole(ctx context.Context, t *testing.T, p *flint.Panel, owner, rea
 		return flint.Principal{Namespace: panel.AdminNamespace, Subject: strconv.FormatInt(account.ID, 10)}
 	}
 	manager, member := flint.WithPrincipal(ctx, principal(owner)), principal(reader)
-	generation := p.AccessStatus().Generation
+	generation := p.Access().Status().Generation
 	change := func(input flint.AccessChange) {
 		t.Helper()
 		input.ExpectedGeneration = generation
-		next, err := p.ChangeAccess(manager, input)
+		next, err := p.Access().Change(manager, input)
 		if err != nil {
 			t.Fatalf("%s: %v", input.Operation, err)
 		}
@@ -266,7 +266,7 @@ func mcpReaderRole(ctx context.Context, t *testing.T, p *flint.Panel, owner, rea
 		Principal: member, RoleID: role,
 	}})
 	// Only the first browser visit needs the web snapshot. The CLI must see each later commit immediately.
-	waitManagedMedia(t, "reader grants were not published", func() bool { return p.AccessStatus().Generation >= generation })
+	waitManagedMedia(t, "reader grants were not published", func() bool { return p.Access().Status().Generation >= generation })
 	return setMCPUse
 }
 

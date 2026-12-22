@@ -153,10 +153,10 @@ func TestCustomPagePermissions(t *testing.T) {
 	})
 	panel := flint.New(cfg, access, mod)
 	client := laraveltest.New(t, appearanceAppOptions(t, panel, "flint_"))
-	if err := panel.StartAccess(client.Context()); err != nil {
+	if err := panel.Access().Start(client.Context()); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(panel.StopAccess)
+	t.Cleanup(panel.Access().Stop)
 	waitForAccess(t, panel)
 	for _, account := range []flint.Principal{reader, writer} {
 		client.WithHeader("X-Viewer", account.Subject).PostJSON("/admin/approve", struct{}{}).AssertStatus(http.StatusForbidden)

@@ -199,10 +199,10 @@ func sectionPageClient(t *testing.T, opts flint.ModelOptions[historyProduct], si
 	panel := flint.New(cfg, modules...)
 	c := laraveltest.New(t, appearanceAppOptions(t, panel, "desk_"))
 	if single {
-		if err := panel.StartAccess(c.Context()); err != nil {
+		if err := panel.Access().Start(c.Context()); err != nil {
 			t.Fatal(err)
 		}
-		t.Cleanup(panel.StopAccess)
+		t.Cleanup(panel.Access().Stop)
 		waitForAccess(t, panel)
 	}
 	for _, sql := range []string{

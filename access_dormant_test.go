@@ -61,16 +61,16 @@ func (f dormantAccessFixture) testFeatureCycle(t *testing.T) {
 	active, first := f.start(t, features...)
 	generation := f.grantRole(t, active, first)
 	f.checkActiveGrants(t, first.Context(), active)
-	active.StopAccess()
+	active.Access().Stop()
 
 	disabled, second := f.start(t, flint.CRUD())
 	operator := flint.WithPrincipal(second.Context(), f.operator)
 	for _, permission := range []string{flint.AppearanceUpdate, f.crudUpdate} {
-		if err := disabled.CheckAccess(operator, permission); !errors.Is(err, flint.ErrOperationUnavailable) {
+		if err := disabled.Access().Check(operator, permission); !errors.Is(err, flint.ErrOperationUnavailable) {
 			t.Errorf("disabled permission %q did not deny access: %v", permission, err)
 		}
 	}
-	if err := disabled.CheckAccess(operator, appearanceViewProbe); !errors.Is(err, resource.ErrForbidden) {
+	if err := disabled.Access().Check(operator, appearanceViewProbe); !errors.Is(err, resource.ErrForbidden) {
 		t.Errorf("the host policy's snapshot could use a disabled permission: %v", err)
 	}
 
@@ -94,7 +94,7 @@ func (f dormantAccessFixture) testFeatureCycle(t *testing.T) {
 	if snapshot.Generation != generation+1 || !slices.Contains(snapshot.Assignments, f.assignment()) {
 		t.Errorf("ordinary edit changed assignment or generation unexpectedly: %+v", snapshot)
 	}
-	disabled.StopAccess()
+	disabled.Access().Stop()
 
 	reactivated, third := f.start(t, features...)
 	f.checkActiveGrants(t, third.Context(), reactivated)
@@ -105,7 +105,7 @@ func TestDormantPermissionsRejectNewKeysAndRequireExplicitRemoval(t *testing.T) 
 	features := dormantFeatureModules()
 	active, first := setup.start(t, features...)
 	generation := setup.grantRole(t, active, first)
-	active.StopAccess()
+	active.Access().Stop()
 	disabled, second := setup.start(t)
 	before := setup.readCatalogue(t, second.Context(), disabled)
 	verifyInvalidDormantEdits(t, second, generation)
@@ -122,14 +122,14 @@ func TestDormantPermissionsRejectNewKeysAndRequireExplicitRemoval(t *testing.T) 
 	if !slices.Equal(role.Permissions, []string{dormantReportsRead, setup.crudUpdate}) {
 		t.Errorf("explicit removal changed unrelated grants or did not remove the inactive grant: %+v", role)
 	}
-	disabled.StopAccess()
+	disabled.Access().Stop()
 
 	reactivated, third := setup.start(t, features...)
 	operator := flint.WithPrincipal(third.Context(), setup.operator)
-	if err := reactivated.CheckAccess(operator, flint.AppearanceUpdate); !errors.Is(err, resource.ErrForbidden) {
+	if err := reactivated.Access().Check(operator, flint.AppearanceUpdate); !errors.Is(err, resource.ErrForbidden) {
 		t.Errorf("explicitly removed permission returned on re-enable: %v", err)
 	}
-	if err := reactivated.CheckAccess(operator, setup.crudUpdate); err != nil {
+	if err := reactivated.Access().Check(operator, setup.crudUpdate); err != nil {
 		t.Errorf("unrelated inactive grant did not survive: %v", err)
 	}
 }
@@ -181,7 +181,7 @@ func TestDormantPermissionsDoNotReturnAfterConcurrentRevoke(t *testing.T) {
 	setup := newDormantAccessFixture(t)
 	active, first := setup.start(t, dormantFeatureModules()...)
 	generation := setup.grantRole(t, active, first)
-	active.StopAccess()
+	active.Access().Stop()
 	store := rbacsql.New(dormantAccessPrefix, db.From(first.Context()))
 	setup.source = &interleavingRoleManager{
 		Store: store,
@@ -269,10 +269,10 @@ func (f dormantAccessFixture) start(t *testing.T, features ...flint.Module) (*fl
 	f.options.Packages = []laravel.Package{panel}
 	client := laraveltest.New(t, f.options)
 	client.Command("migrate --force").AssertSuccessful()
-	if err := panel.StartAccess(client.Context()); err != nil {
+	if err := panel.Access().Start(client.Context()); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(panel.StopAccess)
+	t.Cleanup(panel.Access().Stop)
 	waitForAccess(t, panel)
 	return panel, client
 }
@@ -307,7 +307,7 @@ func (f dormantAccessFixture) grantRole(t *testing.T, panel *flint.Panel, client
 	generation := uint64(1)
 	for _, change := range changes {
 		change.ExpectedGeneration = generation
-		got, err := panel.ChangeAccess(ctx, change)
+		got, err := panel.Access().Change(ctx, change)
 		if err != nil || got != generation+1 {
 			t.Fatalf("setup %s: generation %d, err %v", change.Operation, got, err)
 		}
@@ -322,10 +322,10 @@ func waitAccessGeneration(t *testing.T, panel *flint.Panel, generation uint64) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 	defer cancel()
-	for updates := panel.WatchAccessChanges(ctx); ; {
+	for updates := panel.Access().WatchChanges(ctx); ; {
 		select {
 		case <-ctx.Done():
-			t.Fatalf("generation %d never applied: %+v", generation, panel.AccessStatus())
+			t.Fatalf("generation %d never applied: %+v", generation, panel.Access().Status())
 		case change, ok := <-updates:
 			if !ok {
 				t.Fatalf("generation %d observation stopped", generation)
@@ -343,7 +343,7 @@ func (f dormantAccessFixture) assignment() flint.AccessAssignment {
 
 func (f dormantAccessFixture) readCatalogue(t *testing.T, ctx context.Context, panel *flint.Panel) flint.AccessSnapshot {
 	t.Helper()
-	snapshot, err := panel.ReadAccess(flint.WithPrincipal(ctx, f.manager))
+	snapshot, err := panel.Access().Read(flint.WithPrincipal(ctx, f.manager))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -354,7 +354,7 @@ func (f dormantAccessFixture) checkActiveGrants(t *testing.T, ctx context.Contex
 	t.Helper()
 	actor := flint.WithPrincipal(ctx, f.operator)
 	for _, permission := range []string{flint.AppearanceUpdate, f.crudUpdate, appearanceViewProbe} {
-		if err := panel.CheckAccess(actor, permission); err != nil {
+		if err := panel.Access().Check(actor, permission); err != nil {
 			t.Errorf("active permission %q did not grant access: %v", permission, err)
 		}
 	}

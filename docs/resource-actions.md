@@ -20,7 +20,7 @@ writer. In this example the application has already supplied `Scope` and
 ```go
 definition.Concurrency = flint.Concurrency{RevisionColumn: "revision"}
 definition.Fields = append(definition.Fields, fields.Text("status", "Status"))
-options.RecordActions = []flint.RecordAction[Article]{
+options.Actions = []flint.RecordAction[Article]{
     flint.Action[Article]("publish", "Publish").
         Icon("check").Confirm("Publish the selected articles?").
         Authorize(canPublish).
@@ -63,7 +63,7 @@ Unrecognized text values appear as plain text.
 <details lang="ru">
 <summary>Как добавить публикацию одной записи</summary>
 
-В `RecordActions` добавьте `flint.Action[Article]("publish", "Опубликовать")`. На сервере
+В `Actions` добавьте `flint.Action[Article]("publish", "Опубликовать")`. На сервере
 проверьте право, состояние статьи и её ревизию. Оставьте массовую публикацию выключенной,
 если команда должна работать с одной записью.
 
@@ -116,7 +116,7 @@ cancel := flint.FormAction[Order, CancelInput]("cancel", "Cancel order").
         }
         return patch, nil
     })
-options.RecordActions = append(options.RecordActions, cancel)
+options.Actions = append(options.Actions, cancel)
 ```
 
 Use text, textarea, integer, Boolean, static select and multiselect controls.
@@ -157,7 +157,7 @@ Register `Action` or `FormAction` on the resource once. On each page load and
 refresh, pass the displayed IDs and revisions to `flint.DescribeAction`. Here
 `loadVisibleTickets` applies the host's filters and returns the visible rows
 with their corresponding `[]resource.RevisionedID`. The [working example](../examples/starter/web/testdata/consumer/action_desks.go)
-uses `flint.From(r).ListRecords` to load the page.
+uses `flint.From(r).Records().List` to load the page.
 
 ```go
 func ticketDeskData(r *web.Request) (any, error) {
@@ -257,12 +257,12 @@ actions. Authorization runs independently.
 
 ```go
 func publish(ctx context.Context, panel *flint.Panel, id, revision string) (resource.ActionOutcome, error) {
-    return panel.ExecuteRecordAction(ctx, "articles", id, "publish",
+    return panel.Records().RunAction(ctx, "articles", id, "publish",
         resource.ActionCommand{Revision: revision, Confirmed: true})
 }
 
 func cancelDuplicates(ctx context.Context, panel *flint.Panel, records []resource.RevisionedID) (resource.ActionOutcome, error) {
-    return panel.ExecuteBulkRecordAction(ctx, "demo-orders", "cancel",
+    return panel.Records().RunBulkAction(ctx, "demo-orders", "cancel",
         resource.BulkActionCommand{
             Records:   records,
             Values:    map[string]any{"reason": "other", "comment": "Duplicate orders"},
@@ -292,8 +292,7 @@ Actions can write direct scalar fields. The compiler rejects custom update
 writers, ambiguous aliases, service columns, relationship bindings,
 uploads and fields involved in conditional or reactive computation.
 Use [reactive forms](reactive-forms.md) to edit dependent values and
-repeaters. Existing `resource.Action[T]`, `BulkUpdates` and
-`RunRecordAction` remain available. Each action key must be unique within
+repeaters. Existing `BulkUpdates` remain available. Each action key must be unique within
 the resource.
 
 From the repository root, run `make test-browser-actions` for the

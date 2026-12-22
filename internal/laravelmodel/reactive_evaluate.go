@@ -24,8 +24,24 @@ type reactionRun[T any] struct {
 func (s *store[T]) react(
 	ctx context.Context, draft Draft[T], changes map[string]any, expected map[string]json.RawMessage, search *resource.FormSearch,
 ) (T, resource.FormPreview, error) {
-	if search != nil && (s.reactive == nil || !s.reactive.searchable(search.Field)) {
-		return draft.Current, resource.FormPreview{}, resource.ErrInvalidQuery
+	return s.reactFor(ctx, draft, changes, expected, search, resolvedFieldPolicy{})
+}
+
+func (s *store[T]) reactFor(
+	ctx context.Context, draft Draft[T], changes map[string]any, expected map[string]json.RawMessage, search *resource.FormSearch,
+	fp resolvedFieldPolicy,
+) (T, resource.FormPreview, error) {
+	op := resource.Create
+	if draft.Original != nil {
+		op = resource.Update
+	}
+	if search != nil {
+		if s.reactive == nil || !s.reactive.searchable(search.Field) {
+			return draft.Current, resource.FormPreview{}, resource.ErrInvalidQuery
+		}
+		if f, ok := s.fieldByKey(search.Field); !ok || !fp.canWrite(f, op) {
+			return draft.Current, resource.FormPreview{}, resource.ErrForbidden
+		}
 	}
 	if s.reactive == nil {
 		return draft.Current, resource.FormPreview{}, nil
@@ -44,33 +60,12 @@ func (s *store[T]) react(
 		controls = s.ruleValues(draft.Current)
 	}
 	for _, step := range s.reactive.steps {
-		if controls != nil && !fieldEnabled(s.descriptor.Presentation.Rules[step.key], controls) {
-			run.result.Disabled = append(run.result.Disabled, step.key)
-			continue
-		}
-		err := run.evaluate(ctx, s.reactive, step)
-		if err == nil {
-			continue
-		}
-		var validation *resource.ValidationError
-		if draft.Saving || !errors.As(err, &validation) {
+		if err := s.runReactionStep(ctx, &run, step, op, controls, fp); err != nil {
 			return draft.Current, resource.FormPreview{}, err
-		}
-		// Never let a stored amount survive a rejected calculation. A row's
-		// typed model also feeds the enclosing form's aggregate calculations.
-		if step.compute != nil {
-			reflect.ValueOf(&run.draft.Current).Elem().FieldByIndex(step.field.index).SetZero()
-		}
-		run.result.Disabled = append(run.result.Disabled, step.key)
-		if len(validation.Fields) == 0 {
-			run.result.Invalid[step.key] = "Check the submitted values."
-		}
-		for k, msg := range validation.Fields {
-			run.result.Invalid[k] = msg
 		}
 	}
 	if draft.Saving && len(run.problems) > 0 {
-		return draft.Current, resource.FormPreview{}, codedValidation(run.problems)
+		return draft.Current, resource.FormPreview{}, codedValidation(s.sanitizeReactionProblems(run.problems, fp))
 	}
 	// Virtual outputs can feed later calculations, but they must never
 	// leak into the model passed to model.Create or a custom writer.
@@ -80,7 +75,81 @@ func (s *store[T]) react(
 				reflect.ValueOf(draft.Current).FieldByIndex(step.field.index))
 		}
 	}
+	if fp.restricted && !draft.Saving {
+		s.pruneReactionPreview(&run.result, fp)
+	}
 	return run.draft.Current, run.result, nil
+}
+
+func (s *store[T]) runReactionStep(
+	ctx context.Context, run *reactionRun[T], step formStep[T], op resource.Operation,
+	controls map[string]any, fp resolvedFieldPolicy,
+) error {
+	if step.compute == nil && !fp.canWrite(step.field.field, op) && (!run.draft.Saving || op == resource.Create) {
+		return nil
+	}
+	if controls != nil && !fieldEnabled(s.descriptor.Presentation.Rules[step.key], controls) {
+		run.result.Disabled = append(run.result.Disabled, step.key)
+		return nil
+	}
+	err := run.evaluate(ctx, s.reactive, step)
+	if err == nil {
+		return nil
+	}
+	var validation *resource.ValidationError
+	if run.draft.Saving || !errors.As(err, &validation) {
+		return err
+	}
+	// Never let a stored amount survive a rejected calculation. A row's
+	// typed model also feeds the enclosing form's aggregate calculations.
+	if step.compute != nil {
+		reflect.ValueOf(&run.draft.Current).Elem().FieldByIndex(step.field.index).SetZero()
+	}
+	run.result.Disabled = append(run.result.Disabled, step.key)
+	if len(validation.Fields) == 0 {
+		run.result.Invalid[step.key] = checkValuesMessage
+	}
+	for k, msg := range validation.Fields {
+		run.result.Invalid[k] = msg
+	}
+	return nil
+}
+
+func (s *store[T]) sanitizeReactionProblems(problems map[string]fieldProblem, fp resolvedFieldPolicy) map[string]fieldProblem {
+	if !fp.restricted {
+		return problems
+	}
+	out := make(map[string]fieldProblem, len(problems))
+	for key, problem := range problems {
+		if f, ok := s.fieldByKey(key); ok && !fp.canRead(f) {
+			out[formErrorKey] = fieldProblem{code: "validation_failed", message: checkValuesMessage}
+			continue
+		}
+		out[key] = problem
+	}
+	return out
+}
+
+func (s *store[T]) pruneReactionPreview(result *resource.FormPreview, fp resolvedFieldPolicy) {
+	for key := range result.Computed {
+		if f, ok := s.fieldByKey(key); ok && !fp.canRead(f) {
+			delete(result.Computed, key)
+		}
+	}
+	for key := range result.Choices {
+		if f, ok := s.fieldByKey(key); ok && !fp.canRead(f) {
+			delete(result.Choices, key)
+		}
+	}
+	for key := range result.Invalid {
+		if f, ok := s.fieldByKey(key); ok && !fp.canRead(f) {
+			delete(result.Invalid, key)
+		}
+	}
+	result.Disabled = slices.DeleteFunc(result.Disabled, func(key string) bool {
+		f, ok := s.fieldByKey(key)
+		return ok && !fp.canRead(f)
+	})
 }
 
 func (p *reactivePlan[T]) searchable(key string) bool {

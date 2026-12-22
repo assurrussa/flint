@@ -118,17 +118,17 @@ func exercise(t *testing.T, client flint.Client, assets fs.FS, browser bool) {
 		t.Fatal(err)
 	}
 	defer app.Close()
-	if err := panel.StartAccess(app.Context(t.Context())); err != nil {
+	if err := panel.Access().Start(app.Context(t.Context())); err != nil {
 		t.Fatal(err)
 	}
-	defer panel.StopAccess()
+	defer panel.Access().Stop()
 	ready, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 	defer cancel()
-	if err := panel.WaitAccessReady(ready); err != nil {
+	if err := panel.Access().WaitReady(ready); err != nil {
 		t.Fatal(err)
 	}
 	for _, key := range []string{"app.forecast.view", "app.widget.stats.view"} {
-		if !slices.Contains(panel.AccessPermissions(), key) {
+		if !slices.Contains(panel.Access().Permissions(), key) {
 			t.Fatalf("missing registered permission %s", key)
 		}
 	}

@@ -38,13 +38,13 @@ func socialFixture(t *testing.T, policy flint.MFAPolicy, enroll, verified bool) 
 		}
 	}
 	settings := flint.AdminSecurityConfig{MFA: policy}
-	providers := flint.SocialProviders{provider}
-	module := flint.IndependentAuth(flint.IndependentAuthConfig{SocialProviders: &providers, Security: settings})
+	providers := []flint.SocialProvider{provider}
+	module := flint.IndependentAuth(flint.IndependentAuthConfig{SocialProviders: providers, Security: settings})
 	// Changing the caller's list after registration must not change the login policy.
 	providers[0] = flint.SocialProvider{}
 	panel := flint.New(flint.Config{}, module)
 	app := newRealtimeSSOBrowser(t, panel, recoveryEmail)
-	if err := panel.ReadyAdminSSO(app.Context()); err != nil {
+	if err := panel.Auth().ReadySSO(app.Context()); err != nil {
 		t.Fatal(err)
 	}
 	ctx := panelstore.WithPrefix(app.Context(), "test_realtime_sso_")
@@ -179,12 +179,13 @@ func TestExternalLoginRequiresCurrentEmail(t *testing.T) {
 			provider := flint.SocialProvider{Driver: social.GitHub, Label: "GitHub"}
 			settings := flint.AdminSecurityConfig{EmailVerification: flint.EmailVerificationRequired, Mail: box}
 			panel := flint.New(flint.Config{}, flint.IndependentAuth(flint.IndependentAuthConfig{
-				SSO: &testSSOProvider{mfa: true}, SocialProviders: &flint.SocialProviders{provider}, Security: settings,
+				Providers:       []flint.SSOProvider{{Key: "default", Label: "SSO", Adapter: &testSSOProvider{mfa: true}}},
+				SocialProviders: []flint.SocialProvider{provider}, Security: settings,
 			}))
 			app := newRealtimeSSOBrowser(t, panel, recoveryEmail)
 			ctx, cancel := context.WithCancel(panelstore.WithPrefix(app.Context(), "test_realtime_sso_"))
 			defer cancel()
-			if err := panel.ReadyAdminSSO(ctx); err != nil {
+			if err := panel.Auth().ReadySSO(ctx); err != nil {
 				t.Fatal(err)
 			}
 			a, err := adminauth.FindEmail(ctx, recoveryEmail)
@@ -201,7 +202,7 @@ func TestExternalLoginRequiresCurrentEmail(t *testing.T) {
 				t.Fatal(err)
 			}
 			done := make(chan struct{})
-			go func() { defer close(done); _ = panel.RunAuthMail(ctx) }()
+			go func() { defer close(done); _ = panel.Auth().RunMail(ctx) }()
 			defer func() { cancel(); <-done }()
 			client := app.FakeSocial(social.GitHub, &social.Profile{ID: socialSubject, Email: a.Email, EmailVerified: true}).
 				Client.WithoutRedirects()
@@ -238,7 +239,7 @@ func TestExternalLoginRequiresCurrentEmail(t *testing.T) {
 func TestSocialBuiltinsRejectApplicationOverrides(t *testing.T) {
 	for _, driver := range []social.Provider{social.Google, social.GitHub, social.Microsoft} {
 		panel := flint.New(flint.Config{}, flint.IndependentAuth(flint.IndependentAuthConfig{
-			SocialProviders: &flint.SocialProviders{{Driver: driver, Label: "Login"}},
+			SocialProviders: []flint.SocialProvider{{Driver: driver, Label: "Login"}},
 		}))
 		err := panel.Run(laravel.Options{SocialProviders: map[social.Provider]social.OAuth2{
 			driver: {User: social.UserInfo("https://other.example/userinfo")},

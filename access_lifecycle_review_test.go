@@ -17,24 +17,24 @@ func TestAccessRestartsAfterLifetimeCancellation(t *testing.T) {
 	client := laraveltest.New(t, appearanceAppOptions(t, panel, "review_"))
 	lifetime, stop := context.WithCancel(client.Context())
 	defer stop()
-	if err := panel.StartAccess(lifetime); err != nil {
+	if err := panel.Access().Start(lifetime); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(panel.StopAccess)
+	t.Cleanup(panel.Access().Stop)
 	waitForAccess(t, panel)
 
-	views := panel.WatchAccess(client.Context())
+	views := panel.Access().Watch(client.Context())
 	stop()
 	select {
 	case <-views:
 	case <-time.After(time.Second):
 		t.Fatal("old watcher failed to wake")
 	}
-	if err := panel.StartAccess(client.Context()); err != nil {
+	if err := panel.Access().Start(client.Context()); err != nil {
 		t.Fatal(err)
 	}
 	waitForAccess(t, panel)
-	if got := panel.AccessStatus().Generation; got != 1 {
+	if got := panel.Access().Status().Generation; got != 1 {
 		t.Fatalf("restarted generation = %d", got)
 	}
 }
@@ -77,17 +77,17 @@ func TestAccessManagementPublishesWithStartedBus(t *testing.T) {
 	client := laraveltest.New(t, appearanceAppOptions(t, panel, "review_"))
 	ctx := flint.WithPrincipal(client.Context(), actor)
 	change := flint.AccessChange{ExpectedGeneration: 1, Operation: flint.AccessAddMember, Principal: actor}
-	if _, err := panel.ChangeAccess(ctx, change); !errors.Is(err, flint.ErrAccessUnavailable) || source.applied != 0 {
+	if _, err := panel.Access().Change(ctx, change); !errors.Is(err, flint.ErrAccessUnavailable) || source.applied != 0 {
 		t.Fatalf("write before starting broadcast = %v, calls = %d", err, source.applied)
 	}
 
-	if err := panel.StartAccess(client.Context()); err != nil {
+	if err := panel.Access().Start(client.Context()); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(panel.StopAccess)
+	t.Cleanup(panel.Access().Stop)
 	waitForAccess(t, panel)
 	source.err = errors.New("source unavailable")
-	if _, err := panel.ChangeAccess(ctx, change); !errors.Is(err, flint.ErrAccessUnavailable) || !errors.Is(err, source.err) {
+	if _, err := panel.Access().Change(ctx, change); !errors.Is(err, flint.ErrAccessUnavailable) || !errors.Is(err, source.err) {
 		t.Fatalf("source error = %v", err)
 	}
 	select {
@@ -97,7 +97,7 @@ func TestAccessManagementPublishesWithStartedBus(t *testing.T) {
 	}
 
 	source.err = nil
-	if generation, err := panel.ChangeAccess(ctx, change); generation != 2 || err != nil {
+	if generation, err := panel.Access().Change(ctx, change); generation != 2 || err != nil {
 		t.Fatalf("committed generation = %d, err = %v", generation, err)
 	}
 	select {

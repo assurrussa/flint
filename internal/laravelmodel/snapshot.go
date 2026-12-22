@@ -39,30 +39,47 @@ func (b binding) snapshotValue(row reflect.Value) any {
 // editState is only called for an authorized record, never for list aggregation.
 // Include the original stored values rather than translated labels or a draft.
 func (s *store[T]) editState(ctx context.Context, row T, record *resource.Record, lock bool) error {
+	fp, err := s.effectiveFieldPolicy(ctx, &row)
+	if err != nil {
+		return err
+	}
+	return s.editStateFor(ctx, row, record, lock, fp)
+}
+
+func (s *store[T]) editStateFor(
+	ctx context.Context, row T, record *resource.Record, lock bool, fp resolvedFieldPolicy,
+) error {
 	if len(s.many) == 0 && !s.descriptor.Snapshot {
 		return nil
 	}
 	values := make(map[string]any)
 	for _, m := range s.many {
 		f := m.metadata()
+		if !fp.canUpdate(f) && !fp.canRead(f) {
+			continue
+		}
 		ids, err := m.current(ctx, row, lock)
 		if err != nil {
 			return err
 		}
-		if f.Update {
+		if fp.canUpdate(f) {
 			record.Values[f.Key] = ids
+			values[f.Key] = ids
 		}
-		values[f.Key] = ids
 	}
 	if !s.descriptor.Snapshot {
 		return nil
 	}
 	for _, f := range s.fields {
-		if f.field.Update {
+		if fp.canUpdate(f.field) {
 			values[f.field.Key] = f.snapshotValue(reflect.ValueOf(row))
 		}
 	}
-	data, err := json.Marshal([]any{s.descriptor.Key, record.ID, values})
+	payload := []any{s.descriptor.Key, record.ID, values}
+	if digest := fp.digest(s.descriptor.Fields); digest != "" {
+		payload = append(payload, digest)
+	}
+	data, err := json.Marshal(payload)
 	if err != nil {
 		return err
 	}
@@ -94,11 +111,15 @@ func (s *store[T]) checkSnapshot(ctx context.Context, row T, expected string, lo
 	if len(expected) != 2*sha256.Size || !validSnapshotEncoding(expected) {
 		return invalidSnapshot()
 	}
-	current, err := s.project(ctx, row)
+	fp, err := s.effectiveFieldPolicy(ctx, &row)
 	if err != nil {
 		return err
 	}
-	if err = s.editState(ctx, row, &current, lock); err != nil {
+	current, err := s.projectFor(ctx, row, fp)
+	if err != nil {
+		return err
+	}
+	if err = s.editStateFor(ctx, row, &current, lock, fp); err != nil {
 		return err
 	}
 	if !hmac.Equal([]byte(current.Snapshot), []byte(expected)) {

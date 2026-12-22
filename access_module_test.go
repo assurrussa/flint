@@ -42,10 +42,10 @@ func testAccessPage(t *testing.T, frontend flint.Client) {
 
 	const path = "/admin/access"
 	client.GetJSON(path).AssertStatus(http.StatusServiceUnavailable)
-	if err := panel.StartAccess(client.Context()); err != nil {
+	if err := panel.Access().Start(client.Context()); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(panel.StopAccess)
+	t.Cleanup(panel.Access().Stop)
 	waitForAccess(t, panel)
 	client.Get(path).AssertOK().AssertInertia("Flint/Access").AssertProp("accessData.snapshot.generation", "1")
 	client.GetJSON(path).AssertOK().AssertJSONPath("writable", true)
@@ -90,8 +90,12 @@ func TestAccessPageExposesReadOnlyCatalogueAndAssignablePermissions(t *testing.T
 
 	panel := flint.New(cfg, flint.Access(flint.AccessConfig{
 		Permissions: []string{"reports.view", "reports.review"},
-		Delegated: map[string]flint.AccessPolicy{
-			"reports.review": func(context.Context, flint.Principal) ([]flint.ScopeRef, error) { return nil, nil },
+		Policies: &flint.AccessPolicies{
+			ByPermission: map[string]flint.BusinessAccessPolicy{
+				"reports.review": func(context.Context, flint.AccessRequest, flint.SnapshotView) (flint.AccessDecision, error) {
+					return flint.AccessDecision{}, nil
+				},
+			},
 		},
 		Source: readOnlyAccessSource{flint.AccessSnapshot{
 			Generation: 9,
@@ -103,14 +107,14 @@ func TestAccessPageExposesReadOnlyCatalogueAndAssignablePermissions(t *testing.T
 		}},
 	}))
 	client := laraveltest.New(t, appearanceAppOptions(t, panel, "rights_"))
-	if err := panel.StartAccess(client.Context()); err != nil {
+	if err := panel.Access().Start(client.Context()); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(panel.StopAccess)
+	t.Cleanup(panel.Access().Stop)
 	waitForAccess(t, panel)
 	const path = "/admin/access"
 	client.GetJSON(path).AssertOK().
-		AssertJSONPath("permissions", []string{flint.AccessManage, "reports.view"}).
+		AssertJSONPath("permissions", []string{flint.AccessManage, "reports.review", "reports.view"}).
 		AssertJSONPath("snapshot.roles.0.permissions", []string{flint.AccessManage, "reports.review"}).
 		AssertJSONPath("writable", false)
 
@@ -140,9 +144,6 @@ func TestAccessPagePreservesBusinessNavigationPolicies(t *testing.T) {
 	cfg.ResolvePrincipal = func(*web.Request) (flint.Principal, bool, error) { return manager, true, nil }
 	accessCfg := flint.AccessConfig{
 		Source: source, MaxAge: time.Minute, RefreshInterval: time.Hour,
-		Delegated: map[string]flint.AccessPolicy{
-			delegated: func(context.Context, flint.Principal) ([]flint.ScopeRef, error) { return []flint.ScopeRef{{}}, nil },
-		},
 		Policies: &flint.AccessPolicies{
 			Admission: func(_ context.Context, _ flint.AdmissionRequest, view flint.SnapshotView) (flint.AdmissionDecision, error) {
 				member, err := view.Member()
@@ -152,6 +153,9 @@ func TestAccessPagePreservesBusinessNavigationPolicies(t *testing.T) {
 				return flint.AccessDecision{Mode: flint.AccessAll}, nil
 			},
 			ByPermission: map[string]flint.BusinessAccessPolicy{
+				delegated: func(context.Context, flint.AccessRequest, flint.SnapshotView) (flint.AccessDecision, error) {
+					return flint.AccessDecision{Mode: flint.AccessAll}, nil
+				},
 				custom: func(_ context.Context, _ flint.AccessRequest, view flint.SnapshotView) (flint.AccessDecision, error) {
 					observation, err := view.Observation()
 					if err != nil {
@@ -180,10 +184,10 @@ func TestAccessPagePreservesBusinessNavigationPolicies(t *testing.T) {
 	}
 	panel := flint.New(cfg, flint.Access(accessCfg), flint.Search(), reports)
 	client := laraveltest.New(t, appearanceAppOptions(t, panel, "rights_"))
-	if err := panel.StartAccess(client.Context()); err != nil {
+	if err := panel.Access().Start(client.Context()); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(panel.StopAccess)
+	t.Cleanup(panel.Access().Stop)
 	waitForAccess(t, panel)
 
 	const path = "/admin/access"
@@ -225,10 +229,10 @@ func TestAccessMutationAppliesRoutePermission(t *testing.T) {
 
 	panel := flint.New(cfg, module)
 	client := laraveltest.New(t, appearanceAppOptions(t, panel, "rights_"))
-	if err := panel.StartAccess(client.Context()); err != nil {
+	if err := panel.Access().Start(client.Context()); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(panel.StopAccess)
+	t.Cleanup(panel.Access().Stop)
 	waitForAccess(t, panel)
 	change := flint.AccessChange{ExpectedGeneration: 1, Operation: flint.AccessAddMember, Principal: actor}
 	client.PostJSON("/admin/access", change).AssertStatus(http.StatusForbidden)
@@ -262,10 +266,10 @@ func TestSuperuserKeepsOwnedNavigationOnAuthoritativeAccessPage(t *testing.T) {
 	}
 	panel := flint.New(cfg, flint.Access(flint.AccessConfig{Source: source}), flint.Search(), reports)
 	client := laraveltest.New(t, appearanceAppOptions(t, panel, "owner_navigation_"))
-	if err := panel.StartAccess(client.Context()); err != nil {
+	if err := panel.Access().Start(client.Context()); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(panel.StopAccess)
+	t.Cleanup(panel.Access().Stop)
 	waitForAccess(t, panel)
 
 	client.Get("/admin/reports").AssertStatus(http.StatusNoContent)
@@ -299,7 +303,7 @@ func TestAccessMutationRejectsReplacedRegistration(t *testing.T) {
 	client := laraveltest.New(t, appearanceAppOptions(t, panel, "first_"))
 	ctx, cancel := context.WithCancel(client.Context())
 	defer cancel()
-	if err := panel.StartAccess(ctx); err != nil {
+	if err := panel.Access().Start(ctx); err != nil {
 		t.Fatal(err)
 	}
 	waitForAccess(t, panel)

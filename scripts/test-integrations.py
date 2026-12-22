@@ -13,7 +13,7 @@ from fixture_env import fixture_environment
 from release_policy import PINS, shared_dependencies
 from release_candidate import (ReleasedSeries, local_source, next_candidate, prepare_candidate,
                                release_versions, tag, verify_published_refs)
-from release_modules import ADAPTERS, ANALYTICS, CORE, UPLOADS, MEDIA, MODULES, pin_dependencies, verify_adapter
+from release_modules import ADAPTERS, ANALYTICS, CORE, DEPENDENCIES, UPLOADS, MODULES, pin_dependencies, verify_adapter
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -66,7 +66,7 @@ def stage(work, env, commit, source, release):
         archive = archives[module, versions[module]]
         manifest = json.loads(output(work, local, GO, 'mod', 'edit', '-json', archive['GoMod']))
         pins = {dep['Path']: dep['Version'] for dep in manifest['Require'] if dep['Path'] in MODULES}
-        if set(pins) != ({CORE, UPLOADS} if module == MEDIA else {CORE}):
+        if set(pins) != DEPENDENCIES[module]:
             raise SystemExit(f'Unexpected Flint dependencies in {module}')
         sums = (Path(archive['Dir']) / 'go.sum').read_text().splitlines()
         for path, version in pins.items():

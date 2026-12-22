@@ -245,8 +245,6 @@ type Definition[T any] struct {
 	BulkUpdates []BulkUpdate
 	// BatchEdit opts a versioned resource into per-row multi-cell batch editing of scalar columns.
 	BatchEdit []string
-	// Actions offers scoped, versioned updates computed on the server for a single row.
-	Actions []Action[T]
 	// CompactActions groups a resource's row actions in a popover.
 	CompactActions bool
 	// OverflowActions explicitly selects which allowed actions go into the row
@@ -286,27 +284,6 @@ type BulkUpdate struct {
 	Label   string
 	Labels  map[string]string
 	Values  map[string]any
-}
-
-// Action describes a named update on a versioned row. Authorize runs when listing
-// and again under the row lock, in addition to the normal update policy. Changes
-// returns public editable field keys and values for the standard model writer.
-// Both callbacks must be side-effect free. Use AfterWrite for transactional work.
-type Action[T any] struct {
-	Tooltip   string `json:"tooltip,omitempty"`
-	Key       string
-	Label     string
-	Labels    map[string]string
-	Authorize func(context.Context, T) error
-	Changes   func(context.Context, T) (map[string]any, error)
-}
-
-// AvailableAction contains the public metadata of an authorized action.
-type AvailableAction struct {
-	Tooltip string `json:"tooltip,omitempty"`
-	Key     string
-	Label   string
-	Labels  map[string]string
 }
 
 // RevisionedID identifies an existing versioned row for an explicit batch action.
@@ -389,7 +366,6 @@ type Record struct {
 	Repeaters         map[string][]FormRow       `json:"repeaters,omitempty"`
 	InlineValues      map[string]any             `json:"-"`
 	BatchEditValues   map[string]any             `json:"-"`
-	Actions           []AvailableAction          `json:"-"`
 	RichTextImages    map[string][]RichTextImage `json:"-"`
 	Choices           map[string][]Choice        `json:"-"`
 	SearchableChoices []string                   `json:"-"`

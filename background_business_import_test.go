@@ -70,14 +70,14 @@ func verifyBusinessImport(t *testing.T, f *connectedImport) {
 	if op.Rows != 3 || op.Code != "" || !op.Unread {
 		t.Fatalf("publication: %+v", op)
 	}
-	report, err := f.panel.ReadImportReport(f.actor(), apply)
+	report, err := f.panel.Operations().ReadImportReport(f.actor(), apply)
 	if err != nil || report.Created != 1 || report.Updated != 1 || report.Unchanged != 1 {
 		t.Fatalf("report: %+v, %v", report, err)
 	}
 	f.client.WithHeader("Accept", "application/json").Get("/manage/operations/" + apply + "/report").AssertOK()
 	for _, partition := range []string{"", "south"} {
 		ctx := panelstore.WithPartition(f.actor(), partition)
-		if _, err = f.panel.ReadImportReport(ctx, apply); !errors.Is(err, resource.ErrForbidden) {
+		if _, err = f.panel.Operations().ReadImportReport(ctx, apply); !errors.Is(err, resource.ErrForbidden) {
 			t.Fatalf("accepted an unresolved or conflicting partition %q: %v", partition, err)
 		}
 	}
@@ -91,7 +91,7 @@ func verifyBusinessImport(t *testing.T, f *connectedImport) {
 	}
 	f.assertCommitted(t, audit.API)
 	execConnectionFixture(t, f.actor(), "DELETE FROM import_staff")
-	if _, err = f.panel.ReadImportReport(f.actor(), apply); !errors.Is(err, resource.ErrForbidden) {
+	if _, err = f.panel.Operations().ReadImportReport(f.actor(), apply); !errors.Is(err, resource.ErrForbidden) {
 		t.Fatalf("report after revocation: %v", err)
 	}
 }
@@ -122,13 +122,13 @@ func TestBusinessImportLateSourceLoss(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			_, err = f.panel.ReadImportReport(ctx, id)
+			_, err = f.panel.Operations().ReadImportReport(ctx, id)
 			if mode == "offline" {
 				if err == nil || errors.Is(err, flint.ErrOperationExpired) {
 					t.Fatalf("temporary storage error: %v", err)
 				}
 				execConnectionFixture(t, ctx, "UPDATE fixture_op_objects SET backend='local'")
-				if _, err = f.panel.ReadImportReport(ctx, id); err != nil {
+				if _, err = f.panel.Operations().ReadImportReport(ctx, id); err != nil {
 					t.Fatal(err)
 				}
 				return
@@ -136,7 +136,7 @@ func TestBusinessImportLateSourceLoss(t *testing.T) {
 			if !errors.Is(err, flint.ErrOperationExpired) {
 				t.Fatalf("source loss: %v", err)
 			}
-			op, err := f.panel.ReadOperation(ctx, id)
+			op, err := f.panel.Operations().Read(ctx, id)
 			if err != nil || op.Code != "applied_report_unavailable" || op.Status != flint.OperationReady || op.Rows != 3 {
 				t.Fatalf("lost applied outcome: %+v, %v", op, err)
 			}
@@ -179,7 +179,7 @@ func TestBusinessImportPublicationRecovery(t *testing.T) {
 			if op.Code != code || op.Rows != 3 {
 				t.Fatalf("result: %+v", op)
 			}
-			_, err := f.panel.ReadImportReport(f.actor(), id)
+			_, err := f.panel.Operations().ReadImportReport(f.actor(), id)
 			if (err == nil) != (mode == "replay") {
 				t.Fatalf("unexpected report availability %s: %v", mode, err)
 			}
@@ -208,7 +208,7 @@ func TestBusinessImportClosesWithoutWrites(t *testing.T) {
 			}
 			f.client.Command("queue:work --stop-when-empty").AssertSuccessful()
 			f.tenant.current = "north"
-			op, err := f.panel.ReadOperation(f.actor(), id)
+			op, err := f.panel.Operations().Read(f.actor(), id)
 			if err != nil || op.Status != flint.OperationFailed {
 				t.Fatalf("rejection %+v %v", op, err)
 			}
@@ -253,7 +253,7 @@ func TestBusinessImportLostAcknowledgement(t *testing.T) {
 	if err := (flint.BackgroundJob{ID: id}).Handle(f.client.Context()); err != nil {
 		t.Fatal(err)
 	}
-	op, err := f.panel.ReadOperation(f.actor(), id)
+	op, err := f.panel.Operations().Read(f.actor(), id)
 	if err != nil || op.Status != flint.OperationReady {
 		t.Fatalf("publication lost: %+v, %v", op, err)
 	}

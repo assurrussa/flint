@@ -56,7 +56,7 @@ func TestUpgrade(t *testing.T) {
 					opts := laravel.Options{Drivers: []db.Driver{sqlite.Driver}, Packages: []laravel.Package{panel}}
 					app := openPanel(t, opts, panel, client, false)
 					owner := flint.WithPrincipal(app.Context(), flint.Principal{Namespace: "laravel", Subject: ownerID})
-					if _, err := panel.ReadAccess(owner); !errors.Is(err, outage) {
+					if _, err := panel.Access().Read(owner); !errors.Is(err, outage) {
 						t.Fatalf("owner lookup error = %v", err)
 					}
 				})
@@ -75,13 +75,13 @@ func openPanel(t *testing.T, opts laravel.Options, panel *flint.Panel, client fl
 		app.Command("flint:admin:access:bootstrap laravel " + readerID).AssertFailed()
 		app.Command("flint:admin:access:bootstrap laravel " + ownerID).AssertSuccessful()
 	}
-	if err := panel.StartAccess(app.Context()); err != nil {
+	if err := panel.Access().Start(app.Context()); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(panel.StopAccess)
+	t.Cleanup(panel.Access().Stop)
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
-	if err := panel.WaitAccessReady(ctx); err != nil {
+	if err := panel.Access().WaitReady(ctx); err != nil {
 		t.Fatal(err)
 	}
 	return app
@@ -191,21 +191,21 @@ func checkAccess(t *testing.T, panel *flint.Panel, ctx context.Context, fresh bo
 		{ID: "reader", Name: "Reader", Permissions: []string{flint.ResourcePermission("items", resource.List)}},
 	}
 	assignments := []flint.AccessAssignment{{Principal: editor, RoleID: "editor"}, {Principal: reader, RoleID: "reader"}}
-	state, err := panel.ReadAccess(owner)
+	state, err := panel.Access().Read(owner)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if fresh {
-		gen, err := panel.ChangeAccess(owner, flint.AccessChange{ExpectedGeneration: state.Generation, Operation: flint.AccessAddMember, Principal: reader})
+		gen, err := panel.Access().Change(owner, flint.AccessChange{ExpectedGeneration: state.Generation, Operation: flint.AccessAddMember, Principal: reader})
 		if err != nil {
 			t.Fatal(err)
 		}
 		for i, role := range roles {
-			gen, err = panel.CreateRole(owner, gen, role)
+			gen, err = panel.Access().CreateRole(owner, gen, role)
 			if err != nil {
 				t.Fatal(err)
 			}
-			gen, err = panel.AssignRole(owner, gen, assignments[i])
+			gen, err = panel.Access().AssignRole(owner, gen, assignments[i])
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -218,13 +218,13 @@ func checkAccess(t *testing.T, panel *flint.Panel, ctx context.Context, fresh bo
 			}
 		}
 	}
-	project, err := panel.ReadProjectAppearance(owner)
+	project, err := panel.Appearance().Read(owner)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if fresh {
 		project.Palette = "graphite"
-		saved, err := panel.SaveProjectAppearance(owner, project)
+		saved, err := panel.Appearance().Save(owner, project)
 		if err != nil || !saved.Changed {
 			t.Fatalf("saving palette: %v, %v", saved, err)
 		}
@@ -237,10 +237,10 @@ func waitAccess(t *testing.T, panel *flint.Panel, generation uint64) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
-	for change := range panel.WatchAccessChanges(ctx) {
+	for change := range panel.Access().WatchChanges(ctx) {
 		if change.Generation >= generation {
 			return
 		}
 	}
-	t.Fatalf("access generation %d not applied: %+v", generation, panel.AccessStatus())
+	t.Fatalf("access generation %d not applied: %+v", generation, panel.Access().Status())
 }

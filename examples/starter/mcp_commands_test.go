@@ -17,6 +17,7 @@ import (
 	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/examples/starter/models"
 	"github.com/assurrussa/flint/examples/starter/posts"
+	"github.com/assurrussa/flint/ext"
 	"github.com/assurrussa/flint/internal/adminauth"
 	"github.com/assurrussa/flint/internal/panel"
 	"github.com/assurrussa/flint/resource"
@@ -40,7 +41,7 @@ func seedMCPCommands(ctx context.Context, t *testing.T, p *flint.Panel, browser 
 	if err := json.Unmarshal(data, &issued); err != nil || issued.Token == "" {
 		t.Fatal("missing MCP batch key", err)
 	}
-	reader, err := p.OpenMCP(ctx, issued.Token)
+	reader, err := ext.MCP(p).Open(ctx, issued.Token)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -113,7 +114,7 @@ func checkRevokedBatch(ctx context.Context, t *testing.T, p *flint.Panel, browse
 	if err := json.Unmarshal(data, &issued); err != nil || issued.Key.RevokeURL == "" {
 		t.Fatal("missing revoke action", err)
 	}
-	reader, err := p.OpenMCP(ctx, issued.Token)
+	reader, err := ext.MCP(p).Open(ctx, issued.Token)
 	if err != nil {
 		t.Fatal(err)
 	}

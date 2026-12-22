@@ -280,11 +280,11 @@ func addDashboardMember(t *testing.T, app *laraveltest.Client, panel *flint.Pane
 	t.Helper()
 	ctx, cancel := context.WithTimeout(app.Context(), 3*time.Second)
 	defer cancel()
-	if err := panel.StartAccess(ctx); err != nil {
+	if err := panel.Access().Start(ctx); err != nil {
 		t.Fatal(err)
 	}
-	defer panel.StopAccess()
-	if err := panel.WaitAccessReady(ctx); err != nil {
+	defer panel.Access().Stop()
+	if err := panel.Access().WaitReady(ctx); err != nil {
 		t.Fatal(err)
 	}
 	principal := func(address string) flint.Principal {
@@ -295,8 +295,8 @@ func addDashboardMember(t *testing.T, app *laraveltest.Client, panel *flint.Pane
 		}
 		return flint.Principal{Namespace: panelmodel.AdminNamespace, Subject: strconv.FormatInt(account.ID, 10)}
 	}
-	_, err := panel.ChangeAccess(flint.WithPrincipal(ctx, principal(independentEmail)), flint.AccessChange{
-		Operation: flint.AccessAddMember, Principal: principal(email), ExpectedGeneration: panel.AccessStatus().Generation,
+	_, err := panel.Access().Change(flint.WithPrincipal(ctx, principal(independentEmail)), flint.AccessChange{
+		Operation: flint.AccessAddMember, Principal: principal(email), ExpectedGeneration: panel.Access().Status().Generation,
 	})
 	if err != nil {
 		t.Fatal(err)

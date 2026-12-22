@@ -80,7 +80,7 @@ versions.mkdir(parents=True)
 shutil.copyfile(source / "go.mod", versions / (version + ".mod"))
 release_directories = (
     "telemetry", "inspector", "workflows",
-    "appearance", "authhub", "authmail", "oidc", "sociallogin", "cmd", "crud", "locks", "notifyhub", "otp", "resource", "realtime",
+    "appearance", "authmail", "ext", "sociallogin", "cmd", "crud", "otp", "resource", "realtime",
     "internal", "views", "ui/dist", "ui/scaffold", "ui/sdk", "ui/src/native",
     "ai", "dashboard", "datagrid", "form", "tags",
 )
@@ -90,6 +90,29 @@ with zipfile.ZipFile(versions / (version + ".zip"), "w", compression=zipfile.ZIP
         files.extend(path for path in (source / directory).rglob("*") if path.is_file())
     for path in files:
         archive.write(path, f"{module}@{version}/{path.relative_to(source).as_posix()}")
+
+starter_integrations = ("authhub", "notifyhub", "oidc")
+for name in starter_integrations:
+    submod = f"{module}/integrations/{name}"
+    subdir = source / "integrations" / name
+    subver = proxy / submod / "@v"
+    subver.mkdir(parents=True)
+    raw_mod = (subdir / "go.mod").read_text(encoding="utf-8")
+    clean_lines = [
+        line.replace(f"{module} v0.0.0", f"{module} {version}")
+        for line in raw_mod.splitlines()
+        if not line.strip().startswith("replace ")
+    ]
+    submod_bytes = ("\n".join(clean_lines) + "\n").encode("utf-8")
+    (subver / (version + ".mod")).write_bytes(submod_bytes)
+    (subver / (version + ".info")).write_text(
+        json.dumps({"Version": version, "Time": "2026-12-03T00:00:00Z"}), encoding="utf-8"
+    )
+    with zipfile.ZipFile(subver / (version + ".zip"), "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr(f"{submod}@{version}/go.mod", submod_bytes)
+        for path in sorted(subdir.rglob("*")):
+            if path.is_file() and path.name != "go.mod":
+                archive.write(path, f"{submod}@{version}/{path.relative_to(subdir).as_posix()}")
 
 # The application compiles against the downloaded module. Only its own
 # package imports change when it moves out of the Flint module.
@@ -179,9 +202,10 @@ def starter_dependency(path):
 
 gateway = starter_dependency("github.com/assurrussa/gowebsocket")
 compression = starter_dependency("github.com/klauspost/compress")
+integration_reqs = "".join(f"\t{module}/integrations/{name} {version}\n" for name in starter_integrations)
 (consumer / "go.mod").write_text(
     f"module example.test/flint-consumer\n\ngo 1.27.5\n\n"
-    f"require (\n\t{module} {version}\n\t{gateway}\n\t{compression}\n\tgithub.com/gorilla/websocket v1.5.3\n)\n",
+    f"require (\n\t{module} {version}\n{integration_reqs}\t{gateway}\n\t{compression}\n\tgithub.com/gorilla/websocket v1.5.3\n)\n",
     encoding="utf-8",
 )
 sums = set((source / "go.sum").read_text().splitlines())

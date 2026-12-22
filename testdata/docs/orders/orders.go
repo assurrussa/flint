@@ -1,4 +1,4 @@
-// Package orders shows how a host can present the same table to two audiences.
+// Package orders shows how one resource adapts its fields by role and record state.
 package orders
 
 import (
@@ -20,6 +20,7 @@ type Order struct {
 	ID, OrganizationID, Revision int64
 	Customer, Item, Note         string
 	Cost, Margin                 int64
+	Settled                      bool
 }
 
 type Membership struct {
@@ -27,19 +28,8 @@ type Membership struct {
 	Role           string
 }
 
-const (
-	managerOrders    = "orders"
-	accountingOrders = "accounting-orders"
-)
-
-func (m Membership) resource() string {
-	switch m.Role {
-	case "manager":
-		return managerOrders
-	case "accountant":
-		return accountingOrders
-	}
-	return ""
+func (m Membership) valid() bool {
+	return m.OrganizationID > 0 && (m.Role == "manager" || m.Role == "accountant")
 }
 
 // Directory reads the current organization and role from trusted host storage.
@@ -53,7 +43,7 @@ func Panel(client flint.Client, lookup Directory) (*flint.Panel, *audit.Journal)
 		if err != nil {
 			return Membership{}, errors.Join(flint.ErrAccessUnavailable, err)
 		}
-		if m.OrganizationID <= 0 || m.resource() == "" {
+		if !m.valid() {
 			return Membership{}, flint.ErrAccessDenied
 		}
 		return m, nil
@@ -72,29 +62,13 @@ func Panel(client flint.Client, lookup Directory) (*flint.Panel, *audit.Journal)
 	}
 	journal := orderJournal(current)
 	cfg := flint.Config{Client: client, BasePath: "/office", Authorize: admit, Journal: journal}
-	return flint.New(cfg, flint.Dashboard(), flint.Sidebar(), flint.CRUD(
-		orders(managerOrders, "Orders", current),
-		orders(accountingOrders, "Accounting", current),
-	)), journal
+	return flint.New(cfg, flint.Dashboard(), flint.Sidebar(), flint.CRUD(orders(current))), journal
 }
 
-func orders(key, title string, current func(context.Context) Membership) flint.Registration {
-	columns := []flint.Field{
-		fields.Text("customer", "Customer"),
-		fields.Text("item", "Item"),
-		fields.Text("note", "Note", fields.Editable(), fields.HideOnIndex()),
-	}
-	download := []string{"customer", "item"}
-	if key == accountingOrders {
-		columns = append(columns,
-			fields.Integer("cost", "Cost", fields.Editable()),
-			fields.Integer("margin", "Margin"),
-		)
-		download = append(download, "cost", "margin")
-	}
+func orders(current func(context.Context) Membership) flint.Registration {
 	allow := func(ctx context.Context, op resource.Operation, row *Order) error {
 		m := current(ctx)
-		if m.resource() != key || (row != nil && row.OrganizationID != m.OrganizationID) {
+		if !m.valid() || (row != nil && row.OrganizationID != m.OrganizationID) {
 			return resource.ErrForbidden
 		}
 		if op == resource.List || op == resource.Export || (op == resource.Update && row != nil) {
@@ -103,25 +77,49 @@ func orders(key, title string, current func(context.Context) Membership) flint.R
 		return resource.ErrForbidden
 	}
 	return flint.Model(flint.Resource[Order]{
-		Key: key, Title: title, Fields: columns,
+		Key: "orders", Title: "Orders",
+		Fields: []flint.Field{
+			fields.Text("customer", "Customer", fields.Sortable(), fields.Searchable()),
+			fields.Text("item", "Item"),
+			fields.Text("note", "Note", fields.Editable(), fields.HideOnIndex()),
+			fields.Integer("cost", "Cost", fields.Editable(), fields.Sortable()),
+			fields.Integer("margin", "Margin"),
+			fields.Boolean("settled", "Settled"),
+		},
 		Concurrency:  flint.Concurrency{RevisionColumn: "revision"},
 		Presentation: resource.Presentation{LazyDetail: true},
 	}, flint.ModelOptions[Order]{
 		Scope: func(ctx context.Context, q *model.Builder[Order]) *model.Builder[Order] {
 			m := current(ctx)
-			if m.resource() != key {
+			if !m.valid() {
 				return q.WhereRaw("1 = 0")
 			}
 			return q.WhereEq("organization_id", m.OrganizationID)
 		},
 		Authorize: allow,
-		History: flint.History[Order]().Fields(append(download, "note")...).
+		AuthorizeFields: func(ctx context.Context) (resource.FieldPolicy, error) {
+			switch current(ctx).Role {
+			case "accountant":
+				return resource.AllFields(), nil
+			case "manager":
+				return resource.AllFields().Hide("cost", "margin"), nil
+			default:
+				return resource.NoFields(), resource.ErrForbidden
+			}
+		},
+		AuthorizeRecordFields: func(_ context.Context, row Order) (resource.FieldPolicy, error) {
+			if row.Settled {
+				return resource.AllFields().ReadOnly("cost"), nil
+			}
+			return resource.AllFields(), nil
+		},
+		History: flint.History[Order]().Fields("customer", "item", "note", "cost", "margin").
 			AuthorizeView(func(ctx context.Context, row Order) error {
 				return allow(ctx, resource.List, &row)
 			}).Scope(func(_ context.Context, row Order) (string, error) {
 			return scope(row.OrganizationID), nil
 		}),
-		Export: flint.Export[Order]().Fields(download...).Formats(excel.CSV, excel.XLSX).
+		Export: flint.Export[Order]().Fields("customer", "item", "cost", "margin").Formats(excel.CSV, excel.XLSX).
 			Authorize(func(ctx context.Context) error {
 				return allow(ctx, resource.Export, nil)
 			}),
@@ -130,7 +128,7 @@ func orders(key, title string, current func(context.Context) Membership) flint.R
 
 func scope(id int64) string { return "organization/" + strconv.FormatInt(id, 10) }
 
-// A direct journal read also checks the original scope and current order.
+// A direct journal read checks the original scope and current order ownership.
 func orderJournal(current func(context.Context) Membership) *audit.Journal {
 	type subject struct{ org, id int64 }
 	visible := laravel.OnceFor(func(ctx context.Context, s subject) (bool, error) {
@@ -139,7 +137,7 @@ func orderJournal(current func(context.Context) Membership) *audit.Journal {
 	return audit.New(audit.Config{Authorize: func(ctx context.Context, event audit.Entry) error {
 		m := current(ctx)
 		id, err := strconv.ParseInt(event.RecordID, 10, 64)
-		if err != nil || m.resource() == "" || event.Resource != m.resource() || event.Scope != scope(m.OrganizationID) {
+		if err != nil || !m.valid() || event.Resource != "orders" || event.Scope != scope(m.OrganizationID) {
 			return audit.ErrForbidden
 		}
 		ok, err := visible(ctx, subject{m.OrganizationID, id})

@@ -91,7 +91,7 @@ func TestResourceListScope(t *testing.T) {
 		AssertProp("rows.0.values.name", "local").AssertPropMissing("filters.city")
 	app.Get(path+"?filter.city=2").AssertOK().AssertProp("total", 2).AssertProp("filters.city", "2")
 	ctx := flint.WithPrincipal(app.Context(), actor)
-	if n, err := panel.CountRecords(ctx, "entries"); err != nil || n != 1 {
+	if n, err := panel.Records().Count(ctx, "entries"); err != nil || n != 1 {
 		t.Fatalf("default count = %d, %v", n, err)
 	}
 	for _, tc := range []struct {
@@ -105,7 +105,7 @@ func TestResourceListScope(t *testing.T) {
 		{map[string]string{resource.Search: " inactive "}, "inactive"},
 	} {
 		query := resource.Query{Filters: tc.filters}
-		page, err := panel.ListRecords(ctx, "entries", query)
+		page, err := panel.Records().List(ctx, "entries", query)
 		if err != nil || len(page.Records) != 1 || page.Records[0].Values["name"] != tc.name || tc.filters["city"] == "mutated" {
 			t.Fatalf("list %v = %+v, %v", tc.filters, page, err)
 		}
@@ -114,13 +114,13 @@ func TestResourceListScope(t *testing.T) {
 	assertScopedListDetails(t, ctx, panel, app)
 	before := calls
 	for _, filters := range []map[string]string{{"unknown": "x"}, {"city": "bad"}, {resource.Search: strings.Repeat(" ", 1025)}} {
-		_, err := panel.ListRecords(ctx, "entries", resource.Query{Filters: filters})
+		_, err := panel.Records().List(ctx, "entries", resource.Query{Filters: filters})
 		if !errors.Is(err, resource.ErrInvalidQuery) || calls != before {
 			t.Fatalf("invalid input reached list scope: %v, %v", filters, err)
 		}
 	}
 	denied := resource.Query{Filters: map[string]string{"city": "3"}}
-	if _, err := panel.ListRecords(ctx, "entries", denied); !errors.Is(err, resource.ErrForbidden) {
+	if _, err := panel.Records().List(ctx, "entries", denied); !errors.Is(err, resource.ErrForbidden) {
 		t.Fatalf("list scope error = %v", err)
 	}
 }
@@ -130,13 +130,13 @@ func assertScopedListDetails(t *testing.T, ctx context.Context, panel *flint.Pan
 	// The selected city and the search-only result are outside the default
 	// list. A link to either record must still enforce the original team.
 	for id, want := range map[string]string{"2": "remote", "3": "inactive"} {
-		detail, err := panel.ReadRecord(ctx, "entries", id)
+		detail, err := panel.Records().Read(ctx, "entries", id)
 		if err != nil || detail.Values["name"] != want {
 			t.Fatalf("detail %s = %+v, %v", id, detail, err)
 		}
 		app.Get("/office/entries/"+id+"/view").AssertOK().AssertProp("openRecord.values.name", want)
 	}
-	if _, err := panel.ReadRecord(ctx, "entries", "4"); !errors.Is(err, resource.ErrNotFound) {
+	if _, err := panel.Records().Read(ctx, "entries", "4"); !errors.Is(err, resource.ErrNotFound) {
 		t.Fatalf("other team detail = %v", err)
 	}
 	app.Get("/office/entries/4/view").AssertStatus(http.StatusNotFound)
@@ -152,7 +152,7 @@ func assertScopedListExport(t *testing.T, ctx context.Context, panel *flint.Pane
 			filters["city"] = city
 			filters["name"] = want
 		}
-		file, err := panel.ExportRecords(ctx, "entries", flint.ExportRequest{Format: excel.CSV, Filters: filters})
+		file, err := panel.Records().Export(ctx, "entries", flint.ExportRequest{Format: excel.CSV, Filters: filters})
 		if err != nil {
 			t.Fatal(err)
 		}

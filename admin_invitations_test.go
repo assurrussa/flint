@@ -96,15 +96,15 @@ func TestInvitationRecoveryIsolation(t *testing.T) {
 
 func startInvitationTestAccess(t *testing.T, ctx context.Context, panel *flint.Panel) {
 	t.Helper()
-	if err := panel.StartAccess(ctx); err != nil {
+	if err := panel.Access().Start(ctx); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(panel.StopAccess)
+	t.Cleanup(panel.Access().Stop)
 
 	ready, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	if err := panel.WaitAccessReady(ready); err != nil {
-		t.Fatalf("invitation fixture access did not become ready: %v (last load error: %s)", err, panel.AccessStatus().LastError)
+	if err := panel.Access().WaitReady(ready); err != nil {
+		t.Fatalf("invitation fixture access did not become ready: %v (last load error: %s)", err, panel.Access().Status().LastError)
 	}
 }
 
@@ -180,7 +180,7 @@ func checkInvitationHTTP(t *testing.T, driver db.Driver, dsn string) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		_ = panel.RunAuthMail(ctx)
+		_ = panel.Auth().RunMail(ctx)
 	}()
 	t.Cleanup(func() { cancel(); <-done })
 	message := mailbox.requireEvent(t, "admin_invite")
@@ -210,7 +210,7 @@ func checkInvitationHTTP(t *testing.T, driver db.Driver, dsn string) {
 		t.Fatal("invitation retry must keep the proof in the native form only")
 	}
 	confirm.Set("confirmation", invitedPassword)
-	generation := panel.AccessStatus().Generation
+	generation := panel.Access().Status().Generation
 	sendAdminCookieRequest(t, client, http.MethodPost, link.Path, confirm, guest).AssertRedirect(inviteLogin)
 	// Acceptance itself has not authenticated the browser.
 	sendAdminCookieRequest(t, client, http.MethodGet, "/panel", nil, guest).AssertRedirect(inviteLogin)
@@ -219,7 +219,7 @@ func checkInvitationHTTP(t *testing.T, driver db.Driver, dsn string) {
 	sendAdminCookieRequest(t, client, http.MethodPost, link.Path, confirm, flintWireCookie(t, second)).
 		AssertStatus(http.StatusUnprocessableEntity)
 	deadline := time.Now().Add(3 * time.Second)
-	for panel.AccessStatus().Generation <= generation {
+	for panel.Access().Status().Generation <= generation {
 		if time.Now().After(deadline) {
 			t.Fatal("accepted account did not refresh RBAC")
 		}
@@ -529,7 +529,7 @@ func grantInvitationRecovery(
 		client.Do(request).AssertOK()
 	}
 	deadline := time.Now().Add(3 * time.Second)
-	for flintPanel.AccessStatus().Generation < current.Snapshot.Generation+uint64(len(changes)) {
+	for flintPanel.Access().Status().Generation < current.Snapshot.Generation+uint64(len(changes)) {
 		if time.Now().After(deadline) {
 			t.Fatal("assigned recovery capability did not reach the panel")
 		}
@@ -647,7 +647,7 @@ func checkDisabledInvitationMail(
 	}
 	runCtx, stop := context.WithCancel(app.Context())
 	done := make(chan error, 1)
-	go func() { done <- disabled.RunAuthMail(runCtx) }()
+	go func() { done <- disabled.Auth().RunMail(runCtx) }()
 	defer func() {
 		stop()
 		if err := <-done; !errors.Is(err, context.Canceled) {
@@ -739,10 +739,10 @@ func checkInvitedAccountMFA(t *testing.T, options laravel.Options, env map[strin
 	)
 	options.Packages = []laravel.Package{panel}
 	app := laraveltest.New(t, options, laraveltest.Env(env))
-	if err := panel.StartAccess(app.Context()); err != nil {
+	if err := panel.Access().Start(app.Context()); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(panel.StopAccess)
+	t.Cleanup(panel.Access().Stop)
 	waitForAccess(t, panel)
 	client := app.Client.WithoutRedirects()
 	page := sendAdminCookieRequest(t, client, http.MethodGet, inviteLogin, nil).AssertOK()

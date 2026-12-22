@@ -17,20 +17,31 @@ func validateValues[V any](
 	fields []binding, operation resource.Operation, supplied map[string]V,
 	decode func(binding, V, bool, resource.Operation) (any, fieldProblem),
 ) (map[string]any, error) {
+	return validateValuesFor(fields, operation, supplied, decode, resolvedFieldPolicy{})
+}
+
+func validateValuesFor[V any](
+	fields []binding, operation resource.Operation, supplied map[string]V,
+	decode func(binding, V, bool, resource.Operation) (any, fieldProblem),
+	fp resolvedFieldPolicy,
+) (map[string]any, error) {
 	validated := make(map[string]any, len(supplied))
 	problems := make(map[string]fieldProblem)
 	matched := 0
 	for _, field := range fields {
 		raw, provided := supplied[field.field.Key]
-		if provided {
-			matched++
-		}
-		if !field.writable(operation) {
+		if !fp.canWrite(field.field, operation) {
 			if provided {
-				problems[field.field.Key] = fieldProblem{code: "field_readonly", message: "This field cannot be written."}
+				if !fp.restricted || fp.canRead(field.field) {
+					matched++
+					problems[field.field.Key] = fieldProblem{code: fieldReadOnlyCode, message: fieldReadOnlyMessage}
+				}
 			}
 
 			continue
+		}
+		if provided {
+			matched++
 		}
 		value, problem := decode(field, raw, provided, operation)
 		if provided && problem.code == "" && field.field.Rating != nil {

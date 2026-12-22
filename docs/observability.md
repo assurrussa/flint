@@ -89,8 +89,8 @@ seconds and on shutdown. Use one directory per pair, with an absolute path,
 mode `0700` and no symlink at that path. The files are owner-only. The host
 controls collector access, network exposure and removal of stale files after
 shutdown or opt-out. For an existing protected exporter use
-`prometheus.Write(w, monitor, worker)` from
-`github.com/assurrussa/flint/telemetry/prometheus`. Flint registers no
+`telemetry.WritePrometheus(w, monitor, worker)` from
+`github.com/assurrussa/flint/telemetry`. Flint registers no
 metrics endpoint. Labels are limited to process, status class, outcome,
 phase and cache tier. SQL, table and job names, URLs, filters and record
 identifiers stay out of the export.

@@ -5,7 +5,7 @@ import re
 import subprocess
 
 from release_policy import SERIES, matches
-from release_modules import ADAPTERS, CORE, UPLOADS, MEDIA, MODULES, pin_dependencies
+from release_modules import ADAPTERS, CORE, DEPENDENCIES, UPLOADS, MEDIA, MODULES, pin_dependencies
 
 PATCHES = ('01-core-adapters.patch', '02-mediaresizer.patch', '03-starter.patch')
 
@@ -139,8 +139,9 @@ def prepare_candidate(work, env, root, commit, go, versions):
     freeze(CORE)
     direct = [path for path in ADAPTERS if path != MEDIA]
     for module in direct:
-        pin_dependencies(checkout / module.removeprefix(CORE + '/'), {CORE: pins[CORE]})
-    record(PATCHES[0], [path.removeprefix(CORE + '/') for path in direct])
+        if DEPENDENCIES[module]:
+            pin_dependencies(checkout / module.removeprefix(CORE + '/'), {key: pins[key] for key in DEPENDENCIES[module]})
+    record(PATCHES[0], [path.removeprefix(CORE + '/') for path in direct if DEPENDENCIES[path]])
     for module in direct:
         freeze(module)
     pin_dependencies(checkout / 'integrations/mediaresizer', {key: pins[key] for key in (CORE, UPLOADS)})

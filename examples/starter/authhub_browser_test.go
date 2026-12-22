@@ -144,19 +144,19 @@ func grantSSOEditor(ctx context.Context, t *testing.T, p *flint.Panel, issuer st
 		flint.ResourcePermission("demo-products", resource.List), flint.ResourcePermission("demo-products", resource.Update),
 		flint.ResourcePermission("demo-sellers", resource.List),
 	}}
-	generation := p.AccessStatus().Generation
+	generation := p.Access().Status().Generation
 	for _, change := range []flint.AccessChange{
 		{Operation: flint.AccessAddMember, Principal: editor},
 		{Operation: flint.AccessCreateRole, Role: role},
 		{Operation: flint.AccessAssignRole, Assignment: flint.AccessAssignment{Principal: editor, RoleID: role.ID}},
 	} {
 		change.ExpectedGeneration = generation
-		generation, err = p.ChangeAccess(manager, change)
+		generation, err = p.Access().Change(manager, change)
 		if err != nil {
 			t.Fatal(err)
 		}
 	}
-	waitManagedMedia(t, "editor grants were not published", func() bool { return p.AccessStatus().Generation >= generation })
+	waitManagedMedia(t, "editor grants were not published", func() bool { return p.Access().Status().Generation >= generation })
 	return editor
 }
 

@@ -5,7 +5,7 @@ import { defineConfig } from 'vite'
 export default defineConfig(async ({ mode }) => {
   if (!['react', 'vue'].includes(mode)) throw new Error('Expected React or Vue')
   const { flintBuild } = await import('@assurrussa/flint-' + mode + '/build')
-  const config = await flintBuild(mode, { entry: './gallery.ts' })
+  const config = await flintBuild(mode, { entry: './gallery.ts', gallery: true })
   // The docs have one route. Keep shared dependencies in the first render,
   // then fetch the remaining examples and their sources in one background chunk.
   const split = config.build.rolldownOptions.output.codeSplitting

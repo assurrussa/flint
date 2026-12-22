@@ -4,18 +4,13 @@ go 1.27.5
 
 require (
 	github.com/assurrussa/gocache v0.2.2
-	github.com/assurrussa/gonotify v0.7.1
-	github.com/assurrussa/gossoclient v0.7.0
 	github.com/assurrussa/laravel-go-audit v0.1.0
 	github.com/assurrussa/laravel-go-excel v0.1.0
-	github.com/assurrussa/locker v0.1.0
 	github.com/boombuler/barcode v1.1.0
-	github.com/coreos/go-oidc/v3 v3.21.0
 	github.com/redis/go-redis/v9 v9.23.0
 	go.laravel.com v0.4.0
 	golang.org/x/image v0.46.0
 	golang.org/x/mod v0.42.0
-	golang.org/x/oauth2 v0.37.0
 	golang.org/x/text v0.44.0
 )
 
@@ -26,7 +21,6 @@ require (
 	github.com/dustin/go-humanize v1.1.0 // indirect
 	github.com/gabriel-vasile/mimetype v1.4.16 // indirect
 	github.com/gertd/go-pluralize v0.2.1 // indirect
-	github.com/go-jose/go-jose/v4 v4.1.6 // indirect
 	github.com/go-logr/logr v1.4.4 // indirect
 	github.com/go-logr/stdr v1.2.2 // indirect
 	github.com/go-sql-driver/mysql v1.10.1 // indirect

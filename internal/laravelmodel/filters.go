@@ -15,11 +15,12 @@ import (
 const maxFilterLength = 1024
 
 type filterBinding[T any] struct {
-	descriptor resource.Filter
-	fieldKey   string // Public field targeted by an exact or toggle filter.
-	prepare    func(string, map[string]managerProjection[T]) (crud.Predicate[T], error)
-	legacy     bool
-	trimSearch bool
+	descriptor   resource.Filter
+	fieldKey     string // Public field targeted by an exact or toggle filter.
+	searchFields []binding
+	prepare      func(string, map[string]managerProjection[T], resolvedFieldPolicy) (crud.Predicate[T], error)
+	legacy       bool
+	trimSearch   bool
 }
 
 type filterModel[T any] interface {
@@ -139,7 +140,7 @@ func bindFilter[T any](filter crud.Filter[T], fields map[string]binding) (filter
 
 	return filterBinding[T]{
 		descriptor: metadata,
-		prepare: func(value string, _ map[string]managerProjection[T]) (crud.Predicate[T], error) {
+		prepare: func(value string, _ map[string]managerProjection[T], _ resolvedFieldPolicy) (crud.Predicate[T], error) {
 			return filter.Prepare(value)
 		},
 	}, nil
@@ -162,7 +163,7 @@ func exactFilter[T any](field binding, legacy bool) filterBinding[T] {
 		},
 		fieldKey: field.field.Key,
 		legacy:   legacy,
-		prepare: func(raw string, projections map[string]managerProjection[T]) (crud.Predicate[T], error) {
+		prepare: func(raw string, projections map[string]managerProjection[T], _ resolvedFieldPolicy) (crud.Predicate[T], error) {
 			parsed, err := field.parseFilter(raw)
 			if err != nil {
 				return nil, err
@@ -194,8 +195,8 @@ func uniqueFilters[T any](filters []filterBinding[T]) error {
 	return nil
 }
 
-func (s *store[T]) prepareFilters(
-	values map[string]string, projections map[string]managerProjection[T],
+func (s *store[T]) prepareFiltersFor(
+	values map[string]string, projections map[string]managerProjection[T], fp resolvedFieldPolicy,
 ) ([]crud.Predicate[T], error) {
 	predicates := make([]crud.Predicate[T], 0, len(values))
 	unmatched := len(values)
@@ -204,6 +205,9 @@ func (s *store[T]) prepareFilters(
 		if !provided {
 			continue
 		}
+		if fp.restricted && !s.filterAllowed(filter, nil, fp) {
+			return nil, resource.ErrInvalidQuery
+		}
 		unmatched--
 		if value == "" && !filter.legacy {
 			continue
@@ -211,7 +215,7 @@ func (s *store[T]) prepareFilters(
 		if len(value) > maxFilterLength {
 			return nil, resource.ErrInvalidQuery
 		}
-		predicate, err := filter.prepare(value, projections)
+		predicate, err := filter.prepare(value, projections, fp)
 		if err != nil {
 			return nil, resource.ErrInvalidQuery
 		}

@@ -146,7 +146,7 @@ func (s *store[T]) compileRead(spec ReadSpec) (ReadPlan, error) {
 // Preserve the host's Scope and any relations a row scope resolver may inspect.
 // Only the copy loses presentation bindings. Other users of the store keep them.
 func (s *store[T]) scalarReadStore() *store[T] {
-	if s.options.AccessScopes != nil || len(s.relations)+len(s.projectedRelations)+len(s.managers) == 0 {
+	if s.options.AccessScopes != nil || s.hasRecordFieldPolicy() || len(s.relations)+len(s.projectedRelations)+len(s.managers) == 0 {
 		return s
 	}
 	scalar := *s
@@ -248,33 +248,103 @@ func (b binding) readField() ReadField {
 	return field
 }
 
+// ReadCatalogFor returns the catalog narrowed by the caller's dynamic field policy.
+func ReadCatalogFor(ctx context.Context, plan ReadPlan) (ReadCatalog, error) {
+	if scoped, ok := plan.(interface {
+		catalogFor(ctx context.Context) (ReadCatalog, error)
+	}); ok {
+		return scoped.catalogFor(ctx)
+	}
+	return plan.Catalog(), nil
+}
+
 func (p *readProjection[T]) Catalog() ReadCatalog {
-	filters := slices.Clone(p.filters)
-	for i := range filters {
-		filters[i].Choices = slices.Clone(filters[i].Choices)
+	return p.catalogForPolicy(resolvedFieldPolicy{})
+}
+
+func (p *readProjection[T]) catalogFor(ctx context.Context) (ReadCatalog, error) {
+	fp, err := p.store.schemaFieldPolicy(ctx)
+	if err != nil {
+		return ReadCatalog{}, err
+	}
+	return p.catalogForPolicy(fp), nil
+}
+
+func (p *readProjection[T]) catalogForPolicy(fp resolvedFieldPolicy) ReadCatalog {
+	list := filterReadableBindings(p.list, fp)
+	detail := filterReadableBindings(p.detail, fp)
+	var sums []binding
+	var sorts []string
+	var filters []ReadField
+	if len(list) > 0 {
+		sums = filterReadableBindings(p.sums, fp)
+		sorts = p.sortsFor(fp)
+		filters = p.filtersFor(fp)
 	}
 	return ReadCatalog{
 		Key: p.store.descriptor.Key, Title: p.store.descriptor.Title,
-		Summary: readFields(p.sums), List: readFields(p.list), Detail: readFields(p.detail), Filters: filters,
-		Sorts: slices.Clone(p.sorts), PageSize: p.pageSize,
+		Summary: readFields(sums), List: readFields(list), Detail: readFields(detail), Filters: filters,
+		Sorts: sorts, PageSize: p.pageSize,
 	}
+}
+
+func filterReadableBindings(fields []binding, fp resolvedFieldPolicy) []binding {
+	if !fp.restricted {
+		return fields
+	}
+	out := make([]binding, 0, len(fields))
+	for _, b := range fields {
+		if fp.canRead(b.field) {
+			out = append(out, b)
+		}
+	}
+	return out
+}
+
+func (p *readProjection[T]) sortsFor(fp resolvedFieldPolicy) []string {
+	if !fp.restricted {
+		return slices.Clone(p.sorts)
+	}
+	out := make([]string, 0, len(p.sorts))
+	for _, key := range p.sorts {
+		if f, ok := p.store.fieldByKey(key); ok && fp.canRead(f) {
+			out = append(out, key)
+		}
+	}
+	return out
+}
+
+func (p *readProjection[T]) filtersFor(fp resolvedFieldPolicy) []ReadField {
+	out := make([]ReadField, 0, len(p.filters))
+	for _, filter := range p.filters {
+		if fp.restricted {
+			f, ok := p.store.fieldByKey(filter.Key)
+			if !ok || !fp.canRead(f) {
+				continue
+			}
+		}
+		copied := filter
+		copied.Choices = slices.Clone(filter.Choices)
+		out = append(out, copied)
+	}
+	return out
 }
 
 func (p *readProjection[T]) Authorize(ctx context.Context) error {
 	return p.store.Authorize(ctx, resource.List)
 }
 
-func (p *readProjection[T]) accepts(q resource.Query) bool {
+func (p *readProjection[T]) acceptsFor(q resource.Query, sorts []string, filters []ReadField) bool {
 	if q.View != "" || q.PageURL != nil || q.Cursor != "" || q.Page < 0 || q.Page > maxReadPage ||
-		q.PageSize != 0 && q.PageSize != p.pageSize || q.Sort != (resource.Sort{}) && !slices.Contains(p.sorts, q.Sort.Key) {
+		q.PageSize != 0 && q.PageSize != p.pageSize || q.Sort != (resource.Sort{}) && !slices.Contains(sorts, q.Sort.Key) {
 		return false
 	}
 	for key, value := range q.Filters {
-		i := slices.IndexFunc(p.filters, func(f ReadField) bool { return f.Key == key })
+		i := slices.IndexFunc(filters, func(f ReadField) bool { return f.Key == key })
 		if i < 0 || value == "" {
 			return false
 		}
-		choices := p.filters[i].Choices
+		choices := filters[i].Choices
 		if len(choices) != 0 && !slices.ContainsFunc(choices, func(c resource.Choice) bool { return c.Value == value }) {
 			return false
 		}
@@ -289,12 +359,20 @@ func (p *readProjection[T]) List(ctx context.Context, q resource.Query) (ReadPag
 	if err := p.Authorize(ctx); err != nil {
 		return ReadPage{}, err
 	}
-	if !p.accepts(q) {
+	schemaFP, err := p.store.schemaFieldPolicy(ctx)
+	if err != nil {
+		return ReadPage{}, err
+	}
+	listCols := filterReadableBindings(p.list, schemaFP)
+	if len(listCols) == 0 {
+		return ReadPage{}, resource.ErrForbidden
+	}
+	if !p.acceptsFor(q, p.sortsFor(schemaFP), p.filtersFor(schemaFP)) {
 		return ReadPage{}, resource.ErrInvalidQuery
 	}
 	q.PageSize = p.pageSize
-	result, err := p.store.readPage(ctx, q, func() (*model.Builder[T], error) {
-		return p.store.listQuery(ctx, q.Filters, false)
+	result, err := p.store.readPageFor(ctx, q, schemaFP, func() (*model.Builder[T], error) {
+		return p.store.listQueryFor(ctx, q.Filters, false, schemaFP)
 	})
 	if err != nil {
 		return ReadPage{}, err
@@ -308,7 +386,11 @@ func (p *readProjection[T]) List(ctx context.Context, q resource.Query) (ReadPag
 		if err := p.store.checkVisibility(ctx, &result.Rows[i]); err != nil {
 			return ReadPage{}, err
 		}
-		item, err := p.values(result.Rows[i], p.list)
+		rowFP, err := p.store.recordFieldPolicy(ctx, schemaFP, result.Rows[i])
+		if err != nil {
+			return ReadPage{}, err
+		}
+		item, err := p.values(result.Rows[i], filterReadableBindings(listCols, rowFP))
 		if err != nil {
 			return ReadPage{}, err
 		}
@@ -325,7 +407,15 @@ func (p *readProjection[T]) Read(ctx context.Context, id string) (map[string]any
 	if err != nil {
 		return nil, err
 	}
-	return p.values(*row, p.detail)
+	rowFP, err := p.store.effectiveFieldPolicy(ctx, row)
+	if err != nil {
+		return nil, err
+	}
+	detailCols := filterReadableBindings(p.detail, rowFP)
+	if len(detailCols) == 0 {
+		return nil, resource.ErrForbidden
+	}
+	return p.values(*row, detailCols)
 }
 
 func (p *readProjection[T]) values(row T, fields []binding) (map[string]any, error) {
@@ -388,7 +478,15 @@ func (p *readProjection[T]) ReadVersion(ctx context.Context, id string) (map[str
 	if err != nil {
 		return nil, "", err
 	}
-	out, err := p.values(*row, p.detail)
+	rowFP, err := p.store.effectiveFieldPolicy(ctx, row)
+	if err != nil {
+		return nil, "", err
+	}
+	detailCols := filterReadableBindings(p.detail, rowFP)
+	if len(detailCols) == 0 {
+		return nil, "", resource.ErrForbidden
+	}
+	out, err := p.values(*row, detailCols)
 	return out, p.store.historyRevision(*row), err
 }
 
@@ -414,6 +512,14 @@ func (p *readProjection[T]) ReadUpdateVersion(ctx context.Context, plan Proposal
 	if err = w.store.authorize(ctx, resource.Update, row); err != nil {
 		return nil, "", err
 	}
-	out, err := p.values(*row, p.detail)
+	rowFP, err := w.store.effectiveFieldPolicy(ctx, row)
+	if err != nil {
+		return nil, "", err
+	}
+	detailCols := filterReadableBindings(p.detail, rowFP)
+	if len(detailCols) == 0 {
+		return nil, "", resource.ErrForbidden
+	}
+	out, err := p.values(*row, detailCols)
 	return out, w.store.historyRevision(*row), err
 }

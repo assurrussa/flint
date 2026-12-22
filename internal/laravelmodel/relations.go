@@ -405,12 +405,22 @@ func compileRelations[T any](declared []Relation[T], fields []binding, bulk []re
 }
 
 func (s *store[T]) withRelations(ctx context.Context, query *model.Builder[T]) (*model.Builder[T], error) {
+	return s.withRelationsFor(ctx, query, resolvedFieldPolicy{})
+}
+
+func (s *store[T]) withRelationsFor(
+	ctx context.Context, query *model.Builder[T], fp resolvedFieldPolicy,
+) (*model.Builder[T], error) {
+	skipHidden := fp.restricted && s.options.AccessScopes == nil && !s.hasRecordFieldPolicy()
 	if len(s.projectedRelations) > 0 {
 		managed, err := s.projectionScopes(ctx, query)
 		if err != nil {
 			return nil, err
 		}
 		for _, name := range s.projectedRelations {
+			if skipHidden && !s.projectedRelationReadable(name, fp) {
+				continue
+			}
 			if scope, ok := managed[name]; ok {
 				query = scope.load(query)
 			} else {
@@ -426,6 +436,9 @@ func (s *store[T]) withRelations(ctx context.Context, query *model.Builder[T]) (
 		return nil, err
 	}
 	for _, related := range s.relations {
+		if skipHidden && !fp.canRead(related.field.field) {
+			continue
+		}
 		query, err = related.load(conn.Context(ctx), query)
 		if err != nil {
 			return nil, err
@@ -434,13 +447,22 @@ func (s *store[T]) withRelations(ctx context.Context, query *model.Builder[T]) (
 	return query, nil
 }
 
-func (s *store[T]) formChoices(
+func (s *store[T]) projectedRelationReadable(name string, fp resolvedFieldPolicy) bool {
+	for _, field := range s.fields {
+		if field.projection != nil && field.projection.name == name && fp.canRead(field.field) {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *store[T]) formChoicesFor(
 	ctx context.Context, query *model.Builder[T], op resource.Operation, row reflect.Value, filters map[string]string,
-	record resource.Record,
+	record resource.Record, fp resolvedFieldPolicy,
 ) (resource.Record, error) {
-	record = s.staticFormChoices(op, record)
+	record = s.staticFormChoicesFor(op, record, fp)
 	for _, m := range s.many {
-		if m.treeLookup() != nil && m.validationBinding().writable(op) {
+		if m.treeLookup() != nil && fp.canWrite(m.metadata(), op) {
 			record.TreeFields = append(record.TreeFields, m.metadata().Key)
 		}
 	}
@@ -452,7 +474,7 @@ func (s *store[T]) formChoices(
 		return resource.Record{}, err
 	}
 	for _, relation := range s.relations {
-		if !relation.field.writable(op) {
+		if !fp.canWrite(relation.field.field, op) {
 			continue
 		}
 		if err := s.applyRelationFormChoice(ctx, conn, relation, op, row, filters, &record); err != nil {

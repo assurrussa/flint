@@ -92,7 +92,10 @@ func (s *Service) grantWrites(ctx context.Context, g *mcpGrant, w writeSelection
 			continue
 		}
 		key := granted.Key
-		option := s.proposalOption(ctx, s.spec(key))
+		option, err := s.proposalOption(ctx, s.spec(key))
+		if err != nil {
+			return err
+		}
 		if c != nil {
 			option.Resource = c.restrict(option.Resource)
 		}

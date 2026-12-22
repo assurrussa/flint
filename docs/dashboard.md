@@ -140,7 +140,7 @@ For a live count in the sidebar, use
 | --- | --- |
 | A post was saved and the author is still on the page | Set `Success` on the [form](forms.md) or [grid action](grids.md#offer-row-actions). |
 | A custom page completes a command | Call the SDK's [`notify`](custom-pages.md#connect-actions-to-the-shell) after the response succeeds. |
-| A moderator needs a message they can revisit | Enable [NotificationCenter](notification-center.md) and call `panel.Notify` with a verified recipient and a stable event key. |
+| A moderator needs a message they can revisit | Enable [NotificationCenter](notification-center.md) and call `panel.Inbox().Notify` with a verified recipient and a stable event key. |
 | An import or export finishes later | Use [background operation notices](notification-preferences.md#send-a-background-operation-notice) and the host's Laravel worker. |
 
 A temporary message never creates an inbox record by itself. Choose the
@@ -163,7 +163,7 @@ calls this function with its Laravel application context.
 <!-- source: testdata/docs/office/notifications.go | func ExportReady -->
 ```go
 func ExportReady(ctx context.Context, panel *flint.Panel, recipient flint.Principal, exportID string) error {
-    return panel.Notify(flint.WithPrincipal(ctx, recipient), flint.InboxMessage{
+    return panel.Inbox().Notify(flint.WithPrincipal(ctx, recipient), flint.InboxMessage{
         IdempotencyKey: "posts.export." + exportID,
         Kind:           "posts.export.ready",
         Title:          "Post export ready",

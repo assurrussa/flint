@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"reflect"
-	"slices"
 
 	"go.laravel.com/db"
 	"go.laravel.com/model"
@@ -36,16 +35,20 @@ func (s *store[T]) navigationRows(ctx context.Context, term string, ids []string
 	if err := s.Authorize(ctx, resource.List); err != nil {
 		return nil, err
 	}
+	fp, err := s.schemaFieldPolicy(ctx)
+	if err != nil {
+		return nil, err
+	}
 	filters := map[string]string{}
 	limit := len(ids)
 	// Detail links and recent records identify rows directly. Reapplying the
 	// default list here would hide records found with an explicit filter.
-	source := s.filter
+	source := s.filterFor
 	if ids == nil {
-		source = s.listQuery
-		if term == "" || !slices.ContainsFunc(s.descriptor.Filters, func(f resource.Filter) bool {
-			return f.Kind == resource.Search && f.Key == resource.Search
-		}) {
+		source = s.listQueryFor
+		searchFB, hasSearch := s.filterBindingByKey(resource.Search)
+		if term == "" || !hasSearch || searchFB.descriptor.Kind != resource.Search ||
+			(fp.restricted && !s.filterAllowed(searchFB, nil, fp)) {
 			return nil, nil
 		}
 		filters[resource.Search] = term
@@ -60,14 +63,14 @@ func (s *store[T]) navigationRows(ctx context.Context, term string, ids []string
 			}
 		}
 	}
-	q, err := source(ctx, filters, false)
+	q, err := source(ctx, filters, false, fp)
 	if err != nil {
 		return nil, err
 	}
 	if ids != nil {
 		q = q.WhereIn(s.key.field.Column, ids)
 	}
-	q, err = s.withRelations(ctx, q)
+	q, err = s.withRelationsFor(ctx, q, fp)
 	if err != nil {
 		return nil, err
 	}
@@ -148,8 +151,12 @@ func (s *store[T]) ReadRecord(ctx context.Context, id string) (resource.RecordDe
 	if err != nil {
 		return resource.RecordDetail{}, err
 	}
-	values := s.visibleValues(reflect.ValueOf(*row))
-	s.formatDisplayValues(*row, values, func(f *resource.Field) bool {
+	fp, err := s.effectiveFieldPolicy(ctx, row)
+	if err != nil {
+		return resource.RecordDetail{}, err
+	}
+	values := s.visibleValuesFor(reflect.ValueOf(*row), fp)
+	s.formatDisplayValuesFor(*row, values, fp, func(f *resource.Field) bool {
 		return f.Read && !f.HideOnDetail && f.Upload == nil
 	})
 	for key, value := range values {

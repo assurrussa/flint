@@ -25,7 +25,14 @@ func (s *store[T]) create(ctx context.Context, mutation resource.Mutation, initi
 	if err := s.Authorize(ctx, resource.Create); err != nil {
 		return resource.Record{}, err
 	}
-	values, err := s.validate(resource.Create, mutation)
+	schemaFP, err := s.schemaFieldPolicy(ctx)
+	if err != nil {
+		return resource.Record{}, err
+	}
+	if err := s.checkManyMutationPolicy(resource.Create, mutation.Values, schemaFP); err != nil {
+		return resource.Record{}, err
+	}
+	values, err := s.validateFor(resource.Create, mutation, schemaFP)
 	if err != nil {
 		return resource.Record{}, err
 	}
@@ -40,6 +47,7 @@ func (s *store[T]) create(ctx context.Context, mutation resource.Mutation, initi
 		modelValue.FieldByIndex(s.revision.index).SetInt(1)
 	}
 
+	ctx = withResolvedFieldPolicy(ctx, schemaFP)
 	ctx, err = s.writeContext(ctx)
 	if err != nil {
 		return resource.Record{}, err
@@ -47,6 +55,30 @@ func (s *store[T]) create(ctx context.Context, mutation resource.Mutation, initi
 	return db.TransactionValue(ctx, func(ctx context.Context) (resource.Record, error) {
 		return s.createWizard(ctx, row, values, mutation)
 	})
+}
+
+func (s *store[T]) checkManyMutationPolicy(
+	op resource.Operation, values map[string]json.RawMessage, fp resolvedFieldPolicy,
+) error {
+	if !fp.restricted || len(s.many) == 0 || len(values) == 0 {
+		return nil
+	}
+	problems := make(map[string]fieldProblem)
+	for _, m := range s.many {
+		f := m.metadata()
+		if _, provided := values[f.Key]; !provided || fp.canWrite(f, op) {
+			continue
+		}
+		if fp.canRead(f) {
+			problems[f.Key] = fieldProblem{code: fieldReadOnlyCode, message: fieldReadOnlyMessage}
+		} else {
+			problems[formErrorKey] = fieldProblem{code: "unknown_field", message: "The request contains an unknown field."}
+		}
+	}
+	if len(problems) != 0 {
+		return codedValidation(problems)
+	}
+	return nil
 }
 
 func (s *store[T]) createInTransaction(
@@ -127,8 +159,11 @@ func (s *store[T]) Update(ctx context.Context, id string, mutation resource.Muta
 func (s *store[T]) UpdateWithOutcome(
 	ctx context.Context, id string, mutation resource.Mutation,
 ) (resource.UpdateOutcome, error) {
-	return s.update(ctx, id, mutation.Revision, func() (map[string]any, error) {
-		return s.validate(resource.Update, mutation)
+	return s.update(ctx, id, mutation.Revision, func(fp resolvedFieldPolicy) (map[string]any, error) {
+		if err := s.checkManyMutationPolicy(resource.Update, mutation.Values, fp); err != nil {
+			return nil, err
+		}
+		return s.validateFor(resource.Update, mutation, fp)
 	}, mutation)
 }
 
@@ -152,13 +187,16 @@ func (s *store[T]) UpdateRecord(
 			delete(values, key)
 		}
 	}
-	return s.update(ctx, id, command.Revision, func() (map[string]any, error) {
-		return validateValues(s.fields, resource.Update, values, binding.decodeValue)
+	return s.update(ctx, id, command.Revision, func(fp resolvedFieldPolicy) (map[string]any, error) {
+		if err := s.checkManyMutationPolicy(resource.Update, input.Values, fp); err != nil {
+			return nil, err
+		}
+		return validateValuesFor(s.fields, resource.Update, values, binding.decodeValue, fp)
 	}, input)
 }
 
 func (s *store[T]) update(
-	ctx context.Context, id, revision string, validate func() (map[string]any, error), mutation resource.Mutation,
+	ctx context.Context, id, revision string, validate func(resolvedFieldPolicy) (map[string]any, error), mutation resource.Mutation,
 ) (resource.UpdateOutcome, error) {
 	if err := s.checkGroups(mutation, nil); err != nil {
 		return resource.UpdateOutcome{}, err
@@ -192,8 +230,12 @@ func (s *store[T]) update(
 		return resource.UpdateOutcome{}, err
 	}
 	return db.TransactionValue(ctx, func(ctx context.Context) (resource.UpdateOutcome, error) {
-		return recordupdate.Run(ctx, operations, id, revision, func(T) (map[string]any, error) {
-			changes, err := validate()
+		return recordupdate.Run(ctx, operations, id, revision, func(row T) (map[string]any, error) {
+			fp, err := s.effectiveFieldPolicy(ctx, &row)
+			if err != nil {
+				return nil, err
+			}
+			changes, err := validate(fp)
 			if err != nil {
 				return nil, err
 			}
@@ -510,6 +552,12 @@ func (s *store[T]) assign(row reflect.Value, values db.Values, operation resourc
 }
 
 func (s *store[T]) validate(operation resource.Operation, mutation resource.Mutation) (db.Values, error) {
+	return s.validateFor(operation, mutation, resolvedFieldPolicy{})
+}
+
+func (s *store[T]) validateFor(
+	operation resource.Operation, mutation resource.Mutation, fp resolvedFieldPolicy,
+) (db.Values, error) {
 	supplied := maps.Clone(mutation.Values)
 	for _, m := range s.many {
 		delete(supplied, m.metadata().Key)
@@ -545,9 +593,9 @@ func (s *store[T]) validate(operation resource.Operation, mutation resource.Muta
 		return b.decode(raw, provided, operation)
 	}
 	if operation == resource.Create {
-		if err := supplySlugs(s.slugs, supplied, nil); err != nil {
+		if err := supplySlugsFor(s.slugs, supplied, nil, fp); err != nil {
 			return nil, err
 		}
 	}
-	return validateValues(s.fields, operation, supplied, decode)
+	return validateValuesFor(s.fields, operation, supplied, decode, fp)
 }

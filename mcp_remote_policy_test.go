@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/ext"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -14,7 +15,7 @@ func remotePolicyReader(t *testing.T) (mcpFixture, *flint.MCPReader) {
 	f, _ := setupMCPTransports(t, "", nil, remoteConfig())
 	f.permissions(t, flint.MCPUse, flint.MCPRemote, "reports.related")
 	_, token := f.remoteIssue(t)
-	reader, err := f.p.OpenRemoteMCP(f.app.Context(), token)
+	reader, err := ext.MCP(f.p).OpenRemote(f.app.Context(), token)
 	if err != nil {
 		t.Fatal(err)
 	}

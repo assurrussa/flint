@@ -16,5 +16,5 @@ using synthetic data. Omit real personal data, credentials, tokens and
 connection strings. Coordinate disclosure with the maintainer.
 
 For the current pre-release, identify the exact revision you tested.
-See the [version matrix and support scope](docs/releasing.md) for the
+See the [version matrix and support scope](maintainers/releasing.md) for the
 core and separately versioned adapters.

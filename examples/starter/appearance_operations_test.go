@@ -41,20 +41,20 @@ func TestProjectAppearanceOperations(t *testing.T) {
 			client := laraveltest.New(t, options)
 			client.Command("migrate --force").AssertSuccessful()
 			ctx := client.Context()
-			if _, err := panel.ReadProjectAppearance(ctx); !errors.Is(err, flint.ErrUnauthenticated) {
+			if _, err := panel.Appearance().Read(ctx); !errors.Is(err, flint.ErrUnauthenticated) {
 				t.Fatalf("missing identity: %v", err)
 			}
 			unlisted := flint.WithPrincipal(ctx, flint.Principal{Namespace: namespace, Subject: "external"})
-			if _, err := panel.ReadProjectAppearance(unlisted); !errors.Is(err, resource.ErrForbidden) {
+			if _, err := panel.Appearance().Read(unlisted); !errors.Is(err, resource.ErrForbidden) {
 				t.Fatalf("unlisted identity: %v", err)
 			}
 
 			editor := flint.WithPrincipal(ctx, flint.Principal{Namespace: namespace, Subject: "editor"})
-			current, err := panel.ReadProjectAppearance(editor)
+			current, err := panel.Appearance().Read(editor)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := panel.SaveProjectAppearance(editor, current); !errors.Is(err, resource.ErrForbidden) {
+			if _, err := panel.Appearance().Save(editor, current); !errors.Is(err, resource.ErrForbidden) {
 				t.Fatalf("read-only user attempted to edit: %v", err)
 			}
 			client.WithHeader("X-Test-Subject", "editor").PatchJSON(appearanceURL, map[string]any{"revision": 1}).
@@ -64,7 +64,7 @@ func TestProjectAppearanceOperations(t *testing.T) {
 			winner := raceProjectAppearance(t, ctx, panel, current)
 			t.Cleanup(func() {
 				current.Revision = winner.Revision
-				if _, err := panel.SaveProjectAppearance(context.WithoutCancel(ctx), current); err != nil {
+				if _, err := panel.Appearance().Save(context.WithoutCancel(ctx), current); err != nil {
 					t.Error(err)
 				}
 			})
@@ -86,7 +86,7 @@ func TestProjectAppearanceConflictsWithMySQLTransactionSnapshot(t *testing.T) {
 
 	var committed appearance.Project
 	err := db.Transaction(ctx, func(txCtx context.Context) error {
-		snapshot, err := panel.ReadProjectAppearance(txCtx)
+		snapshot, err := panel.Appearance().Read(txCtx)
 		if err != nil {
 			return err
 		}
@@ -95,18 +95,18 @@ func TestProjectAppearanceConflictsWithMySQLTransactionSnapshot(t *testing.T) {
 		if winner.Palette == snapshot.Palette {
 			winner.Palette = "ocean"
 		}
-		outcome, err := panel.SaveProjectAppearance(ctx, winner)
+		outcome, err := panel.Appearance().Save(ctx, winner)
 		if err != nil {
 			return err
 		}
 		committed = outcome.Project
 		t.Cleanup(func() {
 			snapshot.Revision = committed.Revision
-			if _, err := panel.SaveProjectAppearance(context.WithoutCancel(ctx), snapshot); err != nil {
+			if _, err := panel.Appearance().Save(context.WithoutCancel(ctx), snapshot); err != nil {
 				t.Error(err)
 			}
 		})
-		_, err = panel.SaveProjectAppearance(txCtx, snapshot)
+		_, err = panel.Appearance().Save(txCtx, snapshot)
 		return err
 	})
 	conflict, ok := errors.AsType[*appearance.ConflictError](err)
@@ -152,7 +152,7 @@ func raceProjectAppearance(
 			}
 			update.Start = color
 			<-start
-			results[i].out, results[i].err = panel.SaveProjectAppearance(ctx, update)
+			results[i].out, results[i].err = panel.Appearance().Save(ctx, update)
 		})
 	}
 	close(start)

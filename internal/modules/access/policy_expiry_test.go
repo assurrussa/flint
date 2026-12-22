@@ -125,56 +125,6 @@ func TestPolicyDenialRequiresFreshSnapshotEvidence(t *testing.T) {
 	}
 }
 
-func TestDelegatedGrantCannotFinishAfterMembershipExpires(t *testing.T) {
-	t.Parallel()
-	const permission = "orders.view"
-	for _, operation := range []struct {
-		name string
-		call func(context.Context, Decision) error
-	}{
-		{name: "check", call: func(ctx context.Context, decision Decision) error {
-			return decision.Check(ctx, permission)
-		}},
-		{name: "query", call: func(ctx context.Context, decision Decision) error {
-			_, err := decision.Grants(ctx, permission)
-			return err
-		}},
-	} {
-		t.Run(operation.name, func(t *testing.T) {
-			t.Parallel()
-			synctest.Test(t, func(t *testing.T) {
-				view := freshPolicyView(t)
-				decision := Decision{view: view, principal: view.principal, delegated: map[string]Policy{
-					permission: func(context.Context, Principal) ([]ScopeRef, error) {
-						time.Sleep(time.Second)
-						return []ScopeRef{{}}, nil
-					},
-				}}
-				if err := operation.call(t.Context(), decision); !errors.Is(err, ErrAccessUnavailable) {
-					t.Fatalf("delegated grant after membership expiry: got %v, want ErrAccessUnavailable", err)
-				}
-			})
-		})
-	}
-}
-
-func TestDelegatedDenialCannotFinishAfterMembershipExpires(t *testing.T) {
-	t.Parallel()
-	synctest.Test(t, func(t *testing.T) {
-		const permission = "orders.view"
-		view := freshPolicyView(t)
-		decision := Decision{view: view, principal: view.principal, delegated: map[string]Policy{
-			permission: func(context.Context, Principal) ([]ScopeRef, error) {
-				time.Sleep(time.Second)
-				return nil, ErrAccessDenied
-			},
-		}}
-		if _, err := decision.Grants(t.Context(), permission); !errors.Is(err, ErrAccessUnavailable) {
-			t.Fatalf("delegated denial after membership expiry: got %v, want ErrAccessUnavailable", err)
-		}
-	})
-}
-
 type policyExpirySource Snapshot
 
 func (s policyExpirySource) Load(context.Context) (Snapshot, error) {

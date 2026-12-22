@@ -28,8 +28,8 @@ func TestInboxRejectsResourceConnection(t *testing.T) {
 		Scope:      func(_ context.Context, q *model.Builder[connectionRecord]) *model.Builder[connectionRecord] { return q },
 		Authorize:  func(context.Context, resource.Operation, *connectionRecord) error { return nil },
 		AfterWrite: func(ctx context.Context, _ resource.Operation, _ connectionRecord) error {
-			sent = panel.Notify(ctx, inboxMessage("1"))
-			queued = panel.QueueNotification(ctx, inboxMessage("2"))
+			sent = panel.Inbox().Notify(ctx, inboxMessage("1"))
+			queued = panel.Inbox().Queue(ctx, inboxMessage("2"))
 			return nil
 		},
 	})
@@ -58,9 +58,9 @@ func TestInboxRejectsUnavailableDelivery(t *testing.T) {
 	disabled := inboxApp(t, "sqlite::memory:", flint.Dashboard())
 	check := func(panel *flint.Panel, ctx context.Context, want error) {
 		t.Helper()
-		_, contact := panel.InboxContact(ctx)
-		direct := panel.Notify(ctx, inboxMessage("direct"))
-		queued := panel.QueueNotification(ctx, inboxMessage("queued"))
+		_, contact := panel.Inbox().Contact(ctx)
+		direct := panel.Inbox().Notify(ctx, inboxMessage("direct"))
+		queued := panel.Inbox().Queue(ctx, inboxMessage("queued"))
 		if !errors.Is(direct, want) || !errors.Is(queued, want) || !errors.Is(contact, want) {
 			t.Errorf("contact %v, direct %v, queued %v, want %v", contact, direct, queued, want)
 		}
