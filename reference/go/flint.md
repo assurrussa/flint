@@ -953,7 +953,7 @@ AgentOperations binds a trusted, explicitly selected application projection to o
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`Apply`](../../mcp_agent.go#L248) | `Apply(ctx context.Context, command AgentCommand) error` Apply belongs to an authenticated browser confirmation endpoint only. Never expose it as a model tool. An encoded or client-supplied command is unusable. |
+| [`Apply`](../../mcp_agent.go#L253) | `Apply(ctx context.Context, command AgentCommand) error` Apply belongs to an authenticated browser confirmation endpoint only. Never expose it as a model tool. An encoded or client-supplied command is unusable. |
 | [`List`](../../mcp_agent.go#L153) | `List(ctx context.Context, key string, q resource.Query) (MCPPage, error)` |
 | [`Prepare`](../../mcp_agent.go#L200) | `Prepare(ctx context.Context, key string, changes []MCPChange) (AgentCommand, error)` |
 | [`Read`](../../mcp_agent.go#L172) | `Read(ctx context.Context, key string, id string) (map[string]any, error)` |

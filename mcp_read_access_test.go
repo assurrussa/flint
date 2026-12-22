@@ -7,6 +7,9 @@ import (
 	"testing"
 	"time"
 
+	"go.laravel.com/db"
+	"go.laravel.com/laraveltest"
+
 	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/resource"
 )
@@ -136,5 +139,66 @@ func TestMCPAgentExpiredScopeWhileReading(t *testing.T) {
 	}
 	if row, e := ops.Read(ctx, exportKey, "1"); e != nil || row == nil {
 		t.Fatal("new grant should authorize a new call", e)
+	}
+}
+
+func TestMCPAgentRevokedDuringFinalReview(t *testing.T) {
+	const key = "agent-reports"
+	def, opts := reportDefinition(1024, nil, nil)
+	def.Key, def.Title = key, "Assistant reports"
+	def.Concurrency = flint.Concurrency{RevisionColumn: "revision"}
+	def.Fields[1].Update = true
+	opts.Export = nil
+	opts.History = flint.History[historyProduct]().Fields("name").TrackActions()
+	var revoke func()
+	opts.AuthorizeEdit = func(context.Context, historyProduct) error {
+		if revoke != nil {
+			revoke()
+		}
+		return nil
+	}
+	f := proposalPanelModules(nil, []flint.Module{{
+		ID: "test.assistant", Permissions: []string{"ai.use"}, Resources: []flint.Registration{flint.Model(def, opts)},
+	}})
+	app := appearanceAppOptions(t, f.p, bootstrapGuardPrefix)
+	app.Migrations = f.journal.Migrations()
+	app.Env = app.Env.With(map[string]string{"APP_URL": recoveryOrigin, "BCRYPT_ROUNDS": "4"})
+	f.app = laraveltest.New(t, app)
+	f.bootstrapProposal(t, nil)
+	f.permissions(t, flint.MCPUse, flint.MCPPropose, "ai.use")
+	f.change(t, flint.AccessChange{Operation: flint.AccessPutRole, Role: flint.AccessRole{
+		ID: "editor", Name: "Editor", Permissions: []string{
+			flint.ResourcePermission(key, resource.List), flint.ResourcePermission(key, resource.Update),
+		},
+	}})
+	ctx := flint.WithPrincipal(f.app.Context(), f.member)
+	row := db.Values{"id": 1, "name": "private", "revision": 1, "price": 1, "team": "north", "secret": "private"}
+	if err := db.Table("history_products").Insert(ctx, row); err != nil {
+		t.Fatal(err)
+	}
+	ops, err := f.p.AgentOperations(ctx, flint.MCPResource{Key: key, Detail: []string{"name"}, ProposeUpdate: []string{"name"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := ops.Read(ctx, key, "1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	version, _ := data["_version"].(string)
+	changes := []flint.MCPChange{{ID: "1", Version: version, Values: map[string]any{"name": "draft"}}}
+	if command, e := ops.Prepare(ctx, key, changes); e != nil || len(command.Changes) != 1 {
+		t.Fatal("initial review failed", e)
+	}
+	checks := 0
+	revoke = func() {
+		checks++
+		// Prepare authorizes the original row, then Review resolves it again.
+		if checks == 2 {
+			f.permissions(t, flint.MCPUse, flint.MCPPropose)
+		}
+	}
+	command, err := ops.Prepare(ctx, key, changes)
+	if checks != 2 || !errors.Is(err, resource.ErrForbidden) || len(command.Changes) != 0 {
+		t.Fatalf("released changes after revocation: checks=%d changes=%d err=%v", checks, len(command.Changes), err)
 	}
 }

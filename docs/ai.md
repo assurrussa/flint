@@ -54,13 +54,18 @@ modules = append(modules, ai.New(ai.Config{
     Providers: []ai.ProviderConfig{demo},
     Tools:     []ai.Tool{ai.Translate("products", "name", "en")},
     Authorize: func(_ context.Context, _ ai.Tool, id string) error {
-        if id != "1" {
+        if id != "" && id != "1" {
             return resource.ErrForbidden
         }
         return nil
     },
 }))
 ```
+
+During tool discovery, `Authorize` and `When` receive an empty record ID.
+Return a denial to hide the tool. The panel also checks the employee's
+list grant and, for a reviewed edit, their update grant. A draft request
+always carries a nonempty ID and runs the record policy again.
 
 In React or Vue, open **Assistant** in the header. Select the translation
 task, enter the ID of product `1`, choose `en` and click **Generate draft**.

@@ -11,25 +11,25 @@ Use the public package in application code. Types marked `internal` are implemen
 
 ### Action
 
-`func Action(key string, field string, task string) Tool` · [Source](../../ai/module.go#L85)
+`func Action(key string, field string, task string) Tool` · [Source](../../ai/module.go#L86)
 
 Action enables one structured text task, such as suggest-tags or summarize.
 
 ### New
 
-`func New(c Config) flint.Module` · [Source](../../ai/module.go#L141)
+`func New(c Config) flint.Module` · [Source](../../ai/module.go#L143)
 
 New registers only panel-relative authenticated POST routes. The public MCP endpoint and its credentials are independent of this module.
 
 ### Provider
 
-`func Provider(name string, generate Model) ProviderConfig` · [Source](../../ai/module.go#L51)
+`func Provider(name string, generate Model) ProviderConfig` · [Source](../../ai/module.go#L52)
 
 Provider adds a model in fallback order, initially without data access.
 
 ### Translate
 
-`func Translate(key string, field string, locales ...string) Tool` · [Source](../../ai/module.go#L90)
+`func Translate(key string, field string, locales ...string) Tool` · [Source](../../ai/module.go#L91)
 
 Translate enables a draft translation into an explicitly configured language.
 
@@ -37,59 +37,59 @@ Translate enables a draft translation into an explicitly configured language.
 
 ### Config
 
-`type Config struct` · [Source](../../ai/module.go#L100)
+`type Config struct` · [Source](../../ai/module.go#L102)
 
-Config is immutable after registration. Authorize can narrow access for each action, employee and record, including after an external model call.
+Config is immutable after registration. Authorize can narrow access for each action, employee and record, including after an external model call. The empty ID checks whether the user may see the tool in the panel.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Providers`](../../ai/module.go#L101) | `[]ProviderConfig` |
-| [`Tools`](../../ai/module.go#L102) | `[]Tool` |
-| [`Authorize`](../../ai/module.go#L103) | `func(context.Context, Tool, string) error` |
+| [`Providers`](../../ai/module.go#L103) | `[]ProviderConfig` |
+| [`Tools`](../../ai/module.go#L104) | `[]Tool` |
+| [`Authorize`](../../ai/module.go#L105) | `func(context.Context, Tool, string) error` |
 
 ### Input
 
-`type Input struct` · [Source](../../ai/module.go#L31)
+`type Input struct` · [Source](../../ai/module.go#L32)
 
 Input is the complete information released to a model. It contains no request, credentials, record ID, history, previous reply or raw tool output.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Task`](../../ai/module.go#L32) | `string` |
-| [`Locale`](../../ai/module.go#L33) | `string` |
-| [`Text`](../../ai/module.go#L34) | `string` |
+| [`Task`](../../ai/module.go#L33) | `string` |
+| [`Locale`](../../ai/module.go#L34) | `string` |
+| [`Text`](../../ai/module.go#L35) | `string` |
 
 ### Model
 
-`type Model func(context.Context, Input) (string, error)` · [Source](../../ai/module.go#L38)
+`type Model func(context.Context, Input) (string, error)` · [Source](../../ai/module.go#L39)
 
 Model generates a plain-text draft. The host binds the model and credentials.
 
 ### ProviderConfig
 
-`type ProviderConfig struct` · [Source](../../ai/module.go#L43)
+`type ProviderConfig struct` · [Source](../../ai/module.go#L44)
 
 ProviderConfig declares a separate positive allowlist for every model.
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`Allow`](../../ai/module.go#L56) | `Allow(key string, fields ...string) ProviderConfig` Allow permits a specific provider to receive just these fields. |
-| [`When`](../../ai/module.go#L66) | `When(policy func(context.Context, Tool, string) bool) ProviderConfig` When lets the host narrow an allowlist using current administrator settings. It cannot permit additional fields. The policy runs before and after each call. |
+| [`Allow`](../../ai/module.go#L57) | `Allow(key string, fields ...string) ProviderConfig` Allow permits a specific provider to receive just these fields. |
+| [`When`](../../ai/module.go#L67) | `When(policy func(context.Context, Tool, string) bool) ProviderConfig` When lets the host narrow an allowlist using current administrator settings. It cannot permit additional fields. The policy runs before and after each call. |
 
 ### Tool
 
-`type Tool struct` · [Source](../../ai/module.go#L76)
+`type Tool struct` · [Source](../../ai/module.go#L77)
 
 Tool is a host-selected operation, never a tool name supplied by a model.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Resource`](../../ai/module.go#L77) | `string` |
-| [`Field`](../../ai/module.go#L78) | `string` |
-| [`Task`](../../ai/module.go#L79) | `string` |
-| [`Locales`](../../ai/module.go#L80) | `[]string` |
-| [`CanApply`](../../ai/module.go#L81) | `bool` |
+| [`Resource`](../../ai/module.go#L78) | `string` |
+| [`Field`](../../ai/module.go#L79) | `string` |
+| [`Task`](../../ai/module.go#L80) | `string` |
+| [`Locales`](../../ai/module.go#L81) | `[]string` |
+| [`CanApply`](../../ai/module.go#L82) | `bool` |
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`Review`](../../ai/module.go#L96) | `Review() Tool` Review permits an employee to apply a reviewed suggestion to the source field. Translations and tag suggestions are drafts only. |
+| [`Review`](../../ai/module.go#L97) | `Review() Tool` Review permits an employee to apply a reviewed suggestion to the source field. Translations and tag suggestions are drafts only. |

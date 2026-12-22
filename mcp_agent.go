@@ -202,7 +202,7 @@ func (a *AgentOperations) Prepare(ctx context.Context, key string, changes []MCP
 	if plan == nil || len(changes) == 0 || len(changes) > 100 {
 		return AgentCommand{}, resource.ErrForbidden
 	}
-	child, err := a.bind(ctx, false)
+	child, grant, err := a.bindRead(ctx, key)
 	if err != nil {
 		return AgentCommand{}, err
 	}
@@ -239,6 +239,11 @@ func (a *AgentOperations) Prepare(ctx context.Context, key string, changes []MCP
 		if _, e := plan.Review(child, c, ""); e != nil {
 			return AgentCommand{}, e
 		}
+	}
+	// Changes includes the previous field values. Review may have outlived
+	// the read grant even if it succeeded for every candidate.
+	if err = a.finishRead(ctx, key, grant); err != nil {
+		return AgentCommand{}, err
 	}
 	return command, nil
 }

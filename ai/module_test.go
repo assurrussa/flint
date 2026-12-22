@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/internal/accesscheck"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -157,5 +158,91 @@ func TestProviderSettingsCanOnlyNarrowAccess(t *testing.T) {
 	cfg.Providers[0] = Provider("private", model).Allow("posts", "body").When(policy)
 	if cfg.validate() == nil {
 		t.Fatal("administrator widened the source allowlist")
+	}
+}
+
+type changingPermissions struct {
+	sampleOperations
+	reads     int
+	revokeAt  int
+	permitted bool
+}
+
+func (s *changingPermissions) Read(ctx context.Context, key, id string) (map[string]any, error) {
+	s.reads++
+	if s.reads == s.revokeAt {
+		s.permitted = false
+	}
+	return s.sampleOperations.Read(ctx, key, id)
+}
+
+func TestRevocationDuringSourceRead(t *testing.T) {
+	for _, host := range []bool{false, true} {
+		for _, at := range []int{2, 3} {
+			ops := &changingPermissions{permitted: true, revokeAt: at}
+			calls := 0
+			model := func(context.Context, Input) (string, error) {
+				calls++
+				return "draft", nil
+			}
+			tool := Translate("posts", "title", "en")
+			provider := Provider("local", model).Allow("posts", "title").
+				When(func(context.Context, Tool, string) bool { return host || ops.permitted })
+			cfg := Config{
+				Providers: []ProviderConfig{provider}, Tools: []Tool{tool},
+				Authorize: func(context.Context, Tool, string) error {
+					if host && !ops.permitted {
+						return resource.ErrForbidden
+					}
+					return nil
+				},
+			}
+			got, err := cfg.run(t.Context(), ops, tool, request{ID: "1", Locale: "en"}, false)
+			if !errors.Is(err, resource.ErrForbidden) || got.Text != "" || calls != at-2 {
+				t.Fatalf("host=%t read=%d provider calls=%d draft=%q err=%v", host, at, calls, got.Text, err)
+			}
+		}
+	}
+}
+
+type discoveryGrant struct{ permissions map[string]bool }
+
+func (g discoveryGrant) Grants(_ context.Context, key string) ([]flint.ScopeRef, error) {
+	if g.permissions[key] {
+		return []flint.ScopeRef{{Kind: "team", ID: "north"}}, nil
+	}
+	return nil, nil
+}
+
+func (g discoveryGrant) Check(_ context.Context, key string, scopes ...flint.ScopeRef) error {
+	if !g.permissions[key] || len(scopes) != 1 || scopes[0].ID != "north" {
+		return resource.ErrForbidden
+	}
+	return nil
+}
+
+func TestAssistantHidesUnavailableTools(t *testing.T) {
+	g := discoveryGrant{permissions: map[string]bool{flint.ResourcePermission("posts", resource.List): true}}
+	ctx := accesscheck.Bind(t.Context(), g)
+	cfg := Config{
+		Tools: []Tool{
+			Translate("posts", "title", "en"), Action("posts", "body", "summarize"),
+			Action("posts", "title", "rewrite").Review(), Action("private", "title", "summarize"),
+		},
+		Providers: []ProviderConfig{Provider("local", nil).Allow("posts", "title", "body").Allow("private", "title")},
+		Authorize: func(_ context.Context, tool Tool, id string) error {
+			if id != "" || tool.Field == "body" {
+				return resource.ErrForbidden
+			}
+			return nil
+		},
+	}
+	got := cfg.visibleTools(ctx)
+	if len(got) != 1 || got[0].ref() != cfg.Tools[0].ref() {
+		t.Fatalf("unexpected tool metadata: %+v", got)
+	}
+	cfg.Providers[0] = cfg.Providers[0].When(func(context.Context, Tool, string) bool { return false })
+	if len(cfg.visibleTools(ctx)) != 0 {
+		t.Fatal("provider restriction did not hide the tool")
 	}
 }
