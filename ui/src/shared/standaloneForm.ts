@@ -1,6 +1,6 @@
 import type { Router } from '@inertiajs/core'
 
-import type { FormField, FormProps, FormValue, FormValues } from '../form/contract.ts'
+import type { SelectionField as FormField, SelectionFormProps as FormProps, FormValue, SelectionValues as FormValues } from '../form/contract.ts'
 import type { formControls } from '../form/contract.ts'
 import type { Localized, NavigationLink, ShellProps } from './contracts.ts'
 import { notify } from './feedback.ts'

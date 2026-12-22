@@ -19,11 +19,15 @@ func ExampleResolveActions() {
 	}
 	for _, row := range []account{{owner: true}, {owner: false}} {
 		actions, err := datagrid.ResolveActions(ctx, row, edit)
-		fmt.Println(actions, err)
+		fmt.Println(len(actions), err)
+		for _, action := range actions {
+			fmt.Println(action.Key, action.Label)
+		}
 	}
 	// Output:
-	// [] <nil>
-	// [{edit Edit}] <nil>
+	// 0 <nil>
+	// 1 <nil>
+	// edit Edit
 }
 
 func TestResolveActionsDoesNotPublishPartialResults(t *testing.T) {

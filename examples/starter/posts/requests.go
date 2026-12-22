@@ -12,10 +12,13 @@ type TagInput struct {
 	DraftTags   []string `json:"draftTags"`
 }
 
+const SummaryLimit = 300
+
 // CreateRequest contains the editable content and optional tag selections.
 type CreateRequest struct {
-	Title string `json:"title"`
-	Body  string `json:"body"`
+	Title   string  `json:"title"`
+	Body    string  `json:"body"`
+	Summary *string `json:"summary"`
 	TagInput
 }
 
@@ -24,6 +27,7 @@ func (f *CreateRequest) Rules() validation.Rules {
 	return validation.For(f,
 		rule.Field(&f.Title, rule.Required, rule.Max(255)),
 		rule.Field(&f.Body, rule.Required, rule.Max(10000)),
+		rule.Field(&f.Summary, rule.Max(SummaryLimit)),
 	)
 }
 

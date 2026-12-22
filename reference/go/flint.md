@@ -937,13 +937,13 @@ AdmissionRequest identifies the authenticated participant seeking panel access.
 
 ### AgentCommand
 
-`type AgentCommand struct` · [Source](../../mcp_agent.go#L30)
+`type AgentCommand struct` · [Source](../../mcp_agent.go#L31)
 
 AgentCommand is server-only. Only Changes can be rendered in the browser. A separate authenticated handler must obtain the employee's approval.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Changes`](../../mcp_agent.go#L31) | `[]MCPProposalChange` |
+| [`Changes`](../../mcp_agent.go#L32) | `[]MCPProposalChange` |
 
 ### AgentOperations
 
@@ -953,10 +953,10 @@ AgentOperations binds a trusted, explicitly selected application projection to o
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`Apply`](../../mcp_agent.go#L253) | `Apply(ctx context.Context, command AgentCommand) error` Apply belongs to an authenticated browser confirmation endpoint only. Never expose it as a model tool. An encoded or client-supplied command is unusable. |
-| [`List`](../../mcp_agent.go#L153) | `List(ctx context.Context, key string, q resource.Query) (MCPPage, error)` |
-| [`Prepare`](../../mcp_agent.go#L200) | `Prepare(ctx context.Context, key string, changes []MCPChange) (AgentCommand, error)` |
-| [`Read`](../../mcp_agent.go#L172) | `Read(ctx context.Context, key string, id string) (map[string]any, error)` |
+| [`Apply`](../../mcp_agent.go#L288) | `Apply(ctx context.Context, command AgentCommand) error` Apply belongs to an authenticated browser confirmation endpoint only. Never expose it as a model tool. An encoded or client-supplied command is unusable. |
+| [`List`](../../mcp_agent.go#L188) | `List(ctx context.Context, key string, q resource.Query) (MCPPage, error)` |
+| [`Prepare`](../../mcp_agent.go#L235) | `Prepare(ctx context.Context, key string, changes []MCPChange) (AgentCommand, error)` |
+| [`Read`](../../mcp_agent.go#L207) | `Read(ctx context.Context, key string, id string) (map[string]any, error)` |
 
 ### AuditFilter
 
@@ -1939,10 +1939,13 @@ MCPConfig binds a key to an application partition when the host selects one. Sco
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Sections`](../../internal/modules/mcp/module.go#L33) | `map[string]MCPSection` |
 | [`Scope`](../../internal/modules/mcp/module.go#L34) | `OperationScope` |
 | [`DefaultGrantDays`](../../internal/modules/mcp/module.go#L36) | `int` New personal keys and remote grants default to 30 days, capped at MaxGrantDays (90 by default). |
 | [`MaxGrantDays`](../../internal/modules/mcp/module.go#L36) | `int` New personal keys and remote grants default to 30 days, capped at MaxGrantDays (90 by default). |
+
+| Method | Signature and behavior |
+| --- | --- |
+| [`WithSection`](../../internal/modules/mcp/module.go#L41) | `WithSection(key string, section MCPSection) MCPConfig` WithSection returns a config with an independent set of host callbacks. Keep Config comparable for existing callers that check for a zero config. |
 
 ### MCPDeveloperConfig
 
@@ -2052,17 +2055,17 @@ MCPReader is bound to one panel and credential. It never caches an authorization
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`Catalog`](../../internal/modules/mcp/module.go#L373) | `Catalog(ctx context.Context) ([]MCPCatalogEntry, error)` Catalog reports accessible operations without fetching any model rows. |
+| [`Catalog`](../../internal/modules/mcp/module.go#L387) | `Catalog(ctx context.Context) ([]MCPCatalogEntry, error)` Catalog reports accessible operations without fetching any model rows. |
 | [`CheckRemote`](../../internal/modules/mcp/remote.go#L242) | `CheckRemote(ctx context.Context) error` CheckRemote repeats admission and the resource policies for this request's buffered response. Ordinary reads check row visibility during the query. Proposal snapshots also require a current review of the record and relations. |
 | [`CommandTool`](../../internal/modules/mcp/write_permissions.go#L134) | `CommandTool() bool` |
 | [`DiscloseProposalTools`](../../internal/modules/mcp/permissions.go#L245) | `DiscloseProposalTools()` DiscloseProposalTools includes the advertised operations in CheckRemote. Registering tools for a request does not itself disclose their schemas. |
-| [`List`](../../internal/modules/mcp/module.go#L425) | `List(ctx context.Context, key string, query resource.Query) (MCPPage, error)` List reads a page of visible records using only approved query controls. |
+| [`List`](../../internal/modules/mcp/module.go#L439) | `List(ctx context.Context, key string, query resource.Query) (MCPPage, error)` List reads a page of visible records using only approved query controls. |
 | [`ProposalScopeRequired`](../../internal/modules/mcp/remote_proposals.go#L124) | `ProposalScopeRequired(operation string, resourceKey string) bool` ProposalScopeRequired reports whether the requested operation would be available if this HTTP caller obtained the additional OAuth scope. |
 | [`ProposalStatus`](../../internal/modules/mcp/proposals.go#L316) | `ProposalStatus(ctx context.Context, id string) (MCPProposalStatus, error)` ProposalStatus reveals no historical values, action URL or browser proof. |
 | [`ProposalTools`](../../internal/modules/mcp/permissions.go#L239) | `ProposalTools() (create bool, update bool)` ProposalTools reports the tools to register at transport startup. Each call independently checks the current permissions and row policies. |
 | [`ProposeCreate`](../../internal/modules/mcp/proposals.go#L48) | `ProposeCreate(ctx context.Context, key string, values map[string]any, requestID string) (MCPProposal, error)` ProposeCreate prepares one candidate. Only an authenticated panel decision can insert it. |
 | [`ProposeUpdate`](../../internal/modules/mcp/proposals.go#L55) | `ProposeUpdate(ctx context.Context, key string, id string, values map[string]any, requestID string) (MCPProposal, error)` ProposeUpdate prepares one patch, leaving the original record untouched. |
-| [`Read`](../../internal/modules/mcp/module.go#L445) | `Read(ctx context.Context, key string, id string) (map[string]any, error)` Read returns only the declared detail values of a visible active row. |
+| [`Read`](../../internal/modules/mcp/module.go#L459) | `Read(ctx context.Context, key string, id string) (map[string]any, error)` Read returns only the declared detail values of a visible active row. |
 | [`RemoteGrantID`](../../internal/modules/mcp/remote.go#L232) | `RemoteGrantID() string` RemoteGrantID is an opaque audit identifier. Local readers have no remote grant. |
 | [`Summary`](../../internal/modules/mcp/summary.go#L33) | `Summary(ctx context.Context, key string, filters map[string]string) (MCPSummaryResult, error)` |
 | [`SummaryTool`](../../internal/modules/mcp/summary.go#L17) | `SummaryTool() bool` SummaryTool indicates whether this connection can discover the tool. A tool invocation always loads a fresh decision. |
@@ -2539,7 +2542,8 @@ Panel is a Laravel package that mounts a Flint administrative panel.
 | [`AccessWritable`](../../access.go#L336) | `AccessWritable() bool` AccessWritable reports whether the configured authoritative source accepts changes. |
 | [`ActiveMediaKey`](../../operations.go#L322) | `ActiveMediaKey(ctx context.Context, target resource.UploadTarget) (string, error)` ActiveMediaKey lets a server-side processor stop serving an original once the resource has detached it or moved the record to the trash. |
 | [`AdminSSOCallbackPath`](../../independent_auth.go#L309) | `AdminSSOCallbackPath() string` AdminSSOCallbackPath returns the browser callback route for this panel. |
-| [`AgentOperations`](../../mcp_agent.go#L37) | `AgentOperations(ctx context.Context, limits ...MCPResource) (*AgentOperations, error)` |
+| [`AgentOperations`](../../mcp_agent.go#L38) | `AgentOperations(ctx context.Context, limits ...MCPResource) (*AgentOperations, error)` |
+| [`AgentSection`](../../mcp_agent.go#L71) | `AgentSection(ctx context.Context, key string, field string, permission string, section MCPSection) (*AgentOperations, error)` AgentSection binds one draft-only host field. No external grant is created. |
 | [`ApplyImport`](../../import.go#L92) | `ApplyImport(ctx context.Context, key string, request ImportApplyRequest) (ImportReport, error)` ApplyImport atomically applies a confirmed preview under the current principal. Retry the identical request after a lost response. A stale or invalid plan may include a report describing rejected rows, with zero committed changes. |
 | [`AssignRole`](../../access.go#L357) | `AssignRole(ctx context.Context, expectedGeneration uint64, assignment AccessAssignment) (uint64, error)` AssignRole grants a role to an existing participant at expectedGeneration. It retains the assignment's scope and the checks performed by ChangeAccess. |
 | [`AuthMailReady`](../../independent_auth.go#L273) | `AuthMailReady() bool` AuthMailReady reports the outbox database's last observed status. |

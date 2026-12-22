@@ -3,6 +3,7 @@ package flint_test
 import (
 	"context"
 	"net/http"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -118,4 +119,42 @@ func checkOfficeForm(t *testing.T, client flint.Client, withHints bool) {
 	host.ActingAs(&reader).PatchJSON(article, map[string]any{
 		"revision": "2", "values": map[string]string{"summary": "Forbidden"},
 	}).AssertStatus(http.StatusForbidden)
+}
+
+func TestRC2ConsumerReenable(t *testing.T) {
+	for _, client := range []flint.Client{flint.React, flint.Vue} {
+		t.Run(string(client), func(t *testing.T) {
+			url := "sqlite:" + filepath.Join(t.TempDir(), "office.sqlite")
+			for _, phase := range []string{"enabled", "disabled", "restored"} {
+				t.Run(phase, func(t *testing.T) {
+					cfg := flint.Config{BasePath: "/office", Client: client, Authorize: officeStaff}
+					panel := flint.New(cfg, flint.CRUD(officeArticles(phase != "disabled")))
+					host := laraveltest.New(t, laravel.Options{
+						Drivers: []db.Driver{sqlite.Driver}, Packages: []laravel.Package{panel},
+					}, laraveltest.Env(map[string]string{"DATABASE_URL": url, "SESSION_DRIVER": "memory"}))
+					editor := exampleUser("42")
+					staff := host.ActingAs(&editor)
+					const path = "/office/articles"
+					if phase == "enabled" {
+						if err := schema.Create(host.Context(), "office_articles", func(table *schema.Blueprint) {
+							table.ID()
+							table.Text("summary")
+							table.BigInteger("revision")
+						}); err != nil {
+							t.Fatal(err)
+						}
+						staff.PostJSON(path, map[string]any{"values": map[string]string{"summary": "Saved"}}).AssertOK()
+					}
+					form := staff.Get(path+"/1/edit").AssertOK().AssertInertia("Flint/Resources/Form").
+						AssertProp("record.values.summary", "Saved").AssertProp("record.revision", "1")
+					const counter = "resource.fields.0.counter"
+					if phase == "disabled" {
+						form.AssertPropMissing(counter)
+					} else {
+						form.AssertProp(counter, true)
+					}
+				})
+			}
+		})
+	}
 }

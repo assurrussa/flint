@@ -285,12 +285,17 @@ prevents reading its status.
 
 ### Register a custom section
 
-The starter maps `my-posts` and `cancel-orders` to
+The starter maps `my-posts`, `trash-my-posts` and `cancel-orders` to
 [`flint.MCPSection` callbacks](../examples/starter/bootstrap/mcp.go) via
-[`flintmcp.Config.Sections`](../examples/starter/main.go).
+[`flintmcp.Config.WithSection`](../examples/starter/main.go).
 `my-posts` restricts titles to the current author and checks the revision
 under lock. `cancel-orders` offers a reviewed reason and comment through
-the existing record action. The client cannot choose an arbitrary action
+the existing record action. To request reversible removal of a personal
+post, grant `trash-my-posts` separately and propose `{"state":"trash"}`
+with `flint_propose_update`. The host checks `posts.view`, `posts.delete`,
+the author and the revision. A reviewer must approve the transition.
+The author can restore the post in the panel with `posts.restore`.
+The client cannot choose an arbitrary action
 or invoke a panel route.
 
 Authorize the section and every record in the host. Keep validation free

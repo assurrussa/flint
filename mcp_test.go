@@ -103,7 +103,7 @@ func testMCPPanel(scope *mcpPartition, spec flint.MCPResource, security flint.Ad
 	module := flint.MCPModule(flint.MCPConfig{Scope: scope}, testMCPPackage{}, spec,
 		flint.MCPResource{Key: extra.Key, Detail: []string{"id"}})
 	if scope.section != nil {
-		module = flint.MCPModule(flint.MCPConfig{Scope: scope, Sections: map[string]flint.MCPSection{"custom": *scope.section}},
+		module = flint.MCPModule(flint.MCPConfig{Scope: scope}.WithSection("custom", *scope.section),
 			testMCPPackage{}, flint.MCPResource{Key: "custom", List: []string{"title"}, Detail: []string{"title"}})
 	}
 	if scope.remote != nil {

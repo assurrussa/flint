@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onUnmounted, ref, shallowRef } from 'vue'
 import { createAssistant, type Assistant as Config } from '../shared/assistant.ts'
-import Icon from './Icon.vue'
+import { assistantPath } from '../shared/icons.ts'
 import Modal from './Modal.vue'
 import { useLocale } from './locale.ts'
 
@@ -19,7 +19,12 @@ function close() {
 
 <template>
   <button type="button" class="flint-icon-button" :aria-label="t('Assistant')" :data-flint-tooltip="t('Assistant')"
-          @click="open = true"><Icon name="sparkles" /></button>
+          @click="open = true">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor"
+           stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+        <path :d="assistantPath" />
+      </svg>
+    </button>
   <Modal :open="open" :title="t('Assistant')" @close="close">
     <div class="flint-assistant">
       <label>{{ t('Task') }}

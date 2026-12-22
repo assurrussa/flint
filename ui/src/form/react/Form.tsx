@@ -1,15 +1,15 @@
 import { useEffect, useRef, useState, useId, type ReactNode } from 'react'
 
-import { formControls, type FormProps, type FormValue } from '../contract.ts'
+import { formControls, type FormProps, type FormValue, type SelectionFormProps } from '../contract.ts'
 import { acceptText } from '../length.ts'
 import { formTooltips } from '../tooltips.ts'
 import '../form.css'
 
 export { Wizard } from './Wizard.tsx'
 export type { WizardAction, WizardProps, WizardStep } from '../wizard.ts'
-export type { FormField, FormProps, FormValue, FormValues } from '../contract.ts'
+export type { FormField, FormProps, FormValue, FormValues, SelectionField, SelectionFormProps, SelectionValues } from '../contract.ts'
 
-interface ReactFormProps extends FormProps {
+interface ReactSelectionFormProps extends SelectionFormProps {
   onSelection?: (key: string, values: string[]) => void
   renderSelection?: (field: ReturnType<typeof formControls>[number]) => ReactNode
   onChange: (key: string, value: FormValue) => void
@@ -17,7 +17,17 @@ interface ReactFormProps extends FormProps {
   children?: ReactNode
 }
 
+interface ReactFormProps extends FormProps {
+  onChange: (key: string, value: FormValue) => void
+  onSubmit: () => void
+  children?: ReactNode
+}
+
 export function Form(props: ReactFormProps) {
+  return <SelectionForm {...props} />
+}
+
+export function SelectionForm(props: ReactSelectionFormProps) {
   const form = useRef<HTMLFormElement>(null)
   useEffect(() => form.current ? formTooltips(form.current) : undefined, [])
   const [rejected, setRejected] = useState<string>()

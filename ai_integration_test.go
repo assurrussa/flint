@@ -13,7 +13,71 @@ import (
 
 	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/ai"
+	"github.com/assurrussa/flint/resource"
 )
+
+func TestAIPanelSectionDraftRequiresOwnerAndFreshRevision(t *testing.T) {
+	calls := 0
+	revision := "1"
+	allowed := true
+	section := flint.MCPSection{
+		Title: "My writing",
+		Authorize: func(_ context.Context, op resource.Operation) error {
+			if !allowed || op != resource.List {
+				return resource.ErrForbidden
+			}
+			return nil
+		},
+		Read: func(_ context.Context, id string) (flint.MCPSectionRecord, error) {
+			if id != "own" {
+				return flint.MCPSectionRecord{}, resource.ErrNotFound
+			}
+			return flint.MCPSectionRecord{
+				ID: id, Revision: revision, Values: map[string]any{"body": "published", "private": "secret"},
+			}, nil
+		},
+	}
+	provider := ai.Provider("test", func(_ context.Context, in ai.Input) (string, error) {
+		calls++
+		if in.Text != "published" {
+			t.Fatal("unexpected disclosure")
+		}
+		if calls == 2 {
+			revision = "2"
+		}
+		if calls == 3 {
+			allowed = false
+		}
+		return "draft", nil
+	}).Allow("writing", "body")
+	mod := ai.New(ai.Config{
+		Sections:  map[string]ai.Section{"writing": {Permission: flint.MCPUse, Source: section}},
+		Providers: []ai.ProviderConfig{provider},
+		Tools:     []ai.Tool{ai.Action("writing", "body", "summarize")},
+		Authorize: func(context.Context, ai.Tool, string) error { return nil },
+	})
+	f := proposalPanelModules(nil, []flint.Module{mod})
+	opts := appearanceAppOptions(t, f.p, bootstrapGuardPrefix)
+	opts.Migrations = f.journal.Migrations()
+	opts.Env = opts.Env.With(map[string]string{"APP_URL": recoveryOrigin, "BCRYPT_ROUNDS": "4"})
+	f.app = laraveltest.New(t, opts)
+	f.bootstrapProposal(t, nil)
+	const path = "/panel/ai/draft"
+	const payload = `{"id":"own","tool":{"resource":"writing","field":"body","task":"summarize"}}`
+	f.permissions(t, flint.MCPUse, flint.MCPPropose, "ai.use")
+	f.post(t, f.cookie, path, strings.Replace(payload, "own", "other", 1)).AssertStatus(http.StatusForbidden)
+	f.post(t, f.cookie, path, strings.Replace(payload, "body", "private", 1)).AssertStatus(http.StatusUnprocessableEntity)
+	if calls != 0 {
+		t.Fatal("unauthorized post reached provider")
+	}
+	f.post(t, f.cookie, path, payload).AssertOK()
+	f.post(t, f.cookie, path, payload).AssertStatus(http.StatusConflict)
+	f.post(t, f.cookie, path, payload).AssertStatus(http.StatusForbidden)
+	f.post(t, f.cookie, path, payload).AssertStatus(http.StatusForbidden)
+	if calls != 3 {
+		t.Fatal("unexpected model calls", calls)
+	}
+}
 
 func TestAIPanelDraftAndCorrection(t *testing.T) {
 	calls := 0

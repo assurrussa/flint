@@ -1,6 +1,6 @@
 import { useEffect, useReducer, useState } from 'react'
 import { createAssistant, type Assistant as Config } from '../shared/assistant.ts'
-import { Icon } from './Icon.tsx'
+import { assistantPath } from '../shared/icons.ts'
 import { Modal } from './primitives.tsx'
 import { useLocale } from './locale.ts'
 
@@ -13,7 +13,12 @@ export function Assistant({ config }: { config: Config }) {
   const { current, tool, locale, id, busy, result, message } = editor.state()
   return <>
     <button type="button" className="flint-icon-button" aria-label={t('Assistant')} data-flint-tooltip={t('Assistant')}
-      onClick={() => setOpen(true)}><Icon name="sparkles" /></button>
+      onClick={() => setOpen(true)}>
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor"
+           strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+        <path d={assistantPath} />
+      </svg>
+    </button>
     <Modal open={open} title={t('Assistant')} onClose={() => { editor.select(0, ''); setOpen(false) }}>
       <div className="flint-assistant">
         <label>{t('Task')}

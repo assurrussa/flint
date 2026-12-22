@@ -5,16 +5,21 @@
 ### Upgrading from v1.0.0-rc.1
 
 - Back up Starter before running migrations. The editable sample catalog
-  adds an empty English name column. Personal posts add tag storage and
-  the optional client card adds three tables. Seed examples explicitly.
+  adds an empty English name column. Personal posts add an optional
+  300-character summary and tag storage. Older forms preserve the summary.
+  The optional client card adds three tables. Seed examples explicitly.
   See [translations](docs/translations.md), [tags](docs/relation-forms.md)
   and the [client card](docs/resource-forms.md#edit-a-client-card).
 - Configure [length limits, placeholders and help](docs/resource-fields.md#text-length-and-help)
   per field. Existing resources keep their previous behavior. Use keyed
   literals for field, action, navigation, form, MCP and module configuration
   types that gained optional fields. Rebuild custom clients with the matching SDK.
+- For [standalone forms](docs/standalone-forms.md), use `SelectionForm`
+  when a field accepts multiple choices. `Form` retains its scalar contract.
 - MCP grants accept a duration in days. Existing grants retain their deadlines.
   Review each resource, section, operation and field before enabling writes.
+  Register host actions with `Config.WithSection`. The Starter requires
+  a separate grant and approval for moving a personal post to the trash.
   Run migrations before enabling queued commands. The optional
   [assistant](docs/ai.md) has separate permissions and no default provider.
 

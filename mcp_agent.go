@@ -19,10 +19,11 @@ import (
 // AgentOperations binds a trusted, explicitly selected application projection
 // to one employee. No external grant or MCP credential is created.
 type AgentOperations struct {
-	host   mcpHost
-	actor  Principal
-	reads  map[string]laravelmodel.ReadPlan
-	writes map[string]laravelmodel.ProposalPlan
+	host              mcpHost
+	actor             Principal
+	reads             map[string]laravelmodel.ReadPlan
+	writes            map[string]laravelmodel.ProposalPlan
+	sectionPermission string
 }
 
 // AgentCommand is server-only. Only Changes can be rendered in the browser.
@@ -35,21 +36,14 @@ type AgentCommand struct {
 }
 
 func (p *Panel) AgentOperations(ctx context.Context, limits ...MCPResource) (*AgentOperations, error) {
-	actor, err := verifiedPrincipal(ctx)
+	if len(limits) == 0 {
+		return nil, resource.ErrForbidden
+	}
+	a, err := p.agentForEmployee(ctx)
 	if err != nil {
 		return nil, err
 	}
-	ops := p.operations.Load()
-	if ops == nil || p.config.access == nil || len(limits) == 0 {
-		return nil, resource.ErrForbidden
-	}
-	a := &AgentOperations{
-		host: mcpHost{p, ops}, actor: actor,
-		reads: make(map[string]laravelmodel.ReadPlan), writes: make(map[string]laravelmodel.ProposalPlan),
-	}
-	if _, err = a.bind(ctx, false); err != nil {
-		return nil, err
-	}
+	ops := a.host.ops
 	for _, s := range limits {
 		if a.reads[s.Key] != nil || len(s.ProposeCreate) > 0 || slices.Contains(s.Detail, "_version") {
 			return nil, resource.ErrInvalidQuery
@@ -69,6 +63,43 @@ func (p *Panel) AgentOperations(ctx context.Context, limits ...MCPResource) (*Ag
 			}
 			a.writes[s.Key] = plan
 		}
+	}
+	return a, nil
+}
+
+// AgentSection binds one draft-only host field. No external grant is created.
+func (p *Panel) AgentSection(ctx context.Context, key, field, permission string, section MCPSection) (*AgentOperations, error) {
+	if permission == "" || field == "_version" {
+		return nil, resource.ErrInvalidQuery
+	}
+	a, err := p.agentForEmployee(ctx)
+	if err != nil {
+		return nil, err
+	}
+	plan, err := mcpmod.CompileSectionRead(section, MCPResource{Key: key, Detail: []string{field}})
+	if err != nil {
+		return nil, err
+	}
+	a.sectionPermission = permission
+	a.reads[key] = plan
+	return a, nil
+}
+
+func (p *Panel) agentForEmployee(ctx context.Context) (*AgentOperations, error) {
+	actor, err := verifiedPrincipal(ctx)
+	if err != nil {
+		return nil, err
+	}
+	ops := p.operations.Load()
+	if ops == nil || p.config.access == nil {
+		return nil, resource.ErrForbidden
+	}
+	a := &AgentOperations{
+		host: mcpHost{p, ops}, actor: actor,
+		reads: make(map[string]laravelmodel.ReadPlan), writes: make(map[string]laravelmodel.ProposalPlan),
+	}
+	if _, err = a.bind(ctx, false); err != nil {
+		return nil, err
 	}
 	return a, nil
 }
@@ -120,7 +151,11 @@ func (a *AgentOperations) bindRead(ctx context.Context, key string) (context.Con
 	if err != nil {
 		return nil, agentReadGrant{}, err
 	}
-	scopes, obs, err := d.ObservedGrants(child, ResourcePermission(key, resource.List))
+	permission := a.sectionPermission
+	if permission == "" {
+		permission = ResourcePermission(key, resource.List)
+	}
+	scopes, obs, err := d.ObservedGrants(child, permission)
 	if err != nil {
 		return nil, agentReadGrant{}, err
 	}
@@ -179,7 +214,7 @@ func (a *AgentOperations) Read(ctx context.Context, key, id string) (map[string]
 		return nil, err
 	}
 	var out map[string]any
-	if a.writes[key] != nil {
+	if a.writes[key] != nil || a.sectionPermission != "" {
 		var revision string
 		out, revision, err = laravelmodel.ReadVersion(child, plan, id)
 		if err == nil {

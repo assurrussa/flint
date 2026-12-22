@@ -4,7 +4,7 @@ import { textLimit, type TextOptions } from './length.ts'
 export interface FormField extends TextOptions {
   key: string
   label: string
-  kind: 'text' | 'textarea' | 'select' | 'checkbox' | 'multiselect'
+  kind: 'text' | 'textarea' | 'select' | 'checkbox'
   choiceMode?: 'local' | 'list' | 'remote'
   searchUrl?: string
   maxItems?: number
@@ -16,7 +16,12 @@ export interface FormField extends TextOptions {
 }
 
 export type FormValue = string | boolean
-export type FormValues = Record<string, FormValue | string[]>
+export type FormValues = Record<string, FormValue>
+
+export interface SelectionField extends Omit<FormField, 'kind'> {
+  kind: FormField['kind'] | 'multiselect'
+}
+export type SelectionValues = Record<string, FormValue | string[]>
 
 export interface FormProps {
   fields: readonly FormField[]
@@ -26,7 +31,13 @@ export interface FormProps {
   translateLimit?: (message: string) => string
 }
 
-export function formControls({ fields, values, errors, disabled, translateLimit }: FormProps, prefix: string, rejected?: string) {
+// The scalar SDK types stay closed for existing exhaustive consumers.
+export interface SelectionFormProps extends Omit<FormProps, 'fields' | 'values'> {
+  fields: readonly SelectionField[]
+  values: Readonly<SelectionValues>
+}
+
+export function formControls({ fields, values, errors, disabled, translateLimit }: SelectionFormProps, prefix: string, rejected?: string) {
   return fields.map((field, index) => {
     const id = `${prefix}-field-${index}`
     const error = errors && Object.hasOwn(errors, field.key) ? errors[field.key] : undefined

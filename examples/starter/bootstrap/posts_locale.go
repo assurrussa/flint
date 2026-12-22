@@ -3,6 +3,13 @@ package bootstrap
 // Post-specific copy stays in the application. The panel already translates
 // standard actions such as Edit, Restore and Save changes.
 var postRussian = map[string]string{
+	"Post summary":               "Аннотация",
+	"Write a short introduction": "Кратко опишите публикацию",
+	"The summary field must not be greater than 300 characters.": "Сократите аннотацию до 300 символов.",
+	"The title field must not be greater than 255 characters.":   "Сократите заголовок до 255 символов.",
+	"The body field must not be greater than 10000 characters.":  "Сократите текст до 10 000 символов.",
+	"summarize":      "Предложить аннотацию",
+	"suggest-tags":   "Предложить теги",
 	"Tags on save":   "Теги при сохранении",
 	"Instant tags":   "Теги по Enter",
 	"Temporary tags": "Временные теги",

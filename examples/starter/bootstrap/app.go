@@ -146,22 +146,11 @@ func build(
 	monitor, monitorErr := starterMonitor(env)
 	modules, photoUploads := independentDemoCatalog(env, &panel, modules, video, surfaces, monitor.Imports())
 	modules, clients := appendEditorExamples(modules, surfaces.posts, independent, accessCfg != nil, env)
+	modules = appendDemoAssistant(raw, modules, surfaces.editableProducts && panel.Journal != nil, surfaces.posts)
 	modules, backgroundErr := backgroundModules(env, surfaces.editableProducts, modules)
 	modules = append(modules, demoNavigation(independent))
 	modules = append(modules, workspaceModules(env, independent, surfaces)...)
-	if env.Bool("FLINT_TEST_CUSTOM_SIDEBAR", false) {
-		modules = slices.DeleteFunc(modules, func(m flint.Module) bool { return m.ID == "flint.sidebar" })
-		const customSidebarID = "starter.sidebar"
-		modules = append(modules, flint.Module{
-			ID:    customSidebarID,
-			Slots: []flint.Slot{{ID: customSidebarID, Position: flint.SlotSidebar, Order: 10}},
-			Share: func(_ *web.Request, state *flint.PanelState) error {
-				state.SlotProps[customSidebarID] = inertia.Props{"label": "Consumer navigation"}
-
-				return nil
-			},
-		})
-	}
+	modules = applyTestSidebar(env, modules)
 
 	modules, monitorDemo := monitoringModules(env, independent, accessCfg != nil, modules, queueSnapshots)
 	if pilot != nil {
@@ -280,6 +269,30 @@ func developerModules(
 		}))
 	}
 	return starterInspector(env, panel, access, modules)
+}
+
+func applyTestSidebar(env *config.Env, modules []flint.Module) []flint.Module {
+	if env.Bool("FLINT_TEST_CUSTOM_SIDEBAR", false) {
+		modules = slices.DeleteFunc(modules, func(m flint.Module) bool { return m.ID == "flint.sidebar" })
+		const customSidebarID = "starter.sidebar"
+		modules = append(modules, flint.Module{
+			ID:    customSidebarID,
+			Slots: []flint.Slot{{ID: customSidebarID, Position: flint.SlotSidebar, Order: 10}},
+			Share: func(_ *web.Request, state *flint.PanelState) error {
+				state.SlotProps[customSidebarID] = inertia.Props{"label": "Consumer navigation"}
+
+				return nil
+			},
+		})
+	}
+	return modules
+}
+
+func appendDemoAssistant(env *config.Env, modules []flint.Module, products, personal bool) []flint.Module {
+	if (products || personal) && env.String("APP_ENV", "") == localEnvironment && env.Bool("FLINT_DEMO_AI", false) {
+		return append(modules, demoAssistant(products, personal))
+	}
+	return modules
 }
 
 func backgroundModules(env *config.Env, editable bool, modules []flint.Module) ([]flint.Module, error) {

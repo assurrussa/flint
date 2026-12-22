@@ -23,6 +23,24 @@ var (
 type Content struct {
 	Title string
 	Body  string
+	// A client that predates summaries must not erase an author's existing text.
+	Summary *string
+}
+
+func (text Content) newPost(author string) Post {
+	post := Post{Author: author, Title: text.Title, Body: text.Body, Revision: 1}
+	if text.Summary != nil {
+		post.Summary = *text.Summary
+	}
+	return post
+}
+
+func (text Content) changes() db.Values {
+	values := db.Values{titleColumn: text.Title, "body": text.Body}
+	if text.Summary != nil {
+		values["summary"] = *text.Summary
+	}
+	return values
 }
 
 // Target combines the trusted author with the requested post and its expected revision.
@@ -37,12 +55,13 @@ func Create(ctx context.Context, author string, text Content) error {
 	if author == "" {
 		return errMissingAuthor
 	}
-	return model.Create(ctx, &Post{Author: author, Title: text.Title, Body: text.Body, Revision: 1})
+	post := text.newPost(author)
+	return model.Create(ctx, &post)
 }
 
 // Update changes only the text of an active post.
 func Update(ctx context.Context, target Target, text Content) error {
-	return change(ctx, target, false, db.Values{titleColumn: text.Title, "body": text.Body})
+	return change(ctx, target, false, text.changes())
 }
 
 // Delete moves a post to the trash without removing its content.
@@ -63,7 +82,7 @@ func (h Handlers) save(ctx context.Context, target Target, input CreateRequest, 
 	if target.Author == "" {
 		return errMissingAuthor
 	}
-	content := Content{Title: input.Title, Body: input.Body}
+	content := Content{Title: input.Title, Body: input.Body, Summary: input.Summary}
 	if input.Tags == nil && input.InstantTags == nil && input.DraftTags == nil {
 		if creating {
 			return Create(ctx, target.Author, content)
@@ -75,10 +94,10 @@ func (h Handlers) save(ctx context.Context, target Target, input CreateRequest, 
 	}
 	links := func(tx context.Context, post Post) error { return h.SaveTags(tx, post, input.TagInput, creating) }
 	if !creating {
-		return changeWith(ctx, target, false, db.Values{titleColumn: input.Title, "body": input.Body}, links)
+		return changeWith(ctx, target, false, content.changes(), links)
 	}
 	return db.Transaction(ctx, func(tx context.Context) error {
-		post := Post{Author: target.Author, Title: input.Title, Body: input.Body, Revision: 1}
+		post := content.newPost(target.Author)
 		if err := model.Create(tx, &post); err != nil {
 			return err
 		}

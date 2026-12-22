@@ -41,7 +41,13 @@ test('MCP limits direct and queued writes to the fields explicitly chosen for a 
 test('MCP product batches survive a worker restart and report all 250 updates', async ({ page }) => {
   await signInDirectory(page);
   await page.goto('/panel/operations');
-  const row = page.locator('[data-operation-id]').filter({ hasText: 'MCP update' }).first();
+  const batches = page.locator('[data-operation-id]').filter({ hasText: 'MCP update' });
+  await expect(batches).toHaveCount(2);
+  const revoked = page.locator('[data-operation-id][data-status="failed"]').filter({ hasText: 'MCP update' });
+  await expect(revoked).toContainText('100 of 250');
+  await expect(revoked).toContainText('Skipped 150');
+  await expect(revoked).toContainText('Access denied.');
+  const row = batches.filter({ hasNotText: 'Access denied.' });
   await expect(row).toHaveAttribute('data-status', 'ready', { timeout: 45000 });
   await expect(row).toContainText('250 of 250');
   await expect(row.getByRole('button', { name: 'Stop batches' })).toHaveCount(0);
