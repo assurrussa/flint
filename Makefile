@@ -18,6 +18,20 @@ GOWEBSOCKET ?= v0.4.0
 BROWSER_ENV = DB_WRITE_URL= DB_READ_HOSTS= FLINT_SSO_ISSUER= FLINT_OIDC_ISSUER= FLINT_AUTH_MAILER= \
 	FLINT_EMAIL_VERIFICATION=off FLINT_SOCIAL_PROVIDERS= FLINT_REALTIME=false MAIL_MAILER=log QUEUE_CONNECTION=sync
 BROWSER_ASSETS = [ "$${FLINT_TEST_BROWSER_ASSETS_READY:-0}" = 1 ] || $(NPM) --prefix examples/starter/web run build
+# Expand in the same recipe shell as all profiles that use these binaries.
+# Each Playwright server still creates its own database, credentials and storage.
+PREPARE_BROWSER = set -eu; \
+	case "$${TMPDIR:-/tmp}" in /*) ;; *) export TMPDIR="$$PWD/$$TMPDIR" ;; esac; \
+	fixture=$$(mktemp -d "$${TMPDIR:-/tmp}/flint-check.XXXXXXXX"); \
+	trap 'rm -rf "$$fixture"' EXIT; \
+	trap 'exit 130' INT; trap 'exit 143' TERM; \
+	$(BROWSER_ASSETS); export FLINT_TEST_BROWSER_ASSETS_READY=1; \
+	if [ -z "$${FLINT_TEST_STARTER_BIN:-}" ]; then \
+	  $(GO) -C examples/starter build -o "$$fixture/starter" .; \
+	  export FLINT_TEST_STARTER_BIN="$$fixture/starter"; \
+	fi; \
+	$(GO) -C examples/starter test -c -o "$$fixture/fixtures.test" .; \
+	export FLINT_TEST_FIXTURE_BIN="$$fixture/fixtures.test"
 BROWSER_STANDARD = $(BROWSER_ENV) FLINT_TEST_INDEPENDENT_AUTH=0 FLINT_INDEPENDENT_AUTH=false \
 	$(NPM) --prefix examples/starter/web run test:browser
 BROWSER_ACCOUNTS = $(BROWSER_ENV) $(NPM) --prefix examples/starter/web run test:accounts
@@ -36,6 +50,7 @@ BROWSER_ACTIONS = $(BROWSER_ENV) $(NPM) --prefix examples/starter/web run test:a
 BROWSER_POSTS = $(BROWSER_ENV) FLINT_TEST_POSTS=1 $(NPM) --prefix examples/starter/web run test:browser
 BROWSER_IMPORTS = $(BROWSER_ENV) FLINT_TEST_IMPORTS=1 $(NPM) --prefix examples/starter/web run test:browser
 BROWSER_OPERATIONS = $(BROWSER_ENV) FLINT_TEST_OPERATIONS=1 $(NPM) --prefix examples/starter/web run test:browser
+BROWSER_TELEMETRY = $(BROWSER_ENV) GO="$(GO)" NPM="$(NPM)" python3 -B scripts/test-telemetry.py
 BROWSER_MCP_COMMANDS = $(BROWSER_ENV) FLINT_TEST_MCP_COMMANDS=1 $(NPM) --prefix examples/starter/web run test:browser
 BROWSER_MCP = $(BROWSER_ENV) FLINT_TEST_MCP=1 $(NPM) --prefix examples/starter/web run test:browser
 BROWSER_MCP_REMOTE = $(BROWSER_ENV) FLINT_TEST_MCP_REMOTE=1 $(NPM) --prefix examples/starter/web run test:browser
@@ -205,17 +220,13 @@ test-browser-accounts:
 	$(BROWSER_ACCOUNTS)
 
 test-browser-directory:
-	$(BROWSER_ASSETS)
-	$(BROWSER_DIRECTORY)
-	$(BROWSER_POSTS)
+	@$(PREPARE_BROWSER); $(BROWSER_DIRECTORY); $(BROWSER_POSTS)
 
 test-browser-relations:
-	$(BROWSER_ASSETS)
-	$(BROWSER_RELATIONS)
+	@$(PREPARE_BROWSER); $(BROWSER_RELATIONS)
 
 test-browser-orders:
-	$(BROWSER_ASSETS)
-	$(BROWSER_ORDERS)
+	@$(PREPARE_BROWSER); $(BROWSER_ORDERS)
 
 test-browser-sections:
 	GO="$(GO)" NPM="$(NPM)" sh scripts/test-sql-matrix.sh --engines sqlite sections
@@ -235,8 +246,7 @@ check-action-form-sql-fixtures:
 	GO="$(GO)" NPM="$(NPM)" sh scripts/test-sql-matrix.sh --preflight-only --engines sql action-forms
 
 test-browser-actions:
-	$(BROWSER_ASSETS)
-	$(BROWSER_ACTIONS)
+	@$(PREPARE_BROWSER); $(BROWSER_ACTIONS)
 
 test-browser-action-forms:
 	GO="$(GO)" NPM="$(NPM)" sh scripts/test-sql-matrix.sh --engines sqlite action-forms
@@ -251,41 +261,30 @@ test-browser-batch-edit-matrix:
 	GO="$(GO)" NPM="$(NPM)" sh scripts/test-sql-matrix.sh --engines all batch-edit
 
 test-browser-imports:
-	$(BROWSER_ASSETS)
-	$(BROWSER_IMPORTS)
+	@$(PREPARE_BROWSER); $(BROWSER_IMPORTS)
 
 test-browser-wizard:
-	$(BROWSER_ASSETS)
-	$(BROWSER_WIZARD)
-	$(BROWSER_WIZARD_DRAFTS)
+	@$(PREPARE_BROWSER); $(BROWSER_WIZARD); $(BROWSER_WIZARD_DRAFTS)
 
 test-browser-model-fields:
-	$(BROWSER_ASSETS)
-	$(BROWSER_MODEL_FIELDS)
+	@$(PREPARE_BROWSER); $(BROWSER_MODEL_FIELDS)
 
 test-browser-inspector:
-	$(BROWSER_ASSETS)
-	$(BROWSER_INSPECTOR)
+	@$(PREPARE_BROWSER); $(BROWSER_INSPECTOR)
 
 test-telemetry:
-	$(BROWSER_ASSETS)
-	$(BROWSER_ENV) GO="$(GO)" NPM="$(NPM)" python3 -B scripts/test-telemetry.py
+	@$(PREPARE_BROWSER); $(BROWSER_TELEMETRY)
 
 test-browser-operations:
-	$(BROWSER_ASSETS)
-	$(BROWSER_OPERATIONS)
+	@$(PREPARE_BROWSER); $(BROWSER_OPERATIONS)
 
 test-browser-mcp:
-	$(BROWSER_ASSETS)
-	$(BROWSER_MCP)
-	$(BROWSER_MCP_PROPOSALS)
-	$(BROWSER_MCP_REMOTE)
-	$(BROWSER_MCP_REMOTE_PROPOSALS)
-	$(BROWSER_MCP_COMMANDS)
+	@$(PREPARE_BROWSER); \
+	  $(BROWSER_MCP); $(BROWSER_MCP_PROPOSALS); $(BROWSER_MCP_REMOTE); \
+	  $(BROWSER_MCP_REMOTE_PROPOSALS); $(BROWSER_MCP_COMMANDS)
 
 test-browser-monitoring:
-	$(BROWSER_ASSETS)
-	$(BROWSER_MONITORING)
+	@$(PREPARE_BROWSER); $(BROWSER_MONITORING)
 
 test-browser-messages:
 	$(BROWSER_ASSETS)
@@ -519,14 +518,10 @@ check-all: check-section-sql-fixtures check-action-form-sql-fixtures test-integr
 	$(MAKE) check-common FLINT_CHECK_SECTION_SQL=1 FLINT_CHECK_ACTION_FORMS_SQL=1 FLINT_CHECK_VIDEO=1
 
 check-common:
+	python3 -B scripts/test_runners.py
 	$(MAKE) test-health test-analytics vet fmt-check lint test-ui ui-check-generated test-datagrid test-panel-request test-components test-accessibility test-browser-minimal
-	@set -eu; \
-	  fixture=$$(mktemp -d "$${TMPDIR:-/tmp}/flint-check.XXXXXXXX"); \
-	  trap 'rm -rf "$$fixture"' EXIT; \
-	  trap 'exit 130' INT; trap 'exit 143' TERM; \
-	  $(NPM) --prefix examples/starter/web run build; \
-	  $(GO) -C examples/starter build -o "$$fixture/starter" .; \
-	  export FLINT_TEST_STARTER_BIN="$$fixture/starter" FLINT_TEST_BROWSER_ASSETS_READY=1; \
+	@unset FLINT_TEST_STARTER_BIN FLINT_TEST_BROWSER_ASSETS_READY; \
+	  $(PREPARE_BROWSER); \
 	  $(BROWSER_STANDARD); \
 	  $(BROWSER_ACCOUNTS); \
 	  FLINT_TEST_PROFILE_EDITOR=1 $(BROWSER_STANDARD); \
@@ -548,7 +543,7 @@ check-common:
 	  $(BROWSER_ACTIONS); \
 	  $(BROWSER_IMPORTS); \
 	  $(BROWSER_OPERATIONS); \
-	  $(MAKE) test-telemetry; \
+	  $(BROWSER_TELEMETRY); \
 	  $(BROWSER_MCP); \
 	  $(BROWSER_MCP_PROPOSALS); \
 	  $(BROWSER_MCP_REMOTE); \

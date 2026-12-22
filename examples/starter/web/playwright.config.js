@@ -92,6 +92,13 @@ if (engine && engine !== 'sqlite') {
   if (targets.some(target => !target.sqlFixture)) throw new Error('Missing browser database fixture');
 }
 
+// Directory profiles use a separate server and database per client. Keep
+// each project serial, including files that share an owner or queue. The
+// default suite tests both hosts from one page and must stay sequential.
+const parallelClients = adminDirectory && !docs && !bundleProfile && !stockDist &&
+  !Object.keys(process.env).some(key => key.startsWith('FLINT_TEST_') && key.includes('SCREENSHOT')) &&
+  process.env.FLINT_TEST_SERIAL !== '1';
+
 export default defineConfig({
   testDir: './tests',
   ...(bundleProfile ? {testMatch: '**/bundle-profile.spec.js'} :
@@ -124,9 +131,10 @@ export default defineConfig({
     }),
   fullyParallel: false,
   timeout: 30_000,
-  workers: 1,
+  workers: parallelClients ? targets.length : 1,
   projects: targets.map(({name, port}) => ({
     name,
+    workers: 1,
     use: {baseURL: `http://${host}:${port}`, ...(remote && { proxy: localOnly })},
   })),
   webServer: targets.map(({port, client, directory, sqlFixture}) => ({

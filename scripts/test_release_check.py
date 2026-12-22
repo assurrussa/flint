@@ -483,9 +483,11 @@ class ReleaseTest(unittest.TestCase):
 
     def test_no_host_fixtures(self):
         with patch.dict(os.environ, {'FLINT_TEST_MYSQL_URL': 'private', 'GOFLAGS': '-run=^none$',
+                                    'FLINT_TEST_FIXTURE_BIN': 'stale', 'FLINT_TEST_SERIAL': '1',
                                     'MAKEFLAGS': '-n', 'DATABASE_URL': 'private'}):
             env = gate.environment(self.report, Path('.'))
-            for key in ('FLINT_TEST_MYSQL_URL', 'GOFLAGS', 'MAKEFLAGS', 'DATABASE_URL'):
+            self.assertEqual(env['FLINT_TEST_SERIAL'], '1')
+            for key in ('FLINT_TEST_MYSQL_URL', 'FLINT_TEST_FIXTURE_BIN', 'GOFLAGS', 'MAKEFLAGS', 'DATABASE_URL'):
                 self.assertNotIn(key, env)
 
 
