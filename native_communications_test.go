@@ -38,7 +38,7 @@ type nativeTelegramText struct {
 
 type nativeHostNotice struct{}
 
-func (nativeHostNotice) Messages(notification.Routes) (notification.Messages, error) {
+func (nativeHostNotice) Messages(context.Context, notification.Routes) (notification.Messages, error) {
 	return notification.Messages{
 		Mail: mail.Message{Subject: "Host notice", Text: "Mail body"},
 		Channels: []any{

@@ -30,7 +30,7 @@ import (
 
 type notice struct{ msg Message }
 
-func (n notice) Messages(Notifiable) (notification.Messages, error) {
+func (n notice) Messages(context.Context, Notifiable) (notification.Messages, error) {
 	return notification.Messages{Channels: []any{n.msg}}, nil
 }
 

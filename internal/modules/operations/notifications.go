@@ -165,7 +165,7 @@ func (job OperationNoticeJob) Handle(ctx context.Context) error {
 
 type operationMessage struct{ payload notification.Messages }
 
-func (m operationMessage) Messages(notification.Routes) (notification.Messages, error) {
+func (m operationMessage) Messages(context.Context, notification.Routes) (notification.Messages, error) {
 	return m.payload, nil
 }
 

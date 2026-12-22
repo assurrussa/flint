@@ -2,15 +2,13 @@ module github.com/assurrussa/flint
 
 go 1.27.5
 
-retract v1.0.0-rc.1 // Withdrawn prior to v1.0.0-rc.2 repository cleanup and flint-assets split.
-
 require (
 	github.com/assurrussa/gocache v0.2.2
 	github.com/assurrussa/laravel-go-audit v0.1.0
 	github.com/assurrussa/laravel-go-excel v0.1.0
 	github.com/boombuler/barcode v1.1.0
 	github.com/redis/go-redis/v9 v9.23.0
-	go.laravel.com v0.4.0
+	go.laravel.com v0.5.0
 	golang.org/x/image v0.46.0
 	golang.org/x/mod v0.42.0
 	golang.org/x/text v0.44.0

@@ -425,13 +425,14 @@ func (h *panelHandler) shareModules(r *web.Request, state *PanelState) error {
 			}
 		}
 	}
+	localizedReq := panelweb.WithNoticeLocale(r, state.Locale)
 	if presentation.Module == nil {
-		if err := sidebar.ShareHeaderLinks(r, state, h.registry.HeaderLinks); err != nil {
+		if err := sidebar.ShareHeaderLinks(localizedReq, state, h.registry.HeaderLinks); err != nil {
 			return err
 		}
-		dashboard.ShareWidgets(r, state, h.registry.Widgets, h.operations.resources)
+		dashboard.ShareWidgets(localizedReq, state, h.registry.Widgets, h.operations.resources)
 		if len(h.registry.BadgeProviders) > 0 {
-			sidebar.ShareBadges(r, state, h.registry.BadgeProviders)
+			sidebar.ShareBadges(localizedReq, state, h.registry.BadgeProviders)
 		}
 		if len(h.registry.SearchProviders) > 0 && h.registry.Modules["flint.search"] && !h.registry.Modules["flint.record-navigation"] {
 			state.Props["recordNavigation"] = map[string]any{
@@ -441,6 +442,7 @@ func (h *panelHandler) shareModules(r *web.Request, state *PanelState) error {
 			}
 		}
 	}
+	state.Navigation = panelweb.LocalizeNavigation(localizedReq.Context(), state.Navigation)
 	state.Props["navigation"] = state.Navigation
 	state.Props["activeUrl"] = state.ActiveURL
 	slots, allowedSlots := panelregistry.FilterRequestSlots(r, h.registry.Slots, presentation.Slot, state.Destination)

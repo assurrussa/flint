@@ -30,6 +30,7 @@ import (
 	"github.com/assurrussa/flint/examples/starter/database/migrations"
 	"github.com/assurrussa/flint/examples/starter/database/seeders"
 	"github.com/assurrussa/flint/examples/starter/handlers/sessions"
+	starterlang "github.com/assurrussa/flint/examples/starter/lang"
 	"github.com/assurrussa/flint/examples/starter/models"
 	"github.com/assurrussa/flint/examples/starter/policies"
 	"github.com/assurrussa/flint/examples/starter/resources"
@@ -173,10 +174,11 @@ func build(
 			middleware(m, appPanel, demoMessages)
 			configureTrustedProxies(m, env.String("TRUSTED_PROXIES", ""))
 		},
-		Views:      resources.Views(),
-		Migrations: append(slices.Clone(migrations.All), auditMigrations...),
-		Seeders:    seeders.All,
-		Drivers:    []db.Driver{sqlite.Driver, postgres.Driver, mysql.Driver},
+		Views:        resources.Views(),
+		Translations: starterlang.Files,
+		Migrations:   append(slices.Clone(migrations.All), auditMigrations...),
+		Seeders:      seeders.All,
+		Drivers:      []db.Driver{sqlite.Driver, postgres.Driver, mysql.Driver},
 		Register: func(registrar *laravel.Registrar) error {
 			if err := errors.Join(adminErr, backgroundErr, monitorErr, inspectorErr); err != nil {
 				return err

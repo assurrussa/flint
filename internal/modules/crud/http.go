@@ -90,10 +90,19 @@ func (h resourceHandler) fieldScoped() (laravelmodel.FieldScoped, bool) {
 }
 
 func (h resourceHandler) descriptorFor(ctx context.Context, id string, op resource.Operation) (resource.Descriptor, error) {
+	var (
+		desc resource.Descriptor
+		err  error
+	)
 	if scoped, ok := h.fieldScoped(); ok && scoped.HasFieldPolicy() {
-		return scoped.DescriptorFor(ctx, id, op)
+		desc, err = scoped.DescriptorFor(ctx, id, op)
+		if err != nil {
+			return resource.Descriptor{}, err
+		}
+	} else {
+		desc = h.resource.Definition()
 	}
-	return h.resource.Definition(), nil
+	return panelweb.LocalizeDescriptor(ctx, desc), nil
 }
 
 func (h resourceHandler) index(r *web.Request) *web.Response {

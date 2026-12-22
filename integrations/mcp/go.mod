@@ -5,7 +5,7 @@ go 1.27.5
 require (
 	github.com/assurrussa/flint v1.0.0-rc.1.0.20261222115503-020a34103989
 	github.com/modelcontextprotocol/go-sdk v1.8.0
-	go.laravel.com v0.4.0
+	go.laravel.com v0.5.0
 )
 
 require (
