@@ -113,8 +113,24 @@ Running all three in sequence repeats the shared browser and consumer tests.
 
 Browser profiles such as `make test-browser-mcp` build Starter and its test
 executable once per invocation. Each server gets fresh data. Independent
-React and Vue projects can run together, with one worker per client. Set
-`FLINT_TEST_SERIAL=1` to run them in sequence on a small machine.
+React and Vue projects can run together, with one worker per client.
+
+`check-all` checks the SQL fixtures before starting application builds or
+migrations. It then overlaps the Go suite, clean installs and browser profiles.
+Each profile gets dedicated ports and a separate Playwright output directory.
+The two Vite development servers take turns using the same optimizer cache.
+Go packages sharing SQL fixtures still run with `-p=1`.
+
+The [runner](scripts/check_all.py) starts one stage per three detected CPUs,
+with a minimum of one and a default maximum of five. Set `FLINT_CHECK_JOBS`
+to a value from 1 to 8 to limit simultaneous stages. This counts Make targets,
+each of which can start several processes. Use `FLINT_TEST_SERIAL=1` to run
+stages and browser clients in sequence with the same test selection.
+
+Each stage prints its elapsed time. To keep the start offsets, durations and
+outcomes, run `FLINT_REPORT_DIR="$reports" make check-all` with `reports` set
+to an external directory. Read `check-all-timings.json` there. The top-level
+`seconds` measures wall time, including setup. Stage durations overlap.
 
 The quick checks omit the rest of the suite, full vet, formatting, lint,
 regeneration checks, browser scenarios and clean consumers. For the full

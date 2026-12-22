@@ -4,14 +4,66 @@ import os
 from pathlib import Path
 import runpy
 import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
 
+import check_all
 from release_modules import CORE
 
 
 class RunnerTest(unittest.TestCase):
+    def test_browser_writers_cannot_share_a_database_with_another_suite(self):
+        first = 'FLINT_TEST_SECTIONS_REACT_POSTGRES_URL'
+        for other in ('FLINT_TEST_ACTION_FORMS_VUE_POSTGRES_URL', 'FLINT_TEST_GRID_POSTGRES_URL'):
+            env = {first: 'postgres://one:private@localhost/example?sslmode=disable',
+                   other: 'postgresql://two@127.0.0.1:5432/example'}
+            with self.subTest(other=other), self.assertRaises(SystemExit) as error:
+                check_all.check_sql_isolation(env)
+            self.assertIn(other, str(error.exception))
+            self.assertNotIn('private', str(error.exception))
+            env[other] += '_separate'
+            check_all.check_sql_isolation(env)
+
+    def test_stage_isolation(self):
+        ports = set()
+        base = {'FLINT_REACT_PORT': '1'}
+        rows = [check_all.stage_env(base, name, Path('/work'), ports)
+                for name in ('check-browser-STANDARD', 'check-browser-POSTS', 'test-clean-consumer')]
+        self.assertEqual(len({env[key] for env in rows for key in check_all.PORTS}), 9)
+        self.assertEqual(len({env['FLINT_CHECK_PROFILE'] for env in rows}), 3)
+        self.assertEqual(rows[0]['FLINT_TEST_FIXTURE_BIN'], rows[1]['FLINT_TEST_FIXTURE_BIN'])
+        self.assertNotIn('FLINT_TEST_FIXTURE_BIN', rows[2])
+        self.assertFalse(check_all.runnable('test-datagrid', ['test-panel-request']))
+        self.assertEqual(check_all.concurrency(dict(FLINT_TEST_SERIAL='1', FLINT_CHECK_JOBS='4')), 1)
+        self.assertRaises(SystemExit, check_all.concurrency, dict(FLINT_CHECK_JOBS='0'))
+
+    def test_failed_preflight_blocks_build_and_parallel_failure_survives(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            fake = root / 'make'
+            fake.write_text('''#!/bin/sh
+echo "$2" >> "$FLINT_REPORT_DIR/calls"
+test "$2" != "$FAIL_TARGET"
+''')
+            fake.chmod(0o700)
+            env = dict(PATH=folder + os.pathsep + os.environ['PATH'], FLINT_REPORT_DIR=folder,
+                       FLINT_CHECK_JOBS='3', FAIL_TARGET='check-action-form-sql-fixtures')
+            run = [sys.executable, '-B', check_all.__file__, '--sql']
+            preflight, build, stages = check_all.plan(sql=True, video=True)
+            self.assertNotEqual(subprocess.run(run, env=env, capture_output=True).returncode, 0)
+            self.assertCountEqual((root / 'calls').read_text().splitlines(), preflight)
+            (root / 'calls').write_text('')
+            env['FAIL_TARGET'] = 'check-browser-POSTS'
+            self.assertNotEqual(subprocess.run(run, env=env, capture_output=True).returncode, 0)
+            calls = (root / 'calls').read_text().splitlines()
+            self.assertCountEqual(calls, preflight + build + stages)
+            self.assertEqual(calls[len(preflight)], 'check-starter')
+            report = json.loads((root / 'check-all-timings.json').read_text())
+            self.assertEqual(report['stages']['check-browser-POSTS']['status'], 'fail')
+            self.assertEqual(report['stages']['check-browser-VIDEO']['status'], 'pass')
+
     def test_named_pass_required_in_each_package(self):
         check = runpy.run_path(str(Path(__file__).with_name('test-fast.py')))['check']
         packages = {Path('a'): ('TestA',), Path('b'): ('TestB',)}

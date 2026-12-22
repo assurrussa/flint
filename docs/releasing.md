@@ -110,12 +110,20 @@ make release-check FLINT_RELEASE_MODE=local
 The runner wraps `make check-all` once. Its Go tests, lint, generated-file
 verification, DataGrid, browser matrix and clean consumers share one result.
 The two coverage profiles and the other Go-only checks can run concurrently
-with this suite. Browser profiles run in sequence because they share ports.
-Within a profile, independent React and Vue projects can run concurrently.
-Set `FLINT_TEST_SERIAL=1` to serialize the clients without changing the test
-selection. Each clean consumer builds its own test executable from the
-installed module. To investigate a failed command, repeat the entry from
-the report with the same revision, using
+with this suite. In `check-all.json`, read `result.timings.stages` for each
+target's start offset and duration. The outer time in `report.json` also
+includes provisioning and removing the database containers.
+
+Client compatibility rebuilds Starter assets and API consumers use the Vite
+cache, so they wait for `check-all` to finish. The remaining checks can run
+up to three at a time. With four or more [stage slots](../CONTRIBUTING.md#full-checks-before-integration),
+two upgrade paths can also run together. Each has its own module proxy,
+module cache, hosts and databases. Each clean consumer builds its own test
+executable from the installed module. Set `FLINT_TEST_SERIAL=1` to run the
+checks and browser clients in sequence without changing the test selection.
+
+To investigate a failed command, repeat the entry from the report with
+the same revision, using
 [dedicated fixtures](../CONTRIBUTING.md#build-and-check-flint) for SQL checks.
 
 - [Public contracts](api-compatibility.md) and previous consumers use the
