@@ -160,6 +160,7 @@ class UpgradeChecks(unittest.TestCase):
         db.sql("INSERT INTO demo_products VALUES (2,'NEW VALUE',3,12020,'lamp.jpg')")
         db.sql("CREATE TABLE personal_posts (id INTEGER PRIMARY KEY,author,title,body,revision,deleted_at)")
         before, posts = products(db), original_posts(db)
+        db.sql("ALTER TABLE personal_posts ADD COLUMN summary TEXT DEFAULT ''")
         db.sql("ALTER TABLE demo_products ADD COLUMN name_english TEXT DEFAULT ''")
         db.sql("UPDATE demo_products SET price=1")
         with self.assertRaisesRegex(RuntimeError, "original products"):
@@ -174,18 +175,22 @@ class UpgradeChecks(unittest.TestCase):
         db.sql("CREATE TABLE personal_tags (id INTEGER PRIMARY KEY,name,normalized,label_hash)")
         db.sql("CREATE TABLE personal_post_tags (id INTEGER PRIMARY KEY,post_id,tag_id,field_key)")
         db.sql("CREATE TABLE personal_tag_drafts (id INTEGER PRIMARY KEY,token_hash,binding,name,expires_at)")
-        db.sql("CREATE TABLE demo_clients (id,seed_key,name,make_id,model_id,quality,revision)")
-        db.sql("INSERT INTO demo_clients VALUES (2,'client-card','Alex Morgan',1,1,4,2)")
+        db.sql("CREATE TABLE demo_clients (id,seed_key,name,make_id,model_id,year,note,quality,service,"
+               "review,follow_up,rate_before,revision)")
+        db.sql("INSERT INTO demo_clients VALUES (2,'client-card','Alex Morgan',1,1,2020,'Call later',4,0,0,0,1234,2)")
         db.sql("CREATE TABLE flint_analytics_bindings (binding_key,scope_key,version,ticket)")
         db.sql("CREATE TABLE flint_analytics_reports (scope_key,days,ticket,success_id,failed,snapshot)")
         db.sql("CREATE TABLE demo_venue_drafts (scope_key,revision,expires_at,payload)")
         prepare_fields(db, before, posts)
+        db.sql("UPDATE personal_posts SET summary='Saved after upgrade'")
         saved = optional_state(db, True)
         backup = self.host / "fields.sqlite"
         db.dump(backup)
         for statement in ("UPDATE demo_products SET name_english=''", "UPDATE personal_posts SET revision=1",
                           "DELETE FROM personal_post_tags", "DELETE FROM personal_tags", "DELETE FROM personal_tag_drafts",
-                          "UPDATE demo_clients SET quality=0"):
+                          "UPDATE personal_posts SET summary=''", "UPDATE demo_clients SET quality=0",
+                          "UPDATE demo_clients SET note=''", "UPDATE demo_clients SET year=1970",
+                          "UPDATE demo_clients SET rate_before=0"):
             with self.subTest(statement=statement):
                 db.sql(statement)
                 self.assertNotEqual(optional_state(db, True), saved)
