@@ -42,10 +42,10 @@ func guestAuthPage(
 ) *web.Response {
 	request := r.Clone(r.Context())
 	request.Header.Del("X-Inertia")
-	canonicalURL := guestHistoryURL(r.URL, data, screen == guestLogin)
+	appearance, _ := r.Context().Value(authAppearanceKey{}).(authAppearance)
+	canonicalURL := guestHistoryURL(r.URL, data, screen == guestLogin, appearance.Locales)
 	request.RequestURI = canonicalURL
 	guest := r.WithHTTP(request)
-	appearance, _ := r.Context().Value(authAppearanceKey{}).(authAppearance)
 	language := GuestLanguage(r)
 	doc := guestDocument{
 		Screen: screen, Language: language, Mode: appearance.Mode, Brand: appearance.Name,
@@ -72,7 +72,10 @@ func guestAuthPage(
 		guest.SetSession(nil)
 		defer guest.SetSession(session)
 	}
-	doc.View = makeGuestScreen(screen, title, notice, panelweb.BasePath(r.Context()), language, appearance.Mode, data)
+	doc.View = makeGuestScreen(
+		screen, title, notice, panelweb.BasePath(r.Context()),
+		language, appearance.Mode, appearance.Locales, data,
+	)
 	encoded, err := json.Marshal(doc)
 	if err != nil {
 		return web.Fail(err)
@@ -102,9 +105,9 @@ func guestAuthPage(
 
 // Inertia writes its page URL to browser history on initialization. Keep the
 // public presentation and reset mode, never OAuth codes, fragments or proofs.
-func guestHistoryURL(target *url.URL, data map[string]any, loginPage bool) string {
+func guestHistoryURL(target *url.URL, data map[string]any, loginPage bool, locales locale.Options) string {
 	query, safe := target.Query(), url.Values{}
-	if language := locale.Base(query.Get("lang")); language == "en" || language == "ru" {
+	if language, ok := matchGuestLocale(query.Get("lang"), locales); ok {
 		safe.Set("lang", language)
 	}
 	if theme := query.Get("theme"); validGuestMode(theme) {

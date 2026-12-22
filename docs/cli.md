@@ -18,10 +18,12 @@ even for disabled operations. Being listed does not grant access.
 
 | Command | Use it to |
 | --- | --- |
+| `flint:install` | Scaffold `internal/panel/panel.go` with `flint-assets` or `--ui` custom Vite HMR workspace. |
+| `flint:upgrade` | Inspect contract alignment, legacy tarball migration, and apply safe scaffold updates (`--apply`). |
 | `flint:doctor --json` | Inspect the selected client, version information, migration warnings and module inventory. |
 | `flint:doctor --strict --json` | Check required database schemas after migration. Exit code 1 indicates a failed check. |
 | `flint:doctor --fields=invoices --strict --json` | [Check the registered bindings](resource-modules.md#inspect-registered-fields) on the resource writer. Omit `--strict` for the declaration alone. |
-| `flint:prepare-ui` | Materialize the configured client's SDK and scaffold in the host. |
+| `flint:prepare-ui` | Materialize a Vite + npm SDK workspace under `flint-ui/<client>`. |
 
 An incompatible client can prevent startup. In that case run the
 [standalone preparation tool](installation.md#match-a-custom-client-to-the-registered-resources)
@@ -91,6 +93,10 @@ go run . flint:make:field StockCode --client vue
 | `flint:make:page NAME` | Page name, required authorization mode and optionally the client. |
 | `flint:make:widget NAME` | Widget name, required authorization mode and optionally the client. |
 | `flint:make:field NAME` | Field name and optional key, component and output directories. |
+| `flint:make:grid NAME` | Standalone DataGrid screen without CRUD registration (`flint.GetGrid` / `flint.RenderGrid`). |
+| `flint:make:form NAME` | Standalone Form screen and JSON submit handler (`flint.GetForm` / `flint.RenderForm`). |
+| `flint:make:action NAME` | Typed `flint.Action` or `--form` `flint.FormAction` for `ModelOptions.Actions`. |
+| `flint:make:relation-manager NAME` | `flint.Related` relation manager binding a parent relation to a child resource. |
 | `flint:make:resource NAME` | Supply `--model` for an existing model. Preview with `--suggest`, then pick columns using `--fields`. Optionally [generate and check names for the editor](resource-modules.md#generate-names-for-the-editor). |
 
 For example, create a resource for an existing Product. Substitute the
@@ -119,7 +125,9 @@ See [resource modules](resource-modules.md) for registration.
 | Command | Scope |
 | --- | --- |
 | `flint:admin:create EMAIL` | Creates an independent administrator. Enter the password at both prompts. Only the first account automatically becomes an owner. |
+| `flint:admin:list` | Lists independent administrators and their MFA status (`--trashed`, `--json`). Never prints credentials or secrets. |
 | `flint:admin:password EMAIL` | Resets an independent password and revokes existing sessions. |
+| `flint:admin:mfa:reset EMAIL` | Emergency recovery: clears MFA factors and recovery codes and revokes active sessions (`--force`). |
 | `flint:admin:owner EMAIL` | Grants ownership to an existing independent administrator. |
 | `flint:admin:access:bootstrap NAMESPACE SUBJECT` | Grants the first Access manager permission after verification by the host. |
 | `flint:invitations:recover` | Reconciles enabled administrator invitations. Use `--isolated` with shared locks where appropriate. |

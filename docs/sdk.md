@@ -24,31 +24,49 @@ field type for a standalone form.
 | `/build` | [flintBuild](../reference/sdk/react.md#buildflintbuild) | [flintBuild](../reference/sdk/vue.md#buildflintbuild) | Vite setup, capabilities and extension metadata |
 
 The complete package names are `@assurrussa/flint-react` and
-`@assurrussa/flint-vue`. The generated client installs a local
-`flint-sdk.tgz` from the host's Go dependency. Keep the SDK version,
-Go revision and deployed asset version distinct.
+`@assurrussa/flint-vue`. Both packages publish compiled ESM modules, CSS
+and `.d.ts` declarations to npm with SemVer peer ranges (`vite: ^8.0.0`,
+`react: ^18.2.0 || ^19.0.0`, `vue: ^3.5.0`). For applications that need no
+custom frontend code, import the prebuilt embedded bundle from
+`github.com/assurrussa/flint-assets/react` or `github.com/assurrussa/flint-assets/vue`
+and pass `.FS()` to `flint.Config.ClientFS`.
 
 ## Prepare and build
 
 Use Node 24 in the host's Go module. For React, run the following.
 
 ```sh
-go run github.com/assurrussa/flint/cmd/flint-ui -client react
+go run . flint:prepare-ui
 cd flint-ui/react
-npm ci
-npm run typecheck:extensions
-npm run build
+npm install
+npm run dev      # local Vite HMR when APP_ENV=local and Config.Vite is set
+npm run build    # production dist/ with SHA-256 flint-manifest.json
 ```
 
-For Vue use the Vue client directory and flag.
+For Vue use the Vue client directory (`flint-ui/vue`) or run
+`go run github.com/assurrussa/flint/cmd/flint-ui -client vue` before the panel boots.
 
-```sh
-go run github.com/assurrussa/flint/cmd/flint-ui -client vue
-cd flint-ui/vue
-npm ci
-npm run typecheck:extensions
-npm run build
+The generated `vite.config.ts` enables auto-discovery for `pagesDir: './pages'`,
+`fieldsDir: './fields'` (`app.field.<kebab>`), and `widgetsDir: './widgets'`
+(`app.widget.<kebab>`). During `npm run dev`, `flintBuild` writes a Vite `hot`
+file and watches those directories so new pages, fields and widgets reload
+without rebuilding `dist/`. Outside `APP_ENV=local` (or without an active `hot`
+file), Flint strictly verifies `dist/flint-manifest.json` and every asset hash.
+
+## Coexisting with Tailwind CSS v4
+
+Flint declares its CSS cascade layers in the following order at the top of
+`style.css` and standalone component stylesheets:
+
+```css
+@layer theme, base, datagrid, flint.tokens, flint.base, flint.layout, flint.components, flint.utilities, components, utilities;
 ```
+
+Tailwind CSS v4's `@layer theme` and `@layer base` (Preflight) sit below
+`flint.components`, so Preflight does not reset Flint buttons, borders or
+inputs. Tailwind's `@layer components` and `@layer utilities` sit above
+`flint.components`, so utility classes work directly on custom pages and
+component overrides without `!important`.
 
 In the host, set `cfg.Client` to `flint.React` or `flint.Vue`. Supply a
 filesystem rooted at the **contents** of the matching `dist` directory.

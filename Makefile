@@ -507,6 +507,7 @@ check-fast-go:
 	python3 -B scripts/test_release_check.py
 	python3 -B scripts/test_release_modules.py
 	python3 -B scripts/test_real_media.py
+	python3 -B scripts/test_flint_assets.py
 	GO="$(GO)" python3 -B scripts/test-fast.py
 
 check-fast-ui:
@@ -516,7 +517,8 @@ check-fast-ui:
 	  tools/customPage.test.ts tools/datagrid-boundary.test.ts tools/grid-views.test.ts \
 	  tools/reactiveForm.test.ts tools/writeState.test.ts tools/panelRequest.test.ts tools/standaloneForm.test.ts \
 	  tools/standaloneGrid.test.ts tools/navigationBadges.test.ts tools/dashboard.test.ts \
-	  tools/inspector.test.ts tools/wizard.test.ts tools/textLength.test.ts tools/sectionEditor.test.ts tools/inlineSection.test.ts
+	  tools/inspector.test.ts tools/wizard.test.ts tools/textLength.test.ts tools/sectionEditor.test.ts \
+	  tools/inlineSection.test.ts tools/hmrDiscovery.test.ts
 
 check: test
 	$(MAKE) check-common

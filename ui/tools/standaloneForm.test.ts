@@ -44,8 +44,9 @@ test('the form SDK entry only needs its own files and the selected renderer', ()
   for (const client of ['react', 'vue']) {
     const { packageJSON, files } = sdkPackage(ui, client)
     const entry = packageJSON.exports['./form']
-    assert.equal(entry.import, entry.types)
-    assert.ok(files.has(entry.import.slice(2)))
+    assert.equal(entry.import, client === 'react' ? './form/react/Form.js' : './form/vue/index.js')
+    assert.equal(entry.types, client === 'react' ? './form/react/Form.d.ts' : './form/vue/index.d.ts')
+    assert.ok(files.has(client === 'react' ? 'form/react/Form.tsx' : 'form/vue/index.ts'))
     const root = join(ui, 'src/form')
     for (const [name, data] of files) {
       if (!name.startsWith('form/')) continue

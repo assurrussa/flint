@@ -31,6 +31,10 @@ export function clientPages<T>(
         automatic.has(name) ? loadWrapper() : undefined,
         services,
       ])
+      if (boot && !panel) {
+        const initialLanguage = typeof document !== 'undefined' ? document.documentElement?.lang : ''
+        if (initialLanguage) await boot.ensureLocale(initialLanguage).catch(() => {})
+      }
       panel = boot
       const page = wrap ? wrap(component) : component
       resolved.set(name, page)

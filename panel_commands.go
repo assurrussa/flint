@@ -31,17 +31,28 @@ func (p *Panel) registerCommands(
 		SSO: append(p.config.adminSSO.LinkMigrations(), p.config.adminSSO.Migrations()...),
 	}, handler.registry, bundle, handler.operations.resources)
 	registrar.Commands(
-		commands.PrepareCommand(p.config.Client, browserFiles),
+		commands.InstallCommand(p.config.Client, scaffoldFiles),
+		commands.UpgradeCommand(p.config.Client, scaffoldFiles),
+		commands.PrepareCommand(p.config.Client, scaffoldFiles),
 		commands.MakeResourceCommand(),
 		commands.MakePageCommand(string(p.config.Client), p.config.access != nil),
 		commands.MakeModuleCommand(p.config.access != nil),
 		commands.MakeWidgetCommand(string(p.config.Client), p.config.access != nil),
 		commands.MakeFieldCommand(string(p.config.Client)),
+		commands.MakeGridCommand(p.config.access != nil),
+		commands.MakeFormCommand(p.config.access != nil),
+		commands.MakeActionCommand(),
+		commands.MakeRelationManagerCommand(),
 		commands.DoctorCommand(doctor),
 	)
 	registrar.Commands(p.accessBootstrapCommand(prefix))
 
-	admin := append(p.adminProvisionCommands(prefix), adminauth.PasswordCommand(prefix, security))
+	admin := append(
+		p.adminProvisionCommands(prefix),
+		adminauth.PasswordCommand(prefix, security),
+		adminauth.ListCommand(prefix),
+		adminauth.MFAResetCommand(prefix, security),
+	)
 	for _, command := range admin {
 		registrar.Commands(commands.Require(command, p.config.independentAuth,
 			"enable IndependentAuth (FLINT_INDEPENDENT_AUTH=true in the starter)"))

@@ -1,3 +1,4 @@
+import { ensureLocale } from '../src/shared/locale.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
@@ -20,6 +21,8 @@ function resource(fields: Field[]): Resource {
     },
   }
 }
+
+await ensureLocale('ru')
 
 test('the editor keeps a fallback link unless an ancestor already returns to the list', () => {
   const props: FormProps = { mode: 'create', resource: resource([]), backUrl: '/panel/products?search=lamp',

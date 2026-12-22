@@ -26,7 +26,7 @@ func (*passwordCommand) Description() string {
 }
 
 func (*passwordCommand) Arguments() []laravel.Argument {
-	return []laravel.Argument{{Name: "EMAIL", Description: "The administrator's current email address", Required: true}}
+	return []laravel.Argument{{Name: emailArgName, Description: "The administrator's current email address", Required: true}}
 }
 
 func (c *passwordCommand) Run(ctx context.Context, out *console.Console) error {

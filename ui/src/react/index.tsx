@@ -44,7 +44,7 @@ export {
   type TabItem, type TabsProps,
 } from './primitives.tsx'
 export {
-  defaultLocales, normalizeLocaleTag, registerMessages, type Language, type LocaleSpec,
+  defaultLocales, ensureLocale, normalizeLocaleTag, registerMessages, type Language, type LocaleSpec,
 } from '../shared/locale.ts'
 export { useCommandEditor, useDraftGuard, useLocale, usePanelRequest, useSectionEditor, useWriteState, type PanelRequestResult } from './hooks.ts'
 export {

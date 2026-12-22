@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	laravel "go.laravel.com"
+	"go.laravel.com/config"
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/vite"
 
@@ -118,5 +119,54 @@ func TestViteDevHMRLocalOnlyAndFailClosedInProduction(t *testing.T) {
 				t.Errorf("body contains vendor app.js = %v, want %v", got, tc.wantVendorLink)
 			}
 		})
+	}
+}
+
+func TestViteDevHMRBootsWithoutBuiltDistAndServesCustomPage(t *testing.T) {
+	t.Parallel()
+
+	hotDir := t.TempDir()
+	const devURL = "http://127.0.0.1:5174"
+	if err := os.WriteFile(filepath.Join(hotDir, "hot"), []byte(devURL+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	emptyDist := os.DirFS(t.TempDir())
+
+	// APP_ENV=local + active hot file boots without a built dist/flint-manifest.json
+	// and serves a brand-new custom page directly via Vite HMR.
+	panel := flint.New(flint.Config{
+		Client:    flint.React,
+		ClientFS:  emptyDist,
+		Authorize: func(context.Context, flint.Principal) error { return nil },
+		Vite:      vite.New(hotDir),
+	}, flint.Page(flint.PageOptions{
+		ID: "demo.analytics", Path: "/analytics", Component: "Analytics", Title: "Analytics",
+	}))
+
+	app := laraveltest.New(t, laravel.Options{
+		Packages: []laravel.Package{panel},
+	}, laraveltest.Env(map[string]string{
+		"APP_ENV": "local",
+		"APP_URL": "http://example.com",
+	}))
+	user := exampleUser("42")
+	body := app.ActingAs(&user).Get("/admin/analytics").AssertOK().Body
+	if !strings.Contains(body, devURL+"/@vite/client") || !strings.Contains(body, devURL+"/app.ts") {
+		t.Fatalf("local HMR response missing Vite tags:\n%s", body)
+	}
+
+	// APP_ENV=production MUST fail closed when dist/flint-manifest.json is absent,
+	// even if Config.Vite and a hot file exist.
+	prodPanel := flint.New(flint.Config{
+		Client:    flint.React,
+		ClientFS:  emptyDist,
+		Authorize: func(context.Context, flint.Principal) error { return nil },
+		Vite:      vite.New(hotDir),
+	})
+	if _, err := laravel.New(laravel.Options{
+		Packages: []laravel.Package{prodPanel},
+		Env:      config.NewEnv(map[string]string{"APP_ENV": "production", "APP_URL": "https://example.com"}),
+	}); err == nil {
+		t.Fatal("expected production boot without dist/flint-manifest.json to fail closed")
 	}
 }

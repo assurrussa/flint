@@ -1,3 +1,4 @@
+import { ensureLocale } from '../src/shared/locale.ts'
 import assert from 'node:assert/strict'
 import { setImmediate } from 'node:timers/promises'
 import test from 'node:test'
@@ -22,6 +23,8 @@ const data = {
   rows: [{ number: 2, status: 'create', values: { name: 'Lamp' } }], canApply: true,
 }
 const accepted = (op = operation) => Response.json(op, { status: 202 })
+
+await ensureLocale('ru')
 
 test('queue export retains query, projection and IDs with a stable key across a lost response', async t => {
   const list: ListProps = {

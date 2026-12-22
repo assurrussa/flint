@@ -2,6 +2,14 @@ package flint
 
 import (
 	"embed"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+
+	"go.laravel.com/config"
 
 	"github.com/assurrussa/flint/internal/clientbundle"
 )
@@ -11,10 +19,75 @@ var embeddedViews embed.FS
 
 var panelViews = clientbundle.MustSub(embeddedViews, "views")
 
-//go:embed ui/dist ui/scaffold/*/*.json ui/scaffold/*/*.ts ui/sdk/flint-react.tgz ui/sdk/flint-vue.tgz
-var browserFiles embed.FS
+//go:embed ui/scaffold/*/*.json ui/scaffold/*/*.ts
+var scaffoldFiles embed.FS
 
 //go:embed ui/src/native/csrf-native.js ui/src/native/csrf-worker.js ui/src/native/session-history.js
 var nativeFormScripts embed.FS
 
 type clientBundle = clientbundle.Bundle
+
+// localClientFS locates a locally built ui/dist/<client> directory in a Flint
+// source checkout or via FLINT_UI_DIST. External Go consumers import
+// github.com/assurrussa/flint-assets/{react,vue} or pass their own ClientFS.
+func localClientFS(client Client) (fs.FS, bool) {
+	if !clientbundle.Supported(client) {
+		return nil, false
+	}
+	if root := strings.TrimSpace(os.Getenv("FLINT_UI_DIST")); root != "" {
+		dir := filepath.Join(root, string(client))
+		if hasClientManifest(dir) {
+			return os.DirFS(dir), true
+		}
+	}
+	_, file, _, ok := runtime.Caller(0)
+	if !ok {
+		return nil, false
+	}
+	dir := filepath.Join(filepath.Dir(file), "ui", "dist", string(client))
+	if hasClientManifest(dir) {
+		return os.DirFS(dir), true
+	}
+	return nil, false
+}
+
+func hasClientManifest(dir string) bool {
+	info, err := fs.Stat(os.DirFS(dir), "flint-manifest.json")
+	return err == nil && info.Mode().IsRegular()
+}
+
+func (p *Panel) loadClientBundle(env config.Environment) (clientBundle, error) {
+	hot := false
+	if env == config.Local && p.config.Vite != nil {
+		_, hot = p.config.Vite.HotURL()
+	}
+
+	files := p.config.ClientFS
+	if files == nil {
+		if local, ok := localClientFS(p.config.Client); ok {
+			files = local
+		}
+	}
+	if files == nil {
+		if hot {
+			return clientbundle.Dev(p.config.Client), nil
+		}
+		return clientBundle{}, fmt.Errorf(
+			"flint: no client assets configured for %q; set Config.ClientFS to github.com/assurrussa/flint-assets/%s.FS() "+
+				"or os.DirFS(\"flint-ui/%s/dist\")",
+			p.config.Client, p.config.Client, p.config.Client,
+		)
+	}
+
+	bundle, err := clientbundle.Load(p.config.Client, files)
+	if err != nil {
+		if hot {
+			return clientbundle.Dev(p.config.Client), nil
+		}
+		return clientBundle{}, err
+	}
+	if hot {
+		bundle.DevHMR = true
+	}
+	return bundle, nil
+}

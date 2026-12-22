@@ -40,10 +40,13 @@ export type {
 } from '../shared/contracts.ts'
 export {
   Alert, Badge, Button, Drawer, FileUpload, FormField, Icon, Modal, PageHeader, Panel, RichTextEditor, SectionEditor, Tabs,
-  type SectionFieldSpec, type TabItem,
+  type AlertProps, type AlertTone, type BadgeProps, type BadgeTone, type BatchEditorProps, type ButtonProps,
+  type DialogSurfaceProps, type FileUploadProps, type FormFieldProps, type GalleryEditorProps, type PageHeaderProps,
+  type PanelProps, type ProfileFormProps, type RichTextEditorProps, type SectionEditorProps, type SectionFieldSpec,
+  type TabItem, type TabsProps,
 } from './primitives.ts'
 export {
-  defaultLocales, normalizeLocaleTag, registerMessages, type Language, type LocaleSpec,
+  defaultLocales, ensureLocale, normalizeLocaleTag, registerMessages, type Language, type LocaleSpec,
 } from '../shared/locale.ts'
 export { useCommandEditor, useDraftGuard, useLocale, usePanelRequest, useSectionEditor, useWriteState, type PanelRequestResult } from './composables.ts'
 export {

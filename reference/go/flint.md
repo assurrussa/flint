@@ -191,7 +191,7 @@ FormAction declares a versioned update with a separate parameter struct. Fields 
 
 ### From
 
-`func From(ctx context.Context) *Panel` · [Source](../../flint.go#L235)
+`func From(ctx context.Context) *Panel` · [Source](../../flint.go#L236)
 
 From returns the panel registered with the Laravel application carrying ctx. Like laravel.ServicesOf, it panics if the package was not installed. It does not start server services or grant the caller any permissions.
 
@@ -305,7 +305,7 @@ MenuGroup declares a sidebar heading. It appears only when it has visible childr
 
 ### Model
 
-`func Model[T any](definition Resource[T], options ModelOptions[T]) Registration` · [Source](../../flint.go#L216)
+`func Model[T any](definition Resource[T], options ModelOptions[T]) Registration` · [Source](../../flint.go#L217)
 
 Model combines the fields and presentation of a &#91;Resource&#93; with the host's &#91;ModelOptions&#93;. Flint validates the registration when Laravel boots the panel. The host owns the model and its migrations.
 
@@ -329,7 +329,7 @@ NavigationBadges asks the host for decorations on authorized, visible destinatio
 
 ### New
 
-`func New(cfg Config, modules ...Module) *Panel` · [Source](../../flint.go#L243)
+`func New(cfg Config, modules ...Module) *Panel` · [Source](../../flint.go#L244)
 
 New prepares a panel for the host's laravel.Options.Packages. With Laravel authentication, set Config.Authorize to admit staff or install &#91;Access&#93;. Add &#91;CRUD&#93; once for model resources (&#91;StandardModules&#93; includes it). Install &#91;IndependentAuth&#93; for Flint's own administrator accounts and sessions.
 
@@ -415,7 +415,7 @@ Prefix returns copies of the routes under a static panel-relative path. A child 
 
 `func PrepareUI(ctx context.Context, client Client) error` · [Source](../../prepare.go#L11)
 
-PrepareUI materializes the SDK and a Vite scaffold under flint-ui/&#60;client&#62;. It can run before Laravel starts, including while a custom bundle is absent.
+PrepareUI materializes a Vite + npm SDK scaffold under flint-ui/&#60;client&#62;. It can run before Laravel starts, including while a custom bundle is absent.
 
 ### PrincipalFrom
 
@@ -1927,12 +1927,12 @@ IndependentAuthConfig configures Flint's separate administrator accounts, browse
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Security`](../../internal/modules/adminauth/module.go#L21) | `AdminSecurityConfig` Security configures independent login, MFA, recovery and optional mail. |
-| [`Providers`](../../internal/modules/adminauth/module.go#L24) | `[]SSOProvider` Providers registers independent SSO methods in display order. Use key "default" for the /auth/sso/callback route. |
-| [`SocialProviders`](../../internal/modules/adminauth/module.go#L26) | `[]sociallogin.Provider` SocialProviders explicitly enables Laravel Social drivers for the panel. |
-| [`Invitations`](../../internal/modules/adminauth/module.go#L28) | `bool` Invitations enables owner-issued invitations for independent accounts. |
-| [`FirstAdminSetupToken`](../../internal/modules/adminauth/module.go#L30) | `string` FirstAdminSetupToken enables one-time browser setup for an empty installation. |
-| [`Profile`](../../internal/modules/adminauth/module.go#L33) | `*ProfileEditor` Profile adds host-owned fields to the built-in independent profile. For a host-owned profile, install flint.Profile instead. |
+| [`Security`](../../internal/modules/adminauth/module.go#L22) | `AdminSecurityConfig` Security configures independent login, MFA, recovery and optional mail. |
+| [`Providers`](../../internal/modules/adminauth/module.go#L25) | `[]SSOProvider` Providers registers independent SSO methods in display order. Use key "default" for the /auth/sso/callback route. |
+| [`SocialProviders`](../../internal/modules/adminauth/module.go#L27) | `[]sociallogin.Provider` SocialProviders explicitly enables Laravel Social drivers for the panel. |
+| [`Invitations`](../../internal/modules/adminauth/module.go#L29) | `bool` Invitations enables owner-issued invitations for independent accounts. |
+| [`FirstAdminSetupToken`](../../internal/modules/adminauth/module.go#L31) | `string` FirstAdminSetupToken enables one-time browser setup for an empty installation. |
+| [`Profile`](../../internal/modules/adminauth/module.go#L34) | `*ProfileEditor` Profile adds host-owned fields to the built-in independent profile. For a host-owned profile, install flint.Profile instead. |
 
 ### IndependentRealtimeSession
 
@@ -2638,7 +2638,7 @@ PageOptions declares an application screen and its optional API. ID names both t
 
 ### Panel
 
-`type Panel struct` · [Source](../../flint.go#L221)
+`type Panel struct` · [Source](../../flint.go#L222)
 
 Panel is a Laravel package that mounts a Flint administrative panel.
 
@@ -2651,7 +2651,7 @@ Panel is a Laravel package that mounts a Flint administrative panel.
 | [`Inbox`](../../inbox.go#L55) | `Inbox() InboxService` Inbox returns the personal inbox and notification preference operations for this panel. |
 | [`Operations`](../../background.go#L141) | `Operations() OperationService` Operations returns the background operation center methods for this panel. |
 | [`Records`](../../operations.go#L194) | `Records() RecordService` Records returns the resource record operations for this panel. |
-| [`Register`](../../flint.go#L332) | `Register(registrar *go.laravel.com.Registrar) error` Register validates the configuration before installing the panel. |
+| [`Register`](../../flint.go#L335) | `Register(registrar *go.laravel.com.Registrar) error` Register validates the configuration before installing the panel. |
 | [`Run`](../../runtime.go#L39) | `Run(options go.laravel.com.Options) error` Run registers the panel alongside the host's packages and runs Laravel's normal command dispatcher. Only an actual HTTP server starts the panel's services. It returns Laravel command errors (including console.ExitError) to the host and waits for services before closing the Laravel application. |
 | [`RunServerRuntime`](../../runtime.go#L143) | `RunServerRuntime(ctx context.Context, serve func(context.Context) error) (result error)` RunServerRuntime runs the enabled Flint services around a host's server. Pass the registered Laravel application's context and the host's normal server function (for example app.Run after selecting serve, or a closure around app.Serve). Call it once after migrations and before closing the application. Package registration and ordinary CLI commands never start it. |
 | [`ServerReady`](../../runtime.go#L27) | `ServerReady() bool` ServerReady reports whether the serving runtime has started its configured services. A registered panel managed directly by a host is ready here; that host may also check the services it starts itself. |
@@ -2951,7 +2951,7 @@ RecordService exposes authorized CRUD, action, export and import operations on r
 
 ### Registration
 
-`type Registration struct` · [Source](../../flint.go#L211)
+`type Registration struct` · [Source](../../flint.go#L212)
 
 Registration is a resource returned by &#91;Model&#93;. Pass it to &#91;CRUD&#93; or contribute it through &#91;Module&#93;.Resources when the panel already has CRUD.
 

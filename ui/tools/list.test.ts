@@ -1,3 +1,4 @@
+import { ensureLocale } from '../src/shared/locale.ts'
 import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
 
@@ -20,6 +21,8 @@ const products: ListProps = {
   },
   page: 1, pageSize: 20, total: 0, rows: [],
 }
+
+await ensureLocale('ru')
 
 test('resource results describe the applied query, regardless of creation rights, sort or view name', () => {
   const cases: [Record<string, string>, string, number][] = [

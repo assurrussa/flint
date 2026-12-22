@@ -228,9 +228,13 @@ type developerHost struct {
 
 func (h developerHost) BundleManifest() (mcpmod.BundleManifest, error) {
 	client := h.config.Client
-	stock, err := clientbundle.InspectManifest(clientbundle.MustSub(browserFiles, "ui/dist/"+string(client)), client)
-	if err != nil {
-		return mcpmod.BundleManifest{}, err
+	stock := h.bundle.Manifest
+	if local, ok := localClientFS(client); ok {
+		inspected, err := clientbundle.InspectManifest(local, client)
+		if err != nil {
+			return mcpmod.BundleManifest{}, err
+		}
+		stock = inspected
 	}
 	b := h.bundle
 	return mcpmod.BundleManifest{

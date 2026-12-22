@@ -9,6 +9,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint/internal/adminauth"
+	"github.com/assurrussa/flint/internal/locale"
 	"github.com/assurrussa/flint/internal/modules/profile"
 	"github.com/assurrussa/flint/internal/panelweb"
 	"github.com/assurrussa/flint/sociallogin"
@@ -38,6 +39,7 @@ type Config struct {
 	BasePath, LoginURL, TablePrefix string
 	Options
 	Providers Providers // Resolved once, including the single-provider shorthand.
+	Locales   locale.Options
 }
 
 type HostHooks struct {

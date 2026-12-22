@@ -44,19 +44,43 @@ type Bundle struct {
 	Manifest
 	Files   fs.FS
 	Version string
+	DevHMR  bool
+}
+
+// Dev constructs a local-only bundle for APP_ENV=local when Vite HMR is actively
+// serving from a live dev server hot file. Production never calls Dev.
+func Dev(client panelweb.Client) Bundle {
+	return Bundle{
+		Manifest: Manifest{
+			Client:              client,
+			Contract:            Contract,
+			LazyDetail:          true,
+			IndependentSections: true,
+			RelationForms:       true,
+			HTMLEditor:          true,
+			TreePicker:          true,
+			GalleryEditor:       true,
+			SlugEditor:          true,
+		},
+		Version: "flint:dev:" + string(client),
+		DevHMR:  true,
+	}
 }
 
 func Supported(client panelweb.Client) bool {
 	return client == panelweb.React || client == panelweb.Vue
 }
 
-func Load(client panelweb.Client, files, browserFiles fs.FS) (Bundle, error) {
+func Load(client panelweb.Client, files fs.FS) (Bundle, error) {
 	if !Supported(client) {
 		return Bundle{}, fmt.Errorf("flint: unknown client %q", client)
 	}
 
 	if files == nil {
-		files = MustSub(browserFiles, "ui/dist/"+string(client))
+		return Bundle{}, fmt.Errorf(
+			"flint: missing client assets for %q; set Config.ClientFS to github.com/assurrussa/flint-assets/%s.FS() or os.DirFS(...)",
+			client, client,
+		)
 	}
 
 	manifest, err := InspectManifest(files, client)
@@ -137,6 +161,9 @@ type Requirements struct {
 }
 
 func (b Bundle) Check(req Requirements) error {
+	if b.DevHMR {
+		return nil
+	}
 	for _, page := range slices.Sorted(maps.Keys(req.Pages)) {
 		if !slices.Contains(b.Pages, page) {
 			return missingRegistration(req.Pages[page], "page", page, "pagesDir or pages")
@@ -213,6 +240,9 @@ func fingerprintAssets(files fs.FS, expected map[string]string) (string, error) 
 }
 
 func (b Bundle) CheckComponents(definition resource.Descriptor) error {
+	if b.DevHMR {
+		return nil
+	}
 	if err := b.CheckCapabilities(definition); err != nil {
 		return err
 	}

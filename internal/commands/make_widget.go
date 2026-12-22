@@ -210,8 +210,10 @@ func (c *makeWidgetCommand) Run(_ context.Context, output *console.Console) erro
 	output.Line("Contribute " + access.registration(pkg, data.FuncName) + " via Module.Widgets.")
 	access.guidance(output)
 	for _, target := range targets {
-		output.Line(fmt.Sprintf("Register slots: { %q: %q } in flintBuild for %s, then rebuild the client.",
-			component, componentImport(target.client, paths[target.client]), target.client))
+		output.Line(fmt.Sprintf(
+			"Auto-discovered when widgetsDir: './widgets' is configured, or register slots: { %q: %q } in flintBuild for %s.",
+			component, componentImport(target.client, paths[target.client]), target.client,
+		))
 	}
 	return nil
 }

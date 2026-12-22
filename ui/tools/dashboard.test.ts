@@ -5,9 +5,11 @@ import {
   arrange, chartLine, dashboardCards, dashboardEmpty, dashboardKey, dashboardLayout, dashboardSnapshot, defaultLayout, mergeDashboardLayout, moveWidget, receiveDashboard, resizeWidget,
   metricIcon, saveDashboardLayout, selectedWidth, showWidget, widgetDetail, widgetEmptyText, widgetPosition, type Widget,
 } from '../src/shared/dashboard.ts'
-import { registerMessages } from '../src/shared/locale.ts'
+import { ensureLocale, registerMessages } from '../src/shared/locale.ts'
 import { groupedNavigation } from '../src/shared/navigation.ts'
 import { searchOptions } from '../src/shared/recordNavigation.ts'
+
+await ensureLocale('ru')
 
 test('dashboard shortcuts use the same declared icons and badge overrides as navigation', () => {
   const url = '/staff/posts'
