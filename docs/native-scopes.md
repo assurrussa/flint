@@ -107,12 +107,3 @@ checks that the filter is registered.
 
 `Argument.Kind()` reports the value type. For invalid arguments it returns an
 empty string and `Encode()` returns `resource.ErrInvalidQuery`.
-
-<details lang="ru">
-<summary>Как подключить скоуп модели к фильтру списка</summary>
-
-Передайте ту же функцию Laravel Go в `crud.ScopeToggle` для переключателя или в
-`crud.ScopeValue` для фильтра со значением. Обязательное ограничение по организации
-применяйте отдельно. Сброс фильтров не должен открывать чужие записи.
-
-</details>

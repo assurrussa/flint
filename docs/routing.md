@@ -103,15 +103,6 @@ request. A menu policy can run while displaying another page. Keep it
 read-only and avoid relying on a route parameter being present. Scope
 individual records in the handler, including the JSON endpoint.
 
-<details lang="ru">
-<summary>Как закрыть прямой доступ к маршруту</summary>
-
-При включённом Access поставьте `.Can("posts.update")` на маршрут записи. Свою проверку
-приложения подключите через `.Policy(canPublish)`. Общие проверки группы и проверки
-маршрута действуют вместе. В обработчике проверьте доступ к выбранному посту.
-
-</details>
-
 ## Choose an HTTP verb
 
 | Declaration | Typical handler |

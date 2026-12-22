@@ -8,7 +8,7 @@ For a reusable module, follow [Catalog from a Laravel model to two installed
 clients](catalog-package.md). Both applications load one versioned Go
 module and the same UI package.
 
-Use the same [SDK controls](ux-upgrade.md#use-the-shared-controls) for forms, status badges, keyboard shortcuts and icon buttons as the built-in clients.
+Use the same [SDK controls](components.md) for forms, status badges, keyboard shortcuts and icon buttons as the built-in clients.
 
 ## Check the deployed client
 
@@ -80,7 +80,7 @@ A later write failure restores replaced files and removes new files.
 
 From the root of a Laravel Go host with Flint registered, prepare the
 client and generate the field before adding it to a resource. For an
-existing custom client, [refresh its SDK](upgrade-from-177.md#react-and-vue-clients).
+existing custom client, [refresh its SDK](upgrading.md#refresh-an-existing-custom-client).
 
 ```sh
 go run github.com/assurrussa/flint/cmd/flint-ui -client vue
@@ -171,7 +171,7 @@ and data. The guest layout receives children only.
 
 ## Upgrade an existing client
 
-1. Upgrade the Go dependency and [refresh the SDK](upgrade-from-177.md#react-and-vue-clients)
+1. Upgrade the Go dependency and [refresh the SDK](upgrading.md#refresh-an-existing-custom-client)
    from that revision. Keep the application's Vite configuration and existing
    component IDs. Embedded clients update with the Go module. No database
    migration is required.

@@ -1,0 +1,73 @@
+# Клиентский SDK и автономные компоненты
+
+Flint публикует четыре скомпилированных npm-пакета (ESM + `.d.ts` + CSS, без
+исходников `.tsx`/`.vue` и без требования `allowImportingTsExtensions` в
+`tsconfig.json`):
+
+| Пакет | Назначение |
+| --- | --- |
+| `@assurrussa/flint-react` | Полный SDK для кастомного React 19 клиента панели (233 экспорта) |
+| `@assurrussa/flint-vue` | Полный SDK для кастомного Vue 3.5 клиента панели (233 экспорта, 100% паритет с React) |
+| `@assurrussa/flint-react-components` | Автономные UI-примитивы, DataGrid и Form для обычных React-приложений без Inertia |
+| `@assurrussa/flint-vue-components` | Автономные UI-примитивы, DataGrid и Form для обычных Vue-приложений без Inertia |
+
+Peer-зависимости открыты по SemVer: `vite: ^8.0.0`, `react: ^18.2.0 || ^19.0.0`,
+`vue: ^3.5.0`.
+
+## Точки входа пакетов компонентов
+
+Оба пакета `@assurrussa/flint-{react,vue}-components` предоставляют 4 subpath-точки
+входа, не зависящие от Inertia и ядра панели:
+
+- `@assurrussa/flint-react-components/ui` (или `vue`): 17 UI-примитивов
+  (`Alert`, `Badge`, `Button`, `Checkbox`, `ChoicePicker`, `Drawer`,
+  `FormField`, `Icon`, `IconButton`, `Input`, `Modal`, `Panel`, `Rating`,
+  `Select`, `Tabs`, `Tooltip`, `TreePicker`).
+- `@assurrussa/flint-react-components/datagrid` (или `vue`): таблица `DataGrid`
+  со стилями, фильтрами, сортировкой и пагинацией.
+- `@assurrussa/flint-react-components/form` (или `vue`): контролируемая `Form`,
+  `FormField`, `SelectionForm`.
+- Корневой экспорт `.` — все компоненты и типы вместе.
+
+```tsx
+import { Button, Badge, Panel } from '@assurrussa/flint-react-components/ui'
+import { DataGrid } from '@assurrussa/flint-react-components/datagrid'
+import { Form } from '@assurrussa/flint-react-components/form'
+```
+
+```vue
+<script setup lang="ts">
+import { Button, Badge, Panel } from '@assurrussa/flint-vue-components/ui'
+import { DataGrid } from '@assurrussa/flint-vue-components/datagrid'
+import { Form } from '@assurrussa/flint-vue-components/form'
+</script>
+```
+
+## Совместимость с Tailwind CSS v4
+
+Стили Flint используют явный порядок CSS Cascade Layers:
+
+```css
+@layer theme, base, datagrid, flint.tokens, flint.base, flint.layout, flint.components, flint.utilities, components, utilities;
+```
+
+Благодаря этому Tailwind Preflight (`@layer base`) не ломает отступы и бордеры
+компонентов Flint, а ваши утилитарные классы Tailwind (`@layer utilities`)
+переопределяют стили Flint без `!important`. Достаточно импортировать
+`@import "tailwindcss";` вместе со стилями Flint.
+
+## Обновление SDK
+
+При обновлении версии Flint в `go.mod` синхронизируйте npm-пакет:
+
+```sh
+go run . flint:upgrade --apply
+cd flint-ui/react
+npm install @assurrussa/flint-react@latest
+npm run typecheck:extensions
+npm run build
+```
+
+Полный перечень всех 233 экспортов доступен в справочниках
+[React SDK](../../reference/sdk/react.md) и [Vue SDK](../../reference/sdk/vue.md),
+а интерактивные примеры — в [галерее компонентов](../component-gallery.md).

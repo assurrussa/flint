@@ -29,15 +29,6 @@ An incompatible client can prevent startup. In that case run the
 [standalone preparation tool](installation.md#match-a-custom-client-to-the-registered-resources)
 before trying the host command again. Doctor never runs migrations.
 
-<details lang="ru">
-<summary>Как проверить панель и манифест клиента перед развёртыванием</summary>
-
-Запустите команду Artisan `go run . flint:doctor --strict --json` в той же конфигурации,
-что и веб-процесс. Проверьте код завершения и причину каждого отказа. Диагностика не
-применяет миграции.
-
-</details>
-
 ## Check the leading columns of an index
 
 If an order list stays slow, check the composite index used to filter
@@ -63,16 +54,6 @@ A match says nothing about sort directions, included columns, partial indexes
 or the planner's choice. [Compare the query plans](../maintainers/client-profile.md#profile-an-order-list)
 with real filter values before changing a migration. The command only reads
 schema metadata for this check.
-
-<details lang="ru">
-<summary>Как проверить составной индекс для медленного списка заказов</summary>
-
-Выполните `go run . flint:doctor --index-prefix=orders:organization_id,status,placed,id`
-с именами таблицы и столбцов из запроса. Команда читает схему основного
-подключения. Совпадение первых столбцов индекса ещё не гарантирует, что
-планировщик выберет его для сортировки. Сравните планы через `EXPLAIN`.
-
-</details>
 
 ## Generate application code
 

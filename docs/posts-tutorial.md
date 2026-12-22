@@ -11,16 +11,6 @@ one editorial team. Only drafts can be published or moved to the trash.
 
 Both paths use the same table, model, forms and publish action.
 
-<details lang="ru">
-<summary>Как создать и опубликовать первый пост</summary>
-
-Сохраните вход через сайт или создайте отдельную учётную запись Flint.
-Добавьте таблицу и модель `Post`.
-В форме можно изменить только заголовок. Для публикации откройте меню строки и
-выберите **Publish**. Сервер проверит право на операцию и текущую версию записи.
-
-</details>
-
 ## Keep the site login
 
 [Mount Flint with your staff policy](installation.md#existing-site-with-a-staff-policy).
@@ -38,7 +28,7 @@ path differs from `app`, adjust the imports and the generator's model path.
 
 ## Install the panel
 
-Start with Go 1.27.5, Git and a fresh PostgreSQL database. In a new directory
+Start with Go 1.27.5, Git and SQLite (or PostgreSQL). In a new directory
 run the following commands. If you already followed [Installation](installation.md#new-project-without-a-site-login),
 keep your application, key and account and [add the table](#add-the-posts-table).
 
@@ -48,13 +38,13 @@ cd newsroom
 cp .env.example .env
 ```
 
-Set `DATABASE_URL` in `.env` to your empty database. Use
-`APP_URL=http://127.0.0.1:8000` and `SESSION_DRIVER=database`. Generate the
-application key once and install the first Flint release candidate.
+Point `.env` to your SQLite file (or empty PostgreSQL database), set
+`APP_URL=http://127.0.0.1:8000` and `SESSION_DRIVER=database`, generate the
+application key once and install Flint.
 
 ```sh
 go run . key:generate
-go get github.com/assurrussa/flint@v1.0.0-rc.1
+go get github.com/assurrussa/flint@v1.0.0-rc.2
 ```
 
 Replace `main.go` with this entry point.

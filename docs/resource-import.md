@@ -51,15 +51,6 @@ Closing the dialog discards the selection and confirmation.
 Run `make test-browser-imports` from the repository root to try both
 clients with disposable starter databases.
 
-<details lang="ru">
-<summary>Как проверить импорт до записи в базу</summary>
-
-Для ресурса с `flint.Import` откройте предварительный просмотр CSV или XLSX. Исправьте
-ошибки строк и подтвердите импорт. При сбое между записью в бизнес-базу и выдачей
-результата повторный запуск штатной задачи сверяется с квитанцией операции.
-
-</details>
-
 ## Upgrade the starter catalogue
 
 Pause catalogue writes from all processes and back up the database. The

@@ -1,0 +1,83 @@
+# Кастомные страницы, поля, виджеты и Vite HMR
+
+Когда встроенных экранов (Info, Grid, Form, CRUD) недостаточно, вы можете
+добавить собственные React или Vue страницы, редакторы полей и виджеты дашборда
+— сохраняя общую оболочку, навигацию, права доступа и хлебные крошки Flint.
+
+## 1. Инициализация клиентского воркспейса
+
+Создайте готовый воркспейс с настроенным `vite.config.ts` и `tsconfig.json`:
+
+```sh
+go run . flint:install --client=react --ui
+cd flint-ui/react
+npm install
+npm run dev
+```
+
+Для Vue замените `react` на `vue`. В `flint.Config` укажите:
+
+- Для локальной разработки (`APP_ENV=local`): `Vite: vite.New("flint-ui/react")` —
+  Flint обнаружит `hot`-файл запущенного `npm run dev` и подключит настоящий
+  Vite HMR с мгновенным обновлением React/Vue компонентов (даже если `dist/`
+  ещё не собирался).
+- Для продакшена: `ClientFS: os.DirFS("flint-ui/react/dist")` (или `embed.FS`).
+  В продакшене HMR полностью отключён, и сервер проверяет SHA-256 целостность
+  всех ассетов по `flint-manifest.json`.
+
+## 2. Auto-discovery страниц, полей и виджетов
+
+Плагин `flintBuild` в `vite.config.ts` автоматически обнаруживает компоненты по
+каталогам и перезагружает виртуальные модули при добавлении новых файлов в `dev`:
+
+```ts
+export default flintBuild({
+  pagesDir: './pages',     // pages/SalesReport.tsx -> "App/SalesReport"
+  fieldsDir: './fields',   // fields/StockCodeField.tsx -> "app.field.stock-code"
+  widgetsDir: './widgets', // widgets/RevenueWidget.tsx -> "app.widget.revenue"
+})
+```
+
+Поддерживаются и явные мапы (`pages`, `fields`, `slots`) для нестандартных путей.
+
+## 3. Генерация через Artisan CLI
+
+Команды CLI создают одновременно Go-регистрацию и React/Vue-компонент:
+
+```sh
+go run . flint:make:page Analytics --auth=host --client=both
+go run . flint:make:field StockCode --client=both
+go run . flint:make:widget Revenue --auth=rbac --client=both
+```
+
+## 4. Go-объявление кастомной страницы
+
+```go
+func AnalyticsPage(authorize func(*web.Request) error) flint.Module {
+    return flint.Page(flint.PageOptions{
+        ID:        "app.analytics",
+        Path:      "/analytics",
+        Component: "App/Analytics",
+        Title:     "Аналитика",
+        Menu:      true,
+        Authorize: authorize,
+        Load: func(r *web.Request) (inertia.Props, error) {
+            return inertia.Props{"summary": loadSummary(r.Context())}, nil
+        },
+    })
+}
+```
+
+Для слотов интерфейса (шапка, дашборд, до/после формы ресурса) используйте
+`flint.ShareSlot` с позициями `flint.SlotDashboardBefore`,
+`flint.SlotDashboardAfter`, `flint.SlotResourceFormAside` и др.
+
+## 5. Проверка перед продакшеном
+
+```sh
+npm run typecheck:extensions
+npm run build
+```
+
+Затем выполните `go run . flint:doctor --strict --json`, чтобы убедиться, что
+все зарегистрированные страницы и возможности присутствуют в собранном манифесте.

@@ -12,7 +12,7 @@ verifying the installation. Run these commands in a core-only host to
 install the first release candidate.
 
 ```sh
-FLINT_REF=v1.0.0-rc.1
+FLINT_REF=v1.0.0-rc.2
 GOWORK=off go get "github.com/assurrussa/flint@$FLINT_REF" go.laravel.com@v0.4.0
 GOWORK=off go mod tidy
 GOWORK=off go list -m github.com/assurrussa/flint go.laravel.com
@@ -23,13 +23,13 @@ GOWORK=off go list -m github.com/assurrussa/flint go.laravel.com
 The `gouploads`, `mediaresizer`, `mcp` and `analytics` adapters have their own Go
 modules under `github.com/assurrussa/flint/integrations/`. If the host
 imports an adapter, upgrade it together with Flint. Select each module's
-version from the [matching adapters](integrations.md#install-matching-versions).
+version from the [matching adapters]((../docs/integrations.md#install-matching-versions).
 For example, a host using GoUploads can switch from commit references
 to the published RC tags in one `go get` call.
 
 ```sh
-FLINT_REF=v1.0.0-rc.1
-FLINT_GOUPLOADS_VERSION=v0.1.0-rc.1
+FLINT_REF=v1.0.0-rc.2
+FLINT_GOUPLOADS_VERSION=v0.1.0-rc.2
 GOWORK=off go get "github.com/assurrussa/flint@$FLINT_REF" \
   "github.com/assurrussa/flint/integrations/gouploads@$FLINT_GOUPLOADS_VERSION" \
   go.laravel.com@v0.4.0
@@ -38,8 +38,8 @@ GOWORK=off go mod verify
 GOWORK=off go list -m github.com/assurrussa/flint github.com/assurrussa/flint/integrations/gouploads
 ```
 
-The Git tag `integrations/gouploads/v0.1.0-rc.1` maps to the Go module
-version `v0.1.0-rc.1`. Use the corresponding module versions for Analytics,
+The Git tag `integrations/gouploads/v0.1.0-rc.2` maps to the Go module
+version `v0.1.0-rc.2`. Use the corresponding module versions for Analytics,
 MCP and MediaResizer. For a commit-based install, use the reviewed SHA for each
 module. Adapter commits can follow the core commit to pin dependencies.
 
@@ -88,11 +88,11 @@ you can no longer compare these options with `==` or use them as a map key.
 | `flint.AuditLog()` | Still uses one journal. For multiple pools, use `flint.AuditLogFrom(flint.AuditSource{...}, ...)` and authorize each restricted source. `AuditFilter.Database` selects the journal. `Source` filters the event channel. Check `flint:doctor` for every journal. |
 | Ordinary history on every edit | Built-in history supports `When` for ordinary events and `ConnectionName` for diagnostics. Lifecycle events, restoration and applied import changes retain their history. External history rejects both options at startup. |
 | Attachment resource plus gallery | Bind both resources to one writer pool. A partial attachment set is read-only. Preserve private bytes when removing links. Recheck custom delete callbacks, version checks and `AfterWrite` rollbacks. |
-| Multipart fallback for a TUS gallery | Use the declared transport and `uploadUrl`. Obtain a fresh signed receipt for previously staged TUS uploads. Tracked uploads require a shared writer with the claim store. A separate pool still supports multipart. See [gallery staging](gallery.md#resumable-staging). |
+| Multipart fallback for a TUS gallery | Use the declared transport and `uploadUrl`. Obtain a fresh signed receipt for previously staged TUS uploads. Tracked uploads require a shared writer with the claim store. A separate pool still supports multipart. See [gallery staging]((../docs/gallery.md#resumable-staging). |
 | [Managed Media Resizer](../integrations/mediaresizer/README.md) | Keep the resource and processor on the same writer. Processing an eligible file now fails if its admission would commit independently of the resource. Ordinary multipart uploads without managed processing are unaffected. |
 | Arbitrary standalone grid keys | Declare each stable grid key and the authorized page that owns it in `WorkspaceOptions.Grids`. Avoid resource keys and the administrator directory. Normal registered lists keep their existing keys. |
-| Ordinary panel actions | A request with `Precognition: true` cannot invoke an ordinary write handler. Register `Route.Precognition` explicitly or use `fields.Precognition` for simple model text fields. See [live validation](precognition.md). |
-| Invitation reconciliation | Normal execution is unchanged. Use `flint:invitations:recover --isolated` with shared locks when multiple processes can start recovery. See [native services](laravel-services.md). |
+| Ordinary panel actions | A request with `Precognition: true` cannot invoke an ordinary write handler. Register `Route.Precognition` explicitly or use `fields.Precognition` for simple model text fields. See [live validation]((../docs/precognition.md). |
+| Invitation reconciliation | Normal execution is unchanged. Use `flint:invitations:recover --isolated` with shared locks when multiple processes can start recovery. See [native services]((../docs/laravel-services.md). |
 
 Use the host's ordinary migrations for any newly enabled module.
 Check the application's journal and every business connection separately.
@@ -141,7 +141,7 @@ entry with chunks generated by another build.
   `?field=title` with `{ value }` and `precognition: ['value']`. Read
   `errors.value` on 422. Success returns 204. Validate again on save.
 
-Use [the extension walkthrough](extensions.md) for the field generator and
+Use [the extension walkthrough]((../docs/extensions.md) for the field generator and
 the two independent consumer scenarios. Keep the host's existing policies
 and record identifiers during the migration.
 

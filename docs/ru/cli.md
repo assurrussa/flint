@@ -1,0 +1,45 @@
+# Команды Artisan CLI
+
+После регистрации панели через `panel.Run(...)` или `laravel.Options.Packages`
+все команды `flint:*` доступны через `go run . list` и `go run . <команда> --help`.
+Недоступные в текущей конфигурации команды (например, управление аккаунтами при
+отключённом `IndependentAuth`) честно сообщают о недостающей конфигурации и не
+изменяют данные.
+
+## Установка, диагностика и обновление
+
+| Команда | Назначение |
+| --- | --- |
+| `flint:install` | Генерирует `internal/panel/panel.go` (`--client=react\|vue`, `--base-path`, `--ui` для создания воркспейса Vite HMR). |
+| `flint:doctor` | Проверяет конфиг, миграции, схемы БД, манифест клиента, почту и адаптеры (`--strict`, `--json`, `--index-prefix`). |
+| `flint:upgrade` | Проверяет актуальность SDK/контракта и мигрирует устаревшие `file:flint-sdk.tgz` на npm (`--apply`, `--json`). |
+| `flint:prepare-ui` | Подготавливает или обновляет клиентский воркспейс `flint-ui/<client>` по текущим шаблонам. |
+
+## Генераторы кода (`flint:make:*`)
+
+| Команда | Назначение |
+| --- | --- |
+| `flint:make:module` | Создаёт каркас `flint.Module` (`--auth=host\|rbac\|panel`, `--kind=resources`). |
+| `flint:make:resource` | Генерирует `flint.Model` по существующей Go-модели (`--suggest`, `--fields`, `--revision-column`). |
+| `flint:make:grid` | Создаёт автономный экран `GetGrid` + `RenderGrid` без CRUD (`--auth`, `--route`). |
+| `flint:make:form` | Создаёт автономную форму `GetForm` + `RenderForm` + JSON POST-обработчик (`--auth`, `--route`). |
+| `flint:make:action` | Создаёт типизированное действие записи `Action[T]` или `FormAction[T, In]` (`--form`, `--danger`). |
+| `flint:make:relation-manager` | Создаёт менеджер связанной таблицы для `ModelOptions.Relations` (`--relation`, `--target`, `--create`, `--edit`). |
+| `flint:make:page` | Создаёт кастомную Inertia-страницу (Go + React/Vue компонент, `--auth`, `--client=react\|vue\|both`). |
+| `flint:make:field` | Создаёт кастомное поле ресурса (Go + React/Vue компонент с auto-discovery в `fields/`). |
+| `flint:make:widget` | Создаёт кастомный виджет дашборда (Go + React/Vue компонент с auto-discovery в `widgets/`). |
+
+## Управление администраторами, правами и MCP
+
+| Команда | Назначение |
+| --- | --- |
+| `flint:admin:create EMAIL` | Интерактивно создаёт независимого администратора (первый аккаунт становится владельцем). |
+| `flint:admin:list` | Показывает список независимых администраторов, статус, наличие MFA и дату удаления (`--all`, `--json`). |
+| `flint:admin:password EMAIL` | Меняет пароль администратора и отзывает все его активные сессии. |
+| `flint:admin:mfa:reset EMAIL` | Сбрасывает MFA-факторы и отзывает сессии администратора (`--force` без подтверждения). |
+| `flint:admin:access:bootstrap` | Выдаёт права управления ролями первому сотруднику в режиме хост-логина. |
+| `flint:mcp` | Запускает локальный stdio MCP-сервер записей по выданному токену доступа. |
+| `flint:dev:mcp` | Запускает локальный Developer MCP для инспекции метаданных страниц и форм из IDE. |
+| `flint:mcp:prune` | Очищает просроченные токены и завершённые MCP-заявки. |
+
+Полный перечень флагов и форматов JSON-вывода см. в [английском справочнике CLI](../cli.md).

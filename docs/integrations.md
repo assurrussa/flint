@@ -21,21 +21,21 @@ needs. Register it alongside the application's existing modules.
 
 ## Install matching versions
 
-Install [Flint core `v1.0.0-rc.1`](installation.md#install-the-go-module)
+Install [Flint core `v1.0.0-rc.2`](installation.md#install-the-go-module)
 in your application first. Each adapter is a separate Go module. For this
-release candidate, use `v0.1.0-rc.1` for each adapter you need. MediaResizer
+release candidate, use `v0.1.0-rc.2` for each adapter you need. MediaResizer
 also depends on GoUploads. You can install these modules without a local
 checkout of Flint.
 
 ```sh
-go get github.com/assurrussa/flint/integrations/gouploads@v0.1.0-rc.1
-go get github.com/assurrussa/flint/integrations/mediaresizer@v0.1.0-rc.1
-go get github.com/assurrussa/flint/integrations/mcp@v0.1.0-rc.1
-go get github.com/assurrussa/flint/integrations/analytics@v0.1.0-rc.1
-go get github.com/assurrussa/flint/integrations/authhub@v0.1.0-rc.1
-go get github.com/assurrussa/flint/integrations/notifyhub@v0.1.0-rc.1
-go get github.com/assurrussa/flint/integrations/oidc@v0.1.0-rc.1
-go get github.com/assurrussa/flint/integrations/locks@v0.1.0-rc.1
+go get github.com/assurrussa/flint/integrations/gouploads@v0.1.0-rc.2
+go get github.com/assurrussa/flint/integrations/mediaresizer@v0.1.0-rc.2
+go get github.com/assurrussa/flint/integrations/mcp@v0.1.0-rc.2
+go get github.com/assurrussa/flint/integrations/analytics@v0.1.0-rc.2
+go get github.com/assurrussa/flint/integrations/authhub@v0.1.0-rc.2
+go get github.com/assurrussa/flint/integrations/notifyhub@v0.1.0-rc.2
+go get github.com/assurrussa/flint/integrations/oidc@v0.1.0-rc.2
+go get github.com/assurrussa/flint/integrations/locks@v0.1.0-rc.2
 ```
 
 Import the selected adapters in your bootstrap before running `go mod tidy`.
@@ -53,7 +53,7 @@ first check the nested module at its own version. For example, run the
 following for GoUploads.
 
 ```sh
-go mod download -json github.com/assurrussa/flint/integrations/gouploads@v0.1.0-rc.1
+go mod download -json github.com/assurrussa/flint/integrations/gouploads@v0.1.0-rc.2
 ```
 
 Check the returned module path, version and checksums. If the module

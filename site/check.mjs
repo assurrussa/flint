@@ -1,8 +1,8 @@
 import { checkPublicCopy, checkPublicFiles } from './public-docs.mjs'
 import { spawnSync } from 'node:child_process'
-import { readdirSync } from 'node:fs'
+import { existsSync, readdirSync } from 'node:fs'
 import { basename, extname, join } from 'node:path/posix'
-import { catalog, contents, markdown, read, root, target } from './content.mjs'
+import { catalog, contents, markdown, read, root, ruCatalog, ruContents, target } from './content.mjs'
 
 const parsed = new Map()
 function page(file) {
@@ -112,7 +112,8 @@ export function references(blocks, names) {
     for (const [, specifiers, client, subpath] of code.matchAll(imports)) {
       for (const specifier of specifiers.split(',')) {
         const key = specifier.trim().replace(/^type\s+/, '').split(/\s+as\s+/)[0]
-        if (key) lookup(client, (subpath ? subpath + '.' : '') + key)
+        const prefix = subpath && subpath !== 'ui' ? subpath + '.' : ''
+        if (key) lookup(client, prefix + key)
       }
     }
   }
@@ -124,7 +125,7 @@ export function contextFiles(config, files, sourceRoot = root) {
   const indexed = file => config.folders.some(dir => file.startsWith(dir + '/')) &&
     !config.excludeFolders.some(dir => file.startsWith(dir + '/')) && !config.excludeFiles.includes(basename(file))
   for (const file of files) {
-    if (file !== 'docs/upgrade-from-177.md' && !indexed(file)) throw new Error('Missing from Context7: ' + file)
+    if (!indexed(file)) throw new Error('Missing from Context7: ' + file)
   }
   function visit(folder) {
     for (const entry of readdirSync(join(sourceRoot, folder), { withFileTypes: true })) {
@@ -160,14 +161,20 @@ export function commandNames() {
 
 function check() {
   const { pages, groups } = catalog()
+  const ru = ruCatalog()
   for (const { items } of groups) {
     for (const { file, summary } of items) {
       if (!summary || summary.length > 155) throw new Error('Add a short description for ' + file + ' in ' + contents)
     }
   }
+  for (const { items } of ru.groups) {
+    for (const { file, summary } of items) {
+      if (!summary || summary.length > 155) throw new Error('Add a short description for ' + file + ' in ' + ruContents)
+    }
+  }
   const context = JSON.parse(read('context7.json'))
   contextFiles(context, pages)
-  const inputs = new Set(['README.md', 'CONTRIBUTING.md', 'CHANGELOG.md', 'context7.json', 'testdata/docs/context7.json', ...pages])
+  const inputs = new Set(['README.md', 'CONTRIBUTING.md', 'CHANGELOG.md', 'context7.json', 'testdata/docs/context7.json', ...pages, ...ru.pages])
   for (const file of inputs) checkPublicCopy(file, file + '\n' + read(file))
   const folders = [...context.folders.filter(dir => !dir.startsWith('examples/')), 'examples', 'testdata/docs', 'testdata/first-login']
   checkPublicFiles(root, folders, /\.(?:mdx?|markdown|txt|html|rst|asciidoc|adoc|ipynb|svg|go|tsx?|jsx?|vue|css|mjs)$/i)
@@ -178,10 +185,16 @@ function check() {
   const maintainerDocs = readdirSync(join(root, 'maintainers'))
     .filter(entry => entry.endsWith('.md'))
     .map(entry => 'maintainers/' + entry)
-  const documents = [...pages, 'README.md', 'CONTRIBUTING.md', ...maintainerDocs]
+  const documents = [...pages, ...ru.pages, 'README.md', 'CONTRIBUTING.md', ...maintainerDocs]
   for (const entry of readdirSync(join(root, 'docs'))) {
     if (!entry.endsWith('.md') || pages.has('docs/' + entry)) continue
     throw new Error(entry + ' has no entry in ' + contents + '; move internal notes to maintainers/')
+  }
+  if (existsSync(join(root, 'docs/ru'))) {
+    for (const entry of readdirSync(join(root, 'docs/ru'))) {
+      if (!entry.endsWith('.md') || ru.pages.has('docs/ru/' + entry)) continue
+      throw new Error('docs/ru/' + entry + ' has no entry in ' + ruContents)
+    }
   }
   for (const file of maintainerDocs) {
     if (!page('CONTRIBUTING.md').links.some(link => link.href.split('#')[0] === file)) {
@@ -214,8 +227,8 @@ function check() {
       throw new Error(file + ' ' + error.message)
     }
   }
-  console.log(documents.length, 'documents,', links, 'link targets,', blocks, 'blocks,', synced, 'source examples,',
-    used.size, 'public names and', commands.size, 'commands checked')
+  console.log(documents.length, 'documents (' + ru.pages.size + ' RU),', links, 'link targets,', blocks, 'blocks,',
+    synced, 'source examples,', used.size, 'public names and', commands.size, 'commands checked')
 }
 
 if (import.meta.main) check()

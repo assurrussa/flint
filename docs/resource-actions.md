@@ -60,15 +60,6 @@ Use `fields.Badges` to display a translated state with a tone. See the
 [boolean values on categories](datagrid.md#filter-a-boolean-field).
 Unrecognized text values appear as plain text.
 
-<details lang="ru">
-<summary>Как добавить публикацию одной записи</summary>
-
-В `Actions` добавьте `flint.Action[Article]("publish", "Опубликовать")`. На сервере
-проверьте право, состояние статьи и её ревизию. Оставьте массовую публикацию выключенной,
-если команда должна работать с одной записью.
-
-</details>
-
 ### Keep one command in the row
 
 Add `.Primary()` to one action builder to offer

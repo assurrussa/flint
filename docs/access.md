@@ -72,39 +72,6 @@ administrator. Sign in as that administrator. Verify the list opens and a
 direct write without the corresponding permission is denied. The resource
 policy still decides which rows the administrator may see.
 
-<details lang="ru">
-<summary>Как включить назначаемые роли и права доступа в админке</summary>
-
-При входе через сайт подключите модуль `flint.Access` к существующей
-панели. Перенесите проверку допуска из `cfg.Authorize` в `admitStaff`.
-Функция `verifyManager` проверяет по данным сайта, кому можно выдать
-право управления ролями `access.manage`.
-
-```go
-// Роли и права доступа для сотрудников сайта
-modules = append(modules, flint.Access(flint.AccessConfig{
-    Policies:              &flint.AccessPolicies{Admission: admitStaff},
-    VerifyBootstrapTarget: verifyManager,
-}))
-panel := flint.New(cfg, modules...)
-```
-
-Выполните `go run . migrate`. Для первого руководителя выполните
-`go run . flint:admin:access:bootstrap laravel 42`, заменив `42` на
-идентификатор проверенного сотрудника. При отдельном входе через Flint
-достаточно подключить `flint.Access()` и выполнить миграции. Первый
-владелец уже может управлять ролями.
-
-1. В разделе **Доступ → Роли** создайте роль «Читатель» с правом
-   `posts.view`, которое зарегистрировал [модуль постов](authorization.md#let-administrators-assign-roles).
-2. Найдите сотрудника на вкладке **Участники**. В **Назначениях**
-   выдайте ему роль для всей панели.
-3. Войдите под его учётной записью. Список откроется, а прямой запрос
-   формы создания поста вернёт 403. Приложение определяет, какие
-   записи читатель увидит в списке.
-
-</details>
-
 ## Enable and run
 
 Install `flint.Access(accessCfg)` in `flint.New` to add the Access page to React and Vue (or set `AccessConfig.Headless: true` for the API without the page). The management API is available through the registered panel with or without the page.
@@ -490,12 +457,3 @@ means the request cannot mutate. Render the control only when the URL is
 present and enforce authorization in the mutation handler.
 
 Use `layoutNotice.linkUrl` for the exit target.
-
-<details lang="ru">
-<summary>Как посмотреть админку с правами роли</summary>
-
-Установите `flint.RolePreview()` и выдайте право `flint.AccessPreview` тем, кто проверяет
-роли. Просмотр сужает права текущего сотрудника. Откройте разрешённую страницу, проверьте
-отказ в записи по прямой ссылке и выйдите из режима просмотра.
-
-</details>

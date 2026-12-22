@@ -99,15 +99,6 @@ The model and migration are part of [the host](../examples/starter/posts).
 The server supplies the author and starts the revision at one. A forged
 author field in the request cannot select the owner.
 
-<details lang="ru">
-<summary>Где проверять данные перед созданием поста</summary>
-
-В HTTP-обработчике вызовите `r.Validate[CreateRequest]()`. После проверки преобразуйте
-данные в DTO и передайте его операции создания. При ошибке `web.Fail(err)` передаст
-сообщения формы. Автора определите из текущего запроса.
-
-</details>
-
 ## Update an existing post
 
 An edit includes the last revision seen by the author. Laravel Go can

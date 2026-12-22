@@ -7,7 +7,7 @@ A grid can be used on a custom page or as the list of a Flint resource. Both
 paths render the same table. A host using the grid alone does not register
 CRUD, a panel session, or a default data endpoint.
 
-See [optional summaries](ux-upgrade.md#an-optional-summary-for-orders) for the narrow layout, visible field rules, Workspace persistence and standalone SDK examples.
+See [Resource fields and presentation](resource-fields.md) and [Personal workspace](workspace.md) for narrow summary layouts, visible field rules and saved table preferences.
 
 ## The three boundaries
 
@@ -268,25 +268,6 @@ dependency on resource filters.
 
 [Order resource](../examples/starter/bootstrap/orders.go) ·
 [React desktop](order-status-react.png) · [Vue mobile](order-status-mobile-vue.png)
-
-<details lang="ru">
-<summary>Как переключать статусы заказов в списке, сохраняя поиск и фильтры</summary>
-
-Выберите продавца, введите поисковый запрос и переключитесь с черновиков
-на заказы в обработке. Ссылки над списком меняют только фильтр статуса.
-Поиск, остальные фильтры, сортировка и размер страницы сохранятся.
-Список откроется с первой страницы без выделенных строк.
-
-Чтобы добавить ссылки, включите `fields.Filterable()` у текстового поля
-`status`. В `GridPresentation.FilterLinks` передайте `&resource.GridFilterLinks{…}`
-с ключом `status` и значениями из `fields.Badges` в нужном порядке.
-Если у списка уже есть раскладка, измените только `FilterLinks`, как во
-втором примере выше.
-
-Ссылка «Все» убирает `filter.status` из адреса. Если оставить `filter.status=`,
-в списке будут только заказы с пустым статусом.
-
-</details>
 
 ### Filter a boolean field
 

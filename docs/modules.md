@@ -391,7 +391,6 @@ err := panel.RunServerRuntime(app.Context(ctx), func(ctx context.Context) error 
 
 The helper starts and joins only configured Flint services around the host's serving function. It does not run migrations, replace Laravel's server or register a queue or transport. Hosts with custom orchestration can still use `Access().Start` / `Access().Stop` and the individual auth helpers. Use `Access().Ready()` and `Auth().MailReady()` in the host's readiness check when applicable. Select the actual serve branch before calling this helper; a one-off console command must not start workers.
 
-
 ## Optional workflow packages
 
 Use Laravel Go Workflows to coordinate multi-step application processes.

@@ -88,16 +88,6 @@ Explicit `pages` entries take precedence, including `false` to omit a page.
 Explicit components still control their own layout, as in the
 [Reports example](#register-the-list-and-detail-routes).
 
-<details lang="ru">
-<summary>Как зарегистрировать собственную страницу Inertia для Vue</summary>
-
-Добавьте `pages/Analytics.vue` в клиент Vue. В Go укажите
-`Component: "Analytics"` в `flint.PageOptions` и верните данные через `Load`.
-Подключите `analyticsPage(viewSales)` к имеющимся модулям. После сборки
-проверьте имя `Analytics` в манифесте клиента и откройте страницу.
-
-</details>
-
 ## Load data and refresh it
 
 The `Load` callback gives the component three daily counts and the panel URL
