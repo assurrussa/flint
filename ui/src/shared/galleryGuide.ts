@@ -85,6 +85,14 @@ presentation := resource.Presentation{
     {tab => <Badge tone="info">{tab.label}</Badge>}
   </Tabs>
   <Alert tone="success"><Icon name="check" /> Saved</Alert>
+  <MetricCard label="Orders" value={42} delta="+8%" deltaTone="success" />
+  <Chart type="area" series={series} />
+  <Card title="Summary" description="Live metrics">
+    <Popover label="Filters"><span>Active</span></Popover>
+    <DropdownMenu label="More" items={menuItems} />
+    <EmptyState title="Nothing queued" icon="package" />
+    <Skeleton lines={3} />
+  </Card>
   <Drawer open={showDetails} size="lg" title="Details" onClose={closeDetails}>
     {details}
   </Drawer>
@@ -99,6 +107,14 @@ presentation := resource.Presentation{
     <Badge tone="info">{{ item.label }}</Badge>
   </Tabs>
   <Alert tone="success"><Icon name="check" /> Saved</Alert>
+  <MetricCard label="Orders" :value="42" delta="+8%" delta-tone="success" />
+  <Chart type="area" :series="series" />
+  <Card title="Summary" description="Live metrics">
+    <Popover label="Filters"><span>Active</span></Popover>
+    <DropdownMenu label="More" :items="menuItems" />
+    <EmptyState title="Nothing queued" icon="package" />
+    <Skeleton :lines="3" />
+  </Card>
   <Drawer :open="showDetails" size="lg" title="Details" @close="closeDetails">
     {{ details }}
   </Drawer>

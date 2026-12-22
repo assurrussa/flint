@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { defineAsyncComponent } from 'vue'
-import Tooltip from './Tooltip.vue'
 import TableScroll from './TableScroll.vue'
 import slots from 'virtual:flint-slots'
 import { InfiniteScroll, Link, router, usePage } from '@inertiajs/vue3'
@@ -16,9 +15,8 @@ const ActionDialog = defineAsyncComponent(() => import('./ActionDialog.vue'))
 import { exportChecks, exportScope, keepListExport, resumeListExport } from '../shared/listExport.ts'
 import ExportControls from './ExportControls.vue'
 const ImportDialog = defineAsyncComponent(() => import('./ImportDialog.vue'))
-import RecordValue from './RecordValue.vue'
 import { appliedSearchFilters, createListActions, display, formQuerySuffix, listFilterURL, listSearchFilters, pageURL, recordChanges, listResult, rowActionGroups, rowActionTrigger, selectableRows, watchListNavigation, withoutListFilter } from '../shared/list.ts'
-import { isDialogBackdrop, viewedRecord, loadDetail, resolvedDetail, type DetailResult, recordDetailProps, recordDetailSlot, recordFieldHref, recordMediaSource, recordAttachmentsURL, loadRecordAttachments, loadRecordFileSizes, recordFilePreviewURL, recordFileSize, type RecordAttachments } from '../shared/recordDetail.ts'
+import { isDialogBackdrop, viewedRecord, loadDetail, resolvedDetail, type DetailResult, recordDetailProps, recordDetailSlot, recordAttachmentsURL, loadRecordAttachments, loadRecordFileSizes, type RecordAttachments } from '../shared/recordDetail.ts'
 import { localized, localizedTitle, recordCount } from '../shared/locale.ts'
 import ListFilters from './ListFilters.vue'
 import ListFiltersButton from './ListFiltersButton.vue'
@@ -29,7 +27,8 @@ import { columnMinimum, confirmBatch } from '../shared/gridControls.ts'
 import GridControls from './GridControls.vue'
 import RepeaterPreview from './RepeaterPreview.vue'
 import DetailLayout from './DetailLayout.vue'
-import InlineEdit from './InlineEdit.vue'
+import IndexCell from './IndexCell.vue'
+import RecordDetailFields from './RecordDetailFields.vue'
 import RecordLanguage from './RecordLanguage.vue'
 import { recordLanguagesView } from '../shared/recordLanguages.ts'
 import BatchEditor from './BatchEditor.vue'
@@ -50,7 +49,6 @@ import ShellSlots from './ShellSlots.vue'
 import type { GridSort } from '../datagrid/contract.ts'
 import DataGrid from '../datagrid/vue/DataGrid.vue'
 import Pager from '../datagrid/vue/Pager.vue'
-import GridImage from '../datagrid/vue/GridImage.vue'
 
 const props = defineProps<ListProps>()
 const page = usePage()
@@ -148,23 +146,6 @@ function retryDetail() {
   } else detailAttempt.value++
 }
 const fileSizes = shallowRef<{ row: ListRecord, sizes: Record<string, number> }>()
-function detailFields(fields: typeof readableDetail.value) {
-  return fields.map(field => {
-    const row = viewed.value
-    const value = shownRecord.value?.values[field.key]
-    const media = row?.fileInfo?.[field.key]
-    const source = field.upload ? recordMediaSource(value) : ''
-    return {
-      field, value, label: localized(locale.value.language, field.label, field.labels),
-      source, previewSource: media?.preview ? recordFilePreviewURL(source) : source,
-      preview: media?.preview ?? field.upload?.preview, mime: media?.mime,
-      size: media?.size ?? (fileSizes.value?.row === row ? fileSizes.value?.sizes[field.key] : undefined),
-      primaryURL: media?.preview ? recordFilePreviewURL(source, 'primary') : '',
-      tooltip: row?.fieldTooltips?.[field.key] || (field.tooltip && t(field.tooltip)),
-      link: recordFieldHref(row?.fieldLinks?.[field.key], field.externalLink),
-    }
-  })
-}
 const dialog = ref<HTMLDialogElement | null>(null)
 let backdrop = false
 const detail = computed(() => slots[recordDetailSlot(props.resource.key)] as Component | undefined)
@@ -457,33 +438,10 @@ function actionLabel(kind: RowAction) {
             :disabled="exportState.ids ? exportBusy : blocked" :checked="checks.checked.has(row.id)" @change="changeCheck($event, row.id)"></label>
         </template>
         <template #cell="{ row, column }">
-          <GridImage v-if="column.image" :value="typeof row.values[column.key] === 'string' ? row.values[column.key] as string : null" :display="column.image" :alt="column.label" :preview="previewImage(column.label)" />
-          <div v-else-if="row.fileInfo?.[column.key] && recordMediaSource(row.values[column.key])" class="flint-list-file-preview">
-            <GridImage v-if="row.fileInfo[column.key]?.preview === 'image'" :value="recordFilePreviewURL(recordMediaSource(row.values[column.key]))"
-              display="image" :alt="column.label" :preview="previewImage(column.label, recordFilePreviewURL(recordMediaSource(row.values[column.key]), 'primary'))" />
-            <div>
-              <div class="flint-list-file-links">
-                <a v-if="row.fileInfo[column.key]?.preview" :href="recordFilePreviewURL(recordMediaSource(row.values[column.key]), 'primary')"
-                  target="_blank" rel="noopener">{{ t('Open file') }}</a>
-                <a :href="recordMediaSource(row.values[column.key])" download>{{ t('Download') }}</a>
-              </div>
-              <small v-if="row.fileInfo[column.key]?.mime || row.fileInfo[column.key]?.size !== undefined" class="flint-file-meta">{{
-                [row.fileInfo[column.key]?.mime, row.fileInfo[column.key]?.size === undefined ? '' :
-                  recordFileSize(row.fileInfo[column.key].size ?? 0, locale.language)].filter(Boolean).join(' · ')
-              }}</small>
-            </div>
-          </div>
-          <a v-else-if="typeof row.values[column.key] === 'string' && row.values[column.key] && columns.some(field => field.key === column.key && field.upload)"
-             :href="String(row.values[column.key])" download>{{ t('Download') }}</a>
-          <a v-else-if="recordFieldHref(row.fieldLinks?.[column.key], fieldsByKey.get(column.key)?.externalLink)"
-             :href="recordFieldHref(row.fieldLinks?.[column.key], fieldsByKey.get(column.key)?.externalLink)"
-             :referrerpolicy="fieldsByKey.get(column.key)?.externalLink ? 'no-referrer' : undefined">
-            <RecordValue :field="fieldsByKey.get(column.key)!" :value="content.display(row, column.key)" />
-          </a>
-          <RecordValue v-else-if="content.secondary(column.key)" :field="fieldsByKey.get(column.key)!" :value="content.display(row, column.key)" />
-          <InlineEdit v-else :track-editor="trackEditor" :row="row" :field="fieldsByKey.get(column.key)!" :blocked="blocked" :choices="props.inlineChoices?.[column.key]">
-            <RecordValue boolean-icon :field="fieldsByKey.get(column.key)!" :value="content.display(row, column.key)" />
-          </InlineEdit>
+          <IndexCell :row="row" :field="fieldsByKey.get(column.key)!" :label="column.label"
+                     :value="content.display(row, column.key)" :secondary="content.secondary(column.key)"
+                     :blocked="blocked" :choices="props.inlineChoices?.[column.key]"
+                     :track-editor="trackEditor" :preview-image="previewImage" />
         </template>
         <template #actions="{ row }">
           <div class="flint-list-actions" :data-viewing="detailSource?.id === row.id || undefined">
@@ -552,35 +510,11 @@ function actionLabel(kind: RowAction) {
         </div>
       </template>
       <component :is="detail" v-if="shownRecord && detail" :key="shownRecord.id" v-bind="recordDetailProps(shownRecord, readableDetail)" />
-      <DetailLayout v-else-if="viewed" :key="viewed.id" :layout="resource.presentation?.viewLayout" :relations-url="viewed.relationsUrl"
+      <DetailLayout v-else-if="viewed && shownRecord" :key="viewed.id" :layout="resource.presentation?.viewLayout" :relations-url="viewed.relationsUrl"
                     :fields="readableDetail" :history-url="viewed.historyUrl" :refresh-record="() => actions.refresh(props, false)" v-slot="{ group }">
-        <dl :data-columns="group.columns">
-          <div v-for="item in detailFields(group.fields)" :key="item.field.key" :data-field-key="item.field.key"
-               :data-featured="resource.presentation?.previewField === item.field.key && !!item.source || undefined">
-            <dt>{{ item.label }}<Tooltip v-if="item.tooltip" v-slot="{ id }" :text="item.tooltip">
-              <span class="flint-field-tip" tabindex="0" :aria-describedby="id">ⓘ</span>
-            </Tooltip></dt>
-            <dd>
-              <GridImage v-if="item.field.display" :value="typeof item.value === 'string' ? item.value : null" :display="item.field.display"
-                :alt="item.label" detail :preview="previewImage(item.label)" />
-              <div v-else-if="item.source" class="flint-record-media">
-                <video v-if="item.preview === 'video'" :src="item.previewSource" controls playsinline
-                  preload="metadata" :aria-label="item.label" />
-                <audio v-else-if="item.preview === 'audio'" :src="item.source" controls
-                  preload="metadata" :aria-label="item.label" />
-                <GridImage v-else-if="item.preview === 'image' && item.previewSource !== item.source"
-                  :value="item.previewSource" display="image" :alt="item.label" detail :preview="previewImage(item.label, recordFilePreviewURL(item.source, 'primary'))" />
-                <img v-else-if="item.preview === 'image'" :src="item.source" :alt="item.label" loading="lazy" />
-                <a v-if="item.primaryURL" :href="item.primaryURL" target="_blank" rel="noopener">{{ t('Open file') }}</a>
-                <a :href="item.source" download>{{ t('Download') }}</a>
-              </div>
-              <a v-else-if="item.link" :href="item.link" :referrerpolicy="item.field.externalLink ? 'no-referrer' : undefined"><RecordValue :field="item.field" :value="item.value" /></a>
-              <RecordValue v-else :field="item.field" :value="item.value" />
-              <small v-if="item.mime" class="flint-file-meta">{{ item.mime }}</small>
-              <small v-if="item.size !== undefined" class="flint-file-meta">{{ recordFileSize(item.size, locale.language) }}</small>
-            </dd>
-          </div>
-        </dl>
+        <RecordDetailFields :resource="resource" :viewed="viewed" :shown-record="shownRecord" :fields="group.fields"
+                            :columns="group.columns" :file-sizes="fileSizes?.row === viewed ? fileSizes.sizes : undefined"
+                            :preview-image="previewImage" />
       </DetailLayout>
       <RepeaterPreview v-if="!detail && viewed?.repeaterUrl"
                        :key="`repeaters-${viewed.id}:${viewed.revision}`" :url="viewed.repeaterUrl" />

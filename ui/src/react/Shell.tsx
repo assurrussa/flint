@@ -7,6 +7,7 @@ import { useContext, useLayoutEffect, useRef, useState, type ReactNode } from 'r
 import { receiveDisplay } from '../shared/display.ts'
 import { currentAppearance } from '../shared/appearance.ts'
 import type { Brand as ProjectBrand, DiagnosticDetails, ErrorProps, ShellProps } from '../shared/contracts.ts'
+import { registerIcons } from '../shared/icons.ts'
 import { currentLocale, localizedError } from '../shared/locale.ts'
 import {
   closeDisclosure, closeNavigation, handleDisclosure, keyboardModifiesClick, localizedHeaderLinks, manageNavigation, headerGroups, observeShell, saveSidebar, sidebarClosed, sidebarStorageKey,
@@ -26,6 +27,7 @@ interface Props extends ShellProps {
 }
 
 export function Shell({ title, children, operationsSummary, ...props }: Props) {
+  if (props.icons) registerIcons(props.icons)
   const { t } = useLocale()
   const page = usePage()
   const inspection = useContext(InlineInspection) ? undefined : page.flash?.flintInspector as Inspection | undefined

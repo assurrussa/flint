@@ -7,6 +7,7 @@ import { computed, inject, ref, useTemplateRef, watch } from 'vue'
 import { receiveDisplay } from '../shared/display.ts'
 import { currentAppearance } from '../shared/appearance.ts'
 import type { ShellProps } from '../shared/contracts.ts'
+import { registerIcons } from '../shared/icons.ts'
 import { currentLocale } from '../shared/locale.ts'
 import {
   backdropClick, closeDisclosure, closeNavigation, handleDisclosure, keyboardModifiesClick, localizedHeaderLinks, manageNavigation, headerGroups, observeShell, saveSidebar, sidebarClosed, sidebarStorageKey,
@@ -47,6 +48,7 @@ watch(linksMenu, (element, _, cleanup) => {
 })
 const sidebarState = computed(() => hasSidebar.value ? closed.value ? 'compact' : 'open' : 'none')
 
+watch(() => props.icons, icons => { if (icons) registerIcons(icons) }, { immediate: true })
 watch(() => props.workspace, () => receiveDisplay(props), { immediate: true })
 watch(() => props.appearance, currentAppearance.receive, { immediate: true })
 watch(() => [props.locale, props.localeRevision, props.feedbackMessages], () => currentLocale.receive(props), { immediate: true })

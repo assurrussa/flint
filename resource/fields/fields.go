@@ -274,9 +274,21 @@ func Labels(labels map[string]string) Option {
 	return func(field *resource.Field) { field.Labels = maps.Clone(labels) }
 }
 
-// Component selects a separately registered field renderer.
+// Component selects a separately registered field editor renderer.
 func Component(name string) Option {
 	return func(field *resource.Field) { field.Component = name }
+}
+
+// DisplayComponent selects a registered client component used to render this
+// field in both CRUD list table cells and the record detail view.
+func DisplayComponent(name string) Option {
+	return func(field *resource.Field) { field.DisplayComponent = name }
+}
+
+// IndexComponent selects a registered client component used to render this
+// field in CRUD list table cells only.
+func IndexComponent(name string) Option {
+	return func(field *resource.Field) { field.IndexComponent = name }
 }
 
 // FileFromProfile declares a file field using a named panel upload profile.

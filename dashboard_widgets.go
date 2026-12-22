@@ -28,6 +28,14 @@ type (
 	WidgetEmptyState = panelweb.WidgetEmptyState
 	// WidgetData is display data, never executable content.
 	WidgetData = panelweb.WidgetData
+	// WidgetDelta carries an optional metric delta badge label and tone.
+	WidgetDelta = panelweb.WidgetDelta
+	// WidgetChart carries structured chart series data for the built-in SVG chart.
+	WidgetChart = panelweb.WidgetChart
+	// ChartSeries describes one named series inside a WidgetChart.
+	ChartSeries = panelweb.ChartSeries
+	// ChartPoint describes one labelled data point inside a ChartSeries.
+	ChartPoint = panelweb.ChartPoint
 	// WidgetItem links to an authorized panel destination.
 	WidgetItem = panelweb.WidgetItem
 )

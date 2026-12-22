@@ -1,9 +1,21 @@
 import { panelURL } from './panelPath.ts'
-import type { Router } from '@inertiajs/core'
 
 import type { FailureDetails, Localized, ShellProps } from './contracts.ts'
 import { notifyServer, readNotification } from './feedback.ts'
 import { rejectionNotice, requestJSON } from './request.ts'
+
+export interface LocaleRouter {
+  reload(options?: {
+    only?: string[]
+    preserveErrors?: boolean
+    showProgress?: boolean
+    onStart?: () => void
+    onBeforeUpdate?: (page: { props: Record<string, unknown>; onceProps?: Record<string, { prop?: string | number }> }) => void
+    onHttpException?: () => boolean
+    onNetworkError?: () => boolean
+    onFinish?: (visit: { cancelled?: boolean; interrupted?: boolean }) => void
+  }): void
+}
 
 export type Language = string
 export type Parameters = Record<string, string | number>
@@ -220,7 +232,7 @@ export interface LocaleState {
 
 let state: LocaleState = { language: 'en', revision: '0', saving: false, error: '', locales: defaultLocales }
 let feedbackMessages: ShellProps['feedbackMessages']
-let localeRouter: Pick<Router, 'reload'> | undefined
+let localeRouter: LocaleRouter | undefined
 let serverLocaleMessages = false
 const subscribers = new Set<() => void>()
 
@@ -358,7 +370,7 @@ export function feedbackMessage(key: string) {
 }
 
 export const currentLocale = {
-  initialize(router: Pick<Router, 'reload'>, props: ShellProps) {
+  initialize(router: LocaleRouter, props: ShellProps) {
     localeRouter = router
     serverLocaleMessages = props.localeMessages !== undefined
     receive(props.locale ?? 'en', props.localeRevision ?? '0', props.feedbackMessages, props.locales, props.localeMessages)

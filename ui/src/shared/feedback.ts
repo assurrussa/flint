@@ -1,7 +1,12 @@
-import type { Router } from '@inertiajs/core'
-
 import type { FailureDetails } from './contracts.ts'
 import { mountFeedbackView } from './feedbackView.ts'
+import type { IconDefinition } from './icons.ts'
+
+export interface FeedbackRouter {
+  on(event: 'start', callback: (event: { detail: { visit: { id: string; showProgress?: boolean; prefetch?: boolean } } }) => void): () => void
+  on(event: 'finish', callback: (event: { detail: { visit: { id: string; showProgress?: boolean; prefetch?: boolean } } }) => void): () => void
+  on(event: 'navigate', callback: () => void): () => void
+}
 
 export interface ConfirmationRequest {
   title: string
@@ -45,9 +50,16 @@ export interface FeedbackOptions {
 
 export interface FlintMountOptions {
   feedback?: FeedbackOptions
+  icons?: Record<string, IconDefinition>
 }
 
 let active: ReturnType<typeof install> | undefined
+
+function ensureStandaloneFeedback() {
+  if (active || typeof document === 'undefined' || !document.body) return active
+  active = install({ on: () => () => {} }, message => message, {})
+  return active
+}
 
 export function feedbackWithin(dialog: HTMLDialogElement) {
   return active?.within(dialog)
@@ -58,11 +70,11 @@ export function hasConfirmationOverride() {
 }
 
 export function confirmAction(request: ConfirmationRequest): Promise<boolean> {
-  return active?.confirm(request) ?? Promise.resolve(false)
+  return (active ?? ensureStandaloneFeedback())?.confirm(request) ?? Promise.resolve(false)
 }
 
 export function notify(notification: Notification): void {
-  active?.notify(notification)
+  ;(active ?? ensureStandaloneFeedback())?.notify(notification)
 }
 
 export function dismissOperationNotice(id: string) {
@@ -73,7 +85,7 @@ export function beginProgress(): () => void {
   return active?.beginProgress() ?? (() => {})
 }
 
-export function installFeedback(router: Pick<Router, 'on'>, translate: (message: string) => string, options: FeedbackOptions = {}) {
+export function installFeedback(router: FeedbackRouter, translate: (message: string) => string, options: FeedbackOptions = {}) {
   active?.dispose()
   const installed = install(router, translate, options)
   active = installed
@@ -84,7 +96,7 @@ export function installFeedback(router: Pick<Router, 'on'>, translate: (message:
   }
 }
 
-function install(router: Pick<Router, 'on'>, translate: (message: string) => string, options: FeedbackOptions) {
+function install(router: FeedbackRouter, translate: (message: string) => string, options: FeedbackOptions) {
   const view = mountFeedbackView(translate, options.notify === undefined)
   const ask = options.confirm ?? view.confirm
   const publish = options.notify ?? view.notify

@@ -8,9 +8,11 @@ import {
   handleEditorKey, metricIcon, moveWidget, receiveDashboard, resizeWidget, saveDashboardLayout, selectedWidth,
   showWidget, widgetEmptyText, widgetPosition, widgetWidths, type Widget,
 } from '../shared/dashboard.ts'
-import { localizedError, localizedTitle } from '../shared/locale.ts'
+import { localized, localizedError, localizedTitle } from '../shared/locale.ts'
 import { workspaceErrorCode } from '../shared/workspace.ts'
 import { useLocale } from './locale.ts'
+import Badge from './Badge.vue'
+import Chart from './Chart.vue'
 import Icon from './Icon.vue'
 import '../shared/dashboard.css'
 
@@ -125,8 +127,23 @@ async function save() {
         <p v-else class="flint-widget-empty">{{ widgetEmptyText(widget, locale.language) }}</p>
       </template>
       <template v-else>
-        <strong v-if="widget.value">{{ widget.value }}</strong>
-        <svg v-if="chart" class="flint-widget-chart" viewBox="0 0 200 50" preserveAspectRatio="none" aria-hidden="true">
+        <div v-if="widget.value" class="flint-metric-card-value-row">
+          <strong>{{ widget.value }}</strong>
+          <Badge v-if="widget.delta?.text" :tone="widget.delta.tone ?? 'neutral'">{{ widget.delta.text }}</Badge>
+        </div>
+        <Chart
+          v-if="widget.chart?.series?.length"
+          :type="widget.chart.type ?? 'line'"
+          :y-label="widget.chart.yLabel ? localized(locale.language, widget.chart.yLabel, widget.chart.yLabels) : undefined"
+          :series="widget.chart.series.map(s => ({
+            key: s.key,
+            label: localized(locale.language, s.label, s.labels),
+            tone: s.tone,
+            points: s.points.map(p => ({ label: localized(locale.language, p.label, p.labels), value: p.value, detail: p.detail })),
+          }))"
+          :empty-label="widgetEmptyText(widget, locale.language)"
+        />
+        <svg v-else-if="chart" class="flint-widget-chart" viewBox="0 0 200 50" preserveAspectRatio="none" aria-hidden="true">
           <polygon :points="`1,50 ${chart} 199,50`" fill="currentColor" opacity=".09" />
           <polyline :points="chart" stroke="currentColor" fill="none" stroke-width="2.5"
                     stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" />
@@ -141,7 +158,7 @@ async function save() {
             <small>{{ item.detail }}</small>
           </li>
         </ul>
-        <p v-else-if="!widget.value" class="flint-widget-empty">{{ widgetEmptyText(widget, locale.language) }}</p>
+        <p v-else-if="!widget.value && !widget.chart?.series?.length" class="flint-widget-empty">{{ widgetEmptyText(widget, locale.language) }}</p>
       </template>
     </section>
   </div>
