@@ -479,7 +479,8 @@ test('category name validates on blur without submitting the form', async ({ pag
     await name.blur();
     return response;
   };
-  const invalid = await validate('x'.repeat(256));
+  await name.fill('Hardware');
+  const invalid = await validate('');
   expect(invalid.status()).toBe(422);
   await expect(name).toHaveAttribute('aria-invalid', 'true');
   const valid = await validate('Hardware');

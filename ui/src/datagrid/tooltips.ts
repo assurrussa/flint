@@ -31,8 +31,12 @@ function install(doc: Document) {
   tip.setAttribute('role', 'tooltip')
   let target: HTMLElement | undefined
   let described: HTMLElement | undefined
+  // An inline editor owns keyboard focus and Escape until it is closed.
+  function editingCell(node: HTMLElement) {
+    return node.matches('td, dd') && !!node.querySelector('[data-grid-editing]')
+  }
   const watch = new MutationObserver(() => {
-    if (!target?.isConnected || target.dataset.flintTooltip !== tip.textContent ||
+    if (!target?.isConnected || editingCell(target) || target.dataset.flintTooltip !== tip.textContent ||
         target.closest('[hidden], [inert], dialog:not([open])')) hide()
   })
   function hide() {
@@ -49,6 +53,10 @@ function install(doc: Document) {
     const origin = event.target
     const next = origin instanceof HTMLElement || origin instanceof SVGElement
       ? origin.closest<HTMLElement>('[data-flint-tooltip]') : null
+    if (next && editingCell(next)) {
+      hide()
+      return
+    }
     if (!next?.dataset.flintTooltip) {
       if (event.type === 'focusin' || event.type === 'pointerdown') hide()
       return
