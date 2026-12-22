@@ -3,6 +3,7 @@ package main_test
 import (
 	"crypto/rand"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -11,9 +12,21 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/webtest"
 
+	"github.com/assurrussa/flint/form"
 	"github.com/assurrussa/flint/resource"
 	"github.com/assurrussa/flint/tags"
 )
+
+func postFieldPath(t *testing.T, page *webtest.Response, key string) string {
+	t.Helper()
+	for i, field := range page.Prop[[]form.Field]("form.fields") {
+		if field.Key == key {
+			return "form.fields." + strconv.Itoa(i)
+		}
+	}
+	t.Fatalf("missing personal post field %q", key)
+	return ""
+}
 
 func TestPersonalPostTags(t *testing.T) {
 	for _, dialect := range []string{"sqlite", "postgres", "mysql"} {
@@ -27,12 +40,19 @@ func TestPersonalPostTags(t *testing.T) {
 			creator := app.WithHeader("X-Test-Viewer", "creator")
 			writer := app.WithHeader("X-Test-Viewer", "author")
 			writer.Get(endpoint).AssertForbidden()
-			writer.Get(list+"/create").AssertPropCount("form.fields", 2)
-			chooser.Get(list + "/create").AssertPropMissing("form.fields.2.tagCreate")
-			page := editor.Get(list+"/create").AssertOK().AssertProp("form.fields.2.tagCreate.mode", "save").
-				AssertProp("form.fields.3.tagCreate.mode", "enter").AssertProp("form.fields.4.tagCreate.mode", "temporary").
-				AssertProp("form.fields.3.tagCreate.url", endpoint)
-			draft := page.Prop[string]("form.fields.4.tagCreate.draft")
+			basic := writer.Get(list+"/create").AssertOK().AssertPropCount("form.fields", 3)
+			basic.AssertProp(postFieldPath(t, basic, "summary")+".maxLength", 300)
+			selectOnly := chooser.Get(list + "/create").AssertOK()
+			for _, key := range []string{"tags", "instantTags", "draftTags"} {
+				selectOnly.AssertPropMissing(postFieldPath(t, selectOnly, key) + ".tagCreate")
+			}
+			page := editor.Get(list + "/create").AssertOK()
+			instantPath := postFieldPath(t, page, "instantTags") + ".tagCreate"
+			temporaryPath := postFieldPath(t, page, "draftTags") + ".tagCreate"
+			page.AssertProp(postFieldPath(t, page, "tags")+".tagCreate.mode", "save").
+				AssertProp(instantPath+".mode", "enter").AssertProp(temporaryPath+".mode", "temporary").
+				AssertProp(instantPath+".url", endpoint)
+			draft := page.Prop[string](temporaryPath + ".draft")
 			submit := func(field, id string) map[string]any {
 				return map[string]any{"title": "Draft " + rand.Text(), "body": "A post", field: []string{id}}
 			}
@@ -79,10 +99,11 @@ func TestPersonalPostTags(t *testing.T) {
 			editor.PostJSON(list, attempt).AssertForbidden()
 			post := list + "/" + editor.Get(list).AssertOK().Prop[string]("grid.rows.0.id")
 			edit := editor.Get(post+"/edit").AssertOK().AssertPropCount("form.values.tags", 1).
-				AssertPropCount("form.values.draftTags", 1).AssertProp("form.values.instantTags.0", instant.Value).
-				AssertProp("form.fields.4.tagCreate.url", post+"/tags")
+				AssertPropCount("form.values.draftTags", 1).AssertProp("form.values.instantTags.0", instant.Value)
+			temporaryPath = postFieldPath(t, edit, "draftTags") + ".tagCreate"
+			edit.AssertProp(temporaryPath+".url", post+"/tags")
 			colleague.PostJSON(post+"/tags", req).AssertNotFound()
-			req.Draft = edit.Prop[string]("form.fields.4.tagCreate.draft")
+			req.Draft = edit.Prop[string](temporaryPath + ".draft")
 			expired := editor.PostJSON(post+"/tags", req).AssertOK().JSON[resource.Choice]()
 			editor.PostJSON(list, submit("draftTags", expired.Value)).AssertForbidden()
 			expiry := db.Values{"expires_at": time.Now().Add(-time.Minute).Unix()}
