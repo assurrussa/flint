@@ -38,6 +38,8 @@ func options(password string) laravel.Options {
 
 	// This is the only Flint wiring. A real application supplies its own
 	// login and admission policy; omit ResolvePrincipal to use Laravel Auth.
+	// Outside a Flint source checkout, pass ClientFS: flintreact.FS() (or
+	// flintvue.FS()) from github.com/assurrussa/flint-assets/{react,vue}.
 	admin := flint.New(flint.Config{
 		BasePath:         os.Getenv("FLINT_MINIMAL_BASE_PATH"),
 		Client:           flint.Client(os.Getenv("FLINT_MINIMAL_CLIENT")),

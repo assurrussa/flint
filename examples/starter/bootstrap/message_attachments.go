@@ -69,7 +69,7 @@ func (a demoAttachmentAccess) registration() flint.Registration {
 			file,
 		},
 	}
-	return flint.Model(definition, flint.ModelOptions[models.DemoMessageAttachment]{
+	return flint.Model(definition.WithOptions(flint.ModelOptions[models.DemoMessageAttachment]{
 		TitleAction: a.attachmentTitleAction,
 		Scope:       demoAttachmentScope,
 		MediaScope:  activeDemoAttachments,
@@ -90,7 +90,7 @@ func (a demoAttachmentAccess) registration() flint.Registration {
 				fields.InitialFromFilter(attachmentPostKey),
 				fields.Labels(map[string]string{"ru": "Публикация"})),
 		},
-	})
+	}))
 }
 
 func (a demoAttachmentAccess) attachmentPostURL(ctx context.Context, row models.DemoMessageAttachment) string {

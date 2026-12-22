@@ -64,7 +64,7 @@ func historyResourceOn(conn *db.DB) flint.Registration {
 			},
 		}}}},
 		Fields: []flint.Field{fields.Integer("price", "Price", fields.Editable()), fields.Text("name", "Name", fields.Editable())},
-	}, flint.ModelOptions[historyProduct]{
+
 		Scope: func(_ context.Context, q *model.Builder[historyProduct]) *model.Builder[historyProduct] {
 			return q.WhereEq("team", "north")
 		},
@@ -79,7 +79,8 @@ func historyResourceOn(conn *db.DB) flint.Registration {
 			return nil
 		},
 		History: history, Connection: conn,
-	})
+	},
+	)
 }
 
 type historyFixture struct {

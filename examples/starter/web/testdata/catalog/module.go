@@ -72,7 +72,7 @@ func Module[P, S any](cfg Config[P, S]) flint.Module {
 		flint.Model(flint.Resource[S]{
 			Key: "suppliers", Title: "Suppliers", Concurrency: flint.Concurrency{RevisionColumn: "revision"},
 			Fields: []flint.Field{StockCodeFieldFor("vendor_code", "Vendor code", fields.Required())},
-		}, options(cfg.Connection, cfg.SupplierScope, cfg.authorize)),
+		}.WithOptions(options(cfg.Connection, cfg.SupplierScope, cfg.authorize))),
 	}
 	return desk
 }
@@ -108,7 +108,7 @@ func (cfg Config[P, S]) products() flint.Registration {
 				{Key: "pricing", Title: "Pricing", Fields: []string{"price"}, SaveIndependently: true},
 			},
 		}}}},
-	}, opts)
+	}.WithOptions(opts))
 }
 
 func loadDesk(r *web.Request) (any, error) {

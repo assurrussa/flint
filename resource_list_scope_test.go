@@ -38,7 +38,7 @@ func listEntryRegistration(
 			fields.Text("name", "Name", fields.Filterable(), fields.Searchable()),
 			fields.Integer("city", "City"),
 		},
-	}, flint.ModelOptions[listEntry]{
+
 		Scope: func(_ context.Context, q *model.Builder[listEntry]) *model.Builder[listEntry] {
 			return q.WhereEq("team", "staff")
 		},
@@ -50,7 +50,8 @@ func listEntryRegistration(
 			return resource.ListTitleAction{Label: list.Filters["city"] + ":" + list.Filters[resource.Search]}, nil
 		},
 		Export: flint.Export[listEntry]().Fields("name").Formats(excel.CSV).Authorize(func(context.Context) error { return nil }),
-	})
+	},
+	)
 }
 
 func TestResourceListScope(t *testing.T) {

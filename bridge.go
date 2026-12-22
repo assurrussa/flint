@@ -62,14 +62,24 @@ func registerPanelBridge() {
 		OpenDeveloperMCP: func(ctx context.Context, panel any, token string) (*mcpmod.DeveloperSession, error) {
 			return bridgeCall(panel, func(p *Panel) (*mcpmod.DeveloperSession, error) { return p.openDeveloperMCP(ctx, token) })
 		},
-		AgentOperations: func(ctx context.Context, panel any, limits ...mcpmod.Resource) (any, error) {
-			return bridgeCall(panel, func(p *Panel) (any, error) { return p.agentOperations(ctx, limits...) })
+		AgentOperations: func(ctx context.Context, panel any, limits ...mcpmod.Resource) (panelbridge.AgentOperations, error) {
+			return bridgeCall(panel, func(p *Panel) (panelbridge.AgentOperations, error) {
+				ops, err := p.agentOperations(ctx, limits...)
+				if err != nil {
+					return nil, err
+				}
+				return ops, nil
+			})
 		},
 		AgentSection: func(
 			ctx context.Context, panel any, key, field, permission string, section mcpmod.Section,
-		) (any, error) {
-			return bridgeCall(panel, func(p *Panel) (any, error) {
-				return p.agentSection(ctx, key, field, permission, section)
+		) (panelbridge.AgentOperations, error) {
+			return bridgeCall(panel, func(p *Panel) (panelbridge.AgentOperations, error) {
+				ops, err := p.agentSection(ctx, key, field, permission, section)
+				if err != nil {
+					return nil, err
+				}
+				return ops, nil
 			})
 		},
 	})

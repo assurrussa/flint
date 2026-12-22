@@ -23,7 +23,8 @@ func New[T any](cfg flint.Config, binding Binding[T], extra ...flint.Module) *fl
 	item := flint.Model(flint.Resource[T]{
 		Key: "items", Title: "Items", Concurrency: flint.Concurrency{RevisionColumn: binding.RevisionColumn},
 		Fields: []flint.Field{fields.Text("name", "Name", fields.Column(binding.NameColumn), fields.Editable(), fields.Required())},
-	}, flint.ModelOptions[T]{Scope: binding.Scope, Authorize: binding.Authorize})
+		Scope:  binding.Scope, Authorize: binding.Authorize,
+	})
 	modules := append(flint.StandardModules(), flint.Locale(), flint.PersonalTheme(), flint.ProjectAppearance(nil),
 		flint.Workspace(), flint.Settings(), flint.Module{ID: "backoffice.inventory", Resources: []flint.Registration{item}})
 	return flint.New(cfg, append(modules, extra...)...)

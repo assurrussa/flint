@@ -82,7 +82,7 @@ func demoVenues(drafts bool) flint.Registration {
 		Wizard: wizard,
 	}
 	demoCatalogWriters(&options, "venue")
-	return flint.Model(definition, options)
+	return flint.Model(definition.WithOptions(options))
 }
 
 func authorizeVenue(ctx context.Context, op resource.Operation, row *models.DemoVenue) error {

@@ -60,6 +60,8 @@ func buildOptions(root, port, key string, client flint.Client, paging datagrid.P
 	panel := flint.New(
 		flint.Config{
 			Client: client,
+			// Outside a Flint source checkout, pass ClientFS: flintreact.FS() (or
+			// flintvue.FS()) from github.com/assurrussa/flint-assets/{react,vue}.
 			UploadProfiles: map[string]resource.Upload{
 				"image": {
 					Preview: resource.Image, MaxBytes: 2 << 20,

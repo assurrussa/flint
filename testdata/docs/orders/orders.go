@@ -88,7 +88,7 @@ func orders(current func(context.Context) Membership) flint.Registration {
 		},
 		Concurrency:  flint.Concurrency{RevisionColumn: "revision"},
 		Presentation: resource.Presentation{LazyDetail: true},
-	}, flint.ModelOptions[Order]{
+
 		Scope: func(ctx context.Context, q *model.Builder[Order]) *model.Builder[Order] {
 			m := current(ctx)
 			if !m.valid() {
@@ -122,8 +122,8 @@ func orders(current func(context.Context) Membership) flint.Registration {
 		Export: flint.Export[Order]().Fields("customer", "item", "cost", "margin").Formats(excel.CSV, excel.XLSX).
 			Authorize(func(ctx context.Context) error {
 				return allow(ctx, resource.Export, nil)
-			}),
-	})
+			})},
+	)
 }
 
 func scope(id int64) string { return "organization/" + strconv.FormatInt(id, 10) }

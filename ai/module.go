@@ -20,6 +20,7 @@ import (
 	"github.com/assurrussa/flint/ext"
 	"github.com/assurrussa/flint/internal/accesscheck"
 	"github.com/assurrussa/flint/internal/panelweb"
+	"github.com/assurrussa/flint/mcp"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -166,7 +167,7 @@ func (t Tool) ReviewBatch() Tool {
 // The assistant never receives write access to a section.
 type Section struct {
 	Permission string
-	Source     flint.MCPSection
+	Source     mcp.Section
 }
 
 // Config is immutable after registration. Authorize can narrow access for
@@ -311,10 +312,10 @@ type request struct {
 }
 
 type reply struct {
-	Text    string                    `json:"text"`
-	Version string                    `json:"version,omitempty"`
-	Changes []flint.MCPProposalChange `json:"changes,omitempty"`
-	Records []record                  `json:"records,omitempty"`
+	Text    string               `json:"text"`
+	Version string               `json:"version,omitempty"`
+	Changes []mcp.ProposalChange `json:"changes,omitempty"`
+	Records []record             `json:"records,omitempty"`
 }
 
 func (c Config) handler(apply bool) web.Handler {
@@ -337,7 +338,7 @@ func (c Config) handler(apply bool) web.Handler {
 		}
 		result, err := c.run(ctx, ops, t, q, apply)
 		switch {
-		case errors.Is(err, flint.ErrMCPConflict):
+		case errors.Is(err, mcp.ErrConflict):
 			return web.Abort(http.StatusConflict)
 		case errors.Is(err, errUnavailable):
 			return web.Abort(http.StatusBadGateway)
@@ -348,11 +349,11 @@ func (c Config) handler(apply bool) web.Handler {
 	}
 }
 
-func (c Config) bind(ctx context.Context, t Tool) (*flint.AgentOperations, error) {
+func (c Config) bind(ctx context.Context, t Tool) (mcp.AgentOperations, error) {
 	if s, ok := c.Sections[t.Resource]; ok {
 		return ext.MCP(flint.From(ctx)).AgentSection(ctx, t.Resource, t.Field, s.Permission, s.Source)
 	}
-	spec := flint.MCPResource{Key: t.Resource, Detail: []string{t.Field}}
+	spec := mcp.Resource{Key: t.Resource, Detail: []string{t.Field}}
 	if t.CanApply {
 		spec.ProposeUpdate = []string{t.Field}
 	}
@@ -378,8 +379,8 @@ var errUnavailable = errors.New("no model produced a draft")
 type operations interface {
 	Read(ctx context.Context, key, id string) (map[string]any, error)
 	ReadForReview(ctx context.Context, key, id string) (map[string]any, error)
-	Prepare(ctx context.Context, key string, changes []flint.MCPChange) (flint.AgentCommand, error)
-	Apply(ctx context.Context, command flint.AgentCommand) error
+	Prepare(ctx context.Context, key string, changes []mcp.Change) (mcp.AgentCommand, error)
+	Apply(ctx context.Context, command mcp.AgentCommand) error
 }
 
 func (t Tool) read(ctx context.Context, ops operations, id string) (map[string]any, error) {
@@ -412,7 +413,7 @@ func (c Config) run(ctx context.Context, ops operations, t Tool, q request, appl
 			return reply{Text: q.Text}, nil
 		}
 	}
-	command, err := ops.Prepare(ctx, t.Resource, []flint.MCPChange{
+	command, err := ops.Prepare(ctx, t.Resource, []mcp.Change{
 		{ID: q.ID, Version: q.Version, Values: map[string]any{t.Field: q.Text}},
 	})
 	if err != nil {
@@ -501,7 +502,7 @@ func (c Config) recheck(ctx context.Context, ops operations, t Tool, q request, 
 	current, _ := row[t.Field].(string)
 	version, _ := row["_version"].(string)
 	if current != text || version != q.Version {
-		return flint.ErrMCPConflict
+		return mcp.ErrConflict
 	}
 	return nil
 }

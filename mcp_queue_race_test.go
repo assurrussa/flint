@@ -14,6 +14,7 @@ import (
 	"go.laravel.com/db/postgres"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/mcp"
 )
 
 // The existing operation scope gives the worker and the account rotation
@@ -66,7 +67,7 @@ func checkBatchRotation(t *testing.T, dsn string, driver db.Driver) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	changes := []flint.MCPChange{f.commandChange(t, reader, "1", "after")}
+	changes := []mcp.Change{f.commandChange(t, reader, "1", "after")}
 	p, err := reader.Update(ctx, exportKey, "rotation", changes, true)
 	if err != nil || p.OperationID == "" {
 		t.Fatal("queue before password change", err)

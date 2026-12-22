@@ -95,7 +95,7 @@ func TestFilteredHeaderAndDashboardLinks(t *testing.T) {
 	}
 	cfg := panelConfig()
 	cfg.BasePath = "/office"
-	tasks := flint.Model(reviewResourceDefinition("tasks"), options)
+	tasks := flint.Model(reviewResourceDefinition("tasks").WithOptions(options))
 	panel := flint.New(cfg, shortcuts, flint.Dashboard(), flint.CRUD(tasks))
 	client := laraveltest.New(t, laravel.Options{Packages: []laravel.Package{panel}})
 	client.Get("/office").AssertOK().
@@ -113,7 +113,7 @@ func TestFilteredHeaderAndDashboardLinks(t *testing.T) {
 
 func TestHeaderLinkValidation(t *testing.T) {
 	const missing crud.Key[string] = "missing"
-	tasks := flint.CRUD(flint.Model(reviewResourceDefinition("tasks"), reviewResourceOptions()))
+	tasks := flint.CRUD(flint.Model(reviewResourceDefinition("tasks").WithOptions(reviewResourceOptions())))
 	home := flint.HeaderLink{ID: "home", Label: "Home", Destination: flint.HomeDestination}
 	for _, item := range []flint.HeaderLink{
 		home,
@@ -142,7 +142,7 @@ func TestHeaderLinkReportsCounterFailure(t *testing.T) {
 }
 
 func TestFilteredDashboardValidation(t *testing.T) {
-	tasks := flint.CRUD(flint.Model(reviewResourceDefinition("tasks"), reviewResourceOptions()))
+	tasks := flint.CRUD(flint.Model(reviewResourceDefinition("tasks").WithOptions(reviewResourceOptions())))
 	broken := flint.ResourceLink("tasks").Filters(crud.Key[string]("missing").Set("private"))
 	for _, link := range []flint.ResourceListLink{broken, flint.ResourceLink("unknown")} {
 		widget := dashboard.Actions("group", "Team").Span(4).Items(dashboard.Filtered(link, "Tasks"))

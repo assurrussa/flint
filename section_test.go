@@ -170,7 +170,7 @@ func sectionPageClient(t *testing.T, opts flint.ModelOptions[historyProduct], si
 				{Key: "other", Title: "Other", Fields: []string{"secret"}, SaveIndependently: true},
 			},
 		}}}},
-	}, opts)
+	}.WithOptions(opts))
 	desk := flint.Page(flint.PageOptions{
 		ID: "desk", Path: "/desk/{id}", Title: "Desk", Component: "Host/Desk", Hidden: true,
 		Load: func(r *web.Request) (any, error) {

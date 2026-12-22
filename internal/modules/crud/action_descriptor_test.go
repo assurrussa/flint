@@ -42,7 +42,7 @@ func TestDescribeActionHTTP(t *testing.T) {
 	const desk = "/office/article-desk/"
 	a := &articleActions{}
 	rows := []resource.RevisionedID{{ID: "3", Revision: "1"}, {ID: "2", Revision: "1"}, {ID: "1", Revision: "1"}}
-	c := articlePanelClient(t, nil, flint.CRUD(flint.Model(a.definition(), a.options())), actionDesk(rows))
+	c := articlePanelClient(t, nil, flint.CRUD(flint.Model(a.definition().WithOptions(a.options()))), actionDesk(rows))
 	seedActionArticles(t, c)
 	c.Get(desk+"activate").AssertOK().
 		AssertProp("operation.action.key", "activate").AssertProp("operation.collectionUrl", articlesPath).
@@ -72,7 +72,7 @@ func TestDescribeActionRolePreview(t *testing.T) {
 	a := &articleActions{}
 	rows := []resource.RevisionedID{{ID: "1", Revision: "1"}}
 	c := articlePanelClient(t, &flint.AccessConfig{Source: &relationAccess{}},
-		flint.CRUD(flint.Model(a.definition(), a.options())), flint.RolePreview(), actionDesk(rows))
+		flint.CRUD(flint.Model(a.definition().WithOptions(a.options()))), flint.RolePreview(), actionDesk(rows))
 	panel := flint.From(c.Context())
 	if err := panel.Access().Start(c.Context()); err != nil {
 		t.Fatal(err)
@@ -104,7 +104,7 @@ func TestRecordActionBulkAccessFailure(t *testing.T) {
 		}
 		return nil
 	}
-	c := articlePanelClient(t, nil, flint.CRUD(flint.Model(a.definition(), options)))
+	c := articlePanelClient(t, nil, flint.CRUD(flint.Model(a.definition().WithOptions(options))))
 	seedActionArticles(t, c)
 	for _, wrapped := range []error{resource.ErrNotFound, resource.ErrInvalidQuery} {
 		denied = errors.Join(flint.ErrAccessUnavailable, wrapped)

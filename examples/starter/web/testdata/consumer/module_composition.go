@@ -70,7 +70,7 @@ func reviewModule(settingsURL string) flint.Module {
 			fields.Boolean("enabled", "Approved", fields.Editable(), fields.HideOnDetail()),
 		},
 		Concurrency: flint.Concurrency{RevisionColumn: "revision"},
-	}, flint.ModelOptions[models.Category]{
+
 		Scope: func(ctx context.Context, query *model.Builder[models.Category]) *model.Builder[models.Category] {
 			return policies.CategoryScope(ctx, query).WhereEq("locked", true)
 		},
@@ -81,7 +81,8 @@ func reviewModule(settingsURL string) flint.Module {
 			}
 			return policies.AppearancePrincipal(ctx, principal)
 		},
-	})
+	},
+	)
 	return flint.Module{
 		ID: "catalog.review", Resources: []flint.Registration{registration},
 		Settings: []flint.Setting{{

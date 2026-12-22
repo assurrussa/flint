@@ -124,7 +124,7 @@ func connectedFixture(t *testing.T, driver db.Driver, dsn, key, panelDSN string,
 		opts.Import.AllowQueue()
 	}
 	f.tenant.current = "north"
-	p := flint.New(cfg, flint.Dashboard(), flint.CRUD(flint.Model(def, opts)),
+	p := flint.New(cfg, flint.Dashboard(), flint.CRUD(flint.Model(def.WithOptions(opts))),
 		flint.BackgroundOperations(flint.OperationsConfig{Connection: "database", Scope: &f.tenant}))
 	app := appearanceAppOptions(t, p, "fixture_")
 	app.Env = app.Env.With(map[string]string{"APP_KEY": key})
@@ -379,12 +379,13 @@ func TestDoctorBusinessPreviewNeedsNoStorage(t *testing.T) {
 	reg := flint.Model(flint.Resource[historyProduct]{
 		Key: applyKey, Title: "Preview", Fields: []flint.Field{fields.Text("name", "Name", fields.Editable())},
 		Concurrency: flint.Concurrency{RevisionColumn: "revision"},
-	}, flint.ModelOptions[historyProduct]{
+
 		Connection: conn,
 		Scope:      func(_ context.Context, q *model.Builder[historyProduct]) *model.Builder[historyProduct] { return q },
 		Authorize:  func(context.Context, resource.Operation, *historyProduct) error { return nil },
 		Import:     flint.Import[historyProduct]().Fields("name").MatchBy("name").AllowCreate().Authorize(importStaff),
-	})
+	},
+	)
 	panel := flint.New(flint.Config{Authorize: authorizeStaff}, flint.Dashboard(), flint.CRUD(reg))
 	c := laraveltest.New(t, appearanceAppOptions(t, panel, "fixture_"))
 	c.Command("migrate --force").AssertSuccessful()

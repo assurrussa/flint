@@ -39,7 +39,7 @@ func demoStores(editable bool) flint.Registration {
 		options.AfterWrite = protectAssignedStore
 		demoCatalogWriters(&options, "store")
 	}
-	return flint.Model(definition, options)
+	return flint.Model(definition.WithOptions(options))
 }
 
 // Check inside the trash transaction, while the store is locked. The host can

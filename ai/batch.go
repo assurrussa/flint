@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/mcp"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -79,12 +79,12 @@ func (c Config) batch(ctx context.Context, ops operations, t Tool, records []rec
 			return reply{}, err
 		}
 	}
-	changes := make([]flint.MCPChange, len(records))
+	changes := make([]mcp.Change, len(records))
 	for i, r := range records {
 		if c.Authorize(ctx, t, r.ID) != nil {
 			return reply{}, resource.ErrForbidden
 		}
-		changes[i] = flint.MCPChange{ID: r.ID, Version: r.Version, Values: map[string]any{t.Field: r.Text}}
+		changes[i] = mcp.Change{ID: r.ID, Version: r.Version, Values: map[string]any{t.Field: r.Text}}
 	}
 	command, err := ops.Prepare(ctx, t.Resource, changes)
 	if err != nil {

@@ -300,7 +300,7 @@ func runPreviewScopedCRUD(t *testing.T, dsn string, driver db.Driver) {
 	panel := flint.New(flint.Config{
 		ResolvePrincipal: func(*web.Request) (flint.Principal, bool, error) { return actor, true, nil },
 	}, flint.Access(flint.AccessConfig{Headless: true, Source: source, RefreshInterval: time.Hour}),
-		flint.RolePreview(), detail, flint.CRUD(flint.Model(reviewResourceDefinition("scoped"), scoped)))
+		flint.RolePreview(), detail, flint.CRUD(flint.Model(reviewResourceDefinition("scoped").WithOptions(scoped))))
 	options := appearanceAppOptions(t, panel, "preview_")
 	if dsn != "" {
 		options.Env = options.Env.With(map[string]string{"DATABASE_URL": dsn})

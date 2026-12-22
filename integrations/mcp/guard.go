@@ -11,6 +11,7 @@ import (
 
 	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/internal/mcpwire"
+	coremcp "github.com/assurrussa/flint/mcp"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -29,9 +30,9 @@ func publicError(err error) toolError {
 	switch {
 	case errors.Is(err, resource.ErrInvalidQuery):
 		return errInvalidRequest
-	case errors.Is(err, flint.ErrMCPConflict):
+	case errors.Is(err, coremcp.ErrConflict):
 		return "conflict"
-	case errors.Is(err, flint.ErrMCPLimited):
+	case errors.Is(err, coremcp.ErrLimited):
 		return "rate_limited"
 	case errors.Is(err, mcpwire.ErrResultTooLarge):
 		return "result_too_large"

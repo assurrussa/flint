@@ -89,7 +89,10 @@ func TestResourceLink(t *testing.T) {
 	lookup := flint.Module{ID: "test.lookup", Routes: []flint.Route{{Method: http.MethodGet, Path: "/lookup", Handler: handler}}}
 	cfg := panelConfig()
 	cfg.BasePath = "/office"
-	panel := flint.New(cfg, lookup, flint.CRUD(flint.Model(def, options), flint.Model(cursorDef, reviewResourceOptions())))
+	panel := flint.New(cfg, lookup, flint.CRUD(
+		flint.Model(def.WithOptions(options)),
+		flint.Model(cursorDef.WithOptions(reviewResourceOptions())),
+	))
 	client := laraveltest.New(t, laravel.Options{Packages: []laravel.Package{panel}})
 	client.GetJSON("/office/lookup").AssertOK()
 	accessErr = resource.ErrForbidden

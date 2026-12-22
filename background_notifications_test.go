@@ -103,7 +103,7 @@ func newNoticeApp(t *testing.T, inbox bool) *noticeFixture {
 		},
 	}
 	modules := []flint.Module{
-		flint.Dashboard(), flint.CRUD(flint.Model(def, opts)),
+		flint.Dashboard(), flint.CRUD(flint.Model(def.WithOptions(opts))),
 		flint.BackgroundOperations(flint.OperationsConfig{Connection: "database", Notify: f.build}),
 	}
 	if inbox {

@@ -109,7 +109,7 @@ func baseExtendRegistration(
 				},
 			},
 		},
-	}, flint.ModelOptions[extendItem]{
+
 		Scope: func(_ context.Context, q *model.Builder[extendItem]) *model.Builder[extendItem] {
 			// Deliberate OR predicate to verify NarrowScope wraps both sides in AND groups.
 			return q.WhereEq("category", "books").OrWhereEq("category", "music")
@@ -127,7 +127,8 @@ func baseExtendRegistration(
 			}
 			return nil
 		},
-	})
+	},
+	)
 }
 
 func TestExtendResourceAddsCapabilitiesAndChainsHooks(t *testing.T) {
@@ -338,7 +339,7 @@ func TestExtendResourceRequiresBaseAccess(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			base := flint.Model(flint.Resource[extendItem]{
 				Key: "items", Title: "Items", Fields: []flint.Field{fields.Text("name", "Name")},
-			}, opts)
+			}.WithOptions(opts))
 			assertStartupError(t, flint.New(panelConfig(), flint.CRUD(base), ext), "requires a scope and authorization policy")
 		})
 	}
@@ -359,9 +360,10 @@ func TestExtendResourceNilScopeResult(t *testing.T) {
 			base := flint.Model(flint.Resource[extendItem]{
 				Key: "items", Title: "Items", Concurrency: flint.Concurrency{RevisionColumn: "revision"},
 				Fields: []flint.Field{fields.Text("name", "Name", fields.Editable())},
-			}, flint.ModelOptions[extendItem]{
+
 				Scope: tc.base, Authorize: func(context.Context, resource.Operation, *extendItem) error { return nil },
-			})
+			},
+			)
 			panel := flint.New(panelConfig(), flint.CRUD(base), flint.Module{
 				ID: "ext.access",
 				ResourcePatches: []flint.ResourcePatch{

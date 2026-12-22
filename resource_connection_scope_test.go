@@ -32,7 +32,7 @@ func connectionScopeRegistration(business *db.DB) flint.Registration {
 		return []flint.ScopeRef{{Kind: connectionScopeKind, ID: scopeID}}, nil
 	}
 	options.AccessScopeQuery = connectionScopePredicate
-	return flint.Model(reviewResourceDefinition(connectionScopedKey), options)
+	return flint.Model(reviewResourceDefinition(connectionScopedKey).WithOptions(options))
 }
 
 func connectionScopePredicate(ctx context.Context, grants []flint.ScopeRef) (*db.Query, error) {

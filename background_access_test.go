@@ -146,7 +146,7 @@ func TestQueuedExportSelectionLimitHTTP(t *testing.T) {
 func TestQueuedExportWithoutModule(t *testing.T) {
 	def, opts := reportDefinition(10000, nil, nil)
 	opts.Export.AllowQueue()
-	h := newReportFixture(t, false, flint.Model(def, opts))
+	h := newReportFixture(t, false, flint.Model(def.WithOptions(opts)))
 	h.client.Get("/manage/reports").AssertOK().AssertDontSee("exportQueueUrl").AssertDontSee("operationCenter")
 	form := url.Values{"format": {"csv"}}
 	h.client.Post(exportPath, form).AssertOK().AssertSee("1,One,10")
@@ -201,7 +201,7 @@ func TestBackgroundStartupContracts(t *testing.T) {
 	cfg := flint.Config{Authorize: func(context.Context, flint.Principal) error { return nil }}
 	def, opts := reportDefinition(10000, nil, nil)
 	def.Key = "operations"
-	catalog := flint.CRUD(flint.Model(def, opts))
+	catalog := flint.CRUD(flint.Model(def.WithOptions(opts)))
 	assertStartupError(t, flint.New(cfg, catalog, module), "reserve /operations")
 	cfg.ClientFS = testClient(9)
 	assertStartupError(t, flint.New(cfg, flint.Dashboard(), module), "Flint/Operations")

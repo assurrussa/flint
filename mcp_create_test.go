@@ -15,6 +15,7 @@ import (
 
 	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/ext"
+	"github.com/assurrussa/flint/mcp"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -27,10 +28,10 @@ func TestMCPCreateNarrowing(t *testing.T) {
 	const direct = `"directCreate":{"reports":["name","team"]}`
 	const reduced = `"createFields":{"reports":["name","team"]}`
 	f.post(t, f.cookie, mcpPath, body(direct)).AssertStatus(403)
-	f.permissions(t, flint.MCPUse, flint.MCPPropose, flint.MCPWrite)
+	f.permissions(t, mcp.Use, mcp.Propose, mcp.Write)
 	f.post(t, f.cookie, mcpPath, body(`"createFields":{"reports":["name"]}`)).AssertStatus(403)
 	f.post(t, f.cookie, mcpPath, body(`"directCreate":{"reports":["price"]}`)).AssertStatus(403)
-	issue := func(selection string) *flint.MCPReader {
+	issue := func(selection string) *mcp.Reader {
 		t.Helper()
 		res := f.post(t, f.cookie, mcpPath, body(selection)).AssertOK()
 		var key issuedMCPKey
@@ -74,7 +75,7 @@ func TestMCPCreateNarrowing(t *testing.T) {
 		t.Fatal("create replay", again, err)
 	}
 	f.checkSource(t, 0, 1, 1, audit.MCP)
-	f.permissions(t, flint.MCPUse, flint.MCPPropose)
+	f.permissions(t, mcp.Use, mcp.Propose)
 	if _, e := reader.Create(ctx, exportKey, "lost", values); e == nil {
 		t.Fatal("insert after revocation")
 	}
@@ -84,7 +85,7 @@ func TestRemoteMCPCreateScope(t *testing.T) {
 	cfg := proposalRemoteConfig()
 	cfg.Clients[0].DirectCreate = []string{exportKey}
 	f := proposalFixtureFor(t, "", nil, cfg)
-	f.permissions(t, flint.MCPUse, flint.MCPPropose, flint.MCPWrite, flint.MCPRemote)
+	f.permissions(t, mcp.Use, mcp.Propose, mcp.Write, mcp.Remote)
 	_, token := f.proposalToken(t, "stock",
 		`"proposeCreate":["reports"],"createFields":{"reports":["name","team"]},"directCreate":{"reports":["name","team"]},`)
 	if f.connectRemote(t, token, true, false).CreateCommandTool() {
@@ -114,8 +115,8 @@ type sectionChecks struct {
 	malformed bool
 }
 
-func (c *sectionChecks) host() flint.MCPSection {
-	return flint.MCPSection{
+func (c *sectionChecks) host() mcp.Section {
+	return mcp.Section{
 		Title: "Host sales", RequiredCreate: []string{"name"},
 		Authorize: func(_ context.Context, op resource.Operation) error {
 			if c.denied || op != resource.List && op != resource.Create {
@@ -123,24 +124,24 @@ func (c *sectionChecks) host() flint.MCPSection {
 			}
 			return nil
 		},
-		List: func(ctx context.Context, q resource.Query) (flint.MCPPage, error) {
+		List: func(ctx context.Context, q resource.Query) (mcp.Page, error) {
 			rows, err := model.Query[historyProduct]().WhereEq("team", "north").WhereEq("name", q.Filters["name"]).Get(ctx)
 			if err != nil {
-				return flint.MCPPage{}, err
+				return mcp.Page{}, err
 			}
-			var out flint.MCPPage
+			var out mcp.Page
 			for _, row := range rows {
 				out.Items = append(out.Items, map[string]any{"name": row.Name, "price": strconv.FormatInt(row.Price, 10)})
 			}
 			return out, nil
 		},
-		Summary: func(ctx context.Context, filters map[string]string, fields []string) (flint.MCPSummaryResult, error) {
+		Summary: func(ctx context.Context, filters map[string]string, fields []string) (mcp.SummaryResult, error) {
 			if len(fields) != 1 || fields[0] != "price" {
-				return flint.MCPSummaryResult{}, resource.ErrInvalidQuery
+				return mcp.SummaryResult{}, resource.ErrInvalidQuery
 			}
 			rows, err := model.Query[historyProduct]().WhereEq("team", "north").WhereEq("name", filters["name"]).Get(ctx)
 			if err != nil {
-				return flint.MCPSummaryResult{}, err
+				return mcp.SummaryResult{}, err
 			}
 			var total int64
 			for _, row := range rows {
@@ -151,15 +152,15 @@ func (c *sectionChecks) host() flint.MCPSection {
 				sums["private"] = "123"
 			}
 			c.denied = c.revoke
-			return flint.MCPSummaryResult{Count: int64(len(rows)), Sums: sums}, nil
+			return mcp.SummaryResult{Count: int64(len(rows)), Sums: sums}, nil
 		},
-		Read: func(ctx context.Context, id string) (flint.MCPSectionRecord, error) {
+		Read: func(ctx context.Context, id string) (mcp.SectionRecord, error) {
 			row, err := model.Query[historyProduct]().WhereEq("team", "north").Find(ctx, id)
 			if err != nil {
-				return flint.MCPSectionRecord{}, err
+				return mcp.SectionRecord{}, err
 			}
 			c.denied = c.revoke
-			return flint.MCPSectionRecord{ID: id, Values: map[string]any{"name": row.Name, "price": strconv.FormatInt(row.Price, 10)}}, nil
+			return mcp.SectionRecord{ID: id, Values: map[string]any{"name": row.Name, "price": strconv.FormatInt(row.Price, 10)}}, nil
 		},
 		ValidateCreate: func(_ context.Context, v map[string]any) error {
 			if v["name"] == "" {
@@ -184,18 +185,18 @@ func (c *sectionChecks) host() flint.MCPSection {
 
 func TestRemoteMCPSectionOperations(t *testing.T) {
 	cfg := proposalRemoteConfig()
-	cfg.Clients = []flint.MCPRemoteClient{{
+	cfg.Clients = []mcp.RemoteClient{{
 		ID: "stock", Name: "Sales", Read: []string{"sales"},
 		ProposeCreate: []string{"sales"}, Summary: []string{"sales"},
 	}}
 	checks := new(sectionChecks)
 	f := &mcpProposalFixture{journal: audit.New(audit.Config{Authorize: func(context.Context, audit.Entry) error { return nil }})}
 	f.scope = &mcpPartition{current: "north", remote: cfg}
-	spec := flint.MCPResource{
+	spec := mcp.Resource{
 		Key: "sales", List: []string{"name", "price"}, Detail: []string{"name", "price"},
 		Filters: []string{"name"}, Summary: []string{"price"}, ProposeCreate: []string{"name", "price"},
 	}
-	mod := flint.MCPRemoteModule(flint.MCPConfig{Scope: f.scope}.WithSection("sales", checks.host()), *cfg, testMCPPackage{}, spec)
+	mod := mcp.RemoteModule(mcp.Config{Scope: f.scope}.WithSection("sales", checks.host()), *cfg, testMCPPackage{}, spec)
 	f.p = flint.New(flint.Config{BasePath: "/panel", Journal: f.journal}, flint.IndependentAuth(),
 		flint.Access(flint.AccessConfig{Headless: true}), flint.Dashboard(), flint.Settings(), flint.CRUD(f.registration()), mod)
 	opts := appearanceAppOptions(t, f.p, bootstrapGuardPrefix)
@@ -203,7 +204,7 @@ func TestRemoteMCPSectionOperations(t *testing.T) {
 	opts.Env = opts.Env.With(map[string]string{"APP_URL": recoveryOrigin, "BCRYPT_ROUNDS": "4"})
 	f.app = laraveltest.New(t, opts)
 	f.bootstrapProposal(t, cfg)
-	f.permissions(t, flint.MCPUse, flint.MCPPropose, flint.MCPRemote, flint.MCPSummary)
+	f.permissions(t, mcp.Use, mcp.Propose, mcp.Remote, mcp.Summary)
 	form := strings.Replace(f.remoteForm(t), `"reports"`, `"sales"`, 1)
 	ctx := f.app.Context()
 	_, token := f.issueRemoteForm(t, form)

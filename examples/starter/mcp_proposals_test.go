@@ -27,6 +27,7 @@ import (
 	"github.com/assurrussa/flint/examples/starter/bootstrap"
 	"github.com/assurrussa/flint/examples/starter/models"
 	"github.com/assurrussa/flint/ext"
+	flintmcp "github.com/assurrussa/flint/mcp"
 )
 
 type proposalClient struct {
@@ -333,12 +334,12 @@ func seedRemoteProposals(ctx context.Context, t *testing.T, panel *flint.Panel, 
 	issued := time.Now().Unix()
 	waitManagedMedia(t, "clock did not advance", func() bool { return time.Now().Unix() > issued })
 	now := time.Now()
-	identity := flint.MCPIdentity{
+	identity := flintmcp.Identity{
 		Issuer: values["FLINT_MCP_REMOTE_ISSUER"], Subject: "oauth-subject-fixture", ClientID: "inventory",
 		Audience: []string{values["FLINT_MCP_REMOTE_URL"]}, Scopes: []string{"flint.read", "flint.propose"},
 		IssuedAt: now, ExpiresAt: now.Add(15 * time.Minute),
 	}
-	open := func() *flint.MCPReader {
+	open := func() *flintmcp.Reader {
 		reader, err := ext.MCP(panel).OpenRemote(ctx, identity)
 		if err != nil {
 			t.Fatal(err)

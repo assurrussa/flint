@@ -23,7 +23,7 @@ func TestInboxRejectsResourceConnection(t *testing.T) {
 
 	var panel *flint.Panel
 	var sent, queued error
-	connected := flint.Model(connectionDefinition("connected-records"), flint.ModelOptions[connectionRecord]{
+	connected := flint.Model(connectionDefinition("connected-records").WithOptions(flint.ModelOptions[connectionRecord]{
 		Connection: db.From(business),
 		Scope:      func(_ context.Context, q *model.Builder[connectionRecord]) *model.Builder[connectionRecord] { return q },
 		Authorize:  func(context.Context, resource.Operation, *connectionRecord) error { return nil },
@@ -32,7 +32,7 @@ func TestInboxRejectsResourceConnection(t *testing.T) {
 			queued = panel.Inbox().Queue(ctx, inboxMessage("2"))
 			return nil
 		},
-	})
+	}))
 	host := inboxApp(t, "sqlite:"+filepath.Join(dir, "panel.sqlite"),
 		flint.NotificationCenter(), flint.CRUD(connected))
 	panel = host.panel

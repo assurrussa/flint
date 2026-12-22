@@ -34,7 +34,7 @@ func categories() flint.Module {
 	categories := flint.Model(flint.Resource[models.Category]{
 		Key: "shop-categories", Title: "Shop categories", Fields: []flint.Field{name},
 		Concurrency: flint.Concurrency{RevisionColumn: "revision"},
-	}, flint.ModelOptions[models.Category]{
+
 		Scope: func(_ context.Context, q *model.Builder[models.Category]) *model.Builder[models.Category] {
 			return q.WhereEq("team_id", 1).WhereEq("locked", false)
 		},
@@ -43,7 +43,7 @@ func categories() flint.Module {
 				return resource.ErrForbidden
 			}
 			return flint.From(ctx).Access().Check(ctx, "access.manage")
-		},
-	})
+		}},
+	)
 	return flint.Module{ID: "shop.categories", Resources: []flint.Registration{categories}}
 }

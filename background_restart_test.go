@@ -61,7 +61,7 @@ func restartExportFixture(t *testing.T, root, key, disk string, interrupt bool) 
 	opts.Export.Scope(nil).AllowQueue()
 	panel := flint.New(flint.Config{
 		Journal: journal, Authorize: func(context.Context, flint.Principal) error { return nil },
-	}, flint.Dashboard(), flint.CRUD(flint.Model(def, opts)), flint.BackgroundOperations(flint.OperationsConfig{
+	}, flint.Dashboard(), flint.CRUD(flint.Model(def.WithOptions(opts))), flint.BackgroundOperations(flint.OperationsConfig{
 		Connection: "database", Disk: disk,
 	}))
 	app := appearanceAppOptions(t, panel, "restart_")

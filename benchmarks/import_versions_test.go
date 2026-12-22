@@ -47,7 +47,7 @@ func importResource(conn *db.DB, key string, batching bool) flint.Registration {
 			fields.Text("name", "Name", fields.Editable(), fields.Required()),
 			fields.Integer("price", "Price", fields.Editable()),
 		},
-	}, flint.ModelOptions[importItem]{
+
 		Connection: conn,
 		Scope: func(_ context.Context, q *model.Builder[importItem]) *model.Builder[importItem] {
 			return q.On(conn.Writer())
@@ -56,7 +56,8 @@ func importResource(conn *db.DB, key string, batching bool) flint.Registration {
 		History:   history,
 		Import: flint.Import[importItem]().Fields("name", "price").MatchBy("name").Unique("name").
 			AllowUpdate().AllowApply().Authorize(func(context.Context) error { return nil }),
-	})
+	},
+	)
 }
 
 // Use empty disposable databases. This creates real tables and leaves them for

@@ -36,7 +36,7 @@ func TestActionVisibility(t *testing.T) {
 			return nil
 		}).Writes("active").Handle(a.activate),
 	}
-	c := articleClient(t, flint.Model(def, opts))
+	c := articleClient(t, flint.Model(def.WithOptions(opts)))
 	seedActionArticles(t, c)
 	for _, tc := range []struct {
 		denial error

@@ -63,11 +63,12 @@ func TestDirectRecordActionChecksRevisionAndAdmission(t *testing.T) {
 	p := flint.New(cfg, flint.CRUD(flint.Model(flint.Resource[historyProduct]{
 		Key: "products", Title: "Products", Concurrency: flint.Concurrency{RevisionColumn: "revision"},
 		Fields: []flint.Field{fields.Integer("price", "Price", fields.Editable())},
-	}, flint.ModelOptions[historyProduct]{
+
 		Scope:     func(_ context.Context, q *model.Builder[historyProduct]) *model.Builder[historyProduct] { return q },
 		Authorize: func(context.Context, resource.Operation, *historyProduct) error { return nil },
 		Actions:   []flint.RecordAction[historyProduct]{action},
-	})))
+	},
+	)))
 	client := laraveltest.New(t, appearanceAppOptions(t, p, "direct_"))
 	ctx := flint.WithPrincipal(client.Context(), flint.Principal{Namespace: "staff", Subject: "staff"})
 	for _, sql := range []string{

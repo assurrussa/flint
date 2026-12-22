@@ -8,6 +8,7 @@ import (
 
 	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/internal/accesscheck"
+	"github.com/assurrussa/flint/mcp"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -23,16 +24,16 @@ func (s *sampleOperations) ReadForReview(ctx context.Context, key, id string) (m
 	return s.Read(ctx, key, id)
 }
 
-func (s *sampleOperations) Prepare(_ context.Context, key string, changes []flint.MCPChange) (flint.AgentCommand, error) {
+func (s *sampleOperations) Prepare(_ context.Context, key string, changes []mcp.Change) (mcp.AgentCommand, error) {
 	s.prepared++
 	if key != "posts" || len(changes) != 1 || changes[0].ID != "1" || changes[0].Version != "v1" ||
 		len(changes[0].Values) != 1 || changes[0].Values["title"] != "draft" {
-		return flint.AgentCommand{}, flint.ErrMCPConflict
+		return mcp.AgentCommand{}, mcp.ErrConflict
 	}
-	return flint.AgentCommand{}, nil
+	return mcp.AgentCommand{}, nil
 }
 
-func (s *sampleOperations) Apply(context.Context, flint.AgentCommand) error { s.applied++; return nil }
+func (s *sampleOperations) Apply(context.Context, mcp.AgentCommand) error { s.applied++; return nil }
 
 func TestModelBoundaries(t *testing.T) {
 	type secret struct{}
@@ -106,7 +107,7 @@ func TestDraftRequiresSeparateHumanConfirmation(t *testing.T) {
 		t.Fatalf("confirmation was not rechecked: %v", err)
 	}
 	q.Version = "stale"
-	if _, err = cfg.run(t.Context(), ops, tool, q, true); !errors.Is(err, flint.ErrMCPConflict) || ops.applied != 1 {
+	if _, err = cfg.run(t.Context(), ops, tool, q, true); !errors.Is(err, mcp.ErrConflict) || ops.applied != 1 {
 		t.Fatal("ignored conflicting version")
 	}
 }

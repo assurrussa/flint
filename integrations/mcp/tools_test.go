@@ -15,7 +15,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/assurrussa/flint"
+	coremcp "github.com/assurrussa/flint/mcp"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -26,12 +26,12 @@ type probe struct {
 	create, update bool
 }
 
-func (p *probe) Catalog(context.Context) ([]flint.MCPCatalogEntry, error) {
+func (p *probe) Catalog(context.Context) ([]coremcp.CatalogEntry, error) {
 	p.calls.Add(1)
-	return []flint.MCPCatalogEntry{{Key: "orders", PageSize: 25}}, nil
+	return []coremcp.CatalogEntry{{Key: "orders", PageSize: 25}}, nil
 }
 
-func (p *probe) List(ctx context.Context, key string, q resource.Query) (flint.MCPPage, error) {
+func (p *probe) List(ctx context.Context, key string, q resource.Query) (coremcp.Page, error) {
 	p.calls.Add(1)
 	want := resource.Query{
 		Page: 2, Filters: map[string]string{"method": privateValue},
@@ -39,9 +39,9 @@ func (p *probe) List(ctx context.Context, key string, q resource.Query) (flint.M
 	}
 	deadline, ok := ctx.Deadline()
 	if !ok || time.Until(deadline) > timeout || key != "orders" || !reflect.DeepEqual(q, want) {
-		return flint.MCPPage{}, errors.New("unexpected reader input")
+		return coremcp.Page{}, errors.New("unexpected reader input")
 	}
-	return flint.MCPPage{
+	return coremcp.Page{
 		Items: []map[string]any{{"id": "9007199254740993", "name": privateValue}}, Page: q.Page, PageSize: 25,
 	}, nil
 }
@@ -167,7 +167,7 @@ type blockedReader struct {
 	started chan struct{}
 }
 
-func (r *blockedReader) Catalog(ctx context.Context) ([]flint.MCPCatalogEntry, error) {
+func (r *blockedReader) Catalog(ctx context.Context) ([]coremcp.CatalogEntry, error) {
 	close(r.started)
 	<-ctx.Done()
 	return nil, ctx.Err()

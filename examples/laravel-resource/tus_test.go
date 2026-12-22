@@ -59,7 +59,7 @@ func checkResumableReceipt(t *testing.T, ui flint.Client) {
 				fields.Text("name", "Name", fields.Editable()),
 				fields.FileFromProfile("photo", "Photo", "resumable-image", fields.Column("photo_key")),
 			},
-		}, flint.ModelOptions[models.Product]{
+
 			Scope: func(_ context.Context, q *model.Builder[models.Product]) *model.Builder[models.Product] { return q },
 			Authorize: func(ctx context.Context, _ resource.Operation, _ *models.Product) error {
 				if _, ok := flint.PrincipalFrom(ctx); !ok {
@@ -67,7 +67,8 @@ func checkResumableReceipt(t *testing.T, ui flint.Client) {
 				}
 				return nil
 			},
-		})),
+		},
+		)),
 	)}
 	app := laraveltest.New(t, config)
 	app.Command("migrate --force").AssertSuccessful()

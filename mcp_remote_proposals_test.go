@@ -16,17 +16,17 @@ import (
 	"go.laravel.com/db/postgres"
 	"go.laravel.com/schema"
 
-	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/ext"
+	"github.com/assurrussa/flint/mcp"
 	"github.com/assurrussa/flint/resource"
 )
 
 const grantsBoth = `"proposeCreate":["reports"],"proposeUpdate":["reports"],`
 
-func proposalRemoteConfig() *flint.MCPRemoteConfig {
+func proposalRemoteConfig() *mcp.RemoteConfig {
 	cfg := remoteConfig()
 	cfg.Stdio = false
-	cfg.Clients = []flint.MCPRemoteClient{
+	cfg.Clients = []mcp.RemoteClient{
 		{
 			ID: "stock", Name: "Inventory", Read: []string{exportKey},
 			ProposeCreate: []string{exportKey}, ProposeUpdate: []string{exportKey},
@@ -37,7 +37,7 @@ func proposalRemoteConfig() *flint.MCPRemoteConfig {
 	return cfg
 }
 
-func (f mcpFixture) proposalToken(t *testing.T, client, operations string) (remoteReceipt, flint.MCPIdentity) {
+func (f mcpFixture) proposalToken(t *testing.T, client, operations string) (remoteReceipt, mcp.Identity) {
 	t.Helper()
 	form := strings.Replace(f.remoteClientForm(t, client), "{", "{"+operations, 1)
 	receipt, token := f.issueRemoteForm(t, form)
@@ -46,7 +46,7 @@ func (f mcpFixture) proposalToken(t *testing.T, client, operations string) (remo
 	return receipt, token
 }
 
-func (f mcpFixture) connectRemote(t *testing.T, token flint.MCPIdentity, create, update bool) *flint.MCPReader {
+func (f mcpFixture) connectRemote(t *testing.T, token mcp.Identity, create, update bool) *mcp.Reader {
 	t.Helper()
 	reader, err := ext.MCP(f.p).OpenRemote(f.app.Context(), token)
 	if err != nil {
@@ -91,7 +91,7 @@ func TestMCPReviewOrigin(t *testing.T) {
 }
 
 func runRemoteProposalDBs(
-	t *testing.T, prefix string, cfg *flint.MCPRemoteConfig, check func(*testing.T, *mcpProposalFixture),
+	t *testing.T, prefix string, cfg *mcp.RemoteConfig, check func(*testing.T, *mcpProposalFixture),
 ) {
 	t.Helper()
 	for _, tc := range []struct {
@@ -131,7 +131,7 @@ func TestRemoteMCPProposals(t *testing.T) {
 	})
 }
 
-func (f *mcpProposalFixture) checkRemoteCreation(t *testing.T, token flint.MCPIdentity) string {
+func (f *mcpProposalFixture) checkRemoteCreation(t *testing.T, token mcp.Identity) string {
 	t.Helper()
 	ctx := f.app.Context()
 	values := proposalValues()
@@ -151,7 +151,7 @@ func (f *mcpProposalFixture) checkRemoteCreation(t *testing.T, token flint.MCPId
 		t.Fatal("lost response or rotation changed the proposal", err)
 	}
 	values["price"] = "10"
-	if _, err = next.ProposeCreate(ctx, exportKey, values, "create"); !errors.Is(err, flint.ErrMCPConflict) {
+	if _, err = next.ProposeCreate(ctx, exportKey, values, "create"); !errors.Is(err, mcp.ErrConflict) {
 		t.Fatal("request ID conflict", err)
 	}
 	_, other := f.proposalToken(t, "pricing", `"proposeUpdate":["reports"],`)
@@ -212,9 +212,9 @@ func TestRemoteMCPProposalConsent(t *testing.T) {
 		f.post(t, f.cookie, remotePath, form).AssertStatus(http.StatusForbidden)
 	}
 	stale := f.remoteForm(t)
-	f.permissions(t, flint.MCPRemote, flint.MCPUse)
+	f.permissions(t, mcp.Remote, mcp.Use)
 	f.post(t, f.cookie, remotePath, stale).AssertStatus(http.StatusConflict)
-	f.permissions(t, flint.MCPRemote, flint.MCPUse, flint.MCPPropose)
+	f.permissions(t, mcp.Remote, mcp.Use, mcp.Propose)
 	_, token = f.proposalToken(t, "stock", `"proposeCreate":["reports"],`)
 	token.Scopes = []string{"flint.read"}
 	r := f.connectRemote(t, token, false, false)
@@ -300,7 +300,7 @@ func checkMixedBudget(t *testing.T, f *mcpProposalFixture) {
 	}
 	receipt, token := f.proposalToken(t, "stock", grantsBoth)
 	remote := f.connectRemote(t, token, true, true)
-	var last flint.MCPProposal
+	var last mcp.Proposal
 	for i := range 24 {
 		if i%10 == 0 {
 			f.app.Travel(time.Minute)
@@ -309,7 +309,7 @@ func checkMixedBudget(t *testing.T, f *mcpProposalFixture) {
 			t.Fatal(i, err)
 		}
 	}
-	if _, err = f.reader.ProposeCreate(ctx, exportKey, proposalValues(), "0"); !errors.Is(err, flint.ErrMCPLimited) {
+	if _, err = f.reader.ProposeCreate(ctx, exportKey, proposalValues(), "0"); !errors.Is(err, mcp.ErrLimited) {
 		t.Fatal("personal key bypasses owner's limit", err)
 	}
 	checkPage := func(hasRemote bool) {

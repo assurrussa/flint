@@ -228,18 +228,18 @@ func newUploadHost(
 		flint.Model(flint.Resource[hostLesson]{
 			Key: "lessons", Title: "Lessons", Concurrency: flint.Concurrency{RevisionColumn: "revision"},
 			Fields: []flint.Field{fields.File("video", "Recording", profile, fields.Column("source"))},
+
+			Scope: func(_ context.Context, q *model.Builder[hostLesson]) *model.Builder[hostLesson] { return q },
+			Authorize: func(ctx context.Context, _ resource.Operation, _ *hostLesson) error {
+				p, ok := flint.PrincipalFrom(ctx)
+				// Both editors may update the row, but only the uploader may claim the receipt.
+				if !ok || (p.Subject != principal.Subject && p.Subject != otherEditor) {
+					return resource.ErrForbidden
+				}
+				return nil
+			},
 		},
-			flint.ModelOptions[hostLesson]{
-				Scope: func(_ context.Context, q *model.Builder[hostLesson]) *model.Builder[hostLesson] { return q },
-				Authorize: func(ctx context.Context, _ resource.Operation, _ *hostLesson) error {
-					p, ok := flint.PrincipalFrom(ctx)
-					// Both editors may update the row, but only the uploader may claim the receipt.
-					if !ok || (p.Subject != principal.Subject && p.Subject != otherEditor) {
-						return resource.ErrForbidden
-					}
-					return nil
-				},
-			}),
+		),
 	}})
 	client := laraveltest.New(t, laravel.Options{
 		Packages: []laravel.Package{panel}, Drivers: []db.Driver{sqlite.Driver, postgres.Driver, mysql.Driver},

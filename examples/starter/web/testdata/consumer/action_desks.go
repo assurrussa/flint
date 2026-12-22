@@ -105,7 +105,7 @@ func tickets() flint.Registration {
 			fields.Text("queue", "Queue", fields.Filterable()),
 			fields.Boolean("closed", "Closed"),
 		},
-	}, flint.ModelOptions[Ticket]{
+
 		Scope: func(_ context.Context, q *model.Builder[Ticket]) *model.Builder[Ticket] { return q },
 		Authorize: func(ctx context.Context, op resource.Operation, _ *Ticket) error {
 			if _, ok := flint.PrincipalFrom(ctx); ok && (op == resource.List || op == resource.Update) {
@@ -114,7 +114,8 @@ func tickets() flint.Registration {
 			return resource.ErrForbidden
 		},
 		Actions: []flint.RecordAction[Ticket]{move},
-	})
+	},
+	)
 }
 
 type actionDesk struct {

@@ -27,12 +27,13 @@ func TestHTMLEditorClientCompatibility(t *testing.T) {
 		return flint.Model(flint.Resource[htmlCategory]{
 			Key: "categories", Title: "Categories", Fields: []flint.Field{field},
 			Concurrency: flint.Concurrency{LastWriteWins: editable},
-		}, flint.ModelOptions[htmlCategory]{
+
 			Scope: func(_ context.Context, q *model.Builder[htmlCategory]) *model.Builder[htmlCategory] {
 				return q
 			},
 			Authorize: func(context.Context, resource.Operation, *htmlCategory) error { return nil },
-		})
+		},
+		)
 	}
 	cfg := panelConfig()
 	panel := flint.New(cfg, flint.CRUD(registration(true)))

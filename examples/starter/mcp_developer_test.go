@@ -29,6 +29,7 @@ import (
 	"github.com/assurrussa/flint/examples/starter/bootstrap"
 	"github.com/assurrussa/flint/ext"
 	flintmcp "github.com/assurrussa/flint/integrations/mcp"
+	coremcp "github.com/assurrussa/flint/mcp"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -185,7 +186,7 @@ func checkDeveloperSession(t *testing.T, binary, dir string, values map[string]s
 	if !slices.Equal(got, want) {
 		t.Fatalf("developer tools %v, want %v", got, want)
 	}
-	var contract flint.DeveloperClientContract
+	var contract coremcp.DeveloperClientContract
 	if err := json.Unmarshal(callMCP(ctx, t, session, "flint_dev_client_contract", nil), &contract); err != nil ||
 		string(contract.Client) != values["FLINT_CLIENT"] || contract.Contract == 0 ||
 		!slices.Contains(contract.Pages, "Flint/Resources/Form") {
@@ -214,13 +215,13 @@ func checkDeveloperUnavailable(ctx context.Context, t *testing.T, session *mcp.C
 func checkDeveloperProducts(ctx context.Context, t *testing.T, session *mcp.ClientSession, editable bool) {
 	t.Helper()
 	var catalog struct {
-		Resources []flint.DeveloperCatalogEntry `json:"resources"`
+		Resources []coremcp.DeveloperCatalogEntry `json:"resources"`
 	}
 	if err := json.Unmarshal(callMCP(ctx, t, session, "flint_dev_catalog", nil), &catalog); err != nil ||
 		len(catalog.Resources) != 2 || catalog.Resources[0].Key != "demo-products" || catalog.Resources[1].Key != "demo-sellers" {
 		t.Fatalf("unexpected developer catalog: %v", err)
 	}
-	var product flint.DeveloperResource
+	var product coremcp.DeveloperResource
 	data := callMCP(ctx, t, session, "flint_dev_describe_resource", map[string]string{"resource": "demo-products"})
 	if err := json.Unmarshal(data, &product); err != nil || product.Key != "demo-products" || product.Versioned != editable {
 		t.Fatalf("unexpected developer product description: %v", err)
@@ -240,7 +241,7 @@ func checkDeveloperProducts(ctx context.Context, t *testing.T, session *mcp.Clie
 	t.Fatal("missing declared price field or unexpected edit capabilities")
 }
 
-func checkProductDeveloperLayout(t *testing.T, product flint.DeveloperResource) {
+func checkProductDeveloperLayout(t *testing.T, product coremcp.DeveloperResource) {
 	t.Helper()
 	p := product.Presentation
 	if p.View != "drawer" || p.Create != "modal" || p.Edit != "page" || len(p.EditLayout.Tabs) != 2 ||
@@ -352,7 +353,7 @@ func TestDeveloperMCPOrderMetadata(t *testing.T) {
 	checkOrderDeclarations(t, order)
 }
 
-func checkOrderDeclarations(t *testing.T, order flint.DeveloperResource) {
+func checkOrderDeclarations(t *testing.T, order coremcp.DeveloperResource) {
 	t.Helper()
 	var seller, address, total, product, price, amount bool
 	for _, field := range order.Fields {

@@ -27,6 +27,7 @@ import (
 	"github.com/assurrussa/flint/ext"
 	"github.com/assurrussa/flint/internal/mcpwire"
 	"github.com/assurrussa/flint/internal/panelstore"
+	"github.com/assurrussa/flint/mcp"
 	"github.com/assurrussa/flint/resource"
 	"github.com/assurrussa/flint/resource/fields"
 )
@@ -34,7 +35,7 @@ import (
 type mcpProposalFixture struct {
 	mcpFixture
 	journal                            *audit.Journal
-	reader                             *flint.MCPReader
+	reader                             *mcp.Reader
 	key                                issuedMCPKey
 	second                             *http.Cookie
 	rewrite                            bool
@@ -91,7 +92,7 @@ func (f *mcpProposalFixture) registration() flint.Registration {
 		}
 		return nil, nil
 	}
-	return flint.Model(def, opts)
+	return flint.Model(def.WithOptions(opts))
 }
 
 func newMCPProposalFixture(t *testing.T, dsn string, driver db.Driver) *mcpProposalFixture {
@@ -99,22 +100,22 @@ func newMCPProposalFixture(t *testing.T, dsn string, driver db.Driver) *mcpPropo
 	return proposalFixtureFor(t, dsn, driver, nil)
 }
 
-func proposalPanelFor(remote *flint.MCPRemoteConfig) *mcpProposalFixture {
+func proposalPanelFor(remote *mcp.RemoteConfig) *mcpProposalFixture {
 	return proposalPanelModules(remote, nil)
 }
 
-func proposalPanelModules(remote *flint.MCPRemoteConfig, extra []flint.Module) *mcpProposalFixture {
+func proposalPanelModules(remote *mcp.RemoteConfig, extra []flint.Module) *mcpProposalFixture {
 	f := &mcpProposalFixture{journal: audit.New(audit.Config{Authorize: func(context.Context, audit.Entry) error { return nil }})}
 	f.scope = &mcpPartition{current: "north", remote: remote}
-	spec := flint.MCPResource{
+	spec := mcp.Resource{
 		Key: exportKey, List: []string{"id", "name"}, Detail: []string{"id", "team", "name", "price"},
 		ProposeCreate: []string{"name", "team", "price"}, ProposeUpdate: []string{"price", "name"},
 		DirectCreate: []string{"name", "team"}, DirectUpdate: []string{"name"},
 		BulkUpdate: []string{"name", "price"}, QueueUpdate: []string{"name", "price"},
 	}
-	mod := flint.MCPModule(flint.MCPConfig{Scope: f.scope}, testMCPPackage{}, spec)
+	mod := mcp.Module(mcp.Config{Scope: f.scope}, testMCPPackage{}, spec)
 	if remote != nil {
-		mod = flint.MCPRemoteModule(flint.MCPConfig{Scope: f.scope}, *remote, testMCPPackage{}, spec)
+		mod = mcp.RemoteModule(mcp.Config{Scope: f.scope}, *remote, testMCPPackage{}, spec)
 	}
 	modules := make([]flint.Module, 0, 6+len(extra))
 	modules = append(modules,
@@ -125,7 +126,7 @@ func proposalPanelModules(remote *flint.MCPRemoteConfig, extra []flint.Module) *
 	return f
 }
 
-func proposalFixtureFor(t *testing.T, dsn string, driver db.Driver, remote *flint.MCPRemoteConfig) *mcpProposalFixture {
+func proposalFixtureFor(t *testing.T, dsn string, driver db.Driver, remote *mcp.RemoteConfig) *mcpProposalFixture {
 	t.Helper()
 	f := proposalPanelFor(remote)
 	opts := appearanceAppOptions(t, f.p, bootstrapGuardPrefix)
@@ -139,7 +140,7 @@ func proposalFixtureFor(t *testing.T, dsn string, driver db.Driver, remote *flin
 	return f.bootstrapProposal(t, remote)
 }
 
-func (f *mcpProposalFixture) bootstrapProposal(t *testing.T, remote *flint.MCPRemoteConfig) *mcpProposalFixture {
+func (f *mcpProposalFixture) bootstrapProposal(t *testing.T, remote *mcp.RemoteConfig) *mcpProposalFixture {
 	t.Helper()
 	f.app.Command("migrate --force").AssertSuccessful()
 	if err := schema.Create(f.app.Context(), "history_products", func(table *schema.Blueprint) {
@@ -156,7 +157,7 @@ func (f *mcpProposalFixture) bootstrapProposal(t *testing.T, remote *flint.MCPRe
 	f.member = bootstrapAdmin(t, f.app, mcpStaffEmail)
 	startInvitationTestAccess(t, f.app.Context(), f.p)
 	f.change(t, flint.AccessChange{Operation: flint.AccessAddMember, Principal: f.member})
-	f.permissions(t, flint.MCPUse, flint.MCPPropose)
+	f.permissions(t, mcp.Use, mcp.Propose)
 	f.change(t, flint.AccessChange{Operation: flint.AccessAssignRole, Assignment: flint.AccessAssignment{
 		Principal: f.member, RoleID: "mcp",
 	}})
@@ -172,7 +173,7 @@ func (f *mcpProposalFixture) bootstrapProposal(t *testing.T, remote *flint.MCPRe
 	f.cookie = signInForInvitation(t, f.app.Client.WithoutRedirects(), mcpStaffEmail, mcpPassword)
 	f.second = signInForInvitation(t, f.app.Client.WithoutRedirects(), mcpStaffEmail, mcpPassword)
 	if remote != nil {
-		f.permissions(t, flint.MCPUse, flint.MCPRemote, flint.MCPPropose)
+		f.permissions(t, mcp.Use, mcp.Remote, mcp.Propose)
 	}
 	if remote == nil || remote.Stdio && remote.StdioReadOnly == nil {
 		f.key, f.reader = f.issueProposals(t)
@@ -180,7 +181,7 @@ func (f *mcpProposalFixture) bootstrapProposal(t *testing.T, remote *flint.MCPRe
 	return f
 }
 
-func (f *mcpProposalFixture) issueProposals(t *testing.T) (issuedMCPKey, *flint.MCPReader) {
+func (f *mcpProposalFixture) issueProposals(t *testing.T) (issuedMCPKey, *mcp.Reader) {
 	t.Helper()
 	body := `{"name":"Proposal client","resources":["reports"],"current":"` + mcpPassword +
 		`","proposeCreate":["reports"],"proposeUpdate":["reports"]}`
@@ -209,7 +210,7 @@ type mcpCard struct {
 	CreatedAt time.Time `json:"createdAt"`
 }
 
-func (f *mcpProposalFixture) get(t *testing.T, cookie *http.Cookie, proposal flint.MCPProposal) *webtest.Response {
+func (f *mcpProposalFixture) get(t *testing.T, cookie *http.Cookie, proposal mcp.Proposal) *webtest.Response {
 	t.Helper()
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, recoveryOrigin+proposal.ReviewPath, nil)
 	req.AddCookie(cookie)
@@ -217,7 +218,7 @@ func (f *mcpProposalFixture) get(t *testing.T, cookie *http.Cookie, proposal fli
 	return f.app.Client.WithoutRedirects().Do(req)
 }
 
-func (f *mcpProposalFixture) card(t *testing.T, cookie *http.Cookie, proposal flint.MCPProposal, status string) mcpCard {
+func (f *mcpProposalFixture) card(t *testing.T, cookie *http.Cookie, proposal mcp.Proposal, status string) mcpCard {
 	t.Helper()
 	resp := f.get(t, cookie, proposal).AssertOK()
 	var card mcpCard
@@ -237,7 +238,7 @@ func (f *mcpProposalFixture) card(t *testing.T, cookie *http.Cookie, proposal fl
 
 func (c mcpCard) decision() string { return `{"proof":"` + c.Proof + `"}` }
 
-func (f *mcpProposalFixture) status(t *testing.T, proposal flint.MCPProposal, want string) {
+func (f *mcpProposalFixture) status(t *testing.T, proposal mcp.Proposal, want string) {
 	t.Helper()
 	got, err := f.reader.ProposalStatus(f.app.Context(), proposal.ProposalID)
 	if err != nil || got.ProposalID != proposal.ProposalID || got.Status != want {
@@ -275,7 +276,7 @@ func (f *mcpProposalFixture) checkSource(t *testing.T, price, revision int64, ev
 	}
 }
 
-func (f *mcpProposalFixture) update(t *testing.T, id, request, price string) flint.MCPProposal {
+func (f *mcpProposalFixture) update(t *testing.T, id, request, price string) mcp.Proposal {
 	t.Helper()
 	p, err := f.reader.ProposeUpdate(f.app.Context(), exportKey, id, map[string]any{"price": price}, request)
 	if err != nil || p.Status != "pending" || p.ProposalID == "" {
@@ -327,7 +328,7 @@ func (f *mcpProposalFixture) checkCreate(t *testing.T) string {
 		t.Fatal("duplicate create", duplicate, err)
 	}
 	_, err = f.reader.ProposeUpdate(ctx, exportKey, "1", map[string]any{"price": "1"}, "new")
-	if !errors.Is(err, flint.ErrMCPConflict) {
+	if !errors.Is(err, mcp.ErrConflict) {
 		t.Fatal("request id reused across operations", err)
 	}
 	stored, err := db.Table("guard_mcp_proposals").First[struct{ Payload string }](ctx)
@@ -365,7 +366,7 @@ func (f *mcpProposalFixture) checkCreate(t *testing.T) string {
 
 // Recreate the pre-upgrade schema with a live, encrypted row and an open
 // browser card. The caller will submit that original proof after migration.
-func (f *mcpProposalFixture) upgradeKeyProposal(t *testing.T, p flint.MCPProposal, values map[string]any) {
+func (f *mcpProposalFixture) upgradeKeyProposal(t *testing.T, p mcp.Proposal, values map[string]any) {
 	t.Helper()
 	ctx := panelstore.WithPrefix(f.app.Context(), bootstrapGuardPrefix)
 	const table = "guard_mcp_proposals"
@@ -379,7 +380,7 @@ func (f *mcpProposalFixture) upgradeKeyProposal(t *testing.T, p flint.MCPProposa
 			t.Fatal(err)
 		}
 	}
-	mod := flint.MCPModule(flint.MCPConfig{}, testMCPPackage{}, flint.MCPResource{ProposeUpdate: []string{"price"}})
+	mod := mcp.Module(mcp.Config{}, testMCPPackage{}, mcp.Resource{ProposeUpdate: []string{"price"}})
 	migration := mod.Migrations[len(mod.Migrations)-1]
 	for range 2 {
 		if err := migration.Run(ctx); err != nil {
@@ -478,12 +479,12 @@ func (f *mcpProposalFixture) checkWithdrawal(t *testing.T, id string) {
 	f.get(t, f.cookie, p).AssertStatus(404)
 	f.post(t, f.cookie, card.ApplyURL, card.decision()).AssertStatus(404)
 	f.scope.current = "north"
-	f.permissions(t, flint.MCPUse)
+	f.permissions(t, mcp.Use)
 	f.post(t, f.cookie, card.ApplyURL, card.decision()).AssertStatus(403)
 	if _, err := f.reader.ProposalStatus(f.app.Context(), p.ProposalID); err == nil {
 		t.Fatal("lost grant still reveals status")
 	}
-	f.permissions(t, flint.MCPUse, flint.MCPPropose)
+	f.permissions(t, mcp.Use, mcp.Propose)
 	f.post(t, f.cookie, f.key.Key.RevokeURL, "{}").AssertOK()
 	f.post(t, f.cookie, card.ApplyURL, card.decision()).AssertStatus(404)
 	if _, err := f.reader.ProposalStatus(f.app.Context(), p.ProposalID); !errors.Is(err, flint.ErrUnauthenticated) {

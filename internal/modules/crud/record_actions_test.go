@@ -132,7 +132,7 @@ func seedActionArticles(t *testing.T, c *laraveltest.Client) {
 
 func TestRecordActionHTTP(t *testing.T) {
 	a := &articleActions{}
-	c := articleClient(t, flint.Model(a.definition(), a.options()))
+	c := articleClient(t, flint.Model(a.definition().WithOptions(a.options())))
 	seedActionArticles(t, c)
 	c.Get(articlesPath).AssertOK().AssertProp("rows.0.recordActions.0.url", activatePath).
 		AssertProp("recordActions.0.bulkUrl", massActivate).AssertProp("recordActions.1.form.fields.0.key", "reason").
@@ -173,7 +173,7 @@ func TestRecordActionHTTP(t *testing.T) {
 
 func TestRecordActionFormAndDirectGo(t *testing.T) {
 	a := &articleActions{}
-	c := articleClient(t, flint.Model(a.definition(), a.options()))
+	c := articleClient(t, flint.Model(a.definition().WithOptions(a.options())))
 	seedActionArticles(t, c)
 	ctx := flint.WithPrincipal(c.Context(), articleEditor())
 	p := flint.From(ctx)
@@ -211,7 +211,7 @@ func TestRecordActionFormAndDirectGo(t *testing.T) {
 
 func TestRecordActionAtomicSelection(t *testing.T) {
 	a := &articleActions{}
-	c := articleClient(t, flint.Model(a.definition(), a.options()))
+	c := articleClient(t, flint.Model(a.definition().WithOptions(a.options())))
 	seedActionArticles(t, c)
 	refs := []resource.RevisionedID{{ID: "2", Revision: "1"}, {ID: "1", Revision: "1"}}
 	request := map[string]any{"records": refs, "confirmed": true}
@@ -256,7 +256,7 @@ func (a *articleActions) withAccess(t *testing.T, source flint.AccessSource) *la
 		flint.Action[article]("restricted", "Restricted").Permission("articles.restricted").
 			Authorize(a.policy).Writes("active").Handle(a.activate))
 	c := articlePanelClient(t, &flint.AccessConfig{Source: source},
-		flint.CRUD(flint.Model(def, opts)), flint.RolePreview())
+		flint.CRUD(flint.Model(def.WithOptions(opts))), flint.RolePreview())
 	panel := flint.From(c.Context())
 	if err := panel.Access().Start(c.Context()); err != nil {
 		t.Fatal(err)
@@ -310,7 +310,7 @@ func TestRecordActionLoadMore(t *testing.T) {
 	a := &articleActions{}
 	def := a.definition()
 	def.Pagination.Style = datagrid.LoadMore
-	c := articleClient(t, flint.Model(def, a.options()))
+	c := articleClient(t, flint.Model(def.WithOptions(a.options())))
 	seedActionArticles(t, c)
 	c.Get(articlesPath).AssertOK().AssertProp("gridScroll.data.0.recordActions.0.description.key", "activate").
 		AssertPropMissing("gridScroll.data.1.recordActions.0.description").AssertPropMissing("recordActions.0.bulkUrl")

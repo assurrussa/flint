@@ -106,10 +106,10 @@ func checkConnectedDeleteRestore(t *testing.T, businessApp *laraveltest.Client) 
 	t.Helper()
 	business := businessApp.Context()
 	f := &connectedDeleteFixture{business: db.From(business)}
-	soft := flint.Model(connectedDeleteDefinition("trash", true), f.options())
+	soft := flint.Model(connectedDeleteDefinition("trash", true).WithOptions(f.options()))
 	hardOptions := f.options()
 	hardOptions.Delete = model.Delete[connectedTrashRow]
-	hard := flint.Model(connectedDeleteDefinition("permanent", false), hardOptions)
+	hard := flint.Model(connectedDeleteDefinition("permanent", false).WithOptions(hardOptions))
 	panel := flint.New(flint.Config{Authorize: connectionStaff}, flint.CRUD(soft, hard))
 	options := appearanceAppOptions(t, panel, "fixture_")
 	options.Env = options.Env.With(map[string]string{"SESSION_DRIVER": "memory"})
@@ -198,7 +198,7 @@ func TestResourceConnectionBatchDeleteAndRestore(t *testing.T) {
 	}
 	def := connectedDeleteDefinition("trash-batch", true)
 	def.BulkTrash, def.BulkRestore = true, true
-	panel := flint.New(flint.Config{Authorize: connectionStaff}, flint.CRUD(flint.Model(def, opts)))
+	panel := flint.New(flint.Config{Authorize: connectionStaff}, flint.CRUD(flint.Model(def.WithOptions(opts))))
 	options := appearanceAppOptions(t, panel, "fixture_")
 	options.Env = options.Env.With(map[string]string{"SESSION_DRIVER": "memory"})
 	app := laraveltest.New(t, options)

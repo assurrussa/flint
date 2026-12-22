@@ -62,7 +62,7 @@ func importPanel(t *testing.T, allow *bool) historyFixture {
 				return nil
 			}),
 	}
-	p := flint.New(cfg, flint.Dashboard(), flint.CRUD(flint.Model(def, options)))
+	p := flint.New(cfg, flint.Dashboard(), flint.CRUD(flint.Model(def.WithOptions(options))))
 	client := laraveltest.New(t, appearanceAppOptions(t, p, "fixture_"))
 	seedReports(t, client.Context())
 	return historyFixture{panel: p, client: client}

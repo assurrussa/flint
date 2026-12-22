@@ -46,7 +46,7 @@ func TestMakeResourceRevisionColumn(t *testing.T) {
 		t.Fatalf("versioned resource: %s, %v", out, err)
 	}
 	assertGeneratedSource(t, filepath.Join(dir, "product.go"),
-		"fields ...flint.Field", "options flint.ModelOptions[models.Product]", `RevisionColumn: "row_version2"`)
+		"fields ...flint.Field", "options flint.ModelOptions[models.Product]", `flint.Revision("row_version2")`)
 }
 
 func TestMakeModuleResources(t *testing.T) {

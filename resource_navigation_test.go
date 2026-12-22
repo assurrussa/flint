@@ -15,10 +15,10 @@ import (
 func navigationResource(key string, placement resource.Navigation, access error) flint.Registration {
 	def := connectionDefinition(key)
 	def.Navigation = placement
-	return flint.Model(def, flint.ModelOptions[connectionRecord]{
+	return flint.Model(def.WithOptions(flint.ModelOptions[connectionRecord]{
 		Scope:     func(_ context.Context, q *model.Builder[connectionRecord]) *model.Builder[connectionRecord] { return q },
 		Authorize: func(context.Context, resource.Operation, *connectionRecord) error { return access },
-	})
+	}))
 }
 
 func TestResourceNavigation(t *testing.T) {

@@ -69,7 +69,7 @@ func queuedImportOn(t *testing.T, conn *db.DB) *queuedImportFixture {
 		Import: flint.Import[historyProduct]().Fields("name", "price").MatchBy("name").Unique("name").
 			AllowCreate().AllowUpdate().AllowApply().AllowQueue().Authorize(func(context.Context) error { return nil }),
 	}
-	f.panel = flint.New(cfg, flint.Dashboard(), flint.CRUD(flint.Model(def, opts)),
+	f.panel = flint.New(cfg, flint.Dashboard(), flint.CRUD(flint.Model(def.WithOptions(opts))),
 		flint.BackgroundOperations(flint.OperationsConfig{Connection: "database"}))
 	app := appearanceAppOptions(t, f.panel, "fixture_")
 	app.Env = app.Env.With(map[string]string{"QUEUE_CONNECTION": "database"})

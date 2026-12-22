@@ -6,11 +6,12 @@ import (
 	"slices"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/mcp"
 )
 
 // DeveloperAccess is the current grant for a verified developer. The subject
 // must stay stable for a session, even when the developer's permissions change.
-type DeveloperAccess = flint.DeveloperAccess
+type DeveloperAccess = mcp.DeveloperAccess
 
 // VerifyDeveloper authenticates a dedicated developer credential on each check.
 // Return ErrInvalidToken for a revoked, expired or invalid credential.
@@ -18,7 +19,7 @@ type VerifyDeveloper = func(context.Context, string) (DeveloperAccess, error)
 
 // DeveloperSpec configures a local metadata service. Its methods return copies.
 type DeveloperSpec struct {
-	config  flint.MCPDeveloperConfig
+	config  mcp.DeveloperConfig
 	invalid bool
 }
 
@@ -57,5 +58,5 @@ func (s DeveloperSpec) ClientContract() DeveloperSpec {
 
 // New registers flint:mcp-dev independently of personal keys and Remote MCP.
 func (s DeveloperSpec) New() flint.Module {
-	return flint.MCPDeveloperModule(s.config, developerCommand{invalid: s.invalid})
+	return mcp.DeveloperModule(s.config, developerCommand{invalid: s.invalid})
 }

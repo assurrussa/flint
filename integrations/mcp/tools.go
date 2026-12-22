@@ -7,7 +7,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/assurrussa/flint"
+	coremcp "github.com/assurrussa/flint/mcp"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -26,8 +26,8 @@ type reader interface {
 }
 
 type readTools interface {
-	Catalog(ctx context.Context) ([]flint.MCPCatalogEntry, error)
-	List(ctx context.Context, key string, query resource.Query) (flint.MCPPage, error)
+	Catalog(ctx context.Context) ([]coremcp.CatalogEntry, error)
+	List(ctx context.Context, key string, query resource.Query) (coremcp.Page, error)
 	Read(ctx context.Context, key, id string) (map[string]any, error)
 }
 
@@ -38,20 +38,20 @@ type catalogResult[T any] struct {
 // The SDK infers tools/list output schemas from the Go type, including
 // optional fields. Advertise only operations visible to this reader.
 type readCatalogEntry struct {
-	Summary  []flint.MCPField `json:"summary,omitempty"`
-	Key      string           `json:"key"`
-	Title    string           `json:"title"`
-	List     []flint.MCPField `json:"list,omitempty"`
-	Detail   []flint.MCPField `json:"detail,omitempty"`
-	Filters  []flint.MCPField `json:"filters,omitempty"`
-	Sorts    []string         `json:"sorts,omitempty"`
-	PageSize int              `json:"pageSize,omitempty"`
+	Summary  []coremcp.Field `json:"summary,omitempty"`
+	Key      string          `json:"key"`
+	Title    string          `json:"title"`
+	List     []coremcp.Field `json:"list,omitempty"`
+	Detail   []coremcp.Field `json:"detail,omitempty"`
+	Filters  []coremcp.Field `json:"filters,omitempty"`
+	Sorts    []string        `json:"sorts,omitempty"`
+	PageSize int             `json:"pageSize,omitempty"`
 }
 
 type createCatalogEntry struct {
 	DirectCreate []string `json:"directCreate,omitempty"`
 	readCatalogEntry
-	ProposeCreate []flint.MCPField `json:"proposeCreate,omitempty"`
+	ProposeCreate []coremcp.Field `json:"proposeCreate,omitempty"`
 }
 
 type updateCatalogEntry struct {
@@ -59,10 +59,10 @@ type updateCatalogEntry struct {
 	BulkUpdate   []string `json:"bulkUpdate,omitempty"`
 	QueueUpdate  []string `json:"queueUpdate,omitempty"`
 	readCatalogEntry
-	ProposeUpdate []flint.MCPField `json:"proposeUpdate,omitempty"`
+	ProposeUpdate []coremcp.Field `json:"proposeUpdate,omitempty"`
 }
 
-func readEntry(e flint.MCPCatalogEntry) readCatalogEntry {
+func readEntry(e coremcp.CatalogEntry) readCatalogEntry {
 	return readCatalogEntry{
 		Summary: e.Summary, Key: e.Key, Title: e.Title, List: e.List, Detail: e.Detail,
 		Filters: e.Filters, Sorts: e.Sorts, PageSize: e.PageSize,
@@ -72,13 +72,13 @@ func readEntry(e flint.MCPCatalogEntry) readCatalogEntry {
 func addCatalog(s *mcp.Server, r readTools, access proposalAccess) {
 	switch {
 	case access.create && access.update:
-		addCatalogTool(s, r, func(e flint.MCPCatalogEntry) flint.MCPCatalogEntry { return e })
+		addCatalogTool(s, r, func(e coremcp.CatalogEntry) coremcp.CatalogEntry { return e })
 	case access.create:
-		addCatalogTool(s, r, func(e flint.MCPCatalogEntry) createCatalogEntry {
+		addCatalogTool(s, r, func(e coremcp.CatalogEntry) createCatalogEntry {
 			return createCatalogEntry{e.DirectCreate, readEntry(e), e.ProposeCreate}
 		})
 	case access.update:
-		addCatalogTool(s, r, func(e flint.MCPCatalogEntry) updateCatalogEntry {
+		addCatalogTool(s, r, func(e coremcp.CatalogEntry) updateCatalogEntry {
 			return updateCatalogEntry{e.DirectUpdate, e.BulkUpdate, e.QueueUpdate, readEntry(e), e.ProposeUpdate}
 		})
 	default:
@@ -86,7 +86,7 @@ func addCatalog(s *mcp.Server, r readTools, access proposalAccess) {
 	}
 }
 
-func addCatalogTool[T any](s *mcp.Server, r readTools, project func(flint.MCPCatalogEntry) T) {
+func addCatalogTool[T any](s *mcp.Server, r readTools, project func(coremcp.CatalogEntry) T) {
 	catalog := tool(catalogTool, "Describe permitted resources, operations and fields.")
 	mcp.AddTool(s, catalog,
 		func(ctx context.Context, _ *mcp.CallToolRequest, _ struct{}) (*mcp.CallToolResult, catalogResult[T], error) {
@@ -133,7 +133,7 @@ func newServer(ctx context.Context, r reader, log *slog.Logger) *mcp.Server {
 	var access proposalAccess
 	access.create, access.update = r.ProposalTools()
 	s := readServer(ctx, r, log, access, mcp.ServerOptions{})
-	addProposalTools(s, r, access, func(p flint.MCPProposal) localProposal {
+	addProposalTools(s, r, access, func(p coremcp.Proposal) localProposal {
 		return localProposal{p.ProposalID, p.Operation, p.Status, p.Changes, p.ReviewPath, p.ExpiresAt}
 	})
 	return s
@@ -150,26 +150,26 @@ func readServer(
 	if h, ok := r.(*httpSession); ok {
 		r = h.remoteReader
 	}
-	if rr, ok := r.(*flint.MCPReader); ok && rr.CreateCommandTool() {
+	if rr, ok := r.(*coremcp.Reader); ok && rr.CreateCommandTool() {
 		command := proposalTool(createCommandTool,
 			"Create a record. Direct fields may be written immediately. "+
 				"Mixed grants require approval of the entire record. Reuse requestId only for identical retries.", createSchema)
 		command.Annotations.DestructiveHint = new(true)
 		mcp.AddTool(s, command, func(ctx context.Context, _ *mcp.CallToolRequest,
 			in proposalInput,
-		) (*mcp.CallToolResult, flint.MCPProposal, error) {
+		) (*mcp.CallToolResult, coremcp.Proposal, error) {
 			out, err := rr.Create(ctx, in.Resource, in.RequestID, in.Values)
 			return result(ctx, out, 1, err)
 		})
 	}
-	if rr, ok := r.(*flint.MCPReader); ok && rr.CommandTool() {
+	if rr, ok := r.(*coremcp.Reader); ok && rr.CommandTool() {
 		addCommandTool(s, rr)
 	}
-	if rr, ok := r.(*flint.MCPReader); ok && rr.SummaryTool() {
+	if rr, ok := r.(*coremcp.Reader); ok && rr.SummaryTool() {
 		summary := tool(summaryTool, "Count matching rows and sum permitted integer fields. Monetary totals use minor units.")
 		mcp.AddTool(s, summary, func(ctx context.Context, _ *mcp.CallToolRequest,
 			in summaryInput,
-		) (*mcp.CallToolResult, flint.MCPSummaryResult, error) {
+		) (*mcp.CallToolResult, coremcp.SummaryResult, error) {
 			out, err := rr.Summary(ctx, in.Resource, in.Filters)
 			return result(ctx, out, 1, err)
 		})
@@ -177,7 +177,7 @@ func readServer(
 	list := tool(listTool, "List one page of visible records using permitted filters and sort keys.")
 	list.InputSchema = json.RawMessage(listSchema)
 	mcp.AddTool(s, list,
-		func(ctx context.Context, _ *mcp.CallToolRequest, in listInput) (*mcp.CallToolResult, flint.MCPPage, error) {
+		func(ctx context.Context, _ *mcp.CallToolRequest, in listInput) (*mcp.CallToolResult, coremcp.Page, error) {
 			q := resource.Query{Page: in.Page, Filters: in.Filters, Sort: in.Sort}
 			page, err := r.List(ctx, in.Resource, q)
 			return result(ctx, page, len(page.Items), err)

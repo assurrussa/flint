@@ -99,7 +99,7 @@ func TestAuthorizeAbilityAndModelPolicy(t *testing.T) {
 		Fields: []flint.Field{
 			fields.Text("title", "Title", fields.Editable(), fields.Required()),
 		},
-	}, flint.ModelOptions[abilityRecord]{
+
 		Scope:         func(_ context.Context, q *model.Builder[abilityRecord]) *model.Builder[abilityRecord] { return q },
 		Authorize:     flint.AuthorizeModel[abilityUser, abilityRecord](policy),
 		AuthorizeEdit: func(context.Context, abilityRecord) error { return nil },
@@ -110,7 +110,8 @@ func TestAuthorizeAbilityAndModelPolicy(t *testing.T) {
 				return map[string]any{"title": "Renamed"}, nil
 			}),
 		},
-	})
+	},
+	)
 
 	cfg := panelConfig()
 	cfg.Authorize = func(context.Context, flint.Principal) error { return nil }

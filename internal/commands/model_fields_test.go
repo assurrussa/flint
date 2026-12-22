@@ -46,8 +46,8 @@ func TestMakeResourceSuggestedFields(t *testing.T) {
 		t.Fatalf("create resource: %v, %s", err, out)
 	}
 	file := filepath.Join(dir, "billing.go")
-	assertGeneratedSource(t, file, "flint.ModelOptions[models.Invoice]", "return resource.ErrForbidden",
-		`RevisionColumn: "row_version"`, `fields.Boolean("paid"`, `fields.Text("subject"`)
+	assertGeneratedSource(t, file, "flint.Resource[models.Invoice]", "return resource.ErrForbidden",
+		`flint.Revision("row_version")`, `fields.Boolean("paid"`, `fields.Text("subject"`)
 	raw, err := os.ReadFile(file)
 	if err != nil {
 		t.Fatal(err)
