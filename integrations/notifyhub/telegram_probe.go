@@ -42,7 +42,7 @@ func (TelegramProbe) Ready(ctx context.Context, name string, value any) bool {
 
 type syntheticTelegram struct{ id string }
 
-func (n syntheticTelegram) Messages(notification.Routes) (notification.Messages, error) {
+func (n syntheticTelegram) Messages(context.Context, notification.Routes) (notification.Messages, error) {
 	return notification.Messages{Channels: []any{Message{
 		Event:          "flint.telegram.self_test",
 		IdempotencyKey: n.id, Priority: transport.PriorityNormal, TelegramText: "Flint: this is a test notification.",

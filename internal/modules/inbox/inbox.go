@@ -127,7 +127,7 @@ func (m Message) Validate() error {
 }
 
 // Messages supplies this notification to the inbox channel only.
-func (m Message) Messages(notification.Routes) (notification.Messages, error) {
+func (m Message) Messages(context.Context, notification.Routes) (notification.Messages, error) {
 	return notification.Messages{Channels: []any{m}}, nil
 }
 

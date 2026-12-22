@@ -89,6 +89,7 @@ func loadWidget(r *web.Request, item panelweb.DashboardWidget, links map[string]
 		return loadedWidget{}, false
 	}
 	widget := loadedWidget{DashboardWidget: item, Failed: err != nil}
+	widget.Titles = panelweb.ResolveLabels(r.Context(), widget.Title, widget.Titles, "flint.widgets."+widget.Key+".title")
 	if err != nil {
 		return widget, true
 	}

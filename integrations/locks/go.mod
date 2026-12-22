@@ -1,10 +1,10 @@
 module github.com/assurrussa/flint/integrations/locks
 
-go 1.27.5
+go 1.27
 
 require (
 	github.com/assurrussa/locker v0.1.0
-	go.laravel.com v0.4.0
+	go.laravel.com v0.5.0
 )
 
 require (

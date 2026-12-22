@@ -13,6 +13,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	laravelai "go.laravel.com/ai"
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint"
@@ -44,15 +45,70 @@ type fieldKey struct{ resource, field string }
 
 // ProviderConfig declares a separate positive allowlist for every model.
 type ProviderConfig struct {
-	name     string
-	generate Model
-	allowed  []fieldKey
-	policy   func(context.Context, Tool, string) bool
+	name       string
+	generate   Model
+	laravelRun func(context.Context, Input) (string, error)
+	allowed    []fieldKey
+	policy     func(context.Context, Tool, string) bool
 }
 
 // Provider adds a model in fallback order, initially without data access.
 func Provider(name string, generate Model) ProviderConfig {
 	return ProviderConfig{name: name, generate: generate}
+}
+
+// LaravelAgent adapts a native Laravel Go AI SDK agent definition as a Flint
+// provider. The host controls the prompt template while Flint enforces the
+// field allowlist, authorization rechecks and human review workflow.
+func LaravelAgent(name string, agent laravelai.Definition[string], buildPrompt func(Input) string) ProviderConfig {
+	return ProviderConfig{
+		name: name,
+		laravelRun: func(ctx context.Context, in Input) (string, error) {
+			if buildPrompt == nil {
+				return "", errors.New("ai: prompt builder is required")
+			}
+			prompt := buildPrompt(in)
+			if strings.TrimSpace(prompt) == "" {
+				return "", errors.New("ai: empty prompt")
+			}
+			resp, err := agent.Prompt(prompt).Run(ctx)
+			if err != nil {
+				return "", err
+			}
+			if resp == nil {
+				return "", errUnavailable
+			}
+			if resp.Output != "" {
+				return resp.Output, nil
+			}
+			return resp.Text, nil
+		},
+	}
+}
+
+// LaravelPrompt adapts an ad-hoc native Laravel Go AI SDK prompt builder as a
+// Flint provider. Configure the returned Pending builder (instructions, model,
+// provider, failover, etc.) without passing request secrets outside Input.
+func LaravelPrompt(name string, build func(Input) laravelai.Pending[string]) ProviderConfig {
+	return ProviderConfig{
+		name: name,
+		laravelRun: func(ctx context.Context, in Input) (string, error) {
+			if build == nil {
+				return "", errors.New("ai: prompt builder is required")
+			}
+			resp, err := build(in).Run(ctx)
+			if err != nil {
+				return "", err
+			}
+			if resp == nil {
+				return "", errUnavailable
+			}
+			if resp.Output != "" {
+				return resp.Output, nil
+			}
+			return resp.Text, nil
+		},
+	}
 }
 
 // Allow permits a specific provider to receive just these fields.
@@ -129,7 +185,7 @@ func (c Config) validate() error {
 	}
 	names := map[string]bool{}
 	for _, p := range c.Providers {
-		if p.name == "" || names[p.name] || p.generate == nil || len(p.allowed) == 0 {
+		if p.name == "" || names[p.name] || (p.generate == nil && p.laravelRun == nil) || len(p.allowed) == 0 {
 			return errors.New("ai: invalid or duplicate model provider")
 		}
 		names[p.name] = true
@@ -407,8 +463,19 @@ func (c Config) generate(ctx context.Context, ops operations, t Tool, q request,
 		if err := recheck(); err != nil {
 			return "", ProviderConfig{}, err
 		}
-		//nolint:contextcheck // Only the deadline and cancellation may cross the model boundary.
-		output, err := p.generate(modelCtx, Input{Task: t.Task, Locale: q.Locale, Text: text})
+		var (
+			output string
+			err    error
+		)
+		in := Input{Task: t.Task, Locale: q.Locale, Text: text}
+		if p.laravelRun != nil {
+			laravelCtx, cancelLaravel := context.WithDeadline(ctx, deadline)
+			output, err = p.laravelRun(laravelCtx, in)
+			cancelLaravel()
+		} else {
+			//nolint:contextcheck // Only the deadline and cancellation may cross the model boundary.
+			output, err = p.generate(modelCtx, in)
+		}
 		if modelCtx.Err() != nil || (p.policy != nil && !p.policy(ctx, t, q.ID)) {
 			return "", ProviderConfig{}, resource.ErrForbidden
 		}

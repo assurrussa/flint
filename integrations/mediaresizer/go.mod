@@ -9,7 +9,7 @@ require (
 	github.com/assurrussa/laravel-go-uploads v0.2.0
 	github.com/assurrussa/laravel-go-uploads/integrations/mediaresizer v0.1.1
 	github.com/assurrussa/outbox v0.17.0
-	go.laravel.com v0.4.0
+	go.laravel.com v0.5.0
 )
 
 require (

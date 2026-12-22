@@ -58,7 +58,7 @@ func (f *noticeFixture) contacts(ctx context.Context, p flint.Principal) (map[st
 	return out, nil
 }
 
-func (f *noticeFixture) build(_ context.Context, notice flint.OperationNotice) (notification.Messages, error) {
+func (f *noticeFixture) build(ctx context.Context, notice flint.OperationNotice) (notification.Messages, error) {
 	f.built = append(f.built, notice)
 	if notice.Channel == flint.NotificationMail {
 		return notification.Messages{Mail: mail.Message{Subject: notice.Event, Text: notice.URL}}, nil
@@ -67,7 +67,7 @@ func (f *noticeFixture) build(_ context.Context, notice flint.OperationNotice) (
 		return flint.InboxMessage{
 			IdempotencyKey: notice.IdempotencyKey, Kind: notice.Event, Title: "Export ready",
 			Destination: "flint.operations", Reference: notice.Operation.ID,
-		}.Messages(nil)
+		}.Messages(ctx, nil)
 	}
 	return notification.Messages{Channels: []any{telegramText{Text: notice.URL}}}, nil
 }

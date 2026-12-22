@@ -35,7 +35,7 @@ type (
 	reportReady  struct{ Channel string }
 )
 
-func (n reportReady) Messages(notification.Routes) (notification.Messages, error) {
+func (n reportReady) Messages(context.Context, notification.Routes) (notification.Messages, error) {
 	if n.Channel == flint.NotificationMail {
 		return notification.Messages{Mail: mail.Message{Subject: "Report", Text: "Ready"}}, nil
 	}

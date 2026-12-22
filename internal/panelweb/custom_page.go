@@ -1,7 +1,6 @@
 package panelweb
 
 import (
-	"cmp"
 	"errors"
 	"fmt"
 	"maps"
@@ -122,7 +121,10 @@ func (options PageOptions) render(r *web.Request) *web.Response {
 			return web.Fail(err)
 		}
 	}
-	meta := pageMetadata{Tooltip: options.Tooltip, Title: cmp.Or(options.Titles[NoticeLocale(r)], options.Title)}
+	meta := pageMetadata{
+		Tooltip: options.Tooltip,
+		Title:   TranslateText(r.Context(), options.Title, options.Titles, "flint.nav."+options.ID),
+	}
 	if back := NavigationBack(r); back.URL != "" {
 		meta.Back = &back
 	}

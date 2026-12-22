@@ -5,7 +5,7 @@ go 1.27.5
 require (
 	github.com/assurrussa/flint v0.0.0
 	github.com/spatie/laravel-health-go v0.1.3
-	go.laravel.com v0.4.0
+	go.laravel.com v0.5.0
 )
 
 require (
