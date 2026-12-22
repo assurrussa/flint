@@ -53,19 +53,8 @@ func (s *store[T]) editStateFor(
 		return nil
 	}
 	values := make(map[string]any)
-	for _, m := range s.many {
-		f := m.metadata()
-		if !fp.canUpdate(f) && !fp.canRead(f) {
-			continue
-		}
-		ids, err := m.current(ctx, row, lock)
-		if err != nil {
-			return err
-		}
-		if fp.canUpdate(f) {
-			record.Values[f.Key] = ids
-			values[f.Key] = ids
-		}
+	if err := s.loadManyEditState(ctx, row, record, values, lock, fp); err != nil {
+		return err
 	}
 	if !s.descriptor.Snapshot {
 		return nil
@@ -92,6 +81,40 @@ func (s *store[T]) editStateFor(
 	_, _ = mac.Write([]byte("flint/resource/snapshot/v1\x00"))
 	_, _ = mac.Write(data)
 	record.Snapshot = hex.EncodeToString(mac.Sum(nil))
+	return nil
+}
+
+func (s *store[T]) loadManyEditState(
+	ctx context.Context, row T, record *resource.Record, values map[string]any, lock bool, fp resolvedFieldPolicy,
+) error {
+	for _, m := range s.many {
+		f := m.metadata()
+		if !fp.canUpdate(f) && !fp.canRead(f) {
+			continue
+		}
+		ids, err := m.current(ctx, row, lock)
+		if err != nil {
+			return err
+		}
+		if fp.canUpdate(f) {
+			record.Values[f.Key] = ids
+			values[f.Key] = ids
+		}
+		if len(f.PivotFields) == 0 || len(ids) == 0 {
+			continue
+		}
+		pivotVals, err := m.currentPivot(ctx, row, ids, fp)
+		if err != nil {
+			return err
+		}
+		if len(pivotVals) > 0 {
+			if record.PivotValues == nil {
+				record.PivotValues = make(map[string]map[string]map[string]any)
+			}
+			record.PivotValues[f.Key] = pivotVals
+			values[f.Key+"#pivot"] = pivotVals
+		}
+	}
 	return nil
 }
 

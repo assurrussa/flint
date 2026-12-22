@@ -154,6 +154,9 @@ func bindCompiledResources(
 	if err := laravelmodel.BindImports(resources); err != nil {
 		return err
 	}
+	if err := validateQuickCreates(resources); err != nil {
+		return err
+	}
 	if providerModule == nil {
 		return nil
 	}
@@ -342,6 +345,10 @@ func installResource(
 	if editTree {
 		module.Routes = append(module.Routes,
 			panelweb.Route{Method: http.MethodGet, Path: path + "/{id}/edit/tree", Handler: h.editTree})
+	}
+	if hasQuickCreateFields(definition.Fields) {
+		module.Routes = append(module.Routes,
+			panelweb.Route{Method: http.MethodPost, Path: path + "/quick-create/{field}", Handler: h.quickCreate})
 	}
 	h.installListActions(module, definition)
 	h.installFormRoutes(module)

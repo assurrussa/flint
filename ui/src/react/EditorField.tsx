@@ -6,7 +6,7 @@ import { acceptText, textLimit } from '../form/length.ts'
 import { Tooltip } from './Controls.tsx'
 import { choiceValue, emptyRelationValue } from '../shared/choiceSearch.ts'
 import { customFieldValue } from '../shared/customField.ts'
-import type { EditorValue, Field, FieldChoice, GalleryState, PendingUpload, ReactFieldProps, RichTextImageOption, RichTextUpload } from '../shared/contracts.ts'
+import type { EditorValue, Field, FieldChoice, FieldValue, GalleryState, PendingUpload, QuickCreateForm, ReactFieldProps, RichTextImageOption, RichTextUpload } from '../shared/contracts.ts'
 import type { FileRemoval } from '../shared/editor.ts'
 import type { SlugControl } from '../shared/slug.ts'
 import type { MediaProcessingStatus, UploadStatus } from '../shared/tusUpload.ts'
@@ -27,6 +27,8 @@ import { ColorField } from './ColorField.tsx'
 import { KeyValueField } from './KeyValueField.tsx'
 import { JSONRepeaterField } from './JSONRepeaterField.tsx'
 import { TagsField } from './TagsField.tsx'
+import { PivotFieldsEditor } from './PivotFieldsEditor.tsx'
+import { QuickCreateModal } from './QuickCreateModal.tsx'
 const MarkdownEditor = lazy(() => import('./MarkdownEditor.tsx'))
 const CodeEditor = lazy(() => import('./CodeEditor.tsx'))
 const Rating = lazy(async () => ({ default: (await import('./Rating.tsx')).Rating }))
@@ -35,7 +37,7 @@ const customFields = registeredFields as Record<string, ComponentType<ReactField
 
 const TranslationDraft = lazy(() => import('./TranslationDraft.tsx'))
 
-export function EditorField({ prefix, field, slug, translation, previewAside, choices, allowEmptySelection, searchUrl, tagCreate, treeUrl, gallery, onGallerySaved, searchDisabled, images, videoChoicesUrl, mediaUpload, value, error, disabled, readOnlyFile, onChange, onFile, selectedFile, upload, pending, onAdopt, savedProcessing, onRetry, retryProcessing, removal, canProcess, processingRequired, toggleRemoval }: {
+export function EditorField({ prefix, field, slug, translation, previewAside, choices, allowEmptySelection, searchUrl, tagCreate, treeUrl, gallery, onGallerySaved, searchDisabled, images, videoChoicesUrl, mediaUpload, value, error, disabled, readOnlyFile, onChange, onFile, selectedFile, upload, pending, onAdopt, savedProcessing, onRetry, retryProcessing, removal, canProcess, processingRequired, toggleRemoval, pivotValues, pivotChoices, pivotErrors, onPivotChange, quickCreate, onQuickCreated }: {
   prefix: string
   field: Field
   slug?: SlugControl
@@ -69,6 +71,12 @@ export function EditorField({ prefix, field, slug, translation, previewAside, ch
   retryProcessing?: () => void
   removal?: FileRemoval
   toggleRemoval: () => void
+  pivotValues?: Record<string, Record<string, FieldValue>>
+  pivotChoices?: Record<string, FieldChoice[]>
+  pivotErrors?: Record<string, string>
+  onPivotChange?: (itemId: string, pivotKey: string, value: FieldValue) => void
+  quickCreate?: QuickCreateForm
+  onQuickCreated?: (created: { id: string; label: string }) => void
 }) {
   const { language, t } = useLocale()
   const options = choices
@@ -77,6 +85,8 @@ export function EditorField({ prefix, field, slug, translation, previewAside, ch
   const Custom = field.component ? customFields[field.component] : undefined
   const hint = !Custom && !choices && field.kind === 'integer' && currencyInputHint(field.currency, language)
   const [rejected, setRejected] = useState(false)
+  const [quickCreateOpen, setQuickCreateOpen] = useState(false)
+  const [quickCreateBtn, setQuickCreateBtn] = useState<HTMLButtonElement | null>(null)
   useEffect(() => setRejected(false), [value, field.key])
   const limit = textLimit(field, value, rejected, t)
   function editText(input: HTMLTextAreaElement | HTMLInputElement) {
@@ -220,6 +230,45 @@ export function EditorField({ prefix, field, slug, translation, previewAside, ch
         <button className="flint-clear" type="button" disabled={disabled} onClick={() => onChange(null)}>
           {t('Clear value')}
         </button>
+      )}
+      {quickCreate && !disabled && (
+        <div className="flint-quick-create-row">
+          <button
+            ref={setQuickCreateBtn}
+            type="button"
+            className="flint-button flint-button-secondary flint-quick-create-btn"
+            data-quick-create-trigger={field.key}
+            onClick={() => setQuickCreateOpen(true)}
+          >
+            + {t('Create')}
+          </button>
+          {quickCreateOpen && (
+            <QuickCreateModal
+              form={quickCreate}
+              trigger={quickCreateBtn}
+              onClose={() => setQuickCreateOpen(false)}
+              onCreated={created => {
+                setQuickCreateOpen(false)
+                onQuickCreated?.(created)
+                onChange(created.id)
+              }}
+            />
+          )}
+        </div>
+      )}
+      {field.relationMany && field.pivotFields && field.pivotFields.length > 0 && Array.isArray(value) && value.length > 0 && onPivotChange && (
+        <PivotFieldsEditor
+          id={id}
+          fieldKey={field.key}
+          pivotFields={field.pivotFields}
+          selectedIds={value.map(String)}
+          choices={choices}
+          pivotChoices={pivotChoices}
+          values={pivotValues}
+          errors={pivotErrors}
+          disabled={disabled}
+          onChange={onPivotChange}
+        />
       )}
       {error && <p id={errorID} className="flint-field-error">{error}</p>}
     </div>

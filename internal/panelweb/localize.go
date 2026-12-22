@@ -120,6 +120,9 @@ func LocalizeDescriptor(ctx context.Context, desc resource.Descriptor) resource.
 				}
 				f.Badges = badges
 			}
+			if len(f.PivotFields) > 0 {
+				f.PivotFields = LocalizeFields(ctx, fieldPrefix+".pivot", f.PivotFields)
+			}
 			fields[i] = f
 		}
 		desc.Fields = fields
@@ -186,6 +189,21 @@ func localizeFormTabs(ctx context.Context, prefix string, tabs []resource.FormTa
 			tab.Sections = sections
 		}
 		out[i] = tab
+	}
+	return out
+}
+
+// LocalizeFields enriches a standalone field slice (such as pivot fields)
+// with native Laravel lang translations for the active context locale.
+func LocalizeFields(ctx context.Context, prefix string, in []resource.Field) []resource.Field {
+	if ctx == nil || len(in) == 0 {
+		return in
+	}
+	out := slices.Clone(in)
+	for i := range out {
+		f := out[i]
+		f.Labels = ResolveLabels(ctx, f.Label, f.Labels, prefix+"."+f.Key)
+		out[i] = f
 	}
 	return out
 }

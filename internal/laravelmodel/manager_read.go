@@ -80,8 +80,14 @@ func (m *manager[T, R]) describe(ctx context.Context, parent *T, writable bool) 
 		return ManagerInfo{}, err
 	}
 	info := ManagerInfo{
-		Title: m.target.descriptor.Title, Titles: m.target.descriptor.Titles,
-		CanAttach: writable && m.spec.attach != nil,
+		Title:          m.target.descriptor.Title,
+		Titles:         m.target.descriptor.Titles,
+		CanAttach:      writable && m.spec.attach != nil,
+		CanUpdatePivot: writable && len(m.pivot) > 0 && (m.spec.attach != nil || m.spec.detach != nil),
+	}
+	if len(m.pivotPublic) > 0 {
+		info.PivotFields = clonePivotFields(m.pivotPublic)
+		info.PivotChoices = pivotChoicesMap(m.pivot, "")
 	}
 	if m.spec.title != "" {
 		info.Title = m.spec.title
@@ -165,7 +171,7 @@ func (m *manager[T, R]) List(ctx context.Context, parentID string, query resourc
 		return ManagerPage{}, err
 	}
 	canChange := false
-	if accesscheck.AllowsMutation(ctx) && (m.spec.edit || m.spec.detach != nil || candidates) {
+	if accesscheck.AllowsMutation(ctx) && (m.spec.edit || m.spec.detach != nil || len(m.pivot) > 0 || candidates) {
 		canChange, err = m.parent.permission(ctx, resource.Update, parent)
 		if err != nil {
 			return ManagerPage{}, err
@@ -192,14 +198,47 @@ func (m *manager[T, R]) List(ctx context.Context, parentID string, query resourc
 			Records: make([]resource.Record, 0, len(result.Rows)), Page: result.Page, PageSize: result.PageSize,
 			Total: result.Total, Navigation: result.Navigation,
 		},
-		CanAttach: map[string]bool{}, CanDetach: map[string]bool{},
+		CanAttach:      map[string]bool{},
+		CanDetach:      map[string]bool{},
+		CanUpdatePivot: !candidates && canChange && len(m.pivot) > 0 && (m.spec.attach != nil || m.spec.detach != nil),
 	}
 	for i := range result.Rows {
 		if err := m.appendRow(ctx, &page, parent, &result.Rows[i], schemaFP, canChange, candidates); err != nil {
 			return ManagerPage{}, err
 		}
 	}
+	if err := m.attachPagePivots(ctx, parent, &page, candidates); err != nil {
+		return ManagerPage{}, err
+	}
 	return page, nil
+}
+
+func (m *manager[T, R]) attachPagePivots(ctx context.Context, parent *T, page *ManagerPage, candidates bool) error {
+	if candidates || len(m.pivot) == 0 || len(page.Records) == 0 {
+		return nil
+	}
+	parentKeyVal, ok := relationID(reflect.ValueOf(*parent).FieldByIndex(m.parent.key.index))
+	if !ok {
+		return nil
+	}
+	ids := make([]string, len(page.Records))
+	for i, rec := range page.Records {
+		ids[i] = rec.ID
+	}
+	conn, err := m.parent.scopeConnection(ctx, m.parent.scoped(ctx))
+	if err != nil {
+		return err
+	}
+	pivotRows, err := readPivotRows(conn.Context(ctx), m.join, parentKeyVal, ids, m.pivot, nil)
+	if err != nil {
+		return err
+	}
+	for i := range page.Records {
+		if pvals, found := pivotRows[page.Records[i].ID]; found {
+			page.Records[i].Pivot = pvals
+		}
+	}
+	return nil
 }
 
 func (m *manager[T, R]) appendRow(

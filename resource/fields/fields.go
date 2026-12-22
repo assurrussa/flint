@@ -236,6 +236,11 @@ func Required() Option {
 	return func(field *resource.Field) { field.Required = true }
 }
 
+// Nullable marks the field (such as a join-table pivot field) as accepting null values.
+func Nullable() Option {
+	return func(field *resource.Field) { field.Nullable = true }
+}
+
 // Searchable includes a readable text field in the resource's list search.
 // For a dotted field, Laravel applies the model's native relationship scope.
 // Do not opt in if a display-only callback conceals values from the viewer.
@@ -247,6 +252,19 @@ func Searchable() Option {
 // one mapped text column on the related Laravel model.
 func SearchChoicesBy(column string) Option {
 	return func(field *resource.Field) { field.ChoiceSearchColumn = column }
+}
+
+// QuickCreate enables an inline "+ Create" modal on an editable BelongsTo
+// selector targeting another registered resource. Optionally pass fieldKeys to
+// restrict the modal form to a subset of creatable fields in order.
+func QuickCreate(targetResource string, fieldKeys ...string) Option {
+	keys := slices.Clone(fieldKeys)
+	return func(field *resource.Field) {
+		field.QuickCreate = &resource.QuickCreateConfig{
+			Resource: targetResource,
+			Fields:   slices.Clone(keys),
+		}
+	}
 }
 
 // Filterable adds an exact filter for this field, including a mapped related value.

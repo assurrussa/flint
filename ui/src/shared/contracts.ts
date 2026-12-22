@@ -39,6 +39,8 @@ export interface Field extends TextOptions {
   required: boolean
   filter: boolean
   relationMany?: boolean
+  pivotFields?: Field[]
+  quickCreate?: QuickCreateConfig
   choiceMode?: 'local' | 'list'
   minItems?: number
   maxItems?: number
@@ -57,6 +59,23 @@ export interface Field extends TextOptions {
   upload?: { mode: 'multipart' | 'tus', preview?: 'image' | 'audio' | 'video' | 'media', mediaTypes: string[], maxBytes: number,
     processingMode?: 'manual' | 'automatic' }
 }
+
+export interface QuickCreateConfig {
+  resource: string
+  fields?: string[]
+}
+
+export interface QuickCreateForm {
+  resource: string
+  title: string
+  titles?: Localized
+  submitUrl: string
+  fields: Field[]
+  choices?: Record<string, FieldChoice[]>
+  initialValues?: Values
+}
+
+export type PivotMap = Record<string, Record<string, Record<string, FieldValue>>>
 
 export interface Filter {
   tooltip?: string
@@ -353,6 +372,8 @@ export interface RecordData {
   revision?: string
   snapshot?: string
   values: Values
+  pivot?: Record<string, FieldValue>
+  pivotValues?: PivotMap
   repeaterUrl?: string
   repeaters?: Record<string, RepeaterRow[]>
 }
@@ -364,6 +385,7 @@ export interface ListRecord extends RecordData {
   historyUrl?: string
   historyViewUrl?: string
   detachUrl?: string
+  pivotUrl?: string
   canAttach?: boolean
   inlineValues?: Record<string, FieldValue>
   inlineUrl?: string
@@ -700,6 +722,7 @@ export interface FormProps extends ShellProps {
   choiceSearchUrls?: Record<string, string>
   tagCreation?: Record<string, import('./choiceSearch.ts').TagCreation>
   treeChoiceUrls?: Record<string, string>
+  quickCreateForms?: Record<string, QuickCreateForm>
   record?: RecordData
   submitUrl?: string
   deleteUrl?: string

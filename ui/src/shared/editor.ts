@@ -1,5 +1,5 @@
 import type { HttpResponseHeaders, Page, Router } from '@inertiajs/core'
-import type { EditorValue, Field, FailureDetails, FormProps, ListProps, RecordData, Repeater, SectionResult, Values } from './contracts.ts'
+import type { EditorValue, Field, FieldValue, FailureDetails, FormProps, ListProps, PivotMap, RecordData, Repeater, SectionResult, Values } from './contracts.ts'
 import { createReactiveForm, moveErrors, type Draft, type FormChanges, type RowAction } from './reactiveForm.ts'
 import { csrfOperation, laravelCSRFRejected } from './csrf.ts'
 import { fieldEntry, writableValues } from './formRules.ts'
@@ -37,6 +37,8 @@ export interface EditorState {
   savedProcessing: Record<string, MediaProcessingStatus>
   values: Values
   changed: Values
+  pivotValues: PivotMap
+  changedPivot: PivotMap
   errors: Record<string, string>
   message: string
   code?: string
@@ -99,7 +101,8 @@ export function hasRecordChanges(mode: FormProps['mode'], changed: Values, files
 }
 
 export function editorHasChanges(mode: FormProps['mode'], state: EditorState) {
-  return !!state.draft?.dirty || hasRecordChanges(mode, state.changed, state.files) || Object.keys(state.tus).length > 0
+  return !!state.draft?.dirty || hasRecordChanges(mode, state.changed, state.files) ||
+    Object.keys(state.tus).length > 0 || Object.keys(state.changedPivot).length > 0
 }
 
 export function editorUploadsReady(state: EditorState) {
@@ -108,8 +111,12 @@ export function editorUploadsReady(state: EditorState) {
 
 export type FileRemoval = 'available' | 'staged'
 
-export function formPayload(values: Values, revision?: string, files?: Record<string, File>, uploads?: Record<string, string>, processFiles?: string[], draft?: FormChanges) {
-  const mutation = { values, revision, ...draft, ...(uploads && Object.keys(uploads).length > 0 ? { uploads } : {}) }
+export function formPayload(values: Values, revision?: string, files?: Record<string, File>, uploads?: Record<string, string>, processFiles?: string[], draft?: FormChanges, pivotValues?: PivotMap) {
+  const mutation = {
+    values, revision, ...draft,
+    ...(uploads && Object.keys(uploads).length > 0 ? { uploads } : {}),
+    ...(pivotValues && Object.keys(pivotValues).length > 0 ? { pivotValues } : {}),
+  }
   if (!files || Object.keys(files).length === 0) return mutation
   const form = new FormData()
   form.append('mutation', JSON.stringify(mutation))
@@ -178,6 +185,7 @@ type FormRequest = {
   url: string
   method: 'post' | 'patch' | 'delete'
   values: Values
+  pivotValues?: PivotMap
   draft?: FormChanges
   revision?: string
   files?: Record<string, File>
@@ -226,7 +234,7 @@ function visitFormOnce(router: FormRouter, form: FormRequest, formId: string, he
     const started = visitStarted(onStart => router.visit(form.url, {
       onStart,
       method: form.method,
-      data: formPayload(form.values, form.revision, form.files, form.uploads, form.processFiles, form.draft),
+      data: formPayload(form.values, form.revision, form.files, form.uploads, form.processFiles, form.draft, form.pivotValues),
       headers: {
         'X-Flint-Form': '1', 'X-Flint-Form-Id': formId,
         'X-Flint-Locale': currentLocale.getState().language,
@@ -271,6 +279,19 @@ export interface NestedEditor {
   dismiss(): void
 }
 
+function clonePivotMap(source?: PivotMap): PivotMap {
+  if (!source) return {}
+  const out: PivotMap = {}
+  for (const [fieldKey, rows] of Object.entries(source)) {
+    const clonedRows: Record<string, Record<string, FieldValue>> = {}
+    for (const [id, vals] of Object.entries(rows)) {
+      clonedRows[id] = { ...vals }
+    }
+    out[fieldKey] = clonedRows
+  }
+  return out
+}
+
 export function createEditor(props: FormProps, navigate: (location: string) => void, router?: Pick<Router, 'visit' | 'on'>, nested?: NestedEditor) {
   const initial: Values = { ...(props.mode === 'create' ? props.initialValues : undefined), ...props.record?.values }
   let baseRevision = props.record?.revision
@@ -285,7 +306,13 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
   }
 
   let edited: Values = {}
-  let state: EditorState = { files: {}, tus: {}, savedProcessing: {}, values: { ...initial }, changed: {}, errors: {}, errorCodes: {}, errorParams: {}, message: '', busy: false, validation: 0 }
+  const initialPivot: PivotMap = clonePivotMap(props.record?.pivotValues)
+  let editedPivot: PivotMap = {}
+  let state: EditorState = {
+    files: {}, tus: {}, savedProcessing: {}, values: { ...initial }, changed: {},
+    pivotValues: clonePivotMap(initialPivot), changedPivot: {},
+    errors: {}, errorCodes: {}, errorParams: {}, message: '', busy: false, validation: 0,
+  }
   const wizard = props.wizard && resourceWizard(props, props.wizard, {
     read: () => state, show,
     clear: ({ key, kind, nullable }) => {
@@ -460,8 +487,59 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
     for (const field of automatic) {
       if (field.slug?.sources.includes(key) && !Object.hasOwn(edited, field.key)) clearError(field.key)
     }
-    show({ ...draftValues(), section })
+    let pivotPatch: { pivotValues: PivotMap, changedPivot: PivotMap } | undefined
+    if (Array.isArray(value) && fields.some(f => f.key === key && f.relationMany && f.pivotFields?.length)) {
+      const selectedIds = new Set(value.map(String))
+      if (editedPivot[key]) {
+        const nextFieldPivot = Object.fromEntries(Object.entries(editedPivot[key]).filter(([id]) => selectedIds.has(id)))
+        editedPivot = { ...editedPivot, [key]: nextFieldPivot }
+      }
+      pivotPatch = pivotState(selectedIds, key)
+    }
+    show({ ...draftValues(), ...pivotPatch, section })
     form?.changed(key)
+  }
+
+  function pivotState(limitIds?: Set<string>, limitField?: string) {
+    const merged: PivotMap = {}
+    const changed: PivotMap = {}
+    const fieldKeys = new Set([...Object.keys(initialPivot), ...Object.keys(editedPivot)])
+    for (const fk of fieldKeys) {
+      const currentVal = fk === limitField ? undefined : state.values[fk]
+      const activeIds = fk === limitField && limitIds ? limitIds
+        : Array.isArray(currentVal) ? new Set(currentVal.map(String)) : undefined
+      const baseRows = initialPivot[fk] ?? {}
+      const editRows = editedPivot[fk] ?? {}
+      const ids = new Set([...Object.keys(baseRows), ...Object.keys(editRows)])
+      for (const id of ids) {
+        if (activeIds && !activeIds.has(id)) continue
+        const base = baseRows[id] ?? {}
+        const edit = editRows[id] ?? {}
+        const row: Record<string, FieldValue> = { ...base, ...edit }
+        if (Object.keys(row).length > 0) {
+          merged[fk] ??= {}
+          merged[fk][id] = row
+        }
+        const diff: Record<string, FieldValue> = {}
+        for (const [pk, pv] of Object.entries(edit)) {
+          if (!Object.is(base[pk], pv)) diff[pk] = pv
+        }
+        if (Object.keys(diff).length > 0) {
+          changed[fk] ??= {}
+          changed[fk][id] = diff
+        }
+      }
+    }
+    return { pivotValues: merged, changedPivot: changed }
+  }
+
+  function setPivot(fieldKey: string, itemId: string, pivotKey: string, value: FieldValue) {
+    if (state.busy) return
+    const nextField = { ...(editedPivot[fieldKey] ?? {}) }
+    nextField[itemId] = { ...(nextField[itemId] ?? {}), [pivotKey]: value }
+    editedPivot = { ...editedPivot, [fieldKey]: nextField }
+    clearError(fieldKey + '.' + itemId + '.' + pivotKey)
+    show(pivotState())
   }
 
   function changeRows(group: Repeater, index: number, action: RowAction) {
@@ -766,6 +844,7 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
     try {
       const native = !wizard && !nested && !continueEditing && props.nativeForms && router
       const submitted = deleting ? {} : values
+      const submittedPivot = deleting ? undefined : (props.mode === 'create' ? state.pivotValues : state.changedPivot)
       const draft = baseSnapshot === undefined ? (deleting ? undefined : form?.payload())
         : { ...(!deleting && form?.payload()), snapshot: baseSnapshot }
       const payload = state.wizard?.revision ? { ...draft, wizardRevision: state.wizard.revision } : draft
@@ -776,9 +855,9 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
       )
       let acceptedVisit = false
       const outcome: FormReply | undefined = await (native
-        ? visitForm(native, { url, method, values: submitted, revision, files, uploads, processFiles, draft, ownsPage,
+        ? visitForm(native, { url, method, values: submitted, pivotValues: submittedPivot, revision, files, uploads, processFiles, draft, ownsPage,
           beforeUpdate: () => { acceptedVisit = ownsPage() } })
-        : requestJSON<Result>(url, method.toUpperCase(), formPayload(submitted, revision, files, uploads, processFiles, payload))
+        : requestJSON<Result>(url, method.toUpperCase(), formPayload(submitted, revision, files, uploads, processFiles, payload, submittedPivot))
           .then(({ response, data }) => ({ status: response.status, data,
             ssoUnavailable: !response.redirected && ssoRejected(response.status, response.headers.get('X-Flint-Auth-Rejected')) }))
       ).catch(() => undefined)
@@ -858,6 +937,7 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
     saveSection,
     resolveSection,
     set,
+    setPivot,
     changeRows,
     setRow,
     search: form?.source,

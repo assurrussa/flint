@@ -60,6 +60,17 @@ func BelongsTo[T, R any](
 	}}
 }
 
+// WithQuickCreate enables an inline "+ Create" modal on this BelongsTo selector
+// targeting another registered resource. Optional fieldKeys restrict the modal
+// form to those creatable fields in order.
+func (r Relation[T]) WithQuickCreate(targetResource string, fieldKeys ...string) Relation[T] {
+	r.field.QuickCreate = &resource.QuickCreateConfig{
+		Resource: targetResource,
+		Fields:   slices.Clone(fieldKeys),
+	}
+	return r
+}
+
 type relatedModel[R any] struct {
 	key   binding
 	scope func(context.Context, *model.Builder[R]) *model.Builder[R]
@@ -560,4 +571,36 @@ func (s *store[T]) HasCreateRelation(key string, target reflect.Type) bool {
 		}
 	}
 	return false
+}
+
+// QuickCreateLabel resolves the display label for a newly created related record
+// through the BelongsTo relation's own authorization scope and label callback.
+func (s *store[T]) QuickCreateLabel(ctx context.Context, fieldKey, id string) (string, error) {
+	for _, relation := range s.relations {
+		if relation.field.field.Key != fieldKey || relation.list == nil {
+			continue
+		}
+		candidate, err := relation.field.parseFilter(id)
+		if err != nil {
+			return "", resource.ErrNotFound
+		}
+		conn, err := s.scopeConnection(ctx, s.scoped(ctx))
+		if err != nil {
+			return "", err
+		}
+		items, found, err := relation.list(ctx, conn, reflect.ValueOf(candidate), true)
+		if err != nil {
+			return "", err
+		}
+		if !found {
+			return "", resource.ErrNotFound
+		}
+		for _, item := range items {
+			if item.Value == id {
+				return item.Label, nil
+			}
+		}
+		return "", resource.ErrNotFound
+	}
+	return "", resource.ErrNotFound
 }

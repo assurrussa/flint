@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalS
 import { createPortal } from 'react-dom'
 import { DataGrid } from '../datagrid/react/DataGrid.tsx'
 import { GridImage } from '../datagrid/react/GridImage.tsx'
-import type { FormProps } from '../shared/contracts.ts'
+import type { Field, FieldChoice, FieldValue, FormProps } from '../shared/contracts.ts'
 import type { NestedEditor } from '../shared/editor.ts'
 import { localized } from '../shared/locale.ts'
 import { resourceSearch } from '../shared/list.ts'
@@ -35,17 +35,79 @@ interface TableProps {
   renderForm?: (form: FormProps, callbacks: NestedEditor) => ReactNode
 }
 
+function PivotInputs({
+  prefix,
+  fields,
+  choices,
+  values,
+  errors,
+  disabled,
+  onChange,
+}: {
+  prefix: string
+  fields: Field[]
+  choices?: Record<string, FieldChoice[]>
+  values: Record<string, FieldValue>
+  errors?: Record<string, string>
+  disabled?: boolean
+  onChange: (key: string, value: FieldValue) => void
+}) {
+  const { language, t } = useLocale()
+  return (
+    <div className="flint-pivot-modal-fields">
+      {fields.map(pf => {
+        const inputId = `${prefix}-${pf.key}`
+        const err = errors?.[pf.key]
+        const val = values[pf.key]
+        const opts = choices?.[pf.key]
+        return (
+          <div key={pf.key} className="flint-field" data-field-invalid={err ? '' : undefined}>
+            <label htmlFor={inputId}>{localized(language, pf.label, pf.labels)}</label>
+            {pf.kind === 'boolean' ? (
+              <input id={inputId} type="checkbox" checked={val === true} disabled={disabled}
+                onChange={e => onChange(pf.key, e.currentTarget.checked)} />
+            ) : pf.kind === 'select' && opts ? (
+              <select id={inputId} value={val == null ? '' : String(val)} disabled={disabled}
+                onChange={e => onChange(pf.key, e.currentTarget.value === '' && pf.nullable ? null : e.currentTarget.value)}>
+                <option value="">{t('Choose an option')}</option>
+                {opts.map(c => <option key={c.value} value={c.value}>{c.label}</option>)}
+              </select>
+            ) : pf.kind === 'date' ? (
+              <input id={inputId} type="date" value={typeof val === 'string' ? val : ''} disabled={disabled}
+                onChange={e => onChange(pf.key, e.currentTarget.value === '' && pf.nullable ? null : e.currentTarget.value)} />
+            ) : pf.kind === 'textarea' ? (
+              <textarea id={inputId} rows={2} value={val == null ? '' : String(val)} disabled={disabled}
+                onChange={e => onChange(pf.key, e.currentTarget.value)} />
+            ) : (
+              <input id={inputId} type="text" inputMode={pf.kind === 'integer' ? 'numeric' : undefined}
+                value={val == null ? '' : String(val)} disabled={disabled}
+                onChange={e => onChange(pf.key, e.currentTarget.value === '' && pf.nullable ? null : e.currentTarget.value)} />
+            )}
+            {err && <p className="flint-field-error">{err}</p>}
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
 function Table({ tab, active, refresh, cancel, renderForm }: TableProps) {
   const { language, t } = useLocale()
   const picker = !!cancel
   const url = picker ? tab.candidatesUrl! : tab.url
   const [table] = useState(() => createRelationTable(url, refresh))
-  const { page, busy, writing, error, selected, form, filters } = useSyncExternalStore(table.subscribe, table.getState)
+  const { page, busy, writing, error, selected, form, filters, editingPivot, pivotErrors } = useSyncExternalStore(table.subscribe, table.getState)
   useEffect(() => { void table.load() }, [table])
   useLayoutEffect(() => { if (active === false) table.deactivate() }, [active, table])
   const [choosing, setChoosing] = useState(false)
   const [filtering, setFiltering] = useState(false)
+  const [attachPivot, setAttachPivot] = useState<Record<string, FieldValue>>({})
+  const [editPivotValues, setEditPivotValues] = useState<Record<string, FieldValue>>({})
+  useEffect(() => {
+    if (editingPivot) setEditPivotValues({ ...(editingPivot.pivot ?? {}) })
+  }, [editingPivot])
   const dialog = useRef<HTMLDialogElement>(null)
+  const pivotDialog = useRef<HTMLDialogElement>(null)
   const attachButton = useRef<HTMLButtonElement>(null)
   useLayoutEffect(() => {
     const element = dialog.current
@@ -54,7 +116,12 @@ function Table({ tab, active, refresh, cancel, renderForm }: TableProps) {
       element.querySelector<HTMLButtonElement>('[data-picker-cancel]')?.click()
     }, attachButton.current ?? undefined)
   }, [choosing])
-  const fields = page && relationRows(page, language, !!renderForm)
+  useLayoutEffect(() => {
+    const element = pivotDialog.current
+    if (!element) return
+    return openFormDialog(element, () => table.closePivot())
+  }, [editingPivot, table])
+  const fields = page && relationRows(page, language, !!renderForm, tab, picker)
   const search = page && resourceSearch(page.resource)
   const attach = !!renderForm && !!tab.candidatesUrl && !!tab.attachUrl
   const newURL = renderForm && tab.createUrl
@@ -116,11 +183,49 @@ function Table({ tab, active, refresh, cancel, renderForm }: TableProps) {
           disabled={busy || (selected.length >= maxRelationSelection && !selected.includes(row.id))}
           checked={selected.includes(row.id)} onChange={() => table.select(row.id)} />
       </label> : undefined} />}
+    {cancel && !!tab.pivotFields?.length && (
+      <PivotInputs
+        prefix={`attach-pivot-${tab.key}`}
+        fields={tab.pivotFields}
+        choices={tab.pivotChoices}
+        values={attachPivot}
+        errors={pivotErrors}
+        disabled={busy}
+        onChange={(k, v) => setAttachPivot(prev => ({ ...prev, [k]: v }))}
+      />
+    )}
     {cancel && <footer className="flint-editor-actions flint-actions">
       <button className="flint-button flint-button-secondary" type="button" data-picker-cancel="" disabled={writing} onClick={cancel}>{t('Cancel')}</button>
       <button className="flint-button" type="button" disabled={busy || !selected.length}
-        onClick={() => void table.attach(tab.attachUrl!)}>{t('Attach')}{selected.length ? ' (' + selected.length + ')' : ''}</button>
+        onClick={() => void table.attach(tab.attachUrl!, tab.pivotFields?.length ? attachPivot : undefined)}>{t('Attach')}{selected.length ? ' (' + selected.length + ')' : ''}</button>
     </footer>}
+    {editingPivot && editingPivot.pivotUrl && !!tab.pivotFields?.length && createPortal(
+      <dialog ref={pivotDialog} className="flint-editor-dialog" data-surface="modal" aria-labelledby="flint-pivot-edit-title">
+        <div className="flint-edit">
+          <header className="flint-heading"><h1 id="flint-pivot-edit-title">{t('Edit pivot')} · #{editingPivot.id}</h1></header>
+          <form className="flint-panel flint-form" onSubmit={e => {
+            e.preventDefault()
+            e.stopPropagation()
+            void table.updatePivot(editingPivot.pivotUrl!, editPivotValues)
+          }}>
+            <PivotInputs
+              prefix={`edit-pivot-${tab.key}-${editingPivot.id}`}
+              fields={tab.pivotFields}
+              choices={tab.pivotChoices}
+              values={editPivotValues}
+              errors={pivotErrors}
+              disabled={busy}
+              onChange={(k, v) => setEditPivotValues(prev => ({ ...prev, [k]: v }))}
+            />
+            <footer className="flint-actions flint-editor-actions">
+              <button type="button" className="flint-button flint-button-secondary" disabled={writing} onClick={table.closePivot}>{t('Cancel')}</button>
+              <button type="submit" className="flint-button" disabled={busy}>{t('Save')}</button>
+            </footer>
+          </form>
+        </div>
+      </dialog>,
+      document.body,
+    )}
     {choosing && createPortal(<dialog className="flint-editor-dialog flint-relation-picker" ref={dialog} data-wide="" data-surface="modal"
       aria-labelledby="flint-attach-title">
       <div className="flint-edit">

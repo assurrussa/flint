@@ -370,6 +370,9 @@ func compileModel[T any](def resource.Definition[T], options Options[T]) (*store
 	knownFields := make(map[string]bool, len(descriptor.Fields))
 	for _, field := range descriptor.Fields {
 		knownFields[field.Key] = true
+		for _, pf := range field.PivotFields {
+			knownFields[field.Key+"."+pf.Key] = true
+		}
 	}
 
 	return &store[T]{
@@ -718,6 +721,14 @@ func (s *store[T]) Definition() resource.Descriptor {
 			cloned := *tagsCfg
 			cloned.Suggestions = slices.Clone(tagsCfg.Suggestions)
 			descriptor.Fields[i].Tags = &cloned
+		}
+		if len(descriptor.Fields[i].PivotFields) > 0 {
+			descriptor.Fields[i].PivotFields = clonePivotFields(descriptor.Fields[i].PivotFields)
+		}
+		if qc := descriptor.Fields[i].QuickCreate; qc != nil {
+			cloned := *qc
+			cloned.Fields = slices.Clone(qc.Fields)
+			descriptor.Fields[i].QuickCreate = &cloned
 		}
 		if input := descriptor.Fields[i].TranslationInput; input != nil {
 			cloned := *input

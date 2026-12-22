@@ -153,6 +153,21 @@ func (s *store[T]) staticFormChoicesFor(op resource.Operation, record resource.R
 		}
 		record.Choices[field.field.Key] = field.staticChoices(record.Values[field.field.Key])
 	}
+	for _, m := range s.many {
+		f := m.metadata()
+		if len(m.pivotSpecs()) == 0 || !fp.canWrite(f, op) {
+			continue
+		}
+		for _, spec := range m.pivotSpecs() {
+			if len(spec.field.Options) == 0 || !pivotFieldAllowed(fp, f.Key, spec.field, op) {
+				continue
+			}
+			if record.Choices == nil {
+				record.Choices = make(map[string][]resource.Choice)
+			}
+			record.Choices[f.Key+"."+spec.field.Key] = slices.Clone(spec.field.Options)
+		}
+	}
 	return record
 }
 

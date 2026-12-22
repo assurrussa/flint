@@ -72,7 +72,7 @@ func (s *store[T]) checkManyMutationPolicy(
 		if fp.canRead(f) {
 			problems[f.Key] = fieldProblem{code: fieldReadOnlyCode, message: fieldReadOnlyMessage}
 		} else {
-			problems[formErrorKey] = fieldProblem{code: "unknown_field", message: "The request contains an unknown field."}
+			problems[formErrorKey] = fieldProblem{code: unknownFieldCode, message: unknownFieldMessage}
 		}
 	}
 	if len(problems) != 0 {

@@ -54,7 +54,7 @@ func validateValuesFor[V any](
 		}
 	}
 	if matched != len(supplied) {
-		problems["_form"] = fieldProblem{code: "unknown_field", message: "The request contains an unknown field."}
+		problems["_form"] = fieldProblem{code: unknownFieldCode, message: unknownFieldMessage}
 	}
 	if len(problems) != 0 {
 		return nil, codedValidation(problems)

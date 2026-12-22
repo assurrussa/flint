@@ -37,6 +37,8 @@ type ResourceListRow struct {
 	DuplicateURL   string                      `json:"duplicateUrl,omitempty"`
 	ID             string                      `json:"id"`
 	Values         map[string]any              `json:"values"`
+	Pivot          map[string]any              `json:"pivot,omitempty"`
+	PivotURL       string                      `json:"pivotUrl,omitempty"`
 	FileInfo       map[string]ResourceFileInfo `json:"fileInfo,omitempty"`
 	HistoryViewURL string                      `json:"historyViewUrl,omitempty"`
 	HistoryURL     string                      `json:"historyUrl,omitempty"`

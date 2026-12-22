@@ -186,10 +186,26 @@ func (m *manager[T, R]) Update(
 const maxAttach = 100
 
 func (m *manager[T, R]) Attach(ctx context.Context, parentID string, ids []string) error {
+	return m.AttachWithPivot(ctx, parentID, ids, nil)
+}
+
+func (m *manager[T, R]) AttachWithPivot(
+	ctx context.Context, parentID string, ids []string, pivot map[string]json.RawMessage,
+) error {
 	if m.spec.attach == nil {
 		return resource.ErrForbidden
 	}
 	if len(ids) == 0 || len(ids) > maxAttach {
+		return resource.ErrInvalidQuery
+	}
+	var pivotVals db.Values
+	if len(m.pivot) > 0 {
+		var err error
+		pivotVals, _, err = decodePivotInput(m.pivot, pivot, resource.Create, true, nil, "")
+		if err != nil {
+			return err
+		}
+	} else if len(pivot) > 0 {
 		return resource.ErrInvalidQuery
 	}
 	// Always acquire child locks in the same order. A repeated selection is a
@@ -206,11 +222,11 @@ func (m *manager[T, R]) Attach(ctx context.Context, parentID string, ids []strin
 		if err != nil {
 			return err
 		}
-		return m.attachRows(tx, parent, ids)
+		return m.attachRows(tx, parent, ids, pivotVals)
 	})
 }
 
-func (m *manager[T, R]) attachRows(ctx context.Context, parent *T, ids []string) error {
+func (m *manager[T, R]) attachRows(ctx context.Context, parent *T, ids []string, pivotVals db.Values) error {
 	q, err := m.query(ctx, parent, nil, true)
 	if err != nil {
 		return err
@@ -244,11 +260,21 @@ func (m *manager[T, R]) attachRows(ctx context.Context, parent *T, ids []string)
 			return err
 		}
 	}
-	if err := model.AttachTo(ctx, parent, m.Key(), rows...); err != nil {
-		if db.IsUniqueViolation(err) {
+	var attachErr error
+	if len(pivotVals) > 0 {
+		links := make(map[*R]db.Values, len(rows))
+		for i := range rows {
+			links[&rows[i]] = maps.Clone(pivotVals)
+		}
+		attachErr = model.AttachWith(ctx, parent, links, m.Key())
+	} else {
+		attachErr = model.AttachTo(ctx, parent, m.Key(), rows...)
+	}
+	if attachErr != nil {
+		if db.IsUniqueViolation(attachErr) {
 			return &resource.ValidationError{Fields: map[string]string{"ids": "A selected record is already linked."}}
 		}
-		return err
+		return attachErr
 	}
 	// A native scope may filter on the pivot. Attach does not enforce that
 	// scope, so a link which would disappear must roll back the entire batch.
@@ -297,5 +323,48 @@ func (m *manager[T, R]) Detach(ctx context.Context, parentID, id string) error {
 			return errors.New("relation requires unique parent and target pairs")
 		}
 		return m.logLinks(tx, parent, "relation.detached", []string{id})
+	})
+}
+
+func (m *manager[T, R]) UpdatePivot(
+	ctx context.Context, parentID, id string, pivot map[string]json.RawMessage,
+) error {
+	if len(m.pivot) == 0 || (m.spec.attach == nil && m.spec.detach == nil) {
+		return resource.ErrForbidden
+	}
+	if !accesscheck.AllowsMutation(ctx) {
+		return resource.ErrForbidden
+	}
+	dbVals, pubVals, err := decodePivotInput(m.pivot, pivot, resource.Update, false, nil, "")
+	if err != nil {
+		return err
+	}
+	if len(dbVals) == 0 {
+		return nil
+	}
+	txCtx, err := m.parent.writeContext(ctx)
+	if err != nil {
+		return err
+	}
+	return db.Transaction(txCtx, func(tx context.Context) error {
+		parent, err := m.writableParent(tx, parentID, true)
+		if err != nil {
+			return err
+		}
+		row, err := m.child(tx, parent, id, true)
+		if err != nil {
+			return err
+		}
+		check := m.spec.attach
+		if check == nil {
+			check = m.spec.detach
+		}
+		if err := check(writeAuthorityContext(tx), *parent, *row); err != nil {
+			return err
+		}
+		if err := model.UpdateJoinRow(tx, parent, row, dbVals, m.Key()); err != nil {
+			return err
+		}
+		return m.logPivotUpdate(tx, parent, id, pubVals)
 	})
 }

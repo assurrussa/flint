@@ -467,6 +467,9 @@ func (h resourceHandler) createForm(r *web.Request) *web.Response {
 	if err := h.putReactive(r, props, record, nil); err != nil {
 		return h.resourceError(r, err)
 	}
+	if err := h.putQuickCreate(r, props, definition, resource.Create); err != nil {
+		return h.resourceError(r, err)
+	}
 	if managers, ok := h.managers(); ok && managers.HasManagers() && props["submitUrl"] != nil {
 		props["hasRelations"] = true
 	}
@@ -516,6 +519,9 @@ func (h resourceHandler) editForm(r *web.Request) *web.Response {
 		return h.resourceError(r, err)
 	}
 	if err := h.putReactive(r, props, record, nil); err != nil {
+		return h.resourceError(r, err)
+	}
+	if err := h.putQuickCreate(r, props, definition, resource.Update); err != nil {
 		return h.resourceError(r, err)
 	}
 	if sections != nil && props["submitUrl"] != nil {

@@ -1305,5 +1305,7 @@ export const russianMessages: Record<string, string> = {
   'error.appearance_forbidden': 'У вас нет права менять оформление проекта.',
   'error.appearance_signin': 'Войдите, чтобы сохранить оформление.',
   'error.unauthenticated': 'Войдите, чтобы продолжить.',
+  'Edit pivot': 'Атрибуты связи',
+  'Relation updated.': 'Связь обновлена.',
   'error.sso_unavailable': 'Проверка SSO временно недоступна. Изменения не сохранены. Повторите попытку.',
 }

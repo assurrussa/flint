@@ -2,6 +2,7 @@ package laravelmodel
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -26,6 +27,7 @@ type Collection[T, R any] struct {
 	name, target, title string
 	titles              map[string]string
 	columns             []string
+	pivotFields         []resource.Field
 	count, create, edit bool
 	attach, detach      func(context.Context, T, R) error
 	invalidPolicy       bool
@@ -86,12 +88,19 @@ func (c Collection[T, R]) AllowDetach(check func(context.Context, T, R) error) C
 	return c
 }
 
+// PivotFields declares editable scalar attributes stored on a belongs_to_many join table.
+func (c Collection[T, R]) PivotFields(pivotFields ...resource.Field) Collection[T, R] {
+	c.pivotFields = clonePivotFields(pivotFields)
+	return c
+}
+
 // Manager handles a single tab. Neither a target key nor a foreign key comes
 // from the request. All operations resolve the saved parent again.
 type Manager interface {
 	Key() string
 	Target() Compiled
 	Columns() []string
+	PivotFields() []resource.Field
 	ParentField() string
 	List(ctx context.Context, parentID string, query resource.Query, candidates bool) (ManagerPage, error)
 	Form(ctx context.Context, parentID, id string) (resource.Record, error)
@@ -103,6 +112,8 @@ type Manager interface {
 	Create(ctx context.Context, parentID string, mutation resource.Mutation) (resource.Record, error)
 	Update(ctx context.Context, parentID, id string, mutation resource.Mutation) (resource.UpdateOutcome, error)
 	Attach(ctx context.Context, parentID string, ids []string) error
+	AttachWithPivot(ctx context.Context, parentID string, ids []string, pivot map[string]json.RawMessage) error
+	UpdatePivot(ctx context.Context, parentID, id string, pivot map[string]json.RawMessage) error
 	Detach(ctx context.Context, parentID, id string) error
 }
 
@@ -112,12 +123,16 @@ type ManagerInfo struct {
 	Titles               map[string]string
 	Count                *int
 	CanCreate, CanAttach bool
+	CanUpdatePivot       bool
+	PivotFields          []resource.Field
+	PivotChoices         map[string][]resource.Choice
 }
 
 // ManagerPage separates pair actions from ordinary row permissions.
 type ManagerPage struct {
 	resource.Page
 	CanAttach, CanDetach map[string]bool
+	CanUpdatePivot       bool
 }
 
 type boundManager[T any] interface {
@@ -129,11 +144,14 @@ type boundManager[T any] interface {
 }
 
 type manager[T, R any] struct {
-	spec    Collection[T, R]
-	kind    string
-	parent  *store[T]
-	target  *store[R]
-	foreign binding
+	spec        Collection[T, R]
+	kind        string
+	parent      *store[T]
+	target      *store[R]
+	foreign     binding
+	join        joinTableSpec
+	pivot       []compiledPivotField
+	pivotPublic []resource.Field
 }
 
 // BindManagers resolves references after registration, including self-references.
@@ -229,11 +247,12 @@ func (m *manager[T, R]) mutable() bool {
 	return m.spec.create || m.spec.edit || m.spec.attach != nil || m.spec.detach != nil
 }
 
-func (m *manager[T, R]) Key() string           { return m.spec.name }
-func (m *manager[T, R]) developerKind() string { return m.kind }
-func (m *manager[T, R]) Target() Compiled      { return m.target }
-func (m *manager[T, R]) Columns() []string     { return slices.Clone(m.spec.columns) }
-func (m *manager[T, R]) ParentField() string   { return m.foreign.field.Key }
+func (m *manager[T, R]) Key() string                   { return m.spec.name }
+func (m *manager[T, R]) developerKind() string         { return m.kind }
+func (m *manager[T, R]) Target() Compiled              { return m.target }
+func (m *manager[T, R]) Columns() []string             { return slices.Clone(m.spec.columns) }
+func (m *manager[T, R]) PivotFields() []resource.Field { return clonePivotFields(m.pivotPublic) }
+func (m *manager[T, R]) ParentField() string           { return m.foreign.field.Key }
 
 func (m *manager[T, R]) validate() (err error) {
 	// Laravel reports bad relation tags and incompatible key mappings by panic.
@@ -272,12 +291,24 @@ func (m *manager[T, R]) validate() (err error) {
 		if c.attach != nil || c.detach != nil {
 			return errors.New("has_many cannot attach or detach")
 		}
+		if err := validatePivotFieldsSupported(len(c.pivotFields) > 0, kind); err != nil {
+			return err
+		}
 		if err := m.bindForeign(options); err != nil {
 			return err
 		}
 	case belongsToManyKind:
 		if c.create || c.edit {
 			return errors.New("belongs_to_many only supports attach and detach")
+		}
+		if len(c.pivotFields) > 0 {
+			pivotSpecs, pivotPublic, err := compilePivotFields(c.pivotFields)
+			if err != nil {
+				return err
+			}
+			m.pivot = pivotSpecs
+			m.pivotPublic = pivotPublic
+			m.join = resolveJoinTableSpec[T, R](options)
 		}
 	default:
 		return errors.New("expected has_many or belongs_to_many")
