@@ -254,6 +254,24 @@ func Filterable() Option {
 	return func(field *resource.Field) { field.Filter = true }
 }
 
+// FilterMultiSelect adds a multi-value WHERE col IN (...) filter for this field.
+func FilterMultiSelect() Option {
+	return func(field *resource.Field) {
+		field.Filter = true
+		field.FilterMulti = true
+	}
+}
+
+// MinItems sets the minimum number of items required for multi-value fields.
+func MinItems(limit int) Option {
+	return func(field *resource.Field) { field.MinItems = limit }
+}
+
+// MaxItems sets the maximum number of items allowed for multi-value fields.
+func MaxItems(limit int) Option {
+	return func(field *resource.Field) { field.MaxItems = limit }
+}
+
 // Sortable allows server-side list ordering by this readable field.
 func Sortable() Option {
 	return func(field *resource.Field) { field.Sortable = true }

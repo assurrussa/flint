@@ -1,11 +1,27 @@
-import type { FormEvent, ReactNode } from 'react'
+import { useState, type FormEvent, type ReactNode } from 'react'
 
-import { toggleChecked, type ListFilter } from '../shared/list.ts'
+import { parseMultiFilter, toggleChecked, type ListFilter } from '../shared/list.ts'
 import { localized } from '../shared/locale.ts'
 import { preventRepeatedEnter } from '../shared/navigation.ts'
 import { isRangeFilterKind, parseRange } from '../shared/temporal.ts'
+import { ChoicePicker } from './ChoicePicker.tsx'
 import { Icon } from './Icon.tsx'
 import { useLocale } from './locale.ts'
+
+function MultiFilterControl({ id, name, label, tip, choices, initial }: {
+  id: string; name: string; label: string; tip?: string
+  choices: NonNullable<ListFilter['choices']>; initial: string
+}) {
+  const [selected, setSelected] = useState<string[]>(() => parseMultiFilter(initial))
+  return (
+    <div className="flint-field" data-flint-tooltip={tip}>
+      <label htmlFor={id}>{label}</label>
+      <ChoicePicker id={id} label={label} multiple listOnly choices={choices} value={selected}
+        onChange={next => setSelected(Array.isArray(next) ? next : [])} />
+      <input type="hidden" name={name} value={selected.join(',')} />
+    </div>
+  )
+}
 
 function FilterControl({ filter, value }: { filter: ListFilter, value: string }) {
   const { language, t } = useLocale()
@@ -24,7 +40,10 @@ function FilterControl({ filter, value }: { filter: ListFilter, value: string })
     const inputType = filter.kind === 'date_range' ? 'date' : 'text'
     const inputMode = filter.kind === 'int_range' ? 'numeric'
       : filter.kind === 'decimal_range' || filter.kind === 'number_range' ? 'decimal' : undefined
-    return (
+    if (filter.kind === 'multiselect' && filter.choices) {
+    return <MultiFilterControl id={id} name={name} label={label} tip={tip} choices={filter.choices} initial={value} />
+  }
+  return (
       <div className="flint-field" data-flint-tooltip={tip}>
         <label htmlFor={id + '-from'}>{label}</label>
         <div className="flint-range-filter">
@@ -36,6 +55,9 @@ function FilterControl({ filter, value }: { filter: ListFilter, value: string })
         </div>
       </div>
     )
+  }
+  if (filter.kind === 'multiselect' && filter.choices) {
+    return <MultiFilterControl id={id} name={name} label={label} tip={tip} choices={filter.choices} initial={value} />
   }
   return (
     <div className="flint-field" data-flint-tooltip={tip}>

@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"go.laravel.com/date"
 	"go.laravel.com/numeric"
@@ -21,6 +22,7 @@ import (
 const (
 	defaultMaxJSONBytes = 64 << 10
 	defaultMaxJSONDepth = 16
+	tooManyItemsCode    = "too_many_items"
 )
 
 var (
@@ -37,7 +39,8 @@ func isDBJSONType(typ reflect.Type) bool {
 
 func isNativeTypedKind(kind string) bool {
 	switch kind {
-	case resource.Date, resource.DateTime, resource.Decimal, resource.Float, resource.JSON:
+	case resource.Date, resource.DateTime, resource.Decimal, resource.Float, resource.JSON,
+		resource.KeyValue, resource.JSONRepeater, resource.Tags:
 		return true
 	default:
 		return false
@@ -62,7 +65,7 @@ func compatibleFieldType(field resource.Field, typ reflect.Type) error {
 		if typ.Kind() == reflect.Float64 {
 			return nil
 		}
-	case resource.JSON:
+	case resource.JSON, resource.KeyValue, resource.JSONRepeater, resource.Tags:
 		if field.Sortable || field.Filter || field.Searchable {
 			return errors.New("JSON fields cannot be sorted, filtered or searched")
 		}
@@ -131,6 +134,24 @@ func (b binding) decodeExtraJSON(raw json.RawMessage, operation resource.Operati
 		return b.wrapExtra(reflect.ValueOf(val), operation), fieldProblem{}, true
 	case resource.JSON:
 		val, problem := b.decodeJSONRaw(trimmed)
+		if problem.code != "" {
+			return nil, problem, true
+		}
+		return val, fieldProblem{}, true
+	case resource.KeyValue:
+		val, problem := b.decodeKeyValueRaw(trimmed)
+		if problem.code != "" {
+			return nil, problem, true
+		}
+		return val, fieldProblem{}, true
+	case resource.JSONRepeater:
+		val, problem := b.decodeJSONRepeaterRaw(trimmed)
+		if problem.code != "" {
+			return nil, problem, true
+		}
+		return val, fieldProblem{}, true
+	case resource.Tags:
+		val, problem := b.decodeTagsRaw(trimmed)
 		if problem.code != "" {
 			return nil, problem, true
 		}
@@ -261,6 +282,132 @@ func (b binding) decodeJSONRaw(trimmed []byte) (any, fieldProblem) {
 	return target.Elem().Interface(), fieldProblem{}
 }
 
+func (b binding) decodeKeyValueRaw(trimmed []byte) (any, fieldProblem) {
+	var pairs map[string]string
+	if err := json.Unmarshal(trimmed, &pairs); err != nil || pairs == nil {
+		return nil, b.invalidValue()
+	}
+	if b.field.Required && len(pairs) == 0 {
+		return nil, requiredFieldProblem()
+	}
+	cfg := b.field.KeyValue
+	if cfg != nil && cfg.MaxPairs > 0 && len(pairs) > cfg.MaxPairs {
+		return nil, fieldProblem{code: tooManyItemsCode, message: "Too many key-value pairs."}
+	}
+	cleaned := make(map[string]string, len(pairs))
+	for k, v := range pairs {
+		key := strings.TrimSpace(k)
+		if key == "" {
+			return nil, fieldProblem{code: "invalid_key", message: "Keys must not be empty."}
+		}
+		if cfg != nil && cfg.MaxKeyLength > 0 && utf8.RuneCountInString(key) > cfg.MaxKeyLength {
+			return nil, fieldProblem{code: "key_too_long", message: "Key exceeds the maximum length."}
+		}
+		if cfg != nil && cfg.MaxValueLength > 0 && utf8.RuneCountInString(v) > cfg.MaxValueLength {
+			return nil, fieldProblem{code: "value_too_long", message: "Value exceeds the maximum length."}
+		}
+		cleaned[key] = v
+	}
+	normalized, err := json.Marshal(cleaned)
+	if err != nil {
+		return nil, b.invalidValue()
+	}
+	return b.decodeJSONRaw(normalized)
+}
+
+func (b binding) decodeJSONRepeaterRaw(trimmed []byte) (any, fieldProblem) {
+	var rows []map[string]any
+	if err := json.Unmarshal(trimmed, &rows); err != nil {
+		return nil, b.invalidValue()
+	}
+	cfg := b.field.JSONRepeater
+	minItems := b.field.MinItems
+	maxItems := b.field.MaxItems
+	if cfg != nil {
+		if cfg.MinItems > minItems {
+			minItems = cfg.MinItems
+		}
+		if cfg.MaxItems > 0 {
+			maxItems = cfg.MaxItems
+		}
+	}
+	if b.field.Required && len(rows) == 0 {
+		return nil, requiredFieldProblem()
+	}
+	if minItems > 0 && len(rows) < minItems {
+		return nil, fieldProblem{code: "too_few_items", message: "Add more items to meet the minimum."}
+	}
+	if maxItems > 0 && len(rows) > maxItems {
+		return nil, fieldProblem{code: tooManyItemsCode, message: "Remove items to stay within the limit."}
+	}
+	if cfg != nil && len(cfg.Fields) > 0 {
+		for _, row := range rows {
+			if problem := validateJSONRepeaterRow(row, cfg.Fields); problem.code != "" {
+				return nil, problem
+			}
+		}
+	}
+	return b.decodeJSONRaw(trimmed)
+}
+
+func validateJSONRepeaterRow(row map[string]any, subfields []resource.Field) fieldProblem {
+	for _, sf := range subfields {
+		raw, exists := row[sf.Key]
+		text := strings.TrimSpace(fmt.Sprint(raw))
+		if sf.Required && (!exists || raw == nil || text == "") {
+			return requiredFieldProblem()
+		}
+		if sf.MaxLength > 0 && exists && raw != nil {
+			if strVal, ok := raw.(string); ok && utf8.RuneCountInString(strVal) > sf.MaxLength {
+				return fieldProblem{code: "too_long", message: "Item field exceeds the maximum length."}
+			}
+		}
+	}
+	return fieldProblem{}
+}
+
+func (b binding) decodeTagsRaw(trimmed []byte) (any, fieldProblem) {
+	var rawTags []string
+	if err := json.Unmarshal(trimmed, &rawTags); err != nil {
+		return nil, b.invalidValue()
+	}
+	cfg := b.field.Tags
+	maxItems := b.field.MaxItems
+	if cfg != nil && cfg.MaxItems > 0 {
+		maxItems = cfg.MaxItems
+	}
+	seen := make(map[string]struct{}, len(rawTags))
+	cleaned := make([]string, 0, len(rawTags))
+	for _, item := range rawTags {
+		tag := strings.TrimSpace(item)
+		if tag == "" {
+			continue
+		}
+		if cfg != nil && cfg.MaxTagLength > 0 && utf8.RuneCountInString(tag) > cfg.MaxTagLength {
+			return nil, fieldProblem{code: "tag_too_long", message: "Tag exceeds the maximum length."}
+		}
+		if _, dup := seen[tag]; dup {
+			continue
+		}
+		seen[tag] = struct{}{}
+		cleaned = append(cleaned, tag)
+	}
+	if b.field.Required && len(cleaned) == 0 {
+		return nil, requiredFieldProblem()
+	}
+	if b.field.MinItems > 0 && len(cleaned) < b.field.MinItems {
+		return nil, fieldProblem{code: "too_few_items", message: "Add more tags to meet the minimum."}
+	}
+	if maxItems > 0 && len(cleaned) > maxItems {
+		return nil, fieldProblem{code: tooManyItemsCode, message: "Too many tags."}
+	}
+	normalized, err := json.Marshal(cleaned)
+	if err != nil {
+		return nil, b.invalidValue()
+	}
+	return b.decodeJSONRaw(normalized)
+}
+
 func checkJSONDepth(raw []byte, maxDepth int) error {
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	depth := 0
@@ -312,6 +459,27 @@ func (b binding) decodeExtraGoValue(input any, operation resource.Operation) (an
 			return nil, b.invalidValue(), true
 		}
 		val, problem := b.decodeJSONRaw(raw)
+		return val, problem, true
+	case resource.KeyValue:
+		raw, err := json.Marshal(input)
+		if err != nil {
+			return nil, b.invalidValue(), true
+		}
+		val, problem := b.decodeKeyValueRaw(raw)
+		return val, problem, true
+	case resource.JSONRepeater:
+		raw, err := json.Marshal(input)
+		if err != nil {
+			return nil, b.invalidValue(), true
+		}
+		val, problem := b.decodeJSONRepeaterRaw(raw)
+		return val, problem, true
+	case resource.Tags:
+		raw, err := json.Marshal(input)
+		if err != nil {
+			return nil, b.invalidValue(), true
+		}
+		val, problem := b.decodeTagsRaw(raw)
 		return val, problem, true
 	default:
 		return nil, fieldProblem{}, false
@@ -450,7 +618,7 @@ func (b binding) publicExtraValue(value reflect.Value) (any, bool) {
 			return nil, true
 		}
 		return f, true
-	case resource.JSON:
+	case resource.JSON, resource.KeyValue, resource.JSONRepeater, resource.Tags:
 		return value.Interface(), true
 	default:
 		return nil, false

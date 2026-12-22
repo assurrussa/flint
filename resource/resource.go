@@ -56,6 +56,18 @@ const (
 	Float = "float"
 	// JSON is a structured document backed by go.laravel.com/db.JSON[T].
 	JSON = "json"
+	// KeyValue stores a string-to-string dictionary in a Laravel db.JSON[map[string]string] column.
+	KeyValue = "keyvalue"
+	// Color stores a validated #RRGGBB hex color string.
+	Color = "color"
+	// Markdown stores Markdown text edited in a lazy-loaded split editor with safe preview.
+	Markdown = "markdown"
+	// Code stores source code text edited in a lazy-loaded code editor.
+	Code = "code"
+	// JSONRepeater stores a structured slice of items in a single db.JSON[[]Item] column.
+	JSONRepeater = "json_repeater"
+	// Tags stores free-form string tag chips in a db.JSON[[]string] column.
+	Tags = "tags"
 	// Select stores one configured string key.
 	Select = "select"
 	// MultiSelect stores configured string keys in a Laravel JSON column.
@@ -108,6 +120,40 @@ func (s SlugOptions) Suggest(text string) string {
 		text = str.ASCII(text)
 	}
 	return str.Slug(text)
+}
+
+// KeyValueConfig configures a KeyValue map editor field.
+type KeyValueConfig struct {
+	KeyLabel         string `json:"keyLabel,omitempty"`
+	ValueLabel       string `json:"valueLabel,omitempty"`
+	KeyPlaceholder   string `json:"keyPlaceholder,omitempty"`
+	ValuePlaceholder string `json:"valuePlaceholder,omitempty"`
+	MaxPairs         int    `json:"maxPairs,omitempty"`
+	MaxKeyLength     int    `json:"maxKeyLength,omitempty"`
+	MaxValueLength   int    `json:"maxValueLength,omitempty"`
+}
+
+// CodeConfig configures a lazy-loaded code editor field.
+type CodeConfig struct {
+	Language    string `json:"language,omitempty"`
+	LineNumbers bool   `json:"lineNumbers,omitempty"`
+	Rows        int    `json:"rows,omitempty"`
+}
+
+// JSONRepeaterConfig configures an inline JSON array repeater backed by db.JSON[[]Item].
+type JSONRepeaterConfig struct {
+	Fields      []Field `json:"fields"`
+	MinItems    int     `json:"minItems,omitempty"`
+	MaxItems    int     `json:"maxItems,omitempty"`
+	Reorderable bool    `json:"reorderable,omitempty"`
+	AddLabel    string  `json:"addLabel,omitempty"`
+}
+
+// TagsConfig configures free-form string tags backed by db.JSON[[]string].
+type TagsConfig struct {
+	MaxItems     int      `json:"maxItems,omitempty"`
+	MaxTagLength int      `json:"maxTagLength,omitempty"`
+	Suggestions  []string `json:"suggestions,omitempty"`
 }
 
 // Field declares a public form, list, or filter field. Column defaults to Key.
@@ -170,6 +216,16 @@ type Field struct {
 	Tree *Tree `json:"tree,omitempty"`
 	// Gallery binds this virtual field to an ordered attachment resource.
 	Gallery *GalleryUpload `json:"gallery,omitempty"`
+	// KeyValue configures a KeyValue field backed by db.JSON[map[string]string].
+	KeyValue *KeyValueConfig `json:"keyValue,omitempty"`
+	// Code configures a lazy-loaded Code editor field.
+	Code *CodeConfig `json:"code,omitempty"`
+	// JSONRepeater configures a JSONRepeater field backed by db.JSON[[]Item].
+	JSONRepeater *JSONRepeaterConfig `json:"jsonRepeater,omitempty"`
+	// Tags configures a free-form Tags field backed by db.JSON[[]string].
+	Tags *TagsConfig `json:"tags,omitempty"`
+	// FilterMulti enables multi-value WHERE col IN (...) filtering for this field.
+	FilterMulti bool `json:"-"`
 	// ListText is the typed server formatter set by fields.DisplayUsing.
 	ListText any `json:"-"`
 	// ListLink is the typed, context-aware link configured by fields.LinkUsing

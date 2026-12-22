@@ -9,7 +9,7 @@ export interface FormField extends TextOptions {
   searchUrl?: string
   maxItems?: number
   tagCreate?: { field: string, mode: 'save' | 'enter' | 'temporary', url?: string, draft?: string }
-  inputType?: 'email' | 'number' | 'date' | 'time'
+  inputType?: 'email' | 'number' | 'date' | 'time' | 'datetime-local' | 'color'
   hint?: string
   readOnly?: boolean
   choices?: readonly { value: string; label: string }[]
@@ -19,9 +19,9 @@ export type FormValue = string | boolean
 export type FormValues = Record<string, FormValue>
 
 export interface SelectionField extends Omit<FormField, 'kind'> {
-  kind: FormField['kind'] | 'multiselect'
+  kind: FormField['kind'] | 'multiselect' | 'tags' | 'keyvalue'
 }
-export type SelectionValues = Record<string, FormValue | string[]>
+export type SelectionValues = Record<string, FormValue | string[] | Record<string, string>>
 
 export interface FormProps {
   fields: readonly FormField[]
@@ -44,13 +44,17 @@ export function formControls({ fields, values, errors, disabled, translateLimit 
     const value = Object.hasOwn(values, field.key) ? values[field.key] : undefined
     const options = field.choices ?? []
     const native = field.kind === 'text' && field.inputType
-    const inputType = native && ['email', 'number', 'date', 'time'].includes(native) ? native : 'text'
+    const inputType = native && ['email', 'number', 'date', 'time', 'datetime-local', 'color'].includes(native) ? native : 'text'
     const step = inputType === 'number' ? 'any' : inputType === 'time' ? 1 : undefined
     const limit = textLimit(field, value, rejected === field.key, translateLimit)
     const description = [field.tooltip && id + '-tip', limit?.visible && id + '-limit', field.hint && id + '-hint', error && id + '-error'].filter(Boolean).join(' ')
     const choice = field.kind === 'select' || field.kind === 'checkbox' || field.kind === 'multiselect'
+    const entries = field.kind === 'keyvalue' && value && typeof value === 'object' && !Array.isArray(value)
+      ? Object.entries(value as Record<string, string>).map(([k, v]) => ({ key: k, value: String(v ?? '') }))
+      : []
     return {
       selected: Array.isArray(value) ? value : [],
+      entries,
       ...field, id, limit, error, inputType, step, value: typeof value === 'string' ? value : '', checked: value === true,
       options, blank: field.kind === 'select' && !options.some(choice => choice.value === ''),
       // A retired option can still be the stored value. Keep it visible until the user chooses a replacement.

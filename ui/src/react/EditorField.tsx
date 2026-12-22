@@ -23,6 +23,12 @@ const GalleryEditor = lazy(async () => ({ default: (await import('./GalleryEdito
 import { ResourceFileField } from './ResourceFileField.tsx'
 import { HtmlEditor } from './HtmlEditor.tsx'
 import { RichTextField } from './RichTextField.tsx'
+import { ColorField } from './ColorField.tsx'
+import { KeyValueField } from './KeyValueField.tsx'
+import { JSONRepeaterField } from './JSONRepeaterField.tsx'
+import { TagsField } from './TagsField.tsx'
+const MarkdownEditor = lazy(() => import('./MarkdownEditor.tsx'))
+const CodeEditor = lazy(() => import('./CodeEditor.tsx'))
 const Rating = lazy(async () => ({ default: (await import('./Rating.tsx')).Rating }))
 
 const customFields = registeredFields as Record<string, ComponentType<ReactFieldProps>>
@@ -166,6 +172,27 @@ export function EditorField({ prefix, field, slug, translation, previewAside, ch
                   setJsonText(raw)
                   onChange(parseJSONDraft(raw).value)
                 }} />
+          : field.kind === 'keyvalue'
+            ? <KeyValueField id={id} field={field} value={value} disabled={disabled} errorId={errorID} onChange={onChange} />
+          : field.kind === 'color'
+            ? <ColorField id={id} value={value} disabled={disabled} required={field.required} errorId={errorID}
+                placeholder={attributes.placeholder} onChange={onChange} />
+          : field.kind === 'markdown'
+            ? <Suspense fallback={null}>
+                <MarkdownEditor id={id} value={typeof value === 'string' ? value : ''} disabled={disabled}
+                  required={field.required} errorId={errorID} placeholder={attributes.placeholder} onChange={onChange} />
+              </Suspense>
+          : field.kind === 'code'
+            ? <Suspense fallback={null}>
+                <CodeEditor id={id} value={typeof value === 'string' ? value : ''} language={field.code?.language}
+                  lineNumbers={field.code?.lineNumbers ?? true} rows={field.code?.rows ?? 8}
+                  disabled={disabled} required={field.required} errorId={errorID} placeholder={attributes.placeholder} onChange={onChange} />
+              </Suspense>
+          : field.kind === 'json_repeater'
+            ? <JSONRepeaterField id={id} field={field} value={value} disabled={disabled} errorId={errorID} onChange={onChange} />
+          : field.kind === 'tags'
+            ? <TagsField id={id} field={field} value={value} disabled={disabled} errorId={errorID}
+                placeholder={attributes.placeholder} onChange={onChange} />
           : field.kind === 'textarea'
             ? <textarea {...attributes} value={String(value ?? '')}
                 onChange={event => {

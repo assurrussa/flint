@@ -67,7 +67,11 @@ export function listFilters({ resource, filters }: Pick<ListProps, 'resource' | 
         label: localized(language, choice.label, choice.labels),
       }))
       const current = filters?.[filter.key]
-      if (current && !choices.some(choice => choice.value === current)) {
+      if (filter.kind === 'multiselect') {
+        for (const item of parseMultiFilter(current)) {
+          if (!choices.some(choice => choice.value === item)) choices.push({ value: item, label: item })
+        }
+      } else if (current && !choices.some(choice => choice.value === current)) {
         choices.push({ value: current, label: current })
       }
       return { ...filter, choices }
@@ -111,6 +115,12 @@ interface EmptyList {
 function filterLabelValue(filter: ListFilter, raw: string, language: Language) {
   if (raw === '') return translate(language, 'Empty string')
   if (filter.kind === 'toggle') return toggleChecked(raw) ? '' : translate(language, 'No')
+  if (filter.kind === 'multiselect') {
+    return parseMultiFilter(raw).map(item => {
+      const match = filter.choices?.find(choice => choice.value === item)
+      return match ? localized(language, match.label, match.labels) : item
+    }).join(', ')
+  }
   const choice = filter.choices?.find(item => item.value === raw)
   if (choice) return localized(language, choice.label, choice.labels)
   if (isRangeFilterKind(filter.kind)) return formatRangeChip(raw)
@@ -231,6 +241,19 @@ export function listSearchFilters(filters: Record<string, string>, key: string, 
   return next
 }
 
+export function parseMultiFilter(raw?: string): string[] {
+  if (!raw) return []
+  const seen = new Set<string>()
+  const out: string[] = []
+  for (const part of raw.split(',')) {
+    const trimmed = part.trim()
+    if (!trimmed || seen.has(trimmed)) continue
+    seen.add(trimmed)
+    out.push(trimmed)
+  }
+  return out
+}
+
 export function listFilterURL(props: ListLocation, form: FormData, view?: string) {
   const filters: Record<string, string> = {}
   for (const filter of resourceFilters(props.resource)) {
@@ -243,6 +266,13 @@ export function listFilterURL(props: ListLocation, form: FormData, view?: string
         ? formatRange(typeof from === 'string' ? from : '', typeof to === 'string' ? to : '')
         : String(form.get('filter.' + key) ?? '').trim()
       if (range !== '') filters[key] = range
+      continue
+    }
+    if (kind === 'multiselect') {
+      const items = form.getAll('filter.' + key)
+        .flatMap(entry => typeof entry === 'string' ? parseMultiFilter(entry) : [])
+      const unique = [...new Set(items)]
+      if (unique.length) filters[key] = unique.join(',')
       continue
     }
     const value = form.get('filter.' + key)

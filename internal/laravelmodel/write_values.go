@@ -158,6 +158,11 @@ func (b binding) decoded(value reflect.Value, operation resource.Operation) (any
 		problem := normalizeRichTextValue(value, b.field.Required, b.field.RichTextImages != nil && operation == resource.Update)
 		return value.Interface(), problem
 	}
+	if b.field.Kind == resource.Color {
+		if problem := normalizeColorValue(value, b.field.Required); problem.code != "" {
+			return nil, problem
+		}
+	}
 	if b.field.MaxLength > 0 {
 		text := reflect.Indirect(value)
 		if text.Kind() == reflect.String && utf8.RuneCountInString(text.String()) > b.field.MaxLength {
@@ -228,4 +233,53 @@ func blankString(value reflect.Value) bool {
 	}
 
 	return value.Kind() == reflect.String && strings.TrimSpace(value.String()) == ""
+}
+
+func isValidHexColor(s string) bool {
+	if len(s) != 7 || s[0] != '#' {
+		return false
+	}
+	for i := 1; i < 7; i++ {
+		c := s[i]
+		isDigit := c >= '0' && c <= '9'
+		isLower := c >= 'a' && c <= 'f'
+		isUpper := c >= 'A' && c <= 'F'
+		if !isDigit && !isLower && !isUpper {
+			return false
+		}
+	}
+	return true
+}
+
+func normalizeColorValue(value reflect.Value, required bool) fieldProblem {
+	target := value
+	if target.Kind() == reflect.Pointer {
+		if target.IsNil() {
+			if required {
+				return requiredFieldProblem()
+			}
+			return fieldProblem{}
+		}
+		target = target.Elem()
+	}
+	if target.Kind() != reflect.String {
+		return fieldProblem{code: "invalid_color", message: "Provide a valid #RRGGBB hex color."}
+	}
+	trimmed := strings.TrimSpace(target.String())
+	if trimmed == "" {
+		if required {
+			return requiredFieldProblem()
+		}
+		if target.CanSet() {
+			target.SetString("")
+		}
+		return fieldProblem{}
+	}
+	if !isValidHexColor(trimmed) {
+		return fieldProblem{code: "invalid_color", message: "Provide a valid #RRGGBB hex color."}
+	}
+	if target.CanSet() {
+		target.SetString(strings.ToLower(trimmed))
+	}
+	return fieldProblem{}
 }

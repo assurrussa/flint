@@ -27,7 +27,8 @@ export interface Field extends TextOptions {
   label: string
   labels?: Localized
   kind: 'text' | 'textarea' | 'html' | 'richtext' | 'boolean' | 'integer'
-    | 'date' | 'datetime' | 'decimal' | 'float' | 'json' | 'select' | 'multiselect' | string
+    | 'date' | 'datetime' | 'decimal' | 'float' | 'json' | 'keyvalue' | 'color'
+    | 'markdown' | 'code' | 'json_repeater' | 'tags' | 'select' | 'multiselect' | string
   read: boolean
   hideOnIndex?: boolean
   hideOnDetail?: boolean
@@ -47,6 +48,10 @@ export interface Field extends TextOptions {
   indexComponent?: string
   tree?: { leafOnly?: boolean }
   gallery?: { minItems?: number, maxItems?: number, allowCover?: boolean }
+  keyValue?: { keyLabel?: string, valueLabel?: string, keyPlaceholder?: string, valuePlaceholder?: string, maxPairs?: number, maxKeyLength?: number, maxValueLength?: number }
+  code?: { language?: string, lineNumbers?: boolean, rows?: number }
+  jsonRepeater?: { fields: Field[], minItems?: number, maxItems?: number, reorderable?: boolean, addLabel?: string }
+  tags?: { maxItems?: number, maxTagLength?: number, suggestions?: string[] }
   richTextPreset?: 'compact' | 'article'
   display?: GridImageDisplay
   upload?: { mode: 'multipart' | 'tus', preview?: 'image' | 'audio' | 'video' | 'media', mediaTypes: string[], maxBytes: number,
@@ -84,7 +89,9 @@ export interface FormLayout {
 
 export interface When {
   field?: string
+  op?: 'eq' | 'neq' | 'in' | 'not_in' | 'empty' | 'not_empty'
   equals?: string
+  values?: string[]
   all?: When[]
   any?: When[]
 }
