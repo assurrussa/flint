@@ -430,6 +430,16 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
     if (state.wizard && (state.busy || state.wizard.pending === 'load' || state.wizard.pending === 'check')) return
     if (state.wizard?.notice) show({ wizard: { ...state.wizard, notice: undefined } })
     cancelValidation(key)
+    const owner = fieldSection(key)
+    if (owner?.relations && state.values[key] !== value) {
+      for (const [dependent, drivers] of Object.entries(owner.relations)) {
+        if (drivers.includes(key)) {
+          edited[dependent] = null
+          sending?.touched.add(dependent)
+          clearError(dependent)
+        }
+      }
+    }
     // A new HTML control displays an absent value as null. Undo must
     // restore omission, including for a non-nullable string column.
     if (value === null && !Object.hasOwn(initial, key) && fields.some(field => field.key === key && field.kind === 'html')) {
@@ -440,7 +450,6 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
     sending?.touched.add(key)
     let section = state.section
     if (section?.notices.size) {
-      const owner = fieldSection(key)
       if (owner) {
         const notices = new Map(section.notices)
         notices.delete(owner.key)
@@ -648,6 +657,21 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
     show({ ...next, ...sectionErrors(state, conflict), section })
   }
 
+  function cancelSection(key: string) {
+    const draft = state.section
+    const group = fieldEntry(draft?.base.sections, key)
+    if (!draft || !group || draft.pending === key || draft.stopped || state.busy) return
+    if (draft.conflicts.has(key)) return resolveSection(key, false)
+    const notices = new Map(draft.notices)
+    notices.delete(key)
+    for (const field of Object.keys(group.values)) {
+      cancelValidation(field)
+      delete edited[field]
+    }
+    show({ ...draftValues(), ...sectionErrors(state, group), section: { ...draft, notices } })
+    if (props.reactive?.dependencies?.some(field => Object.hasOwn(group.values, field))) form?.refresh()
+  }
+
   async function saveSection(key: string) {
     const draft = state.section
     const group = fieldEntry(draft?.base.sections, key)
@@ -830,6 +854,7 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
   return {
     wizard,
     validateField,
+    cancelSection,
     saveSection,
     resolveSection,
     set,

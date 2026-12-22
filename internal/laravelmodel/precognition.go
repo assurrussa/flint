@@ -49,10 +49,16 @@ func bindPrecognition[T any](fields []binding, options *Options[T], presentation
 	var live []binding
 	for i, b := range fields {
 		f := b.field
+		_, conditional := presentation.Rules[f.Key]
+		if f.MaxLength > 0 && b.typ.Kind() == reflect.String && len(b.index) == 1 && !b.relation &&
+			f.Read && (f.Create || f.Update) && !conditional {
+			f.Precognitive = true
+			f.LiveRules = append(slices.Clone(f.LiveRules), rule.Max(f.MaxLength))
+			fields[i].field.Precognitive = true
+		}
 		if !f.Precognitive {
 			continue
 		}
-		_, conditional := presentation.Rules[f.Key]
 		if (f.Kind != resource.Text && f.Kind != resource.Textarea) || b.typ.Kind() != reflect.String ||
 			len(b.index) != 1 || b.relation || f.Upload != nil || !f.Read || (!f.Create && !f.Update) || conditional {
 			return fmt.Errorf("field %q: Precognition requires a readable, editable plain string", f.Key)
@@ -65,7 +71,14 @@ func bindPrecognition[T any](fields []binding, options *Options[T], presentation
 			return fmt.Errorf("field %q: Precognition requires validation rules", f.Key)
 		}
 		fields[i].field.LiveRules = rules
-		live = append(live, fields[i])
+		// The common decoder already enforces MaxLength on submitted fields.
+		// Do not reject unrelated patches to records predating a new limit.
+		if b.field.Precognitive {
+			if b.field.Required {
+				b.field.LiveRules = append([]validation.Rule{rule.Required}, b.field.LiveRules...)
+			}
+			live = append(live, b)
+		}
 	}
 	if len(live) != 0 {
 		options.ValidateCreate = withLiveRules(live, resource.Create, options.ValidateCreate)

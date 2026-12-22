@@ -20,14 +20,15 @@ const treePicker = process.env.FLINT_TEST_TREE_PICKER === '1';
 const gallery = process.env.FLINT_TEST_GALLERY === '1';
 const actions = process.env.FLINT_TEST_ACTIONS === '1';
 const imports = process.env.FLINT_TEST_IMPORTS === '1';
-const operations = process.env.FLINT_TEST_OPERATIONS === '1';
-const mcp = process.env.FLINT_TEST_MCP === '1';
+const commands = process.env.FLINT_TEST_MCP_COMMANDS === '1';
+const operations = commands || process.env.FLINT_TEST_OPERATIONS === '1';
+const mcp = commands || process.env.FLINT_TEST_MCP === '1';
 const remote = process.env.FLINT_TEST_MCP_REMOTE === '1';
 // The remote-client screens are tested against local fixtures only. Prevent
 // both Chromium and the Starter from contacting the example OAuth endpoints.
 const localOnly = { server: 'http://127.0.0.1:9', bypass: '127.0.0.1,localhost' };
 const remoteProposals = remote && process.env.FLINT_TEST_MCP_REMOTE_PROPOSALS === '1';
-const proposals = mcp && process.env.FLINT_TEST_MCP_PROPOSALS === '1';
+const proposals = commands || mcp && process.env.FLINT_TEST_MCP_PROPOSALS === '1';
 const adminDirectory = !!wizard || modelFields || inspector || posts || mcp || remote || operations || actions || imports || orders || !!sections || !!actionForms || !!batchEdit || staffProfiles || treePicker || gallery || relations || process.env.FLINT_TEST_ADMIN_DIRECTORY === '1';
 const monitoring = process.env.FLINT_TEST_MONITORING === '1';
 const messages = process.env.FLINT_TEST_MESSAGES === '1';
@@ -106,6 +107,7 @@ export default defineConfig({
     relations ? {testMatch: ['**/relation-manager.spec.js', '**/collections.spec.js']} :
     actions ? {testMatch: ['**/actions.spec.js', '**/exports.spec.js', '**/history.spec.js']} :
     imports ? {testMatch: '**/imports.spec.js'} :
+    commands ? {testMatch: '**/mcp-commands.spec.js'} :
     operations ? {testMatch: '**/operations.spec.js'} :
     remote ? {testMatch: remoteProposals ? '**/mcp-proposals.spec.js' : '**/mcp-clients.spec.js'} :
     mcp ? {testMatch: proposals ? '**/mcp-proposals.spec.js' : '**/mcp.spec.js'} :
@@ -135,6 +137,8 @@ export default defineConfig({
     gracefulShutdown: { signal: "SIGTERM", timeout: 5_000 },
     env: {
       APP_ENV: 'local',
+      FLINT_DEMO_AI: String(!!sections),
+      ...(sections && { FLINT_DEMO_AUDIT: 'true' }),
       APP_KEY: `base64:${randomBytes(32).toString('base64')}`,
       APP_URL: `http://${host}:${port}`,
       FLINT_TEST_PORT: String(port),
@@ -156,6 +160,7 @@ export default defineConfig({
       FLINT_TEST_GALLERY_APP: String(gallery),
       ...(engine && { FLINT_DEMO_CATALOG: 'true', FLINT_DEMO_PRODUCT_UPLOADS: 'true', FLINT_STARTER_VIDEO: 'false' }),
       FLINT_MCP: String(mcp),
+      ...(commands && { FLINT_MCP_COMMANDS: 'true' }),
       FLINT_MCP_PROPOSALS: String(proposals),
       FLINT_MCP_REMOTE: String(remote),
       FLINT_MCP_REMOTE_PROPOSALS: String(remoteProposals),
@@ -187,7 +192,7 @@ export default defineConfig({
       FLINT_INDEPENDENT_AUTH: String(independent),
       FLINT_DEMO_LAZY_ORDERS: String(orders),
       FLINT_DEMO_MESSAGES: messages ? 'true' : 'false',
-      FLINT_DEMO_POSTS: String(posts),
+      FLINT_DEMO_POSTS: String(posts || commands),
       FLINT_DEMO_ADMIN_PROFILES: String(profiles && !independent),
       FLINT_DEMO_PROFILE_EDITOR: String(profileEditor),
       ...(docs && { FLINT_DEMO_CATALOG: 'true', FLINT_DEMO_PRODUCT_UPLOADS: 'true', FLINT_STARTER_VIDEO: 'true' }),

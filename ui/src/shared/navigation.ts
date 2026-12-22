@@ -1,5 +1,6 @@
+import { observeTooltips } from '../datagrid/tooltips.ts'
 import type { NavigationGroup, NavigationLink, Profile, ShellProps } from './contracts.ts'
-import { hostLabel, localized, localizedTitle, type Language } from './locale.ts'
+import { hostLabel, localized, localizedTitle, translate, type Language } from './locale.ts'
 import { panelURL } from './panelPath.ts'
 import { iconName, type IconName } from './icons.ts'
 
@@ -44,12 +45,14 @@ export function sidebarStorageKey(workspace: ShellProps['workspace']) {
 
 export function observeShell(header: HTMLElement, setNarrow: (narrow: boolean) => void, updateSidebar: (value: boolean) => void, key: string) {
   const observer = new ResizeObserver(([entry]) => setNarrow(entry.contentRect.width < 640))
+  const removeTips = observeTooltips(header.ownerDocument)
   observer.observe(header)
   const tablet = window.matchMedia(tabletQuery)
   const update = () => updateSidebar(sidebarClosed(key))
   update()
   tablet.addEventListener('change', update)
   return () => {
+    removeTips()
     observer.disconnect()
     tablet.removeEventListener('change', update)
   }
@@ -112,7 +115,8 @@ export function preventRepeatedEnter(event: Pick<KeyboardEvent, 'repeat' | 'key'
 }
 
 export function localizedHeaderLinks(links: ShellProps['headerLinks'], language: Language) {
-  return (links ?? []).map(({ id, label, labels, icon, count, url }) => ({
+  return (links ?? []).map(({ id, label, labels, icon, count, url, tooltip }) => ({
+    ...(tooltip && { tooltip: translate(language, tooltip) }),
     id, url, label: hostLabel(language, label, labels),
     icon: iconName(icon),
     count: count && count > 0 ? count : undefined,
@@ -151,7 +155,9 @@ export function sidebarLink(link: NavigationLink, language: Language, badges: Sh
   const text = localizedTitle(language, link)
   const label = badge?.count && badge.count > 0
     ? String(badge.count) : localized(language, badge?.text ?? '', badge?.texts)
-  return { ...link, text, label, tone: badge?.tone, tooltip: label ? `${text} (${label})` : text,
+  const message = badge?.tooltip || link.tooltip
+  const help = message && translate(language, message)
+  return { ...link, text, label, tone: badge?.tone, ...(help && { help }), tooltip: help || (label ? `${text} (${label})` : text),
     icon: navigationIcon(link.url, badge?.icon, link.icon) }
 }
 

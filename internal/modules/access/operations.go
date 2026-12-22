@@ -71,6 +71,24 @@ func (p *Service) ProposalReader(ctx context.Context, actor Principal) (Decision
 // EnableProposalWrite is reserved for the authenticated browser review handler.
 // It cannot reopen a narrowed grant or a decision belonging to another account.
 func (p *Service) EnableProposalWrite(ctx context.Context, actor Principal) (context.Context, error) {
+	return p.enableBoundWrite(ctx, actor)
+}
+
+// EnableMCPWrite requires an explicit direct write delegation in addition to
+// the fresh identity and the resource permissions checked by the host.
+func (p *Service) EnableMCPWrite(ctx context.Context, actor Principal) (context.Context, error) {
+	d, err := p.BoundAccess(ctx)
+	if err != nil {
+		return nil, err
+	}
+	allowed, err := d.AllowsSnapshot("mcp.write")
+	if err != nil || !allowed || !d.IsMember() || d.Check(ctx, "mcp.write") != nil {
+		return nil, resource.ErrForbidden
+	}
+	return p.enableBoundWrite(ctx, actor)
+}
+
+func (p *Service) enableBoundWrite(ctx context.Context, actor Principal) (context.Context, error) {
 	d, err := p.BoundAccess(ctx)
 	if err != nil {
 		return nil, err

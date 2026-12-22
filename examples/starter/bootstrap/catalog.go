@@ -87,6 +87,9 @@ func independentDemoCatalog(
 				panel.Journal != nil, env.Bool("FLINT_DEMO_LAZY_ORDERS", false), imports),
 		})
 	}
+	if editable && panel.Journal != nil && env.String("APP_ENV", "") == localEnvironment && env.Bool("FLINT_DEMO_AI", false) {
+		modules = append(modules, demoAssistant())
+	}
 	if editable && env.Bool(venuesFlag, true) {
 		venues := demoVenues(env.Bool(venueDraftsFlag, false))
 		modules = append(modules, flint.Module{ID: "starter.venues", Resources: []flint.Registration{venues}})
@@ -301,6 +304,13 @@ func demoProducts(editable, photoUploads, video, audited bool, imports telemetry
 	if editable {
 		definition.Concurrency.RevisionColumn = starterRevisionColumn
 		definition.SoftDelete = true
+		options.Translations = flint.Translations(func(key, _ string) string { return key + "_english" }, "ru", "en")
+		for i := range definition.Fields {
+			if definition.Fields[i].Key == demoCatalogNameKey {
+				fields.FallbackLocale("ru")(&definition.Fields[i])
+				fields.MaxLength(255, fields.SoftLimit)(&definition.Fields[i])
+			}
+		}
 		demoCatalogWriters(&options, demoProductKey)
 		options.Scope = demoCatalogScope[models.DemoProduct] // Resource trash applies its own active/deleted filter.
 		protectCollectionProducts(&options)
@@ -365,7 +375,10 @@ func demoProducts(editable, photoUploads, video, audited bool, imports telemetry
 		definition.Presentation.ViewLayout = &resource.FormLayout{Size: "md", Columns: 2}
 		definition.Presentation.CreateLayout = &resource.FormLayout{Size: "lg"}
 		definition.Presentation.Tabs = []resource.FormTab{
-			{Key: demoProductKey, Title: "Product", Titles: map[string]string{"ru": demoProductRU}, Fields: productFields},
+			{
+				Key: demoProductKey, Title: "Product", Titles: map[string]string{"ru": demoProductRU},
+				Fields: append(productFields, "name_en"),
+			},
 			{Key: "relations", Title: "Relations", Titles: map[string]string{"ru": "Связи"}, Fields: []string{demoSellerKey}},
 		}
 		definition.Presentation.EditLayout = productEditLayout(productFields[2:], definition.Presentation.Tabs[1])
@@ -379,7 +392,7 @@ func productEditLayout(media []string, relations resource.FormTab) *resource.For
 		Sections: []resource.FormSection{
 			{
 				Key: demoCatalogNameKey, Title: "Product name", Titles: map[string]string{"ru": "Название товара"},
-				Fields: []string{demoCatalogNameKey}, SaveIndependently: true,
+				Fields: []string{demoCatalogNameKey, "name_en"}, SaveIndependently: true,
 			},
 			{
 				Key: demoPriceKey, Title: "Price", Titles: map[string]string{"ru": demoPriceRU},

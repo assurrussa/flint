@@ -506,7 +506,7 @@ func checkRemoteProducts(t *testing.T, b managedTestBrowser, o *oauthFixture, c 
 		if p.ReviewURL != b.origin+p.ReviewPath {
 			t.Fatal("incorrect absolute review URL")
 		}
-		applyFromPanel(t, b, p)
+		applyFromPanel(ctx, t, b, p)
 		c.checkStatus(t, p, "applied")
 	}
 	if c.product(t, "Sample")["price"] != "129900" || c.product(t, values["name"])["price"] != "249000" {

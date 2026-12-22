@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import MCPFieldGrant from './MCPFieldGrant.vue'
 import { useId } from 'vue'
 
 import { missingReads, type MCPResourcesProps } from '../shared/mcpSettings.ts'
@@ -22,6 +23,11 @@ const id = useId()
       <p v-if="item.filters?.length" class="flint-field-hint">{{ t('Filters') }} · {{ item.filters.join(', ') }}</p>
       <p v-if="item.sorts?.length" class="flint-field-hint">{{ t('Sort fields') }} · {{ item.sorts.join(', ') }}</p>
       <div v-if="state.resources.includes(item.key)" class="flint-mcp-grants">
+        <label v-if="item.summary?.length">
+          <input type="checkbox" name="summary" :value="item.key" :checked="state.summary.includes(item.key)"
+            @change="select('summary', item.key, ($event.currentTarget as HTMLInputElement).checked)">
+          {{ t('Count matching rows and sum {fields}', { fields: item.summary.join(', ') }) }}
+        </label>
         <template v-if="item.proposeCreate?.length">
           <label><input type="checkbox" name="proposeCreate" :value="item.key" :checked="state.proposeCreate.includes(item.key)"
             :disabled="!!missingReads(item, state.resources).length"
@@ -38,6 +44,9 @@ const id = useId()
             @change="select('proposeUpdate', item.key, ($event.currentTarget as HTMLInputElement).checked)">
           {{ t('Allow update proposals for {resource} ({fields})', { resource: item.key, fields: item.proposeUpdate.join(', ') }) }}
         </label>
+        <template v-if="state.proposeUpdate.includes(item.key)">
+          <MCPFieldGrant v-for="field in item.proposeUpdate" :key="field" :item="item" :field="field" />
+        </template>
       </div>
     </div>
   </fieldset>

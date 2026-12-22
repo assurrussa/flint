@@ -25,8 +25,9 @@ export function SectionConflict({ rows, busy, useCurrentLabel, keepDraftLabel, o
     <div className="flint-actions">
       <button type="button" className="flint-button flint-button-secondary" disabled={busy}
         onClick={() => onResolve(false)}>{useCurrentLabel ?? t('Use current values')}</button>
-      <button type="button" className="flint-button" disabled={busy}
-        onClick={() => onResolve(true)}>{keepDraftLabel ?? t('Keep my changes')}</button>
+      {(!rows.length || rows.some(row => !row.locked)) &&
+        <button type="button" className="flint-button" disabled={busy}
+          onClick={() => onResolve(true)}>{keepDraftLabel ?? t('Keep my changes')}</button>}
     </div>
   </section>
 }

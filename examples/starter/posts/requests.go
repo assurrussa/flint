@@ -5,10 +5,18 @@ import (
 	"go.laravel.com/validation/rule"
 )
 
-// CreateRequest contains only the two editable fields.
+// TagInput distinguishes omitted fields (keep existing links) from an empty selection.
+type TagInput struct {
+	Tags        []string `json:"tags"`
+	InstantTags []string `json:"instantTags"`
+	DraftTags   []string `json:"draftTags"`
+}
+
+// CreateRequest contains the editable content and optional tag selections.
 type CreateRequest struct {
 	Title string `json:"title"`
 	Body  string `json:"body"`
+	TagInput
 }
 
 // Rules checks the text with Laravel's validator.

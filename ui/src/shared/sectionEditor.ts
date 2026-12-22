@@ -43,6 +43,12 @@ export function comparisonValue(value: EditorValue, language: Language, currency
   return display(value, language, currency)
 }
 
+export function relationLabel(section: SectionDescriptor, key: string, value: EditorValue, language: Language) {
+  if (!fieldEntry(section.relations, key)) return
+  const choice = fieldEntry(section.relationChoices, key)?.find(option => option.value === value)
+  return choice ? localized(language, choice.label, choice.labels) : undefined
+}
+
 export function sectionControls(state: EditorState, key: string, fields: Field[], language: Language) {
   const draft = state.section
   const section = fieldEntry(draft?.base.sections, key)
@@ -51,13 +57,20 @@ export function sectionControls(state: EditorState, key: string, fields: Field[]
   const conflict = draft.conflicts.get(key)
   return {
     key,
+    section,
     busy: state.busy || !!draft.pending,
     saving: draft.pending === key,
     dirty: Object.keys(sectionChanges(section, state.changed)).length > 0,
     conflict: conflict && fields.map(field => ({
       key: field.key, label: localized(language, field.label, field.labels),
-      current: comparisonValue(conflict.values[field.key], language, field.currency),
-      mine: comparisonValue(state.values[field.key], language, field.currency),
+      ...(fieldEntry(conflict.lockedRatings, field.key) && { locked: true }),
+      current: fieldEntry(conflict.relations, field.key)
+        ? relationLabel(conflict, field.key, conflict.values[field.key], language) ?? '—'
+        : comparisonValue(conflict.values[field.key], language, field.currency),
+      mine: fieldEntry(section.relations, field.key)
+        ? relationLabel(section, field.key, state.values[field.key], language)
+          ?? relationLabel({ ...section, relationChoices: state.draft?.choices }, field.key, state.values[field.key], language) ?? '—'
+        : comparisonValue(state.values[field.key], language, field.currency),
     })),
     error: notice?.error,
     ssoUnavailable: notice?.code === 'sso_unavailable',
@@ -154,7 +167,7 @@ export function resolveSectionConflict(draft: SectionDraft, current: SectionDesc
   conflicts.delete(key)
   const notices = new Map(draft.notices)
   for (const [field, value] of Object.entries(current.values)) {
-    if (!keep || Object.is(value, edited[field])) delete edited[field]
+    if (!keep || fieldEntry(current.lockedRatings, field) || Object.is(value, edited[field])) delete edited[field]
     initial[field] = value
   }
   if (Object.keys(current.values).some(field => Object.hasOwn(edited, field))) {
@@ -260,7 +273,17 @@ export function createSectionEditorState(initial: SectionDescriptor, options: St
   function setValue(key: string, value: EditorValue) {
     if (stopped || engine.getState().stopped || !Object.hasOwn(section.values, key)) return
     if (engine.getState().busy || engine.getState().conflict) editedDuringRequest.add(key)
-    values = Object.freeze({ ...values, [key]: draftCopy(value) })
+    const next = { ...values, [key]: draftCopy(value) }
+    if (values[key] !== value) {
+      for (const [dep, drivers] of Object.entries(section.relations ?? {})) {
+        if (drivers.includes(key)) {
+          next[dep] = null
+          if (engine.getState().busy || engine.getState().conflict) editedDuringRequest.add(dep)
+          engine.clearError(dep)
+        }
+      }
+    }
+    values = Object.freeze(next)
     stopMessage = ''
     if (engine.getState().busy || engine.getState().conflict || isDirty()) engine.markDirty(key)
     else engine.markClean()
@@ -288,7 +311,10 @@ export function createSectionEditorState(initial: SectionDescriptor, options: St
           (next.targetKey !== undefined && next.targetKey !== submitted.targetKey) ||
           typeof next.snapshot !== 'string' || !next.snapshot.trim() ||
           !completeValues(submitted.values, next.values)) return
-      return copySection({ ...submitted, snapshot: next.snapshot, values: next.values })
+      const { lockedRatings: _locks, relationChoices: _choices, ...definition } = submitted
+      return copySection({ ...definition, snapshot: next.snapshot, values: next.values,
+        ...(next.lockedRatings && { lockedRatings: next.lockedRatings }),
+        ...(next.relationChoices && { relationChoices: next.relationChoices }) })
     }
 
     const run = loading ? engine.runPreview : engine.runWrite
@@ -361,6 +387,7 @@ export function createSectionEditorState(initial: SectionDescriptor, options: St
     const rebased = { ...conflict.values }
     if (keepDraft) {
       for (const key of Object.keys(values)) {
+        if (fieldEntry(conflict.lockedRatings, key)) continue
         if (editedDuringRequest.has(key) || !sameDraftValue(section.values[key], values[key])) rebased[key] = values[key]
       }
     }

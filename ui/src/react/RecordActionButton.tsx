@@ -21,6 +21,7 @@ export function RecordActionButton(props: RecordActionButtonProps) {
       {control && <button type="button" className={'flint-record-action flint-button ' +
           (control.action.danger ? 'flint-button-danger' : 'flint-button-secondary')}
         disabled={state.busy || !!control.disabled} title={control.disabled} aria-label={control.label}
+        data-flint-tooltip={!control.disabled && control.action.tooltip ? t(control.action.tooltip) : undefined}
         aria-description={control.disabled} aria-haspopup="dialog"
         onClick={event => actions.begin(props, event.currentTarget)}>
         {control.icon && <Icon name={control.icon} />}

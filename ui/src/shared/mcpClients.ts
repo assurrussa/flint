@@ -3,7 +3,7 @@ import type { Router } from '@inertiajs/core'
 import { confirmAction } from './feedback.ts'
 import { currentLocale, translate, type Language } from './locale.ts'
 import {
-  emptyConsent, grantSummary, mcpRequests, selectConsent, type MCPConsent, type MCPResourceOption, type MCPSettings,
+  emptyConsent, fieldConsent, grantSummary, operationSummaries, type MCPExtraGrants, mcpRequests, selectConsent, type MCPConsent, type MCPResourceOption, type MCPSettings,
 } from './mcpSettings.ts'
 import { monitorTime } from './monitor.ts'
 
@@ -14,7 +14,7 @@ interface MCPClient {
   resources: MCPResourceOption[]
 }
 
-interface Grant {
+interface Grant extends MCPExtraGrants {
   id: string
   clientId: string
   name: string
@@ -56,6 +56,7 @@ export function grantView(grant: Grant, language: Language) {
   return {
     status: translate(language, badge.label),
     tone: badge.tone,
+    ...operationSummaries(grant),
     create: grant.status === 'active' ? grantSummary(grant.proposeCreate) : '',
     update: grant.status === 'active' ? grantSummary(grant.proposeUpdate) : '',
     issued: date('Granted {time}', grant.createdAt),
@@ -111,7 +112,12 @@ export function createMCPClients(screen: MCPClientsScreen, router: Pick<Router, 
       const { client, resources, proposeCreate, proposeUpdate } = state
       if (!resources.length) return update({ error: 'Select at least one resource.' })
       const input = new FormData(form)
+      const operations = fieldConsent(input, client.resources, proposeUpdate)
+      if (!operations) return update({ error: 'Select at least one update field.' })
       return requests.post(screen.issueUrl, {
+        ...operations,
+        ...(state.summary.length && { summary: state.summary }),
+        ...(input.has('days') && { days: Number(input.get('days')) }),
         clientId: client.id, revision: client.revision, resources,
         ...(proposeCreate.length && { proposeCreate }), ...(proposeUpdate.length && { proposeUpdate }),
         current: input.get('current'), code: input.get('code') ?? '',

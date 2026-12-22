@@ -1,3 +1,5 @@
+import { lazy, Suspense } from 'react'
+import { Tooltip } from './Controls.tsx'
 import slots from 'virtual:flint-slots'
 import { TableScroll } from './TableScroll.tsx'
 import { InfiniteScroll, Link, router, usePage } from '@inertiajs/react'
@@ -8,10 +10,10 @@ import { feedbackWithin } from '../shared/feedback.ts'
 import { createViewReporter } from '../shared/history.ts'
 import { rowActionIcons } from '../shared/icons.ts'
 import { actionCatalog, fieldBadge, recordActionControls, type ActionControl } from '../shared/recordActions.ts'
-import { ActionDialog } from './ActionDialog.tsx'
+const ActionDialog = lazy(async () => ({ default: (await import('./ActionDialog.tsx')).ActionDialog }))
 import { exportChecks, exportScope, keepListExport, resumeListExport } from '../shared/listExport.ts'
 import { ExportControls } from './ExportControls.tsx'
-import { ImportDialog } from './ImportDialog.tsx'
+const ImportDialog = lazy(async () => ({ default: (await import('./ImportDialog.tsx')).ImportDialog }))
 import { appliedSearchFilters, createListActions, display, formQuerySuffix, listFilterURL, listSearchFilters, pageURL, recordChanges, listResult, rowActionGroups, rowActionTrigger, selectableRows, watchListNavigation, withoutListFilter } from '../shared/list.ts'
 import { isDialogBackdrop, viewedRecord, loadDetail, resolvedDetail, type DetailResult, recordDetailProps, recordDetailSlot, recordFieldHref, recordMediaSource, recordAttachmentsURL, loadRecordAttachments, loadRecordFileSizes, recordFilePreviewURL, recordFileSize, type RecordAttachments, type RecordDetailProps } from '../shared/recordDetail.ts'
 import { localized, localizedTitle, recordCount, type Language } from '../shared/locale.ts'
@@ -45,7 +47,7 @@ import { GridImage } from '../datagrid/react/GridImage.tsx'
 
 function recordValue(field: Field, value: FieldValue | undefined, language: Language, booleanIcon = false) {
   const badge = fieldBadge(field, value, language)
-  if (badge) return <span className="flint-record-badge" data-tone={badge.tone}>{badge.label}</span>
+  if (badge) return <span className="flint-record-badge" tabIndex={badge.tooltip ? 0 : undefined} data-flint-tooltip={badge.tooltip} data-tone={badge.tone}>{badge.label}</span>
   if (booleanIcon && typeof value === 'boolean') return <span className="flint-list-boolean" data-value={String(value)}>
     <Icon name={value ? 'check' : 'close'} />{display(value, language)}
   </span>
@@ -70,7 +72,7 @@ export function IndexPage(props: ListProps) {
   const { language, t } = useLocale()
   const inspection = resourceInspection(usePage().flash?.flintInspector as Inspection | undefined, resource.key, language, t)
   const title = localizedTitle(language, resource)
-  const gridColumns = columns.map(field => ({ key: field.key, label: localized(language, field.label, field.labels),
+  const gridColumns = columns.map(field => ({ key: field.key, tooltip: field.tooltip && t(field.tooltip), label: localized(language, field.label, field.labels),
     minWidth: columnMinimum(field), sortable: field.sortable, image: field.display }))
   const scope = gridScope(props)
   const grid = useMemo(() => createGridViews(props, url => router.get(url)), [scope])
@@ -224,6 +226,7 @@ export function IndexPage(props: ListProps) {
         : 'flint-button ' + (control.action.danger ? 'flint-button-danger' : 'flint-button-secondary')
       return <button key={control.action.key} type="button" className={'flint-record-action ' + style}
         disabled={blocked || !!control.disabled} title={control.disabled} aria-label={control.label}
+        data-flint-tooltip={!control.disabled && control.action.tooltip ? t(control.action.tooltip) : undefined}
         aria-description={control.disabled} aria-haspopup={control.confirm || control.action.form ? 'dialog' : undefined}
         onClick={event => void actions.beginAction(props, control, rowActionTrigger(event.currentTarget))}>
         {control.icon && <Icon name={control.icon} />}
@@ -260,8 +263,8 @@ export function IndexPage(props: ListProps) {
             const field = columns.find(field => field.key === column.key)!
             if (typeof value === 'string' && value && field.upload) return <a href={value} download>{t('Download')}</a>
             const link = recordFieldHref(row.fieldLinks?.[column.key], field.externalLink)
-            if (link) return <a href={link} referrerPolicy={field.externalLink ? 'no-referrer' : undefined}>{recordValue(field, value, language)}</a>
-            return <InlineEdit trackEditor={trackEditor} row={row} field={field} blocked={blocked} choices={props.inlineChoices?.[column.key]}>
+            return link ? <a href={link} referrerPolicy={field.externalLink ? 'no-referrer' : undefined}>{recordValue(field, value, language)}</a>
+              : <InlineEdit trackEditor={trackEditor} row={row} field={field} blocked={blocked} choices={props.inlineChoices?.[column.key]}>
               {recordValue(field, value, language, true)}
             </InlineEdit>
           }}
@@ -279,12 +282,13 @@ export function IndexPage(props: ListProps) {
                 const buttons = kinds.map(kind => {
                   const label = t(kind === 'view' ? 'View' : kind === 'edit' ? 'Edit' : kind === 'restore' ? 'Restore'
                     : resource.softDelete ? 'Move to trash' : 'Delete')
+                  const help = resource.presentation?.rowActionTooltips?.[kind]
                   const content = <><Icon name={rowActionIcons[kind]} />{overflow && label}</>
                   if (kind === 'edit' && row.editUrl) return <a key={kind} className="flint-list-action" href={row.editUrl + formSuffix}
                     data-flint-form-trigger={row.id} onClick={event => openResourceForm(event.nativeEvent, router, props, language, row)}
-                    aria-label={label} title={label}>{content}</a>
+                    aria-label={label} title={help ? undefined : label} data-flint-tooltip={help && t(help)}>{content}</a>
                   return <button key={kind} className={'flint-list-action' + (kind === 'delete' ? ' flint-list-action-danger' : '')}
-                    type="button" aria-label={label} title={label} disabled={kind !== 'view' && blocked}
+                    type="button" aria-label={label} title={help ? undefined : label} data-flint-tooltip={help && t(help)} disabled={kind !== 'view' && blocked}
                     onClick={event => {
                       if (kind === 'view') view(row)
                       else if (kind === 'restore') void actions.restore(props, row)
@@ -293,7 +297,7 @@ export function IndexPage(props: ListProps) {
                 })
                 return overflow ? <RowActions key="overflow" label={t('Row actions')}>
                   {actionButtons(commands, true)}
-                  {row.rowActions?.map(action => <button key={action.url} type="button" className="flint-list-action"
+                  {row.rowActions?.map(action => <button key={action.url} type="button" className="flint-list-action" data-flint-tooltip={action.tooltip && t(action.tooltip)}
                     disabled={blocked} onClick={() => void actions.runAction(props, row, action)}>
                     {localized(language, action.label, action.labels)}
                   </button>)}
@@ -310,9 +314,9 @@ export function IndexPage(props: ListProps) {
 
   const headerActionSlots = props.slots?.['resource.header.actions']
   const headingPrimaryAction = props.titleAction?.url ? (
-    <a className="flint-button" href={props.titleAction.url}><Icon name="plus" />{localized(language, props.titleAction.label, props.titleAction.labels)}</a>
+    <a className="flint-button" href={props.titleAction.url} data-flint-tooltip={props.titleAction.tooltip && t(props.titleAction.tooltip)}><Icon name="plus" />{localized(language, props.titleAction.label, props.titleAction.labels)}</a>
   ) : props.titleAction ? (
-    <p className="flint-list-title-hint">{localized(language, props.titleAction.label, props.titleAction.labels)}</p>
+    <p className="flint-list-title-hint" tabIndex={props.titleAction.tooltip ? 0 : undefined} data-flint-tooltip={props.titleAction.tooltip && t(props.titleAction.tooltip)}>{localized(language, props.titleAction.label, props.titleAction.labels)}</p>
   ) : resource.canCreate ? (
     <a className="flint-button" href={resource.url + '/create' + formSuffix} data-flint-form-trigger="" data-flint-create=""
       onClick={event => openResourceForm(event.nativeEvent, router, props, language)}><Icon name="plus" />{t('New record')}</a>
@@ -322,7 +326,7 @@ export function IndexPage(props: ListProps) {
     <Shell {...props} title={title} active={resource.url}>
       <header className="flint-heading">
         <div className="flint-list-title">
-          <h1 tabIndex={-1} data-flint-list-heading="">{title}</h1>
+          <h1 tabIndex={resource.presentation?.tooltip ? 0 : -1} data-flint-tooltip={resource.presentation?.tooltip && t(resource.presentation.tooltip)} data-flint-list-heading="">{title}</h1>
           {total >= 0 && <span className="flint-list-total" title={recordCount(language, total)}>{total.toLocaleString(language)}</span>}
           {inspection?.header && <ResourceInspector report={inspection} position="header" />}
         </div>
@@ -386,7 +390,7 @@ export function IndexPage(props: ListProps) {
             {props.bulkRestoreUrl && selectedForRestore.length > 0 && <button className="flint-button flint-button-secondary" type="button" disabled={blocked}
               onClick={event => void confirmBatch(event.currentTarget, t('Restore'), selectedForRestore.length, selected.length,
                 () => void actions.restoreSelected(props, selectedForRestore))}>{t('Restore selected ({count})', { count: selectedForRestore.length })}</button>}
-            {selectedForUpdate.length > 0 && props.bulkUpdates?.map(action => <button key={action.url} className="flint-button flint-button-secondary"
+            {selectedForUpdate.length > 0 && props.bulkUpdates?.map(action => <button key={action.url} className="flint-button flint-button-secondary" data-flint-tooltip={action.tooltip && t(action.tooltip)}
               type="button" disabled={blocked} onClick={event => void confirmBatch(event.currentTarget,
                 localized(language, action.label, action.labels), selectedForUpdate.length, selected.length,
                 () => void actions.updateSelected(props, action, selectedForUpdate))}>
@@ -508,7 +512,7 @@ export function IndexPage(props: ListProps) {
                 const size = media?.size ?? (fileSizes?.row === viewed ? fileSizes.sizes[field.key] : undefined)
                 const link = recordFieldHref(viewed.fieldLinks?.[field.key], field.externalLink)
                 return <div key={field.key} data-field-key={field.key} data-featured={resource.presentation?.previewField === field.key && !!source || undefined}>
-                  <dt>{label}</dt>
+                  <dt>{label}<FieldTip text={viewed.fieldTooltips?.[field.key] || (field.tooltip && t(field.tooltip))} /></dt>
                   <dd>{field.display ? <GridImage value={typeof value === 'string' ? value : null} display={field.display}
                     alt={label} detail preview={previewImage(label)} />
                     : source ? <div className="flint-record-media">
@@ -559,12 +563,18 @@ export function IndexPage(props: ListProps) {
         </footer>}
       </dialog>
       {importTrigger && props.importPreviewUrl && !!props.importFormats?.length &&
-        <ImportDialog key={props.importPreviewUrl} trigger={importTrigger} applyUrl={props.importApplyUrl}
+        <Suspense fallback={null}><ImportDialog key={props.importPreviewUrl} trigger={importTrigger} applyUrl={props.importApplyUrl}
           close={refresh => { setImportTrigger(undefined); if (refresh) void actions.refresh(props, false) }}
-          url={props.importPreviewUrl} queueUrl={props.importQueueUrl} formats={props.importFormats} maxBytes={props.importMaxBytes} />}
-      {actionForm && <ActionDialog draft={actionForm} busy={busy} cancel={actions.cancelAction}
-        change={actions.changeActionField} submit={() => void actions.submitAction(props)} />}
+          url={props.importPreviewUrl} queueUrl={props.importQueueUrl} formats={props.importFormats} maxBytes={props.importMaxBytes} /></Suspense>}
+      {actionForm && <Suspense fallback={null}><ActionDialog draft={actionForm} busy={busy} cancel={actions.cancelAction}
+        change={actions.changeActionField} submit={() => void actions.submitAction(props)} /></Suspense>}
       <ImagePreview dialog={imageDialog} image={image} onClose={() => setImage(null)} />
     </Shell>
   </InlineInspection.Provider>
+}
+
+function FieldTip({ text }: { text?: string }) {
+  return text ? <Tooltip text={text}>{id =>
+    <span tabIndex={0} className="flint-field-tip" aria-describedby={id}>ⓘ</span>}
+  </Tooltip> : null
 }

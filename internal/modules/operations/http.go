@@ -83,6 +83,7 @@ func (p *Service) operationRoutes() []panelweb.Route {
 		panelweb.FileRoute(operationDetail+"/download", p.downloadOperation, false),
 		panelweb.FileRoute(operationDetail+"/preview", p.previewResult, false),
 		panelweb.FileRoute(operationDetail+"/report", p.reportResult, false),
+		{Method: http.MethodPost, Path: operationDetail + "/stop", Handler: p.stopMCP},
 		{Method: http.MethodPost, Path: operationDetail + "/read", Handler: p.markOperation},
 		{Method: http.MethodPost, Path: operationDetail + "/dismiss", Handler: p.dismissOperation},
 		{Method: http.MethodPost, Path: operationDetail + "/remap", Handler: p.remapCommand},
@@ -107,6 +108,7 @@ func (p *Service) shareOperations(r *web.Request, state *panelweb.PanelState) er
 }
 
 type operationView struct {
+	StopURL string `json:"stopUrl,omitempty"`
 	Operation
 	Title       string            `json:"title,omitempty"`
 	Titles      map[string]string `json:"titles,omitempty"`
@@ -122,6 +124,9 @@ type operationView struct {
 func (p *Service) operationView(op Operation) operationView {
 	base := p.host.URL(operationsPath + "/" + op.ID)
 	v := operationView{Operation: op, ReadURL: base + "/read"}
+	if op.Kind == mcpKind && (op.Status == OperationQueued || op.Status == OperationRunning) {
+		v.StopURL = base + "/stop"
+	}
 	if dismissibleOperation(op.Status) {
 		v.DismissURL = base + "/dismiss"
 	}

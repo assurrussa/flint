@@ -1,8 +1,6 @@
 package bootstrap
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"net/http"
 	"strconv"
@@ -38,15 +36,19 @@ const (
 // Posts connects ordinary application handlers to the embedded clients.
 // This module works in a panel with Access and no CRUD registrations.
 func Posts() flint.Module {
-	h := posts.Handlers{Author: postAuthor}
+	h := posts.Handlers{Author: postAuthor, SaveTags: savePostTags}
 	return flint.Module{
-		ID:         "starter.posts",
-		Migrations: []db.Migration{posts.Migration()},
+		ID:          "starter.posts",
+		Migrations:  append([]db.Migration{posts.Migration()}, postTagMigrations()...),
+		Permissions: []string{attachPostTags, detachPostTags},
 		Routes: flint.Prefix(postsPath,
 			flint.GetGrid("/", postIndex).Can(viewPosts).Menu("posts", postsTitle).Icon(documentIcon).
 				KeepQuery("page", "perPage", "sort", "filter.search", "filter.edited"),
 			flint.GetForm("/create", newPost).Name(newPage).Can(createPost).Child("posts", newPage, newPostTitle),
 			flint.GetForm("/{id}/edit", editPost).Name(editPage).Can(updatePost).Child("posts", editPage, "Edit post"),
+			flint.Get("/tags", searchPostTags).Name(viewPostTags).Can(viewPostTags),
+			flint.Post("/tags", createPostTag).Name(createPostTags).Can(createPostTags),
+			flint.Post("/{id}/tags", createPostTag).Name(editPostTags).Can(createPostTags),
 			flint.Post("/", h.Create).Name(createPost).Can(createPost),
 			flint.Patch("/{id}", h.Update).Name(updatePost).Can(updatePost),
 			flint.Delete("/{id}", h.Delete).Name(deletePost).Can(deletePost),
@@ -60,8 +62,7 @@ func postAuthor(r *web.Request) string {
 	if !ok {
 		return ""
 	}
-	sum := sha256.Sum256([]byte(p.Namespace + "\x00" + p.Subject))
-	return hex.EncodeToString(sum[:])
+	return posts.AuthorKey(p.Namespace, p.Subject)
 }
 
 func postFields() []form.Field {
@@ -69,7 +70,7 @@ func postFields() []form.Field {
 }
 
 func newPost(r *web.Request) *web.Response {
-	return flint.To(r, createPost).RenderForm(form.Form{
+	return renderPostForm(r, flint.To(r, createPost), 0, form.Form{
 		Fields: postFields(), Submit: "Create post", Success: "Post created.",
 	})
 }
@@ -83,7 +84,7 @@ func editPost(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	return flint.To(r, updatePost, id).RenderForm(form.Form{
+	return renderPostForm(r, flint.To(r, updatePost, id), id, form.Form{
 		Fields: postFields(), Submit: "Save changes", Success: "Post saved.",
 		Values: map[string]any{
 			postTitleKey: post.Title, "body": post.Body, starterRevisionColumn: strconv.FormatInt(post.Revision, 10),

@@ -153,6 +153,23 @@ func TestResourceConnectionSinglePoolBatchActionsAndRollback(t *testing.T) {
 		return nil
 	}
 
+	t.Run("rating policy uses only the app connection", func(t *testing.T) {
+		def := resource.Definition[multiDBOrder]{
+			Key: "rated", Title: "Rated", Concurrency: resource.Concurrency{RevisionColumn: "revision"},
+			Fields: []resource.Field{fields.Rating("price", "Quality", fields.Editable(),
+				fields.CanRateUsing(func(ctx context.Context, _ multiDBOrder) bool { return checkAppGrant(ctx) == nil }))},
+		}
+		compiled, err := laravelmodel.Compile(def, laravelmodel.Options[multiDBOrder]{
+			Connection: bizConn,
+			Scope:      func(_ context.Context, q *model.Builder[multiDBOrder]) *model.Builder[multiDBOrder] { return q },
+			Authorize:  func(context.Context, resource.Operation, *multiDBOrder) error { return nil },
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		testRatingAuthority(t, appCtx, bizCtx, compiled)
+	})
+
 	var (
 		failLastHook atomic.Bool
 		afterWrites  atomic.Int32
@@ -448,5 +465,21 @@ func TestResourceConnectionRejectsCrossPoolManagersAnd2PCFeatures(t *testing.T) 
 	})
 	if err == nil || !strings.Contains(err.Error(), "revisions and history") {
 		t.Fatalf("expected required history, got %v", err)
+	}
+}
+
+func testRatingAuthority(t *testing.T, appCtx, bizCtx context.Context, c laravelmodel.Compiled) {
+	t.Helper()
+	row := multiDBOrder{ID: 99, Revision: 1, Title: "Sample", Status: "open"}
+	if err := model.Create(bizCtx, &row); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Update(appCtx, "99", resource.Mutation{
+		Revision: "1", Values: map[string]json.RawMessage{"price": json.RawMessage("4")},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(bizCtx, "DELETE FROM multidb_orders WHERE id = 99"); err != nil {
+		t.Fatal(err)
 	}
 }

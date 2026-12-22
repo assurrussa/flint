@@ -1,10 +1,12 @@
 # Use Flint from a remote MCP client
 
 A staff member can give a registered OAuth application read access to selected
-model resources for 30 days. Over HTTPS the client can call `flint_catalog`,
+model resources for a chosen [duration](mcp.md#key-lifecycle), 30 days by
+default. Over HTTPS the client can call `flint_catalog`,
 `flint_list_records` and `flint_read_record`. With separate consent it can
 [propose a change](#propose-a-change). Only the employee who granted access
-can apply or reject it in Flint. MCP exposes no decision tools.
+can apply or reject it in Flint. MCP exposes no decision tools. Direct edits require separate
+[field and client grants](#delegate-client-operations).
 
 ## Try the starter
 
@@ -141,6 +143,33 @@ and current operation permissions. Each grant allows 10 new proposal
 requests per minute. The employee may have 25 pending proposals per
 partition across both transports.
 
+## Delegate client operations
+
+Declare the [update fields](mcp.md#delegate-updates) on the model. Grant
+resource keys separately to each remote application. For example, an
+inventory client allowed to update selected product fields can use
+
+```go
+inventory := flintmcp.Client("inventory", "Inventory assistant").
+    Read("demo-products").ProposeUpdate("demo-products").
+    DirectUpdate("demo-products").BulkUpdate("demo-products").
+    QueueUpdate("demo-products")
+```
+
+The starter exposes this option with `FLINT_MCP_REMOTE=true`,
+`FLINT_MCP_REMOTE_PROPOSALS=true` and `FLINT_MCP_COMMANDS=true`.
+The employee chooses fields and duration under **Settings → MCP clients**.
+Existing grants keep their previous permissions and deadlines. Direct
+edits additionally require `flint.write` in the OAuth token alongside
+`flint.read flint.propose`, global `mcp.write`, and the selected fields.
+Bulk edits require `mcp.bulk`. The original token expiry also bounds queued
+work. Review and queued execution recheck the employee's grant.
+
+For [summaries](mcp.md#summarize-visible-orders), declare the summed
+fields on the resource and `.Read("orders").Summary("orders")` on the
+client. Grant `mcp.summary` to the employee and select the resource for
+summaries. The starter keeps its order summary on stdio.
+
 ## Embed the integration
 
 Import `github.com/assurrussa/flint/integrations/mcp` as `flintmcp`. Register
@@ -235,7 +264,7 @@ the RFC.
   registered `client_id`
 - `aud` containing the exact public resource URL, as a string or array
 - space-separated `scope` including `flint.read` and, for proposals,
-  `flint.propose`, Unix seconds `iat` and
+  `flint.propose`, plus `flint.write` for direct edits, Unix seconds `iat` and
   `exp`, and a valid `nbf` when present
 
 ## Transport and diagnostics

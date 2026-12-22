@@ -6,6 +6,7 @@ import type { ShellProps } from '../shared/contracts.ts'
 import { localized } from '../shared/locale.ts'
 import { createMCPKeys, mcpKeyView, type MCPKeysScreen } from '../shared/mcpKeys.ts'
 import { useLocale } from './locale.ts'
+import MCPDuration from './MCPDuration.vue'
 import MCPResources from './MCPResources.vue'
 import SettingsFrame from './SettingsFrame.vue'
 
@@ -29,8 +30,8 @@ const idle = computed(() => !state.value.creating && !state.value.token && !stat
       <div class="flint-actions">
         <p class="flint-field-hint">{{ t(!mcpKeys.canIssue ? 'New keys are unavailable for your account.'
           : mcpKeys.previousUrl ? 'Create new keys on the first page.'
-          : mcpKeys.proposalsUrl ? 'Keys allow reading for 30 days. You can also let an assistant suggest changes for your approval.'
-          : 'Give an AI assistant read-only access to selected resources for 30 days.') }}</p>
+          : mcpKeys.proposalsUrl ? 'Choose what this key allows and when it expires.'
+          : 'Give an AI assistant read-only access to selected resources.') }}</p>
         <Link v-if="mcpKeys.proposalsUrl && idle" class="flint-button flint-button-secondary" :href="mcpKeys.proposalsUrl">{{ t('MCP proposals') }}</Link>
         <template v-if="mcpKeys.canIssue && idle">
           <Link v-if="mcpKeys.previousUrl" class="flint-button flint-button-secondary" :href="mcpKeys.issueUrl">{{ t('First page') }}</Link>
@@ -43,6 +44,7 @@ const idle = computed(() => !state.value.creating && !state.value.token && !stat
           <label for="mcp-name">{{ t('Key name') }}</label>
           <input id="mcp-name" name="name" maxlength="80" required autofocus>
         </div>
+        <MCPDuration v-if="mcpKeys.lifetime" :policy="mcpKeys.lifetime" />
         <MCPResources :options="mcpKeys.resources" :state="state" :select="controller.select" />
         <div class="flint-field">
           <label for="mcp-current">{{ t('Current password') }}</label>
@@ -77,6 +79,10 @@ const idle = computed(() => !state.value.creating && !state.value.token && !stat
           <div>
             <h3>{{ key.name }}</h3><p>{{ key.resources.join(', ') }}</p>
             <p v-if="view.create">{{ t('Creation proposals') }} · {{ view.create }}</p>
+            <p v-if="view.summary">{{ t('Order summaries') }} · {{ view.summary }}</p>
+            <p v-if="view.direct">{{ t('Direct updates') }} · {{ view.direct }}</p>
+            <p v-if="view.bulk">{{ t('Bulk updates') }} · {{ view.bulk }}</p>
+            <p v-if="view.queue">{{ t('Background updates') }} · {{ view.queue }}</p>
             <p v-if="view.update">{{ t('Update proposals') }} · {{ view.update }}</p>
           </div>
           <div>

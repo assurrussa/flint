@@ -702,6 +702,14 @@ resource permissions, issue a key with creation or price updates selected.
 For creation, separately select read access to seller IDs and names. The
 key owner reviews the proposal in the panel within 15 minutes.
 
+Select order summaries and grant `mcp.summary` to
+[compare totals](../../docs/mcp.md#summarize-visible-orders) with the table.
+Set `FLINT_MCP_COMMANDS=true` alongside proposal support to try
+[direct, reviewed and queued edits](../../docs/mcp.md#delegate-updates).
+The same declaration includes author-owned post titles and reviewed order
+cancellations on stdio. Use a fresh key and explicitly select the fields.
+Keep web and queue workers on the same configuration.
+
 ## Run the checks
 
 Run `go -C examples/starter test .` from the module root for the file-based SQLite scenario. Supply disposable fixture URLs in `FLINT_TEST_POSTGRES_URL` and `FLINT_TEST_MYSQL_URL` to run the same migrations and checks on those servers.
@@ -760,6 +768,7 @@ and the grant and proposal tests.
 | Test | PostgreSQL | MySQL |
 | --- | --- | --- |
 | `TestMCPAccess` | `FLINT_TEST_MCP_POSTGRES_URL` | `FLINT_TEST_MCP_MYSQL_URL` |
+| `TestMCPQueueAccountRace` | `FLINT_TEST_MCP_QUEUE_POSTGRES_URL` | `FLINT_TEST_MCP_QUEUE_MYSQL_URL` |
 | `TestMCPProposals` | `FLINT_TEST_MCP_PROPOSALS_POSTGRES_URL` | `FLINT_TEST_MCP_PROPOSALS_MYSQL_URL` |
 | `TestRemoteMCPGrant` | `FLINT_TEST_MCP_REMOTE_POSTGRES_URL` | `FLINT_TEST_MCP_REMOTE_MYSQL_URL` |
 | `TestRemoteMCPProposals` | `FLINT_TEST_MCP_REMOTE_PROPOSALS_POSTGRES_URL` | `FLINT_TEST_MCP_REMOTE_PROPOSALS_MYSQL_URL` |

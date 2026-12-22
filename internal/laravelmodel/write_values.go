@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/assurrussa/flint/resource"
 )
@@ -32,6 +33,9 @@ func validateValues[V any](
 			continue
 		}
 		value, problem := decode(field, raw, provided, operation)
+		if provided && problem.code == "" && field.field.Rating != nil {
+			problem = field.ratingProblem(value)
+		}
 		if problem.code != "" {
 			problems[field.field.Key] = problem
 		} else if provided {
@@ -142,6 +146,12 @@ func (b binding) decoded(value reflect.Value, operation resource.Operation) (any
 	if b.field.Kind == resource.RichText {
 		problem := normalizeRichTextValue(value, b.field.Required, b.field.RichTextImages != nil && operation == resource.Update)
 		return value.Interface(), problem
+	}
+	if b.field.MaxLength > 0 {
+		text := reflect.Indirect(value)
+		if text.Kind() == reflect.String && utf8.RuneCountInString(text.String()) > b.field.MaxLength {
+			return nil, fieldProblem{code: "field_too_long", message: "The character limit has been exceeded."}
+		}
 	}
 	if b.field.Required && blankString(value) {
 		return nil, requiredFieldProblem()

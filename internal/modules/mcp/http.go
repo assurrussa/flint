@@ -74,6 +74,7 @@ func (s *Service) settings(mod panelweb.Module) panelweb.Module {
 }
 
 type mcpKeyView struct {
+	operationView
 	ProposeCreate map[string][]string `json:"proposeCreate,omitempty"`
 	ProposeUpdate map[string][]string `json:"proposeUpdate,omitempty"`
 	ID            string              `json:"id"`
@@ -91,6 +92,7 @@ type mcpOption struct {
 }
 
 type mcpScreen struct {
+	Lifetime     grantPolicy       `json:"lifetime"`
 	ProposalsURL string            `json:"proposalsUrl,omitempty"`
 	Keys         []mcpKeyView      `json:"keys"`
 	Resources    []mcpOption       `json:"resources"`
@@ -145,6 +147,7 @@ func (key mcpKey) view(r *web.Request, account adminauth.Account, screen *mcpScr
 	}
 	for _, spec := range grant.Resources {
 		out.Resources = append(out.Resources, spec.Key)
+		out.add(spec)
 		if len(spec.ProposeCreate) > 0 {
 			if out.ProposeCreate == nil {
 				out.ProposeCreate = make(map[string][]string)
@@ -208,7 +211,8 @@ func (s *Service) show(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 	screen := mcpScreen{
-		Keys: make([]mcpKeyView, 0, len(rows.Items())), Resources: []mcpOption{}, IssueURL: requestURL(r, mcpSettings),
+		Lifetime: s.lifetimePolicy,
+		Keys:     make([]mcpKeyView, 0, len(rows.Items())), Resources: []mcpOption{}, IssueURL: requestURL(r, mcpSettings),
 		PreviousURL: rows.PreviousPageURL(), NextURL: rows.NextPageURL(), PageSize: page.Size,
 	}
 	// A failing resource policy must never block access to personal revocation.

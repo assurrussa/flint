@@ -31,7 +31,7 @@ const { t } = useLocale()
     <div class="flint-actions">
       <button type="button" class="flint-button flint-button-secondary" :disabled="busy"
               @click="emit('resolve', false)">{{ useCurrentLabel ?? t('Use current values') }}</button>
-      <button type="button" class="flint-button" :disabled="busy"
+      <button v-if="!rows.length || rows.some(row => !row.locked)" type="button" class="flint-button" :disabled="busy"
               @click="emit('resolve', true)">{{ keepDraftLabel ?? t('Keep my changes') }}</button>
     </div>
   </section>

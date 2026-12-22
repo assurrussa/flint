@@ -17,7 +17,10 @@ import (
 
 const (
 	// MCPUse is the global permission for using MCP.
-	MCPUse = mcpmod.MCPUse
+	MCPUse     = mcpmod.MCPUse
+	MCPWrite   = mcpmod.MCPWrite
+	MCPBulk    = mcpmod.MCPBulk
+	MCPSummary = mcpmod.MCPSummary
 	// MCPPropose permits a member to request review of explicitly enabled changes.
 	MCPPropose = mcpmod.MCPPropose
 	// MCPRemote permits an active member to grant and use remote MCP access.
@@ -35,7 +38,9 @@ type (
 	// MCPConfig binds a key to an application partition when the host selects one.
 	// Scope.Current must derive it from trusted state. Restore verifies membership
 	// and returns a child of the supplied context, preserving its cancellation.
-	MCPConfig = mcpmod.Config
+	MCPConfig        = mcpmod.Config
+	MCPSection       = mcpmod.Section
+	MCPSectionRecord = mcpmod.SectionRecord
 	// MCPResource declares the upper limit on one model's external operations.
 	MCPResource = mcpmod.Resource
 	// MCPCatalogEntry describes the effective capabilities of a single resource.
@@ -43,12 +48,14 @@ type (
 	// MCPField describes one projected scalar or accepted filter.
 	MCPField = mcpmod.Field
 	// MCPPage is a projected page without panel controls or editor state.
-	MCPPage = mcpmod.Page
+	MCPPage          = mcpmod.Page
+	MCPSummaryResult = mcpmod.Summary
 	// MCPReader is bound to one panel and credential. It never caches an
 	// authorization decision, membership, model data or the cleartext token.
 	MCPReader = mcpmod.Reader
 	// MCPProposalChange contains only the explicitly authorized display values.
 	MCPProposalChange = mcpmod.ProposalChange
+	MCPChange         = mcpmod.Change
 	MCPProposal       = mcpmod.Proposal
 	MCPProposalStatus = mcpmod.ProposalStatus
 	// MCPIdentity is the verified user access token projection from the host.
@@ -168,6 +175,33 @@ func (h mcpHost) CheckBoundPermission(ctx context.Context, permission string, re
 		return resource.ErrForbidden
 	}
 	return d.Check(ctx, permission)
+}
+
+func (h mcpHost) QueueAvailable() bool { return h.ops.background != nil }
+func (h mcpHost) QueueMCP(ctx context.Context, proposal, key string, total int) (string, error) {
+	if !h.QueueAvailable() {
+		return "", ErrOperationUnavailable
+	}
+	return h.ops.background.QueueMCP(ctx, proposal, key, total)
+}
+
+func (h mcpHost) MCPStatus(ctx context.Context, id, proposal, key string) (string, error) {
+	if !h.QueueAvailable() {
+		return "", ErrOperationUnavailable
+	}
+	return h.ops.background.MCPStatus(ctx, id, proposal, key)
+}
+
+func (h mcpHost) EnableDirectWrite(ctx context.Context, actor Principal) (context.Context, error) {
+	if err := h.CheckBoundPermission(ctx, MCPWrite, true); err != nil {
+		return nil, err
+	}
+	ctx, err := h.accessService().EnableMCPWrite(ctx, actor)
+	if err != nil {
+		return nil, err
+	}
+	ctx = context.WithValue(ctx, operationAccessKey{}, h.Panel)
+	return h.withJournal(adminauth.WithOperation(ctx), actor, false), nil
 }
 
 func (h mcpHost) EnableProposalWrite(ctx context.Context, actor Principal) (context.Context, error) {

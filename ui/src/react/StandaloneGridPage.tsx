@@ -33,8 +33,8 @@ export function StandaloneGridPage({ grid, ...shell }: ShellProps & { grid: Stan
   const table = gridProps(grid, language, t)
 
   return <Shell {...pageShell(shell)} title={table.label}>
-    <PageHeader title={table.label} hint={grid.description && t(grid.description)}>
-      {gridLinks(grid, t)?.map(link => <Link key={link.key} href={link.url} className={link.style}>
+    <PageHeader tooltip={grid.tooltip && t(grid.tooltip)} title={table.label} hint={grid.description && t(grid.description)}>
+      {gridLinks(grid, t)?.map(link => <Link key={link.key} data-flint-tooltip={link.tooltip && t(link.tooltip)} href={link.url} className={link.style}>
         {link.icon && <Icon name={link.icon} />}{link.label}
       </Link>)}
     </PageHeader>

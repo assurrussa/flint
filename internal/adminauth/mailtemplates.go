@@ -10,6 +10,8 @@ import (
 
 	laravel "go.laravel.com"
 	"go.laravel.com/mail"
+
+	"github.com/assurrussa/flint/internal/locale"
 )
 
 //go:embed mailtemplates
@@ -129,7 +131,7 @@ func EnqueueTemplate(
 	if s.mailCatalog != nil {
 		namespace = s.mailCatalog.namespace
 	}
-	if presentation.language == "ru" {
+	if locale.Base(presentation.language) == "ru" {
 		language = "ru"
 	}
 	if kind == "security_changed" {
@@ -159,7 +161,7 @@ func securityChangeText(language, event string) string {
 	if !ok {
 		text = [2]string{"Your account security settings changed.", "Изменены настройки безопасности аккаунта."}
 	}
-	if language == "ru" {
+	if locale.Base(language) == "ru" {
 		return text[1]
 	}
 	return text[0]

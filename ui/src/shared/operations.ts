@@ -12,7 +12,7 @@ export interface OperationCenter {
 
 export interface Operation {
   id: string
-  kind: 'export' | 'import.preview' | 'import.apply'
+  kind: 'mcp.update' | 'export' | 'import.preview' | 'import.apply'
   status: 'queued' | 'running' | 'ready' | 'failed' | 'expired'
   resource: string
   title?: string
@@ -29,6 +29,7 @@ export interface Operation {
   unread: boolean
   readUrl?: string
   dismissUrl?: string
+  stopUrl?: string
   downloadUrl?: string
   previewUrl?: string
   remapUrl?: string
@@ -41,10 +42,12 @@ export interface OperationPage extends OperationCenter {
   next?: string
 }
 
-const names = { export: 'Export', 'import.preview': 'Import preview', 'import.apply': 'Import' }
+const names = { 'mcp.update': 'MCP update', export: 'Export', 'import.preview': 'Import preview', 'import.apply': 'Import' }
 const status = { queued: 'Queued', running: 'Running', ready: 'Ready', failed: 'Failed', expired: 'Expired' }
 const tones = { queued: 'neutral', running: 'info', ready: 'success', failed: 'danger', expired: 'neutral' }
 const errors = new Map([
+  ['mcp_stopped', 'Stopped. Completed batches were kept.'],
+  ['mcp_stale', 'A record changed. Completed batches were kept.'],
   ['selection_empty', 'No records are available. Refresh your selection.'],
   ['export_stale', 'The selection has changed. Run a new export.'],
   ['import_stale', 'Preview the file again before applying it.'],
@@ -85,11 +88,11 @@ export function operationView(op: Operation, language: Language) {
   const format = op.format.toUpperCase()
   return {
     title: [t(names[op.kind]), localized(language, op.title || op.resource, op.titles), format].filter(Boolean).join(' · '),
-    status: phase ? t(phase.label) : language === 'ru' && ready ? 'Готово' : t(status[op.status]),
-    tone: phase?.tone ?? tones[op.status],
+    status: op.code === 'mcp_stopped' ? t('Stopped') : phase ? t(phase.label) : language === 'ru' && ready ? 'Готово' : t(status[op.status]),
+    tone: op.code === 'mcp_stopped' ? 'neutral' : phase?.tone ?? tones[op.status],
     progress: phase && !op.processed ? undefined
       : op.skipped ? progress + ' · ' + t('Skipped {count}', { count: count(op.skipped) }) : progress,
-    showProgressBar: op.status === 'running' && !!op.total && !phase,
+    showProgressBar: (op.status === 'running' || op.status === 'queued' && op.kind === 'mcp.update') && !!op.total && !phase,
     canOpen: ready && (op.kind === 'import.preview' ? !!op.previewUrl : op.kind === 'import.apply' && !!op.reportUrl),
     started: monitorTime(op.createdAt, true, language),
     expires: op.expiresAt && ready && t('Available until {time}', { time: monitorTime(op.expiresAt, true, language) }),
@@ -262,6 +265,17 @@ export function createOperations(center: OperationCenter, initial?: OperationPag
     }
   }
 
+  async function stop(op: Operation) {
+    if (!op.stopUrl) return
+    try {
+      const { response } = await requestJSON(op.stopUrl, 'POST', {})
+      if (!response.ok || response.redirected) throw new Error('Stop')
+      if (running) await load()
+    } catch {
+      if (running) update({ ...state, error: 'Could not stop the MCP update.' })
+    }
+  }
+
   async function dismiss(op: Operation) {
     if (!op.dismissUrl) return
     try {
@@ -293,7 +307,7 @@ export function createOperations(center: OperationCenter, initial?: OperationPag
         request?.abort()
       }
     },
-    refresh, markRead, dismiss,
+    refresh, markRead, dismiss, stop,
     next() { if (state.page.next) void load(index + 1, state.page.next) },
     previous() { if (index) void load(index - 1) },
   }

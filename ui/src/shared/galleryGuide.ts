@@ -113,6 +113,10 @@ const tools = {
   title: 'Field options', target: 'gallery-tools',
   go: `// Use a field for fixed choices.
 fields.Select("status", "Status", choices, fields.Editable())
+fields.MultiSelect("services", "Services", choices, fields.Editable(), fields.LocalChoices())
+fields.Rating("quality", "Quality rating", fields.Editable(), fields.Confirm())
+fields.Textarea("summary", "Summary", fields.Editable(), fields.Placeholder("Short description"),
+    fields.MaxLength(300, fields.SoftLimit), fields.Counter(), fields.Tooltip("Shown in the catalog"))
 
 // Tree is a relation option. The scope controls which nodes can be loaded.
 flint.BelongsTo[Category, Category](
@@ -124,6 +128,7 @@ flint.BelongsTo[Category, Category](
 <>
   <Select aria-label="Status"><option>Ready</option></Select>
   <Checkbox checked={active} onChange={toggle}>Active</Checkbox>
+  <Rating label="Quality rating" value={rating} confirm onChange={setRating} />
   <ChoicePicker id="tags" label="Tags" multiple maxItems={5}
     source={tagSource} choices={tags} value={tagIds} onChange={setTagIds} />
   <TreePicker id="parent" label="Parent category" nullable
@@ -135,6 +140,7 @@ flint.BelongsTo[Category, Category](
   vue: `<!-- A source may be a URL or a loader. Pass choices for preselected labels. -->
 <Select v-model="status" aria-label="Status"><option>Ready</option></Select>
 <Checkbox v-model="active">Active</Checkbox>
+<Rating label="Quality rating" :value="rating" confirm @change="rating = $event" />
 <ChoicePicker id="tags" label="Tags" multiple :max-items="5"
   :source="tagSource" :choices="tags" v-model="tagIds" />
 <TreePicker id="parent" label="Parent category" nullable

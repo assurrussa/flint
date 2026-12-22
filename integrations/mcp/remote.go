@@ -54,6 +54,34 @@ func (c ClientSpec) Read(keys ...string) ClientSpec {
 	return c
 }
 
+// DirectUpdate explicitly permits requesting this operation on the selected resources.
+func (r ClientSpec) DirectUpdate(keys ...string) ClientSpec {
+	r.invalid = r.invalid || r.client.DirectUpdate != nil || len(keys) == 0
+	r.client.DirectUpdate = append([]string{}, keys...)
+	return r
+}
+
+// BulkUpdate explicitly permits requesting this operation on the selected resources.
+func (r ClientSpec) BulkUpdate(keys ...string) ClientSpec {
+	r.invalid = r.invalid || r.client.BulkUpdate != nil || len(keys) == 0
+	r.client.BulkUpdate = append([]string{}, keys...)
+	return r
+}
+
+// QueueUpdate explicitly permits requesting this operation on the selected resources.
+func (r ClientSpec) QueueUpdate(keys ...string) ClientSpec {
+	r.invalid = r.invalid || r.client.QueueUpdate != nil || len(keys) == 0
+	r.client.QueueUpdate = append([]string{}, keys...)
+	return r
+}
+
+// Summary limits summaries to the listed resources already enabled for reads.
+func (c ClientSpec) Summary(keys ...string) ClientSpec {
+	c.invalid = c.invalid || c.client.Summary != nil || len(keys) == 0
+	c.client.Summary = slices.Clone(keys)
+	return c
+}
+
 // ProposeCreate allows this client to request creation proposals for these resources.
 func (c ClientSpec) ProposeCreate(keys ...string) ClientSpec {
 	c.invalid = c.invalid || c.client.ProposeCreate != nil || len(keys) == 0
@@ -122,6 +150,11 @@ func (r RemoteSpec) WithStdioReadOnly(keys ...string) RemoteSpec {
 }
 
 func (r RemoteSpec) scopes() []string {
+	for _, c := range r.config.Clients {
+		if len(c.DirectUpdate) > 0 {
+			return []string{readScope, proposeScope, "flint.write"}
+		}
+	}
 	for _, client := range r.config.Clients {
 		if len(client.ProposeCreate)+len(client.ProposeUpdate) > 0 {
 			return []string{readScope, proposeScope}

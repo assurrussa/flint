@@ -17,6 +17,9 @@ func TestNavigationBadges(t *testing.T) {
 	var seen []string
 	decorations := flint.NavigationBadges(func(r *web.Request, id string) flint.NavigationBadge {
 		seen = append(seen, id)
+		if r.Header.Get("X-Report-Help") != "" && id == reportID {
+			return flint.NavigationBadge{Tooltip: "Report help"}
+		}
 		if r.Header.Get("X-Report-Read") != "" {
 			return flint.NavigationBadge{}
 		}
@@ -40,6 +43,10 @@ func TestNavigationBadges(t *testing.T) {
 	if len(badges) != 2 || badges[reportID].Count != 14 || badges[reportID].Icon != "document" ||
 		badges[flint.HomeDestination].Texts["ru"] != "Новое" {
 		t.Fatalf("unexpected navigation badges: %+v", badges)
+	}
+	help := client.WithHeader("X-Report-Help", "1").Get("/admin/report/details").AssertOK()
+	if got := help.Prop[map[string]flint.NavigationBadge](prop)[reportID]; got.Tooltip != "Report help" || got.Count != 0 {
+		t.Fatalf("expected a tooltip without any visual badge, got %+v", got)
 	}
 	version := client.WithHeader("X-Inertia", "true").Get("/admin").
 		AssertStatus(http.StatusConflict).Header.Get("X-Inertia-Version")

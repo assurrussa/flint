@@ -3,9 +3,9 @@ import type { Router } from '@inertiajs/core'
 import { confirmAction } from './feedback.ts'
 import { currentLocale, translate, type Language } from './locale.ts'
 import { monitorTime } from './monitor.ts'
-import { emptyConsent, grantSummary, mcpRequests, selectConsent, type MCPResourceOption, type MCPSettings } from './mcpSettings.ts'
+import { emptyConsent, fieldConsent, grantSummary, operationSummaries, type MCPExtraGrants, mcpRequests, selectConsent, type MCPResourceOption, type MCPSettings } from './mcpSettings.ts'
 
-interface PersonalKey {
+interface PersonalKey extends MCPExtraGrants {
   id: string
   name: string
   resources: string[]
@@ -36,6 +36,7 @@ export function mcpKeyView(key: PersonalKey, language: Language) {
   return {
     status: translate(language, badge.label),
     tone: badge.tone,
+    ...operationSummaries(key),
     create: grantSummary(key.proposeCreate),
     update: grantSummary(key.proposeUpdate),
     issued: translate(language, 'Issued {time}', { time: monitorTime(key.createdAt, true, language) }),
@@ -90,7 +91,12 @@ export function createMCPKeys(screen: MCPKeysScreen, router: Pick<Router, 'on'>)
       }
       const { resources, proposeCreate, proposeUpdate } = state
       if (!resources.length) return update({ error: 'Select at least one resource.' })
+      const operations = fieldConsent(input, screen.resources, proposeUpdate)
+      if (!operations) return update({ error: 'Select at least one update field.' })
       return requests.post(screen.issueUrl, {
+        ...operations,
+        ...(state.summary.length && { summary: state.summary }),
+        ...(input.has('days') && { days: Number(input.get('days')) }),
         name: String(input.get('name')).trim(), resources, current, code: input.get('code') ?? '',
         ...(proposeCreate.length && { proposeCreate }), ...(proposeUpdate.length && { proposeUpdate }),
       }, data => {

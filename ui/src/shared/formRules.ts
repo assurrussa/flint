@@ -14,7 +14,16 @@ export function fieldEntry<T>(entries: Record<string, T> | undefined, key: strin
 
 export function controlState(props: FormProps, field: Field, values: Values): FormField {
   const rule = fieldEntry(props.resource.presentation?.rules, field.key)
-  return applyRules(props.resource.fields, field, values, props.mode, rule, !!props.wizard)
+  const control = applyRules(props.resource.fields, field, values, props.mode, rule, !!props.wizard)
+  return translatedControl(control, values)
+}
+
+// Only project values already authorized for this particular form or section.
+export function translatedControl(field: FormField, values: Readonly<Record<string, unknown>>): FormField {
+  if (!field.translationInput || fieldEntry(values, field.key)) return field
+  const key = field.translationInput.fallback
+  const source = key && fieldEntry(values, key)
+  return { ...field, translationHint: typeof source === 'string' ? source : '' }
 }
 
 // Skip can clear an optional, non-nullable field. The omitted input leaves

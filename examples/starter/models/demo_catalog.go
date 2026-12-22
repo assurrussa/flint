@@ -12,17 +12,18 @@ const MaxDemoPrice = 1_000_000_000
 // DemoProduct demonstrates native Laravel Go relationships. The application
 // model has no dependency on the Flint resource that presents it.
 type DemoProduct struct {
-	ID        int64
-	Name      string
-	SellerID  int64
-	SKU       *string
-	Price     int64 // kopecks
-	PhotoKey  string
-	VideoKey  string
-	Revision  int64
-	DeletedAt *time.Time
-	Seller    *DemoSeller        `model:"belongs_to,foreign_key=seller_id"`
-	Detail    *DemoProductDetail `model:"has_one,foreign_key=product_id"`
+	NameEnglish string
+	ID          int64
+	Name        string
+	SellerID    int64
+	SKU         *string
+	Price       int64 // kopecks
+	PhotoKey    string
+	VideoKey    string
+	Revision    int64
+	DeletedAt   *time.Time
+	Seller      *DemoSeller        `model:"belongs_to,foreign_key=seller_id"`
+	Detail      *DemoProductDetail `model:"has_one,foreign_key=product_id"`
 
 	//nolint:lll // The native join keys and the active scope belong on the same field.
 	Stores []DemoStore `model:"belongs_to_many,table=demo_product_stores,parent_column=product_id,related_column=store_id,scope=Active"`

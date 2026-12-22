@@ -1,3 +1,4 @@
+@import './tooltips.css';
 @layer datagrid {
 .datagrid-scroll { min-inline-size: 0; overflow-x: auto; overscroll-behavior-inline: contain; }
 .datagrid-scroll:focus-visible { outline: 2px solid var(--flint-focus, currentColor); outline-offset: -3px; }

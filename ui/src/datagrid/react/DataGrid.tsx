@@ -1,6 +1,7 @@
 import { type ReactNode, useLayoutEffect, useRef, useState } from 'react'
 import { type GridViewport, changeColumn, gridHeaders, gridSummary, observeNarrow, maxWidth, minWidth, normalizeGridLayout, observePins, resizeWithKeys, resizeWithPointer } from '../layout.ts'
 import { nextSort, type GridColumn, type GridNarrowMode, type GridProps, type GridRow } from '../contract.ts'
+import { cellTooltip, observeTooltips } from '../tooltips.ts'
 import '../grid.css'
 import { Pager } from './Pager.tsx'
 import { GridImage } from './GridImage.tsx'
@@ -16,6 +17,7 @@ export function DataGrid<Row extends GridRow>(props: ReactGridProps<Row>) {
   const { columns, rows, pagination, sort, busy, onAction, onPage, onSort, renderActions, renderCell } = props
   const actions = Boolean(renderActions || (onAction && rows.some(row => row.actions?.length)))
   const scroll = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => { if (scroll.current) return observeTooltips(scroll.current.ownerDocument) }, [])
   const layout = normalizeGridLayout(columns, props.layout)
   const headers = gridHeaders(columns, layout)
   const pinKey = JSON.stringify(headers.map(head => [head.column.key, head.pin, head.width]))
@@ -47,13 +49,13 @@ export function DataGrid<Row extends GridRow>(props: ReactGridProps<Row>) {
   }
   function rowActions(row: Row) {
     return renderActions ? renderActions(row) : <div className="datagrid-action-list">
-      {row.actions?.map(action => <button key={action.key} type="button" disabled={busy}
+      {row.actions?.map(action => <button key={action.key} type="button" disabled={busy} data-flint-tooltip={action.tooltip}
         onClick={() => onAction?.(row, action)}>{action.label}</button>)}
     </div>
   }
   function values(row: Row, fields: GridColumn[]) {
     return <dl>{fields.map(column => <div key={column.key} data-grid-column={column.key}>
-      <dt>{column.label}</dt><dd>{cell(row, column)}</dd>
+      <dt>{column.label}</dt><dd tabIndex={cellTooltip(row, column) ? 0 : undefined} data-flint-tooltip={cellTooltip(row, column)}>{cell(row, column)}</dd>
     </div>)}</dl>
   }
   return <>
@@ -88,7 +90,8 @@ export function DataGrid<Row extends GridRow>(props: ReactGridProps<Row>) {
       </> : rows.length ? <table className="datagrid-table" aria-label={props.label}>
         <thead><tr>
           {props.renderLeadingCell && <th scope="col" className="datagrid-leading">{props.renderLeadingHeader?.()}</th>}
-          {headers.map(({ column, pin, width, header }) => <th key={column.key} scope="col" aria-label={props.onLayoutChange ? column.label : undefined}
+          {headers.map(({ column, pin, width, header }) => <th key={column.key} scope="col" data-flint-tooltip={column.tooltip}
+            tabIndex={column.tooltip && !(column.sortable && onSort) ? 0 : undefined} aria-label={props.onLayoutChange ? column.label : undefined}
             data-grid-column={column.key} data-grid-pin={pin} style={header} aria-sort={sort?.key === column.key ? sort.direction : undefined}>
             {column.sortable && onSort
               ? <button className="datagrid-sort" type="button" disabled={busy} onClick={() => onSort(nextSort(column.key, sort))}>{column.label}<span className="datagrid-sort-indicator" aria-hidden="true" /></button>
@@ -105,6 +108,7 @@ export function DataGrid<Row extends GridRow>(props: ReactGridProps<Row>) {
         <tbody>{rows.map(row => <tr key={row.id}>
           {props.renderLeadingCell && <td className="datagrid-leading">{props.renderLeadingCell(row)}</td>}
           {headers.map(({ column, pin, position }) => <td key={column.key} data-grid-column={column.key}
+            tabIndex={cellTooltip(row, column) ? 0 : undefined} data-flint-tooltip={cellTooltip(row, column)}
             data-grid-pin={pin} style={position}>{cell(row, column)}</td>)}
           {actions && <td className="datagrid-actions">
             {rowActions(row)}

@@ -21,6 +21,7 @@ export interface GridLayout {
 }
 
 export interface GridColumn {
+  tooltip?: string
   key: string
   label: string
   sortable?: boolean
@@ -31,11 +32,13 @@ export interface GridColumn {
 }
 
 export interface GridAction {
+  tooltip?: string
   key: string
   label: string
 }
 
 export interface GridRow {
+  fieldTooltips?: Readonly<Record<string, string>>
   id: string
   values: Readonly<Record<string, GridValue>>
   actions?: readonly GridAction[]

@@ -32,9 +32,9 @@ const (
 	mcpNameColumn   = "name"
 	mcpTable        = "mcp_keys"
 	mcpPrefix       = "flint_mcp_"
-	mcpLifetime     = 30 * 24 * time.Hour
-	mcpAccount      = "account_id"
-	mcpRevoked      = "revoked_at"
+
+	mcpAccount = "account_id"
+	mcpRevoked = "revoked_at"
 )
 
 type mcpKey struct {
@@ -161,6 +161,7 @@ func (grant *mcpGrant) limitLocal(readOnly []string) {
 		return !slices.Contains(readOnly, spec.Key)
 	})
 	for i := range grant.Resources {
+		clearWriteSpec(&grant.Resources[i])
 		grant.Resources[i].ProposeCreate, grant.Resources[i].ProposeUpdate = nil, nil
 	}
 }
@@ -222,6 +223,8 @@ func (s *Service) selectGrant(ctx context.Context, account adminauth.Account, fo
 		if err := s.plans[spec.Key].Authorize(ctx); err != nil {
 			return grant, err
 		}
+		clearWriteSpec(&spec)
+		spec.Summary = nil
 		spec.ProposeCreate, spec.ProposeUpdate = nil, nil
 		grant.Resources = append(grant.Resources, spec)
 	}
@@ -231,7 +234,13 @@ func (s *Service) selectGrant(ctx context.Context, account adminauth.Account, fo
 	if !s.localProposals && len(form.ProposeCreate)+len(form.ProposeUpdate) != 0 {
 		return grant, resource.ErrForbidden
 	}
+	if err := s.grantSummaries(ctx, &grant, form.Summary, nil); err != nil {
+		return grant, err
+	}
 	if err := s.grantProposals(ctx, &grant, form); err != nil {
+		return grant, err
+	}
+	if err := s.grantWrites(ctx, &grant, form.writeSelections, nil); err != nil {
 		return grant, err
 	}
 	var err error
@@ -240,17 +249,24 @@ func (s *Service) selectGrant(ctx context.Context, account adminauth.Account, fo
 }
 
 type mcpIssueForm struct {
-	ProposeCreate []string `json:"proposeCreate"`
-	ProposeUpdate []string `json:"proposeUpdate"`
-	Name          string   `json:"name"`
-	Resources     []string `json:"resources"`
-	Current       string   `json:"current"`
-	Code          string   `json:"code"`
+	writeSelections
+	Summary       []string        `json:"summary"`
+	Days          json.RawMessage `json:"days"`
+	ProposeCreate []string        `json:"proposeCreate"`
+	ProposeUpdate []string        `json:"proposeUpdate"`
+	Name          string          `json:"name"`
+	Resources     []string        `json:"resources"`
+	Current       string          `json:"current"`
+	Code          string          `json:"code"`
 }
 
 func (s *Service) issue(ctx context.Context, account adminauth.Account, generation uint64,
 	form mcpIssueForm,
 ) (mcpKey, string, error) {
+	lifetime, err := s.lifetimePolicy.lifetime(form.Days)
+	if err != nil {
+		return mcpKey{}, "", err
+	}
 	form.Name = strings.TrimSpace(form.Name)
 	if form.Name == "" || !utf8.ValidString(form.Name) || utf8.RuneCountInString(form.Name) > 80 {
 		return mcpKey{}, "", resource.ErrInvalidQuery
@@ -285,7 +301,7 @@ func (s *Service) issue(ctx context.Context, account adminauth.Account, generati
 		if !ok {
 			return rbac.ErrConflict
 		}
-		if len(form.ProposeCreate)+len(form.ProposeUpdate) > 0 {
+		if len(form.Summary)+len(form.ProposeCreate)+len(form.ProposeUpdate) > 0 {
 			current, err := s.selectGrant(tx, account, form)
 			if err != nil {
 				return err
@@ -294,7 +310,7 @@ func (s *Service) issue(ctx context.Context, account adminauth.Account, generati
 				return rbac.ErrConflict
 			}
 		}
-		return key.insert(tx, s.security)
+		return key.insert(tx, s.security, lifetime)
 	}
 	ctx = adminauth.WithOperation(ctx)
 	err = adminauth.WithFreshAccount(ctx, account, s.security, form.Current, form.Code, rbacsql.LockGeneration, apply)
@@ -305,13 +321,13 @@ func (s *Service) issue(ctx context.Context, account adminauth.Account, generati
 	return key, token, nil
 }
 
-func (key *mcpKey) insert(ctx context.Context, security adminauth.Settings) error {
+func (key *mcpKey) insert(ctx context.Context, security adminauth.Settings, lifetime time.Duration) error {
 	mfa, err := adminauth.RequiresSessionMFA(ctx, security, key.AccountID)
 	if err != nil {
 		return err
 	}
 	now := date.Now(ctx)
-	key.VerifiedMFA, key.CreatedAt, key.ExpiresAt = mfa, now.Unix(), now.Add(mcpLifetime).Unix()
+	key.VerifiedMFA, key.CreatedAt, key.ExpiresAt = mfa, now.Unix(), now.Add(lifetime).Unix()
 	err = mcpKeys(ctx).Insert(ctx, db.Values{
 		"id": key.ID, mcpNameColumn: key.Name, mcpDigestColumn: key.Digest, mcpAccount: key.AccountID,
 		remoteSecurityVersion: key.SecurityVersion,

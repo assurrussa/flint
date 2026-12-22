@@ -10,8 +10,10 @@ import (
 )
 
 const (
-	textKind   = "text"
-	selectKind = "select"
+	emailInput   = "email"
+	textareaKind = "textarea"
+	textKind     = "text"
+	selectKind   = "select"
 )
 
 // Form holds only public display data. Values may also include submission
@@ -26,9 +28,18 @@ type Form struct {
 
 // Field describes one control in the order it should appear.
 type Field struct {
-	Key   string `json:"key"`
-	Label string `json:"label"`
-	Kind  string `json:"kind"`
+	ChoiceMode      string       `json:"choiceMode,omitempty"`
+	SearchURL       string       `json:"searchUrl,omitempty"`
+	MaxItems        int          `json:"maxItems,omitempty,omitzero"`
+	TagCreate       *TagCreation `json:"tagCreate,omitempty"`
+	PlaceholderText string       `json:"placeholder,omitempty"`
+	TooltipText     string       `json:"tooltip,omitempty"`
+	Limit           int          `json:"maxLength,omitempty,omitzero"`
+	Strict          bool         `json:"strictLimit,omitempty,omitzero"`
+	ShowCounter     bool         `json:"counter,omitempty,omitzero"`
+	Key             string       `json:"key"`
+	Label           string       `json:"label"`
+	Kind            string       `json:"kind"`
 	// InputType refines text fields. Older clients still receive a string input.
 	InputType  string   `json:"inputType,omitempty"`
 	Choices    []Choice `json:"choices,omitempty"`
@@ -48,7 +59,7 @@ func Text(key, label string) Field { return Field{Key: key, Label: label, Kind: 
 
 // Email displays a native email input. The host validates the address.
 func Email(key, label string) Field {
-	return Field{Key: key, Label: label, Kind: textKind, InputType: "email"}
+	return Field{Key: key, Label: label, Kind: textKind, InputType: emailInput}
 }
 
 // Number displays a native number control. Its JSON value stays a string.
@@ -67,7 +78,7 @@ func Time(key, label string) Field {
 }
 
 // Textarea displays a multiline text control.
-func Textarea(key, label string) Field { return Field{Key: key, Label: label, Kind: "textarea"} }
+func Textarea(key, label string) Field { return Field{Key: key, Label: label, Kind: textareaKind} }
 
 // Checkbox displays a boolean control.
 func Checkbox(key, label string) Field { return Field{Key: key, Label: label, Kind: "checkbox"} }
@@ -110,6 +121,10 @@ func (f Form) Prepare() (Form, error) {
 		}
 		switch value.(type) {
 		case string, bool:
+		case []string:
+			if !f.multiKey(key) {
+				return Form{}, fmt.Errorf("form: %q needs a multiselect", key)
+			}
 		default:
 			return Form{}, fmt.Errorf("form: %q requires a string or boolean", key)
 		}
@@ -133,23 +148,32 @@ func (f Form) Prepare() (Form, error) {
 }
 
 func (f Field) prepare(values map[string]any) error {
+	if f.Kind != multiKind && (f.ChoiceMode != "" || f.SearchURL != "" || f.MaxItems != 0 || f.TagCreate != nil) {
+		return fmt.Errorf("form: %q needs a multiselect", f.Key)
+	}
+	if f.Limit < 0 || (f.Limit == 0 && (f.Strict || f.ShowCounter)) ||
+		(f.Limit > 0 && (f.Kind != textKind && f.Kind != textareaKind || f.InputType != "" && f.InputType != emailInput)) {
+		return fmt.Errorf("form: invalid text limit for %q", f.Key)
+	}
 	if f.InputType != "" {
 		if f.Kind != textKind {
 			return fmt.Errorf("form: input type requires a text field for %q", f.Key)
 		}
 		switch f.InputType {
-		case "email", "number", "date", "time":
+		case emailInput, "number", "date", "time":
 		default:
 			return fmt.Errorf("form: unknown input type %q", f.InputType)
 		}
 	}
 	switch f.Kind {
+	case multiKind:
+		return f.prepareMulti(values)
 	case selectKind:
 		if err := f.checkChoices(); err != nil {
 			return err
 		}
 		fallthrough
-	case textKind, "textarea":
+	case textKind, textareaKind:
 		return setValue[string](values, f)
 	case "checkbox":
 		return setValue[bool](values, f)

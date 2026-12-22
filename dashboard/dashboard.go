@@ -122,6 +122,12 @@ func (s MetricSpec) Span(n int) MetricSpec {
 	return s
 }
 
+// Tooltip sets plain text help for this widget's heading.
+func (s MetricSpec) Tooltip(text string) MetricSpec {
+	s.widget.Tooltip = text
+	return s
+}
+
 // Titles supplies translations of the default title.
 func (s MetricSpec) Titles(titles map[string]string) MetricSpec {
 	s.widget.Titles = maps.Clone(titles)
@@ -188,6 +194,12 @@ func (s RowsSpec) Span(n int) RowsSpec {
 	return s
 }
 
+// Tooltip sets plain text help for this widget's heading.
+func (s RowsSpec) Tooltip(text string) RowsSpec {
+	s.widget.Tooltip = text
+	return s
+}
+
 // Titles supplies translations of the default title.
 func (s RowsSpec) Titles(titles map[string]string) RowsSpec {
 	s.widget.Titles = maps.Clone(titles)
@@ -239,6 +251,12 @@ func (s RowsSpec) Rows(load func(*web.Request) ([]flint.WidgetItem, error)) flin
 // Span overrides the default width in a twelve-column grid.
 func (s CustomSpec[T]) Span(n int) CustomSpec[T] {
 	s.widget.Span = n
+	return s
+}
+
+// Tooltip sets plain text help for this widget's heading.
+func (s CustomSpec[T]) Tooltip(text string) CustomSpec[T] {
+	s.widget.Tooltip = text
 	return s
 }
 

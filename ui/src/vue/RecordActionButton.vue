@@ -26,6 +26,7 @@ const control = computed(() => view.value?.control)
     <button v-if="control" type="button" class="flint-record-action flint-button"
       :class="control.action.danger ? 'flint-button-danger' : 'flint-button-secondary'"
       :disabled="state.busy || !!control.disabled" :title="control.disabled" :aria-label="control.label"
+      :data-flint-tooltip="!control.disabled && control.action.tooltip ? t(control.action.tooltip) : undefined"
       :aria-description="control.disabled" aria-haspopup="dialog"
       @click="actions.begin(props, $event.currentTarget as HTMLElement)">
       <Icon v-if="control.icon" :name="control.icon" />

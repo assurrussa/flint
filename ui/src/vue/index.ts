@@ -6,6 +6,8 @@ export { default as Tooltip } from './Tooltip.vue'
 export { mountFlint } from './mount.ts'
 export { default as HtmlEditor } from './HtmlEditor.vue'
 export { default as ChoicePicker } from './ChoicePicker.vue'
+export { default as Rating } from './Rating.vue'
+export type { RatingProps } from '../shared/rating.ts'
 export { default as TreePicker } from './TreePicker.vue'
 export {
   buildVisibleTreeRows, createTreePicker, selectedTreeIds,

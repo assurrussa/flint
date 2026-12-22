@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 
 	"go.laravel.com/db"
@@ -45,6 +46,16 @@ func (p *basketPolicy) lines() laravelmodel.RepeaterSpec[basket, basketLine] {
 			}
 			return nil
 		})
+}
+
+func TestRepeaterRejectsRatingWithoutChildPolicy(t *testing.T) {
+	p := &basketPolicy{}
+	def, opts := p.definition()
+	group := p.lines().Fields(fields.Rating("quantity", "Quality", fields.Editable(), fields.RateOnce()))
+	opts.Repeaters = []laravelmodel.Group[basket]{group}
+	if _, err := laravelmodel.Compile(def, opts); err == nil || !strings.Contains(err.Error(), "unsupported repeater field") {
+		t.Fatalf("unsupported rating accepted: %v", err)
+	}
 }
 
 func TestRepeaterFormMetadataIsIsolated(t *testing.T) {

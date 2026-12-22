@@ -16,12 +16,13 @@ import (
 )
 
 type headerItem struct {
-	ID     string            `json:"id"`
-	Label  string            `json:"label"`
-	Labels map[string]string `json:"labels,omitempty"`
-	Icon   string            `json:"icon,omitempty"`
-	Count  int               `json:"count,omitempty,omitzero"`
-	URL    string            `json:"url"`
+	Tooltip string            `json:"tooltip,omitempty"`
+	ID      string            `json:"id"`
+	Label   string            `json:"label"`
+	Labels  map[string]string `json:"labels,omitempty"`
+	Icon    string            `json:"icon,omitempty"`
+	Count   int               `json:"count,omitempty,omitzero"`
+	URL     string            `json:"url"`
 }
 
 // ValidateHeaderLinks checks declarations after all modules have contributed
@@ -96,7 +97,7 @@ func resolveHeaderLink(r *web.Request, item panelweb.HeaderLink, target string) 
 	if err := panelweb.CheckAccess(r, "", item.Authorize); err != nil {
 		return headerItem{}, err
 	}
-	link := headerItem{ID: item.ID, Label: item.Label, Labels: item.Labels, Icon: item.Icon, URL: target}
+	link := headerItem{ID: item.ID, Tooltip: item.Tooltip, Label: item.Label, Labels: item.Labels, Icon: item.Icon, URL: target}
 	if item.Count != nil {
 		count, err := item.Count(r)
 		if err != nil {

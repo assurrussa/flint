@@ -19,6 +19,10 @@ const maxReadPage = 100
 // ReadSpec is an explicit ceiling for external operations. A nil field list
 // disables that operation. No model registration grants access by default.
 type ReadSpec struct {
+	DirectUpdate  []string `json:"directUpdate,omitempty"`
+	BulkUpdate    []string `json:"bulkUpdate,omitempty"`
+	QueueUpdate   []string `json:"queueUpdate,omitempty"`
+	Summary       []string `json:"summary,omitempty"`
 	Key           string   `json:"key"`
 	List          []string `json:"list,omitempty"`
 	Detail        []string `json:"detail,omitempty"`
@@ -45,6 +49,10 @@ type ReadField struct {
 
 // ReadCatalog only includes capabilities enabled for the caller.
 type ReadCatalog struct {
+	DirectUpdate  []string    `json:"directUpdate,omitempty"`
+	BulkUpdate    []string    `json:"bulkUpdate,omitempty"`
+	QueueUpdate   []string    `json:"queueUpdate,omitempty"`
+	Summary       []ReadField `json:"summary,omitempty"`
 	Key           string      `json:"key"`
 	Title         string      `json:"title"`
 	List          []ReadField `json:"list,omitempty"`
@@ -76,6 +84,7 @@ type ReadPlan interface {
 type readProjection[T any] struct {
 	store    *store[T]
 	list     []binding
+	sums     []binding
 	detail   []binding
 	filters  []ReadField
 	sorts    []string
@@ -122,6 +131,9 @@ func (s *store[T]) compileRead(spec ReadSpec) (ReadPlan, error) {
 		return nil, err
 	}
 	p := &readProjection[T]{store: s.scalarReadStore(), list: list, detail: detail}
+	if err := p.compileSummary(spec, available); err != nil {
+		return nil, err
+	}
 	if err := p.compileQuery(spec, available); err != nil {
 		return nil, err
 	}
@@ -241,7 +253,7 @@ func (p *readProjection[T]) Catalog() ReadCatalog {
 	}
 	return ReadCatalog{
 		Key: p.store.descriptor.Key, Title: p.store.descriptor.Title,
-		List: readFields(p.list), Detail: readFields(p.detail), Filters: filters,
+		Summary: readFields(p.sums), List: readFields(p.list), Detail: readFields(p.detail), Filters: filters,
 		Sorts: slices.Clone(p.sorts), PageSize: p.pageSize,
 	}
 }
@@ -352,4 +364,28 @@ func (b binding) readScalar(raw reflect.Value) any {
 		return label
 	}
 	return nil
+}
+
+// ReadVersion returns the revision and projected fields from the very same
+// authorized row. Only an opaque token derived from that revision is public.
+func ReadVersion(ctx context.Context, plan ReadPlan, id string) (map[string]any, string, error) {
+	p, ok := plan.(interface {
+		ReadVersion(ctx context.Context, id string) (map[string]any, string, error)
+	})
+	if !ok {
+		return nil, "", resource.ErrForbidden
+	}
+	return p.ReadVersion(ctx, id)
+}
+
+func (p *readProjection[T]) ReadVersion(ctx context.Context, id string) (map[string]any, string, error) {
+	if len(p.detail) == 0 || !p.store.descriptor.Versioned {
+		return nil, "", resource.ErrForbidden
+	}
+	row, err := p.store.detailRow(ctx, id)
+	if err != nil {
+		return nil, "", err
+	}
+	out, err := p.values(*row, p.detail)
+	return out, p.store.historyRevision(*row), err
 }

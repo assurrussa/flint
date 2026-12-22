@@ -5,6 +5,10 @@ import { monitorTime } from './monitor.ts'
 import { rejectionNotice, requestJSON } from './request.ts'
 
 const statuses = {
+  queued: { label: 'Queued', tone: 'info' },
+  running: { label: 'Running', tone: 'info' },
+  stopped: { label: 'Stopped', tone: 'neutral' },
+  failed: { label: 'Failed', tone: 'warning' },
   pending: { label: 'Pending', tone: 'warning' },
   applied: { label: 'Applied', tone: 'success' },
   rejected: { label: 'Rejected', tone: 'neutral' },

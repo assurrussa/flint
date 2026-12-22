@@ -13,6 +13,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint/internal/accesscheck"
+	"github.com/assurrussa/flint/internal/locale"
 	"github.com/assurrussa/flint/internal/modules/access"
 	"github.com/assurrussa/flint/internal/panelweb"
 	"github.com/assurrussa/flint/internal/rbac"
@@ -239,7 +240,7 @@ func bindRolePreview(r *web.Request, safeReturn func(string) string, documents m
 		},
 		Props: func(language string, props inertia.Props) {
 			label, exit := "Role preview", "Exit preview"
-			if language == "ru" {
+			if locale.Base(language) == "ru" {
 				label, exit = "Режим просмотра ролей", "Выйти из предпросмотра"
 			}
 			props["layoutNotice"] = map[string]string{

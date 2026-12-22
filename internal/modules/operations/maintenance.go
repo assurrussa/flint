@@ -28,15 +28,18 @@ func (p *Service) offerOperation(ctx context.Context, row operationRow) error {
 func (p *Service) recoverOperations(ctx context.Context, now int64) error {
 	var result error
 	for _, status := range []string{OperationQueued, OperationRunning, operationRetry} {
-		rows, err := operationTable(ctx).Select("id").WhereEq(opStatus, status).WhereLe(opNext, now).
+		rows, err := operationTable(ctx).Select("id", opKind, opProcessed).WhereEq(opStatus, status).WhereLe(opNext, now).
 			OrderBy(opNext).Limit(100).Get[operationRow](ctx)
 		if err != nil {
 			return err
 		}
 		for _, row := range rows {
 			if status != OperationQueued {
+				if row.Kind != mcpKind {
+					row.Processed = 0
+				}
 				n, err := operationTable(ctx).WhereEq("id", row.ID).WhereEq(opStatus, status).WhereLe(opNext, now).
-					Update(ctx, db.Values{opStatus: OperationQueued, opProcessed: 0, opNext: now})
+					Update(ctx, db.Values{opStatus: OperationQueued, opProcessed: row.Processed, opNext: now})
 				if err != nil {
 					return err
 				}

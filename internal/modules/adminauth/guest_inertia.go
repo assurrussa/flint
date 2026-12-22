@@ -10,6 +10,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint/internal/adminauth"
+	"github.com/assurrussa/flint/internal/locale"
 	"github.com/assurrussa/flint/internal/panelweb"
 )
 
@@ -103,7 +104,7 @@ func guestAuthPage(
 // public presentation and reset mode, never OAuth codes, fragments or proofs.
 func guestHistoryURL(target *url.URL, data map[string]any, loginPage bool) string {
 	query, safe := target.Query(), url.Values{}
-	if language := query.Get("lang"); language == "en" || language == "ru" {
+	if language := locale.Base(query.Get("lang")); language == "en" || language == "ru" {
 		safe.Set("lang", language)
 	}
 	if theme := query.Get("theme"); validGuestMode(theme) {

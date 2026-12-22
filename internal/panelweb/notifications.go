@@ -10,6 +10,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint/internal/accesscheck"
+	"github.com/assurrussa/flint/internal/locale"
 )
 
 const (
@@ -158,7 +159,7 @@ func translateNoticeText(language string, custom map[string]string, text string)
 	if translated, ok := custom[text]; ok {
 		return translated
 	}
-	if language == "ru" {
+	if locale.Base(language) == "ru" {
 		return translatedNotice(text)
 	}
 	return text

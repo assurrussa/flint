@@ -114,7 +114,8 @@ The default form button says **Save**.
 Give each `form.Select` option a distinct `form.Choice.Value` and a visible
 `Label`. A stored value that is no longer an option remains visible until
 the author replaces it. `form.Checkbox` uses a boolean.
-The other controls use strings. `Form.Prepare` checks the field description
+`form.MultiSelect` takes a slice of string keys. The other controls use
+strings. `Form.Prepare` checks the field description
 and fills missing values on a copy. The host validates every submission.
 
 For native email, number, date and time inputs, see
@@ -128,6 +129,26 @@ or `http.MethodPut` and set `Values` to a flat map. All values are visible to th
 browser, including additional keys like the decimal string `revision`. Keep
 secrets out of the map. Derive ownership from the authenticated request.
 
+## Choose and create tags
+
+Use `form.MultiSelect("tags", "Tags", choices...)` for a plain list.
+Add `.LocalChoices()` to search the supplied labels, or
+`.SearchChoicesAt(path)` to query a same-origin GET endpoint with `q`.
+Return `{"choices":[{"value":"7","label":"Winter"}]}` and include all
+current selections in the initial choices. Clearing a populated field
+sends `[]`. An empty untouched field can be omitted.
+
+The [My posts form](../examples/starter/bootstrap/post_tags.go) also
+demonstrates [all three creation modes](relation-forms.md#create-a-tag-from-a-selector).
+The host grants `posts.tags.view`, `posts.tags.create`, `posts.tags.attach`
+and `posts.tags.detach` separately. Creating a tag never grants access to a
+post. [The example store](../examples/starter/bootstrap/post_tag_store.go)
+uses a shared catalog and expires private temporary entries after 24 hours.
+
+The isolated SDK form uses a native multiple select by default. Receive
+arrays with `onSelection` in React or `@selection` in Vue. The embedded
+form supplies `ChoicePicker` through `renderSelection` or the `selection` slot.
+
 ## Handle the request
 
 A create submits `{"title":"Hello","body":"First draft"}`. The
@@ -140,7 +161,7 @@ func (h Handlers) Create(r *web.Request) *web.Response {
     if err != nil {
         return web.Fail(err)
     }
-    return respond(Create(r.Context(), h.author(r), Content(input)))
+    return respond(h.save(r.Context(), Target{Author: h.author(r)}, input, true))
 }
 ```
 

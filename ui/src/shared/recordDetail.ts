@@ -24,7 +24,7 @@ export async function loadDetail(source: ListRecord, signal: AbortSignal): Promi
       return { source, refresh: true }
     }
     // Never import action links or old display values from another snapshot.
-    return { source, record: { ...source, values: detail.values, fieldLinks: detail.fieldLinks, fileInfo: detail.fileInfo } }
+    return { source, record: { ...source, values: detail.values, fieldTooltips: detail.fieldTooltips, fieldLinks: detail.fieldLinks, fileInfo: detail.fileInfo } }
   } catch {
     return { source }
   }

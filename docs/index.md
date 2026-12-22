@@ -58,6 +58,7 @@ or add a [custom page](custom-pages.md).
 
 - [Your first resource](resources.md) — Connect a typed model, fields and a policy to CRUD screens.
 - [Resource fields and presentation](resource-fields.md) — Choose inputs, format list values and open records in a drawer or modal.
+- [Translated resource fields](translations.md) — Store multiple product names and choose how to handle missing translations.
 - [Images and file uploads](resource-files.md) — Display a URL or store uploads on a Laravel disk.
 - [Rich text and HTML](rich-text.md) — Choose an editor and control the storage format.
 - [Model-backed catalog](../examples/laravel-resource/README.md) — Run the catalog with a native Laravel model and migrations.
@@ -98,6 +99,7 @@ or add a [custom page](custom-pages.md).
 - [SQL Inspector and telemetry](observability.md) — Measure page preparation, table reads and queued imports.
 - [Queue monitor](queue-monitor.md) — Inspect pending, delayed and reserved jobs. Check for missed heartbeats when the queue is empty.
 - [Workflow monitor](workflow-monitor.md) — Read the native Laravel workflow journal.
+- [AI drafts in the panel](ai.md) — Limit provider access to selected fields and review a suggested change before saving.
 - [Developer MCP](developer-mcp.md) — Inspect page and form metadata from an IDE.
 - [Local record tools](mcp.md) — Query permitted records from a local client.
 - [Remote MCP](remote-mcp.md) — Grant remote access to selected records over HTTPS with OAuth.

@@ -28,7 +28,7 @@ const (
 
 func orderStatusBadges() map[string]resource.Badge {
 	return map[string]resource.Badge{
-		models.OrderDraft:      {Label: "Draft", Labels: orderRU("Черновик"), Tone: neutralBadgeTone},
+		models.OrderDraft:      {Label: "Draft", Tooltip: "Awaiting confirmation", Labels: orderRU("Черновик"), Tone: neutralBadgeTone},
 		models.OrderConfirmed:  {Label: "Confirmed", Labels: orderRU("Подтверждён"), Tone: "info"},
 		models.OrderProcessing: {Label: "Processing", Labels: orderRU("В обработке"), Tone: "warning"},
 		models.OrderCompleted:  {Label: "Completed", Labels: orderRU("Выполнен"), Tone: "success"},

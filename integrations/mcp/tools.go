@@ -15,6 +15,8 @@ const (
 	catalogTool = "flint_catalog"
 	listTool    = "flint_list_records"
 	readTool    = "flint_read_record"
+	summaryTool = "flint_summary"
+	commandTool = "flint_update_records"
 )
 
 type reader interface {
@@ -35,6 +37,7 @@ type catalogResult[T any] struct {
 // The SDK infers tools/list output schemas from the Go type, including
 // optional fields. Advertise only operations visible to this reader.
 type readCatalogEntry struct {
+	Summary  []flint.MCPField `json:"summary,omitempty"`
 	Key      string           `json:"key"`
 	Title    string           `json:"title"`
 	List     []flint.MCPField `json:"list,omitempty"`
@@ -50,13 +53,16 @@ type createCatalogEntry struct {
 }
 
 type updateCatalogEntry struct {
+	DirectUpdate []string `json:"directUpdate,omitempty"`
+	BulkUpdate   []string `json:"bulkUpdate,omitempty"`
+	QueueUpdate  []string `json:"queueUpdate,omitempty"`
 	readCatalogEntry
 	ProposeUpdate []flint.MCPField `json:"proposeUpdate,omitempty"`
 }
 
 func readEntry(e flint.MCPCatalogEntry) readCatalogEntry {
 	return readCatalogEntry{
-		Key: e.Key, Title: e.Title, List: e.List, Detail: e.Detail,
+		Summary: e.Summary, Key: e.Key, Title: e.Title, List: e.List, Detail: e.Detail,
 		Filters: e.Filters, Sorts: e.Sorts, PageSize: e.PageSize,
 	}
 }
@@ -71,7 +77,7 @@ func addCatalog(s *mcp.Server, r readTools, access proposalAccess) {
 		})
 	case access.update:
 		addCatalogTool(s, r, func(e flint.MCPCatalogEntry) updateCatalogEntry {
-			return updateCatalogEntry{readEntry(e), e.ProposeUpdate}
+			return updateCatalogEntry{e.DirectUpdate, e.BulkUpdate, e.QueueUpdate, readEntry(e), e.ProposeUpdate}
 		})
 	default:
 		addCatalogTool(s, r, readEntry)
@@ -111,6 +117,11 @@ const listSchema = `{
 	}
 }`
 
+type summaryInput struct {
+	Resource string            `json:"resource"`
+	Filters  map[string]string `json:"filters,omitempty"`
+}
+
 type readInput struct {
 	Resource string `json:"resource"`
 	ID       string `json:"id" jsonschema:"Exact record identifier as a string"`
@@ -134,6 +145,21 @@ func readServer(
 	s := mcp.NewServer(&mcp.Implementation{Name: "flint", Version: "1"}, &opts)
 	s.AddReceivingMiddleware(guard(ctx, log, access))
 	addCatalog(s, r, access)
+	if h, ok := r.(*httpSession); ok {
+		r = h.remoteReader
+	}
+	if rr, ok := r.(*flint.MCPReader); ok && rr.CommandTool() {
+		addCommandTool(s, rr)
+	}
+	if rr, ok := r.(*flint.MCPReader); ok && rr.SummaryTool() {
+		summary := tool(summaryTool, "Count matching rows and sum permitted integer fields. Monetary totals use minor units.")
+		mcp.AddTool(s, summary, func(ctx context.Context, _ *mcp.CallToolRequest,
+			in summaryInput,
+		) (*mcp.CallToolResult, flint.MCPSummaryResult, error) {
+			out, err := rr.Summary(ctx, in.Resource, in.Filters)
+			return result(ctx, out, 1, err)
+		})
+	}
 	list := tool(listTool, "List one page of visible records using permitted filters and sort keys.")
 	list.InputSchema = json.RawMessage(listSchema)
 	mcp.AddTool(s, list,

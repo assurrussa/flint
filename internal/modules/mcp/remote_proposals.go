@@ -37,6 +37,7 @@ func (s *Service) configureProposals(journal bool) error {
 			s.localSpecs = nil
 			for _, key := range keys {
 				spec := s.spec(key)
+				clearWriteSpec(&spec)
 				spec.ProposeCreate, spec.ProposeUpdate = nil, nil
 				s.localSpecs = append(s.localSpecs, spec)
 			}
@@ -92,6 +93,18 @@ func (s *Service) validProposalKeys(client RemoteClient, keys []string, op resou
 // Apply the transport ceiling both when displaying the form and when using
 // an existing grant. Widening declarations cannot add operations to a grant.
 func (client RemoteClient) restrict(spec Resource) Resource {
+	if !slices.Contains(client.DirectUpdate, spec.Key) {
+		spec.DirectUpdate = nil
+	}
+	if !slices.Contains(client.BulkUpdate, spec.Key) {
+		spec.BulkUpdate = nil
+	}
+	if !slices.Contains(client.QueueUpdate, spec.Key) {
+		spec.QueueUpdate = nil
+	}
+	if !slices.Contains(client.Summary, spec.Key) {
+		spec.Summary = nil
+	}
 	if !slices.Contains(client.ProposeCreate, spec.Key) {
 		spec.ProposeCreate = nil
 	}

@@ -13,9 +13,9 @@ func demoCatalog(ctx context.Context) error {
 	return db.Transaction(ctx, seedDemoCatalog)
 }
 
-func seedDemoCatalog(ctx context.Context) error {
-	const nameColumn = "name"
+const nameColumn = "name"
 
+func seedDemoCatalog(ctx context.Context) error {
 	seller, _, err := model.FirstOrCreate[models.DemoSeller](ctx, db.Values{nameColumn: "Northwind Works"}, nil)
 	if err != nil {
 		return err

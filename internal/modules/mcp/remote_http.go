@@ -80,6 +80,7 @@ type remoteClientView struct {
 }
 
 type remoteGrantView struct {
+	operationView
 	ProposeCreate map[string][]string `json:"proposeCreate,omitempty"`
 	ProposeUpdate map[string][]string `json:"proposeUpdate,omitempty"`
 	ID            string              `json:"id"`
@@ -94,6 +95,7 @@ type remoteGrantView struct {
 }
 
 type remoteScreen struct {
+	Lifetime              grantPolicy        `json:"lifetime"`
 	ProposalsURL          string             `json:"proposalsUrl,omitempty"`
 	ResourceURL           string             `json:"resourceUrl"`
 	Grants                []remoteGrantView  `json:"grants"`
@@ -125,7 +127,8 @@ func (s *Service) showRemote(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 	screen := remoteScreen{
-		Grants: make([]remoteGrantView, 0, len(rows.Items())), Clients: []remoteClientView{},
+		Lifetime: s.lifetimePolicy,
+		Grants:   make([]remoteGrantView, 0, len(rows.Items())), Clients: []remoteClientView{},
 		ResourceURL: s.remote.URL, IssueURL: requestURL(r, remoteSettingsPath),
 		PreviousURL: rows.PreviousPageURL(), NextURL: rows.NextPageURL(), PageSize: page.Size,
 	}
@@ -287,6 +290,7 @@ func (out *remoteGrantView) operations(specs []Resource) {
 	out.ProposeCreate = make(map[string][]string)
 	out.ProposeUpdate = make(map[string][]string)
 	for _, spec := range specs {
+		out.add(spec)
 		if len(spec.ProposeCreate) != 0 {
 			out.ProposeCreate[spec.Key] = spec.ProposeCreate
 		}
@@ -307,7 +311,14 @@ func (s *Service) grantedOperations(screen *remoteScreen, id string, grant mcpGr
 				continue
 			}
 			issued := grant.issued(option.Key)
-			spec := Resource{Key: option.Key, ProposeUpdate: intersectFields(option.ProposeUpdate, issued.ProposeUpdate)}
+			spec := Resource{
+				Key:           option.Key,
+				Summary:       intersectFields(option.Summary, issued.Summary),
+				DirectUpdate:  intersectFields(option.DirectUpdate, issued.DirectUpdate),
+				BulkUpdate:    intersectFields(option.BulkUpdate, issued.BulkUpdate),
+				QueueUpdate:   intersectFields(option.QueueUpdate, issued.QueueUpdate),
+				ProposeUpdate: intersectFields(option.ProposeUpdate, issued.ProposeUpdate),
+			}
 			if len(option.ProposeCreate) > 0 && slices.Equal(option.ProposeCreate, issued.ProposeCreate) &&
 				grant.CreateContracts[option.Key] == s.createContract(option.Key) &&
 				!slices.ContainsFunc(option.CreateRequires, func(key string) bool { return !slices.Contains(reads, key) }) {

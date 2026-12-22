@@ -11,49 +11,55 @@ Use the public package in application code. Types marked `internal` are implemen
 
 ### Checkbox
 
-`func Checkbox(key string, label string) Field` · [Source](../../form/form.go#L73)
+`func Checkbox(key string, label string) Field` · [Source](../../form/form.go#L84)
 
 Checkbox displays a boolean control.
 
 ### Date
 
-`func Date(key string, label string) Field` · [Source](../../form/form.go#L60)
+`func Date(key string, label string) Field` · [Source](../../form/form.go#L71)
 
 Date displays a calendar date (YYYY-MM-DD), without a time zone.
 
 ### Email
 
-`func Email(key string, label string) Field` · [Source](../../form/form.go#L50)
+`func Email(key string, label string) Field` · [Source](../../form/form.go#L61)
 
 Email displays a native email input. The host validates the address.
 
+### MultiSelect
+
+`func MultiSelect(key string, label string, choices ...Choice) Field` · [Source](../../form/multiselect.go#L25)
+
+MultiSelect submits an array of string keys. It starts with a plain list.
+
 ### Number
 
-`func Number(key string, label string) Field` · [Source](../../form/form.go#L55)
+`func Number(key string, label string) Field` · [Source](../../form/form.go#L66)
 
 Number displays a native number control. Its JSON value stays a string.
 
 ### Select
 
-`func Select(key string, label string, choices ...Choice) Field` · [Source](../../form/form.go#L76)
+`func Select(key string, label string, choices ...Choice) Field` · [Source](../../form/form.go#L87)
 
 Select displays one of the supplied string options.
 
 ### Text
 
-`func Text(key string, label string) Field` · [Source](../../form/form.go#L47)
+`func Text(key string, label string) Field` · [Source](../../form/form.go#L58)
 
 Text displays a single line of text.
 
 ### Textarea
 
-`func Textarea(key string, label string) Field` · [Source](../../form/form.go#L70)
+`func Textarea(key string, label string) Field` · [Source](../../form/form.go#L81)
 
 Textarea displays a multiline text control.
 
 ### Time
 
-`func Time(key string, label string) Field` · [Source](../../form/form.go#L65)
+`func Time(key string, label string) Field` · [Source](../../form/form.go#L76)
 
 Time displays a wall-clock time (HH:MM or HH:MM:SS), without a date.
 
@@ -61,51 +67,96 @@ Time displays a wall-clock time (HH:MM or HH:MM:SS), without a date.
 
 ### Choice
 
-`type Choice struct` · [Source](../../form/form.go#L41)
+`type Choice struct` · [Source](../../form/form.go#L52)
 
 Choice is a single select option.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Value`](../../form/form.go#L42) | `string` |
-| [`Label`](../../form/form.go#L43) | `string` |
+| [`Value`](../../form/form.go#L53) | `string` |
+| [`Label`](../../form/form.go#L54) | `string` |
 
 ### Field
 
-`type Field struct` · [Source](../../form/form.go#L28)
+`type Field struct` · [Source](../../form/form.go#L30)
 
 Field describes one control in the order it should appear.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Key`](../../form/form.go#L29) | `string` |
-| [`Label`](../../form/form.go#L30) | `string` |
-| [`Kind`](../../form/form.go#L31) | `string` |
-| [`InputType`](../../form/form.go#L33) | `string` InputType refines text fields. Older clients still receive a string input. |
-| [`Choices`](../../form/form.go#L34) | `[]Choice` |
-| [`HintText`](../../form/form.go#L35) | `string` |
-| [`IsReadOnly`](../../form/form.go#L36) | `bool` |
+| [`ChoiceMode`](../../form/form.go#L31) | `string` |
+| [`SearchURL`](../../form/form.go#L32) | `string` |
+| [`MaxItems`](../../form/form.go#L33) | `int` |
+| [`TagCreate`](../../form/form.go#L34) | `*TagCreation` |
+| [`PlaceholderText`](../../form/form.go#L35) | `string` |
+| [`TooltipText`](../../form/form.go#L36) | `string` |
+| [`Limit`](../../form/form.go#L37) | `int` |
+| [`Strict`](../../form/form.go#L38) | `bool` |
+| [`ShowCounter`](../../form/form.go#L39) | `bool` |
+| [`Key`](../../form/form.go#L40) | `string` |
+| [`Label`](../../form/form.go#L41) | `string` |
+| [`Kind`](../../form/form.go#L42) | `string` |
+| [`InputType`](../../form/form.go#L44) | `string` InputType refines text fields. Older clients still receive a string input. |
+| [`Choices`](../../form/form.go#L45) | `[]Choice` |
+| [`HintText`](../../form/form.go#L46) | `string` |
+| [`IsReadOnly`](../../form/form.go#L47) | `bool` |
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`Default`](../../form/form.go#L82) | `Default(value interface{}) Field` Default supplies an initial string or checkbox boolean when Form.Values omits this key. Prepare copies it into Values, including false or "". |
-| [`Hint`](../../form/form.go#L88) | `Hint(text string) Field` Hint adds help text associated with the control and its errors. |
-| [`ReadOnly`](../../form/form.go#L95) | `ReadOnly() Field` ReadOnly keeps the initial value in the flat payload. The receiving handler must still ignore or verify it, just like other client data. |
+| [`Counter`](../../form/text.go#L33) | `Counter() Field` Counter displays the current and maximum length. |
+| [`CreateTags`](../../form/multiselect.go#L44) | `CreateTags(mode string, path string, draft string) Field` CreateTags enables the selected creation mode on a searchable selector. |
+| [`Default`](../../form/form.go#L93) | `Default(value interface{}) Field` Default supplies an initial string or checkbox boolean when Form.Values omits this key. Prepare copies it into Values, including false or "". |
+| [`Hint`](../../form/form.go#L99) | `Hint(text string) Field` Hint adds help text associated with the control and its errors. |
+| [`LocalChoices`](../../form/multiselect.go#L30) | `LocalChoices() Field` LocalChoices filters the supplied choices in the browser. |
+| [`MaxLength`](../../form/text.go#L24) | `MaxLength(n int, mode LimitMode) Field` MaxLength counts Unicode code points in the editor. |
+| [`Placeholder`](../../form/text.go#L12) | `Placeholder(text string) Field` Placeholder describes an empty input. |
+| [`ReadOnly`](../../form/form.go#L106) | `ReadOnly() Field` ReadOnly keeps the initial value in the flat payload. The receiving handler must still ignore or verify it, just like other client data. |
+| [`SearchChoicesAt`](../../form/multiselect.go#L37) | `SearchChoicesAt(path string) Field` SearchChoicesAt searches a same-origin GET endpoint returning {choices}. |
+| [`Tooltip`](../../form/text.go#L18) | `Tooltip(text string) Field` Tooltip supplies optional plain text help. |
 
 ### Form
 
-`type Form struct` · [Source](../../form/form.go#L19)
+`type Form struct` · [Source](../../form/form.go#L21)
 
 Form holds only public display data. Values may also include submission metadata such as a decimal revision. Treat everything returned as untrusted.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Title`](../../form/form.go#L20) | `string` |
-| [`Fields`](../../form/form.go#L21) | `[]Field` |
-| [`Values`](../../form/form.go#L22) | `map[string]any` |
-| [`Submit`](../../form/form.go#L23) | `string` |
-| [`Success`](../../form/form.go#L24) | `string` |
+| [`Title`](../../form/form.go#L22) | `string` |
+| [`Fields`](../../form/form.go#L23) | `[]Field` |
+| [`Values`](../../form/form.go#L24) | `map[string]any` |
+| [`Submit`](../../form/form.go#L25) | `string` |
+| [`Success`](../../form/form.go#L26) | `string` |
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`Prepare`](../../form/form.go#L104) | `Prepare() (Form, error)` Prepare checks the presentation contract and fills missing control values on a private copy. A handler still owns all validation of submitted input. |
+| [`Prepare`](../../form/form.go#L115) | `Prepare() (Form, error)` Prepare checks the presentation contract and fills missing control values on a private copy. A handler still owns all validation of submitted input. |
+
+### LimitMode
+
+`type LimitMode uint8` · [Source](../../form/text.go#L4)
+
+LimitMode controls typing. Standalone form handlers still own validation.
+
+### TagCreation
+
+`type TagCreation struct` · [Source](../../form/multiselect.go#L17)
+
+TagCreation advertises an authorized option creator. The host owns these URLs and checks the caller again for each request, including the final submission.
+
+| Field | Type and behavior |
+| --- | --- |
+| [`Mode`](../../form/multiselect.go#L18) | `string` |
+| [`Field`](../../form/multiselect.go#L19) | `string` |
+| [`URL`](../../form/multiselect.go#L20) | `string` |
+| [`Draft`](../../form/multiselect.go#L21) | `string` |
+
+## Constants
+
+### SoftLimit
+
+`const SoftLimit LimitMode = 0` · [Source](../../form/text.go#L7)
+
+### StrictLimit
+
+`const StrictLimit LimitMode = 1` · [Source](../../form/text.go#L8)

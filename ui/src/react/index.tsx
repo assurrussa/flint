@@ -2,6 +2,8 @@ export { Checkbox, IconButton, Input, Select, Tooltip } from './Controls.tsx'
 export { mountFlint } from './mount.tsx'
 export { HtmlEditor } from './HtmlEditor.tsx'
 export { ChoicePicker } from './ChoicePicker.tsx'
+export { Rating } from './Rating.tsx'
+export type { RatingProps } from '../shared/rating.ts'
 export { TreePicker, type TreePickerProps } from './TreePicker.tsx'
 export {
   buildVisibleTreeRows, createTreePicker, selectedTreeIds,
