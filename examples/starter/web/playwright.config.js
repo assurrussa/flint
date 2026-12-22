@@ -94,8 +94,9 @@ if (engine && engine !== 'sqlite') {
 
 // Directory profiles use a separate server and database per client. Keep
 // each project serial, including files that share an owner or queue. The
-// default suite tests both hosts from one page and must stay sequential.
-const parallelClients = adminDirectory && !docs && !bundleProfile && !stockDist &&
+// default suite tests both hosts from one page. Keep it and the multi-tab
+// section conflict scenarios sequential.
+const parallelClients = adminDirectory && !sections && !docs && !bundleProfile && !stockDist &&
   !Object.keys(process.env).some(key => key.startsWith('FLINT_TEST_') && key.includes('SCREENSHOT')) &&
   process.env.FLINT_TEST_SERIAL !== '1';
 
