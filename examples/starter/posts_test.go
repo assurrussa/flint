@@ -51,15 +51,28 @@ func postsPanel(t *testing.T, dialect string) *laraveltest.Client {
 	team := rand.Text()
 	principal := func(name string) flint.Principal { return flint.Principal{Namespace: "staff", Subject: team + name} }
 	author, other, viewer, denied := principal("author"), principal("other"), principal("viewer"), principal("denied")
+	editor, colleague, chooser, creator := principal("editor"), principal("colleague"), principal("chooser"), principal("creator")
 	source := postAccess{flint.AccessSnapshot{
-		Generation: 1, Members: []flint.Principal{author, other, viewer, denied},
+		Generation: 1, Members: []flint.Principal{author, other, viewer, denied, editor, colleague, chooser, creator},
 		Roles: []flint.AccessRole{
+			{ID: "chooser", Name: "Choose tags", Permissions: []string{"posts.tags.view", "posts.tags.attach", "posts.tags.detach"}},
+			{ID: "creator", Name: "Create tags", Permissions: []string{"posts.tags.view", "posts.tags.create"}},
 			{ID: "reader", Name: "Reader", Permissions: []string{"posts.view"}},
 			{ID: "writer", Name: "Writer", Permissions: []string{
 				"posts.view", "posts.create", "posts.update", "posts.delete", "posts.restore",
 			}},
 		},
 		Assignments: []flint.AccessAssignment{
+			{Principal: editor, RoleID: "writer"},
+			{Principal: editor, RoleID: "chooser"},
+			{Principal: editor, RoleID: "creator"},
+			{Principal: colleague, RoleID: "writer"},
+			{Principal: colleague, RoleID: "chooser"},
+			{Principal: colleague, RoleID: "creator"},
+			{Principal: chooser, RoleID: "writer"},
+			{Principal: chooser, RoleID: "chooser"},
+			{Principal: creator, RoleID: "writer"},
+			{Principal: creator, RoleID: "creator"},
 			{Principal: viewer, RoleID: "reader"},
 			{Principal: author, RoleID: "writer"},
 			{Principal: other, RoleID: "writer"},

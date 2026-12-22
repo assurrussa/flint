@@ -57,6 +57,8 @@ type mcpPartition struct {
 	beforeGrant func()
 	detach      bool
 	listErr     error
+	listPolicy  flint.BusinessAccessPolicy
+	section     *flint.MCPSection
 }
 
 func (s *mcpPartition) Current(context.Context, flint.Principal) (string, error) {
@@ -100,6 +102,10 @@ func testMCPPanel(scope *mcpPartition, spec flint.MCPResource, security flint.Ad
 	}
 	module := flint.MCPModule(flint.MCPConfig{Scope: scope}, testMCPPackage{}, spec,
 		flint.MCPResource{Key: extra.Key, Detail: []string{"id"}})
+	if scope.section != nil {
+		module = flint.MCPModule(flint.MCPConfig{Scope: scope}.WithSection("custom", *scope.section),
+			testMCPPackage{}, flint.MCPResource{Key: "custom", List: []string{"title"}, Detail: []string{"title"}})
+	}
 	if scope.remote != nil {
 		module = flint.MCPRemoteModule(flint.MCPConfig{Scope: scope}, *scope.remote, testMCPPackage{}, spec,
 			flint.MCPResource{Key: extra.Key, Detail: []string{"id"}})
@@ -110,9 +116,12 @@ func testMCPPanel(scope *mcpPartition, spec flint.MCPResource, security flint.Ad
 			return flint.AccessDecision{Mode: flint.AccessAll, ObservedAt: time.Now()}, nil
 		},
 	}}
+	if scope.listPolicy != nil {
+		policies.ByPermission[flint.ResourcePermission(exportKey, resource.List)] = scope.listPolicy
+	}
 	return flint.New(flint.Config{BasePath: "/panel"},
 		flint.IndependentAuth(flint.IndependentAuthConfig{Security: security}),
-		flint.Access(flint.AccessConfig{Headless: true, Permissions: []string{"reports.related"}, Policies: policies}),
+		flint.Access(flint.AccessConfig{Headless: true, Permissions: []string{"reports.related", "ai.use"}, Policies: policies}),
 		flint.Dashboard(), flint.Settings(), flint.CRUD(flint.Model(def, opts), flint.Model(extra, extraOpts)), module)
 }
 
@@ -153,7 +162,11 @@ func mcpSetup(t *testing.T, dsn string, driver db.Driver) (mcpFixture, laravel.O
 
 func setupMCPTransports(t *testing.T, dsn string, driver db.Driver, remote *flint.MCPRemoteConfig) (mcpFixture, laravel.Options) {
 	t.Helper()
-	scope := &mcpPartition{current: "north", remote: remote}
+	return setupMCPFixture(t, dsn, driver, &mcpPartition{current: "north", remote: remote})
+}
+
+func setupMCPFixture(t *testing.T, dsn string, driver db.Driver, scope *mcpPartition) (mcpFixture, laravel.Options) {
+	t.Helper()
 	p := testMCPPanel(scope, flint.MCPResource{
 		Key: exportKey, List: []string{"id", "name"}, Detail: []string{"id", "price"}, Filters: []string{"name"},
 	}, flint.AdminSecurityConfig{})

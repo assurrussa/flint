@@ -38,6 +38,7 @@ function toggleGroup(id: string) {
          :role="'group' in item ? 'group' : undefined"
          :aria-label="'group' in item ? localizedTitle(locale.language, item.group) : undefined">
       <button v-if="'group' in item && !sidebarCollapsed" class="flint-nav-group-label" type="button"
+              :data-flint-tooltip="item.group.tooltip && t(item.group.tooltip)"
               :aria-expanded="!folded.includes(item.group.id)" :aria-controls="groupPrefix + '-' + index"
               @click="toggleGroup(item.group.id)">
         <span>{{ localizedTitle(locale.language, item.group) }}</span><Icon name="down" />
@@ -45,7 +46,7 @@ function toggleGroup(id: string) {
       <div class="flint-nav-items" :id="'group' in item ? groupPrefix + '-' + index : undefined"
            :inert="'group' in item && !sidebarCollapsed && folded.includes(item.group.id)">
         <div v-for="child in ('group' in item ? item.children : [item.link])" :key="child.id ?? child.url" class="flint-nav-entry">
-          <Link :href="child.url" :title="child.tooltip" :aria-description="child.label || undefined"
+          <Link :href="child.url" :title="child.help ? undefined : child.tooltip" :data-flint-tooltip="child.help" :aria-description="child.label || undefined"
                 :aria-current="child.active || child.url === (activeUrl ?? active) ? 'page' : undefined" @click="onNavigate?.($event)">
             <Icon :name="child.icon" />
             <span class="flint-nav-label">{{ child.text }}</span>

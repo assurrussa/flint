@@ -241,7 +241,8 @@ func installResource(
 	module.Navigation = append(module.Navigation,
 		panelweb.Navigation{
 			ID: id, Title: definition.Title, Titles: definition.Titles, Icon: definition.Navigation.Icon,
-			Path: path, Parent: cmp.Or(definition.Navigation.Parent, panelweb.HomeDestination),
+			Tooltip: definition.Navigation.Tooltip,
+			Path:    path, Parent: cmp.Or(definition.Navigation.Parent, panelweb.HomeDestination),
 			Order: cmp.Or(definition.Navigation.Order, order), Hidden: definition.Navigation.Hidden, Authorize: canList,
 		},
 		panelweb.Navigation{ID: createID, Title: "New record", Titles: map[string]string{"ru": "Создание"}, Parent: id, Hidden: true},

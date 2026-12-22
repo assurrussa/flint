@@ -641,3 +641,77 @@ test('reports successful table deletion if the automatic reload fails', async ({
   await expect(toast(page, 'info', 'Data refreshed.')).toHaveCount(1);
   await expect(record).toHaveCount(0);
 });
+
+test('annotation counts Unicode and rejects strict overflow without losing the draft', async ({ page }) => {
+  await signIn(page);
+  await page.goto(categoriesURL);
+  await page.getByRole('link', { name: 'New record' }).click();
+  const name = field(page, 'Name');
+  const summary = field(page, 'Description');
+  await expect(name).toHaveAttribute('placeholder', 'Enter a category name');
+  await expect(summary).toHaveAttribute('placeholder', 'Describe the category briefly');
+  await expect(page.locator('.flint-length')).toHaveText('300 left · Limit 300');
+  await name.fill('я'.repeat(254) + '🪶');
+  await name.press('End');
+  await name.press('a');
+  await expect(name).toHaveValue('я'.repeat(254) + '🪶');
+  await expect(page.getByText('Text rejected. Limit 255.')).toBeVisible();
+  await name.press('Backspace');
+  await expect(page.getByText('Text rejected. Limit 255.')).toHaveCount(0);
+  await summary.fill('🪶'.repeat(300) + 'я');
+  await expect(summary).toHaveValue('🪶'.repeat(300) + 'я');
+  await expect(page.locator('.flint-length')).toContainText('Shorten by 1 · Limit 300');
+  await expect(summary).toHaveAttribute('aria-invalid', 'true');
+  await summary.fill('я🪶a');
+  await expect(page.locator('.flint-length')).toHaveText('297 left · Limit 300');
+  await page.locator('.flint-field-tip').first().focus();
+  const help = page.getByRole('tooltip').filter({ hasText: 'Shown in the catalog' });
+  await expect(help).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(help).toBeHidden();
+});
+
+test('Go field help is plain text and dismisses on Escape or outside touch', async ({ page }) => {
+  await signIn(page);
+  await page.goto(categoriesURL);
+  const heading = page.getByRole('columnheader', { name: 'Name' }).first();
+  await expect(heading).toHaveAttribute('data-flint-tooltip', 'Shown in the catalog');
+  const tip = page.getByRole('tooltip');
+  await heading.hover();
+  await expect(tip).toHaveText('Shown in the catalog');
+  await page.keyboard.press('Escape');
+  await expect(tip).toHaveCount(0);
+
+  // Simulate an annotation containing literal markup and an existing description.
+  await page.locator('td[data-flint-tooltip="Shown in the catalog"]').first().evaluate(node => {
+    node.setAttribute('aria-describedby', 'existing-description');
+    node.dataset.flintTooltip = '<em>Keep as text</em>';
+  });
+  const cell = page.locator('td[aria-describedby~="existing-description"]');
+  await cell.focus();
+  await expect(tip).toHaveText('<em>Keep as text</em>');
+  await expect(tip.locator('em')).toHaveCount(0);
+  await expect(cell).toHaveAttribute('aria-describedby', /existing-description flint-shell-help/);
+  await page.keyboard.press('Escape');
+  await expect(cell).toHaveAttribute('aria-describedby', 'existing-description');
+  await cell.dispatchEvent('pointerdown', { pointerType: 'touch' });
+  await cell.dispatchEvent('pointerout', { pointerType: 'touch' });
+  await expect(tip).toBeVisible();
+  await page.locator('body').dispatchEvent('pointerdown', { pointerType: 'touch' });
+  await expect(tip).toHaveCount(0);
+  await page.mouse.move(0, 0);
+  const port = page.locator('.datagrid-scroll').filter({ has: cell });
+  await port.evaluate(el => {
+    el.style.maxHeight = '150px';
+    el.style.overflow = 'auto';
+    // Keep enough room to scroll past the last cell even with one fixture row.
+    el.querySelector('table').style.marginBottom = '350px';
+  });
+  await cell.focus();
+  await cell.dispatchEvent('pointerdown', { pointerType: 'touch' });
+  await expect(tip).toBeVisible();
+  await port.evaluate(el => { el.scrollTop = el.scrollHeight; });
+  await expect.poll(() => cell.evaluate(el =>
+    el.getBoundingClientRect().bottom <= el.closest('.datagrid-scroll').getBoundingClientRect().top)).toBe(true);
+  await expect(tip).toHaveCount(0);
+});

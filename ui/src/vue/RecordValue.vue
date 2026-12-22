@@ -13,7 +13,7 @@ const badge = computed(() => fieldBadge(props.field, props.value, locale.value.l
 </script>
 
 <template>
-  <span v-if="badge" class="flint-record-badge" :data-tone="badge.tone">{{ badge.label }}</span>
+  <span v-if="badge" class="flint-record-badge" :tabindex="badge.tooltip ? 0 : undefined" :data-flint-tooltip="badge.tooltip" :data-tone="badge.tone">{{ badge.label }}</span>
   <span v-else-if="booleanIcon && typeof value === 'boolean'" class="flint-list-boolean" :data-value="String(value)">
     <Icon :name="value ? 'check' : 'close'" />{{ display(value, locale.language) }}
   </span>

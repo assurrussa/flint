@@ -97,6 +97,66 @@ test('Tab reaches a scrollable product table only while it overflows', async ({ 
   await expect(area).toHaveAttribute('tabindex', '0');
 });
 
+test('gallery preserves Unicode paste and ignores stale server choices', async ({ page, context }) => {
+  await signIn(page);
+  await page.goto('/admin/ui-gallery');
+  const text = page.locator('#gallery-field-summary');
+  const limit = page.locator('#gallery-field-summary-limit');
+  const counter = page.getByRole('checkbox', { name: 'Show counter' });
+  await expect(limit).toContainText('300 left');
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: new URL(page.url()).origin });
+  const paste = async value => {
+    await page.evaluate(value => navigator.clipboard.writeText(value), value);
+    await text.press('ControlOrMeta+v');
+  };
+  const long = 'Я'.repeat(299) + '🚲'.repeat(16);
+  await paste(long);
+  await expect(text).toHaveValue(long);
+  await expect(limit).toContainText('Shorten by 15');
+  await counter.uncheck();
+  await expect(limit).toContainText('Shorten by 15');
+  await text.fill('');
+  await page.getByRole('checkbox', { name: 'Strict limit' }).check();
+  await paste(long);
+  await expect(text).toHaveValue('');
+  await expect(limit).toContainText('Text rejected');
+  await text.fill('Я'.repeat(299));
+  await expect(limit).toBeHidden();
+  await counter.check();
+  await expect(limit).toContainText('1 left');
+  await text.press('End');
+  await paste('🚲');
+  await expect(limit).toContainText('0 left');
+  await text.evaluate(el => el.setSelectionRange(0, 1));
+  await paste('Ю');
+  await expect(text).toHaveValue('Ю' + 'Я'.repeat(298) + '🚲');
+  await paste('!');
+  await expect(limit).toContainText('Text rejected');
+
+  const input = page.locator('#gallery-remote');
+  let release;
+  const held = new Promise(resolve => { release = resolve; });
+  await page.route('**/ui-gallery/choices?q=LT', async route => {
+    await held;
+    await route.fulfill({ json: { choices: [{ label: 'Late', value: 'LT-002' }] } }).catch(() => {});
+  });
+  const sent = page.waitForRequest('**/ui-gallery/choices?q=LT');
+  await input.fill('LT');
+  await sent;
+  try {
+    await input.fill('NB');
+    await expect(page.getByRole('option', { name: 'NB-018' })).toBeVisible();
+  } finally {
+    release();
+    await page.unrouteAll({ behavior: 'wait' });
+  }
+  await expect(page.getByRole('option', { name: 'Late' })).toHaveCount(0);
+  await input.press('Enter');
+  const remove = page.getByRole('button', { name: 'Remove NB-018' });
+  await remove.click();
+  await expect(remove).toHaveCount(0);
+});
+
 test('the component gallery uses live controls without creating records', async ({ page }, info) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
@@ -127,14 +187,25 @@ test('the component gallery uses live controls without creating records', async 
   await page.locator('.flint-notification[data-type="success"]').getByRole('button', { name: 'Close notification', exact: true }).click();
   await product.fill('Changed');
   await source.fill('<p>Changed</p>');
+  const options = page.locator('.flint-sample-fields').filter({ has: page.locator('#gallery-multi') });
+  const selected = options.locator('.flint-choice-clear');
+  await expect(selected).toHaveCount(2);
+  await selected.first().click();
+  await page.keyboard.press('Escape');
+  await options.getByRole('radio', { name: '4 out of 5' }).press('Space');
+  await page.getByRole('button', { name: 'Confirm rating' }).click();
   const reset = page.getByRole('button', { name: 'Reset example' });
   const dialog = page.getByRole('dialog', { name: 'Reset the example?' });
   await reset.click();
   await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
   await expect(product).toHaveValue('Changed');
+  await expect(selected).toHaveCount(0);
+  await expect(options.getByRole('radio', { name: '4 out of 5' })).toBeChecked();
   await reset.click();
   await dialog.getByRole('button', { name: 'Reset', exact: true }).click();
   await expect(product).toHaveValue('Desk lamp');
+  await expect(selected).toHaveCount(2);
+  await expect(options.getByRole('radio', { name: '3 out of 5' })).toBeChecked();
   await expect(source).toHaveValue('<p><strong>Desk lamp</strong></p>');
   await expect(sku).toHaveAccessibleDescription('');
   const tabs = page.getByRole('tablist', { name: 'Status and feedback' });

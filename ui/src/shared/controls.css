@@ -1,3 +1,4 @@
+@import '../datagrid/tooltips.css';
 /* Same geometry for a resource action, account form and server-rendered login. */
 @layer flint.tokens {
 :root {
@@ -110,23 +111,7 @@
 }
 .flint-checkbox input[type="checkbox"] { margin: 0; inline-size: 1.15rem; block-size: 1.15rem; }
 .flint-checkbox:has(:disabled) { cursor: not-allowed; color: var(--flint-muted); }
-.flint-tooltip { position: relative; display: inline-flex; }
-.flint-tooltip [role="tooltip"] {
-  visibility: hidden;
-  position: absolute;
-  z-index: 4;
-  inset-block-end: 100%;
-  inset-inline-start: 0;
-  padding: .4rem .65rem;
-  width: max-content;
-  max-width: min(18rem, 80vw);
-  overflow-wrap: anywhere;
-  background: var(--flint-ink);
-  color: var(--flint-surface);
-  border-radius: var(--flint-control-radius);
-  font-size: .9rem;
-}
-.flint-tooltip:is(:hover, :focus-within) [role="tooltip"] { visibility: visible; }
+.flint-tooltip { display: inline-flex; }
 .flint-field[data-required] > label:first-child::after { content: ' *' / ''; color: var(--flint-danger); }
 .flint-list-search > input[type="search"] { appearance: none; }
 .flint-list-search > input[type="search"]::placeholder,
@@ -222,6 +207,11 @@
 .flint-choice-selection button:hover:enabled { background: var(--flint-hover); }
 .flint-choice-selection button:disabled { cursor: not-allowed; color: var(--flint-muted); }
 .flint-choice-selection button span { font-size: 1.1rem; }
+.flint-choice-selection .flint-choice-clear {
+  margin-inline-start: auto; border-color: transparent; background: transparent;
+  color: var(--flint-muted); font-size: .82rem;
+}
+.flint-choice-picker > input[aria-autocomplete="none"] { cursor: pointer; }
 .flint-choice-popup {
   position: absolute; z-index: 5; inset: 100% 0 auto;
   margin-top: .25rem; border: 1px solid var(--flint-border);
@@ -442,4 +432,18 @@
     width: 100%;
   }
 }
+}
+
+@layer flint.components {
+.flint-translation { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-block-start: .375rem; }
+.flint-translation label, .flint-translation small { display: grid; width: 100%; gap: .375rem; }
+.flint-assistant, .flint-assistant label, .flint-ai-preview { display: grid; gap: .625rem; min-width: 0; }
+.flint-assistant .flint-button { justify-self: start; }
+.flint-assistant :is(input, select) { min-width: 0; }
+.flint-assistant small { color: var(--flint-muted); }
+.flint-assistant [role="status"]:empty { display: none; }
+.flint-ai-preview > div { display: grid; gap: .375rem; }
+.flint-ai-preview p { margin: 0; }
+.flint-ai-preview del { color: var(--flint-muted); }
+.flint-ai-preview { border-block-start: 1px solid var(--flint-line); padding-block-start: .875rem; white-space: pre-wrap; overflow-wrap: anywhere; }
 }

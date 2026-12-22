@@ -33,12 +33,12 @@ watch(() => JSON.stringify(props.filters), () => {
     <slot />
     <div class="flint-filter-fields">
       <template v-for="field in fields" :key="field.key">
-        <label v-if="field.kind === 'toggle'" class="flint-filter-toggle">
+        <label v-if="field.kind === 'toggle'" class="flint-filter-toggle" :data-flint-tooltip="field.tooltip && t(field.tooltip)">
           <input :id="'filter-' + field.key" :name="'filter.' + field.key" type="checkbox"
                  value="true" :checked="toggleChecked(filters?.[field.key], field.defaultChecked)">
           {{ localized(locale.language, field.label, field.labels) }}
         </label>
-        <div v-else-if="isRangeFilterKind(field.kind)" class="flint-field">
+        <div v-else-if="isRangeFilterKind(field.kind)" class="flint-field" :data-flint-tooltip="field.tooltip && t(field.tooltip)">
           <label :for="'filter-' + field.key + '-from'">{{ localized(locale.language, field.label, field.labels) }}</label>
           <div class="flint-range-filter">
             <input :id="'filter-' + field.key + '-from'" :name="'filter.' + field.key + '.from'"
@@ -54,7 +54,7 @@ watch(() => JSON.stringify(props.filters), () => {
                    v-model="rangeDraft[field.key].to">
           </div>
         </div>
-        <div v-else class="flint-field">
+        <div v-else class="flint-field" :data-flint-tooltip="field.tooltip && t(field.tooltip)">
           <label :for="'filter-' + field.key">{{ localized(locale.language, field.label, field.labels) }}</label>
           <select v-if="field.choices" :id="'filter-' + field.key" :name="'filter.' + field.key"
                   v-model="filterDraft[field.key]">

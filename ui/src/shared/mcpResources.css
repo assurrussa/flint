@@ -20,3 +20,8 @@
   .flint-mcp-resources .flint-mcp-grants:not(:empty) { margin-inline-start: 0; }
 }
 }
+@layer flint.components {
+.flint-mcp-mode { display: grid; gap: .5rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); }
+.flint-mcp-mode label { display: grid; gap: .3rem; min-width: 0; }
+.flint-mcp-mode select { max-width: 100%; min-width: 0; width: 100%; }
+}

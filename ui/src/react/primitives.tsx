@@ -18,6 +18,7 @@ import { ResourceFileField } from './ResourceFileField.tsx'
 import { RichTextField } from './RichTextField.tsx'
 
 export interface PageHeaderProps {
+  tooltip?: string
   title: string
   hint?: string
   back?: { url: string; label: string }
@@ -25,13 +26,13 @@ export interface PageHeaderProps {
   children?: ReactNode
 }
 
-export function PageHeader({ title, hint, back, actions, children }: PageHeaderProps) {
+export function PageHeader({ title, tooltip, hint, back, actions, children }: PageHeaderProps) {
   return (
     <header className="flint-heading">
       {back?.url && <Link className="flint-button flint-button-secondary flint-editor-back" href={back.url}
         title={back.label} aria-label={back.label}><Icon name="back" /></Link>}
       <div className="flint-heading-meta">
-        <h1>{title}</h1>
+        <h1 tabIndex={tooltip ? 0 : undefined} data-flint-tooltip={tooltip}>{title}</h1>
         {hint && <p className="flint-heading-hint">{hint}</p>}
       </div>
       {(actions || children) && <div className="flint-heading-actions">{actions}{children}</div>}

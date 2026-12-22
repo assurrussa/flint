@@ -10,6 +10,7 @@ import (
 	"go.laravel.com/rate"
 	"go.laravel.com/web"
 
+	"github.com/assurrussa/flint/internal/locale"
 	"github.com/assurrussa/flint/internal/panel"
 	"github.com/assurrussa/flint/internal/panelstore"
 	"github.com/assurrussa/flint/internal/panelweb"
@@ -104,8 +105,12 @@ func notificationLabel(id string, ru bool) string {
 }
 
 func (kind Kind) formRow(choice, lang string, contacts map[string]Contact) notificationRow {
-	ru := lang == "ru"
+	base := locale.Base(lang)
+	ru := base == "ru"
 	title := kind.Titles[lang]
+	if title == "" {
+		title = kind.Titles[base]
+	}
 	if title == "" {
 		title = kind.Title
 	}

@@ -374,6 +374,7 @@ func TestReadProjectionSkipsPanelRelationsAndKeepsScopePreloads(t *testing.T) {
 
 func checkScopedReadProjection(t *testing.T, ctx context.Context) {
 	t.Helper()
+	checkUnscopedSummary(t, ctx)
 	grants := exportGrants{"resource.orders.list": {{Kind: "org", ID: "a"}}}
 	ctx = accesscheck.Bind(ctx, grants)
 	for _, strategy := range []string{datagrid.Counted, datagrid.Simple} {
@@ -383,6 +384,7 @@ func checkScopedReadProjection(t *testing.T, ctx context.Context) {
 				Filters: map[string]string{"status": "complete"},
 				Sort:    resource.Sort{Key: "total", Direction: resource.Descending},
 			}
+			checkProjectionTotals(t, ctx, plan, q.Filters)
 			for i, id := range []string{"2", "6", "1"} {
 				q.Page = i + 1
 				result, err := plan.List(ctx, q)
@@ -403,6 +405,10 @@ func checkScopedReadProjection(t *testing.T, ctx context.Context) {
 		})
 	}
 	plan := orderReadPlan(t, datagrid.Simple, true)
+	if summary, err := laravelmodel.Summarize(ctx, plan, nil); !errors.Is(err, resource.ErrNotFound) ||
+		summary.Count != 0 || summary.Sums != nil {
+		t.Fatalf("inconsistent row scope disclosed a summary: %#v, %v", summary, err)
+	}
 	if page, err := plan.List(ctx, resource.Query{}); !errors.Is(err, resource.ErrNotFound) || len(page.Items) != 0 {
 		t.Fatalf("list ignored inconsistent row scope: %+v, %v", page, err)
 	}
@@ -438,7 +444,7 @@ func orderReadPlan(t *testing.T, strategy string, mismatch bool) laravelmodel.Re
 	}
 	spec := laravelmodel.ReadSpec{
 		Key: "orders", List: []string{"id", "total"}, Detail: []string{"status", "total"},
-		Filters: []string{"status"}, Sorts: []string{"total"},
+		Filters: []string{"status"}, Sorts: []string{"total"}, Summary: []string{"total"},
 	}
 	plan, err := laravelmodel.CompileRead(source, spec)
 	if err != nil {
@@ -449,4 +455,55 @@ func orderReadPlan(t *testing.T, strategy string, mismatch bool) laravelmodel.Re
 		t.Fatalf("invalid metadata: %+v", c)
 	}
 	return plan
+}
+
+func checkProjectionTotals(t *testing.T, ctx context.Context, plan laravelmodel.ReadPlan, filters map[string]string) {
+	t.Helper()
+	summary, err := laravelmodel.Summarize(ctx, plan, filters)
+	if err != nil || summary.Count != 3 || summary.Sums["total"] != "550" {
+		t.Fatalf("wrong aggregate across pages %#v, %v", summary, err)
+	}
+	_, err = laravelmodel.Summarize(ctx, plan, map[string]string{"secret": "private"})
+	if !errors.Is(err, resource.ErrInvalidQuery) {
+		t.Fatalf("hidden filter allowed: %v", err)
+	}
+}
+
+type restrictedSummary struct {
+	exportGrants
+	remaining int
+}
+
+func (d *restrictedSummary) Check(context.Context, string, ...rbac.ScopeRef) error {
+	if d.remaining == 0 {
+		return resource.ErrForbidden
+	}
+	d.remaining--
+	return nil
+}
+
+func checkUnscopedSummary(t *testing.T, ctx context.Context) {
+	t.Helper()
+	def, opts := exportDefinition()
+	source, err := laravelmodel.Compile(def, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan, err := laravelmodel.CompileRead(source, laravelmodel.ReadSpec{
+		Key: "orders", List: []string{"id", "total"}, Summary: []string{"total"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, remaining := range []int{0, 1} {
+		d := &restrictedSummary{exportGrants: exportGrants{"resource.orders.list": {{}}}, remaining: remaining}
+		child := accesscheck.Bind(ctx, d)
+		if err = plan.Authorize(child); err != nil {
+			t.Fatal("missing query grant", err)
+		}
+		out, e := laravelmodel.Summarize(child, plan, nil)
+		if !errors.Is(e, resource.ErrNotFound) || out.Count != 0 || out.Sums != nil {
+			t.Fatalf("released summary after Check denial (allowed %d checks): %#v %v", remaining, out, e)
+		}
+	}
 }

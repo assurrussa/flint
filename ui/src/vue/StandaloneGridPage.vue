@@ -50,8 +50,8 @@ const table = computed(() => gridProps(props.grid, locale.value.language, t))
 
 <template>
   <Shell v-bind="pageShell(props)" :title="table.label">
-    <PageHeader :title="table.label" :hint="grid.description && t(grid.description)">
-      <Link v-for="link in gridLinks(grid, t)" :key="link.key" :href="link.url" :class="link.style">
+    <PageHeader :tooltip="grid.tooltip && t(grid.tooltip)" :title="table.label" :hint="grid.description && t(grid.description)">
+      <Link v-for="link in gridLinks(grid, t)" :key="link.key" :data-flint-tooltip="link.tooltip && t(link.tooltip)" :href="link.url" :class="link.style">
         <Icon v-if="link.icon" :name="link.icon" />{{ link.label }}
       </Link>
     </PageHeader>

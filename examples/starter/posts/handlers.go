@@ -1,6 +1,7 @@
 package posts
 
 import (
+	"context"
 	"errors"
 	"net/http"
 
@@ -9,7 +10,8 @@ import (
 
 // Handlers reads the author key from the host's verified identity.
 type Handlers struct {
-	Author func(*web.Request) string
+	Author   func(*web.Request) string
+	SaveTags func(context.Context, Post, TagInput, bool) error
 }
 
 func (h Handlers) author(r *web.Request) string {
@@ -25,7 +27,7 @@ func (h Handlers) Create(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	return respond(Create(r.Context(), h.author(r), Content(input)))
+	return respond(h.save(r.Context(), Target{Author: h.author(r)}, input, true))
 }
 
 // Update handles PATCH /posts/{id}.
@@ -34,12 +36,23 @@ func (h Handlers) Update(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
+	// Laravel can normalize an empty input to nil. Only an explicitly
+	// submitted field clears the summary. Older forms omit it entirely.
+	if input.Summary == nil && r.IsJSON() {
+		fields, err := r.JSON[map[string]any]()
+		if err != nil {
+			return web.Fail(err)
+		}
+		if _, present := fields["summary"]; present {
+			input.Summary = new(string)
+		}
+	}
 	id, err := r.PathInt("id")
 	if err != nil {
 		return web.Fail(err)
 	}
 	target := Target{Author: h.author(r), ID: id, Revision: input.Revision}
-	return respond(Update(r.Context(), target, Content(input.CreateRequest)))
+	return respond(h.save(r.Context(), target, input.CreateRequest, false))
 }
 
 // Delete handles DELETE /posts/{id}.
@@ -75,6 +88,11 @@ func respond(err error) *web.Response {
 		return web.NoContent()
 	case errors.Is(err, errMissingAuthor):
 		return web.Abort(http.StatusForbidden)
+	case errors.Is(err, ErrTagAccess):
+		return web.Abort(http.StatusForbidden)
+	case errors.Is(err, ErrTagChoice):
+		return web.JSON(map[string]string{"message": "Check the selected tags and try again."}).
+			WithStatus(http.StatusUnprocessableEntity)
 	case errors.Is(err, errConflict):
 		return web.Abort(http.StatusConflict)
 	default:

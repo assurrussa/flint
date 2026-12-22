@@ -248,7 +248,7 @@ func checkProductDeveloperLayout(t *testing.T, product flint.DeveloperResource) 
 	}
 	tab := p.EditLayout.Tabs[0]
 	if tab.Key != "product" || len(tab.Fields) != 0 || len(tab.Sections) != 3 ||
-		!slices.Equal(tab.Sections[0].Fields, []string{"name"}) ||
+		!slices.Equal(tab.Sections[0].Fields, []string{"name", "name_en"}) ||
 		!slices.Equal(tab.Sections[1].Fields, []string{"price"}) ||
 		!slices.Equal(tab.Sections[2].Fields, []string{"photo", "video"}) || !tab.Sections[2].Collapsible {
 		t.Fatalf("unexpected name, price or media section in product tab: %+v", tab)

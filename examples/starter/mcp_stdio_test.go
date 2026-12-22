@@ -71,6 +71,7 @@ func TestStarterMCPStdio(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = session.Close() })
 	checkMCPDemo(ctx, t, session)
+	verifyMCPOrderSummary(ctx, t, browser, binary, dir, env)
 	setMCPUse(false)
 	checkMCPCatalogDenied(ctx, t, session, "forbidden")
 	setMCPUse(true)
@@ -252,7 +253,7 @@ func mcpReaderRole(ctx context.Context, t *testing.T, p *flint.Panel, owner, rea
 			flint.ResourcePermission("demo-sellers", resource.List),
 		}
 		if enabled {
-			grants = append(grants, flint.MCPUse)
+			grants = append(grants, flint.MCPUse, flint.MCPSummary)
 		}
 		if proposals {
 			grants = append(grants, flint.MCPPropose, flint.ResourcePermission("demo-products", resource.Create),
@@ -347,4 +348,27 @@ func callMCP(ctx context.Context, t *testing.T, session *mcp.ClientSession, name
 		t.Fatalf("%s returned inconsistent representations", name)
 	}
 	return structured
+}
+
+func verifyMCPOrderSummary(ctx context.Context, t *testing.T, browser managedTestBrowser, binary, dir string, env []string) {
+	t.Helper()
+	body := `{"name":"Order summary","resources":["demo-orders"],"summary":["demo-orders"],"current":"` + browserPassword + `"}`
+	data := browser.request(ctx, t, http.MethodPost, keySettings, strings.NewReader(body),
+		"application/json", browser.csrf(ctx, t, keySettings), http.StatusOK)
+	var key struct {
+		Token string `json:"token"`
+	}
+	if json.Unmarshal(data, &key) != nil || key.Token == "" {
+		t.Fatal("missing summary key")
+	}
+	session := proposalSession(ctx, t, binary, dir, env, key.Token)
+	for status, want := range map[string]string{"draft": "360000", "completed": "0"} {
+		args := map[string]any{"resource": "demo-orders", "filters": map[string]string{"fulfillment": "pickup", "status": status}}
+		result := callMCP(ctx, t, session, "flint_summary", args)
+		var summary flint.MCPSummaryResult
+		if json.Unmarshal(result, &summary) != nil || summary.Sums["total"] != want ||
+			summary.Count != map[string]int64{"draft": 1, "completed": 0}[status] {
+			t.Fatalf("wrong %s summary %s", status, result)
+		}
+	}
 }

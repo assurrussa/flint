@@ -12,6 +12,9 @@ import unittest
 
 from upgrade_client import (archive_proof, check_integrity, check_package, check_unchanged, installed_package,
                             snapshot, sources, vite_update)
+from upgrade_database import SQLite
+from upgrade_matrix import optional_state, original_posts, prepare_fields, products, translations
+from upgrade_mcp import checkpoint
 
 
 class UpgradeChecks(unittest.TestCase):
@@ -144,6 +147,81 @@ class UpgradeChecks(unittest.TestCase):
                 path.write_text("changed")
                 with self.assertRaisesRegex(SystemExit, f"host upgrade: unexpected change to {file}"):
                     check_unchanged(before, sources(self.host), "host upgrade")
+
+    def test_starter_migration_guards(self):
+        db = SQLite(self.host)
+        db.path.touch()
+        db.sql("CREATE TABLE migrations (migration)")
+        self.assertIsNone(original_posts(db))
+        db.sql("INSERT INTO migrations VALUES ('2026_12_19_000001_create_personal_posts')")
+        db.sql("CREATE TABLE flint_admin_accounts (id,email,security_version)")
+        db.sql("INSERT INTO flint_admin_accounts VALUES (17,'directory-owner@example.test',2)")
+        db.sql("CREATE TABLE demo_products (id,name,revision,price,photo_key)")
+        db.sql("INSERT INTO demo_products VALUES (2,'NEW VALUE',3,12020,'lamp.jpg')")
+        db.sql("CREATE TABLE personal_posts (id INTEGER PRIMARY KEY,author,title,body,revision,deleted_at)")
+        before, posts = products(db), original_posts(db)
+        db.sql("ALTER TABLE personal_posts ADD COLUMN summary TEXT DEFAULT ''")
+        db.sql("ALTER TABLE demo_products ADD COLUMN name_english TEXT DEFAULT ''")
+        db.sql("UPDATE demo_products SET price=1")
+        with self.assertRaisesRegex(RuntimeError, "original products"):
+            prepare_fields(db, before, posts)
+        db.sql("UPDATE demo_products SET price=12020, name_english=name")
+        with self.assertRaisesRegex(RuntimeError, "Unexpected translation"):
+            prepare_fields(db, before, posts)
+        previous_translations = translations(db)
+        db.sql("UPDATE demo_products SET name_english=''")
+        with self.assertRaisesRegex(RuntimeError, "rewrote translations"):
+            prepare_fields(db, before, posts, previous_translations)
+        db.sql("CREATE TABLE personal_tags (id INTEGER PRIMARY KEY,name,normalized,label_hash)")
+        db.sql("CREATE TABLE personal_post_tags (id INTEGER PRIMARY KEY,post_id,tag_id,field_key)")
+        db.sql("CREATE TABLE personal_tag_drafts (id INTEGER PRIMARY KEY,token_hash,binding,name,expires_at)")
+        db.sql("CREATE TABLE demo_clients (id,seed_key,name,make_id,model_id,year,note,quality,service,"
+               "review,follow_up,rate_before,revision)")
+        db.sql("INSERT INTO demo_clients VALUES (2,'client-card','Alex Morgan',1,1,2020,'Call later',4,0,0,0,1234,2)")
+        db.sql("CREATE TABLE flint_analytics_bindings (binding_key,scope_key,version,ticket)")
+        db.sql("CREATE TABLE flint_analytics_reports (scope_key,days,ticket,success_id,failed,snapshot)")
+        db.sql("CREATE TABLE demo_venue_drafts (scope_key,revision,expires_at,payload)")
+        prepare_fields(db, before, posts)
+        db.sql("UPDATE personal_posts SET summary='Saved after upgrade'")
+        saved = optional_state(db, True)
+        backup = self.host / "fields.sqlite"
+        db.dump(backup)
+        for statement in ("UPDATE demo_products SET name_english=''", "UPDATE personal_posts SET revision=1",
+                          "DELETE FROM personal_post_tags", "DELETE FROM personal_tags", "DELETE FROM personal_tag_drafts",
+                          "UPDATE personal_posts SET summary=''", "UPDATE demo_clients SET quality=0",
+                          "UPDATE demo_clients SET note=''", "UPDATE demo_clients SET year=1970",
+                          "UPDATE demo_clients SET rate_before=0"):
+            with self.subTest(statement=statement):
+                db.sql(statement)
+                self.assertNotEqual(optional_state(db, True), saved)
+                db.restore(backup)
+                self.assertEqual(optional_state(db, True), saved)
+
+    def test_rc1_mcp_checkpoint_detects_grant_changes_and_duplicate_replay(self):
+        db = SQLite(self.host)
+        db.path.touch()
+        db.sql("CREATE TABLE demo_products (name,price)")
+        db.sql("INSERT INTO demo_products VALUES ('Desk Mat',150000)")
+        common = "id,account_id,security_version,verified_mfa,grant_json,created_at,expires_at,revoked_at"
+        db.sql(f"CREATE TABLE flint_mcp_keys ({common},digest)")
+        db.sql(f"CREATE TABLE flint_mcp_remote_grants ({common},client_id,client_key,identity_key,last_used_at)")
+        db.sql("CREATE TABLE flint_mcp_proposals (id,key_id,owner_hash,request_hash,digest,status,payload,"
+               "created_at,expires_at,purge_at)")
+        db.sql("INSERT INTO flint_mcp_keys VALUES ('k',1,1,0,'old',1,2592001,0,'d')")
+        db.sql("INSERT INTO flint_mcp_remote_grants VALUES ('g',1,1,0,'read',1,2592001,0,'inventory','c','i',1)")
+        db.sql("INSERT INTO flint_mcp_proposals VALUES ('p','k','o','r','d','pending','sealed',1,2,3)")
+        original = checkpoint(db)
+        db.sql("UPDATE flint_mcp_remote_grants SET last_used_at=2")
+        self.assertEqual(checkpoint(db), original)
+        db.sql("UPDATE flint_mcp_remote_grants SET grant_json='expanded'")
+        self.assertNotEqual(checkpoint(db), original)
+        db.sql("UPDATE flint_mcp_keys SET expires_at=2592002")
+        with self.assertRaisesRegex(RuntimeError, "lifetime"):
+            checkpoint(db)
+        db.sql("UPDATE flint_mcp_keys SET expires_at=2592001")
+        db.sql("INSERT INTO flint_mcp_proposals SELECT * FROM flint_mcp_proposals")
+        with self.assertRaisesRegex(RuntimeError, "duplicated"):
+            checkpoint(db)
 
 
 if __name__ == "__main__":

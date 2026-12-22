@@ -21,6 +21,8 @@ import { ImagePreview, type PreviewImage } from './ImagePreview.tsx'
 import { DataGrid } from '../datagrid/react/DataGrid.tsx'
 import { RelationPanel, RelationTabs, useRelations } from './RelationTable.tsx'
 import { EditorField } from './EditorField.tsx'
+import { RecordLanguage } from './RecordLanguage.tsx'
+import { invalidLanguage, recordLanguages } from '../shared/recordLanguages.ts'
 import { FieldGroup } from './FieldGroup.tsx'
 import { SectionActions } from './SectionActions.tsx'
 import { wholeFormBlocked } from '../shared/sectionEditor.ts'
@@ -105,6 +107,9 @@ function Editor(props: FormProps & { nested?: NestedEditor }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const layout = formLayout(props)
   const sections = formSections(props, language, state.tus, state.values, state)
+  const languages = recordLanguages(props.resource.fields, sections.flatMap(section => section.fields))
+  const [contentLocale, selectLocale] = useState(languages[0])
+  const inlineOnly = !!state.section && sections.every(tab => tab.groups.every(group => group.inline))
   const [selected, select] = useState(sections[0]!.key)
   const shown = sections.filter(shownSection)
   const wizardPage = editor.wizard && wizardView(props, state, sections, language, editor.wizard.move)
@@ -128,6 +133,11 @@ function Editor(props: FormProps & { nested?: NestedEditor }) {
   useLayoutEffect(() => {
     if (state.busy || state.validation <= focusedValidation.current || !form.current) return
     const problem = firstInvalidSection(sections, state)
+    const requiredLocale = invalidLanguage(problem, state)
+    if (requiredLocale && contentLocale !== requiredLocale) {
+      selectLocale(requiredLocale)
+      return
+    }
     if (problem && wizardPage && wizardPage.step !== problem.key) {
       editor.wizard?.reveal(problem.key)
       return
@@ -146,7 +156,7 @@ function Editor(props: FormProps & { nested?: NestedEditor }) {
   const formSlotProps = { ...props, resource, record: props.record, mode }
   const previewAside = photo && !formAsideSlots?.length && !props.hasRelations && !state.conflict &&
     (!!src || (saveInHeading && !!props.deleteUrl))
-  const save = props.submitUrl && <button className="flint-button" type="submit" data-flint-save=""
+  const save = !inlineOnly && props.submitUrl && <button className="flint-button" type="submit" data-flint-save=""
     form={saveInHeading ? 'flint-page-editor' : undefined}
     disabled={wholeFormBlocked(state) || !!state.conflict || !editorHasChanges(mode, state) || !editorUploadsReady(state)}>
     <Icon name="check" />{t('Save')}
@@ -158,6 +168,7 @@ function Editor(props: FormProps & { nested?: NestedEditor }) {
             className="flint-panel flint-form" onSubmit={event => {
         event.preventDefault()
         event.stopPropagation()
+        if (inlineOnly) return
         if (wizardPage) return void wizardPage.advance()
         if (props.submitUrl) void editor.submit('save', false, (event.nativeEvent as SubmitEvent).submitter?.hasAttribute('data-continue'))
       }}>
@@ -166,9 +177,10 @@ function Editor(props: FormProps & { nested?: NestedEditor }) {
           <WizardProgress {...wizardPage.controls} />
           {wizardPage.notice && <p role="status" className="flint-wizard-notice">{wizardPage.notice}</p>}
         </>}
+        {!relation && !wizardPage?.summary && <RecordLanguage locales={languages} value={contentLocale} onChange={selectLocale} />}
         {tabs && <div ref={watchFormTabs} role="tablist" aria-label={t('Form sections')} className="flint-form-tabs"
           onKeyDown={event => moveTab(event.nativeEvent, select)}>
-          {sections.map((section, i) => <button key={section.key} type="button" role="tab" hidden={!shownSection(section)}
+          {sections.map((section, i) => <button key={section.key} type="button" role="tab" data-flint-tooltip={section.tooltip} hidden={!shownSection(section)}
             id={prefix + 'flint-tab-' + i} aria-controls={prefix + 'flint-section-' + i} aria-selected={!relation && active === section}
             tabIndex={!relation && active === section ? 0 : -1} value={section.key} onClick={() => select(section.key)}>
             {section.label}
@@ -192,10 +204,10 @@ function Editor(props: FormProps & { nested?: NestedEditor }) {
             inert={state.wizard?.pending === 'load' || state.wizard?.pending === 'check' || undefined}
             className="flint-form-section">
             <div className="flint-section-groups">
-              {section.groups.map((group, n) => <FieldGroup key={n} group={group}>
+              {section.groups.map((group, n) => <FieldGroup key={n} group={group} editor={editor}>
                 <div className="flint-section-fields" data-columns={group.columns}>
                   {group.fields.map(field => (
-                    <div key={field.key} hidden={field.concealed} className="flint-form-control"
+                    <div key={field.key} hidden={field.concealed || !!field.translationInput && field.translationInput.locale !== contentLocale} className="flint-form-control"
                          onBlur={field.precognitive ? () => void editor.validateField(field.key) : undefined}>
                       {field.repeater ? <Repeater prefix={prefix} view={editableRows(field.repeater, language, state, editor)}>
                         {(cell, uid) => <EditorField prefix={prefix + field.key + '-' + uid + '-'} previewAside={false}
@@ -250,7 +262,7 @@ function Editor(props: FormProps & { nested?: NestedEditor }) {
             {nested ? <button type="button" className="flint-button flint-button-secondary" onClick={() => editor.dismiss()}>{t('Cancel')}</button>
               : <a href={props.backUrl ?? resource.url} onClick={editor.leave}>{t('Cancel')}</a>}
             {wizardPage ? <WizardActions {...wizardPage.controls} /> : !saveInHeading && save}
-            {!wizardPage && props.hasRelations && !nested && props.submitUrl && <button className="flint-button flint-button-secondary"
+            {!inlineOnly && !wizardPage && props.hasRelations && !nested && props.submitUrl && <button className="flint-button flint-button-secondary"
               type="submit" data-continue="" disabled={wholeFormBlocked(state) || !editorUploadsReady(state)}>{t('Save and continue editing')}</button>}
           </footer>
         </div>

@@ -1,19 +1,17 @@
 <script setup lang="ts">
-import { ref, useId } from 'vue'
+import { onMounted, onUnmounted, useId } from 'vue'
+import { observeTooltips } from '../datagrid/tooltips.ts'
+
 defineProps<{ text: string }>()
 const id = useId()
-const dismissed = ref(false)
-function dismiss(event: KeyboardEvent) {
-  if (!dismissed.value) {
-    event.stopPropagation()
-    dismissed.value = true
-  }
-}
+let release: (() => void) | undefined
+onMounted(() => { release = observeTooltips(document) })
+onUnmounted(() => release?.())
 </script>
 
 <template>
-  <span class="flint-tooltip" @pointerenter="dismissed = false" @focusin="dismissed = false" @keydown.esc="dismiss">
+  <span class="flint-tooltip" :data-flint-tooltip="text" :data-flint-description="id">
     <slot :id="id" />
-    <span :id="id" role="tooltip" :hidden="dismissed">{{ text }}</span>
+    <span :id="id" hidden>{{ text }}</span>
   </span>
 </template>

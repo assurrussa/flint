@@ -148,6 +148,12 @@ func MultiSelect(key, label string, choices []resource.Choice, options ...Option
 	return result
 }
 
+// LocalChoices enables filtering over the already loaded choices of a multiselect.
+func LocalChoices() Option { return func(f *resource.Field) { f.ChoiceMode = "local" } }
+
+// ListChoices presents a multiselect without a search input.
+func ListChoices() Option { return func(f *resource.Field) { f.ChoiceMode = "list" } }
+
 // LinkUsing turns the visible field value into a same-origin link in the list
 // and record preview. The host must check access to the destination; returning
 // an empty path leaves the value as plain text.

@@ -188,7 +188,12 @@ and the path inside the `/posts` group.
 <!-- source: examples/starter/bootstrap/posts.go | func postFields | func editPost -->
 ```go
 func postFields() []form.Field {
-    return []form.Field{form.Text(postTitleKey, "Title"), form.Textarea("body", "Body")}
+    return []form.Field{
+        form.Text(postTitleKey, "Title").MaxLength(255, form.SoftLimit),
+        form.Textarea("body", "Body").MaxLength(10000, form.SoftLimit),
+        form.Textarea(postSummaryKey, "Post summary").MaxLength(posts.SummaryLimit, form.SoftLimit).
+            Placeholder("Write a short introduction").Counter(),
+    }
 }
 
 func editPost(r *web.Request) *web.Response {
@@ -200,10 +205,11 @@ func editPost(r *web.Request) *web.Response {
     if err != nil {
         return web.Fail(err)
     }
-    return flint.To(r, updatePost, id).RenderForm(form.Form{
+    return renderPostForm(r, flint.To(r, updatePost, id), id, form.Form{
         Fields: postFields(), Submit: "Save changes", Success: "Post saved.",
         Values: map[string]any{
-            postTitleKey: post.Title, "body": post.Body, starterRevisionColumn: strconv.FormatInt(post.Revision, 10),
+            postTitleKey: post.Title, "body": post.Body, postSummaryKey: post.Summary,
+            starterRevisionColumn: strconv.FormatInt(post.Revision, 10),
         },
     })
 }
@@ -227,7 +233,7 @@ func (h Handlers) Create(r *web.Request) *web.Response {
     if err != nil {
         return web.Fail(err)
     }
-    return respond(Create(r.Context(), h.author(r), Content(input)))
+    return respond(h.save(r.Context(), Target{Author: h.author(r)}, input, true))
 }
 ```
 

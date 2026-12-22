@@ -41,7 +41,7 @@ func demoProfileEditor(independent bool) *flint.ProfileEditor {
 	// Independent accounts already have a display name managed by Flint.
 	if !independent {
 		fields = append([]flint.ProfileField{
-			{Key: "name", Label: "Display name", Labels: map[string]string{"ru": "Отображаемое имя"}},
+			{Key: demoCatalogNameKey, Label: "Display name", Labels: map[string]string{"ru": "Отображаемое имя"}},
 		}, fields...)
 	}
 	return &flint.ProfileEditor{
@@ -49,7 +49,7 @@ func demoProfileEditor(independent bool) *flint.ProfileEditor {
 		Load: func(ctx context.Context, actor flint.Principal) (flint.ProfileValues, error) {
 			values, err := profileValues(ctx, actor)
 			if independent {
-				delete(values, "name")
+				delete(values, demoCatalogNameKey)
 			}
 			return values, err
 		},
@@ -73,7 +73,7 @@ func editableHostIdentity(r *web.Request) (flint.ProfileIdentity, error) {
 		return identity, resource.ErrForbidden
 	}
 	// Only the public display name belongs in the panel-wide account menu.
-	row, err := db.Table(profileDetailsTable).Select("name").WhereEq(accountColumn, profileAccountKey(actor)).
+	row, err := db.Table(profileDetailsTable).Select(demoCatalogNameKey).WhereEq(accountColumn, profileAccountKey(actor)).
 		First[struct{ Name string }](db.Writer(r.Context()))
 	if db.IsNotFound(err) {
 		return identity, nil
@@ -86,12 +86,12 @@ func editableHostIdentity(r *web.Request) (flint.ProfileIdentity, error) {
 
 func profileValues(ctx context.Context, actor flint.Principal) (flint.ProfileValues, error) {
 	type details struct{ Name, Patronymic, JobTitle string }
-	row, err := db.Table(profileDetailsTable).Select("name", patronymicField, jobTitleField).
+	row, err := db.Table(profileDetailsTable).Select(demoCatalogNameKey, patronymicField, jobTitleField).
 		WhereEq(accountColumn, profileAccountKey(actor)).First[details](db.Writer(ctx))
 	if err != nil && !db.IsNotFound(err) {
 		return nil, err
 	}
-	return flint.ProfileValues{"name": row.Name, patronymicField: row.Patronymic, jobTitleField: row.JobTitle}, nil
+	return flint.ProfileValues{demoCatalogNameKey: row.Name, patronymicField: row.Patronymic, jobTitleField: row.JobTitle}, nil
 }
 
 func validateProfileValues(ctx context.Context, _ flint.Principal, values flint.ProfileValues) (map[string]string, error) {

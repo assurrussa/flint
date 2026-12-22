@@ -37,7 +37,7 @@ const links = computed(() => (props.resources ?? []).map(resource => sidebarLink
       <h2 id="resources-heading">{{ t('Resources') }}</h2>
       <ul class="flint-dashboard-list">
         <li v-for="resource in links" :key="resource.url">
-          <Link :href="resource.url" :aria-description="resource.label || undefined" :title="resource.tooltip">
+          <Link :href="resource.url" :aria-description="resource.label || undefined" :title="resource.help ? undefined : resource.tooltip" :data-flint-tooltip="resource.help">
             <Icon :name="resource.icon" /><span>{{ resource.text }}</span>
             <span v-if="resource.label" class="flint-nav-badge" :data-tone="resource.tone" aria-hidden="true">{{ resource.label }}</span>
             <Icon name="chevron" />

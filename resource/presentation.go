@@ -15,6 +15,9 @@ const (
 // Presentation configures the built-in resource UI. Direct form links always
 // work as standalone pages. Omit a mode to retain that action's default.
 type Presentation struct {
+	// Tooltip describes the list heading. RowActionTooltips customize permitted built-in controls.
+	Tooltip           string               `json:"tooltip,omitempty"`
+	RowActionTooltips map[RowAction]string `json:"rowActionTooltips,omitempty"`
 	// LazyDetail loads the readable detail projection when opening a live
 	// record. Only versioned resources support this opt-in behavior.
 	LazyDetail bool `json:"lazyDetail,omitempty"`
@@ -46,6 +49,7 @@ type Presentation struct {
 // FormTab groups public field keys, including native relationship fields.
 // The editor shows only the controls available for the current operation.
 type FormTab struct {
+	Tooltip  string            `json:"tooltip,omitempty"`
 	Sections []FormSection     `json:"sections,omitempty"`
 	Key      string            `json:"key"`
 	Title    string            `json:"title"`
@@ -63,6 +67,9 @@ type FormLayout struct {
 
 // FormSection groups a tab's remaining fields below its ungrouped controls.
 type FormSection struct {
+	Tooltip string `json:"tooltip,omitempty"`
+	// Inline opens this group in place, with its own Save and Cancel controls.
+	Inline bool `json:"inline,omitempty"`
 	// Key identifies the section across locales. Independent saving requires
 	// a unique key in the resource's EditLayout.
 	Key string `json:"key,omitempty"`
@@ -79,10 +86,14 @@ type FormSection struct {
 // SectionDescriptor is the authorized edit state of one saved record section.
 // Submit changed fields to SaveURL with this Snapshot. The URL grants no access.
 type SectionDescriptor struct {
-	Key      string         `json:"key"`
-	SaveURL  string         `json:"saveUrl"`
-	Snapshot string         `json:"snapshot"`
-	Values   map[string]any `json:"values"`
+	Tooltip         string              `json:"tooltip,omitempty"`
+	Relations       map[string][]string `json:"relations,omitempty"`
+	LockedRatings   map[string]bool     `json:"lockedRatings,omitempty"`
+	RelationChoices map[string][]Choice `json:"relationChoices,omitempty"`
+	Key             string              `json:"key"`
+	SaveURL         string              `json:"saveUrl"`
+	Snapshot        string              `json:"snapshot"`
+	Values          map[string]any      `json:"values"`
 }
 
 // SectionForm pairs an independent section's state with the ordered controls
@@ -90,6 +101,10 @@ type SectionDescriptor struct {
 // A successful save refreshes the descriptor while this schema stays in place.
 type SectionForm struct {
 	SectionDescriptor
+	Inline    bool                `json:"inline,omitempty"`
+	Title     string              `json:"title,omitempty"`
+	Titles    map[string]string   `json:"titles,omitempty"`
+	SearchURL string              `json:"searchUrl,omitempty"`
 	TargetKey string              `json:"targetKey"`
 	Fields    []Field             `json:"fields"`
 	Choices   map[string][]Choice `json:"choices,omitempty"`

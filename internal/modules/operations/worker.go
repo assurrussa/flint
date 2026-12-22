@@ -68,15 +68,17 @@ func claimOperation(ctx context.Context, id string) (operationRow, error) {
 	if err != nil || row.Status != OperationQueued {
 		return operationRow{}, err
 	}
+	if row.Kind != mcpKind {
+		row.Processed = 0
+	}
 	row.NextAt = date.Now(ctx).Add(operationLease).UnixMilli()
 	n, err := operationTable(ctx).WhereEq("id", id).WhereEq(opStatus, OperationQueued).WhereEq(opAttempt, row.Attempt).
-		Update(ctx, db.Values{opStatus: OperationRunning, opAttempt: row.Attempt + 1, opProcessed: 0, opNext: row.NextAt})
+		Update(ctx, db.Values{opStatus: OperationRunning, opAttempt: row.Attempt + 1, opProcessed: row.Processed, opNext: row.NextAt})
 	if err != nil || n == 0 {
 		return operationRow{}, err
 	}
 	row.Attempt++
 	row.Status = OperationRunning
-	row.Processed = 0
 	return row, nil
 }
 
@@ -93,6 +95,9 @@ type operationRun struct {
 }
 
 func (p *Service) runOperation(ctx context.Context, row operationRow) error {
+	if row.Kind == mcpKind {
+		return p.runMCP(ctx, row)
+	}
 	if row.ExecVersion != 0 {
 		return p.runExecution(ctx, row)
 	}

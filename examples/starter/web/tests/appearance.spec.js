@@ -227,7 +227,10 @@ test('Flint separates selection, focus, primary and danger colors in both modes'
 
   await create.click();
   const name = field(page, 'Name');
-  await name.fill('x'.repeat(256));
+  // A strict limit rejects the edit before blur. Clear a real value to
+  // exercise the server's required-field error and its focus styling.
+  await name.fill('Hardware');
+  await name.fill('');
   await name.press('Tab');
   await expect(name).toHaveAttribute('aria-invalid', 'true');
   await page.keyboard.press('Shift+Tab');

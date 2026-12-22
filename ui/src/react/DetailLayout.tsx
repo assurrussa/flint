@@ -27,7 +27,7 @@ export function DetailLayout({ layout, fields, relationsUrl, historyUrl, refresh
   return <>
     {tabs && <div ref={watchFormTabs} role="tablist" aria-label={t('Form sections')} className="flint-form-tabs"
       onKeyDown={event => moveTab(event.nativeEvent, select)}>
-      {sections.map((section, i) => <button key={section.key} type="button" role="tab" id={'flint-detail-tab-' + i}
+      {sections.map((section, i) => <button key={section.key} type="button" role="tab" data-flint-tooltip={section.tooltip} id={'flint-detail-tab-' + i}
         aria-controls="flint-detail-section" aria-selected={!relation && !history && section === active} tabIndex={!relation && !history && section === active ? 0 : -1}
         value={section.key} onClick={() => select(section.key)}>{section.label}</button>)}
       <RelationTabs relations={manages.relations} selected={selected} select={select} />

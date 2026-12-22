@@ -1,8 +1,14 @@
 // A controlled form. The host owns values, validation, submission and navigation.
-export interface FormField {
+import { textLimit, type TextOptions } from './length.ts'
+
+export interface FormField extends TextOptions {
   key: string
   label: string
   kind: 'text' | 'textarea' | 'select' | 'checkbox'
+  choiceMode?: 'local' | 'list' | 'remote'
+  searchUrl?: string
+  maxItems?: number
+  tagCreate?: { field: string, mode: 'save' | 'enter' | 'temporary', url?: string, draft?: string }
   inputType?: 'email' | 'number' | 'date' | 'time'
   hint?: string
   readOnly?: boolean
@@ -12,14 +18,26 @@ export interface FormField {
 export type FormValue = string | boolean
 export type FormValues = Record<string, FormValue>
 
+export interface SelectionField extends Omit<FormField, 'kind'> {
+  kind: FormField['kind'] | 'multiselect'
+}
+export type SelectionValues = Record<string, FormValue | string[]>
+
 export interface FormProps {
   fields: readonly FormField[]
   values: Readonly<FormValues>
   errors?: Readonly<Record<string, string>>
   disabled?: boolean
+  translateLimit?: (message: string) => string
 }
 
-export function formControls({ fields, values, errors, disabled }: FormProps, prefix: string) {
+// The scalar SDK types stay closed for existing exhaustive consumers.
+export interface SelectionFormProps extends Omit<FormProps, 'fields' | 'values'> {
+  fields: readonly SelectionField[]
+  values: Readonly<SelectionValues>
+}
+
+export function formControls({ fields, values, errors, disabled, translateLimit }: SelectionFormProps, prefix: string, rejected?: string) {
   return fields.map((field, index) => {
     const id = `${prefix}-field-${index}`
     const error = errors && Object.hasOwn(errors, field.key) ? errors[field.key] : undefined
@@ -28,16 +46,18 @@ export function formControls({ fields, values, errors, disabled }: FormProps, pr
     const native = field.kind === 'text' && field.inputType
     const inputType = native && ['email', 'number', 'date', 'time'].includes(native) ? native : 'text'
     const step = inputType === 'number' ? 'any' : inputType === 'time' ? 1 : undefined
-    const description = [field.hint && id + '-hint', error && id + '-error'].filter(Boolean).join(' ')
-    const choice = field.kind === 'select' || field.kind === 'checkbox'
+    const limit = textLimit(field, value, rejected === field.key, translateLimit)
+    const description = [field.tooltip && id + '-tip', limit?.visible && id + '-limit', field.hint && id + '-hint', error && id + '-error'].filter(Boolean).join(' ')
+    const choice = field.kind === 'select' || field.kind === 'checkbox' || field.kind === 'multiselect'
     return {
-      ...field, id, error, inputType, step, value: typeof value === 'string' ? value : '', checked: value === true,
+      selected: Array.isArray(value) ? value : [],
+      ...field, id, limit, error, inputType, step, value: typeof value === 'string' ? value : '', checked: value === true,
       options, blank: field.kind === 'select' && !options.some(choice => choice.value === ''),
       // A retired option can still be the stored value. Keep it visible until the user chooses a replacement.
       unavailable: field.kind === 'select' && typeof value === 'string' && value !== '' && !options.some(choice => choice.value === value),
       attrs: {
-        id, name: field.key, disabled: disabled || (choice && field.readOnly) || undefined,
-        'aria-invalid': error ? true : undefined,
+        id, name: field.key, placeholder: field.placeholder, disabled: disabled || (choice && field.readOnly) || undefined,
+        'aria-invalid': error || limit?.over ? true : undefined,
         'aria-describedby': description || undefined,
       },
     }

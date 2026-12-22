@@ -145,6 +145,7 @@ func checkStarterDemoCatalog(t *testing.T, dsn string) {
 	browser.get(record+"/edit").wantStatus(t, http.StatusOK)
 	checkVenueWizard(t, setup, browser, h, seller)
 	checkDemoCollections(t, setup, browser, h, seller)
+	checkClientCard(t, setup, browser, h)
 	checkSellerProducts(t, setup, browser, h, seller)
 	checkStoreRelations(t, setup, browser, h, product)
 	checkDemoOrders(t, setup, browser, h, seller)

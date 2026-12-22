@@ -101,7 +101,7 @@ func (g editSection) descriptor(signer sectionSigner, key string, row reflect.Va
 		values[name] = f.initialFormValue(raw[name])
 	}
 	token, err := signer.token(key, raw)
-	return resource.SectionDescriptor{Key: key, Snapshot: token, Values: values}, err
+	return resource.SectionDescriptor{Key: key, Snapshot: token, Values: values, Tooltip: g.layout.Tooltip}, err
 }
 
 func (s *store[T]) sectionState(ctx context.Context, row T, record resource.Record) (*SectionState, error) {
@@ -118,6 +118,9 @@ func (s *store[T]) sectionState(ctx context.Context, row T, record resource.Reco
 	for key, group := range s.sections {
 		section, err := group.descriptor(signer, key, model)
 		if err != nil {
+			return nil, err
+		}
+		if err := s.presentSection(ctx, row, group, &section); err != nil {
 			return nil, err
 		}
 		for field := range section.Values {
@@ -182,7 +185,7 @@ func (s *store[T]) EditSections(ctx context.Context, id string) (resource.Record
 	return record, state, err
 }
 
-// SectionForms reads only the requested scalar groups. It avoids loading
+// SectionForms reads only the requested groups. It avoids loading
 // unrelated collections, uploads or choices for the full resource editor.
 func (s *store[T]) SectionForms(ctx context.Context, id string, keys []string) (map[string]resource.SectionForm, error) {
 	if !accesscheck.AllowsMutation(ctx) {
@@ -218,6 +221,9 @@ func (s *store[T]) SectionForms(ctx context.Context, id string, keys []string) (
 			if err != nil {
 				return err
 			}
+			if err := s.presentSection(tx, row, s.sections[key], &form.SectionDescriptor); err != nil {
+				return err
+			}
 			forms[key] = form
 		}
 		return nil
@@ -237,10 +243,15 @@ func (g editSection) form(signer sectionSigner, key string, row reflect.Value) (
 		SectionDescriptor: d, TargetKey: signer.targetKey,
 		Fields: make([]resource.Field, 0, len(g.fields)),
 	}
+	if g.layout.Inline {
+		form.Inline, form.Title, form.Titles = true, g.layout.Title, maps.Clone(g.layout.Titles)
+	}
 	for _, b := range g.fields {
 		f := b.field
 		form.Fields = append(form.Fields, resource.Field{
 			Key: f.Key, Kind: f.Kind, Component: f.Component,
+			Rating: f.Rating, Placeholder: f.Placeholder, MaxLength: f.MaxLength, StrictLimit: f.StrictLimit,
+			Counter: f.Counter, Tooltip: f.Tooltip, TranslationInput: f.TranslationInput,
 			Label: f.Label, Labels: maps.Clone(f.Labels), Currency: f.Currency,
 			Read: f.Read, Create: f.Create, Update: f.Update, Required: f.Required, Nullable: f.Nullable,
 		})

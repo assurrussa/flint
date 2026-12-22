@@ -22,7 +22,6 @@ import (
 	"go.laravel.com/model"
 	"go.laravel.com/queue"
 	"go.laravel.com/routing"
-	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
 	"go.laravel.com/workflow"
 
@@ -146,25 +145,12 @@ func build(
 	modules = append(modules, auditModules...)
 	monitor, monitorErr := starterMonitor(env)
 	modules, photoUploads := independentDemoCatalog(env, &panel, modules, video, surfaces, monitor.Imports())
-	if surfaces.posts {
-		modules = append(modules, Posts())
-	}
+	modules, clients := appendEditorExamples(modules, surfaces.posts, independent, accessCfg != nil, env)
+	modules = appendDemoAssistant(raw, modules, surfaces.editableProducts && panel.Journal != nil, surfaces.posts)
 	modules, backgroundErr := backgroundModules(env, surfaces.editableProducts, modules)
 	modules = append(modules, demoNavigation(independent))
 	modules = append(modules, workspaceModules(env, independent, surfaces)...)
-	if env.Bool("FLINT_TEST_CUSTOM_SIDEBAR", false) {
-		modules = slices.DeleteFunc(modules, func(m flint.Module) bool { return m.ID == "flint.sidebar" })
-		const customSidebarID = "starter.sidebar"
-		modules = append(modules, flint.Module{
-			ID:    customSidebarID,
-			Slots: []flint.Slot{{ID: customSidebarID, Position: flint.SlotSidebar, Order: 10}},
-			Share: func(_ *web.Request, state *flint.PanelState) error {
-				state.SlotProps[customSidebarID] = inertia.Props{"label": "Consumer navigation"}
-
-				return nil
-			},
-		})
-	}
+	modules = applyTestSidebar(env, modules)
 
 	modules, monitorDemo := monitoringModules(env, independent, accessCfg != nil, modules, queueSnapshots)
 	if pilot != nil {
@@ -210,6 +196,10 @@ func build(
 	}
 	options.Migrations = append(options.Migrations, profileMigrations...)
 	options.Migrations = append(options.Migrations, venueMigrations(env, surfaces.editableProducts)...)
+	if clients {
+		options.Migrations = append(options.Migrations, migrations.DemoClients()...)
+		options.Seeders = append(slices.Clone(options.Seeders), seeders.DemoClients)
+	}
 	if !independent && env.Bool("FLINT_DEMO_ADMIN_PROFILES", false) {
 		options.Migrations = append(slices.Clone(options.Migrations), migrations.AdminProfile())
 		options.Seeders = append(slices.Clone(options.Seeders), seeders.AdminProfile)
@@ -281,6 +271,30 @@ func developerModules(
 	return starterInspector(env, panel, access, modules)
 }
 
+func applyTestSidebar(env *config.Env, modules []flint.Module) []flint.Module {
+	if env.Bool("FLINT_TEST_CUSTOM_SIDEBAR", false) {
+		modules = slices.DeleteFunc(modules, func(m flint.Module) bool { return m.ID == "flint.sidebar" })
+		const customSidebarID = "starter.sidebar"
+		modules = append(modules, flint.Module{
+			ID:    customSidebarID,
+			Slots: []flint.Slot{{ID: customSidebarID, Position: flint.SlotSidebar, Order: 10}},
+			Share: func(_ *web.Request, state *flint.PanelState) error {
+				state.SlotProps[customSidebarID] = inertia.Props{"label": "Consumer navigation"}
+
+				return nil
+			},
+		})
+	}
+	return modules
+}
+
+func appendDemoAssistant(env *config.Env, modules []flint.Module, products, personal bool) []flint.Module {
+	if (products || personal) && env.String("APP_ENV", "") == localEnvironment && env.Bool("FLINT_DEMO_AI", false) {
+		return append(modules, demoAssistant(products, personal))
+	}
+	return modules
+}
+
 func backgroundModules(env *config.Env, editable bool, modules []flint.Module) ([]flint.Module, error) {
 	background, err := starterOperations(env, editable)
 	if !background {
@@ -328,7 +342,7 @@ func hostModules(env *config.Env, accessCfg *flint.AccessConfig, pilot *category
 		env.Bool("FLINT_CUSTOM_FIELD", false), env.Bool("FLINT_TEST_AUDIT_FAILURE", false), pilot,
 	)}
 	if env.Bool("FLINT_DEMO_CATALOG", true) {
-		registrations = append(registrations, demoCatalog(false, false, false, false, false, telemetry.ImportObserver{})...)
+		registrations = append(registrations, demoCatalog(false, false, false, false, false, telemetry.ImportObserver{}, "")...)
 	}
 	if env.Bool("FLINT_DEMO_ADMIN_PROFILES", false) {
 		registrations = append(registrations, adminProfileResource())
@@ -442,6 +456,9 @@ func categoryResource(customField, failAudit bool, pilot *categoryLivePilot) fli
 	descriptionOptions := []fields.Option{fields.Editable(), fields.Labels(map[string]string{"ru": "Описание"})}
 	if customField {
 		descriptionOptions = append(descriptionOptions, fields.Component("demo.description"))
+	} else {
+		descriptionOptions = append(descriptionOptions, fields.Placeholder("Describe the category briefly"),
+			fields.MaxLength(300, fields.SoftLimit), fields.Counter())
 	}
 
 	return flint.Model(flint.Resource[models.Category]{
@@ -450,7 +467,8 @@ func categoryResource(customField, failAudit bool, pilot *categoryLivePilot) fli
 		Titles: map[string]string{"ru": "Категории"},
 		Fields: []flint.Field{
 			fields.Text("name", "Name", fields.Column("display_name"), fields.Editable(), fields.Required(), fields.Sortable(),
-				fields.Precognition(rule.Max(255)), fields.Labels(map[string]string{"ru": "Название"})),
+				fields.MaxLength(255, fields.StrictLimit), fields.Placeholder("Enter a category name"),
+				fields.Tooltip("Shown in the catalog"), fields.Labels(map[string]string{"ru": "Название"})),
 			fields.Boolean("locked", "Deletion protection", fields.Filterable(),
 				fields.Labels(map[string]string{"ru": "Защита от удаления"}),
 				fields.Badges(map[string]resource.Badge{
@@ -531,4 +549,15 @@ func categoryAudit(failAudit bool, pilot *categoryLivePilot) func(context.Contex
 
 		return nil
 	}
+}
+
+func appendEditorExamples(modules []flint.Module, posts, independent, access bool, env *config.Env) ([]flint.Module, bool) {
+	clients := independent && access && env.Bool("FLINT_DEMO_CLIENTS", true)
+	if clients {
+		modules = append(modules, demoClients())
+	}
+	if posts {
+		modules = append(modules, Posts())
+	}
+	return modules, clients
 }

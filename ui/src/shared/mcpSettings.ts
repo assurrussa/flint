@@ -2,9 +2,26 @@ import type { Router } from '@inertiajs/core'
 
 import type { Localized } from './contracts.ts'
 import { readNotification } from './feedback.ts'
+import { monitorTime } from './monitor.ts'
 import { rejectionNotice, requestJSON } from './request.ts'
 
+export interface GrantLifetime {
+  defaultDays: number
+  maxDays: number
+}
+
+export function grantPresets(policy: GrantLifetime) {
+  return [1, 7, 30, 90].filter(days => days <= policy.maxDays)
+}
+
+export function grantExpiry(value: string, policy: GrantLifetime, language: string) {
+  const days = Number(value)
+  if (!Number.isInteger(days) || days < 1 || days > policy.maxDays) return ''
+  return monitorTime(new Date(Date.now() + days * 86400000).toISOString(), true, language)
+}
+
 export interface MCPSettings {
+  lifetime?: GrantLifetime
   canIssue: boolean
   codeLabel?: string
   codeLabels?: Localized
@@ -19,6 +36,12 @@ export interface MCPSettings {
 }
 
 export interface MCPResourceOption {
+  requiredCreate?: string[]
+  directCreate?: string[]
+  directUpdate?: string[]
+  bulkUpdate?: string[]
+  queueUpdate?: string[]
+  summary?: string[]
   key: string
   list?: string[]
   detail?: string[]
@@ -30,6 +53,7 @@ export interface MCPResourceOption {
 }
 
 export interface MCPConsent {
+  summary: string[]
   resources: string[]
   proposeCreate: string[]
   proposeUpdate: string[]
@@ -42,7 +66,7 @@ export interface MCPResourcesProps {
 }
 
 export function emptyConsent(): MCPConsent {
-  return { resources: [], proposeCreate: [], proposeUpdate: [] }
+  return { resources: [], summary: [], proposeCreate: [], proposeUpdate: [] }
 }
 
 export function missingReads(item: MCPResourceOption, resources: string[]) {
@@ -58,10 +82,58 @@ export function selectConsent(options: MCPResourceOption[], current: MCPConsent,
   const resources = options.filter(item => next.resources.includes(item.key))
   return {
     resources: resources.map(item => item.key),
+    summary: resources.filter(item => item.summary?.length && next.summary.includes(item.key)).map(item => item.key),
     proposeCreate: resources.filter(item => item.proposeCreate?.length && next.proposeCreate.includes(item.key) &&
       !missingReads(item, next.resources).length).map(item => item.key),
     proposeUpdate: resources.filter(item => item.proposeUpdate?.length && next.proposeUpdate.includes(item.key)).map(item => item.key),
   }
+}
+
+export interface MCPExtraGrants {
+  directCreate?: Record<string, string[]>
+  summary?: Record<string, string[]>
+  directUpdate?: Record<string, string[]>
+  bulkUpdate?: Record<string, string[]>
+  queueUpdate?: Record<string, string[]>
+}
+
+export function operationSummaries(grant: MCPExtraGrants) {
+  return {
+    summary: grantSummary(grant.summary), directCreate: grantSummary(grant.directCreate), direct: grantSummary(grant.directUpdate),
+    bulk: grantSummary(grant.bulkUpdate), queue: grantSummary(grant.queueUpdate),
+  }
+}
+
+// All modes start at confirmation. Direct writes and background batches need
+// an independent user choice. Never serialize a disabled or hidden field.
+export function fieldConsent(input: FormData, options: MCPResourceOption[], selected: string[], creates: string[] = []) {
+  const grants: MCPExtraGrants & { updateFields?: Record<string, string[]>, createFields?: Record<string, string[]> } = {}
+  for (const option of options) {
+    const key = option.key
+    const name = (field: string, kind: string) => JSON.stringify([key, field, kind])
+    const inputs = option.proposeCreate ?? []
+    if (creates.includes(key) && inputs.some(field => input.has(name(field, 'create')))) {
+      const values = inputs.filter(field => ['review', 'direct'].includes(String(input.get(name(field, 'create')))))
+      if (!values.length || option.requiredCreate?.some(field => !values.includes(field))) return null
+      const direct = values.filter(field => input.get(name(field, 'create')) === 'direct' && option.directCreate?.includes(field))
+      grants.createFields = { ...grants.createFields, [key]: values }
+      if (direct.length) grants.directCreate = { ...grants.directCreate, [key]: direct }
+    }
+    if (!selected.includes(key)) continue
+    const fields = option.proposeUpdate ?? []
+    // Older custom clients do not render per-field controls.
+    if (!fields.some(field => input.has(name(field, 'mode')))) continue
+    const updates = fields.filter(field => ['review', 'direct'].includes(String(input.get(name(field, 'mode')))))
+    if (!updates.length) return null
+    const direct = updates.filter(field => input.get(name(field, 'mode')) === 'direct')
+    const bulk = updates.filter(field => ['bulk', 'queue'].includes(String(input.get(name(field, 'batch')))))
+    const queue = bulk.filter(field => input.get(name(field, 'batch')) === 'queue')
+    grants.updateFields = { ...grants.updateFields, [key]: updates }
+    if (direct.length) grants.directUpdate = { ...grants.directUpdate, [key]: direct }
+    if (bulk.length) grants.bulkUpdate = { ...grants.bulkUpdate, [key]: bulk }
+    if (queue.length) grants.queueUpdate = { ...grants.queueUpdate, [key]: queue }
+  }
+  return grants
 }
 
 export function grantSummary(grant?: Record<string, string[]>) {

@@ -28,6 +28,7 @@ type ResourceFileInfo struct {
 // ResourceListRow carries display values and already-authorized row actions.
 type ResourceListRow struct {
 	DetailURL      string                      `json:"detailUrl,omitempty"`
+	FieldTooltips  map[string]string           `json:"fieldTooltips,omitempty"`
 	FieldLinks     map[string]string           `json:"fieldLinks,omitempty"`
 	ExportContext  string                      `json:"exportContext,omitempty"`
 	RecordActions  []RecordActionLink          `json:"recordActions,omitempty"`
@@ -59,9 +60,10 @@ type RecordActionLink struct {
 
 // BulkUpdateAction exposes presentation only; values stay in the server declaration.
 type BulkUpdateAction struct {
-	URL    string            `json:"url"`
-	Label  string            `json:"label"`
-	Labels map[string]string `json:"labels,omitempty"`
+	Tooltip string            `json:"tooltip,omitempty"`
+	URL     string            `json:"url"`
+	Label   string            `json:"label"`
+	Labels  map[string]string `json:"labels,omitempty"`
 }
 
 // ResourceListProps is shared by built-in CRUD and application-owned lists.

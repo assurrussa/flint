@@ -214,11 +214,15 @@ func (call *mcpCall) summary(ctx context.Context, row mcpProposalRow) (proposalR
 	if err != nil {
 		return proposalReview{}, err
 	}
+	status, err := call.currentStatus(ctx, row, data.Resource)
+	if err != nil {
+		return proposalReview{}, err
+	}
 	if err = call.finish(ctx); err != nil {
 		return proposalReview{}, err
 	}
 	id := data.Candidate.ID
-	if row.ResultID != "" {
+	if row.ResultID != "" && !data.Queued {
 		id = row.ResultID
 	}
 	src := call.source()
@@ -226,9 +230,9 @@ func (call *mcpCall) summary(ctx context.Context, row mcpProposalRow) (proposalR
 		SourceKind: src.kind, SourceName: src.name, ClientID: src.clientID,
 		ProposalID: row.ID, Operation: data.Candidate.Operation, Resource: data.Resource, ID: id, KeyName: call.key.Name,
 		CreatedAt: time.UnixMilli(row.CreatedAt).UTC(), ExpiresAt: time.UnixMilli(row.ExpiresAt).UTC(),
-		Status: row.status(ctx), ReviewPath: call.service.host.URL(mcpProposalsPath + "/" + row.ID),
+		Status: status, ReviewPath: call.service.host.URL(mcpProposalsPath + "/" + row.ID),
 	}
-	return proposalReview{proposalSummary: summary, Title: title, Changes: data.Candidate.Changes}, nil
+	return proposalReview{proposalSummary: summary, Title: title, Changes: data.changes()}, nil
 }
 
 func (s *Service) listProposals(r *web.Request) *web.Response {
@@ -395,7 +399,7 @@ func (s *Service) decideProposal(r *web.Request, status string) *web.Response {
 	if err != nil {
 		return proposalError(r, err)
 	}
-	if result.Status != status {
+	if result.Status != status && (status != proposalApplied || result.Status != proposalQueued) {
 		return web.JSON(result).WithStatus(http.StatusConflict)
 	}
 	return web.JSON(result)
@@ -453,19 +457,38 @@ func (call *mcpCall) transition(ctx context.Context, row *mcpProposalRow, data m
 	if want == proposalRejected {
 		return finish(proposalRejected, "")
 	}
-	before := func() error {
+	before := func(ctx context.Context) error {
 		if err := call.checkLocked(ctx); err != nil {
 			return err
 		}
 		if _, err := call.permitted(ctx, data.Resource, data.Candidate.Operation); err != nil {
 			return err
 		}
+		if len(data.Fields) > 0 {
+			direct, err := call.authorizeCommand(ctx, data)
+			if err != nil {
+				return err
+			}
+			if data.Direct && !direct {
+				return resource.ErrForbidden
+			}
+		}
 		if row.status(ctx) != proposalPending {
 			return errProposalDeadline
 		}
 		return nil
 	}
-	id, err := call.service.proposals[data.Resource].Apply(ctx, data.Candidate, row.ID, before)
+	if data.Queued {
+		if err := before(ctx); err != nil {
+			return err
+		}
+		id, err := call.service.host.QueueMCP(ctx, row.ID, data.Resource, 1+len(data.Batch))
+		if err != nil {
+			return err
+		}
+		return finish(proposalQueued, id)
+	}
+	id, err := call.applyCommand(ctx, row, data, before)
 	switch {
 	case errors.Is(err, errProposalDeadline):
 		return finish(proposalExpired, "")

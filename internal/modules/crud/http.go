@@ -293,7 +293,10 @@ func (h resourceHandler) indexRows(
 	rows = make([]panelweb.ResourceListRow, 0, len(records))
 	for _, record := range records {
 		fileInfo := h.fileLinks(r, &record, true)
-		row := panelweb.ResourceListRow{ID: record.ID, Values: record.Values, FieldLinks: record.FieldLinks, FileInfo: fileInfo}
+		row := panelweb.ResourceListRow{
+			ID: record.ID, Values: record.Values, FieldLinks: record.FieldLinks,
+			FieldTooltips: record.FieldTooltips, FileInfo: fileInfo,
+		}
 		h.putActionLinks(r, &row, record)
 		h.putHistoryLinks(r, &row, record)
 		if record.CanUpdate {
@@ -302,7 +305,9 @@ func (h resourceHandler) indexRows(
 			for _, action := range record.Actions {
 				target := panelweb.MutationURL(r.Context(), h.recordURL(r, record.ID)+"/actions/"+action.Key)
 				if target != "" {
-					row.Actions = append(row.Actions, panelweb.BulkUpdateAction{URL: target, Label: action.Label, Labels: action.Labels})
+					row.Actions = append(row.Actions, panelweb.BulkUpdateAction{
+						URL: target, Label: action.Label, Labels: action.Labels, Tooltip: action.Tooltip,
+					})
 					row.Revision = record.Revision
 				}
 			}
@@ -351,7 +356,9 @@ func bulkUpdateActions(
 	actions := make([]panelweb.BulkUpdateAction, 0, len(updates))
 	for _, update := range updates {
 		if target := panelweb.MutationURL(r.Context(), collection+"/bulk-update/"+update.Key); target != "" {
-			actions = append(actions, panelweb.BulkUpdateAction{URL: target, Label: update.Label, Labels: update.Labels})
+			actions = append(actions, panelweb.BulkUpdateAction{
+				URL: target, Label: update.Label, Labels: update.Labels, Tooltip: update.Tooltip,
+			})
 		}
 	}
 	return actions

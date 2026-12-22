@@ -227,14 +227,15 @@ definition.Presentation.EditLayout = &resource.FormLayout{
   child through a Relation Manager still use a single save. The regular
   **Save** button checks the whole record. Remove the opt-in to return to
   ordinary editing. No Flint table or section column is needed.
-- Use readable, updatable built-in text, boolean, integer or fixed-choice
-  single-select fields. A text field may use a registered client editor
+- Use readable, updatable built-in text, textarea, boolean, integer or
+  fixed-choice single-select fields. A text field may use a registered client editor
   via `fields.Component`. Other custom controls, custom Go JSON or text
   codecs, display formatters and list text callbacks cannot participate.
   A field that drives a condition must also use a built-in editor.
-  Keep files, relationships, computed controls, repeaters and fields
-  that drive reactive calculations or
-  dependent choices outside the group. Flint rejects incompatible
+  A group can also include [searchable relationships](#edit-a-client-card)
+  with all their parent choices in that group. Keep files, other relationships,
+  computed controls, repeaters and fields that drive reactive calculations
+  outside the group. Flint rejects incompatible
   declarations during registration.
 - Use either a numeric revision or [snapshot mode](relation-forms.md#edit-without-a-revision-column).
   Last-write-wins resources cannot opt in. A verified panel principal and
@@ -242,6 +243,75 @@ definition.Presentation.EditLayout = &resource.FormLayout{
 - Rebuild custom React and Vue clients with the bundled SDK. Flint checks
   the `independentSections` manifest flag only for resources that opt in.
   Use named fields in Go `resource.FormSection` literals when upgrading.
+
+### Edit a client card
+
+`flint.Inline` creates an independently saved section that starts in display
+mode. The [Starter client card](../examples/starter/bootstrap/clients.go)
+places three editors and several ratings on the same resource edit page.
+The host declares the fields and policies as usual.
+
+```go
+car := flint.Inline("car", "Car", "make", "model", "year")
+car.Columns = 3
+definition.Presentation.EditLayout = &resource.FormLayout{
+    Tabs: []resource.FormTab{{
+        Key: "client", Title: "Client",
+        Sections: []resource.FormSection{
+            flint.Inline("name", "Name", "name"),
+            car,
+            flint.Inline("note", "Note", "note"),
+            flint.Inline("quality", "Quality", "quality"),
+        },
+    }},
+}
+```
+
+Open **Name**, **Car** and **Note** with their pencil buttons. Changing the
+make clears the model. **Save Car** submits only changes in that section.
+The server checks the complete make, model and year together before writing.
+The other two drafts stay open, even if the note exceeds its length limit.
+Cancel or press Escape to discard just one editor. You can keep typing
+while a save runs. The resource editor allows one save request at a time.
+
+Declare the make and model as editable `flint.BelongsTo` fields with
+`fields.SearchChoicesBy("name")`. Give each relationship its own visibility
+scope. Use `flint.DependentRelation("model", []string{"make"}, modelsForMake)`
+to restrict models to the chosen make. This supports one level of dependent
+choices. Keep the group unconditional and all parent relationships inside it.
+The server checks the relationship scopes on lookup and again on save.
+
+The independent Starter enables **Demo clients** with Access by default.
+Run the Starter migrations and seed `demo-clients` explicitly to create the
+sample customer. Set `FLINT_DEMO_CLIENTS=false` to remove the module and its
+routes while retaining existing data. The customer is a business record
+with no login credentials.
+
+### Collect a star rating
+
+Use a host-owned integer column for each rating. A zero or null value
+represents an unrated record. The default scale has five stars.
+
+```go
+fields.Rating("quality", "Quality",
+    fields.Editable(), fields.Stars(5), fields.Confirm(), fields.RateOnce(),
+)
+```
+
+As the only field of an inline section, selecting a star saves the rating.
+`fields.Confirm()` asks first. Cancelling leaves the stored value unchanged.
+In a regular form the selection stays in the draft until the form is saved.
+Use `fields.Stars(n)` for a scale from 1 to n, with n between 1 and 100.
+The server rejects zero, null and out-of-range submissions.
+
+`fields.RateOnce()` locks the first non-zero rating for this record. Omit
+it to allow changes. Add `fields.CanRateUsing(func(ctx context.Context, c Client) bool { ... })`
+to restrict the field further. For example, check `flint.Can(ctx, "clients.review")`
+or compare the time with a deadline stored on the client. The callback runs
+when preparing the editor and again on write. Updates check the locked
+original record, so changing the deadline in the same request cannot unlock
+the rating. The ordinary resource and row policies still apply. Confirmation
+is a UI choice. Enforce all mandatory conditions on the server.
 
 ### What happens if another editor saves first?
 

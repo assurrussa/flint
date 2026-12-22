@@ -9,11 +9,22 @@ import (
 )
 
 type editSection struct {
-	fields  []binding
-	drivers map[string]binding
+	fields    []binding
+	drivers   map[string]binding
+	layout    resource.FormSection
+	relations map[string][]string
 }
 
 func (s *store[T]) HasSections() bool { return len(s.sections) != 0 }
+
+func (s *store[T]) HasSectionChoices() bool {
+	for _, section := range s.sections {
+		if len(section.relations) != 0 {
+			return true
+		}
+	}
+	return false
+}
 
 // HasIndependentSections reports whether the client needs the section editor.
 func HasIndependentSections(p *resource.Presentation) bool {
@@ -52,6 +63,9 @@ func (s *store[T]) compileSections() error {
 }
 
 func (s *store[T]) addSection(section resource.FormSection, edit bool, seen map[string]bool) error {
+	if section.Inline && !section.SaveIndependently {
+		return errors.New("inline editing requires independent section saves")
+	}
 	if section.Key == "" && !section.SaveIndependently {
 		return nil
 	}
@@ -69,17 +83,26 @@ func (s *store[T]) addSection(section resource.FormSection, edit bool, seen map[
 	for _, b := range s.fields {
 		byKey[b.field.Key] = b
 	}
-	group := editSection{drivers: make(map[string]binding)}
+	group := editSection{drivers: make(map[string]binding), layout: section}
 	deps := s.formDependencies()
 	for _, key := range section.Fields {
 		f := byKey[key]
-		if !sectionScalar(f) || slices.Contains(deps, key) {
+		if f.relation && f.field.Update && reactiveScalar(f) && f.field.Tree == nil && f.field.Component == "" &&
+			f.field.Rating == nil && f.field.ChoiceSearchColumn != "" {
+			if group.relations == nil {
+				group.relations = make(map[string][]string)
+			}
+			group.relations[key] = []string{}
+		} else if !sectionScalar(f) || slices.Contains(deps, key) {
 			return fmt.Errorf("section %q requires an independent, readable, editable scalar field: %q", section.Key, key)
 		}
 		group.fields = append(group.fields, f)
 		if err := group.addDrivers(s.descriptor.Presentation.Rules[key], byKey); err != nil {
 			return fmt.Errorf("section %q field %q: %w", section.Key, key, err)
 		}
+	}
+	if err := s.bindSectionRelations(group); err != nil {
+		return fmt.Errorf("section %q: %w", section.Key, err)
 	}
 	if s.sections == nil {
 		s.sections = make(map[string]editSection)
@@ -93,6 +116,9 @@ func sectionScalar(f binding) bool {
 	// scalar on a copy so all wire, decoder and disclosure checks still apply.
 	if f.field.Kind == resource.Text {
 		f.field.Component = ""
+	}
+	if f.field.Kind == resource.Textarea {
+		return f.field.Update && f.readablePrimitive() && !f.customInitialDecoder()
 	}
 	return f.field.Update && scalarControl(f) && f.readablePrimitive() && !f.customInitialDecoder() &&
 		(f.field.Kind != resource.Select || f.choices != nil)

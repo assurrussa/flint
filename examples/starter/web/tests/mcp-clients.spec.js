@@ -27,12 +27,20 @@ async function openForm(page) {
 }
 
 async function grant(page, form) {
+  const days = form.getByRole('spinbutton', { name: 'Access duration in days' });
+  await expect(days).toHaveValue('30');
+  await button(form, '7').click();
+  await expect(days).toHaveValue('7');
+  await days.fill('46');
+  await expect(form).toContainText('Expires');
   await form.getByRole('checkbox', { name: 'demo-products' }).check();
   await form.getByLabel('Current password').fill(password);
   const pending = page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname === clientsPath);
   await button(form, 'Grant access').click();
   const response = await pending;
   expect(response.ok()).toBe(true);
+  const issued = (await response.json()).grant;
+  expect(Date.parse(issued.expiresAt) - Date.parse(issued.createdAt)).toBe(46 * 86400000);
   expect(response.headers()['cache-control']).toContain('no-store');
   expect(response.headers()['x-inertia']).toBeUndefined();
   const result = await response.json();

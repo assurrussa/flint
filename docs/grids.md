@@ -192,7 +192,7 @@ func postIndex(r *web.Request) *web.Response {
             form.Choice{Value: originalPost, Label: "No"},
         )},
     }
-    trash := r.URL.Query().Get("trash") == "1"
+    trash := r.URL.Query().Get(postStateTrash) == "1"
     list := postsPath
     if trash {
         list += "?trash=1"
@@ -210,12 +210,12 @@ func postIndex(r *web.Request) *web.Response {
     grid.Navigation = result.Navigation
     if trash {
         grid.Title, grid.EmptyLabel = postTrashTitle, "Trash is empty."
-        grid.Links = []flint.GridAction{{Key: "active", Label: postsTitle, Icon: "back", Path: postsPath}}
+        grid.Links = []flint.GridAction{{Key: postStateActive, Label: postsTitle, Icon: "back", Path: postsPath}}
     } else {
         if flint.Can(r, createPost) {
             grid.Links = append(grid.Links, flint.To(r, newPage).Action("new", newPostTitle))
         }
-        grid.Links = append(grid.Links, flint.GridAction{Key: "trash", Label: postTrashTitle, Path: postsPath + "?trash=1"})
+        grid.Links = append(grid.Links, flint.GridAction{Key: postStateTrash, Label: postTrashTitle, Path: postsPath + "?trash=1"})
     }
     for _, post := range result.Rows {
         grid.Rows = append(grid.Rows, postRow(r, post))

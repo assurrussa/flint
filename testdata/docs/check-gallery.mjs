@@ -377,6 +377,18 @@ async function exercise(page, name) {
     case 'Panel':
       await demo.getByText('Delivery instructions').press('Enter')
       return expect(demo.getByText('Leave the order at reception.')).toBeVisible()
+    case 'Rating': {
+      const initial = demo.getByRole('radio', { name: '3 out of 5' })
+      const next = demo.getByRole('radio', { name: '4 out of 5' })
+      const dialog = page.getByRole('dialog', { name: 'Rate 4?' })
+      await expect(initial).toBeChecked()
+      await initial.press('ArrowRight')
+      await dialog.getByRole('button', { name: 'Cancel' }).click()
+      await expect(initial).toBeChecked()
+      await next.click()
+      await dialog.getByRole('button', { name: 'Confirm rating' }).click()
+      return expect(next).toBeChecked()
+    }
     case 'RecordActionButton':
       await button('Refresh list').click()
       return expect(demo).toContainText('Already published')
@@ -395,6 +407,16 @@ async function exercise(page, name) {
     case 'Select':
       await demo.getByRole('combobox').selectOption('published')
       return expect(demo.getByRole('combobox')).toHaveValue('published')
+    case 'SelectionForm': {
+      const services = demo.getByRole('listbox', { name: 'Services' })
+      await text.fill('Order')
+      await services.selectOption(['delivery', 'setup'])
+      await button('Save draft').click()
+      await expect(output).toHaveText('Order · delivery · setup')
+      await services.selectOption(['setup'])
+      await button('Save draft').click()
+      return expect(output).toHaveText('Order · setup')
+    }
     case 'Shell': {
       await button('Preview full page').press('Enter')
       const back = page.getByRole('button', { name: 'Back to gallery' })

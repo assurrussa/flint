@@ -59,6 +59,8 @@ type Auditable interface {
 // SectionEditable is implemented by compiled resources that support section-scoped partial saves.
 type SectionEditable interface {
 	HasSections() bool
+	HasSectionChoices() bool
+	SectionChoices(ctx context.Context, id, key string, input SectionSearch) ([]resource.Choice, error)
 	EditSections(ctx context.Context, id string) (resource.Record, *SectionState, error)
 	SectionForms(ctx context.Context, id string, keys []string) (map[string]resource.SectionForm, error)
 	SaveSection(ctx context.Context, id, key string, input SectionInput) (SectionOutcome, error)

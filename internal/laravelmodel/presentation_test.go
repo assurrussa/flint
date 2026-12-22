@@ -340,3 +340,27 @@ func TestGridEmptyStateOptionalJSON(t *testing.T) {
 		t.Fatalf("unexpected grid empty state: %s, %v", data, err)
 	}
 }
+
+func TestPresentationTooltips(t *testing.T) {
+	t.Parallel()
+	def := presentationExample()
+	def.Presentation.Tooltip = "Catalog"
+	def.Presentation.RowActionTooltips = map[resource.RowAction]string{resource.RowView: "Show details"}
+	compiled, err := laravelmodel.Compile(def, options())
+	if err != nil {
+		t.Fatal(err)
+	}
+	def.Presentation.RowActionTooltips[resource.RowView] = "Changed by host"
+	first := compiled.Definition().Presentation
+	if first == nil || first.Tooltip != "Catalog" || first.RowActionTooltips[resource.RowView] != "Show details" {
+		t.Fatalf("help-only presentation changed after compilation: %+v", first)
+	}
+	first.RowActionTooltips[resource.RowView] = "Changed by reader"
+	if compiled.Definition().Presentation.RowActionTooltips[resource.RowView] != "Show details" {
+		t.Fatal("a reader changed shared action help")
+	}
+	def.Presentation.RowActionTooltips["unknown"] = "Invalid"
+	if _, err := laravelmodel.Compile(def, options()); err == nil {
+		t.Fatal("unknown built-in action accepted")
+	}
+}

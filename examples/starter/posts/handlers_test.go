@@ -49,7 +49,7 @@ func host(t *testing.T, author *string) *laraveltest.Client {
 			"DATABASE_URL": "sqlite::memory:", "SESSION_DRIVER": "memory",
 		}),
 		Drivers:    []db.Driver{sqlite.Driver},
-		Migrations: []db.Migration{posts.Migration()},
+		Migrations: []db.Migration{posts.Migration(), posts.SummaryMigration()},
 		Routes: laravel.Routes{Web: func(router *routing.Router, _ *config.Config) {
 			router.Post("/posts", h.Create)
 			router.Patch("/posts/{id}", h.Update)
@@ -74,6 +74,23 @@ func TestPostRequestsUseLaravelValidation(t *testing.T) {
 	app.DeleteJSON("/posts/1", map[string]string{"revision": "oops"}).AssertInvalid("revision")
 	app.PostJSON("/posts/1/restore", struct{}{}).AssertInvalid("revision")
 	app.AssertDatabaseEmpty("personal_posts")
+}
+
+func TestSummaryLengthAndLegacyPatch(t *testing.T) {
+	author := "alice"
+	app := host(t, &author)
+	full := strings.Repeat("☀🌱", posts.SummaryLimit/2)
+	input := map[string]string{"title": "Title", "body": "Body", "summary": full + "я"}
+	app.PostJSON("/posts", input).AssertInvalid("summary")
+	input["summary"] = full
+	app.PostJSON("/posts", input).AssertNoContent()
+	delete(input, "summary")
+	input["revision"] = "1"
+	app.PatchJSON("/posts/1", input).AssertNoContent()
+	app.AssertDatabaseHas("personal_posts", db.Values{"revision": 2, "summary": full})
+	input["revision"], input["summary"] = "2", ""
+	app.PatchJSON("/posts/1", input).AssertNoContent()
+	app.AssertDatabaseHas("personal_posts", db.Values{"revision": 3, "summary": ""})
 }
 
 func TestPostLifecycleWithoutPanel(t *testing.T) {

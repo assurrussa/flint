@@ -59,6 +59,7 @@ type operationRow struct {
 }
 
 type operationInput struct {
+	MCPProposal  string            `json:"mcpProposal,omitempty"`
 	ImportStore  string            `json:"importStore,omitempty"`
 	Separate     bool              `json:"separate,omitempty"`
 	ID           string            `json:"id,omitempty"`
@@ -352,7 +353,14 @@ func (p *Service) submit(ctx context.Context, owner operationOwner, c operationC
 		return Operation{}, err
 	}
 	// A failed handoff is recoverable from the committed row even if the caller disconnects.
-	if saved.ID == row.ID {
+	if saved.ID == row.ID && row.Kind == mcpKind {
+		if err = db.AfterCommit(ctx, func(committed context.Context) error {
+			_ = p.offerOperation(committed, saved)
+			return nil
+		}); err != nil {
+			return Operation{}, err
+		}
+	} else if saved.ID == row.ID {
 		_ = p.offerOperation(ctx, saved)
 	}
 	return saved.summary(ctx), nil

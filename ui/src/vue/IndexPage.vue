@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { defineAsyncComponent } from 'vue'
+import Tooltip from './Tooltip.vue'
 import TableScroll from './TableScroll.vue'
 import slots from 'virtual:flint-slots'
 import { InfiniteScroll, Link, router, usePage } from '@inertiajs/vue3'
@@ -10,10 +12,10 @@ import { createViewReporter } from '../shared/history.ts'
 import { rowActionIcons } from '../shared/icons.ts'
 import { actionCatalog, recordActionControls, type ActionControl } from '../shared/recordActions.ts'
 import ActionButtons from './ActionButtons.vue'
-import ActionDialog from './ActionDialog.vue'
+const ActionDialog = defineAsyncComponent(() => import('./ActionDialog.vue'))
 import { exportChecks, exportScope, keepListExport, resumeListExport } from '../shared/listExport.ts'
 import ExportControls from './ExportControls.vue'
-import ImportDialog from './ImportDialog.vue'
+const ImportDialog = defineAsyncComponent(() => import('./ImportDialog.vue'))
 import RecordValue from './RecordValue.vue'
 import { appliedSearchFilters, createListActions, display, formQuerySuffix, listFilterURL, listSearchFilters, pageURL, recordChanges, listResult, rowActionGroups, rowActionTrigger, selectableRows, watchListNavigation, withoutListFilter } from '../shared/list.ts'
 import { isDialogBackdrop, viewedRecord, loadDetail, resolvedDetail, type DetailResult, recordDetailProps, recordDetailSlot, recordFieldHref, recordMediaSource, recordAttachmentsURL, loadRecordAttachments, loadRecordFileSizes, recordFilePreviewURL, recordFileSize, type RecordAttachments } from '../shared/recordDetail.ts'
@@ -28,6 +30,8 @@ import GridControls from './GridControls.vue'
 import RepeaterPreview from './RepeaterPreview.vue'
 import DetailLayout from './DetailLayout.vue'
 import InlineEdit from './InlineEdit.vue'
+import RecordLanguage from './RecordLanguage.vue'
+import { recordLanguagesView } from '../shared/recordLanguages.ts'
 import BatchEditor from './BatchEditor.vue'
 import { batchEditRowLabel } from '../shared/batchEditor.ts'
 import '../shared/list.css'
@@ -65,11 +69,17 @@ const formSuffix = computed(() => formQuerySuffix(props))
 const columns = computed(() => props.resource.fields.filter(field => field.read && !field.hideOnIndex))
 const readableDetail = computed(() => props.resource.fields.filter(field => field.read && !field.hideOnDetail))
 const { locale, t } = useLocale()
+const selectedLanguage = ref('')
+const content = computed(() => recordLanguagesView(props.resource.fields, selectedLanguage.value, locale.value.language))
+const contentLocale = computed({
+  get: () => content.value.current,
+  set: value => { selectedLanguage.value = value },
+})
 const inspection = computed(() =>
   resourceInspection(page.flash?.flintInspector as Inspection | undefined, props.resource.key, locale.value.language, t))
 provide(inlineInspection, inspection)
 const title = computed(() => localizedTitle(locale.value.language, props.resource))
-const gridColumns = computed(() => columns.value.map(field => ({ key: field.key,
+const gridColumns = computed(() => columns.value.map(field => ({ key: field.key, tooltip: field.tooltip && t(field.tooltip),
   label: localized(locale.value.language, field.label, field.labels), minWidth: columnMinimum(field), sortable: field.sortable, image: field.display })))
 const fieldsByKey = computed(() => new Map(columns.value.map(field => [field.key, field])))
 const grid = createGridViews({ ...props }, url => router.get(url))
@@ -121,6 +131,7 @@ const detailSource = computed(() => viewedRecord(props, viewedID.value))
 const detailResult = shallowRef<DetailResult>()
 const detailAttempt = ref(0)
 const viewed = computed(() => resolvedDetail(detailSource.value, detailResult.value))
+const shownRecord = computed(() => content.value.detail(viewed.value))
 watch([detailSource, detailAttempt], ([row], _, onCleanup) => {
   detailResult.value = undefined
   if (!row?.detailUrl) return
@@ -140,7 +151,7 @@ const fileSizes = shallowRef<{ row: ListRecord, sizes: Record<string, number> }>
 function detailFields(fields: typeof readableDetail.value) {
   return fields.map(field => {
     const row = viewed.value
-    const value = row?.values[field.key]
+    const value = shownRecord.value?.values[field.key]
     const media = row?.fileInfo?.[field.key]
     const source = field.upload ? recordMediaSource(value) : ''
     return {
@@ -149,6 +160,7 @@ function detailFields(fields: typeof readableDetail.value) {
       preview: media?.preview ?? field.upload?.preview, mime: media?.mime,
       size: media?.size ?? (fileSizes.value?.row === row ? fileSizes.value?.sizes[field.key] : undefined),
       primaryURL: media?.preview ? recordFilePreviewURL(source, 'primary') : '',
+      tooltip: row?.fieldTooltips?.[field.key] || (field.tooltip && t(field.tooltip)),
       link: recordFieldHref(row?.fieldLinks?.[field.key], field.externalLink),
     }
   })
@@ -302,25 +314,26 @@ function actionLabel(kind: RowAction) {
   <Shell v-bind="props" :title="title" :active="resource.url">
     <header class="flint-heading">
       <div class="flint-list-title">
-        <h1 tabindex="-1" data-flint-list-heading>{{ title }}</h1>
+        <h1 :tabindex="resource.presentation?.tooltip ? 0 : -1" :data-flint-tooltip="resource.presentation?.tooltip && t(resource.presentation.tooltip)" data-flint-list-heading>{{ title }}</h1>
         <span v-if="total >= 0" class="flint-list-total" :title="recordCount(locale.language, total)">{{ total.toLocaleString(locale.language) }}</span>
+        <RecordLanguage v-model="contentLocale" :locales="content.locales" :disabled="editingCells > 0" />
         <ResourceInspector v-if="inspection?.header" :report="inspection" position="header" />
       </div>
       <div v-if="props.slots?.['resource.header.actions']?.length" class="flint-heading-actions">
         <ShellSlots :entries="props.slots?.['resource.header.actions']" :props="{ ...props, resource }" />
-        <a v-if="titleAction?.url" class="flint-button" :href="titleAction.url">
+        <a v-if="titleAction?.url" class="flint-button" :href="titleAction.url" :data-flint-tooltip="titleAction.tooltip && t(titleAction.tooltip)">
           <Icon name="plus" />{{ localized(locale.language, titleAction.label, titleAction.labels) }}
         </a>
-        <p v-else-if="titleAction" class="flint-list-title-hint">{{ localized(locale.language, titleAction.label, titleAction.labels) }}</p>
+        <p v-else-if="titleAction" class="flint-list-title-hint" :tabindex="titleAction.tooltip ? 0 : undefined" :data-flint-tooltip="titleAction.tooltip && t(titleAction.tooltip)">{{ localized(locale.language, titleAction.label, titleAction.labels) }}</p>
         <a v-else-if="resource.canCreate" data-flint-form-trigger="" data-flint-create="" @click="openResourceForm($event, router, props, locale.language)" class="flint-button" :href="resource.url + '/create' + formSuffix">
           <Icon name="plus" />{{ t('New record') }}
         </a>
       </div>
       <template v-else>
-        <a v-if="titleAction?.url" class="flint-button" :href="titleAction.url">
+        <a v-if="titleAction?.url" class="flint-button" :href="titleAction.url" :data-flint-tooltip="titleAction.tooltip && t(titleAction.tooltip)">
           <Icon name="plus" />{{ localized(locale.language, titleAction.label, titleAction.labels) }}
         </a>
-        <p v-else-if="titleAction" class="flint-list-title-hint">{{ localized(locale.language, titleAction.label, titleAction.labels) }}</p>
+        <p v-else-if="titleAction" class="flint-list-title-hint" :tabindex="titleAction.tooltip ? 0 : undefined" :data-flint-tooltip="titleAction.tooltip && t(titleAction.tooltip)">{{ localized(locale.language, titleAction.label, titleAction.labels) }}</p>
         <a v-else-if="resource.canCreate" data-flint-form-trigger="" data-flint-create="" @click="openResourceForm($event, router, props, locale.language)" class="flint-button" :href="resource.url + '/create' + formSuffix">
           <Icon name="plus" />{{ t('New record') }}
         </a>
@@ -374,7 +387,7 @@ function actionLabel(kind: RowAction) {
             {{ t('Restore selected ({count})', { count: selectedForRestore.length }) }}
           </button>
           <template v-if="selectedForUpdate.length">
-            <button v-for="action in bulkUpdates" :key="action.url" class="flint-button flint-button-secondary" type="button"
+            <button v-for="action in bulkUpdates" :key="action.url" :data-flint-tooltip="action.tooltip && t(action.tooltip)" class="flint-button flint-button-secondary" type="button"
               :disabled="blocked" @click="updateSelected($event, action)">
               {{ localized(locale.language, action.label, action.labels) }} ({{ selectedForUpdate.length }})
             </button>
@@ -465,10 +478,11 @@ function actionLabel(kind: RowAction) {
           <a v-else-if="recordFieldHref(row.fieldLinks?.[column.key], fieldsByKey.get(column.key)?.externalLink)"
              :href="recordFieldHref(row.fieldLinks?.[column.key], fieldsByKey.get(column.key)?.externalLink)"
              :referrerpolicy="fieldsByKey.get(column.key)?.externalLink ? 'no-referrer' : undefined">
-            <RecordValue :field="fieldsByKey.get(column.key)!" :value="row.values[column.key]" />
+            <RecordValue :field="fieldsByKey.get(column.key)!" :value="content.display(row, column.key)" />
           </a>
+          <RecordValue v-else-if="content.secondary(column.key)" :field="fieldsByKey.get(column.key)!" :value="content.display(row, column.key)" />
           <InlineEdit v-else :track-editor="trackEditor" :row="row" :field="fieldsByKey.get(column.key)!" :blocked="blocked" :choices="props.inlineChoices?.[column.key]">
-            <RecordValue boolean-icon :field="fieldsByKey.get(column.key)!" :value="row.values[column.key]" />
+            <RecordValue boolean-icon :field="fieldsByKey.get(column.key)!" :value="content.display(row, column.key)" />
           </InlineEdit>
         </template>
         <template #actions="{ row }">
@@ -478,7 +492,7 @@ function actionLabel(kind: RowAction) {
               :is="group.overflow ? RowActions : 'span'" v-bind="group.overflow ? { label: t('Row actions') } : { class: 'flint-inline-actions' }">
               <ActionButtons :menu="group.overflow" :controls="group.commands" :blocked="blocked" @start="startAction" />
               <template v-if="group.overflow">
-                <button v-for="action in row.rowActions" :key="action.url" type="button" class="flint-list-action"
+                <button v-for="action in row.rowActions" :key="action.url" :data-flint-tooltip="action.tooltip && t(action.tooltip)" type="button" class="flint-list-action"
                   :disabled="blocked" @click="actions.runAction(props, row, action)">
                   {{ localized(locale.language, action.label, action.labels) }}
                 </button>
@@ -486,7 +500,8 @@ function actionLabel(kind: RowAction) {
               <component v-for="kind in group.actions" :key="kind" :is="kind === 'edit' ? 'a' : 'button'"
                 class="flint-list-action" :class="{ 'flint-list-action-danger': kind === 'delete' }"
                 v-bind="kind === 'edit' && row.editUrl ? { href: row.editUrl + formSuffix, 'data-flint-form-trigger': row.id } : { type: 'button', disabled: kind !== 'view' && blocked }"
-                :aria-label="actionLabel(kind)" :title="actionLabel(kind)"
+                :aria-label="actionLabel(kind)" :title="resource.presentation?.rowActionTooltips?.[kind] ? undefined : actionLabel(kind)"
+                :data-flint-tooltip="resource.presentation?.rowActionTooltips?.[kind] ? t(resource.presentation.rowActionTooltips[kind]!) : undefined"
                 @click="kind === 'edit' ? openResourceForm($event, router, props, locale.language, row)
                   : kind === 'view' ? view(row) : kind === 'restore' ? actions.restore(props, row)
                   : kind === 'delete' ? actions.confirmRemove(props, row, rowActionTrigger($event.currentTarget as HTMLElement)) : undefined">
@@ -522,7 +537,8 @@ function actionLabel(kind: RowAction) {
       <header>
         <div>
           <p class="flint-record-detail-context">{{ title }}<span v-if="viewed"> #{{ viewed.id }}</span></p>
-          <h2 id="flint-list-record-title">{{ recordTitle(resource, viewed) ?? t('View record') }}</h2>
+          <h2 id="flint-list-record-title">{{ recordTitle(resource, shownRecord) ?? t('View record') }}</h2>
+          <RecordLanguage v-model="contentLocale" :locales="content.locales" :disabled="editingCells > 0" />
         </div>
         <button class="flint-list-action" type="button" :aria-label="t('Close')" :title="t('Close')" @click="dialog?.close()">
           <Icon name="close" />
@@ -535,13 +551,15 @@ function actionLabel(kind: RowAction) {
           <button type="button" class="flint-button" @click="retryDetail">{{ t(detailResult.refresh ? 'Refresh list' : 'Retry') }}</button>
         </div>
       </template>
-      <component :is="detail" v-if="viewed && detail" :key="viewed.id" v-bind="recordDetailProps(viewed, readableDetail)" />
+      <component :is="detail" v-if="shownRecord && detail" :key="shownRecord.id" v-bind="recordDetailProps(shownRecord, readableDetail)" />
       <DetailLayout v-else-if="viewed" :key="viewed.id" :layout="resource.presentation?.viewLayout" :relations-url="viewed.relationsUrl"
                     :fields="readableDetail" :history-url="viewed.historyUrl" :refresh-record="() => actions.refresh(props, false)" v-slot="{ group }">
         <dl :data-columns="group.columns">
           <div v-for="item in detailFields(group.fields)" :key="item.field.key" :data-field-key="item.field.key"
                :data-featured="resource.presentation?.previewField === item.field.key && !!item.source || undefined">
-            <dt>{{ item.label }}</dt>
+            <dt>{{ item.label }}<Tooltip v-if="item.tooltip" v-slot="{ id }" :text="item.tooltip">
+              <span class="flint-field-tip" tabindex="0" :aria-describedby="id">ⓘ</span>
+            </Tooltip></dt>
             <dd>
               <GridImage v-if="item.field.display" :value="typeof item.value === 'string' ? item.value : null" :display="item.field.display"
                 :alt="item.label" detail :preview="previewImage(item.label)" />

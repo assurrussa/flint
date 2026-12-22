@@ -48,9 +48,15 @@ type mcpProposalRow struct {
 }
 
 type mcpProposalData struct {
-	ID        string                         `json:"id"`
-	Resource  string                         `json:"resource"`
-	Candidate laravelmodel.ProposalCandidate `json:"candidate"`
+	ExpiresAt int64                            `json:"sourceExpiry,omitempty"`
+	Batch     []laravelmodel.ProposalCandidate `json:"batch,omitempty"`
+	Fields    []string                         `json:"fields,omitempty"`
+	Multiple  bool                             `json:"multiple,omitempty"`
+	Direct    bool                             `json:"direct,omitempty"`
+	Queued    bool                             `json:"queued,omitempty"`
+	ID        string                           `json:"id"`
+	Resource  string                           `json:"resource"`
+	Candidate laravelmodel.ProposalCandidate   `json:"candidate"`
 }
 
 func mcpProposalMigration() db.Migration {
@@ -221,16 +227,26 @@ func pruneProposals(ctx context.Context) error {
 
 // Delay consistent reads until the lock chain has been acquired. A previous
 // MySQL snapshot must not outlive a wait for an account or key change.
-func (call *mcpCall) lock(ctx context.Context) error {
+// Lock in the same order for an immediate write and each queued batch.
+// Do this before any consistent read can freeze a stale MySQL account snapshot.
+func lockMCPAccount(ctx context.Context, id int64) error {
 	if err := rbacsql.LockGeneration(ctx); err != nil {
 		return err
 	}
-	_, err := db.Table(panelstore.Table(ctx, panelstore.AdminAccounts)).WhereEq("id", call.source().account).
+	_, err := db.Table(panelstore.Table(ctx, panelstore.AdminAccounts)).WhereEq("id", id).
 		Update(ctx, db.Values{"security_version": db.Raw("security_version")})
-	if err != nil {
+	return err
+}
+
+func (call *mcpCall) lock(ctx context.Context) error {
+	if err := lockMCPAccount(ctx, call.source().account); err != nil {
 		return err
 	}
-	err = call.lockSource(ctx)
+	return call.lockGrant(ctx)
+}
+
+func (call *mcpCall) lockGrant(ctx context.Context) error {
+	err := call.lockSource(ctx)
 	if db.IsNotFound(err) {
 		return resource.ErrNotFound
 	}
