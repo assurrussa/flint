@@ -68,7 +68,7 @@ async function grantPriceUpdates(page) {
   await sellers.check();
   await expect(create).not.toBeChecked();
   await create.check();
-  const name = form.getByLabel('Create with name', { exact: true });
+  const name = form.getByRole('combobox', { name: 'Create with name', exact: true });
   await expect(name).toHaveValue('review');
   await expect(name.locator('option[value="none"]')).toHaveCount(0);
   await expect(name.locator('option[value="direct"]')).toHaveCount(0);
