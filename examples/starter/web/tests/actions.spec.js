@@ -23,8 +23,9 @@ async function capture(page, info, name) {
 
 async function confirm(page, scope, name) {
   await button(scope, name).click();
-  const dialog = page.locator(':modal').filter({ has: button(page, name) }).last();
-  await button(dialog, name).click();
+  // The detail dialog still has a button with the same name while the
+  // confirmation component loads. Only the action dialog can submit it.
+  await button(page.locator('.flint-action-dialog:modal'), name).click();
 }
 
 async function post(page, path, data, expected = 200) {
