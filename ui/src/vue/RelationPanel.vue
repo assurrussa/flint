@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { defineAsyncComponent, ref, watch } from 'vue'
 import type { RelationTab } from '../shared/relations.ts'
-import RelationTable from './RelationTable.vue'
 import FormEditor from './FormEditor.vue'
+
+const RelationTable = defineAsyncComponent(() => import('./RelationTable.vue'))
 const props = defineProps<{ tab: RelationTab, active: boolean, editable?: boolean, refresh: () => void }>()
 const visited = ref(props.active)
 watch(() => props.active, active => { if (active) visited.value = true })
