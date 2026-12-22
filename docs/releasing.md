@@ -35,8 +35,9 @@ release, which has no stable predecessor.
 | Local stores | SQLite, PostgreSQL 17, MySQL 8.4, Redis 7 |
 | Core | The checkout commit in local mode, the exact core tag in published mode |
 | Analytics | Optional. Its first fixture requires core `v0.0.0-20261220213651-4394ab5bdd96`. Compare the Google API and shared dependencies in the resolved graph. |
-| GoUploads and MCP | Separate module versions. The initial standalone fixtures require core `v0.0.0-20261218122214-67f059812fed`. |
-| MediaResizer | Separate module version. Its initial fixture pins the same core and GoUploads pseudo-version. External processing remains experimental. |
+| GoUploads | The standalone fixture requires core `v0.0.0-20261218122214-67f059812fed`. |
+| MCP | The standalone fixture requires the scoped command API in core `v1.0.0-rc.1.0.20261222074330-5d253b6472b5`. The rehearsal replaces this development pin with the candidate version. |
+| MediaResizer | Its initial fixture pins core and GoUploads at `v0.0.0-20261218122214-67f059812fed`. External processing remains experimental. |
 
 For each candidate, record the actual selected module graph in
 `test-integrations.json`. See [adapter checks and support levels](integrations-release.md).
