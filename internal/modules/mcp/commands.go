@@ -63,6 +63,14 @@ func (call *mcpCall) commandRow(ctx context.Context, row *mcpProposalRow, in mcp
 }
 
 func (call *mcpCall) authorizeCommand(ctx context.Context, data mcpProposalData) (bool, error) {
+	if data.Candidate.Operation == resource.Create {
+		fields := call.fields(ctx, data.Resource, resource.Create)
+		direct := call.directCreateFields(ctx, data.Resource, fields)
+		if len(direct) == 0 || len(fields) != len(data.Fields) || data.Queued || data.Multiple {
+			return false, resource.ErrForbidden
+		}
+		return subset(data.Fields, direct), nil
+	}
 	e := call.commandAccess(ctx, data.Resource)
 	if len(e.DirectUpdate)+len(e.BulkUpdate) == 0 {
 		return false, resource.ErrForbidden
@@ -84,11 +92,23 @@ func (call *mcpCall) authorizeCommand(ctx context.Context, data mcpProposalData)
 }
 
 func (call *mcpCall) prepareData(ctx context.Context, in mcpInput) (mcpProposalData, error) {
-	plan := call.service.proposals[in.key]
 	data := mcpProposalData{Resource: in.key}
+	plan, err := call.writer(in.key, in.op)
+	if err != nil {
+		return data, err
+	}
 	if len(in.changes) == 0 {
 		c, err := plan.Prepare(ctx, in.op, in.id, in.values)
 		data.Candidate = c
+		if in.createCommand && err == nil {
+			for _, change := range c.Changes {
+				data.Fields = append(data.Fields, change.Field)
+			}
+			data.Direct, err = call.authorizeCommand(ctx, data)
+			if !data.Direct {
+				data.Fields = nil
+			}
+		}
 		return data, err
 	}
 	data.Multiple = len(in.changes) > 1
@@ -160,13 +180,16 @@ func (call *mcpCall) executeDirect(ctx context.Context, row *mcpProposalRow, dat
 func (call *mcpCall) applyCommand(ctx context.Context, row *mcpProposalRow, data mcpProposalData,
 	before func(context.Context) error,
 ) (string, error) {
-	plan := call.service.proposals[data.Resource]
+	plan, err := call.writer(data.Resource, data.Candidate.Operation)
+	if err != nil {
+		return "", err
+	}
 	if len(data.Batch) == 0 {
 		return plan.Apply(ctx, data.Candidate, row.ID, func() error { return before(ctx) })
 	}
 	// A stale conflict is a persisted decision. Roll back the entire business
 	// batch before the enclosing transaction marks the decision stale.
-	err := db.Transaction(ctx, func(tx context.Context) error {
+	err = db.Transaction(ctx, func(tx context.Context) error {
 		for _, c := range data.candidates() {
 			if _, err := plan.Apply(tx, c, row.ID, func() error { return before(tx) }); err != nil {
 				return err

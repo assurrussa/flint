@@ -49,7 +49,7 @@ function errorFor(state: EditorState, path: string, language: Language) {
 function translationTarget(props: FormProps, state: EditorState, field: FormField) {
   const input = field.translationInput
   const config = props.assistant
-  if (!config || !input || !props.record?.id || !field.update || field.concealed) return
+  if (!config || !input || input.source === field.key || !props.record?.id || !field.update || field.concealed) return
   const index = config.tools.findIndex(tool => tool.task === 'translate' && tool.field === input.source &&
     tool.resource === props.resource.key && tool.locales?.includes(input.locale))
   if (index < 0) return

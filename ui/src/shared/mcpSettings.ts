@@ -36,6 +36,8 @@ export interface MCPSettings {
 }
 
 export interface MCPResourceOption {
+  requiredCreate?: string[]
+  directCreate?: string[]
   directUpdate?: string[]
   bulkUpdate?: string[]
   queueUpdate?: string[]
@@ -88,6 +90,7 @@ export function selectConsent(options: MCPResourceOption[], current: MCPConsent,
 }
 
 export interface MCPExtraGrants {
+  directCreate?: Record<string, string[]>
   summary?: Record<string, string[]>
   directUpdate?: Record<string, string[]>
   bulkUpdate?: Record<string, string[]>
@@ -96,19 +99,27 @@ export interface MCPExtraGrants {
 
 export function operationSummaries(grant: MCPExtraGrants) {
   return {
-    summary: grantSummary(grant.summary), direct: grantSummary(grant.directUpdate),
+    summary: grantSummary(grant.summary), directCreate: grantSummary(grant.directCreate), direct: grantSummary(grant.directUpdate),
     bulk: grantSummary(grant.bulkUpdate), queue: grantSummary(grant.queueUpdate),
   }
 }
 
 // All modes start at confirmation. Direct writes and background batches need
 // an independent user choice. Never serialize a disabled or hidden field.
-export function fieldConsent(input: FormData, options: MCPResourceOption[], selected: string[]) {
-  const grants: MCPExtraGrants & { updateFields?: Record<string, string[]> } = {}
+export function fieldConsent(input: FormData, options: MCPResourceOption[], selected: string[], creates: string[] = []) {
+  const grants: MCPExtraGrants & { updateFields?: Record<string, string[]>, createFields?: Record<string, string[]> } = {}
   for (const option of options) {
-    if (!selected.includes(option.key)) continue
     const key = option.key
     const name = (field: string, kind: string) => JSON.stringify([key, field, kind])
+    const inputs = option.proposeCreate ?? []
+    if (creates.includes(key) && inputs.some(field => input.has(name(field, 'create')))) {
+      const values = inputs.filter(field => ['review', 'direct'].includes(String(input.get(name(field, 'create')))))
+      if (!values.length || option.requiredCreate?.some(field => !values.includes(field))) return null
+      const direct = values.filter(field => input.get(name(field, 'create')) === 'direct' && option.directCreate?.includes(field))
+      grants.createFields = { ...grants.createFields, [key]: values }
+      if (direct.length) grants.directCreate = { ...grants.directCreate, [key]: direct }
+    }
+    if (!selected.includes(key)) continue
     const fields = option.proposeUpdate ?? []
     // Older custom clients do not render per-field controls.
     if (!fields.some(field => input.has(name(field, 'mode')))) continue

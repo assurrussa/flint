@@ -226,6 +226,39 @@ Flint encrypts proposal snapshots with the application key. After 24 hours
 they become inaccessible. New submissions prune up to 100 old rows at a
 time. The resource's audit history has its own retention policy.
 
+## Delegate creation
+
+The employee can narrow the creation fields for each personal key or
+remote client. Required fields stay selected. A client sends exactly the
+fields listed in the grant’s `proposeCreate` catalogue entry. The server
+rechecks the complete developer contract and the selected fields when
+preparing, reviewing and applying the change. Changing the developer
+contract can invalidate an older grant.
+
+For an application that permits direct creation, explicitly declare the
+ceiling on the resource. For example, a notes resource can permit a title
+on its own and require approval when the grant also includes a memo.
+
+```go
+notes := flintmcp.Resource("notes").
+    Detail("id", "title", "memo").
+    ProposeCreate("title", "memo").
+    DirectCreate("title")
+```
+
+Select **Write directly** for each permitted field when issuing the grant.
+The employee needs `mcp.use`, `mcp.propose`, `mcp.write` and the ordinary
+list and create permissions. A remote application must explicitly allow
+`ProposeCreate("notes").DirectCreate("notes")` on its client registration
+and request `flint.read flint.propose flint.write`.
+
+Call `flint_create_record` with `resource`, `values` and a unique
+`requestId`. All fields must allow direct creation for immediate execution.
+One review-only field puts the whole record up for approval. A forbidden
+field rejects the request. Reuse the request ID only to retry an identical
+call. `flint_propose_create` always requests a panel review, including
+when direct creation is enabled. The starter keeps direct creation off.
+
 ## Delegate updates
 
 In the starter, enable `FLINT_MCP_COMMANDS=true` alongside
@@ -297,6 +330,23 @@ the author and the revision. A reviewer must approve the transition.
 The author can restore the post in the panel with `posts.restore`.
 The client cannot choose an arbitrary action
 or invoke a panel route.
+
+To search personal titles, pass `{"resource":"my-posts","filters":{"title":"winter"}}`
+to `flint_list_records`. The host applies the filter to the author's active
+posts. A host that opts into `Summary` implements a callback receiving the
+same allowed filters and the granted integer fields. Aggregate all visible
+rows regardless of the current page. Return the count and one canonical
+decimal string per requested field in `flint.MCPSummaryResult.Sums`.
+Flint discards invalid output or a result computed while access was lost.
+
+For creation, declare the allowed detail fields in `ProposeCreate` and
+mark mandatory keys in `MCPSection.RequiredCreate`. Authorize
+`resource.Create`, validate with `ValidateCreate` and insert in `Create`.
+Return the new record ID. Flint reads it back through the section policy
+and checks the submitted values before commit. Preserve the host's
+transactional history. Existing `Validate` and `Apply` callbacks handle
+updates only. Business actions and reversible trash operations remain
+separate grants.
 
 Authorize the section and every record in the host. Keep validation free
 of side effects. Check ownership and revision again in `Apply` and use

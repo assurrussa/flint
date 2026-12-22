@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 
+	audit "github.com/assurrussa/laravel-go-audit"
 	laravel "go.laravel.com"
 	"go.laravel.com/config"
 
 	"github.com/assurrussa/flint/internal/accesscheck"
 	"github.com/assurrussa/flint/internal/adminauth"
 	"github.com/assurrussa/flint/internal/clientbundle"
+	"github.com/assurrussa/flint/internal/laravelmodel"
 	mcpmod "github.com/assurrussa/flint/internal/modules/mcp"
 	"github.com/assurrussa/flint/internal/panelweb"
 	"github.com/assurrussa/flint/resource"
@@ -201,7 +203,8 @@ func (h mcpHost) EnableDirectWrite(ctx context.Context, actor Principal) (contex
 		return nil, err
 	}
 	ctx = context.WithValue(ctx, operationAccessKey{}, h.Panel)
-	return h.withJournal(adminauth.WithOperation(ctx), actor, false), nil
+	principal := audit.Actor{Namespace: actor.Namespace, Subject: actor.Subject, Kind: "admin"}
+	return laravelmodel.WithJournal(adminauth.WithOperation(ctx), h.config.Journal, principal, audit.MCP), nil
 }
 
 func (h mcpHost) EnableProposalWrite(ctx context.Context, actor Principal) (context.Context, error) {

@@ -21,6 +21,8 @@ import { ImagePreview, type PreviewImage } from './ImagePreview.tsx'
 import { DataGrid } from '../datagrid/react/DataGrid.tsx'
 import { RelationPanel, RelationTabs, useRelations } from './RelationTable.tsx'
 import { EditorField } from './EditorField.tsx'
+import { RecordLanguage } from './RecordLanguage.tsx'
+import { invalidLanguage, recordLanguages } from '../shared/recordLanguages.ts'
 import { FieldGroup } from './FieldGroup.tsx'
 import { SectionActions } from './SectionActions.tsx'
 import { wholeFormBlocked } from '../shared/sectionEditor.ts'
@@ -105,6 +107,8 @@ function Editor(props: FormProps & { nested?: NestedEditor }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const layout = formLayout(props)
   const sections = formSections(props, language, state.tus, state.values, state)
+  const languages = recordLanguages(props.resource.fields, sections.flatMap(section => section.fields))
+  const [contentLocale, selectLocale] = useState(languages[0])
   const inlineOnly = !!state.section && sections.every(tab => tab.groups.every(group => group.inline))
   const [selected, select] = useState(sections[0]!.key)
   const shown = sections.filter(shownSection)
@@ -129,6 +133,11 @@ function Editor(props: FormProps & { nested?: NestedEditor }) {
   useLayoutEffect(() => {
     if (state.busy || state.validation <= focusedValidation.current || !form.current) return
     const problem = firstInvalidSection(sections, state)
+    const requiredLocale = invalidLanguage(problem, state)
+    if (requiredLocale && contentLocale !== requiredLocale) {
+      selectLocale(requiredLocale)
+      return
+    }
     if (problem && wizardPage && wizardPage.step !== problem.key) {
       editor.wizard?.reveal(problem.key)
       return
@@ -168,6 +177,7 @@ function Editor(props: FormProps & { nested?: NestedEditor }) {
           <WizardProgress {...wizardPage.controls} />
           {wizardPage.notice && <p role="status" className="flint-wizard-notice">{wizardPage.notice}</p>}
         </>}
+        {!relation && !wizardPage?.summary && <RecordLanguage locales={languages} value={contentLocale} onChange={selectLocale} />}
         {tabs && <div ref={watchFormTabs} role="tablist" aria-label={t('Form sections')} className="flint-form-tabs"
           onKeyDown={event => moveTab(event.nativeEvent, select)}>
           {sections.map((section, i) => <button key={section.key} type="button" role="tab" data-flint-tooltip={section.tooltip} hidden={!shownSection(section)}
@@ -197,7 +207,7 @@ function Editor(props: FormProps & { nested?: NestedEditor }) {
               {section.groups.map((group, n) => <FieldGroup key={n} group={group} editor={editor}>
                 <div className="flint-section-fields" data-columns={group.columns}>
                   {group.fields.map(field => (
-                    <div key={field.key} hidden={field.concealed} className="flint-form-control"
+                    <div key={field.key} hidden={field.concealed || !!field.translationInput && field.translationInput.locale !== contentLocale} className="flint-form-control"
                          onBlur={field.precognitive ? () => void editor.validateField(field.key) : undefined}>
                       {field.repeater ? <Repeater prefix={prefix} view={editableRows(field.repeater, language, state, editor)}>
                         {(cell, uid) => <EditorField prefix={prefix + field.key + '-' + uid + '-'} previewAside={false}

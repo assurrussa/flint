@@ -104,6 +104,10 @@ func (s *Service) proposalOption(ctx context.Context, spec Resource) mcpOption {
 			}
 		}
 	}
+	return s.createOption(ctx, spec, plan, out)
+}
+
+func (s *Service) createOption(ctx context.Context, spec Resource, plan laravelmodel.ProposalPlan, out mcpOption) mcpOption {
 	if len(spec.ProposeCreate) == 0 || plan.Authorize(ctx, resource.Create) != nil {
 		return out
 	}
@@ -117,6 +121,18 @@ func (s *Service) proposalOption(ctx context.Context, spec Resource) mcpOption {
 		out.CreateRequires = append(out.CreateRequires, f.Target)
 	}
 	out.ProposeCreate = spec.ProposeCreate
+	if host, ok := s.sections[spec.Key]; ok {
+		out.RequiredCreate = host.RequiredCreate
+	} else {
+		for _, f := range s.models[spec.Key].Definition().Fields {
+			if f.Required && slices.Contains(spec.ProposeCreate, f.Key) {
+				out.RequiredCreate = append(out.RequiredCreate, f.Key)
+			}
+		}
+	}
+	if len(spec.DirectCreate) > 0 && s.host.CheckBoundPermission(ctx, MCPWrite, true) == nil {
+		out.DirectCreate = spec.DirectCreate
+	}
 	return out
 }
 
@@ -181,11 +197,16 @@ func (call *mcpCall) eligible(ctx context.Context, key string, op resource.Opera
 	detail := intersectFields(current.Detail, issued.Detail)
 	fields := intersectFields(intersectFields(current.ProposeUpdate, issued.ProposeUpdate), detail)
 	if op == resource.Create {
-		if !slices.Equal(current.ProposeCreate, issued.ProposeCreate) ||
+		if len(issued.ProposeCreate) == 0 || !subset(issued.ProposeCreate, current.ProposeCreate) ||
 			call.grant.CreateContracts[key] == "" || call.grant.CreateContracts[key] != s.createContract(key) {
 			return nil, resource.ErrForbidden
 		}
-		fields = current.ProposeCreate
+		fields = issued.ProposeCreate
+		var err error
+		plan, err = call.writer(key, op)
+		if err != nil {
+			return nil, err
+		}
 		if err := call.checkCreateFields(ctx, plan.Fields(op), detail); err != nil {
 			return nil, err
 		}

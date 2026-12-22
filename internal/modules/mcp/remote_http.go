@@ -319,10 +319,11 @@ func (s *Service) grantedOperations(screen *remoteScreen, id string, grant mcpGr
 				QueueUpdate:   intersectFields(option.QueueUpdate, issued.QueueUpdate),
 				ProposeUpdate: intersectFields(option.ProposeUpdate, issued.ProposeUpdate),
 			}
-			if len(option.ProposeCreate) > 0 && slices.Equal(option.ProposeCreate, issued.ProposeCreate) &&
+			if len(issued.ProposeCreate) > 0 && subset(issued.ProposeCreate, option.ProposeCreate) &&
 				grant.CreateContracts[option.Key] == s.createContract(option.Key) &&
 				!slices.ContainsFunc(option.CreateRequires, func(key string) bool { return !slices.Contains(reads, key) }) {
-				spec.ProposeCreate = option.ProposeCreate
+				spec.ProposeCreate = issued.ProposeCreate
+				spec.DirectCreate = intersectFields(option.DirectCreate, issued.DirectCreate)
 			}
 			specs = append(specs, spec)
 		}

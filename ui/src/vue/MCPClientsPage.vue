@@ -75,6 +75,7 @@ const idle = computed(() => !state.value.client && !state.value.busy)
             <p>{{ grant.resources.join(', ') }}</p>
             <p v-if="view.create">{{ t('Creation proposals') }} · {{ view.create }}</p>
             <p v-if="view.summary">{{ t('Order summaries') }} · {{ view.summary }}</p>
+            <p v-if="view.directCreate">{{ t('Direct creation') }} · {{ view.directCreate }}</p>
             <p v-if="view.direct">{{ t('Direct updates') }} · {{ view.direct }}</p>
             <p v-if="view.bulk">{{ t('Bulk updates') }} · {{ view.bulk }}</p>
             <p v-if="view.queue">{{ t('Background updates') }} · {{ view.queue }}</p>

@@ -81,6 +81,7 @@ type Tool struct {
 	Task     string   `json:"task"`
 	Locales  []string `json:"locales,omitempty"`
 	CanApply bool     `json:"canApply,omitempty,omitzero"`
+	CanBatch bool     `json:"canBatch,omitempty,omitzero"`
 }
 
 // Action enables one structured text task, such as suggest-tags or summarize.
@@ -96,6 +97,13 @@ func Translate(key, field string, locales ...string) Tool {
 // Review permits an employee to apply a reviewed suggestion to the source
 // field. Translations and tag suggestions are drafts only.
 func (t Tool) Review() Tool { t.CanApply = true; return t }
+
+// ReviewBatch also permits one staff review of up to ten explicit record IDs.
+// Each record is authorized individually and all changes commit together.
+func (t Tool) ReviewBatch() Tool {
+	t.CanBatch = true
+	return t.Review()
+}
 
 // Section reads a host-owned page under its named permission and row policy.
 // The assistant never receives write access to a section.
@@ -135,7 +143,7 @@ func (c Config) validate() error {
 			return errors.New("ai: duplicate tool")
 		}
 		seen[t.ref()] = true
-		if t.Resource == "" || t.Field == "" || t.Field == "_version" || t.Task == "" ||
+		if t.Resource == "" || t.Field == "" || t.Field == "_version" || t.Task == "" || t.CanBatch && !t.CanApply ||
 			(t.Task == translateTask) != (len(t.Locales) > 0) || slices.Contains(t.Locales, "") ||
 			(t.Task == translateTask || t.Task == "suggest-tags") && t.CanApply {
 			return errors.New("ai: invalid tool or target language")
@@ -205,13 +213,17 @@ func (c Config) visibleTools(ctx context.Context) []Tool {
 		} else if !permitted(t.Resource, resource.List) || t.CanApply && !permitted(t.Resource, resource.Update) {
 			continue
 		}
-		if slices.ContainsFunc(c.Providers, func(p ProviderConfig) bool {
-			return p.allows(t) && (p.policy == nil || p.policy(ctx, t, ""))
-		}) {
+		if c.hasProvider(ctx, t, "") {
 			out = append(out, t)
 		}
 	}
 	return out
+}
+
+func (c Config) hasProvider(ctx context.Context, t Tool, id string) bool {
+	return slices.ContainsFunc(c.Providers, func(p ProviderConfig) bool {
+		return p.allows(t) && (p.policy == nil || p.policy(ctx, t, id))
+	})
 }
 
 type toolRef struct {
@@ -232,18 +244,20 @@ func (c Config) lookup(key toolRef) (Tool, bool) {
 }
 
 type request struct {
-	Tool      toolRef `json:"tool"`
-	ID        string  `json:"id"`
-	Locale    string  `json:"locale"`
-	Version   string  `json:"version"`
-	Text      string  `json:"text"`
-	Confirmed bool    `json:"confirmed"`
+	Tool      toolRef  `json:"tool"`
+	ID        string   `json:"id"`
+	Locale    string   `json:"locale"`
+	Version   string   `json:"version"`
+	Text      string   `json:"text"`
+	Confirmed bool     `json:"confirmed"`
+	Records   []record `json:"records"`
 }
 
 type reply struct {
 	Text    string                    `json:"text"`
 	Version string                    `json:"version,omitempty"`
 	Changes []flint.MCPProposalChange `json:"changes,omitempty"`
+	Records []record                  `json:"records,omitempty"`
 }
 
 func (c Config) handler(apply bool) web.Handler {
@@ -253,14 +267,11 @@ func (c Config) handler(apply bool) web.Handler {
 			return failure
 		}
 		t, ok := c.lookup(q.Tool)
-		if !ok || strings.TrimSpace(q.ID) == "" || len(q.ID) > 256 {
-			return web.Abort(http.StatusUnprocessableEntity)
-		}
-		if !validRequest(t, q, apply) {
+		if !ok || !validSelection(t, q, apply) {
 			return web.Abort(http.StatusUnprocessableEntity)
 		}
 		ctx := r.Context()
-		if c.Authorize(ctx, t, q.ID) != nil {
+		if q.Records == nil && (c.Authorize(ctx, t, q.ID) != nil || !c.hasProvider(ctx, t, q.ID)) {
 			return web.Abort(http.StatusForbidden)
 		}
 		ops, err := c.bind(ctx, t)
@@ -309,13 +320,25 @@ var errUnavailable = errors.New("no model produced a draft")
 
 type operations interface {
 	Read(ctx context.Context, key, id string) (map[string]any, error)
+	ReadForReview(ctx context.Context, key, id string) (map[string]any, error)
 	Prepare(ctx context.Context, key string, changes []flint.MCPChange) (flint.AgentCommand, error)
 	Apply(ctx context.Context, command flint.AgentCommand) error
 }
 
+func (t Tool) read(ctx context.Context, ops operations, id string) (map[string]any, error) {
+	if t.CanApply {
+		return ops.ReadForReview(ctx, t.Resource, id)
+	}
+	return ops.Read(ctx, t.Resource, id)
+}
+
 func (c Config) run(ctx context.Context, ops operations, t Tool, q request, apply bool) (reply, error) {
+	if q.Records != nil {
+		return c.batch(ctx, ops, t, q.Records, apply)
+	}
+	var provider ProviderConfig
 	if !apply {
-		row, err := ops.Read(ctx, t.Resource, q.ID)
+		row, err := t.read(ctx, ops, q.ID)
 		if err != nil {
 			return reply{}, err
 		}
@@ -324,7 +347,7 @@ func (c Config) run(ctx context.Context, ops operations, t Tool, q request, appl
 			return reply{}, resource.ErrForbidden
 		}
 		q.Version, _ = row["_version"].(string)
-		q.Text, err = c.generate(ctx, ops, t, q, text)
+		q.Text, provider, err = c.generate(ctx, ops, t, q, text)
 		if err != nil {
 			return reply{}, err
 		}
@@ -338,7 +361,11 @@ func (c Config) run(ctx context.Context, ops operations, t Tool, q request, appl
 	if err != nil {
 		return reply{}, err
 	}
-	if c.Authorize(ctx, t, q.ID) != nil {
+	// A fallback cannot authorize output from a provider revoked during review.
+	if !apply && provider.policy != nil && !provider.policy(ctx, t, q.ID) {
+		return reply{}, resource.ErrForbidden
+	}
+	if c.Authorize(ctx, t, q.ID) != nil || ctx.Err() != nil || apply && !c.hasProvider(ctx, t, q.ID) {
 		return reply{}, resource.ErrForbidden
 	}
 	if apply {
@@ -350,7 +377,7 @@ func (c Config) run(ctx context.Context, ops operations, t Tool, q request, appl
 	return reply{Text: q.Text, Version: q.Version, Changes: command.Changes}, nil
 }
 
-func (c Config) generate(ctx context.Context, ops operations, t Tool, q request, text string) (string, error) {
+func (c Config) generate(ctx context.Context, ops operations, t Tool, q request, text string) (string, ProviderConfig, error) {
 	// Do not pass an authenticated request context to provider code.
 	deadline := time.Now().Add(45 * time.Second)
 	if d, ok := ctx.Deadline(); ok && d.Before(deadline) {
@@ -377,29 +404,29 @@ func (c Config) generate(ctx context.Context, ops operations, t Tool, q request,
 			return nil
 		}
 		if err := recheck(); err != nil {
-			return "", err
+			return "", ProviderConfig{}, err
 		}
 		//nolint:contextcheck // Only the deadline and cancellation may cross the model boundary.
 		output, err := p.generate(modelCtx, Input{Task: t.Task, Locale: q.Locale, Text: text})
 		if modelCtx.Err() != nil || (p.policy != nil && !p.policy(ctx, t, q.ID)) {
-			return "", resource.ErrForbidden
+			return "", ProviderConfig{}, resource.ErrForbidden
 		}
 		if err != nil || !validText(output) {
 			continue
 		}
 		if err = recheck(); err != nil {
-			return "", err
+			return "", ProviderConfig{}, err
 		}
-		return output, nil
+		return output, p, nil
 	}
-	return "", errUnavailable
+	return "", ProviderConfig{}, errUnavailable
 }
 
 func (c Config) recheck(ctx context.Context, ops operations, t Tool, q request, text string) error {
 	if ctx.Err() != nil || c.Authorize(ctx, t, q.ID) != nil {
 		return resource.ErrForbidden
 	}
-	row, err := ops.Read(ctx, t.Resource, q.ID)
+	row, err := t.read(ctx, ops, q.ID)
 	if err != nil {
 		return err
 	}

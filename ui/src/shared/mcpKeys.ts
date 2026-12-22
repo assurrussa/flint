@@ -91,8 +91,8 @@ export function createMCPKeys(screen: MCPKeysScreen, router: Pick<Router, 'on'>)
       }
       const { resources, proposeCreate, proposeUpdate } = state
       if (!resources.length) return update({ error: 'Select at least one resource.' })
-      const operations = fieldConsent(input, screen.resources, proposeUpdate)
-      if (!operations) return update({ error: 'Select at least one update field.' })
+      const operations = fieldConsent(input, screen.resources, proposeUpdate, proposeCreate)
+      if (!operations) return update({ error: 'Select at least one field for each operation.' })
       return requests.post(screen.issueUrl, {
         ...operations,
         ...(state.summary.length && { summary: state.summary }),

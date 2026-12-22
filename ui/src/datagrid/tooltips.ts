@@ -93,6 +93,18 @@ function install(doc: Document) {
       hide()
       return
     }
+    // The trigger can leave a nested scrollport while still inside the window.
+    for (let parent = target.parentElement; parent; parent = parent.parentElement) {
+      if (parent === doc.body || parent === viewport) break
+      const style = doc.defaultView!.getComputedStyle(parent)
+      if (style.overflowX === 'visible' && style.overflowY === 'visible') continue
+      const box = parent.getBoundingClientRect()
+      if ((style.overflowX !== 'visible' && (rect.right <= box.left || rect.left >= box.right)) ||
+          (style.overflowY !== 'visible' && (rect.bottom <= box.top || rect.top >= box.bottom))) {
+        hide()
+        return
+      }
+    }
     const margin = 8
     const above = rect.top - tip.offsetHeight - margin
     const top = above >= margin ? above : rect.bottom + margin

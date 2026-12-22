@@ -43,8 +43,18 @@ export interface TagCreation {
   draft?: string
 }
 
+const pendingTagPrefix = '~flint:new:'
+
+export function pendingTag(name: string): FieldChoice {
+  return { value: pendingTagPrefix + name, label: name }
+}
+
+export function pendingTagLabel(id: string) {
+  return id.startsWith(pendingTagPrefix) ? id.slice(pendingTagPrefix.length) : ''
+}
+
 export async function createTag(config: TagCreation, name: string): Promise<FieldChoice> {
-  if (config.mode === 'save') return { value: '~flint:new:' + name, label: name }
+  if (config.mode === 'save') return pendingTag(name)
   const { response, data } = await panelRequest<FieldChoice>(config.url ?? '', {
     method: 'POST', body: { field: config.field, draft: config.draft, name },
   })
@@ -266,7 +276,8 @@ export function pickerView(state: ChoicePickerState, props: ChoicePickerProps, v
   const hint = multiple && minItems && ids.length < minItems
     ? translate(language, 'Select at least {count}.', { count: minItems }) : ''
   const selection = multiple ? ids.map(id => ({
-    value: id, label: pickerLabel(state, choices, id, language) || translate(language, 'Unavailable'),
+    value: id, label: pickerLabel(state, choices, id, language) ||
+      (props.tagCreate?.mode === 'save' && pendingTagLabel(id)) || translate(language, 'Unavailable'),
   })) : []
   return {
     inputDisabled, open: state.query !== undefined && !inputDisabled, label: multiple ? '' : pickerLabel(state, choices, value, language),

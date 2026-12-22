@@ -179,6 +179,15 @@ test('groups local administrators and roles without making the catalogue public'
   try {
     await signIn(client, memberEmail);
     await expect(client.getByRole('navigation', {name: 'Administration'}).getByRole('group', {name: 'Access', exact: true})).toHaveCount(0);
+    await client.locator('.flint-locale summary').click();
+    await client.getByRole('button', {name: 'Русский', exact: true}).click();
+    await expect(client.locator('html')).toHaveAttribute('lang', 'ru');
+    await client.reload();
+    await expect(client.locator('html')).toHaveAttribute('lang', 'ru');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+    await client.locator('.flint-locale summary').click();
+    await client.getByRole('button', {name: 'English', exact: true}).click();
+    await expect(client.locator('html')).toHaveAttribute('lang', 'en');
     const blocked = await client.goto(directory);
     expect(blocked.status()).toBe(403);
     await expect(client.getByText(ownerEmail, {exact: true})).toHaveCount(0);

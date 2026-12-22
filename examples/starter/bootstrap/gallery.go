@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"regexp"
+	"strings"
 
 	"go.laravel.com/web"
 
@@ -16,6 +17,7 @@ import (
 const (
 	galleryPath    = "/ui-gallery"
 	galleryGridKey = "sample-stock"
+	choicesKey     = "choices"
 )
 
 // Fixed public examples let the gallery use the actual editor without
@@ -30,7 +32,7 @@ func gallerySlug() map[string]any {
 			fields.Text("uid", "UID"),
 			fields.Text("code", "Code", fields.Labels(map[string]string{"ru": "Код"})),
 		},
-		"choices": map[string]string{
+		choicesKey: map[string]string{
 			"title": field.Slug.Suggest("Desk Lamp"),
 			"uid":   field.Slug.Suggest("1248"),
 			"code":  field.Slug.Suggest("LMP-84"),
@@ -49,6 +51,7 @@ func demoGallery() flint.Module {
 			if state.Destination == id {
 				state.Props["galleryGridKey"] = galleryGridKey
 				state.Props["gallerySlug"] = gallerySlug()
+				state.Props["gallerySearch"] = flint.PanelURL(r, galleryPath+"/choices")
 				state.Props["galleryCommand"] = map[string]string{
 					"preview": flint.PanelMutationURL(r, galleryPath+"/stock/preview"),
 					"apply":   flint.PanelMutationURL(r, galleryPath+"/stock/apply"),
@@ -60,10 +63,23 @@ func demoGallery() flint.Module {
 			route.WithNavigation(flint.Navigation{
 				ID: id, Title: "Component gallery", Titles: map[string]string{"ru": "Галерея компонентов"}, Order: 950,
 			}),
+			flint.Get(galleryPath+"/choices", galleryChoices),
 			{Method: http.MethodPost, Path: galleryPath + "/stock/preview", Handler: galleryStock(false)},
 			{Method: http.MethodPost, Path: galleryPath + "/stock/apply", Handler: galleryStock(true)},
 		},
 	}
+}
+
+// The search example has no access to the host's product catalog.
+func galleryChoices(r *web.Request) *web.Response {
+	term := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("q")))
+	items := make([]map[string]string, 0, 3)
+	for _, label := range []string{"LT-002", "NB-018", "DM-105"} {
+		if term != "" && strings.Contains(strings.ToLower(label), term) {
+			items = append(items, map[string]string{"value": label, "label": label})
+		}
+	}
+	return web.JSON(map[string]any{choicesKey: items})
 }
 
 var galleryRequestID = regexp.MustCompile("^[0-9a-f]{32}$")

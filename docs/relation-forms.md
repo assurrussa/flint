@@ -182,6 +182,9 @@ Use the transaction in the supplied context for all writes.
 Only temporary mode needs `Keep`, `Take` and `Discard`. Bind each opaque
 token to the complete `tags.Key` and a host-defined expiry. A failed parent
 transaction rolls back consumption, so the author can correct the form.
+Discard is best effort if the browser loses its connection. The Starter
+rejects expired tokens immediately and removes expired rows on the next
+`Keep`. A host with a fixed retention deadline can schedule earlier cleanup.
 The selector rechecks the scoped IDs and the attach and detach policies.
 Creation needs a stable scope and a top-level form. Tree and dependent
 selectors keep their existing selection-only behavior. On creation-enabled

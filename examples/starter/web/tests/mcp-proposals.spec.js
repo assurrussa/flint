@@ -68,7 +68,12 @@ async function grantPriceUpdates(page) {
   await sellers.check();
   await expect(create).not.toBeChecked();
   await create.check();
+  const name = form.getByLabel('Create with name', { exact: true });
+  await expect(name).toHaveValue('review');
+  await expect(name.locator('option[value="none"]')).toHaveCount(0);
+  await expect(name.locator('option[value="direct"]')).toHaveCount(0);
   await sellers.uncheck();
+  await expect(name).toHaveCount(0);
   await expect(create).not.toBeChecked();
   await update.check();
   const issued = page.waitForResponse(r => r.request().method() === 'POST' && r.url().endsWith(path));

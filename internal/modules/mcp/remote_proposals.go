@@ -93,6 +93,9 @@ func (s *Service) validProposalKeys(client RemoteClient, keys []string, op resou
 // Apply the transport ceiling both when displaying the form and when using
 // an existing grant. Widening declarations cannot add operations to a grant.
 func (client RemoteClient) restrict(spec Resource) Resource {
+	if !slices.Contains(client.DirectCreate, spec.Key) {
+		spec.DirectCreate = nil
+	}
 	if !slices.Contains(client.DirectUpdate, spec.Key) {
 		spec.DirectUpdate = nil
 	}

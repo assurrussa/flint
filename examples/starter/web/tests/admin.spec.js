@@ -699,4 +699,19 @@ test('Go field help is plain text and dismisses on Escape or outside touch', asy
   await expect(tip).toBeVisible();
   await page.locator('body').dispatchEvent('pointerdown', { pointerType: 'touch' });
   await expect(tip).toHaveCount(0);
+  await page.mouse.move(0, 0);
+  const port = page.locator('.datagrid-scroll').filter({ has: cell });
+  await port.evaluate(el => {
+    el.style.maxHeight = '150px';
+    el.style.overflow = 'auto';
+    // Keep enough room to scroll past the last cell even with one fixture row.
+    el.querySelector('table').style.marginBottom = '350px';
+  });
+  await cell.focus();
+  await cell.dispatchEvent('pointerdown', { pointerType: 'touch' });
+  await expect(tip).toBeVisible();
+  await port.evaluate(el => { el.scrollTop = el.scrollHeight; });
+  await expect.poll(() => cell.evaluate(el =>
+    el.getBoundingClientRect().bottom <= el.closest('.datagrid-scroll').getBoundingClientRect().top)).toBe(true);
+  await expect(tip).toHaveCount(0);
 });

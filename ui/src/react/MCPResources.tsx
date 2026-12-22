@@ -30,6 +30,16 @@ export function MCPResources({ options, state, select }: MCPResourcesProps) {
             onChange={event => select('proposeCreate', item.key, event.currentTarget.checked)} />
             {t('Allow creation proposals for {resource} ({fields})', { resource: item.key, fields: item.proposeCreate.join(', ') })}
           </label>
+          {state.proposeCreate.includes(item.key) && item.proposeCreate.map(field =>
+            <div className="flint-mcp-mode" key={field}>
+              <label>{t('Create with {field}', { field })}
+                <select name={JSON.stringify([item.key, field, 'create'])} defaultValue="review">
+                  {!item.requiredCreate?.includes(field) && <option value="none">{t('Exclude field')}</option>}
+                  <option value="review">{t('Require approval')}</option>
+                  {item.directCreate?.includes(field) && <option value="direct">{t('Write directly')}</option>}
+                </select>
+              </label>
+            </div>)}
           {!!missingReads(item, state.resources).length && <p className="flint-field-hint" id={id + '-' + index}>
             {t('Select {resources} to allow creation proposals.', { resources: missingReads(item, state.resources).join(', ') })}
           </p>}

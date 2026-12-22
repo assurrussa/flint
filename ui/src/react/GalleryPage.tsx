@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import type { GridLayout, GridSort } from '../datagrid/contract.ts'
 import { DataGrid } from '../datagrid/react/DataGrid.tsx'
 import type { ShellProps } from '../shared/contracts.ts'
-import { gallerySlugControl, type GallerySlug } from '../shared/gallery.ts'
+import { gallerySlugControl, gallerySummary, type GallerySlug } from '../shared/gallery.ts'
 import { Rating } from './Rating.tsx'
 import { ChoicePicker } from './ChoicePicker.tsx'
 import type { ChoiceValue } from '../shared/choiceSearch.ts'
@@ -24,7 +24,7 @@ import ShellExample from '../shared/examples/Shell.tsx'
 import { HtmlEditor } from './HtmlEditor.tsx'
 import { RichTextField } from './RichTextField.tsx'
 
-export function GalleryPage(props: ShellProps & { galleryCommand?: GalleryRoutes, galleryGridKey?: string, gallerySlug?: GallerySlug, examplesOnly?: boolean }) {
+export function GalleryPage(props: ShellProps & { galleryCommand?: GalleryRoutes, galleryGridKey?: string, gallerySlug?: GallerySlug, gallerySearch?: string, examplesOnly?: boolean }) {
   const { t, language } = useLocale()
   const sample = props.gallerySlug
   const [slug, setSlug] = useState(sample?.choices.title ?? '')
@@ -40,6 +40,10 @@ export function GalleryPage(props: ShellProps & { galleryCommand?: GalleryRoutes
   }
   const [rating, setRating] = useState('3')
   const [chosen, setChosen] = useState<ChoiceValue>(['info'])
+  const [remote, setRemote] = useState<ChoiceValue>([])
+  const [summary, setSummary] = useState('')
+  const [strict, setStrict] = useState(false)
+  const [counter, setCounter] = useState(true)
   const [tone, setTone] = useState('info')
   const [badge, setBadge] = useState(true)
   const options = feedbackExamples(t)
@@ -70,6 +74,12 @@ export function GalleryPage(props: ShellProps & { galleryCommand?: GalleryRoutes
   async function reset(trigger: EventTarget) {
     if (!await confirmGalleryReset(t, trigger)) return
     resetSections(value => value + 1)
+    setChosen(['info'])
+    setRating('3')
+    setRemote([])
+    setSummary('')
+    setStrict(false)
+    setCounter(true)
     setDraft(galleryDraft(t))
     setSlug(sample?.choices.title ?? '')
     setQuantity(24)
@@ -166,12 +176,22 @@ export function GalleryPage(props: ShellProps & { galleryCommand?: GalleryRoutes
       </section>
       <Panel>
         <h2 id="gallery-tools">{t('Field options')}</h2>
-        <div className="flint-sample-fields">
+        <div key={generation} className="flint-sample-fields">
           <div><label htmlFor="gallery-multi">{t('Search choices')}</label>
             <ChoicePicker id="gallery-multi" label={t('Search choices')} multiple choices={choices} value={chosen} onChange={setChosen} /></div>
           <div><label htmlFor="gallery-simple">{t('Simple list')}</label>
             <ChoicePicker id="gallery-simple" label={t('Simple list')} multiple listOnly choices={choices} value={chosen} onChange={setChosen} /></div>
+          {props.gallerySearch && <div><label htmlFor="gallery-remote">{t('Server search by SKU')}</label>
+            <ChoicePicker id="gallery-remote" label={t('Server search by SKU')} multiple source={props.gallerySearch}
+              placeholder="LT-002" value={remote} onChange={setRemote} /></div>}
           <div>{t('Quality rating')}<Rating label={t('Quality rating')} value={rating} confirm onChange={setRating} /></div>
+        </div>
+        <EditorField key={generation + '-' + strict} prefix="gallery-" field={gallerySummary(t('Summary'), strict, counter)}
+          value={summary} onChange={value => setSummary(String(value ?? ''))} disabled={false}
+          previewAside={false} readOnlyFile={false} onFile={() => {}} onRetry={() => {}} onAdopt={() => {}} toggleRemoval={() => {}} />
+        <div className="flint-gallery-buttons">
+          <Checkbox checked={strict} onChange={event => setStrict(event.currentTarget.checked)}>{t('Strict limit')}</Checkbox>
+          <Checkbox checked={counter} onChange={event => setCounter(event.currentTarget.checked)}>{t('Show counter')}</Checkbox>
         </div>
         <div className="flint-gallery-buttons">
           <Select aria-label={t('Status')} value={tone} onChange={event => setTone(event.currentTarget.value)}>

@@ -19,6 +19,10 @@ func (*sampleOperations) Read(context.Context, string, string) (map[string]any, 
 	return map[string]any{"title": "original", "_version": "v1", "private": "confidential"}, nil
 }
 
+func (s *sampleOperations) ReadForReview(ctx context.Context, key, id string) (map[string]any, error) {
+	return s.Read(ctx, key, id)
+}
+
 func (s *sampleOperations) Prepare(_ context.Context, key string, changes []flint.MCPChange) (flint.AgentCommand, error) {
 	s.prepared++
 	if key != "posts" || len(changes) != 1 || changes[0].ID != "1" || changes[0].Version != "v1" ||
@@ -104,6 +108,27 @@ func TestDraftRequiresSeparateHumanConfirmation(t *testing.T) {
 	q.Version = "stale"
 	if _, err = cfg.run(t.Context(), ops, tool, q, true); !errors.Is(err, flint.ErrMCPConflict) || ops.applied != 1 {
 		t.Fatal("ignored conflicting version")
+	}
+}
+
+func TestReviewRejectsRevokedProviderDespiteAvailableFallback(t *testing.T) {
+	ops := &sampleOperations{}
+	tool := Action("posts", "title", "rewrite").Review()
+	cfg := Config{
+		Tools: []Tool{tool}, Authorize: func(context.Context, Tool, string) error { return nil },
+		Providers: []ProviderConfig{
+			Provider("first", func(context.Context, Input) (string, error) { return "draft", nil }).
+				Allow("posts", "title").When(func(context.Context, Tool, string) bool { return ops.prepared == 0 }),
+			Provider("fallback", func(context.Context, Input) (string, error) {
+				t.Fatal("retried generation after revocation")
+				return "", nil
+			}).Allow("posts", "title"),
+		},
+	}
+	got, err := cfg.run(t.Context(), ops, tool, request{ID: "1"}, false)
+	if !errors.Is(err, resource.ErrForbidden) || got.Text != "" || got.Version != "" || len(got.Changes) != 0 ||
+		ops.prepared != 1 || ops.applied != 0 {
+		t.Fatalf("unexpected review after revocation: %+v, %v", got, err)
 	}
 }
 

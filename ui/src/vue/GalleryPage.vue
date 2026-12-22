@@ -3,7 +3,7 @@ import { computed, ref, shallowRef, watch } from 'vue'
 import type { GridLayout, GridSort } from '../datagrid/contract.ts'
 import DataGrid from '../datagrid/vue/DataGrid.vue'
 import type { ShellProps } from '../shared/contracts.ts'
-import { gallerySlugControl, type GallerySlug } from '../shared/gallery.ts'
+import { gallerySlugControl, gallerySummary, type GallerySlug } from '../shared/gallery.ts'
 import Rating from './Rating.vue'
 import ChoicePicker from './ChoicePicker.vue'
 import type { ChoiceValue } from '../shared/choiceSearch.ts'
@@ -31,7 +31,7 @@ import ShellExample from '../shared/examples/Shell.vue'
 import HtmlEditor from './HtmlEditor.vue'
 import RichTextField from './RichTextField.vue'
 
-const props = defineProps<ShellProps & { galleryCommand?: GalleryRoutes, galleryGridKey?: string, gallerySlug?: GallerySlug, examplesOnly?: boolean }>()
+const props = defineProps<ShellProps & { galleryCommand?: GalleryRoutes, galleryGridKey?: string, gallerySlug?: GallerySlug, gallerySearch?: string, examplesOnly?: boolean }>()
 const { t, locale } = useLocale()
 const slug = ref(props.gallerySlug?.choices.title ?? '')
 const showExamples = ref(false)
@@ -49,6 +49,10 @@ function followExample(event: MouseEvent) {
 const generation = ref(0)
 const rating = ref('3')
 const chosen = ref<ChoiceValue>(['info'])
+const remote = ref<ChoiceValue>([])
+const summary = ref('')
+const strict = ref(false)
+const counter = ref(true)
 const tone = ref('info')
 const badge = ref(true)
 const options = computed(() => feedbackExamples(t))
@@ -83,6 +87,12 @@ const grid = computed(() => galleryGrid(t, sort.value, quantity.value))
 async function reset(event: MouseEvent) {
   if (!await confirmGalleryReset(t, event.currentTarget)) return
   generation.value++
+  chosen.value = ['info']
+  rating.value = '3'
+  remote.value = []
+  summary.value = ''
+  strict.value = false
+  counter.value = true
   tone.value = 'info'
   badge.value = true
   validate.value = false
@@ -180,12 +190,22 @@ async function reset(event: MouseEvent) {
       </section>
       <Panel>
         <h2 id="gallery-tools">{{ t('Field options') }}</h2>
-        <div class="flint-sample-fields">
+        <div :key="generation" class="flint-sample-fields">
           <div><label for="gallery-multi">{{ t('Search choices') }}</label>
             <ChoicePicker id="gallery-multi" v-model="chosen" :label="t('Search choices')" multiple :choices="choices" /></div>
           <div><label for="gallery-simple">{{ t('Simple list') }}</label>
             <ChoicePicker id="gallery-simple" v-model="chosen" :label="t('Simple list')" multiple list-only :choices="choices" /></div>
+          <div v-if="gallerySearch"><label for="gallery-remote">{{ t('Server search by SKU') }}</label>
+            <ChoicePicker id="gallery-remote" v-model="remote" :label="t('Server search by SKU')" multiple
+                          :source="gallerySearch" placeholder="LT-002" /></div>
           <div>{{ t('Quality rating') }}<Rating :label="t('Quality rating')" :value="rating" confirm @change="rating = $event" /></div>
+        </div>
+        <EditorField :key="generation + '-' + strict" prefix="gallery-" :field="gallerySummary(t('Summary'), strict, counter)"
+                     :model-value="summary" :disabled="false" :read-only-file="false"
+                     @update:model-value="summary = String($event ?? '')" />
+        <div class="flint-gallery-buttons">
+          <Checkbox v-model="strict">{{ t('Strict limit') }}</Checkbox>
+          <Checkbox v-model="counter">{{ t('Show counter') }}</Checkbox>
         </div>
         <div class="flint-gallery-buttons">
           <Select v-model="tone" :aria-label="t('Status')">

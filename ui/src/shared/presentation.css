@@ -95,6 +95,15 @@
   }
   .flint-form[data-editor-page="edit"][data-preview] > .flint-editor-tools .flint-button-danger { flex: 1 1 100%; }
 }
+.flint-record-language {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .5rem;
+  font-size: .875rem;
+  font-weight: 500;
+}
+.flint-record-language .flint-select { inline-size: auto; max-inline-size: 100%; }
 .flint-form-tabs {
   min-inline-size: 0;
   scrollbar-width: thin;

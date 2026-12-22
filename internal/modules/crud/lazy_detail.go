@@ -10,6 +10,7 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/web"
 
+	"github.com/assurrussa/flint/internal/laravelmodel"
 	"github.com/assurrussa/flint/internal/panel"
 	"github.com/assurrussa/flint/internal/panelweb"
 	"github.com/assurrussa/flint/resource"
@@ -43,7 +44,7 @@ func (h resourceHandler) deferDetail(
 	row.FieldTooltips = maps.Clone(row.FieldTooltips)
 	row.DetailURL = h.recordURL(r, row.ID) + detailPath + "?v=" + detailVersion(actor, definition.Key, record)
 	for _, f := range definition.Fields {
-		if f.HideOnIndex && !f.HideOnDetail && f.Read {
+		if index, detail := laravelmodel.BrowserVisibility(definition.Fields, &f); !index && detail {
 			delete(row.Values, f.Key)
 			delete(row.FieldLinks, f.Key)
 			delete(row.FieldTooltips, f.Key)
@@ -68,7 +69,7 @@ func (h resourceHandler) detailValues(r *web.Request) *web.Response {
 	files := h.fileLinks(r, &record, true)
 	values := make(map[string]any)
 	for _, f := range def.Fields {
-		if f.Read && !f.HideOnDetail {
+		if _, detail := laravelmodel.BrowserVisibility(def.Fields, &f); detail {
 			if value, exists := record.Values[f.Key]; exists {
 				values[f.Key] = value
 			}

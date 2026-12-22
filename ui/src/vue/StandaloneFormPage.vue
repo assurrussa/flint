@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { router } from '@inertiajs/vue3'
-import { computed, ref, shallowRef, watch } from 'vue'
+import { computed, defineAsyncComponent, ref, shallowRef, watch } from 'vue'
 
 import { SelectionForm as Form } from '../form/vue/index.ts'
 import { localizedTitle } from '../shared/locale.ts'
 import { pageBack, pageShell } from '../shared/page.ts'
-import { createStandaloneForm, formProps, standaloneChoices, type StandaloneFormProps } from '../shared/standaloneForm.ts'
+import { createStandaloneForm, formProps, standaloneChoices, standaloneDrafts, type StandaloneFormProps } from '../shared/standaloneForm.ts'
 import ChoicePicker from './ChoicePicker.vue'
 import { focusFirstInvalid } from '../shared/writeState.ts'
 import Alert from './Alert.vue'
@@ -16,11 +16,13 @@ import Panel from './Panel.vue'
 import Shell from './Shell.vue'
 
 const props = defineProps<StandaloneFormProps>()
+const FieldDraft = defineAsyncComponent(() => import('./TranslationDraft.vue'))
 const { locale, t } = useLocale()
 const title = computed(() => localizedTitle(locale.value.language, props.form))
 const container = ref<HTMLDivElement>()
 let editor = createStandaloneForm(props.form)
 const state = shallowRef(editor.getState())
+const drafts = computed(() => standaloneDrafts(props, state.value, editor.change))
 watch(() => props.form.url, (_, previous, cleanup) => {
   if (previous !== undefined) editor = createStandaloneForm(props.form)
   state.value = editor.getState()
@@ -47,6 +49,8 @@ watch(() => state.value.saved, saved => {
                           @update:model-value="Array.isArray($event) && editor.change(field.key, $event)" />
           </template>
           <template #default>
+          <FieldDraft v-for="draft in drafts" :key="draft.target.key" :target="draft.target"
+                      :max-length="draft.maxLength" @accept="draft.accept" />
           <p v-if="state.message" role="alert" tabindex="-1" class="flint-alert">{{ t(state.message) }}</p>
           <Alert v-if="state.retryReturn" tone="success">
             {{ t('Changes saved. Continue to return to the previous page.') }}

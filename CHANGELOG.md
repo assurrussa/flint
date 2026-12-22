@@ -22,6 +22,15 @@
   a separate grant and approval for moving a personal post to the trash.
   Run migrations before enabling queued commands. The optional
   [assistant](docs/ai.md) has separate permissions and no default provider.
+- Choose the record language separately from the panel language. An empty
+  translation can show a labeled original, a missing value or a required
+  field error. Saving a shared price leaves translations unchanged.
+- Existing MCP grants cannot insert directly. Configure the operation and
+  issue a new grant for the specific creation fields. Rebuild host sections
+  with keyed literals before adding creation or aggregate callbacks.
+- The local Starter assistant can draft post summaries and tags or preview
+  a batch of product names. The demo uses deterministic examples. Laravel
+  Go v0.4.0 does not include native localization or AI packages.
 
 - [#340](https://github.com/assurrussa/flint/pull/340) adds
   `IndependentAuthConfig.SocialProviders` and `AdminSecurityConfig.EmailVerification`.

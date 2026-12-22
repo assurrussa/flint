@@ -88,6 +88,7 @@ type mcpKeyView struct {
 
 type mcpOption struct {
 	Resource
+	RequiredCreate []string `json:"requiredCreate,omitempty"`
 	CreateRequires []string `json:"createRequires,omitempty"`
 }
 

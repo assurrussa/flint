@@ -12,11 +12,12 @@ import (
 )
 
 const (
-	catalogTool = "flint_catalog"
-	listTool    = "flint_list_records"
-	readTool    = "flint_read_record"
-	summaryTool = "flint_summary"
-	commandTool = "flint_update_records"
+	catalogTool       = "flint_catalog"
+	listTool          = "flint_list_records"
+	readTool          = "flint_read_record"
+	summaryTool       = "flint_summary"
+	commandTool       = "flint_update_records"
+	createCommandTool = "flint_create_record"
 )
 
 type reader interface {
@@ -48,6 +49,7 @@ type readCatalogEntry struct {
 }
 
 type createCatalogEntry struct {
+	DirectCreate []string `json:"directCreate,omitempty"`
 	readCatalogEntry
 	ProposeCreate []flint.MCPField `json:"proposeCreate,omitempty"`
 }
@@ -73,7 +75,7 @@ func addCatalog(s *mcp.Server, r readTools, access proposalAccess) {
 		addCatalogTool(s, r, func(e flint.MCPCatalogEntry) flint.MCPCatalogEntry { return e })
 	case access.create:
 		addCatalogTool(s, r, func(e flint.MCPCatalogEntry) createCatalogEntry {
-			return createCatalogEntry{readEntry(e), e.ProposeCreate}
+			return createCatalogEntry{e.DirectCreate, readEntry(e), e.ProposeCreate}
 		})
 	case access.update:
 		addCatalogTool(s, r, func(e flint.MCPCatalogEntry) updateCatalogEntry {
@@ -147,6 +149,18 @@ func readServer(
 	addCatalog(s, r, access)
 	if h, ok := r.(*httpSession); ok {
 		r = h.remoteReader
+	}
+	if rr, ok := r.(*flint.MCPReader); ok && rr.CreateCommandTool() {
+		command := proposalTool(createCommandTool,
+			"Create a record. Direct fields may be written immediately. "+
+				"Mixed grants require approval of the entire record. Reuse requestId only for identical retries.", createSchema)
+		command.Annotations.DestructiveHint = new(true)
+		mcp.AddTool(s, command, func(ctx context.Context, _ *mcp.CallToolRequest,
+			in proposalInput,
+		) (*mcp.CallToolResult, flint.MCPProposal, error) {
+			out, err := rr.Create(ctx, in.Resource, in.RequestID, in.Values)
+			return result(ctx, out, 1, err)
+		})
 	}
 	if rr, ok := r.(*flint.MCPReader); ok && rr.CommandTool() {
 		addCommandTool(s, rr)

@@ -112,8 +112,8 @@ export function createMCPClients(screen: MCPClientsScreen, router: Pick<Router, 
       const { client, resources, proposeCreate, proposeUpdate } = state
       if (!resources.length) return update({ error: 'Select at least one resource.' })
       const input = new FormData(form)
-      const operations = fieldConsent(input, client.resources, proposeUpdate)
-      if (!operations) return update({ error: 'Select at least one update field.' })
+      const operations = fieldConsent(input, client.resources, proposeUpdate, proposeCreate)
+      if (!operations) return update({ error: 'Select at least one field for each operation.' })
       return requests.post(screen.issueUrl, {
         ...operations,
         ...(state.summary.length && { summary: state.summary }),

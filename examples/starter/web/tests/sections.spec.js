@@ -23,6 +23,7 @@ const products = '/panel/demo-products';
 const photo = fileURLToPath(new URL('../testdata/signal-lamp.png', import.meta.url));
 const button = (page, name) => page.getByRole('button', { name, exact: true });
 const actions = (page, key) => page.locator(`[data-section-key="${key}"]`);
+const language = scope => scope.getByRole('combobox', { name: /^(Record language|Язык записи)$/ });
 const quantity = page => page.locator('tr.flint-repeat-row').first().getByLabel('Quantity');
 
 async function edit(page, resource, name) {
@@ -37,11 +38,11 @@ async function edit(page, resource, name) {
 
 async function save(page, key, status = 200) {
   const reply = page.waitForResponse(response => response.url().endsWith('/sections/' + key));
-  await actions(page, key).getByRole('button', { name: /^Save / }).click();
+  await actions(page, key).getByRole('button', { name: /^(Save|Сохранить) / }).click();
   const response = await reply;
   expect(response.request().method()).toBe('PATCH');
   expect(response.status()).toBe(status);
-  if (status === 200) await expect(actions(page, key).getByRole('status')).toHaveText('Section saved.');
+  if (status === 200) await expect(actions(page, key).getByRole('status')).toHaveText(/^(Section saved|Раздел сохранён)\.$/);
   return response.request().postDataJSON();
 }
 
@@ -229,27 +230,141 @@ test('editing while a section saves preserves the newer input and the navigation
 
 test('a translated product name survives a price-only patch without copying the fallback', async ({ page }) => {
   const url = await edit(page, products, 'Desk Mat');
+  const picker = language(page.locator('form#flint-page-editor'));
+  await expect(picker).toHaveValue('ru');
+  await field(page, 'Product').fill('Коврик');
+  await picker.selectOption('en');
   const translated = field(page, 'Product (EN)');
   await expect(translated).toHaveValue('');
-  await expect(translated).toHaveAttribute('placeholder', 'Original (RU): Desk Mat');
+  await expect(translated).toHaveAttribute('placeholder', 'Original (RU): Коврик');
   await translated.fill('Desk pad');
+  await picker.selectOption('ru');
+  await expect(field(page, 'Product')).toHaveValue('Коврик');
+  await field(page, 'Product').fill('Desk Mat');
+  await picker.selectOption('en');
+  await expect(translated).toHaveValue('Desk pad');
+  if (process.env.FLINT_TEST_RC2_SCREENSHOTS && test.info().project.name === 'react') {
+    await page.evaluate(() => document.fonts.ready);
+    await page.mouse.move(0, 0);
+    await page.screenshot({ path: fileURLToPath(new URL('../../../../docs/record-language-react.png', import.meta.url)),
+      animations: 'disabled', caret: 'hide' });
+  }
   const patch = await save(page, 'name');
-  expect(patch.values.name_en).toBe('Desk pad');
+  expect(patch.values).toEqual({ name_en: 'Desk pad' });
   const price = field(page, 'Price');
   const oldPrice = await price.inputValue();
   await price.fill(String(Number(oldPrice) + 1));
   const change = await save(page, 'price');
   expect(change.values).not.toHaveProperty('name_en');
+  await page.goto(products);
+  await language(page.locator('.flint-list-title')).selectOption('en');
+  const row = page.getByRole('row').filter({ has: page.getByRole('cell', { name: 'Desk pad', exact: true }) });
+  await expect(row.getByTitle('Edit Product in table')).toHaveCount(0);
+  await button(row, 'View').click();
+  const detail = page.getByRole('dialog').filter({ has: page.locator('#flint-list-record-title') });
+  await expect(detail.getByRole('heading', { name: 'Desk pad' })).toBeVisible();
+  await language(detail).selectOption('ru');
+  await expect(detail.locator('[data-field-key="name"] dd')).toHaveText('Desk Mat');
+  await page.keyboard.press('Escape');
   await page.goto(url);
-  await expect(translated).toHaveValue('Desk pad');
   await expect(field(page, 'Product')).toHaveValue('Desk Mat');
+  await picker.selectOption('en');
+  await expect(translated).toHaveValue('Desk pad');
   await translated.fill('');
   await save(page, 'name');
   await price.fill(oldPrice);
   await save(page, 'price');
   await page.reload();
+  await picker.selectOption('en');
   await expect(translated).toHaveValue('');
+  await page.goto(products);
+  await language(page.locator('.flint-list-title')).selectOption('en');
+  await expect(page.getByRole('cell', { name: 'Desk Mat · RU', exact: true })).toBeVisible();
 });
+
+const manualRule = process.env.FLINT_TEST_MANUAL_TRANSLATIONS === '1'
+  ? process.env.FLINT_TEST_TRANSLATION_RULE ?? 'fallback' : '';
+if (manualRule === 'fallback') {
+  test('manual translations without AI keep Russian controls and independent prices', async ({ page }) => {
+    const url = await edit(page, products, 'Desk Mat');
+    const picker = language(page.locator('form#flint-page-editor'));
+    const requests = [];
+    page.on('request', r => { if (r.url().includes('/panel/ai/')) requests.push(r.url()); });
+    await picker.selectOption('en');
+    await field(page, 'Product (EN)').fill('Desk mat in English');
+    await page.locator('.flint-locale summary').click();
+    await button(page, 'Русский').click();
+    await expect(page.locator('html')).toHaveAttribute('lang', 'ru');
+    await expect(field(page, 'Название (EN)')).toHaveValue('Desk mat in English');
+    await expect(page.locator('[href$="/ai"], .flint-ai-preview')).toHaveCount(0);
+    expect((await save(page, 'name')).values).toEqual({ name_en: 'Desk mat in English' });
+    await field(page, 'Цена').fill('150001');
+    expect(Object.keys((await save(page, 'price')).values)).toEqual(['price']);
+    await page.goto(url);
+    await expect(field(page, 'Название')).toHaveValue('Desk Mat');
+    await picker.selectOption('en');
+    await expect(field(page, 'Название (EN)')).toHaveValue('Desk mat in English');
+    await expect(field(page, 'Цена')).toHaveValue('150001');
+    expect(requests).toEqual([]);
+  });
+} else if (manualRule === 'missing') {
+  test('manual translations without AI distinguish a missing version from a competing edit', async ({ page, context }) => {
+    const url = await edit(page, products, 'Desk Mat');
+    const editor = page.locator('form#flint-page-editor');
+    await language(editor).selectOption('en');
+    await expect(field(page, 'Product (EN)')).toHaveAttribute('placeholder', 'Translation missing');
+    await field(page, 'Price').fill('150001');
+    expect(Object.keys((await save(page, 'price')).values)).toEqual(['price']);
+    await page.goto(products);
+    await language(page.locator('.flint-list-title')).selectOption('en');
+    await expect(page.getByRole('cell', { name: 'Translation missing', exact: true }).first()).toBeVisible();
+    await page.goto(url);
+    await language(editor).selectOption('en');
+    const translation = field(page, 'Product (EN)');
+    await expect(translation).toHaveValue('');
+    await translation.fill('Я😀'.repeat(128));
+    await language(editor).selectOption('ru');
+    await save(page, 'name', 422);
+    await expect(translation).toBeFocused();
+    await expect(translation).toHaveAttribute('aria-invalid', 'true');
+    await translation.fill('My translation');
+    const other = await context.newPage();
+    await other.goto(url);
+    await language(other.locator('form#flint-page-editor')).selectOption('en');
+    await field(other, 'Product (EN)').fill('Another translation');
+    await save(other, 'name');
+    await save(page, 'name', 409);
+    const conflict = actions(page, 'name').getByRole('alert');
+    await expect(conflict).toContainText('My translation');
+    await expect(conflict).toContainText('Another translation');
+    await other.reload();
+    await language(other.locator('form#flint-page-editor')).selectOption('en');
+    await expect(field(other, 'Product (EN)')).toHaveValue('Another translation');
+  });
+} else if (manualRule === 'required') {
+  test('manual translations without AI require English on a full save but keep a price section independent', async ({ page }) => {
+    const url = await edit(page, products, 'Desk Mat');
+    const picker = language(page.locator('form#flint-page-editor'));
+    await field(page, 'Price').fill('150001');
+    await button(page, 'Save').click();
+    const translated = field(page, 'Product (EN)');
+    await expect(translated).toBeFocused();
+    await expect(translated).toHaveValue('');
+    await expect(translated).toHaveAttribute('aria-required', 'true');
+    await expect(translated).toHaveAttribute('aria-invalid', 'true');
+    expect(Object.keys((await save(page, 'price')).values)).toEqual(['price']);
+    await page.goto(url);
+    await expect(field(page, 'Price')).toHaveValue('150001');
+    await picker.selectOption('en');
+    await expect(translated).toHaveValue('');
+    await translated.fill('Desk mat, translated');
+    await button(page, 'Save').click();
+    await expect(page).toHaveURL(products);
+    await page.goto(url);
+    await picker.selectOption('en');
+    await expect(translated).toHaveValue('Desk mat, translated');
+  });
+}
 
 // The browser fixture explicitly runs db:seed --force. In the independent
 // Starter that includes the demo-clients seeder registered by bootstrap.
@@ -322,13 +437,22 @@ test('the client card commits one car, leaves sibling drafts alone and checks ev
   await expect(star(page, 'quality', 4)).toHaveAttribute('aria-checked', 'false');
   await star(page, 'quality', 4).click();
   await star(other, 'quality', 2).click();
-  await commit(page, 'quality', () => button(confirm(page, 4), 'Confirm rating').click());
-  await commit(other, 'quality', () => button(confirm(other, 2), 'Confirm rating').click(), 409);
-  await expect(button(group(other, 'quality'), 'Keep my changes')).toHaveCount(0);
-  await expect(star(page, 'quality', 4)).toBeDisabled();
-  await expect(star(page, 'quality', 4)).toHaveAttribute('aria-checked', 'true');
-  await button(other, 'Use current values').click();
-  await expect(star(other, 'quality', 4)).toBeDisabled();
+  // Both requests must carry the same snapshot, whichever worker gets the lock.
+  const attempts = [[page, 4], [other, 2]];
+  const submitted = await Promise.all(attempts.map(async ([tab, value]) => {
+    const result = tab.waitForResponse(r => r.url().endsWith('/sections/quality') && r.request().method() === 'PATCH');
+    await button(confirm(tab, value), 'Confirm rating').click();
+    return { tab, value, status: (await result).status() };
+  }));
+  expect(submitted.map(r => r.status).sort()).toEqual([200, 409]);
+  const accepted = submitted.find(r => r.status === 200).value;
+  const conflict = submitted.find(r => r.status === 409).tab;
+  await expect(button(group(conflict, 'quality'), 'Keep my changes')).toHaveCount(0);
+  await button(conflict, 'Use current values').click();
+  for (const [tab] of attempts) {
+    await expect(star(tab, 'quality', accepted)).toBeDisabled();
+    await expect(star(tab, 'quality', accepted)).toHaveAttribute('aria-checked', 'true');
+  }
   await commit(page, 'service', () => star(page, 'service', 2).click());
   await commit(page, 'service', () => star(page, 'service', 3).click());
   for (const key of ['review', 'follow_up']) {
@@ -340,7 +464,8 @@ test('the client card commits one car, leaves sibling drafts alone and checks ev
   await page.reload();
   await expect(group(page, 'car')).toContainText('Kia Sportage 2022');
   await expect(group(page, 'note')).toContainText('Call tomorrow.');
-  await expect(star(page, 'quality', 4)).toBeDisabled();
+  await expect(star(page, 'quality', accepted)).toBeDisabled();
+  await expect(star(page, 'quality', accepted)).toHaveAttribute('aria-checked', 'true');
   await expect(star(page, 'service', 3)).toHaveAttribute('aria-checked', 'true');
   for (const key of ['review', 'follow_up']) {
     await expect(star(page, key, 5)).toHaveAttribute('aria-checked', 'true');
@@ -351,6 +476,9 @@ test('the client card commits one car, leaves sibling drafts alone and checks ev
 });
 
 test('assistant drafts need a separate staff confirmation before the product changes', async ({ page }) => {
+  const otherURL = await edit(page, products, 'Desk Mat');
+  const secondID = otherURL.match(/\/demo-products\/(\d+)/)?.[1];
+  expect(secondID).toBeTruthy();
   const url = await edit(page, products, 'Cable Clip');
   const id = url.match(/\/demo-products\/(\d+)/)?.[1];
   expect(id).toBeTruthy();
@@ -365,6 +493,17 @@ test('assistant drafts need a separate staff confirmation before the product cha
     await expect(dialog.getByText('CABLE CLIP', { exact: true })).toBeVisible();
   }
   await generate();
+  await dialog.getByLabel('Record ID').fill([id, secondID].join(', '));
+  await button(dialog, 'Generate draft').click();
+  await expect(dialog.locator('del')).toHaveText(['Cable Clip', 'Desk Mat']);
+  await expect(dialog.getByText('DESK MAT', { exact: true })).toBeVisible();
+  await expect(button(dialog, 'Confirm changes')).toHaveCount(1);
+  if (process.env.FLINT_TEST_RC2_SCREENSHOTS && test.info().project.name === 'vue') {
+    await page.evaluate(() => document.fonts.ready);
+    await page.mouse.move(0, 0);
+    await dialog.screenshot({ path: fileURLToPath(new URL('../../../../docs/assistant-review-vue.png', import.meta.url)),
+      animations: 'disabled', caret: 'hide' });
+  }
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
   await page.reload();
@@ -381,6 +520,7 @@ test('assistant drafts need a separate staff confirmation before the product cha
 
 test('translation draft allows edits and ignores responses after the editor changed the text', async ({ page }) => {
   await edit(page, products, 'Desk Mat');
+  await language(page.locator('form#flint-page-editor')).selectOption('en');
   const input = field(page, 'Product (EN)');
   const generate = page.getByRole('button', { name: /Translate saved text/ });
   const preview = page.getByRole('textbox', { name: 'Translation draft' });
@@ -412,5 +552,16 @@ test('translation draft allows edits and ignores responses after the editor chan
   await expect(input).toHaveValue('Still editing');
   await expect(preview).toHaveCount(0);
   await page.reload();
+  const picker = language(page.locator('form#flint-page-editor'));
+  await picker.selectOption('en');
   await expect(input).toHaveValue(initial);
+  await generate.click();
+  await preview.fill('Edited translation');
+  await accept.click();
+  expect((await save(page, 'name')).values).toEqual({ name_en: 'Edited translation' });
+  await page.reload();
+  await picker.selectOption('en');
+  await expect(input).toHaveValue('Edited translation');
+  await input.fill(initial);
+  await save(page, 'name');
 });

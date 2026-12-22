@@ -3,10 +3,22 @@ import { panelRequest } from './panelRequest.ts'
 export interface Assistant {
   draftURL: string
   applyURL: string
-  tools: { resource: string, field: string, task: string, locales?: string[], canApply?: boolean }[]
+  tools: { resource: string, field: string, task: string, locales?: string[], canApply?: boolean, canBatch?: boolean }[]
 }
 
-type Draft = { text: string, version?: string, changes?: { before: unknown, after: unknown }[] }
+interface Draft {
+  text: string
+  version?: string
+  records?: { id: string, version: string, text: string }[]
+  changes?: { label: string, before: unknown, after: unknown }[]
+}
+
+export function assistantSelection(id: string, canBatch?: boolean) {
+  const ids = canBatch ? id.split(',').map(value => value.trim()) : [id.trim()]
+  if (ids.length > 10 || ids.includes('') || new Set(ids).size !== ids.length) return
+  return ids
+}
+
 export function createAssistant(config: Assistant, changed: () => void) {
   let tool = 0
   let id = ''
@@ -31,9 +43,18 @@ export function createAssistant(config: Assistant, changed: () => void) {
     changed()
   }
   async function submit(apply: boolean) {
-    if (pending || !id.trim() || (apply && (!config.tools[tool]?.canApply || !result?.version))) return
-    const { resource, field, task } = config.tools[tool]
-    const body = { tool: { resource, field, task }, id: id.trim(), locale, ...(apply && { text: result?.text, version: result?.version, confirmed: true }) }
+    if (pending || !id.trim() || (apply && (!config.tools[tool]?.canApply || !result?.changes?.length))) return
+    const { resource, field, task, canBatch } = config.tools[tool]
+    const ids = assistantSelection(id, canBatch)
+    if (!ids) {
+      message = 'Check the record IDs.'
+      changed()
+      return
+    }
+    const selection = ids.length > 1
+      ? { records: apply ? result?.records : ids.map(id => ({ id })) }
+      : { id: ids[0], locale, ...(apply && { text: result?.text, version: result?.version }) }
+    const body = { tool: { resource, field, task }, ...selection, ...(apply && { confirmed: true }) }
     const request = new AbortController()
     pending = request
     result = undefined
@@ -44,6 +65,8 @@ export function createAssistant(config: Assistant, changed: () => void) {
         { method: 'POST', body, signal: request.signal })
       if (request !== pending) return
       if (!response.ok || typeof data?.text !== 'string') throw new Error()
+      if (!apply && ids.length > 1 && (data.records?.length !== ids.length ||
+          data.records.some((r, index) => r.id !== ids[index] || !r.version || typeof r.text !== 'string'))) throw new Error()
       if (apply) message = 'Changes saved. Reopen the record to see the latest version.'
       else result = data
     } catch {
@@ -65,6 +88,9 @@ export interface TranslationTarget {
   locale: string
   sourceLocale: string
   key: string
+  action?: string
+  draftLabel?: string
+  validTags?: (text: string) => boolean
 }
 
 // The Tools list is a hint. The server reads and reauthorizes the saved
