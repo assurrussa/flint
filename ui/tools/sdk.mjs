@@ -7,7 +7,7 @@ export function sdkVersion(root) {
   const override = process.env.FLINT_SDK_VERSION?.trim().replace(/^v/, '')
   if (override) return override
   const config = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
-  return config.version || '1.0.0-rc.2'
+  return config.version || '1.0.0'
 }
 
 function caretRange(spec) {

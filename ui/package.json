@@ -1,6 +1,6 @@
 {
   "name": "flint-ui",
-  "version": "1.0.0-rc.2",
+  "version": "1.0.0",
   "private": true,
   "sideEffects": ["**/*.css", "./src/native/session-history.js"],
   "type": "module",

@@ -192,7 +192,7 @@ class ReleaseTest(unittest.TestCase):
             with patch.object(gate, 'git', side_effect=['a', 'v1.0.0-rc.2', 'b', '', path]):
                 self.assertRaises(Invalid, gate.comparison, 'a', 'v1.0.0')
         with patch.object(gate, 'git', side_effect=['a', 'v1.0.0-rc.2\nv1.0.0-rc.10', 'b', '',
-                                                  'README.md\0docs/changes.md\0']):
+                                                  'README.md\0docs/changes.md\0docs/ru/changes.md\0']):
             self.assertEqual(gate.comparison('a', 'v1.0.0'), ('b', 'v1.0.0-rc.10'))
 
     def test_local_promotion_on_same_commit(self):

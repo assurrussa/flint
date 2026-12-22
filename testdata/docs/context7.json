@@ -338,7 +338,7 @@
     "en": "How should I update my existing custom client lockfile after upgrading the SDK tarball?",
     "ru": "Как обновить lock-файл существующего клиента при замене архива SDK?",
     "from": ["docs/upgrading.md", "docs/sdk.md"],
-    "evidence": ["flint-sdk.tgz", "8.3.8"]
+    "evidence": ["flint-sdk.tgz", "flint:upgrade"]
   },
   {
     "id": "dialog-focus",

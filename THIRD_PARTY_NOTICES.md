@@ -6,7 +6,9 @@ respective licenses.
 
 ## Embedded Frontend Dependencies
 
-Built client bundles under `ui/dist/` and SDK archives under `ui/sdk/` bundle
+Prebuilt client bundles published in `github.com/assurrussa/flint-assets` (built
+locally under `ui/dist/`) and the compiled npm SDK packages
+(`@assurrussa/flint-{react,vue}{,-components}` under `ui/packages/`) bundle
 or depend on the following open-source projects (see each build's generated
 `third-party-notices.md` for exact license texts):
 

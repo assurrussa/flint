@@ -9,7 +9,6 @@ on:
       - reference/**/*.md
       - examples/**/*.md
       - integrations/**/*.md
-      - notifyhub/README.md
       - realtime/README.md
   workflow_dispatch:
     inputs:

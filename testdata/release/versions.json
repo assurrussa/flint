@@ -1,11 +1,11 @@
 {
   "go": "go1.27.5",
-  "laravel": "v0.4.0",
+  "laravel": "v0.5.0",
   "template": {
-    "tag": "v0.4.0",
+    "tag": "v0.5.0",
     "commit": "6f005f8fb63e8beddbe2ee063b87bc764afaa156"
   },
-  "sdk": "0.2.0",
+  "sdk": "1.0.0",
   "contract": 9,
   "nodeMajor": 24,
   "modules": {

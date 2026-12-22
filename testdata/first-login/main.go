@@ -1,4 +1,4 @@
-// Copy this entry point to a fresh laravel/go v0.4.0 application.
+// Copy this entry point to a fresh laravel/go v0.5.0 application.
 package main
 
 import (
@@ -8,11 +8,19 @@ import (
 	"app/bootstrap"
 
 	"github.com/assurrussa/flint"
+	flintreact "github.com/assurrussa/flint-assets/react"
+	flintvue "github.com/assurrussa/flint-assets/vue"
 )
 
 func main() {
+	client := flint.Client(os.Getenv("FLINT_CLIENT"))
+	assets := flintreact.FS()
+	if client == flint.Vue {
+		assets = flintvue.FS()
+	}
 	panel := flint.New(flint.Config{
-		Client:   flint.Client(os.Getenv("FLINT_CLIENT")),
+		Client:   client,
+		ClientFS: assets,
 		BasePath: os.Getenv("FLINT_BASE_PATH"),
 	}, flint.IndependentAuth(), flint.Dashboard())
 	if err := panel.Run(bootstrap.Options()); err != nil {
