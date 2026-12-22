@@ -1,6 +1,7 @@
 # Client SDK
 
-The Go package includes both production clients. Use a custom client when
+Prebuilt React and Vue clients are available via
+`github.com/assurrussa/flint-assets/{react,vue}`. Use a custom client when
 you need your own Inertia pages, field components, widgets or slots.
 The host builds the selected SDK with its own extension code.
 Try the [component gallery](component-gallery.md) to copy a working example.
@@ -43,8 +44,15 @@ npm run dev      # local Vite HMR when APP_ENV=local and Config.Vite is set
 npm run build    # production dist/ with SHA-256 flint-manifest.json
 ```
 
-For Vue use the Vue client directory (`flint-ui/vue`) or run
-`go run github.com/assurrussa/flint/cmd/flint-ui -client vue` before the panel boots.
+For Vue, run the standalone scaffold or pass `--client=vue` to `flint:install`:
+
+```sh
+go run github.com/assurrussa/flint/cmd/flint-ui -client vue
+cd flint-ui/vue
+npm install
+npm run dev      # local Vite HMR when APP_ENV=local and Config.Vite is set
+npm run build    # production dist/ with SHA-256 flint-manifest.json
+```
 
 The generated `vite.config.ts` enables auto-discovery for `pagesDir: './pages'`,
 `fieldsDir: './fields'` (`app.field.<kebab>`), and `widgetsDir: './widgets'`
@@ -81,17 +89,6 @@ cfg.ClientFS = os.DirFS("flint-ui/react/dist")
 In production embed or deploy the directory with the server. Include
 the manifest and every hashed asset. Register the matching pages and
 components before directing traffic to the new version.
-
-<details lang="ru">
-<summary>Как собрать клиент React или Vue из модуля Go</summary>
-
-Из корня приложения запустите
-`go run github.com/assurrussa/flint/cmd/flint-ui -client vue`. Для React замените
-`-client vue` на `-client react`. Подключите соответствующий пакет
-`@assurrussa/flint-vue` или `@assurrussa/flint-react` из архива SDK. Проверьте сборку и
-укажите каталог `dist` в `ClientFS`.
-
-</details>
 
 ## Choose how to extend the UI
 

@@ -42,15 +42,6 @@ supported access mutations. With a custom `Access.Source`, the host supplies
 grants and owner status for `flint-admin` identities through that source.
 [Access policies](access.md)
 
-<details lang="ru">
-<summary>Как создать первого владельца с независимым входом</summary>
-
-Включите `flint.IndependentAuth()` и выполните миграции. Создайте первого владельца
-командой `go run . flint:admin:create owner@example.test`. Введите пароль в терминале и
-откройте `/admin/login`. Если сотрудники уже входят через сайт, используйте его сессию.
-
-</details>
-
 ## Protect and recover an account
 
 Choose the second-factor policy for panel accounts, then decide how a
@@ -145,15 +136,6 @@ If all factors are lost, set an account-specific recovery token and open
 `/admin/auth/recover`. The existing factors stay active until the replacement
 TOTP has been confirmed. At commit Flint revokes the old factors and sessions
 and permanently consumes that token. Keep the newly issued recovery codes.
-
-<details lang="ru">
-<summary>Как потребовать второй фактор при входе в админку</summary>
-
-В конфигурации `flint.IndependentAuth` установите `Security.MFA` в `flint.MFARequired`.
-Введите верный пароль. Пока сотрудник не подтвердит TOTP или другой разрешённый фактор,
-закрытая страница должна оставаться недоступной.
-
-</details>
 
 ## Profile, brand and saved sign-in
 

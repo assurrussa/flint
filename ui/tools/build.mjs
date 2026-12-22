@@ -279,7 +279,7 @@ function flintRegistry(client, options) {
       },
     },
     config(_, { command }) {
-      return { base: command === 'serve' ? '/' : '/vendor/flint/' }
+      if (command === 'serve') return { base: '/' }
     },
     configResolved(config) {
       root = config.root

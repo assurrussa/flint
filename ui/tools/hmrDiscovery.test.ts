@@ -28,8 +28,9 @@ test('flintBuild auto-discovers pagesDir, fieldsDir and widgetsDir with explicit
   })
   const plugin = config.plugins.find((entry: { name: string }) => entry.name === 'flint-registry')
   assert.ok(plugin)
+  assert.equal(config.base, '/vendor/flint/')
   assert.deepEqual(plugin.config({}, { command: 'serve' }), { base: '/' })
-  assert.deepEqual(plugin.config({}, { command: 'build' }), { base: '/vendor/flint/' })
+  assert.equal(plugin.config({ base: './' }, { command: 'build' }), undefined)
 
   plugin.configResolved({ root })
   let manifest!: { pages: string[], components: string[], slots: string[] }

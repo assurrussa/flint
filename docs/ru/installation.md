@@ -1,0 +1,175 @@
+# Установка и быстрый старт
+
+Руководство рассчитано на Flint `v1.0.0-rc.2`, Go `1.27.5` и Laravel Go `v0.4.0`.
+Выберите подходящий сценарий старта:
+
+| Задача | Что потребуется |
+| --- | --- |
+| [Новый проект за 5 минут (SQLite)](#новый-проект-без-логина-на-сайте) | Git и Go (без Node.js и без внешнего PostgreSQL) |
+| [Встроить в существующий сайт](#существующий-сайт-с-политикой-сотрудников) | Текущая сессия Laravel, страница входа и политика допуска |
+| [Посмотреть панель локально](#локальный-предпросмотр-из-репозитория) | Git, Go и Make |
+
+React используется по умолчанию; переключение на Vue не меняет Go-код ресурсов
+и страниц. Предсобранные клиенты React 19 и Vue 3.5 поставляются отдельным
+Go-модулем `github.com/assurrussa/flint-assets` без внешних зависимостей, поэтому
+для Go-only проектов сборка фронтенда не требуется.
+
+## Локальный предпросмотр из репозитория
+
+Чтобы быстро оценить интерфейс без интеграции в свой проект:
+
+```sh
+git clone --branch v1.0.0-rc.2 https://github.com/assurrussa/flint.git
+cd flint
+make minimal-vue
+```
+
+Для React выполните `make minimal-react`. В консоли появятся локальный адрес и
+временный пароль. Полный демо-проект с ролями, каталогом, очередями и загрузками
+описан в [examples/starter](../../examples/starter/README.md#run-the-example).
+
+## Новый проект без логина на сайте
+
+Этот путь поднимает рабочую админку с независимым входом на локальном SQLite
+за 5 минут (для PostgreSQL или MySQL достаточно указать `DATABASE_URL`).
+
+```sh
+git clone --branch v0.4.0 --depth 1 https://github.com/laravel/go.git shop
+cd shop
+cp .env.example .env
+```
+
+Пропишите SQLite и драйвер сессий в `.env`:
+
+```dotenv
+APP_URL=http://127.0.0.1:8000
+DB_CONNECTION=sqlite
+DB_DATABASE=database/shop.sqlite
+SESSION_DRIVER=database
+```
+
+Сгенерируйте ключ приложения и установите модули Flint и `flint-assets`:
+
+```sh
+go run . key:generate
+go get github.com/assurrussa/flint@v1.0.0-rc.2
+go get github.com/assurrussa/flint-assets@v1.0.0-rc.2
+go list -m github.com/assurrussa/flint go.laravel.com
+```
+
+Ожидаемые версии: `github.com/assurrussa/flint v1.0.0-rc.2` и
+`go.laravel.com v0.4.0`. Опциональные адаптеры (GoUploads, MediaResizer, MCP,
+Analytics, AuthHub, OIDC, NotifyHub, Locks) устанавливаются отдельно на теге
+`v0.1.0-rc.2` ([подробнее об интеграциях](../integrations.md)).
+
+### Регистрация панели с независимым входом
+
+Подключите предсобранный клиент `flintreact.FS()` (или `flintvue.FS()`) и
+запустите панель в `main.go`:
+
+```go
+package main
+
+import (
+    "log"
+    "os"
+
+    "app/bootstrap"
+
+    "github.com/assurrussa/flint"
+    flintreact "github.com/assurrussa/flint-assets/react"
+)
+
+func main() {
+    panel := flint.New(flint.Config{
+        Client:   flint.React,
+        ClientFS: flintreact.FS(),
+        BasePath: os.Getenv("FLINT_BASE_PATH"),
+    }, flint.IndependentAuth(), flint.Dashboard())
+    if err := panel.Run(bootstrap.Options()); err != nil {
+        log.Fatal(err)
+    }
+}
+```
+
+Выполните миграции, создайте первого владельца и запустите сервер:
+
+```sh
+go mod tidy
+go run . migrate
+go run . flint:admin:create owner@example.test
+SERVER_HOST=127.0.0.1 go run . serve
+```
+
+Откройте `http://127.0.0.1:8000/admin` и войдите на `/admin/login`. Первый
+созданный администратор автоматически получает права владельца
+([подробнее о независимом входе](admin-auth.md)).
+
+> [!TIP]
+> Чтобы переключиться на Vue, замените импорт на
+> `flintvue "github.com/assurrussa/flint-assets/vue"`, задайте
+> `Client: flint.Vue` и `ClientFS: flintvue.FS()`. При смене `BasePath` на
+> `"/office"` форма входа автоматически переместится на `/office/login`.
+
+## Существующий сайт с политикой сотрудников
+
+Если у сайта уже есть собственная форма входа и сессия Laravel Go, не
+подключайте `flint.IndependentAuth()`. Передайте в `flint.Config` маршрут входа
+сайта (`LoginURL`) и политику допуска (`Authorize`):
+
+```go
+panel := flint.New(flint.Config{
+    Client:    flint.React,
+    ClientFS:  flintreact.FS(),
+    BasePath:  "/admin",
+    LoginURL:  "/staff/sign-in",
+    Authorize: authorizeStaff,
+}, flint.Shell()...)
+if err := panel.Run(bootstrap.Options()); err != nil {
+    log.Fatal(err)
+}
+```
+
+`flint.Shell()` добавляет дашборд, боковое меню, хлебные крошки и глобальный
+поиск без создания новых таблиц в БД. Подробнее — в разделе
+[Существующий сайт на Laravel Go](host-application.md).
+
+## Кастомный фронтенд и Vite HMR
+
+Когда проекту нужны собственные React/Vue страницы, поля или виджеты, создайте
+фронтенд-воркспейс одной командой:
+
+```sh
+go run . flint:install --client=react --ui
+cd flint-ui/react
+npm install
+npm run dev
+```
+
+Для Vue передайте `--client=vue`. В режиме `APP_ENV=local` передайте в
+`flint.Config` поле `Vite: vite.New("flint-ui/react")` — Flint автоматически
+подхватит активный Vite dev-сервер с HMR без предварительной сборки `dist/`.
+Перед деплоем выполните:
+
+```sh
+npm run typecheck:extensions
+npm run build
+```
+
+Передайте собранный `dist/` в `Config.ClientFS` (через `os.DirFS` или
+`embed.FS`) и проверьте готовность к продакшену:
+
+```sh
+go run . migrate
+go run . flint:doctor --strict --json
+```
+
+## Диагностика частых проблем
+
+| Симптом | Причина | Решение |
+| --- | --- | --- |
+| `no client assets configured` при старте | Не передан `Config.ClientFS` вне исходников Flint | Подключите `flintreact.FS()` / `flintvue.FS()` или `os.DirFS("flint-ui/react/dist")`. |
+| Редирект на несуществующий `/login` | Не указан `Config.LoginURL` | Задайте маршрут входа вашего сайта в `LoginURL`. |
+| Авторизованный пользователь видит 403 | Политика `Authorize` отклонила `flint.Principal` | Проверьте `Namespace`, `Subject` и проверку роли сотрудника в политике хоста. |
+| `flint:admin:create is unavailable` | Включён режим логина хоста | Войдите через сайт или подключите `flint.IndependentAuth()` и прогоните миграции. |
+| Ошибка старта с кастомным клиентом | В `flint-manifest.json` нет нужной страницы или редактора | Обновите `@assurrussa/flint-{react,vue}` и пересоберите `dist/`. |

@@ -29,24 +29,6 @@ prefixed `inbox` and `inbox_heads` tables. Removing the module removes its
 routes, header control and delivery channel while retaining the saved rows.
 Personal notifications are unavailable during role preview.
 
-<details lang="ru">
-<summary>Как добавить сотрудникам центр уведомлений с постоянным хранением сообщений</summary>
-
-Подключите `flint.NotificationCenter()` и выполните `go run . migrate`.
-Убедитесь, что веб-приложение и воркер используют один префикс таблиц.
-В React и Vue в шапке появится колокольчик.
-
-Когда выгрузка готова, вызовите `panel.Inbox().Notify(ctx, msg)`. Передайте
-проверенный контекст получателя и `flint.InboxMessage` с заголовком,
-текстом и постоянным `IdempotencyKey` этого события. Повторная отправка
-того же сообщения с тем же ключом сохраняет статус прочтения.
-
-Откройте центр уведомлений, отметьте сообщение прочитанным и обновите
-страницу. Сообщение останется в истории. Для подсказки без сохранения
-в истории используйте `notify()` из SDK.
-
-</details>
-
 ## Deliver an event
 
 Use the **recipient's** verified context. Inside an admitted panel handler,

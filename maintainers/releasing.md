@@ -224,7 +224,7 @@ Keep the existing prefix and key. Independent sign-in includes a
 writers before migrating and retain a restorable database backup.
 For older installations,
 review the [migration examples](../CHANGELOG.md) and the
-[upgrade from #177](../docs/upgrade-from-177.md) before changing dependencies.
+[upgrade from #177](upgrade-from-177.md) before changing dependencies.
 
 | Scope | What to verify before opening traffic |
 | --- | --- |
@@ -240,6 +240,34 @@ Run the migrations and [strict diagnostics](../docs/installation.md#check-deploy
 with the real application configuration. Replace web, workers and client
 assets together. Confirm identity, row visibility, uploads, queue and history.
 On mismatch keep traffic closed and follow the [recovery procedure](consumer-upgrade.md#restore-an-installation-with-separate-databases).
+
+## Local `flint-assets` and npm release
+
+You can build and publish `github.com/assurrussa/flint-assets` and the four
+compiled npm packages directly from a local checkout without waiting for
+GitHub Actions (`.github/workflows/release-assets.yml` runs the same build
+automatically on version tags):
+
+```sh
+make release-assets-local FLINT_RELEASE_VERSION=1.0.0-rc.2 FLINT_ASSETS_DIR=../flint-assets
+```
+
+`build_flint_assets.py` preserves `.git` inside `FLINT_ASSETS_DIR`, replaces
+all generated Go/dist files cleanly, and runs `go test -count=1 ./...` in the
+staged `flint-assets` module. After verifying the diff in `../flint-assets`,
+commit and tag it locally and publish the four compiled packages in
+`ui/packages/`:
+
+```sh
+cd ../flint-assets
+git add -A && git commit -m "Release v1.0.0-rc.2" && git tag v1.0.0-rc.2 && git push origin main --tags
+```
+
+```sh
+for pkg in flint-react flint-vue flint-react-components flint-vue-components; do
+  npm publish "ui/packages/$pkg" --access public
+done
+```
 
 ## Support
 

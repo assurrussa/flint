@@ -13,6 +13,8 @@ GO_FORMAT_PATHS := . $(wildcard examples/starter/web/testdata/*) testdata/backof
 PORT ?=
 EXTRA ?= 1
 GOWEBSOCKET ?= v0.4.0
+FLINT_RELEASE_VERSION ?= 1.0.0-rc.2
+FLINT_ASSETS_DIR ?= ../flint-assets
 
 # Keep browser fixtures local even when the checkout has a configured starter.
 BROWSER_ENV = DB_WRITE_URL= DB_READ_HOSTS= FLINT_SSO_ISSUER= FLINT_OIDC_ISSUER= FLINT_AUTH_MAILER= \
@@ -64,7 +66,7 @@ BROWSER_NOTIFICATIONS = (cd examples/starter && $(BROWSER_ENV) FLINT_INDEPENDENT
 
 .PHONY: help minimal-react minimal-vue starter-init starter-assets starter-react starter-vue test-dokploy-mcp \
 	starter-inspector-react starter-inspector-vue \
-	deps lint-install browser-install ui-build ui-check-generated test vet tidy generate fmt fmt-check lint lint-fix \
+	deps lint-install browser-install ui-build ui-check-generated release-assets-local test vet tidy generate fmt fmt-check lint lint-fix \
 	test-ui test-browser-minimal test-browser test-browser-accounts test-browser-directory test-browser-relations test-browser-orders test-browser-sections test-browser-sections-sql test-browser-sections-matrix test-browser-batch-edit-matrix test-browser-actions test-browser-imports test-browser-operations test-telemetry test-browser-inspector test-browser-model-fields test-browser-wizard test-browser-monitoring test-browser-messages \
 	test-browser-mcp test-datagrid test-starter-uploads test-starter-video test-integration-db test-realtime test-echo test-notifications test-consumer check check-all check-common
 
@@ -96,11 +98,16 @@ help:
 	  'Dokploy MCP environment (Compose CLI only): test-dokploy-mcp' \
 	  'Fix or update Go files: fmt, lint-fix, tidy, generate' \
 	  'check: Go tests (including SQLite), vet, format, lint, UI and browser; check-all: also require external SQL fixtures (or check-all-docker via Docker)' \
-	  'Rebuild embedded assets and SDK after UI changes: ui-build' \
+	  'Rebuild local UI dist and npm SDK packages after UI changes: ui-build' \
+	  'Stage flint-assets Go module and 4 npm packages locally (no GitHub Actions needed): release-assets-local [FLINT_RELEASE_VERSION=1.0.0-rc.2] [FLINT_ASSETS_DIR=../flint-assets]' \
 	  'Verify generated assets and SDK: ui-check-generated'
 
 minimal-react minimal-vue:
 	@set -eu; \
+	  client=$(@:minimal-%=%); \
+	  if [ ! -f "ui/dist/$$client/flint-manifest.json" ]; then \
+	    printf 'Missing ui/dist/%s/flint-manifest.json. Run make ui-build first.\n' "$$client" >&2; exit 1; \
+	  fi; \
 	  if [ -z "$${FLINT_MINIMAL_PASSWORD:-}" ]; then \
 	    FLINT_MINIMAL_PASSWORD=$$(openssl rand -hex 16); \
 	    printf 'Local preview password: %s\n' "$$FLINT_MINIMAL_PASSWORD"; \
@@ -108,7 +115,7 @@ minimal-react minimal-vue:
 	  export FLINT_MINIMAL_PASSWORD; \
 	  port="$(PORT)"; port=$${port:-$${FLINT_MINIMAL_PORT:-8000}}; \
 	  printf 'Open http://127.0.0.1:%s\n' "$$port"; \
-	  FLINT_MINIMAL_PORT="$$port" FLINT_MINIMAL_CLIENT=$(@:minimal-%=%) FLINT_MINIMAL_EXTRA=$(EXTRA) \
+	  FLINT_MINIMAL_PORT="$$port" FLINT_MINIMAL_CLIENT="$$client" FLINT_MINIMAL_EXTRA=$(EXTRA) \
 	    exec $(GO) run ./examples/minimal
 
 starter-init:
@@ -133,6 +140,10 @@ starter-inspector-react starter-inspector-vue:
 
 starter-react starter-vue:
 	@cd examples/starter && set -eu; \
+	  client=$(@:starter-%=%); \
+	  if [ ! -f "../../ui/dist/$$client/flint-manifest.json" ]; then \
+	    printf 'Missing ui/dist/%s/flint-manifest.json. Run make ui-build first.\n' "$$client" >&2; exit 1; \
+	  fi; \
 	  if [ ! -f .env ] || [ ! -s web/dist/host.js ]; then \
 	    printf '%s\n' 'Run make starter-assets and, for a fresh checkout, make starter-init.' >&2; exit 1; \
 	  fi; \
@@ -143,7 +154,7 @@ starter-react starter-vue:
 	    stamp=github.com/assurrussa/flint/internal/buildversion; \
 	    set -- -ldflags "-X $$stamp.sourceRevision=$$revision -X $$stamp.sourceBranchBase64=$$branch"; \
 	  fi; \
-	  FLINT_CLIENT=$(@:starter-%=%) SERVER_HOST=127.0.0.1 exec $(GO) run "$$@" . serve
+	  FLINT_CLIENT="$$client" SERVER_HOST=127.0.0.1 exec $(GO) run "$$@" . serve
 
 deps:
 	$(NPM) --prefix ui ci
@@ -158,6 +169,18 @@ browser-install:
 ui-build:
 	$(NPM) --prefix ui run build
 	$(NPM) --prefix ui run pack-sdk
+
+release-assets-local:
+	@set -eu; \
+	  version="$(FLINT_RELEASE_VERSION)"; \
+	  out="$(FLINT_ASSETS_DIR)"; \
+	  FLINT_SDK_VERSION="$$version" $(NPM) --prefix ui run build; \
+	  FLINT_SDK_VERSION="$$version" $(NPM) --prefix ui run pack-sdk; \
+	  python3 -B scripts/build_flint_assets.py --dist ui/dist --out "$$out"; \
+	  $(GO) -C "$$out" test -count=1 ./...; \
+	  printf '\nStaged flint-assets in %s and 4 npm packages in ui/packages/* for v%s.\n' "$$out" "$$version"; \
+	  printf 'Next (flint-assets):\n  (cd %s && git add -A && git commit -m "Release v%s" && git tag v%s && git push origin main --tags)\n' "$$out" "$$version" "$$version"; \
+	  printf 'Next (optional npm publish):\n  for pkg in flint-react flint-vue flint-react-components flint-vue-components; do npm publish "ui/packages/$$pkg" --access public; done\n'
 
 ui-check-generated:
 	sh ui/tools/check-generated.sh "$(NPM)"

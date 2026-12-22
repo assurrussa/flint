@@ -489,6 +489,8 @@ Context7 publishes its own benchmark score.
 - [Test a consumer upgrade](maintainers/consumer-upgrade.md)
 - [Verify a Flint release](maintainers/releasing.md)
 - [Capture the Starter screenshots](maintainers/screenshots.md)
+- [Upgrade from an older host (#177)](maintainers/upgrade-from-177.md)
 - [Resumable upload settings and authorization](maintainers/upload-boundary.md)
+- [Compact panel migration archive](maintainers/ux-upgrade.md)
 - [Flint interface acceptance](maintainers/ux-review.md)
 - [Phase 7 module extraction](maintainers/walkthrough.md)

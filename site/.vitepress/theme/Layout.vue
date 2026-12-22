@@ -5,8 +5,9 @@ import { onContentUpdated, useData, withBase } from 'vitepress'
 import { computed, onMounted, ref, watch } from 'vue'
 
 const { Layout } = DefaultTheme
-const { page, frontmatter, theme } = useData()
+const { page, frontmatter, theme, lang } = useData()
 const { manual } = theme.value
+const isRu = computed(() => (lang.value || '').startsWith('ru'))
 const feedback = ref('')
 const symbols = ref([])
 function refreshSymbols() {
@@ -30,11 +31,12 @@ function changeVersion(event) {
   const base = manual.versions.find(version => version.key === event.target.value).base
   const path = page.value.relativePath.replace(/(?:index)?\.md$/, '')
   // Later editions can contain guides that didn't exist in the snapshot.
-  const fallback = base + 'docs/'
+  const fallback = base + (isRu.value ? 'ru/docs/' : 'docs/')
   fetch(base + 'manual.json')
     .then(response => response.json())
-    .then(({ pages }) => {
-      const same = !path || pages.includes('/' + path)
+    .then(({ pages, ruPages = [] }) => {
+      const known = new Set([...pages, ...ruPages])
+      const same = !path || known.has('/' + path)
       location.assign(same ? base + path + location.hash : fallback)
     })
     .catch(() => location.assign(fallback))
@@ -42,16 +44,16 @@ function changeVersion(event) {
 
 async function copyPage() {
   const raw = frontmatter.value.raw
-  feedback.value = 'Copying…'
+  feedback.value = isRu.value ? 'Копирование…' : 'Copying…'
   try {
     const response = await fetch(withBase(raw))
     if (!response.ok) throw new Error()
     const body = await response.text()
     if (raw !== frontmatter.value.raw) return
     await navigator.clipboard.writeText(body)
-    feedback.value = 'Copied'
+    feedback.value = isRu.value ? 'Скопировано' : 'Copied'
   } catch {
-    feedback.value = 'Open Markdown to copy manually'
+    feedback.value = isRu.value ? 'Откройте Markdown для копирования' : 'Open Markdown to copy manually'
   }
 }
 </script>
@@ -60,7 +62,7 @@ async function copyPage() {
   <Layout>
     <template #nav-bar-content-before>
       <label class="edition">
-        <select :value="manual.channel" aria-label="Documentation version" @change="changeVersion">
+        <select :value="manual.channel" :aria-label="isRu ? 'Версия документации' : 'Documentation version'" @change="changeVersion">
           <option v-for="version in manual.versions" :key="version.key" :value="version.key">{{ version.title }}</option>
         </select>
       </label>
@@ -68,8 +70,8 @@ async function copyPage() {
     </template>
     <template #nav-screen-content-before>
       <label class="edition mobile-edition">
-        Documentation version
-        <select :value="manual.channel" aria-label="Mobile documentation version" @change="changeVersion">
+        {{ isRu ? 'Версия документации' : 'Documentation version' }}
+        <select :value="manual.channel" :aria-label="isRu ? 'Мобильный выбор версии документации' : 'Mobile documentation version'" @change="changeVersion">
           <option v-for="version in manual.versions" :key="version.key" :value="version.key">{{ version.title }}</option>
         </select>
       </label>
@@ -78,21 +80,21 @@ async function copyPage() {
       <p v-if="manual.channel !== 'main'" class="snapshot-note">
         {{ edition.title }} covers Flint <code>{{ manual.shortVersion }}</code>. This snapshot stays fixed.
       </p>
-      <nav class="article-tools" aria-label="Page tools" v-if="frontmatter.raw">
-        <a :href="frontmatter.source">Source</a>
+      <nav class="article-tools" :aria-label="isRu ? 'Инструменты страницы' : 'Page tools'" v-if="frontmatter.raw">
+        <a :href="frontmatter.source">{{ isRu ? 'Исходник' : 'Source' }}</a>
         <a :href="withBase(frontmatter.raw)" target="_blank" rel="noopener" data-full-reload>Markdown</a>
         <button type="button" class="copy-page" @click="copyPage">
           <svg aria-hidden="true" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8">
             <rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 5V4a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v11a1 1 0 0 0 1 1h1"/>
           </svg>
-          Copy for AI
+          {{ isRu ? 'Копировать для AI' : 'Copy for AI' }}
         </button>
         <span role="status">{{ feedback }}</span>
       </nav>
       <label class="symbols" v-if="symbols.length">
-        Jump to a symbol
-        <select aria-label="Jump to a symbol" @change="jump">
-          <option value="">{{ symbols.length }} definitions</option>
+        {{ isRu ? 'Перейти к символу' : 'Jump to a symbol' }}
+        <select :aria-label="isRu ? 'Перейти к символу' : 'Jump to a symbol'" @change="jump">
+          <option value="">{{ symbols.length }} {{ isRu ? 'определений' : 'definitions' }}</option>
           <option v-for="item in symbols" :value="item.id" :key="item.id">{{ item.name }}</option>
         </select>
       </label>
@@ -100,7 +102,7 @@ async function copyPage() {
     <template #sidebar-nav-after>
       <div class="manual-links">
         <a :href="withBase('/llms.txt')" target="_blank" rel="noopener">llms.txt</a>
-        <a :href="withBase('/llms-full.txt')" target="_blank" rel="noopener">Full Markdown</a>
+        <a :href="withBase('/llms-full.txt')" target="_blank" rel="noopener">{{ isRu ? 'Полный Markdown' : 'Full Markdown' }}</a>
       </div>
     </template>
   </Layout>

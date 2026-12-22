@@ -32,15 +32,6 @@ update, history entries, or write callbacks are involved. The ordinary
 write validates the candidate again inside the business transaction.
 A network failure during a hint does not prevent the next ordinary save.
 
-<details lang="ru">
-<summary>Как проверить поле до отправки формы</summary>
-
-Включите Precognition на нужной операции Laravel Go. При ошибке проверьте ответ 422, при
-корректном значении — 204. Оба предварительных запроса должны оставить запись без
-изменений. При сохранении проверьте все данные заново.
-
-</details>
-
 ## Custom pages
 
 Provide a separate `Precognition` handler beside `Handler` on an authorized

@@ -39,15 +39,6 @@ An application that already owns the Laravel lifecycle can register
 `panel` in `laravel.Options.Packages`. See the [module lifecycle](modules.md)
 before adding services that start and stop with the HTTP process.
 
-<details lang="ru">
-<summary>Как пустить в панель сотрудников через логин сайта</summary>
-
-Оставьте регистрацию маршрутов сайта и сессии в Laravel Go. Задайте адрес входа в
-`Config.LoginURL`, а в `Config.Authorize` проверьте сотрудника по подтверждённой личности.
-Проверьте вход с обычной учётной записью сайта и прямую ссылку на закрытую страницу.
-
-</details>
-
 ## Declare a section once
 
 This module uses `github.com/assurrussa/flint`, its `dashboard` package

@@ -46,17 +46,6 @@ an ID outside the permitted scope. The server must reject it.
 Use [`flint.Related`](relation-manager.md) for a tab that manages links
 on an existing record independently of a form submission.
 
-<details lang="ru">
-<summary>Как выбрать связанного продавца в форме товара</summary>
-
-Опишите связь `Seller` в модели Laravel Go. В `ModelOptions.Relations`
-укажите `flint.BelongsTo` с ключом `seller` и передайте функцию выборки
-доступных продавцов. Добавьте `fields.Editable()` и
-`fields.SearchChoicesBy("name")`. При сохранении товара Flint проверяет
-выбранный `seller_id` ещё раз в транзакции.
-
-</details>
-
 ### Search and validate choices
 
 Use `fields.SearchChoicesBy("name")` to search a large catalog. The option

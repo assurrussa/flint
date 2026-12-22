@@ -192,16 +192,6 @@ The chart and the four most recent orders (by descending ID) require
 permission to list all orders. Both read active orders on the catalog
 connection. Moving a shortcut never changes permission to use it.
 
-<details lang="ru">
-<summary>Как настроить главную страницу для приёма и обработки заказов</summary>
-
-Если вы принимаете заказы с телефона, оставьте быстрые действия над
-диаграммой. Если разбираете черновики, переместите «Заказы по статусам»
-выше и сохраните раскладку. Нажмите на статус, чтобы открыть список с
-нужным фильтром. У других сотрудников порядок карточек останется прежним.
-
-</details>
-
 Use named fields for `flint.WidgetItem` literals. The optional `Details`
 map localizes `Detail` just as `Labels` localizes `Label`. Both clients
 fall back to the original text when a translation is missing.

@@ -82,6 +82,7 @@ const vocabulary = {
   sort: 'сортиров', account: 'пользовател аккаунт', appearance: 'внешн оформлен',
   button: 'кнопк', dark: 'темн', light: 'светл', version: 'верси', translation: 'перевод',
   file: 'файл', image: 'картин изображен', video: 'видео', theme: 'тема тему темы теме', language: 'язык',
+  my: 'мои мой моя мое',
 }
 const roots = Object.entries(vocabulary).flatMap(([word, terms]) => terms.split(' ').map(stem => [stem, word]))
   // Prefer the most specific stem, e.g. удалённый (remote) over удалить (delete).
@@ -92,35 +93,50 @@ const common = new Set(('a an the do does i we my own how which what when why wh
 
 function terms(phrase) {
   // Preserve literal qualified identifiers, function calls and command names.
-  if (!/[\s?а-яё]/.test(phrase)) return phrase.split('.').filter(Boolean)
+  if (!/[\s?а-яё]/.test(phrase)) return phrase.split('.').filter(Boolean).map(term => [term])
   const words = phrase.replaceAll('ё', 'е').match(/[a-zа-я0-9_:]+/g) || []
   const found = []
+  const seen = new Set()
+  const push = group => {
+    const key = group[0]
+    if (!seen.has(key)) {
+      seen.add(key)
+      found.push(group)
+    }
+  }
   const question = words.length > 1 || phrase.endsWith('?')
   for (const word of words) {
     if (/^пост(ы|а|е|у|ом|ов|ам|ами|ах)?$/.test(word)) {
       // A prefix match also catches поставить (install) and построить (build).
-      found.push('post')
+      push(['post', 'пост'])
     } else if (word.startsWith('обработчик') && words.some(part => part.startsWith('очеред'))) {
-      found.push('worker')
+      push(['worker', 'обработчик'])
     } else if (word === 'без') {
-      found.push('without')
+      push(['without', 'без'])
     } else if (/^[а-я]/.test(word)) {
       const match = roots.find(([stem]) => word.startsWith(stem))
-      if (match) found.push(match[1])
-      else if (word.length > 4 && words.length === 1) found.push(word)
+      if (match) push([match[1], match[0]])
+      else if (word.length > 4 && words.length === 1) push([word])
     } else {
       const term = word.replace(/^(.{2,}[^s])s$/, '$1')
-      if (!question || (!common.has(word) && !common.has(term))) found.push(term)
+      if (!question || (!common.has(word) && !common.has(term))) push([term])
     }
   }
   // A short query can consist entirely of project names, such as "Laravel Go".
-  return [...new Set(found.length ? found : words.filter(word => ['flint', 'laravel', 'go'].includes(word)))]
+  if (!found.length) {
+    for (const word of words) {
+      if (['flint', 'laravel', 'go'].includes(word)) push([word])
+    }
+  }
+  return found
 }
 
 export function search(entries, query) {
   const phrase = query.trim().toLowerCase().replace(/^(\w+(?:\.\w+)*)\(\)$/, '$1')
-  const words = terms(phrase)
-  if (!words.length) return []
+  const groups = terms(phrase)
+  if (!groups.length) return []
+  const words = groups.flat()
+  const cyrillic = /[а-яё]/.test(phrase)
   const sdk = phrase.match(/^(react|vue)[ .]([\w.]+)$/)
   const selector = phrase.match(/^(?:(\w+)\.)?(\w+)\.(\w+)$/)
   const hits = []
@@ -145,18 +161,20 @@ export function search(entries, query) {
     const exact = score >= 100
     let matches = 0
     let specific = false
-    for (const word of words) {
-      const weight = title.includes(word) || label?.includes(word) ? 8 : summary?.includes(word) ? 6
-        : body.includes(word) ? 3 : group.includes(word) ? 1 : 0
+    for (const aliases of groups) {
+      const has = text => text && aliases.some(alias => text.includes(alias))
+      const weight = has(title) || has(label) ? 8 : has(summary) ? 6
+        : has(body) ? 3 : has(group) ? 1 : 0
       if (weight) matches++
       if (weight > 1) specific = true
       score += weight
     }
     // Require both terms in a short query. Longer questions can match partially.
     // A package or chapter name alone should not return every child heading.
-    if (!exact && (!specific || matches < Math.min(2, words.length))) continue
-    if (matches === words.length) score += 5
+    if (!exact && (!specific || matches < Math.min(2, groups.length))) continue
+    if (matches === groups.length) score += 5
     if (body.includes(phrase) || summary?.includes(phrase)) score += 6
+    if (cyrillic && entry.url.startsWith('/ru/')) score += 4
     if (!group) score += 2
     hits.push({ entry, score, memberOffset: member ? entry.members[selector[3]] : undefined })
   }

@@ -69,15 +69,6 @@ demo products over HTTP until you enable remote proposals. Local access
 uses independent switches, `FLINT_MCP` and `FLINT_MCP_PROPOSALS`. All four
 switches default to off. Disabling a transport keeps its stored data.
 
-<details lang="ru">
-<summary>Как ограничить чтение записей через удалённый MCP</summary>
-
-Зарегистрируйте приложение OAuth и разрешите только нужные ресурсы и поля. Проверьте
-`flint_read_record` для доступной и закрытой записи. Выдавайте согласие на предложения
-изменений отдельно.
-
-</details>
-
 ## Propose a change
 
 1. Set `FLINT_MCP_REMOTE_PROPOSALS=true` alongside `FLINT_MCP_REMOTE=true`.

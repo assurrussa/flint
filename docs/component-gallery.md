@@ -99,16 +99,6 @@ SDK reads the current target when the dialog closes. An inline callback
 is fine. In the same example, choose **Remove opener** while editing,
 then press Escape or choose **Unmount**. Focus moves to **Return to list**.
 
-<details lang="ru">
-<summary>Как вернуть фокус после закрытия окна</summary>
-
-Если после сохранения строка исчезнет, укажите доступную кнопку через
-`focusFallback` в React или `:focus-fallback` в Vue. Проверьте ввод
-в `Modal` и `Drawer`, затем удалите исходную кнопку и закройте окно
-клавишей Escape. Фокус должен перейти на запасную кнопку.
-
-</details>
-
 ## Use the example in your application
 
 1. For a page inside the panel, [prepare the client SDK](sdk.md). Copy the

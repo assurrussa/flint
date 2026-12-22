@@ -26,7 +26,6 @@ RUN --mount=type=bind,source=.,target=/src \
     && sh examples/starter/source-revision.sh "$FLINT_SOURCE_REVISION" /out/source-branch "$FLINT_SOURCE_BRANCH" > /out/revision \
     && printf 'Flint source revision %s\n' "$(cat /out/revision)"
 RUN --mount=type=bind,source=.,target=/src \
-    --mount=type=bind,from=frontend,source=/build/ui/dist,target=/src/ui/dist \
     --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
     revision=$(cat /out/revision) \
@@ -47,8 +46,10 @@ RUN addgroup -S flint && adduser -S -G flint flint \
 WORKDIR /app
 COPY --from=build /out/bin/ /usr/local/bin/
 COPY --from=build /out/revision /app/revision
+COPY --from=frontend /build/ui/dist /app/ui/dist
 COPY --from=frontend /build/starter/dist /app/web/dist
 COPY examples/starter/docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
+ENV FLINT_UI_DIST=/app/ui/dist
 ENV FLINT_STARTER_VIDEO=true
 USER flint
 EXPOSE 8080

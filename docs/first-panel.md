@@ -60,18 +60,6 @@ The [working reports module](routing.md#group-routes-and-enforce-a-policy)
 adds a detail page and an API endpoint under the same policy. Use the
 [standalone grid](grids.md) for a report with columns and row actions.
 
-<details lang="ru">
-<summary>Как добавить страницу отчётов на Go</summary>
-
-Зарегистрируйте
-`flint.Get("/sales", sales).Renders(flint.InfoPage).Menu("sales", "Продажи")`.
-Ограничьте доступ через `.Policy(viewSales)`. Обработчик `sales` может
-вернуть `flint.Info(r, "", body)` с текстом отчёта. Встроенные
-клиенты Inertia уже содержат этот экран. Для строк с действиями используйте
-`flint.GetGrid`.
-
-</details>
-
 ## Mount the panel
 
 In a site that already has a staff sign-in route, use your own

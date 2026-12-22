@@ -6,8 +6,8 @@ The embedded React and Vue clients can render the same pages from Go.
 
 | What are you building? | Start here |
 | --- | --- |
-| A back office for an existing site | [Mount a panel with your staff policy](host-application.md) |
-| A new app without a login form | [Create the first administrator](installation.md#new-project-without-a-site-login) |
+| A new app in 5 minutes (SQLite, no external DB) | [5-minute Quickstart](installation.md#new-project-without-a-site-login) |
+| A back office for an existing Laravel Go site | [Mount a panel with your staff policy](host-application.md) |
 
 Both paths lead to the same [working posts panel](posts-tutorial.md).
 Create a draft, recover it from the trash and publish it with a separate
@@ -119,16 +119,14 @@ or add a [custom page](custom-pages.md).
 
 - [Go API guide](go-api.md) — Find the import and entry point for a task.
 - [Go packages](../reference/packages.md) — Browse declarations, methods and fields with links to source.
-- [Client SDK](sdk.md) — Build a custom React or Vue client from an embedded SDK archive.
+- [Client SDK](sdk.md) — Build a custom React or Vue client with `@assurrussa/flint-react` or `@assurrussa/flint-vue` and Vite HMR.
 - [React exports](../reference/sdk/react.md) — Look up components, helpers and types in the React SDK.
 - [Vue exports](../reference/sdk/vue.md) — Look up components, helpers and types in the Vue SDK.
 - [Artisan CLI commands](cli.md) — Use Artisan to create accounts, inspect the client manifest and diagnose a deployment.
 
 ## Upgrading
 
-- [Upgrading Flint](upgrading.md) — Update a Go module, replace an SDK archive and refresh the client lockfile.
-- [Compact panel migration](ux-upgrade.md) — Review the changes to navigation and record actions.
-- [Upgrade from an older host](upgrade-from-177.md) — Move an older installation to the current Laravel Go APIs.
+- [Upgrading Flint](upgrading.md) — Update Flint, `flint-assets`, optional adapters and custom React or Vue clients.
 
 Contributors can find the release procedure, historical notes and test
 plans in the [contributor guide](../CONTRIBUTING.md#maintainer-notes).

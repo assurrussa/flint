@@ -46,23 +46,6 @@ views unchanged.
 
 ![Export two orders and two columns in React on a narrow screen](starter-export-selection-react.png)
 
-<details lang="ru">
-<summary>Как выгрузить в XLSX заказы со всех страниц с текущими фильтрами</summary>
-
-Примените фильтры в списке заказов и выберите **Экспорт → XLSX**.
-Если открыли режим выбора записей, сначала нажмите **Выйти**.
-В файл попадут все доступные заказы в текущем порядке. Например,
-если фильтрам соответствуют 27 заказов, а на второй странице видны
-семь, в файле будет 27 строк данных и заголовок.
-
-Для ресурса включите формат `excel.XLSX` в `flint.Export[Order]()`.
-При вызове из Go передайте фильтры в `ExportRequest.Filters` и оставьте
-`RecordIDs` равным `nil`. Пустой срез идентификаторов вызовет ошибку.
-При каждом вызове `panel.Records().Export` сервер заново проверяет права
-на список и экспорт и применяет ограничения приложения.
-
-</details>
-
 ## Enable the operation
 
 Import `github.com/assurrussa/laravel-go-excel` as `excel` and configure the

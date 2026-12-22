@@ -72,16 +72,6 @@ For a complete file, select **Form** or **DataGrid** in the
 **Standalone components**. The standalone packages also export both
 components at their root. Use the subpaths to import just one control.
 
-<details lang="ru">
-<summary>Как установить только таблицу и форму без Inertia</summary>
-
-Скопируйте из `ui/sdk` архив `flint-react-components.tgz` или
-`flint-vue-components.tgz` и установите его через npm. В архиве уже есть
-стили и типы. Если приложение использует полный SDK Flint, подключите
-`/datagrid` и `/form` из него.
-
-</details>
-
 For a `Modal` or `Drawer`, use the panel SDK and
 [choose where focus goes after closing](component-gallery.md#return-focus-after-closing-a-modal-or-drawer).
 
