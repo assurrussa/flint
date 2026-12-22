@@ -381,19 +381,29 @@ test('the client card commits one car, leaves sibling drafts alone and checks ev
     await page.getByRole('option', { name: choice, exact: true }).click();
   };
   async function submit(p, key, code = 200) {
-    const reply = p.waitForResponse(r => r.url().endsWith('/sections/' + key));
-    await group(p, key).getByRole('button', { name: /^Save / }).click();
-    const response = await reply;
-    expect(response.request().method()).toBe('PATCH');
-    expect(response.status()).toBe(code);
-    return response.request().postDataJSON().values;
+    return test.step(`Save ${key} and expect ${code}`, async () => {
+      const save = group(p, key).getByRole('button', { name: /^Save / });
+      await expect(save).toBeEnabled();
+      const [response] = await Promise.all([
+        p.waitForResponse(r => r.url().endsWith('/sections/' + key)),
+        save.click(),
+      ]);
+      expect(response.request().method()).toBe('PATCH');
+      expect(response.status()).toBe(code);
+      return response.request().postDataJSON().values;
+    });
   }
   await expect(group(page, 'car')).toContainText('Hyundai Santa Fe 2013');
   const url = page.url();
   const other = await context.newPage();
   await other.goto(url);
+  await expect(group(other, 'car')).toContainText('Hyundai Santa Fe 2013');
   await editField(other, 'Car');
+  // Opening the editor focuses Make asynchronously. Let the picker open
+  // before moving focus to Year so it cannot reopen over the stale draft.
+  await expect(field(other, 'Make')).toBeFocused();
   await field(other, 'Year').fill('2019');
+  await expect(field(other, 'Make')).toHaveAttribute('aria-expanded', 'false');
   await editField(page, 'Name');
   await field(page, 'Name').fill('Alex Johnson');
   await editField(page, 'Note');
@@ -415,6 +425,8 @@ test('the client card commits one car, leaves sibling drafts alone and checks ev
   await expect(field(page, 'Note')).toHaveValue(overlong);
   await field(page, 'Note').fill('Ask for details.\nCall tomorrow.');
   expect(await submit(page, 'note')).toEqual({note: 'Ask for details.\nCall tomorrow.'});
+  await expect(group(page, 'note')).toContainText('Call tomorrow.');
+  await expect(field(other, 'Year')).toHaveValue('2019');
   await submit(other, 'car', 409);
   await expect(group(other, 'car').getByRole('alert')).toContainText('Sportage');
   await expect(group(other, 'car').getByRole('alert')).toContainText('Santa Fe');
