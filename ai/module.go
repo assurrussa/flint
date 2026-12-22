@@ -15,6 +15,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/internal/accesscheck"
 	"github.com/assurrussa/flint/internal/panelweb"
 	"github.com/assurrussa/flint/resource"
 )
@@ -97,6 +98,7 @@ func (t Tool) Review() Tool { t.CanApply = true; return t }
 
 // Config is immutable after registration. Authorize can narrow access for
 // each action, employee and record, including after an external model call.
+// The empty ID checks whether the user may see the tool in the panel.
 type Config struct {
 	Providers []ProviderConfig
 	Tools     []Tool
@@ -154,11 +156,42 @@ func New(c Config) flint.Module {
 			if !flint.Can(r.Context(), usePermission) {
 				return nil
 			}
+			visible := c.visibleTools(r.Context())
+			if len(visible) == 0 {
+				return nil
+			}
 			p := flint.From(r.Context())
-			state.Props["assistant"] = map[string]any{"tools": c.Tools, "draftURL": p.URL(draftPath), "applyURL": p.URL(applyPath)}
+			state.Props["assistant"] = map[string]any{"tools": visible, "draftURL": p.URL(draftPath), "applyURL": p.URL(applyPath)}
 			return nil
 		},
 	}
+}
+
+// Use only the request's bound grants for discovery. A record request always
+// reauthorizes independently using fresh access and the resource's own scope.
+func (c Config) visibleTools(ctx context.Context) []Tool {
+	d := accesscheck.From(ctx)
+	if d == nil || !accesscheck.AllowsMutation(ctx) {
+		return nil
+	}
+	permitted := func(key string, op resource.Operation) bool {
+		permission := flint.ResourcePermission(key, op)
+		scopes, err := d.Grants(ctx, permission)
+		return err == nil && len(scopes) > 0 && d.Check(ctx, permission, scopes...) == nil
+	}
+	var out []Tool
+	for _, t := range c.Tools {
+		if !permitted(t.Resource, resource.List) || t.CanApply && !permitted(t.Resource, resource.Update) ||
+			c.Authorize(ctx, t, "") != nil {
+			continue
+		}
+		if slices.ContainsFunc(c.Providers, func(p ProviderConfig) bool {
+			return p.allows(t) && (p.policy == nil || p.policy(ctx, t, ""))
+		}) {
+			out = append(out, t)
+		}
+	}
+	return out
 }
 
 type toolRef struct {
@@ -304,7 +337,19 @@ func (c Config) generate(ctx context.Context, ops operations, t Tool, q request,
 		if !p.allows(t) || (p.policy != nil && !p.policy(ctx, t, q.ID)) {
 			continue
 		}
-		if err := c.recheck(ctx, ops, t, q, text); err != nil {
+		recheck := func() error {
+			if err := c.recheck(ctx, ops, t, q, text); err != nil {
+				return err
+			}
+			// Reading a model can block. Revalidate host and provider settings
+			// after that read, at the point of disclosure in either direction.
+			if c.Authorize(ctx, t, q.ID) != nil || p.policy != nil && !p.policy(ctx, t, q.ID) ||
+				ctx.Err() != nil || modelCtx.Err() != nil {
+				return resource.ErrForbidden
+			}
+			return nil
+		}
+		if err := recheck(); err != nil {
 			return "", err
 		}
 		//nolint:contextcheck // Only the deadline and cancellation may cross the model boundary.
@@ -315,7 +360,7 @@ func (c Config) generate(ctx context.Context, ops operations, t Tool, q request,
 		if err != nil || !validText(output) {
 			continue
 		}
-		if err = c.recheck(ctx, ops, t, q, text); err != nil {
+		if err = recheck(); err != nil {
 			return "", err
 		}
 		return output, nil

@@ -55,24 +55,24 @@ func (c ClientSpec) Read(keys ...string) ClientSpec {
 }
 
 // DirectUpdate explicitly permits requesting this operation on the selected resources.
-func (r ClientSpec) DirectUpdate(keys ...string) ClientSpec {
-	r.invalid = r.invalid || r.client.DirectUpdate != nil || len(keys) == 0
-	r.client.DirectUpdate = append([]string{}, keys...)
-	return r
+func (c ClientSpec) DirectUpdate(keys ...string) ClientSpec {
+	c.invalid = c.invalid || c.client.DirectUpdate != nil || len(keys) == 0
+	c.client.DirectUpdate = append([]string{}, keys...)
+	return c
 }
 
 // BulkUpdate explicitly permits requesting this operation on the selected resources.
-func (r ClientSpec) BulkUpdate(keys ...string) ClientSpec {
-	r.invalid = r.invalid || r.client.BulkUpdate != nil || len(keys) == 0
-	r.client.BulkUpdate = append([]string{}, keys...)
-	return r
+func (c ClientSpec) BulkUpdate(keys ...string) ClientSpec {
+	c.invalid = c.invalid || c.client.BulkUpdate != nil || len(keys) == 0
+	c.client.BulkUpdate = append([]string{}, keys...)
+	return c
 }
 
 // QueueUpdate explicitly permits requesting this operation on the selected resources.
-func (r ClientSpec) QueueUpdate(keys ...string) ClientSpec {
-	r.invalid = r.invalid || r.client.QueueUpdate != nil || len(keys) == 0
-	r.client.QueueUpdate = append([]string{}, keys...)
-	return r
+func (c ClientSpec) QueueUpdate(keys ...string) ClientSpec {
+	c.invalid = c.invalid || c.client.QueueUpdate != nil || len(keys) == 0
+	c.client.QueueUpdate = append([]string{}, keys...)
+	return c
 }
 
 // Summary limits summaries to the listed resources already enabled for reads.

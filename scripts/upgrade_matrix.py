@@ -452,9 +452,13 @@ def cell(work, host, engine, client, database, runtime, doctor, check_fields):
             seconds = round(time.monotonic() - start, 3)
             browser.resume("verified")
     print(f"PASS upgrade {engine} {client} snapshot={stamp} restore={seconds}s")
-    return dict(engine=engine, client=client, status="pass", snapshotAt=stamp, restoreSeconds=seconds,
-                browser=True, worker=True, redelivery=True, revoked=True, restore=True,
-                sso=dict(source=original, target=migrated, restored=True), optional=extras)
+    result = dict(engine=engine, client=client, status="pass", snapshotAt=stamp, restoreSeconds=seconds,
+                  browser=True, worker=True, redelivery=True, revoked=True, restore=True,
+                  sso=dict(source=original, target=migrated, restored=True), optional=extras)
+    if mcp:
+        result["mcp"] = dict(personalKey=True, remoteGrant=True, lifetimeDays=30,
+                             pendingReplay=True, restored=True, externalProvider=False)
+    return result
 
 
 def rehearse(work, host, engines, clients, runtime, doctor, check_fields):
