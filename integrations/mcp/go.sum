@@ -1,7 +1,7 @@
 filippo.io/edwards25519 v1.2.0 h1:crnVqOiS4jqYleHd9vaKZ+HKtHfllngJIiOpNpoJsjo=
 filippo.io/edwards25519 v1.2.0/go.mod h1:xzAOLCNug/yB62zG1bQ8uziwrIqIuxhctzJT18Q77mc=
-github.com/assurrussa/flint v0.0.0-20261218122214-67f059812fed h1:xEXVvyEjd+9kg7wtTwLd2szbPEOGKwwld3d4N6iVY04=
-github.com/assurrussa/flint v0.0.0-20261218122214-67f059812fed/go.mod h1:4jrYanlXlmev8cJ958HykYCBNiU9NEXlVvlFMT6lUSE=
+github.com/assurrussa/flint v1.0.0-rc.1.0.20261222074330-5d253b6472b5 h1:lR1GRAowxoprTLnnj4YkQjxhsO4hChJ9IIl6DZ1l8zk=
+github.com/assurrussa/flint v1.0.0-rc.1.0.20261222074330-5d253b6472b5/go.mod h1:hfqR5xz+rsmAcYDL+kP6qXGWcXGF5VAPFfr3nYtEcmo=
 github.com/assurrussa/gocache v0.2.2 h1:Ca2Q+rjoxpEMjKtxpBNvo7U7y0beW3JjUgXCO38DjGE=
 github.com/assurrussa/gocache v0.2.2/go.mod h1:2phNxsjBMsJ8l9pu04tuhAKEOOVR2ZmU799DLgQZEo8=
 github.com/assurrussa/gonotify v0.7.1 h1:N2o/rdZ5avikeFV7+6DhiQtjmXQGvpHnaLDoEunZe0c=
