@@ -17,11 +17,18 @@ In `posts/requests.go` define a request struct. Import
 The keys match the form fields. The host rejects an empty title or body
 and bounds both values.
 
-<!-- source: examples/starter/posts/requests.go | type CreateRequest | func (f *CreateRequest) Rules -->
+<!-- source: examples/starter/posts/requests.go | type TagInput | type CreateRequest | func (f *CreateRequest) Rules -->
 ```go
+type TagInput struct {
+    Tags        []string `json:"tags"`
+    InstantTags []string `json:"instantTags"`
+    DraftTags   []string `json:"draftTags"`
+}
+
 type CreateRequest struct {
     Title string `json:"title"`
     Body  string `json:"body"`
+    TagInput
 }
 
 func (f *CreateRequest) Rules() validation.Rules {
@@ -39,7 +46,8 @@ Use Laravel's typed request validation in `posts/handlers.go`. The
 <!-- source: examples/starter/posts/handlers.go | type Handlers | func (h Handlers) Create -->
 ```go
 type Handlers struct {
-    Author func(*web.Request) string
+    Author   func(*web.Request) string
+    SaveTags func(context.Context, Post, TagInput, bool) error
 }
 
 func (h Handlers) Create(r *web.Request) *web.Response {
@@ -47,14 +55,16 @@ func (h Handlers) Create(r *web.Request) *web.Response {
     if err != nil {
         return web.Fail(err)
     }
-    return respond(Create(r.Context(), h.author(r), Content(input)))
+    return respond(h.save(r.Context(), Target{Author: h.author(r)}, input, true))
 }
 ```
 
 `web.Fail(err)` preserves Laravel's error response. For a JSON submission
 the field errors go back to the form with status 422. On success the
 handler converts only the editable data to a DTO and invokes the
-application's create operation.
+application's create operation. When the author submits tag selections,
+`h.save` calls the [host's tag writer](../examples/starter/bootstrap/post_tags.go)
+in the same transaction. An omitted selection preserves the existing links.
 
 <!-- source: examples/starter/posts/usecases.go | type Content | func Create -->
 ```go
@@ -118,7 +128,7 @@ func (h Handlers) Update(r *web.Request) *web.Response {
         return web.Fail(err)
     }
     target := Target{Author: h.author(r), ID: id, Revision: input.Revision}
-    return respond(Update(r.Context(), target, Content(input.CreateRequest)))
+    return respond(h.save(r.Context(), target, input.CreateRequest, false))
 }
 ```
 
@@ -137,7 +147,7 @@ type Target struct {
 }
 
 func Update(ctx context.Context, target Target, text Content) error {
-    return change(ctx, target, false, db.Values{"title": text.Title, "body": text.Body})
+    return change(ctx, target, false, db.Values{titleColumn: text.Title, "body": text.Body})
 }
 ```
 
@@ -209,6 +219,11 @@ func respond(err error) *web.Response {
         return web.NoContent()
     case errors.Is(err, errMissingAuthor):
         return web.Abort(http.StatusForbidden)
+    case errors.Is(err, ErrTagAccess):
+        return web.Abort(http.StatusForbidden)
+    case errors.Is(err, ErrTagChoice):
+        return web.JSON(map[string]string{"message": "Check the selected tags and try again."}).
+            WithStatus(http.StatusUnprocessableEntity)
     case errors.Is(err, errConflict):
         return web.Abort(http.StatusConflict)
     default:

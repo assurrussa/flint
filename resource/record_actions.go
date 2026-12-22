@@ -22,6 +22,7 @@ type ActionTarget struct {
 // RecordActionInfo is shared by the rows that grant the action.
 // RecordActionState carries any restriction specific to one row.
 type RecordActionInfo struct {
+	Tooltip       string            `json:"tooltip,omitempty"`
 	Key           string            `json:"key"`
 	Label         string            `json:"label"`
 	Labels        map[string]string `json:"labels,omitempty"`

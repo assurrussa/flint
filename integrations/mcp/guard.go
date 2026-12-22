@@ -80,7 +80,11 @@ func guard(parent context.Context, log *slog.Logger, access proposalAccess) mcp.
 			}
 			name := call.Params.Name
 			switch name {
-			case catalogTool, listTool, readTool:
+			case catalogTool, listTool, readTool, summaryTool:
+			case commandTool:
+				if !access.update || !uniqueCommandKeys(call.Params.Arguments) {
+					return failure(errInvalidRequest), nil
+				}
 			case createTool, updateTool, statusTool:
 				if !access.allow(name, call.Params.Arguments) {
 					return failure(errInvalidRequest), nil

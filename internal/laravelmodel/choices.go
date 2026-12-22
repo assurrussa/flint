@@ -12,9 +12,15 @@ import (
 	"github.com/assurrussa/flint/resource"
 )
 
+const listMode = "list"
+
 const invalidChoiceCode = "invalid_choice"
 
 func compileChoiceOptions(field resource.Field, typ reflect.Type) (map[string]string, error) {
+	if field.ChoiceMode != "" &&
+		(field.Kind != resource.MultiSelect || field.ChoiceMode != "local" && field.ChoiceMode != listMode) {
+		return nil, errors.New("choice mode requires a local or list multiselect")
+	}
 	if field.Kind != resource.Select && field.Kind != resource.MultiSelect {
 		if len(field.Options) != 0 {
 			return nil, errors.New("options require a select field")

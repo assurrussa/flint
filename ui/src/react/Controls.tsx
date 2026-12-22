@@ -1,4 +1,5 @@
-import { useId, useState, type ComponentPropsWithRef, type ReactNode } from 'react'
+import { useEffect, useId, type ComponentPropsWithRef, type ReactNode } from 'react'
+import { observeTooltips } from '../datagrid/tooltips.ts'
 import type { IconName } from '../shared/icons.ts'
 import { Icon } from './Icon.tsx'
 
@@ -23,15 +24,9 @@ export function Checkbox({ children, ...props }: Omit<ComponentPropsWithRef<'inp
 
 export function Tooltip({ text, children }: { text: string, children: (id: string) => ReactNode }) {
   const id = useId()
-  const [dismissed, setDismissed] = useState(false)
-  return <span className="flint-tooltip" onPointerEnter={() => setDismissed(false)} onFocus={() => setDismissed(false)}
-    onKeyDown={event => {
-      if (event.key === 'Escape' && !dismissed) {
-        event.stopPropagation()
-        setDismissed(true)
-      }
-    }}>
+  useEffect(() => observeTooltips(document), [])
+  return <span className="flint-tooltip" data-flint-tooltip={text} data-flint-description={id}>
     {children(id)}
-    <span id={id} role="tooltip" hidden={dismissed}>{text}</span>
+    <span id={id} hidden>{text}</span>
   </span>
 }

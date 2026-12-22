@@ -218,7 +218,7 @@ func TestStarterMCPProposals(t *testing.T) {
 	create, update := c.submitProducts(t)
 	c.checkDenied(t, update, c.product(t, "Desk Mat")["id"])
 	for _, p := range []proposed{create, update} {
-		applyFromPanel(t, browser, p)
+		applyFromPanel(t.Context(), t, browser, p)
 		c.checkStatus(t, p, "applied")
 	}
 	if c.product(t, "Studio lamp")["price"] != "48900" || c.product(t, "Desk Mat")["price"] != "129900" {
@@ -226,9 +226,8 @@ func TestStarterMCPProposals(t *testing.T) {
 	}
 }
 
-func applyFromPanel(t *testing.T, browser managedTestBrowser, p proposed) {
+func applyFromPanel(ctx context.Context, t *testing.T, browser managedTestBrowser, p proposed) {
 	t.Helper()
-	ctx := t.Context()
 	csrf := browser.csrf(ctx, t, p.ReviewPath)
 	data := browser.request(ctx, t, http.MethodGet, p.ReviewPath, nil, "", csrf, http.StatusOK)
 	var card struct {
@@ -266,6 +265,13 @@ func TestSeedMCPBrowserProposals(t *testing.T) {
 		"DATABASE_URL": "sqlite:" + filepath.Join(dir, "starter.sqlite"), "FLINT_BASE_PATH": "/panel",
 		"FLINT_MCP": "true", "FLINT_MCP_PROPOSALS": "true", "FLINT_DEMO_AUDIT": "true", "FLINT_STARTER_VIDEO": "false",
 		"FLINT_DEMO_MESSAGES": "false", "FLINT_BACKGROUND_OPERATIONS": "false",
+	}
+	commands := os.Getenv("FLINT_MCP_COMMANDS") == "true"
+	if commands {
+		maps.Copy(values, map[string]string{
+			"FLINT_MCP_COMMANDS": "true", "FLINT_DEMO_POSTS": "true", "FLINT_BACKGROUND_OPERATIONS": "auto",
+			"QUEUE_CONNECTION": "database", "DB_QUEUE_CONNECTION": "", "FILESYSTEM_DISK": "local",
+		})
 	}
 	remote := os.Getenv("FLINT_MCP_REMOTE_PROPOSALS") == "true"
 	if remote {
@@ -310,6 +316,10 @@ func TestSeedMCPBrowserProposals(t *testing.T) {
 	binary := os.Getenv("FLINT_TEST_STARTER_BIN")
 	if !filepath.IsAbs(binary) {
 		t.Fatal("MCP fixture requires the browser harness starter binary")
+	}
+	if commands {
+		seedMCPCommands(ctx, t, panel, browser, binary, dir, password, mcpEnvironment(values))
+		return
 	}
 	c := connectProposals(ctx, t, browser, binary, dir, "/panel", password, mcpEnvironment(values))
 	c.submitProducts(t)

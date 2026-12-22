@@ -13,6 +13,7 @@ import (
 
 	"github.com/assurrussa/flint/internal/adminauth"
 	"github.com/assurrussa/flint/internal/appearance"
+	"github.com/assurrussa/flint/internal/locale"
 	"github.com/assurrussa/flint/internal/panelstore"
 	"github.com/assurrussa/flint/internal/panelweb"
 )
@@ -46,10 +47,10 @@ func guestPreference(r *web.Request, name string) string {
 
 // GuestLanguage resolves a public language without loading a protected profile.
 func GuestLanguage(r *web.Request) string {
-	if language := r.URL.Query().Get("lang"); language == "ru" || language == "en" {
+	if language := locale.Base(r.URL.Query().Get("lang")); language == "ru" || language == "en" {
 		return language
 	}
-	if language := guestPreference(r, authLanguageCookie); language == "ru" || language == "en" {
+	if language := locale.Base(guestPreference(r, authLanguageCookie)); language == "ru" || language == "en" {
 		return language
 	}
 	first, _, _ := strings.Cut(strings.ToLower(r.Header.Get("Accept-Language")), ",")

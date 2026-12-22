@@ -18,10 +18,18 @@ async function openForm(page, name) {
 
 async function issue(page, form, resource) {
   await form.getByRole('checkbox', { name: resource, exact: true }).check();
+  const days = form.getByRole('spinbutton', { name: 'Access duration in days' });
+  await expect(days).toHaveValue('30');
+  await button(form, '7').click();
+  await expect(days).toHaveValue('7');
+  await days.fill('46');
+  await expect(form).toContainText('Expires');
   const pending = page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname === keysPath);
   await button(form, 'Create key').click();
   const response = await pending;
   expect(response.ok()).toBe(true);
+  const issued = (await response.json()).key;
+  expect(Date.parse(issued.expiresAt) - Date.parse(issued.createdAt)).toBe(46 * 86400000);
   expect(response.headers()['cache-control']).toContain('no-store');
   expect(response.headers()['x-inertia']).toBeUndefined();
   await expect(secret(page)).toBeVisible();

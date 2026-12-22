@@ -165,13 +165,14 @@ type Route struct {
 // destinations participate in breadcrumbs. Use an empty Path for a dynamic
 // breadcrumb without a corresponding list URL.
 type Navigation struct {
-	ID     string
-	Title  string
-	Titles map[string]string
-	Path   string
-	Parent string
-	Order  int
-	Hidden bool
+	Tooltip string `json:"tooltip,omitempty"`
+	ID      string
+	Title   string
+	Titles  map[string]string
+	Path    string
+	Parent  string
+	Order   int
+	Hidden  bool
 	// Icon names the sidebar icon. A dynamic badge can override it.
 	Icon string
 	// Group makes this destination a non-link heading for its visible children.
@@ -183,13 +184,14 @@ type Navigation struct {
 
 // NavigationItem is the permitted public projection of a destination.
 type NavigationItem struct {
-	ID     string            `json:"id"`
-	Title  string            `json:"title"`
-	Titles map[string]string `json:"titles,omitempty"`
-	URL    string            `json:"url,omitempty"`
-	Parent string            `json:"parent,omitempty"`
-	Group  bool              `json:"group,omitempty"`
-	Icon   string            `json:"icon,omitempty"`
+	Tooltip string            `json:"tooltip,omitempty"`
+	ID      string            `json:"id"`
+	Title   string            `json:"title"`
+	Titles  map[string]string `json:"titles,omitempty"`
+	URL     string            `json:"url,omitempty"`
+	Parent  string            `json:"parent,omitempty"`
+	Group   bool              `json:"group,omitempty"`
+	Icon    string            `json:"icon,omitempty"`
 }
 
 // HeaderLink contributes a shortcut to one visible navigation Destination or
@@ -197,6 +199,7 @@ type NavigationItem struct {
 // only for an authorized link and must scope its data to the current viewer.
 // Only positive counts are shown. Role previews skip these contributions.
 type HeaderLink struct {
+	Tooltip     string `json:"tooltip,omitempty"`
 	ID          string
 	Label       string
 	Labels      map[string]string
@@ -332,6 +335,7 @@ const (
 // Permission checks a registered RBAC grant against the request-bound RCU decision.
 // Load must scope its own data, including activity, to the current viewer.
 type DashboardWidget struct {
+	Tooltip     string `json:"tooltip,omitempty"`
 	staticLinks []ResourceListLink
 	Key         string                                 `json:"key"`
 	Title       string                                 `json:"title"`
@@ -363,6 +367,7 @@ type WidgetData struct {
 // WidgetItem links to an authorized panel destination. Create additionally
 // checks permission to open a resource's ordinary create form.
 type WidgetItem struct {
+	Tooltip     string            `json:"tooltip,omitempty"`
 	Label       string            `json:"label"`
 	Labels      map[string]string `json:"labels,omitempty"`
 	Detail      string            `json:"detail,omitempty"`
@@ -378,11 +383,12 @@ type WidgetItem struct {
 // icon set. A positive Count takes precedence over a localized Text label.
 // Tone may be neutral (default), primary, success, warning or danger.
 type NavigationBadge struct {
-	Icon  string            `json:"icon,omitempty"`
-	Count int               `json:"count,omitempty"`
-	Text  string            `json:"text,omitempty"`
-	Texts map[string]string `json:"texts,omitempty"`
-	Tone  string            `json:"tone,omitempty"`
+	Tooltip string            `json:"tooltip,omitempty"`
+	Icon    string            `json:"icon,omitempty"`
+	Count   int               `json:"count,omitempty"`
+	Text    string            `json:"text,omitempty"`
+	Texts   map[string]string `json:"texts,omitempty"`
+	Tone    string            `json:"tone,omitempty"`
 }
 
 // NavigationBadgeProvider returns an optional decoration for a visible destination ID.

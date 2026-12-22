@@ -147,6 +147,49 @@ A collection with a numeric revision advances once on a links-only change.
 A no-op preserves the revision. All writers for a versioned resource must
 advance the parent revision when changing its links.
 
+## Create a tag from a selector
+
+Add one creation policy to a searchable `BelongsToMany` selector. The
+application owns the catalog model, migrations, access rules and storage.
+For a short list of existing records, use `fields.ListChoices()` without a
+creation policy. A local search filters the loaded choices. The following
+example searches the mapped name column on the server.
+
+```go
+selector := flint.BelongsToMany[models.Post](
+    "tags", "Tags", "tags", visibleTags,
+    func(tag models.Tag) string { return tag.Name },
+    fields.Editable(), fields.SearchChoicesBy("name"),
+).AllowAttach(canAttachTag).
+    AllowDetach(canDetachTag).
+    CreateTemporaryUsing(tagDrafts).
+    Build()
+```
+
+| Builder method | What Enter does | Effect of cancelling |
+| --- | --- | --- |
+| `CreateOnSaveUsing(creator)` | Keeps the label locally until the post is saved | Nothing is written |
+| `CreateOnEnterUsing(creator)` | Creates a permanent catalog entry immediately | The entry remains, without a new link |
+| `CreateTemporaryUsing(drafts)` | Stages a private entry with the host | The client requests removal. The host expires abandoned drafts |
+
+An exact match selects the existing record. Only a successful parent
+write changes the links. The [creator contract](../tags/tags.go) checks
+permission separately from selection. Its `Authorize` method returns the
+current data scope. Use a unique key in that scope and return the visible
+canonical ID from `Create`, even when another writer created the tag first.
+Use the transaction in the supplied context for all writes.
+
+Only temporary mode needs `Keep`, `Take` and `Discard`. Bind each opaque
+token to the complete `tags.Key` and a host-defined expiry. A failed parent
+transaction rolls back consumption, so the author can correct the form.
+The selector rechecks the scoped IDs and the attach and detach policies.
+Creation needs a stable scope and a top-level form. Tree and dependent
+selectors keep their existing selection-only behavior. On creation-enabled
+fields, reserve the `~flint:new:` and `~flint:temp:` prefixes for pending values.
+
+See [My posts](standalone-forms.md#choose-and-create-tags) for a host-owned
+implementation using the same policy on a standalone form.
+
 ## Edit without a revision column
 
 The [training application](../examples/starter/web/testdata/consumer/training.go)

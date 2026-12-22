@@ -1,3 +1,4 @@
+import type { TextOptions } from '../form/length.ts'
 import type { Page } from '@inertiajs/core'
 
 import type { Appearance } from './appearance.ts'
@@ -15,12 +16,15 @@ export type EditorValue = FieldValue | string[]
 export type Values = Record<string, EditorValue>
 export type Localized = Partial<Record<Language, string>>
 
-export interface Field {
+export interface Field extends TextOptions {
+  translationInput?: { locale: string; source: string; sourceLocale: string; fallback?: string; fallbackLocale?: string }
+  translationHint?: string
+  rating?: { stars: number, once?: boolean, confirm?: boolean }
   slug?: { sources: string[], unicode?: boolean, prefix?: string }
   precognitive?: boolean
   key: string
   currency?: string
-  badges?: Record<string, { label: string; labels?: Localized; tone: 'neutral' | 'info' | 'warning' | 'success' | 'danger' }>
+  badges?: Record<string, { label: string; tooltip?: string; labels?: Localized; tone: 'neutral' | 'info' | 'warning' | 'success' | 'danger' }>
   label: string
   labels?: Localized
   kind: 'text' | 'textarea' | 'html' | 'richtext' | 'boolean' | 'integer'
@@ -35,6 +39,7 @@ export interface Field {
   required: boolean
   filter: boolean
   relationMany?: boolean
+  choiceMode?: 'local' | 'list'
   minItems?: number
   maxItems?: number
   sortable?: boolean
@@ -48,6 +53,7 @@ export interface Field {
 }
 
 export interface Filter {
+  tooltip?: string
   key: string
   label: string
   labels?: Localized
@@ -57,6 +63,8 @@ export interface Filter {
 }
 
 export interface FormGroup {
+  tooltip?: string
+  inline?: boolean
   key?: string
   saveIndependently?: boolean
   title: string
@@ -83,6 +91,7 @@ export interface When {
 export type FieldRules = { visibleWhen?: When, editableWhen?: When, requiredWhen?: When }
 
 export interface FormTab {
+  tooltip?: string
   sections?: FormGroup[]
   key: string
   title: string
@@ -102,6 +111,8 @@ export interface GridView {
 }
 
 export interface ResourcePresentation {
+  tooltip?: string
+  rowActionTooltips?: Partial<Record<RowAction, string>>
   lazyDetail?: boolean
   viewLayout?: FormLayout
   createLayout?: FormLayout
@@ -137,6 +148,7 @@ export interface Resource {
 }
 
 export interface NavigationLink {
+  tooltip?: string
   id?: string
   icon?: string
   title: string
@@ -147,12 +159,14 @@ export interface NavigationLink {
 }
 
 export interface NavigationGroup {
+  tooltip?: string
   id: string
   title: string
   titles?: Localized
 }
 
 export interface NavigationBadge {
+  tooltip?: string
   icon?: string
   count?: number
   text?: string
@@ -264,7 +278,8 @@ export interface SettingItem {
 }
 
 export interface ShellProps {
-  headerLinks?: { id: string, label: string, labels?: Record<string, string>, icon?: string, count?: number, url: string }[]
+  assistant?: import('./assistant.ts').Assistant
+  headerLinks?: { tooltip?: string, id: string, label: string, labels?: Record<string, string>, icon?: string, count?: number, url: string }[]
   notificationCenter?: import('./inbox.ts').NotificationCenter
   operationCenter?: import('./operations.ts').OperationCenter
   recordNavigation?: { url: string, resources: string[], badgeSeconds: number }
@@ -323,6 +338,7 @@ export interface SettingComponentProps<T = Record<string, unknown>> extends Slot
 }
 
 export interface RecordData {
+  lockedRatings?: Record<string, boolean>
   id: string
   revision?: string
   snapshot?: string
@@ -345,6 +361,7 @@ export interface ListRecord extends RecordData {
   rowActions?: BulkUpdateAction[]
   recordActions?: { key: string; url: string; disabled?: string; disabledLabels?: Localized; description?: RecordAction }[]
   values: Record<string, FieldValue>
+  fieldTooltips?: Record<string, string>
   fieldLinks?: Record<string, string>
   fileInfo?: Record<string, { mime?: string, preview?: 'image' | 'video', size?: number }>
   editUrl?: string
@@ -353,12 +370,14 @@ export interface ListRecord extends RecordData {
 }
 
 export interface BulkUpdateAction {
+  tooltip?: string
   url: string
   label: string
   labels?: Localized
 }
 
 export interface RecordAction {
+  tooltip?: string
   key: string
   primary?: boolean
   label: string
@@ -436,7 +455,7 @@ export interface ListProps extends ShellProps {
   inlineChoices?: Record<string, FieldChoice[]>
   formQuery?: string
   detailAttachments?: boolean
-  titleAction?: { url?: string; label: string; labels?: Localized }
+  titleAction?: { tooltip?: string; url?: string; label: string; labels?: Localized }
   resource: Resource
   rows?: ListRecord[]
   filters?: Record<string, string>
@@ -565,6 +584,10 @@ export interface ReactiveForm {
 }
 
 export interface SectionDescriptor {
+  tooltip?: string
+  relations?: Record<string, string[]>
+  lockedRatings?: Record<string, boolean>
+  relationChoices?: Record<string, FieldChoice[]>
   key: string
   /** Stable record identity when multiple records share the same section URL. */
   targetKey?: string
@@ -575,6 +598,10 @@ export interface SectionDescriptor {
 
 /** An independent section returned by flint.EditSections, ready for SectionEditor. */
 export interface SectionForm extends SectionDescriptor {
+  inline?: boolean
+  title?: string
+  titles?: Localized
+  searchUrl?: string
   targetKey: string
   fields: Field[]
   choices?: Record<string, FieldChoice[]>
@@ -661,6 +688,7 @@ export interface FormProps extends ShellProps {
   mode: 'create' | 'edit'
   choices?: Record<string, FieldChoice[]>
   choiceSearchUrls?: Record<string, string>
+  tagCreation?: Record<string, import('./choiceSearch.ts').TagCreation>
   treeChoiceUrls?: Record<string, string>
   record?: RecordData
   submitUrl?: string

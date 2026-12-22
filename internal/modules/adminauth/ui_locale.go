@@ -3,6 +3,8 @@ package adminauth
 import (
 	_ "embed"
 	"encoding/json"
+
+	"github.com/assurrussa/flint/internal/locale"
 )
 
 //go:embed auth.ru.json
@@ -18,7 +20,7 @@ var authRussian = func() map[string]string {
 
 // Text translates embedded account forms using the resolved UI language.
 func Text(lang, text string) string {
-	if lang == "ru" {
+	if locale.Base(lang) == "ru" {
 		if translated, ok := authRussian[text]; ok {
 			return translated
 		}

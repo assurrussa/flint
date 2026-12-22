@@ -12,8 +12,9 @@ function FilterControl({ filter, value }: { filter: ListFilter, value: string })
   const id = 'filter-' + filter.key
   const name = 'filter.' + filter.key
   const label = localized(language, filter.label, filter.labels)
+  const tip = filter.tooltip && t(filter.tooltip)
   if (filter.kind === 'toggle') {
-    return <label className="flint-filter-toggle">
+    return <label className="flint-filter-toggle" data-flint-tooltip={tip}>
       <input id={id} name={name} type="checkbox" value="true" defaultChecked={toggleChecked(value, filter.defaultChecked)} />
       {label}
     </label>
@@ -24,7 +25,7 @@ function FilterControl({ filter, value }: { filter: ListFilter, value: string })
     const inputMode = filter.kind === 'int_range' ? 'numeric'
       : filter.kind === 'decimal_range' || filter.kind === 'number_range' ? 'decimal' : undefined
     return (
-      <div className="flint-field">
+      <div className="flint-field" data-flint-tooltip={tip}>
         <label htmlFor={id + '-from'}>{label}</label>
         <div className="flint-range-filter">
           <input id={id + '-from'} name={name + '.from'} type={inputType} inputMode={inputMode}
@@ -37,7 +38,7 @@ function FilterControl({ filter, value }: { filter: ListFilter, value: string })
     )
   }
   return (
-    <div className="flint-field">
+    <div className="flint-field" data-flint-tooltip={tip}>
       <label htmlFor={id}>{label}</label>
       {filter.choices ? (
           <select id={id} name={name} defaultValue={value}>

@@ -200,7 +200,7 @@ func editPost(r *web.Request) *web.Response {
     if err != nil {
         return web.Fail(err)
     }
-    return flint.To(r, updatePost, id).RenderForm(form.Form{
+    return renderPostForm(r, flint.To(r, updatePost, id), id, form.Form{
         Fields: postFields(), Submit: "Save changes", Success: "Post saved.",
         Values: map[string]any{
             postTitleKey: post.Title, "body": post.Body, starterRevisionColumn: strconv.FormatInt(post.Revision, 10),
@@ -227,7 +227,7 @@ func (h Handlers) Create(r *web.Request) *web.Response {
     if err != nil {
         return web.Fail(err)
     }
-    return respond(Create(r.Context(), h.author(r), Content(input)))
+    return respond(h.save(r.Context(), Target{Author: h.author(r)}, input, true))
 }
 ```
 

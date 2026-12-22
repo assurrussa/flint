@@ -26,6 +26,10 @@ func (s *Service) installProposals(journal bool) error {
 		if !journal {
 			return errors.New("flint: MCP proposals require Config.Journal")
 		}
+		if custom, ok := s.sections[spec.Key]; ok {
+			s.proposals[spec.Key] = &sectionWriter{sectionPlan{custom, spec}}
+			continue
+		}
 		plan, err := laravelmodel.CompileProposals(s.models[spec.Key], spec, s.models, s.specs)
 		if err != nil {
 			return fmt.Errorf("flint: MCP proposals for %q: %w", spec.Key, err)
@@ -54,7 +58,11 @@ func (s *Service) createContract(key string) string {
 	targets := make(map[string]Resource)
 	for _, field := range fields {
 		if field.Target != "" {
-			targets[field.Target] = s.spec(field.Target)
+			target := s.spec(field.Target)
+			// The RC1 fingerprint excludes unrelated operation declarations.
+			target.Summary = nil
+			clearWriteSpec(&target)
+			targets[field.Target] = target
 		}
 	}
 	data, err := json.Marshal([]any{fields, targets})
@@ -75,6 +83,10 @@ func (s *Service) spec(key string) Resource {
 
 func (s *Service) proposalOption(ctx context.Context, spec Resource) mcpOption {
 	out := mcpOption{Resource: spec}
+	if len(spec.Summary) != 0 && s.host.CheckBoundPermission(ctx, MCPSummary, true) != nil {
+		out.Summary = nil
+	}
+	clearWriteSpec(&out.Resource)
 	out.ProposeCreate, out.ProposeUpdate = nil, nil
 	plan := s.proposals[spec.Key]
 	if plan == nil || s.proposalPermission(ctx) != nil {
@@ -82,6 +94,15 @@ func (s *Service) proposalOption(ctx context.Context, spec Resource) mcpOption {
 	}
 	if len(spec.ProposeUpdate) > 0 && plan.Authorize(ctx, resource.Update) == nil {
 		out.ProposeUpdate = spec.ProposeUpdate
+		if len(spec.DirectUpdate) > 0 && s.host.CheckBoundPermission(ctx, MCPWrite, true) == nil {
+			out.DirectUpdate = spec.DirectUpdate
+		}
+		if len(spec.BulkUpdate) > 0 && s.host.CheckBoundPermission(ctx, MCPBulk, true) == nil {
+			out.BulkUpdate = spec.BulkUpdate
+			if s.host.QueueAvailable() {
+				out.QueueUpdate = spec.QueueUpdate
+			}
+		}
 	}
 	if len(spec.ProposeCreate) == 0 || plan.Authorize(ctx, resource.Create) != nil {
 		return out

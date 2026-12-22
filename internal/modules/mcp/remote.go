@@ -35,8 +35,10 @@ type Identity struct {
 
 // RemoteClient pins an OAuth client ID to its maximum set of operations on resources.
 type RemoteClient struct {
-	ID, Name                           string
-	Read, ProposeCreate, ProposeUpdate []string
+	DirectUpdate, BulkUpdate, QueueUpdate []string
+	Summary                               []string
+	ID, Name                              string
+	Read, ProposeCreate, ProposeUpdate    []string
 }
 
 // RemoteConfig belongs to the transport. ResolveAccount returns the unique,
@@ -59,6 +61,10 @@ func RemoteModule(cfg Config, remote RemoteConfig, transport laravel.Package, sp
 	for i := range remote.Clients {
 		client := &remote.Clients[i]
 		client.Read = slices.Clone(client.Read)
+		client.DirectUpdate = slices.Clone(client.DirectUpdate)
+		client.BulkUpdate = slices.Clone(client.BulkUpdate)
+		client.QueueUpdate = slices.Clone(client.QueueUpdate)
+		client.Summary = slices.Clone(client.Summary)
 		client.ProposeCreate = slices.Clone(client.ProposeCreate)
 		client.ProposeUpdate = slices.Clone(client.ProposeUpdate)
 	}
@@ -73,6 +79,7 @@ func RemoteModule(cfg Config, remote RemoteConfig, transport laravel.Package, sp
 			mod.Migrations = nil
 		}
 		for i := range pkg.specs {
+			clearWriteSpec(&pkg.specs[i])
 			pkg.specs[i].ProposeCreate, pkg.specs[i].ProposeUpdate = nil, nil
 		}
 	}
@@ -95,6 +102,14 @@ func (s *Service) validateRemote() error {
 			return errors.New("flint: invalid or duplicate remote MCP client")
 		}
 		seen[client.ID] = true
+		if !s.validClientWrites(client) {
+			return errors.New("flint: invalid MCP client write selection")
+		}
+		for i, key := range client.Summary {
+			if !slices.Contains(client.Read, key) || len(s.spec(key).Summary) == 0 || slices.Contains(client.Summary[:i], key) {
+				return errors.New("flint: invalid remote MCP summary")
+			}
+		}
 		if !s.validReadKeys(client.Read) || !s.validProposalKeys(client, client.ProposeCreate, resource.Create) ||
 			!s.validProposalKeys(client, client.ProposeUpdate, resource.Update) {
 			return errors.New("flint: invalid or duplicate remote MCP resource, operation or dependency")
@@ -136,11 +151,11 @@ func (s *Service) remotePermission(ctx context.Context) error {
 // A session lasts one HTTP request. Bind the final response to the very same
 // grant and access generation that admitted the request, even on reissue.
 type mcpRemoteSession struct {
-	row               mcpRemoteRow
-	propose, browser  bool
-	options, returned map[remoteOperation]bool
-	expiry            time.Time
-	generation        uint64
+	row                              mcpRemoteRow
+	propose, browser, summary, write bool
+	options, returned                map[remoteOperation]bool
+	expiry                           time.Time
+	generation                       uint64
 
 	mu        sync.Mutex
 	disclosed map[string]bool
@@ -163,6 +178,7 @@ func (s *Service) OpenRemoteMCP(ctx context.Context, identity Identity) (*Reader
 	}
 	session := &mcpRemoteSession{
 		row: row, expiry: identity.ExpiresAt, disclosed: make(map[string]bool), snapshots: make(map[string]bool),
+		write:   slices.Contains(identity.Scopes, "flint.write"),
 		propose: slices.Contains(identity.Scopes, "flint.propose"), returned: make(map[remoteOperation]bool),
 	}
 	reader := &Reader{service: s, remote: session}
@@ -171,8 +187,10 @@ func (s *Service) OpenRemoteMCP(ctx context.Context, identity Identity) (*Reader
 		return nil, err
 	}
 	session.generation = call.generation
+	reader.summary = reader.summaryTool(ctx, call)
 	if call.service.remoteProposals {
 		reader.remoteTools(ctx, call)
+		reader.commands = call.commandTool(ctx)
 	}
 	if err = call.finish(ctx); err != nil {
 		return nil, err
@@ -231,10 +249,16 @@ func (reader *Reader) CheckRemote(ctx context.Context) error {
 	}
 	session := reader.remote
 	session.mu.Lock()
+	summary := session.summary
 	keys := slices.Sorted(maps.Keys(session.disclosed))
 	returned := maps.Clone(session.returned)
 	snapshots := slices.Collect(maps.Keys(session.snapshots))
 	session.mu.Unlock()
+	if summary {
+		if err = call.service.host.CheckBoundPermission(ctx, MCPSummary, true); err != nil {
+			return err
+		}
+	}
 	for _, id := range snapshots {
 		row, e := findProposal(ctx, proposalRows(ctx).WhereEq("id", id).WhereEq(proposalOwner, call.owner()))
 		if e != nil {
@@ -264,11 +288,11 @@ func (call *mcpCall) checkReadPolicies(ctx context.Context, keys []string) error
 }
 
 func (call *mcpCall) finishRead(ctx context.Context, keys ...string) error {
-	if call.remote == nil {
-		return call.finish(ctx)
-	}
 	if err := call.checkReadPolicies(ctx, keys); err != nil {
 		return err
+	}
+	if call.remote == nil {
+		return nil
 	}
 	session := call.remote
 	session.mu.Lock()

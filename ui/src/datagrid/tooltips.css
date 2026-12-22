@@ -1,0 +1,18 @@
+@layer flint.components {
+.flint-floating-tip {
+  position: fixed;
+  z-index: 1100;
+  pointer-events: none;
+  overflow-wrap: anywhere;
+  max-height: calc(100dvh - 1rem);
+  overflow: hidden;
+  max-width: min(22rem, calc(100vw - 1rem));
+  background: var(--flint-ink, #172333);
+  color: var(--flint-surface, white);
+  border-radius: var(--flint-control-radius, .5rem);
+  padding: .4rem .65rem;
+  font-size: .875rem;
+  line-height: 1.4;
+  box-shadow: 0 4px 12px rgb(0 0 0 / .14);
+}
+}

@@ -56,6 +56,7 @@ const heading = computed(() => recordTitle(props.resource, props.record && manag
   ? { ...props.record, values: { ...props.record.values, ...manages.value.values } } : props.record, state.value.section))
 const layout = computed(() => formLayout(props))
 const sections = computed(() => formSections(props, locale.value.language, state.value.tus, state.value.values, state.value))
+const inlineOnly = computed(() => !!state.value.section && sections.value.every(tab => tab.groups.every(group => group.inline)))
 const selected = shallowRef(sections.value[0]!.key)
 const shown = computed(() => sections.value.filter(shownSection))
 const wizardPage = computed(() => editor.wizard && wizardView(props, state.value, sections.value, locale.value.language, editor.wizard.move))
@@ -125,7 +126,7 @@ function apply(event: MouseEvent) {
             <a v-for="link in formLinks" :key="link.url" class="flint-button flint-button-secondary" :href="link.url"
                :target="link.newTab ? '_blank' : undefined" :rel="link.newTab ? 'noopener' : undefined"
                @click="link.newTab || editor.leave($event, link.url)">{{ localizedTitle(locale.language, link) }}</a>
-            <button v-if="saveInHeading && submitUrl" class="flint-button" type="submit" form="flint-page-editor"
+            <button v-if="!inlineOnly && saveInHeading && submitUrl" class="flint-button" type="submit" form="flint-page-editor"
                     data-flint-save="" :disabled="saveDisabled"><Icon name="check" />{{ t('Save') }}</button>
           </div>
           <button v-if="background?.surface === 'drawer' && layout?.size !== 'full'" type="button"
@@ -138,7 +139,7 @@ function apply(event: MouseEvent) {
         <div :class="hasAside ? 'flint-form-shell' : 'flint-form-content'">
         <form ref="form" :id="page ? 'flint-page-editor' : undefined" :data-editor-page="page ? mode : undefined" :data-preview="previewAside || undefined"
               class="flint-panel flint-form" :novalidate="!!wizardPage" :data-wizard="wizardPage?.step"
-              @submit.prevent.stop="wizardPage ? wizardPage.advance() : submitUrl && editor.submit('save', false, ($event as SubmitEvent).submitter?.hasAttribute('data-continue'))">
+              @submit.prevent.stop="wizardPage ? wizardPage.advance() : !inlineOnly && submitUrl && editor.submit('save', false, ($event as SubmitEvent).submitter?.hasAttribute('data-continue'))">
           <template v-if="wizardPage">
             <button hidden type="submit" tabindex="-1" :disabled="wizardPage.controls.busy" />
             <WizardProgress v-bind="wizardPage.controls" />
@@ -146,7 +147,7 @@ function apply(event: MouseEvent) {
           </template>
           <div v-if="tabs" ref="strip" role="tablist" :aria-label="t('Form sections')" class="flint-form-tabs"
                @keydown="moveTab($event, key => selected = key)">
-            <button v-for="(section, i) in sections" :key="section.key" type="button" role="tab" :hidden="!shownSection(section)"
+            <button v-for="(section, i) in sections" :key="section.key" type="button" role="tab" :data-flint-tooltip="section.tooltip" :hidden="!shownSection(section)"
                     :id="prefix + 'flint-tab-' + i" :aria-controls="prefix + 'flint-section-' + i" :aria-selected="!relation && active === section"
                     :tabindex="!relation && active === section ? 0 : -1" :value="section.key" @click="selected = section.key">
               {{ section.label }}
@@ -170,7 +171,7 @@ function apply(event: MouseEvent) {
                :hidden="!!relation || !!wizardPage?.summary || section !== active" class="flint-form-section"
                :inert="state.wizard?.pending === 'load' || state.wizard?.pending === 'check' || undefined">
             <div class="flint-section-groups">
-              <FieldGroup v-for="(group, n) in section.groups" :key="n" :group="group">
+              <FieldGroup v-for="(group, n) in section.groups" :key="n" :group="group" :editor="editor">
                 <div class="flint-section-fields" :data-columns="group.columns">
                   <div v-for="field in group.fields" :key="field.key" :hidden="field.concealed" class="flint-form-control"
                        @focusout="field.precognitive && editor.validateField(field.key)">
@@ -222,10 +223,10 @@ function apply(event: MouseEvent) {
               <button v-if="nested" type="button" class="flint-button flint-button-secondary" @click="editor.dismiss()">{{ t('Cancel') }}</button>
               <a v-else :href="backUrl ?? resource.url" @click="editor.leave">{{ t('Cancel') }}</a>
               <WizardActions v-if="wizardPage" v-bind="wizardPage.controls" />
-              <button v-else-if="submitUrl && !saveInHeading" class="flint-button" type="submit" data-flint-save="" :disabled="saveDisabled">
+              <button v-else-if="!inlineOnly && submitUrl && !saveInHeading" class="flint-button" type="submit" data-flint-save="" :disabled="saveDisabled">
                 <Icon name="check" />{{ t('Save') }}
               </button>
-              <button v-if="!wizardPage && hasRelations && !nested && submitUrl" type="submit" class="flint-button flint-button-secondary"
+              <button v-if="!inlineOnly && !wizardPage && hasRelations && !nested && submitUrl" type="submit" class="flint-button flint-button-secondary"
                 data-continue="" :disabled="wholeFormBlocked(state) || !editorUploadsReady(state)">{{ t('Save and continue editing') }}</button>
             </footer>
           </div>

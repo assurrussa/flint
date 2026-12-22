@@ -33,13 +33,15 @@ func clonePresentation(p *resource.Presentation) *resource.Presentation { return
 
 // ClonePresentation returns a deep copy of p, or nil when p is empty.
 func ClonePresentation(p *resource.Presentation) *resource.Presentation {
-	if p == nil || (!p.LazyDetail && p.View == "" && p.Edit == "" && p.Create == "" &&
+	if p == nil || (!p.LazyDetail && p.Tooltip == "" && len(p.RowActionTooltips) == 0 &&
+		p.View == "" && p.Edit == "" && p.Create == "" &&
 		p.TitleField == "" && p.PreviewField == "" && len(p.Tabs) == 0 &&
 		p.Grid == nil && p.ViewLayout == nil && p.CreateLayout == nil && p.EditLayout == nil &&
 		len(p.Rules) == 0 && len(p.Duplicate) == 0 && len(p.Inline) == 0) {
 		return nil
 	}
 	result := *p
+	result.RowActionTooltips = maps.Clone(p.RowActionTooltips)
 	result.Tabs = cloneTabs(p.Tabs)
 	result.Grid = CloneGridPresentation(p.Grid)
 	result.Inline = slices.Clone(p.Inline)
@@ -111,6 +113,13 @@ func cloneTabs(tabs []resource.FormTab) []resource.FormTab {
 func validatePresentation(p *resource.Presentation, fields []resource.Field) error {
 	if p == nil {
 		return nil
+	}
+	for key := range p.RowActionTooltips {
+		switch key {
+		case resource.RowView, resource.RowEdit, resource.RowDelete, resource.RowRestore:
+		default:
+			return fmt.Errorf("unknown row action tooltip %q", key)
+		}
 	}
 	switch p.View {
 	case "", resource.Modal, resource.Drawer:

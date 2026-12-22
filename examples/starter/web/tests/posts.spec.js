@@ -173,6 +173,74 @@ test('personal posts use native Laravel requests and the shared shell without re
   await expect(second.getByRole('textbox', { name: 'Body', exact: true })).toHaveValue(drafts.saved.body);
 });
 
+test('personal post tags are created at the selected time, isolated until saved and cleared explicitly', async ({ page }) => {
+  const id = Date.now().toString(36);
+  const onSave = 'Winter ' + id;
+  const immediate = 'Summer ' + id;
+  const temporary = 'Autumn ' + id;
+  const title = 'Tagged article ' + id;
+  const picker = name => page.getByRole('combobox', { name, exact: true });
+  const chip = name => button(page, 'Remove ' + name);
+  async function tag(field, value) {
+    const input = picker(field);
+    await input.fill(value);
+    await input.press('Enter');
+    await expect(chip(value)).toBeVisible();
+  }
+  async function inCatalog(value) {
+    const response = await page.request.get(list + '/tags', { params: { q: value } });
+    expect(response.ok()).toBeTruthy();
+    return (await response.json()).choices.filter(option => option.label === value).length;
+  }
+  await link(page, 'My posts').click();
+  await link(page, 'New post').click();
+  await tag('Tags on save', onSave);
+  await tag('Instant tags', immediate);
+  await tag('Temporary tags', temporary);
+  expect(await inCatalog(onSave)).toBe(0);
+  expect(await inCatalog(immediate)).toBe(1);
+  expect(await inCatalog(temporary)).toBe(0);
+  const discarded = page.waitForResponse(res => res.url().endsWith(list + '/tags') &&
+    res.request().method() === 'POST' && res.request().postDataJSON().discard);
+  await link(page.getByRole('navigation', { name: 'Administration' }), 'My posts').click();
+  await button(page, 'Discard changes').click();
+  expect((await discarded).ok()).toBeTruthy();
+  expect(await inCatalog(onSave)).toBe(0);
+  expect(await inCatalog(immediate)).toBe(1);
+  expect(await inCatalog(temporary)).toBe(0);
+
+  await link(page, 'New post').click();
+  await page.getByRole('textbox', { name: 'Title', exact: true }).fill(title);
+  await tag('Tags on save', onSave);
+  await tag('Instant tags', immediate);
+  await tag('Temporary tags', temporary);
+  await button(page, 'Create post').click();
+  await expect(page.getByRole('textbox', { name: 'Body', exact: true })).toHaveAttribute('aria-invalid', 'true');
+  await expect(chip(temporary)).toBeVisible();
+  await page.getByRole('textbox', { name: 'Body', exact: true }).fill('Visible only to its author');
+  await button(page, 'Create post').click();
+  const edit = link(page.getByRole('row').filter({ hasText: title }), 'Edit');
+  await edit.click();
+  for (const label of [onSave, immediate, temporary]) {
+    await expect(chip(label)).toBeVisible();
+    expect(await inCatalog(label)).toBe(1);
+  }
+  await page.setViewportSize({ width: 360, height: 780 });
+  await chip(temporary).click();
+  const all = page.locator('.flint-choice-picker').filter({ has: picker('Tags on save') });
+  await button(all, 'Clear all').click();
+  await expect(chip(onSave)).toHaveCount(0);
+  await expect(chip(immediate)).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  await page.setViewportSize({ width: 1366, height: 900 });
+  await button(page, 'Save changes').click();
+  await edit.click();
+  await expect(chip(immediate)).toBeVisible();
+  await expect(chip(onSave)).toHaveCount(0);
+  await expect(chip(temporary)).toHaveCount(0);
+  expect(await inCatalog(temporary)).toBe(1);
+});
+
 for (const failure of ['veto', 'offline']) {
   test(`retry only the read after a confirmed post or row action (${failure})`, async ({ page }, info) => {
     await link(page, 'My posts').click();

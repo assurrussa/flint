@@ -34,7 +34,7 @@ export function DashboardPage({ appearanceSettingsUrl, resources = [], dashboard
         <ul className="flint-dashboard-list">
           {links.map(resource => (
             <li key={resource.url}>
-              <Link href={resource.url} aria-description={resource.label || undefined} title={resource.tooltip}>
+              <Link href={resource.url} aria-description={resource.label || undefined} title={resource.help ? undefined : resource.tooltip} data-flint-tooltip={resource.help}>
                 <Icon name={resource.icon} /><span>{resource.text}</span>
                 {resource.label && <span className="flint-nav-badge" data-tone={resource.tone} aria-hidden="true">{resource.label}</span>}
                 <Icon name="chevron" />

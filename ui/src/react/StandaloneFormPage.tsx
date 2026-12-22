@@ -4,7 +4,8 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } fr
 import { Form } from '../form/react/Form.tsx'
 import { localizedTitle } from '../shared/locale.ts'
 import { pageBack, pageShell } from '../shared/page.ts'
-import { createStandaloneForm, formProps, type StandaloneFormProps } from '../shared/standaloneForm.ts'
+import { createStandaloneForm, formProps, standaloneChoices, type StandaloneFormProps } from '../shared/standaloneForm.ts'
+import { ChoicePicker } from './ChoicePicker.tsx'
 import { focusFirstInvalid } from '../shared/writeState.ts'
 import { useDraftGuard, useLocale } from './hooks.ts'
 import { Alert, Button, PageHeader, Panel } from './primitives.tsx'
@@ -27,7 +28,9 @@ function Editor({ form, title, ...shell }: StandaloneFormProps & { title: string
     <div className="flint-edit" ref={container}>
       <PageHeader title={title} back={pageBack(shell, form.back, language)} />
       <Panel>
-        <Form {...formProps(form, state, t)} onChange={editor.change} onSubmit={editor.submit}>
+        <Form {...formProps(form, state, t)} onChange={editor.change} onSubmit={editor.submit}
+          renderSelection={field => <ChoicePicker {...standaloneChoices(field)} value={field.selected}
+            onChange={next => { if (Array.isArray(next)) editor.change(field.key, next) }} />}>
           {state.message && <p role="alert" tabIndex={-1} className="flint-alert">{t(state.message)}</p>}
           {state.retryReturn ? <Alert tone="success" actions={
             <Button loading={state.leaving} onClick={() => void editor.leave(router, language)}>{t('Continue')}</Button>

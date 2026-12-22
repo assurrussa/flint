@@ -15,6 +15,11 @@ import (
 // ItemOption customizes the presentation of a shortcut.
 type ItemOption func(*flint.WidgetItem)
 
+// Tooltip sets plain text help for a shortcut.
+func Tooltip(text string) ItemOption {
+	return func(item *flint.WidgetItem) { item.Tooltip = text }
+}
+
 // Labels supplies translations of a shortcut's label.
 func Labels(labels map[string]string) ItemOption {
 	copied := maps.Clone(labels)
@@ -50,6 +55,12 @@ func Create(key, label string, options ...ItemOption) flint.WidgetItem {
 // Span overrides the default width in a twelve-column grid.
 func (s ActionsSpec) Span(n int) ActionsSpec {
 	s.widget.Span = n
+	return s
+}
+
+// Tooltip sets plain text help for this widget's heading.
+func (s ActionsSpec) Tooltip(text string) ActionsSpec {
+	s.widget.Tooltip = text
 	return s
 }
 

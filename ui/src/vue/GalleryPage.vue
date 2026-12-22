@@ -4,6 +4,9 @@ import type { GridLayout, GridSort } from '../datagrid/contract.ts'
 import DataGrid from '../datagrid/vue/DataGrid.vue'
 import type { ShellProps } from '../shared/contracts.ts'
 import { gallerySlugControl, type GallerySlug } from '../shared/gallery.ts'
+import Rating from './Rating.vue'
+import ChoicePicker from './ChoicePicker.vue'
+import type { ChoiceValue } from '../shared/choiceSearch.ts'
 import EditorField from './EditorField.vue'
 import Icon from './Icon.vue'
 import { confirmGalleryReset, galleryDraft, galleryGrid, galleryLayout, galleryNotification, saveGalleryLayout } from '../shared/gallery.ts'
@@ -44,9 +47,12 @@ function followExample(event: MouseEvent) {
   if (event.target instanceof HTMLAnchorElement) showExamples.value = false
 }
 const generation = ref(0)
+const rating = ref('3')
+const chosen = ref<ChoiceValue>(['info'])
 const tone = ref('info')
 const badge = ref(true)
 const options = computed(() => feedbackExamples(t))
+const choices = computed(() => options.value.map(({ key, label }) => ({ value: key, label })))
 const selectedTone = computed(() => options.value.find(option => option.key === tone.value) ?? options.value[0])
 const validate = ref(false)
 const examples = computed(() => galleryGuide(!!props.galleryCommand))
@@ -174,6 +180,13 @@ async function reset(event: MouseEvent) {
       </section>
       <Panel>
         <h2 id="gallery-tools">{{ t('Field options') }}</h2>
+        <div class="flint-sample-fields">
+          <div><label for="gallery-multi">{{ t('Search choices') }}</label>
+            <ChoicePicker id="gallery-multi" v-model="chosen" :label="t('Search choices')" multiple :choices="choices" /></div>
+          <div><label for="gallery-simple">{{ t('Simple list') }}</label>
+            <ChoicePicker id="gallery-simple" v-model="chosen" :label="t('Simple list')" multiple list-only :choices="choices" /></div>
+          <div>{{ t('Quality rating') }}<Rating :label="t('Quality rating')" :value="rating" confirm @change="rating = $event" /></div>
+        </div>
         <div class="flint-gallery-buttons">
           <Select v-model="tone" :aria-label="t('Status')">
             <option v-for="item in options" :key="item.key" :value="item.key">{{ item.label }}</option>

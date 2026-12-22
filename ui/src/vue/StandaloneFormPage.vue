@@ -5,7 +5,8 @@ import { computed, ref, shallowRef, watch } from 'vue'
 import { Form } from '../form/vue/index.ts'
 import { localizedTitle } from '../shared/locale.ts'
 import { pageBack, pageShell } from '../shared/page.ts'
-import { createStandaloneForm, formProps, type StandaloneFormProps } from '../shared/standaloneForm.ts'
+import { createStandaloneForm, formProps, standaloneChoices, type StandaloneFormProps } from '../shared/standaloneForm.ts'
+import ChoicePicker from './ChoicePicker.vue'
 import { focusFirstInvalid } from '../shared/writeState.ts'
 import Alert from './Alert.vue'
 import Button from './Button.vue'
@@ -41,6 +42,11 @@ watch(() => state.value.saved, saved => {
       <PageHeader :title="title" :back="pageBack(props, form.back, locale.language)" />
       <Panel>
         <Form v-bind="formProps(form, state, t)" @change="editor.change" @submit="editor.submit">
+          <template #selection="{ field }">
+            <ChoicePicker v-bind="standaloneChoices(field)" :model-value="field.selected"
+                          @update:model-value="Array.isArray($event) && editor.change(field.key, $event)" />
+          </template>
+          <template #default>
           <p v-if="state.message" role="alert" tabindex="-1" class="flint-alert">{{ t(state.message) }}</p>
           <Alert v-if="state.retryReturn" tone="success">
             {{ t('Changes saved. Continue to return to the previous page.') }}
@@ -53,6 +59,7 @@ watch(() => state.value.saved, saved => {
               {{ t(state.busy ? 'Saving changes…' : form.submit) }}
             </Button>
           </footer>
+          </template>
         </Form>
       </Panel>
     </div>

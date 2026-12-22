@@ -15,6 +15,49 @@ function pickerFor(props: ChoicePickerProps) {
   }
 }
 
+test('Enter uses the exact visible match, ignores repeats and does not create a tag without permission', async () => {
+  const props: ChoicePickerProps = { id: 'tags', multiple: true, choices: [
+    { value: '1', label: 'Winter sports' }, { value: '2', label: 'Winter' },
+  ] }
+  const { picker, view } = pickerFor(props)
+  picker.search(undefined, 'Spring')
+  assert.deepEqual(view().options, [])
+  const action = props.tagCreate = { field: 'tags', mode: 'save' as const }
+  picker.search(undefined, 'Winter')
+  assert.equal(view().options[view().active].value, '2')
+  assert.ok(view(['2']).options.every(choice => choice.value))
+  picker.search(undefined, 'Spring')
+  assert.equal(view().options[view().active].label, 'Create “Spring”')
+  const receive = (item: FieldChoice) => { selected.push(item); picker.select(item) }
+  const selected: FieldChoice[] = []
+  await Promise.all([picker.create(action, 'Spring', receive), picker.create(action, 'Spring', receive)])
+  assert.deepEqual(selected, [{ value: '~flint:new:Spring', label: 'Spring' }])
+  assert.deepEqual(view([selected[0].value]).add(selected[0]), [selected[0].value])
+  picker.search(undefined, 'spring')
+  assert.deepEqual(view([selected[0].value]).options, [])
+})
+
+test('an early Enter waits for the current remote query and never creates on a stale or failed search', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const { picker, view } = pickerFor({ id: 'tags', multiple: true, tagCreate: { field: 'tags', mode: 'enter' } })
+  const selected: string[] = []
+  const pick = () => selected.push(view().options[view().active].value)
+  picker.search(async () => [], 'outdated')
+  picker.enter(pick)
+  picker.search(async () => [{ value: '2', label: 'Winter' }], 'winter')
+  picker.enter(pick)
+  picker.enter(pick)
+  t.mock.timers.tick(200)
+  await setImmediate()
+  assert.deepEqual(selected, ['2'])
+  picker.search(async () => { throw new Error('Offline') }, 'offline')
+  picker.enter(pick)
+  t.mock.timers.tick(200)
+  await setImmediate()
+  assert.deepEqual(selected, ['2'])
+  assert.deepEqual(view().options, [])
+})
+
 test('local search matches the translated option shown to the user', () => {
   const props = { id: 'subject', choices: [{ value: '1', label: 'Design', labels: { ru: 'Дизайн' } }] }
   const state = { ...initialChoicePicker(), query: 'диза' }

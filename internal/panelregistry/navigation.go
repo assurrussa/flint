@@ -253,7 +253,7 @@ func DestinationAccess(destination panelweb.Navigation, r *web.Request, route Re
 
 func publicDestination(r *web.Request, destination panelweb.Navigation) panelweb.NavigationItem {
 	return panelweb.NavigationItem{
-		ID: destination.ID, Title: destination.Title, Titles: destination.Titles,
+		ID: destination.ID, Title: destination.Title, Titles: destination.Titles, Tooltip: destination.Tooltip,
 		URL: destinationURL(r, destination.Path), Parent: destination.Parent, Group: destination.Group, Icon: destination.Icon,
 	}
 }

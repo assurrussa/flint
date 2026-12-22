@@ -1,3 +1,5 @@
+import { lazy, Suspense } from 'react'
+const Assistant = lazy(async () => ({ default: (await import('./Assistant.tsx')).Assistant }))
 import { panelURL } from '../shared/panelPath.ts'
 import { Head, Link, usePage } from '@inertiajs/react'
 import { useContext, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
@@ -92,6 +94,7 @@ export function Shell({ title, children, operationsSummary, ...props }: Props) {
           {!hasSidebar && !configured.header?.length && !props.headerLinks?.length && <span className="flint-topbar-title">{title}</span>}
           {hasSidebar && <span className="flint-topbar-brand" title={props.brand?.name}>{props.brand?.name || 'Flint'}</span>}
           <div className="flint-header-actions">
+            {props.assistant && <Suspense fallback={null}><Assistant key={JSON.stringify(props.assistant)} config={props.assistant} /></Suspense>}
             {header.map(({ key, entries }) => {
               if (key !== 'links') return <SlotOutlet key={key} entries={entries} props={{ ...props, operationsSummary }} />
               if (!props.headerLinks?.length && !entries.length) return null
@@ -139,7 +142,7 @@ function HeaderLinks({ links, narrow, children }: { links: NonNullable<ShellProp
   }, [])
   const items = localizedHeaderLinks(links, language)
   const link = (item: typeof items[number], inline = false) => (
-    <Link key={item.id} data-header-link={item.id} href={item.url} title={item.label}
+    <Link key={item.id} data-header-link={item.id} href={item.url} title={item.tooltip ? undefined : item.label} data-flint-tooltip={item.tooltip}
       className={inline ? 'flint-icon-button' : undefined}
       onClick={() => closeDisclosure(menu.current)}>
       {item.icon && <Icon name={item.icon} />}

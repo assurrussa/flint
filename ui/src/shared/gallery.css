@@ -205,3 +205,14 @@
   .flint-gallery .flint-gallery-buttons :is(select, .flint-button) { flex-grow: 1; }
 }
 }
+
+@layer flint.components {
+  .flint-sample-fields {
+    display: grid;
+    gap: 1rem;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+    margin-block: 1rem;
+  }
+  .flint-sample-fields > div { min-width: 0; }
+  .flint-sample-fields label { display: block; margin-bottom: .375rem; }
+}

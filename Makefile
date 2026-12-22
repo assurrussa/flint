@@ -33,6 +33,7 @@ BROWSER_ACTIONS = $(BROWSER_ENV) $(NPM) --prefix examples/starter/web run test:a
 BROWSER_POSTS = $(BROWSER_ENV) FLINT_TEST_POSTS=1 $(NPM) --prefix examples/starter/web run test:browser
 BROWSER_IMPORTS = $(BROWSER_ENV) FLINT_TEST_IMPORTS=1 $(NPM) --prefix examples/starter/web run test:browser
 BROWSER_OPERATIONS = $(BROWSER_ENV) FLINT_TEST_OPERATIONS=1 $(NPM) --prefix examples/starter/web run test:browser
+BROWSER_MCP_COMMANDS = $(BROWSER_ENV) FLINT_TEST_MCP_COMMANDS=1 $(NPM) --prefix examples/starter/web run test:browser
 BROWSER_MCP = $(BROWSER_ENV) FLINT_TEST_MCP=1 $(NPM) --prefix examples/starter/web run test:browser
 BROWSER_MCP_REMOTE = $(BROWSER_ENV) FLINT_TEST_MCP_REMOTE=1 $(NPM) --prefix examples/starter/web run test:browser
 BROWSER_MCP_REMOTE_PROPOSALS = $(BROWSER_ENV) FLINT_TEST_MCP_REMOTE=1 FLINT_TEST_MCP_REMOTE_PROPOSALS=1 \
@@ -273,6 +274,7 @@ test-browser-mcp:
 	$(BROWSER_MCP_PROPOSALS)
 	$(BROWSER_MCP_REMOTE)
 	$(BROWSER_MCP_REMOTE_PROPOSALS)
+	$(BROWSER_MCP_COMMANDS)
 
 test-browser-monitoring:
 	$(BROWSER_ASSETS)
@@ -409,7 +411,7 @@ check-go-sql-fixtures: check-datagrid-sql-fixtures
 	      FLINT_TEST_PREFS FLINT_TEST_INBOX FLINT_TEST_OTP FLINT_TEST_RBAC FLINT_TEST_NOTIFYHUB FLINT_TEST_INVITE FLINT_TEST_INVITE_DUPLICATE \
 	      FLINT_TEST_INVITE_WORKFLOW FLINT_TEST_WORKFLOW_MONITOR \
 	      FLINT_TEST_ANALYTICS FLINT_TEST_QUEUE_MONITOR FLINT_TEST_QUEUE_CONTROL FLINT_TEST_RESOURCE FLINT_TEST_IMPORT FLINT_TEST_IMPORT_PANEL FLINT_TEST_BACKGROUND_IMPORT FLINT_TEST_OPERATIONS \
-	      FLINT_TEST_MCP FLINT_TEST_MCP_PROPOSALS FLINT_TEST_MCP_REMOTE FLINT_TEST_MCP_REMOTE_PROPOSALS \
+	      FLINT_TEST_MCP FLINT_TEST_MCP_QUEUE FLINT_TEST_MCP_PROPOSALS FLINT_TEST_MCP_REMOTE FLINT_TEST_MCP_REMOTE_PROPOSALS \
 	      FLINT_TEST_MCP_MIXED_PROPOSALS FLINT_TEST_MCP_READ_ONLY_STDIO; do \
 	      var="$${prefix}_$${engine}_URL"; \
 	      if [ -z "$$(printenv "$$var")" ]; then printf 'Set %s to a disposable test database.\n' "$$var" >&2; missing=1; fi; \
@@ -500,7 +502,7 @@ check-fast-ui:
 	  tools/customPage.test.ts tools/datagrid-boundary.test.ts tools/grid-views.test.ts \
 	  tools/reactiveForm.test.ts tools/writeState.test.ts tools/panelRequest.test.ts tools/standaloneForm.test.ts \
 	  tools/standaloneGrid.test.ts tools/navigationBadges.test.ts tools/dashboard.test.ts \
-	  tools/inspector.test.ts tools/wizard.test.ts
+	  tools/inspector.test.ts tools/wizard.test.ts tools/textLength.test.ts tools/sectionEditor.test.ts tools/inlineSection.test.ts
 
 # Keep the browser modes sequential: they use the same local ports.
 check: test
@@ -542,6 +544,7 @@ check-common:
 	  $(BROWSER_MCP); \
 	  $(BROWSER_MCP_PROPOSALS); \
 	  $(BROWSER_MCP_REMOTE); \
+	  $(BROWSER_MCP_COMMANDS); \
 	  $(BROWSER_MCP_REMOTE_PROPOSALS); \
 	  $(BROWSER_MONITORING); \
 	  $(BROWSER_MESSAGES); \

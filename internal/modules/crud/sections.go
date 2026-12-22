@@ -61,9 +61,33 @@ func EditSections(
 	base := panelweb.URL(panelweb.BasePath(r.Context()), "/"+model.Definition().Key)
 	for key, form := range forms {
 		form.SaveURL = sectionURL(r, base+"/"+url.PathEscape(form.TargetKey), key)
+		if len(form.Relations) != 0 {
+			form.SearchURL = panelweb.MutationURL(r.Context(),
+				base+"/"+url.PathEscape(form.TargetKey)+"/sections/"+url.PathEscape(key)+"/choices")
+		}
 		forms[key] = form
 	}
 	return forms, nil
+}
+
+func (h resourceHandler) sectionChoices(r *web.Request) *web.Response {
+	editable, ok := h.sections()
+	if !ok {
+		return h.resourceError(r, resource.ErrNotFound)
+	}
+	input, invalid := panelweb.ReadJSON[laravelmodel.SectionSearch](r)
+	if invalid != nil {
+		return invalid
+	}
+	items, err := editable.SectionChoices(r, r.PathValue("id"), r.PathValue("section"), input)
+	if err != nil {
+		var conflict *laravelmodel.SectionConflictError
+		if errors.As(err, &conflict) {
+			return panelweb.CodedResponseError(r, http.StatusConflict, "section_changed", "This section changed since you opened it.")
+		}
+		return h.resourceError(r, err)
+	}
+	return web.JSON(map[string]any{"choices": items})
 }
 
 func (h resourceHandler) saveSection(r *web.Request) *web.Response {

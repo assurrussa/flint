@@ -3,6 +3,9 @@ import type { GridLayout, GridSort } from '../datagrid/contract.ts'
 import { DataGrid } from '../datagrid/react/DataGrid.tsx'
 import type { ShellProps } from '../shared/contracts.ts'
 import { gallerySlugControl, type GallerySlug } from '../shared/gallery.ts'
+import { Rating } from './Rating.tsx'
+import { ChoicePicker } from './ChoicePicker.tsx'
+import type { ChoiceValue } from '../shared/choiceSearch.ts'
 import { EditorField } from './EditorField.tsx'
 import { Icon } from './Icon.tsx'
 import { confirmGalleryReset, galleryDraft, galleryGrid, galleryLayout, galleryNotification, saveGalleryLayout } from '../shared/gallery.ts'
@@ -35,9 +38,12 @@ export function GalleryPage(props: ShellProps & { galleryCommand?: GalleryRoutes
       open ? '.flint-heading button' : '.flint-examples select',
     )?.focus())
   }
+  const [rating, setRating] = useState('3')
+  const [chosen, setChosen] = useState<ChoiceValue>(['info'])
   const [tone, setTone] = useState('info')
   const [badge, setBadge] = useState(true)
   const options = feedbackExamples(t)
+  const choices = options.map(({ key, label }) => ({ value: key, label }))
   const selectedTone = options.find(option => option.key === tone) ?? options[0]
   const [validate, setValidate] = useState(false)
   const [generation, resetSections] = useState(0)
@@ -160,6 +166,13 @@ export function GalleryPage(props: ShellProps & { galleryCommand?: GalleryRoutes
       </section>
       <Panel>
         <h2 id="gallery-tools">{t('Field options')}</h2>
+        <div className="flint-sample-fields">
+          <div><label htmlFor="gallery-multi">{t('Search choices')}</label>
+            <ChoicePicker id="gallery-multi" label={t('Search choices')} multiple choices={choices} value={chosen} onChange={setChosen} /></div>
+          <div><label htmlFor="gallery-simple">{t('Simple list')}</label>
+            <ChoicePicker id="gallery-simple" label={t('Simple list')} multiple listOnly choices={choices} value={chosen} onChange={setChosen} /></div>
+          <div>{t('Quality rating')}<Rating label={t('Quality rating')} value={rating} confirm onChange={setRating} /></div>
+        </div>
         <div className="flint-gallery-buttons">
           <Select aria-label={t('Status')} value={tone} onChange={event => setTone(event.currentTarget.value)}>
             {options.map(item => <option key={item.key} value={item.key}>{item.label}</option>)}

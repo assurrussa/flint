@@ -14,6 +14,8 @@ import { hasBreadcrumbLink } from './page.ts'
 import { isDialogBackdrop, recordMediaSource } from './recordDetail.ts'
 
 export interface FieldGroup {
+  tooltip?: string
+  inline?: boolean
   saveKey?: string
   controls?: ReturnType<typeof sectionControls>
   fields: FormField[]
@@ -24,6 +26,7 @@ export interface FieldGroup {
 }
 
 export interface FormSection {
+  tooltip?: string
   key: string
   label: string
   groups: FieldGroup[]
@@ -53,6 +56,8 @@ export function arrangeFields(fields: FormField[], language: Language, layout?: 
     for (const group of tab.sections ?? []) {
       const controls = take(group.fields)
       if (controls.length) groups.push({
+        ...(group.inline && { inline: true }),
+        ...(group.tooltip && { tooltip: translate(language, group.tooltip) }),
         ...(group.saveIndependently && group.key && { saveKey: group.key }),
         fields: controls, title: localized(language, group.title, group.titles), columns: group.columns ?? columns,
         collapsible: group.collapsible, collapsed: group.collapsed,
@@ -60,6 +65,7 @@ export function arrangeFields(fields: FormField[], language: Language, layout?: 
     }
     if (groups.length) sections.push({
       key: tab.key, label: localized(language, tab.title, tab.titles), groups,
+      ...(tab.tooltip && { tooltip: translate(language, tab.tooltip) }),
       fields: groups.flatMap(group => group.fields),
     })
   }

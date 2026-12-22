@@ -5,6 +5,7 @@ import type { ShellProps } from '../shared/contracts.ts'
 import { localized } from '../shared/locale.ts'
 import { createMCPClients, grantView, type MCPClientsScreen } from '../shared/mcpClients.ts'
 import { useLocale } from './locale.ts'
+import { MCPDuration } from './MCPDuration.tsx'
 import { MCPResources } from './MCPResources.tsx'
 import { SettingsFrame } from './SettingsFrame.tsx'
 
@@ -20,8 +21,8 @@ export function MCPClientsPage({ mcpClients: screen, ...shell }: ShellProps & { 
       <div className="flint-actions">
         <p className="flint-field-hint">{t(!screen.canIssue ? 'Your account cannot grant new access.'
           : screen.previousUrl ? 'Grant access on the first page.'
-          : screen.proposalsUrl ? 'Grant access for 30 days. You must approve each proposed change in Flint.'
-          : 'Give an AI assistant read-only access to selected resources for 30 days.')}</p>
+          : screen.proposalsUrl ? 'Choose what this client can do and when access expires.'
+          : 'Give an AI assistant read-only access to selected resources.')}</p>
         {screen.proposalsUrl && idle && <Link className="flint-button flint-button-secondary" href={screen.proposalsUrl}>{t('MCP proposals')}</Link>}
         {screen.canIssue && idle && (screen.previousUrl
           ? <Link className="flint-button flint-button-secondary" href={screen.issueUrl}>{t('First page')}</Link>
@@ -41,6 +42,7 @@ export function MCPClientsPage({ mcpClients: screen, ...shell }: ShellProps & { 
           </select>
           <p className="flint-field-hint">{t('This replaces any previous access for this client on all devices.')}</p>
         </div>
+        {screen.lifetime && <MCPDuration policy={screen.lifetime} />}
         <MCPResources options={state.client.resources} state={state} select={controller.select} />
         <div className="flint-field">
           <label htmlFor="mcp-current">{t('Current password')}</label>
@@ -67,6 +69,10 @@ export function MCPClientsPage({ mcpClients: screen, ...shell }: ShellProps & { 
               <h3>{grant.name}</h3><p>{grant.clientId}</p>
               <p>{grant.resources.join(', ')}</p>
               {view.create && <p>{t('Creation proposals')} · {view.create}</p>}
+              {view.summary && <p>{t('Order summaries')} · {view.summary}</p>}
+              {view.direct && <p>{t('Direct updates')} · {view.direct}</p>}
+              {view.bulk && <p>{t('Bulk updates')} · {view.bulk}</p>}
+              {view.queue && <p>{t('Background updates')} · {view.queue}</p>}
               {view.update && <p>{t('Update proposals')} · {view.update}</p>}
             </div>
             <div>

@@ -1,0 +1,340 @@
+// Package ai adds optional field-scoped drafting to a Flint panel. The host
+// owns the model adapter. No library, credential or transport is auto-detected.
+package ai
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"slices"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"go.laravel.com/web"
+
+	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/internal/panelweb"
+	"github.com/assurrussa/flint/resource"
+)
+
+const (
+	translateTask = "translate"
+	usePermission = "ai.use"
+	draftPath     = "/ai/draft"
+	applyPath     = "/ai/confirm"
+)
+
+// Input is the complete information released to a model. It contains no
+// request, credentials, record ID, history, previous reply or raw tool output.
+type Input struct {
+	Task   string
+	Locale string
+	Text   string
+}
+
+// Model generates a plain-text draft. The host binds the model and credentials.
+type Model func(context.Context, Input) (string, error)
+
+type fieldKey struct{ resource, field string }
+
+// ProviderConfig declares a separate positive allowlist for every model.
+type ProviderConfig struct {
+	name     string
+	generate Model
+	allowed  []fieldKey
+	policy   func(context.Context, Tool, string) bool
+}
+
+// Provider adds a model in fallback order, initially without data access.
+func Provider(name string, generate Model) ProviderConfig {
+	return ProviderConfig{name: name, generate: generate}
+}
+
+// Allow permits a specific provider to receive just these fields.
+func (p ProviderConfig) Allow(key string, fields ...string) ProviderConfig {
+	p.allowed = slices.Clone(p.allowed)
+	for _, field := range fields {
+		p.allowed = append(p.allowed, fieldKey{key, field})
+	}
+	return p
+}
+
+// When lets the host narrow an allowlist using current administrator settings.
+// It cannot permit additional fields. The policy runs before and after each call.
+func (p ProviderConfig) When(policy func(context.Context, Tool, string) bool) ProviderConfig {
+	if policy == nil {
+		p.policy = func(context.Context, Tool, string) bool { return false }
+		return p
+	}
+	p.policy = policy
+	return p
+}
+
+// Tool is a host-selected operation, never a tool name supplied by a model.
+type Tool struct {
+	Resource string   `json:"resource"`
+	Field    string   `json:"field"`
+	Task     string   `json:"task"`
+	Locales  []string `json:"locales,omitempty"`
+	CanApply bool     `json:"canApply,omitempty,omitzero"`
+}
+
+// Action enables one structured text task, such as suggest-tags or summarize.
+func Action(key, field, task string) Tool {
+	return Tool{Resource: key, Field: field, Task: task}
+}
+
+// Translate enables a draft translation into an explicitly configured language.
+func Translate(key, field string, locales ...string) Tool {
+	return Tool{Resource: key, Field: field, Task: translateTask, Locales: slices.Clone(locales)}
+}
+
+// Review permits an employee to apply a reviewed suggestion to the source
+// field. Translations and tag suggestions are drafts only.
+func (t Tool) Review() Tool { t.CanApply = true; return t }
+
+// Config is immutable after registration. Authorize can narrow access for
+// each action, employee and record, including after an external model call.
+type Config struct {
+	Providers []ProviderConfig
+	Tools     []Tool
+	Authorize func(context.Context, Tool, string) error
+}
+
+func (c Config) validate() error {
+	if len(c.Tools) == 0 || len(c.Providers) == 0 || c.Authorize == nil {
+		return errors.New("ai: tools, providers and an authorization policy are required")
+	}
+	names := map[string]bool{}
+	for _, p := range c.Providers {
+		if p.name == "" || names[p.name] || p.generate == nil || len(p.allowed) == 0 {
+			return errors.New("ai: invalid or duplicate model provider")
+		}
+		names[p.name] = true
+	}
+	seen := make(map[toolRef]bool, len(c.Tools))
+	for _, t := range c.Tools {
+		if seen[t.ref()] {
+			return errors.New("ai: duplicate tool")
+		}
+		seen[t.ref()] = true
+		if t.Resource == "" || t.Field == "" || t.Field == "_version" || t.Task == "" ||
+			(t.Task == translateTask) != (len(t.Locales) > 0) || slices.Contains(t.Locales, "") ||
+			(t.Task == translateTask || t.Task == "suggest-tags") && t.CanApply {
+			return errors.New("ai: invalid tool or target language")
+		}
+		if !slices.ContainsFunc(c.Providers, func(p ProviderConfig) bool { return p.allows(t) }) {
+			return fmt.Errorf("ai: no provider for %s.%s", t.Resource, t.Field)
+		}
+	}
+	return nil
+}
+
+func (p ProviderConfig) allows(t Tool) bool {
+	return slices.Contains(p.allowed, fieldKey{t.Resource, t.Field})
+}
+
+// New registers only panel-relative authenticated POST routes. The public
+// MCP endpoint and its credentials are independent of this module.
+func New(c Config) flint.Module {
+	c.Tools = slices.Clone(c.Tools)
+	for i := range c.Tools {
+		c.Tools[i].Locales = slices.Clone(c.Tools[i].Locales)
+	}
+	c.Providers = slices.Clone(c.Providers)
+	return flint.Module{
+		ID: "flint.ai", Permissions: []string{usePermission}, Validate: c.validate,
+		Routes: []flint.Route{
+			{Method: http.MethodPost, Path: draftPath, Permission: usePermission, Handler: c.handler(false)},
+			{Method: http.MethodPost, Path: applyPath, Permission: usePermission, Handler: c.handler(true)},
+		},
+		Share: func(r *web.Request, state *flint.PanelState) error {
+			if !flint.Can(r.Context(), usePermission) {
+				return nil
+			}
+			p := flint.From(r.Context())
+			state.Props["assistant"] = map[string]any{"tools": c.Tools, "draftURL": p.URL(draftPath), "applyURL": p.URL(applyPath)}
+			return nil
+		},
+	}
+}
+
+type toolRef struct {
+	Resource string `json:"resource"`
+	Field    string `json:"field"`
+	Task     string `json:"task"`
+}
+
+func (t Tool) ref() toolRef { return toolRef{Resource: t.Resource, Field: t.Field, Task: t.Task} }
+
+func (c Config) lookup(key toolRef) (Tool, bool) {
+	for _, tool := range c.Tools {
+		if tool.ref() == key {
+			return tool, true
+		}
+	}
+	return Tool{}, false
+}
+
+type request struct {
+	Tool      toolRef `json:"tool"`
+	ID        string  `json:"id"`
+	Locale    string  `json:"locale"`
+	Version   string  `json:"version"`
+	Text      string  `json:"text"`
+	Confirmed bool    `json:"confirmed"`
+}
+
+type reply struct {
+	Text    string                    `json:"text"`
+	Version string                    `json:"version,omitempty"`
+	Changes []flint.MCPProposalChange `json:"changes,omitempty"`
+}
+
+func (c Config) handler(apply bool) web.Handler {
+	return func(r *web.Request) *web.Response {
+		q, failure := panelweb.ReadJSON[request](r)
+		if failure != nil {
+			return failure
+		}
+		t, ok := c.lookup(q.Tool)
+		if !ok || strings.TrimSpace(q.ID) == "" || len(q.ID) > 256 {
+			return web.Abort(http.StatusUnprocessableEntity)
+		}
+		if !validRequest(t, q, apply) {
+			return web.Abort(http.StatusUnprocessableEntity)
+		}
+		ctx := r.Context()
+		if c.Authorize(ctx, t, q.ID) != nil {
+			return web.Abort(http.StatusForbidden)
+		}
+		spec := flint.MCPResource{Key: t.Resource, Detail: []string{t.Field}}
+		if t.CanApply {
+			spec.ProposeUpdate = []string{t.Field}
+		}
+		ops, err := flint.From(ctx).AgentOperations(ctx, spec)
+		if err != nil {
+			return web.Abort(http.StatusForbidden)
+		}
+		result, err := c.run(ctx, ops, t, q, apply)
+		switch {
+		case errors.Is(err, flint.ErrMCPConflict):
+			return web.Abort(http.StatusConflict)
+		case errors.Is(err, errUnavailable):
+			return web.Abort(http.StatusBadGateway)
+		case err != nil:
+			return web.Abort(http.StatusForbidden)
+		}
+		return web.JSON(result).WithHeader("Cache-Control", "private, no-store")
+	}
+}
+
+func validRequest(t Tool, q request, apply bool) bool {
+	if len(t.Locales) == 0 && q.Locale != "" || len(t.Locales) > 0 && !slices.Contains(t.Locales, q.Locale) {
+		return false
+	}
+	if apply {
+		return t.CanApply && q.Confirmed && q.Version != "" && validText(q.Text)
+	}
+	return !q.Confirmed && q.Text == "" && q.Version == ""
+}
+
+func validText(value string) bool {
+	return len(value) <= 32768 && strings.TrimSpace(value) != "" && utf8.ValidString(value)
+}
+
+var errUnavailable = errors.New("no model produced a draft")
+
+type operations interface {
+	Read(ctx context.Context, key, id string) (map[string]any, error)
+	Prepare(ctx context.Context, key string, changes []flint.MCPChange) (flint.AgentCommand, error)
+	Apply(ctx context.Context, command flint.AgentCommand) error
+}
+
+func (c Config) run(ctx context.Context, ops operations, t Tool, q request, apply bool) (reply, error) {
+	if !apply {
+		row, err := ops.Read(ctx, t.Resource, q.ID)
+		if err != nil {
+			return reply{}, err
+		}
+		text, _ := row[t.Field].(string)
+		if !validText(text) {
+			return reply{}, resource.ErrForbidden
+		}
+		q.Version, _ = row["_version"].(string)
+		q.Text, err = c.generate(ctx, ops, t, q, text)
+		if err != nil {
+			return reply{}, err
+		}
+		if !t.CanApply {
+			return reply{Text: q.Text}, nil
+		}
+	}
+	command, err := ops.Prepare(ctx, t.Resource, []flint.MCPChange{
+		{ID: q.ID, Version: q.Version, Values: map[string]any{t.Field: q.Text}},
+	})
+	if err != nil {
+		return reply{}, err
+	}
+	if c.Authorize(ctx, t, q.ID) != nil {
+		return reply{}, resource.ErrForbidden
+	}
+	if apply {
+		if err := ops.Apply(ctx, command); err != nil {
+			return reply{}, err
+		}
+		return reply{}, nil
+	}
+	return reply{Text: q.Text, Version: q.Version, Changes: command.Changes}, nil
+}
+
+func (c Config) generate(ctx context.Context, ops operations, t Tool, q request, text string) (string, error) {
+	// Do not pass an authenticated request context to provider code.
+	deadline := time.Now().Add(45 * time.Second)
+	if d, ok := ctx.Deadline(); ok && d.Before(deadline) {
+		deadline = d
+	}
+	modelCtx, cancel := context.WithDeadline(context.Background(), deadline)
+	defer cancel()
+	stop := context.AfterFunc(ctx, cancel)
+	defer stop()
+	for _, p := range c.Providers {
+		if !p.allows(t) || (p.policy != nil && !p.policy(ctx, t, q.ID)) {
+			continue
+		}
+		if err := c.recheck(ctx, ops, t, q, text); err != nil {
+			return "", err
+		}
+		//nolint:contextcheck // Only the deadline and cancellation may cross the model boundary.
+		output, err := p.generate(modelCtx, Input{Task: t.Task, Locale: q.Locale, Text: text})
+		if modelCtx.Err() != nil || (p.policy != nil && !p.policy(ctx, t, q.ID)) {
+			return "", resource.ErrForbidden
+		}
+		if err != nil || !validText(output) {
+			continue
+		}
+		if err = c.recheck(ctx, ops, t, q, text); err != nil {
+			return "", err
+		}
+		return output, nil
+	}
+	return "", errUnavailable
+}
+
+func (c Config) recheck(ctx context.Context, ops operations, t Tool, q request, text string) error {
+	if ctx.Err() != nil || c.Authorize(ctx, t, q.ID) != nil {
+		return resource.ErrForbidden
+	}
+	row, err := ops.Read(ctx, t.Resource, q.ID)
+	if err != nil {
+		return err
+	}
+	current, _ := row[t.Field].(string)
+	version, _ := row["_version"].(string)
+	if current != text || version != q.Version {
+		return flint.ErrMCPConflict
+	}
+	return nil
+}

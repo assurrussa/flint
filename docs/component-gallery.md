@@ -43,6 +43,41 @@ and [Vue](../ui/src/shared/examples/SectionEditor.vue) versions. The same
 component accepts a [server section](resource-forms.md#independent-drafts-on-a-custom-page)
 with its own version and save URL.
 
+## Add tooltips from Go
+
+Set the help text on the declaration that owns the control. For example,
+a list can explain its name column and the **View** action separately.
+
+```go
+name := fields.Text("name", "Name", fields.Tooltip("Shown in the catalog"))
+layout := resource.Presentation{
+    Tooltip: "Includes archived products",
+    RowActionTooltips: map[resource.RowAction]string{
+        resource.RowView: "Open product details",
+    },
+}
+```
+
+Use `fields.TooltipUsing` for a record-specific annotation. The result takes
+precedence over the field default. Keep it safe for the viewer to read.
+Help travels with the page as plain text and cannot grant access to a control.
+
+| Location | Declaration |
+| --- | --- |
+| Forms and details | `fields.Tooltip`, `form.Field.Tooltip`, `resource.FormTab.Tooltip`, `resource.FormSection.Tooltip` |
+| Filters, actions and badges | `WithTooltip` on a CRUD filter, `Tooltip` on an action builder, the `Tooltip` field on a badge, action or bulk update |
+| Standalone grid | `Tooltip` on the grid, a column or an action, and `GridRow.FieldTooltips` for individual cells |
+| Navigation | `Tooltip` on `flint.Navigation`, `flint.NavigationBadge` or `flint.HeaderLink` |
+| Dashboard | `.Tooltip(text)` on a widget builder and `dashboard.Tooltip(text)` on a shortcut |
+
+For a custom page, set `flint.PageOptions.Tooltip` and pass `page.tooltip` to
+`PageHeader`. Wrap any other custom control in the SDK `Tooltip` and associate
+the supplied ID with the control using `aria-describedby`.
+
+Hover or focus the control to read the help. Escape dismisses the tooltip.
+A tap outside dismisses touch help. A tap on an action still activates it.
+Keep essential instructions visible in a field hint.
+
 ## Return focus after closing a Modal or Drawer
 
 Use `Modal` or `Drawer` from the full React or Vue SDK. In the

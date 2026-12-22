@@ -28,7 +28,7 @@ watch(strip, (el, _, cleanup) => { if (el) cleanup(watchFormTabs(el)) }, { flush
   <template v-else>
     <div v-if="tabs" ref="strip" role="tablist" :aria-label="t('Form sections')" class="flint-form-tabs"
          @keydown="moveTab($event, key => selected = key)">
-      <button v-for="(section, i) in sections" :key="section.key" type="button" role="tab" :id="'flint-detail-tab-' + i"
+      <button v-for="(section, i) in sections" :key="section.key" type="button" role="tab" :data-flint-tooltip="section.tooltip" :id="'flint-detail-tab-' + i"
               aria-controls="flint-detail-section" :aria-selected="!relation && !history && section === active" :tabindex="!relation && !history && section === active ? 0 : -1"
               :value="section.key" @click="selected = section.key">{{ section.label }}</button>
       <button v-for="tab in manages.relations" :key="tab.key" type="button" role="tab" :id="'related-tab-' + tab.key"

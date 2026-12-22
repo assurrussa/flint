@@ -216,3 +216,195 @@ test('editing while a section saves preserves the newer input and the navigation
   await page.goto(url);
   await expect(price).toHaveValue('164000');
 });
+
+test('a translated product name survives a price-only patch without copying the fallback', async ({ page }) => {
+  await signInDirectory(page);
+  const url = await edit(page, products, 'Desk Mat');
+  const translated = field(page, 'Product (EN)');
+  await expect(translated).toHaveValue('');
+  await expect(translated).toHaveAttribute('placeholder', 'Original (RU): Desk Mat');
+  await translated.fill('Desk pad');
+  const patch = await save(page, 'name');
+  expect(patch.values.name_en).toBe('Desk pad');
+  const price = field(page, 'Price');
+  const oldPrice = await price.inputValue();
+  await price.fill(String(Number(oldPrice) + 1));
+  const change = await save(page, 'price');
+  expect(change.values).not.toHaveProperty('name_en');
+  await page.goto(url);
+  await expect(translated).toHaveValue('Desk pad');
+  await expect(field(page, 'Product')).toHaveValue('Desk Mat');
+  await translated.fill('');
+  await save(page, 'name');
+  await price.fill(oldPrice);
+  await save(page, 'price');
+  await page.reload();
+  await expect(translated).toHaveValue('');
+});
+
+// The browser fixture explicitly runs db:seed --force. In the independent
+// Starter that includes the demo-clients seeder registered by bootstrap.
+test('the client card commits one car, leaves sibling drafts alone and checks every rating mode', async ({ page, context }) => {
+  await signInDirectory(page);
+  await page.goto('/panel/demo-clients');
+  const record = page.getByRole('row').filter({ hasText: 'Alex Morgan' });
+  await record.getByRole('link', { name: 'Edit', exact: true }).click();
+  const group = (p, key) => p.locator(`[data-inline-section="${key}"]`);
+  const editField = (p, label) => button(p, 'Edit ' + label).click();
+  const select = async (name, query, choice) => {
+    const input = field(page, name);
+    await expect(input).toBeEnabled();
+    await input.fill(query);
+    await page.getByRole('option', { name: choice, exact: true }).click();
+  };
+  async function submit(p, key, code = 200) {
+    const reply = p.waitForResponse(r => r.url().endsWith('/sections/' + key));
+    await group(p, key).getByRole('button', { name: /^Save / }).click();
+    const response = await reply;
+    expect(response.request().method()).toBe('PATCH');
+    expect(response.status()).toBe(code);
+    return response.request().postDataJSON().values;
+  }
+  await expect(group(page, 'car')).toContainText('Hyundai Santa Fe 2013');
+  const url = page.url();
+  const other = await context.newPage();
+  await other.goto(url);
+  await editField(other, 'Car');
+  await field(other, 'Year').fill('2019');
+  await editField(page, 'Name');
+  await field(page, 'Name').fill('Alex Johnson');
+  await editField(page, 'Note');
+  const overlong = 'ф'.repeat(301);
+  await field(page, 'Note').fill(overlong);
+  await expect(field(page, 'Note')).toHaveAttribute('aria-invalid', 'true');
+  await editField(page, 'Car');
+  await select('Make', 'ki', 'Kia');
+  await expect(field(page, 'Model')).toHaveValue('');
+  await select('Model', 'spo', 'Sportage');
+  await field(page, 'Year').fill('2022');
+  const saved = await submit(page, 'car');
+  expect(Object.keys(saved).sort()).toEqual(['make', 'model', 'year']);
+  await expect(group(page, 'car')).toContainText('Kia Sportage 2022');
+  await expect(field(page, 'Note')).toHaveValue(overlong);
+  await expect(field(page, 'Name')).toHaveValue('Alex Johnson');
+  await button(page, 'Cancel Name').click();
+  await expect(group(page, 'name')).toContainText('Alex Morgan');
+  await expect(field(page, 'Note')).toHaveValue(overlong);
+  await field(page, 'Note').fill('Ask for details.\nCall tomorrow.');
+  expect(await submit(page, 'note')).toEqual({note: 'Ask for details.\nCall tomorrow.'});
+  await submit(other, 'car', 409);
+  await expect(group(other, 'car').getByRole('alert')).toContainText('Sportage');
+  await expect(group(other, 'car').getByRole('alert')).toContainText('Santa Fe');
+  await expect(group(other, 'car').getByRole('alert')).toContainText('2022');
+  await expect(group(other, 'car').getByRole('alert')).toContainText('2019');
+  await button(other, 'Use current values').click();
+  await expect(group(other, 'car')).toContainText('Kia Sportage 2022');
+  await other.reload();
+
+  const star = (p, key, n) => group(p, key).getByRole('radio', { name: n + ' out of 5' });
+  const confirm = (p, n) => p.getByRole('dialog', { name: 'Rate ' + n + '?' });
+  const commit = async (p, key, click, status = 200) => {
+    const response = p.waitForResponse(r => r.url().endsWith('/sections/' + key));
+    await click();
+    expect((await response).status()).toBe(status);
+  };
+  await star(page, 'quality', 4).click();
+  await expect(confirm(page, 4)).toContainText('This rating is final.');
+  await button(confirm(page, 4), 'Cancel').click();
+  await expect(star(page, 'quality', 4)).toHaveAttribute('aria-checked', 'false');
+  await star(page, 'quality', 4).click();
+  await star(other, 'quality', 2).click();
+  await commit(page, 'quality', () => button(confirm(page, 4), 'Confirm rating').click());
+  await commit(other, 'quality', () => button(confirm(other, 2), 'Confirm rating').click(), 409);
+  await expect(button(group(other, 'quality'), 'Keep my changes')).toHaveCount(0);
+  await expect(star(page, 'quality', 4)).toBeDisabled();
+  await expect(star(page, 'quality', 4)).toHaveAttribute('aria-checked', 'true');
+  await button(other, 'Use current values').click();
+  await expect(star(other, 'quality', 4)).toBeDisabled();
+  await commit(page, 'service', () => star(page, 'service', 2).click());
+  await commit(page, 'service', () => star(page, 'service', 3).click());
+  for (const key of ['review', 'follow_up']) {
+    await star(page, key, 1).click();
+    await button(confirm(page, 1), 'Cancel').click();
+    await star(page, key, 5).click();
+    await commit(page, key, () => button(confirm(page, 5), 'Confirm rating').click());
+  }
+  await page.reload();
+  await expect(group(page, 'car')).toContainText('Kia Sportage 2022');
+  await expect(group(page, 'note')).toContainText('Call tomorrow.');
+  await expect(star(page, 'quality', 4)).toBeDisabled();
+  await expect(star(page, 'service', 3)).toHaveAttribute('aria-checked', 'true');
+  for (const key of ['review', 'follow_up']) {
+    await expect(star(page, key, 5)).toHaveAttribute('aria-checked', 'true');
+  }
+  await page.setViewportSize({ width: 360, height: 780 });
+  await editField(page, 'Car');
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test('assistant drafts need a separate staff confirmation before the product changes', async ({ page }) => {
+  await signInDirectory(page);
+  const url = await edit(page, products, 'Cable Clip');
+  const id = url.match(/\/demo-products\/(\d+)/)?.[1];
+  expect(id).toBeTruthy();
+  const dialog = page.getByRole('dialog', { name: 'Assistant' });
+  async function generate() {
+    await button(page, 'Assistant').click();
+    await dialog.getByLabel('Record ID').fill(id);
+    const draft = page.waitForResponse(response => response.url().endsWith('/panel/ai/draft'));
+    await button(dialog, 'Generate draft').click();
+    expect((await draft).status()).toBe(200);
+    await expect(dialog.locator('del')).toHaveText('Cable Clip');
+    await expect(dialog.getByText('CABLE CLIP', { exact: true })).toBeVisible();
+  }
+  await generate();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await page.reload();
+  await expect(field(page, 'Product')).toHaveValue('Cable Clip');
+
+  await generate();
+  const applied = page.waitForResponse(response => response.url().endsWith('/panel/ai/confirm'));
+  await button(dialog, 'Confirm changes').click();
+  expect((await applied).status()).toBe(200);
+  await expect(dialog.getByRole('status')).toContainText('Changes saved');
+  await page.reload();
+  await expect(field(page, 'Product')).toHaveValue('CABLE CLIP');
+});
+
+test('translation draft allows edits and ignores responses after the editor changed the text', async ({ page }) => {
+  await signInDirectory(page);
+  await edit(page, products, 'Desk Mat');
+  const input = field(page, 'Product (EN)');
+  const generate = page.getByRole('button', { name: /Translate saved text/ });
+  const preview = page.getByRole('textbox', { name: 'Translation draft' });
+  const accept = button(page, 'Use draft');
+  const initial = await input.inputValue();
+  await input.fill('My version');
+  await generate.click();
+  await expect(preview).toHaveValue('Sample (en) Desk Mat');
+  await expect(input).toHaveValue('My version');
+  await preview.fill('a'.repeat(256));
+  await expect(accept).toBeDisabled();
+  await preview.fill('A desk pad');
+  await accept.click();
+  await expect(input).toHaveValue('A desk pad');
+  await expect(preview).toHaveCount(0);
+
+  let release;
+  const delay = new Promise(resolve => { release = resolve; });
+  await page.route('**/panel/ai/draft', async route => {
+    await delay;
+    await route.fulfill({ json: { text: 'Late reply' } }).catch(() => {});
+  });
+  const request = page.waitForRequest('**/panel/ai/draft');
+  await generate.click();
+  await request;
+  await input.fill('Still editing');
+  release();
+  await page.unrouteAll({ behavior: 'wait' });
+  await expect(input).toHaveValue('Still editing');
+  await expect(preview).toHaveCount(0);
+  await page.reload();
+  await expect(input).toHaveValue(initial);
+});

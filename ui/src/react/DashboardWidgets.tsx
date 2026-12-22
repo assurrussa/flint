@@ -129,7 +129,7 @@ export function DashboardWidgets({ widgets, shell }: { widgets: Widget[], shell:
       {cards.map(({ widget, heading, span, chart, rows, maximum }) => (
         <section className="flint-panel flint-widget" key={widget.key} data-kind={widget.kind}
           data-widget-key={widget.key} aria-label={heading} style={{ '--widget-span': span } as CSSProperties}>
-          <h2>{widget.metricUrl
+          <h2 data-flint-tooltip={widget.tooltip && t(widget.tooltip)} tabIndex={widget.tooltip && !widget.metricUrl ? 0 : undefined}>{widget.metricUrl
             ? <Link href={widget.metricUrl}>{heading}<Icon name={metricIcon(shell, widget.metricUrl)} /></Link>
             : heading}</h2>
           {widget.failed ? <p className="flint-widget-error" role="status">{t('Unable to load widget.')}</p>
@@ -148,7 +148,7 @@ export function DashboardWidgets({ widgets, shell }: { widgets: Widget[], shell:
                 strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
             </svg>}
             {rows.length ? <ul className="flint-widget-items">{rows.map((item, i) => (
-              <li key={i}>
+              <li key={i} data-flint-tooltip={item.tooltip} tabIndex={item.tooltip && !item.url ? 0 : undefined}>
                 {item.url ? <Link href={item.url} className={widget.kind === 'actions' ? 'flint-button flint-button-secondary' : ''}>
                   <span>{item.label}</span>{widget.kind === 'actions' && <Icon name="chevron" />}
                 </Link> : <span>{item.label}</span>}

@@ -30,14 +30,25 @@ type Decision struct {
 func (d Decision) AllowsMutation() bool { return !d.mutationDenied }
 
 func (d Decision) Grants(ctx context.Context, key string) ([]ScopeRef, error) {
+	grants, _, err := d.ObservedGrants(ctx, key)
+	return grants, err
+}
+
+// ObservedGrants retains the deadline of the scopes used for a read. A
+// subsequent decision cannot extend the original authorization retroactively.
+func (d Decision) ObservedGrants(ctx context.Context, key string) ([]ScopeRef, Observation, error) {
 	if d.limitPermission != nil && !d.limitPermission(key) {
-		return nil, nil
+		return nil, d.view.observation, nil
 	}
 	if policy := d.businessPolicy(key); policy != nil {
-		grants, _, err := d.customGrant(ctx, policy, Request{Permission: key, Intent: QueryGrants})
-		return grants, err
+		return d.customGrant(ctx, policy, Request{Permission: key, Intent: QueryGrants})
 	}
-	return d.legacyGrants(ctx, key)
+	grants, err := d.legacyGrants(ctx, key)
+	observation := combineAccessObservation(d.admission, d.view.observation)
+	if d.delegated[key] != nil {
+		observation.ObservedAt = time.Time{}
+	}
+	return grants, observation, err
 }
 
 func (d Decision) legacyGrants(ctx context.Context, key string) ([]ScopeRef, error) {

@@ -18,6 +18,11 @@ func EditSection(r *web.Request, resourceKey, id, sectionKey string) (resource.S
 	return admincrud.EditSection(r, ops.resources[resourceKey], id, sectionKey)
 }
 
+// Inline declares an independently saved group for a resource's EditLayout.
+func Inline(key, title string, fields ...string) resource.FormSection {
+	return resource.FormSection{Key: key, Title: title, Fields: fields, SaveIndependently: true, Inline: true}
+}
+
 // EditSections loads the requested independent forms from one authorized row.
 // Supply one or more unique section keys. The automatic editor supports
 // unconditional fields only. Use EditSection for a manually rendered section.

@@ -59,17 +59,34 @@ func optionalMCP(env *config.Env, transport http.RoundTripper) ([]flint.Module, 
 		resources = append(resources, flintmcp.Resource("demo-orders").
 			List("id", "status", "total").
 			Detail("id", "status", "fulfillment", "total").
-			Filters("fulfillment").Sorts("id", "total").PageSize(25))
+			Filters("fulfillment", "status").Summary("total").Sorts("id", "total").PageSize(25))
 	}
 	localProposals := local && env.Bool("FLINT_MCP_PROPOSALS", false)
 	remoteProposals := remote && env.Bool("FLINT_MCP_REMOTE_PROPOSALS", false)
+	commands := env.Bool("FLINT_MCP_COMMANDS", false)
 	if localProposals || remoteProposals {
-		products = products.ProposeCreate("name", "price", "seller").ProposeUpdate("price")
+		products = products.ProposeCreate("name", "price", "seller")
+		if commands {
+			products = products.ProposeUpdate("name", "price").DirectUpdate("name").BulkUpdate("name", "price").QueueUpdate("name")
+		} else {
+			products = products.ProposeUpdate("price")
+		}
 		resources = append(resources, flintmcp.Resource("demo-sellers").List("id", "name").Detail("id", "name").PageSize(25))
 	}
 	resources = append(resources, products)
+	mcpConfig := flintmcp.Config{}
+	if commands && localProposals {
+		mcpConfig.Sections = map[string]flint.MCPSection{"cancel-orders": bootstrap.MCPOrderCancellation()}
+		resources = append(resources, flintmcp.Resource("cancel-orders").
+			Detail("id", "status", "reason", "comment").ProposeUpdate("reason", "comment"))
+		if env.Bool("FLINT_DEMO_POSTS", true) {
+			mcpConfig.Sections["my-posts"] = bootstrap.MCPPosts()
+			resources = append(resources, flintmcp.Resource("my-posts").
+				List("id", "title").Detail("id", "title").ProposeUpdate("title").DirectUpdate("title"))
+		}
+	}
 	if !remote {
-		return []flint.Module{flintmcp.New(flintmcp.Config{}, resources...)}, env.Err()
+		return []flint.Module{flintmcp.New(mcpConfig, resources...)}, env.Err()
 	}
 	provider, err := remoteProvider(env, transport)
 	if err != nil {
@@ -79,6 +96,9 @@ func optionalMCP(env *config.Env, transport http.RoundTripper) ([]flint.Module, 
 	if remoteProposals {
 		inventory = inventory.Read("demo-products", "demo-sellers").
 			ProposeCreate("demo-products").ProposeUpdate("demo-products")
+		if commands {
+			inventory = inventory.DirectUpdate("demo-products").BulkUpdate("demo-products").QueueUpdate("demo-products")
+		}
 	} else {
 		inventory = inventory.Read("demo-products")
 	}
@@ -91,7 +111,7 @@ func optionalMCP(env *config.Env, transport http.RoundTripper) ([]flint.Module, 
 	} else if local {
 		endpoint = endpoint.WithStdioReadOnly("demo-products", "demo-orders")
 	}
-	return []flint.Module{endpoint.New(flintmcp.Config{}, resources...)}, env.Err()
+	return []flint.Module{endpoint.New(mcpConfig, resources...)}, env.Err()
 }
 
 func savedStarterMedia() bootstrap.DemoVideo {

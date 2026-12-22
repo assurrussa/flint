@@ -262,6 +262,13 @@ signed snapshot and save URL. Missing keys, repeated keys, unknown sections
 and conditional rules fail the request. Independent saves keep their own
 conflict state. Changing one form leaves the other drafts intact.
 
+To reuse the [inline client card](resource-forms.md#edit-a-client-card),
+declare the sections with `flint.Inline` and load them with
+`flint.EditSections(r, "demo-clients", id, "car", "note", "quality")`.
+Render one automatic `SectionEditor` per returned form. This also carries
+the authorized choice labels, the lookup URL for searchable relationships
+and the current rating locks. The panel prefix is already part of the URLs.
+
 To keep a grid in sync, pass the same handler to `onSaved` and
 `onRebased` in React or `@saved` and `@rebased` in Vue. The first
 receives the saved section after a successful write. The second receives

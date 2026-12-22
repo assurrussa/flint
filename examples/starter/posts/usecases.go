@@ -10,7 +10,11 @@ import (
 	"go.laravel.com/model"
 )
 
+const titleColumn = "title"
+
 var (
+	ErrTagAccess     = errors.New("tag access denied")
+	ErrTagChoice     = errors.New("invalid tag choice")
 	errMissingAuthor = errors.New("missing post author")
 	errConflict      = errors.New("post changed")
 )
@@ -38,7 +42,7 @@ func Create(ctx context.Context, author string, text Content) error {
 
 // Update changes only the text of an active post.
 func Update(ctx context.Context, target Target, text Content) error {
-	return change(ctx, target, false, db.Values{"title": text.Title, "body": text.Body})
+	return change(ctx, target, false, db.Values{titleColumn: text.Title, "body": text.Body})
 }
 
 // Delete moves a post to the trash without removing its content.
@@ -52,6 +56,39 @@ func Restore(ctx context.Context, target Target) error {
 }
 
 func change(ctx context.Context, target Target, fromTrash bool, changes db.Values) error {
+	return changeWith(ctx, target, fromTrash, changes, nil)
+}
+
+func (h Handlers) save(ctx context.Context, target Target, input CreateRequest, creating bool) error {
+	if target.Author == "" {
+		return errMissingAuthor
+	}
+	content := Content{Title: input.Title, Body: input.Body}
+	if input.Tags == nil && input.InstantTags == nil && input.DraftTags == nil {
+		if creating {
+			return Create(ctx, target.Author, content)
+		}
+		return Update(ctx, target, content)
+	}
+	if h.SaveTags == nil {
+		return ErrTagAccess
+	}
+	links := func(tx context.Context, post Post) error { return h.SaveTags(tx, post, input.TagInput, creating) }
+	if !creating {
+		return changeWith(ctx, target, false, db.Values{titleColumn: input.Title, "body": input.Body}, links)
+	}
+	return db.Transaction(ctx, func(tx context.Context) error {
+		post := Post{Author: target.Author, Title: input.Title, Body: input.Body, Revision: 1}
+		if err := model.Create(tx, &post); err != nil {
+			return err
+		}
+		return links(tx, post)
+	})
+}
+
+func changeWith(
+	ctx context.Context, target Target, fromTrash bool, changes db.Values, links func(context.Context, Post) error,
+) error {
 	if target.Author == "" {
 		return errMissingAuthor
 	}
@@ -64,6 +101,12 @@ func change(ctx context.Context, target Target, fromTrash bool, changes db.Value
 			return errConflict
 		}
 		changes["revision"] = post.Revision + 1
-		return model.Update(tx, &post, changes)
+		if err := model.Update(tx, &post, changes); err != nil {
+			return err
+		}
+		if links != nil {
+			return links(tx, post)
+		}
+		return nil
 	})
 }

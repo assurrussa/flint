@@ -51,6 +51,34 @@ func (r ResourceSpec) ProposeUpdate(fields ...string) ResourceSpec {
 	return r
 }
 
+// DirectUpdate explicitly permits requesting this operation on the selected fields.
+func (r ResourceSpec) DirectUpdate(keys ...string) ResourceSpec {
+	r.invalid = r.invalid || r.spec.DirectUpdate != nil || len(keys) == 0
+	r.spec.DirectUpdate = append([]string{}, keys...)
+	return r
+}
+
+// BulkUpdate explicitly permits requesting this operation on the selected fields.
+func (r ResourceSpec) BulkUpdate(keys ...string) ResourceSpec {
+	r.invalid = r.invalid || r.spec.BulkUpdate != nil || len(keys) == 0
+	r.spec.BulkUpdate = append([]string{}, keys...)
+	return r
+}
+
+// QueueUpdate explicitly permits requesting this operation on the selected fields.
+func (r ResourceSpec) QueueUpdate(keys ...string) ResourceSpec {
+	r.invalid = r.invalid || r.spec.QueueUpdate != nil || len(keys) == 0
+	r.spec.QueueUpdate = append([]string{}, keys...)
+	return r
+}
+
+// Summary allows explicitly consented counts and sums of these integer list fields.
+func (r ResourceSpec) Summary(fields ...string) ResourceSpec {
+	r.invalid = r.invalid || r.spec.Summary != nil || len(fields) == 0
+	r.spec.Summary = append([]string{}, fields...)
+	return r
+}
+
 // Filters permits the selected registered filter keys on lists.
 func (r ResourceSpec) Filters(keys ...string) ResourceSpec {
 	r.invalid = r.invalid || r.spec.Filters != nil || len(keys) == 0

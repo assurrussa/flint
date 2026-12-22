@@ -112,7 +112,17 @@ func (s SlugOptions) Suggest(text string) string {
 
 // Field declares a public form, list, or filter field. Column defaults to Key.
 type Field struct {
-	Slug *SlugOptions `json:"slug,omitempty"`
+	Translation      *Translation      `json:"-"`
+	TranslationInput *TranslationInput `json:"translationInput,omitempty"`
+	Placeholder      string            `json:"placeholder,omitempty"`
+	MaxLength        int               `json:"maxLength,omitempty,omitzero"`
+	StrictLimit      bool              `json:"strictLimit,omitempty,omitzero"`
+	Counter          bool              `json:"counter,omitempty,omitzero"`
+	Tooltip          string            `json:"tooltip,omitempty"`
+	ListTooltip      any               `json:"-"`
+	Rating           *RatingOptions    `json:"rating,omitempty"`
+	Slug             *SlugOptions      `json:"slug,omitempty"`
+	ChoiceMode       string            `json:"choiceMode,omitempty"`
 	// RelationMany is a form selection backed by native pivot rows, never a JSON column.
 	RelationMany   bool                `json:"relationMany,omitempty"`
 	MinItems       int                 `json:"minItems,omitempty"`
@@ -198,6 +208,7 @@ const (
 // Navigation places the resource's list in the panel without changing its URL
 // or access policy. The zero value keeps the default placement.
 type Navigation struct {
+	Tooltip string `json:"tooltip,omitempty"`
 	// Parent is a destination ID, including a group or another resource. Defaults to Home.
 	Parent string
 	// Order sorts destinations in ascending order. Zero keeps registration order.
@@ -270,10 +281,11 @@ type Descriptor struct {
 // BulkUpdate applies fixed values through the ordinary Resource update policy
 // and model lifecycle. Values are declared by the host, never supplied by clients.
 type BulkUpdate struct {
-	Key    string
-	Label  string
-	Labels map[string]string
-	Values map[string]any
+	Tooltip string `json:"tooltip,omitempty"`
+	Key     string
+	Label   string
+	Labels  map[string]string
+	Values  map[string]any
 }
 
 // Action describes a named update on a versioned row. Authorize runs when listing
@@ -281,6 +293,7 @@ type BulkUpdate struct {
 // returns public editable field keys and values for the standard model writer.
 // Both callbacks must be side-effect free. Use AfterWrite for transactional work.
 type Action[T any] struct {
+	Tooltip   string `json:"tooltip,omitempty"`
 	Key       string
 	Label     string
 	Labels    map[string]string
@@ -290,9 +303,10 @@ type Action[T any] struct {
 
 // AvailableAction contains the public metadata of an authorized action.
 type AvailableAction struct {
-	Key    string
-	Label  string
-	Labels map[string]string
+	Tooltip string `json:"tooltip,omitempty"`
+	Key     string
+	Label   string
+	Labels  map[string]string
 }
 
 // RevisionedID identifies an existing versioned row for an explicit batch action.
@@ -303,6 +317,7 @@ type RevisionedID struct {
 
 // Filter describes an allowlisted list control.
 type Filter struct {
+	Tooltip string            `json:"tooltip,omitempty"`
 	Key     string            `json:"key"`
 	Label   string            `json:"label"`
 	Kind    string            `json:"kind"`
@@ -365,7 +380,9 @@ type RecordDetail struct {
 
 // Record exposes only fields approved for a particular operation.
 type Record struct {
+	LockedRatings     map[string]bool            `json:"lockedRatings,omitempty"`
 	Snapshot          string                     `json:"snapshot,omitempty"`
+	FieldTooltips     map[string]string          `json:"-"`
 	FieldLinks        map[string]string          `json:"-"`
 	CanViewHistory    bool                       `json:"-"`
 	RecordActions     []RecordActionState        `json:"-"`

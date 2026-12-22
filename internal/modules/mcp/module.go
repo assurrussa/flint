@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 
 	laravel "go.laravel.com"
@@ -29,7 +30,10 @@ const MCPPropose = "mcp.propose"
 // Scope.Current must derive it from trusted state. Restore verifies membership
 // and returns a child of the supplied context, preserving its cancellation.
 type Config struct {
-	Scope panel.OperationScope
+	Sections map[string]Section
+	Scope    panel.OperationScope
+	// New personal keys and remote grants default to 30 days, capped at MaxGrantDays (90 by default).
+	DefaultGrantDays, MaxGrantDays int
 }
 
 // Resource declares the upper limit on one model's external operations.
@@ -55,8 +59,13 @@ type mcpPackage struct {
 // service. Applications normally use integrations/mcp.New.
 func Module(cfg Config, command laravel.Package, specs ...Resource) panelweb.Module {
 	migrations := []db.Migration{mcpMigration()}
+	cfg.Sections = maps.Clone(cfg.Sections)
 	owned := slices.Clone(specs)
 	for i, spec := range owned {
+		owned[i].DirectUpdate = slices.Clone(spec.DirectUpdate)
+		owned[i].BulkUpdate = slices.Clone(spec.BulkUpdate)
+		owned[i].QueueUpdate = slices.Clone(spec.QueueUpdate)
+		owned[i].Summary = slices.Clone(spec.Summary)
 		owned[i].ProposeCreate, owned[i].ProposeUpdate = slices.Clone(spec.ProposeCreate), slices.Clone(spec.ProposeUpdate)
 		if hasProposals(spec) && len(migrations) == 1 {
 			migrations = append(migrations, mcpProposalMigration(), proposalSourceMigration())
@@ -104,6 +113,8 @@ func declareStorage(module *panelweb.Module) {
 }
 
 type Service struct {
+	sections                        map[string]Section
+	lifetimePolicy                  grantPolicy
 	localSpecs                      []Resource
 	reviewOrigin                    string
 	localProposals, remoteProposals bool
@@ -119,9 +130,13 @@ type Service struct {
 
 // Host binds the reader to the installed panel and its access decisions.
 type Host interface {
+	QueueAvailable() bool
+	QueueMCP(ctx context.Context, proposal, key string, total int) (string, error)
+	MCPStatus(ctx context.Context, id, proposal, key string) (string, error)
 	Active(ctx context.Context) (string, bool)
 	Authorize(ctx context.Context, actor panel.Principal) (context.Context, uint64, error)
 	CheckBoundPermission(ctx context.Context, permission string, requireMember bool) error
+	EnableDirectWrite(ctx context.Context, actor panel.Principal) (context.Context, error)
 	EnableProposalWrite(ctx context.Context, actor panel.Principal) (context.Context, error)
 	DirectHostPolicy(ctx context.Context, actor panel.Principal) error
 	URL(path string) string
@@ -147,16 +162,25 @@ func Compile(mod *panelweb.Module, in CompileInput) (*Service, error) {
 		return nil, errors.New("flint: MCP requires a command package and at least one declared resource")
 	}
 
+	policy, err := newGrantPolicy(pkg.cfg)
+	if err != nil {
+		return nil, err
+	}
 	s := &Service{
+		lifetimePolicy: policy, sections: pkg.cfg.Sections,
 		host: in.Host, scope: pkg.cfg.Scope, specs: pkg.specs, remote: pkg.remote,
 		plans: make(map[string]laravelmodel.ReadPlan), models: in.Resources,
 	}
 	for _, spec := range pkg.specs {
+		if !validWriteSpec(spec) {
+			return nil, fmt.Errorf("flint: invalid write declarations for MCP resource %q", spec.Key)
+		}
 		model := in.Resources[spec.Key]
-		if model == nil || s.plans[spec.Key] != nil {
+		_, custom := s.sections[spec.Key]
+		if (model == nil) != custom || s.plans[spec.Key] != nil {
 			return nil, fmt.Errorf("flint: unknown or duplicate MCP resource %q", spec.Key)
 		}
-		plan, err := laravelmodel.CompileRead(model, spec)
+		plan, err := s.readPlan(spec)
 		if err != nil {
 			return nil, fmt.Errorf("flint: MCP resource %q: %w", spec.Key, err)
 		}
@@ -166,6 +190,15 @@ func Compile(mod *panelweb.Module, in CompileInput) (*Service, error) {
 		return nil, err
 	}
 	*mod = panelweb.CloneModule(*mod)
+	if slices.ContainsFunc(s.specs, func(spec Resource) bool { return len(spec.Summary) > 0 }) {
+		mod.Permissions = append(mod.Permissions, MCPSummary)
+	}
+	if slices.ContainsFunc(s.specs, func(spec Resource) bool { return len(spec.DirectUpdate) > 0 }) {
+		mod.Permissions = append(mod.Permissions, MCPWrite)
+	}
+	if slices.ContainsFunc(s.specs, func(spec Resource) bool { return len(spec.BulkUpdate) > 0 }) {
+		mod.Permissions = append(mod.Permissions, MCPBulk)
+	}
 	if s.stdio() {
 		*mod = s.settings(*mod)
 	}
@@ -199,6 +232,7 @@ func effectiveMCP(current, granted Resource) Resource {
 		out.Filters = intersectFields(intersectFields(current.Filters, granted.Filters), slices.Concat(out.List, out.Detail))
 		out.Sorts = intersectFields(intersectFields(current.Sorts, granted.Sorts), out.List)
 		out.PageSize = current.PageSize
+		out.Summary = intersectFields(intersectFields(current.Summary, granted.Summary), out.List)
 	}
 	return out
 }
@@ -206,10 +240,10 @@ func effectiveMCP(current, granted Resource) Resource {
 // Reader is bound to one panel and credential. It never caches an
 // authorization decision, membership, model data or the cleartext token.
 type Reader struct {
-	service        *Service
-	credential     mcpCredential
-	remote         *mcpRemoteSession
-	create, update bool
+	service                           *Service
+	credential                        mcpCredential
+	remote                            *mcpRemoteSession
+	create, update, summary, commands bool
 }
 
 // OpenMCP verifies a local client's personal key before transport startup.
@@ -226,8 +260,10 @@ func (s *Service) OpenMCP(ctx context.Context, token string) (*Reader, error) {
 	if err != nil {
 		return nil, err
 	}
+	reader.summary = reader.summaryTool(ctx, call)
 	if len(s.proposals) != 0 {
 		reader.create, reader.update = call.tools(ctx)
+		reader.commands = call.commandTool(ctx)
 		if err := call.finish(ctx); err != nil {
 			return nil, err
 		}
@@ -311,7 +347,7 @@ func (call *mcpCall) plan(current Resource) (laravelmodel.ReadPlan, error) {
 	if !ok {
 		return nil, resource.ErrNotFound
 	}
-	return laravelmodel.CompileRead(call.service.models[spec.Key], spec)
+	return call.service.readPlan(spec)
 }
 
 func (call *mcpCall) lookup(key string) (laravelmodel.ReadPlan, error) {
@@ -353,15 +389,22 @@ func (reader *Reader) Catalog(ctx context.Context) ([]CatalogEntry, error) {
 			return nil, err
 		}
 		entry := plan.Catalog()
+		if len(entry.Summary) > 0 && !call.canSummarize(ctx, current.Key) {
+			entry.Summary = nil
+		}
 		if reader.create {
 			entry.ProposeCreate = call.fields(ctx, current.Key, resource.Create)
 		}
 		if reader.update {
 			entry.ProposeUpdate = call.fields(ctx, current.Key, resource.Update)
+			call.describeCommands(ctx, &entry)
 		}
 		out = append(out, entry)
 		if call.remote != nil {
 			call.remote.mu.Lock()
+			if len(entry.Summary) > 0 {
+				call.remote.summary = true
+			}
 			if len(entry.ProposeCreate) != 0 {
 				call.remote.returned[remoteOperation{current.Key, resource.Create}] = true
 			}
@@ -369,8 +412,8 @@ func (reader *Reader) Catalog(ctx context.Context) ([]CatalogEntry, error) {
 				call.remote.returned[remoteOperation{current.Key, resource.Update}] = true
 			}
 			call.remote.mu.Unlock()
-			disclosed = append(disclosed, current.Key)
 		}
+		disclosed = append(disclosed, current.Key)
 	}
 	if err = call.finishRead(ctx, disclosed...); err != nil {
 		return nil, err
@@ -408,7 +451,16 @@ func (reader *Reader) Read(ctx context.Context, key, id string) (map[string]any,
 	if err != nil {
 		return nil, err
 	}
-	row, err := plan.Read(ctx, id)
+	var row map[string]any
+	if call.versioned(ctx, key) {
+		var revision string
+		row, revision, err = laravelmodel.ReadVersion(ctx, plan, id)
+		if err == nil {
+			row[versionKey] = RecordVersion(key, id, revision)
+		}
+	} else {
+		row, err = plan.Read(ctx, id)
+	}
 	if err != nil {
 		return nil, err
 	}

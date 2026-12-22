@@ -43,7 +43,7 @@ func (s *store[T]) availableActions(ctx context.Context, row T) ([]resource.Avai
 			continue
 		}
 		allowed = append(allowed, resource.AvailableAction{
-			Key: action.Key, Label: action.Label, Labels: maps.Clone(action.Labels),
+			Key: action.Key, Label: action.Label, Labels: maps.Clone(action.Labels), Tooltip: action.Tooltip,
 		})
 	}
 	return allowed, nil

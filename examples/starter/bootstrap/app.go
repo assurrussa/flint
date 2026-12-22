@@ -22,7 +22,6 @@ import (
 	"go.laravel.com/model"
 	"go.laravel.com/queue"
 	"go.laravel.com/routing"
-	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
 	"go.laravel.com/workflow"
 
@@ -146,9 +145,7 @@ func build(
 	modules = append(modules, auditModules...)
 	monitor, monitorErr := starterMonitor(env)
 	modules, photoUploads := independentDemoCatalog(env, &panel, modules, video, surfaces, monitor.Imports())
-	if surfaces.posts {
-		modules = append(modules, Posts())
-	}
+	modules, clients := appendEditorExamples(modules, surfaces.posts, independent, accessCfg != nil, env)
 	modules, backgroundErr := backgroundModules(env, surfaces.editableProducts, modules)
 	modules = append(modules, demoNavigation(independent))
 	modules = append(modules, workspaceModules(env, independent, surfaces)...)
@@ -210,6 +207,10 @@ func build(
 	}
 	options.Migrations = append(options.Migrations, profileMigrations...)
 	options.Migrations = append(options.Migrations, venueMigrations(env, surfaces.editableProducts)...)
+	if clients {
+		options.Migrations = append(options.Migrations, migrations.DemoClients()...)
+		options.Seeders = append(slices.Clone(options.Seeders), seeders.DemoClients)
+	}
 	if !independent && env.Bool("FLINT_DEMO_ADMIN_PROFILES", false) {
 		options.Migrations = append(slices.Clone(options.Migrations), migrations.AdminProfile())
 		options.Seeders = append(slices.Clone(options.Seeders), seeders.AdminProfile)
@@ -442,6 +443,9 @@ func categoryResource(customField, failAudit bool, pilot *categoryLivePilot) fli
 	descriptionOptions := []fields.Option{fields.Editable(), fields.Labels(map[string]string{"ru": "Описание"})}
 	if customField {
 		descriptionOptions = append(descriptionOptions, fields.Component("demo.description"))
+	} else {
+		descriptionOptions = append(descriptionOptions, fields.Placeholder("Describe the category briefly"),
+			fields.MaxLength(300, fields.SoftLimit), fields.Counter())
 	}
 
 	return flint.Model(flint.Resource[models.Category]{
@@ -450,7 +454,8 @@ func categoryResource(customField, failAudit bool, pilot *categoryLivePilot) fli
 		Titles: map[string]string{"ru": "Категории"},
 		Fields: []flint.Field{
 			fields.Text("name", "Name", fields.Column("display_name"), fields.Editable(), fields.Required(), fields.Sortable(),
-				fields.Precognition(rule.Max(255)), fields.Labels(map[string]string{"ru": "Название"})),
+				fields.MaxLength(255, fields.StrictLimit), fields.Placeholder("Enter a category name"),
+				fields.Tooltip("Shown in the catalog"), fields.Labels(map[string]string{"ru": "Название"})),
 			fields.Boolean("locked", "Deletion protection", fields.Filterable(),
 				fields.Labels(map[string]string{"ru": "Защита от удаления"}),
 				fields.Badges(map[string]resource.Badge{
@@ -531,4 +536,15 @@ func categoryAudit(failAudit bool, pilot *categoryLivePilot) func(context.Contex
 
 		return nil
 	}
+}
+
+func appendEditorExamples(modules []flint.Module, posts, independent, access bool, env *config.Env) ([]flint.Module, bool) {
+	clients := independent && access && env.Bool("FLINT_DEMO_CLIENTS", true)
+	if clients {
+		modules = append(modules, demoClients())
+	}
+	if posts {
+		modules = append(modules, Posts())
+	}
+	return modules, clients
 }

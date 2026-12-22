@@ -63,6 +63,9 @@ func (s *store[T]) createInTransaction(
 	if err := s.validateCreateCandidate(ctx, row, values); err != nil {
 		return resource.Record{}, err
 	}
+	if err := s.checkRatings(ctx, row, values, true); err != nil {
+		return resource.Record{}, err
+	}
 	if plan.beforeWrite != nil {
 		if err := plan.beforeWrite(); err != nil {
 			return resource.Record{}, err
@@ -273,6 +276,9 @@ func (s *store[T]) operationsFor(input resource.Mutation, plan writePlan[T]) rec
 }
 
 func (s *store[T]) writeUpdate(ctx context.Context, row *T, changes map[string]any, revision int64, plan writePlan[T]) error {
+	if err := s.checkRatings(ctx, *row, changes, false); err != nil {
+		return err
+	}
 	if err := s.validateRichTextImages(ctx, row, changes); err != nil {
 		return err
 	}

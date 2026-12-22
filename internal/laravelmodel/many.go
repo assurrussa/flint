@@ -15,12 +15,14 @@ import (
 
 	"github.com/assurrussa/flint/resource"
 	"github.com/assurrussa/flint/resource/fields"
+	"github.com/assurrussa/flint/tags"
 )
 
 const belongsToManyKind = "belongs_to_many"
 
 // ManyRelation builds a selector backed by an existing Laravel belongs_to_many field.
 type ManyRelation[T, R any] struct {
+	creation       tags.Policy
 	field          resource.Field
 	name           string
 	scope          func(context.Context, *model.Builder[R]) *model.Builder[R]
@@ -67,6 +69,8 @@ func (m ManyRelation[T, R]) Build() Relation[T] {
 }
 
 type manyBinding[T any] interface {
+	tagPolicy() tags.Policy
+	createdChoice(ctx context.Context, draft Draft[T], id string) (resource.Choice, error)
 	metadata() resource.Field
 	validationBinding() binding
 	treeLookup() treeLookup
@@ -99,6 +103,12 @@ func (m *manyField[T, R]) treeLookup() treeLookup {
 
 func (m ManyRelation[T, R]) validateField() error {
 	f := m.field
+	if f.ChoiceMode != "" && (f.ChoiceSearchColumn != "" || f.Tree != nil || f.ChoiceMode != listMode && f.ChoiceMode != "local") {
+		return fmt.Errorf("relation %q requires exactly one choice mode", f.Key)
+	}
+	if m.creation.Mode != "" && (m.creation.Validate() != nil || f.Tree != nil || f.ChoiceMode == listMode || m.attach == nil) {
+		return fmt.Errorf("relation %q needs a searchable selector, tag policy and attachment policy", f.Key)
+	}
 	if f.Component != "" || f.Column != "" || f.Initial != nil || f.Sortable || f.Searchable || f.Filter ||
 		f.Upload != nil || f.Display != "" || f.Nullable || f.ListText != nil || f.ListLink != nil || f.ToggleFilter.Kind != "" {
 		return fmt.Errorf("relation %q is a form selector, not a mapped column", f.Key)
@@ -211,6 +221,9 @@ func (s *store[T]) manyByKey(key string) manyBinding[T] {
 }
 
 func (s *store[T]) bindManyDependency(plan *reactivePlan[T], step formStep[T], m manyBinding[T]) error {
+	if m.tagPolicy().Mode != "" {
+		return fmt.Errorf("dependent relation %q cannot create tags without a stable scope", step.key)
+	}
 	if step.bindMany == nil {
 		return fmt.Errorf("relation %q requires DependentRelation", step.key)
 	}
@@ -274,6 +287,10 @@ func (s *store[T]) resolveMany(ctx context.Context, draft *Draft[T], input resou
 			if !draft.Saving {
 				continue
 			}
+		}
+		raw, err = s.resolveTags(ctx, draft, m, raw)
+		if err != nil {
+			return nil, err
 		}
 		write, err := m.resolve(ctx, draft, raw, term, preview)
 		if err != nil {

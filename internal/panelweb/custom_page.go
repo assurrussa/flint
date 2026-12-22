@@ -19,13 +19,15 @@ import (
 const customPageProp = "page"
 
 type pageMetadata struct {
-	Title string          `json:"title"`
-	Back  *NavigationItem `json:"back,omitempty"`
+	Tooltip string          `json:"tooltip,omitempty"`
+	Title   string          `json:"title"`
+	Back    *NavigationItem `json:"back,omitempty"`
 }
 
 // PageOptions declares an application screen and its optional API. ID names
 // both the module and the navigation destination. All paths are panel-relative.
 type PageOptions struct {
+	Tooltip    string
 	ID         string
 	Path       string
 	Title      string
@@ -71,7 +73,7 @@ func Page(options PageOptions) Module {
 	}
 	routes := make([]Route, 1, 1+len(options.API))
 	routes[0] = document.WithNavigation(Navigation{
-		ID: options.ID, Title: options.Title, Titles: options.Titles,
+		ID: options.ID, Title: options.Title, Titles: options.Titles, Tooltip: options.Tooltip,
 		Parent: options.Parent, Hidden: options.Hidden, Order: options.Order, Icon: options.Icon,
 	})
 	for _, endpoint := range options.API {
@@ -120,7 +122,7 @@ func (options PageOptions) render(r *web.Request) *web.Response {
 			return web.Fail(err)
 		}
 	}
-	meta := pageMetadata{Title: cmp.Or(options.Titles[NoticeLocale(r)], options.Title)}
+	meta := pageMetadata{Tooltip: options.Tooltip, Title: cmp.Or(options.Titles[NoticeLocale(r)], options.Title)}
 	if back := NavigationBack(r); back.URL != "" {
 		meta.Back = &back
 	}
