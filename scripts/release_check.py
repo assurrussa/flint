@@ -13,11 +13,13 @@ import tempfile
 import threading
 import time
 
+from check_all import concurrency
 from fixture_env import fixture_environment
 from release_candidate import ReleasedSeries, next_candidate
 from release_modules import MODULES
 from release_policy import BASELINE, CHECKPOINT, PINS, SERIES, matches, stable_sources
-from release_evidence import CLIENTS, MODULE, PACKAGE_BASE, Invalid, require, sdk_archives, validate, verify_upgrade_paths
+from release_evidence import (CHECK_STAGES, CLIENTS, MODULE, PACKAGE_BASE, Invalid, require, sdk_archives,
+                              validate, verify_upgrade_paths)
 from release_fixtures import databases
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -270,7 +272,8 @@ def write(path, data):
 
 
 def environment(report, work):
-    env = fixture_environment('GO', 'NPM', 'GOLANGCI_LINT', 'FLINT_FIRST_LOGIN_TEMPLATE', 'FLINT_TEST_SERIAL')
+    env = fixture_environment('GO', 'NPM', 'GOLANGCI_LINT', 'FLINT_FIRST_LOGIN_TEMPLATE', 'FLINT_TEST_SERIAL',
+                              'FLINT_CHECK_JOBS')
     for key in ('CACHE_STORE', 'FILESYSTEM_DISK', 'MAIL_MAILER', 'QUEUE_CONNECTION', 'GOFLAGS',
                 'CI', 'PLAYWRIGHT_REPORTER', 'PLAYWRIGHT_JSON_OUTPUT_NAME', 'PLAYWRIGHT_JSON_OUTPUT_FILE'):
         env.pop(key, None)
@@ -278,6 +281,9 @@ def environment(report, work):
                FLINT_API_COMPONENT_BASE=report['packageBase'],
                FLINT_TEST_UPGRADE_FROM=report['base'], FLINT_TEST_UPGRADE_TO=report['commit'],
                FLINT_RELEASE_MODE=report['mode'], GOTOOLCHAIN='local', GOENV='off', NO_COLOR='1')
+    jobs = concurrency(env)
+    if jobs > 1:
+        env.setdefault('GOMAXPROCS', str(max(2, (os.cpu_count() or 1) // jobs)))
     if report['mode'] == 'published':
         env.update(report['requestedAdapters'], FLINT_RELEASE=report['tag'])
     return env
@@ -285,11 +291,9 @@ def environment(report, work):
 
 def command_failure(code, log):
     # Expose a known failed target, never arbitrary command output or URLs.
-    targets = {'test-integration-db', 'vet', 'fmt-check', 'lint', 'test-ui', 'ui-check-generated',
-               'test-datagrid', 'test-panel-request', 'test-components', 'test-accessibility',
-               'test-browser-minimal', 'test-consumer', 'test-backoffice', 'check-common'}
+    targets = {*CHECK_STAGES, 'test-consumer', 'check-common'}
     for line in log:
-        failure = re.fullmatch(r'make(?:\[\d+\])?: \*\*\* \[(?:Makefile:\d+: )?([a-z-]+)\] Error \d+', line.strip())
+        failure = re.fullmatch(r'make(?:\[\d+\])?: \*\*\* \[(?:Makefile:\d+: )?([\w-]+)\] Error \d+', line.strip())
         if failure and failure[1] in targets:
             return f"Command failed (exit {code}) in {failure[1]}"
     return f"Command failed (exit {code})"
@@ -298,11 +302,18 @@ def command_failure(code, log):
 def execute(name, report):
     if name != 'test-upgrade-matrix':
         return run_case(name, report)
-    results = []
-    for source in report['upgradeSources']:
+
+    def upgrade(source):
         print('Checking upgrade from', source['tag'] or source['commit'], flush=True)
-        results.append(run_case(name, report, source))
-    return dict(paths=results)
+        return run_case(name, report, source)
+
+    # Separate revisions have private proxies, module caches, apps and SQL
+    # containers. Keep the six recovery cases within each revision serial.
+    sources = report['upgradeSources']
+    if len(sources) > 1 and concurrency(os.environ) >= 4:
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            return dict(paths=list(pool.map(upgrade, sources)))
+    return dict(paths=list(map(upgrade, sources)))
 
 
 def run_case(name, report, source=None):
@@ -318,7 +329,10 @@ def run_case(name, report, source=None):
                 for line in proc.stdout:
                     log.append(line)
                     # Only known milestones go to the terminal. Test logs can contain private URLs.
-                    if re.fullmatch(r'(?:Running \d+ tests? using \d+ workers?|Testing [./\w-]+|'
+                    stage = re.fullmatch(r'(?:Starting stage ([\w-]+)|Stage ([\w-]+) (?:pass|fail) \d+\.\d+s)', line.strip())
+                    if stage and (stage[1] or stage[2]) in CHECK_STAGES:
+                        print(name, line.strip(), flush=True)
+                    elif re.fullmatch(r'(?:Running \d+ tests? using \d+ workers?|Testing [./\w-]+|'
                                     r'Checking (?:core|gouploads|mediaresizer|mcp|analytics|joint|starter)|'
                                     r'--- FAIL: Test\w+ \([\d.s]+\)|\s*\d+ passed \([.\dms]+\)|'
                                     r'ℹ pass \d+|0 issues\.)', line.rstrip()):
@@ -331,7 +345,6 @@ def run_case(name, report, source=None):
 
 
 def run_checks(report, directory):
-    # Only coverage and other non-browser commands can overlap the main suite.
     lock = threading.Lock()
 
     def run(row):
@@ -355,14 +368,24 @@ def run_checks(report, directory):
             print(row['status'], name, row['reason'] or '', flush=True)
             write(directory / 'report.json', report)
 
+    jobs = concurrency(os.environ)
+    if jobs == 1:
+        for row in report['checks']:
+            run(row)
+        return
+
     rows = {row['name']: row for row in report['checks']}
-    with ThreadPoolExecutor(max_workers=1) as pool:
+    # Wait for check-all to release Starter's web/dist and the Vite cache
+    # before client compatibility rebuilds assets or API consumers use Vite.
+    # Leave a fourth slot for the second upgrade path on larger machines.
+    with ThreadPoolExecutor(max_workers=min(jobs, 3)) as pool:
         suite = pool.submit(run, rows.pop('check-all'))
         for name in ('test-import-restart', 'coverage-root', 'coverage-all', 'check-api', 'test-integrations'):
             run(rows.pop(name))
         suite.result()
-    for row in rows.values():
-        run(row)
+        longest = ['test-upgrade-matrix', 'test-api-consumers', 'test-first-login', 'test-sso']
+        remaining = [rows.pop(name) for name in longest] + list(rows.values())
+        list(pool.map(run, remaining))
 
 
 def main():

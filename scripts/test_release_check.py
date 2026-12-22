@@ -5,13 +5,14 @@ import os
 from pathlib import Path
 import subprocess
 import tempfile
+import threading
 import unittest
 from unittest.mock import patch
 
 import release_check as gate
 from release_policy import PINS, SERIES, CHECKPOINT, BASELINE, matrix_source, stable_sources, supported
 from release_evidence import (ARCHIVES, PACKAGE_BASE, Invalid, MODULE, analytics_restart, browser, coverage, sdk_archives,
-                              panel_extensions, section_cells, upgrades, validate, video_restarts)
+                              panel_extensions, section_cells, stage_timings, upgrades, validate, video_restarts)
 from upgrade_client import archive_proof
 from upgrade_mcp import RC1
 
@@ -136,8 +137,41 @@ class ReleaseTest(unittest.TestCase):
             sources = gate.upgrade_sources('head')
         self.assertEqual(sources, [(BASELINE, None), (CHECKPOINT, None)])
         report = dict(upgradeSources=[dict(commit=sha, tag=label) for sha, label in sources])
-        with patch.object(gate, 'run_case', side_effect=lambda _name, _report, source: source['commit']):
+        both = threading.Barrier(2, timeout=5)
+
+        def recover(_name, _report, source):
+            both.wait()
+            return source['commit']
+
+        with patch.dict(os.environ, FLINT_CHECK_JOBS='4', FLINT_TEST_SERIAL='0'), \
+                patch.object(gate, 'run_case', side_effect=recover):
             self.assertEqual(gate.execute('test-upgrade-matrix', report)['paths'], [BASELINE, CHECKPOINT])
+
+    def test_parallel_release_preserves_barrier_and_reports_failure(self):
+        self.report['versions'] = {}
+        first = threading.Barrier(2, timeout=5)
+        remaining = threading.Barrier(2, timeout=5)
+        done = threading.Event()
+
+        def execute(name, report):
+            if name in ('check-all', 'test-import-restart'):
+                first.wait()
+            if name == 'check-all':
+                done.set()
+            if name in ('test-upgrade-matrix', 'test-api-consumers'):
+                remaining.wait()
+            if name in ('test-api-consumers', 'test-client-compatibility'):
+                self.assertTrue(done.is_set())
+            if name == 'test-sso':
+                raise Invalid('Synthetic failure')
+            return dict(versions={})
+
+        with patch.dict(os.environ, FLINT_CHECK_JOBS='3', FLINT_TEST_SERIAL='0'), \
+                patch.object(gate, 'execute', side_effect=execute) as invoked, patch('builtins.print'):
+            gate.run_checks(self.report, self.directory)
+        self.assertCountEqual([call.args[0] for call in invoked.call_args_list], list(gate.CHECKS))
+        self.assertEqual([row['name'] for row in self.rows if row['status'] != 'pass'], ['test-sso'])
+        self.assertRaises(Invalid, gate.verify_files, self.report, self.directory)
 
     def test_patch_promotion_uses_only_the_selected_series(self):
         versions = 'v1.0.1-rc.2\nv1.0.1-rc.10\nv1.1.0-rc.30'
@@ -480,6 +514,16 @@ class ReleaseTest(unittest.TestCase):
         self.assertNotIn('private', json.dumps(coverage('root', data, 'a')))
         row['skipped'][0]['test'] = 'TestBackgroundImportWorkerRestart'
         self.assertRaises(Invalid, coverage, 'root', data, 'a')
+
+    def test_complete_stage_timings_without_private_data(self):
+        stages = {name: dict(status='pass', startSeconds=0, seconds=1, log='secret') for name in gate.CHECK_STAGES}
+        data = dict(jobs=3, seconds=10, stages=stages)
+        self.assertNotIn('secret', json.dumps(stage_timings(data)))
+        for bad in (dict(status='fail'), dict(seconds=float('nan')), dict(startSeconds=11)):
+            with self.subTest(bad=bad), patch.dict(stages['test-integration-db'], bad):
+                self.assertRaises(Invalid, stage_timings, data)
+        del stages['test-clean-consumer']
+        self.assertRaises(Invalid, stage_timings, data)
 
     def test_no_host_fixtures(self):
         with patch.dict(os.environ, {'FLINT_TEST_MYSQL_URL': 'private', 'GOFLAGS': '-run=^none$',

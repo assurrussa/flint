@@ -100,7 +100,13 @@ const parallelClients = adminDirectory && !sections && !docs && !bundleProfile &
   !Object.keys(process.env).some(key => key.startsWith('FLINT_TEST_') && key.includes('SCREENSHOT')) &&
   process.env.FLINT_TEST_SERIAL !== '1';
 
+// Playwright empties outputDir on startup. Concurrent profiles must not
+// remove each other's failure traces or .last-run.json.
+const stage = process.env.FLINT_CHECK_PROFILE;
+if (stage && !/^[A-Za-z0-9_-]+$/.test(stage)) throw new Error('Invalid browser profile');
+
 export default defineConfig({
+  ...(stage && {outputDir: `./test-results/${stage}`}),
   testDir: './tests',
   ...(bundleProfile ? {testMatch: '**/bundle-profile.spec.js'} :
     actionForms ? {testMatch: '**/action-forms.spec.js'} :

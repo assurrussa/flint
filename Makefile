@@ -25,7 +25,8 @@ PREPARE_BROWSER = set -eu; \
 	fixture=$$(mktemp -d "$${TMPDIR:-/tmp}/flint-check.XXXXXXXX"); \
 	trap 'rm -rf "$$fixture"' EXIT; \
 	trap 'exit 130' INT; trap 'exit 143' TERM; \
-	$(BROWSER_ASSETS); export FLINT_TEST_BROWSER_ASSETS_READY=1; \
+	$(BUILD_BROWSER)
+BUILD_BROWSER = $(BROWSER_ASSETS); export FLINT_TEST_BROWSER_ASSETS_READY=1; \
 	if [ -z "$${FLINT_TEST_STARTER_BIN:-}" ]; then \
 	  $(GO) -C examples/starter build -o "$$fixture/starter" .; \
 	  export FLINT_TEST_STARTER_BIN="$$fixture/starter"; \
@@ -482,8 +483,15 @@ test-dokploy-mcp:
 test-backoffice:
 	sh scripts/test-backoffice.sh
 
+.PHONY: test-clean-consumer test-upload-consumer
 test-consumer: test-backoffice
+	$(MAKE) test-clean-consumer
+	$(MAKE) test-upload-consumer
+
+test-clean-consumer:
 	cd examples/starter && sh web/test-clean-consumer.sh
+
+test-upload-consumer:
 	sh examples/starter/web/test-upload-consumer.sh
 
 .PHONY: test-extensions
@@ -510,50 +518,36 @@ check-fast-ui:
 	  tools/standaloneGrid.test.ts tools/navigationBadges.test.ts tools/dashboard.test.ts \
 	  tools/inspector.test.ts tools/wizard.test.ts tools/textLength.test.ts tools/sectionEditor.test.ts tools/inlineSection.test.ts
 
-# Keep the browser modes sequential: they use the same local ports.
 check: test
 	$(MAKE) check-common
 
-check-all: check-section-sql-fixtures check-action-form-sql-fixtures test-integration-db
-	$(MAKE) check-common FLINT_CHECK_SECTION_SQL=1 FLINT_CHECK_ACTION_FORMS_SQL=1 FLINT_CHECK_VIDEO=1
+# The runner checks all SQL fixtures before starting writers. Each stage
+# invokes one recipe with its own log, ports and Playwright output directory.
+check-all:
+	@python3 -B scripts/check_all.py --sql
 
 check-common:
+	@python3 -B scripts/check_all.py
+
+.PHONY: check-runners check-starter
+check-runners:
 	python3 -B scripts/test_runners.py
-	$(MAKE) test-health test-analytics vet fmt-check lint test-ui ui-check-generated test-datagrid test-panel-request test-components test-accessibility test-browser-minimal
-	@unset FLINT_TEST_STARTER_BIN FLINT_TEST_BROWSER_ASSETS_READY; \
-	  $(PREPARE_BROWSER); \
-	  $(BROWSER_STANDARD); \
-	  $(BROWSER_ACCOUNTS); \
-	  FLINT_TEST_PROFILE_EDITOR=1 $(BROWSER_STANDARD); \
-	  FLINT_TEST_PROFILE_EDITOR=1 $(BROWSER_ACCOUNTS); \
-	  $(BROWSER_DIRECTORY); \
-	  $(BROWSER_TRANSLATIONS); \
-	  $(BROWSER_POSTS); \
-	  $(BROWSER_RELATIONS); \
-	  $(BROWSER_ORDERS); \
-	  $(BROWSER_INSPECTOR); \
-	  $(BROWSER_MODEL_FIELDS); \
-	  $(BROWSER_WIZARD); \
-	  $(BROWSER_WIZARD_DRAFTS); \
-	  if [ "$(FLINT_CHECK_SECTION_SQL)" = 1 ]; then \
-	    GO="$(GO)" NPM="$(NPM)" sh scripts/test-sql-matrix.sh --engines all sections; \
-	  else \
-	    GO="$(GO)" NPM="$(NPM)" sh scripts/test-sql-matrix.sh --engines sqlite sections; \
-	  fi; \
-	  $(BROWSER_ACTIONS); \
-	  $(BROWSER_IMPORTS); \
-	  $(BROWSER_OPERATIONS); \
-	  $(BROWSER_TELEMETRY); \
-	  $(BROWSER_MCP); \
-	  $(BROWSER_MCP_PROPOSALS); \
-	  $(BROWSER_MCP_REMOTE); \
-	  $(BROWSER_MCP_COMMANDS); \
-	  $(BROWSER_MCP_REMOTE_PROPOSALS); \
-	  $(BROWSER_MONITORING); \
-	  $(BROWSER_MESSAGES); \
-	  $(BROWSER_NOTIFICATIONS); \
-	  if [ "$(FLINT_CHECK_VIDEO)" = 1 ]; then \
-	    FLINT_STARTER_VIDEO_BINARY="$$fixture/starter" FLINT_PLAYWRIGHT_PACKAGE="$$PWD/examples/starter/web/node_modules/playwright/index.mjs" \
-	      $(GO) -C examples/starter test -race -count=1 -v -run '^TestVideo(RuntimeFlagOnSharedBinary|AcrossProcessRestart)$$' .; \
-	  fi
-	$(MAKE) test-consumer
+
+check-starter:
+	@set -eu; \
+	  : "$${FLINT_CHECK_DIR:?run via check-all or check-common}"; \
+	  unset FLINT_TEST_STARTER_BIN FLINT_TEST_BROWSER_ASSETS_READY; \
+	  fixture="$$FLINT_CHECK_DIR"; $(BUILD_BROWSER)
+
+BROWSER_EDITOR = FLINT_TEST_PROFILE_EDITOR=1 $(BROWSER_STANDARD)
+BROWSER_EDITOR_ACCOUNTS = FLINT_TEST_PROFILE_EDITOR=1 $(BROWSER_ACCOUNTS)
+BROWSER_SECTIONS = GO="$(GO)" NPM="$(NPM)" sh scripts/test-sql-matrix.sh \
+	--engines $(if $(filter 1,$(FLINT_CHECK_SECTION_SQL)),all,sqlite) sections
+BROWSER_VIDEO = FLINT_STARTER_VIDEO_BINARY="$$FLINT_TEST_STARTER_BIN" FLINT_PLAYWRIGHT_PACKAGE="$$PWD/examples/starter/web/node_modules/playwright/index.mjs" \
+	$(GO) -C examples/starter test -race -count=1 -v -run '^TestVideo(RuntimeFlagOnSharedBinary|AcrossProcessRestart)$$' .
+
+.PHONY: force-check-profile
+force-check-profile:
+
+check-browser-%: force-check-profile
+	@set -eu; $(or $(BROWSER_$*),$(error Unknown browser profile $*))

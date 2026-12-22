@@ -8,6 +8,7 @@ from pathlib import Path
 import re
 import subprocess
 
+from check_all import plan
 from release_candidate import PATCHES
 from release_policy import BASELINE, PINS, shared_dependencies
 from release_modules import ADAPTER_DIRS
@@ -21,6 +22,7 @@ ARCHIVES = {f'@assurrussa/flint-{client}{suffix}': f'ui/sdk/flint-{client}{suffi
             for client in CLIENTS for suffix in ('', '-components')}
 ENGINES = ('sqlite', 'postgres', 'mysql')
 MODULES = ('.', 'examples/starter', *ADAPTER_DIRS)
+CHECK_STAGES = tuple(name for batch in plan(sql=True, video=True) for name in batch)
 # Go uses e.g. v1.0.0-rc.1.0.<timestamp>-<hash> for commits after a pre-release.
 VERSION = r'v\d+\.\d+\.\d+(?:-rc\.\d+|-(?:(?:rc\.\d+\.)?0\.)?\d{14}-[a-f0-9]{12})?'
 OPTIONAL = json.loads((Path(__file__).resolve().parents[1] / 'testdata/release/optional.json').read_text())
@@ -144,6 +146,22 @@ def host_sign_in(log):
             test = f'TestSiteSocialBrowser/{mode}/{case}'
             require(test in passed, 'Missing first-login evidence ' + test)
     return dict(staffPolicy=True, passwordReset=True, verification=True, socialPolicy=True, socialBrowser=cases)
+
+
+def stage_timings(data):
+    """Keep only finite measurements and known targets, never commands or logs."""
+    jobs, elapsed, stages = data.get('jobs'), data.get('seconds'), data.get('stages')
+    require(type(jobs) is int and 1 <= jobs <= 8 and type(elapsed) in (int, float)
+            and math.isfinite(elapsed) and elapsed > 0, 'Invalid check-all timing')
+    require(isinstance(stages, dict) and Counter(stages.keys()) == Counter(CHECK_STAGES),
+            'Incomplete check-all stages')
+    safe = {}
+    for name, row in stages.items():
+        start, seconds = row.get('startSeconds'), row.get('seconds')
+        require(row.get('status') == 'pass' and all(type(t) in (int, float) and 0 <= t <= elapsed
+                for t in (start, seconds)) and start + seconds <= elapsed + 0.02, 'Invalid check-all stage')
+        safe[name] = dict(startSeconds=start, seconds=seconds)
+    return dict(jobs=jobs, seconds=elapsed, stages=safe)
 
 
 def full(log):
@@ -363,7 +381,7 @@ def verify_patches(work, hashes):
 def validate(name, log, work, report):
     log = re.sub(r'\x1b\[[0-9;]*m', '', log)
     if name == 'check-all':
-        return full(log)
+        return dict(full(log), timings=stage_timings(one(work, 'check-all-timings.json')))
     if name.startswith('coverage-'):
         return coverage(name[9:], one(work, 'flint-coverage-*/summary.json'), report['commit'])
     if name in ('check-api', 'test-api-consumers'):

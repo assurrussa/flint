@@ -1,0 +1,206 @@
+"""Run the Flint Make recipes in bounded, isolated stages."""
+import argparse
+import json
+import os
+from pathlib import Path
+import shutil
+import signal
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+from urllib.parse import unquote, urlsplit
+
+
+# Use the same inventory for the scheduler and the release evidence check.
+# Start long jobs first. Keep each individual Go/SQL suite and each browser
+# profile intact, including tests sharing a login or visiting the other client.
+PREFIX = 'check-browser-'
+PROFILES = """
+    TELEMETRY OPERATIONS MESSAGES POSTS ACTIONS ORDERS DIRECTORY
+    RELATIONS ACCOUNTS EDITOR_ACCOUNTS TRANSLATIONS IMPORTS NOTIFICATIONS WIZARD
+    WIZARD_DRAFTS MODEL_FIELDS INSPECTOR EDITOR MONITORING MCP MCP_PROPOSALS
+    MCP_REMOTE MCP_REMOTE_PROPOSALS MCP_COMMANDS
+""".split()
+# Both Vite development servers use the same dependency optimizer cache.
+VITE = {'test-datagrid', 'test-panel-request'}
+PORTS = ('FLINT_REACT_PORT', 'FLINT_VUE_PORT', 'FLINT_CUSTOM_VUE_PORT')
+
+
+def plan(sql, video):
+    preflight = ['check-runners']
+    stages = ['test-clean-consumer']
+    if sql:
+        preflight += ['check-go-sql-fixtures', 'check-section-sql-fixtures', 'check-action-form-sql-fixtures']
+        stages += ['test-integration-db']
+    stages += [PREFIX + 'STANDARD', PREFIX + 'SECTIONS', 'test-ui', 'vet', 'lint',
+               'test-upload-consumer', 'ui-check-generated', 'test-accessibility', 'test-components',
+               'test-backoffice', 'test-analytics', 'test-health', 'test-browser-minimal',
+               'test-datagrid', 'test-panel-request', 'fmt-check']
+    if video:
+        stages += [PREFIX + 'VIDEO']
+    stages += [PREFIX + name for name in PROFILES]
+    return preflight, ['check-starter'], stages
+
+
+def concurrency(env):
+    cpus = os.cpu_count() or 1
+    value = env.get('FLINT_CHECK_JOBS', str(min(5, max(1, cpus // 3))))
+    if not value.isdecimal() or not 1 <= int(value) <= 8:
+        raise SystemExit('FLINT_CHECK_JOBS must be an integer from 1 to 8')
+    return 1 if env.get('FLINT_TEST_SERIAL') == '1' else int(value)
+
+
+def check_sql_isolation(env):
+    # Each browser matrix already checks its own fixtures. Catch accidental
+    # cross-suite reuse before two concurrent migrations see an empty database.
+    seen = {}
+    for key, url in env.items():
+        if not key.startswith('FLINT_TEST_') or not key.endswith('_URL'):
+            continue
+        if not url.startswith(('postgres://', 'postgresql://', 'mysql://')):
+            continue
+        try:
+            db = urlsplit(url)
+            host = db.hostname
+            if host in ('127.0.0.1', 'localhost', '::1'):
+                host = 'localhost'
+            port = db.port or (3306 if db.scheme == 'mysql' else 5432)
+        except ValueError:
+            raise SystemExit(f'Invalid database URL in {key}') from None
+        identity = host, port, unquote(db.path)
+        browser = key.startswith(('FLINT_TEST_SECTIONS_', 'FLINT_TEST_ACTION_FORMS_'))
+        if identity in seen:
+            other, other_browser = seen[identity]
+            if browser or other_browser:
+                raise SystemExit(f'Use separate disposable databases for {other} and {key}')
+        seen[identity] = key, browser
+
+
+def free_port(allocated):
+    # No two stages in this invocation can select the same port, even while
+    # a slow consumer is still compiling or a profile restarts its servers.
+    for _ in range(100):
+        with socket.socket() as probe:
+            probe.bind(('127.0.0.1', 0))
+            port = probe.getsockname()[1]
+        if port not in allocated:
+            allocated.add(port)
+            return str(port)
+    raise RuntimeError('Unable to allocate an independent browser port')
+
+
+def stage_env(base, name, work, allocated):
+    env = base.copy()
+    if name == 'check-starter':
+        env['FLINT_CHECK_DIR'] = str(work)
+    if name.startswith(PREFIX):
+        env.update(FLINT_TEST_BROWSER_ASSETS_READY='1', FLINT_TEST_STARTER_BIN=str(work / 'starter'),
+                   FLINT_TEST_FIXTURE_BIN=str(work / 'fixtures.test'))
+    if name.startswith(PREFIX) or name == 'test-clean-consumer':
+        env.update({key: free_port(allocated) for key in PORTS})
+        env['FLINT_CHECK_PROFILE'] = work.name + '-' + name
+    return env
+
+
+def runnable(name, running):
+    if name in VITE and VITE.intersection(running):
+        return False
+    # A profile can use two Chromium workers. Leave room for the clean
+    # consumer and the standalone browser checks on a development machine.
+    return not name.startswith(PREFIX) or sum(job.startswith(PREFIX) for job in running) < 3
+
+
+def stop_children(running):
+    for signum in (signal.SIGTERM, signal.SIGKILL):
+        for proc, _ in running.values():
+            try:
+                os.killpg(proc.pid, signum)
+            except ProcessLookupError:
+                pass
+        deadline = time.monotonic() + 10
+        for proc, _ in running.values():
+            try:
+                proc.wait(timeout=max(0, deadline - time.monotonic()))
+            except subprocess.TimeoutExpired:
+                break
+        else:
+            return
+
+
+def run_batch(names, env, work, report, start, allocated):
+    pending = list(names)
+    running = {}
+    failed = False
+    try:
+        while pending or running:
+            for name in pending.copy():
+                if len(running) == report['jobs']:
+                    break
+                if not runnable(name, running):
+                    continue
+                child = stage_env(env, name, work, allocated)
+                print('Starting stage', name, flush=True)
+                before = time.monotonic()
+                with (work / (name + '.log')).open('wb') as log:
+                    proc = subprocess.Popen(['make', '-j1', name], env=child, stdout=log,
+                                            stderr=subprocess.STDOUT, start_new_session=True)
+                running[name] = proc, before
+                pending.remove(name)
+            for name, (proc, before) in running.copy().items():
+                if proc.poll() is None:
+                    continue
+                del running[name]
+                seconds = round(time.monotonic() - before, 2)
+                status = 'fail' if proc.returncode else 'pass'
+                report['stages'][name] = dict(startSeconds=round(before - start, 2),
+                                              seconds=seconds, status=status)
+                # Replay whole blocks. Interleaving terminal output corrupts
+                # the Playwright counts and the SQL matrix evidence.
+                with (work / (name + '.log')).open('r', errors='replace') as log:
+                    shutil.copyfileobj(log, sys.stdout)
+                print(f'\nStage {name} {status} {seconds:.2f}s', flush=True)
+                failed |= bool(proc.returncode)
+            if running:
+                time.sleep(0.1)
+    finally:
+        stop_children(running)
+    return not failed
+
+
+def main(sql):
+    env = dict(os.environ)
+    jobs = concurrency(env)
+    for key in ('FLINT_TEST_STARTER_BIN', 'FLINT_TEST_FIXTURE_BIN', 'FLINT_TEST_BROWSER_ASSETS_READY'):
+        env.pop(key, None)
+    if jobs > 1:
+        env.setdefault('GOMAXPROCS', str(max(2, (os.cpu_count() or 1) // jobs)))
+    if sql:
+        check_sql_isolation(env)
+        env.update(FLINT_CHECK_SECTION_SQL='1', FLINT_CHECK_ACTION_FORMS_SQL='1', FLINT_CHECK_VIDEO='1')
+    report = dict(jobs=jobs, stages={})
+    start = time.monotonic()
+    with tempfile.TemporaryDirectory(prefix='flint-check-') as tmp:
+        work = Path(tmp).resolve()
+        ports = set()
+        for batch in plan(sql, env.get('FLINT_CHECK_VIDEO') == '1'):
+            if not run_batch(batch, env, work, report, start, ports):
+                break
+    report['seconds'] = round(time.monotonic() - start, 2)
+    print(f"Checked {len(report['stages'])} stages in {report['seconds']:.2f}s with {jobs} jobs")
+    if env.get('FLINT_REPORT_DIR'):
+        directory = Path(env['FLINT_REPORT_DIR'])
+        directory.mkdir(parents=True, exist_ok=True)
+        path = directory / ('check-all-timings.json' if sql else 'check-common-timings.json')
+        path.write_text(json.dumps(report, indent=2) + '\n')
+    failures = [name for name, row in report['stages'].items() if row['status'] != 'pass']
+    if failures:
+        raise SystemExit('Failed stages: ' + ', '.join(failures))
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--sql', action='store_true')
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
+    main(parser.parse_args().sql)
