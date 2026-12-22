@@ -6,14 +6,14 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/assurrussa/flint"
+	coremcp "github.com/assurrussa/flint/mcp"
 )
 
 type commandInput struct {
-	Resource  string            `json:"resource"`
-	RequestID string            `json:"requestId"`
-	Changes   []flint.MCPChange `json:"changes"`
-	Queued    bool              `json:"queued,omitempty"`
+	Resource  string           `json:"resource"`
+	RequestID string           `json:"requestId"`
+	Changes   []coremcp.Change `json:"changes"`
+	Queued    bool             `json:"queued,omitempty"`
 }
 
 const commandSchema = `{"type":"object","additionalProperties":false,"required":["resource","requestId","changes"],
@@ -42,7 +42,7 @@ func uniqueCommandKeys(raw json.RawMessage) bool {
 	return true
 }
 
-func addCommandTool(s *mcp.Server, r *flint.MCPReader) {
+func addCommandTool(s *mcp.Server, r *coremcp.Reader) {
 	command := proposalTool(commandTool,
 		"Update IDs using _version from flint_read_record. Direct fields may be written immediately. "+
 			"If any field requires review, the entire set waits for a panel decision. "+
@@ -50,7 +50,7 @@ func addCommandTool(s *mcp.Server, r *flint.MCPReader) {
 	command.Annotations.DestructiveHint = new(true)
 	mcp.AddTool(s, command, func(ctx context.Context, _ *mcp.CallToolRequest,
 		in commandInput,
-	) (*mcp.CallToolResult, flint.MCPProposal, error) {
+	) (*mcp.CallToolResult, coremcp.Proposal, error) {
 		p, err := r.Update(ctx, in.Resource, in.RequestID, in.Changes, in.Queued)
 		return result(ctx, p, len(in.Changes), err)
 	})

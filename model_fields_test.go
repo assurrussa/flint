@@ -19,6 +19,7 @@ import (
 	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/ext"
 	"github.com/assurrussa/flint/internal/laravelmodel"
+	"github.com/assurrussa/flint/mcp"
 	"github.com/assurrussa/flint/resource"
 	"github.com/assurrussa/flint/resource/fields"
 )
@@ -35,10 +36,11 @@ func diagnosticInvoice(key, column string) flint.Registration {
 	return flint.Model(flint.Resource[renamedInvoice]{
 		Key: key, Title: "Billing", Fields: []flint.Field{fields.Text("title", "Title", fields.Column(column))},
 		Concurrency: flint.Concurrency{RevisionColumn: "revision"},
-	}, flint.ModelOptions[renamedInvoice]{
+
 		Scope:     func(_ context.Context, q *model.Builder[renamedInvoice]) *model.Builder[renamedInvoice] { return q },
 		Authorize: func(context.Context, resource.Operation, *renamedInvoice) error { return resource.ErrForbidden },
-	})
+	},
+	)
 }
 
 func TestModelFieldsRegistrationFailure(t *testing.T) {
@@ -119,7 +121,7 @@ func TestModelFieldsDoNotExpandDeveloperMCP(t *testing.T) {
 	cfg := panelConfig()
 	cfg.ClientFS = nil
 	const key = "invoices"
-	access := flint.DeveloperAccess{Subject: "test", Resources: []string{key}, ClientContract: true}
+	access := mcp.DeveloperAccess{Subject: "test", Resources: []string{key}, ClientContract: true}
 	panel := flint.New(cfg, flint.CRUD(diagnosticInvoice(key, "subject")),
 		flint.ModelFields(func(*web.Request, string) bool { return true }),
 		developerModule(&access, key))

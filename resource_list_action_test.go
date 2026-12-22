@@ -22,7 +22,7 @@ func TestResourceListTitleAction(t *testing.T) {
 			calls := 0
 			def := connectionDefinition("reports")
 			def.Fields[0].Filter = true
-			registration := flint.Model(def, flint.ModelOptions[connectionRecord]{
+			registration := flint.Model(def.WithOptions(flint.ModelOptions[connectionRecord]{
 				Scope: func(_ context.Context, q *model.Builder[connectionRecord]) *model.Builder[connectionRecord] { return q },
 				Authorize: func(_ context.Context, op resource.Operation, _ *connectionRecord) error {
 					if op == resource.List && list || op == resource.Create && create {
@@ -44,7 +44,7 @@ func TestResourceListTitleAction(t *testing.T) {
 						return resource.ListTitleAction{}, nil
 					}
 				},
-			})
+			}))
 			panel := flint.New(cfg, flint.CRUD(registration))
 			app := laraveltest.New(t, appearanceAppOptions(t, panel, "fixture_"))
 			execConnectionFixture(t, app.Context(), connectionRecordsDDL)
@@ -74,7 +74,7 @@ func TestResourceListTitleActionTrash(t *testing.T) {
 	cfg.ClientFS = nil
 	def := connectedDeleteDefinition("reports", true)
 	var captured resource.ListContext
-	reg := flint.Model(def, flint.ModelOptions[connectedTrashRow]{
+	reg := flint.Model(def.WithOptions(flint.ModelOptions[connectedTrashRow]{
 		Scope: func(_ context.Context, q *model.Builder[connectedTrashRow]) *model.Builder[connectedTrashRow] {
 			return q
 		},
@@ -83,7 +83,7 @@ func TestResourceListTitleActionTrash(t *testing.T) {
 			captured = list
 			return resource.ListTitleAction{}, nil
 		},
-	})
+	}))
 	panel := flint.New(cfg, flint.CRUD(reg))
 	app := laraveltest.New(t, appearanceAppOptions(t, panel, "fixture_"))
 	execConnectionFixture(t, app.Context(),

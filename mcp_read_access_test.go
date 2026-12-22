@@ -12,6 +12,7 @@ import (
 
 	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/ext"
+	"github.com/assurrussa/flint/mcp"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -42,7 +43,7 @@ func TestMCPStdioRechecksPolicyAfterRead(t *testing.T) {
 func TestMCPStdioRechecksCustomSection(t *testing.T) {
 	var denied bool
 	data := map[string]any{"title": "Private"}
-	section := flint.MCPSection{
+	section := mcp.Section{
 		Title: "Custom",
 		Authorize: func(context.Context, resource.Operation) error {
 			if denied {
@@ -50,13 +51,13 @@ func TestMCPStdioRechecksCustomSection(t *testing.T) {
 			}
 			return nil
 		},
-		Read: func(context.Context, string) (flint.MCPSectionRecord, error) {
+		Read: func(context.Context, string) (mcp.SectionRecord, error) {
 			denied = true
-			return flint.MCPSectionRecord{ID: "1", Values: data}, nil
+			return mcp.SectionRecord{ID: "1", Values: data}, nil
 		},
-		List: func(context.Context, resource.Query) (flint.MCPPage, error) {
+		List: func(context.Context, resource.Query) (mcp.Page, error) {
 			denied = true
-			return flint.MCPPage{Items: []map[string]any{data}}, nil
+			return mcp.Page{Items: []map[string]any{data}}, nil
 		},
 	}
 	f, _ := setupMCPFixture(t, "", nil, &mcpPartition{current: "north", section: &section})
@@ -81,11 +82,11 @@ func TestMCPStdioRechecksCustomSection(t *testing.T) {
 	}
 }
 
-func (f mcpFixture) reportAssistant(t *testing.T) (context.Context, *flint.AgentOperations) {
+func (f mcpFixture) reportAssistant(t *testing.T) (context.Context, mcp.AgentOperations) {
 	t.Helper()
-	f.permissions(t, flint.MCPUse, "reports.related", "ai.use")
+	f.permissions(t, mcp.Use, "reports.related", "ai.use")
 	ctx := flint.WithPrincipal(f.app.Context(), f.member)
-	ops, err := ext.MCP(f.p).AgentOperations(ctx, flint.MCPResource{
+	ops, err := ext.MCP(f.p).AgentOperations(ctx, mcp.Resource{
 		Key: exportKey, List: []string{"id", "name"}, Detail: []string{"id", "name"},
 	})
 	if err != nil {
@@ -159,14 +160,14 @@ func TestMCPAgentRevokedDuringFinalReview(t *testing.T) {
 		return nil
 	}
 	f := proposalPanelModules(nil, []flint.Module{{
-		ID: "test.assistant", Permissions: []string{"ai.use"}, Resources: []flint.Registration{flint.Model(def, opts)},
+		ID: "test.assistant", Permissions: []string{"ai.use"}, Resources: []flint.Registration{flint.Model(def.WithOptions(opts))},
 	}})
 	app := appearanceAppOptions(t, f.p, bootstrapGuardPrefix)
 	app.Migrations = f.journal.Migrations()
 	app.Env = app.Env.With(map[string]string{"APP_URL": recoveryOrigin, "BCRYPT_ROUNDS": "4"})
 	f.app = laraveltest.New(t, app)
 	f.bootstrapProposal(t, nil)
-	f.permissions(t, flint.MCPUse, flint.MCPPropose, "ai.use")
+	f.permissions(t, mcp.Use, mcp.Propose, "ai.use")
 	f.change(t, flint.AccessChange{Operation: flint.AccessPutRole, Role: flint.AccessRole{
 		ID: "editor", Name: "Editor", Permissions: []string{
 			flint.ResourcePermission(key, resource.List), flint.ResourcePermission(key, resource.Update),
@@ -177,7 +178,7 @@ func TestMCPAgentRevokedDuringFinalReview(t *testing.T) {
 	if err := db.Table("history_products").Insert(ctx, row); err != nil {
 		t.Fatal(err)
 	}
-	ops, err := ext.MCP(f.p).AgentOperations(ctx, flint.MCPResource{
+	ops, err := ext.MCP(f.p).AgentOperations(ctx, mcp.Resource{
 		Key: key, Detail: []string{"name"}, ProposeUpdate: []string{"name"},
 	})
 	if err != nil {
@@ -188,7 +189,7 @@ func TestMCPAgentRevokedDuringFinalReview(t *testing.T) {
 		t.Fatal(err)
 	}
 	version, _ := data["_version"].(string)
-	changes := []flint.MCPChange{{ID: "1", Version: version, Values: map[string]any{"name": "draft"}}}
+	changes := []mcp.Change{{ID: "1", Version: version, Values: map[string]any{"name": "draft"}}}
 	if command, e := ops.Prepare(ctx, key, changes); e != nil || len(command.Changes) != 1 {
 		t.Fatal("initial review failed", e)
 	}
@@ -197,7 +198,7 @@ func TestMCPAgentRevokedDuringFinalReview(t *testing.T) {
 		checks++
 		// Prepare authorizes the original row, then Review resolves it again.
 		if checks == 2 {
-			f.permissions(t, flint.MCPUse, flint.MCPPropose)
+			f.permissions(t, mcp.Use, mcp.Propose)
 		}
 	}
 	command, err := ops.Prepare(ctx, key, changes)

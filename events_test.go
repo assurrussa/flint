@@ -69,7 +69,7 @@ func TestPostCommitResourceEventsLifecycleRollbackAndListenerError(t *testing.T)
 			fields.Text("title", "Title", fields.Editable(), fields.Required()),
 			fields.Text("status", "Status", fields.Editable()),
 		},
-	}, flint.ModelOptions[eventItem]{
+
 		Scope:     func(_ context.Context, q *model.Builder[eventItem]) *model.Builder[eventItem] { return q },
 		Authorize: func(context.Context, resource.Operation, *eventItem) error { return nil },
 		AfterWrite: func(context.Context, resource.Operation, eventItem) error {
@@ -79,7 +79,8 @@ func TestPostCommitResourceEventsLifecycleRollbackAndListenerError(t *testing.T)
 			return nil
 		},
 		Actions: []flint.RecordAction[eventItem]{publishAction},
-	})
+	},
+	)
 
 	hardReg := flint.Model(flint.Resource[hardDeleteEventItem]{
 		Key:         "ephemerals",
@@ -88,12 +89,13 @@ func TestPostCommitResourceEventsLifecycleRollbackAndListenerError(t *testing.T)
 		Fields: []flint.Field{
 			fields.Text("title", "Title", fields.Editable(), fields.Required()),
 		},
-	}, flint.ModelOptions[hardDeleteEventItem]{
+
 		Scope: func(_ context.Context, q *model.Builder[hardDeleteEventItem]) *model.Builder[hardDeleteEventItem] {
 			return q
 		},
 		Authorize: func(context.Context, resource.Operation, *hardDeleteEventItem) error { return nil },
-	})
+	},
+	)
 
 	cfg := panelConfig()
 	cfg.Authorize = func(context.Context, flint.Principal) error { return nil }

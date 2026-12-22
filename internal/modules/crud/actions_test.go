@@ -84,7 +84,7 @@ func TestRowActionAndModelRules(t *testing.T) {
 			return nil
 		},
 	}
-	client := articleClient(t, flint.Model(def, opts))
+	client := articleClient(t, flint.Model(def.WithOptions(opts)))
 	for _, row := range []article{{Name: "Few", TeamID: 1, Revision: 1}, {Name: "Other", TeamID: 2, Revision: 1}} {
 		if err := model.Create(client.Context(), &row); err != nil {
 			t.Fatal(err)
@@ -166,7 +166,7 @@ func TestUnchangedRowActionIsSilent(t *testing.T) {
 		Key: "articles", Title: "Articles", Concurrency: flint.Concurrency{RevisionColumn: "revision"},
 		Fields: []flint.Field{fields.Boolean("active", "Active", fields.Editable())},
 	}
-	client := articleClient(t, flint.Model(def, flint.ModelOptions[article]{
+	client := articleClient(t, flint.Model(def.WithOptions(flint.ModelOptions[article]{
 		Scope: func(_ context.Context, q *model.Builder[article]) *model.Builder[article] {
 			return q.WhereEq("team_id", 1)
 		},
@@ -183,7 +183,7 @@ func TestUnchangedRowActionIsSilent(t *testing.T) {
 			t.Fatal("unchanged row action ran its write hook")
 			return nil
 		},
-	}))
+	})))
 	if err := model.Create(client.Context(), &article{Name: "Ready", TeamID: 1, Active: true, Revision: 7}); err != nil {
 		t.Fatal(err)
 	}

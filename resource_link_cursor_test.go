@@ -41,7 +41,7 @@ func TestResourceLinkFollowsCursor(t *testing.T) {
 		return web.Redirect(href)
 	}
 	lookup := flint.Module{ID: "test.cursor", Routes: []flint.Route{{Method: http.MethodGet, Path: "/lookup", Handler: handler}}}
-	panel := flint.New(panelConfig(), lookup, flint.CRUD(flint.Model(def, reviewResourceOptions())))
+	panel := flint.New(panelConfig(), lookup, flint.CRUD(flint.Model(def.WithOptions(reviewResourceOptions()))))
 	app := laraveltest.New(t, appearanceAppOptions(t, panel, "cursor_"))
 	execConnectionFixture(t, app.Context(),
 		"CREATE TABLE scope_review_records (id INTEGER PRIMARY KEY, target_team TEXT, name TEXT)",

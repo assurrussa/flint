@@ -31,7 +31,8 @@ const (
 )
 
 func reportResource(limit int64, beforeRow func(), policy func(context.Context) error) flint.Registration {
-	return flint.Model(reportDefinition(limit, beforeRow, policy))
+	def, opts := reportDefinition(limit, beforeRow, policy)
+	return flint.Model(def.WithOptions(opts))
 }
 
 func reportDefinition(
@@ -373,7 +374,7 @@ func TestExportContextForLoadedRows(t *testing.T) {
 	opts.Export.Scope(func(context.Context) (string, error) { return scope, nil })
 	cfg := panelConfig()
 	cfg.BasePath, cfg.ClientFS = "/manage", nil
-	p := flint.New(cfg, flint.Dashboard(), flint.CRUD(flint.Model(def, opts)))
+	p := flint.New(cfg, flint.Dashboard(), flint.CRUD(flint.Model(def.WithOptions(opts))))
 	client := laraveltest.New(t, appearanceAppOptions(t, p, "fixture_"))
 	seedReports(t, client.Context())
 	list := client.Get("/manage/reports").AssertOK()

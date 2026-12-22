@@ -186,10 +186,11 @@ func startBrowserAppOnDB(
 			fields.Text("name", "Name", fields.Editable()),
 			fields.FileFromProfile("photo", "Photo", "resumable-image"),
 		},
-	}, flint.ModelOptions[browserProduct]{
+
 		Scope:     func(_ context.Context, q *model.Builder[browserProduct]) *model.Builder[browserProduct] { return q },
 		Authorize: func(context.Context, resource.Operation, *browserProduct) error { return nil },
-	})))
+	},
+	)))
 	app, err := laravel.New(laravel.Options{
 		DB: conn,
 		Env: config.NewEnv(map[string]string{

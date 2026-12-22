@@ -127,7 +127,7 @@ func storePricesResource() flint.Registration {
 			fields.Boolean("active", "Active", fields.Editable(), fields.Labels(map[string]string{"ru": "В продаже"})),
 		},
 		BatchEdit: []string{"price", "usd_price", "active"},
-	}, flint.ModelOptions[StorePrice]{
+
 		Scope: func(_ context.Context, q *model.Builder[StorePrice]) *model.Builder[StorePrice] { return q },
 		Authorize: func(ctx context.Context, op resource.Operation, _ *StorePrice) error {
 			if _, ok := flint.PrincipalFrom(ctx); ok && (op == resource.List || op == resource.Update) {
@@ -151,7 +151,8 @@ func storePricesResource() flint.Registration {
 			}
 			return invalid, nil
 		},
-	})
+	},
+	)
 }
 
 func shiftLimitsResource() flint.Registration {
@@ -169,7 +170,7 @@ func shiftLimitsResource() flint.Registration {
 			fields.Boolean("open", "Open", fields.Editable(), fields.Labels(map[string]string{"ru": "Открыта"})),
 		},
 		BatchEdit: []string{"capacity", "open"},
-	}, flint.ModelOptions[ShiftLimit]{
+
 		Scope: func(_ context.Context, q *model.Builder[ShiftLimit]) *model.Builder[ShiftLimit] { return q },
 		Authorize: func(ctx context.Context, op resource.Operation, _ *ShiftLimit) error {
 			if _, ok := flint.PrincipalFrom(ctx); ok && (op == resource.List || op == resource.Update) {
@@ -184,7 +185,8 @@ func shiftLimitsResource() flint.Registration {
 			}
 			return invalid, nil
 		},
-	})
+	},
+	)
 }
 
 func priceDeskPage() flint.Module {

@@ -51,9 +51,10 @@ func products() flint.Registration {
 		},
 		Concurrency: flint.Concurrency{RevisionColumn: "revision"},
 		SoftDelete:  true,
-	}, flint.ModelOptions[Product]{
+
 		Scope: crud.AllRows[Product], Authorize: authorizeProduct,
-	})
+	},
+	)
 }
 
 // The example host has one staff member. Use the application's membership check here.

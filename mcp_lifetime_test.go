@@ -8,20 +8,20 @@ import (
 	"testing"
 	"time"
 
-	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/mcp"
 )
 
 func TestMCPGrantLifetime(t *testing.T) {
 	for _, remote := range []bool{false, true} {
 		t.Run(fmt.Sprintf("remote=%t", remote), func(t *testing.T) {
-			var cfg *flint.MCPRemoteConfig
+			var cfg *mcp.RemoteConfig
 			if remote {
 				cfg = remoteConfig()
 			}
 			f, _ := setupMCPTransports(t, "", nil, cfg)
 			path, body := mcpPath, `{"name":"client","resources":["reports"],"current":"`+mcpPassword+`"}`
 			if remote {
-				f.permissions(t, flint.MCPUse, flint.MCPRemote, "reports.related")
+				f.permissions(t, mcp.Use, mcp.Remote, "reports.related")
 				path, body = remotePath, f.remoteForm(t)
 			}
 			issue := func(days int) string {

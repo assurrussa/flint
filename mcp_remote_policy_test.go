@@ -7,13 +7,14 @@ import (
 
 	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/ext"
+	"github.com/assurrussa/flint/mcp"
 	"github.com/assurrussa/flint/resource"
 )
 
-func remotePolicyReader(t *testing.T) (mcpFixture, *flint.MCPReader) {
+func remotePolicyReader(t *testing.T) (mcpFixture, *mcp.Reader) {
 	t.Helper()
 	f, _ := setupMCPTransports(t, "", nil, remoteConfig())
-	f.permissions(t, flint.MCPUse, flint.MCPRemote, "reports.related")
+	f.permissions(t, mcp.Use, mcp.Remote, "reports.related")
 	_, token := f.remoteIssue(t)
 	reader, err := ext.MCP(f.p).OpenRemote(f.app.Context(), token)
 	if err != nil {

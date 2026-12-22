@@ -241,7 +241,7 @@ func demoSellers(editable, video bool) flint.Registration {
 		}
 	}
 	options.RelationManagers = []flint.RelationManager[models.DemoSeller]{products, orders}
-	return flint.Model(definition, options)
+	return flint.Model(definition.WithOptions(options))
 }
 
 func validateDemoMedia(photoUploads, messages bool, video DemoVideo, disks config.Filesystems) error {
@@ -399,7 +399,7 @@ func demoProducts(editable, photoUploads, video, audited bool,
 		}
 		definition.Presentation.EditLayout = productEditLayout(productFields[2:], definition.Presentation.Tabs[1])
 	}
-	return flint.Model(definition, options)
+	return flint.Model(definition.WithOptions(options))
 }
 
 func productEditLayout(media []string, relations resource.FormTab) *resource.FormLayout {

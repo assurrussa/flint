@@ -11,14 +11,13 @@ import (
 	"github.com/assurrussa/flint/internal/laravelmodel"
 	mcpmod "github.com/assurrussa/flint/internal/modules/mcp"
 	"github.com/assurrussa/flint/internal/panel"
+	"github.com/assurrussa/flint/internal/panelbridge"
 	"github.com/assurrussa/flint/internal/panelstore"
 	"github.com/assurrussa/flint/internal/rbacsql"
 	"github.com/assurrussa/flint/resource"
 )
 
-// AgentOperations binds a trusted, explicitly selected application projection
-// to one employee. No external grant or MCP credential is created.
-type AgentOperations struct {
+type agentOperations struct {
 	host              mcpHost
 	actor             Principal
 	reads             map[string]laravelmodel.ReadPlan
@@ -26,16 +25,13 @@ type AgentOperations struct {
 	sectionPermission string
 }
 
-// AgentCommand is server-only. Only Changes can be rendered in the browser.
-// A separate authenticated handler must obtain the employee's approval.
-type AgentCommand struct {
-	Changes    []MCPProposalChange `json:"changes"`
-	owner      *AgentOperations
+type agentCommandToken struct {
+	owner      *agentOperations
 	key        string
 	candidates []laravelmodel.ProposalCandidate
 }
 
-func (p *Panel) agentOperations(ctx context.Context, limits ...MCPResource) (*AgentOperations, error) {
+func (p *Panel) agentOperations(ctx context.Context, limits ...mcpmod.Resource) (*agentOperations, error) {
 	if len(limits) == 0 {
 		return nil, resource.ErrForbidden
 	}
@@ -67,7 +63,9 @@ func (p *Panel) agentOperations(ctx context.Context, limits ...MCPResource) (*Ag
 	return a, nil
 }
 
-func (p *Panel) agentSection(ctx context.Context, key, field, permission string, section MCPSection) (*AgentOperations, error) {
+func (p *Panel) agentSection(
+	ctx context.Context, key, field, permission string, section mcpmod.Section,
+) (*agentOperations, error) {
 	if permission == "" || field == "_version" {
 		return nil, resource.ErrInvalidQuery
 	}
@@ -75,7 +73,7 @@ func (p *Panel) agentSection(ctx context.Context, key, field, permission string,
 	if err != nil {
 		return nil, err
 	}
-	plan, err := mcpmod.CompileSectionRead(section, MCPResource{Key: key, Detail: []string{field}})
+	plan, err := mcpmod.CompileSectionRead(section, mcpmod.Resource{Key: key, Detail: []string{field}})
 	if err != nil {
 		return nil, err
 	}
@@ -84,7 +82,7 @@ func (p *Panel) agentSection(ctx context.Context, key, field, permission string,
 	return a, nil
 }
 
-func (p *Panel) agentForEmployee(ctx context.Context) (*AgentOperations, error) {
+func (p *Panel) agentForEmployee(ctx context.Context) (*agentOperations, error) {
 	actor, err := verifiedPrincipal(ctx)
 	if err != nil {
 		return nil, err
@@ -93,7 +91,7 @@ func (p *Panel) agentForEmployee(ctx context.Context) (*AgentOperations, error) 
 	if ops == nil || p.config.access == nil {
 		return nil, resource.ErrForbidden
 	}
-	a := &AgentOperations{
+	a := &agentOperations{
 		host: mcpHost{p, ops}, actor: actor,
 		reads: make(map[string]laravelmodel.ReadPlan), writes: make(map[string]laravelmodel.ProposalPlan),
 	}
@@ -105,7 +103,7 @@ func (p *Panel) agentForEmployee(ctx context.Context) (*AgentOperations, error) 
 
 // Bind a fresh writer-side decision for each use. Never promote a preview
 // role or a credential-bound MCP reader to an authenticated browser write.
-func (a *AgentOperations) bind(ctx context.Context, write bool) (context.Context, error) {
+func (a *agentOperations) bind(ctx context.Context, write bool) (context.Context, error) {
 	actor, err := verifiedPrincipal(ctx)
 	prefix, active := a.host.Active(ctx)
 	if err != nil || !active || actor != a.actor || !accesscheck.AllowsMutation(ctx) {
@@ -141,7 +139,7 @@ type agentReadGrant struct {
 	until      time.Time
 }
 
-func (a *AgentOperations) bindRead(ctx context.Context, key string) (context.Context, agentReadGrant, error) {
+func (a *agentOperations) bindRead(ctx context.Context, key string) (context.Context, agentReadGrant, error) {
 	child, err := a.bind(ctx, false)
 	if err != nil {
 		return nil, agentReadGrant{}, err
@@ -166,7 +164,7 @@ func (a *AgentOperations) bindRead(ctx context.Context, key string) (context.Con
 
 // Even with list permission retained, the original scope may have expired or
 // been replaced while the database was preparing the result.
-func (a *AgentOperations) finishRead(ctx context.Context, key string, prior agentReadGrant) error {
+func (a *agentOperations) finishRead(ctx context.Context, key string, prior agentReadGrant) error {
 	child, now, err := a.bindRead(ctx, key)
 	if err != nil {
 		return err
@@ -184,36 +182,36 @@ func (a *AgentOperations) finishRead(ctx context.Context, key string, prior agen
 	return nil
 }
 
-func (a *AgentOperations) List(ctx context.Context, key string, q resource.Query) (MCPPage, error) {
+func (a *agentOperations) List(ctx context.Context, key string, q resource.Query) (mcpmod.Page, error) {
 	plan := a.reads[key]
 	if plan == nil {
-		return MCPPage{}, resource.ErrForbidden
+		return mcpmod.Page{}, resource.ErrForbidden
 	}
 	child, grant, err := a.bindRead(ctx, key)
 	if err != nil {
-		return MCPPage{}, err
+		return mcpmod.Page{}, err
 	}
 	page, err := plan.List(child, q)
 	if err != nil {
-		return MCPPage{}, err
+		return mcpmod.Page{}, err
 	}
 	if err = a.finishRead(ctx, key, grant); err != nil {
-		return MCPPage{}, err
+		return mcpmod.Page{}, err
 	}
 	return page, nil
 }
 
-func (a *AgentOperations) Read(ctx context.Context, key, id string) (map[string]any, error) {
+func (a *agentOperations) Read(ctx context.Context, key, id string) (map[string]any, error) {
 	return a.read(ctx, key, id, false)
 }
 
 // ReadForReview requires permission to update this row before its projected
 // fields may be used to generate a proposed change.
-func (a *AgentOperations) ReadForReview(ctx context.Context, key, id string) (map[string]any, error) {
+func (a *agentOperations) ReadForReview(ctx context.Context, key, id string) (map[string]any, error) {
 	return a.read(ctx, key, id, true)
 }
 
-func (a *AgentOperations) read(ctx context.Context, key, id string, review bool) (map[string]any, error) {
+func (a *agentOperations) read(ctx context.Context, key, id string, review bool) (map[string]any, error) {
 	plan := a.reads[key]
 	if plan == nil {
 		return nil, resource.ErrForbidden
@@ -248,31 +246,32 @@ func (a *AgentOperations) read(ctx context.Context, key, id string, review bool)
 	return out, nil
 }
 
-func (a *AgentOperations) Prepare(ctx context.Context, key string, changes []MCPChange) (AgentCommand, error) {
+func (a *agentOperations) Prepare(ctx context.Context, key string, changes []mcpmod.Change) (panelbridge.AgentCommand, error) {
 	plan := a.writes[key]
 	if plan == nil || len(changes) == 0 || len(changes) > 100 {
-		return AgentCommand{}, resource.ErrForbidden
+		return panelbridge.AgentCommand{}, resource.ErrForbidden
 	}
 	child, grant, err := a.bindRead(ctx, key)
 	if err != nil {
-		return AgentCommand{}, err
+		return panelbridge.AgentCommand{}, err
 	}
-	command := AgentCommand{owner: a, key: key}
+	token := &agentCommandToken{owner: a, key: key}
+	command := panelbridge.AgentCommand{Token: token}
 	seen := make(map[string]bool)
 	for _, change := range changes {
 		if change.ID == "" || seen[change.ID] || change.Version == "" {
-			return AgentCommand{}, resource.ErrInvalidQuery
+			return panelbridge.AgentCommand{}, resource.ErrInvalidQuery
 		}
 		seen[change.ID] = true
 		c, e := plan.Prepare(child, resource.Update, change.ID, change.Values)
 		if e != nil {
-			return AgentCommand{}, e
+			return panelbridge.AgentCommand{}, e
 		}
 		if c.ID != change.ID || c.Revision == "" || mcpmod.RecordVersion(key, c.ID, c.Revision) != change.Version {
-			return AgentCommand{}, ErrMCPConflict
+			return panelbridge.AgentCommand{}, mcpmod.ErrMCPConflict
 		}
 		if len(c.Changes) > 0 {
-			command.candidates = append(command.candidates, c)
+			token.candidates = append(token.candidates, c)
 			for _, item := range c.Changes {
 				if len(changes) > 1 {
 					item.Label = "#" + c.ID + " · " + item.Label
@@ -284,25 +283,26 @@ func (a *AgentOperations) Prepare(ctx context.Context, key string, changes []MCP
 	}
 	child, err = a.bind(ctx, false)
 	if err != nil {
-		return AgentCommand{}, err
+		return panelbridge.AgentCommand{}, err
 	}
-	for _, c := range command.candidates {
+	for _, c := range token.candidates {
 		if _, e := plan.Review(child, c, ""); e != nil {
-			return AgentCommand{}, e
+			return panelbridge.AgentCommand{}, e
 		}
 	}
 	// Changes includes the previous field values. Review may have outlived
 	// the read grant even if it succeeded for every candidate.
 	if err = a.finishRead(ctx, key, grant); err != nil {
-		return AgentCommand{}, err
+		return panelbridge.AgentCommand{}, err
 	}
 	return command, nil
 }
 
 // Apply belongs to an authenticated browser confirmation endpoint only. Never
 // expose it as a model tool. An encoded or client-supplied command is unusable.
-func (a *AgentOperations) Apply(ctx context.Context, command AgentCommand) error {
-	if command.owner != a || len(command.candidates) == 0 || db.InTransaction(ctx) {
+func (a *agentOperations) Apply(ctx context.Context, command panelbridge.AgentCommand) error {
+	token, ok := command.Token.(*agentCommandToken)
+	if !ok || token == nil || token.owner != a || len(token.candidates) == 0 || db.InTransaction(ctx) {
 		return resource.ErrForbidden
 	}
 	if _, err := a.bind(ctx, false); err != nil {
@@ -318,9 +318,9 @@ func (a *AgentOperations) Apply(ctx context.Context, command AgentCommand) error
 			return err
 		}
 		before := func() error { _, err := a.bind(tx, true); return err }
-		for _, c := range command.candidates {
-			id := panel.OperationHash("ai", a.actor.Namespace, a.actor.Subject, command.key, c.ID, c.Revision)
-			if _, err = a.writes[command.key].Apply(bound, c, id, before); err != nil {
+		for _, c := range token.candidates {
+			id := panel.OperationHash("ai", a.actor.Namespace, a.actor.Subject, token.key, c.ID, c.Revision)
+			if _, err = a.writes[token.key].Apply(bound, c, id, before); err != nil {
 				return err
 			}
 		}

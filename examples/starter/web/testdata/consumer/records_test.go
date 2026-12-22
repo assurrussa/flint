@@ -76,7 +76,7 @@ func consumerCategories() flint.Registration {
 			{Key: "enabled", Label: "Enabled", Kind: "boolean", Read: true, Update: true},
 		},
 		Concurrency: flint.Concurrency{RevisionColumn: "revision"},
-	}, flint.ModelOptions[models.Category]{
+
 		Scope: func(ctx context.Context, query *model.Builder[models.Category]) *model.Builder[models.Category] {
 			principal, ok := flint.PrincipalFrom(ctx)
 			if !ok || principal.Namespace != "consumer" {
@@ -93,7 +93,8 @@ func consumerCategories() flint.Registration {
 
 			return nil
 		},
-	})
+	},
+	)
 }
 
 func addCategory(t *testing.T, ctx context.Context, team int64) string {

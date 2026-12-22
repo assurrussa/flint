@@ -20,6 +20,7 @@ import (
 	"github.com/assurrussa/flint/ext"
 	"github.com/assurrussa/flint/internal/adminauth"
 	"github.com/assurrussa/flint/internal/panel"
+	"github.com/assurrussa/flint/mcp"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -60,13 +61,13 @@ func seedMCPCommands(ctx context.Context, t *testing.T, p *flint.Panel, browser 
 	session := proposalSession(ctx, t, binary, dir, env, issued.Token)
 	args := map[string]any{"resource": "demo-products", "requestId": "rename-250", "changes": changes, "queued": true}
 	result := callMCP(ctx, t, session, "flint_update_records", args)
-	var queued flint.MCPProposal
+	var queued mcp.Proposal
 	if err = json.Unmarshal(result, &queued); err != nil || queued.Status != "queued" || queued.OperationID == "" {
 		t.Fatal("MCP did not queue the batch", queued.Status, err)
 	}
 }
 
-func seedProductChanges(ctx context.Context, t *testing.T, reader *flint.MCPReader, prefix string) []flint.MCPChange {
+func seedProductChanges(ctx context.Context, t *testing.T, reader *mcp.Reader, prefix string) []mcp.Change {
 	t.Helper()
 	var ids []string
 	err := db.Transaction(ctx, func(tx context.Context) error {
@@ -82,14 +83,14 @@ func seedProductChanges(ctx context.Context, t *testing.T, reader *flint.MCPRead
 	if err != nil {
 		t.Fatal(err)
 	}
-	changes := make([]flint.MCPChange, 0, len(ids))
+	changes := make([]mcp.Change, 0, len(ids))
 	for i, id := range ids {
 		current, e := reader.Read(ctx, "demo-products", id)
 		if e != nil {
 			t.Fatal(e)
 		}
 		version, _ := current["_version"].(string)
-		changes = append(changes, flint.MCPChange{
+		changes = append(changes, mcp.Change{
 			ID: id, Version: version,
 			Values: map[string]any{"name": fmt.Sprintf("%s Verified %03d", prefix, i+1)},
 		})
@@ -151,7 +152,7 @@ func checkRevokedBatch(ctx context.Context, t *testing.T, p *flint.Panel, browse
 	run()
 }
 
-func checkMyPosts(ctx context.Context, t *testing.T, r *flint.MCPReader, browser managedTestBrowser) {
+func checkMyPosts(ctx context.Context, t *testing.T, r *mcp.Reader, browser managedTestBrowser) {
 	t.Helper()
 	account, err := adminauth.FindEmail(ctx, "directory-owner@example.test")
 	if err != nil {
@@ -190,8 +191,8 @@ func checkMyPosts(ctx context.Context, t *testing.T, r *flint.MCPReader, browser
 		t.Fatal(err)
 	}
 	v, _ := row["_version"].(string)
-	change := flint.MCPChange{ID: id, Version: v, Values: map[string]any{"title": "Renamed"}}
-	out, err := r.Update(ctx, "my-posts", "rename-post", []flint.MCPChange{change}, false)
+	change := mcp.Change{ID: id, Version: v, Values: map[string]any{"title": "Renamed"}}
+	out, err := r.Update(ctx, "my-posts", "rename-post", []mcp.Change{change}, false)
 	if err != nil || out.Status != "applied" {
 		t.Fatal("post rename", out.Status, err)
 	}
@@ -202,10 +203,10 @@ func checkMyPosts(ctx context.Context, t *testing.T, r *flint.MCPReader, browser
 	checkPostTrash(ctx, t, r, browser, stored, other)
 }
 
-func checkPostTrash(ctx context.Context, t *testing.T, r *flint.MCPReader, browser managedTestBrowser, own, other posts.Post) {
+func checkPostTrash(ctx context.Context, t *testing.T, r *mcp.Reader, browser managedTestBrowser, own, other posts.Post) {
 	t.Helper()
 	const key = "trash-my-posts"
-	trash := func(id int64, request string) (flint.MCPProposal, error) {
+	trash := func(id int64, request string) (mcp.Proposal, error) {
 		return r.ProposeUpdate(ctx, key, strconv.FormatInt(id, 10), map[string]any{"state": "trash"}, request)
 	}
 	if _, err := trash(other.ID, "foreign"); err == nil {

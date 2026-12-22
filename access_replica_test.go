@@ -98,7 +98,7 @@ func startAccessReplica(t *testing.T, root, key string, bus *replicaBus) (*queue
 	}, flint.Access(flint.AccessConfig{
 		Bus: bus, RefreshInterval: time.Hour, VerifyBootstrapTarget: bootstrapStaff("manager"),
 		Policies: &flint.AccessPolicies{Admission: bootstrapStaffAdmission("manager")},
-	}), flint.Dashboard(), flint.CRUD(flint.Model(def, opts)),
+	}), flint.Dashboard(), flint.CRUD(flint.Model(def.WithOptions(opts))),
 		flint.BackgroundOperations(flint.OperationsConfig{Connection: "database"}))
 	app := appearanceAppOptions(t, p, "replica_")
 	app.Env = app.Env.With(map[string]string{

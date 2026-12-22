@@ -139,6 +139,84 @@ func (p ModelPolicy[U, T]) abilityFor(op resource.Operation, row *T) (auth.Abili
 	}
 }
 
+// Revision configures optimistic concurrency checks using a monotonic integer
+// revision column on the model.
+func Revision(column string) Concurrency {
+	return Concurrency{RevisionColumn: column}
+}
+
+// SnapshotConcurrency configures optimistic concurrency checks by comparing
+// editable columns and related IDs without requiring a revision column.
+func SnapshotConcurrency() Concurrency {
+	return Concurrency{Snapshot: true}
+}
+
+// LastWriteWins explicitly opts an editable resource out of optimistic locking.
+func LastWriteWins() Concurrency {
+	return Concurrency{LastWriteWins: true}
+}
+
+// ResourceAuthRule refines [AuthorizeRBAC] with an operation- or record-level check.
+// Return nil to allow, [resource.ErrForbidden] to deny, or another error to fail closed.
+type ResourceAuthRule[T any] func(ctx context.Context, op resource.Operation, row *T) error
+
+// DenyOperationWhen denies op whenever predicate returns true for the target record.
+// For collection-level calls where row is nil, it does not deny on its own.
+func DenyOperationWhen[T any](op resource.Operation, predicate func(context.Context, T) bool) ResourceAuthRule[T] {
+	return func(ctx context.Context, current resource.Operation, row *T) error {
+		if current != op || row == nil {
+			return nil
+		}
+		if predicate == nil || predicate(ctx, *row) {
+			return resource.ErrForbidden
+		}
+		return nil
+	}
+}
+
+// AllowOperationWhen narrows op so it is permitted only when predicate returns true
+// for the target record. A nil predicate fails closed.
+func AllowOperationWhen[T any](op resource.Operation, predicate func(context.Context, T) bool) ResourceAuthRule[T] {
+	return func(ctx context.Context, current resource.Operation, row *T) error {
+		if current != op || row == nil {
+			return nil
+		}
+		if predicate == nil || !predicate(ctx, *row) {
+			return resource.ErrForbidden
+		}
+		return nil
+	}
+}
+
+// AuthorizeRBAC builds a fail-closed [Resource].Authorize callback backed by
+// Flint's Access RBAC permissions (<resourceKey>.<operation>) plus optional
+// per-record narrowing rules. Unknown operations and missing principals are denied.
+func AuthorizeRBAC[T any](
+	resourceKey string, rules ...ResourceAuthRule[T],
+) func(context.Context, resource.Operation, *T) error {
+	return func(ctx context.Context, op resource.Operation, row *T) error {
+		if _, ok := PrincipalFrom(ctx); !ok {
+			return resource.ErrForbidden
+		}
+		permission := ResourcePermission(resourceKey, op)
+		if permission == "" {
+			return resource.ErrForbidden
+		}
+		if !Can(ctx, permission) {
+			return resource.ErrForbidden
+		}
+		for _, rule := range rules {
+			if rule == nil {
+				return resource.ErrForbidden
+			}
+			if err := rule(ctx, op, row); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+}
+
 func mapAuthError(err error) error {
 	var denial *auth.Denial
 	if !errors.As(err, &denial) {

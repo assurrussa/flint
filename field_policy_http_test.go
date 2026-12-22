@@ -29,6 +29,7 @@ import (
 
 	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/ext"
+	"github.com/assurrussa/flint/mcp"
 	"github.com/assurrussa/flint/resource"
 	"github.com/assurrussa/flint/resource/fields"
 )
@@ -94,7 +95,7 @@ func checkFieldPolicyRolePreview(t *testing.T, frontend flint.Client) {
 			fields.Integer("margin", "Margin"),
 			fields.Boolean("settled", "Settled"),
 		},
-	}, flint.ModelOptions[fpHTTPOrder]{
+
 		Scope:     func(_ context.Context, q *model.Builder[fpHTTPOrder]) *model.Builder[fpHTTPOrder] { return q },
 		Authorize: func(context.Context, resource.Operation, *fpHTTPOrder) error { return nil },
 		AuthorizeFields: func(ctx context.Context) (resource.FieldPolicy, error) {
@@ -103,7 +104,8 @@ func checkFieldPolicyRolePreview(t *testing.T, frontend flint.Client) {
 			}
 			return resource.AllFields().Hide("cost", "margin"), nil
 		},
-	})
+	},
+	)
 
 	// Extension narrows margin away even for owner and locks note on settled rows.
 	narrowExt := flint.Module{
@@ -186,7 +188,7 @@ func TestFieldPolicyPrecognitionAndFiles(t *testing.T) {
 				Directory: "contracts", MaxBytes: 4096, MediaTypes: []string{"text/plain"},
 			}),
 		},
-	}, flint.ModelOptions[fpHTTPOrder]{
+
 		Scope:     func(_ context.Context, q *model.Builder[fpHTTPOrder]) *model.Builder[fpHTTPOrder] { return q },
 		Authorize: func(context.Context, resource.Operation, *fpHTTPOrder) error { return nil },
 		AuthorizeFields: func(context.Context) (resource.FieldPolicy, error) {
@@ -199,7 +201,8 @@ func TestFieldPolicyPrecognitionAndFiles(t *testing.T) {
 			}
 			return p, nil
 		},
-	})
+	},
+	)
 
 	panel := flint.New(cfg, flint.CRUD(reg))
 	dsn := "sqlite:" + filepath.Join(t.TempDir(), "fp-files.sqlite")
@@ -280,7 +283,7 @@ func TestFieldPolicyMCPReaderEndToEnd(t *testing.T) {
 	var financeGranted atomic.Bool
 	financeGranted.Store(true)
 
-	spec := flint.MCPResource{
+	spec := mcp.Resource{
 		Key: "orders", List: []string{"id", "customer", "cost"}, Detail: []string{"id", "customer", "note", "cost"},
 		Summary: []string{"cost"}, Filters: []string{"cost"}, Sorts: []string{"cost"},
 		ProposeUpdate: []string{"note", "cost"},
@@ -295,7 +298,7 @@ func TestFieldPolicyMCPReaderEndToEnd(t *testing.T) {
 			fields.Integer("cost", "Cost", fields.Editable(), fields.Sortable(), fields.Filterable()),
 			fields.Boolean("settled", "Settled"),
 		},
-	}, flint.ModelOptions[fpHTTPOrder]{
+
 		Scope:     func(_ context.Context, q *model.Builder[fpHTTPOrder]) *model.Builder[fpHTTPOrder] { return q },
 		Authorize: func(context.Context, resource.Operation, *fpHTTPOrder) error { return nil },
 		AuthorizeFields: func(context.Context) (resource.FieldPolicy, error) {
@@ -313,14 +316,15 @@ func TestFieldPolicyMCPReaderEndToEnd(t *testing.T) {
 		History: flint.History[fpHTTPOrder]().
 			Fields("customer", "note", "cost").
 			AuthorizeView(func(context.Context, fpHTTPOrder) error { return nil }),
-	})
+	},
+	)
 
 	j := audit.New(audit.Config{Prefix: "fp_mcp_audit_", Authorize: func(context.Context, audit.Entry) error { return nil }})
 	panel := flint.New(flint.Config{BasePath: "/panel", Journal: j},
 		flint.IndependentAuth(),
 		flint.Access(flint.AccessConfig{Headless: true}),
 		flint.Dashboard(), flint.Settings(), flint.CRUD(reg),
-		flint.MCPModule(flint.MCPConfig{}, testMCPPackage{}, spec))
+		mcp.Module(mcp.Config{}, testMCPPackage{}, spec))
 	opts := appearanceAppOptions(t, panel, bootstrapGuardPrefix)
 	opts.Migrations = append(opts.Migrations, j.Migrations()...)
 	opts.Env = opts.Env.With(map[string]string{"APP_URL": recoveryOrigin, "BCRYPT_ROUNDS": "4"})

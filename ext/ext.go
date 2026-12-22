@@ -6,6 +6,7 @@ import (
 
 	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/internal/panelbridge"
+	"github.com/assurrussa/flint/mcp"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -103,7 +104,7 @@ func (m MCPBridge) binding() *panelbridge.Binding {
 }
 
 // Open verifies a local client's personal key before transport startup.
-func (m MCPBridge) Open(ctx context.Context, token string) (*flint.MCPReader, error) {
+func (m MCPBridge) Open(ctx context.Context, token string) (*mcp.Reader, error) {
 	b := m.binding()
 	if b == nil {
 		return nil, flint.ErrPanelNotRegistered
@@ -112,7 +113,7 @@ func (m MCPBridge) Open(ctx context.Context, token string) (*flint.MCPReader, er
 }
 
 // OpenRemote admits one HTTP request after verification by the host.
-func (m MCPBridge) OpenRemote(ctx context.Context, identity flint.MCPIdentity) (*flint.MCPReader, error) {
+func (m MCPBridge) OpenRemote(ctx context.Context, identity mcp.Identity) (*mcp.Reader, error) {
 	b := m.binding()
 	if b == nil {
 		return nil, flint.ErrPanelNotRegistered
@@ -121,7 +122,7 @@ func (m MCPBridge) OpenRemote(ctx context.Context, identity flint.MCPIdentity) (
 }
 
 // OpenDeveloper verifies a dedicated developer token before starting stdio.
-func (m MCPBridge) OpenDeveloper(ctx context.Context, token string) (*flint.DeveloperSession, error) {
+func (m MCPBridge) OpenDeveloper(ctx context.Context, token string) (*mcp.DeveloperSession, error) {
 	b := m.binding()
 	if b == nil {
 		return nil, flint.ErrPanelNotRegistered
@@ -130,37 +131,21 @@ func (m MCPBridge) OpenDeveloper(ctx context.Context, token string) (*flint.Deve
 }
 
 // AgentOperations binds a trusted, explicitly selected application projection to one employee.
-func (m MCPBridge) AgentOperations(ctx context.Context, limits ...flint.MCPResource) (*flint.AgentOperations, error) {
+func (m MCPBridge) AgentOperations(ctx context.Context, limits ...mcp.Resource) (mcp.AgentOperations, error) {
 	b := m.binding()
 	if b == nil {
 		return nil, flint.ErrPanelNotRegistered
 	}
-	raw, err := b.AgentOperations(ctx, m.panel, limits...)
-	if err != nil {
-		return nil, err
-	}
-	ops, ok := raw.(*flint.AgentOperations)
-	if !ok {
-		return nil, flint.ErrOperationUnavailable
-	}
-	return ops, nil
+	return b.AgentOperations(ctx, m.panel, limits...)
 }
 
 // AgentSection binds one draft-only host field. No external grant is created.
 func (m MCPBridge) AgentSection(
-	ctx context.Context, key, field, permission string, section flint.MCPSection,
-) (*flint.AgentOperations, error) {
+	ctx context.Context, key, field, permission string, section mcp.Section,
+) (mcp.AgentOperations, error) {
 	b := m.binding()
 	if b == nil {
 		return nil, flint.ErrPanelNotRegistered
 	}
-	raw, err := b.AgentSection(ctx, m.panel, key, field, permission, section)
-	if err != nil {
-		return nil, err
-	}
-	ops, ok := raw.(*flint.AgentOperations)
-	if !ok {
-		return nil, flint.ErrOperationUnavailable
-	}
-	return ops, nil
+	return b.AgentSection(ctx, m.panel, key, field, permission, section)
 }

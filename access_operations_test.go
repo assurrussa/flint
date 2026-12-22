@@ -41,7 +41,7 @@ func scopedAccessRegistration() flint.Registration {
 			{Key: "name", Column: "name", Kind: resource.Text, Label: "Name", Read: true, Update: true},
 			{Key: "team", Column: "team", Kind: resource.Text, Label: "Team", Read: true, Update: true},
 		},
-	}, flint.ModelOptions[accessFixtureRecord]{
+
 		Scope: func(_ context.Context, query *model.Builder[accessFixtureRecord]) *model.Builder[accessFixtureRecord] {
 			return query.WhereGroup(func(q *model.Builder[accessFixtureRecord]) *model.Builder[accessFixtureRecord] {
 				return q.Where("id", ">", 0).OrWhere("team", "=", "host-only")
@@ -70,7 +70,8 @@ func scopedAccessRegistration() flint.Registration {
 					return q
 				}), nil
 		},
-	})
+	},
+	)
 }
 
 func TestAccessScopesAcrossTransports(t *testing.T) {

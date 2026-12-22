@@ -71,9 +71,9 @@ func {{.FuncName}}(
 		Key:         {{printf "%q" .ResourceKey}},
 		Title:       {{printf "%q" .Title}},
 		Fields:      fields,
-{{if .RevisionColumn}}		Concurrency: flint.Concurrency{RevisionColumn: {{printf "%q" .RevisionColumn}}},
+{{if .RevisionColumn}}		Concurrency: flint.Revision({{printf "%q" .RevisionColumn}}),
 {{else}}		Concurrency: concurrency,
-{{end}}	}, options)
+{{end}}	}.WithOptions(options))
 }
 `))
 
@@ -113,13 +113,12 @@ func {{.FuncName}}({{if and .ModelPath (not .RevisionColumn)}}concurrency flint.
 {{end}}{{else}}			fields.Text("name", "Name", fields.Editable(), fields.Required(), fields.Sortable()),
 			fields.Boolean("active", "Active", fields.Editable(), fields.Initial(true)),
 {{end}}		},
-{{if .RevisionColumn}}		Concurrency: flint.Concurrency{RevisionColumn: {{printf "%q" .RevisionColumn}}},
+{{if .RevisionColumn}}		Concurrency: flint.Revision({{printf "%q" .RevisionColumn}}),
 {{else}}		Concurrency: concurrency,
-{{end}}	}, flint.ModelOptions[{{.ModelType}}]{
-		// Replace AllRows with the host's scope for a tenant or personal list.
+{{end}}		// Replace AllRows with the host's scope for a tenant or personal list.
 		Scope: crud.AllRows[{{.ModelType}}],
 		Authorize: func(_ context.Context, _ resource.Operation, _ *{{.ModelType}}) error {
-			// Replace with an explicit authorization policy before enabling access.
+			// Replace with flint.AuthorizeRBAC[{{.ModelType}}]({{printf "%q" .ResourceKey}}) or an explicit policy.
 			return resource.ErrForbidden
 		},
 	})

@@ -494,12 +494,13 @@ func categoryResource(customField, failAudit bool, pilot *categoryLivePilot) fli
 			},
 		},
 		Concurrency: flint.Concurrency{RevisionColumn: starterRevisionColumn},
-	}, flint.ModelOptions[models.Category]{
+
 		Scope:      policies.CategoryScope,
 		Authorize:  policies.Category,
 		Filters:    []crud.Option[models.Category]{crud.WithFilters(crud.Exact[models.Category]("name"))},
 		AfterWrite: categoryAudit(failAudit, pilot),
-	})
+	},
+	)
 }
 
 func archiveResource() flint.Registration {
@@ -509,7 +510,7 @@ func archiveResource() flint.Registration {
 		Fields: []flint.Field{
 			fields.Text("name", "Name", fields.Column("display_name")),
 		},
-	}, flint.ModelOptions[models.Category]{
+
 		Scope: func(ctx context.Context, query *model.Builder[models.Category]) *model.Builder[models.Category] {
 			return policies.CategoryScope(ctx, query).OrWhere("team_id", "=", 0)
 		},
@@ -525,7 +526,8 @@ func archiveResource() flint.Registration {
 				return query.WhereEq("revision", revision)
 			})),
 		},
-	})
+	},
+	)
 }
 
 func categoryAudit(failAudit bool, pilot *categoryLivePilot) func(context.Context, resource.Operation, models.Category) error {

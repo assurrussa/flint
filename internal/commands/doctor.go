@@ -46,6 +46,7 @@ type DoctorSnapshot struct {
 	histories          []auditTarget
 	imports            []importTarget
 	Client             string
+	BundleError        string
 	Contract           int
 	BundleVersion      string
 	VerifiedAssets     int
@@ -126,9 +127,10 @@ const (
 	statusWarn = "warn"
 	statusFail = "fail"
 
-	checkConfigVite   = "config.vite"
-	checkDBConnection = "database.connection"
-	checkDBMigrations = "database.migrations"
+	checkClientBundleID = "client.bundle"
+	checkConfigVite     = "config.vite"
+	checkDBConnection   = "database.connection"
+	checkDBMigrations   = "database.migrations"
 )
 
 // DoctorCommand returns the flint:doctor Artisan diagnostic command.
@@ -246,9 +248,16 @@ func evaluateDoctor(ctx context.Context, s DoctorSnapshot, strict bool, prefix i
 }
 
 func checkClientBundle(s DoctorSnapshot) DoctorCheck {
+	if s.BundleError != "" {
+		return DoctorCheck{
+			ID:      checkClientBundleID,
+			Status:  statusFail,
+			Message: s.BundleError,
+		}
+	}
 	if s.Client != ClientReact && s.Client != ClientVue {
 		return DoctorCheck{
-			ID:      "client.bundle",
+			ID:      checkClientBundleID,
 			Status:  statusFail,
 			Message: fmt.Sprintf("Unsupported client %q", s.Client),
 		}
@@ -275,7 +284,7 @@ func checkClientBundle(s DoctorSnapshot) DoctorCheck {
 		details = append(details, "Capabilities "+strings.Join(s.Capabilities, ", "))
 	}
 	return DoctorCheck{
-		ID:      "client.bundle",
+		ID:      checkClientBundleID,
 		Status:  statusOK,
 		Details: details,
 		Message: fmt.Sprintf(

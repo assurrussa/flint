@@ -28,6 +28,7 @@ import (
 	"github.com/assurrussa/flint/internal/adminauth"
 	"github.com/assurrussa/flint/internal/panel"
 	"github.com/assurrussa/flint/internal/panelstore"
+	flintmcp "github.com/assurrussa/flint/mcp"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -253,10 +254,10 @@ func mcpReaderRole(ctx context.Context, t *testing.T, p *flint.Panel, owner, rea
 			flint.ResourcePermission("demo-sellers", resource.List),
 		}
 		if enabled {
-			grants = append(grants, flint.MCPUse, flint.MCPSummary)
+			grants = append(grants, flintmcp.Use, flintmcp.Summary)
 		}
 		if proposals {
-			grants = append(grants, flint.MCPPropose, flint.ResourcePermission("demo-products", resource.Create),
+			grants = append(grants, flintmcp.Propose, flint.ResourcePermission("demo-products", resource.Create),
 				flint.ResourcePermission("demo-products", resource.Update))
 		}
 		change(flint.AccessChange{Operation: flint.AccessPutRole, Role: flint.AccessRole{ID: role, Name: role, Permissions: grants}})
@@ -365,7 +366,7 @@ func verifyMCPOrderSummary(ctx context.Context, t *testing.T, browser managedTes
 	for status, want := range map[string]string{"draft": "360000", "completed": "0"} {
 		args := map[string]any{"resource": "demo-orders", "filters": map[string]string{"fulfillment": "pickup", "status": status}}
 		result := callMCP(ctx, t, session, "flint_summary", args)
-		var summary flint.MCPSummaryResult
+		var summary flintmcp.SummaryResult
 		if json.Unmarshal(result, &summary) != nil || summary.Sums["total"] != want ||
 			summary.Count != map[string]int64{"draft": 1, "completed": 0}[status] {
 			t.Fatalf("wrong %s summary %s", status, result)

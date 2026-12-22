@@ -163,12 +163,13 @@ func TestCleanV1PanelComposition(t *testing.T) {
 		flint.CRUD(flint.Model(flint.Resource[v1Category]{
 			Key: "v1-categories", Title: "Categories",
 			Fields: []flint.Field{{Key: "name", Label: "Name", Kind: resource.Text, Read: true, Filter: true}},
-		}, flint.ModelOptions[v1Category]{
+
 			Scope: func(_ context.Context, builder *model.Builder[v1Category]) *model.Builder[v1Category] {
 				return builder
 			},
 			Authorize: func(context.Context, resource.Operation, *v1Category) error { return nil },
-		})),
+		},
+		)),
 		flint.ProjectAppearance(func(context.Context, flint.Principal) error { return nil }),
 		flint.PersonalTheme(),
 		flint.Sidebar(),

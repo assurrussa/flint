@@ -104,8 +104,8 @@ func TestAccessScopeReviewActions(t *testing.T) {
 	}, flint.Access(flint.AccessConfig{
 		Headless: true, Source: &accessFixtureSource{snapshot: reviewScopedSnapshot(actor)},
 	}), flint.CRUD(
-		flint.Model(reviewResourceDefinition("scoped"), reviewScopedOptions(t, &writes)),
-		flint.Model(reviewResourceDefinition("global"), reviewResourceOptions()),
+		flint.Model(reviewResourceDefinition("scoped").WithOptions(reviewScopedOptions(t, &writes))),
+		flint.Model(reviewResourceDefinition("global").WithOptions(reviewResourceOptions())),
 	))
 	appOptions := appearanceAppOptions(t, panel, "flint_")
 	appOptions.Env = appOptions.Env.With(map[string]string{"SESSION_DRIVER": "memory"})

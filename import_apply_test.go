@@ -92,7 +92,7 @@ func applyFixture(t *testing.T, policy *importPolicy) historyFixture {
 		opts.Export = flint.Export[historyProduct]().Fields("name", "price").Formats(excel.CSV).
 			Authorize(func(context.Context) error { return nil })
 	}
-	p := flint.New(cfg, flint.Dashboard(), flint.CRUD(flint.Model(def, opts)))
+	p := flint.New(cfg, flint.Dashboard(), flint.CRUD(flint.Model(def.WithOptions(opts))))
 	app := appearanceAppOptions(t, p, "fixture_")
 	if policy.replica != "" {
 		app.Env = app.Env.With(map[string]string{"DB_READ_HOSTS": policy.replica, "DB_STICKY": "false"})

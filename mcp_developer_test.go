@@ -16,6 +16,7 @@ import (
 
 	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/ext"
+	"github.com/assurrussa/flint/mcp"
 	"github.com/assurrussa/flint/resource"
 	"github.com/assurrussa/flint/resource/fields"
 )
@@ -25,14 +26,15 @@ func developerModel(key, component string) flint.Registration {
 	name.Component = component
 	return flint.Model(flint.Resource[accessFixtureRecord]{
 		Key: key, Title: key, Fields: []flint.Field{name},
-	}, flint.ModelOptions[accessFixtureRecord]{
+
 		Scope: func(context.Context, *model.Builder[accessFixtureRecord]) *model.Builder[accessFixtureRecord] {
 			panic("unexpected read scope")
 		},
 		Authorize: func(context.Context, resource.Operation, *accessFixtureRecord) error {
 			panic("unexpected record policy")
 		},
-	})
+	},
+	)
 }
 
 func developerApp(t *testing.T, panel *flint.Panel) context.Context {
@@ -42,27 +44,27 @@ func developerApp(t *testing.T, panel *flint.Panel) context.Context {
 	return laraveltest.New(t, opts, laraveltest.Env(map[string]string{"APP_ENV": "local"})).Context()
 }
 
-func developerModule(a *flint.DeveloperAccess, keys ...string) flint.Module {
-	return flint.MCPDeveloperModule(flint.MCPDeveloperConfig{
+func developerModule(a *mcp.DeveloperAccess, keys ...string) flint.Module {
+	return mcp.DeveloperModule(mcp.DeveloperConfig{
 		Resources: keys, ClientContract: true,
-		Authorize: func(context.Context, string) (flint.DeveloperAccess, error) { return *a, nil },
+		Authorize: func(context.Context, string) (mcp.DeveloperAccess, error) { return *a, nil },
 	}, testMCPPackage{})
 }
 
 func TestDeveloperMCPRegistration(t *testing.T) {
-	verify := func(context.Context, string) (flint.DeveloperAccess, error) { return flint.DeveloperAccess{}, nil }
+	verify := func(context.Context, string) (mcp.DeveloperAccess, error) { return mcp.DeveloperAccess{}, nil }
 	crud := flint.CRUD(developerModel("books", ""))
 	for _, tc := range []struct {
-		cfg  flint.MCPDeveloperConfig
+		cfg  mcp.DeveloperConfig
 		want string
 	}{
-		{flint.MCPDeveloperConfig{ClientContract: true}, "an authorizer"},
-		{flint.MCPDeveloperConfig{Authorize: verify}, "at least one capability"},
-		{flint.MCPDeveloperConfig{Authorize: verify, Resources: []string{"unknown"}}, "unknown or duplicate"},
-		{flint.MCPDeveloperConfig{Authorize: verify, Resources: []string{"books", "books"}}, "unknown or duplicate"},
-		{flint.MCPDeveloperConfig{Authorize: verify, ClientContract: true}, "APP_ENV=local"},
+		{mcp.DeveloperConfig{ClientContract: true}, "an authorizer"},
+		{mcp.DeveloperConfig{Authorize: verify}, "at least one capability"},
+		{mcp.DeveloperConfig{Authorize: verify, Resources: []string{"unknown"}}, "unknown or duplicate"},
+		{mcp.DeveloperConfig{Authorize: verify, Resources: []string{"books", "books"}}, "unknown or duplicate"},
+		{mcp.DeveloperConfig{Authorize: verify, ClientContract: true}, "APP_ENV=local"},
 	} {
-		m := flint.MCPDeveloperModule(tc.cfg, testMCPPackage{})
+		m := mcp.DeveloperModule(tc.cfg, testMCPPackage{})
 		assertStartupError(t, flint.New(panelConfig(), crud, m), tc.want)
 	}
 	noDeveloper := flint.New(panelConfig(), crud)
@@ -93,7 +95,7 @@ func checkDeveloperCustomBundle(t *testing.T, client flint.Client) {
 		"app.js": {Data: []byte("// test")}, "style.css": {Data: []byte("/* test */")},
 		"flint-manifest.json": {Data: []byte(manifest)},
 	}
-	access := flint.DeveloperAccess{Subject: "dev", Resources: []string{"books", "hidden"}, ClientContract: true}
+	access := mcp.DeveloperAccess{Subject: "dev", Resources: []string{"books", "hidden"}, ClientContract: true}
 	keys := []string{"tags", "books"}
 	module := developerModule(&access, keys...)
 	keys[1] = "hidden"
@@ -150,7 +152,7 @@ func checkDeveloperCustomBundle(t *testing.T, client flint.Client) {
 }
 
 func TestDeveloperMCPIsolatedPanels(t *testing.T) {
-	access := flint.DeveloperAccess{Subject: "dev", Resources: []string{"one", "two"}, ClientContract: true}
+	access := mcp.DeveloperAccess{Subject: "dev", Resources: []string{"one", "two"}, ClientContract: true}
 	makePanel := func(key string, client flint.Client) *flint.Panel {
 		cfg := panelConfig()
 		cfg.Client, cfg.ClientFS = client, nil
@@ -190,12 +192,12 @@ func TestDeveloperMCPIsolatedPanels(t *testing.T) {
 }
 
 func TestDeveloperMCPRechecksGrant(t *testing.T) {
-	access := flint.DeveloperAccess{Subject: "dev"}
+	access := mcp.DeveloperAccess{Subject: "dev"}
 	var failure error
 	var count, shrinkAt int
-	module := flint.MCPDeveloperModule(flint.MCPDeveloperConfig{
+	module := mcp.DeveloperModule(mcp.DeveloperConfig{
 		Resources: []string{"books"}, ClientContract: true,
-		Authorize: func(_ context.Context, token string) (flint.DeveloperAccess, error) {
+		Authorize: func(_ context.Context, token string) (mcp.DeveloperAccess, error) {
 			if token != "key" {
 				t.Error("invalid token reached verifier")
 			}
@@ -251,24 +253,24 @@ func TestDeveloperMCPRechecksGrant(t *testing.T) {
 func TestDeveloperMCPRevocationDuringConcurrentCall(t *testing.T) {
 	checking, resume := make(chan struct{}), make(chan struct{})
 	var calls atomic.Int32
-	cfg := flint.MCPDeveloperConfig{
+	cfg := mcp.DeveloperConfig{
 		Resources: []string{"books"},
-		Authorize: func(ctx context.Context, _ string) (flint.DeveloperAccess, error) {
+		Authorize: func(ctx context.Context, _ string) (mcp.DeveloperAccess, error) {
 			switch calls.Add(1) {
 			case 3: // Capture a successful final check, but hold its reply until revocation.
 				close(checking)
 				select {
 				case <-ctx.Done():
-					return flint.DeveloperAccess{}, ctx.Err()
+					return mcp.DeveloperAccess{}, ctx.Err()
 				case <-resume:
 				}
 			case 4:
-				return flint.DeveloperAccess{}, flint.ErrUnauthenticated
+				return mcp.DeveloperAccess{}, flint.ErrUnauthenticated
 			}
-			return flint.DeveloperAccess{Subject: "dev", Resources: []string{"books"}}, nil
+			return mcp.DeveloperAccess{Subject: "dev", Resources: []string{"books"}}, nil
 		},
 	}
-	panel := flint.New(panelConfig(), flint.MCPDeveloperModule(cfg, testMCPPackage{}),
+	panel := flint.New(panelConfig(), mcp.DeveloperModule(cfg, testMCPPackage{}),
 		flint.CRUD(developerModel("books", "")))
 	ctx := developerApp(t, panel)
 	s, err := ext.MCP(panel).OpenDeveloper(ctx, "key")

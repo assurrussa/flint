@@ -11,8 +11,8 @@ import (
 
 	"go.laravel.com/db"
 
-	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/ext"
+	"github.com/assurrussa/flint/mcp"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -79,7 +79,7 @@ func TestProposalBudgetsAndRetention(t *testing.T) {
 	ctx := f.app.Context()
 	f.app.Travel(0)
 	values := proposalValues()
-	submit := func(i int) (flint.MCPProposal, error) {
+	submit := func(i int) (mcp.Proposal, error) {
 		return f.reader.ProposeCreate(ctx, exportKey, values, "request-"+strconv.Itoa(i))
 	}
 	first, err := submit(0)
@@ -88,7 +88,7 @@ func TestProposalBudgetsAndRetention(t *testing.T) {
 	}
 	for i := 1; i < 25; i++ {
 		if i%10 == 0 {
-			if _, err = submit(i); !errors.Is(err, flint.ErrMCPLimited) {
+			if _, err = submit(i); !errors.Is(err, mcp.ErrLimited) {
 				t.Fatal("missed per-key rate limit", err)
 			}
 			f.app.Travel(time.Minute)
@@ -98,7 +98,7 @@ func TestProposalBudgetsAndRetention(t *testing.T) {
 		}
 	}
 	_, other := f.issueProposals(t)
-	if _, err = other.ProposeCreate(ctx, exportKey, values, "new-key"); !errors.Is(err, flint.ErrMCPLimited) {
+	if _, err = other.ProposeCreate(ctx, exportKey, values, "new-key"); !errors.Is(err, mcp.ErrLimited) {
 		t.Fatal("second key bypassed account limit", err)
 	}
 	if _, err = other.ProposalStatus(ctx, first.ProposalID); !errors.Is(err, resource.ErrNotFound) {

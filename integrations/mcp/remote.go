@@ -19,10 +19,11 @@ import (
 
 	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/internal/mcpwire"
+	"github.com/assurrussa/flint/mcp"
 )
 
 // Identity contains the verified attributes of a user access token.
-type Identity = flint.MCPIdentity
+type Identity = mcp.Identity
 
 // ErrInvalidToken signals rejected credentials. Other verifier errors are
 // reported as service outages. Neither error's text crosses the HTTP boundary.
@@ -38,13 +39,13 @@ type ResolveAccount = func(context.Context, flint.Principal) (string, error)
 
 // ClientSpec limits one registered OAuth client to selected resources.
 type ClientSpec struct {
-	client  flint.MCPRemoteClient
+	client  mcp.RemoteClient
 	invalid bool
 }
 
 // Client declares a trusted OAuth client ID and a name for the panel.
 func Client(id, name string) ClientSpec {
-	return ClientSpec{client: flint.MCPRemoteClient{ID: id, Name: name}}
+	return ClientSpec{client: mcp.RemoteClient{ID: id, Name: name}}
 }
 
 // Read allows the client to request read access to these resource keys.
@@ -105,14 +106,14 @@ func (c ClientSpec) ProposeUpdate(keys ...string) ClientSpec {
 
 // RemoteSpec configures an HTTP endpoint. Methods return independent copies.
 type RemoteSpec struct {
-	config  flint.MCPRemoteConfig
+	config  mcp.RemoteConfig
 	verify  VerifyAccessToken
 	invalid bool
 }
 
 // Remote declares the canonical HTTPS resource URL including the route path.
 func Remote(resourceURL string) RemoteSpec {
-	return RemoteSpec{config: flint.MCPRemoteConfig{URL: resourceURL}}
+	return RemoteSpec{config: mcp.RemoteConfig{URL: resourceURL}}
 }
 
 // OAuth pins the issuer and the host's access token verifier.
@@ -132,7 +133,7 @@ func (r RemoteSpec) Accounts(resolve ResolveAccount) RemoteSpec {
 // Clients declares all accepted OAuth clients and their respective operation limits.
 func (r RemoteSpec) Clients(clients ...ClientSpec) RemoteSpec {
 	r.invalid = r.invalid || r.config.Clients != nil || len(clients) == 0
-	r.config.Clients = make([]flint.MCPRemoteClient, len(clients))
+	r.config.Clients = make([]mcp.RemoteClient, len(clients))
 	for i, c := range clients {
 		r.invalid = r.invalid || c.invalid
 		r.config.Clients[i] = c.client
@@ -173,7 +174,7 @@ func (r RemoteSpec) scopes() []string {
 // New registers a single panel module for the selected transports.
 func (r RemoteSpec) New(cfg Config, resources ...ResourceSpec) flint.Module {
 	specs, err := declarations(resources)
-	return flint.MCPRemoteModule(cfg, r.config, remotePackage{r, err}, specs...)
+	return mcp.RemoteModule(cfg, r.config, remotePackage{r, err}, specs...)
 }
 
 type remotePackage struct {

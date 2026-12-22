@@ -155,7 +155,7 @@ func TestDashboardHidesCountWhenListPolicyDenies(t *testing.T) {
 	opts.Authorize = func(context.Context, resource.Operation, *scopeReviewRow) error {
 		return resource.ErrForbidden
 	}
-	tasks := flint.Model(reviewResourceDefinition("tasks"), opts)
+	tasks := flint.Model(reviewResourceDefinition("tasks").WithOptions(opts))
 	widgets := flint.DashboardWidgets(
 		dashboard.Metric("total", "Total").Span(3).ForResource("tasks").Count(),
 		dashboard.Actions("browse", "Browse").Span(6).Items(
@@ -204,7 +204,7 @@ func TestDashboardUsesViewerScopeAndCreatePolicy(t *testing.T) {
 			dashboard.Create("tasks", "New task"),
 		),
 	)
-	tasks := flint.Model(reviewResourceDefinition("tasks"), options)
+	tasks := flint.Model(reviewResourceDefinition("tasks").WithOptions(options))
 	panel := flint.New(cfg, flint.Dashboard(), flint.CRUD(tasks), widgets)
 	client := laraveltest.New(t, appearanceAppOptions(t, panel, "widgets_"))
 	for _, query := range []string{

@@ -10,14 +10,15 @@ import (
 
 	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/ext"
+	"github.com/assurrussa/flint/mcp"
 	"github.com/assurrussa/flint/resource"
 )
 
 func TestMCPAgentProjectionBoundary(t *testing.T) {
 	f, _ := mcpSetup(t, "", nil)
 	ctx, ops := f.reportAssistant(t)
-	read := flint.MCPResource{Key: exportKey, Detail: []string{"name"}}
-	for _, specs := range [][]flint.MCPResource{
+	read := mcp.Resource{Key: exportKey, Detail: []string{"name"}}
+	for _, specs := range [][]mcp.Resource{
 		nil,
 		{read, read},
 		{{Key: exportKey, Detail: []string{"_version"}}},
@@ -32,11 +33,11 @@ func TestMCPAgentProjectionBoundary(t *testing.T) {
 	if bound, err := ext.MCP(f.p).AgentOperations(f.app.Context(), read); err == nil || bound != nil {
 		t.Fatal("anonymous access")
 	}
-	_, err := ext.MCP(f.p).AgentSection(ctx, "posts", "_version", "posts.view", flint.MCPSection{})
+	_, err := ext.MCP(f.p).AgentSection(ctx, "posts", "_version", "posts.view", mcp.Section{})
 	if !errors.Is(err, resource.ErrInvalidQuery) {
 		t.Fatal("opaque version accepted as a section field", err)
 	}
-	if _, err := ext.MCP(f.p).AgentSection(ctx, "posts", "title", "posts.view", flint.MCPSection{}); err == nil {
+	if _, err := ext.MCP(f.p).AgentSection(ctx, "posts", "title", "posts.view", mcp.Section{}); err == nil {
 		t.Fatal("section without read or policy")
 	}
 	denied := func(c context.Context, key string) {
@@ -53,7 +54,7 @@ func TestMCPAgentProjectionBoundary(t *testing.T) {
 	f.scope.listErr = resource.ErrForbidden
 	denied(ctx, exportKey)
 	f.scope.listErr = nil
-	f.permissions(t, flint.MCPUse, "reports.related")
+	f.permissions(t, mcp.Use, "reports.related")
 	denied(ctx, exportKey)
 	if bound, err := ext.MCP(f.p).AgentOperations(ctx, read); err == nil || bound != nil {
 		t.Fatal("new assistant opened after revocation")
@@ -67,15 +68,15 @@ func TestMCPAgentBatchConfirmation(t *testing.T) {
 	app.Env = app.Env.With(map[string]string{"APP_URL": recoveryOrigin, "BCRYPT_ROUNDS": "4"})
 	f.app = laraveltest.New(t, app)
 	f.bootstrapProposal(t, nil)
-	f.permissions(t, flint.MCPUse, flint.MCPPropose, "ai.use")
+	f.permissions(t, mcp.Use, mcp.Propose, "ai.use")
 	ctx := flint.WithPrincipal(f.app.Context(), f.member)
-	ops, err := ext.MCP(f.p).AgentOperations(ctx, flint.MCPResource{
+	ops, err := ext.MCP(f.p).AgentOperations(ctx, mcp.Resource{
 		Key: exportKey, Detail: []string{"name"}, ProposeUpdate: []string{"name"},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	changes := make([]flint.MCPChange, 0, 2)
+	changes := make([]mcp.Change, 0, 2)
 	for _, id := range []string{"1", "2"} {
 		if err = db.Table("history_products").Insert(ctx, db.Values{
 			"id": id, "name": "initial" + id, "revision": 1, "price": 1, "team": "north", "secret": "hidden",
@@ -87,21 +88,21 @@ func TestMCPAgentBatchConfirmation(t *testing.T) {
 		if e != nil || !ok || version == "" || len(row) != 2 {
 			t.Fatal("unexpected projection", e)
 		}
-		changes = append(changes, flint.MCPChange{ID: id, Version: version, Values: map[string]any{"name": "draft" + id}})
+		changes = append(changes, mcp.Change{ID: id, Version: version, Values: map[string]any{"name": "draft" + id}})
 	}
 	checkAgentBatch(t, ctx, ops, changes)
 	command, err := ops.Prepare(ctx, exportKey, changes)
 	if err != nil || len(command.Changes) != 2 || command.Changes[0].Field != "1.name" || command.Changes[1].Field != "2.name" {
 		t.Fatal("missing per-record confirmation", err)
 	}
-	if err = ops.Apply(ctx, flint.AgentCommand{Changes: command.Changes}); !errors.Is(err, resource.ErrForbidden) {
+	if err = ops.Apply(ctx, mcp.AgentCommand{Changes: command.Changes}); !errors.Is(err, resource.ErrForbidden) {
 		t.Fatal("applied client-supplied confirmation", err)
 	}
 	other := flint.WithPrincipal(f.app.Context(), f.owner)
 	if err = ops.Apply(other, command); !errors.Is(err, resource.ErrForbidden) {
 		t.Fatal("another actor applied the command", err)
 	}
-	f.permissions(t, flint.MCPUse, flint.MCPPropose)
+	f.permissions(t, mcp.Use, mcp.Propose)
 	if err = ops.Apply(ctx, command); err == nil {
 		t.Fatal("applied after revocation")
 	}
@@ -110,10 +111,10 @@ func TestMCPAgentBatchConfirmation(t *testing.T) {
 	}
 }
 
-func checkAgentBatch(t *testing.T, ctx context.Context, ops *flint.AgentOperations, changes []flint.MCPChange) {
+func checkAgentBatch(t *testing.T, ctx context.Context, ops mcp.AgentOperations, changes []mcp.Change) {
 	t.Helper()
 	first := changes[0]
-	for _, invalid := range [][]flint.MCPChange{
+	for _, invalid := range [][]mcp.Change{
 		nil,
 		{first, first},
 		{{ID: first.ID, Version: "stale", Values: first.Values}},

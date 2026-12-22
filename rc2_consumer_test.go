@@ -41,7 +41,7 @@ func officeArticles(withHints bool) flint.Registration {
 			fields.Textarea("summary", "Summary", options...),
 		},
 		Concurrency: flint.Concurrency{RevisionColumn: "revision"},
-	}, flint.ModelOptions[officeArticle]{
+
 		Scope: crud.AllRows[officeArticle],
 		Authorize: func(ctx context.Context, op resource.Operation, _ *officeArticle) error {
 			staff, ok := flint.PrincipalFrom(ctx)
@@ -55,7 +55,8 @@ func officeArticles(withHints bool) flint.Registration {
 				return resource.ErrForbidden
 			}
 		},
-	})
+	},
+	)
 }
 
 func officeStaff(_ context.Context, actor flint.Principal) error {

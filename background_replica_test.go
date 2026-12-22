@@ -47,7 +47,7 @@ func queuedReplicaFixture(t *testing.T, scope flint.OperationScope) (historyFixt
 	}
 	def, opts := reportDefinition(10_000, nil, func(context.Context) error { return nil })
 	opts.Export.AllowQueue()
-	p := flint.New(cfg, flint.Dashboard(), flint.CRUD(flint.Model(def, opts)),
+	p := flint.New(cfg, flint.Dashboard(), flint.CRUD(flint.Model(def.WithOptions(opts))),
 		flint.BackgroundOperations(flint.OperationsConfig{Connection: "database", Scope: scope}))
 	app := appearanceAppOptions(t, p, "replica_")
 	app.Env = app.Env.With(map[string]string{

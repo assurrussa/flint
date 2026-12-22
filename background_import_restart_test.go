@@ -89,7 +89,7 @@ func restartImportFixture(t *testing.T, root, key, mode string) (*queuedImportFi
 			AllowCreate().AllowUpdate().AllowApply().AllowQueue().Authorize(func(context.Context) error { return nil }),
 	}
 	panel := flint.New(flint.Config{Journal: journal, Authorize: func(context.Context, flint.Principal) error { return nil }},
-		flint.Dashboard(), flint.CRUD(flint.Model(def, opts)),
+		flint.Dashboard(), flint.CRUD(flint.Model(def.WithOptions(opts))),
 		flint.BackgroundOperations(flint.OperationsConfig{Connection: "database"}))
 	app := appearanceAppOptions(t, panel, "restart_")
 	app.Env = app.Env.With(map[string]string{

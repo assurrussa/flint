@@ -83,7 +83,7 @@ func (p *listProfile) resource(mode string) flint.Registration {
 		Fields:      []flint.Field{fields.Text("name", "Name", fields.Editable())},
 		Concurrency: flint.Concurrency{RevisionColumn: "revision"},
 		Pagination:  datagrid.Pagination{Style: datagrid.Links, Sizes: []int{100}, DefaultSize: 100},
-	}, flint.ModelOptions[profileTask]{
+
 		Scope: func(_ context.Context, query *model.Builder[profileTask]) *model.Builder[profileTask] {
 			return query.WhereEq("active", true)
 		},
@@ -134,7 +134,8 @@ func (p *listProfile) resource(mode string) flint.Registration {
 			}
 			return nil
 		},
-	})
+	},
+	)
 }
 
 func (p *listProfile) app(t *testing.T, mode string) *laraveltest.Client {

@@ -13,6 +13,7 @@ import (
 
 	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/ai"
+	"github.com/assurrussa/flint/mcp"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -20,7 +21,7 @@ func TestAIPanelSectionDraftRequiresOwnerAndFreshRevision(t *testing.T) {
 	calls := 0
 	revision := "1"
 	allowed := true
-	section := flint.MCPSection{
+	section := mcp.Section{
 		Title: "My writing",
 		Authorize: func(_ context.Context, op resource.Operation) error {
 			if !allowed || op != resource.List {
@@ -28,11 +29,11 @@ func TestAIPanelSectionDraftRequiresOwnerAndFreshRevision(t *testing.T) {
 			}
 			return nil
 		},
-		Read: func(_ context.Context, id string) (flint.MCPSectionRecord, error) {
+		Read: func(_ context.Context, id string) (mcp.SectionRecord, error) {
 			if id != "own" {
-				return flint.MCPSectionRecord{}, resource.ErrNotFound
+				return mcp.SectionRecord{}, resource.ErrNotFound
 			}
-			return flint.MCPSectionRecord{
+			return mcp.SectionRecord{
 				ID: id, Revision: revision, Values: map[string]any{"body": "published", "private": "secret"},
 			}, nil
 		},
@@ -51,7 +52,7 @@ func TestAIPanelSectionDraftRequiresOwnerAndFreshRevision(t *testing.T) {
 		return "draft", nil
 	}).Allow("writing", "body")
 	mod := ai.New(ai.Config{
-		Sections:  map[string]ai.Section{"writing": {Permission: flint.MCPUse, Source: section}},
+		Sections:  map[string]ai.Section{"writing": {Permission: mcp.Use, Source: section}},
 		Providers: []ai.ProviderConfig{provider},
 		Tools:     []ai.Tool{ai.Action("writing", "body", "summarize")},
 		Authorize: func(context.Context, ai.Tool, string) error { return nil },
@@ -64,7 +65,7 @@ func TestAIPanelSectionDraftRequiresOwnerAndFreshRevision(t *testing.T) {
 	f.bootstrapProposal(t, nil)
 	const path = "/panel/ai/draft"
 	const payload = `{"id":"own","tool":{"resource":"writing","field":"body","task":"summarize"}}`
-	f.permissions(t, flint.MCPUse, flint.MCPPropose, "ai.use")
+	f.permissions(t, mcp.Use, mcp.Propose, "ai.use")
 	f.post(t, f.cookie, path, strings.Replace(payload, "own", "other", 1)).AssertStatus(http.StatusForbidden)
 	f.post(t, f.cookie, path, strings.Replace(payload, "body", "private", 1)).AssertStatus(http.StatusUnprocessableEntity)
 	if calls != 0 {
@@ -122,7 +123,7 @@ func TestAIPanelDraftAndCorrection(t *testing.T) {
 	}
 	payload := draftRequest("1")
 	f.post(t, f.cookie, path, payload).AssertStatus(http.StatusForbidden)
-	f.permissions(t, flint.MCPUse, flint.MCPPropose, "ai.use")
+	f.permissions(t, mcp.Use, mcp.Propose, "ai.use")
 	f.post(t, f.cookie, path, draftRequest("2")).AssertStatus(http.StatusForbidden)
 	if calls != 0 {
 		t.Fatal("sent data outside selected scope")
@@ -150,10 +151,10 @@ func TestAIPanelDraftAndCorrection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.permissions(t, flint.MCPUse, flint.MCPPropose)
+	f.permissions(t, mcp.Use, mcp.Propose)
 	f.post(t, f.cookie, confirm, string(body)).AssertStatus(http.StatusForbidden)
 	check("original", 1)
-	f.permissions(t, flint.MCPUse, flint.MCPPropose, "ai.use")
+	f.permissions(t, mcp.Use, mcp.Propose, "ai.use")
 	f.post(t, f.cookie, confirm, string(body)).AssertOK()
 	f.post(t, f.cookie, confirm, string(body)).AssertStatus(http.StatusConflict)
 	check("reviewed", 2)

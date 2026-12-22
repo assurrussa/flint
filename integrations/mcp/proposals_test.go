@@ -12,51 +12,51 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/internal/mcpwire"
+	coremcp "github.com/assurrussa/flint/mcp"
 	"github.com/assurrussa/flint/resource"
 )
 
 func (p *probe) ProposalTools() (create, update bool) { return p.create, p.update }
 
-func (p *probe) ProposeCreate(_ context.Context, key string, values map[string]any, requestID string) (flint.MCPProposal, error) {
+func (p *probe) ProposeCreate(_ context.Context, key string, values map[string]any, requestID string) (coremcp.Proposal, error) {
 	p.calls.Add(1)
 	if key != "products" || requestID != privateValue || !maps.Equal(values, map[string]any{"active": false, "name": "Mat"}) {
-		return flint.MCPProposal{}, resource.ErrInvalidQuery
+		return coremcp.Proposal{}, resource.ErrInvalidQuery
 	}
 	return pending("create"), nil
 }
 
 func (p *probe) ProposeUpdate(
 	_ context.Context, key, id string, values map[string]any, requestID string,
-) (flint.MCPProposal, error) {
+) (coremcp.Proposal, error) {
 	p.calls.Add(1)
 	if id == "oversized" {
-		return flint.MCPProposal{}, errors.Join(mcpwire.ErrResultTooLarge, errors.New(privateValue))
+		return coremcp.Proposal{}, errors.Join(mcpwire.ErrResultTooLarge, errors.New(privateValue))
 	}
 	if key != "products" || id != "17" || requestID != privateValue || values["price"] != "9007199254740993" {
-		return flint.MCPProposal{}, resource.ErrInvalidQuery
+		return coremcp.Proposal{}, resource.ErrInvalidQuery
 	}
 	return pending("update"), nil
 }
 
-func pending(operation string) flint.MCPProposal {
+func pending(operation string) coremcp.Proposal {
 	expiration := time.Now().UTC().Add(15 * time.Minute)
-	return flint.MCPProposal{
+	return coremcp.Proposal{
 		Operation: operation, ProposalID: "p_one", Status: "pending", ReviewPath: "/panel/mcp/proposals/p_one",
-		ExpiresAt: &expiration, Changes: []flint.MCPProposalChange{{Field: "active", After: false}},
+		ExpiresAt: &expiration, Changes: []coremcp.ProposalChange{{Field: "active", After: false}},
 	}
 }
 
-func (p *probe) ProposalStatus(_ context.Context, id string) (flint.MCPProposalStatus, error) {
+func (p *probe) ProposalStatus(_ context.Context, id string) (coremcp.ProposalStatus, error) {
 	p.calls.Add(1)
 	switch id {
 	case "conflict":
-		return flint.MCPProposalStatus{}, errors.Join(flint.ErrMCPConflict, errors.New(privateValue))
+		return coremcp.ProposalStatus{}, errors.Join(coremcp.ErrConflict, errors.New(privateValue))
 	case "limited":
-		return flint.MCPProposalStatus{}, errors.Join(flint.ErrMCPLimited, errors.New(privateValue))
+		return coremcp.ProposalStatus{}, errors.Join(coremcp.ErrLimited, errors.New(privateValue))
 	}
-	return flint.MCPProposalStatus{ProposalID: id, Status: "applied"}, nil
+	return coremcp.ProposalStatus{ProposalID: id, Status: "applied"}, nil
 }
 
 func TestProposalDiscovery(t *testing.T) {

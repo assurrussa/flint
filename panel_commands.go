@@ -2,6 +2,7 @@ package flint
 
 import (
 	"context"
+	"strings"
 
 	laravel "go.laravel.com"
 
@@ -15,6 +16,7 @@ func (p *Panel) registerCommands(
 	registrar *laravel.Registrar,
 	handler *panelHandler,
 	bundle clientBundle,
+	bundleErrText string,
 	prefix string,
 	invitation *invitationPanel,
 ) {
@@ -27,7 +29,7 @@ func (p *Panel) registerCommands(
 		Journal: p.config.Journal, AuditSources: handler.operations.auditLog.Databases(),
 		Client: p.config.Client, CustomClient: p.config.ClientFS != nil, BasePath: p.config.BasePath, TablePrefix: prefix,
 		AppEnv: string(registrar.Config().App.Env), Vite: p.config.Vite, BuiltInAccess: p.setupUsesBuiltInAccess(),
-		IndependentAuth: p.config.independentAuth, SSOReady: ssoReady,
+		IndependentAuth: p.config.independentAuth, SSOReady: ssoReady, BundleError: bundleErrText,
 		SSO: append(p.config.adminSSO.LinkMigrations(), p.config.adminSSO.Migrations()...),
 	}, handler.registry, bundle, handler.operations.resources)
 	registrar.Commands(
@@ -82,4 +84,19 @@ func (p *Panel) accessBootstrapCommand(prefix string) laravel.Command {
 		return commands.Require(command, false, "configure built-in Flint Access (without a custom source)")
 	}
 	return commands.Require(command, !requireVerifier || verify != nil, "configure Access.VerifyBootstrapTarget")
+}
+
+// isCLIScaffoldingArgs reports whether argv invokes an Artisan scaffolding,
+// upgrade, listing, or diagnostic command that should remain runnable before
+// client UI assets have been built.
+func isCLIScaffoldingArgs(args []string) bool {
+	if len(args) == 0 {
+		return false
+	}
+	cmd := strings.TrimSpace(args[0])
+	switch cmd {
+	case "list", "help", "flint:install", "flint:prepare-ui", "flint:upgrade", "flint:doctor":
+		return true
+	}
+	return strings.HasPrefix(cmd, "flint:make:")
 }

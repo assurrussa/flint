@@ -20,6 +20,7 @@ import (
 
 	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/ext"
+	coremcp "github.com/assurrussa/flint/mcp"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -220,7 +221,7 @@ func (e *endpoint) accessStatus(h http.Header, err error) int {
 		return http.StatusUnauthorized
 	case errors.Is(err, flint.ErrAccessDenied), errors.Is(err, resource.ErrNotFound), errors.Is(err, resource.ErrForbidden):
 		return http.StatusForbidden
-	case errors.Is(err, flint.ErrMCPLimited):
+	case errors.Is(err, coremcp.ErrLimited):
 		return http.StatusTooManyRequests
 	default:
 		return http.StatusServiceUnavailable
@@ -251,7 +252,7 @@ func (e *endpoint) serveTools(w http.ResponseWriter, r *http.Request, session *h
 			c.CacheScope, c.TTLMs = "private", 0
 		},
 	})
-	addProposalTools(server, session, access, func(p flint.MCPProposal) flint.MCPProposal { return p })
+	addProposalTools(server, session, access, func(p coremcp.Proposal) coremcp.Proposal { return p })
 	handler := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server }, &mcp.StreamableHTTPOptions{
 		Stateless: true, JSONResponse: true, PropagateRequestCancellation: true,
 		MaxRequestBodyBytes: maxInput, Logger: slog.New(slog.DiscardHandler),

@@ -24,7 +24,7 @@ func TestDetailPayload(t *testing.T) {
 		def.Fields[0].HideOnIndex = true
 		options.Actions = nil
 		def.Presentation = resource.Presentation{LazyDetail: lazy}
-		c := articleClient(t, flint.Model(def, options))
+		c := articleClient(t, flint.Model(def.WithOptions(options)))
 		for range 25 {
 			if err := model.Create(c.Context(), &article{TeamID: 1, Name: strings.Repeat("x", bodySize), Revision: 1}); err != nil {
 				t.Fatal(err)
@@ -74,7 +74,7 @@ func TestLazyDetailChecksCurrentAccessAndVersion(t *testing.T) {
 		return nil
 	}
 	actor := articleEditor()
-	c := articlePanelAs(t, func() flint.Principal { return actor }, nil, flint.CRUD(flint.Model(def, opts)))
+	c := articlePanelAs(t, func() flint.Principal { return actor }, nil, flint.CRUD(flint.Model(def.WithOptions(opts))))
 	seedActionArticles(t, c)
 	page := c.Get(articlesPath).AssertOK().AssertPropMissing("rows.0.values.title").AssertPropMissing("rows.0.editUrl")
 	url := page.Prop[string]("rows.0.detailUrl")

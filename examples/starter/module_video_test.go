@@ -52,7 +52,7 @@ func TestContributedResourceUsesSharedVideoIntent(t *testing.T) {
 		Resources: []flint.Registration{flint.Model(flint.Resource[contributedClip]{
 			Key: key, Title: "Partner clips", Concurrency: flint.Concurrency{RevisionColumn: "revision"},
 			Fields: []flint.Field{fields.FileFromProfile(field, "Media", "partner", fields.Column("stored_key"))},
-		}, flint.ModelOptions[contributedClip]{
+
 			Scope: func(_ context.Context, query *model.Builder[contributedClip]) *model.Builder[contributedClip] {
 				return query
 			},
@@ -63,7 +63,8 @@ func TestContributedResourceUsesSharedVideoIntent(t *testing.T) {
 				}
 				return nil
 			},
-		})},
+		},
+		)},
 	}
 	video.externalWorker = true
 	transport := video.options()

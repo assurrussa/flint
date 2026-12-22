@@ -31,6 +31,7 @@ type DoctorConfig struct {
 	BasePath, TablePrefix, AppEnv  string
 	Vite                           *vite.Vite
 	BuiltInAccess, IndependentAuth bool
+	BundleError                    string
 	SSO                            []db.Migration
 	SSOReady                       map[string]func(context.Context) error
 }
@@ -126,6 +127,7 @@ func Snapshot(cfg DoctorConfig, registry *panelregistry.Registry, bundle clientb
 		histories:          histories,
 		imports:            imports,
 		Client:             string(cfg.Client),
+		BundleError:        cfg.BundleError,
 		Contract:           bundle.Contract,
 		BundleVersion:      bundle.Version,
 		VerifiedAssets:     len(bundle.AssetHashes),

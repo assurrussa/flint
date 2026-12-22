@@ -67,7 +67,7 @@ func operationFixtureWithPolicy(t *testing.T, driver db.Driver, dsn string, scop
 			return flint.Principal{Namespace: "staff", Subject: "staff"}, true, nil
 		},
 	}
-	p := flint.New(cfg, flint.Dashboard(), flint.CRUD(flint.Model(def, opts)),
+	p := flint.New(cfg, flint.Dashboard(), flint.CRUD(flint.Model(def.WithOptions(opts))),
 		flint.BackgroundOperations(flint.OperationsConfig{Connection: "database", Scope: scope}))
 	app := appearanceAppOptions(t, p, "ops_")
 	app.Env = app.Env.With(map[string]string{"QUEUE_CONNECTION": "database"})

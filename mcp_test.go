@@ -23,6 +23,7 @@ import (
 
 	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/ext"
+	"github.com/assurrussa/flint/mcp"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -37,29 +38,29 @@ type testMCPPackage struct{}
 func (testMCPPackage) Register(*laravel.Registrar) error { return nil }
 
 func TestMCPStartupContracts(t *testing.T) {
-	spec := flint.MCPResource{Key: exportKey, List: []string{"id"}}
-	module := flint.MCPModule(flint.MCPConfig{}, testMCPPackage{}, spec)
+	spec := mcp.Resource{Key: exportKey, List: []string{"id"}}
+	module := mcp.Module(mcp.Config{}, testMCPPackage{}, spec)
 	access := flint.Access(flint.AccessConfig{Headless: true})
 	assertStartupError(t, flint.New(flint.Config{}, access, flint.Settings(), module), "MCP requires independent authentication")
 	assertStartupError(t, flint.New(flint.Config{}, flint.IndependentAuth(), flint.Settings(), module), "built-in Access")
 	assertStartupError(t, flint.New(flint.Config{}, flint.IndependentAuth(), access, flint.Settings(), module),
 		"unknown or duplicate MCP resource")
 	def, opts := reportDefinition(1024, nil, nil)
-	crud := flint.CRUD(flint.Model(def, opts))
-	twice := flint.MCPModule(flint.MCPConfig{}, testMCPPackage{}, spec, spec)
+	crud := flint.CRUD(flint.Model(def.WithOptions(opts)))
+	twice := mcp.Module(mcp.Config{}, testMCPPackage{}, spec, spec)
 	assertStartupError(t, flint.New(flint.Config{}, flint.IndependentAuth(), access, flint.Settings(), crud, twice),
 		"unknown or duplicate MCP resource")
 }
 
 type mcpPartition struct {
-	remote      *flint.MCPRemoteConfig
+	remote      *mcp.RemoteConfig
 	current     string
 	beforeRow   func()
 	beforeGrant func()
 	detach      bool
 	listErr     error
 	listPolicy  flint.BusinessAccessPolicy
-	section     *flint.MCPSection
+	section     *mcp.Section
 }
 
 func (s *mcpPartition) Current(context.Context, flint.Principal) (string, error) {
@@ -77,7 +78,7 @@ func (s *mcpPartition) Restore(ctx context.Context, _ flint.Principal, _ string)
 	return ctx, nil
 }
 
-func testMCPPanel(scope *mcpPartition, spec flint.MCPResource, security flint.AdminSecurityConfig) *flint.Panel {
+func testMCPPanel(scope *mcpPartition, spec mcp.Resource, security flint.AdminSecurityConfig) *flint.Panel {
 	def, opts := reportDefinition(1024, func() {
 		if hook := scope.beforeRow; hook != nil {
 			scope.beforeRow = nil
@@ -101,19 +102,19 @@ func testMCPPanel(scope *mcpPartition, spec flint.MCPResource, security flint.Ad
 		}
 		return primary(ctx, op, row)
 	}
-	module := flint.MCPModule(flint.MCPConfig{Scope: scope}, testMCPPackage{}, spec,
-		flint.MCPResource{Key: extra.Key, Detail: []string{"id"}})
+	module := mcp.Module(mcp.Config{Scope: scope}, testMCPPackage{}, spec,
+		mcp.Resource{Key: extra.Key, Detail: []string{"id"}})
 	if scope.section != nil {
-		module = flint.MCPModule(flint.MCPConfig{Scope: scope}.WithSection("custom", *scope.section),
-			testMCPPackage{}, flint.MCPResource{Key: "custom", List: []string{"title"}, Detail: []string{"title"}})
+		module = mcp.Module(mcp.Config{Scope: scope}.WithSection("custom", *scope.section),
+			testMCPPackage{}, mcp.Resource{Key: "custom", List: []string{"title"}, Detail: []string{"title"}})
 	}
 	if scope.remote != nil {
-		module = flint.MCPRemoteModule(flint.MCPConfig{Scope: scope}, *scope.remote, testMCPPackage{}, spec,
-			flint.MCPResource{Key: extra.Key, Detail: []string{"id"}})
+		module = mcp.RemoteModule(mcp.Config{Scope: scope}, *scope.remote, testMCPPackage{}, spec,
+			mcp.Resource{Key: extra.Key, Detail: []string{"id"}})
 	}
 	// Even an unconditional business rule must not substitute for mcp.use.
 	policies := &flint.AccessPolicies{ByPermission: map[string]flint.BusinessAccessPolicy{
-		flint.MCPUse: func(context.Context, flint.AccessRequest, flint.SnapshotView) (flint.AccessDecision, error) {
+		mcp.Use: func(context.Context, flint.AccessRequest, flint.SnapshotView) (flint.AccessDecision, error) {
 			return flint.AccessDecision{Mode: flint.AccessAll, ObservedAt: time.Now()}, nil
 		},
 	}}
@@ -123,7 +124,8 @@ func testMCPPanel(scope *mcpPartition, spec flint.MCPResource, security flint.Ad
 	return flint.New(flint.Config{BasePath: "/panel"},
 		flint.IndependentAuth(flint.IndependentAuthConfig{Security: security}),
 		flint.Access(flint.AccessConfig{Headless: true, Permissions: []string{"reports.related", "ai.use"}, Policies: policies}),
-		flint.Dashboard(), flint.Settings(), flint.CRUD(flint.Model(def, opts), flint.Model(extra, extraOpts)), module)
+		flint.Dashboard(), flint.Settings(),
+		flint.CRUD(flint.Model(def.WithOptions(opts)), flint.Model(extra.WithOptions(extraOpts))), module)
 }
 
 type mcpFixture struct {
@@ -161,14 +163,14 @@ func mcpSetup(t *testing.T, dsn string, driver db.Driver) (mcpFixture, laravel.O
 	return setupMCPTransports(t, dsn, driver, nil)
 }
 
-func setupMCPTransports(t *testing.T, dsn string, driver db.Driver, remote *flint.MCPRemoteConfig) (mcpFixture, laravel.Options) {
+func setupMCPTransports(t *testing.T, dsn string, driver db.Driver, remote *mcp.RemoteConfig) (mcpFixture, laravel.Options) {
 	t.Helper()
 	return setupMCPFixture(t, dsn, driver, &mcpPartition{current: "north", remote: remote})
 }
 
 func setupMCPFixture(t *testing.T, dsn string, driver db.Driver, scope *mcpPartition) (mcpFixture, laravel.Options) {
 	t.Helper()
-	p := testMCPPanel(scope, flint.MCPResource{
+	p := testMCPPanel(scope, mcp.Resource{
 		Key: exportKey, List: []string{"id", "name"}, Detail: []string{"id", "price"}, Filters: []string{"name"},
 	}, flint.AdminSecurityConfig{})
 	opts := appearanceAppOptions(t, p, bootstrapGuardPrefix)
@@ -186,7 +188,7 @@ func setupMCPFixture(t *testing.T, dsn string, driver db.Driver, scope *mcpParti
 	}
 	startInvitationTestAccess(t, app.Context(), p)
 	f.change(t, flint.AccessChange{Operation: flint.AccessAddMember, Principal: f.member})
-	f.permissions(t, flint.MCPUse, "reports.related")
+	f.permissions(t, mcp.Use, "reports.related")
 	f.change(t, flint.AccessChange{Operation: flint.AccessAssignRole, Assignment: flint.AccessAssignment{
 		Principal: f.member, RoleID: "mcp",
 	}})
@@ -336,7 +338,7 @@ func checkMCPGrantChanges(t *testing.T, f mcpFixture, second issuedMCPKey) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.scope.beforeRow = func() { f.permissions(t, flint.MCPUse) }
+	f.scope.beforeRow = func() { f.permissions(t, mcp.Use) }
 	if page, err := r.List(ctx, exportKey, resource.Query{}); err == nil || len(page.Items) > 0 {
 		t.Fatal("returned rows after role change")
 	}
@@ -349,7 +351,7 @@ func checkMCPGrantChanges(t *testing.T, f mcpFixture, second issuedMCPKey) {
 	}
 	f.post(t, f.cookie, mcpPath, `{"name":"Client","resources":["reports"],"current":"`+mcpPassword+`"}`).AssertStatus(403)
 	f.post(t, f.cookie, second.Key.RevokeURL, "{}").AssertOK()
-	f.permissions(t, flint.MCPUse, "reports.related")
+	f.permissions(t, mcp.Use, "reports.related")
 	third := f.issue(t)
 	r, err = ext.MCP(f.p).Open(ctx, third.Token)
 	if err != nil {
@@ -375,7 +377,7 @@ func TestMCPPersonalRevocationSurvivesPolicyChanges(t *testing.T) {
 	show("active", true)
 	f.permissions(t, "reports.related")
 	show("suspended", false)
-	f.permissions(t, flint.MCPUse, "reports.related", flint.ResourcePermission("private-reports", resource.List))
+	f.permissions(t, mcp.Use, "reports.related", flint.ResourcePermission("private-reports", resource.List))
 	show("active", true)
 	f.scope.listErr = flint.ErrAccessDenied
 	show("suspended", true)
@@ -413,7 +415,7 @@ func TestMCPKeyHistory(t *testing.T) {
 
 func TestMCPPartialCatalogue(t *testing.T) {
 	f, _ := mcpSetup(t, "", nil)
-	f.permissions(t, flint.MCPUse, "reports.related", flint.ResourcePermission("private-reports", resource.List))
+	f.permissions(t, mcp.Use, "reports.related", flint.ResourcePermission("private-reports", resource.List))
 	body := `{"name":"Both","resources":["reports","private-reports"],"current":"` + mcpPassword + `"}`
 	resp := f.post(t, f.cookie, mcpPath, body).AssertOK()
 	var issued issuedMCPKey
@@ -438,7 +440,7 @@ func TestMCPGrantCeilingAndWriter(t *testing.T) {
 	opts.Env = opts.Env.With(map[string]string{
 		"DB_READ_HOSTS": "sqlite://" + filepath.Join(t.TempDir(), "empty.sqlite"), "DB_STICKY": "false",
 	})
-	spec := flint.MCPResource{
+	spec := mcp.Resource{
 		Key: exportKey, List: []string{"id", "price"}, Detail: []string{"id", "price", "name"}, Sorts: []string{"price"},
 	}
 	p := testMCPPanel(f.scope, spec, flint.AdminSecurityConfig{})
@@ -475,7 +477,7 @@ func TestMCPGrantCeilingAndWriter(t *testing.T) {
 func TestMCPStricterMFA(t *testing.T) {
 	f, opts := mcpSetup(t, "", nil)
 	key := f.issue(t)
-	p := testMCPPanel(f.scope, flint.MCPResource{Key: exportKey, List: []string{"id"}},
+	p := testMCPPanel(f.scope, mcp.Resource{Key: exportKey, List: []string{"id"}},
 		flint.AdminSecurityConfig{MFA: flint.MFARequired})
 	opts.Packages = []laravel.Package{p}
 	client := laraveltest.New(t, opts)
@@ -508,7 +510,7 @@ func (f mcpFixture) startCodeMail(t *testing.T, mailbox accountRecoveryMailbox) 
 func TestMCPKeyWithEmailMFA(t *testing.T) {
 	f, opts := mcpSetup(t, "", nil)
 	mailbox := make(accountRecoveryMailbox, 8)
-	f.p = testMCPPanel(f.scope, flint.MCPResource{Key: exportKey, List: []string{"id"}},
+	f.p = testMCPPanel(f.scope, mcp.Resource{Key: exportKey, List: []string{"id"}},
 		flint.AdminSecurityConfig{MFA: flint.MFARequired, EmailFactor: true, Mail: mailbox})
 	opts.Packages = []laravel.Package{f.p}
 	f.app = laraveltest.New(t, opts)
@@ -547,7 +549,7 @@ func TestMCPKeyWithEmailMFA(t *testing.T) {
 	// locks. A conflict must roll back both the key and the one-time proof.
 	request := issue(proof)
 	f.scope.beforeGrant = func() {
-		f.permissions(t, flint.MCPUse, "reports.related", flint.ResourcePermission("private-reports", resource.List))
+		f.permissions(t, mcp.Use, "reports.related", flint.ResourcePermission("private-reports", resource.List))
 	}
 	client.Do(request).AssertStatus(http.StatusConflict)
 	if exists, err := db.Table("guard_mcp_keys").Exists(ctx); err != nil || exists {
@@ -593,10 +595,10 @@ func TestMCPExpiry(t *testing.T) {
 
 func TestMCPModuleContributions(t *testing.T) {
 	def, opts := reportDefinition(1024, nil, nil)
-	base := flint.MCPModule(flint.MCPConfig{}, testMCPPackage{}, flint.MCPResource{Key: exportKey, List: []string{"id"}})
+	base := mcp.Module(mcp.Config{}, testMCPPackage{}, mcp.Resource{Key: exportKey, List: []string{"id"}})
 	build := func(mod flint.Module) *flint.Panel {
 		return flint.New(flint.Config{}, flint.IndependentAuth(), flint.Access(flint.AccessConfig{Headless: true}),
-			flint.Settings(), flint.CRUD(flint.Model(def, opts)), mod)
+			flint.Settings(), flint.CRUD(flint.Model(def.WithOptions(opts))), mod)
 	}
 	t.Run("route conflict", func(t *testing.T) {
 		mod := base

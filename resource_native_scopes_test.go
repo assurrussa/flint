@@ -25,7 +25,7 @@ func nativeScopeRegistration(defaults map[string]string, filters ...crud.Filter[
 	return flint.Model(flint.Resource[listEntry]{
 		Key: "entries", Title: "Entries", DirectView: true,
 		Fields: []flint.Field{fields.Text("name", "Name", fields.Filterable())},
-	}, flint.ModelOptions[listEntry]{
+
 		Scope: crud.ModelScope(func(q *model.Builder[listEntry]) *model.Builder[listEntry] {
 			return q.WhereEq("team", "staff")
 		}),
@@ -34,7 +34,8 @@ func nativeScopeRegistration(defaults map[string]string, filters ...crud.Filter[
 		DefaultFilters: defaults,
 		Export: flint.Export[listEntry]().Fields("name").Formats(excel.CSV).
 			Authorize(func(context.Context) error { return nil }),
-	})
+	},
+	)
 }
 
 func TestModelScopeOnBusinessConnection(t *testing.T) {
@@ -47,11 +48,12 @@ func TestModelScopeOnBusinessConnection(t *testing.T) {
 		return flint.Model(flint.Resource[listEntry]{
 			Key: key, Title: "Entries", DirectView: true,
 			Fields: []flint.Field{fields.Text("name", "Name", fields.Filterable())},
-		}, flint.ModelOptions[listEntry]{
+
 			Connection: business,
 			Scope:      crud.ModelScope(scope),
 			Authorize:  func(context.Context, resource.Operation, *listEntry) error { return nil },
-		})
+		},
+		)
 	}
 	assertStartupError(t, flint.New(panelConfig(), flint.CRUD(reg("missing", nil))), "requires a scope")
 	panel := flint.New(panelConfig(), flint.CRUD(

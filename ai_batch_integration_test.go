@@ -11,6 +11,7 @@ import (
 
 	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/ai"
+	"github.com/assurrussa/flint/mcp"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -77,7 +78,7 @@ func TestAIPanelBatchRequiresOneFreshConfirmation(t *testing.T) {
 	opts.Env = opts.Env.With(map[string]string{"APP_URL": recoveryOrigin, "BCRYPT_ROUNDS": "4"})
 	f.app = laraveltest.New(t, opts)
 	f.bootstrapProposal(t, nil)
-	f.permissions(t, flint.MCPUse, flint.MCPPropose, "ai.use")
+	f.permissions(t, mcp.Use, mcp.Propose, "ai.use")
 	const table = "history_products"
 	for i, name := range []string{"First", "Second"} {
 		values := db.Values{"id": i + 1, "name": name, "revision": 1, "team": "north", "secret": "hidden", "price": 1}
@@ -101,8 +102,8 @@ func TestAIPanelBatchRequiresOneFreshConfirmation(t *testing.T) {
 	f.post(t, f.cookie, confirm, draft).AssertStatus(http.StatusUnprocessableEntity)
 	result := f.post(t, f.cookie, "/panel/ai/draft", draft).AssertOK()
 	var response struct {
-		Records []map[string]string       `json:"records"`
-		Changes []flint.MCPProposalChange `json:"changes"`
+		Records []map[string]string  `json:"records"`
+		Changes []mcp.ProposalChange `json:"changes"`
 	}
 	if err := json.Unmarshal([]byte(result.Body), &response); err != nil || len(response.Records) != 2 ||
 		len(response.Changes) != 2 || response.Changes[1].Field != "2.name" {

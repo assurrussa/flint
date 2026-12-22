@@ -58,16 +58,17 @@ func clipResources(revoked *bool) (*completedClip, flint.Module) {
 	parent := flint.Model(flint.Resource[historyProduct]{
 		Key: "products", Title: "Products", Concurrency: flint.Concurrency{RevisionColumn: "revision"},
 		Fields: []flint.Field{fields.RichText("name", "Body", fields.Editable(), fields.WithRichTextAttachmentResource(binding))},
-	}, flint.ModelOptions[historyProduct]{
+
 		Scope: scope, Authorize: func(context.Context, resource.Operation, *historyProduct) error { return nil },
-	})
+	},
+	)
 
 	target := flint.Model(flint.Resource[inlineClip]{
 		Key: "clips", Title: "Clips", Concurrency: flint.Concurrency{LastWriteWins: true},
 		Fields: []flint.Field{fields.File("file", "File", resource.Upload{
 			Directory: "clips", Disk: "local", MaxBytes: 1024, MediaTypes: []string{"video/mp4"}, InlineVideo: clip,
 		}, fields.Column("file_key"))},
-	}, flint.ModelOptions[inlineClip]{
+
 		Scope: func(_ context.Context, q *model.Builder[inlineClip]) *model.Builder[inlineClip] { return q },
 		Authorize: func(_ context.Context, op resource.Operation, _ *inlineClip) error {
 			if *revoked && op == resource.Create {
@@ -79,7 +80,8 @@ func clipResources(revoked *bool) (*completedClip, flint.Module) {
 			flint.BelongsTo[inlineClip]("product", "Product", "product", scope,
 				func(row historyProduct) string { return row.Team }, fields.Editable()),
 		},
-	})
+	},
+	)
 	return clip, flint.CRUD(parent, target)
 }
 

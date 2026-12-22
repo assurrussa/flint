@@ -121,7 +121,7 @@ func TestExternalHistoryWithSeparateConnectionAndNoJournal(t *testing.T) {
 					fields.Text("title", "Title", fields.Editable()),
 					fields.Text("state", "State", fields.Editable()),
 				},
-			}, flint.ModelOptions[ledgerAccount]{
+
 				Connection: ledgerDB,
 				Scope: func(_ context.Context, q *model.Builder[ledgerAccount]) *model.Builder[ledgerAccount] {
 					return q.On(ledgerDB).WhereGt("id", int64(0))
@@ -133,7 +133,8 @@ func TestExternalHistoryWithSeparateConnectionAndNoJournal(t *testing.T) {
 					AllowRestore().
 					AuthorizeRestore(func(context.Context, ledgerAccount) error { return nil }).
 					ExternalSource(src),
-			}),
+			},
+			),
 		},
 	})
 

@@ -122,10 +122,11 @@ func newGalleryHTTPApp(
 						MaxItems:    5,
 					}, fields.Editable()),
 				},
-			}, flint.ModelOptions[httpGalleryProduct]{
+
 				Scope:     prodScope,
 				Authorize: authProd,
-			}),
+			},
+			),
 			flint.Model(flint.Resource[httpGalleryPhoto]{
 				Key:         "gallery-photos",
 				Title:       "Photos",
@@ -134,7 +135,7 @@ func newGalleryHTTPApp(
 					fields.Text("label", "Label", fields.Editable()),
 					fields.File("file", "File", upload, fields.Column("file_key"), fields.Editable()),
 				},
-			}, flint.ModelOptions[httpGalleryPhoto]{
+
 				Scope:     photoScope,
 				Authorize: authPhoto,
 				Relations: []flint.Relation[httpGalleryPhoto]{
@@ -144,7 +145,8 @@ func newGalleryHTTPApp(
 						fields.Editable(),
 					),
 				},
-			}),
+			},
+			),
 		},
 	})
 

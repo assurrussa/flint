@@ -53,10 +53,12 @@ func orderStatuses() []string {
 
 func demoOrders(editable, lazyDetail bool) flint.Registration {
 	delivery := resource.Equal(fulfillmentKey, "delivery")
-	definition := flint.Resource[models.DemoOrder]{
+	res := flint.Resource[models.DemoOrder]{
 		Key: demoOrdersKey, Title: "Demo orders",
 		Navigation:  resource.Navigation{Icon: documentIcon},
-		Concurrency: resource.Concurrency{RevisionColumn: starterRevisionColumn}, SoftDelete: editable,
+		Concurrency: flint.Revision(starterRevisionColumn), SoftDelete: editable,
+		Scope:     crud.ModelScope((models.DemoOrder{}).Active),
+		Authorize: demoCatalogRead[models.DemoOrder],
 		Fields: []flint.Field{
 			fields.Integer("id", "ID", fields.Sortable()),
 			fields.Text(orderStatusKey, "Status", fields.Sortable(), fields.Filterable(),
@@ -70,6 +72,16 @@ func demoOrders(editable, lazyDetail bool) flint.Registration {
 			fields.Integer(orderTotalKey, "Total", fields.Currency(demoCurrency), fields.Sortable()),
 			fields.Text(cancelReasonKey, "Cancellation reason", fields.HideOnIndex(), fields.Badges(orderReasonBadges())),
 			fields.Textarea(cancelCommentKey, "Cancellation comment", fields.HideOnIndex()),
+		},
+		Relations: []flint.Relation[models.DemoOrder]{
+			flint.BelongsTo[models.DemoOrder](demoSellerKey, "Seller", demoSellerKey, availableDemoSellers,
+				func(s models.DemoSeller) string { return s.Name }, fields.Editable(), fields.Required(),
+				fields.SearchChoicesBy("name"), fields.HideOnIndex(), fields.HideOnDetail()),
+		},
+		Filters:   demoOrderFilters(),
+		Repeaters: []flint.Group[models.DemoOrder]{demoOrderItems(editable)},
+		Reactive: []flint.Reaction[models.DemoOrder]{
+			flint.Computed(orderTotalKey, []string{orderItemsKey}, demoOrderTotal).Persist(),
 		},
 		Presentation: resource.Presentation{
 			LazyDetail: lazyDetail,
@@ -86,22 +98,8 @@ func demoOrders(editable, lazyDetail bool) flint.Registration {
 			Rules: map[string]resource.FieldRules{shippingAddressKey: {VisibleWhen: delivery, RequiredWhen: delivery}},
 		},
 	}
-	options := flint.ModelOptions[models.DemoOrder]{
-		Scope:     crud.ModelScope((models.DemoOrder{}).Active),
-		Authorize: demoCatalogRead[models.DemoOrder],
-		Relations: []flint.Relation[models.DemoOrder]{
-			flint.BelongsTo[models.DemoOrder](demoSellerKey, "Seller", demoSellerKey, availableDemoSellers,
-				func(s models.DemoSeller) string { return s.Name }, fields.Editable(), fields.Required(),
-				fields.SearchChoicesBy("name"), fields.HideOnIndex(), fields.HideOnDetail()),
-		},
-		Filters:   demoOrderFilters(),
-		Repeaters: []flint.Group[models.DemoOrder]{demoOrderItems(editable)},
-		Reactive: []flint.Reaction[models.DemoOrder]{
-			flint.Computed(orderTotalKey, []string{orderItemsKey}, demoOrderTotal).Persist(),
-		},
-	}
 	if editable {
-		definition.Presentation.EditLayout.Tabs = []resource.FormTab{{
+		res.Presentation.EditLayout.Tabs = []resource.FormTab{{
 			Key: "order", Title: "Order",
 			Fields: []string{demoSellerKey, orderItemsKey, orderTotalKey},
 			Sections: []resource.FormSection{
@@ -115,19 +113,19 @@ func demoOrders(editable, lazyDetail bool) flint.Registration {
 				},
 			},
 		}}
-		options.ValidateCreate, options.ValidateUpdate = validateBillingAddress, validateBillingAddress
-		options.Scope = demoCatalogScope[models.DemoOrder]
-		options.Authorize = authorizeDemoOrder
-		options.AuthorizeEdit = canEditDemoOrder
-		options.Actions = demoOrderActions()
-		options.Export = flint.Export[models.DemoOrder]().
+		res.ValidateCreate, res.ValidateUpdate = validateBillingAddress, validateBillingAddress
+		res.Scope = demoCatalogScope[models.DemoOrder]
+		res.Authorize = authorizeDemoOrder
+		res.AuthorizeEdit = canEditDemoOrder
+		res.Actions = demoOrderActions()
+		res.Export = flint.Export[models.DemoOrder]().
 			Fields("id", orderStatusKey, fulfillmentKey, orderTotalKey).Formats(excel.CSV, excel.XLSX).AllowQueue()
-		options.History = flint.History[models.DemoOrder]().
+		res.History = flint.History[models.DemoOrder]().
 			Fields(orderStatusKey, fulfillmentKey, orderTotalKey, cancelReasonKey).
 			Repeaters(orderItemsKey).AuthorizeArchivedRow(archivedOrderItem).TrackActions().AuthorizeView(viewHistory[models.DemoOrder]).
 			AllowRestore().AuthorizeRestore(restoreHistory[models.DemoOrder])
 	}
-	return flint.Model(definition, options)
+	return flint.Model(res)
 }
 
 func demoOrderFilters() []crud.Option[models.DemoOrder] {

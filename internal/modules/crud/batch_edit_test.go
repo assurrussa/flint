@@ -108,7 +108,7 @@ func TestBatchEditHTTPFlowAndDescribeBatchEdit(t *testing.T) {
 	}
 
 	c := articlePanelClient(t, nil,
-		flint.CRUD(flint.Model(batchArticleDefinition(false), batchArticleOptions())),
+		flint.CRUD(flint.Model(batchArticleDefinition(false).WithOptions(batchArticleOptions()))),
 		extModule,
 		batchEditDesk(refs),
 	)
@@ -223,7 +223,8 @@ func TestBatchEditHTTPFlowAndDescribeBatchEdit(t *testing.T) {
 
 func TestBatchEditDisabledAndRolePreviewHTTP(t *testing.T) {
 	// Resource without BatchEdit registers no batch-edit routes.
-	cDisabled := articlePanelClient(t, nil, flint.CRUD(flint.Model(batchArticleDefinition(false), batchArticleOptions())))
+	disabledReg := flint.Model(batchArticleDefinition(false).WithOptions(batchArticleOptions()))
+	cDisabled := articlePanelClient(t, nil, flint.CRUD(disabledReg))
 	seedActionArticles(t, cDisabled)
 	cDisabled.Get(articlesPath).AssertOK().AssertPropMissing("batchEdit")
 	cDisabled.PostJSON(articlesPath+"/batch-edit/preview", map[string]any{
@@ -233,7 +234,7 @@ func TestBatchEditDisabledAndRolePreviewHTTP(t *testing.T) {
 	// RolePreview hides batchEdit on index and custom desk and rejects preview/apply with 403.
 	refs := []resource.RevisionedID{{ID: "1", Revision: "1"}}
 	c := articlePanelClient(t, &flint.AccessConfig{Source: &relationAccess{}},
-		flint.CRUD(flint.Model(batchArticleDefinition(true), batchArticleOptions())),
+		flint.CRUD(flint.Model(batchArticleDefinition(true).WithOptions(batchArticleOptions()))),
 		flint.RolePreview(),
 		batchEditDesk(refs),
 	)

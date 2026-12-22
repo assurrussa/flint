@@ -17,6 +17,7 @@ import (
 	"go.laravel.com/queue"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/mcp"
 )
 
 func mcpWorkerFixture(t *testing.T, dir, key string) *mcpProposalFixture {
@@ -63,10 +64,10 @@ func TestMCPQueueRestart(t *testing.T) {
 	}
 }
 
-func (f *mcpProposalFixture) queueInventory(t *testing.T, reader *flint.MCPReader, mode string) flint.MCPProposal {
+func (f *mcpProposalFixture) queueInventory(t *testing.T, reader *mcp.Reader, mode string) mcp.Proposal {
 	t.Helper()
 	ctx := f.app.Context()
-	var changes []flint.MCPChange
+	var changes []mcp.Change
 	if err := db.Transaction(ctx, func(tx context.Context) error {
 		for i := 1; i <= 250; i++ {
 			err := db.Table("history_products").Insert(tx, db.Values{
@@ -189,10 +190,10 @@ func checkQueueRestart(t *testing.T, mode, root, workerKeyEnv string) {
 		f.status(t, p, "applied")
 		f.card(t, f.cookie, p, "applied")
 	case "revoke":
-		f.permissions(t, flint.MCPUse, flint.MCPPropose)
+		f.permissions(t, mcp.Use, mcp.Propose)
 		run()
 		verify("failed", 100)
-		f.permissions(t, flint.MCPUse, flint.MCPPropose, flint.MCPWrite, flint.MCPBulk)
+		f.permissions(t, mcp.Use, mcp.Propose, mcp.Write, mcp.Bulk)
 		f.status(t, p, "failed")
 	case "security":
 		const rotate = "UPDATE guard_admin_accounts SET security_version = security_version + 1 WHERE id = ?"

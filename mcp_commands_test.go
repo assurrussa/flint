@@ -8,13 +8,13 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/model"
 
-	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/ext"
+	"github.com/assurrussa/flint/mcp"
 )
 
-func (f *mcpProposalFixture) commandReader(t *testing.T, queued bool) *flint.MCPReader {
+func (f *mcpProposalFixture) commandReader(t *testing.T, queued bool) *mcp.Reader {
 	t.Helper()
-	f.permissions(t, flint.MCPUse, flint.MCPPropose, flint.MCPWrite, flint.MCPBulk)
+	f.permissions(t, mcp.Use, mcp.Propose, mcp.Write, mcp.Bulk)
 	if f.reader.CommandTool() {
 		t.Fatal("expanded old key")
 	}
@@ -35,14 +35,14 @@ func (f *mcpProposalFixture) commandReader(t *testing.T, queued bool) *flint.MCP
 	return reader
 }
 
-func (f *mcpProposalFixture) commandChange(t *testing.T, reader *flint.MCPReader, id, name string) flint.MCPChange {
+func (f *mcpProposalFixture) commandChange(t *testing.T, reader *mcp.Reader, id, name string) mcp.Change {
 	t.Helper()
 	row, err := reader.Read(f.app.Context(), exportKey, id)
 	version, ok := row["_version"].(string)
 	if err != nil || !ok || version == "" {
 		t.Fatal("missing opaque version", err)
 	}
-	return flint.MCPChange{ID: id, Version: version, Values: map[string]any{"name": name}}
+	return mcp.Change{ID: id, Version: version, Values: map[string]any{"name": name}}
 }
 
 func TestMCPCommandAccessAndAtomicity(t *testing.T) {
@@ -58,16 +58,16 @@ func TestMCPCommandAccessAndAtomicity(t *testing.T) {
 	}
 	reader := f.commandReader(t, false)
 	first := f.commandChange(t, reader, "1", "direct")
-	if _, e := reader.Update(ctx, exportKey, "no-queue", []flint.MCPChange{first}, true); e == nil {
+	if _, e := reader.Update(ctx, exportKey, "no-queue", []mcp.Change{first}, true); e == nil {
 		t.Fatal("unavailable queue silently executed an update")
 	}
 	if row, err := f.reader.Read(ctx, exportKey, "1"); err != nil || row["_version"] != nil {
 		t.Fatal("old grant exposed command state", err)
 	}
-	if _, err := f.reader.Update(ctx, exportKey, "old", []flint.MCPChange{first}, false); err == nil {
+	if _, err := f.reader.Update(ctx, exportKey, "old", []mcp.Change{first}, false); err == nil {
 		t.Fatal("old key acquired writes")
 	}
-	apply := func(request string, changes ...flint.MCPChange) flint.MCPProposal {
+	apply := func(request string, changes ...mcp.Change) mcp.Proposal {
 		t.Helper()
 		out, err := reader.Update(ctx, exportKey, request, changes, false)
 		if err != nil {
@@ -87,13 +87,13 @@ func TestMCPCommandAccessAndAtomicity(t *testing.T) {
 		t.Fatal("direct write or retry", out.Status)
 	}
 	check("1", "direct", 2, 1)
-	if _, err := reader.Update(ctx, exportKey, "stale", []flint.MCPChange{first}, false); !errors.Is(err, flint.ErrMCPConflict) {
+	if _, err := reader.Update(ctx, exportKey, "stale", []mcp.Change{first}, false); !errors.Is(err, mcp.ErrConflict) {
 		t.Fatal("accepted stale version", err)
 	}
 	mixed := f.commandChange(t, reader, "1", "approved")
 	mixed.Values["price"] = "25"
 	mixed.Values["team"] = "south"
-	if _, err := reader.Update(ctx, exportKey, "denied", []flint.MCPChange{mixed}, false); err == nil {
+	if _, err := reader.Update(ctx, exportKey, "denied", []mcp.Change{mixed}, false); err == nil {
 		t.Fatal("accepted denied field")
 	}
 	delete(mixed.Values, "team")
@@ -119,8 +119,8 @@ func TestMCPCommandAccessAndAtomicity(t *testing.T) {
 	f.card(t, f.cookie, batch, "stale")
 	check("1", "approved", 3, 25)
 	check("2", "original2", 2, 1)
-	f.permissions(t, flint.MCPUse, flint.MCPPropose)
-	if _, err := reader.Update(ctx, exportKey, "revoked", []flint.MCPChange{a}, false); err == nil {
+	f.permissions(t, mcp.Use, mcp.Propose)
+	if _, err := reader.Update(ctx, exportKey, "revoked", []mcp.Change{a}, false); err == nil {
 		t.Fatal("revoked command allowed")
 	}
 	check("1", "approved", 3, 25)
@@ -131,7 +131,7 @@ func TestRemoteMCPDirectRequiresAllDelegations(t *testing.T) {
 	cfg.Clients[0].DirectUpdate = []string{exportKey}
 	f := proposalFixtureFor(t, "", nil, cfg)
 	ctx := f.app.Context()
-	f.permissions(t, flint.MCPUse, flint.MCPPropose, flint.MCPRemote, flint.MCPWrite)
+	f.permissions(t, mcp.Use, mcp.Propose, mcp.Remote, mcp.Write)
 	if err := db.Table("history_products").Insert(ctx, db.Values{
 		"id": 1, "name": "original",
 		"team": "north", "price": 1, "revision": 1, "secret": "",
@@ -150,11 +150,11 @@ func TestRemoteMCPDirectRequiresAllDelegations(t *testing.T) {
 	}
 	change := f.commandChange(t, client, "1", "remote")
 	change.Values["price"] = "2"
-	if _, err := client.Update(ctx, exportKey, "mixed", []flint.MCPChange{change}, false); err == nil {
+	if _, err := client.Update(ctx, exportKey, "mixed", []mcp.Change{change}, false); err == nil {
 		t.Fatal("field excluded by user grant")
 	}
 	delete(change.Values, "price")
-	outcome, err := client.Update(ctx, exportKey, "permitted", []flint.MCPChange{change}, false)
+	outcome, err := client.Update(ctx, exportKey, "permitted", []mcp.Change{change}, false)
 	if err != nil || outcome.Status != "applied" {
 		t.Fatal("valid remote update", outcome.Status, err)
 	}
@@ -166,7 +166,7 @@ func TestRemoteMCPDirectRequiresAllDelegations(t *testing.T) {
 	if f.connectRemote(t, next, false, true).CommandTool() {
 		t.Fatal("new read/proposal grant inherited earlier direct write rights")
 	}
-	if _, err = client.Update(ctx, exportKey, "replaced", []flint.MCPChange{change}, false); err == nil {
+	if _, err = client.Update(ctx, exportKey, "replaced", []mcp.Change{change}, false); err == nil {
 		t.Fatal("replaced grant accepted")
 	}
 }

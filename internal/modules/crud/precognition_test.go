@@ -28,7 +28,7 @@ func TestPrecognitionSharesRulesWithoutEnteringTheWriteLifecycle(t *testing.T) {
 			fields.Text("title", "Title", fields.Column("name"), fields.Editable(), fields.Required(), fields.Precognition(rule.Max(10))),
 			fields.Boolean("active", "Active", fields.Editable()),
 		},
-	}, flint.ModelOptions[article]{
+
 		Scope: func(_ context.Context, q *model.Builder[article]) *model.Builder[article] { return q },
 		Authorize: func(_ context.Context, op resource.Operation, _ *article) error {
 			if denied && op == resource.Update {
@@ -38,7 +38,8 @@ func TestPrecognitionSharesRulesWithoutEnteringTheWriteLifecycle(t *testing.T) {
 		},
 		ValidateCreate: func(context.Context, article) (validation.Errors, error) { hooks++; return nil, nil },
 		AfterWrite:     func(context.Context, resource.Operation, article) error { hooks++; return nil },
-	}))
+	},
+	))
 	client.Get(path+"/create").AssertOK().AssertProp("resource.fields.0.precognitive", true)
 	live := client.WithPrecognition()
 	const check = path + "?field=title"
@@ -75,7 +76,7 @@ func TestPrecognitionUsesResourceWriterAfterPanelAuthorization(t *testing.T) {
 			fields.Text("title", "Title", fields.Column("name"), fields.Editable(),
 				fields.Precognition(rule.Exists("articles", "name"))),
 		},
-	}, flint.ModelOptions[article]{
+
 		Connection: business,
 		Scope:      func(_ context.Context, q *model.Builder[article]) *model.Builder[article] { return q },
 		Authorize: func(ctx context.Context, _ resource.Operation, _ *article) error {
@@ -84,7 +85,8 @@ func TestPrecognitionUsesResourceWriterAfterPanelAuthorization(t *testing.T) {
 			}
 			return nil
 		},
-	}))
+	},
+	))
 	ctx := business.Context(client.Context())
 	for _, query := range []string{
 		"CREATE TABLE articles (id INTEGER PRIMARY KEY, name TEXT, team_id INTEGER, active BOOLEAN, revision INTEGER)",

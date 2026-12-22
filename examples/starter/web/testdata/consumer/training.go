@@ -113,7 +113,7 @@ func trainingModule(conn *db.DB, customClient bool) flint.Module {
 				},
 			}},
 		}},
-	}, flint.ModelOptions[TrainingSession]{
+
 		Connection: conn,
 		Scope: func(_ context.Context, q *model.Builder[TrainingSession]) *model.Builder[TrainingSession] {
 			return q
@@ -136,7 +136,8 @@ func trainingModule(conn *db.DB, customClient bool) flint.Module {
 		Reactive: []flint.Reaction[TrainingSession]{
 			flint.DependentRelation("instructors", []string{"campus"}, campusInstructors),
 		},
-	})
+	},
+	)
 	module := flint.Module{ID: "training", Resources: []flint.Registration{session}}
 	if customClient {
 		module.Routes = plannerRoutes(conn)
