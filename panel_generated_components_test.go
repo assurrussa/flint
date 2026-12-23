@@ -42,7 +42,11 @@ func TestGeneratedComponentPolicies(t *testing.T) {
 	args := append([]string{"test", "-mod=readonly", "-v", "-count=1"}, files...)
 	cmd := exec.CommandContext(t.Context(), "go", args...)
 	cmd.Dir = root
-	cmd.Env = append(os.Environ(), "FLINT_GENERATED_APP="+work, "FLINT_GENERATED_WEB="+filepath.Join(root, "examples/starter/web"))
+	cmd.Env = append(os.Environ(),
+		"FLINT_GENERATED_APP="+work,
+		"FLINT_GENERATED_WEB="+filepath.Join(root, "examples/starter/web"),
+		"FLINT_GENERATED_UI="+filepath.Join(root, "ui"),
+	)
 	result, err := cmd.CombinedOutput()
 	t.Logf("%s", result)
 	if err != nil {
