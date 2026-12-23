@@ -18,6 +18,7 @@ import (
 )
 
 func TestAIPanelSectionDraftRequiresOwnerAndFreshRevision(t *testing.T) {
+	t.Parallel()
 	calls := 0
 	revision := "1"
 	allowed := true
@@ -81,6 +82,7 @@ func TestAIPanelSectionDraftRequiresOwnerAndFreshRevision(t *testing.T) {
 }
 
 func TestAIPanelDraftAndCorrection(t *testing.T) {
+	t.Parallel()
 	calls := 0
 	provider := ai.Provider("test", func(_ context.Context, input ai.Input) (string, error) {
 		calls++

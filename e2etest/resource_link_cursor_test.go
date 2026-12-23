@@ -14,6 +14,7 @@ import (
 )
 
 func TestResourceLinkFollowsCursor(t *testing.T) {
+	t.Parallel()
 	def := reviewResourceDefinition("stream")
 	def.Fields[0].Sortable = true
 	def.Pagination = datagrid.Pagination{Strategy: datagrid.Cursor, DefaultSize: 1}

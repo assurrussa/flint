@@ -64,6 +64,7 @@ func TestWorkspacePreferencesDatabaseMatrix(t *testing.T) {
 }
 
 func TestWorkspaceOptOut(t *testing.T) {
+	t.Parallel()
 	env := databaseEnv(t, "sqlite", "memory")
 	env = env.With(map[string]string{"FLINT_WORKSPACE": "false"})
 	client := laraveltest.New(t, bootstrap.Options(env))

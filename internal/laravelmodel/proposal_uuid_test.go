@@ -22,6 +22,7 @@ type proposalTeam struct {
 }
 
 func TestProposalInvalidPostgresUUID(t *testing.T) {
+	t.Parallel()
 	ctx, id := postgresTeamFixture(t)
 	if _, err := db.Exec(ctx, `CREATE TEMP TABLE proposal_teams AS
 		SELECT id, 'Original'::text AS name, 1::bigint AS revision, id AS parent_id FROM initial_teams`); err != nil {

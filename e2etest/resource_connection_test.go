@@ -279,6 +279,7 @@ func assertConnectionCount(t *testing.T, ctx context.Context, table string, want
 }
 
 func TestResourceConnectionRejectsUnsafeHistoryLabel(t *testing.T) {
+	t.Parallel()
 	business, err := db.Open(db.Config{URL: "sqlite::memory:"}, sqlite.Driver)
 	if err != nil {
 		t.Fatal(err)
@@ -295,6 +296,7 @@ func TestResourceConnectionRejectsUnsafeHistoryLabel(t *testing.T) {
 }
 
 func TestResourceConnectionLegacyReadScope(t *testing.T) {
+	t.Parallel()
 	tenant, err := db.Open(db.Config{URL: "sqlite:" + filepath.Join(t.TempDir(), "tenant.sqlite")}, sqlite.Driver)
 	if err != nil {
 		t.Fatal(err)

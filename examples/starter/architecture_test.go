@@ -76,6 +76,7 @@ func TestCustomTablePrefixDatabaseMatrix(t *testing.T) {
 }
 
 func TestTablePrefixConfigOverridesEnvironment(t *testing.T) {
+	t.Parallel()
 	options := databaseOptions(t, "sqlite")
 	options.Packages = append([]laravel.Package{locks.Package{}}, options.Packages...)
 	options.Env = options.Env.With(map[string]string{"FLINT_TABLE_PREFIX": "environment_"})
@@ -124,6 +125,7 @@ func TestTablePrefixValidationWithoutStorageModules(t *testing.T) {
 }
 
 func TestPrincipalKeepsLegacyPreferencesIsolated(t *testing.T) {
+	t.Parallel()
 	const subject = "42"
 	options := databaseOptions(t, "sqlite")
 	modules := make([]flint.Module, 0, 3)

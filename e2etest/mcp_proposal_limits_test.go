@@ -21,6 +21,7 @@ func proposalValues() map[string]any {
 }
 
 func TestProposalUnselectedResourceIsHidden(t *testing.T) {
+	t.Parallel()
 	f := newMCPProposalFixture(t, "", nil)
 	ctx := f.app.Context()
 	// Simulate a grant issued before the selected resource was renamed.
@@ -45,6 +46,7 @@ func TestProposalUnselectedResourceIsHidden(t *testing.T) {
 }
 
 func TestProposalRevocationReleasesPendingBudgetAndPage(t *testing.T) {
+	t.Parallel()
 	f := newMCPProposalFixture(t, "", nil)
 	ctx := f.app.Context()
 	f.app.Travel(0)
@@ -75,6 +77,7 @@ func TestProposalRevocationReleasesPendingBudgetAndPage(t *testing.T) {
 }
 
 func TestProposalBudgetsAndRetention(t *testing.T) {
+	t.Parallel()
 	f := newMCPProposalFixture(t, "", nil)
 	ctx := f.app.Context()
 	f.app.Travel(0)
@@ -129,6 +132,7 @@ func TestProposalBudgetsAndRetention(t *testing.T) {
 }
 
 func TestProposalListChecksPreviouslyBufferedKeys(t *testing.T) {
+	t.Parallel()
 	f := newMCPProposalFixture(t, "", nil)
 	ctx := f.app.Context()
 	if _, err := f.reader.ProposeCreate(ctx, exportKey, proposalValues(), "earlier"); err != nil {
@@ -161,6 +165,7 @@ func TestProposalListChecksPreviouslyBufferedKeys(t *testing.T) {
 }
 
 func TestMCPReadGrantWithProposalsInstalled(t *testing.T) {
+	t.Parallel()
 	f := newMCPProposalFixture(t, "", nil)
 	ctx := f.app.Context()
 	key := f.issue(t)
@@ -185,6 +190,7 @@ func TestMCPReadGrantWithProposalsInstalled(t *testing.T) {
 }
 
 func TestProposalGrantAndRequestBoundaries(t *testing.T) {
+	t.Parallel()
 	f := newMCPProposalFixture(t, "", nil)
 	ctx := f.app.Context()
 	body := `{"name":"Client","resources":["reports"],"current":"` + mcpPassword + `","proposeUpdate":["reports"]}`
@@ -208,6 +214,7 @@ func TestProposalGrantAndRequestBoundaries(t *testing.T) {
 }
 
 func TestProposalIndependentGrants(t *testing.T) {
+	t.Parallel()
 	f := newMCPProposalFixture(t, "", nil)
 	ctx := f.app.Context()
 	for _, operation := range []string{"proposeCreate", "proposeUpdate"} {

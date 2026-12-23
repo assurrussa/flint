@@ -14,6 +14,7 @@ import (
 )
 
 func TestIndependentAccountSecurityHonorsCurrentHostAdmission(t *testing.T) {
+	t.Parallel()
 	var allowed atomic.Bool
 	allowed.Store(true)
 	panel := flint.New(flint.Config{

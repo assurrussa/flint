@@ -47,6 +47,7 @@ func translatedOrder(t *testing.T, ctx context.Context, mode fields.Option, flag
 }
 
 func TestTranslationRecords(t *testing.T) {
+	t.Parallel()
 	app := laraveltest.New(t, laravel.Options{Drivers: []db.Driver{sqlite.Driver}},
 		laraveltest.Env(map[string]string{"DATABASE_URL": "sqlite::memory:", "APP_KEY": crypt.GenerateKey(crypt.AES256CBC)}))
 	ctx := panel.WithPrincipal(app.Context(), panel.Principal{Namespace: "staff", Subject: "1"})

@@ -62,6 +62,7 @@ func testStaffProfileOptions() flint.StaffProfileOptions {
 }
 
 func TestStaffProfilesRolePreviewForcesReadOnly(t *testing.T) {
+	t.Parallel()
 	owner := flint.Principal{Namespace: "staff", Subject: "owner-1"}
 	manager := flint.Principal{Namespace: "staff", Subject: "mgr-2"}
 	currentSubject := owner.Subject
@@ -132,6 +133,7 @@ func TestStaffProfilesRolePreviewForcesReadOnly(t *testing.T) {
 }
 
 func TestStaffProfilesAdminDirectoryLinkAuthorizedOnly(t *testing.T) {
+	t.Parallel()
 	const ordinaryEmail = "staff-ordinary@example.test"
 	panel := flint.New(
 		flint.Config{BasePath: "/panel"},
@@ -225,6 +227,7 @@ func sendAdminJSONRequest(
 }
 
 func TestStaffProfilesDisabledExposesNoRoutes(t *testing.T) {
+	t.Parallel()
 	panel := flint.New(flint.Config{
 		BasePath: "/office",
 		ResolvePrincipal: func(*web.Request) (flint.Principal, bool, error) {

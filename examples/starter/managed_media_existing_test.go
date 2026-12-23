@@ -96,6 +96,7 @@ func checkSavedVideoAfterDisablingTUS(t *testing.T, photos bool) {
 }
 
 func TestStarterPhotoWorkerEnablesVideoLater(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	env := videoBrowserEnv(root, "http://127.0.0.1", "").With(map[string]string{
 		"DATABASE_URL": "sqlite:" + filepath.Join(root, "switch.sqlite"), "FILESYSTEM_DISK": "local",

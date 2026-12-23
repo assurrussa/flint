@@ -34,6 +34,7 @@ func basketRename(
 }
 
 func TestRecordActionSkipsUnrelatedRepeater(t *testing.T) {
+	t.Parallel()
 	ctx, _, policy := basketFixture(t)
 	policy.deny = resource.List
 	compiled := asCap[laravelmodel.ActionExecutable](t, basketRename(t, policy, nil))
@@ -52,6 +53,7 @@ func TestRecordActionSkipsUnrelatedRepeater(t *testing.T) {
 }
 
 func TestRecordActionRechecksAfterEarlierHook(t *testing.T) {
+	t.Parallel()
 	ctx, _, policy := basketFixture(t)
 	if _, err := db.Exec(ctx, "UPDATE baskets SET name = 'Original' WHERE id = 1"); err != nil {
 		t.Fatal(err)

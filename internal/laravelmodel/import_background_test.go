@@ -67,6 +67,7 @@ func queuedImport(
 }
 
 func TestImportBatchDurations(t *testing.T) {
+	t.Parallel()
 	client := laraveltest.New(t, laravel.Options{Drivers: []db.Driver{sqlite.Driver}}, laraveltest.Env(map[string]string{
 		"DATABASE_URL": "sqlite:" + filepath.Join(t.TempDir(), "timing.sqlite"), "APP_KEY": crypt.GenerateKey(crypt.AES256CBC),
 	}))
@@ -105,6 +106,7 @@ func TestImportBatchDurations(t *testing.T) {
 }
 
 func TestImportExpiresDuringPlanLocks(t *testing.T) {
+	t.Parallel()
 	client := laraveltest.New(t, laravel.Options{Drivers: []db.Driver{sqlite.Driver}}, laraveltest.Env(map[string]string{
 		"DATABASE_URL": "sqlite:" + filepath.Join(t.TempDir(), "deadline.sqlite"), "APP_KEY": crypt.GenerateKey(crypt.AES256CBC),
 	})).FreezeSecond()

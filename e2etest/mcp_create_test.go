@@ -20,6 +20,7 @@ import (
 )
 
 func TestMCPCreateNarrowing(t *testing.T) {
+	t.Parallel()
 	f := newMCPProposalFixture(t, "", nil)
 	ctx := f.app.Context()
 	body := func(selection string) string {
@@ -82,6 +83,7 @@ func TestMCPCreateNarrowing(t *testing.T) {
 }
 
 func TestRemoteMCPCreateScope(t *testing.T) {
+	t.Parallel()
 	cfg := proposalRemoteConfig()
 	cfg.Clients[0].DirectCreate = []string{exportKey}
 	f := proposalFixtureFor(t, "", nil, cfg)
@@ -184,6 +186,7 @@ func (c *sectionChecks) host() mcp.Section {
 }
 
 func TestRemoteMCPSectionOperations(t *testing.T) {
+	t.Parallel()
 	cfg := proposalRemoteConfig()
 	cfg.Clients = []mcp.RemoteClient{{
 		ID: "stock", Name: "Sales", Read: []string{"sales"},

@@ -9,6 +9,7 @@ import (
 )
 
 func TestStaleBrowserLoginRedirectsToFreshFormWithNotice(t *testing.T) {
+	t.Parallel()
 	client := newAdminCookieClient(t).WithHeader("Accept", "text/html").WithHeader("Accept-Language", "ru")
 	stale := sendAdminCookieRequest(t, client, http.MethodGet, recoveryLogin, nil).AssertOK()
 	current := sendAdminCookieRequest(t, client, http.MethodGet, recoveryLogin, nil).AssertOK()
@@ -29,6 +30,7 @@ func TestStaleBrowserLoginRedirectsToFreshFormWithNotice(t *testing.T) {
 }
 
 func TestStaleBrowserLoginKeepsItsReturnAttempt(t *testing.T) {
+	t.Parallel()
 	client := newAdminCookieClient(t).WithHeader("Accept", "text/html").WithHeader("Sec-Fetch-Site", "same-origin")
 	const target = "/admin/settings/profile?page=2#profile-details"
 	entry := recoveryLogin + "?return_to=" + url.QueryEscape(target)

@@ -44,6 +44,7 @@ func diagnosticInvoice(key, column string) flint.Registration {
 }
 
 func TestModelFieldsRegistrationFailure(t *testing.T) {
+	t.Parallel()
 	cfg := panelConfig()
 	cfg.ClientFS = nil
 	assertStartupError(t, flint.New(cfg, flint.CRUD(diagnosticInvoice("invoices", "previous_subject"))),
@@ -52,6 +53,7 @@ func TestModelFieldsRegistrationFailure(t *testing.T) {
 }
 
 func TestModelFieldsDoctorAndPanel(t *testing.T) {
+	t.Parallel()
 	cfg := panelConfig()
 	cfg.BasePath = "/office"
 	cfg.ClientFS = nil
@@ -118,6 +120,7 @@ func TestModelFieldsDoctorAndPanel(t *testing.T) {
 }
 
 func TestModelFieldsDoNotExpandDeveloperMCP(t *testing.T) {
+	t.Parallel()
 	cfg := panelConfig()
 	cfg.ClientFS = nil
 	const key = "invoices"

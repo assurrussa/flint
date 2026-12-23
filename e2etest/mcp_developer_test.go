@@ -52,6 +52,7 @@ func developerModule(a *mcp.DeveloperAccess, keys ...string) flint.Module {
 }
 
 func TestDeveloperMCPRegistration(t *testing.T) {
+	t.Parallel()
 	verify := func(context.Context, string) (mcp.DeveloperAccess, error) { return mcp.DeveloperAccess{}, nil }
 	crud := flint.CRUD(developerModel("books", ""))
 	for _, tc := range []struct {
@@ -152,6 +153,7 @@ func checkDeveloperCustomBundle(t *testing.T, client flint.Client) {
 }
 
 func TestDeveloperMCPIsolatedPanels(t *testing.T) {
+	t.Parallel()
 	access := mcp.DeveloperAccess{Subject: "dev", Resources: []string{"one", "two"}, ClientContract: true}
 	makePanel := func(key string, client flint.Client) *flint.Panel {
 		cfg := panelConfig()
@@ -192,6 +194,7 @@ func TestDeveloperMCPIsolatedPanels(t *testing.T) {
 }
 
 func TestDeveloperMCPRechecksGrant(t *testing.T) {
+	t.Parallel()
 	access := mcp.DeveloperAccess{Subject: "dev"}
 	var failure error
 	var count, shrinkAt int
@@ -251,6 +254,7 @@ func TestDeveloperMCPRechecksGrant(t *testing.T) {
 }
 
 func TestDeveloperMCPRevocationDuringConcurrentCall(t *testing.T) {
+	t.Parallel()
 	checking, resume := make(chan struct{}), make(chan struct{})
 	var calls atomic.Int32
 	cfg := mcp.DeveloperConfig{

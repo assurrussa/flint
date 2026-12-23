@@ -99,6 +99,7 @@ func seedClips(t *testing.T, ctx context.Context) {
 }
 
 func TestCompleteRichTextUploadUsesCurrentAccess(t *testing.T) {
+	t.Parallel()
 	revoked := false
 	clip, mod := clipResources(&revoked)
 	p := flint.New(panelConfig(), mod)
@@ -127,6 +128,7 @@ func TestCompleteRichTextUploadUsesCurrentAccess(t *testing.T) {
 }
 
 func TestResumableInlineSettingsAndReceiptScope(t *testing.T) {
+	t.Parallel()
 	revoked := false
 	clip, mod := clipResources(&revoked)
 	p := flint.New(panelConfig(), mod)
@@ -181,6 +183,7 @@ func TestResumableInlineSettingsAndReceiptScope(t *testing.T) {
 }
 
 func TestRichTextCompletionRechecksGeneration(t *testing.T) {
+	t.Parallel()
 	actor := flint.Principal{Namespace: "staff", Subject: "staff"}
 	source := new(previewSwitchingSource)
 	snap := flint.AccessSnapshot{Generation: 1, Members: []flint.Principal{actor}, Roles: []flint.AccessRole{
@@ -229,6 +232,7 @@ func TestRichTextCompletionRechecksGeneration(t *testing.T) {
 }
 
 func TestRichTextCompletionRejectsRemovedAdmin(t *testing.T) {
+	t.Parallel()
 	clip, mod := clipResources(new(bool))
 	p := flint.New(flint.Config{}, flint.IndependentAuth(), flint.Access(), mod)
 	client := laraveltest.New(t, appearanceAppOptions(t, p, bootstrapGuardPrefix))
@@ -255,6 +259,7 @@ func TestRichTextCompletionRejectsRemovedAdmin(t *testing.T) {
 }
 
 func TestRichTextCompletionRequiresCurrentEmailPolicy(t *testing.T) {
+	t.Parallel()
 	clip, mod := clipResources(new(bool))
 	p := flint.New(flint.Config{}, flint.IndependentAuth(), flint.Access(), mod)
 	opts := appearanceAppOptions(t, p, bootstrapGuardPrefix)

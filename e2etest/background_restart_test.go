@@ -117,6 +117,7 @@ func runExportWorker(t *testing.T, root, key, mode string) {
 }
 
 func TestBackgroundExportWorkerRestart(t *testing.T) {
+	t.Parallel()
 	if mode := os.Getenv(restartWorker); mode != "" {
 		h := restartExportFixture(t, os.Getenv(restartRoot), os.Getenv(restartKey), "local", mode == "interrupt")
 		h.client.Command("queue:work --stop-when-empty").AssertSuccessful()

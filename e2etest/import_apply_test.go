@@ -149,6 +149,7 @@ func revokeStaffOnWriter(t *testing.T, h historyFixture) {
 }
 
 func TestExportChecksStaffOnWriter(t *testing.T) {
+	t.Parallel()
 	h := replicaFixture(t)
 	const endpoint = "/manage/catalog/export"
 	input := url.Values{"format": {"csv"}}
@@ -163,6 +164,7 @@ func TestExportChecksStaffOnWriter(t *testing.T) {
 }
 
 func TestImportChecksStaffOnWriter(t *testing.T) {
+	t.Parallel()
 	h := replicaFixture(t)
 	in := confirmFile(t, h, applyFile)
 	revokeStaffOnWriter(t, h)
@@ -183,6 +185,7 @@ func TestImportChecksStaffOnWriter(t *testing.T) {
 }
 
 func TestApplyImportOutsideHTTP(t *testing.T) {
+	t.Parallel()
 	policy := &importPolicy{include: func(context.Context, string, string) bool { return false }}
 	h := applyFixture(t, policy)
 	in := confirmFile(t, h, applyFile)
@@ -218,6 +221,7 @@ func TestApplyImportOutsideHTTP(t *testing.T) {
 }
 
 func TestApplyImportRequiresVerifiedInputsAndCurrentPolicy(t *testing.T) {
+	t.Parallel()
 	policy := new(importPolicy)
 	h := applyFixture(t, policy)
 	in := confirmFile(t, h, applyFile)
@@ -265,6 +269,7 @@ func checkImportRollback(t *testing.T, h historyFixture, thirdRevision int64) {
 }
 
 func TestApplyImportRejectsEarlyHookChangingNextRow(t *testing.T) {
+	t.Parallel()
 	h := applyFixture(t, &importPolicy{hook: func(ctx context.Context, _ resource.Operation, row historyProduct) error {
 		if row.ID == 1 {
 			// The next update would appear unchanged, leaving no revision or audit event.
@@ -375,6 +380,7 @@ func TestApplyImportRollsBackEntireFile(t *testing.T) {
 }
 
 func TestApplyImportCountsAllErrors(t *testing.T) {
+	t.Parallel()
 	policy := new(importPolicy)
 	h := applyFixture(t, policy)
 	var file strings.Builder
@@ -393,6 +399,7 @@ func TestApplyImportCountsAllErrors(t *testing.T) {
 }
 
 func TestApplyImportChecksLastRevision(t *testing.T) {
+	t.Parallel()
 	h := applyFixture(t, new(importPolicy))
 	var text strings.Builder
 	_, _ = text.WriteString("name,price\n")
@@ -412,6 +419,7 @@ func TestApplyImportChecksLastRevision(t *testing.T) {
 }
 
 func TestConcurrentApplyImport(t *testing.T) {
+	t.Parallel()
 	h := applyFixture(t, new(importPolicy))
 	first := confirmFile(t, h, applyFile)
 	second := confirmFile(t, h, applyFile)
@@ -449,6 +457,7 @@ func TestConcurrentApplyImport(t *testing.T) {
 }
 
 func TestImportPreviewOnlyDoesNotEnableWrites(t *testing.T) {
+	t.Parallel()
 	allowed := true
 	h := importPanel(t, &allowed)
 	in := importRequest("name,price\nOne,99\n")
@@ -464,6 +473,7 @@ func TestImportPreviewOnlyDoesNotEnableWrites(t *testing.T) {
 }
 
 func TestApplyImportReplayDoesNotClaimRollback(t *testing.T) {
+	t.Parallel()
 	h := applyFixture(t, new(importPolicy))
 	in := confirmFile(t, h, applyFile)
 	ctx := h.actor()

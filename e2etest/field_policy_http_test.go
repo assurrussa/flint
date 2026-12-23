@@ -166,6 +166,7 @@ func checkFieldPolicyRolePreview(t *testing.T, frontend flint.Client) {
 }
 
 func TestFieldPolicyPrecognitionAndFiles(t *testing.T) {
+	t.Parallel()
 	var allowFile atomic.Bool
 	var allowCustomer atomic.Bool
 	allowFile.Store(true)
@@ -280,6 +281,7 @@ func TestFieldPolicyPrecognitionAndFiles(t *testing.T) {
 }
 
 func TestFieldPolicyMCPReaderEndToEnd(t *testing.T) {
+	t.Parallel()
 	var financeGranted atomic.Bool
 	financeGranted.Store(true)
 

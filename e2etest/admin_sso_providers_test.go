@@ -57,6 +57,7 @@ func (s *namedIssuer) Callback(w http.ResponseWriter, r *http.Request) (flint.SS
 }
 
 func TestSSOProviderSelectionAndDiagnostics(t *testing.T) {
+	t.Parallel()
 	offline, work := &namedIssuer{offline: true}, new(namedIssuer)
 	offline.prepareUnavailable = true
 	settings := flint.IndependentAuthConfig{Providers: []flint.SSOProvider{
@@ -117,6 +118,7 @@ func TestSSOProviderSelectionAndDiagnostics(t *testing.T) {
 }
 
 func TestNamedSSORetirementRevokesHTTPAndRealtime(t *testing.T) {
+	t.Parallel()
 	work := new(namedIssuer)
 	work.mfa = true
 	cfg := flint.IndependentAuthConfig{Providers: []flint.SSOProvider{{Key: "work", Label: workLabel, Adapter: work}}}
@@ -174,6 +176,7 @@ func addWorkLogin(accounts flint.IndependentAuthConfig, work flint.AdminSSO) fli
 }
 
 func TestDocumentedSSOUpgradePreservesLinkAfterReordering(t *testing.T) {
+	t.Parallel()
 	legacy := new(callbackProvider)
 	legacy.mfa = true
 	settings := flint.IndependentAuthConfig{
@@ -222,6 +225,7 @@ func TestDocumentedSSOUpgradePreservesLinkAfterReordering(t *testing.T) {
 }
 
 func TestSSOProviderConfigurationIsUnambiguous(t *testing.T) {
+	t.Parallel()
 	provider := flint.SSOProvider{Key: "work", Label: workLabel, Adapter: new(namedIssuer)}
 	for _, tc := range []struct {
 		second flint.SSOProvider

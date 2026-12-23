@@ -174,6 +174,7 @@ func newPolicyHarness(
 }
 
 func TestFieldPolicyFailClosedUnknownKey(t *testing.T) {
+	t.Parallel()
 	ctx, h := newPolicyHarness(t, nil)
 	h.schemaFunc = func(context.Context) (resource.FieldPolicy, error) {
 		return resource.AllFields().Hide("nonexistent_typo"), nil
@@ -194,6 +195,7 @@ func TestFieldPolicyFailClosedUnknownKey(t *testing.T) {
 }
 
 func TestFieldPolicyListFilterSortSearchAndDescriptor(t *testing.T) {
+	t.Parallel()
 	ctx, h := newPolicyHarness(t, nil)
 	h.schemaFunc = func(context.Context) (resource.FieldPolicy, error) {
 		return resource.AllFields().Hide("cost", "margin"), nil
@@ -254,6 +256,7 @@ func TestFieldPolicyListFilterSortSearchAndDescriptor(t *testing.T) {
 }
 
 func TestFieldPolicyCreateUpdateDuplicateAndValidation(t *testing.T) {
+	t.Parallel()
 	ctx, h := newPolicyHarness(t, func(opts *laravelmodel.Options[policyOrder]) {
 		opts.History = opts.History.TransactionalWriters()
 		opts.ValidateUpdate = func(_ context.Context, row policyOrder) (validation.Errors, error) {
@@ -339,6 +342,7 @@ func TestFieldPolicyCreateUpdateDuplicateAndValidation(t *testing.T) {
 }
 
 func TestFieldPolicySectionsHMACInvalidation(t *testing.T) {
+	t.Parallel()
 	ctx, h := newPolicyHarness(t, nil)
 	sec := asCap[laravelmodel.SectionEditable](t, h.store)
 
@@ -376,6 +380,7 @@ func TestFieldPolicySectionsHMACInvalidation(t *testing.T) {
 }
 
 func TestFieldPolicyBatchEditAndBulkUpdate(t *testing.T) {
+	t.Parallel()
 	ctx, h := newPolicyHarness(t, nil)
 	batch := asCap[laravelmodel.BatchEditable](t, h.store)
 	actions := asCap[laravelmodel.ActionExecutable](t, h.store)
@@ -415,6 +420,7 @@ func TestFieldPolicyBatchEditAndBulkUpdate(t *testing.T) {
 }
 
 func TestFieldPolicyExportAndImport(t *testing.T) {
+	t.Parallel()
 	baseCtx, h := newPolicyHarness(t, func(opts *laravelmodel.Options[policyOrder]) {
 		opts.Import = new(laravelmodel.ImportOptions[policyOrder]).
 			Fields("number", "note", "cost").
@@ -510,6 +516,7 @@ func TestFieldPolicyExportAndImport(t *testing.T) {
 }
 
 func TestFieldPolicyHistoryAndRestore(t *testing.T) {
+	t.Parallel()
 	baseCtx, h := newPolicyHarness(t, nil)
 	ctx, j := journalFixture(t, baseCtx)
 	aud := asCap[laravelmodel.Auditable](t, h.store)
@@ -550,6 +557,7 @@ func TestFieldPolicyHistoryAndRestore(t *testing.T) {
 }
 
 func TestFieldPolicyMCPReadSummaryAndProposals(t *testing.T) {
+	t.Parallel()
 	baseCtx, h := newPolicyHarness(t, nil)
 	ctx, _ := journalFixture(t, baseCtx)
 	spec := laravelmodel.ReadSpec{
@@ -629,6 +637,7 @@ func TestFieldPolicyMCPReadSummaryAndProposals(t *testing.T) {
 }
 
 func TestFieldPolicyIsolatedConnectionAuthority(t *testing.T) {
+	t.Parallel()
 	appCtx, appDB := newPolicyDB(t)
 	_, bizDB := newPolicyDB(t)
 	if _, err := db.Exec(appCtx, "CREATE TABLE staff_flags (allow_cost BOOLEAN NOT NULL)"); err != nil {

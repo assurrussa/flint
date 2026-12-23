@@ -25,6 +25,7 @@ func remotePolicyReader(t *testing.T) (mcpFixture, *mcp.Reader) {
 
 // The host policy can change independently of the built-in Access generation.
 func TestRemoteMCPPolicyDuringRead(t *testing.T) {
+	t.Parallel()
 	f, reader := remotePolicyReader(t)
 	ctx := f.app.Context()
 	deny := func() { f.scope.listErr = flint.ErrAccessDenied }
@@ -64,6 +65,7 @@ func TestRemoteMCPPolicyBeforeResponse(t *testing.T) {
 }
 
 func TestRemoteMCPPolicyExcludesHiddenResources(t *testing.T) {
+	t.Parallel()
 	f, reader := remotePolicyReader(t)
 	ctx := f.app.Context()
 	f.scope.listErr = flint.ErrAccessDenied
@@ -76,6 +78,7 @@ func TestRemoteMCPPolicyExcludesHiddenResources(t *testing.T) {
 }
 
 func TestRemoteMCPPolicyConcurrent(t *testing.T) {
+	t.Parallel()
 	f, reader := remotePolicyReader(t)
 	ctx := f.app.Context()
 	var wg sync.WaitGroup

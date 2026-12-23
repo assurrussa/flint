@@ -18,6 +18,7 @@ import (
 )
 
 func TestTrashedAdministratorPasswordSSOSessionsAndRealtime(t *testing.T) {
+	t.Parallel()
 	const prefix = "test_realtime_sso_"
 	const ownerEmail = "owner@example.test"
 	stub := &testSSOProvider{mfa: true}

@@ -127,6 +127,7 @@ func wizardContext(t *testing.T) context.Context {
 }
 
 func TestWizardSearchSelection(t *testing.T) {
+	t.Parallel()
 	ctx := relationDB(t).Context(wizardContext(t))
 	for i := 1; i <= 51; i++ {
 		row := relatedCategory{Name: "Other", Available: true}
@@ -198,6 +199,7 @@ func TestWizardSearchSelection(t *testing.T) {
 }
 
 func TestWizardServerPrefix(t *testing.T) {
+	t.Parallel()
 	ctx := wizardContext(t)
 	def, opts := wizardDefinition()
 	granted, stepCalls, finalCalls := true, 0, 0
@@ -272,6 +274,7 @@ func wantWizardProblem(t *testing.T, err error, key string) {
 }
 
 func TestWizardDraftTransaction(t *testing.T) {
+	t.Parallel()
 	ctx := wizardContext(t)
 	def, opts := wizardDefinition()
 	storage := &wizardStore{data: map[string]laravelmodel.WizardDraft{}}

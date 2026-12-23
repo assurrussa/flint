@@ -18,6 +18,7 @@ import (
 )
 
 func TestDashboardWidgetProviders(t *testing.T) {
+	t.Parallel()
 	calls := 0
 	metric := flint.DashboardWidget{
 		Key: "count", Title: "Count", Kind: flint.MetricWidget, Span: 3,
@@ -70,6 +71,7 @@ func TestDashboardWidgetProviders(t *testing.T) {
 }
 
 func TestDashboardWidgetEmptyStates(t *testing.T) {
+	t.Parallel()
 	empty := func(*web.Request) ([]flint.WidgetItem, error) { return nil, nil }
 	unexpected := func(*web.Request) ([]flint.WidgetItem, error) {
 		t.Error("loaded a restricted row widget")
@@ -130,6 +132,7 @@ func TestDashboardWidgetEmptyStates(t *testing.T) {
 }
 
 func TestDashboardWidgetKeysSurviveJSONAndWorkspace(t *testing.T) {
+	t.Parallel()
 	legacy := flint.DashboardWidget{
 		Kind: flint.MetricWidget, Title: "Previous", Span: 3,
 		Load: func(*web.Request) (flint.WidgetData, error) { return flint.WidgetData{Value: "1"}, nil },
@@ -150,6 +153,7 @@ func TestDashboardWidgetKeysSurviveJSONAndWorkspace(t *testing.T) {
 }
 
 func TestDashboardHidesCountWhenListPolicyDenies(t *testing.T) {
+	t.Parallel()
 	// A denied list policy hides the count metric and resource shortcut without failing the dashboard.
 	opts := reviewResourceOptions()
 	opts.Authorize = func(context.Context, resource.Operation, *scopeReviewRow) error {
@@ -173,6 +177,7 @@ func TestDashboardHidesCountWhenListPolicyDenies(t *testing.T) {
 }
 
 func TestDashboardUsesViewerScopeAndCreatePolicy(t *testing.T) {
+	t.Parallel()
 	cfg := flint.Config{
 		BasePath: "/office",
 		ResolvePrincipal: func(r *web.Request) (flint.Principal, bool, error) {

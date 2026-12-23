@@ -3,6 +3,7 @@ package laravelmodel
 import "testing"
 
 func TestListLinkPathRequiresSiteRelativeTarget(t *testing.T) {
+	t.Parallel()
 	for _, input := range []string{
 		"", "https://example.test/records", "//example.test/path", "/%2Fexample.test",
 		`/\example.test`, "javascript:alert(1)", "/a\tb",
@@ -18,6 +19,7 @@ func TestListLinkPathRequiresSiteRelativeTarget(t *testing.T) {
 }
 
 func TestExternalFieldURLRequiresHTTPSWithoutCredentials(t *testing.T) {
+	t.Parallel()
 	for _, input := range []string{
 		"", "/office/records", "//example.test/path", "http://example.test", "https:/example.test",
 		"https:///example.test", "https://:443/path", "https://@example.test", "https://alice@example.test",

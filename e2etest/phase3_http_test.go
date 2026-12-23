@@ -28,6 +28,7 @@ type phase3HTTPOrder struct {
 func (phase3HTTPOrder) TableName() string { return "phase3_http_orders" }
 
 func TestPhase3HTTPForceDeleteSummariesAndEffectAction(t *testing.T) {
+	t.Parallel()
 	type receiptInput struct {
 		Channel string `db:"channel"`
 	}
@@ -150,6 +151,7 @@ func TestPhase3HTTPForceDeleteSummariesAndEffectAction(t *testing.T) {
 }
 
 func TestPhase3HTTPRolePreviewBlocksEffectChoicesAndForceDelete(t *testing.T) {
+	t.Parallel()
 	type receiptInput struct {
 		Channel string `db:"channel"`
 	}

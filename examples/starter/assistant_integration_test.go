@@ -15,6 +15,7 @@ import (
 // Keep access to the post itself identical. Only the local provider grant
 // differs between these two staff members.
 func TestPersonalAssistantFieldPermission(t *testing.T) {
+	t.Parallel()
 	env := databaseEnv(t, "sqlite", "memory").With(map[string]string{
 		"APP_ENV": "local", "FLINT_DEMO_AI": "true", "FLINT_DEMO_POSTS": "true",
 		"FLINT_INDEPENDENT_AUTH": "true", "FLINT_DEMO_CATALOG": "false",

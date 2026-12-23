@@ -96,6 +96,7 @@ func mustDecimal(t *testing.T, s string) numeric.Decimal {
 }
 
 func TestPhase3EffectActionRichInputsAndSummaries(t *testing.T) {
+	t.Parallel()
 	ctx := setupPhase3DB(t)
 
 	for _, row := range []p3Invoice{
@@ -305,6 +306,7 @@ func assertPhase3ActionRejections(
 }
 
 func TestPhase3SoftDeleteThreeModesEmbeddedSnapshotAndForceDelete(t *testing.T) {
+	t.Parallel()
 	ctx := setupPhase3DB(t)
 
 	now := time.Now().UTC()
@@ -426,6 +428,7 @@ type p3Comment struct {
 func (p3Comment) TableName() string { return "p3_comments" }
 
 func TestPhase3MorphToSelectAndMorphManyManager(t *testing.T) {
+	t.Parallel()
 	ctx := setupPhase3DB(t)
 	for _, fn := range []func() error{
 		func() error {

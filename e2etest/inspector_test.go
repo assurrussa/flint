@@ -43,6 +43,7 @@ func inspectionAccess(r *web.Request, scope inspector.Scope) inspector.Access {
 }
 
 func TestInspectorFlashBoundToCurrentPage(t *testing.T) {
+	t.Parallel()
 	const component = "Host/Report"
 	cfg := panelConfig()
 	cfg.Inspector = inspector.New(inspector.Config{
@@ -76,6 +77,7 @@ func TestInspectorFlashBoundToCurrentPage(t *testing.T) {
 }
 
 func TestInspectorInertiaAndPagination(t *testing.T) {
+	t.Parallel()
 	const component = "Host/Report"
 	cfg := panelConfig()
 	var queries atomic.Int64

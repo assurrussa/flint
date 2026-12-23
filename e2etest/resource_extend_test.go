@@ -132,6 +132,7 @@ func baseExtendRegistration(
 }
 
 func TestExtendResourceAddsCapabilitiesAndChainsHooks(t *testing.T) {
+	t.Parallel()
 	var afterLog []string
 	base := baseExtendRegistration(&afterLog, nil)
 
@@ -236,6 +237,7 @@ func TestExtendResourceAddsCapabilitiesAndChainsHooks(t *testing.T) {
 }
 
 func TestExtendResourceFailClosedNarrowScopeAndAuthorizeAdd(t *testing.T) {
+	t.Parallel()
 	var denyBase, denyExt bool
 	base := baseExtendRegistration(nil, func(_ context.Context, op resource.Operation, _ *extendItem) error {
 		if denyBase && op == resource.Update {
@@ -390,6 +392,7 @@ func TestExtendResourceNilScopeResult(t *testing.T) {
 }
 
 func TestExtendResourceOrderingAndStartupValidation(t *testing.T) {
+	t.Parallel()
 	var order []string
 	base := baseExtendRegistration(nil, nil)
 

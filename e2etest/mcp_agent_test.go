@@ -15,6 +15,7 @@ import (
 )
 
 func TestMCPAgentProjectionBoundary(t *testing.T) {
+	t.Parallel()
 	f, _ := mcpSetup(t, "", nil)
 	ctx, ops := f.reportAssistant(t)
 	read := mcp.Resource{Key: exportKey, Detail: []string{"name"}}
@@ -62,6 +63,7 @@ func TestMCPAgentProjectionBoundary(t *testing.T) {
 }
 
 func TestMCPAgentBatchConfirmation(t *testing.T) {
+	t.Parallel()
 	f := proposalPanelModules(nil, []flint.Module{{ID: "test.assistant", Permissions: []string{"ai.use"}}})
 	app := appearanceAppOptions(t, f.p, bootstrapGuardPrefix)
 	app.Migrations = f.journal.Migrations()

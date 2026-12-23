@@ -28,6 +28,7 @@ func snapshotApp(t *testing.T) context.Context {
 }
 
 func TestRelationFormRejectsImplicitPoolWithCustomWriters(t *testing.T) {
+	t.Parallel()
 	ctx := snapshotApp(t)
 	other := relationDB(t)
 	lessonTables(t, ctx, "Local")
@@ -76,6 +77,7 @@ func TestRelationFormRejectsImplicitPoolWithCustomWriters(t *testing.T) {
 }
 
 func TestRelationFormHostValidation(t *testing.T) {
+	t.Parallel()
 	ctx := snapshotApp(t)
 	tenant := relationDB(t)
 	biz := tenant.Context(ctx)
@@ -131,6 +133,7 @@ type namedSnapshot struct {
 }
 
 func TestSnapshotComparesStoredScalars(t *testing.T) {
+	t.Parallel()
 	ctx := snapshotApp(t)
 	for _, query := range []string{
 		"CREATE TABLE named_snapshots (id INTEGER PRIMARY KEY, title TEXT NOT NULL, subtitle TEXT)",

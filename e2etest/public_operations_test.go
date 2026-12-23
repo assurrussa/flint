@@ -16,6 +16,7 @@ import (
 )
 
 func TestHistoryCursorReauthorizesEveryPage(t *testing.T) {
+	t.Parallel()
 	h := newHistoryFixture(t, true)
 	for price := int64(11); price <= 31; price++ {
 		externalPrice(t, h, price)
@@ -45,6 +46,7 @@ func TestHistoryCursorReauthorizesEveryPage(t *testing.T) {
 }
 
 func TestDirectRecordActionChecksRevisionAndAdmission(t *testing.T) {
+	t.Parallel()
 	cfg := panelConfig()
 	revoked := false
 	cfg.Authorize = func(context.Context, flint.Principal) error {
@@ -107,6 +109,7 @@ func TestDirectRecordActionChecksRevisionAndAdmission(t *testing.T) {
 }
 
 func TestRejectedOperationsLeaveRecordAndJournalIntact(t *testing.T) {
+	t.Parallel()
 	h := newHistoryFixture(t, true)
 	p, ctx := h.panel, h.actor()
 	intruder := flint.WithPrincipal(ctx, flint.Principal{Namespace: "staff", Subject: "outsider"})
@@ -143,6 +146,7 @@ func TestRejectedOperationsLeaveRecordAndJournalIntact(t *testing.T) {
 }
 
 func TestMediaOperationsRequireRegisteredApplication(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	p := flint.New(panelConfig())
 	media := ext.Media(p)

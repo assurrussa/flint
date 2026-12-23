@@ -417,6 +417,7 @@ func waitManagedMedia(t *testing.T, reason string, done func() bool) {
 }
 
 func TestStarterManagedImagesWithTokenOnly(t *testing.T) {
+	t.Parallel()
 	processor := newManagedTestProcessor(t)
 	defer processor.releaseDisplay()
 	engine := httptest.NewServer(http.HandlerFunc(processor.handler))
@@ -430,6 +431,7 @@ func TestStarterManagedImagesWithTokenOnly(t *testing.T) {
 }
 
 func TestStarterManagedImagesWithoutTUS(t *testing.T) {
+	t.Parallel()
 	processor := newManagedTestProcessor(t)
 	defer processor.releaseDisplay()
 	engine := httptest.NewServer(http.HandlerFunc(processor.handler))

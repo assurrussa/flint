@@ -34,6 +34,7 @@ func TestStarterFlintCLIHelp(t *testing.T) {
 }
 
 func TestStarterFlintCLIDisabledOperations(t *testing.T) {
+	t.Parallel()
 	app := starterCLI(t, "false")
 	app.Command("migrate --force").AssertSuccessful()
 	for _, command := range []string{"flint:admin:create", "flint:admin:owner", "flint:admin:password", "flint:admin:mfa:reset"} {

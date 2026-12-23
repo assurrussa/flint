@@ -17,6 +17,7 @@ import (
 )
 
 func TestAutonomousAccessBeforeFirstSnapshot(t *testing.T) {
+	t.Parallel()
 	const (
 		autonomous = "reports.autonomous"
 		fromFlint  = "reports.cached"
@@ -99,6 +100,7 @@ func TestAutonomousAccessBeforeFirstSnapshot(t *testing.T) {
 }
 
 func TestHostListGrantControlsVisibilityBeforeCount(t *testing.T) {
+	t.Parallel()
 	actor := flint.Principal{Namespace: "staff", Subject: "anna"}
 	list := flint.ResourcePermission("tasks", resource.List)
 	source := &accessFixtureSource{snapshot: flint.AccessSnapshot{
@@ -166,6 +168,7 @@ func TestHostListGrantControlsVisibilityBeforeCount(t *testing.T) {
 }
 
 func TestAutonomousAdmissionEnablesIndependentSignInDuringInitialization(t *testing.T) {
+	t.Parallel()
 	panel := flint.New(flint.Config{},
 		flint.IndependentAuth(),
 		flint.Access(flint.AccessConfig{Headless: true, Source: readOnlyAccessSource{}, Policies: &flint.AccessPolicies{
@@ -193,6 +196,7 @@ func (s *changingAccessSource) Load(context.Context) (flint.AccessSnapshot, erro
 }
 
 func TestAccessInvalidationReportsSubjectAndFallsBackOnGenerationGap(t *testing.T) {
+	t.Parallel()
 	anna := flint.Principal{Namespace: "staff", Subject: "anna"}
 	boris := flint.Principal{Namespace: "staff", Subject: "boris"}
 	source := &changingAccessSource{}
@@ -263,6 +267,7 @@ func TestAccessRevocationWindowAllowsForBackToBackSlowReads(t *testing.T) {
 }
 
 func TestSuperuserUsesCurrentOwnedPermissionsAndHostPolicy(t *testing.T) {
+	t.Parallel()
 	actor := flint.Principal{Namespace: "staff", Subject: "owner"}
 	const delegated = "billing.refund.approve"
 	list := flint.ResourcePermission("tasks", resource.List)

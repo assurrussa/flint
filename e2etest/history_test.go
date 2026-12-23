@@ -192,6 +192,7 @@ func externalPrice(t *testing.T, h historyFixture, price int64) {
 }
 
 func TestHistorySharedByAPIAndPanel(t *testing.T) {
+	t.Parallel()
 	h := newHistoryFixture(t, true)
 	ctx := h.actor()
 	externalPrice(t, h, 15)
@@ -265,6 +266,7 @@ func checkHistoryRestore(t *testing.T, h historyFixture, key string) {
 }
 
 func TestHistoryInRolePreviewIsReadOnly(t *testing.T) {
+	t.Parallel()
 	h := newHistoryFixture(t, true)
 	externalPrice(t, h, 15)
 	externalPrice(t, h, 20)
@@ -285,6 +287,7 @@ func TestHistoryInRolePreviewIsReadOnly(t *testing.T) {
 }
 
 func TestHistoryRejectsIncompatibleExternalFieldShapes(t *testing.T) {
+	t.Parallel()
 	h := newHistoryFixture(t, true)
 	ctx := h.actor()
 	err := db.Transaction(ctx, func(tx context.Context) error {
@@ -307,6 +310,7 @@ func TestHistoryRejectsIncompatibleExternalFieldShapes(t *testing.T) {
 }
 
 func TestHistoryScopesBeforePagination(t *testing.T) {
+	t.Parallel()
 	h := newHistoryFixture(t, true)
 	externalPrice(t, h, 15)
 	for _, step := range []struct{ scope, actor string }{{"team/south", "other"}, {"team/north", "mine"}, {"team/south", "other"}} {
@@ -342,6 +346,7 @@ func TestHistoryScopesBeforePagination(t *testing.T) {
 }
 
 func TestHistoryDisabledNeedsNoJournalTables(t *testing.T) {
+	t.Parallel()
 	h := newHistoryFixture(t, false)
 	h.client.Get("/manage/products").AssertOK().AssertDontSee("historyUrl")
 	h.client.Get("/manage/products/1/history").AssertStatus(http.StatusNotFound)
@@ -356,6 +361,7 @@ func TestHistoryDisabledNeedsNoJournalTables(t *testing.T) {
 }
 
 func TestHistoryNeverRestoresAnExternalMask(t *testing.T) {
+	t.Parallel()
 	h := newHistoryFixture(t, true)
 	ctx := h.actor()
 	err := db.Transaction(ctx, func(tx context.Context) error {

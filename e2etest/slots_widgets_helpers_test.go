@@ -48,6 +48,7 @@ func testClientWithSlots(t *testing.T, extraSlots ...string) fs.FS {
 }
 
 func TestGranularSlotsFilteringTargetAuthAndNoPropLeak(t *testing.T) {
+	t.Parallel()
 	type bannerPayload struct {
 		Message string `json:"message"`
 	}
@@ -147,6 +148,7 @@ func TestGranularSlotsFilteringTargetAuthAndNoPropLeak(t *testing.T) {
 }
 
 func TestHeaderSlotsOperationsAndNotificationsOrder(t *testing.T) {
+	t.Parallel()
 	cfg := panelConfig()
 	cfg.ClientFS = testClientWithSlots(t)
 
@@ -181,6 +183,7 @@ func TestHeaderSlotsOperationsAndNotificationsOrder(t *testing.T) {
 }
 
 func TestCustomWidgetAndGenericHelpersAndSlotPermission(t *testing.T) {
+	t.Parallel()
 	type funnelData struct {
 		Stages []string `json:"stages"`
 		Rate   int      `json:"rate"`
@@ -284,6 +287,7 @@ func TestCustomWidgetAndGenericHelpersAndSlotPermission(t *testing.T) {
 }
 
 func TestGranularSlotAndCustomWidgetStartupValidation(t *testing.T) {
+	t.Parallel()
 	// Missing custom widget component in client manifest fails startup.
 	w := dashboard.Custom[map[string]int]("missing-comp", "Missing", "unregistered.widget").
 		Span(6).Load(func(*web.Request) (map[string]int, error) { return map[string]int{}, nil })

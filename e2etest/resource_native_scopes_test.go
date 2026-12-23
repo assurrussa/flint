@@ -39,6 +39,7 @@ func nativeScopeRegistration(defaults map[string]string, filters ...crud.Filter[
 }
 
 func TestModelScopeOnBusinessConnection(t *testing.T) {
+	t.Parallel()
 	business, err := db.Open(db.Config{URL: "sqlite:" + filepath.Join(t.TempDir(), "business.sqlite")}, sqlite.Driver)
 	if err != nil {
 		t.Fatal(err)
@@ -77,6 +78,7 @@ func showcaseEntries(q *model.Builder[listEntry]) *model.Builder[listEntry] {
 }
 
 func TestNativeScopeFiltersStayInsideTheTeam(t *testing.T) {
+	t.Parallel()
 	const city crud.Key[int64] = "city"
 	actor := flint.Principal{Namespace: "staff", Subject: "42"}
 	cfg := flint.Config{
@@ -146,6 +148,7 @@ func TestNativeScopeFiltersStayInsideTheTeam(t *testing.T) {
 }
 
 func TestNativeScopeRegistrationErrors(t *testing.T) {
+	t.Parallel()
 	valid := crud.ScopeToggle("showcase", "Showcase", showcaseEntries)
 	for _, filter := range []crud.Filter[listEntry]{
 		crud.ScopeValue[listEntry, int64]("city", "City", nil),

@@ -17,6 +17,7 @@ import (
 )
 
 func TestMCPStdioRechecksPolicyAfterRead(t *testing.T) {
+	t.Parallel()
 	f, _ := mcpSetup(t, "", nil)
 	ctx := f.app.Context()
 	reader, err := ext.MCP(f.p).Open(ctx, f.issue(t).Token)
@@ -41,6 +42,7 @@ func TestMCPStdioRechecksPolicyAfterRead(t *testing.T) {
 }
 
 func TestMCPStdioRechecksCustomSection(t *testing.T) {
+	t.Parallel()
 	var denied bool
 	data := map[string]any{"title": "Private"}
 	section := mcp.Section{
@@ -96,6 +98,7 @@ func (f mcpFixture) reportAssistant(t *testing.T) (context.Context, mcp.AgentOpe
 }
 
 func TestMCPAgentRevokedScopeWhileReading(t *testing.T) {
+	t.Parallel()
 	f, _ := mcpSetup(t, "", nil)
 	ctx, ops := f.reportAssistant(t)
 	f.change(t, flint.AccessChange{Operation: flint.AccessAssignRole, Assignment: flint.AccessAssignment{
@@ -121,6 +124,7 @@ func TestMCPAgentRevokedScopeWhileReading(t *testing.T) {
 }
 
 func TestMCPAgentExpiredScopeWhileReading(t *testing.T) {
+	t.Parallel()
 	scope := &mcpPartition{current: "north"}
 	var deadline time.Time
 	scope.listPolicy = func(context.Context, flint.AccessRequest, flint.SnapshotView) (flint.AccessDecision, error) {
@@ -145,6 +149,7 @@ func TestMCPAgentExpiredScopeWhileReading(t *testing.T) {
 }
 
 func TestMCPAgentRevokedDuringFinalReview(t *testing.T) {
+	t.Parallel()
 	const key = "agent-reports"
 	def, opts := reportDefinition(1024, nil, nil)
 	def.Key, def.Title = key, "Assistant reports"

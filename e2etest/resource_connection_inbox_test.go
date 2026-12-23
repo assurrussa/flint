@@ -14,6 +14,7 @@ import (
 )
 
 func TestInboxRejectsResourceConnection(t *testing.T) {
+	t.Parallel()
 	// Both installations have the same tables and prefix. A write to the
 	// business connection would succeed and expose the message to another app.
 	dir := t.TempDir()
@@ -54,6 +55,7 @@ func TestInboxRejectsResourceConnection(t *testing.T) {
 }
 
 func TestInboxRejectsUnavailableDelivery(t *testing.T) {
+	t.Parallel()
 	active := inboxApp(t, "sqlite::memory:", flint.NotificationCenter())
 	disabled := inboxApp(t, "sqlite::memory:", flint.Dashboard())
 	check := func(panel *flint.Panel, ctx context.Context, want error) {

@@ -186,14 +186,10 @@ ui-check-generated:
 	sh ui/tools/check-generated.sh "$(NPM)"
 
 test:
-	$(GO) test $(GO_PACKAGES)
-	$(GO) -C examples/starter test $(GO_PACKAGES)
-	@set -e; for dir in $(GO_INTEGRATIONS); do $(GO) -C "$$dir" test $(GO_PACKAGES); done
+	GO="$(GO)" python3 -B scripts/go_modules.py test
 
 vet:
-	$(GO) vet $(GO_PACKAGES)
-	$(GO) -C examples/starter vet $(GO_PACKAGES)
-	@set -e; for dir in $(GO_INTEGRATIONS) examples/health; do $(GO) -C "$$dir" vet $(GO_PACKAGES); done
+	GO="$(GO)" python3 -B scripts/go_modules.py vet
 
 tidy:
 	$(GO) mod tidy
@@ -213,9 +209,7 @@ fmt-check:
 	$(GOLANGCI_LINT) fmt --diff $(GO_FORMAT_PATHS)
 
 lint:
-	$(GOLANGCI_LINT) run -v --timeout=5m $(GO_PACKAGES)
-	cd examples/starter && $(GOLANGCI_LINT_CMD) run --config ../../.golangci.yml -v --timeout=5m $(GO_PACKAGES)
-	@set -e; for dir in $(GO_INTEGRATIONS) examples/health; do (cd "$$dir" && $(GOLANGCI_LINT_CMD) run --config ../../.golangci.yml --timeout=5m $(GO_PACKAGES)); done
+	GOLANGCI_LINT="$(GOLANGCI_LINT_CMD)" python3 -B scripts/go_modules.py lint
 
 lint-fix:
 	$(GOLANGCI_LINT) run -v --fix --timeout=5m $(GO_PACKAGES)
@@ -450,9 +444,7 @@ check-go-sql-fixtures: check-datagrid-sql-fixtures
 	  test "$$missing" -eq 0
 
 test-integration-db: check-go-sql-fixtures
-	$(GO) test -count=1 -p=1 $(GO_PACKAGES)
-	$(GO) -C examples/starter test -count=1 -p=1 $(GO_PACKAGES)
-	@set -e; for dir in $(GO_INTEGRATIONS); do $(GO) -C "$$dir" test -count=1 -p=1 $(GO_PACKAGES); done
+	GO="$(GO)" python3 -B scripts/go_modules.py test-integration-db
 
 # Keep the DataGrid-specific fixtures separate from the base SQL suite list.
 .PHONY: check-datagrid-sql-fixtures

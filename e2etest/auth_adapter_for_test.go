@@ -154,6 +154,7 @@ func TestAuthorizeGuard(t *testing.T) {
 }
 
 func TestAuthorizeModelForHTTPGoAndWorker(t *testing.T) {
+	t.Parallel()
 	var revoked atomic.Bool
 	policy := flint.ModelPolicy[abilityUser, historyProduct]{List: viewReports, Export: viewReports}
 	authorize := flint.AuthorizeModelFor(policy, func(_ context.Context, principal flint.Principal) (*abilityUser, error) {

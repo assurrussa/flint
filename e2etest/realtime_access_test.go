@@ -247,6 +247,7 @@ func TestRealtimeBrowserIdentityErrorClassification(t *testing.T) {
 }
 
 func TestRealtimeInvalidationSignalsAreOptOut(t *testing.T) {
+	t.Parallel()
 	config := realtimeConfig(t, new(flint.Panel))
 	config.NotifyInvalidation = nil
 	if _, err := realtime.New(config); err == nil {

@@ -13,6 +13,7 @@ import (
 )
 
 func TestRecordNavigationRecentsUseListScope(t *testing.T) {
+	t.Parallel()
 	options := bootstrap.Options(databaseEnv(t, "sqlite", "memory").With(map[string]string{"FLINT_BASE_PATH": "/staff"}))
 	client := laraveltest.New(t, options)
 	client.Command("migrate --force").AssertSuccessful()

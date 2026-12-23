@@ -88,11 +88,13 @@ func formattedLines(t *testing.T, path string) int {
 
 // Compile both generations with the same host models and run the same HTTP contract.
 func TestResourceModules(t *testing.T) {
+	t.Parallel()
 	app := laraveltest.New(t, laravel.Options{
 		Packages: []laravel.Package{flint.New(flint.Config{}, flint.IndependentAuth(flint.IndependentAuthConfig{}), flint.Dashboard())},
 	})
 	fixtures := filepath.Join("..", "..", "testdata", "resource-modules")
 	baseline := make(map[string]int)
+	stageFiles := make(map[string][]string, 2)
 	for _, stage := range []string{"before", "after"} {
 		dir := t.TempDir()
 		for _, folder := range []string{"common", stage} {
@@ -139,11 +141,17 @@ func TestResourceModules(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		args := append([]string{"test", "-count=1", "-mod=readonly", "-v"}, files...)
-		out, err := exec.CommandContext(t.Context(), "go", args...).CombinedOutput()
-		if err != nil {
-			t.Fatalf("%s: %v\n%s", stage, err, out)
-		}
-		t.Logf("%s\n%s", stage, out)
+		stageFiles[stage] = files
+	}
+	for _, stage := range []string{"before", "after"} {
+		t.Run(stage, func(t *testing.T) {
+			t.Parallel()
+			args := append([]string{"test", "-count=1", "-mod=readonly", "-v"}, stageFiles[stage]...)
+			out, err := exec.CommandContext(t.Context(), "go", args...).CombinedOutput()
+			if err != nil {
+				t.Fatalf("%s: %v\n%s", stage, err, out)
+			}
+			t.Logf("%s\n%s", stage, out)
+		})
 	}
 }

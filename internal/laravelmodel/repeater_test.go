@@ -49,6 +49,7 @@ func (p *basketPolicy) lines() laravelmodel.RepeaterSpec[basket, basketLine] {
 }
 
 func TestRepeaterRejectsRatingWithoutChildPolicy(t *testing.T) {
+	t.Parallel()
 	p := &basketPolicy{}
 	def, opts := p.definition()
 	group := p.lines().Fields(fields.Rating("quantity", "Quality", fields.Editable(), fields.RateOnce()))
@@ -59,6 +60,7 @@ func TestRepeaterRejectsRatingWithoutChildPolicy(t *testing.T) {
 }
 
 func TestRepeaterFormMetadataIsIsolated(t *testing.T) {
+	t.Parallel()
 	ctx, _, p := basketFixture(t)
 	def, opts := p.definition()
 	group := p.lines().Labels(map[string]string{"ru": "Строки"}).
@@ -142,6 +144,7 @@ func basketEdit(items ...resource.RowInput) resource.Mutation {
 }
 
 func TestRepeaterCommitAndPreview(t *testing.T) {
+	t.Parallel()
 	ctx, c, _ := basketFixture(t)
 	react := asCap[laravelmodel.ReactiveResource](t, c)
 	x, y := basketItem("1", "1", "2"), basketItem("2", "3", "3")
@@ -180,6 +183,7 @@ func TestRepeaterCommitAndPreview(t *testing.T) {
 }
 
 func TestRepeaterRequiresExactMembership(t *testing.T) {
+	t.Parallel()
 	ctx, c, _ := basketFixture(t)
 	item := basketItem("1", "1", "2")
 	for _, other := range [][]resource.RowInput{
@@ -200,6 +204,7 @@ func TestRepeaterRequiresExactMembership(t *testing.T) {
 }
 
 func TestRepeaterTransactionAndRowPolicy(t *testing.T) {
+	t.Parallel()
 	ctx, c, p := basketFixture(t)
 	input := basketEdit(basketItem("1", "1", "7"), basketItem("", "", "2"))
 	input.Removed = map[string][]resource.RevisionedID{"lines": {{ID: "2", Revision: "3"}}}
@@ -225,6 +230,7 @@ func TestRepeaterTransactionAndRowPolicy(t *testing.T) {
 }
 
 func TestRepeaterConstraints(t *testing.T) {
+	t.Parallel()
 	ctx, c, p := basketFixture(t)
 	for _, rows := range [][]resource.RowInput{nil, {{}}, {{}, {}, {}, {}}} {
 		input := basketEdit(rows...)

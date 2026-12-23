@@ -13,6 +13,7 @@ import (
 )
 
 func TestCustomPageWithoutCRUD(t *testing.T) {
+	t.Parallel()
 	cfg := panelConfig()
 	cfg.BasePath = "/office"
 	localize := flint.Module{ID: "host.locale", Share: func(_ *web.Request, state *flint.PanelState) error {
@@ -50,6 +51,7 @@ func TestCustomPageWithoutCRUD(t *testing.T) {
 }
 
 func TestCustomPageAPIAccess(t *testing.T) {
+	t.Parallel()
 	var allowed, canApprove bool
 	var loads, calls int
 	handler := func(r *web.Request) *web.Response {
@@ -104,6 +106,7 @@ func TestCustomPageAPIAccess(t *testing.T) {
 }
 
 func TestCustomPageAPISkipsDocumentHooks(t *testing.T) {
+	t.Parallel()
 	const path = "/reviews/metrics"
 	var shares int
 	header := flint.Module{ID: "host.header", Share: func(_ *web.Request, _ *flint.PanelState) error {
@@ -125,6 +128,7 @@ func TestCustomPageAPISkipsDocumentHooks(t *testing.T) {
 }
 
 func TestCustomPagePermissions(t *testing.T) {
+	t.Parallel()
 	const read = "reviews.read"
 	const write = "reviews.write"
 	reader := flint.Principal{Namespace: "staff", Subject: "reader"}
@@ -165,6 +169,7 @@ func TestCustomPagePermissions(t *testing.T) {
 }
 
 func TestCustomPageValidation(t *testing.T) {
+	t.Parallel()
 	options := flint.PageOptions{ID: "host.report", Path: "/report", Title: "Report"}
 	for _, component := range []string{"", "Flint/Guest"} {
 		options.Component = component

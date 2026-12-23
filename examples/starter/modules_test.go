@@ -19,6 +19,7 @@ import (
 )
 
 func TestIndependentPreferenceModules(t *testing.T) {
+	t.Parallel()
 	const localeTable = "flint_user_locale"
 	const modeTable = "flint_user_appearance"
 	const projectTable = "flint_appearance"

@@ -415,6 +415,7 @@ func assertMultiDBManagersAndRepeater(
 }
 
 func TestResourceConnectionRejectsCrossPoolManagersAnd2PCFeatures(t *testing.T) {
+	t.Parallel()
 	connA := relationDB(t)
 	connB := relationDB(t)
 

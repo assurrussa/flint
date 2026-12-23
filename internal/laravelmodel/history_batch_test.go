@@ -135,6 +135,7 @@ func TestBatchVersionsOnlyDelaysHistoryWhenEnabled(t *testing.T) {
 }
 
 func TestImportBatchVersionsRollbackAndReplay(t *testing.T) {
+	t.Parallel()
 	ctx, j, c := versionFixture(t, true, nil)
 	imp := asCap[laravelmodel.Importable](t, c)
 	const csv = "name,label\nA,updated\nB,old\nC,new\n"
@@ -181,6 +182,7 @@ func TestImportBatchVersionsRollbackAndReplay(t *testing.T) {
 }
 
 func TestBatchVersionsByteBudget(t *testing.T) {
+	t.Parallel()
 	var seen []int
 	ctx, j, c := versionFixture(t, true, func(tx context.Context, _ resource.Operation, _ queuedItem) error {
 		count, err := db.Table("resource_audit_versions").Count(tx)
@@ -215,6 +217,7 @@ func TestBatchVersionsByteBudget(t *testing.T) {
 }
 
 func TestBatchVersionsNestedCallsKeepTheirOwnHistory(t *testing.T) {
+	t.Parallel()
 	var action laravelmodel.ActionExecutable
 	ctx, j, c := versionFixture(t, true, func(tx context.Context, _ resource.Operation, row queuedItem) error {
 		if row.ID == 2 {

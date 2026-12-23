@@ -19,6 +19,7 @@ import (
 )
 
 func TestDirectOperationsBelongToRegisteredApplication(t *testing.T) {
+	t.Parallel()
 	want := flint.Principal{Namespace: "staff", Subject: "employee-42"}
 	cfg := panelConfig()
 	cfg.ResolvePrincipal = func(*web.Request) (flint.Principal, bool, error) { return want, true, nil }

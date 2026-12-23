@@ -168,6 +168,7 @@ func proposalDB(t *testing.T) context.Context {
 }
 
 func TestProposalRegistration(t *testing.T) {
+	t.Parallel()
 	f := proposalModel(t)
 	plan := f.compile(t)
 	catalog := plan.Fields(resource.Create)
@@ -193,6 +194,7 @@ func TestProposalRegistration(t *testing.T) {
 }
 
 func TestProposalPreviewDoesNotWrite(t *testing.T) {
+	t.Parallel()
 	ctx := proposalDB(t)
 	f := proposalModel(t)
 	plan := f.compile(t)
@@ -234,6 +236,7 @@ func applyProposal(ctx context.Context, plan laravelmodel.ProposalPlan, c larave
 }
 
 func TestProposalConfirmedWrites(t *testing.T) {
+	t.Parallel()
 	ctx, j := journalFixture(t, proposalDB(t))
 	f := proposalModel(t)
 	plan := f.compile(t)
@@ -302,6 +305,7 @@ func TestProposalConfirmedWrites(t *testing.T) {
 }
 
 func TestProposalHookCannotCommitAStaleDecision(t *testing.T) {
+	t.Parallel()
 	ctx, j := journalFixture(t, proposalDB(t))
 	f := proposalModel(t)
 	plan := f.compile(t)
@@ -350,6 +354,7 @@ func TestProposalRechecksCreateBeforeWriter(t *testing.T) {
 }
 
 func TestProposalRechecksExactSourceAndRights(t *testing.T) {
+	t.Parallel()
 	ctx, j := journalFixture(t, proposalDB(t))
 	f := proposalModel(t)
 	plan := f.compile(t)
@@ -400,6 +405,7 @@ func TestProposalRechecksExactSourceAndRights(t *testing.T) {
 }
 
 func TestProposalRechecksEditPolicyAfterValidation(t *testing.T) {
+	t.Parallel()
 	ctx, journal := journalFixture(t, proposalDB(t))
 	f := proposalModel(t)
 	plan := f.compile(t)

@@ -20,6 +20,7 @@ import (
 )
 
 func TestQueuedExportRevokedBeforeWorker(t *testing.T) {
+	t.Parallel()
 	f := newNoticeFixture(t)
 	op, err := f.panel.Operations().QueueExport(f.actor(), exportKey, flint.QueueExportRequest{
 		IdempotencyKey: "before-worker", Request: flint.ExportRequest{Format: excel.CSV},
@@ -43,6 +44,7 @@ func TestQueuedExportRevokedBeforeWorker(t *testing.T) {
 }
 
 func TestQueuedExportRevokedAfterReady(t *testing.T) {
+	t.Parallel()
 	f := newNoticeFixture(t)
 	id := f.submit(t, "before-download", "1")
 	path := "/manage/operations/" + id + "/download"
@@ -56,6 +58,7 @@ func TestQueuedExportRevokedAfterReady(t *testing.T) {
 }
 
 func TestQueuedExportHiddenIDChanges(t *testing.T) {
+	t.Parallel()
 	h := operationFixture(t, nil, "", nil)
 	ctx := h.actor()
 	op, err := h.panel.Operations().QueueExport(ctx, exportKey, flint.QueueExportRequest{
@@ -91,6 +94,7 @@ func TestQueuedExportHiddenIDChanges(t *testing.T) {
 }
 
 func TestQueuedExportRejectsLossyFilter(t *testing.T) {
+	t.Parallel()
 	h := operationFixture(t, nil, "", nil)
 	ctx := h.actor()
 	req := flint.QueueExportRequest{
@@ -116,6 +120,7 @@ func TestQueuedExportRejectsLossyFilter(t *testing.T) {
 }
 
 func TestQueuedExportSelectionLimitHTTP(t *testing.T) {
+	t.Parallel()
 	h := operationFixture(t, nil, "", nil)
 	list := h.client.Get("/backoffice/reports").AssertOK().AssertProp("exportMaxSelected", 500)
 	path := list.Prop[string]("exportQueueUrl")
@@ -144,6 +149,7 @@ func TestQueuedExportSelectionLimitHTTP(t *testing.T) {
 }
 
 func TestQueuedExportWithoutModule(t *testing.T) {
+	t.Parallel()
 	def, opts := reportDefinition(10000, nil, nil)
 	opts.Export.AllowQueue()
 	h := newReportFixture(t, false, flint.Model(def.WithOptions(opts)))
@@ -197,6 +203,7 @@ func TestBackgroundRejectsPublicBucket(t *testing.T) {
 }
 
 func TestBackgroundStartupContracts(t *testing.T) {
+	t.Parallel()
 	module := flint.BackgroundOperations(flint.OperationsConfig{Connection: "database"})
 	cfg := flint.Config{Authorize: func(context.Context, flint.Principal) error { return nil }}
 	def, opts := reportDefinition(10000, nil, nil)

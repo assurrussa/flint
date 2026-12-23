@@ -155,6 +155,7 @@ func bindArticle(t *testing.T, access *editorialAccess, tab laravelmodel.Relatio
 }
 
 func TestManagerValidatesCatalogAtStartup(t *testing.T) {
+	t.Parallel()
 	comments := laravelmodel.Related[article, comment]("comments", "comments")
 	tags := laravelmodel.Related[article, articleTag]("tags", "tags")
 	for _, bad := range []laravelmodel.RelationManager[article]{
@@ -175,6 +176,7 @@ func TestManagerValidatesCatalogAtStartup(t *testing.T) {
 }
 
 func TestManagerRejectsConditionalParentOnCreate(t *testing.T) {
+	t.Parallel()
 	comments := laravelmodel.Related[article, comment]("comments", "comments")
 	when := &resource.When{Field: "body", Equals: "visible"}
 	for _, rule := range []resource.FieldRules{{VisibleWhen: when}, {EditableWhen: when}, {RequiredWhen: when}} {
@@ -212,6 +214,7 @@ func TestManagerRejectsConditionalParentOnCreate(t *testing.T) {
 }
 
 func TestArticleManagerScopesCountsAndPages(t *testing.T) {
+	t.Parallel()
 	var queries atomic.Int32
 	ctx := articleFixture(t, &queries)
 	access := new(editorialAccess)
@@ -275,6 +278,7 @@ func checkArticleSummaries(t *testing.T, ctx context.Context, source laravelmode
 }
 
 func TestArticleManagerChildUsesResourceLifecycle(t *testing.T) {
+	t.Parallel()
 	ctx := articleFixture(t, new(atomic.Int32))
 	access := new(editorialAccess)
 	source := bindArticle(t, access, laravelmodel.Related[article, comment]("comments", "comments").AllowCreate().AllowEdit())
@@ -321,6 +325,7 @@ func allowTag(_ context.Context, _ article, tag articleTag) error {
 }
 
 func TestArticleManagerAttachIsAtomicAndScoped(t *testing.T) {
+	t.Parallel()
 	ctx := articleFixture(t, new(atomic.Int32))
 	source := bindArticle(t, new(editorialAccess), laravelmodel.Related[article, articleTag]("tags", "tags").
 		AllowAttach(allowTag).AllowDetach(allowTag))
@@ -359,6 +364,7 @@ func TestArticleManagerAttachIsAtomicAndScoped(t *testing.T) {
 }
 
 func TestArticleManagerConcurrentAttach(t *testing.T) {
+	t.Parallel()
 	ctx := articleFixture(t, new(atomic.Int32))
 	source := bindArticle(t, new(editorialAccess), laravelmodel.Related[article, articleTag]("tags", "tags").
 		AllowAttach(allowTag))
@@ -386,6 +392,7 @@ func TestArticleManagerConcurrentAttach(t *testing.T) {
 }
 
 func TestManagerLimitsParentLabelsAndSearchToVisibleRows(t *testing.T) {
+	t.Parallel()
 	ctx := articleFixture(t, new(atomic.Int32))
 	access := new(editorialAccess)
 	source := bindArticle(t, access, laravelmodel.Related[article, comment]("comments", "comments"))

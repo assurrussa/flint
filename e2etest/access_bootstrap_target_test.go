@@ -15,6 +15,7 @@ import (
 const bootstrapGuardPrefix = "guard_"
 
 func TestAccessBootstrapRejectsUnverifiedHostTarget(t *testing.T) {
+	t.Parallel()
 	panel := flint.New(flint.Config{}, flint.Access(flint.AccessConfig{Headless: true}))
 	client := laraveltest.New(t, appearanceAppOptions(t, panel, bootstrapGuardPrefix))
 	client.Command("migrate --force").AssertSuccessful()
@@ -45,6 +46,7 @@ func bootstrapStaffAdmission(subject string) func(
 }
 
 func TestAccessBootstrapDoesNotOpenPanelForHostNonMember(t *testing.T) {
+	t.Parallel()
 	panel := flint.New(flint.Config{}, flint.Access(flint.AccessConfig{
 		Headless: true, VerifyBootstrapTarget: bootstrapStaff("manager"),
 	}))
@@ -55,6 +57,7 @@ func TestAccessBootstrapDoesNotOpenPanelForHostNonMember(t *testing.T) {
 }
 
 func TestAccessBootstrapGrantsOnlyHostVerifiedAdministrator(t *testing.T) {
+	t.Parallel()
 	panel := flint.New(flint.Config{}, flint.Access(flint.AccessConfig{
 		Headless:              true,
 		VerifyBootstrapTarget: bootstrapStaff("manager"),
@@ -80,6 +83,7 @@ func assertBootstrapGeneration(t *testing.T, client *laraveltest.Client, want in
 }
 
 func TestAccessBootstrapRequiresCurrentIndependentMembership(t *testing.T) {
+	t.Parallel()
 	panel := flint.New(flint.Config{}, flint.IndependentAuth(), flint.Access(flint.AccessConfig{Headless: true}))
 	client := laraveltest.New(t, appearanceAppOptions(t, panel, bootstrapGuardPrefix))
 	client.Command("migrate --force").AssertSuccessful()

@@ -75,6 +75,7 @@ func scopedAccessRegistration() flint.Registration {
 }
 
 func TestAccessScopesAcrossTransports(t *testing.T) {
+	t.Parallel()
 	anna := flint.Principal{Namespace: "staff", Subject: "anna"}
 	list := flint.ResourcePermission("tasks", resource.List)
 	update := flint.ResourcePermission("tasks", resource.Update)
@@ -152,6 +153,7 @@ func waitForAccess(t *testing.T, panel *flint.Panel) {
 }
 
 func TestDelegatedPermissionUsesHostScopes(t *testing.T) {
+	t.Parallel()
 	const delegated = "reports.export"
 	actor := flint.Principal{Namespace: "staff", Subject: "anna"}
 	target := flint.ScopeRef{Kind: "billing.project", ID: "A"}

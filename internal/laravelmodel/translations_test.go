@@ -51,6 +51,7 @@ func TestTranslationBindings(t *testing.T) {
 }
 
 func TestTranslationConfigurationFailsClosed(t *testing.T) {
+	t.Parallel()
 	def := resource.Definition[struct{}]{Fields: []resource.Field{fields.Text("name", "Name", fields.FallbackLocale("fr"))}}
 	for _, locales := range [][]string{{"en", "ru"}, {"en", "en"}, {"en", "../fr"}, {"ru"}} {
 		cfg := &resource.TranslationColumns{Locales: locales, Column: func(string, string) string { return "name_en" }}

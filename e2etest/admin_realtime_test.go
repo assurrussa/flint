@@ -25,6 +25,7 @@ const (
 )
 
 func TestIndependentMFAControlsBroadcastAndDelivery(t *testing.T) {
+	t.Parallel()
 	const permission = "chat.read"
 	p := flint.New(flint.Config{},
 		flint.IndependentAuth(flint.IndependentAuthConfig{
@@ -84,6 +85,7 @@ func TestIndependentMFAControlsBroadcastAndDelivery(t *testing.T) {
 }
 
 func TestIndependentRealtimeRenewsOnlyTheSameSSOLogin(t *testing.T) {
+	t.Parallel()
 	stub := &testSSOProvider{mfa: true}
 	p := flint.New(flint.Config{}, flint.IndependentAuth(flint.IndependentAuthConfig{
 		Security:  flint.AdminSecurityConfig{MFA: flint.MFARequired},

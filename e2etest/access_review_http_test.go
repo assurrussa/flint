@@ -12,6 +12,7 @@ import (
 )
 
 func TestAccessMutationRequiresAnExplicitGeneration(t *testing.T) {
+	t.Parallel()
 	const path = "/admin/access"
 	manager := flint.Principal{Namespace: "staff", Subject: "manager"}
 	source := &zeroGenerationManager{snapshot: flint.AccessSnapshot{

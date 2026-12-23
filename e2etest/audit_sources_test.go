@@ -17,6 +17,7 @@ import (
 )
 
 func TestAuditSources(t *testing.T) {
+	t.Parallel()
 	conn, err := db.Open(db.Config{URL: "sqlite:" + filepath.Join(t.TempDir(), "shops.sqlite")}, sqlite.Driver)
 	if err != nil {
 		t.Fatal(err)
@@ -74,6 +75,7 @@ func TestAuditSources(t *testing.T) {
 }
 
 func TestAuditSourcesRejectNestedBusinessWriterBeforeAuthorization(t *testing.T) {
+	t.Parallel()
 	conn, err := db.Open(db.Config{URL: "sqlite:" + filepath.Join(t.TempDir(), "inventory.sqlite")}, sqlite.Driver)
 	if err != nil {
 		t.Fatal(err)
