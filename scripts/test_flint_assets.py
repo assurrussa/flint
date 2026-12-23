@@ -7,13 +7,14 @@ import tempfile
 import unittest
 
 from build_flint_assets import ROOT, build_assets_module
+from go_modules import ensure_unfiltered
 
 
 class BuildFlintAssetsTest(unittest.TestCase):
     def test_generates_and_tests_standalone_module(self):
         dist = ROOT / "ui" / "dist"
-        if not (dist / "react" / "flint-manifest.json").is_file():
-            self.skipTest("ui/dist not built yet")
+        for client in ("react", "vue"):
+            self.assertTrue((dist / client / "flint-manifest.json").is_file(), "Run make ui-build first")
         with tempfile.TemporaryDirectory(prefix="flint-assets-test-") as tmp:
             out = Path(tmp) / "flint-assets"
             build_assets_module(dist, out)
@@ -24,11 +25,11 @@ class BuildFlintAssetsTest(unittest.TestCase):
             self.assertTrue((out / "vue" / "embed.go").is_file())
             self.assertTrue((out / "react" / "dist" / "app.js").is_file())
             self.assertTrue((out / "vue" / "dist" / "app.js").is_file())
-            if os.environ.get("FLINT_TEST_GO_ASSETS", "1") == "1":
-                env = {**os.environ, "GOWORK": "off"}
-                go = os.environ.get("GO", "go")
-                res = subprocess.run([go, "test", "-count=1", "./..."], cwd=out, env=env, text=True, capture_output=True)
-                self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+            env = {**os.environ, "GOWORK": "off"}
+            ensure_unfiltered(env)
+            go = os.environ.get("GO", "go")
+            res = subprocess.run([go, "test", "-count=1", "./..."], cwd=out, env=env, text=True, capture_output=True)
+            self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
 
 
 if __name__ == "__main__":

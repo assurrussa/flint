@@ -103,6 +103,16 @@ class DevelopmentChecks(unittest.TestCase):
                           for key in ('skipped', 'fail', 'todo', 'cancelled'))):
             self.assertEqual(check_fast.full_ui_count(invalid), 0)
 
+    def test_full_ui_entry_point_requires_success_and_a_complete_summary(self):
+        good = 'ℹ tests 564\nℹ pass 564\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\n'
+        skipped = good.replace('pass 564', 'pass 563').replace('skipped 0', 'skipped 1')
+        with patch('check_fast.subprocess.run') as run, patch('builtins.print'):
+            for status, output in ((0, ''), (0, skipped), (0, good.replace('564', '563')), (1, good)):
+                run.return_value = subprocess.CompletedProcess([], status, output)
+                self.assertNotEqual(check_fast.full_ui_suite(), 0)
+            run.return_value = subprocess.CompletedProcess([], 0, good)
+            self.assertEqual(check_fast.full_ui_suite(), 0)
+
     def test_new_test_between_discovery_and_hashing_cannot_seed_cache(self):
         def add_test(*args, **kwargs):
             (self.ui / 'tools/late.test.ts').write_text('late')

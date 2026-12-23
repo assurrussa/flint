@@ -10,7 +10,7 @@ import subprocess
 import sys
 import tempfile
 
-from go_modules import SHARED_DB_ADAPTER, root_package_split, worker_count
+from go_modules import SHARED_DB_ADAPTER, ensure_unfiltered, root_package_split, worker_count
 from release_modules import ADAPTER_DIRS
 
 GO = os.environ.get("GO", "go")
@@ -20,6 +20,7 @@ MODULES = (".", "examples/starter", *ADAPTER_DIRS)
 
 def environment(mode):
     env = dict(os.environ, GOWORK="off")
+    ensure_unfiltered(env)
     if mode == "root":
         for key in list(env):
             if key.startswith(("FLINT_TEST_", "FLINT_BENCH_")) or key in ("DB_WRITE_URL", "DB_READ_HOSTS"):

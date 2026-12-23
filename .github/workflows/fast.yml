@@ -2,20 +2,9 @@ name: CI checks
 
 on:
   pull_request:
-    paths-ignore:
-      - 'docs/**'
-      - 'site/**'
-      - 'reference/**'
-      - 'maintainers/**'
-      - '**/*.md'
+    branches: [main]
   push:
     branches: [main]
-    paths-ignore:
-      - 'docs/**'
-      - 'site/**'
-      - 'reference/**'
-      - 'maintainers/**'
-      - '**/*.md'
   workflow_dispatch:
 
 permissions:
@@ -23,43 +12,23 @@ permissions:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: true
 
 jobs:
-  ui:
-    name: React and Vue types, unit tests, and compiled npm SDKs
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: ui/package-lock.json
-      - run: npm --prefix ui ci
-      - run: make ui-build test-ui ui-check-generated
-      - name: Upload built clients and SDK archives for Go and release checks
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: ci-ui-dist
-          path: |
-            ui/dist
-            ui/sdk/*.tgz
-          if-no-files-found: error
-          retention-days: 1
-
-  go:
-    name: Go lint, vet, and unit tests
-    needs: ui
+  checks:
+    name: Flint checks
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 2
+      - name: Select checks for the merge tree or push
+        id: scope
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: python3 -B scripts/ci_scope.py >> "$GITHUB_OUTPUT"
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
@@ -71,161 +40,32 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-      - name: Download built clients and SDK archives
-        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
-        with:
-          name: ci-ui-dist
-          path: ui
+          cache: npm
+          cache-dependency-path: |
+            ui/package-lock.json
+            site/package-lock.json
       - name: Restore golangci-lint binary
+        if: steps.scope.outputs.code != 'false'
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: .cache/tools/golangci-lint
           key: golangci-lint-${{ runner.os }}-${{ hashFiles('Makefile') }}
-      - run: make lint-install
-      - name: Verify release scripts and analytics boundary
+      - name: Fast Go and UI suites, static checks and dependency boundary
+        if: steps.scope.outputs.code != 'false'
         run: |
-          python3 -B scripts/test_release_check.py
-          python3 -B scripts/test_release_modules.py
-          python3 -B scripts/test_real_media.py
-          python3 -B scripts/test_flint_assets.py
-          python3 -B scripts/test_runners.py
-          python3 -B scripts/test_fast_go.py
-          python3 -B scripts/test_check_fast.py
-          python3 -B scripts/test_local_release.py
-          python3 -B scripts/test_verify_release.py
+          npm --prefix ui ci
+          make check-fast
+          make lint-install
+          make fmt-check vet lint
           python3 -B scripts/test-fast.py --boundary-only
-      - run: |
-          make vet fmt-check lint test
-          go test -count=1 ./testdata/docs/orders ./testdata/docs/office ./testdata/docs/guides
-          go -C examples/health test -count=1 ./...
-
-  sql-matrix:
-    name: Opt-in PostgreSQL, MySQL, and Redis matrix
-    if: github.event_name == 'workflow_dispatch'
-    needs: ui
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    services:
-      postgres:
-        image: postgres:17-alpine
-        env:
-          POSTGRES_USER: flint
-          POSTGRES_PASSWORD: flint_ci_password
-          POSTGRES_DB: flint_test
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd="pg_isready -U flint -d flint_test"
-          --health-interval=5s
-          --health-timeout=5s
-          --health-retries=10
-      mysql:
-        image: mysql:8.4
-        env:
-          MYSQL_ROOT_PASSWORD: flint_ci_password
-          MYSQL_DATABASE: flint_test
-          MYSQL_USER: flint
-          MYSQL_PASSWORD: flint_ci_password
-        ports:
-          - 3306:3306
-        options: >-
-          --health-cmd="mysqladmin ping -h 127.0.0.1 -uflint -pflint_ci_password"
-          --health-interval=5s
-          --health-timeout=5s
-          --health-retries=15
-      redis:
-        image: redis:7-alpine
-        ports:
-          - 6379:6379
-        options: >-
-          --health-cmd="redis-cli ping"
-          --health-interval=5s
-          --health-timeout=5s
-          --health-retries=10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
-          cache-dependency-path: |
-            go.sum
-            integrations/*/go.sum
-            examples/starter/go.sum
-            examples/health/go.sum
-      - name: Download built clients and SDK archives
-        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
-        with:
-          name: ci-ui-dist
-          path: ui
-      - name: Provision isolated SQL databases, Redis socket, and run full SQL/Redis matrix
+      - name: Build both clients and SDKs and test packaged assets
+        if: steps.scope.outputs.assets != 'false'
         run: |
-          set -euo pipefail
-          if ! command -v psql >/dev/null || ! command -v mysql >/dev/null; then
-            sudo apt-get update
-            sudo apt-get install -y --no-install-recommends postgresql-client mysql-client
-          fi
-          sock="${RUNNER_TEMP}/flint-redis.sock"
-          rm -f "$sock"
-          python3 - "$sock" <<'PY' &
-          import select, socket, socketserver, sys
-          class Pipe(socketserver.BaseRequestHandler):
-              def handle(self):
-                  with socket.create_connection(('127.0.0.1', 6379)) as upstream:
-                      peers = {upstream: self.request, self.request: upstream}
-                      while True:
-                          ready, _, _ = select.select(list(peers), [], [])
-                          for conn in ready:
-                              data = conn.recv(65536)
-                              if not data:
-                                  return
-                              peers[conn].sendall(data)
-          srv = socketserver.ThreadingUnixStreamServer(sys.argv[1], Pipe)
-          srv.daemon_threads = True
-          srv.serve_forever()
-          PY
-          redis_bridge_pid=$!
-          trap 'kill "$redis_bridge_pid" 2>/dev/null || true; rm -f "$sock"' EXIT
-          for _ in $(seq 1 50); do
-            [ -S "$sock" ] && break
-            sleep 0.1
-          done
-          test -S "$sock"
-          export FLINT_TEST_REDIS_SOCKET="$sock"
-          export FLINT_TEST_LOCKS_REDIS_URL="unix://${sock}"
-
-          suites=(
-            FLINT_TEST
-            FLINT_TEST_ANALYTICS
-            FLINT_TEST_ADMIN FLINT_TEST_DORMANT FLINT_TEST_PREFS FLINT_TEST_INBOX
-            FLINT_TEST_OTP FLINT_TEST_RBAC FLINT_TEST_NOTIFYHUB FLINT_TEST_INVITE
-            FLINT_TEST_INVITE_DUPLICATE FLINT_TEST_INVITE_WORKFLOW
-            FLINT_TEST_WORKFLOW_MONITOR FLINT_TEST_QUEUE_MONITOR FLINT_TEST_QUEUE_CONTROL
-            FLINT_TEST_RESOURCE FLINT_TEST_IMPORT FLINT_TEST_IMPORT_PANEL
-            FLINT_TEST_BACKGROUND_IMPORT FLINT_TEST_OPERATIONS FLINT_TEST_MCP
-            FLINT_TEST_MCP_QUEUE FLINT_TEST_MCP_PROPOSALS FLINT_TEST_MCP_REMOTE
-            FLINT_TEST_MCP_REMOTE_PROPOSALS FLINT_TEST_MCP_MIXED_PROPOSALS
-            FLINT_TEST_MCP_READ_ONLY_STDIO FLINT_TEST_GRID FLINT_TEST_DIRECTORY
-            FLINT_TEST_RESOURCE_EXAMPLE
-            FLINT_TEST_IMPORT_MIXED FLINT_TEST_IMPORT_SHARED FLINT_TEST_WORKFLOW_SUMMARY
-            FLINT_TEST_PREVIEW FLINT_TEST_ROLE_API
-            FLINT_TEST_WORKSPACE FLINT_TEST_RICHTEXT FLINT_TEST_FILE_UPLOAD FLINT_TEST_RELATIONS_TAGS
-          )
-          idx=0
-          for prefix in "${suites[@]}"; do
-            db="flint_${idx}"
-            PGPASSWORD=flint_ci_password psql -h 127.0.0.1 -U flint -d flint_test -v ON_ERROR_STOP=1 -c "CREATE DATABASE ${db};" >/dev/null
-            MYSQL_PWD=flint_ci_password mysql -h 127.0.0.1 -u root -e "CREATE DATABASE \`${db}\`;" >/dev/null
-            export "${prefix}_POSTGRES_URL=postgres://flint:flint_ci_password@127.0.0.1:5432/${db}?sslmode=disable"
-            export "${prefix}_MYSQL_URL=mysql://root:flint_ci_password@127.0.0.1:3306/${db}"
-            idx=$((idx + 1))
-          done
-          for kind in PRIMARY STALE FANOUT_PRIMARY FANOUT_STALE; do
-            db="flint_${kind,,}"
-            PGPASSWORD=flint_ci_password psql -h 127.0.0.1 -U flint -d flint_test -v ON_ERROR_STOP=1 -c "CREATE DATABASE ${db};" >/dev/null
-            export "FLINT_TEST_RBAC_${kind}_URL=postgres://flint:flint_ci_password@127.0.0.1:5432/${db}?sslmode=disable"
-          done
-
-          make check-go-sql-fixtures
-          make test-integration-db
+          make ui-build test-ui
+          python3 -B scripts/test_flint_assets.py
+      - name: Exercise test and release tooling offline
+        if: steps.scope.outputs.scripts != 'false'
+        run: make check-scripts
+      - name: Check documentation sources and links
+        if: steps.scope.outputs.docs != 'false'
+        run: make docs-deps docs-check-links

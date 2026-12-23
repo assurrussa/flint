@@ -106,9 +106,8 @@ def verify_bundle(path, *, pending=None):
             'Rehearsal differs from the installation checks')
     verify_processor(read(directory / 'real-media.json'), report['commit'])
     verified_tags(report, rehearsal)
-    if report['promotion']:
-        gate.verify_rc(report)
-    return report
+    # Pass the exact verified RC snapshot to the publisher, without reopening its file.
+    return report, gate.verify_rc(report) if report['promotion'] else None
 
 
 def parity():

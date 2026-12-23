@@ -39,6 +39,16 @@ temporary password. Open the URL, choose **Open Flint** and sign in.
 For a full application with independent accounts, roles, sample resources,
 queues and uploads, follow [Run the starter](../examples/starter/README.md#run-the-example).
 
+### Check a source change
+
+From the Flint checkout, use `make check-fast` during development and
+`make check` before submitting changes. The latter exercises SQLite and
+both clients, React and Vue, in Chromium. CI runs the fast
+suite for code and adds build and tooling checks by changed path.
+Maintainers run `make verify-release` locally for the complete database,
+browser and installation matrix. See [Starter checks](../examples/starter/README.md#check-a-starter-change)
+and [CI checks](../CONTRIBUTING.md#what-ci-checks).
+
 ## Add Flint to your Laravel Go app
 
 Choose how to integrate Flint into your Laravel Go application: start with a

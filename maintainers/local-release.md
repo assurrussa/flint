@@ -28,6 +28,11 @@ and standalone assets in a temporary directory. It does not read Keychain,
 contact the registries or create release refs. A modified bundle, different
 version or changed checkout requires fresh verification.
 
+For stable promotion, also export `FLINT_RC_REPORT` with the absolute path of
+the [published RC report](releasing.md#published-candidate-and-promotion).
+Keep its evidence directory available for verification, publication and
+every retry. `REPORT` still points to the local stable verification.
+
 ## Configure credentials once
 
 1. Give the publishing account write access to `assurrussa/flint` and
@@ -35,7 +40,14 @@ version or changed checkout requires fresh verification.
    `github.com` in macOS Keychain using [Git's osxkeychain helper](https://git-scm.com/docs/gitcredentials).
    The publisher selects that helper explicitly and disables terminal prompts.
    An empty `flint-assets` repository is supported. An existing repository must
-   have a `main` branch for a new version.
+   have a `main` branch for a new version. Reserve that branch for the
+   generator. The publisher replaces the entire tree, including both
+   client `dist/` directories. It requires the previous release tag at the
+   tip of `main`, the matching release commit message and a generated module
+   layout. Both the previous Actions message (`Release <tag>`) and the
+   local message (`Release <tag> from <commit>`) are accepted. Unexpected
+   paths outside the bundles, links, submodules and
+   incomplete layouts stop publication before the first remote write.
 2. Use an npm account allowed to publish to the `@assurrussa` scope. For the
    first release it must also be allowed to create the four packages. Create a
    [short-lived granular npm token](https://docs.npmjs.com/creating-and-viewing-access-tokens/)
@@ -71,8 +83,13 @@ its tags and the main Flint branch untouched.
 
 Before the first write, it checks remote refs and public npm metadata,
 runs `npm whoami` if uploads remain, and performs a dry push of the pending
-refs at each destination. For stable promotion the latest remote core RC tag
-must still match the verified local tag. The Keychain account identifies the stored item.
+refs at each destination. For stable promotion, the latest remote RC tag
+of core and each of the eight adapters must match the corresponding local
+tag and resolve to the commit in the verified published RC report. Adapter
+RC numbers can differ from core. Missing, moved or superseded RC tags stop
+even a retry with all nine stable tags in place.
+
+The Keychain account identifies the stored item.
 An authenticated npm session may still lack rights to individual packages.
 GitHub can also enforce extra checks on actual writes. Each Git group uses
 an [atomic push](https://git-scm.com/docs/git-push#Documentation/git-push.txt---atomic).
