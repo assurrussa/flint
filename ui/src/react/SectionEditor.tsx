@@ -97,7 +97,9 @@ export function SectionEditor({
                 aria-describedby={errorId}
                 onChange={event => setValue(field.key, event.target.value)}
               >
-                {!field.required && <option value="">{field.placeholder ?? t('Choose an option')}</option>}
+                {(!field.required || !value) && (
+                  <option value="" disabled={!!field.required}>{field.placeholder ?? t('Choose an option')}</option>
+                )}
                 {(field.options ?? []).map(opt => (
                   <option key={opt.value} value={opt.value} disabled={opt.disabled}>
                     {localized(language, opt.label, opt.labels)}

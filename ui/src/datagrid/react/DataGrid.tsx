@@ -23,7 +23,7 @@ export function DataGrid<Row extends GridRow>(props: ReactGridProps<Row>) {
   const pinKey = JSON.stringify(headers.map(head => [head.column.key, head.pin, head.width]))
   const t = props.translate ?? ((text: string) => text)
   const hasSummaries = Boolean(props.summaries && headers.some(({ column }) => (props.summaries?.[column.key]?.length ?? 0) > 0))
-  function summaryLabel(item: GridSummaryItem) { return t(item.label) }
+  function summaryLabel(item: GridSummaryItem) { return t(item.label || item.kind) }
   const [local, setLocal] = useState<GridNarrowMode>('table')
   const [{ narrow, editing }, setViewport] = useState<GridViewport>({ narrow: false })
   const summary = gridSummary(headers, props.summaryFields, sort)
@@ -79,7 +79,7 @@ export function DataGrid<Row extends GridRow>(props: ReactGridProps<Row>) {
       {compact && rows.length ? <>
         {props.renderLeadingCell && props.renderLeadingHeader && <div className="datagrid-summary-leading">{props.renderLeadingHeader()}</div>}
         <ul className="datagrid-summary" aria-label={props.label}>
-          {rows.map(row => <li key={row.id}>
+          {rows.map(row => <li key={row.id} data-trashed={row.trashed ? 'true' : undefined}>
             {props.renderLeadingCell && <div className="datagrid-summary-leading">{props.renderLeadingCell(row)}</div>}
             {values(row, summary.primary)}
             {summary.details.length > 0 && <details>
@@ -116,7 +116,7 @@ export function DataGrid<Row extends GridRow>(props: ReactGridProps<Row>) {
           </th>)}
           {actions && <th scope="col" className="datagrid-actions">{props.actionsLabel ?? 'Actions'}</th>}
         </tr></thead>
-        <tbody>{rows.map(row => <tr key={row.id}>
+        <tbody>{rows.map(row => <tr key={row.id} data-trashed={row.trashed ? 'true' : undefined}>
           {props.renderLeadingCell && <td className="datagrid-leading">{props.renderLeadingCell(row)}</td>}
           {headers.map(({ column, pin, position }) => <td key={column.key} data-grid-column={column.key}
             tabIndex={cellTooltip(row, column) ? 0 : undefined} data-flint-tooltip={cellTooltip(row, column)}

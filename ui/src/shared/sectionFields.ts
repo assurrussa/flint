@@ -59,7 +59,8 @@ function conflictRows(
 
     const text = (value: EditorValue, section: SectionDescriptor) => {
       if (fieldEntry(section.relations, key)) return relationLabel(section, key, value, language) ?? '—'
-      const choice = fieldEntry(form?.choices, key)?.find(option => option.value === value)
+      const options = fieldEntry(form?.choices, key) ?? ('options' in field ? field.options : undefined)
+      const choice = options?.find(option => option.value === value)
       return choice ? localized(language, choice.label, choice.labels)
         : comparisonValue(value, language, 'currency' in field ? field.currency : undefined)
     }

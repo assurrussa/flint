@@ -15,8 +15,10 @@ export interface SearchCommand {
 
 const registry = new Map<string, SearchCommand>()
 const listeners = new Set<() => void>()
+let version = 0
 
 function emit() {
+  version++
   for (const listener of listeners) listener()
 }
 
@@ -25,17 +27,17 @@ function emit() {
  * Returns a cleanup function that unregisters the supplied commands.
  */
 export function registerSearchCommands(commands: readonly SearchCommand[]): () => void {
-  const keys: string[] = []
+  const added: Array<[string, SearchCommand]> = []
   for (const command of commands) {
     if (!command.id || typeof command.onSelect !== 'function') continue
     registry.set(command.id, command)
-    keys.push(command.id)
+    added.push([command.id, command])
   }
-  if (keys.length) emit()
+  if (added.length) emit()
   return () => {
     let removed = false
-    for (const id of keys) {
-      if (registry.delete(id)) removed = true
+    for (const [id, command] of added) {
+      if (registry.get(id) === command && registry.delete(id)) removed = true
     }
     if (removed) emit()
   }
@@ -43,6 +45,10 @@ export function registerSearchCommands(commands: readonly SearchCommand[]): () =
 
 export function registeredSearchCommands(): SearchCommand[] {
   return [...registry.values()]
+}
+
+export function searchCommandsVersion(): number {
+  return version
 }
 
 export function subscribeSearchCommands(listener: () => void): () => void {

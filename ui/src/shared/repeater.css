@@ -27,10 +27,10 @@
 }
 .flint-repeater :is(th, td):first-child { padding-inline-start: 0; }
 .flint-repeater :is(th, td):last-child { padding-inline-end: 0; }
-.flint-repeater th.flint-repeat-actions { text-align: end; width: max(8rem, calc(3 * var(--flint-control-height) + .5rem)); }
+.flint-repeater th.flint-repeat-actions { text-align: end; width: max(10.5rem, calc(4 * var(--flint-control-height) + .5rem)); }
 div.flint-repeat-actions { display: flex; justify-content: end; align-items: center; }
-.flint-repeat-actions button:first-child:not(:only-child) svg { transform: rotate(-90deg); }
-.flint-repeat-actions button:nth-child(2) svg { transform: rotate(90deg); }
+.flint-repeat-actions button[data-move="up"] svg { transform: rotate(-90deg); }
+.flint-repeat-actions button[data-move="down"] svg { transform: rotate(90deg); }
 .flint-repeat-actions button:last-child { color: var(--flint-danger); }
 .flint-repeat-actions button:disabled { opacity: .45; }
 .flint-drag-handle {
@@ -45,6 +45,7 @@ div.flint-repeat-actions { display: flex; justify-content: end; align-items: cen
   line-height: 1;
 }
 .flint-drag-handle:active { cursor: grabbing; }
+.flint-drag-handle[data-disabled="true"] { cursor: default; opacity: .45; }
 .flint-repeat-row[data-dragging="true"] { opacity: .55; }
 .flint-repeat-row[data-drop-target="true"] { outline: 2px dashed var(--flint-accent); outline-offset: -2px; }
 .flint-computed output {

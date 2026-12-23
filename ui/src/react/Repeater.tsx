@@ -1,8 +1,10 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { loadRepeaters, readonlyRows, requiredColumn, type RepeatCell, type RepeaterDetails, type RepeatTable } from '../shared/repeater.ts'
 import { Icon } from './Icon.tsx'
 import { useLocale } from './locale.ts'
 import '../shared/repeater.css'
+
+const interactiveDragTarget = 'input, textarea, select, button, a, [contenteditable="true"], [contenteditable=""]'
 
 export function Repeater({ view, prefix, children }: {
   view: RepeatTable
@@ -12,15 +14,23 @@ export function Repeater({ view, prefix, children }: {
   const { t } = useLocale()
   const { group, rows, actions, busy, label, headers } = view
   const id = prefix + 'group-' + group.key
+  const sectionRef = useRef<HTMLElement>(null)
   const [dragIndex, setDragIndex] = useState<number | null>(null)
   const [dropIndex, setDropIndex] = useState<number | null>(null)
-  const [announcement, setAnnouncement] = useState('')
+  const [announcement, setAnnouncement] = useState({ text: '', seq: 0 })
   const canDrag = !!actions && group.reorderable && !busy
+
+  function announce(position: number) {
+    setAnnouncement(prev => ({
+      text: t('Moved item to position {position} of {total}', { position, total: rows.length }),
+      seq: prev.seq + 1,
+    }))
+  }
 
   function reorder(from: number, to: number) {
     if (!actions || from === to || to < 0 || to >= rows.length) return
     actions(group, from, 'move', to)
-    setAnnouncement(t('Moved item to position {position} of {total}', { position: to + 1, total: rows.length }))
+    announce(to + 1)
   }
 
   function stepMove(index: number, dir: 'up' | 'down') {
@@ -28,13 +38,20 @@ export function Repeater({ view, prefix, children }: {
     const target = index + (dir === 'up' ? -1 : 1)
     actions(group, index, dir)
     if (target >= 0 && target < rows.length) {
-      setAnnouncement(t('Moved item to position {position} of {total}', { position: target + 1, total: rows.length }))
+      announce(target + 1)
+      requestAnimationFrame(() => {
+        const rowsEl = sectionRef.current?.querySelectorAll('tbody tr.flint-repeat-row')
+        const rowEl = rowsEl?.[target]
+        const preferred = rowEl?.querySelector<HTMLButtonElement>(`button[data-move="${dir}"]:not(:disabled)`)
+          ?? rowEl?.querySelector<HTMLButtonElement>('button[data-move]:not(:disabled)')
+        preferred?.focus({ preventScroll: true })
+      })
     }
   }
 
-  return <section className="flint-repeater" aria-labelledby={id}>
+  return <section ref={sectionRef} className="flint-repeater" aria-labelledby={id}>
     <h3 id={id}><span data-required={actions && group.min > 0 ? '' : undefined}>{label}</span> <small aria-hidden="true">{rows.length}</small></h3>
-    <p role="status" className="flint-sr-only">{announcement}</p>
+    <p key={announcement.seq} role="status" className="flint-sr-only">{announcement.text}</p>
     {view.error && <p data-field-invalid="" className="flint-field-error">{view.error}</p>}
     {!!rows.length && <table aria-labelledby={id}>
       <thead><tr>
@@ -46,7 +63,10 @@ export function Repeater({ view, prefix, children }: {
         data-dragging={dragIndex === index ? 'true' : undefined}
         data-drop-target={dropIndex === index && dragIndex !== index ? 'true' : undefined}
         onDragStart={event => {
-          if (!canDrag) return
+          if (!canDrag || (event.target instanceof Element && event.target.closest(interactiveDragTarget))) {
+            event.preventDefault()
+            return
+          }
           setDragIndex(index)
           event.dataTransfer.effectAllowed = 'move'
           event.dataTransfer.setData('text/plain', String(index))
@@ -73,10 +93,10 @@ export function Repeater({ view, prefix, children }: {
           {row.error && <p className="flint-field-error" data-field-invalid="">{row.error}</p>}
           <div className="flint-repeat-actions">
             {group.reorderable && <>
-              <span className="flint-drag-handle" aria-hidden="true" title={t('Drag to reorder')}>⠿</span>
-              <button type="button" className="flint-icon-button" aria-label={t('Move up')} title={t('Move up')}
+              <span className="flint-drag-handle" data-disabled={!canDrag ? 'true' : undefined} aria-hidden="true" title={t('Drag to reorder')}>⠿</span>
+              <button type="button" data-move="up" className="flint-icon-button" aria-label={t('Move up')} title={t('Move up')}
                 disabled={busy || !index} onClick={() => stepMove(index, 'up')}><Icon name="chevron" /></button>
-              <button type="button" className="flint-icon-button" aria-label={t('Move down')} title={t('Move down')}
+              <button type="button" data-move="down" className="flint-icon-button" aria-label={t('Move down')} title={t('Move down')}
                 disabled={busy || index === rows.length - 1} onClick={() => stepMove(index, 'down')}><Icon name="chevron" /></button>
             </>}
             <button type="button" className="flint-icon-button" aria-label={t('Remove item')} title={t('Remove item')}

@@ -57,11 +57,15 @@ function shortcut(event: KeyboardEvent) {
 
 function keys(event: KeyboardEvent) {
   searchKey(event, items.value.length, selected.value, index => { selection.value = items.value[index]?.url }, index => {
-    dialog.value?.close()
     const item = items.value[index]
     if (!item) return
-    if (item.onSelect) item.onSelect()
-    else router.visit(item.url)
+    if (item.onSelect) {
+      dialog.value?.close('command')
+      item.onSelect()
+    } else {
+      dialog.value?.close()
+      router.visit(item.url)
+    }
   })
 }
 
@@ -105,7 +109,7 @@ watch(selected, index => {
         <li v-for="(item, index) in items" :key="item.id ?? item.url" role="presentation">
           <span v-if="item.heading" class="flint-search-heading">{{ item.heading }}</span>
           <button v-if="item.onSelect" type="button" :id="id + '-' + index" role="option" tabindex="-1" :aria-selected="index === selected"
-                  @mousemove="selection = item.url" @click="dialog?.close(); item.onSelect()">
+                  @mousemove="selection = item.url" @click="dialog?.close('command'); item.onSelect()">
             <span><Icon v-if="item.icon" :name="item.icon" />{{ item.title }}</span>
             <small :class="{ 'flint-sr-only': item.grouped }">{{ item.detail }}</small>
           </button>

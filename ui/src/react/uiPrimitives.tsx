@@ -3,6 +3,7 @@ import {
   type ButtonHTMLAttributes, type KeyboardEvent, type ReactNode,
 } from 'react'
 
+import { feedbackWithin } from '../shared/feedback.ts'
 import type { IconName } from '../shared/icons.ts'
 import { restoreFocus, type FocusTarget } from '../shared/writeState.ts'
 import { Icon } from './Icon.tsx'
@@ -119,6 +120,8 @@ function DialogSurface({
   const fallback = useRef(focusFallback)
   const titleId = useId()
 
+  const releaseFeedback = useRef<(() => void) | undefined>(undefined)
+
   useLayoutEffect(() => {
     fallback.current = focusFallback
     const el = dialog.current
@@ -128,7 +131,11 @@ function DialogSurface({
         trigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
         el.showModal()
       }
+      releaseFeedback.current?.()
+      releaseFeedback.current = feedbackWithin(el)
     } else if (el.open) {
+      releaseFeedback.current?.()
+      releaseFeedback.current = undefined
       el.close()
       restoreFocus(trigger.current, focusFallback)
       trigger.current = null
@@ -139,6 +146,8 @@ function DialogSurface({
   useLayoutEffect(() => {
     const el = dialog.current
     return () => {
+      releaseFeedback.current?.()
+      releaseFeedback.current = undefined
       if (!el?.open) return
       el.close()
       restoreFocus(trigger.current, fallback.current)

@@ -32,8 +32,8 @@ export interface Field extends TextOptions {
     | 'action_file' | 'morph_to' | string
   colSpan?: number
   summaries?: string[]
-  actionFile?: { maxBytes?: number; accept?: string[] }
-  morph?: { targets: { type: string; label: string; labels?: Localized }[] }
+  actionFile?: { maxBytes?: number; mediaTypes?: string[] }
+  morphTargets?: { type: string; label: string; labels?: Localized }[]
   read: boolean
   hideOnIndex?: boolean
   hideOnDetail?: boolean
@@ -177,6 +177,8 @@ export interface Resource {
   compactActions?: boolean
   overflowActions?: RowAction[]
   softDelete?: boolean
+  forceDelete?: boolean
+  versioned?: boolean
 }
 
 export interface NavigationLink {

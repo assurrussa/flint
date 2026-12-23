@@ -23,7 +23,7 @@ const t = (message: string) => props.translate?.(message) ?? message
 const hasSummaries = computed(() => Boolean(props.summaries && headers.value.some(({ column }) => (props.summaries?.[column.key]?.length ?? 0) > 0)))
 const summaryTotals = computed(() => headers.value.flatMap(({ column }) => (props.summaries?.[column.key] ?? []).map((item, idx) => ({
   key: `${column.key}-${item.kind}-${idx}`,
-  label: `${column.label} · ${t(item.label)}`,
+  label: `${column.label} · ${t(item.label || item.kind)}`,
   value: item.value,
 }))))
 const viewport = ref<GridViewport>({ narrow: false })
@@ -74,7 +74,7 @@ function resize(key: string) {
     <template v-if="compact && rows.length">
       <div v-if="slots.leadingCell && slots.leadingHeader" class="datagrid-summary-leading"><slot name="leadingHeader" /></div>
       <ul class="datagrid-summary" :aria-label="label">
-        <li v-for="row in rows" :key="row.id">
+        <li v-for="row in rows" :key="row.id" :data-trashed="row.trashed ? 'true' : undefined">
           <div v-if="slots.leadingCell" class="datagrid-summary-leading"><slot name="leadingCell" :row="row" /></div>
           <template v-for="(fields, index) in [summary.primary, summary.details]" :key="index">
             <component v-if="fields.length" :is="index ? 'details' : 'div'">
@@ -133,7 +133,7 @@ function resize(key: string) {
         </tr>
       </thead>
       <tbody>
-        <tr v-for="row in rows" :key="row.id">
+        <tr v-for="row in rows" :key="row.id" :data-trashed="row.trashed ? 'true' : undefined">
           <td v-if="slots.leadingCell" class="datagrid-leading"><slot name="leadingCell" :row="row" /></td>
           <td v-for="{ column, pin, position } in headers" :key="column.key" :data-grid-column="column.key"
               :tabindex="cellTooltip(row, column) ? 0 : undefined" :data-flint-tooltip="cellTooltip(row, column)"
@@ -160,7 +160,7 @@ function resize(key: string) {
               :data-grid-pin="pin" :style="position">
             <div v-if="summaries?.[column.key]?.length" class="datagrid-summary-cell">
               <div v-for="(item, idx) in summaries[column.key]" :key="`${item.kind}-${idx}`" class="datagrid-summary-item">
-                <span class="datagrid-summary-label">{{ t(item.label) }}</span>
+                <span class="datagrid-summary-label">{{ t(item.label || item.kind) }}</span>
                 <span class="datagrid-summary-value">{{ item.value }}</span>
               </div>
             </div>

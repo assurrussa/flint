@@ -40,6 +40,8 @@ function onPointer(event: PointerEvent) {
 function onKey(event: KeyboardEvent) {
   if (event.defaultPrevented) return
   if (event.key === 'Escape') {
+    event.preventDefault()
+    event.stopPropagation()
     setOpen(false)
     triggerRef.value?.focus()
   }
@@ -54,11 +56,11 @@ function teardownPanel() {
   }
 }
 
-watch([isOpen, () => props.align], ([active, align]) => {
+watch(isOpen, active => {
   if (typeof document === 'undefined') return
   if (active) {
     document.addEventListener('pointerdown', onPointer)
-    document.addEventListener('keydown', onKey)
+    document.addEventListener('keydown', onKey, true)
     void nextTick(() => {
       const panel = panelRef.value
       if (!panel) return
@@ -66,21 +68,27 @@ watch([isOpen, () => props.align], ([active, align]) => {
         try { if (!panel.matches(':popover-open')) panel.showPopover() } catch { /* fallback */ }
       }
       detachPosition?.()
-      detachPosition = attachFloatingPosition(triggerRef.value, panel, align)
+      detachPosition = attachFloatingPosition(triggerRef.value, panel, props.align)
       const first = panel.querySelector<HTMLElement>('button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])')
       ;(first ?? panel).focus({ preventScroll: true })
     })
   } else {
     document.removeEventListener('pointerdown', onPointer)
-    document.removeEventListener('keydown', onKey)
+    document.removeEventListener('keydown', onKey, true)
     teardownPanel()
   }
 }, { immediate: true })
 
+watch(() => props.align, align => {
+  if (!isOpen.value || !panelRef.value) return
+  detachPosition?.()
+  detachPosition = attachFloatingPosition(triggerRef.value, panelRef.value, align)
+})
+
 onBeforeUnmount(() => {
   if (typeof document === 'undefined') return
   document.removeEventListener('pointerdown', onPointer)
-  document.removeEventListener('keydown', onKey)
+  document.removeEventListener('keydown', onKey, true)
   teardownPanel()
 })
 </script>

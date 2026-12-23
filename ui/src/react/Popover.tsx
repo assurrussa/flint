@@ -33,15 +33,19 @@ export function Popover({
     if (supportsPopoverApi(panel)) {
       try { if (!panel.matches(':popover-open')) panel.showPopover() } catch { /* fallback inline */ }
     }
-    const detach = attachFloatingPosition(triggerRef.current, panel, align)
     const first = panel.querySelector<HTMLElement>('button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])')
     ;(first ?? panel).focus({ preventScroll: true })
     return () => {
-      detach()
       if (supportsPopoverApi(panel)) {
         try { if (panel.matches(':popover-open')) panel.hidePopover() } catch { /* ignore */ }
       }
     }
+  }, [isOpen])
+
+  useLayoutEffect(() => {
+    const panel = panelRef.current
+    if (!isOpen || !panel) return
+    return attachFloatingPosition(triggerRef.current, panel, align)
   }, [isOpen, align])
 
   useEffect(() => {
@@ -53,15 +57,17 @@ export function Popover({
     function onKey(event: KeyboardEvent) {
       if (event.defaultPrevented) return
       if (event.key === 'Escape') {
+        event.preventDefault()
+        event.stopPropagation()
         setOpen(false)
         triggerRef.current?.focus()
       }
     }
     document.addEventListener('pointerdown', onPointer)
-    document.addEventListener('keydown', onKey)
+    document.addEventListener('keydown', onKey, true)
     return () => {
       document.removeEventListener('pointerdown', onPointer)
-      document.removeEventListener('keydown', onKey)
+      document.removeEventListener('keydown', onKey, true)
     }
   }, [isOpen])
 

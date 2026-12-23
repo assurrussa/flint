@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import type { Field, FieldValue } from '../shared/contracts.ts'
 import {
   coerceRepeaterSubfieldValue, createEmptyRepeaterItem, isValidHexColor, normalizeRepeaterItems, type RepeaterItem,
@@ -7,6 +7,8 @@ import {
 import { localized } from '../shared/locale.ts'
 import { useLocale } from './locale.ts'
 import '../shared/extraFields.css'
+
+const interactiveDragTarget = 'input, textarea, select, button, a, [contenteditable="true"], [contenteditable=""]'
 
 const props = defineProps<{
   id: string
@@ -18,6 +20,7 @@ const props = defineProps<{
 const emit = defineEmits<{ 'update:modelValue': [next: RepeaterItem[]] }>()
 
 const { locale, t } = useLocale()
+const rootRef = ref<HTMLDivElement | null>(null)
 const cfg = computed(() => props.field.jsonRepeater)
 const subfields = computed(() => cfg.value?.fields ?? [])
 const items = computed(() => normalizeRepeaterItems(props.modelValue))
@@ -28,6 +31,7 @@ const canDrag = computed(() => !!cfg.value?.reorderable && !props.disabled)
 const dragIndex = ref<number | null>(null)
 const dropIndex = ref<number | null>(null)
 const announcement = ref('')
+const announcementSeq = ref(0)
 
 function updateCell(rowIdx: number, key: string, nextVal: FieldValue) {
   emit('update:modelValue', items.value.map((item, idx) => idx === rowIdx ? { ...item, [key]: nextVal } : item))
@@ -38,21 +42,34 @@ function inputValue(sf: Field, cellVal: FieldValue | undefined) {
   return cellVal == null ? '' : String(cellVal)
 }
 
-function moveTo(from: number, to: number) {
+function moveTo(from: number, to: number, focusDir?: 'up' | 'down') {
   if (to < 0 || to >= items.value.length || from === to) return
   const next = [...items.value]
   const [entry] = next.splice(from, 1)
   next.splice(to, 0, entry!)
   emit('update:modelValue', next)
+  announcementSeq.value += 1
   announcement.value = t('Moved item to position {position} of {total}', { position: to + 1, total: items.value.length })
+  if (focusDir) {
+    void nextTick(() => {
+      const cards = rootRef.value?.querySelectorAll('.flint-json-repeater-card')
+      const card = cards?.[to]
+      const btn = card?.querySelector<HTMLButtonElement>(`button[data-move="${focusDir}"]:not(:disabled)`)
+        ?? card?.querySelector<HTMLButtonElement>('button[data-move]:not(:disabled)')
+      btn?.focus({ preventScroll: true })
+    })
+  }
 }
 
 function move(rowIdx: number, delta: -1 | 1) {
-  moveTo(rowIdx, rowIdx + delta)
+  moveTo(rowIdx, rowIdx + delta, delta < 0 ? 'up' : 'down')
 }
 
 function onDragStart(index: number, event: DragEvent) {
-  if (!canDrag.value) return
+  if (!canDrag.value || (event.target instanceof Element && event.target.closest(interactiveDragTarget))) {
+    event.preventDefault()
+    return
+  }
   dragIndex.value = index
   if (event.dataTransfer) {
     event.dataTransfer.effectAllowed = 'move'
@@ -82,8 +99,8 @@ function onDragEnd() {
 </script>
 
 <template>
-  <div :id="id" class="flint-json-repeater" :aria-describedby="errorId">
-    <p role="status" class="flint-sr-only">{{ announcement }}</p>
+  <div ref="rootRef" :id="id" class="flint-json-repeater" :aria-describedby="errorId">
+    <p :key="announcementSeq" role="status" class="flint-sr-only">{{ announcement }}</p>
     <div v-for="(item, rowIdx) in items" :key="rowIdx" class="flint-json-repeater-card"
          :draggable="canDrag"
          :data-dragging="dragIndex === rowIdx ? 'true' : undefined"
@@ -94,14 +111,14 @@ function onDragEnd() {
          @dragend="onDragEnd">
       <div class="flint-json-repeater-head">
         <span class="flint-json-repeater-title">
-          <span v-if="cfg?.reorderable" class="flint-drag-handle" aria-hidden="true" :title="t('Drag to reorder')">⠿</span>
+          <span v-if="cfg?.reorderable" class="flint-drag-handle" :data-disabled="!canDrag ? 'true' : undefined" aria-hidden="true" :title="t('Drag to reorder')">⠿</span>
           <span>#{{ rowIdx + 1 }}</span>
         </span>
         <div class="flint-json-repeater-actions">
           <template v-if="cfg?.reorderable">
-            <button type="button" class="flint-icon-button" :disabled="disabled || rowIdx === 0"
+            <button type="button" data-move="up" class="flint-icon-button" :disabled="disabled || rowIdx === 0"
                     :aria-label="t('Move up')" @click="move(rowIdx, -1)">↑</button>
-            <button type="button" class="flint-icon-button" :disabled="disabled || rowIdx + 1 === items.length"
+            <button type="button" data-move="down" class="flint-icon-button" :disabled="disabled || rowIdx + 1 === items.length"
                     :aria-label="t('Move down')" @click="move(rowIdx, 1)">↓</button>
           </template>
           <button type="button" class="flint-button flint-button-secondary"

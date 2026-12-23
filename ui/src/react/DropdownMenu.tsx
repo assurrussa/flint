@@ -27,7 +27,6 @@ export function DropdownMenu({ label, icon, items, align = 'start' }: DropdownMe
     if (supportsPopoverApi(menu)) {
       try { if (!menu.matches(':popover-open')) menu.showPopover() } catch { /* fallback */ }
     }
-    const detach = attachFloatingPosition(triggerRef.current, menu, align)
     if (pendingFocus.current) {
       const buttons = menuButtons()
       const target = pendingFocus.current === 'last' ? buttons[buttons.length - 1] : buttons[0]
@@ -35,11 +34,16 @@ export function DropdownMenu({ label, icon, items, align = 'start' }: DropdownMe
       pendingFocus.current = null
     }
     return () => {
-      detach()
       if (supportsPopoverApi(menu)) {
         try { if (menu.matches(':popover-open')) menu.hidePopover() } catch { /* ignore */ }
       }
     }
+  }, [open])
+
+  useLayoutEffect(() => {
+    const menu = menuRef.current
+    if (!open || !menu) return
+    return attachFloatingPosition(triggerRef.current, menu, align)
   }, [open, align])
 
   useEffect(() => {
@@ -51,6 +55,8 @@ export function DropdownMenu({ label, icon, items, align = 'start' }: DropdownMe
     function onKey(event: KeyboardEvent) {
       if (event.defaultPrevented) return
       if (event.key === 'Escape') {
+        event.preventDefault()
+        event.stopPropagation()
         setOpen(false)
         triggerRef.current?.focus()
         return
@@ -72,10 +78,10 @@ export function DropdownMenu({ label, icon, items, align = 'start' }: DropdownMe
       else if (event.key === 'ArrowUp') buttons[(idx <= 0 ? buttons.length : idx) - 1]!.focus()
     }
     document.addEventListener('pointerdown', onPointer)
-    document.addEventListener('keydown', onKey)
+    document.addEventListener('keydown', onKey, true)
     return () => {
       document.removeEventListener('pointerdown', onPointer)
-      document.removeEventListener('keydown', onKey)
+      document.removeEventListener('keydown', onKey, true)
     }
   }, [open])
 

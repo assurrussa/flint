@@ -156,9 +156,14 @@ export function mountFeedbackView(t: Translate, showCards: boolean) {
       const actionWrap = element('div', 'flint-notification-actions')
       const actionBtn = element('button', 'flint-notification-action', notice.action.label)
       actionBtn.type = 'button'
+      let handled = false
       actionBtn.addEventListener('click', () => {
+        if (handled) return
+        handled = true
         remove()
-        try { notice.action!.onSelect() } catch { console.error('Flint notification action failed.') }
+        void Promise.resolve().then(() => notice.action!.onSelect()).catch(() => {
+          console.error('Flint notification action failed.')
+        })
       })
       actionWrap.append(actionBtn)
       content.append(actionWrap)

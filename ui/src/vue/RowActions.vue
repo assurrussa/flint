@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { onBeforeUnmount, ref, useId } from 'vue'
+import { onBeforeUnmount, ref, useId, watch } from 'vue'
 
 import { attachFloatingPosition } from '../shared/popoverPosition.ts'
 import Icon from './Icon.vue'
 
-defineProps<{ label: string, inline?: boolean }>()
+const props = defineProps<{ label: string, inline?: boolean }>()
 const id = useId()
 const trigger = ref<HTMLButtonElement | null>(null)
 const popup = ref<HTMLDivElement | null>(null)
@@ -19,6 +19,13 @@ function onToggle(event: Event) {
   detach?.()
   detach = state === 'open' ? attachFloatingPosition(trigger.value, popup.value, 'end') : undefined
 }
+
+watch(() => props.inline, inline => {
+  if (inline) {
+    detach?.()
+    detach = undefined
+  }
+})
 
 onBeforeUnmount(() => {
   detach?.()

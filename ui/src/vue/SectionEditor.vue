@@ -105,7 +105,7 @@ function manualFieldStub(field: SectionFieldSpec): Field {
         :aria-describedby="error ? `${baseId}-${field.key}-error` : undefined"
         @change="setValue(field.key, ($event.target as HTMLSelectElement).value)"
       >
-        <option v-if="!field.required" value="">{{ field.placeholder ?? t('Choose an option') }}</option>
+        <option v-if="!field.required || !value" value="" :disabled="!!field.required">{{ field.placeholder ?? t('Choose an option') }}</option>
         <option v-for="opt in field.options ?? []" :key="opt.value" :value="opt.value" :disabled="opt.disabled">
           {{ localized(locale.language, opt.label, opt.labels) }}
         </option>

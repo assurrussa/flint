@@ -1,5 +1,4 @@
-import { lazy, Suspense } from 'react'
-import { type ComponentType, useEffect, useState } from 'react'
+import { lazy, Suspense, type ComponentType, useEffect, useRef, useState } from 'react'
 import registeredFields from 'virtual:flint-fields'
 
 import { acceptText, textLimit } from '../form/length.ts'
@@ -90,24 +89,58 @@ export function EditorField({ prefix, field, record, slug, translation, previewA
   const [quickCreateOpen, setQuickCreateOpen] = useState(false)
   const [quickCreateBtn, setQuickCreateBtn] = useState<HTMLButtonElement | null>(null)
   const [morphTypeDraft, setMorphTypeDraft] = useState('')
+  const [actionFileError, setActionFileError] = useState('')
+  const actionFileInput = useRef<HTMLInputElement>(null)
+  const actionFileSeq = useRef(0)
   useEffect(() => setRejected(false), [value, field.key])
+  useEffect(() => { setMorphTypeDraft(''); setActionFileError('') }, [field.key])
   const morphValue = field.kind === 'morph_to' && typeof value === 'string' ? value : ''
   const morphColon = morphValue.indexOf(':')
-  const morphType = morphColon > 0 ? morphValue.slice(0, morphColon) : morphTypeDraft
-  const morphTargets = field.morph?.targets ?? []
+  const morphDerivedType = morphColon > 0 ? morphValue.slice(0, morphColon) : ''
+  useEffect(() => {
+    if (morphDerivedType) setMorphTypeDraft(morphDerivedType)
+  }, [morphDerivedType])
+  const morphType = morphDerivedType || morphTypeDraft
+  const morphTargets = field.morphTargets ?? []
   const morphOptions = field.kind === 'morph_to' && options && morphType
     ? options.filter(choice => choice.value.startsWith(morphType + ':'))
     : []
   function readActionFile(file?: File) {
-    if (!file) return onChange(null)
+    actionFileSeq.current += 1
+    const seq = actionFileSeq.current
+    setActionFileError('')
+    if (!file) {
+      onChange(null)
+      return
+    }
+    const maxBytes = field.actionFile?.maxBytes
+    if (maxBytes && file.size > maxBytes) {
+      setActionFileError(t('File exceeds the maximum allowed size.'))
+      if (actionFileInput.current) actionFileInput.current.value = ''
+      onChange(null)
+      return
+    }
     const reader = new FileReader()
     reader.onload = () => {
+      if (seq !== actionFileSeq.current) return
       const result = typeof reader.result === 'string' ? reader.result : ''
       const comma = result.indexOf(',')
       const dataBase64 = comma >= 0 ? result.slice(comma + 1) : result
       onChange({ name: file.name, contentType: file.type || 'application/octet-stream', dataBase64 })
     }
+    reader.onerror = () => {
+      if (seq !== actionFileSeq.current) return
+      setActionFileError(t('Could not read the selected file.'))
+      if (actionFileInput.current) actionFileInput.current.value = ''
+      onChange(null)
+    }
     reader.readAsDataURL(file)
+  }
+  function clearActionFile() {
+    actionFileSeq.current += 1
+    setActionFileError('')
+    if (actionFileInput.current) actionFileInput.current.value = ''
+    onChange(null)
   }
   const limit = textLimit(field, value, rejected, t)
   function editText(input: HTMLTextAreaElement | HTMLInputElement) {
@@ -172,7 +205,8 @@ export function EditorField({ prefix, field, record, slug, translation, previewA
             : <p className="flint-field-hint">{t('Save this record first to manage gallery items.')}</p>)
         : field.kind === 'morph_to'
           ? <div className="flint-morph-field">
-              <select id={id + '-type'} aria-label={`${label} — ${t('Select type')}`} disabled={disabled}
+              <select id={id + '-type'} aria-label={`${label} — ${t('Select type')}`}
+                aria-invalid={!!error || undefined} aria-describedby={errorID} disabled={disabled}
                 value={morphType} onChange={event => {
                   const nextType = event.currentTarget.value
                   setMorphTypeDraft(nextType)
@@ -181,20 +215,20 @@ export function EditorField({ prefix, field, record, slug, translation, previewA
                 <option value="">{t('Select type')}</option>
                 {morphTargets.map(target => <option key={target.type} value={target.type}>{localized(language, target.label, target.labels)}</option>)}
               </select>
-              <select {...attributes} disabled={disabled || !morphType} value={morphValue}
-                onChange={event => onChange(event.currentTarget.value || null)}>
-                <option value="">{t('Choose an option')}</option>
-                {morphOptions.map(choice => <option key={choice.value} value={choice.value} disabled={choice.disabled}>{choice.label}</option>)}
-              </select>
+              <ChoicePicker id={id} label={label} choices={morphOptions} value={morphValue || null}
+                placeholder={t('Choose an option')} listOnly={false} multiple={false}
+                required={field.required} nullable={!field.required} disabled={disabled || !morphType}
+                errorId={errorID} onChange={next => onChange(typeof next === 'string' && next ? next : null)} />
             </div>
         : field.kind === 'action_file'
           ? <div className="flint-action-file">
-              <input {...attributes} type="file" accept={field.actionFile?.accept?.join(',')}
+              <input {...attributes} ref={actionFileInput} type="file" accept={field.actionFile?.mediaTypes?.join(',')}
                 onChange={event => readActionFile(event.currentTarget.files?.[0])} />
+              {actionFileError && <p className="flint-field-error">{actionFileError}</p>}
               {value && typeof value === 'object' && !Array.isArray(value) && typeof value.name === 'string' && (
                 <div className="flint-action-file-meta">
                   <span>{value.name}</span>
-                  <button type="button" className="flint-clear" disabled={disabled} onClick={() => onChange(null)}>{t('Clear value')}</button>
+                  <button type="button" className="flint-clear" disabled={disabled} onClick={clearActionFile}>{t('Clear value')}</button>
                 </div>
               )}
             </div>
@@ -262,7 +296,7 @@ export function EditorField({ prefix, field, record, slug, translation, previewA
                 onChange={event => {
                   editText(event.currentTarget)
                 }} />}
-      {translation && !disabled && <Suspense fallback={null}>
+      {translation && !disabled && <Suspense fallback={<Skeleton variant="text" lines={1} />}>
         <TranslationDraft key={translation.key} target={translation} maxLength={field.maxLength} accept={onChange} />
       </Suspense>}
       {slug?.preview && <p className="flint-field-hint" id={id + '-slug'}>{slug.preview}</p>}
@@ -275,7 +309,7 @@ export function EditorField({ prefix, field, record, slug, translation, previewA
         <span>{hint}</span>
         {/^-?\d+$/.test(String(value)) && <span className="flint-money-preview">{display(value, language, field.currency)}</span>}
       </p>}
-      {!field.rating && !field.upload && !field.gallery && !field.tree && !choices && field.nullable && !field.required && value != null && (
+      {!field.rating && !field.upload && !field.gallery && !field.tree && field.kind !== 'action_file' && field.kind !== 'morph_to' && !choices && field.nullable && !field.required && value != null && (
         <button className="flint-clear" type="button" disabled={disabled} onClick={() => onChange(null)}>
           {t('Clear value')}
         </button>

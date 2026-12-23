@@ -20,8 +20,9 @@ import { formatJSONDraft, parseJSONDraft, rfc3339ToLocalInput } from '../shared/
 import type { MediaProcessingStatus, UploadStatus } from '../shared/tusUpload.ts'
 import ChoicePicker from './ChoicePicker.vue'
 import TreePicker from './TreePicker.vue'
-const TranslationDraft = defineAsyncComponent(() => import('./TranslationDraft.vue'))
-const GalleryEditor = defineAsyncComponent(() => import('./GalleryEditor.vue'))
+import Skeleton from './Skeleton.vue'
+const TranslationDraft = defineAsyncComponent({ loader: () => import('./TranslationDraft.vue'), loadingComponent: Skeleton, delay: 100 })
+const GalleryEditor = defineAsyncComponent({ loader: () => import('./GalleryEditor.vue'), loadingComponent: Skeleton, delay: 100 })
 import ResourceFileField from './ResourceFileField.vue'
 import HtmlEditor from './HtmlEditor.vue'
 import RichTextField from './RichTextField.vue'
@@ -31,9 +32,9 @@ import JSONRepeaterField from './JSONRepeaterField.vue'
 import TagsField from './TagsField.vue'
 import PivotFieldsEditor from './PivotFieldsEditor.vue'
 import QuickCreateModal from './QuickCreateModal.vue'
-const MarkdownEditor = defineAsyncComponent(() => import('./MarkdownEditor.vue'))
-const CodeEditor = defineAsyncComponent(() => import('./CodeEditor.vue'))
-const Rating = defineAsyncComponent(() => import('./Rating.vue'))
+const MarkdownEditor = defineAsyncComponent({ loader: () => import('./MarkdownEditor.vue'), loadingComponent: Skeleton, delay: 100 })
+const CodeEditor = defineAsyncComponent({ loader: () => import('./CodeEditor.vue'), loadingComponent: Skeleton, delay: 100 })
+const Rating = defineAsyncComponent({ loader: () => import('./Rating.vue'), loadingComponent: Skeleton, delay: 100 })
 import { useLocale } from './locale.ts'
 
 const props = defineProps<{
@@ -83,12 +84,23 @@ const emit = defineEmits<{
 const quickCreateOpen = ref(false)
 const quickCreateBtn = ref<HTMLButtonElement | null>(null)
 const morphTypeDraft = ref('')
+const actionFileError = ref('')
+const actionFileInput = ref<HTMLInputElement | null>(null)
+let actionFileSeq = 0
 const morphValue = computed(() => props.field.kind === 'morph_to' && typeof props.modelValue === 'string' ? props.modelValue : '')
-const morphType = computed(() => {
+const morphDerivedType = computed(() => {
   const idx = morphValue.value.indexOf(':')
-  return idx > 0 ? morphValue.value.slice(0, idx) : morphTypeDraft.value
+  return idx > 0 ? morphValue.value.slice(0, idx) : ''
 })
-const morphTargets = computed(() => props.field.morph?.targets ?? [])
+watch(morphDerivedType, next => {
+  if (next) morphTypeDraft.value = next
+}, { immediate: true })
+watch(() => props.field.key, () => {
+  morphTypeDraft.value = ''
+  actionFileError.value = ''
+})
+const morphType = computed(() => morphDerivedType.value || morphTypeDraft.value)
+const morphTargets = computed(() => props.field.morphTargets ?? [])
 const morphOptions = computed(() => props.field.kind === 'morph_to' && props.choices && morphType.value
   ? props.choices.filter(choice => choice.value.startsWith(morphType.value + ':'))
   : [])
@@ -101,19 +113,42 @@ function onMorphTypeChange(event: Event) {
   emit('update:modelValue', null)
 }
 function onActionFileChange(event: Event) {
+  actionFileSeq += 1
+  const seq = actionFileSeq
+  actionFileError.value = ''
   const file = (event.currentTarget as HTMLInputElement).files?.[0]
   if (!file) {
     emit('update:modelValue', null)
     return
   }
+  const maxBytes = props.field.actionFile?.maxBytes
+  if (maxBytes && file.size > maxBytes) {
+    actionFileError.value = t('File exceeds the maximum allowed size.')
+    if (actionFileInput.value) actionFileInput.value.value = ''
+    emit('update:modelValue', null)
+    return
+  }
   const reader = new FileReader()
   reader.onload = () => {
+    if (seq !== actionFileSeq) return
     const result = typeof reader.result === 'string' ? reader.result : ''
     const comma = result.indexOf(',')
     const dataBase64 = comma >= 0 ? result.slice(comma + 1) : result
     emit('update:modelValue', { name: file.name, contentType: file.type || 'application/octet-stream', dataBase64 })
   }
+  reader.onerror = () => {
+    if (seq !== actionFileSeq) return
+    actionFileError.value = t('Could not read the selected file.')
+    if (actionFileInput.value) actionFileInput.value.value = ''
+    emit('update:modelValue', null)
+  }
   reader.readAsDataURL(file)
+}
+function clearActionFile() {
+  actionFileSeq += 1
+  actionFileError.value = ''
+  if (actionFileInput.value) actionFileInput.value.value = ''
+  emit('update:modelValue', null)
 }
 function onQuickCreated(created: { id: string; label: string }) {
   quickCreateOpen.value = false
@@ -216,21 +251,23 @@ function update(event: Event) {
     </template>
     <div v-else-if="field.kind === 'morph_to'" class="flint-morph-field">
       <select :id="id + '-type'" :aria-label="`${localized(locale.language, field.label, field.labels)} — ${t('Select type')}`"
+              :aria-invalid="!!error || undefined" :aria-describedby="errorID"
               :disabled="disabled" :value="morphType" @change="onMorphTypeChange">
         <option value="">{{ t('Select type') }}</option>
         <option v-for="target in morphTargets" :key="target.type" :value="target.type">{{ localized(locale.language, target.label, target.labels) }}</option>
       </select>
-      <select v-bind="attributes" :disabled="disabled || !morphType" :value="morphValue"
-              @change="emit('update:modelValue', ($event.currentTarget as HTMLSelectElement).value || null)">
-        <option value="">{{ t('Choose an option') }}</option>
-        <option v-for="choice in morphOptions" :key="choice.value" :value="choice.value" :disabled="choice.disabled">{{ choice.label }}</option>
-      </select>
+      <ChoicePicker :id="id" :label="localized(locale.language, field.label, field.labels)"
+                    :choices="morphOptions" :model-value="morphValue || null"
+                    :placeholder="t('Choose an option')" :list-only="false" :multiple="false"
+                    :required="field.required" :nullable="!field.required" :disabled="disabled || !morphType"
+                    :error-id="errorID" @update:model-value="emit('update:modelValue', typeof $event === 'string' && $event ? $event : null)" />
     </div>
     <div v-else-if="field.kind === 'action_file'" class="flint-action-file">
-      <input v-bind="attributes" type="file" :accept="field.actionFile?.accept?.join(',')" @change="onActionFileChange">
+      <input ref="actionFileInput" v-bind="attributes" type="file" :accept="field.actionFile?.mediaTypes?.join(',')" @change="onActionFileChange">
+      <p v-if="actionFileError" class="flint-field-error">{{ actionFileError }}</p>
       <div v-if="actionFileName" class="flint-action-file-meta">
         <span>{{ actionFileName }}</span>
-        <button type="button" class="flint-clear" :disabled="disabled" @click="emit('update:modelValue', null)">{{ t('Clear value') }}</button>
+        <button type="button" class="flint-clear" :disabled="disabled" @click="clearActionFile">{{ t('Clear value') }}</button>
       </div>
     </div>
     <TreePicker v-else-if="field.tree" :id="id" :source="treeUrl" :choices="choices"
@@ -292,7 +329,7 @@ function update(event: Event) {
       <span>{{ hint }}</span>
       <span v-if="/^-?\d+$/.test(String(modelValue))" class="flint-money-preview">{{ display(modelValue, locale.language, field.currency) }}</span>
     </p>
-    <button v-if="!field.rating && !field.upload && !field.gallery && !field.tree && !choices && field.nullable && !field.required && modelValue != null" class="flint-clear" type="button"
+    <button v-if="!field.rating && !field.upload && !field.gallery && !field.tree && field.kind !== 'action_file' && field.kind !== 'morph_to' && !choices && field.nullable && !field.required && modelValue != null" class="flint-clear" type="button"
             :disabled="disabled" @click="emit('update:modelValue', null)">{{ t('Clear value') }}</button>
     <TranslationDraft v-if="translation && !disabled" :key="translation.key" :target="translation"
                       :max-length="field.maxLength" @accept="emit('update:modelValue', $event)" />
