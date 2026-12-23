@@ -190,7 +190,16 @@ decisions. A local pass or a verified RC always has `releaseReady: false`.
 Configuration-specific Playwright and Go skips are listed separately in
 the evidence. The six invitation and diagnostic runs are mandatory.
 Each of the 19 remaining Playwright skips needs a matching successful
-execution in another configuration. Review [the allowed cases](../testdata/release/optional.json)
+execution in another configuration. In `check-all.json`, inspect
+`result.browser.required` for the six passing cases and
+`result.browser.alternatives` for one `skipped` and `passed` pair per
+configuration skip. Each case identifies its project, spec and title.
+Repeated skips retain separate entries. The cross-host appearance test
+runs in the React project and covers both clients. The report includes
+only known case identifiers and omits the raw browser logs. Bundle
+verification checks these records again before local publication.
+
+Review [the allowed cases](../testdata/release/optional.json)
 with each test change. A missing mandatory step, unexpected skip, failed
 command, missing proof, changed checkout or altered archive blocks acceptance.
 Keep reports in trusted storage. Checksums detect accidental changes and

@@ -45,6 +45,34 @@ def one(directory, pattern):
     return json.loads(files[0].read_text())
 
 
+def browser_case(project, spec, title):
+    return dict(project=project, spec=spec, title=title)
+
+
+def alternate_projects(name):
+    client, spec, title = name.split(' ', 2)
+    # The cross-host appearance case opens both apps in the React project.
+    if spec == 'appearance':
+        client = 'react'
+    return ((client, spec, title), ('custom-' + client, spec, title))
+
+
+def browser_pair(name, alternative):
+    return dict(skipped=browser_case(*name.split(' ', 2)), passed=browser_case(*alternative))
+
+
+def verify_browser_evidence(data):
+    require(isinstance(data, dict) and data.get('required') == [browser_case(*case) for case in sorted(REQUIRED)],
+            'Incomplete required browser evidence')
+    names, pairs = data.get('optional'), data.get('alternatives')
+    require(isinstance(names, list) and all(isinstance(name, str) for name in names)
+            and not (Counter(names) - Counter(OPTIONAL['browser'])) and isinstance(pairs, list)
+            and len(pairs) == len(names) == data.get('skipped'), 'Incomplete alternative browser evidence')
+    for name, pair in zip(names, pairs):
+        require(any(pair == browser_pair(name, case) for case in alternate_projects(name)),
+                'Wrong alternative browser project or configuration')
+
+
 def browser(log, allow_optional=False):
     def total(pattern):
         return sum(map(int, re.findall(pattern, log, re.M)))
@@ -56,19 +84,21 @@ def browser(log, allow_optional=False):
     names = Counter(' '.join(title) for title in titles)
     allowed = Counter(OPTIONAL['browser']) if allow_optional else Counter()
     require(sum(names.values()) == skipped and not (names - allowed), 'Unexpected browser skip')
+    result = dict(passed=passed, skipped=skipped, optional=sorted(names.elements()),
+                  skipReason='Separate browser project or configuration' if skipped else None)
     if allow_optional:
         passed_tests = passed_cases(log)
         require(REQUIRED <= passed_tests, 'Missing diagnostics or invitation browser tests')
-        # A configuration skip is valid only with positive evidence from the
-        # matching project. The single cross-host appearance case opens both apps.
+        # Only project known cases into the report. Other titles can contain
+        # private data. Even if a skip disappears, its alternate must still run.
+        matches = {}
         for name in allowed:
-            client, spec, title = name.split(' ', 2)
-            if spec == 'appearance':
-                client = 'react'
-            require((client, spec, title) in passed_tests or ('custom-' + client, spec, title) in passed_tests,
-                    'Missing alternative browser project or configuration')
-    return dict(passed=passed, skipped=skipped, optional=sorted(names.elements()),
-                skipReason='Separate browser project or configuration' if skipped else None)
+            match = next((case for case in alternate_projects(name) if case in passed_tests), None)
+            require(match is not None, 'Missing alternative browser project or configuration')
+            matches[name] = match
+        result['required'] = [browser_case(*case) for case in sorted(REQUIRED)]
+        result['alternatives'] = [browser_pair(name, matches[name]) for name in result['optional']]
+    return result
 
 
 def section_cells(log):
