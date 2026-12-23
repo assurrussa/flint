@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"slices"
 	"strconv"
+	"time"
 
 	laravel "go.laravel.com"
 	"go.laravel.com/config"
@@ -146,11 +147,13 @@ func adminConfig(c panelConfig) modadminauth.Config {
 	}
 }
 
+const ownerSyncTimeout = 2 * time.Second
+
 func (p *Panel) adminHooks() modadminauth.HostHooks {
 	return modadminauth.HostHooks{
 		UsesBuiltInAccess:  p.setupUsesBuiltInAccess,
 		PublishOwnerChange: p.publishAdminOwnerChange,
-		NotifyAccessChange: p.Access().NotifyChange,
+		NotifyAccessChange: p.notifyInvitationAccessChange,
 		RealtimeContext:    p.independentRealtimeContext,
 		Registration: func() (string, bool) {
 			if ops := p.operations.Load(); ops != nil {
@@ -223,12 +226,27 @@ func (p *Panel) publishAdminOwnerChange(ctx context.Context, prefix string, gene
 		if err := runtime.PublishChange(ctx, generation); err != nil {
 			slog.WarnContext(ctx, "Flint owner change committed. The access catalog will refresh on schedule.")
 		}
+		waitCtx, cancel := context.WithTimeout(ctx, ownerSyncTimeout)
+		defer cancel()
+		if err := runtime.WaitGeneration(waitCtx, generation); err != nil {
+			slog.WarnContext(ctx, "Flint owner change committed. The local access snapshot will refresh on schedule.")
+		}
 		return
 	}
 	bus, err := p.accessBus(ctx, prefix)
 	if err != nil || rbaccache.Publish(ctx, bus, generation) != nil {
 		slog.WarnContext(ctx, "Flint owner change committed. The access catalog will refresh on schedule.")
 	}
+}
+
+func (p *Panel) notifyInvitationAccessChange(ctx context.Context, generation uint64) error {
+	err := p.Access().NotifyChange(ctx, generation)
+	if runtime := p.accessRuntime(); runtime != nil && generation > 0 {
+		waitCtx, cancel := context.WithTimeout(ctx, ownerSyncTimeout)
+		defer cancel()
+		_ = runtime.WaitGeneration(waitCtx, generation)
+	}
+	return err
 }
 
 func (p *Panel) independentRealtimeContext(ctx context.Context) (context.Context, error) {
