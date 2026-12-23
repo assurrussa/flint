@@ -39,9 +39,6 @@ def rc_sdk_versions(source, target, before, after, env, repo=Path('.')):
 
 def build_sdk(source, version=None):
     """Only Git archive exports are rebuilt for the versioned matrix."""
-    node_modules = source / 'ui/node_modules'
-    if not node_modules.exists():
-        node_modules.symlink_to((Path.cwd() / 'ui/node_modules').resolve(), target_is_directory=True)
     npm_bin = os.environ.get('NPM', 'npm')
     env = fixture_environment()
     if version:
@@ -49,6 +46,13 @@ def build_sdk(source, version=None):
         env.pop('FLINT_CANDIDATE_RC', None)
         if '-rc.' in version:
             env['FLINT_CANDIDATE_RC'] = version.split('.')[-1]
+    # Each exported revision owns its exact dependency tree and Vite cache.
+    # Never let npm ci remove an existing checkout's node_modules.
+    if source.resolve() != Path.cwd().resolve():
+        if (source / 'ui/node_modules').is_symlink():
+            raise ValueError('Refusing shared upgrade dependencies')
+        subprocess.run([npm_bin, '--prefix', source / 'ui', 'ci', '--prefer-offline', '--no-audit', '--no-fund'],
+                       check=True, env=env)
     for script in ('build', 'pack-sdk'):
         subprocess.run([npm_bin, '--prefix', source / 'ui', 'run', script], check=True, env=env)
     if version:

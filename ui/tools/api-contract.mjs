@@ -4,6 +4,15 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import ts from 'typescript'
 
+export function referenceVersion(clients, expected = clients[0]?.identity.version) {
+  for (const { client, identity, bundle } of clients) {
+    if (!expected || identity.version !== expected || bundle.sdkVersion !== expected) {
+      throw new Error('Mismatched SDK version for ' + client + '. Run make ui-build with the selected FLINT_SDK_VERSION.')
+    }
+  }
+  return expected
+}
+
 export function compare(before, after) {
   const removed = Object.keys(before).filter(key => !Object.hasOwn(after, key))
   const changed = Object.keys(before).filter(key => Object.hasOwn(after, key) && before[key] !== after[key])

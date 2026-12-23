@@ -12,7 +12,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from release_policy import BASELINE, PINS, matrix_source, supported
+from release_modules import CORE
+from release_policy import BASELINE, PINS, SERIES, matrix_source, supported
 from upgrade_client import (archive_proof, check_integrity, check_package, check_unchanged, installed_package,
                             snapshot, sources, vite_update)
 from upgrade_database import SQLite
@@ -26,6 +27,10 @@ class UpgradeChecks(unittest.TestCase):
         scratch = tempfile.TemporaryDirectory()
         self.addCleanup(scratch.cleanup)
         self.host = Path(scratch.name)
+        # Exercise the first-release contract independently of future live pins.
+        for override in (patch.dict(SERIES, {CORE: "v1.0.0"}), patch.dict(PINS, sdk="1.0.0", upgradeFrom=[])):
+            override.start()
+            self.addCleanup(override.stop)
 
     def test_rc_source_is_explicit_and_outside_stable_guarantees(self):
         source = "v1.0.0-rc.3"
@@ -77,6 +82,11 @@ class UpgradeChecks(unittest.TestCase):
 
         def npm(args, *, check, env):
             version = env["FLINT_SDK_VERSION"]
+            if args[3] == "ci":
+                self.assertEqual(args[2], self.host / version / "ui")
+                self.assertFalse((args[2] / "node_modules").exists())
+                seen.append(("ci", version, env.get("FLINT_CANDIDATE_RC")))
+                return
             seen.append((args[-1], version, env.get("FLINT_CANDIDATE_RC")))
             if args[-1] == "build":
                 for client in ("react", "vue"):
@@ -98,13 +108,20 @@ class UpgradeChecks(unittest.TestCase):
                 source = self.host / version
                 (source / "ui").mkdir(parents=True)
                 build_sdk(source, version)
-                self.assertEqual(seen[-2:], [(cmd, version, candidate) for cmd in ("build", "pack-sdk")])
+                self.assertEqual(seen[-3:], [(cmd, version, candidate) for cmd in ("ci", "build", "pack-sdk")])
             self.assertEqual(os.environ["FLINT_CANDIDATE_RC"], "4")
             with patch("upgrade_sdk.subprocess.run"):
                 self.assertRaisesRegex(ValueError, "expected upgrade SDK", build_sdk, source, "1.0.0-rc.3")
                 components = "ui/sdk/flint-vue-components.tgz"
                 shutil.copyfile(self.host / "1.0.0-rc.3" / components, source / components)
                 self.assertRaisesRegex(ValueError, "flint-vue-components", build_sdk, source, "1.0.0")
+
+    def test_upgrade_cannot_replace_shared_node_modules(self):
+        (self.host / "ui").mkdir()
+        (self.host / "ui/node_modules").symlink_to(Path.cwd() / "ui/node_modules")
+        with patch("upgrade_sdk.subprocess.run") as run:
+            self.assertRaisesRegex(ValueError, "shared upgrade dependencies", build_sdk, self.host, "1.0.0")
+            run.assert_not_called()
 
     def test_vite_update_uses_the_selected_client_without_editing_host_files(self):
         for client, version in (("react", "8.3.8"), ("vue", "8.4.0")):

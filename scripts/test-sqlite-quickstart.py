@@ -114,6 +114,13 @@ def verify_quickstart_docs():
     if re.findall(assets_re, posts_text, re.M) != [core_version]:
         raise SystemExit('docs/posts-tutorial.md must pin the same flint-assets version')
 
+    setup = ['cp .env.example .env', 'go mod tidy', 'go run . key:generate',
+             f'go get {MODULE}@{core_version}', f'go get {ASSETS_MODULE}@{core_version}']
+    commands = [line for block in re.findall(r'```sh\n(.*?)\n```', posts_text, re.S)
+                for line in block.splitlines() if line in setup]
+    if commands[:len(setup)] != setup:
+        raise SystemExit('docs/posts-tutorial.md must tidy the SQLite driver before generating the key')
+
     integrations_en = (ROOT / 'docs/integrations.md').read_text()
     documented_versions(core_version, integrations_en)
 
