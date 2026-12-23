@@ -5,6 +5,7 @@ from contextlib import closing
 import json
 import os
 from pathlib import Path
+import re
 import secrets
 import shutil
 import socket
@@ -32,6 +33,56 @@ def run(*args, cwd=host, env=None, capture=False):
                           stdout=subprocess.PIPE if capture else None).stdout
 
 
+def ensure_ui_artifacts(source, rev):
+    if (source / "ui/sdk/flint-react.tgz").is_file() and (source / "ui/dist/react/flint-manifest.json").is_file():
+        return
+    repo = Path.cwd()
+    head_ui = run("git", "rev-parse", "HEAD:ui", cwd=repo, capture=True).strip()
+    rev_ui = run("git", "rev-parse", "--verify", "--end-of-options", f"{rev}:ui", cwd=repo, capture=True).strip()
+    ui_clean = not run("git", "status", "--porcelain", "--", "ui", cwd=repo, capture=True).strip()
+    if (
+        rev_ui == head_ui
+        and ui_clean
+        and (repo / "ui/sdk/flint-react.tgz").is_file()
+        and (repo / "ui/dist/react/flint-manifest.json").is_file()
+    ):
+        for sub in ("dist", "sdk"):
+            dst = source / "ui" / sub
+            if dst.exists():
+                shutil.rmtree(dst)
+            shutil.copytree(repo / "ui" / sub, dst)
+        return
+    node_modules = source / "ui/node_modules"
+    if not node_modules.exists():
+        node_modules.symlink_to((repo / "ui/node_modules").resolve(), target_is_directory=True)
+    npm_bin = os.environ.get("NPM", "npm")
+    run(npm_bin, "--prefix", source / "ui", "run", "build", cwd=repo)
+    run(npm_bin, "--prefix", source / "ui", "run", "pack-sdk", cwd=repo)
+
+
+def rewrite_adapter_mod(text, version):
+    out = []
+    in_replace = False
+    for line in text.splitlines():
+        stripped = line.strip()
+        if in_replace:
+            if stripped == ")":
+                in_replace = False
+            continue
+        if stripped.startswith("replace ("):
+            in_replace = True
+            continue
+        if stripped.startswith("replace "):
+            continue
+        line = re.sub(
+            r"(github\.com/assurrussa/flint(?:/integrations/[a-z0-9_-]+)?)\s+\S+",
+            rf"\1 {version}",
+            line,
+        )
+        out.append(line)
+    return "\n".join(out) + "\n"
+
+
 def publish(source, version):
     # Match the release surface of test-backoffice.sh, including embedded SDKs.
     out = work / "proxy" / module / "@v"
@@ -44,7 +95,7 @@ def publish(source, version):
     files = [source / "go.mod", source / "go.sum", *source.glob("*.go")]
     for name in (
         "ai", "appearance", "authhub", "authmail", "ext", "oidc", "sociallogin", "cmd", "crud", "dashboard", "datagrid", "form",
-        "internal", "locks", "notifyhub", "otp", "realtime", "resource", "tags", "telemetry", "inspector", "workflows",
+        "internal", "locks", "mcp", "notifyhub", "otp", "realtime", "resource", "tags", "telemetry", "inspector", "workflows",
         "views", "ui/dist", "ui/scaffold", "ui/sdk", "ui/src/native",
     ):
         if (source / name).exists():
@@ -53,6 +104,40 @@ def publish(source, version):
         for path in sorted(files):
             if path.is_file() and not path.name.endswith("_test.go"):
                 archive.write(path, f"{module}@{version}/{path.relative_to(source).as_posix()}")
+
+    adapters = []
+    integrations_dir = source / "integrations"
+    if integrations_dir.is_dir():
+        for adapter in sorted(integrations_dir.iterdir()):
+            if not (adapter / "go.mod").is_file():
+                continue
+            adapter_mod = f"{module}/integrations/{adapter.name}"
+            adapters.append(adapter_mod)
+            aout = work / "proxy" / adapter_mod / "@v"
+            aout.mkdir(parents=True, exist_ok=True)
+            mod_text = rewrite_adapter_mod((adapter / "go.mod").read_text(), version)
+            (aout / (version + ".mod")).write_text(mod_text)
+            (aout / (version + ".info")).write_text(json.dumps(info))
+            with (aout / "list").open("a") as versions:
+                print(version, file=versions)
+            with zipfile.ZipFile(aout / (version + ".zip"), "w", zipfile.ZIP_DEFLATED) as archive:
+                for path in sorted(adapter.rglob("*")):
+                    if path.is_file() and not path.name.endswith("_test.go"):
+                        rel = path.relative_to(adapter).as_posix()
+                        data = mod_text.encode() if rel == "go.mod" else path.read_bytes()
+                        archive.writestr(f"{adapter_mod}@{version}/{rel}", data)
+    return adapters
+
+
+def merge_sums(source):
+    sums = set((host / "go.sum").read_text().splitlines()) if (host / "go.sum").is_file() else set()
+    if (source / "go.sum").is_file():
+        sums.update((source / "go.sum").read_text().splitlines())
+    integrations_dir = source / "integrations"
+    if integrations_dir.is_dir():
+        for sumfile in sorted(integrations_dir.glob("*/go.sum")):
+            sums.update(sumfile.read_text().splitlines())
+    (host / "go.sum").write_text("\n".join(sorted(s for s in sums if s.strip())) + "\n")
 
 
 def install_host():
@@ -66,13 +151,27 @@ def install_host():
     for path in host.rglob("*.go"):
         path.write_text(path.read_text().replace(module + "/examples/starter", "example.test/upgrade"))
     shutil.copy(fixtures / "main.go", host)
-    lines = (starter / "go.mod").read_text().splitlines()
-    with (host / "go.mod").open("w") as manifest:
-        print("module example.test/upgrade\n", file=manifest)
-        print(next(line for line in lines if line.startswith("go ")), file=manifest)
-        for package in ("go.laravel.com", "github.com/assurrussa/gowebsocket", "github.com/klauspost/compress"):
-            print("require", next(line.strip() for line in lines if line.strip().startswith(package + " ")), file=manifest)
+    raw_mod = (starter / "go.mod").read_text()
+    out_lines = []
+    in_replace = False
+    for line in raw_mod.splitlines():
+        stripped = line.strip()
+        if in_replace:
+            if stripped == ")":
+                in_replace = False
+            continue
+        if stripped.startswith("replace ("):
+            in_replace = True
+            continue
+        if stripped.startswith("replace "):
+            continue
+        if stripped.startswith("module "):
+            out_lines.append("module example.test/upgrade")
+            continue
+        out_lines.append(line)
+    (host / "go.mod").write_text("\n".join(out_lines) + "\n")
     shutil.copy(starter / "go.sum", host)
+    merge_sums(previous)
     web = host / "web"
     web.mkdir()
     for name in ("package.json", "package-lock.json", "vite.config.js", "host.js", "category-live.js", "upload-live.js"):
@@ -96,10 +195,15 @@ def build_client(client, ext, source, upgrade):
         old = archive(ui, previous, "before upgrade")
         check_integrity(ui, old, "before upgrade")
     run("go", "run", module + "/cmd/flint-ui", "-client", client)
-    if not (source / "ui/scaffold" / client / "package-lock.json").exists():
+    has_lock = (source / "ui/scaffold" / client / "package-lock.json").exists()
+    if not has_lock:
         # Releases after flint-assets decoupling ship npm SDKs instead of embedding
         # flint-sdk.tgz inside the Go module; stage the candidate archive locally.
         shutil.copyfile(source / "ui/sdk" / f"flint-{client}.tgz", ui / "flint-sdk.tgz")
+        pkg_path = ui / "package.json"
+        pkg = json.loads(pkg_path.read_text())
+        pkg["dependencies"][f"@assurrussa/flint-{client}"] = "file:flint-sdk.tgz"
+        pkg_path.write_text(json.dumps(pkg, indent=2) + "\n")
     sdk = archive(ui, source, stage)
     if upgrade:
         if old == sdk:
@@ -123,6 +227,8 @@ export default defineConfig(() => flintBuild('{client}', {{
   extensions: [{{ id: 'shop', messages: {{ en: {{ 'catalog.guide': 'Category guide', 'catalog.codeHint': 'Names use uppercase.' }} }} }}],
 }}))
 """)
+        if not has_lock:
+            npm(ui, "install", "--package-lock-only", "./flint-sdk.tgz")
     check_integrity(ui, sdk, stage)
     npm(ui, "ci")
     npm(ui, "run", "typecheck")
@@ -132,12 +238,15 @@ export default defineConfig(() => flintBuild('{client}', {{
 
 
 def build(source, version, upgrade):
-    publish(source, version)
+    adapters = publish(source, version)
     # As in the clean consumer, keep upstream sums when a dependency changes.
-    sums = set((host / "go.sum").read_text().splitlines())
-    sums.update((source / "go.sum").read_text().splitlines())
-    (host / "go.sum").write_text("\n".join(sorted(sums)) + "\n")
-    run("go", "mod", "edit", f"-require={module}@{version}")
+    merge_sums(source)
+    host_mod = (host / "go.mod").read_text()
+    edit_args = [f"-require={module}@{version}"]
+    for adapter_mod in adapters:
+        if re.search(rf"(?m)^\s*{re.escape(adapter_mod)}\s+", host_mod):
+            edit_args.append(f"-require={adapter_mod}@{version}")
+    run("go", "mod", "edit", *edit_args)
     run("go", "mod", "tidy")
     if run("go", "list", "-m", module, capture=True).strip() != f"{module} {version}":
         raise SystemExit("Expected the pinned release without a local replace directive")
@@ -244,6 +353,8 @@ def doctor(app, env, strict):
     print(f'{" ".join(args)} OK, {info["verifiedAssets"]} verified assets')
 
 
+ensure_ui_artifacts(previous, os.environ["FLINT_TEST_UPGRADE_FROM"])
+ensure_ui_artifacts(current, os.environ.get("FLINT_TEST_UPGRADE_TO") or "HEAD")
 install_host()
 build(previous, "v0.0.0-upgrade.1", False)
 original = sources(host)

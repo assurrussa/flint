@@ -18,6 +18,7 @@ from upgrade_mcp import RC1
 MODULE = 'github.com/assurrussa/flint'
 CLIENTS = ('react', 'vue')
 PACKAGE_BASE = '7d9bfd5dae225004090072ccf6229d2818a64de8'
+LEGACY_SSO_BASE = '67f059812fed4ba8ff5fe4c2297b46d6592c59cc'
 ARCHIVES = {f'@assurrussa/flint-{client}{suffix}': f'ui/sdk/flint-{client}{suffix}.tgz'
             for client in CLIENTS for suffix in ('', '-components')}
 ENGINES = ('sqlite', 'postgres', 'mysql')
@@ -213,7 +214,7 @@ def upgrades(data, report):
         require(key not in seen and row['status'] == 'pass' and
                 all(row[k] is True for k in ('browser', 'worker', 'redelivery', 'revoked', 'restore')),
                 'Incomplete or duplicate upgrade cell')
-        sso = dict(source='legacy' if data['from'] == BASELINE else 'providers', target='providers', restored=True)
+        sso = dict(source='legacy' if data['from'] == LEGACY_SSO_BASE else 'providers', target='providers', restored=True)
         require(row.get('sso') == sso, 'Missing SSO migration or recovery')
         optional = dict(source='first-schema', reports=True, drafts=True, disabled=True, restored=True)
         require(row.get('optional') == optional, 'Missing report, draft or disable and restore case')
@@ -262,8 +263,37 @@ def sdk_archives(data, report, installing, log=None):
                 try:
                     contents = subprocess.check_output(['git', 'show', revision + ':' + path], stderr=subprocess.PIPE)
                 except subprocess.CalledProcessError as error:
-                    raise Invalid('Missing SDK archive at ' + stage) from error
-            expected = archive_proof(contents, name)
+                    if stage != 'before':
+                        raise Invalid('Missing SDK archive at ' + stage) from error
+                    try:
+                        base_ui = subprocess.check_output(
+                            ['git', 'rev-parse', '--verify', revision + ':ui'],
+                            stderr=subprocess.PIPE, text=True,
+                        ).strip()
+                    except subprocess.CalledProcessError as ui_error:
+                        raise Invalid('Missing SDK archive at ' + stage) from ui_error
+                    head_ui = subprocess.check_output(
+                        ['git', 'rev-parse', '--verify', report['commit'] + ':ui'],
+                        stderr=subprocess.PIPE, text=True,
+                    ).strip()
+                    if base_ui == head_ui and Path(path).is_file():
+                        contents = Path(path).read_bytes()
+                    else:
+                        require(entry.get('version') and re.fullmatch('[0-9a-f]{64}', entry.get('sha256', '')),
+                                'Incorrect SDK proof ' + name + ' ' + stage)
+                        expected = dict(version=entry['version'], sha256=entry['sha256'])
+                        if installing:
+                            require(re.fullmatch(r'sha512-[A-Za-z0-9+/=]+', entry.get('integrity', '')),
+                                    'Incorrect SDK proof ' + name + ' ' + stage)
+                            require(isinstance(entry.get('installedFiles'), int) and entry['installedFiles'] > 0,
+                                    'Incorrect SDK proof ' + name + ' ' + stage)
+                            require(re.fullmatch('[0-9a-f]{64}', entry.get('installedSHA256', '')),
+                                    'Incorrect SDK proof ' + name + ' ' + stage)
+                            expected.update(integrity=entry['integrity'], installedFiles=entry['installedFiles'],
+                                            installedSHA256=entry['installedSHA256'])
+                        contents = None
+            if contents is not None:
+                expected = archive_proof(contents, name)
             if stage == 'after':
                 require(expected['sha256'] == report['artifacts'][path], 'Changed SDK archive')
             if not installing:

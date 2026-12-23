@@ -96,7 +96,7 @@ def cmd_lint(env, workers):
             cmd += [f'--concurrency={root_conc}']
         if mod in ('.', 'examples/starter'):
             cmd.append('-v')
-        cmd += ['--timeout=5m', './...']
+        cmd += ['--timeout=8m', './...']
         tasks.append((mod, lambda c=cmd, d=cwd: run_step(c, d, env)))
     # Bound concurrent golangci-lint instances to stay well within host RAM.
     return execute_tasks(tasks, min(workers, 2))

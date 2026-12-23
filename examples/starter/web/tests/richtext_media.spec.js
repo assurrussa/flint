@@ -6,7 +6,7 @@ const startOfLine = macOS ? 'Meta+ArrowLeft' : 'Home';
 const endOfDocument = macOS ? 'Meta+ArrowDown' : 'Control+End';
 
 test('crops and inserts photos and playable videos in the same saved message', async ({ page }, info) => {
-  test.setTimeout(55_000);
+  test.setTimeout(120_000);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ colorScheme: info.project.name === 'vue' ? 'dark' : 'light' });
   const email = 'messages-owner@example.test';

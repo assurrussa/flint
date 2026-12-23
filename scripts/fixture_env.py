@@ -7,6 +7,7 @@ def fixture_environment(*extra):
         "PATH", "HOME", "USER", "LANG", "TZ", "TMPDIR", "TMP", "TEMP", "XDG_CACHE_HOME",
         "XDG_CONFIG_HOME", "PYTHONPYCACHEPREFIX", "SYSTEMROOT", "SDKROOT", "DEVELOPER_DIR",
         "CC", "CXX", "GOARCH", "GOOS", "GOROOT", "GOPATH", "GOCACHE", "GOMODCACHE",
+        "GOLANGCI_LINT_CACHE",
         "GOTMPDIR", "GOMAXPROCS", "GOMEMLIMIT", "GOENV", "GOFLAGS", "GOTOOLCHAIN",
         "GOPROXY", "GONOPROXY", "GOPRIVATE", "GOSUMDB", "GONOSUMDB", "GOAUTH",
         "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy",

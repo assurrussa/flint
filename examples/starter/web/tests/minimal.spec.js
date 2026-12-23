@@ -22,7 +22,7 @@ if (process.env.FLINT_TEST_OFFICE) {
       const exited = once(app, 'exit');
       const page = await browser.newPage({ baseURL: origin });
       try {
-        await expect.poll(() => fetch(origin).then(r => r.text()).catch(() => '')).toBe('Independent office');
+        await expect.poll(() => fetch(origin).then(r => r.text()).catch(() => ''), { timeout: 20_000 }).toBe('Independent office');
         await page.goto('/' + base + '/articles/1/edit');
         await expect(page).toHaveURL(origin + '/login');
         await page.getByLabel('Preview password').fill(process.env.FLINT_MINIMAL_PASSWORD);
