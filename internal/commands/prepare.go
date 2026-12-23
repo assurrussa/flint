@@ -8,6 +8,7 @@ import (
 	"os"
 	"path"
 	"regexp"
+	"strings"
 
 	laravel "go.laravel.com"
 	"go.laravel.com/console"
@@ -114,7 +115,8 @@ func writeScaffoldFile(target *os.Root, template fs.FS, name string) error {
 }
 
 func rewriteScaffoldPackageJSON(data []byte, spec string) []byte {
-	return scaffoldSDKDepPattern.ReplaceAll(data, []byte(`${1}"`+spec+`"`))
+	escaped := strings.ReplaceAll(spec, "$", "$$")
+	return scaffoldSDKDepPattern.ReplaceAll(data, []byte(`${1}"`+escaped+`"`))
 }
 
 func writeScaffoldBytes(target *os.Root, name string, data []byte) error {

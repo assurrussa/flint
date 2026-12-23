@@ -640,6 +640,12 @@ class ReleaseTest(unittest.TestCase):
             self.assertRaisesRegex(Invalid, 'Cannot select a local candidate RC in published mode',
                                    gate.initialize, {'checks': []})
 
+        with patch.dict(os.environ, {'FLINT_RELEASE_MODE': 'local', 'FLINT_RC_REPORT': '/tmp/rc-report.json',
+                                     'FLINT_CANDIDATE_RC': '3'}, clear=True), \
+             patch.object(gate, 'identity', return_value=dict(commit='a', tree='tree', dirty=False)):
+            self.assertRaisesRegex(Invalid, 'Cannot combine local candidate RC selection with stable promotion',
+                                   gate.initialize, {'checks': []})
+
         with patch.dict(os.environ, {'FLINT_RELEASE_MODE': 'local', 'FLINT_CANDIDATE_RC': '1'}, clear=True), \
              patch.object(gate, 'identity', return_value=dict(commit='a', tree='tree', dirty=False)), \
              patch.object(gate, 'comparison', return_value=('b', None)), \
