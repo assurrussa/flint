@@ -1,5 +1,6 @@
 """Run the optional real processor acceptance on disposable, loopback-only infrastructure."""
 import base64
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from http.client import HTTPConnection
 import json
@@ -14,11 +15,13 @@ import tarfile
 import tempfile
 import time
 
+from check_all import concurrency
 from fixture_env import fixture_environment, real_media_environment
 from upgrade_database import databases
 
 
 ROOT = Path(__file__).resolve().parents[1]
+STARTER = ROOT / "examples/starter"
 GO = os.environ.get("GO", "go")
 VERSION = "v0.0.12"
 REVISION = "1bf91178204ccd1430c487203da27b60bf998f4c"
@@ -47,16 +50,20 @@ def prepare_source(root):
                    cwd=root, env=env, timeout=360, check=True)
 
 
-def loopback():
-    with socket.socket() as listener:
-        listener.bind(("127.0.0.1", 0))
-        return "127.0.0.1:" + str(listener.getsockname()[1])
+def private_database(new_db, name):
+    # The disposable server's administrator account never reaches a processor.
+    db = new_db("flint_media_" + name)
+    role = db.name  # validated ASCII identifier from Server.database
+    password = secrets.token_hex(24)
+    db.sql(f"CREATE ROLE {role} LOGIN PASSWORD '{password}'; "
+           f"ALTER DATABASE {role} OWNER TO {role}; REVOKE CONNECT ON DATABASE {role} FROM PUBLIC")
+    return f"postgres://{role}:{password}@" + db.url.partition("@")[2]
 
 
 class Worker:
-    def __init__(self, root, database, data, signed=False):
+    def __init__(self, root, database, data, address, signed=False):
         self.root = root
-        self.address = loopback()
+        self.address = address
         self.url = "http://" + self.address
         self.basic = "fixture:" + secrets.token_hex(24)
         self.secret = secrets.token_hex(32) if signed else ""
@@ -69,7 +76,7 @@ class Worker:
         for name in ("files", "tmp", "work"):
             (data / name).mkdir()
         self.env = dict(fixture_environment(), CONFIG_PATH=str(data / "local.toml"),
-                        DATABASE_DRIVER="pgsql", POSTGRESQL_CONNECTION_URL=database.url,
+                        DATABASE_DRIVER="pgsql", POSTGRESQL_CONNECTION_URL=database, TMPDIR=str(data / "tmp"),
                         BACKEND_API_LOCAL_ADDR=self.address, SERVER_BASIC_AUTH=self.basic,
                         SERVER_AUTH_MODE="basic", LOG_LEVEL="warn", SERVER_API_MAX_REQUEST="1000",
                         SERVER_API_JWT_SECRET_KEY=secrets.token_hex(32), SERVER_CSRF_JWT_SECRET_KEY=secrets.token_hex(32),
@@ -171,12 +178,14 @@ class Worker:
 
 
 @contextmanager
-def worker(root, signed=False):
-    with tempfile.TemporaryDirectory(prefix="flint-real-media.") as data, databases("postgres") as new_db:
-        server = Worker(root, new_db("flint_media"), Path(data), signed)
+def worker(root, database, signed=False):
+    with tempfile.TemporaryDirectory(prefix="flint-real-media.") as data, socket.socket() as reservation:
+        reservation.bind(("127.0.0.1", 0))
+        server = Worker(root, database, Path(data), "127.0.0.1:" + str(reservation.getsockname()[1]), signed)
         try:
             server.versions = server.tools()
             server.migrate()
+            reservation.close()
             server.start()
             server.token = server.issue_token()
             yield server
@@ -187,6 +196,7 @@ def worker(root, signed=False):
 def supervised(env, root, server, cmd):
     with tempfile.TemporaryDirectory(prefix="media-control.") as directory, tempfile.TemporaryFile() as log:
         env["FLINT_TEST_MEDIA_RECOVERY_DIR"] = directory
+        env["TMPDIR"] = directory
         with subprocess.Popen(cmd, env=env, cwd=root, stdout=log, stderr=subprocess.STDOUT) as process:
             deadline = time.monotonic() + 1500
             try:
@@ -221,37 +231,81 @@ def supervised(env, root, server, cmd):
         return subprocess.CompletedProcess(cmd, process.returncode, log.read().decode(errors="replace"))
 
 
-def require_pass(test, result):
-    # Do not echo the raw go test stream. It may contain signed URLs.
-    statuses = {}
-    for status, name in re.findall(r"(?m)^\s*--- (PASS|FAIL|SKIP): ([\w/]+) ", result.stdout):
-        statuses[name] = status
+def expected_cases(test):
     expected = [test] + [f"{test}/{client}" for client in CLIENTS]
     if test == RECOVERY:
         expected.extend(f"{test}/{client}/{policy}/{phase}"
                         for client in CLIENTS for policy in POLICIES for phase in PHASES)
-    missing = [name for name in expected if statuses.get(name) != "PASS"]
-    if result.returncode or missing or any(status != "PASS" for status in statuses.values()):
+    return expected
+
+
+def require_pass(test, result, pair=None):
+    # Do not echo the raw go test stream. It may contain signed URLs.
+    statuses = re.findall(r"(?m)^\s*--- (PASS|FAIL|SKIP): ([\w/]+) ", result.stdout)
+    expected = expected_cases(test)
+    if pair:
+        client, policy = pair
+        prefix = f"{test}/{client}/{policy}"
+        expected = [test, f"{test}/{client}", prefix, *(f"{prefix}/{phase}" for phase in PHASES)]
+    passed = {name for status, name in statuses if status == "PASS"}
+    missing = [name for name in expected if name not in passed]
+    if result.returncode or missing or any(status != "PASS" for status, _ in statuses):
         raise RuntimeError("missing successful real media cases: " + ", ".join(missing or [test]))
     return expected[1:]
 
 
-def run(server, test):
+def run(binary, server, test, pair=None):
     managed = not server.secret
     protocol = "per-attempt proof" if managed else "legacy HMAC"
-    print(test, protocol, flush=True)
-    playwright = ROOT / "examples/starter/web/node_modules/playwright/index.mjs"
+    print(test, protocol, *(pair or ()), flush=True)
+    playwright = STARTER / "web/node_modules/playwright/index.mjs"
     env = real_media_environment(playwright, server.url, server.token, managed=managed, secret=server.secret)
-    cmd = [GO, "-C", "examples/starter", "test", "-race", "-count=1", "-v", "-run", "^" + test + "$"]
+    selector = "/".join("^" + part + "$" for part in (test, *(pair or ())))
+    cmd = [str(binary), "-test.count=1", "-test.v", "-test.run=" + selector]
     if test == RECOVERY:
-        result = supervised(env, ROOT, server, cmd + ["-failfast", "-timeout=25m", "."])
+        result = supervised(env, STARTER, server, cmd + ["-test.failfast", "-test.timeout=25m"])
     else:
-        result = subprocess.run(cmd + ["."], env=env, cwd=ROOT, text=True, timeout=600,
+        result = subprocess.run(cmd + ["-test.timeout=10m"], env=env, cwd=STARTER, text=True, timeout=600,
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-    confirmed = require_pass(test, result)
+    confirmed = require_pass(test, result, pair)
     for name in confirmed:
         print("PASS", name, flush=True)
     return {"test": test, "protocol": protocol, "passed": confirmed}
+
+
+def combine_recovery(rows):
+    # Each pair owns one worker and keeps all dependent phases in the same process.
+    passed = {case for row in rows for case in row["passed"]}
+    expected = expected_cases(RECOVERY)[1:]
+    anchors = {f"{RECOVERY}/{client}/{policy}" for client in CLIENTS for policy in POLICIES}
+    if (len(rows) != len(anchors) or passed != set(expected) | anchors or
+            any(row["test"] != RECOVERY or row["protocol"] != "per-attempt proof" for row in rows)):
+        raise RuntimeError("incomplete real media recovery matrix")
+    return {"test": RECOVERY, "protocol": "per-attempt proof", "passed": expected}
+
+
+def run_matrix(root):
+    binary = root / "starter.test"
+    subprocess.run([GO, "test", "-race", "-c", "-o", str(binary), "."],
+                   cwd=STARTER, env=fixture_environment(), check=True, timeout=600)
+    jobs = min(4, concurrency({"FLINT_CHECK_JOBS": "4", **os.environ}))
+    pairs = [(client, policy) for client in CLIENTS for policy in POLICIES]
+    with databases("postgres") as new_db:
+        def invoke(name, pair=None, signed=False):
+            database = private_database(new_db, name)
+            with worker(root, database, signed) as server:
+                return run(binary, server, RECOVERY if pair else BROWSER, pair), server.versions
+
+        with ThreadPoolExecutor(max_workers=jobs) as pool:
+            attempts = [pool.submit(invoke, "_".join(pair), pair) for pair in pairs]
+            managed = pool.submit(invoke, "browser")
+            legacy = pool.submit(invoke, "legacy", signed=True)
+            rows = [future.result() for future in attempts]
+            browser, tools = managed.result()
+            signed, legacy_tools = legacy.result()
+    if legacy_tools != tools or any(versions != tools for _, versions in rows):
+        raise RuntimeError("inconsistent processor tool versions")
+    return [browser, combine_recovery([row for row, _ in rows]), signed], tools
 
 
 def git(*args):
@@ -270,11 +324,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="flint-media-source.") as work:
         root = Path(work)
         prepare_source(root)
-        with worker(root) as service:
-            results = [run(service, BROWSER), run(service, RECOVERY)]
-            versions = service.versions
-        with worker(root, signed=True) as service:
-            results.append(run(service, BROWSER))
+        results, versions = run_matrix(root)
     if target:
         if git("rev-parse", "HEAD") != commit or git("status", "--porcelain"):
             raise SystemExit("Checkout changed during acceptance")
