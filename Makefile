@@ -351,19 +351,22 @@ docs-context7:
 	@test -n "$$FLINT_REPORT_DIR" || { echo 'Set FLINT_REPORT_DIR to the report directory.' >&2; exit 1; }
 	python3 -B scripts/context7_check.py --report "$$FLINT_REPORT_DIR/context7.json"
 
-.PHONY: test-analytics test-health
+.PHONY: test-analytics test-health test-orders
 test-analytics:
 	FLINT_TEST_ANALYTICS_BROWSER=1 $(GO) -C integrations/analytics test -mod=readonly -count=1 -run '^Test(ReportRestart|ConnectionsBrowser)$$' -v .
 
 test-health:
 	FLINT_TEST_HEALTH_BROWSER=1 $(GO) -C examples/health test -mod=readonly -count=1 ./...
 
-# The release matrix already runs test-health, test-analytics, the full
-# application suites and all Node tests. Only testdata and the docs browser
-# are outside ordinary discovery.
+# Go package discovery omits testdata. Both matrices run this tutorial explicitly.
+test-orders:
+	$(GO) test -count=1 -v ./testdata/docs/orders
+
+# The shared matrix already covers Orders, Health, Analytics, the full
+# application suites and all Node tests.
 .PHONY: verify-docs
 verify-docs: docs-check-links docs-check-api
-	$(GO) test -count=1 ./testdata/docs/office ./testdata/docs/orders ./testdata/docs/guides
+	$(GO) test -count=1 ./testdata/docs/office ./testdata/docs/guides
 	python3 -B scripts/docs-ui.py --browser
 
 docs-test-examples: test-health test-analytics

@@ -83,6 +83,9 @@ The documentation job exercises real SDK hooks and grids in Chromium.
   Keep pure Starter logic in a package below the executable. The executable,
   E2E, benchmarks and application demos run in the full suite. The full
   commands use fresh Go tests without the fast build tag.
+- `make check` and `make verify-release` run `TestOrders` explicitly because
+  Go skips the `testdata/docs/orders` directory during package discovery.
+  Both React and Vue must pass. Use `make test-orders` to reproduce a failure.
 - Every `ui/tools/*.test.ts` file joins the fast Node process by default.
   Keep global mutations isolated. The four suites in `scripts/check_fast.py`
   that read compiled files run with the full UI suite. Only successful

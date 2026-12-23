@@ -8,7 +8,7 @@ from pathlib import Path
 import re
 import subprocess
 
-from check_all import plan
+from check_all import orders_passed, plan
 from parallel_browser import REQUIRED, passed_cases
 from release_candidate import PATCHES, rehearsal_versions
 from release_policy import BASELINE, PINS, shared_dependencies
@@ -181,6 +181,7 @@ def stage_timings(data):
 
 
 def full(log):
+    require(orders_passed(log), 'Missing or duplicate TestOrders client results')
     ui = re.search(r'^ℹ pass (\d+)$', log, re.M)
     require(ui and int(ui[1]) >= 449 and 'ℹ fail 0' in log and 'ℹ skipped 0' in log, 'Incomplete UI suite')
     for module in MODULES:
@@ -193,7 +194,7 @@ def full(log):
     sections = section_cells(log)
     result = browser(log, True)
     require(result['passed'] >= 411, 'Missing browser suite')
-    return dict(uiPassed=int(ui[1]), browser=result, modules=MODULES, sections=sections, actionForms=len(CLIENTS),
+    return dict(uiPassed=int(ui[1]), browser=result, modules=MODULES, orders=CLIENTS, sections=sections, actionForms=len(CLIENTS),
                 videoRestarts=video_restarts(log), analytics=analytics_restart(log), extensions=panel_extensions(log))
 
 
