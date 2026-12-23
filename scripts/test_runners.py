@@ -143,6 +143,18 @@ test "$2" != "$FAIL_TARGET"
         with patch('subprocess.check_output', return_value='-mod=readonly -trimpath'):
             go_modules.ensure_unfiltered({})
 
+    def test_go_flags_follow_go_quoting_even_without_separating_spaces(self):
+        env = dict(os.environ, GOENV='off', GOTOOLCHAIN='local', GOPROXY='off')
+        for flags in ("'-trimpath'-skip=TestOrderListProfile", '"-trimpath""--test.run=TestSmoke"',
+                      r'-ldflags=-s\ -skip=TestSmoke', '"-trimpath'):
+            with self.subTest(flags=flags), self.assertRaisesRegex(SystemExit, 'GOFLAGS'):
+                go_modules.ensure_unfiltered(dict(env, GOFLAGS=flags))
+        # Go only treats a quote at the start of a field as special.
+        for flags in ("'-ldflags=-s -w'\t-trimpath", '"-gcflags=all=-N -l"-mod=readonly',
+                      "-ldflags=-X=main.title=O'Neil", "'-ldflags=-X main.title=foo -skip=literal'"):
+            with self.subTest(flags=flags):
+                go_modules.ensure_unfiltered(dict(env, GOFLAGS=flags))
+
     def test_fast_suite_discovers_new_packages_and_test_names(self):
         runner = runpy.run_path(str(Path(__file__).with_name('test-fast.py')))
         package = CORE + '/newpackage'

@@ -3,7 +3,6 @@ import argparse
 from concurrent.futures import ThreadPoolExecutor
 import os
 from pathlib import Path
-import shlex
 import subprocess
 import sys
 
@@ -37,10 +36,30 @@ def worker_count(env, cap=6):
     return min(cap, max(2, cpus // 2))
 
 
+def split_go_flags(flags):
+    """Match cmd/internal/quoted.Split, including adjacent fields and literal backslashes."""
+    spaces = ' \t\r\n'
+    pos = 0
+    while pos < len(flags):
+        if flags[pos] in spaces:
+            pos += 1
+        elif flags[pos] in ("'", '"'):
+            end = flags.find(flags[pos], pos + 1)
+            if end == -1:
+                raise SystemExit('Unterminated quote in GOFLAGS')
+            yield flags[pos + 1:end]
+            pos = end + 1
+        else:
+            start = pos
+            while pos < len(flags) and flags[pos] not in spaces:
+                pos += 1
+            yield flags[start:pos]
+
+
 def ensure_unfiltered(env):
     """Check effective settings, including flags persisted by go env -w."""
     flags = subprocess.check_output([GO, 'env', 'GOFLAGS'], cwd=ROOT, env=env, text=True)
-    for flag in shlex.split(flags):
+    for flag in split_go_flags(flags):
         name = flag.split('=', 1)[0].lstrip('-').removeprefix('test.')
         if name in {'run', 'skip', 'short', 'list', 'exec', 'tags', 'bench', 'fuzz', 'c'}:
             raise SystemExit(f'GOFLAGS -{name} can change test selection. Run the suite without filters.')
