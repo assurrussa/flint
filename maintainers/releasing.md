@@ -11,7 +11,7 @@ No check updates your Git refs, publishes versions or deploys an app.
 adapter series to an exact Go and Laravel Go version, the official template
 tag and commit, the client contract and the supported direct upgrade paths.
 Update this file and the corresponding manifests together. The setup check
-exports [laravel/go at the pinned commit](https://github.com/laravel/go/commit/6f005f8fb63e8beddbe2ee063b87bc764afaa156)
+exports [laravel/go at the pinned commit](https://github.com/laravel/go/commit/c849ba1bbb40510e741e1e896210f492895a72f8) (`v0.5.0`)
 and checks the versions Go resolves after installation. Use
 `FLINT_FIRST_LOGIN_TEMPLATE` to supply a local Git checkout containing this
 object. Local changes in that checkout are excluded.
@@ -24,17 +24,17 @@ ancestor, an omitted preceding stable release, a downgrade or a different
 major fails before the matrix. An empty list is reserved for the first
 release, which has no stable predecessor.
 
-## Version set for `v1.0.0`
+## Version set for `v1.0.0-rc.3` (and `v1.0.0` promotion target)
 
 | Component | Version or selection |
 | --- | --- |
 | Go and Laravel Go | Go 1.27.5, `go.laravel.com v0.5.0` and `laravel/go v0.5.0` at `c849ba1` |
-| Embedded UI and custom clients | React and Vue SDK `1.0.0`, client contract `9`, `github.com/assurrussa/flint-assets v1.0.0`. Compare the fingerprint and bytes, even if the version is unchanged. |
+| Embedded UI and custom clients | React and Vue SDK `1.0.0-rc.3` for RC testing (`1.0.0` on stable promotion), client contract `9`, `github.com/assurrussa/flint-assets@v1.0.0-rc.3` (`v1.0.0` on stable promotion). Compare the fingerprint and bytes, even if the version is unchanged. |
 | Builder | Node 24, npm, TypeScript and Vite from the lockfiles. Use Python 3.9+ and GNU Make. |
 | Browser tests | Chromium from the Starter Playwright installation |
 | Local stores | SQLite, PostgreSQL 17, MySQL 8.4, Redis 7 |
-| Core (`github.com/assurrussa/flint`) | `v1.0.0` (the checkout commit in local mode, the exact core tag in published mode) |
-| All 8 optional adapters (`integrations/*`) | `v0.1.0` across `analytics`, `authhub`, `gouploads`, `locks`, `mcp`, `mediaresizer`, `notifyhub`, and `oidc` (matching `testdata/release/versions.json` and `scripts/release_modules.py`) |
+| Core (`github.com/assurrussa/flint`) | `v1.0.0-rc.3` for RC testing / `v1.0.0` on stable promotion (the checkout commit in local mode, the exact core tag in published mode) |
+| All 8 optional adapters (`integrations/*`) | `v0.1.0-rc.3` for RC testing / `v0.1.0` on stable promotion across `analytics`, `authhub`, `gouploads`, `locks`, `mcp`, `mediaresizer`, `notifyhub`, and `oidc` (matching `testdata/release/versions.json` and `scripts/release_modules.py`) |
 
 For each candidate, record the actual selected module graph in
 `test-integrations.json`. See [optional integrations](../docs/integrations.md).
@@ -53,13 +53,15 @@ choose a fresh directory outside the checkout.
 
 ```sh
 export FLINT_REPORT_DIR="$(mktemp -d "$TMPDIR/flint-rc.XXXXXXXX")"
-make rehearse-rc
+make rehearse-rc FLINT_CANDIDATE_RC=3
 ```
 
 The first set proposes `v1.0.0-rc.1` for core and `v0.1.0-rc.1` for all eight
 adapters (`analytics`, `authhub`, `gouploads`, `locks`, `mcp`, `mediaresizer`,
-`notifyhub`, `oidc`). The next proposal uses one number above the highest known
-RC across these nine series. If any selected module already has its stable tag,
+`notifyhub`, `oidc`). By default `next_candidate` proposes one number above the
+highest known RC across these nine series; pass `FLINT_CANDIDATE_RC=3` (or
+`--candidate-rc 3`) when rehearsing `v1.0.0-rc.3` locally without creating any
+artificial intermediate tags. If any selected module already has its stable tag,
 update the proposed series in `versions.json` before rehearsing another RC.
 The rehearsal does not reserve versions. The runner creates
 tags in a temporary clone after removing its remote. It computes the module
@@ -104,8 +106,13 @@ make lint-install
 make browser-install
 make check-fast
 export FLINT_REPORT_DIR="$(mktemp -d "$TMPDIR/flint-reports.XXXXXXXX")"
-make release-check FLINT_RELEASE_MODE=local
+make release-check FLINT_RELEASE_MODE=local FLINT_CANDIDATE_RC=3
 ```
+
+Note: a passing local `FLINT_CANDIDATE_RC=3` run validates the local candidate
+checkout only (`releaseReady: false`) and does **not** prove readiness for
+stable `v1.0.0` (which requires a published RC acceptance report and `FLINT_RC_REPORT`
+promotion verification).
 
 The runner wraps `make check-all` once. Its Go tests, lint, generated-file
 verification, DataGrid, browser matrix and clean consumers share one result.
@@ -129,9 +136,9 @@ the same revision, using
 - [Public contracts](api-compatibility.md) and previous consumers use the
   previous supported stable tag. During stable promotion compare only
   with the latest verified RC of that series. Before the first stable tag the initial comparison is
-  [67f0598](https://github.com/assurrussa/flint/commit/67f059812fed4ba8ff5fe4c2297b46d6592c59cc).
+  [d8ec20ff](https://github.com/assurrussa/flint/commit/d8ec20ff82e08480625ce901be523b3de6eb26ff).
   For the four [client archives](api-compatibility.md#run-the-checks)
-  and `/form`, start at `7d9bfd5`. Check both the archive comparison and
+  and `/form`, `PACKAGE_BASE` also starts at `d8ec20ff`. Check both the archive comparison and
   the before/after installations. Each must include React and Vue for
   the full panel SDK and the standalone components.
   Record intentional breaks separately in the [changelog](../CHANGELOG.md).
@@ -144,8 +151,9 @@ the same revision, using
 - The Analytics check records both browser clients switching windows after a
   restart with the loopback Google fixture stopped. It requires zero outbound
   attempts on the server and in both browsers. Live account access remains unverified.
-- Each source has six fresh installations. The first candidate checks both
-  `67f0598` (old SSO schema) and `a9e49f4a` (pre-feature checkout). All
+- Each source has six fresh installations. The baseline/checkpoint fixture checks
+  `d8ec20ff` (and explicit historical fixtures cover `67f0598` for the old SSO
+  schema and `a9e49f4a` for the pre-feature checkout when targeted). All
   installations retain live tabs and queued work through replacement, then
   recover backups. The separate first-schema fixture checks optional reports
   and staff drafts without claiming an earlier published version. `make test-import-restart` separately
@@ -184,16 +192,21 @@ following command verifies a published release candidate across all nine modules
 
 ```sh
 make release-check FLINT_RELEASE_MODE=published \
-  FLINT_RELEASE=v1.0.0-rc.1 \
-  FLINT_GOUPLOADS_VERSION=v0.1.0-rc.1 \
-  FLINT_ANALYTICS_VERSION=v0.1.0-rc.1 \
-  FLINT_MCP_VERSION=v0.1.0-rc.1 \
-  FLINT_MEDIARESIZER_VERSION=v0.1.0-rc.1 \
-  FLINT_AUTHHUB_VERSION=v0.1.0-rc.1 \
-  FLINT_NOTIFYHUB_VERSION=v0.1.0-rc.1 \
-  FLINT_OIDC_VERSION=v0.1.0-rc.1 \
-  FLINT_LOCKS_VERSION=v0.1.0-rc.1
+  FLINT_RELEASE=v1.0.0-rc.3 \
+  FLINT_GOUPLOADS_VERSION=v0.1.0-rc.3 \
+  FLINT_ANALYTICS_VERSION=v0.1.0-rc.3 \
+  FLINT_MCP_VERSION=v0.1.0-rc.3 \
+  FLINT_MEDIARESIZER_VERSION=v0.1.0-rc.3 \
+  FLINT_AUTHHUB_VERSION=v0.1.0-rc.3 \
+  FLINT_NOTIFYHUB_VERSION=v0.1.0-rc.3 \
+  FLINT_OIDC_VERSION=v0.1.0-rc.3 \
+  FLINT_LOCKS_VERSION=v0.1.0-rc.3
 ```
+
+For local candidate rehearsal prior to tagging, pass `FLINT_CANDIDATE_RC=3`
+(`make release-check FLINT_RELEASE_MODE=local FLINT_CANDIDATE_RC=3` and
+`make rehearse-rc FLINT_CANDIDATE_RC=3`). Local rehearsal verifies the candidate
+on the local checkout and never proves readiness for stable `v1.0.0`.
 
 The official-template install runs external `go get` for the tag. Separate
 consumers verify the published modules in empty caches without local proxy
@@ -254,23 +267,24 @@ GitHub Actions (`.github/workflows/release-assets.yml` runs the same build
 automatically on version tags):
 
 ```sh
-make release-assets-local FLINT_RELEASE_VERSION=1.0.0 FLINT_ASSETS_DIR=../flint-assets
+make release-assets-local FLINT_RELEASE_VERSION=1.0.0-rc.3 FLINT_ASSETS_DIR=../flint-assets
 ```
 
 `build_flint_assets.py` preserves `.git` inside `FLINT_ASSETS_DIR`, replaces
 all generated Go/dist files cleanly, and runs `go test -count=1 ./...` in the
 staged `flint-assets` module. After verifying the diff in `../flint-assets`,
 commit and tag it locally and publish the four compiled packages in
-`ui/packages/`:
+`ui/packages/` (`--tag next` for pre-releases; reserve `--tag latest` for
+stable `v1.0.0`):
 
 ```sh
 cd ../flint-assets
-git add -A && git commit -m "Release v1.0.0" && git tag v1.0.0 && git push origin main --tags
+git add -A && git commit -m "Release v1.0.0-rc.3" && git tag v1.0.0-rc.3 && git push origin main --tags
 ```
 
 ```sh
 for pkg in flint-react flint-vue flint-react-components flint-vue-components; do
-  npm publish "ui/packages/$pkg" --access public
+  npm publish "ui/packages/$pkg" --access public --tag next
 done
 ```
 
