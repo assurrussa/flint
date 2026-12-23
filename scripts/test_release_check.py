@@ -18,7 +18,7 @@ from release_modules import DEPENDENCIES
 from release_policy import PINS, SERIES, CHECKPOINT, BASELINE, matrix_source, shared_dependencies, stable_sources, supported
 from release_evidence import (ANALYTICS, ARCHIVES, LEGACY_SSO_BASE, MODULE, MODULES, OPTIONAL, PACKAGE_BASE, VIDEO_CASES,
                               Invalid, analytics_restart, browser, coverage, integration_set, panel_extensions,
-                              sdk_archives, section_cells, stage_timings, upgrades, validate, verify_full_browser,
+                              sdk_archives, section_counts, stage_timings, upgrades, validate, verify_full_browser,
                               video_restarts)
 from upgrade_client import archive_proof
 from upgrade_mcp import RC1
@@ -51,13 +51,13 @@ def browser_log(skip_count=19):
     runs['accounts'].extend(('✓', client, 'accounts', 'sign in') for client in ('react', 'vue'))
     log = []
 
-    def add_run(projects, marker=None):
+    def add_run(projects, marker=None, cases=1):
         if marker:
             log.append('Browser profile ' + marker)
-        log.append(f'Running {len(projects)} tests using 2 workers')
-        log.extend(f'  ✓  {i} [{project}] › tests/example.spec.js:1:1 › smoke (1s)'
-                   for i, project in enumerate(projects, 1))
-        log.append(f'  {len(projects)} passed (3s)')
+        log.append(f'Running {len(projects) * cases} tests using 2 workers')
+        log.extend(f'  ✓  {i} [{project}] › tests/example.spec.js:1:1 › smoke {i} (1s)'
+                   for i, project in enumerate(projects * cases, 1))
+        log.append(f'  {len(projects) * cases} passed (3s)')
 
     for stage, profiles in [('check-browser-STANDARD', ('main', 'appearance')),
                             ('check-browser-ACCOUNTS', ('accounts',)),
@@ -95,7 +95,8 @@ def browser_log(skip_count=19):
                 add_run(('custom-react', 'custom-vue'))
         elif stage.startswith('check-browser-'):
             for _ in range(4 if stage == 'check-browser-TELEMETRY' else 1):
-                add_run(clients)
+                sizes = {'SECTIONS': 7, 'INSPECTOR': 3, 'MODEL_FIELDS': 3, 'WIZARD': 2, 'WIZARD_DRAFTS': 4}
+                add_run(clients, cases=sizes.get(stage.removeprefix('check-browser-'), 1))
         else:
             continue
         log.append(f'Stage {stage} pass 1.00s')
@@ -129,7 +130,8 @@ class ReleaseTest(unittest.TestCase):
         cls.browser = browser(browser_log(), True)
         timings = dict(jobs=3, seconds=1, stages={name: dict(status='pass', startSeconds=0, seconds=1)
                                                   for name in gate.CHECK_STAGES})
-        cls.full = dict(browser=cls.browser, modules=list(MODULES), timings=timings, uiPassed=564, orders=['react', 'vue'], sections=2, actionForms=2,
+        cls.full = dict(browser=cls.browser, modules=list(MODULES), timings=timings, uiPassed=564,
+                        sectionPasses={'react': 7, 'vue': 7}, orders=['react', 'vue'], sections=2, actionForms=2,
                         actionFormClients=['react', 'vue'], analytics=ANALYTICS, videoRestarts=VIDEO_CASES,
                         extensions=panel_extensions(extension_stages()))
 
@@ -587,6 +589,16 @@ class ReleaseTest(unittest.TestCase):
             with self.subTest(before=before):
                 self.assertRaises(Invalid, browser, log.replace(before, after), True)
 
+    def test_profile_counts_must_support_the_recorded_cases_even_when_totals_agree(self):
+        for stage in ('diagnostics', 'host', 'check-browser-INSPECTOR', 'check-browser-MODEL_FIELDS',
+                      'check-browser-WIZARD', 'check-browser-WIZARD_DRAFTS', 'check-browser-SECTIONS'):
+            result = json.loads(json.dumps(self.full))
+            browser_data = result['browser']
+            browser_data['profiles'][stage]['vue'][0] -= 1
+            browser_data['passed'] -= 1
+            with self.subTest(stage=stage):
+                self.assertRaises(Invalid, verify_full_browser, result)
+
     def test_saved_matrix_requires_every_stage_and_module(self):
         row = next(row for row in self.rows if row['name'] == 'check-all')
         path = self.directory / row['evidence'][0]
@@ -760,14 +772,14 @@ class ReleaseTest(unittest.TestCase):
         for marker in ('vue @outage', 'react @links', '--- PASS: TestSSOAvailabilityBrowser', '[vue] › providers.spec.js'):
             self.assertRaises(Invalid, validate, 'test-sso', log.replace(marker, '', 1), self.directory, self.report)
 
-    def test_section_cells(self):
+    def test_section_counts(self):
         row = 'sqlite     | PASS (7/7)                   | PASS (7/7)'
         skipped = [engine + '   | SKIPPED (unselected)         | SKIPPED (unselected)' for engine in ('postgres', 'mysql')]
         header = '=== Flint SQL Matrix Summary (suite: sections) ==='
         log = '\n'.join([header, row, *skipped, 'Result: 2/2 selected cells passed (0 failed, 0 not run, 4 unselected).'])
-        self.assertEqual(section_cells(log), 2)
-        self.assertEqual(section_cells(log.replace('7/7', '11/11')), 2)
-        self.assertEqual(section_cells(log + '\n' + log.replace('sections', 'action-forms')), 2)
+        self.assertEqual(section_counts(log), {'react': 7, 'vue': 7})
+        self.assertEqual(section_counts(log.replace('7/7', '11/11')), {'react': 11, 'vue': 11})
+        self.assertEqual(section_counts(log + '\n' + log.replace('sections', 'action-forms')), {'react': 7, 'vue': 7})
         for invalid in (
             log.replace('sections', 'action-forms'), log.split('Result:')[0], log + '\n' + log,
             header + '\n' + log.replace('sections', 'action-forms'),
@@ -778,7 +790,7 @@ class ReleaseTest(unittest.TestCase):
             log.replace('| PASS (7/7)', '', 1),
         ):
             with self.subTest(log=invalid):
-                self.assertRaises(Invalid, section_cells, invalid)
+                self.assertRaises(Invalid, section_counts, invalid)
 
     def test_both_clients_and_storage_modes_are_required(self):
         stages = extension_stages()

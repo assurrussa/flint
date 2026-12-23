@@ -126,6 +126,9 @@ def verify_browser_evidence(data):
     require(data.get('required') == required_cases(), 'Incomplete required browser evidence')
     expected = alternatives()
     require(data.get('alternatePasses') == list(expected.values()), 'Missing alternative browser profile')
+    named = Counter((case['profile'], case['project']) for case in data['required'] + data['alternatePasses'])
+    for (profile, project), count in named.items():
+        require(sum(data['profiles'][profile][project]) >= count, 'Insufficient named browser passes')
     names, pairs = data.get('optional'), data.get('alternatives')
     require(isinstance(names, list) and all(isinstance(name, str) for name in names)
             and not (Counter(names) - Counter(OPTIONAL['browser'])) and isinstance(pairs, list)
@@ -215,7 +218,7 @@ def browser(log, allow_optional=False):
     return result
 
 
-def section_cells(log):
+def section_counts(log):
     # Both clients run the same sections and slug specs on SQLite (SQL dialects
     # are exercised by Go e2etest suites rather than duplicating browser runs).
     header = '=== Flint SQL Matrix Summary (suite: sections) ==='
@@ -237,7 +240,7 @@ def section_cells(log):
         require(result and int(result[1]) >= 7, 'Incomplete sections suite')
         counts.append(int(result[1]))
     require(len(set(counts)) == 1, 'Inconsistent sections counts')
-    return len(counts)
+    return dict(zip(CLIENTS, counts))
 
 
 VIDEO_CASES = [target + '/' + client for target in ('products', 'messages', 'sellers') for client in CLIENTS]
@@ -353,12 +356,20 @@ def verify_full_browser(result):
             and extensions.get('modelFields') == {client: ['revocationOnBack'] for client in CLIENTS}
             and extensions.get('wizard') == {client: ['memory', 'drafts'] for client in CLIENTS},
             'Incomplete browser profiles')
+    profiles = result['browser']['profiles']
+    sections = {client: profiles['check-browser-SECTIONS'][client][0] for client in CLIENTS}
+    require(len(set(sections.values())) == 1 and min(sections.values()) >= 7
+            and result.get('sectionPasses') == sections, 'Inconsistent browser sections counts')
     counts = extensions.get('browser')
     require(isinstance(counts, dict) and counts.keys() == MIN_PROFILE_CASES.keys(), 'Missing browser profiles')
     for profile, minimum in MIN_PROFILE_CASES.items():
         cases = counts[profile]
         require(isinstance(cases, dict) and set(cases) == set(CLIENTS)
                 and all(type(n) is int and n >= minimum for n in cases.values()), 'Incomplete browser profile')
+        stages = ('WIZARD', 'WIZARD_DRAFTS') if profile == 'wizard' else (profile.upper().replace('-', '_'),)
+        for client in CLIENTS:
+            total = sum(profiles['check-browser-' + stage][client][0] for stage in stages)
+            require(cases[client] == total, 'Inconsistent browser profile counts')
 
 
 def verify_matrix(result):
@@ -384,9 +395,10 @@ def full(log, timings):
         require(f'Testing packaged {client} action-forms on sqlite' in consumer
                 and any(p == 'custom-' + client and spec == 'action-forms' for p, spec, _ in actions),
                 'Missing action forms')
+    sections = section_counts(stages.get('check-browser-SECTIONS', ''))
     result = dict(uiPassed=ui, browser=browser(log, True), modules=list(MODULES), orders=list(CLIENTS),
                   timings=stage_timings(timings),
-                  sections=section_cells(stages.get('check-browser-SECTIONS', '')), actionForms=len(CLIENTS),
+                  sections=len(sections), sectionPasses=sections, actionForms=len(CLIENTS),
                   actionFormClients=list(CLIENTS), videoRestarts=video_restarts(stages.get('check-browser-VIDEO', '')),
                   analytics=analytics_restart(stages.get('test-analytics', '')), extensions=panel_extensions(stages))
     verify_matrix(result)
