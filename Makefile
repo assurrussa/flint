@@ -406,7 +406,7 @@ rehearse-rc:
 	GO="$(GO)" python3 -B scripts/test-integrations.py --rehearse-rc
 
 test-import-restart:
-	$(GO) test -count=1 -v -run '^TestBackgroundImportWorkerRestart$$' .
+	$(GO) test -count=1 -v -run '^TestBackgroundImportWorkerRestart$$' ./e2etest
 
 release-check:
 	GO="$(GO)" NPM="$(NPM)" GOLANGCI_LINT="$(GOLANGCI_LINT_CMD)" python3 -B scripts/release_check.py

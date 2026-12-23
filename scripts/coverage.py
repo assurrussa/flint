@@ -40,9 +40,10 @@ def environment(mode):
 
 def collect(module, mode, env, work, report, blocks):
     profile = work / "module.cover"
+    targets = (".", "./e2etest") if mode == "root" else ("./...",)
     cmd = [GO, "test", "-json", "-count=1", "-p=1", "-mod=readonly", "-covermode=atomic",
            "-run=.", "-skip=", "-short=false",
-           "-coverpkg=" + PACKAGE, "-coverprofile=" + str(profile), "." if mode == "root" else "./..."]
+           "-coverpkg=" + PACKAGE, "-coverprofile=" + str(profile), *targets]
     print("Testing", module, flush=True)
     last = {}
     passed = 0

@@ -100,17 +100,17 @@ On touch screens through 1024 px the strict probe checks visible links, controls
 buttons across the page against a 44 px minimum in both dimensions.
 It counts the label as a touch target for a checkbox.
 
-Compare [the original list](../docs/ux/22-before.png) with [the current list](../docs/ux/22-after.png).
+Compare [the original list](ux/22-before.png) with [the current list](ux/22-after.png).
 For live Starter examples, see [active filters](../docs/starter-active-filters-vue.png),
-[the optional summary](../docs/ux/orders-summary-vue.png), [a product editor](../docs/starter-product-drawer-react.png)
+[the optional summary](ux/orders-summary-vue.png), [a product editor](../docs/starter-product-drawer-react.png)
 and [selective restore](../docs/starter-history-restore-mobile.png).
 
 In the [component gallery](../docs/component-gallery.md), click the label in **Checkbox**
 and **Badge**. The box and its text should stay vertically centered with an 8 px
-gap. Compare **Checkbox** in React [before](../docs/ux/gallery-react-checkbox-1440-before.png)
-and [after](../docs/ux/gallery-react-checkbox-1440-after.png), and **Badge** in Vue
-at 360 px [before](../docs/ux/gallery-vue-badge-360-before.png)
-and [after](../docs/ux/gallery-vue-badge-360-after.png).
+gap. Compare **Checkbox** in React [before](ux/gallery-react-checkbox-1440-before.png)
+and [after](ux/gallery-react-checkbox-1440-after.png), and **Badge** in Vue
+at 360 px [before](ux/gallery-vue-badge-360-before.png)
+and [after](ux/gallery-vue-badge-360-after.png).
 
 | Area | Interactions to verify in both clients |
 | --- | --- |

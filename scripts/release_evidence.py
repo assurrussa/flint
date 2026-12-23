@@ -194,7 +194,7 @@ def coverage(profile, data, commit):
         require(summary['passedTopLevel'] > 0, 'Empty Go suite')
         for entry in summary['skipped']:
             name = entry['test'].removeprefix(MODULE + '/')
-            sql = re.fullmatch(r'Test\w+/(?:SQLITE_)?(?:postgres(?:ql)?|mysql)', name, re.I)
+            sql = re.fullmatch(r'(?:e2etest/)?Test\w+/(?:SQLITE_)?(?:postgres(?:ql)?|mysql)', name, re.I)
             require(name in OPTIONAL['coverage'] or (not extended and sql), 'Unexpected Go skip')
             skipped.append(name)
     stats = data['statements']
