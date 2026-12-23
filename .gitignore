@@ -4,6 +4,7 @@
 .openidea
 .zed
 .cache
+.codegraph/
 .go-cache
 __debug_*
 cover.html
