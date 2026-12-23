@@ -50,7 +50,7 @@ to keep your current authentication and sessions.
 
 This 5-minute walkthrough uses Go 1.27.5, the
 [Laravel Go v0.5.0 template](https://github.com/laravel/go/tree/v0.5.0) and
-local SQLite (PostgreSQL and MySQL work identically by setting `DATABASE_URL`).
+local SQLite.
 
 ```sh
 git clone --branch v0.5.0 --depth 1 https://github.com/laravel/go.git shop
@@ -81,9 +81,11 @@ import (
 // In Options(): Drivers: []db.Driver{sqlite.Driver, postgres.Driver},
 ```
 
-Generate the application key once:
+Run `go mod tidy` after adding the SQLite driver so the fresh application
+can load its dependencies. Then generate the application key once.
 
 ```sh
+go mod tidy
 go run . key:generate
 ```
 
@@ -165,8 +167,8 @@ SERVER_HOST=127.0.0.1 go run . serve
 
 Open `http://127.0.0.1:8000/admin` and sign in at `/admin/login`. The first
 account becomes the [independent owner](admin-auth.md#set-up-the-first-administrator).
-To switch to Vue and a custom prefix, point `ClientFS` at
-`github.com/assurrussa/flint-assets/vue` (`flintvue.FS()`) and run:
+The entry point above supports both clients. To switch to Vue and a custom
+prefix, stop the server and restart it with these settings.
 
 ```sh
 FLINT_CLIENT=vue FLINT_BASE_PATH=/office SERVER_HOST=127.0.0.1 go run . serve
