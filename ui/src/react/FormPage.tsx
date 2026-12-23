@@ -160,8 +160,7 @@ function Editor(props: FormProps & { nested?: NestedEditor }) {
   const hasIndependentSections = !!state.section && Object.keys(state.section.base.sections).length > 0
   const saveLabel = t(hasIndependentSections ? 'Save all changes' : 'Save')
   const closeInsteadOfCancel = !!background && !nested && hasIndependentSections
-    && !editorHasChanges(mode, state) && !state.conflict
-    && !state.section?.pending && !state.section?.conflicts.size
+    && !state.conflict && !editor.shouldGuardExit()
   const leaveLabel = t(closeInsteadOfCancel ? 'Close' : 'Cancel')
   const save = !inlineOnly && props.submitUrl && <button className="flint-button" type="submit" data-flint-save=""
     form={saveInHeading ? 'flint-page-editor' : undefined}

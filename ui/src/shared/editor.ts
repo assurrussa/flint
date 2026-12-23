@@ -359,10 +359,16 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
   const uploads = new Map<string, { file: File, controller: AbortController, processing: boolean }>()
   const multipartProcessing = new Set<string>()
 
-  function syncGuard() {
+  function shouldGuardExit() {
     // Empty create forms may be submitted, but have no draft to discard.
-    const partial = state.section && (state.section.pending || state.section.conflicts.size || Object.keys(changedValues(initial, edited)).length)
-    if (router?.on && subscribers.size && !committed && (partial || editorHasChanges('edit', state))) {
+    if (committed) return false
+    if (editorHasChanges('edit', state)) return true
+    // A hidden section field retains its draft even when excluded from the save payload.
+    return !!state.section && !!(state.section.pending || state.section.conflicts.size || Object.keys(changedValues(initial, edited)).length)
+  }
+
+  function syncGuard() {
+    if (router?.on && subscribers.size && shouldGuardExit()) {
       releaseGuard ??= guardEditor(router)
     } else {
       releaseGuard?.()
@@ -954,6 +960,7 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
     remove,
     leave,
     dismiss,
+    shouldGuardExit,
     correctEmptyPage,
     getState: () => state,
     subscribe(subscriber: () => void) {

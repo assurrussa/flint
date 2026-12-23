@@ -227,6 +227,9 @@ definition.Presentation.EditLayout = &resource.FormLayout{
   child through a Relation Manager still use a single save. The regular
   **Save all changes** button checks the whole record. Remove the opt-in to return to
   ordinary editing. No Flint table or section column is needed.
+- In a drawer, **Close** changes to **Cancel** when leaving would discard a draft.
+  Hiding an edited field with a condition keeps its draft locally and excludes
+  it from the save request. Show the field again to review the value.
 - Use readable, updatable built-in text, textarea, boolean, integer or
   fixed-choice single-select fields. A text field may use a registered client editor
   via `fields.Component`. Other custom controls, custom Go JSON or text
