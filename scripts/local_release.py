@@ -89,13 +89,21 @@ def missing(existing, desired):
     return {ref: oid for ref, oid in desired.items() if ref not in existing}
 
 
-def pending_modules(existing, expected, versions):
+def pending_modules(existing, expected, versions, *, base_tag=None):
     desired = {'refs/tags/' + tag(m, v): expected[m] for m, v in versions.items()}
     updates = missing(existing, desired)
     if updates and '-rc.' in versions[CORE]:
         others = [ref.removeprefix('refs/tags/') for ref in existing
                   if ref.startswith('refs/tags/') and ref not in desired]
         require(select_candidate(others, versions[CORE]) == versions, 'Newer remote release already exists')
+    if '-rc.' not in versions[CORE]:
+        prefix = 'refs/tags/'
+        candidates = [ref[len(prefix):] for ref in existing if ref.startswith(prefix + SERIES[CORE] + '-rc.')
+                      and matches(CORE, ref[len(prefix):])]
+        latest = max(candidates, key=lambda v: int(v.split('.')[-1]), default=None)
+        require(latest and latest == base_tag, 'Promotion requires the latest remote RC')
+        require(existing[prefix + latest] == git(ROOT, 'rev-parse', prefix + latest),
+                'Remote RC tag differs from the verified tag')
     return updates
 
 
@@ -206,7 +214,7 @@ def publish(work, report, rehearsal, version, out, packages):
     env = dict(minimal_env(), GOENV='off', GOWORK='off', GOTOOLCHAIN='local', GOFLAGS='-modcacherw',
                GOCACHE=str(work / 'go-build'), GIT_TERMINAL_PROMPT='0')
     source, expected = prepare_source(work, report['commit'], rehearsal, env)
-    updates = pending_modules(refs(source, SOURCE), expected, rehearsal['versions'])
+    updates = pending_modules(refs(source, SOURCE), expected, rehearsal['versions'], base_tag=report.get('baseTag'))
     asset_refs = prepare_assets(out, source, report['commit'], 'v' + version)
     channel = 'next' if '-rc.' in version else 'latest'
     pending = {name: path for name, (path, integrity) in packages.items()
