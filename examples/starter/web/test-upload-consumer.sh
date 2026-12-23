@@ -36,7 +36,7 @@ candidate = "v0.0.1-flint.uploads"
 integration = source / "integrations/gouploads"
 
 
-def pack(root, module, version, files=None, timestamp="2026-12-11T00:00:00Z"):
+def pack(root, module, version, files=None, timestamp="2026-12-11T00:00:00Z", rewrites=None):
     # Walking only this module's versioned and new source files excludes
     # node_modules, test output, and other nested Go modules.
     if files is None:
@@ -49,6 +49,15 @@ def pack(root, module, version, files=None, timestamp="2026-12-11T00:00:00Z"):
         json.dumps({"Version": version, "Time": timestamp}), encoding="utf-8",
     )
     mod = (root / "go.mod").read_text(encoding="utf-8")
+    if rewrites:
+        lines = []
+        for line in mod.splitlines():
+            if line.strip().startswith("replace "):
+                continue
+            for target_mod, target_ver in rewrites.items():
+                line = re.sub(rf"(\s*{re.escape(target_mod)}\s+)\S+", rf"\g<1>{target_ver}", line)
+            lines.append(line)
+        mod = "\n".join(lines) + "\n"
     (output / (version + ".mod")).write_text(mod, encoding="utf-8")
     with zipfile.ZipFile(output / (version + ".zip"), "w", compression=zipfile.ZIP_DEFLATED) as archive:
         for name in sorted(set(files)):
@@ -56,42 +65,10 @@ def pack(root, module, version, files=None, timestamp="2026-12-11T00:00:00Z"):
                 continue
             if any((parent / "go.mod").is_file() for parent in (root / name).parents if parent != root and root in parent.parents):
                 continue
-            archive.write(root / name, f"{module}@{version}/{name}")
-
-
-def pack_core(adapter):
-    # A local core commit may not be available from a remote proxy yet.
-    # Use the exact revision required by the adapter, never the working tree.
-    manifest = json.loads(subprocess.check_output(
-        ["go", "mod", "edit", "-json"], cwd=source / "integrations" / adapter,
-    ))
-    pinned = next((m["Version"] for m in manifest["Require"] if m["Path"] == flint), None)
-    if not pinned:
-        raise SystemExit(f"{adapter} must require the Flint core module")
-    (app.parent / (adapter + "-core-version")).write_text(pinned, encoding="utf-8")
-    match = re.fullmatch(r"v\d+\.\d+\.\d+-(?:(?:rc\.\d+\.)?0\.)?(\d{14})-([a-f0-9]{12})", pinned)
-    if not match:
-        return  # Resolve releases normally.
-    stamp, short = match.groups()
-    revision = subprocess.run(
-        ["git", "rev-parse", "--verify", "--quiet", short + "^{commit}"],
-        cwd=source, stdout=subprocess.PIPE, text=True,
-    )
-    if revision.returncode:
-        if subprocess.check_output(["git", "rev-parse", "--is-shallow-repository"], cwd=source).strip() == b"true":
-            return  # The normal module proxy can supply missing history.
-        raise SystemExit(f"Missing {adapter} core commit {short}")
-    commit = revision.stdout.strip()
-    epoch = subprocess.check_output(["git", "show", "-s", "--format=%ct", commit], cwd=source)
-    when = datetime.fromtimestamp(int(epoch), timezone.utc)
-    if not commit.startswith(short) or when.strftime("%Y%m%d%H%M%S") != stamp:
-        raise SystemExit(f"{adapter} core version {pinned} does not match commit {commit}")
-    root = app.parent / (adapter + "-core")
-    archive = app.parent / (adapter + "-core.zip")
-    subprocess.run(["git", "archive", "--format=zip", "-o", archive, commit], cwd=source, check=True)
-    with zipfile.ZipFile(archive) as snapshot:
-        snapshot.extractall(root)
-        pack(root, flint, pinned, snapshot.namelist(), when.strftime("%Y-%m-%dT%H:%M:%SZ"))
+            if name == "go.mod" and rewrites:
+                archive.writestr(f"{module}@{version}/go.mod", mod)
+            else:
+                archive.write(root / name, f"{module}@{version}/{name}")
 
 
 flint_version = os.environ.get("FLINT_UPLOAD_TEST_FLINT_VERSION")
@@ -100,13 +77,14 @@ if bool(flint_version) != bool(uploads_version):
     raise SystemExit("supply both published versions or omit both for local candidate archives")
 if not flint_version:
     flint_version = uploads_version = candidate
+    local_pins = {flint: candidate, uploads: candidate}
     pack(source, flint, flint_version)
-    pack(integration, uploads, uploads_version)
-    pack(source / "integrations/mediaresizer", flint + "/integrations/mediaresizer", candidate)
-    pack(source / "integrations/mcp", flint + "/integrations/mcp", candidate)
-    pack(source / "integrations/analytics", flint + "/integrations/analytics", candidate)
-    pack_core("mcp")
-    pack_core("analytics")
+    pack(integration, uploads, uploads_version, rewrites={flint: candidate})
+    pack(source / "integrations/mediaresizer", flint + "/integrations/mediaresizer", candidate, rewrites=local_pins)
+    pack(source / "integrations/mcp", flint + "/integrations/mcp", candidate, rewrites={flint: candidate})
+    pack(source / "integrations/analytics", flint + "/integrations/analytics", candidate, rewrites={flint: candidate})
+    for name in ("gouploads", "mediaresizer", "mcp", "analytics"):
+        (app.parent / (name + "-core-version")).write_text(candidate, encoding="utf-8")
 
     # A consumer installing just one adapter must get compatible dependencies
     # from that module's own requirements. Dependency replace directives do
@@ -173,24 +151,41 @@ PY
 
 cd "$app"
 export GOWORK=off
+export FLINT_UI_DIST="$workspace/ui/dist"
 export GOPROXY="file://$proxy,file://$shared_mod/cache/download,${GOPROXY:-https://proxy.golang.org}"
 export GONOSUMDB="github.com/assurrussa/flint,github.com/assurrussa/gouploads"
 export GONOPROXY=none
 export GOMODCACHE="$temporary/mod"
 export GOFLAGS="${GOFLAGS:-} -modcacherw"
+pids=""
 for name in gouploads mediaresizer mcp analytics; do
     if [ -d "$temporary/$name" ]; then
-        printf 'Building standalone %s consumer\n' "$name"
-        go -C "$temporary/$name" build -mod=mod -o "$temporary/$name.bin" .
-        if [ -f "$temporary/$name-core-version" ]; then
-            selected="$(go -C "$temporary/$name" list -m -f '{{.Version}}{{if .Replace}} replaced{{end}}' github.com/assurrussa/flint)"
-            test "$selected" = "$(cat "$temporary/$name-core-version")" || {
-                printf 'Unexpected adapter core selection: %s\n' "$selected" >&2
-                exit 1
-            }
-            "$temporary/$name.bin"
-        fi
+        (
+            printf 'Building standalone %s consumer\n' "$name"
+            go -C "$temporary/$name" build -mod=mod -o "$temporary/$name.bin" .
+            if [ -f "$temporary/$name-core-version" ]; then
+                selected="$(go -C "$temporary/$name" list -m -f '{{.Version}}{{if .Replace}} replaced{{end}}' github.com/assurrussa/flint)"
+                test "$selected" = "$(cat "$temporary/$name-core-version")" || {
+                    printf 'Unexpected adapter core selection: %s\n' "$selected" >&2
+                    exit 1
+                }
+                "$temporary/$name.bin"
+            fi
+        ) >"$temporary/$name.log" 2>&1 &
+        pids="$pids $!:$name"
     fi
 done
+standalone_rc=0
+for entry in $pids; do
+    pid="${entry%%:*}"
+    name="${entry#*:}"
+    if ! wait "$pid"; then
+        standalone_rc=1
+    fi
+    cat "$temporary/$name.log"
+done
+if [ "$standalone_rc" -ne 0 ]; then
+    exit "$standalone_rc"
+fi
 go mod tidy
 go test -count=1 -v .

@@ -18,6 +18,7 @@ import (
 	"github.com/assurrussa/flint/internal/adminauth"
 	"github.com/assurrussa/flint/internal/appearance"
 	"github.com/assurrussa/flint/internal/featuregate"
+	"github.com/assurrussa/flint/internal/locale"
 	accessmodule "github.com/assurrussa/flint/internal/modules/access"
 	modadminauth "github.com/assurrussa/flint/internal/modules/adminauth"
 	"github.com/assurrussa/flint/internal/modules/dashboard"
@@ -377,6 +378,7 @@ func (h *panelHandler) renderPage(r *web.Request, next web.Next, authorized bool
 	}
 	r = panelweb.WithPageNavigation(r, state)
 	r = panelweb.WithNoticeLocale(r, state.Locale)
+	r = panelweb.WithSupportedLocales(r, panelLocaleCodes(state))
 	r = panelweb.WithNoticeMessages(r, panelweb.StateData(state).LocaleMessages)
 	if authorized && accesscheck.AllowsMutation(r.Context()) && h.config.independentAuth &&
 		r.Method == http.MethodGet && r.Session().Exists(modadminauth.GuestAuthNoticeKey) {
@@ -437,7 +439,7 @@ func (h *panelHandler) shareModules(r *web.Request, state *PanelState) error {
 			}
 		}
 	}
-	localizedReq := panelweb.WithNoticeLocale(r, state.Locale)
+	localizedReq := panelweb.WithSupportedLocales(panelweb.WithNoticeLocale(r, state.Locale), panelLocaleCodes(state))
 	if presentation.Module == nil {
 		if err := sidebar.ShareHeaderLinks(localizedReq, state, h.registry.HeaderLinks); err != nil {
 			return err
@@ -472,4 +474,22 @@ func (h *panelHandler) shareModules(r *web.Request, state *PanelState) error {
 	}
 
 	return nil
+}
+
+func panelLocaleCodes(state *PanelState) []string {
+	raw, ok := state.Props["locales"]
+	if !ok {
+		return nil
+	}
+	options, ok := raw.([]locale.Spec)
+	if !ok || len(options) == 0 {
+		return nil
+	}
+	codes := make([]string, 0, len(options))
+	for _, option := range options {
+		if option.Code != "" {
+			codes = append(codes, option.Code)
+		}
+	}
+	return codes
 }

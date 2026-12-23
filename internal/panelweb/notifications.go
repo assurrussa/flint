@@ -38,6 +38,8 @@ type Notification struct {
 
 type noticeLocaleKey struct{}
 
+type noticeLocalesKey struct{}
+
 type noticeMessagesKey struct{}
 
 type serverSessionKey struct{}
@@ -59,6 +61,32 @@ func WithNoticeLocale(r *web.Request, language string) *web.Request {
 		ctx = lang.WithLocale(ctx, language)
 	}
 	return r.WithContext(ctx)
+}
+
+// WithSupportedLocalesContext attaches the panel's configured locale codes to ctx.
+func WithSupportedLocalesContext(ctx context.Context, locales []string) context.Context {
+	if len(locales) == 0 {
+		return ctx
+	}
+	return context.WithValue(ctx, noticeLocalesKey{}, locales)
+}
+
+// WithSupportedLocales attaches the panel's configured locale codes so
+// descriptor and navigation localization can populate all active languages.
+func WithSupportedLocales(r *web.Request, locales []string) *web.Request {
+	if len(locales) == 0 {
+		return r
+	}
+	return r.WithContext(WithSupportedLocalesContext(r.Context(), locales))
+}
+
+// SupportedLocales returns the configured panel locale codes on ctx, if any.
+func SupportedLocales(ctx context.Context) []string {
+	if ctx == nil {
+		return nil
+	}
+	locales, _ := ctx.Value(noticeLocalesKey{}).([]string)
+	return locales
 }
 
 // WithNoticeMessages attaches custom translation overrides for server notices on this request.

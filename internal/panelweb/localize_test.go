@@ -91,3 +91,33 @@ func TestLocalizeSafeWithoutLaravelAppScope(t *testing.T) {
 		t.Fatalf("expected safe fallback without app scope, got %q", got)
 	}
 }
+
+func TestLocalizeDescriptorPopulatesSupportedLocalesDuringEnglishRequest(t *testing.T) {
+	translations := fstest.MapFS{
+		"ru.json": &fstest.MapFile{
+			Data: []byte(`{
+				"flint.resources.demo-orders.title": "Заказы",
+				"flint.resources.demo-orders.fields.status": "Статус"
+			}`),
+		},
+	}
+
+	client := laraveltest.New(t, laravel.Options{Translations: translations})
+	ctx := panelweb.WithSupportedLocalesContext(lang.WithLocale(client.Context(), "en"), []string{"en", "ru"})
+
+	desc := panelweb.LocalizeDescriptor(ctx, resource.Descriptor{
+		Key:     "demo-orders",
+		Title:   "Demo orders",
+		Fields:  []resource.Field{{Key: "status", Label: "Status"}},
+		Filters: []resource.Filter{{Key: "status", Label: "Status"}},
+	})
+	if desc.Titles["ru"] != "Заказы" {
+		t.Fatalf("expected supported ru title on English request, got %#v", desc.Titles)
+	}
+	if desc.Fields[0].Labels["ru"] != "Статус" {
+		t.Fatalf("expected supported ru field label on English request, got %#v", desc.Fields[0].Labels)
+	}
+	if desc.Filters[0].Labels["ru"] != "Статус" {
+		t.Fatalf("expected supported ru filter label from field key, got %#v", desc.Filters[0].Labels)
+	}
+}
