@@ -48,6 +48,7 @@ candidate on Laravel Go `v0.5.0`, distinct from the earlier published
 `v1.0.0-rc.1` release):
 
 ```sh
+go mod tidy
 go run . key:generate
 go get github.com/assurrussa/flint@v1.0.0-rc.3
 go get github.com/assurrussa/flint-assets@v1.0.0-rc.3

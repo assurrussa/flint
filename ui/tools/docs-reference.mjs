@@ -9,7 +9,7 @@ import { basename, dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import ts from 'typescript'
 import { parse } from 'vue/compiler-sfc'
-import { manifest, sdkExports } from './api-contract.mjs'
+import { manifest, sdkExports, referenceVersion } from './api-contract.mjs'
 import { sdkVersion } from './sdk.mjs'
 
 const root = fileURLToPath(new URL('../..', import.meta.url))
@@ -213,15 +213,16 @@ function sdkItem({ symbol, target, checker, source, entry, kind }) {
   return result
 }
 
-function sdkPage(client) {
+function readSDK(client) {
   const { keys, problems, identity } = manifest(ui, client)
   if (problems.length) throw new Error(problems.join('\n'))
   // The same contract can ship in a candidate and its stable promotion.
   // Check the build identity without pinning one channel in the reference.
   const bundle = JSON.parse(read(join(ui, 'dist', client, 'flint-manifest.json')))
-  if (identity.version !== bundle.sdkVersion || (process.env.FLINT_SDK_VERSION && identity.version !== sdkVersion(ui))) {
-    throw new Error('Mismatched SDK version for ' + client + '. Run make ui-build with the selected FLINT_SDK_VERSION.')
-  }
+  return { client, keys, identity, bundle }
+}
+
+function writeSDK({ client, keys }) {
   const items = []
   const { entries } = sdkExports(ui, client, keys, info => items.push(sdkItem(info)))
   const exports = Object.keys(keys).filter(key => /^exports:[^:]+$/.test(key)).map(key => key.slice(8)).sort()
@@ -256,7 +257,9 @@ function sdkPage(client) {
 
 try {
   goPages()
-  for (const client of ['react', 'vue']) sdkPage(client)
+  const clients = ['react', 'vue'].map(readSDK)
+  referenceVersion(clients, process.env.FLINT_SDK_VERSION ? sdkVersion(ui) : undefined)
+  clients.forEach(writeSDK)
   verify()
 } finally {
   rmSync(work, { recursive: true, force: true })

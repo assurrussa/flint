@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import test, { type TestContext } from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { checkPackedSDK, checkSDK, compare } from './api-contract.mjs'
+import { checkPackedSDK, checkSDK, compare, referenceVersion } from './api-contract.mjs'
 
 const ui = fileURLToPath(new URL('..', import.meta.url))
 
@@ -271,4 +271,14 @@ test('removing or breaking the controllers entry is reported as breaking', t => 
     assert.match(badTargets.diagnostics.join('\n'), /controllers.*types/)
     assert.match(badTargets.diagnostics.join('\n'), /controllers.*import/)
   }
+})
+
+test('reference rejects mixed channels even without a selected SDK version', () => {
+  const entry = (client: string, version: string) => ({ client, identity: { version }, bundle: { sdkVersion: version } })
+  const pair = [entry('react', '1.0.0-rc.3'), entry('vue', '1.0.0-rc.3')]
+  assert.equal(referenceVersion(pair), '1.0.0-rc.3')
+  assert.throws(() => referenceVersion([pair[0], entry('vue', '1.0.0')]), /Mismatched SDK version for vue/)
+  assert.throws(() => referenceVersion(pair, '1.0.0'), /Mismatched SDK version for react/)
+  pair[1].bundle.sdkVersion = '1.0.0'
+  assert.throws(() => referenceVersion(pair), /Mismatched SDK version for vue/)
 })
