@@ -1,7 +1,6 @@
 import { useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { insertCodeTab, tokenizeCode } from '../shared/code.ts'
 import { useLocale } from './locale.ts'
-import '../shared/extraFields.css'
 
 export function CodeEditor({
   id, value, language = '', lineNumbers = true, rows = 8, disabled, required, errorId, placeholder, onChange,

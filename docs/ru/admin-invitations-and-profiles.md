@@ -67,8 +67,9 @@ editor := &flint.ProfileEditor{
 подключения `IndependentAuth`:
 
 1. Выберите транспорт через `authmail.Laravel("resend")`,
-   `authmail.Laravel("ses")`, `authmail.Laravel("smtp")` (подходит и для
-   локального Mailpit) или `authmail.Transport(t)`.
+   `authmail.Laravel("ses")`, `authmail.FromConfig(smtpTransport)` (подходит и
+   для локального Mailpit) или `authmail.Transport(from, smtpTransport)` —
+   логирующие транспорты отклоняются.
 2. Создайте outbox (`authmail.NewOTP`) и сервис (`otp.New`), указав одинаковые
    `Namespace` и `TablePrefix`, и зарегистрируйте их в `laravel.Options.Packages`.
 3. Привяжите код к конкретному субъекту, получателю, назначению и SHA-256

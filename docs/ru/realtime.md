@@ -21,18 +21,22 @@
    прекращается немедленно.
 3. **Проверка каждого события (`SocketDeliver`):** перед отправкой события в
    сокет адаптер вызывает `panel.Access().Evaluate(...)` с контекстом сокета и
-   именем события, гарантируя, что отозванное право или перенесённый скоуп не
-   приведут к утечке.
+   именем события, гарантируя, что отозванное право или перенесённая область
+   доступа не приведут к утечке.
 
 ## Базовое подключение
 
 ```go
-rt := realtime.New(realtime.Config{
+rt, err := realtime.New(realtime.Config{
     Panel:              panel,
     AppID:              "shop",
     MaxRevocationDelay: realtime.DefaultMaxRevocationDelay,
+    AppContext:         app.Context,
     Identity:           panel.Auth().RealtimeIdentity,
     ReadSession:        panel.Auth().ReadRealtimeSession,
+    Channel:            resolveChannelAccess,
+    RegisterBinding:    registerSocketBinding,
+    NotifyInvalidation: notifySocketInvalidation,
 })
 ```
 

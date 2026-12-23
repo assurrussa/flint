@@ -3,7 +3,6 @@ import { computed, ref } from 'vue'
 import type { Field } from '../shared/contracts.ts'
 import { appendTags, normalizeTagList } from '../shared/extraFields.ts'
 import { useLocale } from './locale.ts'
-import '../shared/extraFields.css'
 
 const props = defineProps<{
   id: string

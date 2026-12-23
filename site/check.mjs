@@ -249,13 +249,34 @@ export function checkFlintBuildCalls(blocks, allowedOptions = flintBuildOptionKe
   }
 }
 
+export function checkPublicDocLink(from, href) {
+  checkLink(from, href)
+  const resolved = target(from, href)
+  if (from.startsWith('docs/') && resolved?.file?.startsWith('maintainers/')) {
+    throw new Error('Public doc must not link into maintainers/')
+  }
+}
+
 export function checkPublicClientFS(file, blocks) {
   if (file !== 'README.md' && !file.startsWith('docs/')) return
   for (const { language, code, start } of blocks) {
     if (language !== 'go' || code.includes('flint-doc:omit-client-fs')) continue
     const clean = stripGoStringsAndComments(code)
-    for (const m of clean.matchAll(/\bflint\.New\s*\(\s*flint\.Config\s*\{([^}]*)\}/g)) {
-      if (!/\b(?:ClientFS|Vite)\s*:/.test(m[1])) {
+    for (const m of clean.matchAll(/\bflint\.New\s*\(\s*flint\.Config\s*\{/g)) {
+      let depth = 1
+      let pos = m.index + m[0].length
+      let topLevel = ''
+      while (pos < clean.length && depth > 0) {
+        const ch = clean[pos++]
+        if (ch === '{' || ch === '(' || ch === '[') {
+          depth++
+        } else if (ch === '}' || ch === ')' || ch === ']') {
+          depth--
+        } else if (depth === 1) {
+          topLevel += ch
+        }
+      }
+      if (depth !== 0 || !/\b(?:ClientFS|Vite)\s*:/.test(topLevel)) {
         throw new Error('flint.New(flint.Config{...}) must set ClientFS or Vite at line ' + (start + 1))
       }
     }
@@ -459,11 +480,7 @@ function check() {
       if (doc.headings.filter(h => h.level === 1).length !== 1) throw new Error('Use a single page title')
       for (const link of doc.links) {
         try {
-          checkLink(file, link.href)
-          const resolved = target(file, link.href)
-          if (file.startsWith('docs/') && resolved?.file?.startsWith('maintainers/')) {
-            throw new Error('Public doc must not link into maintainers/')
-          }
+          checkPublicDocLink(file, link.href)
           if (link.image && !link.text.trim()) throw new Error('Missing alternative text')
           links++
         } catch (error) {

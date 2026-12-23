@@ -391,7 +391,7 @@ Flint computes all declared aggregates in one SQL query over the active
 authorized `Scope` and filters, supporting `int64`, `float64` and
 `numeric.Decimal`, and automatically hides summary cells for any field
 withheld by `AuthorizeFields(ctx)`. Standalone grids accept precomputed totals
-through `flint.Grid.Summaries` (`[]datagrid.SummaryCell`) without SQL coupling.
+through `flint.Grid.Summaries` (`map[string][]datagrid.SummaryItem`) without SQL coupling.
 
 ## Declare CRUD filters
 

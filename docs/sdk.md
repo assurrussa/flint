@@ -47,7 +47,7 @@ npm run build    # production dist/ with SHA-256 flint-manifest.json
 For Vue, run the standalone scaffold or pass `--client=vue` to `flint:install`:
 
 ```sh
-go run github.com/assurrussa/flint/cmd/flint-ui -client vue
+go run github.com/assurrussa/flint/cmd/flint prepare-ui --client=vue
 cd flint-ui/vue
 npm install
 npm run dev      # local Vite HMR when APP_ENV=local and Config.Vite is set

@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react'
 import type { CardProps } from '../shared/primitives.ts'
-import '../shared/chart.css'
 
 export function Card({
   title, description, padding = 'default', actions, footer, children,

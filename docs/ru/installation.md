@@ -61,7 +61,7 @@ go list -m github.com/assurrussa/flint go.laravel.com
 Ожидаемые версии: `github.com/assurrussa/flint v1.0.0` и
 `go.laravel.com v0.5.0`. Опциональные адаптеры (GoUploads, MediaResizer, MCP,
 Analytics, AuthHub, OIDC, NotifyHub, Locks) устанавливаются отдельно на теге
-`v0.1.0` ([подробнее об интеграциях](../integrations.md)).
+`v0.1.0` ([подробнее об интеграциях](integrations.md)).
 
 ### Регистрация панели с независимым входом
 

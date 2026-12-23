@@ -23,7 +23,8 @@ test('public copy covers names, links, metadata, translated captions and the arc
 import { catalog, markdown, read, target } from './content.mjs'
 import {
   checkCLIUsage, checkFlintBuildCalls, checkGoContracts, checkInlinePanelMethods,
-  checkLink, commandSpec, contextFiles, examples, references, source, syntax,
+  checkLink, checkPublicClientFS, checkPublicDocLink, commandSpec, contextFiles,
+  examples, references, source, syntax,
 } from './check.mjs'
 
 test('links use the rendered GitHub heading and skip literal Markdown', () => {
@@ -147,4 +148,44 @@ test('Go contract, CLI flags, inline panel methods, and flintBuild checks reject
   assert.throws(() => checkCLIUsage('Run `flint:dev:mcp`', [], specs), /Unknown CLI command/)
   assert.throws(() => checkCLIUsage('Run `flint:admin:list`', [{ language: 'sh', start: 0, code: 'go run . flint:admin:list \\\n  --all' }], specs), /Unknown flag --all/)
   assert.throws(() => checkCLIUsage('| `flint:make:relation-manager` | Use `--create` |', [], specs), /Unknown table flag --create/)
+})
+
+test('public ClientFS check handles nested braces and rejects missing ClientFS/Vite or maintainers links', () => {
+  const nestedOK = [{
+    language: 'go',
+    start: 0,
+    code: 'panel := flint.New(flint.Config{UploadProfiles: map[string]resource.Upload{"img": {Disk: "private"}}, ClientFS: flintreact.FS()})',
+  }]
+  checkPublicClientFS('docs/installation.md', nestedOK)
+
+  const viteOK = [{
+    language: 'go',
+    start: 0,
+    code: 'panel := flint.New(flint.Config{BasePath: "/admin", Vite: vite.New("flint-ui/react")})',
+  }]
+  checkPublicClientFS('docs/installation.md', viteOK)
+
+  const nestedMissing = [{
+    language: 'go',
+    start: 0,
+    code: 'panel := flint.New(flint.Config{UploadProfiles: map[string]resource.Upload{"img": {Disk: "private"}}})',
+  }]
+  assert.throws(() => checkPublicClientFS('docs/installation.md', nestedMissing), /ClientFS or Vite/)
+
+  const nestedFakeKey = [{
+    language: 'go',
+    start: 0,
+    code: 'panel := flint.New(flint.Config{Other: struct{ Vite string }{Vite: "nope"}})',
+  }]
+  assert.throws(() => checkPublicClientFS('docs/installation.md', nestedFakeKey), /ClientFS or Vite/)
+
+  const optedOut = [{
+    language: 'go',
+    start: 0,
+    code: '// flint-doc:omit-client-fs\npanel := flint.New(flint.Config{BasePath: "/admin"})',
+  }]
+  checkPublicClientFS('docs/installation.md', optedOut)
+
+  assert.throws(() => checkPublicDocLink('docs/index.md', '../maintainers/releasing.md'), /maintainers\//)
+  checkPublicDocLink('CONTRIBUTING.md', 'maintainers/releasing.md')
 })

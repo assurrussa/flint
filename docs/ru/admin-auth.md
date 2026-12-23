@@ -42,8 +42,11 @@ go run . flint:admin:create owner@example.test
 - Кастомный guest-layout подключается через реестр слотов и получает только
   готовое содержимое дочернего слота (`children`), без доступа к данным формы.
 - Для исходящих писем аутентификации используйте `authmail.Laravel("resend")`,
-  `authmail.Laravel("ses")`, `authmail.Laravel("smtp")` (включая локальный
-  Mailpit), `authmail.Laravel("log")` или `authmail.Transport(t)`.
+  `authmail.Laravel("ses")`, `authmail.FromConfig(smtpTransport)` (подставляет
+  `MAIL_FROM_ADDRESS`/`MAIL_FROM_NAME` из конфига Laravel для явного
+  нелогирующего `mail.Transport`, включая SMTP и локальный Mailpit) или
+  `authmail.Transport(from, smtpTransport)`. Логирующие транспорты
+  (`mail.LogTransport`) отклоняются, чтобы одноразовые коды не попадали в логи.
 - Не забывайте запускать приложение через `panel.Run(options)` (или
   `panel.RunServerRuntime`): при прямом `laravel.Run` без серверного рантайма
   Flint запишет явную диагностическую ошибку и покажет её в `flint:doctor`.

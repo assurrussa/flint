@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import type { ColumnsProps } from '../shared/primitives.ts'
-import '../shared/display.css'
 
 withDefaults(defineProps<ColumnsProps>(), {
   cols: 2,

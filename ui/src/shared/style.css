@@ -3,6 +3,8 @@
 @import './controls.css';
 @import './auth.css';
 @import './display.css';
+@import './chart.css';
+@import './extraFields.css';
 
 @layer flint.tokens {
 :root {

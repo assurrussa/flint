@@ -1,5 +1,11 @@
 # Upgrade a host from Flint #177
 
+> [!NOTE]
+> Historical migration guide for upgrading a `#177` checkout (`089c9c990c6a`,
+> Laravel Go `v0.3.0`) to `v1.0.0-rc.2` / Laravel Go `v0.4.0`. For upgrading
+> directly to `v1.0.0` (`go.laravel.com v0.5.0`, `github.com/assurrussa/flint-assets`,
+> all 8 optional adapters and `cmd/flint`), follow [Upgrading Flint](../docs/upgrading.md).
+
 The starting point is `089c9c990c6a` with Laravel Go 0.3.0. Choose one
 reviewed Flint revision containing the full stack. Install the Go module
 and extract any custom client from that **same revision**. The embedded

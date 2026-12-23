@@ -5,7 +5,6 @@ import {
 } from '../shared/extraFields.ts'
 import { localized } from '../shared/locale.ts'
 import { useLocale } from './locale.ts'
-import '../shared/extraFields.css'
 
 const interactiveDragTarget = 'input, textarea, select, button, a, [contenteditable="true"], [contenteditable=""]'
 

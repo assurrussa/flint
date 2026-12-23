@@ -81,4 +81,4 @@ panel := flint.New(cfg,
 - [Связи и менеджеры связей](relations.md) (`BelongsTo` с `+ Create`, `BelongsToMany` с редактируемыми `PivotFields`, `flint.Related`).
 - [Поля, файлы и локализация](fields-and-files.md) (`KeyValue`, `Color`, `Markdown`, `Code`, `JSONRepeater`, `Tags`, `RichText`, загрузки и галереи).
 - [Действия, пакетное редактирование, импорт/экспорт и аудит](actions-and-data.md) (`flint.Action`, `CommandEditor`, `BatchEdit`, CSV/XLSX, `History`).
-- Формы по шагам, секции с независимым сохранением, live-валидация Precognition и реактивные черновики ([Form layouts](../resource-forms.md), [Reactive forms](../reactive-forms.md)).
+- Формы по шагам, секции с независимым сохранением, live-валидация Precognition и реактивные черновики ([Формы ресурсов](resource-forms.md), [Реактивные формы и Precognition](reactive-and-precognition.md)).

@@ -95,7 +95,7 @@ client and generate the field before adding it to a resource. For an
 existing custom client, [refresh its SDK](upgrading.md#refresh-an-existing-custom-client).
 
 ```sh
-go run github.com/assurrussa/flint/cmd/flint-ui -client vue
+go run github.com/assurrussa/flint/cmd/flint prepare-ui --client=vue
 go run . flint:make:field StockCode --client vue
 ```
 

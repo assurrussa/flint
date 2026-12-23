@@ -4,7 +4,6 @@ import type { IconName } from '../shared/icons.ts'
 import { attachFloatingPosition, supportsAnchorPosition, supportsPopoverApi } from '../shared/popoverPosition.ts'
 import type { DropdownMenuItem } from '../shared/primitives.ts'
 import Icon from './Icon.vue'
-import '../shared/chart.css'
 
 const props = withDefaults(defineProps<{
   label: string

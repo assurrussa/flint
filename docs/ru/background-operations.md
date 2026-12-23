@@ -64,7 +64,7 @@ func ExportReady(ctx context.Context, panel *flint.Panel, recipient flint.Princi
 (например, `flint.NotificationInbox`, `flint.NotificationMail`,
 `flint.NotificationTelegram` или отключение через `flint.NotificationOff` для
 необязательных событий), подключите `flint.NotificationPreferences(...)`.
-Проверенные контакты передаются сервером через колбэк `VerifiedContacts` и
+Проверенные контакты передаются сервером через функцию `VerifiedContacts` и
 никогда не вводятся напрямую через форму настроек.
 
 Подробные сценарии перезапуска воркера и отзыва прав — в

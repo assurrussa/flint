@@ -267,10 +267,12 @@ prior database log records follow the database's retention policy. Operations
 requiring email are unavailable while mail is disabled.
 
 Pass `authmail.Laravel("resend")`, `authmail.Laravel("ses")`,
-`authmail.Laravel("smtp")` (for standard SMTP / local Mailpit),
-`authmail.Laravel("log")` (local development and tests only), or
-`authmail.Transport(t)` (wrapping a ready Laravel `mail.Transport`) to
-`flint.AdminSecurityConfig.Mail`. When `Auth().RunMail` starts, Flint uses
+`authmail.FromConfig(smtpTransport)` (binding `MAIL_FROM_ADDRESS` /
+`MAIL_FROM_NAME` from Laravel config to an explicit non-logging `mail.Transport`,
+such as SMTP or local Mailpit), or `authmail.Transport(from, smtpTransport)`
+(explicit sender address + non-logging `mail.Transport`) to
+`flint.AdminSecurityConfig.Mail`. Logging transports (`mail.LogTransport`) are
+rejected so secret codes never reach application logs. When `Auth().RunMail` starts, Flint uses
 the application's Laravel configuration to prepare the built-in transport
 and sender address. It bypasses the mailer registry, so a host override
 under the same name cannot redirect codes into a log. The worker reuses

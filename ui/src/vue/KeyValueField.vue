@@ -3,7 +3,6 @@ import { computed, ref, watch } from 'vue'
 import type { Field } from '../shared/contracts.ts'
 import { duplicateKeyValueKeys, objectToPairs, pairsToObject, type KeyValuePair } from '../shared/extraFields.ts'
 import { useLocale } from './locale.ts'
-import '../shared/extraFields.css'
 
 const props = defineProps<{
   id: string

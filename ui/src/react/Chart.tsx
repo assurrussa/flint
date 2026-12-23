@@ -2,7 +2,6 @@ import { useMemo, useState } from 'react'
 import {
   computeBarRects, computeChartGeometry, defaultChartValueFormat, type ChartProps,
 } from '../shared/chart.ts'
-import '../shared/chart.css'
 
 export function Chart({
   type = 'line',

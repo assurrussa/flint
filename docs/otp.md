@@ -8,8 +8,8 @@ single-use confirmation.
 ## Choose a sender
 
 Pass `authmail.Laravel("resend")`, `authmail.Laravel("ses")`,
-`authmail.Laravel("smtp")`, `authmail.Transport(t)` or your own
-`flint.AuthMailSender` as `authmail.OTPConfig.Sender`. The [Laravel mail
+`authmail.FromConfig(smtpTransport)`, `authmail.Transport(from, smtpTransport)` or your own
+`flint.AuthMailSender` as `authmail.OTPConfig.Sender`. Logging transports are rejected. The [Laravel mail
 settings](admin-auth.md#configure-mail-and-server-services) apply to both the panel and host. You can
 share a sender and keep separate outboxes. See the [combined example](../e2etest/auth_mail_laravel_test.go)
 for a host confirmation and administrator email MFA in one application.

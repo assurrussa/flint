@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import type { DescriptionListProps } from '../shared/primitives.ts'
-import '../shared/display.css'
 
 withDefaults(defineProps<DescriptionListProps>(), {
   columns: 1,

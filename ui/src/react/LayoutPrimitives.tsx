@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react'
 import type { ColumnsProps, DescriptionListProps, StackProps } from '../shared/primitives.ts'
-import '../shared/display.css'
 
 export function Columns({ cols = 2, gap = 'md', className, children }: ColumnsProps & { children?: ReactNode }) {
   const classes = ['flint-columns', className].filter(Boolean).join(' ')

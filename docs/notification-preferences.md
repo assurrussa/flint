@@ -121,7 +121,7 @@ failure leaves the operation and its result intact. Forward the stable
 `IdempotencyKey` to providers that support it. A crash after provider acceptance
 can produce duplicate messages on channels such as ordinary SMTP.
 
-Run `go test -count=1 . -run '^TestOperationNotice'` to exercise a local
+Run `go test -count=1 ./e2etest -run '^TestOperationNotice'` to exercise a local
 database queue, fake transports, changed preferences and revoked access.
 
 ## What a member sees

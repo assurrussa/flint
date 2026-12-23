@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import '../shared/chart.css'
-
 withDefaults(defineProps<{
   title?: string
   description?: string

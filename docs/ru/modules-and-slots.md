@@ -62,12 +62,11 @@ func AnnouncementBanner() flint.Module {
         Slots: []flint.Slot{
             {ID: "app.banner", Position: flint.SlotDashboardBefore, Order: 10},
         },
-        Share: func(r *web.Request, state *flint.PanelState) error {
-            flint.ShareSlot(state, "app.banner", inertia.Props{
+        Share: flint.ShareSlot("app.banner", func(_ *web.Request) (inertia.Props, error) {
+            return inertia.Props{
                 "text": "Плановое обслуживание в субботу с 03:00 UTC.",
-            })
-            return nil
-        },
+            }, nil
+        }),
     }
 }
 ```

@@ -12,8 +12,8 @@
 ```go
 func BillingOrderExtras() flint.Module {
     patch := flint.ExtendResource[Order]("orders", func(x *flint.ResourceExtension[Order]) {
-        x.AddFields(fields.Text("invoice_number", "Номер счёта", fields.Searchable()))
-        x.AddActions(sendReceiptAction)
+        x.Fields = append(x.Fields, fields.Text("invoice_number", "Номер счёта", fields.Searchable()))
+        x.Actions = append(x.Actions, sendReceiptAction)
     })
     return flint.Module{
         ID:              "billing.order_extras",
@@ -36,7 +36,7 @@ func BillingOrderExtras() flint.Module {
 `BasePath: "/warehouse"`):
 
 - Вынесите модуль в отдельный Go-пакет, принимающий зависимости через структуру
-  конфигурации (подключение к БД, политики допуска, скоуп записей).
+  конфигурации (подключение к БД, политики допуска, ограничение выборки записей).
 - Не зашивайте префикс `/admin` в ссылки и кнопки — используйте
   `flint.PanelURL(r, ...)`, `flint.PanelMutationURL(r, ...)` и `flint.To(r, ...)`.
 - Зарегистрируйте отдельный экземпляр `*flint.Panel` для каждого

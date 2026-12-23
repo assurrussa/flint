@@ -2,7 +2,6 @@ import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type CSS
 import { attachFloatingPosition, supportsAnchorPosition, supportsPopoverApi } from '../shared/popoverPosition.ts'
 import type { DropdownMenuProps } from '../shared/primitives.ts'
 import { Icon } from './Icon.tsx'
-import '../shared/chart.css'
 
 function anchorIdent(raw: string) {
   return '--flint-menu-' + raw.replace(/[^a-zA-Z0-9_-]/g, '')

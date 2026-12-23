@@ -411,7 +411,7 @@ async function staticExamples() {
 }
 
 function vueCommand(view) {
-  return view.locator('.language-sh').filter({ hasText: '-client vue' }).first()
+  return view.locator('.language-sh').filter({ hasText: '--client=vue' }).first()
 }
 
 async function mobile(engine) {

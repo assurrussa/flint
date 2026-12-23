@@ -71,7 +71,7 @@ fields.Decimal("total", "Сумма", fields.Sortable(),
 - Колонки, скрытые политикой `AuthorizeFields`, автоматически исключаются из
   строки итогов.
 - Для автономных таблиц без SQL передавайте готовые значения в поле
-  `flint.Grid.Summaries` (`[]datagrid.SummaryCell`).
+  `flint.Grid.Summaries` (`map[string][]datagrid.SummaryItem`).
 
 ## Трёхрежимная корзина (`SoftDelete`) и `ForceDelete`
 

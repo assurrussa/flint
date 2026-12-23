@@ -3,7 +3,6 @@ import type { IconName } from '../shared/icons.ts'
 import type { MetricDeltaTone } from '../shared/primitives.ts'
 import Badge from './Badge.vue'
 import Icon from './Icon.vue'
-import '../shared/chart.css'
 
 withDefaults(defineProps<{
   label: string

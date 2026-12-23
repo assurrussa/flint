@@ -21,7 +21,7 @@ See the [Go API guide](../docs/go-api.md) for common tasks and imports.
 | [`flint/mcp`](go/mcp.md) | 36 | 29 | 131 |
 | [`flint/otp`](go/otp.md) | 11 | 8 | 18 |
 | [`flint/realtime`](go/realtime.md) | 17 | 10 | 47 |
-| [`flint/resource`](go/resource.md) | 220 | 40 | 599 |
+| [`flint/resource`](go/resource.md) | 220 | 40 | 600 |
 | [`flint/resource/fields`](go/resource-fields.md) | 106 | 0 | 0 |
 | [`flint/sociallogin`](go/sociallogin.md) | 4 | 4 | 8 |
 | [`flint/tags`](go/tags.md) | 13 | 11 | 14 |

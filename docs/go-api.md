@@ -60,11 +60,11 @@ to [CRUD](../reference/go/flint.md#crud) once. See [the product tutorial](resour
 
 Most resources need only `github.com/assurrussa/flint` and
 `github.com/assurrussa/flint/resource/fields`: the root `flint` package re-exports
-common resource types (`flint.Operation`, `flint.FieldPolicy`, `flint.Presentation`,
+common resource types (`flint.ResourceOperation`, `flint.FieldPolicy`, `flint.Presentation`,
 `flint.FormLayout`, `flint.FormTab`, `flint.FormSection`, `flint.GridView`,
 `flint.Choice`, `flint.Badge`, `flint.SummaryKind`, `flint.TrashedMode`),
 operation constants (`flint.OpList` through `flint.OpForceDelete`), sentinel
-errors (`flint.ErrForbidden`, `flint.ErrNotFound`, `flint.ErrConflict`),
+errors (`flint.ErrForbidden`, `flint.ErrNotFound`, `flint.ErrInvalidQuery`),
 `flint.AllRows[T]`, and `flint.ProfileFieldsFromForm` / `flint.ProfileSectionFromForm`.
 In `resource/fields`, `fields.EditableFields(...)` and `fields.Merge(...)` group
 writable form fields without repeating `fields.Editable()`, `fields.ColSpan(n)` /

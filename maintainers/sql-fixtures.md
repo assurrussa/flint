@@ -25,7 +25,7 @@ Optional import fixtures (also required by `make coverage-all`):
 
 ## Strict Doctor Fixtures
 
-- `FLINT_TEST_DOCTOR_POSTGRES_URL`, `FLINT_TEST_DOCTOR_MYSQL_URL` — Used by `go test -count=1 -run TestDoctorStrictIndependentLogin .` (migrates and removes a required column; supply fresh empty databases every run)
+- `FLINT_TEST_DOCTOR_POSTGRES_URL`, `FLINT_TEST_DOCTOR_MYSQL_URL` — Used by `go test -count=1 -run TestDoctorStrictIndependentLogin ./e2etest` (migrates and removes a required column; supply fresh empty databases every run)
 
 ## Browser SQL Matrix Fixtures (`scripts/test-sql-matrix.sh`)
 

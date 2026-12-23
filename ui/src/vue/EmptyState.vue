@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import type { IconName } from '../shared/icons.ts'
 import Icon from './Icon.vue'
-import '../shared/chart.css'
 
 defineProps<{
   title: string
