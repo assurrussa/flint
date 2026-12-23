@@ -39,6 +39,8 @@ function onPointer(event: PointerEvent) {
 function onKey(event: KeyboardEvent) {
   if (event.defaultPrevented) return
   if (event.key === 'Escape') {
+    event.preventDefault()
+    event.stopPropagation()
     open.value = false
     triggerRef.value?.focus()
     return
@@ -78,11 +80,11 @@ function teardownMenu() {
   }
 }
 
-watch([open, () => props.align], ([active, align]) => {
+watch(open, active => {
   if (typeof document === 'undefined') return
   if (active) {
     document.addEventListener('pointerdown', onPointer)
-    document.addEventListener('keydown', onKey)
+    document.addEventListener('keydown', onKey, true)
     void nextTick(() => {
       const menu = menuRef.value
       if (!menu) return
@@ -90,7 +92,7 @@ watch([open, () => props.align], ([active, align]) => {
         try { if (!menu.matches(':popover-open')) menu.showPopover() } catch { /* fallback */ }
       }
       detachPosition?.()
-      detachPosition = attachFloatingPosition(triggerRef.value, menu, align)
+      detachPosition = attachFloatingPosition(triggerRef.value, menu, props.align)
       if (pendingFocus) {
         const buttons = menuButtons()
         const target = pendingFocus === 'last' ? buttons[buttons.length - 1] : buttons[0]
@@ -100,15 +102,21 @@ watch([open, () => props.align], ([active, align]) => {
     })
   } else {
     document.removeEventListener('pointerdown', onPointer)
-    document.removeEventListener('keydown', onKey)
+    document.removeEventListener('keydown', onKey, true)
     teardownMenu()
   }
+})
+
+watch(() => props.align, align => {
+  if (!open.value || !menuRef.value) return
+  detachPosition?.()
+  detachPosition = attachFloatingPosition(triggerRef.value, menuRef.value, align)
 })
 
 onBeforeUnmount(() => {
   if (typeof document === 'undefined') return
   document.removeEventListener('pointerdown', onPointer)
-  document.removeEventListener('keydown', onKey)
+  document.removeEventListener('keydown', onKey, true)
   teardownMenu()
 })
 

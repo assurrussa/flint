@@ -589,6 +589,7 @@ html:has(.flint-menu[open]) { overflow: hidden; }
   outline: 1px solid var(--flint-focus);
   outline-offset: -1px;
 }
+.flint-search-items button > span { display: inline-flex; align-items: center; gap: .45rem; }
 .flint-search-items small { color: var(--flint-muted); font-size: .857rem; }
 .flint-profile dl { display: grid; gap: .7rem 1rem; grid-template-columns: max-content 1fr; margin: 0; }
 .flint-profile dt { font-weight: 700; }

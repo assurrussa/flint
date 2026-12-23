@@ -62,7 +62,7 @@ function FilterControl({ filter, value }: { filter: ListFilter, value: string })
       <label htmlFor={id}>{label}</label>
       {filter.choices ? (
           <select id={id} name={name} defaultValue={selectedValue}>
-            <option value="">{t('Any')}</option>
+            <option value="">{t(filter.key === 'deleted' ? 'Active' : 'Any')}</option>
             {filter.choices.map(choice => <option key={choice.value} value={choice.value}>{choice.label}</option>)}
           </select>
         ) : <input id={id} name={name} type={filter.kind === 'date' ? 'date' : 'text'} defaultValue={value}

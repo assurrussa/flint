@@ -124,7 +124,13 @@ export function localizedHeaderLinks(links: ShellProps['headerLinks'], language:
 }
 
 export function manageDialog(dialog: HTMLDialogElement, trigger: HTMLElement) {
-  function close() { trigger.focus() }
+  function close() {
+    if (dialog.returnValue === 'command') {
+      dialog.returnValue = ''
+      return
+    }
+    trigger.focus()
+  }
   dialog.addEventListener('close', close)
   return () => dialog.removeEventListener('close', close)
 }

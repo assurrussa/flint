@@ -118,14 +118,18 @@ export function searchOptions(props: ShellProps, language: Language, query: stri
   const pages: SearchPaletteOption[] = filterLinks(props.searchItems ?? [], language, query).map(item => ({
     ...item, heading: '', detail: item.url, grouped: false,
   }))
-  const commands: SearchPaletteOption[] = filterSearchCommands(language, query).map((cmd, index) => {
+  const filteredCommands = filterSearchCommands(language, query)
+  let previousCommandGroup = ''
+  const commands: SearchPaletteOption[] = filteredCommands.map((cmd, index) => {
     const group = cmd.group ? localized(language, cmd.group, cmd.groups) : translate(language, 'Commands')
+    const showHeading = index === 0 || group !== previousCommandGroup
+    previousCommandGroup = group
     return {
       id: 'command:' + cmd.id,
       url: '#command:' + cmd.id,
       icon: cmd.icon,
       title: localized(language, cmd.title, cmd.titles),
-      heading: index === 0 ? group : '',
+      heading: showHeading ? group : '',
       detail: group,
       grouped: true,
       onSelect: cmd.onSelect,

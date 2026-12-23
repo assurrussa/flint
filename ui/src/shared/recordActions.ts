@@ -203,28 +203,50 @@ export function actionFields(draft: ActionDraft, language: Language) {
   })
 }
 
+const validEffectTones = new Set<NonNullable<ActionEffect['tone']>>(['success', 'info', 'warning', 'error'])
+
+export function safeSameOriginPath(raw?: string): string | undefined {
+  if (!raw || !raw.startsWith('/') || raw.startsWith('//') || /[\u0000-\u001f\u007f\\]/.test(raw)) return undefined
+  if (typeof window !== 'undefined' && window.location?.origin) {
+    try {
+      const parsed = new URL(raw, window.location.origin)
+      if (parsed.origin !== window.location.origin) return undefined
+      return parsed.pathname + parsed.search + parsed.hash
+    } catch {
+      return undefined
+    }
+  }
+  return raw
+}
+
 export function triggerActionDownload(download: NonNullable<ActionEffect['download']>) {
   if (typeof document === 'undefined') return
   const link = document.createElement('a')
   link.download = download.filename || 'download'
   let objectUrl: string | undefined
-  if (download.dataBase64) {
-    const binary = atob(download.dataBase64)
-    const bytes = new Uint8Array(binary.length)
-    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i)
-    const blob = new Blob([bytes], { type: download.contentType || 'application/octet-stream' })
-    objectUrl = URL.createObjectURL(blob)
-    link.href = objectUrl
-  } else if (download.url && download.url.startsWith('/') && !download.url.startsWith('//')) {
-    link.href = download.url
-  } else {
+  try {
+    if (download.dataBase64) {
+      const binary = atob(download.dataBase64)
+      const bytes = new Uint8Array(binary.length)
+      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i)
+      const blob = new Blob([bytes], { type: download.contentType || 'application/octet-stream' })
+      objectUrl = URL.createObjectURL(blob)
+      link.href = objectUrl
+    } else {
+      const safeUrl = safeSameOriginPath(download.url)
+      if (!safeUrl) return
+      link.href = safeUrl
+      link.rel = 'noopener'
+    }
+    link.style.display = 'none'
+    document.body.append(link)
+    link.click()
+    link.remove()
+  } catch {
+    if (objectUrl) URL.revokeObjectURL(objectUrl)
     return
   }
-  link.style.display = 'none'
-  document.body.append(link)
-  link.click()
-  link.remove()
-  if (objectUrl) setTimeout(() => URL.revokeObjectURL(objectUrl), 1_000)
+  if (objectUrl) setTimeout(() => URL.revokeObjectURL(objectUrl!), 60_000)
 }
 
 export function applyActionEffect(
@@ -232,17 +254,23 @@ export function applyActionEffect(
   hasServerNotice: boolean,
   navigate?: (url: string) => void,
 ): { redirected: boolean } {
-  if (effect.download) triggerActionDownload(effect.download)
+  try {
+    if (effect.download) triggerActionDownload(effect.download)
+  } catch {
+    // Download failure must not leave action busy state stuck.
+  }
   if (!hasServerNotice && effect.notice) {
+    const tone = effect.tone && validEffectTones.has(effect.tone) ? effect.tone : 'success'
     notify({
-      type: effect.tone ?? 'success',
+      type: tone,
       message: effect.notice,
       ...(effect.operationId && { operationId: effect.operationId }),
     })
   }
-  if (effect.redirectUrl && effect.redirectUrl.startsWith('/') && !effect.redirectUrl.startsWith('//')) {
-    if (navigate) navigate(effect.redirectUrl)
-    else if (typeof window !== 'undefined') window.location.assign(effect.redirectUrl)
+  const safeRedirect = safeSameOriginPath(effect.redirectUrl)
+  if (safeRedirect) {
+    if (navigate) navigate(safeRedirect)
+    else if (typeof window !== 'undefined') window.location.assign(safeRedirect)
     return { redirected: true }
   }
   return { redirected: false }

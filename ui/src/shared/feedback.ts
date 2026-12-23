@@ -69,7 +69,7 @@ function ensureStandaloneFeedback() {
 }
 
 export function feedbackWithin(dialog: HTMLDialogElement) {
-  return active?.within(dialog)
+  return (active ?? ensureStandaloneFeedback())?.within(dialog)
 }
 
 export function hasConfirmationOverride() {

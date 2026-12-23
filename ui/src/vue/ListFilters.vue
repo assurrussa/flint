@@ -72,7 +72,7 @@ watch(() => JSON.stringify(props.filters), () => {
           <label :for="'filter-' + field.key">{{ localized(locale.language, field.label, field.labels) }}</label>
           <select v-if="field.choices" :id="'filter-' + field.key" :name="'filter.' + field.key"
                   v-model="filterDraft[field.key]">
-            <option value="">{{ t('Any') }}</option>
+            <option value="">{{ t(field.key === 'deleted' ? 'Active' : 'Any') }}</option>
             <option v-for="choice in field.choices" :key="choice.value" :value="choice.value">{{ choice.label }}</option>
           </select>
           <input v-else :id="'filter-' + field.key" :name="'filter.' + field.key"

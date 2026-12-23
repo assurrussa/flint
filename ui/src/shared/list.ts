@@ -509,13 +509,23 @@ export function createListActions(router: ListRouter) {
     }
   }
 
+  function trashPayload(row: ListRecord) {
+    return row.snapshot ? { snapshot: row.snapshot } : { revision: row.revision }
+  }
+
+  function batchTrashRecords(props: ListProps, rows: ListRecord[], check: (row: ListRecord) => string | undefined) {
+    return rows
+      .filter(row => Boolean(check(row)) && (!props.resource.versioned || Boolean(row.revision)))
+      .map(({ id, revision, snapshot }) => ({ id, revision: revision ?? snapshot ?? '' }))
+  }
+
   function remove(props: ListProps, row: ListRecord) {
     const partialMessage = props.resource.softDelete ? 'Record moved to trash. Could not refresh the list.' : 'Record deleted. Could not refresh the list.'
-    return mutate(props, row.deleteUrl, 'DELETE', { revision: row.revision }, partialMessage, row)
+    return mutate(props, row.deleteUrl, 'DELETE', trashPayload(row), partialMessage, row)
   }
 
   function restore(props: ListProps, row: ListRecord) {
-    return mutate(props, row.restoreUrl, 'PATCH', { revision: row.revision }, 'Record restored. Could not refresh the list.', row)
+    return mutate(props, row.restoreUrl, 'PATCH', trashPayload(row), 'Record restored. Could not refresh the list.', row)
   }
 
   async function confirmForceDelete(props: ListProps, row: ListRecord, trigger?: HTMLElement) {
@@ -533,7 +543,7 @@ export function createListActions(router: ListRouter) {
         trigger,
       })
       if (confirmed && window.location.href === source && listeners.size > 0) {
-        await mutate(props, row.forceDeleteUrl, 'DELETE', { revision: row.revision },
+        await mutate(props, row.forceDeleteUrl, 'DELETE', trashPayload(row),
           'Record permanently deleted. Could not refresh the list.', row)
       }
     } finally {
@@ -542,7 +552,7 @@ export function createListActions(router: ListRouter) {
   }
 
   async function confirmForceDeleteSelected(props: ListProps, rows: ListRecord[], trigger?: HTMLElement) {
-    const records = rows.filter(row => row.forceDeleteUrl && row.revision).map(({ id, revision }) => ({ id, revision }))
+    const records = batchTrashRecords(props, rows, row => row.forceDeleteUrl)
     if (!records.length || !props.bulkForceDeleteUrl || confirming || state.busy || state.needsRefresh) return
     confirming = true
     const source = window.location.href
@@ -608,7 +618,7 @@ export function createListActions(router: ListRouter) {
   }
 
   async function confirmTrashSelected(props: ListProps, rows: ListRecord[], trigger?: HTMLElement) {
-    const records = rows.filter(row => row.deleteUrl && row.revision).map(({ id, revision }) => ({ id, revision }))
+    const records = batchTrashRecords(props, rows, row => row.deleteUrl)
     if (!records.length || !props.bulkTrashUrl || confirming || state.busy || state.needsRefresh) return
     confirming = true
     const source = window.location.href
@@ -631,8 +641,9 @@ export function createListActions(router: ListRouter) {
   }
 
   function restoreSelected(props: ListProps, rows: ListRecord[]) {
-    if (!rows.length) return
-    return mutate(props, props.bulkRestoreUrl, 'POST', { records: rows.map(({ id, revision }) => ({ id, revision })) },
+    const records = batchTrashRecords(props, rows, row => row.restoreUrl)
+    if (!records.length) return
+    return mutate(props, props.bulkRestoreUrl, 'POST', { records },
       'Records restored. Could not refresh the list.')
   }
 
@@ -657,7 +668,10 @@ export function createListActions(router: ListRouter) {
         return
       }
       if (response.ok && data.effect) {
-        const notice = readNotification(data.notification)
+        const baseNotice = readNotification(data.notification)
+        const notice = baseNotice
+          ? { ...baseNotice, ...(data.effect.operationId && { operationId: data.effect.operationId }) }
+          : undefined
         if (notice) notifyServer(notice, details)
         const outcome = applyActionEffect(data.effect, !!notice, target => {
           if (router.visit) router.visit(target)
@@ -747,13 +761,18 @@ export function createListActions(router: ListRouter) {
 export { rowActionTrigger } from './disclosure.ts'
 
 // Selection is presentation state, scoped to the latest page of server-authorized rows.
-export function selectableRows(props: Pick<ListProps, 'bulkTrashUrl' | 'bulkRestoreUrl' | 'bulkForceDeleteUrl' | 'bulkUpdates' | 'recordActions' | 'batchEdit' | 'rows'>) {
-  return (props.rows ?? []).filter(row => row.revision && (
-    props.bulkTrashUrl && row.deleteUrl || props.bulkRestoreUrl && row.restoreUrl ||
-    props.bulkForceDeleteUrl && row.forceDeleteUrl || props.bulkUpdates?.length && row.editUrl ||
-    props.recordActions?.some(action => action.bulkUrl && row.recordActions?.some(item => item.key === action.key && item.url)) ||
-    !!props.batchEdit?.rows?.[row.id]
-  ))
+export function selectableRows(props: Pick<ListProps, 'bulkTrashUrl' | 'bulkRestoreUrl' | 'bulkForceDeleteUrl' | 'bulkUpdates' | 'recordActions' | 'batchEdit' | 'rows'> & { resource?: Pick<Resource, 'versioned'> }) {
+  const versioned = props.resource?.versioned
+  return (props.rows ?? []).filter(row => {
+    const canTrashRow = versioned === false || Boolean(row.revision || row.snapshot)
+    if (canTrashRow && (props.bulkTrashUrl && row.deleteUrl || props.bulkRestoreUrl && row.restoreUrl ||
+        props.bulkForceDeleteUrl && row.forceDeleteUrl)) return true
+    return Boolean(row.revision) && (
+      props.bulkUpdates?.length && row.editUrl ||
+      props.recordActions?.some(action => action.bulkUrl && row.recordActions?.some(item => item.key === action.key && item.url)) ||
+      !!props.batchEdit?.rows?.[row.id]
+    )
+  })
 }
 
 export { display } from './gridValue.ts'

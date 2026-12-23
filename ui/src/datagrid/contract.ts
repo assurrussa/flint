@@ -42,6 +42,7 @@ export interface GridRow {
   id: string
   values: Readonly<Record<string, GridValue>>
   actions?: readonly GridAction[]
+  trashed?: boolean
 }
 
 export interface GridSort {

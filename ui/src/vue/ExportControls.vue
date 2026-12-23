@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, useId } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
 
 import { prepareExport } from '../shared/list.ts'
 import { exportColumnPreview, exportDraft, focusMovedColumn, moveExportColumn, tableExportFields, type ExportControlsProps } from '../shared/listExport.ts'
+import { attachFloatingPosition } from '../shared/popoverPosition.ts'
 import '../shared/listExport.css'
 import Icon from './Icon.vue'
 import { useLocale } from './locale.ts'
@@ -13,6 +14,22 @@ const id = useId()
 const trigger = ref<HTMLButtonElement>()
 const menu = ref<HTMLFormElement>()
 const dialog = ref<HTMLDialogElement>()
+let detachMenu: (() => void) | undefined
+function onMenuToggle(event: Event) {
+  detachMenu?.()
+  detachMenu = (event as ToggleEvent).newState === 'open'
+    ? attachFloatingPosition(trigger.value ?? null, menu.value ?? null, 'end')
+    : undefined
+}
+watch(() => Boolean(props.state.ids), selection => {
+  if (selection) {
+    detachMenu?.()
+    detachMenu = undefined
+  }
+})
+onBeforeUnmount(() => {
+  detachMenu?.()
+})
 const draft = ref<ReturnType<typeof exportDraft>>([])
 const keys = computed(() => props.list.exportFields ?? [])
 const chosen = computed(() => draft.value.filter(item => item.checked).map(item => item.key))
@@ -65,7 +82,7 @@ function switchMode() {
       <Icon name="download" />{{ t('Export') }}<Icon name="down" />
     </button>
     <form ref="menu" :id="id" popover="auto" class="flint-list-popover flint-list-export" :aria-label="t('Export')"
-          method="post" :action="list.exportUrl" @submit="prepareExport($event.currentTarget as HTMLFormElement)">
+          method="post" :action="list.exportUrl" @toggle="onMenuToggle" @submit="prepareExport($event.currentTarget as HTMLFormElement)">
       <input type="hidden" name="_token">
       <input v-if="state.fields" type="hidden" name="fields" :value="JSON.stringify(state.fields)">
       <p>{{ t('All matching records') }}<template v-if="keys.length"> · {{ t('Columns ({count})', { count: (state.fields ?? keys).length }) }}</template></p>

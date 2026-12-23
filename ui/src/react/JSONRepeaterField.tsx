@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import type { Field, FieldValue } from '../shared/contracts.ts'
 import {
   coerceRepeaterSubfieldValue, createEmptyRepeaterItem, isValidHexColor, normalizeRepeaterItems, type RepeaterItem,
@@ -6,6 +6,8 @@ import {
 import { localized } from '../shared/locale.ts'
 import { useLocale } from './locale.ts'
 import '../shared/extraFields.css'
+
+const interactiveDragTarget = 'input, textarea, select, button, a, [contenteditable="true"], [contenteditable=""]'
 
 export function JSONRepeaterField({
   id, field, value, disabled, errorId, onChange,
@@ -25,37 +27,53 @@ export function JSONRepeaterField({
   const minItems = cfg?.minItems || field.minItems || 0
   const canAdd = !disabled && (!maxItems || items.length < maxItems)
   const canDrag = !!cfg?.reorderable && !disabled
+  const rootRef = useRef<HTMLDivElement>(null)
   const [dragIndex, setDragIndex] = useState<number | null>(null)
   const [dropIndex, setDropIndex] = useState<number | null>(null)
-  const [announcement, setAnnouncement] = useState('')
+  const [announcement, setAnnouncement] = useState({ text: '', seq: 0 })
 
   function updateCell(rowIdx: number, key: string, nextVal: FieldValue) {
     onChange(items.map((item, idx) => idx === rowIdx ? { ...item, [key]: nextVal } : item))
   }
 
-  function moveTo(from: number, to: number) {
+  function moveTo(from: number, to: number, focusDir?: 'up' | 'down') {
     if (to < 0 || to >= items.length || from === to) return
     const next = [...items]
     const [entry] = next.splice(from, 1)
     next.splice(to, 0, entry!)
     onChange(next)
-    setAnnouncement(t('Moved item to position {position} of {total}', { position: to + 1, total: items.length }))
+    setAnnouncement(prev => ({
+      text: t('Moved item to position {position} of {total}', { position: to + 1, total: items.length }),
+      seq: prev.seq + 1,
+    }))
+    if (focusDir) {
+      requestAnimationFrame(() => {
+        const cards = rootRef.current?.querySelectorAll('.flint-json-repeater-card')
+        const card = cards?.[to]
+        const btn = card?.querySelector<HTMLButtonElement>(`button[data-move="${focusDir}"]:not(:disabled)`)
+          ?? card?.querySelector<HTMLButtonElement>('button[data-move]:not(:disabled)')
+        btn?.focus({ preventScroll: true })
+      })
+    }
   }
 
   function move(rowIdx: number, delta: -1 | 1) {
-    moveTo(rowIdx, rowIdx + delta)
+    moveTo(rowIdx, rowIdx + delta, delta < 0 ? 'up' : 'down')
   }
 
   return (
-    <div id={id} className="flint-json-repeater" aria-describedby={errorId}>
-      <p role="status" className="flint-sr-only">{announcement}</p>
+    <div ref={rootRef} id={id} className="flint-json-repeater" aria-describedby={errorId}>
+      <p key={announcement.seq} role="status" className="flint-sr-only">{announcement.text}</p>
       {items.map((item, rowIdx) => (
         <div key={rowIdx} className="flint-json-repeater-card"
           draggable={canDrag}
           data-dragging={dragIndex === rowIdx ? 'true' : undefined}
           data-drop-target={dropIndex === rowIdx && dragIndex !== rowIdx ? 'true' : undefined}
           onDragStart={event => {
-            if (!canDrag) return
+            if (!canDrag || (event.target instanceof Element && event.target.closest(interactiveDragTarget))) {
+              event.preventDefault()
+              return
+            }
             setDragIndex(rowIdx)
             event.dataTransfer.effectAllowed = 'move'
             event.dataTransfer.setData('text/plain', String(rowIdx))
@@ -76,15 +94,15 @@ export function JSONRepeaterField({
           onDragEnd={() => { setDragIndex(null); setDropIndex(null) }}>
           <div className="flint-json-repeater-head">
             <span className="flint-json-repeater-title">
-              {cfg?.reorderable && <span className="flint-drag-handle" aria-hidden="true" title={t('Drag to reorder')}>⠿</span>}
+              {cfg?.reorderable && <span className="flint-drag-handle" data-disabled={!canDrag ? 'true' : undefined} aria-hidden="true" title={t('Drag to reorder')}>⠿</span>}
               <span>#{rowIdx + 1}</span>
             </span>
             <div className="flint-json-repeater-actions">
               {cfg?.reorderable && (
                 <>
-                  <button type="button" className="flint-icon-button" disabled={disabled || rowIdx === 0}
+                  <button type="button" data-move="up" className="flint-icon-button" disabled={disabled || rowIdx === 0}
                     aria-label={t('Move up')} onClick={() => move(rowIdx, -1)}>↑</button>
-                  <button type="button" className="flint-icon-button" disabled={disabled || rowIdx + 1 === items.length}
+                  <button type="button" data-move="down" className="flint-icon-button" disabled={disabled || rowIdx + 1 === items.length}
                     aria-label={t('Move down')} onClick={() => move(rowIdx, 1)}>↓</button>
                 </>
               )}

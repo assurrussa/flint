@@ -207,10 +207,18 @@ export function createActionButton() {
       notifyServer(readNotification(data.notification) ?? rejectionNotice(status, result?.response.headers), data)
       await reload(props, { reason: 'denied' }, signal)
     } else if (result?.response.ok && data.effect) {
-      const notice = readNotification(data.notification)
+      const baseNotice = readNotification(data.notification)
+      const notice = baseNotice
+        ? { ...baseNotice, ...(data.effect.operationId && { operationId: data.effect.operationId }) }
+        : undefined
       if (notice) notifyServer(notice, data)
-      const outcome = applyActionEffect(data.effect, !!notice)
-      if (outcome.redirected) {
+      let redirected = false
+      try {
+        redirected = applyActionEffect(data.effect, !!notice).redirected
+      } catch {
+        redirected = false
+      }
+      if (redirected) {
         update({ busy: false })
         return
       }
