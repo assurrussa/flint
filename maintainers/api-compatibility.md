@@ -55,7 +55,7 @@ Go export data covers the active platform and build tags. The reader follows
 reachable Flint types through aliases, fields, methods and callback signatures.
 It reads each nested integration from its own module directory. A new adapter
 such as [Analytics](../integrations/analytics/README.md) is additive on its
-first comparison. `make check-fast-go` also checks that core and minimal
+first comparison. `make check` also checks that core and minimal
 stay independent of Analytics and that its exported declarations keep
 Google SDK, OAuth and Spatie types private.
 A field of `flint.Module` stays public even when declared in `internal/panelweb`.

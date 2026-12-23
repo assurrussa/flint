@@ -317,7 +317,8 @@ controls to the Outbox rows. Turning off video leaves the native queue monitor.
 
 ### Verify a real Media Resizer
 
-Run the opt-in check from the Flint root on an isolated development machine.
+The local release gate runs this check. To reproduce it separately, run
+the commands below from the Flint root on an isolated development machine.
 It requires a local Media Resizer checkout containing the pinned object
 `1bf91178204ccd1430c487203da27b60bf998f4c` (`v0.0.12`), Go, Node,
 Python 3.12+, Chromium, Docker with `postgres:17-alpine` already present,
@@ -330,9 +331,10 @@ export FLINT_REPORT_DIR="$(mktemp -d)"
 make test-real-media
 ```
 
-The runner builds the pinned Git archive in a temporary directory. It
-creates a new PostgreSQL database, queue, local storage, API token and
-signing keys. Only loopback addresses are used. The test discards them
+The runner builds the pinned Git archive and the Starter test binary once.
+Each client and retention policy gets its own processor, PostgreSQL database,
+login, queue, storage, API token and signing keys. Up to four recovery
+cases run at once. Use `FLINT_TEST_SERIAL=1` for sequential execution. Only loopback addresses are used. The test discards them
 when it exits. If native libvips is unavailable, set
 `FLINT_TEST_VIPS_IMAGE` to a trusted local image ID (`sha256:…`) containing
 `vips`, `vipsthumbnail` and `vipsheader`. The runner disables the container

@@ -27,9 +27,13 @@ Three commands cover almost every local workflow from the repository root:
 
 | Command | When to use | Scope |
 | --- | --- | --- |
-| `make check-fast` | While iterating | Runs `make check-fast-go` (selected Go tests + release-report regressions, no Node required) and `make check-fast-ui` (incremental React/Vue typecheck + selected Node tests). |
-| `make check` | Before opening a PR | Full Go suite (root, Starter, all 8 integrations), `make fmt-check`, `make vet`, `make lint`, UI & SDK build checks, Chromium React/Vue scenarios, and clean consumer checks on SQLite. |
-| `make check-all-docker` | Full SQL & Redis matrix | Provisions disposable PostgreSQL 17, MySQL 8.4, and Redis 7 containers automatically and runs the complete `make check-all` matrix. |
+| `make check-fast` | During development | Automatically discovered Go and UI units, in-memory SQLite and HTTP, incremental TypeScript. No prior build, Chromium or Docker required. |
+| `make check` | Before finishing a task | Fresh Go tests, file-backed SQLite, real servers, Chromium, React and Vue, full types, UI and SDK builds, contract checks, formatting, vet and lint. |
+| `make verify-release` | Before release | Includes the ordinary checks once, disposable PostgreSQL, MySQL and Redis, clean consumers, upgrades, coverage, documentation, media and a retained candidate rehearsal. |
+
+See [the release prerequisites](maintainers/releasing.md#before-a-tag) and
+[the timing comparison](maintainers/check-performance.md).
+`make check-all-docker` remains available for the SQL matrix in isolation.
 
 For manual external database DSNs (60+ fixture variables for `make test-integration-db`,
 `make check-all`, `make coverage-all`, and browser SQL matrices), see
@@ -38,7 +42,7 @@ For manual external database DSNs (60+ fixture variables for `make test-integrat
 ### Setup
 
 ```sh
-make deps
+make deps docs-deps
 make lint-install
 make browser-install
 ```
@@ -55,16 +59,36 @@ Run `make ui-build` after editing `ui/src/` to refresh local `ui/dist/` and `ui/
 - **First-login & generated components:** `make test-first-login` / `make docs-test-install` (Docker + Laravel Go template), `make test-generated-components`, `make test-sso`, `make test-client-compatibility`.
 - **Release rehearsals:** `make rehearse-rc` and `make release-check FLINT_RELEASE_MODE=local` (see [releasing guide](maintainers/releasing.md)).
 - **Realtime & telemetry:** `make test-telemetry`, `make test-realtime`, `make test-echo`.
-- **Parallelism:** `scripts/check_all.py` defaults to `CPUs / 3` (1–5 stages); override with `FLINT_CHECK_JOBS=1..8` or `FLINT_TEST_SERIAL=1`. Set `FLINT_REPORT_DIR` to save `check-all-timings.json`.
+- **Parallelism:** `scripts/check_all.py` defaults to `CPUs / 3` (2–6 stages); override with `FLINT_CHECK_JOBS=1..8` or `FLINT_TEST_SERIAL=1`. Set `FLINT_REPORT_DIR` to save `check-all-timings.json`.
 
 ## Submit a change
 
-Run `make check-fast` while editing. The [fast checks](.github/workflows/fast.yml)
-run the same two targets in parallel on every pull request. Use
-`make check-fast-go` for Go or `make check-fast-ui` for React and Vue.
-Neither target needs a browser or an external service. The documentation
-job also exercises real SDK hooks and standalone grids in Chromium on
-pull requests into `main`.
+Run `make check-fast` after `make deps`. The Go and UI halves run concurrently.
+A focused package or browser run can reproduce a defect. Run `make check`
+before submitting the change. [CI](.github/workflows/fast.yml) independently
+builds both clients and runs the full unit suites and SQL fixtures.
+The documentation job exercises real SDK hooks and grids in Chromium.
+
+### Adding tests
+
+- Go discovers ordinary tests across the core, functional Starter packages,
+  Health and all eight adapters. Use `internal/flinttest.New` for isolated
+  Laravel tests with SQLite in memory, synchronous jobs, HTTP, mail and
+  notification fakes. Give each test only the schema it uses. A shared
+  integration fixture can call `t.Skip("full suite")` under `testing.Short()`.
+  A wholly integration-only test file can use `//go:build !flintfast`.
+  Keep pure Starter logic in a package below the executable. The executable,
+  E2E, benchmarks and application demos run in the full suite. The full
+  commands use fresh Go tests without the fast build tag.
+- Every `ui/tools/*.test.ts` file joins the fast Node process by default.
+  Keep global mutations isolated. The four suites in `scripts/check_fast.py`
+  that read compiled files run with the full UI suite. Only successful
+  type and unit results are cached, under `ui/node_modules/.cache`, keyed by
+  source, toolchain, installed dependencies and fixtures. Full checks ignore
+  the stamp and run each file with Node's default isolation.
+- Browser profiles cover both clients. Diagnostics and invitations must pass
+  in their dedicated profile. An allowed configuration skip needs a matching
+  pass in another profile in the release evidence.
 
 1. Keep each PR focused. Explain the user-visible behavior, how to reproduce it,
    and the compatibility impact. Discuss new public APIs before large changes.
@@ -72,7 +96,7 @@ pull requests into `main`.
    Check both React and Vue for UI changes. For storage changes, check SQLite,
    PostgreSQL and MySQL using disposable databases.
 3. Follow the [build and check instructions](#build-and-check-flint).
-   Run `make ui-build` after frontend changes and `make check` before review.
+   Run `make check` before review. It rebuilds both clients.
    List what actually passed, and disclose skipped checks.
 
 Check the [release guide](maintainers/releasing.md) for versioned installs and recovery

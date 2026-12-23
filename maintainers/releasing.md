@@ -30,7 +30,7 @@ release, which has no stable predecessor.
 | --- | --- |
 | Go and Laravel Go | Go 1.27.5, `go.laravel.com v0.5.0` and `laravel/go v0.5.0` at `c849ba1` |
 | Embedded UI and custom clients | React and Vue SDK `1.0.0-rc.3` for RC testing (`1.0.0` on stable promotion), client contract `9`, `github.com/assurrussa/flint-assets@v1.0.0-rc.3` (`v1.0.0` on stable promotion). Compare the fingerprint and bytes, even if the version is unchanged. |
-| Builder | Node 24, npm, TypeScript and Vite from the lockfiles. Use Python 3.9+ and GNU Make. |
+| Builder | Node 24, npm, TypeScript and Vite from the lockfiles. Use Python 3.12+ and GNU Make. |
 | Browser tests | Chromium from the Starter Playwright installation |
 | Local stores | SQLite, PostgreSQL 17, MySQL 8.4, Redis 7 |
 | Core (`github.com/assurrussa/flint`) | `v1.0.0-rc.3` for RC testing / `v1.0.0` on stable promotion (the checkout commit in local mode, the exact core tag in published mode) |
@@ -39,11 +39,10 @@ release, which has no stable predecessor.
 For each candidate, record the actual selected module graph in
 `test-integrations.json`. See [optional integrations](../docs/integrations.md).
 
-Run [the real processor fixture](../examples/starter/VIDEO.md#verify-a-real-media-resizer)
-separately on the same clean commit. Keep the resulting `real-media.json` with
-the release evidence. The HTTP simulator in B2.3 and the optional browser
-skip in coverage do not verify a processor deployment.
-A consumer of core alone needs none of the optional services.
+The [real processor fixture](../examples/starter/VIDEO.md#verify-a-real-media-resizer)
+runs in `make verify-release` and writes `real-media.json`. B2.3 also tests
+the integration with a loopback simulator. The processor is a release test
+dependency. Core applications can run without it.
 
 ## Rehearse the module set
 
@@ -74,24 +73,20 @@ application and Starter. Each application gets an empty module cache.
 Review `rehearsal.json` and the three patches in `candidate/`. The report
 records SHA-256 for each patch and the selected versions and Go checksums.
 Regenerate after any change to the proposed core revision or set of tags.
-After separate approval for publication, keep the core commit fixed and
-prepare the dependency changes in order on a branch descending from it.
+The [local publisher](local-release.md) recreates the commits in a private
+clone and verifies their IDs and patch hashes. Keep the core commit fixed.
 
-1. After core is available (along with `locks`, which has no Flint core
-   dependency), apply `01-core-adapters.patch`. Verify all six core-dependent
-   adapters (`analytics`, `authhub`, `gouploads`, `mcp`, `notifyhub`, `oidc`)
-   against the published core before releasing them.
-2. Apply `02-mediaresizer.patch` after GoUploads is available. MediaResizer
-   needs both the core and GoUploads pins.
-3. Apply `03-starter.patch` for Starter after all nine modules are available.
-   The test removes development replacements only in its consumer copy.
+1. `01-core-adapters.patch` pins the six adapters that depend on core.
+   Core and the independent Locks adapter can be published first.
+2. `02-mediaresizer.patch` pins both core and GoUploads for MediaResizer.
+3. `03-starter.patch` records the installation checked for Starter, which
+   has no independent module tag. The test removes development replacements
+   only in its consumer copy.
 
-Keep these commits off the core promotion path. They change dependencies
-and would otherwise require another RC. The local `make test-integrations`
-and `make release-check` run the current manifests and the rehearsal. Their
-integration evidence includes a separate `candidate` result. Only the direct
-rehearsal and integration commands export patches to a retained output directory.
-Local installation leaves B2.1 unverified.
+These dependency changes stay off the core promotion path. The local
+`make test-integrations` and `make release-check` exercise both the current
+manifests and the candidate. The release checks retain the validated
+`rehearsal.json` and three patches. Local installation leaves B2.1 unverified.
 
 ## Before a tag
 
@@ -103,30 +98,27 @@ with a second test run. The suite needs the historical Git objects for
 the [previous clients](../README.md#quick-checks-during-development), npm
 dependencies, Go modules and the official Laravel Go template.
 
+Install the prerequisites once with `make deps docs-deps`, `make lint-install`
+and `make browser-install`. Use Python 3.12+, FFmpeg and libvips. The default
+processor source is a sibling `../media-resizer` clone containing the pinned
+commit. Set `FLINT_TEST_MEDIA_RESIZER_SOURCE` for another local clone.
+For isolated libvips use `FLINT_TEST_VIPS_IMAGE` with the immutable ID of
+a trusted local image, as described in the [fixture guide](../examples/starter/VIDEO.md#verify-a-real-media-resizer).
+
 ```sh
-export FLINT_SDK_VERSION=1.0.0-rc.3
-export FLINT_CANDIDATE_RC=3
-make deps
-make lint-install
-make browser-install
-make ui-build
-make ui-check-generated
-make docs-check
-make test-sqlite-quickstart
-make check-fast
-export FLINT_REPORT_DIR="$(mktemp -d "$TMPDIR/flint-reports.XXXXXXXX")"
-make release-check FLINT_RELEASE_MODE=local FLINT_CANDIDATE_RC=3
+export FLINT_REPORT_DIR="$(mktemp -d "${TMPDIR:-/tmp}/flint-reports.XXXXXXXX")"
+make verify-release VERSION=1.0.0-rc.3
 ```
 
-Keep both variables exported through local checks. The generated SDK pages
-identify the public contract. The reference check also verifies the packed
-SDK version against the client manifest and the selected build version.
-Retain a fresh report and rehearsal on the exact commit being considered.
-
-Note: a passing local `FLINT_CANDIDATE_RC=3` run validates the local candidate
-checkout only (`releaseReady: false`) and does **not** prove readiness for
-stable `v1.0.0` (which requires a published RC acceptance report and `FLINT_RC_REPORT`
-promotion verification).
+The current default is RC.3. Select a later RC with `VERSION`. The runner
+sets the SDK and candidate versions together and rejects conflicting
+overrides. React and Vue must agree with each other and with their compiled
+archives and manifests. The command builds and tests the standalone assets,
+runs the complete matrix, checks the site and SQLite tutorial, compares
+layouts in English and Russian and supervises the real processor.
+Keep the printed `flint-verify-*/` directory. A successful `verify.json`
+binds the checks to a clean HEAD and the retained evidence. No release
+credentials are used. Publication is a [separate local operation](local-release.md).
 
 The runner wraps `make check-all` once. Its Go tests, lint, generated-file
 verification, DataGrid, browser matrix and clean consumers share one result.
@@ -135,13 +127,16 @@ with this suite. In `check-all.json`, read `result.timings.stages` for each
 target's start offset and duration. The outer time in `report.json` also
 includes provisioning and removing the database containers.
 
-Client compatibility rebuilds Starter assets and API consumers use the Vite
-cache, so they wait for `check-all` to finish. The remaining checks can run
+Client compatibility reuses the verified Starter binary and client assets.
+SSO reuses the same fixture binary. Both checks and the Vite consumers wait for `check-all` to finish. The remaining checks can run
 up to three at a time. With four or more [stage slots](../CONTRIBUTING.md#additional-targeted-checks),
 two upgrade paths can also run together. Each has its own module proxy,
 module cache, hosts and databases. Each clean consumer builds its own test
 executable from the installed module. Set `FLINT_TEST_SERIAL=1` to run the
 checks and browser clients in sequence without changing the test selection.
+By default four media recovery workers share one test binary and a disposable
+PostgreSQL server. Each client and retention policy has its own database,
+login, processor and working directory. Its six phases run in order.
 
 To investigate a failed command, repeat the entry from the report with
 the same revision, using
@@ -180,7 +175,7 @@ the same revision, using
 
 ### Read the evidence
 
-Keep the entire `flint-release-*/` directory together. `report.json` records
+Keep the entire output directory together, including the candidate patches. `report.json` records
 the commit, tree, base, optional base tag, versions, SHA-256 of archives,
 manifests and scaffold locks, plus each command and its criteria. Each
 successful command has a relative JSON file and a checksum. The final pass
@@ -190,7 +185,9 @@ output, fixture credentials, addresses and private test logs out of the report.
 `passed` covers the requested mode. `pending` lists outstanding release
 decisions. A local pass or a verified RC always has `releaseReady: false`.
 Configuration-specific Playwright and Go skips are listed separately in
-the evidence. Review [the allowed cases](../testdata/release/optional.json)
+the evidence. The six invitation and diagnostic runs are mandatory.
+Each of the 19 remaining Playwright skips needs a matching successful
+execution in another configuration. Review [the allowed cases](../testdata/release/optional.json)
 with each test change. A missing mandatory step, unexpected skip, failed
 command, missing proof, changed checkout or altered archive blocks acceptance.
 Keep reports in trusted storage. Checksums detect accidental changes and
@@ -220,10 +217,9 @@ make release-check FLINT_RELEASE_MODE=published \
   FLINT_LOCKS_VERSION=v0.1.0-rc.3
 ```
 
-For local candidate rehearsal prior to tagging, pass `FLINT_CANDIDATE_RC=3`
-(`make release-check FLINT_RELEASE_MODE=local FLINT_CANDIDATE_RC=3` and
-`make rehearse-rc FLINT_CANDIDATE_RC=3`). Local rehearsal verifies the candidate
-on the local checkout and never proves readiness for stable `v1.0.0`.
+Before tagging, `make verify-release` performs the local rehearsal once.
+Use `make rehearse-rc FLINT_CANDIDATE_RC=3` only to investigate an installation.
+Use `make release-check` for the narrower release checks or published mode.
 
 The official-template install runs external `go get` for the tag. Separate
 consumers verify the published modules in empty caches without local proxy
@@ -241,8 +237,7 @@ Set `FLINT_RC_REPORT` to the absolute path of that published `report.json`.
 ```sh
 unset FLINT_CANDIDATE_RC
 export FLINT_SDK_VERSION=1.0.0
-make ui-build
-make release-check FLINT_RELEASE_MODE=local FLINT_RC_REPORT="$FLINT_RC_REPORT"
+make verify-release VERSION=1.0.0 FLINT_RC_REPORT="$FLINT_RC_REPORT"
 ```
 
 Only changes to the top-level README, changelog, security policy or Markdown
@@ -284,32 +279,11 @@ On mismatch keep traffic closed and follow the [recovery procedure](consumer-upg
 
 ## Local `flint-assets` and npm release
 
-You can build and publish `github.com/assurrussa/flint-assets` and the four
-compiled npm packages directly from a local checkout without waiting for
-GitHub Actions (`.github/workflows/release-assets.yml` runs the same build
-automatically on version tags):
-
-```sh
-make release-assets-local FLINT_RELEASE_VERSION=1.0.0-rc.3 FLINT_ASSETS_DIR=../flint-assets
-```
-
-`build_flint_assets.py` preserves `.git` inside `FLINT_ASSETS_DIR`, replaces
-all generated Go/dist files cleanly, and runs `go test -count=1 ./...` in the
-staged `flint-assets` module. After verifying the diff in `../flint-assets`,
-commit and tag it locally and publish the four compiled packages in
-`ui/packages/` (`--tag next` for pre-releases; reserve `--tag latest` for
-stable `v1.0.0`):
-
-```sh
-cd ../flint-assets
-git add -A && git commit -m "Release v1.0.0-rc.3" && git tag v1.0.0-rc.3 && git push origin main --tags
-```
-
-```sh
-for pkg in flint-react flint-vue flint-react-components flint-vue-components; do
-  npm publish "ui/packages/$pkg" --access public --tag next
-done
-```
+Use `make release-build VERSION=1.0.0-rc.3` for a preview in a fresh directory.
+The previous `release-assets-local` command requires an empty staging directory.
+GitHub Actions only builds and tests the release artifacts. See
+[local publication from macOS](local-release.md) for Keychain setup,
+verification of the reviewed files, explicit publication and recovery.
 
 ## Support
 

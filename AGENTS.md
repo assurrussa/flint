@@ -26,7 +26,9 @@ Run Make targets from the repository root:
 - Follow Go conventions and run `make fmt` (configured `gofumpt` + `gci` via `golangci-lint`). Never format `testdata/first-login/`.
 - Use two-space indentation and PascalCase component filenames in React and Vue.
 - Put Go tests in neighboring `*_test.go` files, UI unit tests in `ui/tools/*.test.ts`, and browser specs in `examples/starter/web/tests/*.spec.js`.
-- Iterate with `make check-fast` (`make check-fast-go` / `make check-fast-ui`). Run `make check` before PRs and `make check-all` (or `make check-all-docker`) for the full SQLite/PostgreSQL/MySQL matrix. See [CONTRIBUTING.md](CONTRIBUTING.md#build-and-check-flint).
+- Use `make check-fast` while editing, `make check` before finishing a task and `make verify-release` for a release. The release command includes the ordinary checks. No diff analysis or manual suite selection is required. A focused test is useful to reproduce a defect.
+- New unit tests run in the fast suite by default. Put process, persistent database and browser scenarios in integration-only fixtures. See [CONTRIBUTING.md](CONTRIBUTING.md#build-and-check-flint).
+- Verification never publishes. Publishing requires a separate, explicit maintainer request and a verified local report.
 
 ## Commits and Pull Requests
 
