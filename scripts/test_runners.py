@@ -31,11 +31,12 @@ class RunnerTest(unittest.TestCase):
         ports = set()
         base = {'FLINT_REACT_PORT': '1'}
         rows = [check_all.stage_env(base, name, Path('/work'), ports)
-                for name in ('check-browser-STANDARD', 'check-browser-POSTS', 'test-clean-consumer')]
-        self.assertEqual(len({env[key] for env in rows for key in check_all.PORTS}), 9)
-        self.assertEqual(len({env['FLINT_CHECK_PROFILE'] for env in rows}), 3)
+                for name in ('check-browser-STANDARD', 'check-browser-POSTS', 'test-clean-consumer', 'test-packaged-ui')]
+        self.assertEqual(len({env[key] for env in rows for key in check_all.PORTS}), 12)
+        self.assertEqual(len({env['FLINT_CHECK_PROFILE'] for env in rows}), 4)
         self.assertEqual(rows[0]['FLINT_TEST_FIXTURE_BIN'], rows[1]['FLINT_TEST_FIXTURE_BIN'])
         self.assertNotIn('FLINT_TEST_FIXTURE_BIN', rows[2])
+        self.assertNotIn('FLINT_TEST_FIXTURE_BIN', rows[3])
         self.assertFalse(check_all.runnable('test-datagrid', ['test-panel-request']))
         self.assertEqual(check_all.concurrency(dict(FLINT_TEST_SERIAL='1', FLINT_CHECK_JOBS='4')), 1)
         self.assertRaises(SystemExit, check_all.concurrency, dict(FLINT_CHECK_JOBS='0'))
@@ -59,7 +60,7 @@ class RunnerTest(unittest.TestCase):
                 patch('check_all.plan', return_value=[['check-runners']]):
             check_all.main(sql=True, docker=True)
         self.assertEqual(seen.get('FLINT_TEST_POSTGRES_URL'), 'postgres://u@127.0.0.1:5432/db0')
-        self.assertEqual(seen.get('FLINT_CHECK_SECTION_SQL'), '1')
+        self.assertEqual(seen.get('FLINT_CHECK_VIDEO'), '1')
 
     def test_failed_preflight_blocks_build_and_parallel_failure_survives(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -71,7 +72,7 @@ test "$2" != "$FAIL_TARGET"
 ''')
             fake.chmod(0o700)
             env = dict(PATH=folder + os.pathsep + os.environ['PATH'], FLINT_REPORT_DIR=folder,
-                       FLINT_CHECK_JOBS='3', FAIL_TARGET='check-action-form-sql-fixtures')
+                       FLINT_CHECK_JOBS='3', FAIL_TARGET='check-go-sql-fixtures')
             run = [sys.executable, '-B', check_all.__file__, '--sql']
             preflight, build, stages = check_all.plan(sql=True, video=True)
             self.assertNotEqual(subprocess.run(run, env=env, capture_output=True).returncode, 0)

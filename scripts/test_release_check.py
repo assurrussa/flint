@@ -416,20 +416,21 @@ class ReleaseTest(unittest.TestCase):
             self.assertRaises(Invalid, validate, 'test-sso', log.replace(marker, '', 1), self.directory, self.report)
 
     def test_section_cells(self):
-        rows = [engine + '   | PASS (7/7)   | PASS (7/7)  ' for engine in ('sqlite', 'postgres', 'mysql')]
+        row = 'sqlite     | PASS (7/7)                   | PASS (7/7)'
+        skipped = [engine + '   | SKIPPED (unselected)         | SKIPPED (unselected)' for engine in ('postgres', 'mysql')]
         header = '=== Flint SQL Matrix Summary (suite: sections) ==='
-        log = '\n'.join([header, *rows, 'Result: 6/6 selected cells passed (0 failed, 0 not run, 0 unselected).'])
-        self.assertEqual(section_cells(log), 6)
-        self.assertEqual(section_cells(log.replace('7/7', '10/10')), 6)
-        self.assertEqual(section_cells(log + '\n' + log.replace('sections', 'action-forms')), 6)
+        log = '\n'.join([header, row, *skipped, 'Result: 2/2 selected cells passed (0 failed, 0 not run, 4 unselected).'])
+        self.assertEqual(section_cells(log), 2)
+        self.assertEqual(section_cells(log.replace('7/7', '11/11')), 2)
+        self.assertEqual(section_cells(log + '\n' + log.replace('sections', 'action-forms')), 2)
         for invalid in (
             log.replace('sections', 'action-forms'), log.split('Result:')[0], log + '\n' + log,
             header + '\n' + log.replace('sections', 'action-forms'),
-            log.replace('6/6 selected', '5/6 selected'),
+            log.replace('2/2 selected', '1/2 selected'),
             log.replace('7/7', '6/6'), log.replace('7/7', '7/8', 1),
             log.replace('7/7', '8/8', 1), log.replace('PASS (7/7)', 'NOT RUN', 1),
-            log.replace('mysql', 'sqlite'), log.replace('mysql', rows[0] + '\nmysql'),
-            log.replace('   | PASS (7/7)', '', 1),
+            log.replace('sqlite', 'postgres', 1), log.replace('postgres', row + '\npostgres', 1),
+            log.replace('| PASS (7/7)', '', 1),
         ):
             with self.subTest(log=invalid):
                 self.assertRaises(Invalid, section_cells, invalid)
