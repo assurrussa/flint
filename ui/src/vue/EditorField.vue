@@ -82,6 +82,39 @@ const emit = defineEmits<{
 }>()
 const quickCreateOpen = ref(false)
 const quickCreateBtn = ref<HTMLButtonElement | null>(null)
+const morphTypeDraft = ref('')
+const morphValue = computed(() => props.field.kind === 'morph_to' && typeof props.modelValue === 'string' ? props.modelValue : '')
+const morphType = computed(() => {
+  const idx = morphValue.value.indexOf(':')
+  return idx > 0 ? morphValue.value.slice(0, idx) : morphTypeDraft.value
+})
+const morphTargets = computed(() => props.field.morph?.targets ?? [])
+const morphOptions = computed(() => props.field.kind === 'morph_to' && props.choices && morphType.value
+  ? props.choices.filter(choice => choice.value.startsWith(morphType.value + ':'))
+  : [])
+const actionFileName = computed(() => {
+  const val = props.modelValue
+  return val && typeof val === 'object' && !Array.isArray(val) && typeof val.name === 'string' ? val.name : ''
+})
+function onMorphTypeChange(event: Event) {
+  morphTypeDraft.value = (event.currentTarget as HTMLSelectElement).value
+  emit('update:modelValue', null)
+}
+function onActionFileChange(event: Event) {
+  const file = (event.currentTarget as HTMLInputElement).files?.[0]
+  if (!file) {
+    emit('update:modelValue', null)
+    return
+  }
+  const reader = new FileReader()
+  reader.onload = () => {
+    const result = typeof reader.result === 'string' ? reader.result : ''
+    const comma = result.indexOf(',')
+    const dataBase64 = comma >= 0 ? result.slice(comma + 1) : result
+    emit('update:modelValue', { name: file.name, contentType: file.type || 'application/octet-stream', dataBase64 })
+  }
+  reader.readAsDataURL(file)
+}
 function onQuickCreated(created: { id: string; label: string }) {
   quickCreateOpen.value = false
   emit('quick-created', created)
@@ -181,6 +214,25 @@ function update(event: Event) {
                      :gallery="gallery" @saved="emit('gallery-saved', $event)" />
       <p v-else class="flint-field-hint">{{ t('Save this record first to manage gallery items.') }}</p>
     </template>
+    <div v-else-if="field.kind === 'morph_to'" class="flint-morph-field">
+      <select :id="id + '-type'" :aria-label="`${localized(locale.language, field.label, field.labels)} — ${t('Select type')}`"
+              :disabled="disabled" :value="morphType" @change="onMorphTypeChange">
+        <option value="">{{ t('Select type') }}</option>
+        <option v-for="target in morphTargets" :key="target.type" :value="target.type">{{ localized(locale.language, target.label, target.labels) }}</option>
+      </select>
+      <select v-bind="attributes" :disabled="disabled || !morphType" :value="morphValue"
+              @change="emit('update:modelValue', ($event.currentTarget as HTMLSelectElement).value || null)">
+        <option value="">{{ t('Choose an option') }}</option>
+        <option v-for="choice in morphOptions" :key="choice.value" :value="choice.value" :disabled="choice.disabled">{{ choice.label }}</option>
+      </select>
+    </div>
+    <div v-else-if="field.kind === 'action_file'" class="flint-action-file">
+      <input v-bind="attributes" type="file" :accept="field.actionFile?.accept?.join(',')" @change="onActionFileChange">
+      <div v-if="actionFileName" class="flint-action-file-meta">
+        <span>{{ actionFileName }}</span>
+        <button type="button" class="flint-clear" :disabled="disabled" @click="emit('update:modelValue', null)">{{ t('Clear value') }}</button>
+      </div>
+    </div>
     <TreePicker v-else-if="field.tree" :id="id" :source="treeUrl" :choices="choices"
                 :label="localized(locale.language, field.label, field.labels)"
                 :model-value="choiceValue(modelValue)" :multiple="field.relationMany" :leaf-only="field.tree.leafOnly"

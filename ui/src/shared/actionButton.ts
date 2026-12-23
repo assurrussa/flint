@@ -1,9 +1,9 @@
-import type { EditorValue, FailureDetails, ListRecord, Localized, RecordAction } from './contracts.ts'
+import type { ActionEffect, EditorValue, FailureDetails, ListRecord, Localized, RecordAction } from './contracts.ts'
 import { notifyServer, readNotification } from './feedback.ts'
 import { currentLocale, translate, type Language } from './locale.ts'
 import { panelRequest } from './panelRequest.ts'
 import {
-  actionError, actionPayload, changeActionValue, confirmWithHost, invalidActionDraft, newActionDraft, recordActionControls,
+  actionError, actionPayload, applyActionEffect, changeActionValue, confirmWithHost, invalidActionDraft, newActionDraft, recordActionControls,
   reviewActionDraft, type ActionDraft, type ActionValidation,
 } from './recordActions.ts'
 import { rejectionNotice } from './request.ts'
@@ -88,7 +88,7 @@ interface ButtonState {
   message?: string
 }
 
-type ActionReply = FailureDetails & ActionValidation & { location?: string, notification?: unknown, message?: string }
+type ActionReply = FailureDetails & ActionValidation & { location?: string, notification?: unknown, message?: string, effect?: ActionEffect }
 
 export function createActionButton() {
   const listeners = new Set<() => void>()
@@ -206,6 +206,15 @@ export function createActionButton() {
       rejected.set(source, ids)
       notifyServer(readNotification(data.notification) ?? rejectionNotice(status, result?.response.headers), data)
       await reload(props, { reason: 'denied' }, signal)
+    } else if (result?.response.ok && data.effect) {
+      const notice = readNotification(data.notification)
+      if (notice) notifyServer(notice, data)
+      const outcome = applyActionEffect(data.effect, !!notice)
+      if (outcome.redirected) {
+        update({ busy: false })
+        return
+      }
+      await reload(props, { reason: 'success' }, signal)
     } else if (result?.response.ok && data.location === owner.collectionUrl) {
       notifyServer(data.notification)
       await reload(props, { reason: 'success' }, signal)

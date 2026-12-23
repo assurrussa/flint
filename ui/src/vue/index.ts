@@ -40,17 +40,27 @@ export type {
 } from '../shared/contracts.ts'
 export { default as Card } from './Card.vue'
 export { default as Chart } from './Chart.vue'
+export { default as Columns } from './Columns.vue'
+export { default as ColorField } from './ColorField.vue'
+export { default as CodeEditor } from './CodeEditor.vue'
+export { default as DescriptionList } from './DescriptionList.vue'
 export { default as DropdownMenu } from './DropdownMenu.vue'
 export { default as EmptyState } from './EmptyState.vue'
+export { default as FieldRenderer } from './FieldRenderer.vue'
+export { default as JSONRepeaterField } from './JSONRepeaterField.vue'
+export { default as KeyValueField } from './KeyValueField.vue'
+export { default as MarkdownEditor } from './MarkdownEditor.vue'
 export { default as MetricCard } from './MetricCard.vue'
 export { default as Popover } from './Popover.vue'
 export { default as Skeleton } from './Skeleton.vue'
+export { default as Stack } from './Stack.vue'
+export { default as TagsField } from './TagsField.vue'
 export {
   Alert, Badge, Button, Drawer, FileUpload, FormField, Icon, Modal, PageHeader, Panel, RichTextEditor, SectionEditor, Tabs,
   type AlertProps, type AlertTone, type BadgeProps, type BadgeTone, type BatchEditorProps, type ButtonProps,
-  type DialogSurfaceProps, type FileUploadProps, type FormFieldProps, type GalleryEditorProps, type PageHeaderProps,
-  type PanelProps, type ProfileFormProps, type RichTextEditorProps, type SectionEditorProps, type SectionFieldSpec,
-  type TabItem, type TabsProps,
+  type DialogSurfaceProps, type FieldRendererProps, type FileUploadProps, type FormFieldProps, type GalleryEditorProps,
+  type PageHeaderProps, type PanelProps, type ProfileFormProps, type RichTextEditorProps, type SectionEditorProps,
+  type SectionFieldSpec, type TabItem, type TabsProps,
 } from './primitives.ts'
 export {
   defaultLocales, ensureLocale, normalizeLocaleTag, registerMessages, type Language, type LocaleSpec,
@@ -73,8 +83,9 @@ export {
   type ChartGeometry, type ChartPeriodOption, type ChartPoint, type ChartProps, type ChartSeries, type ChartTone, type ChartType,
 } from '../shared/chart.ts'
 export type {
-  CardProps, DropdownMenuItem, DropdownMenuProps, EmptyStateProps, FieldDisplayProps,
-  MetricCardProps, MetricDeltaTone, PopoverProps, SkeletonProps,
+  CardProps, ColumnsProps, DescriptionListItem, DescriptionListProps, DropdownMenuItem, DropdownMenuProps,
+  EmptyStateProps, FieldDisplayProps, LayoutGap, MetricCardProps, MetricDeltaTone, PopoverProps, SkeletonProps,
+  StackProps,
 } from '../shared/primitives.ts'
 export type { FileFieldConfig } from '../shared/fileField.ts'
 export type { MediaProcessingStatus, UploadStatus } from '../shared/tusUpload.ts'
@@ -82,7 +93,7 @@ export type { FileRemoval } from '../shared/editor.ts'
 export type { ActionDescriptor, ActionRefreshReason, RecordActionButtonProps } from '../shared/actionButton.ts'
 export type { ChoicePickerProps, ChoiceSource, ChoiceValue } from '../shared/choiceSearch.ts'
 export type {
-  FieldChoice, EditorValue, Values, Localized, PendingUpload, RichTextImageOption, RichTextUpload, SectionDescriptor, SectionForm, SectionResult, SectionState,
+  ActionDownload, ActionEffect, FieldChoice, EditorValue, Values, Localized, PendingUpload, RichTextImageOption, RichTextUpload, SectionDescriptor, SectionForm, SectionResult, SectionState,
 } from '../shared/contracts.ts'
 export { refreshNavigationBadges } from '../shared/navigationBadges.ts'
 export { refreshNotificationCenter } from '../shared/inbox.ts'
@@ -93,7 +104,8 @@ export type { FormSurface, FormTab, FormGroup, FormLayout, When, GridView, Navig
 export type { Field, FieldValue, SettingComponentProps, SettingItem, SettingsSection, VueFieldProps, ShellProps, SlotProps } from '../shared/contracts.ts'
 export { beginProgress, confirmAction, notify } from '../shared/feedback.ts'
 export type { RecordDetailProps } from '../shared/recordDetail.ts'
-export type { ConfirmationRequest, FeedbackOptions, FlintMountOptions, Notification } from '../shared/feedback.ts'
+export type { ConfirmationRequest, FeedbackOptions, FlintMountOptions, Notification, NotificationAction } from '../shared/feedback.ts'
+export { registerSearchCommands, type SearchCommand } from '../shared/searchCommands.ts'
 export { default as Shell } from './Shell.vue'
 export { createCommandEditorState } from '../shared/commandEditor.ts'
 export type { CommandApplyRequest, CommandConfirmation, CommandEditorOptions, CommandEditorState, CommandPreviewRequest } from '../shared/commandEditor.ts'

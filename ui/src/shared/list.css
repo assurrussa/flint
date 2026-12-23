@@ -325,7 +325,12 @@
   padding: .25rem;
 }
 @supports (position-area: block-end span-inline-start) {
-  .flint-list-popover { margin: .25rem 0; position-area: block-end span-inline-start; position-try-fallbacks: flip-block, flip-inline; }
+  .flint-list-popover {
+    inset: auto;
+    margin: .25rem 0;
+    position-area: block-end span-inline-start;
+    position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+  }
 }
 .flint-list-popover .flint-list-action {
   gap: .55rem;

@@ -192,10 +192,11 @@ const selection = shallowRef(new Set<string>())
 const selected = computed(() => eligible.value.filter(row => selection.value.has(row.id)))
 const selectedForTrash = computed(() => selected.value.filter(row => row.deleteUrl))
 const selectedForRestore = computed(() => selected.value.filter(row => row.restoreUrl))
+const selectedForForceDelete = computed(() => selected.value.filter(row => row.forceDeleteUrl))
 const selectedForUpdate = computed(() => selected.value.filter(row => row.editUrl))
 const checks = computed(() => exportChecks(props, exportState.value.ids, eligible.value, selected.value))
 const blocked = computed(() => state.value.busy || state.value.needsRefresh)
-watch([() => props.rows, () => props.bulkTrashUrl, () => props.bulkRestoreUrl, () => props.bulkUpdates], () => { selection.value = new Set() }, { flush: 'sync' })
+watch([() => props.rows, () => props.bulkTrashUrl, () => props.bulkRestoreUrl, () => props.bulkForceDeleteUrl, () => props.bulkUpdates], () => { selection.value = new Set() }, { flush: 'sync' })
 function changeCheck(event: Event, id?: string) {
   const control = event.target as HTMLInputElement
   if (exportState.value.ids) {
@@ -218,6 +219,10 @@ function trashSelected(event: MouseEvent) {
 function restoreSelected(event: MouseEvent) {
   const rows = selectedForRestore.value
   void confirmBatch(event.currentTarget, t('Restore'), rows.length, selected.value.length, () => void actions.restoreSelected(props, rows))
+}
+function forceDeleteSelected(event: MouseEvent) {
+  const trigger = event.currentTarget instanceof HTMLElement ? event.currentTarget : undefined
+  void actions.confirmForceDeleteSelected(props, selected.value, trigger)
 }
 
 function updateSelected(event: MouseEvent, action: BulkUpdateAction) {
@@ -287,7 +292,7 @@ function view(row: ListRecord) {
 
 function actionLabel(kind: RowAction) {
   return t(kind === 'view' ? 'View' : kind === 'edit' ? 'Edit' : kind === 'restore' ? 'Restore'
-    : props.resource.softDelete ? 'Move to trash' : 'Delete')
+    : kind === 'forceDelete' ? 'Delete permanently' : props.resource.softDelete ? 'Move to trash' : 'Delete')
 }
 </script>
 
@@ -367,6 +372,9 @@ function actionLabel(kind: RowAction) {
           <button v-if="bulkRestoreUrl && selectedForRestore.length" class="flint-button flint-button-secondary" type="button" :disabled="blocked" @click="restoreSelected">
             {{ t('Restore selected ({count})', { count: selectedForRestore.length }) }}
           </button>
+          <button v-if="bulkForceDeleteUrl && selectedForForceDelete.length" class="flint-button flint-button-danger" type="button" :disabled="blocked" @click="forceDeleteSelected">
+            {{ t('Delete selected permanently ({count})', { count: selectedForForceDelete.length }) }}
+          </button>
           <template v-if="selectedForUpdate.length">
             <button v-for="action in bulkUpdates" :key="action.url" :data-flint-tooltip="action.tooltip && t(action.tooltip)" class="flint-button flint-button-secondary" type="button"
               :disabled="blocked" @click="updateSelected($event, action)">
@@ -423,6 +431,7 @@ function actionLabel(kind: RowAction) {
         v-bind="gridScroll ? { data: 'gridScroll', manual: !gridAutoLoad, onlyNext: true, preserveUrl: true } : {}">
       <DataGrid
         :columns="gridColumns" :layout="layoutState.layout" :on-layout-change="grid.update"
+        :summaries="summaries"
         :summary-fields="resource.presentation?.grid?.summaryFields" :translate="t"
         :narrow-mode="layoutState.narrowMode" :on-narrow-mode-change="grid.setNarrowMode"
         :resize-label="column => t('Resize {name}', { name: column.label })"
@@ -456,12 +465,13 @@ function actionLabel(kind: RowAction) {
                 </button>
               </template>
               <component v-for="kind in group.actions" :key="kind" :is="kind === 'edit' ? 'a' : 'button'"
-                class="flint-list-action" :class="{ 'flint-list-action-danger': kind === 'delete' }"
+                class="flint-list-action" :class="{ 'flint-list-action-danger': kind === 'delete' || kind === 'forceDelete' }"
                 v-bind="kind === 'edit' && row.editUrl ? { href: row.editUrl + formSuffix, 'data-flint-form-trigger': row.id } : { type: 'button', disabled: kind !== 'view' && blocked }"
                 :aria-label="actionLabel(kind)" :title="resource.presentation?.rowActionTooltips?.[kind] ? undefined : actionLabel(kind)"
                 :data-flint-tooltip="resource.presentation?.rowActionTooltips?.[kind] ? t(resource.presentation.rowActionTooltips[kind]!) : undefined"
                 @click="kind === 'edit' ? openResourceForm($event, router, props, locale.language, row)
                   : kind === 'view' ? view(row) : kind === 'restore' ? actions.restore(props, row)
+                  : kind === 'forceDelete' ? actions.confirmForceDelete(props, row, rowActionTrigger($event.currentTarget as HTMLElement))
                   : kind === 'delete' ? actions.confirmRemove(props, row, rowActionTrigger($event.currentTarget as HTMLElement)) : undefined">
                 <Icon :name="rowActionIcons[kind]" />
                 <template v-if="group.overflow">{{ actionLabel(kind) }}</template>

@@ -95,6 +95,28 @@
 }
 .datagrid-table tbody tr:last-child td { border-block-end: 0; }
 .datagrid-table tbody tr:hover { background: var(--datagrid-hover, #fafafa); }
+.datagrid-table tfoot td {
+  background: var(--datagrid-heading, #f4f4f5);
+  border-block-start: 2px solid var(--datagrid-border, #e4e4e7);
+  border-block-end: 0;
+  font-weight: 600;
+  vertical-align: top;
+}
+.datagrid-summary-cell { display: grid; gap: .2rem; }
+.datagrid-summary-item { display: flex; flex-wrap: wrap; align-items: baseline; gap: .35rem; }
+.datagrid-summary-label { color: var(--datagrid-muted, #52525b); font-size: var(--datagrid-label-size, .75rem); font-weight: 500; }
+.datagrid-summary-value { font-variant-numeric: tabular-nums; }
+.datagrid-summary-totals {
+  background: var(--datagrid-heading, #f4f4f5);
+  border-block-start: 2px solid var(--datagrid-border, #e4e4e7);
+  padding: var(--datagrid-pad-y, .75rem) var(--datagrid-pad-x, 1rem);
+  display: grid;
+  gap: .45rem;
+}
+.datagrid-summary-totals > strong { font-size: var(--datagrid-label-size, .75rem); color: var(--datagrid-muted, #52525b); }
+.datagrid-summary-totals dl { margin: 0; display: flex; flex-wrap: wrap; gap: .6rem 1.25rem; }
+.datagrid-summary-totals dt { color: var(--datagrid-muted, #52525b); font-size: var(--datagrid-label-size, .75rem); }
+.datagrid-summary-totals dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
 .datagrid-table .datagrid-actions { inline-size: 1%; text-align: end; }
 .datagrid-actions :focus-visible { scroll-margin-inline: 1rem; }
 .datagrid-action-list, .datagrid-pagination { display: flex; align-items: center; gap: .5rem; }

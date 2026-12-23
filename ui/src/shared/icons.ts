@@ -102,4 +102,4 @@ export const preparationPath = 'M13.5 2 4 14h7l-.5 8L20 10h-7l.5-8Z'
 export const clearFiltersPath = 'M3 4h18l-8 9v6l-3 1v-7L3 4Zm13 11 5 5m0-5-5 5'
 
 export const modeIcons = { system: 'monitor', light: 'sun', dark: 'moon' } as const
-export const rowActionIcons = { view: 'eye', edit: 'pencil', restore: 'refresh', delete: 'trash' } as const
+export const rowActionIcons = { view: 'eye', edit: 'pencil', restore: 'refresh', delete: 'trash', forceDelete: 'circle-x' } as const

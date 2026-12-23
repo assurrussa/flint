@@ -4,9 +4,9 @@ import type { Appearance } from './appearance.ts'
 import type { Language, LocaleSpec, Parameters } from './locale.ts'
 import type { Notification } from './feedback.ts'
 
-import type { GridImageDisplay, GridPagerData, GridSort } from '../datagrid/contract.ts'
+import type { GridImageDisplay, GridPagerData, GridSort, GridSummaryItem } from '../datagrid/contract.ts'
 
-export type RowAction = 'view' | 'edit' | 'restore' | 'delete'
+export type RowAction = 'view' | 'edit' | 'restore' | 'delete' | 'forceDelete'
 
 export type JSONPrimitive = string | number | boolean | null
 export type JSONValue = JSONPrimitive | { [key: string]: JSONValue } | JSONValue[]
@@ -28,7 +28,12 @@ export interface Field extends TextOptions {
   labels?: Localized
   kind: 'text' | 'textarea' | 'html' | 'richtext' | 'boolean' | 'integer'
     | 'date' | 'datetime' | 'decimal' | 'float' | 'json' | 'keyvalue' | 'color'
-    | 'markdown' | 'code' | 'json_repeater' | 'tags' | 'select' | 'multiselect' | string
+    | 'markdown' | 'code' | 'json_repeater' | 'tags' | 'select' | 'multiselect'
+    | 'action_file' | 'morph_to' | string
+  colSpan?: number
+  summaries?: string[]
+  actionFile?: { maxBytes?: number; accept?: string[] }
+  morph?: { targets: { type: string; label: string; labels?: Localized }[] }
   read: boolean
   hideOnIndex?: boolean
   hideOnDetail?: boolean
@@ -399,6 +404,23 @@ export interface ListRecord extends RecordData {
   editUrl?: string
   deleteUrl?: string
   restoreUrl?: string
+  forceDeleteUrl?: string
+  trashed?: boolean
+}
+
+export interface ActionDownload {
+  filename: string
+  contentType?: string
+  url?: string
+  dataBase64?: string
+}
+
+export interface ActionEffect {
+  notice?: string
+  tone?: 'success' | 'info' | 'warning' | 'error'
+  redirectUrl?: string
+  operationId?: string
+  download?: ActionDownload
 }
 
 export interface BulkUpdateAction {
@@ -418,6 +440,7 @@ export interface RecordAction {
   danger?: boolean
   confirm?: string
   confirmLabels?: Localized
+  sideEffectOnly?: boolean
   bulk?: boolean
   bulkUrl?: string
   form?: {
@@ -425,6 +448,8 @@ export interface RecordAction {
     rules?: Record<string, FieldRules>
     initialValues?: Values
     choices?: Record<string, FieldChoice[]>
+    choiceSearch?: string[]
+    choicesUrl?: string
   }
 }
 
@@ -509,8 +534,10 @@ export interface ListProps extends ShellProps {
   importMaxBytes?: number
   bulkTrashUrl?: string
   bulkRestoreUrl?: string
+  bulkForceDeleteUrl?: string
   bulkUpdates?: BulkUpdateAction[]
   recordActions?: RecordAction[]
+  summaries?: Record<string, GridSummaryItem[]>
   gridAutoLoad?: boolean
   gridScroll?: { data: ListRecord[] }
 }

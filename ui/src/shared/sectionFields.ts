@@ -1,4 +1,4 @@
-import type { EditorValue, Field, Localized, SectionDescriptor, SectionForm } from './contracts.ts'
+import type { EditorValue, Field, FieldChoice, Localized, SectionDescriptor, SectionForm } from './contracts.ts'
 import { fieldEntry, translatedControl } from './formRules.ts'
 import { sectionLookup } from './inlineSection.ts'
 import { localized, localizedError, type Language } from './locale.ts'
@@ -9,7 +9,10 @@ export interface SectionFieldSpec {
   key: string
   label: string
   labels?: Localized
+  kind?: 'text' | 'textarea' | 'select' | 'checkbox' | 'boolean' | 'date' | 'color' | 'tags' | 'keyvalue'
   type?: string
+  options?: readonly FieldChoice[]
+  rows?: number
   required?: boolean
   placeholder?: string
 }
@@ -30,9 +33,12 @@ export interface SectionComparison {
 // never all keys from the response or a serialized object.
 function comparable(field: Field | SectionFieldSpec) {
   if ('type' in field && field.type && ![
-    'text', 'email', 'number', 'search', 'tel', 'url', 'date', 'datetime-local', 'month', 'week', 'time',
+    'text', 'email', 'number', 'search', 'tel', 'url', 'date', 'datetime-local', 'month', 'week', 'time', 'color',
   ].includes(field.type.toLowerCase())) return false
-  return !('kind' in field) || (field.read && ['text', 'textarea', 'integer', 'boolean', 'select'].includes(field.kind))
+  if ('read' in field) {
+    return field.read && ['text', 'textarea', 'integer', 'boolean', 'select', 'date', 'color'].includes(field.kind)
+  }
+  return !field.kind || ['text', 'textarea', 'select', 'checkbox', 'boolean', 'date', 'color'].includes(field.kind)
 }
 
 function scalar(value: EditorValue | undefined): value is string | number | boolean | null {

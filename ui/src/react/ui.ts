@@ -11,6 +11,7 @@ export { Rating } from './Rating.tsx'
 export { TreePicker, type TreePickerProps } from './TreePicker.tsx'
 export { Card } from './Card.tsx'
 export { Chart } from './Chart.tsx'
+export { Columns, DescriptionList, Stack } from './LayoutPrimitives.tsx'
 export { DropdownMenu } from './DropdownMenu.tsx'
 export { EmptyState } from './EmptyState.tsx'
 export { MetricCard } from './MetricCard.tsx'
@@ -24,14 +25,15 @@ export {
 export {
   registerIcons, resolveIcon, type BuiltInIconName, type IconDefinition, type IconName, type ResolvedIcon,
 } from '../shared/icons.ts'
-export { confirmAction, notify, type ConfirmationRequest, type Notification } from '../shared/feedback.ts'
+export { confirmAction, notify, type ConfirmationRequest, type Notification, type NotificationAction } from '../shared/feedback.ts'
 export {
   computeChartGeometry, defaultChartValueFormat,
   type ChartGeometry, type ChartPeriodOption, type ChartPoint, type ChartProps, type ChartSeries, type ChartTone, type ChartType,
 } from '../shared/chart.ts'
 export type {
-  CardProps, DropdownMenuItem, DropdownMenuProps, EmptyStateProps, FieldDisplayProps,
-  MetricCardProps, MetricDeltaTone, PopoverProps, SkeletonProps,
+  CardProps, ColumnsProps, DescriptionListItem, DescriptionListProps, DropdownMenuItem, DropdownMenuProps,
+  EmptyStateProps, FieldDisplayProps, LayoutGap, MetricCardProps, MetricDeltaTone, PopoverProps, SkeletonProps,
+  StackProps,
 } from '../shared/primitives.ts'
 export type { RatingProps } from '../shared/rating.ts'
 export type { ChoicePickerProps, ChoiceSource, ChoiceValue } from '../shared/choiceSearch.ts'

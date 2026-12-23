@@ -1,5 +1,5 @@
-import type { EditorValue, Field, FieldValue, ListProps, ListRecord, RecordAction, Values } from './contracts.ts'
-import { confirmAction, hasConfirmationOverride } from './feedback.ts'
+import type { ActionEffect, EditorValue, Field, FieldValue, ListProps, ListRecord, RecordAction, Values } from './contracts.ts'
+import { confirmAction, hasConfirmationOverride, notify } from './feedback.ts'
 import { applyRules, fieldEntry } from './formRules.ts'
 import { icons, type IconName } from './icons.ts'
 import { localized, localizedError, translate, type Language, type Parameters } from './locale.ts'
@@ -179,6 +179,14 @@ export function actionError(validation: ActionValidation, language: Language, dr
   return validationMessage(validation, language, key, message)
 }
 
+export function actionChoiceSource(draft: ActionDraft, key: string): string | undefined {
+  const form = draft.control.action.form
+  if (!form?.choicesUrl || !form.choiceSearch?.includes(key)) return undefined
+  const target = new URL(form.choicesUrl, 'https://panel.invalid')
+  target.searchParams.set('field', key)
+  return target.pathname + target.search
+}
+
 export function actionFields(draft: ActionDraft, language: Language) {
   return fields(draft).filter(field => !field.concealed).map(field => {
     const key = field.key
@@ -189,9 +197,55 @@ export function actionFields(draft: ActionDraft, language: Language) {
       choices: fieldEntry(draft.control.action.form?.choices, key)?.map(choice => ({
         ...choice, label: localized(language, choice.label, choice.labels),
       })),
+      searchUrl: actionChoiceSource(draft, key),
       error: error && validationMessage(draft, language, key, error),
     }
   })
+}
+
+export function triggerActionDownload(download: NonNullable<ActionEffect['download']>) {
+  if (typeof document === 'undefined') return
+  const link = document.createElement('a')
+  link.download = download.filename || 'download'
+  let objectUrl: string | undefined
+  if (download.dataBase64) {
+    const binary = atob(download.dataBase64)
+    const bytes = new Uint8Array(binary.length)
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i)
+    const blob = new Blob([bytes], { type: download.contentType || 'application/octet-stream' })
+    objectUrl = URL.createObjectURL(blob)
+    link.href = objectUrl
+  } else if (download.url && download.url.startsWith('/') && !download.url.startsWith('//')) {
+    link.href = download.url
+  } else {
+    return
+  }
+  link.style.display = 'none'
+  document.body.append(link)
+  link.click()
+  link.remove()
+  if (objectUrl) setTimeout(() => URL.revokeObjectURL(objectUrl), 1_000)
+}
+
+export function applyActionEffect(
+  effect: ActionEffect,
+  hasServerNotice: boolean,
+  navigate?: (url: string) => void,
+): { redirected: boolean } {
+  if (effect.download) triggerActionDownload(effect.download)
+  if (!hasServerNotice && effect.notice) {
+    notify({
+      type: effect.tone ?? 'success',
+      message: effect.notice,
+      ...(effect.operationId && { operationId: effect.operationId }),
+    })
+  }
+  if (effect.redirectUrl && effect.redirectUrl.startsWith('/') && !effect.redirectUrl.startsWith('//')) {
+    if (navigate) navigate(effect.redirectUrl)
+    else if (typeof window !== 'undefined') window.location.assign(effect.redirectUrl)
+    return { redirected: true }
+  }
+  return { redirected: false }
 }
 
 export function actionPayload(control: ActionControl, draft?: ActionDraft) {

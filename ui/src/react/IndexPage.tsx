@@ -200,6 +200,7 @@ export function IndexPage(props: ListProps) {
   const selected = eligible.filter(row => selection.pageRows === props.rows && selection.ids.has(row.id))
   const selectedForTrash = selected.filter(row => row.deleteUrl)
   const selectedForRestore = selected.filter(row => row.restoreUrl)
+  const selectedForForceDelete = selected.filter(row => row.forceDeleteUrl)
   const selectedForUpdate = selected.filter(row => row.editUrl)
   const checks = exportChecks(props, exportState.ids, eligible, selected)
   const blocked = busy || needsRefresh
@@ -232,6 +233,7 @@ export function IndexPage(props: ListProps) {
 
   const table = (
         <DataGrid columns={gridColumns} layout={layoutState.layout} onLayoutChange={grid.update}
+          summaries={props.summaries}
           summaryFields={props.resource.presentation?.grid?.summaryFields} translate={t}
           narrowMode={layoutState.narrowMode} onNarrowModeChange={grid.setNarrowMode}
           resizeLabel={column => t('Resize {name}', { name: column.label })}
@@ -256,17 +258,18 @@ export function IndexPage(props: ListProps) {
                 recordActionControls(catalog, row, language)).map(({ overflow, actions: kinds, commands }) => {
                 const buttons = kinds.map(kind => {
                   const label = t(kind === 'view' ? 'View' : kind === 'edit' ? 'Edit' : kind === 'restore' ? 'Restore'
-                    : resource.softDelete ? 'Move to trash' : 'Delete')
+                    : kind === 'forceDelete' ? 'Delete permanently' : resource.softDelete ? 'Move to trash' : 'Delete')
                   const help = resource.presentation?.rowActionTooltips?.[kind]
                   const content = <><Icon name={rowActionIcons[kind]} />{overflow && label}</>
                   if (kind === 'edit' && row.editUrl) return <a key={kind} className="flint-list-action" href={row.editUrl + formSuffix}
                     data-flint-form-trigger={row.id} onClick={event => openResourceForm(event.nativeEvent, router, props, language, row)}
                     aria-label={label} title={help ? undefined : label} data-flint-tooltip={help && t(help)}>{content}</a>
-                  return <button key={kind} className={'flint-list-action' + (kind === 'delete' ? ' flint-list-action-danger' : '')}
+                  return <button key={kind} className={'flint-list-action' + (kind === 'delete' || kind === 'forceDelete' ? ' flint-list-action-danger' : '')}
                     type="button" aria-label={label} title={help ? undefined : label} data-flint-tooltip={help && t(help)} disabled={kind !== 'view' && blocked}
                     onClick={event => {
                       if (kind === 'view') view(row)
                       else if (kind === 'restore') void actions.restore(props, row)
+                      else if (kind === 'forceDelete') void actions.confirmForceDelete(props, row, rowActionTrigger(event.currentTarget))
                       else void actions.confirmRemove(props, row, rowActionTrigger(event.currentTarget))
                     }}>{content}</button>
                 })
@@ -366,6 +369,10 @@ export function IndexPage(props: ListProps) {
             {props.bulkRestoreUrl && selectedForRestore.length > 0 && <button className="flint-button flint-button-secondary" type="button" disabled={blocked}
               onClick={event => void confirmBatch(event.currentTarget, t('Restore'), selectedForRestore.length, selected.length,
                 () => void actions.restoreSelected(props, selectedForRestore))}>{t('Restore selected ({count})', { count: selectedForRestore.length })}</button>}
+            {props.bulkForceDeleteUrl && selectedForForceDelete.length > 0 && <button className="flint-button flint-button-danger" type="button" disabled={blocked}
+              onClick={event => void actions.confirmForceDeleteSelected(props, selected, event.currentTarget)}>
+              {t('Delete selected permanently ({count})', { count: selectedForForceDelete.length })}
+            </button>}
             {selectedForUpdate.length > 0 && props.bulkUpdates?.map(action => <button key={action.url} className="flint-button flint-button-secondary" data-flint-tooltip={action.tooltip && t(action.tooltip)}
               type="button" disabled={blocked} onClick={event => void confirmBatch(event.currentTarget,
                 localized(language, action.label, action.labels), selectedForUpdate.length, selected.length,
@@ -513,10 +520,10 @@ export function IndexPage(props: ListProps) {
         </footer>}
       </dialog>
       {importTrigger && props.importPreviewUrl && !!props.importFormats?.length &&
-        <Suspense fallback={null}><ImportDialog key={props.importPreviewUrl} trigger={importTrigger} applyUrl={props.importApplyUrl}
+        <Suspense fallback={<span className="flint-sr-only" role="status">{t('Loading…')}</span>}><ImportDialog key={props.importPreviewUrl} trigger={importTrigger} applyUrl={props.importApplyUrl}
           close={refresh => { setImportTrigger(undefined); if (refresh) void actions.refresh(props, false) }}
           url={props.importPreviewUrl} queueUrl={props.importQueueUrl} formats={props.importFormats} maxBytes={props.importMaxBytes} /></Suspense>}
-      {actionForm && <Suspense fallback={null}><ActionDialog draft={actionForm} busy={busy} cancel={actions.cancelAction}
+      {actionForm && <Suspense fallback={<span className="flint-sr-only" role="status">{t('Loading…')}</span>}><ActionDialog draft={actionForm} busy={busy} cancel={actions.cancelAction}
         change={actions.changeActionField} submit={() => void actions.submitAction(props)} /></Suspense>}
       <ImagePreview dialog={imageDialog} image={image} onClose={() => setImage(null)} />
     </Shell>

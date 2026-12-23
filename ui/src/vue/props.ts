@@ -1,7 +1,9 @@
 import type {
-  BatchEditDescriptor, Field, GalleryState, PendingUpload, ProfileField, ProfileFormDescriptor,
-  ProfileSection, ProfileValues, RichTextImageOption, RichTextUpload, SectionDescriptor, SectionForm,
+  BatchEditDescriptor, EditorValue, Field, FieldChoice, GalleryState, PendingUpload, ProfileField,
+  ProfileFormDescriptor, ProfileSection, ProfileValues, RichTextImageOption, RichTextUpload,
+  SectionDescriptor, SectionForm, Values,
 } from '../shared/contracts.ts'
+import type { ChoiceSource } from '../shared/choiceSearch.ts'
 import type { BatchEditRefreshReason, BatchEditRowMeta, BatchEditorRequestFn } from '../shared/batchEditor.ts'
 import type { FileRemoval } from '../shared/editor.ts'
 import type { FileFieldConfig } from '../shared/fileField.ts'
@@ -41,6 +43,18 @@ export interface PageHeaderProps {
   tooltip?: string
   hint?: string
   back?: { url: string; label: string }
+}
+
+export interface FieldRendererProps {
+  field: Field
+  modelValue?: EditorValue
+  choices?: FieldChoice[]
+  searchUrl?: ChoiceSource
+  record?: Values
+  error?: string
+  disabled?: boolean
+  allowEmptySelection?: boolean
+  prefix?: string
 }
 
 export interface RichTextEditorProps {

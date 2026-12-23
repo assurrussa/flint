@@ -33,6 +33,20 @@ div.flint-repeat-actions { display: flex; justify-content: end; align-items: cen
 .flint-repeat-actions button:nth-child(2) svg { transform: rotate(90deg); }
 .flint-repeat-actions button:last-child { color: var(--flint-danger); }
 .flint-repeat-actions button:disabled { opacity: .45; }
+.flint-drag-handle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: grab;
+  color: var(--flint-muted);
+  user-select: none;
+  padding: .2rem .35rem;
+  font-size: 1rem;
+  line-height: 1;
+}
+.flint-drag-handle:active { cursor: grabbing; }
+.flint-repeat-row[data-dragging="true"] { opacity: .55; }
+.flint-repeat-row[data-drop-target="true"] { outline: 2px dashed var(--flint-accent); outline-offset: -2px; }
 .flint-computed output {
   display: block;
   font-weight: 600;

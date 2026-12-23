@@ -12,15 +12,59 @@ export function Repeater({ view, prefix, children }: {
   const { t } = useLocale()
   const { group, rows, actions, busy, label, headers } = view
   const id = prefix + 'group-' + group.key
+  const [dragIndex, setDragIndex] = useState<number | null>(null)
+  const [dropIndex, setDropIndex] = useState<number | null>(null)
+  const [announcement, setAnnouncement] = useState('')
+  const canDrag = !!actions && group.reorderable && !busy
+
+  function reorder(from: number, to: number) {
+    if (!actions || from === to || to < 0 || to >= rows.length) return
+    actions(group, from, 'move', to)
+    setAnnouncement(t('Moved item to position {position} of {total}', { position: to + 1, total: rows.length }))
+  }
+
+  function stepMove(index: number, dir: 'up' | 'down') {
+    if (!actions) return
+    const target = index + (dir === 'up' ? -1 : 1)
+    actions(group, index, dir)
+    if (target >= 0 && target < rows.length) {
+      setAnnouncement(t('Moved item to position {position} of {total}', { position: target + 1, total: rows.length }))
+    }
+  }
+
   return <section className="flint-repeater" aria-labelledby={id}>
     <h3 id={id}><span data-required={actions && group.min > 0 ? '' : undefined}>{label}</span> <small aria-hidden="true">{rows.length}</small></h3>
+    <p role="status" className="flint-sr-only">{announcement}</p>
     {view.error && <p data-field-invalid="" className="flint-field-error">{view.error}</p>}
     {!!rows.length && <table aria-labelledby={id}>
       <thead><tr>
         {headers.map((text, index) => <th key={index} scope="col" data-required={requiredColumn(view, index) ? '' : undefined}>{text}</th>)}
         {actions && <th className="flint-repeat-actions" scope="col">{t('Actions')}</th>}
       </tr></thead>
-      <tbody>{rows.map((row, index) => <tr className="flint-repeat-row" key={row.uid}>
+      <tbody>{rows.map((row, index) => <tr className="flint-repeat-row" key={row.uid}
+        draggable={canDrag}
+        data-dragging={dragIndex === index ? 'true' : undefined}
+        data-drop-target={dropIndex === index && dragIndex !== index ? 'true' : undefined}
+        onDragStart={event => {
+          if (!canDrag) return
+          setDragIndex(index)
+          event.dataTransfer.effectAllowed = 'move'
+          event.dataTransfer.setData('text/plain', String(index))
+        }}
+        onDragOver={event => {
+          if (!canDrag || dragIndex === null) return
+          event.preventDefault()
+          event.dataTransfer.dropEffect = 'move'
+          if (dropIndex !== index) setDropIndex(index)
+        }}
+        onDrop={event => {
+          if (!canDrag || dragIndex === null) return
+          event.preventDefault()
+          reorder(dragIndex, index)
+          setDragIndex(null)
+          setDropIndex(null)
+        }}
+        onDragEnd={() => { setDragIndex(null); setDropIndex(null) }}>
         {row.cells.map((cell, i) => <td key={cell.field.key}>
           {cell.field.concealed ? null : cell.text === undefined ? children?.(cell, row.uid)
             : <Result label={headers[i]} text={cell.text} error={cell.error} id={id + '-' + row.uid + '-' + cell.field.key} />}
@@ -29,10 +73,11 @@ export function Repeater({ view, prefix, children }: {
           {row.error && <p className="flint-field-error" data-field-invalid="">{row.error}</p>}
           <div className="flint-repeat-actions">
             {group.reorderable && <>
+              <span className="flint-drag-handle" aria-hidden="true" title={t('Drag to reorder')}>⠿</span>
               <button type="button" className="flint-icon-button" aria-label={t('Move up')} title={t('Move up')}
-                disabled={busy || !index} onClick={() => actions(group, index, 'up')}><Icon name="chevron" /></button>
+                disabled={busy || !index} onClick={() => stepMove(index, 'up')}><Icon name="chevron" /></button>
               <button type="button" className="flint-icon-button" aria-label={t('Move down')} title={t('Move down')}
-                disabled={busy || index === rows.length - 1} onClick={() => actions(group, index, 'down')}><Icon name="chevron" /></button>
+                disabled={busy || index === rows.length - 1} onClick={() => stepMove(index, 'down')}><Icon name="chevron" /></button>
             </>}
             <button type="button" className="flint-icon-button" aria-label={t('Remove item')} title={t('Remove item')}
               disabled={busy} onClick={() => actions(group, index, 'remove')}><Icon name="trash" /></button>

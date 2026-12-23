@@ -1,6 +1,6 @@
 import type { Router } from '@inertiajs/core'
 
-import type { GridAction, GridColumn, GridProps, GridRow, GridSort, GridPagerData } from '../datagrid/contract.ts'
+import type { GridAction, GridColumn, GridProps, GridRow, GridSort, GridSummaryItem, GridPagerData } from '../datagrid/contract.ts'
 import type { Filter, Localized } from './contracts.ts'
 import { rowActionTrigger } from './disclosure.ts'
 import { confirmAction, notify } from './feedback.ts'
@@ -53,6 +53,7 @@ export interface StandaloneGrid {
   titles?: Localized
   description?: string
   summaryFields?: string[]
+  summaries?: Record<string, GridSummaryItem[]>
   columns: (GridColumn & { format?: 'datetime' | 'timestamp' })[]
   searchable?: boolean
   filters?: Filter[]
@@ -148,6 +149,7 @@ export function gridProps(grid: StandaloneGrid, language: Language, t: Translate
       ...row, values: Object.fromEntries(columns.map(({ key, format }) =>
         [key, display(Object.hasOwn(row.values, key) ? row.values[key] : null, language, undefined, undefined, format)])),
     })),
+    ...(grid.summaries && Object.keys(grid.summaries).length ? { summaries: grid.summaries } : {}),
     label: localizedTitle(language, grid), emptyLabel: t(emptyLabel(grid)),
     actionsLabel: t('Actions'), summaryFields: grid.summaryFields?.length ? grid.summaryFields : columns.map(column => column.key), translate: t,
     sort: selection?.sort ? { key: selection.sort, direction: selection.desc ? 'descending' : 'ascending' } : undefined,

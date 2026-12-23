@@ -88,10 +88,15 @@ presentation := resource.Presentation{
   <MetricCard label="Orders" value={42} delta="+8%" deltaTone="success" />
   <Chart type="area" series={series} />
   <Card title="Summary" description="Live metrics">
-    <Popover label="Filters"><span>Active</span></Popover>
-    <DropdownMenu label="More" items={menuItems} />
-    <EmptyState title="Nothing queued" icon="package" />
-    <Skeleton lines={3} />
+    <Stack gap="sm">
+      <Columns cols={2}>
+        <DescriptionList items={[{ label: 'Region', value: 'eu-central' }]} />
+        <Popover label="Filters"><span>Active</span></Popover>
+      </Columns>
+      <DropdownMenu label="More" items={menuItems} />
+      <EmptyState title="Nothing queued" icon="package" />
+      <Skeleton lines={3} />
+    </Stack>
   </Card>
   <Drawer open={showDetails} size="lg" title="Details" onClose={closeDetails}>
     {details}
@@ -110,10 +115,15 @@ presentation := resource.Presentation{
   <MetricCard label="Orders" :value="42" delta="+8%" delta-tone="success" />
   <Chart type="area" :series="series" />
   <Card title="Summary" description="Live metrics">
-    <Popover label="Filters"><span>Active</span></Popover>
-    <DropdownMenu label="More" :items="menuItems" />
-    <EmptyState title="Nothing queued" icon="package" />
-    <Skeleton :lines="3" />
+    <Stack gap="sm">
+      <Columns :cols="2">
+        <DescriptionList :items="[{ label: 'Region', value: 'eu-central' }]" />
+        <Popover label="Filters"><span>Active</span></Popover>
+      </Columns>
+      <DropdownMenu label="More" :items="menuItems" />
+      <EmptyState title="Nothing queued" icon="package" />
+      <Skeleton :lines="3" />
+    </Stack>
   </Card>
   <Drawer :open="showDetails" size="lg" title="Details" @close="closeDetails">
     {{ details }}
@@ -274,6 +284,13 @@ fields.Gallery("gallery", "Photos", resource.GalleryUpload{
 <>
   <span id="body-label">Message</span>
   <RichTextEditor id="body" preset="article" value={body} onChange={setBody} />
+  <FieldRenderer field={titleField} value={title} onChange={setTitle} />
+  <MarkdownEditor id="notes" value={notes} disabled={false} onChange={setNotes} />
+  <CodeEditor id="snippet" language="json" value={snippet} disabled={false} onChange={setSnippet} />
+  <ColorField id="brand" value={brandColor} disabled={false} onChange={setBrandColor} />
+  <TagsField id="tags" field={tagsField} value={tags} disabled={false} onChange={setTags} />
+  <KeyValueField id="meta" field={metaField} value={meta} disabled={false} onChange={setMeta} />
+  <JSONRepeaterField id="items" field={itemsField} value={items} disabled={false} onChange={setItems} />
   <FileUpload id="photo" label="Photo" config={config} onSelect={selectFile} />
   <GalleryEditor id="gallery" label="Photos" gallery={gallery} onSaved={setGallery} />
 </>`,
@@ -281,6 +298,13 @@ fields.Gallery("gallery", "Photos", resource.GalleryUpload{
      The host handles file selection. GalleryEditor owns its separate save. -->
 <span id="body-label">Message</span>
 <RichTextEditor id="body" preset="article" v-model="body" />
+<FieldRenderer :field="titleField" v-model="title" />
+<MarkdownEditor id="notes" v-model="notes" :disabled="false" />
+<CodeEditor id="snippet" language="json" v-model="snippet" :disabled="false" />
+<ColorField id="brand" v-model="brandColor" :disabled="false" />
+<TagsField id="tags" :field="tagsField" v-model="tags" :disabled="false" />
+<KeyValueField id="meta" :field="metaField" v-model="meta" :disabled="false" />
+<JSONRepeaterField id="items" :field="itemsField" v-model="items" :disabled="false" />
 <FileUpload id="photo" label="Photo" :config="config" @select="selectFile" />
 <GalleryEditor id="gallery" label="Photos" :gallery="gallery" @saved="setGallery" />`,
 }

@@ -14,6 +14,6 @@ export { default as Tabs, type TabItem } from './Tabs.vue'
 export type { SectionFieldSpec } from '../shared/sectionFields.ts'
 export type {
   AlertProps, AlertTone, BadgeProps, BadgeTone, BatchEditorProps, ButtonProps, DialogSurfaceProps,
-  FileUploadProps, FormFieldProps, GalleryEditorProps, PageHeaderProps, PanelProps, ProfileFormProps,
-  RichTextEditorProps, SectionEditorProps, TabsProps,
+  FieldRendererProps, FileUploadProps, FormFieldProps, GalleryEditorProps, PageHeaderProps, PanelProps,
+  ProfileFormProps, RichTextEditorProps, SectionEditorProps, TabsProps,
 } from './props.ts'

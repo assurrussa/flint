@@ -137,4 +137,55 @@
   .flint-surface-stops input[type="color"] { flex-basis: 44px; inline-size: 44px; block-size: 44px; }
   .flint-surface-stops input[type="range"] { min-inline-size: 44px; }
 }
+
+.flint-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--flint-stack-gap, 1rem);
+  min-inline-size: 0;
+}
+.flint-stack[data-direction="horizontal"] { flex-direction: row; align-items: center; }
+.flint-stack[data-wrap="true"] { flex-wrap: wrap; }
+.flint-stack[data-gap="xs"] { --flint-stack-gap: 0.375rem; }
+.flint-stack[data-gap="sm"] { --flint-stack-gap: 0.625rem; }
+.flint-stack[data-gap="md"] { --flint-stack-gap: 1rem; }
+.flint-stack[data-gap="lg"] { --flint-stack-gap: 1.5rem; }
+.flint-stack[data-align="start"] { align-items: flex-start; }
+.flint-stack[data-align="center"] { align-items: center; }
+.flint-stack[data-align="end"] { align-items: flex-end; }
+.flint-stack[data-align="stretch"] { align-items: stretch; }
+
+.flint-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--flint-columns-gap, 1rem);
+  min-inline-size: 0;
+}
+.flint-columns[data-gap="xs"] { --flint-columns-gap: 0.375rem; }
+.flint-columns[data-gap="sm"] { --flint-columns-gap: 0.625rem; }
+.flint-columns[data-gap="md"] { --flint-columns-gap: 1rem; }
+.flint-columns[data-gap="lg"] { --flint-columns-gap: 1.5rem; }
+@media (min-width: 47.01rem) {
+  .flint-columns[data-cols="2"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .flint-columns[data-cols="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .flint-columns[data-cols="4"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (min-width: 68rem) {
+  .flint-columns[data-cols="4"] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+
+.flint-dl {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem 1.25rem;
+  margin: 0;
+  min-inline-size: 0;
+}
+@media (min-width: 47.01rem) {
+  .flint-dl[data-cols="2"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .flint-dl[data-cols="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+.flint-dl-item { display: grid; gap: 0.2rem; min-inline-size: 0; }
+.flint-dl dt { font-size: 0.75rem; font-weight: 500; color: var(--flint-muted); }
+.flint-dl dd { margin: 0; font-size: 0.9375rem; font-weight: 500; color: var(--flint-ink); overflow-wrap: anywhere; }
 }

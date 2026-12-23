@@ -20,6 +20,12 @@ const current = computed(() => normalizeGridLayout(props.columns, props.layout))
 const headers = computed(() => gridHeaders(props.columns, current.value))
 const pinKey = computed(() => JSON.stringify(headers.value.map(head => [head.column.key, head.pin, head.width])))
 const t = (message: string) => props.translate?.(message) ?? message
+const hasSummaries = computed(() => Boolean(props.summaries && headers.value.some(({ column }) => (props.summaries?.[column.key]?.length ?? 0) > 0)))
+const summaryTotals = computed(() => headers.value.flatMap(({ column }) => (props.summaries?.[column.key] ?? []).map((item, idx) => ({
+  key: `${column.key}-${item.kind}-${idx}`,
+  label: `${column.label} · ${t(item.label)}`,
+  value: item.value,
+}))))
 const viewport = ref<GridViewport>({ narrow: false })
 const local = ref<GridNarrowMode>('table')
 const summary = computed(() => gridSummary(headers.value, props.summaryFields, props.sort))
@@ -96,6 +102,15 @@ function resize(key: string) {
           </div>
         </li>
       </ul>
+      <section v-if="hasSummaries" class="datagrid-summary-totals" :aria-label="t('Summaries')">
+        <strong>{{ t('Summaries') }}</strong>
+        <dl>
+          <div v-for="entry in summaryTotals" :key="entry.key">
+            <dt>{{ entry.label }}</dt>
+            <dd>{{ entry.value }}</dd>
+          </div>
+        </dl>
+      </section>
     </template>
     <table v-else-if="rows.length" class="datagrid-table" :aria-label="label">
       <thead>
@@ -138,6 +153,21 @@ function resize(key: string) {
           </td>
         </tr>
       </tbody>
+      <tfoot v-if="hasSummaries">
+        <tr>
+          <td v-if="slots.leadingCell" class="datagrid-leading" />
+          <td v-for="{ column, pin, position } in headers" :key="column.key" :data-grid-column="column.key"
+              :data-grid-pin="pin" :style="position">
+            <div v-if="summaries?.[column.key]?.length" class="datagrid-summary-cell">
+              <div v-for="(item, idx) in summaries[column.key]" :key="`${item.kind}-${idx}`" class="datagrid-summary-item">
+                <span class="datagrid-summary-label">{{ t(item.label) }}</span>
+                <span class="datagrid-summary-value">{{ item.value }}</span>
+              </div>
+            </div>
+          </td>
+          <td v-if="actions" class="datagrid-actions" />
+        </tr>
+      </tfoot>
     </table>
     <p v-else class="datagrid-empty" role="status">{{ emptyLabel }}</p>
   </div>
