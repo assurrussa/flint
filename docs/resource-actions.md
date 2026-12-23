@@ -110,12 +110,60 @@ cancel := flint.FormAction[Order, CancelInput]("cancel", "Cancel order").
 options.Actions = append(options.Actions, cancel)
 ```
 
-Use text, textarea, integer, Boolean, static select and multiselect controls.
+Use text, textarea, integer, decimal, float, date, datetime, color, Boolean,
+tags, key-value, JSON repeater, static select, multiselect, async choice
+(`fields.ChoiceLoader(...)`) and inline file (`fields.ActionFile(...)` decoded
+into `flint.ActionFileValue`) controls in action modals.
 The same [conditional rules](resource-forms.md) run on the client and the
 server. Hidden or inactive input is omitted and rejected if submitted
 directly. A handler can return a `*resource.ValidationError` keyed by input
 or `_form`. Use `flint.ActionLocale(ctx)` in the handler to localize domain
 errors. A validation failure keeps the dialog and entered values open.
+
+## Side-effect actions (`.Effect`)
+
+When an action sends email, generates a PDF download, redirects to another
+panel screen, or queues background work without mutating scalar columns of the
+model, declare it with `flint.EffectAction[T]` or `flint.FormEffectAction[T, Input]`
+(or chain `.Effect(...)` on an action builder):
+
+```go
+type SendReceiptInput struct {
+    Recipient string
+    DueDate   string
+}
+
+sendReceipt := flint.FormEffectAction[Order, SendReceiptInput]("send-receipt", "Send receipt").
+    Authorize(canSendReceipt).
+    Fields(
+        fields.Text("recipient", "Recipient email", fields.Required()),
+        fields.Date("due_date", "Due date"),
+    ).
+    Effect(func(ctx context.Context, order Order, in SendReceiptInput) (flint.ActionEffect, error) {
+        pdf, err := invoices.RenderPDF(ctx, order, in.DueDate)
+        if err != nil {
+            return flint.ActionEffect{}, err
+        }
+        return flint.ActionEffect{
+            Download: &flint.ActionDownload{
+                Filename:    fmt.Sprintf("order-%d.pdf", order.ID),
+                ContentType: "application/pdf",
+                Data:        pdf,
+            },
+        }, nil
+    })
+```
+
+`flint.ActionEffect` supports four explicit, browser-safe results: `Notice`
+(toast notification), `RedirectURL` (validated local panel/host path only),
+`Download` (inline bytes or safe download URL), and `OperationID` (queued
+background job ID). Security invariants for `.Effect(...)`:
+
+- **Blocked in `RolePreview`:** effect actions are omitted from read-only
+  role preview descriptors and rejected with HTTP 403 on direct POST.
+- **Dry-run isolation in MCP:** effect actions carry `SideEffectOnly: true`;
+  MCP never invokes the effect callback during proposal preview and executes it
+  only after explicit human approval under a fresh revision check.
 
 Localize actions with `Labels`, prompts with `ConfirmLabels`, state reasons
 with `DisabledLabels` and static options with `ChoiceLabels`. The

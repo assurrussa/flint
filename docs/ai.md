@@ -169,7 +169,7 @@ confirmation to `/ai/confirm`. The server checks the submitted change and
 current permissions again. Confirmation does not call the provider. A stale
 version returns HTTP 409. Reopen the record before generating another draft.
 
-The [panel integration test](../ai_integration_test.go) covers a denied
+The [panel integration test](../e2etest/ai_integration_test.go) covers a denied
 record, permission revocation before confirmation and a repeated confirmation.
 
 ### Review multiple records
@@ -186,4 +186,4 @@ IDs, versions and proposed values. It applies all changes in a single
 transaction using the same access, version and audit checks as a reviewed
 single record. A stale version or denied record prevents the whole write.
 The provider never receives the confirmation or another record's result.
-See the [batch integration test](../ai_batch_integration_test.go).
+See the [batch integration test](../e2etest/ai_batch_integration_test.go).

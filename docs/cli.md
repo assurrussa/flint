@@ -1,8 +1,16 @@
 # Console commands
 
 Run commands through the host entry point that registers Flint with
-Laravel Go. From the directory containing the application's `go.mod`,
-inspect the installed commands and help before changing anything.
+Laravel Go. In a brand-new project before `flint.New` is wired, run the
+standalone CLI directly:
+
+```sh
+go run github.com/assurrussa/flint/cmd/flint install --client=react --auth=host
+go run github.com/assurrussa/flint/cmd/flint prepare-ui --client=react
+```
+
+Once Flint is registered, inspect installed commands and help from the
+directory containing your application's `go.mod`:
 
 ```sh
 go run . list
@@ -51,9 +59,9 @@ columns cannot. A missing prefix or unavailable metadata produces a warning
 and leaves the exit status unchanged, including with `--strict`.
 
 A match says nothing about sort directions, included columns, partial indexes
-or the planner's choice. [Compare the query plans](../maintainers/client-profile.md#profile-an-order-list)
-with real filter values before changing a migration. The command only reads
-schema metadata for this check.
+or the planner's choice. Inspect your database query plan (`EXPLAIN`) with
+real filter values before changing a migration. The command only reads schema
+metadata for this check.
 
 ## Generate application code
 
@@ -66,6 +74,7 @@ go run . flint:make:module --auth=host Catalog
 go run . flint:make:page Insights --auth=host --client both
 go run . flint:make:widget Stats --auth=host --client both
 go run . flint:make:field StockCode --client vue
+go run . flint:make:cell StatusBadge --client both
 ```
 
 | Command | What you supply |
@@ -74,6 +83,7 @@ go run . flint:make:field StockCode --client vue
 | `flint:make:page NAME` | Page name, required authorization mode and optionally the client. |
 | `flint:make:widget NAME` | Widget name, required authorization mode and optionally the client. |
 | `flint:make:field NAME` | Field name and optional key, component and output directories. |
+| `flint:make:cell NAME` | Custom cell renderer name (`cells/<kebab>.{tsx,vue}` + Go helper with `DisplayComponent` or `--index-only`). |
 | `flint:make:grid NAME` | Standalone DataGrid screen without CRUD registration (`flint.GetGrid` / `flint.RenderGrid`). |
 | `flint:make:form NAME` | Standalone Form screen and JSON submit handler (`flint.GetForm` / `flint.RenderForm`). |
 | `flint:make:action NAME` | Typed `flint.Action` or `--form` `flint.FormAction` for `ModelOptions.Actions`. |

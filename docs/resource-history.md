@@ -148,7 +148,7 @@ For an export or a business event, call
 `journal.Log(ctx, audit.Event("product.exported").Subject("products", id).Source(audit.CLI))`.
 Record denials explicitly outside a rolled-back transaction. Use
 `journal.History(ctx, audit.Subject("products", id), audit.Limit(20))`
-to read captured changes. The [cross-application test](../history_test.go)
+to read captured changes. The [cross-application test](../e2etest/history_test.go)
 shows both directions.
 
 ## Business databases and selective recording
@@ -341,5 +341,5 @@ Ordinary edits, reads and version restores keep their original behavior.
 Leave batching off if hooks read earlier events or update the same subjects
 through nested operations before a group is flushed. A hook must still use
 the supplied transaction. No extra audit migration or background projector
-is required. See the [timing study](../maintainers/bulk-audit-study.md) for the measurement
-procedure and trade-offs.
+is required. Measure your workload before enabling `BatchVersions()` on
+high-throughput import or batch-edit tables.

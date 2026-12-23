@@ -11,7 +11,7 @@ Use the public package in application code. Types marked `internal` are implemen
 
 ### ResolveActions
 
-`func ResolveActions[T any](ctx context.Context, row T, actions ...Action[T]) ([]RowAction, error)` · [Source](../../datagrid/datagrid.go#L55)
+`func ResolveActions[T any](ctx context.Context, row T, actions ...Action[T]) ([]RowAction, error)` · [Source](../../datagrid/datagrid.go#L63)
 
 ResolveActions projects only buttons the server allows for this row. It preserves declaration order and returns no partial actions on error.
 
@@ -19,14 +19,14 @@ ResolveActions projects only buttons the server allows for this row. It preserve
 
 ### Action
 
-`type Action[T any] struct` · [Source](../../datagrid/datagrid.go#L48)
+`type Action[T any] struct` · [Source](../../datagrid/datagrid.go#L56)
 
 Action exposes a button for an individual row when its callback allows it. An action without a callback is hidden; mutation handlers must authorize again.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`RowAction`](../../datagrid/datagrid.go#L49) | `RowAction` |
-| [`Visible`](../../datagrid/datagrid.go#L50) | `func(context.Context, T) (bool, error)` |
+| [`RowAction`](../../datagrid/datagrid.go#L57) | `RowAction` |
+| [`Visible`](../../datagrid/datagrid.go#L58) | `func(context.Context, T) (bool, error)` |
 
 ### Navigation
 
@@ -49,17 +49,18 @@ Navigation is the source's result for a page without a known total.
 
 ### Page
 
-`type Page[T any] struct` · [Source](../../datagrid/datagrid.go#L28)
+`type Page[T any] struct` · [Source](../../datagrid/datagrid.go#L35)
 
 Page reports matching rows and the total, or -1 when it was not counted.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Rows`](../../datagrid/datagrid.go#L29) | `[]T` |
-| [`Page`](../../datagrid/datagrid.go#L30) | `int` |
-| [`PageSize`](../../datagrid/datagrid.go#L31) | `int` |
-| [`Total`](../../datagrid/datagrid.go#L32) | `int` |
-| [`Navigation`](../../datagrid/datagrid.go#L33) | `Navigation` |
+| [`Rows`](../../datagrid/datagrid.go#L36) | `[]T` |
+| [`Summaries`](../../datagrid/datagrid.go#L37) | `map[string][]SummaryItem` |
+| [`Page`](../../datagrid/datagrid.go#L38) | `int` |
+| [`PageSize`](../../datagrid/datagrid.go#L39) | `int` |
+| [`Total`](../../datagrid/datagrid.go#L40) | `int` |
+| [`Navigation`](../../datagrid/datagrid.go#L41) | `Navigation` |
 
 ### PageLink
 
@@ -112,15 +113,15 @@ Query is a page request supplied by the host after validating its public filter 
 
 ### RowAction
 
-`type RowAction struct` · [Source](../../datagrid/datagrid.go#L40)
+`type RowAction struct` · [Source](../../datagrid/datagrid.go#L48)
 
 RowAction is presentation metadata, not authorization to invoke an operation.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Tooltip`](../../datagrid/datagrid.go#L41) | `string` |
-| [`Key`](../../datagrid/datagrid.go#L42) | `string` |
-| [`Label`](../../datagrid/datagrid.go#L43) | `string` |
+| [`Tooltip`](../../datagrid/datagrid.go#L49) | `string` |
+| [`Key`](../../datagrid/datagrid.go#L50) | `string` |
+| [`Label`](../../datagrid/datagrid.go#L51) | `string` |
 
 ### ScrollPage
 
@@ -137,9 +138,21 @@ ScrollPage contains the opaque page identifiers from the data source.
 
 ### Source
 
-`type Source[T any] func(context.Context, Query) (Page[T], error)` · [Source](../../datagrid/datagrid.go#L37)
+`type Source[T any] func(context.Context, Query) (Page[T], error)` · [Source](../../datagrid/datagrid.go#L45)
 
 Source reads rows through host-owned authorization and storage.
+
+### SummaryItem
+
+`type SummaryItem struct` · [Source](../../datagrid/datagrid.go#L28)
+
+SummaryItem is one computed aggregation displayed in a standalone DataGrid footer cell.
+
+| Field | Type and behavior |
+| --- | --- |
+| [`Kind`](../../datagrid/datagrid.go#L29) | `string` |
+| [`Label`](../../datagrid/datagrid.go#L30) | `string` |
+| [`Value`](../../datagrid/datagrid.go#L31) | `string` |
 
 ## Constants
 

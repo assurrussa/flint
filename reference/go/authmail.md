@@ -9,6 +9,12 @@ Use the public package in application code. Types marked `internal` are implemen
 
 ## Functions
 
+### FromConfig
+
+`func FromConfig(transport mail.Transport) flint.AuthMailSender` · [Source](../../authmail/senders.go#L41)
+
+FromConfig adapts an explicit non-logging Laravel mail.Transport and binds the From address from MAIL&#95;FROM&#95;ADDRESS / MAIL&#95;FROM&#95;NAME in the application's Laravel configuration when the auth mail worker starts.
+
 ### Laravel
 
 `func Laravel(name string) flint.AuthMailSender` · [Source](../../authmail/senders.go#L28)
@@ -18,6 +24,12 @@ Laravel selects a built-in Resend or SES transport. Flint prepares it with the w
 ### NewOTP
 
 `func NewOTP(config OTPConfig) (*OTPOutbox, error)` · [Source](../../authmail/otp.go#L34)
+
+### Transport
+
+`func Transport(from mail.Address, transport mail.Transport) flint.AuthMailSender` · [Source](../../authmail/senders.go#L34)
+
+Transport adapts an explicit non-logging Laravel mail.Transport with an explicit sender address (for example an SMTP, Mailgun or custom provider transport). Logging transports are rejected so secret auth codes never reach application logs.
 
 ## Types
 

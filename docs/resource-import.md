@@ -208,7 +208,7 @@ tables, repairs data or prints the identity. For a previously initialized
 database with a lost identity, recover it from the corresponding backup.
 Preview-only resources are excluded.
 
-See the [two-database tests](../resource_connection_import_test.go) for a
+See the [two-database tests](../e2etest/resource_connection_import_test.go) for a
 working example with isolated staff access, rollback and replay.
 
 ## Preview and apply from Go

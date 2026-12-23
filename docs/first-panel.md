@@ -72,6 +72,7 @@ In a site that already has a staff sign-in route, use your own
 ```go
 func main() {
     panel := flint.New(flint.Config{
+        ClientFS:  flintreact.FS(),
         LoginURL:  "/staff/sign-in",
         Authorize: authorizeStaff,
     }, flint.Shell(support())...)

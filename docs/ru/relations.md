@@ -90,8 +90,32 @@ members := flint.BelongsToMany[Project](
 go run . flint:make:relation-manager OrderItems --relation items --target order-items
 ```
 
-`flint.Related` также поддерживает `.PivotFields(...)` для редактирования
-атрибутов связи прямо в таблице дочерней вкладки. В режиме `RolePreview` все
-операции прикрепления, открепления и обновления pivot-полей автоматически
-блокируются на сервере. Подробнее — в [Relationships](../relation-forms.md) и
+`flint.Related` поддерживает `has_many`, `belongs_to_many` (включая
+`.PivotFields(...)` для редактирования атрибутов связи прямо в таблице дочерней
+вкладки) и полиморфные коллекции `morph_many` (тег модели
+`model:"morph_many,name=<prefix>"`, с автоматическим заполнением обоих
+полиморфных ключей при `AllowCreate()`). В режиме `RolePreview` все операции
+прикрепления, открепления и обновления pivot-полей автоматически блокируются на
+сервере.
+
+## Полиморфный селектор (`flint.MorphToSelect`)
+
+Когда модель ссылается на разные типы сущностей через пару колонок
+`*_type` / `*_id` (`model:"morph_to,..."`), объявите составной селектор
+`flint.MorphToSelect` с допустимыми целями `flint.MorphOption`:
+
+```go
+commentable := flint.MorphToSelect[Comment](
+    "commentable", "Объект", "commentable",
+    []flint.MorphTarget{
+        flint.MorphOption[Post]("post", "Статья", visiblePosts, func(p Post) string { return p.Title }),
+        flint.MorphOption[Video]("video", "Видео", visibleVideos, func(v Video) string { return v.Title }),
+    },
+    fields.Editable(), fields.Required(),
+)
+```
+
+При сохранении сервер в рамках транзакции на `Connection` ресурса проверяет, что
+пара `(morph_type, morph_id)` входит в белый список `targets` и удовлетворяет
+`scope` целевой модели. Подробнее — в [Relationships](../relation-forms.md) и
 [Relation managers](../relation-manager.md).

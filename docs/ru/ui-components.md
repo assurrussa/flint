@@ -44,12 +44,20 @@ statusField := fields.Select("status", "Статус", orderStatuses,
   `donut` с мульти-сериями, тултипами, легендой и автоматической поддержкой
   светлой/тёмной темы.
 - **`<MetricCard>`** — KPI-карточка со значением, дельтой, тоном и иконкой.
-- **Примитивы интерфейса:** `Card`, `Popover`, `DropdownMenu`, `EmptyState`,
-  `Skeleton`, а также `Alert`, `Badge`, `Button`, `Drawer`, `Modal`, `Panel`,
-  `Tabs`, `Tooltip`, `ChoicePicker`, `TreePicker`, `Rating`.
-- **Автономные уведомления и подтверждения:** функции `notify(...)` и
-  `confirmAction(...)` лениво монтируют контейнер прямо в браузере и работают
-  даже вне `Shell` и без Inertia.
+- **Примитивы раскладки:** `Columns` (адаптивная сетка 1–4 колонки), `Stack` и
+  `DescriptionList`.
+- **Интерактивные примитивы и оверлеи:** `Card`, Top-Layer `Popover` /
+  `DropdownMenu` (на нативном HTML `popover` с CSS Anchor Positioning и
+  автопереворотом у края экрана), `EmptyState`, `Skeleton`, `Alert`, `Badge`,
+  `Button`, `Drawer`, `Modal`, `Panel`, `Tabs`, `Tooltip`, `ChoicePicker`,
+  `TreePicker`, `Rating`.
+- **Редакторы для кастомных страниц (в основном SDK):** `FieldRenderer`,
+  `MarkdownEditor`, `CodeEditor`, `ColorField`, `TagsField`, `KeyValueField`,
+  `JSONRepeaterField` (с перетаскиванием строк и клавиатурным перемещением).
+- **Уведомления с Undo, подтверждения и команды `Cmd+K`:** `notify({ type, message, action })`
+  поддерживает кнопку отмены действия прямо в тосте, `confirmAction(...)`
+  открывает диалог подтверждения, а `registerSearchCommands(...)` добавляет
+  пользовательские команды в палитру поиска.
 
 ## Использование компонентов вне админки
 

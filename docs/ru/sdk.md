@@ -6,8 +6,8 @@ Flint публикует четыре скомпилированных npm-па�
 
 | Пакет | Назначение |
 | --- | --- |
-| `@assurrussa/flint-react` | Полный SDK для кастомного React 19 клиента панели (263 экспорта) |
-| `@assurrussa/flint-vue` | Полный SDK для кастомного Vue 3.5 клиента панели (263 экспорта, 100% паритет с React) |
+| `@assurrussa/flint-react` | Полный SDK для кастомного React 19 клиента панели (285 экспортов) |
+| `@assurrussa/flint-vue` | Полный SDK для кастомного Vue 3.5 клиента панели (285 экспортов, 100% паритет с React) |
 | `@assurrussa/flint-react-components` | Автономные UI-примитивы, DataGrid и Form для обычных React-приложений без Inertia |
 | `@assurrussa/flint-vue-components` | Автономные UI-примитивы, DataGrid и Form для обычных Vue-приложений без Inertia |
 
@@ -19,12 +19,18 @@ Peer-зависимости открыты по SemVer: `vite: ^8.0.0`, `react: 
 Оба пакета `@assurrussa/flint-{react,vue}-components` предоставляют 4 subpath-точки
 входа, не зависящие от Inertia и ядра панели:
 
-- `@assurrussa/flint-react-components/ui` (или `vue`): 24 UI-примитива
-  (`Alert`, `Badge`, `Button`, `Card`, `Chart`, `Checkbox`, `ChoicePicker`,
-  `Drawer`, `DropdownMenu`, `EmptyState`, `FormField`, `Icon`, `IconButton`,
-  `Input`, `MetricCard`, `Modal`, `Panel`, `Popover`, `Rating`, `Select`,
-  `Skeleton`, `Tabs`, `Tooltip`, `TreePicker`), открытые SVG-иконки
-  (`registerIcons`) и автономные хелперы `notify` / `confirmAction`.
+- `@assurrussa/flint-react-components/ui` (или `vue`): 27 UI-примитивов и
+  компонентов раскладки (`Alert`, `Badge`, `Button`, `Card`, `Chart`, `Checkbox`,
+  `ChoicePicker`, `Columns`, `DescriptionList`, `Drawer`, `DropdownMenu`,
+  `EmptyState`, `FormField`, `Icon`, `IconButton`, `Input`, `MetricCard`,
+  `Modal`, `Panel`, `Popover`, `Rating`, `Select`, `Skeleton`, `Stack`, `Tabs`,
+  `Tooltip`, `TreePicker`), открытые SVG-иконки (`registerIcons`) и автономные
+  хелперы `notify` (с поддержкой кнопки **Undo**) / `confirmAction`.
+- В основных SDK `@assurrussa/flint-{react,vue}` дополнительно доступны
+  `FieldRenderer`, богатые редакторы (`MarkdownEditor`, `CodeEditor`,
+  `ColorField`, `TagsField`, `KeyValueField`, `JSONRepeaterField`),
+  Top-Layer меню `Popover`/`DropdownMenu`/`RowActions` без обрезки внутри
+  таблиц и регистрация команд палитры `Cmd/Ctrl+K` через `registerSearchCommands`.
 - `@assurrussa/flint-react-components/datagrid` (или `vue`): таблица `DataGrid`
   со стилями, фильтрами, сортировкой и пагинацией.
 - `@assurrussa/flint-react-components/form` (или `vue`): контролируемая `Form`,
@@ -70,8 +76,8 @@ npm run typecheck:extensions
 npm run build
 ```
 
-Полный перечень всех 263 экспортов доступен в справочниках
+Полный перечень всех 285 экспортов доступен в справочниках
 [React SDK](../../reference/sdk/react.md) и [Vue SDK](../../reference/sdk/vue.md),
-подробный гид по новым примитивам и кастомным ячейкам — в
+подробный гид по примитивам и кастомным ячейкам — в
 [UI-компонентах и ячейках](ui-components.md), а интерактивные примеры — в
 [галерее компонентов](../component-gallery.md).

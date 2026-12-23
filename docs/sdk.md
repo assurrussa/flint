@@ -62,6 +62,18 @@ directories so new pages, fields, cells and widgets reload without rebuilding
 `dist/`. Outside `APP_ENV=local` (or without an active `hot` file), Flint
 strictly verifies `dist/flint-manifest.json` and every asset hash.
 
+In the host, set `cfg.Client` to `flint.React` or `flint.Vue` and supply a
+filesystem rooted at the **contents** of the matching `dist` directory (from
+the host root with the Go `os` package imported):
+
+```go
+cfg.Client = flint.React
+cfg.ClientFS = os.DirFS("flint-ui/react/dist")
+```
+
+In production embed or deploy the `dist` directory with the server, including
+`flint-manifest.json` and every hashed asset.
+
 ## Coexisting with Tailwind CSS v4
 
 Flint declares its CSS cascade layers in the following order at the top of
@@ -75,21 +87,9 @@ Tailwind CSS v4's `@layer theme` and `@layer base` (Preflight) sit below
 `flint.components`, so Preflight does not reset Flint buttons, borders or
 inputs. Tailwind's `@layer components` and `@layer utilities` sit above
 `flint.components`, so utility classes work directly on custom pages and
-component overrides without `!important`.
-
-In the host, set `cfg.Client` to `flint.React` or `flint.Vue`. Supply a
-filesystem rooted at the **contents** of the matching `dist` directory.
-For example, from the host root with the Go `os` package imported, a local
-React build uses the following settings.
-
-```go
-cfg.Client = flint.React
-cfg.ClientFS = os.DirFS("flint-ui/react/dist")
-```
-
-In production embed or deploy the directory with the server. Include
-the manifest and every hashed asset. Register the matching pages and
-components before directing traffic to the new version.
+component overrides without `!important`. Unlayered host styles take
+precedence, and `flintBuild` splits pages and heavy editors such as
+`richtext-tiptap` and `tus-upload` into lazy chunks.
 
 ## Choose how to extend the UI
 
@@ -108,22 +108,19 @@ Keep shared business rules and permission checks in Go. Use the
 for protected interactions. Call `notify` for temporary feedback, and
 use the [inbox](notification-center.md) for events that need durable history.
 
-## Style custom pages
+## Style custom pages and reuse primitives
 
-Use `--flint-*` variables for the current theme. Open the
-[component gallery](component-gallery.md) for controls, example markup
-and keyboard behavior. A custom sidebar receives `sidebarCollapsed` in
-its slot props. Keep an accessible name on each destination when the
-sidebar only shows icons.
-
-The application stylesheet declares these cascade layers.
-
-```css
-@layer theme, base, datagrid, flint.tokens, flint.base, flint.layout, flint.components, flint.utilities, components, utilities;
-```
-
-Unlayered host styles take precedence. `flintBuild` splits pages and
-heavy editors such as `richtext-tiptap` and `tus-upload` into lazy chunks.
+Use `--flint-*` variables for the current theme. Both `@assurrussa/flint-react`
+and `@assurrussa/flint-vue` export identical layout primitives (`Columns`,
+`Stack`, `DescriptionList`), rich form editors (`FieldRenderer`,
+`MarkdownEditor`, `CodeEditor`, `ColorField`, `TagsField`, `KeyValueField`,
+`JSONRepeaterField`), Top-Layer overlays (`Popover`, `DropdownMenu`,
+`RowActions` using native `popover` with CSS Anchor Positioning and JS flip
+fallback), and client command-palette registration (`registerSearchCommands`).
+Open the [component gallery](component-gallery.md) for interactive controls,
+example markup and keyboard behavior. A custom sidebar receives
+`sidebarCollapsed` in its slot props; keep an accessible name on each
+destination when the sidebar only shows icons.
 
 ### Customize a resource record preview
 
@@ -148,7 +145,12 @@ Flint compares decoded model fields and normalized appearance settings after app
 
 Successful changes to the personal color mode or interface language are reflected directly in the panel. The panel shows a notification if saving or applying the preference fails.
 
-Both SDKs export `confirmAction({ title, confirmLabel, danger })` and `notify({ type, title?, message })` for custom components. Await confirmation before performing a destructive action. Notification types are `success`, `info`, `warning`, and `error`.
+Both SDKs export `confirmAction({ title, confirmLabel, danger })` and
+`notify({ type, title?, message, action? })` for custom components. Await
+confirmation before performing a destructive action. Notification types are
+`success`, `info`, `warning`, and `error`. Pass `action: { label: 'Undo', onSelect }`
+for inline **Toast Undo** actions inside the toast card (also supported inside
+modal dialogs via `feedbackWithin`).
 
 The built-in confirmation and notification providers are enabled by default. Custom apps can replace either one with `mountFlint({ feedback: { confirm, notify } })`. A custom confirmation provider receives an `AbortSignal` so it can close its dialog on navigation. Set either provider to `false` to disable it. Disabled confirmation declines the action, and validation remains visible in the form when cards are disabled.
 
@@ -166,11 +168,11 @@ fail before the console can run. Update `@assurrussa/flint-{react,vue}`, [refres
 lockfile](upgrading.md#refresh-an-existing-custom-client) and rebuild.
 Never add a capability by editing the manifest.
 
-Custom bundles use client contract 9. Contract 8 loses some article heading
-levels, contract 7 also lacks inline video, and contract 6 lacks tables, code
-blocks, quotes and H4 headings. Prepare the SDK and rebuild the embedded
-`dist` for the current contract. Form controls follow the action URLs
-provided by the server.
+Custom bundles use client contract 9 with additive boolean `capabilities`
+flags (`actionEffects`, `tableSummaries`, `softDeleteModes`, `morphToSelect`,
+`slugEditor`, `relationForms`, and more). Prepare the SDK and rebuild `dist`
+whenever enabling a feature that requires a new capability. Form controls
+follow the action URLs provided by the server.
 
 A client source change in the Flint repository requires `make ui-build`.
 The [React](../reference/sdk/react.md) and [Vue](../reference/sdk/vue.md)

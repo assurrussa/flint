@@ -12,7 +12,8 @@ below adds a reporting section with several routes and a shared policy.
 
 ```go
 panel := flint.New(flint.Config{
-    LoginURL: "/staff/sign-in",
+    ClientFS:  flintreact.FS(),
+    LoginURL:  "/staff/sign-in",
     Authorize: policies.PanelPrincipal,
 }, flint.Shell(reports.Module())...)
 return panel.Run(bootstrap.Options())

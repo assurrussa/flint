@@ -21,6 +21,7 @@ prefs := flint.NotificationPreferencesConfig{
     VerifiedContacts: contactsFor, // project function, see below
 }
 panel := flint.New(flint.Config{
+    ClientFS:  flintreact.FS(),
     Authorize: policies.PanelPrincipal,
 }, flint.NotificationPreferences(prefs), flint.Settings(), flint.Profile(profileOptions))
 ```
@@ -133,8 +134,8 @@ Submitting calls the existing native `notification.Send` with fixed text and an 
 
 ## Verify locally (no real messages)
 
-- `go test -v -run TestNotificationPref .` exercises denied/allowed choices, isolation, revoked contacts, required/optional policy, Laravel Send/Queue and throttled synthetic delivery.
-- Set `FLINT_TEST_PREFS_POSTGRES_URL` / `FLINT_TEST_PREFS_MYSQL_URL` to **disposable** databases before running `go test -count=1 -v -run TestNotificationPreferenceStorage .`. Absent external databases are explicitly skipped.
+- `go test -v -run TestNotificationPref ./e2etest` exercises denied/allowed choices, isolation, revoked contacts, required/optional policy, Laravel Send/Queue and throttled synthetic delivery.
+- Set `FLINT_TEST_PREFS_POSTGRES_URL` / `FLINT_TEST_PREFS_MYSQL_URL` to **disposable** databases before running `go test -count=1 -v -run TestNotificationPreferenceStorage ./e2etest`. Absent external databases are explicitly skipped.
 - With the starter's npm dependencies and Playwright Chromium installed, run `cd examples/starter && ./web/test-notification-preferences.sh` for the React and Vue profile flows. Neither starts a Telegram bot or a mail transport.
 
 Notifications opens inside the Flint Inertia panel and submits the existing validated URL-encoded forms. Custom clients must include `Flint/Settings/Notifications`; rebuild with the current SDK. Headless usage requires no notification page.
@@ -147,9 +148,9 @@ same queue name the application dispatches to. Mounting Flint does not start
 a worker for the host's business notifications. This is separate from the
 independent admin login's security outbox.
 
-See [the host integration test](../native_communications_test.go) for an
+See [the host integration test](../e2etest/native_communications_test.go) for an
 application that mounts Flint at `/admin`, sends email through a host mailer
 and queues a notification for email, SMS and a host-defined Telegram channel.
-Run `go test -count=1 -v . -run '^TestFlintLeavesNativeCommunicationsToTheHost$'`
+Run `go test -count=1 -v ./e2etest -run '^TestFlintLeavesNativeCommunicationsToTheHost$'`
 to exercise the database queue and worker using temporary SQLite storage and
 local test transports only. No NotifyHub registration or credentials are needed.

@@ -355,17 +355,43 @@ on the accumulated list.
 
 ### Resource trash
 
-Opt in with `SoftDelete: true` on a versioned resource whose model directly
-declares `DeletedAt *time.Time` mapped to nullable `deleted_at`. Create the
-column with a native Laravel migration. Keep the host scope about ownership
-and visibility; Flint itself filters by the deletion state. Deletion and
-restoration use native Laravel model updates, increment the revision and both
-run the existing write hooks. Restoring requires an explicit `resource.Restore`
-policy decision (and its own permission when Access is enabled). There is no
-permanent-delete endpoint for an opted-in resource. Individual trash and
-restore operations use [the resource connection](resource-forms.md#use-a-separate-database-for-ordinary-forms)
-when configured. Otherwise they use the request database. Selecting a different
-database inside `Scope` alone cannot redirect a native write.
+Opt in with `SoftDelete: true` on a resource whose model declares
+`DeletedAt *time.Time` mapped to nullable `deleted_at` (either directly on the
+struct or via an embedded `SoftDeletes` struct). `SoftDelete` works with
+`RevisionColumn`, `SnapshotConcurrency()` and `LastWriteWins()`. Keep the host
+scope about ownership and visibility; Flint filters by the deletion state using
+three explicit modes (`filter.deleted`):
+
+- `without` (default, empty) — active records only.
+- `with` — both active and trashed records.
+- `only` (or legacy `true`) — trashed records only.
+
+Deletion and restoration run inside a transaction with write hooks. Restoring
+requires an explicit `resource.Restore` policy decision (and permission when
+Access is enabled). To allow permanent removal of already-trashed rows, opt in
+explicitly with `ForceDelete: true` (and `BulkForceDelete: true`) on
+`flint.Resource[T]` and authorize `flint.OpForceDelete` (`resource.ForceDelete`);
+active rows can never be force-deleted directly. Individual trash, restore and
+force-delete operations use [the resource connection](resource-forms.md#use-a-separate-database-for-ordinary-forms)
+when configured. Otherwise they use the request database.
+
+### Table summaries
+
+Attach `fields.Summarize(...)` (`flint.SummarySum`, `flint.SummaryAvg`,
+`flint.SummaryMin`, `flint.SummaryMax`, `flint.SummaryCount`) to readable
+numeric or text fields on a resource to render a `<tfoot>` totals row in React
+and Vue (and a compact totals card in narrow summary mode):
+
+```go
+fields.Decimal("total", "Total", fields.Sortable(),
+    fields.Summarize(flint.SummarySum, flint.SummaryAvg))
+```
+
+Flint computes all declared aggregates in one SQL query over the active
+authorized `Scope` and filters, supporting `int64`, `float64` and
+`numeric.Decimal`, and automatically hides summary cells for any field
+withheld by `AuthorizeFields(ctx)`. Standalone grids accept precomputed totals
+through `flint.Grid.Summaries` (`[]datagrid.SummaryCell`) without SQL coupling.
 
 ## Declare CRUD filters
 
@@ -469,7 +495,7 @@ route opens that record over the index, so the list query must also succeed.
 For example, a denied default list returns HTTP 403 even if `panel.Records().Read`
 can read that record directly.
 Keep mandatory row restrictions in `Scope` and permissions in `Authorize`.
-The [list tests](../resource_list_scope_test.go) exercise the HTTP and Go APIs
+The [list tests](../e2etest/resource_list_scope_test.go) exercise the HTTP and Go APIs
 and CSV downloads with two teams.
 
 ## Create form suggestions
@@ -512,8 +538,8 @@ sort key. Cursor traversal is not a snapshot of concurrent database writes.
 
 Choose `Counted` for numbered pages. `Simple` drops the count but still
 skips preceding rows on a deep page. Use `Cursor` to walk a long ordered
-list when an exact total and jumping to an arbitrary page are unnecessary.
-[Compare the same page across all three strategies](../maintainers/client-profile.md#profile-an-order-list).
+list when an exact total and jumping to an arbitrary page are unnecessary;
+verify your leading composite index with `flint:doctor --index-prefix`.
 
 The standalone Laravel adapter takes the same strategies via `datagrid.Query`.
 Pass a host-approved relative `PageURL` with the allowed filters and sorting;

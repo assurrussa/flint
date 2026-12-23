@@ -28,7 +28,7 @@ Use the standard modules in an existing Laravel application:
 
 ```go
 modules := append(flint.StandardModules(), catalog.Module())
-panel := flint.New(flint.Config{Authorize: policies.Staff}, modules...)
+panel := flint.New(flint.Config{ClientFS: flintreact.FS(), Authorize: policies.Staff}, modules...)
 return panel.Run(options)
 ```
 

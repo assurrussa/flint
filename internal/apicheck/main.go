@@ -74,7 +74,8 @@ func public(path string) bool {
 	return path == module || strings.HasPrefix(path, module+"/") &&
 		!strings.Contains(path+"/", "/internal/") &&
 		!strings.HasPrefix(path, module+"/examples/") &&
-		!strings.HasPrefix(path, module+"/benchmarks")
+		!strings.HasPrefix(path, module+"/benchmarks") &&
+		!strings.HasPrefix(path, module+"/e2etest")
 }
 
 type inventory struct {

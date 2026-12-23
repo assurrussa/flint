@@ -163,5 +163,5 @@ Title: "Export ready", Destination: "flint.operations", Reference: notice.Operat
 from the message builder. In the resolver, check the current export policy
 and `panel.Operations().Read(r.Context(), id)` before linking to
 `flint.PanelURL(r, "/operations") + "#" + op.ID`. The
-[integration test](../background_notifications_test.go) demonstrates both
+[integration test](../e2etest/background_notifications_test.go) demonstrates both
 read states and revocation.
