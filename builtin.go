@@ -3,7 +3,9 @@ package flint
 import (
 	"context"
 	"errors"
+	"fmt"
 
+	"github.com/assurrussa/flint/form"
 	"github.com/assurrussa/flint/internal/modules/breadcrumbs"
 	admincrud "github.com/assurrussa/flint/internal/modules/crud"
 	"github.com/assurrussa/flint/internal/modules/dashboard"
@@ -16,6 +18,7 @@ import (
 	"github.com/assurrussa/flint/internal/modules/sidebar"
 	"github.com/assurrussa/flint/internal/modules/version"
 	"github.com/assurrussa/flint/internal/panelweb"
+	"github.com/assurrussa/flint/resource"
 )
 
 // Dashboard supplies the standard landing page and its resource links.
@@ -83,6 +86,70 @@ type ProfileEditor = profile.Editor
 
 // ProfileOptions configures the account menu and optional profile editor.
 type ProfileOptions = profile.Options
+
+// ProfileFieldFromForm converts a standalone [form.Field] into a typed
+// [ProfileField] so profile and staff-profile editors can reuse the fluent
+// form package constructors (Text, Email, Textarea, Select, Checkbox, Date).
+func ProfileFieldFromForm(f form.Field) (ProfileField, error) {
+	out := ProfileField{
+		Key:         f.Key,
+		Label:       f.Label,
+		Placeholder: f.PlaceholderText,
+		Help:        f.HintText,
+	}
+	switch f.Kind {
+	case resource.Text:
+		switch f.InputType {
+		case "", "email":
+			out.Kind = ProfileText
+		case resource.Date:
+			out.Kind = ProfileDate
+		default:
+			return ProfileField{}, fmt.Errorf("flint: form input type %q is not supported for profile field %q", f.InputType, f.Key)
+		}
+	case resource.Textarea:
+		out.Kind = ProfileTextarea
+	case "checkbox":
+		out.Kind = ProfileBoolean
+	case resource.Select:
+		out.Kind = ProfileSelect
+		out.Options = make([]ProfileOption, len(f.Choices))
+		for i, ch := range f.Choices {
+			out.Options[i] = ProfileOption{Value: ch.Value, Label: ch.Label}
+		}
+	default:
+		return ProfileField{}, fmt.Errorf("flint: form kind %q is not supported for profile field %q", f.Kind, f.Key)
+	}
+	return out, nil
+}
+
+// ProfileFieldsFromForm converts a list of [form.Field] declarations into typed
+// [ProfileField] definitions.
+func ProfileFieldsFromForm(list ...form.Field) ([]ProfileField, error) {
+	result := make([]ProfileField, 0, len(list))
+	for _, f := range list {
+		converted, err := ProfileFieldFromForm(f)
+		if err != nil {
+			return nil, err
+		}
+		result = append(result, converted)
+	}
+	return result, nil
+}
+
+// ProfileSectionFromForm constructs a [ProfileSection] using fluent [form.Field]
+// declarations.
+func ProfileSectionFromForm(key, title string, list ...form.Field) (ProfileSection, error) {
+	converted, err := ProfileFieldsFromForm(list...)
+	if err != nil {
+		return ProfileSection{}, err
+	}
+	return ProfileSection{
+		Key:    key,
+		Title:  title,
+		Fields: converted,
+	}, nil
+}
 
 // Profile adds the account menu and a profile page. Without an editor it is read-only.
 func Profile(options ProfileOptions) Module { return profile.New(options) }

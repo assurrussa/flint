@@ -201,6 +201,55 @@ func Editable() Option {
 	return func(field *resource.Field) { field.Create, field.Update = true, true }
 }
 
+// EditableFields marks every supplied field as editable on create and update
+// without repeating fields.Editable() on each declaration. Individual field
+// constructors stay fail-closed (read-only) by default.
+func EditableFields(list ...resource.Field) []resource.Field {
+	result := slices.Clone(list)
+	for i := range result {
+		result[i].Create, result[i].Update = true, true
+	}
+	return result
+}
+
+// Merge concatenates multiple field slices (such as read-only metadata fields
+// and EditableFields(...)) into one ordered slice.
+func Merge(groups ...[]resource.Field) []resource.Field {
+	total := 0
+	for _, group := range groups {
+		total += len(group)
+	}
+	result := make([]resource.Field, 0, total)
+	for _, group := range groups {
+		result = append(result, group...)
+	}
+	return result
+}
+
+// ColSpan sets how many columns (1–3) this field spans inside a multi-column
+// form layout or FormSection. Use ColSpanFull to span all available columns.
+func ColSpan(span int) Option {
+	return func(field *resource.Field) {
+		if span >= 1 && span <= 3 {
+			field.ColSpan = span
+		}
+	}
+}
+
+// ColSpanFull stretches the field across all columns of its form layout or section.
+func ColSpanFull() Option {
+	return func(field *resource.Field) { field.ColSpan = -1 }
+}
+
+// Summarize opts this readable numeric/scalar column into table footer
+// aggregations (SummarySum, SummaryAvg, SummaryMin, SummaryMax, SummaryCount).
+func Summarize(kinds ...resource.SummaryKind) Option {
+	cloned := slices.Clone(kinds)
+	return func(field *resource.Field) {
+		field.Summaries = append(field.Summaries, cloned...)
+	}
+}
+
 // Initial suggests a value on the create form. It accepts strings, signed
 // integers, booleans and []string for MultiSelect. Writes still use the input
 // supplied by the caller, including when the caller omits the field.
