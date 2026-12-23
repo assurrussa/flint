@@ -25,6 +25,7 @@ SOURCE = 'https://' + CORE + '.git'
 ASSETS = 'https://' + CORE + '-assets.git'
 MAIN = 'refs/heads/main'
 GROUPS = ((CORE, LOCKS), tuple(m for m in ADAPTERS if m not in (LOCKS, MEDIA)), (MEDIA,))
+VERSION = re.compile(r'(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-rc\.([1-9][0-9]*))?')
 
 
 def validate_selection(version, report, rehearsal):
@@ -89,14 +90,23 @@ def missing(existing, desired):
     return {ref: oid for ref, oid in desired.items() if ref not in existing}
 
 
+def reject_newer_tags(remote, module, version):
+    prefix = 'refs/tags/' + tag(module, 'v')
+    wanted = sdk_order(version.removeprefix('v'))
+    for ref in remote:
+        if ref.startswith(prefix) and VERSION.fullmatch(current := ref[len(prefix):]):
+            require(sdk_order(current) <= wanted, 'A newer remote release already exists: ' + ref)
+
+
 def pending_modules(existing, expected, versions, *, base_tag=None):
     desired = {'refs/tags/' + tag(m, v): expected[m] for m, v in versions.items()}
     updates = missing(existing, desired)
-    if updates and '-rc.' in versions[CORE]:
+    # An interrupted release can have all Go tags but still need assets or npm.
+    if '-rc.' in versions[CORE]:
         others = [ref.removeprefix('refs/tags/') for ref in existing
                   if ref.startswith('refs/tags/') and ref not in desired]
         require(select_candidate(others, versions[CORE]) == versions, 'Newer remote release already exists')
-    if '-rc.' not in versions[CORE]:
+    else:
         prefix = 'refs/tags/'
         candidates = [ref[len(prefix):] for ref in existing if ref.startswith(prefix + SERIES[CORE] + '-rc.')
                       and matches(CORE, ref[len(prefix):])]
@@ -104,6 +114,8 @@ def pending_modules(existing, expected, versions, *, base_tag=None):
         require(latest and latest == base_tag, 'Promotion requires the latest remote RC')
         require(existing[prefix + latest] == git(ROOT, 'rev-parse', prefix + latest),
                 'Remote RC tag differs from the verified tag')
+    for module, version in versions.items():
+        reject_newer_tags(existing, module, version)
     return updates
 
 
@@ -129,6 +141,7 @@ def prepare_assets(out, source, commit, version):
                 and git(out, 'show', '-s', '--format=%B', 'FETCH_HEAD') == message,
                 'Remote flint-assets release differs from verified assets')
         return {}
+    reject_newer_tags(remote, CORE, version)
     require(not remote or MAIN in remote, 'Expected empty flint-assets or a main branch')
     parents = []
     if MAIN in remote:
@@ -173,7 +186,7 @@ def publish_modules(work, env, source, rehearsal, expected, updates):
 
 
 def sdk_order(version):
-    parts = re.fullmatch(r'(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-rc\.([1-9][0-9]*))?', version)
+    parts = VERSION.fullmatch(version)
     require(parts, 'Unsupported npm dist-tag version. Check the public registry.')
     return (*map(int, parts.groups()[:3]), parts[4] is None, int(parts[4] or 0))
 
