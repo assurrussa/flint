@@ -36,6 +36,15 @@ test('links use the rendered GitHub heading and skip literal Markdown', () => {
   checkLink('docs/index.md', '../testdata/docs/office/posts.go#L1-L3')
 })
 
+test('SDK reference pages describe the client contract independently of the release channel', () => {
+  for (const client of ['react', 'vue']) {
+    const page = read('reference/sdk/' + client + '.md')
+    assert.ok(page.includes('Package `@assurrussa/flint-' + client + '`, client contract `'))
+    assert.ok(page.includes('[SDK guide](../../docs/sdk.md)'))
+    assert.doesNotMatch(page, /SDK `\d+\.\d+\.\d+/)
+  }
+})
+
 test('missing files, invalid anchors and out-of-bounds sources fail', () => {
   for (const path of ['missing.md', 'index.md#missing', '../Makefile#L0', '../Makefile#L9-L2', '../Makefile#L999999']) {
     assert.throws(() => checkLink('docs/index.md', path))

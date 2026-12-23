@@ -247,14 +247,18 @@ def verify_upgrade_paths(result, report):
 
 
 def sdk_archives(data, report, installing, log=None, historical=False):
+    if historical:
+        require(report.get('versions', {}).get('sdk'), 'Missing historical SDK version')
     baseline = report['base'] if report['baseTag'] else PACKAGE_BASE
     require(data.get('packageBase') == report['packageBase'] == baseline, 'Wrong SDK comparison base')
     archives = data.get('archives', {})
     require(set(archives) == set(ARCHIVES), 'Missing SDK archive')
     checked = {}
+    same_ui = None
     for name, path in ARCHIVES.items():
         item = archives[name]
         proof = {}
+        reused = False
         for stage, revision in (('before', baseline), ('after', report['commit'])):
             entry = item.get(stage, {})
             if stage == 'after' and not historical and Path(path).is_file():
@@ -266,19 +270,20 @@ def sdk_archives(data, report, installing, log=None, historical=False):
                     if not historical and stage != 'before':
                         raise Invalid('Missing SDK archive at ' + stage) from error
                     contents = None
-                    if not historical:
-                        try:
-                            base_ui = subprocess.check_output(
-                                ['git', 'rev-parse', '--verify', revision + ':ui'],
-                                stderr=subprocess.PIPE, text=True,
-                            ).strip()
-                        except subprocess.CalledProcessError as ui_error:
-                            raise Invalid('Missing SDK archive at ' + stage) from ui_error
-                        head_ui = subprocess.check_output(
-                            ['git', 'rev-parse', '--verify', report['commit'] + ':ui'],
-                            stderr=subprocess.PIPE, text=True,
-                        ).strip()
-                        if base_ui == head_ui and Path(path).is_file():
+                    if stage == 'before':
+                        # An untracked baseline with identical UI reuses the candidate
+                        # archive. During promotion only the saved RC is authoritative.
+                        if same_ui is None:
+                            try:
+                                trees = [subprocess.check_output(
+                                    ['git', 'rev-parse', '--verify', ref + ':ui'],
+                                    stderr=subprocess.PIPE, text=True,
+                                ).strip() for ref in (baseline, report['commit'])]
+                            except subprocess.CalledProcessError as ui_error:
+                                raise Invalid('Missing SDK archive at ' + stage) from ui_error
+                            same_ui = trees[0] == trees[1]
+                        reused = same_ui
+                        if reused and not historical and Path(path).is_file():
                             contents = Path(path).read_bytes()
                     if contents is None:
                         require(entry.get('version') and re.fullmatch('[0-9a-f]{64}', entry.get('sha256', '')),
@@ -295,7 +300,7 @@ def sdk_archives(data, report, installing, log=None, historical=False):
                                             installedSHA256=entry['installedSHA256'])
             if contents is not None:
                 expected = archive_proof(contents, name)
-            if stage == 'after':
+            if stage == 'after' or reused:
                 require(expected['sha256'] == report['artifacts'][path], 'Changed SDK archive')
                 if 'sdk' in report.get('versions', {}):
                     require(expected['version'] == report['versions']['sdk'], 'Incorrect SDK proof ' + name + ' ' + stage)
@@ -315,6 +320,9 @@ def sdk_archives(data, report, installing, log=None, historical=False):
             proof[stage] = expected
         if installing:
             before, after = proof['before'], proof['after']
+            if reused:
+                require(all(before[k] == after[k] for k in ('integrity', 'installedFiles', 'installedSHA256')),
+                        'Changed installation of reused SDK archive')
             require(before['sourceSHA256'] == after['sourceSHA256'], 'Changed host sources')
             require(before['sha256'] == after['sha256'] or before['lockSHA256'] != after['lockSHA256'],
                     'Unchanged SDK lock')

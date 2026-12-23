@@ -90,6 +90,25 @@ class ReleaseTest(unittest.TestCase):
         path.unlink()
         self.assertRaises(Invalid, gate.verify_files, self.report, self.directory)
 
+    def test_rebuilt_baseline_must_match_installed_consumer(self):
+        def different_ui(cmd, **kwargs):
+            if cmd[:3] == ['git', 'rev-parse', '--verify']:
+                return cmd[3] + '\n'
+            raise subprocess.CalledProcessError(1, cmd)
+
+        self.report['versions'] = {'sdk': next(iter(self.archives.values()))['version']}
+        row = next(row for row in self.rows if row['name'] == 'check-api')
+        path = self.directory / row['evidence'][0]
+        record = json.loads(path.read_text())
+        with patch('release_evidence.subprocess.check_output', side_effect=different_ui):
+            gate.verify_files(self.report, self.directory, historical=True)
+            for field, value in (('version', '0.0.0'), ('sha256', '0' * 64)):
+                with patch.dict(record['result']['archives'][next(iter(ARCHIVES))]['before'], {field: value}):
+                    gate.write(path, record)
+                    row['sha256'] = hashlib.sha256(path.read_bytes()).hexdigest()
+                    self.assertRaisesRegex(Invalid, 'Inconsistent baseline', gate.verify_files,
+                                           self.report, self.directory, True)
+
     def test_frozen_tree(self):
         identity = dict(commit='a', tree='tree', dirty=False)
         self.report['rehearsalVersions'] = gate.next_candidate([])
@@ -766,6 +785,8 @@ class ReleaseTest(unittest.TestCase):
                     def fake_check_output(cmd, **kwargs):
                         if cmd[:2] == ['git', 'show'] and 'ui/scaffold/' in cmd[2]:
                             return b'{"scaffold":true}'
+                        if cmd[:3] == ['git', 'rev-parse', '--verify'] and cmd[3].endswith(':ui'):
+                            return 'ui-tree-sha\n'
                         raise subprocess.CalledProcessError(1, cmd)
 
                     with patch.dict(os.environ, FLINT_RC_REPORT=str(rc_report_path)), \
@@ -807,11 +828,18 @@ class ReleaseTest(unittest.TestCase):
         # Even when base_ui == head_ui and CWD .tgz files exist with a different version,
         # historical=True must not read CWD .tgz or fail on git show CalledProcessError.
         with patch('release_evidence.subprocess.check_output', side_effect=git_side_effect):
-            for installing in (True, False):
-                proof = sdk_archives(data, historical_report, installing, historical=True)
-                self.assertEqual(len(proof['archives']), 4)
-
             first = next(iter(ARCHIVES))
+            with patch.object(Path, 'is_file', side_effect=AssertionError('Read current SDK')):
+                for installing in (True, False):
+                    proof = sdk_archives(data, historical_report, installing, historical=True)
+                    self.assertEqual(len(proof['archives']), 4)
+                    for key, value in (('version', '999.0.0'), ('sha256', '0' * 64)):
+                        with self.subTest(installing=installing, key=key), patch.dict(packages[first]['before'], {key: value}):
+                            self.assertRaises(Invalid, sdk_archives, data, historical_report, installing, None, True)
+                for key, value in (('integrity', 'sha512-AAAA'), ('installedSHA256', '0' * 64), ('installedFiles', 99999)):
+                    with self.subTest(key=key), patch.dict(packages[first]['before'], {key: value}):
+                        self.assertRaisesRegex(Invalid, 'Changed installation', sdk_archives,
+                                               data, historical_report, True, None, True)
             with patch.dict(packages[first]['after'], version='1.0.0'):
                 self.assertRaisesRegex(Invalid, 'Incorrect SDK proof',
                                        sdk_archives, data, historical_report, True, None, True)
@@ -823,6 +851,19 @@ class ReleaseTest(unittest.TestCase):
             with patch('release_evidence.Path.is_file', return_value=False):
                 self.assertRaisesRegex(Invalid, 'Missing SDK archive at after',
                                        sdk_archives, data, historical_report, True, None, False)
+
+        # Different source trees may legitimately have different versions and digests.
+        def different_ui(cmd, **kwargs):
+            if cmd[:3] == ['git', 'rev-parse', '--verify']:
+                return cmd[3] + '\n'
+            return git_side_effect(cmd, **kwargs)
+
+        with patch('release_evidence.subprocess.check_output', side_effect=different_ui), \
+             patch.dict(packages[first]['before'], version='1.0.0-rc.8', sha256='0' * 64, lockSHA256='c' * 64):
+            sdk_archives(data, historical_report, True, historical=True)
+            with patch.dict(historical_report, versions={}):
+                self.assertRaisesRegex(Invalid, 'Missing historical SDK version', sdk_archives,
+                                       data, historical_report, True, None, True)
 
 
 if __name__ == '__main__':

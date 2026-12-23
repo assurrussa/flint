@@ -346,6 +346,7 @@ def unchanged(report):
 
 def verify_files(report, directory, historical=False):
     rows = report['checks']
+    baseline_sdks = None
     require([row['name'] for row in rows] == list(CHECKS) and all(
         row['status'] == 'pass' and row['commit'] == report['commit'] and row['evidence'] for row in rows),
         'Missing, skipped or failed required check')
@@ -361,7 +362,13 @@ def verify_files(report, directory, historical=False):
                 'Incorrect evidence identity')
         result = record['result']
         if row['name'] in ('check-api', 'test-api-consumers'):
-            sdk_archives(result, report, row['name'] == 'test-api-consumers', historical=historical)
+            proof = sdk_archives(result, report, row['name'] == 'test-api-consumers', historical=historical)
+            # A different UI tree can require rebuilding untracked archives.
+            # The API comparison and the installed consumer must use the same baseline.
+            before = {name: (item['before']['version'], item['before']['sha256'])
+                      for name, item in proof['archives'].items()}
+            require(baseline_sdks is None or before == baseline_sdks, 'Inconsistent baseline SDK archives')
+            baseline_sdks = before
         if row['name'] == 'test-upgrade-matrix':
             verify_upgrade_paths(result, report)
         if report['mode'] == 'published':
