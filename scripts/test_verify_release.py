@@ -1,6 +1,7 @@
 """Offline controls for the consolidated pre-publication evidence."""
 import json
 from pathlib import Path
+import re
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -13,6 +14,20 @@ from release_policy import PINS, SERIES
 
 
 class VerificationTests(unittest.TestCase):
+    def test_ci_installs_the_same_node_before_ui_and_runner_tests(self):
+        workflow = (verify.ROOT / '.github/workflows/fast.yml').read_text()
+        jobs = dict(re.findall(r'^  ([\w-]+):\n((?:    .*\n|\n)*)', workflow.split('\njobs:\n')[1], re.M))
+
+        def setup_pin(job, command):
+            before, found, _ = jobs[job].partition(command)
+            self.assertTrue(found, f'{job} must run {command}')
+            setup = re.search(r'^      - uses: actions/setup-node@([0-9a-f]{40})(?: +#.*)?\n'
+                              r'        with:\n          node-version: 24$', before, re.M)
+            self.assertIsNotNone(setup, f'{job} must install Node 24 before {command}')
+            return setup[1]
+
+        self.assertEqual(setup_pin('ui', 'npm --prefix ui ci'), setup_pin('go', 'scripts/test_check_fast.py'))
+
     def test_ambient_node_filters_fail_before_build_or_evidence(self):
         for key in ('NODE_OPTIONS', 'npm_config_node_options'):
             with patch.dict(verify.os.environ, {key: '--test-only'}, clear=True):
