@@ -16,8 +16,10 @@ import zipfile
 
 from fixture_env import fixture_environment
 from upgrade_client import archive, check_integrity, check_unchanged, snapshot, sources, vite_update
+from upgrade_sdk import build_sdk, rc_sdk_versions
 
-work, current = map(Path, sys.argv[1:])
+work, current = map(Path, sys.argv[1:3])
+rc_source, rc_target = sys.argv[3:]
 previous = work / "previous"
 host = work / "shop"
 starter = previous / "examples/starter"
@@ -52,12 +54,7 @@ def ensure_ui_artifacts(source, rev):
                 shutil.rmtree(dst)
             shutil.copytree(repo / "ui" / sub, dst)
         return
-    node_modules = source / "ui/node_modules"
-    if not node_modules.exists():
-        node_modules.symlink_to((repo / "ui/node_modules").resolve(), target_is_directory=True)
-    npm_bin = os.environ.get("NPM", "npm")
-    run(npm_bin, "--prefix", source / "ui", "run", "build", cwd=repo)
-    run(npm_bin, "--prefix", source / "ui", "run", "pack-sdk", cwd=repo)
+    build_sdk(source)
 
 
 def rewrite_adapter_mod(text, version):
@@ -201,9 +198,12 @@ def build_client(client, ext, source, upgrade):
         # Releases after flint-assets decoupling ship npm SDKs instead of embedding
         # flint-sdk.tgz inside the Go module; stage the candidate archive locally.
         shutil.copyfile(source / "ui/sdk" / f"flint-{client}.tgz", ui / "flint-sdk.tgz")
+    if not has_lock and not upgrade:
+        # Only the initial install owns these pins. On upgrade the host has
+        # already adopted its new Vite peer, and we verify its files unchanged.
         pkg_path = ui / "package.json"
         pkg = json.loads(pkg_path.read_text())
-        ui_pkg = json.loads((Path.cwd() / "ui/package.json").read_text())
+        ui_pkg = json.loads((source / "ui/package.json").read_text())
         exact = {**ui_pkg.get("dependencies", {}), **ui_pkg.get("devDependencies", {})}
         for section in ("dependencies", "devDependencies"):
             for dep in list(pkg.get(section, {})):
@@ -360,8 +360,21 @@ def doctor(app, env, strict):
     print(f'{" ".join(args)} OK, {info["verifiedAssets"]} verified assets')
 
 
-ensure_ui_artifacts(previous, os.environ["FLINT_TEST_UPGRADE_FROM"])
-ensure_ui_artifacts(current, os.environ.get("FLINT_TEST_UPGRADE_TO") or "HEAD")
+before = os.environ["FLINT_TEST_UPGRADE_FROM"]
+after = os.environ.get("FLINT_TEST_UPGRADE_TO") or "HEAD"
+if rc_source:
+    # The same UI tree can produce two different SDK versions. Never copy
+    # checkout artifacts into either side of a tagged RC migration.
+    try:
+        old_sdk, new_sdk = rc_sdk_versions(rc_source, rc_target, before, after, os.environ)
+        print(f"RC migration SDK: {old_sdk} -> {new_sdk}")
+        build_sdk(previous, old_sdk)
+        build_sdk(current, new_sdk)
+    except ValueError as error:
+        raise SystemExit(str(error)) from error
+else:
+    ensure_ui_artifacts(previous, before)
+    ensure_ui_artifacts(current, after)
 install_host()
 build(previous, "v0.0.0-upgrade.1", False)
 original = sources(host)

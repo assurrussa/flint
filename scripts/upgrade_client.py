@@ -10,9 +10,10 @@ from pathlib import Path
 
 
 def vite_update(ui, source):
-    """Return the selected scaffold's Vite pin only if the disposable host needs it."""
+    """Use the same Vite pin as a fresh installation of this release."""
     scaffold = source / "ui/scaffold" / ui.name / "package.json"
-    version = json.loads(scaffold.read_text())["devDependencies"]["vite"]
+    pins = scaffold if scaffold.with_name("package-lock.json").is_file() else source / "ui/package.json"
+    version = json.loads(pins.read_text())["devDependencies"]["vite"]
     current = json.loads((ui / "package.json").read_text())["devDependencies"]["vite"]
     return version if current != version else None
 
