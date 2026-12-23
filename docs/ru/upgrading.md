@@ -5,12 +5,11 @@
 базы данных и зафиксируйте текущие версии зависимостей.
 
 > **Граница ручной миграции с `v1.0.0-rc.1` (Laravel Go `v0.4.0`):**
-> Опубликованный ранее тег `v1.0.0-rc.1` работал на Laravel Go `v0.4.0` и
-> предшествовал появлению `flint-assets`, вынесенных модулей `integrations/*`,
-> пакета `flint/mcp` и subpath `/controllers`. Переход с `v1.0.0-rc.1`
-> выполняется вручную: сделайте резервную копию БД, обновите `go.laravel.com`
-> до `v0.5.0`, переведите импорты и литералы на новый API и проверьте
-> `flint:doctor --strict --json` до открытия трафика.
+> В RC.1 уже были отдельные модули analytics, gouploads, mcp и mediaresizer.
+> К RC.3 в отдельные модули вынесены также authhub, locks, notifyhub и oidc.
+> Сделайте резервную копию БД, обновите Laravel Go до `v0.5.0`, подключите
+> `flint-assets`, обновите импорты Go и SDK. До открытия трафика выполните
+> `go run . flint:doctor --strict --json`.
 
 ## 1. Зафиксируйте текущее состояние
 
@@ -68,6 +67,41 @@ go mod verify
   `flint.IndependentAuthConfig`, `resource.Mutation`, `resource.GridPresentation`
   и `resource.GridFilterLinks`.
 
+### Вызовы монитора процессов
+
+В RC.3 у `flint.WorkflowMonitorConfig` удалены методы `List`, `Detail` и
+`Summary`. Обновите и вызовы с выводом типа результата через `:=`.
+Внутренние функции Flint недоступны внешнему Go-приложению.
+
+Для интерфейса оператора зарегистрируйте [`flint.WorkflowMonitor(cfg)`](monitoring-and-observability.md)
+вместе с Access. Включайте `DefaultJournalSummary` только для встроенного
+SQL-журнала без префикса таблиц и без `AllowRun`.
+
+Если данные нужны в Go, используйте методы `List`, `Find` и `Entries`
+нативного хранилища Laravel. Сохраните ограничения по сценариям и отдельным
+запускам. Не выводите содержимое задач и исходные ошибки.
+Прямой замены `Summary` нет. Для кода, который читал `rows[i].Total`,
+[пример для приложения](../../testdata/docs/guides/workflow.go) считает
+запуски одного сценария за указанный интервал, включая обе границы.
+Сначала проверьте право оператора на общую статистику приложения,
+затем передайте подключение журнала. Если нужен `AllowRun`, сохраните
+это ограничение и отключите сводку.
+
+<!-- source: testdata/docs/guides/workflow.go | func WorkflowTotal -->
+```go
+func WorkflowTotal(ctx context.Context, cfg flint.WorkflowMonitorConfig, journal *db.DB, name string, from, through time.Time) (int, error) {
+    if _, ok := cfg.Scenarios[name]; !ok || !cfg.DefaultJournalSummary || cfg.AllowRun != nil {
+        return 0, flint.ErrAccessDenied
+    }
+    q := db.Table("workflow_runs").On(journal.Writer()).
+        WhereEq("workflow", name).WhereGe("created_at", from).WhereLe("created_at", through)
+    if journal.Dialect() == db.MySQL || journal.Dialect() == db.MariaDB {
+        q = q.WhereRaw("cast(workflow as binary) = cast(? as binary)", name)
+    }
+    return q.Count(ctx)
+}
+```
+
 ## 3. Обновите кастомный React или Vue клиент
 
 Если вы используете только `flint-assets`, этот шаг можно пропустить.
@@ -100,21 +134,25 @@ npm run build
 
 ## 4. Политика матрицы обновлений (`upgradeFrom`)
 
-Контракт `upgradeFrom` в `testdata/release/versions.json` принимает только
-стабильные релизные теги того же мажорного ряда и до публикации `v1.0.0`
-остаётся пустым (`[]`). Автоматическая матрица обновлений для последующих
-кандидатов начинается с **опубликованного** `v1.0.0-rc.3` через явную
-передачу `FLINT_TEST_UPGRADE_FROM`:
+Список `upgradeFrom` в `testdata/release/versions.json` принимает только
+стабильные теги той же основной версии. До первого стабильного выпуска он
+остаётся пустым. Локальная матрица по умолчанию начинает с коммита `d8ec20ff`.
+
+После публикации RC.3 загрузите его тег и выполните команду из более поздней
+ревизии той же серии. Этот отдельный сценарий использует локальный тег Git
+и собирает SDK исходной и целевой версий независимо.
 
 ```sh
 make test-upgrade-matrix FLINT_TEST_UPGRADE_FROM=v1.0.0-rc.3
 ```
 
-Явные запуски с `FLINT_TEST_UPGRADE_FROM` проверяют обновление между RC-версиями
-и не заменяют стабильные гарантии `upgradeFrom`, которые появятся начиная с
-`v1.0.0`. Локальный перенос базовой ревизии между внутренними коммитами
-проверяет только инструменты релиза на новой базе и **не доказывает**
-обновление с опубликованного тега `v1.0.0-rc.3`.
+Исходный RC.3 или более поздний кандидат должен быть предком целевой ревизии.
+Целью может быть следующий кандидат той же серии или стабильный `v1.0.0`.
+Для цели с тегом версия SDK определяется по тегу. Без тега по умолчанию
+используется стабильная версия SDK. Для локального кандидата задайте
+`FLINT_CANDIDATE_RC` и `FLINT_SDK_VERSION` **целевой** версии. Перед проверкой
+стабильной версии снимите оба переопределения. Этот сценарий не расширяет
+гарантии `upgradeFrom` и не проверяет доступность пакетов в реестрах.
 
 ## 5. Примените миграции и проверьте деплой
 

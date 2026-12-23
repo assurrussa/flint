@@ -52,7 +52,10 @@ Uncommitted edits are excluded. To run just the proposed installation matrix,
 choose a fresh directory outside the checkout.
 
 ```sh
+export FLINT_SDK_VERSION=1.0.0-rc.3
+export FLINT_CANDIDATE_RC=3
 export FLINT_REPORT_DIR="$(mktemp -d "$TMPDIR/flint-rc.XXXXXXXX")"
+make ui-build
 make rehearse-rc FLINT_CANDIDATE_RC=3
 ```
 
@@ -101,13 +104,24 @@ the [previous clients](../README.md#quick-checks-during-development), npm
 dependencies, Go modules and the official Laravel Go template.
 
 ```sh
+export FLINT_SDK_VERSION=1.0.0-rc.3
+export FLINT_CANDIDATE_RC=3
 make deps
 make lint-install
 make browser-install
+make ui-build
+make ui-check-generated
+make docs-check
+make test-sqlite-quickstart
 make check-fast
 export FLINT_REPORT_DIR="$(mktemp -d "$TMPDIR/flint-reports.XXXXXXXX")"
 make release-check FLINT_RELEASE_MODE=local FLINT_CANDIDATE_RC=3
 ```
+
+Keep both variables exported through local checks. The generated SDK pages
+identify the public contract. The reference check also verifies the packed
+SDK version against the client manifest and the selected build version.
+Retain a fresh report and rehearsal on the exact commit being considered.
 
 Note: a passing local `FLINT_CANDIDATE_RC=3` run validates the local candidate
 checkout only (`releaseReady: false`) and does **not** prove readiness for
@@ -191,6 +205,9 @@ order and fetch all nine tags. Start on the exact tagged core commit. The
 following command verifies a published release candidate across all nine modules:
 
 ```sh
+unset FLINT_CANDIDATE_RC FLINT_RC_REPORT
+export FLINT_SDK_VERSION=1.0.0-rc.3
+make ui-build
 make release-check FLINT_RELEASE_MODE=published \
   FLINT_RELEASE=v1.0.0-rc.3 \
   FLINT_GOUPLOADS_VERSION=v0.1.0-rc.3 \
@@ -222,6 +239,9 @@ Before tagging stable, compare the proposed checkout with the latest RC.
 Set `FLINT_RC_REPORT` to the absolute path of that published `report.json`.
 
 ```sh
+unset FLINT_CANDIDATE_RC
+export FLINT_SDK_VERSION=1.0.0
+make ui-build
 make release-check FLINT_RELEASE_MODE=local FLINT_RC_REPORT="$FLINT_RC_REPORT"
 ```
 
@@ -229,7 +249,10 @@ Only changes to the top-level README, changelog, security policy or Markdown
 files directly under `docs/` are eligible for promotion. Code, migrations,
 locks, dependencies or built assets changed since the RC require a new
 candidate and a fresh acceptance run. The RC report must match the selected
-series, module tags, commit, tree, version pins and archive hashes. For the
+series, module tags, commit, tree and version pins. When the SDK version
+changes, compare normalized contents of all four archives and both manifests
+to the saved RC proof. The retained RC hashes remain authoritative for a
+reused baseline archive, even after the stable build replaces local files. For the
 published stable verification,
 repeat published mode with `FLINT_RELEASE=v1.0.0`, the actual corresponding
 adapter versions and `FLINT_RC_REPORT`. Check the remaining issues and
