@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { field, isFormSubmission, signIn } from './support.js';
+import { field, isFormSubmission, signIn, visitWithResponse } from './support.js';
 
 const categoriesURL = '/admin/categories';
 
@@ -154,7 +154,8 @@ for (const followup of ['network error', 'forbidden redirect']) {
 test('technical details of a failed page visit expire from browser history', async ({ page }) => {
   await signIn(page);
   await page.goto('/admin');
-  await page.route('**/admin/categories', route => route.fulfill({
+  const link = page.getByRole('navigation', { name: 'Administration' }).getByRole('link', { name: 'Categories' });
+  await visitWithResponse(page, { path: categoriesURL, link, heading: '500', status: 500 }, route => route.fulfill({
     status: 500,
     headers: { 'X-Inertia': 'true' },
     json: {
@@ -165,15 +166,17 @@ test('technical details of a failed page visit expire from browser history', asy
       version: route.request().headers()['x-inertia-version'],
       encryptHistory: true,
     },
-  }), { times: 1 });
+  }));
 
-  await page.getByRole('navigation', { name: 'Administration' }).getByRole('link', { name: 'Categories' }).click();
+  const requestId = page.getByText('history-case', { exact: true });
+  await expect(requestId).toBeVisible();
   await page.getByText('Technical details', { exact: true }).click();
   await expect(page.getByText('Temporary cause')).toBeVisible();
   await page.getByRole('link', { name: 'Return to dashboard' }).click();
   await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
   await page.goBack();
   await expect(page).toHaveURL(new RegExp(categoriesURL + '$'));
+  await expect(requestId).toBeVisible();
   await expect(page.getByText('Temporary cause')).toHaveCount(0);
   await expect(page.getByText('Technical details', { exact: true })).toHaveCount(0);
 });
