@@ -101,7 +101,7 @@ Use a local Docker daemon with the images `postgres:17-alpine` and
 `mysql:8.4` already available. The [matrix](../scripts/upgrade_matrix.py)
 builds the shop above from two trusted commits. It defaults to `HEAD` and
 the most recent stable version listed in [versions.json](../testdata/release/versions.json).
-Before the first release, its default source is `67f0598`. Commit the candidate first. The source
+Before the first stable release, its default source is `d8ec20ff`. Commit the candidate first. The source
 revision needs the directory fixture, section editor and queued CSV export.
 The target needs strict diagnostics. Mixed SDK fixtures are rejected.
 
@@ -116,6 +116,21 @@ sh scripts/test-upgrade.sh --matrix sqlite
 sh scripts/test-upgrade.sh --matrix postgres
 sh scripts/test-upgrade.sh --matrix mysql
 ```
+
+For the separate RC migration rehearsal, first fetch the published source
+tag. From a later candidate checkout, select its **target** SDK and RC number.
+For example, when testing RC.4 against RC.3, run
+
+```sh
+FLINT_SDK_VERSION=1.0.0-rc.4 FLINT_CANDIDATE_RC=4 \
+  make test-upgrade-matrix FLINT_TEST_UPGRADE_FROM=v1.0.0-rc.3
+```
+
+For a stable target, unset both overrides. Set `FLINT_TEST_UPGRADE_TO` to an
+exact local release tag to select a tagged target instead of HEAD.
+The source must be RC.3 or later in the 1.0.0 series and an ancestor of
+the target. The harness builds and checks each SDK separately, even if the
+UI trees match. Only stable releases belong in `upgradeFrom`.
 
 Each engine runs React and Vue against separate databases and file stores.
 The harness creates private SQLite files or fresh Docker containers with

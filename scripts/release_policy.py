@@ -72,15 +72,29 @@ def validate_pins():
         raise ValueError('Pin an exact Go version and Laravel Go template commit')
 
 
+def rc_upgrade_target(source, target):
+    """The explicit first-release RC rehearsal never adds a stable upgrade source."""
+    if (SERIES[CORE] != 'v1.0.0' or not matches(CORE, source) or '-rc.' not in source
+            or int(source.split('.')[-1]) < 3):
+        raise ValueError('Unsupported RC upgrade source. Start at v1.0.0-rc.3 or a later RC of the same series.')
+    if not matches(CORE, target):
+        raise ValueError('Upgrade target is outside the configured release series')
+    if '-rc.' in target and int(target.split('.')[-1]) <= int(source.split('.')[-1]):
+        raise ValueError('The target must be a newer RC or the stable release')
+
+
 def matrix_source(source, target):
     versions = supported(PINS['upgradeFrom'], SERIES[CORE])
     if not source:
         source = versions[0] if versions else BASELINE
     tagged = source.removeprefix('refs/tags/')
     if re.match(r'^v[0-9]', tagged):
+        target = target.removeprefix('refs/tags/')
+        if '-rc.' in tagged:
+            rc_upgrade_target(tagged, target if re.match(r'^v[0-9]', target) else SERIES[CORE])
+            return 'refs/tags/' + tagged
         if tagged not in versions:
             raise ValueError('Unsupported direct upgrade. Use a stable source listed in versions.json upgradeFrom.')
-        target = target.removeprefix('refs/tags/')
         if re.match(r'^v[0-9]', target) and not matches(CORE, target):
             raise ValueError('Upgrade target is outside the configured release series')
         return 'refs/tags/' + tagged
