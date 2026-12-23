@@ -20,6 +20,7 @@ field type for a standalone form.
 | Entry | React | Vue | Purpose |
 | --- | --- | --- | --- |
 | Package root | [flint-react](../reference/sdk/react.md) | [flint-vue](../reference/sdk/vue.md) | Panel components, hooks or composables, requests and notifications |
+| `/controllers` | [createWriteState](../reference/sdk/react.md#controllerscreatewritestate) | [createWriteState](../reference/sdk/vue.md#controllerscreatewritestate) | Framework-free controller factories, write-engine primitives and pure helpers |
 | `/form` | [Form](../reference/sdk/react.md#formform) | [Form](../reference/sdk/vue.md#formform) | Controlled fields and submission events |
 | `/datagrid` | [DataGrid](../reference/sdk/react.md#datagriddatagrid) | [DataGrid](../reference/sdk/vue.md#datagriddatagrid) | Table, selection controls supplied by the caller and layout |
 | `/build` | [flintBuild](../reference/sdk/react.md#buildflintbuild) | [flintBuild](../reference/sdk/vue.md#buildflintbuild) | Vite setup, capabilities and extension metadata |

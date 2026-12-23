@@ -14,6 +14,29 @@ Flint публикует четыре скомпилированных npm-па�
 Peer-зависимости открыты по SemVer: `vite: ^8.0.0`, `react: ^18.2.0 || ^19.0.0`,
 `vue: ^3.5.0`.
 
+## Точки входа основных SDK
+
+Оба пакета `@assurrussa/flint-react` и `@assurrussa/flint-vue` предоставляют
+следующие точки входа:
+
+- Корневой экспорт `.`: компоненты панели (`Shell`, `ProfileForm`,
+  `GalleryEditor`, `BatchEditor`, `SectionEditor`, `TreePicker`),
+  хуки/композаблы (`useWriteState`, `useSectionEditor`, `useCommandEditor`,
+  `useDraftGuard`, `useLocale`, `usePanelRequest`), `FieldRenderer`, богатые
+  редакторы, запросы, уведомления и контракты.
+- `@assurrussa/flint-react/controllers` (или `vue`): фабрики контроллеров без
+  привязки к фреймворку (`createWriteState`, `createSectionEditorState`,
+  `createCommandEditorState`, `createBatchEditor`, `createGalleryEditor`,
+  `createProfileForm`, `createTreePicker`), примитивы записи и фокуса
+  (`claimPendingWrite`, `classifyWriteReply`, `hasOverlappingWrite`,
+  `pendingWritesSnapshot`, `subscribePendingWrites`, `focusFirstInvalid`,
+  `restoreFocus`) и чистые вспомогательные функции (`batchEditRowLabel`,
+  `formatBatchValue`, `diffProfileValues`, `formatProfileValue`,
+  `groupProfileFields`, `buildVisibleTreeRows`, `selectedTreeIds`).
+- `@assurrussa/flint-react/form` (или `vue`): контролируемая `Form`.
+- `@assurrussa/flint-react/datagrid` (или `vue`): презентационный рендерер `DataGrid`.
+- `@assurrussa/flint-react/build` (или `vue`): Vite-плагин `flintBuild`.
+
 ## Точки входа пакетов компонентов
 
 Оба пакета `@assurrussa/flint-{react,vue}-components` предоставляют 4 subpath-точки

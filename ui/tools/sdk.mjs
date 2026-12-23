@@ -101,6 +101,7 @@ export function sdkPackage(root, client) {
     types: entryTypes,
     exports: {
       '.': { types: entryTypes, import: entryJS },
+      './controllers': { types: `./${client}/controllers.d.ts`, import: `./${client}/controllers.js` },
       './datagrid': { types: gridEntry + '.d.ts', import: gridEntry + '.js' },
       './form': { types: formEntry + '.d.ts', import: formEntry + '.js' },
       './build': { types: './build.d.mts', import: './build.mjs' },
@@ -126,6 +127,7 @@ Compiled ESM + TypeScript SDK and Vite plugin for building custom [Flint](https:
 ## Exports
 
 - \`${pkgName}\` — \`mountFlint\`, \`Shell\`, UI primitives, hooks/composables, and contracts
+- \`${pkgName}/controllers\` — framework-free controller factories, write-engine primitives, and pure helpers
 - \`${pkgName}/build\` — \`flintBuild('${client}', { ... })\` Vite plugin with HMR and auto-discovery
 - \`${pkgName}/datagrid\` — standalone DataGrid renderer and layout helpers
 - \`${pkgName}/form\` — standalone Form and Wizard renderer
@@ -213,6 +215,7 @@ export async function buildSdkPackage(root, client, temp) {
   const publicSources = [
     join(src, 'shared/virtual.d.ts'),
     join(src, client === 'react' ? 'react/index.tsx' : 'vue/index.ts'),
+    join(src, client + '/controllers.ts'),
     join(src, client === 'react' ? 'datagrid/react/DataGrid.tsx' : 'datagrid/vue/index.ts'),
     join(src, client === 'react' ? 'form/react/Form.tsx' : 'form/vue/index.ts'),
   ]

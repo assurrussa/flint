@@ -40,6 +40,30 @@ type DeveloperConfig struct {
 // DeveloperResource describes declarations, independent of any record or staff policy.
 type DeveloperResource = laravelmodel.DeveloperResource
 
+// DeveloperField deliberately excludes column names, choices, initial values and condition operands.
+type DeveloperField = laravelmodel.DeveloperField
+
+// DeveloperRepeater contains the declared row structure without materializing a draft.
+type DeveloperRepeater = laravelmodel.DeveloperRepeater
+
+// DeveloperFilter describes a public filter without its accepted values or predicate.
+type DeveloperFilter = laravelmodel.DeveloperFilter
+
+// DeveloperRelation describes a registered collection tab.
+type DeveloperRelation = laravelmodel.DeveloperRelation
+
+// DeveloperPresentation describes the default surfaces and static order of controls.
+type DeveloperPresentation = laravelmodel.DeveloperPresentation
+
+// DeveloperLayout lists only controls available in one operation.
+type DeveloperLayout = laravelmodel.DeveloperLayout
+
+// DeveloperTab contains ungrouped fields followed by any populated sections.
+type DeveloperTab = laravelmodel.DeveloperTab
+
+// DeveloperSection describes the presentation of one field group.
+type DeveloperSection = laravelmodel.DeveloperSection
+
 // DeveloperCatalogEntry summarizes an explicitly selected model registration.
 type DeveloperCatalogEntry struct {
 	Key        string `json:"key"`

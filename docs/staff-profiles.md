@@ -38,7 +38,7 @@ Both personal `flint.ProfileEditor` (under host login or `IndependentAuth`) and 
 - **Exact patch semantics (`flint.ProfileValues`)**:
   - `PATCH /settings/profile` (personal profile) and `PATCH <path>/{id}` (delegated staff profiles) preserve exact JSON patch semantics: omitted keys stay absent (`values.Has(k) == false`), JSON `null` clears (`values.IsNull(k) == true`), `false` stays `bool(false)`, and `""` stays empty `string`.
   - Native `POST /settings/profile` (`application/x-www-form-urlencoded`) remains supported for personal profiles alongside JSON `PATCH /settings/profile`.
-- **Shared SDK v2 `<ProfileForm>`**: React and Vue both export `ProfileForm` and `createProfileForm` (plus `diffProfileValues`, `formatProfileValue`, `groupProfileFields`), used by stock `ProfilePage`, `StaffProfilesPage`, and custom `ClientFS` bundles.
+- **Shared SDK v2 `<ProfileForm>`**: React and Vue both export `ProfileForm` from `@assurrussa/flint-react` / `@assurrussa/flint-vue` and `createProfileForm` (plus `diffProfileValues`, `formatProfileValue`, `groupProfileFields`) from `@assurrussa/flint-react/controllers` / `@assurrussa/flint-vue/controllers`, used by stock `ProfilePage`, `StaffProfilesPage`, and custom `ClientFS` bundles.
 
 ## Security & Audit Invariants
 

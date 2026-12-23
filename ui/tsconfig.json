@@ -12,6 +12,8 @@
     "paths": {
       "@assurrussa/flint-react": ["./src/react/index.tsx"],
       "@assurrussa/flint-vue": ["./src/vue/index.ts"],
+      "@assurrussa/flint-react/controllers": ["./src/react/controllers.ts"],
+      "@assurrussa/flint-vue/controllers": ["./src/vue/controllers.ts"],
       "@assurrussa/flint-react/datagrid": ["./src/datagrid/react/DataGrid.tsx"],
       "@assurrussa/flint-vue/datagrid": ["./src/datagrid/vue/index.ts"],
       "@assurrussa/flint-react/form": ["./src/form/react/Form.tsx"],

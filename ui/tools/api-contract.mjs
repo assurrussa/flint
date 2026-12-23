@@ -20,6 +20,9 @@ export function sdkExports(dir, client, manifestKeys, visit) {
     './build': 'tools/build.d.mts',
     './datagrid': client === 'react' ? 'src/datagrid/react/DataGrid.tsx' : 'src/datagrid/vue/index.ts',
   }
+  if (Object.hasOwn(manifestKeys, 'exports:./controllers')) {
+    entries['./controllers'] = client === 'react' ? 'src/react/controllers.ts' : 'src/vue/controllers.ts'
+  }
   // A baseline predating standalone forms has no such source entry.
   if (Object.hasOwn(manifestKeys, 'exports:./form')) {
     entries['./form'] = client === 'react' ? 'src/form/react/Form.tsx' : 'src/form/vue/index.ts'
@@ -87,6 +90,7 @@ export function manifest(dir, client, standalone = false, requireForm = false, r
   // The two conditions can share a target. Validate each in this archive,
   // even when both revisions still expose the exact same export map.
   const entries = standalone ? ['.', './datagrid'] : ['.', './build', './datagrid']
+  if (!standalone && Object.hasOwn(sdk.exports ?? {}, './controllers')) entries.push('./controllers')
   if (standalone && hasUI) entries.push('./ui')
   if (standalone || requireForm || Object.hasOwn(sdk.exports ?? {}, './form')) entries.push('./form')
   for (const entry of entries) {

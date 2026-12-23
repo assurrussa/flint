@@ -122,7 +122,7 @@ func workflowListPage(r *web.Request, cfg workflowmonitor.Config) *web.Response 
 	if _, exists := cfg.Scenarios[scenario]; scenario != "" && (!summary || !exists) {
 		return web.Abort(http.StatusNotFound)
 	}
-	runs, err := cfg.List(ctx, store, scenario)
+	runs, err := workflowmonitor.List(ctx, cfg, store, scenario)
 	if err != nil {
 		return web.Abort(http.StatusServiceUnavailable)
 	}
@@ -163,7 +163,7 @@ func workflowSummaryPage(r *web.Request, cfg workflowmonitor.Config, enabled boo
 		var applicationDefault *db.DB
 		ctx = applicationDefault.Context(ctx)
 	}
-	rows, err := cfg.Summary(ctx, db.From(ctx), cutoff, now)
+	rows, err := workflowmonitor.Summary(ctx, cfg, db.From(ctx), cutoff, now)
 	if err != nil {
 		return web.Abort(http.StatusServiceUnavailable)
 	}
@@ -175,7 +175,7 @@ func workflowDetailPage(r *web.Request, cfg workflowmonitor.Config, diagnostics 
 	if id == "" || len(id) > 64 {
 		return web.Abort(http.StatusNotFound)
 	}
-	run, found, err := cfg.Detail(r.Context(), workflow.From(r.Context()).Store(), workflow.RunID(id), diagnostics)
+	run, found, err := workflowmonitor.Detail(r.Context(), cfg, workflow.From(r.Context()).Store(), workflow.RunID(id), diagnostics)
 	if err != nil {
 		return web.Abort(http.StatusServiceUnavailable)
 	}

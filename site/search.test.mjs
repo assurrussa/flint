@@ -96,6 +96,7 @@ test('the client name selects the SDK and distinguishes subpath exports', () => 
   for (const client of ['react', 'vue']) {
     for (const [query, fragment] of [
       [' Button', 'button'], ['.Field', 'field'], [' Form', 'formform'],
+      [' controllers.createWriteState', 'controllerscreatewritestate'],
       [' datagrid.DataGrid', 'datagriddatagrid'], [' form.FormField', 'formformfield'],
     ]) {
       const hit = search(items, client + query)[0]

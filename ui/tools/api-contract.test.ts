@@ -24,6 +24,8 @@ function fixture(dir: string, props: string) {
   }
   write('src/react/index.tsx', 'export function Card(props: {' + props + '}) { return null }')
   write('src/vue/index.ts', "export { default as Card } from './Card.vue'")
+  write('src/react/controllers.ts', 'export function createWriteState() { return {} }')
+  write('src/vue/controllers.ts', 'export function createWriteState() { return {} }')
   write('src/vue/Card.vue', `<script setup lang="ts">
 defineProps<{${props}}>()
 </script>
@@ -205,5 +207,68 @@ test('an archive with a missing /form or incompatible change event is not an upg
     const changed = compareArchive('event')
     assert.equal(changed.status, 'breaking')
     assert.match(changed.diagnostics.join('\n'), /onChange|key: number/)
+  }
+})
+
+test('adding the controllers entry supports earlier SDKs without controllers sources', t => {
+  const work = fixturePair(t, 'base/ui')
+  const base = join(work, 'base/ui')
+  for (const client of ['react', 'vue']) {
+    rmSync(join(base, 'src', client, 'controllers.ts'))
+    const file = 'flint-' + client + '.tgz'
+    const unpacked = join(work, client)
+    mkdirSync(unpacked)
+    execFileSync('tar', ['-xzf', join(ui, 'sdk', file), '-C', unpacked])
+    const pkg = join(unpacked, 'package/package.json')
+    const sdk = JSON.parse(readFileSync(pkg, 'utf8'))
+    delete sdk.exports['./controllers']
+    writeFileSync(pkg, JSON.stringify(sdk))
+    execFileSync('tar', ['-czf', join(base, 'sdk', file), `--exclude=package/${client}/controllers*`, '-C', unpacked, 'package'])
+    const { result } = checkSDK(work, ui, client)
+    assert.equal(result.status, 'additive', result.diagnostics?.join('\n'))
+    assert.ok(result.added.includes('./controllers:createWriteState'))
+    assert.ok(result.added.includes('exports:./controllers:types'))
+    assert.ok(result.added.includes('exports:./controllers:import'))
+  }
+})
+
+test('removing or breaking the controllers entry is reported as breaking', t => {
+  const work = fixturePair(t, 'candidate')
+  const next = join(work, 'candidate')
+  for (const client of ['react', 'vue']) {
+    const file = 'flint-' + client + '.tgz'
+    const unpacked = join(work, client)
+    mkdirSync(unpacked)
+    execFileSync('tar', ['-xzf', join(ui, 'sdk', file), '-C', unpacked])
+    const pkg = join(unpacked, 'package/package.json')
+    const originalPkg = readFileSync(pkg, 'utf8')
+    const sdk = JSON.parse(originalPkg)
+    delete sdk.exports['./controllers']
+    writeFileSync(pkg, JSON.stringify(sdk))
+    execFileSync('tar', ['-czf', join(next, 'sdk', file), `--exclude=package/${client}/controllers*`, '-C', unpacked, 'package'])
+    const removed = checkSDK(work, ui, client).result
+    assert.equal(removed.status, 'breaking', client + ' accepted removing ./controllers')
+    assert.ok(removed.removed.includes('./controllers:createWriteState'))
+    assert.ok(removed.removed.includes('exports:./controllers:types'))
+    assert.ok(removed.removed.includes('exports:./controllers:import'))
+
+    writeFileSync(pkg, originalPkg)
+    execFileSync('tar', ['-czf', join(next, 'sdk', file), `--exclude=package/${client}/controllers*`, '-C', unpacked, 'package'])
+    const missingTargets = checkSDK(work, ui, client).result
+    assert.equal(missingTargets.status, 'breaking', client + ' accepted missing ./controllers files')
+    assert.match(missingTargets.diagnostics.join('\n'), /controllers.*types/)
+    assert.match(missingTargets.diagnostics.join('\n'), /controllers.*import/)
+
+    const brokenSpec = JSON.parse(originalPkg)
+    brokenSpec.exports['./controllers'].types = './missing/controllers.d.ts'
+    brokenSpec.exports['./controllers'].import = './missing/controllers.js'
+    writeFileSync(pkg, JSON.stringify(brokenSpec))
+    execFileSync('tar', ['-czf', join(next, 'sdk', file), '-C', unpacked, 'package'])
+    const badTargets = checkSDK(work, ui, client).result
+    assert.equal(badTargets.status, 'breaking', client + ' accepted invalid ./controllers targets')
+    assert.ok(badTargets.removed.includes('exports:./controllers:types'))
+    assert.ok(badTargets.removed.includes('exports:./controllers:import'))
+    assert.match(badTargets.diagnostics.join('\n'), /controllers.*types/)
+    assert.match(badTargets.diagnostics.join('\n'), /controllers.*import/)
   }
 })

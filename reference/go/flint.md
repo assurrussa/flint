@@ -443,7 +443,7 @@ Patch declares a panel PATCH route handled by the application.
 
 ### PersonalTheme
 
-`func PersonalTheme() Module` · [Source](../../builtin.go#L183)
+`func PersonalTheme() Module` · [Source](../../builtin.go#L186)
 
 PersonalTheme installs the independently persisted personal color mode.
 
@@ -473,31 +473,31 @@ PrincipalFrom returns the panel account associated with ctx, when present.
 
 ### Profile
 
-`func Profile(options ProfileOptions) Module` · [Source](../../builtin.go#L163)
+`func Profile(options ProfileOptions) Module` · [Source](../../builtin.go#L166)
 
 Profile adds the account menu and a profile page. Without an editor it is read-only.
 
 ### ProfileFieldFromForm
 
-`func ProfileFieldFromForm(f form.Field) (ProfileField, error)` · [Source](../../builtin.go#L93)
+`func ProfileFieldFromForm(f form.Field) (ProfileField, error)` · [Source](../../builtin.go#L96)
 
 ProfileFieldFromForm converts a standalone &#91;form.Field&#93; into a typed &#91;ProfileField&#93; so profile and staff-profile editors can reuse the fluent form package constructors (Text, Email, Textarea, Select, Checkbox, Date).
 
 ### ProfileFieldsFromForm
 
-`func ProfileFieldsFromForm(list ...form.Field) ([]ProfileField, error)` · [Source](../../builtin.go#L136)
+`func ProfileFieldsFromForm(list ...form.Field) ([]ProfileField, error)` · [Source](../../builtin.go#L139)
 
 ProfileFieldsFromForm converts a list of &#91;form.Field&#93; declarations into typed &#91;ProfileField&#93; definitions.
 
 ### ProfileSectionFromForm
 
-`func ProfileSectionFromForm(key string, title string, list ...form.Field) (ProfileSection, error)` · [Source](../../builtin.go#L150)
+`func ProfileSectionFromForm(key string, title string, list ...form.Field) (ProfileSection, error)` · [Source](../../builtin.go#L153)
 
 ProfileSectionFromForm constructs a &#91;ProfileSection&#93; using fluent &#91;form.Field&#93; declarations.
 
 ### ProjectAppearance
 
-`func ProjectAppearance(authorize func(context.Context, Principal) error) Module` · [Source](../../builtin.go#L167)
+`func ProjectAppearance(authorize func(context.Context, Principal) error) Module` · [Source](../../builtin.go#L170)
 
 ProjectAppearance installs shared palette settings with a transport-independent edit policy shared by browser requests and direct Go operations.
 
@@ -581,7 +581,7 @@ Search adds keyboard-accessible navigation search for authorized pages.
 
 ### Settings
 
-`func Settings() Module` · [Source](../../builtin.go#L186)
+`func Settings() Module` · [Source](../../builtin.go#L189)
 
 Settings installs the settings hub contributed by modules and the host.
 
@@ -2747,7 +2747,7 @@ Principal identifies a stable panel account through Namespace and Subject.
 
 ### ProfileEditor
 
-`type ProfileEditor struct` · [Source](../../builtin.go#L85)
+`type ProfileEditor struct` · [Source](../../builtin.go#L88)
 
 ProfileEditor connects editable fields to the host's data for a verified principal.
 
@@ -2761,7 +2761,7 @@ ProfileEditor connects editable fields to the host's data for a verified princip
 
 ### ProfileField
 
-`type ProfileField struct` · [Source](../../builtin.go#L76)
+`type ProfileField struct` · [Source](../../builtin.go#L79)
 
 ProfileField declares one typed input on a personal or delegated staff profile.
 
@@ -2785,7 +2785,7 @@ ProfileField declares one typed input on a personal or delegated staff profile.
 
 ### ProfileFieldKind
 
-`type ProfileFieldKind string` · [Source](../../builtin.go#L57)
+`type ProfileFieldKind string` · [Source](../../builtin.go#L60)
 
 ProfileFieldKind selects the typed input control for a profile field.
 
@@ -2801,11 +2801,11 @@ ProfileIdentity contains the public information displayed by Flint.
 | [`Email`](../../internal/modules/profile/profile.go#L19) | `string` |
 | [`Role`](../../internal/modules/profile/profile.go#L20) | `string` |
 | [`AvatarURL`](../../internal/modules/profile/profile.go#L21) | `string` |
-| [`Roles`](../../internal/modules/profile/profile.go#L22) | `[]internal.Role` |
+| [`Roles`](../../internal/modules/profile/profile.go#L22) | `[]ProfileRole` |
 
 ### ProfileOption
 
-`type ProfileOption struct` · [Source](../../builtin.go#L73)
+`type ProfileOption struct` · [Source](../../builtin.go#L76)
 
 ProfileOption declares one allowed choice for a ProfileSelect field.
 
@@ -2817,7 +2817,7 @@ ProfileOption declares one allowed choice for a ProfileSelect field.
 
 ### ProfileOptions
 
-`type ProfileOptions struct` · [Source](../../builtin.go#L88)
+`type ProfileOptions struct` · [Source](../../builtin.go#L91)
 
 ProfileOptions configures the account menu and optional profile editor.
 
@@ -2828,9 +2828,20 @@ ProfileOptions configures the account menu and optional profile editor.
 | [`LogoutURL`](../../internal/modules/profile/profile.go#L35) | `string` |
 | [`Editor`](../../internal/modules/profile/profile.go#L36) | `*ProfileEditor` |
 
+### ProfileRole
+
+`type ProfileRole struct` · [Source](../../builtin.go#L57)
+
+ProfileRole describes one visible assignment on ProfileIdentity.
+
+| Field | Type and behavior |
+| --- | --- |
+| [`Name`](../../internal/modules/profile/profile.go#L27) | `string` |
+| [`Scope`](../../internal/modules/profile/profile.go#L28) | `string` |
+
 ### ProfileSection
 
-`type ProfileSection struct` · [Source](../../builtin.go#L79)
+`type ProfileSection struct` · [Source](../../builtin.go#L82)
 
 ProfileSection groups declared ProfileField items under a heading and optional description.
 
@@ -2845,7 +2856,7 @@ ProfileSection groups declared ProfileField items under a heading and optional d
 
 ### ProfileValues
 
-`type ProfileValues map[string]any` · [Source](../../builtin.go#L82)
+`type ProfileValues map[string]any` · [Source](../../builtin.go#L85)
 
 ProfileValues holds typed profile values with exact omit / null / false / "" / date semantics.
 
@@ -3799,12 +3810,6 @@ WorkflowMonitorConfig controls which native runs a panel may show.
 | [`AllowRun`](../../internal/modules/workflowmonitor/monitor.go#L37) | `func(ctx context.Context, workflowName string, id workflow.RunID) bool` AllowRun can narrow list and detail access by workflow and opaque run ID. Without it, configured scenarios are visible across this app's store. |
 | [`DefaultJournalSummary`](../../internal/modules/workflowmonitor/monitor.go#L41) | `bool` DefaultJournalSummary enables SQL aggregation for Laravel's built-in, unprefixed database workflow store. Enable it only when the host uses that store with no Options.WorkflowStore override. AllowRun disables it. |
 
-| Method | Signature and behavior |
-| --- | --- |
-| [`Detail`](../../internal/modules/workflowmonitor/monitor.go#L107) | `Detail(ctx context.Context, store internal.Store, id workflow.RunID, diagnostics bool) (internal.Run, bool, error)` |
-| [`List`](../../internal/modules/workflowmonitor/monitor.go#L77) | `List(ctx context.Context, store internal.Store, scenario string) ([]internal.Run, error)` |
-| [`Summary`](../../internal/modules/workflowmonitor/summary.go#L28) | `Summary(ctx context.Context, conn *db.DB, from time.Time, through time.Time) ([]internal.ScenarioSummary, error)` Summary counts runs by their current status, grouped inside the SQL journal. It does not select run IDs or load any encrypted run payloads into Flint. |
-
 ### WorkflowMonitorScenario
 
 `type WorkflowMonitorScenario struct` · [Source](../../monitors.go#L53)
@@ -4116,31 +4121,31 @@ Resource operation constants for Authorize callbacks.
 
 ### ProfileBoolean
 
-`const ProfileBoolean ProfileFieldKind = "boolean"` · [Source](../../builtin.go#L67)
+`const ProfileBoolean ProfileFieldKind = "boolean"` · [Source](../../builtin.go#L70)
 
 ProfileBoolean is a boolean checkbox value.
 
 ### ProfileDate
 
-`const ProfileDate ProfileFieldKind = "date"` · [Source](../../builtin.go#L69)
+`const ProfileDate ProfileFieldKind = "date"` · [Source](../../builtin.go#L72)
 
 ProfileDate is a calendar date without a time of day (go.laravel.com/date.Date).
 
 ### ProfileSelect
 
-`const ProfileSelect ProfileFieldKind = "select"` · [Source](../../builtin.go#L65)
+`const ProfileSelect ProfileFieldKind = "select"` · [Source](../../builtin.go#L68)
 
 ProfileSelect selects one value from declared ProfileOption choices.
 
 ### ProfileText
 
-`const ProfileText ProfileFieldKind = "text"` · [Source](../../builtin.go#L61)
+`const ProfileText ProfileFieldKind = "text"` · [Source](../../builtin.go#L64)
 
 ProfileText is a single-line text input (default).
 
 ### ProfileTextarea
 
-`const ProfileTextarea ProfileFieldKind = "textarea"` · [Source](../../builtin.go#L63)
+`const ProfileTextarea ProfileFieldKind = "textarea"` · [Source](../../builtin.go#L66)
 
 ProfileTextarea is a multi-line text input.
 

@@ -69,6 +69,22 @@ type (
 	DeveloperConfig = mcpmod.DeveloperConfig
 	// DeveloperResource describes declarations, independent of any record or staff policy.
 	DeveloperResource = mcpmod.DeveloperResource
+	// DeveloperField describes a disclosed scalar or relation field declaration.
+	DeveloperField = mcpmod.DeveloperField
+	// DeveloperRepeater contains the declared row structure without materializing a draft.
+	DeveloperRepeater = mcpmod.DeveloperRepeater
+	// DeveloperFilter describes a public filter without its accepted values or predicate.
+	DeveloperFilter = mcpmod.DeveloperFilter
+	// DeveloperRelation describes a registered collection tab.
+	DeveloperRelation = mcpmod.DeveloperRelation
+	// DeveloperPresentation describes the default surfaces and static order of controls.
+	DeveloperPresentation = mcpmod.DeveloperPresentation
+	// DeveloperLayout lists only controls available in one operation.
+	DeveloperLayout = mcpmod.DeveloperLayout
+	// DeveloperTab contains ungrouped fields followed by any populated sections.
+	DeveloperTab = mcpmod.DeveloperTab
+	// DeveloperSection describes the presentation of one field group.
+	DeveloperSection = mcpmod.DeveloperSection
 	// DeveloperCatalogEntry summarizes an explicitly selected model registration.
 	DeveloperCatalogEntry = mcpmod.DeveloperCatalogEntry
 	// DeveloperCapabilities controls tool discovery, never individual resource access.

@@ -100,14 +100,6 @@ The server supplies both the action and the grants for this page of records.
 
 `BatchEditor({ edit, rows, selectedIds, request, onRefresh, rowLabel, onClose }: BatchEditorProps)` · [value source](../../ui/src/react/BatchEditor.tsx#L47)
 
-### BatchEditorController
-
-`interface BatchEditorController { getState: () => BatchEditorState; subscribe: (fn: () => void) => () => void; sync: (descriptor: BatchEditDescriptor | null | undefined) => void; cellValue: (rowId: string, fieldKey: string) => FieldValue; baselineValue: (rowId: string, fieldKey: string) => FieldValue; isCellDirty: (rowId: string, fieldKey: string) => boolean; setCell: (rowId: string, fieldKey: string, value: FieldValue) => void; revertCell: (rowId: string, fieldKey: string) => void; fillColumn: (fieldKey: string, value: FieldValue, rowIds?: string[]) => number; discardAll: () => void; buildRecords: () => BatchEditRecordInput[]; requestPreview: () => Promise<boolean>; closePreview: () => void; applyPreview: () => Promise<boolean>; resolveConflictRow: (rowId: string, action: 'keep' | 'accept') => void; reloadAfterUnknown: () => Promise<void>; checkAgain: () => Promise<void>; dispose: () => void; }` · [type source](../../ui/src/shared/batchEditor.ts#L69)
-
-### BatchEditorOptions
-
-`interface BatchEditorOptions { collectionUrl?: string; request?: BatchEditorRequestFn; notifyOnOutcome?: boolean; onRefresh?: (reason: BatchEditRefreshReason) => void | Promise<BatchEditDescriptor | null | undefined | void>; }` · [type source](../../ui/src/shared/batchEditor.ts#L44)
-
 ### BatchEditorProps
 
 `interface BatchEditorProps { edit?: BatchEditDescriptor | null; rows: ReadonlyArray<BatchEditRowMeta>; selectedIds?: string[]; request?: BatchEditorRequestFn; onRefresh?: (reason: BatchEditRefreshReason) => void | Promise<BatchEditDescriptor | null | undefined | void>; rowLabel?: (row: BatchEditRowMeta) => string; onClose?: () => void; }` · [type source](../../ui/src/react/BatchEditor.tsx#L25)
@@ -115,10 +107,6 @@ The server supplies both the action and the grants for this page of records.
 ### BatchEditorRequestFn
 
 `interface BatchEditorRequestFn { <T = unknown>(url: string, options?: PanelRequestOptions): Promise<{ response: { status: number; headers?: Headers; ok: boolean; }; data?: T; }>; }` · [type source](../../ui/src/shared/batchEditor.ts#L37)
-
-### BatchEditorState
-
-`interface BatchEditorState { descriptor: BatchEditDescriptor | null; drafts: Record<string, Record<string, FieldValue>>; baselines: Record<string, BatchEditRow>; preview: BatchEditPreview | null; cellErrors: Record<string, Record<string, string>>; cellCodes: Record<string, Record<string, string>>; conflicts: BatchEditConflict[]; write: WriteState<BatchEditConflict[]>; dirtyRowIds: string[]; dirtyRowCount: number; dirtyCellCount: number; hasDraft: boolean; unavailable?: boolean; checking?: boolean; frozen: boolean; }` · [type source](../../ui/src/shared/batchEditor.ts#L51)
 
 ### BuiltInIconName
 
@@ -143,10 +131,6 @@ The server supplies both the action and the grants for this page of records.
 ### Chart
 
 `Chart({ type = 'line', series, title, yLabel, height = 220, stacked = false, showLegend = true, showGrid = true, periods, activePeriod, onPeriodChange, formatValue = defaultChartValueFormat, emptyLabel = 'No data yet.', }: ChartProps)` · [value source](../../ui/src/react/Chart.tsx#L6)
-
-### ChartGeometry
-
-`interface ChartGeometry { width: number; height: number; plotLeft: number; plotTop: number; plotWidth: number; plotHeight: number; categories: string[]; min: number; max: number; baselineY: number; ticks: ChartTick[]; series: ChartComputedSeries[]; donutSlices: DonutSlice[]; donutTotal: number; }` · [type source](../../ui/src/shared/chart.ts#L72)
 
 ### ChartPeriodOption
 
@@ -191,10 +175,6 @@ The server supplies both the action and the grants for this page of records.
 ### ChoiceValue
 
 `type ChoiceValue = string | string[] | null;` · [type source](../../ui/src/shared/choiceSearch.ts#L13)
-
-### ClassifiedWriteOutcome
-
-`type ClassifiedWriteOutcome<TData = WritePayload> = { kind: 'ok'; status: number; data: TData; } | { kind: 'validation'; status: 422; data: TData; } | { kind: 'conflict'; status: 409; data: TData; } | { kind: 'denied'; status: 401 | 403 | 404 | 419; data: TData; notice?: Notification; } | { kind: 'error'; status: number; data: TData; notice?: Notification; } | { kind: 'unknown'; status: number; data: TData; notice?: Notification; };` · [type source](../../ui/src/shared/writeState.ts#L94)
 
 ### CodeEditor
 
@@ -334,10 +314,6 @@ Public field renderer for custom admin pages, exposing Flint's built-in editors 
 
 `interface FlintMountOptions { feedback?: FeedbackOptions; icons?: Record<string, IconDefinition>; }` · [type source](../../ui/src/shared/feedback.ts#L58)
 
-### FocusTarget
-
-`type FocusTarget = HTMLElement | null | undefined | (() => HTMLElement | null | undefined);` · [type source](../../ui/src/shared/writeState.ts#L50)
-
 ### FormField
 
 `FormField({ id, label, hint, error, required, className, children }: FormFieldProps)` · [value source](../../ui/src/react/uiPrimitives.tsx#L300)
@@ -362,17 +338,9 @@ Public field renderer for custom admin pages, exposing Flint's built-in editors 
 
 `interface FormTab { tooltip?: string; sections?: FormGroup[]; key: string; title: string; titles?: Localized; fields: string[]; }` · [type source](../../ui/src/shared/contracts.ts#L125)
 
-### GalleryDraftItem
-
-`interface GalleryDraftItem { uid: string; status: 'saved' | 'staged' | 'uploading' | 'failed'; id?: string; revision?: string; uploadReceipt?: string; label: string; mime?: string; kind: 'image' | 'video' | 'file'; previewUrl?: string; downloadUrl?: string; localObjectUrl?: string; file?: File; error?: string; removed?: boolean; }` · [type source](../../ui/src/shared/galleryEditor.ts#L10)
-
 ### GalleryEditor
 
 `GalleryEditor({ id, label, gallery, options, onSaved }: GalleryEditorProps)` · [value source](../../ui/src/react/GalleryEditor.tsx#L17)
-
-### GalleryEditorController
-
-`type GalleryEditorController = ReturnType<typeof createGalleryEditor>;` · [type source](../../ui/src/shared/galleryEditor.ts#L467)
 
 ### GalleryEditorOptions
 
@@ -381,10 +349,6 @@ Public field renderer for custom admin pages, exposing Flint's built-in editors 
 ### GalleryEditorProps
 
 `interface GalleryEditorProps { id: string; label: string; gallery: GalleryState; options?: GalleryEditorOptions; onSaved?: (gallery: GalleryState) => void; }` · [type source](../../ui/src/react/GalleryEditor.tsx#L9)
-
-### GalleryEditorState
-
-`interface GalleryEditorState { field: string; revision: string; items: GalleryDraftItem[]; coverUid?: string; upload?: GalleryUploadConfig; minItems: number; maxItems: number; allowCover: boolean; canUpload: boolean; canSave: boolean; canDelete: boolean; dirty: boolean; busyUploading: boolean; announcement: string; conflictCurrent?: GalleryState; write: WriteState; }` · [type source](../../ui/src/shared/galleryEditor.ts#L27)
 
 ### GalleryItem
 
@@ -524,10 +488,6 @@ Inertia props of an application screen registered with flint.Page.
 
 `interface PendingUpload { receipt: string; name: string; expiresAt: string; }` · [type source](../../ui/src/shared/contracts.ts#L561)
 
-### PendingWrite
-
-`interface PendingWrite { href: string; collectionUrl: string; ids: Set<string>; }` · [type source](../../ui/src/shared/writeState.ts#L8)
-
 ### Popover
 
 `Popover({ label, align = 'start', open: controlled, trigger, children, onOpenChange, }: PopoverProps & { trigger?: ReactNode; children?: ReactNode; onOpenChange?: (open: boolean) => void })` · [value source](../../ui/src/react/Popover.tsx#L9)
@@ -548,10 +508,6 @@ Inertia props of an application screen registered with flint.Page.
 
 `ProfileForm(props: ProfileFormProps)` · [value source](../../ui/src/react/ProfileForm.tsx#L152)
 
-### ProfileFormController
-
-`interface ProfileFormController { getState: () => ProfileFormState; subscribe: (fn: () => void) => () => void; setField: (key: string, value: ProfileValue) => void; reset: (form?: ProfileFormDescriptor) => void; submit: () => Promise<boolean>; dispose: () => void; }` · [type source](../../ui/src/shared/profileForm.ts#L135)
-
 ### ProfileFormDescriptor
 
 `interface ProfileFormDescriptor { url: string; patchUrl?: string; fields: ProfileFormField[]; sections?: ProfileFormSection[]; }` · [type source](../../ui/src/shared/contracts.ts#L290)
@@ -564,17 +520,9 @@ Inertia props of an application screen registered with flint.Page.
 
 `interface ProfileFormProps { nativeForm?: ProfileFormDescriptor; fields?: ProfileField[]; sections?: ProfileSection[]; values?: ProfileValues; errors?: Record<string, string>; readOnlyKeys?: string[]; editableKeys?: string[]; readOnlyValues?: ProfileValues; disabled?: boolean; idPrefix?: string; formClassName?: string; formDataAttr?: Record<string, string>; onChange?: (key: string, value: ProfileValue) => void; onSubmit?: () => void; children?: ReactNode; }` · [type source](../../ui/src/react/ProfileForm.tsx#L22)
 
-### ProfileFormRequestFn
-
-`interface ProfileFormRequestFn { <T = unknown>(url: string, options?: PanelRequestOptions): Promise<{ response: { status: number; headers?: Headers; ok: boolean; }; data?: T; }>; }` · [type source](../../ui/src/shared/profileForm.ts#L114)
-
 ### ProfileFormSection
 
 `interface ProfileFormSection { key: string; title: string; titles?: Localized; description?: string; descriptions?: Localized; fields: ProfileFormField[]; }` · [type source](../../ui/src/shared/contracts.ts#L281)
-
-### ProfileFormState
-
-`interface ProfileFormState { fields: ProfileField[]; sections?: ProfileSection[]; baseline: ProfileValues; draft: ProfileValues; hasChanges: boolean; write: WriteState; }` · [type source](../../ui/src/shared/profileForm.ts#L126)
 
 ### ProfileOption
 
@@ -625,10 +573,6 @@ Only the row's readable values reach a host detail component.
 ### ResolvedIcon
 
 `interface ResolvedIcon { viewBox: string; paths: readonly string[]; }` · [type source](../../ui/src/shared/icons.ts#L47)
-
-### ResolvedProfileSection
-
-`interface ResolvedProfileSection { key: string; title: string; titles?: Localized; description?: string; descriptions?: Localized; fields: ProfileField[]; }` · [type source](../../ui/src/shared/profileForm.ts#L46)
 
 ### ResourcePresentation
 
@@ -782,17 +726,9 @@ An independent section returned by flint.EditSections, ready for SectionEditor.
 
 `TreePicker({ id, label, source, choices, value, multiple = false, leafOnly = false, maxItems, required, nullable, disabled, errorId, onChange, }: TreePickerProps)` · [value source](../../ui/src/react/TreePicker.tsx#L16)
 
-### TreePickerController
-
-`type TreePickerController = ReturnType<typeof createTreePicker>;` · [type source](../../ui/src/shared/treePicker.ts#L439)
-
 ### TreePickerProps
 
 `interface TreePickerProps extends SharedTreePickerProps { onChange: (value: ChoiceValue) => void; }` · [type source](../../ui/src/react/TreePicker.tsx#L12)
-
-### TreePickerState
-
-`interface TreePickerState { open: boolean; term: string; loadingRoots: boolean; searching: boolean; loadingParents: Record<string, boolean>; error?: string; truncated: boolean; roots: TreeNode[]; childrenByParent: Record<string, TreeNode[]>; searchResults: TreeNode[]; expanded: Record<string, boolean>; activeId?: string; labels: Record<string, string>; }` · [type source](../../ui/src/shared/treePicker.ts#L48)
 
 ### TreeSource
 
@@ -806,10 +742,6 @@ An independent section returned by flint.EditSections, ready for SectionEditor.
 
 `type Values = Record<string, EditorValue>;` · [type source](../../ui/src/shared/contracts.ts#L15)
 
-### VisibleTreeRow
-
-`interface VisibleTreeRow { node: TreeNode; level: number; expanded: boolean; loading: boolean; selected: boolean; indeterminate: boolean; }` · [type source](../../ui/src/shared/treePicker.ts#L39)
-
 ### When
 
 `interface When { field?: string; op?: 'eq' | 'neq' | 'in' | 'not_in' | 'empty' | 'not_empty'; equals?: string; values?: string[]; all?: When[]; any?: When[]; }` · [type source](../../ui/src/shared/contracts.ts#L114)
@@ -817,10 +749,6 @@ An independent section returned by flint.EditSections, ready for SectionEditor.
 ### Widget
 
 `interface Widget { tooltip?: string; key: string; title: string; titles?: Localized; kind: 'metric' | 'chart' | 'distribution' | 'list' | 'activity' | 'actions' | 'monitor' | 'custom'; component?: string; span: number; value?: string; delta?: { text: string; tone?: 'neutral' | 'info' | 'success' | 'warning' | 'danger'; }; chart?: { type?: 'line' | 'area' | 'bar' | 'donut'; series: Array<{ key: string; label: string; labels?: Localized; tone?: string; points: Array<{ label: string; labels?: Localized; value: number; detail?: string; }>; }>; periods?: string[]; activePeriod?: string; yLabel?: string; yLabels?: Localized; }; metricUrl?: string; items?: Array<{ tooltip?: string; label: string; labels?: Localized; url?: string; value: number; detail?: string; details?: Localized; }>; data?: unknown; emptyState?: { text: string; translations?: Localized; }; failed?: boolean; }` · [type source](../../ui/src/shared/dashboard.ts#L6)
-
-### WriteEngine
-
-`interface WriteEngine<TConflict = unknown> { getState: () => WriteState<TConflict>; subscribe: (fn: () => void) => () => void; markDirty: (fieldKey?: string) => void; markClean: () => void; clearError: (fieldKey?: string) => void; setConfirmation: (token?: string) => void; isOverlapping: (ids?: Iterable<string>) => boolean; runPreview: <TData extends WritePayload>(task: (signal: AbortSignal) => Promise<WriteReply<TData>>, options?: WriteRunOptions<TData, TConflict>) => Promise<ClassifiedWriteOutcome<TData> | undefined>; runWrite: <TData extends WritePayload>(task: (signal: AbortSignal) => Promise<WriteReply<TData>>, options?: WriteRunOptions<TData, TConflict>) => Promise<ClassifiedWriteOutcome<TData> | undefined>; resolveConflict: (keepDraft: boolean, apply?: () => void) => void; acknowledge: () => void; reset: () => void; abort: () => void; }` · [type source](../../ui/src/shared/writeState.ts#L158)
 
 ### WritePayload
 
@@ -846,101 +774,21 @@ An independent section returned by flint.EditSections, ready for SectionEditor.
 
 `interface WriteStateOptions { collectionUrl?: string; ids?: () => Iterable<string>; notifyOnOutcome?: boolean; }` · [type source](../../ui/src/shared/writeState.ts#L137)
 
-### batchEditRowLabel
-
-`batchEditRowLabel(row: BatchEditRowMeta): string` · [value source](../../ui/src/shared/batchEditor.ts#L171)
-
 ### beginProgress
 
 `beginProgress(): () => void` · [value source](../../ui/src/shared/feedback.ts#L91)
-
-### buildVisibleTreeRows
-
-`buildVisibleTreeRows(state: TreePickerState, selected: string[], multiple: boolean): VisibleTreeRow[]` · [value source](../../ui/src/shared/treePicker.ts#L139)
-
-### claimPendingWrite
-
-`claimPendingWrite(collectionUrl: string, ids: Iterable<string>): () => void` · [value source](../../ui/src/shared/writeState.ts#L38)
-
-### classifyWriteReply
-
-`classifyWriteReply<TData extends WritePayload>(reply?: WriteReply<TData>): ClassifiedWriteOutcome<TData>` · [value source](../../ui/src/shared/writeState.ts#L102)
-
-### computeChartGeometry
-
-`computeChartGeometry(seriesList: readonly ChartSeries[], hiddenKeys: ReadonlySet<string>, options: { width?: number; height?: number; stacked?: boolean; formatValue?: (v: number) => string } = {}): ChartGeometry` · [value source](../../ui/src/shared/chart.ts#L189)
 
 ### confirmAction
 
 `confirmAction(request: ConfirmationRequest): Promise<boolean>` · [value source](../../ui/src/shared/feedback.ts#L79)
 
-### createBatchEditor
-
-`createBatchEditor(initial: BatchEditDescriptor | null | undefined, options: BatchEditorOptions = {}): BatchEditorController` · [value source](../../ui/src/shared/batchEditor.ts#L205)
-
-### createCommandEditorState
-
-`createCommandEditorState(initial: Values, options: CommandEditorOptions)` · [value source](../../ui/src/shared/commandEditor.ts#L27)
-
-### createGalleryEditor
-
-`createGalleryEditor(initial: GalleryState, options: GalleryEditorOptions = {})` · [value source](../../ui/src/shared/galleryEditor.ts#L164)
-
-### createProfileForm
-
-`createProfileForm(initial: ProfileFormDescriptor, options: { request?: ProfileFormRequestFn notifyOnOutcome?: boolean onSaved?: (form: ProfileFormDescriptor) => void } = {}): ProfileFormController` · [value source](../../ui/src/shared/profileForm.ts#L144)
-
-### createSectionEditorState
-
-`createSectionEditorState(initial: SectionDescriptor, options: StandaloneSectionOptions = {})` · [value source](../../ui/src/shared/sectionEditor.ts#L230)
-
-### createTreePicker
-
-`createTreePicker(onChange?: () => void)` · [value source](../../ui/src/shared/treePicker.ts#L186)
-
-### createWriteState
-
-`createWriteState<TConflict = unknown>(options: WriteStateOptions = {}): WriteEngine<TConflict>` · [value source](../../ui/src/shared/writeState.ts#L180)
-
-### defaultChartValueFormat
-
-`defaultChartValueFormat(value: number): string` · [value source](../../ui/src/shared/chart.ts#L112)
-
 ### defaultLocales
 
 `defaultLocales` · [value source](../../ui/src/shared/locale.ts#L30)
 
-### diffProfileValues
-
-`diffProfileValues(baseline: ProfileValues, draft: ProfileValues, editableKeys: readonly string[], fieldMap: ReadonlyMap<string, ProfileField>): ProfileValues` · [value source](../../ui/src/shared/profileForm.ts#L89)
-
-Computes a sparse typed PATCH map from baseline -&#62; draft for editableKeys: - Unchanged keys are omitted. - Booleans emit true/false. - Optional dates cleared to "" emit explicit null. - Text, textarea, and select cleared to "" emit "".
-
 ### ensureLocale
 
 `ensureLocale(language: Language): Promise<void>` · [value source](../../ui/src/shared/locale.ts#L60)
-
-### focusFirstInvalid
-
-`focusFirstInvalid(container: HTMLElement | null | undefined, summarySelector = '[data-validation-summary], [role="alert"]'): boolean` · [value source](../../ui/src/shared/writeState.ts#L66)
-
-Focus the first invalid control inside container, or fallback to a summary/status target.
-
-### formatBatchValue
-
-`formatBatchValue(col: BatchEditColumn, value: FieldValue | undefined, language: Language): string` · [value source](../../ui/src/shared/batchEditor.ts#L193)
-
-### formatProfileValue
-
-`formatProfileValue(field: ProfileField, value: unknown, language: Language): string` · [value source](../../ui/src/shared/profileForm.ts#L30)
-
-### groupProfileFields
-
-`groupProfileFields(fields: ProfileField[], sections?: ProfileSection[], allowedKeys?: ReadonlySet<string>): ResolvedProfileSection[]` · [value source](../../ui/src/shared/profileForm.ts#L55)
-
-### hasOverlappingWrite
-
-`hasOverlappingWrite(collectionUrl: string, ids: Iterable<string>, writes = pending): boolean` · [value source](../../ui/src/shared/writeState.ts#L31)
 
 ### mountFlint
 
@@ -959,10 +807,6 @@ Focus the first invalid control inside container, or fallback to a summary/statu
 `panelRequest<T = unknown>(url: string, options: PanelRequestOptions = {})` · [value source](../../ui/src/shared/panelRequest.ts#L28)
 
 Send a JSON request to a server-provided panel URL. Check response.ok before using data.
-
-### pendingWritesSnapshot
-
-`pendingWritesSnapshot(): PendingWrite[]` · [value source](../../ui/src/shared/writeState.ts#L22)
 
 ### readGridWorkspace
 
@@ -1002,23 +846,9 @@ Registers custom client-side commands into the Cmd/Ctrl+K search palette. Return
 
 `resolveIcon(name?: string): ResolvedIcon` · [value source](../../ui/src/shared/icons.ts#L83)
 
-### restoreFocus
-
-`restoreFocus(primary?: FocusTarget, fallback?: FocusTarget): boolean` · [value source](../../ui/src/shared/writeState.ts#L58)
-
-Restore focus to primary if still connected and enabled, otherwise fallback.
-
 ### saveGridWorkspace
 
 `saveGridWorkspace(props: ShellProps, key: string, value: GridPreferences)` · [value source](../../ui/src/shared/gridViews.ts#L26)
-
-### selectedTreeIds
-
-`selectedTreeIds(value: ChoiceValue | undefined, multiple: boolean): string[]` · [value source](../../ui/src/shared/treePicker.ts#L114)
-
-### subscribePendingWrites
-
-`subscribePendingWrites(fn: () => void): () => void` · [value source](../../ui/src/shared/writeState.ts#L26)
 
 ### useCommandEditor
 
@@ -1133,6 +963,258 @@ Default exports addressed by package specifiers or absolute paths. Extension pag
 ### datagrid.visibleGridColumns
 
 `visibleGridColumns<T extends { key: string }>(columns: readonly T[], layout?: GridLayout): T[]` · [value source](../../ui/src/datagrid/layout.ts#L33)
+
+## @assurrussa/flint-react/controllers
+
+### controllers.BatchEditRecordInput
+
+`interface BatchEditRecordInput { id: string; revision: string; values: Record<string, FieldValue>; }` · [type source](../../ui/src/shared/batchEditor.ts#L31)
+
+### controllers.BatchEditRefreshReason
+
+`type BatchEditRefreshReason = 'applied' | 'denied' | 'unknown' | 'manual';` · [type source](../../ui/src/shared/batchEditor.ts#L21)
+
+### controllers.BatchEditRowMeta
+
+`interface BatchEditRowMeta { group?: string; id: string; label?: string; values?: Record<string, unknown>; }` · [type source](../../ui/src/shared/batchEditor.ts#L23)
+
+### controllers.BatchEditorController
+
+`interface BatchEditorController { getState: () => BatchEditorState; subscribe: (fn: () => void) => () => void; sync: (descriptor: BatchEditDescriptor | null | undefined) => void; cellValue: (rowId: string, fieldKey: string) => FieldValue; baselineValue: (rowId: string, fieldKey: string) => FieldValue; isCellDirty: (rowId: string, fieldKey: string) => boolean; setCell: (rowId: string, fieldKey: string, value: FieldValue) => void; revertCell: (rowId: string, fieldKey: string) => void; fillColumn: (fieldKey: string, value: FieldValue, rowIds?: string[]) => number; discardAll: () => void; buildRecords: () => BatchEditRecordInput[]; requestPreview: () => Promise<boolean>; closePreview: () => void; applyPreview: () => Promise<boolean>; resolveConflictRow: (rowId: string, action: 'keep' | 'accept') => void; reloadAfterUnknown: () => Promise<void>; checkAgain: () => Promise<void>; dispose: () => void; }` · [type source](../../ui/src/shared/batchEditor.ts#L69)
+
+### controllers.BatchEditorOptions
+
+`interface BatchEditorOptions { collectionUrl?: string; request?: BatchEditorRequestFn; notifyOnOutcome?: boolean; onRefresh?: (reason: BatchEditRefreshReason) => void | Promise<BatchEditDescriptor | null | undefined | void>; }` · [type source](../../ui/src/shared/batchEditor.ts#L44)
+
+### controllers.BatchEditorRequestFn
+
+`interface BatchEditorRequestFn { <T = unknown>(url: string, options?: PanelRequestOptions): Promise<{ response: { status: number; headers?: Headers; ok: boolean; }; data?: T; }>; }` · [type source](../../ui/src/shared/batchEditor.ts#L37)
+
+### controllers.BatchEditorState
+
+`interface BatchEditorState { descriptor: BatchEditDescriptor | null; drafts: Record<string, Record<string, FieldValue>>; baselines: Record<string, BatchEditRow>; preview: BatchEditPreview | null; cellErrors: Record<string, Record<string, string>>; cellCodes: Record<string, Record<string, string>>; conflicts: BatchEditConflict[]; write: WriteState<BatchEditConflict[]>; dirtyRowIds: string[]; dirtyRowCount: number; dirtyCellCount: number; hasDraft: boolean; unavailable?: boolean; checking?: boolean; frozen: boolean; }` · [type source](../../ui/src/shared/batchEditor.ts#L51)
+
+### controllers.ClassifiedWriteOutcome
+
+`type ClassifiedWriteOutcome<TData = WritePayload> = { kind: 'ok'; status: number; data: TData; } | { kind: 'validation'; status: 422; data: TData; } | { kind: 'conflict'; status: 409; data: TData; } | { kind: 'denied'; status: 401 | 403 | 404 | 419; data: TData; notice?: Notification; } | { kind: 'error'; status: number; data: TData; notice?: Notification; } | { kind: 'unknown'; status: number; data: TData; notice?: Notification; };` · [type source](../../ui/src/shared/writeState.ts#L94)
+
+### controllers.CommandApplyRequest
+
+`interface CommandApplyRequest extends CommandPreviewRequest { readonly version: string; readonly requestId: string; }` · [type source](../../ui/src/shared/commandEditor.ts#L10)
+
+### controllers.CommandConfirmation
+
+`interface CommandConfirmation { version: string; summary: string; }` · [type source](../../ui/src/shared/commandEditor.ts#L15)
+
+### controllers.CommandEditorOptions
+
+`interface CommandEditorOptions { preview(request: CommandPreviewRequest): Promise<WriteReply<WritePayload & Partial<CommandConfirmation>>>; apply(request: CommandApplyRequest): Promise<WriteReply<WritePayload & { applied?: boolean; }>>; idempotent?: boolean; }` · [type source](../../ui/src/shared/commandEditor.ts#L20)
+
+### controllers.CommandEditorState
+
+`type CommandEditorState = ReturnType<ReturnType<typeof createCommandEditorState>['getState']>;` · [type source](../../ui/src/shared/commandEditor.ts#L147)
+
+### controllers.CommandPreviewRequest
+
+`interface CommandPreviewRequest { readonly values: Readonly<Values>; readonly signal: AbortSignal; }` · [type source](../../ui/src/shared/commandEditor.ts#L5)
+
+### controllers.FocusTarget
+
+`type FocusTarget = HTMLElement | null | undefined | (() => HTMLElement | null | undefined);` · [type source](../../ui/src/shared/writeState.ts#L50)
+
+### controllers.GalleryDraftItem
+
+`interface GalleryDraftItem { uid: string; status: 'saved' | 'staged' | 'uploading' | 'failed'; id?: string; revision?: string; uploadReceipt?: string; label: string; mime?: string; kind: 'image' | 'video' | 'file'; previewUrl?: string; downloadUrl?: string; localObjectUrl?: string; file?: File; error?: string; removed?: boolean; }` · [type source](../../ui/src/shared/galleryEditor.ts#L10)
+
+### controllers.GalleryEditorController
+
+`type GalleryEditorController = ReturnType<typeof createGalleryEditor>;` · [type source](../../ui/src/shared/galleryEditor.ts#L467)
+
+### controllers.GalleryEditorOptions
+
+`interface GalleryEditorOptions { uploadFile?: (url: string, file: File, signal: AbortSignal) => Promise<StagedGalleryUpload>; saveGallery?: (url: string, body: unknown, signal: AbortSignal) => Promise<WriteReply<GallerySavePayload>>; loadGallery?: (url: string, signal: AbortSignal) => Promise<GalleryState>; onSaved?: (gallery: GalleryState) => void; }` · [type source](../../ui/src/shared/galleryEditor.ts#L46)
+
+### controllers.GalleryEditorState
+
+`interface GalleryEditorState { field: string; revision: string; items: GalleryDraftItem[]; coverUid?: string; upload?: GalleryUploadConfig; minItems: number; maxItems: number; allowCover: boolean; canUpload: boolean; canSave: boolean; canDelete: boolean; dirty: boolean; busyUploading: boolean; announcement: string; conflictCurrent?: GalleryState; write: WriteState; }` · [type source](../../ui/src/shared/galleryEditor.ts#L27)
+
+### controllers.PendingWrite
+
+`interface PendingWrite { href: string; collectionUrl: string; ids: Set<string>; }` · [type source](../../ui/src/shared/writeState.ts#L8)
+
+### controllers.ProfileFormController
+
+`interface ProfileFormController { getState: () => ProfileFormState; subscribe: (fn: () => void) => () => void; setField: (key: string, value: ProfileValue) => void; reset: (form?: ProfileFormDescriptor) => void; submit: () => Promise<boolean>; dispose: () => void; }` · [type source](../../ui/src/shared/profileForm.ts#L135)
+
+### controllers.ProfileFormRequestFn
+
+`interface ProfileFormRequestFn { <T = unknown>(url: string, options?: PanelRequestOptions): Promise<{ response: { status: number; headers?: Headers; ok: boolean; }; data?: T; }>; }` · [type source](../../ui/src/shared/profileForm.ts#L114)
+
+### controllers.ProfileFormState
+
+`interface ProfileFormState { fields: ProfileField[]; sections?: ProfileSection[]; baseline: ProfileValues; draft: ProfileValues; hasChanges: boolean; write: WriteState; }` · [type source](../../ui/src/shared/profileForm.ts#L126)
+
+### controllers.ResolvedProfileSection
+
+`interface ResolvedProfileSection { key: string; title: string; titles?: Localized; description?: string; descriptions?: Localized; fields: ProfileField[]; }` · [type source](../../ui/src/shared/profileForm.ts#L46)
+
+### controllers.SectionRequest
+
+`interface SectionRequest { readonly key: string; readonly targetKey?: string; readonly version: string; readonly values: Readonly<Values>; readonly changes: Readonly<Values>; readonly signal: AbortSignal; }` · [type source](../../ui/src/shared/sectionEditor.ts#L197)
+
+### controllers.SectionResponse
+
+`interface SectionResponse extends SectionResult { targetKey?: string; values?: Values; version?: string; }` · [type source](../../ui/src/shared/sectionEditor.ts#L206)
+
+### controllers.StandaloneSectionOptions
+
+`interface StandaloneSectionOptions { load?: (request: SectionRequest) => Promise<WriteReply<SectionResponse>>; save?: (request: SectionRequest) => Promise<WriteReply<SectionResponse>>; onSaved?: (section: SectionDescriptor, result: SectionResult) => void; onRebased?: (section: SectionDescriptor) => void; stoppedMessage?: string; }` · [type source](../../ui/src/shared/sectionEditor.ts#L212)
+
+### controllers.StandaloneSectionState
+
+`interface StandaloneSectionState { section: SectionDescriptor; values: Values; phase: WritePhase; dirty: boolean; loading: boolean; saving: boolean; stopped: boolean; canSave: boolean; conflict?: SectionDescriptor; errors: Record<string, string>; errorCodes: Record<string, string>; errorParams: Record<string, Parameters>; message: string; validation: number; }` · [type source](../../ui/src/shared/sectionEditor.ts#L180)
+
+### controllers.TreeNode
+
+`interface TreeNode { id: string; parentId?: string | null; label: string; hasChildren: boolean; selectable: boolean; disabledReason?: string; path?: string[]; }` · [type source](../../ui/src/shared/treePicker.ts#L4)
+
+### controllers.TreePage
+
+`interface TreePage { nodes: TreeNode[]; truncated?: boolean; }` · [type source](../../ui/src/shared/treePicker.ts#L14)
+
+### controllers.TreePickerController
+
+`type TreePickerController = ReturnType<typeof createTreePicker>;` · [type source](../../ui/src/shared/treePicker.ts#L439)
+
+### controllers.TreePickerState
+
+`interface TreePickerState { open: boolean; term: string; loadingRoots: boolean; searching: boolean; loadingParents: Record<string, boolean>; error?: string; truncated: boolean; roots: TreeNode[]; childrenByParent: Record<string, TreeNode[]>; searchResults: TreeNode[]; expanded: Record<string, boolean>; activeId?: string; labels: Record<string, string>; }` · [type source](../../ui/src/shared/treePicker.ts#L48)
+
+### controllers.TreeSource
+
+`type TreeSource = string | ((query: { parent?: string; q?: string; }, signal: AbortSignal) => Promise<TreePage>);` · [type source](../../ui/src/shared/treePicker.ts#L19)
+
+### controllers.VisibleTreeRow
+
+`interface VisibleTreeRow { node: TreeNode; level: number; expanded: boolean; loading: boolean; selected: boolean; indeterminate: boolean; }` · [type source](../../ui/src/shared/treePicker.ts#L39)
+
+### controllers.WriteEngine
+
+`interface WriteEngine<TConflict = unknown> { getState: () => WriteState<TConflict>; subscribe: (fn: () => void) => () => void; markDirty: (fieldKey?: string) => void; markClean: () => void; clearError: (fieldKey?: string) => void; setConfirmation: (token?: string) => void; isOverlapping: (ids?: Iterable<string>) => boolean; runPreview: <TData extends WritePayload>(task: (signal: AbortSignal) => Promise<WriteReply<TData>>, options?: WriteRunOptions<TData, TConflict>) => Promise<ClassifiedWriteOutcome<TData> | undefined>; runWrite: <TData extends WritePayload>(task: (signal: AbortSignal) => Promise<WriteReply<TData>>, options?: WriteRunOptions<TData, TConflict>) => Promise<ClassifiedWriteOutcome<TData> | undefined>; resolveConflict: (keepDraft: boolean, apply?: () => void) => void; acknowledge: () => void; reset: () => void; abort: () => void; }` · [type source](../../ui/src/shared/writeState.ts#L158)
+
+### controllers.WritePayload
+
+`interface WritePayload extends FailureDetails { code?: string; message?: string; params?: Parameters; errors?: Record<string, string>; errorCodes?: Record<string, string>; errorParams?: Record<string, Parameters>; notification?: unknown; }` · [type source](../../ui/src/shared/writeState.ts#L78)
+
+### controllers.WritePhase
+
+`type WritePhase = 'idle' | 'dirty' | 'previewing' | 'saving' | 'conflict' | 'error' | 'unknown';` · [type source](../../ui/src/shared/writeState.ts#L6)
+
+### controllers.WriteReply
+
+`interface WriteReply<TData = WritePayload> { status: number; headers?: Headers; data?: TData; }` · [type source](../../ui/src/shared/writeState.ts#L88)
+
+### controllers.WriteRunOptions
+
+`interface WriteRunOptions<TData extends WritePayload, TConflict> { ids?: Iterable<string>; verify?: (data: TData) => boolean; previewError?: string; extractConflict?: (data: TData) => TConflict | undefined; notifySuccess?: boolean; onSuccess?: (data: TData, staleEdit: boolean) => void; onConflict?: (conflict: TConflict | undefined, data: TData) => void; onDenied?: (status: number, data: TData) => void; onValidation?: (data: TData, staleEdit: boolean) => void; onUnknown?: (data: TData) => void; }` · [type source](../../ui/src/shared/writeState.ts#L143)
+
+### controllers.WriteState
+
+`interface WriteState<TConflict = unknown> { phase: WritePhase; busy: boolean; dirty: boolean; stopped: boolean; epoch: number; editEpoch: number; message: string; code?: string; params?: Parameters; errors: Record<string, string>; errorCodes: Record<string, string>; errorParams: Record<string, Parameters>; conflict?: TConflict; confirmation?: string; validation: number; denied?: number; }` · [type source](../../ui/src/shared/writeState.ts#L118)
+
+### controllers.WriteStateOptions
+
+`interface WriteStateOptions { collectionUrl?: string; ids?: () => Iterable<string>; notifyOnOutcome?: boolean; }` · [type source](../../ui/src/shared/writeState.ts#L137)
+
+### controllers.batchEditRowLabel
+
+`batchEditRowLabel(row: BatchEditRowMeta): string` · [value source](../../ui/src/shared/batchEditor.ts#L171)
+
+### controllers.buildVisibleTreeRows
+
+`buildVisibleTreeRows(state: TreePickerState, selected: string[], multiple: boolean): VisibleTreeRow[]` · [value source](../../ui/src/shared/treePicker.ts#L139)
+
+### controllers.claimPendingWrite
+
+`claimPendingWrite(collectionUrl: string, ids: Iterable<string>): () => void` · [value source](../../ui/src/shared/writeState.ts#L38)
+
+### controllers.classifyWriteReply
+
+`classifyWriteReply<TData extends WritePayload>(reply?: WriteReply<TData>): ClassifiedWriteOutcome<TData>` · [value source](../../ui/src/shared/writeState.ts#L102)
+
+### controllers.createBatchEditor
+
+`createBatchEditor(initial: BatchEditDescriptor | null | undefined, options: BatchEditorOptions = {}): BatchEditorController` · [value source](../../ui/src/shared/batchEditor.ts#L205)
+
+### controllers.createCommandEditorState
+
+`createCommandEditorState(initial: Values, options: CommandEditorOptions)` · [value source](../../ui/src/shared/commandEditor.ts#L27)
+
+### controllers.createGalleryEditor
+
+`createGalleryEditor(initial: GalleryState, options: GalleryEditorOptions = {})` · [value source](../../ui/src/shared/galleryEditor.ts#L164)
+
+### controllers.createProfileForm
+
+`createProfileForm(initial: ProfileFormDescriptor, options: { request?: ProfileFormRequestFn notifyOnOutcome?: boolean onSaved?: (form: ProfileFormDescriptor) => void } = {}): ProfileFormController` · [value source](../../ui/src/shared/profileForm.ts#L144)
+
+### controllers.createSectionEditorState
+
+`createSectionEditorState(initial: SectionDescriptor, options: StandaloneSectionOptions = {})` · [value source](../../ui/src/shared/sectionEditor.ts#L230)
+
+### controllers.createTreePicker
+
+`createTreePicker(onChange?: () => void)` · [value source](../../ui/src/shared/treePicker.ts#L186)
+
+### controllers.createWriteState
+
+`createWriteState<TConflict = unknown>(options: WriteStateOptions = {}): WriteEngine<TConflict>` · [value source](../../ui/src/shared/writeState.ts#L180)
+
+### controllers.diffProfileValues
+
+`diffProfileValues(baseline: ProfileValues, draft: ProfileValues, editableKeys: readonly string[], fieldMap: ReadonlyMap<string, ProfileField>): ProfileValues` · [value source](../../ui/src/shared/profileForm.ts#L89)
+
+Computes a sparse typed PATCH map from baseline -&#62; draft for editableKeys: - Unchanged keys are omitted. - Booleans emit true/false. - Optional dates cleared to "" emit explicit null. - Text, textarea, and select cleared to "" emit "".
+
+### controllers.focusFirstInvalid
+
+`focusFirstInvalid(container: HTMLElement | null | undefined, summarySelector = '[data-validation-summary], [role="alert"]'): boolean` · [value source](../../ui/src/shared/writeState.ts#L66)
+
+Focus the first invalid control inside container, or fallback to a summary/status target.
+
+### controllers.formatBatchValue
+
+`formatBatchValue(col: BatchEditColumn, value: FieldValue | undefined, language: Language): string` · [value source](../../ui/src/shared/batchEditor.ts#L193)
+
+### controllers.formatProfileValue
+
+`formatProfileValue(field: ProfileField, value: unknown, language: Language): string` · [value source](../../ui/src/shared/profileForm.ts#L30)
+
+### controllers.groupProfileFields
+
+`groupProfileFields(fields: ProfileField[], sections?: ProfileSection[], allowedKeys?: ReadonlySet<string>): ResolvedProfileSection[]` · [value source](../../ui/src/shared/profileForm.ts#L55)
+
+### controllers.hasOverlappingWrite
+
+`hasOverlappingWrite(collectionUrl: string, ids: Iterable<string>, writes = pending): boolean` · [value source](../../ui/src/shared/writeState.ts#L31)
+
+### controllers.pendingWritesSnapshot
+
+`pendingWritesSnapshot(): PendingWrite[]` · [value source](../../ui/src/shared/writeState.ts#L22)
+
+### controllers.restoreFocus
+
+`restoreFocus(primary?: FocusTarget, fallback?: FocusTarget): boolean` · [value source](../../ui/src/shared/writeState.ts#L58)
+
+Restore focus to primary if still connected and enabled, otherwise fallback.
+
+### controllers.selectedTreeIds
+
+`selectedTreeIds(value: ChoiceValue | undefined, multiple: boolean): string[]` · [value source](../../ui/src/shared/treePicker.ts#L114)
+
+### controllers.subscribePendingWrites
+
+`subscribePendingWrites(fn: () => void): () => void` · [value source](../../ui/src/shared/writeState.ts#L26)
 
 ## @assurrussa/flint-react/form
 

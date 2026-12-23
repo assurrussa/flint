@@ -53,6 +53,9 @@ func Locale(options ...LocaleOptions) Module { return locale.New(options...) }
 // ProfileIdentity contains the public information displayed by Flint.
 type ProfileIdentity = profile.Identity
 
+// ProfileRole describes one visible assignment on ProfileIdentity.
+type ProfileRole = profile.Role
+
 // ProfileFieldKind selects the typed input control for a profile field.
 type ProfileFieldKind = profile.FieldKind
 
