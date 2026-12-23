@@ -42,6 +42,7 @@ func historyEvents(t *testing.T, ctx context.Context, j *audit.Journal, count in
 }
 
 func TestHistoryOrdersRepeaterAndActionBatches(t *testing.T) {
+	t.Parallel()
 	ctx, _, p := basketFixture(t)
 	ctx, j := journalFixture(t, ctx)
 	def, opts := p.definition()
@@ -103,6 +104,7 @@ func TestHistoryOrdersRepeaterAndActionBatches(t *testing.T) {
 }
 
 func TestHistoryMaskedUpdateKeepsOnlyEvent(t *testing.T) {
+	t.Parallel()
 	ctx, _, p := basketFixture(t)
 	ctx, j := journalFixture(t, ctx)
 	def, opts := p.definition()
@@ -125,6 +127,7 @@ func TestHistoryMaskedUpdateKeepsOnlyEvent(t *testing.T) {
 }
 
 func TestHistoryOnlyUsesCommittedResult(t *testing.T) {
+	t.Parallel()
 	ctx, _, p := basketFixture(t)
 	ctx, j := journalFixture(t, ctx)
 	def, opts := p.definition()
@@ -177,6 +180,7 @@ func TestHistoryOnlyUsesCommittedResult(t *testing.T) {
 }
 
 func TestHistoryRestoreChecksUnderLock(t *testing.T) {
+	t.Parallel()
 	ctx, _, p := basketFixture(t)
 	ctx, j := journalFixture(t, ctx)
 	def, opts := p.definition()
@@ -254,6 +258,7 @@ func TestHistoryRestoreChecksUnderLock(t *testing.T) {
 }
 
 func TestHistoryRejectsConflictingMasksForOneColumn(t *testing.T) {
+	t.Parallel()
 	_, _, p := basketFixture(t)
 	def, opts := p.definition()
 	def.Fields = append(def.Fields, fields.Text("label", "Label", fields.Column("name")))
@@ -270,6 +275,7 @@ func TestHistoryRejectsConflictingMasksForOneColumn(t *testing.T) {
 }
 
 func TestHistoryRefusesRawValuesBehindDisplayFormatters(t *testing.T) {
+	t.Parallel()
 	for _, field := range []resource.Field{
 		fields.Text("name", "Name", fields.DisplayUsing(func(initialProduct) string { return "private" })),
 		fields.Text("title", "Title"),
@@ -294,6 +300,7 @@ func TestHistoryRefusesRawValuesBehindDisplayFormatters(t *testing.T) {
 }
 
 func TestHistoryRepeaterExcludesHiddenAndFormattedValues(t *testing.T) {
+	t.Parallel()
 	ctx, _, policy := basketFixture(t)
 	ctx, j := journalFixture(t, ctx)
 	def, opts := policy.definition()
@@ -327,6 +334,7 @@ func TestHistoryRepeaterExcludesHiddenAndFormattedValues(t *testing.T) {
 }
 
 func TestHistoryRelationsWriteEventsWithoutVersions(t *testing.T) {
+	t.Parallel()
 	ctx := articleFixture(t, new(atomic.Int32))
 	ctx, j := journalFixture(t, ctx)
 	resources := articleResources(t, &editorialAccess{})
@@ -432,6 +440,7 @@ func checkHistoryTransitions(t *testing.T, dsn string, driver db.Driver) {
 }
 
 func TestHistoryLogViewIsExplicitAndSeparateFromReadingHistory(t *testing.T) {
+	t.Parallel()
 	ctx, _, p := basketFixture(t)
 	def, opts := p.definition()
 	opts.History = laravelmodel.History[basket]().Fields("name").TrackViews()
@@ -465,6 +474,7 @@ func TestHistoryLogViewIsExplicitAndSeparateFromReadingHistory(t *testing.T) {
 }
 
 func TestHistoryRepeaterRechecksMembership(t *testing.T) {
+	t.Parallel()
 	ctx, _, p := basketFixture(t)
 	ctx, _ = journalFixture(t, ctx)
 	def, opts := p.definition()
@@ -506,6 +516,7 @@ func TestHistoryRepeaterRechecksMembership(t *testing.T) {
 }
 
 func TestHistoryRefusesUnknownAndUnavailableFields(t *testing.T) {
+	t.Parallel()
 	_, _, p := basketFixture(t)
 	def, opts := p.definition()
 	def.Fields[0].HideOnDetail = true

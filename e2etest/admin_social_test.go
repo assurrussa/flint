@@ -133,6 +133,7 @@ func TestSocialMFA(t *testing.T) {
 }
 
 func TestSocialExpiredAndInvalidEvidence(t *testing.T) {
+	t.Parallel()
 	app, _, account, _ := socialFixture(t, flint.MFARequired, false, true)
 	for _, id := range []string{"", socialSubject, "other"} {
 		client := app.FakeSocial(social.GitHub, &social.Profile{ID: id, Email: account.Email, EmailVerified: true}).
@@ -148,6 +149,7 @@ func TestSocialExpiredAndInvalidEvidence(t *testing.T) {
 }
 
 func TestSocialProviderRetirement(t *testing.T) {
+	t.Parallel()
 	app, ctx, a, _ := socialFixture(t, flint.MFAOff, false, false)
 	client := app.FakeSocial(social.GitHub, &social.Profile{ID: socialSubject}).Client.WithoutRedirects()
 	begin := func() *http.Cookie {
@@ -237,6 +239,7 @@ func TestExternalLoginRequiresCurrentEmail(t *testing.T) {
 }
 
 func TestSocialBuiltinsRejectApplicationOverrides(t *testing.T) {
+	t.Parallel()
 	for _, driver := range []social.Provider{social.Google, social.GitHub, social.Microsoft} {
 		panel := flint.New(flint.Config{}, flint.IndependentAuth(flint.IndependentAuthConfig{
 			SocialProviders: []flint.SocialProvider{{Driver: driver, Label: "Login"}},
@@ -251,6 +254,7 @@ func TestSocialBuiltinsRejectApplicationOverrides(t *testing.T) {
 }
 
 func TestSocialExpiryDuringExchange(t *testing.T) {
+	t.Parallel()
 	client, _, _ := sessionBackend{}.socialExchangeFixture(t, false, func(app *laraveltest.Client) {
 		app.Travel(5 * time.Minute)
 	})

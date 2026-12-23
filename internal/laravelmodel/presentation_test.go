@@ -90,6 +90,7 @@ func TestFormTabsAcceptNativeRelations(t *testing.T) {
 }
 
 func TestLazyDetailRequiresRevision(t *testing.T) {
+	t.Parallel()
 	def := presentationExample()
 	def.Concurrency = resource.Concurrency{}
 	def.Presentation.LazyDetail = true

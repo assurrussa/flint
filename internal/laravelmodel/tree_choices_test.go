@@ -156,6 +156,7 @@ func setupTreeCategoryFixture(t *testing.T) (context.Context, laravelmodel.Compi
 }
 
 func TestTreeChoicesScopeCyclesSelfRefAndLeafOnly(t *testing.T) {
+	t.Parallel()
 	ctx, compiledCats, treeSrc := setupTreeCategoryFixture(t)
 	if !treeSrc.HasTreeFields() {
 		t.Fatal("expected HasTreeFields() == true")
@@ -230,6 +231,7 @@ func TestTreeChoicesScopeCyclesSelfRefAndLeafOnly(t *testing.T) {
 }
 
 func TestTreeChoicesBelongsToManyLeafOnlyAndScopedSubtree(t *testing.T) {
+	t.Parallel()
 	client := laraveltest.New(t, laravel.Options{Drivers: []db.Driver{sqlite.Driver}}, laraveltest.Env(map[string]string{
 		"DATABASE_URL": "sqlite:" + filepath.Join(t.TempDir(), "tree-many.sqlite"),
 	}))

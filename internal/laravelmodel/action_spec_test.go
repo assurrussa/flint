@@ -84,6 +84,7 @@ func specCancel() FormActionSpec[specRecord, cancelInput] {
 }
 
 func TestActionSpecPrivateOutputs(t *testing.T) {
+	t.Parallel()
 	s := actionSpecStore(t)
 	action, err := specConfirm().bindAction(s)
 	if err != nil {
@@ -161,6 +162,7 @@ func TestActionSpecInput(t *testing.T) {
 }
 
 func TestActionSpecBulkInput(t *testing.T) {
+	t.Parallel()
 	action, err := specCancel().Handle(func(_ context.Context, _ specRecord, in cancelInput) (map[string]any, error) {
 		if in.Reason != "request" || !in.Notify || in.Quantity == nil || *in.Quantity != 4 ||
 			!slices.Equal(in.Recipients.V, []string{"customer"}) {
@@ -193,6 +195,7 @@ func TestActionSpecBulkInput(t *testing.T) {
 }
 
 func TestActionSpecPublicMetadata(t *testing.T) {
+	t.Parallel()
 	spec := specCancel()
 	action, err := spec.bindAction(actionSpecStore(t))
 	if err != nil {
@@ -270,6 +273,7 @@ func TestActionSpecInvalidDeclaration(t *testing.T) {
 }
 
 func TestActionSpecProtectedColumns(t *testing.T) {
+	t.Parallel()
 	s := actionSpecStore(t,
 		fields.Integer("id", "ID"),
 		fields.Integer("revision", "Revision"),
@@ -286,6 +290,7 @@ func TestActionSpecProtectedColumns(t *testing.T) {
 }
 
 func TestActionSpecDependentFields(t *testing.T) {
+	t.Parallel()
 	s := actionSpecStore(t)
 	deny := func(key string) {
 		t.Helper()

@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -34,9 +35,17 @@ import (
 
 const keySettings = "/admin/settings/mcp-keys"
 
+var (
+	mcpStarterOnce   sync.Once
+	mcpStarterBinDir string
+	mcpStarterBin    string
+	errMCPStarter    error
+)
+
 const mcpCommand = "flint:mcp"
 
 func TestStarterMCPStdio(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	binary := mcpTestBinary(t, dir)
 	browser, env, setMCPUse := mcpBrowser(t, dir, false)
@@ -157,7 +166,15 @@ func checkMCPInterrupt(ctx context.Context, t *testing.T, binary, dir, command s
 	}
 }
 
-func mcpTestBinary(t *testing.T, dir string) string {
+func TestMain(m *testing.M) {
+	code := m.Run()
+	if mcpStarterBinDir != "" {
+		_ = os.RemoveAll(mcpStarterBinDir)
+	}
+	os.Exit(code)
+}
+
+func mcpTestBinary(t *testing.T, _ string) string {
 	t.Helper()
 	if binary := os.Getenv("FLINT_TEST_STARTER_BIN"); binary != "" {
 		path, err := filepath.Abs(binary)
@@ -166,12 +183,28 @@ func mcpTestBinary(t *testing.T, dir string) string {
 		}
 		return path
 	}
-	path := filepath.Join(dir, "flint-starter")
-	build := exec.CommandContext(t.Context(), "go", "build", "-o", path, ".") // #nosec G204 -- private test directory.
-	if out, err := build.CombinedOutput(); err != nil {
-		t.Fatalf("build starter: %v\n%s", err, out)
+	mcpStarterOnce.Do(func() {
+		dir, err := os.MkdirTemp("", "flint-starter-mcp-bin-*")
+		if err != nil {
+			errMCPStarter = err
+			return
+		}
+		mcpStarterBinDir = dir
+		path := filepath.Join(dir, "flint-starter")
+		build := exec.CommandContext(t.Context(), "go", "build", "-o", path, ".") // #nosec G204 -- private test directory.
+		if out, err := build.CombinedOutput(); err != nil {
+			errMCPStarter = err
+			_ = os.RemoveAll(dir)
+			mcpStarterBinDir = ""
+			t.Logf("build starter output:\n%s", out)
+			return
+		}
+		mcpStarterBin = path
+	})
+	if errMCPStarter != nil {
+		t.Fatalf("build starter: %v", errMCPStarter)
 	}
-	return path
+	return mcpStarterBin
 }
 
 func mcpBrowser(t *testing.T, dir string, proposals bool) (managedTestBrowser, []string, func(bool)) {

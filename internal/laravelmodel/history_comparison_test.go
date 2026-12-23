@@ -13,6 +13,7 @@ import (
 )
 
 func TestHistoryCompareMaskedRepeater(t *testing.T) {
+	t.Parallel()
 	ctx, _, p := basketFixture(t)
 	ctx, j := journalFixture(t, ctx)
 	def, opts := p.definition()

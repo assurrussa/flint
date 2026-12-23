@@ -20,6 +20,7 @@ import (
 )
 
 func TestSectionHTTP(t *testing.T) {
+	t.Parallel()
 	h := newHistoryFixture(t, true)
 	const item = "/manage/products/1"
 	const path = item + "/sections/identity"
@@ -72,6 +73,7 @@ func TestSectionHTTP(t *testing.T) {
 }
 
 func TestSectionHookRollsBackHistory(t *testing.T) {
+	t.Parallel()
 	h := newHistoryFixture(t, true)
 	const item = "/manage/products/1"
 	form := h.client.Get(item + "/edit").AssertOK().AssertInertia("Flint/Resources/Form")
@@ -90,11 +92,13 @@ func TestSectionHookRollsBackHistory(t *testing.T) {
 }
 
 func TestSectionClientCompatibility(t *testing.T) {
+	t.Parallel()
 	p := flint.New(panelConfig(), flint.CRUD(historyResource()))
 	assertStartupError(t, p, "requires independent sections")
 }
 
 func TestEditSectionsOnCustomPage(t *testing.T) {
+	t.Parallel()
 	if _, err := flint.EditSections(nil, "products", "1", "identity"); !errors.Is(err, resource.ErrForbidden) {
 		t.Fatalf("unverified page request: %v", err)
 	}
@@ -217,6 +221,7 @@ func sectionPageClient(t *testing.T, opts flint.ModelOptions[historyProduct], si
 }
 
 func TestSingleSectionOnCustomPage(t *testing.T) {
+	t.Parallel()
 	if _, err := flint.EditSection(nil, "products", "1", "identity"); !errors.Is(err, resource.ErrForbidden) {
 		t.Fatalf("unverified request: %v", err)
 	}

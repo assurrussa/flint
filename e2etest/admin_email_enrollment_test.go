@@ -15,6 +15,7 @@ import (
 )
 
 func TestEmailVerificationBeforeMandatoryEnrollment(t *testing.T) {
+	t.Parallel()
 	box := make(accountRecoveryMailbox, 8)
 	app := policyBrowser(t, flint.AdminSecurityConfig{
 		MFA: flint.MFARequired, EmailVerification: flint.EmailVerificationRequired, Mail: box,
@@ -41,6 +42,7 @@ func TestEmailVerificationBeforeMandatoryEnrollment(t *testing.T) {
 }
 
 func TestEmailPolicyRejectsPendingEnrollment(t *testing.T) {
+	t.Parallel()
 	security := flint.AdminSecurityConfig{MFA: flint.MFARequired}
 	p := flint.New(flint.Config{}, flint.IndependentAuth(flint.IndependentAuthConfig{Security: security}))
 	options := appearanceAppOptions(t, p, policyPrefix)

@@ -11,6 +11,7 @@ import (
 )
 
 func TestDirectoryProjectsOnlyExactLocalIdentityAndPublicFields(t *testing.T) {
+	t.Parallel()
 	owner := panel.Principal{Namespace: panel.AdminNamespace, Subject: "1"}
 	host := panel.Principal{Namespace: "host", Subject: "2"}
 	snapshot := rbac.Snapshot{

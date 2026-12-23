@@ -88,6 +88,7 @@ func ExampleAccessPolicies_externalStaff() {
 }
 
 func TestStaffPoliciesReadOncePerRequest(t *testing.T) {
+	t.Parallel()
 	actor := flint.Principal{Namespace: "staff", Subject: "42"}
 	record := staffRecord{active: true, canReadReports: true}
 	var directoryErr error

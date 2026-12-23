@@ -1,5 +1,6 @@
 """Produce one statement profile for the public Flint package across Go modules."""
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 import os
@@ -9,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 
+from go_modules import SHARED_DB_ADAPTER, root_package_split, worker_count
 from release_modules import ADAPTER_DIRS
 
 GO = os.environ.get("GO", "go")
@@ -38,16 +40,15 @@ def environment(mode):
     return env
 
 
-def collect(module, mode, env, work, report, blocks):
-    profile = work / "module.cover"
-    targets = (".", "./e2etest") if mode == "root" else ("./...",)
-    cmd = [GO, "test", "-json", "-count=1", "-p=1", "-mod=readonly", "-covermode=atomic",
+def collect_slice(module, targets, env, profile, pkg_parallel=1):
+    cmd = [GO, "test", "-json", "-count=1", f"-p={pkg_parallel}", "-mod=readonly", "-covermode=atomic",
            "-run=.", "-skip=", "-short=false",
            "-coverpkg=" + PACKAGE, "-coverprofile=" + str(profile), *targets]
     print("Testing", module, flush=True)
     last = {}
     passed = 0
     skipped = []
+    redis_fanout = False
     with subprocess.Popen(cmd, cwd=module, env=env, stdout=subprocess.PIPE, text=True) as proc:
         for line in proc.stdout:
             event = json.loads(line)
@@ -65,12 +66,10 @@ def collect(module, mode, env, work, report, blocks):
             if action == "skip" and test:
                 skipped.append({"test": name, "reason": last.get(name, "skipped")})
             if test == "TestRedisFanoutBetweenProcesses" and action == "pass":
-                report["redisFanout"] = True
+                redis_fanout = True
         if proc.wait():
             sys.exit(f"Go checks failed in {module}")
-    if not passed:
-        sys.exit(f"No top-level tests passed in {module}")
-    report["modules"][module] = {"passedTopLevel": passed, "skipped": skipped}
+    local_blocks = Counter()
     with profile.open() as data:
         if next(data).strip() != "mode: atomic":
             sys.exit("Unexpected coverage mode")
@@ -78,7 +77,71 @@ def collect(module, mode, env, work, report, blocks):
             block, hits = line.rsplit(" ", 1)
             if block.rsplit("/", 1)[0] != PACKAGE:
                 sys.exit("Unexpected coverage package")
-            blocks[block] += int(hits)
+            local_blocks[block] += int(hits)
+    return module, passed, skipped, redis_fanout, local_blocks
+
+
+def collect_all(mode, env, work, report, blocks):
+    workers = worker_count(env, cap=6)
+    if mode == "root":
+        pkg_p = 2 if workers > 1 else 1
+        module, passed, skipped, redis_fanout, local_blocks = collect_slice(
+            ".", (".", "./e2etest"), env, work / "root.cover", pkg_parallel=pkg_p,
+        )
+        if not passed:
+            sys.exit(f"No top-level tests passed in {module}")
+        report["modules"][module] = {"passedTopLevel": passed, "skipped": skipped}
+        report["redisFanout"] = report["redisFanout"] or redis_fanout
+        blocks.update(local_blocks)
+        return
+
+    if workers <= 1:
+        for index, module in enumerate(MODULES):
+            mod, passed, skipped, redis_fanout, local_blocks = collect_slice(
+                module, ("./...",), env, work / f"module-{index}.cover", pkg_parallel=1,
+            )
+            if not passed:
+                sys.exit(f"No top-level tests passed in {mod}")
+            report["modules"][mod] = {"passedTopLevel": passed, "skipped": skipped}
+            report["redisFanout"] = report["redisFanout"] or redis_fanout
+            blocks.update(local_blocks)
+        return
+
+    shared, disjoint = root_package_split(GO, env)
+    pkg_p = max(2, (os.cpu_count() or 4) // 3)
+
+    def run_shared_chain():
+        results = [collect_slice(".", shared, env, work / "root-shared.cover", pkg_parallel=1)]
+        results.append(collect_slice(SHARED_DB_ADAPTER, ("./...",), env, work / "authhub.cover", pkg_parallel=1))
+        return results
+
+    tasks = [run_shared_chain]
+    if disjoint:
+        tasks.append(lambda: [collect_slice(".", disjoint, env, work / "root-disjoint.cover", pkg_parallel=pkg_p)])
+    for index, module in enumerate(MODULES[1:]):
+        if module == SHARED_DB_ADAPTER:
+            continue
+        tasks.append(
+            lambda m=module, i=index: [collect_slice(m, ("./...",), env, work / f"mod-{i}.cover", pkg_parallel=pkg_p)]
+        )
+
+    with ThreadPoolExecutor(max_workers=min(workers, len(tasks))) as pool:
+        futures = [pool.submit(task) for task in tasks]
+        grouped = [future.result() for future in futures]
+
+    per_module = {}
+    for batch in grouped:
+        for mod, passed, skipped, redis_fanout, local_blocks in batch:
+            entry = per_module.setdefault(mod, {"passedTopLevel": 0, "skipped": []})
+            entry["passedTopLevel"] += passed
+            entry["skipped"].extend(skipped)
+            report["redisFanout"] = report["redisFanout"] or redis_fanout
+            blocks.update(local_blocks)
+    for mod in MODULES:
+        entry = per_module.get(mod)
+        if not entry or not entry["passedTopLevel"]:
+            sys.exit(f"No top-level tests passed in {mod}")
+        report["modules"][mod] = entry
 
 
 def source_digest():
@@ -138,8 +201,7 @@ def main(mode):
     report["sourceSHA256"] = source_digest()
     blocks = Counter()
     with tempfile.TemporaryDirectory(prefix="flint-profiles-") as tmp:
-        for module in MODULES if mode == "all" else MODULES[:1]:
-            collect(module, mode, env, Path(tmp), report, blocks)
+        collect_all(mode, env, Path(tmp), report, blocks)
     if not blocks or (mode == "all" and not report["redisFanout"]):
         sys.exit("Incomplete coverage run")
     verify_sources(report)

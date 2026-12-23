@@ -88,6 +88,7 @@ func queueReplicaExport(t *testing.T, h historyFixture, key string) string {
 }
 
 func TestBackgroundSessionCheckedBeforePrincipalResolution(t *testing.T) {
+	t.Parallel()
 	h, _ := queuedReplicaFixture(t, nil)
 	id := queueReplicaExport(t, h, "session")
 	h.client.Command("queue:work --stop-when-empty").AssertSuccessful()
@@ -118,6 +119,7 @@ func (p *replicaPartition) Current(ctx context.Context, actor flint.Principal) (
 }
 
 func TestBackgroundScopeReadsDoNotPinResourceList(t *testing.T) {
+	t.Parallel()
 	h, _ := queuedReplicaFixture(t, &replicaPartition{reportTenant{current: "north"}})
 	for _, query := range []string{
 		"INSERT INTO current_staff (id) VALUES (2)",
@@ -134,6 +136,7 @@ func TestBackgroundScopeReadsDoNotPinResourceList(t *testing.T) {
 }
 
 func TestQueuedExportChecksStaffOnWriter(t *testing.T) {
+	t.Parallel()
 	h, _ := queuedReplicaFixture(t, nil)
 	ready := queueReplicaExport(t, h, "ready")
 	h.client.Command("queue:work --stop-when-empty").AssertSuccessful()
@@ -169,6 +172,7 @@ func TestQueuedExportChecksStaffOnWriter(t *testing.T) {
 }
 
 func TestQueuedExportChecksValuesOnWriter(t *testing.T) {
+	t.Parallel()
 	h, replica := queuedReplicaFixture(t, nil)
 	id := queueReplicaExport(t, h, "prices")
 	path := "/manage/operations/" + id + "/download"

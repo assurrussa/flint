@@ -253,6 +253,7 @@ func setupGalleryTestStore(
 }
 
 func TestGalleryTrackedUploadRequiresSharedWriter(t *testing.T) {
+	t.Parallel()
 	conn, err := db.Open(db.Config{URL: "sqlite:" + filepath.Join(t.TempDir(), "isolated.sqlite")}, sqlite.Driver)
 	if err != nil {
 		t.Fatal(err)
@@ -290,6 +291,7 @@ func TestGalleryTrackedUploadRequiresSharedWriter(t *testing.T) {
 }
 
 func TestGalleryMultipartRequiresCompleteSetBeforeStoringBytes(t *testing.T) {
+	t.Parallel()
 	conn, err := db.Open(db.Config{URL: "sqlite:" + filepath.Join(t.TempDir(), "business.sqlite")}, sqlite.Driver)
 	if err != nil {
 		t.Fatal(err)
@@ -349,6 +351,7 @@ func (p *galleryUploadProbe) Resolve(context.Context, resource.UploadTarget, str
 }
 
 func TestGalleryTUSRechecksVisibilityBeforeAdmissionAndResolution(t *testing.T) {
+	t.Parallel()
 	provider := &galleryUploadProbe{}
 	ctx, gal, _ := setupGalleryTestStore(t, nil, true, provider)
 	if err := gal.AuthorizeGalleryTUS(ctx, "1", "gallery"); err != nil {
@@ -383,6 +386,7 @@ func TestGalleryTUSRechecksVisibilityBeforeAdmissionAndResolution(t *testing.T) 
 }
 
 func TestGalleryWriteRequiresCompleteSetAndDeletePolicy(t *testing.T) {
+	t.Parallel()
 	conn, err := db.Open(db.Config{URL: "sqlite:" + filepath.Join(t.TempDir(), "isolated.sqlite")}, sqlite.Driver)
 	if err != nil {
 		t.Fatal(err)
@@ -424,6 +428,7 @@ func TestGalleryWriteRequiresCompleteSetAndDeletePolicy(t *testing.T) {
 }
 
 func TestGalleryRequiresIndividualAccessAndCurrentMembership(t *testing.T) {
+	t.Parallel()
 	ctx, gal, _ := setupGalleryTestStore(t, nil, true)
 	input := resource.GallerySaveInput{
 		Revision: "1", Items: []resource.GalleryItemInput{{ID: "11", Revision: "1"}, {ID: "10", Revision: "1"}},
@@ -454,6 +459,7 @@ func TestGalleryRequiresIndividualAccessAndCurrentMembership(t *testing.T) {
 }
 
 func TestGalleryCannotRemoveItemHiddenByInvalidFileKey(t *testing.T) {
+	t.Parallel()
 	ctx, gal, _ := setupGalleryTestStore(t, nil, true)
 	if _, err := db.Exec(ctx, "UPDATE gallery_photos SET file_key = '' WHERE id = 10"); err != nil {
 		t.Fatal(err)
@@ -472,6 +478,7 @@ func TestGalleryCannotRemoveItemHiddenByInvalidFileKey(t *testing.T) {
 }
 
 func TestGalleryLifecycleSharesBusinessTransaction(t *testing.T) {
+	t.Parallel()
 	conn, err := db.Open(db.Config{URL: "sqlite:" + filepath.Join(t.TempDir(), "catalog.sqlite")}, sqlite.Driver)
 	if err != nil {
 		t.Fatal(err)
@@ -526,6 +533,7 @@ func TestGalleryLifecycleSharesBusinessTransaction(t *testing.T) {
 }
 
 func TestGalleryDeleteHookCannotOverwriteAnotherPhoto(t *testing.T) {
+	t.Parallel()
 	ctx, gal, _ := setupGalleryTestStore(t, nil, true)
 	ctx = context.WithValue(ctx, galleryScopeKey{}, galleryRestrictions{modifySibling: true})
 	first := 0
@@ -543,6 +551,7 @@ func TestGalleryDeleteHookCannotOverwriteAnotherPhoto(t *testing.T) {
 }
 
 func TestGalleryDeleteHookCannotReplaceASiblingFile(t *testing.T) {
+	t.Parallel()
 	for _, removeBoth := range []bool{false, true} {
 		ctx, gal, _ := setupGalleryTestStore(t, nil, true)
 		ctx = context.WithValue(ctx, galleryScopeKey{}, galleryRestrictions{
@@ -615,6 +624,7 @@ func TestGalleryUpdateHookCannotOverwriteNextPhoto(t *testing.T) {
 }
 
 func TestGalleryHookCannotSwapAnEarlierPhotoWithAnIdenticalLabelAndMIME(t *testing.T) {
+	t.Parallel()
 	ctx, gal, _ := setupGalleryTestStore(t, nil, true)
 	ctx = context.WithValue(ctx, galleryScopeKey{}, galleryRestrictions{
 		written: func(tx context.Context, op resource.Operation, id int64) error {
@@ -638,6 +648,7 @@ func TestGalleryHookCannotSwapAnEarlierPhotoWithAnIdenticalLabelAndMIME(t *testi
 }
 
 func TestGalleryReorderSkipsOccupiedTemporaryPositions(t *testing.T) {
+	t.Parallel()
 	ctx, gal, _ := setupGalleryTestStore(t, nil, true)
 	if _, err := db.Exec(ctx, "UPDATE gallery_photos SET sort_order=1004 WHERE id=11"); err != nil {
 		t.Fatal(err)

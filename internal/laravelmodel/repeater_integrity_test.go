@@ -15,6 +15,7 @@ import (
 )
 
 func TestRepeaterOmittedGroupKeepsSparsePositionsAndRevisions(t *testing.T) {
+	t.Parallel()
 	ctx, c, _ := basketFixture(t)
 	if _, err := db.Exec(ctx, "UPDATE basket_lines SET position=position*10 WHERE basket_id=1"); err != nil {
 		t.Fatal(err)
@@ -33,6 +34,7 @@ func TestRepeaterOmittedGroupKeepsSparsePositionsAndRevisions(t *testing.T) {
 }
 
 func TestRepeaterSwapsUniquePositions(t *testing.T) {
+	t.Parallel()
 	ctx, c, _ := basketFixture(t)
 	if _, err := db.Exec(ctx, "CREATE UNIQUE INDEX basket_order ON basket_lines(basket_id,position)"); err != nil {
 		t.Fatal(err)
@@ -68,6 +70,7 @@ type nestedQuote struct {
 }
 
 func TestRepeaterVerifiesPlainRelationBeforeComputing(t *testing.T) {
+	t.Parallel()
 	ctx, _ := quoteFixture(t)
 	calls := 0
 	total := laravelmodel.Computed("total", []string{"item"}, func(

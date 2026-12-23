@@ -12,6 +12,7 @@ import (
 )
 
 func TestAccessRestartsAfterLifetimeCancellation(t *testing.T) {
+	t.Parallel()
 	source := readOnlyAccessSource{flint.AccessSnapshot{Generation: 1}}
 	panel := flint.New(flint.Config{}, flint.Access(flint.AccessConfig{Headless: true, Source: source}))
 	client := laraveltest.New(t, appearanceAppOptions(t, panel, "review_"))
@@ -70,6 +71,7 @@ func (s *accessMutationFixture) Apply(context.Context, flint.Principal, flint.Ac
 }
 
 func TestAccessManagementPublishesWithStartedBus(t *testing.T) {
+	t.Parallel()
 	actor := flint.Principal{Namespace: "staff", Subject: "manager"}
 	bus := accessPublicationBus{changes: make(chan uint64, 1)}
 	source := &accessMutationFixture{}
@@ -111,6 +113,7 @@ func TestAccessManagementPublishesWithStartedBus(t *testing.T) {
 }
 
 func TestAccessBootstrapPublishesCommittedGeneration(t *testing.T) {
+	t.Parallel()
 	bus := accessPublicationBus{changes: make(chan uint64, 1)}
 	panel := flint.New(flint.Config{}, flint.Access(flint.AccessConfig{
 		Headless:              true,

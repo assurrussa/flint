@@ -31,6 +31,7 @@ func TestWorkspaceRejectsUnreachableGridOwners(t *testing.T) {
 }
 
 func TestWorkspaceStandaloneGridsShareAuthorizedPage(t *testing.T) {
+	t.Parallel()
 	allowed := true
 	checks := 0
 	reports := flint.Page(flint.PageOptions{

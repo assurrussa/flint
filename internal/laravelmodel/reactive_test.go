@@ -118,6 +118,7 @@ func quoteValues() resource.Mutation {
 }
 
 func TestReactivePreviewScopesAndCalculations(t *testing.T) {
+	t.Parallel()
 	ctx, compiled := quoteFixture(t)
 	form, err := compiled.CreateForm(ctx, nil)
 	if err != nil || len(form.Choices["item"]) > 0 {
@@ -169,6 +170,7 @@ func requireReactionCode(t *testing.T, err error, key, code string) {
 }
 
 func TestReactiveChoiceDisabledByRuleRetainsStoredSelection(t *testing.T) {
+	t.Parallel()
 	ctx, _ := quoteFixture(t)
 	def, options := quoteDefinition()
 	def.Fields = []resource.Field{
@@ -217,6 +219,7 @@ func TestReactiveChoiceDisabledByRuleRetainsStoredSelection(t *testing.T) {
 }
 
 func TestReactivePreviewOnlyRequestsWritableDrivers(t *testing.T) {
+	t.Parallel()
 	ctx, compiled := quoteFixture(t)
 	input := quoteValues()
 	input.Expected = map[string]json.RawMessage{"unit_price": json.RawMessage(`"151"`)}
@@ -254,6 +257,7 @@ func TestReactivePreviewOnlyRequestsWritableDrivers(t *testing.T) {
 }
 
 func TestReactiveWritesRecomputeDerivedValues(t *testing.T) {
+	t.Parallel()
 	ctx, compiled := quoteFixture(t)
 	input := quoteValues()
 	input.Expected = map[string]json.RawMessage{"unit_price": json.RawMessage(`"150"`), "total": json.RawMessage(`"1"`)}
@@ -287,6 +291,7 @@ func TestReactiveWritesRecomputeDerivedValues(t *testing.T) {
 }
 
 func TestReactiveCallbackErrorsStayOnDraftFields(t *testing.T) {
+	t.Parallel()
 	ctx, compiled := quoteFixture(t)
 	input := quoteValues()
 	input.Values["quantity"] = json.RawMessage(`"0"`)
@@ -347,6 +352,7 @@ func TestReactiveCompilationRejectsInvalidGraphs(t *testing.T) {
 }
 
 func TestCompositeConditionEvaluatesFinalCandidate(t *testing.T) {
+	t.Parallel()
 	ctx := relationDB(t).Context(t.Context())
 	if _, err := db.Exec(ctx, `CREATE TABLE inline_sources (
   id INTEGER PRIMARY KEY, revision INTEGER, title TEXT, flag BOOLEAN, detail TEXT, price INTEGER,

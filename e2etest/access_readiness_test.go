@@ -34,6 +34,7 @@ func (source *startupAccessSource) Load(context.Context) (flint.AccessSnapshot, 
 }
 
 func TestAccessReadinessRecoversAfterColdLoadFailure(t *testing.T) {
+	t.Parallel()
 	manager := flint.Principal{Namespace: "staff", Subject: "manager"}
 	source := &startupAccessSource{
 		failed: make(chan struct{}, 1),
@@ -92,6 +93,7 @@ func TestAccessReadinessRecoversAfterColdLoadFailure(t *testing.T) {
 }
 
 func TestIndependentSignInWaitsForAccessInitialization(t *testing.T) {
+	t.Parallel()
 	source := readOnlyAccessSource{}
 	panel := flint.New(flint.Config{}, flint.IndependentAuth(), flint.Access(flint.AccessConfig{Headless: true, Source: source}))
 	client := laraveltest.New(t, appearanceAppOptions(t, panel, "readiness_"))
@@ -108,6 +110,7 @@ func TestIndependentSignInWaitsForAccessInitialization(t *testing.T) {
 }
 
 func TestAccessManagementCanRecoverAnExpiredSnapshot(t *testing.T) {
+	t.Parallel()
 	manager := flint.Principal{Namespace: "staff", Subject: "manager"}
 	source := readOnlyAccessSource{flint.AccessSnapshot{
 		Generation:  1,

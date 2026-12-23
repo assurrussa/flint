@@ -53,6 +53,7 @@ func (s multiDBHistorySource) Find(_ context.Context, _, _, versionID string) (f
 }
 
 func TestExternalHistoryWithSeparateConnectionAndNoJournal(t *testing.T) {
+	t.Parallel()
 	tmp := t.TempDir()
 	ledgerDB, err := db.Open(db.Config{URL: "sqlite:" + filepath.Join(tmp, "ledger.sqlite")}, sqlite.Driver)
 	if err != nil {

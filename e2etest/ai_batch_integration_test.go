@@ -16,6 +16,7 @@ import (
 )
 
 func TestAIPanelReviewChecksEachRowBeforeDisclosure(t *testing.T) {
+	t.Parallel()
 	var calls []ai.Input
 	provider := ai.Provider("local", func(_ context.Context, in ai.Input) (string, error) {
 		calls = append(calls, in)
@@ -62,6 +63,7 @@ func TestAIPanelReviewChecksEachRowBeforeDisclosure(t *testing.T) {
 }
 
 func TestAIPanelBatchRequiresOneFreshConfirmation(t *testing.T) {
+	t.Parallel()
 	calls := 0
 	provider := ai.Provider("batch", func(_ context.Context, in ai.Input) (string, error) {
 		calls++

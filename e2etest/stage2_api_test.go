@@ -59,6 +59,7 @@ func TestAuthorizeRBACHelperFailsClosedWithoutPrincipalOrGrant(t *testing.T) {
 }
 
 func TestCLIScaffoldingRunsBeforeClientBundleIsBuilt(t *testing.T) {
+	t.Parallel()
 	origArgs := os.Args
 	t.Cleanup(func() { os.Args = origArgs })
 	os.Args = []string{"app", "flint:doctor"}

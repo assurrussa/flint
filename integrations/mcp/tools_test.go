@@ -174,6 +174,7 @@ func (r *blockedReader) Catalog(ctx context.Context) ([]coremcp.CatalogEntry, er
 }
 
 func TestReadDeadlineStopsActiveRead(t *testing.T) {
+	t.Parallel()
 	r := &blockedReader{started: make(chan struct{})}
 	client, _ := connect(t.Context(), t, r)
 	// Wait for the actual middleware deadline rather than simulating an error

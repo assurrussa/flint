@@ -12,6 +12,7 @@ import (
 )
 
 func TestFirstAdminSetupBrowser(t *testing.T) {
+	t.Parallel()
 	const setupPath = "/admin/auth/register"
 	token := strings.Repeat("a4", 32)
 	panel := flint.New(flint.Config{}, flint.IndependentAuth(flint.IndependentAuthConfig{FirstAdminSetupToken: token}))
@@ -70,6 +71,7 @@ func TestFirstAdminSetupBrowser(t *testing.T) {
 }
 
 func TestWebSetupRecordsEmailRequirement(t *testing.T) {
+	t.Parallel()
 	const path = "/admin/auth/register"
 	token := strings.Repeat("1f", 32)
 	panel := flint.New(flint.Config{}, flint.IndependentAuth(flint.IndependentAuthConfig{

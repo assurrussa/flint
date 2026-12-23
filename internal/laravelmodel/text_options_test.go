@@ -20,6 +20,7 @@ import (
 )
 
 func TestTextLimitsAndRowHelp(t *testing.T) {
+	t.Parallel()
 	app := laraveltest.New(t, laravel.Options{Drivers: []db.Driver{sqlite.Driver}},
 		laraveltest.Env(map[string]string{"DATABASE_URL": "sqlite:" + filepath.Join(t.TempDir(), "text.sqlite")}))
 	ctx := app.Context()
@@ -74,6 +75,7 @@ func TestTextLimitsAndRowHelp(t *testing.T) {
 }
 
 func TestInvalidTextOptions(t *testing.T) {
+	t.Parallel()
 	for _, field := range []resource.Field{
 		fields.Text("name", "Name", fields.Counter()),
 		fields.Text("name", "Name", fields.MaxLength(0, fields.StrictLimit)),

@@ -33,6 +33,7 @@ func (s *mailerTrap) Send(context.Context, *mail.Email) error {
 }
 
 func TestAdminAndHostCodesUseTrustedLaravelMail(t *testing.T) {
+	t.Parallel()
 	sender := authmail.Laravel("resend")
 	panel := flint.New(flint.Config{}, flint.IndependentAuth(flint.IndependentAuthConfig{
 		Security: flint.AdminSecurityConfig{Mail: sender, MFA: flint.MFARequired, EmailFactor: true, EmailDigits: 6},
@@ -181,6 +182,7 @@ func runMailWorkers(t *testing.T, ctx context.Context, workers ...func(context.C
 }
 
 func TestBothMailWorkersPrepareBeforeClaim(t *testing.T) {
+	t.Parallel()
 	sender := authmail.Laravel("resend")
 	panel := flint.New(flint.Config{}, flint.IndependentAuth(flint.IndependentAuthConfig{
 		Security: flint.AdminSecurityConfig{Mail: sender},

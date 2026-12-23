@@ -70,6 +70,7 @@ func importValidationFixture(t *testing.T) (context.Context, laravelmodel.Compil
 }
 
 func TestImportUpdateMatchesCRUD(t *testing.T) {
+	t.Parallel()
 	ctx, compiled := importValidationFixture(t)
 	preview, err := asCap[laravelmodel.Importable](t, compiled).PrepareImport(ctx)
 	if err != nil {
@@ -107,6 +108,7 @@ func TestImportUpdateMatchesCRUD(t *testing.T) {
 }
 
 func TestImportUniqueReportsAllFields(t *testing.T) {
+	t.Parallel()
 	ctx, compiled := importValidationFixture(t)
 	preview, err := asCap[laravelmodel.Importable](t, compiled).PrepareImport(ctx)
 	if err != nil {
@@ -125,6 +127,7 @@ func TestImportUniqueReportsAllFields(t *testing.T) {
 }
 
 func TestImportUniqueUsesColumnCollation(t *testing.T) {
+	t.Parallel()
 	ctx, compiled := importValidationFixture(t)
 	preview, err := asCap[laravelmodel.Importable](t, compiled).PrepareImport(ctx)
 	if err != nil {

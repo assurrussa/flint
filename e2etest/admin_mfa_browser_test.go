@@ -43,6 +43,7 @@ func guestInertiaPayload(t *testing.T, html string) string {
 }
 
 func TestRequiredMFARotatesSessionAndBlocksAPIUntilVerified(t *testing.T) {
+	t.Parallel()
 	const factorPath = "/admin/auth/factor"
 	p := flint.New(flint.Config{}, flint.IndependentAuth(flint.IndependentAuthConfig{
 		Security: flint.AdminSecurityConfig{MFA: flint.MFARequired},
@@ -161,6 +162,7 @@ func assertNoTOTPSetup(t *testing.T, body string) {
 }
 
 func TestOptionalMFARejectsOldPasswordOnlySessionForEnrolledAccount(t *testing.T) {
+	t.Parallel()
 	const prefix = "policy_transition_"
 	initial := flint.New(flint.Config{}, flint.IndependentAuth(flint.IndependentAuthConfig{
 		Security: flint.AdminSecurityConfig{MFA: flint.MFAOff},

@@ -47,6 +47,7 @@ func (c *mentorTags) Create(ctx context.Context, key tags.Key, label string) (re
 }
 
 func TestTagRelationLifecycle(t *testing.T) {
+	t.Parallel()
 	app := laraveltest.New(t, laravel.Options{Drivers: []db.Driver{sqlite.Driver}}, laraveltest.Env(map[string]string{
 		"DATABASE_URL": "sqlite::memory:", "APP_KEY": crypt.GenerateKey(crypt.AES256CBC),
 	}))

@@ -166,6 +166,7 @@ func (f *noticeFixture) retry(t *testing.T) {
 }
 
 func TestOperationNoticeInbox(t *testing.T) {
+	t.Parallel()
 	f := newNoticeApp(t, true)
 	if err := f.panel.Inbox().SetPreference(f.actor(), "export.ready", flint.NotificationInbox); err != nil {
 		t.Fatal(err)
@@ -200,6 +201,7 @@ func TestOperationNoticeInbox(t *testing.T) {
 }
 
 func TestOperationNoticeUsesLatestChannelOnRetry(t *testing.T) {
+	t.Parallel()
 	f := newNoticeFixture(t)
 	f.fail = true
 	id := f.submit(t, "queue", "1")
@@ -256,6 +258,7 @@ func TestOperationNoticeRevokedBeforeRetry(t *testing.T) {
 }
 
 func TestOperationNoticeFailureMail(t *testing.T) {
+	t.Parallel()
 	f := newNoticeFixture(t)
 	id := f.submit(t, "empty", "99")
 	if !slices.Equal(f.delivered, []string{"staff@example.test export.failed"}) || len(f.built) != 1 ||
@@ -265,6 +268,7 @@ func TestOperationNoticeFailureMail(t *testing.T) {
 }
 
 func TestOperationNoticeRecoversAbandonedDelivery(t *testing.T) {
+	t.Parallel()
 	f := newNoticeFixture(t)
 	f.fail = true
 	id := f.submit(t, "recovery", "3")
@@ -291,6 +295,7 @@ func TestOperationNoticeRecoversAbandonedDelivery(t *testing.T) {
 // An old Laravel application may still hold the service after a panel is
 // registered again. It must leave durable work for an active registration.
 func TestOperationWorkersRejectStaleRegistration(t *testing.T) {
+	t.Parallel()
 	f := newNoticeFixture(t)
 	f.fail = true
 	noticeID := f.submit(t, "pending-notice", "1")

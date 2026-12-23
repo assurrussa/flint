@@ -11,6 +11,7 @@ import (
 )
 
 func TestIndependentProfileNameFlash(t *testing.T) {
+	t.Parallel()
 	language := "en"
 	locale := flint.Module{
 		ID: "test.profile.locale",

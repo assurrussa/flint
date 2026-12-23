@@ -178,6 +178,7 @@ func newAccessReplicas(t *testing.T, permissions ...string) accessReplicas {
 }
 
 func TestAccessReplicaRevocation(t *testing.T) {
+	t.Parallel()
 	list, create := flint.ResourcePermission(applyKey, resource.List), flint.ResourcePermission(applyKey, resource.Create)
 	edit, upload := flint.ResourcePermission(applyKey, resource.Update), flint.ResourcePermission(applyKey, resource.Import)
 	pair := newAccessReplicas(t, list, create, edit, upload)
@@ -229,6 +230,7 @@ func TestAccessReplicaRevocation(t *testing.T) {
 }
 
 func TestAccessReplicaExportRevocation(t *testing.T) {
+	t.Parallel()
 	list := flint.ResourcePermission(applyKey, resource.List)
 	download := flint.ResourcePermission(applyKey, resource.Export)
 	pair := newAccessReplicas(t, list, download)

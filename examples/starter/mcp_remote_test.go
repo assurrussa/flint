@@ -27,6 +27,7 @@ func remoteEnv(resource, issuer string) map[string]string {
 }
 
 func TestRemoteMCPConfig(t *testing.T) {
+	t.Parallel()
 	values := remoteEnv("https://panel.example/mcp", "https://issuer.example")
 	env := config.NewEnv(values)
 	for key := range values {
@@ -72,6 +73,7 @@ func TestRemoteMCPConfig(t *testing.T) {
 }
 
 func TestRemoteMCPIntrospection(t *testing.T) {
+	t.Parallel()
 	now := time.Now().Unix()
 	doc := `{"active":true,"token_type":"Bearer","iss":"https://auth.example","sub":"person","client_id":"inventory",` +
 		`"scope":"flint.read","aud":"https://app.example/mcp","iat":` + strconv.FormatInt(now-1, 10) +
@@ -102,6 +104,7 @@ func TestRemoteMCPIntrospection(t *testing.T) {
 }
 
 func TestRemoteMCPIntrospectionUnavailable(t *testing.T) {
+	t.Parallel()
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/introspect" {
 			t.Error("introspection must never follow a redirect")

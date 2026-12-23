@@ -46,6 +46,7 @@ func (f *mcpProposalFixture) commandChange(t *testing.T, reader *mcp.Reader, id,
 }
 
 func TestMCPCommandAccessAndAtomicity(t *testing.T) {
+	t.Parallel()
 	f := newMCPProposalFixture(t, "", nil)
 	ctx := f.app.Context()
 	for _, id := range []string{"1", "2"} {
@@ -127,6 +128,7 @@ func TestMCPCommandAccessAndAtomicity(t *testing.T) {
 }
 
 func TestRemoteMCPDirectRequiresAllDelegations(t *testing.T) {
+	t.Parallel()
 	cfg := proposalRemoteConfig()
 	cfg.Clients[0].DirectUpdate = []string{exportKey}
 	f := proposalFixtureFor(t, "", nil, cfg)

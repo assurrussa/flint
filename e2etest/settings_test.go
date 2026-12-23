@@ -67,6 +67,7 @@ func TestSettingsOptionalSections(t *testing.T) {
 }
 
 func TestSettingsEmptyAndLegacy(t *testing.T) {
+	t.Parallel()
 	empty := newSettingsClient(t, flint.Settings())
 	empty.Get(hubPath).AssertStatus(http.StatusNotFound)
 	empty.Get(interfaceURL).AssertStatus(http.StatusNotFound)
@@ -84,6 +85,7 @@ func TestSettingsEmptyAndLegacy(t *testing.T) {
 }
 
 func TestSettingsDeniedAppearanceHasNoStandaloneFallback(t *testing.T) {
+	t.Parallel()
 	appearance := flint.ProjectAppearance(nil)
 	appearance.Settings[0].Authorize = func(*web.Request) error { return resource.ErrForbidden }
 	client := newSettingsClient(t, flint.Dashboard(), flint.Settings(), flint.Locale(), appearance)
@@ -153,6 +155,7 @@ func checkDashboardHostAppearance(t *testing.T, navPath string) {
 }
 
 func TestSettingsHostContributions(t *testing.T) {
+	t.Parallel()
 	const hostSecurity = "/auth/security?from=flint#password"
 	ownerOnly := func(r *web.Request) error {
 		if r.Header.Get("X-Test-Role") == "owner" {
@@ -195,6 +198,7 @@ func TestSettingsHostContributions(t *testing.T) {
 }
 
 func TestProjectSettingUsesPanelDestinationPolicy(t *testing.T) {
+	t.Parallel()
 	const target = "/admin/review"
 	checks := 0
 	review := flint.Module{
@@ -261,6 +265,7 @@ func TestSettingsValidation(t *testing.T) {
 }
 
 func TestSettingIDCannotReuseShellSlotID(t *testing.T) {
+	t.Parallel()
 	module := flint.Module{
 		ID:    "host.colliding",
 		Slots: []flint.Slot{{ID: "host.first", Position: flint.SlotHeader}},
@@ -287,6 +292,7 @@ func newSettingsClient(t *testing.T, modules ...flint.Module) *laraveltest.Clien
 }
 
 func TestRolePreviewUsesDeclaredReadOnlySettings(t *testing.T) {
+	t.Parallel()
 	owner := flint.Principal{Namespace: "staff", Subject: "owner"}
 	cfg := panelConfig()
 	cfg.ResolvePrincipal = func(*web.Request) (flint.Principal, bool, error) { return owner, true, nil }

@@ -8,6 +8,7 @@ import (
 )
 
 func TestRichTextTableCodeAndLegacyRoundTrip(t *testing.T) {
+	t.Parallel()
 	const document = `{"type":"doc","content":[
 	  {"type":"heading","content":[{"type":"text","text":"Notes"}]},
 	  {"type":"table","content":[
@@ -94,6 +95,7 @@ func TestRichTextArticleTableColumnCounts(t *testing.T) {
 }
 
 func TestRichTextArticleEmptyTableAndCodeRemainBlank(t *testing.T) {
+	t.Parallel()
 	cell := articleTestNode("tableCell", `{"type":"paragraph"}`)
 	node := articleTestNode("table", articleTestNode("tableRow", strings.Repeat(cell+",", 49)+cell))
 	for _, value := range []string{

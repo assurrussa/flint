@@ -17,6 +17,7 @@ import (
 )
 
 func TestCSRFRecoveryRetriesOnlyWithSameLiveSession(t *testing.T) {
+	t.Parallel()
 	client := newAdminCookieClient(t)
 	login := sendAdminCookieRequest(t, client, http.MethodGet, recoveryLogin, nil).AssertOK()
 	cookie := flintWireCookie(t, login)
@@ -48,6 +49,7 @@ func TestCSRFRecoveryRetriesOnlyWithSameLiveSession(t *testing.T) {
 }
 
 func TestCSRFRecoveryDoesNotRenewOtherOrMissingSession(t *testing.T) {
+	t.Parallel()
 	app := policyBrowser(t, flint.AdminSecurityConfig{})
 	client := app.Client.WithoutRedirects()
 	login := sendAdminCookieRequest(t, client, http.MethodGet, recoveryLogin, nil).AssertOK()
@@ -89,6 +91,7 @@ func TestCSRFRecoveryFailsClosedWithoutSameOriginAndRecognizedBinding(t *testing
 }
 
 func TestCSRFRecoveryAcceptsValidSubmissionWithoutFetchMetadata(t *testing.T) {
+	t.Parallel()
 	client := newAdminCookieClient(t)
 	login := sendAdminCookieRequest(t, client, http.MethodGet, recoveryLogin, nil).AssertOK()
 	cookie := flintWireCookie(t, login)
@@ -101,6 +104,7 @@ func TestCSRFRecoveryAcceptsValidSubmissionWithoutFetchMetadata(t *testing.T) {
 }
 
 func TestCSRFRecoveryReturnsSignInWhenAccountSessionIsRevoked(t *testing.T) {
+	t.Parallel()
 	app := policyBrowser(t, flint.AdminSecurityConfig{})
 	client := app.Client.WithoutRedirects()
 	cookie := loginForCookie(t, client)

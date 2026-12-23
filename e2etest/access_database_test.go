@@ -13,6 +13,7 @@ import (
 )
 
 func TestAccessManagementUsesInstallationDatabase(t *testing.T) {
+	t.Parallel()
 	panel := flint.New(flint.Config{}, flint.Access(flint.AccessConfig{
 		Headless:              true,
 		VerifyBootstrapTarget: bootstrapStaff("owner"),

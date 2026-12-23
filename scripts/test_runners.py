@@ -10,6 +10,7 @@ import unittest
 from unittest.mock import patch
 
 import check_all
+import go_modules
 from release_modules import CORE
 
 
@@ -134,6 +135,35 @@ test "$2" != "$FAIL_TARGET"
                     self.assertIn(f'{name} did not pass', result.stderr)
                     self.assertIn(f'-test.run=^{name}$', calls.read_text())
                     self.assertNotIn('serve --host', calls.read_text())
+
+    def test_go_modules_keeps_shared_db_packages_and_authhub_serial(self):
+        self.assertEqual(go_modules.worker_count({'FLINT_TEST_SERIAL': '1'}), 1)
+        self.assertGreaterEqual(go_modules.worker_count({}), 2)
+        sample = '\n'.join([
+            CORE,
+            CORE + '/datagrid',
+            CORE + '/e2etest',
+            CORE + '/internal/adminauth',
+            CORE + '/internal/rbacsql',
+            CORE + '/internal/laravelmodel',
+            CORE + '/internal/importing',
+            CORE + '/internal/commands',
+        ]) + '\n'
+        with patch('subprocess.check_output', return_value=sample):
+            shared, disjoint = go_modules.root_package_split()
+        self.assertEqual(shared, list(go_modules.SHARED_DB_PACKAGES))
+        self.assertEqual(disjoint, [CORE, CORE + '/datagrid', CORE + '/internal/commands'])
+        self.assertEqual(go_modules.SHARED_DB_ADAPTER, 'integrations/authhub')
+
+        order = []
+        with patch('go_modules.root_package_split', return_value=(['s1'], ['d1'])), \
+                patch('go_modules.run_step', side_effect=lambda cmd, cwd, env: (order.append(cmd), (0, 'ok\n'))[1]):
+            rc = go_modules.cmd_test_integration_db({}, workers=2)
+        self.assertEqual(rc, 0)
+        shared_cmds = [c for c in order if 's1' in c or go_modules.SHARED_DB_ADAPTER in c]
+        self.assertEqual(len(shared_cmds), 2)
+        for cmd in shared_cmds:
+            self.assertIn('-p=1', cmd)
 
 
 if __name__ == '__main__':

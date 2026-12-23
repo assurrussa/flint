@@ -83,6 +83,7 @@ func testAccessPage(t *testing.T, frontend flint.Client) {
 }
 
 func TestAccessPageExposesReadOnlyCatalogueAndAssignablePermissions(t *testing.T) {
+	t.Parallel()
 	manager := flint.Principal{Namespace: "staff", Subject: "manager"}
 	cfg := panelConfig()
 	cfg.ClientFS = nil
@@ -123,6 +124,7 @@ func TestAccessPageExposesReadOnlyCatalogueAndAssignablePermissions(t *testing.T
 }
 
 func TestAccessPagePreservesBusinessNavigationPolicies(t *testing.T) {
+	t.Parallel()
 	const delegated, custom, denied = "reports.delegated", "reports.custom", "reports.denied"
 	manager := flint.Principal{Namespace: "staff", Subject: "manager"}
 	roles := []flint.AccessRole{
@@ -210,6 +212,7 @@ func TestAccessPagePreservesBusinessNavigationPolicies(t *testing.T) {
 }
 
 func TestAccessMutationAppliesRoutePermission(t *testing.T) {
+	t.Parallel()
 	actor := flint.Principal{Namespace: "staff", Subject: "manager"}
 	source := &accessMutationFixture{readOnlyAccessSource: readOnlyAccessSource{flint.AccessSnapshot{
 		Generation:  1,
@@ -248,6 +251,7 @@ func (s readOnlyAccessSource) Load(context.Context) (flint.AccessSnapshot, error
 }
 
 func TestSuperuserKeepsOwnedNavigationOnAuthoritativeAccessPage(t *testing.T) {
+	t.Parallel()
 	owner := flint.Principal{Namespace: "staff", Subject: "owner"}
 	source := readOnlyAccessSource{flint.AccessSnapshot{
 		Generation: 1, Members: []flint.Principal{owner}, Superusers: []flint.Principal{owner},
@@ -283,6 +287,7 @@ func TestSuperuserKeepsOwnedNavigationOnAuthoritativeAccessPage(t *testing.T) {
 }
 
 func TestAccessMutationRejectsReplacedRegistration(t *testing.T) {
+	t.Parallel()
 	actor := flint.Principal{Namespace: "staff", Subject: "manager"}
 	source := &accessMutationFixture{readOnlyAccessSource: readOnlyAccessSource{flint.AccessSnapshot{
 		Generation: 1, Members: []flint.Principal{actor}, Superusers: []flint.Principal{actor},

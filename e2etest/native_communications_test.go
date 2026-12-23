@@ -49,6 +49,7 @@ func (nativeHostNotice) Messages(context.Context, notification.Routes) (notifica
 }
 
 func TestFlintLeavesNativeCommunicationsToTheHost(t *testing.T) {
+	t.Parallel()
 	mailer := &nativeMailSink{}
 	var telegram []string
 	channel := notification.NewChannel("host-telegram",

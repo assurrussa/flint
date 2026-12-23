@@ -15,6 +15,7 @@ import (
 )
 
 func TestDoctorChecksEachJournalOnItsOwnPool(t *testing.T) {
+	t.Parallel()
 	h, business := historyBusiness(t, true)
 	migrations := h.journal.Migrations()
 	migrate := func(n int) {
@@ -44,6 +45,7 @@ func TestDoctorChecksEachJournalOnItsOwnPool(t *testing.T) {
 }
 
 func TestDoctorChecksStandaloneAuditSourceAndMissingTable(t *testing.T) {
+	t.Parallel()
 	conn, err := db.Open(db.Config{URL: "sqlite:" + filepath.Join(t.TempDir(), "reports.sqlite")}, sqlite.Driver)
 	if err != nil {
 		t.Fatal(err)
@@ -111,6 +113,7 @@ func TestDoctorStrictPanelJournalWriters(t *testing.T) {
 }
 
 func TestDoctorStrictBusinessOnlyJournal(t *testing.T) {
+	t.Parallel()
 	conn, err := db.Open(db.Config{URL: "sqlite:" + filepath.Join(t.TempDir(), "catalog.sqlite")}, sqlite.Driver)
 	if err != nil {
 		t.Fatal(err)

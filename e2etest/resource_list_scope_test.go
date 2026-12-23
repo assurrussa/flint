@@ -55,6 +55,7 @@ func listEntryRegistration(
 }
 
 func TestResourceListScope(t *testing.T) {
+	t.Parallel()
 	actor := flint.Principal{Namespace: "staff", Subject: "42"}
 	cfg := flint.Config{
 		BasePath:         "/office",
@@ -165,6 +166,7 @@ func assertScopedListExport(t *testing.T, ctx context.Context, panel *flint.Pane
 }
 
 func TestResourceListScopeRejectsInvalidDefaults(t *testing.T) {
+	t.Parallel()
 	for _, defaults := range []map[string]string{
 		{"unknown": "1"}, {"city": ""}, {"city": "north"}, {"name": strings.Repeat("x", 1025)}, {resource.Search: " "},
 	} {

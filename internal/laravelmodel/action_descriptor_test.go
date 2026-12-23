@@ -183,6 +183,7 @@ func assertOverlappingActions(t *testing.T, ctx context.Context, refs []resource
 }
 
 func TestActionDescriptorPermission(t *testing.T) {
+	t.Parallel()
 	ctx := accesscheck.Bind(relationDB(t).Context(t.Context()), invoiceDecision{})
 	for _, sql := range []string{
 		"CREATE TABLE action_invoices (id INTEGER PRIMARY KEY, team TEXT, settled BOOLEAN, revision INTEGER)",

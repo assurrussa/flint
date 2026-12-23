@@ -212,6 +212,7 @@ func (c proposalClient) checkDenied(t *testing.T, p proposed, id string) {
 }
 
 func TestStarterMCPProposals(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	binary := mcpTestBinary(t, dir)
 	browser, env, _ := mcpBrowser(t, dir, true)
@@ -251,6 +252,7 @@ func applyFromPanel(ctx context.Context, t *testing.T, browser managedTestBrowse
 // TestSeedMCPBrowserProposals uses the real owner session and grant on the
 // disposable browser database. The separate TLS test covers OAuth and the SDK.
 func TestSeedMCPBrowserProposals(t *testing.T) {
+	t.Parallel()
 	dir := os.Getenv("FLINT_TEST_MCP_FIXTURE")
 	if dir == "" {
 		t.Skip("only used by the disposable browser harness")

@@ -60,6 +60,7 @@ func TestPanelBasePathHostRoutesStaySeparate(t *testing.T) {
 }
 
 func TestIndependentSessionFollowsConfiguredPanel(t *testing.T) {
+	t.Parallel()
 	const base = "/panel"
 	panel := flint.New(flint.Config{BasePath: base}, flint.IndependentAuth())
 	client := laraveltest.New(t, appearanceAppOptions(t, panel, "panel_path_"), laraveltest.Env(map[string]string{

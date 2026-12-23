@@ -21,6 +21,7 @@ import (
 )
 
 func TestResourceLink(t *testing.T) {
+	t.Parallel()
 	const team crud.Key[string] = "team"
 	const city crud.Key[int64] = "city"
 	const active crud.Key[bool] = "active"

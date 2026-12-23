@@ -332,6 +332,7 @@ func checkConcurrentLessons(
 }
 
 func TestSnapshotConfiguration(t *testing.T) {
+	t.Parallel()
 	a := new(lessonAccess)
 	for _, mode := range []resource.Concurrency{{}, {LastWriteWins: true}, {Snapshot: true, LastWriteWins: true}} {
 		d, opts := a.registration()
@@ -343,6 +344,7 @@ func TestSnapshotConfiguration(t *testing.T) {
 }
 
 func TestRelationFormRejectsNestedSelection(t *testing.T) {
+	t.Parallel()
 	p := new(basketPolicy)
 	d, opts := p.definition()
 	selection := laravelmodel.BelongsToMany[basketLine]("mentors", "Mentors", "mentors",
@@ -355,6 +357,7 @@ func TestRelationFormRejectsNestedSelection(t *testing.T) {
 }
 
 func TestRelationFormRejectsSecondWriter(t *testing.T) {
+	t.Parallel()
 	resources := articleResources(t, new(editorialAccess))
 	policy := func(context.Context, article, articleTag) error { return nil }
 	opts := laravelmodel.Options[article]{
@@ -383,6 +386,7 @@ func TestRelationFormRejectsSecondWriter(t *testing.T) {
 }
 
 func TestRelationFormRejectsForeignCustomWriter(t *testing.T) {
+	t.Parallel()
 	panel, business := relationDB(t), relationDB(t)
 	a := &lessonAccess{panel: panel}
 	d, opts := a.registration()

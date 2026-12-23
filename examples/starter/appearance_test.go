@@ -64,6 +64,7 @@ func TestAppearanceDatabaseMatrix(t *testing.T) {
 }
 
 func TestThemeOverridesUpgradesExistingProject(t *testing.T) {
+	t.Parallel()
 	options := databaseOptions(t, "sqlite")
 	legacy := options
 	legacy.Packages = nil

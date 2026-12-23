@@ -69,6 +69,7 @@ func importPanel(t *testing.T, allow *bool) historyFixture {
 }
 
 func TestPreviewImportOutsideHTTP(t *testing.T) {
+	t.Parallel()
 	allowed := true
 	h := importPanel(t, &allowed)
 	const path = "/manage/catalog"
@@ -95,6 +96,7 @@ func TestPreviewImportOutsideHTTP(t *testing.T) {
 }
 
 func TestImportChecksRowsOutsideDisplayedSample(t *testing.T) {
+	t.Parallel()
 	allowed := true
 	h := importPanel(t, &allowed)
 	ctx := h.actor()

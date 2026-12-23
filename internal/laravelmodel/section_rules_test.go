@@ -74,6 +74,7 @@ func TestSectionConfiguration(t *testing.T) {
 }
 
 func TestSectionRejectsMaskedWireValue(t *testing.T) {
+	t.Parallel()
 	layout := sectionDefinition().Presentation.EditLayout
 	section := &layout.Tabs[0].Sections[0]
 	layout.Tabs[0].Sections = layout.Tabs[0].Sections[:1]
@@ -89,6 +90,7 @@ func TestSectionRejectsMaskedWireValue(t *testing.T) {
 }
 
 func TestSectionFormsRejectInvalidRequests(t *testing.T) {
+	t.Parallel()
 	ctx := sectionContext(t)
 	sectionData(t, ctx)
 	c, err := laravelmodel.Compile(sectionDefinition(), sectionOptions())
@@ -127,6 +129,7 @@ func sectionContext(t *testing.T) context.Context {
 }
 
 func TestSectionChecksIdentityAndDrivers(t *testing.T) {
+	t.Parallel()
 	ctx := sectionContext(t)
 	sectionData(t, ctx)
 	opts := sectionOptions()
@@ -193,6 +196,7 @@ func TestSectionChecksIdentityAndDrivers(t *testing.T) {
 }
 
 func TestSectionValidatesCurrentMembership(t *testing.T) {
+	t.Parallel()
 	ctx := sectionContext(t)
 	lessonTables(t, ctx, "East")
 	access := &lessonAccess{panel: db.From(ctx), business: db.From(ctx)}
@@ -243,6 +247,7 @@ func TestSectionValidatesCurrentMembership(t *testing.T) {
 }
 
 func TestSectionValidatesStoredLines(t *testing.T) {
+	t.Parallel()
 	fixture, _, policy := basketFixture(t)
 	ctx := db.From(fixture).Context(sectionContext(t))
 	def, opts := policy.definition()

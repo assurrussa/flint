@@ -9,6 +9,7 @@ import (
 )
 
 func TestUploadRealtimeUsesCanonicalActorChannel(t *testing.T) {
+	t.Parallel()
 	owner := flint.Principal{Namespace: "flint-admin", Subject: "1"}
 	mapped, err := uploadActor(owner, nil)
 	if err != nil {

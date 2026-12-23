@@ -202,6 +202,7 @@ func TestDeveloperToolErrors(t *testing.T) {
 }
 
 func TestDeveloperTimeout(t *testing.T) {
+	t.Parallel()
 	p := new(developerProbe)
 	p.grant.Store(&coremcp.DeveloperCapabilities{Resources: true})
 	client, _ := connectDeveloper(t, p)

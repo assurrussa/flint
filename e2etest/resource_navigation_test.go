@@ -66,6 +66,7 @@ func TestResourceNavigation(t *testing.T) {
 }
 
 func TestResourceNavigationPolicies(t *testing.T) {
+	t.Parallel()
 	const group = "host.private"
 	section := flint.Module{ID: group, Navigation: []flint.Navigation{{
 		ID: group, Title: "Private", Group: true, Parent: flint.HomeDestination,
@@ -88,6 +89,7 @@ func TestResourceNavigationPolicies(t *testing.T) {
 }
 
 func TestResourceNavigationRejectsInvalidParents(t *testing.T) {
+	t.Parallel()
 	for _, parent := range []string{"host.missing", flint.ResourceDestination("products")} {
 		crud := flint.CRUD(navigationResource("products", resource.Navigation{Parent: parent}, nil))
 		assertStartupError(t, flint.New(panelConfig(), crud), "unknown or circular parent")

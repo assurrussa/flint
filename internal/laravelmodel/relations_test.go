@@ -40,6 +40,7 @@ func (relatedCategory) Selectable(q *model.Builder[relatedCategory]) *model.Buil
 }
 
 func TestBelongsToRejectsASeparateNativeRelationScope(t *testing.T) {
+	t.Parallel()
 	_, err := laravelmodel.Compile(resource.Definition[modelScopedProduct]{
 		Key: "products", Title: "Products",
 	}, laravelmodel.Options[modelScopedProduct]{
@@ -60,6 +61,7 @@ func TestBelongsToRejectsASeparateNativeRelationScope(t *testing.T) {
 }
 
 func TestBelongsToUsesParentConnectionAndBoundsChoices(t *testing.T) {
+	t.Parallel()
 	primary, tenant := relationDB(t), relationDB(t)
 	ctx := primary.Context(t.Context())
 	insert := func(conn *db.DB, name string) relatedCategory {
@@ -163,6 +165,7 @@ type mappedProduct struct {
 }
 
 func TestBelongsToDeclaresOneReadOnlyFieldWithCustomForeignKey(t *testing.T) {
+	t.Parallel()
 	def := resource.Definition[mappedProduct]{
 		Key: "products", Title: "Products", Concurrency: resource.Concurrency{LastWriteWins: true},
 		Fields: []resource.Field{fields.Integer("id", "ID")},

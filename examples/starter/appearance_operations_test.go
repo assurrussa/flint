@@ -76,6 +76,7 @@ func TestProjectAppearanceOperations(t *testing.T) {
 }
 
 func TestProjectAppearanceConflictsWithMySQLTransactionSnapshot(t *testing.T) {
+	t.Parallel()
 	options := databaseOptions(t, "mysql")
 	allow := func(context.Context, flint.Principal) error { return nil }
 	panel := flint.New(flint.Config{Authorize: allow}, flint.ProjectAppearance(allow))

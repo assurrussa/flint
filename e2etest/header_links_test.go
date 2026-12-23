@@ -17,6 +17,7 @@ import (
 )
 
 func TestHeaderLinksOnlyCountVisibleDestinations(t *testing.T) {
+	t.Parallel()
 	denied, reports := protectedNavigation()
 	labels := map[string]string{"ru": "Отчёты"}
 	calls := 0
@@ -72,6 +73,7 @@ func TestHeaderLinksOnlyCountVisibleDestinations(t *testing.T) {
 }
 
 func TestFilteredHeaderAndDashboardLinks(t *testing.T) {
+	t.Parallel()
 	const team crud.Key[string] = "team"
 	selection := flint.ResourceLink("tasks").Filters(team.Set("A & B"))
 	const target = "/office/tasks?filter.team=A+%26+B"
@@ -112,6 +114,7 @@ func TestFilteredHeaderAndDashboardLinks(t *testing.T) {
 }
 
 func TestHeaderLinkValidation(t *testing.T) {
+	t.Parallel()
 	const missing crud.Key[string] = "missing"
 	tasks := flint.CRUD(flint.Model(reviewResourceDefinition("tasks").WithOptions(reviewResourceOptions())))
 	home := flint.HeaderLink{ID: "home", Label: "Home", Destination: flint.HomeDestination}
@@ -132,6 +135,7 @@ func TestHeaderLinkValidation(t *testing.T) {
 }
 
 func TestHeaderLinkReportsCounterFailure(t *testing.T) {
+	t.Parallel()
 	module := flint.Module{ID: "host.shortcuts", HeaderLinks: []flint.HeaderLink{{
 		ID: "jobs", Label: "Jobs", Destination: flint.HomeDestination,
 		Count: func(*web.Request) (int, error) { return 42, errors.New("counter failed") },
@@ -142,6 +146,7 @@ func TestHeaderLinkReportsCounterFailure(t *testing.T) {
 }
 
 func TestFilteredDashboardValidation(t *testing.T) {
+	t.Parallel()
 	tasks := flint.CRUD(flint.Model(reviewResourceDefinition("tasks").WithOptions(reviewResourceOptions())))
 	broken := flint.ResourceLink("tasks").Filters(crud.Key[string]("missing").Set("private"))
 	for _, link := range []flint.ResourceListLink{broken, flint.ResourceLink("unknown")} {

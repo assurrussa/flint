@@ -44,12 +44,15 @@ func developerEnvironment(dir, token string) map[string]string {
 }
 
 func TestStarterDeveloperMCP(t *testing.T) {
+	t.Parallel()
 	binary := mcpTestBinary(t, t.TempDir())
 	token := strings.Repeat("a2", 32)
 	t.Run("discovery", func(t *testing.T) {
+		t.Parallel()
 		checkDeveloperDiscovery(t, binary, token)
 	})
 	t.Run("refusals", func(t *testing.T) {
+		t.Parallel()
 		checkDeveloperRefusals(t, binary, token)
 	})
 	for _, tc := range []struct {
@@ -61,6 +64,7 @@ func TestStarterDeveloperMCP(t *testing.T) {
 		{"client only", "vue", true, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			dir := t.TempDir()
 			values := developerEnvironment(dir, token)
 			values["FLINT_MCP_DEV_TOKEN"] = token
@@ -264,6 +268,7 @@ func checkProductDeveloperLayout(t *testing.T, product coremcp.DeveloperResource
 }
 
 func TestDeveloperMCPSellerRevocation(t *testing.T) {
+	t.Parallel()
 	access := flintmcp.DeveloperAccess{Subject: "product-editor", Resources: []string{"demo-products", "demo-sellers"}}
 	revoke := false
 	module := flintmcp.Developer().Resources(access.Resources...).
@@ -310,6 +315,7 @@ func TestDeveloperMCPSellerRevocation(t *testing.T) {
 // Add orders only to this host. The executable's normal developer module
 // continues to expose just products and sellers.
 func TestDeveloperMCPOrderMetadata(t *testing.T) {
+	t.Parallel()
 	module := flintmcp.Developer().Resources("demo-orders", "demo-products", "demo-sellers").
 		Authorize(func(context.Context, string) (flintmcp.DeveloperAccess, error) {
 			return flintmcp.DeveloperAccess{Subject: "order-editor", Resources: []string{"demo-orders"}}, nil

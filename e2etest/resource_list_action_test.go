@@ -70,6 +70,7 @@ func TestResourceListTitleAction(t *testing.T) {
 }
 
 func TestResourceListTitleActionTrash(t *testing.T) {
+	t.Parallel()
 	cfg := panelConfig()
 	cfg.ClientFS = nil
 	def := connectedDeleteDefinition("reports", true)

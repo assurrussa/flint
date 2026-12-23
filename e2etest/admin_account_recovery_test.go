@@ -81,6 +81,7 @@ func startVerificationTest(t *testing.T, policy flint.EmailVerificationPolicy) (
 }
 
 func TestEmailConfirmationCanResumeAndRetry(t *testing.T) {
+	t.Parallel()
 	app, mailbox := startAccountRecoveryTest(t)
 	client := app.Client.WithoutRedirects()
 	page := sendAdminCookieRequest(t, client, http.MethodGet, recoveryLogin, nil).AssertOK()
@@ -117,6 +118,7 @@ func TestEmailConfirmationCanResumeAndRetry(t *testing.T) {
 }
 
 func TestPasswordResetRetryKeepsBearerOutOfURLAndHTML(t *testing.T) {
+	t.Parallel()
 	app, mailbox := startAccountRecoveryTest(t)
 	client := app.Client.WithoutRedirects()
 	const forgotPath = "/admin/auth/forgot"
@@ -209,6 +211,7 @@ func TestIndependentEmailBeforeAdmission(t *testing.T) {
 }
 
 func TestEmailPolicyUpgradeWithSession(t *testing.T) {
+	t.Parallel()
 	initialPanel := flint.New(flint.Config{}, flint.IndependentAuth())
 	options := appearanceAppOptions(t, initialPanel, "email_upgrade_")
 	var binding flint.IndependentRealtimeSession

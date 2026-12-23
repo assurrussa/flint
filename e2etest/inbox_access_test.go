@@ -27,6 +27,7 @@ func (s *inboxAccessScope) Current(ctx context.Context, actor flint.Principal) (
 }
 
 func TestInboxAccessInTransaction(t *testing.T) {
+	t.Parallel()
 	scope := &inboxAccessScope{}
 	scope.current = "north"
 	panel := flint.New(flint.Config{},
@@ -75,6 +76,7 @@ func TestInboxAccessInTransaction(t *testing.T) {
 }
 
 func TestInboxAccessRejectsForeignTransaction(t *testing.T) {
+	t.Parallel()
 	// Both databases have a valid installation and the same verified identity.
 	// Only the pool used to start this panel's access runtime owns its catalogue.
 	accessCfg := flint.AccessConfig{
@@ -111,6 +113,7 @@ func TestInboxAccessRejectsForeignTransaction(t *testing.T) {
 // The scope checks AccessManage inside a background delivery. Both the
 // recipient and that nested check must use the same writer snapshot.
 func TestOperationDecisionSharedWithNotificationPolicy(t *testing.T) {
+	t.Parallel()
 	actor := flint.Principal{Namespace: "host", Subject: "one"}
 	source := &accessFixtureSource{snapshot: flint.AccessSnapshot{
 		Generation: 1, Members: []flint.Principal{actor},
