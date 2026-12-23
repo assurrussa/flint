@@ -277,11 +277,10 @@
   }
 
   .flint-popover-panel {
-    position: absolute;
-    z-index: 40;
-    top: calc(100% + 0.375rem);
-    left: 0;
     min-width: 12rem;
+    max-inline-size: min(24rem, calc(100vw - 1rem));
+    max-block-size: calc(100dvh - 1rem);
+    overflow: auto;
     padding: 0.625rem;
     border: 1px solid var(--flint-border);
     border-radius: var(--flint-radius, 8px);
@@ -290,9 +289,29 @@
     color: var(--flint-ink);
   }
 
-  .flint-popover-panel[data-align='end'] {
+  .flint-popover-panel:not([popover]) {
+    position: absolute;
+    z-index: 40;
+    top: calc(100% + 0.375rem);
+    left: 0;
+  }
+
+  .flint-popover-panel:not([popover])[data-align='end'] {
     left: auto;
     right: 0;
+  }
+
+  @supports (position-area: block-end) {
+    .flint-popover-panel[popover] {
+      inset: auto;
+      margin: 0.375rem 0 0;
+      position-area: block-end span-inline-end;
+      position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+    }
+
+    .flint-popover-panel[popover][data-align='end'] {
+      position-area: block-end span-inline-start;
+    }
   }
 
   .flint-dropdown-menu {
@@ -300,6 +319,10 @@
     gap: 0.125rem;
     padding: 0.25rem;
     min-width: 11rem;
+  }
+
+  .flint-dropdown-menu[popover]:not(:popover-open) {
+    display: none;
   }
 
   .flint-dropdown-item {

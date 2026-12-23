@@ -543,10 +543,10 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
     show(pivotState())
   }
 
-  function changeRows(group: Repeater, index: number, action: RowAction) {
+  function changeRows(group: Repeater, index: number, action: RowAction, targetIndex?: number) {
     const before = state.draft?.rows[group.key]
     if (!form || !before || state.busy) return
-    form.changeRows(group, index, action)
+    form.changeRows(group, index, action, targetIndex)
     clearError(group.key)
     const after = form.getState().rows[group.key]
     show({

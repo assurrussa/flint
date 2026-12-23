@@ -53,6 +53,34 @@ export interface SkeletonProps {
   variant?: 'text' | 'circle' | 'rect'
 }
 
+export type LayoutGap = 'xs' | 'sm' | 'md' | 'lg'
+
+export interface ColumnsProps {
+  cols?: 1 | 2 | 3 | 4
+  gap?: LayoutGap
+  className?: string
+}
+
+export interface StackProps {
+  direction?: 'vertical' | 'horizontal'
+  gap?: LayoutGap
+  align?: 'start' | 'center' | 'end' | 'stretch'
+  wrap?: boolean
+  className?: string
+}
+
+export interface DescriptionListItem {
+  key?: string
+  label: string
+  value: string | number | boolean | null | undefined
+}
+
+export interface DescriptionListProps {
+  items: readonly DescriptionListItem[]
+  columns?: 1 | 2 | 3
+  className?: string
+}
+
 export interface FieldDisplayProps {
   field: import('./contracts.ts').Field
   value: import('./contracts.ts').FieldValue

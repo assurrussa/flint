@@ -18,12 +18,19 @@ export interface ConfirmationRequest {
   trigger?: HTMLElement
 }
 
+export interface NotificationAction {
+  label: string
+  onSelect: () => void
+}
+
 export interface Notification extends FailureDetails {
   /** Assigned only to locally queued work. */
   operationId?: string
   type: 'success' | 'info' | 'warning' | 'error'
   title?: string
   message: string
+  /** Optional inline action button (for example, Toast Undo). */
+  action?: NotificationAction
 }
 
 export function readNotification(value: unknown): Notification | undefined {

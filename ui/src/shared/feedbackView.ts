@@ -152,6 +152,17 @@ export function mountFeedbackView(t: Translate, showCards: boolean) {
     card.append(symbol, element('strong', 'flint-notification-title', title), close)
     const content = element('div', 'flint-notification-content')
     content.append(element('p', undefined, notice.message))
+    if (notice.action?.label && typeof notice.action.onSelect === 'function') {
+      const actionWrap = element('div', 'flint-notification-actions')
+      const actionBtn = element('button', 'flint-notification-action', notice.action.label)
+      actionBtn.type = 'button'
+      actionBtn.addEventListener('click', () => {
+        remove()
+        try { notice.action!.onSelect() } catch { console.error('Flint notification action failed.') }
+      })
+      actionWrap.append(actionBtn)
+      content.append(actionWrap)
+    }
     if (notice.requestId) content.append(element('p', 'flint-notification-id', `${t('Request ID')} · ${notice.requestId}`))
     if (notice.diagnostic) content.append(technicalDetails(notice.diagnostic, t))
     card.append(content)

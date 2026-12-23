@@ -430,9 +430,18 @@ body:has(:is(.flint-editor-dialog,.flint-record-detail)[open]) { overflow: hidde
   @container (min-width: 28rem) {
     .flint-field-group > [data-columns="2"],
     .flint-field-group > [data-columns="3"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .flint-field-group > [data-columns="2"] > [data-col-span="2"],
+    .flint-field-group > [data-columns="2"] > [data-col-span="3"],
+    .flint-field-group > [data-columns="2"] > [data-col-span="full"],
+    .flint-field-group > [data-columns="3"] > [data-col-span="2"],
+    .flint-field-group > [data-columns="3"] > [data-col-span="3"],
+    .flint-field-group > [data-columns="3"] > [data-col-span="full"] { grid-column: 1 / -1; }
   }
   @container (min-width: 43rem) {
     .flint-field-group > [data-columns="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .flint-field-group > [data-columns="3"] > [data-col-span="2"] { grid-column: span 2; }
+    .flint-field-group > [data-columns="3"] > [data-col-span="3"],
+    .flint-field-group > [data-columns="3"] > [data-col-span="full"] { grid-column: 1 / -1; }
   }
 }
 

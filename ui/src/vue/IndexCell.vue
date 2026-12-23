@@ -34,7 +34,15 @@ const link = computed(() => recordFieldHref(props.row.fieldLinks?.[props.field.k
 </script>
 
 <template>
-  <component :is="custom" v-if="custom" :field="field" :value="value ?? null" :record="row.values" mode="index" />
+  <template v-if="custom">
+    <a v-if="link" :href="link" :referrerpolicy="field.externalLink ? 'no-referrer' : undefined">
+      <component :is="custom" :field="field" :value="value ?? null" :record="row.values" mode="index" />
+    </a>
+    <component :is="custom" v-else-if="secondary" :field="field" :value="value ?? null" :record="row.values" mode="index" />
+    <InlineEdit v-else :track-editor="trackEditor" :row="row" :field="field" :blocked="blocked" :choices="choices">
+      <component :is="custom" :field="field" :value="value ?? null" :record="row.values" mode="index" />
+    </InlineEdit>
+  </template>
   <GridImage v-else-if="field.display" :value="typeof value === 'string' ? value : null" :display="field.display" :alt="label" :preview="previewImage(label)" />
   <div v-else-if="file && source" class="flint-list-file-preview">
     <GridImage v-if="file.preview === 'image'" :value="recordFilePreviewURL(source)" display="image" :alt="label" :preview="previewImage(label, primary)" />

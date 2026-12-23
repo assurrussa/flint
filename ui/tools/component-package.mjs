@@ -70,7 +70,7 @@ Standalone ${framework} components extracted from [Flint](https://github.com/ass
 - \`${pkgName}\` — re-exports DataGrid, Form, and UI primitives
 - \`${pkgName}/datagrid\` — \`DataGrid\`, \`GridLayoutEditor\`, layout helpers and types
 - \`${pkgName}/form\` — \`Form\`, \`Wizard\`, form state helpers and types
-- \`${pkgName}/ui\` — \`Alert\`, \`Badge\`, \`Button\`, \`Card\`, \`Chart\`, \`Checkbox\`, \`ChoicePicker\`, \`Drawer\`, \`DropdownMenu\`, \`EmptyState\`, \`FormField\`, \`Icon\`, \`IconButton\`, \`Input\`, \`MetricCard\`, \`Modal\`, \`Panel\`, \`Popover\`, \`Rating\`, \`Select\`, \`Skeleton\`, \`Tabs\`, \`Tooltip\`, \`TreePicker\`
+- \`${pkgName}/ui\` — \`Alert\`, \`Badge\`, \`Button\`, \`Card\`, \`Chart\`, \`Checkbox\`, \`ChoicePicker\`, \`Columns\`, \`DescriptionList\`, \`Drawer\`, \`DropdownMenu\`, \`EmptyState\`, \`FormField\`, \`Icon\`, \`IconButton\`, \`Input\`, \`MetricCard\`, \`Modal\`, \`Panel\`, \`Popover\`, \`Rating\`, \`Select\`, \`Skeleton\`, \`Stack\`, \`Tabs\`, \`Tooltip\`, \`TreePicker\`
 
 ## License
 

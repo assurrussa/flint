@@ -5,6 +5,7 @@ import type { SlotProps } from '../shared/contracts.ts'
 import { backdropClick, keyboardModifiesClick, manageDialog, searchShortcut } from '../shared/navigation.ts'
 import { paletteLifecycle, rememberRecord, searchMessage, searchOptions, selectedResultIndex, shortcutHelp, workspaceShortcut, type RecordSearch } from '../shared/recordNavigation.ts'
 import { searchKey } from '../shared/search.ts'
+import { subscribeSearchCommands } from '../shared/searchCommands.ts'
 import Icon from './Icon.vue'
 import { useLocale } from './locale.ts'
 
@@ -27,7 +28,11 @@ watch([input, dialog, () => props.recordNavigation, () => props.workspace], (_, 
   if (!input.value || !dialog.value) return
   onCleanup(paletteLifecycle(props, dialog.value, input.value, result => { search.value = result }))
 }, { flush: 'post' })
-const items = computed(() => searchOptions(props, locale.value.language, query.value, search.value.records))
+const commandVersion = ref(0)
+const items = computed(() => {
+  void commandVersion.value
+  return searchOptions(props, locale.value.language, query.value, search.value.records)
+})
 const label = computed(() => t(props.recordNavigation ? 'Search pages and records' : 'Search pages'))
 const message = computed(() => searchMessage(search.value.status, items.value.length))
 const selected = computed(() => selectedResultIndex(items.value, selection.value))
@@ -54,17 +59,22 @@ function keys(event: KeyboardEvent) {
   searchKey(event, items.value.length, selected.value, index => { selection.value = items.value[index]?.url }, index => {
     dialog.value?.close()
     const item = items.value[index]
-    if (item) router.visit(item.url)
+    if (!item) return
+    if (item.onSelect) item.onSelect()
+    else router.visit(item.url)
   })
 }
 
 let restore: (() => void) | undefined
+let unsubscribeCommands: (() => void) | undefined
 onMounted(() => {
   if (dialog.value && trigger.value) restore = manageDialog(dialog.value, trigger.value)
+  unsubscribeCommands = subscribeSearchCommands(() => { commandVersion.value++ })
   window.addEventListener('keydown', shortcut)
 })
 onUnmounted(() => {
   restore?.()
+  unsubscribeCommands?.()
   window.removeEventListener('keydown', shortcut)
 })
 watch(selected, index => {
@@ -94,7 +104,12 @@ watch(selected, index => {
       <ul :id="id" class="flint-search-items" role="listbox" :aria-label="label" :aria-busy="search.status === 'loading'">
         <li v-for="(item, index) in items" :key="item.id ?? item.url" role="presentation">
           <span v-if="item.heading" class="flint-search-heading">{{ item.heading }}</span>
-          <Link :id="id + '-' + index" role="option" tabindex="-1" :aria-selected="index === selected" :href="item.url"
+          <button v-if="item.onSelect" type="button" :id="id + '-' + index" role="option" tabindex="-1" :aria-selected="index === selected"
+                  @mousemove="selection = item.url" @click="dialog?.close(); item.onSelect()">
+            <span><Icon v-if="item.icon" :name="item.icon" />{{ item.title }}</span>
+            <small :class="{ 'flint-sr-only': item.grouped }">{{ item.detail }}</small>
+          </button>
+          <Link v-else :id="id + '-' + index" role="option" tabindex="-1" :aria-selected="index === selected" :href="item.url"
                 @mousemove="selection = item.url" @click="!keyboardModifiesClick($event) && dialog?.close()">
             <span>{{ item.title }}</span><small :class="{ 'flint-sr-only': item.grouped }">{{ item.detail }}</small>
           </Link>

@@ -73,8 +73,18 @@ export function IndexCell({
   const { language, t } = useLocale()
   const customKey = field.indexComponent ?? field.displayComponent
   const Custom = customKey ? displayRenderers[customKey] : undefined
+  const link = recordFieldHref(row.fieldLinks?.[field.key], field.externalLink)
   if (Custom) {
-    return <Custom field={field} value={value ?? null} record={row.values} mode="index" />
+    const rendered = <Custom field={field} value={value ?? null} record={row.values} mode="index" />
+    if (link) {
+      return <a href={link} referrerPolicy={field.externalLink ? 'no-referrer' : undefined}>{rendered}</a>
+    }
+    if (secondary) return rendered
+    return (
+      <InlineEdit trackEditor={trackEditor} row={row} field={field} blocked={blocked} choices={choices}>
+        {rendered}
+      </InlineEdit>
+    )
   }
   if (field.display) {
     return <GridImage value={typeof value === 'string' ? value : null} display={field.display} alt={label} preview={previewImage(label)} />
@@ -105,7 +115,6 @@ export function IndexCell({
   if (typeof value === 'string' && value && field.upload) {
     return <a href={value} download>{t('Download')}</a>
   }
-  const link = recordFieldHref(row.fieldLinks?.[field.key], field.externalLink)
   if (link) {
     return <a href={link} referrerPolicy={field.externalLink ? 'no-referrer' : undefined}>{recordValue(field, value, language)}</a>
   }

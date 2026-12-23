@@ -1,6 +1,6 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 
-import { parseMultiFilter, toggleChecked, type ListFilter } from '../shared/list.ts'
+import { parseMultiFilter, toggleChecked, trashMode, type ListFilter } from '../shared/list.ts'
 import { localized } from '../shared/locale.ts'
 import { preventRepeatedEnter } from '../shared/navigation.ts'
 import { isRangeFilterKind, parseRange } from '../shared/temporal.ts'
@@ -56,11 +56,12 @@ function FilterControl({ filter, value }: { filter: ListFilter, value: string })
   if (filter.kind === 'multiselect' && filter.choices) {
     return <MultiFilterControl id={id} name={name} label={label} tip={tip} choices={filter.choices} initial={value} />
   }
+  const selectedValue = filter.key === 'deleted' && filter.kind === 'select' ? trashMode(value) : value
   return (
     <div className="flint-field" data-flint-tooltip={tip}>
       <label htmlFor={id}>{label}</label>
       {filter.choices ? (
-          <select id={id} name={name} defaultValue={value}>
+          <select id={id} name={name} defaultValue={selectedValue}>
             <option value="">{t('Any')}</option>
             {filter.choices.map(choice => <option key={choice.value} value={choice.value}>{choice.label}</option>)}
           </select>

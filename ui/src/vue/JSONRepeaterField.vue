@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import type { Field, FieldValue } from '../shared/contracts.ts'
 import {
   coerceRepeaterSubfieldValue, createEmptyRepeaterItem, isValidHexColor, normalizeRepeaterItems, type RepeaterItem,
@@ -24,6 +24,10 @@ const items = computed(() => normalizeRepeaterItems(props.modelValue))
 const maxItems = computed(() => cfg.value?.maxItems || props.field.maxItems || 0)
 const minItems = computed(() => cfg.value?.minItems || props.field.minItems || 0)
 const canAdd = computed(() => !props.disabled && (!maxItems.value || items.value.length < maxItems.value))
+const canDrag = computed(() => !!cfg.value?.reorderable && !props.disabled)
+const dragIndex = ref<number | null>(null)
+const dropIndex = ref<number | null>(null)
+const announcement = ref('')
 
 function updateCell(rowIdx: number, key: string, nextVal: FieldValue) {
   emit('update:modelValue', items.value.map((item, idx) => idx === rowIdx ? { ...item, [key]: nextVal } : item))
@@ -34,21 +38,65 @@ function inputValue(sf: Field, cellVal: FieldValue | undefined) {
   return cellVal == null ? '' : String(cellVal)
 }
 
-function move(rowIdx: number, delta: -1 | 1) {
-  const target = rowIdx + delta
-  if (target < 0 || target >= items.value.length) return
+function moveTo(from: number, to: number) {
+  if (to < 0 || to >= items.value.length || from === to) return
   const next = [...items.value]
-  const [entry] = next.splice(rowIdx, 1)
-  next.splice(target, 0, entry!)
+  const [entry] = next.splice(from, 1)
+  next.splice(to, 0, entry!)
   emit('update:modelValue', next)
+  announcement.value = t('Moved item to position {position} of {total}', { position: to + 1, total: items.value.length })
+}
+
+function move(rowIdx: number, delta: -1 | 1) {
+  moveTo(rowIdx, rowIdx + delta)
+}
+
+function onDragStart(index: number, event: DragEvent) {
+  if (!canDrag.value) return
+  dragIndex.value = index
+  if (event.dataTransfer) {
+    event.dataTransfer.effectAllowed = 'move'
+    event.dataTransfer.setData('text/plain', String(index))
+  }
+}
+
+function onDragOver(index: number, event: DragEvent) {
+  if (!canDrag.value || dragIndex.value === null) return
+  event.preventDefault()
+  if (event.dataTransfer) event.dataTransfer.dropEffect = 'move'
+  dropIndex.value = index
+}
+
+function onDrop(index: number, event: DragEvent) {
+  if (!canDrag.value || dragIndex.value === null) return
+  event.preventDefault()
+  moveTo(dragIndex.value, index)
+  dragIndex.value = null
+  dropIndex.value = null
+}
+
+function onDragEnd() {
+  dragIndex.value = null
+  dropIndex.value = null
 }
 </script>
 
 <template>
   <div :id="id" class="flint-json-repeater" :aria-describedby="errorId">
-    <div v-for="(item, rowIdx) in items" :key="rowIdx" class="flint-json-repeater-card">
+    <p role="status" class="flint-sr-only">{{ announcement }}</p>
+    <div v-for="(item, rowIdx) in items" :key="rowIdx" class="flint-json-repeater-card"
+         :draggable="canDrag"
+         :data-dragging="dragIndex === rowIdx ? 'true' : undefined"
+         :data-drop-target="dropIndex === rowIdx && dragIndex !== rowIdx ? 'true' : undefined"
+         @dragstart="onDragStart(rowIdx, $event)"
+         @dragover="onDragOver(rowIdx, $event)"
+         @drop="onDrop(rowIdx, $event)"
+         @dragend="onDragEnd">
       <div class="flint-json-repeater-head">
-        <span>#{{ rowIdx + 1 }}</span>
+        <span class="flint-json-repeater-title">
+          <span v-if="cfg?.reorderable" class="flint-drag-handle" aria-hidden="true" :title="t('Drag to reorder')">⠿</span>
+          <span>#{{ rowIdx + 1 }}</span>
+        </span>
         <div class="flint-json-repeater-actions">
           <template v-if="cfg?.reorderable">
             <button type="button" class="flint-icon-button" :disabled="disabled || rowIdx === 0"

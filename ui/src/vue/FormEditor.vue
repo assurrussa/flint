@@ -199,6 +199,7 @@ function apply(event: MouseEvent) {
               <FieldGroup v-for="(group, n) in section.groups" :key="n" :group="group" :editor="editor">
                 <div class="flint-section-fields" :data-columns="group.columns">
                   <div v-for="field in group.fields" :key="field.key" :hidden="field.concealed || !!field.translationInput && field.translationInput.locale !== contentLocale" class="flint-form-control"
+                       :data-col-span="field.colSpan === -1 || (field.colSpan && field.colSpan >= 4) ? 'full' : field.colSpan && field.colSpan > 1 ? String(field.colSpan) : undefined"
                        @focusout="field.precognitive && editor.validateField(field.key)">
                     <Repeater v-if="field.repeater" :prefix="prefix" :view="editableRows(field.repeater, locale.language, state, editor)"
                               v-slot="{ cell, uid }">

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
 
-import { parseMultiFilter, toggleChecked, type ListFilter } from '../shared/list.ts'
+import { parseMultiFilter, toggleChecked, trashMode, type ListFilter } from '../shared/list.ts'
 import { localized } from '../shared/locale.ts'
 import { preventRepeatedEnter } from '../shared/navigation.ts'
 import { isRangeFilterKind, parseRange } from '../shared/temporal.ts'
@@ -23,7 +23,10 @@ const filterDraft = ref<Record<string, string>>({})
 const multiDraft = ref<Record<string, string[]>>({})
 const rangeDraft = ref<Record<string, { from: string, to: string }>>({})
 watch(() => JSON.stringify(props.filters), () => {
-  filterDraft.value = Object.fromEntries(props.fields.map(({ key }) => [key, props.filters?.[key] ?? '']))
+  filterDraft.value = Object.fromEntries(props.fields.map(({ key, kind }) => {
+    const raw = props.filters?.[key] ?? ''
+    return [key, key === 'deleted' && kind === 'select' ? trashMode(raw) : raw]
+  }))
   multiDraft.value = Object.fromEntries(props.fields.filter(({ kind }) => kind === 'multiselect')
     .map(({ key }) => [key, parseMultiFilter(props.filters?.[key])]))
   rangeDraft.value = Object.fromEntries(props.fields.filter(({ kind }) => isRangeFilterKind(kind))

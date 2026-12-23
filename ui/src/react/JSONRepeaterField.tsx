@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import type { Field, FieldValue } from '../shared/contracts.ts'
 import {
   coerceRepeaterSubfieldValue, createEmptyRepeaterItem, isValidHexColor, normalizeRepeaterItems, type RepeaterItem,
@@ -23,26 +24,61 @@ export function JSONRepeaterField({
   const maxItems = cfg?.maxItems || field.maxItems || 0
   const minItems = cfg?.minItems || field.minItems || 0
   const canAdd = !disabled && (!maxItems || items.length < maxItems)
+  const canDrag = !!cfg?.reorderable && !disabled
+  const [dragIndex, setDragIndex] = useState<number | null>(null)
+  const [dropIndex, setDropIndex] = useState<number | null>(null)
+  const [announcement, setAnnouncement] = useState('')
 
   function updateCell(rowIdx: number, key: string, nextVal: FieldValue) {
     onChange(items.map((item, idx) => idx === rowIdx ? { ...item, [key]: nextVal } : item))
   }
 
-  function move(rowIdx: number, delta: -1 | 1) {
-    const target = rowIdx + delta
-    if (target < 0 || target >= items.length) return
+  function moveTo(from: number, to: number) {
+    if (to < 0 || to >= items.length || from === to) return
     const next = [...items]
-    const [entry] = next.splice(rowIdx, 1)
-    next.splice(target, 0, entry!)
+    const [entry] = next.splice(from, 1)
+    next.splice(to, 0, entry!)
     onChange(next)
+    setAnnouncement(t('Moved item to position {position} of {total}', { position: to + 1, total: items.length }))
+  }
+
+  function move(rowIdx: number, delta: -1 | 1) {
+    moveTo(rowIdx, rowIdx + delta)
   }
 
   return (
     <div id={id} className="flint-json-repeater" aria-describedby={errorId}>
+      <p role="status" className="flint-sr-only">{announcement}</p>
       {items.map((item, rowIdx) => (
-        <div key={rowIdx} className="flint-json-repeater-card">
+        <div key={rowIdx} className="flint-json-repeater-card"
+          draggable={canDrag}
+          data-dragging={dragIndex === rowIdx ? 'true' : undefined}
+          data-drop-target={dropIndex === rowIdx && dragIndex !== rowIdx ? 'true' : undefined}
+          onDragStart={event => {
+            if (!canDrag) return
+            setDragIndex(rowIdx)
+            event.dataTransfer.effectAllowed = 'move'
+            event.dataTransfer.setData('text/plain', String(rowIdx))
+          }}
+          onDragOver={event => {
+            if (!canDrag || dragIndex === null) return
+            event.preventDefault()
+            event.dataTransfer.dropEffect = 'move'
+            if (dropIndex !== rowIdx) setDropIndex(rowIdx)
+          }}
+          onDrop={event => {
+            if (!canDrag || dragIndex === null) return
+            event.preventDefault()
+            moveTo(dragIndex, rowIdx)
+            setDragIndex(null)
+            setDropIndex(null)
+          }}
+          onDragEnd={() => { setDragIndex(null); setDropIndex(null) }}>
           <div className="flint-json-repeater-head">
-            <span>#{rowIdx + 1}</span>
+            <span className="flint-json-repeater-title">
+              {cfg?.reorderable && <span className="flint-drag-handle" aria-hidden="true" title={t('Drag to reorder')}>⠿</span>}
+              <span>#{rowIdx + 1}</span>
+            </span>
             <div className="flint-json-repeater-actions">
               {cfg?.reorderable && (
                 <>
