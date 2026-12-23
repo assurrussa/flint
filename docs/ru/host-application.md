@@ -39,7 +39,7 @@ return panel.Run(bootstrap.Options())
 
 ## Объявление модуля раздела в одном месте
 
-Обычные хендлеры Laravel Go подключаются через `flint.Module`:
+Обычные обработчики Laravel Go подключаются через `flint.Module`:
 
 ```go
 func Module() flint.Module {
@@ -74,7 +74,7 @@ func index(r *web.Request) *web.Response {
   поиска и виджета на дашборде.
 - `Name("office.sales")` регистрирует обычный именованный маршрут Laravel Go —
   из кода основного сайта можно ссылаться на него через `urls.Route(r, "office.sales")`.
-- `API()` отдаёт чистый ответ хендлера (JSON, файл) без обёртки Inertia, но с
+- `API()` отдаёт чистый ответ обработчика (JSON, файл) без обёртки Inertia, но с
   полным сохранением допуска, политик, middleware и CSRF.
 
 ## Сохранение собственного `laravel.Run`
@@ -90,7 +90,7 @@ return laravel.Run(options)
 
 Если включены фоновые сервисы панели (`flint.Access`, почтовая очередь
 независимого входа или SSO), предпочтительнее `panel.Run(options)` либо вызов
-`panel.RunServerRuntime` поверх `app.Serve` ([подробнее о жизненном цикле](../modules.md#optional-server-services)).
+`panel.RunServerRuntime` поверх `app.Serve` ([подробнее о жизненном цикле](modules-and-slots.md#жизненный-цикл-и-panelrun)).
 
 ## Кэширование проверок в рамках запроса
 

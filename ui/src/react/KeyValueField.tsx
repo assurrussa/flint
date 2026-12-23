@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react'
 import { duplicateKeyValueKeys, objectToPairs, pairsToObject, type KeyValuePair } from '../shared/extraFields.ts'
 import type { Field } from '../shared/contracts.ts'
 import { useLocale } from './locale.ts'
-import '../shared/extraFields.css'
 
 export function KeyValueField({
   id, field, value, disabled, errorId, onChange,

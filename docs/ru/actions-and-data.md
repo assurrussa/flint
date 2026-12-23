@@ -14,15 +14,16 @@ Flint закрывает повседневные операционные за�
   записи или группы строк с явным белым списком изменяемых колонок `.Writes(...)`.
   В модальном окне поддерживаются `Text`, `Textarea`, `Integer`, `Decimal`,
   `Float`, `Date`, `DateTime`, `Color`, `Boolean`, `Tags`, `KeyValue`,
-  `JSONRepeater`, динамический поиск `fields.ChoiceLoader(...)` и загрузка файла
-  `fields.ActionFile(...)` (`flint.ActionFileValue`).
+  `JSONRepeater`, динамический поиск `.ChoiceLoader(field, fn)` на строителе
+  действия и загрузка файла `fields.ActionFile(key, label, maxBytes, mediaTypes, options...)`
+  (`flint.ActionFileValue`).
 - **`flint.EffectAction[T]`** и **`flint.FormEffectAction[T, In]`** (режим
   `.Effect(...)`) — действие с побочным эффектом без мутации колонок модели:
   возвращает `flint.ActionEffect` с уведомлением (`Notice`), локальным
   редиректом (`RedirectURL`), скачиванием файла (`Download`) или `OperationID`
   фоновой задачи.
 - **Изоляция и безопасность:** перед выполнением сервер повторно проверяет
-  политику действия, скоуп строки и ревизию записи. В режиме `RolePreview` все
+  политику действия, область видимости строки и ревизию записи. В режиме `RolePreview` все
   действия (включая `.Effect`) скрываются и возвращают HTTP 403; в MCP
   `.Effect`-действия помечаются `SideEffectOnly: true` и никогда не выполняются
   на этапе dry-run предпросмотра.
@@ -95,7 +96,7 @@ sendReceipt := flint.FormEffectAction[Order, SendReceiptInput]("send-receipt", "
 ## Аудит-история и откат версий (`flint.History`)
 
 Опция `History: flint.History[Order]()` на ресурсе ведёт журнал изменений
-записей (включая изменения pivot-полей и действия), скрывает в диффах поля,
+записей (включая изменения pivot-полей и действия), скрывает в сравнениях версий поля,
 недоступные по `AuthorizeFields`, и позволяет:
 
 - Просматривать хронологию изменений с курсорной пагинацией (`panel.History().Read`).

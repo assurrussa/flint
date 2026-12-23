@@ -222,7 +222,7 @@ def check(work, report, source=ROOT, release=None):
             report['checks'].append(result)
             exercise(app, case, '.', ['TestReleaseMediaResizer/react', 'TestReleaseMediaResizer/vue'])
             report['checks'].append({'criteria': ['B2.3'], 'status': 'pass', 'processor': 'loopback'})
-            exercise(app, case, CORE, ['TestRemoteMCPGrant/sqlite'], subtest='sqlite')
+            exercise(app, case, CORE + '/e2etest', ['TestRemoteMCPGrant/sqlite'], subtest='sqlite')
             exercise(app, case, '.', ['TestStarterRemoteMCP/remote', 'TestStarterRemoteMCP/both',
                                        'TestReleaseMCPDisabled/react', 'TestReleaseMCPDisabled/vue'])
             report['checks'].append({'criteria': ['B2.4'], 'status': 'pass', 'issuer': 'loopback'})

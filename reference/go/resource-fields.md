@@ -11,9 +11,9 @@ Use the public package in application code. Types marked `internal` are implemen
 
 ### ActionFile
 
-`func ActionFile(key string, label string, maxBytes int64, mediaTypes ...string) resource.Field` · [Source](../../resource/fields/fields.go#L396)
+`func ActionFile(key string, label string, maxBytes int64, mediaTypes []string, options ...Option) resource.Field` · [Source](../../resource/fields/fields.go#L397)
 
-ActionFile declares an inline file input for a FormAction modal backed by resource.ActionFileValue (or &#42;resource.ActionFileValue). Pass maxBytes (&#60;= 0 defaults to 5 MiB) and optional allowed MIME media types.
+ActionFile declares an inline file input for a FormAction modal backed by resource.ActionFileValue (or &#42;resource.ActionFileValue). Pass maxBytes (&#60;= 0 defaults to 5 MiB), optional allowed MIME media types, and standard field options such as Required, Help, or Labels.
 
 ### Avatar
 
@@ -179,7 +179,7 @@ FallbackLocale displays another language as a hint when a translation is missing
 
 ### File
 
-`func File(key string, label string, upload resource.Upload, options ...Option) resource.Field` · [Source](../../resource/fields/fields.go#L410)
+`func File(key string, label string, upload resource.Upload, options ...Option) resource.Field` · [Source](../../resource/fields/fields.go#L411)
 
 File declares an editable model string that stores a Laravel disk object key. Pass Column when the database column differs from the public field key.
 

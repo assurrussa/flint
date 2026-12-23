@@ -2,7 +2,6 @@
 import { computed } from 'vue'
 import { isValidHexColor, normalizeHexColor } from '../shared/extraFields.ts'
 import { useLocale } from './locale.ts'
-import '../shared/extraFields.css'
 
 const props = defineProps<{
   id: string

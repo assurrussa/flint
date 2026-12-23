@@ -4,14 +4,14 @@
 приложения Laravel Go — в фоновых воркерах, консольных командах Artisan,
 собственных HTTP-обработчиках и тестах. Каждая операция выполняется через
 типизированные под-фасады на `*flint.Panel` с проверкой тех же политик и
-скоупов, что действуют в веб-интерфейсе.
+ограничений выборки, что действуют в веб-интерфейсе.
 
 ## Контекст приложения и личность (`Principal`)
 
 Внутри зарегистрированного приложения Laravel Go панель можно получить из
 контекста через `flint.From(ctx)`. Для сокращения числа импортов корень `flint`
-реэкспортирует основные типы ресурсов (`flint.Operation`, `flint.OpList`..`flint.OpForceDelete`,
-`flint.AllRows`, `flint.ErrForbidden`, `flint.ErrNotFound`, `flint.ErrConflict`,
+реэкспортирует основные типы ресурсов (`flint.ResourceOperation`, `flint.OpList`..`flint.OpForceDelete`,
+`flint.AllRows`, `flint.ErrForbidden`, `flint.ErrNotFound`, `flint.ErrInvalidQuery`,
 `flint.Presentation`, `flint.FormLayout`, `flint.Choice`, `flint.Badge`,
 `flint.SummaryKind`, `flint.TrashedMode`). Перед вызовом любой операции
 привяжите подтверждённую личность (`flint.Principal`) к контексту приложения с
@@ -41,7 +41,7 @@ func productDetail(
 | Под-фасад | Основные методы | Когда использовать |
 | --- | --- | --- |
 | `panel.Records()` | `List`, `Read`, `Count`, `Create`, `ReadForUpdate`, `Update`, `ApplyImport` | Чтение, создание и обновление записей CRUD-ресурсов с соблюдением `Scope`, `Authorize`, `AuthorizeFields` и ревизий. |
-| `panel.Access()` | `Check`, `CanManage`, `Change`, `CreateRole`, `AssignRole` | Проверка разрешений `flint.Access` в хендлерах и программное управление ролями с контролем поколения RCU. |
+| `panel.Access()` | `Check`, `CanManage`, `Change`, `CreateRole`, `AssignRole` | Проверка разрешений `flint.Access` в обработчиках и программное управление ролями с контролем поколения RCU. |
 | `panel.Auth()` | `MailReady`, `ReadySSO`, `RealtimeIdentity`, `ReadRealtimeSession`, `ReportRecovery` | Диагностика почтовой очереди независимой аутентификации, SSO-провайдеров и realtime-сессий. |
 | `panel.Operations()` | `QueueExport`, `OpenExport`, `List`, `MarkRead`, `Dismiss` | Постановка фоновых экспортов в очередь, проверка прав при скачивании и управление списком операций сотрудника. |
 | `panel.Appearance()` | `Read`, `Save` | Чтение и обновление палитры/оформления проекта с оптимистичной проверкой ревизии (`*appearance.ConflictError`). |

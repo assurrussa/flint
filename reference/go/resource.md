@@ -1088,20 +1088,21 @@ ListContext contains the effective filters, including server defaults. CreateURL
 | --- | --- |
 | [`Filters`](../../resource/list_action.go#L6) | `map[string]string` |
 | [`CreateURL`](../../resource/list_action.go#L7) | `string` |
-| [`Trashed`](../../resource/list_action.go#L9) | `bool` Trashed is true only for the trash view of a soft-deletable resource. |
+| [`Trashed`](../../resource/list_action.go#L9) | `bool` Trashed is true only for the trash-only view of a soft-deletable resource. |
+| [`TrashedMode`](../../resource/list_action.go#L11) | `TrashedMode` TrashedMode reports the exact soft-delete filter mode (without, with, or only). |
 
 ### ListTitleAction
 
-`type ListTitleAction struct` · [Source](../../resource/list_action.go#L14)
+`type ListTitleAction struct` · [Source](../../resource/list_action.go#L16)
 
 ListTitleAction is a server-authorized native link or an explanation when that action is unavailable. Empty URL means no interactive control.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Tooltip`](../../resource/list_action.go#L15) | `string` |
-| [`URL`](../../resource/list_action.go#L16) | `string` |
-| [`Label`](../../resource/list_action.go#L17) | `string` |
-| [`Labels`](../../resource/list_action.go#L18) | `map[string]string` |
+| [`Tooltip`](../../resource/list_action.go#L17) | `string` |
+| [`URL`](../../resource/list_action.go#L18) | `string` |
+| [`Label`](../../resource/list_action.go#L19) | `string` |
+| [`Labels`](../../resource/list_action.go#L20) | `map[string]string` |
 
 ### MorphTargetOption
 

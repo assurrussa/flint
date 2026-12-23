@@ -418,10 +418,10 @@ detail handler before returning any data. Use the route's `Authorize` or
 ## Add the Inertia components
 
 From your application's Go module, generate the draft before enabling
-the routes. Choose `-client vue` for Vue.
+the routes. Choose `--client=vue` for Vue.
 
 ```sh
-go run github.com/assurrussa/flint/cmd/flint-ui -client react
+go run github.com/assurrussa/flint/cmd/flint prepare-ui --client=react
 ```
 
 Choose one client below. Put the files beside the generated `vite.config.ts`.

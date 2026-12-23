@@ -11,7 +11,7 @@
 
 - `flint.GetGrid(path, handler)` — GET-страница встроенного `DataGrid` (`flint.GridPage`).
 - `flint.GetForm(path, handler)` — GET-страница встроенной формы (`flint.FormPage`).
-- `flint.Inertia(path, component)` — статическая кастомная Inertia-страница без дополнительного хендлера.
+- `flint.Inertia(path, component)` — статическая кастомная Inertia-страница без дополнительного обработчика.
 
 ```go
 routes := flint.Prefix("/orders",
@@ -45,7 +45,7 @@ routes := flint.Prefix("/orders",
 
 Пометка `.API()` отключает сборку Inertia-документа, навигации и общих пропсов
 панели, но сохраняет допуск в панель, политики, права, middleware и проверку
-CSRF. Используйте `.API()` для JSON-эндпоинтов, скачивания файлов и
+CSRF. Используйте `.API()` для JSON-маршрутов, скачивания файлов и
 autocomplete-поиска внутри админки.
 
 ## Именованные маршруты и генерация URL

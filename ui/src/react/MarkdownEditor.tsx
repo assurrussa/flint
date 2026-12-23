@@ -3,7 +3,6 @@ import {
   applyMarkdownCommand, parseMarkdown, type MarkdownBlock, type MarkdownInline,
 } from '../shared/markdown.ts'
 import { useLocale } from './locale.ts'
-import '../shared/extraFields.css'
 
 function renderInlines(nodes: MarkdownInline[]) {
   return nodes.map((node, idx) => {

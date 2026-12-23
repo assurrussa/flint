@@ -2,7 +2,6 @@
 import { computed, ref } from 'vue'
 import { insertCodeTab, tokenizeCode } from '../shared/code.ts'
 import { useLocale } from './locale.ts'
-import '../shared/extraFields.css'
 
 const props = withDefaults(defineProps<{
   id: string

@@ -56,9 +56,10 @@ export FLINT_REPORT_DIR="$(mktemp -d "$TMPDIR/flint-rc.XXXXXXXX")"
 make rehearse-rc
 ```
 
-The first set proposes `v1.0.0-rc.1` for core and `v0.1.0-rc.1` for the four
-adapters. The next proposal uses one number above the highest known RC in
-these five series. If any selected module already has its stable tag,
+The first set proposes `v1.0.0-rc.1` for core and `v0.1.0-rc.1` for all eight
+adapters (`analytics`, `authhub`, `gouploads`, `locks`, `mcp`, `mediaresizer`,
+`notifyhub`, `oidc`). The next proposal uses one number above the highest known
+RC across these nine series. If any selected module already has its stable tag,
 update the proposed series in `versions.json` before rehearsing another RC.
 The rehearsal does not reserve versions. The runner creates
 tags in a temporary clone after removing its remote. It computes the module
@@ -71,11 +72,13 @@ Regenerate after any change to the proposed core revision or set of tags.
 After separate approval for publication, keep the core commit fixed and
 prepare the dependency changes in order on a branch descending from it.
 
-1. After core is available, apply `01-core-adapters.patch`. Verify all three
-   modules against the published core before releasing those adapters.
+1. After core is available (along with `locks`, which has no Flint core
+   dependency), apply `01-core-adapters.patch`. Verify all six core-dependent
+   adapters (`analytics`, `authhub`, `gouploads`, `mcp`, `notifyhub`, `oidc`)
+   against the published core before releasing them.
 2. Apply `02-mediaresizer.patch` after GoUploads is available. MediaResizer
    needs both the core and GoUploads pins.
-3. Apply `03-starter.patch` for Starter after all five modules are available.
+3. Apply `03-starter.patch` for Starter after all nine modules are available.
    The test removes development replacements only in its consumer copy.
 
 Keep these commits off the core promotion path. They change dependencies
@@ -173,10 +176,11 @@ do not authenticate a report from an unknown source.
 
 ## Published candidate and promotion
 
-Publication is a separate maintainer action. Publish core first, then
-GoUploads, MCP and Analytics, then MediaResizer in dependency order and fetch the five tags.
-Start on the exact tagged core commit. The following command verifies the
-[first published release candidate](https://github.com/assurrussa/flint/releases/tag/v1.0.0-rc.1).
+Publication is a separate maintainer action. Publish core (and standalone
+`locks`) first, then the six core-dependent adapters (`analytics`, `authhub`,
+`gouploads`, `mcp`, `notifyhub`, `oidc`), then `mediaresizer` in dependency
+order and fetch all nine tags. Start on the exact tagged core commit. The
+following command verifies a published release candidate across all nine modules:
 
 ```sh
 make release-check FLINT_RELEASE_MODE=published \
@@ -184,7 +188,11 @@ make release-check FLINT_RELEASE_MODE=published \
   FLINT_GOUPLOADS_VERSION=v0.1.0-rc.1 \
   FLINT_ANALYTICS_VERSION=v0.1.0-rc.1 \
   FLINT_MCP_VERSION=v0.1.0-rc.1 \
-  FLINT_MEDIARESIZER_VERSION=v0.1.0-rc.1
+  FLINT_MEDIARESIZER_VERSION=v0.1.0-rc.1 \
+  FLINT_AUTHHUB_VERSION=v0.1.0-rc.1 \
+  FLINT_NOTIFYHUB_VERSION=v0.1.0-rc.1 \
+  FLINT_OIDC_VERSION=v0.1.0-rc.1 \
+  FLINT_LOCKS_VERSION=v0.1.0-rc.1
 ```
 
 The official-template install runs external `go get` for the tag. Separate
@@ -193,7 +201,7 @@ fallback or application replacements. Local Git supplies the expected module
 checksums. Before and after the installation matrix, the runner checks that
 the public tag targets match the local commits. An adapter tag may descend
 from the core commit if its module differs only in the exact Flint versions
-and checksums. All five versions must be on the same release channel.
+and checksums. All nine versions must be on the same release channel.
 The upgrade rehearsal still builds its two controlled installations
 from Git. Save the complete successful published report before promotion.
 

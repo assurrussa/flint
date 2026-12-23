@@ -34,8 +34,8 @@ rules := map[string]resource.FieldRules{
   полей черновика (виртуальное для отображения или сохраняемое через `Persist`).
 - **`flint.DynamicChoices[T]`** — пересчитывает список доступных вариантов
   для `fields.DynamicSelect` при изменении родительских полей.
-- **`flint.DependentRelation[T, R]`** — дополнительно сужает SQL-скоуп связи
-  `BelongsTo` или `BelongsToMany` (например, товары выбранного продавца).
+- **`flint.DependentRelation[T, R]`** — дополнительно сужает SQL-ограничение
+  связи `BelongsTo` или `BelongsToMany` (например, товары выбранного продавца).
 
 ```go
 total := flint.Computed("total", []string{"items"},
@@ -62,8 +62,8 @@ shippingMethods := flint.DynamicChoices("shipping_method", []string{"country"},
 
 ```go
 items := flint.Repeater[Order, OrderItem]("items", "Позиции заказа").
-    Relation("items").
     Reorderable("position").
+    Authorize(authorizeOrderItem).
     Fields(
         fields.Text("title", "Товар", fields.Editable(), fields.Required()),
         fields.Integer("qty", "Кол-во", fields.Editable(), fields.Required()),

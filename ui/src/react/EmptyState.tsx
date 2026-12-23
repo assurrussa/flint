@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react'
 import type { EmptyStateProps } from '../shared/primitives.ts'
 import { Icon } from './Icon.tsx'
-import '../shared/chart.css'
 
 export function EmptyState({ title, description, icon, children }: EmptyStateProps & { children?: ReactNode }) {
   return (

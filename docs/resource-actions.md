@@ -112,7 +112,8 @@ options.Actions = append(options.Actions, cancel)
 
 Use text, textarea, integer, decimal, float, date, datetime, color, Boolean,
 tags, key-value, JSON repeater, static select, multiselect, async choice
-(`fields.ChoiceLoader(...)`) and inline file (`fields.ActionFile(...)` decoded
+(`.ChoiceLoader(field, fn)` on the action builder) and inline file
+(`fields.ActionFile(key, label, maxBytes, mediaTypes, options...)` decoded
 into `flint.ActionFileValue`) controls in action modals.
 The same [conditional rules](resource-forms.md) run on the client and the
 server. Hidden or inactive input is omitted and rejected if submitted

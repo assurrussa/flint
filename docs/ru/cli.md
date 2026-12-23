@@ -35,7 +35,7 @@ go run github.com/assurrussa/flint/cmd/flint prepare-ui --client=react
 | `flint:make:relation-manager` | Создаёт менеджер связанной таблицы для `flint.Resource[T].RelationManagers` (`--relation`, `--target`, `--allow-create`, `--allow-edit`). |
 | `flint:make:page` | Создаёт кастомную Inertia-страницу (Go + React/Vue компонент, `--auth`, `--client=react\|vue\|both`). |
 | `flint:make:field` | Создаёт кастомное поле ресурса (Go + React/Vue компонент с автообнаружением в `fields/`). |
-| `flint:make:cell` | Создаёт кастомный рендерер ячейки (`cells/<kebab>.{tsx,vue}` + Go-хелпер с `DisplayComponent` или `--index-only`). |
+| `flint:make:cell` | Создаёт кастомный компонент ячейки (`cells/<kebab>.{tsx,vue}` + Go-хелпер с `DisplayComponent` или `--index-only`). |
 | `flint:make:widget` | Создаёт кастомный виджет дашборда (Go + React/Vue компонент с автообнаружением в `widgets/`). |
 
 ## Управление администраторами, правами и адаптерами

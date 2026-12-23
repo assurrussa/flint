@@ -37,10 +37,10 @@ Inertia contract. Flint checks the manifest at startup for
 `Flint/Monitor/QueueJobs`. Rebuild custom clients with the current SDK
 before enabling these pages.
 
-Run `go test -count=1 -run TestQueueMonitorHTTP .` for the SQLite acceptance.
+Run `go test -count=1 -run TestQueueMonitorHTTP ./e2etest` for the SQLite acceptance.
 Set `FLINT_TEST_QUEUE_MONITOR_POSTGRES_URL` and
 `FLINT_TEST_QUEUE_MONITOR_MYSQL_URL` to dedicated disposable databases and run
-`go test -count=1 -run TestQueueMonitorDatabases .` to cover both SQL drivers.
+`go test -count=1 -run TestQueueMonitorDatabases ./e2etest` to cover both SQL drivers.
 For `TestQueueJobControl`, set `FLINT_TEST_QUEUE_CONTROL_POSTGRES_URL` and
 `FLINT_TEST_QUEUE_CONTROL_MYSQL_URL` to a second pair of initially empty test
 databases. The suites install different Laravel queue migrations; do not point
@@ -140,7 +140,7 @@ concurrent worker reservation returns a conflict. Active, failed, missing,
 cancelled, reserved, batched and unknown tasks cannot be removed; named queue
 databases are read-only to avoid non-atomic cross-database audit writes.
 
-Run `go test -count=1 -run TestQueueJobControl .` with the same two dedicated
+Run `go test -count=1 -run TestQueueJobControl ./e2etest` with the same two dedicated
 database URLs above for the SQLite/PostgreSQL/MySQL HTTP and audit scenarios.
 
 On the jobs page, **Eligible from** is the earliest time a listening worker can take the task, not a guaranteed start time. Delayed tasks show the estimated time remaining when the page loads. The clients display the instant in the browser's time zone and retain UTC on the time element. Custom client bundles must include the declared queue pages; rebuild with the current SDK.

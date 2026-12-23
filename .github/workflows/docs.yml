@@ -9,6 +9,7 @@ on:
       - 'docs/**'
       - 'site/**'
       - 'reference/**'
+      - 'testdata/docs/**'
       - 'README.md'
       - 'CHANGELOG.md'
       - 'CONTRIBUTING.md'
@@ -60,7 +61,9 @@ jobs:
           make ui-build
           examples/starter/web/node_modules/.bin/playwright install --with-deps chromium
       - name: Exercise standalone controls, clean package installs and request cancellation
-        run: make test-datagrid test-panel-request test-components
+        run: |
+          make test-datagrid test-panel-request test-components
+          go test -count=1 -run '^TestGeneratedComponentsWithBundledSDK$' ./internal/commands
       - name: Check accessibility and React and Vue parity on mobile and desktop
         run: make test-accessibility
       - name: Check guides, public APIs and runnable examples

@@ -14,15 +14,15 @@ AI-помощников для подготовки текстов, рерайт
 ```go
 aiMod := ai.New(ai.Config{
     Providers: []ai.ProviderConfig{
-        ai.Provider("default", ai.LaravelPrompt(promptClient)).
-            Allow("products", "title", "description"),
+        ai.LaravelPrompt("default", func(in ai.Input) laravelai.Pending[string] {
+            return laravelai.Prompt(in.Task + ": " + in.Text)
+        }).Allow("products", "title", "description"),
     },
     Tools: []ai.Tool{
-        ai.Action("products", "description", "improve", "Улучшить описание").
-            Review(),
-        ai.Translate("products", "title", "en", "ru").
-            Review(),
+        ai.Action("products", "description", "improve").Review(),
+        ai.Translate("products", "title", "en", "ru"),
     },
+    Authorize: authorizeAI,
 })
 ```
 
@@ -30,13 +30,15 @@ aiMod := ai.New(ai.Config{
   контекст приложения с `config` и сервисами AI, гарантированно очищенный от
   HTTP-запроса, сессии, `auth.User` и `flint.Principal`.
 - **Одноразовый предпросмотр и подтверждение:** кнопка **Generate draft**
-  отправляет запрос на `/ai/draft` и показывает дифф «было / стало». Кнопка
+  отправляет запрос на `/ai/draft` и показывает сравнение «было / стало». Кнопка
   **Confirm changes** отправляет подтверждение на `/ai/confirm` с проверкой
   текущих прав и ревизии записи, не вызывая AI-провайдера повторно. При
   устаревшей ревизии сервер вернёт HTTP 409.
 - **Строгие ограничения:** AI-инструменты с `.Review()` требуют включённого
   журнала истории (`History`), чтобы каждое подтверждённое изменение попадало в
   аудит, и работают только с непустыми редактируемыми текстовыми полями.
+  Переводы (`ai.Translate`) и подсказки тегов всегда работают только как черновик
+  без `.Review()`.
 
 ## Пакетная проверка (`.ReviewBatch()`)
 

@@ -300,7 +300,7 @@
     "en": "How do I prepare a custom Vue client with the Flint Vue SDK?",
     "ru": "Как подготовить кастомный клиент Vue с помощью Flint Vue SDK?",
     "from": ["docs/sdk.md", "docs/components.md", "docs/custom-pages.md", "reference/sdk/vue.md"],
-    "evidence": ["@assurrussa/flint-vue", "flint-ui -client vue"]
+    "evidence": ["@assurrussa/flint-vue", "prepare-ui --client=vue"]
   },
   {
     "id": "check",

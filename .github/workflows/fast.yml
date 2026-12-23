@@ -7,7 +7,7 @@ on:
       - 'site/**'
       - 'reference/**'
       - 'maintainers/**'
-      - '*.md'
+      - '**/*.md'
   push:
     branches: [main]
     paths-ignore:
@@ -15,7 +15,7 @@ on:
       - 'site/**'
       - 'reference/**'
       - 'maintainers/**'
-      - '*.md'
+      - '**/*.md'
   workflow_dispatch:
 
 permissions:
@@ -84,7 +84,10 @@ jobs:
           python3 -B scripts/test_real_media.py
           python3 -B scripts/test_flint_assets.py
           python3 -B scripts/test-fast.py --boundary-only
-      - run: make vet fmt-check lint test
+      - run: |
+          make vet fmt-check lint test
+          go test -count=1 ./testdata/docs/orders ./testdata/docs/office
+          go -C examples/health test -count=1 ./...
 
   sql-matrix:
     name: Opt-in PostgreSQL, MySQL, and Redis matrix
@@ -146,11 +149,73 @@ jobs:
         with:
           name: ci-ui-dist
           path: ui/dist
-      - name: Run SQL and Redis integration suite
-        env:
-          FLINT_TEST_POSTGRES_URL: postgres://flint:flint_ci_password@127.0.0.1:5432/flint_test?sslmode=disable
-          FLINT_TEST_MYSQL_URL: mysql://flint:flint_ci_password@127.0.0.1:3306/flint_test?parseTime=true
-          FLINT_TEST_REDIS_URL: redis://127.0.0.1:6379/0
+      - name: Provision isolated SQL databases, Redis socket, and run full SQL/Redis matrix
         run: |
-          go test -count=1 -p=1 . ./e2etest ./datagrid/... ./internal/...
-          go -C examples/starter test -count=1 -p=1 ./...
+          set -euo pipefail
+          if ! command -v psql >/dev/null || ! command -v mysql >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends postgresql-client mysql-client
+          fi
+          sock="${RUNNER_TEMP}/flint-redis.sock"
+          rm -f "$sock"
+          python3 - "$sock" <<'PY' &
+          import select, socket, socketserver, sys
+          class Pipe(socketserver.BaseRequestHandler):
+              def handle(self):
+                  with socket.create_connection(('127.0.0.1', 6379)) as upstream:
+                      peers = {upstream: self.request, self.request: upstream}
+                      while True:
+                          ready, _, _ = select.select(list(peers), [], [])
+                          for conn in ready:
+                              data = conn.recv(65536)
+                              if not data:
+                                  return
+                              peers[conn].sendall(data)
+          srv = socketserver.ThreadingUnixStreamServer(sys.argv[1], Pipe)
+          srv.daemon_threads = True
+          srv.serve_forever()
+          PY
+          redis_bridge_pid=$!
+          trap 'kill "$redis_bridge_pid" 2>/dev/null || true; rm -f "$sock"' EXIT
+          for _ in $(seq 1 50); do
+            [ -S "$sock" ] && break
+            sleep 0.1
+          done
+          test -S "$sock"
+          export FLINT_TEST_REDIS_SOCKET="$sock"
+          export FLINT_TEST_LOCKS_REDIS_URL="unix://${sock}"
+
+          suites=(
+            FLINT_TEST
+            FLINT_TEST_ANALYTICS FLINT_TEST_STARTER_ACCESS FLINT_TEST_STARTER_CATALOG
+            FLINT_TEST_ADMIN FLINT_TEST_DORMANT FLINT_TEST_PREFS FLINT_TEST_INBOX
+            FLINT_TEST_OTP FLINT_TEST_RBAC FLINT_TEST_NOTIFYHUB FLINT_TEST_INVITE
+            FLINT_TEST_INVITE_DUPLICATE FLINT_TEST_INVITE_WORKFLOW
+            FLINT_TEST_WORKFLOW_MONITOR FLINT_TEST_QUEUE_MONITOR FLINT_TEST_QUEUE_CONTROL
+            FLINT_TEST_RESOURCE FLINT_TEST_IMPORT FLINT_TEST_IMPORT_PANEL
+            FLINT_TEST_BACKGROUND_IMPORT FLINT_TEST_OPERATIONS FLINT_TEST_MCP
+            FLINT_TEST_MCP_QUEUE FLINT_TEST_MCP_PROPOSALS FLINT_TEST_MCP_REMOTE
+            FLINT_TEST_MCP_REMOTE_PROPOSALS FLINT_TEST_MCP_MIXED_PROPOSALS
+            FLINT_TEST_MCP_READ_ONLY_STDIO FLINT_TEST_GRID FLINT_TEST_DIRECTORY
+            FLINT_TEST_RESOURCE_EXAMPLE FLINT_TEST_STARTER_ATTACHMENT
+            FLINT_TEST_STARTER_MESSAGE FLINT_TEST_STARTER_PHOTO FLINT_TEST_DOCTOR
+            FLINT_TEST_IMPORT_MIXED FLINT_TEST_IMPORT_SHARED FLINT_TEST_WORKFLOW_SUMMARY
+            FLINT_TEST_PREVIEW FLINT_TEST_ROLE_API FLINT_TEST_VIDEO_OUTBOX
+          )
+          idx=0
+          for prefix in "${suites[@]}"; do
+            db="flint_${idx}"
+            PGPASSWORD=flint_ci_password psql -h 127.0.0.1 -U flint -d flint_test -v ON_ERROR_STOP=1 -c "CREATE DATABASE ${db};" >/dev/null
+            MYSQL_PWD=flint_ci_password mysql -h 127.0.0.1 -u root -e "CREATE DATABASE \`${db}\`;" >/dev/null
+            export "${prefix}_POSTGRES_URL=postgres://flint:flint_ci_password@127.0.0.1:5432/${db}?sslmode=disable"
+            export "${prefix}_MYSQL_URL=mysql://root:flint_ci_password@127.0.0.1:3306/${db}"
+            idx=$((idx + 1))
+          done
+          for kind in PRIMARY STALE FANOUT_PRIMARY FANOUT_STALE; do
+            db="flint_${kind,,}"
+            PGPASSWORD=flint_ci_password psql -h 127.0.0.1 -U flint -d flint_test -v ON_ERROR_STOP=1 -c "CREATE DATABASE ${db};" >/dev/null
+            export "FLINT_TEST_RBAC_${kind}_URL=postgres://flint:flint_ci_password@127.0.0.1:5432/${db}?sslmode=disable"
+          done
+
+          make check-go-sql-fixtures
+          make test-integration-db

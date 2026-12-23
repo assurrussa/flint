@@ -1,7 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { attachFloatingPosition, supportsAnchorPosition, supportsPopoverApi } from '../shared/popoverPosition.ts'
 import type { PopoverProps } from '../shared/primitives.ts'
-import '../shared/chart.css'
 
 function anchorIdent(raw: string) {
   return '--flint-pop-' + raw.replace(/[^a-zA-Z0-9_-]/g, '')

@@ -4,7 +4,6 @@ import {
   computeBarRects, computeChartGeometry, defaultChartValueFormat,
   type ChartPeriodOption, type ChartSeries, type ChartType,
 } from '../shared/chart.ts'
-import '../shared/chart.css'
 
 const props = withDefaults(defineProps<{
   type?: ChartType

@@ -23,12 +23,16 @@ cfg := flint.Config{
 }
 ```
 
-Затем переиспользуйте профиль на полях любого ресурса:
+Затем переиспользуйте профиль в конструкторе `fields.FileFromProfile` на любом ресурсе:
 
 ```go
-fields.Image("cover", "Обложка", fields.Editable(), fields.FileFromProfile("product-images"))
-fields.Avatar("avatar", "Аватар", fields.Editable(), fields.FileFromProfile("product-images"))
+fields.FileFromProfile("cover", "Обложка", "product-images", fields.Editable())
+fields.FileFromProfile("avatar", "Аватар", "product-images", fields.Editable())
 ```
+
+`fields.Image` и `fields.Avatar` предназначены только для отображения изображений
+по URL; для загружаемых файлов с общим профилем используйте именно конструктор
+`fields.FileFromProfile(key, label, profile, options...)`.
 
 Для скачивания и предпросмотра приватных файлов Flint использует собственный
 авторизованный маршрут с поддержкой HTTP Range-запросов (перемотка видео) без

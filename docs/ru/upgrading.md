@@ -35,7 +35,7 @@ go mod verify
 - **Laravel Go v0.5.0:** поддержка `go.laravel.com/lang` (`lang/*.json`) и
   адаптеров AI SDK (`ai.LaravelAgent`, `ai.LaravelPrompt`).
 - **Единый `flint.Resource[T]`, корневые алиасы и разделение MCP:** опции модели
-  задаются прямо в `flint.Resource[T]`; базовые типы (`flint.Operation`,
+  задаются прямо в `flint.Resource[T]`; базовые типы (`flint.ResourceOperation`,
   `flint.OpList`..`flint.OpForceDelete`, `flint.AllRows`, `flint.ErrForbidden`,
   `flint.Presentation`, `flint.Choice`, `flint.Badge`) реэкспортированы в корень
   `flint`. Пакет `github.com/assurrussa/flint/mcp` содержит публичные проекции и
@@ -46,7 +46,7 @@ go mod verify
   `github.com/assurrussa/flint-assets/{react,vue}`.
 - **Вынесенные интеграции:** `authhub`, `notifyhub`, `oidc` и `locks`
   импортируются из `github.com/assurrussa/flint/integrations/<name>`.
-- **Именованные поля структур:** используйте keyed-литералы для `flint.Config`,
+- **Именованные поля структур:** используйте литералы с именованными полями для `flint.Config`,
   `flint.Resource[T]`, `flint.ModelOptions[T]`, `flint.Grid`, `flint.GridAction`,
   `flint.IndependentAuthConfig`, `resource.Mutation`, `resource.GridPresentation`
   и `resource.GridFilterLinks`.

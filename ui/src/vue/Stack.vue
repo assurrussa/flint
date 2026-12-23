@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import type { StackProps } from '../shared/primitives.ts'
-import '../shared/display.css'
 
 withDefaults(defineProps<StackProps>(), {
   direction: 'vertical',

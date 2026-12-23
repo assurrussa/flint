@@ -3,7 +3,6 @@ import { computed, ref } from 'vue'
 import { applyMarkdownCommand, parseMarkdown } from '../shared/markdown.ts'
 import { useLocale } from './locale.ts'
 import MarkdownInlineNodes from './MarkdownInlineNodes.vue'
-import '../shared/extraFields.css'
 
 const props = defineProps<{
   id: string

@@ -1,6 +1,5 @@
 import { isValidHexColor, normalizeHexColor } from '../shared/extraFields.ts'
 import { useLocale } from './locale.ts'
-import '../shared/extraFields.css'
 
 export function ColorField({
   id, value, disabled, required, errorId, placeholder, onChange,

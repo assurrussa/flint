@@ -2,7 +2,6 @@ import { useState, type KeyboardEvent } from 'react'
 import type { Field } from '../shared/contracts.ts'
 import { appendTags, normalizeTagList } from '../shared/extraFields.ts'
 import { useLocale } from './locale.ts'
-import '../shared/extraFields.css'
 
 export function TagsField({
   id, field, value, disabled, errorId, placeholder, onChange,

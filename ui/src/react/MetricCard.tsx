@@ -2,7 +2,6 @@ import type { ReactNode } from 'react'
 import type { MetricCardProps } from '../shared/primitives.ts'
 import { Icon } from './Icon.tsx'
 import { Badge } from './uiPrimitives.tsx'
-import '../shared/chart.css'
 
 export function MetricCard({
   label, value, delta, deltaTone = 'neutral', hint, icon, children,
