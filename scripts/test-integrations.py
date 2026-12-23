@@ -294,6 +294,23 @@ def run(mode, commit, candidate=None):
     return report, patches
 
 
+def local_versions(commit, candidate_rc):
+    if not os.environ.get('FLINT_RC_REPORT'):
+        return select_candidate(output(ROOT, None, 'git', 'tag', '--list').splitlines(), candidate_rc)
+    # A standalone invocation must enforce the same RC evidence, ancestry,
+    # artifact and tag checks as the parent gate. An environment flag alone
+    # cannot authorize a stable rehearsal.
+    from release_check import Invalid, initialize
+    verified = {'checks': []}
+    try:
+        initialize(verified, candidate_rc)
+    except Invalid as error:
+        raise SystemExit(str(error)) from error
+    if verified['commit'] != commit or not verified['promotion'] or verified['mode'] != 'local':
+        raise SystemExit('Expected a verified local promotion at HEAD')
+    return verified['rehearsalVersions']
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--rehearse-rc', action='store_true')
@@ -313,30 +330,27 @@ def main():
     filename = 'rehearsal.json' if args.rehearse_rc else 'integrations.json'
     try:
         serial = os.environ.get('FLINT_TEST_SERIAL') == '1'
-        if not args.rehearse_rc and mode == 'local' and not serial:
-            versions = select_candidate(output(ROOT, None, 'git', 'tag', '--list').splitlines(), candidate_rc)
+        if mode == 'local':
+            versions = local_versions(commit, candidate_rc)
             print('Rehearsing', versions[CORE], 'with isolated tags', flush=True)
+        if not args.rehearse_rc and mode == 'local' and not serial:
             with ThreadPoolExecutor(max_workers=2) as pool:
                 local_fut = pool.submit(run, mode, commit)
                 rc_fut = pool.submit(run, mode, commit, versions)
                 result, _ = local_fut.result()
                 candidate, patches = rc_fut.result()
-            if select_candidate(output(ROOT, None, 'git', 'tag', '--list').splitlines(), candidate_rc) != versions:
-                raise SystemExit('RC tags changed during the rehearsal')
-            result['candidate'] = candidate
         else:
             if not args.rehearse_rc:
                 result, _ = run(mode, commit)
             if mode == 'local':
-                versions = select_candidate(output(ROOT, None, 'git', 'tag', '--list').splitlines(), candidate_rc)
-                print('Rehearsing', versions[CORE], 'with isolated tags', flush=True)
                 candidate, patches = run(mode, commit, versions)
-                if select_candidate(output(ROOT, None, 'git', 'tag', '--list').splitlines(), candidate_rc) != versions:
-                    raise SystemExit('RC tags changed during the rehearsal')
-                if args.rehearse_rc:
-                    result = candidate
-                else:
-                    result['candidate'] = candidate
+        if mode == 'local':
+            if local_versions(commit, candidate_rc) != versions:
+                raise SystemExit('Release tags changed during the rehearsal')
+            if args.rehearse_rc:
+                result = candidate
+            else:
+                result['candidate'] = candidate
         if output(ROOT, None, 'git', 'rev-parse', 'HEAD') != commit:
             raise SystemExit('HEAD changed during integration checks')
         if directory and mode == 'local':

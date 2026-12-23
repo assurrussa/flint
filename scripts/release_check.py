@@ -19,7 +19,7 @@ import time
 from build_flint_assets import build_assets_module
 from check_all import concurrency
 from fixture_env import fixture_environment
-from release_candidate import ReleasedSeries, candidate_number, next_candidate, select_candidate
+from release_candidate import ReleasedSeries, candidate_number, next_candidate, rehearsal_versions, select_candidate
 from release_modules import MODULES
 from release_policy import BASELINE, CHECKPOINT, PINS, SERIES, matches, stable_sources
 from release_evidence import (CHECK_STAGES, CLIENTS, MODULE, PACKAGE_BASE, Invalid, require, sdk_archives,
@@ -290,9 +290,12 @@ def initialize(report, candidate_rc=None):
         report['adapterCommits'] = adapter_commits(tag, requested)
         report['requestedAdapters'] = requested
     report['pending'] = []
+    if tag == TARGET or promotion:
+        verify_rc(report)
     if mode == 'local':
         try:
-            report['rehearsalVersions'] = select_candidate(git('tag', '--list').splitlines(), candidate_rc)
+            report['rehearsalVersions'] = rehearsal_versions(git('tag', '--list').splitlines(), candidate_rc,
+                                                            promotion=promotion)
         except ReleasedSeries:
             raise
         except ValueError as error:
@@ -300,8 +303,6 @@ def initialize(report, candidate_rc=None):
         report['pending'].append(dict(criteria=['B2.1'], reason='Local archives only. Repeat on published tags.'))
     if tag != TARGET:
         report['pending'].append(dict(criteria=['B1.4'], reason='Compare the stable candidate with the verified RC.'))
-    if tag == TARGET or os.environ.get('FLINT_RC_REPORT'):
-        verify_rc(report)
     report['artifacts'] = artifacts(report['commit'])
     report['contentProof'] = content_proof(report['commit'])
     try:
@@ -335,7 +336,8 @@ def unchanged(report):
         verify_adapter_tags(report)
     else:
         try:
-            proposed = select_candidate(git('tag', '--list').splitlines(), report.get('candidateRC'))
+            proposed = rehearsal_versions(git('tag', '--list').splitlines(), report.get('candidateRC'),
+                                          promotion=report.get('promotion', False))
         except ReleasedSeries:
             raise
         except ValueError as error:
@@ -448,6 +450,9 @@ def environment(report, work, name=None):
         env['FLINT_CANDIDATE_RC'] = str(report['candidateRC'])
     else:
         env.pop('FLINT_CANDIDATE_RC', None)
+    if name == 'test-integrations' and report['mode'] == 'local' and report.get('promotion'):
+        require(os.environ.get('FLINT_RC_REPORT'), 'Supply the published RC report before promotion')
+        env['FLINT_RC_REPORT'] = str(Path(os.environ['FLINT_RC_REPORT']).resolve())
     jobs = concurrency(env)
     if jobs > 1:
         env.setdefault('GOMAXPROCS', str(max(3, (os.cpu_count() or 1) // min(jobs, 4))))

@@ -94,6 +94,17 @@ def select_candidate(tags, candidate=None):
     return {path: prefix + str(number) for path, prefix in prefixes.items()}
 
 
+def rehearsal_versions(tags, candidate=None, *, promotion=False):
+    """Use stable pins only after the release gate verifies the published RC."""
+    if not promotion:
+        return select_candidate(tags, candidate)
+    if candidate is not None:
+        raise ValueError('Cannot combine local candidate RC selection with stable promotion')
+    # Preserve the no-overwrite guard for core and every adapter.
+    next_candidate(tags)
+    return dict(SERIES)
+
+
 def verify_published_refs(work, env, versions, expected):
     """Content checksums alone cannot distinguish two commits with identical module contents."""
     refs = {path: 'refs/tags/' + tag(path, version) for path, version in versions.items()}

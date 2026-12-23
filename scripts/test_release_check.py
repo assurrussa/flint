@@ -4,6 +4,7 @@ import io
 import json
 import os
 from pathlib import Path
+from runpy import run_path
 import subprocess
 import tarfile
 import tempfile
@@ -12,9 +13,10 @@ import unittest
 from unittest.mock import patch
 
 import release_check as gate
-from release_policy import PINS, SERIES, CHECKPOINT, BASELINE, matrix_source, stable_sources, supported
+from release_modules import DEPENDENCIES
+from release_policy import PINS, SERIES, CHECKPOINT, BASELINE, matrix_source, shared_dependencies, stable_sources, supported
 from release_evidence import (ARCHIVES, LEGACY_SSO_BASE, PACKAGE_BASE, Invalid, MODULE, analytics_restart, browser, coverage, sdk_archives,
-                              panel_extensions, section_cells, stage_timings, upgrades, validate, video_restarts)
+                              integration_set, panel_extensions, section_cells, stage_timings, upgrades, validate, video_restarts)
 from upgrade_client import archive_proof
 from upgrade_mcp import RC1
 
@@ -237,6 +239,64 @@ class ReleaseTest(unittest.TestCase):
         self.report.update(promotion=True)
         with patch.object(gate, 'git', side_effect=['v1.0.0-rc.1', 'a', '', '']):
             self.assertEqual(gate.comparison_for(self.report), ('a', 'v1.0.0-rc.1'))
+
+    def test_stable_rehearsal_requires_verified_promotion(self):
+        versions = run_path(str(Path(__file__).with_name('test-integrations.py')))['local_versions']
+        proof = str((self.directory / 'published.json').resolve())
+        with patch.dict(os.environ, FLINT_RC_REPORT=proof, clear=True), \
+             patch.dict(PINS, sdk='1.0.0'), \
+             patch.object(gate, 'identity', return_value=dict(commit='a', tree='tree', dirty=False)), \
+             patch.object(gate, 'artifacts', return_value={}), \
+             patch.object(gate, 'content_proof', return_value={'uiTree': 'u'}), \
+             patch.object(gate, 'versions', return_value={'sdk': '1.0.0'}) as tools, \
+             patch.object(gate, 'comparison', return_value=('a', 'v1.0.0-rc.3')), \
+             patch.object(gate, 'upgrade_sources', return_value=[(BASELINE, None)]), \
+             patch.object(gate, 'git', return_value='v1.0.0-rc.3') as tags, \
+             patch.object(gate, 'verify_rc') as verify:
+            report = {'checks': []}
+            gate.initialize(report)
+            verify.assert_called_once_with(report)
+            tools.assert_called_once_with('1.0.0')
+            self.assertEqual(report['rehearsalVersions'], SERIES)
+            child = gate.environment(report, self.directory, 'test-integrations')
+            self.assertEqual(child['FLINT_RC_REPORT'], proof)
+            self.assertNotIn('FLINT_CANDIDATE_RC', child)
+            self.assertNotIn('FLINT_RC_REPORT', gate.environment(report, self.directory, 'check-all'))
+            with patch.dict(os.environ, child, clear=True):
+                self.assertEqual(versions('a', None), SERIES)
+                self.assertRaisesRegex(SystemExit, 'Cannot combine', versions, 'a', '3')
+                self.assertRaisesRegex(SystemExit, 'at HEAD', versions, 'other', None)
+            gate.unchanged(report)
+            with patch.dict(report, rehearsalVersions=gate.next_candidate([])):
+                self.assertRaises(Invalid, gate.unchanged, report)
+            tags.return_value = 'integrations/mcp/v0.1.0'
+            self.assertRaises(gate.ReleasedSeries, gate.unchanged, report)
+            tags.return_value = 'v1.0.0-rc.3'
+            verify.side_effect = Invalid('Missing published RC')
+            self.assertRaisesRegex(Invalid, 'Missing published RC', gate.initialize, {'checks': []})
+            self.assertRaisesRegex(SystemExit, 'Missing published RC', versions, 'a', None)
+
+    def test_rehearsal_evidence_binds_all_pins_to_the_release_channel(self):
+        versions = dict(SERIES)
+        consumers = dict(core={MODULE: versions[MODULE]}, joint=versions, starter=versions)
+        for path in gate.ADAPTERS.values():
+            consumers[path.rsplit('/', 1)[-1]] = {m: versions[m] for m in DEPENDENCIES[path] | {path}}
+        report = dict(commit='a', mode='local', promotion=True, rehearsalVersions=versions)
+        data = dict(report, status='pass', rehearsal=True, versions=versions, consumers=consumers,
+                    dependencies={k: shared_dependencies(v) for k, v in consumers.items()},
+                    adapterCommits=dict.fromkeys(gate.ADAPTERS.values(), 'b' * 40),
+                    sums=dict.fromkeys(versions, dict.fromkeys(('Sum', 'GoModSum'), 'h1:' + 'a' * 43 + '=')),
+                    checks=[dict(criteria=['B2.1'], status='unverified', published=False, reason='Local'),
+                            dict(criteria=['B2.2'], status='pass'),
+                            dict(criteria=['B2.3'], status='pass', processor='loopback'),
+                            dict(criteria=['B2.4'], status='pass', issuer='loopback')])
+        self.assertEqual(integration_set(data, report, True)['versions'], SERIES)
+        with patch.dict(report, promotion=False):
+            self.assertRaises(Invalid, integration_set, data, report, True)
+        with patch.dict(versions, gate.next_candidate([])):
+            self.assertRaises(Invalid, integration_set, data, report, True)
+        with patch.dict(versions, {MODULE + '/integrations/mcp': 'v0.1.0-rc.3'}):
+            self.assertRaises(Invalid, integration_set, data, report, True)
 
     def test_release_channels(self):
         stable = dict.fromkeys(gate.ADAPTERS, 'v0.1.0')
