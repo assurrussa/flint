@@ -11,7 +11,7 @@ from unittest.mock import patch
 
 import release_check as gate
 from release_policy import PINS, SERIES, CHECKPOINT, BASELINE, matrix_source, stable_sources, supported
-from release_evidence import (ARCHIVES, PACKAGE_BASE, Invalid, MODULE, analytics_restart, browser, coverage, sdk_archives,
+from release_evidence import (ARCHIVES, LEGACY_SSO_BASE, PACKAGE_BASE, Invalid, MODULE, analytics_restart, browser, coverage, sdk_archives,
                               panel_extensions, section_cells, stage_timings, upgrades, validate, video_restarts)
 from upgrade_client import archive_proof
 from upgrade_mcp import RC1
@@ -36,12 +36,12 @@ class ReleaseTest(unittest.TestCase):
         hashes = {path: self.archives[name]['sha256'] for name, path in ARCHIVES.items()}
         self.report = dict(commit='a', tree='tree', base='b', baseTag=None, tag=None, mode='local', packageBase=PACKAGE_BASE,
                            dirty=False, artifacts=hashes, checks=self.rows,
-                           upgradeSources=[dict(commit=sha, tag=None) for sha in (BASELINE, CHECKPOINT)])
+                           upgradeSources=[dict(commit=sha, tag=None) for sha in dict.fromkeys((BASELINE, CHECKPOINT))])
         for row in self.rows:
             path = self.directory / row['evidence'][0]
             result = {'count': 1}
             if row['name'] == 'test-upgrade-matrix':
-                result = dict(paths=[self.upgrade_proof(sha) for sha in (BASELINE, CHECKPOINT)])
+                result = dict(paths=[self.upgrade_proof(sha) for sha in dict.fromkeys((BASELINE, CHECKPOINT))])
             if row['name'] in ('check-api', 'test-api-consumers'):
                 packages = {}
                 for name, archive in self.archives.items():
@@ -53,7 +53,7 @@ class ReleaseTest(unittest.TestCase):
 
     @staticmethod
     def upgrade_proof(sha):
-        schema = 'legacy' if sha == BASELINE else 'providers'
+        schema = 'legacy' if sha == LEGACY_SSO_BASE else 'providers'
         rows = [dict(engine=engine, client=client, status='pass', snapshotAt='2026-12-01T00:00:00Z',
                      restoreSeconds=3, browser=True, worker=True, redelivery=True, restore=True, revoked=True,
                      sso=dict(source=schema, target='providers', restored=True),
@@ -132,10 +132,13 @@ class ReleaseTest(unittest.TestCase):
             self.assertRaisesRegex(ValueError, 'Unsupported direct', matrix_source, 'refs/tags/v1.0.2', 'HEAD')
             self.assertRaisesRegex(ValueError, 'outside', matrix_source, 'v1.1.1', 'v1.3.0')
 
-    def test_first_candidate_checks_both_schema_commits_even_after_an_rc(self):
+    def test_first_candidate_checks_schema_commits_even_after_an_rc(self):
         with patch.object(gate, 'git', return_value='v1.0.0-rc.1'):
+            self.assertEqual(gate.upgrade_sources('head'), [(BASELINE, None)])
+        distinct = 'a9e49f4a58a4f15c4de3a5eadffe4b19b7d4c3e7'
+        with patch.object(gate, 'CHECKPOINT', distinct), patch.object(gate, 'git', return_value='v1.0.0-rc.1'):
             sources = gate.upgrade_sources('head')
-        self.assertEqual(sources, [(BASELINE, None), (CHECKPOINT, None)])
+        self.assertEqual(sources, [(BASELINE, None), (distinct, None)])
         report = dict(upgradeSources=[dict(commit=sha, tag=label) for sha, label in sources])
         both = threading.Barrier(2, timeout=5)
 
@@ -145,7 +148,7 @@ class ReleaseTest(unittest.TestCase):
 
         with patch.dict(os.environ, FLINT_CHECK_JOBS='4', FLINT_TEST_SERIAL='0'), \
                 patch.object(gate, 'run_case', side_effect=recover):
-            self.assertEqual(gate.execute('test-upgrade-matrix', report)['paths'], [BASELINE, CHECKPOINT])
+            self.assertEqual(gate.execute('test-upgrade-matrix', report)['paths'], [BASELINE, distinct])
 
     def test_parallel_release_preserves_barrier_and_reports_failure(self):
         self.report['versions'] = {}
@@ -461,17 +464,17 @@ class ReleaseTest(unittest.TestCase):
             self.assertRaises(Invalid, panel_extensions, log.replace(item, 'missing'))
 
     def test_upgrade_cells(self):
-        data = self.upgrade_proof(BASELINE)
+        data = self.upgrade_proof(LEGACY_SSO_BASE)
         rows = data['cells']
         rows[0]['secret'] = 'private'
-        self.report.update(base=BASELINE, baseTag='unrelated')
+        self.report.update(base=LEGACY_SSO_BASE, baseTag='unrelated')
         self.assertNotIn('private', json.dumps(upgrades(data, self.report)))
         for change in ({'status': 'skipped'}, {'revoked': False}, {'client': 'vue'}, {'restore': False}, {'sso': {}},
                        {'optional': {}}, {'optional': dict(rows[0]['optional'], drafts=False)}):
             with patch.dict(rows[0], change):
                 self.assertRaises(Invalid, upgrades, data, self.report)
-        self.report.update(base=CHECKPOINT, baseTag=None)
-        data['from'] = CHECKPOINT
+        self.report.update(base=BASELINE, baseTag=None)
+        data['from'] = BASELINE
         self.assertRaises(Invalid, upgrades, data, self.report)
         for row in rows:
             row['sso']['source'] = 'providers'
@@ -494,10 +497,12 @@ class ReleaseTest(unittest.TestCase):
                     self.assertRaises(Invalid, upgrades, data, self.report)
 
     def test_recheck_upgrade_paths_even_with_matching_file_hash(self):
+        distinct = 'a9e49f4a58a4f15c4de3a5eadffe4b19b7d4c3e7'
+        self.report['upgradeSources'] = [dict(commit=BASELINE, tag=None), dict(commit=distinct, tag=None)]
         row = next(row for row in self.rows if row['name'] == 'test-upgrade-matrix')
         proof = self.directory / row['evidence'][0]
         first = self.upgrade_proof(BASELINE)
-        partial = self.upgrade_proof(CHECKPOINT)
+        partial = self.upgrade_proof(distinct)
         partial['cells'][1]['optional']['restored'] = False
         with patch('release_evidence.subprocess.check_output', side_effect=self.archive_at_revision):
             for paths in ([first], [first, first], [first, partial]):
@@ -532,6 +537,20 @@ class ReleaseTest(unittest.TestCase):
             self.assertEqual(env['FLINT_TEST_SERIAL'], '1')
             for key in ('FLINT_TEST_MYSQL_URL', 'FLINT_TEST_FIXTURE_BIN', 'GOFLAGS', 'MAKEFLAGS', 'DATABASE_URL'):
                 self.assertNotIn(key, env)
+
+    def test_environment_preserves_shared_caches_and_caps_nested_check_all(self):
+        with patch.dict(os.environ, {'GOLANGCI_LINT_CACHE': '/tmp/lint-cache'}, clear=False):
+            os.environ.pop('GOCACHE', None)
+            os.environ.pop('GOMODCACHE', None)
+            os.environ.pop('FLINT_CHECK_JOBS', None)
+            os.environ.pop('FLINT_TEST_SERIAL', None)
+            with patch.object(gate, '_host_go_caches', return_value=('/tmp/go-build', '/tmp/go-mod')):
+                env = gate.environment(self.report, Path('.'), name='check-all')
+            self.assertEqual(env['GOENV'], 'off')
+            self.assertEqual(env['GOCACHE'], '/tmp/go-build')
+            self.assertEqual(env['GOMODCACHE'], '/tmp/go-mod')
+            self.assertEqual(env['GOLANGCI_LINT_CACHE'], '/tmp/lint-cache')
+            self.assertIn(int(env['FLINT_CHECK_JOBS']), (2, 3))
 
 
 if __name__ == '__main__':
