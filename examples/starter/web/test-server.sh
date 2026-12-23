@@ -33,7 +33,7 @@ case "${FLINT_CLIENT_DIR:-}" in ''|/*) ;; *) export FLINT_CLIENT_DIR="$starter/$
 mkdir "$sandbox/web"
 ln -s "$starter/web/dist" "$sandbox/web/dist"
 cd "$sandbox"
-export APP_BASE_PATH="$sandbox" DATABASE_URL="sqlite:$sandbox/starter.sqlite" DB_WRITE_URL= DB_READ_HOSTS=
+export APP_BASE_PATH="$sandbox" DATABASE_URL="sqlite:$sandbox/starter.sqlite" DB_WRITE_URL= DB_READ_HOSTS= BCRYPT_ROUNDS="${BCRYPT_ROUNDS:-4}"
 # Only the executable is reusable. Every call starts a new test process with
 # the current server's environment, in the package directory as with go test.
 fixture_process() (

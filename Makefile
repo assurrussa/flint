@@ -35,13 +35,10 @@ BUILD_BROWSER = $(BROWSER_ASSETS); export FLINT_TEST_BROWSER_ASSETS_READY=1; \
 	fi; \
 	$(GO) -C examples/starter test -c -o "$$fixture/fixtures.test" .; \
 	export FLINT_TEST_FIXTURE_BIN="$$fixture/fixtures.test"
-BROWSER_STANDARD = $(BROWSER_ENV) FLINT_TEST_INDEPENDENT_AUTH=0 FLINT_INDEPENDENT_AUTH=false \
-	$(NPM) --prefix examples/starter/web run test:browser
+BROWSER_STANDARD = $(BROWSER_ENV) NPM="$(NPM)" python3 -B scripts/parallel_browser.py standard
 BROWSER_ACCOUNTS = $(BROWSER_ENV) $(NPM) --prefix examples/starter/web run test:accounts
 BROWSER_DIRECTORY = $(BROWSER_ENV) $(NPM) --prefix examples/starter/web run test:directory
-BROWSER_TRANSLATIONS = for rule in fallback missing required; do \
-	$(BROWSER_ENV) FLINT_TEST_SECTIONS=sqlite FLINT_TEST_MANUAL_TRANSLATIONS=1 FLINT_TEST_TRANSLATION_RULE=$$rule \
-	$(NPM) --prefix examples/starter/web run test:browser -- --grep 'manual translations without AI' || exit $$?; done
+BROWSER_TRANSLATIONS = $(BROWSER_ENV) NPM="$(NPM)" python3 -B scripts/parallel_browser.py translations
 BROWSER_RELATIONS = $(BROWSER_ENV) $(NPM) --prefix examples/starter/web run test:relations
 BROWSER_WIZARD = $(BROWSER_ENV) FLINT_TEST_WIZARD=memory $(NPM) --prefix examples/starter/web run test:browser
 BROWSER_WIZARD_DRAFTS = $(BROWSER_ENV) FLINT_TEST_WIZARD=draft $(NPM) --prefix examples/starter/web run test:browser
@@ -479,8 +476,18 @@ test-starter-video:
 
 .PHONY: test-panel-request test-components test-accessibility
 test-accessibility:
-	FLINT_UX_ACCESSIBILITY=1 FLINT_UX_STRICT=1 FLINT_UX_PARITY=1 FLINT_UX_WIDTHS=390,1280 FLINT_UX_STATES=0 node ui/tools/ux-matrix.mjs
-	FLINT_UX_ACCESSIBILITY=1 FLINT_UX_STRICT=1 FLINT_UX_PARITY=1 FLINT_UX_WIDTHS=390,1280 FLINT_UX_STATES=1 node ui/tools/ux-matrix.mjs
+	@set -eu; \
+	  if [ "$${FLINT_TEST_SERIAL:-0}" = 1 ]; then \
+	    FLINT_UX_ACCESSIBILITY=1 FLINT_UX_STRICT=1 FLINT_UX_PARITY=1 FLINT_UX_WIDTHS=390,1280 FLINT_UX_STATES=0 node ui/tools/ux-matrix.mjs; \
+	    FLINT_UX_ACCESSIBILITY=1 FLINT_UX_STRICT=1 FLINT_UX_PARITY=1 FLINT_UX_WIDTHS=390,1280 FLINT_UX_STATES=1 node ui/tools/ux-matrix.mjs; \
+	  else \
+	    tmp=$$(mktemp -d "$${TMPDIR:-/tmp}/flint-a11y.XXXXXXXX"); \
+	    trap 'rm -rf "$$tmp"' EXIT; \
+	    FLINT_UX_ACCESSIBILITY=1 FLINT_UX_STRICT=1 FLINT_UX_PARITY=1 FLINT_UX_WIDTHS=390,1280 FLINT_UX_STATES=0 node ui/tools/ux-matrix.mjs >"$$tmp/pages.log" 2>&1 & p1=$$!; \
+	    FLINT_UX_ACCESSIBILITY=1 FLINT_UX_STRICT=1 FLINT_UX_PARITY=1 FLINT_UX_WIDTHS=390,1280 FLINT_UX_STATES=1 node ui/tools/ux-matrix.mjs >"$$tmp/states.log" 2>&1 & p2=$$!; \
+	    rc=0; wait "$$p1" || rc=1; wait "$$p2" || rc=1; \
+	    cat "$$tmp/pages.log"; cat "$$tmp/states.log"; exit "$$rc"; \
+	  fi
 
 test-components:
 	NPM="$(NPM)" python3 -B scripts/docs-ui.py --components
