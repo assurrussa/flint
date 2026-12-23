@@ -107,6 +107,12 @@ def check_sdks(app, env, docs=False):
         if not published:
             pkg_file = ui / 'package.json'
             pkg = json.loads(pkg_file.read_text())
+            ui_pkg = json.loads((root / 'ui/package.json').read_text())
+            exact = {**ui_pkg.get('dependencies', {}), **ui_pkg.get('devDependencies', {})}
+            for section in ('dependencies', 'devDependencies'):
+                for dep in list(pkg.get(section, {})):
+                    if dep in exact:
+                        pkg[section][dep] = exact[dep]
             pkg.setdefault('dependencies', {})['@assurrussa/flint-' + client] = 'file:' + str(root / 'ui/sdk' / f'flint-{client}.tgz')
             pkg_file.write_text(json.dumps(pkg, indent=2) + '\n')
         component = 'Analytics.tsx' if client == 'react' else 'Analytics.vue'
