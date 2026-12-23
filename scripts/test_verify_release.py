@@ -44,6 +44,9 @@ class VerificationTests(unittest.TestCase):
         everything = {'code', 'assets', 'scripts', 'docs'}
         for paths, expected in ((['panel.go'], {'code'}), (['ui/src/shared/editor.ts'], {'code', 'assets'}),
                                 (['scripts/test_runners.py'], {'code', 'scripts', 'assets'}),
+                                (['testdata/release/versions.json'], {'code', 'scripts', 'assets'}),
+                                (['testdata/release/optional.json'], {'code', 'scripts', 'assets'}),
+                                (['examples/starter/web/test-server.sh'], {'code', 'scripts', 'assets'}),
                                 (['examples/starter/README.md', 'site/content.mjs'], {'docs'}),
                                 (['docs/ru/installation.md', 'ui/tools/check.mjs'], everything),
                                 (['.github/workflows/fast.yml'], everything), (['Makefile'], everything),

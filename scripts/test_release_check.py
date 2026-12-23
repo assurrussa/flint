@@ -16,7 +16,7 @@ import release_check as gate
 from parallel_browser import REQUIRED
 from release_modules import DEPENDENCIES
 from release_policy import PINS, SERIES, CHECKPOINT, BASELINE, matrix_source, shared_dependencies, stable_sources, supported
-from release_evidence import (ANALYTICS, ARCHIVES, LEGACY_SSO_BASE, MODULE, OPTIONAL, PACKAGE_BASE, VIDEO_CASES,
+from release_evidence import (ANALYTICS, ARCHIVES, LEGACY_SSO_BASE, MODULE, MODULES, OPTIONAL, PACKAGE_BASE, VIDEO_CASES,
                               Invalid, analytics_restart, browser, coverage, integration_set, panel_extensions,
                               sdk_archives, section_cells, stage_timings, upgrades, validate, verify_full_browser,
                               video_restarts)
@@ -46,8 +46,19 @@ def browser_log(skip_count=19):
             project = 'custom-' + client if spec in ('accounts', 'admin') else client
             runs[profile].append(('✓', 'react' if spec == 'appearance' else project, spec, title))
             seen.add(name)
-    runs['main'].extend(('✓', 'vue', 'accounts', f'https://private.invalid/?secret={i}') for i in range(392))
+    runs['main'].extend(('✓', ('vue', 'react')[i % 2], 'accounts', f'https://private.invalid/?secret={i}') for i in range(392))
+    runs['appearance'].append(('✓', 'vue', 'appearance', 'vue controls'))
+    runs['accounts'].extend(('✓', client, 'accounts', 'sign in') for client in ('react', 'vue'))
     log = []
+
+    def add_run(projects, marker=None):
+        if marker:
+            log.append('Browser profile ' + marker)
+        log.append(f'Running {len(projects)} tests using 2 workers')
+        log.extend(f'  ✓  {i} [{project}] › tests/example.spec.js:1:1 › smoke (1s)'
+                   for i, project in enumerate(projects, 1))
+        log.append(f'  {len(projects)} passed (3s)')
+
     for stage, profiles in [('check-browser-STANDARD', ('main', 'appearance')),
                             ('check-browser-ACCOUNTS', ('accounts',)),
                             ('check-browser-REQUIRED', ('diagnostics', 'invitations')),
@@ -66,6 +77,27 @@ def browser_log(skip_count=19):
             if skipped:
                 log.append(f'  {skipped} skipped')
             log.append(f'  {len(rows) - skipped} passed (3s)')
+        if stage == 'test-clean-consumer':
+            for _ in range(6):
+                add_run(('custom-react', 'custom-vue'))
+        log.append(f'Stage {stage} pass 1.00s')
+    clients = ('react', 'vue')
+    for stage in gate.CHECK_STAGES:
+        if f'Stage {stage} pass 1.00s' in log or stage == 'check-browser-VIDEO':
+            continue
+        if stage == 'check-browser-TRANSLATIONS':
+            for profile in ('fallback', 'missing', 'required'):
+                add_run(clients, profile)
+        elif stage == 'test-browser-minimal':
+            add_run((*clients, 'react-bare', 'vue-bare'))
+        elif stage == 'test-packaged-ui':
+            for _ in range(5):
+                add_run(('custom-react', 'custom-vue'))
+        elif stage.startswith('check-browser-'):
+            for _ in range(4 if stage == 'check-browser-TELEMETRY' else 1):
+                add_run(clients)
+        else:
+            continue
         log.append(f'Stage {stage} pass 1.00s')
     return '\n'.join(log)
 
@@ -95,7 +127,9 @@ class ReleaseTest(unittest.TestCase):
     def setUpClass(cls):
         cls.archives = {name: archive_proof(Path(path).read_bytes(), name) for name, path in ARCHIVES.items()}
         cls.browser = browser(browser_log(), True)
-        cls.full = dict(browser=cls.browser, uiPassed=564, orders=['react', 'vue'], sections=2, actionForms=2,
+        timings = dict(jobs=3, seconds=1, stages={name: dict(status='pass', startSeconds=0, seconds=1)
+                                                  for name in gate.CHECK_STAGES})
+        cls.full = dict(browser=cls.browser, modules=list(MODULES), timings=timings, uiPassed=564, orders=['react', 'vue'], sections=2, actionForms=2,
                         actionFormClients=['react', 'vue'], analytics=ANALYTICS, videoRestarts=VIDEO_CASES,
                         extensions=panel_extensions(extension_stages()))
 
@@ -543,6 +577,40 @@ class ReleaseTest(unittest.TestCase):
         group = group.replace('Running 2', 'Running 3').replace('2 passed', '3 passed')
         self.assertRaises(Invalid, browser, before + 'Browser profile guest-mfa' +
                           group.replace(duplicate, duplicate + '\n' + duplicate), True)
+
+    def test_primary_log_requires_distinct_cases_and_each_profile(self):
+        log = browser_log(0)
+        for before, after in [('Browser profile main\n', ''), ('Browser profile missing', 'Browser profile required'),
+                              ('private.invalid/?secret=2 (', 'private.invalid/?secret=0 ('),
+                              ('[vue] › tests/example.spec.js', '[custom-vue] › tests/example.spec.js')]:
+            self.assertIn(before, log)
+            with self.subTest(before=before):
+                self.assertRaises(Invalid, browser, log.replace(before, after), True)
+
+    def test_saved_matrix_requires_every_stage_and_module(self):
+        row = next(row for row in self.rows if row['name'] == 'check-all')
+        path = self.directory / row['evidence'][0]
+        for change in ('missing', 'partial', 'failed', 'modules', 'client', 'profile', 'count'):
+            result = json.loads(json.dumps(self.full))
+            stage = 'check-browser-TRANSLATIONS'
+            if change == 'missing':
+                del result['timings']
+            elif change == 'partial':
+                del result['timings']['stages'][stage]
+            elif change == 'failed':
+                result['timings']['stages'][stage]['status'] = 'fail'
+            elif change == 'modules':
+                result['modules'].pop()
+            elif change == 'client':
+                del result['browser']['profiles']['fallback']['vue']
+            elif change == 'profile':
+                del result['browser']['profiles']['main']
+            elif change == 'count':
+                result['browser']['profiles']['check-browser-TELEMETRY']['vue'][0] += 1
+            gate.write(path, dict(name='check-all', commit='a', result=result))
+            row['sha256'] = hashlib.sha256(path.read_bytes()).hexdigest()
+            with self.subTest(change=change):
+                self.assertRaises(Invalid, gate.verify_files, self.report, self.directory)
 
     def test_recheck_profiles_even_with_matching_file_hash(self):
         row = next(row for row in self.rows if row['name'] == 'check-all')

@@ -76,9 +76,53 @@ def required_cases():
             for client, spec, title in sorted(REQUIRED)]
 
 
+# Most stages run both clients once. The named configurations below share
+# a stage. SDK consumers launch one Playwright process per custom client.
+MARKED_PROFILES = {
+    'check-browser-STANDARD': ('main', 'appearance'),
+    'check-browser-REQUIRED': ('diagnostics', 'invitations'),
+    'check-browser-NOTIFICATIONS': ('host', 'independent'),
+    'check-browser-TRANSLATIONS': ('fallback', 'missing', 'required'),
+    'test-clean-consumer': ('composition', 'sdk', 'guest-mfa'),
+}
+
+
+def profile_inventory():
+    """Expected number of runs per project for every Playwright profile."""
+    both = dict.fromkeys(CLIENTS, 1)
+    inventory = {stage: both for stage in CHECK_STAGES
+                 if stage.startswith('check-browser-') and stage not in MARKED_PROFILES
+                 and stage != 'check-browser-VIDEO'}
+    inventory['accounts'] = inventory.pop('check-browser-ACCOUNTS')
+    for profiles in MARKED_PROFILES.values():
+        inventory.update(dict.fromkeys(profiles, both))
+    inventory['check-browser-TELEMETRY'] = dict.fromkeys(CLIENTS, 4)
+    inventory['test-browser-minimal'] = dict.fromkeys((*CLIENTS, 'react-bare', 'vue-bare'), 1)
+    for profile, runs in (('sdk', 1), ('guest-mfa', 1), ('test-clean-consumer', 6), ('test-packaged-ui', 5)):
+        inventory[profile] = dict.fromkeys(('custom-react', 'custom-vue'), runs)
+    return inventory
+
+
+def verify_profiles(data):
+    profiles = data.get('profiles')
+    inventory = profile_inventory()
+    require(isinstance(profiles, dict) and profiles.keys() == inventory.keys(), 'Incomplete browser profiles')
+    total = 0
+    for name, projects in inventory.items():
+        actual = profiles[name]
+        require(isinstance(actual, dict) and actual.keys() == projects.keys(), 'Incomplete browser clients ' + name)
+        for project, runs in projects.items():
+            counts = actual[project]
+            require(isinstance(counts, list) and len(counts) == runs
+                    and all(type(n) is int and n > 0 for n in counts), 'Incomplete browser runs ' + name)
+            total += sum(counts)
+    require(total == data['passed'], 'Inconsistent browser totals')
+
+
 def verify_browser_evidence(data):
     require(isinstance(data, dict) and type(data.get('passed')) is int and data['passed'] >= 411,
             'Missing browser suite')
+    verify_profiles(data)
     require(data.get('required') == required_cases(), 'Incomplete required browser evidence')
     expected = alternatives()
     require(data.get('alternatePasses') == list(expected.values()), 'Missing alternative browser profile')
@@ -87,7 +131,7 @@ def verify_browser_evidence(data):
             and not (Counter(names) - Counter(OPTIONAL['browser'])) and isinstance(pairs, list)
             and type(data.get('skipped')) is int and len(pairs) == len(names) == data['skipped']
             and data.get('skipReason') == ('Separate browser project or configuration' if names else None)
-            and set(data) == {'passed', 'skipped', 'required', 'alternatePasses', 'optional', 'alternatives', 'skipReason'},
+            and set(data) == {'passed', 'skipped', 'profiles', 'required', 'alternatePasses', 'optional', 'alternatives', 'skipReason'},
             'Incomplete alternative browser evidence')
     seen = set()
     for name, pair in zip(names, pairs):
@@ -113,19 +157,14 @@ def stage_logs(log):
 
 
 def profile_runs(stages):
-    profiles = {'check-browser-STANDARD': ('main', 'appearance'),
-                'check-browser-REQUIRED': ('diagnostics', 'invitations'),
-                'check-browser-NOTIFICATIONS': ('host', 'independent'),
-                'check-browser-TRANSLATIONS': ('fallback', 'missing', 'required'),
-                'test-clean-consumer': ('composition', 'sdk', 'guest-mfa')}
-    passed, skipped = Counter(), []
+    passed, skipped, profiles = Counter(), [], {}
     for stage, text in stages.items():
         # A marker applies only to the immediately following Playwright run.
         profile = None
         for block in re.split(r'(?=^Browser profile |^Running \d+ tests? using )', text, flags=re.M):
             if block.startswith('Browser profile '):
                 marker = block.splitlines()[0].removeprefix('Browser profile ')
-                require(profile is None and marker in profiles.get(stage, ()), 'Invalid browser profile')
+                require(profile is None and marker in MARKED_PROFILES.get(stage, ()), 'Invalid browser profile')
                 profile = marker
             elif block.startswith('Running '):
                 source = profile or ('accounts' if stage == 'check-browser-ACCOUNTS' else stage)
@@ -139,10 +178,14 @@ def profile_runs(stages):
                         and summaries == [str(len(successes))]
                         and skip_counts == ([str(len(omissions))] if omissions else []),
                         'Incomplete browser profile')
+                cases = successes + omissions
+                require(len(cases) == len(set(cases)), 'Duplicate case within browser run')
+                for project, count in Counter(case[0] for case in successes).items():
+                    profiles.setdefault(source, {}).setdefault(project, []).append(count)
                 passed.update((source, *case) for case in successes)
                 skipped.extend((' '.join(case), source) for case in omissions)
         require(profile is None, 'Missing browser profile run')
-    return passed, sorted(skipped)
+    return passed, sorted(skipped), profiles
 
 
 def browser(log, allow_optional=False):
@@ -157,7 +200,7 @@ def browser(log, allow_optional=False):
     if not allow_optional:
         require(not skipped and not re.search(r'^\s*-\s+\d+ \[', log, re.M), 'Unexpected browser skip')
         return result
-    successful, omissions = profile_runs(stage_logs(log))
+    successful, omissions, result['profiles'] = profile_runs(stage_logs(log))
     expected = alternatives()
     require(sum(successful.values()) == passed and all(name in expected for name, _ in omissions),
             'Incomplete browser evidence or unexpected skip')
@@ -277,6 +320,7 @@ def host_sign_in(log):
 
 def stage_timings(data):
     """Keep only finite measurements and known targets, never commands or logs."""
+    require(isinstance(data, dict), 'Missing check-all timings')
     jobs, elapsed, stages = data.get('jobs'), data.get('seconds'), data.get('stages')
     require(type(jobs) is int and 1 <= jobs <= 8 and type(elapsed) in (int, float)
             and math.isfinite(elapsed) and elapsed > 0, 'Invalid check-all timing')
@@ -284,10 +328,11 @@ def stage_timings(data):
             'Incomplete check-all stages')
     safe = {}
     for name, row in stages.items():
+        require(isinstance(row, dict), 'Invalid check-all stage')
         start, seconds = row.get('startSeconds'), row.get('seconds')
         require(row.get('status') == 'pass' and all(type(t) in (int, float) and 0 <= t <= elapsed
                 for t in (start, seconds)) and start + seconds <= elapsed + 0.02, 'Invalid check-all stage')
-        safe[name] = dict(startSeconds=start, seconds=seconds)
+        safe[name] = dict(status='pass', startSeconds=start, seconds=seconds)
     return dict(jobs=jobs, seconds=elapsed, stages=safe)
 
 
@@ -316,8 +361,15 @@ def verify_full_browser(result):
                 and all(type(n) is int and n >= minimum for n in cases.values()), 'Incomplete browser profile')
 
 
-def full(log):
+def verify_matrix(result):
+    verify_full_browser(result)
+    require(result.get('modules') == list(MODULES), 'Missing Go modules')
+    require(stage_timings(result.get('timings')) == result['timings'], 'Unexpected check-all timings')
+
+
+def full(log, timings):
     stages = stage_logs(log)
+    require(stages.keys() == set(CHECK_STAGES), 'Missing check-all stage log')
     require(orders_passed(stages.get('test-orders', '')) and orders_passed(log),
             'Missing or duplicate TestOrders client results')
     ui = full_ui_count(log)
@@ -332,11 +384,12 @@ def full(log):
         require(f'Testing packaged {client} action-forms on sqlite' in consumer
                 and any(p == 'custom-' + client and spec == 'action-forms' for p, spec, _ in actions),
                 'Missing action forms')
-    result = dict(uiPassed=ui, browser=browser(log, True), modules=MODULES, orders=list(CLIENTS),
+    result = dict(uiPassed=ui, browser=browser(log, True), modules=list(MODULES), orders=list(CLIENTS),
+                  timings=stage_timings(timings),
                   sections=section_cells(stages.get('check-browser-SECTIONS', '')), actionForms=len(CLIENTS),
                   actionFormClients=list(CLIENTS), videoRestarts=video_restarts(stages.get('check-browser-VIDEO', '')),
                   analytics=analytics_restart(stages.get('test-analytics', '')), extensions=panel_extensions(stages))
-    verify_full_browser(result)
+    verify_matrix(result)
     return result
 
 
@@ -591,7 +644,7 @@ def verify_patches(work, hashes):
 def validate(name, log, work, report):
     log = re.sub(r'\x1b\[[0-9;]*m', '', log)
     if name == 'check-all':
-        return dict(full(log), timings=stage_timings(one(work, 'check-all-timings.json')))
+        return full(log, one(work, 'check-all-timings.json'))
     if name.startswith('coverage-'):
         return coverage(name[9:], one(work, 'flint-coverage-*/summary.json'), report['commit'])
     if name in ('check-api', 'test-api-consumers'):

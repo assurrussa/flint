@@ -21,7 +21,8 @@ def scope(paths):
         return path.endswith('.md') or path.startswith(('docs/', 'site/', 'reference/', 'maintainers/'))
 
     common = not paths or any(p == 'Makefile' or p.startswith('.github/workflows/') for p in paths)
-    scripts = common or any(p.startswith(('scripts/', 'ui/tools/', 'ui/package')) for p in paths)
+    scripts = common or any(p.startswith(('scripts/', 'ui/tools/', 'ui/package', 'testdata/release/'))
+                            or (p.startswith('examples/starter/web/') and p.endswith('.sh')) for p in paths)
     # The release regression suite opens all four real SDK archives.
     assets = scripts or any(p.startswith(('ui/', 'examples/starter/web/')) or p in ('LICENSE', '.npmrc')
                             for p in paths)

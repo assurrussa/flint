@@ -145,8 +145,10 @@ def verify_assets_parent(out, remote):
     stamp = re.fullmatch(r'Release v(\S+)(?: from [0-9a-f]{40}(?:[0-9a-f]{24})?)?', message)
     require(stamp and VERSION.fullmatch(stamp[1]) and remote.get('refs/tags/v' + stamp[1]) == parent,
             'Expected a tagged flint-assets release on main')
-    required = {'go.mod', 'README.md', 'assets_test.go', 'react/embed.go', 'vue/embed.go',
-                'react/dist/flint-manifest.json', 'vue/dist/flint-manifest.json'}
+    required = {'go.mod', 'README.md', 'assets_test.go'}
+    for client in ('react', 'vue'):
+        required.add(f'{client}/embed.go')
+        required.update(f'{client}/dist/{name}' for name in ('app.js', 'style.css', 'flint-manifest.json'))
     entries = git(out, 'ls-tree', '-r', '-z', parent)
     for entry in entries.removesuffix('\0').split('\0'):
         metadata, _, path = entry.partition('\t')
