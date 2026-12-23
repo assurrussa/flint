@@ -3,6 +3,18 @@ name: Documentation
 on:
   pull_request:
     branches: [main]
+  push:
+    branches: [main]
+    paths:
+      - 'docs/**'
+      - 'site/**'
+      - 'reference/**'
+      - 'README.md'
+      - 'CHANGELOG.md'
+      - 'CONTRIBUTING.md'
+      - 'examples/**/README.md'
+      - 'integrations/**/README.md'
+      - 'context7.json'
   workflow_dispatch:
     inputs:
       publish:

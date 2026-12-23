@@ -2,8 +2,21 @@ name: CI checks
 
 on:
   pull_request:
+    paths-ignore:
+      - 'docs/**'
+      - 'site/**'
+      - 'reference/**'
+      - 'maintainers/**'
+      - '*.md'
   push:
     branches: [main]
+    paths-ignore:
+      - 'docs/**'
+      - 'site/**'
+      - 'reference/**'
+      - 'maintainers/**'
+      - '*.md'
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -13,40 +26,6 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  go:
-    name: Go lint, vet, and unit tests
-    runs-on: ubuntu-24.04
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
-          cache-dependency-path: |
-            go.sum
-            integrations/*/go.sum
-            examples/starter/go.sum
-            examples/health/go.sum
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: ui/package-lock.json
-      - name: Build local UI bundles for Go tests
-        run: |
-          npm --prefix ui ci
-          npm --prefix ui run build
-          npm --prefix ui run pack-sdk
-      - name: Restore golangci-lint binary
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        with:
-          path: .cache/tools/golangci-lint
-          key: golangci-lint-${{ runner.os }}-${{ hashFiles('Makefile') }}
-      - run: make lint-install
-      - run: make check-fast-go vet fmt-check lint test
-
   ui:
     name: React and Vue types, unit tests, and compiled npm SDKs
     runs-on: ubuntu-24.04
@@ -62,3 +41,116 @@ jobs:
           cache-dependency-path: ui/package-lock.json
       - run: npm --prefix ui ci
       - run: make ui-build test-ui ui-check-generated
+      - name: Upload built UI dist for Go jobs
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ci-ui-dist
+          path: ui/dist
+          if-no-files-found: error
+          retention-days: 1
+
+  go:
+    name: Go lint, vet, and unit tests
+    needs: ui
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: |
+            go.sum
+            integrations/*/go.sum
+            examples/starter/go.sum
+            examples/health/go.sum
+      - name: Download built UI dist
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: ci-ui-dist
+          path: ui/dist
+      - name: Restore golangci-lint binary
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: .cache/tools/golangci-lint
+          key: golangci-lint-${{ runner.os }}-${{ hashFiles('Makefile') }}
+      - run: make lint-install
+      - name: Verify release scripts and analytics boundary
+        run: |
+          python3 -B scripts/test_release_check.py
+          python3 -B scripts/test_release_modules.py
+          python3 -B scripts/test_real_media.py
+          python3 -B scripts/test_flint_assets.py
+          python3 -B scripts/test-fast.py --boundary-only
+      - run: make vet fmt-check lint test
+
+  sql-matrix:
+    name: Opt-in PostgreSQL, MySQL, and Redis matrix
+    if: github.event_name == 'workflow_dispatch'
+    needs: ui
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: flint
+          POSTGRES_PASSWORD: flint_ci_password
+          POSTGRES_DB: flint_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U flint -d flint_test"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: flint_ci_password
+          MYSQL_DATABASE: flint_test
+          MYSQL_USER: flint
+          MYSQL_PASSWORD: flint_ci_password
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uflint -pflint_ci_password"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=15
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd="redis-cli ping"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: |
+            go.sum
+            integrations/*/go.sum
+            examples/starter/go.sum
+            examples/health/go.sum
+      - name: Download built UI dist
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: ci-ui-dist
+          path: ui/dist
+      - name: Run SQL and Redis integration suite
+        env:
+          FLINT_TEST_POSTGRES_URL: postgres://flint:flint_ci_password@127.0.0.1:5432/flint_test?sslmode=disable
+          FLINT_TEST_MYSQL_URL: mysql://flint:flint_ci_password@127.0.0.1:3306/flint_test?parseTime=true
+          FLINT_TEST_REDIS_URL: redis://127.0.0.1:6379/0
+        run: |
+          go test -count=1 -p=1 . ./e2etest ./datagrid/... ./internal/...
+          go -C examples/starter test -count=1 -p=1 ./...

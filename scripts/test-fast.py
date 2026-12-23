@@ -111,5 +111,7 @@ if __name__ == "__main__":
     environment = fixture_environment()
     environment.setdefault("GOMAXPROCS", "2")
     analytics_boundary(environment)
+    if "--boundary-only" in sys.argv:
+        sys.exit(0)
     for directory, packages in module_batches(CASES).items():
         check(directory, packages, environment)

@@ -65,6 +65,13 @@ jobs:
           npm --prefix ui run build
           npm --prefix ui run pack-sdk
           npm --prefix ui run check
+      - name: Upload verified UI dist for flint-assets
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-ui-dist
+          path: ui/dist
+          if-no-files-found: error
+          retention-days: 1
       - name: Publish 4 npm packages via Trusted Publishing (OIDC)
         if: ${{ github.repository == 'assurrussa/flint' && (github.event_name == 'push' || inputs.dry_run == false) }}
         env:
@@ -82,15 +89,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: ui/package-lock.json
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
           cache: false
+      - name: Download verified UI dist from npm-packages
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: release-ui-dist
+          path: ui/dist
       - name: Determine release tag
         id: version
         env:
@@ -102,12 +109,9 @@ jobs:
           fi
           echo "tag=$RAW_TAG" >> "$GITHUB_OUTPUT"
           echo "npm=${RAW_TAG#v}" >> "$GITHUB_OUTPUT"
-      - name: Build UI bundles and verify standalone flint-assets Go module
-        env:
-          FLINT_SDK_VERSION: ${{ steps.version.outputs.npm }}
+      - name: Verify standalone flint-assets Go module (dry-run)
+        if: ${{ !(github.repository == 'assurrussa/flint' && (github.event_name == 'push' || inputs.dry_run == false)) }}
         run: |
-          npm --prefix ui ci
-          npm --prefix ui run build
           python3 -B scripts/build_flint_assets.py --dist ui/dist --out /tmp/flint-assets
           (cd /tmp/flint-assets && go test -count=1 ./...)
       - name: Checkout github.com/assurrussa/flint-assets
@@ -118,7 +122,7 @@ jobs:
           path: .flint-assets-repo
           token: ${{ secrets.FLINT_ASSETS_PUSH_TOKEN }}
           fetch-depth: 0
-      - name: Push immutable tag to github.com/assurrussa/flint-assets
+      - name: Build, test, and push immutable tag to github.com/assurrussa/flint-assets
         if: ${{ github.repository == 'assurrussa/flint' && (github.event_name == 'push' || inputs.dry_run == false) }}
         env:
           TAG: ${{ steps.version.outputs.tag }}

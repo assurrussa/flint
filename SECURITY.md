@@ -4,8 +4,8 @@
 
 | Version | Supported |
 | --- | --- |
-| `v1.0.x` (and `v1.0.0-rc.2` release candidate) | Yes |
-| Earlier development snapshots | No |
+| `v1.0.x` | Yes |
+| Earlier development snapshots and pre-releases | No |
 
 ## Reporting a vulnerability
 
