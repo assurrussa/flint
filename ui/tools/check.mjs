@@ -3,7 +3,7 @@ import { readdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
 // npm can add NODE_OPTIONS from .npmrc after the outer runner checked its environment.
-const nodeOptions = (process.env.NODE_OPTIONS ?? '').replaceAll('_', '-')
+const nodeOptions = (process.env.NODE_OPTIONS ?? '').replaceAll('"', '').replaceAll('_', '-')
 const selection = /^--(?:test-(?:name-pattern|skip-pattern|only|shard|rerun-failures|tag-filter)|experimental-test-tag-filter)$/
 if (nodeOptions.split(/[\s="']+/).some(flag => selection.test(flag))) {
   throw new Error('NODE_OPTIONS can change test selection. Run the full UI suite without filters.')
