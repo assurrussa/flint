@@ -16,6 +16,17 @@ from release_modules import CORE
 
 
 class RunnerTest(unittest.TestCase):
+    def test_orders_require_both_clients_once_in_both_matrices(self):
+        for sql in (False, True):
+            stages = [stage for batch in check_all.plan(sql, sql) for stage in batch]
+            self.assertEqual(stages.count('test-orders'), 1)
+        parent = '--- PASS: TestOrders (0.10s)\n'
+        react = '    --- PASS: TestOrders/react (0.05s)\n'
+        vue = '    --- PASS: TestOrders/vue (0.05s)\n'
+        self.assertTrue(check_all.orders_passed(parent + vue + react))
+        for log in (parent, parent + react, react + vue.replace('PASS', 'SKIP'), react + vue + react):
+            self.assertFalse(check_all.orders_passed(log))
+
     def test_diagnostics_and_invitations_require_six_passes_in_both_gates(self):
         for sql in (False, True):
             self.assertIn('check-browser-REQUIRED', check_all.plan(sql=sql, video=sql)[-1])
@@ -100,6 +111,10 @@ class RunnerTest(unittest.TestCase):
             fake = root / 'make'
             fake.write_text('''#!/bin/sh
 echo "$2" >> "$0.calls"
+if [ "$2" = test-orders ]; then
+    echo "--- PASS: TestOrders/react (0.1s)"
+    echo "--- PASS: TestOrders/vue (0.1s)"
+fi
 test "$2" != "$FAIL_TARGET"
 ''')
             fake.chmod(0o700)

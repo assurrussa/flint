@@ -122,7 +122,8 @@ class DevelopmentChecks(unittest.TestCase):
         self.assertEqual(check_all.stage_env(private, 'check-runners', self.ui, set()), {})
         key = 'FLINT_TEST_POSTGRES_URL'
         with patch.dict(os.environ, {key: 'host'}):
-            self.assertNotIn(key, check_all.stage_env({key: 'test'}, 'test', self.ui, set()))
+            for stage in ('test', 'test-orders'):
+                self.assertNotIn(key, check_all.stage_env({key: 'test'}, stage, self.ui, set()))
 
 
 if __name__ == '__main__':

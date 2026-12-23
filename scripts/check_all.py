@@ -4,6 +4,7 @@ from contextlib import nullcontext
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import signal
 import socket
@@ -70,7 +71,7 @@ def plan(sql, video):
         stages += [PREFIX + 'VIDEO']
     stages += [PREFIX + 'SECTIONS', 'test-ui', 'ui-check-generated',
                'test-accessibility', 'test-components', 'vet', 'test-health', 'test-browser-minimal',
-               'test-analytics', 'test-datagrid', 'test-panel-request', 'fmt-check']
+               'test-analytics', 'test-orders', 'test-datagrid', 'test-panel-request', 'fmt-check']
     stages += [PREFIX + name for name in PROFILES]
     return preflight, ['check-starter'], stages
 
@@ -123,7 +124,7 @@ def free_port(allocated):
 
 
 def stage_env(base, name, work, allocated):
-    if name == 'test':
+    if name in ('test', 'test-orders'):
         # Always cover the ordinary SQLite configuration, including under
         # --sql. Do not share the SQL suite's disposable service addresses.
         env = fixture_environment('GO', 'FLINT_TEST_SERIAL')
@@ -177,6 +178,12 @@ def stop_children(running):
             return
 
 
+def orders_passed(log):
+    # Go can report success for a parent with skipped client subtests.
+    clients = re.findall(r'^[ \t]*--- PASS: TestOrders/(react|vue) \(', log, re.M)
+    return sorted(clients) == ['react', 'vue']
+
+
 def run_batch(names, env, work, report, start, allocated):
     pending = list(names)
     running = {}
@@ -205,14 +212,19 @@ def run_batch(names, env, work, report, start, allocated):
                 del running[name]
                 seconds = round(time.monotonic() - before, 2)
                 status = 'fail' if proc.returncode else 'pass'
-                report['stages'][name] = dict(startSeconds=round(before - start, 2),
-                                              seconds=seconds, status=status)
                 # Replay whole blocks. Interleaving terminal output corrupts
                 # the Playwright counts and the SQL matrix evidence.
                 with (work / (name + '.log')).open('r', errors='replace') as log:
+                    if name == 'test-orders':
+                        if not orders_passed(log.read()):
+                            print('Expected one successful TestOrders run for each client.', file=sys.stderr)
+                            status = 'fail'
+                        log.seek(0)
                     shutil.copyfileobj(log, sys.stdout)
+                report['stages'][name] = dict(startSeconds=round(before - start, 2),
+                                              seconds=seconds, status=status)
                 print(f'\nStage {name} {status} {seconds:.2f}s', flush=True)
-                failed |= bool(proc.returncode)
+                failed |= status == 'fail'
             if running:
                 time.sleep(0.1)
     finally:
