@@ -1,9 +1,13 @@
 package flint_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log/slog"
+	"net/http"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -56,5 +60,27 @@ func TestServerRuntimeWithoutFeaturesUsesHost(t *testing.T) {
 	})
 	if !errors.Is(err, want) || calls != 1 {
 		t.Fatalf("server returned %v after %d calls", err, calls)
+	}
+}
+
+func TestAccessWithoutServerRuntimeLogsActionableGuidance(t *testing.T) {
+	panel := flint.New(flint.Config{}, flint.Access(flint.AccessConfig{Headless: true}))
+	options := laravel.Options{Packages: []laravel.Package{panel}, Drivers: []db.Driver{sqlite.Driver}}
+	client := laraveltest.New(t, options, laraveltest.Env(map[string]string{
+		"DATABASE_URL": "sqlite:" + filepath.Join(t.TempDir(), "missing_runtime.sqlite"),
+	}))
+	client.Command("migrate --force").AssertSuccessful()
+
+	var logs bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+	defer slog.SetDefault(prev)
+
+	client.Get("/admin").AssertStatus(http.StatusServiceUnavailable)
+	client.Get("/admin").AssertStatus(http.StatusServiceUnavailable)
+
+	logged := logs.String()
+	if !strings.Contains(logged, "panel.Run(options)") || strings.Count(logged, "panel.Run(options)") != 1 {
+		t.Fatalf("expected one actionable missing-runtime error log, got:\n%s", logged)
 	}
 }

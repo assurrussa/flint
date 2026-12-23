@@ -39,36 +39,37 @@ type ClientMetadata struct {
 // DoctorSnapshot captures panel wiring collected during registration for flint:doctor.
 type DoctorSnapshot struct {
 	ClientMetadata
-	models             map[string]laravelmodel.Compiled
-	capabilityErrors   []string
-	ssoReady           map[string]func(context.Context) error
-	tables             map[string][]string
-	histories          []auditTarget
-	imports            []importTarget
-	Client             string
-	BundleError        string
-	Contract           int
-	BundleVersion      string
-	VerifiedAssets     int
-	CustomClient       bool
-	BasePath           string
-	TablePrefix        string
-	IndependentAuth    bool
-	AppEnv             string
-	ViteConfigured     bool
-	ViteHotFile        string
-	Modules            []string
-	RouteCount         int
-	NavigationCount    int
-	MigrationNames     []string
-	ManifestPages      []string
-	ManifestSlots      []string
-	ManifestComponents []string
-	RequiredPages      map[string]string
-	RequiredSlots      map[string]string
-	RequiredSettings   map[string]string
-	RequiredWidgets    map[string]string
-	Resources          []DoctorResource
+	models                map[string]laravelmodel.Compiled
+	capabilityErrors      []string
+	ssoReady              map[string]func(context.Context) error
+	tables                map[string][]string
+	histories             []auditTarget
+	imports               []importTarget
+	Client                string
+	BundleError           string
+	Contract              int
+	BundleVersion         string
+	VerifiedAssets        int
+	CustomClient          bool
+	BasePath              string
+	TablePrefix           string
+	IndependentAuth       bool
+	RequiresServerRuntime bool
+	AppEnv                string
+	ViteConfigured        bool
+	ViteHotFile           string
+	Modules               []string
+	RouteCount            int
+	NavigationCount       int
+	MigrationNames        []string
+	ManifestPages         []string
+	ManifestSlots         []string
+	ManifestComponents    []string
+	RequiredPages         map[string]string
+	RequiredSlots         map[string]string
+	RequiredSettings      map[string]string
+	RequiredWidgets       map[string]string
+	Resources             []DoctorResource
 }
 
 // DoctorCheck is a single diagnostic check result.
@@ -181,13 +182,21 @@ func (c *doctorCommand) Run(ctx context.Context, output *console.Console) error 
 }
 
 func evaluateDoctor(ctx context.Context, s DoctorSnapshot, strict bool, prefix indexPrefix) DoctorReport {
-	checks := make([]DoctorCheck, 0, 6)
+	checks := make([]DoctorCheck, 0, 7)
 	checks = append(checks,
 		checkClientBundle(s),
 		checkManifestParity(s),
 		checkConfigAndVite(s),
 		checkRegistryInventory(s),
 	)
+	if s.RequiresServerRuntime {
+		checks = append(checks, DoctorCheck{
+			ID:     "runtime.lifecycle",
+			Status: statusOK,
+			Message: "Background runtime required (Access/IndependentAuth/module runtime): " +
+				"start HTTP servers via panel.Run(options) or panel.RunServerRuntime",
+		})
+	}
 	if strict {
 		checks = append(checks, strictStorage(ctx, s)...)
 	} else {

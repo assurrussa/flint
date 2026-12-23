@@ -39,21 +39,23 @@ var (
 type operationAccessKey struct{}
 
 type panelOperations struct {
-	workspaceGrids     map[string]string
-	mcp                *mcpService
-	developer          *developerService
-	background         *operations.Service
-	inbox              *inbox.Service
-	auditLog           *auditlog.Service
-	serverUnavailable  atomic.Bool
-	serverRuntimes     []func(context.Context, func(context.Context) error) error
-	app                *config.Config
-	prefix             string
-	adminSessionCookie string
-	appearance         *project.Service
-	searchProviders    []SearchProvider
-	resources          map[string]laravelmodel.Compiled
-	access             accessState
+	workspaceGrids       map[string]string
+	mcp                  *mcpService
+	developer            *developerService
+	background           *operations.Service
+	inbox                *inbox.Service
+	auditLog             *auditlog.Service
+	serverUnavailable    atomic.Bool
+	serverRuntimeStarted atomic.Bool
+	runtimeMissingLogged atomic.Bool
+	serverRuntimes       []func(context.Context, func(context.Context) error) error
+	app                  *config.Config
+	prefix               string
+	adminSessionCookie   string
+	appearance           *project.Service
+	searchProviders      []SearchProvider
+	resources            map[string]laravelmodel.Compiled
+	access               accessState
 }
 
 func (p *Panel) registerServices(registrar *laravel.Registrar, ops *panelOperations) {

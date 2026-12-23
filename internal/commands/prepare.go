@@ -93,8 +93,10 @@ func PrepareUI(ctx context.Context, client panelweb.Client, scaffoldFiles fs.FS)
 		}
 	}
 
-	return nil
+	return writeScaffoldBytes(target, ".gitignore", []byte(scaffoldGitignore))
 }
+
+const scaffoldGitignore = "node_modules/\ndist/\nhot\n.flint-typecheck-*.json\n"
 
 func writeScaffoldFile(target *os.Root, template fs.FS, name string) error {
 	data, err := fs.ReadFile(template, name)
@@ -102,6 +104,10 @@ func writeScaffoldFile(target *os.Root, template fs.FS, name string) error {
 		return err
 	}
 
+	return writeScaffoldBytes(target, name, data)
+}
+
+func writeScaffoldBytes(target *os.Root, name string, data []byte) error {
 	file, err := target.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
 	if errors.Is(err, fs.ErrExist) {
 		return nil

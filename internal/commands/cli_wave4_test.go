@@ -65,6 +65,26 @@ func TestInstallCommandScaffoldsPanelAndOptionalUI(t *testing.T) {
 	if !strings.Contains(string(adminGo), `flintassets "github.com/assurrussa/flint-assets/react"`) {
 		t.Fatalf("expected flint-assets import in panel.go:\n%s", adminGo)
 	}
+	if !strings.Contains(out2, "flint-assets@v1.0.0") {
+		t.Fatalf("expected pinned v1.0.0 guidance, got:\n%s", out2)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "flint-ui/vue/.gitignore")); err != nil {
+		t.Fatalf("expected .gitignore in prepared UI dir: %v", err)
+	}
+
+	// Independent auth mode wires IndependentAuth + Access and instructs panel.Run.
+	outInd, err := runCommand(t, commands.InstallCommand(panelweb.React, testScaffoldFS()),
+		"--dir=internal/ind", "--auth=independent")
+	if err != nil {
+		t.Fatalf("flint:install --auth=independent failed: %v", err)
+	}
+	indGo, err := os.ReadFile(filepath.Join(dir, "internal/ind/panel.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(indGo), "flint.IndependentAuth") || !strings.Contains(outInd, ".NewPanel().Run(options)") {
+		t.Fatalf("unexpected independent install output:\n%s\n%s", outInd, indGo)
+	}
 }
 
 func TestUpgradeCommandDetectsAndAppliesLegacyTGZMigration(t *testing.T) {

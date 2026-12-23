@@ -513,9 +513,9 @@ type laravelRuntimeContext struct {
 	appCtx context.Context
 }
 
-// isolatedLaravelContext carries modelCtx's deadline/cancellation and exposes
+// isolatedLaravelContext carries modelCtx's deadline/cancellation and forwards
 // only core Laravel application/AI runtime scope values from reqCtx, stripping
-// all HTTP request, session, authentication, Flint principal, and host values.
+// HTTP request, session, authentication, Flint principal, and host values.
 func isolatedLaravelContext(modelCtx, reqCtx context.Context) context.Context {
 	return laravelRuntimeContext{Context: modelCtx, appCtx: reqCtx}
 }
@@ -529,6 +529,15 @@ func (c laravelRuntimeContext) Value(key any) any {
 		return nil
 	}
 	pkg := t.PkgPath()
+	// Explicitly allow only Laravel app-level runtime packages (config, ai, root,
+	// and internal container/scope bindings) and explicitly exclude web/auth/session
+	// packages so request identity and cookies can never leak into LLM calls.
+	if strings.HasPrefix(pkg, "go.laravel.com/web") ||
+		strings.HasPrefix(pkg, "go.laravel.com/auth") ||
+		strings.HasPrefix(pkg, "go.laravel.com/session") ||
+		strings.HasPrefix(pkg, "go.laravel.com/inertia") {
+		return nil
+	}
 	if pkg == "go.laravel.com" ||
 		pkg == "go.laravel.com/ai" ||
 		pkg == "go.laravel.com/config" ||

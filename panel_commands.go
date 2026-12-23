@@ -2,6 +2,7 @@ package flint
 
 import (
 	"context"
+	"slices"
 	"strings"
 
 	laravel "go.laravel.com"
@@ -25,11 +26,13 @@ func (p *Panel) registerCommands(
 	for _, provider := range p.config.adminSSO {
 		ssoReady[provider.Key] = provider.Ready
 	}
+	needsRuntime := p.config.access != nil || p.config.independentAuth ||
+		slices.ContainsFunc(p.modules, func(m Module) bool { return m.ServerRuntime != nil })
 	doctor := commands.Snapshot(commands.DoctorConfig{
 		Journal: p.config.Journal, AuditSources: handler.operations.auditLog.Databases(),
 		Client: p.config.Client, CustomClient: p.config.ClientFS != nil, BasePath: p.config.BasePath, TablePrefix: prefix,
 		AppEnv: string(registrar.Config().App.Env), Vite: p.config.Vite, BuiltInAccess: p.setupUsesBuiltInAccess(),
-		IndependentAuth: p.config.independentAuth, SSOReady: ssoReady, BundleError: bundleErrText,
+		IndependentAuth: p.config.independentAuth, RequiresServerRuntime: needsRuntime, SSOReady: ssoReady, BundleError: bundleErrText,
 		SSO: append(p.config.adminSSO.LinkMigrations(), p.config.adminSSO.Migrations()...),
 	}, handler.registry, bundle, handler.operations.resources)
 	registrar.Commands(
@@ -41,6 +44,7 @@ func (p *Panel) registerCommands(
 		commands.MakeModuleCommand(p.config.access != nil),
 		commands.MakeWidgetCommand(string(p.config.Client), p.config.access != nil),
 		commands.MakeFieldCommand(string(p.config.Client)),
+		commands.MakeCellCommand(string(p.config.Client)),
 		commands.MakeGridCommand(p.config.access != nil),
 		commands.MakeFormCommand(p.config.access != nil),
 		commands.MakeActionCommand(),
