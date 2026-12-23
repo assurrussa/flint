@@ -317,7 +317,8 @@ func TestConsumerWebSocketPermissionRevocation(t *testing.T) {
 
 func TestConsumerWebSocketUnavailableSnapshot(t *testing.T) {
 	t.Parallel()
-	f := newWebsocketAccessFixture(t, 3*time.Second)
+	const maxAge = 3 * time.Second
+	f := newWebsocketAccessFixture(t, maxAge)
 	f.subscribe(t, consumerAlpha)
 	f.publishAndRead(t, consumerAlpha, "before-outage", true)
 	f.source.setFailed(true)
@@ -325,7 +326,16 @@ func TestConsumerWebSocketUnavailableSnapshot(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.waitFor(t, func() bool { return f.panel.Access().Status().LastError != "" })
-	f.waitFor(t, func() bool { return !f.panel.Access().Ready() })
+	// A failed refresh leaves the last snapshot usable until its observation
+	// expires. Polling for that boundary races the three-second poll deadline.
+	observed := f.panel.Access().Status().ObservedAt
+	if observed.IsZero() || observed.After(time.Now()) {
+		t.Fatalf("invalid access snapshot observation time: %v", observed)
+	}
+	time.Sleep(time.Until(observed.Add(maxAge)))
+	if f.panel.Access().Ready() {
+		t.Fatal("expired access snapshot still reports ready")
+	}
 	f.publishAndRead(t, consumerAlpha, "during-outage", false)
 	f.publishSnapshot(t, flint.AccessSnapshot{
 		Generation: 2,
