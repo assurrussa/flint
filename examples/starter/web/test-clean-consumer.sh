@@ -58,10 +58,25 @@ if [ -n "${FLINT_TEST_CATALOG_UPGRADE_FROM:-}" ]; then
     prior="$(git -C "$workspace" rev-parse --verify --end-of-options "$FLINT_TEST_CATALOG_UPGRADE_FROM^{commit}")"
     printf 'Upgrading the Catalog consumer from %s to working tree at %s\n' "$prior" "$(git -C "$workspace" rev-parse HEAD)"
     catalog_source="$temporary/prior"
-    git -C "$workspace" archive --output="$temporary/prior.tar" "$prior" -- ui/sdk ui/scaffold \
+    git -C "$workspace" archive --output="$temporary/prior.tar" "$prior" -- ui/scaffold \
         examples/starter/web/testdata/catalog examples/starter/web/testdata/catalog-hosts
     mkdir "$catalog_source"
     tar -C "$catalog_source" -xf "$temporary/prior.tar"
+    if git -C "$workspace" cat-file -e "$prior:ui/sdk/flint-react.tgz" 2>/dev/null; then
+        git -C "$workspace" archive --output="$temporary/prior-sdk.tar" "$prior" -- ui/sdk
+        tar -C "$catalog_source" -xf "$temporary/prior-sdk.tar"
+    elif [ "$(git -C "$workspace" rev-parse "$prior:ui")" = "$(git -C "$workspace" rev-parse HEAD:ui)" ] \
+        && [ -z "$(git -C "$workspace" status --porcelain -- ui)" ] \
+        && [ -f "$workspace/ui/sdk/flint-react.tgz" ]; then
+        mkdir -p "$catalog_source/ui"
+        cp -R "$workspace/ui/sdk" "$catalog_source/ui/sdk"
+    else
+        git -C "$workspace" archive --output="$temporary/prior-ui.tar" "$prior" -- ui
+        tar -C "$catalog_source" -xf "$temporary/prior-ui.tar"
+        ln -s "$workspace/ui/node_modules" "$catalog_source/ui/node_modules"
+        npm --prefix "$catalog_source/ui" run build
+        npm --prefix "$catalog_source/ui" run pack-sdk
+    fi
     catalog_source="$catalog_source/examples/starter"
 fi
 
@@ -509,6 +524,24 @@ test_catalog() (
     if [ -n "${FLINT_TEST_CATALOG_UPGRADE_FROM:-}" ]; then
         cp -R "$temporary/prior/ui/scaffold/$client" "$output"
         cp "$temporary/prior/ui/sdk/flint-$client.tgz" "$output/flint-sdk.tgz"
+        if [ ! -f "$output/package-lock.json" ]; then
+            node --input-type=module - "$output/package.json" "$workspace/ui/package.json" "@assurrussa/flint-$client" <<'JS'
+import { readFileSync, writeFileSync } from 'node:fs';
+const [file, uiFile, pkgName] = process.argv.slice(2);
+const pkg = JSON.parse(readFileSync(file, 'utf8'));
+const uiPkg = JSON.parse(readFileSync(uiFile, 'utf8'));
+const exact = { ...uiPkg.dependencies, ...uiPkg.devDependencies };
+for (const section of ['dependencies', 'devDependencies']) {
+  if (!pkg[section]) continue;
+  for (const dep of Object.keys(pkg[section])) {
+    if (exact[dep]) pkg[section][dep] = exact[dep];
+  }
+}
+pkg.dependencies = { ...pkg.dependencies, [pkgName]: 'file:flint-sdk.tgz' };
+writeFileSync(file, JSON.stringify(pkg, null, 2) + '\n');
+JS
+            npm --prefix "$output" install --package-lock-only --ignore-scripts --no-audit --no-fund --prefer-offline
+        fi
         python3 -B "$workspace/scripts/upgrade_client.py" "$output" "$temporary/prior" "Catalog install"
         npm --prefix "$output" install --ignore-scripts --no-audit --no-fund --prefer-offline \
             "$temporary/example-flint-catalog-1.0.0.tgz"
