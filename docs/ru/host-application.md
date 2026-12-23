@@ -9,14 +9,23 @@ Laravel Go. Сайт сохраняет свои маршруты, контро�
 Установите модули из раздела [Установка](installation.md), сохраните свой
 механизм сессионной аутентификации и зарегистрируйте панель с политикой допуска сотрудников:
 
+<!-- source: testdata/docs/guides/guides.go | func HostPanel -->
 ```go
-panel := flint.New(flint.Config{
-    Client:    flint.React,
-    ClientFS:  flintreact.FS(),
-    BasePath:  "/office",
-    LoginURL:  "/staff/sign-in",
-    Authorize: policies.PanelPrincipal,
-}, flint.Shell(reports.Module())...)
+func HostPanel(clientFS fs.FS, admit func(context.Context, flint.Principal) error, modules ...flint.Module) *flint.Panel {
+    return flint.New(flint.Config{
+        Client:    flint.React,
+        ClientFS:  clientFS,
+        BasePath:  "/office",
+        LoginURL:  "/staff/sign-in",
+        Authorize: admit,
+    }, flint.Shell(modules...)...)
+}
+```
+
+Передайте функции файловую систему клиента, политику допуска и модули сайта.
+
+```go
+panel := HostPanel(flintreact.FS(), policies.PanelPrincipal, reports.Module())
 return panel.Run(bootstrap.Options())
 ```
 

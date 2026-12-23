@@ -5,12 +5,15 @@
 
 ## Подключение `flint.Access`
 
+<!-- source: testdata/docs/guides/guides.go | func AccessPanel -->
 ```go
-panel := flint.New(cfg, flint.Shell(
-    flint.IndependentAuth(),
-    flint.Access(flint.AccessConfig{Administrators: true}),
-    flint.RolePreview(),
-)...)
+func AccessPanel(cfg flint.Config) *flint.Panel {
+    return flint.New(cfg, flint.Shell(
+        flint.IndependentAuth(),
+        flint.Access(flint.AccessConfig{Administrators: true}),
+        flint.RolePreview(),
+    )...)
+}
 ```
 
 - `flint.Access(...)` добавляет таблицы ролей, назначений и экран управления

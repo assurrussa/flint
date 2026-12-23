@@ -1,5 +1,6 @@
 """Verify the SQLite Quickstart walkthrough (EN & RU docs) against a fresh Laravel Go app."""
 import argparse
+from contextlib import suppress
 import json
 import os
 from pathlib import Path
@@ -8,11 +9,13 @@ import re
 import secrets
 import select
 import shutil
+import signal
 import socket
 import subprocess
 import tempfile
 import time
 from urllib.error import URLError
+from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 
 from build_flint_assets import build_assets_module
@@ -82,14 +85,20 @@ def verify_quickstart_docs():
         ):
             raise SystemExit(f'{rel_path}: missing required package bootstrap sqlite.Driver snippet')
 
-        sh_blocks = re.findall(r'```sh\n(.*?)\n```', text, re.S)
-        if not any(
-            'mkdir -p database' in block
-            and 'go run . migrate' in block
-            and block.index('mkdir -p database') < block.index('go run . migrate')
-            for block in sh_blocks
-        ):
-            raise SystemExit(f'{rel_path}: missing mkdir -p database before go run . migrate')
+        # Check the manual main.go path, independent of the optional CLI scaffold.
+        steps = [
+            f"git clone --branch {PINS['template']['tag']} --depth 1 https://github.com/laravel/go.git shop",
+            'cd shop', 'cp .env.example .env', 'DATABASE_URL=sqlite:./database/shop.sqlite',
+            'package bootstrap', 'go mod tidy', 'go run . key:generate',
+            f'go get {MODULE}@{core_ver}', f'go get {ASSETS_MODULE}@{core_ver}',
+            f'go list -m {MODULE} go.laravel.com', 'package main',
+            'mkdir -p database', 'go mod tidy', 'go run . migrate',
+            'go run . flint:admin:create owner@example.test', 'SERVER_HOST=127.0.0.1 go run . serve',
+        ]
+        blocks = re.findall(r'```(?:sh|go|dotenv)\n(.*?)\n```', text, re.S)
+        actual = [line for block in blocks for line in block.splitlines() if line in steps]
+        if actual[:len(steps)] != steps:
+            raise SystemExit(f'{rel_path}: unexpected SQLite quickstart steps or order: {actual[:len(steps)]}')
 
         main_blocks = re.findall(r'```go\n(package main\n.*?)\n```', text, re.S)
         if len(main_blocks) != 1 or main_blocks[0] != expected_main:
@@ -204,23 +213,30 @@ def install_local_modules(work, app, env):
     version = release['Version']
     assets_version = assets_release['Version']
 
-    checksums = set((app / 'go.sum').read_text().splitlines())
-    checksums.update((Path(release['Dir']) / 'go.sum').read_text().splitlines())
-    (app / 'go.sum').write_text('\n'.join(sorted(checksums)) + '\n')
-
+    # Exercise the original template before installing Flint or replacing main.go.
+    # Its own go.mod and go.sum must suffice to resolve the SQLite driver.
     configure_sqlite_app(app)
+    subprocess.run([GO, 'mod', 'tidy'], cwd=app, env=env, check=True)
+    subprocess.run([GO, 'run', '.', 'key:generate'], cwd=app, env=env, check=True)
 
     subprocess.run([GO, 'get', MODULE + '@' + version], cwd=app, env=env, check=True)
     subprocess.run([GO, 'get', ASSETS_MODULE + '@' + assets_version], cwd=app, env=env, check=True)
+    listed = output(GO, 'list', '-m', MODULE, 'go.laravel.com', cwd=app, env=env)
+    if listed.splitlines() != [f'{MODULE} {version}', f"go.laravel.com {PINS['laravel']}"]:
+        raise SystemExit(f'Unexpected installed modules: {listed}')
+
+    shutil.copyfile(FIXTURES / 'main.go', app / 'main.go')
+    (app / 'database').mkdir(parents=True, exist_ok=True)
     subprocess.run([GO, 'mod', 'tidy'], cwd=app, env=env, check=True)
     subprocess.run([GO, 'mod', 'verify'], cwd=app, env=env, check=True)
 
     manifest = json.loads(output(GO, 'mod', 'edit', '-json', cwd=app, env=env))
     dependencies = {dep['Path']: dep['Version'] for dep in manifest['Require']}
-    if manifest.get('Replace') or dependencies.get(MODULE) != version or dependencies.get('go.laravel.com') != PINS['laravel']:
+    expected = {MODULE: version, ASSETS_MODULE: assets_version, 'go.laravel.com': PINS['laravel']}
+    if manifest.get('Replace') or not expected.items() <= dependencies.items():
         raise SystemExit('Unexpected dependency version or local replacement in go.mod')
 
-    print('PASS isolated SQLite app resolved without replace:', version, flush=True)
+    print('PASS isolated SQLite app resolved without replace:', expected, flush=True)
 
 
 def configure_sqlite_app(app):
@@ -249,8 +265,6 @@ def configure_sqlite_app(app):
             updated.append(f'{key}={val}')
     (app / '.env').write_text('\n'.join(updated) + '\n')
 
-    (app / 'database').mkdir(parents=True, exist_ok=True)
-
     bootstrap = app / 'bootstrap/app.go'
     src = bootstrap.read_text()
     if '"go.laravel.com/db/sqlite"' not in src:
@@ -265,8 +279,6 @@ def configure_sqlite_app(app):
         raise SystemExit('Unexpected bootstrap/app.go Drivers slice')
     src = src.replace(driver_anchor, 'Drivers:    []db.Driver{sqlite.Driver, postgres.Driver},', 1)
     bootstrap.write_text(src)
-
-    shutil.copyfile(FIXTURES / 'main.go', app / 'main.go')
 
 
 def create_admin(app, env, email, password):
@@ -317,6 +329,7 @@ def check_client_http(app, env, client):
         [GO, 'run', '.', 'serve'],
         cwd=app,
         env=run_env,
+        start_new_session=True,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.PIPE,
     )
@@ -334,24 +347,29 @@ def check_client_http(app, env, client):
         else:
             raise SystemExit(f'Server startup timed out for {client}')
 
-        for path, locale in (('/admin', 'en-US'), ('/admin/login', 'en-US'), ('/admin/login', 'ru-RU')):
-            req = Request(url + path, headers={'Accept-Language': locale})
-            with urlopen(req, timeout=5) as response:
-                body = response.read().decode(errors='replace')
-                if response.status != 200:
-                    raise SystemExit(f'Expected HTTP 200 for {path} ({client}, {locale}), got {response.status}')
-                if '/admin/login' not in response.geturl():
-                    raise SystemExit(f'Expected redirect/page at /admin/login for {path}, got {response.geturl()}')
-                if 'data-page=' not in body and 'id="app"' not in body:
-                    raise SystemExit(f'Missing Inertia mount in {path} response for {client}')
+        for locale, language in (('en-US', 'en'), ('ru-RU', 'ru')):
+            for path in ('/admin', '/admin/login'):
+                req = Request(url + path, headers={'Accept-Language': locale})
+                with urlopen(req, timeout=5) as response:
+                    body = response.read().decode(errors='replace')
+                    case = f'{path} ({client}, {locale})'
+                    if response.status != 200 or urlsplit(response.geturl()).path != '/admin/login':
+                        raise SystemExit(f'{case}: expected login page, got {response.status} {response.geturl()}')
+                    if 'data-page=' not in body and 'id="app"' not in body:
+                        raise SystemExit(f'{case}: missing Inertia mount')
+                    if f'<html lang="{language}"' not in body:
+                        raise SystemExit(f'{case}: expected login document language {language}')
 
-        print(f'PASS HTTP 200 /admin and /admin/login ({client}, EN & RU)', flush=True)
+        print(f'PASS guest /admin → /admin/login and direct login page HTTP 200 ({client}, en & ru)', flush=True)
     finally:
-        server.terminate()
+        # Stop both "go run" and the server binary it starts.
+        with suppress(ProcessLookupError):
+            os.killpg(server.pid, signal.SIGTERM)
         try:
             server.wait(timeout=20)
         except subprocess.TimeoutExpired:
-            server.kill()
+            with suppress(ProcessLookupError):
+                os.killpg(server.pid, signal.SIGKILL)
             server.wait()
 
 
@@ -361,7 +379,6 @@ def run_check(work):
     env = fixture_environment()
     install_local_modules(work, app, env)
 
-    subprocess.run([GO, 'run', '.', 'key:generate'], cwd=app, env=env, check=True)
     subprocess.run([GO, 'run', '.', 'migrate'], cwd=app, env=env, check=True)
 
     db_file = app / 'database/shop.sqlite'

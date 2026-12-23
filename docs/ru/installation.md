@@ -34,8 +34,8 @@ make minimal-vue
 
 ## Новый проект без логина на сайте
 
-Этот путь поднимает рабочую админку с независимым входом на локальном SQLite
-за 5 минут (для PostgreSQL или MySQL достаточно указать `DATABASE_URL`).
+За пять минут вы запустите панель с независимым входом на локальной базе SQLite.
+В примере используются Go 1.27.5 и шаблон Laravel Go `v0.5.0`.
 
 ```sh
 git clone --branch v0.5.0 --depth 1 https://github.com/laravel/go.git shop
@@ -65,10 +65,17 @@ import (
 // В Options(): Drivers: []db.Driver{sqlite.Driver, postgres.Driver},
 ```
 
-Сгенерируйте ключ приложения и установите модули Flint и `flint-assets`:
+После подключения драйвера SQLite выполните `go mod tidy`, чтобы загрузить
+его зависимости. Затем один раз сгенерируйте ключ приложения.
 
 ```sh
+go mod tidy
 go run . key:generate
+```
+
+Установите модули Flint и `flint-assets` в каталоге проекта.
+
+```sh
 go get github.com/assurrussa/flint@v1.0.0-rc.3
 go get github.com/assurrussa/flint-assets@v1.0.0-rc.3
 go list -m github.com/assurrussa/flint go.laravel.com
@@ -140,11 +147,14 @@ SERVER_HOST=127.0.0.1 go run . serve
 созданный администратор автоматически получает права владельца
 ([подробнее о независимом входе](admin-auth.md)).
 
-> [!TIP]
-> Чтобы переключиться на Vue, замените импорт на
-> `flintvue "github.com/assurrussa/flint-assets/vue"`, задайте
-> `Client: flint.Vue` и `ClientFS: flintvue.FS()`. При смене `BasePath` на
-> `"/office"` форма входа автоматически переместится на `/office/login`.
+Пример выше поддерживает оба клиента. Чтобы переключиться на Vue и изменить
+префикс, остановите сервер и запустите его с новыми параметрами.
+
+```sh
+FLINT_CLIENT=vue FLINT_BASE_PATH=/office SERVER_HOST=127.0.0.1 go run . serve
+```
+
+Форма входа автоматически переместится на `/office/login`.
 
 ## Существующий сайт с политикой сотрудников
 

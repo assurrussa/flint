@@ -6,19 +6,25 @@
 
 ## Базовое включение
 
+Передайте в `IndependentAuthPanel` файловую систему клиента, например
+`flintreact.FS()` из `github.com/assurrussa/flint-assets/react`.
+
+<!-- source: testdata/docs/guides/guides.go | func IndependentAuthPanel -->
 ```go
-panel := flint.New(flint.Config{
-    Client:   flint.React,
-    ClientFS: flintreact.FS(),
-    BasePath: "/admin",
-}, flint.Shell(
-    flint.IndependentAuth(flint.IndependentAuthConfig{
-        Security: flint.AdminSecurityConfig{
-            MFA: flint.MFARequired,
-        },
-    }),
-    flint.Access(flint.AccessConfig{Administrators: true}),
-)...)
+func IndependentAuthPanel(clientFS fs.FS) *flint.Panel {
+    return flint.New(flint.Config{
+        Client:   flint.React,
+        ClientFS: clientFS,
+        BasePath: "/admin",
+    }, flint.Shell(
+        flint.IndependentAuth(flint.IndependentAuthConfig{
+            Security: flint.AdminSecurityConfig{
+                MFA: flint.MFARequired,
+            },
+        }),
+        flint.Access(flint.AccessConfig{Administrators: true}),
+    )...)
+}
 ```
 
 После подключения выполните миграции и создайте первого владельца из консоли:

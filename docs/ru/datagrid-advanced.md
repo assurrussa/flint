@@ -38,13 +38,17 @@ go run . flint:doctor --index-prefix=orders:organization_id,status,placed,id --j
 собственную ширину и порядок колонок, закрепление, плотность, узкий режим
 `Summary` и именованные фильтры (сохранённые виды):
 
+<!-- source: testdata/docs/guides/guides.go | func WorkspacePanel -->
 ```go
-panel := flint.New(cfg, flint.Shell(
-    flint.Workspace(flint.WorkspaceOptions{
-        DashboardWidths: true,
-        Grids:           map[string]string{"sales-report": "reports.sales"},
-    }),
-)...)
+func WorkspacePanel(cfg flint.Config, modules ...flint.Module) *flint.Panel {
+    all := append([]flint.Module{
+        flint.Workspace(flint.WorkspaceOptions{
+            DashboardWidths: true,
+            Grids:           map[string]string{"sales-report": "reports.sales"},
+        }),
+    }, modules...)
+    return flint.New(cfg, flint.Shell(all...)...)
+}
 ```
 
 Свойства `Workspace` хранятся в привязке к `(Namespace, Subject)` и изолированы
