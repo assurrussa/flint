@@ -55,6 +55,7 @@ class DevelopmentChecks(unittest.TestCase):
                           '--test-shard=1/2', '--test-rerun-failures=secret',
                           '--no-warnings "--experimental-test-tag-filter=secret"',
                           r'--title=flint\ --test-name-pattern=secret',
+                          r'--test-sk"i\p-pa"ttern=secret', r'"--test-\only"',
                           """--title='case --test-na"me-pa"ttern=secret --title=label'"""):
                 with self.subTest(key=key, value=value), patch.dict(os.environ, {key: value}, clear=True), \
                         patch('check_fast.subprocess.check_output') as node:
@@ -67,6 +68,7 @@ class DevelopmentChecks(unittest.TestCase):
     def test_full_ui_rejects_effective_options_from_npm(self):
         # The npm script can receive options from a user .npmrc after Python's preflight.
         for options in ('--test-name-pattern=no_such_test',
+                        r'--test-sk"i\p-pa"ttern=Unicode', r'"--test-\only"',
                         """--title='case --test-na"me-pa"ttern=Unicode --title=label'"""):
             env = dict(os.environ, NODE_OPTIONS=options)
             proc = subprocess.run(['node', 'ui/tools/check.mjs'], cwd=check_fast.ROOT, env=env,
@@ -75,8 +77,8 @@ class DevelopmentChecks(unittest.TestCase):
             self.assertIn('NODE_OPTIONS can change test selection', proc.stderr)
 
     def test_zero_exit_requires_complete_nonempty_node_summary_before_caching(self):
-        passed = '# tests 2\n# pass 2\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n'
-        invalid = ['', passed.replace(' 2', ' 0'), passed.replace('# pass 2', '# pass 1'),
+        passed = '# tests 541\n# pass 541\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n'
+        invalid = ['', passed.replace('541', '0'), passed.replace('541', '540'), passed.replace('# pass 541', '# pass 540'),
                    passed + passed, *(passed.replace(f'# {key} 0', f'# {key} 1')
                                       for key in ('fail', 'cancelled', 'skipped', 'todo'))]
         with patch('check_fast.subprocess.check_output', return_value='node24'), \
@@ -88,6 +90,18 @@ class DevelopmentChecks(unittest.TestCase):
             run.return_value = subprocess.CompletedProcess([], 0, passed)
             self.assertEqual(check_fast.ui_suite(self.ui), 0)
             self.assertTrue((self.ui / 'node_modules/.cache/flint-fast.json').exists())
+
+    def test_full_node_summary_requires_all_reviewed_tests(self):
+        passed = 'ℹ tests 564\nℹ suites 0\nℹ pass 564\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\n'
+        self.assertEqual(check_fast.full_ui_count(passed), 564)
+        colored = '\n'.join(f'\x1b[34m{line}\x1b[39m' for line in passed.splitlines())
+        self.assertEqual(check_fast.full_ui_count(colored), 564)
+        self.assertEqual(check_fast.full_ui_count(passed.replace('564', '565')), 565)
+        for invalid in (passed.replace('564', '563'), passed.replace('tests 564', 'tests 565'),
+                        passed + passed, passed.replace('ℹ todo 0\n', ''),
+                        *(passed.replace(f'{key} 0', f'{key} 1')
+                          for key in ('skipped', 'fail', 'todo', 'cancelled'))):
+            self.assertEqual(check_fast.full_ui_count(invalid), 0)
 
     def test_new_test_between_discovery_and_hashing_cannot_seed_cache(self):
         def add_test(*args, **kwargs):

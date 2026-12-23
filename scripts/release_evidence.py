@@ -9,6 +9,7 @@ import re
 import subprocess
 
 from check_all import orders_passed, plan
+from check_fast import full_ui_count
 from parallel_browser import REQUIRED, passed_cases
 from release_candidate import PATCHES, rehearsal_versions
 from release_policy import BASELINE, PINS, shared_dependencies
@@ -212,8 +213,8 @@ def stage_timings(data):
 
 def full(log):
     require(orders_passed(log), 'Missing or duplicate TestOrders client results')
-    ui = re.search(r'^ℹ pass (\d+)$', log, re.M)
-    require(ui and int(ui[1]) >= 449 and 'ℹ fail 0' in log and 'ℹ skipped 0' in log, 'Incomplete UI suite')
+    ui = full_ui_count(log)
+    require(ui, 'Incomplete UI suite')
     for module in MODULES:
         package = MODULE if module == '.' else MODULE + '/' + module
         require(re.search(r'^ok\s+' + re.escape(package) + r'\s', log, re.M), 'Missing Go module')
@@ -224,7 +225,7 @@ def full(log):
     sections = section_cells(log)
     result = browser(log, True)
     require(result['passed'] >= 411, 'Missing browser suite')
-    return dict(uiPassed=int(ui[1]), browser=result, modules=MODULES, orders=CLIENTS, sections=sections, actionForms=len(CLIENTS),
+    return dict(uiPassed=ui, browser=result, modules=MODULES, orders=CLIENTS, sections=sections, actionForms=len(CLIENTS),
                 videoRestarts=video_restarts(log), analytics=analytics_restart(log), extensions=panel_extensions(log))
 
 

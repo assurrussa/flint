@@ -19,7 +19,7 @@ import time
 
 from build_flint_assets import assets_digest, build_assets_module
 from check_all import concurrency
-from check_fast import ensure_unfiltered_node
+from check_fast import MIN_FULL_UI, ensure_unfiltered_node
 from fixture_env import fixture_environment
 from release_candidate import ReleasedSeries, candidate_number, next_candidate, rehearsal_versions, select_candidate
 from release_modules import MODULES
@@ -367,6 +367,8 @@ def verify_files(report, directory, historical=False):
                 'Incorrect evidence identity')
         result = record['result']
         if row['name'] == 'check-all':
+            require(type(result.get('uiPassed')) is int and result['uiPassed'] >= MIN_FULL_UI,
+                    'Incomplete UI suite')
             verify_browser_evidence(result.get('browser'))
         if row['name'] in ('check-api', 'test-api-consumers'):
             proof = sdk_archives(result, report, row['name'] == 'test-api-consumers', historical=historical)

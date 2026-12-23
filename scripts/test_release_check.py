@@ -59,7 +59,7 @@ class ReleaseTest(unittest.TestCase):
             path = self.directory / row['evidence'][0]
             result = {'count': 1}
             if row['name'] == 'check-all':
-                result = dict(browser=self.browser)
+                result = dict(browser=self.browser, uiPassed=564)
             if row['name'] == 'test-upgrade-matrix':
                 result = dict(paths=[self.upgrade_proof(sha) for sha in dict.fromkeys((BASELINE, CHECKPOINT))])
             if row['name'] in ('check-api', 'test-api-consumers'):
@@ -493,6 +493,16 @@ class ReleaseTest(unittest.TestCase):
         self.assertEqual([' '.join(pair['skipped'][k] for k in ('project', 'spec', 'title'))
                           for pair in self.browser['alternatives']], sorted(OPTIONAL['browser']))
 
+    def test_recheck_ui_count_even_with_matching_file_hash(self):
+        row = next(row for row in self.rows if row['name'] == 'check-all')
+        path = self.directory / row['evidence'][0]
+        record = json.loads(path.read_bytes())
+        record['result']['uiPassed'] = 563
+        gate.write(path, record)
+        row['sha256'] = hashlib.sha256(path.read_bytes()).hexdigest()
+        with self.assertRaisesRegex(Invalid, 'Incomplete UI suite'):
+            gate.verify_files(self.report, self.directory)
+
     def test_recheck_browser_proofs_even_with_matching_file_hash(self):
         row = next(row for row in self.rows if row['name'] == 'check-all')
         path = self.directory / row['evidence'][0]
@@ -894,7 +904,7 @@ class ReleaseTest(unittest.TestCase):
                         proof_file = root / row['evidence'][0]
                         result = {'count': 1}
                         if row['name'] == 'check-all':
-                            result = dict(browser=self.browser)
+                            result = dict(browser=self.browser, uiPassed=564)
                         if row['name'] == 'test-upgrade-matrix':
                             result = dict(paths=[self.upgrade_proof(sha) for sha in dict.fromkeys((BASELINE, CHECKPOINT))])
                         elif row['name'] in ('check-api', 'test-api-consumers'):

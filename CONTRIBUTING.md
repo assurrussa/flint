@@ -66,7 +66,9 @@ Run `make ui-build` after editing `ui/src/` to refresh local `ui/dist/` and `ui/
 Run `make check-fast` after `make deps`. The Go and UI halves run concurrently.
 A focused package or browser run can reproduce a defect. Run `make check`
 before submitting the change. [CI](.github/workflows/fast.yml) independently
-builds both clients and runs the full unit suites and SQL fixtures.
+builds both clients and runs the full unit suites. Both the UI and Go
+jobs install Node 24 because the runner regression tests execute Node.
+The SQL job runs on manual dispatch.
 The documentation job exercises real SDK hooks and grids in Chromium.
 
 ### Adding tests
@@ -93,12 +95,17 @@ The documentation job exercises real SDK hooks and grids in Chromium.
   sources, installed dependencies, fixtures, Node, the selected npm command
   and script shell. An empty, skipped or incomplete Node run cannot populate
   the cache. Full checks ignore the stamp and run each file with Node's
-  default isolation. Remove test filters from `NODE_OPTIONS`, npm's
-  `node-options` and `GOFLAGS` before running a suite. Use the individual
-  test runner for a focused reproduction.
+  default isolation. The reviewed RC.3 minimums are 541 fast tests and
+  564 full tests. New tests are discovered automatically. Review any
+  intentional reduction before changing the minimums in `scripts/check_fast.py`.
+- Remove test selectors from `NODE_OPTIONS`, npm's `node-options` (including
+  `.npmrc`) and `GOFLAGS` before running a suite. Check `go env GOFLAGS`
+  for persisted settings. Quoted or escaped selectors can still change
+  which tests run. For focused work, run an individual test directly.
 - Browser profiles cover both clients. Diagnostics and invitations must pass
   in their dedicated profile. An allowed configuration skip needs a matching
-  pass in another profile in the release evidence.
+  pass in another profile. See [the release evidence](maintainers/releasing.md#before-a-tag)
+  for the recorded pairs.
 
 1. Keep each PR focused. Explain the user-visible behavior, how to reproduce it,
    and the compatibility impact. Discuss new public APIs before large changes.

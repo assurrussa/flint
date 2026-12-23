@@ -124,7 +124,9 @@ The runner wraps `make check-all` once. Its Go tests, lint, generated-file
 verification, DataGrid, browser matrix and clean consumers share one result.
 The two coverage profiles and the other Go-only checks can run concurrently
 with this suite. In `check-all.json`, read `result.timings.stages` for each
-target's start offset and duration. The shared `test-orders` stage requires
+target's start offset and duration. The `test-ui` stage requires a single
+complete summary with all tests passing. The RC.3 minimum is 564. Check
+`result.uiPassed` when reviewing the retained bundle. The shared `test-orders` stage requires
 one successful `TestOrders` subtest per client. Its results are in
 `result.orders`. The documentation stage runs only the remaining Go tutorials.
 The outer time in `report.json` also

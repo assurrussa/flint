@@ -17,6 +17,9 @@ UI = ROOT / 'ui'
 PACKAGED = {'api-contract', 'buildAssets', 'codeSplitCssLayers', 'sdkIdentity'}
 NODE_FILTERS = {'--test-name-pattern', '--test-skip-pattern', '--test-only', '--test-shard',
                 '--test-rerun-failures', '--experimental-test-tag-filter', '--test-tag-filter'}
+# Reviewed RC.3 baselines. New tests join automatically. A reduction needs review.
+MIN_FAST_UI = 541
+MIN_FULL_UI = 564
 
 
 def ensure_unfiltered_node(env):
@@ -24,9 +27,9 @@ def ensure_unfiltered_node(env):
     for key, value in env.items():
         if key.upper() not in ('NODE_OPTIONS', 'NPM_CONFIG_NODE_OPTIONS'):
             continue
-        # Node joins double-quoted parts inside a flag. Shell quoting rules
-        # would also hide flags after a backslash-space or a single quote.
-        for flag in value.replace('"', '').split():
+        # Node concatenates quoted fragments and unescapes characters inside
+        # them. Strip both before looking for selectors, as in ui/tools/check.mjs.
+        for flag in value.replace('"', '').replace('\\', '').split():
             name = flag.partition('=')[0].strip("'").replace('_', '-')
             if name in NODE_FILTERS:
                 raise SystemExit(f'{key} {name} can change test selection. Run the suite without filters.')
@@ -55,12 +58,24 @@ def fingerprint(ui, node, tests):
     return digest.hexdigest()
 
 
-def complete_node_run(output):
-    counts = re.findall(r'^# (tests|pass|fail|cancelled|skipped|todo) (\d+)$', output, re.M)
+def node_count(output, marker, minimum):
+    # FORCE_COLOR can add ANSI formatting even when the runner captures output.
+    output = re.sub(r'\x1b\[[0-9;]*m', '', output)
+    counts = re.findall(r'^' + re.escape(marker) + r' (tests|pass|fail|cancelled|skipped|todo) (\d+)$', output, re.M)
     stats = {key: int(value) for key, value in counts}
     tests = stats.get('tests', 0)
-    return len(counts) == 6 and tests > 0 and stats == {
-        'tests': tests, 'pass': tests, 'fail': 0, 'cancelled': 0, 'skipped': 0, 'todo': 0}
+    if len(counts) != 6 or tests < minimum or stats != {
+            'tests': tests, 'pass': tests, 'fail': 0, 'cancelled': 0, 'skipped': 0, 'todo': 0}:
+        return 0
+    return tests
+
+
+def full_ui_count(output):
+    return node_count(output, 'ℹ', MIN_FULL_UI)
+
+
+def complete_node_run(output):
+    return bool(node_count(output, '#', MIN_FAST_UI))
 
 
 def timed(label, cmd, cwd=ROOT, *, node_tests=False):
@@ -68,7 +83,7 @@ def timed(label, cmd, cwd=ROOT, *, node_tests=False):
     proc = subprocess.run(cmd, cwd=cwd, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     status = proc.returncode
     if node_tests and not status and not complete_node_run(proc.stdout):
-        print('Expected a nonempty Node suite with every test passing.', file=sys.stderr)
+        print(f'Expected at least {MIN_FAST_UI} Node tests with every test passing.', file=sys.stderr)
         status = 1
     if status or label == 'Go':
         print(proc.stdout, end='', flush=True)
