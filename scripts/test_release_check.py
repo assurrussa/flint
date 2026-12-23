@@ -13,9 +13,10 @@ import unittest
 from unittest.mock import patch
 
 import release_check as gate
+from parallel_browser import REQUIRED
 from release_modules import DEPENDENCIES
 from release_policy import PINS, SERIES, CHECKPOINT, BASELINE, matrix_source, shared_dependencies, stable_sources, supported
-from release_evidence import (ARCHIVES, LEGACY_SSO_BASE, PACKAGE_BASE, Invalid, MODULE, analytics_restart, browser, coverage, sdk_archives,
+from release_evidence import (ARCHIVES, LEGACY_SSO_BASE, OPTIONAL, PACKAGE_BASE, Invalid, MODULE, analytics_restart, browser, coverage, sdk_archives,
                               integration_set, panel_extensions, section_cells, stage_timings, upgrades, validate, video_restarts)
 from upgrade_client import archive_proof
 from upgrade_mcp import RC1
@@ -25,6 +26,19 @@ class ReleaseTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.archives = {name: archive_proof(Path(path).read_bytes(), name) for name, path in ARCHIVES.items()}
+        # Model the release allowlist, including repeated skips and the shared appearance test.
+        passed = set(REQUIRED)
+        skips = []
+        for name in OPTIONAL['browser']:
+            client, spec, title = name.split(' ', 2)
+            skips.append(f'  -  1 [{client}] › tests/{spec}.spec.js:1:1 › {title}')
+            project = 'react' if spec == 'appearance' else 'custom-' + client
+            passed.add((project, spec, title))
+        rows = [f'  ✓  1 [{project}] › tests/{spec}.spec.js:1:1 › {title} (1s)'
+                for project, spec, title in sorted(passed)]
+        rows.append('  ✓  1 [vue] › tests/accounts.spec.js:1:1 › https://private.invalid/?secret (1s)')
+        cls.browser = browser('\n'.join([f'Running {len(rows) + len(skips)} tests using 2 workers',
+                                         *rows, *skips, f'  {len(rows)} passed (3s)', f'  {len(skips)} skipped']), True)
 
     def setUp(self):
         # The fixtures below model the v1.0.0 series even after the live pins move.
@@ -44,6 +58,8 @@ class ReleaseTest(unittest.TestCase):
         for row in self.rows:
             path = self.directory / row['evidence'][0]
             result = {'count': 1}
+            if row['name'] == 'check-all':
+                result = dict(browser=self.browser)
             if row['name'] == 'test-upgrade-matrix':
                 result = dict(paths=[self.upgrade_proof(sha) for sha in dict.fromkeys((BASELINE, CHECKPOINT))])
             if row['name'] in ('check-api', 'test-api-consumers'):
@@ -452,12 +468,55 @@ class ReleaseTest(unittest.TestCase):
                          '  -  1 [vue] › tests/appearance.spec.js:1:1 › both hosts',
                          '  8 passed (3s)', '  2 skipped'])
         with patch('release_evidence.OPTIONAL', {'browser': ['react accounts guest MFA', 'vue appearance both hosts']}):
-            self.assertEqual(browser(log, True)['skipped'], 2)
+            result = browser(log, True)
+            self.assertEqual(result['skipped'], 2)
+            self.assertEqual(result['required'], [dict(project=client, spec=spec, title=title)
+                                                 for client in ('react', 'vue') for spec, title in cases])
+            self.assertEqual(result['alternatives'], [
+                dict(skipped=dict(project='react', spec='accounts', title='guest MFA'),
+                     passed=dict(project='custom-react', spec='accounts', title='guest MFA')),
+                dict(skipped=dict(project='vue', spec='appearance', title='both hosts'),
+                     passed=dict(project='react', spec='appearance', title='both hosts'))])
             for row in rows:
                 with self.subTest(row=row), self.assertRaises(Invalid):
                     browser(log.replace(row, row.replace(' › tests/', ' › tests/other-')), True)
+            no_skips = '\n'.join(['Running 8 tests using 2 workers', *rows, '  8 passed (3s)'])
+            self.assertEqual(browser(no_skips, True)['alternatives'], [])
+            self.assertRaises(Invalid, browser, no_skips.replace('custom-react', 'custom-vue'), True)
             self.assertRaises(Invalid, browser, log.replace('custom-react', 'custom-vue'), True)
             self.assertRaises(Invalid, browser, log.replace('guest MFA', 'unrelated'), True)
+
+    def test_browser_report_preserves_each_skip_without_unrelated_output(self):
+        self.assertNotIn('private.invalid', json.dumps(self.browser))
+        self.assertEqual(len(self.browser['required']), 6)
+        self.assertEqual(len(self.browser['alternatives']), 19)
+        self.assertEqual([' '.join(pair['skipped'][k] for k in ('project', 'spec', 'title'))
+                          for pair in self.browser['alternatives']], sorted(OPTIONAL['browser']))
+
+    def test_recheck_browser_proofs_even_with_matching_file_hash(self):
+        row = next(row for row in self.rows if row['name'] == 'check-all')
+        path = self.directory / row['evidence'][0]
+        record = json.loads(path.read_bytes())
+        for change in ('missing', 'required', 'duplicate', 'project', 'extra', 'unknown'):
+            data = json.loads(json.dumps(self.browser))
+            pairs = data['alternatives']
+            if change == 'missing':
+                del data['alternatives']
+            elif change == 'required':
+                data['required'].pop()
+            elif change == 'duplicate':
+                pairs.pop()
+            elif change == 'project':
+                pairs[0]['passed']['project'] = 'custom-vue'
+            elif change == 'extra':
+                pairs[0]['passed']['log'] = 'private'
+            else:
+                data['optional'][0] = 'unknown'
+            record['result']['browser'] = data
+            gate.write(path, record)
+            row['sha256'] = hashlib.sha256(path.read_bytes()).hexdigest()
+            with self.subTest(change=change), self.assertRaisesRegex(Invalid, 'browser'):
+                gate.verify_files(self.report, self.directory)
 
     def test_required_sdk_archives(self):
         packages = {}
@@ -834,6 +893,8 @@ class ReleaseTest(unittest.TestCase):
                     for row in rc_report['checks']:
                         proof_file = root / row['evidence'][0]
                         result = {'count': 1}
+                        if row['name'] == 'check-all':
+                            result = dict(browser=self.browser)
                         if row['name'] == 'test-upgrade-matrix':
                             result = dict(paths=[self.upgrade_proof(sha) for sha in dict.fromkeys((BASELINE, CHECKPOINT))])
                         elif row['name'] in ('check-api', 'test-api-consumers'):
