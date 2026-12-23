@@ -1,0 +1,256 @@
+"""Validate a local verification bundle. Only --publish contacts registries or reads Keychain."""
+import argparse
+import base64
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import tarfile
+import tempfile
+from urllib.error import HTTPError
+from urllib.request import urlopen
+
+from build_flint_assets import ROOT, assets_digest, build_assets_module
+from release_candidate import PATCHES, prepare_candidate, select_candidate, tag
+from release_evidence import ARCHIVES, Invalid, require, verify_patches
+from release_modules import ADAPTERS, CORE, LOCKS, MEDIA, MODULES
+from release_policy import PINS, SERIES, matches
+
+REGISTRY = 'https://registry.npmjs.org/'
+SOURCE = 'https://' + CORE + '.git'
+ASSETS = 'https://' + CORE + '-assets.git'
+MAIN = 'refs/heads/main'
+GROUPS = ((CORE, LOCKS), tuple(m for m in ADAPTERS if m not in (LOCKS, MEDIA)), (MEDIA,))
+
+
+def validate_selection(version, report, rehearsal):
+    wanted = 'v' + version
+    require(matches(CORE, wanted) and report['passed'] is True and report['mode'] == 'local'
+            and report['dirty'] is False and report['pins'] == PINS and report['versions']['sdk'] == version,
+            'Supply a passing local verification for the selected SDK version')
+    if '-rc.' not in wanted:
+        require(report.get('promotion') is True, 'Stable requires verified promotion evidence')
+    versions = {path: stable + wanted.removeprefix(SERIES[CORE]) for path, stable in SERIES.items()}
+    require(versions == report['rehearsalVersions'] == rehearsal['versions']
+            and set(rehearsal['adapterCommits']) == set(ADAPTERS)
+            and set(rehearsal['sums']) == set(MODULES), 'The rehearsed module set must match this release')
+    return versions
+
+
+def stage(work, report, version):
+    """Publish immutable snapshots, even if someone rebuilds the clients later."""
+    out = work / 'assets'
+    build_assets_module(ROOT / 'ui/dist', out)
+    require(assets_digest(out) == report['artifacts']['flint-assets/sha256'], 'Changed flint-assets contents')
+    packages = {}
+    for name, key in ARCHIVES.items():
+        path = work / Path(key).name
+        shutil.copyfile(ROOT / key, path)
+        data = path.read_bytes()
+        require(hashlib.sha256(data).hexdigest() == report['artifacts'][key], 'Changed SDK archive')
+        with tarfile.open(path, 'r:gz') as archive:
+            metadata = json.load(archive.extractfile('package/package.json'))
+        require(metadata['name'] == name and metadata['version'] == version
+                and metadata.get('publishConfig') == {'access': 'public'}, 'Unexpected npm publication identity')
+        packages[name] = (path, 'sha512-' + base64.b64encode(hashlib.sha512(data).digest()).decode())
+    return out, packages
+
+
+def minimal_env():
+    return {key: os.environ[key] for key in ('PATH', 'HOME', 'TMPDIR', 'LANG') if key in os.environ}
+
+
+def run(directory, env, *args, action=None):
+    # Never forward a credential helper's output or a registry error body.
+    result = subprocess.run(args, cwd=directory, env=env, capture_output=True, text=True, timeout=180)
+    require(result.returncode == 0, 'Release command failed: ' + Path(args[0]).name + ' ' + (action or args[1]))
+    return result.stdout.strip()
+
+
+def git(directory, *args, identity=None):
+    env = dict(minimal_env(), GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM='1', GIT_TERMINAL_PROMPT='0',
+               GIT_ALLOW_PROTOCOL='https', **(identity or {}))
+    return run(directory, env, 'git', '-c', 'core.hooksPath=' + os.devnull,
+               '-c', 'credential.helper=osxkeychain', *args, action=args[0])
+
+
+def refs(directory, url):
+    lines = git(directory, 'ls-remote', '--refs', url)
+    return {ref: oid for oid, ref in (line.split('\t') for line in lines.splitlines())}
+
+
+def missing(existing, desired):
+    for ref, oid in desired.items():
+        require(ref not in existing or existing[ref] == oid, 'Conflicting remote ref: ' + ref)
+    return {ref: oid for ref, oid in desired.items() if ref not in existing}
+
+
+def pending_modules(existing, expected, versions):
+    desired = {'refs/tags/' + tag(m, v): expected[m] for m, v in versions.items()}
+    updates = missing(existing, desired)
+    if updates and '-rc.' in versions[CORE]:
+        others = [ref.removeprefix('refs/tags/') for ref in existing
+                  if ref.startswith('refs/tags/') and ref not in desired]
+        require(select_candidate(others, versions[CORE]) == versions, 'Newer remote release already exists')
+    return updates
+
+
+def push(directory, url, updates, *, dry_run=False):
+    if updates:
+        options = ['--dry-run'] if dry_run else []
+        git(directory, 'push', '--atomic', *options, url, *(oid + ':' + ref for ref, oid in updates.items()))
+        if not dry_run:
+            require(not missing(refs(directory, url), updates), 'Missing refs after push')
+
+
+def prepare_assets(out, source, commit, version):
+    """Build a root commit for an empty repo, otherwise descend from main."""
+    git(out, 'init', '--quiet', '--initial-branch=main')
+    git(out, 'add', '--force', '--all')
+    tree = git(out, 'write-tree')
+    remote = refs(out, ASSETS)
+    ref = 'refs/tags/' + version
+    message = f'Release {version} from {commit}'
+    if ref in remote:
+        git(out, 'fetch', '--no-tags', ASSETS, ref)
+        require(git(out, 'rev-parse', 'FETCH_HEAD^{tree}') == tree
+                and git(out, 'show', '-s', '--format=%B', 'FETCH_HEAD') == message,
+                'Remote flint-assets release differs from verified assets')
+        return {}
+    require(not remote or MAIN in remote, 'Expected empty flint-assets or a main branch')
+    parents = []
+    if MAIN in remote:
+        git(out, 'fetch', '--no-tags', ASSETS, MAIN)
+        parents = ['-p', remote[MAIN]]
+    identity = {}
+    date = git(source, 'show', '-s', '--format=%cI', commit)
+    for role in ('AUTHOR', 'COMMITTER'):
+        identity[f'GIT_{role}_NAME'] = 'Flint release'
+        identity[f'GIT_{role}_EMAIL'] = 'release@example.invalid'
+        identity[f'GIT_{role}_DATE'] = date
+    revision = git(out, 'commit-tree', tree, *parents, '-m', message, identity=identity)
+    return {MAIN: revision, ref: revision}
+
+
+def prepare_source(work, commit, rehearsal, env):
+    # Reconstruct from the verified revision, never execute or apply supplied patches.
+    source, patches = prepare_candidate(work, env, ROOT, commit, 'go', rehearsal['versions'])
+    expected = {CORE: commit, **rehearsal['adapterCommits']}
+    require({key: hashlib.sha256(patches[key].encode()).hexdigest() for key in PATCHES}
+            == rehearsal['patches'], 'Generated candidate differs from verified patches')
+    for module, version in rehearsal['versions'].items():
+        ref = 'refs/tags/' + tag(module, version)
+        require(git(source, 'rev-parse', ref) == expected[module], 'Unexpected prepared commit for ' + module)
+    return source, expected
+
+
+def publish_modules(work, env, source, rehearsal, expected, updates):
+    # Verify each publicly resolved dependency before publishing dependent modules.
+    env = dict(env, GOMODCACHE=str(work / 'public'), GOPROXY='direct', GOSUMDB='sum.golang.org',
+               GIT_ALLOW_PROTOCOL='https', GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM='1')
+    for group in GROUPS:
+        group_refs = ['refs/tags/' + tag(m, rehearsal['versions'][m]) for m in group]
+        push(source, SOURCE, {ref: updates[ref] for ref in group_refs if ref in updates})
+        for module in group:
+            version = rehearsal['versions'][module]
+            print('Verifying public module', module, version, flush=True)
+            item = json.loads(run(work, env, 'go', 'mod', 'download', '-json', module + '@' + version))
+            require(item['Origin']['Hash'] == expected[module] and item['Version'] == version
+                    and all(item[key] == rehearsal['sums'][module][key] for key in ('Sum', 'GoModSum')),
+                    'Published module differs from rehearsal: ' + module)
+
+
+def sdk_order(version):
+    parts = re.fullmatch(r'(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-rc\.([1-9][0-9]*))?', version)
+    require(parts, 'Unsupported npm dist-tag version. Check the public registry.')
+    return (*map(int, parts.groups()[:3]), parts[4] is None, int(parts[4] or 0))
+
+
+def package_exists(name, version, integrity, channel):
+    try:
+        with urlopen(REGISTRY + name.replace('/', '%2f'), timeout=30) as response:
+            data = json.load(response)
+    except HTTPError as error:
+        if error.code == 404:
+            return False
+        raise
+    require(data['name'] == name, 'Unexpected registry result')
+    current = data['dist-tags'].get(channel)
+    ahead = current is not None and sdk_order(current) > sdk_order(version)
+    if version not in data['versions']:
+        require(not ahead and current != version, 'Refusing to downgrade npm ' + channel + ': ' + name)
+        return False
+    require(data['versions'][version]['dist']['integrity'] == integrity, 'Conflicting npm archive: ' + name)
+    require(current == version or ahead, 'Unexpected npm dist-tag: ' + name)
+    return True
+
+
+def npm(work, *args):
+    # Keep the literal variable reference on disk and the token only in npm's environment.
+    config = work / 'npmrc'
+    config.write_text('//registry.npmjs.org/:_authToken=${FLINT_PUBLISH_TOKEN}\n')
+    token = run(work, minimal_env(), '/usr/bin/security', 'find-generic-password',
+                '-s', 'flint.npmjs.org', '-a', 'assurrussa', '-w')
+    require(token and not re.search(r'\s', token), 'Missing npm Keychain credential')
+    env = dict(minimal_env(), HOME=str(work), FLINT_PUBLISH_TOKEN=token, NPM_CONFIG_USERCONFIG=str(config),
+               NPM_CONFIG_GLOBALCONFIG=os.devnull, NPM_CONFIG_CACHE=str(work / 'npm-cache'))
+    run(work, env, 'npm', *args, '--registry=' + REGISTRY, '--ignore-scripts', '--logs-max=0', '--loglevel=silent')
+
+
+def publish(work, report, rehearsal, version, out, packages):
+    require(sys.platform == 'darwin' and not os.environ.get('CI'), 'Publishing requires a local macOS session')
+    env = dict(minimal_env(), GOENV='off', GOWORK='off', GOTOOLCHAIN='local', GOFLAGS='-modcacherw',
+               GOCACHE=str(work / 'go-build'), GIT_TERMINAL_PROMPT='0')
+    source, expected = prepare_source(work, report['commit'], rehearsal, env)
+    updates = pending_modules(refs(source, SOURCE), expected, rehearsal['versions'])
+    asset_refs = prepare_assets(out, source, report['commit'], 'v' + version)
+    channel = 'next' if '-rc.' in version else 'latest'
+    pending = {name: path for name, (path, integrity) in packages.items()
+               if not package_exists(name, version, integrity, channel)}
+    if pending:
+        npm(work, 'whoami')
+    push(source, SOURCE, updates, dry_run=True)
+    push(out, ASSETS, asset_refs, dry_run=True)
+    print('Publishing verified release', version, report['commit'], flush=True)
+    publish_modules(work, env, source, rehearsal, expected, updates)
+    push(out, ASSETS, asset_refs)
+    for name, path in pending.items():
+        if package_exists(name, version, packages[name][1], channel):
+            continue
+        print('Publishing', name, version, flush=True)
+        npm(work, 'publish', str(path), '--access=public', '--tag=' + channel)
+        require(package_exists(name, version, packages[name][1], channel), 'Missing npm release: ' + name)
+    print('Published. Run the separate published installation checks.')
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument('--version', required=True)
+    parser.add_argument('--report', required=True, type=Path)
+    parser.add_argument('--publish', action='store_true')
+    args = parser.parse_args()
+    from verify_release import verify_bundle
+    report = verify_bundle(args.report)
+    rehearsal = json.loads((args.report.parent / 'rehearsal.json').read_text())
+    validate_selection(args.version, report, rehearsal)
+    verify_patches(args.report.parent, rehearsal['patches'])
+    with tempfile.TemporaryDirectory(prefix='flint-local-release-') as tmp:
+        work = Path(tmp)
+        out, packages = stage(work, report, args.version)
+        if args.publish:
+            publish(work, report, rehearsal, args.version, out, packages)
+        else:
+            print('Verified local files for', args.version, report['commit'])
+
+
+if __name__ == '__main__':
+    try:
+        main()
+    except Invalid as error:
+        raise SystemExit(str(error)) from None
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError, tarfile.TarError) as error:
+        raise SystemExit('Release stopped: ' + type(error).__name__) from None

@@ -166,13 +166,19 @@ with tempfile.TemporaryDirectory(prefix="flint-clients-") as temp:
     serial = os.environ.get("FLINT_TEST_SERIAL") == "1"
     previous = work / "previous.tar"
 
+    def prepare_starter():
+        if os.getenv('FLINT_CHECK_SHARE'):
+            shutil.copy2(Path(os.environ['FLINT_CHECK_SHARE']) / 'starter', work / 'starter')
+        else:
+            run(GO, "-C", "examples/starter", "build", "-o", work / "starter", ".")
+
     def unpack_previous():
         run("git", "archive", "--output=" + str(previous), BASE, "ui/dist", "ui/sdk", "ui/scaffold")
         run("tar", "-xf", previous, "-C", work)
 
     if serial:
         unpack_previous()
-        run(GO, "-C", "examples/starter", "build", "-o", work / "starter", ".")
+        prepare_starter()
         run(GO, "build", "-o", work / "prepare", "./cmd/flint-ui")
         for client in ("react", "vue"):
             run_client(work, client, True)
@@ -180,7 +186,7 @@ with tempfile.TemporaryDirectory(prefix="flint-clients-") as temp:
         with ThreadPoolExecutor(max_workers=3) as pool:
             futs = [
                 pool.submit(unpack_previous),
-                pool.submit(run, GO, "-C", "examples/starter", "build", "-o", work / "starter", "."),
+                pool.submit(prepare_starter),
                 pool.submit(run, GO, "build", "-o", work / "prepare", "./cmd/flint-ui"),
             ]
             for fut in futs:

@@ -6,7 +6,11 @@ work="$(mktemp -d "${TMPDIR:-/tmp}/flint-sso.XXXXXXXX")"
 trap 'rm -rf "$work"' EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
-go test -c -o "$work/sso.test" .
+if [ -n "${FLINT_TEST_FIXTURE_BIN:-}" ]; then
+    cp "$FLINT_TEST_FIXTURE_BIN" "$work/sso.test"
+else
+    go test -c -o "$work/sso.test" .
+fi
 if [ "${FLINT_TEST_SERIAL:-0}" = 1 ]; then
     for client in react vue; do
         for scenario in TestAuthHubBrowser TestSSOProvidersBrowser TestSSOAvailabilityBrowser; do

@@ -73,11 +73,11 @@ help:
 	  'Local: minimal-react, minimal-vue [EXTRA=0 hides About] [PORT=8001]' \
 	  'Full starter: starter-assets, starter-init (fresh SQLite only), starter-react, starter-vue [PORT=8001]' \
 	  'Disposable SQL Inspector: starter-inspector-react (17821), starter-inspector-vue (17822) [PORT=8001]' \
-	  'Set up checks: deps, lint-install, browser-install' \
+	  'Set up checks: deps, docs-deps, lint-install, browser-install' \
 	  'Independent sections: test-browser-sections (SQLite), test-browser-sections-sql (PostgreSQL + MySQL), test-browser-sections-matrix (all 6 cells)' \
 	  'Packaged action forms: test-browser-action-forms (SQLite), test-browser-action-forms-sql (PostgreSQL + MySQL), test-browser-action-forms-matrix (all 6 cells)' \
 	  'check-fast: run check-fast-go and check-fast-ui locally, without browsers or external services' \
-	  'Local gate: check (Go, formatting, lint, UI, browser modes, notifications and clean consumer)' \
+	  'Local gate: check (Go, formatting, lint, UI build, Chromium, SQLite)' \
 	  'Root package coverage: coverage-root (SQLite), coverage-all (all modules, SQL fixtures and Redis)' \
 	  'Session renewal: test-sso (local TLS issuer, React and Vue)' \
 	  'Optional queue and scheduler examples: test-health, test-analytics' \
@@ -89,7 +89,7 @@ help:
 	  'Compare public Go and SDK contracts: FLINT_API_BASE=<commit> check-api (test-api-consumers for browsers)' \
 	  'Client compatibility: test-client-compatibility (React/Vue, previous/current dist, read-only/editable sellers)' \
 	  'Upgrade an installed consumer: FLINT_TEST_UPGRADE_FROM=<commit> test-upgrade' \
-	  'Release verification: release-check (local by default), test-upgrade-matrix, test-integrations, test-real-media, rehearse-rc' \
+	  'Release verification: verify-release [VERSION=1.0.0-rc.3]. Individual suites: release-check, test-upgrade-matrix, test-integrations, test-real-media, rehearse-rc' \
 	  'Opt-in local measurements: profile (server, imports, React and Vue), profile-orders (PostgreSQL and MySQL)' \
 	  'Browser and consumer targets: test-browser-minimal, test-browser, test-browser-accounts, test-browser-directory, test-browser-relations, test-browser-orders, test-browser-actions, test-browser-batch-edit-matrix, test-browser-imports, test-browser-operations, test-telemetry, test-browser-inspector, test-browser-model-fields, test-browser-wizard, test-browser-mcp, test-browser-monitoring, test-browser-messages, test-notifications, test-datagrid, test-accessibility, test-components, test-backoffice, test-consumer' \
 	  'Optional integration checks: test-starter-uploads, test-starter-video, test-integration-db, test-realtime, test-echo' \
@@ -97,7 +97,7 @@ help:
 	  'Fix or update Go files: fmt, lint-fix, tidy, generate' \
 	  'check: Go tests (including SQLite), vet, format, lint, UI and browser; check-all: also require external SQL fixtures (or check-all-docker via Docker)' \
 	  'Rebuild local UI dist and npm SDK packages after UI changes: ui-build' \
-	  'Stage flint-assets Go module and 4 npm packages locally (no GitHub Actions needed): release-assets-local [FLINT_RELEASE_VERSION=1.0.0] [FLINT_ASSETS_DIR=../flint-assets]' \
+	  'Stage flint-assets Go module and 4 npm packages locally (no GitHub Actions needed): release-build VERSION=1.0.0-rc.3' \
 	  'Verify generated assets and SDK: ui-check-generated'
 
 minimal-react minimal-vue:
@@ -168,18 +168,19 @@ ui-build:
 	$(NPM) --prefix ui run build
 	$(NPM) --prefix ui run pack-sdk
 
+.PHONY: verify-release release-build release-publish
+verify-release:
+	@GO="$(GO)" NPM="$(NPM)" GOLANGCI_LINT="$(GOLANGCI_LINT_CMD)" python3 -B scripts/verify_release.py
+
+release-build:
+	@GO="$(GO)" NPM="$(NPM)" python3 -B scripts/verify_release.py --build-only
+
+# Compatibility with the previous staging target. Keep its explicit output path.
 release-assets-local:
-	@set -eu; \
-	  version="$(FLINT_RELEASE_VERSION)"; \
-	  out="$(FLINT_ASSETS_DIR)"; \
-	  FLINT_SDK_VERSION="$$version" $(NPM) --prefix ui run build; \
-	  FLINT_SDK_VERSION="$$version" $(NPM) --prefix ui run pack-sdk; \
-	  python3 -B scripts/build_flint_assets.py --dist ui/dist --out "$$out"; \
-	  $(GO) -C "$$out" test -count=1 ./...; \
-	  case "$$version" in *-*) dist_tag="next" ;; *) dist_tag="latest" ;; esac; \
-	  printf '\nStaged flint-assets in %s and 4 npm packages in ui/packages/* for v%s.\n' "$$out" "$$version"; \
-	  printf 'Next (flint-assets):\n  (cd %s && git add -A && git commit -m "Release v%s" && git tag v%s && git push origin main --tags)\n' "$$out" "$$version" "$$version"; \
-	  printf 'Next (optional npm publish):\n  for pkg in flint-react flint-vue flint-react-components flint-vue-components; do npm publish "ui/packages/$$pkg" --access public --tag "%s"; done\n' "$$dist_tag"
+	@VERSION="$(FLINT_RELEASE_VERSION)" GO="$(GO)" NPM="$(NPM)" python3 -B scripts/verify_release.py --build-only --out "$(FLINT_ASSETS_DIR)"
+
+release-publish:
+	@python3 -B scripts/local_release.py --version "$${VERSION:?supply VERSION}" --report "$${REPORT:?supply REPORT}" --publish
 
 ui-check-generated:
 	sh ui/tools/check-generated.sh "$(NPM)"
@@ -317,7 +318,7 @@ profile-orders:
 
 .PHONY: test-client-compatibility
 test-client-compatibility:
-	$(NPM) --prefix examples/starter/web run build
+	$(BROWSER_ASSETS)
 	GO="$(GO)" NPM="$(NPM)" python3 -B scripts/test-client-compatibility.py
 
 .PHONY: docs-deps docs-check docs-check-links docs-test-examples docs-api docs-check-api docs-build docs-test-site docs-preview
@@ -356,6 +357,14 @@ test-analytics:
 
 test-health:
 	FLINT_TEST_HEALTH_BROWSER=1 $(GO) -C examples/health test -mod=readonly -count=1 ./...
+
+# The release matrix already runs test-health, test-analytics, the full
+# application suites and all Node tests. Only testdata and the docs browser
+# are outside ordinary discovery.
+.PHONY: verify-docs
+verify-docs: docs-check-links docs-check-api
+	$(GO) test -count=1 ./testdata/docs/office ./testdata/docs/orders ./testdata/docs/guides
+	python3 -B scripts/docs-ui.py --browser
 
 docs-test-examples: test-health test-analytics
 	$(GO) test -count=1 ./testdata/docs/office ./testdata/docs/orders ./testdata/docs/guides ./examples/minimal ./examples/laravel-resource ./internal/apicheck
@@ -530,29 +539,18 @@ test-upload-consumer:
 test-extensions:
 	cd examples/starter && sh web/test-clean-consumer.sh extensions
 
-# Keep Go and UI sequential even with make -j on a small development machine.
+# Both halves use bounded parallelism. FLINT_TEST_SERIAL=1 runs them in order.
 .PHONY: check-fast check-fast-go check-fast-ui
-check-fast: check-fast-go
-	$(MAKE) check-fast-ui
+check-fast:
+	@GO="$(GO)" NPM="$(NPM)" python3 -B scripts/check_fast.py
 
 check-fast-go:
-	python3 -B scripts/test_release_check.py
-	python3 -B scripts/test_release_modules.py
-	python3 -B scripts/test_real_media.py
-	python3 -B scripts/test_flint_assets.py
-	GO="$(GO)" python3 -B scripts/test-fast.py
+	@GO="$(GO)" python3 -B scripts/check_fast.py go
 
 check-fast-ui:
-	$(NPM) --prefix ui run typecheck:fast
-	cd ui && node --test --test-concurrency=2 --test-reporter=dot \
-	  tools/sdkV2.test.ts tools/guest.test.ts tools/access.test.ts tools/csrf.test.ts \
-	  tools/customPage.test.ts tools/datagrid-boundary.test.ts tools/grid-views.test.ts \
-	  tools/reactiveForm.test.ts tools/writeState.test.ts tools/panelRequest.test.ts tools/standaloneForm.test.ts \
-	  tools/standaloneGrid.test.ts tools/navigationBadges.test.ts tools/dashboard.test.ts \
-	  tools/inspector.test.ts tools/wizard.test.ts tools/textLength.test.ts tools/sectionEditor.test.ts \
-	  tools/inlineSection.test.ts tools/hmrDiscovery.test.ts
+	@NPM="$(NPM)" python3 -B scripts/check_fast.py ui
 
-check: test
+check: ui-build
 	$(MAKE) check-common
 
 # The runner checks all SQL fixtures before starting writers. Each stage
@@ -570,11 +568,20 @@ check-common:
 .PHONY: check-runners check-starter
 check-runners:
 	python3 -B scripts/test_runners.py
+	python3 -B scripts/test_check_fast.py
+	python3 -B scripts/test_release_check.py
+	python3 -B scripts/test_release_modules.py
+	python3 -B scripts/test_real_media.py
+	python3 -B scripts/test_flint_assets.py
+	python3 -B scripts/test_local_release.py
+	python3 -B scripts/test_verify_release.py
+	GO="$(GO)" python3 -B scripts/test-fast.py --boundary-only
 
 check-starter:
 	@set -eu; \
 	  : "$${FLINT_CHECK_DIR:?run via check-all or check-common}"; \
 	  unset FLINT_TEST_STARTER_BIN FLINT_TEST_BROWSER_ASSETS_READY; \
+	  if [ "$${FLINT_CHECK_WEB_BUILT:-}" = 1 ] && [ -n "$${FLINT_CHECK_SHARE:-}" ]; then export FLINT_TEST_BROWSER_ASSETS_READY=1; fi; \
 	  fixture="$$FLINT_CHECK_DIR"; $(BUILD_BROWSER)
 
 BROWSER_EDITOR = $(BROWSER_ENV) FLINT_TEST_PROFILE_EDITOR=1 $(NPM) --prefix examples/starter/web run test:browser

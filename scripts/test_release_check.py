@@ -193,7 +193,7 @@ class ReleaseTest(unittest.TestCase):
         remaining = threading.Barrier(2, timeout=5)
         done = threading.Event()
 
-        def execute(name, report):
+        def execute(name, report, directory, shared):
             if name in ('check-all', 'test-import-restart'):
                 first.wait()
             if name == 'check-all':
