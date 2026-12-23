@@ -3,12 +3,26 @@ import argparse
 from concurrent.futures import ThreadPoolExecutor
 import os
 from pathlib import Path
+import re
 import socket
 import subprocess
 import sys
 
+from fixture_env import fixture_environment
+
 ROOT = Path(__file__).resolve().parents[1]
 WEB = ROOT / 'examples/starter/web'
+INVITATION = 'owner opens the configured invitation form from the directory'
+DIAGNOSTICS = 'server details follow diagnostics permission for '
+REQUIRED = {(client, spec, title) for client in ('react', 'vue') for spec, title in (
+    ('accounts', INVITATION), ('feedback', DIAGNOSTICS + 'admin@example.test'),
+    ('feedback', DIAGNOSTICS + 'editor@example.test'),
+)}
+
+
+def passed_cases(log):
+    return set(re.findall(r'^\s*✓\s+\d+ \[((?:custom-)?(?:react|vue))\] › tests/(.+?)\.spec\.js:\d+:\d+ › (.+) \(',
+                          log, re.M))
 
 
 def allocate_ports(count):
@@ -26,7 +40,7 @@ def allocate_ports(count):
     return ports
 
 
-def run_group(cases, env):
+def run_group(cases, env, required=None):
     serial = env.get('FLINT_TEST_SERIAL') == '1' or len(cases) <= 1
     npm = env.get('NPM', 'npm')
     base_profile = env.get('FLINT_CHECK_PROFILE', '')
@@ -64,13 +78,41 @@ def run_group(cases, env):
         sys.stdout.flush()
         if code:
             rc = code
+    if required:
+        passed = set().union(*(passed_cases(log) for _, log in results))
+        if required - passed:
+            for client, spec, title in sorted(required - passed):
+                print(f'Missing required pass: [{client}] {spec}: {title}', file=sys.stderr)
+            return 1
     return rc
+
+
+def required_profiles():
+    env = fixture_environment('NPM', 'FLINT_TEST_STARTER_BIN', 'FLINT_TEST_FIXTURE_BIN', 'FLINT_TEST_SERIAL',
+                              'FLINT_CHECK_PROFILE')
+    # Invitation jobs stay in each server's private SQLite queue. Reserve a
+    # non-listening loopback port so even a synchronous bug cannot deliver mail.
+    with socket.socket() as sink:
+        sink.bind(('127.0.0.1', 0))
+        address = f'127.0.0.1:{sink.getsockname()[1]}'
+        cases = [
+            ('diagnostics', dict(FLINT_TEST_AUDIT_FAILURE='true', FLINT_DIAGNOSTICS='true',
+                                 FLINT_TEST_SKIP_APPEARANCE='1'),
+             ['--reporter=list', 'feedback.spec.js', '--grep', DIAGNOSTICS]),
+            ('invitations', dict(FLINT_TEST_INDEPENDENT_AUTH='1', FLINT_ADMIN_INVITATIONS='true',
+                                 FLINT_AUTH_MAILER='mailpit', FLINT_AUTH_MAILPIT_ADDR=address,
+                                 WORKFLOW_STORE='database', QUEUE_CONNECTION='database'),
+             ['--reporter=list', 'accounts.spec.js', '--grep', INVITATION]),
+        ]
+        return run_group(cases, env, REQUIRED)
 
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('suite', choices=('standard', 'translations'))
+    parser.add_argument('suite', choices=('standard', 'translations', 'required'))
     args = parser.parse_args()
+    if args.suite == 'required':
+        return required_profiles()
     env = dict(os.environ)
     if args.suite == 'standard':
         cases = [

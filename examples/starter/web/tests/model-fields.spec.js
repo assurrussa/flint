@@ -93,3 +93,38 @@ test('ordinary list grants cannot disclose bindings via HTML, Inertia or partial
     await reader.close();
   }
 });
+
+test('Back denies the field map after the owner revokes its grant', async ({ page, browser }) => {
+  await signInDirectory(page);
+  const role = { id: 'mapper', name: 'Field mapper' };
+  const permission = 'View model-fields.view';
+  await grantOrderReports(page, [permission], role);
+  const reader = await browser.newPage({ baseURL: new URL(page.url()).origin });
+  try {
+    await signInDirectory(reader, 'directory-member@example.test');
+    await reader.goto(products);
+    const table = reader.getByRole('table', { name: 'Field map' });
+    await expect(table).toContainText('SellerID');
+    await reader.goto('/panel/demo-products');
+    await page.getByRole('tab', { name: 'Roles', exact: true }).click();
+    const edit = page.getByRole('region', { name: 'Roles', exact: true }).getByRole('listitem')
+      .filter({ hasText: role.name }).getByRole('button', { name: 'Edit', exact: true });
+    await edit.click();
+    await page.getByRole('checkbox', { name: permission, exact: true }).uncheck();
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(edit).toBeEnabled();
+    const [response] = await Promise.all([
+      reader.waitForResponse(r => r.request().isNavigationRequest() && new URL(r.url()).pathname === products),
+      reader.goBack(),
+    ]);
+    expect(response.status()).toBe(403);
+    const privateData = /flintModelFields|SellerID|goField/;
+    expect(await response.text()).not.toMatch(privateData);
+    await expect(table).toHaveCount(0);
+    expect(await reader.content()).not.toMatch(privateData);
+    // The ordinary product listing is still accessible in the same session.
+    expect((await reader.request.get('/panel/demo-products', { maxRedirects: 0 })).status()).toBe(200);
+  } finally {
+    await reader.close();
+  }
+});

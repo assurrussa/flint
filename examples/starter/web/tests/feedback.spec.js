@@ -178,10 +178,9 @@ test('technical details of a failed page visit expire from browser history', asy
   await expect(page.getByText('Technical details', { exact: true })).toHaveCount(0);
 });
 
-for (const [email, canDiagnose] of [['admin@example.test', true], ['editor@example.test', false]]) {
+const diagnostics = process.env.FLINT_TEST_AUDIT_FAILURE === 'true' && process.env.FLINT_DIAGNOSTICS === 'true';
+for (const [email, canDiagnose] of diagnostics ? [['admin@example.test', true], ['editor@example.test', false]] : []) {
   test(`server details follow diagnostics permission for ${email}`, async ({ page }) => {
-    test.skip(process.env.FLINT_TEST_AUDIT_FAILURE !== 'true' || process.env.FLINT_DIAGNOSTICS !== 'true',
-      'Requires the starter audit and diagnostics options.');
     await signIn(page, email);
     await page.goto(categoriesURL);
     await page.getByRole('link', { name: 'New record' }).click();

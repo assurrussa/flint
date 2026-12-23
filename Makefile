@@ -36,6 +36,7 @@ BUILD_BROWSER = $(BROWSER_ASSETS); export FLINT_TEST_BROWSER_ASSETS_READY=1; \
 	$(GO) -C examples/starter test -c -o "$$fixture/fixtures.test" .; \
 	export FLINT_TEST_FIXTURE_BIN="$$fixture/fixtures.test"
 BROWSER_STANDARD = $(BROWSER_ENV) NPM="$(NPM)" python3 -B scripts/parallel_browser.py standard
+BROWSER_REQUIRED = $(BROWSER_ENV) NPM="$(NPM)" python3 -B scripts/parallel_browser.py required
 BROWSER_ACCOUNTS = $(BROWSER_ENV) $(NPM) --prefix examples/starter/web run test:accounts
 BROWSER_DIRECTORY = $(BROWSER_ENV) $(NPM) --prefix examples/starter/web run test:directory
 BROWSER_TRANSLATIONS = $(BROWSER_ENV) NPM="$(NPM)" python3 -B scripts/parallel_browser.py translations

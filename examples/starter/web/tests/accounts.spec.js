@@ -105,8 +105,7 @@ test('guest Inertia shell adapts the branded login to narrow screens, landscape 
   await expect(password).toBeFocused();
 });
 
-test('owner opens the configured invitation form from the directory', async ({ page }, testInfo) => {
-  test.skip(!invitationsEnabled, 'configured mail and invitation runtime required');
+if (invitationsEnabled) test('owner opens the configured invitation form from the directory', async ({ page }, testInfo) => {
   test.setTimeout(60_000);
   const email = 'owner@example.test';
   const password = 'starter-accounts-example';

@@ -9,6 +9,7 @@ import re
 import subprocess
 
 from check_all import plan
+from parallel_browser import REQUIRED, passed_cases
 from release_candidate import PATCHES
 from release_policy import BASELINE, PINS, shared_dependencies
 from release_modules import ADAPTER_DIRS, DEPENDENCIES
@@ -55,6 +56,17 @@ def browser(log, allow_optional=False):
     names = Counter(' '.join(title) for title in titles)
     allowed = Counter(OPTIONAL['browser']) if allow_optional else Counter()
     require(sum(names.values()) == skipped and not (names - allowed), 'Unexpected browser skip')
+    if allow_optional:
+        passed_tests = passed_cases(log)
+        require(REQUIRED <= passed_tests, 'Missing diagnostics or invitation browser tests')
+        # A configuration skip is valid only with positive evidence from the
+        # matching project. The single cross-host appearance case opens both apps.
+        for name in allowed:
+            client, spec, title = name.split(' ', 2)
+            if spec == 'appearance':
+                client = 'react'
+            require((client, spec, title) in passed_tests or ('custom-' + client, spec, title) in passed_tests,
+                    'Missing alternative browser project or configuration')
     return dict(passed=passed, skipped=skipped, optional=sorted(names.elements()),
                 skipReason='Separate browser project or configuration' if skipped else None)
 
@@ -117,7 +129,7 @@ def panel_extensions(log):
         'revocation': 'a second user receives metrics only and loses them on history traversal after revocation',
     }
     results = {}
-    for scenario, minimum in (('inspector', len(inspector)), ('model-fields', 2), ('wizard', 6)):
+    for scenario, minimum in (('inspector', len(inspector)), ('model-fields', 3), ('wizard', 6)):
         cases = {}
         for client in CLIENTS:
             pattern = rf'✓\s+\d+ \[{client}\] › tests/{scenario}\.spec\.js:\d+:\d+ › (.+) \('
@@ -126,6 +138,9 @@ def panel_extensions(log):
             if scenario == 'inspector':
                 for case, title in inspector.items():
                     require(title in names, f'Missing Inspector {case} for {client}')
+            if scenario == 'model-fields':
+                require('Back denies the field map after the owner revokes its grant' in names,
+                        f'Missing model field revocation on Back for {client}')
             if scenario == 'wizard':
                 require(all(any(title.startswith(prefix) for title in names)
                             for prefix in ('memory-only steps', 'restores one staff draft')),
