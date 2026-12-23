@@ -26,7 +26,11 @@ import (
 )
 
 func TestQueueJobControl(t *testing.T) {
-	t.Run("SQLite", func(t *testing.T) { checkQueueJobControl(t, nil, "") })
+	t.Parallel()
+	t.Run("SQLite", func(t *testing.T) {
+		t.Parallel()
+		checkQueueJobControl(t, nil, "")
+	})
 	for _, f := range []struct {
 		name, env string
 		driver    db.Driver
@@ -35,6 +39,7 @@ func TestQueueJobControl(t *testing.T) {
 		{"MySQL", "FLINT_TEST_QUEUE_CONTROL_MYSQL_URL", mysql.Driver},
 	} {
 		t.Run(f.name, func(t *testing.T) {
+			t.Parallel()
 			dsn := os.Getenv(f.env)
 			if dsn == "" {
 				t.Skip("requires a disposable database")

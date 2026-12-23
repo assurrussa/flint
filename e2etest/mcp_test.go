@@ -253,6 +253,7 @@ func (f mcpFixture) issue(t *testing.T) issuedMCPKey {
 }
 
 func TestMCPAccess(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, env string
 		driver    db.Driver
@@ -262,6 +263,7 @@ func TestMCPAccess(t *testing.T) {
 		{"mysql", "FLINT_TEST_MCP_MYSQL_URL", mysql.Driver},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			dsn := os.Getenv(tc.env)
 			if tc.env != "" && dsn == "" {
 				t.Skip("provide an isolated database: " + tc.env)

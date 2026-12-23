@@ -192,6 +192,7 @@ func connectedFixture(t *testing.T, driver db.Driver, dsn, key, panelDSN string,
 }
 
 func TestResourceConnectionImport(t *testing.T) {
+	t.Parallel()
 	for _, backend := range []struct {
 		name, variable string
 		driver         db.Driver
@@ -201,6 +202,7 @@ func TestResourceConnectionImport(t *testing.T) {
 		{"mysql", "FLINT_TEST_IMPORT_MYSQL_URL", mysql.Driver},
 	} {
 		t.Run(backend.name, func(t *testing.T) {
+			t.Parallel()
 			dsn := os.Getenv(backend.variable)
 			if backend.variable != "" && dsn == "" {
 				t.Skip("set " + backend.variable + " to a disposable database")

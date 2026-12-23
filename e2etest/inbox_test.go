@@ -121,8 +121,10 @@ type inboxPageResult struct {
 }
 
 func TestInboxStorage(t *testing.T) {
+	t.Parallel()
 	for _, driver := range []string{"sqlite", "postgres", "mysql"} {
 		t.Run(driver, func(t *testing.T) {
+			t.Parallel()
 			dsn := "sqlite:" + filepath.Join(t.TempDir(), "inbox.sqlite")
 			if driver != "sqlite" {
 				key := "FLINT_TEST_INBOX_" + strings.ToUpper(driver) + "_URL"

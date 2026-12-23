@@ -31,6 +31,7 @@ const (
 )
 
 func TestWorkflowMonitorHTTP(t *testing.T) {
+	t.Parallel()
 	for _, fixture := range []struct {
 		name, env string
 		driver    db.Driver
@@ -40,6 +41,7 @@ func TestWorkflowMonitorHTTP(t *testing.T) {
 		{"MySQL", "FLINT_TEST_WORKFLOW_MONITOR_MYSQL_URL", mysql.Driver},
 	} {
 		t.Run(fixture.name, func(t *testing.T) {
+			t.Parallel()
 			dsn := os.Getenv(fixture.env)
 			if fixture.env != "" && dsn == "" {
 				t.Skip("set " + fixture.env + " to a dedicated disposable database")
@@ -49,7 +51,10 @@ func TestWorkflowMonitorHTTP(t *testing.T) {
 				variants = variants[:1]
 			}
 			for _, variant := range variants {
-				t.Run(string(variant), func(t *testing.T) { workflowMonitorHTTP(t, variant, fixture.driver, dsn) })
+				t.Run(string(variant), func(t *testing.T) {
+					t.Parallel()
+					workflowMonitorHTTP(t, variant, fixture.driver, dsn)
+				})
 			}
 		})
 	}

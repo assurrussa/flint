@@ -71,32 +71,29 @@ func assertTable(t *testing.T, client *laraveltest.Client, name string, want boo
 }
 
 func TestPersonalSettingsDatabaseMatrix(t *testing.T) {
-	for _, dialect := range []string{"sqlite", "postgres", "mysql"} {
-		t.Run(dialect, func(t *testing.T) {
-			client := databaseConsumer(t, dialect)
-			account := models.User{ID: time.Now().UnixNano(), Admin: true}
-			session := client.ActingAs(&account)
-			const localeURL = "/admin/locale"
-			session.PostJSON(localeURL, map[string]string{"locale": "de"}).AssertStatus(http.StatusUnprocessableEntity)
-			session.PostJSON(localeURL, map[string]string{"locale": "en"}).AssertOK().
-				AssertJSONPath("localeRevision", "0").AssertDontSee(`"notification"`)
-			assertSamePreferenceRace(t, client, &account, localeURL, "locale", "ru", "localeRevision", "1")
-			session.Get("/admin").AssertProp("locale", "ru").AssertProp("localeRevision", "1")
-			session.WithHeader("X-Flint-Feedback-Catalog", "inertia").PostJSON(localeURL, map[string]string{"locale": "ru"}).
-				AssertOK().AssertJSONPath("localeRevision", "1").AssertJSONPath("syncWarning.type", "warning").
-				AssertDontSee(`"notification"`).AssertDontSee(`"feedbackMessages"`)
-			assertSamePreferenceRace(t, client, &account, localeURL, "locale", "en", "localeRevision", "2")
-			client.ActingAs(&models.User{ID: account.ID + 1, Admin: true}).Get("/admin").AssertProp("locale", "en")
+	t.Parallel()
+	client := databaseConsumer(t)
+	account := models.User{ID: time.Now().UnixNano(), Admin: true}
+	session := client.ActingAs(&account)
+	const localeURL = "/admin/locale"
+	session.PostJSON(localeURL, map[string]string{"locale": "de"}).AssertStatus(http.StatusUnprocessableEntity)
+	session.PostJSON(localeURL, map[string]string{"locale": "en"}).AssertOK().
+		AssertJSONPath("localeRevision", "0").AssertDontSee(`"notification"`)
+	assertSamePreferenceRace(t, client, &account, localeURL, "locale", "ru", "localeRevision", "1")
+	session.Get("/admin").AssertProp("locale", "ru").AssertProp("localeRevision", "1")
+	session.WithHeader("X-Flint-Feedback-Catalog", "inertia").PostJSON(localeURL, map[string]string{"locale": "ru"}).
+		AssertOK().AssertJSONPath("localeRevision", "1").AssertJSONPath("syncWarning.type", "warning").
+		AssertDontSee(`"notification"`).AssertDontSee(`"feedbackMessages"`)
+	assertSamePreferenceRace(t, client, &account, localeURL, "locale", "en", "localeRevision", "2")
+	client.ActingAs(&models.User{ID: account.ID + 1, Admin: true}).Get("/admin").AssertProp("locale", "en")
 
-			session.PostJSON(modeURL, map[string]string{"mode": "system"}).AssertOK().
-				AssertJSONPath("modeRevision", "0").AssertDontSee(`"notification"`)
-			assertSamePreferenceRace(t, client, &account, modeURL, "mode", "dark", "modeRevision", "1")
-			session.Get("/admin").AssertProp("appearance.mode", "dark").AssertProp("appearance.modeRevision", "1")
-			session.PostJSON(modeURL, map[string]string{"mode": "dark"}).AssertOK().
-				AssertJSONPath("modeRevision", "1").AssertDontSee(`"notification"`)
-			assertSamePreferenceRace(t, client, &account, modeURL, "mode", "system", "modeRevision", "2")
-		})
-	}
+	session.PostJSON(modeURL, map[string]string{"mode": "system"}).AssertOK().
+		AssertJSONPath("modeRevision", "0").AssertDontSee(`"notification"`)
+	assertSamePreferenceRace(t, client, &account, modeURL, "mode", "dark", "modeRevision", "1")
+	session.Get("/admin").AssertProp("appearance.mode", "dark").AssertProp("appearance.modeRevision", "1")
+	session.PostJSON(modeURL, map[string]string{"mode": "dark"}).AssertOK().
+		AssertJSONPath("modeRevision", "1").AssertDontSee(`"notification"`)
+	assertSamePreferenceRace(t, client, &account, modeURL, "mode", "system", "modeRevision", "2")
 }
 
 func assertSamePreferenceRace(

@@ -25,6 +25,7 @@ import (
 )
 
 func TestDuplicateInvitationRunsDoNotDuplicateDeliveryOrAccount(t *testing.T) {
+	t.Parallel()
 	for _, fixture := range []struct {
 		name   string
 		driver db.Driver
@@ -35,6 +36,7 @@ func TestDuplicateInvitationRunsDoNotDuplicateDeliveryOrAccount(t *testing.T) {
 		{"MySQL", mysql.Driver, "FLINT_TEST_INVITE_DUPLICATE_MYSQL_URL"},
 	} {
 		t.Run(fixture.name, func(t *testing.T) {
+			t.Parallel()
 			dsn := os.Getenv(fixture.env)
 			if fixture.env != "" && dsn == "" {
 				t.Skip("provide an isolated database: " + fixture.env)

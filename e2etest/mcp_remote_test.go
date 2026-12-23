@@ -176,6 +176,7 @@ func (f mcpFixture) issueRemoteForm(t *testing.T, body string) (remoteReceipt, m
 }
 
 func TestRemoteMCPGrant(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, env string
 		driver    db.Driver
@@ -185,6 +186,7 @@ func TestRemoteMCPGrant(t *testing.T) {
 		{"mysql", "FLINT_TEST_MCP_REMOTE_MYSQL_URL", mysql.Driver},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			dsn := os.Getenv(tc.env)
 			if tc.env != "" && dsn == "" {
 				t.Skip("provide isolated fixture " + tc.env)

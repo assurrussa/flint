@@ -16,6 +16,7 @@ import (
 )
 
 func TestTypedAccessRoleOperations(t *testing.T) {
+	t.Parallel()
 	for _, fixture := range []struct {
 		name, env string
 		driver    db.Driver
@@ -25,6 +26,7 @@ func TestTypedAccessRoleOperations(t *testing.T) {
 		{"mysql", "FLINT_TEST_ROLE_API_MYSQL_URL", mysql.Driver},
 	} {
 		t.Run(fixture.name, func(t *testing.T) {
+			t.Parallel()
 			panel := flint.New(flint.Config{}, flint.Access(flint.AccessConfig{
 				Headless: true, Permissions: []string{"reports.view"}, VerifyBootstrapTarget: bootstrapStaff("owner"),
 				Policies: &flint.AccessPolicies{Admission: allowRoleTestStaff},
