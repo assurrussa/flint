@@ -119,18 +119,18 @@ export function field(page, name) {
 
 const button = (scope, name) => scope.getByRole('button', { name, exact: true });
 
-export async function grantOrderReports(page, permissions = []) {
+export async function grantOrderReports(page, permissions = [], role = { id: 'reports', name: 'Order reports' }) {
   await page.goto('/panel/access');
   await button(page, 'Create role').click();
-  await page.getByLabel('Role ID').fill('reports');
-  await page.getByLabel('Role name').fill('Order reports');
+  await page.getByLabel('Role ID').fill(role.id);
+  await page.getByLabel('Role name').fill(role.name);
   for (const suffix of ['demo-orders.list', 'demo-orders.export', 'demo-sellers.list', 'demo-products.list']) {
     await page.getByRole('checkbox', { name: 'resource.' + suffix }).check();
   }
   for (const name of permissions) await page.getByRole('checkbox', { name, exact: true }).check();
   await button(page, 'Save').click();
   await expect(page.getByRole('region', { name: 'Roles', exact: true })
-    .getByRole('listitem').filter({ hasText: 'Order reports' })).toBeVisible();
+    .getByRole('listitem').filter({ hasText: role.name })).toBeVisible();
   await page.getByRole('tab', { name: 'Members' }).click();
   const member = page.getByRole('region', { name: 'Members', exact: true }).getByText('flint-admin/2', { exact: true });
   await expect(button(page, 'Add member')).toBeVisible();
@@ -151,10 +151,10 @@ export async function grantOrderReports(page, permissions = []) {
     await expect(operator).toHaveCount(0);
   }
   await assignments.getByLabel('Member', { exact: true }).selectOption({ label: 'flint-admin/2' });
-  await assignments.getByLabel('Role', { exact: true }).selectOption('reports');
+  await assignments.getByLabel('Role', { exact: true }).selectOption(role.id);
   await assignments.getByLabel('Scope', { exact: true }).selectOption('panel');
   await button(assignments, 'Assign role').click();
-  await expect(assignments.getByText('Order reports · Entire panel', { exact: true })).toBeVisible();
+  await expect(assignments.getByText(role.name + ' · Entire panel', { exact: true })).toBeVisible();
 }
 
 export async function previewOrderReports(page) {

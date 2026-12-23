@@ -379,6 +379,26 @@ class ReleaseTest(unittest.TestCase):
                     self.assertRaises(Invalid, validate, target, '', Path(folder), self.report)
         self.assertRaises(Invalid, browser, 'Running 2 tests using 1 worker\n  1 passed (3s)\n  1 skipped\n', True)
 
+    def test_required_browser_profiles_and_alternate_passes(self):
+        cases = [('accounts', 'owner opens the configured invitation form from the directory'),
+                 ('feedback', 'server details follow diagnostics permission for admin@example.test'),
+                 ('feedback', 'server details follow diagnostics permission for editor@example.test')]
+        rows = [f'  ✓  1 [{client}] › tests/{spec}.spec.js:1:1 › {title} (1s)'
+                for client in ('react', 'vue') for spec, title in cases]
+        rows += ['  ✓  1 [custom-react] › tests/accounts.spec.js:1:1 › guest MFA (1s)',
+                 '  ✓  1 [react] › tests/appearance.spec.js:1:1 › both hosts (1s)']
+        log = '\n'.join(['Running 10 tests using 2 workers', *rows,
+                         '  -  1 [react] › tests/accounts.spec.js:1:1 › guest MFA',
+                         '  -  1 [vue] › tests/appearance.spec.js:1:1 › both hosts',
+                         '  8 passed (3s)', '  2 skipped'])
+        with patch('release_evidence.OPTIONAL', {'browser': ['react accounts guest MFA', 'vue appearance both hosts']}):
+            self.assertEqual(browser(log, True)['skipped'], 2)
+            for row in rows:
+                with self.subTest(row=row), self.assertRaises(Invalid):
+                    browser(log.replace(row, row.replace(' › tests/', ' › tests/other-')), True)
+            self.assertRaises(Invalid, browser, log.replace('custom-react', 'custom-vue'), True)
+            self.assertRaises(Invalid, browser, log.replace('guest MFA', 'unrelated'), True)
+
     def test_required_sdk_archives(self):
         packages = {}
         lines = []
@@ -479,7 +499,7 @@ class ReleaseTest(unittest.TestCase):
 
     def test_both_clients_and_storage_modes_are_required(self):
         cases = {'wizard': ['memory-only steps', 'restores one staff draft', 'save', 'back', 'skip', 'access'],
-                 'model-fields': ['grant', 'deny'], 'inspector': [
+                 'model-fields': ['grant', 'deny', 'Back denies the field map after the owner revokes its grant'], 'inspector': [
                      'a site session and site credentials cannot open the independent panel or inspect SQL',
                      'inspect page and SQL separately, expand queries by keyboard in both themes',
                      'a second user receives metrics only and loses them on history traversal after revocation',
@@ -499,7 +519,7 @@ class ReleaseTest(unittest.TestCase):
                 with self.subTest(client=client, title=title):
                     self.assertRaises(Invalid, panel_extensions, log.replace(prefix + title, prefix + 'unrelated'))
         for item in ('[react]', '[vue]', 'mode=basic', 'export=False', 'model-fields.spec.js',
-                     'restores one staff draft', 'memory-only steps'):
+                     'Back denies the field map', 'restores one staff draft', 'memory-only steps'):
             self.assertRaises(Invalid, panel_extensions, log.replace(item, 'missing'))
 
     def test_upgrade_cells(self):

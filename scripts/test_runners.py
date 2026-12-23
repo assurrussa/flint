@@ -11,10 +11,42 @@ from unittest.mock import patch
 
 import check_all
 import go_modules
+import parallel_browser
 from release_modules import CORE
 
 
 class RunnerTest(unittest.TestCase):
+    def test_diagnostics_and_invitations_require_six_passes_in_both_gates(self):
+        for sql in (False, True):
+            self.assertIn('check-browser-REQUIRED', check_all.plan(sql=sql, video=sql)[-1])
+        reports = []
+        for spec in ('feedback', 'accounts'):
+            reports.append('\n'.join(f'  ✓  1 [{client}] › tests/{case}.spec.js:1:1 › {title} (1s)'
+                                     for client, case, title in parallel_browser.REQUIRED if case == spec))
+        self.assertEqual(sum(len(log.splitlines()) for log in reports), 6)
+        with patch.dict(os.environ, FLINT_TEST_SERIAL='1', FLINT_TEST_CLIENTS='vue',
+                        FLINT_AUTH_MAILPIT_ADDR='127.0.0.1:9999', FLINT_AUTH_MAILER='resend'), \
+                patch('parallel_browser.allocate_ports', return_value=['1', '2', '3', '4']), \
+                patch('parallel_browser.socket.socket') as sock, \
+                patch('parallel_browser.subprocess.run') as run, patch('sys.stdout'), patch('sys.stderr'):
+            sink = sock.return_value.__enter__.return_value
+            sink.getsockname.return_value = ('127.0.0.1', 12222)
+            for missing in (False, True):
+                run.side_effect = [subprocess.CompletedProcess([], 0, log.replace('✓', '-', 1) if missing else log)
+                                   for log in reports]
+                self.assertEqual(parallel_browser.required_profiles(), int(missing))
+                diagnostics, invites = [call.kwargs['env'] for call in run.call_args_list[-2:]]
+                self.assertNotIn('FLINT_TEST_CLIENTS', diagnostics)
+                self.assertEqual(diagnostics['FLINT_TEST_AUDIT_FAILURE'], 'true')
+                self.assertEqual(diagnostics['FLINT_DIAGNOSTICS'], 'true')
+                self.assertEqual(invites['FLINT_ADMIN_INVITATIONS'], 'true')
+                self.assertEqual(invites['QUEUE_CONNECTION'], 'database')
+                self.assertEqual(invites['WORKFLOW_STORE'], 'database')
+                self.assertEqual(invites['FLINT_AUTH_MAILER'], 'mailpit')
+                self.assertEqual(invites['FLINT_AUTH_MAILPIT_ADDR'], '127.0.0.1:12222')
+                sink.bind.assert_called_with(('127.0.0.1', 0))
+                sink.listen.assert_not_called()
+
     def test_browser_writers_cannot_share_a_database_with_another_suite(self):
         first = 'FLINT_TEST_SECTIONS_REACT_POSTGRES_URL'
         for other in ('FLINT_TEST_ACTION_FORMS_VUE_POSTGRES_URL', 'FLINT_TEST_GRID_POSTGRES_URL'):
