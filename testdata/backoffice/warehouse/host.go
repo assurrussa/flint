@@ -40,7 +40,7 @@ func (Stock) TableName() string { return "inventory" }
 
 func application(base string, client flint.Client, local bool) (laravel.Options, *flint.Panel) {
 	cfg := flint.Config{
-		BasePath: base, Client: client, LoginURL: loginPath, HomeURL: sitePath,
+		BasePath: base, Client: client, ClientFS: clientFS(client), LoginURL: loginPath, HomeURL: sitePath,
 	}
 	verifyOwner := func(_ context.Context, p flint.Principal) error {
 		if p.Namespace == "laravel" && p.Subject == ownerID {

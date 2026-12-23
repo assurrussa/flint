@@ -3,7 +3,9 @@ package host
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -52,7 +54,7 @@ func TestUpgrade(t *testing.T) {
 				t.Run(name, func(t *testing.T) {
 					// The owner is also a stored member. A directory failure must never
 					// fall through to the ordinary membership check.
-					panel := flint.New(flint.Config{Client: client}, backoffice.Staff(func(context.Context, flint.Principal) error { return outage }))
+					panel := flint.New(flint.Config{Client: client, ClientFS: clientFS(client)}, backoffice.Staff(func(context.Context, flint.Principal) error { return outage }))
 					opts := laravel.Options{Drivers: []db.Driver{sqlite.Driver}, Packages: []laravel.Package{panel}}
 					app := openPanel(t, opts, panel, client, false)
 					owner := flint.WithPrincipal(app.Context(), flint.Principal{Namespace: "laravel", Subject: ownerID})
@@ -85,6 +87,14 @@ func openPanel(t *testing.T, opts laravel.Options, panel *flint.Panel, client fl
 		t.Fatal(err)
 	}
 	return app
+}
+
+func clientFS(client flint.Client) fs.FS {
+	root := os.Getenv("FLINT_UI_DIST")
+	if root == "" {
+		return nil
+	}
+	return os.DirFS(filepath.Join(root, string(client)))
 }
 
 func exercise(t *testing.T, client flint.Client, base string, fresh, local bool) {

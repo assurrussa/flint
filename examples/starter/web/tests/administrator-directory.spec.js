@@ -334,7 +334,7 @@ test('edits and restores a demo product using the full starter', async ({page}) 
 
   await page.goto(products);
   await page.getByRole('button', {name: 'Filters', exact: true}).click();
-  await page.getByRole('checkbox', {name: 'Deleted only', exact: true}).check();
+  await page.getByLabel('Deleted', {exact: true}).selectOption('only');
   await page.getByRole('button', {name: 'Apply filters', exact: true}).click();
   await updated.getByRole('button', {name: 'Restore', exact: true}).click();
   await expect(updated).toHaveCount(0);

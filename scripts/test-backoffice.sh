@@ -49,7 +49,7 @@ def publish(module, version, manifest, source, files):
 # Ship the library and its embedded clients, excluding examples and test hosts.
 files = list(root.glob("*.go")) + [root / "go.sum"]
 for name in (
-    "ai", "tags", "appearance", "authmail", "ext", "sociallogin", "cmd", "crud", "dashboard", "datagrid", "form",
+    "ai", "tags", "appearance", "authmail", "ext", "mcp", "sociallogin", "cmd", "crud", "dashboard", "datagrid", "form",
     "internal", "otp", "realtime", "resource", "telemetry", "inspector", "workflows",
     "views", "ui/dist", "ui/scaffold", "ui/sdk", "ui/src/native",
 ):
@@ -60,6 +60,8 @@ for version, directory in (("v1.0.0", "previous"), ("v1.1.0", "panel")):
     publish("example.test/backoffice", version, (source / "go.mod").read_bytes(), source, source.glob("*.go"))
 PY
 
+export FLINT_UI_DIST="$root/ui/dist"
+pids=""
 for host in shop warehouse; do
     mkdir "$work/$host"
     cp "$root/go.sum" "$fixtures/$host/"*.go "$fixtures/contract_test.go" "$work/$host"
@@ -75,5 +77,16 @@ for host in shop warehouse; do
             test "$(go list -m example.test/backoffice)" = "example.test/backoffice $version"
             test "$(go list -m github.com/assurrussa/flint)" = "github.com/assurrussa/flint v0.0.0-flint.0"
         done
-    )
+    ) >"$work/$host.log" 2>&1 &
+    pids="$pids $!:$host"
 done
+rc=0
+for entry in $pids; do
+    pid="${entry%%:*}"
+    host="${entry#*:}"
+    if ! wait "$pid"; then
+        rc=1
+    fi
+    cat "$work/$host.log"
+done
+exit "$rc"

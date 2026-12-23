@@ -40,7 +40,12 @@ func safeLangGet(ctx context.Context, text string) (translated string) {
 // then Laravel Go's native lang JSON catalogs (checking structured keys before
 // the English default text), and finally falling back to fallback.
 func TranslateText(ctx context.Context, fallback string, explicit map[string]string, structuredKeys ...string) string {
-	language := ContextLocale(ctx)
+	return translateForLocale(ctx, ContextLocale(ctx), fallback, explicit, structuredKeys...)
+}
+
+func translateForLocale(
+	ctx context.Context, language, fallback string, explicit map[string]string, structuredKeys ...string,
+) string {
 	if len(explicit) > 0 {
 		if translated := explicit[language]; translated != "" {
 			return translated
@@ -54,47 +59,86 @@ func TranslateText(ctx context.Context, fallback string, explicit map[string]str
 	if ctx == nil {
 		return fallback
 	}
+	lookupCtx := ctx
+	if language != "" {
+		lookupCtx = lang.WithLocale(ctx, language)
+	}
 	for _, key := range structuredKeys {
 		if key == "" {
 			continue
 		}
-		if translated := safeLangGet(ctx, key); translated != "" && translated != key {
+		if translated := safeLangGet(lookupCtx, key); translated != "" && translated != key {
 			return translated
 		}
 	}
 	if fallback != "" {
-		if translated := safeLangGet(ctx, fallback); translated != "" && translated != fallback {
+		if translated := safeLangGet(lookupCtx, fallback); translated != "" && translated != fallback {
 			return translated
 		}
 	}
 	return fallback
 }
 
-// ResolveLabels returns explicit merged with a native Laravel lang translation
-// for the active request locale when one exists.
+// ResolveLabels returns explicit merged with native Laravel lang translations
+// for the active request locale and any supported panel locales.
 func ResolveLabels(ctx context.Context, fallback string, explicit map[string]string, structuredKeys ...string) map[string]string {
-	language := ContextLocale(ctx)
-	if language == "" {
+	languages := localizationTargets(ctx)
+	if len(languages) == 0 {
 		return explicit
 	}
-	if len(explicit) > 0 {
-		if explicit[language] != "" {
-			return explicit
+	var out map[string]string
+	for _, language := range languages {
+		if hasExplicitTranslation(explicit, language) {
+			continue
 		}
-		if base := locale.Base(language); base != "" && explicit[base] != "" {
-			return explicit
+		translated := translateForLocale(ctx, language, fallback, explicit, structuredKeys...)
+		if translated == "" || translated == fallback {
+			continue
 		}
+		if out == nil {
+			out = maps.Clone(explicit)
+			if out == nil {
+				out = make(map[string]string, len(languages))
+			}
+		}
+		out[language] = translated
 	}
-	translated := TranslateText(ctx, fallback, explicit, structuredKeys...)
-	if translated == "" || translated == fallback {
-		return explicit
-	}
-	out := maps.Clone(explicit)
 	if out == nil {
-		out = make(map[string]string, 1)
+		return explicit
 	}
-	out[language] = translated
 	return out
+}
+
+func localizationTargets(ctx context.Context) []string {
+	active := ContextLocale(ctx)
+	supported := SupportedLocales(ctx)
+	if len(supported) == 0 {
+		if active == "" {
+			return nil
+		}
+		return []string{active}
+	}
+	out := make([]string, 0, len(supported)+1)
+	if active != "" {
+		out = append(out, active)
+	}
+	for _, code := range supported {
+		if code != "" && !slices.Contains(out, code) {
+			out = append(out, code)
+		}
+	}
+	return out
+}
+
+func hasExplicitTranslation(explicit map[string]string, language string) bool {
+	if len(explicit) == 0 {
+		return false
+	}
+	if explicit[language] != "" {
+		return true
+	}
+	base := locale.Base(language)
+	return base != "" && explicit[base] != ""
 }
 
 // LocalizeDescriptor enriches a compiled resource descriptor with native
@@ -138,7 +182,7 @@ func LocalizeDescriptor(ctx context.Context, desc resource.Descriptor) resource.
 		for i := range filters {
 			fl := filters[i]
 			filterPrefix := prefix + ".filters." + fl.Key
-			fl.Labels = ResolveLabels(ctx, fl.Label, fl.Labels, filterPrefix)
+			fl.Labels = ResolveLabels(ctx, fl.Label, fl.Labels, filterPrefix, prefix+".fields."+fl.Key)
 			if len(fl.Choices) > 0 {
 				choices := slices.Clone(fl.Choices)
 				for j := range choices {

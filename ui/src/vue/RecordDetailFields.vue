@@ -49,12 +49,7 @@ const items = computed(() => props.fields.map(field => {
   <dl :data-columns="columns">
     <div v-for="item in items" :key="item.field.key" :data-field-key="item.field.key"
          :data-featured="resource.presentation?.previewField === item.field.key && !!item.source || undefined">
-      <dt>
-        {{ item.label }}
-        <Tooltip v-if="item.tooltip" v-slot="{ id }" :text="item.tooltip">
-          <span class="flint-field-tip" tabindex="0" :aria-describedby="id">ⓘ</span>
-        </Tooltip>
-      </dt>
+      <dt>{{ item.label }}<Tooltip v-if="item.tooltip" v-slot="{ id }" :text="item.tooltip"><span class="flint-field-tip" tabindex="0" :aria-describedby="id">ⓘ</span></Tooltip></dt>
       <dd>
         <component :is="item.custom" v-if="item.custom" :field="item.field" :value="item.value ?? null" :record="shownRecord.values" mode="detail" />
         <GridImage v-else-if="item.field.display" :value="typeof item.value === 'string' ? item.value : null" :display="item.field.display"
