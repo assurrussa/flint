@@ -189,7 +189,7 @@ async function visit(email, expected, access) {
     expect((await page.goto('/')).status()).toBe(200);
     await expect(page.getByRole('heading', { name: "Let's get started" })).toBeVisible();
     const api = await page.request.get('/api/version');
-    expect(await api.json()).toEqual({ laravel: '0.4.0' });
+    expect(await api.json()).toEqual({ laravel: '0.5.0' });
   }
   await page.close();
 }

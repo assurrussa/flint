@@ -211,7 +211,7 @@ def check(work, report, source=ROOT, release=None):
         with lock:
             print('Checking', name, flush=True)
         app = work / name
-        cache_name = name if (release or not serial) else 'local'
+        cache_name = name if published else 'shared'
         case = dict(env, GOMODCACHE=str(work / ('cache-' + cache_name)), GOPATH=str(work / ('go-' + cache_name)))
         prepare(app, case, report['commit'], direct, archives, source, release)
         selected, shared = install(app, case, expected, archives)
@@ -253,9 +253,19 @@ def check(work, report, source=ROOT, release=None):
     if serial:
         for item in cases:
             run_case_item(item)
-    else:
+    elif published:
         with ThreadPoolExecutor(max_workers=4) as pool:
             futs = [pool.submit(run_case_item, item) for item in cases]
+            for fut in futs:
+                fut.result()
+    else:
+        # Warm the shared module cache once with the largest consumer (starter)
+        # so the remaining 10 consumers reuse unpacked third-party modules in parallel.
+        warm = next(item for item in cases if item[0] == 'starter')
+        rest = [item for item in cases if item[0] != 'starter']
+        run_case_item(warm)
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            futs = [pool.submit(run_case_item, item) for item in rest]
             for fut in futs:
                 fut.result()
     report['checks'].sort(key=lambda row: row['criteria'])
