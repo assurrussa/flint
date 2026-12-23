@@ -2,6 +2,7 @@
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait as wait_futures
 from contextlib import nullcontext
 from datetime import datetime, timezone
+import functools
 import hashlib
 import json
 import os
@@ -142,7 +143,9 @@ def upgrade_sources(head):
     except ValueError as error:
         raise Invalid(str(error)) from error
     sources = [(git('rev-parse', '--verify', 'refs/tags/' + label + '^{commit}'), label)
-               for label in labels] or [(BASELINE, None), (CHECKPOINT, None)]
+               for label in labels] or (
+                   [(BASELINE, None)] if BASELINE == CHECKPOINT else [(BASELINE, None), (CHECKPOINT, None)]
+               )
     for commit, _ in sources:
         git('merge-base', '--is-ancestor', commit, head)
     return sources
@@ -289,12 +292,32 @@ def write(path, data):
     tmp.replace(path)
 
 
-def environment(report, work):
+@functools.lru_cache(maxsize=4)
+def _host_go_caches(go_bin):
+    try:
+        lines = subprocess.check_output(
+            [go_bin, 'env', 'GOCACHE', 'GOMODCACHE'],
+            stderr=subprocess.DEVNULL,
+            text=True,
+        ).splitlines()
+    except (OSError, subprocess.CalledProcessError):
+        return '', ''
+    gocache = lines[0].strip() if len(lines) >= 1 else ''
+    gomodcache = lines[1].strip() if len(lines) >= 2 else ''
+    return gocache, gomodcache
+
+
+def environment(report, work, name=None):
     env = fixture_environment('GO', 'NPM', 'GOLANGCI_LINT', 'FLINT_FIRST_LOGIN_TEMPLATE', 'FLINT_TEST_SERIAL',
                               'FLINT_CHECK_JOBS')
     for key in ('CACHE_STORE', 'FILESYSTEM_DISK', 'MAIL_MAILER', 'QUEUE_CONNECTION', 'GOFLAGS',
                 'CI', 'PLAYWRIGHT_REPORTER', 'PLAYWRIGHT_JSON_OUTPUT_NAME', 'PLAYWRIGHT_JSON_OUTPUT_FILE'):
         env.pop(key, None)
+    gocache, gomodcache = _host_go_caches(env.get('GO', 'go'))
+    if not env.get('GOCACHE') and gocache:
+        env['GOCACHE'] = gocache
+    if not env.get('GOMODCACHE') and gomodcache:
+        env['GOMODCACHE'] = gomodcache
     env.update(FLINT_REPORT_DIR=str(work), FLINT_API_BASE=report['base'], FLINT_API_CATALOG_BASE=report['base'],
                FLINT_API_COMPONENT_BASE=report['packageBase'],
                FLINT_TEST_UPGRADE_FROM=report['base'], FLINT_TEST_UPGRADE_TO=report['commit'],
@@ -302,6 +325,8 @@ def environment(report, work):
     jobs = concurrency(env)
     if jobs > 1:
         env.setdefault('GOMAXPROCS', str(max(3, (os.cpu_count() or 1) // min(jobs, 4))))
+        if name == 'check-all' and 'FLINT_CHECK_JOBS' not in os.environ:
+            env['FLINT_CHECK_JOBS'] = str(max(2, min(jobs, 3)))
     if report['mode'] == 'published':
         env.update(report['requestedAdapters'], FLINT_RELEASE=report['tag'])
     return env
@@ -339,7 +364,7 @@ def run_case(name, report, source=None):
     with tempfile.TemporaryDirectory() as scratch:
         work = Path(scratch)
         current = dict(report, base=source['commit'], baseTag=source['tag']) if source else report
-        env = environment(current, work)
+        env = environment(current, work, name=name)
         with databases() if name in ('check-all', 'coverage-all') else nullcontext({}) as fixtures:
             log = []
             with subprocess.Popen(['make', name], env={**env, **fixtures}, text=True, errors='replace',
@@ -409,7 +434,7 @@ def run_checks(report, directory):
         + [rows.pop(name) for name in phase2 if name in rows]
         + list(rows.values())
     )
-    max_workers = min(jobs, 4)
+    max_workers = min(jobs, 3)
     in_flight = {}
     check_all_done = False
     with ThreadPoolExecutor(max_workers=max_workers) as pool:

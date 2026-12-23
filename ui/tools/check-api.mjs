@@ -61,6 +61,30 @@ async function mapPool(items, limit, fn) {
   return out
 }
 
+function ensureUIArtifacts(tree, rev) {
+  const sdkCheck = join(tree, 'ui/sdk/flint-react.tgz')
+  const distCheck = join(tree, 'ui/dist/react/flint-manifest.json')
+  if (existsSync(sdkCheck) && existsSync(distCheck)) return
+  const headUITree = output('git', ['rev-parse', 'HEAD:ui']).trim()
+  const revUITree = output('git', ['rev-parse', '--verify', '--end-of-options', rev + ':ui']).trim()
+  const uiClean = !output('git', ['status', '--porcelain', '--', 'ui']).trim()
+  if (revUITree === headUITree && uiClean &&
+      existsSync(join(ui, 'sdk/flint-react.tgz')) &&
+      existsSync(join(ui, 'dist/react/flint-manifest.json'))) {
+    for (const sub of ['dist', 'sdk']) {
+      const dst = join(tree, 'ui', sub)
+      rmSync(dst, { recursive: true, force: true })
+      cpSync(join(ui, sub), dst, { recursive: true })
+    }
+    return
+  }
+  const treeModules = join(tree, 'ui/node_modules')
+  if (!existsSync(treeModules)) symlinkSync(join(ui, 'node_modules'), treeModules)
+  const npm = process.env.NPM || 'npm'
+  execFileSync(npm, ['--prefix', join(tree, 'ui'), 'run', 'build'], { cwd: root, stdio: 'inherit' })
+  execFileSync(npm, ['--prefix', join(tree, 'ui'), 'run', 'pack-sdk'], { cwd: root, stdio: 'inherit' })
+}
+
 function packageBaseline(work, base) {
   const requested = process.env.FLINT_API_COMPONENT_BASE
   report.packageBase = requested
@@ -71,9 +95,9 @@ function packageBaseline(work, base) {
   const dir = join(work, 'packages')
   mkdirSync(dir)
   const archive = join(work, 'packages.tar')
-  output('git', ['archive', '--output=' + archive, report.packageBase, 'ui/sdk', 'ui/scaffold',
-    'ui/package.json', 'ui/dist', 'testdata/docs/ui'])
+  output('git', ['archive', '--output=' + archive, report.packageBase, 'ui', 'testdata/docs/ui'])
   output('tar', ['-xf', archive, '-C', dir])
+  ensureUIArtifacts(dir, report.packageBase)
   return dir
 }
 
@@ -174,6 +198,7 @@ async function check(work, dir) {
   const archive = join(work, 'base.tar')
   output('git', ['archive', '--output=' + archive, report.base])
   output('tar', ['-xf', archive, '-C', base])
+  ensureUIArtifacts(base, report.base)
   symlinkSync(join(ui, 'node_modules'), join(work, 'node_modules'))
   symlinkSync(ui, join(work, 'candidate'))
   if (process.argv.includes('--grid')) return grid(work, base)
@@ -186,7 +211,7 @@ async function check(work, dir) {
       grid(work, base)
       execFileSync('sh', ['web/test-clean-consumer.sh', 'catalog'], {
         cwd: join(root, 'examples/starter'), stdio: 'inherit',
-        env: { ...process.env, FLINT_TEST_CATALOG_UPGRADE_FROM: report.catalogBase, GOCACHE: join(work, 'build-cache') },
+        env: { ...process.env, FLINT_TEST_CATALOG_UPGRADE_FROM: report.catalogBase },
       })
       execFileSync('python3', ['-B', join(root, 'scripts/docs-ui.py'), '--source', packageBase,
         '--upgrade-report', evidence], { cwd: root, stdio: 'inherit' })
@@ -197,7 +222,7 @@ async function check(work, dir) {
         runBuffered(process.execPath, [join(ui, 'tools/test-api-grid-workspace.mjs'), stage, oldUI, ui]),
         runBuffered('sh', ['web/test-clean-consumer.sh', 'catalog'], {
           cwd: join(root, 'examples/starter'),
-          env: { ...process.env, FLINT_TEST_CATALOG_UPGRADE_FROM: report.catalogBase, GOCACHE: join(work, 'build-cache') },
+          env: { ...process.env, FLINT_TEST_CATALOG_UPGRADE_FROM: report.catalogBase },
         }),
         runBuffered('python3', ['-B', join(root, 'scripts/docs-ui.py'), '--source', packageBase,
           '--upgrade-report', evidence], { cwd: root }),
@@ -234,7 +259,6 @@ async function check(work, dir) {
   // Keep the migration example buildable before and after the change.
   const buildKeyed = cwd => {
     const env = { ...process.env, GOWORK: 'off' }
-    if (cwd === base) env.GOCACHE = join(work, 'build-cache')
     return outputAsync(go, ['build', '-buildvcs=false', '-mod=readonly', join(root, 'testdata/upgrade/caller/keyed.go')],
       { cwd, env })
   }
@@ -258,13 +282,13 @@ async function check(work, dir) {
   }
   let before, after, sdkResults
   if (serial) {
-    before = await goAPI(checker, base, join(work, 'build-cache'))
+    before = await goAPI(checker, base)
     after = await goAPI(checker, root)
     sdkResults = [await runSDKProbe('react'), await runSDKProbe('vue')]
     await packed(work, dir, packageBase)
   } else {
     const settled = await Promise.allSettled([
-      goAPI(checker, base, join(work, 'build-cache')),
+      goAPI(checker, base),
       goAPI(checker, root),
       Promise.all(['react', 'vue'].map(runSDKProbe)),
       packed(work, dir, packageBase),

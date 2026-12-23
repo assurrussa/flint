@@ -83,6 +83,7 @@ jobs:
           python3 -B scripts/test_release_modules.py
           python3 -B scripts/test_real_media.py
           python3 -B scripts/test_flint_assets.py
+          python3 -B scripts/test_runners.py
           python3 -B scripts/test-fast.py --boundary-only
       - run: |
           make vet fmt-check lint test
@@ -187,7 +188,7 @@ jobs:
 
           suites=(
             FLINT_TEST
-            FLINT_TEST_ANALYTICS FLINT_TEST_STARTER_ACCESS FLINT_TEST_STARTER_CATALOG
+            FLINT_TEST_ANALYTICS
             FLINT_TEST_ADMIN FLINT_TEST_DORMANT FLINT_TEST_PREFS FLINT_TEST_INBOX
             FLINT_TEST_OTP FLINT_TEST_RBAC FLINT_TEST_NOTIFYHUB FLINT_TEST_INVITE
             FLINT_TEST_INVITE_DUPLICATE FLINT_TEST_INVITE_WORKFLOW
@@ -197,10 +198,10 @@ jobs:
             FLINT_TEST_MCP_QUEUE FLINT_TEST_MCP_PROPOSALS FLINT_TEST_MCP_REMOTE
             FLINT_TEST_MCP_REMOTE_PROPOSALS FLINT_TEST_MCP_MIXED_PROPOSALS
             FLINT_TEST_MCP_READ_ONLY_STDIO FLINT_TEST_GRID FLINT_TEST_DIRECTORY
-            FLINT_TEST_RESOURCE_EXAMPLE FLINT_TEST_STARTER_ATTACHMENT
-            FLINT_TEST_STARTER_MESSAGE FLINT_TEST_STARTER_PHOTO FLINT_TEST_DOCTOR
+            FLINT_TEST_RESOURCE_EXAMPLE
             FLINT_TEST_IMPORT_MIXED FLINT_TEST_IMPORT_SHARED FLINT_TEST_WORKFLOW_SUMMARY
-            FLINT_TEST_PREVIEW FLINT_TEST_ROLE_API FLINT_TEST_VIDEO_OUTBOX
+            FLINT_TEST_PREVIEW FLINT_TEST_ROLE_API
+            FLINT_TEST_WORKSPACE FLINT_TEST_RICHTEXT FLINT_TEST_FILE_UPLOAD FLINT_TEST_RELATIONS_TAGS
           )
           idx=0
           for prefix in "${suites[@]}"; do

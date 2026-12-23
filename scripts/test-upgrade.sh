@@ -29,9 +29,6 @@ trap 'rm -rf "$work"' EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 cd "$root"
-if [ -z "${FLINT_MATRIX_ENGINES:-}" ]; then
-    export GOCACHE="$work/build"
-fi
 python3 -B scripts/test_upgrade_client.py
 
 checkout() {
@@ -74,6 +71,6 @@ toolchain="$(go env GOROOT)"
 shared="$(go env GOMODCACHE)"
 export PATH="$toolchain/bin:$PATH"
 export GOPROXY="file://$work/proxy,file://$shared/cache/download,${GOPROXY:-https://proxy.golang.org}"
-export GONOPROXY=none GONOSUMDB=github.com/assurrussa/flint
+export GONOPROXY=none GONOSUMDB="github.com/assurrussa/flint,github.com/assurrussa/flint/*"
 export GOMODCACHE="$work/mod" GOFLAGS="${GOFLAGS:-} -modcacherw -trimpath"
 python3 -B -u scripts/test-upgrade.py "$work" "$current"

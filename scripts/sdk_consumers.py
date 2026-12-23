@@ -79,6 +79,10 @@ def prepare(app, client, standalone, source):
         (app / 'tsconfig.json').write_text(json.dumps(tsconfig))
     else:
         shutil.copytree(source / 'ui/scaffold' / client, app)
+        pkg_path = app / 'package.json'
+        pkg = json.loads(pkg_path.read_text())
+        pkg['dependencies'][name] = 'file:flint-sdk.tgz'
+        pkg_path.write_text(json.dumps(pkg, indent=2) + '\n')
         peers = None
         (app / 'pages').mkdir(exist_ok=True)
         page = 'Analytics.tsx' if client == 'react' else 'Analytics.vue'
