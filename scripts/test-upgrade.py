@@ -143,8 +143,9 @@ def merge_sums(source):
 def install_host():
     # Keep the original app and its independent login, policies, seeds and storage.
     host.mkdir()
-    for name in ("bootstrap", "database", "handlers", "models", "policies", "resources"):
-        shutil.copytree(starter / name, host / name, ignore=shutil.ignore_patterns("*_test.go"))
+    for name in ("bootstrap", "database", "handlers", "lang", "models", "policies", "resources"):
+        if (starter / name).is_dir():
+            shutil.copytree(starter / name, host / name, ignore=shutil.ignore_patterns("*_test.go"))
     if (starter / "posts").is_dir():
         shutil.copytree(starter / "posts", host / "posts", ignore=shutil.ignore_patterns("*_test.go"))
     shutil.copy(starter / "administrator_directory_fixture_test.go", host)
