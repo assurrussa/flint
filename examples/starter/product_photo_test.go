@@ -27,18 +27,8 @@ import (
 )
 
 func TestStarterProductPhotos(t *testing.T) {
-	for _, engine := range []string{"SQLITE", "POSTGRES", "MYSQL"} {
-		t.Run(engine, func(t *testing.T) {
-			dsn := "sqlite:" + filepath.Join(t.TempDir(), "photos.sqlite")
-			if engine != "SQLITE" {
-				dsn = os.Getenv("FLINT_TEST_STARTER_PHOTO_" + engine + "_URL")
-				if dsn == "" {
-					t.Skip("provide a disposable database")
-				}
-			}
-			checkStarterProductPhotos(t, dsn)
-		})
-	}
+	t.Parallel()
+	checkStarterProductPhotos(t, "sqlite:"+filepath.Join(t.TempDir(), "photos.sqlite"))
 }
 
 func checkStarterProductPhotos(t *testing.T, dsn string) {

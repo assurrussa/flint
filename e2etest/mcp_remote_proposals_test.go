@@ -103,6 +103,7 @@ func runRemoteProposalDBs(
 		{"mysql", prefix + "_MYSQL_URL", mysql.Driver},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			dsn := os.Getenv(tc.env)
 			if tc.env != "" && dsn == "" {
 				t.Skip("provide isolated fixture " + tc.env)
@@ -113,6 +114,7 @@ func runRemoteProposalDBs(
 }
 
 func TestRemoteMCPProposals(t *testing.T) {
+	t.Parallel()
 	runRemoteProposalDBs(t, "FLINT_TEST_MCP_REMOTE_PROPOSALS", proposalRemoteConfig(), func(t *testing.T, f *mcpProposalFixture) {
 		t.Helper()
 		if exists, err := schema.HasTable(f.app.Context(), "guard_mcp_keys"); err != nil || exists {
@@ -286,6 +288,7 @@ func TestRemoteMCPProposalDeadline(t *testing.T) {
 }
 
 func TestRemoteMCPMixedBudget(t *testing.T) {
+	t.Parallel()
 	cfg := proposalRemoteConfig()
 	cfg.Stdio = true
 	runRemoteProposalDBs(t, "FLINT_TEST_MCP_MIXED_PROPOSALS", cfg, checkMixedBudget)
@@ -350,6 +353,7 @@ func (f *mcpProposalFixture) checkValidationWithdrawal(t *testing.T, id string) 
 }
 
 func TestRemoteMCPReadOnlyStdio(t *testing.T) {
+	t.Parallel()
 	cfg := proposalRemoteConfig()
 	cfg.Stdio, cfg.StdioReadOnly = true, []string{exportKey}
 	runRemoteProposalDBs(t, "FLINT_TEST_MCP_READ_ONLY_STDIO", cfg, checkReadOnlyStdio)

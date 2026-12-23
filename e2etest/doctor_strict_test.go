@@ -21,6 +21,7 @@ import (
 const strictDoctor = "flint:doctor --strict --json"
 
 func TestDoctorStrictIndependentLogin(t *testing.T) {
+	t.Parallel()
 	for _, backend := range []struct {
 		name, variable string
 		driver         db.Driver
@@ -30,6 +31,7 @@ func TestDoctorStrictIndependentLogin(t *testing.T) {
 		{"mysql", "FLINT_TEST_DOCTOR_MYSQL_URL", mysql.Driver},
 	} {
 		t.Run(backend.name, func(t *testing.T) {
+			t.Parallel()
 			panel := flint.New(flint.Config{}, flint.IndependentAuth(), flint.Dashboard())
 			options := appearanceAppOptions(t, panel, "check_")
 			options.Env = options.Env.With(map[string]string{"APP_URL": recoveryOrigin, "BCRYPT_ROUNDS": "4"})

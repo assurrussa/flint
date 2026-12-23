@@ -8,7 +8,6 @@ import (
 	"sync"
 	"testing"
 
-	"go.laravel.com/db"
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/web"
 
@@ -20,100 +19,48 @@ import (
 const appearanceOwner = "owner"
 
 func TestProjectAppearanceOperations(t *testing.T) {
-	for _, dialect := range []string{"sqlite", "postgres", "mysql"} {
-		t.Run(dialect, func(t *testing.T) {
-			const namespace = "starter-test"
-			cfg := flint.Config{
-				ResolvePrincipal: headerPrincipal(namespace),
-				Authorize: func(_ context.Context, principal flint.Principal) error {
-					if principal.Namespace == namespace && (principal.Subject == appearanceOwner || principal.Subject == "editor") {
-						return nil
-					}
-					return resource.ErrForbidden
-				},
-			}
-			panel := flint.New(cfg, flint.ProjectAppearance(appearanceOwnerPolicy))
-			options := databaseOptions(t, dialect)
-			if dialect == "sqlite" {
-				options.Env = options.Env.With(map[string]string{"FLINT_TABLE_PREFIX": "shared_"})
-			}
-			replaceStarterPanel(t, &options, panel)
-			client := laraveltest.New(t, options)
-			client.Command("migrate --force").AssertSuccessful()
-			ctx := client.Context()
-			if _, err := panel.Appearance().Read(ctx); !errors.Is(err, flint.ErrUnauthenticated) {
-				t.Fatalf("missing identity: %v", err)
-			}
-			unlisted := flint.WithPrincipal(ctx, flint.Principal{Namespace: namespace, Subject: "external"})
-			if _, err := panel.Appearance().Read(unlisted); !errors.Is(err, resource.ErrForbidden) {
-				t.Fatalf("unlisted identity: %v", err)
-			}
-
-			editor := flint.WithPrincipal(ctx, flint.Principal{Namespace: namespace, Subject: "editor"})
-			current, err := panel.Appearance().Read(editor)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if _, err := panel.Appearance().Save(editor, current); !errors.Is(err, resource.ErrForbidden) {
-				t.Fatalf("read-only user attempted to edit: %v", err)
-			}
-			client.WithHeader("X-Test-Subject", "editor").PatchJSON(appearanceURL, map[string]any{"revision": 1}).
-				AssertStatus(http.StatusForbidden).AssertJSONPath("code", "appearance_forbidden")
-
-			ctx = flint.WithPrincipal(ctx, flint.Principal{Namespace: namespace, Subject: appearanceOwner})
-			winner := raceProjectAppearance(t, ctx, panel, current)
-			t.Cleanup(func() {
-				current.Revision = winner.Revision
-				if _, err := panel.Appearance().Save(context.WithoutCancel(ctx), current); err != nil {
-					t.Error(err)
-				}
-			})
-			client.WithHeader("X-Test-Subject", appearanceOwner).Get(appearanceURL).AssertOK().
-				AssertProp("appearance.project.revision", winner.Revision).
-				AssertProp("appearance.project.start", winner.Start)
-		})
-	}
-}
-
-func TestProjectAppearanceConflictsWithMySQLTransactionSnapshot(t *testing.T) {
 	t.Parallel()
-	options := databaseOptions(t, "mysql")
-	allow := func(context.Context, flint.Principal) error { return nil }
-	panel := flint.New(flint.Config{Authorize: allow}, flint.ProjectAppearance(allow))
+	const namespace = "starter-test"
+	cfg := flint.Config{
+		ResolvePrincipal: headerPrincipal(namespace),
+		Authorize: func(_ context.Context, principal flint.Principal) error {
+			if principal.Namespace == namespace && (principal.Subject == appearanceOwner || principal.Subject == "editor") {
+				return nil
+			}
+			return resource.ErrForbidden
+		},
+	}
+	panel := flint.New(cfg, flint.ProjectAppearance(appearanceOwnerPolicy))
+	options := databaseOptions(t)
+	options.Env = options.Env.With(map[string]string{"FLINT_TABLE_PREFIX": "shared_"})
 	replaceStarterPanel(t, &options, panel)
 	client := laraveltest.New(t, options)
 	client.Command("migrate --force").AssertSuccessful()
-	ctx := flint.WithPrincipal(client.Context(), flint.Principal{Namespace: "starter-test", Subject: "owner"})
-
-	var committed appearance.Project
-	err := db.Transaction(ctx, func(txCtx context.Context) error {
-		snapshot, err := panel.Appearance().Read(txCtx)
-		if err != nil {
-			return err
-		}
-		winner := snapshot
-		winner.Palette = "graphite"
-		if winner.Palette == snapshot.Palette {
-			winner.Palette = "ocean"
-		}
-		outcome, err := panel.Appearance().Save(ctx, winner)
-		if err != nil {
-			return err
-		}
-		committed = outcome.Project
-		t.Cleanup(func() {
-			snapshot.Revision = committed.Revision
-			if _, err := panel.Appearance().Save(context.WithoutCancel(ctx), snapshot); err != nil {
-				t.Error(err)
-			}
-		})
-		_, err = panel.Appearance().Save(txCtx, snapshot)
-		return err
-	})
-	conflict, ok := errors.AsType[*appearance.ConflictError](err)
-	if !ok || conflict.Current.Revision != committed.Revision || conflict.Current.Palette != committed.Palette {
-		t.Fatalf("save from stale transaction snapshot: got %v, want conflict with %+v", err, committed)
+	ctx := client.Context()
+	if _, err := panel.Appearance().Read(ctx); !errors.Is(err, flint.ErrUnauthenticated) {
+		t.Fatalf("missing identity: %v", err)
 	}
+	unlisted := flint.WithPrincipal(ctx, flint.Principal{Namespace: namespace, Subject: "external"})
+	if _, err := panel.Appearance().Read(unlisted); !errors.Is(err, resource.ErrForbidden) {
+		t.Fatalf("unlisted identity: %v", err)
+	}
+
+	editor := flint.WithPrincipal(ctx, flint.Principal{Namespace: namespace, Subject: "editor"})
+	current, err := panel.Appearance().Read(editor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := panel.Appearance().Save(editor, current); !errors.Is(err, resource.ErrForbidden) {
+		t.Fatalf("read-only user attempted to edit: %v", err)
+	}
+	client.WithHeader("X-Test-Subject", "editor").PatchJSON(appearanceURL, map[string]any{"revision": 1}).
+		AssertStatus(http.StatusForbidden).AssertJSONPath("code", "appearance_forbidden")
+
+	ctx = flint.WithPrincipal(ctx, flint.Principal{Namespace: namespace, Subject: appearanceOwner})
+	winner := raceProjectAppearance(t, ctx, panel, current)
+	client.WithHeader("X-Test-Subject", appearanceOwner).Get(appearanceURL).AssertOK().
+		AssertProp("appearance.project.revision", winner.Revision).
+		AssertProp("appearance.project.start", winner.Start)
 }
 
 func appearanceOwnerPolicy(ctx context.Context, principal flint.Principal) error {

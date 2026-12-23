@@ -233,8 +233,10 @@ func TestNotificationPreferenceSelfTest(t *testing.T) {
 }
 
 func TestNotificationPreferenceStorage(t *testing.T) {
+	t.Parallel()
 	for _, driver := range []string{"sqlite", "postgres", "mysql"} {
 		t.Run(driver, func(t *testing.T) {
+			t.Parallel()
 			dsn := "sqlite:" + filepath.Join(t.TempDir(), "prefs.sqlite")
 			if driver != "sqlite" {
 				key := "FLINT_TEST_PREFS_" + strings.ToUpper(driver) + "_URL"

@@ -16,7 +16,7 @@ import (
 // differs between these two staff members.
 func TestPersonalAssistantFieldPermission(t *testing.T) {
 	t.Parallel()
-	env := databaseEnv(t, "sqlite", "memory").With(map[string]string{
+	env := databaseEnv(t, "memory").With(map[string]string{
 		"APP_ENV": "local", "FLINT_DEMO_AI": "true", "FLINT_DEMO_POSTS": "true",
 		"FLINT_INDEPENDENT_AUTH": "true", "FLINT_DEMO_CATALOG": "false",
 	})
@@ -48,7 +48,7 @@ func TestPersonalAssistantFieldPermission(t *testing.T) {
 			return actor(name), name != "", nil
 		},
 	}, flint.Access(flint.AccessConfig{Headless: true, Source: source}), bootstrap.Posts(), assistant)
-	options := databaseOptions(t, "sqlite")
+	options := databaseOptions(t)
 	replaceStarterPanel(t, &options, panel)
 	app := laraveltest.New(t, options)
 	app.Command("migrate --force").AssertSuccessful()

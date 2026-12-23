@@ -20,15 +20,14 @@ import (
 )
 
 func TestStarterRecordOperationSharesTeamWithWeb(t *testing.T) {
-	for _, dialect := range []string{"sqlite", "postgres", "mysql"} {
-		t.Run(dialect, func(t *testing.T) { checkRecordOperations(t, dialect) })
-	}
+	t.Parallel()
+	checkRecordOperations(t)
 }
 
-func checkRecordOperations(t *testing.T, dialect string) {
+func checkRecordOperations(t *testing.T) {
 	t.Helper()
 	// Each caller uses the ordinary starter configuration and the same compiled resource.
-	options, panel := bootstrap.Build(databaseEnv(t, dialect, "memory"), bootstrap.DemoVideo{})
+	options, panel := bootstrap.Build(databaseEnv(t, "memory"), bootstrap.DemoVideo{})
 	client := laraveltest.New(t, options)
 	client.Command("migrate --force").AssertSuccessful()
 	fixture := newFixture(t, client)

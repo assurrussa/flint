@@ -518,11 +518,13 @@ func TestImportValidationPrecedesApplicationLookup(t *testing.T) {
 }
 
 func TestQueuedImportExplicitPanelPool(t *testing.T) {
+	t.Parallel()
 	for _, backend := range []struct {
 		name   string
 		driver db.Driver
 	}{{"SQLITE", sqlite.Driver}, {"POSTGRES", postgres.Driver}, {"MYSQL", mysql.Driver}} {
 		t.Run(backend.name, func(t *testing.T) {
+			t.Parallel()
 			dsn := os.Getenv("FLINT_TEST_IMPORT_SHARED_" + backend.name + "_URL")
 			if backend.driver == sqlite.Driver {
 				dsn = "sqlite:" + filepath.Join(t.TempDir(), "panel.sqlite")

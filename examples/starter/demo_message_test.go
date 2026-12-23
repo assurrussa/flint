@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/url"
-	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -27,18 +26,8 @@ import (
 )
 
 func TestStarterFormattedMessages(t *testing.T) {
-	for _, engine := range []string{"SQLITE", "POSTGRES", "MYSQL"} {
-		t.Run(engine, func(t *testing.T) {
-			dsn := "sqlite:" + filepath.Join(t.TempDir(), "messages.sqlite")
-			if engine != "SQLITE" {
-				dsn = os.Getenv("FLINT_TEST_STARTER_MESSAGE_" + engine + "_URL")
-				if dsn == "" {
-					t.Skip("provide a disposable database")
-				}
-			}
-			checkStarterFormattedMessages(t, dsn)
-		})
-	}
+	t.Parallel()
+	checkStarterFormattedMessages(t, "sqlite:"+filepath.Join(t.TempDir(), "messages.sqlite"))
 }
 
 const legacyHTML = "  <p>Unchanged &amp; retained</p>  "

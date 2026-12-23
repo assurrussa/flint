@@ -206,7 +206,7 @@ func checkStoreAssignment(
 func TestHostCatalogRelationsAreReadOnlyAndOptional(t *testing.T) {
 	for _, enabled := range []bool{true, false} {
 		t.Run(fmt.Sprintf("enabled=%t", enabled), func(t *testing.T) {
-			env := databaseEnv(t, "sqlite", "memory").With(map[string]string{
+			env := databaseEnv(t, "memory").With(map[string]string{
 				"FLINT_DEMO_CATALOG": strconv.FormatBool(enabled), "FLINT_BASE_PATH": "/office",
 			})
 			app := laraveltest.New(t, bootstrap.Options(env))

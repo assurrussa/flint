@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/url"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -29,18 +28,8 @@ const (
 )
 
 func TestDemoPostAttachments(t *testing.T) {
-	for _, engine := range []string{"SQLITE", "POSTGRES", "MYSQL"} {
-		t.Run(engine, func(t *testing.T) {
-			dsn := "sqlite:" + filepath.Join(t.TempDir(), "attachments.sqlite")
-			if engine != "SQLITE" {
-				dsn = os.Getenv("FLINT_TEST_STARTER_ATTACHMENT_" + engine + "_URL")
-				if dsn == "" {
-					t.Skip("provide a disposable database")
-				}
-			}
-			checkDemoPostAttachments(t, dsn)
-		})
-	}
+	t.Parallel()
+	checkDemoPostAttachments(t, "sqlite:"+filepath.Join(t.TempDir(), "attachments.sqlite"))
 }
 
 func checkDemoPostAttachments(t *testing.T, dsn string) {

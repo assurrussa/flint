@@ -93,6 +93,7 @@ func operationFixtureWithPolicy(t *testing.T, driver db.Driver, dsn string, scop
 }
 
 func TestBackgroundOperations(t *testing.T) {
+	t.Parallel()
 	for _, engine := range []struct {
 		name, env string
 		driver    db.Driver
@@ -102,6 +103,7 @@ func TestBackgroundOperations(t *testing.T) {
 		{"mysql", "FLINT_TEST_OPERATIONS_MYSQL_URL", mysql.Driver},
 	} {
 		t.Run(engine.name, func(t *testing.T) {
+			t.Parallel()
 			dsn := os.Getenv(engine.env)
 			if engine.env != "" && dsn == "" {
 				t.Skip("requires a dedicated disposable operations database")

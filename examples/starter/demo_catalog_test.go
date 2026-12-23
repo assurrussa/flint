@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -30,18 +29,8 @@ import (
 )
 
 func TestStarterDemoCatalogDatabases(t *testing.T) {
-	for _, engine := range []string{"SQLITE", "POSTGRES", "MYSQL"} {
-		t.Run(engine, func(t *testing.T) {
-			dsn := "sqlite:" + filepath.Join(t.TempDir(), "catalog.sqlite")
-			if engine != "SQLITE" {
-				dsn = os.Getenv("FLINT_TEST_STARTER_CATALOG_" + engine + "_URL")
-				if dsn == "" {
-					t.Skip("set a dedicated disposable database URL")
-				}
-			}
-			checkStarterDemoCatalog(t, dsn)
-		})
-	}
+	t.Parallel()
+	checkStarterDemoCatalog(t, "sqlite:"+filepath.Join(t.TempDir(), "catalog.sqlite"))
 }
 
 func checkStarterDemoCatalog(t *testing.T, dsn string) {

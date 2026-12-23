@@ -65,6 +65,7 @@ func TestQueueJobsUseLaravelDefaultRegardlessOfRequestDatabase(t *testing.T) {
 }
 
 func TestQueueMonitorDatabases(t *testing.T) {
+	t.Parallel()
 	for _, fixture := range []struct {
 		name, env string
 		driver    db.Driver
@@ -73,6 +74,7 @@ func TestQueueMonitorDatabases(t *testing.T) {
 		{"MySQL", "FLINT_TEST_QUEUE_MONITOR_MYSQL_URL", mysql.Driver},
 	} {
 		t.Run(fixture.name, func(t *testing.T) {
+			t.Parallel()
 			dsn := os.Getenv(fixture.env)
 			if dsn == "" {
 				t.Skip("requires a disposable database")

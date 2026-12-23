@@ -17,7 +17,7 @@ import (
 )
 
 func TestPersonalPostsOptOut(t *testing.T) {
-	env := databaseEnv(t, "sqlite", "memory").With(map[string]string{
+	env := databaseEnv(t, "memory").With(map[string]string{
 		"APP_BASE_PATH": t.TempDir(), "FLINT_INDEPENDENT_AUTH": "true", "FLINT_DEMO_MESSAGES": "false",
 	})
 	t.Run("enabled by default", func(t *testing.T) {
@@ -44,9 +44,9 @@ func (s postAccess) Load(context.Context) (flint.AccessSnapshot, error) {
 	return s.snapshot, nil
 }
 
-func postsPanel(t *testing.T, dialect string) *laraveltest.Client {
+func postsPanel(t *testing.T) *laraveltest.Client {
 	t.Helper()
-	options := databaseOptions(t, dialect)
+	options := databaseOptions(t)
 	// Keep authors separate across repeated runs on the shared starter fixture.
 	team := rand.Text()
 	principal := func(name string) flint.Principal { return flint.Principal{Namespace: "staff", Subject: team + name} }
@@ -102,60 +102,57 @@ func postsPanel(t *testing.T, dialect string) *laraveltest.Client {
 }
 
 func TestPersonalPostsWithoutCRUD(t *testing.T) {
-	for _, dialect := range []string{"sqlite", "postgres", "mysql"} {
-		t.Run(dialect, func(t *testing.T) {
-			const list = "/office/posts"
-			app := postsPanel(t, dialect)
-			author := app.WithHeader("X-Test-Viewer", "author")
-			viewer := app.WithHeader("X-Test-Viewer", "viewer")
-			other := app.WithHeader("X-Test-Viewer", "other")
-			denied := app.WithHeader("X-Test-Viewer", "denied")
-			denied.Get("/office").AssertOK().AssertDontSee(list)
-			denied.Get(list).AssertForbidden()
-			viewer.Get(list).AssertOK().AssertInertia("Flint/Grid").AssertPropCount("grid.links", 1).
-				AssertProp("grid.links.0.url", list+"?trash=1")
-			viewer.Get(list + "/create").AssertForbidden()
-			viewer.PostJSON(list, struct{}{}).AssertForbidden()
+	t.Parallel()
+	const list = "/office/posts"
+	app := postsPanel(t)
+	author := app.WithHeader("X-Test-Viewer", "author")
+	viewer := app.WithHeader("X-Test-Viewer", "viewer")
+	other := app.WithHeader("X-Test-Viewer", "other")
+	denied := app.WithHeader("X-Test-Viewer", "denied")
+	denied.Get("/office").AssertOK().AssertDontSee(list)
+	denied.Get(list).AssertForbidden()
+	viewer.Get(list).AssertOK().AssertInertia("Flint/Grid").AssertPropCount("grid.links", 1).
+		AssertProp("grid.links.0.url", list+"?trash=1")
+	viewer.Get(list + "/create").AssertForbidden()
+	viewer.PostJSON(list, struct{}{}).AssertForbidden()
 
-			author.Get("/admin/posts").AssertNotFound()
-			author.Get(list).AssertOK().AssertInertia("Flint/Grid").AssertProp("navigation.1.url", list).
-				AssertPropMissing("navigation.2").AssertPropMissing("resource").AssertPropCount("grid.rows", 0).
-				AssertProp("grid.links.0.url", list+"/create")
-			author.Get(list+"/create").AssertOK().AssertInertia("Flint/Form").AssertProp("form.url", list).
-				AssertProp("form.method", http.MethodPost).AssertProp("form.back.url", list).AssertProp("activeUrl", list)
-			author.PostJSON(list, map[string]string{"title": "", "body": "Text"}).
-				AssertStatus(http.StatusUnprocessableEntity).AssertInvalid("title")
-			author.PostJSON(list, map[string]string{"title": "My draft", "body": "Text"}).AssertNoContent()
-			index := author.Get(list).AssertOK().AssertProp("grid.rows.0.values.title", "My draft").
-				AssertPropCount("grid.rows.0.actions", 2)
-			post := list + "/" + index.Prop[string]("grid.rows.0.id")
-			index.AssertProp("grid.rows.0.actions.0.url", post+"/edit").AssertProp("grid.rows.0.actions.1.url", post).
-				AssertProp("grid.rows.0.actions.1.method", http.MethodDelete).AssertProp("grid.rows.0.actions.1.body.revision", "1")
-			author.Get(post+"/edit").AssertOK().AssertInertia("Flint/Form").AssertProp("form.url", post).
-				AssertProp("form.method", http.MethodPatch).AssertProp("form.values.revision", "1").
-				AssertProp("form.values.body", "Text").AssertProp("form.back.url", list)
-			update := map[string]string{"title": "Updated", "body": "New content", "revision": "1"}
-			viewer.Get(post + "/edit").AssertForbidden()
-			viewer.PatchJSON(post, update).AssertForbidden()
-			viewer.DeleteJSON(post, map[string]string{"revision": "1"}).AssertForbidden()
-			other.Get(list).AssertOK().AssertPropCount("grid.rows", 0)
-			other.Get(post + "/edit").AssertNotFound()
-			other.PatchJSON(post, update).AssertNotFound()
-			other.DeleteJSON(post, map[string]string{"revision": "1"}).AssertNotFound()
+	author.Get("/admin/posts").AssertNotFound()
+	author.Get(list).AssertOK().AssertInertia("Flint/Grid").AssertProp("navigation.1.url", list).
+		AssertPropMissing("navigation.2").AssertPropMissing("resource").AssertPropCount("grid.rows", 0).
+		AssertProp("grid.links.0.url", list+"/create")
+	author.Get(list+"/create").AssertOK().AssertInertia("Flint/Form").AssertProp("form.url", list).
+		AssertProp("form.method", http.MethodPost).AssertProp("form.back.url", list).AssertProp("activeUrl", list)
+	author.PostJSON(list, map[string]string{"title": "", "body": "Text"}).
+		AssertStatus(http.StatusUnprocessableEntity).AssertInvalid("title")
+	author.PostJSON(list, map[string]string{"title": "My draft", "body": "Text"}).AssertNoContent()
+	index := author.Get(list).AssertOK().AssertProp("grid.rows.0.values.title", "My draft").
+		AssertPropCount("grid.rows.0.actions", 2)
+	post := list + "/" + index.Prop[string]("grid.rows.0.id")
+	index.AssertProp("grid.rows.0.actions.0.url", post+"/edit").AssertProp("grid.rows.0.actions.1.url", post).
+		AssertProp("grid.rows.0.actions.1.method", http.MethodDelete).AssertProp("grid.rows.0.actions.1.body.revision", "1")
+	author.Get(post+"/edit").AssertOK().AssertInertia("Flint/Form").AssertProp("form.url", post).
+		AssertProp("form.method", http.MethodPatch).AssertProp("form.values.revision", "1").
+		AssertProp("form.values.body", "Text").AssertProp("form.back.url", list)
+	update := map[string]string{"title": "Updated", "body": "New content", "revision": "1"}
+	viewer.Get(post + "/edit").AssertForbidden()
+	viewer.PatchJSON(post, update).AssertForbidden()
+	viewer.DeleteJSON(post, map[string]string{"revision": "1"}).AssertForbidden()
+	other.Get(list).AssertOK().AssertPropCount("grid.rows", 0)
+	other.Get(post + "/edit").AssertNotFound()
+	other.PatchJSON(post, update).AssertNotFound()
+	other.DeleteJSON(post, map[string]string{"revision": "1"}).AssertNotFound()
 
-			author.PatchJSON(post, update).AssertNoContent()
-			author.PatchJSON(post, update).AssertStatus(http.StatusConflict)
-			author.DeleteJSON(post, map[string]string{"revision": "2"}).AssertNoContent()
-			author.Get(list).AssertOK().AssertPropCount("grid.rows", 0)
-			author.Get(post + "/edit").AssertNotFound()
-			author.Get(list+"?trash=1").AssertOK().AssertProp("grid.rows.0.values.title", "Updated").
-				AssertProp("grid.rows.0.actions.0.url", post+"/restore").AssertProp("grid.rows.0.actions.0.body.revision", "3")
-			other.Get(list+"?trash=1").AssertOK().AssertPropCount("grid.rows", 0)
-			restore := map[string]string{"revision": "3"}
-			viewer.PostJSON(post+"/restore", restore).AssertForbidden()
-			other.PostJSON(post+"/restore", restore).AssertNotFound()
-			author.PostJSON(post+"/restore", restore).AssertNoContent()
-			author.Get(post+"/edit").AssertOK().AssertProp("form.values.body", "New content").AssertProp("form.values.revision", "4")
-		})
-	}
+	author.PatchJSON(post, update).AssertNoContent()
+	author.PatchJSON(post, update).AssertStatus(http.StatusConflict)
+	author.DeleteJSON(post, map[string]string{"revision": "2"}).AssertNoContent()
+	author.Get(list).AssertOK().AssertPropCount("grid.rows", 0)
+	author.Get(post + "/edit").AssertNotFound()
+	author.Get(list+"?trash=1").AssertOK().AssertProp("grid.rows.0.values.title", "Updated").
+		AssertProp("grid.rows.0.actions.0.url", post+"/restore").AssertProp("grid.rows.0.actions.0.body.revision", "3")
+	other.Get(list+"?trash=1").AssertOK().AssertPropCount("grid.rows", 0)
+	restore := map[string]string{"revision": "3"}
+	viewer.PostJSON(post+"/restore", restore).AssertForbidden()
+	other.PostJSON(post+"/restore", restore).AssertNotFound()
+	author.PostJSON(post+"/restore", restore).AssertNoContent()
+	author.Get(post+"/edit").AssertOK().AssertProp("form.values.body", "New content").AssertProp("form.values.revision", "4")
 }

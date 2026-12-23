@@ -31,6 +31,7 @@ const (
 )
 
 func TestDormantPermissionsSurviveRoleEdit(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		db, env string
 		driver  db.Driver
@@ -40,6 +41,7 @@ func TestDormantPermissionsSurviveRoleEdit(t *testing.T) {
 		{db: "mysql", env: "FLINT_TEST_DORMANT_MYSQL_URL", driver: mysql.Driver},
 	} {
 		t.Run(test.db, func(t *testing.T) {
+			t.Parallel()
 			setup := newDormantAccessFixture(t)
 			if test.env != "" {
 				url := os.Getenv(test.env)

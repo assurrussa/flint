@@ -234,7 +234,11 @@ func previewGuardedRoutes() flint.Module {
 }
 
 func TestRolePreviewRetainsViewerRecordScopeAndBlocksCRUDWrites(t *testing.T) {
-	t.Run("sqlite", func(t *testing.T) { runPreviewScopedCRUD(t, "", nil) })
+	t.Parallel()
+	t.Run("sqlite", func(t *testing.T) {
+		t.Parallel()
+		runPreviewScopedCRUD(t, "", nil)
+	})
 	for _, engine := range []struct {
 		name   string
 		env    string
@@ -244,6 +248,7 @@ func TestRolePreviewRetainsViewerRecordScopeAndBlocksCRUDWrites(t *testing.T) {
 		{"mysql", "FLINT_TEST_PREVIEW_MYSQL_URL", mysql.Driver},
 	} {
 		t.Run(engine.name, func(t *testing.T) {
+			t.Parallel()
 			dsn := os.Getenv(engine.env)
 			if dsn == "" {
 				t.Skip("Set " + engine.env + " to an empty disposable database.")

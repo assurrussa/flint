@@ -32,6 +32,7 @@ func newBusinessQueue(t *testing.T) (*connectedImport, *queuedImportFixture) {
 }
 
 func TestQueuedBusinessImport(t *testing.T) {
+	t.Parallel()
 	for _, backend := range []struct {
 		name, engine string
 		driver       db.Driver
@@ -44,6 +45,7 @@ func TestQueuedBusinessImport(t *testing.T) {
 		{"SQLITE_MYSQL", "MYSQL", mysql.Driver, true},
 	} {
 		t.Run(backend.name, func(t *testing.T) {
+			t.Parallel()
 			dsn := os.Getenv("FLINT_TEST_BACKGROUND_IMPORT_" + backend.engine + "_URL")
 			panelDSN := os.Getenv("FLINT_TEST_IMPORT_PANEL_" + backend.engine + "_URL")
 			if backend.mixed {
