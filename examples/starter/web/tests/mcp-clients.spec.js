@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { signInDirectory } from './support.js';
+import { fulfillModified, signInDirectory } from './support.js';
 
 const clientsPath = '/panel/settings/mcp-clients';
 const button = (scope, name) => scope.getByRole('button', { name, exact: true });
@@ -146,7 +146,7 @@ test('a client can still be revoked after losing the right to grant access', asy
     screen.canIssue = false;
     screen.clients = [];
     screen.grants.find(item => item.id === issued.id).status = 'suspended';
-    await route.fulfill({ response, json: data });
+    await fulfillModified(route, response, { json: data });
   }, { times: 1 });
   await settings(page).getByRole('link', { name: 'MCP clients', exact: true }).click();
   await expect(rows(page).filter({ hasText: 'Access suspended' })).toHaveCount(1);
@@ -167,7 +167,7 @@ test('switching languages relabels the second factor without discarding the sele
     const screen = data.props.mcpClients;
     screen.codeLabel = 'Recovery code';
     screen.codeLabels = { en: 'Recovery code', ru: 'Резервный код' };
-    await route.fulfill({ response, json: data });
+    await fulfillModified(route, response, { json: data });
   }, { times: 1 });
   await settings(page).getByRole('link', { name: 'MCP clients', exact: true }).click();
   const form = await openForm(page);

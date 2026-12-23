@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { signInDirectory } from './support.js';
+import { fulfillModified, signInDirectory } from './support.js';
 
 const orders = '/panel/demo-orders';
 
@@ -338,7 +338,7 @@ async function checkEmptyProducts(owner, reader) {
       const response = await route.fetch();
       const json = await response.json();
       json.props.resource.presentation.grid.emptyState = { text: literal };
-      await route.fulfill({ response, json });
+      await fulfillModified(route, response, { json });
     }, { times: 1 });
     await reader.setViewportSize({ width: 320, height: 740 });
     await button(reader, 'Refresh').click();

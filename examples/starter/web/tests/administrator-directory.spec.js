@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { signInDirectory as signIn } from './support.js';
+import { fulfillModified, signInDirectory as signIn } from './support.js';
 
 const base = '/panel';
 const access = base + '/access';
@@ -410,7 +410,7 @@ async function checkInlineLayout(page, listing) {
     const json = await response.json();
     json.props.resource.presentation.grid.summaryFields = ['name'];
     delete json.props.workspace;
-    await route.fulfill({response, json});
+    await fulfillModified(route, response, { json });
   }, {times: 1});
   await page.setViewportSize({width: 390, height: 844});
   await page.getByRole('button', {name: 'Refresh', exact: true}).click();

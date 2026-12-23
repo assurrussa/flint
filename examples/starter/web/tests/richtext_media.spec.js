@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
+import { fulfillModified } from './support.js';
 
 const macOS = process.platform === 'darwin';
 const startOfLine = macOS ? 'Meta+ArrowLeft' : 'Home';
@@ -192,7 +193,7 @@ test('crops and inserts photos and playable videos in the same saved message', a
     const response = await route.fetch();
     const { items } = await response.json();
     const json = { items: items.map(item => ({ ...item, openInNewTab: true })) };
-    await route.fulfill({ response, json });
+    await fulfillModified(route, response, { json });
   });
   await row.getByRole('button', { name: 'View', exact: true }).click();
   const photoLink = gallery.getByRole('link', { name: 'Open image: inline-photo.png' });
@@ -260,7 +261,12 @@ async function checkCropFormats(page, editHref) {
 }
 
 async function checkCropFormatVariant(page, editHref, canCrop, gif) {
+  // Keep routing active through document and module loading. The caller
+  // closes this tab after each format, including on a failed assertion.
+  let documentBytes;
   await page.route(editHref, async route => {
+    expect(documentBytes === undefined).toBe(true);
+    expect(route.request().resourceType()).toBe('document');
     const response = await route.fetch();
     const html = await response.text();
     const body = html.replace(/(<script[^>]* data-page="app"[^>]*>)([\s\S]*?)(<\/script>)/, (_, start, json, end) => {
@@ -268,10 +274,14 @@ async function checkCropFormatVariant(page, editHref, canCrop, gif) {
       inertia.props.richTextUploads.body.imageTypes = canCrop ? ['image/gif', 'image/png'] : ['image/gif'];
       return start + JSON.stringify(inertia).replaceAll('<', '\\u003c') + end;
     });
-    expect(body).not.toBe(html);
-    await route.fulfill({ response, body });
-  }, { times: 1 });
-  await page.goto(editHref);
+    expect(body !== html).toBe(true);
+    documentBytes = Buffer.from(body);
+    await fulfillModified(route, response, { body });
+  });
+  const loaded = await page.goto(editHref);
+  expect(loaded.status()).toBe(200);
+  expect(Number(loaded.headers()['content-length'])).toBe(documentBytes.length);
+  expect((await loaded.body()).equals(documentBytes)).toBe(true);
   await page.getByRole('button', { name: 'Insert image', exact: true }).click();
   const picker = page.getByRole('dialog', { name: 'Insert image' });
   await expect(picker.locator('input[type=file]')).toHaveAttribute('accept', canCrop ? 'image/gif,image/png' : 'image/gif');

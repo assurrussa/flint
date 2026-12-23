@@ -1,5 +1,6 @@
 import { openLanguageMenu } from './settings-navigation.js';
 import { expect } from '@playwright/test';
+import { fulfillModified } from './support.js';
 
 // The independent starter registers only access.manage and appearance.update. Exercise the
 // honest multi-action client view with a larger read fixture, without submitting mock rights.
@@ -8,7 +9,7 @@ async function checkGroupedPicker(page, roles, info) {
     const response = await route.fetch();
     const data = await response.json();
     const extra = ['list', 'create', 'update', 'delete'].map(action => 'resource.categories.' + action);
-    await route.fulfill({ response, json: { ...data, permissions: [...data.permissions, ...extra],
+    await fulfillModified(route, response, { json: { ...data, permissions: [...data.permissions, ...extra],
       registeredPermissions: [...data.registeredPermissions, ...extra] } });
   }, { times: 1 });
   await page.getByRole('button', { name: 'Refresh', exact: true }).click();
@@ -73,7 +74,7 @@ async function checkInactivePermissions(page, roles, row, id) {
     const saved = data.snapshot.roles.map(role => role.id === id
       ? { ...role, permissions: [...role.permissions, inactive] }
       : role);
-    await route.fulfill({ response, json: { ...data, snapshot: { ...data.snapshot, roles: saved } } });
+    await fulfillModified(route, response, { json: { ...data, snapshot: { ...data.snapshot, roles: saved } } });
   }, { times: 1 });
   await page.getByRole('button', { name: 'Refresh', exact: true }).click();
   await row.getByRole('button', { name: 'Edit', exact: true }).click();

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { signIn } from './support.js';
+import { fulfillModified, signIn } from './support.js';
 
 test('styles dashboard actions and separates the wrapped return link', async ({ page }, info) => {
   await page.setViewportSize({ width: 1050, height: 900 });
@@ -194,7 +194,7 @@ async function visitWidgetVariant(page, configure) {
     const response = await route.fetch();
     const data = await response.json();
     configure(data.props);
-    await route.fulfill({ response, json: data });
+    await fulfillModified(route, response, { json: data });
   }, { times: 1 });
   await page.getByRole('navigation', { name: 'Administration' }).getByRole('link', { name: 'Home', exact: true }).click();
   await expect(page.locator('.flint-widget-editor')).toBeVisible();
