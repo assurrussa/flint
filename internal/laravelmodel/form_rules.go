@@ -221,6 +221,9 @@ func filledFormField(field binding, value reflect.Value) bool {
 	case resource.MultiSelect:
 		keys, _ := field.publicChoiceValue(value).([]string)
 		return len(keys) != 0
+	case resource.KeyValue, resource.Tags, resource.JSONRepeater:
+		vField := value.FieldByName("V")
+		return vField.IsValid() && vField.Len() > 0
 	default:
 		return value.Kind() != reflect.String || strings.TrimSpace(value.String()) != ""
 	}

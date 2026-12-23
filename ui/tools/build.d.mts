@@ -22,6 +22,9 @@ export interface FlintBuildOptions {
   /** Discover custom field editors (.tsx or .vue) relative to the Vite root as `app.field.<kebab>`. */
   fieldsDir?: string
   fields?: Record<string, string | false>
+  /** Discover custom cell renderers (.tsx or .vue) relative to the Vite root as `app.cell.<kebab>`. */
+  cellsDir?: string
+  cells?: Record<string, string | false>
   /** Include the built-in Flint/UIGallery page in a custom client build. Defaults to false. */
   gallery?: boolean
   /** Discover .tsx or .vue pages relative to the Vite root. Explicit pages take precedence. */

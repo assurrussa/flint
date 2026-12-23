@@ -69,16 +69,51 @@ func compatibleFieldType(field resource.Field, typ reflect.Type) error {
 		if field.Sortable || field.Filter || field.Searchable {
 			return errors.New("JSON fields cannot be sorted, filtered or searched")
 		}
-		if field.MaxJSONBytes < 0 || field.MaxJSONDepth < 0 {
+		if field.MaxJSONBytes < 0 || field.MaxJSONDepth < 0 || field.MinItems < 0 || field.MaxItems < 0 {
 			return errors.New("JSON field limits must not be negative")
 		}
-		if isDBJSONType(typ) {
-			return nil
+		if !isDBJSONType(typ) {
+			break
 		}
+		if err := validateExtraJSONFieldConfig(field, typ); err != nil {
+			return err
+		}
+		return nil
 	default:
 		return compatibleKind(field.Kind, typ.Kind())
 	}
 	return fmt.Errorf("kind %q does not support Go type %s", field.Kind, typ)
+}
+
+func validateExtraJSONFieldConfig(field resource.Field, typ reflect.Type) error {
+	valField, hasV := typ.FieldByName("V")
+	if !hasV {
+		return fmt.Errorf("kind %q requires go.laravel.com/db.JSON[T]", field.Kind)
+	}
+	switch field.Kind {
+	case resource.KeyValue:
+		if cfg := field.KeyValue; cfg != nil && (cfg.MaxPairs < 0 || cfg.MaxKeyLength < 0 || cfg.MaxValueLength < 0) {
+			return errors.New("key-value limits must not be negative")
+		}
+		if valField.Type != reflect.TypeFor[map[string]string]() {
+			return fmt.Errorf("key-value field %q requires db.JSON[map[string]string], got %s", field.Key, typ)
+		}
+	case resource.Tags:
+		if cfg := field.Tags; cfg != nil && (cfg.MaxItems < 0 || cfg.MaxTagLength < 0) {
+			return errors.New("tags limits must not be negative")
+		}
+		if valField.Type != reflect.TypeFor[[]string]() {
+			return fmt.Errorf("tags field %q requires db.JSON[[]string], got %s", field.Key, typ)
+		}
+	case resource.JSONRepeater:
+		if cfg := field.JSONRepeater; cfg != nil && (cfg.MinItems < 0 || cfg.MaxItems < 0) {
+			return errors.New("JSON repeater limits must not be negative")
+		}
+		if valField.Type.Kind() != reflect.Slice {
+			return fmt.Errorf("JSON repeater field %q requires db.JSON[[]Item], got %s", field.Key, typ)
+		}
+	}
+	return nil
 }
 
 func (b binding) effectiveJSONLimits() (maxBytes, maxDepth int) {
@@ -267,13 +302,20 @@ func (b binding) decodeFloatStringRaw(trimmed []byte) (float64, fieldProblem) {
 	return parsed, fieldProblem{}
 }
 
-func (b binding) decodeJSONRaw(trimmed []byte) (any, fieldProblem) {
+func (b binding) checkJSONLimits(trimmed []byte) fieldProblem {
 	maxBytes, maxDepth := b.effectiveJSONLimits()
 	if len(trimmed) > maxBytes {
-		return nil, fieldProblem{code: "json_too_large", message: "JSON value exceeds the size limit."}
+		return fieldProblem{code: "json_too_large", message: "JSON value exceeds the size limit."}
 	}
 	if err := checkJSONDepth(trimmed, maxDepth); err != nil {
-		return nil, fieldProblem{code: "invalid_json", message: "Provide a valid JSON value within the nesting limit."}
+		return fieldProblem{code: "invalid_json", message: "Provide a valid JSON value within the nesting limit."}
+	}
+	return fieldProblem{}
+}
+
+func (b binding) decodeJSONRaw(trimmed []byte) (any, fieldProblem) {
+	if problem := b.checkJSONLimits(trimmed); problem.code != "" {
+		return nil, problem
 	}
 	target := reflect.New(b.typ)
 	if err := json.Unmarshal(trimmed, target.Interface()); err != nil {
@@ -283,6 +325,9 @@ func (b binding) decodeJSONRaw(trimmed []byte) (any, fieldProblem) {
 }
 
 func (b binding) decodeKeyValueRaw(trimmed []byte) (any, fieldProblem) {
+	if problem := b.checkJSONLimits(trimmed); problem.code != "" {
+		return nil, problem
+	}
 	var pairs map[string]string
 	if err := json.Unmarshal(trimmed, &pairs); err != nil || pairs == nil {
 		return nil, b.invalidValue()
@@ -300,6 +345,9 @@ func (b binding) decodeKeyValueRaw(trimmed []byte) (any, fieldProblem) {
 		if key == "" {
 			return nil, fieldProblem{code: "invalid_key", message: "Keys must not be empty."}
 		}
+		if _, dup := cleaned[key]; dup {
+			return nil, fieldProblem{code: "duplicate_key", message: "Keys must be unique."}
+		}
 		if cfg != nil && cfg.MaxKeyLength > 0 && utf8.RuneCountInString(key) > cfg.MaxKeyLength {
 			return nil, fieldProblem{code: "key_too_long", message: "Key exceeds the maximum length."}
 		}
@@ -316,8 +364,11 @@ func (b binding) decodeKeyValueRaw(trimmed []byte) (any, fieldProblem) {
 }
 
 func (b binding) decodeJSONRepeaterRaw(trimmed []byte) (any, fieldProblem) {
+	if problem := b.checkJSONLimits(trimmed); problem.code != "" {
+		return nil, problem
+	}
 	var rows []map[string]any
-	if err := json.Unmarshal(trimmed, &rows); err != nil {
+	if err := json.Unmarshal(trimmed, &rows); err != nil || rows == nil {
 		return nil, b.invalidValue()
 	}
 	cfg := b.field.JSONRepeater
@@ -341,32 +392,205 @@ func (b binding) decodeJSONRepeaterRaw(trimmed []byte) (any, fieldProblem) {
 		return nil, fieldProblem{code: tooManyItemsCode, message: "Remove items to stay within the limit."}
 	}
 	if cfg != nil && len(cfg.Fields) > 0 {
-		for _, row := range rows {
-			if problem := validateJSONRepeaterRow(row, cfg.Fields); problem.code != "" {
+		sanitized := make([]map[string]any, len(rows))
+		for i, row := range rows {
+			if row == nil {
+				return nil, b.invalidValue()
+			}
+			cleanRow, problem := sanitizeJSONRepeaterRow(row, cfg.Fields)
+			if problem.code != "" {
 				return nil, problem
 			}
+			sanitized[i] = cleanRow
 		}
+		encoded, err := json.Marshal(sanitized)
+		if err != nil {
+			return nil, b.invalidValue()
+		}
+		return b.decodeJSONRaw(encoded)
 	}
 	return b.decodeJSONRaw(trimmed)
 }
 
-func validateJSONRepeaterRow(row map[string]any, subfields []resource.Field) fieldProblem {
+func sanitizeJSONRepeaterRow(row map[string]any, subfields []resource.Field) (map[string]any, fieldProblem) {
+	clean := make(map[string]any, len(subfields))
 	for _, sf := range subfields {
 		raw, exists := row[sf.Key]
-		text := strings.TrimSpace(fmt.Sprint(raw))
-		if sf.Required && (!exists || raw == nil || text == "") {
-			return requiredFieldProblem()
+		val, problem := sanitizeJSONRepeaterValue(sf, raw, exists)
+		if problem.code != "" {
+			return nil, problem
 		}
-		if sf.MaxLength > 0 && exists && raw != nil {
-			if strVal, ok := raw.(string); ok && utf8.RuneCountInString(strVal) > sf.MaxLength {
-				return fieldProblem{code: "too_long", message: "Item field exceeds the maximum length."}
-			}
+		if exists && raw != nil {
+			clean[sf.Key] = val
 		}
 	}
-	return fieldProblem{}
+	return clean, fieldProblem{}
+}
+
+func sanitizeJSONRepeaterValue(sf resource.Field, raw any, exists bool) (any, fieldProblem) {
+	if !exists || raw == nil {
+		if sf.Required {
+			return nil, requiredFieldProblem()
+		}
+		return nil, fieldProblem{}
+	}
+	switch sf.Kind {
+	case resource.Boolean:
+		bVal, ok := raw.(bool)
+		if !ok {
+			return nil, fieldProblem{code: "invalid_boolean", message: "Choose yes or no."}
+		}
+		return bVal, fieldProblem{}
+	case resource.Integer:
+		return sanitizeRepeaterInt(sf, raw)
+	case resource.Float:
+		return sanitizeRepeaterFloat(sf, raw)
+	case resource.Color:
+		return sanitizeRepeaterColor(sf, raw)
+	case resource.Select:
+		return sanitizeRepeaterSelect(sf, raw)
+	case resource.Date:
+		return sanitizeRepeaterDate(sf, raw)
+	default:
+		strVal, ok := raw.(string)
+		if !ok {
+			return nil, fieldProblem{code: "invalid_text", message: "Enter text."}
+		}
+		if sf.Required && strings.TrimSpace(strVal) == "" {
+			return nil, requiredFieldProblem()
+		}
+		if sf.MaxLength > 0 && utf8.RuneCountInString(strVal) > sf.MaxLength {
+			return nil, fieldProblem{code: "too_long", message: "Item field exceeds the maximum length."}
+		}
+		return strVal, fieldProblem{}
+	}
+}
+
+func sanitizeRepeaterInt(sf resource.Field, raw any) (any, fieldProblem) {
+	switch v := raw.(type) {
+	case float64:
+		if math.IsNaN(v) || math.IsInf(v, 0) || math.Trunc(v) != v {
+			return nil, fieldProblem{code: invalidIntegerCode, message: invalidIntegerMessage}
+		}
+		return int64(v), fieldProblem{}
+	case string:
+		trimmed := strings.TrimSpace(v)
+		if trimmed == "" {
+			if sf.Required {
+				return nil, requiredFieldProblem()
+			}
+			return nil, fieldProblem{}
+		}
+		n, err := strconv.ParseInt(trimmed, 10, 64)
+		if err != nil {
+			return nil, fieldProblem{code: invalidIntegerCode, message: invalidIntegerMessage}
+		}
+		return n, fieldProblem{}
+	default:
+		return nil, fieldProblem{code: invalidIntegerCode, message: invalidIntegerMessage}
+	}
+}
+
+const (
+	invalidColorCode     = "invalid_color"
+	invalidDateCode      = "invalid_date"
+	invalidDateMessage   = "Enter a valid date (YYYY-MM-DD)."
+	invalidNumberCode    = "invalid_number"
+	invalidNumberMessage = "Enter a valid number."
+)
+
+func sanitizeRepeaterFloat(sf resource.Field, raw any) (any, fieldProblem) {
+	switch v := raw.(type) {
+	case float64:
+		if math.IsNaN(v) || math.IsInf(v, 0) {
+			return nil, fieldProblem{code: invalidNumberCode, message: invalidNumberMessage}
+		}
+		return v, fieldProblem{}
+	case string:
+		trimmed := strings.TrimSpace(v)
+		if trimmed == "" {
+			if sf.Required {
+				return nil, requiredFieldProblem()
+			}
+			return nil, fieldProblem{}
+		}
+		f, err := strconv.ParseFloat(trimmed, 64)
+		if err != nil || math.IsNaN(f) || math.IsInf(f, 0) {
+			return nil, fieldProblem{code: invalidNumberCode, message: invalidNumberMessage}
+		}
+		return f, fieldProblem{}
+	default:
+		return nil, fieldProblem{code: invalidNumberCode, message: invalidNumberMessage}
+	}
+}
+
+func sanitizeRepeaterColor(sf resource.Field, raw any) (any, fieldProblem) {
+	strVal, ok := raw.(string)
+	if !ok {
+		return nil, fieldProblem{code: invalidColorCode, message: "Enter a valid HEX color."}
+	}
+	trimmed := strings.TrimSpace(strVal)
+	if trimmed == "" {
+		if sf.Required {
+			return nil, requiredFieldProblem()
+		}
+		return "", fieldProblem{}
+	}
+	if !isValidHexColor(trimmed) {
+		return nil, fieldProblem{code: invalidColorCode, message: "Enter a valid HEX color."}
+	}
+	return strings.ToLower(trimmed), fieldProblem{}
+}
+
+func sanitizeRepeaterSelect(sf resource.Field, raw any) (any, fieldProblem) {
+	strVal, ok := raw.(string)
+	if !ok {
+		return nil, invalidChoice()
+	}
+	if strVal == "" {
+		if sf.Required {
+			return nil, requiredFieldProblem()
+		}
+		return "", fieldProblem{}
+	}
+	if len(sf.Options) > 0 {
+		found := false
+		for _, opt := range sf.Options {
+			if opt.Value == strVal {
+				found = true
+				break
+			}
+		}
+		if !found {
+			return nil, invalidChoice()
+		}
+	}
+	return strVal, fieldProblem{}
+}
+
+func sanitizeRepeaterDate(sf resource.Field, raw any) (any, fieldProblem) {
+	strVal, ok := raw.(string)
+	if !ok {
+		return nil, fieldProblem{code: invalidDateCode, message: invalidDateMessage}
+	}
+	trimmed := strings.TrimSpace(strVal)
+	if trimmed == "" {
+		if sf.Required {
+			return nil, requiredFieldProblem()
+		}
+		return "", fieldProblem{}
+	}
+	parsed, err := date.Parse(trimmed)
+	if err != nil {
+		return nil, fieldProblem{code: invalidDateCode, message: invalidDateMessage}
+	}
+	return parsed.String(), fieldProblem{}
 }
 
 func (b binding) decodeTagsRaw(trimmed []byte) (any, fieldProblem) {
+	if problem := b.checkJSONLimits(trimmed); problem.code != "" {
+		return nil, problem
+	}
 	var rawTags []string
 	if err := json.Unmarshal(trimmed, &rawTags); err != nil {
 		return nil, b.invalidValue()

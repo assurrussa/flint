@@ -112,7 +112,7 @@ func loadWidget(r *web.Request, item panelweb.DashboardWidget, links map[string]
 			widget.Items = append(widget.Items, widgetLink{WidgetItem: entry, URL: link})
 		}
 	}
-	if widget.Value == "" && len(widget.Items) == 0 && widget.Data == nil && widget.Chart == nil {
+	if widget.Value == "" && len(widget.Items) == 0 && widget.Data == nil && (widget.Chart == nil || len(widget.Chart.Series) == 0) {
 		widget.EmptyState = item.EmptyState
 	}
 	return widget, item.Kind != panelweb.ActionsWidget || len(widget.Items) > 0

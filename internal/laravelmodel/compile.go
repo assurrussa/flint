@@ -345,7 +345,7 @@ func compileModel[T any](def resource.Definition[T], options Options[T]) (*store
 	}
 	descriptor := buildResourceDescriptor(def, revision.typ != nil, fields, galleries, galleryPositions, filters)
 
-	relations, many, err := compileSelectors(&descriptor, options.Relations, fields, bulkUpdates)
+	relations, many, err := compileSelectors(&descriptor, key.field.Column, options.Relations, fields, bulkUpdates)
 	if err != nil {
 		return nil, err
 	}
@@ -588,7 +588,9 @@ func validTextLimit(f resource.Field) bool {
 	if f.MaxLength == 0 {
 		return !f.Counter && !f.StrictLimit
 	}
-	return f.MaxLength > 0 && (f.Kind == resource.Text || f.Kind == resource.Textarea) && f.Upload == nil && f.Component == ""
+	return f.MaxLength > 0 &&
+		(f.Kind == resource.Text || f.Kind == resource.Textarea || f.Kind == resource.Markdown || f.Kind == resource.Code) &&
+		f.Upload == nil && f.Component == ""
 }
 
 func normalizeUpload(field *resource.Field, typ reflect.Type) error {
@@ -713,9 +715,7 @@ func (s *store[T]) Definition() resource.Descriptor {
 			descriptor.Fields[i].Code = &cloned
 		}
 		if rep := descriptor.Fields[i].JSONRepeater; rep != nil {
-			cloned := *rep
-			cloned.Fields = slices.Clone(rep.Fields)
-			descriptor.Fields[i].JSONRepeater = &cloned
+			descriptor.Fields[i].JSONRepeater = cloneJSONRepeaterConfig(rep)
 		}
 		if tagsCfg := descriptor.Fields[i].Tags; tagsCfg != nil {
 			cloned := *tagsCfg
@@ -753,6 +753,33 @@ func (s *store[T]) Definition() resource.Descriptor {
 	}
 
 	return descriptor
+}
+
+func cloneJSONRepeaterConfig(rep *resource.JSONRepeaterConfig) *resource.JSONRepeaterConfig {
+	cloned := *rep
+	cloned.Fields = make([]resource.Field, len(rep.Fields))
+	var choices map[string][]resource.Choice
+	if len(rep.Choices) > 0 {
+		choices = make(map[string][]resource.Choice, len(rep.Choices))
+		for k, list := range rep.Choices {
+			choices[k] = slices.Clone(list)
+		}
+	}
+	for j, sf := range rep.Fields {
+		sf.Labels = maps.Clone(sf.Labels)
+		sf.Options = slices.Clone(sf.Options)
+		if len(sf.Options) > 0 {
+			if choices == nil {
+				choices = make(map[string][]resource.Choice)
+			}
+			if _, exists := choices[sf.Key]; !exists {
+				choices[sf.Key] = slices.Clone(sf.Options)
+			}
+		}
+		cloned.Fields[j] = sf
+	}
+	cloned.Choices = choices
+	return &cloned
 }
 
 func (s *store[T]) Pagination() datagrid.Pagination {

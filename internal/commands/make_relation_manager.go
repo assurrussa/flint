@@ -123,7 +123,7 @@ func (c *makeRelationManagerCommand) Run(_ context.Context, output *console.Cons
 	}
 	output.Line("Created " + file.path())
 	output.Line(fmt.Sprintf(
-		"Add %s.%s[ParentModel, ChildModel]() to flint.ModelOptions[ParentModel].Relations.",
+		"Add %s.%s[ParentModel, ChildModel]() to flint.Resource[ParentModel].RelationManagers.",
 		pkg, data.FuncName,
 	))
 	return nil

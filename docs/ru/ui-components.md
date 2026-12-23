@@ -1,7 +1,7 @@
 # UI-компоненты, кастомные ячейки, графики и иконки
 
-Все визуальные компоненты Flint реализованы с 100%-ным паритетом для React 19 и
-Vue 3.5 (263 экспорта в каждом SDK) и единым набором CSS-токенов со светлой и
+Все визуальные компоненты Flint реализованы с полным паритетом для React 19 и
+Vue 3.5 и единым набором CSS-токенов со светлой и
 тёмной темой. Их можно использовать как внутри админки, так и в обычном
 веб-приложении без Inertia.
 
@@ -22,16 +22,16 @@ statusField := fields.Select("status", "Статус", orderStatuses,
   только в таблице списка (`IndexPage`).
 - `fields.DisplayComponent("app.cell.order-status")` заменяет отображение и в
   списке, и на карточке просмотра (`Detail`).
-- В клиентском воркспейсе файлы из `cellsDir: './cells'` обнаруживаются
+- В клиентском каталоге файлы из `cellsDir: './cells'` обнаруживаются
   автоматически (`cells/OrderStatusCell.tsx` -> `app.cell.order-status`).
 
 ## Открытый реестр SVG-иконок
 
-Помимо встроенного набора иконок, вы можете зарегистрировать собственные SVG:
+Помимо встроенного набора иконок, вы можете зарегистрировать собственные SVG-пути:
 
-- **На сервере (едино для React и Vue):** передайте карту безопасного SVG в
-  `flint.Config{Icons: map[string]string{"invoice": "<svg ...>...</svg>"}}`.
-- **На клиенте:** вызовите `registerIcons({ invoice: '<svg ...>...</svg>' })`
+- **На сервере (едино для React и Vue):** передайте карту описаний `flint.IconSpec` в
+  `flint.Config{Icons: map[string]flint.IconSpec{"invoice": {ViewBox: "0 0 24 24", Paths: []string{"M6 3h9l4 4v14H6z"}}}}`.
+- **На клиенте:** вызовите `registerIcons({ invoice: { viewBox: '0 0 24 24', paths: ['M6 3h9l4 4v14H6z'] } })`
   из `@assurrussa/flint-react` или `@assurrussa/flint-vue` (либо из
   `-components/ui`).
 

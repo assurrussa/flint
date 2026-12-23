@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"maps"
 	"net/http"
+	"reflect"
 	"slices"
 	"strings"
 	"time"
@@ -62,12 +63,12 @@ func Provider(name string, generate Model) ProviderConfig {
 // provider. The host controls the prompt template while Flint enforces the
 // field allowlist, authorization rechecks and human review workflow.
 func LaravelAgent(name string, agent laravelai.Definition[string], buildPrompt func(Input) string) ProviderConfig {
+	if buildPrompt == nil {
+		return ProviderConfig{name: name}
+	}
 	return ProviderConfig{
 		name: name,
 		laravelRun: func(ctx context.Context, in Input) (string, error) {
-			if buildPrompt == nil {
-				return "", errors.New("ai: prompt builder is required")
-			}
 			prompt := buildPrompt(in)
 			if strings.TrimSpace(prompt) == "" {
 				return "", errors.New("ai: empty prompt")
@@ -91,12 +92,12 @@ func LaravelAgent(name string, agent laravelai.Definition[string], buildPrompt f
 // Flint provider. Configure the returned Pending builder (instructions, model,
 // provider, failover, etc.) without passing request secrets outside Input.
 func LaravelPrompt(name string, build func(Input) laravelai.Pending[string]) ProviderConfig {
+	if build == nil {
+		return ProviderConfig{name: name}
+	}
 	return ProviderConfig{
 		name: name,
 		laravelRun: func(ctx context.Context, in Input) (string, error) {
-			if build == nil {
-				return "", errors.New("ai: prompt builder is required")
-			}
 			resp, err := build(in).Run(ctx)
 			if err != nil {
 				return "", err
@@ -470,9 +471,8 @@ func (c Config) generate(ctx context.Context, ops operations, t Tool, q request,
 		)
 		in := Input{Task: t.Task, Locale: q.Locale, Text: text}
 		if p.laravelRun != nil {
-			laravelCtx, cancelLaravel := context.WithDeadline(ctx, deadline)
+			laravelCtx := isolatedLaravelContext(modelCtx, ctx)
 			output, err = p.laravelRun(laravelCtx, in)
-			cancelLaravel()
 		} else {
 			//nolint:contextcheck // Only the deadline and cancellation may cross the model boundary.
 			output, err = p.generate(modelCtx, in)
@@ -503,6 +503,37 @@ func (c Config) recheck(ctx context.Context, ops operations, t Tool, q request, 
 	version, _ := row["_version"].(string)
 	if current != text || version != q.Version {
 		return mcp.ErrConflict
+	}
+	return nil
+}
+
+//nolint:containedctx // Custom context.Context wrapper isolating Laravel AI runtime values from HTTP request scope.
+type laravelRuntimeContext struct {
+	context.Context
+	appCtx context.Context
+}
+
+// isolatedLaravelContext carries modelCtx's deadline/cancellation and exposes
+// only core Laravel application/AI runtime scope values from reqCtx, stripping
+// all HTTP request, session, authentication, Flint principal, and host values.
+func isolatedLaravelContext(modelCtx, reqCtx context.Context) context.Context {
+	return laravelRuntimeContext{Context: modelCtx, appCtx: reqCtx}
+}
+
+func (c laravelRuntimeContext) Value(key any) any {
+	if key == nil || c.appCtx == nil {
+		return nil
+	}
+	t := reflect.TypeOf(key)
+	if t == nil {
+		return nil
+	}
+	pkg := t.PkgPath()
+	if pkg == "go.laravel.com" ||
+		pkg == "go.laravel.com/ai" ||
+		pkg == "go.laravel.com/config" ||
+		strings.HasPrefix(pkg, "go.laravel.com/internal/") {
+		return c.appCtx.Value(key)
 	}
 	return nil
 }

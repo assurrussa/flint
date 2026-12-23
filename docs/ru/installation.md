@@ -21,6 +21,7 @@ Go-модулем `github.com/assurrussa/flint-assets` без внешних з�
 ```sh
 git clone --branch v1.0.0 https://github.com/assurrussa/flint.git
 cd flint
+make deps ui-build
 make minimal-vue
 ```
 
@@ -67,6 +68,7 @@ Analytics, AuthHub, OIDC, NotifyHub, Locks) устанавливаются от�
 Подключите предсобранный клиент `flintreact.FS()` (или `flintvue.FS()`) и
 запустите панель в `main.go`:
 
+<!-- source: testdata/first-login/main.go | package main -->
 ```go
 package main
 
@@ -78,12 +80,18 @@ import (
 
     "github.com/assurrussa/flint"
     flintreact "github.com/assurrussa/flint-assets/react"
+    flintvue "github.com/assurrussa/flint-assets/vue"
 )
 
 func main() {
+    client := flint.Client(os.Getenv("FLINT_CLIENT"))
+    assets := flintreact.FS()
+    if client == flint.Vue {
+        assets = flintvue.FS()
+    }
     panel := flint.New(flint.Config{
-        Client:   flint.React,
-        ClientFS: flintreact.FS(),
+        Client:   client,
+        ClientFS: assets,
         BasePath: os.Getenv("FLINT_BASE_PATH"),
     }, flint.IndependentAuth(), flint.Dashboard())
     if err := panel.Run(bootstrap.Options()); err != nil {
@@ -137,7 +145,7 @@ if err := panel.Run(bootstrap.Options()); err != nil {
 ## Кастомный фронтенд и Vite HMR
 
 Когда проекту нужны собственные React/Vue страницы, поля или виджеты, создайте
-фронтенд-воркспейс одной командой:
+клиентский каталог одной командой:
 
 ```sh
 go run . flint:install --client=react --ui

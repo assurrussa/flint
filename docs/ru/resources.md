@@ -60,7 +60,7 @@ panel := flint.New(cfg,
   транзакции бизнес-БД, пока сессии и RBAC остаются в базе приложения.
 - **Быстрый старт через CLI:** сгенерируйте заготовку из существующей модели:
   ```sh
-  go run . flint:make:resource Product --suggest
+  go run . flint:make:resource Product --model example.com/shop/models.Product --suggest
   ```
 
 ## Расширение ресурса

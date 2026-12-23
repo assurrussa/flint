@@ -50,11 +50,12 @@ export interface SkeletonProps {
   lines?: number
   height?: string
   width?: string
+  variant?: 'text' | 'circle' | 'rect'
 }
 
 export interface FieldDisplayProps {
   field: import('./contracts.ts').Field
   value: import('./contracts.ts').FieldValue
   record: Record<string, import('./contracts.ts').FieldValue>
-  mode: 'index' | 'detail'
+  mode: 'index' | 'detail' | 'form'
 }

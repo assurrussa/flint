@@ -170,7 +170,11 @@ func translateNoticeTextInContext(ctx context.Context, language string, custom m
 		return translated
 	}
 	if ctx != nil && text != "" {
-		if translated := safeLangGet(ctx, text); translated != "" && translated != text {
+		lookupCtx := ctx
+		if language != "" {
+			lookupCtx = lang.WithLocale(ctx, language)
+		}
+		if translated := safeLangGet(lookupCtx, text); translated != "" && translated != text {
 			return translated
 		}
 	}

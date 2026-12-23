@@ -57,9 +57,16 @@ func (s *store[T]) historySnapshot(ctx context.Context, row T) (map[string]any, 
 		}
 		ids, err := m.current(ctx, row, false)
 		if err != nil {
+			return nil, err
+		}
+		fp, err := s.effectiveFieldPolicy(ctx, &row)
+		if err != nil {
+			return nil, err
+		}
+		if !fp.canRead(m.metadata()) {
 			continue
 		}
-		pivotVals, err := m.currentPivot(ctx, row, ids, resolvedFieldPolicy{})
+		pivotVals, err := m.currentPivot(ctx, row, ids, fp)
 		if err != nil {
 			return nil, err
 		}

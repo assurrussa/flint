@@ -294,7 +294,16 @@ func checkClientBundle(s DoctorSnapshot) DoctorCheck {
 	}
 }
 
+const clientManifestCheckID = "client.manifest"
+
 func checkManifestParity(s DoctorSnapshot) DoctorCheck {
+	if s.BundleError != "" {
+		return DoctorCheck{
+			ID:      clientManifestCheckID,
+			Status:  statusWarn,
+			Message: "Skipped manifest parity check because the client bundle could not be loaded.",
+		}
+	}
 	missing := slices.Clone(s.capabilityErrors)
 	for _, page := range slices.Sorted(maps.Keys(s.RequiredPages)) {
 		if !slices.Contains(s.ManifestPages, page) {
@@ -325,14 +334,14 @@ func checkManifestParity(s DoctorSnapshot) DoctorCheck {
 	}
 	if len(missing) > 0 {
 		return DoctorCheck{
-			ID:      "client.manifest",
+			ID:      clientManifestCheckID,
 			Status:  statusFail,
 			Message: fmt.Sprintf("Client manifest is missing %d required UI component(s) or capabilities", len(missing)),
 			Details: missing,
 		}
 	}
 	return DoctorCheck{
-		ID:      "client.manifest",
+		ID:      clientManifestCheckID,
 		Status:  statusOK,
 		Message: "All required UI components and capabilities are present in the manifest",
 	}

@@ -48,11 +48,12 @@ export function PivotFieldsEditor({
                 const inputId = `${id}-pivot-${itemId}-${pf.key}`
                 const errKey = `${fieldKey}.${itemId}.${pf.key}`
                 const err = errors?.[errKey]
+                const errId = err ? `${inputId}-error` : undefined
                 const val = rowValues[pf.key]
                 const pfLabel = localized(language, pf.label, pf.labels)
                 const pfChoices = pivotChoices?.[`${fieldKey}.${pf.key}`] ?? pivotChoices?.[pf.key]
                 return (
-                  <div key={pf.key} className="flint-field" data-field-invalid={err ? '' : undefined}>
+                  <div key={pf.key} className="flint-field" data-field-invalid={err ? '' : undefined} data-required={pf.required ? '' : undefined}>
                     <label htmlFor={inputId}>{pfLabel}</label>
                     {pf.kind === 'boolean' ? (
                       <input
@@ -60,6 +61,8 @@ export function PivotFieldsEditor({
                         type="checkbox"
                         checked={val === true}
                         disabled={disabled}
+                        aria-invalid={!!err || undefined}
+                        aria-describedby={errId}
                         onChange={e => onChange(itemId, pf.key, e.currentTarget.checked)}
                       />
                     ) : pf.kind === 'select' && pfChoices ? (
@@ -67,7 +70,9 @@ export function PivotFieldsEditor({
                         id={inputId}
                         value={val == null ? '' : String(val)}
                         disabled={disabled}
+                        required={pf.required}
                         aria-invalid={!!err}
+                        aria-describedby={errId}
                         onChange={e => onChange(itemId, pf.key, e.currentTarget.value === '' && pf.nullable ? null : e.currentTarget.value)}
                       >
                         <option value="">{t('Choose an option')}</option>
@@ -81,7 +86,9 @@ export function PivotFieldsEditor({
                         type="date"
                         value={typeof val === 'string' ? val : ''}
                         disabled={disabled}
+                        required={pf.required}
                         aria-invalid={!!err}
+                        aria-describedby={errId}
                         onChange={e => onChange(itemId, pf.key, e.currentTarget.value === '' && pf.nullable ? null : e.currentTarget.value)}
                       />
                     ) : pf.kind === 'textarea' ? (
@@ -90,8 +97,10 @@ export function PivotFieldsEditor({
                         rows={2}
                         value={val == null ? '' : String(val)}
                         disabled={disabled}
+                        required={pf.required}
                         aria-invalid={!!err}
-                        onChange={e => onChange(itemId, pf.key, e.currentTarget.value)}
+                        aria-describedby={errId}
+                        onChange={e => onChange(itemId, pf.key, e.currentTarget.value === '' && pf.nullable ? null : e.currentTarget.value)}
                       />
                     ) : (
                       <input
@@ -100,11 +109,13 @@ export function PivotFieldsEditor({
                         inputMode={pf.kind === 'integer' ? 'numeric' : undefined}
                         value={val == null ? '' : String(val)}
                         disabled={disabled}
+                        required={pf.required}
                         aria-invalid={!!err}
+                        aria-describedby={errId}
                         onChange={e => onChange(itemId, pf.key, e.currentTarget.value === '' && pf.nullable ? null : e.currentTarget.value)}
                       />
                     )}
-                    {err && <p className="flint-field-error">{err}</p>}
+                    {err && <p id={errId} className="flint-field-error">{err}</p>}
                   </div>
                 )
               })}

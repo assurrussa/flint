@@ -127,9 +127,6 @@ func compileSinglePivotField(raw resource.Field) (compiledPivotField, resource.F
 		f.Filter || f.Sortable || f.ToggleFilter.Kind != "" || f.QuickCreate != nil {
 		return compiledPivotField{}, resource.Field{}, fmt.Errorf("pivot field %q only supports scalar form controls", f.Key)
 	}
-	if !f.Create && !f.Update {
-		f.Create, f.Update = true, true
-	}
 	choiceMap, err := compilePivotChoices(f)
 	if err != nil {
 		return compiledPivotField{}, resource.Field{}, err
@@ -293,6 +290,8 @@ func decodePivotEmpty(f resource.Field) (dbVal, pubVal any, problem fieldProblem
 		return false, false, fieldProblem{}
 	case resource.Integer:
 		return int64(0), "0", fieldProblem{}
+	case resource.Date:
+		return nil, nil, fieldProblem{code: invalidDateCode, message: invalidDateMessage}
 	default:
 		return "", "", fieldProblem{}
 	}
@@ -367,7 +366,7 @@ func decodePivotBool(trimmed []byte) (dbVal, pubVal any, problem fieldProblem) {
 func decodePivotDate(f resource.Field, trimmed []byte) (dbVal, pubVal any, problem fieldProblem) {
 	var text string
 	if err := json.Unmarshal(trimmed, &text); err != nil {
-		return nil, nil, fieldProblem{code: "invalid_date", message: "Enter a valid date (YYYY-MM-DD)."}
+		return nil, nil, fieldProblem{code: invalidDateCode, message: invalidDateMessage}
 	}
 	text = strings.TrimSpace(text)
 	if text == "" {
@@ -375,7 +374,7 @@ func decodePivotDate(f resource.Field, trimmed []byte) (dbVal, pubVal any, probl
 	}
 	parsed, err := date.Parse(text)
 	if err != nil {
-		return nil, nil, fieldProblem{code: "invalid_date", message: "Enter a valid date (YYYY-MM-DD)."}
+		return nil, nil, fieldProblem{code: invalidDateCode, message: invalidDateMessage}
 	}
 	canonical := parsed.String()
 	return canonical, canonical, fieldProblem{}

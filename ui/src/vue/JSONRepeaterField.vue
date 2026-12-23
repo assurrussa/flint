@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { Field, FieldValue } from '../shared/contracts.ts'
-import { createEmptyRepeaterItem, normalizeRepeaterItems, type RepeaterItem } from '../shared/extraFields.ts'
+import {
+  coerceRepeaterSubfieldValue, createEmptyRepeaterItem, isValidHexColor, normalizeRepeaterItems, type RepeaterItem,
+} from '../shared/extraFields.ts'
 import { localized } from '../shared/locale.ts'
 import { useLocale } from './locale.ts'
 import '../shared/extraFields.css'
@@ -25,6 +27,11 @@ const canAdd = computed(() => !props.disabled && (!maxItems.value || items.value
 
 function updateCell(rowIdx: number, key: string, nextVal: FieldValue) {
   emit('update:modelValue', items.value.map((item, idx) => idx === rowIdx ? { ...item, [key]: nextVal } : item))
+}
+
+function inputValue(sf: Field, cellVal: FieldValue | undefined) {
+  if (sf.kind === 'color') return typeof cellVal === 'string' && isValidHexColor(cellVal) ? cellVal : '#000000'
+  return cellVal == null ? '' : String(cellVal)
 }
 
 function move(rowIdx: number, delta: -1 | 1) {
@@ -62,14 +69,21 @@ function move(rowIdx: number, delta: -1 | 1) {
           <input v-if="sf.kind === 'boolean'" :id="`${id}-${rowIdx}-${sf.key}`" type="checkbox"
                  :disabled="disabled" :checked="item[sf.key] === true"
                  @change="updateCell(rowIdx, sf.key, ($event.currentTarget as HTMLInputElement).checked)">
+          <select v-else-if="sf.kind === 'select' && cfg?.choices?.[sf.key]" :id="`${id}-${rowIdx}-${sf.key}`"
+                  :disabled="disabled" :required="sf.required" :value="item[sf.key] == null ? '' : String(item[sf.key])"
+                  @change="updateCell(rowIdx, sf.key, ($event.currentTarget as HTMLSelectElement).value)">
+            <option value="">{{ t('Choose an option') }}</option>
+            <option v-for="c in cfg.choices[sf.key]" :key="c.value" :value="c.value">{{ c.label }}</option>
+          </select>
           <textarea v-else-if="sf.kind === 'textarea'" :id="`${id}-${rowIdx}-${sf.key}`"
                     :disabled="disabled" :required="sf.required" :value="item[sf.key] == null ? '' : String(item[sf.key])"
                     @input="updateCell(rowIdx, sf.key, ($event.currentTarget as HTMLTextAreaElement).value)" />
           <input v-else :id="`${id}-${rowIdx}-${sf.key}`"
                  :type="sf.kind === 'date' ? 'date' : sf.kind === 'color' ? 'color' : 'text'"
                  :inputmode="sf.kind === 'integer' ? 'numeric' : sf.kind === 'decimal' || sf.kind === 'float' ? 'decimal' : undefined"
-                 :disabled="disabled" :required="sf.required" :value="item[sf.key] == null ? '' : String(item[sf.key])"
-                 @input="updateCell(rowIdx, sf.key, ($event.currentTarget as HTMLInputElement).value)">
+                 :disabled="disabled" :required="sf.required" :value="inputValue(sf, item[sf.key])"
+                 @input="updateCell(rowIdx, sf.key, coerceRepeaterSubfieldValue(sf.kind, ($event.currentTarget as HTMLInputElement).value))"
+                 @blur="(sf.kind === 'integer' || sf.kind === 'float') && updateCell(rowIdx, sf.key, coerceRepeaterSubfieldValue(sf.kind, ($event.currentTarget as HTMLInputElement).value, true))">
         </div>
       </div>
     </div>

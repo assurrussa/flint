@@ -90,13 +90,17 @@ func (p *Panel) accessBootstrapCommand(prefix string) laravel.Command {
 // upgrade, listing, or diagnostic command that should remain runnable before
 // client UI assets have been built.
 func isCLIScaffoldingArgs(args []string) bool {
-	if len(args) == 0 {
-		return false
+	for _, raw := range args {
+		cmd := strings.TrimSpace(raw)
+		if cmd == "" || strings.HasPrefix(cmd, "-") {
+			continue
+		}
+		switch cmd {
+		case "list", "help", "migrate", "flint:install", "flint:prepare-ui", "flint:upgrade", "flint:doctor",
+			"flint:invitations:recover":
+			return true
+		}
+		return strings.HasPrefix(cmd, "flint:make:") || strings.HasPrefix(cmd, "flint:admin:")
 	}
-	cmd := strings.TrimSpace(args[0])
-	switch cmd {
-	case "list", "help", "flint:install", "flint:prepare-ui", "flint:upgrade", "flint:doctor":
-		return true
-	}
-	return strings.HasPrefix(cmd, "flint:make:")
+	return false
 }

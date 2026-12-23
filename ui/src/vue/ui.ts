@@ -2,6 +2,7 @@ import '../shared/tokens.css'
 import '../shared/controls.css'
 import '../shared/display.css'
 import '../shared/chart.css'
+import '../shared/feedback.css'
 
 export { default as Alert } from './Alert.vue'
 export { default as Badge } from './Badge.vue'

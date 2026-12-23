@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { computeChartGeometry, defaultChartValueFormat, type ChartSeries } from '../src/shared/chart.ts'
+import { computeBarRects, computeChartGeometry, defaultChartValueFormat, type ChartSeries } from '../src/shared/chart.ts'
 
 const sample: ChartSeries[] = [
   {
@@ -52,6 +52,15 @@ test('computeChartGeometry handles negative values and empty data safely', () =>
   const neg = computeChartGeometry([{ key: 'net', label: 'Net', points: [{ label: 'Q1', value: -15 }, { label: 'Q2', value: 18 }] }], new Set())
   assert.equal(neg.min, -20)
   assert.equal(neg.max, 20)
+  const { bars: negBars } = computeBarRects(neg, neg.series, false)
+  assert.equal(negBars.length, 2)
+  assert.ok(negBars[0]!.y >= neg.baselineY - 0.01 && negBars[0]!.height > 0, 'negative bar extends below baseline')
+  assert.ok(negBars[1]!.y < neg.baselineY && negBars[1]!.height > 0, 'positive bar extends above baseline')
+
+  const stackedGeo = computeChartGeometry(sample, new Set(), { stacked: true })
+  assert.equal(stackedGeo.max, 50)
+  const { bars: stackedBars } = computeBarRects(stackedGeo, stackedGeo.series, true)
+  assert.equal(stackedBars.length, 6)
 
   const empty = computeChartGeometry([], new Set())
   assert.deepEqual(empty.categories, [])

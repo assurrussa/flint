@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import {
-  computeChartGeometry, defaultChartValueFormat, type ChartPeriodOption, type ChartSeries, type ChartType,
+  computeBarRects, computeChartGeometry, defaultChartValueFormat,
+  type ChartPeriodOption, type ChartSeries, type ChartType,
 } from '../shared/chart.ts'
 import '../shared/chart.css'
 
@@ -11,16 +12,17 @@ const props = withDefaults(defineProps<{
   title?: string
   yLabel?: string
   height?: number
+  stacked?: boolean
   showLegend?: boolean
   showGrid?: boolean
   periods?: readonly ChartPeriodOption[]
   activePeriod?: string
-  onPeriodChange?: (period: string) => void
   formatValue?: (value: number) => string
   emptyLabel?: string
 }>(), {
   type: 'line',
   height: 220,
+  stacked: false,
   showLegend: true,
   showGrid: true,
   emptyLabel: 'No data yet.',
@@ -32,9 +34,14 @@ const hidden = ref<string[]>([])
 const activeIndex = ref<number | null>(null)
 const fmt = computed(() => props.formatValue ?? defaultChartValueFormat)
 const geo = computed(() =>
-  computeChartGeometry(props.series, new Set(hidden.value), { height: props.height, formatValue: fmt.value }),
+  computeChartGeometry(props.series, new Set(hidden.value), {
+    height: props.height,
+    stacked: props.type === 'bar' && props.stacked,
+    formatValue: fmt.value,
+  }),
 )
 const visibleSeries = computed(() => geo.value.series.filter(s => !s.hidden))
+const barLayout = computed(() => computeBarRects(geo.value, visibleSeries.value, props.stacked))
 const hasData = computed(() => geo.value.categories.length > 0 && props.series.length > 0)
 const activeCategory = computed(() => activeIndex.value !== null ? geo.value.categories[activeIndex.value] : undefined)
 
@@ -43,19 +50,12 @@ function toggleSeries(key: string) {
 }
 
 function selectPeriod(value: string) {
-  props.onPeriodChange?.(value)
   emit('periodChange', value)
 }
 
-function barGeom(catIdx: number, sIdx: number, pointY: number) {
-  const g = geo.value
-  const groupWidth = g.plotWidth / Math.max(1, g.categories.length)
-  const innerPad = Math.min(8, groupWidth * 0.14)
-  const usable = Math.max(6, groupWidth - innerPad * 2)
-  const barWidth = Math.max(4, usable / Math.max(1, visibleSeries.value.length) - 2)
-  const baselineY = g.plotTop + g.plotHeight
-  const x = g.plotLeft + catIdx * groupWidth + innerPad + sIdx * (barWidth + 2)
-  return { x, width: barWidth, height: Math.max(1, baselineY - pointY), labelX: g.plotLeft + catIdx * groupWidth + groupWidth / 2 }
+function onStageBlur(event: FocusEvent) {
+  const stage = event.currentTarget as HTMLElement | null
+  if (!stage?.contains(event.relatedTarget as Node | null)) activeIndex.value = null
 }
 </script>
 
@@ -94,7 +94,7 @@ function barGeom(catIdx: number, sIdx: number, pointY: number) {
       </div>
     </div>
 
-    <div v-else class="flint-chart-stage" @mouseleave="activeIndex = null">
+    <div v-else class="flint-chart-stage" @mouseleave="activeIndex = null" @focusout="onStageBlur">
       <svg class="flint-chart-svg" :viewBox="`0 0 ${geo.width} ${geo.height}`" role="img" :aria-label="title ?? 'Chart'">
         <text v-if="yLabel" :x="geo.plotLeft" y="10" class="flint-chart-axis-label">{{ yLabel }}</text>
         <g v-for="tick in geo.ticks" :key="tick.y">
@@ -103,20 +103,14 @@ function barGeom(catIdx: number, sIdx: number, pointY: number) {
         </g>
 
         <template v-if="type === 'bar'">
-          <g v-for="(cat, catIdx) in geo.categories" :key="cat">
-            <template v-for="(s, sIdx) in visibleSeries" :key="s.key">
-              <rect v-if="s.points[catIdx]"
-                    :x="barGeom(catIdx, sIdx, s.points[catIdx]!.y).x"
-                    :y="s.points[catIdx]!.y"
-                    :width="barGeom(catIdx, sIdx, s.points[catIdx]!.y).width"
-                    :height="barGeom(catIdx, sIdx, s.points[catIdx]!.y).height"
-                    rx="3" :fill="s.color" tabindex="0" class="flint-chart-bar"
-                    :aria-label="`${s.label} ${cat}: ${fmt(s.points[catIdx]!.value)}`"
-                    @mouseenter="activeIndex = catIdx" @focus="activeIndex = catIdx" />
-            </template>
-            <text :x="barGeom(catIdx, 0, geo.plotTop).labelX" :y="geo.height - 10"
-                  text-anchor="middle" class="flint-chart-axis-label">{{ cat }}</text>
-          </g>
+          <rect v-for="bar in barLayout.bars" :key="bar.key"
+                :x="bar.x" :y="bar.y" :width="bar.width" :height="bar.height"
+                rx="3" :fill="bar.color" tabindex="0" class="flint-chart-bar"
+                :aria-label="`${bar.seriesLabel} ${bar.category}: ${fmt(bar.value)}`"
+                @mouseenter="activeIndex = bar.catIdx" @focus="activeIndex = bar.catIdx" />
+          <text v-for="(cat, catIdx) in geo.categories" :key="cat"
+                :x="barLayout.labelCenters[catIdx]" :y="geo.height - 10"
+                text-anchor="middle" class="flint-chart-axis-label">{{ cat }}</text>
         </template>
 
         <template v-else>

@@ -29,6 +29,7 @@ function onPointer(event: PointerEvent) {
 }
 
 function onKey(event: KeyboardEvent) {
+  if (event.defaultPrevented) return
   if (event.key === 'Escape') {
     setOpen(false)
     wrapRef.value?.querySelector<HTMLButtonElement>('button')?.focus()
@@ -44,7 +45,7 @@ watch(isOpen, active => {
     document.removeEventListener('pointerdown', onPointer)
     document.removeEventListener('keydown', onKey)
   }
-})
+}, { immediate: true })
 
 onBeforeUnmount(() => {
   if (typeof document === 'undefined') return

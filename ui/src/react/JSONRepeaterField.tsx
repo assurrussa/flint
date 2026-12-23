@@ -1,5 +1,7 @@
 import type { Field, FieldValue } from '../shared/contracts.ts'
-import { createEmptyRepeaterItem, normalizeRepeaterItems, type RepeaterItem } from '../shared/extraFields.ts'
+import {
+  coerceRepeaterSubfieldValue, createEmptyRepeaterItem, isValidHexColor, normalizeRepeaterItems, type RepeaterItem,
+} from '../shared/extraFields.ts'
 import { localized } from '../shared/locale.ts'
 import { useLocale } from './locale.ts'
 import '../shared/extraFields.css'
@@ -62,20 +64,32 @@ export function JSONRepeaterField({
               const subId = `${id}-${rowIdx}-${sf.key}`
               const sfLabel = localized(language, sf.label, sf.labels)
               const cellVal = item[sf.key]
+              const choices = cfg?.choices?.[sf.key]
+              const colorVal = typeof cellVal === 'string' && isValidHexColor(cellVal) ? cellVal : '#000000'
               return (
                 <div key={sf.key} className="flint-field">
                   <label htmlFor={subId}>{sfLabel}</label>
                   {sf.kind === 'boolean' ? (
                     <input id={subId} type="checkbox" disabled={disabled} checked={cellVal === true}
                       onChange={e => updateCell(rowIdx, sf.key, e.currentTarget.checked)} />
+                  ) : sf.kind === 'select' && choices ? (
+                    <select id={subId} disabled={disabled} required={sf.required} value={cellVal == null ? '' : String(cellVal)}
+                      onChange={e => updateCell(rowIdx, sf.key, e.currentTarget.value)}>
+                      <option value="">{t('Choose an option')}</option>
+                      {choices.map(c => <option key={c.value} value={c.value}>{c.label}</option>)}
+                    </select>
                   ) : sf.kind === 'textarea' ? (
                     <textarea id={subId} disabled={disabled} required={sf.required} value={cellVal == null ? '' : String(cellVal)}
                       onChange={e => updateCell(rowIdx, sf.key, e.currentTarget.value)} />
                   ) : (
                     <input id={subId} type={sf.kind === 'date' ? 'date' : sf.kind === 'color' ? 'color' : 'text'}
                       inputMode={sf.kind === 'integer' ? 'numeric' : sf.kind === 'decimal' || sf.kind === 'float' ? 'decimal' : undefined}
-                      disabled={disabled} required={sf.required} value={cellVal == null ? '' : String(cellVal)}
-                      onChange={e => updateCell(rowIdx, sf.key, e.currentTarget.value)} />
+                      disabled={disabled} required={sf.required}
+                      value={sf.kind === 'color' ? colorVal : cellVal == null ? '' : String(cellVal)}
+                      onChange={e => updateCell(rowIdx, sf.key, coerceRepeaterSubfieldValue(sf.kind, e.currentTarget.value))}
+                      onBlur={sf.kind === 'integer' || sf.kind === 'float'
+                        ? e => updateCell(rowIdx, sf.key, coerceRepeaterSubfieldValue(sf.kind, e.currentTarget.value, true))
+                        : undefined} />
                   )}
                 </div>
               )

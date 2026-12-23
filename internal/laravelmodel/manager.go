@@ -207,6 +207,9 @@ func (s *store[T]) bindManagers(resources map[string]Compiled) error {
 			return fmt.Errorf("duplicate relation tab %q", m.Key())
 		}
 		keys[m.Key()] = true
+		for _, pf := range m.PivotFields() {
+			s.knownFields[m.Key()+"."+pf.Key] = true
+		}
 		bound = append(bound, m)
 	}
 	for _, field := range s.fields {

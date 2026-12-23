@@ -58,32 +58,38 @@ function PivotInputs({
       {fields.map(pf => {
         const inputId = `${prefix}-${pf.key}`
         const err = errors?.[pf.key]
+        const errId = err ? `${inputId}-error` : undefined
         const val = values[pf.key]
         const opts = choices?.[pf.key]
         return (
-          <div key={pf.key} className="flint-field" data-field-invalid={err ? '' : undefined}>
+          <div key={pf.key} className="flint-field" data-field-invalid={err ? '' : undefined} data-required={pf.required ? '' : undefined}>
             <label htmlFor={inputId}>{localized(language, pf.label, pf.labels)}</label>
             {pf.kind === 'boolean' ? (
               <input id={inputId} type="checkbox" checked={val === true} disabled={disabled}
+                aria-invalid={!!err || undefined} aria-describedby={errId}
                 onChange={e => onChange(pf.key, e.currentTarget.checked)} />
             ) : pf.kind === 'select' && opts ? (
               <select id={inputId} value={val == null ? '' : String(val)} disabled={disabled}
+                required={pf.required} aria-invalid={!!err || undefined} aria-describedby={errId}
                 onChange={e => onChange(pf.key, e.currentTarget.value === '' && pf.nullable ? null : e.currentTarget.value)}>
                 <option value="">{t('Choose an option')}</option>
                 {opts.map(c => <option key={c.value} value={c.value}>{c.label}</option>)}
               </select>
             ) : pf.kind === 'date' ? (
               <input id={inputId} type="date" value={typeof val === 'string' ? val : ''} disabled={disabled}
+                required={pf.required} aria-invalid={!!err || undefined} aria-describedby={errId}
                 onChange={e => onChange(pf.key, e.currentTarget.value === '' && pf.nullable ? null : e.currentTarget.value)} />
             ) : pf.kind === 'textarea' ? (
               <textarea id={inputId} rows={2} value={val == null ? '' : String(val)} disabled={disabled}
-                onChange={e => onChange(pf.key, e.currentTarget.value)} />
+                required={pf.required} aria-invalid={!!err || undefined} aria-describedby={errId}
+                onChange={e => onChange(pf.key, e.currentTarget.value === '' && pf.nullable ? null : e.currentTarget.value)} />
             ) : (
               <input id={inputId} type="text" inputMode={pf.kind === 'integer' ? 'numeric' : undefined}
                 value={val == null ? '' : String(val)} disabled={disabled}
+                required={pf.required} aria-invalid={!!err || undefined} aria-describedby={errId}
                 onChange={e => onChange(pf.key, e.currentTarget.value === '' && pf.nullable ? null : e.currentTarget.value)} />
             )}
-            {err && <p className="flint-field-error">{err}</p>}
+            {err && <p id={errId} className="flint-field-error">{err}</p>}
           </div>
         )
       })}
@@ -109,6 +115,9 @@ function Table({ tab, active, refresh, cancel, renderForm }: TableProps) {
   const dialog = useRef<HTMLDialogElement>(null)
   const pivotDialog = useRef<HTMLDialogElement>(null)
   const attachButton = useRef<HTMLButtonElement>(null)
+  const pivotTrigger = useRef<HTMLButtonElement | null>(null)
+  const writingRef = useRef(false)
+  writingRef.current = !!writing
   useLayoutEffect(() => {
     const element = dialog.current
     if (!element) return
@@ -119,7 +128,9 @@ function Table({ tab, active, refresh, cancel, renderForm }: TableProps) {
   useLayoutEffect(() => {
     const element = pivotDialog.current
     if (!element) return
-    return openFormDialog(element, () => table.closePivot())
+    return openFormDialog(element, () => {
+      if (!writingRef.current) table.closePivot()
+    }, pivotTrigger.current ?? undefined)
   }, [editingPivot, table])
   const fields = page && relationRows(page, language, !!renderForm, tab, picker)
   const search = page && resourceSearch(page.resource)
@@ -168,7 +179,10 @@ function Table({ tab, active, refresh, cancel, renderForm }: TableProps) {
       actionsLabel={t('Actions')} emptyLabel={t('No records found.')}
       renderActions={fields.rows.some(row => row.actions.length > 0) ? row => <div className="datagrid-action-list">
         {row.actions.map(action => <button key={action.key} type="button" className="flint-button flint-button-secondary"
-          disabled={busy} onClick={() => void table.action(row, action.key)}>{action.label}</button>)}
+          disabled={busy} onClick={event => {
+            if (action.key === 'pivot') pivotTrigger.current = event.currentTarget
+            void table.action(row, action.key)
+          }}>{action.label}</button>)}
       </div> : undefined}
       renderCell={(row, column) => column.image
         ? <GridImage value={row.values[column.key]} display={column.image} alt={column.label} />
@@ -183,6 +197,7 @@ function Table({ tab, active, refresh, cancel, renderForm }: TableProps) {
           disabled={busy || (selected.length >= maxRelationSelection && !selected.includes(row.id))}
           checked={selected.includes(row.id)} onChange={() => table.select(row.id)} />
       </label> : undefined} />}
+    {cancel && pivotErrors?._form && !error && <p role="alert" className="flint-alert">{t(pivotErrors._form)}</p>}
     {cancel && !!tab.pivotFields?.length && (
       <PivotInputs
         prefix={`attach-pivot-${tab.key}`}
@@ -208,6 +223,7 @@ function Table({ tab, active, refresh, cancel, renderForm }: TableProps) {
             e.stopPropagation()
             void table.updatePivot(editingPivot.pivotUrl!, editPivotValues)
           }}>
+            {(error || pivotErrors?._form) && <p role="alert" className="flint-alert">{t(error || pivotErrors?._form || '')}</p>}
             <PivotInputs
               prefix={`edit-pivot-${tab.key}-${editingPivot.id}`}
               fields={tab.pivotFields}

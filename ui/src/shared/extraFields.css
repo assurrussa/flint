@@ -44,6 +44,16 @@
     align-items: center;
   }
 
+  .flint-kv-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+  }
+
+  .flint-kv-row input[data-duplicate] {
+    border-color: var(--flint-danger, #b91c1c);
+  }
+
   .flint-kv-header {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
@@ -252,6 +262,7 @@
     padding: 0.625rem 0.5rem;
     text-align: right;
     user-select: none;
+    overflow: hidden;
     color: var(--flint-muted);
     border-right: 1px solid var(--flint-border);
     background: var(--flint-surface-muted, color-mix(in srgb, var(--flint-ink) 3%, transparent));
@@ -285,4 +296,26 @@
   .flint-tok-comment { color: var(--flint-muted); font-style: italic; }
   .flint-tok-key { color: var(--flint-info, #0284c7); }
   .flint-tok-tag { color: var(--flint-danger, #b91c1c); }
+
+  @media (pointer: coarse), (max-width: 720px) {
+    .flint-color-swatch-input {
+      inline-size: 44px;
+      block-size: 44px;
+    }
+
+    .flint-kv-actions button,
+    .flint-json-repeater-actions button,
+    .flint-md-btn {
+      min-inline-size: 44px;
+      min-block-size: 44px;
+    }
+
+    .flint-tag-chip button {
+      min-inline-size: 44px;
+      min-block-size: 44px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+  }
 }

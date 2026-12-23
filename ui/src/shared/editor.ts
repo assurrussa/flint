@@ -390,7 +390,8 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
 
   function clearError(key: string) {
     if (!Object.hasOwn(state.errors, key)) return
-    if (!wizard && !form && !state.section && !fields.some(f => f.key === key && f.precognitive)) return
+    const isPivotError = key.includes('.') && fields.some(f => !!f.pivotFields?.length && key.startsWith(f.key + '.'))
+    if (!wizard && !form && !state.section && !isPivotError && !fields.some(f => f.key === key && f.precognitive)) return
     const errors = { ...state.errors }
     const errorCodes = { ...state.errorCodes }
     const errorParams = { ...state.errorParams }

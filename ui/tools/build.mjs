@@ -187,13 +187,16 @@ function resolveRegistries(client, options, root) {
     ? discoverPages(resolve(root, options.pagesDir), extension, options.pages ?? {})
     : {}
   const discoveredFields = options.fieldsDir
-    ? discoverNamed(resolve(root, options.fieldsDir), extension, 'app.field', 'Field', options.fields ?? {})
+    ? discoverNamed(resolve(root, options.fieldsDir), extension, 'app.field', 'Field', { ...options.cells, ...options.fields })
+    : {}
+  const discoveredCells = options.cellsDir
+    ? discoverNamed(resolve(root, options.cellsDir), extension, 'app.cell', 'Cell', { ...options.fields, ...options.cells })
     : {}
   const discoveredWidgets = options.widgetsDir
     ? discoverNamed(resolve(root, options.widgetsDir), extension, 'app.widget', 'Widget', options.slots ?? {})
     : {}
   const discoveredByKind = {
-    fields: discoveredFields,
+    fields: { ...discoveredFields, ...discoveredCells },
     pages: discoveredPages,
     slots: discoveredWidgets,
   }
@@ -211,7 +214,9 @@ function resolveRegistries(client, options, root) {
   const sources = Object.create(null)
   for (const [kind, builtin] of Object.entries(defaults)) {
     // Preserve explicit app overrides, including false, for built-in and local components.
-    const local = { ...discoveredByKind[kind], ...options[kind] }
+    const local = kind === 'fields'
+      ? { ...discoveredByKind[kind], ...options.cells, ...options.fields }
+      : { ...discoveredByKind[kind], ...options[kind] }
     const owners = new Map(Object.keys(builtin).map(name => [name, 'Flint']))
     for (const name of Object.keys(local)) owners.set(name, 'application')
     for (const ext of options.extensions ?? []) {
@@ -286,7 +291,7 @@ function flintRegistry(client, options) {
       refresh()
     },
     configureServer(server) {
-      const watchedDirs = [options.pagesDir, options.fieldsDir, options.widgetsDir]
+      const watchedDirs = [options.pagesDir, options.fieldsDir, options.cellsDir, options.widgetsDir]
         .filter(Boolean)
         .map(dir => normalizePath(resolve(root, dir)))
       if (watchedDirs.length) {

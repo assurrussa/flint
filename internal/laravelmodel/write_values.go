@@ -263,7 +263,7 @@ func normalizeColorValue(value reflect.Value, required bool) fieldProblem {
 		target = target.Elem()
 	}
 	if target.Kind() != reflect.String {
-		return fieldProblem{code: "invalid_color", message: "Provide a valid #RRGGBB hex color."}
+		return fieldProblem{code: invalidColorCode, message: "Provide a valid #RRGGBB hex color."}
 	}
 	trimmed := strings.TrimSpace(target.String())
 	if trimmed == "" {
@@ -276,7 +276,7 @@ func normalizeColorValue(value reflect.Value, required bool) fieldProblem {
 		return fieldProblem{}
 	}
 	if !isValidHexColor(trimmed) {
-		return fieldProblem{code: "invalid_color", message: "Provide a valid #RRGGBB hex color."}
+		return fieldProblem{code: invalidColorCode, message: "Provide a valid #RRGGBB hex color."}
 	}
 	if target.CanSet() {
 		target.SetString(strings.ToLower(trimmed))

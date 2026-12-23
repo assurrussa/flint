@@ -4,9 +4,9 @@
 добавить собственные React или Vue страницы, редакторы полей и виджеты дашборда
 — сохраняя общую оболочку, навигацию, права доступа и хлебные крошки Flint.
 
-## 1. Инициализация клиентского воркспейса
+## 1. Инициализация клиентского каталога
 
-Создайте готовый воркспейс с настроенным `vite.config.ts` и `tsconfig.json`:
+Создайте готовый клиентский каталог с настроенным `vite.config.ts` и `tsconfig.json`:
 
 ```sh
 go run . flint:install --client=react --ui
@@ -43,7 +43,7 @@ export default defineConfig(() => flintBuild('react', {
 ```
 
 Для Vue замените `'react'` на `'vue'` и импортируйте `flintBuild` из
-`@assurrussa/flint-vue/build`. Поддерживаются и явные мапы (`pages`, `fields`,
+`@assurrussa/flint-vue/build`. Поддерживаются и явные карты (`pages`, `fields`,
 `cells`, `slots`) для нестандартных идентификаторов и путей.
 
 ## 3. Генерация через Artisan CLI
@@ -65,7 +65,7 @@ func AnalyticsPage(authorize func(*web.Request) error) flint.Module {
         Path:      "/analytics",
         Component: "Analytics",
         Title:     "Аналитика",
-        Icon:      "chart",
+        Icon:      "dashboard",
         Authorize: authorize,
         Load: func(r *web.Request) (any, error) {
             return map[string]any{"summary": loadSummary(r.Context())}, nil

@@ -94,7 +94,7 @@ func notifyRecipient(ctx context.Context, panel *flint.Panel, recipient flint.Pr
 запроса:
 
 - `flint.PrincipalFrom(ctx)` — извлекает текущего подтверждённого `Principal`.
-- `flint.Can(r, "orders.export")` и `flint.CheckPermission(r, "orders.export")` —
+- `flint.Can(r.Context(), "orders.export")` и `flint.CheckPermission(r.Context(), "orders.export")` —
   проверяют разрешение текущего пользователя.
 - `flint.PanelURL(r, "/orders")` и `flint.PanelMutationURL(r, "/orders/1/approve")` —
   формируют корректные ссылки с учётом `BasePath`.

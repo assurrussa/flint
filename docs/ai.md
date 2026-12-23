@@ -66,7 +66,7 @@ To preview a translation, enter the post ID from the edit URL in
 choose a language. This example adds a sample language prefix.
 
 The [Starter source](../examples/starter/bootstrap/assistant.go) registers
-an `ai.Section` with its own read permission and a host-owned `MCPSection`.
+an `ai.Section` with its own read permission and a host-owned `mcp.Section`.
 The read callback checks the author and returns the saved body and revision.
 Flint checks the permission, record and revision again before showing a
 draft. The external [MCP](mcp.md) section still exposes only IDs and titles.

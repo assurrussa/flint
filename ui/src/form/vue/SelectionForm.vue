@@ -14,12 +14,37 @@ onUnmounted(() => release?.())
 const emit = defineEmits<{ change: [key: string, value: FormValue], selection: [key: string, values: string[]], keyvalue: [key: string, value: Record<string, string>], submit: [] }>()
 const prefix = useId()
 const rejected = ref<string>()
+const drafts = ref<Record<string, string>>({})
 const controls = computed(() => formControls(props, prefix, rejected.value))
 function edit(field: ReturnType<typeof formControls>[number], event: Event) {
   const input = event.target as HTMLInputElement | HTMLTextAreaElement
   const accepted = acceptText(field, field.value, input)
   rejected.value = accepted ? undefined : field.key
   if (accepted) emit('change', field.key, input.value)
+}
+function editTags(key: string, event: Event) {
+  const raw = (event.target as HTMLInputElement).value
+  drafts.value = { ...drafts.value, [key]: raw }
+  emit('selection', key, raw.split(',').map(item => item.trim()).filter(Boolean))
+}
+function editKeyValue(key: string, event: Event) {
+  const raw = (event.target as HTMLTextAreaElement).value
+  drafts.value = { ...drafts.value, [key]: raw }
+  const next: Record<string, string> = Object.create(null) as Record<string, string>
+  for (const line of raw.split('\n')) {
+    const sep = line.indexOf('=')
+    if (sep <= 0) continue
+    const k = line.slice(0, sep).trim()
+    if (!k) continue
+    Object.defineProperty(next, k, { value: line.slice(sep + 1).trim(), enumerable: true, configurable: true, writable: true })
+  }
+  emit('keyvalue', key, next)
+}
+function clearDraft(key: string) {
+  if (!Object.hasOwn(drafts.value, key)) return
+  const next = { ...drafts.value }
+  delete next[key]
+  drafts.value = next
 }
 </script>
 
@@ -42,11 +67,11 @@ function edit(field: ReturnType<typeof formControls>[number], event: Event) {
           </select>
         </slot>
         <input v-else-if="field.kind === 'tags'" v-bind="field.attrs" type="text" :readonly="field.readOnly"
-               :value="field.selected.join(', ')"
-               @input="emit('selection', field.key, ($event.target as HTMLInputElement).value.split(',').map(item => item.trim()).filter(Boolean))">
+               :value="Object.hasOwn(drafts, field.key) ? drafts[field.key] : field.selected.join(', ')"
+               @input="editTags(field.key, $event)" @blur="clearDraft(field.key)">
         <textarea v-else-if="field.kind === 'keyvalue'" v-bind="field.attrs" rows="4" :readonly="field.readOnly"
-                  :value="field.entries.map(item => `${item.key}=${item.value}`).join('\n')"
-                  @input="emit('keyvalue', field.key, Object.fromEntries(($event.target as HTMLTextAreaElement).value.split('\n').map(l => l.split('=')).filter(p => p.length >= 2 && p[0]!.trim()).map(p => [p[0]!.trim(), p.slice(1).join('=').trim()])))" />
+                  :value="Object.hasOwn(drafts, field.key) ? drafts[field.key] : field.entries.map(item => `${item.key}=${item.value}`).join('\n')"
+                  @input="editKeyValue(field.key, $event)" @blur="clearDraft(field.key)" />
         <select v-else-if="field.kind === 'select'" v-bind="field.attrs" :value="field.value"
           @change="emit('change', field.key, ($event.target as HTMLSelectElement).value)">
           <option v-if="field.blank" value="">{{ field.placeholder || '—' }}</option>

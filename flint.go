@@ -9,6 +9,7 @@ import (
 	"maps"
 	"os"
 	"slices"
+	"strings"
 	"sync/atomic"
 
 	audit "github.com/assurrussa/laravel-go-audit"
@@ -462,6 +463,14 @@ func newPanel(cfg Config, modules []Module) *Panel {
 	registerPanelBridge()
 	cfg.UploadProfiles = maps.Clone(cfg.UploadProfiles)
 	cfg.ViteEntries = slices.Clone(cfg.ViteEntries)
+	if len(cfg.Icons) > 0 {
+		clonedIcons := make(map[string]IconSpec, len(cfg.Icons))
+		for k, v := range cfg.Icons {
+			v.Paths = slices.Clone(v.Paths)
+			clonedIcons[k] = v
+		}
+		cfg.Icons = clonedIcons
+	}
 	for name, upload := range cfg.UploadProfiles {
 		upload.MediaTypes = slices.Clone(upload.MediaTypes)
 		cfg.UploadProfiles[name] = upload
@@ -596,6 +605,19 @@ func (p *Panel) Register(registrar *laravel.Registrar) error {
 	if p.setupUsesBuiltInAccess() {
 		registrar.Migrations(bindMigrationPrefix(rbacsql.Migrations(), prefix)...)
 	}
+	if p.config.independentAuth {
+		registrar.Migrations(bindMigrationPrefix(adminauth.Migrations(), prefix)...)
+		registrar.Migrations(bindMigrationPrefix(rbacsql.AdminSetupMigrations(), prefix)...)
+		if p.config.adminSSO != nil {
+			registrar.Migrations(bindMigrationPrefix(p.config.adminSSO.LinkMigrations(), prefix)...)
+			registrar.Migrations(p.config.adminSSO.Migrations()...)
+		}
+	}
+	handler.config.TablePrefix = prefix
+	handler.operations.prefix = prefix
+	if err := handler.registry.RegisterPackages(registrar); err != nil {
+		return err
+	}
 	if bundleErrText != "" {
 		// CLI scaffolding mode only: never mount HTTP routes with an unverified client bundle.
 		return nil
@@ -609,11 +631,6 @@ func (p *Panel) Register(registrar *laravel.Registrar) error {
 			}
 		})
 	}
-	handler.config.TablePrefix = prefix
-	handler.operations.prefix = prefix
-	if err := handler.registry.RegisterPackages(registrar); err != nil {
-		return err
-	}
 	register := func(router *routing.Router, cfg *config.Config) {
 		handler.register(router, cfg)
 		// Laravel also calls Register when collecting migrations. Publish only
@@ -622,12 +639,6 @@ func (p *Panel) Register(registrar *laravel.Registrar) error {
 		p.operations.Store(handler.operations)
 	}
 	if p.config.independentAuth {
-		registrar.Migrations(bindMigrationPrefix(adminauth.Migrations(), prefix)...)
-		registrar.Migrations(bindMigrationPrefix(rbacsql.AdminSetupMigrations(), prefix)...)
-		if p.config.adminSSO != nil {
-			registrar.Migrations(bindMigrationPrefix(p.config.adminSSO.LinkMigrations(), prefix)...)
-			registrar.Migrations(p.config.adminSSO.Migrations()...)
-		}
 		registrar.Bare(func(router *routing.Router, _ *config.Config) {
 			modadminauth.RegisterFormScripts(router, p.config.BasePath, nativeFormScripts)
 		})
@@ -733,8 +744,56 @@ func (p *Panel) validate() error {
 			return fmt.Errorf("flint: independent authentication uses %s", p.URL(panelweb.AdminLoginPath))
 		}
 	}
+	return validateIcons(p.config.Icons)
+}
 
+func validateIcons(icons map[string]IconSpec) error {
+	for name, spec := range icons {
+		if strings.TrimSpace(name) == "" || len(name) > 64 {
+			return fmt.Errorf("flint: invalid icon name %q", name)
+		}
+		if spec.ViewBox != "" && !validIconViewBox(spec.ViewBox) {
+			return fmt.Errorf("flint: icon %q has invalid viewBox %q", name, spec.ViewBox)
+		}
+		if len(spec.Paths) == 0 || len(spec.Paths) > 32 {
+			return fmt.Errorf("flint: icon %q requires 1–32 SVG paths", name)
+		}
+		for _, path := range spec.Paths {
+			trimmed := strings.TrimSpace(path)
+			if trimmed == "" || len(trimmed) > 8192 || !validSVGPathData(trimmed) {
+				return fmt.Errorf("flint: icon %q contains an invalid SVG path", name)
+			}
+		}
+	}
 	return nil
+}
+
+func validIconViewBox(v string) bool {
+	parts := strings.Fields(v)
+	if len(parts) != 4 {
+		return false
+	}
+	for _, part := range parts {
+		for _, r := range part {
+			if (r < '0' || r > '9') && r != '.' && r != '-' && r != '+' {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+func validSVGPathData(d string) bool {
+	for _, r := range d {
+		switch {
+		case r >= '0' && r <= '9':
+		case r == ' ' || r == '\t' || r == '\n' || r == '\r' || r == ',' || r == '.' || r == '-' || r == '+':
+		case strings.ContainsRune("MmLlHhVvCcSsQqTtAaZz", r):
+		default:
+			return false
+		}
+	}
+	return true
 }
 
 type compileContext struct {

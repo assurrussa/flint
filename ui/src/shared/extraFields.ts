@@ -14,12 +14,24 @@ export function objectToPairs(value: unknown): KeyValuePair[] {
 }
 
 export function pairsToObject(pairs: readonly KeyValuePair[]): Record<string, string> {
-  const out: Record<string, string> = {}
+  const out: Record<string, string> = Object.create(null) as Record<string, string>
   for (const pair of pairs) {
     const key = pair.key.trim()
-    if (key) out[key] = pair.value
+    if (key) Object.defineProperty(out, key, { value: pair.value, enumerable: true, configurable: true, writable: true })
   }
   return out
+}
+
+export function duplicateKeyValueKeys(pairs: readonly KeyValuePair[]): Set<string> {
+  const seen = new Set<string>()
+  const dups = new Set<string>()
+  for (const pair of pairs) {
+    const key = pair.key.trim()
+    if (!key) continue
+    if (seen.has(key)) dups.add(key)
+    else seen.add(key)
+  }
+  return dups
 }
 
 const HEX_COLOR = /^#[0-9a-fA-F]{6}$/
@@ -72,7 +84,28 @@ export function createEmptyRepeaterItem(fields: readonly Field[]): RepeaterItem 
   for (const field of fields) {
     if (field.kind === 'boolean') item[field.key] = false
     else if (field.kind === 'tags' || field.kind === 'multiselect') item[field.key] = []
+    else if (field.kind === 'color') item[field.key] = '#000000'
     else item[field.key] = ''
   }
   return item
+}
+
+export function coerceRepeaterSubfieldValue(kind: string, raw: string, finalize = false): FieldValue {
+  if (kind === 'integer') {
+    const trimmed = raw.trim()
+    if (trimmed === '') return ''
+    if (/^-?\d+$/.test(trimmed)) {
+      const parsed = Number.parseInt(trimmed, 10)
+      if (Number.isSafeInteger(parsed) && (finalize || String(parsed) === trimmed)) return parsed
+    }
+    return raw
+  }
+  if (kind === 'float') {
+    const trimmed = raw.trim()
+    if (trimmed === '') return ''
+    const parsed = Number(trimmed)
+    if (Number.isFinite(parsed) && (finalize || String(parsed) === trimmed)) return parsed
+    return raw
+  }
+  return raw
 }

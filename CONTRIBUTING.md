@@ -6,10 +6,11 @@ the server allows; React and Vue should not duplicate authorization.
 
 ## Run locally
 
-Use the Go version in [go.mod](go.mod). The minimal demo needs no separate
-frontend build:
+Use the Go version in [go.mod](go.mod). From a fresh source checkout, build the
+local UI bundles once before starting the minimal demo:
 
 ```sh
+make deps ui-build
 make minimal-react
 # Or use Vue:
 make minimal-vue
@@ -104,7 +105,7 @@ For integration packages, link the package README directly.
 ## Check the documentation
 
 Use Node 24, Go from `go.mod` and Python 3. From the repository root, run
-`make deps docs-deps browser-install` once, followed by `make docs-check`.
+`make deps docs-deps ui-build browser-install` once, followed by `make docs-check`.
 This runs the guide and example checks locally. The
 [Documentation workflow](https://github.com/assurrussa/flint/actions/workflows/docs.yml)
 checks each pull request into `main`. It runs `make docs-check` and

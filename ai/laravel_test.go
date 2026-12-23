@@ -95,3 +95,31 @@ func TestLaravelPromptProviderSupportsReviewAndRevocation(t *testing.T) {
 		t.Fatalf("expected ErrForbidden after revocation, got %v", err)
 	}
 }
+
+func TestLaravelProvidersValidateNilBuildersAndIsolateRequestContext(t *testing.T) {
+	agent := laravelai.Agent("flint-check")
+	cfgNilAgent := Config{
+		Tools:     []Tool{Action("posts", "title", "rewrite")},
+		Authorize: func(context.Context, Tool, string) error { return nil },
+		Providers: []ProviderConfig{LaravelAgent("nil-agent", agent, nil).Allow("posts", "title")},
+	}
+	if err := cfgNilAgent.validate(); err == nil {
+		t.Fatal("expected nil buildPrompt in LaravelAgent to fail validation")
+	}
+
+	cfgNilPrompt := Config{
+		Tools:     []Tool{Action("posts", "title", "rewrite")},
+		Authorize: func(context.Context, Tool, string) error { return nil },
+		Providers: []ProviderConfig{LaravelPrompt("nil-prompt", nil).Allow("posts", "title")},
+	}
+	if err := cfgNilPrompt.validate(); err == nil {
+		t.Fatal("expected nil build in LaravelPrompt to fail validation")
+	}
+
+	type secretKey struct{}
+	reqCtx := context.WithValue(context.Background(), secretKey{}, "top-secret-principal")
+	isolated := isolatedLaravelContext(context.Background(), reqCtx)
+	if isolated.Value(secretKey{}) != nil {
+		t.Fatal("expected isolatedLaravelContext to strip non-Laravel request context values")
+	}
+}

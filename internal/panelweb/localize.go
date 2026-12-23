@@ -123,6 +123,11 @@ func LocalizeDescriptor(ctx context.Context, desc resource.Descriptor) resource.
 			if len(f.PivotFields) > 0 {
 				f.PivotFields = LocalizeFields(ctx, fieldPrefix+".pivot", f.PivotFields)
 			}
+			if f.JSONRepeater != nil && len(f.JSONRepeater.Fields) > 0 {
+				rep := *f.JSONRepeater
+				rep.Fields = LocalizeFields(ctx, fieldPrefix+".fields", rep.Fields)
+				f.JSONRepeater = &rep
+			}
 			fields[i] = f
 		}
 		desc.Fields = fields

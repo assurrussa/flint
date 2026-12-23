@@ -26,6 +26,7 @@ repository and start the minimal example:
 ```sh
 git clone --branch v1.0.0 https://github.com/assurrussa/flint.git
 cd flint
+make deps ui-build
 make minimal-vue
 ```
 
@@ -159,7 +160,8 @@ Laravel Go module. Keep your site's login form, session guard and routes. Omit
 
 ```go
 panel := flint.New(flint.Config{
-    Client:    flint.Client(os.Getenv("FLINT_CLIENT")),
+    Client:    flint.React,
+    ClientFS:  flintreact.FS(),
     BasePath:  os.Getenv("FLINT_BASE_PATH"),
     LoginURL:  "/staff/sign-in",
     Authorize: authorizeStaff,

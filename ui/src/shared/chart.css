@@ -382,6 +382,14 @@
     animation: flint-skeleton-shimmer 1.4s ease-in-out infinite;
   }
 
+  .flint-skeleton[data-variant='circle'] {
+    border-radius: 9999px;
+  }
+
+  .flint-skeleton[data-variant='rect'] {
+    border-radius: var(--flint-radius, 8px);
+  }
+
   @keyframes flint-skeleton-shimmer {
     0% { background-position: 200% 0; }
     100% { background-position: -200% 0; }

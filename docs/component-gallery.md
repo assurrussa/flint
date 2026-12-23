@@ -28,7 +28,10 @@ In **Field options**, compare the simple list and local search, then type
 `LT` into **Server search by SKU**. The server searches a fixed set of
 examples. Paste 315 characters into **Summary** with **Strict limit** off
 and then on. Hiding the counter keeps the limit and its errors active.
-**Reset example** restores the initial selections and rating as well as the text.
+Try the interactive **Brand color** (`Color`) and **Metadata** (`KeyValue`)
+controls, or toggle **Show Markdown & Code editors** to load the lazy
+`Markdown` and `Code` chunks on demand. **Reset example** restores the initial
+selections, structured fields, rating and text.
 
 | Task | Components to try |
 | --- | --- |

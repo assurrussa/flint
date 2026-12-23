@@ -37,9 +37,10 @@ const customFields = registeredFields as Record<string, ComponentType<ReactField
 
 const TranslationDraft = lazy(() => import('./TranslationDraft.tsx'))
 
-export function EditorField({ prefix, field, slug, translation, previewAside, choices, allowEmptySelection, searchUrl, tagCreate, treeUrl, gallery, onGallerySaved, searchDisabled, images, videoChoicesUrl, mediaUpload, value, error, disabled, readOnlyFile, onChange, onFile, selectedFile, upload, pending, onAdopt, savedProcessing, onRetry, retryProcessing, removal, canProcess, processingRequired, toggleRemoval, pivotValues, pivotChoices, pivotErrors, onPivotChange, quickCreate, onQuickCreated }: {
+export function EditorField({ prefix, field, record, slug, translation, previewAside, choices, allowEmptySelection, searchUrl, tagCreate, treeUrl, gallery, onGallerySaved, searchDisabled, images, videoChoicesUrl, mediaUpload, value, error, disabled, readOnlyFile, onChange, onFile, selectedFile, upload, pending, onAdopt, savedProcessing, onRetry, retryProcessing, removal, canProcess, processingRequired, toggleRemoval, pivotValues, pivotChoices, pivotErrors, onPivotChange, quickCreate, onQuickCreated }: {
   prefix: string
   field: Field
+  record?: import('../shared/contracts.ts').Values
   slug?: SlugControl
   translation?: import('../shared/assistant.ts').TranslationTarget
   previewAside: boolean
@@ -136,7 +137,7 @@ export function EditorField({ prefix, field, slug, translation, previewAside, ch
       {field.upload ? <ResourceFileField id={id} label={label} previewAside={previewAside} config={field.upload}
         required={field.required} errorId={errorID} disabled={disabled} readOnly={readOnlyFile} current={typeof value === 'string' ? value : undefined}
         selected={selectedFile} upload={upload} pending={pending} adopt={onAdopt} savedProcessing={savedProcessing} removal={removal} canProcess={canProcess} processingRequired={processingRequired} select={onFile} retry={onRetry} retryProcessing={retryProcessing} toggleRemoval={toggleRemoval} />
-        : Custom ? <Custom id={id} field={field} choices={choices} value={customFieldValue(field.kind, value)} disabled={disabled}
+        : Custom ? <Custom id={id} field={field} choices={choices} record={record} mode="form" value={customFieldValue(field.kind, value)} disabled={disabled}
         invalid={!!error} errorId={errorID} onChange={onChange} />
         : field.rating ? <Suspense fallback={null}><Rating {...field.rating} id={id} label={label} value={String(value ?? '')}
             errorId={errorID} disabled={disabled} onChange={onChange} /></Suspense>

@@ -79,7 +79,7 @@ NumberRange filters a floating-point column by an inclusive "min..max" range, re
 
 `func ParseMultiValues(raw string, allowed map[string]struct{}) ([]string, error)` · [Source](../../crud/filters.go#L121)
 
-ParseMultiValues splits a comma-separated multi-select filter parameter, validates against allowed (when non-empty), and returns unique values.
+ParseMultiValues splits a comma-separated multi-select filter parameter, validates against allowed (when non-nil), and returns unique values.
 
 ### Scope
 

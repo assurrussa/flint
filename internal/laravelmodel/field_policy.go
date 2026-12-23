@@ -187,21 +187,30 @@ func (fp resolvedFieldPolicy) digest(fields []resource.Field) string {
 	if !fp.restricted {
 		return ""
 	}
-	buf := make([]byte, len(fields))
-	for i, f := range fields {
-		var bits byte
-		if fp.canRead(f) {
-			bits |= 4
+	buf := make([]byte, 0, len(fields))
+	for _, f := range fields {
+		buf = append(buf, fp.fieldBits(f))
+		for _, pf := range f.PivotFields {
+			scoped := pf
+			scoped.Key = f.Key + "." + pf.Key
+			buf = append(buf, fp.fieldBits(scoped))
 		}
-		if fp.canCreate(f) {
-			bits |= 2
-		}
-		if fp.canUpdate(f) {
-			bits |= 1
-		}
-		buf[i] = '0' + bits
 	}
 	return string(buf)
+}
+
+func (fp resolvedFieldPolicy) fieldBits(f resource.Field) byte {
+	var bits byte
+	if fp.canRead(f) {
+		bits |= 4
+	}
+	if fp.canCreate(f) {
+		bits |= 2
+	}
+	if fp.canUpdate(f) {
+		bits |= 1
+	}
+	return '0' + bits
 }
 
 func (s *store[T]) fieldByKey(key string) (resource.Field, bool) {

@@ -17,12 +17,18 @@ export function DropdownMenu({ label, icon, items, align = 'start' }: DropdownMe
       if (wrapRef.current && !wrapRef.current.contains(event.target as Node)) setOpen(false)
     }
     function onKey(event: KeyboardEvent) {
+      if (event.defaultPrevented) return
       if (event.key === 'Escape') {
         setOpen(false)
         wrapRef.current?.querySelector<HTMLButtonElement>('button')?.focus()
         return
       }
+      if (event.key === 'Tab') {
+        setOpen(false)
+        return
+      }
       if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return
+      if (!wrapRef.current?.contains(document.activeElement)) return
       const buttons = menuButtons()
       if (!buttons.length) return
       event.preventDefault()
@@ -55,7 +61,11 @@ export function DropdownMenu({ label, icon, items, align = 'start' }: DropdownMe
               {item.separatorBefore && <div className="flint-dropdown-separator" role="separator" />}
               <button type="button" role="menuitem" className="flint-dropdown-item"
                 disabled={item.disabled} data-tone={item.tone === 'danger' ? 'danger' : undefined}
-                onClick={() => { setOpen(false); item.onSelect?.() }}>
+                onClick={() => {
+                  setOpen(false)
+                  wrapRef.current?.querySelector<HTMLButtonElement>('button')?.focus()
+                  item.onSelect?.()
+                }}>
                 {item.icon && <Icon name={item.icon} />}
                 <span>{item.label}</span>
               </button>

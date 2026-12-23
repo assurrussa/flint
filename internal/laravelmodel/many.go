@@ -130,7 +130,7 @@ func (m ManyRelation[T, R]) validateField() error {
 	return nil
 }
 
-func (m ManyRelation[T, R]) bind() (_ manyBinding[T], err error) {
+func (m ManyRelation[T, R]) bind(parentKeyColumn string) (_ manyBinding[T], err error) {
 	defer func() {
 		if v := recover(); v != nil {
 			err = fmt.Errorf("invalid Laravel relationship %q: %v", m.name, v)
@@ -181,7 +181,7 @@ func (m ManyRelation[T, R]) bind() (_ manyBinding[T], err error) {
 	if err != nil {
 		return nil, err
 	}
-	parentKey, err := primaryKey(reflect.TypeFor[T](), parentCols, "")
+	parentKey, err := primaryKey(reflect.TypeFor[T](), parentCols, parentKeyColumn)
 	if err != nil {
 		return nil, err
 	}
@@ -191,7 +191,8 @@ func (m ManyRelation[T, R]) bind() (_ manyBinding[T], err error) {
 	}, nil
 }
 
-func compileSelectors[T any](d *resource.Descriptor, declared []Relation[T], fields []binding, bulk []resource.BulkUpdate,
+func compileSelectors[T any](
+	d *resource.Descriptor, parentKeyColumn string, declared []Relation[T], fields []binding, bulk []resource.BulkUpdate,
 ) ([]relationBinding[T], []manyBinding[T], error) {
 	var single []Relation[T]
 	var virtual []relationBinding[T]
@@ -226,7 +227,7 @@ func compileSelectors[T any](d *resource.Descriptor, declared []Relation[T], fie
 			return nil, nil, fmt.Errorf("duplicate relationship or field %q", rel.field.Key)
 		}
 		names[rel.name] = true
-		bound, err := rel.many()
+		bound, err := rel.many(parentKeyColumn)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -286,9 +287,23 @@ func manySearchTerm(f resource.Field, search *resource.FormSearch) (string, erro
 	return strings.TrimSpace(search.Term), nil
 }
 
+func (s *store[T]) validatePivotRelationKeys(pivotValues map[string]map[string]map[string]json.RawMessage) error {
+	for pivotRelKey := range pivotValues {
+		if s.manyByKey(pivotRelKey) == nil {
+			return codedValidation(map[string]fieldProblem{
+				formErrorKey: {code: unknownFieldCode, message: unknownFieldMessage},
+			})
+		}
+	}
+	return nil
+}
+
 func (s *store[T]) resolveManyFor(ctx context.Context, draft *Draft[T], input resource.Mutation,
 	search *resource.FormSearch, preview *resource.FormPreview, writes []groupWriter[T], fp resolvedFieldPolicy,
 ) ([]groupWriter[T], error) {
+	if err := s.validatePivotRelationKeys(input.PivotValues); err != nil {
+		return nil, err
+	}
 	op := resource.Create
 	if draft.Original != nil {
 		op = resource.Update

@@ -514,6 +514,22 @@ func TestStage5RelationManagerPivotAndBelongsToQuickCreate(t *testing.T) {
 		t.Fatalf("unexpected quick create body: %+v", qcBody)
 	}
 
+	// 2b. Quick-create rejects fields outside the allowlist ("slug" is not in WithQuickCreate("categories", "name")).
+	ownerClient.
+		WithHeader("X-CSRF-TOKEN", csrfToken).
+		PostJSON("/panel/projects/quick-create/owner", map[string]any{
+			"values": map[string]any{"name": "Platform2", "slug": "injected"},
+		}).AssertStatus(http.StatusUnprocessableEntity)
+
+	// 2c. Edit form emits ?parent=<id> in quickCreateForms.owner.submitUrl and POST succeeds.
+	ownerClient.Get("/panel/projects/"+projID+"/edit").AssertOK().
+		AssertProp("quickCreateForms.owner.submitUrl", "/panel/projects/quick-create/owner?parent="+projID)
+	ownerClient.
+		WithHeader("X-CSRF-TOKEN", csrfToken).
+		PostJSON("/panel/projects/quick-create/owner?parent="+projID, map[string]any{
+			"values": map[string]any{"name": "EditFormCat"},
+		}).AssertStatus(http.StatusCreated)
+
 	// 3. Viewer cannot POST quick-create (403).
 	viewerCSRF := panelCSRFToken(t, viewerClient, "/panel/projects/create")
 	viewerClient.
@@ -578,6 +594,59 @@ func TestStage5RelationManagerPivotAndBelongsToQuickCreate(t *testing.T) {
 		PatchJSON(previewRoot+"/projects/"+projID+"/relations/members/records/"+aliceID+"/pivot", map[string]any{
 			"pivot": map[string]any{"role": "lead"},
 		}).AssertStatus(http.StatusForbidden)
+}
+
+func TestStage5ReadOnlyPivotFieldFailClosed(t *testing.T) {
+	t.Parallel()
+
+	cfg := panelConfig()
+	cfg.Client, cfg.ClientFS, cfg.BasePath = flint.React, nil, "/panel"
+	panel := flint.New(cfg)
+	opts := appearanceAppOptions(t, panel, "s5_ro_pivot_")
+	app := laraveltest.New(t, opts)
+	app.Command("migrate --force").AssertSuccessful()
+	seedStage5Tables(t, app.Context())
+
+	alice := s5Member{Name: "Alice"}
+	if err := model.Create(app.Context(), &alice); err != nil {
+		t.Fatalf("seed alice: %v", err)
+	}
+
+	store, err := laravelmodel.Compile(resource.Definition[s5Project]{
+		Key:         "projects",
+		Title:       "Projects",
+		Concurrency: flint.SnapshotConcurrency(),
+		Fields:      []flint.Field{fields.Text("name", "Name", fields.Editable(), fields.Required())},
+	}, laravelmodel.Options[s5Project]{
+		Scope:     func(_ context.Context, q *model.Builder[s5Project]) *model.Builder[s5Project] { return q },
+		Authorize: func(context.Context, resource.Operation, *s5Project) error { return nil },
+		Relations: []laravelmodel.Relation[s5Project]{
+			laravelmodel.BelongsToMany[s5Project](
+				"members", "Members", "members",
+				func(_ context.Context, q *model.Builder[s5Member]) *model.Builder[s5Member] {
+					return q.WhereGt("id", 0)
+				},
+				func(m s5Member) string { return m.Name },
+				fields.Editable(),
+			).AllowAttach(func(context.Context, s5Project, s5Member) error { return nil }).
+				AllowDetach(func(context.Context, s5Project, s5Member) error { return nil }).
+				PivotFields(
+					fields.Text("role", "Role"), // intentionally read-only (no fields.Editable())
+				).Build(),
+		},
+	})
+	if err != nil {
+		t.Fatalf("compile store: %v", err)
+	}
+
+	aliceID := strconv.FormatInt(alice.ID, 10)
+	mut := rawMutation(t, map[string]any{"name": "Locked", "members": []string{aliceID}})
+	mut.PivotValues = map[string]map[string]map[string]json.RawMessage{
+		"members": {aliceID: {"role": json.RawMessage(`"admin"`)}},
+	}
+	if _, err := store.Create(app.Context(), mut); err == nil {
+		t.Fatal("expected read-only pivot field write to be rejected")
+	}
 }
 
 func panelCSRFToken(t *testing.T, client *laraveltest.Client, pagePath string) string {

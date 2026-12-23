@@ -222,10 +222,11 @@ export function createRelationTable(url: string, saved: () => void) {
     if (!listeners.size) return false
     if (!outcome?.response.ok || !outcome.data.saved) {
       const notice = rejectionNotice(outcome?.response.status ?? 0, outcome?.response.headers)
+      const formErr = outcome?.data?.errors?._form
       show({
         busy: false, writing: false,
         pivotErrors: outcome?.data?.errors,
-        error: outcome?.data?.errors ? undefined : notice?.message ?? 'The operation could not be completed.',
+        error: formErr ?? (outcome?.data?.errors ? undefined : notice?.message ?? 'The operation could not be completed.'),
       })
       return false
     }

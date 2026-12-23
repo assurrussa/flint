@@ -147,7 +147,7 @@ export function invalidSection(section: FormSection, state: EditorState) {
   if (section.groups.some(group => group.controls?.conflict || group.controls?.error)) return true
   const errors = { ...state.errors, ...state.errorCodes, ...state.draft?.problems }
   return section.fields.some(field => !field.inactive && (errors[field.key] ||
-    field.repeater && Object.keys(errors).some(key => key.startsWith(field.key + '.'))))
+    (field.repeater || !!field.pivotFields?.length) && Object.keys(errors).some(key => key.startsWith(field.key + '.'))))
 }
 
 export function firstInvalidSection(sections: FormSection[], state: EditorState) {

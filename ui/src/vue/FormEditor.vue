@@ -209,6 +209,7 @@ function apply(event: MouseEvent) {
                     </Repeater>
                     <ComputedField v-else-if="field.computed" :id="prefix + 'field-' + field.key" v-bind="computedField(field, state, locale.language)" />
                     <EditorField v-else :prefix="prefix" :preview-aside="field === photo && !!src && !file" :field="field"
+                               :record="state.values"
                                v-bind="fieldControls(field)"
                                :pivot-values="state.pivotValues[field.key]"
                                :pivot-choices="props.choices"

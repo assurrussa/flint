@@ -156,9 +156,10 @@ originals. It adds these files to the application's own TypeScript roots.
 Only the selected client and its imports enter the check. An unrelated file
 in another dependency stays out. React uses `tsc` and Vue uses `vue-tsc`.
 
-For a custom client, refresh `flint-sdk.tgz` with `flint-ui` or
-`flint:prepare-ui`. Keep the existing Vite configuration, aliases and
-`overrides`. Merge the missing development dependencies and scripts from the
+For a custom client, update `@assurrussa/flint-react` or `@assurrussa/flint-vue`
+(or run `go run . flint:upgrade --apply` if migrating from a legacy `flint-sdk.tgz`).
+Keep the existing Vite configuration, aliases and `overrides`. Merge the missing
+development dependencies and scripts from the
 [React](../ui/scaffold/react/package.json) or [Vue](../ui/scaffold/vue/package.json)
 template into the host's `package.json`. For example, add this entry to
 `scripts` for React, substituting `flint-vue` for Vue.

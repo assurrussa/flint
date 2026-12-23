@@ -172,7 +172,8 @@ def exercise(app, env, package, tests, subtest=None):
 
 def check(work, report, source=ROOT, release=None):
     env = fixture_environment()
-    env.update(GOWORK='off', GONOPROXY='none', GOFLAGS='-modcacherw -trimpath', GOTOOLCHAIN='local')
+    env.update(GOWORK='off', GONOPROXY='none', GOFLAGS='-modcacherw -trimpath', GOTOOLCHAIN='local',
+               FLINT_UI_DIST=str(ROOT / 'ui/dist'))
     published = report['mode'] == 'published'
     if published:
         release = release_versions(os.environ)

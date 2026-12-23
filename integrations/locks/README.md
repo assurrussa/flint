@@ -24,6 +24,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/assurrussa/locker"
 	laravel "go.laravel.com"
 	"github.com/assurrussa/flint/integrations/locks"
 )
@@ -34,14 +35,15 @@ func appOptions() laravel.Options {
 			locks.Package{
 				// RedisConnection: "locks", // Optional; defaults to FLINT_LOCKS_REDIS_CONNECTION or "default"
 				// Namespace: "billing",     // Optional; defaults to FLINT_LOCKS_NAMESPACE or app URL+env
+				Options: []locker.Option{locker.WithLeaseTTL(30 * time.Second)},
 			},
 		},
 	}
 }
 
 func runCriticalJob(ctx context.Context) error {
-	locker := locks.From(ctx)
-	lease, err := locker.Acquire(ctx, "sync:invoices", 30*time.Second)
+	l := locks.From(ctx)
+	lease, err := l.Acquire(ctx, "sync:invoices")
 	if err != nil {
 		return err
 	}

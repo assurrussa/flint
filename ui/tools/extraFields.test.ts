@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { insertCodeTab, tokenizeCode } from '../src/shared/code.ts'
-import { appendTags, isValidHexColor, normalizeHexColor, objectToPairs, pairsToObject } from '../src/shared/extraFields.ts'
+import {
+  appendTags, coerceRepeaterSubfieldValue, duplicateKeyValueKeys, isValidHexColor, normalizeHexColor, objectToPairs, pairsToObject,
+} from '../src/shared/extraFields.ts'
 import { applyRules } from '../src/shared/formRules.ts'
 import { listFilterURL, parseMultiFilter } from '../src/shared/list.ts'
 import { applyMarkdownCommand, parseMarkdown, safeMarkdownHref } from '../src/shared/markdown.ts'
@@ -22,8 +24,14 @@ test('parseMarkdown parses headings, lists, code, links and blocks raw HTML/java
   assert.equal(blocks[3]?.type, 'code')
   assert.equal(safeMarkdownHref('javascript:alert(1)'), undefined)
   assert.equal(safeMarkdownHref('data:text/html,<h1>x</h1>'), undefined)
+  assert.equal(safeMarkdownHref('/\\evil.com'), undefined)
+  assert.equal(safeMarkdownHref('//evil.com'), undefined)
   assert.equal(safeMarkdownHref('/admin/posts'), '/admin/posts')
   assert.equal(applyMarkdownCommand('hello', 0, 5, 'bold').value, '**hello**')
+
+  // Must terminate cleanly on standalone CR and Unicode line separators (no infinite loop).
+  const crBlocks = parseMarkdown('alpha\rbeta\u2028gamma\u2029delta')
+  assert.ok(crBlocks.length >= 1)
 })
 
 test('tokenizeCode highlights keywords, strings, comments, numbers, and insertCodeTab indents', () => {
@@ -47,7 +55,18 @@ test('extraFields helpers normalize colors, pairs, and tags', () => {
   assert.equal(normalizeHexColor(' #AABBCC '), '#aabbcc')
 
   const pairs = objectToPairs({ env: 'prod', region: 'eu' })
-  assert.deepEqual(pairsToObject([...pairs, { key: '   ', value: 'ignored' }]), { env: 'prod', region: 'eu' })
+  assert.deepEqual({ ...pairsToObject([...pairs, { key: '   ', value: 'ignored' }]) }, { env: 'prod', region: 'eu' })
+  const protoSafe = pairsToObject([{ key: '__proto__', value: 'safe' }])
+  assert.equal(Object.getPrototypeOf(protoSafe), null)
+  assert.equal(protoSafe['__proto__'], 'safe')
+  assert.deepEqual([...duplicateKeyValueKeys([{ key: 'a', value: '1' }, { key: ' a ', value: '2' }])], ['a'])
+
+  // Repeater numeric coercion preserves in-progress decimals and finalizes on blur.
+  assert.equal(coerceRepeaterSubfieldValue('integer', '42'), 42)
+  assert.equal(coerceRepeaterSubfieldValue('float', '1.'), '1.')
+  assert.equal(coerceRepeaterSubfieldValue('float', '1.0'), '1.0')
+  assert.equal(coerceRepeaterSubfieldValue('float', '1.0', true), 1)
+  assert.equal(coerceRepeaterSubfieldValue('float', '1.25'), 1.25)
 
   assert.deepEqual(appendTags(['go'], 'laravel, go, admin', 3, 10), ['go', 'laravel', 'admin'])
 })

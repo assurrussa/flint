@@ -136,17 +136,18 @@ type KeyValueConfig struct {
 // CodeConfig configures a lazy-loaded code editor field.
 type CodeConfig struct {
 	Language    string `json:"language,omitempty"`
-	LineNumbers bool   `json:"lineNumbers,omitempty"`
+	LineNumbers bool   `json:"lineNumbers"`
 	Rows        int    `json:"rows,omitempty"`
 }
 
 // JSONRepeaterConfig configures an inline JSON array repeater backed by db.JSON[[]Item].
 type JSONRepeaterConfig struct {
-	Fields      []Field `json:"fields"`
-	MinItems    int     `json:"minItems,omitempty"`
-	MaxItems    int     `json:"maxItems,omitempty"`
-	Reorderable bool    `json:"reorderable,omitempty"`
-	AddLabel    string  `json:"addLabel,omitempty"`
+	Fields      []Field             `json:"fields"`
+	Choices     map[string][]Choice `json:"choices,omitempty"`
+	MinItems    int                 `json:"minItems,omitempty"`
+	MaxItems    int                 `json:"maxItems,omitempty"`
+	Reorderable bool                `json:"reorderable,omitempty"`
+	AddLabel    string              `json:"addLabel,omitempty"`
 }
 
 // TagsConfig configures free-form string tags backed by db.JSON[[]string].

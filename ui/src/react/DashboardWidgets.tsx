@@ -150,6 +150,8 @@ export function DashboardWidgets({ widgets, shell }: { widgets: Widget[], shell:
             {widget.chart?.series?.length ? <Chart
               type={widget.chart.type ?? 'line'}
               yLabel={widget.chart.yLabel ? localized(language, widget.chart.yLabel, widget.chart.yLabels) : undefined}
+              periods={widget.chart.periods?.map(p => ({ value: p, label: p }))}
+              activePeriod={widget.chart.activePeriod}
               series={widget.chart.series.map(s => ({
                 key: s.key,
                 label: localized(language, s.label, s.labels),

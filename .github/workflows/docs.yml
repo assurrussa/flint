@@ -45,6 +45,7 @@ jobs:
       - name: Install pinned dependencies and Chromium
         run: |
           make deps docs-deps
+          make ui-build
           examples/starter/web/node_modules/.bin/playwright install --with-deps chromium
       - name: Exercise standalone controls, clean package installs and request cancellation
         run: make test-datagrid test-panel-request test-components

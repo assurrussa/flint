@@ -41,10 +41,9 @@ export function BatchConflictTable({
               const draftForRow = drafts[conflict.id] ?? {}
               const origRow = baselines[conflict.id]
               const changedKeys = Object.keys(draftForRow)
-              const keys = changedKeys.length > 0 ? changedKeys : columns.map(c => c.key)
+              const keys = (changedKeys.length > 0 ? changedKeys : columns.map(c => c.key)).filter(key => colMap.has(key))
               return keys.map((key, idx) => {
-                const col = colMap.get(key)
-                if (!col) return null
+                const col = colMap.get(key)!
                 return (
                   <tr key={`${conflict.id}:${key}`} data-conflict-row={conflict.id}>
                     {idx === 0 && <th scope="row" rowSpan={keys.length}>{labelFor(meta)}</th>}

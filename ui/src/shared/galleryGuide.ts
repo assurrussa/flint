@@ -134,6 +134,13 @@ fields.Rating("quality", "Quality rating", fields.Editable(), fields.Confirm())
 fields.Textarea("summary", "Summary", fields.Editable(), fields.Placeholder("Short description"),
     fields.MaxLength(300, fields.SoftLimit), fields.Counter(), fields.Tooltip("Shown in the catalog"))
 
+// Structured and rich field helpers.
+fields.Color("brand_color", "Brand color", fields.Editable())
+fields.KeyValue("metadata", "Metadata", fields.Editable(), fields.KeyValueMaxPairs(20))
+fields.Tags("keywords", "Keywords", fields.Editable(), fields.TagsMaxItems(10))
+fields.Markdown("notes", "Release notes", fields.Editable())
+fields.Code("config", "Config", fields.Editable(), fields.CodeLanguage("json"))
+
 // Tree is a relation option. The scope controls which nodes can be loaded.
 flint.BelongsTo[Category, Category](
     "parent", "Parent category", "parent", visibleCategories,

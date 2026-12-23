@@ -19,7 +19,7 @@ export type MarkdownBlock =
 export function safeMarkdownHref(raw: string): string | undefined {
   const trimmed = raw.trim()
   if (!trimmed) return undefined
-  if (trimmed.startsWith('/') && !trimmed.startsWith('//')) return trimmed
+  if (/^\/(?![/\\])/.test(trimmed) && !trimmed.includes('\\')) return trimmed
   if (trimmed.startsWith('#')) return trimmed
   try {
     const parsed = new URL(trimmed)
@@ -101,7 +101,7 @@ export function parseMarkdownInlines(input: string): MarkdownInline[] {
 }
 
 export function parseMarkdown(source: string): MarkdownBlock[] {
-  const lines = source.replaceAll('\r\n', '\n').split('\n')
+  const lines = source.replace(/\r\n?|\u2028|\u2029/g, '\n').split('\n')
   const blocks: MarkdownBlock[] = []
   let i = 0
 
@@ -182,6 +182,10 @@ export function parseMarkdown(source: string): MarkdownBlock[] {
       !/^(?:```|#{1,4}\s|>|[-*+]\s|\d+\.\s|(?:-{3,}|\*{3,}|_{3,})$)/.test(lines[i]!.trim())
     ) {
       para.push(lines[i]!.trim())
+      i++
+    }
+    if (para.length === 0) {
+      para.push(trimmed)
       i++
     }
     blocks.push({ type: 'paragraph', children: parseMarkdownInlines(para.join(' ')) })

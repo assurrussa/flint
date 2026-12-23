@@ -7,7 +7,7 @@ Vue 3.5. Только поля с явной опцией `fields.Editable()` п
 
 ## Расширенные структурированные поля
 
-Помимо базовых `Text`, `Textarea`, `Integer`, `Decimal`, `Currency`, `Boolean`,
+Помимо базовых `Text`, `Textarea`, `Integer` (с опцией `fields.Currency`), `Decimal`, `Boolean`,
 `Date`, `DateTime`, `Select`, `MultiSelect`, `Slug` и `Rating`, Flint включает
 готовые поля для сложных данных:
 
@@ -42,7 +42,11 @@ productFields := []flint.Field{
 
 ```go
 filters := []crud.Filter[Order]{
-    crud.In[Order]("status", "Статус", "status", orderStatuses),
+    crud.In("status", "Статус", orderStatuses,
+        func(q *model.Builder[Order], vals []string) *model.Builder[Order] {
+            return q.WhereIn("status", vals)
+        },
+    ),
 }
 ```
 
@@ -69,5 +73,5 @@ filters := []crud.Filter[Order]{
 `lang/en.json` и других локалей вашего приложения подхватываются автоматически.
 Переводы в `flint.Locale(flint.LocaleOptions{...})` позволяют задать список
 доступных языков и точечно переопределить системные подписи, а для
-мультиязычных значений колонок модели используйте `fields.Translatable(...)`
+мультиязычных значений колонок модели используйте `fields.Translatable()`
 ([Translated resource fields](../translations.md)).
