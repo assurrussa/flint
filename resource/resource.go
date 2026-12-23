@@ -31,6 +31,38 @@ const (
 	Delete Operation = "delete"
 	// Restore permits recovering a soft-deleted record.
 	Restore Operation = "restore"
+	// ForceDelete permits permanently deleting a soft-deleted record from trash.
+	ForceDelete Operation = "force_delete"
+)
+
+// SummaryKind selects a table footer aggregation computed for a readable field.
+type SummaryKind string
+
+const (
+	SummarySum   SummaryKind = "sum"
+	SummaryAvg   SummaryKind = "avg"
+	SummaryMin   SummaryKind = "min"
+	SummaryMax   SummaryKind = "max"
+	SummaryCount SummaryKind = "count"
+)
+
+// SummaryItem is one computed aggregation displayed in a table footer cell.
+type SummaryItem struct {
+	Kind  SummaryKind `json:"kind"`
+	Label string      `json:"label,omitempty"`
+	Value string      `json:"value"`
+}
+
+// TrashedMode selects soft-delete visibility in a resource list query.
+type TrashedMode string
+
+const (
+	// TrashedWithout returns only active (non-deleted) records (default).
+	TrashedWithout TrashedMode = "without"
+	// TrashedWith returns both active and soft-deleted records.
+	TrashedWith TrashedMode = "with"
+	// TrashedOnly returns only soft-deleted records.
+	TrashedOnly TrashedMode = "only"
 )
 
 const (
@@ -200,15 +232,17 @@ type Field struct {
 	Badges           map[string]Badge    `json:"badges,omitempty"`
 	Read             bool                `json:"read"`
 	// HideOnIndex and HideOnDetail change presentation only. Read controls disclosure.
-	HideOnIndex  bool   `json:"hideOnIndex,omitempty"`
-	HideOnDetail bool   `json:"hideOnDetail,omitempty"`
-	Create       bool   `json:"create"`
-	Update       bool   `json:"update"`
-	Filter       bool   `json:"filter"`
-	Sortable     bool   `json:"sortable,omitempty"`
-	Required     bool   `json:"required"`
-	Nullable     bool   `json:"nullable"`
-	Column       string `json:"-"`
+	HideOnIndex  bool          `json:"hideOnIndex,omitempty"`
+	HideOnDetail bool          `json:"hideOnDetail,omitempty"`
+	ColSpan      int           `json:"colSpan,omitempty"`
+	Summaries    []SummaryKind `json:"summaries,omitempty"`
+	Create       bool          `json:"create"`
+	Update       bool          `json:"update"`
+	Filter       bool          `json:"filter"`
+	Sortable     bool          `json:"sortable,omitempty"`
+	Required     bool          `json:"required"`
+	Nullable     bool          `json:"nullable"`
+	Column       string        `json:"-"`
 
 	// Precognitive fields share native validation rules between live checks and writes.
 	Precognitive bool              `json:"precognitive,omitempty"`
@@ -268,10 +302,11 @@ type Concurrency struct {
 type RowAction string
 
 const (
-	RowView    RowAction = "view"
-	RowEdit    RowAction = "edit"
-	RowRestore RowAction = "restore"
-	RowDelete  RowAction = "delete"
+	RowView        RowAction = "view"
+	RowEdit        RowAction = "edit"
+	RowRestore     RowAction = "restore"
+	RowDelete      RowAction = "delete"
+	RowForceDelete RowAction = "force_delete"
 )
 
 // Navigation places the resource's list in the panel without changing its URL
@@ -304,12 +339,16 @@ type Definition[T any] struct {
 	// UploadDirectory is the default disk-relative prefix for this resource’s file fields.
 	// An explicit field or profile directory takes precedence.
 	UploadDirectory string
-	// SoftDelete opts a versioned resource with a nullable deleted_at into the trash lifecycle.
+	// SoftDelete opts a resource with a nullable deleted_at into the trash lifecycle.
 	SoftDelete bool
-	// BulkRestore adds atomic, versioned recovery from a paginated trash list.
+	// BulkRestore adds atomic recovery from a paginated trash list.
 	BulkRestore bool
-	// BulkTrash adds atomic, versioned removal from a paginated live list.
+	// BulkTrash adds atomic removal from a paginated live list.
 	BulkTrash bool
+	// ForceDelete enables permanent deletion of trashed records (checked with ForceDelete operation).
+	ForceDelete bool
+	// BulkForceDelete enables atomic permanent deletion of selected trashed records.
+	BulkForceDelete bool
 	// BulkUpdates opts a versioned resource into named, server-declared batch updates.
 	BulkUpdates []BulkUpdate
 	// BatchEdit opts a versioned resource into per-row multi-cell batch editing of scalar columns.
@@ -335,8 +374,10 @@ type Descriptor struct {
 	Fields          []Field           `json:"fields"`
 	Filters         []Filter          `json:"filters"`
 	SoftDelete      bool              `json:"softDelete,omitempty"`
+	ForceDelete     bool              `json:"forceDelete,omitempty"`
 	BulkRestore     bool              `json:"-"`
 	BulkTrash       bool              `json:"-"`
+	BulkForceDelete bool              `json:"-"`
 	BatchEdit       []string          `json:"batchEdit,omitempty"`
 	CompactActions  bool              `json:"compactActions,omitempty"`
 	OverflowActions *[]RowAction      `json:"overflowActions,omitempty"`
@@ -402,12 +443,13 @@ type Query struct {
 
 // Page carries scoped rows and pagination metadata.
 type Page struct {
-	Records    []Record            `json:"records"`
-	Page       int                 `json:"page"`
-	Total      int                 `json:"total"`
-	PageSize   int                 `json:"pageSize"`
-	CanCreate  bool                `json:"canCreate"`
-	Navigation datagrid.Navigation `json:"navigation,omitzero"`
+	Records    []Record                 `json:"records"`
+	Summaries  map[string][]SummaryItem `json:"summaries,omitempty"`
+	Page       int                      `json:"page"`
+	Total      int                      `json:"total"`
+	PageSize   int                      `json:"pageSize"`
+	CanCreate  bool                     `json:"canCreate"`
+	Navigation datagrid.Navigation      `json:"navigation,omitzero"`
 }
 
 // Choice is a permitted option returned for a resource form.
@@ -447,6 +489,8 @@ type Record struct {
 	CanUpdate         bool                                 `json:"canUpdate"`
 	CanDelete         bool                                 `json:"canDelete"`
 	CanRestore        bool                                 `json:"canRestore,omitempty"`
+	CanForceDelete    bool                                 `json:"canForceDelete,omitempty"`
+	Trashed           bool                                 `json:"trashed,omitempty"`
 }
 
 // Mutation retains presence, null, and zero-value distinctions.

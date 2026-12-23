@@ -76,14 +76,16 @@ type Resource[T any] struct {
 	Wizard           *Wizard[T]
 
 	// Concurrency, trash, bulk/batch operations and actions.
-	Concurrency Concurrency
-	SoftDelete  bool
-	BulkRestore bool
-	BulkTrash   bool
-	BulkUpdates []BulkUpdate
-	BatchEdit   []string
-	Actions     []RecordAction[T]
-	TitleAction func(context.Context, resource.ListContext) (resource.ListTitleAction, error)
+	Concurrency     Concurrency
+	SoftDelete      bool
+	BulkRestore     bool
+	BulkTrash       bool
+	ForceDelete     bool
+	BulkForceDelete bool
+	BulkUpdates     []BulkUpdate
+	BatchEdit       []string
+	Actions         []RecordAction[T]
+	TitleAction     func(context.Context, resource.ListContext) (resource.ListTitleAction, error)
 
 	// Filtering, scoping and authorization.
 	Connection            *db.DB
@@ -391,6 +393,8 @@ func Model[T any](res Resource[T]) Registration {
 		SoftDelete:       res.SoftDelete,
 		BulkRestore:      res.BulkRestore,
 		BulkTrash:        res.BulkTrash,
+		ForceDelete:      res.ForceDelete,
+		BulkForceDelete:  res.BulkForceDelete,
 		BulkUpdates:      res.BulkUpdates,
 		BatchEdit:        res.BatchEdit,
 		CompactActions:   res.CompactActions,
