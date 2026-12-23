@@ -27,6 +27,9 @@ func TestAdminSetupAndOwnerInvariant(t *testing.T) { withAdminDB(t, verifyAtomic
 
 func withAdminDB(t *testing.T, verify func(*testing.T, *db.DB, string)) {
 	t.Helper()
+	if testing.Short() {
+		t.Skip("full suite")
+	}
 	for _, tc := range []struct {
 		name   string
 		env    string

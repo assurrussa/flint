@@ -1,3 +1,5 @@
+//go:build !flintfast
+
 package operations //nolint:testpackage // Exercise the private cleanup pass independently of queue dispatch.
 
 import (

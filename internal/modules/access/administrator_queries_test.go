@@ -1,3 +1,5 @@
+//go:build !flintfast
+
 //nolint:testpackage // Check both private account projections without exporting the queries.
 package access
 

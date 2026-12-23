@@ -14,6 +14,9 @@ import (
 )
 
 func TestArtisanCLICommandsDiscoveryDoctorAndGeneratedCodeCompilation(t *testing.T) {
+	if testing.Short() {
+		t.Skip("full suite")
+	}
 	client := newSettingsClient(t, flint.Dashboard(), flint.Settings(), flint.Locale())
 
 	// 1. Generators and diagnostics are discoverable via Laravel's command list.

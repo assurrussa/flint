@@ -16,6 +16,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/internal/flinttest"
 )
 
 type accessFixtureSource struct {
@@ -38,6 +39,9 @@ func (s *changingAccessSource) Load(context.Context) (flint.AccessSnapshot, erro
 
 func appearanceAppOptions(t *testing.T, panel *flint.Panel, prefix string) laravel.Options {
 	t.Helper()
+	if testing.Short() {
+		t.Skip("full suite")
+	}
 	return laravel.Options{
 		Env: config.NewEnv(map[string]string{
 			"APP_ENV": "testing", "FLINT_TABLE_PREFIX": prefix,
@@ -57,9 +61,7 @@ func newSettingsClient(t *testing.T, modules ...flint.Module) *laraveltest.Clien
 		},
 	}))
 
-	return laraveltest.New(t, laravel.Options{
-		Packages: []laravel.Package{flint.New(panelConfig(), modules...)}, Drivers: []db.Driver{sqlite.Driver},
-	}, laraveltest.Env(map[string]string{"DATABASE_URL": "sqlite:" + filepath.Join(t.TempDir(), "settings.sqlite")}))
+	return flinttest.New(t, flint.New(panelConfig(), modules...)).Client
 }
 
 func waitForAccess(t *testing.T, panel *flint.Panel) {

@@ -13,6 +13,9 @@ import (
 )
 
 func TestStarterInspectorRequiresIndependentAccess(t *testing.T) {
+	if testing.Short() {
+		t.Skip("full suite")
+	}
 	for _, tc := range []struct {
 		name, environment, mode string
 		site, access, enabled   bool

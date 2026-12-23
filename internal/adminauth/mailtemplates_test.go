@@ -223,6 +223,9 @@ func TestNativeAuthMailRetainsLegacyPartialsAndLayouts(t *testing.T) {
 }
 
 func TestRecipientLanguageSurvivesOutboxRestart(t *testing.T) {
+	if testing.Short() {
+		t.Skip("full suite")
+	}
 	env := laraveltest.Env(map[string]string{
 		"DATABASE_URL": "sqlite:" + filepath.Join(t.TempDir(), "mail.sqlite"),
 		"APP_KEY":      crypt.GenerateKey(crypt.AES256CBC),

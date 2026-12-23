@@ -42,6 +42,9 @@ func TestOffPreservesHost(t *testing.T) {
 }
 
 func TestHTTPQueueAndSelectedPool(t *testing.T) {
+	if testing.Short() {
+		t.Skip("full suite")
+	}
 	var hostMiddleware, hostEvents int
 	file := "sqlite:" + filepath.Join(t.TempDir(), "report.sqlite")
 	options := laravel.Options{

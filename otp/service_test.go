@@ -1,3 +1,5 @@
+//go:build !flintfast
+
 //nolint:testpackage // The deterministic clock is internal; public operations go through Laravel registration.
 package otp
 

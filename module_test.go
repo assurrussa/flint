@@ -20,6 +20,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/internal/flinttest"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -31,7 +32,7 @@ func TestMinimalPanelAndRootProvider(t *testing.T) {
 			if root != "Flint/Root" {
 				modules = []flint.Module{{ID: "host.dashboard", RootPage: root, Pages: []string{root}}}
 			}
-			client := laraveltest.New(t, laravel.Options{Packages: []laravel.Package{flint.New(cfg, modules...)}})
+			client := flinttest.New(t, flint.New(cfg, modules...))
 			client.Get("/admin").AssertOK().AssertHeader("Cache-Control", "private, no-store").
 				AssertInertia(root).AssertProp("appearance.mode", "system").AssertProp("appearance.project.palette", "flint")
 			client.Get("/admin/settings/appearance").AssertStatus(http.StatusNotFound).AssertInertia("Flint/Error")
@@ -162,6 +163,9 @@ type v1Category struct {
 }
 
 func TestCleanV1PanelComposition(t *testing.T) {
+	if testing.Short() {
+		t.Skip("full suite")
+	}
 	cfg := panelConfig()
 	panel := flint.New(cfg,
 		flint.Dashboard(),

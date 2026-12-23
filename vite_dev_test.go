@@ -17,6 +17,9 @@ import (
 
 func TestViteDevHMRLocalOnlyAndFailClosedInProduction(t *testing.T) {
 	t.Parallel()
+	if testing.Short() {
+		t.Skip("full suite")
+	}
 
 	publicDir := t.TempDir()
 	hotFile := filepath.Join(publicDir, "hot")

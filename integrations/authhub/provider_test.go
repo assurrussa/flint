@@ -18,6 +18,9 @@ import (
 )
 
 func TestProviderStoreMigrations(t *testing.T) {
+	if testing.Short() {
+		t.Skip("full suite")
+	}
 	for _, tc := range []struct {
 		name   string
 		env    string

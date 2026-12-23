@@ -39,6 +39,9 @@ const s3Part = 5 * 1024 * 1024
 // The caller must provide a disposable PostgreSQL database and dedicated
 // private bucket. Never run this fixture against a production installation.
 func TestBrowserResumesTUSOnS3(t *testing.T) {
+	if testing.Short() {
+		t.Skip("full suite")
+	}
 	playwright := os.Getenv("FLINT_PLAYWRIGHT_PACKAGE")
 	dsn := os.Getenv("FLINT_TUS_S3_TEST_POSTGRES")
 	endpoint := os.Getenv("FLINT_TUS_S3_TEST_ENDPOINT")

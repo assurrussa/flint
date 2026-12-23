@@ -1,3 +1,5 @@
+//go:build !flintfast
+
 package laravelmodel_test
 
 import (

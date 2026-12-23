@@ -21,6 +21,9 @@ import (
 )
 
 func TestNamedPanelTargets(t *testing.T) {
+	if testing.Short() {
+		t.Skip("full suite")
+	}
 	for _, base := range []string{"/", "/office", "/staff/desk"} {
 		t.Run(base, func(t *testing.T) {
 			cfg := panelConfig()
@@ -229,6 +232,9 @@ func TestRouteGroupsKeepEachPermission(t *testing.T) {
 }
 
 func TestSalesPermissionRevocation(t *testing.T) {
+	if testing.Short() {
+		t.Skip("full suite")
+	}
 	actor := flint.Principal{Namespace: "test", Subject: "operator"}
 	source := &changingAccessSource{}
 	set := func(generation uint64, permissions ...string) {

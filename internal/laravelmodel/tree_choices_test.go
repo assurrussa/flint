@@ -88,6 +88,9 @@ func (treeReadOnlyDecision) Grants(context.Context, string) ([]rbac.ScopeRef, er
 
 func setupTreeCategoryFixture(t *testing.T) (context.Context, laravelmodel.Compiled, laravelmodel.TreeChoiceSource) {
 	t.Helper()
+	if testing.Short() {
+		t.Skip("full suite")
+	}
 	client := laraveltest.New(t, laravel.Options{Drivers: []db.Driver{sqlite.Driver}}, laraveltest.Env(map[string]string{
 		"DATABASE_URL": "sqlite:" + filepath.Join(t.TempDir(), "tree.sqlite"),
 	}))
@@ -231,6 +234,9 @@ func TestTreeChoicesScopeCyclesSelfRefAndLeafOnly(t *testing.T) {
 }
 
 func TestTreeChoicesBelongsToManyLeafOnlyAndScopedSubtree(t *testing.T) {
+	if testing.Short() {
+		t.Skip("full suite")
+	}
 	t.Parallel()
 	client := laraveltest.New(t, laravel.Options{Drivers: []db.Driver{sqlite.Driver}}, laraveltest.Env(map[string]string{
 		"DATABASE_URL": "sqlite:" + filepath.Join(t.TempDir(), "tree-many.sqlite"),

@@ -3,6 +3,7 @@ import argparse
 from concurrent.futures import ThreadPoolExecutor
 import os
 from pathlib import Path
+import shlex
 import subprocess
 import sys
 
@@ -34,6 +35,15 @@ def worker_count(env, cap=6):
         return min(cap, int(override))
     cpus = os.cpu_count() or 1
     return min(cap, max(2, cpus // 2))
+
+
+def ensure_unfiltered(env):
+    """Check effective settings, including flags persisted by go env -w."""
+    flags = subprocess.check_output([GO, 'env', 'GOFLAGS'], cwd=ROOT, env=env, text=True)
+    for flag in shlex.split(flags):
+        name = flag.split('=', 1)[0].lstrip('-').removeprefix('test.')
+        if name in {'run', 'skip', 'short', 'list', 'exec', 'tags', 'bench', 'fuzz', 'c'}:
+            raise SystemExit(f'GOFLAGS -{name} can change test selection. Run the suite without filters.')
 
 
 def root_package_split(go=GO, env=None):
@@ -105,7 +115,7 @@ def cmd_lint(env, workers):
 def cmd_test(env, workers):
     tasks = []
     for mod in TEST_MODULES:
-        cmd = [GO, 'test', './...'] if mod == '.' else [GO, '-C', mod, 'test', './...']
+        cmd = [GO, '-C', mod, 'test', '-count=1', './...']
         tasks.append((mod, lambda c=cmd: run_step(c, ROOT, env)))
     return execute_tasks(tasks, workers)
 
@@ -140,6 +150,7 @@ def main():
     parser.add_argument('command', choices=('vet', 'lint', 'test', 'test-integration-db'))
     args = parser.parse_args()
     env = dict(os.environ)
+    ensure_unfiltered(env)
     workers = worker_count(env)
     dispatch = {
         'vet': cmd_vet,

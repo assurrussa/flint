@@ -1,3 +1,5 @@
+//go:build !flintfast
+
 package batchconfirm_test
 
 import (

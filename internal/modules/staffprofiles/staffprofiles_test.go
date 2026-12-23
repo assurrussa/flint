@@ -1,3 +1,5 @@
+//go:build !flintfast
+
 package staffprofiles_test
 
 import (

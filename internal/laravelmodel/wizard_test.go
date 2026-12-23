@@ -7,13 +7,11 @@ import (
 	"strings"
 	"testing"
 
-	laravel "go.laravel.com"
 	"go.laravel.com/db"
-	"go.laravel.com/db/sqlite"
-	"go.laravel.com/laraveltest"
 	"go.laravel.com/model"
 	"go.laravel.com/validation"
 
+	"github.com/assurrussa/flint/internal/flinttest"
 	"github.com/assurrussa/flint/internal/laravelmodel"
 	"github.com/assurrussa/flint/internal/panel"
 	"github.com/assurrussa/flint/resource"
@@ -119,8 +117,7 @@ func TestWizardDraftDependencies(t *testing.T) {
 
 func wizardContext(t *testing.T) context.Context {
 	t.Helper()
-	app := laraveltest.New(t, laravel.Options{Drivers: []db.Driver{sqlite.Driver}},
-		laraveltest.Env(map[string]string{"DATABASE_URL": "sqlite::memory:"}))
+	app := flinttest.New(t)
 	ctx := panel.WithPrincipal(app.Context(), panel.Principal{Namespace: "staff", Subject: "1"})
 	sectionData(t, ctx)
 	return ctx

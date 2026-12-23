@@ -1,89 +1,78 @@
-"""Run the local Go smoke tests without inheriting application or fixture settings."""
+"""Run the in-process Go suite without inheriting app credentials or SQL fixtures."""
 import json
 import os
-from pathlib import Path
 import subprocess
 import sys
+import time
 
 from fixture_env import fixture_environment
+from go_modules import CHECK_MODULES, GO, ROOT, ensure_unfiltered, execute_tasks, worker_count
 from release_modules import CORE
 
 
-# Use exact names and check the result. go test -run succeeds even when a test was renamed.
-CASES = {
-    ".": ("TestMinimalPanelAndRootProvider", "TestModuleNavigationAndSlots", "TestModelWithHostAuth",
-          "TestHostRoutesUseLaravelNamesAndPolicies", "TestRouteGroupsKeepEachPermission",
-          "TestGroupPolicyRunsBeforeRecordChecks", "TestInvalidHostRouteDeclarations",
-          "TestNamedPanelTargets", "TestStandaloneScreens", "TestStandaloneScreenDefaults",
-          "TestGridListSelection", "TestGridCustomQueryAndNavigation"),
-    "e2etest": ("TestAccessReplicaExportRevocation",
-                "TestRolePreviewRequiresGlobalGrantWithoutCatalogueManagement",
-                "TestModelFieldsRegistrationFailure", "TestModelFieldsDoctorAndPanel",
-                "TestInspectorFlashBoundToCurrentPage", "TestEmailPolicyUpgradeWithSession",
-                "TestSocialProviderRetirement"),
-    "examples/minimal": ("TestOptionalAbout",),
-    "examples/health": ("TestReportAgeAndMissingChecks", "TestOnlyAuthorizedReads"),
-    "testdata/docs/orders": ("TestOrders",),
-    "benchmarks": ("TestOrderListProfile",),
-    "internal/commands": ("TestMakeResourceSuggestedFields", "TestMakeResourceRejectsInvalidFieldSelections",
-                          "TestMakeResourceColumnNames"),
-    "internal/laravelmodel": ("TestWizardSearchSelection", "TestWizardDraftDependencies",
-                              "TestWizardServerPrefix", "TestWizardDraftTransaction"),
-    "datagrid": ("TestPaginationConfig", "TestResolveActionsDoesNotPublishPartialResults"),
-    "dashboard": ("TestWidgetDefaultWidths", "TestHostLoaders"),
-    "form": ("TestPrepareKeepsHostValuesAndDefaultsPrivate", "TestPrepareRejectsMalformedDeclarations",
-             "TestNativeControlsKeepStringsAndExplicitValues"),
-    "examples/starter/posts": ("TestPostRequestsUseLaravelValidation", "TestPostLifecycleWithoutPanel"),
-    "examples/starter/bootstrap": ("TestStarterInspectorRequiresIndependentAccess", "TestStarterTelemetryDefaults"),
-    "examples/starter": ("TestStarterFlintCLIHelp", "TestStarterFlintCLIDisabledOperations",
-                         "TestStarterLoginFavicon", "TestVenueDraftOptIn", "TestAnalyticsSources",
-                         "TestIndependentAdminAndHostSessions"),
-    "integrations/analytics": ("TestConsent", "TestExplicitCallback", "TestSiteAccess",
-                              "TestRefreshDisconnect", "TestRotatingToken", "TestSearchIndependent",
-                              "TestNoSource", "TestReportLifecycle", "TestWrongPeriod", "TestReportPublication", "TestReportBounds",
-                              "TestServiceAccounts", "TestReplaceReader", "TestDisconnectDuringCollection",
-                              "TestCollectionRetryAfter", "TestLatestDuringPublication", "TestAnalyticsRetryMigration"),
-    "integrations/gouploads": ("TestTransportAcceptsOnlyConfiguredStrategies", "TestVerifyCompletedVideoUsesActualBytes"),
-    "integrations/mediaresizer": ("TestImageProfileOnlyAdmitsEligibleUploads", "TestProfileNamesMustBeUnique"),
-    "integrations/mcp": ("TestDeveloperBuilder", "TestReadTools", "TestResourceSelections"),
-    "integrations/authhub": ("TestProviderBindsConfiguredCallback",),
-    "integrations/locks": ("TestLaravelPackageUsesCustomStore", "TestLaravelPackageRejectsInvalidSetup"),
-    "integrations/notifyhub": ("TestNativeSendSelectsExplicitChannelAndReusesHandoff", "TestAuthMailRepeatsTheExactQueueHandoff"),
-    "integrations/oidc": ("TestProviderConfiguration", "TestAuthorizationCodeFlow"),
-}
+# The executable examples exercise actual client bundles. In particular the
+# starter links the complete host, CLI, browser and worker fixtures. Its unit
+# subpackages remain in discovery. E2E and profiling need the same full setup.
+FULL = {CORE + '/' + package for package in (
+    'e2etest', 'benchmarks', 'examples/starter', 'examples/laravel-driver',
+    'examples/laravel-resource', 'examples/minimal',
+)}
+FLAGS = ['-mod=readonly', '-tags=flintfast']
 
 
-def module_batches(cases):
-    # Explicit packages include testdata/docs/orders, which ./... omits.
-    batches = {}
-    for directory, tests in cases.items():
-        package = Path(directory)
-        module = next(parent for parent in (package, *package.parents) if (parent / 'go.mod').is_file())
-        batches.setdefault(module, {})[package] = tests
-    return batches
+def packages(module, env):
+    if module not in ('.', 'examples/starter'):
+        return ['./...']
+    output = subprocess.check_output([GO, '-C', module, 'list', *FLAGS, '-f',
+                                      '{{if or .TestGoFiles .XTestGoFiles}}{{.ImportPath}}{{end}}',
+                                      './...'], cwd=ROOT, env=env, text=True)
+    selected = [name for name in output.splitlines() if name and name not in FULL]
+    if not selected:
+        raise SystemExit(f'{module}: no Go unit packages')
+    return selected
 
 
-def check(module, packages, env):
-    # A test with the same name in another package cannot satisfy this check.
-    paths = {(Path(CORE) / package).as_posix(): tests for package, tests in packages.items()}
-    expected = {(path, test) for path, tests in paths.items() for test in tests}
-    pattern = "^(" + "|".join(sorted({test for _, test in expected})) + ")$"
-    result = subprocess.run(
-        [os.environ.get("GO", "go"), "-C", str(module), "test", "-mod=readonly", "-json", "-run", pattern, *paths],
-        env=env, stdout=subprocess.PIPE, text=True,
-    )
-    events = [json.loads(line) for line in result.stdout.splitlines()]
-    passed = {(e["Package"], e["Test"]) for e in events if e["Action"] == "pass" and "Test" in e}
-    missing = expected - passed
-    skipped = {(e["Package"], e["Test"]) for e in events if e["Action"] == "skip" and "Test" in e}
-    if result.returncode or missing or skipped:
-        for event in events:
-            if "Output" in event:
-                sys.stderr.write(event["Output"])
-        names = ", ".join(f"{pkg}.{test}" for pkg, test in sorted(missing | skipped))
-        sys.exit(f"{module}: failed, missing or skipped tests" + (f" ({names})" if names else ""))
-    for package, tests in packages.items():
-        print(f"ok  {package} ({len(tests)} passed)", flush=True)
+def check(module, paths, env):
+    start = time.monotonic()
+    result = subprocess.run([GO, '-C', module, 'test', *FLAGS, '-short', '-json', *paths],
+                            cwd=ROOT, env=env, text=True, stdout=subprocess.PIPE)
+    expected = set(paths) - {'./...'}
+    passed, cached, ordinary, full, skipped = set(), set(), set(), set(), set()
+    output = []
+    for line in result.stdout.splitlines():
+        event = json.loads(line)
+        package, test = event.get('Package'), event.get('Test')
+        action = event['Action']
+        if 'Output' in event:
+            msg = event['Output']
+            output.append(msg)
+            if test and msg.rstrip().endswith(': full suite'):
+                full.add((package, test))
+            if not test and msg.rstrip().endswith('(cached)'):
+                cached.add(package)
+        if action == 'pass':
+            if not test:
+                passed.add(package)
+            elif '/' not in test:
+                ordinary.add((package, test))
+        if action == 'skip' and test:
+            skipped.add((package, test))
+    unexpected = sorted(f'{pkg}.{test}' for pkg, test in skipped - full)
+    missing = sorted(expected - passed)
+    if result.returncode or missing or unexpected or not ordinary:
+        reason = ', '.join(missing + unexpected) or 'no successful tests or Go failed'
+        return 1, ''.join(output) + f'{module}: {reason}\n'
+    elapsed = 'cached' if passed <= cached else f'{time.monotonic() - start:.2f}s'
+    return 0, f'  {module if module != "." else "core":<28} {elapsed:>7}  {len(ordinary)} passed\n'
+
+
+def fast(env):
+    workers = worker_count(os.environ, cap=4)
+    # Keep independent module graphs and Go's dependency-aware result cache.
+    # A go.work would change version selection for the adapters under test.
+    env.setdefault('GOMAXPROCS', str(max(2, (os.cpu_count() or 2) // workers)))
+    tasks = [(mod, lambda m=mod: check(m, packages(m, env), env)) for mod in CHECK_MODULES]
+    return execute_tasks(tasks, workers)
 
 
 def analytics_boundary(env):
@@ -109,9 +98,10 @@ def analytics_boundary(env):
 
 if __name__ == "__main__":
     environment = fixture_environment()
-    environment.setdefault("GOMAXPROCS", "2")
-    analytics_boundary(environment)
-    if "--boundary-only" in sys.argv:
-        sys.exit(0)
-    for directory, packages in module_batches(CASES).items():
-        check(directory, packages, environment)
+    ensure_unfiltered(environment)
+    if sys.argv[1:] == ["--boundary-only"]:
+        analytics_boundary(environment)
+    elif len(sys.argv) > 1:
+        sys.exit("Usage: test-fast.py [--boundary-only]")
+    else:
+        sys.exit(fast(environment))

@@ -1,3 +1,5 @@
+//go:build !flintfast
+
 package commands //nolint:testpackage // Count queries across private diagnostics for aliased connections.
 
 import (

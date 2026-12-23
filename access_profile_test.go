@@ -214,6 +214,9 @@ func TestListPolicyProfile(t *testing.T) {
 
 func profileSamples(t *testing.T) int {
 	t.Helper()
+	if testing.Short() {
+		t.Skip("full suite")
+	}
 	raw := os.Getenv("FLINT_PROFILE_SAMPLES")
 	if raw == "" {
 		t.Skip("run make profile for opt-in timings")

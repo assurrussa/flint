@@ -50,6 +50,9 @@ type editorialAccess struct {
 
 func articleFixture(t *testing.T, queries *atomic.Int32) context.Context {
 	t.Helper()
+	if testing.Short() {
+		t.Skip("full suite")
+	}
 	database, err := db.Open(db.Config{
 		URL:      "sqlite:" + filepath.Join(t.TempDir(), "blog.sqlite"),
 		Listener: func(context.Context, db.ExecutedQuery) { queries.Add(1) },

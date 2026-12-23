@@ -55,7 +55,15 @@ func (p lessonProcessing) Automatic() bool { return p.automatic }
 
 func (hostLesson) TableName() string { return "lessons" }
 
+func requireUploadFixture(t *testing.T) {
+	t.Helper()
+	if testing.Short() {
+		t.Skip("full suite")
+	}
+}
+
 func TestModuleResumesExternalResourceAndFinalizesAfterLastPatch(t *testing.T) {
+	requireUploadFixture(t)
 	dir := t.TempDir()
 	dsn := os.Getenv("FLINT_MODULE_TEST_DB_URL")
 	if dsn == "" {
@@ -127,6 +135,7 @@ func TestModuleResumesExternalResourceAndFinalizesAfterLastPatch(t *testing.T) {
 }
 
 func TestManagedTUSChoiceSurvivesHTTPCompletionWithoutWorker(t *testing.T) {
+	requireUploadFixture(t)
 	for _, tc := range []struct {
 		name      string
 		processor resource.FileProcessor

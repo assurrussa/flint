@@ -41,6 +41,9 @@ type abilityRecord struct {
 }
 
 func TestAuthorizeAbilityAndModelPolicy(t *testing.T) {
+	if testing.Short() {
+		t.Skip("full suite")
+	}
 	t.Parallel()
 
 	dsn := "sqlite:" + filepath.Join(t.TempDir(), "auth-adapter.sqlite")

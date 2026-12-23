@@ -86,6 +86,9 @@ func TestUpdateUsesDecodedFieldValues(t *testing.T) {
 
 func resourceDatabases(t *testing.T, check func(*testing.T, string, db.Driver)) {
 	t.Helper()
+	if testing.Short() {
+		t.Skip("full suite")
+	}
 	for _, fixture := range []struct {
 		name, env string
 		driver    db.Driver

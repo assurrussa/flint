@@ -35,6 +35,9 @@ func TestMailpitAddress(t *testing.T) {
 }
 
 func TestMailpitSend(t *testing.T) {
+	if testing.Short() {
+		t.Skip("full suite")
+	}
 	delivery := flint.AuthMailDelivery{
 		To: "admin@example.test", Subject: "Sign in", Text: "Enter 123456", HTML: "<p>Enter 123456</p>",
 		ExpiresAt: time.Now().Add(time.Minute),

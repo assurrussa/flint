@@ -280,6 +280,9 @@ func TestInitialStringChoiceRequiresAnExactKey(t *testing.T) {
 
 func postgresTeamFixture(t *testing.T) (context.Context, string) {
 	t.Helper()
+	if testing.Short() {
+		t.Skip("full suite")
+	}
 	dsn := os.Getenv("FLINT_TEST_RESOURCE_POSTGRES_URL")
 	if dsn == "" {
 		t.Skip("Set FLINT_TEST_RESOURCE_POSTGRES_URL to a disposable database.")

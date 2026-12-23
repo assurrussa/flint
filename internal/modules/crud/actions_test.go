@@ -210,6 +210,9 @@ func articlePanelAs(
 	t *testing.T, viewer func() flint.Principal, access *flint.AccessConfig, modules ...flint.Module,
 ) *laraveltest.Client {
 	t.Helper()
+	if testing.Short() {
+		t.Skip("full suite")
+	}
 	all := make([]flint.Module, 0, len(modules)+1)
 	if access != nil {
 		accessCfg := *access
