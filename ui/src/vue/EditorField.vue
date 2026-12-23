@@ -39,6 +39,7 @@ import { useLocale } from './locale.ts'
 const props = defineProps<{
   prefix?: string
   field: Field
+  record?: import('../shared/contracts.ts').Values
   slug?: SlugControl
   previewAside?: boolean
   choices?: FieldChoice[]
@@ -164,7 +165,7 @@ function update(event: Event) {
                        :processing-required="processingRequired" :retry-processing="retryProcessing"
                        @select="(file, processing) => emit('file', file, processing)" @retry="emit('retry')"
                        @toggle-removal="emit('toggle-removal')" />
-    <component v-else-if="custom" :is="custom" :id="id" :field="field" :choices="choices" :disabled="disabled"
+    <component v-else-if="custom" :is="custom" :id="id" :field="field" :choices="choices" :record="record" mode="form" :disabled="disabled"
                :invalid="!!error" :error-id="errorID" :model-value="customValue"
                @update:model-value="emit('update:modelValue', $event)" />
     <Rating v-else-if="field.rating" v-bind="field.rating" :id="id" :label="localized(locale.language, field.label, field.labels)"

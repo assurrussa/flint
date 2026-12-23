@@ -56,13 +56,15 @@ const SAFE_VIEW_BOX = /^-?\d+(?:\.\d+)?\s+-?\d+(?:\.\d+)?\s+\d+(?:\.\d+)?\s+\d+(
 const customIcons = new Map<string, ResolvedIcon>()
 
 function normalizeIcon(def: IconDefinition): ResolvedIcon | undefined {
-  const rawPaths = typeof def === 'string' ? [def] : def.paths
-  const viewBox = typeof def === 'string' ? DEFAULT_VIEW_BOX : (def.viewBox?.trim() || DEFAULT_VIEW_BOX)
-  if (!SAFE_VIEW_BOX.test(viewBox) || !rawPaths.length) return undefined
+  if (!def) return undefined
+  const rawPaths = typeof def === 'string' ? [def] : (Array.isArray(def.paths) ? def.paths : [])
+  const viewBox = typeof def === 'string' ? DEFAULT_VIEW_BOX : (typeof def.viewBox === 'string' && def.viewBox.trim() || DEFAULT_VIEW_BOX)
+  if (!SAFE_VIEW_BOX.test(viewBox) || !rawPaths.length || rawPaths.length > 32) return undefined
   const paths: string[] = []
   for (const raw of rawPaths) {
+    if (typeof raw !== 'string') return undefined
     const trimmed = raw.trim()
-    if (!trimmed || trimmed.length > 4096 || !SAFE_SVG_PATH.test(trimmed)) return undefined
+    if (!trimmed || trimmed.length > 8192 || !SAFE_SVG_PATH.test(trimmed)) return undefined
     paths.push(trimmed)
   }
   return { viewBox, paths }

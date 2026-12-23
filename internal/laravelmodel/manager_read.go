@@ -79,15 +79,38 @@ func (m *manager[T, R]) describe(ctx context.Context, parent *T, writable bool) 
 	if err := m.target.Authorize(ctx, resource.List); err != nil {
 		return ManagerInfo{}, err
 	}
+	fp, err := m.parent.effectiveFieldPolicy(ctx, parent)
+	if err != nil {
+		return ManagerInfo{}, err
+	}
+	var allowedPivot []resource.Field
+	var allowedSpecs []compiledPivotField
+	canWritePivot := false
+	for _, spec := range m.pivot {
+		pf := spec.field
+		pf.Read = pivotFieldAllowed(fp, m.Key(), spec.field, resource.List)
+		pf.Create = pivotFieldAllowed(fp, m.Key(), spec.field, resource.Create)
+		pf.Update = pivotFieldAllowed(fp, m.Key(), spec.field, resource.Update)
+		if !pf.Read && !pf.Create && !pf.Update {
+			continue
+		}
+		if pf.Update {
+			canWritePivot = true
+		}
+		pub := pf
+		pub.Options = nil
+		allowedPivot = append(allowedPivot, pub)
+		allowedSpecs = append(allowedSpecs, spec)
+	}
 	info := ManagerInfo{
 		Title:          m.target.descriptor.Title,
 		Titles:         m.target.descriptor.Titles,
 		CanAttach:      writable && m.spec.attach != nil,
-		CanUpdatePivot: writable && len(m.pivot) > 0 && (m.spec.attach != nil || m.spec.detach != nil),
+		CanUpdatePivot: writable && canWritePivot && m.spec.attach != nil,
 	}
-	if len(m.pivotPublic) > 0 {
-		info.PivotFields = clonePivotFields(m.pivotPublic)
-		info.PivotChoices = pivotChoicesMap(m.pivot, "")
+	if len(allowedPivot) > 0 {
+		info.PivotFields = allowedPivot
+		info.PivotChoices = pivotChoicesMap(allowedSpecs, "")
 	}
 	if m.spec.title != "" {
 		info.Title = m.spec.title
@@ -200,7 +223,7 @@ func (m *manager[T, R]) List(ctx context.Context, parentID string, query resourc
 		},
 		CanAttach:      map[string]bool{},
 		CanDetach:      map[string]bool{},
-		CanUpdatePivot: !candidates && canChange && len(m.pivot) > 0 && (m.spec.attach != nil || m.spec.detach != nil),
+		CanUpdatePivot: !candidates && canChange && len(m.pivot) > 0 && m.spec.attach != nil,
 	}
 	for i := range result.Rows {
 		if err := m.appendRow(ctx, &page, parent, &result.Rows[i], schemaFP, canChange, candidates); err != nil {
@@ -229,7 +252,14 @@ func (m *manager[T, R]) attachPagePivots(ctx context.Context, parent *T, page *M
 	if err != nil {
 		return err
 	}
-	pivotRows, err := readPivotRows(conn.Context(ctx), m.join, parentKeyVal, ids, m.pivot, nil)
+	fp, err := m.parent.effectiveFieldPolicy(ctx, parent)
+	if err != nil {
+		return err
+	}
+	allowRead := func(pf resource.Field) bool {
+		return pivotFieldAllowed(fp, m.Key(), pf, resource.List)
+	}
+	pivotRows, err := readPivotRows(conn.Context(ctx), m.join, parentKeyVal, ids, m.pivot, allowRead)
 	if err != nil {
 		return err
 	}

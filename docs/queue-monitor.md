@@ -199,7 +199,7 @@ func queueModule(stats outbox.Stats) flint.Module {
 }
 ```
 
-On Laravel Go v0.4.0 Flint reads the native driver's `Sizes`: ready maps to
+On Laravel Go v0.5.0 Flint reads the native driver's `Sizes`: ready maps to
 pending, active to reserved, oldest ready to the pending job's dispatch
 timestamp when available. On Outbox, ready maps to available, active to
 processing, and oldest ready to the availability timestamp. These timestamps

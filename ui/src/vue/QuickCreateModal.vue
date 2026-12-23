@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, ref, shallowRef, watch } from 'vue'
 import type { FieldValue, QuickCreateForm, Values } from '../shared/contracts.ts'
 import { notifyServer } from '../shared/feedback.ts'
-import { localized, localizedTitle } from '../shared/locale.ts'
+import { localized, localizedError, localizedTitle } from '../shared/locale.ts'
 import { panelRequest } from '../shared/panelRequest.ts'
 import { openFormDialog } from '../shared/presentation.ts'
+import { focusFirstInvalid } from '../shared/writeState.ts'
 import { useLocale } from './locale.ts'
 
 const props = defineProps<{
@@ -35,7 +36,7 @@ function buildInitial(form: QuickCreateForm): Values {
 }
 
 watch(dialog, (element, _, cleanup) => {
-  if (element) cleanup(openFormDialog(element, () => emit('close'), props.trigger ?? undefined))
+  if (element) cleanup(openFormDialog(element, () => { if (!busy.value) emit('close') }, props.trigger ?? undefined))
 }, { flush: 'post' })
 
 function setValue(key: string, value: FieldValue) {
@@ -58,6 +59,7 @@ async function submit() {
       label?: string
       errors?: Record<string, string>
       message?: string
+      code?: string
       notification?: unknown
     }>(props.form.submitUrl, { method: 'POST', body: { values: values.value } })
     if (response.ok && data?.id) {
@@ -66,7 +68,10 @@ async function submit() {
       return
     }
     if (data?.errors) errors.value = data.errors
-    message.value = data?.message ?? t('The operation could not be completed.')
+    message.value = data?.message || data?.code
+      ? localizedError(locale.value.language, data.message ?? '', data.code)
+      : t('The operation could not be completed.')
+    void nextTick(() => focusFirstInvalid(dialog.value ?? null))
   } catch {
     message.value = t('The operation could not be completed.')
   } finally {
@@ -91,7 +96,7 @@ const title = computed(() => localizedTitle(locale.value.language, props.form))
           <h1 id="flint-quick-create-title">{{ t('Create') }} · {{ title }}</h1>
         </header>
         <form class="flint-panel flint-form" @submit.prevent.stop="submit">
-          <p v-if="message" role="alert" class="flint-alert">{{ message }}</p>
+          <p v-if="message" role="alert" tabindex="-1" class="flint-alert">{{ message }}</p>
           <div
             v-for="field in form.fields"
             :key="field.key"
@@ -107,6 +112,7 @@ const title = computed(() => localizedTitle(locale.value.language, props.form))
               :disabled="busy"
               :required="field.required"
               :aria-invalid="!!errors[field.key]"
+              :aria-describedby="errors[field.key] ? `flint-qc-${form.resource}-${field.key}-error` : undefined"
               @change="setValue(field.key, ($event.currentTarget as HTMLSelectElement).value === '' && field.nullable ? null : ($event.currentTarget as HTMLSelectElement).value)"
             >
               <option value="">{{ t('Choose an option') }}</option>
@@ -118,6 +124,8 @@ const title = computed(() => localizedTitle(locale.value.language, props.form))
               type="checkbox"
               :checked="values[field.key] === true"
               :disabled="busy"
+              :aria-invalid="errors[field.key] ? true : undefined"
+              :aria-describedby="errors[field.key] ? `flint-qc-${form.resource}-${field.key}-error` : undefined"
               @change="setValue(field.key, ($event.currentTarget as HTMLInputElement).checked)"
             >
             <input
@@ -128,6 +136,7 @@ const title = computed(() => localizedTitle(locale.value.language, props.form))
               :disabled="busy"
               :required="field.required"
               :aria-invalid="!!errors[field.key]"
+              :aria-describedby="errors[field.key] ? `flint-qc-${form.resource}-${field.key}-error` : undefined"
               @input="setValue(field.key, ($event.currentTarget as HTMLInputElement).value === '' && field.nullable ? null : ($event.currentTarget as HTMLInputElement).value)"
             >
             <textarea
@@ -137,7 +146,8 @@ const title = computed(() => localizedTitle(locale.value.language, props.form))
               :disabled="busy"
               :required="field.required"
               :aria-invalid="!!errors[field.key]"
-              @input="setValue(field.key, ($event.currentTarget as HTMLTextAreaElement).value)"
+              :aria-describedby="errors[field.key] ? `flint-qc-${form.resource}-${field.key}-error` : undefined"
+              @input="setValue(field.key, ($event.currentTarget as HTMLTextAreaElement).value === '' && field.nullable ? null : ($event.currentTarget as HTMLTextAreaElement).value)"
             />
             <input
               v-else
@@ -148,12 +158,13 @@ const title = computed(() => localizedTitle(locale.value.language, props.form))
               :disabled="busy"
               :required="field.required"
               :aria-invalid="!!errors[field.key]"
+              :aria-describedby="errors[field.key] ? `flint-qc-${form.resource}-${field.key}-error` : undefined"
               @input="setValue(field.key, ($event.currentTarget as HTMLInputElement).value === '' && field.nullable ? null : ($event.currentTarget as HTMLInputElement).value)"
             >
-            <p v-if="errors[field.key]" class="flint-field-error">{{ errors[field.key] }}</p>
+            <p v-if="errors[field.key]" :id="`flint-qc-${form.resource}-${field.key}-error`" class="flint-field-error">{{ errors[field.key] }}</p>
           </div>
           <footer class="flint-actions flint-editor-actions">
-            <button type="button" class="flint-button flint-button-secondary" :disabled="busy" @click="emit('close')">
+            <button type="button" class="flint-button flint-button-secondary" :disabled="busy" @click="!busy && emit('close')">
               {{ t('Cancel') }}
             </button>
             <button type="submit" class="flint-button" :disabled="busy">

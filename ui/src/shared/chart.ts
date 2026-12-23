@@ -26,6 +26,7 @@ export interface ChartProps {
   title?: string
   yLabel?: string
   height?: number
+  stacked?: boolean
   showLegend?: boolean
   showGrid?: boolean
   periods?: readonly ChartPeriodOption[]
@@ -78,6 +79,7 @@ export interface ChartGeometry {
   categories: string[]
   min: number
   max: number
+  baselineY: number
   ticks: ChartTick[]
   series: ChartComputedSeries[]
   donutSlices: DonutSlice[]
@@ -123,10 +125,71 @@ function niceUpperBound(maxVal: number): number {
   return step * mag
 }
 
+export interface ChartBarRect {
+  key: string
+  seriesLabel: string
+  category: string
+  catIdx: number
+  value: number
+  color: string
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
+export function computeBarRects(
+  geo: ChartGeometry,
+  visibleSeries: readonly ChartComputedSeries[],
+  stacked = false,
+): { bars: ChartBarRect[]; labelCenters: number[] } {
+  const groupWidth = geo.plotWidth / Math.max(1, geo.categories.length)
+  const innerPad = Math.min(8, groupWidth * 0.14)
+  const usable = Math.max(6, groupWidth - innerPad * 2)
+  const span = geo.max - geo.min || 1
+  const yForValue = (val: number) => geo.plotTop + ((geo.max - val) / span) * geo.plotHeight
+  const bars: ChartBarRect[] = []
+  const labelCenters: number[] = []
+  for (let catIdx = 0; catIdx < geo.categories.length; catIdx++) {
+    const cat = geo.categories[catIdx]!
+    labelCenters.push(geo.plotLeft + catIdx * groupWidth + groupWidth / 2)
+    if (stacked) {
+      let posAcc = 0
+      let negAcc = 0
+      const barWidth = Math.max(6, usable)
+      const x = geo.plotLeft + catIdx * groupWidth + innerPad
+      for (const s of visibleSeries) {
+        const pt = s.points[catIdx]
+        if (!pt) continue
+        const from = pt.value >= 0 ? posAcc : negAcc
+        const to = from + pt.value
+        if (pt.value >= 0) posAcc = to
+        else negAcc = to
+        const y1 = yForValue(from)
+        const y2 = yForValue(to)
+        const top = Math.min(y1, y2)
+        const height = Math.max(1, Math.abs(y2 - y1))
+        bars.push({ key: `${cat}:${s.key}`, seriesLabel: s.label, category: cat, catIdx, value: pt.value, color: s.color, x, y: +top.toFixed(2), width: +barWidth.toFixed(2), height: +height.toFixed(2) })
+      }
+    } else {
+      const barWidth = Math.max(4, usable / Math.max(1, visibleSeries.length) - 2)
+      visibleSeries.forEach((s, sIdx) => {
+        const pt = s.points[catIdx]
+        if (!pt) return
+        const x = geo.plotLeft + catIdx * groupWidth + innerPad + sIdx * (barWidth + 2)
+        const top = Math.min(geo.baselineY, pt.y)
+        const height = Math.max(1, Math.abs(geo.baselineY - pt.y))
+        bars.push({ key: `${cat}:${s.key}`, seriesLabel: s.label, category: cat, catIdx, value: pt.value, color: s.color, x: +x.toFixed(2), y: +top.toFixed(2), width: +barWidth.toFixed(2), height: +height.toFixed(2) })
+      })
+    }
+  }
+  return { bars, labelCenters }
+}
+
 export function computeChartGeometry(
   seriesList: readonly ChartSeries[],
   hiddenKeys: ReadonlySet<string>,
-  options: { width?: number; height?: number; formatValue?: (v: number) => string } = {},
+  options: { width?: number; height?: number; stacked?: boolean; formatValue?: (v: number) => string } = {},
 ): ChartGeometry {
   const width = options.width ?? 560
   const height = options.height ?? 220
@@ -147,11 +210,25 @@ export function computeChartGeometry(
 
   let rawMax = 0
   let rawMin = 0
-  for (const s of seriesList) {
-    if (hiddenKeys.has(s.key)) continue
-    for (const pt of s.points) {
-      if (pt.value > rawMax) rawMax = pt.value
-      if (pt.value < rawMin) rawMin = pt.value
+  if (options.stacked) {
+    const posSums = new Map<string, number>()
+    const negSums = new Map<string, number>()
+    for (const s of seriesList) {
+      if (hiddenKeys.has(s.key)) continue
+      for (const pt of s.points) {
+        if (pt.value >= 0) posSums.set(pt.label, (posSums.get(pt.label) ?? 0) + pt.value)
+        else negSums.set(pt.label, (negSums.get(pt.label) ?? 0) + pt.value)
+      }
+    }
+    for (const v of posSums.values()) if (v > rawMax) rawMax = v
+    for (const v of negSums.values()) if (v < rawMin) rawMin = v
+  } else {
+    for (const s of seriesList) {
+      if (hiddenKeys.has(s.key)) continue
+      for (const pt of s.points) {
+        if (pt.value > rawMax) rawMax = pt.value
+        if (pt.value < rawMin) rawMin = pt.value
+      }
     }
   }
   const min = rawMin < 0 ? -niceUpperBound(-rawMin) : 0
@@ -269,6 +346,7 @@ export function computeChartGeometry(
     categories,
     min,
     max,
+    baselineY: +baselineY.toFixed(2),
     ticks,
     series,
     donutSlices,

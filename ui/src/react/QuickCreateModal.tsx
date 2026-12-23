@@ -2,9 +2,10 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { FieldValue, QuickCreateForm, Values } from '../shared/contracts.ts'
 import { notifyServer } from '../shared/feedback.ts'
-import { localized, localizedTitle } from '../shared/locale.ts'
+import { localized, localizedError, localizedTitle } from '../shared/locale.ts'
 import { panelRequest } from '../shared/panelRequest.ts'
 import { openFormDialog } from '../shared/presentation.ts'
+import { focusFirstInvalid } from '../shared/writeState.ts'
 import { useLocale } from './locale.ts'
 
 export interface QuickCreateModalProps {
@@ -17,6 +18,8 @@ export interface QuickCreateModalProps {
 export function QuickCreateModal({ form, trigger, onCreated, onClose }: QuickCreateModalProps) {
   const { language, t } = useLocale()
   const dialog = useRef<HTMLDialogElement>(null)
+  const onCloseRef = useRef(onClose)
+  onCloseRef.current = onClose
   const [values, setValues] = useState<Values>(() => {
     const init: Values = { ...(form.initialValues ?? {}) }
     for (const f of form.fields) {
@@ -29,12 +32,16 @@ export function QuickCreateModal({ form, trigger, onCreated, onClose }: QuickCre
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
+  const busyRef = useRef(false)
+  busyRef.current = busy
 
   useLayoutEffect(() => {
     const element = dialog.current
     if (!element) return
-    return openFormDialog(element, onClose, trigger ?? undefined)
-  }, [onClose, trigger])
+    return openFormDialog(element, () => {
+      if (!busyRef.current) onCloseRef.current()
+    }, trigger ?? undefined)
+  }, [trigger])
 
   function setValue(key: string, value: FieldValue) {
     setValues(prev => ({ ...prev, [key]: value }))
@@ -49,7 +56,8 @@ export function QuickCreateModal({ form, trigger, onCreated, onClose }: QuickCre
   async function submit(event: React.FormEvent) {
     event.preventDefault()
     event.stopPropagation()
-    if (busy) return
+    if (busyRef.current) return
+    busyRef.current = true
     setBusy(true)
     setErrors({})
     setMessage('')
@@ -59,6 +67,7 @@ export function QuickCreateModal({ form, trigger, onCreated, onClose }: QuickCre
         label?: string
         errors?: Record<string, string>
         message?: string
+        code?: string
         notification?: unknown
       }>(form.submitUrl, { method: 'POST', body: { values } })
       if (response.ok && data?.id) {
@@ -67,10 +76,16 @@ export function QuickCreateModal({ form, trigger, onCreated, onClose }: QuickCre
         return
       }
       if (data?.errors) setErrors(data.errors)
-      setMessage(data?.message ?? t('The operation could not be completed.'))
+      setMessage(
+        data?.message || data?.code
+          ? localizedError(language, data.message ?? '', data.code)
+          : t('The operation could not be completed.'),
+      )
+      requestAnimationFrame(() => focusFirstInvalid(dialog.current))
     } catch {
       setMessage(t('The operation could not be completed.'))
     } finally {
+      busyRef.current = false
       setBusy(false)
     }
   }
@@ -90,10 +105,11 @@ export function QuickCreateModal({ form, trigger, onCreated, onClose }: QuickCre
           <h1 id="flint-quick-create-title">{t('Create')} · {title}</h1>
         </header>
         <form className="flint-panel flint-form" onSubmit={e => void submit(e)}>
-          {message && <p role="alert" className="flint-alert">{message}</p>}
+          {message && <p role="alert" tabIndex={-1} className="flint-alert">{message}</p>}
           {form.fields.map(field => {
             const inputId = `flint-qc-${form.resource}-${field.key}`
             const err = errors[field.key]
+            const errId = err ? `${inputId}-error` : undefined
             const val = values[field.key]
             const choices = form.choices?.[field.key]
             return (
@@ -106,6 +122,7 @@ export function QuickCreateModal({ form, trigger, onCreated, onClose }: QuickCre
                     disabled={busy}
                     required={field.required}
                     aria-invalid={!!err}
+                    aria-describedby={errId}
                     onChange={e => setValue(field.key, e.currentTarget.value === '' && field.nullable ? null : e.currentTarget.value)}
                   >
                     <option value="">{t('Choose an option')}</option>
@@ -117,6 +134,8 @@ export function QuickCreateModal({ form, trigger, onCreated, onClose }: QuickCre
                     type="checkbox"
                     checked={val === true}
                     disabled={busy}
+                    aria-invalid={!!err || undefined}
+                    aria-describedby={errId}
                     onChange={e => setValue(field.key, e.currentTarget.checked)}
                   />
                 ) : field.kind === 'date' ? (
@@ -127,6 +146,7 @@ export function QuickCreateModal({ form, trigger, onCreated, onClose }: QuickCre
                     disabled={busy}
                     required={field.required}
                     aria-invalid={!!err}
+                    aria-describedby={errId}
                     onChange={e => setValue(field.key, e.currentTarget.value === '' && field.nullable ? null : e.currentTarget.value)}
                   />
                 ) : field.kind === 'textarea' ? (
@@ -136,7 +156,8 @@ export function QuickCreateModal({ form, trigger, onCreated, onClose }: QuickCre
                     disabled={busy}
                     required={field.required}
                     aria-invalid={!!err}
-                    onChange={e => setValue(field.key, e.currentTarget.value)}
+                    aria-describedby={errId}
+                    onChange={e => setValue(field.key, e.currentTarget.value === '' && field.nullable ? null : e.currentTarget.value)}
                   />
                 ) : (
                   <input
@@ -147,15 +168,16 @@ export function QuickCreateModal({ form, trigger, onCreated, onClose }: QuickCre
                     disabled={busy}
                     required={field.required}
                     aria-invalid={!!err}
+                    aria-describedby={errId}
                     onChange={e => setValue(field.key, e.currentTarget.value === '' && field.nullable ? null : e.currentTarget.value)}
                   />
                 )}
-                {err && <p className="flint-field-error">{err}</p>}
+                {err && <p id={errId} className="flint-field-error">{err}</p>}
               </div>
             )
           })}
           <footer className="flint-actions flint-editor-actions">
-            <button type="button" className="flint-button flint-button-secondary" disabled={busy} onClick={onClose}>
+            <button type="button" className="flint-button flint-button-secondary" disabled={busy} onClick={() => { if (!busy) onClose() }}>
               {t('Cancel')}
             </button>
             <button type="submit" className="flint-button" disabled={busy}>

@@ -67,7 +67,8 @@ For a complete file, select **Form** or **DataGrid** in the
 **Standalone components**. The standalone packages also export both
 components at their root. Use the subpaths to import just one control.
 
-For a `Modal` or `Drawer`, use the panel SDK and
+For a `Modal` or `Drawer`, import from `@assurrussa/flint-{react,vue}-components/ui`
+(or the full panel SDK) and
 [choose where focus goes after closing](component-gallery.md#return-focus-after-closing-a-modal-or-drawer).
 
 ## Try a draft list

@@ -174,6 +174,9 @@ func (s *store[T]) sectionStateFor(
 		f := many.metadata()
 		if fp.canUpdate(f) {
 			rest[f.Key] = record.Values[f.Key]
+			if pivots := record.PivotValues[f.Key]; len(pivots) > 0 {
+				rest[f.Key+"#pivot"] = pivots
+			}
 		}
 	}
 	for _, g := range s.groups {

@@ -3,7 +3,7 @@ import { computed, ref, shallowRef, watch } from 'vue'
 import type { GridLayout, GridSort } from '../datagrid/contract.ts'
 import DataGrid from '../datagrid/vue/DataGrid.vue'
 import type { ShellProps } from '../shared/contracts.ts'
-import { gallerySlugControl, gallerySummary, type GallerySlug } from '../shared/gallery.ts'
+import { gallerySlugControl, galleryStructuredFields, gallerySummary, type GallerySlug } from '../shared/gallery.ts'
 import Rating from './Rating.vue'
 import ChoicePicker from './ChoicePicker.vue'
 import type { ChoiceValue } from '../shared/choiceSearch.ts'
@@ -51,6 +51,12 @@ const rating = ref('3')
 const chosen = ref<ChoiceValue>(['info'])
 const remote = ref<ChoiceValue>([])
 const summary = ref('')
+const brandColor = ref('#1d56b5')
+const metaPairs = ref<Record<string, string>>({ material: 'steel', finish: 'matte' })
+const showLazyEditors = ref(false)
+const notes = ref('## Desk Lamp\n\n- Matte finish\n- **LED** dimmer')
+const snippet = ref('{\n  "currency": "USD",\n  "stock": 24\n}')
+const structured = computed(() => galleryStructuredFields(t))
 const strict = ref(false)
 const counter = ref(true)
 const tone = ref('info')
@@ -91,6 +97,11 @@ async function reset(event: MouseEvent) {
   rating.value = '3'
   remote.value = []
   summary.value = ''
+  brandColor.value = '#1d56b5'
+  metaPairs.value = { material: 'steel', finish: 'matte' }
+  showLazyEditors.value = false
+  notes.value = '## Desk Lamp\n\n- Matte finish\n- **LED** dimmer'
+  snippet.value = '{\n  "currency": "USD",\n  "stock": 24\n}'
   strict.value = false
   counter.value = true
   tone.value = 'info'
@@ -206,6 +217,21 @@ async function reset(event: MouseEvent) {
         <div class="flint-gallery-buttons">
           <Checkbox v-model="strict">{{ t('Strict limit') }}</Checkbox>
           <Checkbox v-model="counter">{{ t('Show counter') }}</Checkbox>
+        </div>
+        <div class="flint-sample-fields">
+          <EditorField prefix="gallery-" :field="structured.color" :model-value="brandColor" :disabled="false" :read-only-file="false"
+                       @update:model-value="brandColor = String($event ?? '')" />
+          <EditorField prefix="gallery-" :field="structured.meta" :model-value="metaPairs" :disabled="false" :read-only-file="false"
+                       @update:model-value="metaPairs = $event && typeof $event === 'object' && !Array.isArray($event) ? $event as Record<string, string> : {}" />
+        </div>
+        <div class="flint-gallery-buttons">
+          <Checkbox v-model="showLazyEditors">{{ t('Show Markdown & Code editors') }}</Checkbox>
+        </div>
+        <div v-if="showLazyEditors" class="flint-sample-fields">
+          <EditorField prefix="gallery-" :field="structured.markdown" :model-value="notes" :disabled="false" :read-only-file="false"
+                       @update:model-value="notes = String($event ?? '')" />
+          <EditorField prefix="gallery-" :field="structured.code" :model-value="snippet" :disabled="false" :read-only-file="false"
+                       @update:model-value="snippet = String($event ?? '')" />
         </div>
         <div class="flint-gallery-buttons">
           <Select v-model="tone" :aria-label="t('Status')">

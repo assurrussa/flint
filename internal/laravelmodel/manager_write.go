@@ -198,14 +198,7 @@ func (m *manager[T, R]) AttachWithPivot(
 	if len(ids) == 0 || len(ids) > maxAttach {
 		return resource.ErrInvalidQuery
 	}
-	var pivotVals db.Values
-	if len(m.pivot) > 0 {
-		var err error
-		pivotVals, _, err = decodePivotInput(m.pivot, pivot, resource.Create, true, nil, "")
-		if err != nil {
-			return err
-		}
-	} else if len(pivot) > 0 {
+	if len(m.pivot) == 0 && len(pivot) > 0 {
 		return resource.ErrInvalidQuery
 	}
 	// Always acquire child locks in the same order. A repeated selection is a
@@ -221,6 +214,20 @@ func (m *manager[T, R]) AttachWithPivot(
 		parent, err := m.writableParent(tx, parentID, true)
 		if err != nil {
 			return err
+		}
+		var pivotVals db.Values
+		if len(m.pivot) > 0 {
+			fp, err := m.parent.effectiveFieldPolicy(tx, parent)
+			if err != nil {
+				return err
+			}
+			allowCreate := func(pf resource.Field) bool {
+				return pivotFieldAllowed(fp, m.Key(), pf, resource.Create)
+			}
+			pivotVals, _, err = decodePivotInput(m.pivot, pivot, resource.Create, true, allowCreate, "")
+			if err != nil {
+				return err
+			}
 		}
 		return m.attachRows(tx, parent, ids, pivotVals)
 	})
@@ -329,18 +336,11 @@ func (m *manager[T, R]) Detach(ctx context.Context, parentID, id string) error {
 func (m *manager[T, R]) UpdatePivot(
 	ctx context.Context, parentID, id string, pivot map[string]json.RawMessage,
 ) error {
-	if len(m.pivot) == 0 || (m.spec.attach == nil && m.spec.detach == nil) {
+	if len(m.pivot) == 0 || m.spec.attach == nil {
 		return resource.ErrForbidden
 	}
 	if !accesscheck.AllowsMutation(ctx) {
 		return resource.ErrForbidden
-	}
-	dbVals, pubVals, err := decodePivotInput(m.pivot, pivot, resource.Update, false, nil, "")
-	if err != nil {
-		return err
-	}
-	if len(dbVals) == 0 {
-		return nil
 	}
 	txCtx, err := m.parent.writeContext(ctx)
 	if err != nil {
@@ -351,15 +351,25 @@ func (m *manager[T, R]) UpdatePivot(
 		if err != nil {
 			return err
 		}
+		fp, err := m.parent.effectiveFieldPolicy(tx, parent)
+		if err != nil {
+			return err
+		}
+		allowUpdate := func(pf resource.Field) bool {
+			return pivotFieldAllowed(fp, m.Key(), pf, resource.Update)
+		}
+		dbVals, pubVals, err := decodePivotInput(m.pivot, pivot, resource.Update, false, allowUpdate, "")
+		if err != nil {
+			return err
+		}
+		if len(dbVals) == 0 {
+			return nil
+		}
 		row, err := m.child(tx, parent, id, true)
 		if err != nil {
 			return err
 		}
-		check := m.spec.attach
-		if check == nil {
-			check = m.spec.detach
-		}
-		if err := check(writeAuthorityContext(tx), *parent, *row); err != nil {
+		if err := m.spec.attach(writeAuthorityContext(tx), *parent, *row); err != nil {
 			return err
 		}
 		if err := model.UpdateJoinRow(tx, parent, row, dbVals, m.Key()); err != nil {

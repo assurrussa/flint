@@ -222,6 +222,7 @@ function Editor(props: FormProps & { nested?: NestedEditor }) {
                           ? [...added.filter(c => !ctrl.choices?.some(e => e.value === c.value)), ...(ctrl.choices ?? [])]
                           : ctrl.choices
                         return <EditorField prefix={prefix} previewAside={field === photo && !!src && !file} field={field}
+                        record={state.values}
                         {...ctrl}
                         choices={mergedChoices}
                         pivotValues={state.pivotValues[field.key]}

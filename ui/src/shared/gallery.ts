@@ -15,6 +15,16 @@ export function gallerySummary(label: string, strictLimit: boolean, counter: boo
     nullable: false, required: false, filter: false, maxLength: 300, strictLimit, counter }
 }
 
+export function galleryStructuredFields(t: Translate) {
+  const base = { read: true, create: true, update: true, nullable: false, required: false, filter: false }
+  return {
+    color: { ...base, key: 'brand_color', label: t('Brand color'), kind: 'color' } as Field,
+    meta: { ...base, key: 'metadata', label: t('Metadata'), kind: 'keyvalue', keyValue: { maxPairs: 6 } } as Field,
+    markdown: { ...base, key: 'release_notes', label: t('Release notes'), kind: 'markdown' } as Field,
+    code: { ...base, key: 'config_snippet', label: t('Config snippet'), kind: 'code', code: { language: 'json', lineNumbers: true, rows: 5 } } as Field,
+  }
+}
+
 export function gallerySlugControl(sample: GallerySlug, value: string, language: Language) {
   return slugControl(sample.field, sample.sources, { slug: value }, language, { slug: sample.choices })
 }

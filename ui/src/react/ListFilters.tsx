@@ -40,10 +40,7 @@ function FilterControl({ filter, value }: { filter: ListFilter, value: string })
     const inputType = filter.kind === 'date_range' ? 'date' : 'text'
     const inputMode = filter.kind === 'int_range' ? 'numeric'
       : filter.kind === 'decimal_range' || filter.kind === 'number_range' ? 'decimal' : undefined
-    if (filter.kind === 'multiselect' && filter.choices) {
-    return <MultiFilterControl id={id} name={name} label={label} tip={tip} choices={filter.choices} initial={value} />
-  }
-  return (
+    return (
       <div className="flint-field" data-flint-tooltip={tip}>
         <label htmlFor={id + '-from'}>{label}</label>
         <div className="flint-range-filter">

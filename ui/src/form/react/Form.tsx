@@ -28,15 +28,40 @@ export function Form(props: ReactFormProps) {
   return <SelectionForm {...props} />
 }
 
+function parseTagsDraft(text: string): string[] {
+  return text.split(',').map(item => item.trim()).filter(Boolean)
+}
+
+function parseKeyValueDraft(text: string): Record<string, string> {
+  const next: Record<string, string> = Object.create(null) as Record<string, string>
+  for (const line of text.split('\n')) {
+    const sep = line.indexOf('=')
+    if (sep <= 0) continue
+    const k = line.slice(0, sep).trim()
+    if (!k) continue
+    Object.defineProperty(next, k, { value: line.slice(sep + 1).trim(), enumerable: true, configurable: true, writable: true })
+  }
+  return next
+}
+
 export function SelectionForm(props: ReactSelectionFormProps) {
   const form = useRef<HTMLFormElement>(null)
   useEffect(() => form.current ? formTooltips(form.current) : undefined, [])
   const [rejected, setRejected] = useState<string>()
+  const [drafts, setDrafts] = useState<Record<string, string>>({})
   const fields = formControls(props, useId(), rejected)
   function edit(field: typeof fields[number], input: HTMLInputElement | HTMLTextAreaElement) {
     const accepted = acceptText(field, field.value, input)
     setRejected(accepted ? undefined : field.key)
     if (accepted) props.onChange(field.key, input.value)
+  }
+  function clearDraft(key: string) {
+    setDrafts(prev => {
+      if (!Object.hasOwn(prev, key)) return prev
+      const next = { ...prev }
+      delete next[key]
+      return next
+    })
   }
   return (
     <form ref={form} className="flint-standalone-form" noValidate onSubmit={event => {
@@ -62,19 +87,23 @@ export function SelectionForm(props: ReactSelectionFormProps) {
                 {options.map(choice => <option key={choice.value} value={choice.value}>{choice.label}</option>)}
               </select>
             ) : kind === 'tags' ? (
-              <input {...attrs} type="text" readOnly={readOnly} value={selected.join(', ')}
-                onChange={event => props.onSelection?.(key, event.currentTarget.value.split(',').map(item => item.trim()).filter(Boolean))} />
+              <input {...attrs} type="text" readOnly={readOnly}
+                value={Object.hasOwn(drafts, key) ? drafts[key] : selected.join(', ')}
+                onChange={event => {
+                  const raw = event.currentTarget.value
+                  setDrafts(prev => ({ ...prev, [key]: raw }))
+                  props.onSelection?.(key, parseTagsDraft(raw))
+                }}
+                onBlur={() => clearDraft(key)} />
             ) : kind === 'keyvalue' ? (
               <textarea {...attrs} rows={4} readOnly={readOnly}
-                value={entries.map(item => `${item.key}=${item.value}`).join('\n')}
+                value={Object.hasOwn(drafts, key) ? drafts[key] : entries.map(item => `${item.key}=${item.value}`).join('\n')}
                 onChange={event => {
-                  const next: Record<string, string> = {}
-                  for (const line of event.currentTarget.value.split('\n')) {
-                    const sep = line.indexOf('=')
-                    if (sep > 0) next[line.slice(0, sep).trim()] = line.slice(sep + 1).trim()
-                  }
-                  props.onKeyValue?.(key, next)
-                }} />
+                  const raw = event.currentTarget.value
+                  setDrafts(prev => ({ ...prev, [key]: raw }))
+                  props.onKeyValue?.(key, parseKeyValueDraft(raw))
+                }}
+                onBlur={() => clearDraft(key)} />
             ) : kind === 'select' ? (
               <select {...attrs} value={value} onChange={event => {
                 props.onChange(key, event.currentTarget.value)

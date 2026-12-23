@@ -347,23 +347,32 @@ func (m *manyField[T, R]) stage(
 	for _, row := range rows {
 		rowID := m.target.choice(row).Value
 		if _, found := slices.BinarySearch(existing, rowID); found {
-			if vals, changed := updatePivot[rowID]; changed {
-				updates = append(updates, struct {
-					row    R
-					values db.Values
-				}{row: row, values: vals})
+			vals, changed := updatePivot[rowID]
+			if !changed {
+				continue
 			}
+			if err := m.authorizeAttachPair(ctx, draft.Current, row); err != nil {
+				return nil, err
+			}
+			updates = append(updates, struct {
+				row    R
+				values db.Values
+			}{row: row, values: vals})
 			continue
 		}
-		if m.spec.attach == nil {
-			return nil, resource.ErrForbidden
-		}
-		if err := m.spec.attach(writeAuthorityContext(ctx), draft.Current, row); err != nil {
+		if err := m.authorizeAttachPair(ctx, draft.Current, row); err != nil {
 			return nil, err
 		}
 		attach = append(attach, row)
 	}
 	return m.writer(ids, attach, detach, attachPivot, updates), nil
+}
+
+func (m *manyField[T, R]) authorizeAttachPair(ctx context.Context, parent T, row R) error {
+	if m.spec.attach == nil {
+		return resource.ErrForbidden
+	}
+	return m.spec.attach(writeAuthorityContext(ctx), parent, row)
 }
 
 func (m *manyField[T, R]) removals(ctx context.Context, draft *Draft[T], removed []string) ([]R, error) {

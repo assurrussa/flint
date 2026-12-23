@@ -66,12 +66,12 @@ export function MarkdownEditor({
     <div className="flint-md-editor">
       <div className="flint-md-toolbar">
         <div className="flint-md-tools">
-          <button type="button" className="flint-md-btn" disabled={disabled || mode === 'preview'} onClick={() => runCommand('bold')}>B</button>
-          <button type="button" className="flint-md-btn" disabled={disabled || mode === 'preview'} onClick={() => runCommand('italic')}>I</button>
-          <button type="button" className="flint-md-btn" disabled={disabled || mode === 'preview'} onClick={() => runCommand('heading')}>H2</button>
-          <button type="button" className="flint-md-btn" disabled={disabled || mode === 'preview'} onClick={() => runCommand('list')}>•</button>
-          <button type="button" className="flint-md-btn" disabled={disabled || mode === 'preview'} onClick={() => runCommand('code')}>{'</>'}</button>
-          <button type="button" className="flint-md-btn" disabled={disabled || mode === 'preview'} onClick={() => runCommand('link')}>{t('Link')}</button>
+          <button type="button" className="flint-md-btn" aria-label={t('Bold')} title={t('Bold')} disabled={disabled || mode === 'preview'} onClick={() => runCommand('bold')}>B</button>
+          <button type="button" className="flint-md-btn" aria-label={t('Italic')} title={t('Italic')} disabled={disabled || mode === 'preview'} onClick={() => runCommand('italic')}>I</button>
+          <button type="button" className="flint-md-btn" aria-label={t('Heading')} title={t('Heading')} disabled={disabled || mode === 'preview'} onClick={() => runCommand('heading')}>H2</button>
+          <button type="button" className="flint-md-btn" aria-label={t('List')} title={t('List')} disabled={disabled || mode === 'preview'} onClick={() => runCommand('list')}>•</button>
+          <button type="button" className="flint-md-btn" aria-label={t('Code')} title={t('Code')} disabled={disabled || mode === 'preview'} onClick={() => runCommand('code')}>{'</>'}</button>
+          <button type="button" className="flint-md-btn" aria-label={t('Link')} title={t('Link')} disabled={disabled || mode === 'preview'} onClick={() => runCommand('link')}>{t('Link')}</button>
         </div>
         <div className="flint-md-modes" role="group" aria-label={t('Preview mode')}>
           {(['write', 'split', 'preview'] as const).map(item => (
@@ -84,6 +84,7 @@ export function MarkdownEditor({
       <div className="flint-md-body" data-mode={mode}>
         {mode !== 'preview' && (
           <textarea ref={areaRef} id={id} className="flint-md-textarea" disabled={disabled} required={required}
+            aria-invalid={errorId ? true : undefined}
             aria-describedby={errorId} placeholder={placeholder} value={value}
             onChange={e => onChange(e.currentTarget.value)} />
         )}

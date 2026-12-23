@@ -260,7 +260,10 @@ def sdk_archives(data, report, installing, log=None):
             if stage == 'after' and Path(path).is_file():
                 contents = Path(path).read_bytes()
             else:
-                contents = subprocess.check_output(['git', 'show', revision + ':' + path], stderr=subprocess.PIPE)
+                try:
+                    contents = subprocess.check_output(['git', 'show', revision + ':' + path], stderr=subprocess.PIPE)
+                except subprocess.CalledProcessError as error:
+                    raise Invalid('Missing SDK archive at ' + stage) from error
             expected = archive_proof(contents, name)
             if stage == 'after':
                 require(expected['sha256'] == report['artifacts'][path], 'Changed SDK archive')

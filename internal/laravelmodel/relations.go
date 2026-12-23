@@ -20,7 +20,7 @@ const choiceLimit = 50
 
 // Relation describes a native relationship selector or read-only projection for a resource.
 type Relation[T any] struct {
-	many    func() (manyBinding[T], error)
+	many    func(string) (manyBinding[T], error)
 	virtual func() (relationBinding[T], error)
 	field   resource.Field
 	name    string
@@ -36,6 +36,7 @@ type relationBinding[T any] struct {
 	load          func(context.Context, *model.Builder[T]) (*model.Builder[T], error)
 	label         func(T) any
 	list          func(context.Context, *db.DB, reflect.Value, bool) ([]resource.Choice, bool, error)
+	lookup        func(context.Context, *db.DB, reflect.Value, bool) ([]resource.Choice, bool, error)
 	check         func(context.Context, string, any) error
 	search        choiceLookup
 	tree          treeLookup
@@ -148,6 +149,7 @@ func bindBelongsTo[T, R any](
 			return label(*value)
 		},
 		list:   listFn,
+		lookup: target.currentChoice,
 		search: search,
 		tree:   treeFn,
 		check:  checkFn,
@@ -573,11 +575,28 @@ func (s *store[T]) HasCreateRelation(key string, target reflect.Type) bool {
 	return false
 }
 
-// QuickCreateLabel resolves the display label for a newly created related record
-// through the BelongsTo relation's own authorization scope and label callback.
-func (s *store[T]) QuickCreateLabel(ctx context.Context, fieldKey, id string) (string, error) {
+// QuickCreateTarget returns the Go model type of an editable BelongsTo relation
+// matching fieldKey, allowing startup validation of WithQuickCreate configs.
+func (s *store[T]) QuickCreateTarget(fieldKey string) (reflect.Type, bool) {
 	for _, relation := range s.relations {
-		if relation.field.field.Key != fieldKey || relation.list == nil {
+		if relation.field.field.Key == fieldKey && relation.target != nil &&
+			(relation.field.writable(resource.Create) || relation.field.writable(resource.Update)) {
+			return relation.target, true
+		}
+	}
+	return nil, false
+}
+
+// QuickCreateLabel resolves the display label for a newly created related record
+// through the BelongsTo relation's own authorization scope and label callback on the writer.
+func (s *store[T]) QuickCreateLabel(ctx context.Context, fieldKey, id string) (string, error) {
+	ctx = db.Writer(ctx)
+	for _, relation := range s.relations {
+		lookup := relation.lookup
+		if lookup == nil {
+			lookup = relation.list
+		}
+		if relation.field.field.Key != fieldKey || lookup == nil {
 			continue
 		}
 		candidate, err := relation.field.parseFilter(id)
@@ -588,7 +607,7 @@ func (s *store[T]) QuickCreateLabel(ctx context.Context, fieldKey, id string) (s
 		if err != nil {
 			return "", err
 		}
-		items, found, err := relation.list(ctx, conn, reflect.ValueOf(candidate), true)
+		items, found, err := lookup(ctx, conn, reflect.ValueOf(candidate), true)
 		if err != nil {
 			return "", err
 		}

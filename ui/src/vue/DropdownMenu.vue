@@ -23,12 +23,18 @@ function onPointer(event: PointerEvent) {
 }
 
 function onKey(event: KeyboardEvent) {
+  if (event.defaultPrevented) return
   if (event.key === 'Escape') {
     open.value = false
     wrapRef.value?.querySelector<HTMLButtonElement>('button')?.focus()
     return
   }
+  if (event.key === 'Tab') {
+    open.value = false
+    return
+  }
   if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return
+  if (!wrapRef.value?.contains(document.activeElement)) return
   const buttons = Array.from(wrapRef.value?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)') ?? [])
   if (!buttons.length) return
   event.preventDefault()
@@ -58,6 +64,7 @@ onBeforeUnmount(() => {
 
 function choose(item: DropdownMenuItem) {
   open.value = false
+  wrapRef.value?.querySelector<HTMLButtonElement>('button')?.focus()
   item.onSelect?.()
 }
 </script>

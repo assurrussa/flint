@@ -11,6 +11,7 @@ test('flintBuild auto-discovers pagesDir, fieldsDir and widgetsDir with explicit
   t.after(() => rmSync(root, { recursive: true, force: true }))
   mkdirSync(join(root, 'pages/reports'), { recursive: true })
   mkdirSync(join(root, 'fields/billing'), { recursive: true })
+  mkdirSync(join(root, 'cells'), { recursive: true })
   mkdirSync(join(root, 'widgets'), { recursive: true })
 
   writeFileSync(join(root, 'pages/Analytics.tsx'), 'export default function Analytics() { return null }\n')
@@ -18,11 +19,13 @@ test('flintBuild auto-discovers pagesDir, fieldsDir and widgetsDir with explicit
   writeFileSync(join(root, 'fields/StockCodeField.tsx'), 'export default function StockCodeField() { return null }\n')
   writeFileSync(join(root, 'fields/billing/InvoiceTag.tsx'), 'export default function InvoiceTag() { return null }\n')
   writeFileSync(join(root, 'fields/DisabledField.tsx'), 'export default function DisabledField() { return null }\n')
+  writeFileSync(join(root, 'cells/OrderStatusCell.tsx'), 'export default function OrderStatusCell() { return null }\n')
   writeFileSync(join(root, 'widgets/RevenuePulseWidget.tsx'), 'export default function RevenuePulseWidget() { return null }\n')
 
   const config = await flintBuild('react', {
     pagesDir: './pages',
     fieldsDir: './fields',
+    cellsDir: './cells',
     widgetsDir: './widgets',
     fields: { 'app.field.disabled': false },
   })
@@ -40,6 +43,7 @@ test('flintBuild auto-discovers pagesDir, fieldsDir and widgetsDir with explicit
   assert.ok(manifest.pages.includes('reports/Summary'))
   assert.ok(manifest.components.includes('app.field.stock-code'))
   assert.ok(manifest.components.includes('app.field.billing.invoice-tag'))
+  assert.ok(manifest.components.includes('app.cell.order-status'))
   assert.ok(!manifest.components.includes('app.field.disabled'))
   assert.ok(manifest.slots.includes('app.widget.revenue-pulse'))
 })

@@ -9,10 +9,14 @@ export function Popover({
   const isOpen = controlled ?? uncontrolled
   const wrapRef = useRef<HTMLDivElement>(null)
   const panelId = useId()
+  const onOpenChangeRef = useRef(onOpenChange)
+  onOpenChangeRef.current = onOpenChange
+  const controlledRef = useRef(controlled)
+  controlledRef.current = controlled
 
   function setOpen(next: boolean) {
-    if (controlled === undefined) setUncontrolled(next)
-    onOpenChange?.(next)
+    if (controlledRef.current === undefined) setUncontrolled(next)
+    onOpenChangeRef.current?.(next)
   }
 
   useEffect(() => {
@@ -21,6 +25,7 @@ export function Popover({
       if (wrapRef.current && !wrapRef.current.contains(event.target as Node)) setOpen(false)
     }
     function onKey(event: KeyboardEvent) {
+      if (event.defaultPrevented) return
       if (event.key === 'Escape') {
         setOpen(false)
         wrapRef.current?.querySelector<HTMLButtonElement>('button')?.focus()

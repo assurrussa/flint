@@ -52,7 +52,7 @@ export interface Field extends TextOptions {
   gallery?: { minItems?: number, maxItems?: number, allowCover?: boolean }
   keyValue?: { keyLabel?: string, valueLabel?: string, keyPlaceholder?: string, valuePlaceholder?: string, maxPairs?: number, maxKeyLength?: number, maxValueLength?: number }
   code?: { language?: string, lineNumbers?: boolean, rows?: number }
-  jsonRepeater?: { fields: Field[], minItems?: number, maxItems?: number, reorderable?: boolean, addLabel?: string }
+  jsonRepeater?: { fields: Field[], choices?: Record<string, FieldChoice[]>, minItems?: number, maxItems?: number, reorderable?: boolean, addLabel?: string }
   tags?: { maxItems?: number, maxTagLength?: number, suggestions?: string[] }
   richTextPreset?: 'compact' | 'article'
   display?: GridImageDisplay
@@ -751,6 +751,8 @@ export interface FieldProps {
   id: string
   field: Field
   choices?: readonly FieldChoice[]
+  record?: Values
+  mode?: 'form'
   disabled: boolean
   invalid?: boolean
   errorId?: string

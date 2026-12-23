@@ -11,9 +11,8 @@ go get github.com/assurrussa/flint/integrations/authhub@v0.1.0
 
 ## Configuration
 
-Create a provider with `authhub.New(authhub.Config{...})` and attach it to
-`flint.IndependentAuth()` via `flint.AdminAuthConfig{SSO: ...}` or
-`flint.AdminAuthConfig{SSOProviders: ...}`.
+Create a provider with `authhub.New(authhub.Config{...})` and attach it through
+`flint.IndependentAuthConfig.Providers` to `flint.IndependentAuth(...)`.
 
 ```go
 package bootstrap

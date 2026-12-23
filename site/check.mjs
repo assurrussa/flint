@@ -93,7 +93,9 @@ function inventory(files) {
     if (!/^reference\/(go|sdk)\//.test(file)) continue
     const pkg = file.endsWith('/datagrid-laravel.md') ? 'gridlaravel' : basename(file, '.md').split('-').at(-1)
     const text = read(file)
-    names.set(pkg, new Set(page(file).headings.filter(h => h.level === 3).map(h => h.text)))
+    const pkgNames = names.get(pkg) ?? new Set()
+    for (const h of page(file).headings.filter(h => h.level === 3)) pkgNames.add(h.text)
+    names.set(pkg, pkgNames)
     if (!file.startsWith('reference/go/')) continue
     for (const section of text.split(/(?=^### )/m)) {
       const heading = /^### (\w+)\n/.exec(section)?.[1]
@@ -101,12 +103,14 @@ function inventory(files) {
       const key = pkg + '.' + heading
       const fieldTable = /\| Field \| Type and behavior \|\n\| --- \| --- \|\n([\s\S]*?)(?:\n\n|$)/.exec(section)?.[1]
       if (fieldTable) {
-        const fields = new Set([...fieldTable.matchAll(/^\| \[`(\w+)`\]/gm)].map(m => m[1]))
+        const fields = structs.get(key) ?? new Set()
+        for (const m of fieldTable.matchAll(/^\| \[`(\w+)`\]/gm)) fields.add(m[1])
         if (fields.size) structs.set(key, fields)
       }
       const methodTable = /\| Method \| Signature and behavior \|\n\| --- \| --- \|\n([\s\S]*?)(?:\n\n|$)/.exec(section)?.[1]
       if (methodTable) {
-        const decls = new Set([...methodTable.matchAll(/^\| \[`(\w+)`\]/gm)].map(m => m[1]))
+        const decls = methods.get(key) ?? new Set()
+        for (const m of methodTable.matchAll(/^\| \[`(\w+)`\]/gm)) decls.add(m[1])
         if (decls.size) methods.set(key, decls)
       }
     }
@@ -115,11 +119,9 @@ function inventory(files) {
 }
 
 function stripGoStringsAndComments(code) {
-  return code
-    .replace(/\/\/[^\n]*/g, '')
-    .replace(/\/\*[\s\S]*?\*\//g, '')
-    .replace(/`[^`]*`/g, '""')
-    .replace(/"(?:\\.|[^"\\])*"/g, '""')
+  return code.replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\/|`[^`]*`|"(?:\\.|[^"\\])*"/g, match =>
+    match.startsWith('//') || match.startsWith('/*') ? '' : '""',
+  )
 }
 
 export function checkGoContracts(blocks, structs, panelMethods) {
@@ -179,15 +181,69 @@ export function checkGoContracts(blocks, structs, panelMethods) {
   }
 }
 
-export function checkFlintBuildCalls(blocks) {
+export function flintBuildOptionKeys() {
+  const text = read('ui/tools/build.d.mts')
+  const block = /export interface FlintBuildOptions\s*\{([\s\S]*?)\n\}/.exec(text)?.[1] ?? ''
+  return new Set([...block.matchAll(/^\s*(\w+)\??:/gm)].map(m => m[1]))
+}
+
+export function checkFlintBuildCalls(blocks, allowedOptions = flintBuildOptionKeys()) {
   for (const { language, code, start } of blocks) {
     if (!['ts', 'tsx', 'js', 'mjs'].includes(language)) continue
-    for (const [, arg] of code.matchAll(/\bflintBuild\s*\(\s*([^\s,)]+)/g)) {
+    const clean = stripGoStringsAndComments(code)
+    for (const match of clean.matchAll(/\bflintBuild\s*\(\s*([^\s,)]+)/g)) {
+      const arg = match[1]
       if (arg.startsWith('{') || arg.startsWith('[')) {
         throw new Error('flintBuild() first argument must be "react" or "vue" at line ' + (start + 1))
       }
       if (/^['"]/.test(arg) && !/^['"](?:react|vue)['"]$/.test(arg)) {
-        throw new Error('flintBuild() client must be "react" or "vue" at line ' + (start + 1))
+        // Check raw code at same position since single-quoted strings aren't stripped, double-quoted become ""
+        const rawSlice = code.slice(match.index, match.index + 64)
+        const rawArg = /\bflintBuild\s*\(\s*([^\s,)]+)/.exec(rawSlice)?.[1] ?? arg
+        if (!/^['"](?:react|vue)['"]$/.test(rawArg)) {
+          throw new Error('flintBuild() client must be "react" or "vue" at line ' + (start + 1))
+        }
+      }
+      if (!allowedOptions?.size) continue
+      // Check top-level object literal keys in second argument if present.
+      const afterArg = clean.slice(match.index + match[0].length)
+      const commaObj = /^\s*,\s*\{/.exec(afterArg)
+      if (!commaObj) continue
+      let pos = commaObj[0].length
+      let depth = 1
+      let token = ''
+      let atKeyStart = true
+      while (pos < afterArg.length && depth > 0) {
+        const ch = afterArg[pos++]
+        if (ch === '{' || ch === '(' || ch === '[') {
+          depth++
+          atKeyStart = false
+          token = ''
+        } else if (ch === '}' || ch === ')' || ch === ']') {
+          depth--
+          if (depth === 1) { atKeyStart = false; token = '' }
+        } else if (depth === 1) {
+          if (ch === ',') {
+            atKeyStart = true
+            token = ''
+          } else if (ch === ':') {
+            const name = token.trim()
+            if (atKeyStart && /^[a-zA-Z_]\w*$/.test(name) && !allowedOptions.has(name)) {
+              throw new Error('Unknown flintBuild option "' + name + '" at line ' + (start + 1))
+            }
+            atKeyStart = false
+            token = ''
+          } else if (atKeyStart) {
+            if (/\s/.test(ch)) {
+              if (token.trim()) token += ch
+            } else if (/\w/.test(ch)) {
+              token += ch
+            } else {
+              atKeyStart = false
+              token = ''
+            }
+          }
+        }
       }
     }
   }
@@ -195,7 +251,7 @@ export function checkFlintBuildCalls(blocks) {
 
 export function checkInlinePanelMethods(text, panelMethods) {
   if (!panelMethods?.size) return
-  for (const [, method] of text.matchAll(/`panel\.([A-Z]\w*)\(\)`/g)) {
+  for (const [, method] of text.matchAll(/`panel\.([A-Z]\w*)\b/g)) {
     if (!panelMethods.has(method)) throw new Error('Unknown *flint.Panel method panel.' + method + '()')
   }
 }
@@ -224,6 +280,8 @@ export function commandSpec() {
             specs.get(cmd).add(flagName)
           }
         }
+        const iso = new RegExp('^func \\((?:\\w+\\s+)?\\*?' + recv + '\\)\\s*Isolation\\(', 'm')
+        if (iso.test(text)) specs.get(cmd).add('isolated')
       }
     }
   }
@@ -247,10 +305,11 @@ export function checkCLIUsage(text, blocks, specs) {
   for (const cmd of extractCLICommands(text)) {
     if (!valid.has(cmd)) throw new Error('Unknown CLI command ' + cmd)
   }
-  // Check flags passed to flint:<cmd> in shell blocks.
+  // Check flags passed to flint:<cmd> in shell blocks (including backslash continuations).
   for (const { language, code, start } of blocks) {
     if (language !== 'sh') continue
-    for (const line of code.split('\n')) {
+    const joined = code.replace(/\\\n[ \t]*/g, ' ')
+    for (const line of joined.split('\n')) {
       const m = /\b(flint:[a-z][a-z0-9:-]*[a-z0-9])\b(.*)$/.exec(line)
       if (!m) continue
       const [, cmd, rest] = m
@@ -260,6 +319,19 @@ export function checkCLIUsage(text, blocks, specs) {
         if (!allowed.has(flag)) {
           throw new Error('Unknown flag --' + flag + ' for ' + cmd + ' at line ' + (start + 1))
         }
+      }
+    }
+  }
+  // Check flags documented on Markdown table rows starting with | `flint:<cmd>...` |.
+  for (const [idx, row] of text.split('\n').entries()) {
+    const m = /^\|\s*`(flint:[a-z][a-z0-9:-]*[a-z0-9])[^`]*`\s*\|(.*)$/.exec(row)
+    if (!m) continue
+    const [, cmd, rest] = m
+    const allowed = specs.get(cmd)
+    if (!allowed) continue
+    for (const [, flag] of rest.matchAll(/`--([a-z][a-z0-9-]*)(?:[=`\s|]|$)/g)) {
+      if (!allowed.has(flag)) {
+        throw new Error('Unknown table flag --' + flag + ' for ' + cmd + ' at line ' + (idx + 1))
       }
     }
   }

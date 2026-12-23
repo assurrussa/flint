@@ -39,8 +39,8 @@ routes := flint.Prefix("/sales",
 ).Can("sales.view")
 ```
 
-Внутри Go-обработчика проверяйте разрешение через `flint.Can(r, "sales.export")`
-(или `flint.CheckPermission(r, "sales.export")`, если нужно различать отказ и
+Внутри Go-обработчика проверяйте разрешение через `flint.Can(r.Context(), "sales.export")`
+(или `flint.CheckPermission(r.Context(), "sales.export")`, если нужно различать отказ и
 недоступность сервиса прав).
 
 ## Области действия (Scoped Roles)

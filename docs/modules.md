@@ -171,7 +171,7 @@ can keep using its optional lookup.
 
 ### Laravel Go driver entry points
 
-The following registrations use the Laravel Go v0.4.0
+The following registrations use the Laravel Go v0.5.0
 [package registrar](https://laravel.com/go/docs/packages). Register the
 implementation in Go and select its name in the application environment.
 

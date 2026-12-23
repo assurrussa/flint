@@ -168,7 +168,7 @@ For renewable delivery authorization, a typed host decision supplies `ObservedAt
 ### Share one employee lookup per HTTP request
 
 When an existing staff directory decides who can enter the panel and read
-reports, wrap its lookup once with [`laravel.OnceFor`](https://github.com/laravel/go-framework/blob/v0.4.0/docs/context.md#keyed-values).
+reports, wrap its lookup once with [`laravel.OnceFor`](https://github.com/laravel/go-framework/blob/v0.5.0/docs/context.md#keyed-values).
 Pass the same wrapped function to `Policies.Admission` and the
 `Policies.ByPermission["reports.view"]` callback. Use the verified
 `flint.Principal` as the key so identical subjects in different namespaces

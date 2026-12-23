@@ -4,7 +4,7 @@ from pathlib import Path
 import re
 import sys
 
-from release_modules import ANALYTICS, CORE, MODULES
+from release_modules import ANALYTICS, AUTHHUB, CORE, MCP, MODULES, OIDC
 
 CONFIG = Path(__file__).resolve().parents[1] / 'testdata/release/versions.json'
 PINS = json.loads(CONFIG.read_text())
@@ -50,7 +50,12 @@ def stable_sources(tags, sources, target):
 
 
 def shared_dependencies(selected):
-    profile = 'analytics' if ANALYTICS in selected else 'core'
+    if ANALYTICS in selected:
+        profile = 'analytics'
+    elif any(module in selected for module in (AUTHHUB, MCP, OIDC)):
+        profile = 'oauth'
+    else:
+        profile = 'core'
     return {'go.laravel.com': PINS['laravel'], **PINS['dependencies'][profile]}
 
 

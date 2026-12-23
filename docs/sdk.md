@@ -55,11 +55,12 @@ npm run build    # production dist/ with SHA-256 flint-manifest.json
 ```
 
 The generated `vite.config.ts` enables auto-discovery for `pagesDir: './pages'`,
-`fieldsDir: './fields'` (`app.field.<kebab>`), and `widgetsDir: './widgets'`
-(`app.widget.<kebab>`). During `npm run dev`, `flintBuild` writes a Vite `hot`
-file and watches those directories so new pages, fields and widgets reload
-without rebuilding `dist/`. Outside `APP_ENV=local` (or without an active `hot`
-file), Flint strictly verifies `dist/flint-manifest.json` and every asset hash.
+`fieldsDir: './fields'` (`app.field.<kebab>`), `cellsDir: './cells'`
+(`app.cell.<kebab>`), and `widgetsDir: './widgets'` (`app.widget.<kebab>`).
+During `npm run dev`, `flintBuild` writes a Vite `hot` file and watches those
+directories so new pages, fields, cells and widgets reload without rebuilding
+`dist/`. Outside `APP_ENV=local` (or without an active `hot` file), Flint
+strictly verifies `dist/flint-manifest.json` and every asset hash.
 
 ## Coexisting with Tailwind CSS v4
 
@@ -118,7 +119,7 @@ sidebar only shows icons.
 The application stylesheet declares these cascade layers.
 
 ```css
-@layer datagrid, flint.tokens, flint.base, flint.layout, flint.components, flint.utilities;
+@layer theme, base, datagrid, flint.tokens, flint.base, flint.layout, flint.components, flint.utilities, components, utilities;
 ```
 
 Unlayered host styles take precedence. `flintBuild` splits pages and
@@ -139,7 +140,7 @@ or grant access to hidden fields.
 
 ### Action feedback
 
-Flint's Go handlers own the type, title, and localized text of built-in operation notifications. An explicit Refresh delivers its notification with the updated Inertia list. With server-side sessions, the resource editor uses Inertia redirects and one-time flash data, with field errors on the form page. The editor uses the JSON action contract with cookie sessions or when session middleware is unavailable. Table deletion and project appearance saves deliver their operation notifications in JSON. Hosts with custom client bundles should rebuild with the bundled SDK to receive server-driven notifications.
+Flint's Go handlers own the type, title, and localized text of built-in operation notifications. An explicit Refresh delivers its notification with the updated Inertia list. With server-side sessions, the resource editor uses Inertia redirects and one-time flash data, with field errors on the form page. The editor uses the JSON action contract with cookie sessions or when session middleware is unavailable. Table deletion and project appearance saves deliver their operation notifications in JSON. Hosts with custom client bundles should rebuild with the current SDK to receive server-driven notifications.
 
 React and Vue render the same payload, including through a custom notification provider. A failure to reach the server uses a catalog supplied as an Inertia once prop. The panel loads a fresh catalog when the locale revision changes and uses it across visits. A confirmed deletion followed by a failed reload keeps its confirmed status and prompts the user to refresh. Diagnostics retain their separate permission checks.
 
@@ -161,7 +162,7 @@ the job, or Flint clears notices. Ignore IDs that have already timed out.
 Run `go run . flint:doctor --json` in the host once it starts. Check the
 client, SDK fingerprint, manifest contract, capabilities and bundle version.
 When an old client lacks an enabled page or required control, startup may
-fail before the console can run. Use the standalone tool, [refresh the
+fail before the console can run. Update `@assurrussa/flint-{react,vue}`, [refresh the
 lockfile](upgrading.md#refresh-an-existing-custom-client) and rebuild.
 Never add a capability by editing the manifest.
 

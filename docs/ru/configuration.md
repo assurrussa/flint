@@ -40,7 +40,7 @@ Flint поддерживает три режима загрузки фронте
 2. **Свой собранный клиент:** укажите `ClientFS: os.DirFS("flint-ui/react/dist")`
    или встроенный `embed.FS` с содержимым `dist/` (где лежит `flint-manifest.json`).
 3. **Локальная разработка с Vite HMR:** в `APP_ENV=local` передайте
-   `Vite: vite.New("flint-ui/react")` и запустите `npm run dev` внутри воркспейса.
+   `Vite: vite.New("flint-ui/react")` и запустите `npm run dev` внутри клиентского каталога.
    Пока активен `hot`-файл Vite, Flint запускается даже без собранного `dist/`.
    В продакшене режим HMR всегда выключен (fail-closed).
 
@@ -74,7 +74,7 @@ panel := flint.New(cfg,
 приложенческие переводы из стандартных файлов `lang/*.json` через
 `go.laravel.com/lang`; явные ключи из `LocaleOptions.Messages` перекрывают
 встроенный словарь. Для добавления собственных SVG-иконок с сервера передайте
-их в `flint.Config{Icons: map[string]string{...}}`.
+их в `flint.Config{Icons: map[string]flint.IconSpec{...}}`.
 
 ### Диагностика перед деплоем (`flint:doctor`)
 

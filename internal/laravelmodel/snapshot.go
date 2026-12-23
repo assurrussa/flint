@@ -20,6 +20,9 @@ func (b binding) snapshotValue(row reflect.Value) any {
 	if err != nil {
 		return nil
 	}
+	if extra, ok := b.publicExtraValue(value); ok {
+		return extra
+	}
 	value = reflect.Indirect(value)
 	switch value.Kind() {
 	case reflect.Invalid:
@@ -28,8 +31,10 @@ func (b binding) snapshotValue(row reflect.Value) any {
 		return value.Bool()
 	case reflect.String:
 		return value.String()
+	case reflect.Float32, reflect.Float64:
+		return value.Float()
 	case reflect.Struct:
-		// The only non-scalar editable type is a JSON-backed MultiSelect.
+		// JSON-backed MultiSelect choices.
 		return b.publicChoiceValue(value)
 	default:
 		return value.Int()
@@ -100,7 +105,7 @@ func (s *store[T]) loadManyEditState(
 			record.Values[f.Key] = ids
 			values[f.Key] = ids
 		}
-		if len(f.PivotFields) == 0 || len(ids) == 0 {
+		if len(f.PivotFields) == 0 || len(ids) == 0 || !fp.canRead(f) {
 			continue
 		}
 		pivotVals, err := m.currentPivot(ctx, row, ids, fp)
@@ -112,7 +117,9 @@ func (s *store[T]) loadManyEditState(
 				record.PivotValues = make(map[string]map[string]map[string]any)
 			}
 			record.PivotValues[f.Key] = pivotVals
-			values[f.Key+"#pivot"] = pivotVals
+			if fp.canUpdate(f) {
+				values[f.Key+"#pivot"] = pivotVals
+			}
 		}
 	}
 	return nil

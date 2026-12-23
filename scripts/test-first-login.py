@@ -90,20 +90,26 @@ def stage_assets_repo(work, env, version):
     return repo
 
 
-def check_sdks(app, env):
+def check_sdks(app, env, docs=False):
+    published = docs or os.environ.get('FLINT_RELEASE_MODE', 'local') == 'published'
     guide = (root / 'docs/sdk.md').read_text()
     for client in ('react', 'vue'):
-        steps = [['ci'], ['run', 'typecheck:extensions'], ['run', 'build']]
-        ui_cmd = ['run', '.', 'flint:install', '--ui', '--client=' + client]
-        if 'flint:install --ui' in guide:
+        ui_cmd = ['run', '.', 'flint:install', '--ui', '--force', '--client=' + client]
+        if 'flint:install' in guide or 'flint:prepare-ui' in guide:
             subprocess.run([go, *ui_cmd], cwd=app, env=env, check=True)
         else:
             command = [module + '/cmd/flint-ui', '-client', client]
             subprocess.run([go, 'run', *command], cwd=app, env=env, check=True)
         ui = app / 'flint-ui' / client
+        if not published:
+            pkg_file = ui / 'package.json'
+            pkg = json.loads(pkg_file.read_text())
+            pkg.setdefault('dependencies', {})['@assurrussa/flint-' + client] = 'file:' + str(root / 'ui/sdk' / f'flint-{client}.tgz')
+            pkg_file.write_text(json.dumps(pkg, indent=2) + '\n')
         component = 'Analytics.tsx' if client == 'react' else 'Analytics.vue'
         (ui / 'pages').mkdir(exist_ok=True)
         shutil.copyfile(fixtures / 'analytics' / component, ui / 'pages' / component)
+        steps = [['install', '--no-audit', '--no-fund'], ['run', 'typecheck:extensions'], ['run', 'build']]
         for args in steps:
             subprocess.run([npm, *args], cwd=ui, env=env, check=True)
         if not (ui / 'dist/flint-manifest.json').is_file():
@@ -465,7 +471,7 @@ def test(work, docs):
 
         # Custom clients are optional. Only build them after the embedded flows.
         del env['WITH_ACCESS']
-        check_sdks(app, env)
+        check_sdks(app, env, docs=docs)
         shutil.copyfile(fixtures / 'analytics/analytics.go', app / 'analytics.go')
         entry.write_text(original.replace(anchor, anchor + '\n\tmodules = append(modules, analyticsPage(viewSales))'
                                           + '\n\tcfg.ClientFS = os.DirFS("flint-ui/" + string(cfg.Client) + "/dist")'))

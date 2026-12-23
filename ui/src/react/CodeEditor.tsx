@@ -21,16 +21,35 @@ export function CodeEditor({
   const [copied, setCopied] = useState(false)
   const [highlight, setHighlight] = useState(false)
   const areaRef = useRef<HTMLTextAreaElement>(null)
+  const gutterRef = useRef<HTMLDivElement>(null)
+  const tabReleased = useRef(false)
   const lineCount = Math.max(rows, value.split('\n').length)
   const tokenized = useMemo(() => highlight ? tokenizeCode(value, language) : [], [highlight, value, language])
 
   function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
-    if (event.key !== 'Tab' || disabled) return
+    if (event.key === 'Escape') {
+      tabReleased.current = true
+      return
+    }
+    if (event.key !== 'Tab') {
+      tabReleased.current = false
+      return
+    }
+    if (disabled || tabReleased.current || event.shiftKey || event.ctrlKey || event.metaKey || event.altKey) {
+      tabReleased.current = false
+      return
+    }
     event.preventDefault()
     const el = event.currentTarget
     const next = insertCodeTab(value, el.selectionStart, el.selectionEnd)
     onChange(next.value)
     requestAnimationFrame(() => el.setSelectionRange(next.cursor, next.cursor))
+  }
+
+  function syncScroll() {
+    if (gutterRef.current && areaRef.current) {
+      gutterRef.current.scrollTop = areaRef.current.scrollTop
+    }
   }
 
   async function copy() {
@@ -56,13 +75,15 @@ export function CodeEditor({
       </div>
       <div className="flint-code-stage">
         {lineNumbers && (
-          <div className="flint-code-gutter" aria-hidden="true">
+          <div ref={gutterRef} className="flint-code-gutter" aria-hidden="true">
             {Array.from({ length: lineCount }, (_, idx) => <div key={idx}>{idx + 1}</div>)}
           </div>
         )}
         <textarea ref={areaRef} id={id} className="flint-code-textarea" rows={rows} spellCheck={false}
-          disabled={disabled} required={required} aria-describedby={errorId} placeholder={placeholder}
-          value={value} onKeyDown={onKeyDown} onChange={e => onChange(e.currentTarget.value)} />
+          disabled={disabled} required={required} aria-invalid={errorId ? true : undefined}
+          aria-describedby={errorId} placeholder={placeholder}
+          value={value} onKeyDown={onKeyDown} onBlur={() => { tabReleased.current = false }}
+          onScroll={syncScroll} onChange={e => onChange(e.currentTarget.value)} />
       </div>
       {highlight && (
         <pre className="flint-code-preview">

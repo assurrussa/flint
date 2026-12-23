@@ -389,13 +389,13 @@ Rating displays an integer as stars. Pass Editable to accept a rating.
 
 ### RepeaterAddLabel
 
-`func RepeaterAddLabel(label string) Option` · [Source](../../resource/fields/json_repeater.go#L36)
+`func RepeaterAddLabel(label string) Option` · [Source](../../resource/fields/json_repeater.go#L44)
 
 RepeaterAddLabel customizes the add-row button text for a JSONRepeater field.
 
 ### RepeaterReorderable
 
-`func RepeaterReorderable() Option` · [Source](../../resource/fields/json_repeater.go#L26)
+`func RepeaterReorderable() Option` · [Source](../../resource/fields/json_repeater.go#L34)
 
 RepeaterReorderable enables moving rows up and down in a JSONRepeater field.
 

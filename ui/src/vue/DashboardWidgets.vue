@@ -135,6 +135,8 @@ async function save() {
           v-if="widget.chart?.series?.length"
           :type="widget.chart.type ?? 'line'"
           :y-label="widget.chart.yLabel ? localized(locale.language, widget.chart.yLabel, widget.chart.yLabels) : undefined"
+          :periods="widget.chart.periods?.map(p => ({ value: p, label: p }))"
+          :active-period="widget.chart.activePeriod"
           :series="widget.chart.series.map(s => ({
             key: s.key,
             label: localized(locale.language, s.label, s.labels),

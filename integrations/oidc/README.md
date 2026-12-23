@@ -12,8 +12,8 @@ go get github.com/assurrussa/flint/integrations/oidc@v0.1.0
 
 ## Configuration
 
-Construct a provider with `oidc.New(oidc.Config{...})` and pass it to
-`flint.AdminAuthConfig{SSO: ...}` or `flint.AdminAuthConfig{SSOProviders: ...}`.
+Construct a provider with `oidc.New(oidc.Config{...})` and pass it through
+`flint.IndependentAuthConfig.Providers` to `flint.IndependentAuth(...)`.
 
 ```go
 package bootstrap

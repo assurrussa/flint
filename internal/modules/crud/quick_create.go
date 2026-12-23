@@ -1,6 +1,7 @@
 package crud
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -29,6 +30,7 @@ type quickCreateForm struct {
 func validateQuickCreates(resources map[string]laravelmodel.Compiled) error {
 	for resKey, compiled := range resources {
 		def := compiled.Definition()
+		host, hasHost := compiled.(laravelmodel.QuickCreateHost)
 		for _, f := range def.Fields {
 			if f.QuickCreate == nil {
 				continue
@@ -38,22 +40,53 @@ func validateQuickCreates(resources map[string]laravelmodel.Compiled) error {
 			if !ok {
 				return fmt.Errorf("resource %q field %q: quick create targets unknown resource %q", resKey, f.Key, targetKey)
 			}
-			targetDef := target.Definition()
-			for _, key := range f.QuickCreate.Fields {
-				idx := slices.IndexFunc(targetDef.Fields, func(tf resource.Field) bool { return tf.Key == key })
-				if idx < 0 {
+			if hasHost {
+				relType, ok := host.QuickCreateTarget(f.Key)
+				if !ok || relType != target.ModelType() {
 					return fmt.Errorf(
-						"resource %q field %q: quick create references unknown field %q on %q",
-						resKey, f.Key, key, targetKey,
+						"resource %q field %q: quick create requires an editable BelongsTo relation targeting %q",
+						resKey, f.Key, targetKey,
 					)
 				}
-				tf := targetDef.Fields[idx]
-				if !tf.Create || tf.Upload != nil || tf.Gallery != nil || tf.RelationMany {
-					return fmt.Errorf(
-						"resource %q field %q: quick create field %q on %q must be a creatable scalar field",
-						resKey, f.Key, key, targetKey,
-					)
-				}
+			}
+			if err := validateQuickCreateFieldList(resKey, f.Key, targetKey, f.QuickCreate.Fields, target.Definition()); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func validateQuickCreateFieldList(
+	resKey, fieldKey, targetKey string, requested []string, targetDef resource.Descriptor,
+) error {
+	seen := make(map[string]bool, len(requested))
+	for _, key := range requested {
+		if seen[key] {
+			return fmt.Errorf("resource %q field %q: duplicate quick create field %q", resKey, fieldKey, key)
+		}
+		seen[key] = true
+		idx := slices.IndexFunc(targetDef.Fields, func(tf resource.Field) bool { return tf.Key == key })
+		if idx < 0 {
+			return fmt.Errorf(
+				"resource %q field %q: quick create references unknown field %q on %q",
+				resKey, fieldKey, key, targetKey,
+			)
+		}
+		if !isQuickCreateField(targetDef.Fields[idx]) {
+			return fmt.Errorf(
+				"resource %q field %q: quick create field %q on %q must be a creatable scalar field",
+				resKey, fieldKey, key, targetKey,
+			)
+		}
+	}
+	if len(seen) > 0 {
+		for _, tf := range targetDef.Fields {
+			if tf.Create && tf.Required && tf.Initial == nil && !seen[tf.Key] {
+				return fmt.Errorf(
+					"resource %q field %q: quick create on %q omits required field %q",
+					resKey, fieldKey, targetKey, tf.Key,
+				)
 			}
 		}
 	}
@@ -70,7 +103,7 @@ func hasQuickCreateFields(fields []resource.Field) bool {
 }
 
 func (h resourceHandler) putQuickCreate(
-	r *web.Request, props inertia.Props, definition resource.Descriptor, op resource.Operation,
+	r *web.Request, props inertia.Props, definition resource.Descriptor, op resource.Operation, parentID string,
 ) error {
 	if props["submitUrl"] == nil || !accesscheck.AllowsMutation(r.Context()) {
 		return nil
@@ -107,7 +140,11 @@ func (h resourceHandler) putQuickCreate(
 		if len(qcFields) == 0 {
 			continue
 		}
-		submitURL := panelweb.MutationURL(r.Context(), h.collectionURL(r)+"/quick-create/"+url.PathEscape(field.Key))
+		rawURL := h.collectionURL(r) + "/quick-create/" + url.PathEscape(field.Key)
+		if parentID != "" {
+			rawURL += "?parent=" + url.QueryEscape(parentID)
+		}
+		submitURL := panelweb.MutationURL(r.Context(), rawURL)
 		if submitURL == "" {
 			continue
 		}
@@ -200,14 +237,15 @@ func (h resourceHandler) quickCreate(r *web.Request) *web.Response {
 	}
 	field := def.Fields[idx]
 
-	canCreateParent := h.resource.Authorize(r, resource.Create) == nil
-	canUpdateParent := h.resource.Authorize(r, resource.Update) == nil
+	parentID := r.URL.Query().Get("parent")
+	canCreateParent := field.Create && h.resource.Authorize(r, resource.Create) == nil
+	canUpdateParent := field.Update && h.authorizeQuickCreateUpdate(r, parentID)
 	if !canCreateParent && !canUpdateParent {
 		return h.resourceError(r, resource.ErrForbidden)
 	}
 	if scoped, ok := h.fieldScoped(); ok && scoped.HasFieldPolicy() {
 		canWriteCreate := canCreateParent && scoped.AuthorizeFieldAccess(r, "", field.Key, resource.Create) == nil
-		canWriteUpdate := canUpdateParent && scoped.AuthorizeFieldAccess(r, "", field.Key, resource.Update) == nil
+		canWriteUpdate := canUpdateParent && scoped.AuthorizeFieldAccess(r, parentID, field.Key, resource.Update) == nil
 		if !canWriteCreate && !canWriteUpdate {
 			return h.resourceError(r, resource.ErrForbidden)
 		}
@@ -221,32 +259,72 @@ func (h resourceHandler) quickCreate(r *web.Request) *web.Response {
 	if invalid != nil {
 		return invalid
 	}
-	if len(mutation.Uploads) > 0 || len(mutation.StoredFiles) > 0 {
+	if hasNonScalarQuickCreateFields(mutation) {
 		return panelweb.CodedResponseError(
-			r, http.StatusBadRequest, "invalid_request", "File uploads are not supported in quick create.",
+			r, http.StatusBadRequest, "invalid_request", "Only scalar fields are supported in quick create.",
 		)
 	}
 	targetDef := target.Definition()
+	allowedFields := selectQuickCreateFields(targetDef.Fields, field.QuickCreate.Fields)
+	if err := validateQuickCreateMutation(mutation.Values, allowedFields); err != nil {
+		return h.resourceError(r, err)
+	}
 	th := handlerFor(target, h.resources, targetDef, "/"+targetDef.Key)
 	record, err := target.Create(r, mutation)
 	if err != nil {
 		return th.resourceError(r, err)
 	}
-
-	label := record.ID
-	if host, ok := h.resource.(laravelmodel.QuickCreateHost); ok {
-		if resolved, err := host.QuickCreateLabel(r, field.Key, record.ID); err == nil && resolved != "" {
-			label = resolved
-		}
-	}
-	if label == record.ID && targetDef.Presentation != nil && targetDef.Presentation.TitleField != "" {
-		if v, ok := record.Values[targetDef.Presentation.TitleField].(string); ok && v != "" {
-			label = v
-		}
-	}
+	label := h.resolveQuickCreateLabel(r, field.Key, targetDef, record)
 	return web.JSON(map[string]any{
 		"id":           record.ID,
 		"label":        label,
 		"notification": panelweb.Notice(r, "success", "Record created."),
 	}).WithStatus(http.StatusCreated)
+}
+
+func hasNonScalarQuickCreateFields(m resource.Mutation) bool {
+	return len(m.Uploads) > 0 || len(m.StoredFiles) > 0 ||
+		len(m.PivotValues) > 0 || len(m.Repeaters) > 0 ||
+		len(m.Removed) > 0 || len(m.Expected) > 0 ||
+		m.Snapshot != "" || m.Revision != "" || m.WizardRevision != ""
+}
+
+func (h resourceHandler) resolveQuickCreateLabel(
+	r *web.Request, fieldKey string, targetDef resource.Descriptor, record resource.Record,
+) string {
+	if host, ok := h.resource.(laravelmodel.QuickCreateHost); ok {
+		if resolved, err := host.QuickCreateLabel(r, fieldKey, record.ID); err == nil && resolved != "" {
+			return resolved
+		}
+		return record.ID
+	}
+	if targetDef.Presentation != nil && targetDef.Presentation.TitleField != "" {
+		if v, ok := record.Values[targetDef.Presentation.TitleField].(string); ok && v != "" {
+			return v
+		}
+	}
+	return record.ID
+}
+
+func (h resourceHandler) authorizeQuickCreateUpdate(r *web.Request, parentID string) bool {
+	if parentID != "" {
+		_, err := h.resource.Form(r, parentID, resource.Update)
+		return err == nil
+	}
+	return h.resource.Authorize(r, resource.Update) == nil
+}
+
+func validateQuickCreateMutation(values map[string]json.RawMessage, allowed []resource.Field) error {
+	allowedKeys := make(map[string]bool, len(allowed))
+	for _, f := range allowed {
+		allowedKeys[f.Key] = true
+	}
+	for key := range values {
+		if !allowedKeys[key] {
+			return &resource.ValidationError{
+				Fields: map[string]string{"_form": "Unknown field."},
+			}
+		}
+	}
+	return nil
 }

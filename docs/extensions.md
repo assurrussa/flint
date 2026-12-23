@@ -72,14 +72,14 @@ auto-discovery in `vite.config.ts`:
 - `cellsDir: './cells'` maps `cells/StatusCell.tsx` to `app.cell.status` (used with `fields.DisplayComponent` or `fields.IndexComponent`)
 
 You can still supply explicit `pages`, `fields`, `cells` or `slots` maps when
-you need custom IDs or paths. Run `npm ci && npm run typecheck:extensions && npm run build`
+you need custom IDs or paths. Run `npm install && npm run typecheck:extensions && npm run build`
 in each client, then point the panel at that client's `dist` (or use
 `npm run dev` with `Config.Vite` in `APP_ENV=local`).
 
 To register custom SVG icons alongside the built-in set, call
-`registerIcons({ invoice: '<svg ...>...</svg>' })` in your client entry point
-(or pass SVG markup via `Config.Icons` on the Go side so React and Vue share
-the exact same icons).
+`registerIcons({ invoice: { viewBox: '0 0 24 24', paths: ['M6 3h9l4 4v14H6z'] } })`
+in your client entry point (or pass validated `flint.IconSpec` path definitions via
+`Config.Icons` on the Go side so React and Vue share the exact same icons).
 
 Omit `--client` to use the configured client or select `react` or `vue`.
 With `--client both`, each command writes one Go file and both components.
@@ -131,7 +131,7 @@ export default defineConfig(() => flintBuild('vue', {
 ```
 
 For React, use `flintBuild('react', ...)` and the `.tsx` file. Run
-`npm ci` and `npm run build` in the selected client directory.
+`npm install` and `npm run build` in the selected client directory.
 For local Vue development, set `Client: flint.Vue` and
 `ClientFS: os.DirFS("flint-ui/vue/dist")` in `flint.Config`. Use
 `flint.React` and `flint-ui/react/dist` for React. In production, supply

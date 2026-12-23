@@ -42,6 +42,7 @@ function choicesFor(pf: Field) {
           :key="pf.key"
           class="flint-field"
           :data-field-invalid="errors?.[`${fieldKey}.${itemId}.${pf.key}`] ? '' : undefined"
+          :data-required="pf.required ? '' : undefined"
         >
           <label :for="`${id}-pivot-${itemId}-${pf.key}`">{{ localized(locale.language, pf.label, pf.labels) }}</label>
           <input
@@ -50,6 +51,8 @@ function choicesFor(pf: Field) {
             type="checkbox"
             :checked="values?.[itemId]?.[pf.key] === true"
             :disabled="disabled"
+            :aria-invalid="errors?.[`${fieldKey}.${itemId}.${pf.key}`] ? true : undefined"
+            :aria-describedby="errors?.[`${fieldKey}.${itemId}.${pf.key}`] ? `${id}-pivot-${itemId}-${pf.key}-error` : undefined"
             @change="emit('change', itemId, pf.key, ($event.currentTarget as HTMLInputElement).checked)"
           >
           <select
@@ -57,7 +60,9 @@ function choicesFor(pf: Field) {
             :id="`${id}-pivot-${itemId}-${pf.key}`"
             :value="values?.[itemId]?.[pf.key] == null ? '' : String(values[itemId][pf.key])"
             :disabled="disabled"
+            :required="pf.required"
             :aria-invalid="!!errors?.[`${fieldKey}.${itemId}.${pf.key}`]"
+            :aria-describedby="errors?.[`${fieldKey}.${itemId}.${pf.key}`] ? `${id}-pivot-${itemId}-${pf.key}-error` : undefined"
             @change="emit('change', itemId, pf.key, ($event.currentTarget as HTMLSelectElement).value === '' && pf.nullable ? null : ($event.currentTarget as HTMLSelectElement).value)"
           >
             <option value="">{{ t('Choose an option') }}</option>
@@ -69,7 +74,9 @@ function choicesFor(pf: Field) {
             type="date"
             :value="typeof values?.[itemId]?.[pf.key] === 'string' ? values[itemId][pf.key] : ''"
             :disabled="disabled"
+            :required="pf.required"
             :aria-invalid="!!errors?.[`${fieldKey}.${itemId}.${pf.key}`]"
+            :aria-describedby="errors?.[`${fieldKey}.${itemId}.${pf.key}`] ? `${id}-pivot-${itemId}-${pf.key}-error` : undefined"
             @input="emit('change', itemId, pf.key, ($event.currentTarget as HTMLInputElement).value === '' && pf.nullable ? null : ($event.currentTarget as HTMLInputElement).value)"
           >
           <textarea
@@ -78,8 +85,10 @@ function choicesFor(pf: Field) {
             rows="2"
             :value="values?.[itemId]?.[pf.key] == null ? '' : String(values[itemId][pf.key])"
             :disabled="disabled"
+            :required="pf.required"
             :aria-invalid="!!errors?.[`${fieldKey}.${itemId}.${pf.key}`]"
-            @input="emit('change', itemId, pf.key, ($event.currentTarget as HTMLTextAreaElement).value)"
+            :aria-describedby="errors?.[`${fieldKey}.${itemId}.${pf.key}`] ? `${id}-pivot-${itemId}-${pf.key}-error` : undefined"
+            @input="emit('change', itemId, pf.key, ($event.currentTarget as HTMLTextAreaElement).value === '' && pf.nullable ? null : ($event.currentTarget as HTMLTextAreaElement).value)"
           />
           <input
             v-else
@@ -88,10 +97,12 @@ function choicesFor(pf: Field) {
             :inputmode="pf.kind === 'integer' ? 'numeric' : undefined"
             :value="values?.[itemId]?.[pf.key] == null ? '' : String(values[itemId][pf.key])"
             :disabled="disabled"
+            :required="pf.required"
             :aria-invalid="!!errors?.[`${fieldKey}.${itemId}.${pf.key}`]"
+            :aria-describedby="errors?.[`${fieldKey}.${itemId}.${pf.key}`] ? `${id}-pivot-${itemId}-${pf.key}-error` : undefined"
             @input="emit('change', itemId, pf.key, ($event.currentTarget as HTMLInputElement).value === '' && pf.nullable ? null : ($event.currentTarget as HTMLInputElement).value)"
           >
-          <p v-if="errors?.[`${fieldKey}.${itemId}.${pf.key}`]" class="flint-field-error">
+          <p v-if="errors?.[`${fieldKey}.${itemId}.${pf.key}`]" :id="`${id}-pivot-${itemId}-${pf.key}-error`" class="flint-field-error">
             {{ errors[`${fieldKey}.${itemId}.${pf.key}`] }}
           </p>
         </div>

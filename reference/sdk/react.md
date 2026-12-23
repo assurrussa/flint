@@ -134,11 +134,11 @@ The server supplies both the action and the grants for this page of records.
 
 ### Chart
 
-`Chart({ type = 'line', series, title, yLabel, height = 220, showLegend = true, showGrid = true, periods, activePeriod, onPeriodChange, formatValue = defaultChartValueFormat, emptyLabel = 'No data yet.', }: ChartProps)` · [value source](../../ui/src/react/Chart.tsx#L7)
+`Chart({ type = 'line', series, title, yLabel, height = 220, stacked = false, showLegend = true, showGrid = true, periods, activePeriod, onPeriodChange, formatValue = defaultChartValueFormat, emptyLabel = 'No data yet.', }: ChartProps)` · [value source](../../ui/src/react/Chart.tsx#L7)
 
 ### ChartGeometry
 
-`interface ChartGeometry { width: number; height: number; plotLeft: number; plotTop: number; plotWidth: number; plotHeight: number; categories: string[]; min: number; max: number; ticks: ChartTick[]; series: ChartComputedSeries[]; donutSlices: DonutSlice[]; donutTotal: number; }` · [type source](../../ui/src/shared/chart.ts#L71)
+`interface ChartGeometry { width: number; height: number; plotLeft: number; plotTop: number; plotWidth: number; plotHeight: number; categories: string[]; min: number; max: number; baselineY: number; ticks: ChartTick[]; series: ChartComputedSeries[]; donutSlices: DonutSlice[]; donutTotal: number; }` · [type source](../../ui/src/shared/chart.ts#L72)
 
 ### ChartPeriodOption
 
@@ -150,7 +150,7 @@ The server supplies both the action and the grants for this page of records.
 
 ### ChartProps
 
-`interface ChartProps { type?: ChartType; series: readonly ChartSeries[]; title?: string; yLabel?: string; height?: number; showLegend?: boolean; showGrid?: boolean; periods?: readonly ChartPeriodOption[]; activePeriod?: string; onPeriodChange?: (period: string) => void; formatValue?: (value: number) => string; emptyLabel?: string; }` · [type source](../../ui/src/shared/chart.ts#L23)
+`interface ChartProps { type?: ChartType; series: readonly ChartSeries[]; title?: string; yLabel?: string; height?: number; stacked?: boolean; showLegend?: boolean; showGrid?: boolean; periods?: readonly ChartPeriodOption[]; activePeriod?: string; onPeriodChange?: (period: string) => void; formatValue?: (value: number) => string; emptyLabel?: string; }` · [type source](../../ui/src/shared/chart.ts#L23)
 
 ### ChartSeries
 
@@ -254,7 +254,7 @@ The server supplies both the action and the grants for this page of records.
 
 ### Field
 
-`interface Field extends TextOptions { translationInput?: { locale: string; source: string; sourceLocale: string; fallback?: string; fallbackLocale?: string; }; translationHint?: string; rating?: { stars: number; once?: boolean; confirm?: boolean; }; slug?: { sources: string[]; unicode?: boolean; prefix?: string; }; precognitive?: boolean; key: string; currency?: string; badges?: Record<string, { label: string; tooltip?: string; labels?: Localized; tone: 'neutral' | 'info' | 'warning' | 'success' | 'danger'; }>; label: string; labels?: Localized; kind: 'text' | 'textarea' | 'html' | 'richtext' | 'boolean' | 'integer' | 'date' | 'datetime' | 'decimal' | 'float' | 'json' | 'keyvalue' | 'color' | 'markdown' | 'code' | 'json_repeater' | 'tags' | 'select' | 'multiselect' | string; read: boolean; hideOnIndex?: boolean; hideOnDetail?: boolean; externalLink?: boolean; create: boolean; update: boolean; nullable: boolean; required: boolean; filter: boolean; relationMany?: boolean; pivotFields?: Field[]; quickCreate?: QuickCreateConfig; choiceMode?: 'local' | 'list'; minItems?: number; maxItems?: number; sortable?: boolean; component?: string; displayComponent?: string; indexComponent?: string; tree?: { leafOnly?: boolean; }; gallery?: { minItems?: number; maxItems?: number; allowCover?: boolean; }; keyValue?: { keyLabel?: string; valueLabel?: string; keyPlaceholder?: string; valuePlaceholder?: string; maxPairs?: number; maxKeyLength?: number; maxValueLength?: number; }; code?: { language?: string; lineNumbers?: boolean; rows?: number; }; jsonRepeater?: { fields: Field[]; minItems?: number; maxItems?: number; reorderable?: boolean; addLabel?: string; }; tags?: { maxItems?: number; maxTagLength?: number; suggestions?: string[]; }; richTextPreset?: 'compact' | 'article'; display?: GridImageDisplay; upload?: { mode: 'multipart' | 'tus'; preview?: 'image' | 'audio' | 'video' | 'media'; mediaTypes: string[]; maxBytes: number; processingMode?: 'manual' | 'automatic'; }; }` · [type source](../../ui/src/shared/contracts.ts#L18)
+`interface Field extends TextOptions { translationInput?: { locale: string; source: string; sourceLocale: string; fallback?: string; fallbackLocale?: string; }; translationHint?: string; rating?: { stars: number; once?: boolean; confirm?: boolean; }; slug?: { sources: string[]; unicode?: boolean; prefix?: string; }; precognitive?: boolean; key: string; currency?: string; badges?: Record<string, { label: string; tooltip?: string; labels?: Localized; tone: 'neutral' | 'info' | 'warning' | 'success' | 'danger'; }>; label: string; labels?: Localized; kind: 'text' | 'textarea' | 'html' | 'richtext' | 'boolean' | 'integer' | 'date' | 'datetime' | 'decimal' | 'float' | 'json' | 'keyvalue' | 'color' | 'markdown' | 'code' | 'json_repeater' | 'tags' | 'select' | 'multiselect' | string; read: boolean; hideOnIndex?: boolean; hideOnDetail?: boolean; externalLink?: boolean; create: boolean; update: boolean; nullable: boolean; required: boolean; filter: boolean; relationMany?: boolean; pivotFields?: Field[]; quickCreate?: QuickCreateConfig; choiceMode?: 'local' | 'list'; minItems?: number; maxItems?: number; sortable?: boolean; component?: string; displayComponent?: string; indexComponent?: string; tree?: { leafOnly?: boolean; }; gallery?: { minItems?: number; maxItems?: number; allowCover?: boolean; }; keyValue?: { keyLabel?: string; valueLabel?: string; keyPlaceholder?: string; valuePlaceholder?: string; maxPairs?: number; maxKeyLength?: number; maxValueLength?: number; }; code?: { language?: string; lineNumbers?: boolean; rows?: number; }; jsonRepeater?: { fields: Field[]; choices?: Record<string, FieldChoice[]>; minItems?: number; maxItems?: number; reorderable?: boolean; addLabel?: string; }; tags?: { maxItems?: number; maxTagLength?: number; suggestions?: string[]; }; richTextPreset?: 'compact' | 'article'; display?: GridImageDisplay; upload?: { mode: 'multipart' | 'tus'; preview?: 'image' | 'audio' | 'video' | 'media'; mediaTypes: string[]; maxBytes: number; processingMode?: 'manual' | 'automatic'; }; }` · [type source](../../ui/src/shared/contracts.ts#L18)
 
 ### FieldChoice
 
@@ -262,7 +262,7 @@ The server supplies both the action and the grants for this page of records.
 
 ### FieldDisplayProps
 
-`interface FieldDisplayProps { field: import('./contracts.ts').Field; value: import('./contracts.ts').FieldValue; record: Record<string, import('./contracts.ts').FieldValue>; mode: 'index' | 'detail'; }` · [type source](../../ui/src/shared/primitives.ts#L55)
+`interface FieldDisplayProps { field: import('./contracts.ts').Field; value: import('./contracts.ts').FieldValue; record: Record<string, import('./contracts.ts').FieldValue>; mode: 'index' | 'detail' | 'form'; }` · [type source](../../ui/src/shared/primitives.ts#L56)
 
 ### FieldValue
 
@@ -540,7 +540,7 @@ Inertia props of an application screen registered with flint.Page.
 
 ### ReactFieldProps
 
-`interface ReactFieldProps extends FieldProps { value: FieldValue; onChange: (value: FieldValue) => void; }` · [type source](../../ui/src/shared/contracts.ts#L759)
+`interface ReactFieldProps extends FieldProps { value: FieldValue; onChange: (value: FieldValue) => void; }` · [type source](../../ui/src/shared/contracts.ts#L761)
 
 ### RecordActionButton
 
@@ -650,11 +650,11 @@ An independent section returned by flint.EditSections, ready for SectionEditor.
 
 ### Skeleton
 
-`Skeleton({ lines = 3, height = '0.875rem', width }: SkeletonProps)` · [value source](../../ui/src/react/Skeleton.tsx#L4)
+`Skeleton({ lines, height, width, variant = 'text' }: SkeletonProps)` · [value source](../../ui/src/react/Skeleton.tsx#L4)
 
 ### SkeletonProps
 
-`interface SkeletonProps { lines?: number; height?: string; width?: string; }` · [type source](../../ui/src/shared/primitives.ts#L49)
+`interface SkeletonProps { lines?: number; height?: string; width?: string; variant?: 'text' | 'circle' | 'rect'; }` · [type source](../../ui/src/shared/primitives.ts#L49)
 
 ### SlotProps
 
@@ -786,7 +786,7 @@ An independent section returned by flint.EditSections, ready for SectionEditor.
 
 ### computeChartGeometry
 
-`computeChartGeometry(seriesList: readonly ChartSeries[], hiddenKeys: ReadonlySet<string>, options: { width?: number; height?: number; formatValue?: (v: number) => string } = {}): ChartGeometry` · [value source](../../ui/src/shared/chart.ts#L126)
+`computeChartGeometry(seriesList: readonly ChartSeries[], hiddenKeys: ReadonlySet<string>, options: { width?: number; height?: number; stacked?: boolean; formatValue?: (v: number) => string } = {}): ChartGeometry` · [value source](../../ui/src/shared/chart.ts#L189)
 
 ### confirmAction
 
@@ -822,7 +822,7 @@ An independent section returned by flint.EditSections, ready for SectionEditor.
 
 ### defaultChartValueFormat
 
-`defaultChartValueFormat(value: number): string` · [value source](../../ui/src/shared/chart.ts#L110)
+`defaultChartValueFormat(value: number): string` · [value source](../../ui/src/shared/chart.ts#L112)
 
 ### defaultLocales
 
@@ -902,7 +902,7 @@ Invalidate the current bell count after an application event. The server supplie
 
 ### registerIcons
 
-`registerIcons(definitions: Record<string, IconDefinition>): void` · [value source](../../ui/src/shared/icons.ts#L72)
+`registerIcons(definitions: Record<string, IconDefinition>): void` · [value source](../../ui/src/shared/icons.ts#L74)
 
 Register custom SVG path icons usable anywhere &#60;Icon name="..." /&#62; or menu icons are rendered.
 
@@ -912,7 +912,7 @@ Register custom SVG path icons usable anywhere &#60;Icon name="..." /&#62; or me
 
 ### resolveIcon
 
-`resolveIcon(name?: string): ResolvedIcon` · [value source](../../ui/src/shared/icons.ts#L81)
+`resolveIcon(name?: string): ResolvedIcon` · [value source](../../ui/src/shared/icons.ts#L83)
 
 ### restoreFocus
 
@@ -960,7 +960,7 @@ Restore focus to primary if still connected and enabled, otherwise fallback.
 
 ### build.FlintBuildOptions
 
-`interface FlintBuildOptions { extensions?: readonly FlintExtension[]; overrides?: Omit<FlintExtension, 'id'>; entry?: string; outDir?: string; hotFile?: string | false; fieldsDir?: string; fields?: Record<string, string | false>; gallery?: boolean; pagesDir?: string; pages?: Record<string, string | false>; widgetsDir?: string; slots?: Record<string, string | false>; }` · [type source](../../ui/tools/build.d.mts#L14)
+`interface FlintBuildOptions { extensions?: readonly FlintExtension[]; overrides?: Omit<FlintExtension, 'id'>; entry?: string; outDir?: string; hotFile?: string | false; fieldsDir?: string; fields?: Record<string, string | false>; cellsDir?: string; cells?: Record<string, string | false>; gallery?: boolean; pagesDir?: string; pages?: Record<string, string | false>; widgetsDir?: string; slots?: Record<string, string | false>; }` · [type source](../../ui/tools/build.d.mts#L14)
 
 ### build.FlintExtension
 
@@ -970,7 +970,7 @@ Default exports addressed by package specifiers or absolute paths. Extension pag
 
 ### build.flintBuild
 
-`flintBuild(client: 'react' | 'vue', options?: FlintBuildOptions): Promise<UserConfig>` · [value source](../../ui/tools/build.d.mts#L35)
+`flintBuild(client: 'react' | 'vue', options?: FlintBuildOptions): Promise<UserConfig>` · [value source](../../ui/tools/build.d.mts#L38)
 
 ## @assurrussa/flint-react/datagrid
 
@@ -1070,7 +1070,7 @@ Default exports addressed by package specifiers or absolute paths. Extension pag
 
 ### form.SelectionForm
 
-`SelectionForm(props: ReactSelectionFormProps)` · [value source](../../ui/src/form/react/Form.tsx#L31)
+`SelectionForm(props: ReactSelectionFormProps)` · [value source](../../ui/src/form/react/Form.tsx#L47)
 
 ### form.SelectionFormProps
 

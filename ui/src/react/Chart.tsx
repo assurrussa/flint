@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import {
-  computeChartGeometry, defaultChartValueFormat, type ChartProps,
+  computeBarRects, computeChartGeometry, defaultChartValueFormat, type ChartProps,
 } from '../shared/chart.ts'
 import '../shared/chart.css'
 
@@ -10,6 +10,7 @@ export function Chart({
   title,
   yLabel,
   height = 220,
+  stacked = false,
   showLegend = true,
   showGrid = true,
   periods,
@@ -22,10 +23,11 @@ export function Chart({
   const [activeIndex, setActiveIndex] = useState<number | null>(null)
   const hiddenSet = useMemo(() => new Set(hidden), [hidden])
   const geo = useMemo(
-    () => computeChartGeometry(series, hiddenSet, { height, formatValue }),
-    [series, hiddenSet, height, formatValue],
+    () => computeChartGeometry(series, hiddenSet, { height, stacked: type === 'bar' && stacked, formatValue }),
+    [series, hiddenSet, height, type, stacked, formatValue],
   )
   const visibleSeries = useMemo(() => geo.series.filter(s => !s.hidden), [geo.series])
+  const barLayout = useMemo(() => computeBarRects(geo, visibleSeries, stacked), [geo, visibleSeries, stacked])
 
   function toggleSeries(key: string) {
     setHidden(prev => prev.includes(key) ? prev.filter(k => k !== key) : [...prev, key])
@@ -84,7 +86,8 @@ export function Chart({
           )}
         </div>
       ) : (
-        <div className="flint-chart-stage" onMouseLeave={() => setActiveIndex(null)}>
+        <div className="flint-chart-stage" onMouseLeave={() => setActiveIndex(null)}
+          onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setActiveIndex(null) }}>
           <svg className="flint-chart-svg" viewBox={`0 0 ${geo.width} ${geo.height}`} role="img" aria-label={title ?? 'Chart'}>
             {yLabel && <text x={geo.plotLeft} y={10} className="flint-chart-axis-label">{yLabel}</text>}
             {geo.ticks.map(tick => (
@@ -97,31 +100,18 @@ export function Chart({
             ))}
 
             {type === 'bar' ? (
-              geo.categories.map((cat, catIdx) => {
-                const groupWidth = geo.plotWidth / Math.max(1, geo.categories.length)
-                const innerPad = Math.min(8, groupWidth * 0.14)
-                const usable = Math.max(6, groupWidth - innerPad * 2)
-                const barWidth = Math.max(4, usable / Math.max(1, visibleSeries.length) - 2)
-                const baselineY = geo.plotTop + geo.plotHeight
-                return (
-                  <g key={cat}>
-                    {visibleSeries.map((s, sIdx) => {
-                      const pt = s.points[catIdx]
-                      if (!pt) return null
-                      const x = geo.plotLeft + catIdx * groupWidth + innerPad + sIdx * (barWidth + 2)
-                      const barHeight = Math.max(1, baselineY - pt.y)
-                      return (
-                        <rect key={s.key} x={x} y={pt.y} width={barWidth} height={barHeight} rx={3}
-                          fill={s.color} tabIndex={0} className="flint-chart-bar"
-                          aria-label={`${s.label} ${cat}: ${formatValue(pt.value)}`}
-                          onMouseEnter={() => setActiveIndex(catIdx)} onFocus={() => setActiveIndex(catIdx)} />
-                      )
-                    })}
-                    <text x={geo.plotLeft + catIdx * groupWidth + groupWidth / 2} y={geo.height - 10}
-                      textAnchor="middle" className="flint-chart-axis-label">{cat}</text>
-                  </g>
-                )
-              })
+              <>
+                {barLayout.bars.map(bar => (
+                  <rect key={bar.key} x={bar.x} y={bar.y} width={bar.width} height={bar.height} rx={3}
+                    fill={bar.color} tabIndex={0} className="flint-chart-bar"
+                    aria-label={`${bar.seriesLabel} ${bar.category}: ${formatValue(bar.value)}`}
+                    onMouseEnter={() => setActiveIndex(bar.catIdx)} onFocus={() => setActiveIndex(bar.catIdx)} />
+                ))}
+                {geo.categories.map((cat, catIdx) => (
+                  <text key={cat} x={barLayout.labelCenters[catIdx]} y={geo.height - 10}
+                    textAnchor="middle" className="flint-chart-axis-label">{cat}</text>
+                ))}
+              </>
             ) : (
               <>
                 {visibleSeries.map(s => (

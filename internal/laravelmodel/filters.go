@@ -194,7 +194,7 @@ func multiExactFilter[T any](field binding, choices []resource.Choice, legacy bo
 		},
 		fieldKey: field.field.Key,
 		legacy:   legacy,
-		prepare: func(raw string, _ map[string]managerProjection[T], _ resolvedFieldPolicy) (crud.Predicate[T], error) {
+		prepare: func(raw string, projections map[string]managerProjection[T], _ resolvedFieldPolicy) (crud.Predicate[T], error) {
 			items, err := crud.ParseMultiValues(raw, nil)
 			if err != nil {
 				return nil, err
@@ -208,10 +208,36 @@ func multiExactFilter[T any](field binding, choices []resource.Choice, legacy bo
 				parsed = append(parsed, val)
 			}
 			return func(query *model.Builder[T]) *model.Builder[T] {
+				if related := field.projection; related != nil {
+					return applyMultiExactProjection(query, related, projections, parsed)
+				}
 				return query.WhereIn(field.field.Column, parsed)
 			}, nil
 		},
 	}
+}
+
+func applyMultiExactProjection[T any](
+	query *model.Builder[T], related *relationProjection, projections map[string]managerProjection[T], parsed []any,
+) *model.Builder[T] {
+	if managed, ok := projections[related.name]; ok {
+		return query.WhereGroup(func(group *model.Builder[T]) *model.Builder[T] {
+			for i, val := range parsed {
+				group = managed.match(group, related.column, "=", val, i > 0)
+			}
+			return group
+		})
+	}
+	return query.WhereGroup(func(group *model.Builder[T]) *model.Builder[T] {
+		for i, val := range parsed {
+			if i == 0 {
+				group = group.WhereRelationEq(related.name, related.column, val)
+			} else {
+				group = group.OrWhereRelationEq(related.name, related.column, val)
+			}
+		}
+		return group
+	})
 }
 
 func uniqueFilters[T any](filters []filterBinding[T]) error {

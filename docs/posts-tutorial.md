@@ -425,10 +425,11 @@ import (
     "go.laravel.com/model"
 
     "github.com/assurrussa/flint"
+    flintreact "github.com/assurrussa/flint-assets/react"
 )
 
 func TestPublishPost(t *testing.T) {
-    panel := flint.New(flint.Config{Authorize: authorizeStaff}, flint.CRUD(posts(publishPost())))
+    panel := flint.New(flint.Config{ClientFS: flintreact.FS(), Authorize: authorizeStaff}, flint.CRUD(posts(publishPost())))
     app := laraveltest.New(t, laravel.Options{
         Drivers: []db.Driver{sqlite.Driver}, Packages: []laravel.Package{panel},
     }, laraveltest.Env(map[string]string{

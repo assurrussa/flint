@@ -1,6 +1,6 @@
 # Live validation
 
-Flint uses [Laravel Go Precognition](https://github.com/laravel/go-framework/blob/v0.4.0/docs/validation.md) on explicitly registered mutations. It is optional.
+Flint uses [Laravel Go Precognition](https://github.com/laravel/go-framework/blob/v0.5.0/docs/validation.md) on explicitly registered mutations. It is optional.
 
 ## Model forms
 

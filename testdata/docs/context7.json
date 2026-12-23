@@ -290,15 +290,15 @@
     "en": "How do I build my own React client using the Flint SDK?",
     "ru": "Как собрать свой клиент React с помощью Flint SDK?",
     "from": ["docs/sdk.md", "docs/components.md", "docs/custom-pages.md", "reference/sdk/react.md"],
-    "evidence": ["@assurrussa/flint-react", "flint-ui -client react"]
+    "evidence": ["@assurrussa/flint-react", "flint:prepare-ui"]
   },
   {
     "id": "vue",
     "title": "Vue SDK",
     "section": "prepare-and-build",
     "exampleLanguage": "TypeScript",
-    "en": "How do I prepare a custom Vue client with the SDK shipped in my Go module?",
-    "ru": "Как подготовить клиент Vue из SDK, поставляемого в модуле Go?",
+    "en": "How do I prepare a custom Vue client with the Flint Vue SDK?",
+    "ru": "Как подготовить кастомный клиент Vue с помощью Flint Vue SDK?",
     "from": ["docs/sdk.md", "docs/components.md", "docs/custom-pages.md", "reference/sdk/vue.md"],
     "evidence": ["@assurrussa/flint-vue", "flint-ui -client vue"]
   },

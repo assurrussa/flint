@@ -22,6 +22,7 @@ permissions:
 jobs:
   npm-packages:
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     permissions:
       contents: read
       id-token: write
@@ -37,10 +38,25 @@ jobs:
           cache-dependency-path: ui/package-lock.json
       - name: Determine release version
         id: version
+        env:
+          RAW_TAG: ${{ github.event.inputs.tag || github.ref_name }}
         run: |
-          tag="${{ github.event.inputs.tag || github.ref_name }}"
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
-          echo "npm=${tag#v}" >> "$GITHUB_OUTPUT"
+          case "$RAW_TAG" in
+            v[0-9]*) ;;
+            *) echo "Invalid release tag: $RAW_TAG" >&2; exit 1 ;;
+          esac
+          if ! printf '%s\n' "$RAW_TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
+            echo "Release tag must be strict SemVer (e.g. v1.0.0 or v1.0.0-rc.1): $RAW_TAG" >&2
+            exit 1
+          fi
+          npm_ver="${RAW_TAG#v}"
+          dist_tag="latest"
+          case "$npm_ver" in
+            *-*) dist_tag="next" ;;
+          esac
+          echo "tag=$RAW_TAG" >> "$GITHUB_OUTPUT"
+          echo "npm=$npm_ver" >> "$GITHUB_OUTPUT"
+          echo "dist_tag=$dist_tag" >> "$GITHUB_OUTPUT"
       - name: Build UI bundles and compiled npm packages
         env:
           FLINT_SDK_VERSION: ${{ steps.version.outputs.npm }}
@@ -50,15 +66,18 @@ jobs:
           npm --prefix ui run pack-sdk
           npm --prefix ui run check
       - name: Publish 4 npm packages via Trusted Publishing (OIDC)
-        if: ${{ github.event_name == 'push' || inputs.dry_run == false }}
+        if: ${{ github.repository == 'assurrussa/flint' && (github.event_name == 'push' || inputs.dry_run == false) }}
+        env:
+          DIST_TAG: ${{ steps.version.outputs.dist_tag }}
         run: |
           for pkg in flint-react flint-vue flint-react-components flint-vue-components; do
-            npm publish "ui/packages/$pkg" --provenance --access public
+            npm publish "ui/packages/$pkg" --provenance --access public --tag "$DIST_TAG"
           done
 
   flint-assets:
     needs: npm-packages
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -74,10 +93,15 @@ jobs:
           cache: false
       - name: Determine release tag
         id: version
+        env:
+          RAW_TAG: ${{ github.event.inputs.tag || github.ref_name }}
         run: |
-          tag="${{ github.event.inputs.tag || github.ref_name }}"
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
-          echo "npm=${tag#v}" >> "$GITHUB_OUTPUT"
+          if ! printf '%s\n' "$RAW_TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
+            echo "Release tag must be strict SemVer (e.g. v1.0.0 or v1.0.0-rc.1): $RAW_TAG" >&2
+            exit 1
+          fi
+          echo "tag=$RAW_TAG" >> "$GITHUB_OUTPUT"
+          echo "npm=${RAW_TAG#v}" >> "$GITHUB_OUTPUT"
       - name: Build UI bundles and verify standalone flint-assets Go module
         env:
           FLINT_SDK_VERSION: ${{ steps.version.outputs.npm }}
@@ -86,20 +110,25 @@ jobs:
           npm --prefix ui run build
           python3 -B scripts/build_flint_assets.py --dist ui/dist --out /tmp/flint-assets
           (cd /tmp/flint-assets && go test -count=1 ./...)
+      - name: Checkout github.com/assurrussa/flint-assets
+        if: ${{ github.repository == 'assurrussa/flint' && (github.event_name == 'push' || inputs.dry_run == false) }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: assurrussa/flint-assets
+          path: .flint-assets-repo
+          token: ${{ secrets.FLINT_ASSETS_PUSH_TOKEN }}
+          fetch-depth: 0
       - name: Push immutable tag to github.com/assurrussa/flint-assets
-        if: ${{ github.event_name == 'push' || inputs.dry_run == false }}
+        if: ${{ github.repository == 'assurrussa/flint' && (github.event_name == 'push' || inputs.dry_run == false) }}
         env:
-          ASSETS_TOKEN: ${{ secrets.FLINT_ASSETS_PUSH_TOKEN }}
           TAG: ${{ steps.version.outputs.tag }}
         run: |
-          test -n "$ASSETS_TOKEN" || { echo "Configure FLINT_ASSETS_PUSH_TOKEN secret" >&2; exit 1; }
-          git clone "https://x-access-token:${ASSETS_TOKEN}@github.com/assurrussa/flint-assets.git" /tmp/flint-assets-repo
-          cd /tmp/flint-assets-repo
+          cd .flint-assets-repo
           if git rev-parse --verify "refs/tags/${TAG}" >/dev/null 2>&1 || git ls-remote --exit-code --tags origin "refs/tags/${TAG}" >/dev/null 2>&1; then
             echo "Refusing to overwrite existing release tag ${TAG} (Go module checksums are immutable)." >&2
             exit 1
           fi
-          python3 -B "${GITHUB_WORKSPACE}/scripts/build_flint_assets.py" --dist "${GITHUB_WORKSPACE}/ui/dist" --out /tmp/flint-assets-repo
+          python3 -B "${GITHUB_WORKSPACE}/scripts/build_flint_assets.py" --dist "${GITHUB_WORKSPACE}/ui/dist" --out "${PWD}"
           go test -count=1 ./...
           git config user.name "flint-release-bot"
           git config user.email "flint-release-bot@users.noreply.github.com"

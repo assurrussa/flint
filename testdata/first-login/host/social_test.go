@@ -29,6 +29,8 @@ import (
 	"go.laravel.com/routing"
 
 	"github.com/assurrussa/flint"
+	flintreact "github.com/assurrussa/flint-assets/react"
+	flintvue "github.com/assurrussa/flint-assets/vue"
 	"github.com/assurrussa/flint/sociallogin"
 )
 
@@ -169,7 +171,11 @@ func checkSocialBrowser(t *testing.T, mode, client, base string) {
 		Drivers:         []db.Driver{sqlite.Driver},
 		SocialProviders: map[social.Provider]social.OAuth2{"company": {AuthorizeURL: issuer.URL + "/authorize", TokenURL: issuer.URL + "/token", User: social.UserInfo(issuer.URL + "/profile")}},
 	}
-	cfg := flint.Config{Client: flint.Client(client), BasePath: base}
+	assets := flintreact.FS()
+	if flint.Client(client) == flint.Vue {
+		assets = flintvue.FS()
+	}
+	cfg := flint.Config{Client: flint.Client(client), ClientFS: assets, BasePath: base}
 	mailbox := testMailbox(filepath.Join(dir, "code"))
 	modules := []flint.Module{flint.Dashboard()}
 	if mode == "site" {

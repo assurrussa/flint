@@ -10,10 +10,10 @@
 
 | Команда | Назначение |
 | --- | --- |
-| `flint:install` | Генерирует `internal/panel/panel.go` (`--client=react\|vue`, `--base-path`, `--ui` для создания воркспейса Vite HMR). |
+| `flint:install` | Генерирует `internal/panel/panel.go` (`--client=react\|vue`, `--base-path`, `--ui` для создания клиентского каталога с Vite HMR). |
 | `flint:doctor` | Проверяет конфиг, миграции, схемы БД, манифест клиента, почту и адаптеры (`--strict`, `--json`, `--index-prefix`). |
 | `flint:upgrade` | Проверяет актуальность SDK/контракта и мигрирует устаревшие `file:flint-sdk.tgz` на npm (`--apply`, `--json`). |
-| `flint:prepare-ui` | Подготавливает или обновляет клиентский воркспейс `flint-ui/<client>` по текущим шаблонам. |
+| `flint:prepare-ui` | Подготавливает или обновляет клиентский каталог `flint-ui/<client>` по текущим шаблонам. |
 
 ## Генераторы кода (`flint:make:*`)
 
@@ -24,10 +24,10 @@
 | `flint:make:grid` | Создаёт автономный экран `GetGrid` + `RenderGrid` без CRUD (`--auth`, `--route`). |
 | `flint:make:form` | Создаёт автономную форму `GetForm` + `RenderForm` + JSON POST-обработчик (`--auth`, `--route`). |
 | `flint:make:action` | Создаёт типизированное действие записи `Action[T]` или `FormAction[T, In]` (`--form`, `--danger`). |
-| `flint:make:relation-manager` | Создаёт менеджер связанной таблицы для `ModelOptions.Relations` (`--relation`, `--target`, `--create`, `--edit`). |
+| `flint:make:relation-manager` | Создаёт менеджер связанной таблицы для `flint.Resource[T].RelationManagers` (`--relation`, `--target`, `--allow-create`, `--allow-edit`). |
 | `flint:make:page` | Создаёт кастомную Inertia-страницу (Go + React/Vue компонент, `--auth`, `--client=react\|vue\|both`). |
-| `flint:make:field` | Создаёт кастомное поле ресурса (Go + React/Vue компонент с auto-discovery в `fields/`). |
-| `flint:make:widget` | Создаёт кастомный виджет дашборда (Go + React/Vue компонент с auto-discovery в `widgets/`). |
+| `flint:make:field` | Создаёт кастомное поле ресурса (Go + React/Vue компонент с автообнаружением в `fields/`). |
+| `flint:make:widget` | Создаёт кастомный виджет дашборда (Go + React/Vue компонент с автообнаружением в `widgets/`). |
 
 ## Управление администраторами, правами и адаптерами
 

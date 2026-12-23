@@ -78,9 +78,8 @@ before choosing a concurrency strategy.
 Import `context` for the policy. Every admitted employee in this example
 shares the same catalog. `crud.AllRows[Product]` keeps the existing query,
 connection and filters. It never grants permission. Registration still
-requires both `Scope` and `Authorize`. On the older revision in the
-[installation guide](installation.md), use the explicit scope shown
-[in the posts tutorial](posts-tutorial.md#give-editors-a-list-and-a-form).
+requires both `Scope` and `Authorize` (see the explicit scope example
+[in the posts tutorial](posts-tutorial.md#give-editors-a-list-and-a-form)).
 
 For [multiple organizations](organization-fields.md), restrict the builder
 to the verified tenant. A missing membership must deny access.

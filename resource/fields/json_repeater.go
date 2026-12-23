@@ -13,6 +13,14 @@ func JSONRepeater[Item any](key, label string, subfields []resource.Field, optio
 		f.JSONRepeater = &resource.JSONRepeaterConfig{}
 	}
 	f.JSONRepeater.Fields = slices.Clone(subfields)
+	for _, sf := range subfields {
+		if len(sf.Options) > 0 {
+			if f.JSONRepeater.Choices == nil {
+				f.JSONRepeater.Choices = make(map[string][]resource.Choice)
+			}
+			f.JSONRepeater.Choices[sf.Key] = slices.Clone(sf.Options)
+		}
+	}
 	if f.MinItems > 0 && f.JSONRepeater.MinItems == 0 {
 		f.JSONRepeater.MinItems = f.MinItems
 	}

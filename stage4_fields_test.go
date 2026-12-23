@@ -3,11 +3,14 @@ package flint_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"path/filepath"
 	"testing"
 
+	laravel "go.laravel.com"
 	"go.laravel.com/db"
 	"go.laravel.com/db/sqlite"
+	"go.laravel.com/laraveltest"
 	"go.laravel.com/model"
 
 	"github.com/assurrussa/flint"
@@ -210,6 +213,108 @@ func TestStage4FieldsWhenAndWhereIn(t *testing.T) {
 		"items":  []map[string]any{{"name": "", "qty": "1"}},
 	})); err == nil {
 		t.Fatal("expected missing required JSONRepeater subfield to fail")
+	}
+
+	// Verify JSONRepeater rejects null rows and strips undeclared keys (mass-assignment protection).
+	if _, err := compiled.Create(ctx, resource.Mutation{
+		Values: map[string]json.RawMessage{
+			"status": json.RawMessage(`"draft"`),
+			"items":  json.RawMessage(`[null]`),
+		},
+	}); err == nil {
+		t.Fatal("expected null JSONRepeater row to fail")
+	}
+	sanitized, err := compiled.Create(ctx, rawMutation(t, map[string]any{
+		"status": "draft",
+		"items":  []map[string]any{{"name": "Bolt", "qty": "4", "injected": "nope"}},
+	}))
+	if err != nil {
+		t.Fatalf("create sanitized repeater: %v", err)
+	}
+	rawItems, err := json.Marshal(sanitized.Values["items"])
+	if err != nil {
+		t.Fatalf("marshal sanitized items: %v", err)
+	}
+	if string(rawItems) == "" || string(rawItems) != `[{"name":"Bolt","qty":"4"}]` {
+		t.Fatalf("unexpected sanitized repeater payload: %s", string(rawItems))
+	}
+
+	// Verify KeyValue rejects duplicate trimmed keys.
+	if _, err := compiled.Create(ctx, resource.Mutation{
+		Values: map[string]json.RawMessage{
+			"status": json.RawMessage(`"draft"`),
+			"meta":   json.RawMessage(`{"env":"prod"," env ":"staging"}`),
+		},
+	}); err == nil {
+		t.Fatal("expected duplicate trimmed KeyValue keys to fail")
+	}
+}
+
+func TestStage4SnapshotConcurrencyAndIconValidation(t *testing.T) {
+	t.Parallel()
+
+	conn := openStage4DB(t)
+	app := laraveltest.New(t, appearanceAppOptions(t, flint.New(panelConfig()), "s4_snap_"))
+	ctx := conn.Context(app.Context())
+	compiled, err := laravelmodel.Compile(resource.Definition[stage4Article]{
+		Key:         "articles",
+		Title:       "Articles",
+		Concurrency: flint.SnapshotConcurrency(),
+		Fields: []resource.Field{
+			fields.Integer("id", "ID"),
+			fields.Text("status", "Status", fields.Editable(), fields.Required()),
+			fields.KeyValue("meta", "Metadata", fields.Editable()),
+			fields.JSONRepeater[stage4LineItem]("items", "Items", []resource.Field{
+				fields.Text("name", "Name", fields.Required()),
+				fields.Text("qty", "Qty"),
+			}, fields.Editable()),
+		},
+	}, laravelmodel.Options[stage4Article]{
+		Connection: conn,
+		Scope:      crud.AllRows[stage4Article],
+		Authorize:  func(context.Context, resource.Operation, *stage4Article) error { return nil },
+	})
+	if err != nil {
+		t.Fatalf("compile snapshot resource: %v", err)
+	}
+
+	created, err := compiled.Create(ctx, rawMutation(t, map[string]any{
+		"status": "draft",
+		"meta":   map[string]string{"env": "dev"},
+		"items":  []map[string]any{{"name": "A", "qty": "1"}},
+	}))
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	firstForm, err := compiled.Form(ctx, created.ID, resource.Update)
+	if err != nil {
+		t.Fatalf("form: %v", err)
+	}
+	// First update mutates KeyValue metadata.
+	if _, err := compiled.UpdateWithOutcome(ctx, created.ID, resource.Mutation{
+		Snapshot: firstForm.Snapshot,
+		Values:   map[string]json.RawMessage{"meta": json.RawMessage(`{"env":"prod"}`)},
+	}); err != nil {
+		t.Fatalf("first snapshot update: %v", err)
+	}
+	// Reusing the stale snapshot must produce ConflictError.
+	var conflict *resource.ConflictError
+	_, err = compiled.UpdateWithOutcome(ctx, created.ID, resource.Mutation{
+		Snapshot: firstForm.Snapshot,
+		Values:   map[string]json.RawMessage{"status": json.RawMessage(`"published"`)},
+	})
+	if !errors.As(err, &conflict) {
+		t.Fatalf("expected ConflictError after KeyValue change, got %v", err)
+	}
+
+	// Config.Icons must reject invalid SVG paths and viewBox strings at startup.
+	badCfg := panelConfig()
+	badCfg.Icons = map[string]flint.IconSpec{
+		"evil": {ViewBox: "0 0 24 24", Paths: []string{`<script>alert(1)</script>`}},
+	}
+	badPanel := flint.New(badCfg)
+	if _, err := laravel.New(laravel.Options{Packages: []laravel.Package{badPanel}}); err == nil {
+		t.Fatal("expected invalid Config.Icons SVG path to fail validation")
 	}
 }
 

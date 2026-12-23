@@ -101,7 +101,7 @@ func In[T any](
 			Choices: slices.Clone(choices),
 		},
 	}
-	if where == nil {
+	if where == nil || len(choices) == 0 {
 		return filter
 	}
 	filter.prepare = func(raw string) (Predicate[T], error) {
@@ -117,7 +117,7 @@ func In[T any](
 }
 
 // ParseMultiValues splits a comma-separated multi-select filter parameter,
-// validates against allowed (when non-empty), and returns unique values.
+// validates against allowed (when non-nil), and returns unique values.
 func ParseMultiValues(raw string, allowed map[string]struct{}) ([]string, error) {
 	parts := strings.Split(raw, ",")
 	values := make([]string, 0, len(parts))
@@ -127,7 +127,7 @@ func ParseMultiValues(raw string, allowed map[string]struct{}) ([]string, error)
 		if item == "" {
 			continue
 		}
-		if len(allowed) > 0 {
+		if allowed != nil {
 			if _, ok := allowed[item]; !ok {
 				return nil, resource.ErrInvalidQuery
 			}

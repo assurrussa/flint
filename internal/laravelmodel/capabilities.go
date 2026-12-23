@@ -147,8 +147,9 @@ type GalleryResource interface {
 	GalleryItemFile(ctx context.Context, parentID, fieldKey, itemID string) (DetailAttachment, error)
 }
 
-// QuickCreateHost resolves scoped labels for BelongsTo QuickCreate mutations.
+// QuickCreateHost resolves scoped labels and validates targets for BelongsTo QuickCreate mutations.
 type QuickCreateHost interface {
+	QuickCreateTarget(fieldKey string) (reflect.Type, bool)
 	QuickCreateLabel(ctx context.Context, fieldKey, id string) (string, error)
 }
 
