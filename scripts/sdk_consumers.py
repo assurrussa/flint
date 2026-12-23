@@ -81,6 +81,11 @@ def prepare(app, client, standalone, source):
         shutil.copytree(source / 'ui/scaffold' / client, app)
         pkg_path = app / 'package.json'
         pkg = json.loads(pkg_path.read_text())
+        exact = {**config.get('dependencies', {}), **config.get('devDependencies', {})}
+        for section in ('dependencies', 'devDependencies'):
+            for dep in list(pkg.get(section, {})):
+                if dep in exact:
+                    pkg[section][dep] = exact[dep]
         pkg['dependencies'][name] = 'file:flint-sdk.tgz'
         pkg_path.write_text(json.dumps(pkg, indent=2) + '\n')
         peers = None

@@ -95,7 +95,7 @@ function packageBaseline(work, base) {
   const dir = join(work, 'packages')
   mkdirSync(dir)
   const archive = join(work, 'packages.tar')
-  output('git', ['archive', '--output=' + archive, report.packageBase, 'ui', 'testdata/docs/ui'])
+  output('git', ['archive', '--output=' + archive, report.packageBase, 'ui', 'LICENSE', 'testdata/docs/ui'])
   output('tar', ['-xf', archive, '-C', dir])
   ensureUIArtifacts(dir, report.packageBase)
   return dir

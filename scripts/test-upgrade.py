@@ -203,6 +203,12 @@ def build_client(client, ext, source, upgrade):
         shutil.copyfile(source / "ui/sdk" / f"flint-{client}.tgz", ui / "flint-sdk.tgz")
         pkg_path = ui / "package.json"
         pkg = json.loads(pkg_path.read_text())
+        ui_pkg = json.loads((Path.cwd() / "ui/package.json").read_text())
+        exact = {**ui_pkg.get("dependencies", {}), **ui_pkg.get("devDependencies", {})}
+        for section in ("dependencies", "devDependencies"):
+            for dep in list(pkg.get(section, {})):
+                if dep in exact:
+                    pkg[section][dep] = exact[dep]
         pkg["dependencies"][f"@assurrussa/flint-{client}"] = "file:flint-sdk.tgz"
         pkg_path.write_text(json.dumps(pkg, indent=2) + "\n")
     sdk = archive(ui, source, stage)
