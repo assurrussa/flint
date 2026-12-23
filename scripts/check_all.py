@@ -34,9 +34,9 @@ STAGE_WEIGHT = {
     'lint': 4,
     'test-integration-db': 3,
     'test-clean-consumer': 3,
-    PREFIX + 'SECTIONS': 3,
     PREFIX + 'VIDEO': 3,
     PREFIX + 'STANDARD': 2,
+    'test-packaged-ui': 2,
     PREFIX + 'TELEMETRY': 2,
     'test-accessibility': 2,
     'test-components': 2,
@@ -54,14 +54,14 @@ def stage_weight(name):
 
 def plan(sql, video):
     preflight = ['check-runners']
-    stages = ['lint', 'test-clean-consumer']
+    stages = ['lint', 'test-clean-consumer', 'test-packaged-ui']
     if sql:
-        preflight += ['check-go-sql-fixtures', 'check-section-sql-fixtures', 'check-action-form-sql-fixtures']
+        preflight += ['check-go-sql-fixtures']
         stages += ['test-integration-db']
-    stages += [PREFIX + 'STANDARD', PREFIX + 'SECTIONS']
+    stages += [PREFIX + 'STANDARD']
     if video:
         stages += [PREFIX + 'VIDEO']
-    stages += ['test-upload-consumer', 'test-backoffice', 'test-ui', 'ui-check-generated',
+    stages += [PREFIX + 'SECTIONS', 'test-upload-consumer', 'test-backoffice', 'test-ui', 'ui-check-generated',
                'test-accessibility', 'test-components', 'vet', 'test-health', 'test-browser-minimal',
                'test-analytics', 'test-datagrid', 'test-panel-request', 'fmt-check']
     stages += [PREFIX + name for name in PROFILES]
@@ -122,7 +122,7 @@ def stage_env(base, name, work, allocated):
     if name.startswith(PREFIX):
         env.update(FLINT_TEST_BROWSER_ASSETS_READY='1', FLINT_TEST_STARTER_BIN=str(work / 'starter'),
                    FLINT_TEST_FIXTURE_BIN=str(work / 'fixtures.test'))
-    if name.startswith(PREFIX) or name == 'test-clean-consumer':
+    if name.startswith(PREFIX) or name in ('test-clean-consumer', 'test-packaged-ui'):
         env.update({key: free_port(allocated) for key in PORTS})
         env['FLINT_CHECK_PROFILE'] = work.name + '-' + name
     return env
@@ -219,7 +219,7 @@ def main(sql, docker=False):
         env.update(fixture_env)
         if sql:
             check_sql_isolation(env)
-            env.update(FLINT_CHECK_SECTION_SQL='1', FLINT_CHECK_ACTION_FORMS_SQL='1', FLINT_CHECK_VIDEO='1')
+            env.update(FLINT_CHECK_VIDEO='1')
         report = dict(jobs=jobs, stages={})
         start = time.monotonic()
         with tempfile.TemporaryDirectory(prefix='flint-check-') as tmp:

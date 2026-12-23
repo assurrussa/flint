@@ -630,11 +630,8 @@ demo automatically. The Compose volume retains the sample images on container
 replacement.
 
 Run `make test-browser-messages` from the repository root to verify the editor
-in both clients. The starter HTTP test runs with SQLite by default; to run it
-with PostgreSQL and MySQL, supply empty disposable database URLs in
-`FLINT_TEST_STARTER_MESSAGE_POSTGRES_URL` and
-`FLINT_TEST_STARTER_MESSAGE_MYSQL_URL` and run
-`go -C examples/starter test -count=1 -run '^TestStarterFormattedMessages$' .`.
+in both clients, and `go -C examples/starter test -count=1 -run '^TestStarterFormattedMessages$' .`
+for the starter SQLite HTTP check.
 
 Open a saved post and choose **Attachments** to see its separate attachment list.
 **Move to trash** hides the post and its attachments without deleting the files.
@@ -717,34 +714,32 @@ Keep web and queue workers on the same configuration.
 
 ## Run the checks
 
-Run `go -C examples/starter test .` from the module root for the file-based SQLite scenario. Supply disposable fixture URLs in `FLINT_TEST_POSTGRES_URL` and `FLINT_TEST_MYSQL_URL` to run the same migrations and checks on those servers.
+Run `go -C examples/starter test .` from the module root to verify the starter's
+migrations, wiring, and demo resources on SQLite. Multi-engine SQLite/PostgreSQL/MySQL
+contract suites live in the core `e2etest/`, `internal/`, `datagrid/`, and adapter
+packages (`make test-integration-db` / `make check-all-docker`).
 
-The catalogue suite upgrades an earlier store schema and exercises related
-products, collection links, store assignments and restoration. Give it separate disposable
-databases in `FLINT_TEST_STARTER_CATALOG_POSTGRES_URL` and
-`FLINT_TEST_STARTER_CATALOG_MYSQL_URL`. Both are required by
-`make test-integration-db` and `make check-all`. Run `make test-browser-relations`
-for the React and Vue scenarios with local SQLite fixtures.
+Run `make test-browser-relations` for the React and Vue demo catalog scenarios
+with local SQLite fixtures.
 
 Run `make test-browser-sections` for independent saves in React and Vue on
-SQLite. `make test-browser-sections-sql` runs those scenarios on PostgreSQL
-and MySQL. Give each client a fresh, empty database on each engine. The SQL
-target and `make check-all` require these additional variables.
+SQLite (which `make check-all` runs). Optional `make test-browser-sections-sql`
+exercises the same scenarios on PostgreSQL and MySQL when supplied with fresh,
+empty databases:
 
 | Client | PostgreSQL | MySQL |
 | --- | --- | --- |
 | React | `FLINT_TEST_SECTIONS_REACT_POSTGRES_URL` | `FLINT_TEST_SECTIONS_REACT_MYSQL_URL` |
 | Vue | `FLINT_TEST_SECTIONS_VUE_POSTGRES_URL` | `FLINT_TEST_SECTIONS_VUE_MYSQL_URL` |
 
-Use different database names for the two clients. The harness runs migrations
-and seeds demo records and test accounts. Discard the databases after the run.
+Use different database names for the two clients and discard the databases after the run.
 
 The [independent consumer](web/testdata/consumer/action_desks.go) adds
 TicketDesk and OrderDesk under `/panel`. It registers its own ticket migration
 and seeder, and uses the starter's existing order cancellation action. Run
-`make test-browser-action-forms` for both packaged clients on SQLite. Provide
-four additional empty databases for `make test-browser-action-forms-sql` or
-`make check-all`.
+`make test-browser-action-forms` for both packaged clients on SQLite (which
+`make check-all` runs). Optional `make test-browser-action-forms-sql` runs the
+same scenarios on PostgreSQL and MySQL with four empty databases:
 
 | Client | PostgreSQL | MySQL |
 | --- | --- | --- |
@@ -780,7 +775,7 @@ and the grant and proposal tests.
 | `TestRemoteMCPMixedBudget` | `FLINT_TEST_MCP_MIXED_PROPOSALS_POSTGRES_URL` | `FLINT_TEST_MCP_MIXED_PROPOSALS_MYSQL_URL` |
 | `TestRemoteMCPReadOnlyStdio` | `FLINT_TEST_MCP_READ_ONLY_STDIO_POSTGRES_URL` | `FLINT_TEST_MCP_READ_ONLY_STDIO_MYSQL_URL` |
 
-To test the independent starter's Access page on all three supported databases, set `FLINT_TEST_STARTER_ACCESS_POSTGRES_URL` and `FLINT_TEST_STARTER_ACCESS_MYSQL_URL` to separate, empty disposable databases, then run `go -C examples/starter test -count=1 -v -run '^TestIndependentStarterAccess$' .`. SQLite runs automatically. The SQL catalogue suite (`go test -count=1 -v ./internal/rbacsql -run '^TestStore$'`) uses its own empty databases via `FLINT_TEST_RBAC_POSTGRES_URL` and `FLINT_TEST_RBAC_MYSQL_URL`.
+Run `go -C examples/starter test -count=1 -v -run '^TestIndependentStarterAccess$' .` to verify the independent starter's Access page wiring on SQLite. The SQL catalogue suite (`go test -count=1 -v ./internal/rbacsql -run '^TestStore$'`) and administrator directory SQL suite (`go test -count=1 -v ./e2etest -run '^TestAdministratorDirectoryDatabases$'`) verify SQLite, PostgreSQL, and MySQL via `FLINT_TEST_RBAC_*` and `FLINT_TEST_DIRECTORY_*`.
 
 From the example directory, run `npm --prefix web exec -- playwright install chromium` and `npm --prefix web test` to exercise the two built-in panels. The browser tests start two localhost processes and create their own temporary databases. Set `FLINT_TEST_LEGACY_POLICIES=true` to exercise the original request-based panel and appearance callbacks in both clients. Override `FLINT_REACT_PORT` and `FLINT_VUE_PORT` if needed.
 

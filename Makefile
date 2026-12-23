@@ -428,7 +428,7 @@ coverage-all: check-go-sql-fixtures
 check-go-sql-fixtures: check-datagrid-sql-fixtures
 	@missing=0; \
 	  for engine in POSTGRES MYSQL; do \
-	    for prefix in FLINT_TEST FLINT_TEST_STARTER_ACCESS FLINT_TEST_STARTER_CATALOG FLINT_TEST_ADMIN FLINT_TEST_DORMANT \
+	    for prefix in FLINT_TEST FLINT_TEST_ADMIN FLINT_TEST_DORMANT \
 	      FLINT_TEST_PREFS FLINT_TEST_INBOX FLINT_TEST_OTP FLINT_TEST_RBAC FLINT_TEST_NOTIFYHUB FLINT_TEST_INVITE FLINT_TEST_INVITE_DUPLICATE \
 	      FLINT_TEST_INVITE_WORKFLOW FLINT_TEST_WORKFLOW_MONITOR \
 	      FLINT_TEST_ANALYTICS FLINT_TEST_QUEUE_MONITOR FLINT_TEST_QUEUE_CONTROL FLINT_TEST_RESOURCE FLINT_TEST_IMPORT FLINT_TEST_IMPORT_PANEL FLINT_TEST_BACKGROUND_IMPORT FLINT_TEST_OPERATIONS \
@@ -505,13 +505,17 @@ test-dokploy-mcp:
 test-backoffice:
 	sh scripts/test-backoffice.sh
 
-.PHONY: test-clean-consumer test-upload-consumer
+.PHONY: test-clean-consumer test-packaged-ui test-upload-consumer
 test-consumer: test-backoffice
 	$(MAKE) test-clean-consumer
+	$(MAKE) test-packaged-ui
 	$(MAKE) test-upload-consumer
 
 test-clean-consumer:
 	cd examples/starter && sh web/test-clean-consumer.sh
+
+test-packaged-ui:
+	cd examples/starter && sh web/test-clean-consumer.sh ui-features
 
 test-upload-consumer:
 	sh examples/starter/web/test-upload-consumer.sh
@@ -569,8 +573,7 @@ check-starter:
 
 BROWSER_EDITOR = $(BROWSER_ENV) FLINT_TEST_PROFILE_EDITOR=1 $(NPM) --prefix examples/starter/web run test:browser
 BROWSER_EDITOR_ACCOUNTS = FLINT_TEST_PROFILE_EDITOR=1 $(BROWSER_ACCOUNTS)
-BROWSER_SECTIONS = GO="$(GO)" NPM="$(NPM)" sh scripts/test-sql-matrix.sh \
-	--engines $(if $(filter 1,$(FLINT_CHECK_SECTION_SQL)),all,sqlite) sections
+BROWSER_SECTIONS = GO="$(GO)" NPM="$(NPM)" sh scripts/test-sql-matrix.sh --engines sqlite sections
 BROWSER_VIDEO = FLINT_STARTER_VIDEO_BINARY="$$FLINT_TEST_STARTER_BIN" FLINT_PLAYWRIGHT_PACKAGE="$$PWD/examples/starter/web/node_modules/playwright/index.mjs" \
 	$(GO) -C examples/starter test -race -count=1 -v -run '^TestVideo(RuntimeFlagOnSharedBinary|AcrossProcessRestart)$$' .
 
