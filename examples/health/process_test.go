@@ -70,6 +70,9 @@ func openApp(t *testing.T, opts laravel.Options) *laravel.App {
 // A child test process runs exactly one ordinary Laravel command. No daemon,
 // test clock, extra application binary or public monitoring endpoint is needed.
 func TestProcesses(t *testing.T) {
+	if testing.Short() {
+		t.Skip("full suite")
+	}
 	if args := flag.Args(); len(args) >= 3 && args[0] == "health-process" {
 		opts := options(args[1])
 		if args[2] == "migrate" {

@@ -1,3 +1,5 @@
+//go:build !flintfast
+
 package importing_test
 
 import (

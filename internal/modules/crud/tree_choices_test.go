@@ -1,3 +1,5 @@
+//go:build !flintfast
+
 package crud_test
 
 import (

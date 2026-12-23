@@ -1,3 +1,5 @@
+//go:build !flintfast
+
 //nolint:testpackage // Exercise proof consumption and the transactional audit failure together.
 package adminauth
 

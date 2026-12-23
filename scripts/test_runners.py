@@ -119,20 +119,50 @@ test "$2" != "$FAIL_TARGET"
             self.assertEqual(report['stages']['check-browser-POSTS']['status'], 'fail')
             self.assertEqual(report['stages']['check-browser-VIDEO']['status'], 'pass')
 
-    def test_named_pass_required_in_each_package(self):
+    def test_go_suites_reject_ambient_test_filters(self):
+        for flags in ('-run=TestSmoke', '--skip=.', '-short', '-tags=flintfast', '-test.list=.*', '-exec=/bin/true', '-c'):
+            with self.subTest(flags=flags), patch('subprocess.check_output', return_value=flags) as query:
+                with self.assertRaisesRegex(SystemExit, 'GOFLAGS'):
+                    go_modules.ensure_unfiltered({})
+                self.assertEqual(query.call_args.args[0][-2:], ['env', 'GOFLAGS'])
+        with patch('subprocess.check_output', return_value='-mod=readonly -trimpath'):
+            go_modules.ensure_unfiltered({})
+
+    def test_fast_suite_discovers_new_packages_and_test_names(self):
+        runner = runpy.run_path(str(Path(__file__).with_name('test-fast.py')))
+        package = CORE + '/newpackage'
+        with patch('subprocess.check_output', return_value=package + '\n' + CORE + '/e2etest\n'):
+            self.assertEqual(runner['packages']('.', {}), [package])
+        test = dict(Package=package, Test='TestNewUnit', Action='pass')
+        done = dict(Package=package, Action='pass')
+        with patch('subprocess.run') as run:
+            run.return_value = subprocess.CompletedProcess([], 0, '\n'.join(map(json.dumps, [test, done])))
+            status, log = runner['check']('.', [package], {})
+            self.assertEqual(status, 0, log)
+            command = run.call_args.args[0]
+            self.assertIn('-short', command)
+            self.assertNotIn('-count=1', command)
+            self.assertNotIn('-run', command)
+            self.assertIn(package, command)
+
+    def test_fast_go_requires_package_results_and_classified_skips(self):
         check = runpy.run_path(str(Path(__file__).with_name('test-fast.py')))['check']
-        packages = {Path('a'): ('TestA',), Path('b'): ('TestB',)}
-        passed = dict(Package=CORE + '/a', Test='TestA', Action='pass')
-        second = dict(Package=CORE + '/b', Test='TestB', Action='pass')
-        for events, missing in [
-            ([passed], '/b.TestB'),
-            ([passed, dict(second, Package=CORE + '/a')], '/b.TestB'),
-            ([passed, second, dict(second, Test='TestB/child', Action='skip')], '/b.TestB/child'),
+        first, second = CORE + '/a', CORE + '/b'
+        passed = dict(Package=first, Test='TestA', Action='pass')
+        finished = dict(Package=first, Action='pass')
+        skipped = dict(Package=second, Test='TestB/child', Action='skip')
+        other = dict(Package=second, Action='pass')
+        reason = dict(skipped, Action='output', Output='    fixture_test.go:12: full suite\n')
+        for events, status in [
+            ([passed, finished], 1),
+            ([passed, finished, skipped, other], 1),
+            ([passed, finished, dict(reason, Package=first), skipped, other], 1),
+            ([passed, finished, reason, skipped, other], 0),
+            ([finished, other], 1),
         ]:
             with self.subTest(events=events), patch('subprocess.run') as run:
                 run.return_value = subprocess.CompletedProcess([], 0, '\n'.join(map(json.dumps, events)))
-                with self.assertRaisesRegex(SystemExit, missing):
-                    check(Path('.'), packages, {})
+                self.assertEqual(check('.', [first, second], {})[0], status)
 
     def test_server_requires_fresh_sql_check_and_successful_seed(self):
         server = Path(__file__).resolve().parents[1] / 'examples/starter/web/test-server.sh'

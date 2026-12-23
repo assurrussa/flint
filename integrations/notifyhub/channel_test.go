@@ -45,6 +45,9 @@ func (fn submitFunc) Submit(ctx context.Context, req transport.Request) (transpo
 }
 
 func TestNativeSendSelectsExplicitChannelAndReusesHandoff(t *testing.T) {
+	if testing.Short() {
+		t.Skip("full suite")
+	}
 	type wire struct {
 		Key      string                     `json:"-"`
 		Event    string                     `json:"event"`
@@ -102,6 +105,9 @@ func TestNativeSendSelectsExplicitChannelAndReusesHandoff(t *testing.T) {
 }
 
 func TestNativeQueueWorker(t *testing.T) {
+	if testing.Short() {
+		t.Skip("full suite")
+	}
 	for _, backend := range []string{"sqlite", "postgres", "mysql"} {
 		t.Run(backend, func(t *testing.T) {
 			checkNativeQueueWorker(t, queueDSN(t, backend))

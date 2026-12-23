@@ -22,6 +22,9 @@ import (
 
 func TestStore(t *testing.T) {
 	t.Parallel()
+	if testing.Short() {
+		t.Skip("full suite")
+	}
 
 	tests := []struct {
 		name   string

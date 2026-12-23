@@ -118,6 +118,9 @@ func TestFieldMapRelationColumns(t *testing.T) {
 
 func checkFieldWriters(t *testing.T, dsn string, driver db.Driver) {
 	t.Helper()
+	if testing.Short() {
+		t.Skip("full suite")
+	}
 	app, err := db.Open(db.Config{URL: "sqlite:" + filepath.Join(t.TempDir(), "application.sqlite")}, sqlite.Driver)
 	if err != nil {
 		t.Fatal(err)

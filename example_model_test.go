@@ -85,6 +85,9 @@ func (exampleUser) AuthPassword() string      { return "" }
 func (exampleUser) AuthRememberToken() string { return "" }
 
 func TestModelWithHostAuth(t *testing.T) {
+	if testing.Short() {
+		t.Skip("full suite")
+	}
 	const path = "/admin/products"
 	const chair = path + "/2"
 	for _, frontend := range []flint.Client{flint.React, flint.Vue} {

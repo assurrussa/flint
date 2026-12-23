@@ -18,6 +18,9 @@ import (
 const gatewayNotificationID = "5176df811ae11d60437e54f93490560a"
 
 func TestAuthMailRepeatsTheExactQueueHandoff(t *testing.T) {
+	if testing.Short() {
+		t.Skip("full suite")
+	}
 	type request struct {
 		Event     string                 `json:"event"`
 		Priority  transport.Priority     `json:"priority"`
@@ -108,6 +111,9 @@ func writeGatewayReceipt(t *testing.T, w http.ResponseWriter, status int, duplic
 }
 
 func TestAuthMailHonorsQuotaAndRejectsRetiredRoute(t *testing.T) {
+	if testing.Short() {
+		t.Skip("full suite")
+	}
 	tests := []struct {
 		name   string
 		status int

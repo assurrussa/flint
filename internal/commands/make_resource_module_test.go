@@ -89,6 +89,9 @@ func formattedLines(t *testing.T, path string) int {
 // Compile both generations with the same host models and run the same HTTP contract.
 func TestResourceModules(t *testing.T) {
 	t.Parallel()
+	if testing.Short() {
+		t.Skip("full suite")
+	}
 	app := laraveltest.New(t, laravel.Options{
 		Packages: []laravel.Package{flint.New(flint.Config{}, flint.IndependentAuth(flint.IndependentAuthConfig{}), flint.Dashboard())},
 	})

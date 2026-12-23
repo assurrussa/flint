@@ -1,3 +1,5 @@
+//go:build !flintfast
+
 package bootstrap //nolint:testpackage // The command selector is an internal starter detail.
 
 import (

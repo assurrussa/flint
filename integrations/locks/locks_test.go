@@ -70,6 +70,9 @@ func TestLaravelPackageRejectsInvalidSetup(t *testing.T) {
 }
 
 func TestLaravelRedisCoordinatesApplications(t *testing.T) {
+	if testing.Short() {
+		t.Skip("full suite")
+	}
 	redisURL := os.Getenv("FLINT_TEST_LOCKS_REDIS_URL")
 	if redisURL == "" {
 		t.Skip("set FLINT_TEST_LOCKS_REDIS_URL to a disposable Redis server")

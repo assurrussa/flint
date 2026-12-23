@@ -52,6 +52,9 @@ func (s *observedStore) Latest(ctx context.Context) (*health.Snapshot, error) {
 }
 
 func TestOnlyAuthorizedReads(t *testing.T) {
+	if testing.Short() {
+		t.Skip("full suite")
+	}
 	for _, client := range []flint.Client{flint.React, flint.Vue} {
 		t.Run(string(client), func(t *testing.T) {
 			store := new(observedStore)

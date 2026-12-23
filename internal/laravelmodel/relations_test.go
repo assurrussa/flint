@@ -220,6 +220,9 @@ func relatedResource(scope func(context.Context, *model.Builder[relatedCategory]
 
 func relationDB(t *testing.T) *db.DB {
 	t.Helper()
+	if testing.Short() {
+		t.Skip("full suite")
+	}
 	database, err := db.Open(db.Config{URL: "sqlite:" + filepath.Join(t.TempDir(), "relations.sqlite")}, sqlite.Driver)
 	if err != nil {
 		t.Fatal(err)

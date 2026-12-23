@@ -1,3 +1,5 @@
+//go:build !flintfast
+
 package invitations_test
 
 import (

@@ -29,6 +29,9 @@ const (
 
 func importApp(t *testing.T, key, previous string) (*laraveltest.Client, context.Context) {
 	t.Helper()
+	if testing.Short() {
+		t.Skip("full suite")
+	}
 	app := laraveltest.New(t, laravel.Options{Drivers: []db.Driver{sqlite.Driver}}, laraveltest.Env(map[string]string{
 		"DATABASE_URL": "sqlite:" + filepath.Join(t.TempDir(), "import.sqlite"),
 		"APP_KEY":      key, "APP_PREVIOUS_KEYS": previous,

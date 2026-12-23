@@ -1,3 +1,5 @@
+//go:build !flintfast
+
 //nolint:testpackage // Exercise Laravel's real command dispatcher with an explicit command context.
 package flint
 

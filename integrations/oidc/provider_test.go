@@ -58,6 +58,9 @@ func TestProviderConfiguration(t *testing.T) {
 }
 
 func TestAuthorizationCodeFlow(t *testing.T) {
+	if testing.Short() {
+		t.Skip("full suite")
+	}
 	issuer := newIssuer(t)
 	app := laraveltest.New(t, laravel.Options{}, laraveltest.Env(map[string]string{"APP_KEY": crypt.GenerateKey(crypt.AES256CBC)}))
 	var access error

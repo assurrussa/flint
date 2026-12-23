@@ -23,6 +23,9 @@ type aliasArticle struct {
 func (aliasArticle) TableName() string { return "alias_articles" }
 
 func TestErgonomicAliasesDeclareResourceWithTwoImports(t *testing.T) {
+	if testing.Short() {
+		t.Skip("full suite")
+	}
 	t.Parallel()
 
 	reg := flint.Model(flint.Resource[aliasArticle]{

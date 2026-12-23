@@ -28,6 +28,9 @@ func versionFixture(
 	t *testing.T, batched bool, hook func(context.Context, resource.Operation, queuedItem) error,
 ) (context.Context, *audit.Journal, laravelmodel.Compiled) {
 	t.Helper()
+	if testing.Short() {
+		t.Skip("full suite")
+	}
 	client := laraveltest.New(t, laravel.Options{Drivers: []db.Driver{sqlite.Driver}}, laraveltest.Env(map[string]string{
 		"DATABASE_URL": "sqlite:" + filepath.Join(t.TempDir(), "versions.sqlite"), "APP_KEY": crypt.GenerateKey(crypt.AES256CBC),
 	}))

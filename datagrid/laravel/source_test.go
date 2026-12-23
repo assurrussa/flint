@@ -28,6 +28,9 @@ type gridProduct struct {
 }
 
 func TestModelSourceScopesBeforeFilteringAndPaging(t *testing.T) {
+	if testing.Short() {
+		t.Skip("full suite")
+	}
 	for _, fixture := range []struct {
 		name, env string
 		driver    db.Driver
@@ -220,6 +223,9 @@ func TestModelRejectsUnknownLaravelColumnsAtRegistration(t *testing.T) {
 }
 
 func TestModelSourcePreservesScopeConnection(t *testing.T) {
+	if testing.Short() {
+		t.Skip("full suite")
+	}
 	newDB := func(label string, count int) (context.Context, *db.DB) {
 		t.Helper()
 		dsn := "sqlite:" + filepath.Join(t.TempDir(), "tenant.sqlite")

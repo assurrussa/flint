@@ -153,6 +153,9 @@ func storeTestPhoto(r *web.Request, disk *storage.Disk, photo *web.Upload, limit
 
 func startS3(t *testing.T, png []byte) (server *httptest.Server, written, read <-chan string) {
 	t.Helper()
+	if testing.Short() {
+		t.Skip("full suite")
+	}
 	writes := make(chan string, 1)
 	ranged := make(chan string, 1)
 	s3 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

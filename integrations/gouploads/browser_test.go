@@ -37,6 +37,9 @@ type browserProduct struct {
 }
 
 func TestBrowserResumesTUS(t *testing.T) {
+	if testing.Short() {
+		t.Skip("full suite")
+	}
 	playwright := os.Getenv("FLINT_PLAYWRIGHT_PACKAGE")
 	if playwright == "" {
 		t.Skip("set FLINT_PLAYWRIGHT_PACKAGE to the installed Playwright index.mjs")

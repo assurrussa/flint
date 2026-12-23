@@ -1,3 +1,5 @@
+//go:build !flintfast
+
 package notifyhub_test
 
 import (

@@ -1,3 +1,5 @@
+//go:build !flintfast
+
 package rbacredis_test
 
 import (

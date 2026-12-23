@@ -1,3 +1,5 @@
+//go:build !flintfast
+
 //nolint:testpackage // Reuse the package's TOTP test helper without exporting it.
 package adminauth
 

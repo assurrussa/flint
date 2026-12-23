@@ -1,3 +1,5 @@
+//go:build !flintfast
+
 package galleryreceipt_test
 
 import (

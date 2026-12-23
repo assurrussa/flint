@@ -499,6 +499,9 @@ func expectOrderCSV(t *testing.T, ctx context.Context, c laravelmodel.Exportable
 
 func checkExportConnections(t *testing.T, ctx context.Context) {
 	t.Helper()
+	if testing.Short() {
+		t.Skip("full suite")
+	}
 	checkExportNestedQuery(t, ctx, nil, resource.Query{})
 	orders := db.From(ctx)
 	checkExportNestedQuery(t, ctx, orders, resource.Query{})
