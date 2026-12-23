@@ -26,9 +26,9 @@ def ui_inputs(ui):
     yield Path(__file__)
 
 
-def fingerprint(ui, node):
+def fingerprint(ui, node, tests):
     digest = hashlib.sha256()
-    digest.update(json.dumps([str(ui), node, {k: v for k, v in sorted(os.environ.items())
+    digest.update(json.dumps([str(ui), node, tests, {k: v for k, v in sorted(os.environ.items())
                                              if k.startswith(('NODE_', 'FLINT_SDK_', 'LC_'))
                                              or k in ('TZ', 'LANG', 'CI')}]).encode())
     for path in ui_inputs(ui):
@@ -52,15 +52,19 @@ def together(tasks):
     return int(any(codes))
 
 
+def source_tests(ui):
+    return sorted(str(p.relative_to(ui)) for p in (ui / 'tools').glob('*.test.ts')
+                  if p.name[:-len('.test.ts')] not in PACKAGED)
+
+
 def ui_suite(ui=UI):
-    tests = sorted(str(p.relative_to(ui)) for p in (ui / 'tools').glob('*.test.ts')
-                   if p.name[:-len('.test.ts')] not in PACKAGED)
+    tests = source_tests(ui)
     if not tests:
         raise SystemExit('No UI unit tests found')
     cache = ui / 'node_modules/.cache'
     stamp = cache / 'flint-fast.json'
     node = subprocess.check_output(['node', '-p', 'process.execPath+" "+process.version'], text=True)
-    key = fingerprint(ui, node)
+    key = fingerprint(ui, node, tests)
     if stamp.is_file() and stamp.read_text() == key:
         print(f'UI ({len(tests)} files) + TypeScript   cached', flush=True)
         return 0
@@ -68,7 +72,7 @@ def ui_suite(ui=UI):
         lambda: timed('TypeScript', [os.getenv('NPM', 'npm'), 'run', 'typecheck:fast'], ui),
         lambda: timed(f'UI ({len(tests)} files)', ['node', '--test', '--test-isolation=none', '--test-reporter=spec', *tests], ui),
     ])
-    if not status and fingerprint(ui, node) == key:
+    if not status and fingerprint(ui, node, source_tests(ui)) == key:
         cache.mkdir(exist_ok=True)
         with tempfile.NamedTemporaryFile('w', dir=cache, delete=False) as stream:
             stream.write(key)
