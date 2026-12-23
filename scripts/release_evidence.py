@@ -10,7 +10,7 @@ import subprocess
 
 from check_all import plan
 from parallel_browser import REQUIRED, passed_cases
-from release_candidate import PATCHES
+from release_candidate import PATCHES, rehearsal_versions
 from release_policy import BASELINE, PINS, shared_dependencies
 from release_modules import ADAPTER_DIRS, DEPENDENCIES
 from upgrade_client import archive_proof
@@ -386,7 +386,15 @@ def integration_set(data, report, rehearsal=False):
             module = MODULE + '/integrations/' + key.split('_')[1].lower()
             require(versions[module] == value, 'Wrong published adapter')
     elif rehearsal:
-        require(versions == report['rehearsalVersions'], 'Unexpected RC version set')
+        promotion = report.get('promotion') is True
+        selected = report.get('candidateRC')
+        if not promotion and selected is None:
+            selected = versions.get(MODULE)
+        try:
+            expected_versions = rehearsal_versions([], selected, promotion=promotion)
+        except ValueError as error:
+            raise Invalid('Invalid rehearsal channel or version') from error
+        require(versions == report['rehearsalVersions'] == expected_versions, 'Unexpected rehearsal version set')
     else:
         require(set(commits.values()) == {report['commit']}, 'Local adapter does not match checkout')
     expected = {MODULE} | {MODULE + '/' + path for path in MODULES[2:]}
