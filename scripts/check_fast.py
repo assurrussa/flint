@@ -78,6 +78,20 @@ def complete_node_run(output):
     return bool(node_count(output, '#', MIN_FAST_UI))
 
 
+def full_ui_suite():
+    """Shared entry point for local matrices, CI builds and tag verification."""
+    ensure_unfiltered_node(os.environ)
+    proc = subprocess.run([os.getenv('NPM', 'npm'), '--prefix', 'ui', 'run', 'check'],
+                          cwd=ROOT, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    print(proc.stdout, end='', flush=True)
+    if proc.returncode:
+        return proc.returncode
+    if not full_ui_count(proc.stdout):
+        print(f'Expected at least {MIN_FULL_UI} passing UI tests and no skips.', file=sys.stderr)
+        return 1
+    return 0
+
+
 def timed(label, cmd, cwd=ROOT, *, node_tests=False):
     start = time.monotonic()
     proc = subprocess.run(cmd, cwd=cwd, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
@@ -128,6 +142,8 @@ def ui_suite(ui=UI):
 
 
 def main():
+    if sys.argv[1:] == ['full-ui']:
+        return full_ui_suite()
     start = time.monotonic()
     if len(sys.argv) == 1:
         ensure_unfiltered_node(os.environ)  # Fail before starting the concurrent Go build.

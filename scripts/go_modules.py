@@ -61,7 +61,7 @@ def ensure_unfiltered(env):
     flags = subprocess.check_output([GO, 'env', 'GOFLAGS'], cwd=ROOT, env=env, text=True)
     for flag in split_go_flags(flags):
         name = flag.split('=', 1)[0].lstrip('-').removeprefix('test.')
-        if name in {'run', 'skip', 'short', 'list', 'exec', 'tags', 'bench', 'fuzz', 'c'}:
+        if name in {'run', 'skip', 'short', 'list', 'exec', 'tags', 'bench', 'fuzz', 'c', 'n'}:
             raise SystemExit(f'GOFLAGS -{name} can change test selection. Run the suite without filters.')
 
 

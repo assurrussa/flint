@@ -38,7 +38,6 @@ jobs:
           [[ "$RAW_TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-rc\.[1-9][0-9]*)?$ ]] || exit 1
           export FLINT_SDK_VERSION="${RAW_TAG#v}"
           npm --prefix ui ci
-          make ui-build
-          npm --prefix ui run check
+          make ui-build test-ui
           python3 -B scripts/build_flint_assets.py --dist ui/dist --out "$RUNNER_TEMP/flint-assets"
           go -C "$RUNNER_TEMP/flint-assets" test -count=1 ./...

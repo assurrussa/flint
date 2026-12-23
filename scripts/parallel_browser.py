@@ -21,8 +21,8 @@ REQUIRED = {(client, spec, title) for client in ('react', 'vue') for spec, title
 
 
 def passed_cases(log):
-    return set(re.findall(r'^\s*✓\s+\d+ \[((?:custom-)?(?:react|vue))\] › tests/(.+?)\.spec\.js:\d+:\d+ › (.+) \(',
-                          log, re.M))
+    return re.findall(r'^[ \t]*✓[ \t]+\d+ \[([^\]\n]+)\] › tests/(.+?)\.spec\.js:\d+:\d+ › (.+) \([\d.]+[ms]+\)$',
+                      log, re.M)
 
 
 def allocate_ports(count):
@@ -70,7 +70,8 @@ def run_group(cases, env, required=None):
             results = list(pool.map(invoke, indexed))
 
     rc = 0
-    for code, out in results:
+    for (suffix, _, _), (code, out) in zip(cases, results):
+        print('Browser profile', suffix)
         if out:
             sys.stdout.write(out)
             if not out.endswith('\n'):

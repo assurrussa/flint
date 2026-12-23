@@ -63,6 +63,23 @@ The default Flint prefix is `flint_`. Set `FLINT_TABLE_PREFIX` before the first 
 
 Set `FLINT_DIAGNOSTICS=true` to enable the example diagnostic policy for the project owner. To exercise it on a disposable database, also set `FLINT_TEST_AUDIT_FAILURE=true` and try to create a category named `Rollback example`. Flint rolls back the write. The owner can open the approved cause in the error notification, and the editor sees the request ID.
 
+## Check a Starter change
+
+Run the checks from the **Flint repository root**. After `make deps`, use
+`make check-fast` for the Go packages below the Starter executable, UI
+units and TypeScript. Before submitting, run `make check` with Chromium
+installed. This exercises the Starter executable, SQLite, both React and
+Vue, the Orders example, invitations, diagnostics and access revocation.
+Use `make check-all-docker` for disposable PostgreSQL, MySQL and Redis after
+building the clients. A release maintainer runs `make verify-release` on
+a clean commit, which already includes these full checks.
+
+[CI](../../CONTRIBUTING.md#what-ci-checks) runs the fast suite for code
+and adds the UI build for Starter web changes. Full browser profiles select
+both clients even if a focused run used `FLINT_TEST_CLIENTS=vue`. The
+[release procedure](../../maintainers/local-release.md) is separate from
+running or deploying the Starter. The application needs no release token.
+
 ## Inspect a request and collect metrics
 
 ### Try the inspector on a disposable database

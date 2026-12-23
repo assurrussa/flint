@@ -19,13 +19,13 @@ import time
 
 from build_flint_assets import assets_digest, build_assets_module
 from check_all import concurrency
-from check_fast import MIN_FULL_UI, ensure_unfiltered_node
+from check_fast import ensure_unfiltered_node
 from fixture_env import fixture_environment
 from release_candidate import ReleasedSeries, candidate_number, next_candidate, rehearsal_versions, select_candidate
 from release_modules import MODULES
 from release_policy import BASELINE, CHECKPOINT, PINS, SERIES, matches, stable_sources
 from release_evidence import (CHECK_STAGES, CLIENTS, MODULE, PACKAGE_BASE, Invalid, require, sdk_archives,
-                              validate, verify_browser_evidence, verify_upgrade_paths)
+                              validate, verify_full_browser, verify_upgrade_paths)
 from release_fixtures import databases
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -367,9 +367,7 @@ def verify_files(report, directory, historical=False):
                 'Incorrect evidence identity')
         result = record['result']
         if row['name'] == 'check-all':
-            require(type(result.get('uiPassed')) is int and result['uiPassed'] >= MIN_FULL_UI,
-                    'Incomplete UI suite')
-            verify_browser_evidence(result.get('browser'))
+            verify_full_browser(result)
         if row['name'] in ('check-api', 'test-api-consumers'):
             proof = sdk_archives(result, report, row['name'] == 'test-api-consumers', historical=historical)
             # A different UI tree can require rebuilding untracked archives.
@@ -413,6 +411,7 @@ def verify_rc(report):
     require(rc.get('upgradeSources') == source_records(base), 'RC upgrade sources changed')
     verify_adapter_tags(rc)
     verify_files(rc, path.parent, historical=True)
+    return rc
 
 
 def write(path, data):

@@ -9,7 +9,7 @@ import re
 import subprocess
 
 from check_all import orders_passed, plan
-from check_fast import full_ui_count
+from check_fast import MIN_FULL_UI, full_ui_count
 from parallel_browser import REQUIRED, passed_cases
 from release_candidate import PATCHES, rehearsal_versions
 from release_policy import BASELINE, PINS, shared_dependencies
@@ -46,32 +46,103 @@ def one(directory, pattern):
     return json.loads(files[0].read_text())
 
 
-def browser_case(project, spec, title):
-    return dict(project=project, spec=spec, title=title)
+# Only identifiers from this inventory may enter a retained report. A project
+# and test title alone cannot distinguish host login from independent auth.
+def browser_case(profile, project, spec, title):
+    return dict(profile=profile, project=project, spec=spec, title=title)
 
 
-def alternate_projects(name):
-    client, spec, title = name.split(' ', 2)
-    # The cross-host appearance case opens both apps in the React project.
-    if spec == 'appearance':
-        client = 'react'
-    return ((client, spec, title), ('custom-' + client, spec, title))
+def alternatives():
+    cases = {}
+    for name in sorted(set(OPTIONAL['browser'])):
+        client, spec, title = name.split(' ', 2)
+        if spec == 'notification-preferences':
+            independent = title == 'notification submission recovers same-session CSRF and signs in again after cross-tab logout'
+            profile = 'independent' if independent else 'host'
+        elif spec == 'appearance':
+            # One React test opens both hosts.
+            profile, client = 'appearance', 'react'
+        elif spec == 'module-composition':
+            profile = 'composition'
+        else:
+            profile = {'accounts': 'guest-mfa', 'admin': 'sdk'}[spec]
+            client = 'custom-' + client
+        cases[name] = browser_case(profile, client, spec, title)
+    return cases
 
 
-def browser_pair(name, alternative):
-    return dict(skipped=browser_case(*name.split(' ', 2)), passed=browser_case(*alternative))
+def required_cases():
+    return [browser_case('diagnostics' if spec == 'feedback' else 'invitations', client, spec, title)
+            for client, spec, title in sorted(REQUIRED)]
 
 
 def verify_browser_evidence(data):
-    require(isinstance(data, dict) and data.get('required') == [browser_case(*case) for case in sorted(REQUIRED)],
-            'Incomplete required browser evidence')
+    require(isinstance(data, dict) and type(data.get('passed')) is int and data['passed'] >= 411,
+            'Missing browser suite')
+    require(data.get('required') == required_cases(), 'Incomplete required browser evidence')
+    expected = alternatives()
+    require(data.get('alternatePasses') == list(expected.values()), 'Missing alternative browser profile')
     names, pairs = data.get('optional'), data.get('alternatives')
     require(isinstance(names, list) and all(isinstance(name, str) for name in names)
             and not (Counter(names) - Counter(OPTIONAL['browser'])) and isinstance(pairs, list)
-            and len(pairs) == len(names) == data.get('skipped'), 'Incomplete alternative browser evidence')
+            and type(data.get('skipped')) is int and len(pairs) == len(names) == data['skipped']
+            and data.get('skipReason') == ('Separate browser project or configuration' if names else None)
+            and set(data) == {'passed', 'skipped', 'required', 'alternatePasses', 'optional', 'alternatives', 'skipReason'},
+            'Incomplete alternative browser evidence')
+    seen = set()
     for name, pair in zip(names, pairs):
-        require(any(pair == browser_pair(name, case) for case in alternate_projects(name)),
-                'Wrong alternative browser project or configuration')
+        client, spec, title = name.split(' ', 2)
+        sources = {'accounts': ['accounts'], 'appearance': ['appearance'],
+                   'notification-preferences': ['main', 'host' if expected[name]['profile'] == 'independent'
+                                                else 'independent']}.get(spec, ['main'])
+        source = next((p for p in sources if pair == dict(skipped=browser_case(p, client, spec, title),
+                                                         passed=expected[name])), None)
+        require(source and (name, source) not in seen, 'Wrong or duplicate browser skip profile')
+        seen.add((name, source))
+
+
+def stage_logs(log):
+    # The scheduler replays complete logs followed by a single end marker.
+    stages, offset = {}, 0
+    for match in re.finditer(r'^Stage ([\w-]+) (pass|fail) \d+\.\d+s$', log, re.M):
+        name = match[1]
+        require(match[2] == 'pass' and name in CHECK_STAGES and name not in stages, 'Failed or duplicate browser stage')
+        stages[name] = log[offset:match.start()]
+        offset = match.end()
+    return stages
+
+
+def profile_runs(stages):
+    profiles = {'check-browser-STANDARD': ('main', 'appearance'),
+                'check-browser-REQUIRED': ('diagnostics', 'invitations'),
+                'check-browser-NOTIFICATIONS': ('host', 'independent'),
+                'check-browser-TRANSLATIONS': ('fallback', 'missing', 'required'),
+                'test-clean-consumer': ('composition', 'sdk', 'guest-mfa')}
+    passed, skipped = Counter(), []
+    for stage, text in stages.items():
+        # A marker applies only to the immediately following Playwright run.
+        profile = None
+        for block in re.split(r'(?=^Browser profile |^Running \d+ tests? using )', text, flags=re.M):
+            if block.startswith('Browser profile '):
+                marker = block.splitlines()[0].removeprefix('Browser profile ')
+                require(profile is None and marker in profiles.get(stage, ()), 'Invalid browser profile')
+                profile = marker
+            elif block.startswith('Running '):
+                source = profile or ('accounts' if stage == 'check-browser-ACCOUNTS' else stage)
+                profile = None
+                successes = passed_cases(block)
+                omissions = re.findall(r'^[ \t]*-[ \t]+\d+ \[(react|vue)\] › tests/(.+?)\.spec\.js:\d+:\d+ › (.*)$',
+                                       block, re.M)
+                summaries = re.findall(r'^[ \t]*(\d+) passed \(', block, re.M)
+                skip_counts = re.findall(r'^[ \t]*(\d+) skipped\s*$', block, re.M)
+                require(int(block.split()[1]) == len(successes) + len(omissions)
+                        and summaries == [str(len(successes))]
+                        and skip_counts == ([str(len(omissions))] if omissions else []),
+                        'Incomplete browser profile')
+                passed.update((source, *case) for case in successes)
+                skipped.extend((' '.join(case), source) for case in omissions)
+        require(profile is None, 'Missing browser profile run')
+    return passed, sorted(skipped)
 
 
 def browser(log, allow_optional=False):
@@ -81,24 +152,23 @@ def browser(log, allow_optional=False):
     passed = total(r'^\s*(\d+) passed \(')
     skipped = total(r'^\s*(\d+) skipped\s*$')
     require(passed and started == passed + skipped, 'Incomplete browser runs')
-    titles = re.findall(r'^\s*-\s+\d+ \[(react|vue)\] › tests/(.+?)\.spec\.js:\d+:\d+ › (.*)$', log, re.M)
-    names = Counter(' '.join(title) for title in titles)
-    allowed = Counter(OPTIONAL['browser']) if allow_optional else Counter()
-    require(sum(names.values()) == skipped and not (names - allowed), 'Unexpected browser skip')
-    result = dict(passed=passed, skipped=skipped, optional=sorted(names.elements()),
+    result = dict(passed=passed, skipped=skipped, optional=[],
                   skipReason='Separate browser project or configuration' if skipped else None)
-    if allow_optional:
-        passed_tests = passed_cases(log)
-        require(REQUIRED <= passed_tests, 'Missing diagnostics or invitation browser tests')
-        # Only project known cases into the report. Other titles can contain
-        # private data. Even if a skip disappears, its alternate must still run.
-        matches = {}
-        for name in allowed:
-            match = next((case for case in alternate_projects(name) if case in passed_tests), None)
-            require(match is not None, 'Missing alternative browser project or configuration')
-            matches[name] = match
-        result['required'] = [browser_case(*case) for case in sorted(REQUIRED)]
-        result['alternatives'] = [browser_pair(name, matches[name]) for name in result['optional']]
+    if not allow_optional:
+        require(not skipped and not re.search(r'^\s*-\s+\d+ \[', log, re.M), 'Unexpected browser skip')
+        return result
+    successful, omissions = profile_runs(stage_logs(log))
+    expected = alternatives()
+    require(sum(successful.values()) == passed and all(name in expected for name, _ in omissions),
+            'Incomplete browser evidence or unexpected skip')
+    result.update(required=required_cases(), alternatePasses=list(expected.values()),
+                  optional=[name for name, _ in omissions],
+                  alternatives=[dict(skipped=browser_case(source, *name.split(' ', 2)), passed=expected[name])
+                                for name, source in omissions])
+    for case in result['required'] + result['alternatePasses']:
+        key = (case['profile'], case['project'], case['spec'], case['title'])
+        require(successful[key] == 1, 'Missing or duplicate browser profile pass')
+    verify_browser_evidence(result)
     return result
 
 
@@ -127,13 +197,17 @@ def section_cells(log):
     return len(counts)
 
 
+VIDEO_CASES = [target + '/' + client for target in ('products', 'messages', 'sellers') for client in CLIENTS]
+ANALYTICS = dict(clients=list(CLIENTS), source='loopback', periods=[7, 30], outboundAfterRestart=0,
+                 searchConsole=True, consent=True, revocation=True, liveGoogle='unverified')
+
+
 def video_restarts(log):
     for test in ('TestVideoRuntimeFlagOnSharedBinary', 'TestVideoAcrossProcessRestart'):
         require('--- PASS: ' + test + ' (' in log, 'Missing video process check')
-    cases = [target + '/' + client for target in ('products', 'messages', 'sellers') for client in CLIENTS]
-    for case in cases:
+    for case in VIDEO_CASES:
         require('--- PASS: TestVideoAcrossProcessRestart/' + case + ' (' in log, 'Missing video restart ' + case)
-    return cases
+    return VIDEO_CASES
 
 
 def analytics_restart(log):
@@ -147,39 +221,45 @@ def analytics_restart(log):
         require('--- PASS: TestConnectionsBrowser/' + client + ' (' in log and
                 client + ': scoped GA4 and Search Console, role revocation, separate consent and reconnection passed' in log,
                 'Missing scoped Analytics browser evidence')
-    return dict(clients=CLIENTS, source='loopback', periods=[7, 30], outboundAfterRestart=0,
-                searchConsole=True, consent=True, revocation=True, liveGoogle='unverified')
+    return ANALYTICS
 
 
-def panel_extensions(log):
+INSPECTOR = {
+    'siteSessionDenied': 'a site session and site credentials cannot open the independent panel or inspect SQL',
+    'separateSQL': 'inspect page and SQL separately, expand queries by keyboard in both themes',
+    'revocation': 'a second user receives metrics only and loses them on history traversal after revocation',
+}
+MIN_PROFILE_CASES = {'inspector': len(INSPECTOR), 'model-fields': 3, 'wizard': 6}
+TELEMETRY = ['off', 'without exporter', 'basic', 'extended']
+
+
+def panel_extensions(stages):
     for mode, export in (('off', True), ('extended', False), ('basic', True), ('extended', True)):
-        require(f'Telemetry mode={mode} export={export} passed in ' in log, 'Missing telemetry mode')
-    inspector = {
-        'siteSessionDenied': 'a site session and site credentials cannot open the independent panel or inspect SQL',
-        'separateSQL': 'inspect page and SQL separately, expand queries by keyboard in both themes',
-        'revocation': 'a second user receives metrics only and loses them on history traversal after revocation',
-    }
-    results = {}
-    for scenario, minimum in (('inspector', len(inspector)), ('model-fields', 3), ('wizard', 6)):
-        cases = {}
-        for client in CLIENTS:
-            pattern = rf'✓\s+\d+ \[{client}\] › tests/{scenario}\.spec\.js:\d+:\d+ › (.+) \('
-            names = set(re.findall(pattern, log))
-            require(len(names) >= minimum, f'Missing {scenario} tests for {client}')
-            if scenario == 'inspector':
-                for case, title in inspector.items():
-                    require(title in names, f'Missing Inspector {case} for {client}')
-            if scenario == 'model-fields':
-                require('Back denies the field map after the owner revokes its grant' in names,
-                        f'Missing model field revocation on Back for {client}')
-            if scenario == 'wizard':
-                require(all(any(title.startswith(prefix) for title in names)
-                            for prefix in ('memory-only steps', 'restores one staff draft')),
-                        'Missing Wizard storage mode')
-            cases[client] = len(names)
-        results[scenario] = cases
-    return dict(telemetry=['off', 'without exporter', 'basic', 'extended'], browser=results,
-                inspector={client: list(inspector) for client in CLIENTS})
+        require(f'Telemetry mode={mode} export={export} passed in ' in stages.get('check-browser-TELEMETRY', ''),
+                'Missing telemetry mode')
+
+    def titles(profile, spec, client):
+        return {title for project, name, title in passed_cases(stages.get('check-browser-' + profile, ''))
+                if project == client and name == spec}
+
+    results = {name: {} for name in MIN_PROFILE_CASES}
+    for client in CLIENTS:
+        inspector = titles('INSPECTOR', 'inspector', client)
+        require(set(INSPECTOR.values()) <= inspector, f'Missing Inspector tests for {client}')
+        fields = titles('MODEL_FIELDS', 'model-fields', client)
+        require('Back denies the field map after the owner revokes its grant' in fields,
+                f'Missing model field revocation on Back for {client}')
+        memory = titles('WIZARD', 'wizard', client)
+        drafts = titles('WIZARD_DRAFTS', 'wizard', client)
+        require(any(title.startswith('memory-only steps') for title in memory)
+                and any(title.startswith('restores one staff draft') for title in drafts),
+                'Missing Wizard storage mode')
+        results['wizard'][client] = len(memory | drafts)
+        results['inspector'][client] = len(inspector)
+        results['model-fields'][client] = len(fields)
+    return dict(telemetry=TELEMETRY, browser=results, inspector={client: list(INSPECTOR) for client in CLIENTS},
+                modelFields={client: ['revocationOnBack'] for client in CLIENTS},
+                wizard={client: ['memory', 'drafts'] for client in CLIENTS})
 
 
 def host_sign_in(log):
@@ -211,22 +291,53 @@ def stage_timings(data):
     return dict(jobs=jobs, seconds=elapsed, stages=safe)
 
 
+def verify_full_browser(result):
+    require(isinstance(result, dict) and type(result.get('uiPassed')) is int and result['uiPassed'] >= MIN_FULL_UI,
+            'Incomplete UI suite')
+    verify_browser_evidence(result.get('browser'))
+    require(result.get('orders') == list(CLIENTS), 'Incomplete TestOrders browser evidence')
+    require(result.get('videoRestarts') == VIDEO_CASES and result.get('analytics') == ANALYTICS
+            and type(result['analytics']['outboundAfterRestart']) is int
+            and all(result['analytics'][k] is True for k in ('searchConsole', 'consent', 'revocation')),
+            'Incomplete video or Analytics browser evidence')
+    require(all(type(result.get(k)) is int and result[k] == len(CLIENTS) for k in ('sections', 'actionForms'))
+            and result.get('actionFormClients') == list(CLIENTS), 'Incomplete client browser evidence')
+    extensions = result.get('extensions')
+    require(isinstance(extensions, dict) and extensions.get('telemetry') == TELEMETRY
+            and extensions.get('inspector') == {client: list(INSPECTOR) for client in CLIENTS}
+            and extensions.get('modelFields') == {client: ['revocationOnBack'] for client in CLIENTS}
+            and extensions.get('wizard') == {client: ['memory', 'drafts'] for client in CLIENTS},
+            'Incomplete browser profiles')
+    counts = extensions.get('browser')
+    require(isinstance(counts, dict) and counts.keys() == MIN_PROFILE_CASES.keys(), 'Missing browser profiles')
+    for profile, minimum in MIN_PROFILE_CASES.items():
+        cases = counts[profile]
+        require(isinstance(cases, dict) and set(cases) == set(CLIENTS)
+                and all(type(n) is int and n >= minimum for n in cases.values()), 'Incomplete browser profile')
+
+
 def full(log):
-    require(orders_passed(log), 'Missing or duplicate TestOrders client results')
+    stages = stage_logs(log)
+    require(orders_passed(stages.get('test-orders', '')) and orders_passed(log),
+            'Missing or duplicate TestOrders client results')
     ui = full_ui_count(log)
-    require(ui, 'Incomplete UI suite')
     for module in MODULES:
         package = MODULE if module == '.' else MODULE + '/' + module
         require(re.search(r'^ok\s+' + re.escape(package) + r'\s', log, re.M), 'Missing Go module')
     require(re.search(r'^ok\s+example\.test/flint-upload-consumer\s', log, re.M), 'Missing clean consumer')
+    consumer = stages.get('test-clean-consumer', '')
+    actions = passed_cases(consumer)
     for client in CLIENTS:
         require(client + ': standalone DataGrid passed' in log, 'Missing DataGrid')
-        require(f'Testing packaged {client} action-forms on sqlite' in log, 'Missing action forms')
-    sections = section_cells(log)
-    result = browser(log, True)
-    require(result['passed'] >= 411, 'Missing browser suite')
-    return dict(uiPassed=ui, browser=result, modules=MODULES, orders=CLIENTS, sections=sections, actionForms=len(CLIENTS),
-                videoRestarts=video_restarts(log), analytics=analytics_restart(log), extensions=panel_extensions(log))
+        require(f'Testing packaged {client} action-forms on sqlite' in consumer
+                and any(p == 'custom-' + client and spec == 'action-forms' for p, spec, _ in actions),
+                'Missing action forms')
+    result = dict(uiPassed=ui, browser=browser(log, True), modules=MODULES, orders=list(CLIENTS),
+                  sections=section_cells(stages.get('check-browser-SECTIONS', '')), actionForms=len(CLIENTS),
+                  actionFormClients=list(CLIENTS), videoRestarts=video_restarts(stages.get('check-browser-VIDEO', '')),
+                  analytics=analytics_restart(stages.get('test-analytics', '')), extensions=panel_extensions(stages))
+    verify_full_browser(result)
+    return result
 
 
 def coverage(profile, data, commit):

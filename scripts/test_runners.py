@@ -84,6 +84,23 @@ class RunnerTest(unittest.TestCase):
         self.assertEqual(check_all.concurrency(dict(FLINT_TEST_SERIAL='1', FLINT_CHECK_JOBS='4')), 1)
         self.assertRaises(SystemExit, check_all.concurrency, dict(FLINT_CHECK_JOBS='0'))
 
+    def test_full_matrices_own_browser_selection_even_for_make_overrides(self):
+        env = dict(FLINT_TEST_SERIAL='1', FLINT_TEST_CLIENTS='vue', FLINT_TEST_DOCS='1',
+                   FLINT_TEST_SKIP_APPEARANCE='1', FLINT_TEST_WIZARD='draft', FLINT_TEST_STOCK_DIST='other',
+                   FLINT_TEST_STARTER_BIN='old', MAKEFLAGS=' -- FLINT_TEST_CLIENTS=vue',
+                   MAKEOVERRIDES='FLINT_TEST_CLIENTS=vue', FLINT_TEST_REDIS_SOCKET='socket',
+                   FLINT_TEST_SECTIONS_REACT_MYSQL_URL='fixture')
+        for sql in (False, True):
+            with patch.dict(os.environ, env), patch('check_all.run_batch', return_value=True) as run:
+                check_all.main(sql)
+                for call in run.call_args_list:
+                    child = call.args[1]
+                    for key, value in env.items():
+                        if key in ('FLINT_TEST_REDIS_SOCKET', 'FLINT_TEST_SECTIONS_REACT_MYSQL_URL', 'FLINT_TEST_SERIAL'):
+                            self.assertEqual(child[key], value)
+                        else:
+                            self.assertNotIn(key, child)
+
     def test_docker_flag_requires_sql_and_injects_disposable_fixtures(self):
         with self.assertRaisesRegex(SystemExit, '--docker requires --sql'):
             check_all.main(sql=False, docker=True)
@@ -138,7 +155,7 @@ test "$2" != "$FAIL_TARGET"
             self.assertEqual(report['stages']['test-ui']['status'], 'pass')
 
     def test_go_suites_reject_ambient_test_filters(self):
-        for flags in ('-run=TestSmoke', '--skip=.', '-short', '-tags=flintfast', '-test.list=.*', '-exec=/bin/true', '-c'):
+        for flags in ('-run=TestSmoke', '--skip=.', '-short', '-tags=flintfast', '-test.list=.*', '-exec=/bin/true', '-c', '-n', '--n=true'):
             with self.subTest(flags=flags), patch('subprocess.check_output', return_value=flags) as query:
                 with self.assertRaisesRegex(SystemExit, 'GOFLAGS'):
                     go_modules.ensure_unfiltered({})
@@ -148,7 +165,7 @@ test "$2" != "$FAIL_TARGET"
 
     def test_go_flags_follow_go_quoting_even_without_separating_spaces(self):
         env = dict(os.environ, GOENV='off', GOTOOLCHAIN='local', GOPROXY='off')
-        for flags in ("'-trimpath'-skip=TestOrderListProfile", '"-trimpath""--test.run=TestSmoke"',
+        for flags in ("-n", "'-trimpath'-n", "'-trimpath'-skip=TestOrderListProfile", '"-trimpath""--test.run=TestSmoke"',
                       r'-ldflags=-s\ -skip=TestSmoke', '"-trimpath'):
             with self.subTest(flags=flags), self.assertRaisesRegex(SystemExit, 'GOFLAGS'):
                 go_modules.ensure_unfiltered(dict(env, GOFLAGS=flags))

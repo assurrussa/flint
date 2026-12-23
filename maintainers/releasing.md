@@ -191,12 +191,17 @@ output, fixture credentials, addresses and private test logs out of the report.
 decisions. A local pass or a verified RC always has `releaseReady: false`.
 Configuration-specific Playwright and Go skips are listed separately in
 the evidence. The six invitation and diagnostic runs are mandatory.
-Each of the 19 remaining Playwright skips needs a matching successful
-execution in another configuration. In `check-all.json`, inspect
-`result.browser.required` for the six passing cases and
-`result.browser.alternatives` for one `skipped` and `passed` pair per
-configuration skip. Each case identifies its project, spec and title.
-Repeated skips retain separate entries. The cross-host appearance test
+Up to 19 configuration-specific skips are allowed. In `check-all.json`,
+inspect `result.browser.required` for the six passing cases and
+`result.browser.alternatePasses` for all 13 distinct alternatives, even when
+there are no skips. Each entry in `result.browser.alternatives` pairs an
+actual skip with a pass and records each profile, project, spec and title.
+For example, the same notification test can run with host login and
+independent login. The profile distinguishes those executions.
+The log and the saved report must show at least 411 browser passes and
+both clients for Orders, action forms, the model field revocation on Back,
+Inspector and both Wizard storage modes. Regenerate older reports that
+lack these fields before publishing. The cross-host appearance test
 runs in the React project and covers both clients. The report includes
 only known case identifiers and omits the raw browser logs. Bundle
 verification checks these records again before local publication.

@@ -7,6 +7,7 @@ import unittest
 from unittest.mock import patch
 
 import check_all
+import ci_scope
 import verify_release as verify
 from release_evidence import Invalid
 from release_modules import CORE
@@ -14,19 +15,57 @@ from release_policy import PINS, SERIES
 
 
 class VerificationTests(unittest.TestCase):
-    def test_ci_installs_the_same_node_before_ui_and_runner_tests(self):
+    def test_ci_checks_share_one_pinned_runtime_and_local_entry_points(self):
         workflow = (verify.ROOT / '.github/workflows/fast.yml').read_text()
-        jobs = dict(re.findall(r'^  ([\w-]+):\n((?:    .*\n|\n)*)', workflow.split('\njobs:\n')[1], re.M))
+        jobs = workflow.split('\njobs:\n')[1]
+        self.assertEqual(re.findall(r'^  ([\w-]+):$', jobs, re.M), ['checks'])
+        setup = re.search(r'uses: actions/setup-node@[0-9a-f]{40}.*\n        with:\n          node-version: 24$', jobs, re.M)
+        self.assertIsNotNone(setup)
+        for name, command in (('code', 'npm --prefix ui ci'), ('code', 'make check-fast'),
+                              ('code', 'make fmt-check vet lint'), ('scripts', 'make check-scripts'),
+                              ('assets', 'make ui-build test-ui'), ('docs', 'make docs-deps docs-check-links')):
+            step = next(s for s in jobs.split('      - name:') if command in s)
+            self.assertIn(f"if: steps.scope.outputs.{name} != 'false'", step)
+            self.assertGreater(jobs.index(command), setup.end())
+        self.assertLess(jobs.index('make ui-build test-ui'), jobs.index('make check-scripts'))
+        for command in ('make check-all', 'make verify-release', 'make test-integration-db',
+                        'npm --prefix ui run check', 'upload-artifact', 'download-artifact', 'secrets.', ': write'):
+            self.assertNotIn(command, jobs)
+        docs = (verify.ROOT / '.github/workflows/docs.yml').read_text()
+        self.assertNotIn('  pull_request:', docs)
+        self.assertNotIn('  push:', docs)
+        self.assertIn('  workflow_dispatch:', docs)
+        self.assertIn("inputs.publish && github.ref == 'refs/heads/main'", docs)
 
-        def setup_pin(job, command):
-            before, found, _ = jobs[job].partition(command)
-            self.assertTrue(found, f'{job} must run {command}')
-            setup = re.search(r'^      - uses: actions/setup-node@([0-9a-f]{40})(?: +#.*)?\n'
-                              r'        with:\n          node-version: 24$', before, re.M)
-            self.assertIsNotNone(setup, f'{job} must install Node 24 before {command}')
-            return setup[1]
+    def test_ci_scope_handles_mixed_changes_renames_and_unknown_bases(self):
+        def selected(paths):
+            return {name for name, required in ci_scope.scope(paths).items() if required}
 
-        self.assertEqual(setup_pin('ui', 'npm --prefix ui ci'), setup_pin('go', 'scripts/test_check_fast.py'))
+        everything = {'code', 'assets', 'scripts', 'docs'}
+        for paths, expected in ((['panel.go'], {'code'}), (['ui/src/shared/editor.ts'], {'code', 'assets'}),
+                                (['scripts/test_runners.py'], {'code', 'scripts', 'assets'}),
+                                (['examples/starter/README.md', 'site/content.mjs'], {'docs'}),
+                                (['docs/ru/installation.md', 'ui/tools/check.mjs'], everything),
+                                (['.github/workflows/fast.yml'], everything), (['Makefile'], everything),
+                                ([], everything)):
+            self.assertEqual(selected(paths), expected)
+        for base in ('', '0' * 40, '--help'):
+            self.assertEqual(selected(ci_scope.changed_paths(base)), everything)
+        with patch('ci_scope.subprocess.run') as run:
+            run.return_value.returncode = 1
+            self.assertEqual(selected(ci_scope.changed_paths('1' * 40)), everything)
+            run.return_value.returncode = 0
+            run.return_value.stdout = b'ui/src/old.ts\0docs/new\nfile.md\0'
+            self.assertEqual(selected(ci_scope.changed_paths('1' * 40)), {'code', 'assets', 'docs'})
+            self.assertIn('--no-renames', run.call_args.args[0])
+
+    def test_go_dry_run_cannot_stage_assets_or_run_full_checks(self):
+        with patch.dict(verify.os.environ, GOENV='off', GOFLAGS='-n'), \
+                patch('sys.argv', ['verify_release.py', '--build-only']), patch('verify_release.build_assets') as build:
+            for run in (verify.main, lambda: check_all.main(False), lambda: check_all.main(True)):
+                with self.assertRaisesRegex(SystemExit, 'GOFLAGS -n'):
+                    run()
+            build.assert_not_called()
 
     def test_ambient_node_filters_fail_before_build_or_evidence(self):
         for key in ('NODE_OPTIONS', 'npm_config_node_options'):

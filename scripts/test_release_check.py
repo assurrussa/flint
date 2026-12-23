@@ -16,29 +16,88 @@ import release_check as gate
 from parallel_browser import REQUIRED
 from release_modules import DEPENDENCIES
 from release_policy import PINS, SERIES, CHECKPOINT, BASELINE, matrix_source, shared_dependencies, stable_sources, supported
-from release_evidence import (ARCHIVES, LEGACY_SSO_BASE, OPTIONAL, PACKAGE_BASE, Invalid, MODULE, analytics_restart, browser, coverage, sdk_archives,
-                              integration_set, panel_extensions, section_cells, stage_timings, upgrades, validate, video_restarts)
+from release_evidence import (ANALYTICS, ARCHIVES, LEGACY_SSO_BASE, MODULE, OPTIONAL, PACKAGE_BASE, VIDEO_CASES,
+                              Invalid, analytics_restart, browser, coverage, integration_set, panel_extensions,
+                              sdk_archives, section_cells, stage_timings, upgrades, validate, verify_full_browser,
+                              video_restarts)
 from upgrade_client import archive_proof
 from upgrade_mcp import RC1
+
+
+def browser_log(skip_count=19):
+    runs = {profile: [] for profile in ('main', 'appearance', 'accounts', 'host', 'independent',
+                                        'sdk', 'guest-mfa', 'composition', 'diagnostics', 'invitations')}
+    for client, spec, title in REQUIRED:
+        runs['diagnostics' if spec == 'feedback' else 'invitations'].append(('✓', client, spec, title))
+    seen = set()
+    for i, name in enumerate(OPTIONAL['browser']):
+        client, spec, title = name.split(' ', 2)
+        source = {'accounts': 'accounts', 'appearance': 'appearance'}.get(spec, 'main')
+        if spec == 'notification-preferences':
+            profile = 'independent' if title.startswith('notification submission') else 'host'
+            if name in seen:
+                source = 'host' if profile == 'independent' else 'independent'
+        else:
+            profile = {'accounts': 'guest-mfa', 'admin': 'sdk', 'appearance': 'appearance',
+                       'module-composition': 'composition'}[spec]
+        if i < skip_count:
+            runs[source].append(('-', client, spec, title))
+        if name not in seen:
+            project = 'custom-' + client if spec in ('accounts', 'admin') else client
+            runs[profile].append(('✓', 'react' if spec == 'appearance' else project, spec, title))
+            seen.add(name)
+    runs['main'].extend(('✓', 'vue', 'accounts', f'https://private.invalid/?secret={i}') for i in range(392))
+    log = []
+    for stage, profiles in [('check-browser-STANDARD', ('main', 'appearance')),
+                            ('check-browser-ACCOUNTS', ('accounts',)),
+                            ('check-browser-REQUIRED', ('diagnostics', 'invitations')),
+                            ('test-clean-consumer', ('sdk', 'guest-mfa', 'composition')),
+                            ('check-browser-NOTIFICATIONS', ('host', 'independent'))]:
+        for profile in profiles:
+            rows = runs[profile]
+            if not rows:
+                continue
+            if profile != 'accounts':
+                log.append('Browser profile ' + profile)
+            log.append(f'Running {len(rows)} tests using 2 workers')
+            log.extend(f'  {mark}  {i} [{project}] › tests/{spec}.spec.js:1:1 › {title}' + (' (1s)' if mark == '✓' else '')
+                       for i, (mark, project, spec, title) in enumerate(rows, 1))
+            skipped = sum(row[0] == '-' for row in rows)
+            if skipped:
+                log.append(f'  {skipped} skipped')
+            log.append(f'  {len(rows) - skipped} passed (3s)')
+        log.append(f'Stage {stage} pass 1.00s')
+    return '\n'.join(log)
+
+
+def extension_stages():
+    stages = {}
+    for name, spec, titles in (
+            ('WIZARD', 'wizard', ['memory-only steps', 'access']),
+            ('WIZARD_DRAFTS', 'wizard', ['restores one staff draft', 'save', 'back', 'skip']),
+            ('MODEL_FIELDS', 'model-fields', ['grant', 'deny', 'Back denies the field map after the owner revokes its grant']),
+            ('INSPECTOR', 'inspector', [
+                'a site session and site credentials cannot open the independent panel or inspect SQL',
+                'inspect page and SQL separately, expand queries by keyboard in both themes',
+                'a second user receives metrics only and loses them on history traversal after revocation',
+            ])):
+        stages['check-browser-' + name] = '\n'.join(
+            f'✓  1 [{client}] › tests/{spec}.spec.js:3:1 › {title} (1.0s)'
+            for client in ('react', 'vue') for title in titles)
+    stages['check-browser-TELEMETRY'] = '\n'.join(
+        f'Telemetry mode={mode} export={export} passed in 1s'
+        for mode, export in (('off', True), ('extended', False), ('basic', True), ('extended', True)))
+    return stages
 
 
 class ReleaseTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.archives = {name: archive_proof(Path(path).read_bytes(), name) for name, path in ARCHIVES.items()}
-        # Model the release allowlist, including repeated skips and the shared appearance test.
-        passed = set(REQUIRED)
-        skips = []
-        for name in OPTIONAL['browser']:
-            client, spec, title = name.split(' ', 2)
-            skips.append(f'  -  1 [{client}] › tests/{spec}.spec.js:1:1 › {title}')
-            project = 'react' if spec == 'appearance' else 'custom-' + client
-            passed.add((project, spec, title))
-        rows = [f'  ✓  1 [{project}] › tests/{spec}.spec.js:1:1 › {title} (1s)'
-                for project, spec, title in sorted(passed)]
-        rows.append('  ✓  1 [vue] › tests/accounts.spec.js:1:1 › https://private.invalid/?secret (1s)')
-        cls.browser = browser('\n'.join([f'Running {len(rows) + len(skips)} tests using 2 workers',
-                                         *rows, *skips, f'  {len(rows)} passed (3s)', f'  {len(skips)} skipped']), True)
+        cls.browser = browser(browser_log(), True)
+        cls.full = dict(browser=cls.browser, uiPassed=564, orders=['react', 'vue'], sections=2, actionForms=2,
+                        actionFormClients=['react', 'vue'], analytics=ANALYTICS, videoRestarts=VIDEO_CASES,
+                        extensions=panel_extensions(extension_stages()))
 
     def setUp(self):
         # The fixtures below model the v1.0.0 series even after the live pins move.
@@ -59,7 +118,7 @@ class ReleaseTest(unittest.TestCase):
             path = self.directory / row['evidence'][0]
             result = {'count': 1}
             if row['name'] == 'check-all':
-                result = dict(browser=self.browser, uiPassed=564)
+                result = self.full
             if row['name'] == 'test-upgrade-matrix':
                 result = dict(paths=[self.upgrade_proof(sha) for sha in dict.fromkeys((BASELINE, CHECKPOINT))])
             if row['name'] in ('check-api', 'test-api-consumers'):
@@ -456,35 +515,56 @@ class ReleaseTest(unittest.TestCase):
         self.assertRaises(Invalid, browser, 'Running 2 tests using 1 worker\n  1 passed (3s)\n  1 skipped\n', True)
 
     def test_required_browser_profiles_and_alternate_passes(self):
-        cases = [('accounts', 'owner opens the configured invitation form from the directory'),
-                 ('feedback', 'server details follow diagnostics permission for admin@example.test'),
-                 ('feedback', 'server details follow diagnostics permission for editor@example.test')]
-        rows = [f'  ✓  1 [{client}] › tests/{spec}.spec.js:1:1 › {title} (1s)'
-                for client in ('react', 'vue') for spec, title in cases]
-        rows += ['  ✓  1 [custom-react] › tests/accounts.spec.js:1:1 › guest MFA (1s)',
-                 '  ✓  1 [react] › tests/appearance.spec.js:1:1 › both hosts (1s)']
-        log = '\n'.join(['Running 10 tests using 2 workers', *rows,
-                         '  -  1 [react] › tests/accounts.spec.js:1:1 › guest MFA',
-                         '  -  1 [vue] › tests/appearance.spec.js:1:1 › both hosts',
-                         '  8 passed (3s)', '  2 skipped'])
-        with patch('release_evidence.OPTIONAL', {'browser': ['react accounts guest MFA', 'vue appearance both hosts']}):
-            result = browser(log, True)
-            self.assertEqual(result['skipped'], 2)
-            self.assertEqual(result['required'], [dict(project=client, spec=spec, title=title)
-                                                 for client in ('react', 'vue') for spec, title in cases])
-            self.assertEqual(result['alternatives'], [
-                dict(skipped=dict(project='react', spec='accounts', title='guest MFA'),
-                     passed=dict(project='custom-react', spec='accounts', title='guest MFA')),
-                dict(skipped=dict(project='vue', spec='appearance', title='both hosts'),
-                     passed=dict(project='react', spec='appearance', title='both hosts'))])
-            for row in rows:
-                with self.subTest(row=row), self.assertRaises(Invalid):
-                    browser(log.replace(row, row.replace(' › tests/', ' › tests/other-')), True)
-            no_skips = '\n'.join(['Running 8 tests using 2 workers', *rows, '  8 passed (3s)'])
-            self.assertEqual(browser(no_skips, True)['alternatives'], [])
-            self.assertRaises(Invalid, browser, no_skips.replace('custom-react', 'custom-vue'), True)
-            self.assertRaises(Invalid, browser, log.replace('custom-react', 'custom-vue'), True)
-            self.assertRaises(Invalid, browser, log.replace('guest MFA', 'unrelated'), True)
+        for count in range(20):
+            log = browser_log(count)
+            data = browser(log, True)
+            self.assertEqual(data['skipped'], count)
+            self.assertEqual(len(data['alternatives']), count)
+            self.assertEqual(len(data['alternatePasses']), 13)
+            verify_full_browser(dict(self.full, browser=json.loads(json.dumps(data))))
+        log = browser_log(0)
+        for case in self.browser['required'] + self.browser['alternatePasses']:
+            title = case['title']
+            with self.subTest(title=title, project=case['project']), self.assertRaises(Invalid):
+                browser(log.replace(f"[{case['project']}] › tests/{case['spec']}.spec.js:1:1 › {title}",
+                                    f"[{case['project']}] › tests/{case['spec']}.spec.js:1:1 › other case"), True)
+        for before, after in (('Browser profile independent', 'Browser profile host'),
+                              ('Browser profile host', 'Browser profile main'),
+                              ('Browser profile diagnostics', 'Browser profile invitations'),
+                              ('Browser profile guest-mfa', 'Browser profile sdk'),
+                              ('[custom-react]', '[react]'), ('[custom-vue]', '[custom-react]'),
+                              ('Stage check-browser-NOTIFICATIONS', 'Stage test-ui')):
+            with self.subTest(before=before), self.assertRaises(Invalid):
+                browser(log.replace(before, after), True)
+        inflated = log.replace('392 passed', '393 passed').replace('Running 392', 'Running 393')
+        self.assertRaises(Invalid, browser, inflated, True)
+        duplicate = next(line for line in log.splitlines() if 'guest MFA' in line)
+        before, group = log.split('Browser profile guest-mfa')
+        group = group.replace('Running 2', 'Running 3').replace('2 passed', '3 passed')
+        self.assertRaises(Invalid, browser, before + 'Browser profile guest-mfa' +
+                          group.replace(duplicate, duplicate + '\n' + duplicate), True)
+
+    def test_recheck_profiles_even_with_matching_file_hash(self):
+        row = next(row for row in self.rows if row['name'] == 'check-all')
+        path = self.directory / row['evidence'][0]
+        for key, replacement in [('orders', ['vue', 'vue']), ('orders', None), ('actionFormClients', ['react']),
+                                 ('videoRestarts', []), ('analytics.revocation', False), ('sections', 1),
+                                 ('extensions.inspector.vue', ['siteSessionDenied', 'separateSQL']),
+                                 ('extensions.modelFields.react', []), ('extensions.wizard.vue', ['drafts']),
+                                 ('extensions.browser.model-fields.react', 2), ('extensions.browser.wizard.vue', 5),
+                                 ('browser.passed', 410), ('browser.passed', 411.0), ('browser.skipped', False),
+                                 ('browser.alternatePasses', [])]:
+            result = json.loads(json.dumps(self.full))
+            result['browser'] = browser(browser_log(0), True)
+            fields = key.split('.')
+            obj = result
+            for field in fields[:-1]:
+                obj = obj[field]
+            obj[fields[-1]] = replacement
+            gate.write(path, dict(name='check-all', commit='a', result=result))
+            row['sha256'] = hashlib.sha256(path.read_bytes()).hexdigest()
+            with self.subTest(key=key), self.assertRaisesRegex(Invalid, 'browser'):
+                gate.verify_files(self.report, self.directory)
 
     def test_browser_report_preserves_each_skip_without_unrelated_output(self):
         self.assertNotIn('private.invalid', json.dumps(self.browser))
@@ -507,7 +587,7 @@ class ReleaseTest(unittest.TestCase):
         row = next(row for row in self.rows if row['name'] == 'check-all')
         path = self.directory / row['evidence'][0]
         record = json.loads(path.read_bytes())
-        for change in ('missing', 'required', 'duplicate', 'project', 'extra', 'unknown'):
+        for change in ('missing', 'required', 'duplicate', 'project', 'extra', 'unknown', 'source', 'profile'):
             data = json.loads(json.dumps(self.browser))
             pairs = data['alternatives']
             if change == 'missing':
@@ -516,6 +596,12 @@ class ReleaseTest(unittest.TestCase):
                 data['required'].pop()
             elif change == 'duplicate':
                 pairs.pop()
+            elif change == 'source':
+                notifications = [p for p in pairs if p['skipped']['spec'] == 'notification-preferences']
+                notifications[1]['skipped']['profile'] = notifications[0]['skipped']['profile']
+            elif change == 'profile':
+                proof = next(p for p in data['alternatePasses'] if p['profile'] == 'independent')
+                proof['profile'] = 'host'
             elif change == 'project':
                 pairs[0]['passed']['project'] = 'custom-vue'
             elif change == 'extra':
@@ -627,29 +713,24 @@ class ReleaseTest(unittest.TestCase):
                 self.assertRaises(Invalid, section_cells, invalid)
 
     def test_both_clients_and_storage_modes_are_required(self):
-        cases = {'wizard': ['memory-only steps', 'restores one staff draft', 'save', 'back', 'skip', 'access'],
-                 'model-fields': ['grant', 'deny', 'Back denies the field map after the owner revokes its grant'], 'inspector': [
-                     'a site session and site credentials cannot open the independent panel or inspect SQL',
-                     'inspect page and SQL separately, expand queries by keyboard in both themes',
-                     'a second user receives metrics only and loses them on history traversal after revocation',
-                 ]}
-        log = '\n'.join(f'✓  1 [{client}] › tests/{name}.spec.js:3:1 › {title} (1.0s)'
-                        for client in ('react', 'vue') for name, titles in cases.items() for title in titles)
-        log += '\n' + '\n'.join(f'Telemetry mode={mode} export={export} passed in 1s'
-                                for mode, export in (('off', True), ('extended', False), ('basic', True), ('extended', True)))
-        evidence = panel_extensions(log)
+        stages = extension_stages()
+        evidence = panel_extensions(stages)
         self.assertEqual(evidence['browser']['wizard']['vue'], 6)
         self.assertEqual(evidence['browser']['inspector'], {'react': 3, 'vue': 3})
         self.assertNotIn('site credentials', json.dumps(evidence))
         for client in ('react', 'vue'):
             self.assertEqual(evidence['inspector'][client], ['siteSessionDenied', 'separateSQL', 'revocation'])
             prefix = f'[{client}] › tests/inspector.spec.js:3:1 › '
-            for title in cases['inspector']:
-                with self.subTest(client=client, title=title):
-                    self.assertRaises(Invalid, panel_extensions, log.replace(prefix + title, prefix + 'unrelated'))
+            for line in stages['check-browser-INSPECTOR'].splitlines():
+                if prefix in line:
+                    with self.subTest(line=line), self.assertRaises(Invalid):
+                        panel_extensions({name: log.replace(line, '') for name, log in stages.items()})
         for item in ('[react]', '[vue]', 'mode=basic', 'export=False', 'model-fields.spec.js',
                      'Back denies the field map', 'restores one staff draft', 'memory-only steps'):
-            self.assertRaises(Invalid, panel_extensions, log.replace(item, 'missing'))
+            self.assertRaises(Invalid, panel_extensions, {k: v.replace(item, 'missing') for k, v in stages.items()})
+        stages['check-browser-WIZARD'], stages['check-browser-WIZARD_DRAFTS'] = (
+            stages['check-browser-WIZARD_DRAFTS'], stages['check-browser-WIZARD'])
+        self.assertRaises(Invalid, panel_extensions, stages)
 
     def test_upgrade_cells(self):
         data = self.upgrade_proof(LEGACY_SSO_BASE)
@@ -904,7 +985,7 @@ class ReleaseTest(unittest.TestCase):
                         proof_file = root / row['evidence'][0]
                         result = {'count': 1}
                         if row['name'] == 'check-all':
-                            result = dict(browser=self.browser, uiPassed=564)
+                            result = self.full
                         if row['name'] == 'test-upgrade-matrix':
                             result = dict(paths=[self.upgrade_proof(sha) for sha in dict.fromkeys((BASELINE, CHECKPOINT))])
                         elif row['name'] in ('check-api', 'test-api-consumers'):

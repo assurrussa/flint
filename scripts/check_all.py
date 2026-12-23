@@ -16,6 +16,7 @@ from urllib.parse import unquote, urlsplit
 
 from check_fast import MIN_FULL_UI, ensure_unfiltered_node, full_ui_count
 from fixture_env import fixture_environment
+from go_modules import ensure_unfiltered
 
 
 # Use the same inventory for the scheduler and the release evidence check.
@@ -121,6 +122,16 @@ def free_port(allocated):
             allocated.add(port)
             return str(port)
     raise RuntimeError('Unable to allocate an independent browser port')
+
+
+def matrix_environment(base):
+    # Each profile owns its selection. Keep fixture addresses and scheduling
+    # controls, even for the externally provisioned SQL matrix.
+    return {k: v for k, v in base.items()
+            if (not k.startswith('FLINT_TEST_') or k.endswith('_URL')
+                or k in ('FLINT_TEST_REDIS_SOCKET', 'FLINT_TEST_SERIAL'))
+            and k not in ('MAKEFLAGS', 'GNUMAKEFLAGS', 'MAKEOVERRIDES', 'MFLAGS',
+                          'PLAYWRIGHT_GREP', 'PLAYWRIGHT_GREP_INVERT')}
 
 
 def stage_env(base, name, work, allocated):
@@ -241,10 +252,9 @@ def main(sql, docker=False):
     ensure_unfiltered_node(os.environ)
     if docker and not sql:
         raise SystemExit('--docker requires --sql')
-    env = dict(os.environ)
+    ensure_unfiltered(os.environ)
+    env = matrix_environment(os.environ)
     jobs = concurrency(env)
-    for key in ('FLINT_TEST_STARTER_BIN', 'FLINT_TEST_FIXTURE_BIN', 'FLINT_TEST_BROWSER_ASSETS_READY'):
-        env.pop(key, None)
     if jobs > 1:
         env.setdefault('GOMAXPROCS', str(max(2, (os.cpu_count() or 1) // min(jobs, 3))))
         env.setdefault('FLINT_INNER_WORKERS', str(max(2, min(4, (os.cpu_count() or 4) // 4))))

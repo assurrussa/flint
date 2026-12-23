@@ -402,6 +402,7 @@ else
     if [ "$build_rc" != 0 ]; then exit 1; fi
 fi
 if [ -z "${1:-}" ]; then
+    echo 'Browser profile composition'
     FLINT_CHECK_PROFILE="${profile_prefix}_composition" \
     FLINT_TEST_MODULE_COMPOSITION=1 FLINT_TEST_STARTER_BIN="$temporary/starter" \
         npm --prefix web run test:browser -- --grep 'external module composition'
@@ -1023,6 +1024,7 @@ PYTHON
     grep -F "expected $client client contract 9, got \"$client\" contract 8" "$temporary/v8-$client.log"
 
     if [ "$serial" = 1 ]; then
+        echo 'Browser profile sdk'
         FLINT_CUSTOM_VUE_PORT="$(alloc_port)" FLINT_CHECK_PROFILE="${profile_prefix}_${client}_sdk" \
         FLINT_TEST_CUSTOM_CLIENT="$client" FLINT_TEST_CUSTOM_FIELDDIR="$PWD/$output/dist" \
             FLINT_TEST_STARTER_BIN="$temporary/starter" npm --prefix web run test:browser -- --grep 'external SDK' --project="custom-$client"
@@ -1036,6 +1038,7 @@ PYTHON
             FLINT_TEST_STARTER_BIN="$temporary/starter" FLINT_TEST_INDEPENDENT_AUTH=1 FLINT_TEST_CUSTOM_GUEST_LAYOUT=1 \
             npm --prefix web run test:browser -- --grep 'guest Inertia shell' --project="custom-$client"
 
+        echo 'Browser profile guest-mfa'
         FLINT_CUSTOM_VUE_PORT="$(alloc_port)" FLINT_CHECK_PROFILE="${profile_prefix}_${client}_guest_mfa" \
         FLINT_TEST_CUSTOM_CLIENT="$client" FLINT_TEST_CUSTOM_FIELDDIR="$PWD/$output/dist" \
             FLINT_TEST_STARTER_BIN="$temporary/starter" FLINT_TEST_INDEPENDENT_AUTH=1 FLINT_TEST_CUSTOM_GUEST_LAYOUT=1 \
@@ -1052,6 +1055,7 @@ PYTHON
         pide2=$!
         wait "$pide1" || ext_rc1=1
         wait "$pide2" || ext_rc1=1
+        echo 'Browser profile sdk'
         cat "$temporary/suite-$client-sdk.log"
         cat "$temporary/suite-$client-ext.log"
         if [ "$ext_rc1" != 0 ]; then return 1; fi
@@ -1072,6 +1076,7 @@ PYTHON
         wait "$pide3" || ext_rc2=1
         wait "$pide4" || ext_rc2=1
         cat "$temporary/suite-$client-guest.log"
+        echo 'Browser profile guest-mfa'
         cat "$temporary/suite-$client-guest-mfa.log"
         if [ "$ext_rc2" != 0 ]; then return 1; fi
     fi

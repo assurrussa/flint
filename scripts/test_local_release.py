@@ -27,6 +27,17 @@ REPORT = dict(passed=True, mode='local', dirty=False, commit=HEAD, pins=PINS, ve
               rehearsalVersions=VERSIONS)
 
 
+def assets_tree(work):
+    for client in ('react', 'vue'):
+        dist = work / 'dist' / client
+        dist.mkdir(parents=True)
+        (dist / 'flint-manifest.json').write_text('{}')
+        (dist / 'previous.js').write_text('old')
+    out = work / 'previous'
+    release.build_assets_module(work / 'dist', out)
+    return ''.join(f'100644 blob {HEAD}\t{path.relative_to(out)}\0' for path in out.rglob('*') if path.is_file())
+
+
 class LocalReleaseTest(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -43,7 +54,7 @@ class LocalReleaseTest(unittest.TestCase):
 
     def test_actions_have_no_publication_path(self):
         workflow = (release.ROOT / '.github/workflows/release-assets.yml').read_text()
-        self.assertIn('npm --prefix ui run check', workflow)
+        self.assertIn('make ui-build test-ui', workflow)
         self.assertIn('test -count=1 ./...', workflow)
         for step in ('id-token:', 'npm publish', 'git push', 'secrets.', 'release-publish', '--publish', ': write'):
             self.assertNotIn(step, workflow)
@@ -194,26 +205,102 @@ class LocalReleaseTest(unittest.TestCase):
     @patch('local_release.git')
     @patch('local_release.refs')
     def test_assets_advance_to_newer_rc_and_stable(self, refs, git):
-        for version in (SERIES[CORE] + '-rc.10', SERIES[CORE]):
+        tree = assets_tree(self.work)
+        for version, stamp in ((SERIES[CORE] + '-rc.10', f'Release {VERSIONS[CORE]}'),
+                               (SERIES[CORE], f'Release {VERSIONS[CORE]} from {HEAD}')):
             refs.return_value = {release.MAIN: 'previous', 'refs/tags/' + VERSIONS[CORE]: 'previous',
                                  'refs/heads/v2.0.0': 'branch', 'refs/tags/other/v2.0.0': 'other'}
-            git.side_effect = ['', '', 'tree', '', 'date', 'commit']
+            git.side_effect = ['', '', 'tree', '', 'previous', stamp,
+                               tree, 'date', 'commit']
             with self.subTest(version=version):
                 updates = release.prepare_assets(self.work, self.work, HEAD, version)
                 self.assertEqual(updates, {release.MAIN: 'commit', 'refs/tags/' + version: 'commit'})
                 self.assertEqual(git.call_args.args[3:5], ('-p', 'previous'))
 
-    @patch('local_release.git', return_value=HEAD)
-    def test_promotion_requires_latest_remote_candidate_even_after_local_verification(self, git):
+    @patch('local_release.git')
+    @patch('local_release.refs')
+    def test_assets_preflight_rejects_unmanaged_main(self, refs, git):
+        previous = 'refs/tags/' + VERSIONS[CORE]
+        stamp = f'Release {VERSIONS[CORE]} from {HEAD}'
+        tree = assets_tree(self.work)
+        for parent, fetched, message, listing in (
+                ('untagged', 'untagged', stamp, tree),
+                ('old', 'changed', stamp, tree),
+                ('old', 'old', 'Manual edits', tree),
+                ('old', 'old', stamp, f'100644 blob {HEAD}\tREADME.md\0'),
+                ('old', 'old', stamp, tree + f'100644 blob {HEAD}\t.github/workflows/ci.yml\0'),
+                ('old', 'old', stamp, tree + f'100644 blob {HEAD}\treact/custom.go\0'),
+                ('old', 'old', stamp, tree + f'120000 blob {HEAD}\tvue/dist/link\0'),
+                ('old', 'old', stamp, tree + f'160000 commit {HEAD}\treact/dist/module\0')):
+            refs.return_value = {release.MAIN: parent, previous: 'old'}
+            git.side_effect = ['', '', 'tree', '', fetched, message, listing]
+            with self.subTest(parent=parent, fetched=fetched, message=message, tail=listing[-35:]):
+                self.assertRaises(Invalid, release.prepare_assets, self.work, self.work, HEAD, SERIES[CORE])
+        self.assertFalse(any(c.args[1] in ('commit-tree', 'push') for c in git.call_args_list))
+
+    @patch('local_release.git')
+    def test_promotion_requires_verified_remote_rc_set_even_on_retry(self, git):
         expected = {CORE: HEAD, **COMMITS}
-        base = VERSIONS[CORE]
-        ref = 'refs/tags/' + base
-        existing = {ref: HEAD}
-        self.assertEqual(len(release.pending_modules(existing, expected, SERIES, base_tag=base)), len(MODULES))
-        git.assert_called_once_with(release.ROOT, 'rev-parse', ref)
-        for remote in ({}, {ref: 'changed'}, {**existing, 'refs/tags/' + SERIES[CORE] + '-rc.10': HEAD}):
+        versions = {**VERSIONS, MEDIA: SERIES[MEDIA] + '-rc.7'}
+        commits = {m: f'{n:040x}' for n, m in enumerate(MODULES, 1)}
+        rc = dict(mode='published', passed=True, tag=versions[CORE], commit=commits[CORE],
+                  versions=dict(modules=versions), adapterCommits={m: commits[m] for m in ADAPTERS})
+        stable = {'refs/tags/' + tag(m, v): expected[m] for m, v in SERIES.items()}
+        remote = {'refs/tags/' + tag(m, v): commits[m] for m, v in versions.items()}
+        annotated = 'c' * 40
+        remote['refs/tags/' + tag(MEDIA, versions[MEDIA])] = annotated
+        local = {**remote, **{oid + '^{commit}': oid for oid in commits.values()},
+                 annotated + '^{commit}': commits[MEDIA]}
+        git.side_effect = lambda root, command, ref: local[ref]
+        for done in ({}, stable):
+            existing = {**remote, **done}
+            self.assertEqual(release.pending_modules(existing, expected, SERIES, rc=rc), {} if done else stable)
+            for module, version in versions.items():
+                ref = 'refs/tags/' + tag(module, version)
+                newer = 'refs/tags/' + tag(module, SERIES[module] + '-rc.10')
+                missing = existing.copy()
+                missing.pop(ref)
+                for bad in (missing, {**existing, ref: HEAD}, {**existing, newer: HEAD}):
+                    with self.subTest(module=module, retry=bool(done)), self.assertRaises(Invalid):
+                        release.pending_modules(bad, expected, SERIES, rc=rc)
+        for invalid in (None, dict(rc, adapterCommits={}), dict(rc, adapterCommits=COMMITS),
+                        dict(rc, versions=dict(modules=SERIES)), dict(rc, commit=HEAD)):
             with self.assertRaises(Invalid):
-                release.pending_modules(remote, expected, SERIES, base_tag=base)
+                release.pending_modules(remote, expected, SERIES, rc=invalid)
+
+    @patch('local_release.sys.platform', 'darwin')
+    @patch.dict(os.environ, CI='')
+    @patch('local_release.prepare_source', return_value=(Path('repo'), {CORE: HEAD, **COMMITS}))
+    @patch('local_release.verify_patches')
+    @patch('local_release.stage', return_value=(Path('assets'), {}))
+    @patch('local_release.refs')
+    @patch('local_release.git')
+    @patch('local_release.prepare_assets', return_value={})
+    @patch('local_release.publish_modules')
+    @patch('local_release.push')
+    @patch('verify_release.verify_bundle')
+    def test_promotion_preflight_uses_verified_rc_before_any_push(self, verify, push, modules, assets, git, refs, *_):
+        report = dict(REPORT, versions=dict(sdk=PINS['sdk']), rehearsalVersions=SERIES,
+                      promotion=True, baseTag=VERSIONS[CORE], base=HEAD)
+        rc = dict(mode='published', passed=True, tag=VERSIONS[CORE], commit=HEAD,
+                  versions=dict(modules=VERSIONS), adapterCommits=COMMITS)
+        verify.return_value = report, rc
+        (self.work / 'rehearsal.json').write_text(json.dumps(dict(REHEARSAL, versions=SERIES, patches={})))
+        commits = {CORE: HEAD, **COMMITS}
+        remote = {'refs/tags/' + tag(m, v): commits[m] for m, v in VERSIONS.items()}
+        refs.return_value = remote.copy()
+        refs.return_value.pop('refs/tags/' + tag(LOCKS, VERSIONS[LOCKS]))
+        git.side_effect = lambda root, command, ref: remote.get(ref, ref.removesuffix('^{commit}'))
+        args = ['local_release.py', '--publish', '--version', PINS['sdk'], '--report', str(self.work / 'report.json')]
+        with patch('sys.argv', args):
+            with self.assertRaisesRegex(Invalid, 'locks'):
+                release.main()
+            assets.assert_not_called()
+            modules.assert_not_called()
+            push.assert_not_called()
+            refs.return_value = remote
+            release.main()
+            modules.assert_called_once()
 
     @patch('local_release.git')
     @patch('local_release.prepare_candidate')

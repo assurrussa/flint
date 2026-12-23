@@ -65,11 +65,33 @@ Run `make ui-build` after editing `ui/src/` to refresh local `ui/dist/` and `ui/
 
 Run `make check-fast` after `make deps`. The Go and UI halves run concurrently.
 A focused package or browser run can reproduce a defect. Run `make check`
-before submitting the change. [CI](.github/workflows/fast.yml) independently
-builds both clients and runs the full unit suites. Both the UI and Go
-jobs install Node 24 because the runner regression tests execute Node.
-The SQL job runs on manual dispatch.
-The documentation job exercises real SDK hooks and grids in Chromium.
+before submitting the change. For storage changes also run the disposable
+SQL matrix. A release candidate needs fresh local `make verify-release`
+evidence for the exact clean commit. A merge changes the commit if Git
+creates a merge commit or squashes the branch. Verify that new HEAD before
+publishing.
+
+### What CI checks
+
+[Flint checks](.github/workflows/fast.yml) uses one read-only Linux job on
+pull requests targeting `main` and pushes to `main`. It compares the PR
+merge tree with the base commit or a push with its previous tip.
+
+| Changes | Checks |
+| --- | --- |
+| Code | `make check-fast`, formatting, vet, lint and the Analytics dependency boundary |
+| UI, Starter web, packaging and release inputs | Also build React, Vue and all four SDKs, run the full UI suite and test the generated Go module |
+| Runner and release scripts, UI tools or package manifests | Build the assets first, then run `make check-scripts` with Node 24 against all four archives |
+| Documentation and site sources | `make docs-check-links`, including both languages |
+
+[The path selector](scripts/ci_scope.py) combines matching groups, includes
+both sides of renames and runs all groups for a workflow or Makefile change,
+manual dispatch or an unavailable comparison. Documentation alone can skip
+the code checks. The SQL/Redis matrix, browser journeys, accessibility,
+coverage, clean installs and upgrade rehearsal stay in local verification.
+Tag checks use the same `make test-ui` entry point as a local build.
+[Publication](maintainers/local-release.md) requires an explicit local
+command on macOS. CI needs no publishing credentials.
 
 ### Adding tests
 
@@ -101,8 +123,11 @@ The documentation job exercises real SDK hooks and grids in Chromium.
 - Remove test selectors from `NODE_OPTIONS`, npm's `node-options` (including
   `.npmrc`) and `GOFLAGS` before running a suite. Check `go env GOFLAGS`
   for persisted settings. Quoted or escaped selectors can still change
-  which tests run. For focused work, run an individual test directly.
-- Browser profiles cover both clients. Diagnostics and invitations must pass
+  which tests run. The Go runners also reject dry-run mode (`-n`), including
+  during `make release-build`. For focused work, run an individual test directly.
+- Browser profiles cover both clients. Full matrices discard inherited profile
+  switches such as `FLINT_TEST_CLIENTS`, including Make overrides. Use a single
+  browser target for a filtered run. Diagnostics and invitations must pass
   in their dedicated profile. An allowed configuration skip needs a matching
   pass in another profile. See [the release evidence](maintainers/releasing.md#before-a-tag)
   for the recorded pairs.
@@ -149,11 +174,10 @@ Use Node 24, Go from `go.mod` and Python 3. From the repository root, run
 `make deps docs-deps ui-build browser-install` once, followed by `make docs-check`.
 This runs the guide and example checks locally. The
 [Documentation workflow](https://github.com/assurrussa/flint/actions/workflows/docs.yml)
-checks each pull request into `main`. It runs `make docs-check` and
-`make docs-test-site` with read-only repository access, including on code
-changes that might invalidate a guide. This job uses no Context7 secret
-and uploads no artifacts. Opening or merging a pull request leaves the
-public site unchanged.
+runs on manual dispatch. It runs `make docs-check`, browser and accessibility
+checks, `make docs-test-site` and a clean installation. Automatic
+[CI checks](#what-ci-checks) validate changed documentation sources.
+Opening or merging a pull request leaves the public site unchanged.
 
 | Check | What it covers |
 | --- | --- |

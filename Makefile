@@ -203,7 +203,7 @@ fmt:
 	$(GOLANGCI_LINT) fmt $(GO_FORMAT_PATHS)
 
 test-ui:
-	$(NPM) --prefix ui run check
+	@NPM="$(NPM)" python3 -B scripts/check_fast.py full-ui
 
 fmt-check:
 	$(GOLANGCI_LINT) fmt --diff $(GO_FORMAT_PATHS)
@@ -568,17 +568,19 @@ check-all-docker:
 check-common:
 	@python3 -B scripts/check_all.py
 
-.PHONY: check-runners check-starter
-check-runners:
+.PHONY: check-runners check-starter check-scripts
+check-scripts:
 	python3 -B scripts/test_runners.py
 	python3 -B scripts/test_fast_go.py
 	python3 -B scripts/test_check_fast.py
 	python3 -B scripts/test_release_check.py
 	python3 -B scripts/test_release_modules.py
 	python3 -B scripts/test_real_media.py
-	python3 -B scripts/test_flint_assets.py
 	python3 -B scripts/test_local_release.py
 	python3 -B scripts/test_verify_release.py
+
+check-runners: check-scripts
+	python3 -B scripts/test_flint_assets.py
 	GO="$(GO)" python3 -B scripts/test-fast.py --boundary-only
 
 check-starter:

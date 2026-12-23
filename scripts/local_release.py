@@ -98,7 +98,23 @@ def reject_newer_tags(remote, module, version):
             require(sdk_order(current) <= wanted, 'A newer remote release already exists: ' + ref)
 
 
-def pending_modules(existing, expected, versions, *, base_tag=None):
+def verify_remote_rc(existing, rc):
+    require(rc and rc['mode'] == 'published' and rc['passed'] is True
+            and rc['versions']['modules'].keys() == MODULES.keys()
+            and rc['adapterCommits'].keys() == set(ADAPTERS), 'Expected a verified published RC set')
+    commits = {CORE: rc['commit'], **rc['adapterCommits']}
+    for module, version in rc['versions']['modules'].items():
+        require(matches(module, version) and '-rc.' in version and (module != CORE or version == rc['tag']),
+                'Invalid published RC version for ' + module)
+        reject_newer_tags(existing, module, version)
+        ref = 'refs/tags/' + tag(module, version)
+        # Preserve exact tag identity, including the object ID of annotated tags.
+        require(ref in existing and existing[ref] == git(ROOT, 'rev-parse', ref)
+                and git(ROOT, 'rev-parse', existing[ref] + '^{commit}') == commits[module],
+                'Missing or divergent remote RC tag for ' + module)
+
+
+def pending_modules(existing, expected, versions, *, rc=None):
     desired = {'refs/tags/' + tag(m, v): expected[m] for m, v in versions.items()}
     updates = missing(existing, desired)
     # An interrupted release can have all Go tags but still need assets or npm.
@@ -106,16 +122,11 @@ def pending_modules(existing, expected, versions, *, base_tag=None):
         others = [ref.removeprefix('refs/tags/') for ref in existing
                   if ref.startswith('refs/tags/') and ref not in desired]
         require(select_candidate(others, versions[CORE]) == versions, 'Newer remote release already exists')
+        for module, version in versions.items():
+            reject_newer_tags(existing, module, version)
     else:
-        prefix = 'refs/tags/'
-        candidates = [ref[len(prefix):] for ref in existing if ref.startswith(prefix + SERIES[CORE] + '-rc.')
-                      and matches(CORE, ref[len(prefix):])]
-        latest = max(candidates, key=lambda v: int(v.split('.')[-1]), default=None)
-        require(latest and latest == base_tag, 'Promotion requires the latest remote RC')
-        require(existing[prefix + latest] == git(ROOT, 'rev-parse', prefix + latest),
-                'Remote RC tag differs from the verified tag')
-    for module, version in versions.items():
-        reject_newer_tags(existing, module, version)
+        # Exact stable targets already verified by missing() may exist on retry.
+        verify_remote_rc({ref: oid for ref, oid in existing.items() if ref not in desired}, rc)
     return updates
 
 
@@ -125,6 +136,25 @@ def push(directory, url, updates, *, dry_run=False):
         git(directory, 'push', '--atomic', *options, url, *(oid + ':' + ref for ref, oid in updates.items()))
         if not dry_run:
             require(not missing(refs(directory, url), updates), 'Missing refs after push')
+
+
+def verify_assets_parent(out, remote):
+    parent = remote[MAIN]
+    require(git(out, 'rev-parse', 'FETCH_HEAD') == parent, 'flint-assets main changed during preflight')
+    message = git(out, 'show', '-s', '--format=%B', parent)
+    stamp = re.fullmatch(r'Release v(\S+)(?: from [0-9a-f]{40}(?:[0-9a-f]{24})?)?', message)
+    require(stamp and VERSION.fullmatch(stamp[1]) and remote.get('refs/tags/v' + stamp[1]) == parent,
+            'Expected a tagged flint-assets release on main')
+    required = {'go.mod', 'README.md', 'assets_test.go', 'react/embed.go', 'vue/embed.go',
+                'react/dist/flint-manifest.json', 'vue/dist/flint-manifest.json'}
+    entries = git(out, 'ls-tree', '-r', '-z', parent)
+    for entry in entries.removesuffix('\0').split('\0'):
+        metadata, _, path = entry.partition('\t')
+        require(metadata.startswith(('100644 blob ', '100755 blob ')) and
+                (path in required or path == 'LICENSE' or path.startswith(('react/dist/', 'vue/dist/'))),
+                'Unmanaged content on flint-assets main')
+        required.discard(path)
+    require(not required, 'Incomplete generated tree on flint-assets main')
 
 
 def prepare_assets(out, source, commit, version):
@@ -146,6 +176,7 @@ def prepare_assets(out, source, commit, version):
     parents = []
     if MAIN in remote:
         git(out, 'fetch', '--no-tags', ASSETS, MAIN)
+        verify_assets_parent(out, remote)
         parents = ['-p', remote[MAIN]]
     identity = {}
     date = git(source, 'show', '-s', '--format=%cI', commit)
@@ -222,12 +253,12 @@ def npm(work, *args):
     run(work, env, 'npm', *args, '--registry=' + REGISTRY, '--ignore-scripts', '--logs-max=0', '--loglevel=silent')
 
 
-def publish(work, report, rehearsal, version, out, packages):
+def publish(work, report, rehearsal, version, out, packages, *, rc=None):
     require(sys.platform == 'darwin' and not os.environ.get('CI'), 'Publishing requires a local macOS session')
     env = dict(minimal_env(), GOENV='off', GOWORK='off', GOTOOLCHAIN='local', GOFLAGS='-modcacherw',
                GOCACHE=str(work / 'go-build'), GIT_TERMINAL_PROMPT='0')
     source, expected = prepare_source(work, report['commit'], rehearsal, env)
-    updates = pending_modules(refs(source, SOURCE), expected, rehearsal['versions'], base_tag=report.get('baseTag'))
+    updates = pending_modules(refs(source, SOURCE), expected, rehearsal['versions'], rc=rc)
     asset_refs = prepare_assets(out, source, report['commit'], 'v' + version)
     channel = 'next' if '-rc.' in version else 'latest'
     pending = {name: path for name, (path, integrity) in packages.items()
@@ -255,7 +286,7 @@ def main():
     parser.add_argument('--publish', action='store_true')
     args = parser.parse_args()
     from verify_release import verify_bundle
-    report = verify_bundle(args.report)
+    report, rc = verify_bundle(args.report)
     rehearsal = json.loads((args.report.parent / 'rehearsal.json').read_text())
     validate_selection(args.version, report, rehearsal)
     verify_patches(args.report.parent, rehearsal['patches'])
@@ -263,7 +294,7 @@ def main():
         work = Path(tmp)
         out, packages = stage(work, report, args.version)
         if args.publish:
-            publish(work, report, rehearsal, args.version, out, packages)
+            publish(work, report, rehearsal, args.version, out, packages, rc=rc)
         else:
             print('Verified local files for', args.version, report['commit'])
 
