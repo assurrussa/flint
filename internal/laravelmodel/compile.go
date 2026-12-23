@@ -364,6 +364,9 @@ func compileModel[T any](def resource.Definition[T], options Options[T]) (*store
 	if err != nil {
 		return nil, err
 	}
+	if err := checkMorphRevisionCollisions(morphs, revision.field.Column); err != nil {
+		return nil, err
+	}
 	if err := compileFormPresentation(&descriptor, def.Presentation, def.OverflowActions, options.Repeaters); err != nil {
 		return nil, err
 	}
@@ -543,11 +546,8 @@ func compileField(declared resource.Field, columns map[string]binding, key, revi
 			return binding{}, fmt.Errorf("column %q belongs to record identity or revision", declared.Column)
 		}
 	}
-	if declared.Filter && !declared.Read {
-		return binding{}, errors.New("filtering requires read access")
-	}
-	if declared.Sortable && !declared.Read {
-		return binding{}, errors.New("sorting requires read access")
+	if err := validateFieldAccessFlags(declared); err != nil {
+		return binding{}, err
 	}
 	if declared.Label == "" {
 		declared.Label = declared.Key
@@ -597,6 +597,31 @@ func compileField(declared resource.Field, columns map[string]binding, key, revi
 	column.field = declared
 
 	return column, nil
+}
+
+func checkMorphRevisionCollisions[T any](morphs []morphBinding[T], revCol string) error {
+	if revCol == "" {
+		return nil
+	}
+	for _, m := range morphs {
+		if m.typeCol.field.Column == revCol || m.idCol.field.Column == revCol {
+			return fmt.Errorf("morph_to %q cannot collide with revision column %q", m.field.Key, revCol)
+		}
+	}
+	return nil
+}
+
+func validateFieldAccessFlags(declared resource.Field) error {
+	if declared.Filter && !declared.Read {
+		return errors.New("filtering requires read access")
+	}
+	if declared.Sortable && !declared.Read {
+		return errors.New("sorting requires read access")
+	}
+	if declared.ColSpan != 0 && declared.ColSpan != -1 && (declared.ColSpan < 1 || declared.ColSpan > 3) {
+		return fmt.Errorf("ColSpan must be 1, 2, 3, or -1 (full), got %d", declared.ColSpan)
+	}
+	return nil
 }
 
 func validTextLimit(f resource.Field) bool {
@@ -718,9 +743,22 @@ func (s *store[T]) Definition() resource.Descriptor {
 		descriptor.Fields[i].Slug = cloneSlug(descriptor.Fields[i].Slug)
 		descriptor.Fields[i].LiveRules = slices.Clone(descriptor.Fields[i].LiveRules)
 		descriptor.Fields[i].Labels = maps.Clone(descriptor.Fields[i].Labels)
+		descriptor.Fields[i].Summaries = slices.Clone(descriptor.Fields[i].Summaries)
 		descriptor.Fields[i].Badges = resource.CloneBadges(descriptor.Fields[i].Badges)
 		descriptor.Fields[i].Tree = resource.CloneTree(descriptor.Fields[i].Tree)
 		descriptor.Fields[i].Gallery = resource.CloneGalleryUpload(descriptor.Fields[i].Gallery)
+		if af := descriptor.Fields[i].ActionFile; af != nil {
+			cloned := *af
+			cloned.MediaTypes = slices.Clone(af.MediaTypes)
+			descriptor.Fields[i].ActionFile = &cloned
+		}
+		if len(descriptor.Fields[i].MorphTargets) > 0 {
+			targets := slices.Clone(descriptor.Fields[i].MorphTargets)
+			for j := range targets {
+				targets[j].Labels = maps.Clone(targets[j].Labels)
+			}
+			descriptor.Fields[i].MorphTargets = targets
+		}
 		if kv := descriptor.Fields[i].KeyValue; kv != nil {
 			cloned := *kv
 			descriptor.Fields[i].KeyValue = &cloned

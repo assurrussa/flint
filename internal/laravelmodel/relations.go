@@ -442,7 +442,7 @@ func (s *store[T]) withRelationsFor(
 			}
 		}
 	}
-	if len(s.relations) == 0 && len(s.morphs) == 0 {
+	if len(s.relations) == 0 {
 		return query, nil
 	}
 	conn, err := s.scopeConnection(ctx, query)
@@ -457,12 +457,6 @@ func (s *store[T]) withRelationsFor(
 		if err != nil {
 			return nil, err
 		}
-	}
-	for _, morph := range s.morphs {
-		if skipHidden && !fp.canRead(morph.field) {
-			continue
-		}
-		query = query.With(morph.name)
 	}
 	return query, nil
 }
@@ -505,28 +499,48 @@ func (s *store[T]) formChoicesFor(
 		if !fp.canWrite(morph.field, op) {
 			continue
 		}
-		var currentType, currentID string
-		if row.IsValid() && op == resource.Update {
-			if composite, ok := morph.currentComposite(row).(string); ok {
-				currentType, currentID, _ = strings.Cut(composite, ":")
-				record.Values[morph.field.Key] = composite
-			}
+		if err := applyMorphFormChoices(ctx, conn, morph, op, row, &record); err != nil {
+			return resource.Record{}, err
 		}
-		var allChoices []resource.Choice
-		for _, target := range morph.targets {
-			idForTarget := ""
-			if target.morphType == currentType {
-				idForTarget = currentID
-			}
-			items, choiceErr := target.choices(ctx, conn, idForTarget)
-			if choiceErr != nil {
-				return resource.Record{}, choiceErr
-			}
-			allChoices = append(allChoices, items...)
-		}
-		putRecordChoices(&record, morph.field.Key, allChoices)
 	}
 	return record, nil
+}
+
+func applyMorphFormChoices[T any](
+	ctx context.Context, conn *db.DB, morph morphBinding[T], op resource.Operation, row reflect.Value, record *resource.Record,
+) error {
+	var currentType, currentID string
+	if row.IsValid() && op == resource.Update {
+		if composite, ok := morph.currentComposite(row).(string); ok {
+			currentType, currentID, _ = strings.Cut(composite, ":")
+		}
+	}
+	var allChoices []resource.Choice
+	foundCurrent := false
+	for _, target := range morph.targets {
+		idForTarget := ""
+		if target.morphType == currentType {
+			idForTarget = currentID
+		}
+		items, hasCurrent, choiceErr := target.choices(ctx, conn, idForTarget)
+		if choiceErr != nil {
+			return choiceErr
+		}
+		if hasCurrent {
+			foundCurrent = true
+		}
+		allChoices = append(allChoices, items...)
+	}
+	if row.IsValid() && op == resource.Update {
+		if foundCurrent {
+			record.Values[morph.field.Key] = currentType + ":" + currentID
+		} else {
+			// Never leak an out-of-scope or unlisted polymorphic target ID in edit form values.
+			delete(record.Values, morph.field.Key)
+		}
+	}
+	putRecordChoices(record, morph.field.Key, allChoices)
+	return nil
 }
 
 func (s *store[T]) applyRelationFormChoice(

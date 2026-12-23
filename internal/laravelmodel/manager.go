@@ -102,6 +102,7 @@ type Manager interface {
 	Columns() []string
 	PivotFields() []resource.Field
 	ParentField() string
+	ParentFields() []string
 	List(ctx context.Context, parentID string, query resource.Query, candidates bool) (ManagerPage, error)
 	Form(ctx context.Context, parentID, id string) (resource.Record, error)
 	ReactiveForm(ctx context.Context, parentID, id string, record resource.Record) (*resource.ReactiveForm, error)
@@ -259,6 +260,25 @@ func (m *manager[T, R]) Columns() []string             { return slices.Clone(m.s
 func (m *manager[T, R]) PivotFields() []resource.Field { return clonePivotFields(m.pivotPublic) }
 func (m *manager[T, R]) ParentField() string           { return m.foreign.field.Key }
 
+func (m *manager[T, R]) ParentFields() []string {
+	var keys []string
+	add := func(key string) {
+		if key != "" && !slices.Contains(keys, key) {
+			keys = append(keys, key)
+		}
+	}
+	add(m.foreign.field.Key)
+	add(m.morphType.field.Key)
+	if m.kind == morphManyKind {
+		for _, morph := range m.target.morphs {
+			if morph.typeCol.field.Column == m.morphType.field.Column && morph.idCol.field.Column == m.foreign.field.Column {
+				add(morph.field.Key)
+			}
+		}
+	}
+	return keys
+}
+
 func (m *manager[T, R]) validate() (err error) {
 	// Laravel reports bad relation tags and incompatible key mappings by panic.
 	// Convert them to a configuration error while booting, before serving any URL.
@@ -309,7 +329,7 @@ func (m *manager[T, R]) bindKind(kind, options string) error {
 			return err
 		}
 		return m.bindForeign(options)
-	case "morph_many":
+	case morphManyKind:
 		if c.attach != nil || c.detach != nil {
 			return errors.New("morph_many cannot attach or detach")
 		}
@@ -336,10 +356,13 @@ func (m *manager[T, R]) bindKind(kind, options string) error {
 	}
 }
 
-const localKeyOption = "local_key"
+const (
+	localKeyOption = "local_key"
+	morphManyKind  = "morph_many"
+)
 
-func (m *manager[T, R]) bindMorph(options string) error {
-	var morphPrefix, typeCol, idCol string
+func (m *manager[T, R]) parseMorphOptions(options string) (typeCol, idCol string, err error) {
+	var morphPrefix string
 	for option := range strings.SplitSeq(options, ",") {
 		key, val, hasEq := strings.Cut(option, "=")
 		switch {
@@ -347,24 +370,32 @@ func (m *manager[T, R]) bindMorph(options string) error {
 			morphPrefix = strings.TrimSpace(val)
 		case key == localKeyOption:
 			if m.mutable() && strings.TrimSpace(val) != m.parent.key.field.Column {
-				return errors.New("writes require a parent primary key")
+				return "", "", errors.New("writes require a parent primary key")
 			}
 		case !hasEq && morphPrefix == "" && strings.TrimSpace(key) != "":
 			morphPrefix = strings.TrimSpace(key)
-		case key == "type":
+		case key == "type" || key == "type_column":
 			typeCol = strings.TrimSpace(val)
-		case key == "id":
+		case key == "id" || key == "id_column":
 			idCol = strings.TrimSpace(val)
 		}
 	}
 	if morphPrefix == "" {
-		return errors.New("morph_many requires an inverse morph name (model:\"morph_many,name=<name>\")")
+		return "", "", errors.New("morph_many requires an inverse morph name (model:\"morph_many,name=<name>\")")
 	}
 	if typeCol == "" {
 		typeCol = morphPrefix + "_type"
 	}
 	if idCol == "" {
 		idCol = morphPrefix + "_id"
+	}
+	return typeCol, idCol, nil
+}
+
+func (m *manager[T, R]) bindMorph(options string) error {
+	typeCol, idCol, err := m.parseMorphOptions(options)
+	if err != nil {
+		return err
 	}
 	columns, err := mappedColumns(reflect.TypeFor[R]())
 	if err != nil {
@@ -379,21 +410,62 @@ func (m *manager[T, R]) bindMorph(options string) error {
 		return fmt.Errorf("missing string morph type column %q on %s", typeCol, reflect.TypeFor[R]())
 	}
 	if m.mutable() {
-		if fk.scalarType().Kind() != m.parent.key.typ.Kind() {
-			return fmt.Errorf("morph id %q must match %s primary key type", idCol, reflect.TypeFor[T]())
-		}
-		for _, field := range m.target.fields {
-			if field.field.Column == idCol {
-				fk.field = field.field
-			}
-			if field.field.Column == typeCol {
-				mt.field = field.field
-			}
+		if fk, mt, err = m.bindMutableMorph(fk, mt, idCol, typeCol); err != nil {
+			return err
 		}
 	}
 	m.foreign = fk
 	m.morphType = mt
 	m.morphTypeVal = model.MorphName[T]()
+	return nil
+}
+
+func (m *manager[T, R]) bindMutableMorph(fk, mt binding, idCol, typeCol string) (boundFK, boundMT binding, err error) {
+	if len(fk.index) != 1 || fk.scalarType().Kind() != m.parent.key.typ.Kind() ||
+		idCol == m.target.key.field.Column || idCol == m.target.revision.field.Column {
+		return binding{}, binding{}, fmt.Errorf("invalid morph id column %q for %s", idCol, reflect.TypeFor[R]())
+	}
+	if len(mt.index) != 1 || typeCol == m.target.key.field.Column || typeCol == m.target.revision.field.Column || typeCol == idCol {
+		return binding{}, binding{}, fmt.Errorf("invalid morph type column %q for %s", typeCol, reflect.TypeFor[R]())
+	}
+	var create, edit bool
+	for i := range m.target.fields {
+		f := &m.target.fields[i]
+		switch f.field.Column {
+		case idCol:
+			if err := m.assignParentMorphBinding(&fk, f, "morph id", idCol); err != nil {
+				return binding{}, binding{}, err
+			}
+		case typeCol:
+			if err := m.assignParentMorphBinding(&mt, f, "morph type", typeCol); err != nil {
+				return binding{}, binding{}, err
+			}
+		default:
+			create = create || f.field.Create
+			edit = edit || f.field.Update
+		}
+	}
+	for _, morph := range m.target.morphs {
+		if morph.typeCol.field.Column == typeCol && morph.idCol.field.Column == idCol {
+			continue
+		}
+		create = create || morph.field.Create
+		edit = edit || morph.field.Update
+	}
+	if (m.spec.create && !create) || (m.spec.edit && !edit) {
+		return binding{}, binding{}, errors.New("target lacks writable child fields")
+	}
+	return fk, mt, nil
+}
+
+func (m *manager[T, R]) assignParentMorphBinding(dst, f *binding, label, col string) error {
+	if dst.field.Key != "" {
+		return fmt.Errorf("ambiguous public fields for %s column %q", label, col)
+	}
+	if err := m.validateParentField(f); err != nil {
+		return err
+	}
+	*dst = *f
 	return nil
 }
 

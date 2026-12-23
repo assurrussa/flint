@@ -2,11 +2,13 @@ package laravelmodel
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"maps"
 	"math"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -44,6 +46,9 @@ func compileTrash[T any](def resource.Definition[T], options Options[T], columns
 	}
 	if def.BulkForceDelete && !def.ForceDelete {
 		return binding{}, errors.New("bulk force delete requires force delete")
+	}
+	if def.Concurrency.RevisionColumn == "" && !def.Concurrency.Snapshot && !def.Concurrency.LastWriteWins {
+		return binding{}, errors.New("soft delete requires an explicit concurrency policy")
 	}
 	if options.Delete != nil {
 		return binding{}, errors.New("soft delete requires no custom delete callback")
@@ -158,7 +163,7 @@ func (s *store[T]) ForceDeleteMany(ctx context.Context, records []resource.Revis
 	if s.pagination.Style == datagrid.LoadMore {
 		return resource.ErrForbidden
 	}
-	ordered, err := s.validBatch(records)
+	ordered, err := s.validTrashBatch(records)
 	if err != nil {
 		return err
 	}
@@ -238,7 +243,7 @@ func (s *store[T]) transitionTrashMany(ctx context.Context, records []resource.R
 	if s.pagination.Style == datagrid.LoadMore {
 		return resource.ErrForbidden
 	}
-	ordered, err := s.validBatch(records)
+	ordered, err := s.validTrashBatch(records)
 	if err != nil {
 		return err
 	}
@@ -308,6 +313,30 @@ func (s *store[T]) transitionTrash(ctx context.Context, id, expected string, ope
 	})
 }
 
+func (s *store[T]) validTrashBatch(records []resource.RevisionedID) ([]resource.RevisionedID, error) {
+	if s.descriptor.Versioned {
+		return s.validBatch(records)
+	}
+	if len(records) == 0 || len(records) > datagrid.MaxPageSize {
+		return nil, resource.ErrInvalidQuery
+	}
+	ordered := slices.Clone(records)
+	slices.SortFunc(ordered, func(a, b resource.RevisionedID) int { return strings.Compare(a.ID, b.ID) })
+	for i, item := range ordered {
+		if !s.validBatchID(item.ID) || (i > 0 && ordered[i-1].ID == item.ID) {
+			return nil, resource.ErrInvalidQuery
+		}
+		if s.descriptor.Snapshot {
+			if len(item.Revision) != 2*sha256.Size || !validSnapshotEncoding(item.Revision) {
+				return nil, resource.ErrInvalidQuery
+			}
+		} else if item.Revision != "" {
+			return nil, resource.ErrInvalidQuery
+		}
+	}
+	return ordered, nil
+}
+
 // Both transitions use the same locked, authorized, versioned model update.
 // In a batch, validate every row before any write or model event runs.
 func (s *store[T]) prepareTrashTransition(ctx context.Context, id, expected string, operation resource.Operation) (T, error) {
@@ -329,6 +358,9 @@ func (s *store[T]) prepareTrashTransition(ctx context.Context, id, expected stri
 		return empty, err
 	}
 	if err := s.checkRevision(ctx, row, expected); err != nil {
+		return empty, err
+	}
+	if err := s.checkSnapshot(ctx, row, expected, true); err != nil {
 		return empty, err
 	}
 	if revision, versioned := s.version(row); versioned && revision == math.MaxInt64 {

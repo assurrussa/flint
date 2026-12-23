@@ -52,6 +52,7 @@ type ResourceListRow struct {
 	ForceDeleteURL string                      `json:"forceDeleteUrl,omitempty"`
 	Trashed        bool                        `json:"trashed,omitempty"`
 	Revision       string                      `json:"revision,omitempty"`
+	Snapshot       string                      `json:"snapshot,omitempty"`
 }
 
 // RecordActionLink references one authorized description on the current page.

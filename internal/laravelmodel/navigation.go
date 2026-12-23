@@ -155,8 +155,12 @@ func (s *store[T]) ReadRecord(ctx context.Context, id string) (resource.RecordDe
 	if err != nil {
 		return resource.RecordDetail{}, err
 	}
+	morphLabels, err := s.resolveMorphLabels(ctx, []T{*row}, fp)
+	if err != nil {
+		return resource.RecordDetail{}, err
+	}
 	values := s.visibleValuesFor(reflect.ValueOf(*row), fp)
-	s.formatDisplayValuesFor(*row, values, fp, func(f *resource.Field) bool {
+	s.formatDisplayValuesFor(*row, values, fp, morphLabels, func(f *resource.Field) bool {
 		return f.Read && !f.HideOnDetail && f.Upload == nil
 	})
 	for key, value := range values {

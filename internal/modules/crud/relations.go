@@ -4,7 +4,6 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
-	"strconv"
 	"strings"
 
 	"go.laravel.com/db"
@@ -65,10 +64,13 @@ func (h resourceHandler) putRelationLinks(r *web.Request, rows []panelweb.Resour
 	if !hasManagers && !hasRepeaters {
 		return
 	}
-	if trashed, _ := strconv.ParseBool(filters["deleted"]); trashed && h.resource.Definition().SoftDelete {
+	if trashFilterOnly(filters) && h.resource.Definition().SoftDelete {
 		return
 	}
 	for i := range rows {
+		if rows[i].Trashed {
+			continue
+		}
 		if hasManagers {
 			rows[i].RelationsURL = h.relationsURL(r, rows[i].ID)
 		}

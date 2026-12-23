@@ -9,9 +9,11 @@ import (
 	"reflect"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"go.laravel.com/date"
+	"go.laravel.com/db"
 	"go.laravel.com/model"
 	"go.laravel.com/numeric"
 
@@ -122,6 +124,12 @@ func (s *store[T]) computeListSummaries(
 	if err != nil {
 		return nil, err
 	}
+	if s.observe != nil {
+		ctx = s.observe(ctx, s.descriptor.Key)
+	}
+	if s.options.AccessScopes == nil && !s.hasRecordFieldPolicy() {
+		return s.computeSQLSummaries(ctx, q, accs)
+	}
 	hiddenByRecord := make([]bool, len(accs))
 	for row, iterErr := range s.summaryRowIter(ctx, q, accs) {
 		if iterErr != nil {
@@ -138,6 +146,233 @@ func (s *store[T]) computeListSummaries(
 		}
 	}
 	return out, nil
+}
+
+type summarySlot struct {
+	acc  *columnSummaryAcc
+	kind resource.SummaryKind
+}
+
+func (s *store[T]) computeSQLSummaries(
+	ctx context.Context, q *model.Builder[T], accs []*columnSummaryAcc,
+) (map[string][]resource.SummaryItem, error) {
+	conn, err := s.scopeConnection(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	cols := make([]string, 0, len(accs))
+	var slots []summarySlot
+	for _, a := range accs {
+		if !slices.Contains(cols, a.binding.field.Column) {
+			cols = append(cols, a.binding.field.Column)
+		}
+		for _, kind := range a.binding.field.Summaries {
+			slots = append(slots, summarySlot{acc: a, kind: kind})
+		}
+	}
+	dialect := conn.Dialect()
+	exprs := make([]string, 0, len(slots))
+	for i, slot := range slots {
+		col := dialect.Quote(slot.acc.binding.field.Column)
+		alias := dialect.Quote("s" + strconv.Itoa(i))
+		exprs = append(exprs, summarySQLExpr(dialect, slot.acc.binding.field.Kind, slot.kind, col)+" AS "+alias)
+	}
+	sub := q.Reorder().Select(cols...)
+	agg := db.TableSub(sub, "flint_summary").On(conn).SelectRaw(strings.Join(exprs, ", "))
+	connCtx := conn.Context(ctx)
+	sqlQuery, args, err := agg.ToSQL(connCtx)
+	if err != nil {
+		return nil, err
+	}
+	rawVals := make([]any, len(slots))
+	ptrs := make([]any, len(slots))
+	for i := range rawVals {
+		ptrs[i] = &rawVals[i]
+	}
+	if err := conn.QueryRowContext(connCtx, sqlQuery, args...).Scan(ptrs...); err != nil {
+		return nil, err
+	}
+	out := make(map[string][]resource.SummaryItem, len(accs))
+	for i, slot := range slots {
+		key := slot.acc.binding.field.Key
+		out[key] = append(out[key], resource.SummaryItem{
+			Kind:  slot.kind,
+			Label: summaryDefaultLabel(slot.kind),
+			Value: formatSQLSummaryValue(slot.acc.binding.field.Kind, slot.kind, rawVals[i]),
+		})
+	}
+	return out, nil
+}
+
+func summarySQLExpr(dialect db.Dialect, fieldKind string, kind resource.SummaryKind, quotedCol string) string {
+	switch kind {
+	case resource.SummaryCount:
+		return "COUNT(" + quotedCol + ")"
+	case resource.SummarySum:
+		return "SUM(" + quotedCol + ")"
+	case resource.SummaryAvg:
+		return "AVG(" + quotedCol + ")"
+	case resource.SummaryMin:
+		if dialect == db.SQLite && fieldKind == resource.Decimal {
+			return "MIN(CAST(" + quotedCol + " AS REAL))"
+		}
+		return "MIN(" + quotedCol + ")"
+	case resource.SummaryMax:
+		if dialect == db.SQLite && fieldKind == resource.Decimal {
+			return "MAX(CAST(" + quotedCol + " AS REAL))"
+		}
+		return "MAX(" + quotedCol + ")"
+	default:
+		return "COUNT(" + quotedCol + ")"
+	}
+}
+
+func formatSQLSummaryValue(fieldKind string, kind resource.SummaryKind, raw any) string {
+	if raw == nil {
+		switch kind {
+		case resource.SummaryCount, resource.SummarySum:
+			return "0"
+		default:
+			return "—"
+		}
+	}
+	switch kind {
+	case resource.SummaryCount:
+		if r, ok := parseSQLRat(raw); ok && r.IsInt() {
+			return r.Num().String()
+		}
+		return fmt.Sprint(raw)
+	case resource.SummarySum, resource.SummaryAvg:
+		if r, ok := parseSQLRat(raw); ok {
+			return formatRat(r)
+		}
+		return "—"
+	case resource.SummaryMin, resource.SummaryMax:
+		if fieldKind == resource.Date || fieldKind == resource.DateTime {
+			return formatSQLDateSummary(fieldKind, raw)
+		}
+		if r, ok := parseSQLRat(raw); ok {
+			if fieldKind == resource.Integer && r.IsInt() {
+				return r.Num().String()
+			}
+			return formatRat(r)
+		}
+		return "—"
+	default:
+		return "—"
+	}
+}
+
+func parseSQLRat(raw any) (*big.Rat, bool) {
+	var r big.Rat
+	switch v := raw.(type) {
+	case int64:
+		r.SetInt64(v)
+		return &r, true
+	case int32:
+		r.SetInt64(int64(v))
+		return &r, true
+	case int:
+		r.SetInt64(int64(v))
+		return &r, true
+	case uint64:
+		var bi big.Int
+		bi.SetUint64(v)
+		r.SetInt(&bi)
+		return &r, true
+	case float64:
+		if math.IsNaN(v) || math.IsInf(v, 0) {
+			return nil, false
+		}
+		r.SetFloat64(v)
+		return &r, true
+	case float32:
+		f := float64(v)
+		if math.IsNaN(f) || math.IsInf(f, 0) {
+			return nil, false
+		}
+		r.SetFloat64(f)
+		return &r, true
+	case []byte:
+		return parseSQLRatString(string(v))
+	case string:
+		return parseSQLRatString(v)
+	default:
+		return parseSQLRatString(fmt.Sprint(v))
+	}
+}
+
+func parseSQLRatString(s string) (*big.Rat, bool) {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return nil, false
+	}
+	var r big.Rat
+	if _, ok := r.SetString(s); ok {
+		return &r, true
+	}
+	if f, err := strconv.ParseFloat(s, 64); err == nil && !math.IsNaN(f) && !math.IsInf(f, 0) {
+		r.SetFloat64(f)
+		return &r, true
+	}
+	return nil, false
+}
+
+func formatSQLDateSummary(fieldKind string, raw any) string {
+	switch v := raw.(type) {
+	case date.Date:
+		if v.IsZero() {
+			return "—"
+		}
+		return v.String()
+	case time.Time:
+		if v.IsZero() {
+			return "—"
+		}
+		if fieldKind == resource.Date {
+			return v.Format("2006-01-02")
+		}
+		return v.UTC().Format(time.RFC3339)
+	case []byte:
+		return formatSQLDateString(fieldKind, string(v))
+	case string:
+		return formatSQLDateString(fieldKind, v)
+	default:
+		return formatSQLDateString(fieldKind, fmt.Sprint(v))
+	}
+}
+
+func formatSQLDateString(fieldKind, s string) string {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return "—"
+	}
+	if fieldKind == resource.Date {
+		if len(s) >= 10 {
+			if d, err := date.Parse(s[:10]); err == nil && !d.IsZero() {
+				return d.String()
+			}
+		}
+		return s
+	}
+	for _, layout := range []string{
+		time.RFC3339Nano,
+		time.RFC3339,
+		"2006-01-02 15:04:05.999999999Z07:00",
+		"2006-01-02 15:04:05.999999999-07:00",
+		"2006-01-02 15:04:05.999999999 -0700 MST",
+		"2006-01-02 15:04:05.999999999",
+		"2006-01-02 15:04:05",
+		"2006-01-02T15:04:05",
+	} {
+		if t, err := time.Parse(layout, s); err == nil {
+			if t.IsZero() {
+				return "—"
+			}
+			return t.UTC().Format(time.RFC3339)
+		}
+	}
+	return s
 }
 
 func (s *store[T]) accumulateListSummaryRow(
@@ -181,31 +416,36 @@ func (a *columnSummaryAcc) accumulate(rv reflect.Value) {
 		}
 		fv = fv.Elem()
 	}
-	a.count++
 	if a.isDate {
-		a.accumulateDate(fv)
+		if a.accumulateDate(fv) {
+			a.count++
+		}
 		return
 	}
 	if isNumericSummaryKind(a.binding.field.Kind) {
-		a.accumulateNumeric(fv)
+		if a.accumulateNumeric(fv) {
+			a.count++
+		}
+		return
 	}
+	a.count++
 }
 
-func (a *columnSummaryAcc) accumulateDate(fv reflect.Value) {
+func (a *columnSummaryAcc) accumulateDate(fv reflect.Value) bool {
 	var formatted string
 	switch v := fv.Interface().(type) {
 	case date.Date:
 		if v.IsZero() {
-			return
+			return false
 		}
 		formatted = v.String()
 	case time.Time:
 		if v.IsZero() {
-			return
+			return false
 		}
 		formatted = v.UTC().Format(time.RFC3339)
 	default:
-		return
+		return false
 	}
 	if !a.hasMin || formatted < a.minStr {
 		a.hasMin, a.minStr = true, formatted
@@ -213,9 +453,10 @@ func (a *columnSummaryAcc) accumulateDate(fv reflect.Value) {
 	if !a.hasMax || formatted > a.maxStr {
 		a.hasMax, a.maxStr = true, formatted
 	}
+	return true
 }
 
-func (a *columnSummaryAcc) accumulateNumeric(fv reflect.Value) {
+func (a *columnSummaryAcc) accumulateNumeric(fv reflect.Value) bool {
 	var rat big.Rat
 	switch a.binding.field.Kind {
 	case resource.Integer:
@@ -226,24 +467,24 @@ func (a *columnSummaryAcc) accumulateNumeric(fv reflect.Value) {
 		case fv.CanUint():
 			bi.SetUint64(fv.Uint())
 		default:
-			return
+			return false
 		}
 		a.intSum.Add(&a.intSum, &bi)
 		rat.SetInt(&bi)
 	case resource.Float:
 		f := fv.Float()
 		if math.IsNaN(f) || math.IsInf(f, 0) {
-			return
+			return false
 		}
 		rat.SetFloat64(f)
 		a.ratSum.Add(&a.ratSum, &rat)
 	case resource.Decimal:
 		d, ok := fv.Interface().(numeric.Decimal)
 		if !ok {
-			return
+			return false
 		}
 		if _, ok := rat.SetString(d.String()); !ok {
-			return
+			return false
 		}
 		a.ratSum.Add(&a.ratSum, &rat)
 	}
@@ -256,6 +497,7 @@ func (a *columnSummaryAcc) accumulateNumeric(fv reflect.Value) {
 		a.hasMax = true
 		a.maxRat.Set(&rat)
 	}
+	return true
 }
 
 func (a *columnSummaryAcc) finish() []resource.SummaryItem {
@@ -328,8 +570,7 @@ func formatRat(r *big.Rat) string {
 	if r.IsInt() {
 		return r.Num().String()
 	}
-	f, _ := r.Float64()
-	return strconv.FormatFloat(f, 'f', 2, 64)
+	return r.FloatString(2)
 }
 
 func summaryDefaultLabel(kind resource.SummaryKind) string {

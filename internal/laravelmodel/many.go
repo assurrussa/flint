@@ -217,6 +217,18 @@ func compileSelectors[T any](
 	if err != nil {
 		return nil, nil, nil, err
 	}
+	for _, m := range buckets.morphs {
+		for _, col := range []string{m.typeCol.field.Column, m.idCol.field.Column} {
+			if col == parentKeyColumn {
+				return nil, nil, nil, fmt.Errorf("morph_to %q column %q cannot collide with the primary key", m.field.Key, col)
+			}
+			for _, f := range fields {
+				if (f.field.Create || f.field.Update) && f.field.Column == col {
+					return nil, nil, nil, fmt.Errorf("morph_to %q column %q collides with writable field %q", m.field.Key, col, f.field.Key)
+				}
+			}
+		}
+	}
 	relations = append(relations, buckets.virtual...)
 	return relations, buckets.many, buckets.morphs, nil
 }

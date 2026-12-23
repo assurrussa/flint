@@ -83,6 +83,10 @@ func (g *groupBinding[T, R]) detail(ctx context.Context, parent T) ([]resource.F
 	if err != nil {
 		return nil, err
 	}
+	morphLabels, err := g.child.resolveMorphLabels(ctx, rows, resolvedFieldPolicy{})
+	if err != nil {
+		return nil, err
+	}
 	result := make([]resource.FormRow, 0, len(rows))
 	for _, row := range rows {
 		ref, err := g.identity(row)
@@ -90,7 +94,7 @@ func (g *groupBinding[T, R]) detail(ctx context.Context, parent T) ([]resource.F
 			return nil, err
 		}
 		values := g.child.visibleValues(reflect.ValueOf(row))
-		g.child.formatDisplayValuesFor(row, values, resolvedFieldPolicy{}, func(f *resource.Field) bool {
+		g.child.formatDisplayValuesFor(row, values, resolvedFieldPolicy{}, morphLabels, func(f *resource.Field) bool {
 			return f.Read && !f.HideOnDetail
 		})
 		result = append(result, resource.FormRow{ID: ref.ID, Revision: ref.Revision, Values: values})

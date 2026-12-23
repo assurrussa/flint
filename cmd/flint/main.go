@@ -60,6 +60,9 @@ func runInstall(ctx context.Context, args []string, stdout, stderr io.Writer) er
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
+	if fs.NArg() > 0 {
+		return fmt.Errorf("flint install: unexpected argument %q", fs.Arg(0))
+	}
 	opts.Client = flint.Client(client)
 	lines, err := flint.Install(ctx, opts)
 	if err != nil {
@@ -77,6 +80,9 @@ func runPrepareUI(ctx context.Context, args []string, stdout, stderr io.Writer) 
 	client := fs.String("client", string(flint.React), "UI stack: react or vue")
 	if err := fs.Parse(args); err != nil {
 		return err
+	}
+	if fs.NArg() > 0 {
+		return fmt.Errorf("flint prepare-ui: unexpected argument %q", fs.Arg(0))
 	}
 	if err := flint.PrepareUI(ctx, flint.Client(*client)); err != nil {
 		return err

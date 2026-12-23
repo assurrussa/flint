@@ -216,7 +216,7 @@ func (g RepeaterSpec[T, R]) bindGroup(parent *store[T], controls map[string]bind
 	if err = m.validate(); err != nil {
 		return nil, err
 	}
-	if m.ParentField() != "" {
+	if len(m.ParentFields()) > 0 {
 		return nil, errors.New("the parent key is managed by the repeater")
 	}
 	result := &groupBinding[T, R]{spec: g, parent: parent, child: child, association: f.Index, foreign: m.foreign}

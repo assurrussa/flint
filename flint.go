@@ -886,6 +886,7 @@ func (p *Panel) compile(bundle clientBundle, invitation *invitationPanel) (*pane
 	if err := runAfterCompileHooks(ctx); err != nil {
 		return nil, err
 	}
+	ctx.operations.needsServerRuntime = p.config.access != nil || p.config.independentAuth || len(ctx.operations.serverRuntimes) > 0
 	if p.config.access == nil {
 		if err := validateWithoutAccess(ctx.operations, registry); err != nil {
 			return nil, err

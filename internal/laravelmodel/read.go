@@ -243,9 +243,13 @@ func (s *store[T]) records(ctx context.Context, rows []T) ([]resource.Record, er
 }
 
 func (s *store[T]) recordsFor(ctx context.Context, rows []T, schemaFP resolvedFieldPolicy) ([]resource.Record, error) {
+	morphLabels, err := s.resolveMorphLabels(ctx, rows, schemaFP)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]resource.Record, 0, len(rows))
 	for _, row := range rows {
-		record, err := s.listRecordFor(ctx, row, schemaFP)
+		record, err := s.listRecordWithMorphs(ctx, row, schemaFP, morphLabels)
 		if err != nil {
 			return nil, err
 		}
@@ -264,6 +268,16 @@ func (s *store[T]) listRecord(ctx context.Context, row T) (resource.Record, erro
 }
 
 func (s *store[T]) listRecordFor(ctx context.Context, row T, schemaFP resolvedFieldPolicy) (resource.Record, error) {
+	morphLabels, err := s.resolveMorphLabels(ctx, []T{row}, schemaFP)
+	if err != nil {
+		return resource.Record{}, err
+	}
+	return s.listRecordWithMorphs(ctx, row, schemaFP, morphLabels)
+}
+
+func (s *store[T]) listRecordWithMorphs(
+	ctx context.Context, row T, schemaFP resolvedFieldPolicy, morphLabels map[string]map[string]string,
+) (resource.Record, error) {
 	rowFP, err := s.recordFieldPolicy(ctx, schemaFP, row)
 	if err != nil {
 		return resource.Record{}, err
@@ -271,6 +285,11 @@ func (s *store[T]) listRecordFor(ctx context.Context, row T, schemaFP resolvedFi
 	record, err := s.projectFor(ctx, row, rowFP)
 	if err != nil {
 		return resource.Record{}, err
+	}
+	if s.descriptor.Snapshot && (record.CanDelete || record.CanRestore || record.CanForceDelete) {
+		if err := s.editStateFor(ctx, row, &record, false, rowFP); err != nil {
+			return resource.Record{}, err
+		}
 	}
 	if s.historyReadable(ctx) && !s.isTrashed(row) {
 		if err := s.authorizeHistory(ctx, row); err == nil {
@@ -289,7 +308,7 @@ func (s *store[T]) listRecordFor(ctx context.Context, row T, schemaFP resolvedFi
 	if record.CanUpdate && !s.isTrashed(row) && s.HasBatchEdit() && accesscheck.AllowsMutation(ctx) {
 		record.BatchEditValues = s.batchEditValuesFor(row, rowFP)
 	}
-	s.formatDisplayValuesFor(row, record.Values, rowFP, func(f *resource.Field) bool {
+	s.formatDisplayValuesFor(row, record.Values, rowFP, morphLabels, func(f *resource.Field) bool {
 		// The browser uses the same row to render both the table and the preview.
 		index, detail := BrowserVisibility(s.descriptor.Fields, f)
 		return index || detail
@@ -311,7 +330,8 @@ func (s *store[T]) listRecordFor(ctx context.Context, row T, schemaFP resolvedFi
 }
 
 func (s *store[T]) formatDisplayValuesFor(
-	row T, values map[string]any, fp resolvedFieldPolicy, include func(*resource.Field) bool,
+	row T, values map[string]any, fp resolvedFieldPolicy,
+	morphLabels map[string]map[string]string, include func(*resource.Field) bool,
 ) {
 	for i := range s.relations {
 		related := &s.relations[i]
@@ -321,14 +341,7 @@ func (s *store[T]) formatDisplayValuesFor(
 			delete(values, related.field.field.Key)
 		}
 	}
-	for i := range s.morphs {
-		morph := &s.morphs[i]
-		if fp.canRead(morph.field) && include(&morph.field) {
-			values[morph.field.Key] = morph.display(row)
-		} else {
-			delete(values, morph.field.Key)
-		}
-	}
+	s.formatMorphDisplayValues(row, values, fp, morphLabels, include)
 	for i := range s.fields {
 		field := &s.fields[i]
 		key := field.field.Key
@@ -352,6 +365,30 @@ func (s *store[T]) formatDisplayValuesFor(
 		if _, visible := values[formatter.key]; visible {
 			values[formatter.key] = formatter.format(row)
 		}
+	}
+}
+
+func (s *store[T]) formatMorphDisplayValues(
+	row T, values map[string]any, fp resolvedFieldPolicy,
+	morphLabels map[string]map[string]string, include func(*resource.Field) bool,
+) {
+	if len(s.morphs) == 0 {
+		return
+	}
+	rv := reflect.ValueOf(row)
+	for i := range s.morphs {
+		morph := &s.morphs[i]
+		if !fp.canRead(morph.field) || !include(&morph.field) {
+			delete(values, morph.field.Key)
+			continue
+		}
+		var resolved any
+		if composite, ok := morph.currentComposite(rv).(string); ok {
+			if label, found := morphLabels[morph.field.Key][composite]; found {
+				resolved = label
+			}
+		}
+		values[morph.field.Key] = resolved
 	}
 }
 
