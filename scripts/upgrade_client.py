@@ -20,13 +20,16 @@ def vite_update(ui, source):
 def archive(ui, source, stage):
     client = ui.name
     try:
-        sdk = (ui / "flint-sdk.tgz").read_bytes()
         selected = (source / "ui/sdk" / f"flint-{client}.tgz").read_bytes()
+        copied = ui / "flint-sdk.tgz"
+        if copied.is_file():
+            sdk = copied.read_bytes()
+            if sdk != selected:
+                raise SystemExit(f"{client} {stage}: SDK archive differs from selected Go release")
+            return sdk
     except OSError as exc:
         raise SystemExit(f"{client} {stage}: cannot read SDK archive: {exc}") from exc
-    if sdk != selected:
-        raise SystemExit(f"{client} {stage}: SDK archive differs from selected Go release")
-    return sdk
+    return selected
 
 
 def check_integrity(ui, sdk, stage):

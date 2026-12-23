@@ -21,8 +21,10 @@ import (
 )
 
 func TestConsumerModuleResources(t *testing.T) {
+	t.Parallel()
 	for _, client := range []flint.Client{flint.React, flint.Vue} {
 		t.Run(string(client), func(t *testing.T) {
+			t.Parallel()
 			database := laraveltest.Env(map[string]string{
 				"DATABASE_URL": "sqlite:" + filepath.Join(t.TempDir(), "catalog.sqlite"),
 			})
@@ -40,7 +42,7 @@ func TestConsumerModuleResources(t *testing.T) {
 				)
 				modules = append(modules, flint.Dashboard(), widgets)
 				panel := flint.New(flint.Config{
-					Client: client, BasePath: "/office", Authorize: allowPanel,
+					Client: client, ClientFS: consumerClientFS(client), BasePath: "/office", Authorize: allowPanel,
 					ResolvePrincipal: func(*web.Request) (flint.Principal, bool, error) { return owner, true, nil },
 				}, modules...)
 				return panel, openConsumer(t, panel, migrations.All, database)

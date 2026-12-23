@@ -89,7 +89,7 @@ func newWebsocketAccessFixture(t *testing.T, maxAge time.Duration) *websocketAcc
 			{Principal: principal, RoleID: "beta"},
 		},
 	}}
-	panel := flint.New(flint.Config{}, flint.Access(flint.AccessConfig{
+	panel := flint.New(flint.Config{ClientFS: consumerClientFS(flint.React)}, flint.Access(flint.AccessConfig{
 		Headless: true, Source: source, Permissions: []string{consumerAlpha, consumerBeta},
 		RefreshInterval: time.Hour, MaxAge: maxAge,
 	}))
@@ -278,6 +278,7 @@ func (f *websocketAccessFixture) waitFor(t *testing.T, condition func() bool) {
 }
 
 func TestConsumerWebSocketMembershipRevocation(t *testing.T) {
+	t.Parallel()
 	f := newWebsocketAccessFixture(t, 0)
 	f.subscribe(t, consumerAlpha)
 	f.publishAndRead(t, consumerAlpha, "before-revoke", true)
@@ -292,6 +293,7 @@ func TestConsumerWebSocketMembershipRevocation(t *testing.T) {
 }
 
 func TestConsumerWebSocketPermissionRevocation(t *testing.T) {
+	t.Parallel()
 	f := newWebsocketAccessFixture(t, 0)
 	f.subscribe(t, consumerAlpha)
 	f.subscribe(t, consumerBeta)
@@ -314,6 +316,7 @@ func TestConsumerWebSocketPermissionRevocation(t *testing.T) {
 }
 
 func TestConsumerWebSocketUnavailableSnapshot(t *testing.T) {
+	t.Parallel()
 	f := newWebsocketAccessFixture(t, 3*time.Second)
 	f.subscribe(t, consumerAlpha)
 	f.publishAndRead(t, consumerAlpha, "before-outage", true)

@@ -4,6 +4,7 @@ package bootstrap
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"log/slog"
 	"net/http"
 	"os"
@@ -39,6 +40,10 @@ import (
 	"github.com/assurrussa/flint/resource/fields"
 	"github.com/assurrussa/flint/telemetry"
 )
+
+// DefaultClientFS optionally supplies embedded client assets (for example
+// github.com/assurrussa/flint-assets/{react,vue}) when FLINT_CLIENT_DIR is unset.
+var DefaultClientFS func(flint.Client) fs.FS
 
 const (
 	databaseDriver        = "database"
@@ -90,6 +95,17 @@ func BuildWithModules(env *config.Env, compose func([]flint.Module) []flint.Modu
 	return build(env, DemoVideo{}, compose)
 }
 
+func configureClient(env *config.Env, panel *flint.Config) {
+	if name := env.String("FLINT_CLIENT", ""); name != "" {
+		panel.Client = flint.Client(name)
+	}
+	if directory := env.String("FLINT_CLIENT_DIR", ""); directory != "" {
+		panel.ClientFS = os.DirFS(directory)
+	} else if DefaultClientFS != nil {
+		panel.ClientFS = DefaultClientFS(panel.Client)
+	}
+}
+
 func build(
 	raw *config.Env, video DemoVideo, compose func([]flint.Module) []flint.Module, queueSnapshots ...flint.QueueSnapshotSource,
 ) (laravel.Options, *flint.Panel) {
@@ -119,12 +135,7 @@ func build(
 		accessCfg = categoryLiveAccess()
 		accessCfg.Headless = true
 	}
-	if name := env.String("FLINT_CLIENT", ""); name != "" {
-		panel.Client = flint.Client(name)
-	}
-	if directory := env.String("FLINT_CLIENT_DIR", ""); directory != "" {
-		panel.ClientFS = os.DirFS(directory)
-	}
+	configureClient(env, &panel)
 
 	profileMigrations := configureProfileEditor(env, independent, &independentCfg)
 	surfaces := demoResources(env, independent, accessCfg != nil)

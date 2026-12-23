@@ -9,8 +9,8 @@ unset FLINT_TEST_ACTION_FORMS FLINT_TEST_BATCH_EDIT FLINT_TEST_SECTIONS
 clients="react vue"
 matrix_suite="action-forms"
 case "${1:-}" in
-    '') engines=sqlite; if [ "${FLINT_CHECK_ACTION_FORMS_SQL:-0}" = 1 ]; then engines="sqlite postgres mysql"; fi ;;
-    extensions|catalog) engines="" ;;
+    '') engines=sqlite ;;
+    extensions|catalog|ui-features) engines="" ;;
     action-forms) engines=sqlite ;;
     action-forms-sql) engines="postgres mysql" ;;
     batch-edit) engines=sqlite; matrix_suite="batch-edit" ;;
@@ -32,9 +32,7 @@ temporary="$(mktemp -d "${TMPDIR:-/tmp}/flint-consumer.XXXXXXXX")"
 trap 'rm -rf "$temporary"' EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
-export GOCACHE="$temporary/build"
 export BCRYPT_ROUNDS="${BCRYPT_ROUNDS:-4}"
-export FLINT_UI_DIST="$workspace/ui/dist"
 serial="${FLINT_TEST_SERIAL:-0}"
 profile_prefix="${FLINT_CHECK_PROFILE:-consumer}"
 
@@ -67,7 +65,7 @@ if [ -n "${FLINT_TEST_CATALOG_UPGRADE_FROM:-}" ]; then
     catalog_source="$catalog_source/examples/starter"
 fi
 
-python3 - "$workspace" "$consumer" "$proxy" "$module" "$fixture" "${1:-}" "$catalog_source" <<'PY'
+python3 - "$workspace" "$consumer" "$proxy" "$module" "$fixture" "${1:-}" "$catalog_source" "$temporary/flint-assets" <<'PY'
 import json
 import re
 import shutil
@@ -76,17 +74,22 @@ import zipfile
 from pathlib import Path
 
 source, consumer, proxy = map(Path, sys.argv[1:4])
-module, version, suite, catalog_source = sys.argv[4:]
+module, version, suite, catalog_source, assets_dir = sys.argv[4:9]
+assets_dir = Path(assets_dir)
+sys.path.insert(0, str(source / "scripts"))
+from build_flint_assets import build_assets_module
+
 versions = proxy / module / "@v"
 versions.mkdir(parents=True)
 (versions / (version + ".info")).write_text(
     json.dumps({"Version": version, "Time": "2026-12-03T00:00:00Z"}), encoding="utf-8"
 )
 shutil.copyfile(source / "go.mod", versions / (version + ".mod"))
+# Pack only what the v1.0.0 Go module ships (never untracked ui/dist or ui/sdk).
 release_directories = (
     "telemetry", "inspector", "workflows",
     "appearance", "authmail", "ext", "mcp", "sociallogin", "cmd", "crud", "otp", "resource", "realtime",
-    "internal", "views", "ui/dist", "ui/scaffold", "ui/sdk", "ui/src/native",
+    "internal", "views", "ui/scaffold", "ui/src/native",
     "ai", "dashboard", "datagrid", "form", "tags",
 )
 with zipfile.ZipFile(versions / (version + ".zip"), "w", compression=zipfile.ZIP_DEFLATED) as archive:
@@ -95,6 +98,19 @@ with zipfile.ZipFile(versions / (version + ".zip"), "w", compression=zipfile.ZIP
         files.extend(path for path in (source / directory).rglob("*") if path.is_file())
     for path in files:
         archive.write(path, f"{module}@{version}/{path.relative_to(source).as_posix()}")
+
+assets_module = "github.com/assurrussa/flint-assets"
+build_assets_module(source / "ui" / "dist", assets_dir)
+assets_ver = proxy / assets_module / "@v"
+assets_ver.mkdir(parents=True)
+(assets_ver / (version + ".info")).write_text(
+    json.dumps({"Version": version, "Time": "2026-12-03T00:00:00Z"}), encoding="utf-8"
+)
+shutil.copyfile(assets_dir / "go.mod", assets_ver / (version + ".mod"))
+with zipfile.ZipFile(assets_ver / (version + ".zip"), "w", compression=zipfile.ZIP_DEFLATED) as archive:
+    for path in sorted(assets_dir.rglob("*")):
+        if path.is_file():
+            archive.write(path, f"{assets_module}@{version}/{path.relative_to(assets_dir).as_posix()}")
 
 starter_integrations = ("authhub", "notifyhub", "oidc")
 for name in starter_integrations:
@@ -210,7 +226,7 @@ compression = starter_dependency("github.com/klauspost/compress")
 integration_reqs = "".join(f"\t{module}/integrations/{name} {version}\n" for name in starter_integrations)
 (consumer / "go.mod").write_text(
     f"module example.test/flint-consumer\n\ngo 1.27.5\n\n"
-    f"require (\n\t{module} {version}\n{integration_reqs}\t{gateway}\n\t{compression}\n\tgithub.com/gorilla/websocket v1.5.3\n)\n",
+    f"require (\n\t{module} {version}\n\t{assets_module} {version}\n{integration_reqs}\t{gateway}\n\t{compression}\n\tgithub.com/gorilla/websocket v1.5.3\n)\n",
     encoding="utf-8",
 )
 sums = set((source / "go.sum").read_text().splitlines())
@@ -245,8 +261,12 @@ package main
 
 import (
 	"context"
+	"io/fs"
 
+	"example.test/flint-consumer/bootstrap"
 	"github.com/assurrussa/flint"
+	flintreact "github.com/assurrussa/flint-assets/react"
+	flintvue "github.com/assurrussa/flint-assets/vue"
 	"github.com/assurrussa/flint/authmail"
 	"github.com/assurrussa/flint/otp"
 	"github.com/assurrussa/flint/workflows/admininvite"
@@ -255,6 +275,17 @@ import (
 	"go.laravel.com/web"
 )
 
+func consumerClientFS(client flint.Client) fs.FS {
+	if client == flint.Vue {
+		return flintvue.FS()
+	}
+	return flintreact.FS()
+}
+
+func init() {
+	bootstrap.DefaultClientFS = consumerClientFS
+}
+
 // The confirmation API and its mail adapter are available to a consumer.
 var _ otp.Outbox = (*authmail.OTPOutbox)(nil)
 var _ laravel.Package = (*admininvite.Package)(nil)
@@ -262,6 +293,7 @@ var _ laravel.Package = (*admininvite.Package)(nil)
 // Compile the public extension contract from outside the Flint module.
 func extension(resolve func(*web.Request) (flint.Principal, bool, error)) *flint.Panel {
 	return flint.New(flint.Config{
+		ClientFS:         consumerClientFS(flint.React),
 		ResolvePrincipal: resolve,
 		Authorize: func(ctx context.Context, _ flint.Principal) error {
 			if _, ok := flint.PrincipalFrom(ctx); !ok {
@@ -284,18 +316,32 @@ func extension(resolve func(*web.Request) (flint.Principal, bool, error)) *flint
 GO
 export GOWORK=off
 export GOPROXY="file://$proxy,file://$shared_mod/cache/download,${GOPROXY:-https://proxy.golang.org}"
-export GONOSUMDB="$module,example.test/flint-catalog"
+export GONOSUMDB="$module,github.com/assurrussa/flint-assets,example.test/flint-catalog"
 export GONOPROXY=none
 export GOMODCACHE="$temporary/mod"
-export GOFLAGS="${GOFLAGS:-} -modcacherw"
+export GOFLAGS="${GOFLAGS:-} -modcacherw -trimpath"
 go mod tidy
 # Save the test executable built from this installed consumer. Never seed
 # its databases with a fixture compiled against the checkout's module.
 export FLINT_TEST_FIXTURE_BIN="$temporary/consumer.test"
+# Reuse the checkout's Playwright/Vite web/node_modules (contains zero Flint packages)
+# to avoid unpacking 200MB of Playwright binaries on every consumer run.
+prepare_web_runner() {
+    if [ -d "$workspace/examples/starter/web/node_modules" ]; then
+        ln -s "$workspace/examples/starter/web/node_modules" "$consumer/web/node_modules"
+    else
+        npm --prefix web ci --no-audit --no-fund --prefer-offline
+    fi
+    npm --prefix web run build
+}
 # The consumer is generated from a released module, not a VCS checkout.
 # Do not stamp a parent checkout or any inherited Git metadata.
 if [ "$serial" = 1 ]; then
-    go test -count=1 -o "$FLINT_TEST_FIXTURE_BIN" -run '^TestConsumer' .
+    if [ "${1:-}" = ui-features ]; then
+        go test -buildvcs=false -c -o "$FLINT_TEST_FIXTURE_BIN" .
+    else
+        go test -buildvcs=false -count=1 -o "$FLINT_TEST_FIXTURE_BIN" -run '^TestConsumer' .
+    fi
     go build -buildvcs=false -o "$temporary/starter" .
     if [ -d catalog-hosts ]; then
         for host in shop warehouse; do
@@ -304,15 +350,15 @@ if [ "$serial" = 1 ]; then
         (cd "$catalog_source/web/testdata/catalog/ui" && npm pack --ignore-scripts --silent --pack-destination "$temporary")
         (cd web/testdata/catalog-hints && npm pack --ignore-scripts --silent --pack-destination "$temporary")
     fi
-    npm --prefix web ci --no-audit --no-fund --prefer-offline
-    npm --prefix web run build
+    prepare_web_runner
 else
-    (
-        npm --prefix web ci --no-audit --no-fund --prefer-offline
-        npm --prefix web run build
-    ) >"$temporary/web-build.log" 2>&1 &
+    prepare_web_runner >"$temporary/web-build.log" 2>&1 &
     pid_web=$!
-    go test -count=1 -o "$FLINT_TEST_FIXTURE_BIN" -run '^TestConsumer' . >"$temporary/go-fixture.log" 2>&1 &
+    if [ "${1:-}" = ui-features ]; then
+        go test -buildvcs=false -c -o "$FLINT_TEST_FIXTURE_BIN" . >"$temporary/go-fixture.log" 2>&1 &
+    else
+        go test -buildvcs=false -count=1 -o "$FLINT_TEST_FIXTURE_BIN" -run '^TestConsumer' . >"$temporary/go-fixture.log" 2>&1 &
+    fi
     pid_fixture=$!
     go build -buildvcs=false -o "$temporary/starter" . >"$temporary/go-starter.log" 2>&1 &
     pid_starter=$!
@@ -367,11 +413,12 @@ finally:
         s.close()
 for idx, client in enumerate(clients):
     chunk = ports[idx * 24 : (idx + 1) * 24]
-    (temp / f"ports-{client}.txt").write_text("\n".join(map(str, chunk)) + "\n", encoding="utf-8")
+    (temp / f"ports-{client}.txt").write_text("\n".join(map(str, chunk[:16])) + "\n", encoding="utf-8")
+    (temp / f"ports-catalog-{client}.txt").write_text("\n".join(map(str, chunk[16:])) + "\n", encoding="utf-8")
 PY
 
 alloc_port() {
-    port_file="$temporary/ports-$client.txt"
+    port_file="${PORT_FILE:-$temporary/ports-$client.txt}"
     port="$(head -n 1 "$port_file")"
     tail -n +2 "$port_file" >"$port_file.tmp" && mv "$port_file.tmp" "$port_file"
     printf '%s' "$port"
@@ -457,16 +504,21 @@ JS
 # Both apps consume the same installed bundle, including its lazy Catalog/Desk page.
 # The separate client directory keeps its custom configuration out of other suites.
 test_catalog() (
+    PORT_FILE="$temporary/ports-catalog-$client.txt"
     output="catalog-client/flint-ui/$client"
     if [ -n "${FLINT_TEST_CATALOG_UPGRADE_FROM:-}" ]; then
         cp -R "$temporary/prior/ui/scaffold/$client" "$output"
         cp "$temporary/prior/ui/sdk/flint-$client.tgz" "$output/flint-sdk.tgz"
         python3 -B "$workspace/scripts/upgrade_client.py" "$output" "$temporary/prior" "Catalog install"
+        npm --prefix "$output" install --ignore-scripts --no-audit --no-fund --prefer-offline \
+            "$temporary/example-flint-catalog-1.0.0.tgz"
     else
-        cp -R "flint-ui/$client" "$output"
+        if [ ! -d "catalog-client/flint-ui/$client" ]; then
+            cp -R "flint-ui/$client" "$output"
+        fi
+        npm --prefix "$output" install --ignore-scripts --no-audit --no-fund --prefer-offline \
+            "$temporary/example-flint-catalog-1.0.0.tgz" "$temporary/example-flint-catalog-hints-1.0.0.tgz"
     fi
-    npm --prefix "$output" install --ignore-scripts --no-audit --no-fund --prefer-offline \
-        "$temporary/example-flint-catalog-1.0.0.tgz"
     # Keep the host's Vite rules separate from its list of installed extensions.
     cat > "$output/vite.config.ts" <<VITE
 import { defineConfig } from 'vite'
@@ -566,10 +618,10 @@ JS
         fi
         # Check the original registration before the local field override takes over.
         test_catalog_editor
+        npm --prefix "$output" install --package-lock-only --ignore-scripts --no-audit --no-fund --prefer-offline \
+            "$temporary/example-flint-catalog-hints-1.0.0.tgz"
+        npm --prefix "$output" ci --no-audit --no-fund --prefer-offline
     fi
-    npm --prefix "$output" install --package-lock-only --ignore-scripts --no-audit --no-fund --prefer-offline \
-        "$temporary/example-flint-catalog-hints-1.0.0.tgz"
-    npm --prefix "$output" ci --no-audit --no-fund --prefer-offline
     cp "$output/catalog.ts" "$temporary/catalog-only-$client.ts"
     cp "web/testdata/catalog-local/LocalCode.$extension" "$output/"
     cat > "$output/catalog.ts" <<VITE
@@ -742,12 +794,16 @@ run_client() {
     suite_arg="$2"
     go run github.com/assurrussa/flint/cmd/flint-ui -client "$client"
     output="flint-ui/$client"
-    # Stage the candidate npm SDK archive locally and pin peer ranges to the
+    # Reference the candidate npm SDK tarball directly and pin peer ranges to the
     # workspace's exact cached versions so offline consumer builds stay deterministic.
-    cp "$workspace/ui/sdk/flint-$client.tgz" "$output/flint-sdk.tgz"
-    node --input-type=module - "$output/package.json" "$workspace/ui/package.json" "@assurrussa/flint-$client" <<'JS'
+    sdk_ref="file:$workspace/ui/sdk/flint-$client.tgz"
+    if [ -n "${FLINT_TEST_CATALOG_UPGRADE_FROM:-}" ]; then
+        cp "$workspace/ui/sdk/flint-$client.tgz" "$output/flint-sdk.tgz"
+        sdk_ref="file:flint-sdk.tgz"
+    fi
+    node --input-type=module - "$output/package.json" "$workspace/ui/package.json" "@assurrussa/flint-$client" "$sdk_ref" <<'JS'
 import { readFileSync, writeFileSync } from 'node:fs';
-const [file, uiFile, pkgName] = process.argv.slice(2);
+const [file, uiFile, pkgName, sdkRef] = process.argv.slice(2);
 const pkg = JSON.parse(readFileSync(file, 'utf8'));
 const uiPkg = JSON.parse(readFileSync(uiFile, 'utf8'));
 const exact = { ...uiPkg.dependencies, ...uiPkg.devDependencies };
@@ -757,7 +813,7 @@ for (const section of ['dependencies', 'devDependencies']) {
     if (exact[dep]) pkg[section][dep] = exact[dep];
   }
 }
-pkg.dependencies = { ...pkg.dependencies, [pkgName]: 'file:flint-sdk.tgz' };
+pkg.dependencies = { ...pkg.dependencies, [pkgName]: sdkRef };
 writeFileSync(file, JSON.stringify(pkg, null, 2) + '\n');
 JS
     if [ ! -f "$output/package-lock.json" ]; then
@@ -767,16 +823,33 @@ JS
         react) extension=tsx ;;
         vue) extension=vue ;;
     esac
+    pid_catalog=""
     if [ -d catalog-hosts ]; then
-        test_catalog
-        if [ "$suite_arg" = catalog ]; then return 0; fi
+        if [ "$serial" = 1 ] || [ "$suite_arg" = catalog ] || [ -n "${FLINT_TEST_CATALOG_UPGRADE_FROM:-}" ]; then
+            test_catalog
+            if [ "$suite_arg" = catalog ]; then return 0; fi
+        else
+            cp -R "flint-ui/$client" "catalog-client/flint-ui/$client"
+            ( test_catalog ) >"$temporary/catalog-$client-all.log" 2>&1 &
+            pid_catalog=$!
+        fi
     fi
+    wait_catalog() {
+        if [ -z "$pid_catalog" ]; then return 0; fi
+        cat_rc=0
+        wait "$pid_catalog" || cat_rc=1
+        cat "$temporary/catalog-$client-all.log"
+        pid_catalog=""
+        return "$cat_rc"
+    }
     if [ "$suite_arg" = extensions ]; then
         prepare_extensions
         npm --prefix "$output" ci --no-audit --no-fund --prefer-offline
         npm --prefix "$output" run build
-        test_extensions
-        return 0
+        ext_only_rc=0
+        test_extensions || ext_only_rc=1
+        wait_catalog || ext_only_rc=1
+        return "$ext_only_rc"
     fi
     # Use the generated client exactly as shipped. These pages need neither a
     # Vite registration per page nor any DataGrid import in the application.
@@ -823,65 +896,66 @@ JS
     if [ "${FLINT_TEST_ACTION_SCREENSHOTS:-0}" = 1 ]; then
         cp "docs/starter-actions-$client.png" "$workspace/docs/"
     fi
-    if [ -n "$suite_arg" ]; then return 0; fi
+    if [ "$suite_arg" = ui-features ] || [ "${FLINT_CONSUMER_INCLUDE_UI_FEATURES:-0}" = 1 ]; then
+        if [ "$serial" = 1 ]; then
+            FLINT_CUSTOM_VUE_PORT="$(alloc_port)" FLINT_CHECK_PROFILE="${profile_prefix}_${client}_batch" \
+            FLINT_TEST_BATCH_EDIT=sqlite FLINT_TEST_CUSTOM_CLIENT="$client" FLINT_TEST_CUSTOM_FIELDDIR="$PWD/$output/dist" \
+                FLINT_TEST_STARTER_BIN="$temporary/starter" npm --prefix web run test:browser -- --project="custom-$client"
+            FLINT_CUSTOM_VUE_PORT="$(alloc_port)" FLINT_CHECK_PROFILE="${profile_prefix}_${client}_staff" \
+            FLINT_TEST_STAFF_PROFILES=1 FLINT_TEST_CUSTOM_CLIENT="$client" FLINT_TEST_CUSTOM_FIELDDIR="$PWD/$output/dist" \
+                FLINT_TEST_STARTER_BIN="$temporary/starter" npm --prefix web run test:browser -- --project="custom-$client"
+            FLINT_CUSTOM_VUE_PORT="$(alloc_port)" FLINT_CHECK_PROFILE="${profile_prefix}_${client}_tree" \
+            FLINT_TEST_TREE_PICKER=1 FLINT_TEST_CUSTOM_CLIENT="$client" FLINT_TEST_CUSTOM_FIELDDIR="$PWD/$output/dist" \
+                FLINT_TEST_STARTER_BIN="$temporary/starter" npm --prefix web run test:browser -- --project="custom-$client"
+            FLINT_CUSTOM_VUE_PORT="$(alloc_port)" FLINT_CHECK_PROFILE="${profile_prefix}_${client}_gallery" \
+            FLINT_TEST_GALLERY=1 FLINT_TEST_CUSTOM_CLIENT="$client" FLINT_TEST_CUSTOM_FIELDDIR="$PWD/$output/dist" \
+                FLINT_TEST_STARTER_BIN="$temporary/starter" npm --prefix web run test:browser -- --project="custom-$client"
+            FLINT_CUSTOM_VUE_PORT="$(alloc_port)" FLINT_CHECK_PROFILE="${profile_prefix}_${client}_custom_pages" \
+            FLINT_TEST_CUSTOM_PAGES=1 FLINT_TEST_CUSTOM_CLIENT="$client" FLINT_TEST_CUSTOM_FIELDDIR="$PWD/$output/dist" \
+                FLINT_TEST_STARTER_BIN="$temporary/starter" npm --prefix web run test:browser -- tests/custom-pages.spec.js --project="custom-$client"
+        else
+            # Run read-only consumer suites in waves of 2 per client (at most 4 browsers across react+vue).
+            p1="$(alloc_port)"; p2="$(alloc_port)"; p3="$(alloc_port)"; p4="$(alloc_port)"; p5="$(alloc_port)"
+            wave1_rc=0
+            FLINT_CUSTOM_VUE_PORT="$p1" FLINT_CHECK_PROFILE="${profile_prefix}_${client}_batch" \
+            FLINT_TEST_BATCH_EDIT=sqlite FLINT_TEST_CUSTOM_CLIENT="$client" FLINT_TEST_CUSTOM_FIELDDIR="$PWD/$output/dist" \
+                FLINT_TEST_STARTER_BIN="$temporary/starter" npm --prefix web run test:browser -- --project="custom-$client" \
+                >"$temporary/suite-$client-batch.log" 2>&1 &
+            pid1=$!
+            FLINT_CUSTOM_VUE_PORT="$p2" FLINT_CHECK_PROFILE="${profile_prefix}_${client}_staff" \
+            FLINT_TEST_STAFF_PROFILES=1 FLINT_TEST_CUSTOM_CLIENT="$client" FLINT_TEST_CUSTOM_FIELDDIR="$PWD/$output/dist" \
+                FLINT_TEST_STARTER_BIN="$temporary/starter" npm --prefix web run test:browser -- --project="custom-$client" \
+                >"$temporary/suite-$client-staff.log" 2>&1 &
+            pid2=$!
+            wait "$pid1" || wave1_rc=1
+            wait "$pid2" || wave1_rc=1
+            cat "$temporary/suite-$client-batch.log"
+            cat "$temporary/suite-$client-staff.log"
+            if [ "$wave1_rc" != 0 ]; then return 1; fi
 
-    if [ "$serial" = 1 ]; then
-        FLINT_CUSTOM_VUE_PORT="$(alloc_port)" FLINT_CHECK_PROFILE="${profile_prefix}_${client}_batch" \
-        FLINT_TEST_BATCH_EDIT=sqlite FLINT_TEST_CUSTOM_CLIENT="$client" FLINT_TEST_CUSTOM_FIELDDIR="$PWD/$output/dist" \
-            FLINT_TEST_STARTER_BIN="$temporary/starter" npm --prefix web run test:browser -- --project="custom-$client"
-        FLINT_CUSTOM_VUE_PORT="$(alloc_port)" FLINT_CHECK_PROFILE="${profile_prefix}_${client}_staff" \
-        FLINT_TEST_STAFF_PROFILES=1 FLINT_TEST_CUSTOM_CLIENT="$client" FLINT_TEST_CUSTOM_FIELDDIR="$PWD/$output/dist" \
-            FLINT_TEST_STARTER_BIN="$temporary/starter" npm --prefix web run test:browser -- --project="custom-$client"
-        FLINT_CUSTOM_VUE_PORT="$(alloc_port)" FLINT_CHECK_PROFILE="${profile_prefix}_${client}_tree" \
-        FLINT_TEST_TREE_PICKER=1 FLINT_TEST_CUSTOM_CLIENT="$client" FLINT_TEST_CUSTOM_FIELDDIR="$PWD/$output/dist" \
-            FLINT_TEST_STARTER_BIN="$temporary/starter" npm --prefix web run test:browser -- --project="custom-$client"
-        FLINT_CUSTOM_VUE_PORT="$(alloc_port)" FLINT_CHECK_PROFILE="${profile_prefix}_${client}_gallery" \
-        FLINT_TEST_GALLERY=1 FLINT_TEST_CUSTOM_CLIENT="$client" FLINT_TEST_CUSTOM_FIELDDIR="$PWD/$output/dist" \
-            FLINT_TEST_STARTER_BIN="$temporary/starter" npm --prefix web run test:browser -- --project="custom-$client"
-        FLINT_CUSTOM_VUE_PORT="$(alloc_port)" FLINT_CHECK_PROFILE="${profile_prefix}_${client}_custom_pages" \
-        FLINT_TEST_CUSTOM_PAGES=1 FLINT_TEST_CUSTOM_CLIENT="$client" FLINT_TEST_CUSTOM_FIELDDIR="$PWD/$output/dist" \
-            FLINT_TEST_STARTER_BIN="$temporary/starter" npm --prefix web run test:browser -- tests/custom-pages.spec.js --project="custom-$client"
-    else
-        # Run read-only consumer suites in waves of 2 per client (at most 4 browsers across react+vue).
-        p1="$(alloc_port)"; p2="$(alloc_port)"; p3="$(alloc_port)"; p4="$(alloc_port)"; p5="$(alloc_port)"
-        wave1_rc=0
-        FLINT_CUSTOM_VUE_PORT="$p1" FLINT_CHECK_PROFILE="${profile_prefix}_${client}_batch" \
-        FLINT_TEST_BATCH_EDIT=sqlite FLINT_TEST_CUSTOM_CLIENT="$client" FLINT_TEST_CUSTOM_FIELDDIR="$PWD/$output/dist" \
-            FLINT_TEST_STARTER_BIN="$temporary/starter" npm --prefix web run test:browser -- --project="custom-$client" \
-            >"$temporary/suite-$client-batch.log" 2>&1 &
-        pid1=$!
-        FLINT_CUSTOM_VUE_PORT="$p2" FLINT_CHECK_PROFILE="${profile_prefix}_${client}_staff" \
-        FLINT_TEST_STAFF_PROFILES=1 FLINT_TEST_CUSTOM_CLIENT="$client" FLINT_TEST_CUSTOM_FIELDDIR="$PWD/$output/dist" \
-            FLINT_TEST_STARTER_BIN="$temporary/starter" npm --prefix web run test:browser -- --project="custom-$client" \
-            >"$temporary/suite-$client-staff.log" 2>&1 &
-        pid2=$!
-        wait "$pid1" || wave1_rc=1
-        wait "$pid2" || wave1_rc=1
-        cat "$temporary/suite-$client-batch.log"
-        cat "$temporary/suite-$client-staff.log"
-        if [ "$wave1_rc" != 0 ]; then return 1; fi
+            wave2_rc=0
+            FLINT_CUSTOM_VUE_PORT="$p3" FLINT_CHECK_PROFILE="${profile_prefix}_${client}_tree" \
+            FLINT_TEST_TREE_PICKER=1 FLINT_TEST_CUSTOM_CLIENT="$client" FLINT_TEST_CUSTOM_FIELDDIR="$PWD/$output/dist" \
+                FLINT_TEST_STARTER_BIN="$temporary/starter" npm --prefix web run test:browser -- --project="custom-$client" \
+                >"$temporary/suite-$client-tree.log" 2>&1 &
+            pid3=$!
+            FLINT_CUSTOM_VUE_PORT="$p4" FLINT_CHECK_PROFILE="${profile_prefix}_${client}_gallery" \
+            FLINT_TEST_GALLERY=1 FLINT_TEST_CUSTOM_CLIENT="$client" FLINT_TEST_CUSTOM_FIELDDIR="$PWD/$output/dist" \
+                FLINT_TEST_STARTER_BIN="$temporary/starter" npm --prefix web run test:browser -- --project="custom-$client" \
+                >"$temporary/suite-$client-gallery.log" 2>&1 &
+            pid4=$!
+            wait "$pid3" || wave2_rc=1
+            wait "$pid4" || wave2_rc=1
+            cat "$temporary/suite-$client-tree.log"
+            cat "$temporary/suite-$client-gallery.log"
+            if [ "$wave2_rc" != 0 ]; then return 1; fi
 
-        wave2_rc=0
-        FLINT_CUSTOM_VUE_PORT="$p3" FLINT_CHECK_PROFILE="${profile_prefix}_${client}_tree" \
-        FLINT_TEST_TREE_PICKER=1 FLINT_TEST_CUSTOM_CLIENT="$client" FLINT_TEST_CUSTOM_FIELDDIR="$PWD/$output/dist" \
-            FLINT_TEST_STARTER_BIN="$temporary/starter" npm --prefix web run test:browser -- --project="custom-$client" \
-            >"$temporary/suite-$client-tree.log" 2>&1 &
-        pid3=$!
-        FLINT_CUSTOM_VUE_PORT="$p4" FLINT_CHECK_PROFILE="${profile_prefix}_${client}_gallery" \
-        FLINT_TEST_GALLERY=1 FLINT_TEST_CUSTOM_CLIENT="$client" FLINT_TEST_CUSTOM_FIELDDIR="$PWD/$output/dist" \
-            FLINT_TEST_STARTER_BIN="$temporary/starter" npm --prefix web run test:browser -- --project="custom-$client" \
-            >"$temporary/suite-$client-gallery.log" 2>&1 &
-        pid4=$!
-        wait "$pid3" || wave2_rc=1
-        wait "$pid4" || wave2_rc=1
-        cat "$temporary/suite-$client-tree.log"
-        cat "$temporary/suite-$client-gallery.log"
-        if [ "$wave2_rc" != 0 ]; then return 1; fi
-
-        FLINT_CUSTOM_VUE_PORT="$p5" FLINT_CHECK_PROFILE="${profile_prefix}_${client}_custom_pages" \
-        FLINT_TEST_CUSTOM_PAGES=1 FLINT_TEST_CUSTOM_CLIENT="$client" FLINT_TEST_CUSTOM_FIELDDIR="$PWD/$output/dist" \
-            FLINT_TEST_STARTER_BIN="$temporary/starter" npm --prefix web run test:browser -- tests/custom-pages.spec.js --project="custom-$client"
+            FLINT_CUSTOM_VUE_PORT="$p5" FLINT_CHECK_PROFILE="${profile_prefix}_${client}_custom_pages" \
+            FLINT_TEST_CUSTOM_PAGES=1 FLINT_TEST_CUSTOM_CLIENT="$client" FLINT_TEST_CUSTOM_FIELDDIR="$PWD/$output/dist" \
+                FLINT_TEST_STARTER_BIN="$temporary/starter" npm --prefix web run test:browser -- tests/custom-pages.spec.js --project="custom-$client"
+        fi
     fi
+    if [ -n "$suite_arg" ]; then return 0; fi
 
     prepare_extensions
     cp "$output/vite.config.ts" "$temporary/expected-vite-$client.config.ts"
@@ -896,7 +970,6 @@ JS
 import { DataGrid } from '@assurrussa/flint-$client/datagrid'
 if (!DataGrid) throw new Error('Grid SDK subpath failed to load')
 GRID
-    npm --prefix "$output" ci --no-audit --no-fund --prefer-offline
     npm --prefix "$output" run build
 
     cp -R "$output/dist" "$temporary/v8-$client"
@@ -993,8 +1066,10 @@ PYTHON
     FLINT_INDEPENDENT_AUTH=false FLINT_CLIENT="$client" FLINT_CLIENT_DIR="$temporary/no-guest-$client" \
         "$temporary/starter" route:list >"$temporary/host-no-guest-$client.log" 2>&1 || {
         cat "$temporary/host-no-guest-$client.log" >&2
+        wait_catalog || true
         return 1
     }
+    wait_catalog
 }
 
 client_rc=0

@@ -17,6 +17,7 @@ func (s consumerAccessSource) Load(context.Context) (flint.AccessSnapshot, error
 }
 
 func TestConsumerAccessContract(t *testing.T) {
+	t.Parallel()
 	const permission = "consumer.approve"
 	owner := flint.Principal{Namespace: "consumer", Subject: "owner"}
 	target := flint.ScopeRef{Kind: "consumer.team", ID: "A"}
@@ -26,7 +27,7 @@ func TestConsumerAccessContract(t *testing.T) {
 		Assignments: []flint.AccessAssignment{{Principal: owner, RoleID: "approver", Scope: target}},
 	}}
 	panel := flint.New(
-		flint.Config{Authorize: allowPanel},
+		flint.Config{ClientFS: consumerClientFS(flint.React), Authorize: allowPanel},
 		flint.Access(flint.AccessConfig{Source: source, Permissions: []string{permission}}),
 	)
 	client := openConsumer(t, panel, nil)

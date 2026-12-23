@@ -19,7 +19,8 @@ import (
 )
 
 func TestConsumerProjectAppearance(t *testing.T) {
-	panel := flint.New(flint.Config{Authorize: allowPanel},
+	t.Parallel()
+	panel := flint.New(flint.Config{ClientFS: consumerClientFS(flint.React), Authorize: allowPanel},
 		flint.ProjectAppearance(func(_ context.Context, principal flint.Principal) error {
 			if principal.Subject != "owner" {
 				return resource.ErrForbidden
