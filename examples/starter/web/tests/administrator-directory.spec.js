@@ -309,7 +309,7 @@ test('edits and restores a demo product using the full starter', async ({page}) 
     await relations.click();
     const failedTab = page.getByRole('tab', {name: /Product.*Upload failed/});
     await expect(failedTab).toHaveAttribute('aria-selected', 'false');
-    const save = page.getByRole('button', {name: 'Save', exact: true});
+    const save = page.getByRole('button', {name: 'Save all changes', exact: true});
     await expect(save).toBeDisabled();
     await failedTab.click();
     await page.getByRole('button', {name: 'Clear selection', exact: true}).click();
@@ -323,7 +323,7 @@ test('edits and restores a demo product using the full starter', async ({page}) 
   await expect(editSeller).toHaveValue('Northwind Works');
   await productTab.click();
   await expect(product).toHaveValue(renamed);
-  await page.getByRole('button', {name: 'Save', exact: true}).click();
+  await page.getByRole('button', {name: 'Save all changes', exact: true}).click();
   const updated = page.getByRole('row').filter({has: page.getByRole('cell', {name: renamed, exact: true})});
   await expect(updated.getByRole('cell', {name: 'Northwind Works', exact: true}).first()).toBeVisible();
   await updated.getByRole('button', {name: 'Move to trash', exact: true}).click();

@@ -119,13 +119,13 @@ test('order sections keep the local items and reconcile two open editors', async
   const conflict = actions(page, 'billing').getByRole('alert');
   await expect(conflict).toContainText('25 Ocean Road');
   await expect(conflict).toContainText('18 Park Avenue');
-  await expect(button(page, 'Save')).toBeDisabled();
+  await expect(button(page, 'Save all changes')).toBeDisabled();
   await button(conflict, 'Use current values').click();
   await expect(field(page, 'Billing address')).toHaveValue('18 Park Avenue');
   await expect(quantity(page)).toHaveValue('4');
   await quantity(page).fill('3');
   await expect(page.getByLabel('Total', { exact: true })).toHaveText('RUB 5,100.00');
-  await button(page, 'Save').click();
+  await button(page, 'Save all changes').click();
   await expect(page.locator('dialog.flint-editor-dialog')).toHaveCount(0);
   // The other editor still has the original quantities. Saving a scalar
   // must not authorize a future full replacement with those stale rows.
@@ -135,7 +135,7 @@ test('order sections keep the local items and reconcile two open editors', async
   await expect(quantity(other)).toHaveValue('2');
   await expect(button(other, 'Move to trash')).toBeDisabled();
   await field(other, 'Address').fill('Unsubmitted');
-  await expect(button(other, 'Save')).toBeDisabled();
+  await expect(button(other, 'Save all changes')).toBeDisabled();
   await page.goto(url);
   await expect(field(page, 'Billing address')).toHaveValue('22 Park Avenue');
   await expect(field(page, 'Address')).toHaveValue('43 Market Street');
@@ -158,7 +158,7 @@ test('product conflict requires explicit resubmission and keeps an uncommitted p
   const conflict = actions(page, 'name').getByRole('alert');
   await expect(conflict).toContainText('Brass Lamp');
   await expect(conflict).toContainText('Reading Lamp');
-  await expect(button(page, 'Save')).toBeDisabled();
+  await expect(button(page, 'Save all changes')).toBeDisabled();
   await expect(button(page, 'Move to trash')).toBeDisabled();
   if (project.name === 'vue') {
     await page.setViewportSize({ width: 390, height: 811 });
@@ -182,7 +182,7 @@ test('product conflict requires explicit resubmission and keeps an uncommitted p
   await expect(field(other, 'Product')).toHaveValue('Reading Lamp');
   await expect(field(other, 'Price')).toHaveValue('250000');
   await expect(other.getByRole('img', { name: 'Product photo', exact: true })).toHaveCount(0);
-  await button(page, 'Save').click();
+  await button(page, 'Save all changes').click();
   await expect(page).toHaveURL(products);
   await other.reload();
   await expect(field(other, 'Price')).toHaveValue('260000');
@@ -213,7 +213,7 @@ test('editing while a section saves preserves the newer input and the navigation
   await button(page, 'Save Price').click();
   try {
     expect((await committed).status()).toBe(200);
-    await expect(button(page, 'Save')).toBeDisabled();
+    await expect(button(page, 'Save all changes')).toBeDisabled();
     await price.fill('167000');
   } finally {
     release.resolve();
@@ -346,7 +346,7 @@ if (manualRule === 'fallback') {
     const url = await edit(page, products, 'Desk Mat');
     const picker = language(page.locator('form#flint-page-editor'));
     await field(page, 'Price').fill('150001');
-    await button(page, 'Save').click();
+    await button(page, 'Save all changes').click();
     const translated = field(page, 'Product (EN)');
     await expect(translated).toBeFocused();
     await expect(translated).toHaveValue('');
@@ -358,7 +358,7 @@ if (manualRule === 'fallback') {
     await picker.selectOption('en');
     await expect(translated).toHaveValue('');
     await translated.fill('Desk mat, translated');
-    await button(page, 'Save').click();
+    await button(page, 'Save all changes').click();
     await expect(page).toHaveURL(products);
     await page.goto(url);
     await picker.selectOption('en');
@@ -576,4 +576,99 @@ test('translation draft allows edits and ignores responses after the editor chan
   await expect(input).toHaveValue('Edited translation');
   await input.fill(initial);
   await save(page, 'name');
+});
+
+test('independent section drawer switches between Close and Cancel without losing saved sections', async ({ page }) => {
+  await edit(page, orders, 'Northwind Works');
+  const drawer = page.locator('dialog.flint-editor-dialog[data-surface="drawer"]');
+  await expect(drawer).toBeVisible();
+  await expect(button(drawer, 'Save all changes')).toBeVisible();
+  const billingInitial = await field(page, 'Billing address').inputValue();
+
+  // Saving Shipping independently leaves no pending main draft, so the footer
+  // action reads Close and closes without a discard confirmation dialog.
+  await field(page, 'Fulfillment').selectOption('delivery');
+  await field(page, 'Address').fill('70 Harbor Lane');
+  await save(page, 'shipping');
+  const footerClose = page.getByRole('link', { name: 'Close', exact: true });
+  await expect(footerClose).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Cancel', exact: true })).toHaveCount(0);
+  await footerClose.click();
+  await expect(page.getByRole('dialog', { name: 'Discard unsaved changes?' })).toHaveCount(0);
+  await expect(drawer).toHaveCount(0);
+  await expect(page).toHaveURL(orders);
+
+  await edit(page, orders, 'Northwind Works');
+  await expect(field(page, 'Address')).toHaveValue('70 Harbor Lane');
+
+  // Editing Billing dirties the main draft, switching the footer link back
+  // to Cancel and guarding navigation while keeping the saved Shipping value.
+  await field(page, 'Billing address').fill('99 Unsaved Road');
+  const footerCancel = page.getByRole('link', { name: 'Cancel', exact: true });
+  await expect(footerCancel).toBeVisible();
+  await expect(footerClose).toHaveCount(0);
+  await footerCancel.click();
+  const discard = page.getByRole('dialog', { name: 'Discard unsaved changes?' });
+  await expect(discard).toBeVisible();
+  await button(discard, 'Discard changes').click();
+  await expect(drawer).toHaveCount(0);
+  await expect(page).toHaveURL(orders);
+
+  await edit(page, orders, 'Northwind Works');
+  await expect(field(page, 'Address')).toHaveValue('70 Harbor Lane');
+  await expect(field(page, 'Billing address')).toHaveValue(billingInitial);
+  await page.getByRole('link', { name: 'Close', exact: true }).click();
+  await expect(drawer).toHaveCount(0);
+
+  // Verify the same Close vs Cancel distinction in the Russian locale.
+  await page.locator('.flint-locale summary').click();
+  await button(page, 'Русский').click();
+  await expect(page.locator('html')).toHaveAttribute('lang', 'ru');
+  try {
+    const reopenRu = async () => {
+      await page.goto(orders);
+      const row = page.getByRole('row').filter({ has: page.getByRole('cell', { name: 'Northwind Works', exact: true }) });
+      await row.getByRole('link', { name: 'Изменить', exact: true }).click();
+      await expect(drawer).toBeVisible();
+    };
+
+    await reopenRu();
+    await expect(button(drawer, 'Сохранить все изменения')).toBeVisible();
+    await field(page, 'Адрес').fill('71 Harbor Lane');
+    await save(page, 'shipping');
+    const ruClose = page.getByRole('link', { name: 'Закрыть', exact: true });
+    await expect(ruClose).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Отмена', exact: true })).toHaveCount(0);
+    await ruClose.click();
+    await expect(page.getByRole('dialog', { name: 'Отбросить несохранённые изменения?' })).toHaveCount(0);
+    await expect(drawer).toHaveCount(0);
+
+    await reopenRu();
+    await expect(field(page, 'Адрес')).toHaveValue('71 Harbor Lane');
+    await field(page, 'Адрес для счёта').fill('88 Черновик');
+    const ruCancel = page.getByRole('link', { name: 'Отмена', exact: true });
+    await expect(ruCancel).toBeVisible();
+    await expect(ruClose).toHaveCount(0);
+    await ruCancel.click();
+    const ruDiscard = page.getByRole('dialog', { name: 'Отбросить несохранённые изменения?' });
+    await expect(ruDiscard).toBeVisible();
+    await button(ruDiscard, 'Отбросить изменения').click();
+    await expect(drawer).toHaveCount(0);
+
+    await reopenRu();
+    await expect(field(page, 'Адрес')).toHaveValue('71 Harbor Lane');
+    await expect(field(page, 'Адрес для счёта')).toHaveValue(billingInitial);
+    await page.getByRole('link', { name: 'Закрыть', exact: true }).click();
+    await expect(drawer).toHaveCount(0);
+  } finally {
+    if (!page.isClosed() && await page.locator('html').getAttribute('lang') === 'ru') {
+      if (await drawer.count()) {
+        page.once('dialog', dialog => dialog.accept().catch(() => {}));
+        await page.goto('/panel').catch(() => {});
+      }
+      await page.locator('.flint-locale summary').click();
+      await button(page, 'English').click();
+      await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+    }
+  }
 });

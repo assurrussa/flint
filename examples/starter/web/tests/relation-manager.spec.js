@@ -154,7 +154,7 @@ test('manages stores and keeps the product photo and draft on mobile', async ({ 
   await tab(page, 'Product').click();
   await expect(product).toHaveValue('Desk Mat with stores');
   if (photos) await expect(page.locator('.flint-file-field').filter({ hasText: 'desk.png' })).toBeVisible();
-  await button(page, 'Save').click();
+  await button(page, 'Save all changes').click();
   await expect(page).toHaveURL(new RegExp(products + '$'));
 
   await page.setViewportSize({ width: 1280, height: 800 });

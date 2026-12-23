@@ -32,7 +32,7 @@ if (host && process.env.FLINT_TEST_CATALOG_HINTS === 'false') {
     const sku = host === 'shop' ? 'SHOP-001' : 'WH-001';
     const code = page.locator('[data-catalog-code]');
     const tags = page.locator('[data-catalog-tags]');
-    const save = page.getByRole('button', { name: 'Save', exact: true });
+    const save = page.locator('[data-flint-save]');
     await openProductEditor(page);
     await expect(code).toHaveValue(sku);
     const hint = page.locator('[data-catalog-hint]');
@@ -76,7 +76,7 @@ if (host && process.env.FLINT_TEST_CATALOG_HINTS === 'false') {
     await expect(code).toHaveValue('SUP-001');
     await code.fill('sup-2');
     await expect(code).toHaveValue('SUP-2');
-    await save.click();
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(page).toHaveURL(base + '/suppliers');
     await page.goto(base + '/suppliers/1/edit');
     await expect(code).toHaveValue('SUP-2');

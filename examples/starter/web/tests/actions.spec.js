@@ -194,7 +194,7 @@ test('refreshes both the order and its visible items when confirmation conflicts
   await other.goto(edit);
   await other.locator('tr.flint-repeat-row').getByLabel('Quantity').fill('19');
   await expect(other.getByLabel('Total', { exact: true })).toHaveText('RUB 3,800.00');
-  await button(other, 'Save').click();
+  await button(other, 'Save all changes').click();
   await expect(other).toHaveURL(new RegExp(orders + '$'));
   await other.close();
 

@@ -157,10 +157,16 @@ function Editor(props: FormProps & { nested?: NestedEditor }) {
   const formSlotProps = { ...props, resource, record: props.record, mode }
   const previewAside = photo && !formAsideSlots?.length && !props.hasRelations && !state.conflict &&
     (!!src || (saveInHeading && !!props.deleteUrl))
+  const hasIndependentSections = !!state.section && Object.keys(state.section.base.sections).length > 0
+  const saveLabel = t(hasIndependentSections ? 'Save all changes' : 'Save')
+  const closeInsteadOfCancel = !!background && !nested && hasIndependentSections
+    && !editorHasChanges(mode, state) && !state.conflict
+    && !state.section?.pending && !state.section?.conflicts.size
+  const leaveLabel = t(closeInsteadOfCancel ? 'Close' : 'Cancel')
   const save = !inlineOnly && props.submitUrl && <button className="flint-button" type="submit" data-flint-save=""
     form={saveInHeading ? 'flint-page-editor' : undefined}
     disabled={wholeFormBlocked(state) || !!state.conflict || !editorHasChanges(mode, state) || !editorUploadsReady(state)}>
-    <Icon name="check" />{t('Save')}
+    <Icon name="check" />{saveLabel}
   </button>
 
   const formElement = (
@@ -280,7 +286,7 @@ function Editor(props: FormProps & { nested?: NestedEditor }) {
               <Icon name="trash" />{t(resource.softDelete ? 'Move to trash' : 'Delete')}
             </button>}
             {nested ? <button type="button" className="flint-button flint-button-secondary" onClick={() => editor.dismiss()}>{t('Cancel')}</button>
-              : <a href={props.backUrl ?? resource.url} onClick={editor.leave}>{t('Cancel')}</a>}
+              : <a href={props.backUrl ?? resource.url} onClick={editor.leave}>{leaveLabel}</a>}
             {wizardPage ? <WizardActions {...wizardPage.controls} /> : !saveInHeading && save}
             {!inlineOnly && !wizardPage && props.hasRelations && !nested && props.submitUrl && <button className="flint-button flint-button-secondary"
               type="submit" data-continue="" disabled={wholeFormBlocked(state) || !editorUploadsReady(state)}>{t('Save and continue editing')}</button>}

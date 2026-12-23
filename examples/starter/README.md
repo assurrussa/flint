@@ -268,7 +268,7 @@ Open a draft from **Demo orders** in two tabs. In the first, change an item
 quantity, choose **Delivery**, enter an address and click **Save Shipping**.
 In the second tab enter a billing address and click **Save Billing**. Both
 addresses are saved. The new quantity and recalculated total remain a draft
-in the first tab until you click **Save**. Closing the form can discard that
+in the first tab until you click **Save all changes**. Closing the form can discard that
 draft while keeping both addresses.
 
 Change the billing address in both tabs and save one. When the second editor

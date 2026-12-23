@@ -67,6 +67,12 @@ const page = !background && !props.nested
 const saveInHeading = computed(() => page && props.mode === 'edit')
 const saveDisabled = computed(() => wholeFormBlocked(state.value) || !!state.value.conflict ||
   !editorHasChanges(props.mode, state.value) || !editorUploadsReady(state.value))
+const hasIndependentSections = computed(() => !!state.value.section && Object.keys(state.value.section.base.sections).length > 0)
+const saveLabel = computed(() => t(hasIndependentSections.value ? 'Save all changes' : 'Save'))
+const closeInsteadOfCancel = computed(() => !!background && !props.nested && hasIndependentSections.value
+  && !editorHasChanges(props.mode, state.value) && !state.value.conflict
+  && !state.value.section?.pending && !state.value.section?.conflicts.size)
+const leaveLabel = computed(() => t(closeInsteadOfCancel.value ? 'Close' : 'Cancel'))
 const expanded = shallowRef(false)
 const expandLabel = computed(() => t(expanded.value ? 'Restore editor width' : 'Expand editor'))
 const strip = shallowRef<HTMLElement>()
@@ -151,7 +157,7 @@ function apply(event: MouseEvent) {
                :target="link.newTab ? '_blank' : undefined" :rel="link.newTab ? 'noopener' : undefined"
                @click="link.newTab || editor.leave($event, link.url)">{{ localizedTitle(locale.language, link) }}</a>
             <button v-if="!inlineOnly && saveInHeading && submitUrl" class="flint-button" type="submit" form="flint-page-editor"
-                    data-flint-save="" :disabled="saveDisabled"><Icon name="check" />{{ t('Save') }}</button>
+                    data-flint-save="" :disabled="saveDisabled"><Icon name="check" />{{ saveLabel }}</button>
           </div>
           <button v-if="background?.surface === 'drawer' && layout?.size !== 'full'" type="button"
                   class="flint-icon-button flint-editor-expand" :aria-label="expandLabel" :title="expandLabel"
@@ -255,10 +261,10 @@ function apply(event: MouseEvent) {
                 <Icon name="trash" />{{ t(resource.softDelete ? 'Move to trash' : 'Delete') }}
               </button>
               <button v-if="nested" type="button" class="flint-button flint-button-secondary" @click="editor.dismiss()">{{ t('Cancel') }}</button>
-              <a v-else :href="backUrl ?? resource.url" @click="editor.leave">{{ t('Cancel') }}</a>
+              <a v-else :href="backUrl ?? resource.url" @click="editor.leave">{{ leaveLabel }}</a>
               <WizardActions v-if="wizardPage" v-bind="wizardPage.controls" />
               <button v-else-if="!inlineOnly && submitUrl && !saveInHeading" class="flint-button" type="submit" data-flint-save="" :disabled="saveDisabled">
-                <Icon name="check" />{{ t('Save') }}
+                <Icon name="check" />{{ saveLabel }}
               </button>
               <button v-if="!inlineOnly && !wizardPage && hasRelations && !nested && submitUrl" type="submit" class="flint-button flint-button-secondary"
                 data-continue="" :disabled="wholeFormBlocked(state) || !editorUploadsReady(state)">{{ t('Save and continue editing') }}</button>
