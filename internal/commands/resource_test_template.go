@@ -7,6 +7,7 @@ var resourceTestTemplate = template.Must(template.New("resource-test").Parse(`pa
 import (
 	"context"
 	"testing"
+	"testing/fstest"
 
 	laravel "go.laravel.com"
 	"go.laravel.com/laraveltest"
@@ -17,7 +18,13 @@ import (
 
 // Keep this user outside the authorized group when you add your staff policy.
 func Test{{.FuncName}}DeniesUnassignedStaff(t *testing.T) {
+	assets := fstest.MapFS{
+		"flint-manifest.json": &fstest.MapFile{Data: []byte(` + "`" + `{"client":"react","contract":9,"pages":["Flint/Root","Flint/Error","Flint/Resources/Index","Flint/Resources/Form"]}` + "`" + `)},
+		"app.js":              &fstest.MapFile{Data: []byte("export {}\n")},
+		"style.css":           &fstest.MapFile{Data: []byte("/* test */\n")},
+	}
 	panel := flint.New(flint.Config{
+		ClientFS: assets,
 		ResolvePrincipal: func(*web.Request) (flint.Principal, bool, error) {
 			return flint.Principal{Namespace: "staff", Subject: "unassigned"}, true, nil
 		},

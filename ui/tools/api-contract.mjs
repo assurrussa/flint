@@ -1,4 +1,4 @@
-import { execFileSync, spawnSync } from 'node:child_process'
+import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -53,7 +53,7 @@ function readExports(dir, entries, visit) {
   return { entries, exports, parameters }
 }
 
-export function manifest(dir, client, standalone = false, requireForm = false) {
+export function manifest(dir, client, standalone = false, requireForm = false, requireUI = false) {
   const id = 'flint-' + client + (standalone ? '-components' : '')
   const archive = join(dir, 'sdk', id + '.tgz')
   const sdk = JSON.parse(execFileSync('tar', ['-xOf', archive, 'package/package.json']))
@@ -71,11 +71,13 @@ export function manifest(dir, client, standalone = false, requireForm = false) {
   }
   const problems = []
   if (sdk.name !== '@assurrussa/' + id || !sdk.version) problems.push('Invalid SDK identity: ' + id)
+  const hasUI = requireUI || Object.hasOwn(sdk.exports ?? {}, './ui')
   if (standalone) {
     if (!keys.framework || Object.keys(sdk.peerDependencies).length !== 1 || Object.keys(sdk.dependencies ?? {}).length) {
       problems.push(id + ' must only require ' + client)
     }
-    for (const file of ['datagrid.css', 'form.css', 'ui.css']) {
+    const styles = hasUI ? ['datagrid.css', 'form.css', 'ui.css'] : ['datagrid.css', 'form.css']
+    for (const file of styles) {
       if (!files.has('package/' + file)) problems.push(id + ' missing ' + file)
     }
   }
@@ -84,7 +86,8 @@ export function manifest(dir, client, standalone = false, requireForm = false) {
   }
   // The two conditions can share a target. Validate each in this archive,
   // even when both revisions still expose the exact same export map.
-  const entries = standalone ? ['.', './datagrid', './ui'] : ['.', './build', './datagrid']
+  const entries = standalone ? ['.', './datagrid'] : ['.', './build', './datagrid']
+  if (standalone && hasUI) entries.push('./ui')
   if (standalone || requireForm || Object.hasOwn(sdk.exports ?? {}, './form')) entries.push('./form')
   for (const entry of entries) {
     for (const condition of ['types', 'import']) {
@@ -173,11 +176,22 @@ export function checkSDK(work, ui, client) {
   return compareEntries(work, ui, previous, current, before, after)
 }
 
+export function checkSDKAsync(work, ui, client) {
+  const base = join(work, 'base/ui')
+  const candidate = join(work, 'candidate')
+  const previous = manifest(base, client)
+  if (previous.problems.length) throw new Error('Invalid SDK base: ' + previous.problems.join(', '))
+  const current = manifest(candidate, client)
+  const before = sdkExports(base, client, previous.keys)
+  const after = sdkExports(candidate, client, current.keys)
+  return compareEntriesAsync(work, ui, previous, current, before, after)
+}
+
 // Compare the actual published type entry points as well as the source
 // inventory. Both trees resolve peers from the same pinned toolchain.
 export function checkPackedSDK(work, ui, baseUI, client, standalone) {
-  const previous = manifest(baseUI, client, standalone, true)
-  const current = manifest(ui, client, standalone, true)
+  const previous = manifest(baseUI, client, standalone, true, false)
+  const current = manifest(ui, client, standalone, true, standalone)
   if (previous.problems.length) throw new Error('Invalid comparison archive: ' + previous.problems.join(', '))
   const evidence = { before: previous.identity, after: current.identity }
   if (current.problems.length) {
@@ -195,16 +209,40 @@ export function checkPackedSDK(work, ui, baseUI, client, standalone) {
   return { ...compareEntries(work, ui, previous, current, before, after), evidence }
 }
 
-function compareEntries(work, ui, previous, current, before, after) {
-  const oldAPI = { ...before.exports, ...previous.keys }
-  const newAPI = { ...after.exports, ...current.keys }
-  const result = compare(oldAPI, newAPI)
+export async function checkPackedSDKAsync(work, ui, baseUI, client, standalone) {
+  const previous = manifest(baseUI, client, standalone, true, false)
+  const current = manifest(ui, client, standalone, true, standalone)
+  if (previous.problems.length) throw new Error('Invalid comparison archive: ' + previous.problems.join(', '))
+  const evidence = { before: previous.identity, after: current.identity }
+  if (current.problems.length) {
+    return { result: { ...compare(previous.keys, current.keys), status: 'breaking', diagnostics: current.problems }, evidence }
+  }
+  const unpack = (item, path) => {
+    const dir = join(work, path)
+    mkdirSync(dir, { recursive: true })
+    execFileSync('tar', ['-xzf', item.archive, '-C', dir, '--strip-components=1'])
+    const entries = Object.fromEntries(item.entries.map(key => [key, item.keys['exports:' + key + ':types'].slice(2)]))
+    return readExports(dir, entries)
+  }
+  const before = unpack(previous, 'base/ui')
+  const after = unpack(current, 'candidate')
+  return { ...await compareEntriesAsync(work, ui, previous, current, before, after), evidence }
+}
+
+function writeCompareConfig(work, ui, before, after) {
   writeFileSync(join(work, 'compare.ts'), probes(before, after))
   writeFileSync(join(work, 'tsconfig.json'), JSON.stringify({
     extends: join(ui, 'tsconfig.json'),
     compilerOptions: { paths: {} },
     include: ['compare.ts', 'candidate/src/shared/virtual.d.ts'],
   }))
+}
+
+function compareEntries(work, ui, previous, current, before, after) {
+  const oldAPI = { ...before.exports, ...previous.keys }
+  const newAPI = { ...after.exports, ...current.keys }
+  const result = compare(oldAPI, newAPI)
+  writeCompareConfig(work, ui, before, after)
   const check = spawnSync(join(ui, 'node_modules/.bin/vue-tsc'), ['--noEmit', '--pretty', 'false'], { cwd: work, encoding: 'utf8' })
   if (check.error || check.signal) throw check.error || new Error('vue-tsc interrupted')
   if (check.status || current.problems.length) {
@@ -212,4 +250,26 @@ function compareEntries(work, ui, previous, current, before, after) {
     result.diagnostics = [...current.problems, ...(check.stdout + check.stderr).split('\n').slice(0, 24)]
   }
   return { result, before: oldAPI, after: newAPI }
+}
+
+function compareEntriesAsync(work, ui, previous, current, before, after) {
+  const oldAPI = { ...before.exports, ...previous.keys }
+  const newAPI = { ...after.exports, ...current.keys }
+  const result = compare(oldAPI, newAPI)
+  writeCompareConfig(work, ui, before, after)
+  return new Promise((resolve, reject) => {
+    const child = spawn(join(ui, 'node_modules/.bin/vue-tsc'), ['--noEmit', '--pretty', 'false'], { cwd: work, stdio: ['ignore', 'pipe', 'pipe'] })
+    const chunks = []
+    child.stdout.on('data', chunk => chunks.push(chunk))
+    child.stderr.on('data', chunk => chunks.push(chunk))
+    child.on('error', reject)
+    child.on('close', (code, signal) => {
+      if (signal) return reject(new Error('vue-tsc interrupted'))
+      if (code || current.problems.length) {
+        result.status = 'breaking'
+        result.diagnostics = [...current.problems, ...Buffer.concat(chunks).toString('utf8').split('\n').slice(0, 24)]
+      }
+      resolve({ result, before: oldAPI, after: newAPI })
+    })
+  })
 }

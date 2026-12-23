@@ -1,5 +1,5 @@
 """Run an exact-tree release rehearsal without publishing or using application data."""
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait as wait_futures
 from contextlib import nullcontext
 from datetime import datetime, timezone
 import hashlib
@@ -301,7 +301,7 @@ def environment(report, work):
                FLINT_RELEASE_MODE=report['mode'], GOTOOLCHAIN='local', GOENV='off', NO_COLOR='1')
     jobs = concurrency(env)
     if jobs > 1:
-        env.setdefault('GOMAXPROCS', str(max(2, (os.cpu_count() or 1) // jobs)))
+        env.setdefault('GOMAXPROCS', str(max(3, (os.cpu_count() or 1) // min(jobs, 4))))
     if report['mode'] == 'published':
         env.update(report['requestedAdapters'], FLINT_RELEASE=report['tag'])
     return env
@@ -394,16 +394,44 @@ def run_checks(report, directory):
 
     rows = {row['name']: row for row in report['checks']}
     # Wait for check-all to release Starter's web/dist and the Vite cache
-    # before client compatibility rebuilds assets or API consumers use Vite.
-    # Leave a fourth slot for the second upgrade path on larger machines.
-    with ThreadPoolExecutor(max_workers=min(jobs, 3)) as pool:
-        suite = pool.submit(run, rows.pop('check-all'))
-        for name in ('test-import-restart', 'coverage-root', 'coverage-all', 'check-api', 'test-integrations'):
-            run(rows.pop(name))
-        suite.result()
-        longest = ['test-upgrade-matrix', 'test-api-consumers', 'test-first-login', 'test-sso']
-        remaining = [rows.pop(name) for name in longest] + list(rows.values())
-        list(pool.map(run, remaining))
+    # before client compatibility rebuilds assets, SSO runs, or API consumers use Vite.
+    # Start long independent checks (upgrade matrix, coverage, integrations, first-login)
+    # concurrently alongside check-all so they finish before Phase 2 begins.
+    after_check_all = {'test-api-consumers', 'test-client-compatibility', 'test-sso', 'test-generated-components'}
+    phase1 = [
+        'check-all', 'test-upgrade-matrix', 'test-import-restart',
+        'coverage-all', 'test-integrations', 'test-first-login',
+        'coverage-root', 'check-api',
+    ]
+    phase2 = ['test-api-consumers', 'test-client-compatibility', 'test-sso', 'test-generated-components']
+    pending = (
+        [rows.pop(name) for name in phase1 if name in rows]
+        + [rows.pop(name) for name in phase2 if name in rows]
+        + list(rows.values())
+    )
+    max_workers = min(jobs, 4)
+    in_flight = {}
+    check_all_done = False
+    with ThreadPoolExecutor(max_workers=max_workers) as pool:
+        while pending or in_flight:
+            while len(in_flight) < max_workers and pending:
+                if check_all_done:
+                    # Prioritize post-check-all checks as soon as the barrier opens.
+                    candidate = next((row for row in pending if row['name'] in after_check_all), pending[0])
+                else:
+                    candidate = next((row for row in pending if row['name'] not in after_check_all), None)
+                if candidate is None:
+                    break
+                pending.remove(candidate)
+                in_flight[pool.submit(run, candidate)] = candidate['name']
+            if not in_flight:
+                break
+            done_futs, _ = wait_futures(in_flight, return_when=FIRST_COMPLETED)
+            for fut in done_futs:
+                finished = in_flight.pop(fut)
+                fut.result()
+                if finished == 'check-all':
+                    check_all_done = True
 
 
 def main():

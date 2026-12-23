@@ -1,5 +1,6 @@
 """B2. Install the optional Flint modules as independent Go consumers."""
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 import os
@@ -8,6 +9,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import threading
 
 from fixture_env import fixture_environment
 from release_policy import PINS, shared_dependencies
@@ -195,37 +197,68 @@ def check(work, report, source=ROOT, release=None):
         env.update(GOPROXY=f"{proxy},{cache}," + env.get('GOPROXY', 'https://proxy.golang.org'),
                    GONOSUMDB=CORE)
 
-    cases = [('core', {CORE: versions[CORE]}, {CORE: versions[CORE]})]
+    cases = [('starter', versions, versions), ('joint', versions, versions)]
     cases.extend((module.split('/')[-1], {module: versions[module]}, pins) for module, pins in singles.items())
-    cases.extend((name, versions, versions) for name in ('joint', 'starter'))
-    for name, direct, expected in cases:
-        print('Checking', name, flush=True)
+    cases.append(('core', {CORE: versions[CORE]}, {CORE: versions[CORE]}))
+    # Keep analytics early in parallel execution because it exercises Go tests.
+    cases.sort(key=lambda item: (0 if item[0] in ('starter', 'joint', 'analytics') else 1, item[0]))
+
+    serial = os.environ.get('FLINT_TEST_SERIAL') == '1'
+    lock = threading.Lock()
+
+    def run_case_item(item):
+        name, direct, expected = item
+        with lock:
+            print('Checking', name, flush=True)
         app = work / name
-        cache_name = name if release else 'local'
+        cache_name = name if (release or not serial) else 'local'
         case = dict(env, GOMODCACHE=str(work / ('cache-' + cache_name)), GOPATH=str(work / ('go-' + cache_name)))
         prepare(app, case, report['commit'], direct, archives, source, release)
         selected, shared = install(app, case, expected, archives)
-        report.setdefault('dependencies', {})[name] = shared
-        report['consumers'][name] = selected
-        print('Selected', selected, flush=True)
+        checks = []
         if name == 'analytics':
             exercise(app, case, ANALYTICS, ['TestReportLifecycle', 'TestServiceAccounts', 'TestConsent', 'TestSiteAccess',
                                            'TestRefreshDisconnect', 'TestSearchIndependent'])
         if name == 'joint':
             upload = 'TestModuleResumesExternalResourceAndFinalizesAfterLastPatch'
             exercise(app, case, UPLOADS, [upload, upload + '/other-editor', upload + '/other-namespace'])
-            report['checks'].append({'criteria': ['B2.2'], 'status': 'pass'})
+            checks.append({'criteria': ['B2.2'], 'status': 'pass'})
         if name == 'starter':
             result = {'criteria': ['B2.1'], 'status': 'pass' if published else 'unverified', 'published': published}
             if not published:
                 result['reason'] = 'Local install only. External release tags are required.'
-            report['checks'].append(result)
-            exercise(app, case, '.', ['TestReleaseMediaResizer/react', 'TestReleaseMediaResizer/vue'])
-            report['checks'].append({'criteria': ['B2.3'], 'status': 'pass', 'processor': 'loopback'})
-            exercise(app, case, CORE + '/e2etest', ['TestRemoteMCPGrant/sqlite'], subtest='sqlite')
-            exercise(app, case, '.', ['TestStarterRemoteMCP/remote', 'TestStarterRemoteMCP/both',
-                                       'TestReleaseMCPDisabled/react', 'TestReleaseMCPDisabled/vue'])
-            report['checks'].append({'criteria': ['B2.4'], 'status': 'pass', 'issuer': 'loopback'})
+            checks.append(result)
+            starter_runs = [
+                ('.', ['TestReleaseMediaResizer/react', 'TestReleaseMediaResizer/vue'], None),
+                (CORE + '/e2etest', ['TestRemoteMCPGrant/sqlite'], 'sqlite'),
+                ('.', ['TestStarterRemoteMCP/remote', 'TestStarterRemoteMCP/both',
+                       'TestReleaseMCPDisabled/react', 'TestReleaseMCPDisabled/vue'], None),
+            ]
+            if serial:
+                for pkg, tests, subtest in starter_runs:
+                    exercise(app, case, pkg, tests, subtest=subtest)
+            else:
+                with ThreadPoolExecutor(max_workers=len(starter_runs)) as subpool:
+                    futs = [subpool.submit(exercise, app, case, pkg, tests, subtest) for pkg, tests, subtest in starter_runs]
+                    for fut in futs:
+                        fut.result()
+            checks.append({'criteria': ['B2.3'], 'status': 'pass', 'processor': 'loopback'})
+            checks.append({'criteria': ['B2.4'], 'status': 'pass', 'issuer': 'loopback'})
+        with lock:
+            report.setdefault('dependencies', {})[name] = shared
+            report['consumers'][name] = selected
+            report['checks'].extend(checks)
+            print('Selected', selected, flush=True)
+
+    if serial:
+        for item in cases:
+            run_case_item(item)
+    else:
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            futs = [pool.submit(run_case_item, item) for item in cases]
+            for fut in futs:
+                fut.result()
+    report['checks'].sort(key=lambda row: row['criteria'])
     if published:
         verify_published_refs(work, env, versions, expected_refs)
         for path, version in versions.items():
@@ -267,18 +300,31 @@ def main():
     result = {'schemaVersion': 1, 'mode': mode, 'commit': commit, 'status': 'fail'}
     filename = 'rehearsal.json' if args.rehearse_rc else 'integrations.json'
     try:
-        if not args.rehearse_rc:
-            result, _ = run(mode, commit)
-        if mode == 'local':
+        serial = os.environ.get('FLINT_TEST_SERIAL') == '1'
+        if not args.rehearse_rc and mode == 'local' and not serial:
             versions = next_candidate(output(ROOT, None, 'git', 'tag', '--list').splitlines())
             print('Rehearsing', versions[CORE], 'with isolated tags', flush=True)
-            candidate, patches = run(mode, commit, versions)
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                local_fut = pool.submit(run, mode, commit)
+                rc_fut = pool.submit(run, mode, commit, versions)
+                result, _ = local_fut.result()
+                candidate, patches = rc_fut.result()
             if next_candidate(output(ROOT, None, 'git', 'tag', '--list').splitlines()) != versions:
                 raise SystemExit('RC tags changed during the rehearsal')
-            if args.rehearse_rc:
-                result = candidate
-            else:
-                result['candidate'] = candidate
+            result['candidate'] = candidate
+        else:
+            if not args.rehearse_rc:
+                result, _ = run(mode, commit)
+            if mode == 'local':
+                versions = next_candidate(output(ROOT, None, 'git', 'tag', '--list').splitlines())
+                print('Rehearsing', versions[CORE], 'with isolated tags', flush=True)
+                candidate, patches = run(mode, commit, versions)
+                if next_candidate(output(ROOT, None, 'git', 'tag', '--list').splitlines()) != versions:
+                    raise SystemExit('RC tags changed during the rehearsal')
+                if args.rehearse_rc:
+                    result = candidate
+                else:
+                    result['candidate'] = candidate
         if output(ROOT, None, 'git', 'rev-parse', 'HEAD') != commit:
             raise SystemExit('HEAD changed during integration checks')
         if directory and mode == 'local':
