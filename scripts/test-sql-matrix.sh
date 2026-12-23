@@ -368,6 +368,7 @@ trap 'exit 143' TERM
 # Step 1: Fail-fast preflight for all selected external SQL fixtures.
 preflight_sql_fixtures() {
     sql_checked=0
+    preflight_jobs=""
     for engine in $engines; do
         [ "$engine" != "sqlite" ] || continue
         seen_dbs=""
@@ -391,24 +392,50 @@ preflight_sql_fixtures() {
             if [ "$dry_run" = 1 ]; then
                 printf '[dry-run] preflight %s (%s/%s, db=%s)\n' "$var" "$engine" "$client" "$dbname"
             else
-                printf 'Preflight: checking %s (%s/%s) is reachable and empty...\n' "$var" "$engine" "$client"
-                log="$tmpdir/preflight-$engine-$client.log"
-                if ! (
-                    cd "$workspace/examples/starter" && \
-                    FLINT_TEST_SQL_FIXTURE="$var" \
-                    DATABASE_URL="$dsn" \
-                    FLINT_TEST_CHECK_BROWSER_DB=1 \
-                    "$GO" test -count=1 -v -run '^TestCheckBrowserDatabase$' .
-                ) >"$log" 2>&1 || ! grep -q '^--- PASS: TestCheckBrowserDatabase (' "$log"; then
-                    printf 'Preflight FAILED for %s (%s/%s):\n' "$var" "$engine" "$client" >&2
-                    cat "$log" >&2
-                    return 1
-                fi
+                preflight_jobs="${preflight_jobs}${preflight_jobs:+ }${engine}:${client}:${var}"
             fi
             sql_checked=$((sql_checked + 1))
         done
     done
     if [ "$sql_checked" -gt 0 ] && [ "$dry_run" = 0 ]; then
+        preflight_bin="$tmpdir/preflight.test"
+        "$GO" -C "$workspace/examples/starter" test -c -o "$preflight_bin" .
+        pids=""
+        for entry in $preflight_jobs; do
+            engine="${entry%%:*}"
+            rest="${entry#*:}"
+            client="${rest%%:*}"
+            var="${rest#*:}"
+            dsn="$(printenv "$var")"
+            printf 'Preflight: checking %s (%s/%s) is reachable and empty...\n' "$var" "$engine" "$client"
+            log="$tmpdir/preflight-$engine-$client.log"
+            (
+                cd "$workspace/examples/starter" && \
+                FLINT_TEST_SQL_FIXTURE="$var" \
+                DATABASE_URL="$dsn" \
+                FLINT_TEST_CHECK_BROWSER_DB=1 \
+                "$preflight_bin" -test.count=1 -test.v -test.run '^TestCheckBrowserDatabase$'
+            ) >"$log" 2>&1 &
+            pids="${pids}${pids:+ }$!:${engine}:${client}:${var}"
+        done
+        preflight_failed=0
+        for entry in $pids; do
+            pid="${entry%%:*}"
+            rest="${entry#*:}"
+            engine="${rest%%:*}"
+            rest="${rest#*:}"
+            client="${rest%%:*}"
+            var="${rest#*:}"
+            log="$tmpdir/preflight-$engine-$client.log"
+            if ! wait "$pid" || ! grep -q '^--- PASS: TestCheckBrowserDatabase (' "$log"; then
+                printf 'Preflight FAILED for %s (%s/%s):\n' "$var" "$engine" "$client" >&2
+                cat "$log" >&2
+                preflight_failed=1
+            fi
+        done
+        if [ "$preflight_failed" -ne 0 ]; then
+            return 1
+        fi
         printf 'Preflight passed: %d disposable SQL database(s) verified empty.\n' "$sql_checked"
     fi
 }
@@ -552,22 +579,75 @@ if [ "$suite_mode" = "starter" ]; then
         export FLINT_TEST_STARTER_BIN="$tmpdir/starter"
     fi
 
-    for engine in $engines; do
-        printf '\n--- Running %s on %s (%s) ---\n' "$suite" "$engine" "$clients_csv"
-        report="$tmpdir/report-$engine.json"
-        rm -f "$report"
-        rc=0
-        env "$suite_env_var=$engine" \
-            FLINT_TEST_CLIENTS="$clients_csv" \
-            PLAYWRIGHT_JSON_OUTPUT_NAME="$report" \
-            "$NPM" --prefix "$workspace/examples/starter/web" run test:browser -- --reporter=list,json || rc=$?
-        if ! ingest_playwright_report "$report" "$engine" "$clients" "$rc"; then
-            overall_status=1
-            if [ "$keep_going" = 0 ]; then
-                break
+    engine_count=0
+    for _e in $engines; do engine_count=$((engine_count + 1)); done
+
+    if [ "$engine_count" -gt 1 ] && [ "${FLINT_TEST_SERIAL:-0}" != 1 ]; then
+        ports_raw="$(python3 - "$engine_count" <<'PY'
+import socket, sys
+n = int(sys.argv[1]) * 2
+socks = []
+try:
+    out = []
+    for _ in range(n):
+        s = socket.socket()
+        s.bind(('127.0.0.1', 0))
+        socks.append(s)
+        out.append(str(s.getsockname()[1]))
+    print(' '.join(out))
+finally:
+    for s in socks:
+        s.close()
+PY
+)"
+        set -- $ports_raw
+        base_profile="${FLINT_CHECK_PROFILE:-sqlmatrix_$$}"
+        pids=""
+        for engine in $engines; do
+            rport="$1"; vport="$2"; shift 2
+            report="$tmpdir/report-$engine.json"
+            log="$tmpdir/engine-$engine.log"
+            rm -f "$report"
+            (
+                env "$suite_env_var=$engine" \
+                    FLINT_TEST_CLIENTS="$clients_csv" \
+                    FLINT_REACT_PORT="$rport" \
+                    FLINT_VUE_PORT="$vport" \
+                    FLINT_CHECK_PROFILE="${base_profile}_${engine}" \
+                    PLAYWRIGHT_JSON_OUTPUT_NAME="$report" \
+                    "$NPM" --prefix "$workspace/examples/starter/web" run test:browser -- --reporter=list,json
+            ) >"$log" 2>&1 &
+            pids="${pids}${pids:+ }$!:${engine}"
+        done
+        for entry in $pids; do
+            pid="${entry%%:*}"
+            engine="${entry#*:}"
+            rc=0
+            wait "$pid" || rc=$?
+            printf '\n--- Running %s on %s (%s) ---\n' "$suite" "$engine" "$clients_csv"
+            cat "$tmpdir/engine-$engine.log"
+            if ! ingest_playwright_report "$tmpdir/report-$engine.json" "$engine" "$clients" "$rc"; then
+                overall_status=1
             fi
-        fi
-    done
+        done
+    else
+        for engine in $engines; do
+            printf '\n--- Running %s on %s (%s) ---\n' "$suite" "$engine" "$clients_csv"
+            report="$tmpdir/report-$engine.json"
+            rm -f "$report"
+            rc=0
+            env "$suite_env_var=$engine" \
+                FLINT_TEST_CLIENTS="$clients_csv" \
+                PLAYWRIGHT_JSON_OUTPUT_NAME="$report" \
+                "$NPM" --prefix "$workspace/examples/starter/web" run test:browser -- --reporter=list,json || rc=$?
+            if ! ingest_playwright_report "$report" "$engine" "$clients" "$rc"; then
+                overall_status=1
+                if [ "$keep_going" = 0 ]; then
+                    break
+                fi
+            fi
+        done
+    fi
 else
     # Packaged consumer suite (builds consumer binary and React/Vue SDK bundles once).
     rc=0

@@ -1,5 +1,6 @@
 """Compile the documentation examples against the shipped React and Vue SDKs."""
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -112,10 +113,22 @@ if __name__ == '__main__':
             result = exercise(work, args.source.resolve(), browser_check)
             args.upgrade_report.write_text(json.dumps(result, indent=2) + '\n')
         elif args.components:
-            for name in ('minimum', 'current'):
-                for client in ('react', 'vue'):
-                    component_app(work / name, client, name == 'minimum')
+            serial = os.environ.get('FLINT_TEST_SERIAL') == '1'
+            def run_tier(name):
+                minimum = name == 'minimum'
+                if serial:
+                    for client in ('react', 'vue'):
+                        component_app(work / name, client, minimum)
+                else:
+                    with ThreadPoolExecutor(max_workers=2) as pool:
+                        list(pool.map(lambda c: component_app(work / name, c, minimum), ('react', 'vue')))
                 browser_check(work / name, 'components-' + name)
+            if serial:
+                for name in ('minimum', 'current'):
+                    run_tier(name)
+            else:
+                with ThreadPoolExecutor(max_workers=2) as pool:
+                    list(pool.map(run_tier, ('minimum', 'current')))
         else:
             build(work, args.output, args.source.resolve())
             if args.browser:

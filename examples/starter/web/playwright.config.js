@@ -34,6 +34,8 @@ const monitoring = process.env.FLINT_TEST_MONITORING === '1';
 const messages = process.env.FLINT_TEST_MESSAGES === '1';
 const profiles = process.env.FLINT_TEST_ADMIN_PROFILES === '1';
 const profileEditor = docs || process.env.FLINT_TEST_PROFILE_EDITOR === '1';
+const appearanceOnly = process.env.FLINT_TEST_APPEARANCE_ONLY === '1';
+const skipAppearance = process.env.FLINT_TEST_SKIP_APPEARANCE === '1';
 const bundleProfile = ['1', 'baseline'].includes(process.env.FLINT_TEST_BUNDLE_PROFILE);
 const independent = bundleProfile || docs || messages || monitoring || adminDirectory || process.env.FLINT_TEST_INDEPENDENT_AUTH === '1';
 if (independent && !process.env.FLINT_TEST_SETUP_TOKEN) {
@@ -92,11 +94,15 @@ if (engine && engine !== 'sqlite') {
   if (targets.some(target => !target.sqlFixture)) throw new Error('Missing browser database fixture');
 }
 
-// Directory profiles use a separate server and database per client. Keep
-// each project serial, including files that share an owner or queue. The
-// default suite tests both hosts from one page. Keep it and the multi-tab
-// section conflict scenarios sequential.
-const parallelClients = adminDirectory && !sections && !docs && !bundleProfile && !stockDist &&
+// Every profile except the cross-host appearance check uses a separate server
+// and database per client. Keep each project serial while running React and Vue
+// concurrently. Multi-tab section conflict scenarios stay sequential.
+const defaultSuite = !bundleProfile && !actionForms && !batchEdit && !staffProfiles && !treePicker && !gallery &&
+  !sections && !docs && !profileEditor && !preferences && !messages && !monitoring && !relations && !actions &&
+  !imports && !commands && !operations && !remote && !mcp && !wizard && !modelFields && !inspector && !orders &&
+  !posts && !adminDirectory && !independent && !profiles && !appearanceOnly;
+const parallelClients = !sections && !docs && !bundleProfile && !stockDist && !appearanceOnly &&
+  !(defaultSuite && !skipAppearance) &&
   !Object.keys(process.env).some(key => key.startsWith('FLINT_TEST_') && key.includes('SCREENSHOT')) &&
   process.env.FLINT_TEST_SERIAL !== '1';
 
@@ -109,6 +115,7 @@ export default defineConfig({
   ...(stage && {outputDir: `./test-results/${stage}`}),
   testDir: './tests',
   ...(bundleProfile ? {testMatch: '**/bundle-profile.spec.js'} :
+    appearanceOnly ? {testMatch: '**/appearance.spec.js'} :
     actionForms ? {testMatch: '**/action-forms.spec.js'} :
     batchEdit ? {testMatch: '**/batch-edit.spec.js'} :
     staffProfiles ? {testMatch: '**/staff-profiles.spec.js'} :
@@ -132,7 +139,7 @@ export default defineConfig({
     posts ? {testMatch: '**/posts.spec.js'} :
     adminDirectory ? {testMatch: '**/administrator-directory.spec.js'} : independent
     ? {testMatch: '**/accounts.spec.js'} : profiles ? {testMatch: '**/admin-profile.spec.js'} : {
-      testIgnore: ['**/minimal.spec.js', '**/bundle-profile.spec.js', '**/screenshots.spec.js', '**/profile-editor.spec.js', '**/accounts.spec.js', '**/administrator-directory.spec.js', '**/posts.spec.js', '**/relation-manager.spec.js', '**/monitoring.spec.js',
+      testIgnore: [...(skipAppearance ? ['**/appearance.spec.js'] : []), '**/minimal.spec.js', '**/bundle-profile.spec.js', '**/screenshots.spec.js', '**/profile-editor.spec.js', '**/accounts.spec.js', '**/administrator-directory.spec.js', '**/posts.spec.js', '**/relation-manager.spec.js', '**/monitoring.spec.js',
         '**/collections.spec.js', '**/actions.spec.js', '**/action-forms.spec.js', '**/batch-edit.spec.js', '**/staff-profiles.spec.js', '**/tree-picker.spec.js', '**/gallery.spec.js', '**/exports.spec.js', '**/history.spec.js', '**/imports.spec.js', '**/orders.spec.js', '**/inspector.spec.js', '**/model-fields.spec.js', '**/wizard.spec.js', '**/sections.spec.js',
         '**/operations.spec.js', '**/mcp*.spec.js', '**/richtext.spec.js', '**/richtext_media.spec.js', '**/admin-profile.spec.js', '**/slug.spec.js'],
     }),
@@ -152,6 +159,7 @@ export default defineConfig({
     gracefulShutdown: { signal: "SIGTERM", timeout: 5_000 },
     env: {
       APP_ENV: 'local',
+      BCRYPT_ROUNDS: '4',
       FLINT_DEMO_AI: String((!!sections && process.env.FLINT_TEST_MANUAL_TRANSLATIONS !== '1') || posts),
       FLINT_TEST_NAME_TRANSLATION: sections && process.env.FLINT_TEST_MANUAL_TRANSLATIONS === '1'
         ? process.env.FLINT_TEST_TRANSLATION_RULE ?? 'fallback' : '',

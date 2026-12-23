@@ -35,19 +35,19 @@ def plan(sql, video):
     if sql:
         preflight += ['check-go-sql-fixtures', 'check-section-sql-fixtures', 'check-action-form-sql-fixtures']
         stages += ['test-integration-db']
-    stages += [PREFIX + 'STANDARD', PREFIX + 'SECTIONS', 'test-ui', 'vet', 'lint',
-               'test-upload-consumer', 'ui-check-generated', 'test-accessibility', 'test-components',
-               'test-backoffice', 'test-analytics', 'test-health', 'test-browser-minimal',
-               'test-datagrid', 'test-panel-request', 'fmt-check']
+    stages += [PREFIX + 'STANDARD', PREFIX + 'SECTIONS', 'lint']
     if video:
         stages += [PREFIX + 'VIDEO']
+    stages += ['test-ui', 'ui-check-generated', 'test-accessibility', 'test-upload-consumer',
+               'test-backoffice', 'test-components', 'vet', 'test-health', 'test-browser-minimal',
+               'test-analytics', 'test-datagrid', 'test-panel-request', 'fmt-check']
     stages += [PREFIX + name for name in PROFILES]
     return preflight, ['check-starter'], stages
 
 
 def concurrency(env):
     cpus = os.cpu_count() or 1
-    value = env.get('FLINT_CHECK_JOBS', str(min(5, max(1, cpus // 3))))
+    value = env.get('FLINT_CHECK_JOBS', str(min(8, max(2, cpus // 2))))
     if not value.isdecimal() or not 1 <= int(value) <= 8:
         raise SystemExit('FLINT_CHECK_JOBS must be an integer from 1 to 8')
     return 1 if env.get('FLINT_TEST_SERIAL') == '1' else int(value)
@@ -105,12 +105,13 @@ def stage_env(base, name, work, allocated):
     return env
 
 
-def runnable(name, running):
+def runnable(name, running, jobs=5):
     if name in VITE and VITE.intersection(running):
         return False
-    # A profile can use two Chromium workers. Leave room for the clean
-    # consumer and the standalone browser checks on a development machine.
-    return not name.startswith(PREFIX) or sum(job.startswith(PREFIX) for job in running) < 3
+    # Allow up to 4 concurrent browser profiles on larger machines while keeping
+    # room for Go/lint/consumer stages.
+    browser_cap = min(4, max(2, jobs - 2))
+    return not name.startswith(PREFIX) or sum(job.startswith(PREFIX) for job in running) < browser_cap
 
 
 def stop_children(running):
@@ -139,7 +140,7 @@ def run_batch(names, env, work, report, start, allocated):
             for name in pending.copy():
                 if len(running) == report['jobs']:
                     break
-                if not runnable(name, running):
+                if not runnable(name, running, report['jobs']):
                     continue
                 child = stage_env(env, name, work, allocated)
                 print('Starting stage', name, flush=True)
@@ -178,7 +179,7 @@ def main(sql, docker=False):
     for key in ('FLINT_TEST_STARTER_BIN', 'FLINT_TEST_FIXTURE_BIN', 'FLINT_TEST_BROWSER_ASSETS_READY'):
         env.pop(key, None)
     if jobs > 1:
-        env.setdefault('GOMAXPROCS', str(max(2, (os.cpu_count() or 1) // jobs)))
+        env.setdefault('GOMAXPROCS', str(max(2, (os.cpu_count() or 1) // min(jobs, 3))))
     fixtures = nullcontext({})
     if docker:
         from release_fixtures import databases

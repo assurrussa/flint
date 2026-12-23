@@ -805,28 +805,30 @@ function states() {
 }
 
 async function checkStates(client, width, theme, extras) {
-  for (const [name, state, patch, visible, absent] of states()) {
-    const page = 'Flint/' + name
-    if (!selected.includes(page)) continue
-    const p = await view(client, width, page, theme, { ...extras, ...patch }, name === 'Notifications' ? state : '')
-    try {
-      if (visible) await p.locator(visible).first().waitFor({ state: 'visible', timeout: 4000 })
-      if (absent && await p.locator(absent).count()) throw Error('Unexpected controls: ' + absent)
-      if (await p.evaluate(() => document.documentElement.scrollWidth > innerWidth)) throw Error('Page overflow')
-      await capture(p, [client, width, page.replaceAll('/', '-'), state].join('-'))
-      tested++
-    } catch (error) {
-      failures.push([client, page, state, width, error.message])
-    } finally {
-      await p.close()
-    }
+  const matched = states().filter(([name]) => selected.includes('Flint/' + name))
+  for (let i = 0; i < matched.length; i += concurrency) {
+    await Promise.all(matched.slice(i, i + concurrency).map(async ([name, state, patch, visible, absent]) => {
+      const page = 'Flint/' + name
+      const p = await view(client, width, page, theme, { ...extras, ...patch }, name === 'Notifications' ? state : '')
+      try {
+        if (visible) await p.locator(visible).first().waitFor({ state: 'visible', timeout: 4000 })
+        if (absent && await p.locator(absent).count()) throw Error('Unexpected controls: ' + absent)
+        if (await p.evaluate(() => document.documentElement.scrollWidth > innerWidth)) throw Error('Page overflow')
+        await capture(p, [client, width, page.replaceAll('/', '-'), state].join('-'))
+        tested++
+      } catch (error) {
+        failures.push([client, page, state, width, error.message])
+      } finally {
+        await p.close()
+      }
+    }))
   }
 }
 
 const widths = [...new Set((process.env.FLINT_UX_WIDTHS || '320,360,390,430,768,1024,1280,1440,1920,2560')
   .split(',')
   .map(width => Math.floor(Number(width) / zoom)))]
-const concurrency = Number(process.env.FLINT_UX_CONCURRENCY || 3)
+const concurrency = Number(process.env.FLINT_UX_CONCURRENCY || (process.env.FLINT_TEST_SERIAL === '1' ? 1 : 6))
 if (!Number.isInteger(concurrency) || concurrency < 1) throw Error('Invalid concurrency')
 if (!widths.length || widths.some(w => !Number.isInteger(w) || w < 1)) throw Error('Invalid widths')
 const selected = pages.filter((page) => new RegExp(process.env.FLINT_UX_PAGES || '.').test(page))

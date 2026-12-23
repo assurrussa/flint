@@ -5,9 +5,9 @@
   "sideEffects": ["**/*.css", "./src/native/session-history.js"],
   "type": "module",
   "scripts": {
-    "check": "vue-tsc --noEmit && node --test tools/*.test.ts",
+    "check": "node tools/check.mjs",
     "typecheck:fast": "vue-tsc --noEmit --incremental --tsBuildInfoFile node_modules/.cache/flint-fast.tsbuildinfo",
-    "build": "vite build --mode react && vite build --mode vue",
+    "build": "node tools/build-clients.mjs",
     "pack-sdk": "node tools/pack.mjs"
   },
   "dependencies": {

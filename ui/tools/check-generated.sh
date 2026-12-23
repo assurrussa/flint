@@ -34,6 +34,7 @@ cp "$consumer"/TrainingDesk.* "$consumer"/trainingSchedule.ts "$stage/consumer/"
 cp -R "$consumer"/pages/. "$stage/consumer/pages/"
 cp -R "$consumer/../catalog/ui" "$stage/consumer/catalog"
 cp -R "$ui/src/shared/examples" "$stage/consumer/examples"
+pids=""
 for client in react vue; do
   case "$client" in
     react) extension=tsx ;;
@@ -62,7 +63,7 @@ import { catalog } from './catalog/$client/index.mjs'
 const extension: FlintExtension = catalog
 TS
   # Pass 1: Consumer tsconfig deliberately omits allowImportingTsExtensions to prove compiled ESM .d.ts works cleanly.
-  cat > "$stage/consumer/tsconfig.json" <<JSON
+  cat > "$stage/consumer/tsconfig.$client.json" <<JSON
 {
   "compilerOptions": {
     "target": "ES2022",
@@ -79,7 +80,6 @@ TS
   "include": ["$client-public.ts", "*.$extension", "examples/*.$extension", "pages/**/*.$extension", "catalog/$client"]
 }
 JSON
-  "$ui/node_modules/.bin/vue-tsc" --project "$stage/consumer" --noEmit
 
   # Pass 2: Verify exact export parity between monorepo source and compiled npm package declarations.
   cat > "$stage/consumer/$client-parity.ts" <<TS
@@ -89,12 +89,30 @@ type AssertNever<T extends never> = T
 type Missing = AssertNever<Exclude<keyof typeof Source, keyof typeof Published>>
 type Extra = AssertNever<Exclude<keyof typeof Published, keyof typeof Source>>
 TS
-  cat > "$stage/consumer/tsconfig.parity.json" <<JSON
+  cat > "$stage/consumer/tsconfig.$client.parity.json" <<JSON
 {
   "extends": "../tsconfig.json",
   "compilerOptions": { "paths": {} },
   "include": ["$client-parity.ts"]
 }
 JSON
-  "$ui/node_modules/.bin/vue-tsc" --project "$stage/consumer/tsconfig.parity.json" --noEmit
+  if [ "${FLINT_TEST_SERIAL:-0}" = 1 ]; then
+    "$ui/node_modules/.bin/vue-tsc" --project "$stage/consumer/tsconfig.$client.json" --noEmit
+    "$ui/node_modules/.bin/vue-tsc" --project "$stage/consumer/tsconfig.$client.parity.json" --noEmit
+  else
+    "$ui/node_modules/.bin/vue-tsc" --project "$stage/consumer/tsconfig.$client.json" --noEmit >"$work/$client-pub.log" 2>&1 &
+    pids="$pids $!:$client-pub"
+    "$ui/node_modules/.bin/vue-tsc" --project "$stage/consumer/tsconfig.$client.parity.json" --noEmit >"$work/$client-parity.log" 2>&1 &
+    pids="$pids $!:$client-parity"
+  fi
 done
+rc=0
+for entry in $pids; do
+  pid="${entry%%:*}"
+  label="${entry#*:}"
+  if ! wait "$pid"; then
+    rc=1
+  fi
+  cat "$work/$label.log"
+done
+exit "$rc"
