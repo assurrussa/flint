@@ -175,9 +175,10 @@ release-assets-local:
 	  FLINT_SDK_VERSION="$$version" $(NPM) --prefix ui run pack-sdk; \
 	  python3 -B scripts/build_flint_assets.py --dist ui/dist --out "$$out"; \
 	  $(GO) -C "$$out" test -count=1 ./...; \
+	  case "$$version" in *-*) dist_tag="next" ;; *) dist_tag="latest" ;; esac; \
 	  printf '\nStaged flint-assets in %s and 4 npm packages in ui/packages/* for v%s.\n' "$$out" "$$version"; \
 	  printf 'Next (flint-assets):\n  (cd %s && git add -A && git commit -m "Release v%s" && git tag v%s && git push origin main --tags)\n' "$$out" "$$version" "$$version"; \
-	  printf 'Next (optional npm publish):\n  for pkg in flint-react flint-vue flint-react-components flint-vue-components; do npm publish "ui/packages/$$pkg" --access public; done\n'
+	  printf 'Next (optional npm publish):\n  for pkg in flint-react flint-vue flint-react-components flint-vue-components; do npm publish "ui/packages/$$pkg" --access public --tag "%s"; done\n' "$$dist_tag"
 
 ui-check-generated:
 	sh ui/tools/check-generated.sh "$(NPM)"
@@ -394,13 +395,13 @@ test-integrations:
 	GO="$(GO)" python3 -B scripts/test-integrations.py
 
 rehearse-rc:
-	GO="$(GO)" python3 -B scripts/test-integrations.py --rehearse-rc
+	GO="$(GO)" python3 -B scripts/test-integrations.py --rehearse-rc $(if $(FLINT_CANDIDATE_RC),--candidate-rc $(FLINT_CANDIDATE_RC))
 
 test-import-restart:
 	$(GO) test -count=1 -v -run '^TestBackgroundImportWorkerRestart$$' ./e2etest
 
 release-check:
-	GO="$(GO)" NPM="$(NPM)" GOLANGCI_LINT="$(GOLANGCI_LINT_CMD)" python3 -B scripts/release_check.py
+	GO="$(GO)" NPM="$(NPM)" GOLANGCI_LINT="$(GOLANGCI_LINT_CMD)" python3 -B scripts/release_check.py $(if $(FLINT_CANDIDATE_RC),--candidate-rc $(FLINT_CANDIDATE_RC))
 
 .PHONY: test-sso
 test-sso:

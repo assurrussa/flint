@@ -89,7 +89,7 @@ func TestGuideResources(t *testing.T) {
 			"seller_id BIGINT, status TEXT, revision BIGINT)",
 		"CREATE TABLE orders (id BIGINT PRIMARY KEY, organization_id BIGINT, customer TEXT, " +
 			"note TEXT, cost BIGINT, margin BIGINT, settled BOOLEAN, revision BIGINT)",
-		"CREATE TABLE store_prices (id BIGINT PRIMARY KEY, sku TEXT, price BIGINT, active BOOLEAN, revision BIGINT)",
+		"CREATE TABLE store_prices (id BIGINT PRIMARY KEY, sku TEXT, price BIGINT, active BOOLEAN, version BIGINT)",
 		"INSERT INTO sellers VALUES (1, 'North Supply')",
 		"INSERT INTO products VALUES (1, 1, 'SKU-1', 'Desk', 1, 'active', 1), (2, 2, 'SKU-2', 'Other', 1, 'draft', 1)",
 		"INSERT INTO orders VALUES (1, 1, 'Acme', 'Rush', 1200, 400, 0, 1), (2, 1, 'Beta', 'Done', 900, 300, 1, 1)",

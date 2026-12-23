@@ -1,4 +1,5 @@
 """Run an exact-tree release rehearsal without publishing or using application data."""
+import argparse
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait as wait_futures
 from contextlib import nullcontext
 from datetime import datetime, timezone
@@ -10,6 +11,7 @@ from pathlib import Path
 import platform
 import re
 import subprocess
+import tarfile
 import tempfile
 import threading
 import time
@@ -17,7 +19,7 @@ import time
 from build_flint_assets import build_assets_module
 from check_all import concurrency
 from fixture_env import fixture_environment
-from release_candidate import ReleasedSeries, next_candidate
+from release_candidate import ReleasedSeries, candidate_number, next_candidate, select_candidate
 from release_modules import MODULES
 from release_policy import BASELINE, CHECKPOINT, PINS, SERIES, matches, stable_sources
 from release_evidence import (CHECK_STAGES, CLIENTS, MODULE, PACKAGE_BASE, Invalid, require, sdk_archives,
@@ -90,7 +92,83 @@ def artifacts(head):
     return hashes
 
 
-def versions():
+def _normalized_manifest_digest(path):
+    target = Path(path)
+    require(target.is_file(), 'Missing built UI artifact: ' + path)
+    manifest = json.loads(target.read_text())
+    manifest.pop('sdkVersion', None)
+    manifest.pop('sdkFingerprint', None)
+    return hashlib.sha256(
+        json.dumps(manifest, sort_keys=True, separators=(',', ':'), ensure_ascii=False).encode()
+    ).hexdigest()
+
+
+def _normalized_package_json(raw):
+    meta = json.loads(raw)
+    meta.pop('version', None)
+    if isinstance(meta.get('flint'), dict):
+        meta['flint'].pop('sdkVersion', None)
+        meta['flint'].pop('sdkFingerprint', None)
+    return json.dumps(meta, sort_keys=True, separators=(',', ':'), ensure_ascii=False).encode()
+
+
+def _normalized_archive_digest(pkg, path):
+    target = Path(path)
+    pkg_json_path = Path('ui/packages') / pkg / 'package.json'
+    require(target.is_file(), 'Missing built UI artifact: ' + path)
+    require(pkg_json_path.is_file(), 'Missing built UI artifact: ' + str(pkg_json_path))
+    members = {}
+    with tarfile.open(target, 'r:gz') as archive:
+        for member in archive:
+            if member.isdir():
+                continue
+            key = member.name.removeprefix('package/')
+            if not member.isfile() or key == member.name or key in members or '..' in Path(key).parts:
+                raise Invalid('Unexpected archive entry in ' + path)
+            data = archive.extractfile(member).read()
+            if key == 'package.json':
+                require(data == pkg_json_path.read_bytes(), 'Staged package.json mismatch for ' + pkg)
+                data = _normalized_package_json(data)
+            members[key] = hashlib.sha256(data).hexdigest()
+    return hashlib.sha256(json.dumps(members, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+
+
+def content_proof(head):
+    scaffold = {}
+    manifests = {}
+    archives = {}
+    for client in CLIENTS:
+        scaffold_pkg = f'ui/scaffold/{client}/package.json'
+        scaffold_data = subprocess.check_output(['git', 'show', head + ':' + scaffold_pkg], stderr=subprocess.PIPE)
+        scaffold[client] = hashlib.sha256(scaffold_data).hexdigest()
+        manifests[client] = _normalized_manifest_digest(f'ui/dist/{client}/flint-manifest.json')
+        for suffix in ('', '-components'):
+            pkg = f'flint-{client}{suffix}'
+            path = f'ui/sdk/{pkg}.tgz'
+            archives[path] = _normalized_archive_digest(pkg, path)
+    with tempfile.TemporaryDirectory(prefix='flint-assets-proof-') as staged:
+        out = Path(staged) / 'flint-assets'
+        build_assets_module(Path('ui/dist'), out)
+        assets_go_mod = hashlib.sha256((out / 'go.mod').read_bytes()).hexdigest()
+    return {
+        'uiTree': git('rev-parse', head + ':ui'),
+        'scaffold': scaffold,
+        'flintAssetsGoMod': assets_go_mod,
+        'manifests': manifests,
+        'archives': archives,
+    }
+
+
+def expected_sdk_version(mode, tag, candidate_rc=None):
+    if mode == 'published' and tag:
+        return tag.removeprefix('v')
+    if mode == 'local' and candidate_rc is not None and candidate_rc != '':
+        return f"{PINS['sdk']}-rc.{candidate_number(candidate_rc)}"
+    return PINS['sdk']
+
+
+def versions(expected_sdk=None):
+    expected_sdk = expected_sdk or PINS['sdk']
     go = output(os.environ.get('GO', 'go'), 'version').split()[2]
     laravel = output(os.environ.get('GO', 'go'), 'list', '-mod=readonly', '-m', '-f', '{{.Version}}', 'go.laravel.com')
     require(go == PINS['go'] and laravel == PINS['laravel'], 'Wrong Go or Laravel Go version')
@@ -98,9 +176,9 @@ def versions():
     require(re.fullmatch('v' + str(PINS['nodeMajor']) + r'\.\d+\.\d+', node) and re.fullmatch(r'\d+\.\d+\.\d+', npm), 'Check the selected Node version and npm')
     for client in CLIENTS:
         manifest = json.loads(Path(f'ui/dist/{client}/flint-manifest.json').read_text())
-        require(manifest['client'] == client and manifest['sdkVersion'] == PINS['sdk'] and manifest['contract'] == PINS['contract'],
+        require(manifest['client'] == client and manifest['sdkVersion'] == expected_sdk and manifest['contract'] == PINS['contract'],
                 'Unexpected client, SDK or protocol')
-    tools = dict(go=go, laravel=laravel, node=node, npm=npm, sdk=PINS['sdk'], contract=PINS['contract'],
+    tools = dict(go=go, laravel=laravel, node=node, npm=npm, sdk=expected_sdk, contract=PINS['contract'],
                  template=PINS['template'], python=platform.python_version())
     for package in ('react', 'vue', 'typescript', 'vite', '@playwright/test'):
         root = 'examples/starter/web' if package == '@playwright/test' else 'ui'
@@ -184,16 +262,24 @@ def verify_adapter_tags(report):
     require(current == report.get('adapterCommits'), 'Adapter tag changed or missing from report')
 
 
-def initialize(report):
+def initialize(report, candidate_rc=None):
     report.update(identity())
     require(not report['dirty'], 'Dirty checkout')
     mode = os.environ.get('FLINT_RELEASE_MODE', 'local')
     tag = os.environ.get('FLINT_RELEASE') or None
+    if candidate_rc is None:
+        candidate_rc = os.environ.get('FLINT_CANDIDATE_RC') or None
+    elif candidate_rc == '':
+        candidate_rc = None
     require((mode == 'local' and not tag) or (mode == 'published' and tag and matches(MODULE, tag)),
             'Expected local without tag or published with exact version')
+    require(not (candidate_rc is not None and mode == 'published'),
+            'Cannot select a local candidate RC in published mode')
     promotion = bool(os.environ.get('FLINT_RC_REPORT'))
     require(not promotion or mode == 'local' or tag == TARGET, 'RC evidence applies only to stable promotion')
     report.update(mode=mode, tag=tag, promotion=promotion, pins=PINS)
+    if candidate_rc is not None:
+        report['candidateRC'] = candidate_rc
     report['base'], report['baseTag'] = comparison_for(report)
     report['packageBase'] = report['base'] if report['baseTag'] else PACKAGE_BASE
     report['upgradeSources'] = source_records(report['commit'])
@@ -203,14 +289,24 @@ def initialize(report):
         report['requestedAdapters'] = requested
     report['pending'] = []
     if mode == 'local':
-        report['rehearsalVersions'] = next_candidate(git('tag', '--list').splitlines())
+        try:
+            report['rehearsalVersions'] = select_candidate(git('tag', '--list').splitlines(), candidate_rc)
+        except ReleasedSeries:
+            raise
+        except ValueError as error:
+            raise Invalid(str(error)) from error
         report['pending'].append(dict(criteria=['B2.1'], reason='Local archives only. Repeat on published tags.'))
     if tag != TARGET:
         report['pending'].append(dict(criteria=['B1.4'], reason='Compare the stable candidate with the verified RC.'))
     if tag == TARGET or os.environ.get('FLINT_RC_REPORT'):
         verify_rc(report)
     report['artifacts'] = artifacts(report['commit'])
-    report['versions'] = versions()
+    report['contentProof'] = content_proof(report['commit'])
+    try:
+        expected_sdk = expected_sdk_version(mode, tag, candidate_rc)
+    except ValueError as error:
+        raise Invalid(str(error)) from error
+    report['versions'] = versions(expected_sdk)
     for row in report['checks']:
         row['commit'] = report['commit']
         if mode == 'local' and row['name'] == 'test-integrations':
@@ -230,16 +326,23 @@ def unchanged(report):
     actual = identity()
     require(actual == {key: report[key] for key in actual} and not actual['dirty'], 'Checkout changed')
     require(artifacts(actual['commit']) == report['artifacts'], 'Artifact checksum changed')
+    require(content_proof(actual['commit']) == report['contentProof'], 'Content proof changed')
     require(comparison_for(report) == (report['base'], report['baseTag']), 'Revision changed')
     require(report.get('upgradeSources') == source_records(report['commit']), 'Upgrade sources changed')
     if report['mode'] == 'published':
         verify_adapter_tags(report)
     else:
-        require(next_candidate(git('tag', '--list').splitlines()) == report['rehearsalVersions'],
+        try:
+            proposed = select_candidate(git('tag', '--list').splitlines(), report.get('candidateRC'))
+        except ReleasedSeries:
+            raise
+        except ValueError as error:
+            raise Invalid(str(error)) from error
+        require(proposed == report['rehearsalVersions'],
                 'Proposed RC versions changed during the checks')
 
 
-def verify_files(report, directory):
+def verify_files(report, directory, historical=False):
     rows = report['checks']
     require([row['name'] for row in rows] == list(CHECKS) and all(
         row['status'] == 'pass' and row['commit'] == report['commit'] and row['evidence'] for row in rows),
@@ -256,7 +359,7 @@ def verify_files(report, directory):
                 'Incorrect evidence identity')
         result = record['result']
         if row['name'] in ('check-api', 'test-api-consumers'):
-            sdk_archives(result, report, row['name'] == 'test-api-consumers')
+            sdk_archives(result, report, row['name'] == 'test-api-consumers', historical=historical)
         if row['name'] == 'test-upgrade-matrix':
             verify_upgrade_paths(result, report)
         if report['mode'] == 'published':
@@ -280,10 +383,18 @@ def verify_rc(report):
             and rc['mode'] == 'published' and rc['tag'] == label
             and rc['passed'] is True and rc['dirty'] is False and rc['commit'] == base
             and rc['tree'] == git('rev-parse', base + '^{tree}'), 'Wrong RC report')
-    require(rc.get('artifacts') == artifacts(base), 'RC archives changed since verification')
+    expected_sdk = expected_sdk_version(report.get('mode', 'local'), report.get('tag'), report.get('candidateRC'))
+    if rc.get('versions', {}).get('sdk') == expected_sdk:
+        require(rc.get('artifacts') == artifacts(base), 'RC archives changed since verification')
+    else:
+        commit = report.get('commit', base)
+        require(git('rev-parse', base + ':ui') == git('rev-parse', commit + ':ui'),
+                'UI sources changed since RC')
+        require(isinstance(rc.get('contentProof'), dict) and rc['contentProof'] == content_proof(commit),
+                'RC content proof changed since verification')
     require(rc.get('upgradeSources') == source_records(base), 'RC upgrade sources changed')
     verify_adapter_tags(rc)
-    verify_files(rc, path.parent)
+    verify_files(rc, path.parent, historical=True)
 
 
 def write(path, data):
@@ -321,7 +432,13 @@ def environment(report, work, name=None):
     env.update(FLINT_REPORT_DIR=str(work), FLINT_API_BASE=report['base'], FLINT_API_CATALOG_BASE=report['base'],
                FLINT_API_COMPONENT_BASE=report['packageBase'],
                FLINT_TEST_UPGRADE_FROM=report['base'], FLINT_TEST_UPGRADE_TO=report['commit'],
-               FLINT_RELEASE_MODE=report['mode'], GOTOOLCHAIN='local', GOENV='off', NO_COLOR='1')
+               FLINT_RELEASE_MODE=report['mode'],
+               FLINT_SDK_VERSION=expected_sdk_version(report['mode'], report['tag'], report.get('candidateRC')),
+               GOTOOLCHAIN='local', GOENV='off', NO_COLOR='1')
+    if report.get('candidateRC') is not None:
+        env['FLINT_CANDIDATE_RC'] = str(report['candidateRC'])
+    else:
+        env.pop('FLINT_CANDIDATE_RC', None)
     jobs = concurrency(env)
     if jobs > 1:
         env.setdefault('GOMAXPROCS', str(max(3, (os.cpu_count() or 1) // min(jobs, 4))))
@@ -460,6 +577,9 @@ def run_checks(report, directory):
 
 
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--candidate-rc', default=None)
+    args = parser.parse_args()
     os.chdir(ROOT)
     parent = Path(os.environ.get('FLINT_REPORT_DIR', tempfile.gettempdir())).resolve()
     require(parent != ROOT and ROOT not in parent.parents, 'Choose a report directory outside the checkout')
@@ -477,7 +597,7 @@ def main():
                   criteria=['B1.1', 'B1.2', 'B1.3', 'B1.4'],
                   releaseReady=False, checks=checks)
     try:
-        initialize(report)
+        initialize(report, candidate_rc=args.candidate_rc)
         write(path, report)
         run_checks(report, directory)
         verify_files(report, directory)

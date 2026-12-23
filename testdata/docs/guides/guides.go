@@ -45,11 +45,11 @@ type Order struct {
 
 // StorePrice is the versioned scalar model used in the batch-edit guide.
 type StorePrice struct {
-	ID       int64
-	SKU      string
-	Price    int64
-	Active   bool
-	Revision int64
+	ID      int64
+	SKU     string
+	Price   int64
+	Active  bool
+	Version int64
 }
 
 // StorePricePolicy supplies the host query scope and authorization callback for [StorePriceBatchEdit].
@@ -124,7 +124,7 @@ func StorePriceBatchEdit(policy StorePricePolicy) flint.Registration {
 	return flint.Model(flint.Resource[StorePrice]{
 		Key:         "store-prices",
 		Title:       "Store prices",
-		Concurrency: flint.Concurrency{RevisionColumn: "revision"},
+		Concurrency: flint.Concurrency{RevisionColumn: "version"},
 		Fields: []flint.Field{
 			fields.Integer("id", "ID", fields.Sortable()),
 			fields.Text("sku", "SKU"),

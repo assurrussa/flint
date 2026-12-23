@@ -13,8 +13,8 @@ import threading
 
 from fixture_env import fixture_environment
 from release_policy import PINS, shared_dependencies
-from release_candidate import (ReleasedSeries, local_source, next_candidate, prepare_candidate,
-                               release_versions, tag, verify_published_refs)
+from release_candidate import (ReleasedSeries, local_source, prepare_candidate,
+                               release_versions, select_candidate, tag, verify_published_refs)
 from release_modules import ADAPTERS, ANALYTICS, CORE, DEPENDENCIES, UPLOADS, MODULES, pin_dependencies, verify_adapter
 
 
@@ -297,9 +297,11 @@ def run(mode, commit, candidate=None):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--rehearse-rc', action='store_true')
+    parser.add_argument('--candidate-rc', default=os.getenv('FLINT_CANDIDATE_RC') or None)
     args = parser.parse_args()
+    candidate_rc = args.candidate_rc or None
     mode = os.environ.get('FLINT_RELEASE_MODE', 'local')
-    if mode not in ('local', 'published') or (args.rehearse_rc and mode != 'local'):
+    if mode not in ('local', 'published') or ((args.rehearse_rc or candidate_rc is not None) and mode != 'local'):
         raise SystemExit('Expected local mode for a rehearsal or published mode for external checks')
     commit = output(ROOT, None, 'git', 'rev-parse', 'HEAD')
     directory = os.environ.get('FLINT_REPORT_DIR')
@@ -312,24 +314,24 @@ def main():
     try:
         serial = os.environ.get('FLINT_TEST_SERIAL') == '1'
         if not args.rehearse_rc and mode == 'local' and not serial:
-            versions = next_candidate(output(ROOT, None, 'git', 'tag', '--list').splitlines())
+            versions = select_candidate(output(ROOT, None, 'git', 'tag', '--list').splitlines(), candidate_rc)
             print('Rehearsing', versions[CORE], 'with isolated tags', flush=True)
             with ThreadPoolExecutor(max_workers=2) as pool:
                 local_fut = pool.submit(run, mode, commit)
                 rc_fut = pool.submit(run, mode, commit, versions)
                 result, _ = local_fut.result()
                 candidate, patches = rc_fut.result()
-            if next_candidate(output(ROOT, None, 'git', 'tag', '--list').splitlines()) != versions:
+            if select_candidate(output(ROOT, None, 'git', 'tag', '--list').splitlines(), candidate_rc) != versions:
                 raise SystemExit('RC tags changed during the rehearsal')
             result['candidate'] = candidate
         else:
             if not args.rehearse_rc:
                 result, _ = run(mode, commit)
             if mode == 'local':
-                versions = next_candidate(output(ROOT, None, 'git', 'tag', '--list').splitlines())
+                versions = select_candidate(output(ROOT, None, 'git', 'tag', '--list').splitlines(), candidate_rc)
                 print('Rehearsing', versions[CORE], 'with isolated tags', flush=True)
                 candidate, patches = run(mode, commit, versions)
-                if next_candidate(output(ROOT, None, 'git', 'tag', '--list').splitlines()) != versions:
+                if select_candidate(output(ROOT, None, 'git', 'tag', '--list').splitlines(), candidate_rc) != versions:
                     raise SystemExit('RC tags changed during the rehearsal')
                 if args.rehearse_rc:
                     result = candidate
@@ -356,5 +358,5 @@ def main():
 if __name__ == '__main__':
     try:
         main()
-    except ReleasedSeries as error:
+    except (ReleasedSeries, ValueError) as error:
         raise SystemExit(str(error)) from error

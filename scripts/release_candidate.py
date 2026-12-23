@@ -64,6 +64,36 @@ def next_candidate(tags):
     return {path: prefix + str(latest + 1) for path, prefix in prefixes.items()}
 
 
+def candidate_number(candidate):
+    if not isinstance(candidate, str):
+        raise ValueError('Candidate RC must be a string')
+    for prefix in (f'{SERIES[CORE]}-rc.', 'rc.', ''):
+        if candidate.startswith(prefix):
+            number = candidate.removeprefix(prefix)
+            if re.fullmatch(r'[1-9][0-9]*', number):
+                return int(number)
+            break
+    raise ValueError(f'Invalid candidate RC {candidate!r}; expected N, rc.N, or {SERIES[CORE]}-rc.N')
+
+
+def select_candidate(tags, candidate=None):
+    """Select either the next candidate or an explicit, strictly newer RC number."""
+    if candidate is None or candidate == '':
+        return next_candidate(tags)
+    number = candidate_number(candidate)
+    tags = set(tags)
+    for path, stable in SERIES.items():
+        if tag(path, stable) in tags:
+            raise ReleasedSeries(f'{path} {stable} is already stable. Update the proposed series in versions.json.')
+    prefixes = {path: SERIES[path] + '-rc.' for path in MODULES}
+    names = '|'.join(re.escape(tag(path, prefix)) for path, prefix in prefixes.items())
+    pattern = re.compile(r'(?:' + names + r')([1-9][0-9]*)')
+    latest = max((int(m[1]) for name in tags if (m := pattern.fullmatch(name))), default=0)
+    if number <= latest:
+        raise ValueError(f'Candidate RC {number} must be greater than existing rc.{latest}')
+    return {path: prefix + str(number) for path, prefix in prefixes.items()}
+
+
 def verify_published_refs(work, env, versions, expected):
     """Content checksums alone cannot distinguish two commits with identical module contents."""
     refs = {path: 'refs/tags/' + tag(path, version) for path, version in versions.items()}

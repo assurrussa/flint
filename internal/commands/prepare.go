@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path"
+	"regexp"
 
 	laravel "go.laravel.com"
 	"go.laravel.com/console"
@@ -98,13 +99,22 @@ func PrepareUI(ctx context.Context, client panelweb.Client, scaffoldFiles fs.FS)
 
 const scaffoldGitignore = "node_modules/\ndist/\nhot\n.flint-typecheck-*.json\n"
 
+var scaffoldSDKDepPattern = regexp.MustCompile(`(?m)("@assurrussa/flint-(?:react|vue)"\s*:\s*)"[^"]*"`)
+
 func writeScaffoldFile(target *os.Root, template fs.FS, name string) error {
 	data, err := fs.ReadFile(template, name)
 	if err != nil {
 		return err
 	}
+	if name == "package.json" {
+		data = rewriteScaffoldPackageJSON(data, sdkDependencySpec(currentFlintVersion()))
+	}
 
 	return writeScaffoldBytes(target, name, data)
+}
+
+func rewriteScaffoldPackageJSON(data []byte, spec string) []byte {
+	return scaffoldSDKDepPattern.ReplaceAll(data, []byte(`${1}"`+spec+`"`))
 }
 
 func writeScaffoldBytes(target *os.Root, name string, data []byte) error {
