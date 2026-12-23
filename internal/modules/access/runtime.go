@@ -369,3 +369,10 @@ func (runtime *Runtime) Load(ctx context.Context) (Snapshot, error) { return run
 func (runtime *Runtime) PublishChange(ctx context.Context, generation uint64) error {
 	return runtime.cache.PublishChange(ctx, generation)
 }
+
+func (runtime *Runtime) WaitGeneration(ctx context.Context, generation uint64) error {
+	if runtime == nil {
+		return nil
+	}
+	return runtime.cache.WaitGeneration(ctx, generation)
+}
