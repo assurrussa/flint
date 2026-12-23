@@ -865,18 +865,15 @@ JS
             FLINT_TEST_STARTER_BIN="$temporary/starter" npm --prefix web run test:browser -- --project="custom-$client" \
             >"$temporary/suite-$client-gallery.log" 2>&1 &
         pid4=$!
-        FLINT_CUSTOM_VUE_PORT="$p5" FLINT_CHECK_PROFILE="${profile_prefix}_${client}_custom_pages" \
-        FLINT_TEST_CUSTOM_PAGES=1 FLINT_TEST_CUSTOM_CLIENT="$client" FLINT_TEST_CUSTOM_FIELDDIR="$PWD/$output/dist" \
-            FLINT_TEST_STARTER_BIN="$temporary/starter" npm --prefix web run test:browser -- tests/custom-pages.spec.js --project="custom-$client" \
-            >"$temporary/suite-$client-pages.log" 2>&1 &
-        pid5=$!
         wait "$pid3" || wave2_rc=1
         wait "$pid4" || wave2_rc=1
-        wait "$pid5" || wave2_rc=1
         cat "$temporary/suite-$client-tree.log"
         cat "$temporary/suite-$client-gallery.log"
-        cat "$temporary/suite-$client-pages.log"
         if [ "$wave2_rc" != 0 ]; then return 1; fi
+
+        FLINT_CUSTOM_VUE_PORT="$p5" FLINT_CHECK_PROFILE="${profile_prefix}_${client}_custom_pages" \
+        FLINT_TEST_CUSTOM_PAGES=1 FLINT_TEST_CUSTOM_CLIENT="$client" FLINT_TEST_CUSTOM_FIELDDIR="$PWD/$output/dist" \
+            FLINT_TEST_STARTER_BIN="$temporary/starter" npm --prefix web run test:browser -- tests/custom-pages.spec.js --project="custom-$client"
     fi
 
     prepare_extensions

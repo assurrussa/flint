@@ -29,6 +29,9 @@ SHARED_DB_ADAPTER = 'integrations/authhub'
 def worker_count(env, cap=6):
     if env.get('FLINT_TEST_SERIAL') == '1':
         return 1
+    override = env.get('FLINT_INNER_WORKERS', '')
+    if override.isdecimal() and int(override) >= 1:
+        return min(cap, int(override))
     cpus = os.cpu_count() or 1
     return min(cap, max(2, cpus // 2))
 
@@ -81,19 +84,22 @@ def cmd_lint(env, workers):
     linter_cmd = str(Path(linter).resolve()) if '/' in linter else linter
     cpus = os.cpu_count() or 1
     config_root = str((ROOT / '.golangci.yml').resolve())
+    root_conc = max(2, min(8, cpus // 2)) if env.get('FLINT_INNER_WORKERS') else max(4, min(10, cpus - 2))
+    sub_conc = max(2, min(4, cpus // 4))
     tasks = []
     for mod in CHECK_MODULES:
         cwd = ROOT if mod == '.' else ROOT / mod
         cmd = [linter_cmd, 'run', '--allow-parallel-runners']
         if mod != '.':
-            cmd += ['--config', config_root, f'--concurrency={max(2, cpus // 4)}']
+            cmd += ['--config', config_root, f'--concurrency={sub_conc}']
         else:
-            cmd += [f'--concurrency={max(4, cpus - 2)}']
+            cmd += [f'--concurrency={root_conc}']
         if mod in ('.', 'examples/starter'):
             cmd.append('-v')
         cmd += ['--timeout=5m', './...']
         tasks.append((mod, lambda c=cmd, d=cwd: run_step(c, d, env)))
-    return execute_tasks(tasks, min(workers, 4))
+    # Bound concurrent golangci-lint instances to stay well within host RAM.
+    return execute_tasks(tasks, min(workers, 2))
 
 
 def cmd_test(env, workers):
@@ -112,7 +118,7 @@ def cmd_test_integration_db(env, workers):
             tasks.append((mod, lambda m=mod: run_step([GO, '-C', m, 'test', '-count=1', '-p=1', './...'], ROOT, env)))
         return execute_tasks(tasks, 1)
 
-    pkg_p = str(max(2, (os.cpu_count() or 4) // 3))
+    pkg_p = str(max(2, min(4, workers)))
 
     def run_shared_chain():
         rc1, out1 = run_step([GO, 'test', '-count=1', '-p=1', *shared], ROOT, env)
