@@ -71,7 +71,7 @@ if [ -n "${FLINT_TEST_CATALOG_UPGRADE_FROM:-}" ]; then
         mkdir -p "$catalog_source/ui"
         cp -R "$workspace/ui/sdk" "$catalog_source/ui/sdk"
     else
-        git -C "$workspace" archive --output="$temporary/prior-ui.tar" "$prior" -- ui
+        git -C "$workspace" archive --output="$temporary/prior-ui.tar" "$prior" -- ui LICENSE
         tar -C "$catalog_source" -xf "$temporary/prior-ui.tar"
         ln -s "$workspace/ui/node_modules" "$catalog_source/ui/node_modules"
         npm --prefix "$catalog_source/ui" run build
