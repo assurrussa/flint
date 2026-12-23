@@ -41,11 +41,13 @@ jobs:
           cache-dependency-path: ui/package-lock.json
       - run: npm --prefix ui ci
       - run: make ui-build test-ui ui-check-generated
-      - name: Upload built UI dist for Go jobs
+      - name: Upload built clients and SDK archives for Go and release checks
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ci-ui-dist
-          path: ui/dist
+          path: |
+            ui/dist
+            ui/sdk/*.tgz
           if-no-files-found: error
           retention-days: 1
 
@@ -66,11 +68,11 @@ jobs:
             integrations/*/go.sum
             examples/starter/go.sum
             examples/health/go.sum
-      - name: Download built UI dist
+      - name: Download built clients and SDK archives
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: ci-ui-dist
-          path: ui/dist
+          path: ui
       - name: Restore golangci-lint binary
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
@@ -145,11 +147,11 @@ jobs:
             integrations/*/go.sum
             examples/starter/go.sum
             examples/health/go.sum
-      - name: Download built UI dist
+      - name: Download built clients and SDK archives
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: ci-ui-dist
-          path: ui/dist
+          path: ui
       - name: Provision isolated SQL databases, Redis socket, and run full SQL/Redis matrix
         run: |
           set -euo pipefail

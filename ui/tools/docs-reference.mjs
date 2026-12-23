@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url'
 import ts from 'typescript'
 import { parse } from 'vue/compiler-sfc'
 import { manifest, sdkExports } from './api-contract.mjs'
+import { sdkVersion } from './sdk.mjs'
 
 const root = fileURLToPath(new URL('../..', import.meta.url))
 const ui = join(root, 'ui')
@@ -213,22 +214,27 @@ function sdkItem({ symbol, target, checker, source, entry, kind }) {
 }
 
 function sdkPage(client) {
-  const { keys, problems } = manifest(ui, client)
+  const { keys, problems, identity } = manifest(ui, client)
   if (problems.length) throw new Error(problems.join('\n'))
+  // The same contract can ship in a candidate and its stable promotion.
+  // Check the build identity without pinning one channel in the reference.
+  const bundle = JSON.parse(read(join(ui, 'dist', client, 'flint-manifest.json')))
+  if (identity.version !== bundle.sdkVersion || (process.env.FLINT_SDK_VERSION && identity.version !== sdkVersion(ui))) {
+    throw new Error('Mismatched SDK version for ' + client + '. Run make ui-build with the selected FLINT_SDK_VERSION.')
+  }
   const items = []
   const { entries } = sdkExports(ui, client, keys, info => items.push(sdkItem(info)))
   const exports = Object.keys(keys).filter(key => /^exports:[^:]+$/.test(key)).map(key => key.slice(8)).sort()
   if (exports.join() !== Object.keys(entries).sort().join()) throw new Error('Review new SDK entry points')
-  const sdk = JSON.parse(run('tar', ['-xOf', join(ui, 'sdk/flint-' + client + '.tgz'), 'package/package.json']))
   const lines = ['# ' + (client === 'react' ? 'React' : 'Vue') + ' SDK exports', '', docHeader, '',
-    'Package ' + code(sdk.name) + ', SDK ' + code(sdk.version) + ', client contract ' + code(String(keys.contract)) + '.',
-    'See the [SDK guide](../../docs/sdk.md) for installation, the two renderers and runnable examples.', '',
+    'Package ' + code(keys.package) + ', client contract ' + code(String(keys.contract)) + '.',
+    'See the [SDK guide](../../docs/sdk.md) for the matching package version, installation and runnable examples.', '',
     'The signatures below are an index. Each source link opens the full definition with its imports, props and return type.',
     'Use a type-only import for entries marked as types.', '']
   for (const path of Object.keys(entries)) {
     const subpath = path.slice(1)
     const group = items.filter(item => item.entry === path).sort((a, b) => compare(a.name, b.name))
-    lines.push('## ' + sdk.name + subpath, '')
+    lines.push('## ' + keys.package + subpath, '')
     for (const item of group) {
       const src = relative(root, item.file)
       if (!src.startsWith('ui/')) throw new Error('Unexpected declaration outside the SDK: ' + src)
