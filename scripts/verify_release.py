@@ -13,6 +13,7 @@ import time
 import real_media
 import release_check as gate
 from build_flint_assets import build_assets_module
+from check_fast import ensure_unfiltered_node
 from fixture_env import fixture_environment
 from go_modules import ensure_unfiltered
 from release_candidate import tag, rehearsal_versions
@@ -122,6 +123,7 @@ def parity():
 
 
 def verify(version, directory):
+    ensure_unfiltered_node(os.environ)
     initial = gate.identity()
     require(not initial['dirty'], 'Verification requires a clean checkout')
     require(os.getenv('FLINT_RELEASE_MODE', 'local') == 'local' and not os.getenv('FLINT_RELEASE'),

@@ -4,6 +4,8 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -14,6 +16,23 @@ UI = ROOT / 'ui'
 # These suites open built archives or check the output of Vite. All new
 # *.test.ts files enter the source suite by default and every file runs in check.
 PACKAGED = {'api-contract', 'buildAssets', 'codeSplitCssLayers', 'sdkIdentity'}
+NODE_FILTERS = {'--test-name-pattern', '--test-skip-pattern', '--test-only', '--test-shard',
+                '--test-rerun-failures', '--experimental-test-tag-filter', '--test-tag-filter'}
+
+
+def ensure_unfiltered_node(env):
+    """Check direct options and the options npm passes to its child processes."""
+    for key, value in env.items():
+        if key.upper() not in ('NODE_OPTIONS', 'NPM_CONFIG_NODE_OPTIONS'):
+            continue
+        try:
+            flags = shlex.split(value)
+        except ValueError:
+            raise SystemExit(f'Cannot parse {key} for test filters') from None
+        for flag in flags:
+            name = flag.partition('=')[0].replace('_', '-')
+            if name in NODE_FILTERS:
+                raise SystemExit(f'{key} {name} can change test selection. Run the suite without filters.')
 
 
 def ui_inputs(ui):
@@ -28,22 +47,36 @@ def ui_inputs(ui):
 
 def fingerprint(ui, node, tests):
     digest = hashlib.sha256()
-    digest.update(json.dumps([str(ui), node, tests, {k: v for k, v in sorted(os.environ.items())
-                                             if k.startswith(('NODE_', 'FLINT_SDK_', 'LC_'))
-                                             or k in ('TZ', 'LANG', 'CI')}]).encode())
+    context = {k: v for k, v in sorted(os.environ.items())
+               if k.startswith(('NODE_', 'FLINT_SDK_', 'LC_')) or k.upper() in (
+                   'NPM', 'PATH', 'TZ', 'LANG', 'CI', 'NPM_CONFIG_SCRIPT_SHELL',
+                   'NPM_CONFIG_NODE_OPTIONS', 'NPM_CONFIG_IGNORE_SCRIPTS', 'NPM_CONFIG_IF_PRESENT')}
+    digest.update(json.dumps([str(ui), node, tests, context]).encode())
     for path in ui_inputs(ui):
         digest.update(str(path.relative_to(ui) if path.is_relative_to(ui) else path).encode() + b'\0')
         digest.update(hashlib.sha256(path.read_bytes()).digest())
     return digest.hexdigest()
 
 
-def timed(label, cmd, cwd=ROOT):
+def complete_node_run(output):
+    counts = re.findall(r'^# (tests|pass|fail|cancelled|skipped|todo) (\d+)$', output, re.M)
+    stats = {key: int(value) for key, value in counts}
+    tests = stats.get('tests', 0)
+    return len(counts) == 6 and tests > 0 and stats == {
+        'tests': tests, 'pass': tests, 'fail': 0, 'cancelled': 0, 'skipped': 0, 'todo': 0}
+
+
+def timed(label, cmd, cwd=ROOT, *, node_tests=False):
     start = time.monotonic()
     proc = subprocess.run(cmd, cwd=cwd, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-    if proc.returncode or label == 'Go':
+    status = proc.returncode
+    if node_tests and not status and not complete_node_run(proc.stdout):
+        print('Expected a nonempty Node suite with every test passing.', file=sys.stderr)
+        status = 1
+    if status or label == 'Go':
         print(proc.stdout, end='', flush=True)
     print(f'{label:<24} {time.monotonic()-start:.2f}s', flush=True)
-    return proc.returncode
+    return status
 
 
 def together(tasks):
@@ -58,6 +91,7 @@ def source_tests(ui):
 
 
 def ui_suite(ui=UI):
+    ensure_unfiltered_node(os.environ)
     tests = source_tests(ui)
     if not tests:
         raise SystemExit('No UI unit tests found')
@@ -70,7 +104,8 @@ def ui_suite(ui=UI):
         return 0
     status = together([
         lambda: timed('TypeScript', [os.getenv('NPM', 'npm'), 'run', 'typecheck:fast'], ui),
-        lambda: timed(f'UI ({len(tests)} files)', ['node', '--test', '--test-isolation=none', '--test-reporter=spec', *tests], ui),
+        lambda: timed(f'UI ({len(tests)} files)', ['node', '--test', '--test-isolation=none',
+                                                  '--test-reporter=tap', *tests], ui, node_tests=True),
     ])
     if not status and fingerprint(ui, node, source_tests(ui)) == key:
         cache.mkdir(exist_ok=True)
@@ -82,6 +117,8 @@ def ui_suite(ui=UI):
 
 def main():
     start = time.monotonic()
+    if len(sys.argv) == 1:
+        ensure_unfiltered_node(os.environ)  # Fail before starting the concurrent Go build.
     tasks = {'go': lambda: timed('Go', [sys.executable, '-B', 'scripts/test-fast.py']), 'ui': ui_suite}
     status = together([tasks[sys.argv[1]]] if len(sys.argv) > 1 else list(tasks.values()))
     print(f'{"FAIL" if status else "PASS"} · {time.monotonic()-start:.2f}s', flush=True)

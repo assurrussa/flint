@@ -19,6 +19,7 @@ import time
 
 from build_flint_assets import assets_digest, build_assets_module
 from check_all import concurrency
+from check_fast import ensure_unfiltered_node
 from fixture_env import fixture_environment
 from release_candidate import ReleasedSeries, candidate_number, next_candidate, rehearsal_versions, select_candidate
 from release_modules import MODULES
@@ -625,6 +626,7 @@ def main():
 
 
 def run_release(directory, candidate_rc=None, *, starter_ready=False):
+    ensure_unfiltered_node(os.environ)
     path = directory / 'report.json'
     print('Release report', path, flush=True)
     checks = []
