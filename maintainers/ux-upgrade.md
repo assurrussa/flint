@@ -36,7 +36,7 @@ the full table. Narrow it again to return to the chosen mode. An active inline
 editor keeps its layout until you save or cancel the edit. Custom cell renderers
 can mark the mounted editor with `data-grid-editing` for the same protection.
 
-See the [order summary in the Vue Starter]((../docs/ux/orders-summary-vue.png).
+See the [order summary in the Vue Starter](ux/orders-summary-vue.png).
 
 The resource stores the choice in `GridPreferences.narrowMode` under the
 existing user and grid key. Values are `table` and `summary`. An absent value
@@ -88,7 +88,7 @@ even if an icon also has a tooltip. Pass the tooltip ID to its focusable trigger
 Open UI Gallery in the Starter to explore controls, table states, section
 conflicts, HTML and formatted text. Toggle Show validation to demonstrate a
 required field. Code examples are displayed as text. See the
-[extension guide]((../docs/extensions.md) for installation and verification in a host.
+[extension guide](../docs/extensions.md) for installation and verification in a host.
 
 ## Check the interaction changes
 

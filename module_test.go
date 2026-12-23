@@ -102,7 +102,12 @@ func protectedNavigation() (menu, report flint.Module) {
 }
 
 func TestModuleValidation(t *testing.T) {
-	tasks := scopedAccessRegistration()
+	tasks := flint.Model(flint.Resource[v1Category]{
+		Key: "tasks", Title: "Tasks",
+		Fields:    []flint.Field{{Key: "name", Label: "Name", Kind: resource.Text, Read: true}},
+		Scope:     func(_ context.Context, builder *model.Builder[v1Category]) *model.Builder[v1Category] { return builder },
+		Authorize: func(context.Context, resource.Operation, *v1Category) error { return nil },
+	})
 	firstTasks := flint.Module{ID: "host.first", Resources: []flint.Registration{tasks}}
 	secondTasks := flint.Module{ID: "host.second", Resources: []flint.Registration{tasks}}
 	cases := []struct {

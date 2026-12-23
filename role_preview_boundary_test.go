@@ -13,7 +13,7 @@ import (
 func TestRolePreviewDependencyBoundary(t *testing.T) {
 	// Ordinary code may declare which contributors are safe, but only the
 	// preview module may interpret an opt-in or bind the restricted view.
-	files := []string{"access.go", "diagnostics.go", "module.go", "operations.go", "panel.go", "settings.go"}
+	files := []string{"access.go", "monitors.go", "module.go", "operations.go", "panel.go", "shell_navigation.go"}
 	for _, root := range []string{"internal/modules", "internal/panelregistry"} {
 		err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
 			if err != nil {
