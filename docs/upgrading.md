@@ -5,11 +5,11 @@ Laravel Go `v0.5.0`). Record your running versions and take a verified database
 backup before modifying dependencies.
 
 > **Manual migration boundary from `v1.0.0-rc.1` (Laravel Go `v0.4.0`):**
-> Upgrading from the earlier published `v1.0.0-rc.1` tag (which targeted Laravel
-> Go `v0.4.0` and predated `flint-assets`, extracted `integrations/*`, `flint/mcp`,
-> and the `/controllers` subpath) is a manual migration. Back up your database,
-> upgrade `go.laravel.com` to `v0.5.0`, update Go and npm callers below, and
-> verify `flint:doctor --strict --json` before opening traffic.
+> RC.1 shipped separate analytics, gouploads, mcp and mediaresizer modules.
+> In RC.3 authhub, locks, notifyhub and oidc are separate modules too.
+> Back up the database, upgrade Laravel Go to `v0.5.0`, adopt `flint-assets`,
+> update Go and SDK imports, and verify `flint:doctor --strict --json`
+> before opening traffic.
 
 ## Record the running version
 
@@ -53,6 +53,40 @@ custom build):
 panel := flint.Config{BasePath: "/office", Client: flint.React, ClientFS: flintreact.FS()}
 options := flint.ModelOptions[Invoice]{Scope: scope, Authorize: authorize}
 input := resource.Mutation{Snapshot: snapshot, Values: values}
+```
+
+### Workflow monitor callers
+
+RC.3 removes `List`, `Detail` and `Summary` from `flint.WorkflowMonitorConfig`.
+Even `rows, err := cfg.Summary(ctx, conn, from, through)` needs migration.
+The internal functions are private to Flint.
+
+For operator screens, register [`flint.WorkflowMonitor(cfg)`](workflow-monitor.md)
+with Access. To show totals, enable `DefaultJournalSummary` only with the
+built-in, unprefixed SQL journal and no `AllowRun` callback.
+
+For programmatic access the host owns the query and the authorization check.
+Use the native workflow store's `List`, `Find` and `Entries` with the same
+scenario and per-run restrictions. Keep payloads and raw errors private.
+There is no drop-in summary method. If you used `rows[i].Total`, the following
+[host example](../testdata/docs/guides/workflow.go) counts one configured
+scenario in an inclusive window. Call it only after authorizing the operator
+for application-wide counts and pass the journal connection. Keep a per-run
+policy in place if required and omit the aggregate.
+
+<!-- source: testdata/docs/guides/workflow.go | func WorkflowTotal -->
+```go
+func WorkflowTotal(ctx context.Context, cfg flint.WorkflowMonitorConfig, journal *db.DB, name string, from, through time.Time) (int, error) {
+    if _, ok := cfg.Scenarios[name]; !ok || !cfg.DefaultJournalSummary || cfg.AllowRun != nil {
+        return 0, flint.ErrAccessDenied
+    }
+    q := db.Table("workflow_runs").On(journal.Writer()).
+        WhereEq("workflow", name).WhereGe("created_at", from).WhereLe("created_at", through)
+    if journal.Dialect() == db.MySQL || journal.Dialect() == db.MariaDB {
+        q = q.WhereRaw("cast(workflow as binary) = cast(? as binary)", name)
+    }
+    return q.Count(ctx)
+}
 ```
 
 ### Resource lists
@@ -166,21 +200,24 @@ For Vue, use `flint-ui/vue` and `@assurrussa/flint-vue@1.0.0-rc.3`. Keep your
 
 ## Automated upgrade matrix policy (`upgradeFrom`)
 
-Flint's release policy restricts `upgradeFrom` in `testdata/release/versions.json`
-to stable tags of the same major release. Before `v1.0.0` is published,
-`upgradeFrom` remains empty (`[]`). Automated upgrade matrix checks for
-subsequent revisions start from a **published** `v1.0.0-rc.3` by passing
-`FLINT_TEST_UPGRADE_FROM` explicitly:
+The `upgradeFrom` list in `testdata/release/versions.json` accepts stable tags
+of the same major release only. It stays empty until the first stable release.
+The default local matrix currently starts at commit `d8ec20ff`.
+
+After RC.3 is published, fetch its tag and run the following from a later
+checkout of the same series. This separate rehearsal uses the local Git tag
+and builds the two SDK versions independently.
 
 ```sh
 make test-upgrade-matrix FLINT_TEST_UPGRADE_FROM=v1.0.0-rc.3
 ```
 
-Explicit `FLINT_TEST_UPGRADE_FROM` runs validate candidate-to-candidate upgrades
-and are distinct from the stable `upgradeFrom` guarantees that begin with
-`v1.0.0`. Likewise, resetting local baseline tooling between repository commits
-verifies the release tooling on the new baseline only — it is not proof of
-upgrading from a published `v1.0.0-rc.3` tag.
+The source must be RC.3 or later and an ancestor of the target. The target
+must be a newer `v1.0.0` candidate or stable `v1.0.0`. A tagged target selects
+its SDK. For an untagged checkout the default is the stable SDK pin. Set
+`FLINT_CANDIDATE_RC` and `FLINT_SDK_VERSION` to the **target** candidate
+when testing a later local RC. Clear both overrides for a stable target.
+This exercise does not add a stable support guarantee or verify publication.
 
 ## Verify before switching traffic
 

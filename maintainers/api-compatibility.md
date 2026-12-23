@@ -1,9 +1,8 @@
 # API compatibility
 
 Before changing a public type, compare the working tree to a trusted local
-commit or tag. The initial comparison uses `67f0598` for Go, the panel SDKs
-and Catalog. The four archives and the `/form` entry point share a later
-baseline, `7d9bfd5`, which includes both DraftList examples.
+commit or tag. The RC.3 baseline is `d8ec20ff` for Go, the panel SDKs,
+Catalog and all four archives, including `/form` and `/controllers`.
 For subsequent release candidates compare against the previous supported
 stable tag in [versions.json](../testdata/release/versions.json). Stable
 promotion requires the verified RC from the same series. Compare all eight
@@ -22,10 +21,22 @@ Git history first. The browser checks execute code from the older revision,
 including its application fixtures and workspace reader.
 
 ```sh
-make check-api FLINT_API_BASE=67f0598
+export FLINT_SDK_VERSION=1.0.0-rc.3
+export FLINT_CANDIDATE_RC=3
+export FLINT_REPORT_DIR="$(mktemp -d)"
+make ui-build
+make check-api FLINT_API_BASE=d8ec20ff
 make ui-check-generated
-make test-api-consumers FLINT_API_BASE=67f0598 FLINT_API_CATALOG_BASE=67f0598
+make test-api-consumers FLINT_API_BASE=d8ec20ff
 ```
+
+To repeat the comparison from before the RC.3 reset, run both commands with
+`FLINT_API_BASE=04cfbed0 FLINT_API_COMPONENT_BASE=04cfbed0 FLINT_API_CATALOG_BASE=04cfbed0`.
+Keep both full `flint-api-*/report.json` files with the revision and command logs.
+The inventory should report the [documented removals](../CHANGELOG.md#breaking-changes)
+in core and the two panel SDKs and exit nonzero. Run the consumer command
+separately even after that exit. Stop on any additional break, missing
+report, unexpected revision, failing consumer or `unverified` result.
 
 The first command uses the same reader for both revisions. It records
 the selected commit, candidate HEAD and dirty state, Go declarations,
