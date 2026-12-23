@@ -44,8 +44,9 @@ type Options[T any] struct {
 	// publisher of an admitted upload. Use the supplied query and its writer;
 	// the worker does not have a request or a current principal.
 	MediaScope func(*model.Builder[T]) *model.Builder[T]
-	// Authorize grants an operation by returning nil. List, Export, Import and Create receive
-	// no record. Return resource.ErrForbidden for an ordinary denial.
+	// Authorize grants an operation by returning nil. Export, Import and Create receive
+	// no record; List receives nil for collection access and *T for single-record reads.
+	// Return resource.ErrForbidden for an ordinary denial.
 	Authorize func(context.Context, resource.Operation, *T) error
 	// AuthorizeEdit further restricts ordinary editing and legacy updates.
 	// Actions still require Update and their own action policy.
@@ -79,6 +80,14 @@ type Options[T any] struct {
 	// Update includes existing values for fields omitted from the patch.
 	ValidateCreate func(context.Context, T) (validation.Errors, error)
 	ValidateUpdate func(context.Context, T) (validation.Errors, error)
+	// ValidateUpdateWith receives Original, Candidate, Changed keys and IsPatch
+	// so partial updates (sections, inline edits, batch edits) can check only
+	// touched fields while preserving untouched values for cross-field rules.
+	ValidateUpdateWith func(context.Context, UpdateCheck[T]) (validation.Errors, error)
+	// ValidateDelete runs inside the locked transaction before Delete, Restore,
+	// or ForceDelete. Return a *resource.ValidationError (e.g. flint.DeleteDenied)
+	// to roll back and surface an HTTP 422 message.
+	ValidateDelete func(context.Context, resource.Operation, T) error
 	// Create replaces model.Create. It must populate the stored ID.
 	Create func(context.Context, *T) error
 	// Update replaces model.Update. It receives validated changed columns,
@@ -137,6 +146,7 @@ type binding struct {
 	index      []int
 	typ        reflect.Type
 	relation   bool
+	aggregate  bool
 	ruleDriver bool
 	custom     bool
 	choices    map[string]string
@@ -164,6 +174,7 @@ type store[T any] struct {
 	listText           []listFormatter[T]
 	listLinks          []listLink[T]
 	projectedRelations []string
+	aggregates         []aggregateSpec
 	filters            []filterBinding[T]
 	key                binding
 	revision           binding
@@ -307,7 +318,9 @@ func compileModel[T any](def resource.Definition[T], options Options[T]) (*store
 	if err != nil {
 		return nil, err
 	}
-	fields, err := compileFields[T](withRelationFields(regularFields, options.Relations, columns), columns, key, revision)
+	fields, aggregates, err := compileFieldsWithAggregates[T](
+		withRelationFields(regularFields, options.Relations, columns), columns, key, revision,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -400,6 +413,7 @@ func compileModel[T any](def resource.Definition[T], options Options[T]) (*store
 		listTooltips: listTooltips, listText: listText, listLinks: listLinks,
 		key: key, revision: revision, options: options, filters: filters, bulkUpdates: bulkUpdates,
 		projectedRelations: projectedRelationNames(fields),
+		aggregates:         aggregates,
 		lastWriteWins:      def.Concurrency.LastWriteWins, deletedAt: deletedAt,
 	}, nil
 }
@@ -504,32 +518,64 @@ func validateWriteMode[T any](def resource.Definition[T], options Options[T], fi
 	return nil
 }
 
-func compileFields[T any](fields []resource.Field, columns map[string]binding, key, revision binding) ([]binding, error) {
+func compileFields[T any](
+	fields []resource.Field, columns map[string]binding, key, revision binding,
+) ([]binding, error) {
+	bound, _, err := compileFieldsWithAggregates[T](fields, columns, key, revision)
+	return bound, err
+}
+
+func compileFieldsWithAggregates[T any](
+	fields []resource.Field, columns map[string]binding, key, revision binding,
+) ([]binding, []aggregateSpec, error) {
+	aggMap, aggErrs := aggregateFields(reflect.TypeFor[T]())
 	result := make([]binding, 0, len(fields))
+	var aggregates []aggregateSpec
 	seen := make(map[string]bool, len(fields))
 	writable := make(map[string]bool, len(fields))
 	for _, declared := range fields {
 		if seen[declared.Key] {
-			return nil, fmt.Errorf("field %q must have a unique public key", declared.Key)
+			return nil, nil, fmt.Errorf("field %q must have a unique public key", declared.Key)
 		}
 		seen[declared.Key] = true
+		colKey := declared.Column
+		if colKey == "" {
+			colKey = declared.Key
+		}
+		if _, isPhysical := columns[colKey]; !isPhysical {
+			if aggErr, hasErr := aggErrs[colKey]; hasErr {
+				return nil, nil, fmt.Errorf("field %q: %w", declared.Key, aggErr)
+			}
+			if spec, isAgg := aggMap[colKey]; isAgg {
+				field, bound, err := compileAggregateField(declared, spec)
+				if err != nil {
+					return nil, nil, fmt.Errorf("field %q: %w", declared.Key, err)
+				}
+				result = append(result, field)
+				aggregates = append(aggregates, bound)
+				continue
+			}
+		}
 		field, err := compileResourceField[T](declared, columns, key, revision)
 		if err != nil {
-			return nil, fmt.Errorf("field %q: %w", declared.Key, err)
+			return nil, nil, fmt.Errorf("field %q: %w", declared.Key, err)
 		}
 		if err := compileRating[T](&field); err != nil {
-			return nil, fmt.Errorf("field %q: %w", declared.Key, err)
+			return nil, nil, fmt.Errorf("field %q: %w", declared.Key, err)
 		}
 		if declared.Create || declared.Update {
 			if writable[field.field.Column] {
-				return nil, fmt.Errorf("field %q duplicates writable column %q", declared.Key, field.field.Column)
+				return nil, nil, fmt.Errorf("field %q duplicates writable column %q", declared.Key, field.field.Column)
 			}
 			writable[field.field.Column] = true
 		}
 		result = append(result, field)
 	}
 
-	return result, validateUploadFilenameFields(result)
+	if err := validateUploadFilenameFields(result); err != nil {
+		return nil, nil, err
+	}
+	return result, aggregates, nil
 }
 
 func compileField(declared resource.Field, columns map[string]binding, key, revision binding) (binding, error) {

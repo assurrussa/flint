@@ -15,9 +15,9 @@ import (
 
 func TestWidgetDefaultWidths(t *testing.T) {
 	metric := dashboard.Metric("count", "Count").ForResource("orders")
-	items := func(*web.Request) ([]flint.WidgetItem, error) { return nil, nil }
+	items := func(*web.Request) ([]dashboard.WidgetItem, error) { return nil, nil }
 	for _, tc := range []struct {
-		widget flint.DashboardWidget
+		widget dashboard.Widget
 		want   int
 	}{
 		{metric.Count(), 3},
@@ -38,21 +38,21 @@ func TestHostLoaders(t *testing.T) {
 	denied := errors.New("restricted")
 	check := func(*web.Request) error { return denied }
 	titles := map[string]string{"ru": "Продажи"}
-	items := []flint.WidgetItem{{
+	items := []dashboard.WidgetItem{{
 		Label: "June", Labels: map[string]string{"ru": "Июнь"}, Value: 7,
 		Detail: "Seven orders", Details: map[string]string{"ru": "Семь заказов"},
 	}}
 	calls := 0
-	rows := func(r *web.Request) ([]flint.WidgetItem, error) {
+	rows := func(r *web.Request) ([]dashboard.WidgetItem, error) {
 		if r != request {
 			t.Fatal("loader lost the current request")
 		}
 		calls++
 		return items, nil
 	}
-	for kind, constructor := range map[flint.WidgetKind]func(string, string) dashboard.RowsSpec{
-		flint.ChartWidget: dashboard.Chart, flint.DistributionWidget: dashboard.Distribution,
-		flint.ListWidget: dashboard.List, flint.ActivityWidget: dashboard.Activity, flint.MonitorWidget: dashboard.Monitor,
+	for kind, constructor := range map[dashboard.WidgetKind]func(string, string) dashboard.RowsSpec{
+		dashboard.ChartWidget: dashboard.Chart, dashboard.DistributionWidget: dashboard.Distribution,
+		dashboard.ListWidget: dashboard.List, dashboard.ActivityWidget: dashboard.Activity, dashboard.MonitorWidget: dashboard.Monitor,
 	} {
 		w := constructor("sales", "Sales").Span(12).Titles(titles).Authorize(check).
 			ForResource("orders").EmptyState("No sales yet", nil).Rows(rows)
@@ -67,7 +67,7 @@ func TestHostLoaders(t *testing.T) {
 			t.Fatalf("unexpected %s declaration: %+v", kind, w)
 		}
 		data, err := w.Load(request)
-		if err != nil || !reflect.DeepEqual(data, flint.WidgetData{Items: items}) {
+		if err != nil || !reflect.DeepEqual(data, dashboard.WidgetData{Items: items}) {
 			t.Fatalf("unexpected %s data: %+v, %v", kind, data, err)
 		}
 		data.Items[0].Labels["ru"] = "changed"
@@ -85,7 +85,7 @@ func TestHostLoaders(t *testing.T) {
 		}
 		return "$123", nil
 	})
-	if data, err := metric.Load(request); err != nil || data.Value != "$123" || metric.Kind != flint.MetricWidget {
+	if data, err := metric.Load(request); err != nil || data.Value != "$123" || metric.Kind != dashboard.MetricWidget {
 		t.Fatalf("unexpected metric: %+v, %v", data, err)
 	}
 }
@@ -95,7 +95,7 @@ func TestReusableEmptyState(t *testing.T) {
 	translations := map[string]string{"ru": "Продаж пока нет"}
 	configured := base.EmptyState("No sales yet", translations)
 	translations["ru"] = "changed"
-	rows := func(*web.Request) ([]flint.WidgetItem, error) { return nil, nil }
+	rows := func(*web.Request) ([]dashboard.WidgetItem, error) { return nil, nil }
 	first := configured.Rows(rows)
 	first.EmptyState.Text = "changed"
 	first.EmptyState.Translations["ru"] = "changed"
@@ -112,7 +112,7 @@ func TestReusableDeclarations(t *testing.T) {
 	base := dashboard.Actions("invoices", "Invoices").Span(6).Titles(titles)
 	option := dashboard.Labels(labels)
 	labels["ru"], titles["ru"] = "changed", "changed"
-	items := []flint.WidgetItem{
+	items := []dashboard.WidgetItem{
 		dashboard.Create("invoices", "Add", option),
 		dashboard.Link("reports", "Reports", dashboard.Labels(map[string]string{"ru": "Отчёты"})),
 	}
@@ -125,7 +125,7 @@ func TestReusableDeclarations(t *testing.T) {
 		t.Fatalf("options leaked between declarations: %+v, %+v", first, second)
 	}
 	items[0].Labels["ru"] = "changed"
-	items[1] = flint.WidgetItem{}
+	items[1] = dashboard.WidgetItem{}
 	for range 2 {
 		data, err := second.Load(nil)
 		if err != nil || len(data.Items) != 2 || !data.Items[0].Create || data.Items[0].Labels["ru"] != "Добавить" ||
@@ -147,11 +147,11 @@ func TestInvalidDeclarationsFailAtStartup(t *testing.T) {
 	emptyRows := dashboard.List("sales", "Sales").Span(6).EmptyState(" \t", map[string]string{"ru": "Продаж пока нет"})
 	unsupportedMetric := metric.Value(load)
 	unsupportedActions := actions.Items(dashboard.Link("reports", "Reports"))
-	unsupportedMetric.EmptyState = &flint.WidgetEmptyState{Text: "No records"}
+	unsupportedMetric.EmptyState = &dashboard.WidgetEmptyState{Text: "No records"}
 	unsupportedActions.EmptyState = unsupportedMetric.EmptyState
 	deny := func(*web.Request) error { return errors.New("denied") }
 	allow := func(*web.Request) error { return nil }
-	for name, widget := range map[string]flint.DashboardWidget{
+	for name, widget := range map[string]dashboard.Widget{
 		"empty key":           dashboard.Metric(" ", "Count").Span(1).Value(load),
 		"control in key":      dashboard.Metric("a\nb", "Count").Span(1).Value(load),
 		"invalid UTF-8 key":   dashboard.Metric("orders\xff", "Count").Span(1).Value(load),
@@ -161,7 +161,7 @@ func TestInvalidDeclarationsFailAtStartup(t *testing.T) {
 		"too wide":            metric.Span(13).Value(load),
 		"nil metric":          metric.Value(nil),
 		"nil rows":            dashboard.Chart("chart", "Chart").Span(6).Rows(nil),
-		"blank empty state":   emptyRows.Rows(func(*web.Request) ([]flint.WidgetItem, error) { return nil, nil }),
+		"blank empty state":   emptyRows.Rows(func(*web.Request) ([]dashboard.WidgetItem, error) { return nil, nil }),
 		"metric empty state":  unsupportedMetric,
 		"actions empty state": unsupportedActions,
 		"nil policy":          metric.Authorize(nil).Value(load),
@@ -182,7 +182,7 @@ func TestInvalidDeclarationsFailAtStartup(t *testing.T) {
 			t.Errorf("accepted %s", name)
 		}
 	}
-	widgets := make([]flint.DashboardWidget, 101)
+	widgets := make([]dashboard.Widget, 101)
 	for i := range widgets {
 		widgets[i] = dashboard.Metric(strconv.Itoa(i), "Count").Span(1).Value(load)
 	}
@@ -214,7 +214,7 @@ func TestCustomWidgetSpec(t *testing.T) {
 	if err := flint.DashboardWidgets(w).Validate(); err != nil {
 		t.Fatalf("custom widget validation failed: %v", err)
 	}
-	if w.Kind != flint.CustomWidget || w.Component != "sales.funnel" || w.Permission != "sales.view" {
+	if w.Kind != dashboard.CustomWidget || w.Component != "sales.funnel" || w.Permission != "sales.view" {
 		t.Fatalf("unexpected custom widget: %+v", w)
 	}
 	data, err := w.Load(req)

@@ -15,6 +15,7 @@ import (
 	"go.laravel.com/storage"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/access"
 	"github.com/assurrussa/flint/examples/starter/database/seeders"
 	"github.com/assurrussa/flint/examples/starter/models"
 	"github.com/assurrussa/flint/internal/adminauth"
@@ -113,7 +114,7 @@ func checkDetailGalleryReader(
 		"X-CSRF-TOKEN": {csrfMeta(t, owner.get(accessURL).body)},
 	}
 	type accessData struct {
-		Snapshot flint.AccessSnapshot `json:"snapshot"`
+		Snapshot access.Snapshot `json:"snapshot"`
 	}
 	resp := owner.send(http.MethodGet, accessURL, "", headers)
 	resp.wantStatus(t, http.StatusOK)
@@ -122,7 +123,7 @@ func checkDetailGalleryReader(
 		t.Fatal(err)
 	}
 	generation := data.Snapshot.Generation
-	change := func(input flint.AccessChange) {
+	change := func(input access.Change) {
 		t.Helper()
 		input.ExpectedGeneration = generation
 		raw, err := json.Marshal(input)
@@ -140,14 +141,14 @@ func checkDetailGalleryReader(
 		generation = result.Generation
 	}
 	if !slices.Contains(data.Snapshot.Members, member) {
-		change(flint.AccessChange{Operation: flint.AccessAddMember, Principal: member})
+		change(access.Change{Operation: access.AddMember, Principal: member})
 	}
 	grant := func(roleID, key string) {
 		t.Helper()
-		change(flint.AccessChange{Operation: flint.AccessCreateRole, Role: flint.AccessRole{
+		change(access.Change{Operation: access.CreateRole, Role: access.Role{
 			ID: roleID, Name: roleID, Permissions: []string{flint.ResourcePermission(key, resource.List)},
 		}})
-		change(flint.AccessChange{Operation: flint.AccessAssignRole, Assignment: flint.AccessAssignment{
+		change(access.Change{Operation: access.AssignRole, Assignment: access.Assignment{
 			Principal: member, RoleID: roleID,
 		}})
 	}

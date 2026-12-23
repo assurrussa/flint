@@ -21,6 +21,7 @@ import (
 	"go.laravel.com/webtest"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/adminauth"
 	"github.com/assurrussa/flint/authmail"
 	"github.com/assurrussa/flint/otp"
 )
@@ -35,8 +36,8 @@ func (s *mailerTrap) Send(context.Context, *mail.Email) error {
 func TestAdminAndHostCodesUseTrustedLaravelMail(t *testing.T) {
 	t.Parallel()
 	sender := authmail.Laravel("resend")
-	panel := flint.New(flint.Config{}, flint.IndependentAuth(flint.IndependentAuthConfig{
-		Security: flint.AdminSecurityConfig{Mail: sender, MFA: flint.MFARequired, EmailFactor: true, EmailDigits: 6},
+	panel := flint.New(flint.Config{}, adminauth.Module(adminauth.Config{
+		Security: adminauth.SecurityConfig{Mail: sender, MFA: adminauth.MFARequired, EmailFactor: true, EmailDigits: 6},
 	}))
 	outbox, err := authmail.NewOTP(authmail.OTPConfig{Sender: sender, TablePrefix: "host_"})
 	if err != nil {
@@ -184,8 +185,8 @@ func runMailWorkers(t *testing.T, ctx context.Context, workers ...func(context.C
 func TestBothMailWorkersPrepareBeforeClaim(t *testing.T) {
 	t.Parallel()
 	sender := authmail.Laravel("resend")
-	panel := flint.New(flint.Config{}, flint.IndependentAuth(flint.IndependentAuthConfig{
-		Security: flint.AdminSecurityConfig{Mail: sender},
+	panel := flint.New(flint.Config{}, adminauth.Module(adminauth.Config{
+		Security: adminauth.SecurityConfig{Mail: sender},
 	}))
 	host, err := authmail.NewOTP(authmail.OTPConfig{Sender: sender, TablePrefix: "host_"})
 	if err != nil {

@@ -21,7 +21,7 @@ func reports() flint.Module {
 				Child("sales", "sales.today", "Today"),
 			flint.Get("/period", period).API(),
 		).Policy(viewSales),
-		Widgets: []flint.DashboardWidget{
+		Widgets: []dashboard.Widget{
 			dashboard.Actions("shortcuts", "Quick links").Items(
 				dashboard.Link("sales", "Sales"),
 			),

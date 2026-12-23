@@ -25,6 +25,7 @@ import (
 	"go.laravel.com/laraveltest"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/access"
 	"github.com/assurrussa/flint/examples/starter/bootstrap"
 	"github.com/assurrussa/flint/internal/adminauth"
 	"github.com/assurrussa/flint/internal/panel"
@@ -269,7 +270,7 @@ func mcpReaderRole(ctx context.Context, t *testing.T, p *flint.Panel, owner, rea
 	}
 	manager, member := flint.WithPrincipal(ctx, principal(owner)), principal(reader)
 	generation := p.Access().Status().Generation
-	change := func(input flint.AccessChange) {
+	change := func(input access.Change) {
 		t.Helper()
 		input.ExpectedGeneration = generation
 		next, err := p.Access().Change(manager, input)
@@ -278,7 +279,7 @@ func mcpReaderRole(ctx context.Context, t *testing.T, p *flint.Panel, owner, rea
 		}
 		generation = next
 	}
-	change(flint.AccessChange{Operation: flint.AccessAddMember, Principal: member})
+	change(access.Change{Operation: access.AddMember, Principal: member})
 	const role = "mcp-reader"
 	setMCPUse := func(enabled bool) {
 		t.Helper()
@@ -293,10 +294,10 @@ func mcpReaderRole(ctx context.Context, t *testing.T, p *flint.Panel, owner, rea
 			grants = append(grants, flintmcp.Propose, flint.ResourcePermission("demo-products", resource.Create),
 				flint.ResourcePermission("demo-products", resource.Update))
 		}
-		change(flint.AccessChange{Operation: flint.AccessPutRole, Role: flint.AccessRole{ID: role, Name: role, Permissions: grants}})
+		change(access.Change{Operation: access.PutRole, Role: access.Role{ID: role, Name: role, Permissions: grants}})
 	}
 	setMCPUse(true)
-	change(flint.AccessChange{Operation: flint.AccessAssignRole, Assignment: flint.AccessAssignment{
+	change(access.Change{Operation: access.AssignRole, Assignment: access.Assignment{
 		Principal: member, RoleID: role,
 	}})
 	// Only the first browser visit needs the web snapshot. The CLI must see each later commit immediately.

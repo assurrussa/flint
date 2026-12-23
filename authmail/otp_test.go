@@ -18,16 +18,15 @@ import (
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/schema"
 
-	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/authmail"
 	"github.com/assurrussa/flint/otp"
 )
 
-type mailCapture chan flint.AuthMailDelivery
+type mailCapture chan authmail.Delivery
 
 func (mailCapture) Validate() error { return nil }
 
-func (capture mailCapture) Send(ctx context.Context, delivery flint.AuthMailDelivery) error {
+func (capture mailCapture) Send(ctx context.Context, delivery authmail.Delivery) error {
 	select {
 	case capture <- delivery:
 		return nil

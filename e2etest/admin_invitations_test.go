@@ -27,6 +27,9 @@ import (
 	"go.laravel.com/workflow"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/access"
+	flintadminauth "github.com/assurrussa/flint/adminauth"
+	"github.com/assurrussa/flint/authmail"
 	"github.com/assurrussa/flint/internal/adminauth"
 	"github.com/assurrussa/flint/internal/invitations"
 	"github.com/assurrussa/flint/internal/panel"
@@ -64,11 +67,11 @@ func TestAdministratorInvitationHTTP(t *testing.T) {
 
 func TestInvitationRecoveryIsolation(t *testing.T) {
 	panel := flint.New(flint.Config{BasePath: "/panel"},
-		flint.IndependentAuth(flint.IndependentAuthConfig{
+		flintadminauth.Module(flintadminauth.Config{
 			Invitations: true,
-			Security:    flint.AdminSecurityConfig{Mail: make(accountRecoveryMailbox, 1)},
+			Security:    flintadminauth.SecurityConfig{Mail: make(accountRecoveryMailbox, 1)},
 		}),
-		flint.Settings(), flint.Access(flint.AccessConfig{Administrators: true}),
+		flint.Settings(), access.Module(access.Config{Administrators: true}),
 	)
 	options := appearanceAppOptions(t, panel, "isolate_")
 	// Run a second command synchronously during the first recovery query.
@@ -112,11 +115,11 @@ func checkInvitationHTTP(t *testing.T, driver db.Driver, dsn string) {
 	t.Helper()
 	mailbox := make(accountRecoveryMailbox, 8)
 	panel := flint.New(flint.Config{BasePath: "/panel"},
-		flint.IndependentAuth(flint.IndependentAuthConfig{
+		flintadminauth.Module(flintadminauth.Config{
 			Invitations: true,
-			Security:    flint.AdminSecurityConfig{Mail: mailbox},
+			Security:    flintadminauth.SecurityConfig{Mail: mailbox},
 		}),
-		flint.Settings(), flint.PersonalTheme(), flint.Access(flint.AccessConfig{Administrators: true}), flint.Breadcrumbs(),
+		flint.Settings(), flint.PersonalTheme(), access.Module(access.Config{Administrators: true}), flint.Breadcrumbs(),
 	)
 	options := appearanceAppOptions(t, panel, "http_invite_")
 	env := map[string]string{
@@ -496,11 +499,11 @@ func grantInvitationRecovery(
 		t.Fatal(err)
 	}
 	operator := flint.Principal{Namespace: panel.AdminNamespace, Subject: strconv.FormatInt(operatorID, 10)}
-	changes := []flint.AccessChange{
-		{Operation: flint.AccessCreateRole, Role: flint.AccessRole{
-			ID: "invite-operator", Name: "Invitation operator", Permissions: []string{flint.AdminInvitationsRecover},
+	changes := []access.Change{
+		{Operation: access.CreateRole, Role: access.Role{
+			ID: "invite-operator", Name: "Invitation operator", Permissions: []string{flintadminauth.InvitationsRecover},
 		}},
-		{Operation: flint.AccessAssignRole, Assignment: flint.AccessAssignment{Principal: operator, RoleID: "invite-operator"}},
+		{Operation: access.AssignRole, Assignment: access.Assignment{Principal: operator, RoleID: "invite-operator"}},
 	}
 	getCatalogue := httptest.NewRequestWithContext(t.Context(), http.MethodGet, recoveryOrigin+"/panel/access", nil)
 	getCatalogue.Header.Set("Accept", "application/json")
@@ -551,11 +554,11 @@ func checkInvitationEnqueueGap(t *testing.T, app *laraveltest.Client, options la
 		t.Fatal(err)
 	}
 	broken := flint.New(flint.Config{BasePath: "/panel"},
-		flint.IndependentAuth(flint.IndependentAuthConfig{
+		flintadminauth.Module(flintadminauth.Config{
 			Invitations: true,
-			Security:    flint.AdminSecurityConfig{Mail: make(accountRecoveryMailbox, 1)},
+			Security:    flintadminauth.SecurityConfig{Mail: make(accountRecoveryMailbox, 1)},
 		}),
-		flint.Settings(), flint.PersonalTheme(), flint.Access(flint.AccessConfig{Administrators: true}),
+		flint.Settings(), flint.PersonalTheme(), access.Module(access.Config{Administrators: true}),
 	)
 	options.Packages = []laravel.Package{broken}
 	badEnv := make(map[string]string, len(env)+1)
@@ -620,10 +623,10 @@ func checkDisabledInvitationMail(
 
 	mailbox := make(accountRecoveryMailbox, 3)
 	disabled := flint.New(flint.Config{BasePath: "/panel"},
-		flint.IndependentAuth(flint.IndependentAuthConfig{
-			Security: flint.AdminSecurityConfig{Mail: mailbox},
+		flintadminauth.Module(flintadminauth.Config{
+			Security: flintadminauth.SecurityConfig{Mail: mailbox},
 		}),
-		flint.Settings(), flint.PersonalTheme(), flint.Access(flint.AccessConfig{Administrators: true}),
+		flint.Settings(), flint.PersonalTheme(), access.Module(access.Config{Administrators: true}),
 	)
 	options.Packages = []laravel.Package{disabled}
 	app := laraveltest.New(t, options, laraveltest.Env(env))
@@ -732,10 +735,10 @@ func checkInvitationExpiryAndRecovery(t *testing.T, app *laraveltest.Client, mai
 func checkInvitedAccountMFA(t *testing.T, options laravel.Options, env map[string]string) {
 	t.Helper()
 	panel := flint.New(flint.Config{BasePath: "/panel"},
-		flint.IndependentAuth(flint.IndependentAuthConfig{
-			Security: flint.AdminSecurityConfig{MFA: flint.MFARequired},
+		flintadminauth.Module(flintadminauth.Config{
+			Security: flintadminauth.SecurityConfig{MFA: flintadminauth.MFARequired},
 		}),
-		flint.Access(flint.AccessConfig{Headless: true}),
+		access.Module(access.Config{Headless: true}),
 	)
 	options.Packages = []laravel.Package{panel}
 	app := laraveltest.New(t, options, laraveltest.Env(env))
@@ -752,7 +755,7 @@ func checkInvitedAccountMFA(t *testing.T, options laravel.Options, env map[strin
 	sendAdminCookieRequest(t, client, http.MethodGet, "/panel", nil, flintWireCookie(t, pending)).AssertRedirect(inviteLogin)
 }
 
-func capturedInvitationLink(t *testing.T, message flint.AuthMailDelivery) *url.URL {
+func capturedInvitationLink(t *testing.T, message authmail.Delivery) *url.URL {
 	t.Helper()
 	var link *url.URL
 	for _, word := range strings.Fields(message.Text) {

@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/authmail"
 )
 
 func TestMailpitAddress(t *testing.T) {
@@ -38,7 +38,7 @@ func TestMailpitSend(t *testing.T) {
 	if testing.Short() {
 		t.Skip("full suite")
 	}
-	delivery := flint.AuthMailDelivery{
+	delivery := authmail.Delivery{
 		To: "admin@example.test", Subject: "Sign in", Text: "Enter 123456", HTML: "<p>Enter 123456</p>",
 		ExpiresAt: time.Now().Add(time.Minute),
 	}
@@ -56,11 +56,11 @@ func TestMailpitSend(t *testing.T) {
 		want error
 	}{
 		{name: "accepted", body: `{"ID":"preview-message"}`, code: http.StatusOK},
-		{name: "invalid acknowledgment", body: `{"response":"sensitive"}`, code: http.StatusOK, want: flint.ErrAuthMailUnknown},
-		{name: "rate limited", code: http.StatusTooManyRequests, want: flint.ErrAuthMailRetry},
+		{name: "invalid acknowledgment", body: `{"response":"sensitive"}`, code: http.StatusOK, want: authmail.ErrUnknown},
+		{name: "rate limited", code: http.StatusTooManyRequests, want: authmail.ErrRetry},
 		{name: "rejected", code: http.StatusBadRequest, want: errMailpitRejected},
 		{name: "redirect refused", code: http.StatusTemporaryRedirect, want: errMailpitRejected},
-		{name: "unavailable", code: http.StatusServiceUnavailable, want: flint.ErrAuthMailUnknown},
+		{name: "unavailable", code: http.StatusServiceUnavailable, want: authmail.ErrUnknown},
 	}
 	for _, tt := range cases {
 		t.Run(tt.name, func(t *testing.T) {

@@ -20,9 +20,12 @@ import (
 func TestDashboardWidgetProviders(t *testing.T) {
 	t.Parallel()
 	calls := 0
-	metric := flint.DashboardWidget{
-		Key: "count", Title: "Count", Kind: flint.MetricWidget, Span: 3,
-		Load: func(*web.Request) (flint.WidgetData, error) { calls++; return flint.WidgetData{Value: "23"}, nil },
+	metric := dashboard.Widget{
+		Key: "count", Title: "Count", Kind: dashboard.MetricWidget, Span: 3,
+		Load: func(*web.Request) (dashboard.WidgetData, error) {
+			calls++
+			return dashboard.WidgetData{Value: "23"}, nil
+		},
 	}
 	unexpected := func(*web.Request) (string, error) {
 		t.Error("loaded a restricted widget")
@@ -72,8 +75,8 @@ func TestDashboardWidgetProviders(t *testing.T) {
 
 func TestDashboardWidgetEmptyStates(t *testing.T) {
 	t.Parallel()
-	empty := func(*web.Request) ([]flint.WidgetItem, error) { return nil, nil }
-	unexpected := func(*web.Request) ([]flint.WidgetItem, error) {
+	empty := func(*web.Request) ([]dashboard.WidgetItem, error) { return nil, nil }
+	unexpected := func(*web.Request) ([]dashboard.WidgetItem, error) {
 		t.Error("loaded a restricted row widget")
 		return nil, nil
 	}
@@ -82,27 +85,27 @@ func TestDashboardWidgetEmptyStates(t *testing.T) {
 	widgets := flint.DashboardWidgets(
 		feed,
 		dashboard.List("filtered", "Filtered").Span(6).EmptyState("Nothing to show", nil).
-			Rows(func(*web.Request) ([]flint.WidgetItem, error) {
-				return []flint.WidgetItem{dashboard.Link("host.private", "Secret link")}, nil
+			Rows(func(*web.Request) ([]dashboard.WidgetItem, error) {
+				return []dashboard.WidgetItem{dashboard.Link("host.private", "Secret link")}, nil
 			}),
 		dashboard.Chart("chart", "Chart").Span(6).EmptyState("No points", nil).
-			Rows(func(*web.Request) ([]flint.WidgetItem, error) {
-				return []flint.WidgetItem{{Label: "June", Value: 0}}, nil
+			Rows(func(*web.Request) ([]dashboard.WidgetItem, error) {
+				return []dashboard.WidgetItem{{Label: "June", Value: 0}}, nil
 			}),
 		dashboard.Monitor("status", "Status").Span(6).EmptyState("No readings", nil).
-			Rows(func(*web.Request) ([]flint.WidgetItem, error) {
-				return []flint.WidgetItem{{Label: "Partial"}}, errors.New("private failure")
+			Rows(func(*web.Request) ([]dashboard.WidgetItem, error) {
+				return []dashboard.WidgetItem{{Label: "Partial"}}, errors.New("private failure")
 			}),
 		dashboard.Distribution("default", "Default").Span(3).Rows(empty),
-		flint.DashboardWidget{
-			Key: "reading", Title: "Reading", Kind: flint.MonitorWidget, Span: 3,
-			EmptyState: &flint.WidgetEmptyState{Text: "No value"},
-			Load: func(*web.Request) (flint.WidgetData, error) {
-				return flint.WidgetData{Value: "0"}, nil
+		dashboard.Widget{
+			Key: "reading", Title: "Reading", Kind: dashboard.MonitorWidget, Span: 3,
+			EmptyState: &dashboard.WidgetEmptyState{Text: "No value"},
+			Load: func(*web.Request) (dashboard.WidgetData, error) {
+				return dashboard.WidgetData{Value: "0"}, nil
 			},
 		},
 		dashboard.List("forbidden", "Forbidden").Span(6).EmptyState("Restricted text", nil).
-			Rows(func(*web.Request) ([]flint.WidgetItem, error) { return nil, resource.ErrForbidden }),
+			Rows(func(*web.Request) ([]dashboard.WidgetItem, error) { return nil, resource.ErrForbidden }),
 		dashboard.List("denied", "Denied").Span(6).EmptyState("Restricted text", nil).
 			Authorize(func(*web.Request) error { return resource.ErrForbidden }).Rows(unexpected),
 		dashboard.List("absent", "Absent").Span(6).EmptyState("Restricted text", nil).
@@ -133,9 +136,9 @@ func TestDashboardWidgetEmptyStates(t *testing.T) {
 
 func TestDashboardWidgetKeysSurviveJSONAndWorkspace(t *testing.T) {
 	t.Parallel()
-	legacy := flint.DashboardWidget{
-		Kind: flint.MetricWidget, Title: "Previous", Span: 3,
-		Load: func(*web.Request) (flint.WidgetData, error) { return flint.WidgetData{Value: "1"}, nil },
+	legacy := dashboard.Widget{
+		Kind: dashboard.MetricWidget, Title: "Previous", Span: 3,
+		Load: func(*web.Request) (dashboard.WidgetData, error) { return dashboard.WidgetData{Value: "1"}, nil },
 	}
 	// Invalid UTF-8 becomes the replacement character in JSON. A literal
 	// replacement character is valid and must keep its own slot in the layout.
@@ -159,7 +162,7 @@ func TestDashboardHidesCountWhenListPolicyDenies(t *testing.T) {
 	opts.Authorize = func(context.Context, resource.Operation, *scopeReviewRow) error {
 		return resource.ErrForbidden
 	}
-	tasks := flint.Model(reviewResourceDefinition("tasks").WithOptions(opts))
+	tasks := flint.Model(withOptions(reviewResourceDefinition("tasks"), opts))
 	widgets := flint.DashboardWidgets(
 		dashboard.Metric("total", "Total").Span(3).ForResource("tasks").Count(),
 		dashboard.Actions("browse", "Browse").Span(6).Items(
@@ -185,7 +188,7 @@ func TestDashboardUsesViewerScopeAndCreatePolicy(t *testing.T) {
 		},
 		Authorize: func(context.Context, flint.Principal) error { return nil },
 	}
-	options := flint.ModelOptions[scopeReviewRow]{
+	options := modelOptions[scopeReviewRow]{
 		Scope: func(ctx context.Context, q *model.Builder[scopeReviewRow]) *model.Builder[scopeReviewRow] {
 			actor, _ := flint.PrincipalFrom(ctx)
 			return q.WhereEq("target_team", actor.Subject)
@@ -209,7 +212,7 @@ func TestDashboardUsesViewerScopeAndCreatePolicy(t *testing.T) {
 			dashboard.Create("tasks", "New task"),
 		),
 	)
-	tasks := flint.Model(reviewResourceDefinition("tasks").WithOptions(options))
+	tasks := flint.Model(withOptions(reviewResourceDefinition("tasks"), options))
 	panel := flint.New(cfg, flint.Dashboard(), flint.CRUD(tasks), widgets)
 	client := laraveltest.New(t, appearanceAppOptions(t, panel, "widgets_"))
 	for _, query := range []string{

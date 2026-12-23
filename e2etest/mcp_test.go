@@ -22,6 +22,8 @@ import (
 	"go.laravel.com/webtest"
 
 	"github.com/assurrussa/flint"
+	flintaccess "github.com/assurrussa/flint/access"
+	"github.com/assurrussa/flint/adminauth"
 	"github.com/assurrussa/flint/ext"
 	"github.com/assurrussa/flint/mcp"
 	"github.com/assurrussa/flint/resource"
@@ -40,15 +42,15 @@ func (testMCPPackage) Register(*laravel.Registrar) error { return nil }
 func TestMCPStartupContracts(t *testing.T) {
 	spec := mcp.Resource{Key: exportKey, List: []string{"id"}}
 	module := mcp.Module(mcp.Config{}, testMCPPackage{}, spec)
-	access := flint.Access(flint.AccessConfig{Headless: true})
+	access := flintaccess.Module(flintaccess.Config{Headless: true})
 	assertStartupError(t, flint.New(flint.Config{}, access, flint.Settings(), module), "MCP requires independent authentication")
-	assertStartupError(t, flint.New(flint.Config{}, flint.IndependentAuth(), flint.Settings(), module), "built-in Access")
-	assertStartupError(t, flint.New(flint.Config{}, flint.IndependentAuth(), access, flint.Settings(), module),
+	assertStartupError(t, flint.New(flint.Config{}, adminauth.Module(), flint.Settings(), module), "built-in Access")
+	assertStartupError(t, flint.New(flint.Config{}, adminauth.Module(), access, flint.Settings(), module),
 		"unknown or duplicate MCP resource")
 	def, opts := reportDefinition(1024, nil, nil)
-	crud := flint.CRUD(flint.Model(def.WithOptions(opts)))
+	crud := flint.CRUD(flint.Model(withOptions(def, opts)))
 	twice := mcp.Module(mcp.Config{}, testMCPPackage{}, spec, spec)
-	assertStartupError(t, flint.New(flint.Config{}, flint.IndependentAuth(), access, flint.Settings(), crud, twice),
+	assertStartupError(t, flint.New(flint.Config{}, adminauth.Module(), access, flint.Settings(), crud, twice),
 		"unknown or duplicate MCP resource")
 }
 
@@ -59,7 +61,7 @@ type mcpPartition struct {
 	beforeGrant func()
 	detach      bool
 	listErr     error
-	listPolicy  flint.BusinessAccessPolicy
+	listPolicy  flintaccess.BusinessPolicy
 	section     *mcp.Section
 }
 
@@ -78,7 +80,7 @@ func (s *mcpPartition) Restore(ctx context.Context, _ flint.Principal, _ string)
 	return ctx, nil
 }
 
-func testMCPPanel(scope *mcpPartition, spec mcp.Resource, security flint.AdminSecurityConfig) *flint.Panel {
+func testMCPPanel(scope *mcpPartition, spec mcp.Resource, security adminauth.SecurityConfig) *flint.Panel {
 	def, opts := reportDefinition(1024, func() {
 		if hook := scope.beforeRow; hook != nil {
 			scope.beforeRow = nil
@@ -113,19 +115,19 @@ func testMCPPanel(scope *mcpPartition, spec mcp.Resource, security flint.AdminSe
 			mcp.Resource{Key: extra.Key, Detail: []string{"id"}})
 	}
 	// Even an unconditional business rule must not substitute for mcp.use.
-	policies := &flint.AccessPolicies{ByPermission: map[string]flint.BusinessAccessPolicy{
-		mcp.Use: func(context.Context, flint.AccessRequest, flint.SnapshotView) (flint.AccessDecision, error) {
-			return flint.AccessDecision{Mode: flint.AccessAll, ObservedAt: time.Now()}, nil
+	policies := &flintaccess.Policies{ByPermission: map[string]flintaccess.BusinessPolicy{
+		mcp.Use: func(context.Context, flintaccess.Request, flintaccess.SnapshotView) (flintaccess.Decision, error) {
+			return flintaccess.Decision{Mode: flintaccess.All, ObservedAt: time.Now()}, nil
 		},
 	}}
 	if scope.listPolicy != nil {
 		policies.ByPermission[flint.ResourcePermission(exportKey, resource.List)] = scope.listPolicy
 	}
 	return flint.New(flint.Config{BasePath: "/panel"},
-		flint.IndependentAuth(flint.IndependentAuthConfig{Security: security}),
-		flint.Access(flint.AccessConfig{Headless: true, Permissions: []string{"reports.related", "ai.use"}, Policies: policies}),
+		adminauth.Module(adminauth.Config{Security: security}),
+		flintaccess.Module(flintaccess.Config{Headless: true, Permissions: []string{"reports.related", "ai.use"}, Policies: policies}),
 		flint.Dashboard(), flint.Settings(),
-		flint.CRUD(flint.Model(def.WithOptions(opts)), flint.Model(extra.WithOptions(extraOpts))), module)
+		flint.CRUD(flint.Model(withOptions(def, opts)), flint.Model(withOptions(extra, extraOpts))), module)
 }
 
 type mcpFixture struct {
@@ -136,7 +138,7 @@ type mcpFixture struct {
 	scope         *mcpPartition
 }
 
-func (f mcpFixture) change(t *testing.T, change flint.AccessChange) {
+func (f mcpFixture) change(t *testing.T, change flintaccess.Change) {
 	t.Helper()
 	ctx := flint.WithPrincipal(f.app.Context(), f.owner)
 	current, err := f.p.Access().Read(ctx)
@@ -153,7 +155,7 @@ func (f mcpFixture) change(t *testing.T, change flint.AccessChange) {
 
 func (f mcpFixture) permissions(t *testing.T, permissions ...string) {
 	t.Helper()
-	f.change(t, flint.AccessChange{Operation: flint.AccessPutRole, Role: flint.AccessRole{
+	f.change(t, flintaccess.Change{Operation: flintaccess.PutRole, Role: flintaccess.Role{
 		ID: "mcp", Name: "MCP", Permissions: permissions,
 	}})
 }
@@ -172,7 +174,7 @@ func setupMCPFixture(t *testing.T, dsn string, driver db.Driver, scope *mcpParti
 	t.Helper()
 	p := testMCPPanel(scope, mcp.Resource{
 		Key: exportKey, List: []string{"id", "name"}, Detail: []string{"id", "price"}, Filters: []string{"name"},
-	}, flint.AdminSecurityConfig{})
+	}, adminauth.SecurityConfig{})
 	opts := appearanceAppOptions(t, p, bootstrapGuardPrefix)
 	if dsn != "" {
 		opts.Drivers = []db.Driver{driver}
@@ -187,16 +189,16 @@ func setupMCPFixture(t *testing.T, dsn string, driver db.Driver, scope *mcpParti
 		member: bootstrapAdmin(t, app, mcpStaffEmail),
 	}
 	startInvitationTestAccess(t, app.Context(), p)
-	f.change(t, flint.AccessChange{Operation: flint.AccessAddMember, Principal: f.member})
+	f.change(t, flintaccess.Change{Operation: flintaccess.AddMember, Principal: f.member})
 	f.permissions(t, mcp.Use, "reports.related")
-	f.change(t, flint.AccessChange{Operation: flint.AccessAssignRole, Assignment: flint.AccessAssignment{
+	f.change(t, flintaccess.Change{Operation: flintaccess.AssignRole, Assignment: flintaccess.Assignment{
 		Principal: f.member, RoleID: "mcp",
 	}})
-	f.change(t, flint.AccessChange{Operation: flint.AccessCreateRole, Role: flint.AccessRole{
+	f.change(t, flintaccess.Change{Operation: flintaccess.CreateRole, Role: flintaccess.Role{
 		ID: "north", Name: "North", Permissions: []string{flint.ResourcePermission(exportKey, resource.List)},
 	}})
-	f.change(t, flint.AccessChange{Operation: flint.AccessAssignRole, Assignment: flint.AccessAssignment{
-		Principal: f.member, RoleID: "north", Scope: flint.ScopeRef{Kind: "team", ID: "north"},
+	f.change(t, flintaccess.Change{Operation: flintaccess.AssignRole, Assignment: flintaccess.Assignment{
+		Principal: f.member, RoleID: "north", Scope: flintaccess.ScopeRef{Kind: "team", ID: "north"},
 	}})
 	f.cookie = signInForInvitation(t, app.Client.WithoutRedirects(), mcpStaffEmail, mcpPassword)
 	return f, opts
@@ -359,7 +361,7 @@ func checkMCPGrantChanges(t *testing.T, f mcpFixture, second issuedMCPKey) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.change(t, flint.AccessChange{Operation: flint.AccessRemoveMember, Principal: f.member})
+	f.change(t, flintaccess.Change{Operation: flintaccess.RemoveMember, Principal: f.member})
 	if _, err = r.Catalog(ctx); err == nil {
 		t.Fatal("access survived membership removal")
 	}
@@ -381,7 +383,7 @@ func TestMCPPersonalRevocationSurvivesPolicyChanges(t *testing.T) {
 	show("suspended", false)
 	f.permissions(t, mcp.Use, "reports.related", flint.ResourcePermission("private-reports", resource.List))
 	show("active", true)
-	f.scope.listErr = flint.ErrAccessDenied
+	f.scope.listErr = flintaccess.ErrDenied
 	show("suspended", true)
 	f.scope.listErr = errors.New("resource service unavailable")
 	show("unavailable", false)
@@ -429,7 +431,7 @@ func TestMCPPartialCatalogue(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.scope.listErr = flint.ErrAccessDenied
+	f.scope.listErr = flintaccess.ErrDenied
 	catalog, err := r.Catalog(ctx)
 	if err != nil || len(catalog) != 1 || catalog[0].Key != "private-reports" {
 		t.Fatal("denied resource hid a readable resource", err)
@@ -445,7 +447,7 @@ func TestMCPGrantCeilingAndWriter(t *testing.T) {
 	spec := mcp.Resource{
 		Key: exportKey, List: []string{"id", "price"}, Detail: []string{"id", "price", "name"}, Sorts: []string{"price"},
 	}
-	p := testMCPPanel(f.scope, spec, flint.AdminSecurityConfig{})
+	p := testMCPPanel(f.scope, spec, adminauth.SecurityConfig{})
 	opts.Packages = []laravel.Package{p}
 	client := laraveltest.New(t, opts)
 	ctx := client.Context()
@@ -480,7 +482,7 @@ func TestMCPStricterMFA(t *testing.T) {
 	f, opts := mcpSetup(t, "", nil)
 	key := f.issue(t)
 	p := testMCPPanel(f.scope, mcp.Resource{Key: exportKey, List: []string{"id"}},
-		flint.AdminSecurityConfig{MFA: flint.MFARequired})
+		adminauth.SecurityConfig{MFA: adminauth.MFARequired})
 	opts.Packages = []laravel.Package{p}
 	client := laraveltest.New(t, opts)
 	if _, err := ext.MCP(p).Open(client.Context(), key.Token); !errors.Is(err, flint.ErrUnauthenticated) {
@@ -513,7 +515,7 @@ func TestMCPKeyWithEmailMFA(t *testing.T) {
 	f, opts := mcpSetup(t, "", nil)
 	mailbox := make(accountRecoveryMailbox, 8)
 	f.p = testMCPPanel(f.scope, mcp.Resource{Key: exportKey, List: []string{"id"}},
-		flint.AdminSecurityConfig{MFA: flint.MFARequired, EmailFactor: true, Mail: mailbox})
+		adminauth.SecurityConfig{MFA: adminauth.MFARequired, EmailFactor: true, Mail: mailbox})
 	opts.Packages = []laravel.Package{f.p}
 	f.app = laraveltest.New(t, opts)
 	ctx := f.app.Context()
@@ -599,8 +601,8 @@ func TestMCPModuleContributions(t *testing.T) {
 	def, opts := reportDefinition(1024, nil, nil)
 	base := mcp.Module(mcp.Config{}, testMCPPackage{}, mcp.Resource{Key: exportKey, List: []string{"id"}})
 	build := func(mod flint.Module) *flint.Panel {
-		return flint.New(flint.Config{}, flint.IndependentAuth(), flint.Access(flint.AccessConfig{Headless: true}),
-			flint.Settings(), flint.CRUD(flint.Model(def.WithOptions(opts))), mod)
+		return flint.New(flint.Config{}, adminauth.Module(), flintaccess.Module(flintaccess.Config{Headless: true}),
+			flint.Settings(), flint.CRUD(flint.Model(withOptions(def, opts))), mod)
 	}
 	t.Run("route conflict", func(t *testing.T) {
 		mod := base

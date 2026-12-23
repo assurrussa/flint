@@ -23,8 +23,8 @@ func TestFlintCLIInstallAndPrepareUI(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(panelSrc), "flint.IndependentAuth") ||
-		!strings.Contains(string(panelSrc), "flint.Access") ||
+	if !strings.Contains(string(panelSrc), "adminauth.Module") ||
+		!strings.Contains(string(panelSrc), "access.Module") ||
 		!strings.Contains(string(panelSrc), `vite.New("flint-ui/vue")`) {
 		t.Fatalf("unexpected generated panel.go:\n%s", panelSrc)
 	}

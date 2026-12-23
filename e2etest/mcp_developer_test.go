@@ -15,6 +15,7 @@ import (
 	"go.laravel.com/model"
 
 	"github.com/assurrussa/flint"
+	flintaccess "github.com/assurrussa/flint/access"
 	"github.com/assurrussa/flint/ext"
 	"github.com/assurrussa/flint/mcp"
 	"github.com/assurrussa/flint/resource"
@@ -234,7 +235,7 @@ func TestDeveloperMCPRechecksGrant(t *testing.T) {
 		t.Fatal(caps, err)
 	}
 	failure = errors.New("secret diagnostic")
-	if _, err = s.ClientContract(ctx); !errors.Is(err, flint.ErrAccessUnavailable) || strings.Contains(err.Error(), "secret") {
+	if _, err = s.ClientContract(ctx); !errors.Is(err, flintaccess.ErrUnavailable) || strings.Contains(err.Error(), "secret") {
 		t.Fatal(err)
 	}
 	failure = nil

@@ -855,9 +855,9 @@ func (h resourceHandler) resourceError(r *web.Request, err error) *web.Response 
 			response.Choices = h.wizardChoices(r, response.ErrorCodes)
 		}
 		notice := validationNotice(r, len(validation.Fields))
-		// A delete has no field to highlight. Return the one safe reason so
-		// the user can resolve the constraint without leaving the list.
-		if r.Method == http.MethodDelete && len(validation.Fields) == 1 {
+		// A delete or trash transition has no field to highlight. Return the one
+		// safe reason so the user can resolve the constraint without leaving the list.
+		if (r.Method == http.MethodDelete || isTrashTransitionPath(r.URL.Path)) && len(validation.Fields) == 1 {
 			for _, message := range validation.Fields {
 				if message != "" {
 					notice = panelweb.Notice(r, "warning", message)
@@ -890,6 +890,15 @@ func (h resourceHandler) resourceError(r *web.Request, err error) *web.Response 
 	default:
 		return web.Fail(err)
 	}
+}
+
+func isTrashTransitionPath(path string) bool {
+	for _, suffix := range []string{"/restore", "/force-delete", "/trash-many", "/restore-many", "/force-delete-many"} {
+		if strings.HasSuffix(path, suffix) {
+			return true
+		}
+	}
+	return false
 }
 
 func (h resourceHandler) mutationFailure(

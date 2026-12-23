@@ -15,6 +15,7 @@ import (
 
 	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/crud"
+	"github.com/assurrussa/flint/operations"
 	"github.com/assurrussa/flint/resource"
 	"github.com/assurrussa/flint/resource/fields"
 )
@@ -49,7 +50,7 @@ func listEntryRegistration(
 		TitleAction: func(_ context.Context, list resource.ListContext) (resource.ListTitleAction, error) {
 			return resource.ListTitleAction{Label: list.Filters["city"] + ":" + list.Filters[resource.Search]}, nil
 		},
-		Export: flint.Export[listEntry]().Fields("name").Formats(excel.CSV).Authorize(func(context.Context) error { return nil }),
+		Export: operations.Export[listEntry]().Fields("name").Formats(excel.CSV).Authorize(func(context.Context) error { return nil }),
 	},
 	)
 }
@@ -154,7 +155,7 @@ func assertScopedListExport(t *testing.T, ctx context.Context, panel *flint.Pane
 			filters["city"] = city
 			filters["name"] = want
 		}
-		file, err := panel.Records().Export(ctx, "entries", flint.ExportRequest{Format: excel.CSV, Filters: filters})
+		file, err := panel.Records().Export(ctx, "entries", operations.ExportRequest{Format: excel.CSV, Filters: filters})
 		if err != nil {
 			t.Fatal(err)
 		}

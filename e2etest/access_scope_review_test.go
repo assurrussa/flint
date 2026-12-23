@@ -13,6 +13,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/access"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -38,8 +39,8 @@ func reviewResourceDefinition(key string) flint.Resource[scopeReviewRow] {
 	}
 }
 
-func reviewResourceOptions() flint.ModelOptions[scopeReviewRow] {
-	return flint.ModelOptions[scopeReviewRow]{
+func reviewResourceOptions() modelOptions[scopeReviewRow] {
+	return modelOptions[scopeReviewRow]{
 		Scope: func(_ context.Context, query *model.Builder[scopeReviewRow]) *model.Builder[scopeReviewRow] {
 			return query
 		},
@@ -47,13 +48,13 @@ func reviewResourceOptions() flint.ModelOptions[scopeReviewRow] {
 	}
 }
 
-func reviewScopedOptions(t *testing.T, writes *int) flint.ModelOptions[scopeReviewRow] {
+func reviewScopedOptions(t *testing.T, writes *int) modelOptions[scopeReviewRow] {
 	t.Helper()
 	options := reviewResourceOptions()
-	options.AccessScopes = func(_ context.Context, row scopeReviewRow) ([]flint.ScopeRef, error) {
-		return []flint.ScopeRef{{Kind: "crm.team", ID: row.Target.Team}}, nil
+	options.AccessScopes = func(_ context.Context, row scopeReviewRow) ([]access.ScopeRef, error) {
+		return []access.ScopeRef{{Kind: "crm.team", ID: row.Target.Team}}, nil
 	}
-	options.AccessScopeQuery = func(_ context.Context, grants []flint.ScopeRef) (*db.Query, error) {
+	options.AccessScopeQuery = func(_ context.Context, grants []access.ScopeRef) (*db.Query, error) {
 		var teams []string
 		for _, scope := range grants {
 			if scope.Kind == "crm.team" {
@@ -73,21 +74,21 @@ func reviewScopedOptions(t *testing.T, writes *int) flint.ModelOptions[scopeRevi
 	return options
 }
 
-func reviewScopedSnapshot(actor flint.Principal) flint.AccessSnapshot {
+func reviewScopedSnapshot(actor flint.Principal) access.Snapshot {
 	list := flint.ResourcePermission("scoped", resource.List)
 	edit := flint.ResourcePermission("scoped", resource.Update)
 	create := flint.ResourcePermission("scoped", resource.Create)
 	globalOnly := flint.ResourcePermission("global", resource.List)
-	teamA := flint.ScopeRef{Kind: "crm.team", ID: "A"}
-	teamB := flint.ScopeRef{Kind: "crm.team", ID: "B"}
-	return flint.AccessSnapshot{
+	teamA := access.ScopeRef{Kind: "crm.team", ID: "A"}
+	teamB := access.ScopeRef{Kind: "crm.team", ID: "B"}
+	return access.Snapshot{
 		Generation: 1, Members: []flint.Principal{actor},
-		Roles: []flint.AccessRole{
+		Roles: []access.Role{
 			{ID: "reader", Name: "Reader", Permissions: []string{list, globalOnly}},
 			{ID: "editor", Name: "Editor", Permissions: []string{edit}},
 			{ID: "creator", Name: "Creator", Permissions: []string{create}},
 		},
-		Assignments: []flint.AccessAssignment{
+		Assignments: []access.Assignment{
 			{Principal: actor, RoleID: "reader", Scope: teamA},
 			{Principal: actor, RoleID: "editor", Scope: teamA},
 			{Principal: actor, RoleID: "editor", Scope: teamB},
@@ -101,11 +102,11 @@ func TestAccessScopeReviewActions(t *testing.T) {
 	writes := 0
 	panel := flint.New(flint.Config{
 		ResolvePrincipal: func(*web.Request) (flint.Principal, bool, error) { return actor, true, nil },
-	}, flint.Access(flint.AccessConfig{
+	}, access.Module(access.Config{
 		Headless: true, Source: &accessFixtureSource{snapshot: reviewScopedSnapshot(actor)},
 	}), flint.CRUD(
-		flint.Model(reviewResourceDefinition("scoped").WithOptions(reviewScopedOptions(t, &writes))),
-		flint.Model(reviewResourceDefinition("global").WithOptions(reviewResourceOptions())),
+		flint.Model(withOptions(reviewResourceDefinition("scoped"), reviewScopedOptions(t, &writes))),
+		flint.Model(withOptions(reviewResourceDefinition("global"), reviewResourceOptions())),
 	))
 	appOptions := appearanceAppOptions(t, panel, "flint_")
 	appOptions.Env = appOptions.Env.With(map[string]string{"SESSION_DRIVER": "memory"})

@@ -363,6 +363,9 @@ func (s *store[T]) prepareTrashTransition(ctx context.Context, id, expected stri
 	if err := s.checkSnapshot(ctx, row, expected, true); err != nil {
 		return empty, err
 	}
+	if err := s.validateDelete(ctx, operation, row); err != nil {
+		return empty, err
+	}
 	if revision, versioned := s.version(row); versioned && revision == math.MaxInt64 {
 		return empty, errors.New("record revision exhausted")
 	}

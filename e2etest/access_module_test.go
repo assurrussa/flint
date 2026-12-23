@@ -11,6 +11,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/access"
 )
 
 func TestAccessPageUsesCommittedCatalogueAndRejectsStaleChanges(t *testing.T) {
@@ -32,9 +33,9 @@ func testAccessPage(t *testing.T, frontend flint.Client) {
 		return flint.Principal{Namespace: "staff", Subject: subject}, true, nil
 	}
 
-	panel := flint.New(cfg, flint.Access(flint.AccessConfig{
+	panel := flint.New(cfg, access.Module(access.Config{
 		Permissions: []string{"reports.view"}, VerifyBootstrapTarget: bootstrapStaff("manager"),
-		Policies: &flint.AccessPolicies{Admission: bootstrapStaffAdmission("manager")},
+		Policies: &access.Policies{Admission: bootstrapStaffAdmission("manager")},
 	}))
 	client := laraveltest.New(t, appearanceAppOptions(t, panel, "rights_"))
 	client.Command("migrate --force").AssertSuccessful()
@@ -51,10 +52,10 @@ func testAccessPage(t *testing.T, frontend flint.Client) {
 	client.GetJSON(path).AssertOK().AssertJSONPath("writable", true)
 	client.WithHeader("X-Test-Subject", "outsider").GetJSON(path).AssertStatus(http.StatusForbidden)
 
-	change := flint.AccessChange{
+	change := access.Change{
 		ExpectedGeneration: 1,
-		Operation:          flint.AccessCreateRole,
-		Role: flint.AccessRole{
+		Operation:          access.CreateRole,
+		Role: access.Role{
 			ID: "report-reader", Name: "Report reader", Permissions: []string{"reports.view"},
 		},
 	}
@@ -64,7 +65,7 @@ func testAccessPage(t *testing.T, frontend flint.Client) {
 
 	change.ExpectedGeneration = 2
 	change.Role.Name = "Replacement"
-	change.Role.Permissions = []string{flint.AccessManage}
+	change.Role.Permissions = []string{access.Manage}
 	client.PostJSON(path, change).AssertStatus(http.StatusConflict).AssertJSONPath("code", "access_role_exists")
 	client.GetJSON(path).AssertOK().AssertJSONPath("snapshot.generation", "2").
 		AssertJSONPath("snapshot.roles.1.name", "Report reader").
@@ -73,9 +74,9 @@ func testAccessPage(t *testing.T, frontend flint.Client) {
 	change.Role.Permissions = []string{"unknown.permission"}
 	client.PostJSON(path, change).AssertStatus(http.StatusUnprocessableEntity).AssertJSONPath("code", "access_invalid")
 
-	remove := flint.AccessChange{
+	remove := access.Change{
 		ExpectedGeneration: 2,
-		Operation:          flint.AccessRemoveMember,
+		Operation:          access.RemoveMember,
 		Principal:          flint.Principal{Namespace: "staff", Subject: "manager"},
 	}
 	client.PostJSON(path, remove).AssertStatus(http.StatusConflict).AssertJSONPath("code", "access_last_manager")
@@ -89,22 +90,22 @@ func TestAccessPageExposesReadOnlyCatalogueAndAssignablePermissions(t *testing.T
 	cfg.ClientFS = nil
 	cfg.ResolvePrincipal = func(*web.Request) (flint.Principal, bool, error) { return manager, true, nil }
 
-	panel := flint.New(cfg, flint.Access(flint.AccessConfig{
+	panel := flint.New(cfg, access.Module(access.Config{
 		Permissions: []string{"reports.view", "reports.review"},
-		Policies: &flint.AccessPolicies{
-			ByPermission: map[string]flint.BusinessAccessPolicy{
-				"reports.review": func(context.Context, flint.AccessRequest, flint.SnapshotView) (flint.AccessDecision, error) {
-					return flint.AccessDecision{}, nil
+		Policies: &access.Policies{
+			ByPermission: map[string]access.BusinessPolicy{
+				"reports.review": func(context.Context, access.Request, access.SnapshotView) (access.Decision, error) {
+					return access.Decision{}, nil
 				},
 			},
 		},
-		Source: readOnlyAccessSource{flint.AccessSnapshot{
+		Source: readOnlyAccessSource{access.Snapshot{
 			Generation: 9,
 			Members:    []flint.Principal{manager},
-			Roles: []flint.AccessRole{
-				{ID: "manager", Name: "Manager", Permissions: []string{flint.AccessManage, "reports.review"}},
+			Roles: []access.Role{
+				{ID: "manager", Name: "Manager", Permissions: []string{access.Manage, "reports.review"}},
 			},
-			Assignments: []flint.AccessAssignment{{Principal: manager, RoleID: "manager"}},
+			Assignments: []access.Assignment{{Principal: manager, RoleID: "manager"}},
 		}},
 	}))
 	client := laraveltest.New(t, appearanceAppOptions(t, panel, "rights_"))
@@ -115,11 +116,11 @@ func TestAccessPageExposesReadOnlyCatalogueAndAssignablePermissions(t *testing.T
 	waitForAccess(t, panel)
 	const path = "/admin/access"
 	client.GetJSON(path).AssertOK().
-		AssertJSONPath("permissions", []string{flint.AccessManage, "reports.review", "reports.view"}).
-		AssertJSONPath("snapshot.roles.0.permissions", []string{flint.AccessManage, "reports.review"}).
+		AssertJSONPath("permissions", []string{access.Manage, "reports.review", "reports.view"}).
+		AssertJSONPath("snapshot.roles.0.permissions", []string{access.Manage, "reports.review"}).
 		AssertJSONPath("writable", false)
 
-	change := flint.AccessChange{ExpectedGeneration: 9, Operation: flint.AccessRemoveMember, Principal: manager}
+	change := access.Change{ExpectedGeneration: 9, Operation: access.RemoveMember, Principal: manager}
 	client.PostJSON(path, change).AssertStatus(http.StatusForbidden).AssertJSONPath("code", "access_read_only")
 }
 
@@ -127,15 +128,15 @@ func TestAccessPagePreservesBusinessNavigationPolicies(t *testing.T) {
 	t.Parallel()
 	const delegated, custom, denied = "reports.delegated", "reports.custom", "reports.denied"
 	manager := flint.Principal{Namespace: "staff", Subject: "manager"}
-	roles := []flint.AccessRole{
-		{ID: "manager", Name: "Manager", Permissions: []string{flint.AccessManage}},
+	roles := []access.Role{
+		{ID: "manager", Name: "Manager", Permissions: []string{access.Manage}},
 		{ID: "reader", Name: "Reader", Permissions: []string{denied}},
 	}
-	snapshot := flint.AccessSnapshot{
+	snapshot := access.Snapshot{
 		Generation: 9,
 		Members:    []flint.Principal{manager},
 		Roles:      roles,
-		Assignments: []flint.AccessAssignment{
+		Assignments: []access.Assignment{
 			{Principal: manager, RoleID: "reader"},
 			{Principal: manager, RoleID: "manager"},
 		},
@@ -144,32 +145,32 @@ func TestAccessPagePreservesBusinessNavigationPolicies(t *testing.T) {
 	source.current.Store(&snapshot)
 	var cfg flint.Config
 	cfg.ResolvePrincipal = func(*web.Request) (flint.Principal, bool, error) { return manager, true, nil }
-	accessCfg := flint.AccessConfig{
+	accessCfg := access.Config{
 		Source: source, MaxAge: time.Minute, RefreshInterval: time.Hour,
-		Policies: &flint.AccessPolicies{
-			Admission: func(_ context.Context, _ flint.AdmissionRequest, view flint.SnapshotView) (flint.AdmissionDecision, error) {
+		Policies: &access.Policies{
+			Admission: func(_ context.Context, _ access.AdmissionRequest, view access.SnapshotView) (access.AdmissionDecision, error) {
 				member, err := view.Member()
-				return flint.AdmissionDecision{Allowed: member}, err
+				return access.AdmissionDecision{Allowed: member}, err
 			},
-			Default: func(context.Context, flint.AccessRequest, flint.SnapshotView) (flint.AccessDecision, error) {
-				return flint.AccessDecision{Mode: flint.AccessAll}, nil
+			Default: func(context.Context, access.Request, access.SnapshotView) (access.Decision, error) {
+				return access.Decision{Mode: access.All}, nil
 			},
-			ByPermission: map[string]flint.BusinessAccessPolicy{
-				delegated: func(context.Context, flint.AccessRequest, flint.SnapshotView) (flint.AccessDecision, error) {
-					return flint.AccessDecision{Mode: flint.AccessAll}, nil
+			ByPermission: map[string]access.BusinessPolicy{
+				delegated: func(context.Context, access.Request, access.SnapshotView) (access.Decision, error) {
+					return access.Decision{Mode: access.All}, nil
 				},
-				custom: func(_ context.Context, _ flint.AccessRequest, view flint.SnapshotView) (flint.AccessDecision, error) {
+				custom: func(_ context.Context, _ access.Request, view access.SnapshotView) (access.Decision, error) {
 					observation, err := view.Observation()
 					if err != nil {
-						return flint.AccessDecision{}, err
+						return access.Decision{}, err
 					}
 					if observation.Generation != snapshot.Generation || observation.ObservedAt.IsZero() || observation.ValidUntil.IsZero() {
 						t.Errorf("business policy received incomplete access observation: %+v", observation)
 					}
-					return flint.AccessDecision{Mode: flint.AccessAll}, nil
+					return access.Decision{Mode: access.All}, nil
 				},
-				denied: func(context.Context, flint.AccessRequest, flint.SnapshotView) (flint.AccessDecision, error) {
-					return flint.AccessDecision{Mode: flint.AccessDeny}, nil
+				denied: func(context.Context, access.Request, access.SnapshotView) (access.Decision, error) {
+					return access.Decision{Mode: access.Deny}, nil
 				},
 			},
 		},
@@ -184,7 +185,7 @@ func TestAccessPagePreservesBusinessNavigationPolicies(t *testing.T) {
 		})
 		reports.Navigation = append(reports.Navigation, flint.Navigation{ID: key, Title: key, Path: path})
 	}
-	panel := flint.New(cfg, flint.Access(accessCfg), flint.Search(), reports)
+	panel := flint.New(cfg, access.Module(accessCfg), flint.Search(), reports)
 	client := laraveltest.New(t, appearanceAppOptions(t, panel, "rights_"))
 	if err := panel.Access().Start(client.Context()); err != nil {
 		t.Fatal(err)
@@ -206,7 +207,7 @@ func TestAccessPagePreservesBusinessNavigationPolicies(t *testing.T) {
 
 	revoked := snapshot
 	revoked.Generation++
-	revoked.Assignments = []flint.AccessAssignment{{Principal: manager, RoleID: "reader"}}
+	revoked.Assignments = []access.Assignment{{Principal: manager, RoleID: "reader"}}
 	source.current.Store(&revoked)
 	client.GetJSON(path).AssertStatus(http.StatusForbidden)
 }
@@ -214,16 +215,16 @@ func TestAccessPagePreservesBusinessNavigationPolicies(t *testing.T) {
 func TestAccessMutationAppliesRoutePermission(t *testing.T) {
 	t.Parallel()
 	actor := flint.Principal{Namespace: "staff", Subject: "manager"}
-	source := &accessMutationFixture{readOnlyAccessSource: readOnlyAccessSource{flint.AccessSnapshot{
+	source := &accessMutationFixture{readOnlyAccessSource: readOnlyAccessSource{access.Snapshot{
 		Generation:  1,
 		Members:     []flint.Principal{actor},
-		Roles:       []flint.AccessRole{{ID: "manager", Name: "Manager", Permissions: []string{flint.AccessManage}}},
-		Assignments: []flint.AccessAssignment{{Principal: actor, RoleID: "manager"}},
+		Roles:       []access.Role{{ID: "manager", Name: "Manager", Permissions: []string{access.Manage}}},
+		Assignments: []access.Assignment{{Principal: actor, RoleID: "manager"}},
 	}}}
 	cfg := panelConfig()
 	cfg.ClientFS = nil
 	cfg.ResolvePrincipal = func(*web.Request) (flint.Principal, bool, error) { return actor, true, nil }
-	module := flint.Access(flint.AccessConfig{Source: source})
+	module := access.Module(access.Config{Source: source})
 	for i, route := range module.Routes {
 		if route.Method == http.MethodPost {
 			module.Routes[i].Permission = "access.write"
@@ -237,23 +238,23 @@ func TestAccessMutationAppliesRoutePermission(t *testing.T) {
 	}
 	t.Cleanup(panel.Access().Stop)
 	waitForAccess(t, panel)
-	change := flint.AccessChange{ExpectedGeneration: 1, Operation: flint.AccessAddMember, Principal: actor}
+	change := access.Change{ExpectedGeneration: 1, Operation: access.AddMember, Principal: actor}
 	client.PostJSON("/admin/access", change).AssertStatus(http.StatusForbidden)
 	if source.applied != 0 {
 		t.Fatalf("management source applied denied route change")
 	}
 }
 
-type readOnlyAccessSource struct{ snapshot flint.AccessSnapshot }
+type readOnlyAccessSource struct{ snapshot access.Snapshot }
 
-func (s readOnlyAccessSource) Load(context.Context) (flint.AccessSnapshot, error) {
+func (s readOnlyAccessSource) Load(context.Context) (access.Snapshot, error) {
 	return s.snapshot, nil
 }
 
 func TestSuperuserKeepsOwnedNavigationOnAuthoritativeAccessPage(t *testing.T) {
 	t.Parallel()
 	owner := flint.Principal{Namespace: "staff", Subject: "owner"}
-	source := readOnlyAccessSource{flint.AccessSnapshot{
+	source := readOnlyAccessSource{access.Snapshot{
 		Generation: 1, Members: []flint.Principal{owner}, Superusers: []flint.Principal{owner},
 	}}
 	const key = "reports.view"
@@ -268,7 +269,7 @@ func TestSuperuserKeepsOwnedNavigationOnAuthoritativeAccessPage(t *testing.T) {
 		}},
 		Navigation: []flint.Navigation{{ID: key, Title: "Reports", Path: "/reports"}},
 	}
-	panel := flint.New(cfg, flint.Access(flint.AccessConfig{Source: source}), flint.Search(), reports)
+	panel := flint.New(cfg, access.Module(access.Config{Source: source}), flint.Search(), reports)
 	client := laraveltest.New(t, appearanceAppOptions(t, panel, "owner_navigation_"))
 	if err := panel.Access().Start(client.Context()); err != nil {
 		t.Fatal(err)
@@ -289,13 +290,13 @@ func TestSuperuserKeepsOwnedNavigationOnAuthoritativeAccessPage(t *testing.T) {
 func TestAccessMutationRejectsReplacedRegistration(t *testing.T) {
 	t.Parallel()
 	actor := flint.Principal{Namespace: "staff", Subject: "manager"}
-	source := &accessMutationFixture{readOnlyAccessSource: readOnlyAccessSource{flint.AccessSnapshot{
+	source := &accessMutationFixture{readOnlyAccessSource: readOnlyAccessSource{access.Snapshot{
 		Generation: 1, Members: []flint.Principal{actor}, Superusers: []flint.Principal{actor},
 	}}}
 	cfg := panelConfig()
 	cfg.ClientFS = nil
 	cfg.ResolvePrincipal = func(*web.Request) (flint.Principal, bool, error) { return actor, true, nil }
-	mod := flint.Access(flint.AccessConfig{Source: source})
+	mod := access.Module(access.Config{Source: source})
 	var panel *flint.Panel
 	replaced := false
 	mod.Middleware = []web.Middleware{web.MiddlewareFunc(func(r *web.Request, next web.Next) *web.Response {
@@ -312,8 +313,8 @@ func TestAccessMutationRejectsReplacedRegistration(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitForAccess(t, panel)
-	change := flint.AccessChange{
-		ExpectedGeneration: 1, Operation: flint.AccessAddMember,
+	change := access.Change{
+		ExpectedGeneration: 1, Operation: access.AddMember,
 		Principal: flint.Principal{Namespace: "staff", Subject: "another"},
 	}
 	client.PostJSON("/admin/access", change).AssertStatus(http.StatusServiceUnavailable)

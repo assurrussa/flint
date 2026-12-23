@@ -23,14 +23,18 @@ import (
 	"go.laravel.com/vite"
 	"go.laravel.com/web"
 
+	"github.com/assurrussa/flint/access"
+	"github.com/assurrussa/flint/adminauth"
 	"github.com/assurrussa/flint/crud"
 	"github.com/assurrussa/flint/datagrid"
+	"github.com/assurrussa/flint/history"
 	"github.com/assurrussa/flint/inspector"
-	"github.com/assurrussa/flint/internal/adminauth"
+	intadminauth "github.com/assurrussa/flint/internal/adminauth"
 	"github.com/assurrussa/flint/internal/clientbundle"
 	"github.com/assurrussa/flint/internal/featuregate"
 	"github.com/assurrussa/flint/internal/laravelmodel"
 	"github.com/assurrussa/flint/internal/locale"
+	accessmod "github.com/assurrussa/flint/internal/modules/access"
 	modadminauth "github.com/assurrussa/flint/internal/modules/adminauth"
 	admincrud "github.com/assurrussa/flint/internal/modules/crud"
 	"github.com/assurrussa/flint/internal/modules/dashboard"
@@ -38,11 +42,13 @@ import (
 	"github.com/assurrussa/flint/internal/modules/projectappearance"
 	"github.com/assurrussa/flint/internal/modules/search"
 	"github.com/assurrussa/flint/internal/modules/sidebar"
+	"github.com/assurrussa/flint/internal/modules/staffprofiles"
 	"github.com/assurrussa/flint/internal/panelregistry"
 	"github.com/assurrussa/flint/internal/panelstore"
 	"github.com/assurrussa/flint/internal/panelweb"
-	"github.com/assurrussa/flint/internal/rbac"
 	"github.com/assurrussa/flint/internal/rbacsql"
+	"github.com/assurrussa/flint/operations"
+	"github.com/assurrussa/flint/profile"
 	"github.com/assurrussa/flint/resource"
 	"github.com/assurrussa/flint/resource/fields"
 )
@@ -95,22 +101,24 @@ type Resource[T any] struct {
 	AuthorizeEdit         func(context.Context, T) error
 	AuthorizeFields       func(context.Context) (resource.FieldPolicy, error)
 	AuthorizeRecordFields func(context.Context, T) (resource.FieldPolicy, error)
-	AccessScopes          func(ctx context.Context, row T) ([]rbac.ScopeRef, error)
-	AccessScopeQuery      func(ctx context.Context, grants []rbac.ScopeRef) (*db.Query, error)
+	AccessScopes          func(ctx context.Context, row T) ([]access.ScopeRef, error)
+	AccessScopeQuery      func(ctx context.Context, grants []access.ScopeRef) (*db.Query, error)
 	Filters               []crud.Option[T]
 	DefaultFilters        map[string]string
 	ListScope             func(ctx context.Context, filters map[string]string) (crud.Predicate[T], error)
 
 	// Validation, custom persistence hooks and data lifecycle.
-	ValidateCreate func(context.Context, T) (validation.Errors, error)
-	ValidateUpdate func(context.Context, T) (validation.Errors, error)
-	Create         func(context.Context, *T) error
-	Update         func(context.Context, *T, db.Values) error
-	Delete         func(context.Context, *T) error
-	AfterWrite     func(context.Context, resource.Operation, T) error
-	History        *HistoryOptions[T]
-	Export         *ExportOptions[T]
-	Import         *ImportOptions[T]
+	ValidateCreate     func(context.Context, T) (validation.Errors, error)
+	ValidateUpdate     func(context.Context, T) (validation.Errors, error)
+	ValidateUpdateWith func(context.Context, UpdateCheck[T]) (validation.Errors, error)
+	ValidateDelete     func(context.Context, resource.Operation, T) error
+	Create             func(context.Context, *T) error
+	Update             func(context.Context, *T, db.Values) error
+	Delete             func(context.Context, *T) error
+	AfterWrite         func(context.Context, resource.Operation, T) error
+	History            *history.Options[T]
+	Export             *operations.ExportOptions[T]
+	Import             *operations.ImportOptions[T]
 }
 
 // Field declares a model field exposed to the panel.
@@ -120,11 +128,6 @@ type BulkUpdate = resource.BulkUpdate
 
 // Concurrency configures how a resource handles concurrent edits.
 type Concurrency = resource.Concurrency
-
-// ModelOptions is retained as an alias for callers that pass model options
-// separately (for example into generator helpers); prefer declaring all fields
-// directly on [Resource] with [Model].
-type ModelOptions[T any] = laravelmodel.Options[T]
 
 // Relation connects a resource field to a Laravel model relationship.
 type Relation[T any] = laravelmodel.Relation[T]
@@ -289,12 +292,12 @@ type Config struct {
 type panelConfig struct {
 	Config
 	independentAuth      bool
-	adminSecurity        AdminSecurityConfig
+	adminSecurity        adminauth.SecurityConfig
 	adminSSO             modadminauth.Providers
 	adminInvitations     bool
 	firstAdminSetupToken string
-	adminProfile         *ProfileEditor
-	access               *AccessConfig
+	adminProfile         *profile.Editor
+	access               *access.Config
 	notifications        *notifprefs.Service
 	locales              locale.Options
 }
@@ -305,99 +308,6 @@ type IconSpec = panelweb.IconSpec
 // Registration is a resource returned by [Model]. Pass it to [CRUD] or
 // contribute it through [Module].Resources when the panel already has CRUD.
 type Registration = panelweb.Registration
-
-// WithOptions applies a [ModelOptions] value onto r and returns the updated [Resource].
-// Prefer declaring all fields directly on [Resource] when writing new resources.
-func (r Resource[T]) WithOptions(opts ModelOptions[T]) Resource[T] {
-	if opts.Translations != nil {
-		r.Translations = opts.Translations
-	}
-	if opts.Wizard != nil {
-		r.Wizard = opts.Wizard
-	}
-	if opts.Connection != nil {
-		r.Connection = opts.Connection
-	}
-	if opts.Scope != nil {
-		r.Scope = opts.Scope
-	}
-	if opts.MediaScope != nil {
-		r.MediaScope = opts.MediaScope
-	}
-	if opts.Authorize != nil {
-		r.Authorize = opts.Authorize
-	}
-	if opts.AuthorizeEdit != nil {
-		r.AuthorizeEdit = opts.AuthorizeEdit
-	}
-	if opts.AuthorizeFields != nil {
-		r.AuthorizeFields = opts.AuthorizeFields
-	}
-	if opts.AuthorizeRecordFields != nil {
-		r.AuthorizeRecordFields = opts.AuthorizeRecordFields
-	}
-	if opts.Actions != nil {
-		r.Actions = opts.Actions
-	}
-	if opts.History != nil {
-		r.History = opts.History
-	}
-	if opts.Export != nil {
-		r.Export = opts.Export
-	}
-	if opts.Import != nil {
-		r.Import = opts.Import
-	}
-	if opts.AccessScopes != nil {
-		r.AccessScopes = opts.AccessScopes
-	}
-	if opts.AccessScopeQuery != nil {
-		r.AccessScopeQuery = opts.AccessScopeQuery
-	}
-	if opts.ValidateCreate != nil {
-		r.ValidateCreate = opts.ValidateCreate
-	}
-	if opts.ValidateUpdate != nil {
-		r.ValidateUpdate = opts.ValidateUpdate
-	}
-	if opts.Create != nil {
-		r.Create = opts.Create
-	}
-	if opts.Update != nil {
-		r.Update = opts.Update
-	}
-	if opts.Delete != nil {
-		r.Delete = opts.Delete
-	}
-	if opts.AfterWrite != nil {
-		r.AfterWrite = opts.AfterWrite
-	}
-	if opts.TitleAction != nil {
-		r.TitleAction = opts.TitleAction
-	}
-	if opts.Filters != nil {
-		r.Filters = opts.Filters
-	}
-	if opts.DefaultFilters != nil {
-		r.DefaultFilters = opts.DefaultFilters
-	}
-	if opts.ListScope != nil {
-		r.ListScope = opts.ListScope
-	}
-	if opts.Relations != nil {
-		r.Relations = opts.Relations
-	}
-	if opts.RelationManagers != nil {
-		r.RelationManagers = opts.RelationManagers
-	}
-	if opts.Reactive != nil {
-		r.Reactive = opts.Reactive
-	}
-	if opts.Repeaters != nil {
-		r.Repeaters = opts.Repeaters
-	}
-	return r
-}
 
 // Model compiles a unified [Resource] declaration into a panel registration.
 // Flint validates the registration when Laravel boots the panel; the host owns
@@ -443,6 +353,8 @@ func Model[T any](res Resource[T]) Registration {
 		AccessScopeQuery:      res.AccessScopeQuery,
 		ValidateCreate:        res.ValidateCreate,
 		ValidateUpdate:        res.ValidateUpdate,
+		ValidateUpdateWith:    res.ValidateUpdateWith,
+		ValidateDelete:        res.ValidateDelete,
 		Create:                res.Create,
 		Update:                res.Update,
 		Delete:                res.Delete,
@@ -520,34 +432,34 @@ func newPanel(cfg Config, modules []Module) *Panel {
 		cloned := panelweb.CloneModule(module)
 		hasProfile = hasProfile || cloned.ID == panelweb.ProfileID
 		switch feature := panelweb.ModuleFeature(cloned).(type) {
-		case independentAuthFeature:
+		case modadminauth.Feature:
 			switch {
-			case feature.err != nil:
-				initErrs = append(initErrs, feature.err)
+			case feature.Err != nil:
+				initErrs = append(initErrs, feature.Err)
 			case resolved.independentAuth:
 				initErrs = append(initErrs, errors.New("flint: duplicate IndependentAuth module"))
 			default:
 				resolved.independentAuth = true
-				resolved.adminSecurity = feature.cfg.Security
-				resolved.adminSSO = modadminauth.NormalizeProviders(feature.cfg)
-				resolved.adminInvitations = feature.cfg.Invitations
-				resolved.firstAdminSetupToken = feature.cfg.FirstAdminSetupToken
-				resolved.adminProfile = feature.cfg.Profile
+				resolved.adminSecurity = feature.Config.Security
+				resolved.adminSSO = modadminauth.NormalizeProviders(feature.Config)
+				resolved.adminInvitations = feature.Config.Invitations
+				resolved.firstAdminSetupToken = feature.Config.FirstAdminSetupToken
+				resolved.adminProfile = feature.Config.Profile
 			}
-		case accessFeature:
+		case accessmod.Feature:
 			switch {
-			case feature.err != nil:
-				initErrs = append(initErrs, feature.err)
+			case feature.Err != nil:
+				initErrs = append(initErrs, feature.Err)
 			case resolved.access != nil:
 				initErrs = append(initErrs, errors.New("flint: duplicate Access module"))
 			default:
-				resolved.access = cloneAccessConfig(feature.cfg)
+				resolved.access = cloneAccessConfig(feature.Config)
 			}
-		case notificationsFeature:
+		case *notifprefs.Service:
 			if resolved.notifications != nil {
 				initErrs = append(initErrs, errors.New("flint: duplicate NotificationPreferences module"))
 			} else {
-				resolved.notifications = notifprefs.New(feature.cfg.Config)
+				resolved.notifications = notifprefs.New(feature.Config)
 				cloned = resolved.notifications.Bind(cloned, resolved.BasePath)
 			}
 		case locale.Options:
@@ -569,15 +481,15 @@ func newPanel(cfg Config, modules []Module) *Panel {
 	return &Panel{config: resolved, modules: owned, initErr: errors.Join(initErrs...), customProfile: hasProfile}
 }
 
-func cloneAccessConfig(cfg AccessConfig) *AccessConfig {
-	access := cfg
-	access.Permissions = slices.Clone(access.Permissions)
-	if access.Policies != nil {
-		policies := *access.Policies
+func cloneAccessConfig(cfg access.Config) *access.Config {
+	copied := cfg
+	copied.Permissions = slices.Clone(copied.Permissions)
+	if copied.Policies != nil {
+		policies := *copied.Policies
 		policies.ByPermission = maps.Clone(policies.ByPermission)
-		access.Policies = &policies
+		copied.Policies = &policies
 	}
-	return &access
+	return &copied
 }
 
 // Register validates the configuration before installing the panel.
@@ -633,7 +545,7 @@ func (p *Panel) Register(registrar *laravel.Registrar) error {
 		registrar.Migrations(bindMigrationPrefix(rbacsql.Migrations(), prefix)...)
 	}
 	if p.config.independentAuth {
-		registrar.Migrations(bindMigrationPrefix(adminauth.Migrations(), prefix)...)
+		registrar.Migrations(bindMigrationPrefix(intadminauth.Migrations(), prefix)...)
 		registrar.Migrations(bindMigrationPrefix(rbacsql.AdminSetupMigrations(), prefix)...)
 		if p.config.adminSSO != nil {
 			registrar.Migrations(bindMigrationPrefix(p.config.adminSSO.LinkMigrations(), prefix)...)
@@ -727,10 +639,10 @@ func (p *Panel) validateIndependent(app config.App) error {
 	if !p.config.independentAuth {
 		return nil
 	}
-	if err := adminauth.ValidateIndependentSettings(p.config.adminSecurity, app.URL, app.Env == config.Local); err != nil {
+	if err := intadminauth.ValidateIndependentSettings(p.config.adminSecurity, app.URL, app.Env == config.Local); err != nil {
 		return err
 	}
-	return p.config.adminSSO.Validate(app.URL, p.config.BasePath, p.config.adminSecurity.MFA == MFARequired)
+	return p.config.adminSSO.Validate(app.URL, p.config.BasePath, p.config.adminSecurity.MFA == adminauth.MFARequired)
 }
 
 func bindMigrationPrefix(migrations []db.Migration, prefix string) []db.Migration {
@@ -903,8 +815,11 @@ func runBeforeCompileHooks(ctx *compileContext) error {
 	for i := range initial {
 		ctx.index = i
 		ctx.module = ctx.modules[i]
-		if ctx.modules[i].ID == "flint.mcp" {
-			if err := compileMCPBefore(ctx); err != nil {
+		if err := runBuiltinBeforeCompile(ctx); err != nil {
+			return err
+		}
+		if feature, ok := panelweb.ModuleFeature(ctx.modules[i]).(staffprofiles.Feature); ok {
+			if err := compileStaffProfilesBefore(ctx, feature.Options); err != nil {
 				return err
 			}
 		}
@@ -917,14 +832,78 @@ func runBeforeCompileHooks(ctx *compileContext) error {
 	return nil
 }
 
+func runBuiltinBeforeCompile(ctx *compileContext) error {
+	switch ctx.module.ID {
+	case "flint.mcp":
+		return compileMCPBefore(ctx)
+	case accessModuleID:
+		return compileAccessBefore(ctx)
+	case independentAuthModuleID:
+		return compileIndependentBefore(ctx)
+	case "flint.operations":
+		return compileBackgroundBefore(ctx)
+	case "flint.audit":
+		return compileAuditBefore(ctx)
+	case "flint.model-fields":
+		return compileModelFieldsBefore(ctx)
+	default:
+		return nil
+	}
+}
+
+func compileStaffProfilesBefore(ctx *compileContext, opts staffprofiles.Options) error {
+	p := ctx.panel
+	var hasAdminDirectory bool
+	hooks := staffprofiles.HostHooks{
+		Journal: func() *audit.Journal { return p.config.Journal },
+		AdminDirectoryURL: func(r *web.Request) string {
+			if !hasAdminDirectory {
+				return ""
+			}
+			if err := p.Access().CanManage(r.Context()); err != nil {
+				return ""
+			}
+			return panelweb.URL(panelweb.BasePath(r.Context()), accessAdministratorsPath)
+		},
+	}
+	for _, m := range ctx.modules {
+		for _, nav := range m.Navigation {
+			if nav.ID == accessAdministratorsID && nav.Path == accessAdministratorsPath {
+				hasAdminDirectory = true
+			}
+		}
+	}
+	rebuilt := staffprofiles.New(opts, hooks)
+	if rebuilt.Validate != nil {
+		if err := rebuilt.Validate(); err != nil {
+			return err
+		}
+	}
+	ctx.modules[ctx.index] = rebuilt
+	return nil
+}
+
 func runAfterCompileHooks(ctx *compileContext) error {
 	for _, module := range ctx.registry.Ordered {
 		if module.ServerRuntime != nil {
 			ctx.operations.serverRuntimes = append(ctx.operations.serverRuntimes, module.ServerRuntime)
 		}
 		ctx.module = module
-		if module.ID == "flint.mcp-dev" {
+		switch module.ID {
+		case "flint.mcp-dev":
 			if err := compileDeveloperAfter(ctx); err != nil {
+				return err
+			}
+		case accessModuleID:
+			if err := compileAccessAfter(ctx); err != nil {
+				return err
+			}
+		case independentAuthModuleID:
+			if err := compileIndependentAfter(ctx); err != nil {
+				return err
+			}
+		case "flint.inbox":
+			if err := compileInboxAfter(ctx); err != nil {
 				return err
 			}
 		}

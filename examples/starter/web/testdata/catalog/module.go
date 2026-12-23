@@ -44,17 +44,18 @@ func (cfg Config[P, S]) authorize(ctx context.Context) error {
 	return cfg.Authorize(ctx, principal)
 }
 
-func options[T any](conn *db.DB, scope func(*model.Builder[T]) *model.Builder[T],
+func configure[T any](conn *db.DB, scope func(*model.Builder[T]) *model.Builder[T],
 	authorize func(context.Context) error,
-) flint.ModelOptions[T] {
-	return flint.ModelOptions[T]{
-		Connection: conn, Scope: crud.ModelScope(scope),
-		Authorize: func(ctx context.Context, op resource.Operation, _ *T) error {
+) func(*flint.Resource[T]) {
+	return func(res *flint.Resource[T]) {
+		res.Connection = conn
+		res.Scope = crud.ModelScope(scope)
+		res.Authorize = func(ctx context.Context, op resource.Operation, _ *T) error {
 			if op != resource.List && op != resource.Update && op != resource.Create {
 				return resource.ErrForbidden
 			}
 			return authorize(ctx)
-		},
+		}
 	}
 }
 
@@ -67,12 +68,14 @@ func Module[P, S any](cfg Config[P, S]) flint.Module {
 		Load:      loadDesk,
 	})
 	desk.HeaderLinks = []flint.HeaderLink{{ID: "catalog.open", Label: title, Destination: desk.ID, Icon: "folder"}}
+	suppliers := flint.Resource[S]{
+		Key: "suppliers", Title: "Suppliers", Concurrency: flint.Concurrency{RevisionColumn: "revision"},
+		Fields: []flint.Field{StockCodeFieldFor("vendor_code", "Vendor code", fields.Required())},
+	}
+	configure(cfg.Connection, cfg.SupplierScope, cfg.authorize)(&suppliers)
 	desk.Resources = []flint.Registration{
 		cfg.products(),
-		flint.Model(flint.Resource[S]{
-			Key: "suppliers", Title: "Suppliers", Concurrency: flint.Concurrency{RevisionColumn: "revision"},
-			Fields: []flint.Field{StockCodeFieldFor("vendor_code", "Vendor code", fields.Required())},
-		}.WithOptions(options(cfg.Connection, cfg.SupplierScope, cfg.authorize))),
+		flint.Model(suppliers),
 	}
 	return desk
 }
@@ -90,9 +93,7 @@ func (cfg Config[P, S]) products() flint.Registration {
 		Handle(func(context.Context, P) (map[string]any, error) {
 			return map[string]any{"published": true}, nil
 		})
-	opts := options(cfg.Connection, cfg.ProductScope, cfg.authorize)
-	opts.Actions = []flint.RecordAction[P]{publish}
-	return flint.Model(flint.Resource[P]{
+	res := flint.Resource[P]{
 		Key: "products", Title: "Products", Concurrency: flint.Concurrency{RevisionColumn: "revision"},
 		Fields: []flint.Field{
 			StockCodeFieldFor("sku", "SKU", fields.Required(), fields.Sortable()),
@@ -108,7 +109,10 @@ func (cfg Config[P, S]) products() flint.Registration {
 				{Key: "pricing", Title: "Pricing", Fields: []string{"price"}, SaveIndependently: true},
 			},
 		}}}},
-	}.WithOptions(opts))
+		Actions: []flint.RecordAction[P]{publish},
+	}
+	configure(cfg.Connection, cfg.ProductScope, cfg.authorize)(&res)
+	return flint.Model(res)
 }
 
 func loadDesk(r *web.Request) (any, error) {

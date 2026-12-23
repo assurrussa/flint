@@ -73,16 +73,15 @@ func demoVenues(drafts bool) flint.Registration {
 	if drafts {
 		wizard.Drafts = venueDrafts()
 	}
-	options := flint.ModelOptions[Venue]{
-		Scope: demoCatalogScope[Venue], Authorize: authorizeVenue,
-		Relations: []flint.Relation[Venue]{
-			flint.BelongsTo[Venue](venueOwner, "Owner", venueOwner, venueOwners,
-				func(s models.DemoSeller) string { return s.Name }, fields.Editable(), fields.Labels(ru("Владелец"))),
-		},
-		Wizard: wizard,
+	definition.Scope = demoCatalogScope[Venue]
+	definition.Authorize = authorizeVenue
+	definition.Relations = []flint.Relation[Venue]{
+		flint.BelongsTo[Venue](venueOwner, "Owner", venueOwner, venueOwners,
+			func(s models.DemoSeller) string { return s.Name }, fields.Editable(), fields.Labels(ru("Владелец"))),
 	}
-	demoCatalogWriters(&options, "venue")
-	return flint.Model(definition.WithOptions(options))
+	definition.Wizard = wizard
+	demoCatalogWriters(&definition, "venue")
+	return flint.Model(definition)
 }
 
 func authorizeVenue(ctx context.Context, op resource.Operation, row *models.DemoVenue) error {

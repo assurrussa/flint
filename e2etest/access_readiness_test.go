@@ -14,15 +14,17 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/access"
+	"github.com/assurrussa/flint/adminauth"
 )
 
 type startupAccessSource struct {
-	snapshot flint.AccessSnapshot
+	snapshot access.Snapshot
 	failed   chan struct{}
 	online   atomic.Bool
 }
 
-func (source *startupAccessSource) Load(context.Context) (flint.AccessSnapshot, error) {
+func (source *startupAccessSource) Load(context.Context) (access.Snapshot, error) {
 	if source.online.Load() {
 		return source.snapshot, nil
 	}
@@ -30,7 +32,7 @@ func (source *startupAccessSource) Load(context.Context) (flint.AccessSnapshot, 
 	case source.failed <- struct{}{}:
 	default:
 	}
-	return flint.AccessSnapshot{}, errors.New("test source unavailable")
+	return access.Snapshot{}, errors.New("test source unavailable")
 }
 
 func TestAccessReadinessRecoversAfterColdLoadFailure(t *testing.T) {
@@ -38,16 +40,16 @@ func TestAccessReadinessRecoversAfterColdLoadFailure(t *testing.T) {
 	manager := flint.Principal{Namespace: "staff", Subject: "manager"}
 	source := &startupAccessSource{
 		failed: make(chan struct{}, 1),
-		snapshot: flint.AccessSnapshot{
+		snapshot: access.Snapshot{
 			Generation:  1,
 			Members:     []flint.Principal{manager},
-			Roles:       []flint.AccessRole{{ID: "manager", Name: "Manager", Permissions: []string{flint.AccessManage}}},
-			Assignments: []flint.AccessAssignment{{Principal: manager, RoleID: "manager"}},
+			Roles:       []access.Role{{ID: "manager", Name: "Manager", Permissions: []string{access.Manage}}},
+			Assignments: []access.Assignment{{Principal: manager, RoleID: "manager"}},
 		},
 	}
 	panel := flint.New(flint.Config{
 		ResolvePrincipal: func(*web.Request) (flint.Principal, bool, error) { return manager, true, nil },
-	}, flint.Access(flint.AccessConfig{Source: source, RefreshInterval: 20 * time.Millisecond}))
+	}, access.Module(access.Config{Source: source, RefreshInterval: 20 * time.Millisecond}))
 	options := appearanceAppOptions(t, panel, "readiness_")
 	options.Routes.Bare = func(r *routing.Router, _ *config.Config) {
 		r.Get("/livez", func(*web.Request) *web.Response { return web.NoContent() })
@@ -73,9 +75,9 @@ func TestAccessReadinessRecoversAfterColdLoadFailure(t *testing.T) {
 	client.Get("/readyz").AssertStatus(http.StatusServiceUnavailable)
 	client.GetJSON("/admin").AssertStatus(http.StatusServiceUnavailable)
 	client.GetJSON("/admin/access").AssertStatus(http.StatusServiceUnavailable)
-	client.PostJSON("/admin/access", flint.AccessChange{}).AssertStatus(http.StatusServiceUnavailable)
+	client.PostJSON("/admin/access", access.Change{}).AssertStatus(http.StatusServiceUnavailable)
 	ctx := flint.WithPrincipal(client.Context(), manager)
-	if _, err := panel.Access().Read(ctx); !errors.Is(err, flint.ErrAccessUnavailable) {
+	if _, err := panel.Access().Read(ctx); !errors.Is(err, access.ErrUnavailable) {
 		t.Fatalf("management source opened before readiness: %v", err)
 	}
 
@@ -95,7 +97,7 @@ func TestAccessReadinessRecoversAfterColdLoadFailure(t *testing.T) {
 func TestIndependentSignInWaitsForAccessInitialization(t *testing.T) {
 	t.Parallel()
 	source := readOnlyAccessSource{}
-	panel := flint.New(flint.Config{}, flint.IndependentAuth(), flint.Access(flint.AccessConfig{Headless: true, Source: source}))
+	panel := flint.New(flint.Config{}, adminauth.Module(), access.Module(access.Config{Headless: true, Source: source}))
 	client := laraveltest.New(t, appearanceAppOptions(t, panel, "readiness_"))
 	client.Get("/admin/login").AssertStatus(http.StatusServiceUnavailable)
 	client.PostJSON("/admin/login", map[string]string{}).AssertStatus(http.StatusServiceUnavailable)
@@ -112,15 +114,15 @@ func TestIndependentSignInWaitsForAccessInitialization(t *testing.T) {
 func TestAccessManagementCanRecoverAnExpiredSnapshot(t *testing.T) {
 	t.Parallel()
 	manager := flint.Principal{Namespace: "staff", Subject: "manager"}
-	source := readOnlyAccessSource{flint.AccessSnapshot{
+	source := readOnlyAccessSource{access.Snapshot{
 		Generation:  1,
 		Members:     []flint.Principal{manager},
-		Roles:       []flint.AccessRole{{ID: "manager", Name: "Manager", Permissions: []string{flint.AccessManage}}},
-		Assignments: []flint.AccessAssignment{{Principal: manager, RoleID: "manager"}},
+		Roles:       []access.Role{{ID: "manager", Name: "Manager", Permissions: []string{access.Manage}}},
+		Assignments: []access.Assignment{{Principal: manager, RoleID: "manager"}},
 	}}
 	panel := flint.New(flint.Config{
 		ResolvePrincipal: func(*web.Request) (flint.Principal, bool, error) { return manager, true, nil },
-	}, flint.Access(flint.AccessConfig{Source: source, MaxAge: 100 * time.Millisecond, RefreshInterval: time.Hour}))
+	}, access.Module(access.Config{Source: source, MaxAge: 100 * time.Millisecond, RefreshInterval: time.Hour}))
 	client := laraveltest.New(t, appearanceAppOptions(t, panel, "readiness_"))
 	if err := panel.Access().Start(client.Context()); err != nil {
 		t.Fatal(err)

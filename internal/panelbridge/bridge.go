@@ -48,6 +48,7 @@ type Binding struct {
 	AgentSection     func(
 		ctx context.Context, panel any, key, field, permission string, section mcpmod.Section,
 	) (AgentOperations, error)
+	CountResource func(ctx context.Context, key string) (int, error)
 }
 
 var registered atomic.Pointer[Binding]

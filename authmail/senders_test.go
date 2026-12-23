@@ -14,7 +14,6 @@ import (
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/mail"
 
-	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/internal/adminauth"
 )
 
@@ -31,7 +30,7 @@ func TestLaravelBuildsOneTrustedTransportPerApplication(t *testing.T) {
 	}
 }
 
-func exerciseLaravelApp(t *testing.T, selector flint.AuthMailSender, name, id string) flint.AuthMailSender {
+func exerciseLaravelApp(t *testing.T, selector Sender, name, id string) Sender {
 	t.Helper()
 	app := laraveltest.New(t, laravel.Options{
 		Mailers: map[string]mail.Transport{name: unexpectedTransport{t: t}},
@@ -58,11 +57,11 @@ func exerciseLaravelApp(t *testing.T, selector flint.AuthMailSender, name, id st
 	fake.AssertNothingSent()
 	provider := sender.transport
 
-	messages := []flint.AuthMailDelivery{fixtureDelivery(), fixtureDelivery(), fixtureDelivery()}
+	messages := []Delivery{fixtureDelivery(), fixtureDelivery(), fixtureDelivery()}
 	messages[1].ID = "delivery-two"
 	messages[1].To = "another@example.test"
 	messages[2].ID = "delivery-three"
-	for i, client := range []flint.AuthMailSender{ready, ready, selector} {
+	for i, client := range []Sender{ready, ready, selector} {
 		if err := client.Send(ctx, messages[i]); err != nil {
 			t.Fatal(err)
 		}
@@ -113,7 +112,7 @@ func TestLaravelUsesExplicitTransportWithStableID(t *testing.T) {
 	fake := httpclienttest.New(app).Respond("api.resend.com/*", httpclienttest.Status(http.StatusTooManyRequests))
 	sender := Laravel("resend")
 	delivery := fixtureDelivery()
-	if err := sender.Send(app.Context(), delivery); !errors.Is(err, flint.ErrAuthMailRetry) {
+	if err := sender.Send(app.Context(), delivery); !errors.Is(err, ErrRetry) {
 		t.Fatalf("send error = %v", err)
 	}
 	fake.AssertSent(func(req *httpclienttest.Request) bool {
@@ -131,8 +130,8 @@ func (s unexpectedTransport) Send(context.Context, *mail.Email) error {
 	return nil
 }
 
-func fixtureDelivery() flint.AuthMailDelivery {
-	return flint.AuthMailDelivery{
+func fixtureDelivery() Delivery {
+	return Delivery{
 		ID: "delivery-one", To: "user@example.test", Event: "email_change",
 		Subject: "Confirm your Flint email", Text: "Synthetic confirmation code", Secret: true,
 		ExpiresAt: time.Now().Add(time.Minute),
@@ -187,8 +186,8 @@ func TestCustomTransportAndFromConfigRejectLoggingAndSend(t *testing.T) {
 
 	retryStub := &stubTransport{err: &mail.RejectedError{Status: http.StatusTooManyRequests}}
 	retrySender := Transport(mail.Addr("auth@example.test"), retryStub)
-	if err := retrySender.Send(context.Background(), fixtureDelivery()); !errors.Is(err, flint.ErrAuthMailRetry) {
-		t.Fatalf("expected ErrAuthMailRetry on 429, got %v", err)
+	if err := retrySender.Send(context.Background(), fixtureDelivery()); !errors.Is(err, ErrRetry) {
+		t.Fatalf("expected ErrRetry on 429, got %v", err)
 	}
 	// Missing Laravel config in context must return an explicit error instead of panicking.
 	if err := FromConfig(cfgStub).Send(context.Background(), fixtureDelivery()); err == nil {

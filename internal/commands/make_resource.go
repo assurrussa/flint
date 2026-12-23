@@ -61,19 +61,23 @@ import (
 
 // {{.FuncName}} registers the application's existing model with its fields, concurrency policy and scoped access.
 func {{.FuncName}}(
-{{if .RevisionColumn}}	options flint.ModelOptions[models.{{.StructName}}],
+{{if .RevisionColumn}}	configure func(*flint.Resource[models.{{.StructName}}]),
 	fields ...flint.Field,
 {{else}}	fields []flint.Field,
 	concurrency flint.Concurrency,
-	options flint.ModelOptions[models.{{.StructName}}],
+	configure func(*flint.Resource[models.{{.StructName}}]),
 {{end}}) flint.Registration {
-	return flint.Model(flint.Resource[models.{{.StructName}}]{
+	res := flint.Resource[models.{{.StructName}}]{
 		Key:         {{printf "%q" .ResourceKey}},
 		Title:       {{printf "%q" .Title}},
 		Fields:      fields,
 {{if .RevisionColumn}}		Concurrency: flint.Revision({{printf "%q" .RevisionColumn}}),
 {{else}}		Concurrency: concurrency,
-{{end}}	}.WithOptions(options))
+{{end}}	}
+	if configure != nil {
+		configure(&res)
+	}
+	return flint.Model(res)
 }
 `))
 

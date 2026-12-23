@@ -17,6 +17,7 @@ import (
 	"github.com/assurrussa/flint/examples/starter/models"
 	"github.com/assurrussa/flint/examples/starter/policies"
 	"github.com/assurrussa/flint/integrations/locks"
+	flintprofile "github.com/assurrussa/flint/profile"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -142,13 +143,13 @@ func TestPrincipalKeepsLegacyPreferencesIsolated(t *testing.T) {
 			return nil
 		},
 	}
-	profile := flint.Profile(flint.ProfileOptions{
-		Identity: func(r *web.Request) (flint.ProfileIdentity, error) {
+	profile := flintprofile.Module(flintprofile.Options{
+		Identity: func(r *web.Request) (flintprofile.Identity, error) {
 			principal, ok := flint.PrincipalFrom(r)
 			if !ok {
-				return flint.ProfileIdentity{}, resource.ErrForbidden
+				return flintprofile.Identity{}, resource.ErrForbidden
 			}
-			return flint.ProfileIdentity{Name: principal.Namespace}, nil
+			return flintprofile.Identity{Name: principal.Namespace}, nil
 		},
 	})
 	replaceStarterPanel(t, &options, flint.New(config, append(modules, profile)...))

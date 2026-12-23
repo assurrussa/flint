@@ -28,7 +28,10 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/access"
+	"github.com/assurrussa/flint/adminauth"
 	"github.com/assurrussa/flint/ext"
+	"github.com/assurrussa/flint/history"
 	"github.com/assurrussa/flint/mcp"
 	"github.com/assurrussa/flint/resource"
 	"github.com/assurrussa/flint/resource/fields"
@@ -66,14 +69,14 @@ func checkFieldPolicyRolePreview(t *testing.T, frontend flint.Client) {
 		return who(subject), subject != "", nil
 	}
 
-	accessCfg := flint.AccessConfig{
+	accessCfg := access.Config{
 		RefreshInterval: time.Hour,
 		Permissions:     []string{"orders.finance"},
-		Source: &accessFixtureSource{snapshot: flint.AccessSnapshot{
+		Source: &accessFixtureSource{snapshot: access.Snapshot{
 			Generation: 1,
 			Members:    []flint.Principal{owner},
 			Superusers: []flint.Principal{owner},
-			Roles: []flint.AccessRole{
+			Roles: []access.Role{
 				{
 					ID: "manager", Name: "Manager",
 					Permissions: []string{
@@ -125,7 +128,7 @@ func checkFieldPolicyRolePreview(t *testing.T, frontend flint.Client) {
 		},
 	}
 
-	panel := flint.New(cfg, flint.Access(accessCfg), flint.RolePreview(), flint.CRUD(ordersReg), narrowExt)
+	panel := flint.New(cfg, access.Module(accessCfg), flint.RolePreview(), flint.CRUD(ordersReg), narrowExt)
 	opts := appearanceAppOptions(t, panel, "fp_preview_")
 	app := laraveltest.New(t, opts)
 	app.Command("migrate --force").AssertSuccessful()
@@ -315,7 +318,7 @@ func TestFieldPolicyMCPReaderEndToEnd(t *testing.T) {
 			}
 			return resource.AllFields(), nil
 		},
-		History: flint.History[fpHTTPOrder]().
+		History: history.For[fpHTTPOrder]().
 			Fields("customer", "note", "cost").
 			AuthorizeView(func(context.Context, fpHTTPOrder) error { return nil }),
 	},
@@ -323,8 +326,8 @@ func TestFieldPolicyMCPReaderEndToEnd(t *testing.T) {
 
 	j := audit.New(audit.Config{Prefix: "fp_mcp_audit_", Authorize: func(context.Context, audit.Entry) error { return nil }})
 	panel := flint.New(flint.Config{BasePath: "/panel", Journal: j},
-		flint.IndependentAuth(),
-		flint.Access(flint.AccessConfig{Headless: true}),
+		adminauth.Module(),
+		access.Module(access.Config{Headless: true}),
 		flint.Dashboard(), flint.Settings(), flint.CRUD(reg),
 		mcp.Module(mcp.Config{}, testMCPPackage{}, spec))
 	opts := appearanceAppOptions(t, panel, bootstrapGuardPrefix)

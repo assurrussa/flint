@@ -15,7 +15,7 @@ func TestComponentPolicyRequiredBeforeWriting(t *testing.T) {
 	t.Parallel()
 	for _, create := range []func(string, bool) laravel.Command{commands.MakePageCommand, commands.MakeWidgetCommand} {
 		for _, tc := range []struct{ auth, want string }{
-			{"", "--auth=host"}, {"--auth=invalid", "invalid"}, {"--auth=rbac", "flint.Access"},
+			{"", "--auth=host"}, {"--auth=invalid", "invalid"}, {"--auth=rbac", "access.Module"},
 		} {
 			root := t.TempDir()
 			args := []string{"--dir", root, "--ui-dir", root, "--client", "both"}

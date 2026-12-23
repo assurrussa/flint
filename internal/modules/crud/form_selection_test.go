@@ -21,7 +21,7 @@ func TestFormSelectionUnderCustomPrefix(t *testing.T) {
 			fields.Boolean("active", "Active", fields.Editable(), fields.Filterable(), fields.Initial(true)),
 		},
 	}
-	client := articleClient(t, flint.Model(def.WithOptions(flint.ModelOptions[article]{
+	client := articleClient(t, flint.Model(withOptions(def, modelOptions[article]{
 		Scope:     func(_ context.Context, q *model.Builder[article]) *model.Builder[article] { return q },
 		Authorize: func(context.Context, resource.Operation, *article) error { return nil },
 	})))

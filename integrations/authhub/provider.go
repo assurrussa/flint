@@ -19,7 +19,7 @@ import (
 	browser "github.com/assurrussa/gossoclient"
 	"go.laravel.com/db"
 
-	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/adminauth"
 )
 
 // Config pins the authority, OIDC client and durable encryption key.
@@ -38,12 +38,12 @@ type Provider struct {
 	callbackPath string
 }
 
-var _ flint.AdminSSOWithCallback = (*Provider)(nil)
+var _ adminauth.SSOWithCallback = (*Provider)(nil)
 
 func New(config Config) *Provider { return &Provider{config: config} }
 
 func (p *Provider) Validate(origin string, requireMFA bool) error {
-	return p.ValidateCallback(origin, flint.AdminSSOCallback, requireMFA)
+	return p.ValidateCallback(origin, adminauth.SSOCallback, requireMFA)
 }
 
 func (p *Provider) ValidateCallback(origin, callbackPath string, requireMFA bool) error {
@@ -123,7 +123,7 @@ func (p *Provider) runtime(ctx context.Context) (*browser.Client, error) {
 		return p.client, nil
 	}
 	if p.origin == "" {
-		return nil, flint.ErrSSOUnavailable
+		return nil, adminauth.ErrSSOUnavailable
 	}
 	writer := db.From(ctx).Writer()
 	pool := writer.Pool()
@@ -140,10 +140,10 @@ func (p *Provider) runtime(ctx context.Context) (*browser.Client, error) {
 	case db.MySQL:
 		store, err = browser.NewMySQLStore(ctx, pool)
 	default:
-		return nil, flint.ErrSSOUnavailable
+		return nil, adminauth.ErrSSOUnavailable
 	}
 	if err != nil {
-		return nil, flint.ErrSSOUnavailable
+		return nil, adminauth.ErrSSOUnavailable
 	}
 	key, _ := base64.StdEncoding.Strict().DecodeString(p.config.StorageKey)
 	options := []browser.Option{
@@ -165,7 +165,7 @@ func (p *Provider) runtime(ctx context.Context) (*browser.Client, error) {
 	}
 	p.client, err = browser.NewWithOptions(ctx, options...)
 	if err != nil {
-		return nil, flint.ErrSSOUnavailable
+		return nil, adminauth.ErrSSOUnavailable
 	}
 	return p.client, nil
 }
@@ -207,34 +207,34 @@ func withPath(r *http.Request, path string) *http.Request {
 	return r
 }
 
-func (p *Provider) Callback(w http.ResponseWriter, r *http.Request) (flint.SSOProof, error) {
+func (p *Provider) Callback(w http.ResponseWriter, r *http.Request) (adminauth.SSOProof, error) {
 	c, err := p.runtime(r.Context())
 	if err != nil {
 		http.Error(w, "AuthHub unavailable", http.StatusServiceUnavailable)
-		return flint.SSOProof{}, err
+		return adminauth.SSOProof{}, err
 	}
 	outcome, err := c.CallbackResult(w, r)
 	if err != nil {
-		return flint.SSOProof{}, mapError(err)
+		return adminauth.SSOProof{}, mapError(err)
 	}
 	proof := toFlint(outcome.Proof())
 	proof.ReturnPath, proof.Transient = outcome.ReturnPath(), outcome
 	return proof, nil
 }
 
-func (p *Provider) Verify(r *http.Request) (flint.SSOProof, error) {
+func (p *Provider) Verify(r *http.Request) (adminauth.SSOProof, error) {
 	if r.Context().Err() != nil {
-		return flint.SSOProof{}, flint.ErrSSOUnavailable
+		return adminauth.SSOProof{}, adminauth.ErrSSOUnavailable
 	}
 	c, err := p.runtime(r.Context())
 	if err != nil {
-		return flint.SSOProof{}, err
+		return adminauth.SSOProof{}, err
 	}
 	ctx, cancel := verificationContext(r.Context())
 	defer cancel()
 	proof, err := c.Verify(r.WithContext(ctx))
 	if r.Context().Err() != nil {
-		return flint.SSOProof{}, flint.ErrSSOUnavailable
+		return adminauth.SSOProof{}, adminauth.ErrSSOUnavailable
 	}
 	return toFlint(proof), mapError(err)
 }
@@ -252,7 +252,7 @@ func verificationContext(parent context.Context) (context.Context, context.Cance
 }
 
 // Check validates the exact previously verified proof without refreshing it.
-func (p *Provider) Check(ctx context.Context, proof flint.SSOProof) error {
+func (p *Provider) Check(ctx context.Context, proof adminauth.SSOProof) error {
 	c, err := p.runtime(ctx)
 	if err != nil {
 		return err
@@ -274,7 +274,7 @@ func (p *Provider) Check(ctx context.Context, proof flint.SSOProof) error {
 	return nil
 }
 
-func (p *Provider) Discard(ctx context.Context, proof flint.SSOProof) error {
+func (p *Provider) Discard(ctx context.Context, proof adminauth.SSOProof) error {
 	c, err := p.runtime(ctx)
 	if err != nil {
 		return err
@@ -286,7 +286,7 @@ func (p *Provider) Discard(ctx context.Context, proof flint.SSOProof) error {
 	return mapError(c.DiscardCallback(ctx, outcome))
 }
 
-func toFlint(value browser.Proof) flint.SSOProof {
+func toFlint(value browser.Proof) adminauth.SSOProof {
 	id, binding := value.Identity(), value.Binding()
 	key := sha256.Sum256([]byte(binding.Reference + ":" + strconv.FormatInt(binding.LoginGeneration, 10)))
 	mfa := false
@@ -295,9 +295,9 @@ func toFlint(value browser.Proof) flint.SSOProof {
 	}
 	encoded, err := json.Marshal(binding)
 	if err != nil {
-		return flint.SSOProof{}
+		return adminauth.SSOProof{}
 	}
-	return flint.SSOProof{
+	return adminauth.SSOProof{
 		Issuer: id.Issuer, Subject: id.Subject, Login: hex.EncodeToString(key[:]),
 		MFA: mfa, Binding: string(encoded), Deadline: value.Deadline(),
 	}
@@ -306,9 +306,9 @@ func toFlint(value browser.Proof) flint.SSOProof {
 func mapError(err error) error {
 	switch {
 	case errors.Is(err, browser.ErrRequiredAMR):
-		return flint.ErrSSOMFA
+		return adminauth.ErrSSOMFA
 	case errors.Is(err, browser.ErrUnavailable):
-		return flint.ErrSSOUnavailable
+		return adminauth.ErrSSOUnavailable
 	default:
 		return err
 	}

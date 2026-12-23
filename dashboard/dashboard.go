@@ -8,11 +8,45 @@ import (
 	"maps"
 	"strconv"
 
+	"go.laravel.com/auth"
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/internal/identifier"
+	"github.com/assurrussa/flint/internal/panelbridge"
+	"github.com/assurrussa/flint/internal/panelweb"
 	"github.com/assurrussa/flint/resource"
+)
+
+const (
+	MetricWidget       = panelweb.MetricWidget
+	ChartWidget        = panelweb.ChartWidget
+	DistributionWidget = panelweb.DistributionWidget
+	ListWidget         = panelweb.ListWidget
+	ActivityWidget     = panelweb.ActivityWidget
+	ActionsWidget      = panelweb.ActionsWidget
+	MonitorWidget      = panelweb.MonitorWidget
+	CustomWidget       = panelweb.CustomWidget
+)
+
+type (
+	// WidgetKind selects a built-in or custom widget renderer in both clients.
+	WidgetKind = panelweb.WidgetKind
+	// Widget describes a home-page widget. Span is its width in a twelve-column grid.
+	Widget = panelweb.DashboardWidget
+	// WidgetEmptyState supplies plain text for a widget with no visible data.
+	WidgetEmptyState = panelweb.WidgetEmptyState
+	// WidgetData is display data, never executable content.
+	WidgetData = panelweb.WidgetData
+	// WidgetDelta carries an optional metric delta badge label and tone.
+	WidgetDelta = panelweb.WidgetDelta
+	// WidgetChart carries structured chart series data for the built-in SVG chart.
+	WidgetChart = panelweb.WidgetChart
+	// ChartSeries describes one named series inside a WidgetChart.
+	ChartSeries = panelweb.ChartSeries
+	// ChartPoint describes one labelled data point inside a ChartSeries.
+	ChartPoint = panelweb.ChartPoint
+	// WidgetItem links to an authorized panel destination.
+	WidgetItem = panelweb.WidgetItem
 )
 
 // MetricSpec declares a single display value.
@@ -28,53 +62,53 @@ type RowsSpec struct{ declaration }
 type CustomSpec[T any] struct{ declaration }
 
 type declaration struct {
-	widget   flint.DashboardWidget
+	widget   Widget
 	resource string
 	invalid  bool
 }
 
-func declare(key, title string, kind flint.WidgetKind, span int) declaration {
-	return declaration{widget: flint.DashboardWidget{Key: key, Title: title, Kind: kind, Span: span}}
+func declare(key, title string, kind WidgetKind, span int) declaration {
+	return declaration{widget: Widget{Key: key, Title: title, Kind: kind, Span: span}}
 }
 
 // Metric starts a display value or a resource count.
 func Metric(key, title string) MetricSpec {
-	return MetricSpec{declare(key, title, flint.MetricWidget, 3)}
+	return MetricSpec{declare(key, title, MetricWidget, 3)}
 }
 
 // Actions starts a group of shortcuts.
 func Actions(key, title string) ActionsSpec {
-	return ActionsSpec{declare(key, title, flint.ActionsWidget, 6)}
+	return ActionsSpec{declare(key, title, ActionsWidget, 6)}
 }
 
 // Chart displays numeric points in their supplied order.
 func Chart(key, title string) RowsSpec {
-	return RowsSpec{declare(key, title, flint.ChartWidget, 6)}
+	return RowsSpec{declare(key, title, ChartWidget, 6)}
 }
 
 // Distribution compares labeled numeric values.
 func Distribution(key, title string) RowsSpec {
-	return RowsSpec{declare(key, title, flint.DistributionWidget, 6)}
+	return RowsSpec{declare(key, title, DistributionWidget, 6)}
 }
 
 // List displays labeled rows with optional links and details.
 func List(key, title string) RowsSpec {
-	return RowsSpec{declare(key, title, flint.ListWidget, 12)}
+	return RowsSpec{declare(key, title, ListWidget, 12)}
 }
 
 // Activity displays events in their supplied order.
 func Activity(key, title string) RowsSpec {
-	return RowsSpec{declare(key, title, flint.ActivityWidget, 12)}
+	return RowsSpec{declare(key, title, ActivityWidget, 12)}
 }
 
 // Monitor displays status details or numeric readings.
 func Monitor(key, title string) RowsSpec {
-	return RowsSpec{declare(key, title, flint.MonitorWidget, 6)}
+	return RowsSpec{declare(key, title, MonitorWidget, 6)}
 }
 
 // Custom starts a custom widget rendered by componentID from the client slot registry.
 func Custom[T any](key, title, componentID string) CustomSpec[T] {
-	d := declare(key, title, flint.CustomWidget, 6)
+	d := declare(key, title, CustomWidget, 6)
 	d.widget.Component = componentID
 	if componentID == "" {
 		d.invalid = true
@@ -95,7 +129,7 @@ func (d *declaration) feature(name string) {
 func (d *declaration) forResource(key string) {
 	d.invalid = d.invalid || d.resource != "" || !identifier.Resource.MatchString(key)
 	d.resource = key
-	d.widget.Destination = flint.ResourceDestination(key)
+	d.widget.Destination = panelweb.ResourceIDPrefix + key
 }
 
 func (d *declaration) authorize(check func(*web.Request) error) {
@@ -103,10 +137,10 @@ func (d *declaration) authorize(check func(*web.Request) error) {
 	d.widget.Authorize = check
 }
 
-func (d declaration) build(load func(*web.Request) (flint.WidgetData, error)) flint.DashboardWidget {
+func (d declaration) build(load func(*web.Request) (WidgetData, error)) Widget {
 	d.widget.Titles = maps.Clone(d.widget.Titles)
 	if empty := d.widget.EmptyState; empty != nil {
-		d.widget.EmptyState = &flint.WidgetEmptyState{Text: empty.Text, Translations: maps.Clone(empty.Translations)}
+		d.widget.EmptyState = &WidgetEmptyState{Text: empty.Text, Translations: maps.Clone(empty.Translations)}
 	}
 	// Leave Load unset on invalid input so the usual module validation rejects
 	// the declaration at startup, before any request or host callback.
@@ -159,15 +193,19 @@ func (s MetricSpec) Authorize(check func(*web.Request) error) MetricSpec {
 }
 
 // Count counts the viewer's active records in the resource selected by ForResource.
-func (s MetricSpec) Count() flint.DashboardWidget {
+func (s MetricSpec) Count() Widget {
 	key := s.resource
 	if key == "" {
 		return s.build(nil)
 	}
 	return s.Value(func(r *web.Request) (string, error) {
-		total, err := flint.From(r).Records().Count(r, key)
+		binding := panelbridge.Current()
+		if binding == nil || binding.CountResource == nil {
+			return "", resource.ErrForbidden
+		}
+		total, err := binding.CountResource(r, key)
 		// Hide the count widget when direct counting is unauthenticated.
-		if errors.Is(err, flint.ErrUnauthenticated) {
+		if errors.Is(err, auth.ErrUnauthenticated) {
 			return "", resource.ErrForbidden
 		}
 		if err != nil {
@@ -178,24 +216,24 @@ func (s MetricSpec) Count() flint.DashboardWidget {
 }
 
 // Value loads host-formatted text. The host must scope the query to the viewer.
-func (s MetricSpec) Value(load func(*web.Request) (string, error)) flint.DashboardWidget {
+func (s MetricSpec) Value(load func(*web.Request) (string, error)) Widget {
 	if load == nil {
 		return s.build(nil)
 	}
-	return s.build(func(r *web.Request) (flint.WidgetData, error) {
+	return s.build(func(r *web.Request) (WidgetData, error) {
 		value, err := load(r)
-		return flint.WidgetData{Value: value}, err
+		return WidgetData{Value: value}, err
 	})
 }
 
 // MetricValue loads a formatted value together with an optional trend delta badge.
-func (s MetricSpec) MetricValue(load func(*web.Request) (string, *flint.WidgetDelta, error)) flint.DashboardWidget {
+func (s MetricSpec) MetricValue(load func(*web.Request) (string, *WidgetDelta, error)) Widget {
 	if load == nil {
 		return s.build(nil)
 	}
-	return s.build(func(r *web.Request) (flint.WidgetData, error) {
+	return s.build(func(r *web.Request) (WidgetData, error) {
 		value, delta, err := load(r)
-		return flint.WidgetData{Value: value, Delta: delta}, err
+		return WidgetData{Value: value, Delta: delta}, err
 	})
 }
 
@@ -220,7 +258,7 @@ func (s RowsSpec) Titles(titles map[string]string) RowsSpec {
 // EmptyState supplies plain text for a successful load with no visible rows.
 // Pass nil for translations to use the same text in every language.
 func (s RowsSpec) EmptyState(text string, translations map[string]string) RowsSpec {
-	s.widget.EmptyState = &flint.WidgetEmptyState{Text: text, Translations: maps.Clone(translations)}
+	s.widget.EmptyState = &WidgetEmptyState{Text: text, Translations: maps.Clone(translations)}
 	return s
 }
 
@@ -249,27 +287,27 @@ func (s RowsSpec) Authorize(check func(*web.Request) error) RowsSpec {
 }
 
 // Rows loads items scoped by the host to the current viewer.
-func (s RowsSpec) Rows(load func(*web.Request) ([]flint.WidgetItem, error)) flint.DashboardWidget {
+func (s RowsSpec) Rows(load func(*web.Request) ([]WidgetItem, error)) Widget {
 	if load == nil {
 		return s.build(nil)
 	}
-	return s.build(func(r *web.Request) (flint.WidgetData, error) {
+	return s.build(func(r *web.Request) (WidgetData, error) {
 		items, err := load(r)
-		return flint.WidgetData{Items: cloneItems(items)}, err
+		return WidgetData{Items: cloneItems(items)}, err
 	})
 }
 
 // Series loads multi-series chart datasets rendered by Flint's SVG Chart component.
-func (s RowsSpec) Series(load func(*web.Request) (flint.WidgetChart, error)) flint.DashboardWidget {
+func (s RowsSpec) Series(load func(*web.Request) (WidgetChart, error)) Widget {
 	if load == nil {
 		return s.build(nil)
 	}
-	return s.build(func(r *web.Request) (flint.WidgetData, error) {
+	return s.build(func(r *web.Request) (WidgetData, error) {
 		chart, err := load(r)
 		if err != nil {
-			return flint.WidgetData{}, err
+			return WidgetData{}, err
 		}
-		return flint.WidgetData{Chart: &chart}, nil
+		return WidgetData{Chart: &chart}, nil
 	})
 }
 
@@ -293,7 +331,7 @@ func (s CustomSpec[T]) Titles(titles map[string]string) CustomSpec[T] {
 
 // EmptyState supplies plain text when the custom widget returns nil/empty state.
 func (s CustomSpec[T]) EmptyState(text string, translations map[string]string) CustomSpec[T] {
-	s.widget.EmptyState = &flint.WidgetEmptyState{Text: text, Translations: maps.Clone(translations)}
+	s.widget.EmptyState = &WidgetEmptyState{Text: text, Translations: maps.Clone(translations)}
 	return s
 }
 
@@ -322,12 +360,12 @@ func (s CustomSpec[T]) Authorize(check func(*web.Request) error) CustomSpec[T] {
 }
 
 // Load attaches a typed data loader for this custom widget.
-func (s CustomSpec[T]) Load(load func(*web.Request) (T, error)) flint.DashboardWidget {
+func (s CustomSpec[T]) Load(load func(*web.Request) (T, error)) Widget {
 	if load == nil {
 		return s.build(nil)
 	}
-	return s.build(func(r *web.Request) (flint.WidgetData, error) {
+	return s.build(func(r *web.Request) (WidgetData, error) {
 		data, err := load(r)
-		return flint.WidgetData{Data: data}, err
+		return WidgetData{Data: data}, err
 	})
 }

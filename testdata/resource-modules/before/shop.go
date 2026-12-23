@@ -6,11 +6,16 @@ import (
 	"github.com/assurrussa/flint/testdata/resource-modules/models"
 )
 
-func shop(options flint.ModelOptions[models.Product]) flint.Module {
+func shop(configure func(*flint.Resource[models.Product])) flint.Module {
+	fieldsList := []flint.Field{fields.Text("title", "Title", fields.Editable(), fields.Required())}
+	conc := flint.Concurrency{RevisionColumn: "revision"}
 	items := ProductResource(
-		[]flint.Field{fields.Text("title", "Title", fields.Editable(), fields.Required())},
-		flint.Concurrency{RevisionColumn: "revision"},
-		options,
+		fieldsList,
+		conc,
+		configure,
 	)
-	return flint.Module{ID: "app.inventory", Resources: []flint.Registration{items}}
+	return flint.Module{
+		ID:        "app.inventory",
+		Resources: []flint.Registration{items},
+	}
 }

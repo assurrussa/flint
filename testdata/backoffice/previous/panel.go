@@ -8,6 +8,7 @@ import (
 	"go.laravel.com/model"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/access"
 	"github.com/assurrussa/flint/resource"
 	"github.com/assurrussa/flint/resource/fields"
 )
@@ -33,24 +34,24 @@ func New[T any](cfg flint.Config, binding Binding[T], extra ...flint.Module) *fl
 // Staff admits the owner verified by the host and members assigned in Flint.
 // Bootstrap grants only access management. Grants for items remain explicit.
 func Staff(verifyOwner func(context.Context, flint.Principal) error) flint.Module {
-	return flint.Access(flint.AccessConfig{
+	return access.Module(access.Config{
 		Headless: true, VerifyBootstrapTarget: verifyOwner,
-		Policies: &flint.AccessPolicies{
-			Admission: func(ctx context.Context, req flint.AdmissionRequest, view flint.SnapshotView) (flint.AdmissionDecision, error) {
+		Policies: &access.Policies{
+			Admission: func(ctx context.Context, req access.AdmissionRequest, view access.SnapshotView) (access.AdmissionDecision, error) {
 				if verifyOwner == nil {
-					return flint.AdmissionDecision{}, flint.ErrAccessDenied
+					return access.AdmissionDecision{}, access.ErrDenied
 				}
 				err := verifyOwner(ctx, req.Principal)
 				if err == nil {
-					return flint.AdmissionDecision{Allowed: true}, nil
+					return access.AdmissionDecision{Allowed: true}, nil
 				}
 				// Only the explicit non-owner result permits a membership check.
 				// A joined failure may also match ErrAccessDenied.
-				if err != flint.ErrAccessDenied {
-					return flint.AdmissionDecision{}, err
+				if err != access.ErrDenied {
+					return access.AdmissionDecision{}, err
 				}
 				member, err := view.Member()
-				return flint.AdmissionDecision{Allowed: member}, err
+				return access.AdmissionDecision{Allowed: member}, err
 			},
 		},
 	})

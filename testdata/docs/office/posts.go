@@ -63,8 +63,8 @@ func newPost(r *web.Request) *web.Response {
 	})
 }
 
-func postWidgets(canPublish func(*web.Request) error) []flint.DashboardWidget {
-	return []flint.DashboardWidget{
+func postWidgets(canPublish func(*web.Request) error) []dashboard.Widget {
+	return []dashboard.Widget{
 		dashboard.Actions("writing", "Writing").Items(
 			dashboard.Link("posts", "All posts"),
 		),

@@ -12,6 +12,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/access"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -24,18 +25,18 @@ const (
 func connectionScopeRegistration(business *db.DB) flint.Registration {
 	options := reviewResourceOptions()
 	options.Connection = business
-	options.AccessScopes = func(ctx context.Context, row scopeReviewRow) ([]flint.ScopeRef, error) {
+	options.AccessScopes = func(ctx context.Context, row scopeReviewRow) ([]access.ScopeRef, error) {
 		scopeID, err := db.SelectOne[string](ctx, "SELECT scope_id FROM connection_scope_map WHERE team = ?", row.Target.Team)
 		if err != nil {
 			return nil, err
 		}
-		return []flint.ScopeRef{{Kind: connectionScopeKind, ID: scopeID}}, nil
+		return []access.ScopeRef{{Kind: connectionScopeKind, ID: scopeID}}, nil
 	}
 	options.AccessScopeQuery = connectionScopePredicate
-	return flint.Model(reviewResourceDefinition(connectionScopedKey).WithOptions(options))
+	return flint.Model(withOptions(reviewResourceDefinition(connectionScopedKey), options))
 }
 
-func connectionScopePredicate(ctx context.Context, grants []flint.ScopeRef) (*db.Query, error) {
+func connectionScopePredicate(ctx context.Context, grants []access.ScopeRef) (*db.Query, error) {
 	teams := make([]string, 0, len(grants))
 	for _, grant := range grants {
 		if grant.Kind != connectionScopeKind {
@@ -52,15 +53,15 @@ func connectionScopePredicate(ctx context.Context, grants []flint.ScopeRef) (*db
 }
 
 func connectionScopeSource(actor flint.Principal) *accessFixtureSource {
-	return &accessFixtureSource{snapshot: flint.AccessSnapshot{
+	return &accessFixtureSource{snapshot: access.Snapshot{
 		Generation: 1, Members: []flint.Principal{actor},
-		Roles: []flint.AccessRole{{ID: "operator", Name: "Operator", Permissions: []string{
+		Roles: []access.Role{{ID: "operator", Name: "Operator", Permissions: []string{
 			flint.ResourcePermission(connectionScopedKey, resource.List),
 			flint.ResourcePermission(connectionScopedKey, resource.Create),
 			flint.ResourcePermission(connectionScopedKey, resource.Update),
 		}}},
-		Assignments: []flint.AccessAssignment{{
-			Principal: actor, RoleID: "operator", Scope: flint.ScopeRef{Kind: connectionScopeKind, ID: "allowed"},
+		Assignments: []access.Assignment{{
+			Principal: actor, RoleID: "operator", Scope: access.ScopeRef{Kind: connectionScopeKind, ID: "allowed"},
 		}},
 	}}
 }
@@ -76,7 +77,7 @@ func newConnectionScopeFixture(t *testing.T, frontend flint.Client) (*laraveltes
 	panel := flint.New(flint.Config{
 		Client:           frontend,
 		ResolvePrincipal: func(*web.Request) (flint.Principal, bool, error) { return actor, true, nil },
-	}, flint.Access(flint.AccessConfig{Headless: true, Source: connectionScopeSource(actor)}),
+	}, access.Module(access.Config{Headless: true, Source: connectionScopeSource(actor)}),
 		flint.CRUD(connectionScopeRegistration(business)))
 	options := appearanceAppOptions(t, panel, "fixture_")
 	options.Env = options.Env.With(map[string]string{"SESSION_DRIVER": "memory"})

@@ -15,6 +15,8 @@ import (
 	"go.laravel.com/webtest"
 
 	"github.com/assurrussa/flint"
+	flintaccess "github.com/assurrussa/flint/access"
+	"github.com/assurrussa/flint/adminauth"
 	"github.com/assurrussa/flint/realtime"
 )
 
@@ -28,10 +30,10 @@ func TestIndependentMFAControlsBroadcastAndDelivery(t *testing.T) {
 	t.Parallel()
 	const permission = "chat.read"
 	p := flint.New(flint.Config{},
-		flint.IndependentAuth(flint.IndependentAuthConfig{
-			Security: flint.AdminSecurityConfig{MFA: flint.MFARequired},
+		adminauth.Module(adminauth.Config{
+			Security: adminauth.SecurityConfig{MFA: adminauth.MFARequired},
 		}),
-		flint.Access(flint.AccessConfig{Headless: true, Permissions: []string{permission}}),
+		flintaccess.Module(flintaccess.Config{Headless: true, Permissions: []string{permission}}),
 	)
 	cfg := realtimeConfig(t, p)
 	var captured realtime.Binding
@@ -87,20 +89,20 @@ func TestIndependentMFAControlsBroadcastAndDelivery(t *testing.T) {
 func TestIndependentRealtimeRenewsOnlyTheSameSSOLogin(t *testing.T) {
 	t.Parallel()
 	stub := &testSSOProvider{mfa: true}
-	p := flint.New(flint.Config{}, flint.IndependentAuth(flint.IndependentAuthConfig{
-		Security:  flint.AdminSecurityConfig{MFA: flint.MFARequired},
-		Providers: []flint.SSOProvider{{Key: "default", Label: "SSO", Adapter: stub}},
+	p := flint.New(flint.Config{}, adminauth.Module(adminauth.Config{
+		Security:  adminauth.SecurityConfig{MFA: adminauth.MFARequired},
+		Providers: []adminauth.SSOProvider{{Key: "default", Label: "SSO", Adapter: stub}},
 	}))
 	app := newRealtimeSSOBrowser(t, p, recoveryEmail)
 	client := app.Client.WithoutRedirects()
 	local, codes := enrollSSOBrowserTOTP(t, client)
 	linkPage, _ := startTestSSOLink(t, client, local, codes[0])
-	submitTestSSOForm(t, client, local, linkPage).AssertRedirect(flint.AdminSSOCallback)
-	sendAdminCookieRequest(t, client, http.MethodGet, flint.AdminSSOCallback, nil, local).AssertRedirect(ssotestAccountPath)
+	submitTestSSOForm(t, client, local, linkPage).AssertRedirect(adminauth.SSOCallback)
+	sendAdminCookieRequest(t, client, http.MethodGet, adminauth.SSOCallback, nil, local).AssertRedirect(ssotestAccountPath)
 	page := sendAdminCookieRequest(t, client, http.MethodGet, ssotestPath, nil).AssertOK()
 	guest := flintWireCookie(t, page)
 	sendTestSSOBegin(t, client, guest, false)
-	signed := sendAdminCookieRequest(t, client, http.MethodGet, flint.AdminSSOCallback, nil, guest).AssertRedirect("/admin")
+	signed := sendAdminCookieRequest(t, client, http.MethodGet, adminauth.SSOCallback, nil, guest).AssertRedirect("/admin")
 	cookie := flintWireCookie(t, signed)
 	form := url.Values{"_token": {signed.Request.Session().Token()}}
 	sendAdminCookieRequest(t, client, http.MethodPost, realtimeAuthEndpoint, form, cookie).AssertNoContent()

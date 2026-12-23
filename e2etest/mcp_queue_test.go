@@ -18,6 +18,7 @@ import (
 
 	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/mcp"
+	"github.com/assurrussa/flint/operations"
 )
 
 func mcpWorkerFixture(t *testing.T, dir, key string) *mcpProposalFixture {
@@ -25,9 +26,9 @@ func mcpWorkerFixture(t *testing.T, dir, key string) *mcpProposalFixture {
 	return queueTestApp(t, dir, key, "", nil, nil)
 }
 
-func queueTestApp(t *testing.T, dir, key, dsn string, driver db.Driver, scope flint.OperationScope) *mcpProposalFixture {
+func queueTestApp(t *testing.T, dir, key, dsn string, driver db.Driver, scope operations.Scope) *mcpProposalFixture {
 	t.Helper()
-	ops := flint.BackgroundOperations(flint.OperationsConfig{Connection: "database", Scope: scope})
+	ops := operations.Module(operations.Config{Connection: "database", Scope: scope})
 	f := proposalPanelModules(nil, []flint.Module{ops})
 	opts := appearanceAppOptions(t, f.p, bootstrapGuardPrefix)
 	if dsn == "" {
@@ -174,7 +175,7 @@ func checkQueueRestart(t *testing.T, mode, root, workerKeyEnv string) {
 		run()
 		verify("queued", 200)
 		run()
-		if e := (flint.BackgroundJob{ID: p.OperationID}).Handle(ctx); e != nil {
+		if e := (operations.BackgroundJob{ID: p.OperationID}).Handle(ctx); e != nil {
 			t.Fatal("duplicate job delivery", e)
 		}
 		verify("ready", 250)

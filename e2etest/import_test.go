@@ -15,12 +15,13 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/operations"
 	"github.com/assurrussa/flint/resource"
 	"github.com/assurrussa/flint/resource/fields"
 )
 
-func importRequest(contents string) flint.ImportRequest {
-	return flint.ImportRequest{Format: excel.CSV, Reader: strings.NewReader(contents), Size: int64(len(contents))}
+func importRequest(contents string) operations.ImportRequest {
+	return operations.ImportRequest{Format: excel.CSV, Reader: strings.NewReader(contents), Size: int64(len(contents))}
 }
 
 func importPanel(t *testing.T, allow *bool) historyFixture {
@@ -39,7 +40,7 @@ func importPanel(t *testing.T, allow *bool) historyFixture {
 		},
 	}
 	noWrites := func() { t.Fatal("preview attempted a write") }
-	options := flint.ModelOptions[historyProduct]{
+	options := modelOptions[historyProduct]{
 		Scope: func(_ context.Context, query *model.Builder[historyProduct]) *model.Builder[historyProduct] {
 			return query.WhereEq("team", "north")
 		},
@@ -53,7 +54,7 @@ func importPanel(t *testing.T, allow *bool) historyFixture {
 		Create:     func(context.Context, *historyProduct) error { noWrites(); return nil },
 		Update:     func(context.Context, *historyProduct, db.Values) error { noWrites(); return nil },
 		AfterWrite: func(context.Context, resource.Operation, historyProduct) error { noWrites(); return nil },
-		Import: flint.Import[historyProduct]().Fields("name", "price").MatchBy("name").
+		Import: operations.Import[historyProduct]().Fields("name", "price").MatchBy("name").
 			AllowCreate().AllowUpdate().Formats(excel.CSV).Limits(100, 4096).
 			Authorize(func(context.Context) error {
 				if !*allow {
@@ -62,7 +63,7 @@ func importPanel(t *testing.T, allow *bool) historyFixture {
 				return nil
 			}),
 	}
-	p := flint.New(cfg, flint.Dashboard(), flint.CRUD(flint.Model(def.WithOptions(options))))
+	p := flint.New(cfg, flint.Dashboard(), flint.CRUD(flint.Model(withOptions(def, options))))
 	client := laraveltest.New(t, appearanceAppOptions(t, p, "fixture_"))
 	seedReports(t, client.Context())
 	return historyFixture{panel: p, client: client}
@@ -114,16 +115,16 @@ func TestImportChecksRowsOutsideDisplayedSample(t *testing.T) {
 	_, _ = file.WriteString("broken\n")
 	if got, err := h.panel.Records().PreviewImport(
 		ctx, "catalog", importRequest(file.String()),
-	); !errors.Is(err, flint.ErrInvalidImport) ||
+	); !errors.Is(err, operations.ErrInvalidImport) ||
 		got.Total != 0 || len(got.Rows) != 0 {
 		t.Fatalf("partial result on malformed file: %+v, %v", got, err)
 	}
 	in := importRequest("name,price\n" + strings.Repeat("Item,99\n", 101))
-	if _, err := h.panel.Records().PreviewImport(ctx, "catalog", in); !errors.Is(err, flint.ErrImportLimit) {
+	if _, err := h.panel.Records().PreviewImport(ctx, "catalog", in); !errors.Is(err, operations.ErrImportLimit) {
 		t.Fatalf("ignored row limit: %v", err)
 	}
 	in.Format = excel.XLSX
-	if _, err := h.panel.Records().PreviewImport(ctx, "catalog", in); !errors.Is(err, flint.ErrInvalidImport) {
+	if _, err := h.panel.Records().PreviewImport(ctx, "catalog", in); !errors.Is(err, operations.ErrInvalidImport) {
 		t.Fatalf("accepted disabled format: %v", err)
 	}
 }

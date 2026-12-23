@@ -15,8 +15,8 @@ import (
 	"go.laravel.com/db/sqlite"
 	"go.laravel.com/storage"
 
-	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/internal/panelstore"
+	"github.com/assurrussa/flint/operations"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -68,7 +68,7 @@ func verifyBusinessImport(t *testing.T, f *connectedImport) {
 	if duplicate := queued.submit(t, preview); duplicate != apply {
 		t.Fatal("multiple successors")
 	}
-	op := queued.run(t, apply, flint.OperationReady)
+	op := queued.run(t, apply, operations.Ready)
 	if op.Rows != 3 || op.Code != "" || !op.Unread {
 		t.Fatalf("publication: %+v", op)
 	}
@@ -83,7 +83,7 @@ func verifyBusinessImport(t *testing.T, f *connectedImport) {
 			t.Fatalf("accepted an unresolved or conflicting partition %q: %v", partition, err)
 		}
 	}
-	if err := (flint.BackgroundJob{ID: apply}).Handle(f.client.Context()); err != nil {
+	if err := (operations.BackgroundJob{ID: apply}).Handle(f.client.Context()); err != nil {
 		t.Fatal(err)
 	}
 	writer := f.conn.Writer().Context(f.actor())
@@ -103,7 +103,7 @@ func TestBusinessImportLateSourceLoss(t *testing.T) {
 		t.Run(mode, func(t *testing.T) {
 			f, q := newBusinessQueue(t)
 			id := q.submit(t, q.preview(t))
-			q.run(t, id, flint.OperationReady)
+			q.run(t, id, operations.Ready)
 			ctx := f.actor()
 			obj, err := db.Table("fixture_op_objects").Select("id").First[struct{ ID string }](ctx)
 			if err != nil {
@@ -126,7 +126,7 @@ func TestBusinessImportLateSourceLoss(t *testing.T) {
 			}
 			_, err = f.panel.Operations().ReadImportReport(ctx, id)
 			if mode == "offline" {
-				if err == nil || errors.Is(err, flint.ErrOperationExpired) {
+				if err == nil || errors.Is(err, operations.ErrExpired) {
 					t.Fatalf("temporary storage error: %v", err)
 				}
 				execConnectionFixture(t, ctx, "UPDATE fixture_op_objects SET backend='local'")
@@ -135,11 +135,11 @@ func TestBusinessImportLateSourceLoss(t *testing.T) {
 				}
 				return
 			}
-			if !errors.Is(err, flint.ErrOperationExpired) {
+			if !errors.Is(err, operations.ErrExpired) {
 				t.Fatalf("source loss: %v", err)
 			}
 			op, err := f.panel.Operations().Read(ctx, id)
-			if err != nil || op.Code != "applied_report_unavailable" || op.Status != flint.OperationReady || op.Rows != 3 {
+			if err != nil || op.Code != "applied_report_unavailable" || op.Status != operations.Ready || op.Rows != 3 {
 				t.Fatalf("lost applied outcome: %+v, %v", op, err)
 			}
 			f.client.Get("/manage/operations/" + id).AssertOK().AssertDontSee("reportUrl")
@@ -156,13 +156,13 @@ func TestBusinessImportPublicationRecovery(t *testing.T) {
 			execConnectionFixture(t, f.actor(),
 				"CREATE TRIGGER reject_ready BEFORE UPDATE OF status ON fixture_operations "+
 					"WHEN NEW.kind='import.apply' AND NEW.status='ready' BEGIN SELECT RAISE(ABORT, 'stop'); END")
-			op := q.run(t, id, flint.OperationRunning)
+			op := q.run(t, id, operations.Running)
 			if op.Code != recoveryCode || op.Unread {
 				t.Fatalf("recovery: %+v", op)
 			}
 			f.assertCommitted(t, audit.API)
 			execConnectionFixture(t, f.actor(), "DROP TRIGGER reject_ready")
-			status, code := flint.OperationReady, ""
+			status, code := operations.Ready, ""
 			switch mode {
 			case "revoked":
 				execConnectionFixture(t, f.actor(), "DELETE FROM import_staff")
@@ -171,7 +171,7 @@ func TestBusinessImportPublicationRecovery(t *testing.T) {
 				code = "applied_report_unavailable"
 			case "expired":
 				f.client.Travel(8 * 24 * time.Hour)
-				status, code = flint.OperationExpired, "applied_report_expired"
+				status, code = operations.Expired, "applied_report_expired"
 			}
 			f.client.Travel(2 * time.Minute)
 			if err := f.client.Tick("flint.operations"); err != nil {
@@ -211,7 +211,7 @@ func TestBusinessImportClosesWithoutWrites(t *testing.T) {
 			f.client.Command("queue:work --stop-when-empty").AssertSuccessful()
 			f.tenant.current = "north"
 			op, err := f.panel.Operations().Read(f.actor(), id)
-			if err != nil || op.Status != flint.OperationFailed {
+			if err != nil || op.Status != operations.Failed {
 				t.Fatalf("rejection %+v %v", op, err)
 			}
 			f.assertUnchanged(t)
@@ -229,7 +229,7 @@ func TestBusinessImportWriterDrift(t *testing.T) {
 	writer := f.conn.Writer().Context(f.actor())
 	execConnectionFixture(t, writer, "UPDATE fixture_import_store SET store_id='other'")
 	for attempt := range 4 {
-		op := q.run(t, id, flint.OperationRunning)
+		op := q.run(t, id, operations.Running)
 		if op.Code != recoveryCode || op.Attempt != attempt+1 {
 			t.Fatalf("mismatched writer %+v", op)
 		}
@@ -252,11 +252,11 @@ func TestBusinessImportLostAcknowledgement(t *testing.T) {
 	writer := f.conn.Writer().Context(f.actor())
 	execConnectionFixture(t, writer, "CREATE TRIGGER reject_ack BEFORE UPDATE OF ack_at ON fixture_import_executions "+
 		"WHEN NEW.ack_at>0 BEGIN SELECT RAISE(ABORT, 'stop'); END")
-	if err := (flint.BackgroundJob{ID: id}).Handle(f.client.Context()); err != nil {
+	if err := (operations.BackgroundJob{ID: id}).Handle(f.client.Context()); err != nil {
 		t.Fatal(err)
 	}
 	op, err := f.panel.Operations().Read(f.actor(), id)
-	if err != nil || op.Status != flint.OperationReady {
+	if err != nil || op.Status != operations.Ready {
 		t.Fatalf("publication lost: %+v, %v", op, err)
 	}
 	pending := db.Table("fixture_operations").WhereEq("id", id).WhereGt("exec_ack", 0)

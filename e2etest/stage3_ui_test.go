@@ -5,7 +5,6 @@ import (
 
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/dashboard"
 	"github.com/assurrussa/flint/internal/clientbundle"
 	"github.com/assurrussa/flint/resource"
@@ -48,28 +47,28 @@ func TestFieldDisplayAndIndexComponentOptions(t *testing.T) {
 func TestDashboardChartAndMetricDeltaBuilders(t *testing.T) {
 	t.Parallel()
 
-	metricWidget := dashboard.Metric("revenue", "Revenue").MetricValue(func(_ *web.Request) (string, *flint.WidgetDelta, error) {
-		return "$48,200", &flint.WidgetDelta{Text: "+12.4%", Tone: "success"}, nil
+	metricWidget := dashboard.Metric("revenue", "Revenue").MetricValue(func(_ *web.Request) (string, *dashboard.WidgetDelta, error) {
+		return "$48,200", &dashboard.WidgetDelta{Text: "+12.4%", Tone: "success"}, nil
 	})
-	if metricWidget.Kind != flint.MetricWidget {
-		t.Fatalf("Kind = %q, want %q", metricWidget.Kind, flint.MetricWidget)
+	if metricWidget.Kind != dashboard.MetricWidget {
+		t.Fatalf("Kind = %q, want %q", metricWidget.Kind, dashboard.MetricWidget)
 	}
 
-	chartWidget := dashboard.Chart("orders_chart", "Orders").Series(func(_ *web.Request) (flint.WidgetChart, error) {
-		return flint.WidgetChart{
+	chartWidget := dashboard.Chart("orders_chart", "Orders").Series(func(_ *web.Request) (dashboard.WidgetChart, error) {
+		return dashboard.WidgetChart{
 			Type: "area",
-			Series: []flint.ChartSeries{{
+			Series: []dashboard.ChartSeries{{
 				Key:   "orders",
 				Label: "Orders",
 				Tone:  "accent",
-				Points: []flint.ChartPoint{
+				Points: []dashboard.ChartPoint{
 					{Label: "Mon", Value: 10},
 					{Label: "Tue", Value: 24},
 				},
 			}},
 		}, nil
 	})
-	if chartWidget.Kind != flint.ChartWidget {
-		t.Fatalf("Kind = %q, want %q", chartWidget.Kind, flint.ChartWidget)
+	if chartWidget.Kind != dashboard.ChartWidget {
+		t.Fatalf("Kind = %q, want %q", chartWidget.Kind, dashboard.ChartWidget)
 	}
 }

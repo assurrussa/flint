@@ -12,6 +12,8 @@ import (
 	"go.laravel.com/laraveltest"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/history"
+	"github.com/assurrussa/flint/profile"
 )
 
 func TestDoctorChecksEachJournalOnItsOwnPool(t *testing.T) {
@@ -51,7 +53,7 @@ func TestDoctorChecksStandaloneAuditSourceAndMissingTable(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = conn.Close() })
-	h := historyFixtureOn(t, true, nil, flint.AuditSource{Key: "reports", Label: "Reports", Connection: conn})
+	h := historyFixtureOn(t, true, nil, history.AuditSource{Key: "reports", Label: "Reports", Connection: conn})
 	const command = "flint:doctor --json"
 	assertFailure := func() {
 		t.Helper()
@@ -90,7 +92,7 @@ func TestDoctorStrictPanelJournalWriters(t *testing.T) {
 		module flint.Module
 	}{
 		{"export", flint.CRUD(reports)},
-		{"staff", flint.StaffProfiles(staff)},
+		{"staff", profile.StaffModule(staff)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			cfg := panelConfig()

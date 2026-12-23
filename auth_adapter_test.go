@@ -18,6 +18,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/access"
 	"github.com/assurrussa/flint/resource"
 	"github.com/assurrussa/flint/resource/fields"
 )
@@ -66,7 +67,7 @@ func TestAuthorizeAbilityAndModelPolicy(t *testing.T) {
 				return auth.Allow(u.CanEdit)
 			}
 		},
-		Update: func(row abilityRecord) auth.Ability[abilityUser] {
+		Update: func(row *abilityRecord) auth.Ability[abilityUser] {
 			return func(_ context.Context, u *abilityUser) error {
 				if row.Secret && !u.CanEdit {
 					return auth.DenyAsNotFound()
@@ -198,10 +199,10 @@ func TestModelPolicyOperationDispatch(t *testing.T) {
 		Export: func() auth.Ability[abilityUser] {
 			return func(context.Context, *abilityUser) error { return auth.DenyAsNotFound() }
 		},
-		Delete: func(r abilityRecord) auth.Ability[abilityUser] {
+		Delete: func(r *abilityRecord) auth.Ability[abilityUser] {
 			return func(context.Context, *abilityUser) error { return auth.Allow(r.ID == row.ID) }
 		},
-		Restore: func(abilityRecord) auth.Ability[abilityUser] {
+		Restore: func(*abilityRecord) auth.Ability[abilityUser] {
 			return func(context.Context, *abilityUser) error { return auth.Allow(false) }
 		},
 	}
@@ -249,22 +250,22 @@ func TestAuthorizeRBACOperationRules(t *testing.T) {
 	t.Parallel()
 
 	actor := flint.Principal{Namespace: "staff", Subject: "rbac-rule-actor"}
-	source := &accessFixtureSource{snapshot: flint.AccessSnapshot{
+	source := &accessFixtureSource{snapshot: access.Snapshot{
 		Generation: 1,
 		Members:    []flint.Principal{actor},
-		Roles: []flint.AccessRole{{
+		Roles: []access.Role{{
 			ID:          "editor",
 			Name:        "Editor",
 			Permissions: []string{flint.ResourcePermission("notes", resource.Update)},
 		}},
-		Assignments: []flint.AccessAssignment{{Principal: actor, RoleID: "editor"}},
+		Assignments: []access.Assignment{{Principal: actor, RoleID: "editor"}},
 	}}
 
 	var probeErr error
 	panel := flint.New(flint.Config{
 		ClientFS:         testClient(9),
 		ResolvePrincipal: func(*web.Request) (flint.Principal, bool, error) { return actor, true, nil },
-	}, flint.Access(flint.AccessConfig{
+	}, access.Module(access.Config{
 		Headless:    true,
 		Source:      source,
 		Permissions: []string{flint.ResourcePermission("notes", resource.Update)},
@@ -357,4 +358,65 @@ func checkAuthorizeRBACRules(ctx, unauthenticatedCtx context.Context) error {
 		return errors.New("secret row with AllowOperationWhen did not return ErrForbidden")
 	}
 	return nil
+}
+
+func TestModelPolicyViewAnyViewForceDeleteAndAuthorizeOperations(t *testing.T) {
+	t.Parallel()
+	user := &abilityUser{ID: "u1", CanView: true, CanEdit: true}
+	principal := flint.Principal{Namespace: "staff", Subject: "u1"}
+	ctx := flint.WithPrincipal(auth.WithUser(t.Context(), user), principal)
+	pub := &abilityRecord{ID: 1, Secret: false}
+	sec := &abilityRecord{ID: 2, Secret: true}
+
+	policy := flint.ModelPolicy[abilityUser, abilityRecord]{
+		ViewAny: func() auth.Ability[abilityUser] {
+			return func(_ context.Context, u *abilityUser) error { return auth.Allow(u.CanView) }
+		},
+		View: func(r *abilityRecord) auth.Ability[abilityUser] {
+			return func(_ context.Context, u *abilityUser) error { return auth.Allow(u.CanView && !r.Secret) }
+		},
+		ForceDelete: func(r *abilityRecord) auth.Ability[abilityUser] {
+			return func(_ context.Context, u *abilityUser) error { return auth.Allow(u.CanEdit && !r.Secret) }
+		},
+	}
+	check := flint.AuthorizeModel(policy)
+	if err := check(ctx, resource.List, nil); err != nil {
+		t.Fatalf("ViewAny denied: %v", err)
+	}
+	if err := check(ctx, resource.List, pub); err != nil {
+		t.Fatalf("View(pub) denied: %v", err)
+	}
+	if err := check(ctx, resource.List, sec); !errors.Is(err, resource.ErrForbidden) {
+		t.Fatalf("View(sec) = %v, want ErrForbidden", err)
+	}
+	if err := check(ctx, resource.ForceDelete, pub); err != nil {
+		t.Fatalf("ForceDelete(pub) denied: %v", err)
+	}
+	if err := check(ctx, resource.ForceDelete, sec); !errors.Is(err, resource.ErrForbidden) {
+		t.Fatalf("ForceDelete(sec) = %v, want ErrForbidden", err)
+	}
+	if err := check(ctx, resource.ForceDelete, nil); !errors.Is(err, resource.ErrForbidden) {
+		t.Fatalf("ForceDelete(nil) = %v, want ErrForbidden", err)
+	}
+
+	// AuthorizeOperations fails closed on missing principal, unlisted op, and failing rule.
+	authOps := flint.AuthorizeOperations(
+		[]resource.Operation{resource.List, resource.Update},
+		flint.DenyOperationWhen(resource.Update, func(_ context.Context, r abilityRecord) bool { return r.Secret }),
+	)
+	if err := authOps(t.Context(), resource.List, nil); !errors.Is(err, resource.ErrForbidden) {
+		t.Fatalf("AuthorizeOperations without principal = %v, want ErrForbidden", err)
+	}
+	if err := authOps(ctx, resource.Delete, pub); !errors.Is(err, resource.ErrForbidden) {
+		t.Fatalf("AuthorizeOperations unlisted op = %v, want ErrForbidden", err)
+	}
+	if err := authOps(ctx, resource.List, nil); err != nil {
+		t.Fatalf("AuthorizeOperations List denied: %v", err)
+	}
+	if err := authOps(ctx, resource.Update, pub); err != nil {
+		t.Fatalf("AuthorizeOperations Update(pub) denied: %v", err)
+	}
+	if err := authOps(ctx, resource.Update, sec); !errors.Is(err, resource.ErrForbidden) {
+		t.Fatalf("AuthorizeOperations Update(sec) = %v, want ErrForbidden", err)
+	}
 }

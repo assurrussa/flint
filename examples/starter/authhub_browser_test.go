@@ -23,6 +23,7 @@ import (
 	"go.laravel.com/model"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/access"
 	"github.com/assurrussa/flint/examples/starter/bootstrap"
 	"github.com/assurrussa/flint/examples/starter/models"
 	"github.com/assurrussa/flint/internal/adminauth"
@@ -140,15 +141,15 @@ func grantSSOEditor(ctx context.Context, t *testing.T, p *flint.Panel, issuer st
 	}
 	manager := flint.WithPrincipal(ctx, flint.Principal{Namespace: panel.AdminNamespace, Subject: strconv.FormatInt(owner.ID, 10)})
 	editor := flint.Principal{Namespace: panel.AdminNamespace, Subject: strconv.FormatInt(account.ID, 10)}
-	role := flint.AccessRole{ID: "catalog-editor", Name: "Catalog editor", Permissions: []string{
+	role := access.Role{ID: "catalog-editor", Name: "Catalog editor", Permissions: []string{
 		flint.ResourcePermission("demo-products", resource.List), flint.ResourcePermission("demo-products", resource.Update),
 		flint.ResourcePermission("demo-sellers", resource.List),
 	}}
 	generation := p.Access().Status().Generation
-	for _, change := range []flint.AccessChange{
-		{Operation: flint.AccessAddMember, Principal: editor},
-		{Operation: flint.AccessCreateRole, Role: role},
-		{Operation: flint.AccessAssignRole, Assignment: flint.AccessAssignment{Principal: editor, RoleID: role.ID}},
+	for _, change := range []access.Change{
+		{Operation: access.AddMember, Principal: editor},
+		{Operation: access.CreateRole, Role: role},
+		{Operation: access.AssignRole, Assignment: access.Assignment{Principal: editor, RoleID: role.ID}},
 	} {
 		change.ExpectedGeneration = generation
 		generation, err = p.Access().Change(manager, change)

@@ -16,6 +16,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/adminauth"
 	"github.com/assurrussa/flint/datagrid"
 	"github.com/assurrussa/flint/examples/laravel-resource/admin"
 	"github.com/assurrussa/flint/examples/laravel-resource/database/migrations"
@@ -69,7 +70,7 @@ func buildOptions(root, port, key string, client flint.Client, paging datagrid.P
 				},
 			},
 		},
-		flint.IndependentAuth(), flint.Dashboard(), flint.Sidebar(), flint.CRUD(admin.Products(paging)),
+		adminauth.Module(), flint.Dashboard(), flint.Sidebar(), flint.CRUD(admin.Products(paging)),
 	)
 	return laravel.Options{
 		Env: config.NewEnv(map[string]string{

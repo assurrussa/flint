@@ -12,6 +12,7 @@ import (
 	"go.laravel.com/model"
 
 	"github.com/assurrussa/flint"
+	flintaccess "github.com/assurrussa/flint/access"
 	"github.com/assurrussa/flint/resource"
 	"github.com/assurrussa/flint/resource/fields"
 )
@@ -33,11 +34,11 @@ type relationAccess struct {
 	readOnly, hideArticles bool
 }
 
-func (*relationAccess) Load(context.Context) (flint.AccessSnapshot, error) {
+func (*relationAccess) Load(context.Context) (flintaccess.Snapshot, error) {
 	actor := articleEditor()
-	return flint.AccessSnapshot{
+	return flintaccess.Snapshot{
 		Generation: 1, Members: []flint.Principal{actor}, Superusers: []flint.Principal{actor},
-		Roles: []flint.AccessRole{{
+		Roles: []flintaccess.Role{{
 			ID: "articles", Name: "Articles",
 			Permissions: []string{
 				flint.ResourcePermission("teams", resource.List), flint.ResourcePermission("teams", resource.Update),
@@ -103,7 +104,7 @@ func managedArticles(t *testing.T, access *relationAccess) *laraveltest.Client {
 		Authorize: func(context.Context, resource.Operation, *topic) error { return nil },
 	},
 	)
-	client := articlePanelClient(t, &flint.AccessConfig{Source: access}, flint.CRUD(parent, child, topics), flint.RolePreview())
+	client := articlePanelClient(t, &flintaccess.Config{Source: access}, flint.CRUD(parent, child, topics), flint.RolePreview())
 	panel := flint.From(client.Context())
 	if err := panel.Access().Start(client.Context()); err != nil {
 		t.Fatal(err)

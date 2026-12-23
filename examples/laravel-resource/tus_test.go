@@ -17,6 +17,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/adminauth"
 	"github.com/assurrussa/flint/datagrid"
 	"github.com/assurrussa/flint/examples/laravel-resource/models"
 	"github.com/assurrussa/flint/resource"
@@ -45,7 +46,7 @@ func checkResumableReceipt(t *testing.T, ui flint.Client) {
 					MaxBytes: 1024, MediaTypes: []string{"image/png"},
 				},
 			},
-		}, flint.IndependentAuth(), flint.Dashboard(), flint.Sidebar(),
+		}, adminauth.Module(), flint.Dashboard(), flint.Sidebar(),
 		flint.Module{ID: "test.shell", Share: func(r *web.Request, _ *flint.PanelState) error {
 			if strings.Contains(r.URL.Path, "/files/photo") && r.Method == http.MethodGet {
 				return errors.New("file downloads cannot depend on a shell service")

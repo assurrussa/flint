@@ -25,16 +25,14 @@ func TestRecordActionConfiguration(t *testing.T) {
 	})
 	def := flint.Resource[post]{
 		Key: "posts", Title: "Posts", Concurrency: flint.Concurrency{RevisionColumn: "revision"},
-		Fields: []flint.Field{fields.Text("status", "Status")},
-	}
-	opts := flint.ModelOptions[post]{
+		Fields:    []flint.Field{fields.Text("status", "Status")},
 		Scope:     func(_ context.Context, q *model.Builder[post]) *model.Builder[post] { return q },
 		Authorize: func(context.Context, resource.Operation, *post) error { return nil },
 	}
 	check := func(want string, actions ...flint.RecordAction[post]) {
 		t.Helper()
-		opts.Actions = actions
-		panel := flint.New(panelConfig(), flint.CRUD(flint.Model(def.WithOptions(opts))))
+		def.Actions = actions
+		panel := flint.New(panelConfig(), flint.CRUD(flint.Model(def)))
 		assertStartupError(t, panel, want)
 	}
 	check("duplicate record action", publish, publish)
@@ -51,9 +49,9 @@ func TestRecordActionConfiguration(t *testing.T) {
 	}))
 	check("invalid status badge", publish)
 	def.Fields[0] = fields.Text("status", "Status")
-	opts.Update = func(context.Context, *post, db.Values) error { return nil }
+	def.Update = func(context.Context, *post, db.Values) error { return nil }
 	check("native model writer", publish)
-	opts.Update = nil
+	def.Update = nil
 	def.Concurrency = flint.Concurrency{LastWriteWins: true}
 	check("require a versioned resource", publish)
 }

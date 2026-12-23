@@ -21,6 +21,7 @@ import (
 	"go.laravel.com/laraveltest"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/access"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -199,7 +200,7 @@ func TestRemoteDenials(t *testing.T) {
 			}
 			e.open = func(context.Context, Identity) (remoteReader, error) {
 				t.Fatal("denied user reached panel")
-				return nil, flint.ErrAccessDenied
+				return nil, access.ErrDenied
 			}
 			w := httptest.NewRecorder()
 			e.ServeHTTP(w, remoteRequest(t, "{}"))

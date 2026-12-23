@@ -103,7 +103,8 @@ shutil.copyfile(source / "go.mod", versions / (version + ".mod"))
 # Pack only what the v1.0.0 Go module ships (never untracked ui/dist or ui/sdk).
 release_directories = (
     "telemetry", "inspector", "workflows",
-    "appearance", "authmail", "ext", "mcp", "sociallogin", "cmd", "crud", "otp", "resource", "realtime",
+    "access", "adminauth", "appearance", "authmail", "cmd", "crud", "dashboard", "ext", "history", "inbox",
+    "mcp", "monitor", "operations", "otp", "profile", "realtime", "resource", "sociallogin",
     "internal", "views", "ui/scaffold", "ui/src/native",
     "ai", "dashboard", "datagrid", "form", "tags",
 )

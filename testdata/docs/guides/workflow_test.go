@@ -9,8 +9,9 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/workflow"
 
-	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/testdata/docs/guides"
+	"github.com/assurrussa/flint/access"
+	"github.com/assurrussa/flint/monitor"
 )
 
 func TestWorkflowTotal(t *testing.T) {
@@ -33,8 +34,8 @@ func TestWorkflowTotal(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	cfg := flint.WorkflowMonitorConfig{
-		Scenarios:             map[string]flint.WorkflowMonitorScenario{"orders": {Title: "Orders"}},
+	cfg := monitor.WorkflowConfig{
+		Scenarios:             map[string]monitor.WorkflowScenario{"orders": {Title: "Orders"}},
 		DefaultJournalSummary: true,
 	}
 	if n, err := guides.WorkflowTotal(ctx, cfg, db.From(ctx), "orders", start, end); err != nil || n != 2 {
@@ -44,8 +45,8 @@ func TestWorkflowTotal(t *testing.T) {
 	restricted.AllowRun = func(context.Context, string, workflow.RunID) bool { return true }
 	disabled := cfg
 	disabled.DefaultJournalSummary = false
-	for _, policy := range []flint.WorkflowMonitorConfig{restricted, disabled, {DefaultJournalSummary: true}} {
-		if _, err := guides.WorkflowTotal(ctx, policy, nil, "orders", start, end); !errors.Is(err, flint.ErrAccessDenied) {
+	for _, policy := range []monitor.WorkflowConfig{restricted, disabled, {DefaultJournalSummary: true}} {
+		if _, err := guides.WorkflowTotal(ctx, policy, nil, "orders", start, end); !errors.Is(err, access.ErrDenied) {
 			t.Fatalf("expected denial before querying the journal, got %v", err)
 		}
 	}

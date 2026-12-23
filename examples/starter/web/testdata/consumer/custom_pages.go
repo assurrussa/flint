@@ -11,6 +11,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/inbox"
 )
 
 // Keep the host's sign-in, policies and Laravel lifecycle. The complete panel
@@ -21,7 +22,7 @@ func runCustomPages(env *config.Env) error {
 	}), func([]flint.Module) []flint.Module {
 		return []flint.Module{
 			flint.Sidebar(), flint.Breadcrumbs(),
-			flint.NotificationCenter(flint.NotificationCenterOptions{ResolveReference: reviewLink}),
+			inbox.Module(inbox.Options{ResolveReference: reviewLink}),
 			flint.NavigationBadges(reviewBadge),
 			analyticsPage(), reviewsPage(), reviewDetailPage(),
 		}

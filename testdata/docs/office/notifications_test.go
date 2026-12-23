@@ -16,6 +16,7 @@ import (
 
 	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/testdata/docs/office"
+	"github.com/assurrussa/flint/inbox"
 )
 
 func TestOfficeFeedback(t *testing.T) {
@@ -32,7 +33,7 @@ func TestOfficeFeedback(t *testing.T) {
 					func(*web.Request) error { return nil })
 				modules := flint.Shell(posts)
 				if enabled {
-					modules = append(modules, flint.NotificationCenter())
+					modules = append(modules, inbox.Module())
 				}
 				panel := flint.New(officeConfig(client), modules...)
 				app := laraveltest.New(t, laravel.Options{

@@ -18,6 +18,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/history"
 	"github.com/assurrussa/flint/internal/laravelmodel"
 	"github.com/assurrussa/flint/resource"
 	"github.com/assurrussa/flint/resource/fields"
@@ -33,23 +34,23 @@ type ledgerAccount struct {
 func (ledgerAccount) TableName() string { return "ledger_accounts" }
 
 type multiDBHistorySource struct {
-	entries []flint.ExternalHistoryEntry
+	entries []history.ExternalEntry
 }
 
-func (s multiDBHistorySource) List(_ context.Context, q flint.HistoryQuery) (flint.ExternalHistoryPage, error) {
+func (s multiDBHistorySource) List(_ context.Context, q history.Query) (history.ExternalPage, error) {
 	if q.Cursor == "page-2" {
-		return flint.ExternalHistoryPage{Entries: s.entries[1:]}, nil
+		return history.ExternalPage{Entries: s.entries[1:]}, nil
 	}
-	return flint.ExternalHistoryPage{Entries: s.entries[:1], Next: "page-2"}, nil
+	return history.ExternalPage{Entries: s.entries[:1], Next: "page-2"}, nil
 }
 
-func (s multiDBHistorySource) Find(_ context.Context, _, _, versionID string) (flint.ExternalHistoryEntry, error) {
+func (s multiDBHistorySource) Find(_ context.Context, _, _, versionID string) (history.ExternalEntry, error) {
 	for _, e := range s.entries {
 		if e.ID == versionID {
 			return e, nil
 		}
 	}
-	return flint.ExternalHistoryEntry{}, resource.ErrNotFound
+	return history.ExternalEntry{}, resource.ErrNotFound
 }
 
 func TestExternalHistoryWithSeparateConnectionAndNoJournal(t *testing.T) {
@@ -77,7 +78,7 @@ func TestExternalHistoryWithSeparateConnectionAndNoJournal(t *testing.T) {
 
 	now := time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC)
 	src := multiDBHistorySource{
-		entries: []flint.ExternalHistoryEntry{
+		entries: []history.ExternalEntry{
 			{
 				ID:               "ext-2",
 				Kind:             "record.updated",
@@ -128,7 +129,7 @@ func TestExternalHistoryWithSeparateConnectionAndNoJournal(t *testing.T) {
 					return q.On(ledgerDB).WhereGt("id", int64(0))
 				},
 				Authorize: func(context.Context, resource.Operation, *ledgerAccount) error { return nil },
-				History: flint.History[ledgerAccount]().
+				History: history.For[ledgerAccount]().
 					Fields("title", "state").
 					AuthorizeView(func(context.Context, ledgerAccount) error { return nil }).
 					AllowRestore().
@@ -153,7 +154,7 @@ func TestExternalHistoryWithSeparateConnectionAndNoJournal(t *testing.T) {
 
 	// 2. GET /history returns page 1 with opaque next cursor, allowlisted changes, and compareUrl + restoreUrl.
 	resp := app.GetJSON("/office/ledger-accounts/1/history").AssertOK()
-	var page flint.HistoryPage
+	var page history.Page
 	if err := json.Unmarshal([]byte(resp.Body), &page); err != nil {
 		t.Fatal(err)
 	}
@@ -167,7 +168,7 @@ func TestExternalHistoryWithSeparateConnectionAndNoJournal(t *testing.T) {
 
 	// 3. Opaque string cursor works via HTTP query parameter!
 	resp2 := app.GetJSON("/office/ledger-accounts/1/history?cursor=page-2").AssertOK()
-	var page2 flint.HistoryPage
+	var page2 history.Page
 	if err := json.Unmarshal([]byte(resp2.Body), &page2); err != nil {
 		t.Fatal(err)
 	}
@@ -176,11 +177,11 @@ func TestExternalHistoryWithSeparateConnectionAndNoJournal(t *testing.T) {
 	}
 
 	// 4. Restoring partial snapshot ext-2 is forbidden (403); restoring complete snapshot ext-1 succeeds on ledgerDB!
-	app.PostJSON("/office/ledger-accounts/1/history/restore", flint.RestoreVersionCommand{
+	app.PostJSON("/office/ledger-accounts/1/history/restore", history.RestoreCommand{
 		Version: "ext-2", Revision: "2", Fields: []string{"state"},
 	}).AssertStatus(http.StatusForbidden)
 
-	app.PostJSON("/office/ledger-accounts/1/history/restore", flint.RestoreVersionCommand{
+	app.PostJSON("/office/ledger-accounts/1/history/restore", history.RestoreCommand{
 		Version: "ext-1", Revision: "2", Fields: []string{"state"},
 	}).AssertOK()
 
@@ -196,8 +197,8 @@ func TestExternalHistoryWithSeparateConnectionAndNoJournal(t *testing.T) {
 
 type listOnlySourceStub struct{}
 
-func (listOnlySourceStub) List(context.Context, flint.HistoryQuery) (flint.ExternalHistoryPage, error) {
-	return flint.ExternalHistoryPage{}, nil
+func (listOnlySourceStub) List(context.Context, history.Query) (history.ExternalPage, error) {
+	return history.ExternalPage{}, nil
 }
 
 func TestExternalHistoryCompileValidation(t *testing.T) {
@@ -214,31 +215,31 @@ func TestExternalHistoryCompileValidation(t *testing.T) {
 
 	for _, tc := range []struct {
 		name string
-		hist *flint.HistoryOptions[ledgerAccount]
+		hist *history.Options[ledgerAccount]
 		want string
 	}{
 		{
 			name: "missing AuthorizeView",
-			hist: flint.History[ledgerAccount]().Fields("state").ExternalSource(listOnlySourceStub{}),
+			hist: history.For[ledgerAccount]().Fields("state").ExternalSource(listOnlySourceStub{}),
 			want: "AuthorizeView",
 		},
 		{
 			name: "TrackViews rejected",
-			hist: flint.History[ledgerAccount]().Fields("state").TrackViews().
+			hist: history.For[ledgerAccount]().Fields("state").TrackViews().
 				AuthorizeView(func(context.Context, ledgerAccount) error { return nil }).
 				ExternalSource(listOnlySourceStub{}),
 			want: "TrackViews",
 		},
 		{
 			name: "TrackActions rejected",
-			hist: flint.History[ledgerAccount]().Fields("state").TrackActions().
+			hist: history.For[ledgerAccount]().Fields("state").TrackActions().
 				AuthorizeView(func(context.Context, ledgerAccount) error { return nil }).
 				ExternalSource(listOnlySourceStub{}),
 			want: "TrackActions",
 		},
 		{
 			name: "AllowRestore without HistoryVersionFinder rejected",
-			hist: flint.History[ledgerAccount]().Fields("state").
+			hist: history.For[ledgerAccount]().Fields("state").
 				AuthorizeView(func(context.Context, ledgerAccount) error { return nil }).
 				AllowRestore().
 				AuthorizeRestore(func(context.Context, ledgerAccount) error { return nil }).

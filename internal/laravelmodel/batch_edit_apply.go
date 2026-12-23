@@ -140,6 +140,7 @@ func (s *store[T]) batchEditOperations(plan writePlan[T]) recordupdate.Store[T] 
 		_, err := s.evaluateUpdateCandidate(ctx, row, changes, candidateOptions[T]{
 			Fields:        s.batchEdit,
 			SkipUnchanged: true,
+			IsPatch:       true,
 		})
 		return nil, err
 	}

@@ -21,7 +21,9 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/access"
 	"github.com/assurrussa/flint/dashboard"
+	"github.com/assurrussa/flint/inbox"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -37,33 +39,33 @@ func TestRolePreviewRequiresGlobalGrantWithoutCatalogueManagement(t *testing.T) 
 				return who(subject), subject != "", nil
 			}
 			var denyPreview atomic.Bool
-			accessCfg := flint.AccessConfig{
+			accessCfg := access.Config{
 				RefreshInterval: time.Hour,
 				Permissions:     []string{"reports.view", "reports.delegated", "reports.export"},
-				Policies: &flint.AccessPolicies{
-					ByPermission: map[string]flint.BusinessAccessPolicy{
-						flint.AccessPreview: func(context.Context, flint.AccessRequest, flint.SnapshotView) (flint.AccessDecision, error) {
+				Policies: &access.Policies{
+					ByPermission: map[string]access.BusinessPolicy{
+						access.Preview: func(context.Context, access.Request, access.SnapshotView) (access.Decision, error) {
 							if denyPreview.Load() {
-								return flint.AccessDecision{Mode: flint.AccessDeny}, nil
+								return access.Decision{Mode: access.Deny}, nil
 							}
-							return flint.AccessDecision{Mode: flint.AccessAll}, nil
+							return access.Decision{Mode: access.All}, nil
 						},
-						"reports.delegated": func(context.Context, flint.AccessRequest, flint.SnapshotView) (flint.AccessDecision, error) {
+						"reports.delegated": func(context.Context, access.Request, access.SnapshotView) (access.Decision, error) {
 							t.Error("preview must not run this host policy")
-							return flint.AccessDecision{}, nil
+							return access.Decision{}, nil
 						},
 					},
 				},
-				Source: &accessFixtureSource{snapshot: flint.AccessSnapshot{
+				Source: &accessFixtureSource{snapshot: access.Snapshot{
 					Generation: 2, Members: []flint.Principal{owner, auditor, scoped, basic},
 					Superusers: []flint.Principal{owner},
-					Roles: []flint.AccessRole{
-						{ID: "auditor", Name: "Auditor", Permissions: []string{flint.AccessPreview, "reports.view"}},
+					Roles: []access.Role{
+						{ID: "auditor", Name: "Auditor", Permissions: []string{access.Preview, "reports.view"}},
 						{ID: "report-reader", Name: "Report reader", Permissions: []string{"reports.view", "reports.delegated", "retired.view"}},
 					},
-					Assignments: []flint.AccessAssignment{
+					Assignments: []access.Assignment{
 						{Principal: auditor, RoleID: "auditor"},
-						{Principal: scoped, RoleID: "auditor", Scope: flint.ScopeRef{Kind: "project", ID: "42"}},
+						{Principal: scoped, RoleID: "auditor", Scope: access.ScopeRef{Kind: "project", ID: "42"}},
 					},
 				}},
 			}
@@ -122,8 +124,8 @@ func TestRolePreviewRequiresGlobalGrantWithoutCatalogueManagement(t *testing.T) 
 					return nil
 				},
 			}
-			panel = flint.New(cfg, flint.Access(accessCfg), flint.RolePreview(),
-				flint.NotificationCenter(), reports, previewGuardedRoutes())
+			panel = flint.New(cfg, access.Module(accessCfg), flint.RolePreview(),
+				inbox.Module(), reports, previewGuardedRoutes())
 			opts := appearanceAppOptions(t, panel, "preview_")
 			opts.Routes.Web = func(router *routing.Router, _ *config.Config) {
 				router.Get("/panel/{remaining...}", func(*web.Request) *web.Response { return web.Text("host catch-all") })
@@ -263,15 +265,15 @@ func runPreviewScopedCRUD(t *testing.T, dsn string, driver db.Driver) {
 	actor := flint.Principal{Namespace: "staff", Subject: "anna"}
 	snapshot := reviewScopedSnapshot(actor)
 	snapshot.Roles = append(snapshot.Roles,
-		flint.AccessRole{ID: "preview", Name: "Previewer", Permissions: []string{flint.AccessPreview}},
-		flint.AccessRole{ID: "catalog-editor", Name: "Catalog editor", Permissions: []string{
+		access.Role{ID: "preview", Name: "Previewer", Permissions: []string{access.Preview}},
+		access.Role{ID: "catalog-editor", Name: "Catalog editor", Permissions: []string{
 			flint.ResourcePermission("scoped", resource.List), flint.ResourcePermission("scoped", resource.Update),
 			flint.ResourcePermission("scoped", resource.Delete),
 		}},
 	)
 	snapshot.Assignments = append(snapshot.Assignments,
-		flint.AccessAssignment{Principal: actor, RoleID: "preview"},
-		flint.AccessAssignment{Principal: actor, RoleID: "catalog-editor", Scope: flint.ScopeRef{Kind: "crm.team", ID: "A"}},
+		access.Assignment{Principal: actor, RoleID: "preview"},
+		access.Assignment{Principal: actor, RoleID: "catalog-editor", Scope: access.ScopeRef{Kind: "crm.team", ID: "A"}},
 	)
 	source := &previewSwitchingSource{}
 	source.current.Store(&snapshot)
@@ -295,7 +297,7 @@ func runPreviewScopedCRUD(t *testing.T, dsn string, driver db.Driver) {
 	writes := 0
 	scoped := reviewScopedOptions(t, &writes)
 	resolve := scoped.AccessScopes
-	scoped.AccessScopes = func(ctx context.Context, row scopeReviewRow) ([]flint.ScopeRef, error) {
+	scoped.AccessScopes = func(ctx context.Context, row scopeReviewRow) ([]access.ScopeRef, error) {
 		// For the last two rows the resolved team disagrees with the SQL predicate.
 		if row.ID == 3 || row.ID == 4 {
 			row.Target.Team = row.Name
@@ -304,8 +306,8 @@ func runPreviewScopedCRUD(t *testing.T, dsn string, driver db.Driver) {
 	}
 	panel := flint.New(flint.Config{
 		ResolvePrincipal: func(*web.Request) (flint.Principal, bool, error) { return actor, true, nil },
-	}, flint.Access(flint.AccessConfig{Headless: true, Source: source, RefreshInterval: time.Hour}),
-		flint.RolePreview(), detail, flint.CRUD(flint.Model(reviewResourceDefinition("scoped").WithOptions(scoped))))
+	}, access.Module(access.Config{Headless: true, Source: source, RefreshInterval: time.Hour}),
+		flint.RolePreview(), detail, flint.CRUD(flint.Model(withOptions(reviewResourceDefinition("scoped"), scoped))))
 	options := appearanceAppOptions(t, panel, "preview_")
 	if dsn != "" {
 		options.Env = options.Env.With(map[string]string{"DATABASE_URL": dsn})
@@ -379,20 +381,20 @@ func runPreviewScopedCRUD(t *testing.T, dsn string, driver db.Driver) {
 }
 
 type previewSwitchingSource struct {
-	current atomic.Pointer[flint.AccessSnapshot]
+	current atomic.Pointer[access.Snapshot]
 	loads   atomic.Int64
 }
 
-func (s *previewSwitchingSource) Load(context.Context) (flint.AccessSnapshot, error) {
+func (s *previewSwitchingSource) Load(context.Context) (access.Snapshot, error) {
 	s.loads.Add(1)
 	return *s.current.Load(), nil
 }
 
 func TestRolePreviewIsOptionalAndUsesPublishedGeneration(t *testing.T) {
 	owner := flint.Principal{Namespace: "staff", Subject: "owner"}
-	original := flint.AccessSnapshot{
+	original := access.Snapshot{
 		Generation: 1, Members: []flint.Principal{owner}, Superusers: []flint.Principal{owner},
-		Roles: []flint.AccessRole{{ID: "reader", Name: "Reader"}},
+		Roles: []access.Role{{ID: "reader", Name: "Reader"}},
 	}
 	for _, enabled := range []bool{false, true} {
 		t.Run(fmt.Sprintf("enabled=%v", enabled), func(t *testing.T) {
@@ -405,7 +407,7 @@ func TestRolePreviewIsOptionalAndUsesPublishedGeneration(t *testing.T) {
 				Authorize(func(*web.Request) error { checks++; return nil }).
 				Value(func(*web.Request) (string, error) { reads++; return "live", nil })
 			modules := []flint.Module{
-				flint.Access(flint.AccessConfig{Headless: true, Source: source, RefreshInterval: time.Hour}),
+				access.Module(access.Config{Headless: true, Source: source, RefreshInterval: time.Hour}),
 				flint.Dashboard(), flint.DashboardWidgets(widget),
 			}
 			if enabled {

@@ -13,6 +13,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint"
+	flintaccess "github.com/assurrussa/flint/access"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -45,7 +46,7 @@ func application(base string, client flint.Client, _ bool) (laravel.Options, *fl
 		if p.Namespace == "laravel" && p.Subject == ownerID {
 			return nil
 		}
-		return flint.ErrAccessDenied
+		return flintaccess.ErrDenied
 	}
 	access := backoffice.Staff(verifyOwner)
 

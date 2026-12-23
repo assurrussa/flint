@@ -54,7 +54,9 @@ import (
 
 	"go.laravel.com/vite"
 {{end}}
-	"github.com/assurrussa/flint"{{if not .CustomUI}}
+	"github.com/assurrussa/flint"{{if .Independent}}
+	"github.com/assurrussa/flint/access"
+	"github.com/assurrussa/flint/adminauth"{{end}}{{if not .CustomUI}}
 	flintassets "github.com/assurrussa/flint-assets/{{.Client}}"{{end}}
 )
 
@@ -63,8 +65,8 @@ import (
 // accounts, sessions, and built-in RBAC. Start HTTP servers with panel.Run(opts).
 func NewPanel(modules ...flint.Module) *flint.Panel {
 	base := append(flint.Shell(
-		flint.IndependentAuth(flint.IndependentAuthConfig{}),
-		flint.Access(flint.AccessConfig{}),
+		adminauth.Module(adminauth.Config{}),
+		access.Module(access.Config{}),
 	), modules...)
 	return flint.New(flint.Config{
 		Client:   flint.{{.ClientConst}},

@@ -14,6 +14,8 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint"
+	flintaccess "github.com/assurrussa/flint/access"
+	"github.com/assurrussa/flint/adminauth"
 	"github.com/assurrussa/flint/authmail"
 	"github.com/assurrussa/flint/integrations/authhub"
 	"github.com/assurrussa/flint/integrations/notifyhub"
@@ -23,7 +25,7 @@ import (
 
 // starterInvitations enables the example automatically once its native
 // prerequisites are configured. Explicit true still validates at startup.
-func starterInvitations(env *config.Env, independent, hasAccess bool, cfg flint.IndependentAuthConfig) bool {
+func starterInvitations(env *config.Env, independent, hasAccess bool, cfg adminauth.Config) bool {
 	const key = "FLINT_ADMIN_INVITATIONS"
 	if env.String(key, "auto") != "auto" {
 		return env.Bool(key, false)
@@ -32,16 +34,16 @@ func starterInvitations(env *config.Env, independent, hasAccess bool, cfg flint.
 		env.String("WORKFLOW_STORE", "") == databaseDriver
 }
 
-func configureIndependentAuth(env *config.Env) (flint.IndependentAuthConfig, *flint.AccessConfig, error) {
-	cfg := flint.IndependentAuthConfig{
+func configureIndependentAuth(env *config.Env) (adminauth.Config, *flintaccess.Config, error) {
+	cfg := adminauth.Config{
 		FirstAdminSetupToken: env.String("FIRST_ADMIN_SETUP_TOKEN", ""),
 	}
-	var access *flint.AccessConfig
+	var access *flintaccess.Config
 	if env.Bool("FLINT_ACCESS", true) {
-		access = &flint.AccessConfig{}
+		access = &flintaccess.Config{}
 	}
 
-	var sender flint.AuthMailSender
+	var sender authmail.Sender
 	mailer := env.String("FLINT_AUTH_MAILER", "")
 	switch mailer {
 	case "":
@@ -82,19 +84,19 @@ func configureIndependentAuth(env *config.Env) (flint.IndependentAuthConfig, *fl
 	if err != nil {
 		return cfg, access, err
 	}
-	cfg.Security = flint.AdminSecurityConfig{
+	cfg.Security = adminauth.SecurityConfig{
 		RememberDuration:     remember,
 		PasswordResetMinutes: resetMinutes,
 		EmailDigits:          env.Int("FLINT_AUTH_CODE_DIGITS", 6),
-		EmailVerification:    flint.EmailVerificationPolicy(env.String("FLINT_EMAIL_VERIFICATION", "off")),
-		MFA:                  flint.MFAPolicy(env.String("FLINT_MFA_MODE", "off")),
+		EmailVerification:    adminauth.EmailVerificationPolicy(env.String("FLINT_EMAIL_VERIFICATION", "off")),
+		MFA:                  adminauth.MFAPolicy(env.String("FLINT_MFA_MODE", "off")),
 		EmailFactor:          env.Bool("FLINT_MFA_EMAIL", false),
 		Mail:                 sender,
 		RecoveryEmail:        env.String("FLINT_RECOVERY_EMAIL", ""),
 		RecoveryToken:        env.String("FLINT_RECOVERY_TOKEN", ""),
 	}
 	if issuer := env.String("FLINT_SSO_ISSUER", ""); issuer != "" {
-		cfg.Providers = append(cfg.Providers, flint.SSOProvider{
+		cfg.Providers = append(cfg.Providers, adminauth.SSOProvider{
 			Key: "default", Label: "AuthHub",
 			Adapter: authhub.New(authhub.Config{
 				Issuer:       issuer,
@@ -108,7 +110,7 @@ func configureIndependentAuth(env *config.Env) (flint.IndependentAuthConfig, *fl
 	}
 
 	if issuer := env.String("FLINT_OIDC_ISSUER", ""); issuer != "" {
-		cfg.Providers = append(cfg.Providers, flint.SSOProvider{
+		cfg.Providers = append(cfg.Providers, adminauth.SSOProvider{
 			Key: "work", Label: env.String("FLINT_OIDC_LABEL", "Work account"),
 			Adapter: oidc.New(oidc.Config{
 				Issuer: issuer, ClientID: env.String("FLINT_OIDC_CLIENT_ID", ""),

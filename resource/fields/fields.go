@@ -201,6 +201,18 @@ func Editable() Option {
 	return func(field *resource.Field) { field.Create, field.Update = true, true }
 }
 
+// CreateOnly includes the field on the create form only (immutable after creation).
+// It does not authorize writes on its own.
+func CreateOnly() Option {
+	return func(field *resource.Field) { field.Create, field.Update = true, false }
+}
+
+// UpdateOnly includes the field on the edit form only (omitted during creation).
+// It does not authorize writes on its own.
+func UpdateOnly() Option {
+	return func(field *resource.Field) { field.Create, field.Update = false, true }
+}
+
 // EditableFields marks every supplied field as editable on create and update
 // without repeating fields.Editable() on each declaration. Individual field
 // constructors stay fail-closed (read-only) by default.

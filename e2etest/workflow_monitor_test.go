@@ -17,8 +17,10 @@ import (
 	"go.laravel.com/workflow"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/access"
 	"github.com/assurrussa/flint/internal/appearance"
 	"github.com/assurrussa/flint/internal/panelstore"
+	flintmonitor "github.com/assurrussa/flint/monitor"
 )
 
 const (
@@ -61,24 +63,24 @@ func TestWorkflowMonitorHTTP(t *testing.T) {
 }
 
 func workflowMonitorAccess() flint.Module {
-	snapshot := flint.AccessSnapshot{Generation: 1}
+	snapshot := access.Snapshot{Generation: 1}
 	for name, permissions := range map[string][]string{
 		"member":           nil,
-		"reader":           {flint.WorkflowsView},
-		"operator":         {flint.WorkflowsView, flint.WorkflowsErrorsView},
-		"diagnostics-only": {flint.WorkflowsErrorsView},
+		"reader":           {flintmonitor.WorkflowsView},
+		"operator":         {flintmonitor.WorkflowsView, flintmonitor.WorkflowsErrorsView},
+		"diagnostics-only": {flintmonitor.WorkflowsErrorsView},
 	} {
 		principal := flint.Principal{Namespace: "staff", Subject: name}
 		snapshot.Members = append(snapshot.Members, principal)
-		snapshot.Roles = append(snapshot.Roles, flint.AccessRole{ID: name, Name: name, Permissions: permissions})
-		snapshot.Assignments = append(snapshot.Assignments, flint.AccessAssignment{Principal: principal, RoleID: name})
+		snapshot.Roles = append(snapshot.Roles, access.Role{ID: name, Name: name, Permissions: permissions})
+		snapshot.Assignments = append(snapshot.Assignments, access.Assignment{Principal: principal, RoleID: name})
 	}
-	return flint.Access(flint.AccessConfig{Headless: true, Source: readOnlyAccessSource{snapshot}})
+	return access.Module(access.Config{Headless: true, Source: readOnlyAccessSource{snapshot}})
 }
 
 func TestWorkflowMonitorRequiresItsInertiaPage(t *testing.T) {
-	monitor := flint.WorkflowMonitor(flint.WorkflowMonitorConfig{
-		Scenarios: map[string]flint.WorkflowMonitorScenario{monitorScenario: {Title: "Test invitation"}},
+	monitor := flintmonitor.Workflows(flintmonitor.WorkflowConfig{
+		Scenarios: map[string]flintmonitor.WorkflowScenario{monitorScenario: {Title: "Test invitation"}},
 	})
 	assertStartupError(t, flint.New(panelConfig(), monitor), `requires page "Flint/Monitor/Workflows"`)
 }
@@ -92,8 +94,8 @@ func workflowMonitorHTTP(t *testing.T, variant flint.Client, driver db.Driver, d
 			return flint.Principal{Namespace: "staff", Subject: subject}, subject != "", nil
 		},
 	}
-	monitor := flint.WorkflowMonitor(flint.WorkflowMonitorConfig{
-		Scenarios: map[string]flint.WorkflowMonitorScenario{monitorScenario: {
+	monitor := flintmonitor.Workflows(flintmonitor.WorkflowConfig{
+		Scenarios: map[string]flintmonitor.WorkflowScenario{monitorScenario: {
 			Title: "Test invitation", Steps: map[string]string{"queue delivery": "Queue invitation"},
 			SafeErrors: map[string]string{"known-timeout": "Response deadline exceeded"},
 		}},

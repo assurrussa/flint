@@ -12,6 +12,7 @@ import (
 	"go.laravel.com/laraveltest"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/adminauth"
 	"github.com/assurrussa/flint/internal/commands"
 )
 
@@ -46,7 +47,7 @@ func TestMakeResourceRevisionColumn(t *testing.T) {
 		t.Fatalf("versioned resource: %s, %v", out, err)
 	}
 	assertGeneratedSource(t, filepath.Join(dir, "product.go"),
-		"fields ...flint.Field", "options flint.ModelOptions[models.Product]", `flint.Revision("row_version2")`)
+		"fields ...flint.Field", "configure func(*flint.Resource[models.Product])", `flint.Revision("row_version2")`)
 }
 
 func TestMakeModuleResources(t *testing.T) {
@@ -71,7 +72,7 @@ func TestMakeModuleResources(t *testing.T) {
 		t.Fatalf("invalid options created output: %v", err)
 	}
 	out, err := runCommand(t, commands.MakeModuleCommand(false), "--dir", dir, "--kind=resources", "--id=shop.items", "Inventory")
-	if err != nil || !strings.Contains(out, "flint.StandardModules()") || strings.Contains(out, "flint.Access") {
+	if err != nil || !strings.Contains(out, "flint.StandardModules()") || strings.Contains(out, "access.Module") {
 		t.Fatalf("resource module: %s, %v", out, err)
 	}
 	assertGeneratedSource(t, filepath.Join(dir, "inventory.go"), `"shop.items"`, "resources ...flint.Registration")
@@ -93,7 +94,7 @@ func TestResourceModules(t *testing.T) {
 		t.Skip("full suite")
 	}
 	app := laraveltest.New(t, laravel.Options{
-		Packages: []laravel.Package{flint.New(flint.Config{}, flint.IndependentAuth(flint.IndependentAuthConfig{}), flint.Dashboard())},
+		Packages: []laravel.Package{flint.New(flint.Config{}, adminauth.Module(adminauth.Config{}), flint.Dashboard())},
 	})
 	fixtures := filepath.Join("..", "..", "testdata", "resource-modules")
 	baseline := make(map[string]int)

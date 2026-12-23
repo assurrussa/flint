@@ -13,6 +13,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint"
+	flintaccess "github.com/assurrussa/flint/access"
 )
 
 // These are attributes from the host's employee directory.
@@ -20,37 +21,39 @@ type staffRecord struct {
 	active, canReadReports bool
 }
 
-func staffPolicies(load func(context.Context, flint.Principal) (staffRecord, error)) *flint.AccessPolicies {
+func staffPolicies(load func(context.Context, flint.Principal) (staffRecord, error)) *flintaccess.Policies {
 	// Share the lookup, but evaluate admission and each permission separately.
 	find := laravel.OnceFor(load)
-	return &flint.AccessPolicies{
-		Admission: func(ctx context.Context, req flint.AdmissionRequest, _ flint.SnapshotView) (flint.AdmissionDecision, error) {
+	return &flintaccess.Policies{
+		Admission: func(
+			ctx context.Context, req flintaccess.AdmissionRequest, _ flintaccess.SnapshotView,
+		) (flintaccess.AdmissionDecision, error) {
 			if req.Socket != nil {
-				return flint.AdmissionDecision{}, nil
+				return flintaccess.AdmissionDecision{}, nil
 			}
 			staff, err := find(ctx, req.Principal)
-			return flint.AdmissionDecision{Allowed: err == nil && staff.active}, err
+			return flintaccess.AdmissionDecision{Allowed: err == nil && staff.active}, err
 		},
-		ByPermission: map[string]flint.BusinessAccessPolicy{
-			"reports.view": func(ctx context.Context, req flint.AccessRequest, _ flint.SnapshotView) (flint.AccessDecision, error) {
+		ByPermission: map[string]flintaccess.BusinessPolicy{
+			"reports.view": func(ctx context.Context, req flintaccess.Request, _ flintaccess.SnapshotView) (flintaccess.Decision, error) {
 				if req.Socket != nil {
-					return flint.AccessDecision{}, nil
+					return flintaccess.Decision{}, nil
 				}
 				staff, err := find(ctx, req.Principal)
 				if err != nil || !staff.active || !staff.canReadReports {
-					return flint.AccessDecision{}, err
+					return flintaccess.Decision{}, err
 				}
-				return flint.AccessDecision{Mode: flint.AccessAll}, nil
+				return flintaccess.Decision{Mode: flintaccess.All}, nil
 			},
 		},
 	}
 }
 
-func ExampleAccessPolicies_externalStaff() {
+func Example_externalStaff() {
 	account := flint.Principal{Namespace: "staff", Subject: "42"}
 	directory := map[flint.Principal]staffRecord{account: {active: true, canReadReports: true}}
 	reads := 0
-	access := flint.AccessConfig{
+	access := flintaccess.Config{
 		Permissions: []string{"reports.view"},
 		Policies: staffPolicies(func(_ context.Context, account flint.Principal) (staffRecord, error) {
 			reads++
@@ -68,16 +71,16 @@ func ExampleAccessPolicies_externalStaff() {
 	defer app.Close()
 	check := func() {
 		ctx := app.Context(context.Background())
-		admission, err := access.Policies.Admission(ctx, flint.AdmissionRequest{Principal: account}, flint.SnapshotView{})
+		admission, err := access.Policies.Admission(ctx, flintaccess.AdmissionRequest{Principal: account}, flintaccess.SnapshotView{})
 		if err != nil {
 			panic(err)
 		}
-		req := flint.AccessRequest{Principal: account, Permission: "reports.view"}
-		reports, err := access.Policies.ByPermission[req.Permission](ctx, req, flint.SnapshotView{})
+		req := flintaccess.Request{Principal: account, Permission: "reports.view"}
+		reports, err := access.Policies.ByPermission[req.Permission](ctx, req, flintaccess.SnapshotView{})
 		if err != nil {
 			panic(err)
 		}
-		fmt.Println(admission.Allowed, reports.Mode == flint.AccessAll, reads)
+		fmt.Println(admission.Allowed, reports.Mode == flintaccess.All, reads)
 	}
 	check()
 	directory[account] = staffRecord{active: true}
@@ -102,8 +105,8 @@ func TestStaffPoliciesReadOncePerRequest(t *testing.T) {
 	})
 	panel := flint.New(flint.Config{
 		ResolvePrincipal: func(*web.Request) (flint.Principal, bool, error) { return actor, true, nil },
-	}, flint.Access(flint.AccessConfig{
-		Source:      &accessFixtureSource{snapshot: flint.AccessSnapshot{Generation: 1}},
+	}, flintaccess.Module(flintaccess.Config{
+		Source:      &accessFixtureSource{snapshot: flintaccess.Snapshot{Generation: 1}},
 		Permissions: []string{"reports.view"}, Policies: policies,
 	}), flint.Module{ID: "reports", Routes: []flint.Route{{
 		Method: http.MethodGet, Path: "/reports", Permission: "reports.view",
@@ -127,7 +130,7 @@ func TestStaffPoliciesReadOncePerRequest(t *testing.T) {
 		t.Fatalf("three requests performed %d lookups, want three", reads)
 	}
 	record.active = true
-	directoryErr = flint.ErrAccessUnavailable
+	directoryErr = flintaccess.ErrUnavailable
 	client.GetJSON("/admin/reports").AssertStatus(http.StatusServiceUnavailable)
 	directoryErr = nil
 	client.GetJSON("/admin/reports").AssertStatus(http.StatusNoContent)
@@ -135,7 +138,7 @@ func TestStaffPoliciesReadOncePerRequest(t *testing.T) {
 	// The same subject in a different namespace must miss the first lookup.
 	ctx := client.Context()
 	for _, principal := range []flint.Principal{actor, {Namespace: "partners", Subject: actor.Subject}} {
-		decision, err := policies.Admission(ctx, flint.AdmissionRequest{Principal: principal}, flint.SnapshotView{})
+		decision, err := policies.Admission(ctx, flintaccess.AdmissionRequest{Principal: principal}, flintaccess.SnapshotView{})
 		if err != nil || decision.Allowed != (principal == actor) {
 			t.Fatalf("admission for %+v = %+v, %v", principal, decision, err)
 		}

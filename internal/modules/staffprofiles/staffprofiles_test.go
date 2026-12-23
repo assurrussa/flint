@@ -23,6 +23,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/profile"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -58,13 +59,13 @@ var reservedCredentialFields = []string{
 	"permissions", "security_version", "principal", "id",
 }
 
-func (d *hrDirectory) options() flint.StaffProfileOptions {
-	return flint.StaffProfileOptions{
+func (d *hrDirectory) options() profile.StaffOptions {
+	return profile.StaffOptions{
 		ID:     "flint.staff-profiles",
 		Path:   "/staff",
 		Title:  "Staff",
 		Titles: map[string]string{"ru": "Сотрудники"},
-		Fields: []flint.ProfileField{
+		Fields: []profile.Field{
 			{Key: "job_title", Label: "Job title", Labels: map[string]string{"ru": "Должность"}, Required: true},
 			{Key: "extension", Label: "Extension", Labels: map[string]string{"ru": "Внутренний номер"}},
 		},
@@ -76,10 +77,10 @@ func (d *hrDirectory) options() flint.StaffProfileOptions {
 	}
 }
 
-func (d *hrDirectory) list(_ context.Context, _ flint.Principal, q flint.StaffListQuery) (flint.StaffListPage, error) {
+func (d *hrDirectory) list(_ context.Context, _ flint.Principal, q profile.StaffListQuery) (profile.StaffListPage, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	var items []flint.StaffListItem
+	var items []profile.StaffListItem
 	for _, emp := range d.employees {
 		if d.revoked || emp.Department != d.managerDept {
 			continue
@@ -87,11 +88,11 @@ func (d *hrDirectory) list(_ context.Context, _ flint.Principal, q flint.StaffLi
 		if q.Search != "" && !strings.Contains(strings.ToLower(emp.Name), strings.ToLower(q.Search)) {
 			continue
 		}
-		items = append(items, flint.StaffListItem{
+		items = append(items, profile.StaffListItem{
 			ID:       emp.ID,
 			Name:     emp.Name,
 			Subtitle: emp.Department,
-			Values: flint.ProfileValues{
+			Values: profile.Values{
 				"job_title": emp.JobTitle,
 				"extension": emp.Extension,
 				"email":     "secret@example.test", // Must be stripped by Flint!
@@ -99,50 +100,50 @@ func (d *hrDirectory) list(_ context.Context, _ flint.Principal, q flint.StaffLi
 			Editable: true,
 		})
 	}
-	slices.SortFunc(items, func(a, b flint.StaffListItem) int { return strings.Compare(a.ID, b.ID) })
-	return flint.StaffListPage{Items: items, Page: q.Page, PageSize: q.PageSize, Total: len(items)}, nil
+	slices.SortFunc(items, func(a, b profile.StaffListItem) int { return strings.Compare(a.ID, b.ID) })
+	return profile.StaffListPage{Items: items, Page: q.Page, PageSize: q.PageSize, Total: len(items)}, nil
 }
 
-func (d *hrDirectory) authorize(_ context.Context, _ flint.Principal, targetID string) (flint.StaffFieldGrants, error) {
+func (d *hrDirectory) authorize(_ context.Context, _ flint.Principal, targetID string) (profile.StaffFieldGrants, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.revoked {
-		return flint.StaffFieldGrants{}, resource.ErrForbidden
+		return profile.StaffFieldGrants{}, resource.ErrForbidden
 	}
 	emp, ok := d.employees[targetID]
 	if !ok {
-		return flint.StaffFieldGrants{}, resource.ErrNotFound
+		return profile.StaffFieldGrants{}, resource.ErrNotFound
 	}
 	if emp.Department != d.managerDept {
-		return flint.StaffFieldGrants{}, resource.ErrForbidden
+		return profile.StaffFieldGrants{}, resource.ErrForbidden
 	}
 	editable := []string{"job_title", "extension"}
 	if len(d.editableOnly) > 0 {
 		editable = slices.Clone(d.editableOnly)
 	}
-	return flint.StaffFieldGrants{
+	return profile.StaffFieldGrants{
 		Readable: []string{"job_title", "extension"},
 		Editable: editable,
 	}, nil
 }
 
-func (d *hrDirectory) load(_ context.Context, _ flint.Principal, targetID string, allowed []string) (flint.StaffRecord, error) {
+func (d *hrDirectory) load(_ context.Context, _ flint.Principal, targetID string, allowed []string) (profile.StaffRecord, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	emp, ok := d.employees[targetID]
 	if !ok {
-		return flint.StaffRecord{}, resource.ErrNotFound
+		return profile.StaffRecord{}, resource.ErrNotFound
 	}
-	vals := flint.ProfileValues{
+	vals := profile.Values{
 		"job_title": emp.JobTitle,
 		"extension": emp.Extension,
 		"password":  "never-leak-this",
 	}
-	filtered := make(flint.ProfileValues, len(allowed))
+	filtered := make(profile.Values, len(allowed))
 	for _, k := range allowed {
 		filtered[k] = vals[k]
 	}
-	return flint.StaffRecord{
+	return profile.StaffRecord{
 		ID:       emp.ID,
 		Version:  strconv.Itoa(emp.Version),
 		Name:     emp.Name,
@@ -152,7 +153,7 @@ func (d *hrDirectory) load(_ context.Context, _ flint.Principal, targetID string
 }
 
 func (d *hrDirectory) validate(
-	_ context.Context, _ flint.Principal, _ string, values flint.ProfileValues,
+	_ context.Context, _ flint.Principal, _ string, values profile.Values,
 ) (map[string]string, error) {
 	errs := map[string]string{}
 	if ext, ok := values.String("extension"); ok && ext != "" && len(ext) > 10 {
@@ -162,16 +163,16 @@ func (d *hrDirectory) validate(
 }
 
 func (d *hrDirectory) save(
-	_ context.Context, _ flint.Principal, targetID string, in flint.StaffSaveInput,
-) (flint.StaffSaveResult, error) {
+	_ context.Context, _ flint.Principal, targetID string, in profile.StaffSaveInput,
+) (profile.StaffSaveResult, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	emp, ok := d.employees[targetID]
 	if !ok {
-		return flint.StaffSaveResult{}, resource.ErrNotFound
+		return profile.StaffSaveResult{}, resource.ErrNotFound
 	}
 	if strconv.Itoa(emp.Version) != in.ExpectedVersion {
-		return flint.StaffSaveResult{}, flint.ErrStaffVersionConflict
+		return profile.StaffSaveResult{}, profile.ErrStaffVersionConflict
 	}
 	changed := false
 	if v, ok := in.Values.String("job_title"); ok && v != emp.JobTitle {
@@ -185,14 +186,14 @@ func (d *hrDirectory) save(
 	if changed {
 		emp.Version++
 	}
-	return flint.StaffSaveResult{Version: strconv.Itoa(emp.Version), Changed: changed}, nil
+	return profile.StaffSaveResult{Version: strconv.Itoa(emp.Version), Changed: changed}, nil
 }
 
 func startStaffPanel(
 	t *testing.T,
 	dir *hrDirectory,
 	withJournal bool,
-	onEvent func(flint.StaffProfileUpdated),
+	onEvent func(profile.StaffUpdated),
 ) (*laraveltest.Client, *audit.Journal) {
 	t.Helper()
 	var journal *audit.Journal
@@ -210,10 +211,10 @@ func startStaffPanel(
 		},
 		Authorize: func(context.Context, flint.Principal) error { return nil },
 	}
-	panel := flint.New(cfg, flint.StaffProfiles(dir.options()))
+	panel := flint.New(cfg, profile.StaffModule(dir.options()))
 	var listeners []laravel.Listener
 	if onEvent != nil {
-		listeners = append(listeners, laravel.Listen(func(_ context.Context, ev flint.StaffProfileUpdated) error {
+		listeners = append(listeners, laravel.Listen(func(_ context.Context, ev profile.StaffUpdated) error {
 			onEvent(ev)
 			return nil
 		}))
@@ -245,8 +246,8 @@ func startStaffPanel(
 //  4. Valid CAS save logs PII-free audit entry & dispatches PII-free StaffProfileUpdated event; stale version returns 409.
 func TestStaffProfilesSecurityInvariantsAndPIIFreeAudit(t *testing.T) {
 	dir := newHRDirectory()
-	var events []flint.StaffProfileUpdated
-	app, journal := startStaffPanel(t, dir, true, func(ev flint.StaffProfileUpdated) {
+	var events []profile.StaffUpdated
+	app, journal := startStaffPanel(t, dir, true, func(ev profile.StaffUpdated) {
 		events = append(events, ev)
 	})
 
@@ -346,8 +347,8 @@ func TestStaffProfilesSecurityInvariantsAndPIIFreeAudit(t *testing.T) {
 		},
 	}).AssertOK()
 	var saved struct {
-		Changed bool              `json:"changed"`
-		Record  flint.StaffRecord `json:"record"`
+		Changed bool                `json:"changed"`
+		Record  profile.StaffRecord `json:"record"`
 	}
 	if err := json.Unmarshal([]byte(okResp.Body), &saved); err != nil {
 		t.Fatalf("decode save response: %v", err)
@@ -386,8 +387,8 @@ func TestStaffProfilesSecurityInvariantsAndPIIFreeAudit(t *testing.T) {
 		"values":          map[string]string{"job_title": "Stale Edit"},
 	}).AssertStatus(http.StatusConflict)
 	var conflictBody struct {
-		Code    string            `json:"code"`
-		Current flint.StaffRecord `json:"current"`
+		Code    string              `json:"code"`
+		Current profile.StaffRecord `json:"current"`
 	}
 	if err := json.Unmarshal([]byte(conflictResp.Body), &conflictBody); err != nil {
 		t.Fatalf("decode conflict: %v", err)
@@ -402,10 +403,10 @@ func TestStaffProfilesStartupRejectsReservedCredentialFields(t *testing.T) {
 		t.Run(reserved, func(t *testing.T) {
 			dir := newHRDirectory()
 			opts := dir.options()
-			opts.Fields = append(opts.Fields, flint.ProfileField{Key: reserved, Label: "Forbidden"})
+			opts.Fields = append(opts.Fields, profile.Field{Key: reserved, Label: "Forbidden"})
 			panel := flint.New(flint.Config{
 				Authorize: func(context.Context, flint.Principal) error { return nil },
-			}, flint.StaffProfiles(opts))
+			}, profile.StaffModule(opts))
 			app, err := laravel.New(laravel.Options{
 				Drivers:  []db.Driver{sqlite.Driver},
 				Packages: []laravel.Package{panel},
@@ -423,54 +424,54 @@ func TestStaffProfilesStartupRejectsReservedCredentialFields(t *testing.T) {
 }
 
 func TestStaffProfilesTypedFieldsAndSections(t *testing.T) {
-	var saved flint.StaffSaveInput
-	opts := flint.StaffProfileOptions{
+	var saved profile.StaffSaveInput
+	opts := profile.StaffOptions{
 		Path: "/staff",
-		Sections: []flint.ProfileSection{
+		Sections: []profile.Section{
 			{
 				Key:   "role",
 				Title: "Role",
-				Fields: []flint.ProfileField{
-					{Key: "work_mode", Kind: flint.ProfileSelect, Label: "Mode", Options: []flint.ProfileOption{
+				Fields: []profile.Field{
+					{Key: "work_mode", Kind: profile.Select, Label: "Mode", Options: []profile.Option{
 						{Value: "remote", Label: "Remote"},
 						{Value: "onsite", Label: "Onsite"},
 					}},
-					{Key: "on_call", Kind: flint.ProfileBoolean, Label: "On call"},
+					{Key: "on_call", Kind: profile.Boolean, Label: "On call"},
 				},
 			},
 			{
 				Key:   "schedule",
 				Title: "Schedule",
-				Fields: []flint.ProfileField{
-					{Key: "start_date", Kind: flint.ProfileDate, Label: "Start date"},
-					{Key: "notes", Kind: flint.ProfileTextarea, Label: "Notes"},
+				Fields: []profile.Field{
+					{Key: "start_date", Kind: profile.Date, Label: "Start date"},
+					{Key: "notes", Kind: profile.Textarea, Label: "Notes"},
 				},
 			},
 		},
-		List: func(context.Context, flint.Principal, flint.StaffListQuery) (flint.StaffListPage, error) {
-			return flint.StaffListPage{
-				Items: []flint.StaffListItem{{
+		List: func(context.Context, flint.Principal, profile.StaffListQuery) (profile.StaffListPage, error) {
+			return profile.StaffListPage{
+				Items: []profile.StaffListItem{{
 					ID: "emp-1", Name: "Alice", Editable: true,
-					Values: flint.ProfileValues{"work_mode": "remote", "on_call": true, "start_date": "2026-03-01"},
+					Values: profile.Values{"work_mode": "remote", "on_call": true, "start_date": "2026-03-01"},
 				}},
 				Page: 1, PageSize: 25, Total: 1,
 			}, nil
 		},
-		Authorize: func(context.Context, flint.Principal, string) (flint.StaffFieldGrants, error) {
-			return flint.StaffFieldGrants{
+		Authorize: func(context.Context, flint.Principal, string) (profile.StaffFieldGrants, error) {
+			return profile.StaffFieldGrants{
 				Readable: []string{"work_mode", "on_call", "start_date", "notes"},
 				Editable: []string{"work_mode", "on_call", "start_date", "notes"},
 			}, nil
 		},
-		Load: func(context.Context, flint.Principal, string, []string) (flint.StaffRecord, error) {
-			return flint.StaffRecord{
+		Load: func(context.Context, flint.Principal, string, []string) (profile.StaffRecord, error) {
+			return profile.StaffRecord{
 				ID: "emp-1", Version: "1", Name: "Alice",
-				Values: flint.ProfileValues{"work_mode": "remote", "on_call": true, "start_date": "2026-03-01", "notes": "hi"},
+				Values: profile.Values{"work_mode": "remote", "on_call": true, "start_date": "2026-03-01", "notes": "hi"},
 			}, nil
 		},
-		Save: func(_ context.Context, _ flint.Principal, _ string, in flint.StaffSaveInput) (flint.StaffSaveResult, error) {
+		Save: func(_ context.Context, _ flint.Principal, _ string, in profile.StaffSaveInput) (profile.StaffSaveResult, error) {
 			saved = in
-			return flint.StaffSaveResult{Version: "2", Changed: true}, nil
+			return profile.StaffSaveResult{Version: "2", Changed: true}, nil
 		},
 	}
 	cfg := flint.Config{
@@ -480,7 +481,7 @@ func TestStaffProfilesTypedFieldsAndSections(t *testing.T) {
 		},
 		Authorize: func(context.Context, flint.Principal) error { return nil },
 	}
-	panel := flint.New(cfg, flint.StaffProfiles(opts))
+	panel := flint.New(cfg, profile.StaffModule(opts))
 	app := laraveltest.New(t, laravel.Options{
 		Drivers:  []db.Driver{sqlite.Driver},
 		Packages: []laravel.Package{panel},
