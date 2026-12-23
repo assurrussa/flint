@@ -47,8 +47,10 @@ func TestStarterDeveloperMCP(t *testing.T) {
 	t.Parallel()
 	binary := mcpTestBinary(t, t.TempDir())
 	token := strings.Repeat("a2", 32)
+	// Run discovery before the timed sessions. Starting several processes
+	// from a newly linked executable can exhaust the interrupt probe's
+	// deadline before the MCP handshake even begins.
 	t.Run("discovery", func(t *testing.T) {
-		t.Parallel()
 		checkDeveloperDiscovery(t, binary, token)
 	})
 	t.Run("refusals", func(t *testing.T) {

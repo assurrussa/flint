@@ -84,11 +84,18 @@ test('handles row, detail and bulk order actions with conflicts and cancellation
   const all = page.getByRole('checkbox', { name: 'Select all on this page' });
   const bulk = page.locator('.flint-list-bulk');
   const statuses = page.getByRole('navigation', { name: 'Status', exact: true });
+  const records = page.getByRole('checkbox', { name: /^Select record / });
   await statuses.getByRole('link', { name: 'Confirmed' }).click();
+  // The unfiltered page already has two Confirmed badges. Wait for the
+  // filtered rows before selecting everything on the page.
+  await expect(page).toHaveURL(orders + '?filter.status=confirmed');
+  await expect(records).toHaveCount(2);
   await expect(page.locator('.flint-record-badge[data-tone="info"]')).toHaveCount(2);
   await all.check();
   await expect(bulk).toContainText('Selected: 2');
   await statuses.getByRole('link', { name: 'All', exact: true }).click();
+  await expect(page).toHaveURL(orders);
+  await expect(records).toHaveCount(10);
   await expect(first).toBeVisible();
   await expect(bulk).toHaveCount(0);
   await expect(all).not.toBeChecked();
