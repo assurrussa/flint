@@ -99,7 +99,7 @@ class RunnerTest(unittest.TestCase):
             root = Path(folder)
             fake = root / 'make'
             fake.write_text('''#!/bin/sh
-echo "$2" >> "$FLINT_REPORT_DIR/calls"
+echo "$2" >> "$0.calls"
 test "$2" != "$FAIL_TARGET"
 ''')
             fake.chmod(0o700)
@@ -108,11 +108,11 @@ test "$2" != "$FAIL_TARGET"
             run = [sys.executable, '-B', check_all.__file__, '--sql']
             preflight, build, stages = check_all.plan(sql=True, video=True)
             self.assertNotEqual(subprocess.run(run, env=env, capture_output=True).returncode, 0)
-            self.assertCountEqual((root / 'calls').read_text().splitlines(), preflight)
-            (root / 'calls').write_text('')
+            self.assertCountEqual((root / 'make.calls').read_text().splitlines(), preflight)
+            (root / 'make.calls').write_text('')
             env['FAIL_TARGET'] = 'check-browser-POSTS'
             self.assertNotEqual(subprocess.run(run, env=env, capture_output=True).returncode, 0)
-            calls = (root / 'calls').read_text().splitlines()
+            calls = (root / 'make.calls').read_text().splitlines()
             self.assertCountEqual(calls, preflight + build + stages)
             self.assertEqual(calls[len(preflight)], 'check-starter')
             report = json.loads((root / 'check-all-timings.json').read_text())
