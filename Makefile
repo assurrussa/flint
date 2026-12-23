@@ -568,6 +568,7 @@ check-common:
 .PHONY: check-runners check-starter
 check-runners:
 	python3 -B scripts/test_runners.py
+	python3 -B scripts/test_fast_go.py
 	python3 -B scripts/test_check_fast.py
 	python3 -B scripts/test_release_check.py
 	python3 -B scripts/test_release_modules.py
