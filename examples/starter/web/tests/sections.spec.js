@@ -85,6 +85,24 @@ test('product editor keeps its width across photo and relation tabs and fits a n
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
+test('an unsaved address hidden by Pickup keeps the drawer on Cancel', async ({ page }) => {
+  await edit(page, orders, 'Northwind Works');
+  const drawer = page.locator('dialog.flint-editor-dialog[data-surface="drawer"]');
+  const fulfillment = field(page, 'Fulfillment');
+  await expect(fulfillment).toHaveValue('pickup');
+  await expect(drawer.getByRole('link', { name: 'Close', exact: true })).toBeVisible();
+  await fulfillment.selectOption('delivery');
+  await field(page, 'Address').fill('12 Hidden Street');
+  await fulfillment.selectOption('pickup');
+  await expect(field(page, 'Address')).toBeHidden();
+  await expect(button(drawer, 'Save all changes')).toBeDisabled();
+  await drawer.getByRole('link', { name: 'Cancel', exact: true }).click();
+  const discard = page.getByRole('dialog', { name: 'Discard unsaved changes?' });
+  await button(discard, 'Discard changes').click();
+  await expect(drawer).toHaveCount(0);
+  await expect(page).toHaveURL(orders);
+});
+
 test('order sections keep the local items and reconcile two open editors', async ({ page, context }, { project }) => {
   await page.setViewportSize({ width: 1370, height: 908 });
   const url = await edit(page, orders, 'Northwind Works');

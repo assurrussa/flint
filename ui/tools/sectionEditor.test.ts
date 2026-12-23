@@ -244,6 +244,28 @@ test('a partial save preserves adjacent errors, selected files and drafts, then 
   close()
 })
 
+test('a hidden section draft guards exit without enabling a whole-form save', t => {
+  const { window } = mock(t)
+  const props = form()
+  props.resource.presentation!.rules = { address: { visibleWhen: { field: 'city', equals: 'Rome' } } }
+  const editor = createEditor(props, () => assert.fail('unexpected navigation'), { visit() {}, on: () => () => {} })
+  t.after(editor.subscribe(() => {}))
+  const canLeave = () => window.dispatchEvent(new Event('beforeunload', { cancelable: true }))
+  assert.equal(editor.shouldGuardExit(), false)
+  editor.set('city', 'Rome')
+  editor.set('address', 'New address')
+  editor.set('city', 'Paris')
+  assert.equal(editor.getState().values.address, 'New address')
+  assert.deepEqual(editor.getState().changed, {})
+  assert.equal(editorHasChanges('edit', editor.getState()), false)
+  assert.equal(editor.shouldGuardExit(), true)
+  assert.equal(canLeave(), false)
+  editor.cancelSection('shipping')
+  assert.equal(editor.getState().values.address, 'Market')
+  assert.equal(editor.shouldGuardExit(), false)
+  assert.equal(canLeave(), true)
+})
+
 test('remote billing changes cannot inherit a fresh full-save revision under a local draft', async t => {
   const { requests } = mock(t,
     saved('shipping', baseline('3', 'Rome', 'Bob')), conflict(baseline('4', 'Rome', 'Dana')),

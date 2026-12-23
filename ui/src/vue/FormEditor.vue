@@ -70,8 +70,7 @@ const saveDisabled = computed(() => wholeFormBlocked(state.value) || !!state.val
 const hasIndependentSections = computed(() => !!state.value.section && Object.keys(state.value.section.base.sections).length > 0)
 const saveLabel = computed(() => t(hasIndependentSections.value ? 'Save all changes' : 'Save'))
 const closeInsteadOfCancel = computed(() => !!background && !props.nested && hasIndependentSections.value
-  && !editorHasChanges(props.mode, state.value) && !state.value.conflict
-  && !state.value.section?.pending && !state.value.section?.conflicts.size)
+  && !state.value.conflict && !editor.shouldGuardExit())
 const leaveLabel = computed(() => t(closeInsteadOfCancel.value ? 'Close' : 'Cancel'))
 const expanded = shallowRef(false)
 const expandLabel = computed(() => t(expanded.value ? 'Restore editor width' : 'Expand editor'))
