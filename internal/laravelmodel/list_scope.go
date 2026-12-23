@@ -66,14 +66,24 @@ func (s *store[T]) listQuery(ctx context.Context, submitted map[string]string, t
 func (s *store[T]) listQueryFor(
 	ctx context.Context, submitted map[string]string, trashed bool, fp resolvedFieldPolicy,
 ) (*model.Builder[T], error) {
+	mode := resource.TrashedWithout
+	if trashed {
+		mode = resource.TrashedOnly
+	}
+	return s.listQueryForMode(ctx, submitted, mode, fp)
+}
+
+func (s *store[T]) listQueryForMode(
+	ctx context.Context, submitted map[string]string, mode resource.TrashedMode, fp resolvedFieldPolicy,
+) (*model.Builder[T], error) {
 	if len(s.options.DefaultFilters) == 0 && s.options.ListScope == nil {
-		return s.filterFor(ctx, submitted, trashed, fp)
+		return s.filterForMode(ctx, submitted, mode, fp)
 	}
 	values, err := s.effectiveFiltersFor(submitted, fp)
 	if err != nil {
 		return nil, err
 	}
-	query, err := s.filterFor(ctx, values, trashed, fp)
+	query, err := s.filterForMode(ctx, values, mode, fp)
 	if err != nil || s.options.ListScope == nil {
 		return query, err
 	}

@@ -191,55 +191,83 @@ func (m ManyRelation[T, R]) bind(parentKeyColumn string) (_ manyBinding[T], err 
 	}, nil
 }
 
+type selectorBuckets[T any] struct {
+	single  []Relation[T]
+	virtual []relationBinding[T]
+	many    []manyBinding[T]
+	morphs  []morphBinding[T]
+}
+
 func compileSelectors[T any](
-	d *resource.Descriptor, parentKeyColumn string, declared []Relation[T], fields []binding, bulk []resource.BulkUpdate,
-) ([]relationBinding[T], []manyBinding[T], error) {
-	var single []Relation[T]
-	var virtual []relationBinding[T]
-	var result []manyBinding[T]
+	d *resource.Descriptor,
+	parentKeyColumn string,
+	declared []Relation[T],
+	fields []binding,
+	columns map[string]binding,
+	bulk []resource.BulkUpdate,
+) ([]relationBinding[T], []manyBinding[T], []morphBinding[T], error) {
+	var buckets selectorBuckets[T]
 	names := map[string]bool{}
 	for _, rel := range declared {
-		if rel.many == nil && rel.virtual == nil {
-			if names[rel.name] {
-				return nil, nil, fmt.Errorf("duplicate relationship %q", rel.name)
-			}
-			names[rel.name] = true
-			single = append(single, rel)
-			continue
+		if err := classifySelector(d, parentKeyColumn, rel, columns, names, &buckets); err != nil {
+			return nil, nil, nil, err
 		}
-		if rel.virtual != nil {
-			if names[rel.name] || slices.ContainsFunc(d.Fields, func(f resource.Field) bool { return f.Key == rel.field.Key }) {
-				return nil, nil, fmt.Errorf("duplicate relationship or field %q", rel.field.Key)
-			}
-			names[rel.name] = true
-			bound, err := rel.virtual()
-			if err != nil {
-				return nil, nil, err
-			}
-			virtual = append(virtual, bound)
-			d.Fields = append(d.Fields, bound.field.field)
-			continue
-		}
-		if !d.Versioned && !d.Snapshot {
-			return nil, nil, errors.New("many-to-many forms require a revision or snapshot")
-		}
-		if names[rel.name] || slices.ContainsFunc(d.Fields, func(f resource.Field) bool { return f.Key == rel.field.Key }) {
-			return nil, nil, fmt.Errorf("duplicate relationship or field %q", rel.field.Key)
+	}
+	relations, err := compileRelations(buckets.single, fields, bulk)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	relations = append(relations, buckets.virtual...)
+	return relations, buckets.many, buckets.morphs, nil
+}
+
+func classifySelector[T any](
+	d *resource.Descriptor,
+	parentKeyColumn string,
+	rel Relation[T],
+	columns map[string]binding,
+	names map[string]bool,
+	buckets *selectorBuckets[T],
+) error {
+	if rel.many == nil && rel.virtual == nil && rel.morph == nil {
+		if names[rel.name] {
+			return fmt.Errorf("duplicate relationship %q", rel.name)
 		}
 		names[rel.name] = true
+		buckets.single = append(buckets.single, rel)
+		return nil
+	}
+	if names[rel.name] || slices.ContainsFunc(d.Fields, func(f resource.Field) bool { return f.Key == rel.field.Key }) {
+		return fmt.Errorf("duplicate relationship or field %q", rel.field.Key)
+	}
+	names[rel.name] = true
+	switch {
+	case rel.morph != nil:
+		bound, err := rel.morph(columns)
+		if err != nil {
+			return err
+		}
+		buckets.morphs = append(buckets.morphs, bound)
+		d.Fields = append(d.Fields, bound.field)
+	case rel.virtual != nil:
+		bound, err := rel.virtual()
+		if err != nil {
+			return err
+		}
+		buckets.virtual = append(buckets.virtual, bound)
+		d.Fields = append(d.Fields, bound.field.field)
+	default:
+		if !d.Versioned && !d.Snapshot {
+			return errors.New("many-to-many forms require a revision or snapshot")
+		}
 		bound, err := rel.many(parentKeyColumn)
 		if err != nil {
-			return nil, nil, err
+			return err
 		}
-		result = append(result, bound)
+		buckets.many = append(buckets.many, bound)
 		d.Fields = append(d.Fields, bound.metadata())
 	}
-	relations, err := compileRelations(single, fields, bulk)
-	if err != nil {
-		return nil, nil, err
-	}
-	relations = append(relations, virtual...)
-	return relations, result, nil
+	return nil
 }
 
 func (s *store[T]) manyByKey(key string) manyBinding[T] {

@@ -49,6 +49,8 @@ type ResourceListRow struct {
 	EditURL        string                      `json:"editUrl,omitempty"`
 	DeleteURL      string                      `json:"deleteUrl,omitempty"`
 	RestoreURL     string                      `json:"restoreUrl,omitempty"`
+	ForceDeleteURL string                      `json:"forceDeleteUrl,omitempty"`
+	Trashed        bool                        `json:"trashed,omitempty"`
 	Revision       string                      `json:"revision,omitempty"`
 }
 

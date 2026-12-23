@@ -190,6 +190,29 @@ func MorphTo[T any](
 	return laravelmodel.MorphTo[T](key, title, name, label, options...)
 }
 
+// MorphTarget configures one allowed polymorphic model target for [MorphToSelect].
+type MorphTarget = laravelmodel.MorphTarget
+
+// MorphOption declares one allowed polymorphic target model for [MorphToSelect].
+// If morphType is empty, it defaults to model.MorphName[R]().
+func MorphOption[R any](
+	morphType, title string,
+	scope func(context.Context, *model.Builder[R]) *model.Builder[R],
+	label func(R) string,
+) MorphTarget {
+	return laravelmodel.MorphOption[R](morphType, title, scope, label)
+}
+
+// MorphToSelect declares an editable polymorphic selector backed by a Laravel
+// model:"morph_to" association and its <name>_type and <name>_id columns.
+func MorphToSelect[T any](
+	key, title, name string,
+	targets []MorphTarget,
+	options ...fields.Option,
+) Relation[T] {
+	return laravelmodel.MorphToSelect[T](key, title, name, targets, options...)
+}
+
 // Client selects the embedded browser client.
 type Client = panelweb.Client
 

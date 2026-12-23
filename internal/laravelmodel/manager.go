@@ -144,14 +144,16 @@ type boundManager[T any] interface {
 }
 
 type manager[T, R any] struct {
-	spec        Collection[T, R]
-	kind        string
-	parent      *store[T]
-	target      *store[R]
-	foreign     binding
-	join        joinTableSpec
-	pivot       []compiledPivotField
-	pivotPublic []resource.Field
+	spec         Collection[T, R]
+	kind         string
+	parent       *store[T]
+	target       *store[R]
+	foreign      binding
+	morphType    binding
+	morphTypeVal string
+	join         joinTableSpec
+	pivot        []compiledPivotField
+	pivotPublic  []resource.Field
 }
 
 // BindManagers resolves references after registration, including self-references.
@@ -289,6 +291,15 @@ func (m *manager[T, R]) validate() (err error) {
 	}
 	kind, options, _ := strings.Cut(field.Tag.Get("model"), ",")
 	m.kind = kind
+	if err := m.bindKind(kind, options); err != nil {
+		return err
+	}
+	model.Related[R](new(T), c.name)
+	return nil
+}
+
+func (m *manager[T, R]) bindKind(kind, options string) error {
+	c := m.spec
 	switch kind {
 	case "has_many":
 		if c.attach != nil || c.detach != nil {
@@ -297,9 +308,15 @@ func (m *manager[T, R]) validate() (err error) {
 		if err := validatePivotFieldsSupported(len(c.pivotFields) > 0, kind); err != nil {
 			return err
 		}
-		if err := m.bindForeign(options); err != nil {
+		return m.bindForeign(options)
+	case "morph_many":
+		if c.attach != nil || c.detach != nil {
+			return errors.New("morph_many cannot attach or detach")
+		}
+		if err := validatePivotFieldsSupported(len(c.pivotFields) > 0, kind); err != nil {
 			return err
 		}
+		return m.bindMorph(options)
 	case belongsToManyKind:
 		if c.create || c.edit {
 			return errors.New("belongs_to_many only supports attach and detach")
@@ -313,10 +330,70 @@ func (m *manager[T, R]) validate() (err error) {
 			m.pivotPublic = pivotPublic
 			m.join = resolveJoinTableSpec[T, R](options)
 		}
+		return nil
 	default:
-		return errors.New("expected has_many or belongs_to_many")
+		return errors.New("expected has_many, morph_many or belongs_to_many")
 	}
-	model.Related[R](new(T), c.name)
+}
+
+const localKeyOption = "local_key"
+
+func (m *manager[T, R]) bindMorph(options string) error {
+	var morphPrefix, typeCol, idCol string
+	for option := range strings.SplitSeq(options, ",") {
+		key, val, hasEq := strings.Cut(option, "=")
+		switch {
+		case key == "name":
+			morphPrefix = strings.TrimSpace(val)
+		case key == localKeyOption:
+			if m.mutable() && strings.TrimSpace(val) != m.parent.key.field.Column {
+				return errors.New("writes require a parent primary key")
+			}
+		case !hasEq && morphPrefix == "" && strings.TrimSpace(key) != "":
+			morphPrefix = strings.TrimSpace(key)
+		case key == "type":
+			typeCol = strings.TrimSpace(val)
+		case key == "id":
+			idCol = strings.TrimSpace(val)
+		}
+	}
+	if morphPrefix == "" {
+		return errors.New("morph_many requires an inverse morph name (model:\"morph_many,name=<name>\")")
+	}
+	if typeCol == "" {
+		typeCol = morphPrefix + "_type"
+	}
+	if idCol == "" {
+		idCol = morphPrefix + "_id"
+	}
+	columns, err := mappedColumns(reflect.TypeFor[R]())
+	if err != nil {
+		return err
+	}
+	fk, ok := columns[idCol]
+	if !ok {
+		return fmt.Errorf("missing morph id column %q on %s", idCol, reflect.TypeFor[R]())
+	}
+	mt, ok := columns[typeCol]
+	if !ok || mt.scalarType().Kind() != reflect.String {
+		return fmt.Errorf("missing string morph type column %q on %s", typeCol, reflect.TypeFor[R]())
+	}
+	if m.mutable() {
+		if fk.scalarType().Kind() != m.parent.key.typ.Kind() {
+			return fmt.Errorf("morph id %q must match %s primary key type", idCol, reflect.TypeFor[T]())
+		}
+		for _, field := range m.target.fields {
+			if field.field.Column == idCol {
+				fk.field = field.field
+			}
+			if field.field.Column == typeCol {
+				mt.field = field.field
+			}
+		}
+	}
+	m.foreign = fk
+	m.morphType = mt
+	m.morphTypeVal = model.MorphName[T]()
 	return nil
 }
 
@@ -327,7 +404,7 @@ func (m *manager[T, R]) bindForeign(options string) error {
 		switch key {
 		case "foreign_key":
 			column = val
-		case "local_key":
+		case localKeyOption:
 			if m.mutable() && val != m.parent.key.field.Column {
 				return errors.New("writes require a parent primary key")
 			}

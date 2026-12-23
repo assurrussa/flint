@@ -70,6 +70,8 @@ type Grid struct {
 	// SummaryFields lists the columns shown before expanding a narrow row.
 	// By default every declared column is shown. Only declared keys are valid.
 	SummaryFields []string `json:"summaryFields,omitempty"`
+	// Summaries supplies optional table footer aggregations keyed by column key.
+	Summaries map[string][]datagrid.SummaryItem `json:"summaries,omitempty"`
 	// Filters accepts form.Text and form.Select controls. The host applies them.
 	Filters []form.Field `json:"filters,omitempty"`
 	// PageSizes lists the allowed sizes. The first is the default.
@@ -164,6 +166,15 @@ func RenderGrid(r *web.Request, grid Grid) *web.Response {
 		if err != nil {
 			return web.Fail(err)
 		}
+	}
+	if len(grid.Summaries) > 0 {
+		projected := make(map[string][]datagrid.SummaryItem, len(grid.Summaries))
+		for _, column := range grid.Columns {
+			if items := grid.Summaries[column.Key]; len(items) > 0 {
+				projected[column.Key] = slices.Clone(items)
+			}
+		}
+		grid.Summaries = projected
 	}
 	return inertia.Render(GridPage, inertia.Props{"grid": struct {
 		Grid

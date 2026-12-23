@@ -128,12 +128,12 @@ func (s *store[T]) validateCreateCandidate(ctx context.Context, row T, values db
 		if _, err := s.writeScope(ctx, resource.Create); err != nil {
 			return err
 		}
-	} else if s.historyEnabled(ctx) || len(s.relations) != 0 && !s.HasReactiveForm() {
+	} else if s.historyEnabled(ctx) || (len(s.relations) != 0 || len(s.morphs) != 0) && !s.HasReactiveForm() {
 		if err := s.checkMutationConnection(ctx, s.scoped(ctx)); err != nil {
 			return err
 		}
 	}
-	if len(s.relations) != 0 && !s.HasReactiveForm() {
+	if (len(s.relations) != 0 || len(s.morphs) != 0) && !s.HasReactiveForm() {
 		if err := s.validateRelations(ctx, values); err != nil {
 			return err
 		}
@@ -280,7 +280,7 @@ func (s *store[T]) operationsFor(input resource.Mutation, plan writePlan[T]) rec
 				return empty, err
 			}
 			builder := s.trashScope(query, false)
-			if len(s.relations) != 0 || s.HasReactiveForm() || s.historyEnabled(ctx) {
+			if len(s.relations) != 0 || len(s.morphs) != 0 || s.HasReactiveForm() || s.historyEnabled(ctx) {
 				var empty T
 				if err := s.checkMutationConnection(ctx, builder); err != nil {
 					return empty, err
@@ -549,6 +549,13 @@ func (s *store[T]) version(row T) (int64, bool) {
 
 func (s *store[T]) assign(row reflect.Value, values db.Values, operation resource.Operation, detachEmbedded bool) {
 	applyBindings(s.fields, row, values, operation, detachEmbedded)
+	if len(s.morphs) > 0 {
+		extra := make([]binding, 0, len(s.morphs)*2)
+		for _, m := range s.morphs {
+			extra = append(extra, m.typeCol, m.idCol)
+		}
+		applyBindings(extra, row, values, operation, detachEmbedded)
+	}
 }
 
 func (s *store[T]) validate(operation resource.Operation, mutation resource.Mutation) (db.Values, error) {
@@ -561,6 +568,10 @@ func (s *store[T]) validateFor(
 	supplied := maps.Clone(mutation.Values)
 	for _, m := range s.many {
 		delete(supplied, m.metadata().Key)
+	}
+	morphValues, err := s.validateMorphValues(operation, supplied, fp)
+	if err != nil {
+		return nil, err
 	}
 	if supplied == nil {
 		supplied = make(map[string]json.RawMessage, len(mutation.StoredFiles))
@@ -597,5 +608,10 @@ func (s *store[T]) validateFor(
 			return nil, err
 		}
 	}
-	return validateValuesFor(s.fields, operation, supplied, decode, fp)
+	validated, err := validateValuesFor(s.fields, operation, supplied, decode, fp)
+	if err != nil {
+		return nil, err
+	}
+	maps.Copy(validated, morphValues)
+	return validated, nil
 }

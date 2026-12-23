@@ -100,6 +100,10 @@ const (
 	JSONRepeater = "json_repeater"
 	// Tags stores free-form string tag chips in a db.JSON[[]string] column.
 	Tags = "tags"
+	// ActionFile uploads a validated inline file into a FormAction modal.
+	ActionFile = "action_file"
+	// MorphToKind marks an editable polymorphic MorphToSelect relation field.
+	MorphToKind = "morph_to"
 	// Select stores one configured string key.
 	Select = "select"
 	// MultiSelect stores configured string keys in a Laravel JSON column.
@@ -195,6 +199,19 @@ type QuickCreateConfig struct {
 	Fields   []string `json:"fields,omitempty"`
 }
 
+// ActionFileConfig limits an inline file uploaded into a FormAction modal.
+type ActionFileConfig struct {
+	MaxBytes   int64    `json:"maxBytes,omitempty"`
+	MediaTypes []string `json:"mediaTypes,omitempty"`
+}
+
+// MorphTargetOption describes one allowed polymorphic target type for MorphToSelect.
+type MorphTargetOption struct {
+	Type   string            `json:"type"`
+	Label  string            `json:"label"`
+	Labels map[string]string `json:"labels,omitempty"`
+}
+
 // Field declares a public form, list, or filter field. Column defaults to Key.
 type Field struct {
 	Translation      *Translation      `json:"-"`
@@ -269,6 +286,10 @@ type Field struct {
 	JSONRepeater *JSONRepeaterConfig `json:"jsonRepeater,omitempty"`
 	// Tags configures a free-form Tags field backed by db.JSON[[]string].
 	Tags *TagsConfig `json:"tags,omitempty"`
+	// ActionFile configures an inline file upload inside a FormAction modal.
+	ActionFile *ActionFileConfig `json:"actionFile,omitempty"`
+	// MorphTargets lists allowed polymorphic target types for an editable MorphToSelect field.
+	MorphTargets []MorphTargetOption `json:"morphTargets,omitempty"`
 	// FilterMulti enables multi-value WHERE col IN (...) filtering for this field.
 	FilterMulti bool `json:"-"`
 	// ListText is the typed server formatter set by fields.DisplayUsing.

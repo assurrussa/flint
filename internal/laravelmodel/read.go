@@ -109,12 +109,12 @@ func (s *store[T]) List(ctx context.Context, query resource.Query) (resource.Pag
 	if err != nil {
 		return resource.Page{}, err
 	}
-	filters, trashed, err := s.trashFilter(query.Filters)
+	filters, trashedMode, err := s.trashFilter(query.Filters)
 	if err != nil {
 		return resource.Page{}, err
 	}
 	result, err := s.readPageFor(ctx, query, schemaFP, func() (*model.Builder[T], error) {
-		return s.listQueryFor(ctx, filters, trashed, schemaFP)
+		return s.listQueryForMode(ctx, filters, trashedMode, schemaFP)
 	})
 	if err != nil {
 		return resource.Page{}, err
@@ -123,10 +123,14 @@ func (s *store[T]) List(ctx context.Context, query resource.Query) (resource.Pag
 	if err != nil {
 		return resource.Page{}, err
 	}
+	summaries, err := s.computeListSummaries(ctx, filters, trashedMode, schemaFP)
+	if err != nil {
+		return resource.Page{}, err
+	}
 
 	return resource.Page{
-		Records: records, Page: result.Page, PageSize: result.PageSize, Total: result.Total,
-		Navigation: result.Navigation, CanCreate: canCreate && !trashed,
+		Records: records, Summaries: summaries, Page: result.Page, PageSize: result.PageSize, Total: result.Total,
+		Navigation: result.Navigation, CanCreate: canCreate && trashedMode != resource.TrashedOnly,
 	}, nil
 }
 
@@ -317,6 +321,14 @@ func (s *store[T]) formatDisplayValuesFor(
 			delete(values, related.field.field.Key)
 		}
 	}
+	for i := range s.morphs {
+		morph := &s.morphs[i]
+		if fp.canRead(morph.field) && include(&morph.field) {
+			values[morph.field.Key] = morph.display(row)
+		} else {
+			delete(values, morph.field.Key)
+		}
+	}
 	for i := range s.fields {
 		field := &s.fields[i]
 		key := field.field.Key
@@ -354,6 +366,16 @@ func (s *store[T]) filter(ctx context.Context, filters map[string]string, trashe
 func (s *store[T]) filterFor(
 	ctx context.Context, filters map[string]string, trashed bool, fp resolvedFieldPolicy,
 ) (*model.Builder[T], error) {
+	mode := resource.TrashedWithout
+	if trashed {
+		mode = resource.TrashedOnly
+	}
+	return s.filterForMode(ctx, filters, mode, fp)
+}
+
+func (s *store[T]) filterForMode(
+	ctx context.Context, filters map[string]string, mode resource.TrashedMode, fp resolvedFieldPolicy,
+) (*model.Builder[T], error) {
 	var projections map[string]managerProjection[T]
 	if len(filters) > 0 && s.HasManagers() {
 		var err error
@@ -370,7 +392,7 @@ func (s *store[T]) filterFor(
 	if err != nil {
 		return nil, err
 	}
-	builder, err := s.visible(ctx, s.trashScope(base, trashed))
+	builder, err := s.visible(ctx, s.trashModeScope(base, mode))
 	if err != nil {
 		return nil, err
 	}
@@ -554,6 +576,7 @@ func (s *store[T]) projectFor(ctx context.Context, row T, fp resolvedFieldPolicy
 	}
 	record := resource.Record{ID: id, Values: s.visibleValuesFor(modelValue, fp)}
 	if s.isTrashed(row) {
+		record.Trashed = true
 		// Assets of trashed records are not served by FileKey until restored.
 		for _, field := range s.fields {
 			if field.field.Upload != nil {
@@ -561,6 +584,9 @@ func (s *store[T]) projectFor(ctx context.Context, row T, fp resolvedFieldPolicy
 			}
 		}
 		record.CanRestore, err = s.permission(ctx, resource.Restore, &row)
+		if err == nil && s.descriptor.ForceDelete {
+			record.CanForceDelete, err = s.permission(ctx, resource.ForceDelete, &row)
+		}
 	} else {
 		record.CanUpdate, err = s.permission(ctx, resource.Update, &row)
 		if err == nil {
@@ -595,6 +621,12 @@ func (s *store[T]) visibleValuesFor(row reflect.Value, fp resolvedFieldPolicy) m
 			default:
 				values[field.field.Key] = field.publicValue(value)
 			}
+		}
+	}
+
+	for _, morph := range s.morphs {
+		if fp.canRead(morph.field) {
+			values[morph.field.Key] = morph.currentComposite(row)
 		}
 	}
 
@@ -661,7 +693,7 @@ func (s *store[T]) deleteEnabled() bool {
 	if s.options.Connection != nil {
 		return s.descriptor.SoftDelete || s.options.Delete != nil
 	}
-	return s.descriptor.Versioned || s.options.Delete != nil || s.lastWriteWins
+	return s.descriptor.Versioned || s.descriptor.SoftDelete || s.options.Delete != nil || s.lastWriteWins
 }
 
 func (s *store[T]) formatTooltips(record *resource.Record, row T) {

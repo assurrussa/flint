@@ -26,7 +26,8 @@ func (s *store[T]) actionOutputs(keys []string) ([]binding, error) {
 		}
 		f := s.fields[i]
 		if blocked[key] || reserved[f.field.Column] || f.relation || f.projection != nil || f.ruleDriver ||
-			len(f.index) != 1 || !actionControl(f.field) || f.field.Kind == resource.MultiSelect || f.customInitialDecoder() {
+			len(f.index) != 1 || !actionControl(f.field) || f.field.Kind == resource.MultiSelect ||
+			f.field.Kind == resource.ActionFile || f.customInitialDecoder() {
 			return nil, fmt.Errorf("invalid or duplicate action output %q", key)
 		}
 		// Never grant normal edits or mutate another action's binding.
@@ -106,7 +107,7 @@ func reserveActionRelationKeys(reserved map[string]bool, f reflect.StructField) 
 	belongsTo := kind == "belongs_to"
 	for option := range strings.SplitSeq(options, ",") {
 		key, column, _ := strings.Cut(option, "=")
-		if key == "local_key" || belongsTo && key == "foreign_key" {
+		if key == localKeyOption || belongsTo && key == "foreign_key" {
 			reserved[column] = true
 			return
 		}
