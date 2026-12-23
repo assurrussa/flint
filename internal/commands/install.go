@@ -204,10 +204,24 @@ func RunInstall(ctx context.Context, cfg InstallConfig, scaffoldFiles fs.FS) ([]
 			"Prepared "+uiDir+".",
 			"Next steps:",
 			"  1. cd "+uiDir+" && npm install",
-			"  2. Local HMR: APP_ENV=local go run . serve  &  npm --prefix "+uiDir+" run dev",
-			"  3. Production build: npm --prefix "+uiDir+" run build",
-			"  4. Verify wiring: go run . flint:doctor",
 		)
+		if independent {
+			lines = append(lines,
+				"  2. Start the app with "+pkg+".NewPanel().Run(options) so Access and IndependentAuth runtimes boot",
+				"  3. Bootstrap DB & first owner: DATABASE_URL=sqlite:./panel.sqlite go run . migrate && "+
+					"go run . flint:admin:create owner@example.com",
+				"  4. Local HMR: APP_ENV=local go run . serve  &  npm --prefix "+uiDir+" run dev",
+				"  5. Production build: npm --prefix "+uiDir+" run build",
+				"  6. Verify wiring: go run . flint:doctor",
+			)
+		} else {
+			lines = append(lines,
+				"  2. Register "+pkg+".NewPanel(authorize) in laravel.Options.Packages",
+				"  3. Local HMR: APP_ENV=local go run . serve  &  npm --prefix "+uiDir+" run dev",
+				"  4. Production build: npm --prefix "+uiDir+" run build",
+				"  5. Verify wiring: go run . flint:doctor",
+			)
+		}
 		return lines, nil
 	}
 

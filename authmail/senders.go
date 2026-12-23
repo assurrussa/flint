@@ -54,14 +54,30 @@ func (s *configuredTransportSender) Validate() error {
 	return validateTransport(s.transport)
 }
 
+func appConfigFrom(ctx context.Context) (cfg *config.Config, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			cfg, err = nil, errors.New("flint: Laravel configuration is required in context for auth mail")
+		}
+	}()
+	cfg = config.From(ctx)
+	if cfg == nil {
+		return nil, errors.New("flint: Laravel configuration is required in context for auth mail")
+	}
+	return cfg, nil
+}
+
 func (s *configuredTransportSender) PrepareAuthMail(ctx context.Context) (flint.AuthMailSender, error) {
 	if err := s.Validate(); err != nil {
 		return nil, err
 	}
-	app := config.From(ctx)
+	app, err := appConfigFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.app == app {
+	if s.ready != nil && s.app == app {
 		return s.ready, nil
 	}
 	sender := &transportSender{
@@ -118,10 +134,13 @@ func (s *laravelSender) PrepareAuthMail(ctx context.Context) (flint.AuthMailSend
 	if err := s.Validate(); err != nil {
 		return nil, err
 	}
-	app := config.From(ctx)
+	app, err := appConfigFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.app == app {
+	if s.ready != nil && s.app == app {
 		return s.ready, nil
 	}
 	cfg := app.Mail

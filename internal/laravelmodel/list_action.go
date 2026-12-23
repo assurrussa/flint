@@ -24,5 +24,6 @@ func (s *store[T]) ListTitleAction(ctx context.Context, list resource.ListContex
 	}
 	list.Filters = values
 	list.Trashed = trashedMode == resource.TrashedOnly
+	list.TrashedMode = trashedMode
 	return s.options.TitleAction(ctx, list)
 }

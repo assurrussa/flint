@@ -531,11 +531,17 @@ func (c laravelRuntimeContext) Value(key any) any {
 	pkg := t.PkgPath()
 	// Explicitly allow only Laravel app-level runtime packages (config, ai, root,
 	// and internal container/scope bindings) and explicitly exclude web/auth/session
-	// packages so request identity and cookies can never leak into LLM calls.
+	// packages (public and internal) so request identity and cookies never leak into LLM calls.
 	if strings.HasPrefix(pkg, "go.laravel.com/web") ||
 		strings.HasPrefix(pkg, "go.laravel.com/auth") ||
 		strings.HasPrefix(pkg, "go.laravel.com/session") ||
-		strings.HasPrefix(pkg, "go.laravel.com/inertia") {
+		strings.HasPrefix(pkg, "go.laravel.com/inertia") ||
+		strings.HasPrefix(pkg, "go.laravel.com/internal/web") ||
+		strings.HasPrefix(pkg, "go.laravel.com/internal/auth") ||
+		strings.HasPrefix(pkg, "go.laravel.com/internal/session") ||
+		strings.HasPrefix(pkg, "go.laravel.com/internal/inertia") ||
+		strings.HasPrefix(pkg, "go.laravel.com/internal/request") ||
+		strings.HasPrefix(pkg, "go.laravel.com/internal/cookie") {
 		return nil
 	}
 	if pkg == "go.laravel.com" ||

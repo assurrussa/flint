@@ -190,4 +190,11 @@ func TestCustomTransportAndFromConfigRejectLoggingAndSend(t *testing.T) {
 	if err := retrySender.Send(context.Background(), fixtureDelivery()); !errors.Is(err, flint.ErrAuthMailRetry) {
 		t.Fatalf("expected ErrAuthMailRetry on 429, got %v", err)
 	}
+	// Missing Laravel config in context must return an explicit error instead of panicking.
+	if err := FromConfig(cfgStub).Send(context.Background(), fixtureDelivery()); err == nil {
+		t.Fatal("expected FromConfig.Send without Laravel config in context to return an error")
+	}
+	if err := Laravel("resend").Send(context.Background(), fixtureDelivery()); err == nil {
+		t.Fatal("expected Laravel.Send without Laravel config in context to return an error")
+	}
 }

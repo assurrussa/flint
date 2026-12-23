@@ -349,37 +349,44 @@ func (h resourceHandler) indexRows(
 				caps.hasUpdate = true
 			}
 		}
-		if record.CanDelete && (!def.Versioned || record.Revision != "") {
-			row.DeleteURL = panelweb.MutationURL(r.Context(), h.recordURL(r, record.ID))
-			if row.DeleteURL != "" {
-				caps.hasDelete = true
-				row.Revision = record.Revision
-			}
-		}
+		h.putTrashActionLinks(r, &row, &caps, def, record)
 
-		if record.CanRestore && (!def.Versioned || record.Revision != "") {
-			row.RestoreURL = panelweb.MutationURL(r.Context(), h.recordURL(r, record.ID)+"/restore")
-			if row.RestoreURL != "" {
-				caps.hasRestore = true
-				row.Revision = record.Revision
-			}
-		}
-
-		if record.CanForceDelete && (!def.Versioned || record.Revision != "") {
-			row.ForceDeleteURL = panelweb.MutationURL(r.Context(), h.recordURL(r, record.ID)+"/force")
-			if row.ForceDeleteURL != "" {
-				caps.hasForceDelete = true
-				row.Revision = record.Revision
-			}
-		}
-
-		if lazy {
+		if lazy && !record.Trashed {
 			h.deferDetail(r, &row, def, record)
 		}
 		rows = append(rows, row)
 	}
 
 	return rows, caps
+}
+
+func (h resourceHandler) putTrashActionLinks(
+	r *web.Request, row *panelweb.ResourceListRow, caps *indexBulkCaps, def resource.Descriptor, record resource.Record,
+) {
+	if (def.Versioned && record.Revision == "") || (def.Snapshot && record.Snapshot == "") {
+		return
+	}
+	if record.CanDelete {
+		row.DeleteURL = panelweb.MutationURL(r.Context(), h.recordURL(r, record.ID))
+		if row.DeleteURL != "" {
+			caps.hasDelete = true
+			row.Revision, row.Snapshot = record.Revision, record.Snapshot
+		}
+	}
+	if record.CanRestore {
+		row.RestoreURL = panelweb.MutationURL(r.Context(), h.recordURL(r, record.ID)+"/restore")
+		if row.RestoreURL != "" {
+			caps.hasRestore = true
+			row.Revision, row.Snapshot = record.Revision, record.Snapshot
+		}
+	}
+	if record.CanForceDelete {
+		row.ForceDeleteURL = panelweb.MutationURL(r.Context(), h.recordURL(r, record.ID)+"/force")
+		if row.ForceDeleteURL != "" {
+			caps.hasForceDelete = true
+			row.Revision, row.Snapshot = record.Revision, record.Snapshot
+		}
+	}
 }
 
 func (h resourceHandler) inlineAction(r *web.Request, row *panelweb.ResourceListRow, record resource.Record) {
@@ -659,6 +666,13 @@ func (h resourceHandler) writeLocation(r *web.Request, record resource.Record) s
 	return h.listLocation(r)
 }
 
+func (h resourceHandler) mutationPrecondition(mutation resource.Mutation) string {
+	if h.resource.Definition().Snapshot && mutation.Revision == "" {
+		return mutation.Snapshot
+	}
+	return mutation.Revision
+}
+
 func (h resourceHandler) delete(r *web.Request) *web.Response {
 	mutation, err := panelweb.ReadJSON[resource.Mutation](r)
 	if err != nil {
@@ -669,7 +683,7 @@ func (h resourceHandler) delete(r *web.Request) *web.Response {
 		return panelweb.CodedResponseError(r, http.StatusBadRequest, "delete_values", "A delete request cannot contain field values.")
 	}
 
-	if err := h.resource.Delete(r, r.PathValue("id"), mutation.Revision); err != nil {
+	if err := h.resource.Delete(r, r.PathValue("id"), h.mutationPrecondition(mutation)); err != nil {
 		return h.resourceError(r, err)
 	}
 
@@ -687,7 +701,7 @@ func (h resourceHandler) restore(r *web.Request) *web.Response {
 	if len(mutation.Values) != 0 {
 		return panelweb.CodedResponseError(r, http.StatusBadRequest, "restore_values", "A restore request cannot contain field values.")
 	}
-	if err := h.resource.Restore(r, r.PathValue("id"), mutation.Revision); err != nil {
+	if err := h.resource.Restore(r, r.PathValue("id"), h.mutationPrecondition(mutation)); err != nil {
 		return h.resourceError(r, err)
 	}
 	return mutationSuccess(r, h.collectionURL(r), "Record restored.")
@@ -726,7 +740,7 @@ func (h resourceHandler) forceDelete(r *web.Request) *web.Response {
 	if len(mutation.Values) != 0 {
 		return panelweb.CodedResponseError(r, http.StatusBadRequest, "delete_values", "A delete request cannot contain field values.")
 	}
-	if err := fd.ForceDelete(r, r.PathValue("id"), mutation.Revision); err != nil {
+	if err := fd.ForceDelete(r, r.PathValue("id"), h.mutationPrecondition(mutation)); err != nil {
 		return h.resourceError(r, err)
 	}
 	return mutationSuccess(r, h.collectionURL(r), "Record deleted permanently.")

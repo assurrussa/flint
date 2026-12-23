@@ -60,18 +60,20 @@ func (m morphTargetSpec[R]) morphOption() resource.MorphTargetOption {
 }
 
 type boundMorphTarget struct {
-	morphType string
-	label     string
-	typ       reflect.Type
-	keyKind   reflect.Kind
-	choices   func(ctx context.Context, conn *db.DB, currentID string) ([]resource.Choice, error)
-	validate  func(ctx context.Context, fieldKey string, rawID any) error
-	format    func(any) (string, bool)
+	morphType    string
+	label        string
+	typ          reflect.Type
+	keyType      reflect.Type
+	keyKind      reflect.Kind
+	choices      func(ctx context.Context, conn *db.DB, currentID string) ([]resource.Choice, bool, error)
+	batchDisplay func(ctx context.Context, conn *db.DB, rawIDs []string) (map[string]string, error)
+	validate     func(ctx context.Context, fieldKey string, rawID any) error
+	format       func(any) (string, bool)
 }
 
 func (m morphTargetSpec[R]) bindTarget() (boundMorphTarget, error) {
-	if m.morphType == "" || m.label == "" || m.scope == nil || m.format == nil {
-		return boundMorphTarget{}, fmt.Errorf("morph target %q requires type, title, scope and label", m.morphType)
+	if m.morphType == "" || strings.Contains(m.morphType, ":") || m.label == "" || m.scope == nil || m.format == nil {
+		return boundMorphTarget{}, fmt.Errorf("morph target %q requires a colon-free type, title, scope and label", m.morphType)
 	}
 	columns, err := mappedColumns(reflect.TypeFor[R]())
 	if err != nil {
@@ -83,47 +85,133 @@ func (m morphTargetSpec[R]) bindTarget() (boundMorphTarget, error) {
 	}
 	related := relatedModel[R]{key: key, scope: m.scope, label: m.format}
 	return boundMorphTarget{
-		morphType: m.morphType,
-		label:     m.label,
-		typ:       reflect.TypeFor[R](),
-		keyKind:   key.typ.Kind(),
-		choices: func(ctx context.Context, conn *db.DB, currentID string) ([]resource.Choice, error) {
-			var current reflect.Value
-			if currentID != "" {
-				if key.typ.Kind() == reflect.String {
-					current = reflect.ValueOf(currentID)
-				} else if parsed, parseErr := strconv.ParseInt(currentID, 10, 64); parseErr == nil {
-					current = reflect.ValueOf(parsed)
-				}
+		morphType:    m.morphType,
+		label:        m.label,
+		typ:          reflect.TypeFor[R](),
+		keyType:      key.typ,
+		keyKind:      key.typ.Kind(),
+		choices:      m.buildChoicesFn(related, key),
+		batchDisplay: m.buildBatchDisplayFn(related, key),
+		validate: func(ctx context.Context, fieldKey string, rawID any) error {
+			coerced, ok := coerceMorphKeyValue(rawID, key.typ)
+			if !ok {
+				return codedValidation(map[string]fieldProblem{fieldKey: invalidChoice()})
 			}
-			items, _, err := related.choices(ctx, conn, current, false)
-			if err != nil {
-				return nil, err
-			}
-			out := make([]resource.Choice, len(items))
-			for i, item := range items {
-				out[i] = resource.Choice{
-					Value: m.morphType + ":" + item.Value,
-					Label: m.label + ": " + item.Label,
-				}
-			}
-			return out, nil
+			return related.validate(ctx, fieldKey, coerced)
 		},
-		validate: related.validate,
-		format: func(v any) (string, bool) {
-			switch typed := v.(type) {
-			case *R:
-				if typed == nil {
-					return "", false
-				}
-				return m.label + ": " + m.format(*typed), true
-			case R:
-				return m.label + ": " + m.format(typed), true
-			default:
-				return "", false
-			}
-		},
+		format: m.formatTargetValue,
 	}, nil
+}
+
+func (m morphTargetSpec[R]) buildChoicesFn(
+	related relatedModel[R], key binding,
+) func(ctx context.Context, conn *db.DB, currentID string) ([]resource.Choice, bool, error) {
+	return func(ctx context.Context, conn *db.DB, currentID string) ([]resource.Choice, bool, error) {
+		var current reflect.Value
+		if currentID != "" {
+			if converted, ok := parseMorphRawID(currentID, key.typ); ok {
+				current = reflect.ValueOf(converted)
+			}
+		}
+		items, hasCurrent, err := related.choices(ctx, conn, current, false)
+		if err != nil {
+			return nil, false, err
+		}
+		out := make([]resource.Choice, len(items))
+		for i, item := range items {
+			out[i] = resource.Choice{
+				Value: m.morphType + ":" + item.Value,
+				Label: m.label + ": " + item.Label,
+			}
+		}
+		return out, hasCurrent, nil
+	}
+}
+
+func (m morphTargetSpec[R]) buildBatchDisplayFn(
+	related relatedModel[R], key binding,
+) func(ctx context.Context, conn *db.DB, rawIDs []string) (map[string]string, error) {
+	return func(ctx context.Context, conn *db.DB, rawIDs []string) (map[string]string, error) {
+		typedIDs := convertMorphRawIDs(rawIDs, key.typ)
+		if len(typedIDs) == 0 {
+			return map[string]string{}, nil
+		}
+		query, err := related.choiceQuery(ctx, conn)
+		if err != nil {
+			return nil, err
+		}
+		rows, err := query.WhereIn(key.field.Column, typedIDs).Get(ctx)
+		if err != nil {
+			return nil, err
+		}
+		out := make(map[string]string, len(rows))
+		for _, row := range rows {
+			if idVal, ok := relationID(reflect.ValueOf(row).FieldByIndex(key.index)); ok {
+				out[fmt.Sprint(idVal)] = m.label + ": " + m.format(row)
+			}
+		}
+		return out, nil
+	}
+}
+
+func (m morphTargetSpec[R]) formatTargetValue(v any) (string, bool) {
+	switch typed := v.(type) {
+	case *R:
+		if typed == nil {
+			return "", false
+		}
+		return m.label + ": " + m.format(*typed), true
+	case R:
+		return m.label + ": " + m.format(typed), true
+	default:
+		return "", false
+	}
+}
+
+func parseMorphRawID(raw string, keyType reflect.Type) (any, bool) {
+	if keyType.Kind() == reflect.String {
+		return reflect.ValueOf(raw).Convert(keyType).Interface(), true
+	}
+	parsed, err := strconv.ParseInt(raw, 10, keyType.Bits())
+	if err != nil {
+		return nil, false
+	}
+	return reflect.ValueOf(parsed).Convert(keyType).Interface(), true
+}
+
+func convertMorphRawIDs(rawIDs []string, keyType reflect.Type) []any {
+	typedIDs := make([]any, 0, len(rawIDs))
+	for _, raw := range rawIDs {
+		if v, ok := parseMorphRawID(raw, keyType); ok {
+			typedIDs = append(typedIDs, v)
+		}
+	}
+	return typedIDs
+}
+
+func coerceMorphKeyValue(rawID any, keyType reflect.Type) (any, bool) {
+	v := reflect.Indirect(reflect.ValueOf(rawID))
+	if !v.IsValid() {
+		return nil, false
+	}
+	if keyType.Kind() == reflect.String {
+		if v.Kind() != reflect.String {
+			return nil, false
+		}
+		return reflect.ValueOf(v.String()).Convert(keyType).Interface(), true
+	}
+	switch {
+	case signedInteger(v.Kind()):
+		return reflect.ValueOf(v.Int()).Convert(keyType).Interface(), true
+	case v.Kind() == reflect.String:
+		parsed, err := strconv.ParseInt(v.String(), 10, keyType.Bits())
+		if err != nil || parsed <= 0 {
+			return nil, false
+		}
+		return reflect.ValueOf(parsed).Convert(keyType).Interface(), true
+	default:
+		return nil, false
+	}
 }
 
 type morphBinding[T any] struct {
@@ -164,11 +252,8 @@ func bindMorphToSelect[T any](
 			err = fmt.Errorf("invalid Laravel morph_to relation %q: %v", name, failure)
 		}
 	}()
-	if !publicKey.MatchString(field.Key) || !publicKey.MatchString(name) || strings.TrimSpace(field.Label) == "" {
-		return morphBinding[T]{}, fmt.Errorf("morph_to %q requires valid key, association name and label", name)
-	}
-	if len(targets) == 0 {
-		return morphBinding[T]{}, fmt.Errorf("morph_to %q requires at least one MorphOption target", name)
+	if err := validateMorphSelectField(name, field, targets); err != nil {
+		return morphBinding[T]{}, err
 	}
 	model.Query[T]().With(name)
 	parent := reflect.TypeFor[T]()
@@ -192,23 +277,9 @@ func bindMorphToSelect[T any](
 	typeCol.field.Create, typeCol.field.Update = field.Create, field.Update
 	idCol.field.Create, idCol.field.Update = field.Create, field.Update
 
-	boundTargets := make([]boundMorphTarget, 0, len(targets))
-	byType := make(map[string]boundMorphTarget, len(targets))
-	publicTargets := make([]resource.MorphTargetOption, 0, len(targets))
-	for _, spec := range targets {
-		if spec == nil {
-			return morphBinding[T]{}, fmt.Errorf("morph_to %q has nil target", name)
-		}
-		bt, bindErr := spec.bindTarget()
-		if bindErr != nil {
-			return morphBinding[T]{}, bindErr
-		}
-		if _, dup := byType[bt.morphType]; dup {
-			return morphBinding[T]{}, fmt.Errorf("morph_to %q has duplicate target %q", name, bt.morphType)
-		}
-		boundTargets = append(boundTargets, bt)
-		byType[bt.morphType] = bt
-		publicTargets = append(publicTargets, spec.morphOption())
+	boundTargets, byType, publicTargets, err := bindMorphTargets(name, targets, idCol.scalarType().Kind())
+	if err != nil {
+		return morphBinding[T]{}, err
 	}
 	field.MorphTargets = publicTargets
 	field.Labels = maps.Clone(field.Labels)
@@ -221,6 +292,54 @@ func bindMorphToSelect[T any](
 		targets:  boundTargets,
 		byType:   byType,
 	}, nil
+}
+
+func validateMorphSelectField(name string, field resource.Field, targets []MorphTarget) error {
+	if !publicKey.MatchString(field.Key) || !publicKey.MatchString(name) || strings.TrimSpace(field.Label) == "" {
+		return fmt.Errorf("morph_to %q requires valid key, association name and label", name)
+	}
+	if field.Filter || field.Sortable || field.Searchable || field.Upload != nil || field.UploadProfile != nil ||
+		field.ConfigureUpload != nil || field.Component != "" || field.Column != "" || len(field.Options) != 0 ||
+		field.Initial != nil || field.ListText != nil || field.ListLink != nil || field.ToggleFilter.Kind != "" {
+		return fmt.Errorf(
+			"morph_to %q does not support filter, sort, search, upload, component, column or option overrides",
+			name,
+		)
+	}
+	if len(targets) == 0 {
+		return fmt.Errorf("morph_to %q requires at least one MorphOption target", name)
+	}
+	return nil
+}
+
+func bindMorphTargets(
+	name string, targets []MorphTarget, idKind reflect.Kind,
+) ([]boundMorphTarget, map[string]boundMorphTarget, []resource.MorphTargetOption, error) {
+	boundTargets := make([]boundMorphTarget, 0, len(targets))
+	byType := make(map[string]boundMorphTarget, len(targets))
+	publicTargets := make([]resource.MorphTargetOption, 0, len(targets))
+	for _, spec := range targets {
+		if spec == nil {
+			return nil, nil, nil, fmt.Errorf("morph_to %q has nil target", name)
+		}
+		bt, bindErr := spec.bindTarget()
+		if bindErr != nil {
+			return nil, nil, nil, bindErr
+		}
+		if _, dup := byType[bt.morphType]; dup {
+			return nil, nil, nil, fmt.Errorf("morph_to %q has duplicate target %q", name, bt.morphType)
+		}
+		if signedInteger(idKind) && bt.keyKind == reflect.String {
+			return nil, nil, nil, fmt.Errorf(
+				"morph_to %q: string primary key on target %q requires a string %s_id column",
+				name, bt.morphType, name,
+			)
+		}
+		boundTargets = append(boundTargets, bt)
+		byType[bt.morphType] = bt
+		publicTargets = append(publicTargets, spec.morphOption())
+	}
+	return boundTargets, byType, publicTargets, nil
 }
 
 func (m morphBinding[T]) currentComposite(row reflect.Value) any {
@@ -245,18 +364,55 @@ func (m morphBinding[T]) currentComposite(row reflect.Value) any {
 	return tv.String() + ":" + idStr
 }
 
-func (m morphBinding[T]) display(row T) any {
-	rv := reflect.ValueOf(row)
-	assocVal, err := rv.FieldByIndexErr(m.assocIdx)
-	if err == nil && assocVal.IsValid() && !assocVal.IsNil() {
-		raw := assocVal.Interface()
-		for _, target := range m.targets {
-			if formatted, ok := target.format(raw); ok {
-				return formatted
+func (s *store[T]) resolveMorphLabels(
+	ctx context.Context, rows []T, fp resolvedFieldPolicy,
+) (map[string]map[string]string, error) {
+	if len(s.morphs) == 0 || len(rows) == 0 {
+		return map[string]map[string]string{}, nil
+	}
+	conn, err := s.scopeConnection(ctx, s.scoped(ctx))
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]map[string]string, len(s.morphs))
+	for _, m := range s.morphs {
+		if fp.restricted && !fp.canRead(m.field) {
+			continue
+		}
+		idsByType := make(map[string][]string, len(m.targets))
+		seen := make(map[string]bool)
+		for _, row := range rows {
+			composite, ok := m.currentComposite(reflect.ValueOf(row)).(string)
+			if !ok || seen[composite] {
+				continue
+			}
+			morphType, rawID, cutOK := strings.Cut(composite, ":")
+			if !cutOK || rawID == "" {
+				continue
+			}
+			if _, allowed := m.byType[morphType]; !allowed {
+				continue
+			}
+			seen[composite] = true
+			idsByType[morphType] = append(idsByType[morphType], rawID)
+		}
+		if len(idsByType) == 0 {
+			continue
+		}
+		fieldLabels := make(map[string]string, len(seen))
+		for morphType, idList := range idsByType {
+			target := m.byType[morphType]
+			resolved, err := target.batchDisplay(ctx, conn, idList)
+			if err != nil {
+				return nil, err
+			}
+			for idStr, label := range resolved {
+				fieldLabels[morphType+":"+idStr] = label
 			}
 		}
+		out[m.field.Key] = fieldLabels
 	}
-	return m.currentComposite(rv)
+	return out, nil
 }
 
 func (m morphBinding[T]) decodeComposite(
@@ -360,17 +516,21 @@ func (s *store[T]) validateMorphValues(
 
 func (m morphBinding[T]) parseTargetID(target boundMorphTarget, rawID string) (any, error) {
 	if m.idCol.scalarType().Kind() == reflect.String {
-		if !textID.MatchString(rawID) {
-			return nil, errors.New("invalid text morph id")
+		if target.keyKind == reflect.String {
+			if !textID.MatchString(rawID) {
+				return nil, errors.New("invalid text morph id")
+			}
+			return rawID, nil
 		}
-		return rawID, nil
+		n, err := strconv.ParseInt(rawID, 10, target.keyType.Bits())
+		if err != nil || n <= 0 {
+			return nil, errors.New("invalid numeric morph id")
+		}
+		return strconv.FormatInt(n, 10), nil
 	}
 	n, err := strconv.ParseInt(rawID, 10, m.idCol.scalarType().Bits())
 	if err != nil || n <= 0 {
 		return nil, errors.New("invalid numeric morph id")
-	}
-	if target.keyKind == reflect.String {
-		return rawID, nil
 	}
 	return n, nil
 }

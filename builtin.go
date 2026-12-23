@@ -91,6 +91,14 @@ type ProfileOptions = profile.Options
 // [ProfileField] so profile and staff-profile editors can reuse the fluent
 // form package constructors (Text, Email, Textarea, Select, Checkbox, Date).
 func ProfileFieldFromForm(f form.Field) (ProfileField, error) {
+	if f.IsReadOnly {
+		return ProfileField{}, fmt.Errorf("flint: read-only form field %q is not supported for profile editors", f.Key)
+	}
+	if f.SearchURL != "" || f.ChoiceMode != "" || f.MaxItems != 0 {
+		return ProfileField{}, fmt.Errorf(
+			"flint: advanced choice options on form field %q are not supported for profile editors", f.Key,
+		)
+	}
 	out := ProfileField{
 		Key:         f.Key,
 		Label:       f.Label,

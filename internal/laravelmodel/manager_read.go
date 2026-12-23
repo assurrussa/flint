@@ -225,8 +225,12 @@ func (m *manager[T, R]) List(ctx context.Context, parentID string, query resourc
 		CanDetach:      map[string]bool{},
 		CanUpdatePivot: !candidates && canChange && len(m.pivot) > 0 && m.spec.attach != nil,
 	}
+	morphLabels, err := m.target.resolveMorphLabels(ctx, result.Rows, schemaFP)
+	if err != nil {
+		return ManagerPage{}, err
+	}
 	for i := range result.Rows {
-		if err := m.appendRow(ctx, &page, parent, &result.Rows[i], schemaFP, canChange, candidates); err != nil {
+		if err := m.appendRow(ctx, &page, parent, &result.Rows[i], schemaFP, morphLabels, canChange, candidates); err != nil {
 			return ManagerPage{}, err
 		}
 	}
@@ -272,7 +276,8 @@ func (m *manager[T, R]) attachPagePivots(ctx context.Context, parent *T, page *M
 }
 
 func (m *manager[T, R]) appendRow(
-	ctx context.Context, page *ManagerPage, parent *T, row *R, schemaFP resolvedFieldPolicy, canChange, candidates bool,
+	ctx context.Context, page *ManagerPage, parent *T, row *R, schemaFP resolvedFieldPolicy,
+	morphLabels map[string]map[string]string, canChange, candidates bool,
 ) error {
 	if err := m.target.checkVisibility(ctx, row); err != nil {
 		return err
@@ -287,7 +292,7 @@ func (m *manager[T, R]) appendRow(
 		return err
 	}
 	record := resource.Record{ID: id, Values: m.target.visibleValuesFor(v, rowFP)}
-	m.target.formatDisplayValuesFor(*row, record.Values, rowFP, func(f *resource.Field) bool {
+	m.target.formatDisplayValuesFor(*row, record.Values, rowFP, morphLabels, func(f *resource.Field) bool {
 		return f.Read && !f.HideOnIndex && (len(m.spec.columns) == 0 || slices.Contains(m.spec.columns, f.Key))
 	})
 	switch {

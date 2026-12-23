@@ -82,15 +82,16 @@ func (h *panelHandler) requireAccessInitialization(r *web.Request, next web.Next
 	if h.operations.serverUnavailable.Load() {
 		return web.Abort(http.StatusServiceUnavailable).WithHeader("Cache-Control", "private, no-store").WithHeader("Retry-After", "1")
 	}
-	if h.config.access == nil || h.panel.accessRuntime().Initialized() || h.panel.allowsAutonomousColdStart() {
-		return next(r)
-	}
-	if !h.operations.serverRuntimeStarted.Load() && h.operations.runtimeMissingLogged.CompareAndSwap(false, true) {
+	if h.operations.needsServerRuntime && !h.operations.serverRuntimeStarted.Load() &&
+		!h.panel.allowsAutonomousColdStart() && h.operations.runtimeMissingLogged.CompareAndSwap(false, true) {
 		slog.ErrorContext(r.Context(),
-			"flint: Access or IndependentAuth background runtime was not started; "+
+			"flint: Access, IndependentAuth or module background runtime was not started; "+
 				"start HTTP servers with panel.Run(options) or panel.RunServerRuntime instead of bare laravel.Run",
 			"base_path", h.config.BasePath,
 		)
+	}
+	if h.config.access == nil || h.panel.accessRuntime().Initialized() || h.panel.allowsAutonomousColdStart() {
+		return next(r)
 	}
 	res := h.serverFailure(r, web.Abort(http.StatusServiceUnavailable), false)
 	return res.WithHeader("Cache-Control", "private, no-store")

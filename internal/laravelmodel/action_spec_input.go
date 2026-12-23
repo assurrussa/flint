@@ -43,23 +43,9 @@ func compileActionInput[I any](
 		return nil, nil, err
 	}
 	controls := slices.Clone(fields)
-	var dynamicKeys []string
-	for i, f := range controls {
-		loader := choiceLoaders[f.Key]
-		if !actionControlFor(f, loader != nil) || f.ChoiceSearchColumn != "" || f.Filter || f.Searchable || f.Sortable ||
-			f.ToggleFilter.Key != "" || len(f.Badges) != 0 || f.ListText != nil || f.Currency != "" {
-			return nil, nil, fmt.Errorf("unsupported action input %q", f.Key)
-		}
-		if loader != nil {
-			dynamicKeys = append(dynamicKeys, f.Key)
-		}
-		controls[i].Create = true
-		controls[i].Update = false
-	}
-	for key, loader := range choiceLoaders {
-		if loader == nil || !slices.Contains(dynamicKeys, key) {
-			return nil, nil, fmt.Errorf("invalid choice loader for %q", key)
-		}
+	dynamicKeys, err := prepareActionControls(controls, choiceLoaders)
+	if err != nil {
+		return nil, nil, err
 	}
 	bindings, err := compileFields[I](controls, columns, binding{}, binding{})
 	if err != nil {
@@ -79,6 +65,36 @@ func compileActionInput[I any](
 		return nil, nil, err
 	}
 	return &store[I]{fields: bindings, descriptor: d, initialValues: initial}, dynamicKeys, nil
+}
+
+func prepareActionControls(
+	controls []resource.Field,
+	choiceLoaders map[string]func(context.Context, string) ([]resource.Choice, error),
+) ([]string, error) {
+	var dynamicKeys []string
+	for i, f := range controls {
+		loader := choiceLoaders[f.Key]
+		if !actionControlFor(f, loader != nil) || f.ChoiceSearchColumn != "" || f.Filter || f.Searchable || f.Sortable ||
+			f.ToggleFilter.Key != "" || len(f.Badges) != 0 || f.ListText != nil || f.Currency != "" {
+			return nil, fmt.Errorf("unsupported action input %q", f.Key)
+		}
+		if f.Kind == resource.ActionFile && f.ActionFile != nil && len(f.ActionFile.MediaTypes) > 0 {
+			if err := validateUploadMedia(f.ActionFile.MediaTypes, ""); err != nil {
+				return nil, fmt.Errorf("action input %q: %w", f.Key, err)
+			}
+		}
+		if loader != nil {
+			dynamicKeys = append(dynamicKeys, f.Key)
+		}
+		controls[i].Create = true
+		controls[i].Update = false
+	}
+	for key, loader := range choiceLoaders {
+		if loader == nil || !slices.Contains(dynamicKeys, key) {
+			return nil, fmt.Errorf("invalid choice loader for %q", key)
+		}
+	}
+	return dynamicKeys, nil
 }
 
 func actionControl(f resource.Field) bool {
@@ -205,8 +221,8 @@ func actionEffectPreparer[T, I any](
 	}
 }
 
-// Give each record its own nullable fields and slices. A callback cannot
-// change the shared, validated form for the next record in a bulk action.
+// Give each record its own nullable fields, slices, maps and file buffers. A
+// callback cannot change the shared, validated form for the next record in a bulk action.
 func (s *store[T]) copyActionInput(input T) T {
 	dst := reflect.ValueOf(&input).Elem()
 	for _, f := range s.fields {
@@ -220,11 +236,69 @@ func (s *store[T]) copyActionInput(input T) T {
 			v.Set(value)
 			v = v.Elem()
 		}
-		if keys, ok := v.Interface().(db.JSON[[]string]); ok {
-			v.Set(reflect.ValueOf(db.NewJSON(slices.Clone(keys.V))))
+		switch typed := v.Interface().(type) {
+		case db.JSON[[]string]:
+			v.Set(reflect.ValueOf(db.NewJSON(slices.Clone(typed.V))))
+		case db.JSON[map[string]string]:
+			v.Set(reflect.ValueOf(db.NewJSON(maps.Clone(typed.V))))
+		case resource.ActionFileValue:
+			typed.Data = slices.Clone(typed.Data)
+			v.Set(reflect.ValueOf(typed))
+		default:
+			if isDBJSONType(v.Type()) {
+				if raw, err := json.Marshal(typed); err == nil {
+					cloned := reflect.New(v.Type())
+					if err := json.Unmarshal(raw, cloned.Interface()); err == nil {
+						v.Set(cloned.Elem())
+					}
+				}
+			}
 		}
 	}
 	return input
+}
+
+func cloneActionFieldMetadata(f resource.Field) resource.Field {
+	f.Labels = maps.Clone(f.Labels)
+	if f.ActionFile != nil {
+		af := *f.ActionFile
+		af.MediaTypes = slices.Clone(af.MediaTypes)
+		f.ActionFile = &af
+	}
+	if f.KeyValue != nil {
+		kv := *f.KeyValue
+		f.KeyValue = &kv
+	}
+	if f.JSONRepeater != nil {
+		f.JSONRepeater = cloneJSONRepeaterConfig(f.JSONRepeater)
+	}
+	if f.Tags != nil {
+		tagsCfg := *f.Tags
+		tagsCfg.Suggestions = slices.Clone(tagsCfg.Suggestions)
+		f.Tags = &tagsCfg
+	}
+	if f.Code != nil {
+		codeCfg := *f.Code
+		f.Code = &codeCfg
+	}
+	return f
+}
+
+func cloneInitialValue(value any) any {
+	switch v := value.(type) {
+	case []string:
+		return slices.Clone(v)
+	case map[string]string:
+		return maps.Clone(v)
+	case []map[string]any:
+		out := make([]map[string]any, len(v))
+		for i, item := range v {
+			out[i] = maps.Clone(item)
+		}
+		return out
+	default:
+		return value
+	}
 }
 
 func (a boundAction[T]) publicInfo() resource.RecordActionInfo {
@@ -237,7 +311,7 @@ func (a boundAction[T]) publicInfo() resource.RecordActionInfo {
 	form := *info.Form
 	form.Fields = slices.Clone(form.Fields)
 	for i := range form.Fields {
-		form.Fields[i].Labels = maps.Clone(form.Fields[i].Labels)
+		form.Fields[i] = cloneActionFieldMetadata(form.Fields[i])
 	}
 	form.Choices = maps.Clone(form.Choices)
 	for key, choices := range form.Choices {
@@ -250,9 +324,7 @@ func (a boundAction[T]) publicInfo() resource.RecordActionInfo {
 	form.ChoiceSearch = slices.Clone(form.ChoiceSearch)
 	form.InitialValues = maps.Clone(form.InitialValues)
 	for key, value := range form.InitialValues {
-		if keys, ok := value.([]string); ok {
-			form.InitialValues[key] = slices.Clone(keys)
-		}
+		form.InitialValues[key] = cloneInitialValue(value)
 	}
 	info.Form = &form
 	return info

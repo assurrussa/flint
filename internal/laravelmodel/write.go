@@ -187,11 +187,32 @@ func (s *store[T]) UpdateRecord(
 			delete(values, key)
 		}
 	}
+	morphRaw := make(map[string]json.RawMessage)
+	for _, m := range s.morphs {
+		key := m.field.Key
+		if value, ok := values[key]; ok {
+			raw, err := json.Marshal(value)
+			if err != nil {
+				return resource.UpdateOutcome{}, err
+			}
+			morphRaw[key] = raw
+			delete(values, key)
+		}
+	}
 	return s.update(ctx, id, command.Revision, func(fp resolvedFieldPolicy) (map[string]any, error) {
 		if err := s.checkManyMutationPolicy(resource.Update, input.Values, fp); err != nil {
 			return nil, err
 		}
-		return validateValuesFor(s.fields, resource.Update, values, binding.decodeValue, fp)
+		morphVals, err := s.validateMorphValues(resource.Update, maps.Clone(morphRaw), fp)
+		if err != nil {
+			return nil, err
+		}
+		validated, err := validateValuesFor(s.fields, resource.Update, values, binding.decodeValue, fp)
+		if err != nil {
+			return nil, err
+		}
+		maps.Copy(validated, morphVals)
+		return validated, nil
 	}, input)
 }
 
@@ -361,6 +382,18 @@ func (s *store[T]) dropUnchanged(row T, values map[string]any) {
 		stored, err := current.FieldByIndexErr(field.index)
 		if err == nil && reflect.DeepEqual(stored.Interface(), value) {
 			delete(values, field.field.Column)
+		}
+	}
+	for _, morph := range s.morphs {
+		for _, col := range []binding{morph.typeCol, morph.idCol} {
+			value, supplied := values[col.field.Column]
+			if !supplied {
+				continue
+			}
+			stored, err := current.FieldByIndexErr(col.index)
+			if err == nil && reflect.DeepEqual(stored.Interface(), value) {
+				delete(values, col.field.Column)
+			}
 		}
 	}
 }

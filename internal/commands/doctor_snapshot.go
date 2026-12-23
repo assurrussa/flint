@@ -158,8 +158,10 @@ func Snapshot(cfg DoctorConfig, registry *panelregistry.Registry, bundle clientb
 func clientMetadata(m clientbundle.Manifest) ClientMetadata {
 	info, _ := debug.ReadBuildInfo()
 	flags := map[string]bool{
-		"galleryEditor": m.GalleryEditor, "htmlEditor": m.HTMLEditor, "independentSections": m.IndependentSections,
-		"lazyDetail": m.LazyDetail, "relationForms": m.RelationForms, "slugEditor": m.SlugEditor, "treePicker": m.TreePicker,
+		"actionEffects": m.ActionEffects, "galleryEditor": m.GalleryEditor, "htmlEditor": m.HTMLEditor,
+		"independentSections": m.IndependentSections, "lazyDetail": m.LazyDetail, "morphToSelect": m.MorphToSelect,
+		"relationForms": m.RelationForms, "slugEditor": m.SlugEditor, "softDeleteModes": m.SoftDeleteModes,
+		"tableSummaries": m.TableSummaries, "treePicker": m.TreePicker,
 	}
 	enabled := make([]string, 0, len(flags))
 	for name, active := range flags {

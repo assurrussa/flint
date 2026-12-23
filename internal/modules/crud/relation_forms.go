@@ -29,8 +29,10 @@ func (h relationHandler) form(r *web.Request) *web.Response {
 	if err != nil {
 		return h.resourceError(r, err)
 	}
-	if key := h.manager.ParentField(); key != "" {
-		definition.Fields = slices.DeleteFunc(definition.Fields, func(f resource.Field) bool { return f.Key == key })
+	if parentFields := h.manager.ParentFields(); len(parentFields) > 0 {
+		definition.Fields = slices.DeleteFunc(definition.Fields, func(f resource.Field) bool {
+			return slices.Contains(parentFields, f.Key)
+		})
 	}
 	definition.Filters = nil
 	target := h.tabURL + "/records"
@@ -75,7 +77,9 @@ func (t relatedUploadTarget) PreflightUpload(
 func (t relatedUploadTarget) formError(err error) error {
 	var conflict *resource.ConflictError
 	if errors.As(err, &conflict) {
-		delete(conflict.Current.Values, t.manager.ParentField())
+		for _, key := range t.manager.ParentFields() {
+			delete(conflict.Current.Values, key)
+		}
 		conflict.Current.CanDelete = false
 	}
 	return err

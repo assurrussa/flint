@@ -48,7 +48,7 @@ func (s *store[T]) formDependencies() []string {
 	return deps
 }
 
-func (s *store[T]) previewInputsFor(draft Draft[T], locked string, fp resolvedFieldPolicy) []string {
+func (s *store[T]) previewInputsFor(draft Draft[T], locked []string, fp resolvedFieldPolicy) []string {
 	op := resource.Create
 	if draft.Original != nil {
 		op = resource.Update
@@ -68,7 +68,7 @@ func (s *store[T]) previewInputsFor(draft Draft[T], locked string, fp resolvedFi
 		}
 	}
 	for _, f := range s.fields {
-		if f.field.Key != locked && fp.canWrite(f.field, op) && slices.Contains(deps, f.field.Key) {
+		if !slices.Contains(locked, f.field.Key) && fp.canWrite(f.field, op) && slices.Contains(deps, f.field.Key) {
 			inputs = append(inputs, f.field.Key)
 		}
 	}
@@ -157,11 +157,11 @@ func (s *store[T]) ReactiveForm(ctx context.Context, id string, record resource.
 	if err != nil {
 		return nil, err
 	}
-	return s.initialForm(ctx, draft, record, "")
+	return s.initialForm(ctx, draft, record, nil)
 }
 
 func (s *store[T]) initialForm(
-	ctx context.Context, draft Draft[T], record resource.Record, locked string,
+	ctx context.Context, draft Draft[T], record resource.Record, locked []string,
 ) (*resource.ReactiveForm, error) {
 	fp, err := s.effectiveFieldPolicy(ctx, draft.Original)
 	if err != nil {
@@ -202,7 +202,7 @@ func (s *store[T]) PreviewForm(
 	if err != nil {
 		return resource.FormPreview{}, err
 	}
-	return s.previewFor(ctx, draft, input, search, s.previewInputsFor(draft, "", fp), fp)
+	return s.previewFor(ctx, draft, input, search, s.previewInputsFor(draft, nil, fp), fp)
 }
 
 func (s *store[T]) previewFor(

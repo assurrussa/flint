@@ -392,12 +392,13 @@ func ConfigureUpload(configure func(*resource.Upload)) Option {
 
 // ActionFile declares an inline file input for a FormAction modal backed by
 // resource.ActionFileValue (or *resource.ActionFileValue). Pass maxBytes (<= 0
-// defaults to 5 MiB) and optional allowed MIME media types.
-func ActionFile(key, label string, maxBytes int64, mediaTypes ...string) resource.Field {
+// defaults to 5 MiB), optional allowed MIME media types, and standard field
+// options such as Required, Help, or Labels.
+func ActionFile(key, label string, maxBytes int64, mediaTypes []string, options ...Option) resource.Field {
 	if maxBytes <= 0 {
 		maxBytes = 5 << 20
 	}
-	result := field(key, label, resource.ActionFile, nil)
+	result := field(key, label, resource.ActionFile, options)
 	result.ActionFile = &resource.ActionFileConfig{
 		MaxBytes:   maxBytes,
 		MediaTypes: slices.Clone(mediaTypes),

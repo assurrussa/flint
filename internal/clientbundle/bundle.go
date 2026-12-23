@@ -26,6 +26,10 @@ type Manifest struct {
 	TreePicker          bool            `json:"treePicker,omitempty"`
 	GalleryEditor       bool            `json:"galleryEditor,omitempty"`
 	SlugEditor          bool            `json:"slugEditor,omitempty"`
+	ActionEffects       bool            `json:"actionEffects,omitempty"`
+	TableSummaries      bool            `json:"tableSummaries,omitempty"`
+	SoftDeleteModes     bool            `json:"softDeleteModes,omitempty"`
+	MorphToSelect       bool            `json:"morphToSelect,omitempty"`
 	Client              panelweb.Client `json:"client"`
 	Contract            int             `json:"contract"`
 	Components          []string        `json:"components"`
@@ -61,6 +65,10 @@ func Dev(client panelweb.Client) Bundle {
 			TreePicker:          true,
 			GalleryEditor:       true,
 			SlugEditor:          true,
+			ActionEffects:       true,
+			TableSummaries:      true,
+			SoftDeleteModes:     true,
+			MorphToSelect:       true,
 		},
 		Version: "flint:dev:" + string(client),
 		DevHMR:  true,

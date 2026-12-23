@@ -67,7 +67,7 @@ func (m *manager[T, R]) Form(ctx context.Context, parentID, id string) (resource
 	if err != nil {
 		return resource.Record{}, err
 	}
-	if key := m.ParentField(); key != "" {
+	for _, key := range m.ParentFields() {
 		delete(record.Values, key)
 		delete(record.Choices, key)
 		record.SearchableChoices = slices.DeleteFunc(record.SearchableChoices, func(k string) bool { return k == key })
@@ -108,16 +108,21 @@ func (m *manager[T, R]) prepareMorphType(id string, mutation resource.Mutation) 
 // Supply the parent through the target's own field decoder when the ordinary
 // create form has a selector. Never allow a nested form to reparent a child.
 func (m *manager[T, R]) prepare(parentID, id string, mutation resource.Mutation) (resource.Mutation, error) {
+	for _, key := range m.ParentFields() {
+		if _, ok := mutation.Values[key]; ok {
+			return resource.Mutation{}, resource.ErrForbidden
+		}
+	}
 	var err error
 	if mutation, err = m.prepareMorphType(id, mutation); err != nil {
+		return resource.Mutation{}, err
+	}
+	if mutation, err = m.prepareMorphSelectParent(parentID, id, mutation); err != nil {
 		return resource.Mutation{}, err
 	}
 	key := m.ParentField()
 	if key == "" {
 		return mutation, nil
-	}
-	if _, ok := mutation.Values[key]; ok {
-		return resource.Mutation{}, resource.ErrForbidden
 	}
 	if id == "" && m.foreign.field.Create {
 		data, err := json.Marshal(parentID)
@@ -129,6 +134,30 @@ func (m *manager[T, R]) prepare(parentID, id string, mutation resource.Mutation)
 			mutation.Values = make(map[string]json.RawMessage)
 		}
 		mutation.Values[key] = data
+	}
+	return mutation, nil
+}
+
+func (m *manager[T, R]) prepareMorphSelectParent(
+	parentID, id string, mutation resource.Mutation,
+) (resource.Mutation, error) {
+	if id != "" || m.kind != morphManyKind {
+		return mutation, nil
+	}
+	for _, morph := range m.target.morphs {
+		if morph.typeCol.field.Column != m.morphType.field.Column ||
+			morph.idCol.field.Column != m.foreign.field.Column || !morph.field.Create {
+			continue
+		}
+		data, err := json.Marshal(m.morphTypeVal + ":" + parentID)
+		if err != nil {
+			return resource.Mutation{}, err
+		}
+		mutation.Values = maps.Clone(mutation.Values)
+		if mutation.Values == nil {
+			mutation.Values = make(map[string]json.RawMessage)
+		}
+		mutation.Values[morph.field.Key] = data
 	}
 	return mutation, nil
 }
@@ -169,7 +198,7 @@ func (m *manager[T, R]) Create(ctx context.Context, parentID string, mutation re
 				dest = dest.Elem()
 			}
 			dest.Set(key.Convert(dest.Type()))
-			if m.kind == "morph_many" && len(m.morphType.index) > 0 {
+			if m.kind == morphManyKind && len(m.morphType.index) > 0 {
 				mtDest := reflect.ValueOf(row).Elem().FieldByIndex(m.morphType.index)
 				if mtDest.Kind() == reflect.Pointer {
 					mtDest.Set(reflect.New(mtDest.Type().Elem()))

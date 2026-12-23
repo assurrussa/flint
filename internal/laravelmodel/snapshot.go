@@ -64,9 +64,15 @@ func (s *store[T]) editStateFor(
 	if !s.descriptor.Snapshot {
 		return nil
 	}
+	rv := reflect.ValueOf(row)
 	for _, f := range s.fields {
 		if fp.canUpdate(f.field) {
-			values[f.field.Key] = f.snapshotValue(reflect.ValueOf(row))
+			values[f.field.Key] = f.snapshotValue(rv)
+		}
+	}
+	for _, m := range s.morphs {
+		if fp.canUpdate(m.field) {
+			values[m.field.Key] = m.currentComposite(rv)
 		}
 	}
 	payload := []any{s.descriptor.Key, record.ID, values}

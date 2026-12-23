@@ -48,6 +48,7 @@ type panelOperations struct {
 	serverUnavailable    atomic.Bool
 	serverRuntimeStarted atomic.Bool
 	runtimeMissingLogged atomic.Bool
+	needsServerRuntime   bool
 	serverRuntimes       []func(context.Context, func(context.Context) error) error
 	app                  *config.Config
 	prefix               string
