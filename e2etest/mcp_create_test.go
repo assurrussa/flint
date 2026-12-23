@@ -14,6 +14,8 @@ import (
 	"go.laravel.com/model"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/access"
+	"github.com/assurrussa/flint/adminauth"
 	"github.com/assurrussa/flint/ext"
 	"github.com/assurrussa/flint/mcp"
 	"github.com/assurrussa/flint/resource"
@@ -200,8 +202,8 @@ func TestRemoteMCPSectionOperations(t *testing.T) {
 		Filters: []string{"name"}, Summary: []string{"price"}, ProposeCreate: []string{"name", "price"},
 	}
 	mod := mcp.RemoteModule(mcp.Config{Scope: f.scope}.WithSection("sales", checks.host()), *cfg, testMCPPackage{}, spec)
-	f.p = flint.New(flint.Config{BasePath: "/panel", Journal: f.journal}, flint.IndependentAuth(),
-		flint.Access(flint.AccessConfig{Headless: true}), flint.Dashboard(), flint.Settings(), flint.CRUD(f.registration()), mod)
+	f.p = flint.New(flint.Config{BasePath: "/panel", Journal: f.journal}, adminauth.Module(),
+		access.Module(access.Config{Headless: true}), flint.Dashboard(), flint.Settings(), flint.CRUD(f.registration()), mod)
 	opts := appearanceAppOptions(t, f.p, bootstrapGuardPrefix)
 	opts.Migrations = f.journal.Migrations()
 	opts.Env = opts.Env.With(map[string]string{"APP_URL": recoveryOrigin, "BCRYPT_ROUNDS": "4"})

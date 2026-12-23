@@ -12,6 +12,8 @@ import (
 	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/crud"
 	"github.com/assurrussa/flint/examples/starter/models"
+	"github.com/assurrussa/flint/history"
+	"github.com/assurrussa/flint/operations"
 	"github.com/assurrussa/flint/resource"
 	"github.com/assurrussa/flint/resource/fields"
 )
@@ -118,9 +120,9 @@ func demoOrders(editable, lazyDetail bool) flint.Registration {
 		res.Authorize = authorizeDemoOrder
 		res.AuthorizeEdit = canEditDemoOrder
 		res.Actions = demoOrderActions()
-		res.Export = flint.Export[models.DemoOrder]().
+		res.Export = operations.Export[models.DemoOrder]().
 			Fields("id", orderStatusKey, fulfillmentKey, orderTotalKey).Formats(excel.CSV, excel.XLSX).AllowQueue()
-		res.History = flint.History[models.DemoOrder]().
+		res.History = history.For[models.DemoOrder]().
 			Fields(orderStatusKey, fulfillmentKey, orderTotalKey, cancelReasonKey).
 			Repeaters(orderItemsKey).AuthorizeArchivedRow(archivedOrderItem).TrackActions().AuthorizeView(viewHistory[models.DemoOrder]).
 			AllowRestore().AuthorizeRestore(restoreHistory[models.DemoOrder])

@@ -13,6 +13,8 @@ import (
 	"go.laravel.com/model"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/access"
+	"github.com/assurrussa/flint/adminauth"
 	"github.com/assurrussa/flint/ext"
 	"github.com/assurrussa/flint/resource"
 	"github.com/assurrussa/flint/resource/fields"
@@ -186,16 +188,16 @@ func TestRichTextCompletionRechecksGeneration(t *testing.T) {
 	t.Parallel()
 	actor := flint.Principal{Namespace: "staff", Subject: "staff"}
 	source := new(previewSwitchingSource)
-	snap := flint.AccessSnapshot{Generation: 1, Members: []flint.Principal{actor}, Roles: []flint.AccessRole{
+	snap := access.Snapshot{Generation: 1, Members: []flint.Principal{actor}, Roles: []access.Role{
 		{ID: "editor", Name: "Editor", Permissions: []string{
 			flint.ResourcePermission("products", resource.List), flint.ResourcePermission("products", resource.Update),
 			flint.ResourcePermission("clips", resource.List), flint.ResourcePermission("clips", resource.Create),
 		}},
-	}, Assignments: []flint.AccessAssignment{{Principal: actor, RoleID: "editor"}}}
+	}, Assignments: []access.Assignment{{Principal: actor, RoleID: "editor"}}}
 	source.current.Store(&snap)
 	clip, mod := clipResources(new(bool))
 	p := flint.New(flint.Config{Authorize: func(context.Context, flint.Principal) error { return nil }},
-		flint.Access(flint.AccessConfig{Headless: true, Source: source, RefreshInterval: time.Hour}), mod)
+		access.Module(access.Config{Headless: true, Source: source, RefreshInterval: time.Hour}), mod)
 	client := laraveltest.New(t, appearanceAppOptions(t, p, "clips_"))
 	ctx := flint.WithPrincipal(client.Context(), actor)
 	seedClips(t, ctx)
@@ -225,7 +227,7 @@ func TestRichTextCompletionRechecksGeneration(t *testing.T) {
 	next := snap
 	next.Generation++
 	source.current.Store(&next)
-	if _, err = ext.Media(p).CompleteRichTextUpload(ctx, clip.target, "ready"); !errors.Is(err, flint.ErrAccessUnavailable) {
+	if _, err = ext.Media(p).CompleteRichTextUpload(ctx, clip.target, "ready"); !errors.Is(err, access.ErrUnavailable) {
 		t.Fatalf("changed generation: %v", err)
 	}
 	assertUnchangedClipParent(t, ctx, clip)
@@ -234,7 +236,7 @@ func TestRichTextCompletionRechecksGeneration(t *testing.T) {
 func TestRichTextCompletionRejectsRemovedAdmin(t *testing.T) {
 	t.Parallel()
 	clip, mod := clipResources(new(bool))
-	p := flint.New(flint.Config{}, flint.IndependentAuth(), flint.Access(), mod)
+	p := flint.New(flint.Config{}, adminauth.Module(), access.Module(), mod)
 	client := laraveltest.New(t, appearanceAppOptions(t, p, bootstrapGuardPrefix))
 	client.Command("migrate --force").AssertSuccessful()
 	owner := bootstrapAdmin(t, client, "owner@example.test")
@@ -261,7 +263,7 @@ func TestRichTextCompletionRejectsRemovedAdmin(t *testing.T) {
 func TestRichTextCompletionRequiresCurrentEmailPolicy(t *testing.T) {
 	t.Parallel()
 	clip, mod := clipResources(new(bool))
-	p := flint.New(flint.Config{}, flint.IndependentAuth(), flint.Access(), mod)
+	p := flint.New(flint.Config{}, adminauth.Module(), access.Module(), mod)
 	opts := appearanceAppOptions(t, p, bootstrapGuardPrefix)
 	opts.Env = opts.Env.With(map[string]string{"APP_URL": recoveryOrigin, "BCRYPT_ROUNDS": "4"})
 	client := laraveltest.New(t, opts)
@@ -276,9 +278,12 @@ func TestRichTextCompletionRequiresCurrentEmailPolicy(t *testing.T) {
 
 	// The finalizer restores the original actor after a restart with stricter admission.
 	clip, mod = clipResources(new(bool))
-	p = flint.New(flint.Config{}, flint.IndependentAuth(flint.IndependentAuthConfig{
-		Security: flint.AdminSecurityConfig{EmailVerification: flint.EmailVerificationRequired, Mail: make(accountRecoveryMailbox, 1)},
-	}), flint.Access(), mod)
+	p = flint.New(flint.Config{}, adminauth.Module(adminauth.Config{
+		Security: adminauth.SecurityConfig{
+			EmailVerification: adminauth.EmailVerificationRequired,
+			Mail:              make(accountRecoveryMailbox, 1),
+		},
+	}), access.Module(), mod)
 	opts.Packages = []laravel.Package{p}
 	ctx = flint.WithPrincipal(laraveltest.New(t, opts).Context(), owner)
 	startInvitationTestAccess(t, ctx, p)

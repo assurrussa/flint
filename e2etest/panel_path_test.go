@@ -14,6 +14,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/adminauth"
 )
 
 func TestPanelBasePathHostRoutesStaySeparate(t *testing.T) {
@@ -62,7 +63,7 @@ func TestPanelBasePathHostRoutesStaySeparate(t *testing.T) {
 func TestIndependentSessionFollowsConfiguredPanel(t *testing.T) {
 	t.Parallel()
 	const base = "/panel"
-	panel := flint.New(flint.Config{BasePath: base}, flint.IndependentAuth())
+	panel := flint.New(flint.Config{BasePath: base}, adminauth.Module())
 	client := laraveltest.New(t, appearanceAppOptions(t, panel, "panel_path_"), laraveltest.Env(map[string]string{
 		"APP_URL": recoveryOrigin, "BCRYPT_ROUNDS": "4",
 	}))

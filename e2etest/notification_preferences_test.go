@@ -25,6 +25,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/inbox"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -36,7 +37,7 @@ type (
 )
 
 func (n reportReady) Messages(context.Context, notification.Routes) (notification.Messages, error) {
-	if n.Channel == flint.NotificationMail {
+	if n.Channel == inbox.Mail {
 		return notification.Messages{Mail: mail.Message{Subject: "Report", Text: "Ready"}}, nil
 	}
 	return notification.Messages{Channels: []any{telegramText{"Ready"}}}, nil
@@ -81,15 +82,15 @@ func newPrefFixtureCache(t *testing.T, dsn string, probe bool, cache string, hea
 		}
 		return nil
 	}}
-	prefs := flint.NotificationPreferencesConfig{
-		Kinds: []flint.NotificationKind{
+	prefs := inbox.PreferencesConfig{
+		Kinds: []inbox.Kind{
 			{ID: "report", Title: "Report", Channels: []string{"mail", "telegram"}, Default: "mail"},
 			{ID: "receipt", Title: "Receipt", Channels: []string{"mail"}, Default: "mail", Required: true},
 		},
-		VerifiedContacts: func(_ context.Context, p flint.Principal) (map[string]flint.NotificationContact, error) {
-			out := map[string]flint.NotificationContact{"mail": {Name: "mail", Value: mail.Addr(p.Subject + "@example.test")}}
+		VerifiedContacts: func(_ context.Context, p flint.Principal) (map[string]inbox.Contact, error) {
+			out := map[string]inbox.Contact{"mail": {Name: "mail", Value: mail.Addr(p.Subject + "@example.test")}}
 			if chat := f.chats[p.Subject]; chat != "" {
-				out["telegram"] = flint.NotificationContact{Name: "fixture-tg", Value: chat}
+				out["telegram"] = inbox.Contact{Name: "fixture-tg", Value: chat}
 			}
 			return out, nil
 		},
@@ -99,9 +100,9 @@ func newPrefFixtureCache(t *testing.T, dsn string, probe bool, cache string, hea
 	}
 	if len(headless) == 1 && headless[0] {
 		prefs.Headless = true
-		f.panel = flint.New(cfg, flint.NotificationPreferences(prefs))
+		f.panel = flint.New(cfg, inbox.Preferences(prefs))
 	} else {
-		f.panel = flint.New(cfg, flint.NotificationPreferences(prefs), flint.Settings(), flint.Breadcrumbs())
+		f.panel = flint.New(cfg, inbox.Preferences(prefs), flint.Settings(), flint.Breadcrumbs())
 	}
 	prefix := "np_" + strings.ToLower(rand.Text()[:8]) + "_"
 	f.table = prefix + "notify_prefs"
@@ -133,7 +134,7 @@ func (f *prefFixture) post(subject, event, choice string, status int) {
 func TestNotificationPreferencePolicy(t *testing.T) {
 	f := newPrefFixture(t, "sqlite:"+filepath.Join(t.TempDir(), "preferences.sqlite"), false)
 	ctx := f.ctx("one")
-	if _, err := f.panel.Inbox().ResolvePreference(ctx, "typo"); !errors.Is(err, flint.ErrNotificationKind) {
+	if _, err := f.panel.Inbox().ResolvePreference(ctx, "typo"); !errors.Is(err, inbox.ErrKind) {
 		t.Fatalf("unregistered kind: %v", err)
 	}
 	if _, err := f.panel.Inbox().ResolvePreference(f.ctx("denied"), "report"); !errors.Is(err, resource.ErrForbidden) {
@@ -142,7 +143,7 @@ func TestNotificationPreferencePolicy(t *testing.T) {
 	if _, err := f.panel.Inbox().ResolvePreference(f.client.Context(), "report"); !errors.Is(err, flint.ErrUnauthenticated) {
 		t.Fatalf("unbound: %v", err)
 	}
-	routes := func(subject string) flint.NotificationDelivery {
+	routes := func(subject string) inbox.Delivery {
 		t.Helper()
 		got, err := f.panel.Inbox().ResolvePreference(f.ctx(subject), "report")
 		if err != nil {
@@ -175,7 +176,7 @@ func TestNotificationPreferencePolicy(t *testing.T) {
 		t.Fatal("changed another account")
 	}
 	delete(f.chats, "one")
-	if _, err := f.panel.Inbox().ResolvePreference(ctx, "report"); !errors.Is(err, flint.ErrNotificationNoRoute) {
+	if _, err := f.panel.Inbox().ResolvePreference(ctx, "report"); !errors.Is(err, inbox.ErrNoRoute) {
 		t.Fatalf("revoked contact: %v", err)
 	}
 	visit := client.WithHeader("X-Inertia", "true")
@@ -276,10 +277,10 @@ func TestNotificationPreferenceStorage(t *testing.T) {
 
 func TestNotificationPreferencesRequiresItsInertiaPage(t *testing.T) {
 	cfg := panelConfig()
-	prefs := flint.NotificationPreferences(flint.NotificationPreferencesConfig{
-		Kinds: []flint.NotificationKind{{ID: "report", Title: "Report", Channels: []string{"mail"}, Default: "mail"}},
-		VerifiedContacts: func(_ context.Context, _ flint.Principal) (map[string]flint.NotificationContact, error) {
-			return map[string]flint.NotificationContact{}, nil
+	prefs := inbox.Preferences(inbox.PreferencesConfig{
+		Kinds: []inbox.Kind{{ID: "report", Title: "Report", Channels: []string{"mail"}, Default: "mail"}},
+		VerifiedContacts: func(_ context.Context, _ flint.Principal) (map[string]inbox.Contact, error) {
+			return map[string]inbox.Contact{}, nil
 		},
 	})
 	assertStartupError(t, flint.New(cfg, prefs, flint.Settings()), `requires page "Flint/Settings/Notifications"`)
@@ -316,9 +317,9 @@ func TestHeadlessNotificationPreferences(t *testing.T) {
 		principal, id, choice string
 		want                  error
 	}{
-		{"two", "receipt", flint.NotificationOff, flint.ErrNotificationChoice},
-		{"one", "missing", flint.NotificationDefault, flint.ErrNotificationKind},
-		{"one", "report", "unknown", flint.ErrNotificationChoice},
+		{"two", "receipt", inbox.Off, inbox.ErrChoice},
+		{"one", "missing", inbox.Default, inbox.ErrKind},
+		{"one", "report", "unknown", inbox.ErrChoice},
 		{"unknown", "report", "telegram", resource.ErrForbidden},
 		{"one", "report", "telegram", nil},
 	} {
@@ -333,7 +334,7 @@ func TestHeadlessNotificationPreferences(t *testing.T) {
 			t.Fatalf("%s resolved %+v, %v, wanted %s", subject, got, err, want)
 		}
 	}
-	if err := f.panel.Inbox().SetPreference(f.ctx("one"), "report", flint.NotificationDefault); err != nil {
+	if err := f.panel.Inbox().SetPreference(f.ctx("one"), "report", inbox.Default); err != nil {
 		t.Fatal(err)
 	}
 	got, err := f.panel.Inbox().ResolvePreference(f.ctx("one"), "report")
@@ -346,16 +347,16 @@ func TestHeadlessNotificationPreferences(t *testing.T) {
 }
 
 func TestNotificationPreferencesModuleHooks(t *testing.T) {
-	prefs := flint.NotificationPreferencesConfig{
-		Kinds: []flint.NotificationKind{{ID: "report", Title: "Report", Channels: []string{"mail"}, Default: "mail"}},
-		VerifiedContacts: func(context.Context, flint.Principal) (map[string]flint.NotificationContact, error) {
-			return map[string]flint.NotificationContact{}, nil
+	prefs := inbox.PreferencesConfig{
+		Kinds: []inbox.Kind{{ID: "report", Title: "Report", Channels: []string{"mail"}, Default: "mail"}},
+		VerifiedContacts: func(context.Context, flint.Principal) (map[string]inbox.Contact, error) {
+			return map[string]inbox.Contact{}, nil
 		},
 	}
 	cfg := panelConfig()
 	cfg.ClientFS, cfg.BasePath = nil, "/office"
 	t.Run("middleware", func(t *testing.T) {
-		mod := flint.NotificationPreferences(prefs)
+		mod := inbox.Preferences(prefs)
 		mod.Middleware = []web.Middleware{web.MiddlewareFunc(func(*web.Request, web.Next) *web.Response {
 			return web.Abort(http.StatusForbidden)
 		})}
@@ -368,7 +369,7 @@ func TestNotificationPreferencesModuleHooks(t *testing.T) {
 	})
 	t.Run("headless validation", func(t *testing.T) {
 		prefs.Headless = true
-		mod := flint.NotificationPreferences(prefs)
+		mod := inbox.Preferences(prefs)
 		mod.Validate = func() error { return errors.New("host rejected preferences") }
 		assertStartupError(t, flint.New(cfg, mod), "host rejected preferences")
 	})

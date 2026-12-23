@@ -188,7 +188,7 @@ func (c *makeModuleCommand) Run(_ context.Context, output *console.Console) erro
 		output.Line("This panel has no Access module. For an application policy, generate with --auth=host before registration.")
 	}
 	output.Line(fmt.Sprintf(
-		"Register %s.%s() alongside flint.Access(...) in flint.New and grant %q to the intended roles.",
+		"Register %s.%s() alongside access.Module(...) in flint.New and grant %q to the intended roles.",
 		pkg, data.FuncName, data.Permission,
 	))
 	return nil

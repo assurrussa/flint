@@ -14,6 +14,8 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint"
+	flintaccess "github.com/assurrussa/flint/access"
+	"github.com/assurrussa/flint/profile"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -280,9 +282,9 @@ func TestSettingIDCannotReuseShellSlotID(t *testing.T) {
 
 func newSettingsClient(t *testing.T, modules ...flint.Module) *laraveltest.Client {
 	t.Helper()
-	modules = append(modules, flint.Profile(flint.ProfileOptions{
-		Identity: func(*web.Request) (flint.ProfileIdentity, error) {
-			return flint.ProfileIdentity{Name: "Settings viewer", Email: "viewer@example.test"}, nil
+	modules = append(modules, profile.Module(profile.Options{
+		Identity: func(*web.Request) (profile.Identity, error) {
+			return profile.Identity{Name: "Settings viewer", Email: "viewer@example.test"}, nil
 		},
 	}))
 
@@ -296,9 +298,9 @@ func TestRolePreviewUsesDeclaredReadOnlySettings(t *testing.T) {
 	owner := flint.Principal{Namespace: "staff", Subject: "owner"}
 	cfg := panelConfig()
 	cfg.ResolvePrincipal = func(*web.Request) (flint.Principal, bool, error) { return owner, true, nil }
-	access := flint.Access(flint.AccessConfig{Headless: true, Source: readOnlyAccessSource{flint.AccessSnapshot{
+	access := flintaccess.Module(flintaccess.Config{Headless: true, Source: readOnlyAccessSource{flintaccess.Snapshot{
 		Generation: 1, Members: []flint.Principal{owner}, Superusers: []flint.Principal{owner},
-		Roles: []flint.AccessRole{{ID: "reader", Name: "Reader"}},
+		Roles: []flintaccess.Role{{ID: "reader", Name: "Reader"}},
 	}}})
 	// The host installs only a custom appearance control, not Flint's
 	// project appearance module. Flint still owns the generated section route.

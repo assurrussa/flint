@@ -58,8 +58,6 @@ func demoClients() flint.Module {
 				},
 			}}},
 		},
-	}
-	opts := flint.ModelOptions[Client]{
 		Scope: demoCatalogScope[Client],
 		Authorize: func(ctx context.Context, op resource.Operation, c *Client) error {
 			if op != resource.List && op != resource.Update {
@@ -86,7 +84,7 @@ func demoClients() flint.Module {
 	}
 	return flint.Module{
 		ID: "starter.clients", Permissions: []string{reviewClient},
-		Resources: []flint.Registration{flint.Model(def.WithOptions(opts))},
+		Resources: []flint.Registration{flint.Model(def)},
 	}
 }
 

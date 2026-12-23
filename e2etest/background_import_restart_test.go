@@ -20,6 +20,8 @@ import (
 	"go.laravel.com/queue"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/history"
+	"github.com/assurrussa/flint/operations"
 	"github.com/assurrussa/flint/resource"
 	"github.com/assurrussa/flint/resource/fields"
 )
@@ -78,19 +80,19 @@ func restartImportFixture(t *testing.T, root, key, mode string) (*queuedImportFi
 			fields.Integer("price", "Price", fields.Editable()),
 		},
 	}
-	opts := flint.ModelOptions[historyProduct]{
+	opts := modelOptions[historyProduct]{
 		Connection: catalog,
 		Scope: func(_ context.Context, q *model.Builder[historyProduct]) *model.Builder[historyProduct] {
 			return q.On(catalog.Writer())
 		},
 		Authorize: func(context.Context, resource.Operation, *historyProduct) error { return nil },
-		History:   flint.History[historyProduct]().Fields("name", "price").TrackActions().BatchVersions(),
-		Import: flint.Import[historyProduct]().Fields("name", "price").MatchBy("name").Unique("name").
+		History:   history.For[historyProduct]().Fields("name", "price").TrackActions().BatchVersions(),
+		Import: operations.Import[historyProduct]().Fields("name", "price").MatchBy("name").Unique("name").
 			AllowCreate().AllowUpdate().AllowApply().AllowQueue().Authorize(func(context.Context) error { return nil }),
 	}
 	panel := flint.New(flint.Config{Journal: journal, Authorize: func(context.Context, flint.Principal) error { return nil }},
-		flint.Dashboard(), flint.CRUD(flint.Model(def.WithOptions(opts))),
-		flint.BackgroundOperations(flint.OperationsConfig{Connection: "database"}))
+		flint.Dashboard(), flint.CRUD(flint.Model(withOptions(def, opts))),
+		operations.Module(operations.Config{Connection: "database"}))
 	app := appearanceAppOptions(t, panel, "restart_")
 	app.Env = app.Env.With(map[string]string{
 		"APP_KEY": key, "DATABASE_URL": "sqlite:" + filepath.Join(root, "jobs.sqlite"), "QUEUE_CONNECTION": "database",
@@ -141,7 +143,7 @@ func TestBackgroundImportWorkerRestart(t *testing.T) {
 			f, catalog := restartImportFixture(t, root, key, "")
 			f.client.Command("migrate --force").AssertSuccessful()
 			ctx, business := f.actor(), catalog.Context(f.actor())
-			migrations := append(f.journal.Migrations(), flint.ImportMigrations("restart_")...)
+			migrations := append(f.journal.Migrations(), operations.ImportMigrations("restart_")...)
 			migrator := db.Migrator{DB: catalog, Migrations: migrations}
 			if _, err := migrator.Migrate(business); err != nil {
 				t.Fatal(err)
@@ -150,11 +152,11 @@ func TestBackgroundImportWorkerRestart(t *testing.T) {
 			id := f.submit(t, f.preview(t))
 			runImportWorker(t, root, key, mode)
 			checkRestartCatalog(t, business, mode == afterCommit)
-			if _, err := f.panel.Operations().ReadImportReport(ctx, id); !errors.Is(err, flint.ErrOperationPending) {
+			if _, err := f.panel.Operations().ReadImportReport(ctx, id); !errors.Is(err, operations.ErrPending) {
 				t.Fatalf("unpublished report: %v", err)
 			}
 			// Expire only the operation lease. Leave the original job reserved.
-			n, err := db.Table("restart_operations").WhereEq("id", id).WhereEq("status", flint.OperationRunning).
+			n, err := db.Table("restart_operations").WhereEq("id", id).WhereEq("status", operations.Running).
 				Update(ctx, db.Values{"next_at": 0})
 			if err != nil || n != 1 {
 				t.Fatalf("missing running lease: %d, %v", n, err)
@@ -163,7 +165,7 @@ func TestBackgroundImportWorkerRestart(t *testing.T) {
 				t.Fatal(err)
 			}
 			runImportWorker(t, root, key, "recover")
-			if err := (flint.BackgroundJob{ID: id}).Handle(f.client.Context()); err != nil {
+			if err := (operations.BackgroundJob{ID: id}).Handle(f.client.Context()); err != nil {
 				t.Fatal(err)
 			}
 			checkRestartCatalog(t, business, true)
@@ -206,7 +208,7 @@ func checkRestartResult(t *testing.T, f *queuedImportFixture, id, mode string) {
 	t.Helper()
 	ctx := f.actor()
 	op, err := f.panel.Operations().Read(ctx, id)
-	if err != nil || op.Status != flint.OperationReady || op.Attempt != 2 {
+	if err != nil || op.Status != operations.Ready || op.Attempt != 2 {
 		t.Fatalf("recovered operation: %+v %v", op, err)
 	}
 	report, err := f.panel.Operations().ReadImportReport(ctx, id)

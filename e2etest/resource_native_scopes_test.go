@@ -17,6 +17,7 @@ import (
 
 	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/crud"
+	"github.com/assurrussa/flint/operations"
 	"github.com/assurrussa/flint/resource"
 	"github.com/assurrussa/flint/resource/fields"
 )
@@ -32,7 +33,7 @@ func nativeScopeRegistration(defaults map[string]string, filters ...crud.Filter[
 		Authorize:      func(context.Context, resource.Operation, *listEntry) error { return nil },
 		Filters:        []crud.Option[listEntry]{crud.ExcludeFilters[listEntry]("name"), crud.WithFilters(filters...)},
 		DefaultFilters: defaults,
-		Export: flint.Export[listEntry]().Fields("name").Formats(excel.CSV).
+		Export: operations.Export[listEntry]().Fields("name").Formats(excel.CSV).
 			Authorize(func(context.Context) error { return nil }),
 	},
 	)
@@ -135,7 +136,7 @@ func TestNativeScopeFiltersStayInsideTheTeam(t *testing.T) {
 	if _, err := panel.Records().Read(ctx, "entries", "4"); !errors.Is(err, resource.ErrNotFound) {
 		t.Fatalf("other team detail: %v", err)
 	}
-	file, err := panel.Records().Export(ctx, "entries", flint.ExportRequest{
+	file, err := panel.Records().Export(ctx, "entries", operations.ExportRequest{
 		Format: excel.CSV, Filters: map[string]string{"city": "0", "showcase": "true"},
 	})
 	if err != nil {

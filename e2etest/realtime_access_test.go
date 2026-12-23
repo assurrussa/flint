@@ -15,6 +15,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint"
+	flintaccess "github.com/assurrussa/flint/access"
 	"github.com/assurrussa/flint/realtime"
 	"github.com/assurrussa/flint/resource"
 )
@@ -22,20 +23,20 @@ import (
 func TestRealtimeAccessErrorClassification(t *testing.T) {
 	const permission = "orders.view"
 	actor := flint.Principal{Namespace: "staff", Subject: "test"}
-	policy := func(_ context.Context, request flint.AccessRequest, _ flint.SnapshotView) (flint.AccessDecision, error) {
+	policy := func(_ context.Context, request flintaccess.Request, _ flintaccess.SnapshotView) (flintaccess.Decision, error) {
 		if request.Socket.Channel == "private-policy-unavailable" {
 			// EvaluateAccess wraps this policy failure in ErrAccessUnavailable.
-			return flint.AccessDecision{}, flint.ErrUnauthenticated
+			return flintaccess.Decision{}, flint.ErrUnauthenticated
 		}
-		return flint.AccessDecision{}, resource.ErrForbidden
+		return flintaccess.Decision{}, resource.ErrForbidden
 	}
-	panel := flint.New(flint.Config{}, flint.Access(flint.AccessConfig{
+	panel := flint.New(flint.Config{}, flintaccess.Module(flintaccess.Config{
 		Headless: true,
-		Source: readOnlyAccessSource{snapshot: flint.AccessSnapshot{
+		Source: readOnlyAccessSource{snapshot: flintaccess.Snapshot{
 			Generation: 1, Members: []flint.Principal{actor},
 		}},
 		Permissions: []string{permission},
-		Policies:    &flint.AccessPolicies{Default: policy},
+		Policies:    &flintaccess.Policies{Default: policy},
 	}))
 	client := laraveltest.New(t, appearanceAppOptions(t, panel, "realtime_"))
 	ctx := client.Context()
@@ -49,9 +50,9 @@ func TestRealtimeAccessErrorClassification(t *testing.T) {
 	cfg.Channel = func(_ context.Context, channel string) (realtime.ChannelAccess, error) {
 		switch channel {
 		case "private-channel-unavailable":
-			return realtime.ChannelAccess{}, errors.Join(flint.ErrAccessDenied, flint.ErrAccessUnavailable)
+			return realtime.ChannelAccess{}, errors.Join(flintaccess.ErrDenied, flintaccess.ErrUnavailable)
 		case "private-channel-denied":
-			return realtime.ChannelAccess{}, flint.ErrAccessDenied
+			return realtime.ChannelAccess{}, flintaccess.ErrDenied
 		default:
 			return realtime.ChannelAccess{Permission: permission, CheckEvent: true}, nil
 		}
@@ -59,7 +60,7 @@ func TestRealtimeAccessErrorClassification(t *testing.T) {
 	cfg.ReadSession = func(_ context.Context, ref string) (realtime.Session, error) {
 		switch ref {
 		case "unavailable":
-			return realtime.Session{}, errors.Join(resource.ErrForbidden, flint.ErrAccessUnavailable)
+			return realtime.Session{}, errors.Join(resource.ErrForbidden, flintaccess.ErrUnavailable)
 		case "revoked":
 			return realtime.Session{}, resource.ErrForbidden
 		default:
@@ -118,31 +119,31 @@ func TestRealtimeBusinessPolicyErrorClassification(t *testing.T) {
 	const unavailable = http.StatusServiceUnavailable
 	cases := []realtimePolicyErrorCase{
 		{"orders.forbidden", resource.ErrForbidden, http.StatusForbidden},
-		{"orders.denied", flint.ErrAccessDenied, http.StatusForbidden},
-		{"orders.unavailable_forbidden", errors.Join(flint.ErrAccessUnavailable, resource.ErrForbidden), unavailable},
-		{"orders.forbidden_unavailable", errors.Join(resource.ErrForbidden, flint.ErrAccessUnavailable), unavailable},
-		{"orders.unavailable_denied", errors.Join(flint.ErrAccessUnavailable, flint.ErrAccessDenied), unavailable},
-		{"orders.denied_unavailable", errors.Join(flint.ErrAccessDenied, flint.ErrAccessUnavailable), unavailable},
+		{"orders.denied", flintaccess.ErrDenied, http.StatusForbidden},
+		{"orders.unavailable_forbidden", errors.Join(flintaccess.ErrUnavailable, resource.ErrForbidden), unavailable},
+		{"orders.forbidden_unavailable", errors.Join(resource.ErrForbidden, flintaccess.ErrUnavailable), unavailable},
+		{"orders.unavailable_denied", errors.Join(flintaccess.ErrUnavailable, flintaccess.ErrDenied), unavailable},
+		{"orders.denied_unavailable", errors.Join(flintaccess.ErrDenied, flintaccess.ErrUnavailable), unavailable},
 	}
 	actor := flint.Principal{Namespace: "staff", Subject: "test"}
 	t.Run("business", func(t *testing.T) {
-		access := &flint.AccessConfig{
-			Source: readOnlyAccessSource{snapshot: flint.AccessSnapshot{
+		access := &flintaccess.Config{
+			Source: readOnlyAccessSource{snapshot: flintaccess.Snapshot{
 				Generation: 1, Members: []flint.Principal{actor},
 			}},
-			Policies: &flint.AccessPolicies{ByPermission: make(map[string]flint.BusinessAccessPolicy)},
+			Policies: &flintaccess.Policies{ByPermission: make(map[string]flintaccess.BusinessPolicy)},
 		}
 		for _, tc := range cases {
 			access.Permissions = append(access.Permissions, tc.permission)
 			errVal := tc.err
 			access.Policies.ByPermission[tc.permission] = func(
-				context.Context, flint.AccessRequest, flint.SnapshotView,
-			) (flint.AccessDecision, error) {
-				return flint.AccessDecision{}, errVal
+				context.Context, flintaccess.Request, flintaccess.SnapshotView,
+			) (flintaccess.Decision, error) {
+				return flintaccess.Decision{}, errVal
 			}
 		}
 		access.Headless = true
-		panel := flint.New(flint.Config{}, flint.Access(*access))
+		panel := flint.New(flint.Config{}, flintaccess.Module(*access))
 		cfg := realtimeConfig(t, panel)
 		cfg.Identity = func(*web.Request) (realtime.Identity, error) {
 			return realtime.Identity{Principal: actor, SessionRef: "active"}, nil
@@ -190,8 +191,8 @@ func checkRealtimePolicyError(
 	wantUnavailable := tc.status == http.StatusServiceUnavailable
 	if wantUnavailable {
 		err := panel.Access().Check(flint.WithPrincipal(ctx, actor), tc.permission)
-		if !errors.Is(err, flint.ErrAccessUnavailable) ||
-			(!errors.Is(err, resource.ErrForbidden) && !errors.Is(err, flint.ErrAccessDenied)) {
+		if !errors.Is(err, flintaccess.ErrUnavailable) ||
+			(!errors.Is(err, resource.ErrForbidden) && !errors.Is(err, flintaccess.ErrDenied)) {
 			t.Errorf("CheckAccess returned %v, want both unavailability and the underlying denial", err)
 		}
 	}
@@ -222,7 +223,7 @@ func TestRealtimeBrowserIdentityErrorClassification(t *testing.T) {
 		err    error
 		status int
 	}{
-		{"unavailable", errors.Join(flint.ErrUnauthenticated, flint.ErrAccessUnavailable), http.StatusServiceUnavailable},
+		{"unavailable", errors.Join(flint.ErrUnauthenticated, flintaccess.ErrUnavailable), http.StatusServiceUnavailable},
 		{"denied", flint.ErrUnauthenticated, http.StatusForbidden},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -239,7 +240,7 @@ func TestRealtimeBrowserIdentityErrorClassification(t *testing.T) {
 			if allowed || web.StatusOf(err) != tc.status {
 				t.Fatalf("Private returned %t, %v (HTTP %d), want false, HTTP %d", allowed, err, web.StatusOf(err), tc.status)
 			}
-			if tc.status == http.StatusServiceUnavailable && !errors.Is(err, flint.ErrAccessUnavailable) {
+			if tc.status == http.StatusServiceUnavailable && !errors.Is(err, flintaccess.ErrUnavailable) {
 				t.Fatalf("Private returned %v, want ErrAccessUnavailable in error chain", err)
 			}
 		})
@@ -276,7 +277,7 @@ func TestRealtimeInvalidationSignalsAreOptOut(t *testing.T) {
 	}
 
 	config.Autonomous = false
-	if _, err := realtime.New(config); !errors.Is(err, flint.ErrAccessInvalid) {
+	if _, err := realtime.New(config); !errors.Is(err, flintaccess.ErrInvalid) {
 		t.Fatalf("expected RCU configuration validation with signals disabled, got %v", err)
 	}
 }

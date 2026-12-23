@@ -15,6 +15,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint"
+	flintprofile "github.com/assurrussa/flint/profile"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -32,10 +33,10 @@ func TestPanelPrincipalReachesPoliciesAndProfile(t *testing.T) {
 		}
 		return nil
 	}
-	profile := flint.Profile(flint.ProfileOptions{
-		Identity: func(r *web.Request) (flint.ProfileIdentity, error) {
+	profile := flintprofile.Module(flintprofile.Options{
+		Identity: func(r *web.Request) (flintprofile.Identity, error) {
 			assertRequestPrincipal(t, r, expected)
-			return flint.ProfileIdentity{Name: expected.Subject}, nil
+			return flintprofile.Identity{Name: expected.Subject}, nil
 		},
 	})
 	checkRoute := func(r *web.Request) error {

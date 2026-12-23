@@ -15,7 +15,11 @@ import (
 	"go.laravel.com/schema"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/access"
+	"github.com/assurrussa/flint/adminauth"
+	"github.com/assurrussa/flint/inbox"
 	"github.com/assurrussa/flint/internal/commands"
+	"github.com/assurrussa/flint/operations"
 )
 
 const strictDoctor = "flint:doctor --strict --json"
@@ -32,7 +36,7 @@ func TestDoctorStrictIndependentLogin(t *testing.T) {
 	} {
 		t.Run(backend.name, func(t *testing.T) {
 			t.Parallel()
-			panel := flint.New(flint.Config{}, flint.IndependentAuth(), flint.Dashboard())
+			panel := flint.New(flint.Config{}, adminauth.Module(), flint.Dashboard())
 			options := appearanceAppOptions(t, panel, "check_")
 			options.Env = options.Env.With(map[string]string{"APP_URL": recoveryOrigin, "BCRYPT_ROUNDS": "4"})
 			if backend.variable != "" {
@@ -85,7 +89,7 @@ func verifyStrictLogin(t *testing.T, options laravel.Options) {
 	// Same database and ledger, different physical tables.
 	wrong := options
 	wrong.Packages = []laravel.Package{
-		flint.New(flint.Config{TablePrefix: "alternate_"}, flint.IndependentAuth(), flint.Dashboard()),
+		flint.New(flint.Config{TablePrefix: "alternate_"}, adminauth.Module(), flint.Dashboard()),
 	}
 	other := laraveltest.New(t, wrong)
 	other.Command(legacy).AssertSuccessful()
@@ -173,11 +177,11 @@ func TestDoctorStrictDashboardWithoutStorage(t *testing.T) {
 }
 
 func TestDoctorStrictOptionalStorage(t *testing.T) {
-	panel := flint.New(flint.Config{}, flint.IndependentAuth(flint.IndependentAuthConfig{
-		Invitations: true, Security: flint.AdminSecurityConfig{Mail: make(accountRecoveryMailbox, 1)},
-	}), flint.Access(flint.AccessConfig{Administrators: true}), flint.Dashboard(),
+	panel := flint.New(flint.Config{}, adminauth.Module(adminauth.Config{
+		Invitations: true, Security: adminauth.SecurityConfig{Mail: make(accountRecoveryMailbox, 1)},
+	}), access.Module(access.Config{Administrators: true}), flint.Dashboard(),
 		flint.Settings(), flint.Locale(), flint.ProjectAppearance(nil), flint.PersonalTheme(),
-		flint.NotificationCenter(), flint.Workspace(), flint.BackgroundOperations(flint.OperationsConfig{Connection: "database"}))
+		inbox.Module(), flint.Workspace(), operations.Module(operations.Config{Connection: "database"}))
 	app := laraveltest.New(t, appearanceAppOptions(t, panel, "opt_"), laraveltest.Env(map[string]string{
 		"APP_URL": recoveryOrigin, "QUEUE_CONNECTION": "database", "WORKFLOW_STORE": "database",
 	}))

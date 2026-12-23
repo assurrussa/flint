@@ -14,6 +14,8 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/access"
+	"github.com/assurrussa/flint/operations"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -30,7 +32,7 @@ func TestAuthorizeModelFor(t *testing.T) {
 	policy := flint.ModelPolicy[abilityUser, abilityRecord]{
 		List:   viewReports,
 		Create: func() auth.Ability[abilityUser] { return nil },
-		Update: func(row abilityRecord) auth.Ability[abilityUser] {
+		Update: func(row *abilityRecord) auth.Ability[abilityUser] {
 			return func(_ context.Context, u *abilityUser) error {
 				if row.Secret {
 					return auth.DenyAsNotFound()
@@ -118,7 +120,7 @@ func TestAuthorizeModelForDenialCauses(t *testing.T) {
 				t.Errorf("%s (resolver %v): want %v", tc.name, fromResolver, tc.want)
 			}
 			if errors.Is(tc.err, context.DeadlineExceeded) || errors.Is(tc.err, context.Canceled) {
-				if !errors.Is(err, flint.ErrAccessUnavailable) {
+				if !errors.Is(err, access.ErrUnavailable) {
 					t.Errorf("%s (resolver %v): missing unavailable status", tc.name, fromResolver)
 				}
 			}
@@ -170,10 +172,10 @@ func TestAuthorizeModelForHTTPGoAndWorker(t *testing.T) {
 	if err != nil || page.Total != 3 {
 		t.Fatalf("list: %v, total %d", err, page.Total)
 	}
-	run := func(key string, revoke bool) flint.Operation {
+	run := func(key string, revoke bool) operations.Operation {
 		t.Helper()
-		op, err := h.panel.Operations().QueueExport(ctx, exportKey, flint.QueueExportRequest{
-			IdempotencyKey: key, Request: flint.ExportRequest{Format: excel.CSV, RecordIDs: []string{"1"}},
+		op, err := h.panel.Operations().QueueExport(ctx, exportKey, operations.QueueExportRequest{
+			IdempotencyKey: key, Request: operations.ExportRequest{Format: excel.CSV, RecordIDs: []string{"1"}},
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -186,10 +188,10 @@ func TestAuthorizeModelForHTTPGoAndWorker(t *testing.T) {
 		}
 		return result
 	}
-	if ready := run("authorized", false); ready.Status != flint.OperationReady || ready.Rows != 1 {
+	if ready := run("authorized", false); ready.Status != operations.Ready || ready.Rows != 1 {
 		t.Fatalf("authorized export: %+v", ready)
 	}
-	if denied := run("revoked", true); denied.Status != flint.OperationFailed || denied.Code != "forbidden" || denied.Rows != 0 {
+	if denied := run("revoked", true); denied.Status != operations.Failed || denied.Code != "forbidden" || denied.Rows != 0 {
 		t.Fatalf("revoked export: %+v", denied)
 	}
 	if _, err := h.panel.Records().List(ctx, exportKey, resource.Query{}); !errors.Is(err, resource.ErrForbidden) {

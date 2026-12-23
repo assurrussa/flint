@@ -5,27 +5,24 @@ import (
 	"reflect"
 	"strings"
 
+	"go.laravel.com/db"
 	"go.laravel.com/validation"
 
 	"github.com/assurrussa/flint/resource"
 )
 
 func (s *store[T]) validateModel(ctx context.Context, op resource.Operation, row T) error {
-	check := s.options.ValidateCreate
 	if op == resource.Update {
-		check = s.options.ValidateUpdate
+		return s.validateModelUpdate(ctx, row, row, nil, false)
 	}
+	check := s.options.ValidateCreate
 	if check == nil {
 		return nil
 	}
 	fp := resolvedFieldPolicyFrom(ctx)
 	if !fp.restricted && s.HasFieldPolicy() {
-		var rowPtr *T
-		if op == resource.Update {
-			rowPtr = &row
-		}
 		var err error
-		fp, err = s.effectiveFieldPolicy(ctx, rowPtr)
+		fp, err = s.effectiveFieldPolicy(ctx, nil)
 		if err != nil {
 			return err
 		}
@@ -36,6 +33,75 @@ func (s *store[T]) validateModel(ctx context.Context, op resource.Operation, row
 		return err
 	}
 	return s.modelProblems(op, failed, fp)
+}
+
+func (s *store[T]) validateModelUpdate(
+	ctx context.Context, original, candidate T, changes db.Values, isPatch bool,
+) error {
+	if s.options.ValidateUpdate == nil && s.options.ValidateUpdateWith == nil {
+		return nil
+	}
+	fp := resolvedFieldPolicyFrom(ctx)
+	if !fp.restricted && s.HasFieldPolicy() {
+		var err error
+		fp, err = s.effectiveFieldPolicy(ctx, &candidate)
+		if err != nil {
+			return err
+		}
+		ctx = withResolvedFieldPolicy(ctx, fp)
+	}
+	var merged validation.Errors
+	if s.options.ValidateUpdate != nil {
+		failed, err := s.options.ValidateUpdate(ctx, candidate)
+		if err != nil {
+			return err
+		}
+		mergeValidationErrors(&merged, failed, false)
+	}
+	if s.options.ValidateUpdateWith != nil {
+		check := UpdateCheck[T]{
+			Original:  original,
+			Candidate: candidate,
+			Changed:   cloneChangedKeys(changedFieldKeys(s.fields, changes)),
+			IsPatch:   isPatch,
+		}
+		failed, err := s.options.ValidateUpdateWith(ctx, check)
+		if err != nil {
+			return err
+		}
+		mergeValidationErrors(&merged, failed, true)
+	}
+	return s.modelProblems(resource.Update, merged, fp)
+}
+
+func mergeValidationErrors(dst *validation.Errors, src validation.Errors, skipExisting bool) {
+	for path, msgs := range src.All() {
+		if skipExisting && len(dst.Messages(path)) > 0 {
+			continue
+		}
+		for _, msg := range msgs {
+			dst.Add(path, msg)
+		}
+	}
+}
+
+func changedFieldKeys(fields []binding, changes db.Values) map[string]bool {
+	changed := make(map[string]bool, len(changes))
+	for col := range changes {
+		for _, f := range fields {
+			if f.field.Column == col {
+				changed[f.field.Key] = true
+			}
+		}
+	}
+	return changed
+}
+
+func (s *store[T]) validateDelete(ctx context.Context, op resource.Operation, row T) error {
+	if s.options.ValidateDelete == nil {
+		return nil
+	}
+	return s.options.ValidateDelete(ctx, op, row)
 }
 
 func (s *store[T]) modelProblems(op resource.Operation, failed validation.Errors, fp resolvedFieldPolicy) error {
@@ -81,15 +147,37 @@ func (s *store[T]) validationKey(op resource.Operation, path string, fp resolved
 }
 
 func (b binding) matchesValidationPath(model reflect.Type, path string) bool {
-	if len(b.index) != 1 {
+	if len(b.index) == 0 || path == "" {
 		return false
 	}
-	field := model.Field(b.index[0])
-	name, _, _ := strings.Cut(field.Tag.Get("json"), ",")
-	if name == "" {
-		name = field.Name
+	// Walk embedded / anonymous struct steps so db:",embed" value objects match
+	// both flattened leaf names ("city") and nested dotted paths ("address.city").
+	curr := model
+	segments := make([]string, 0, len(b.index))
+	for i, step := range b.index {
+		if curr.Kind() == reflect.Pointer {
+			curr = curr.Elem()
+		}
+		if curr.Kind() != reflect.Struct || step < 0 || step >= curr.NumField() {
+			return false
+		}
+		sf := curr.Field(step)
+		name, _, _ := strings.Cut(sf.Tag.Get("json"), ",")
+		if name == "" {
+			name = sf.Name
+		}
+		if name == "-" {
+			return false
+		}
+		segments = append(segments, name)
+		if i == len(b.index)-1 {
+			if name == path {
+				return true
+			}
+		}
+		curr = sf.Type
 	}
-	return name != "-" && name == path
+	return strings.Join(segments, ".") == path
 }
 
 type fieldProblem struct {

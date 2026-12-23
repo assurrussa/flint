@@ -28,6 +28,8 @@ import (
 	"go.laravel.com/webtest"
 
 	"github.com/assurrussa/flint"
+	flinthistory "github.com/assurrussa/flint/history"
+	"github.com/assurrussa/flint/operations"
 	"github.com/assurrussa/flint/resource"
 	"github.com/assurrussa/flint/resource/fields"
 )
@@ -109,14 +111,14 @@ func connectedFixture(t *testing.T, driver db.Driver, dsn, key, panelDSN string,
 			fields.Integer("price", "Price", fields.Editable()),
 		},
 	}
-	opts := flint.ModelOptions[historyProduct]{
+	opts := modelOptions[historyProduct]{
 		Connection: conn,
 		Scope: func(_ context.Context, q *model.Builder[historyProduct]) *model.Builder[historyProduct] {
 			return q.On(conn.Writer())
 		},
 		Authorize: func(ctx context.Context, _ resource.Operation, _ *historyProduct) error { return importStaff(ctx) },
-		History:   flint.History[historyProduct]().Fields("name", "price").TrackActions().ConnectionName("catalog"),
-		Import: flint.Import[historyProduct]().Fields("name", "price").MatchBy("name").Unique("name").
+		History:   flinthistory.For[historyProduct]().Fields("name", "price").TrackActions().ConnectionName("catalog"),
+		Import: operations.Import[historyProduct]().Fields("name", "price").MatchBy("name").Unique("name").
 			AllowCreate().AllowUpdate().AllowApply().Authorize(importStaff),
 		ValidateCreate: f.validate, ValidateUpdate: f.validate, AfterWrite: f.write,
 	}
@@ -124,8 +126,8 @@ func connectedFixture(t *testing.T, driver db.Driver, dsn, key, panelDSN string,
 		opts.Import.AllowQueue()
 	}
 	f.tenant.current = "north"
-	p := flint.New(cfg, flint.Dashboard(), flint.CRUD(flint.Model(def.WithOptions(opts))),
-		flint.BackgroundOperations(flint.OperationsConfig{Connection: "database", Scope: &f.tenant}))
+	p := flint.New(cfg, flint.Dashboard(), flint.CRUD(flint.Model(withOptions(def, opts))),
+		operations.Module(operations.Config{Connection: "database", Scope: &f.tenant}))
 	app := appearanceAppOptions(t, p, "fixture_")
 	app.Env = app.Env.With(map[string]string{"APP_KEY": key})
 	app.Migrations = j.Migrations()
@@ -164,7 +166,7 @@ func connectedFixture(t *testing.T, driver db.Driver, dsn, key, panelDSN string,
 		t.Fatal(err)
 	}
 	f.assertDoctorMissing(t, "fixture_import_store")
-	migrations := flint.ImportMigrations("fixture_")
+	migrations := operations.ImportMigrations("fixture_")
 	migrator := db.Migrator{DB: conn, Migrations: migrations}
 	for _, want := range []int{len(migrations), 0} {
 		if n, err := migrator.Migrate(business); err != nil || n != want {
@@ -230,7 +232,7 @@ func TestResourceConnectionImport(t *testing.T) {
 	}
 }
 
-func (f *connectedImport) checkRollback(t *testing.T, in flint.ImportApplyRequest) {
+func (f *connectedImport) checkRollback(t *testing.T, in operations.ImportApplyRequest) {
 	t.Helper()
 	if err := db.Transaction(f.actor(), func(tx context.Context) error {
 		_, err := f.panel.Records().ApplyImport(tx, applyKey, in)
@@ -295,12 +297,12 @@ func TestResourceConnectionImportRejectsDatabaseChange(t *testing.T) {
 	first := newConnectedImport(t, sqlite.Driver, "", key)
 	other := newConnectedImport(t, sqlite.Driver, "", key)
 	in := confirmFile(t, first.historyFixture, applyFile)
-	if _, err := other.panel.Records().ApplyImport(other.actor(), applyKey, in); !errors.Is(err, flint.ErrImportStale) {
+	if _, err := other.panel.Records().ApplyImport(other.actor(), applyKey, in); !errors.Is(err, operations.ErrImportStale) {
 		t.Fatalf("same actor, key and rows on a different business database: %v", err)
 	}
 	for _, partition := range []string{"south", ""} {
 		first.tenant.current = partition
-		if _, err := first.panel.Records().ApplyImport(first.actor(), applyKey, in); !errors.Is(err, flint.ErrImportStale) {
+		if _, err := first.panel.Records().ApplyImport(first.actor(), applyKey, in); !errors.Is(err, operations.ErrImportStale) {
 			t.Fatalf("accepted a proof after changing the partition to %q: %v", partition, err)
 		}
 	}
@@ -314,7 +316,7 @@ func TestResourceConnectionImportHTTP(t *testing.T) {
 	file := webtest.File{Field: "file", Name: "products.csv", Content: []byte(applyFile)}
 	form := url.Values{"format": {"csv"}}
 	resp := client.Upload("/manage/catalog/import/preview", form, file).AssertOK()
-	var preview flint.ImportPreview
+	var preview operations.ImportPreview
 	if err := json.Unmarshal([]byte(resp.Body), &preview); err != nil || preview.Confirmation == "" {
 		t.Fatalf("preview: %+v %v", preview, err)
 	}
@@ -385,7 +387,7 @@ func TestDoctorBusinessPreviewNeedsNoStorage(t *testing.T) {
 		Connection: conn,
 		Scope:      func(_ context.Context, q *model.Builder[historyProduct]) *model.Builder[historyProduct] { return q },
 		Authorize:  func(context.Context, resource.Operation, *historyProduct) error { return nil },
-		Import:     flint.Import[historyProduct]().Fields("name").MatchBy("name").AllowCreate().Authorize(importStaff),
+		Import:     operations.Import[historyProduct]().Fields("name").MatchBy("name").AllowCreate().Authorize(importStaff),
 	},
 	)
 	panel := flint.New(flint.Config{Authorize: authorizeStaff}, flint.Dashboard(), flint.CRUD(reg))

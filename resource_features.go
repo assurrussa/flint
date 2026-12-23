@@ -16,9 +16,6 @@ import (
 	"github.com/assurrussa/flint/resource"
 )
 
-// ModelFieldsView is the permission registered for the model field map with Access.
-const ModelFieldsView = modelfields.View
-
 type (
 	// Wizard uses the create layout's tabs as steps and adds a review before Create.
 	Wizard[T any] = laravelmodel.Wizard[T]
@@ -115,17 +112,19 @@ func (h *panelHandler) withResourceLinks(r *web.Request) *web.Request {
 	return r.WithContext(ctx)
 }
 
-// ModelFields installs an optional read-only diagnostic page. Authorize must
-// explicitly permit disclosure of a resource's storage metadata. The ordinary
-// CRUD policy grants no such access. With Access, check Can(r, ModelFieldsView).
-func ModelFields(authorize func(r *web.Request, resource string) bool) Module {
-	return modelfields.New(authorize, func(r *web.Request) map[string]laravelmodel.Compiled {
+func compileModelFieldsBefore(ctx *compileContext) error {
+	feature, ok := panelweb.ModuleFeature(ctx.module).(modelfields.Feature)
+	if !ok || feature.Authorize == nil {
+		return nil
+	}
+	ctx.modules[ctx.index] = modelfields.New(feature.Authorize, func(r *web.Request) map[string]laravelmodel.Compiled {
 		p := From(r)
 		if p.accessService().Superseded(r.Context()) {
 			return nil
 		}
 		return p.operations.Load().resources
 	})
+	return nil
 }
 
 // Computed declares a derived field evaluated from the named controls.

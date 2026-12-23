@@ -18,7 +18,7 @@ import (
 func Module(canView func(*web.Request) error, freshFor time.Duration) flint.Module {
 	widget := dashboard.List("background-checks", "Background checks").
 		Titles(ru("Фоновые проверки")).Span(6).Authorize(canView).
-		Rows(func(r *web.Request) ([]flint.WidgetItem, error) {
+		Rows(func(r *web.Request) ([]dashboard.WidgetItem, error) {
 			ctx := r.Context()
 			snapshot, err := health.From(ctx).Latest(ctx)
 			if err != nil {
@@ -26,20 +26,20 @@ func Module(canView func(*web.Request) error, freshFor time.Duration) flint.Modu
 			}
 			return rows(snapshot, date.Now(ctx), freshFor), nil
 		})
-	return flint.Module{ID: "background-checks", Widgets: []flint.DashboardWidget{widget}}
+	return flint.Module{ID: "background-checks", Widgets: []dashboard.Widget{widget}}
 }
 
-func rows(snapshot *health.Snapshot, now time.Time, freshFor time.Duration) []flint.WidgetItem {
-	report := flint.WidgetItem{Label: "Last check", Labels: ru("Последняя проверка")}
+func rows(snapshot *health.Snapshot, now time.Time, freshFor time.Duration) []dashboard.WidgetItem {
+	report := dashboard.WidgetItem{Label: "Last check", Labels: ru("Последняя проверка")}
 	if snapshot == nil || snapshot.FinishedAt <= 0 {
 		report.Detail, report.Details = "No data", ru("Нет данных")
-		return []flint.WidgetItem{report}
+		return []dashboard.WidgetItem{report}
 	}
 	checked := time.Unix(snapshot.FinishedAt, 0).UTC()
 	report.Detail = checked.Format("2006-01-02 15:04:05 UTC")
 	age := now.Sub(checked)
 	if freshFor <= 0 || age < 0 || age > freshFor {
-		result := []flint.WidgetItem{{
+		result := []dashboard.WidgetItem{{
 			Label: "Report", Labels: ru("Отчёт"), Detail: "No fresh data", Details: ru("Нет свежих данных"),
 		}, report}
 		if age >= 0 {
@@ -57,7 +57,7 @@ func rows(snapshot *health.Snapshot, now time.Time, freshFor time.Duration) []fl
 		}
 		return ""
 	}
-	queue := flint.WidgetItem{Label: "Queue", Labels: ru("Очередь")}
+	queue := dashboard.WidgetItem{Label: "Queue", Labels: ru("Очередь")}
 	switch status("Queue") {
 	case health.OK:
 		queue.Detail, queue.Details = "Job completed", ru("Задание выполнено")
@@ -66,7 +66,7 @@ func rows(snapshot *health.Snapshot, now time.Time, freshFor time.Duration) []fl
 	default:
 		queue.Detail, queue.Details = "No reliable result", ru("Нет достоверного результата")
 	}
-	scheduler := flint.WidgetItem{Label: "Scheduler", Labels: ru("Планировщик")}
+	scheduler := dashboard.WidgetItem{Label: "Scheduler", Labels: ru("Планировщик")}
 	switch status("Schedule") {
 	case health.OK:
 		scheduler.Detail, scheduler.Details = "Signal received", ru("Сигнал получен")
@@ -75,15 +75,15 @@ func rows(snapshot *health.Snapshot, now time.Time, freshFor time.Duration) []fl
 	default:
 		scheduler.Detail, scheduler.Details = "No reliable result", ru("Нет достоверного результата")
 	}
-	return []flint.WidgetItem{queue, scheduler, report, reportAge(age)}
+	return []dashboard.WidgetItem{queue, scheduler, report, reportAge(age)}
 }
 
-func reportAge(age time.Duration) flint.WidgetItem {
+func reportAge(age time.Duration) dashboard.WidgetItem {
 	elapsed := fmt.Sprintf("%d с", age/time.Second)
 	if age >= time.Minute {
 		elapsed = fmt.Sprintf("%d мин", age/time.Minute)
 	}
-	return flint.WidgetItem{
+	return dashboard.WidgetItem{
 		Label: "Age at page load", Labels: ru("Возраст при загрузке"),
 		Detail: date.DurationForHumans(age), Details: ru(elapsed),
 	}

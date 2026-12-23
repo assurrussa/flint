@@ -31,14 +31,14 @@ func TestConsumerModuleResources(t *testing.T) {
 			owner := flint.Principal{Namespace: "consumer", Subject: "owner"}
 			start := func(span int, modules ...flint.Module) (*flint.Panel, *laraveltest.Client) {
 				widgets := flint.DashboardWidgets(
-					flint.DashboardWidget{
-						Key: "greeting", Title: "Welcome", Span: 6, Kind: flint.MetricWidget,
-						Load: func(*web.Request) (flint.WidgetData, error) { return flint.WidgetData{Value: "Hello"}, nil },
+					dashboard.Widget{
+						Key: "greeting", Title: "Welcome", Span: 6, Kind: dashboard.MetricWidget,
+						Load: func(*web.Request) (dashboard.WidgetData, error) { return dashboard.WidgetData{Value: "Hello"}, nil },
 					},
 					dashboard.Metric("seller-count", "Sellers").Span(span).ForResource("sellers").Count(),
 					dashboard.Activity("seller-activity", "Seller activity").Span(3).ForResource("sellers").
 						EmptyState("No changes yet", map[string]string{"ru": "Изменений пока нет"}).
-						Rows(func(*web.Request) ([]flint.WidgetItem, error) { return nil, nil }),
+						Rows(func(*web.Request) ([]dashboard.WidgetItem, error) { return nil, nil }),
 				)
 				modules = append(modules, flint.Dashboard(), widgets)
 				panel := flint.New(flint.Config{
@@ -129,14 +129,14 @@ func TestConsumerModuleResources(t *testing.T) {
 	}
 }
 
-func ownerResource[T any]() flint.ModelOptions[T] {
-	return flint.ModelOptions[T]{
-		Scope: func(_ context.Context, query *model.Builder[T]) *model.Builder[T] { return query },
-		Authorize: func(ctx context.Context, _ resource.Operation, _ *T) error {
+func ownerResource[T any]() func(*flint.Resource[T]) {
+	return func(res *flint.Resource[T]) {
+		res.Scope = func(_ context.Context, query *model.Builder[T]) *model.Builder[T] { return query }
+		res.Authorize = func(ctx context.Context, _ resource.Operation, _ *T) error {
 			if principal, ok := flint.PrincipalFrom(ctx); ok && principal.Subject == "owner" {
 				return nil
 			}
 			return resource.ErrForbidden
-		},
+		}
 	}
 }

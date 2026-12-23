@@ -11,6 +11,7 @@ import (
 	"go.laravel.com/config"
 	"go.laravel.com/db"
 
+	"github.com/assurrussa/flint/access"
 	"github.com/assurrussa/flint/appearance"
 	"github.com/assurrussa/flint/internal/accesscheck"
 	"github.com/assurrussa/flint/internal/adminauth"
@@ -19,8 +20,8 @@ import (
 	"github.com/assurrussa/flint/internal/laravelmodel"
 	"github.com/assurrussa/flint/internal/modules/auditlog"
 	admincrud "github.com/assurrussa/flint/internal/modules/crud"
-	"github.com/assurrussa/flint/internal/modules/inbox"
-	"github.com/assurrussa/flint/internal/modules/operations"
+	inboxmod "github.com/assurrussa/flint/internal/modules/inbox"
+	opsmod "github.com/assurrussa/flint/internal/modules/operations"
 	"github.com/assurrussa/flint/internal/panel"
 	"github.com/assurrussa/flint/internal/panelstore"
 	"github.com/assurrussa/flint/internal/panelweb"
@@ -42,8 +43,8 @@ type panelOperations struct {
 	workspaceGrids       map[string]string
 	mcp                  *mcpService
 	developer            *developerService
-	background           *operations.Service
-	inbox                *inbox.Service
+	background           *opsmod.Service
+	inbox                *inboxmod.Service
 	auditLog             *auditlog.Service
 	serverUnavailable    atomic.Bool
 	serverRuntimeStarted atomic.Bool
@@ -67,7 +68,7 @@ func (p *Panel) registerServices(registrar *laravel.Registrar, ops *panelOperati
 	// A host may invoke old jobs directly after disabling BackgroundOperations.
 	// Register a guard without installing jobs, routes or maintenance ticks.
 	if ops.background == nil {
-		registrar.Services(operations.Unavailable(p.checkRegistration(ops)))
+		registrar.Services(opsmod.Unavailable(p.checkRegistration(ops)))
 	}
 }
 
@@ -87,24 +88,24 @@ func (p *Panel) operationContext(ctx context.Context) (context.Context, *panelOp
 }
 
 func (p *Panel) operationContextFor(
-	ctx context.Context, socket *SocketAccess,
-) (context.Context, *panelOperations, AccessObservation, error) {
+	ctx context.Context, socket *access.SocketAccess,
+) (context.Context, *panelOperations, access.Observation, error) {
 	if !accesscheck.AllowsMutation(ctx) {
-		return nil, nil, AccessObservation{}, resource.ErrForbidden
+		return nil, nil, access.Observation{}, resource.ErrForbidden
 	}
 	operations := p.operations.Load()
 	if operations == nil {
-		return nil, nil, AccessObservation{}, ErrPanelNotRegistered
+		return nil, nil, access.Observation{}, ErrPanelNotRegistered
 	}
 	principal, err := verifiedPrincipal(ctx)
 	if err != nil {
-		return nil, nil, AccessObservation{}, err
+		return nil, nil, access.Observation{}, err
 	}
 	if p.config.Authorize == nil && p.config.access == nil {
-		return nil, nil, AccessObservation{}, resource.ErrForbidden
+		return nil, nil, access.Observation{}, resource.ErrForbidden
 	}
 	if operations.app != config.From(ctx) {
-		return nil, nil, AccessObservation{}, ErrPanelNotRegistered
+		return nil, nil, access.Observation{}, ErrPanelNotRegistered
 	}
 
 	// Nested checks by host policies must use the same freshly loaded decision,
@@ -119,11 +120,11 @@ func (p *Panel) operationContextFor(
 		ctx = featuregate.WithScope(ctx, p.config.FeatureScope)
 	}
 	if err := p.directHostPolicy(ctx, principal); err != nil {
-		return nil, nil, AccessObservation{}, err
+		return nil, nil, access.Observation{}, err
 	}
 	ctx = p.withJournal(ctx, principal, false)
 	if p.config.access == nil {
-		return ctx, operations, AccessObservation{}, nil
+		return ctx, operations, access.Observation{}, nil
 	}
 	decision, err := p.accessFor(ctx, principal, socket)
 	if err != nil {
@@ -262,7 +263,7 @@ func (p *Panel) completeRichTextUpload(ctx context.Context, target resource.Uplo
 			return "", err
 		}
 		if snapshot.Generation != decision.Generation() {
-			return "", ErrAccessUnavailable
+			return "", access.ErrUnavailable
 		}
 	}
 	return admincrud.CompleteRichTextVideo(ctx, operations.resources, target, receipt, true)

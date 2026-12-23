@@ -418,6 +418,7 @@ func (s *store[T]) evaluateSingleBatchRow(
 		CloneChanges:     true,
 		DiscardUnchanged: true,
 		SkipUnchanged:    true,
+		IsPatch:          true,
 	})
 	if err != nil {
 		return evaluatedBatchRow[T]{}, false, err

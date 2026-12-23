@@ -442,6 +442,7 @@ func (s *store[T]) withRelationsFor(
 			}
 		}
 	}
+	query = s.withAggregatesFor(query, fp)
 	if len(s.relations) == 0 {
 		return query, nil
 	}

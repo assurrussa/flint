@@ -17,6 +17,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/monitor"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -214,10 +215,10 @@ func (u *Uploads) runtime() (*moduleRuntime, error) {
 }
 
 // QueueSnapshot reads durable finalization and processing job counts.
-func (u *Uploads) QueueSnapshot(ctx context.Context) (flint.QueueSnapshot, error) {
+func (u *Uploads) QueueSnapshot(ctx context.Context) (monitor.QueueSnapshot, error) {
 	v := u.active.Load()
 	if v == nil {
-		return flint.QueueSnapshot{}, resource.ErrNotFound
+		return monitor.QueueSnapshot{}, resource.ErrNotFound
 	}
 	return readOutboxStats(ctx, v.worker)
 }

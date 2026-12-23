@@ -20,6 +20,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/inbox"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -65,7 +66,7 @@ func inboxApp(t *testing.T, dsn string, modules ...flint.Module) inboxFixture {
 func testInbox(t *testing.T, dsn, tenant string) inboxFixture {
 	t.Helper()
 	scope := &reportTenant{current: tenant}
-	center := flint.NotificationCenter(flint.NotificationCenterOptions{
+	center := inbox.Module(inbox.Options{
 		Scope: scope,
 		ResolveReference: func(r *web.Request, dest, ref string) string {
 			if dest != "reviews" || r.Header.Get("X-No-Row") != "" {
@@ -94,8 +95,8 @@ func (f inboxFixture) actor() context.Context {
 	return flint.WithPrincipal(f.client.Context(), flint.Principal{Namespace: "host", Subject: "one"})
 }
 
-func inboxMessage(key string) flint.InboxMessage {
-	return flint.InboxMessage{
+func inboxMessage(key string) inbox.Message {
+	return inbox.Message{
 		Kind: "review.created", Title: "Review " + key, Message: "<b>plain text</b>",
 		IdempotencyKey: "created-" + key, Destination: "reviews", Reference: key,
 	}
@@ -157,7 +158,7 @@ func (f inboxFixture) testDelivery(t *testing.T) {
 	wg.Wait()
 	conflict := inboxMessage("1")
 	conflict.Title = "Different"
-	if err := f.panel.Inbox().Notify(ctx, conflict); !errors.Is(err, flint.ErrInboxConflict) {
+	if err := f.panel.Inbox().Notify(ctx, conflict); !errors.Is(err, inbox.ErrConflict) {
 		t.Fatalf("conflict: %v", err)
 	}
 	rollback := errors.New("rollback")
@@ -243,7 +244,7 @@ func TestInboxRestartAndDisable(t *testing.T) {
 		t.Fatal(err)
 	}
 	off := 0
-	enabled := inboxApp(t, dsn, flint.NotificationCenter(flint.NotificationCenterOptions{
+	enabled := inboxApp(t, dsn, inbox.Module(inbox.Options{
 		IntervalSeconds: &off, Scope: f.tenant,
 	}))
 	c := enabled.client.WithHeader("X-Test-Account", "one")
@@ -309,7 +310,7 @@ func TestInboxScopeFailureAndValidation(t *testing.T) {
 	if err := f.panel.Inbox().Notify(f.client.Context(), inboxMessage("1")); !errors.Is(err, flint.ErrUnauthenticated) {
 		t.Fatal(err)
 	}
-	if err := f.panel.Inbox().Notify(f.actor(), flint.InboxMessage{}); err == nil {
+	if err := f.panel.Inbox().Notify(f.actor(), inbox.Message{}); err == nil {
 		t.Fatal("accepted empty notification")
 	}
 	msg := inboxMessage("1")
@@ -335,7 +336,7 @@ func TestInboxQueuedScopeRevoked(t *testing.T) {
 
 func TestInboxModuleReuseAndDecoration(t *testing.T) {
 	interval := 17
-	center := flint.NotificationCenter(flint.NotificationCenterOptions{IntervalSeconds: &interval})
+	center := inbox.Module(inbox.Options{IntervalSeconds: &interval})
 	if center.Package == nil || center.Share == nil || len(center.Routes) == 0 {
 		t.Fatal("inbox must expose its package, share callback and routes before registration")
 	}

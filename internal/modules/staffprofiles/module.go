@@ -20,6 +20,11 @@ const (
 	maxPageSize     = 100
 )
 
+// Feature carries staff profile options attached before panel compilation.
+type Feature struct {
+	Options Options
+}
+
 // HostHooks connects the isolated staffprofiles module to optional panel services
 // resolved during panel startup (audit journal and optional admin directory link).
 type HostHooks struct {

@@ -8,10 +8,11 @@ import (
 
 	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/examples/starter/database/seeders"
+	"github.com/assurrussa/flint/monitor"
 )
 
 func monitoringModules(
-	env *config.Env, independent, hasAccess bool, modules []flint.Module, sources []flint.QueueSnapshotSource,
+	env *config.Env, independent, hasAccess bool, modules []flint.Module, sources []monitor.QueueSnapshotSource,
 ) (configured []flint.Module, demo bool) {
 	monitorWorkflows := independent && hasAccess && env.Bool("FLINT_WORKFLOW_MONITOR", true)
 	monitorQueues := independent && hasAccess && env.Bool("FLINT_QUEUE_MONITOR", true)
@@ -33,9 +34,9 @@ func monitoringModules(
 		}
 		modules = append(modules, m)
 	}
-	var policy *flint.WorkflowMonitorConfig
+	var policy *monitor.WorkflowConfig
 	if monitorWorkflows {
-		scenarios := map[string]flint.WorkflowMonitorScenario{
+		scenarios := map[string]monitor.WorkflowScenario{
 			"flint.admin-invitation.v1": {
 				Title: "Administrator invitation",
 				Steps: map[string]string{"queue delivery": "Queue invitation email", "settle invitation 1": "Confirm invitation state"},
@@ -45,37 +46,37 @@ func monitoringModules(
 			},
 		}
 		if monitorDemo {
-			scenarios[seeders.MonitorScenario] = flint.WorkflowMonitorScenario{
+			scenarios[seeders.MonitorScenario] = monitor.WorkflowScenario{
 				Title:      "Demo order",
 				Steps:      map[string]string{seeders.MonitorStep: "Prepare demo order"},
 				SafeErrors: map[string]string{seeders.MonitorError: "Demo warehouse unavailable"},
 			}
 		}
-		policy = &flint.WorkflowMonitorConfig{Scenarios: scenarios, DefaultJournalSummary: true}
-		add(flint.WorkflowMonitor(*policy))
+		policy = &monitor.WorkflowConfig{Scenarios: scenarios, DefaultJournalSummary: true}
+		add(monitor.Workflows(*policy))
 	}
 	if monitorQueues {
-		targets := []flint.QueueMonitorTarget{{Title: "Default queue", DatabaseJobs: true, Workflows: policy}}
+		targets := []monitor.QueueTarget{{Title: "Default queue", DatabaseJobs: true, Workflows: policy}}
 		if monitorDemo {
-			targets = append(targets, flint.QueueMonitorTarget{
+			targets = append(targets, monitor.QueueTarget{
 				Title: "Demo jobs", DatabaseJobs: true, Workflows: policy, Connection: databaseDriver, Queue: seeders.MonitorQueue,
 			})
 		}
 		if monitorDemo && len(sources) == 0 {
 			sources = monitoringDemoSnapshots()
 		}
-		add(flint.QueueMonitor(flint.QueueMonitorOptions{Targets: targets, Snapshots: sources}))
+		add(monitor.Queues(monitor.QueueOptions{Targets: targets, Snapshots: sources}))
 	}
 	return modules, monitorDemo
 }
 
 // The disposable monitoring demo uses labeled synthetic data, never an Outbox worker.
-func monitoringDemoSnapshots() []flint.QueueSnapshotSource {
-	return []flint.QueueSnapshotSource{{
+func monitoringDemoSnapshots() []monitor.QueueSnapshotSource {
+	return []monitor.QueueSnapshotSource{{
 		Backend: "Outbox (demo fixture)", Title: "Demo delivery",
-		Read: func(context.Context) (flint.QueueSnapshot, error) {
+		Read: func(context.Context) (monitor.QueueSnapshot, error) {
 			ready, active := int64(4), int64(0)
-			return flint.QueueSnapshot{Ready: &ready, Active: &active}, nil
+			return monitor.QueueSnapshot{Ready: &ready, Active: &active}, nil
 		},
 	}}
 }

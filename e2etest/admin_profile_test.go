@@ -8,6 +8,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/adminauth"
 )
 
 func TestIndependentProfileNameFlash(t *testing.T) {
@@ -20,7 +21,7 @@ func TestIndependentProfileNameFlash(t *testing.T) {
 			return nil
 		},
 	}
-	app := policyBrowser(t, flint.AdminSecurityConfig{}, locale)
+	app := policyBrowser(t, adminauth.SecurityConfig{}, locale)
 	client := app.Client.WithoutRedirects()
 	login := policyLogin(t, client, recoveryLogin, false).AssertRedirect("/admin")
 	cookie := flintWireCookie(t, login)

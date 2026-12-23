@@ -17,6 +17,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint"
+	flintaccess "github.com/assurrussa/flint/access"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -47,7 +48,7 @@ type Session struct {
 // trusted scopes. CheckEvent enables an additional decision for each event.
 type ChannelAccess struct {
 	Permission string
-	Scopes     []flint.ScopeRef
+	Scopes     []flintaccess.ScopeRef
 	CheckEvent bool
 	// MatchPrincipal is an optional hard boundary for this channel, including
 	// panel owners. It receives the principal restored from the durable session.
@@ -190,7 +191,7 @@ func (m *Module) bind(r *web.Request, presence bool) (*broadcast.Member, error) 
 	}
 	identity, err := m.cfg.Identity(r)
 	switch {
-	case errors.Is(err, flint.ErrAccessUnavailable):
+	case errors.Is(err, flintaccess.ErrUnavailable):
 		return nil, &web.Error{Status: http.StatusServiceUnavailable, Err: err}
 	case isDenial(err):
 		return nil, denied()
@@ -210,7 +211,7 @@ func (m *Module) bind(r *web.Request, presence bool) (*broadcast.Member, error) 
 	}
 	decision := m.evaluate(r, req, make(map[string]sessionResult))
 	if decision.Unavailable {
-		return nil, &web.Error{Status: http.StatusServiceUnavailable, Err: flint.ErrAccessUnavailable}
+		return nil, &web.Error{Status: http.StatusServiceUnavailable, Err: flintaccess.ErrUnavailable}
 	}
 	if !decision.Allowed {
 		return nil, denied()
@@ -289,15 +290,15 @@ func (m *Module) evaluate(ctx context.Context, req AccessRequest, sessions map[s
 		return Decision{Unavailable: true}
 	}
 
-	request := flint.AccessRequest{
+	request := flintaccess.Request{
 		Permission: channel.Permission, Scopes: channel.Scopes,
-		Socket: &flint.SocketAccess{
-			Action: flint.SocketSubscribe, AppID: req.AppID, SocketID: req.SocketID,
+		Socket: &flintaccess.SocketAccess{
+			Action: flintaccess.SocketSubscribe, AppID: req.AppID, SocketID: req.SocketID,
 			Channel: req.Channel, SessionRef: req.SessionRef,
 		},
 	}
 	if req.Event != nil {
-		request.Socket.Action = flint.SocketDeliver
+		request.Socket.Action = flintaccess.SocketDeliver
 		request.Socket.EventName = req.Event.Name
 		request.Socket.EventData = req.Event.Data
 	}
@@ -335,10 +336,10 @@ func earlier(a, b time.Time) time.Time {
 
 func isDenial(err error) bool {
 	// A failed access check may carry a denial from its underlying source.
-	if errors.Is(err, flint.ErrAccessUnavailable) {
+	if errors.Is(err, flintaccess.ErrUnavailable) {
 		return false
 	}
-	return errors.Is(err, resource.ErrForbidden) || errors.Is(err, flint.ErrAccessDenied) ||
+	return errors.Is(err, resource.ErrForbidden) || errors.Is(err, flintaccess.ErrDenied) ||
 		errors.Is(err, flint.ErrUnauthenticated)
 }
 
@@ -378,7 +379,7 @@ func (m *Module) Run(ctx context.Context) error {
 	return nil
 }
 
-func (m *Module) notify(ctx context.Context, update flint.AccessInvalidation) error {
+func (m *Module) notify(ctx context.Context, update flintaccess.Invalidation) error {
 	signal := Invalidation{AppID: m.cfg.AppID, MinGeneration: update.Generation}
 	if len(update.Principals) == 0 {
 		return m.retry(ctx, signal)

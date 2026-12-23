@@ -132,6 +132,9 @@ func (s *store[T]) resolvedRow(ctx context.Context, rows []T, id string) (*T, er
 	if err := s.checkVisibility(ctx, &rows[0]); err != nil {
 		return nil, err
 	}
+	if err := s.authorize(ctx, resource.List, &rows[0]); err != nil {
+		return nil, err
+	}
 	return &rows[0], nil
 }
 

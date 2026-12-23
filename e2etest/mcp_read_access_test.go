@@ -11,7 +11,9 @@ import (
 	"go.laravel.com/laraveltest"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/access"
 	"github.com/assurrussa/flint/ext"
+	"github.com/assurrussa/flint/history"
 	"github.com/assurrussa/flint/mcp"
 	"github.com/assurrussa/flint/resource"
 )
@@ -101,11 +103,11 @@ func TestMCPAgentRevokedScopeWhileReading(t *testing.T) {
 	t.Parallel()
 	f, _ := mcpSetup(t, "", nil)
 	ctx, ops := f.reportAssistant(t)
-	f.change(t, flint.AccessChange{Operation: flint.AccessAssignRole, Assignment: flint.AccessAssignment{
-		Principal: f.member, RoleID: "north", Scope: flint.ScopeRef{Kind: "team", ID: "south"},
+	f.change(t, access.Change{Operation: access.AssignRole, Assignment: access.Assignment{
+		Principal: f.member, RoleID: "north", Scope: access.ScopeRef{Kind: "team", ID: "south"},
 	}})
-	north := flint.AccessAssignment{Principal: f.member, RoleID: "north", Scope: flint.ScopeRef{Kind: "team", ID: "north"}}
-	revoke := func() { f.change(t, flint.AccessChange{Operation: flint.AccessRevokeRole, Assignment: north}) }
+	north := access.Assignment{Principal: f.member, RoleID: "north", Scope: access.ScopeRef{Kind: "team", ID: "north"}}
+	revoke := func() { f.change(t, access.Change{Operation: access.RevokeRole, Assignment: north}) }
 	if row, e := ops.Read(ctx, exportKey, "1"); e != nil || row == nil {
 		t.Fatal("missing initial grant", e)
 	}
@@ -113,7 +115,7 @@ func TestMCPAgentRevokedScopeWhileReading(t *testing.T) {
 	if row, e := ops.Read(ctx, exportKey, "1"); !errors.Is(e, resource.ErrForbidden) || row != nil {
 		t.Fatal("released North record after scope removal", row, e)
 	}
-	f.change(t, flint.AccessChange{Operation: flint.AccessAssignRole, Assignment: north})
+	f.change(t, access.Change{Operation: access.AssignRole, Assignment: north})
 	f.scope.beforeRow = revoke
 	if page, e := ops.List(ctx, exportKey, resource.Query{}); !errors.Is(e, resource.ErrForbidden) || len(page.Items) != 0 {
 		t.Fatal("released North list after scope removal", page, e)
@@ -127,9 +129,9 @@ func TestMCPAgentExpiredScopeWhileReading(t *testing.T) {
 	t.Parallel()
 	scope := &mcpPartition{current: "north"}
 	var deadline time.Time
-	scope.listPolicy = func(context.Context, flint.AccessRequest, flint.SnapshotView) (flint.AccessDecision, error) {
-		return flint.AccessDecision{
-			Mode: flint.AccessScopes, Scopes: []flint.ScopeRef{{Kind: "team", ID: "north"}},
+	scope.listPolicy = func(context.Context, access.Request, access.SnapshotView) (access.Decision, error) {
+		return access.Decision{
+			Mode: access.Scopes, Scopes: []access.ScopeRef{{Kind: "team", ID: "north"}},
 			ObservedAt: time.Now(), ValidUntil: deadline,
 		}, nil
 	}
@@ -156,7 +158,7 @@ func TestMCPAgentRevokedDuringFinalReview(t *testing.T) {
 	def.Concurrency = flint.Concurrency{RevisionColumn: "revision"}
 	def.Fields[1].Update = true
 	opts.Export = nil
-	opts.History = flint.History[historyProduct]().Fields("name").TrackActions()
+	opts.History = history.For[historyProduct]().Fields("name").TrackActions()
 	var revoke func()
 	opts.AuthorizeEdit = func(context.Context, historyProduct) error {
 		if revoke != nil {
@@ -165,7 +167,7 @@ func TestMCPAgentRevokedDuringFinalReview(t *testing.T) {
 		return nil
 	}
 	f := proposalPanelModules(nil, []flint.Module{{
-		ID: "test.assistant", Permissions: []string{"ai.use"}, Resources: []flint.Registration{flint.Model(def.WithOptions(opts))},
+		ID: "test.assistant", Permissions: []string{"ai.use"}, Resources: []flint.Registration{flint.Model(withOptions(def, opts))},
 	}})
 	app := appearanceAppOptions(t, f.p, bootstrapGuardPrefix)
 	app.Migrations = f.journal.Migrations()
@@ -173,7 +175,7 @@ func TestMCPAgentRevokedDuringFinalReview(t *testing.T) {
 	f.app = laraveltest.New(t, app)
 	f.bootstrapProposal(t, nil)
 	f.permissions(t, mcp.Use, mcp.Propose, "ai.use")
-	f.change(t, flint.AccessChange{Operation: flint.AccessPutRole, Role: flint.AccessRole{
+	f.change(t, access.Change{Operation: access.PutRole, Role: access.Role{
 		ID: "editor", Name: "Editor", Permissions: []string{
 			flint.ResourcePermission(key, resource.List), flint.ResourcePermission(key, resource.Update),
 		},

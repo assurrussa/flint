@@ -10,14 +10,15 @@ import (
 	"go.laravel.com/laraveltest"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/access"
 )
 
 func TestAccessManagementUsesInstallationDatabase(t *testing.T) {
 	t.Parallel()
-	panel := flint.New(flint.Config{}, flint.Access(flint.AccessConfig{
+	panel := flint.New(flint.Config{}, access.Module(access.Config{
 		Headless:              true,
 		VerifyBootstrapTarget: bootstrapStaff("owner"),
-		Policies:              &flint.AccessPolicies{Admission: bootstrapStaffAdmission("owner")},
+		Policies:              &access.Policies{Admission: bootstrapStaffAdmission("owner")},
 	}))
 	client := laraveltest.New(t, appearanceAppOptions(t, panel, "flint_"))
 	client.Command("migrate --force").AssertSuccessful()
@@ -29,7 +30,7 @@ func TestAccessManagementUsesInstallationDatabase(t *testing.T) {
 	t.Cleanup(func() { _ = other.Close() })
 	owner := flint.Principal{Namespace: "staff", Subject: "owner"}
 	ctx := flint.WithPrincipal(other.Context(client.Context()), owner)
-	if _, err := panel.Access().Read(ctx); !errors.Is(err, flint.ErrAccessUnavailable) {
+	if _, err := panel.Access().Read(ctx); !errors.Is(err, access.ErrUnavailable) {
 		t.Fatalf("management before binding its writer = %v", err)
 	}
 	if err := panel.Access().Start(client.Context()); err != nil {
@@ -42,10 +43,10 @@ func TestAccessManagementUsesInstallationDatabase(t *testing.T) {
 	if err != nil || state.Generation != 1 {
 		t.Fatalf("access catalogue under another business database context = %#v, %v", state, err)
 	}
-	_, err = panel.Access().Change(ctx, flint.AccessChange{
-		ExpectedGeneration: state.Generation, Operation: flint.AccessRemoveMember, Principal: owner,
+	_, err = panel.Access().Change(ctx, access.Change{
+		ExpectedGeneration: state.Generation, Operation: access.RemoveMember, Principal: owner,
 	})
-	if !errors.Is(err, flint.ErrAccessLastManager) {
+	if !errors.Is(err, access.ErrLastManager) {
 		t.Fatalf("management should still use installation database: %v", err)
 	}
 }

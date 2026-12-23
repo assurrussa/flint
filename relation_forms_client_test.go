@@ -28,21 +28,22 @@ type topic struct {
 
 func TestRelationFormsClientCompatibility(t *testing.T) {
 	for _, snapshot := range []bool{true, false} {
-		d := flint.Resource[workshop]{Key: "workshops", Title: "Workshops", Fields: []flint.Field{
-			fields.Text("title", "Title", fields.Editable()),
-		}, Concurrency: flint.Concurrency{Snapshot: snapshot}}
-		opts := flint.ModelOptions[workshop]{
-			Scope:     func(_ context.Context, q *model.Builder[workshop]) *model.Builder[workshop] { return q },
-			Authorize: func(context.Context, resource.Operation, *workshop) error { return nil },
+		d := flint.Resource[workshop]{
+			Key: "workshops", Title: "Workshops", Fields: []flint.Field{
+				fields.Text("title", "Title", fields.Editable()),
+			},
+			Concurrency: flint.Concurrency{Snapshot: snapshot},
+			Scope:       func(_ context.Context, q *model.Builder[workshop]) *model.Builder[workshop] { return q },
+			Authorize:   func(context.Context, resource.Operation, *workshop) error { return nil },
 		}
 		if !snapshot {
 			d.Concurrency.RevisionColumn = "revision"
-			opts.Relations = []flint.Relation[workshop]{flint.BelongsToMany[workshop]("subjects", "Topics", "topics",
+			d.Relations = []flint.Relation[workshop]{flint.BelongsToMany[workshop]("subjects", "Topics", "topics",
 				func(_ context.Context, q *model.Builder[topic]) *model.Builder[topic] { return q },
 				func(t topic) string { return t.Name }, fields.Editable()).Build()}
 		}
 		panel := func(cfg flint.Config) *flint.Panel {
-			return flint.New(cfg, flint.CRUD(flint.Model(d.WithOptions(opts))))
+			return flint.New(cfg, flint.CRUD(flint.Model(d)))
 		}
 		cfg := panelConfig()
 		assertStartupError(t, panel(cfg), "requires relation forms")

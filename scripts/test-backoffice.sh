@@ -52,8 +52,9 @@ def publish(module, version, manifest, source, files):
 # Ship the library and its embedded templates/scaffolds (never prebuilt ui/dist or ui/sdk).
 files = list(root.glob("*.go")) + [root / "go.sum"]
 for name in (
-    "ai", "tags", "appearance", "authmail", "ext", "mcp", "sociallogin", "cmd", "crud", "dashboard", "datagrid", "form",
-    "internal", "otp", "realtime", "resource", "telemetry", "inspector", "workflows",
+    "access", "adminauth", "ai", "appearance", "authmail", "cmd", "crud", "dashboard", "datagrid", "ext", "form",
+    "history", "inbox", "inspector", "internal", "locks", "mcp", "monitor", "notifyhub", "operations", "otp",
+    "profile", "realtime", "resource", "sociallogin", "tags", "telemetry", "workflows",
     "views", "ui/scaffold", "ui/src/native",
 ):
     files.extend((root / name).rglob("*"))

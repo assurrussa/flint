@@ -424,6 +424,7 @@ func (s *store[T]) validateImportFor(
 			CloneChanges:     true,
 			DiscardUnchanged: true,
 			SkipUnchanged:    true,
+			IsPatch:          true,
 			AccessOps:        []resource.Operation{resource.List, resource.Import, op},
 		})
 		return err

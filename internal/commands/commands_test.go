@@ -135,7 +135,8 @@ func TestMakeResourceExistingModel(t *testing.T) {
 	}
 	path := filepath.Join(dir, "inventory.go")
 	assertGeneratedSource(t, path, `models "example.com/shop/v2"`, "func InventoryResource(",
-		"flint.ModelOptions[models.Product]", "flint.Resource[models.Product]", "fields []flint.Field", "concurrency flint.Concurrency")
+		"configure func(*flint.Resource[models.Product])", "flint.Resource[models.Product]",
+		"fields []flint.Field", "concurrency flint.Concurrency")
 	body, err := os.ReadFile(path)
 	if err != nil || strings.Contains(string(body), "struct {") || strings.Contains(string(body), "TableName(") {
 		t.Fatalf("unexpected model declaration (%v):\n%s", err, body)
@@ -149,7 +150,7 @@ func TestMakeModuleHostPolicy(t *testing.T) {
 		t.Fatal("accepted unknown authorization mode")
 	}
 	out, err := runCommand(t, commands.MakeModuleCommand(false), "--dir", dir, "--auth", "host", "Catalog")
-	if err != nil || strings.Contains(out, "flint.Access") || !strings.Contains(out, "CatalogModule(authorize)") {
+	if err != nil || strings.Contains(out, "access.Module") || !strings.Contains(out, "CatalogModule(authorize)") {
 		t.Fatalf("unexpected host module output: %q, %v", out, err)
 	}
 	assertGeneratedSource(t, filepath.Join(dir, "catalog.go"), "func CatalogModule(authorize func(*web.Request) error)",

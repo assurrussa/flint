@@ -2,7 +2,6 @@ package flint
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log/slog"
 	"slices"
@@ -13,55 +12,20 @@ import (
 	"go.laravel.com/config"
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint/internal/adminauth"
+	"github.com/assurrussa/flint/adminauth"
+	intadminauth "github.com/assurrussa/flint/internal/adminauth"
 	modadminauth "github.com/assurrussa/flint/internal/modules/adminauth"
 	"github.com/assurrussa/flint/internal/panel"
 	"github.com/assurrussa/flint/internal/panelstore"
-	"github.com/assurrussa/flint/internal/panelweb"
 	"github.com/assurrussa/flint/internal/rbaccache"
 	"github.com/assurrussa/flint/resource"
-	"github.com/assurrussa/flint/sociallogin"
 )
 
-const independentAuthModuleID = "flint.independent-auth"
+const independentAuthModuleID = adminauth.ModuleID
 
-// IndependentAuthConfig configures Flint's separate administrator accounts,
-// browser sessions, MFA, optional SSO, invitations and default profile.
-type IndependentAuthConfig = modadminauth.Options
+type invitationPanel = modadminauth.InvitationPanel
 
-type independentAuthFeature struct {
-	cfg IndependentAuthConfig
-	err error
-}
-
-// IndependentAuth enables Flint's own administrator accounts and a separate
-// browser session scoped under the panel's BasePath.
-func IndependentAuth(cfg ...IndependentAuthConfig) Module {
-	var settings IndependentAuthConfig
-	var err error
-	if len(cfg) > 1 {
-		err = errors.New("flint: expected at most one IndependentAuthConfig")
-	} else if len(cfg) == 1 {
-		settings = cfg[0]
-		settings.SocialProviders = slices.Clone(settings.SocialProviders)
-		settings.Providers = slices.Clone(settings.Providers)
-		if settings.Profile != nil {
-			copied := *settings.Profile
-			copied.Fields = slices.Clone(copied.Fields)
-			settings.Profile = &copied
-		}
-	}
-	module := Module{ID: independentAuthModuleID}
-	panelweb.SetModuleFeature(&module, independentAuthFeature{cfg: settings, err: err})
-	panelweb.SetCompileHooks(&module, compileIndependentBefore, compileIndependentAfter)
-	return module
-}
-
-func compileIndependentBefore(raw any) error {
-	ctx, ok := raw.(*compileContext)
-	if !ok {
-		return errors.New("flint: invalid independent auth compile context")
-	}
+func compileIndependentBefore(ctx *compileContext) error {
 	if ctx.invitation != nil {
 		invitation := ctx.invitation.InvitationModule(ctx.modules, accessAdministratorsID, accessAdministratorsPath)
 		ctx.modules = append(ctx.modules, invitation)
@@ -69,11 +33,7 @@ func compileIndependentBefore(raw any) error {
 	return nil
 }
 
-func compileIndependentAfter(raw any) error {
-	ctx, ok := raw.(*compileContext)
-	if !ok {
-		return errors.New("flint: invalid independent auth compile context")
-	}
+func compileIndependentAfter(ctx *compileContext) error {
 	if !ctx.bundle.DevHMR {
 		for _, page := range []string{modadminauth.AccountSecurityPage, modadminauth.GuestPage} {
 			if !slices.Contains(ctx.bundle.Pages, page) {
@@ -88,53 +48,6 @@ func compileIndependentAfter(raw any) error {
 	}
 	return nil
 }
-
-type (
-	// AdminSecurityConfig configures optional security features of IndependentAuth.
-	AdminSecurityConfig = modadminauth.AdminSecurityConfig
-	// MFAPolicy defines when independent password sign-in needs a second factor.
-	MFAPolicy               = modadminauth.MFAPolicy
-	EmailVerificationPolicy = adminauth.EmailPolicy
-	// AuthMailSender is the host's explicitly selected transportation for auth mail.
-	AuthMailSender = modadminauth.AuthMailSender
-	// AuthMailDelivery is an immutable delivery attempt, including its expiry and ID.
-	AuthMailDelivery = modadminauth.AuthMailDelivery
-	// AdminSSO is the explicit browser identity integration for IndependentAuth.
-	AdminSSO = modadminauth.SSOProvider
-	// SSOProvider names one adapter in IndependentAuthConfig.Providers.
-	SSOProvider = modadminauth.Provider
-	// SocialProvider selects a Laravel Social driver for independent sign-in.
-	SocialProvider = sociallogin.Provider
-	// AdminSSOWithCallback is supported by providers that can move their browser
-	// callback route when the panel is mounted away from /admin.
-	AdminSSOWithCallback = modadminauth.SSOWithCallback
-	// SSOProof contains verified identity and the provider session ownership fence.
-	// Transient carries provider-owned callback state and is excluded from sessions.
-	SSOProof = modadminauth.SSOProof
-	// IndependentRealtimeSession is an observation of a server-side Flint session.
-	// SessionRef is for a trusted authorization service. Keep it out of browser responses.
-	IndependentRealtimeSession = modadminauth.RealtimeSession
-	invitationPanel            = modadminauth.InvitationPanel
-)
-
-const (
-	EmailVerificationOff      = adminauth.EmailOff
-	EmailVerificationNew      = adminauth.EmailNew
-	EmailVerificationRequired = adminauth.EmailRequired
-	MFAOff                    = modadminauth.MFAOff
-	MFAOptional               = modadminauth.MFAOptional
-	MFARequired               = modadminauth.MFARequired
-	AdminSSOCallback          = modadminauth.AdminSSOCallback
-	// AdminInvitationsRecover permits recovering a missing native workflow for a persisted invitation.
-	AdminInvitationsRecover = modadminauth.AdminInvitationsRecover
-)
-
-var (
-	ErrAuthMailRetry   = modadminauth.ErrAuthMailRetry
-	ErrAuthMailUnknown = modadminauth.ErrAuthMailUnknown
-	ErrSSOMFA          = modadminauth.ErrSSOMFA
-	ErrSSOUnavailable  = modadminauth.ErrSSOUnavailable
-)
 
 func adminConfig(c panelConfig) modadminauth.Config {
 	return modadminauth.Config{
@@ -179,7 +92,7 @@ func (h *panelHandler) adminHandler() *modadminauth.Handler {
 		routes[j] = modadminauth.ReturnRoute{Method: r.Method, Path: r.Path, Page: r.Page}
 	}
 	service := modadminauth.New(adminConfig(h.config), hooks)
-	return service.Handler(h.invitation, routes, h.registry.Pages, h.registry.Modules[panelweb.AppearanceID])
+	return service.Handler(h.invitation, routes, h.registry.Pages, h.registry.Modules[panelwebAppearanceID])
 }
 
 func (p *Panel) newInvitationPanel(c *config.Config, prefix string) (*invitationPanel, error) {
@@ -258,77 +171,8 @@ func (p *Panel) independentRealtimeContext(ctx context.Context) (context.Context
 		return nil, ErrPanelNotRegistered
 	}
 	ctx = panelstore.WithPrefix(ctx, ops.prefix)
-	return adminauth.WithSessionCookie(ctx, ops.adminSessionCookie), nil
-}
-
-// GuestAuthView applies Flint's public brand and guest preferences to a host-owned form.
-func GuestAuthView(r *web.Request, tablePrefix, name string, data any) *web.Response {
-	return modadminauth.GuestAuthView(r, tablePrefix, name, data)
-}
-
-// AuthService exposes independent authentication lifecycle, mail outbox, SSO and realtime session helpers.
-type AuthService struct {
-	panel *Panel
+	return intadminauth.WithSessionCookie(ctx, ops.adminSessionCookie), nil
 }
 
 // Auth returns the independent authentication operations for this panel.
-func (p *Panel) Auth() AuthService { return AuthService{panel: p} }
-
-// RunMail runs the independent authentication outbox until ctx is canceled.
-// The caller supplies the server's Laravel application context and joins on shutdown.
-func (s AuthService) RunMail(ctx context.Context) error {
-	return s.panel.adminService().RunAuthMail(ctx)
-}
-
-// RunMailCleanup clears expired outbox payloads without sending mail.
-// Run it instead of RunMail when independent authentication has no transport.
-// Supply the server's Laravel application context and join it on shutdown.
-func (s AuthService) RunMailCleanup(ctx context.Context) error {
-	return s.panel.adminService().RunAuthMailCleanup(ctx)
-}
-
-// MailReady reports the outbox database's last observed status.
-func (s AuthService) MailReady() bool {
-	return s.panel.adminService().AuthMailReady()
-}
-
-// ReportRecovery reports a spent recovery token in the server configuration.
-func (s AuthService) ReportRecovery(ctx context.Context) error {
-	return s.panel.adminService().ReportAdminRecovery(ctx)
-}
-
-// ReportSetup checks the startup status after migrations. A retained
-// token is safe to ignore once the persistent setup fence has closed.
-func (s AuthService) ReportSetup(ctx context.Context) error {
-	return s.panel.adminService().ReportAdminSetup(ctx)
-}
-
-// SessionMiddleware loads the separate Flint cookie and checks its
-// CSRF token on a bare HTTP route beneath BasePath, such as its broadcasting/auth route.
-func (s AuthService) SessionMiddleware(r *web.Request, next web.Next) *web.Response {
-	return s.panel.adminService().IndependentSessionMiddleware(r, next)
-}
-
-// RealtimeIdentity admits only durable sessions loaded by Flint's
-// middleware. A pending MFA session and a Laravel host session both deny.
-func (s AuthService) RealtimeIdentity(r *web.Request) (IndependentRealtimeSession, error) {
-	return s.panel.adminService().IndependentRealtimeIdentity(r)
-}
-
-// ReadRealtimeSession checks a previous binding using the writer
-// database and the caller's registered Laravel application context.
-func (s AuthService) ReadRealtimeSession(
-	ctx context.Context, reference string,
-) (IndependentRealtimeSession, error) {
-	return s.panel.adminService().ReadIndependentRealtimeSession(ctx, reference)
-}
-
-// SSOCallbackPath returns the browser callback route for this panel.
-func (s AuthService) SSOCallbackPath() string {
-	return s.panel.adminService().AdminSSOCallbackPath()
-}
-
-// ReadySSO retires removed SSO providers and checks configured provider readiness.
-func (s AuthService) ReadySSO(ctx context.Context) error {
-	return s.panel.adminService().ReadyAdminSSO(ctx)
-}
+func (p *Panel) Auth() adminauth.Service { return modadminauth.NewFacadeService(p.adminService) }

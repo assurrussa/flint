@@ -12,6 +12,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/access"
 	"github.com/assurrussa/flint/examples/starter/bootstrap"
 	"github.com/assurrussa/flint/examples/starter/posts"
 )
@@ -38,9 +39,9 @@ func TestPersonalPostsOptOut(t *testing.T) {
 	}
 }
 
-type postAccess struct{ snapshot flint.AccessSnapshot }
+type postAccess struct{ snapshot access.Snapshot }
 
-func (s postAccess) Load(context.Context) (flint.AccessSnapshot, error) {
+func (s postAccess) Load(context.Context) (access.Snapshot, error) {
 	return s.snapshot, nil
 }
 
@@ -52,9 +53,9 @@ func postsPanel(t *testing.T) *laraveltest.Client {
 	principal := func(name string) flint.Principal { return flint.Principal{Namespace: "staff", Subject: team + name} }
 	author, other, viewer, denied := principal("author"), principal("other"), principal("viewer"), principal("denied")
 	editor, colleague, chooser, creator := principal("editor"), principal("colleague"), principal("chooser"), principal("creator")
-	source := postAccess{flint.AccessSnapshot{
+	source := postAccess{access.Snapshot{
 		Generation: 1, Members: []flint.Principal{author, other, viewer, denied, editor, colleague, chooser, creator},
-		Roles: []flint.AccessRole{
+		Roles: []access.Role{
 			{ID: "chooser", Name: "Choose tags", Permissions: []string{"posts.tags.view", "posts.tags.attach", "posts.tags.detach"}},
 			{ID: "creator", Name: "Create tags", Permissions: []string{"posts.tags.view", "posts.tags.create"}},
 			{ID: "reader", Name: "Reader", Permissions: []string{"posts.view"}},
@@ -62,7 +63,7 @@ func postsPanel(t *testing.T) *laraveltest.Client {
 				"posts.view", "posts.create", "posts.update", "posts.delete", "posts.restore",
 			}},
 		},
-		Assignments: []flint.AccessAssignment{
+		Assignments: []access.Assignment{
 			{Principal: editor, RoleID: "writer"},
 			{Principal: editor, RoleID: "chooser"},
 			{Principal: editor, RoleID: "creator"},
@@ -84,7 +85,7 @@ func postsPanel(t *testing.T) *laraveltest.Client {
 			name := r.Header.Get("X-Test-Viewer")
 			return principal(name), name != "", nil
 		},
-	}, flint.Access(flint.AccessConfig{Headless: true, Source: source}), flint.Sidebar(), flint.Breadcrumbs(), bootstrap.Posts())
+	}, access.Module(access.Config{Headless: true, Source: source}), flint.Sidebar(), flint.Breadcrumbs(), bootstrap.Posts())
 	replaceStarterPanel(t, &options, panel)
 	// RefreshDatabase caches the first module set for this URL in the test binary.
 	app := laraveltest.New(t, options)

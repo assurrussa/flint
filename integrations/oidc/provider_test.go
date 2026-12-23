@@ -21,7 +21,7 @@ import (
 	"go.laravel.com/crypt"
 	"go.laravel.com/laraveltest"
 
-	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/adminauth"
 	"github.com/assurrussa/flint/integrations/oidc"
 )
 
@@ -52,7 +52,7 @@ func TestProviderConfiguration(t *testing.T) {
 	if _, err := p.Verify(httptest.NewRequestWithContext(t.Context(), http.MethodGet, origin, nil)); err == nil {
 		t.Fatal("empty session")
 	}
-	if err := p.Check(t.Context(), flint.SSOProof{}); err == nil {
+	if err := p.Check(t.Context(), adminauth.SSOProof{}); err == nil {
 		t.Fatal("empty identity")
 	}
 }
@@ -66,7 +66,7 @@ func TestAuthorizationCodeFlow(t *testing.T) {
 	var access error
 	p := oidc.New(oidc.Config{
 		Issuer: issuer.URL, ClientID: "staff", ClientSecret: rand.Text(), MFAAMR: "mfa",
-		CheckSession: func(context.Context, flint.SSOProof) error { return access },
+		CheckSession: func(context.Context, adminauth.SSOProof) error { return access },
 	})
 	if err := p.Validate(origin, true); err != nil {
 		t.Fatal(err)
@@ -74,7 +74,7 @@ func TestAuthorizationCodeFlow(t *testing.T) {
 	if err := p.Ready(app.Context()); err != nil {
 		t.Fatal(err)
 	}
-	issue := func(t *testing.T, code string) (flint.SSOProof, *httptest.ResponseRecorder, error) {
+	issue := func(t *testing.T, code string) (adminauth.SSOProof, *httptest.ResponseRecorder, error) {
 		t.Helper()
 		start := begin(t, app.Context(), p)
 		issuer.nonce.Store(start.URL.Query().Get("nonce"))
@@ -85,7 +85,7 @@ func TestAuthorizationCodeFlow(t *testing.T) {
 		if code == "duplicate" {
 			q.Add("code", "again")
 		}
-		r := httptest.NewRequestWithContext(app.Context(), http.MethodGet, origin+flint.AdminSSOCallback+"?"+q.Encode(), nil)
+		r := httptest.NewRequestWithContext(app.Context(), http.MethodGet, origin+adminauth.SSOCallback+"?"+q.Encode(), nil)
 		for _, c := range start.Cookies() {
 			r.AddCookie(c)
 		}
@@ -106,7 +106,7 @@ func TestAuthorizationCodeFlow(t *testing.T) {
 			if code == "offline" {
 				want = http.StatusServiceUnavailable
 			}
-			if w.Code != want || (code == "no_mfa") != errors.Is(err, flint.ErrSSOMFA) {
+			if w.Code != want || (code == "no_mfa") != errors.Is(err, adminauth.ErrSSOMFA) {
 				t.Fatalf("status=%d err=%v", w.Code, err)
 			}
 		})
@@ -120,7 +120,7 @@ func TestAuthorizationCodeFlow(t *testing.T) {
 }
 
 func checkSession(
-	t *testing.T, ctx context.Context, p *oidc.Provider, proof flint.SSOProof, w *httptest.ResponseRecorder, access *error,
+	t *testing.T, ctx context.Context, p *oidc.Provider, proof adminauth.SSOProof, w *httptest.ResponseRecorder, access *error,
 ) {
 	t.Helper()
 	r := httptest.NewRequestWithContext(ctx, http.MethodGet, origin, nil)
@@ -137,8 +137,8 @@ func checkSession(
 	if err != nil || current.Login != proof.Login || current.ReturnPath != "" || current.Transient != nil {
 		t.Fatalf("session: %v", err)
 	}
-	*access = flint.ErrSSOUnavailable
-	if _, err := p.Verify(r); !errors.Is(err, flint.ErrSSOUnavailable) {
+	*access = adminauth.ErrSSOUnavailable
+	if _, err := p.Verify(r); !errors.Is(err, adminauth.ErrSSOUnavailable) {
 		t.Fatal("host revocation ignored")
 	}
 	*access = nil

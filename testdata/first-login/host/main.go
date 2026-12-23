@@ -21,6 +21,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/access"
 	flintreact "github.com/assurrussa/flint-assets/react"
 	flintvue "github.com/assurrussa/flint-assets/vue"
 	"github.com/assurrussa/flint/resource"
@@ -40,8 +41,8 @@ func main() {
 	}
 	modules := flint.Shell(support(), reports())
 	if os.Getenv("WITH_ACCESS") == "1" {
-		modules = append(modules, flint.Access(flint.AccessConfig{
-			Policies:              &flint.AccessPolicies{Admission: admitStaff},
+		modules = append(modules, access.Module(access.Config{
+			Policies:              &access.Policies{Admission: admitStaff},
 			VerifyBootstrapTarget: verifyManager,
 		}))
 	} else {
@@ -85,9 +86,9 @@ func authorizeStaff(ctx context.Context, p flint.Principal) error {
 	return nil
 }
 
-func admitStaff(ctx context.Context, req flint.AdmissionRequest, _ flint.SnapshotView) (flint.AdmissionDecision, error) {
+func admitStaff(ctx context.Context, req access.AdmissionRequest, _ access.SnapshotView) (access.AdmissionDecision, error) {
 	ok, err := eligible(ctx, req.Principal, false)
-	return flint.AdmissionDecision{Allowed: ok}, err
+	return access.AdmissionDecision{Allowed: ok}, err
 }
 
 func verifyManager(ctx context.Context, p flint.Principal) error {

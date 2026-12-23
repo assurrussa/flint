@@ -12,7 +12,7 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/db/sqlite"
 
-	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/history"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -24,8 +24,8 @@ func TestAuditSources(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = conn.Close() })
 	var hidden atomic.Bool
-	h := historyFixtureOn(t, true, conn, flint.AuditSource{Key: "panel", Label: "Staff"},
-		flint.AuditSource{Key: "business", Label: "Catalog", Connection: conn, Authorize: func(ctx context.Context) error {
+	h := historyFixtureOn(t, true, conn, history.AuditSource{Key: "panel", Label: "Staff"},
+		history.AuditSource{Key: "business", Label: "Catalog", Connection: conn, Authorize: func(ctx context.Context) error {
 			if hidden.Load() || db.From(ctx).Pool() == conn.Pool() {
 				return resource.ErrForbidden
 			}
@@ -52,12 +52,12 @@ func TestAuditSources(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := flint.AuditFilter{Database: "business", Source: audit.API}
+	f := history.AuditFilter{Database: "business", Source: audit.API}
 	page, err := h.panel.History().AuditEvents(ctx, f)
 	if err != nil || len(page.Entries) != 1 || page.Entries[0].RecordID != "1" {
 		t.Fatalf("business: %v %v", page, err)
 	}
-	for _, filter := range []flint.AuditFilter{{Database: "panel"}, {Database: "business", Source: audit.Panel}} {
+	for _, filter := range []history.AuditFilter{{Database: "panel"}, {Database: "business", Source: audit.Panel}} {
 		if got, err := h.panel.History().AuditEvents(ctx, filter); err != nil || len(got.Entries) != 0 {
 			t.Fatalf("filters: %v %v", got, err)
 		}
@@ -81,7 +81,7 @@ func TestAuditSourcesRejectNestedBusinessWriterBeforeAuthorization(t *testing.T)
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = conn.Close() })
-	h := historyFixtureOn(t, true, conn, flint.AuditSource{
+	h := historyFixtureOn(t, true, conn, history.AuditSource{
 		Key: "panel", Label: "Staff", Authorize: func(c context.Context) error {
 			if db.From(c).Pool() == conn.Pool() {
 				t.Fatal("source policy received the business connection")
@@ -97,7 +97,7 @@ func TestAuditSourcesRejectNestedBusinessWriterBeforeAuthorization(t *testing.T)
 	called := false
 	ctx = context.WithValue(ctx, historyWriteHook{}, func(tx context.Context) error {
 		called = true
-		if _, err := h.panel.History().AuditEvents(tx, flint.AuditFilter{}); !errors.Is(err, resource.ErrForbidden) {
+		if _, err := h.panel.History().AuditEvents(tx, history.AuditFilter{}); !errors.Is(err, resource.ErrForbidden) {
 			t.Fatalf("nested source selection: %v", err)
 		}
 		return nil
@@ -107,7 +107,7 @@ func TestAuditSourcesRejectNestedBusinessWriterBeforeAuthorization(t *testing.T)
 	}); err != nil || !called {
 		t.Fatalf("update: called=%v, err=%v", called, err)
 	}
-	if page, err := h.panel.History().AuditEvents(ctx, flint.AuditFilter{}); err != nil || len(page.Entries) != 0 {
+	if page, err := h.panel.History().AuditEvents(ctx, history.AuditFilter{}); err != nil || len(page.Entries) != 0 {
 		t.Fatalf("application journal: %+v, %v", page, err)
 	}
 }

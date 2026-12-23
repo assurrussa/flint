@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 
 	"go.laravel.com/auth"
 	"go.laravel.com/web"
@@ -12,16 +13,20 @@ import (
 	"github.com/assurrussa/flint/resource"
 )
 
-// ModelPolicy maps Flint resource operations to native Laravel Go auth abilities.
+// ModelPolicy maps Flint resource operations to native Laravel Go auth abilities
+// matching standard go.laravel.com/auth policies/* signatures (*T).
 // Any nil policy method fails closed with [resource.ErrForbidden].
 type ModelPolicy[U, T any] struct {
-	List    func() auth.Ability[U]
-	Create  func() auth.Ability[U]
-	Update  func(T) auth.Ability[U]
-	Delete  func(T) auth.Ability[U]
-	Restore func(T) auth.Ability[U]
-	Export  func() auth.Ability[U]
-	Import  func() auth.Ability[U]
+	ViewAny     func() auth.Ability[U]
+	List        func() auth.Ability[U] // fallback alias for ViewAny
+	View        func(*T) auth.Ability[U]
+	Create      func() auth.Ability[U]
+	Update      func(*T) auth.Ability[U]
+	Delete      func(*T) auth.Ability[U]
+	Restore     func(*T) auth.Ability[U]
+	ForceDelete func(*T) auth.Ability[U]
+	Export      func() auth.Ability[U]
+	Import      func() auth.Ability[U]
 }
 
 // AuthorizeAbility adapts a Laravel Go [auth.Ability] or [auth.GuestAbility]
@@ -53,7 +58,7 @@ func guardUser[U any](ctx context.Context) (user *U, ok bool) {
 	return auth.User[U](ctx), true
 }
 
-// AuthorizeModel adapts a typed [ModelPolicy] to [ModelOptions].Authorize.
+// AuthorizeModel adapts a typed [ModelPolicy] to [Resource].Authorize.
 // The context must carry the matching Laravel guard or [auth.WithUser].
 // Use [AuthorizeModelFor] for principals without a guard, including workers.
 func AuthorizeModel[U, T any](policy ModelPolicy[U, T]) func(context.Context, resource.Operation, *T) error {
@@ -100,10 +105,16 @@ func AuthorizeModelFor[U, T any](
 func (p ModelPolicy[U, T]) abilityFor(op resource.Operation, row *T) (auth.Ability[U], bool) {
 	switch op {
 	case resource.List:
-		if p.List == nil {
-			return nil, false
+		if row != nil && p.View != nil {
+			return p.View(row), true
 		}
-		return p.List(), true
+		if p.ViewAny != nil {
+			return p.ViewAny(), true
+		}
+		if p.List != nil {
+			return p.List(), true
+		}
+		return nil, false
 	case resource.Create:
 		if p.Create == nil {
 			return nil, false
@@ -123,19 +134,52 @@ func (p ModelPolicy[U, T]) abilityFor(op resource.Operation, row *T) (auth.Abili
 		if p.Update == nil || row == nil {
 			return nil, false
 		}
-		return p.Update(*row), true
+		return p.Update(row), true
 	case resource.Delete:
 		if p.Delete == nil || row == nil {
 			return nil, false
 		}
-		return p.Delete(*row), true
+		return p.Delete(row), true
 	case resource.Restore:
 		if p.Restore == nil || row == nil {
 			return nil, false
 		}
-		return p.Restore(*row), true
+		return p.Restore(row), true
+	case resource.ForceDelete:
+		if p.ForceDelete == nil || row == nil {
+			return nil, false
+		}
+		return p.ForceDelete(row), true
 	default:
 		return nil, false
+	}
+}
+
+// AuthorizeOperations builds a fail-closed [Resource].Authorize callback for
+// Host Auth applications that do not install the RBAC access module. It checks
+// that a valid Principal is bound, op is explicitly listed in ops, and every
+// optional rule returns nil.
+func AuthorizeOperations[T any](
+	ops []resource.Operation, rules ...ResourceAuthRule[T],
+) func(context.Context, resource.Operation, *T) error {
+	allowed := slices.Clone(ops)
+	return func(ctx context.Context, op resource.Operation, row *T) error {
+		principal, ok := PrincipalFrom(ctx)
+		if !ok || !principal.Valid() {
+			return resource.ErrForbidden
+		}
+		if !slices.Contains(allowed, op) {
+			return resource.ErrForbidden
+		}
+		for _, rule := range rules {
+			if rule == nil {
+				return resource.ErrForbidden
+			}
+			if err := rule(ctx, op, row); err != nil {
+				return err
+			}
+		}
+		return nil
 	}
 }
 

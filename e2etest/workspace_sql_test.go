@@ -16,6 +16,7 @@ import (
 	"go.laravel.com/webtest"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/dashboard"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -56,13 +57,13 @@ func checkWorkspacePreferencesSQL(t *testing.T, driver db.Driver, dsn string) {
 		DashboardWidths: true,
 	})
 	widgets := flint.DashboardWidgets(
-		flint.DashboardWidget{
-			Key: "product-count", Title: "Products", Kind: flint.MetricWidget, Span: 3,
-			Load: func(*web.Request) (flint.WidgetData, error) { return flint.WidgetData{Value: "1"}, nil },
+		dashboard.Widget{
+			Key: "product-count", Title: "Products", Kind: dashboard.MetricWidget, Span: 3,
+			Load: func(*web.Request) (dashboard.WidgetData, error) { return dashboard.WidgetData{Value: "1"}, nil },
 		},
-		flint.DashboardWidget{
-			Key: "category-activity", Title: "Categories", Kind: flint.MetricWidget, Span: 3,
-			Load: func(*web.Request) (flint.WidgetData, error) { return flint.WidgetData{Value: "2"}, nil },
+		dashboard.Widget{
+			Key: "category-activity", Title: "Categories", Kind: dashboard.MetricWidget, Span: 3,
+			Load: func(*web.Request) (dashboard.WidgetData, error) { return dashboard.WidgetData{Value: "2"}, nil },
 		},
 	)
 	cfg := panelConfig()

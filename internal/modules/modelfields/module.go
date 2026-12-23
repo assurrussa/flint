@@ -38,6 +38,11 @@ type screen struct {
 	Report  laravelmodel.FieldMap `json:"report"`
 }
 
+// Feature carries the resource metadata disclosure policy attached before panel compilation.
+type Feature struct {
+	Authorize func(*web.Request, string) bool
+}
+
 // New requires an explicit host policy even when no Access module is installed.
 func New(allow func(*web.Request, string) bool, models func(*web.Request) map[string]laravelmodel.Compiled) panelweb.Module {
 	s := service{allow, models}

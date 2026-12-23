@@ -9,6 +9,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/access"
 	"github.com/assurrussa/flint/examples/starter/bootstrap"
 )
 
@@ -31,13 +32,13 @@ func TestPersonalAssistantFieldPermission(t *testing.T) {
 	})
 	actor := func(name string) flint.Principal { return flint.Principal{Namespace: "staff", Subject: name} }
 	writer, limited := actor("writer"), actor("limited")
-	source := postAccess{flint.AccessSnapshot{
+	source := postAccess{access.Snapshot{
 		Generation: 1, Members: []flint.Principal{writer, limited},
-		Roles: []flint.AccessRole{
+		Roles: []access.Role{
 			{ID: "editor", Name: "Editor", Permissions: []string{"posts.view", "posts.create", "posts.update", "ai.use"}},
 			{ID: "local", Name: "Local drafts", Permissions: []string{"ai.local.post-body"}},
 		},
-		Assignments: []flint.AccessAssignment{
+		Assignments: []access.Assignment{
 			{Principal: writer, RoleID: "editor"}, {Principal: limited, RoleID: "editor"}, {Principal: writer, RoleID: "local"},
 		},
 	}}
@@ -47,7 +48,7 @@ func TestPersonalAssistantFieldPermission(t *testing.T) {
 			name := r.Header.Get("X-Test-Viewer")
 			return actor(name), name != "", nil
 		},
-	}, flint.Access(flint.AccessConfig{Headless: true, Source: source}), bootstrap.Posts(), assistant)
+	}, access.Module(access.Config{Headless: true, Source: source}), bootstrap.Posts(), assistant)
 	options := databaseOptions(t)
 	replaceStarterPanel(t, &options, panel)
 	app := laraveltest.New(t, options)

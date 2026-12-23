@@ -5,35 +5,13 @@ import (
 
 	audit "github.com/assurrussa/laravel-go-audit"
 
-	"github.com/assurrussa/flint/internal/history"
+	"github.com/assurrussa/flint/history"
+	historyint "github.com/assurrussa/flint/internal/history"
 	"github.com/assurrussa/flint/internal/laravelmodel"
+	"github.com/assurrussa/flint/internal/modules/auditlog"
 	"github.com/assurrussa/flint/internal/panel"
 	"github.com/assurrussa/flint/internal/panelweb"
 	"github.com/assurrussa/flint/resource"
-)
-
-// HistoryOptions controls the projection and policies of one resource.
-type HistoryOptions[T any] = laravelmodel.HistoryOptions[T]
-
-// External history contracts allow reading record history from a host-owned store.
-type (
-	HistoryQuery         = laravelmodel.HistoryQuery
-	ExternalHistoryEntry = laravelmodel.ExternalHistoryEntry
-	ExternalHistoryPage  = laravelmodel.ExternalHistoryPage
-	HistorySource        = laravelmodel.HistorySource
-	HistoryVersionFinder = laravelmodel.HistoryVersionFinder
-)
-
-// History opts into event metadata. Fields explicitly enables value snapshots.
-func History[T any]() *HistoryOptions[T] { return laravelmodel.History[T]() }
-
-// HistoryPage contains authorized events in descending order and an exclusive cursor.
-type (
-	HistoryPage           = history.Page
-	HistoryEntry          = history.Entry
-	HistoryChange         = history.Change
-	RestorePreview        = history.Preview
-	RestoreVersionCommand = history.RestoreCommand
 )
 
 func (p *Panel) withJournal(ctx context.Context, principal Principal, browser bool) context.Context {
@@ -51,67 +29,52 @@ func (p *Panel) withJournal(ctx context.Context, principal Principal, browser bo
 	return laravelmodel.WithJournal(ctx, p.config.Journal, actor, source)
 }
 
-func (p *Panel) historyView(ctx context.Context, key, id string, write bool) (context.Context, history.View, error) {
+func (p *Panel) historyView(ctx context.Context, key, id string, write bool) (context.Context, historyint.View, error) {
 	bind := p.readOperationContext
 	if write {
 		bind = p.operationContext
 	}
 	ctx, model, err := p.resourceOperation(ctx, key, bind)
 	if err != nil {
-		return nil, history.View{}, err
+		return nil, historyint.View{}, err
 	}
 	aud, ok := model.(laravelmodel.Auditable)
 	if !ok || !aud.HasHistory() || (!aud.HasExternalHistory() && p.config.Journal == nil) {
-		return nil, history.View{}, ErrOperationUnavailable
+		return nil, historyint.View{}, ErrOperationUnavailable
 	}
-	view, err := history.Open(ctx, model, id, panelweb.ContextLocale(ctx))
+	view, err := historyint.Open(ctx, model, id, panelweb.ContextLocale(ctx))
 	return ctx, view, err
 }
 
-// HistoryService exposes authorized record history, version diffs, restores and audit log reads.
-type HistoryService struct {
-	panel *Panel
+func (p *Panel) auditEvents(ctx context.Context, f history.AuditFilter) (history.Page, error) {
+	if laravelmodel.UsesSeparateWriter(ctx) {
+		return history.Page{}, resource.ErrForbidden
+	}
+	ctx, ops, err := p.readOperationContext(ctx)
+	if err != nil {
+		return history.Page{}, err
+	}
+	return ops.auditLog.List(ctx, f)
+}
+
+func compileAuditBefore(ctx *compileContext) error {
+	slot, ok := panelweb.ModuleFeature(ctx.module).(*auditlog.ServiceSlot)
+	var sources []auditlog.Source
+	if ok && slot != nil {
+		sources = slot.Sources
+	}
+	service, err := auditlog.New(ctx.panel.config.Journal, ctx.operations.resources, ctx.panel.config.access != nil, sources...)
+	if err != nil {
+		return err
+	}
+	ctx.operations.auditLog = service
+	ctx.modules[ctx.index] = auditlog.Module(func(r context.Context) *auditlog.Service {
+		return From(r).operations.Load().auditLog
+	})
+	return nil
 }
 
 // History returns the record history and audit log operations for this panel.
-func (p *Panel) History() HistoryService { return HistoryService{panel: p} }
-
-// Read lists changes currently visible to this principal using an opaque cursor
-// string (supported by both built-in journals and external HistorySource
-// adapters). Start with an empty string.
-func (s HistoryService) Read(ctx context.Context, key, id, cursor string) (HistoryPage, error) {
-	ctx, view, err := s.panel.historyView(ctx, key, id, false)
-	if err != nil {
-		return HistoryPage{}, err
-	}
-	return view.ListCursor(ctx, cursor)
-}
-
-// Compare compares two event IDs in the active lifetime of a record.
-func (s HistoryService) Compare(ctx context.Context, key, id, from, to string) ([]HistoryChange, error) {
-	ctx, view, err := s.panel.historyView(ctx, key, id, false)
-	if err != nil {
-		return nil, err
-	}
-	return view.Compare(ctx, from, to)
-}
-
-// PreviewRestore returns the permitted changes and the expected current revision.
-func (s HistoryService) PreviewRestore(ctx context.Context, key, id, version string) (RestorePreview, error) {
-	ctx, view, err := s.panel.historyView(ctx, key, id, true)
-	if err != nil {
-		return RestorePreview{}, err
-	}
-	return view.Preview(ctx, version)
-}
-
-// Restore applies only the selected fields through the regular update path.
-func (s HistoryService) Restore(
-	ctx context.Context, key, id string, command RestoreVersionCommand,
-) (resource.UpdateOutcome, error) {
-	ctx, view, err := s.panel.historyView(ctx, key, id, true)
-	if err != nil {
-		return resource.UpdateOutcome{}, err
-	}
-	return view.Restore(ctx, command)
+func (p *Panel) History() history.Service {
+	return auditlog.NewFacadeService(p.historyView, p.auditEvents)
 }

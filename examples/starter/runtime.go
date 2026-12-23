@@ -11,6 +11,7 @@ import (
 	"github.com/assurrussa/flint/examples/starter/bootstrap"
 	bridge "github.com/assurrussa/flint/integrations/gouploads"
 	"github.com/assurrussa/flint/integrations/mediaresizer"
+	"github.com/assurrussa/flint/monitor"
 )
 
 const (
@@ -86,7 +87,7 @@ func (v *videoRuntime) starterOptions(env *config.Env, extras ...flint.Module) l
 	if v.processingOnly {
 		queueTitle = "Photo processing"
 	}
-	options, panel := bootstrap.BuildWithExtras(env, demo, extras, flint.QueueSnapshotSource{
+	options, panel := bootstrap.BuildWithExtras(env, demo, extras, monitor.QueueSnapshotSource{
 		Backend: "Outbox", Title: queueTitle, Read: v.integration.QueueSnapshot,
 	})
 	v.panel = panel
@@ -103,6 +104,6 @@ func (v *videoRuntime) starterOptions(env *config.Env, extras ...flint.Module) l
 	return options
 }
 
-func (v *videoRuntime) readQueueSnapshot(ctx context.Context) (flint.QueueSnapshot, error) {
+func (v *videoRuntime) readQueueSnapshot(ctx context.Context) (monitor.QueueSnapshot, error) {
 	return v.integration.QueueSnapshot(ctx)
 }

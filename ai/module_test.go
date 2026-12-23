@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/access"
 	"github.com/assurrussa/flint/internal/accesscheck"
 	"github.com/assurrussa/flint/mcp"
 	"github.com/assurrussa/flint/resource"
@@ -233,14 +234,14 @@ func TestRevocationDuringSourceRead(t *testing.T) {
 
 type discoveryGrant struct{ permissions map[string]bool }
 
-func (g discoveryGrant) Grants(_ context.Context, key string) ([]flint.ScopeRef, error) {
+func (g discoveryGrant) Grants(_ context.Context, key string) ([]access.ScopeRef, error) {
 	if g.permissions[key] {
-		return []flint.ScopeRef{{Kind: "team", ID: "north"}}, nil
+		return []access.ScopeRef{{Kind: "team", ID: "north"}}, nil
 	}
 	return nil, nil
 }
 
-func (g discoveryGrant) Check(_ context.Context, key string, scopes ...flint.ScopeRef) error {
+func (g discoveryGrant) Check(_ context.Context, key string, scopes ...access.ScopeRef) error {
 	if !g.permissions[key] || len(scopes) != 1 || scopes[0].ID != "north" {
 		return resource.ErrForbidden
 	}

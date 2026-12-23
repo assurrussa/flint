@@ -27,6 +27,8 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/access"
+	"github.com/assurrussa/flint/adminauth"
 	"github.com/assurrussa/flint/examples/starter/bootstrap"
 	"github.com/assurrussa/flint/examples/starter/database/seeders"
 	"github.com/assurrussa/flint/examples/starter/models"
@@ -392,20 +394,20 @@ func testAccessSignIn(t *testing.T, independent, admitted bool) {
 		"APP_KEY": crypt.GenerateKey(crypt.AES256CBC), "APP_ENV": "testing", "APP_URL": "http://127.0.0.1",
 		"DATABASE_URL": "sqlite:" + filepath.Join(t.TempDir(), "starter.sqlite"), "SESSION_DRIVER": "cookie",
 	}))
-	accessCfg := flint.AccessConfig{Headless: true}
+	accessCfg := access.Config{Headless: true}
 	var modules []flint.Module
 	if independent {
-		modules = append(modules, flint.IndependentAuth())
+		modules = append(modules, adminauth.Module())
 	} else {
 		accessCfg.VerifyBootstrapTarget = policies.PanelPrincipal
-		accessCfg.Policies = &flint.AccessPolicies{
-			Admission: func(ctx context.Context, req flint.AdmissionRequest, _ flint.SnapshotView) (flint.AdmissionDecision, error) {
+		accessCfg.Policies = &access.Policies{
+			Admission: func(ctx context.Context, req access.AdmissionRequest, _ access.SnapshotView) (access.AdmissionDecision, error) {
 				err := policies.PanelPrincipal(ctx, req.Principal)
-				return flint.AdmissionDecision{Allowed: err == nil}, err
+				return access.AdmissionDecision{Allowed: err == nil}, err
 			},
 		}
 	}
-	modules = append(modules, flint.Access(accessCfg))
+	modules = append(modules, access.Module(accessCfg))
 	panel := flint.New(flint.Config{}, modules...)
 	options.Packages = []laravel.Package{panel}
 	setup := laraveltest.New(t, options)

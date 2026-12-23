@@ -13,6 +13,8 @@ import (
 	"go.laravel.com/laraveltest"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/access"
+	"github.com/assurrussa/flint/adminauth"
 )
 
 func TestAdministratorDirectoryDatabases(t *testing.T) {
@@ -43,8 +45,8 @@ func TestAdministratorDirectoryDatabases(t *testing.T) {
 func checkAdministratorDirectorySQL(t *testing.T, driver db.Driver, dsn string) {
 	t.Helper()
 	panel := flint.New(flint.Config{BasePath: "/panel"},
-		flint.IndependentAuth(),
-		flint.Access(flint.AccessConfig{Administrators: true}),
+		adminauth.Module(),
+		access.Module(access.Config{Administrators: true}),
 	)
 	options := appearanceAppOptions(t, panel, "dir_sql_")
 	env := map[string]string{

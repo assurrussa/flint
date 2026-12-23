@@ -20,6 +20,7 @@ import (
 	"go.laravel.com/workflow"
 
 	"github.com/assurrussa/flint"
+	flintmonitor "github.com/assurrussa/flint/monitor"
 )
 
 const monitorSummaryPath = monitorPath + "?view=summary"
@@ -60,8 +61,8 @@ func TestWorkflowMonitorSummary(t *testing.T) {
 
 func workflowSummaryHTTP(t *testing.T, variant flint.Client, driver db.Driver, dsn string) {
 	t.Helper()
-	monitor := flint.WorkflowMonitor(flint.WorkflowMonitorConfig{
-		Scenarios: map[string]flint.WorkflowMonitorScenario{
+	monitor := flintmonitor.Workflows(flintmonitor.WorkflowConfig{
+		Scenarios: map[string]flintmonitor.WorkflowScenario{
 			monitorScenario: {Title: "Test invitation"},
 			"test.zero":     {Title: "No executions"},
 		},
@@ -124,8 +125,8 @@ func workflowSummaryHTTP(t *testing.T, variant flint.Client, driver db.Driver, d
 }
 
 func TestWorkflowMonitorSummaryUsesApplicationDefault(t *testing.T) {
-	monitor := flint.WorkflowMonitor(flint.WorkflowMonitorConfig{
-		Scenarios: map[string]flint.WorkflowMonitorScenario{
+	monitor := flintmonitor.Workflows(flintmonitor.WorkflowConfig{
+		Scenarios: map[string]flintmonitor.WorkflowScenario{
 			monitorScenario: {Title: "Test invitation"},
 		},
 		DefaultJournalSummary: true,

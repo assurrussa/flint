@@ -65,6 +65,11 @@ type Service struct {
 	host    Host
 }
 
+// Feature carries the inbox service binder attached before panel compilation.
+type Feature struct {
+	Bind func(Host) *Service
+}
+
 // New snapshots the options before the reusable module is installed in any application.
 func New(options ...Options) (panelweb.Module, func(Host) *Service) {
 	var opts Options

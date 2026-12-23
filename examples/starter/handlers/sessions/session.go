@@ -7,7 +7,7 @@ import (
 	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/adminauth"
 )
 
 type login struct {
@@ -22,7 +22,7 @@ func (f *login) Rules() validation.Rules {
 // Create displays the example host's login form.
 func Create(prefix, signIn, panelHome string) func(*web.Request) *web.Response {
 	return func(r *web.Request) *web.Response {
-		return flint.GuestAuthView(r, prefix, "login", map[string]string{"signInURL": signIn, "panelURL": panelHome})
+		return adminauth.GuestView(r, prefix, "login", map[string]string{"signInURL": signIn, "panelURL": panelHome})
 	}
 }
 

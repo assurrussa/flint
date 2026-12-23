@@ -20,7 +20,7 @@ import (
 
 func demoWorkspace(env *config.Env, independent bool, surfaces demoResourceAvailability, withGallery bool) []flint.Module {
 	var keys []string
-	var widgets []flint.DashboardWidget
+	var widgets []dashboard.Widget
 	if !independent {
 		keys = append(keys, "categories")
 		widgets = append(widgets, dashboard.Activity("category-activity", "Recent category changes").
@@ -62,7 +62,7 @@ func demoWorkspace(env *config.Env, independent bool, surfaces demoResourceAvail
 			Titles(map[string]string{"ru": "Всего файлов"}).
 			ForResource(demoAttachmentKey).Count())
 	}
-	shortcuts := []flint.WidgetItem{
+	shortcuts := []dashboard.WidgetItem{
 		dashboard.Create("demo-products", "Add product", dashboard.Labels(map[string]string{"ru": "Добавить товар"})),
 		dashboard.Create("demo-sellers", "Add seller", dashboard.Labels(map[string]string{"ru": "Добавить продавца"})),
 		dashboard.Create("categories", "Add category", dashboard.Labels(map[string]string{"ru": "Добавить категорию"})),
@@ -105,7 +105,7 @@ func dashboardOrders(r *web.Request) *model.Builder[models.DemoOrder] {
 	return demoCatalogScope(r, model.Query[models.DemoOrder]()).Scope((models.DemoOrder{}).Active)
 }
 
-func orderDistribution(r *web.Request) ([]flint.WidgetItem, error) {
+func orderDistribution(r *web.Request) ([]dashboard.WidgetItem, error) {
 	var rows []struct {
 		Status string
 		Total  int64
@@ -119,11 +119,11 @@ func orderDistribution(r *web.Request) ([]flint.WidgetItem, error) {
 		totals[row.Status] = row.Total
 	}
 	badges := orderStatusBadges()
-	items := make([]flint.WidgetItem, 0, len(badges))
+	items := make([]dashboard.WidgetItem, 0, len(badges))
 	const statusFilter crud.Key[string] = orderStatusKey
 	for _, status := range orderStatuses() {
 		badge := badges[status]
-		items = append(items, flint.WidgetItem{
+		items = append(items, dashboard.WidgetItem{
 			Label: badge.Label, Labels: badge.Labels, Value: totals[status],
 			Link: flint.ResourceLink(demoOrdersKey).Filters(statusFilter.Set(status)),
 		})
@@ -131,7 +131,7 @@ func orderDistribution(r *web.Request) ([]flint.WidgetItem, error) {
 	return items, nil
 }
 
-func recentOrders(r *web.Request) ([]flint.WidgetItem, error) {
+func recentOrders(r *web.Request) ([]dashboard.WidgetItem, error) {
 	var orders []struct {
 		ID     int64
 		Status string
@@ -142,12 +142,12 @@ func recentOrders(r *web.Request) ([]flint.WidgetItem, error) {
 		return nil, err
 	}
 	badges := orderStatusBadges()
-	items := make([]flint.WidgetItem, 0, len(orders))
+	items := make([]dashboard.WidgetItem, 0, len(orders))
 	rubles := strings.NewReplacer(",", "\u00a0", ".", ",", " "+demoCurrency, "\u00a0₽")
 	for _, order := range orders {
 		badge := badges[order.Status]
 		total := number.Cents(order.Total, demoCurrency)
-		items = append(items, flint.WidgetItem{
+		items = append(items, dashboard.WidgetItem{
 			Label:   fmt.Sprintf("#%d · %s", order.ID, badge.Label),
 			Labels:  orderRU(fmt.Sprintf("№%d · %s", order.ID, badge.Labels["ru"])),
 			Detail:  strings.ReplaceAll(total, ",", ""),
@@ -159,7 +159,7 @@ func recentOrders(r *web.Request) ([]flint.WidgetItem, error) {
 
 // Limit this feed to recent changes of the team's last 20 categories. Removed
 // categories and changes to categories outside this scope are never named.
-func categoryActivity(r *web.Request) ([]flint.WidgetItem, error) {
+func categoryActivity(r *web.Request) ([]dashboard.WidgetItem, error) {
 	categories, err := policies.CategoryScope(r, model.Query[models.Category]()).OrderByDesc("id").Limit(20).Get(r)
 	if err != nil || len(categories) == 0 {
 		return nil, err
@@ -174,14 +174,14 @@ func categoryActivity(r *web.Request) ([]flint.WidgetItem, error) {
 	if err != nil {
 		return nil, err
 	}
-	result := make([]flint.WidgetItem, 0, len(changes))
+	result := make([]dashboard.WidgetItem, 0, len(changes))
 	for _, item := range changes {
-		result = append(result, flint.WidgetItem{Label: names[item.CategoryID], Detail: item.Operation})
+		result = append(result, dashboard.WidgetItem{Label: names[item.CategoryID], Detail: item.Operation})
 	}
 	return result, nil
 }
 
-func categoryDistribution(r *web.Request) ([]flint.WidgetItem, error) {
+func categoryDistribution(r *web.Request) ([]dashboard.WidgetItem, error) {
 	count := func(enabled bool) (int, error) {
 		return policies.CategoryScope(r, model.Query[models.Category]()).WhereEq("enabled", enabled).Count(r)
 	}
@@ -193,7 +193,7 @@ func categoryDistribution(r *web.Request) ([]flint.WidgetItem, error) {
 	if err != nil {
 		return nil, err
 	}
-	return []flint.WidgetItem{
+	return []dashboard.WidgetItem{
 		{Label: "Active", Labels: map[string]string{"ru": "Активные"}, Value: int64(active)},
 		{Label: "Inactive", Labels: map[string]string{"ru": "Отключённые"}, Value: int64(inactive)},
 	}, nil

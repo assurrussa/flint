@@ -11,6 +11,8 @@ import (
 	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/resource"
 	"github.com/assurrussa/flint/resource/fields"
+	"github.com/assurrussa/flint/access"
+	"github.com/assurrussa/flint/adminauth"
 )
 
 // Seller is the parent relation model used by [Product].
@@ -142,8 +144,8 @@ func StorePriceBatchEdit(policy StorePricePolicy) flint.Registration {
 // AccessPanel constructs the panel snippet from the Russian access guide.
 func AccessPanel(cfg flint.Config) *flint.Panel {
 	return flint.New(cfg, flint.Shell(
-		flint.IndependentAuth(),
-		flint.Access(flint.AccessConfig{Administrators: true}),
+		adminauth.Module(),
+		access.Module(access.Config{Administrators: true}),
 		flint.RolePreview(),
 	)...)
 }
@@ -155,12 +157,12 @@ func IndependentAuthPanel(clientFS fs.FS) *flint.Panel {
 		ClientFS: clientFS,
 		BasePath: "/admin",
 	}, flint.Shell(
-		flint.IndependentAuth(flint.IndependentAuthConfig{
-			Security: flint.AdminSecurityConfig{
-				MFA: flint.MFARequired,
+		adminauth.Module(adminauth.Config{
+			Security: adminauth.SecurityConfig{
+				MFA: adminauth.MFARequired,
 			},
 		}),
-		flint.Access(flint.AccessConfig{Administrators: true}),
+		access.Module(access.Config{Administrators: true}),
 	)...)
 }
 

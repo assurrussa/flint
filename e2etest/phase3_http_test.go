@@ -13,6 +13,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/access"
 	"github.com/assurrussa/flint/resource"
 	"github.com/assurrussa/flint/resource/fields"
 )
@@ -73,10 +74,10 @@ func TestPhase3HTTPForceDeleteSummariesAndEffectAction(t *testing.T) {
 		BulkForceDelete: true,
 		Fields: []flint.Field{
 			fields.Text("title", "Title", fields.Editable()),
-			fields.Integer("amount", "Amount", fields.Editable(), fields.Summarize(flint.SummarySum, flint.SummaryCount)),
+			fields.Integer("amount", "Amount", fields.Editable(), fields.Summarize(resource.SummarySum, resource.SummaryCount)),
 		},
 	}
-	reg := flint.Model(def.WithOptions(flint.ModelOptions[phase3HTTPOrder]{
+	reg := flint.Model(withOptions(def, modelOptions[phase3HTTPOrder]{
 		Scope:     flint.AllRows[phase3HTTPOrder],
 		Authorize: func(context.Context, flint.ResourceOperation, *phase3HTTPOrder) error { return nil },
 		Actions:   []flint.RecordAction[phase3HTTPOrder]{sendReceipt},
@@ -167,16 +168,16 @@ func TestPhase3HTTPRolePreviewBlocksEffectChoicesAndForceDelete(t *testing.T) {
 			return flint.ActionEffect{Notice: "Sent"}, nil
 		})
 
-	ordersReg := flint.Model(flint.Resource[phase3HTTPOrder]{
+	ordersReg := flint.Model(withOptions(flint.Resource[phase3HTTPOrder]{
 		Key: "orders", Title: "Orders",
 		Concurrency: flint.Concurrency{RevisionColumn: "revision"},
 		SoftDelete:  true,
 		ForceDelete: true,
 		Fields: []flint.Field{
 			fields.Text("title", "Title", fields.Editable()),
-			fields.Integer("amount", "Amount", fields.Editable(), fields.Summarize(flint.SummarySum)),
+			fields.Integer("amount", "Amount", fields.Editable(), fields.Summarize(resource.SummarySum)),
 		},
-	}.WithOptions(flint.ModelOptions[phase3HTTPOrder]{
+	}, modelOptions[phase3HTTPOrder]{
 		Scope:     flint.AllRows[phase3HTTPOrder],
 		Authorize: func(context.Context, flint.ResourceOperation, *phase3HTTPOrder) error { return nil },
 		Actions:   []flint.RecordAction[phase3HTTPOrder]{sendReceipt},
@@ -194,14 +195,14 @@ func TestPhase3HTTPRolePreviewBlocksEffectChoicesAndForceDelete(t *testing.T) {
 		}
 		return flint.Principal{Namespace: "test", Subject: sub}, true, nil
 	}
-	accessCfg := flint.AccessConfig{
+	accessCfg := access.Config{
 		RefreshInterval: time.Hour,
 		Headless:        true,
-		Source: &accessFixtureSource{snapshot: flint.AccessSnapshot{
+		Source: &accessFixtureSource{snapshot: access.Snapshot{
 			Generation: 1,
 			Members:    []flint.Principal{owner},
 			Superusers: []flint.Principal{owner},
-			Roles: []flint.AccessRole{
+			Roles: []access.Role{
 				{
 					ID:          "viewer",
 					Name:        "Viewer",
@@ -210,7 +211,7 @@ func TestPhase3HTTPRolePreviewBlocksEffectChoicesAndForceDelete(t *testing.T) {
 			},
 		}},
 	}
-	panel := flint.New(cfg, flint.Access(accessCfg), flint.RolePreview(), flint.CRUD(ordersReg))
+	panel := flint.New(cfg, access.Module(accessCfg), flint.RolePreview(), flint.CRUD(ordersReg))
 	app := laraveltest.New(t, appearanceAppOptions(t, panel, "p3_preview_"))
 	app.Command("migrate --force").AssertSuccessful()
 	if err := panel.Access().Start(app.Context()); err != nil {

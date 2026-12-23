@@ -17,6 +17,8 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/access"
+	flinthistory "github.com/assurrussa/flint/history"
 	"github.com/assurrussa/flint/resource"
 	"github.com/assurrussa/flint/resource/fields"
 )
@@ -48,7 +50,8 @@ func historyResourceOn(conn *db.DB) flint.Registration {
 		}
 		return resource.ErrForbidden
 	}
-	history := flint.History[historyProduct]().Fields("price", "name").AuthorizeView(allow).AllowRestore().AuthorizeRestore(allow).
+	history := flinthistory.For[historyProduct]().Fields("price", "name").
+		AuthorizeView(allow).AllowRestore().AuthorizeRestore(allow).
 		Scope(func(_ context.Context, row historyProduct) (string, error) { return "team/" + row.Team, nil })
 	if conn != nil {
 		history.ConnectionName("catalog").TrackViews().When(func(ctx context.Context, _, _ string) bool {
@@ -98,17 +101,17 @@ func newHistoryFixture(t *testing.T, enabled bool) historyFixture {
 	return historyFixtureOn(t, enabled, nil)
 }
 
-func historyFixtureOn(t *testing.T, enabled bool, conn *db.DB, databases ...flint.AuditSource) historyFixture {
+func historyFixtureOn(t *testing.T, enabled bool, conn *db.DB, databases ...flinthistory.AuditSource) historyFixture {
 	t.Helper()
 	actor := flint.Principal{Namespace: "staff", Subject: "staff"}
 	reader := flint.Principal{Namespace: "staff", Subject: "reader"}
-	source := &accessFixtureSource{snapshot: flint.AccessSnapshot{
+	source := &accessFixtureSource{snapshot: access.Snapshot{
 		Generation: 1, Members: []flint.Principal{actor, reader},
-		Roles: []flint.AccessRole{
+		Roles: []access.Role{
 			{ID: "editor", Name: "Editor", Permissions: []string{
 				flint.ResourcePermission("products", resource.List), flint.ResourcePermission("products", resource.Update),
 			}},
-		}, Assignments: []flint.AccessAssignment{{Principal: actor, RoleID: "editor"}, {Principal: reader, RoleID: "editor"}},
+		}, Assignments: []access.Assignment{{Principal: actor, RoleID: "editor"}, {Principal: reader, RoleID: "editor"}},
 	}}
 	cfg := flint.Config{
 		BasePath: "/manage",
@@ -126,21 +129,21 @@ func historyFixtureOn(t *testing.T, enabled bool, conn *db.DB, databases ...flin
 		Authorize: func(context.Context, audit.Entry) error { return nil },
 	})
 	modules := []flint.Module{
-		flint.Access(flint.AccessConfig{Headless: true, Source: source}), flint.Dashboard(), flint.CRUD(historyResourceOn(conn)),
+		access.Module(access.Config{Headless: true, Source: source}), flint.Dashboard(), flint.CRUD(historyResourceOn(conn)),
 	}
 	if enabled {
 		cfg.Journal = j
-		source.snapshot.Roles = append(source.snapshot.Roles, flint.AccessRole{
-			ID: "preview", Name: "Preview", Permissions: []string{flint.AccessPreview},
+		source.snapshot.Roles = append(source.snapshot.Roles, access.Role{
+			ID: "preview", Name: "Preview", Permissions: []string{access.Preview},
 		})
-		source.snapshot.Assignments = append(source.snapshot.Assignments, flint.AccessAssignment{Principal: actor, RoleID: "preview"})
-		source.snapshot.Roles = append(source.snapshot.Roles, flint.AccessRole{
-			ID: "audit", Name: "Audit", Permissions: []string{flint.AuditView},
+		source.snapshot.Assignments = append(source.snapshot.Assignments, access.Assignment{Principal: actor, RoleID: "preview"})
+		source.snapshot.Roles = append(source.snapshot.Roles, access.Role{
+			ID: "audit", Name: "Audit", Permissions: []string{flinthistory.AuditView},
 		})
-		source.snapshot.Assignments = append(source.snapshot.Assignments, flint.AccessAssignment{
-			Principal: actor, RoleID: "audit", Scope: flint.ScopeRef{Kind: "team", ID: "north"},
+		source.snapshot.Assignments = append(source.snapshot.Assignments, access.Assignment{
+			Principal: actor, RoleID: "audit", Scope: access.ScopeRef{Kind: "team", ID: "north"},
 		})
-		modules = append(modules, flint.AuditLogFrom(databases...), flint.RolePreview())
+		modules = append(modules, flinthistory.AuditFrom(databases...), flint.RolePreview())
 	}
 	p := flint.New(cfg, modules...)
 	opts := appearanceAppOptions(t, p, "fixture_")
@@ -231,7 +234,7 @@ func checkHistoryRestore(t *testing.T, h historyFixture, key string) {
 	if err != nil || preview.Revision != "3" || len(preview.Changes) != 2 {
 		t.Fatalf("preview: %+v %v", preview, err)
 	}
-	cmd := flint.RestoreVersionCommand{Version: key, Revision: preview.Revision, Fields: []string{"secret"}}
+	cmd := flinthistory.RestoreCommand{Version: key, Revision: preview.Revision, Fields: []string{"secret"}}
 	if _, err := h.panel.History().Restore(ctx, "products", "1", cmd); !errors.Is(err, resource.ErrInvalidQuery) {
 		t.Fatalf("hidden: %v", err)
 	}
@@ -248,14 +251,14 @@ func checkHistoryRestore(t *testing.T, h historyFixture, key string) {
 	if _, err = h.panel.History().Restore(ctx, "products", "1", cmd); !errors.As(err, &conflict) {
 		t.Fatalf("stale: %v", err)
 	}
-	log, err := h.panel.History().AuditEvents(ctx, flint.AuditFilter{Resource: "products", Limit: 2})
+	log, err := h.panel.History().AuditEvents(ctx, flinthistory.AuditFilter{Resource: "products", Limit: 2})
 	if err != nil || len(log.Entries) != 2 || log.Entries[0].Kind != "record.version_restored" ||
 		!log.Entries[0].Version || log.Entries[0].RestoredFrom != "" || log.Next == "" {
 		t.Fatalf("audit: %+v %v", log, err)
 	}
 	h.client.GetJSON("/manage/products/1/history").AssertOK().
 		AssertJSONPath("entries.0.restoredFrom", "2").AssertDontSee("source_event_id")
-	log, err = h.panel.History().AuditEvents(ctx, flint.AuditFilter{Action: "restore_version"})
+	log, err = h.panel.History().AuditEvents(ctx, flinthistory.AuditFilter{Action: "restore_version"})
 	if err != nil || len(log.Entries) != 1 || log.Entries[0].RestoredFrom != "" {
 		t.Fatalf("source outside the visible audit page: %+v %v", log, err)
 	}
@@ -322,7 +325,7 @@ func TestHistoryScopesBeforePagination(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	page, err := h.panel.History().AuditEvents(h.actor(), flint.AuditFilter{Limit: 1})
+	page, err := h.panel.History().AuditEvents(h.actor(), flinthistory.AuditFilter{Limit: 1})
 	if err != nil || len(page.Entries) != 1 || page.Entries[0].Actor != "site/mine" {
 		t.Fatalf("first: %+v %v", page, err)
 	}
@@ -330,7 +333,7 @@ func TestHistoryScopesBeforePagination(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	page, err = h.panel.History().AuditEvents(h.actor(), flint.AuditFilter{Limit: 1, Cursor: cursor})
+	page, err = h.panel.History().AuditEvents(h.actor(), flinthistory.AuditFilter{Limit: 1, Cursor: cursor})
 	if err != nil || len(page.Entries) != 1 || page.Next != "" || page.Entries[0].Actor != "site/staff" {
 		t.Fatalf("second: %+v %v", page, err)
 	}
@@ -339,7 +342,7 @@ func TestHistoryScopesBeforePagination(t *testing.T) {
 	if _, err := db.Exec(h.actor(), "UPDATE history_products SET team='south' WHERE id=1"); err != nil {
 		t.Fatal(err)
 	}
-	page, err = h.panel.History().AuditEvents(h.actor(), flint.AuditFilter{})
+	page, err = h.panel.History().AuditEvents(h.actor(), flinthistory.AuditFilter{})
 	if err != nil || len(page.Entries) != 0 {
 		t.Fatalf("left scope: %+v %v", page, err)
 	}
@@ -382,7 +385,7 @@ func TestHistoryNeverRestoresAnExternalMask(t *testing.T) {
 	if err != nil || len(preview.Changes) != 1 || preview.Changes[0].Key != "price" {
 		t.Fatalf("changes: %+v %v", preview, err)
 	}
-	_, err = h.panel.History().Restore(ctx, "products", "1", flint.RestoreVersionCommand{
+	_, err = h.panel.History().Restore(ctx, "products", "1", flinthistory.RestoreCommand{
 		Version: page.Entries[0].ID, Fields: []string{"name"}, Revision: preview.Revision,
 	})
 	if !errors.Is(err, resource.ErrInvalidQuery) {

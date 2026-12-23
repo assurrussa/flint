@@ -16,8 +16,8 @@ import (
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/model"
 
-	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/examples/starter/models"
+	"github.com/assurrussa/flint/operations"
 )
 
 func checkDemoProductImport(t *testing.T, app *laraveltest.Client, browser starterBrowser, token string) {
@@ -179,10 +179,10 @@ func checkImportTextLimits(t *testing.T, browser starterBrowser, token string) {
 	}
 }
 
-func importResult(t *testing.T, response starterResponse) flint.ImportPreview {
+func importResult(t *testing.T, response starterResponse) operations.ImportPreview {
 	t.Helper()
 	response.wantStatus(t, http.StatusOK)
-	var result flint.ImportPreview
+	var result operations.ImportPreview
 	if err := json.Unmarshal([]byte(response.body), &result); err != nil {
 		t.Fatal(err)
 	}

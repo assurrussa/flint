@@ -9,6 +9,8 @@ import (
 
 	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/form"
+	"github.com/assurrussa/flint/profile"
+	"github.com/assurrussa/flint/resource"
 	"github.com/assurrussa/flint/resource/fields"
 )
 
@@ -43,18 +45,18 @@ func TestErgonomicAliasesDeclareResourceWithTwoImports(t *testing.T) {
 		},
 		Presentation: flint.Presentation{
 			Edit: flint.ModeDrawer,
-			Tabs: []flint.FormTab{{
+			Tabs: []resource.FormTab{{
 				Key:   "main",
 				Title: "Main",
-				Sections: []flint.FormSection{{
+				Sections: []resource.FormSection{{
 					Key:     "meta",
 					Title:   "Meta",
 					Columns: 2,
 					Fields:  []string{"title", "status", "views"},
 				}},
 			}},
-			Rules: map[string]flint.FieldRules{
-				"views": {VisibleWhen: flint.Equal("status", "published")},
+			Rules: map[string]resource.FieldRules{
+				"views": {VisibleWhen: resource.Equal("status", "published")},
 			},
 		},
 		Fields: fields.Merge(
@@ -65,7 +67,7 @@ func TestErgonomicAliasesDeclareResourceWithTwoImports(t *testing.T) {
 					{Value: "draft", Label: "Draft"},
 					{Value: "published", Label: "Published"},
 				}, fields.ColSpan(1)),
-				fields.Integer("views", "Views", fields.ColSpan(1), fields.Summarize(flint.SummarySum, flint.SummaryAvg)),
+				fields.Integer("views", "Views", fields.ColSpan(1), fields.Summarize(resource.SummarySum, resource.SummaryAvg)),
 			),
 		),
 	})
@@ -91,7 +93,7 @@ func TestErgonomicAliasesDeclareResourceWithTwoImports(t *testing.T) {
 func TestProfileFieldsFromFormAdapter(t *testing.T) {
 	t.Parallel()
 
-	sec, err := flint.ProfileSectionFromForm("work", "Work details",
+	sec, err := profile.SectionFromForm("work", "Work details",
 		form.Text("job_title", "Job title").Placeholder("Staff Engineer").Hint("Shown in team directory"),
 		form.Textarea("bio", "Bio"),
 		form.Select("dept", "Department", form.Choice{Value: "eng", Label: "Engineering"}),
@@ -104,21 +106,21 @@ func TestProfileFieldsFromFormAdapter(t *testing.T) {
 	if sec.Key != "work" || len(sec.Fields) != 5 {
 		t.Fatalf("unexpected section: %+v", sec)
 	}
-	if sec.Fields[0].Kind != flint.ProfileText || sec.Fields[0].Placeholder != "Staff Engineer" ||
+	if sec.Fields[0].Kind != profile.Text || sec.Fields[0].Placeholder != "Staff Engineer" ||
 		sec.Fields[0].Help != "Shown in team directory" {
 		t.Fatalf("unexpected text field: %+v", sec.Fields[0])
 	}
-	if sec.Fields[1].Kind != flint.ProfileTextarea ||
-		sec.Fields[2].Kind != flint.ProfileSelect || len(sec.Fields[2].Options) != 1 ||
-		sec.Fields[3].Kind != flint.ProfileBoolean ||
-		sec.Fields[4].Kind != flint.ProfileDate {
+	if sec.Fields[1].Kind != profile.Textarea ||
+		sec.Fields[2].Kind != profile.Select || len(sec.Fields[2].Options) != 1 ||
+		sec.Fields[3].Kind != profile.Boolean ||
+		sec.Fields[4].Kind != profile.Date {
 		t.Fatalf("unexpected converted kinds: %+v", sec.Fields)
 	}
 
-	if _, err := flint.ProfileFieldFromForm(form.KeyValue("meta", "Meta")); err == nil {
+	if _, err := profile.FieldFromForm(form.KeyValue("meta", "Meta")); err == nil {
 		t.Fatal("expected unsupported form.KeyValue to fail ProfileFieldFromForm")
 	}
-	if _, err := flint.ProfileFieldFromForm(form.Color("accent", "Accent")); err == nil {
+	if _, err := profile.FieldFromForm(form.Color("accent", "Accent")); err == nil {
 		t.Fatal("expected unsupported form.Color inputType to fail ProfileFieldFromForm")
 	}
 }

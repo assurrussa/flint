@@ -20,15 +20,18 @@ import (
 	"go.laravel.com/webtest"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/access"
+	flintadminauth "github.com/assurrussa/flint/adminauth"
+	"github.com/assurrussa/flint/inbox"
 	"github.com/assurrussa/flint/internal/adminauth"
 	"github.com/assurrussa/flint/internal/panel"
 )
 
 const policyPrefix = "pol_"
 
-func policyBrowser(t *testing.T, cfg flint.AdminSecurityConfig, modules ...flint.Module) *laraveltest.Client {
+func policyBrowser(t *testing.T, cfg flintadminauth.SecurityConfig, modules ...flint.Module) *laraveltest.Client {
 	t.Helper()
-	all := append([]flint.Module{flint.IndependentAuth(flint.IndependentAuthConfig{Security: cfg})}, modules...)
+	all := append([]flint.Module{flintadminauth.Module(flintadminauth.Config{Security: cfg})}, modules...)
 	panel := flint.New(flint.Config{}, all...)
 	return startPolicyBrowser(t, appearanceAppOptions(t, panel, policyPrefix), false)
 }
@@ -117,8 +120,8 @@ func TestLocalSessionDeadlines(t *testing.T) {
 	const rememberLife = 4 * 24 * time.Hour
 	for _, backend := range sessionDatabases() {
 		t.Run(backend.name, func(t *testing.T) {
-			panel := flint.New(flint.Config{}, flint.IndependentAuth(flint.IndependentAuthConfig{
-				Security: flint.AdminSecurityConfig{RememberDuration: rememberLife},
+			panel := flint.New(flint.Config{}, flintadminauth.Module(flintadminauth.Config{
+				Security: flintadminauth.SecurityConfig{RememberDuration: rememberLife},
 			}))
 			verifyLocalSessionDeadlines(t, startPolicyBrowser(t, backend.options(t, panel), true), rememberLife)
 		})
@@ -171,17 +174,17 @@ func verifyLocalSessionDeadlines(t *testing.T, app *laraveltest.Client, remember
 func TestPanelDocumentNavigationRefreshesLocalSession(t *testing.T) {
 	viewer := flint.Principal{Namespace: panel.AdminNamespace, Subject: "1"}
 	p := flint.New(flint.Config{},
-		flint.IndependentAuth(),
-		flint.Access(flint.AccessConfig{Headless: true, Source: &accessFixtureSource{snapshot: flint.AccessSnapshot{
+		flintadminauth.Module(),
+		access.Module(access.Config{Headless: true, Source: &accessFixtureSource{snapshot: access.Snapshot{
 			Generation: 1, Members: []flint.Principal{viewer}, Superusers: []flint.Principal{viewer},
-			Roles: []flint.AccessRole{{ID: "reader", Name: "Reader"}},
+			Roles: []access.Role{{ID: "reader", Name: "Reader"}},
 		}}}),
-		flint.NotificationPreferences(flint.NotificationPreferencesConfig{
-			Kinds: []flint.NotificationKind{{
-				ID: "report", Title: "Report", Channels: []string{flint.NotificationMail}, Default: flint.NotificationMail,
+		inbox.Preferences(inbox.PreferencesConfig{
+			Kinds: []inbox.Kind{{
+				ID: "report", Title: "Report", Channels: []string{inbox.Mail}, Default: inbox.Mail,
 			}},
-			VerifiedContacts: func(context.Context, flint.Principal) (map[string]flint.NotificationContact, error) {
-				return map[string]flint.NotificationContact{}, nil
+			VerifiedContacts: func(context.Context, flint.Principal) (map[string]inbox.Contact, error) {
+				return map[string]inbox.Contact{}, nil
 			},
 		}),
 		flint.RolePreview(), flint.Settings(), flint.Locale(),
@@ -240,7 +243,7 @@ func TestReturnToOnceAfterLocalLogin(t *testing.T) {
 			return web.Text("record").WithStatus(status)
 		}},
 	}}
-	app := policyBrowser(t, flint.AdminSecurityConfig{}, module)
+	app := policyBrowser(t, flintadminauth.SecurityConfig{}, module)
 	client := app.Client.WithoutRedirects()
 	target := "/admin/records/42/edit?page=2"
 	entry := recoveryLogin + "?" + url.Values{"return_to": {target + "#details"}}.Encode()
@@ -286,7 +289,7 @@ func TestReturnToSortedListAfterLocalLogin(t *testing.T) {
 			return web.Text(r.URL.RawQuery)
 		}},
 	}}
-	client := policyBrowser(t, flint.AdminSecurityConfig{}, module).Client.WithoutRedirects()
+	client := policyBrowser(t, flintadminauth.SecurityConfig{}, module).Client.WithoutRedirects()
 	const query = "filter.active=true&page=2&sort=-displayName"
 	const target = "/admin/sorted?" + query
 	entry := recoveryLogin + "?" + url.Values{"return_to": {target}}.Encode()
@@ -301,7 +304,7 @@ func TestReturnToSortedListAfterLocalLogin(t *testing.T) {
 }
 
 func TestReturnToAccountSettings(t *testing.T) {
-	app := policyBrowser(t, flint.AdminSecurityConfig{})
+	app := policyBrowser(t, flintadminauth.SecurityConfig{})
 	client := app.Client.WithoutRedirects()
 	const target = "/admin/auth/account?section=security"
 	sendAdminCookieRequest(t, client, http.MethodGet, target, nil).
@@ -319,7 +322,7 @@ func TestReturnToAccountSettings(t *testing.T) {
 
 func TestRememberRequiresCompletedMFA(t *testing.T) {
 	const factorPath = "/admin/auth/factor"
-	app := policyBrowser(t, flint.AdminSecurityConfig{MFA: flint.MFARequired})
+	app := policyBrowser(t, flintadminauth.SecurityConfig{MFA: flintadminauth.MFARequired})
 	client := app.Client.WithoutRedirects()
 	const target = "/admin/settings/profile#profile-details"
 	login := policyLogin(t, client, recoveryLogin+"?return_to="+url.QueryEscape(target), true).AssertRedirect(factorPath)

@@ -14,6 +14,7 @@ import (
 	"go.laravel.com/laraveltest"
 
 	"github.com/assurrussa/flint"
+	flintadminauth "github.com/assurrussa/flint/adminauth"
 	"github.com/assurrussa/flint/internal/adminauth"
 	"github.com/assurrussa/flint/internal/panelstore"
 )
@@ -24,11 +25,11 @@ const (
 	socialSubject = "stable-id"
 )
 
-func socialFixture(t *testing.T, policy flint.MFAPolicy, enroll, verified bool) (
+func socialFixture(t *testing.T, policy flintadminauth.MFAPolicy, enroll, verified bool) (
 	*laraveltest.Client, context.Context, adminauth.Account, string,
 ) {
 	t.Helper()
-	provider := flint.SocialProvider{Driver: social.GitHub, Label: "GitHub"}
+	provider := flintadminauth.SocialProvider{Driver: social.GitHub, Label: "GitHub"}
 	if verified {
 		provider.VerifyMFA = func(_ context.Context, subject string, token social.Token) (bool, error) {
 			if subject != socialSubject || token.Access != "this-exchange" {
@@ -37,11 +38,11 @@ func socialFixture(t *testing.T, policy flint.MFAPolicy, enroll, verified bool) 
 			return true, nil
 		}
 	}
-	settings := flint.AdminSecurityConfig{MFA: policy}
-	providers := []flint.SocialProvider{provider}
-	module := flint.IndependentAuth(flint.IndependentAuthConfig{SocialProviders: providers, Security: settings})
+	settings := flintadminauth.SecurityConfig{MFA: policy}
+	providers := []flintadminauth.SocialProvider{provider}
+	module := flintadminauth.Module(flintadminauth.Config{SocialProviders: providers, Security: settings})
 	// Changing the caller's list after registration must not change the login policy.
-	providers[0] = flint.SocialProvider{}
+	providers[0] = flintadminauth.SocialProvider{}
 	panel := flint.New(flint.Config{}, module)
 	app := newRealtimeSSOBrowser(t, panel, recoveryEmail)
 	if err := panel.Auth().ReadySSO(app.Context()); err != nil {
@@ -78,19 +79,19 @@ func socialFixture(t *testing.T, policy flint.MFAPolicy, enroll, verified bool) 
 func TestSocialMFA(t *testing.T) {
 	for _, tc := range []struct {
 		name             string
-		mode             flint.MFAPolicy
+		mode             flintadminauth.MFAPolicy
 		enroll, verified bool
 		target           string
 	}{
-		{"off", flint.MFAOff, false, false, "/admin"},
-		{"off-enrolled", flint.MFAOff, true, false, "/admin"},
-		{"optional", flint.MFAOptional, false, false, "/admin"},
-		{"optional-local", flint.MFAOptional, true, false, realtimeFactorEndpoint},
-		{"optional-external", flint.MFAOptional, true, true, "/admin"},
-		{"required-no-factor", flint.MFARequired, false, false, ""},
-		{"required-local", flint.MFARequired, true, false, realtimeFactorEndpoint},
-		{"required-external", flint.MFARequired, false, true, "/admin"},
-		{"required-both", flint.MFARequired, true, true, "/admin"},
+		{"off", flintadminauth.MFAOff, false, false, "/admin"},
+		{"off-enrolled", flintadminauth.MFAOff, true, false, "/admin"},
+		{"optional", flintadminauth.MFAOptional, false, false, "/admin"},
+		{"optional-local", flintadminauth.MFAOptional, true, false, realtimeFactorEndpoint},
+		{"optional-external", flintadminauth.MFAOptional, true, true, "/admin"},
+		{"required-no-factor", flintadminauth.MFARequired, false, false, ""},
+		{"required-local", flintadminauth.MFARequired, true, false, realtimeFactorEndpoint},
+		{"required-external", flintadminauth.MFARequired, false, true, "/admin"},
+		{"required-both", flintadminauth.MFARequired, true, true, "/admin"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			app, ctx, a, recovery := socialFixture(t, tc.mode, tc.enroll, tc.verified)
@@ -110,7 +111,7 @@ func TestSocialMFA(t *testing.T) {
 				form := url.Values{"_token": {page.Request.Session().Token()}, "action": {"confirm"}, "code": {recovery}}
 				sendAdminCookieRequest(t, client, http.MethodPost, realtimeAuthEndpoint, form, active).AssertForbidden()
 				sendAdminCookieRequest(t, client, http.MethodGet, "/admin", nil, active).AssertRedirect(recoveryLogin)
-				if tc.mode == flint.MFAOptional {
+				if tc.mode == flintadminauth.MFAOptional {
 					if err := adminauth.UnlinkSSO(ctx, adminauth.Settings{}, a, "github", recoveryPassword, ""); err != nil {
 						t.Fatal(err)
 					}
@@ -134,7 +135,7 @@ func TestSocialMFA(t *testing.T) {
 
 func TestSocialExpiredAndInvalidEvidence(t *testing.T) {
 	t.Parallel()
-	app, _, account, _ := socialFixture(t, flint.MFARequired, false, true)
+	app, _, account, _ := socialFixture(t, flintadminauth.MFARequired, false, true)
 	for _, id := range []string{"", socialSubject, "other"} {
 		client := app.FakeSocial(social.GitHub, &social.Profile{ID: id, Email: account.Email, EmailVerified: true}).
 			Client.WithoutRedirects()
@@ -150,7 +151,7 @@ func TestSocialExpiredAndInvalidEvidence(t *testing.T) {
 
 func TestSocialProviderRetirement(t *testing.T) {
 	t.Parallel()
-	app, ctx, a, _ := socialFixture(t, flint.MFAOff, false, false)
+	app, ctx, a, _ := socialFixture(t, flintadminauth.MFAOff, false, false)
 	client := app.FakeSocial(social.GitHub, &social.Profile{ID: socialSubject}).Client.WithoutRedirects()
 	begin := func() *http.Cookie {
 		return flintWireCookie(t, sendAdminCookieRequest(t, client, http.MethodGet, socialStart, nil))
@@ -178,11 +179,11 @@ func TestExternalLoginRequiresCurrentEmail(t *testing.T) {
 	for _, key := range []string{"default", "github"} {
 		t.Run(key, func(t *testing.T) {
 			box := make(accountRecoveryMailbox, 8)
-			provider := flint.SocialProvider{Driver: social.GitHub, Label: "GitHub"}
-			settings := flint.AdminSecurityConfig{EmailVerification: flint.EmailVerificationRequired, Mail: box}
-			panel := flint.New(flint.Config{}, flint.IndependentAuth(flint.IndependentAuthConfig{
-				Providers:       []flint.SSOProvider{{Key: "default", Label: "SSO", Adapter: &testSSOProvider{mfa: true}}},
-				SocialProviders: []flint.SocialProvider{provider}, Security: settings,
+			provider := flintadminauth.SocialProvider{Driver: social.GitHub, Label: "GitHub"}
+			settings := flintadminauth.SecurityConfig{EmailVerification: flintadminauth.EmailVerificationRequired, Mail: box}
+			panel := flint.New(flint.Config{}, flintadminauth.Module(flintadminauth.Config{
+				Providers:       []flintadminauth.SSOProvider{{Key: "default", Label: "SSO", Adapter: &testSSOProvider{mfa: true}}},
+				SocialProviders: []flintadminauth.SocialProvider{provider}, Security: settings,
 			}))
 			app := newRealtimeSSOBrowser(t, panel, recoveryEmail)
 			ctx, cancel := context.WithCancel(panelstore.WithPrefix(app.Context(), "test_realtime_sso_"))
@@ -210,7 +211,7 @@ func TestExternalLoginRequiresCurrentEmail(t *testing.T) {
 				Client.WithoutRedirects()
 			start, callback := socialStart, socialReturn
 			if key == "default" {
-				start, callback = ssotestPath, flint.AdminSSOCallback
+				start, callback = ssotestPath, flintadminauth.SSOCallback
 			}
 			guest := flintWireCookie(t, sendAdminCookieRequest(t, client, http.MethodGet, start, nil))
 			if key == "default" {
@@ -241,8 +242,8 @@ func TestExternalLoginRequiresCurrentEmail(t *testing.T) {
 func TestSocialBuiltinsRejectApplicationOverrides(t *testing.T) {
 	t.Parallel()
 	for _, driver := range []social.Provider{social.Google, social.GitHub, social.Microsoft} {
-		panel := flint.New(flint.Config{}, flint.IndependentAuth(flint.IndependentAuthConfig{
-			SocialProviders: []flint.SocialProvider{{Driver: driver, Label: "Login"}},
+		panel := flint.New(flint.Config{}, flintadminauth.Module(flintadminauth.Config{
+			SocialProviders: []flintadminauth.SocialProvider{{Driver: driver, Label: "Login"}},
 		}))
 		err := panel.Run(laravel.Options{SocialProviders: map[social.Provider]social.OAuth2{
 			driver: {User: social.UserInfo("https://other.example/userinfo")},

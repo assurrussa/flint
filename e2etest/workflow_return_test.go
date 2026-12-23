@@ -11,13 +11,16 @@ import (
 	"go.laravel.com/workflow"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/access"
+	"github.com/assurrussa/flint/adminauth"
+	"github.com/assurrussa/flint/monitor"
 )
 
 func TestReturnToWorkflowViewsAfterLocalLogin(t *testing.T) {
 	const otherPage = "Flint/Resources/Index"
-	panel := flint.New(flint.Config{}, flint.IndependentAuth(), flint.Access(flint.AccessConfig{Headless: true}),
-		flint.WorkflowMonitor(flint.WorkflowMonitorConfig{
-			Scenarios:             map[string]flint.WorkflowMonitorScenario{monitorScenario: {Title: "Test invitation"}},
+	panel := flint.New(flint.Config{}, adminauth.Module(), access.Module(access.Config{Headless: true}),
+		monitor.Workflows(monitor.WorkflowConfig{
+			Scenarios:             map[string]monitor.WorkflowScenario{monitorScenario: {Title: "Test invitation"}},
 			DefaultJournalSummary: true,
 		}),
 		flint.Module{ID: "test.other", Pages: []string{otherPage}, Routes: []flint.Route{

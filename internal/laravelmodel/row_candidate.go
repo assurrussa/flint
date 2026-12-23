@@ -36,6 +36,9 @@ type candidateOptions[T any] struct {
 	SkipUnchanged bool
 	// SkipAssign skips assigning Changes onto Prospective when the caller already populated Original.
 	SkipAssign bool
+	// IsPatch marks partial updates (sections, batch edits, inline edits, partial Update)
+	// so ValidateUpdateWith receives IsPatch=true.
+	IsPatch bool
 	// Prepare runs after Prospective is constructed and before access, form-rule, and model checks.
 	Prepare func(ctx context.Context, prospective *T) error
 }
@@ -114,7 +117,8 @@ func (s *store[T]) evaluateUpdateCandidate(
 	}
 
 	needCheck := opts.Prepare != nil || len(opts.AccessOps) > 0 || s.hasFormRules() ||
-		s.options.ValidateUpdate != nil || (accesscheck.From(ctx) != nil && s.options.AccessScopes != nil)
+		s.options.ValidateUpdate != nil || s.options.ValidateUpdateWith != nil ||
+		(accesscheck.From(ctx) != nil && s.options.AccessScopes != nil)
 	if !needCheck {
 		return rowCandidate[T]{
 			Original:    original,
@@ -143,7 +147,7 @@ func (s *store[T]) evaluateUpdateCandidate(
 	if err := s.checkFormRules(resource.Update, prospective, effective); err != nil {
 		return rowCandidate[T]{}, err
 	}
-	if err := s.validateModel(ctx, resource.Update, prospective); err != nil {
+	if err := s.validateModelUpdate(ctx, original, prospective, effective, opts.IsPatch); err != nil {
 		return rowCandidate[T]{}, err
 	}
 

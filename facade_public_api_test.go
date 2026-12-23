@@ -14,7 +14,10 @@ import (
 	"go.laravel.com/model"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/adminauth"
 	"github.com/assurrussa/flint/crud"
+	"github.com/assurrussa/flint/inbox"
+	"github.com/assurrussa/flint/internal/commands"
 	"github.com/assurrussa/flint/resource"
 	"github.com/assurrussa/flint/resource/fields"
 )
@@ -84,10 +87,9 @@ func TestPublicFacadeHelpersAndResourceOptions(t *testing.T) {
 		t.Fatalf("Translations locales = %v, want 2", trans.Locales)
 	}
 
-	// Verify Resource.WithOptions copies every optional field cleanly.
-	res := (flint.Resource[aliasArticle]{
+	// Verify Resource stores every optional field cleanly.
+	res := flint.Resource[aliasArticle]{
 		Key: "articles", Title: "Articles", Fields: []flint.Field{fields.Text("title", "Title")},
-	}).WithOptions(flint.ModelOptions[aliasArticle]{
 		Translations:          trans,
 		Wizard:                &flint.Wizard[aliasArticle]{},
 		MediaScope:            func(q *model.Builder[aliasArticle]) *model.Builder[aliasArticle] { return q },
@@ -100,12 +102,12 @@ func TestPublicFacadeHelpersAndResourceOptions(t *testing.T) {
 		RelationManagers: []flint.RelationManager[aliasArticle]{},
 		Reactive:         []flint.Reaction[aliasArticle]{},
 		Repeaters:        []flint.Group[aliasArticle]{},
-	})
+	}
 	if res.Translations == nil || res.Wizard == nil || res.MediaScope == nil ||
 		res.AuthorizeFields == nil || res.AuthorizeRecordFields == nil ||
 		res.DefaultFilters["status"] != "draft" || res.ListScope == nil ||
 		res.RelationManagers == nil || res.Reactive == nil || res.Repeaters == nil {
-		t.Fatalf("WithOptions did not preserve optional resource fields: %+v", res)
+		t.Fatalf("Resource did not preserve optional fields: %+v", res)
 	}
 
 	// Direct page descriptor helpers fail closed on nil request.
@@ -156,14 +158,14 @@ func TestConfigIconsUploadProfilesAndValidation(t *testing.T) {
 	// Duplicate NotificationPreferences, multiple IndependentAuth configs, and non-local URLs fail closed.
 	assertStartupError(t, flint.New(
 		panelConfig(),
-		flint.NotificationPreferences(flint.NotificationPreferencesConfig{}),
-		flint.NotificationPreferences(flint.NotificationPreferencesConfig{}),
+		inbox.Preferences(inbox.PreferencesConfig{}),
+		inbox.Preferences(inbox.PreferencesConfig{}),
 	), "duplicate NotificationPreferences")
 
 	assertStartupError(t, flint.New(
 		panelConfig(),
-		flint.IndependentAuth(flint.IndependentAuthConfig{}, flint.IndependentAuthConfig{}),
-	), "at most one IndependentAuthConfig")
+		adminauth.Module(adminauth.Config{}, adminauth.Config{}),
+	), "at most one adminauth.Config")
 
 	badHome := panelConfig()
 	badHome.HomeURL = "https://external.example/home"
@@ -182,8 +184,8 @@ func TestConfigIconsUploadProfilesAndValidation(t *testing.T) {
 func TestInstallAndLocalClientAssetResolution(t *testing.T) {
 	// Subtest uses t.Setenv for FLINT_UI_DIST, so keep this test sequential.
 	installDir := t.TempDir()
-	written, err := flint.Install(t.Context(), flint.InstallOptions{
-		Client:   flint.React,
+	written, err := commands.InstallDefault(t.Context(), commands.InstallConfig{
+		Client:   string(flint.React),
 		Auth:     "host",
 		BasePath: "/admin",
 		Dir:      installDir,

@@ -22,8 +22,6 @@ func demoStores(editable bool) flint.Registration {
 			fields.Integer("id", "ID", fields.Sortable()),
 			demoCatalogName("Store", "Магазин", editable),
 		},
-	}
-	options := flint.ModelOptions[models.DemoStore]{
 		Scope:     crud.ModelScope((models.DemoStore{}).Active),
 		Authorize: demoCatalogRead[models.DemoStore],
 		RelationManagers: []flint.RelationManager[models.DemoStore]{
@@ -34,12 +32,12 @@ func demoStores(editable bool) flint.Registration {
 	if editable {
 		definition.Concurrency.RevisionColumn = starterRevisionColumn
 		definition.SoftDelete = true
-		options.Scope = demoCatalogScope[models.DemoStore]
-		options.Authorize = demoCatalogPermission[models.DemoStore]
-		options.AfterWrite = protectAssignedStore
-		demoCatalogWriters(&options, "store")
+		definition.Scope = demoCatalogScope[models.DemoStore]
+		definition.Authorize = demoCatalogPermission[models.DemoStore]
+		definition.AfterWrite = protectAssignedStore
+		demoCatalogWriters(&definition, "store")
 	}
-	return flint.Model(definition.WithOptions(options))
+	return flint.Model(definition)
 }
 
 // Check inside the trash transaction, while the store is locked. The host can

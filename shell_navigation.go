@@ -8,6 +8,7 @@ import (
 
 	"go.laravel.com/web"
 
+	dashpkg "github.com/assurrussa/flint/dashboard"
 	"github.com/assurrussa/flint/internal/modules/dashboard"
 	"github.com/assurrussa/flint/internal/modules/search"
 	"github.com/assurrussa/flint/internal/modules/sidebar"
@@ -17,15 +18,6 @@ import (
 )
 
 const (
-	MetricWidget       = panelweb.MetricWidget
-	ChartWidget        = panelweb.ChartWidget
-	DistributionWidget = panelweb.DistributionWidget
-	ListWidget         = panelweb.ListWidget
-	ActivityWidget     = panelweb.ActivityWidget
-	ActionsWidget      = panelweb.ActionsWidget
-	MonitorWidget      = panelweb.MonitorWidget
-	CustomWidget       = panelweb.CustomWidget
-
 	SettingInterface  = panelweb.SettingInterface
 	SettingAppearance = panelweb.SettingAppearance
 	SettingSecurity   = panelweb.SettingSecurity
@@ -36,27 +28,6 @@ type (
 	// PageOptions declares an application screen and its optional API. ID names
 	// both the module and the navigation destination. All paths are panel-relative.
 	PageOptions = panelweb.PageOptions
-
-	// WidgetKind selects a built-in or custom widget renderer in both clients.
-	WidgetKind = panelweb.WidgetKind
-	// DashboardWidget describes a home-page widget. Span is its width in a
-	// twelve-column grid. Destination limits the widget to a visible menu item.
-	// Load must scope its own data, including activity, to the current viewer.
-	DashboardWidget = panelweb.DashboardWidget
-	// WidgetEmptyState supplies plain text for a widget with no visible data.
-	WidgetEmptyState = panelweb.WidgetEmptyState
-	// WidgetData is display data, never executable content.
-	WidgetData = panelweb.WidgetData
-	// WidgetDelta carries an optional metric delta badge label and tone.
-	WidgetDelta = panelweb.WidgetDelta
-	// WidgetChart carries structured chart series data for the built-in SVG chart.
-	WidgetChart = panelweb.WidgetChart
-	// ChartSeries describes one named series inside a WidgetChart.
-	ChartSeries = panelweb.ChartSeries
-	// ChartPoint describes one labelled data point inside a ChartSeries.
-	ChartPoint = panelweb.ChartPoint
-	// WidgetItem links to an authorized panel destination.
-	WidgetItem = panelweb.WidgetItem
 
 	// NavigationBadge decorates a sidebar entry. Icon names come from Flint's
 	// icon set. A positive Count takes precedence over a localized Text label.
@@ -109,7 +80,7 @@ func Page(options PageOptions) Module {
 // DashboardWidgets extends Dashboard without replacing the default resource list.
 // Any module can also contribute widgets via [Module].Widgets; all widgets are
 // aggregated in module order. Role previews do not call host-supplied providers.
-func DashboardWidgets(widgets ...DashboardWidget) Module {
+func DashboardWidgets(widgets ...dashpkg.Widget) Module {
 	return dashboard.Widgets(widgets...)
 }
 

@@ -289,6 +289,15 @@ func (s *store[T]) describeBinding(b binding) FieldMapping {
 		item.Target = target.String()
 		return item
 	}
+	if agg, ok := s.aggregateBinding(f.Key); ok {
+		item := mappedField(t, b.index, f.Key, f.Kind, "", sourceRelated)
+		item.Relation = agg.fn + ":" + agg.relation
+		if agg.column != "" {
+			item.Relation += "." + agg.column
+		}
+		item.Status = statusVirtual
+		return item
+	}
 	column, source := f.Column, "field"
 	if s.reactive != nil {
 		for _, step := range s.reactive.steps {

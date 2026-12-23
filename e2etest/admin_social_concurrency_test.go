@@ -12,6 +12,7 @@ import (
 	"go.laravel.com/webtest"
 
 	"github.com/assurrussa/flint"
+	flintadminauth "github.com/assurrussa/flint/adminauth"
 	"github.com/assurrussa/flint/internal/adminauth"
 	"github.com/assurrussa/flint/internal/panelstore"
 )
@@ -101,23 +102,23 @@ func (backend sessionBackend) socialExchangeFixture(t *testing.T, link bool, ver
 ) {
 	t.Helper()
 	var app *laraveltest.Client
-	provider := flint.SocialProvider{
+	provider := flintadminauth.SocialProvider{
 		Driver: social.GitHub, Label: "GitHub",
 		VerifyMFA: func(context.Context, string, social.Token) (bool, error) {
 			verify(app)
 			return true, nil
 		},
 	}
-	app, ctx, account := backend.newSocialLoginBrowser(t, provider, flint.Config{}, flint.AdminSecurityConfig{}, !link)
+	app, ctx, account := backend.newSocialLoginBrowser(t, provider, flint.Config{}, flintadminauth.SecurityConfig{}, !link)
 	return app.Client.WithoutRedirects(), ctx, account
 }
 
 func (backend sessionBackend) newSocialLoginBrowser(
-	t *testing.T, provider flint.SocialProvider, cfg flint.Config, security flint.AdminSecurityConfig, linked bool,
+	t *testing.T, provider flintadminauth.SocialProvider, cfg flint.Config, security flintadminauth.SecurityConfig, linked bool,
 ) (*laraveltest.Client, context.Context, adminauth.Account) {
 	t.Helper()
-	panel := flint.New(cfg, flint.IndependentAuth(flint.IndependentAuthConfig{
-		SocialProviders: []flint.SocialProvider{provider}, Security: security,
+	panel := flint.New(cfg, flintadminauth.Module(flintadminauth.Config{
+		SocialProviders: []flintadminauth.SocialProvider{provider}, Security: security,
 	}))
 	app := backend.socialBrowser(t, panel)
 	if err := panel.Auth().ReadySSO(app.Context()); err != nil {

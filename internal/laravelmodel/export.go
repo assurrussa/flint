@@ -8,6 +8,7 @@ import (
 	"iter"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 
 	excel "github.com/assurrussa/laravel-go-excel"
@@ -330,6 +331,7 @@ func (s *store[T]) prepareExport(
 	if selection.RecordIDs != nil {
 		builder = builder.WhereIn(s.key.field.Column, selection.RecordIDs)
 	}
+	builder = s.withAggregatesFor(builder, projection.schemaFP)
 	return builder, projection, nil
 }
 
@@ -509,7 +511,7 @@ func (s *store[T]) exportCellsFor(value reflect.Value, columns []binding, fp res
 		if !fp.canRead(b.field) {
 			continue
 		}
-		if b.field.Column == s.key.field.Column {
+		if b.field.Column != "" && b.field.Column == s.key.field.Column {
 			id, err := s.id(value)
 			if err != nil {
 				return nil, err
@@ -530,6 +532,10 @@ func (s *store[T]) exportCellsFor(value reflect.Value, columns []binding, fp res
 			cells[i] = field.String()
 		case reflect.Bool:
 			cells[i] = field.Bool()
+		case reflect.Float32, reflect.Float64:
+			cells[i] = strconv.FormatFloat(field.Float(), 'f', -1, field.Type().Bits())
+		case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
+			cells[i] = field.Uint()
 		default:
 			cells[i] = field.Int() // compileField permits only signed integer scalars here.
 		}

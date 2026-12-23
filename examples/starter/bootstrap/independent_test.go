@@ -12,7 +12,7 @@ import (
 	"go.laravel.com/crypt"
 	"go.laravel.com/laraveltest"
 
-	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/adminauth"
 )
 
 func TestIndependentGoogleLoginAndAnalytics(t *testing.T) {
@@ -23,7 +23,7 @@ func TestIndependentGoogleLoginAndAnalytics(t *testing.T) {
 		"SITE_SOCIAL_PROVIDERS": "google",
 	}
 	cfg, _, err := configureIndependentAuth(config.NewEnv(env))
-	if err != nil || cfg.SocialProviders != nil || cfg.Security.EmailVerification != flint.EmailVerificationOff {
+	if err != nil || cfg.SocialProviders != nil || cfg.Security.EmailVerification != adminauth.EmailVerificationOff {
 		t.Fatalf("unexpected independent sign-in defaults: %v", err)
 	}
 
@@ -31,7 +31,7 @@ func TestIndependentGoogleLoginAndAnalytics(t *testing.T) {
 	env["FLINT_EMAIL_VERIFICATION"] = "new"
 	cfg, _, err = configureIndependentAuth(config.NewEnv(env))
 	if err != nil || len(cfg.SocialProviders) != 1 ||
-		cfg.Security.EmailVerification != flint.EmailVerificationNew {
+		cfg.Security.EmailVerification != adminauth.EmailVerificationNew {
 		t.Fatalf("explicit sign-in configuration was not applied: %v", err)
 	}
 	provider := cfg.SocialProviders[0]
