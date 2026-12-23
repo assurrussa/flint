@@ -792,26 +792,33 @@ JS
             run_engine_cell "$engine" "$p_eng"
         done
     else
-        # Run engines in parallel (up to 3 engines: sqlite, postgres, mysql).
-        eng_pids=""
-        eng_logs=""
-        for engine in $engines; do
-            p_eng="$(alloc_port)"
-            elog="$temporary/eng-$client-$engine.log"
-            ( run_engine_cell "$engine" "$p_eng" ) >"$elog" 2>&1 &
-            eng_pids="$eng_pids $!"
-            eng_logs="$eng_logs $elog"
-        done
+        # Overlap sqlite with the first external SQL engine, then run remaining
+        # external SQL engines sequentially per client so TestCheckBrowserDatabase
+        # never triggers four simultaneous Go test links across react+vue.
         eng_rc=0
-        for pid in $eng_pids; do
-            wait "$pid" || eng_rc=1
-        done
-        for elog in $eng_logs; do
-            cat "$elog"
-        done
-        if [ "$eng_rc" != 0 ] && [ "${FLINT_MATRIX_KEEP_GOING:-0}" != 1 ]; then
-            return 1
+        set -- $engines
+        if [ "$#" -ge 2 ] && [ "$1" = sqlite ]; then
+            e1="$1"; e2="$2"; shift 2
+            p1="$(alloc_port)"; p2="$(alloc_port)"
+            ( run_engine_cell "$e1" "$p1" ) >"$temporary/eng-$client-$e1.log" 2>&1 &
+            pid1=$!
+            ( run_engine_cell "$e2" "$p2" ) >"$temporary/eng-$client-$e2.log" 2>&1 &
+            pid2=$!
+            wait "$pid1" || eng_rc=1
+            wait "$pid2" || eng_rc=1
+            cat "$temporary/eng-$client-$e1.log"
+            cat "$temporary/eng-$client-$e2.log"
+            if [ "$eng_rc" != 0 ] && [ "${FLINT_MATRIX_KEEP_GOING:-0}" != 1 ]; then
+                return 1
+            fi
         fi
+        for engine in "$@"; do
+            p_eng="$(alloc_port)"
+            run_engine_cell "$engine" "$p_eng" || eng_rc=1
+            if [ "$eng_rc" != 0 ] && [ "${FLINT_MATRIX_KEEP_GOING:-0}" != 1 ]; then
+                return 1
+            fi
+        done
     fi
     if [ "${FLINT_TEST_ACTION_SCREENSHOTS:-0}" = 1 ]; then
         cp "docs/starter-actions-$client.png" "$workspace/docs/"
