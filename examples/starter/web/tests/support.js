@@ -10,11 +10,9 @@ export function visitCategoriesWith(page, change) {
   return visitListWith(page, '/admin/categories', 'Categories', change);
 }
 
-// Keep interception active until Inertia renders the destination. Removing
-// the last route mid-visit can stall a lazy-loaded module in Chromium.
 export async function visitListWith(page, path, heading, change) {
-  const list = '**' + path;
-  const fixture = async route => {
+  const link = page.locator(`#flint-sidebar nav a[href="${path}"]`);
+  await visitWithResponse(page, { path, link, heading, status: 200 }, async route => {
     const response = await route.fetch();
     const data = await response.json();
     change(data.props);
@@ -22,20 +20,32 @@ export async function visitListWith(page, path, heading, change) {
     delete headers['content-length'];
     delete headers['content-encoding'];
     await route.fulfill({ status: response.status(), headers, json: data });
+  });
+}
+
+// Keep interception active until Inertia renders the destination. Removing
+// the last route mid-visit can stall a lazy-loaded module in Chromium.
+export async function visitWithResponse(page, { path, link, heading, status }, respond) {
+  const pattern = '**' + path;
+  let visits = 0;
+  const fixture = route => {
+    visits++;
+    return respond(route);
   };
-  await page.route(list, fixture);
+  await page.route(pattern, fixture);
   try {
     const [response] = await Promise.all([
       page.waitForResponse(res => new URL(res.url()).pathname === path &&
         res.request().method() === 'GET' && res.request().headers()['x-inertia'] === 'true'),
-      page.locator(`#flint-sidebar nav a[href="${path}"]`).click(),
+      link.click(),
     ]);
-    expect(response.status()).toBe(200);
+    expect(response.status()).toBe(status);
     expect(Number(response.headers()['content-length'])).toBe((await response.body()).byteLength);
     await expect(page).toHaveURL(path);
     await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible();
+    expect(visits).toBe(1);
   } finally {
-    await page.unroute(list, fixture);
+    await page.unroute(pattern, fixture);
   }
 }
 
