@@ -24,20 +24,17 @@ ancestor, an omitted preceding stable release, a downgrade or a different
 major fails before the matrix. An empty list is reserved for the first
 release, which has no stable predecessor.
 
-## Version set for the first release
+## Version set for `v1.0.0`
 
 | Component | Version or selection |
 | --- | --- |
-| Go and Laravel Go | Go 1.27.5, `go.laravel.com v0.4.0` and `laravel/go v0.4.0` at `6f005f8` |
-| Embedded UI and custom clients | React and Vue SDK 0.2.0, client contract 9. Compare the fingerprint and bytes, even if the version is unchanged. |
+| Go and Laravel Go | Go 1.27.5, `go.laravel.com v0.5.0` and `laravel/go v0.5.0` at `c849ba1` |
+| Embedded UI and custom clients | React and Vue SDK `1.0.0`, client contract `9`, `github.com/assurrussa/flint-assets v1.0.0`. Compare the fingerprint and bytes, even if the version is unchanged. |
 | Builder | Node 24, npm, TypeScript and Vite from the lockfiles. Use Python 3.9+ and GNU Make. |
 | Browser tests | Chromium from the Starter Playwright installation |
 | Local stores | SQLite, PostgreSQL 17, MySQL 8.4, Redis 7 |
-| Core | The checkout commit in local mode, the exact core tag in published mode |
-| Analytics | Optional. Its first fixture requires core `v0.0.0-20261220213651-4394ab5bdd96`. Compare the Google API and shared dependencies in the resolved graph. |
-| GoUploads | The standalone fixture requires core `v0.0.0-20261218122214-67f059812fed`. |
-| MCP | The standalone fixture requires the scoped command API in core `v1.0.0-rc.1.0.20261222115503-020a34103989`. The rehearsal replaces this development pin with the candidate version. |
-| MediaResizer | Its initial fixture pins core and GoUploads at `v0.0.0-20261218122214-67f059812fed`. External processing remains experimental. |
+| Core (`github.com/assurrussa/flint`) | `v1.0.0` (the checkout commit in local mode, the exact core tag in published mode) |
+| All 8 optional adapters (`integrations/*`) | `v0.1.0` across `analytics`, `authhub`, `gouploads`, `locks`, `mcp`, `mediaresizer`, `notifyhub`, and `oidc` (matching `testdata/release/versions.json` and `scripts/release_modules.py`) |
 
 For each candidate, record the actual selected module graph in
 `test-integrations.json`. See [optional integrations](../docs/integrations.md).
@@ -249,7 +246,7 @@ GitHub Actions (`.github/workflows/release-assets.yml` runs the same build
 automatically on version tags):
 
 ```sh
-make release-assets-local FLINT_RELEASE_VERSION=1.0.0-rc.2 FLINT_ASSETS_DIR=../flint-assets
+make release-assets-local FLINT_RELEASE_VERSION=1.0.0 FLINT_ASSETS_DIR=../flint-assets
 ```
 
 `build_flint_assets.py` preserves `.git` inside `FLINT_ASSETS_DIR`, replaces
@@ -260,7 +257,7 @@ commit and tag it locally and publish the four compiled packages in
 
 ```sh
 cd ../flint-assets
-git add -A && git commit -m "Release v1.0.0-rc.2" && git tag v1.0.0-rc.2 && git push origin main --tags
+git add -A && git commit -m "Release v1.0.0" && git tag v1.0.0 && git push origin main --tags
 ```
 
 ```sh

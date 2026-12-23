@@ -13,7 +13,7 @@ GO_FORMAT_PATHS := . $(wildcard examples/starter/web/testdata/*) testdata/backof
 PORT ?=
 EXTRA ?= 1
 GOWEBSOCKET ?= v0.4.0
-FLINT_RELEASE_VERSION ?= 1.0.0-rc.2
+FLINT_RELEASE_VERSION ?= 1.0.0
 FLINT_ASSETS_DIR ?= ../flint-assets
 
 # Keep browser fixtures local even when the checkout has a configured starter.
@@ -99,7 +99,7 @@ help:
 	  'Fix or update Go files: fmt, lint-fix, tidy, generate' \
 	  'check: Go tests (including SQLite), vet, format, lint, UI and browser; check-all: also require external SQL fixtures (or check-all-docker via Docker)' \
 	  'Rebuild local UI dist and npm SDK packages after UI changes: ui-build' \
-	  'Stage flint-assets Go module and 4 npm packages locally (no GitHub Actions needed): release-assets-local [FLINT_RELEASE_VERSION=1.0.0-rc.2] [FLINT_ASSETS_DIR=../flint-assets]' \
+	  'Stage flint-assets Go module and 4 npm packages locally (no GitHub Actions needed): release-assets-local [FLINT_RELEASE_VERSION=1.0.0] [FLINT_ASSETS_DIR=../flint-assets]' \
 	  'Verify generated assets and SDK: ui-check-generated'
 
 minimal-react minimal-vue:

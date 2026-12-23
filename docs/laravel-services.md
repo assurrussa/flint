@@ -1,4 +1,8 @@
-# Laravel Go 0.4 services in Flint
+# Laravel Go services in Flint
+
+Flint `v1.0.0` targets `go.laravel.com v0.5.0` (including native `go.laravel.com/lang`
+JSON translations and `go.laravel.com/ai` prompt/agent adapters) while keeping
+all service boundaries established on the v0.4.0 integration audit below.
 
 ## Invitation recovery
 
@@ -40,8 +44,8 @@ reconciliation still handle retries and late deliveries.
 
 ## Integration audit
 
-Baseline `1009a76b`, Laravel Go v0.4.0. Plain module names in the first
-column refer to `internal/modules/`. Code paths and test files are relative
+Initial audit baseline `1009a76b`, upgraded to Laravel Go `v0.5.0` for Flint `v1.0.0`. Plain module names in the first
+column refer to `internal/modules/`. Full-stack E2E tests live under `e2etest/`; unit and contract tests remain in the root package. Code paths and test files are relative
 to the repository root. The numbers in parentheses identify the stages
 in the upgrade order below. Regression evidence includes the tests added
 after the baseline.
