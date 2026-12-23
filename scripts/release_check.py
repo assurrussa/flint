@@ -25,7 +25,7 @@ from release_candidate import ReleasedSeries, candidate_number, next_candidate, 
 from release_modules import MODULES
 from release_policy import BASELINE, CHECKPOINT, PINS, SERIES, matches, stable_sources
 from release_evidence import (CHECK_STAGES, CLIENTS, MODULE, PACKAGE_BASE, Invalid, require, sdk_archives,
-                              validate, verify_full_browser, verify_upgrade_paths)
+                              validate, verify_matrix, verify_upgrade_paths)
 from release_fixtures import databases
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -367,7 +367,7 @@ def verify_files(report, directory, historical=False):
                 'Incorrect evidence identity')
         result = record['result']
         if row['name'] == 'check-all':
-            verify_full_browser(result)
+            verify_matrix(result)
         if row['name'] in ('check-api', 'test-api-consumers'):
             proof = sdk_archives(result, report, row['name'] == 'test-api-consumers', historical=historical)
             # A different UI tree can require rebuilding untracked archives.

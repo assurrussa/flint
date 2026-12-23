@@ -47,7 +47,8 @@ every retry. `REPORT` still points to the local stable verification.
    layout. Both the previous Actions message (`Release <tag>`) and the
    local message (`Release <tag> from <commit>`) are accepted. Unexpected
    paths outside the bundles, links, submodules and
-   incomplete layouts stop publication before the first remote write.
+   incomplete layouts stop publication before the first remote write. Each
+   client needs its manifest, `app.js` and `style.css`.
 2. Use an npm account allowed to publish to the `@assurrussa` scope. For the
    first release it must also be allowed to create the four packages. Create a
    [short-lived granular npm token](https://docs.npmjs.com/creating-and-viewing-access-tokens/)

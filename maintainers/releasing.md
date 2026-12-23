@@ -124,7 +124,8 @@ The runner wraps `make check-all` once. Its Go tests, lint, generated-file
 verification, DataGrid, browser matrix and clean consumers share one result.
 The two coverage profiles and the other Go-only checks can run concurrently
 with this suite. In `check-all.json`, read `result.timings.stages` for each
-target's start offset and duration. The `test-ui` stage requires a single
+target's status, start offset and duration. All stages and Go modules must
+be present when the report is read again. The `test-ui` stage requires a single
 complete summary with all tests passing. The RC.3 minimum is 564. Check
 `result.uiPassed` when reviewing the retained bundle. The shared `test-orders` stage requires
 one successful `TestOrders` subtest per client. Its results are in
@@ -198,6 +199,10 @@ there are no skips. Each entry in `result.browser.alternatives` pairs an
 actual skip with a pass and records each profile, project, spec and title.
 For example, the same notification test can run with host login and
 independent login. The profile distinguishes those executions.
+`result.browser.profiles` lists the pass counts for each run by profile and
+project. The total must agree with the browser summary. Every profile needs
+both clients, including each of the three translation configurations. The
+runner rejects repeated cases within a single Playwright invocation.
 The log and the saved report must show at least 411 browser passes and
 both clients for Orders, action forms, the model field revocation on Back,
 Inspector and both Wizard storage modes. Regenerate older reports that

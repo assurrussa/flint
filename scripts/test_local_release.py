@@ -32,7 +32,8 @@ def assets_tree(work):
         dist = work / 'dist' / client
         dist.mkdir(parents=True)
         (dist / 'flint-manifest.json').write_text('{}')
-        (dist / 'previous.js').write_text('old')
+        for filename in ('app.js', 'style.css', 'previous.js'):
+            (dist / filename).write_text('old')
     out = work / 'previous'
     release.build_assets_module(work / 'dist', out)
     return ''.join(f'100644 blob {HEAD}\t{path.relative_to(out)}\0' for path in out.rglob('*') if path.is_file())
@@ -227,6 +228,8 @@ class LocalReleaseTest(unittest.TestCase):
                 ('untagged', 'untagged', stamp, tree),
                 ('old', 'changed', stamp, tree),
                 ('old', 'old', 'Manual edits', tree),
+                ('old', 'old', stamp, tree.replace('react/dist/app.js', 'react/dist/misc.js')),
+                ('old', 'old', stamp, tree.replace('vue/dist/style.css', 'vue/dist/misc.css')),
                 ('old', 'old', stamp, f'100644 blob {HEAD}\tREADME.md\0'),
                 ('old', 'old', stamp, tree + f'100644 blob {HEAD}\t.github/workflows/ci.yml\0'),
                 ('old', 'old', stamp, tree + f'100644 blob {HEAD}\treact/custom.go\0'),

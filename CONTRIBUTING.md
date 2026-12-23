@@ -81,7 +81,7 @@ merge tree with the base commit or a push with its previous tip.
 | --- | --- |
 | Code | `make check-fast`, formatting, vet, lint and the Analytics dependency boundary |
 | UI, Starter web, packaging and release inputs | Also build React, Vue and all four SDKs, run the full UI suite and test the generated Go module |
-| Runner and release scripts, UI tools or package manifests | Build the assets first, then run `make check-scripts` with Node 24 against all four archives |
+| Runner scripts, release policy fixtures, Starter web shell scripts, UI tools or package manifests | Build the assets first, then run `make check-scripts` with Node 24 against all four archives |
 | Documentation and site sources | `make docs-check-links`, including both languages |
 
 [The path selector](scripts/ci_scope.py) combines matching groups, includes
