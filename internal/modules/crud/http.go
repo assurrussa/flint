@@ -27,6 +27,7 @@ const (
 	resourceProp  = "resource"
 	recordProp    = "record"
 	formComponent = "Flint/Resources/Form"
+	showComponent = "Flint/Resources/Show"
 )
 
 type resourceHandler struct {
@@ -164,6 +165,7 @@ func (h resourceHandler) index(r *web.Request) *web.Response {
 	}
 	if h.focused != nil {
 		items, _ := h.indexRows(r, []resource.Record{*h.focused}, definition, nil, false)
+		items[0].RichTextDocs = h.focused.RichTextDocs
 		h.putRelationLinks(r, items, nil)
 		props["openRecord"] = items[0]
 	}
@@ -341,6 +343,9 @@ func (h resourceHandler) indexRows(
 		}
 		h.putActionLinks(r, &row, record)
 		h.putHistoryLinks(r, &row, record)
+		if def.Presentation != nil && def.Presentation.View == resource.FullPage {
+			row.ViewURL = h.recordURL(r, record.ID) + "/view"
+		}
 		if record.CanUpdate {
 			row.EditURL = h.recordURL(r, record.ID) + "/edit"
 			h.inlineAction(r, &row, record)

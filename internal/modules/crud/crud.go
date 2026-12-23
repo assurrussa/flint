@@ -277,7 +277,17 @@ func installResource(
 			Method: http.MethodGet, ReadOnlyView: true, Path: path + "/{id}" + detailPath, Handler: h.detailValues,
 		})
 	}
-	if definition.DirectView {
+	fullPageView := definition.Presentation != nil && definition.Presentation.View == resource.FullPage
+	if fullPageView {
+		viewID := id + ".view"
+		module.Navigation = append(module.Navigation, panelweb.Navigation{
+			ID: viewID, Title: "View record", Titles: map[string]string{"ru": "Просмотр"}, Parent: id, Hidden: true,
+		})
+		module.Routes = append(module.Routes, panelweb.Route{
+			Method: http.MethodGet, ReadOnlyView: true, Path: path + "/{id}/view", Page: showComponent,
+			Destination: viewID, Handler: h.show,
+		})
+	} else if definition.DirectView {
 		module.Routes = append(module.Routes, panelweb.Route{
 			Method: http.MethodGet, ReadOnlyView: true, Path: path + "/{id}/view", Page: indexPage,
 			Destination: id, Handler: func(r *web.Request) *web.Response {

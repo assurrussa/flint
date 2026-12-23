@@ -122,7 +122,7 @@ func validatePresentation(p *resource.Presentation, fields []resource.Field) err
 		}
 	}
 	switch p.View {
-	case "", resource.Modal, resource.Drawer:
+	case "", resource.Modal, resource.Drawer, resource.FullPage:
 	default:
 		return fmt.Errorf("invalid view presentation %q", p.View)
 	}

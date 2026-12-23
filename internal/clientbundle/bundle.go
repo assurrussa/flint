@@ -30,6 +30,8 @@ type Manifest struct {
 	TableSummaries      bool            `json:"tableSummaries,omitempty"`
 	SoftDeleteModes     bool            `json:"softDeleteModes,omitempty"`
 	MorphToSelect       bool            `json:"morphToSelect,omitempty"`
+	FullPageView        bool            `json:"fullPageView,omitempty"`
+	RichTextLinks       bool            `json:"richTextLinks,omitempty"`
 	Client              panelweb.Client `json:"client"`
 	Contract            int             `json:"contract"`
 	Components          []string        `json:"components"`
@@ -69,6 +71,8 @@ func Dev(client panelweb.Client) Bundle {
 			TableSummaries:      true,
 			SoftDeleteModes:     true,
 			MorphToSelect:       true,
+			FullPageView:        true,
+			RichTextLinks:       true,
 		},
 		Version: "flint:dev:" + string(client),
 		DevHMR:  true,
@@ -267,6 +271,10 @@ func (b Bundle) CheckComponents(definition resource.Descriptor) error {
 
 // CheckCapabilities verifies built-in features independently of host registrations.
 func (b Bundle) CheckCapabilities(definition resource.Descriptor) error {
+	if !b.FullPageView && definition.Presentation != nil && definition.Presentation.View == resource.FullPage {
+		return fmt.Errorf("flint: resource %s requires full-page record view (fullPageView). Rebuild the client with the bundled SDK",
+			definition.Key)
+	}
 	if !b.LazyDetail && definition.Presentation != nil && definition.Presentation.LazyDetail {
 		return fmt.Errorf("flint: resource %s requires lazy detail. Rebuild the client with the bundled SDK", definition.Key)
 	}
