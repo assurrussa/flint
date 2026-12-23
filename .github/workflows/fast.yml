@@ -86,6 +86,7 @@ jobs:
           python3 -B scripts/test_real_media.py
           python3 -B scripts/test_flint_assets.py
           python3 -B scripts/test_runners.py
+          python3 -B scripts/test_fast_go.py
           python3 -B scripts/test_check_fast.py
           python3 -B scripts/test_local_release.py
           python3 -B scripts/test_verify_release.py

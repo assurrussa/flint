@@ -37,7 +37,7 @@ def check(module, paths, env):
     result = subprocess.run([GO, '-C', module, 'test', *FLAGS, '-short', '-json', *paths],
                             cwd=ROOT, env=env, text=True, stdout=subprocess.PIPE)
     expected = set(paths) - {'./...'}
-    passed, cached, ordinary, full, skipped = set(), set(), set(), set(), set()
+    passed, cached, successful, full, skipped = set(), set(), set(), set(), set()
     output = []
     for line in result.stdout.splitlines():
         event = json.loads(line)
@@ -53,10 +53,18 @@ def check(module, paths, env):
         if action == 'pass':
             if not test:
                 passed.add(package)
-            elif '/' not in test:
-                ordinary.add((package, test))
+            else:
+                successful.add((package, test))
         if action == 'skip' and test:
             skipped.add((package, test))
+    # Go reports PASS for a parent even when every subtest skipped. Count
+    # each successful top-level test once only if it has a passing leaf.
+    parents = set()
+    for pkg, name in successful | skipped:
+        while '/' in name:
+            name = name.rsplit('/', 1)[0]
+            parents.add((pkg, name))
+    ordinary = successful & {(pkg, name.split('/', 1)[0]) for pkg, name in successful - parents}
     unexpected = sorted(f'{pkg}.{test}' for pkg, test in skipped - full)
     missing = sorted(expected - passed)
     if result.returncode or missing or unexpected or not ordinary:

@@ -77,6 +77,9 @@ The documentation job exercises real SDK hooks and grids in Chromium.
   notification fakes. Give each test only the schema it uses. A shared
   integration fixture can call `t.Skip("full suite")` under `testing.Short()`.
   A wholly integration-only test file can use `//go:build !flintfast`.
+  The fast summary counts a top-level test once when it passes on its own
+  or at least one of its leaf subtests passes. A group with every branch
+  skipped contributes zero. Unclassified skips fail the run.
   Keep pure Starter logic in a package below the executable. The executable,
   E2E, benchmarks and application demos run in the full suite. The full
   commands use fresh Go tests without the fast build tag.

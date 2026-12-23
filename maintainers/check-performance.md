@@ -24,8 +24,11 @@ Concurrent load varied, so measure again on the machine you use.
 | Three unchanged runs of the combined command | 13.67, 16.43, 21.75 s | 2.44, 2.50, 2.49 s |
 
 The previous fast command ran release regressions and sequential Go processes
-for a fixed list of 79 cases. The new run discovered 456 top-level Go tests
-in 11 modules and ran 541 UI tests from 70 files. It ran the Node tests in
+for a fixed list of 79 cases. The fast Go run covered 445 top-level tests
+in 11 modules. The original count of 456 included 11 groups with every
+leaf skipped. For example, both clients in `TestSiteAccess` need an HTTP
+server and run in the full suite. The fast UI run covered 541 tests from
+70 files. It ran the Node tests in
 one process alongside incremental type checking. A warm UI rerun hashed its
 inputs and reused only a successful result. Full checks still rebuild the
 SDK and exercise the four packaged suites.
