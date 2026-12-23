@@ -80,11 +80,12 @@ class UpgradeChecks(unittest.TestCase):
     def test_versioned_sdk_builds_are_isolated_and_checked(self):
         seen = []
 
-        def npm(args, *, check, env):
+        def npm(args, *, check, env, cwd=None):
             version = env["FLINT_SDK_VERSION"]
-            if args[3] == "ci":
-                self.assertEqual(args[2], self.host / version / "ui")
-                self.assertFalse((args[2] / "node_modules").exists())
+            if args[1] == "ci":
+                self.assertEqual(cwd, self.host / version / "ui")
+                self.assertNotIn("--prefix", args)
+                self.assertFalse((cwd / "node_modules").exists())
                 seen.append(("ci", version, env.get("FLINT_CANDIDATE_RC")))
                 return
             seen.append((args[-1], version, env.get("FLINT_CANDIDATE_RC")))

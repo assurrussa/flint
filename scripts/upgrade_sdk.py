@@ -51,8 +51,10 @@ def build_sdk(source, version=None):
     if source.resolve() != Path.cwd().resolve():
         if (source / 'ui/node_modules').is_symlink():
             raise ValueError('Refusing shared upgrade dependencies')
-        subprocess.run([npm_bin, '--prefix', source / 'ui', 'ci', '--prefer-offline', '--no-audit', '--no-fund'],
-                       check=True, env=env)
+        # An absolute --prefix through the macOS /var symlink can make npm
+        # resolve the root package as an additional dependency.
+        subprocess.run([npm_bin, 'ci', '--prefer-offline', '--no-audit', '--no-fund'],
+                       cwd=source / 'ui', check=True, env=env)
     for script in ('build', 'pack-sdk'):
         subprocess.run([npm_bin, '--prefix', source / 'ui', 'run', script], check=True, env=env)
     if version:

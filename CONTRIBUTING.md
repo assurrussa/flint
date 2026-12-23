@@ -329,6 +329,7 @@ Context7 publishes its own benchmark score.
 - [Profile Flint locally](maintainers/client-profile.md)
 - [Test a consumer upgrade](maintainers/consumer-upgrade.md)
 - [Verify a Flint release](maintainers/releasing.md)
+- [Publish a verified release from macOS](maintainers/local-release.md)
 - [SQL & External Service Test Fixtures](maintainers/sql-fixtures.md)
 - [Capture the Starter screenshots](maintainers/screenshots.md)
 - [Upgrade from an older host (#177)](maintainers/upgrade-from-177.md)
