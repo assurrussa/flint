@@ -11,8 +11,8 @@ PINS = json.loads(CONFIG.read_text())
 SERIES = PINS['modules']
 STABLE = r'v[01]\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)'
 RC_SUFFIX = r'(?:-rc\.[1-9][0-9]*)?'
-BASELINE = 'bdfaac4cee1791c553992dbc9f6966cdc7ad4f36'
-CHECKPOINT = 'bdfaac4cee1791c553992dbc9f6966cdc7ad4f36'
+BASELINE = 'd8ec20ff82e08480625ce901be523b3de6eb26ff'
+CHECKPOINT = 'd8ec20ff82e08480625ce901be523b3de6eb26ff'
 
 
 def number(version):
