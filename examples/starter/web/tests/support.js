@@ -6,10 +6,14 @@ import { expect } from '@playwright/test';
 
 export const hostHeading = 'Flint example host';
 
+export function visitCategoriesWith(page, change) {
+  return visitListWith(page, '/admin/categories', 'Categories', change);
+}
+
 // Keep interception active until Inertia renders the destination. Removing
 // the last route mid-visit can stall a lazy-loaded module in Chromium.
-export async function visitCategoriesWith(page, change) {
-  const list = '**/admin/categories';
+export async function visitListWith(page, path, heading, change) {
+  const list = '**' + path;
   const fixture = async route => {
     const response = await route.fetch();
     const data = await response.json();
@@ -22,14 +26,14 @@ export async function visitCategoriesWith(page, change) {
   await page.route(list, fixture);
   try {
     const [response] = await Promise.all([
-      page.waitForResponse(res => new URL(res.url()).pathname === '/admin/categories' &&
+      page.waitForResponse(res => new URL(res.url()).pathname === path &&
         res.request().method() === 'GET' && res.request().headers()['x-inertia'] === 'true'),
-      page.locator('#flint-sidebar nav a[href="/admin/categories"]').click(),
+      page.locator(`#flint-sidebar nav a[href="${path}"]`).click(),
     ]);
     expect(response.status()).toBe(200);
     expect(Number(response.headers()['content-length'])).toBe((await response.body()).byteLength);
-    await expect(page).toHaveURL(/\/admin\/categories$/);
-    await expect(page.getByRole('heading', { name: 'Categories', exact: true })).toBeVisible();
+    await expect(page).toHaveURL(path);
+    await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible();
   } finally {
     await page.unroute(list, fixture);
   }

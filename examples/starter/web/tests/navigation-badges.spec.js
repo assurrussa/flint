@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { signIn } from './support.js';
+import { signIn, visitListWith } from './support.js';
 
 test('authorized product counter is available in desktop, compact and mobile menus', async ({ page }) => {
   await signIn(page);
@@ -29,18 +29,14 @@ test('long localized badges fit grouped links and retain their full description'
   await signIn(page);
   await page.goto('/admin');
   const label = 'Waiting for administrator confirmation';
-  await page.route('**/admin/demo-products', async route => {
-    const response = await route.fetch();
-    const data = await response.json();
-    const product = data.props.navigation.find(link => link.url === '/admin/demo-products');
-    product.parent = 'catalog';
-    data.props.navigationGroups = [{ id: 'catalog', title: 'Catalog' }];
-    data.props.navigationBadges[product.id] = { texts: { en: label }, tone: 'warning' };
-    await route.fulfill({ response, json: data });
-  }, { times: 1 });
   const nav = page.locator('#flint-sidebar .flint-nav');
-  await nav.getByRole('link', { name: 'Demo products', exact: true }).click();
-  await page.waitForURL('/admin/demo-products');
+  await expect(nav.getByRole('link', { name: 'Demo products', exact: true })).toBeVisible();
+  await visitListWith(page, '/admin/demo-products', 'Demo products', props => {
+    const product = props.navigation.find(link => link.url === '/admin/demo-products');
+    product.parent = 'catalog';
+    props.navigationGroups = [{ id: 'catalog', title: 'Catalog' }];
+    props.navigationBadges[product.id] = { texts: { en: label }, tone: 'warning' };
+  });
   const group = nav.getByRole('group', { name: 'Catalog' });
   const item = group.getByRole('link', { name: 'Demo products', exact: true });
   await expect(item.locator('svg path')).toHaveAttribute('d', /^M12 2 3 7/);
