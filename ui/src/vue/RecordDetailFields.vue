@@ -6,6 +6,7 @@ import GridImage from '../datagrid/vue/GridImage.vue'
 import type { Field, ListRecord, Resource } from '../shared/contracts.ts'
 import { localized } from '../shared/locale.ts'
 import { recordFieldHref, recordFilePreviewURL, recordFileSize, recordMediaSource } from '../shared/recordDetail.ts'
+import { parseRichTextBlocks } from '../shared/richTextFormatting.ts'
 import { useLocale } from './locale.ts'
 import RecordValue from './RecordValue.vue'
 import Tooltip from './Tooltip.vue'
@@ -41,6 +42,9 @@ const items = computed(() => props.fields.map(field => {
     primaryURL: media?.preview ? recordFilePreviewURL(source, 'primary') : '',
     tooltip: row.fieldTooltips?.[field.key] || (field.tooltip && t(field.tooltip)),
     link: recordFieldHref(row.fieldLinks?.[field.key], field.externalLink),
+    richTextBlocks: field.kind === 'richtext' && row.richTextDocs?.[field.key]
+      ? parseRichTextBlocks(row.richTextDocs[field.key])
+      : null,
   }
 }))
 </script>
@@ -66,6 +70,39 @@ const items = computed(() => props.fields.map(field => {
         <a v-else-if="item.link" :href="item.link" :referrerpolicy="item.field.externalLink ? 'no-referrer' : undefined">
           <RecordValue :field="item.field" :value="item.value" />
         </a>
+        <div v-else-if="item.richTextBlocks" class="flint-richtext-detail">
+          <template v-for="(block, bi) in item.richTextBlocks" :key="bi">
+            <pre v-if="block.type === 'codeBlock'"><code>{{ block.runs.map(r => r.text).join('') }}</code></pre>
+            <blockquote v-else-if="block.type === 'blockquote'"><p>
+              <span v-for="(run, ri) in block.runs" :key="ri">
+                <br v-if="run.hardBreak" />
+                <a v-else-if="run.href" :href="run.href" rel="noopener noreferrer" :target="run.href.toLowerCase().startsWith('https://') ? '_blank' : undefined">{{ run.text }}</a>
+                <strong v-else-if="run.bold">{{ run.text }}</strong>
+                <em v-else-if="run.italic">{{ run.text }}</em>
+                <template v-else>{{ run.text }}</template>
+              </span>
+            </p></blockquote>
+            <component :is="'h' + (block.level ?? 2)" v-else-if="block.type === 'heading'">
+              <span v-for="(run, ri) in block.runs" :key="ri">
+                <br v-if="run.hardBreak" />
+                <a v-else-if="run.href" :href="run.href" rel="noopener noreferrer" :target="run.href.toLowerCase().startsWith('https://') ? '_blank' : undefined">{{ run.text }}</a>
+                <strong v-else-if="run.bold">{{ run.text }}</strong>
+                <em v-else-if="run.italic">{{ run.text }}</em>
+                <template v-else>{{ run.text }}</template>
+              </span>
+            </component>
+            <p v-else>
+              <template v-if="block.type === 'listItem'">{{ block.ordered ? '• ' : '– ' }}</template>
+              <span v-for="(run, ri) in block.runs" :key="ri">
+                <br v-if="run.hardBreak" />
+                <a v-else-if="run.href" :href="run.href" rel="noopener noreferrer" :target="run.href.toLowerCase().startsWith('https://') ? '_blank' : undefined">{{ run.text }}</a>
+                <strong v-else-if="run.bold">{{ run.text }}</strong>
+                <em v-else-if="run.italic">{{ run.text }}</em>
+                <template v-else>{{ run.text }}</template>
+              </span>
+            </p>
+          </template>
+        </div>
         <RecordValue v-else :field="item.field" :value="item.value" />
         <small v-if="item.mime" class="flint-file-meta">{{ item.mime }}</small>
         <small v-if="item.size !== undefined" class="flint-file-meta">{{ recordFileSize(item.size, locale.language) }}</small>

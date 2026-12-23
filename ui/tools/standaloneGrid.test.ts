@@ -217,3 +217,29 @@ test('an interrupted last-page correction does not repeat a command or retry ind
   assert.equal(visit.mock.callCount(), 1)
   assert.deepEqual(states.at(-1), { busy: false, error: 'Saved. Reload the list to see the changes.', saved: true })
 })
+
+test('gridControls maps date, checkbox, and multiselect filters and formats applied chips', () => {
+  const t = (value: string) => value
+  const grid = {
+    title: 'Items',
+    emptyLabel: 'Empty',
+    columns: [{ key: 'name', label: 'Name' }],
+    rows: [],
+    filters: [
+      { key: 'since', label: 'Since', kind: 'text', inputType: 'date' },
+      { key: 'active', label: 'Active', kind: 'checkbox' },
+      { key: 'tags', label: 'Tags', kind: 'multiselect', choices: [{ value: 'go', label: 'Go' }, { value: 'vue', label: 'Vue' }] },
+    ],
+    selection: {
+      url: '/admin/items?filter.active=true&filter.since=2026-06-15&filter.tags=go%2Cvue',
+      filters: { since: '2026-06-15', active: 'true', tags: 'go,vue' },
+    },
+  }
+  const controls = gridControls(grid, t)
+  assert.deepEqual(controls.fields.map(f => f.kind), ['date', 'toggle', 'multiselect'])
+  assert.deepEqual(controls.applied, [
+    { key: 'since', label: 'Since', value: '2026-06-15' },
+    { key: 'active', label: 'Active', value: 'Yes' },
+    { key: 'tags', label: 'Tags', value: 'Go, Vue' },
+  ])
+})

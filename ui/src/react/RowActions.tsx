@@ -1,14 +1,18 @@
 import { type ReactNode, useEffect, useId, useRef } from 'react'
 
 import { attachFloatingPosition } from '../shared/popoverPosition.ts'
+import type { RowActionsProps } from '../shared/primitives.ts'
 import { Icon } from './Icon.tsx'
 
-export function RowActions({ label, children }: { label: string, children: ReactNode }) {
+export type { RowActionsProps }
+
+export function RowActions({ label, inline, children }: RowActionsProps & { children?: ReactNode }) {
   const id = useId()
   const trigger = useRef<HTMLButtonElement>(null)
   const popup = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
+    if (inline) return
     const el = popup.current
     if (!el) return
     let detach: (() => void) | undefined
@@ -22,7 +26,9 @@ export function RowActions({ label, children }: { label: string, children: React
       el.removeEventListener('toggle', onToggle)
       detach?.()
     }
-  }, [])
+  }, [inline])
+
+  if (inline) return <>{children}</>
 
   return <>
       <button ref={trigger} type="button" className="flint-list-action" popoverTarget={id} aria-label={label} title={label}>

@@ -41,6 +41,7 @@ export { default as KeyValueField } from './KeyValueField.vue'
 export { default as MarkdownEditor } from './MarkdownEditor.vue'
 export { default as MetricCard } from './MetricCard.vue'
 export { default as Popover } from './Popover.vue'
+export { default as RowActions } from './RowActions.vue'
 export { default as Skeleton } from './Skeleton.vue'
 export { default as Stack } from './Stack.vue'
 export { default as TagsField } from './TagsField.vue'
@@ -67,7 +68,7 @@ export type {
 } from '../shared/chart.ts'
 export type {
   CardProps, ColumnsProps, DescriptionListItem, DescriptionListProps, DropdownMenuItem, DropdownMenuProps,
-  EmptyStateProps, FieldDisplayProps, LayoutGap, MetricCardProps, MetricDeltaTone, PopoverProps, SkeletonProps,
+  EmptyStateProps, FieldDisplayProps, LayoutGap, MetricCardProps, MetricDeltaTone, PopoverProps, RowActionsProps, SkeletonProps,
   StackProps,
 } from '../shared/primitives.ts'
 export type { FileFieldConfig } from '../shared/fileField.ts'

@@ -106,7 +106,7 @@ func TestInvalidPresentation(t *testing.T) {
 		name string
 		p    resource.Presentation
 	}{
-		{"invalid viewer", resource.Presentation{View: resource.FullPage}},
+		{"invalid viewer", resource.Presentation{View: "popup"}},
 		{"invalid create", resource.Presentation{Create: "popup"}},
 		{"invalid edit", resource.Presentation{Edit: "popup"}},
 		{"missing title field", resource.Presentation{TitleField: "unknown"}},

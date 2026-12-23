@@ -464,12 +464,15 @@ function actionLabel(kind: RowAction) {
                   {{ localized(locale.language, action.label, action.labels) }}
                 </button>
               </template>
-              <component v-for="kind in group.actions" :key="kind" :is="kind === 'edit' ? 'a' : 'button'"
+              <component v-for="kind in group.actions" :key="kind" :is="kind === 'edit' ? 'a' : kind === 'view' && row.viewUrl ? Link : 'button'"
                 class="flint-list-action" :class="{ 'flint-list-action-danger': kind === 'delete' || kind === 'forceDelete' }"
-                v-bind="kind === 'edit' && row.editUrl ? { href: row.editUrl + formSuffix, 'data-flint-form-trigger': row.id } : { type: 'button', disabled: kind !== 'view' && blocked }"
+                v-bind="kind === 'edit' && row.editUrl ? { href: row.editUrl + formSuffix, 'data-flint-form-trigger': row.id }
+                  : kind === 'view' && row.viewUrl ? { href: row.viewUrl + formSuffix }
+                  : { type: 'button', disabled: kind !== 'view' && blocked }"
                 :aria-label="actionLabel(kind)" :title="resource.presentation?.rowActionTooltips?.[kind] ? undefined : actionLabel(kind)"
                 :data-flint-tooltip="resource.presentation?.rowActionTooltips?.[kind] ? t(resource.presentation.rowActionTooltips[kind]!) : undefined"
                 @click="kind === 'edit' ? openResourceForm($event, router, props, locale.language, row)
+                  : kind === 'view' && row.viewUrl ? undefined
                   : kind === 'view' ? view(row) : kind === 'restore' ? actions.restore(props, row)
                   : kind === 'forceDelete' ? actions.confirmForceDelete(props, row, rowActionTrigger($event.currentTarget as HTMLElement))
                   : kind === 'delete' ? actions.confirmRemove(props, row, rowActionTrigger($event.currentTarget as HTMLElement)) : undefined">

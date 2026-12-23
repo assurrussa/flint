@@ -94,6 +94,7 @@ presentation := resource.Presentation{
         <Popover label="Filters"><span>Active</span></Popover>
       </Columns>
       <DropdownMenu label="More" items={menuItems} />
+      <RowActions label="Row actions"><button type="button">Archive</button></RowActions>
       <EmptyState title="Nothing queued" icon="package" />
       <Skeleton lines={3} />
     </Stack>
@@ -121,6 +122,7 @@ presentation := resource.Presentation{
         <Popover label="Filters"><span>Active</span></Popover>
       </Columns>
       <DropdownMenu label="More" :items="menuItems" />
+      <RowActions label="Row actions"><button type="button">Archive</button></RowActions>
       <EmptyState title="Nothing queued" icon="package" />
       <Skeleton :lines="3" />
     </Stack>

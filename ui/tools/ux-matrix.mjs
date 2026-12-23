@@ -643,6 +643,11 @@ const data = {
     initialValues: { ...rows[0].values, price: 14999 },
   },
   'Resources/Index': list,
+  'Resources/Show': {
+    resource: { ...resource, presentation: { ...resource.presentation, view: 'page' } },
+    record: { ...rows[0], viewUrl: `${resource.url}/${rows[0].id}/view` },
+    backUrl: resource.url,
+  },
   'Settings/AdminInvitations': {
     invitationSettings: {
       recovery: false,

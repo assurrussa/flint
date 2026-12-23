@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"net/mail"
+	"net/url"
 	"reflect"
 	"strings"
 	"unicode"
@@ -26,6 +28,8 @@ const (
 	richTextText         = "text"
 	richTextHardBreak    = "hardBreak"
 	richTextMarks        = "marks"
+	richTextLink         = "link"
+	richTextLinkMaxBytes = 2048
 	richTextImage        = "flintImage"
 	richTextVideo        = "flintVideo"
 )
@@ -33,7 +37,8 @@ const (
 var errRichText = errors.New("invalid rich text document")
 
 // richTextNode models a deliberately small Tiptap document. Text is plain data;
-// this format never accepts HTML nodes, arbitrary attributes or link targets.
+// this format never accepts HTML nodes or arbitrary attributes; links are
+// restricted to validated https://, mailto:, and local / paths.
 type richTextNode struct {
 	Attrs   *richTextAttrs `json:"attrs,omitempty"`
 	Type    string         `json:"type"`
@@ -47,6 +52,54 @@ type richTextAttrs struct {
 	ID      string `json:"id,omitempty"`
 	Alt     string `json:"alt,omitempty"`
 	Variant string `json:"variant,omitempty"`
+	Href    string `json:"href,omitempty"`
+}
+
+func validRichTextLinkHref(raw string) bool {
+	if raw == "" || len(raw) > richTextLinkMaxBytes || !utf8.ValidString(raw) {
+		return false
+	}
+	if strings.TrimSpace(raw) != raw || strings.ContainsFunc(raw, unicode.IsControl) {
+		return false
+	}
+	if strings.HasPrefix(raw, "/") {
+		return !strings.HasPrefix(raw, "//") && !strings.ContainsRune(raw, '\\')
+	}
+	if strings.HasPrefix(strings.ToLower(raw), "mailto:") {
+		addr := raw[len("mailto:"):]
+		if addr == "" || strings.ContainsAny(addr, "?# \t\r\n") {
+			return false
+		}
+		parsed, err := mail.ParseAddress(addr)
+		return err == nil && parsed.Address == addr
+	}
+	if strings.HasPrefix(strings.ToLower(raw), "https://") {
+		if strings.ContainsRune(raw, '\\') || strings.ContainsAny(raw, " \t\r\n") {
+			return false
+		}
+		u, err := url.Parse(raw)
+		return err == nil && u.Scheme == "https" && u.Hostname() != "" && u.User == nil && !strings.HasSuffix(u.Host, ":")
+	}
+	return false
+}
+
+func readRichTextLink(raw json.RawMessage) (*richTextAttrs, error) {
+	if len(raw) == 0 {
+		return nil, errRichText
+	}
+	var values map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &values); err != nil || len(values) != 1 {
+		return nil, errRichText
+	}
+	hrefRaw, ok := values["href"]
+	if !ok {
+		return nil, errRichText
+	}
+	var href string
+	if err := json.Unmarshal(hrefRaw, &href); err != nil || !validRichTextLinkHref(href) {
+		return nil, errRichText
+	}
+	return &richTextAttrs{Href: href}, nil
 }
 
 func readRichTextImage(raw json.RawMessage, video bool) (*richTextAttrs, error) {
@@ -167,7 +220,7 @@ func readRichTextNode(raw json.RawMessage, parent string, remaining *int, words 
 	return node, nil
 }
 
-type richTextNodeShape struct{ text, content, marks, image, heading, requireChildren bool }
+type richTextNodeShape struct{ text, content, marks, image, heading, link, requireChildren bool }
 
 func (shape richTextNodeShape) validContent(node richTextNode) bool {
 	if shape.requireChildren && len(node.Content) == 0 {
@@ -188,6 +241,10 @@ func (shape richTextNodeShape) readAttrs(node *richTextNode, raw json.RawMessage
 			node.Attrs = &richTextAttrs{Level: level}
 		}
 		return err
+	case shape.link:
+		attrs, err := readRichTextLink(raw)
+		node.Attrs = attrs
+		return err
 	default:
 		return nil
 	}
@@ -195,7 +252,7 @@ func (shape richTextNodeShape) readAttrs(node *richTextNode, raw json.RawMessage
 
 func (shape richTextNodeShape) allows(key string) bool {
 	return key == richTextText && shape.text || key == "content" && shape.content ||
-		key == richTextMarks && shape.marks || key == "attrs" && (shape.image || shape.heading)
+		key == richTextMarks && shape.marks || key == "attrs" && (shape.image || shape.heading || shape.link)
 }
 
 func richTextShape(parent, node string) (richTextNodeShape, bool) {
@@ -216,6 +273,8 @@ func richTextShape(parent, node string) (richTextNodeShape, bool) {
 		return richTextNodeShape{marks: true}, true
 	case (parent == richTextText || parent == richTextHardBreak) && (node == "bold" || node == "italic"):
 		return richTextNodeShape{}, true
+	case (parent == richTextText || parent == richTextHardBreak) && node == richTextLink:
+		return richTextNodeShape{link: true}, true
 	default:
 		return richTextArticleShape(parent, node)
 	}
