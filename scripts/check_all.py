@@ -35,8 +35,8 @@ STAGE_WEIGHT = {
     'test-integration-db': 3,
     'test-clean-consumer': 3,
     PREFIX + 'SECTIONS': 3,
+    PREFIX + 'VIDEO': 3,
     PREFIX + 'STANDARD': 2,
-    PREFIX + 'VIDEO': 2,
     PREFIX + 'TELEMETRY': 2,
     'test-accessibility': 2,
     'test-components': 2,
@@ -61,8 +61,8 @@ def plan(sql, video):
     stages += [PREFIX + 'STANDARD', PREFIX + 'SECTIONS']
     if video:
         stages += [PREFIX + 'VIDEO']
-    stages += ['test-ui', 'ui-check-generated', 'test-accessibility', 'test-upload-consumer',
-               'test-backoffice', 'test-components', 'vet', 'test-health', 'test-browser-minimal',
+    stages += ['test-upload-consumer', 'test-backoffice', 'test-ui', 'ui-check-generated',
+               'test-accessibility', 'test-components', 'vet', 'test-health', 'test-browser-minimal',
                'test-analytics', 'test-datagrid', 'test-panel-request', 'fmt-check']
     stages += [PREFIX + name for name in PROFILES]
     return preflight, ['check-starter'], stages
@@ -164,9 +164,12 @@ def run_batch(names, env, work, report, start, allocated):
     failed = False
     try:
         while pending or running:
+            head_heavy = bool(pending) and stage_weight(pending[0]) >= 3
             for name in pending.copy():
                 if len(running) == report['jobs']:
                     break
+                if head_heavy and name != pending[0] and stage_weight(name) >= 2:
+                    continue
                 if not runnable(name, running, report['jobs']):
                     continue
                 child = stage_env(env, name, work, allocated)
