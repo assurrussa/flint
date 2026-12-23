@@ -27,6 +27,29 @@ PROFILES = """
 # Both Vite development servers use the same dependency optimizer cache.
 VITE = {'test-datagrid', 'test-panel-request'}
 PORTS = ('FLINT_REACT_PORT', 'FLINT_VUE_PORT', 'FLINT_CUSTOM_VUE_PORT')
+# Weighted stage budget prevents nested-parallelism CPU/memory thrashing when
+# internally parallel stages (lint, integration DB, clean consumer, browsers)
+# execute concurrently under check-all.
+STAGE_WEIGHT = {
+    'lint': 4,
+    'test-integration-db': 3,
+    'test-clean-consumer': 3,
+    PREFIX + 'SECTIONS': 3,
+    PREFIX + 'STANDARD': 2,
+    PREFIX + 'VIDEO': 2,
+    PREFIX + 'TELEMETRY': 2,
+    'test-accessibility': 2,
+    'test-components': 2,
+    'test-ui': 2,
+    'ui-check-generated': 2,
+    'vet': 2,
+    'test-upload-consumer': 2,
+    'test-backoffice': 2,
+}
+
+
+def stage_weight(name):
+    return STAGE_WEIGHT.get(name, 1)
 
 
 def plan(sql, video):
@@ -47,7 +70,7 @@ def plan(sql, video):
 
 def concurrency(env):
     cpus = os.cpu_count() or 1
-    value = env.get('FLINT_CHECK_JOBS', str(min(8, max(2, cpus // 2))))
+    value = env.get('FLINT_CHECK_JOBS', str(min(6, max(2, cpus // 3))))
     if not value.isdecimal() or not 1 <= int(value) <= 8:
         raise SystemExit('FLINT_CHECK_JOBS must be an integer from 1 to 8')
     return 1 if env.get('FLINT_TEST_SERIAL') == '1' else int(value)
@@ -108,9 +131,13 @@ def stage_env(base, name, work, allocated):
 def runnable(name, running, jobs=5):
     if name in VITE and VITE.intersection(running):
         return False
-    # Allow up to 4 concurrent browser profiles on larger machines while keeping
-    # room for Go/lint/consumer stages.
-    browser_cap = min(4, max(2, jobs - 2))
+    # Enforce a weighted concurrency budget so heavy internally-parallel stages
+    # do not oversubscribe CPU or push the host into swap.
+    weight_cap = max(4, jobs + 2) if jobs > 1 else 4
+    active_weight = sum(stage_weight(job) for job in running)
+    if running and active_weight + stage_weight(name) > weight_cap:
+        return False
+    browser_cap = min(3, max(2, jobs - 2))
     return not name.startswith(PREFIX) or sum(job.startswith(PREFIX) for job in running) < browser_cap
 
 
@@ -180,6 +207,7 @@ def main(sql, docker=False):
         env.pop(key, None)
     if jobs > 1:
         env.setdefault('GOMAXPROCS', str(max(2, (os.cpu_count() or 1) // min(jobs, 3))))
+        env.setdefault('FLINT_INNER_WORKERS', str(max(2, min(4, (os.cpu_count() or 4) // 4))))
     fixtures = nullcontext({})
     if docker:
         from release_fixtures import databases
