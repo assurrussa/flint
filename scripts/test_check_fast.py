@@ -35,6 +35,19 @@ class DevelopmentChecks(unittest.TestCase):
                 self.assertEqual(call.call_count, 2)
             self.assertIn('tools/more.test.ts', [s for c in call.call_args_list for s in c.args[1]])
 
+    def test_new_test_between_discovery_and_hashing_cannot_seed_cache(self):
+        def add_test(*args, **kwargs):
+            (self.ui / 'tools/late.test.ts').write_text('late')
+            return 'node24'
+
+        with patch('check_fast.subprocess.check_output', side_effect=add_test), \
+                patch('check_fast.timed', return_value=0) as call, patch('builtins.print'):
+            self.assertEqual(check_fast.ui_suite(self.ui), 0)
+            self.assertFalse((self.ui / 'node_modules/.cache/flint-fast.json').exists())
+            call.reset_mock()
+            self.assertEqual(check_fast.ui_suite(self.ui), 0)
+            self.assertIn('tools/late.test.ts', [s for c in call.call_args_list for s in c.args[1]])
+
     def test_changing_inputs_during_execution_cannot_seed_cache(self):
         with patch('check_fast.subprocess.check_output', return_value='node24'), \
                 patch('check_fast.together', return_value=0), \
