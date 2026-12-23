@@ -11,19 +11,19 @@ Use the public package in application code. Types marked `internal` are implemen
 
 ### DeveloperModule
 
-`func DeveloperModule(cfg DeveloperConfig, command go.laravel.com.Package) flint.Module` · [Source](../../mcp/mcp.go#L102)
+`func DeveloperModule(cfg DeveloperConfig, command go.laravel.com.Package) flint.Module` · [Source](../../mcp/mcp.go#L118)
 
 DeveloperModule connects a command to the local, metadata-only service.
 
 ### Module
 
-`func Module(cfg Config, command go.laravel.com.Package, specs ...Resource) flint.Module` · [Source](../../mcp/mcp.go#L92)
+`func Module(cfg Config, command go.laravel.com.Package, specs ...Resource) flint.Module` · [Source](../../mcp/mcp.go#L108)
 
 Module connects a transport package to the panel's optional personal key service.
 
 ### RemoteModule
 
-`func RemoteModule(cfg Config, remote RemoteConfig, transport go.laravel.com.Package, specs ...Resource) flint.Module` · [Source](../../mcp/mcp.go#L97)
+`func RemoteModule(cfg Config, remote RemoteConfig, transport go.laravel.com.Package, specs ...Resource) flint.Module` · [Source](../../mcp/mcp.go#L113)
 
 RemoteModule shares the panel's model plans across optional transports.
 
@@ -31,7 +31,7 @@ RemoteModule shares the panel's model plans across optional transports.
 
 ### AgentCommand
 
-`type AgentCommand struct` · [Source](../../mcp/mcp.go#L85)
+`type AgentCommand struct` · [Source](../../mcp/mcp.go#L101)
 
 AgentCommand is server-only. Only Changes can be rendered in the browser. A separate authenticated handler must obtain the employee's approval.
 
@@ -42,7 +42,7 @@ AgentCommand is server-only. Only Changes can be rendered in the browser. A sepa
 
 ### AgentOperations
 
-`type AgentOperations interface` · [Source](../../mcp/mcp.go#L88)
+`type AgentOperations interface` · [Source](../../mcp/mcp.go#L104)
 
 AgentOperations binds a trusted, explicitly selected application projection to one employee without creating external MCP credentials.
 
@@ -117,31 +117,31 @@ DeveloperAccess is a host's current grant for an opaque developer identity. Empt
 
 ### DeveloperCapabilities
 
-`type DeveloperCapabilities struct` · [Source](../../mcp/mcp.go#L75)
+`type DeveloperCapabilities struct` · [Source](../../mcp/mcp.go#L91)
 
 DeveloperCapabilities controls tool discovery, never individual resource access.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Resources`](../../internal/modules/mcp/developer.go#L53) | `bool` |
-| [`ClientContract`](../../internal/modules/mcp/developer.go#L54) | `bool` |
+| [`Resources`](../../internal/modules/mcp/developer.go#L77) | `bool` |
+| [`ClientContract`](../../internal/modules/mcp/developer.go#L78) | `bool` |
 
 ### DeveloperCatalogEntry
 
-`type DeveloperCatalogEntry struct` · [Source](../../mcp/mcp.go#L73)
+`type DeveloperCatalogEntry struct` · [Source](../../mcp/mcp.go#L89)
 
 DeveloperCatalogEntry summarizes an explicitly selected model registration.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Key`](../../internal/modules/mcp/developer.go#L45) | `string` |
-| [`Title`](../../internal/modules/mcp/developer.go#L46) | `string` |
-| [`Versioned`](../../internal/modules/mcp/developer.go#L47) | `bool` |
-| [`SoftDelete`](../../internal/modules/mcp/developer.go#L48) | `bool` |
+| [`Key`](../../internal/modules/mcp/developer.go#L69) | `string` |
+| [`Title`](../../internal/modules/mcp/developer.go#L70) | `string` |
+| [`Versioned`](../../internal/modules/mcp/developer.go#L71) | `bool` |
+| [`SoftDelete`](../../internal/modules/mcp/developer.go#L72) | `bool` |
 
 ### DeveloperClientContract
 
-`type DeveloperClientContract struct` · [Source](../../mcp/mcp.go#L81)
+`type DeveloperClientContract struct` · [Source](../../mcp/mcp.go#L97)
 
 DeveloperClientContract lists supported IDs in the active bundle. Pages are build capabilities, not routes or staff permissions.
 
@@ -166,6 +166,110 @@ DeveloperConfig limits the metadata a local developer command can disclose.
 | [`Resources`](../../internal/modules/mcp/developer.go#L36) | `[]string` |
 | [`ClientContract`](../../internal/modules/mcp/developer.go#L37) | `bool` |
 
+### DeveloperField
+
+`type DeveloperField struct` · [Source](../../mcp/mcp.go#L73)
+
+DeveloperField describes a disclosed scalar or relation field declaration.
+
+| Field | Type and behavior |
+| --- | --- |
+| [`Key`](../../internal/laravelmodel/developer.go#L31) | `string` |
+| [`Label`](../../internal/laravelmodel/developer.go#L32) | `string` |
+| [`Kind`](../../internal/laravelmodel/developer.go#L33) | `string` |
+| [`Component`](../../internal/laravelmodel/developer.go#L34) | `string` |
+| [`Currency`](../../internal/laravelmodel/developer.go#L35) | `string` |
+| [`MinorUnits`](../../internal/laravelmodel/developer.go#L36) | `bool` |
+| [`HideOnIndex`](../../internal/laravelmodel/developer.go#L37) | `bool` |
+| [`HideOnDetail`](../../internal/laravelmodel/developer.go#L38) | `bool` |
+| [`Create`](../../internal/laravelmodel/developer.go#L39) | `bool` |
+| [`Update`](../../internal/laravelmodel/developer.go#L40) | `bool` |
+| [`Required`](../../internal/laravelmodel/developer.go#L41) | `bool` |
+| [`Nullable`](../../internal/laravelmodel/developer.go#L42) | `bool` |
+| [`Sortable`](../../internal/laravelmodel/developer.go#L43) | `bool` |
+| [`Searchable`](../../internal/laravelmodel/developer.go#L44) | `bool` |
+| [`Filterable`](../../internal/laravelmodel/developer.go#L45) | `bool` |
+| [`Upload`](../../internal/laravelmodel/developer.go#L46) | `bool` |
+| [`Preview`](../../internal/laravelmodel/developer.go#L47) | `string` |
+| [`SavedFileStatus`](../../internal/laravelmodel/developer.go#L48) | `bool` |
+| [`Relation`](../../internal/laravelmodel/developer.go#L49) | `bool` |
+| [`RelationKind`](../../internal/laravelmodel/developer.go#L50) | `string` |
+| [`Target`](../../internal/laravelmodel/developer.go#L51) | `string` |
+| [`ChoiceSearch`](../../internal/laravelmodel/developer.go#L52) | `bool` |
+| [`Computed`](../../internal/laravelmodel/developer.go#L53) | `bool` |
+| [`DynamicChoices`](../../internal/laravelmodel/developer.go#L54) | `bool` |
+| [`ConditionalVisibility`](../../internal/laravelmodel/developer.go#L55) | `bool` |
+| [`ConditionalEdit`](../../internal/laravelmodel/developer.go#L56) | `bool` |
+| [`ConditionalRequired`](../../internal/laravelmodel/developer.go#L57) | `bool` |
+
+### DeveloperFilter
+
+`type DeveloperFilter struct` · [Source](../../mcp/mcp.go#L77)
+
+DeveloperFilter describes a public filter without its accepted values or predicate.
+
+| Field | Type and behavior |
+| --- | --- |
+| [`Key`](../../internal/laravelmodel/developer.go#L79) | `string` |
+| [`Label`](../../internal/laravelmodel/developer.go#L80) | `string` |
+| [`Kind`](../../internal/laravelmodel/developer.go#L81) | `string` |
+
+### DeveloperLayout
+
+`type DeveloperLayout struct` · [Source](../../mcp/mcp.go#L83)
+
+DeveloperLayout lists only controls available in one operation.
+
+| Field | Type and behavior |
+| --- | --- |
+| [`Size`](../../internal/laravelmodel/developer_layout.go#L24) | `string` |
+| [`Columns`](../../internal/laravelmodel/developer_layout.go#L25) | `int` |
+| [`Tabs`](../../internal/laravelmodel/developer_layout.go#L26) | `[]DeveloperTab` |
+
+### DeveloperPresentation
+
+`type DeveloperPresentation struct` · [Source](../../mcp/mcp.go#L81)
+
+DeveloperPresentation describes the default surfaces and static order of controls.
+
+| Field | Type and behavior |
+| --- | --- |
+| [`View`](../../internal/laravelmodel/developer_layout.go#L12) | `resource.PresentationMode` |
+| [`Create`](../../internal/laravelmodel/developer_layout.go#L13) | `resource.PresentationMode` |
+| [`Edit`](../../internal/laravelmodel/developer_layout.go#L14) | `resource.PresentationMode` |
+| [`TitleField`](../../internal/laravelmodel/developer_layout.go#L15) | `string` |
+| [`PreviewField`](../../internal/laravelmodel/developer_layout.go#L16) | `string` |
+| [`ViewLayout`](../../internal/laravelmodel/developer_layout.go#L17) | `DeveloperLayout` |
+| [`CreateLayout`](../../internal/laravelmodel/developer_layout.go#L18) | `DeveloperLayout` |
+| [`EditLayout`](../../internal/laravelmodel/developer_layout.go#L19) | `DeveloperLayout` |
+
+### DeveloperRelation
+
+`type DeveloperRelation struct` · [Source](../../mcp/mcp.go#L79)
+
+DeveloperRelation describes a registered collection tab.
+
+| Field | Type and behavior |
+| --- | --- |
+| [`Key`](../../internal/laravelmodel/developer.go#L72) | `string` |
+| [`Kind`](../../internal/laravelmodel/developer.go#L73) | `string` |
+| [`Target`](../../internal/laravelmodel/developer.go#L74) | `string` |
+
+### DeveloperRepeater
+
+`type DeveloperRepeater struct` · [Source](../../mcp/mcp.go#L75)
+
+DeveloperRepeater contains the declared row structure without materializing a draft.
+
+| Field | Type and behavior |
+| --- | --- |
+| [`Key`](../../internal/laravelmodel/developer.go#L62) | `string` |
+| [`Label`](../../internal/laravelmodel/developer.go#L63) | `string` |
+| [`Min`](../../internal/laravelmodel/developer.go#L64) | `int` |
+| [`Max`](../../internal/laravelmodel/developer.go#L65) | `int` |
+| [`Reorderable`](../../internal/laravelmodel/developer.go#L66) | `bool` |
+| [`Fields`](../../internal/laravelmodel/developer.go#L67) | `[]DeveloperField` |
+
 ### DeveloperResource
 
 `type DeveloperResource struct` · [Source](../../mcp/mcp.go#L71)
@@ -178,29 +282,56 @@ DeveloperResource describes declarations, independent of any record or staff pol
 | [`Title`](../../internal/laravelmodel/developer.go#L19) | `string` |
 | [`Versioned`](../../internal/laravelmodel/developer.go#L20) | `bool` |
 | [`SoftDelete`](../../internal/laravelmodel/developer.go#L21) | `bool` |
-| [`Fields`](../../internal/laravelmodel/developer.go#L22) | `[]internal.DeveloperField` |
-| [`Repeaters`](../../internal/laravelmodel/developer.go#L23) | `[]internal.DeveloperRepeater` |
-| [`Filters`](../../internal/laravelmodel/developer.go#L24) | `[]internal.DeveloperFilter` |
-| [`Relations`](../../internal/laravelmodel/developer.go#L25) | `[]internal.DeveloperRelation` |
-| [`Presentation`](../../internal/laravelmodel/developer.go#L26) | `internal.DeveloperPresentation` |
+| [`Fields`](../../internal/laravelmodel/developer.go#L22) | `[]DeveloperField` |
+| [`Repeaters`](../../internal/laravelmodel/developer.go#L23) | `[]DeveloperRepeater` |
+| [`Filters`](../../internal/laravelmodel/developer.go#L24) | `[]DeveloperFilter` |
+| [`Relations`](../../internal/laravelmodel/developer.go#L25) | `[]DeveloperRelation` |
+| [`Presentation`](../../internal/laravelmodel/developer.go#L26) | `DeveloperPresentation` |
 
 | Method | Signature and behavior |
 | --- | --- |
 | [`FieldComponents`](../../internal/laravelmodel/developer.go#L85) | `FieldComponents() []string` FieldComponents returns the custom controls on fields disclosed in this description. |
 
+### DeveloperSection
+
+`type DeveloperSection struct` · [Source](../../mcp/mcp.go#L87)
+
+DeveloperSection describes the presentation of one field group.
+
+| Field | Type and behavior |
+| --- | --- |
+| [`Title`](../../internal/laravelmodel/developer_layout.go#L39) | `string` |
+| [`Columns`](../../internal/laravelmodel/developer_layout.go#L40) | `int` |
+| [`Collapsible`](../../internal/laravelmodel/developer_layout.go#L41) | `bool` |
+| [`Collapsed`](../../internal/laravelmodel/developer_layout.go#L42) | `bool` |
+| [`Fields`](../../internal/laravelmodel/developer_layout.go#L43) | `[]string` |
+
 ### DeveloperSession
 
-`type DeveloperSession struct` · [Source](../../mcp/mcp.go#L78)
+`type DeveloperSession struct` · [Source](../../mcp/mcp.go#L94)
 
 DeveloperSession is bound to one installed panel and one developer. It retains a verifier for the supplied credential, never a cached grant.
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`Capabilities`](../../internal/modules/mcp/developer.go#L273) | `Capabilities(ctx context.Context) (DeveloperCapabilities, error)` Capabilities returns the current visibility of each group of developer tools. |
-| [`Catalog`](../../internal/modules/mcp/developer.go#L282) | `Catalog(ctx context.Context) ([]DeveloperCatalogEntry, error)` Catalog lists the current developer's resources in key order. |
+| [`Capabilities`](../../internal/modules/mcp/developer.go#L297) | `Capabilities(ctx context.Context) (DeveloperCapabilities, error)` Capabilities returns the current visibility of each group of developer tools. |
+| [`Catalog`](../../internal/modules/mcp/developer.go#L306) | `Catalog(ctx context.Context) ([]DeveloperCatalogEntry, error)` Catalog lists the current developer's resources in key order. |
 | [`ClientContract`](../../internal/modules/mcp/developer_client.go#L48) | `ClientContract(ctx context.Context) (DeveloperClientContract, error)` ClientContract grants only stock capabilities and extensions attached to currently visible fields and record previews. No asset files are opened here. |
-| [`Describe`](../../internal/modules/mcp/developer.go#L299) | `Describe(ctx context.Context, key string) (DeveloperResource, error)` Describe projects a single declared resource, without loading forms or rows. |
-| [`Done`](../../internal/modules/mcp/developer.go#L143) | `Done() <-chan struct{}` Done closes when the host rejects the credential or changes its subject. |
+| [`Describe`](../../internal/modules/mcp/developer.go#L323) | `Describe(ctx context.Context, key string) (DeveloperResource, error)` Describe projects a single declared resource, without loading forms or rows. |
+| [`Done`](../../internal/modules/mcp/developer.go#L167) | `Done() <-chan struct{}` Done closes when the host rejects the credential or changes its subject. |
+
+### DeveloperTab
+
+`type DeveloperTab struct` · [Source](../../mcp/mcp.go#L85)
+
+DeveloperTab contains ungrouped fields followed by any populated sections.
+
+| Field | Type and behavior |
+| --- | --- |
+| [`Key`](../../internal/laravelmodel/developer_layout.go#L31) | `string` |
+| [`Title`](../../internal/laravelmodel/developer_layout.go#L32) | `string` |
+| [`Fields`](../../internal/laravelmodel/developer_layout.go#L33) | `[]string` |
+| [`Sections`](../../internal/laravelmodel/developer_layout.go#L34) | `[]DeveloperSection` |
 
 ### Field
 

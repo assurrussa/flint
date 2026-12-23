@@ -74,9 +74,9 @@ func (c Config) allowed(ctx context.Context, name string, id workflow.RunID) boo
 	return c.AllowRun == nil || c.AllowRun(ctx, name, id)
 }
 
-func (c Config) List(ctx context.Context, store Store, scenario string) ([]Run, error) {
+func List(ctx context.Context, cfg Config, store Store, scenario string) ([]Run, error) {
 	var rows []workflow.RunRecord
-	for name := range c.Scenarios {
+	for name := range cfg.Scenarios {
 		if scenario != "" && name != scenario {
 			continue
 		}
@@ -85,7 +85,7 @@ func (c Config) List(ctx context.Context, store Store, scenario string) ([]Run, 
 			return nil, err
 		}
 		for _, run := range runs {
-			if run.Workflow == name && c.allowed(ctx, name, run.ID) {
+			if run.Workflow == name && cfg.allowed(ctx, name, run.ID) {
 				rows = append(rows, run)
 			}
 		}
@@ -98,20 +98,20 @@ func (c Config) List(ctx context.Context, store Store, scenario string) ([]Run, 
 	})
 	result := make([]Run, 0, min(len(rows), perWorkflow))
 	for _, row := range rows[:min(len(rows), perWorkflow)] {
-		run := c.Scenarios[row.Workflow].run(row)
+		run := cfg.Scenarios[row.Workflow].run(row)
 		result = append(result, run)
 	}
 	return result, nil
 }
 
-func (c Config) Detail(ctx context.Context, store Store, id workflow.RunID, diagnostics bool) (Run, bool, error) {
+func Detail(ctx context.Context, cfg Config, store Store, id workflow.RunID, diagnostics bool) (Run, bool, error) {
 	row, found, err := store.Find(ctx, id)
 	if err != nil || !found {
 		return Run{}, false, err
 	}
-	scenario, enabled := c.Scenarios[row.Workflow]
+	scenario, enabled := cfg.Scenarios[row.Workflow]
 	// Stores may compare IDs under a case-insensitive SQL collation.
-	if row.ID != id || !enabled || !c.allowed(ctx, row.Workflow, row.ID) {
+	if row.ID != id || !enabled || !cfg.allowed(ctx, row.Workflow, row.ID) {
 		return Run{}, false, nil
 	}
 	entries, err := store.Entries(ctx, row.ID)

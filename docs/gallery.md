@@ -35,7 +35,7 @@ The attachment resource owns its own disk, directory, MIME allowlist, size limit
 
 - **Private previews**: `GET /{resource}/{id}/gallery/{field}/{item}` (and `?download=1`) checks read authorization on both the parent and attachment record and serves bytes with `Cache-Control: private, no-store` and `X-Content-Type-Options: nosniff`. Readers without edit permissions can view and download gallery items.
 - **Role preview**: under read-only Role Preview, `saveUrl` and `uploadUrl` are omitted and direct writes are rejected on the server.
-- **Shared SDK v2**: React (`GalleryEditor`) and Vue (`GalleryEditor`) share `createGalleryEditor` and `@layer flint.components` styles, including keyboard reorder buttons (`←` / `→`), drag-and-drop, explicit `"Uploaded, unsaved"` badges, and live region announcements.
+- **Shared SDK v2**: React (`GalleryEditor`) and Vue (`GalleryEditor`) from `@assurrussa/flint-react` and `@assurrussa/flint-vue` share `createGalleryEditor` (exported from `@assurrussa/flint-react/controllers` and `@assurrussa/flint-vue/controllers`) and `@layer flint.components` styles, including keyboard reorder buttons (`←` / `→`), drag-and-drop, explicit `"Uploaded, unsaved"` badges, and live region announcements.
 
 ## Business database
 

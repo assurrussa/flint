@@ -9,30 +9,19 @@ export { default as ChoicePicker } from './ChoicePicker.vue'
 export { default as Rating } from './Rating.vue'
 export type { RatingProps } from '../shared/rating.ts'
 export { default as TreePicker } from './TreePicker.vue'
-export {
-  buildVisibleTreeRows, createTreePicker, selectedTreeIds,
-  type TreeNode, type TreePage, type TreePickerController, type TreePickerProps, type TreePickerState, type TreeSource, type VisibleTreeRow,
-} from '../shared/treePicker.ts'
+export type { TreeNode, TreePage, TreePickerProps, TreeSource } from '../shared/treePicker.ts'
 export { default as GalleryEditor } from './GalleryEditor.vue'
-export {
-  createGalleryEditor, type GalleryDraftItem, type GalleryEditorController, type GalleryEditorOptions, type GalleryEditorState,
-} from '../shared/galleryEditor.ts'
+export type { GalleryEditorOptions } from '../shared/galleryEditor.ts'
 export type { GalleryItem, GalleryState, GalleryUploadConfig, StagedGalleryUpload } from '../shared/contracts.ts'
 export { default as ProfileForm } from './ProfileForm.vue'
-export {
-  createProfileForm, diffProfileValues, formatProfileValue, groupProfileFields,
-  type ProfileFormController, type ProfileFormRequestFn, type ProfileFormState, type ResolvedProfileSection,
-} from '../shared/profileForm.ts'
 export type {
   ProfileField, ProfileFieldKind, ProfileFormDescriptor, ProfileFormField, ProfileFormSection,
   ProfileOption, ProfileSection, ProfileValue, ProfileValues,
 } from '../shared/contracts.ts'
 export { default as RecordActionButton } from './RecordActionButton.vue'
 export { default as BatchEditor } from './BatchEditor.vue'
-export {
-  batchEditRowLabel, createBatchEditor, formatBatchValue,
-  type BatchEditRecordInput, type BatchEditRefreshReason, type BatchEditRowMeta,
-  type BatchEditorController, type BatchEditorOptions, type BatchEditorRequestFn, type BatchEditorState,
+export type {
+  BatchEditRecordInput, BatchEditRefreshReason, BatchEditRowMeta, BatchEditorRequestFn,
 } from '../shared/batchEditor.ts'
 export type {
   BatchEditApplyResult, BatchEditChange, BatchEditColumn, BatchEditConflict,
@@ -66,21 +55,15 @@ export {
   defaultLocales, ensureLocale, normalizeLocaleTag, registerMessages, type Language, type LocaleSpec,
 } from '../shared/locale.ts'
 export { useCommandEditor, useDraftGuard, useLocale, usePanelRequest, useSectionEditor, useWriteState, type PanelRequestResult } from './composables.ts'
-export {
-  claimPendingWrite, classifyWriteReply, createWriteState, focusFirstInvalid, hasOverlappingWrite,
-  pendingWritesSnapshot, restoreFocus, subscribePendingWrites,
-  type ClassifiedWriteOutcome, type FocusTarget, type PendingWrite, type WriteEngine, type WritePayload,
-  type WritePhase, type WriteReply, type WriteRunOptions, type WriteState, type WriteStateOptions,
+export type {
+  WritePayload, WritePhase, WriteReply, WriteRunOptions, WriteState, WriteStateOptions,
 } from '../shared/writeState.ts'
-export {
-  createSectionEditorState, type SectionRequest, type SectionResponse, type StandaloneSectionOptions, type StandaloneSectionState,
-} from '../shared/sectionEditor.ts'
+export type { SectionRequest, SectionResponse, StandaloneSectionOptions, StandaloneSectionState } from '../shared/sectionEditor.ts'
 export {
   registerIcons, resolveIcon, type BuiltInIconName, type IconDefinition, type IconName, type ResolvedIcon,
 } from '../shared/icons.ts'
-export {
-  computeChartGeometry, defaultChartValueFormat,
-  type ChartGeometry, type ChartPeriodOption, type ChartPoint, type ChartProps, type ChartSeries, type ChartTone, type ChartType,
+export type {
+  ChartPeriodOption, ChartPoint, ChartProps, ChartSeries, ChartTone, ChartType,
 } from '../shared/chart.ts'
 export type {
   CardProps, ColumnsProps, DescriptionListItem, DescriptionListProps, DropdownMenuItem, DropdownMenuProps,
@@ -107,6 +90,5 @@ export type { RecordDetailProps } from '../shared/recordDetail.ts'
 export type { ConfirmationRequest, FeedbackOptions, FlintMountOptions, Notification, NotificationAction } from '../shared/feedback.ts'
 export { registerSearchCommands, type SearchCommand } from '../shared/searchCommands.ts'
 export { default as Shell } from './Shell.vue'
-export { createCommandEditorState } from '../shared/commandEditor.ts'
 export type { CommandApplyRequest, CommandConfirmation, CommandEditorOptions, CommandEditorState, CommandPreviewRequest } from '../shared/commandEditor.ts'
 export { readGridWorkspace, saveGridWorkspace, type GridPreferences } from '../shared/gridViews.ts'

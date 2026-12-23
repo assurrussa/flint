@@ -25,9 +25,9 @@ type ScenarioSummary struct {
 
 // Summary counts runs by their current status, grouped inside the SQL journal.
 // It does not select run IDs or load any encrypted run payloads into Flint.
-func (c Config) Summary(ctx context.Context, conn *db.DB, from, through time.Time) ([]ScenarioSummary, error) {
-	result := make([]ScenarioSummary, 0, len(c.Scenarios))
-	for name, scenario := range c.Scenarios {
+func Summary(ctx context.Context, cfg Config, conn *db.DB, from, through time.Time) ([]ScenarioSummary, error) {
+	result := make([]ScenarioSummary, 0, len(cfg.Scenarios))
+	for name, scenario := range cfg.Scenarios {
 		summary := ScenarioSummary{Name: name, Title: scenario.Title}
 		var rows []struct {
 			Status string `db:"status"`

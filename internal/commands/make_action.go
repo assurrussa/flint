@@ -47,7 +47,7 @@ type {{.InputType}} struct {
 	Reason string
 }
 {{end}}
-// {{.FuncName}} declares the {{.Label}} record action for ModelOptions.Actions.
+// {{.FuncName}} declares the {{.Label}} record action for flint.Resource[YourModel].Actions.
 func {{.FuncName}}[T any](
 	authorize func(context.Context, T) error,
 	handle func(context.Context, T{{if .WithForm}}, {{.InputType}}{{end}}) (map[string]any, error),
@@ -79,7 +79,7 @@ func MakeActionCommand() laravel.Command {
 func (*makeActionCommand) Name() string { return "flint:make:action" }
 
 func (*makeActionCommand) Description() string {
-	return "Generate a typed Flint record Action or FormAction for ModelOptions.Actions."
+	return "Generate a typed Flint record Action or FormAction for flint.Resource[YourModel].Actions."
 }
 
 func (*makeActionCommand) Arguments() []laravel.Argument {
@@ -128,7 +128,7 @@ func (c *makeActionCommand) Run(_ context.Context, output *console.Console) erro
 		return err
 	}
 	output.Line("Created " + file.path())
-	output.Line(fmt.Sprintf("Add %s.%s[YourModel](authorize, handle) to flint.ModelOptions[YourModel].Actions.", pkg, data.FuncName))
+	output.Line(fmt.Sprintf("Add %s.%s[YourModel](authorize, handle) to flint.Resource[YourModel].Actions.", pkg, data.FuncName))
 	output.Line("Update Writes(...) to list the exact model field keys returned by handle.")
 	return nil
 }
