@@ -22,6 +22,7 @@ const choiceLimit = 50
 type Relation[T any] struct {
 	many    func(string) (manyBinding[T], error)
 	virtual func() (relationBinding[T], error)
+	morph   func(map[string]binding) (morphBinding[T], error)
 	field   resource.Field
 	name    string
 	bind    func(binding) (relationBinding[T], error)
@@ -366,7 +367,7 @@ func withRelationFields[T any](fields []resource.Field, relations []Relation[T],
 	result := make([]resource.Field, 0, len(fields)+len(relations))
 	result = append(result, fields...)
 	for _, relation := range relations {
-		if relation.many != nil || relation.virtual != nil {
+		if relation.many != nil || relation.virtual != nil || relation.morph != nil {
 			continue
 		}
 		field := relation.field
@@ -441,7 +442,7 @@ func (s *store[T]) withRelationsFor(
 			}
 		}
 	}
-	if len(s.relations) == 0 {
+	if len(s.relations) == 0 && len(s.morphs) == 0 {
 		return query, nil
 	}
 	conn, err := s.scopeConnection(ctx, query)
@@ -456,6 +457,12 @@ func (s *store[T]) withRelationsFor(
 		if err != nil {
 			return nil, err
 		}
+	}
+	for _, morph := range s.morphs {
+		if skipHidden && !fp.canRead(morph.field) {
+			continue
+		}
+		query = query.With(morph.name)
 	}
 	return query, nil
 }
@@ -479,7 +486,7 @@ func (s *store[T]) formChoicesFor(
 			record.TreeFields = append(record.TreeFields, m.metadata().Key)
 		}
 	}
-	if len(s.relations) == 0 {
+	if len(s.relations) == 0 && len(s.morphs) == 0 {
 		return record, nil
 	}
 	conn, err := s.scopeConnection(ctx, query)
@@ -493,6 +500,31 @@ func (s *store[T]) formChoicesFor(
 		if err := s.applyRelationFormChoice(ctx, conn, relation, op, row, filters, &record); err != nil {
 			return resource.Record{}, err
 		}
+	}
+	for _, morph := range s.morphs {
+		if !fp.canWrite(morph.field, op) {
+			continue
+		}
+		var currentType, currentID string
+		if row.IsValid() && op == resource.Update {
+			if composite, ok := morph.currentComposite(row).(string); ok {
+				currentType, currentID, _ = strings.Cut(composite, ":")
+				record.Values[morph.field.Key] = composite
+			}
+		}
+		var allChoices []resource.Choice
+		for _, target := range morph.targets {
+			idForTarget := ""
+			if target.morphType == currentType {
+				idForTarget = currentID
+			}
+			items, choiceErr := target.choices(ctx, conn, idForTarget)
+			if choiceErr != nil {
+				return resource.Record{}, choiceErr
+			}
+			allChoices = append(allChoices, items...)
+		}
+		putRecordChoices(&record, morph.field.Key, allChoices)
 	}
 	return record, nil
 }
@@ -559,6 +591,24 @@ func (s *store[T]) validateRelationsFor(ctx context.Context, currentID string, c
 			if err := relation.check(ctx, currentID, raw); err != nil {
 				return err
 			}
+		}
+	}
+	for _, morph := range s.morphs {
+		rawType, hasType := changes[morph.typeCol.field.Column]
+		rawID, hasID := changes[morph.idCol.field.Column]
+		if !hasType && !hasID {
+			continue
+		}
+		tv := reflect.Indirect(reflect.ValueOf(rawType))
+		if !tv.IsValid() || tv.Kind() != reflect.String || tv.String() == "" {
+			continue
+		}
+		target, ok := morph.byType[tv.String()]
+		if !ok {
+			return codedValidation(map[string]fieldProblem{morph.field.Key: invalidChoice()})
+		}
+		if err := target.validate(ctx, morph.field.Key, rawID); err != nil {
+			return err
 		}
 	}
 	return nil

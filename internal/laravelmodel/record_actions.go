@@ -107,6 +107,37 @@ func (s *store[T]) HasBulkActions() bool {
 	return slices.ContainsFunc(s.recordActions, func(a boundAction[T]) bool { return a.info.Bulk })
 }
 
+func (s *store[T]) HasActionChoiceLoaders() bool {
+	return slices.ContainsFunc(s.recordActions, func(a boundAction[T]) bool { return len(a.choiceLoaders) > 0 })
+}
+
+func (s *store[T]) ActionChoices(ctx context.Context, actionKey, fieldKey, term string) ([]resource.Choice, error) {
+	if !accesscheck.AllowsMutation(ctx) {
+		return nil, resource.ErrForbidden
+	}
+	a := s.recordAction(actionKey)
+	if a == nil || !featuregate.Active(ctx, a.feature) {
+		return nil, resource.ErrNotFound
+	}
+	if err := s.Authorize(ctx, resource.List); err != nil {
+		return nil, err
+	}
+	if a.permission != "" {
+		decision := accesscheck.From(ctx)
+		if decision == nil {
+			return nil, resource.ErrForbidden
+		}
+		if err := s.checkPermission(ctx, decision, a.permission, nil); err != nil {
+			return nil, err
+		}
+	}
+	loader := a.choiceLoaders[fieldKey]
+	if loader == nil {
+		return nil, resource.ErrNotFound
+	}
+	return loader(ctx, strings.TrimSpace(term))
+}
+
 func (s *store[T]) RecordActionInfo(key string) (resource.RecordActionInfo, bool) {
 	action := s.recordAction(key)
 	if action == nil {

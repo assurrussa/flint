@@ -24,58 +24,80 @@ func copyActionRules(rules map[string]resource.FieldRules) map[string]resource.F
 // The form has no table, ID or write policy. Use the resource field compiler,
 // decoder and conditional rules against the input struct alone.
 func compileActionInput[I any](
-	withForm bool, fields []resource.Field, rules map[string]resource.FieldRules,
-) (*store[I], error) {
+	withForm bool,
+	fields []resource.Field,
+	rules map[string]resource.FieldRules,
+	choiceLoaders map[string]func(context.Context, string) ([]resource.Choice, error),
+) (*store[I], []string, error) {
 	if !withForm {
-		if len(fields) != 0 || len(rules) != 0 {
-			return nil, errors.New("action inputs require FormAction")
+		if len(fields) != 0 || len(rules) != 0 || len(choiceLoaders) != 0 {
+			return nil, nil, errors.New("action inputs require FormAction")
 		}
-		return &store[I]{}, nil
+		return &store[I]{}, nil, nil
 	}
 	if len(fields) == 0 {
-		return nil, errors.New("form action requires fields")
+		return nil, nil, errors.New("form action requires fields")
 	}
 	columns, err := mappedColumns(reflect.TypeFor[I]())
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	controls := slices.Clone(fields)
+	var dynamicKeys []string
 	for i, f := range controls {
-		if !actionControl(f) || f.ChoiceSearchColumn != "" || f.Filter || f.Searchable || f.Sortable ||
+		loader := choiceLoaders[f.Key]
+		if !actionControlFor(f, loader != nil) || f.ChoiceSearchColumn != "" || f.Filter || f.Searchable || f.Sortable ||
 			f.ToggleFilter.Key != "" || len(f.Badges) != 0 || f.ListText != nil || f.Currency != "" {
-			return nil, fmt.Errorf("unsupported action input %q", f.Key)
+			return nil, nil, fmt.Errorf("unsupported action input %q", f.Key)
+		}
+		if loader != nil {
+			dynamicKeys = append(dynamicKeys, f.Key)
 		}
 		controls[i].Create = true
 		controls[i].Update = false
 	}
+	for key, loader := range choiceLoaders {
+		if loader == nil || !slices.Contains(dynamicKeys, key) {
+			return nil, nil, fmt.Errorf("invalid choice loader for %q", key)
+		}
+	}
 	bindings, err := compileFields[I](controls, columns, binding{}, binding{})
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	for _, f := range bindings {
 		if len(f.index) != 1 || f.customInitialDecoder() {
-			return nil, fmt.Errorf("action input %q requires a directly mapped form value", f.field.Key)
+			return nil, nil, fmt.Errorf("action input %q requires a directly mapped form value", f.field.Key)
 		}
 	}
 	initial, err := compileInitialValues[I](bindings, nil)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	d := resource.Descriptor{Presentation: clonePresentation(&resource.Presentation{Rules: rules})}
 	if err := validateFormFeatures(d, bindings); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return &store[I]{fields: bindings, descriptor: d, initialValues: initial}, nil
+	return &store[I]{fields: bindings, descriptor: d, initialValues: initial}, dynamicKeys, nil
 }
 
 func actionControl(f resource.Field) bool {
+	return actionControlFor(f, false)
+}
+
+func actionControlFor(f resource.Field, hasChoiceLoader bool) bool {
 	if !f.Read || f.Component != "" || f.Upload != nil || f.UploadProfile != nil || f.ConfigureUpload != nil || f.Display != "" {
 		return false
 	}
 	switch f.Kind {
-	case resource.Text, resource.Textarea, resource.Boolean, resource.Integer:
+	case resource.Text, resource.Textarea, resource.Boolean, resource.Integer,
+		resource.Date, resource.DateTime, resource.Decimal, resource.Float,
+		resource.Color, resource.Tags, resource.KeyValue, resource.JSONRepeater,
+		resource.ActionFile:
 		return true
-	case resource.Select, resource.MultiSelect:
+	case resource.Select:
+		return len(f.Options) > 0 || hasChoiceLoader
+	case resource.MultiSelect:
 		return len(f.Options) > 0
 	default:
 		return false
@@ -97,10 +119,11 @@ func (s *store[T]) checkActionLabels(labels map[string]map[string]map[string]str
 	return nil
 }
 
-func (s *store[T]) actionForm(labels map[string]map[string]map[string]string) *resource.ActionForm {
+func (s *store[T]) actionForm(labels map[string]map[string]map[string]string, dynamicKeys []string) *resource.ActionForm {
 	form := &resource.ActionForm{
 		InitialValues: s.createValuesFor(resolvedFieldPolicy{}),
 		Fields:        make([]resource.Field, len(s.fields)),
+		ChoiceSearch:  slices.Clone(dynamicKeys),
 	}
 	if s.hasFormRules() {
 		form.Rules = copyActionRules(s.descriptor.Presentation.Rules)
@@ -154,6 +177,34 @@ func actionPreparer[T, I any](
 	}
 }
 
+func actionEffectPreparer[T, I any](
+	input *store[I], handler actionEffectHandler[T, I],
+) func(map[string]any, map[string]json.RawMessage) (preparedEffectAction[T], error) {
+	return func(values map[string]any, raw map[string]json.RawMessage) (preparedEffectAction[T], error) {
+		var fields map[string]any
+		var err error
+		switch {
+		case raw != nil && values != nil:
+			return nil, resource.ErrInvalidQuery
+		case raw != nil:
+			fields, err = validateValues(input.fields, resource.Create, raw, binding.decode)
+		default:
+			fields, err = validateValues(input.fields, resource.Create, values, binding.decodeValue)
+		}
+		if err != nil {
+			return nil, err
+		}
+		var params I
+		input.assign(reflect.ValueOf(&params).Elem(), fields, resource.Create, false)
+		if err := input.checkFormRules(resource.Create, params, fields); err != nil {
+			return nil, err
+		}
+		return func(ctx context.Context, row T) (resource.ActionEffect, error) {
+			return handler(ctx, row, input.copyActionInput(params))
+		}, nil
+	}
+}
+
 // Give each record its own nullable fields and slices. A callback cannot
 // change the shared, validated form for the next record in a bulk action.
 func (s *store[T]) copyActionInput(input T) T {
@@ -196,6 +247,7 @@ func (a boundAction[T]) publicInfo() resource.RecordActionInfo {
 		}
 	}
 	form.Rules = copyActionRules(form.Rules)
+	form.ChoiceSearch = slices.Clone(form.ChoiceSearch)
 	form.InitialValues = maps.Clone(form.InitialValues)
 	for key, value := range form.InitialValues {
 		if keys, ok := value.([]string); ok {

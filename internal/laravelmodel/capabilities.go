@@ -71,12 +71,20 @@ type ActionExecutable interface {
 	BulkUpdates() []resource.BulkUpdate
 	HasActions() bool
 	HasBulkActions() bool
+	HasActionChoiceLoaders() bool
 	ActionPermissions() []string
 	RecordActionInfo(key string) (resource.RecordActionInfo, bool)
 	RecordActionActive(ctx context.Context, key string) bool
+	ActionChoices(ctx context.Context, actionKey, fieldKey, term string) ([]resource.Choice, error)
 	DescribeAction(ctx context.Context, key string, rows []resource.RevisionedID) (*resource.ActionDescriptor, error)
 	ExecuteAction(ctx context.Context, input ActionRequest) (resource.ActionOutcome, error)
 	UpdateMany(ctx context.Context, key string, records []resource.RevisionedID) error
+}
+
+// ForceDeletable is implemented by soft-deletable resources that support permanent deletion from trash.
+type ForceDeletable interface {
+	ForceDelete(ctx context.Context, id, revision string) error
+	ForceDeleteMany(ctx context.Context, records []resource.RevisionedID) error
 }
 
 // ReactiveResource is implemented by compiled resources with reactive forms or repeaters.
@@ -190,6 +198,7 @@ var (
 	_ MediaResource    = (*store[struct{}])(nil)
 	_ FieldScoped      = (*store[struct{}])(nil)
 	_ QuickCreateHost  = (*store[struct{}])(nil)
+	_ ForceDeletable   = (*store[struct{}])(nil)
 	_ importBinder     = (*store[struct{}])(nil)
 	_ managerBinder    = (*store[struct{}])(nil)
 )

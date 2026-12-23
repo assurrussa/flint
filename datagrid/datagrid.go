@@ -24,9 +24,17 @@ type Query struct {
 	Desc     bool
 }
 
+// SummaryItem is one computed aggregation displayed in a standalone DataGrid footer cell.
+type SummaryItem struct {
+	Kind  string `json:"kind"`
+	Label string `json:"label,omitempty"`
+	Value string `json:"value"`
+}
+
 // Page reports matching rows and the total, or -1 when it was not counted.
 type Page[T any] struct {
 	Rows       []T
+	Summaries  map[string][]SummaryItem
 	Page       int
 	PageSize   int
 	Total      int

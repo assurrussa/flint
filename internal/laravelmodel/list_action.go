@@ -10,7 +10,7 @@ func (s *store[T]) ListTitleAction(ctx context.Context, list resource.ListContex
 	if s.options.TitleAction == nil {
 		return resource.ListTitleAction{}, nil
 	}
-	filters, trashed, err := s.trashFilter(list.Filters)
+	filters, trashedMode, err := s.trashFilter(list.Filters)
 	if err != nil {
 		return resource.ListTitleAction{}, err
 	}
@@ -23,6 +23,6 @@ func (s *store[T]) ListTitleAction(ctx context.Context, list resource.ListContex
 		return resource.ListTitleAction{}, err
 	}
 	list.Filters = values
-	list.Trashed = trashed
+	list.Trashed = trashedMode == resource.TrashedOnly
 	return s.options.TitleAction(ctx, list)
 }

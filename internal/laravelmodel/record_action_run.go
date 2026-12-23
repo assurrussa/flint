@@ -3,6 +3,7 @@ package laravelmodel
 import (
 	"context"
 	"encoding/json"
+	"strings"
 
 	"go.laravel.com/db"
 
@@ -48,6 +49,9 @@ func (s *store[T]) ExecuteAction(ctx context.Context, request ActionRequest) (re
 		return empty, err
 	}
 	ops := s.actionOperations(ctx, a, request.Bulk)
+	if a.prepareEffect != nil {
+		return s.executeEffectAction(ctx, a, ops, request, targets)
+	}
 	txCtx, err := s.writeContext(ctx)
 	if err != nil {
 		return empty, err
@@ -59,6 +63,66 @@ func (s *store[T]) ExecuteAction(ctx context.Context, request ActionRequest) (re
 		return empty, err
 	}
 	return result, nil
+}
+
+func (s *store[T]) executeEffectAction(
+	ctx context.Context, a *boundAction[T], ops recordupdate.Store[T], request ActionRequest, targets []resource.RevisionedID,
+) (resource.ActionOutcome, error) {
+	var empty resource.ActionOutcome
+	if !request.Confirmed && (request.Bulk || a.info.Confirm != "" || a.info.Danger) {
+		return empty, &resource.ValidationError{Fields: map[string]string{formErrorKey: "Confirm this action."}}
+	}
+	handle, err := a.prepareEffect(request.Values, request.Raw)
+	if err != nil {
+		return empty, err
+	}
+	txCtx, err := s.writeContext(ctx)
+	if err != nil {
+		return empty, err
+	}
+	rows, err := db.TransactionValue(txCtx, func(tx context.Context) ([]T, error) {
+		loaded := make([]T, 0, len(targets))
+		for _, ref := range targets {
+			row, err := ops.Lock(tx, ref.ID)
+			if err != nil {
+				return nil, err
+			}
+			if err := ops.Authorize(tx, &row); err != nil {
+				return nil, err
+			}
+			if err := s.checkRevision(tx, row, ref.Revision); err != nil {
+				return nil, err
+			}
+			if a.available != nil && a.available(tx, row) != "" {
+				return nil, resource.ErrActionUnavailable
+			}
+			loaded = append(loaded, row)
+		}
+		return loaded, nil
+	})
+	if err != nil {
+		return empty, err
+	}
+	var lastEffect resource.ActionEffect
+	hasEffect := false
+	records := make([]resource.RevisionedID, 0, len(targets))
+	for i, row := range rows {
+		eff, err := handle(ctx, row)
+		if err != nil {
+			return empty, err
+		}
+		if eff.RedirectURL != "" && (!strings.HasPrefix(eff.RedirectURL, "/") || strings.HasPrefix(eff.RedirectURL, "//")) {
+			return empty, resource.ErrInvalidQuery
+		}
+		lastEffect = eff
+		hasEffect = true
+		records = append(records, targets[i])
+	}
+	outcome := resource.ActionOutcome{Changed: len(records), Records: records}
+	if hasEffect {
+		outcome.Effect = &lastEffect
+	}
+	return outcome, nil
 }
 
 func (s *store[T]) actionTargets(request ActionRequest) ([]resource.RevisionedID, error) {

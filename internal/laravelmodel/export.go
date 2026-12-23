@@ -436,11 +436,11 @@ func matchingExportRows(rows iter.Seq2[excel.Row, error]) iter.Seq2[excel.Row, e
 func (s *store[T]) exportQueryFor(
 	ctx context.Context, filters map[string]string, scope string, fp resolvedFieldPolicy,
 ) (*model.Builder[T], error) {
-	filtered, trashed, err := s.trashFilter(filters)
+	filtered, trashedMode, err := s.trashFilter(filters)
 	if err != nil {
 		return nil, err
 	}
-	query, err := s.listQueryFor(ctx, filtered, trashed, fp)
+	query, err := s.listQueryForMode(ctx, filtered, trashedMode, fp)
 	if err != nil {
 		return nil, err
 	}

@@ -158,6 +158,7 @@ type store[T any] struct {
 	fields             []binding
 	relations          []relationBinding[T]
 	many               []manyBinding[T]
+	morphs             []morphBinding[T]
 	managers           []boundManager[T]
 	listTooltips       []listFormatter[T]
 	listText           []listFormatter[T]
@@ -244,9 +245,13 @@ func buildResourceDescriptor[T any](
 	galleries map[string]*boundGallery, galleryPositions []int, filters []filterBinding[T],
 ) resource.Descriptor {
 	descriptor := resource.Descriptor{
-		Snapshot:    def.Concurrency.Snapshot,
-		BulkRestore: def.BulkRestore, BulkTrash: def.BulkTrash, CompactActions: def.CompactActions,
-		Key: def.Key, Title: def.Title, DirectView: def.DirectView, Versioned: versioned, SoftDelete: def.SoftDelete,
+		Snapshot:        def.Concurrency.Snapshot,
+		BulkRestore:     def.BulkRestore,
+		BulkTrash:       def.BulkTrash,
+		ForceDelete:     def.ForceDelete,
+		BulkForceDelete: def.BulkForceDelete,
+		CompactActions:  def.CompactActions,
+		Key:             def.Key, Title: def.Title, DirectView: def.DirectView, Versioned: versioned, SoftDelete: def.SoftDelete,
 		Titles: maps.Clone(def.Titles), Fields: make([]resource.Field, 0, len(fields)+len(galleryPositions)),
 		Filters: make([]resource.Filter, 0, len(filters)), Navigation: def.Navigation,
 	}
@@ -267,7 +272,14 @@ func buildResourceDescriptor[T any](
 	}
 	if def.SoftDelete {
 		descriptor.Filters = append(descriptor.Filters, resource.Filter{
-			Key: trashKey, Kind: resource.Toggle, Label: "Deleted only", Labels: map[string]string{"ru": "Только удалённые"},
+			Key:    trashKey,
+			Kind:   resource.Select,
+			Label:  "Deleted",
+			Labels: map[string]string{"ru": "Удалённые"},
+			Choices: []resource.Choice{
+				{Value: string(resource.TrashedWith), Label: "With deleted"},
+				{Value: string(resource.TrashedOnly), Label: "Deleted only"},
+			},
 		})
 	}
 	return descriptor
@@ -327,6 +339,9 @@ func compileModel[T any](def resource.Definition[T], options Options[T]) (*store
 	if err := validateCursorSortFields(paging, fields); err != nil {
 		return nil, err
 	}
+	if err := validateFieldSummaries(fields); err != nil {
+		return nil, err
+	}
 	bulkUpdates, err := compileBulkUpdates(def.BulkUpdates, fields, revision.typ != nil, options.Update != nil)
 	if err != nil {
 		return nil, err
@@ -345,7 +360,7 @@ func compileModel[T any](def resource.Definition[T], options Options[T]) (*store
 	}
 	descriptor := buildResourceDescriptor(def, revision.typ != nil, fields, galleries, galleryPositions, filters)
 
-	relations, many, err := compileSelectors(&descriptor, key.field.Column, options.Relations, fields, bulkUpdates)
+	relations, many, morphs, err := compileSelectors(&descriptor, key.field.Column, options.Relations, fields, columns, bulkUpdates)
 	if err != nil {
 		return nil, err
 	}
@@ -377,7 +392,7 @@ func compileModel[T any](def resource.Definition[T], options Options[T]) (*store
 
 	return &store[T]{
 		slugs:         slugs,
-		initialValues: initial, many: many, galleries: galleries,
+		initialValues: initial, many: many, morphs: morphs, galleries: galleries,
 		pagination: paging, descriptor: descriptor, knownFields: knownFields, fields: fields, relations: relations,
 		listTooltips: listTooltips, listText: listText, listLinks: listLinks,
 		key: key, revision: revision, options: options, filters: filters, bulkUpdates: bulkUpdates,

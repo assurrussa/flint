@@ -82,9 +82,36 @@ func childOperation(id string) resource.Operation {
 	return resource.Update
 }
 
+func (m *manager[T, R]) prepareMorphType(id string, mutation resource.Mutation) (resource.Mutation, error) {
+	typeKey := m.morphType.field.Key
+	if typeKey == "" {
+		return mutation, nil
+	}
+	if _, ok := mutation.Values[typeKey]; ok {
+		return resource.Mutation{}, resource.ErrForbidden
+	}
+	if id != "" || !m.morphType.field.Create {
+		return mutation, nil
+	}
+	data, err := json.Marshal(m.morphTypeVal)
+	if err != nil {
+		return resource.Mutation{}, err
+	}
+	mutation.Values = maps.Clone(mutation.Values)
+	if mutation.Values == nil {
+		mutation.Values = make(map[string]json.RawMessage)
+	}
+	mutation.Values[typeKey] = data
+	return mutation, nil
+}
+
 // Supply the parent through the target's own field decoder when the ordinary
 // create form has a selector. Never allow a nested form to reparent a child.
 func (m *manager[T, R]) prepare(parentID, id string, mutation resource.Mutation) (resource.Mutation, error) {
+	var err error
+	if mutation, err = m.prepareMorphType(id, mutation); err != nil {
+		return resource.Mutation{}, err
+	}
 	key := m.ParentField()
 	if key == "" {
 		return mutation, nil
@@ -142,6 +169,14 @@ func (m *manager[T, R]) Create(ctx context.Context, parentID string, mutation re
 				dest = dest.Elem()
 			}
 			dest.Set(key.Convert(dest.Type()))
+			if m.kind == "morph_many" && len(m.morphType.index) > 0 {
+				mtDest := reflect.ValueOf(row).Elem().FieldByIndex(m.morphType.index)
+				if mtDest.Kind() == reflect.Pointer {
+					mtDest.Set(reflect.New(mtDest.Type().Elem()))
+					mtDest = mtDest.Elem()
+				}
+				mtDest.SetString(m.morphTypeVal)
+			}
 		})
 		if err != nil {
 			return resource.Record{}, err

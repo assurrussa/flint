@@ -31,9 +31,12 @@ type RecordActionInfo struct {
 	ConfirmLabels map[string]string `json:"confirmLabels,omitempty"`
 	Danger        bool              `json:"danger,omitempty"`
 	// Primary shows this command beside the row when the server grants it.
-	Primary bool        `json:"primary,omitempty"`
-	Bulk    bool        `json:"bulk,omitempty"`
-	Form    *ActionForm `json:"form,omitempty"`
+	Primary bool `json:"primary,omitempty"`
+	Bulk    bool `json:"bulk,omitempty"`
+	// SideEffectOnly marks Effect actions that do not write scalar model columns
+	// and must never run during dry-run proposal previews.
+	SideEffectOnly bool        `json:"sideEffectOnly,omitempty"`
+	Form           *ActionForm `json:"form,omitempty"`
 }
 
 // ActionForm describes the input shared by every selected record. Neither
@@ -43,6 +46,8 @@ type ActionForm struct {
 	Rules         map[string]FieldRules     `json:"rules,omitempty"`
 	InitialValues map[string]any            `json:"initialValues,omitempty"`
 	Choices       map[string][]ActionChoice `json:"choices,omitempty"`
+	ChoiceSearch  []string                  `json:"choiceSearch,omitempty"`
+	ChoicesURL    string                    `json:"choicesUrl,omitempty"`
 }
 
 // ActionChoice adds optional translations to a static action form choice.

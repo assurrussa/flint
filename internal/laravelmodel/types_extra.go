@@ -26,9 +26,10 @@ const (
 )
 
 var (
-	dateType    = reflect.TypeFor[date.Date]()
-	timeType    = reflect.TypeFor[time.Time]()
-	decimalType = reflect.TypeFor[numeric.Decimal]()
+	dateType       = reflect.TypeFor[date.Date]()
+	timeType       = reflect.TypeFor[time.Time]()
+	decimalType    = reflect.TypeFor[numeric.Decimal]()
+	actionFileType = reflect.TypeFor[resource.ActionFileValue]()
 )
 
 func isDBJSONType(typ reflect.Type) bool {
@@ -40,7 +41,7 @@ func isDBJSONType(typ reflect.Type) bool {
 func isNativeTypedKind(kind string) bool {
 	switch kind {
 	case resource.Date, resource.DateTime, resource.Decimal, resource.Float, resource.JSON,
-		resource.KeyValue, resource.JSONRepeater, resource.Tags:
+		resource.KeyValue, resource.JSONRepeater, resource.Tags, resource.ActionFile:
 		return true
 	default:
 		return false
@@ -49,6 +50,10 @@ func isNativeTypedKind(kind string) bool {
 
 func compatibleFieldType(field resource.Field, typ reflect.Type) error {
 	switch field.Kind {
+	case resource.ActionFile:
+		if typ == actionFileType {
+			return nil
+		}
 	case resource.Date:
 		if typ == dateType {
 			return nil
@@ -187,6 +192,12 @@ func (b binding) decodeExtraJSON(raw json.RawMessage, operation resource.Operati
 		return val, fieldProblem{}, true
 	case resource.Tags:
 		val, problem := b.decodeTagsRaw(trimmed)
+		if problem.code != "" {
+			return nil, problem, true
+		}
+		return val, fieldProblem{}, true
+	case resource.ActionFile:
+		val, problem := b.decodeActionFileRaw(trimmed, operation)
 		if problem.code != "" {
 			return nil, problem, true
 		}
@@ -704,6 +715,9 @@ func (b binding) decodeExtraGoValue(input any, operation resource.Operation) (an
 			return nil, b.invalidValue(), true
 		}
 		val, problem := b.decodeTagsRaw(raw)
+		return val, problem, true
+	case resource.ActionFile:
+		val, problem := b.decodeActionFileGoValue(input, operation)
 		return val, problem, true
 	default:
 		return nil, fieldProblem{}, false

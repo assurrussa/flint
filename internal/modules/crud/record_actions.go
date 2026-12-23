@@ -1,6 +1,7 @@
 package crud
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -40,7 +41,17 @@ func DescribeAction(
 		}
 	}
 	d.BulkURL = h.bulkActionURL(r, d.Action)
+	h.attachActionChoicesURL(r, &d.Action)
 	return d, nil
+}
+
+func (h resourceHandler) attachActionChoicesURL(r *web.Request, info *resource.RecordActionInfo) {
+	if info.Form == nil || len(info.Form.ChoiceSearch) == 0 {
+		return
+	}
+	form := *info.Form
+	form.ChoicesURL = h.collectionURL(r) + "/actions/" + info.Key + "/choices"
+	info.Form = &form
 }
 
 func (h resourceHandler) actionURL(r *web.Request, id, key string) string {
@@ -84,6 +95,7 @@ func (h resourceHandler) putRecordActions(r *web.Request, props inertia.Props, r
 			if !ok {
 				continue
 			}
+			h.attachActionChoicesURL(r, &info)
 			description := actionDescription{RecordActionInfo: info}
 			if scroll {
 				// Inertia merges only gridScroll.data on subsequent pages.
@@ -163,6 +175,9 @@ func (h resourceHandler) executeAction(r *web.Request, input laravelmodel.Action
 		}
 		return h.resourceError(r, err)
 	}
+	if outcome.Effect != nil {
+		return h.actionEffectResponse(r, *outcome.Effect)
+	}
 	if outcome.Changed == 0 {
 		return mutationSuccess(r, h.collectionURL(r), "")
 	}
@@ -170,4 +185,43 @@ func (h resourceHandler) executeAction(r *web.Request, input laravelmodel.Action
 		return mutationSuccess(r, h.collectionURL(r), "Selected records updated.")
 	}
 	return mutationSuccess(r, h.collectionURL(r), "Record updated.")
+}
+
+func (h resourceHandler) actionEffectResponse(r *web.Request, eff resource.ActionEffect) *web.Response {
+	if eff.Download != nil && len(eff.Download.Data) > 0 && eff.Download.DataBase64 == "" {
+		dl := *eff.Download
+		dl.DataBase64 = base64.StdEncoding.EncodeToString(dl.Data)
+		dl.Data = nil
+		eff.Download = &dl
+	}
+	location := h.collectionURL(r)
+	if eff.RedirectURL != "" {
+		location = eff.RedirectURL
+	}
+	tone := eff.Tone
+	if tone == "" {
+		tone = "success"
+	}
+	payload := map[string]any{
+		"location": location,
+		"effect":   eff,
+	}
+	if eff.Notice != "" {
+		payload["notification"] = panelweb.Notice(r, tone, eff.Notice)
+	}
+	return web.JSON(payload)
+}
+
+func (h resourceHandler) actionChoices(r *web.Request) *web.Response {
+	actions, ok := h.actions()
+	if !ok {
+		return h.resourceError(r, resource.ErrNotFound)
+	}
+	choices, err := actions.ActionChoices(r.Context(), r.PathValue("action"), r.URL.Query().Get("field"), r.URL.Query().Get("q"))
+	if err != nil {
+		return h.resourceError(r, err)
+	}
+	return web.JSON(struct {
+		Choices []resource.Choice `json:"choices"`
+	}{Choices: choices})
 }
