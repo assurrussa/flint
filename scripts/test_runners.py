@@ -114,6 +114,8 @@ echo "$2" >> "$0.calls"
 if [ "$2" = test-orders ]; then
     echo "--- PASS: TestOrders/react (0.1s)"
     echo "--- PASS: TestOrders/vue (0.1s)"
+elif [ "$2" = test-ui ]; then
+    printf '%s\\n' "ℹ tests 564" "ℹ pass 564" "ℹ fail 0" "ℹ cancelled 0" "ℹ skipped 0" "ℹ todo 0"
 fi
 test "$2" != "$FAIL_TARGET"
 ''')
@@ -133,6 +135,7 @@ test "$2" != "$FAIL_TARGET"
             report = json.loads((root / 'check-all-timings.json').read_text())
             self.assertEqual(report['stages']['check-browser-POSTS']['status'], 'fail')
             self.assertEqual(report['stages']['check-browser-VIDEO']['status'], 'pass')
+            self.assertEqual(report['stages']['test-ui']['status'], 'pass')
 
     def test_go_suites_reject_ambient_test_filters(self):
         for flags in ('-run=TestSmoke', '--skip=.', '-short', '-tags=flintfast', '-test.list=.*', '-exec=/bin/true', '-c'):

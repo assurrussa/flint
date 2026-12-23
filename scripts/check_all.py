@@ -14,7 +14,7 @@ import tempfile
 import time
 from urllib.parse import unquote, urlsplit
 
-from check_fast import ensure_unfiltered_node
+from check_fast import MIN_FULL_UI, ensure_unfiltered_node, full_ui_count
 from fixture_env import fixture_environment
 
 
@@ -218,6 +218,11 @@ def run_batch(names, env, work, report, start, allocated):
                     if name == 'test-orders':
                         if not orders_passed(log.read()):
                             print('Expected one successful TestOrders run for each client.', file=sys.stderr)
+                            status = 'fail'
+                        log.seek(0)
+                    elif name == 'test-ui':
+                        if not full_ui_count(log.read()):
+                            print(f'Expected at least {MIN_FULL_UI} passing UI tests and no skips.', file=sys.stderr)
                             status = 'fail'
                         log.seek(0)
                     shutil.copyfileobj(log, sys.stdout)
