@@ -136,6 +136,38 @@ test('Go contract, CLI flags, inline panel methods, and flintBuild checks reject
   assert.throws(() => checkInlinePanelMethods('Use `panel.Resources` directly.', panelMethods), /panel\.Resources/)
   checkInlinePanelMethods('Use `panel.Auth()` directly.', panelMethods)
 
+  checkGoContracts([{
+    language: 'go',
+    start: 0,
+    code: [
+      '_ = flint.Model(flint.Resource[Product]{Key: "products"}, )',
+      '_ = flint.Model[Product](flint.Resource[Product]{Key: "products"})',
+      '_ = flint.New(cfg, flint.Shell(flint.CRUD(p))...)',
+      '_ = flint.New(cfg, flint.Dashboard(), flint.Sidebar(), flint.CRUD(p))',
+      'laravel.Run(options)',
+    ].join('\n'),
+  }], structs, panelMethods)
+  assert.throws(() => checkGoContracts([{
+    language: 'go',
+    start: 0,
+    code: '_ = flint.Model(flint.Resource[Product]{Key: "products"}, flint.ModelOptions[Product]{})',
+  }]), /flint\.Model\(\)/)
+  assert.throws(() => checkGoContracts([{
+    language: 'go',
+    start: 0,
+    code: '_ = flint.Model[Product](flint.Resource[Product]{Key: "products"}, policy)',
+  }]), /flint\.Model\(\)/)
+  assert.throws(() => checkGoContracts([{
+    language: 'go',
+    start: 0,
+    code: '_ = flint.New(cfg, flint.CRUD(p), flint.Shell()...)',
+  }]), /flint\.New\(\)/)
+  assert.throws(() => checkGoContracts([{
+    language: 'go',
+    start: 0,
+    code: 'return laravel.Run(options)',
+  }]), /laravel\.Run\(\)/)
+
   checkFlintBuildCalls([{ language: 'ts', start: 0, code: "export default defineConfig(() => flintBuild('react', { pagesDir: './pages', cellsDir: './cells' }))" }])
   assert.throws(() => checkFlintBuildCalls([{ language: 'ts', start: 0, code: "export default flintBuild({ pagesDir: './pages' })" }]), /first argument/)
   assert.throws(() => checkFlintBuildCalls([{ language: 'ts', start: 0, code: "export default flintBuild('svelte', {})" }]), /react" or "vue/)

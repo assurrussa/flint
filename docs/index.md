@@ -8,11 +8,16 @@ The embedded React and Vue clients can render the same pages from Go.
 | --- | --- |
 | A new app in 5 minutes (SQLite, no external DB) | [5-minute Quickstart](installation.md#new-project-without-a-site-login) |
 | A back office for an existing Laravel Go site | [Mount a panel with your staff policy](host-application.md) |
+| Minimal single-process preview from this repo | [examples/minimal](../examples/minimal/README.md) (`make minimal-react` / `make minimal-vue`) |
+| Full showcase app and E2E test stand | [examples/starter](../examples/starter/README.md#run-the-example) |
 
-Both paths lead to the same [working posts panel](posts-tutorial.md).
-Create a draft, recover it from the trash and publish it with a separate
-command. Then try a [read-only report](grids.md#render-the-first-row)
-or add a [custom page](custom-pages.md).
+For getting started, run [examples/minimal](../examples/minimal/README.md) and
+follow the [posts tutorial](posts-tutorial.md) to create a draft, recover it
+from the trash and publish it with a separate command. Then try a
+[read-only report](grids.md#render-the-first-row), add a
+[custom page](custom-pages.md), or explore
+[examples/starter](../examples/starter/README.md) as the full showcase and
+browser E2E stand.
 
 ## Getting started
 
@@ -22,8 +27,8 @@ or add a [custom page](custom-pages.md).
 - [Existing Laravel application](host-application.md) — Add an admin panel with reports for staff and keep the site's login page.
 - [Configuration](configuration.md) — Choose the panel URL with BasePath, scope the session and switch clients.
 - [Context7 and AI assistants](context7.md) — Look up public examples and check answers against the installed version.
-- [Minimal runnable panel](../examples/minimal/README.md) — Serve the site and staff area from one process.
-- [Full starter](../examples/starter/README.md) — Run the demos, queue worker and independent administrator directory.
+- [Minimal runnable panel](../examples/minimal/README.md) — Start here in this repo: serve a host site and panel shell from one process without a database.
+- [Full starter](../examples/starter/README.md) — Explore the full showcase app and E2E test stand (auth, RBAC, catalog, queues, uploads, realtime).
 
 ## Fundamentals
 

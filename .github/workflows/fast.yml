@@ -87,7 +87,7 @@ jobs:
           python3 -B scripts/test-fast.py --boundary-only
       - run: |
           make vet fmt-check lint test
-          go test -count=1 ./testdata/docs/orders ./testdata/docs/office
+          go test -count=1 ./testdata/docs/orders ./testdata/docs/office ./testdata/docs/guides
           go -C examples/health test -count=1 ./...
 
   sql-matrix:

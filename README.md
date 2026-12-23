@@ -16,21 +16,33 @@ authentication, validation, database transactions and business logic.
 
 ## Start here
 
-Requires Go 1.27.5 and Laravel Go v0.5.0. React 19 and Vue 3.5 clients have full
-feature and SDK parity (285 exports each). Prebuilt client bundles live in the
+Requires Go 1.27.5 and Laravel Go v0.5.0. React 19 and Vue 3.5 clients share
+full feature and SDK parity. Prebuilt client bundles live in the
 zero-dependency `github.com/assurrussa/flint-assets` module so Go-only apps need
 no Node.js build.
 
-[Install Flint v1.0.0](docs/installation.md#install-the-go-module) and add
-only the [optional adapters](docs/integrations.md#install-matching-versions)
-you need at `v0.1.0`.
+[Install Flint `v1.0.0-rc.3`](docs/installation.md#install-the-go-module) (current
+pre-release candidate) and add only the
+[optional adapters](docs/integrations.md#install-matching-versions) you need on
+`v0.1.0-rc.3`.
 
 | Your starting point | First step |
 | --- | --- |
-| New Laravel Go project (5-minute SQLite Quickstart) | [Install Flint and create an owner](docs/installation.md#new-project-without-a-site-login) |
+| New Laravel Go project (5-minute SQLite Quickstart) | [Install Flint](docs/installation.md#new-project-without-a-site-login) and follow the [posts tutorial](docs/posts-tutorial.md) |
 | Existing Laravel Go site | [Mount Flint with your staff policy](docs/host-application.md) |
-| Local preview from this repo | Run `make minimal-react` or `make minimal-vue` |
-| Full showcase app | [Run the starter](examples/starter#run-the-example) (auth, RBAC, catalog, queues, uploads, realtime) |
+| Minimal runnable preview | [examples/minimal](examples/minimal/README.md) (`make minimal-react` or `make minimal-vue`) |
+| Full showcase and E2E stand | [examples/starter](examples/starter/README.md#run-the-example) (auth, RBAC, catalog, queues, uploads, realtime) |
+
+Flint scales across three adoption tiers without taking over your application:
+
+1. **Panel shell without CRUD (`flint.Shell()`)** — mount the Inertia shell,
+   dashboard, sidebar, breadcrumbs and global search beside your existing site login.
+2. **Host handlers with built-in screens (`flint.GetGrid` / `flint.GetForm`)** —
+   render tables and forms while keeping routing, validation and use cases in your
+   own Laravel Go handlers.
+3. **Optional model-backed CRUD (`flint.Model[T]`) and custom React/Vue UI** —
+   bind a typed Laravel Go model when conventional resource screens fit, and add
+   custom React or Vue pages, fields, cells or widgets when needed.
 
 ## Add Flint to a Laravel Go application
 
@@ -81,17 +93,18 @@ See [Posts with your own handlers](docs/standalone-forms.md).
 
 ## Optional model-backed CRUD
 
-When you want conventional resource screens, [declare a typed model resource](docs/resources.md)
-with unified `flint.Model[T](flint.Resource[T]{...})`: explicit fields
-(`Text`, `Select`, `KeyValue`, `Color`, lazy `Markdown`/`Code`, `JSONRepeater`,
-`Tags`, `RichText`, files, `ColSpan`, `Summarize` table totals), multi-value
-`WhereIn` filters, rich `When` rules, 3-mode `SoftDelete` with `ForceDelete`,
-two-mode record actions (`.Writes(...)` and `.Effect(...)`), native relationships
-(`BelongsTo` with `+ Create` modal, `BelongsToMany` with editable `PivotFields`,
-`MorphToSelect`, `MorphMany`), scopes, policies and per-actor/per-record dynamic
-field visibility (`AuthorizeFields` / `AuthorizeRecordFields`). See the
-[posts tutorial](docs/posts-tutorial.md) or
-[Order fields by role and organization](docs/organization-fields.md).
+When conventional resource screens fit, [declare a typed model resource](docs/resources.md)
+with `flint.Model[T](flint.Resource[T]{...})`. Your Laravel Go model keeps its
+package, schema, validation and transaction boundaries while Flint renders list,
+detail, create and edit screens from explicit field, filter, relationship, scope
+and action declarations.
+
+Access control stays on the server: queries run through your `Scope`, operations
+pass through your `Authorize` policy, and `AuthorizeFields` / `AuthorizeRecordFields`
+narrow field visibility and editability per actor or record. Follow the
+[posts tutorial](docs/posts-tutorial.md) to build your first resource or see
+[Order fields by role and organization](docs/organization-fields.md) for
+role-scoped forms.
 
 ## Compose the panel
 
@@ -116,16 +129,17 @@ Browse the [complete English guide](docs/index.md), the
 
 ## Build a panel with custom components
 
-Scaffold a React or Vue workspace with `go run github.com/assurrussa/flint/cmd/flint install --ui`
-(or `go run . flint:install --ui`), run `npm run dev` for Vite HMR in `APP_ENV=local`,
-and drop pages, fields, cells or widgets into `pages/`, `fields/`, `cells/` and
-`widgets/` for auto-discovery. Build dashboards and custom screens with layout
-primitives (`Columns`, `Stack`, `DescriptionList`), `FieldRenderer`, zero-dependency
-`<Chart>`, `<MetricCard>`, `Card`, Top-Layer `Popover`/`DropdownMenu`, `EmptyState`,
-`Skeleton`, open SVG icons (`registerIcons` / `Config.Icons`), custom `Cmd+K`
-commands (`registerSearchCommands`) and standalone `notify()` (with Toast Undo
-actions) / `confirmAction()`. See [Client SDK](docs/sdk.md#prepare-and-build)
-and the [component gallery](docs/component-gallery.md).
+When prebuilt `flint-assets` screens are not enough, scaffold a React or Vue
+workspace with `go run github.com/assurrussa/flint/cmd/flint install --ui`
+(or `go run . flint:install --ui`) and run `npm run dev` for Vite HMR in
+`APP_ENV=local`. Place custom pages, fields, table cells and dashboard widgets
+in `pages/`, `fields/`, `cells/` and `widgets/` for automatic discovery.
+
+The `@assurrussa/flint-react` and `@assurrussa/flint-vue` SDKs provide layout
+primitives, form and grid renderers, charts, overlays, icon registration and
+notification helpers so custom screens share the panel shell and styling. See
+[Client SDK](docs/sdk.md#prepare-and-build) and the
+[component gallery](docs/component-gallery.md).
 
 ## Call panel operations from Go
 

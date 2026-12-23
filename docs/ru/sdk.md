@@ -6,8 +6,8 @@ Flint публикует четыре скомпилированных npm-па�
 
 | Пакет | Назначение |
 | --- | --- |
-| `@assurrussa/flint-react` | Полный SDK для кастомного React 19 клиента панели (285 экспортов) |
-| `@assurrussa/flint-vue` | Полный SDK для кастомного Vue 3.5 клиента панели (285 экспортов, 100% паритет с React) |
+| `@assurrussa/flint-react` | Полный SDK для кастомного React 19 клиента панели |
+| `@assurrussa/flint-vue` | Полный SDK для кастомного Vue 3.5 клиента панели (100% паритет с React) |
 | `@assurrussa/flint-react-components` | Автономные UI-примитивы, DataGrid и Form для обычных React-приложений без Inertia |
 | `@assurrussa/flint-vue-components` | Автономные UI-примитивы, DataGrid и Form для обычных Vue-приложений без Inertia |
 
@@ -31,8 +31,9 @@ Peer-зависимости открыты по SemVer: `vite: ^8.0.0`, `react: 
   `ColorField`, `TagsField`, `KeyValueField`, `JSONRepeaterField`),
   Top-Layer меню `Popover`/`DropdownMenu`/`RowActions` без обрезки внутри
   таблиц и регистрация команд палитры `Cmd/Ctrl+K` через `registerSearchCommands`.
-- `@assurrussa/flint-react-components/datagrid` (или `vue`): таблица `DataGrid`
-  со стилями, фильтрами, сортировкой и пагинацией.
+- `@assurrussa/flint-react-components/datagrid` (или `vue`): презентационный рендерер
+  `DataGrid` со стилями и элементами управления; сортировку, фильтрацию,
+  пагинацию и авторизацию обеспечивает хост-приложение.
 - `@assurrussa/flint-react-components/form` (или `vue`): контролируемая `Form`,
   `FormField`, `SelectionForm`.
 - Корневой экспорт `.` — все компоненты и типы вместе.
@@ -76,7 +77,7 @@ npm run typecheck:extensions
 npm run build
 ```
 
-Полный перечень всех 285 экспортов доступен в справочниках
+Полный перечень экспортов доступен в справочниках
 [React SDK](../../reference/sdk/react.md) и [Vue SDK](../../reference/sdk/vue.md),
 подробный гид по примитивам и кастомным ячейкам — в
 [UI-компонентах и ячейках](ui-components.md), а интерактивные примеры — в

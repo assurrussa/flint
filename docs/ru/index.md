@@ -9,11 +9,16 @@ Flint добавляет модульную Inertia-админку в прило
 | --- | --- |
 | Новое приложение за 5 минут (SQLite, без PostgreSQL) | [Быстрый старт и установка](installation.md#новый-проект-без-логина-на-сайте) |
 | Админка внутри существующего сайта на Laravel Go | [Подключить к существующему сайту](host-application.md) |
+| Минимальный запуск из репозитория | [examples/minimal](../../examples/minimal/README.md) (`make minimal-react` / `make minimal-vue`) |
 | Сквозной пример от миграции до теста | [Сквозной туториал](posts-tutorial.md) |
+| Полный демо-проект и E2E-стенд | [examples/starter](../../examples/starter/README.md#run-the-example) |
 
 > [!NOTE]
+> Для первого знакомства используйте [examples/minimal](../../examples/minimal/README.md)
+> и [сквозной туториал](posts-tutorial.md); [examples/starter](../../examples/starter/README.md)
+> служит полным витринным приложением и стендом для E2E-проверок.
 > Русский раздел — самодостаточный практический курс по всему стеку Flint
-> `v1.0.0` (37 глав от установки до MCP, AI, очередей и интеграций).
+> `v1.0.0-rc.3` (предрелизный кандидат; 37 глав от установки до MCP, AI, очередей и интеграций).
 > Автогенерируемый справочник сигнатур Go и SDK доступен в
 > [справочнике пакетов](../../reference/packages.md) и [английском руководстве](../index.md).
 
@@ -53,7 +58,7 @@ Flint добавляет модульную Inertia-админку в прило
 - [Автономные формы](forms.md) — Формы на собственных обработчиках Laravel с `r.Validate[T]()` через `GetForm` и `RenderForm`.
 - [Кастомные страницы React и Vue](custom-pages.md) — `PageWith`, auto-discovery (`pagesDir`, `fieldsDir`, `cellsDir`, `widgetsDir`) и Vite HMR.
 - [UI-компоненты, ячейки и графики](ui-components.md) — `Columns`, `Stack`, `FieldRenderer`, Top-Layer оверлеи, ячейки, SVG-иконки и `<Chart>`.
-- [Клиентский SDK и автономные пакеты](sdk.md) — Пакеты `@assurrussa/flint-react` и `@assurrussa/flint-vue` (285 экспортов) и Tailwind v4.
+- [Клиентский SDK и автономные пакеты](sdk.md) — Пакеты `@assurrussa/flint-react` и `@assurrussa/flint-vue` с полным паритетом React/Vue и Tailwind v4.
 
 ## Аутентификация, операции и интеграции
 

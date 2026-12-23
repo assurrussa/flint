@@ -13,29 +13,38 @@ rebuild it with the updated Flint SDK.
 ## Add an action
 
 Use a model with an integer revision column and the native Laravel Go
-writer. In this example the application has already supplied `Scope` and
-`Authorize` on `options`, along with a `canPublish` policy that accepts
+writer. In this example the application supplies `Scope` and
+`Authorize` on `res`, along with a `canPublish` policy that accepts
 `(context.Context, Article)` and returns an error.
 
 ```go
-definition.Concurrency = flint.Concurrency{RevisionColumn: "revision"}
-definition.Fields = append(definition.Fields, fields.Text("status", "Status"))
-options.Actions = []flint.RecordAction[Article]{
-    flint.Action[Article]("publish", "Publish").
-        Icon("check").Confirm("Publish the selected articles?").
-        Authorize(canPublish).
-        Available(func(_ context.Context, article Article) string {
-            if article.Status != "draft" {
-                return "Only drafts can be published."
-            }
-            return ""
-        }).
-        Writes("status").AllowBulk().
-        Handle(func(context.Context, Article) (map[string]any, error) {
-            return map[string]any{"status": "published"}, nil
-        }),
+res := flint.Resource[Article]{
+    Key:         "articles",
+    Title:       "Articles",
+    Concurrency: flint.Concurrency{RevisionColumn: "revision"},
+    Fields: []flint.Field{
+        fields.Text("title", "Title", fields.Editable()),
+        fields.Text("status", "Status"),
+    },
+    Scope:     scopeArticles,
+    Authorize: authorizeArticles,
+    Actions: []flint.RecordAction[Article]{
+        flint.Action[Article]("publish", "Publish").
+            Icon("check").Confirm("Publish the selected articles?").
+            Authorize(canPublish).
+            Available(func(_ context.Context, article Article) string {
+                if article.Status != "draft" {
+                    return "Only drafts can be published."
+                }
+                return ""
+            }).
+            Writes("status").AllowBulk().
+            Handle(func(context.Context, Article) (map[string]any, error) {
+                return map[string]any{"status": "published"}, nil
+            }),
+    },
 }
-articles := flint.Model(definition, options)
+articles := flint.Model(res)
 ```
 
 `Writes` lists **public field keys** the handler may change. Here the status
@@ -50,7 +59,7 @@ and any action inputs. The handler computes the changes on the server.
 - `Available` returns a public reason to disable an authorized action.
   Return an empty string to enable it. Keep this check inexpensive. It runs
   when rendering the list and again under the write lock.
-- Set `ModelOptions.AuthorizeEdit` to further restrict ordinary updates
+- Set `flint.Resource[T].AuthorizeEdit` to further restrict ordinary updates
   and existing row or bulk updates. This lets staff process a confirmed
   order while keeping the order editor locked. Check deletion separately
   in the resource's `Authorize` policy.
@@ -107,7 +116,7 @@ cancel := flint.FormAction[Order, CancelInput]("cancel", "Cancel order").
         }
         return patch, nil
     })
-options.Actions = append(options.Actions, cancel)
+res.Actions = append(res.Actions, cancel)
 ```
 
 Use text, textarea, integer, decimal, float, date, datetime, color, Boolean,
@@ -340,7 +349,7 @@ From the repository root, run `make test-browser-actions` for the
 
 ## Add an action to the list heading
 
-Use `ModelOptions.TitleAction` for a local link or an explanation next to
+Use `flint.Resource[T].TitleAction` for a local link or an explanation next to
 the list title. Flint evaluates the callback after authorizing the list and
 validating its query. It does not run in role preview, during export or when
 a Go caller reads rows. The callback must check access to any custom
@@ -350,7 +359,7 @@ For resources with soft deletion, use `list.Trashed` to distinguish the
 trash view. Flint omits the reserved `deleted` key from both filter maps.
 
 ```go
-options.TitleAction = func(ctx context.Context, list resource.ListContext) (resource.ListTitleAction, error) {
+res.TitleAction = func(ctx context.Context, list resource.ListContext) (resource.ListTitleAction, error) {
     if list.CreateURL == "" || list.Filters["post"] == "" {
         return resource.ListTitleAction{}, nil
     }

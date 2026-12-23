@@ -86,7 +86,7 @@ go run . flint:make:cell StatusBadge --client both
 | `flint:make:cell NAME` | Custom cell renderer name (`cells/<kebab>.{tsx,vue}` + Go helper with `DisplayComponent` or `--index-only`). |
 | `flint:make:grid NAME` | Standalone DataGrid screen without CRUD registration (`flint.GetGrid` / `flint.RenderGrid`). |
 | `flint:make:form NAME` | Standalone Form screen and JSON submit handler (`flint.GetForm` / `flint.RenderForm`). |
-| `flint:make:action NAME` | Typed `flint.Action` or `--form` `flint.FormAction` for `ModelOptions.Actions`. |
+| `flint:make:action NAME` | Typed `flint.Action` or `--form` `flint.FormAction` for `flint.Resource[T].Actions`. |
 | `flint:make:relation-manager NAME` | `flint.Related` relation manager binding a parent relation to a child resource. |
 | `flint:make:resource NAME` | Supply `--model` for an existing model. Preview with `--suggest`, then pick columns using `--fields`. Optionally [generate and check names for the editor](resource-modules.md#generate-names-for-the-editor). |
 

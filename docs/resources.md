@@ -37,8 +37,8 @@ In your admin package, import `github.com/assurrussa/flint`,
 `github.com/assurrussa/flint/crud`, `github.com/assurrussa/flint/resource` and
 `github.com/assurrussa/flint/resource/fields`. The resource `Key` determines
 its URL under `BasePath`, and only fields explicitly marked `fields.Editable()`
-appear on write forms. You can declare `Scope` and `Authorize` directly on the
-unified `flint.Resource[T]` struct or pass them via `flint.ModelOptions[T]`
+appear on write forms. Declare `Scope` and `Authorize` directly on the
+unified `flint.Resource[T]` struct
 (using `flint.AuthorizeRBAC`, `flint.Revision("revision")` or
 `flint.SnapshotConcurrency()` for common defaults):
 
@@ -166,7 +166,7 @@ adding UI methods to the model.
 ### Extend the product catalogue
 
 1. To select a category, add `flint.BelongsTo[models.Product]` to
-   `Resource.Relations` (or `ModelOptions.Relations`). The [product example](../examples/laravel-resource/admin/products.go)
+   `Resource.Relations`. The [product example](../examples/laravel-resource/admin/products.go)
    uses the model's native relation and excludes categories in the trash.
 2. Put `name`, `price` and `active` on a Product tab and `category` on a
    Catalogue tab using [Presentation.Tabs](resource-forms.md). Both forms

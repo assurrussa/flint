@@ -84,7 +84,7 @@ See the independent React and Vue examples in
 
 ### Model-backed resource actions
 
-Use [`flint.Action` and `flint.FormAction`](resource-actions.md) in `ModelOptions.Actions` for a row
+Use [`flint.Action` and `flint.FormAction`](resource-actions.md) in `flint.Resource[T].Actions` for a row
 menu command that also appears in the detail view. A command can request
 input, require a separate permission and opt into atomic execution for
 selected rows. The resource owns the action and its transaction.
@@ -96,7 +96,7 @@ The server computes the changes and runs the ordinary model update, including
 validation and the transactional write hook. An action cannot grant access to
 edit the underlying fields.
 
-Set `ModelOptions[T].ValidateCreate` and `ValidateUpdate` to apply Laravel Go
+Set `flint.Resource[T].ValidateCreate` and `ValidateUpdate` to apply Laravel Go
 validation rules to the proposed model. The update hook sees the saved values
 of omitted fields. See the [publish example](datagrid-resource-map.md#validate-a-resource-and-add-a-row-action).
 
@@ -457,15 +457,15 @@ filter with additional conditions.
 Reuse [Laravel model scopes as filters](native-scopes.md) with typed arguments.
 [Resource links](resource-links.md) carry the selected filters, sort and page to the same list under the current panel prefix.
 
-`ModelOptions.DefaultFilters` sets server-side fallbacks for registered
+`flint.Resource[T].DefaultFilters` sets server-side fallbacks for registered
 filters. For example, open a catalogue in city 1 and show only active
 products until the operator searches for a particular product.
 
 ```go
 // Declare city as an integer field and name with fields.Searchable().
-options.Filters = []crud.Option[Product]{crud.WithFilters(crud.Exact[Product]("city"))}
-options.DefaultFilters = map[string]string{"city": "1"}
-options.ListScope = func(ctx context.Context, filters map[string]string) (crud.Predicate[Product], error) {
+res.Filters = []crud.Option[Product]{crud.WithFilters(crud.Exact[Product]("city"))}
+res.DefaultFilters = map[string]string{"city": "1"}
+res.ListScope = func(ctx context.Context, filters map[string]string) (crud.Predicate[Product], error) {
     if filters[resource.Search] != "" {
         return nil, nil
     }

@@ -18,7 +18,7 @@ func Showcase(q *model.Builder[Product]) *model.Builder[Product] {
 
 In the catalogue, call `q.Scope(models.ByCity(id)).Scope(models.Showcase)`
 on the query allowed for the current reader. In the panel, register the same
-functions on your existing `flint.ModelOptions[models.Product]`.
+functions on your existing `flint.Resource[models.Product]`.
 
 ```go
 const (
@@ -26,7 +26,7 @@ const (
     showcase crud.Key[bool]  = "showcase"
 )
 
-options.Filters = []crud.Option[models.Product]{
+res.Filters = []crud.Option[models.Product]{
     crud.WithFilters(
         crud.ScopeValue(city, "City", models.ByCity),
         crud.ScopeToggle(showcase, "Showcase", models.Showcase).
@@ -46,7 +46,7 @@ For a resource that always shows the showcase selection, set the mandatory
 scope in its registration. A user cannot remove it by changing the URL.
 
 ```go
-options.Scope = crud.ModelScope(models.Showcase)
+res.Scope = crud.ModelScope(models.Showcase)
 ```
 
 The adapter uses the registered connection and groups the model predicate
@@ -68,7 +68,7 @@ the others using `AND`. An `OrWhere` in `Showcase` stays inside its group.
 The page total and an authorized export use the same filters. A separate
 `Records().Count` call uses the default list settings.
 
-Keep mandatory row restrictions in `ModelOptions.Scope` and operation permissions
+Keep mandatory row restrictions in `flint.Resource[T].Scope` and operation permissions
 in `Authorize` and the panel's access policy. Anyone can remove a list filter
 from the URL. Direct record reads check the resource's own access rules.
 Use the supplied builder to add predicates. Flint controls the connection,
@@ -77,7 +77,7 @@ ordering and pagination of the list.
 - `ScopeValue` parses input before invoking the factory. Both `0` and `false`
   are values. A boolean factory supports filtering for either state.
 - `ScopeToggle` invokes the scope only for `true`. Explicit `false` skips it.
-  With `options.DefaultFilters = map[string]string{"showcase": "true"}`, the
+  With `res.DefaultFilters = map[string]string{"showcase": "true"}`, the
   list starts with the checkbox selected. Flint sets `defaultChecked` on that
   control so clearing it sends `filter.showcase=false`. Resetting the filters
   restores the checked state. An ordinary `crud.Toggle` still passes explicit

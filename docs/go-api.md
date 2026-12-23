@@ -169,7 +169,7 @@ func disableCategory(ctx context.Context, panel *flint.Panel, id string) (resour
 
 Pass strings for text fields, Booleans for Boolean fields, and signed Go integers for integer fields. An omitted key leaves the field unchanged. A `nil` value clears a nullable, nonrequired field. Zero values such as `false`, `0`, and `""` are explicit edits. Flint validates these values against the resource definition and returns the resulting record and `Changed`. Integer fields in the returned record use decimal strings, so send native Go integers when making a new patch.
 
-For a model field with a custom JSON or text decoder, pass a value of the field's named Go scalar type. Its decoder handles the HTTP representation. Use `ModelOptions.ValidateCreate` and `ValidateUpdate` for [Laravel rules and row actions](datagrid-resource-map.md#validate-a-resource-and-add-a-row-action) shared by HTTP and direct operations.
+For a model field with a custom JSON or text decoder, pass a value of the field's named Go scalar type. Its decoder handles the HTTP representation. Use `flint.Resource[T].ValidateCreate` and `ValidateUpdate` for [Laravel rules and row actions](datagrid-resource-map.md#validate-a-resource-and-add-a-row-action) shared by HTTP and direct operations.
 
 For [linked records](relation-forms.md), pass the selection as a
 `[]string` of IDs. A snapshot-based edit needs the original `Snapshot`

@@ -85,7 +85,7 @@ func index(r *web.Request) *web.Response {
 ```go
 options := bootstrap.Options()
 options.Packages = append(options.Packages, panel)
-return laravel.Run(options)
+laravel.Run(options)
 ```
 
 Если включены фоновые сервисы панели (`flint.Access`, почтовая очередь

@@ -10,6 +10,7 @@
 Модель и миграции остаются в коде приложения Laravel Go без каких-либо UI-методов
 на структуре модели:
 
+<!-- source: testdata/docs/guides/guides.go | func ProductResource -->
 ```go
 func ProductResource() flint.Registration {
     return flint.Model(flint.Resource[Product]{
@@ -25,7 +26,6 @@ func ProductResource() flint.Registration {
             }, fields.Editable()),
         },
         Concurrency: flint.Concurrency{RevisionColumn: "revision"},
-    }, flint.ModelOptions[Product]{
         Scope: func(ctx context.Context, q *model.Builder[Product]) *model.Builder[Product] {
             return q.WhereEq("tenant_id", currentTenantID(ctx))
         },
@@ -42,10 +42,9 @@ func ProductResource() flint.Registration {
 Зарегистрируйте ресурс в `flint.New`:
 
 ```go
-panel := flint.New(cfg,
+panel := flint.New(cfg, flint.Shell(
     flint.CRUD(ProductResource()),
-    flint.Shell()...,
-)
+)...)
 ```
 
 ## Что работает из коробки
@@ -65,7 +64,7 @@ panel := flint.New(cfg,
   Laravel Go с батч-подгрузкой (`eager loading`), без дублирования ключей.
 - **Оптимистичные блокировки:** `Concurrency: flint.Concurrency{RevisionColumn: "revision"}`
   защищает от потери правок при одновременном редактировании двумя операторами.
-- **Изолированная бизнес-БД:** укажите `Connection` в `Resource` (или `ModelOptions`), чтобы
+- **Изолированная бизнес-БД:** укажите `Connection` в `flint.Resource[T]`, чтобы
   создание, редактирование, валидация и хуки ресурса выполнялись в одной
   транзакции бизнес-БД, пока сессии и RBAC остаются в базе приложения.
 - **Быстрый старт через CLI:** сгенерируйте заготовку из существующей модели:
@@ -75,7 +74,7 @@ panel := flint.New(cfg,
 
 ## Расширение ресурса
 
-В `flint.Resource[T]` (или отдельном `flint.ModelOptions[T]`) декларативно подключаются:
+В `flint.Resource[T]` декларативно подключаются:
 
 - [Динамические права на поля](organization-fields.md) (`AuthorizeFields` / `AuthorizeRecordFields`).
 - [Связи и менеджеры связей](relations.md) (`BelongsTo` с `+ Create`, `BelongsToMany` с редактируемыми `PivotFields`, `flint.Related`).

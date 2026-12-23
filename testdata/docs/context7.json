@@ -210,7 +210,7 @@
     "en": "How do I calculate totals on the server when the order form draft changes?",
     "ru": "Как пересчитывать итог на сервере при изменении черновика заказа в реактивной форме?",
     "from": ["docs/reactive-forms.md", "docs/relation-forms.md"],
-    "evidence": ["ModelOptions.Reactive", "DependentRelation", "flint.Computed"]
+    "evidence": ["flint.Resource[T].Reactive", "DependentRelation", "flint.Computed"]
   },
   {
     "id": "action",

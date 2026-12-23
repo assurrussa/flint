@@ -49,10 +49,10 @@ views unchanged.
 ## Enable the operation
 
 Import `github.com/assurrussa/laravel-go-excel` as `excel` and configure the
-existing `flint.ModelOptions[Order]` before registering the resource.
+existing `flint.Resource[Order]` before registering the resource.
 
 ```go
-options.Export = flint.Export[Order]().
+res.Export = flint.Export[Order]().
     Fields("id", "status", "fulfillment", "total").
     Formats(excel.CSV, excel.XLSX).
     Authorize(canExportOrders).
@@ -72,7 +72,7 @@ export declaration leaves the permission, button and route unregistered.
   selection and sort apply on every request. Ties use the primary key.
   The database query runs when the download is requested. Changes
   committed since the last page load can affect which rows match.
-- The resource's `ModelOptions.Authorize` must allow both `resource.List`
+- The resource's `flint.Resource[T].Authorize` must allow both `resource.List`
   and `resource.Export`. Each receives a nil record. Neither a role grant
   nor the export builder's policy can override a denial.
 - With Access, assign `resource.demo-orders.list` and

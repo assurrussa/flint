@@ -39,13 +39,12 @@ go run . flint:doctor --index-prefix=orders:organization_id,status,placed,id --j
 `Summary` и именованные фильтры (сохранённые виды):
 
 ```go
-panel := flint.New(cfg,
+panel := flint.New(cfg, flint.Shell(
     flint.Workspace(flint.WorkspaceOptions{
         DashboardWidths: true,
         Grids:           map[string]string{"sales-report": "reports.sales"},
     }),
-    flint.Shell()...,
-)
+)...)
 ```
 
 Свойства `Workspace` хранятся в привязке к `(Namespace, Subject)` и изолированы

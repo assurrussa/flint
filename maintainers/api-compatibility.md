@@ -6,8 +6,9 @@ and Catalog. The four archives and the `/form` entry point share a later
 baseline, `7d9bfd5`, which includes both DraftList examples.
 For subsequent release candidates compare against the previous supported
 stable tag in [versions.json](../testdata/release/versions.json). Stable
-promotion requires the verified RC from the same series. Compare all four
-adapter modules even when only the core changes. A clean core install
+promotion requires the verified RC from the same series. Compare all eight
+adapter modules (`analytics`, `authhub`, `gouploads`, `locks`, `mcp`,
+`mediaresizer`, `notifyhub`, `oidc`) even when only the core changes. A clean core install
 must exclude `google.golang.org/api`. Check the exact selected versions
 in the `dependencies` section of the integration evidence.
 Review all intervening changes. Moving the base to make an unexplained
@@ -57,7 +58,7 @@ are identified by name. Test their behavior in the actual host.
 
 For each React and Vue archive, the check loads the published TypeScript
 declarations and verifies the `types` and `import` targets of `.`, `./datagrid`
-and `./form`. The full SDKs also have `./build`. Standalone components must
+and `./form`. The full SDKs also expose `./controllers` and `./build`. Standalone components must
 include the styles and have only their own framework as a peer dependency.
 The built panel manifests must preserve the client, contract,
 page, field and slot identifiers and all previously enabled capabilities.
@@ -121,10 +122,10 @@ The core module covers these import paths under `github.com/assurrussa/flint`.
 
 | Area | Packages |
 | --- | --- |
-| Composition and resources | root, `crud`, `resource`, `resource/fields`, `dashboard` |
+| Composition, resources and extensions | root, `crud`, `dashboard`, `ext`, `resource`, `resource/fields`, `tags` |
 | Standalone grids and Laravel binding | `datagrid`, `datagrid/laravel` |
 | Standalone forms | `form` |
-| Host features | `appearance`, `authhub`, `authmail`, `locks`, `notifyhub`, `oidc`, `otp`, `realtime`, `sociallogin`, `workflows/admininvite` |
+| Host features, AI, MCP and observability | `ai`, `appearance`, `authmail`, `inspector`, `mcp`, `otp`, `realtime`, `sociallogin`, `telemetry`, `workflows/admininvite` |
 
 Use keyed struct literals. Additional fields need a safe zero value and
 a previous consumer build. Preserve error identities and status codes,
@@ -133,9 +134,12 @@ Check authorization, side effects and saved data with regression tests.
 
 For both `@assurrussa/flint-react` and `@assurrussa/flint-vue`:
 
-- The main entry exports components, typed props, controller functions,
-  callbacks and workspace helpers. Preserve required inputs, callback
-  arguments and slot children. Additional props must be optional.
+- The main entry exports components, typed props, callbacks and workspace
+  helpers. Preserve required inputs, callback arguments and slot children.
+  Additional props must be optional.
+- `/controllers` exports headless form, section, command, batch-edit, gallery,
+  profile and tree-picker controller factories, write-engine and focus
+  primitives, and companion helpers.
 - `/build` accepts extension IDs, pages, fields, slots and explicit overrides.
   Keep the same keys in host registrations and build configuration.
   Existing application-owned files must survive SDK refresh.

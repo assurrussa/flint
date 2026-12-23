@@ -6,24 +6,26 @@ Flint supports atomic multi-row, multi-cell editing of scalar columns on version
 
 Add `BatchEdit` to `flint.Resource[T]` (or contribute it from another module via `flint.ExtendResource[T]`):
 
+<!-- source: testdata/docs/guides/guides.go | func StorePriceBatchEdit -->
 ```go
-flint.Model(flint.Resource[StorePrice]{
-    Key:         "store-prices",
-    Title:       "Store prices",
-    Concurrency: flint.Concurrency{RevisionColumn: "revision"},
-    Fields: []flint.Field{
-        fields.Integer("id", "ID", fields.Sortable()),
-        fields.Text("sku", "SKU"),
-        fields.Integer("price", "Price", fields.Currency("RUB"), fields.Editable(), fields.Required()),
-        fields.Boolean("active", "Active", fields.Editable()),
-    },
-    BatchEdit: []string{"price", "active"},
-}, flint.ModelOptions[StorePrice]{
-    Scope:          policy.Visible,
-    Authorize:      policy.Authorize,
-    AuthorizeEdit:  canEditPrice,
-    ValidateUpdate: validatePrice,
-})
+func StorePriceBatchEdit(policy StorePricePolicy) flint.Registration {
+    return flint.Model(flint.Resource[StorePrice]{
+        Key:         "store-prices",
+        Title:       "Store prices",
+        Concurrency: flint.Concurrency{RevisionColumn: "revision"},
+        Fields: []flint.Field{
+            fields.Integer("id", "ID", fields.Sortable()),
+            fields.Text("sku", "SKU"),
+            fields.Integer("price", "Price", fields.Currency("RUB"), fields.Editable(), fields.Required()),
+            fields.Boolean("active", "Active", fields.Editable()),
+        },
+        BatchEdit:      []string{"price", "active"},
+        Scope:          policy.Visible,
+        Authorize:      policy.Authorize,
+        AuthorizeEdit:  canEditPrice,
+        ValidateUpdate: validatePrice,
+    })
+}
 ```
 
 ### Compilation Rules

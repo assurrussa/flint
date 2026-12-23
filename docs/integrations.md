@@ -21,20 +21,22 @@ needs. Register it alongside the application's existing modules.
 
 ## Install matching versions
 
-Install [Flint core `v1.0.0`](installation.md#install-the-go-module)
-in your application first. Each adapter is a separate Go module tagged at
-`v0.1.0`. MediaResizer also depends on GoUploads. You can install these modules
-without a local checkout of Flint.
+Install [Flint core `v1.0.0-rc.3`](installation.md#install-the-go-module)
+in your application first. Each adapter is a separate Go module on the matching
+pre-release channel `v0.1.0-rc.3` (`v0.1.0-rc.3` is the target RC set paired
+with `v1.0.0-rc.3`, distinct from the earlier published `v0.1.0-rc.1` tags for
+`gouploads`, `mediaresizer`, `mcp`, and `analytics`). MediaResizer also depends on
+GoUploads. You can install these modules without a local checkout of Flint.
 
 ```sh
-go get github.com/assurrussa/flint/integrations/gouploads@v0.1.0
-go get github.com/assurrussa/flint/integrations/mediaresizer@v0.1.0
-go get github.com/assurrussa/flint/integrations/mcp@v0.1.0
-go get github.com/assurrussa/flint/integrations/analytics@v0.1.0
-go get github.com/assurrussa/flint/integrations/authhub@v0.1.0
-go get github.com/assurrussa/flint/integrations/notifyhub@v0.1.0
-go get github.com/assurrussa/flint/integrations/oidc@v0.1.0
-go get github.com/assurrussa/flint/integrations/locks@v0.1.0
+go get github.com/assurrussa/flint/integrations/gouploads@v0.1.0-rc.3
+go get github.com/assurrussa/flint/integrations/mediaresizer@v0.1.0-rc.3
+go get github.com/assurrussa/flint/integrations/mcp@v0.1.0-rc.3
+go get github.com/assurrussa/flint/integrations/analytics@v0.1.0-rc.3
+go get github.com/assurrussa/flint/integrations/authhub@v0.1.0-rc.3
+go get github.com/assurrussa/flint/integrations/notifyhub@v0.1.0-rc.3
+go get github.com/assurrussa/flint/integrations/oidc@v0.1.0-rc.3
+go get github.com/assurrussa/flint/integrations/locks@v0.1.0-rc.3
 ```
 
 Import the selected adapters in your bootstrap before running `go mod tidy`.
@@ -52,7 +54,7 @@ first check the nested module at its own version. For example, run the
 following for GoUploads.
 
 ```sh
-go mod download -json github.com/assurrussa/flint/integrations/gouploads@v0.1.0
+go mod download -json github.com/assurrussa/flint/integrations/gouploads@v0.1.0-rc.3
 ```
 
 Check the returned module path, version and checksums. If the module

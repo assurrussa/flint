@@ -1,13 +1,15 @@
 # Installation
 
-This guide uses [Flint v1.0.0](https://github.com/assurrussa/flint/releases/tag/v1.0.0)
-with Go 1.27.5 and Laravel Go v0.5.0. Choose the track that matches your project.
+This guide targets Flint `v1.0.0-rc.3` (pre-release candidate on Go 1.27.5
+and Laravel Go `v0.5.0`; the earlier published release tag is
+[`v1.0.0-rc.1`](https://github.com/assurrussa/flint/releases/tag/v1.0.0-rc.1)
+for Laravel Go `v0.4.0`). Choose the track that matches your project.
 
 | Goal | What you need |
 | --- | --- |
 | [5-minute Quickstart (new app, SQLite)](#new-project-without-a-site-login) | Git and Go (no Node.js or external database required) |
 | [Mount Flint on an existing site](#existing-site-with-a-staff-policy) | Your Laravel session, login route and staff policy |
-| [Preview the interface locally](#try-flint-locally) | Git, Go and Make |
+| [Preview the interface locally](#try-flint-locally) | Git, Go, Node.js 24 and Make |
 
 React is the default client. Prebuilt React and Vue clients are distributed in
 the zero-dependency `github.com/assurrussa/flint-assets` module so Go-only
@@ -24,12 +26,13 @@ To preview the panel before adding it to your own application, clone the
 repository and start the minimal example:
 
 ```sh
-git clone --branch v1.0.0 https://github.com/assurrussa/flint.git
+git clone https://github.com/assurrussa/flint.git
 cd flint
 make deps ui-build
 make minimal-vue
 ```
 
+Once `v1.0.0-rc.3` is tagged, you can pass `--branch v1.0.0-rc.3` to `git clone`.
 Use `make minimal-react` for React. The command prints a local address and
 temporary password. Open the URL, choose **Open Flint** and sign in.
 
@@ -60,9 +63,22 @@ database server required):
 
 ```dotenv
 APP_URL=http://127.0.0.1:8000
-DB_CONNECTION=sqlite
-DB_DATABASE=database/shop.sqlite
+DATABASE_URL=sqlite:./database/shop.sqlite
 SESSION_DRIVER=database
+```
+
+Register `sqlite.Driver` in `bootstrap/app.go` (the `laravel/go` template enables
+PostgreSQL by default):
+
+```go
+package bootstrap
+
+import (
+    "go.laravel.com/db"
+    "go.laravel.com/db/postgres"
+    "go.laravel.com/db/sqlite"
+)
+// In Options(): Drivers: []db.Driver{sqlite.Driver, postgres.Driver},
 ```
 
 Generate the application key once:
@@ -77,14 +93,18 @@ Install Flint and the prebuilt React (or Vue) asset module in your project
 directory:
 
 ```sh
-go get github.com/assurrussa/flint@v1.0.0
-go get github.com/assurrussa/flint-assets@v1.0.0
+go get github.com/assurrussa/flint@v1.0.0-rc.3
+go get github.com/assurrussa/flint-assets@v1.0.0-rc.3
 go list -m github.com/assurrussa/flint go.laravel.com
 ```
 
-Expect `github.com/assurrussa/flint v1.0.0` and `go.laravel.com v0.5.0`.
-Install [optional adapters](integrations.md#install-matching-versions)
-separately at `v0.1.0` only when your application needs them.
+Expect `github.com/assurrussa/flint v1.0.0-rc.3` and `go.laravel.com v0.5.0`.
+`v1.0.0-rc.3` is the target pre-release candidate (distinct from the earlier
+published `v1.0.0-rc.1` tag on Laravel Go `v0.4.0`, which predated
+`flint-assets`; until `v1.0.0-rc.3` is published, resolve it from a local
+checkout or staged module proxy). Install
+[optional adapters](integrations.md#install-matching-versions) separately at
+`v0.1.0-rc.3` only when your application needs them.
 
 If your site already has its own sign-in page, continue with
 [Existing site with a staff policy](#existing-site-with-a-staff-policy).
@@ -136,6 +156,7 @@ func main() {
 Migrate, create the first panel owner and start the server:
 
 ```sh
+mkdir -p database
 go mod tidy
 go run . migrate
 go run . flint:admin:create owner@example.test
@@ -256,13 +277,15 @@ page or capability, update your npm SDK package and rebuild:
 ```sh
 go run . flint:upgrade --apply
 cd flint-ui/react
-npm install @assurrussa/flint-react@latest
+npm install @assurrussa/flint-react@1.0.0-rc.3
 npm run typecheck:extensions
 npm run build
 ```
 
-For Vue, use `flint-ui/vue` and `@assurrussa/flint-vue@latest`. Deploy the
-complete `dist` directory alongside the matching Go binary. Inspect `info` in
+For Vue, use `flint-ui/vue` and `@assurrussa/flint-vue@1.0.0-rc.3` (pre-release
+SDK packages are published on the `next` dist-tag; stable releases use `@latest`).
+Deploy the complete `dist` directory alongside the matching Go binary. Inspect
+`info` in
 `go run . flint:doctor --json` (`goModuleVersion`, `sdkVersion`,
 `sdkFingerprint`, `contract`, `capabilities`, `bundleVersion`) to verify the
 deployed bundle.

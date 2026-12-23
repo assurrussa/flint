@@ -124,10 +124,65 @@ function stripGoStringsAndComments(code) {
   )
 }
 
+function topLevelCallArgs(clean, openParenIndex) {
+  let depth = 1
+  let pos = openParenIndex + 1
+  let cur = ''
+  const args = []
+  while (pos < clean.length && depth > 0) {
+    const ch = clean[pos++]
+    if (ch === '{' || ch === '(' || ch === '[') {
+      depth++
+      cur += ch
+    } else if (ch === '}' || ch === ')' || ch === ']') {
+      depth--
+      if (depth === 0) {
+        if (cur.trim()) args.push(cur.trim())
+      } else {
+        cur += ch
+      }
+    } else if (ch === ',' && depth === 1) {
+      if (cur.trim()) args.push(cur.trim())
+      cur = ''
+    } else {
+      cur += ch
+    }
+  }
+  return depth === 0 ? args : null
+}
+
 export function checkGoContracts(blocks, structs, panelMethods) {
   for (const { language, code, start } of blocks) {
     if (language !== 'go') continue
     const clean = stripGoStringsAndComments(code)
+    for (const match of clean.matchAll(/(?<![\w.])flint\.Model\b/g)) {
+      let pos = match.index + match[0].length
+      while (pos < clean.length && /\s/.test(clean[pos])) pos++
+      if (clean[pos] === '[') {
+        let bracketDepth = 1
+        pos++
+        while (pos < clean.length && bracketDepth > 0) {
+          if (clean[pos] === '[') bracketDepth++
+          else if (clean[pos] === ']') bracketDepth--
+          pos++
+        }
+        while (pos < clean.length && /\s/.test(clean[pos])) pos++
+      }
+      if (clean[pos] !== '(') continue
+      const args = topLevelCallArgs(clean, pos)
+      if (args && args.length > 1) {
+        throw new Error('flint.Model() accepts a single flint.Resource[T] argument at line ' + (start + 1))
+      }
+    }
+    for (const match of clean.matchAll(/(?<![\w.])flint\.New\s*\(/g)) {
+      const args = topLevelCallArgs(clean, match.index + match[0].length - 1)
+      if (args && args.length > 2 && args.some(arg => /\.\.\.$/.test(arg))) {
+        throw new Error('flint.New() cannot combine extra modules with a ... spread argument at line ' + (start + 1))
+      }
+    }
+    if (/\breturn\s+laravel\.Run\s*\(/.test(clean)) {
+      throw new Error('laravel.Run() does not return a value at line ' + (start + 1))
+    }
     if (panelMethods?.size) {
       for (const [, method] of clean.matchAll(/\bpanel\.([A-Z]\w*)\s*\(/g)) {
         if (!panelMethods.has(method)) {

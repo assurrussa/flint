@@ -2,7 +2,7 @@
 
 Один ресурс `orders` может обслуживать менеджера, бухгалтера и партнёра без
 дублирования модели и маршрутов. Политики `AuthorizeFields` и
-`AuthorizeRecordFields` на `flint.ModelOptions[T]` динамически скрывают
+`AuthorizeRecordFields` на `flint.Resource[T]` динамически скрывают
 чувствительные поля (например, себестоимость и маржу) или переводят поля в
 режим read-only для закрытых заказов.
 
@@ -31,37 +31,40 @@
 
 ## Пример: менеджер vs бухгалтер на одном ресурсе
 
+<!-- source: testdata/docs/guides/guides.go | func OrderFieldsResource -->
 ```go
-return flint.Model(flint.Resource[Order]{
-    Key: "orders", Title: "Заказы",
-    Fields: []flint.Field{
-        fields.Text("customer", "Клиент", fields.Sortable(), fields.Searchable()),
-        fields.Text("note", "Комментарий", fields.Editable(), fields.HideOnIndex()),
-        fields.Integer("cost", "Себестоимость", fields.Editable(), fields.Sortable()),
-        fields.Integer("margin", "Маржа"),
-        fields.Boolean("settled", "Закрыт"),
-    },
-    Concurrency: flint.Concurrency{RevisionColumn: "revision"},
-}, flint.ModelOptions[Order]{
-    Scope:     scopeByOrganization,
-    Authorize: allowOrderOperation,
-    AuthorizeFields: func(ctx context.Context) (resource.FieldPolicy, error) {
-        switch currentRole(ctx) {
-        case "accountant":
+func OrderFieldsResource() flint.Registration {
+    return flint.Model(flint.Resource[Order]{
+        Key:   "orders",
+        Title: "Заказы",
+        Fields: []flint.Field{
+            fields.Text("customer", "Клиент", fields.Sortable(), fields.Searchable()),
+            fields.Text("note", "Комментарий", fields.Editable(), fields.HideOnIndex()),
+            fields.Integer("cost", "Себестоимость", fields.Editable(), fields.Sortable()),
+            fields.Integer("margin", "Маржа"),
+            fields.Boolean("settled", "Закрыт"),
+        },
+        Concurrency: flint.Concurrency{RevisionColumn: "revision"},
+        Scope:       scopeByOrganization,
+        Authorize:   allowOrderOperation,
+        AuthorizeFields: func(ctx context.Context) (resource.FieldPolicy, error) {
+            switch currentRole(ctx) {
+            case "accountant":
+                return resource.AllFields(), nil
+            case "manager":
+                return resource.AllFields().Hide("cost", "margin"), nil
+            default:
+                return resource.NoFields(), resource.ErrForbidden
+            }
+        },
+        AuthorizeRecordFields: func(_ context.Context, row Order) (resource.FieldPolicy, error) {
+            if row.Settled {
+                return resource.AllFields().ReadOnly("cost"), nil
+            }
             return resource.AllFields(), nil
-        case "manager":
-            return resource.AllFields().Hide("cost", "margin"), nil
-        default:
-            return resource.NoFields(), resource.ErrForbidden
-        }
-    },
-    AuthorizeRecordFields: func(_ context.Context, row Order) (resource.FieldPolicy, error) {
-        if row.Settled {
-            return resource.AllFields().ReadOnly("cost"), nil
-        }
-        return resource.AllFields(), nil
-    },
-})
+        },
+    })
+}
 ```
 
 В этом примере:

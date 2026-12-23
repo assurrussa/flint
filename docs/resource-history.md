@@ -68,10 +68,10 @@ journal runs this host policy independently of any Flint permissions.
 ## Track a resource
 
 Keep the resource's existing scope, authorization, revision column and
-validators. Add the history declaration to its `flint.ModelOptions[Product]`.
+validators. Add the history declaration to its `flint.Resource[Product]`.
 
 ```go
-options.History = flint.History[Product]().
+res.History = flint.History[Product]().
     Fields("name", "price").
     TrackActions().
     AuthorizeView(canReadHistory).
@@ -153,7 +153,7 @@ shows both directions.
 
 ## Business databases and selective recording
 
-When `ModelOptions.Connection` selects a business database, run the same
+When `flint.Resource[T].Connection` selects a business database, run the same
 `journal.Migrations()` there. Each write appends its event and snapshot in
 the business transaction. A journal error rolls back that write. Flint reads
 versions, compares them, logs views and restores records on the same pool.
@@ -163,8 +163,8 @@ the journal database context. Bind application dependencies explicitly if
 that callback needs another database.
 
 ```go
-options.Connection = catalog
-options.History = flint.History[Product]().
+res.Connection = catalog
+res.History = flint.History[Product]().
     ConnectionName("catalog").
     Fields("price", "name").
     AuthorizeView(canReadHistory).
