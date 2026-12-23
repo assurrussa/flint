@@ -1,8 +1,8 @@
 # SQL & External Service Test Fixtures
 
-For most local development, run `make check-all-docker` to provision disposable
-PostgreSQL, MySQL, and Redis containers automatically without manually configuring
-DSNs.
+Use `make check-fast` while editing and `make check` for SQLite and browser tests.
+`make verify-release` provisions disposable PostgreSQL, MySQL and Redis.
+Use `make check-all-docker` for just the full SQL matrix.
 
 When running `make test-integration-db`, `make check-all`, or `make coverage-all`
 against external databases, supply **dedicated empty disposable databases** for

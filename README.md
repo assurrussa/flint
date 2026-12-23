@@ -156,8 +156,9 @@ revision checks and conflict handling.
 ## Build and check Flint
 
 See [development setup and database fixtures](CONTRIBUTING.md#build-and-check-flint).
-Use `make check-fast` while iterating, `make check` before opening a PR and
-`make check-all` (or `make check-all-docker`) for the full SQLite/PostgreSQL/MySQL matrix.
+Run `make check-fast` while editing and `make check` before finishing a change.
+For release acceptance, `make verify-release` also covers the SQL and Redis
+matrix, clean installations, upgrade paths and real media processing.
 
 ### Quick checks during development
 
