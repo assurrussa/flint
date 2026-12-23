@@ -167,6 +167,18 @@ class LocalReleaseTest(unittest.TestCase):
             self.assertRaises(ValueError, release.pending_modules, other, expected, VERSIONS)
         self.assertRaises(Invalid, release.pending_modules, dict.fromkeys(existing, 'different'), expected, VERSIONS)
 
+    @patch('local_release.git', return_value=HEAD)
+    def test_promotion_requires_latest_remote_candidate_even_after_local_verification(self, git):
+        expected = {CORE: HEAD, **COMMITS}
+        base = VERSIONS[CORE]
+        ref = 'refs/tags/' + base
+        existing = {ref: HEAD}
+        self.assertEqual(len(release.pending_modules(existing, expected, SERIES, base_tag=base)), len(MODULES))
+        git.assert_called_once_with(release.ROOT, 'rev-parse', ref)
+        for remote in ({}, {ref: 'changed'}, {**existing, 'refs/tags/' + SERIES[CORE] + '-rc.10': HEAD}):
+            with self.assertRaises(Invalid):
+                release.pending_modules(remote, expected, SERIES, base_tag=base)
+
     @patch('local_release.git')
     @patch('local_release.prepare_candidate')
     def test_recreated_commits_and_patches_must_match(self, candidate, git):

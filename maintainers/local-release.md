@@ -71,7 +71,8 @@ its tags and the main Flint branch untouched.
 
 Before the first write, it checks remote refs and public npm metadata,
 runs `npm whoami` if uploads remain, and performs a dry push of the pending
-refs at each destination. The Keychain account identifies the stored item.
+refs at each destination. For stable promotion the latest remote core RC tag
+must still match the verified local tag. The Keychain account identifies the stored item.
 An authenticated npm session may still lack rights to individual packages.
 GitHub can also enforce extra checks on actual writes. Each Git group uses
 an [atomic push](https://git-scm.com/docs/git-push#Documentation/git-push.txt---atomic).
