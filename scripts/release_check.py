@@ -277,6 +277,8 @@ def initialize(report, candidate_rc=None):
             'Cannot select a local candidate RC in published mode')
     promotion = bool(os.environ.get('FLINT_RC_REPORT'))
     require(not promotion or mode == 'local' or tag == TARGET, 'RC evidence applies only to stable promotion')
+    require(not (candidate_rc is not None and promotion),
+            'Cannot combine local candidate RC selection with stable promotion')
     report.update(mode=mode, tag=tag, promotion=promotion, pins=PINS)
     if candidate_rc is not None:
         report['candidateRC'] = candidate_rc
