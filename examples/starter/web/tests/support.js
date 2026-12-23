@@ -10,16 +10,22 @@ export function visitCategoriesWith(page, change) {
   return visitListWith(page, '/admin/categories', 'Categories', change);
 }
 
+// A fetched body's original size and compression do not describe the
+// replacement. Let Playwright calculate Content-Length from the new bytes.
+export function fulfillModified(route, response, payload) {
+  const headers = response.headers();
+  delete headers['content-length'];
+  delete headers['content-encoding'];
+  return route.fulfill({ status: response.status(), headers, ...payload });
+}
+
 export async function visitListWith(page, path, heading, change) {
   const link = page.locator(`#flint-sidebar nav a[href="${path}"]`);
   await visitWithResponse(page, { path, link, heading, status: 200 }, async route => {
     const response = await route.fetch();
     const data = await response.json();
     change(data.props);
-    const headers = response.headers();
-    delete headers['content-length'];
-    delete headers['content-encoding'];
-    await route.fulfill({ status: response.status(), headers, json: data });
+    await fulfillModified(route, response, { json: data });
   });
 }
 

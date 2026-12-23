@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
-import { signInDirectory } from './support.js';
+import { fulfillModified, signInDirectory } from './support.js';
 
 const list = '/panel/posts';
 const drafts = JSON.parse(readFileSync(new URL('../../posts/testdata/drafts.json', import.meta.url), 'utf8'));
@@ -381,7 +381,7 @@ test('an embedded report keeps three columns on mobile and exposes only the proj
       values: { ...Object.fromEntries(columns.map((field, i) => [field.key, 'Value ' + i])), internal: 'Private notes' },
       actions: [{ key: 'compose', label: 'New draft', url: list + '/create', icon: 'pencil' }],
     }];
-    await route.fulfill({ response, json: data });
+    await fulfillModified(route, response, { json: data });
   });
   await link(page, 'My posts').click();
   const record = page.locator('.datagrid-summary > li');
@@ -415,7 +415,7 @@ test('a custom action uses the shared row menu and returns focus after cancellat
         { key: 'delete', label: 'Remove', method: 'DELETE', url: list + '/sample', overflow: true, confirm: 'Remove the draft?' },
       ],
     }];
-    await route.fulfill({ response, json: data });
+    await fulfillModified(route, response, { json: data });
   });
   await link(page, 'My posts').click();
   await expectIcon(link(page, 'Compose'), 'Compose');
@@ -451,7 +451,7 @@ test('an independent form preserves host values and presents field and metadata 
       ],
       values: { category: 'Retired', published: false, revision: '9007199254740993' },
     };
-    await route.fulfill({ response, json: data });
+    await fulfillModified(route, response, { json: data });
   });
   const writes = [];
   await page.route(list, async route => {
@@ -632,7 +632,7 @@ test('host-owned dates, times, numbers and email use one controlled payload', as
         { key: 'approved', kind: 'checkbox', label: 'Approved', readOnly: true },
       ],
     };
-    await route.fulfill({ response, json: data });
+    await fulfillModified(route, response, { json: data });
   });
   const writes = [];
   await page.route(list, async route => {

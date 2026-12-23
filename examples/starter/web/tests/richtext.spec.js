@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { fulfillModified } from './support.js';
 
 const endOfDocument = process.platform === 'darwin' ? 'Meta+ArrowDown' : 'Control+End';
 
@@ -763,7 +764,7 @@ test('form groups reveal server errors and retain formatted drafts when tabs bec
       ] },
       rules: { html_annotation: { visibleWhen: { field: 'subject', equals: 'With notes' } } },
     };
-    await route.fulfill({response, json: data});
+    await fulfillModified(route, response, { json: data });
   });
   await page.getByRole('link', {name: 'New record'}).click();
   const heading = page.getByRole('tab', {name: 'Heading'});

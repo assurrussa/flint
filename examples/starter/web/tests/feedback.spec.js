@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { field, isFormSubmission, signIn, visitWithResponse } from './support.js';
+import { field, fulfillModified, isFormSubmission, signIn, visitWithResponse } from './support.js';
 
 const categoriesURL = '/admin/categories';
 
@@ -27,7 +27,7 @@ test('visible progress ends before the explicit refresh notification expires', a
     expect(data.props).not.toHaveProperty('feedbackMessages');
     expect(data.flash.notification).toMatchObject({ type: 'info', message: 'Data refreshed.' });
     data.flash.notification.message = fromServer;
-    await route.fulfill({ response, json: data });
+    await fulfillModified(route, response, { json: data });
   }, { times: 1 });
 
   try {
@@ -106,7 +106,7 @@ test('uses the saved-page notification verbatim without replaying it through his
     const data = await response.json();
     expect(data.flash.notification).toMatchObject({ type: 'success', message: 'Record created.' });
     Object.assign(data.flash.notification, fromServer);
-    await route.fulfill({ response, json: data });
+    await fulfillModified(route, response, { json: data });
   }, { times: 1 });
 
   await page.getByRole('button', { name: 'Save' }).click();
