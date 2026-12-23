@@ -1076,6 +1076,7 @@ export const russianMessages: Record<string, string> = {
   'Review the current record before deleting it.': 'Просмотрите текущую запись перед удалением.',
   'Role': 'Роль',
   'Save': 'Сохранить',
+  'Save all changes': 'Сохранить все изменения',
   'Search': 'Поиск',
   'Search administration': 'Поиск по админке',
   'Search by name': 'Поиск по названию',

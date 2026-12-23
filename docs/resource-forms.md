@@ -225,7 +225,7 @@ definition.Presentation.EditLayout = &resource.FormLayout{
 
 - Declare independent groups in `EditLayout`. Creating a record and editing a
   child through a Relation Manager still use a single save. The regular
-  **Save** button checks the whole record. Remove the opt-in to return to
+  **Save all changes** button checks the whole record. Remove the opt-in to return to
   ordinary editing. No Flint table or section column is needed.
 - Use readable, updatable built-in text, textarea, boolean, integer or
   fixed-choice single-select fields. A text field may use a registered client editor

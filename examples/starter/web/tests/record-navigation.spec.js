@@ -25,7 +25,7 @@ test('styles dashboard actions and separates the wrapped return link', async ({ 
       await expect(control.locator('svg')).toHaveCount(1);
       expect(await control.locator('svg').evaluate(el => el.getBoundingClientRect().height)).toBeLessThan(32);
     }
-    await expect(arrange).not.toHaveClass(/flint-button-secondary/);
+    await expect(arrange).toHaveClass(/flint-button-secondary/);
     await expect(appearance).toHaveClass(/flint-button-secondary/);
     await page.screenshot({ path: info.outputPath('dashboard.png'), fullPage: true, animations: 'disabled' });
     await arrange.focus();

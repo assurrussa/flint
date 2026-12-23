@@ -77,7 +77,7 @@ async function save() {
 <template>
   <details v-if="shell.workspace?.url" class="flint-widget-editor" ref="editor" :data-widths="widths" :data-show-widths="showWidths"
            @keydown="handleEditorKey($event, busy, close)">
-    <summary class="flint-button" :title="t('Arrange widgets')" :aria-disabled="busy"
+    <summary class="flint-button flint-button-secondary" :title="t('Arrange widgets')" :aria-disabled="busy"
              @click="busy ? $event.preventDefault() : restoreOnClose()">
       <Icon name="grid" /><span>{{ t('Arrange widgets') }}</span>
     </summary>

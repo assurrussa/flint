@@ -359,7 +359,7 @@ async function checkFileUpload(page, payload, edit) {
   }
   assert.equal(await page.evaluate(() => (window.__droppedUploadHints || 0) > 0), dropHint)
   await field.getByRole('status').getByText('Uploaded, not yet attached', { exact: true }).waitFor()
-  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await page.getByRole('button', { name: 'Save all changes', exact: true }).click()
   await page.waitForURL(origin + collection)
   const link = new URL(edit.replace(/\/edit$/, '') + '/files/video', origin)
   const attached = await page.request.get(link.href)

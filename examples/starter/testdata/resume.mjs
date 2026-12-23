@@ -12,6 +12,8 @@ const uploadPath = '/admin/media/tus'
 const fieldKey = seller ? 'clip' : 'video'
 const photoEnabled = !seller && !message && process.env.FLINT_TEST_STARTER_VIDEO_NO_PHOTOS !== 'true'
 const videoLabel = seller ? 'Seller clip' : message ? 'Message video' : 'Product video'
+const saveLabel = seller || message ? 'Save' : 'Save all changes'
+const saveLabelRU = seller || message ? 'Сохранить' : 'Сохранить все изменения'
 const owner = 'video-owner@example.test'
 const password = process.env.FLINT_VIDEO_TEST_PASSWORD
 const captures = process.env.FLINT_FILE_FIELD_CAPTURE_DIR
@@ -239,7 +241,7 @@ try {
   assert.equal((await page.request.get(origin + edit.replace(/\/edit$/, '') + '/files/' + fieldKey)).status(), 404,
     'A finalized TUS object must not be attached before Save.')
   if (photoEnabled) await page.getByLabel('Product photo', { exact: true }).setInputFiles(photo)
-  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await page.getByRole('button', { name: saveLabel, exact: true }).click()
   await page.waitForURL(origin + collection)
   const link = edit.replace(/\/edit$/, '') + '/files/' + fieldKey
   const photoLink = edit.replace(/\/edit$/, '') + '/files/photo'
@@ -335,7 +337,7 @@ try {
   await player.waitFor()
   await videoField.getByRole('button', { name: 'Remove file', exact: true }).click()
   if (photoEnabled) await photoField.getByRole('button', { name: 'Remove file', exact: true }).click()
-  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await page.getByRole('button', { name: saveLabel, exact: true }).click()
   await page.waitForURL(origin + collection)
   await page.goto(origin + edit)
   await videoField.getByLabel(videoLabel, { exact: true }).waitFor()
@@ -349,7 +351,7 @@ try {
   await page.setViewportSize({ width: 1280, height: 800 })
   await page.locator('.flint-locale summary').click()
   await page.getByRole('button', { name: 'Русский', exact: true }).click()
-  await page.getByRole('button', { name: 'Сохранить', exact: true }).waitFor()
+  await page.getByRole('button', { name: saveLabelRU, exact: true }).waitFor()
   await page.setViewportSize({ width: 390, height: 844 })
   const localizedLabel = seller ? 'Видео продавца' : message ? videoLabel : 'Видео'
   const localizedInput = page.getByLabel(localizedLabel, { exact: true })
@@ -378,11 +380,11 @@ try {
   assert.equal((await page.request.get(origin + link)).status(), 404, 'Leaving and reopening attached a pending file.')
   const recovered = localizedField.locator('.flint-file-section').filter({ hasText: 'pending-leave.mp4' })
   assert.ok(Date.parse(await recovered.locator('time').getAttribute('datetime')) > Date.now())
-  assert.equal(await page.getByRole('button', { name: 'Сохранить', exact: true }).isDisabled(), true)
+  assert.equal(await page.getByRole('button', { name: saveLabelRU, exact: true }).isDisabled(), true)
   await recovered.getByRole('button', { name: 'Выбрать этот файл', exact: true }).click()
   await localizedStatus.getByText('Сохраните запись, чтобы прикрепить файл.', { exact: true }).waitFor()
   assert.equal((await page.request.get(origin + link)).status(), 404)
-  await page.getByRole('button', { name: 'Сохранить', exact: true }).click()
+  await page.getByRole('button', { name: saveLabelRU, exact: true }).click()
   await page.waitForURL(origin + collection)
   const recoveredBytes = await page.request.get(origin + link)
   assert.equal(recoveredBytes.status(), 200)

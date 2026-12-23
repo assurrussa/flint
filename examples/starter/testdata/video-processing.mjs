@@ -94,7 +94,7 @@ try {
   } else assert.match(processing.context, /^starter-video-process-/)
   // The original can be attached even while the derivative is being made.
   const edit = page.url()
-  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await page.getByRole('button', { name: 'Save all changes', exact: true }).click()
   await page.waitForURL(origin + '/admin/demo-products')
   const subscribed = Promise.withResolvers()
   const hinted = Promise.withResolvers()

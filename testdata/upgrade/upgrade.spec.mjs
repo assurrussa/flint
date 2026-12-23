@@ -99,7 +99,7 @@ async function installProduct(page) {
   await page.getByLabel('Product photo', { exact: true }).setInputFiles({
     name: 'lamp.png', mimeType: 'image/png', buffer: photo,
   });
-  await button(page, 'Save').click();
+  await page.locator('[data-flint-save]').click();
   await expect(page).toHaveURL(/\/panel\/demo-products$/);
 }
 

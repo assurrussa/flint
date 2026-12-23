@@ -90,7 +90,7 @@ export function DashboardWidgets({ widgets, shell }: { widgets: Widget[], shell:
   return <>
     {shell.workspace?.url && <details className="flint-widget-editor" ref={editor} data-widths={widths} data-show-widths={showWidths}
       onKeyDown={event => handleEditorKey(event, saving.current, close)}>
-      <summary className="flint-button" title={t('Arrange widgets')} aria-disabled={busy}
+      <summary className="flint-button flint-button-secondary" title={t('Arrange widgets')} aria-disabled={busy}
         onClick={event => saving.current ? event.preventDefault() : restoreOnClose()}>
         <Icon name="grid" /><span>{t('Arrange widgets')}</span>
       </summary>
