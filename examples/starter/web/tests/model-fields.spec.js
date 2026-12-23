@@ -54,9 +54,19 @@ test('a developer can inspect bindings across resources without storing schema o
   await expect(table).toContainText('has_many');
   await expect(table).not.toContainText('Northwind Works');
   await expect(table).not.toContainText('Cannot verify');
-  await page.goBack();
+  // Independent sessions reload on Back to recheck access. The developer
+  // still has permission, so the new document may carry a fresh flash.
+  const [response] = await Promise.all([
+    page.waitForResponse(r => r.request().isNavigationRequest() && new URL(r.url()).pathname === products),
+    page.goBack(),
+  ]);
+  expect(response.status()).toBe(200);
   await expect(page).toHaveURL(new RegExp(products + '$'));
-  await expect(page.locator('[data-flint-diagnostic]')).toHaveCount(0);
+  await expect(table).toContainText('SellerID');
+  const restored = await data(page);
+  expect(restored.flash.flintModelFields.report.resource).toBe('demo-products');
+  expect(JSON.stringify(restored.props)).not.toMatch(/flintModelFields|SellerID|goField/);
+  expect(await page.evaluate(() => JSON.stringify(history.state))).not.toMatch(/flintModelFields|SellerID|goField/);
 });
 
 test('ordinary list grants cannot disclose bindings via HTML, Inertia or partial visits', async ({ page, browser }) => {

@@ -152,7 +152,9 @@ Use a current client that declares `Flint/ModelFields`. The page applies
 the policy to each resource on every visit and uses the same strict report
 as the CLI. It displays metadata only. The report goes into the current
 Inertia flash and stays out of common props, client history and MCP
-descriptions. Reload after returning through history to check access again.
+descriptions. With independent authentication, going back or forward reloads
+the document and checks access again. If the host restores the page without
+a report, choose **Reload** to request a new one.
 
 With the full Starter, enable `FLINT_MODEL_FIELDS=true` with Access and open
 `/admin/developer/fields/demo-products`. Set it back to `false` and restart
