@@ -13,6 +13,8 @@ import tempfile
 import time
 from urllib.parse import unquote, urlsplit
 
+from fixture_env import fixture_environment
+
 
 # Use the same inventory for the scheduler and the release evidence check.
 # Start long jobs first. Keep each individual Go/SQL suite and each browser
@@ -32,6 +34,7 @@ PORTS = ('FLINT_REACT_PORT', 'FLINT_VUE_PORT', 'FLINT_CUSTOM_VUE_PORT')
 # execute concurrently under check-all.
 STAGE_WEIGHT = {
     'lint': 4,
+    'test': 2,
     'test-integration-db': 3,
     'test-clean-consumer': 3,
     PREFIX + 'VIDEO': 3,
@@ -55,14 +58,16 @@ def stage_weight(name):
 
 def plan(sql, video):
     preflight = ['check-runners']
-    stages = ['lint', 'test-clean-consumer', 'test-packaged-ui']
+    # Start the longest browser profile alongside Go in the SQLite loop.
+    stages = ['test', 'lint'] if sql else [PREFIX + 'STANDARD', 'test', 'lint']
     if sql:
         preflight += ['check-go-sql-fixtures']
-        stages += ['test-integration-db']
-    stages += [PREFIX + 'STANDARD']
+        stages += ['test-integration-db', 'test-clean-consumer', 'test-packaged-ui',
+                   'test-upload-consumer', 'test-backoffice']
+        stages += [PREFIX + 'STANDARD']
     if video:
         stages += [PREFIX + 'VIDEO']
-    stages += [PREFIX + 'SECTIONS', 'test-upload-consumer', 'test-backoffice', 'test-ui', 'ui-check-generated',
+    stages += [PREFIX + 'SECTIONS', 'test-ui', 'ui-check-generated',
                'test-accessibility', 'test-components', 'vet', 'test-health', 'test-browser-minimal',
                'test-analytics', 'test-datagrid', 'test-panel-request', 'fmt-check']
     stages += [PREFIX + name for name in PROFILES]
@@ -117,7 +122,19 @@ def free_port(allocated):
 
 
 def stage_env(base, name, work, allocated):
+    if name == 'test':
+        # Always cover the ordinary SQLite configuration, including under
+        # --sql. Do not share the SQL suite's disposable service addresses.
+        env = fixture_environment('GO', 'FLINT_TEST_SERIAL')
+        for key in ('GOMAXPROCS', 'FLINT_INNER_WORKERS', 'FLINT_REPORT_DIR'):
+            if key in base:
+                env[key] = base[key]
+        return env
     env = base.copy()
+    if name == 'check-runners':
+        # The scheduler's own tests invoke a fake nested scheduler.
+        for key in ('FLINT_REPORT_DIR', 'FLINT_CHECK_SHARE', 'FLINT_CHECK_WEB_BUILT'):
+            env.pop(key, None)
     if name == 'check-starter':
         env['FLINT_CHECK_DIR'] = str(work)
     if name.startswith(PREFIX):
@@ -229,6 +246,10 @@ def main(sql, docker=False):
             for batch in plan(sql, env.get('FLINT_CHECK_VIDEO') == '1'):
                 if not run_batch(batch, env, work, report, start, ports):
                     break
+            else:
+                if sql and env.get('FLINT_CHECK_SHARE'):
+                    for name in ('starter', 'fixtures.test'):
+                        shutil.copy2(work / name, Path(env['FLINT_CHECK_SHARE']) / name)
         report['seconds'] = round(time.monotonic() - start, 2)
         print(f"Checked {len(report['stages'])} stages in {report['seconds']:.2f}s with {jobs} jobs")
         if env.get('FLINT_REPORT_DIR'):

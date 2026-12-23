@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Stage the standalone github.com/assurrussa/flint-assets Go module from ui/dist."""
 import argparse
+import hashlib
+import json
 from pathlib import Path
 import shutil
 import sys
@@ -118,6 +120,18 @@ Tagged in lockstep with `github.com/assurrussa/flint`.
 """
 
 
+def assets_digest(directory: Path) -> str:
+    """Bind every generated path, executable bit and file byte before Git staging."""
+    entries = []
+    for path in sorted(directory.rglob('*')):
+        if path.is_symlink() or '.git' in path.relative_to(directory).parts:
+            raise ValueError('Unexpected link or Git metadata in staged assets')
+        if path.is_file():
+            entries.append((path.relative_to(directory).as_posix(), bool(path.stat().st_mode & 0o111),
+                            hashlib.sha256(path.read_bytes()).hexdigest()))
+    return hashlib.sha256(json.dumps(entries, separators=(',', ':')).encode()).hexdigest()
+
+
 def build_assets_module(dist_root: Path, out_dir: Path) -> None:
     if out_dir.exists():
         for child in out_dir.iterdir():
@@ -145,6 +159,8 @@ def build_assets_module(dist_root: Path, out_dir: Path) -> None:
         pkg_dir = out_dir / client
         pkg_dir.mkdir(parents=True, exist_ok=True)
         (pkg_dir / "embed.go").write_text(EMBED_GO.format(client=client, title=title), encoding="utf-8")
+        if src.is_symlink() or any(path.is_symlink() for path in src.rglob('*')):
+            raise ValueError('Unexpected symlink in client bundle')
         shutil.copytree(src, pkg_dir / "dist")
 
 

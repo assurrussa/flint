@@ -10,13 +10,14 @@ import os
 from pathlib import Path
 import platform
 import re
+import shutil
 import subprocess
 import tarfile
 import tempfile
 import threading
 import time
 
-from build_flint_assets import build_assets_module
+from build_flint_assets import assets_digest, build_assets_module
 from check_all import concurrency
 from fixture_env import fixture_environment
 from release_candidate import ReleasedSeries, candidate_number, next_candidate, rehearsal_versions, select_candidate
@@ -88,6 +89,7 @@ def artifacts(head):
             require(staged_manifest.is_file()
                     and staged_manifest.read_bytes() == Path(f'ui/dist/{client}/flint-manifest.json').read_bytes(),
                     'Staged flint-assets manifest mismatch for ' + client)
+        hashes['flint-assets/sha256'] = assets_digest(out)
         hashes['flint-assets/go.mod'] = hashlib.sha256((out / 'go.mod').read_bytes()).hexdigest()
     return hashes
 
@@ -473,9 +475,9 @@ def command_failure(code, log):
     return f"Command failed (exit {code})"
 
 
-def execute(name, report):
+def execute(name, report, directory=None, shared=None):
     if name != 'test-upgrade-matrix':
-        return run_case(name, report)
+        return run_case(name, report, directory=directory, shared=shared)
 
     def upgrade(source):
         print('Checking upgrade from', source['tag'] or source['commit'], flush=True)
@@ -490,12 +492,20 @@ def execute(name, report):
     return dict(paths=list(map(upgrade, sources)))
 
 
-def run_case(name, report, source=None):
+def run_case(name, report, source=None, *, directory=None, shared=None):
     unchanged(report)
     with tempfile.TemporaryDirectory() as scratch:
         work = Path(scratch)
         current = dict(report, base=source['commit'], baseTag=source['tag']) if source else report
         env = environment(current, work, name=name)
+        if shared and name == 'check-all':
+            env['FLINT_CHECK_SHARE'] = str(shared)
+            if report.get('starterReady'):
+                env['FLINT_CHECK_WEB_BUILT'] = '1'
+        if shared and name == 'test-sso' and (shared / 'fixtures.test').is_file():
+            env['FLINT_TEST_FIXTURE_BIN'] = str(shared / 'fixtures.test')
+        if shared and name == 'test-client-compatibility' and (shared / 'starter').is_file():
+            env.update(FLINT_CHECK_SHARE=str(shared), FLINT_TEST_BROWSER_ASSETS_READY='1')
         with databases() if name in ('check-all', 'coverage-all') else nullcontext({}) as fixtures:
             log = []
             with subprocess.Popen(['make', name], env={**env, **fixtures}, text=True, errors='replace',
@@ -514,11 +524,23 @@ def run_case(name, report, source=None):
             if proc.returncode:
                 raise Invalid(command_failure(proc.returncode, log))
         result = validate(name, ''.join(log), work, current)
+        if directory and name == 'test-integrations' and report['mode'] == 'local':
+            # Retain the exact rehearsal already validated by this gate.
+            candidate = json.loads((work / 'integrations.json').read_text())['candidate']
+            write(directory / 'rehearsal.json', candidate)
+            shutil.copytree(work / 'candidate', directory / 'candidate')
+        if directory and name == 'check-all' and (work / 'accessibility').is_dir():
+            shutil.copytree(work / 'accessibility', directory / 'accessibility')
     unchanged(report)
     return result
 
 
 def run_checks(report, directory):
+    with tempfile.TemporaryDirectory(prefix='flint-verified-build-') as shared:
+        schedule(report, directory, Path(shared))
+
+
+def schedule(report, directory, shared):
     lock = threading.Lock()
 
     def run(row):
@@ -526,7 +548,7 @@ def run_checks(report, directory):
         print('Starting', name, flush=True)
         start = time.monotonic()
         try:
-            result = execute(name, report)
+            result = execute(name, report, directory, shared)
             filename = name + '.json'
             write(directory / filename, dict(commit=report['commit'], name=name, result=result))
             digest = hashlib.sha256((directory / filename).read_bytes()).hexdigest()
@@ -599,6 +621,10 @@ def main():
     require(parent != ROOT and ROOT not in parent.parents, 'Choose a report directory outside the checkout')
     parent.mkdir(parents=True, exist_ok=True)
     directory = Path(tempfile.mkdtemp(prefix='flint-release-', dir=parent))
+    return run_release(directory, args.candidate_rc)
+
+
+def run_release(directory, candidate_rc=None, *, starter_ready=False):
     path = directory / 'report.json'
     print('Release report', path, flush=True)
     checks = []
@@ -607,11 +633,11 @@ def main():
             [key] if '.' in key else [f'{key}.{i}' for i in range(1, 5)])]
         checks.append(dict(name=name, command='make ' + name, criteria=criteria, environment=env,
                            status='unverified', reason='Not run', evidence=[]))
-    report = dict(schemaVersion=1, startedAt=datetime.now(timezone.utc).isoformat(), passed=False,
+    report = dict(schemaVersion=1, starterReady=starter_ready, startedAt=datetime.now(timezone.utc).isoformat(), passed=False,
                   criteria=['B1.1', 'B1.2', 'B1.3', 'B1.4'],
                   releaseReady=False, checks=checks)
     try:
-        initialize(report, candidate_rc=args.candidate_rc)
+        initialize(report, candidate_rc=candidate_rc)
         write(path, report)
         run_checks(report, directory)
         verify_files(report, directory)
