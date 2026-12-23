@@ -151,7 +151,7 @@ class LocalReleaseTest(unittest.TestCase):
         git.side_effect = ['', '', 'tree', 'date', 'commit']
         self.assertEqual(release.prepare_assets(*args), {release.MAIN: 'commit', ref: 'commit'})
         self.assertNotIn('-p', git.call_args.args)
-        refs.return_value = {ref: 'commit', release.MAIN: 'commit'}
+        refs.return_value = {ref: 'commit', release.MAIN: 'later', 'refs/tags/v2.0.0': 'later'}
         git.side_effect = ['', '', 'tree', '', 'tree', f'Release {VERSIONS[CORE]} from {HEAD}']
         self.assertEqual(release.prepare_assets(*args), {})
         git.side_effect = ['', '', 'tree', '', 'changed']
@@ -166,6 +166,42 @@ class LocalReleaseTest(unittest.TestCase):
             other = {**existing, 'refs/tags/' + version: HEAD}
             self.assertRaises(ValueError, release.pending_modules, other, expected, VERSIONS)
         self.assertRaises(Invalid, release.pending_modules, dict.fromkeys(existing, 'different'), expected, VERSIONS)
+
+    def test_complete_go_tags_do_not_authorize_resuming_an_older_candidate(self):
+        expected = {CORE: HEAD, **COMMITS}
+        existing = {'refs/tags/' + tag(m, version): expected[m] for m, version in VERSIONS.items()}
+        self.assertEqual(release.pending_modules(existing, expected, VERSIONS), {})
+        for module in (CORE, MEDIA):
+            future = 'refs/tags/' + tag(module, 'v2.0.0')
+            with self.subTest(future=future), self.assertRaisesRegex(Invalid, 'newer'):
+                release.pending_modules({**existing, future: 'newer'}, expected, VERSIONS)
+            for suffix in ('-rc.10', ''):
+                newer = 'refs/tags/' + tag(module, SERIES[module] + suffix)
+                with self.subTest(newer=newer), self.assertRaises(ValueError):
+                    release.pending_modules({**existing, newer: 'newer'}, expected, VERSIONS)
+
+    @patch('local_release.git', return_value='tree')
+    @patch('local_release.refs')
+    def test_missing_assets_tag_cannot_roll_main_back(self, refs, git):
+        for version, newer in ((VERSIONS[CORE], SERIES[CORE] + '-rc.10'),
+                               (VERSIONS[CORE], SERIES[CORE]),
+                               (SERIES[CORE], 'v2.0.0-rc.1')):
+            refs.return_value = {release.MAIN: 'newer', 'refs/tags/' + newer: 'newer'}
+            with self.subTest(version=version, newer=newer), self.assertRaisesRegex(Invalid, 'newer'):
+                release.prepare_assets(self.work, self.work, HEAD, version)
+        self.assertFalse(any(c.args[1] == 'commit-tree' for c in git.call_args_list))
+
+    @patch('local_release.git')
+    @patch('local_release.refs')
+    def test_assets_advance_to_newer_rc_and_stable(self, refs, git):
+        for version in (SERIES[CORE] + '-rc.10', SERIES[CORE]):
+            refs.return_value = {release.MAIN: 'previous', 'refs/tags/' + VERSIONS[CORE]: 'previous',
+                                 'refs/heads/v2.0.0': 'branch', 'refs/tags/other/v2.0.0': 'other'}
+            git.side_effect = ['', '', 'tree', '', 'date', 'commit']
+            with self.subTest(version=version):
+                updates = release.prepare_assets(self.work, self.work, HEAD, version)
+                self.assertEqual(updates, {release.MAIN: 'commit', 'refs/tags/' + version: 'commit'})
+                self.assertEqual(git.call_args.args[3:5], ('-p', 'previous'))
 
     @patch('local_release.git', return_value=HEAD)
     def test_promotion_requires_latest_remote_candidate_even_after_local_verification(self, git):

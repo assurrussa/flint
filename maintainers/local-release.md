@@ -95,7 +95,13 @@ If a step fails, keep the same verification directory and checkout. Review
 the failing service, permissions or registry propagation and retry the same
 command. Any fetched tags must point to the exact rehearsed commits.
 Matching tag targets, matching assets and npm versions with the same SHA-512
-integrity are reused. A newer npm channel is preserved. A missing package
+integrity are reused. Every retry checks for newer remote versions of core
+and each adapter, even if all nine source tags already match. Before adding
+a missing assets tag, the publisher also checks the tags of `flint-assets`
+itself. A newer release there stops the update to `main`. Reusing a matching
+assets tag leaves `main` untouched.
+
+A newer npm channel is preserved. A missing package
 version that would roll the channel back stops the run. Never force a tag
 or republish a divergent version. Prepare and verify a new candidate if
 the released bytes need to change.
