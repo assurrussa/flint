@@ -155,7 +155,7 @@ export default defineConfig({
     command: './web/test-server.sh',
     cwd: '..',
     url: `http://${host}:${port}/login`,
-    timeout: 90_000,
+    timeout: 120_000,
     gracefulShutdown: { signal: "SIGTERM", timeout: 5_000 },
     env: {
       APP_ENV: 'local',

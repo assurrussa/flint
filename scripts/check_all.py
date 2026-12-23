@@ -54,11 +54,11 @@ def stage_weight(name):
 
 def plan(sql, video):
     preflight = ['check-runners']
-    stages = ['test-clean-consumer']
+    stages = ['lint', 'test-clean-consumer']
     if sql:
         preflight += ['check-go-sql-fixtures', 'check-section-sql-fixtures', 'check-action-form-sql-fixtures']
         stages += ['test-integration-db']
-    stages += [PREFIX + 'STANDARD', PREFIX + 'SECTIONS', 'lint']
+    stages += [PREFIX + 'STANDARD', PREFIX + 'SECTIONS']
     if video:
         stages += [PREFIX + 'VIDEO']
     stages += ['test-ui', 'ui-check-generated', 'test-accessibility', 'test-upload-consumer',
