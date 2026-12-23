@@ -354,7 +354,8 @@ func TestMakeActionTargetsResourceActions(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	cmd := commands.MakeActionCommand()
-	if strings.Contains(cmd.Description(), "ModelOptions") || !strings.Contains(cmd.Description(), "flint.Resource[YourModel].Actions") {
+	if strings.Contains(cmd.Description(), "ModelOptions") ||
+		!strings.Contains(cmd.Description(), "flint.Resource[YourModel].Actions") {
 		t.Fatalf("unexpected description: %q", cmd.Description())
 	}
 

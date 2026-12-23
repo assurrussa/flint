@@ -80,12 +80,13 @@ func (c *upgradeCommand) Run(_ context.Context, output *console.Console) error {
 
 	pkgPath := filepath.Join(uiDir, "package.json")
 	if _, err := os.Stat(pkgPath); os.IsNotExist(err) {
+		tag := goUpgradeTag(currentFlintVersion())
 		report.Findings = append(report.Findings, UpgradeFinding{
 			ID:      "assets.module",
 			Status:  statusOK,
 			Message: fmt.Sprintf("No custom %s workspace detected; using prebuilt ClientFS.", filepath.ToSlash(uiDir)),
 			Action: "Keep `github.com/assurrussa/flint-assets` aligned: " +
-				"go get github.com/assurrussa/flint@latest github.com/assurrussa/flint-assets@latest",
+				"go get github.com/assurrussa/flint" + tag + " github.com/assurrussa/flint-assets" + tag,
 		})
 		return c.render(output, report)
 	}
@@ -119,7 +120,7 @@ func (c *upgradeCommand) inspectUIWorkspace(client, uiDir string, report *Upgrad
 	deps, _ := pkg["dependencies"].(map[string]any)
 	if depVal, ok := deps[pkgName].(string); ok && strings.HasPrefix(depVal, "file:") {
 		if c.apply {
-			deps[pkgName] = c.scaffoldSDKRange(client)
+			deps[pkgName] = c.upgradeSDKDependency(client)
 			modified = true
 			report.Applied = append(report.Applied, "replaced file:flint-sdk.tgz dependency with npm SemVer range")
 		} else {
@@ -190,11 +191,18 @@ func (c *upgradeCommand) inspectUIWorkspace(client, uiDir string, report *Upgrad
 			Status:  statusOK,
 			Message: fmt.Sprintf("%s matches Flint contract %d.", filepath.ToSlash(uiDir), clientbundle.Contract),
 			Action: fmt.Sprintf(
-				"Run `npm install %s@latest && npm run build` in %s and `go run . flint:doctor --strict`.",
-				pkgName, filepath.ToSlash(uiDir),
+				"Run `npm install %s%s && npm run build` in %s and `go run . flint:doctor --strict`.",
+				pkgName, npmInstallSpec(currentFlintVersion()), filepath.ToSlash(uiDir),
 			),
 		})
 	}
+}
+
+func (c *upgradeCommand) upgradeSDKDependency(client string) string {
+	if version := currentFlintVersion(); isPrerelease(version) {
+		return sdkDependencySpec(version)
+	}
+	return c.scaffoldSDKRange(client)
 }
 
 func (c *upgradeCommand) scaffoldSDKRange(client string) string {

@@ -246,7 +246,7 @@ def verify_upgrade_paths(result, report):
         upgrades(path, dict(report, base=source['commit']))
 
 
-def sdk_archives(data, report, installing, log=None):
+def sdk_archives(data, report, installing, log=None, historical=False):
     baseline = report['base'] if report['baseTag'] else PACKAGE_BASE
     require(data.get('packageBase') == report['packageBase'] == baseline, 'Wrong SDK comparison base')
     archives = data.get('archives', {})
@@ -257,28 +257,30 @@ def sdk_archives(data, report, installing, log=None):
         proof = {}
         for stage, revision in (('before', baseline), ('after', report['commit'])):
             entry = item.get(stage, {})
-            if stage == 'after' and Path(path).is_file():
+            if stage == 'after' and not historical and Path(path).is_file():
                 contents = Path(path).read_bytes()
             else:
                 try:
                     contents = subprocess.check_output(['git', 'show', revision + ':' + path], stderr=subprocess.PIPE)
                 except subprocess.CalledProcessError as error:
-                    if stage != 'before':
+                    if not historical and stage != 'before':
                         raise Invalid('Missing SDK archive at ' + stage) from error
-                    try:
-                        base_ui = subprocess.check_output(
-                            ['git', 'rev-parse', '--verify', revision + ':ui'],
+                    contents = None
+                    if not historical:
+                        try:
+                            base_ui = subprocess.check_output(
+                                ['git', 'rev-parse', '--verify', revision + ':ui'],
+                                stderr=subprocess.PIPE, text=True,
+                            ).strip()
+                        except subprocess.CalledProcessError as ui_error:
+                            raise Invalid('Missing SDK archive at ' + stage) from ui_error
+                        head_ui = subprocess.check_output(
+                            ['git', 'rev-parse', '--verify', report['commit'] + ':ui'],
                             stderr=subprocess.PIPE, text=True,
                         ).strip()
-                    except subprocess.CalledProcessError as ui_error:
-                        raise Invalid('Missing SDK archive at ' + stage) from ui_error
-                    head_ui = subprocess.check_output(
-                        ['git', 'rev-parse', '--verify', report['commit'] + ':ui'],
-                        stderr=subprocess.PIPE, text=True,
-                    ).strip()
-                    if base_ui == head_ui and Path(path).is_file():
-                        contents = Path(path).read_bytes()
-                    else:
+                        if base_ui == head_ui and Path(path).is_file():
+                            contents = Path(path).read_bytes()
+                    if contents is None:
                         require(entry.get('version') and re.fullmatch('[0-9a-f]{64}', entry.get('sha256', '')),
                                 'Incorrect SDK proof ' + name + ' ' + stage)
                         expected = dict(version=entry['version'], sha256=entry['sha256'])
@@ -291,11 +293,12 @@ def sdk_archives(data, report, installing, log=None):
                                     'Incorrect SDK proof ' + name + ' ' + stage)
                             expected.update(integrity=entry['integrity'], installedFiles=entry['installedFiles'],
                                             installedSHA256=entry['installedSHA256'])
-                        contents = None
             if contents is not None:
                 expected = archive_proof(contents, name)
             if stage == 'after':
                 require(expected['sha256'] == report['artifacts'][path], 'Changed SDK archive')
+                if 'sdk' in report.get('versions', {}):
+                    require(expected['version'] == report['versions']['sdk'], 'Incorrect SDK proof ' + name + ' ' + stage)
             if not installing:
                 expected = {key: expected[key] for key in ('sha256', 'version')}
             require(all(entry.get(k) == v for k, v in expected.items()), 'Incorrect SDK proof ' + name + ' ' + stage)

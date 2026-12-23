@@ -227,7 +227,7 @@ func RunInstall(ctx context.Context, cfg InstallConfig, scaffoldFiles fs.FS) ([]
 
 	lines = append(lines,
 		"Next steps:",
-		"  1. go get github.com/assurrussa/flint-assets@v1.0.0",
+		"  1. go get github.com/assurrussa/flint-assets@"+assetsModuleTag(currentFlintVersion()),
 	)
 	if independent {
 		lines = append(lines,

@@ -12,7 +12,7 @@ func StorePriceBatchEdit(policy StorePricePolicy) flint.Registration {
     return flint.Model(flint.Resource[StorePrice]{
         Key:         "store-prices",
         Title:       "Store prices",
-        Concurrency: flint.Concurrency{RevisionColumn: "revision"},
+        Concurrency: flint.Concurrency{RevisionColumn: "version"},
         Fields: []flint.Field{
             fields.Integer("id", "ID", fields.Sortable()),
             fields.Text("sku", "SKU"),

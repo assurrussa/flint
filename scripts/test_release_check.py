@@ -1,9 +1,11 @@
 """Regression checks for release failures and evidence filtering."""
 import hashlib
+import io
 import json
 import os
 from pathlib import Path
 import subprocess
+import tarfile
 import tempfile
 import threading
 import unittest
@@ -91,8 +93,10 @@ class ReleaseTest(unittest.TestCase):
     def test_frozen_tree(self):
         identity = dict(commit='a', tree='tree', dirty=False)
         self.report['rehearsalVersions'] = gate.next_candidate([])
+        self.report['contentProof'] = {'uiTree': 'u'}
         with patch.object(gate, 'identity', return_value=identity), \
              patch.object(gate, 'artifacts', return_value=self.report['artifacts']) as hashes, \
+             patch.object(gate, 'content_proof', return_value=self.report['contentProof']) as proof, \
              patch.object(gate, 'git', return_value='') as tags, \
              patch.object(gate, 'comparison', return_value=('b', None)):
             gate.unchanged(self.report)
@@ -101,9 +105,21 @@ class ReleaseTest(unittest.TestCase):
             tags.return_value = 'integrations/mcp/v0.1.0-rc.1'
             self.assertRaisesRegex(Invalid, 'Proposed RC versions changed', gate.unchanged, self.report)
             tags.return_value = ''
+            with patch.dict(self.report, candidateRC='3',
+                            rehearsalVersions=gate.select_candidate(['v1.0.0-rc.1'], '3')):
+                tags.return_value = 'v1.0.0-rc.1'
+                gate.unchanged(self.report)
+                tags.return_value = 'v1.0.0-rc.3'
+                self.assertRaisesRegex(Invalid, 'greater than existing rc.3', gate.unchanged, self.report)
+            with patch.dict(self.report, candidateRC='0'):
+                self.assertRaisesRegex(Invalid, 'Invalid candidate RC', gate.unchanged, self.report)
+            tags.return_value = ''
             for changed in ({'dirty': True}, {'commit': 'other'}, {'tree': 'wrong'}):
                 with patch.dict(identity, changed):
                     self.assertRaises(Invalid, gate.unchanged, self.report)
+            proof.return_value = {'uiTree': 'other'}
+            self.assertRaisesRegex(Invalid, 'Content proof changed', gate.unchanged, self.report)
+            proof.return_value = self.report['contentProof']
             hashes.return_value = {'archive': 'wrong'}
             self.assertRaises(Invalid, gate.unchanged, self.report)
 
@@ -228,12 +244,15 @@ class ReleaseTest(unittest.TestCase):
         }
         with patch.dict(os.environ, requested, clear=True, FLINT_RELEASE_MODE='published', FLINT_RELEASE='v1.0.0-rc.1'), \
              patch.object(gate, 'identity', return_value=dict(commit='a', tree='tree', dirty=False)), \
-             patch.object(gate, 'artifacts', return_value={}), patch.object(gate, 'versions', return_value={}), \
+             patch.object(gate, 'artifacts', return_value={}), \
+             patch.object(gate, 'content_proof', return_value={'uiTree': 'u'}), \
+             patch.object(gate, 'versions', return_value={}) as versions_mock, \
              patch.object(gate, 'comparison', return_value=('b', None)), \
              patch.object(gate, 'upgrade_sources', return_value=[(BASELINE, None), (CHECKPOINT, None)]), \
              patch.object(gate, 'git', side_effect=lambda *args: refs[args[-1]]):
             report = {'checks': []}
             gate.initialize(report)
+            versions_mock.assert_called_once_with('1.0.0-rc.1')
             self.assertEqual(report['adapterCommits'], expected)
             gate.unchanged(report)
             refs['refs/tags/integrations/mcp/v0.1.0-rc.2^{commit}'] = '9' * 40
@@ -242,8 +261,9 @@ class ReleaseTest(unittest.TestCase):
 
     def test_reject_relabelled_local_report(self):
         label = 'v1.0.0-rc.1'
+        sdk_ver = next(iter(self.archives.values()))['version']
         self.report.update(mode='published', tag=label, passed=True, pins=PINS)
-        candidate = dict(base='a', baseTag=label)
+        candidate = dict(base='a', baseTag=label, commit='a', mode='published', tag='v' + sdk_ver)
         path = self.directory / 'report.json'
         def resolve(*args):
             return 'tree' if args[-1] == 'a^{tree}' else 'a' * 40
@@ -256,7 +276,7 @@ class ReleaseTest(unittest.TestCase):
             versions = {MODULE: label, **{path: 'v0.1.0-rc.1' for path in gate.ADAPTERS.values()}}
             self.report['requestedAdapters'] = dict.fromkeys(gate.ADAPTERS, 'v0.1.0-rc.1')
             self.report['adapterCommits'] = dict.fromkeys(gate.ADAPTERS.values(), 'a' * 40)
-            self.report['versions'] = {'modules': versions}
+            self.report['versions'] = {'sdk': sdk_ver, 'modules': versions}
             for row in self.rows:
                 if row['name'] not in ('test-integrations', 'test-first-login'):
                     continue
@@ -551,6 +571,252 @@ class ReleaseTest(unittest.TestCase):
             self.assertEqual(env['GOMODCACHE'], '/tmp/go-mod')
             self.assertEqual(env['GOLANGCI_LINT_CACHE'], '/tmp/lint-cache')
             self.assertIn(int(env['FLINT_CHECK_JOBS']), (2, 3))
+
+    @staticmethod
+    def _build_ui_fixture(root, sdk_version, fingerprint, extra_content=b'export default 1;\n',
+                          asset_hash='a' * 64, manifest_extra=None):
+        for client in ('react', 'vue'):
+            dist_dir = root / 'ui' / 'dist' / client
+            dist_dir.mkdir(parents=True, exist_ok=True)
+            manifest = {
+                'client': client,
+                'sdkVersion': sdk_version,
+                'contract': PINS['contract'],
+                'sdkFingerprint': fingerprint,
+                'assetHashes': {'app.js': asset_hash},
+            }
+            if manifest_extra:
+                manifest.update(manifest_extra)
+            (dist_dir / 'flint-manifest.json').write_text(json.dumps(manifest))
+            (dist_dir / 'app.js').write_bytes(b'console.log(1);')
+            (dist_dir / 'style.css').write_bytes(b'body{}')
+
+            for suffix in ('', '-components'):
+                pkg = f'flint-{client}{suffix}'
+                pkg_dir = root / 'ui' / 'packages' / pkg
+                pkg_dir.mkdir(parents=True, exist_ok=True)
+                meta = {'name': f'@assurrussa/{pkg}', 'version': sdk_version}
+                if not suffix:
+                    meta['flint'] = {'sdkVersion': sdk_version, 'sdkFingerprint': fingerprint, 'contract': PINS['contract']}
+                pkg_bytes = (json.dumps(meta, indent=2) + '\n').encode()
+                (pkg_dir / 'package.json').write_bytes(pkg_bytes)
+
+                sdk_dir = root / 'ui' / 'sdk'
+                sdk_dir.mkdir(parents=True, exist_ok=True)
+                with tarfile.open(sdk_dir / f'{pkg}.tgz', 'w:gz') as tf:
+                    for rel, payload in (('package/package.json', pkg_bytes), ('package/index.js', extra_content)):
+                        info = tarfile.TarInfo(rel)
+                        info.size = len(payload)
+                        tf.addfile(info, io.BytesIO(payload))
+
+    def test_candidate_rc_and_expected_sdk_version(self):
+        self.assertEqual(gate.expected_sdk_version('published', 'v1.0.0-rc.3'), '1.0.0-rc.3')
+        self.assertEqual(gate.expected_sdk_version('published', 'v1.0.0'), '1.0.0')
+        self.assertEqual(gate.expected_sdk_version('local', None, '3'), '1.0.0-rc.3')
+        self.assertEqual(gate.expected_sdk_version('local', None, 'v1.0.0-rc.3'), '1.0.0-rc.3')
+        self.assertEqual(gate.expected_sdk_version('local', None, None), '1.0.0')
+
+        with patch.dict(os.environ, {'FLINT_RELEASE_MODE': 'local', 'FLINT_CANDIDATE_RC': '3'}, clear=True), \
+             patch.object(gate, 'identity', return_value=dict(commit='a', tree='tree', dirty=False)), \
+             patch.object(gate, 'artifacts', return_value={}), \
+             patch.object(gate, 'content_proof', return_value={'uiTree': 'u'}), \
+             patch.object(gate, 'versions', return_value={'sdk': '1.0.0-rc.3'}) as versions_mock, \
+             patch.object(gate, 'comparison', return_value=('b', None)), \
+             patch.object(gate, 'upgrade_sources', return_value=[(BASELINE, None)]), \
+             patch.object(gate, 'git', return_value='v1.0.0-rc.1'):
+            report = {'checks': []}
+            gate.initialize(report)
+            self.assertEqual(report['candidateRC'], '3')
+            self.assertEqual(report['rehearsalVersions'][MODULE], 'v1.0.0-rc.3')
+            self.assertEqual(report['rehearsalVersions'][MODULE + '/integrations/mcp'], 'v0.1.0-rc.3')
+            versions_mock.assert_called_once_with('1.0.0-rc.3')
+            env = gate.environment(report, Path('.'))
+            self.assertEqual(env['FLINT_SDK_VERSION'], '1.0.0-rc.3')
+            self.assertEqual(env['FLINT_CANDIDATE_RC'], '3')
+
+        with patch.dict(os.environ, {'FLINT_RELEASE_MODE': 'published', 'FLINT_RELEASE': 'v1.0.0-rc.3',
+                                     'FLINT_CANDIDATE_RC': '3'}, clear=True), \
+             patch.object(gate, 'identity', return_value=dict(commit='a', tree='tree', dirty=False)):
+            self.assertRaisesRegex(Invalid, 'Cannot select a local candidate RC in published mode',
+                                   gate.initialize, {'checks': []})
+
+        with patch.dict(os.environ, {'FLINT_RELEASE_MODE': 'local', 'FLINT_CANDIDATE_RC': '1'}, clear=True), \
+             patch.object(gate, 'identity', return_value=dict(commit='a', tree='tree', dirty=False)), \
+             patch.object(gate, 'comparison', return_value=('b', None)), \
+             patch.object(gate, 'upgrade_sources', return_value=[(BASELINE, None)]), \
+             patch.object(gate, 'git', return_value='v1.0.0-rc.1'):
+            self.assertRaisesRegex(Invalid, 'greater than existing rc.1', gate.initialize, {'checks': []})
+
+        published_rc = dict(self.report, mode='published', tag='v1.0.0-rc.3',
+                            requestedAdapters=dict.fromkeys(gate.ADAPTERS, 'v0.1.0-rc.3'))
+        with patch.dict(os.environ, {'FLINT_CANDIDATE_RC': '3'}, clear=False):
+            env = gate.environment(published_rc, Path('.'))
+            self.assertEqual(env['FLINT_SDK_VERSION'], '1.0.0-rc.3')
+            self.assertNotIn('FLINT_CANDIDATE_RC', env)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._build_ui_fixture(root, '1.0.0-rc.3', 'fp-rc3')
+            for pkg in ('react', 'vue', 'typescript', 'vite'):
+                p = root / 'ui' / 'node_modules' / pkg
+                p.mkdir(parents=True, exist_ok=True)
+                (p / 'package.json').write_text(json.dumps({'version': '1.0.0'}))
+            pw = root / 'examples' / 'starter' / 'web' / 'node_modules' / '@playwright/test'
+            pw.mkdir(parents=True, exist_ok=True)
+            (pw / 'package.json').write_text(json.dumps({'version': '1.0.0'}))
+            cwd = os.getcwd()
+            try:
+                os.chdir(root)
+                with patch.object(gate, 'output', side_effect=[
+                    f"go version {PINS['go']} darwin/arm64",
+                    PINS['laravel'],
+                    f"v{PINS['nodeMajor']}.0.0",
+                    '10.0.0',
+                ]):
+                    tools = gate.versions('1.0.0-rc.3')
+                    self.assertEqual(tools['sdk'], '1.0.0-rc.3')
+                with patch.object(gate, 'output', side_effect=[
+                    f"go version {PINS['go']} darwin/arm64",
+                    PINS['laravel'],
+                    f"v{PINS['nodeMajor']}.0.0",
+                    '10.0.0',
+                ]):
+                    self.assertRaisesRegex(Invalid, 'Unexpected client, SDK or protocol', gate.versions, '1.0.0')
+            finally:
+                os.chdir(cwd)
+
+    def test_content_proof_promotion_and_tamper(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cwd = os.getcwd()
+            try:
+                os.chdir(root)
+                with patch.object(gate, 'git', return_value='ui-tree-sha'), \
+                     patch('release_check.subprocess.check_output', return_value=b'{"scaffold":true}'):
+                    self._build_ui_fixture(root, '1.0.0-rc.3', 'fp-rc3')
+                    proof_rc = gate.content_proof('commit-rc')
+
+                    self._build_ui_fixture(root, '1.0.0', 'fp-stable')
+                    proof_stable = gate.content_proof('commit-stable')
+                    self.assertEqual(proof_rc, proof_stable)
+
+                    self._build_ui_fixture(root, '1.0.0', 'fp-stable', extra_content=b'export default 2;\n')
+                    self.assertNotEqual(gate.content_proof('commit-stable'), proof_rc)
+
+                    self._build_ui_fixture(root, '1.0.0', 'fp-stable', asset_hash='b' * 64)
+                    self.assertNotEqual(gate.content_proof('commit-stable'), proof_rc)
+
+                    self._build_ui_fixture(root, '1.0.0', 'fp-stable')
+                    (root / 'ui' / 'packages' / 'flint-react' / 'package.json').write_text('{"tampered":true}')
+                    self.assertRaisesRegex(Invalid, 'Staged package.json mismatch', gate.content_proof, 'commit-stable')
+
+                    self._build_ui_fixture(root, '1.0.0', 'fp-stable')
+                    rc_report_path = root / 'rc-report.json'
+                    label = 'v1.0.0-rc.3'
+                    versions = {MODULE: label, **{path: 'v0.1.0-rc.3' for path in gate.ADAPTERS.values()}}
+                    rc_report = dict(
+                        self.report,
+                        mode='published',
+                        tag=label,
+                        passed=True,
+                        pins=PINS,
+                        artifacts={'ui/sdk/flint-react.tgz': '0' * 64},
+                        contentProof=proof_rc,
+                        requestedAdapters=dict.fromkeys(gate.ADAPTERS, 'v0.1.0-rc.3'),
+                        adapterCommits=dict.fromkeys(gate.ADAPTERS.values(), 'a' * 40),
+                        versions={'sdk': '1.0.0-rc.3', 'modules': versions},
+                    )
+                    for row in rc_report['checks']:
+                        proof_file = root / row['evidence'][0]
+                        result = {'count': 1}
+                        if row['name'] == 'test-upgrade-matrix':
+                            result = dict(paths=[self.upgrade_proof(sha) for sha in dict.fromkeys((BASELINE, CHECKPOINT))])
+                        elif row['name'] in ('check-api', 'test-api-consumers'):
+                            packages = {}
+                            for name, archive in self.archives.items():
+                                p = {**archive, 'version': '1.0.0-rc.3', 'sourceSHA256': 'a' * 64,
+                                     'lockSHA256': 'b' * 64, 'browser': True}
+                                packages[name] = dict(status='compatible', before=p, after=p)
+                            result = dict(packageBase=PACKAGE_BASE, archives=packages)
+                        elif row['name'] == 'test-first-login':
+                            result = dict(version=label)
+                        elif row['name'] == 'test-integrations':
+                            result = dict(versions=versions, published=True, adapterCommits=rc_report['adapterCommits'])
+                        gate.write(proof_file, dict(name=row['name'], commit='a', result=result))
+                        row['sha256'] = hashlib.sha256(proof_file.read_bytes()).hexdigest()
+                    # Ensure after sha256 matches rc_report['artifacts'] for untracked historical archives.
+                    rc_report['artifacts'] = {path: self.archives[name]['sha256'] for name, path in ARCHIVES.items()}
+                    gate.write(rc_report_path, rc_report)
+
+                    stable_candidate = dict(base='a', baseTag=label, commit='c', mode='published', tag='v1.0.0')
+
+                    def resolve_git(*args):
+                        if args == ('rev-parse', 'a^{tree}'):
+                            return 'tree'
+                        if args == ('rev-parse', 'a:ui') or args == ('rev-parse', 'c:ui'):
+                            return 'ui-tree-sha'
+                        return 'a' * 40
+
+                    def fake_check_output(cmd, **kwargs):
+                        if cmd[:2] == ['git', 'show'] and 'ui/scaffold/' in cmd[2]:
+                            return b'{"scaffold":true}'
+                        raise subprocess.CalledProcessError(1, cmd)
+
+                    with patch.dict(os.environ, FLINT_RC_REPORT=str(rc_report_path)), \
+                         patch.object(gate, 'git', side_effect=resolve_git), \
+                         patch('release_evidence.subprocess.check_output', side_effect=fake_check_output):
+                        gate.verify_rc(stable_candidate)
+
+                        gate.write(rc_report_path, dict(rc_report, contentProof=None))
+                        self.assertRaisesRegex(Invalid, 'RC content proof changed', gate.verify_rc, stable_candidate)
+
+                        bad_proof = dict(proof_rc, manifests=dict(proof_rc['manifests'], react='f' * 64))
+                        gate.write(rc_report_path, dict(rc_report, contentProof=bad_proof))
+                        self.assertRaisesRegex(Invalid, 'RC content proof changed', gate.verify_rc, stable_candidate)
+
+                        gate.write(rc_report_path, rc_report)
+                        with patch.object(gate, 'git', side_effect=lambda *args: 'other-ui' if args == ('rev-parse', 'c:ui') else resolve_git(*args)):
+                            self.assertRaisesRegex(Invalid, 'UI sources changed since RC', gate.verify_rc, stable_candidate)
+            finally:
+                os.chdir(cwd)
+
+    def test_sdk_archives_historical_untracked_tgz(self):
+        packages = {}
+        for name, path in ARCHIVES.items():
+            expected = {**self.archives[name], 'version': '1.0.0-rc.9'}
+            self.report['artifacts'][path] = expected['sha256']
+            packages[name] = dict(status='compatible')
+            for stage in ('before', 'after'):
+                packages[name][stage] = {**expected, 'sourceSHA256': 'a' * 64, 'lockSHA256': 'b' * 64, 'browser': True}
+        data = dict(packageBase=PACKAGE_BASE, archives=packages)
+        historical_report = dict(self.report, versions={'sdk': '1.0.0-rc.9'})
+
+        def git_side_effect(cmd, **kwargs):
+            if cmd[:2] == ['git', 'show']:
+                raise subprocess.CalledProcessError(1, cmd)
+            if cmd[:3] == ['git', 'rev-parse', '--verify']:
+                return 'same-ui-tree\n'
+            raise AssertionError(f'Unexpected command: {cmd}')
+
+        # Even when base_ui == head_ui and CWD .tgz files exist with a different version,
+        # historical=True must not read CWD .tgz or fail on git show CalledProcessError.
+        with patch('release_evidence.subprocess.check_output', side_effect=git_side_effect):
+            for installing in (True, False):
+                proof = sdk_archives(data, historical_report, installing, historical=True)
+                self.assertEqual(len(proof['archives']), 4)
+
+            first = next(iter(ARCHIVES))
+            with patch.dict(packages[first]['after'], version='1.0.0'):
+                self.assertRaisesRegex(Invalid, 'Incorrect SDK proof',
+                                       sdk_archives, data, historical_report, True, None, True)
+            with patch.dict(historical_report['artifacts'], {ARCHIVES[first]: '0' * 64}):
+                self.assertRaisesRegex(Invalid, 'Changed SDK archive',
+                                       sdk_archives, data, historical_report, False, None, True)
+
+            # Without historical=True, git show failure on `after` fails if CWD file is missing.
+            with patch('release_evidence.Path.is_file', return_value=False):
+                self.assertRaisesRegex(Invalid, 'Missing SDK archive at after',
+                                       sdk_archives, data, historical_report, True, None, False)
 
 
 if __name__ == '__main__':
