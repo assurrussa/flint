@@ -73,9 +73,11 @@ func compileIndependentAfter(raw any) error {
 	if !ok {
 		return errors.New("flint: invalid independent auth compile context")
 	}
-	for _, page := range []string{modadminauth.AccountSecurityPage, modadminauth.GuestPage} {
-		if !slices.Contains(ctx.bundle.Pages, page) {
-			return fmt.Errorf("independent authentication requires page %q in the selected client", page)
+	if !ctx.bundle.DevHMR {
+		for _, page := range []string{modadminauth.AccountSecurityPage, modadminauth.GuestPage} {
+			if !slices.Contains(ctx.bundle.Pages, page) {
+				return fmt.Errorf("independent authentication requires page %q in the selected client", page)
+			}
 		}
 	}
 	for _, route := range ctx.registry.Routes {

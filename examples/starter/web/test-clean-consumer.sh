@@ -33,6 +33,10 @@ trap 'rm -rf "$temporary"' EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 export GOCACHE="$temporary/build"
+export BCRYPT_ROUNDS="${BCRYPT_ROUNDS:-4}"
+export FLINT_UI_DIST="$workspace/ui/dist"
+serial="${FLINT_TEST_SERIAL:-0}"
+profile_prefix="${FLINT_CHECK_PROFILE:-consumer}"
 
 # Keep Go itself outside the disposable module cache. Automatic toolchain
 # downloads are read-only even when test dependencies use -modcacherw.
@@ -65,6 +69,7 @@ fi
 
 python3 - "$workspace" "$consumer" "$proxy" "$module" "$fixture" "${1:-}" "$catalog_source" <<'PY'
 import json
+import re
 import shutil
 import sys
 import zipfile
@@ -99,7 +104,7 @@ for name in starter_integrations:
     subver.mkdir(parents=True)
     raw_mod = (subdir / "go.mod").read_text(encoding="utf-8")
     clean_lines = [
-        line.replace(f"{module} v0.0.0", f"{module} {version}")
+        re.sub(rf"^(\s*(?:require\s+)?{re.escape(module)}\s+)\S+", rf"\g<1>{version}", line)
         for line in raw_mod.splitlines()
         if not line.strip().startswith("replace ")
     ]
@@ -287,23 +292,92 @@ go mod tidy
 # Save the test executable built from this installed consumer. Never seed
 # its databases with a fixture compiled against the checkout's module.
 export FLINT_TEST_FIXTURE_BIN="$temporary/consumer.test"
-go test -count=1 -o "$FLINT_TEST_FIXTURE_BIN" -run '^TestConsumer' .
 # The consumer is generated from a released module, not a VCS checkout.
 # Do not stamp a parent checkout or any inherited Git metadata.
-go build -buildvcs=false -o "$temporary/starter" .
-if [ -d catalog-hosts ]; then
-    for host in shop warehouse; do
-        go build -buildvcs=false -o "$temporary/$host" "./catalog-hosts/$host"
+if [ "$serial" = 1 ]; then
+    go test -count=1 -o "$FLINT_TEST_FIXTURE_BIN" -run '^TestConsumer' .
+    go build -buildvcs=false -o "$temporary/starter" .
+    if [ -d catalog-hosts ]; then
+        for host in shop warehouse; do
+            go build -buildvcs=false -o "$temporary/$host" "./catalog-hosts/$host"
+        done
+        (cd "$catalog_source/web/testdata/catalog/ui" && npm pack --ignore-scripts --silent --pack-destination "$temporary")
+        (cd web/testdata/catalog-hints && npm pack --ignore-scripts --silent --pack-destination "$temporary")
+    fi
+    npm --prefix web ci --no-audit --no-fund --prefer-offline
+    npm --prefix web run build
+else
+    (
+        npm --prefix web ci --no-audit --no-fund --prefer-offline
+        npm --prefix web run build
+    ) >"$temporary/web-build.log" 2>&1 &
+    pid_web=$!
+    go test -count=1 -o "$FLINT_TEST_FIXTURE_BIN" -run '^TestConsumer' . >"$temporary/go-fixture.log" 2>&1 &
+    pid_fixture=$!
+    go build -buildvcs=false -o "$temporary/starter" . >"$temporary/go-starter.log" 2>&1 &
+    pid_starter=$!
+    pid_shop=""
+    pid_warehouse=""
+    pid_pack1=""
+    pid_pack2=""
+    if [ -d catalog-hosts ]; then
+        go build -buildvcs=false -o "$temporary/shop" "./catalog-hosts/shop" >"$temporary/go-shop.log" 2>&1 &
+        pid_shop=$!
+        go build -buildvcs=false -o "$temporary/warehouse" "./catalog-hosts/warehouse" >"$temporary/go-warehouse.log" 2>&1 &
+        pid_warehouse=$!
+        (cd "$catalog_source/web/testdata/catalog/ui" && npm pack --ignore-scripts --silent --pack-destination "$temporary") >"$temporary/pack-catalog.log" 2>&1 &
+        pid_pack1=$!
+        (cd web/testdata/catalog-hints && npm pack --ignore-scripts --silent --pack-destination "$temporary") >"$temporary/pack-hints.log" 2>&1 &
+        pid_pack2=$!
+    fi
+    build_rc=0
+    for item in "go-fixture:$pid_fixture" "go-starter:$pid_starter" "go-shop:$pid_shop" "go-warehouse:$pid_warehouse" "pack-catalog:$pid_pack1" "pack-hints:$pid_pack2" "web-build:$pid_web"; do
+        name="${item%%:*}"
+        pid="${item#*:}"
+        if [ -z "$pid" ]; then continue; fi
+        if ! wait "$pid"; then build_rc=1; fi
+        cat "$temporary/$name.log"
     done
-    (cd "$catalog_source/web/testdata/catalog/ui" && npm pack --ignore-scripts --silent --pack-destination "$temporary")
-    (cd web/testdata/catalog-hints && npm pack --ignore-scripts --silent --pack-destination "$temporary")
+    if [ "$build_rc" != 0 ]; then exit 1; fi
 fi
-npm --prefix web ci --no-audit --no-fund
-npm --prefix web run build
 if [ -z "${1:-}" ]; then
+    FLINT_CHECK_PROFILE="${profile_prefix}_composition" \
     FLINT_TEST_MODULE_COMPOSITION=1 FLINT_TEST_STARTER_BIN="$temporary/starter" \
         npm --prefix web run test:browser -- --grep 'external module composition'
 fi
+
+# Pre-allocate disjoint loopback ports per client so concurrent Playwright runs never collide.
+python3 - "$temporary" $clients <<'PY'
+import socket
+import sys
+from pathlib import Path
+
+temp = Path(sys.argv[1])
+clients = sys.argv[2:]
+sockets = []
+ports = []
+try:
+    for _ in range(len(clients) * 24):
+        s = socket.socket()
+        s.bind(("127.0.0.1", 0))
+        sockets.append(s)
+        ports.append(s.getsockname()[1])
+finally:
+    for s in sockets:
+        s.close()
+for idx, client in enumerate(clients):
+    chunk = ports[idx * 24 : (idx + 1) * 24]
+    (temp / f"ports-{client}.txt").write_text("\n".join(map(str, chunk)) + "\n", encoding="utf-8")
+PY
+
+alloc_port() {
+    port_file="$temporary/ports-$client.txt"
+    port="$(head -n 1 "$port_file")"
+    tail -n +2 "$port_file" >"$port_file.tmp" && mv "$port_file.tmp" "$port_file"
+    printf '%s' "$port"
+}
+
+mkdir -p flint-ui catalog-client/flint-ui
 
 prepare_extensions() {
     cp "web/custom/DescriptionField.$extension" "web/custom/Sidebar.$extension" "web/custom/AppearanceSetting.$extension" "web/custom/GuestLayout.$extension" "web/custom/CategoryDetail.$extension" "$output/"
@@ -316,6 +390,7 @@ import { defineConfig } from 'vite'
 import { flintBuild } from '@assurrussa/flint-$client/build'
 
 export default defineConfig(() => flintBuild('$client', {
+  gallery: true,
   pagesDir: './training',
   pages: { 'Training/Planner': './TrainingPlanner.$extension' },
   fields: { 'demo.description': './DescriptionField.$extension' },
@@ -336,6 +411,8 @@ VITE
 }
 
 test_extensions() {
+    p_ext="${1:-$(alloc_port)}"
+    FLINT_CUSTOM_VUE_PORT="$p_ext" FLINT_CHECK_PROFILE="${profile_prefix}_${client}_extensions" \
     FLINT_TEST_MODULE_COMPOSITION=1 FLINT_TEST_CUSTOM_CLIENT="$client" FLINT_TEST_CUSTOM_FIELDDIR="$PWD/$output/dist" \
         FLINT_TEST_STARTER_BIN="$temporary/starter" npm --prefix web run test:browser -- --grep 'external module composition' --project="custom-$client"
 }
@@ -370,6 +447,8 @@ assert.deepEqual(manifest.extensions, ['catalog']);
 assert.equal(manifest.owners.fields['catalog.code'], 'catalog');
 assert.ok(!manifest.pages.includes('Catalog/Guide'));
 JS
+    p_ed="$(alloc_port)"
+    FLINT_CUSTOM_VUE_PORT="$p_ed" FLINT_CHECK_PROFILE="${profile_prefix}_${client}_catalog_editor" \
     FLINT_TEST_CATALOG_HINTS=false FLINT_TEST_CATALOG_HOST=shop FLINT_TEST_CUSTOM_CLIENT="$client" \
         FLINT_TEST_CUSTOM_FIELDDIR="$PWD/$output/dist" FLINT_TEST_STARTER_BIN="$temporary/shop" \
         npm --prefix web run test:browser -- tests/catalog-package.spec.js --project="custom-$client" --grep 'without hints'
@@ -379,7 +458,6 @@ JS
 # The separate client directory keeps its custom configuration out of other suites.
 test_catalog() (
     output="catalog-client/flint-ui/$client"
-    mkdir -p catalog-client/flint-ui
     if [ -n "${FLINT_TEST_CATALOG_UPGRADE_FROM:-}" ]; then
         cp -R "$temporary/prior/ui/scaffold/$client" "$output"
         cp "$temporary/prior/ui/sdk/flint-$client.tgz" "$output/flint-sdk.tgz"
@@ -387,13 +465,13 @@ test_catalog() (
     else
         cp -R "flint-ui/$client" "$output"
     fi
-    npm --prefix "$output" install --ignore-scripts --no-audit --no-fund \
+    npm --prefix "$output" install --ignore-scripts --no-audit --no-fund --prefer-offline \
         "$temporary/example-flint-catalog-1.0.0.tgz"
     # Keep the host's Vite rules separate from its list of installed extensions.
     cat > "$output/vite.config.ts" <<VITE
 import { defineConfig } from 'vite'
 import { flintBuild } from '@assurrussa/flint-$client/build'
-import { options } from './catalog.ts'
+import { options } from './catalog'
 
 export default defineConfig(async () => ({
   ...await flintBuild('$client', options),
@@ -452,18 +530,16 @@ TS
             mv "$output/dist" "$before/dist"
         fi
         (cd catalog-client && FLINT_CLIENT="$client" "$temporary/starter" flint:prepare-ui)
-        cmp "$output/flint-sdk.tgz" "flint-ui/$client/flint-sdk.tgz"
         for file in $host_files; do
             cmp "$output/$file" "$before/$file"
         done
-        # A broken build must be recoverable without starting the host. Keep
-        # all application-owned files while replacing the damaged archive.
-        printf 'broken' > "$output/flint-sdk.tgz"
+        # cmd/flint-ui must also preserve application-owned files without starting the host.
         (cd catalog-client && go run github.com/assurrussa/flint/cmd/flint-ui -client "$client")
-        cmp "$output/flint-sdk.tgz" "flint-ui/$client/flint-sdk.tgz"
         for file in $host_files; do
             cmp "$output/$file" "$before/$file"
         done
+        cp "flint-ui/$client/flint-sdk.tgz" "$output/flint-sdk.tgz"
+        cmp "$output/flint-sdk.tgz" "flint-ui/$client/flint-sdk.tgz"
         if [ "$same_sdk" = true ]; then
             python3 -B "$workspace/scripts/upgrade_client.py" "$output" "$workspace" "Catalog upgrade"
             diff -r "$before/dist" "$output/dist"
@@ -483,17 +559,17 @@ pkg.devDependencies = { ...fresh.devDependencies, ...pkg.devDependencies };
 pkg.devDependencies.vite = fresh.devDependencies.vite;
 writeFileSync(output + '/package.json', JSON.stringify(pkg, null, 2) + '\n');
 JS
-            (cd "$output" && npm install --package-lock-only --no-audit --no-fund ./flint-sdk.tgz)
+            (cd "$output" && npm install --package-lock-only --no-audit --no-fund --prefer-offline ./flint-sdk.tgz)
             python3 -B "$workspace/scripts/upgrade_client.py" "$output" "$workspace" "Catalog upgrade"
-            npm --prefix "$output" ci --no-audit --no-fund
+            npm --prefix "$output" ci --no-audit --no-fund --prefer-offline
             build_catalog_client
         fi
         # Check the original registration before the local field override takes over.
         test_catalog_editor
     fi
-    npm --prefix "$output" install --package-lock-only --ignore-scripts --no-audit --no-fund \
+    npm --prefix "$output" install --package-lock-only --ignore-scripts --no-audit --no-fund --prefer-offline \
         "$temporary/example-flint-catalog-hints-1.0.0.tgz"
-    npm --prefix "$output" ci --no-audit --no-fund
+    npm --prefix "$output" ci --no-audit --no-fund --prefer-offline
     cp "$output/catalog.ts" "$temporary/catalog-only-$client.ts"
     cp "web/testdata/catalog-local/LocalCode.$extension" "$output/"
     cat > "$output/catalog.ts" <<VITE
@@ -550,11 +626,36 @@ assert.equal(manifest.owners.slots['catalog.hint'], 'catalog-hints');
 assert.equal(manifest.owners.messages['en:catalog.codeHint'], 'application');
 assert.equal(manifest.owners.messages['ru:catalog.codeHint'], 'catalog-hints');
 JS
-    for host in shop warehouse; do
-        FLINT_TEST_CATALOG_HINTS=true FLINT_TEST_CATALOG_HOST="$host" FLINT_TEST_CUSTOM_CLIENT="$client" \
-            FLINT_TEST_CUSTOM_FIELDDIR="$PWD/$output/dist" FLINT_TEST_STARTER_BIN="$temporary/$host" \
-            npm --prefix web run test:browser -- tests/catalog-package.spec.js --project="custom-$client"
-    done
+    if [ "$serial" = 1 ]; then
+        for host in shop warehouse; do
+            p_host="$(alloc_port)"
+            FLINT_CUSTOM_VUE_PORT="$p_host" FLINT_CHECK_PROFILE="${profile_prefix}_${client}_catalog_${host}" \
+            FLINT_TEST_CATALOG_HINTS=true FLINT_TEST_CATALOG_HOST="$host" FLINT_TEST_CUSTOM_CLIENT="$client" \
+                FLINT_TEST_CUSTOM_FIELDDIR="$PWD/$output/dist" FLINT_TEST_STARTER_BIN="$temporary/$host" \
+                npm --prefix web run test:browser -- tests/catalog-package.spec.js --project="custom-$client"
+        done
+    else
+        p_shop="$(alloc_port)"
+        p_wh="$(alloc_port)"
+        FLINT_CUSTOM_VUE_PORT="$p_shop" FLINT_CHECK_PROFILE="${profile_prefix}_${client}_catalog_shop" \
+        FLINT_TEST_CATALOG_HINTS=true FLINT_TEST_CATALOG_HOST=shop FLINT_TEST_CUSTOM_CLIENT="$client" \
+            FLINT_TEST_CUSTOM_FIELDDIR="$PWD/$output/dist" FLINT_TEST_STARTER_BIN="$temporary/shop" \
+            npm --prefix web run test:browser -- tests/catalog-package.spec.js --project="custom-$client" \
+            >"$temporary/catalog-$client-shop.log" 2>&1 &
+        pid_c_shop=$!
+        FLINT_CUSTOM_VUE_PORT="$p_wh" FLINT_CHECK_PROFILE="${profile_prefix}_${client}_catalog_warehouse" \
+        FLINT_TEST_CATALOG_HINTS=true FLINT_TEST_CATALOG_HOST=warehouse FLINT_TEST_CUSTOM_CLIENT="$client" \
+            FLINT_TEST_CUSTOM_FIELDDIR="$PWD/$output/dist" FLINT_TEST_STARTER_BIN="$temporary/warehouse" \
+            npm --prefix web run test:browser -- tests/catalog-package.spec.js --project="custom-$client" \
+            >"$temporary/catalog-$client-warehouse.log" 2>&1 &
+        pid_c_wh=$!
+        c_rc=0
+        wait "$pid_c_shop" || c_rc=1
+        wait "$pid_c_wh" || c_rc=1
+        cat "$temporary/catalog-$client-shop.log"
+        cat "$temporary/catalog-$client-warehouse.log"
+        if [ "$c_rc" != 0 ]; then exit 1; fi
+    fi
     if [ -z "${FLINT_TEST_CATALOG_UPGRADE_FROM:-}" ]; then
         # Restart a host without the package route, translations or local
         # replacement. The original Catalog editor must remain operational.
@@ -564,46 +665,23 @@ JS
     fi
 )
 
-matrix_failed=0
-for client in $clients; do
-    go run github.com/assurrussa/flint/cmd/flint-ui -client "$client"
-    output="flint-ui/$client"
-    case "$client" in
-        react) extension=tsx ;;
-        vue) extension=vue ;;
-    esac
-    if [ -d catalog-hosts ]; then
-        test_catalog
-        if [ "${1:-}" = catalog ]; then continue; fi
-    fi
-    if [ "${1:-}" = extensions ]; then
-        prepare_extensions
-        npm --prefix "$output" ci --no-audit --no-fund
-        npm --prefix "$output" run build
-        test_extensions
-        continue
-    fi
-    # Use the generated client exactly as shipped. These pages need neither a
-    # Vite registration per page nor any DataGrid import in the application.
-    mkdir -p "$output/pages/Reviews"
-    cp "web/testdata/consumer/ActionDesk.$extension" "$output/"
-    cp web/testdata/consumer/pages/*."$extension" web/testdata/consumer/pages/*.css web/testdata/consumer/pages/*.ts "$output/pages/"
-    cp web/testdata/consumer/pages/Reviews/*."$extension" "$output/pages/Reviews/"
-    npm --prefix "$output" ci --no-audit --no-fund
-    npm --prefix "$output" run build
-    for engine in $engines; do
-        suite_env="FLINT_TEST_ACTION_FORMS"
-        if [ "$matrix_suite" = "batch-edit" ]; then suite_env="FLINT_TEST_BATCH_EDIT"; fi
-        printf 'Testing packaged %s %s on %s\n' "$client" "$matrix_suite" "$engine"
-        if [ -n "${FLINT_MATRIX_RESULTS_FILE:-}" ]; then
-            report="$temporary/$matrix_suite-$client-$engine.json"
-            rm -f "$report"
-            rc=0
-            env "$suite_env=$engine" FLINT_TEST_CLIENTS="$client" \
-                FLINT_TEST_CUSTOM_CLIENT="$client" FLINT_TEST_CUSTOM_FIELDDIR="$PWD/$output/dist" \
-                FLINT_TEST_STARTER_BIN="$temporary/starter" PLAYWRIGHT_JSON_OUTPUT_NAME="$report" \
-                npm --prefix web run test:browser -- --project="custom-$client" --reporter=list,json || rc=$?
-            if ! python3 - "$report" "$engine" "$client" "$rc" "$FLINT_MATRIX_RESULTS_FILE" "$matrix_suite" <<'PY'
+run_engine_cell() {
+    engine="$1"
+    p_eng="$2"
+    suite_env="FLINT_TEST_ACTION_FORMS"
+    if [ "$matrix_suite" = "batch-edit" ]; then suite_env="FLINT_TEST_BATCH_EDIT"; fi
+    printf 'Testing packaged %s %s on %s\n' "$client" "$matrix_suite" "$engine"
+    if [ -n "${FLINT_MATRIX_RESULTS_FILE:-}" ]; then
+        report="$temporary/$matrix_suite-$client-$engine.json"
+        row_file="$temporary/matrix-row-$matrix_suite-$client-$engine.tsv"
+        rm -f "$report" "$row_file"
+        rc=0
+        env "$suite_env=$engine" FLINT_TEST_CLIENTS="$client" \
+            FLINT_CUSTOM_VUE_PORT="$p_eng" FLINT_CHECK_PROFILE="${profile_prefix}_${client}_${matrix_suite}_${engine}" \
+            FLINT_TEST_CUSTOM_CLIENT="$client" FLINT_TEST_CUSTOM_FIELDDIR="$PWD/$output/dist" \
+            FLINT_TEST_STARTER_BIN="$temporary/starter" PLAYWRIGHT_JSON_OUTPUT_NAME="$report" \
+            npm --prefix web run test:browser -- --project="custom-$client" --reporter=list,json || rc=$?
+        if ! python3 - "$report" "$engine" "$client" "$rc" "$row_file" "$matrix_suite" <<'PY'
 import json
 import sys
 from pathlib import Path
@@ -645,39 +723,168 @@ with Path(results_path).open("a", encoding="utf-8") as out:
     out.write(f"{engine}\t{client}\t{status}\t{passed}\t{failed}\t{skipped}\n")
 sys.exit(0 if ok else 1)
 PY
-            then
-                matrix_failed=1
-                if [ "${FLINT_MATRIX_KEEP_GOING:-0}" != 1 ]; then
-                    exit 1
-                fi
+        then
+            : >"$temporary/matrix-failed"
+            if [ "${FLINT_MATRIX_KEEP_GOING:-0}" != 1 ]; then
+                return 1
             fi
-        else
-            env "$suite_env=$engine" FLINT_TEST_CUSTOM_CLIENT="$client" FLINT_TEST_CUSTOM_FIELDDIR="$PWD/$output/dist" \
-                FLINT_TEST_STARTER_BIN="$temporary/starter" npm --prefix web run test:browser -- --project="custom-$client"
         fi
-    done
+    else
+        env "$suite_env=$engine" FLINT_CUSTOM_VUE_PORT="$p_eng" \
+            FLINT_CHECK_PROFILE="${profile_prefix}_${client}_${matrix_suite}_${engine}" \
+            FLINT_TEST_CUSTOM_CLIENT="$client" FLINT_TEST_CUSTOM_FIELDDIR="$PWD/$output/dist" \
+            FLINT_TEST_STARTER_BIN="$temporary/starter" npm --prefix web run test:browser -- --project="custom-$client"
+    fi
+}
+
+run_client() {
+    client="$1"
+    suite_arg="$2"
+    go run github.com/assurrussa/flint/cmd/flint-ui -client "$client"
+    output="flint-ui/$client"
+    # Stage the candidate npm SDK archive locally and pin peer ranges to the
+    # workspace's exact cached versions so offline consumer builds stay deterministic.
+    cp "$workspace/ui/sdk/flint-$client.tgz" "$output/flint-sdk.tgz"
+    node --input-type=module - "$output/package.json" "$workspace/ui/package.json" "@assurrussa/flint-$client" <<'JS'
+import { readFileSync, writeFileSync } from 'node:fs';
+const [file, uiFile, pkgName] = process.argv.slice(2);
+const pkg = JSON.parse(readFileSync(file, 'utf8'));
+const uiPkg = JSON.parse(readFileSync(uiFile, 'utf8'));
+const exact = { ...uiPkg.dependencies, ...uiPkg.devDependencies };
+for (const section of ['dependencies', 'devDependencies']) {
+  if (!pkg[section]) continue;
+  for (const dep of Object.keys(pkg[section])) {
+    if (exact[dep]) pkg[section][dep] = exact[dep];
+  }
+}
+pkg.dependencies = { ...pkg.dependencies, [pkgName]: 'file:flint-sdk.tgz' };
+writeFileSync(file, JSON.stringify(pkg, null, 2) + '\n');
+JS
+    if [ ! -f "$output/package-lock.json" ]; then
+        npm --prefix "$output" install --package-lock-only --ignore-scripts --no-audit --no-fund --prefer-offline
+    fi
+    case "$client" in
+        react) extension=tsx ;;
+        vue) extension=vue ;;
+    esac
+    if [ -d catalog-hosts ]; then
+        test_catalog
+        if [ "$suite_arg" = catalog ]; then return 0; fi
+    fi
+    if [ "$suite_arg" = extensions ]; then
+        prepare_extensions
+        npm --prefix "$output" ci --no-audit --no-fund --prefer-offline
+        npm --prefix "$output" run build
+        test_extensions
+        return 0
+    fi
+    # Use the generated client exactly as shipped. These pages need neither a
+    # Vite registration per page nor any DataGrid import in the application.
+    mkdir -p "$output/pages/Reviews"
+    cp "web/testdata/consumer/ActionDesk.$extension" "$output/"
+    cp web/testdata/consumer/pages/*."$extension" web/testdata/consumer/pages/*.css web/testdata/consumer/pages/*.ts "$output/pages/"
+    cp web/testdata/consumer/pages/Reviews/*."$extension" "$output/pages/Reviews/"
+    npm --prefix "$output" ci --no-audit --no-fund --prefer-offline
+    npm --prefix "$output" run build
+    if [ "$serial" = 1 ] || [ "${FLINT_TEST_ACTION_SCREENSHOTS:-0}" = 1 ]; then
+        for engine in $engines; do
+            p_eng="$(alloc_port)"
+            run_engine_cell "$engine" "$p_eng"
+        done
+    else
+        # Run engines in parallel (up to 3 engines: sqlite, postgres, mysql).
+        eng_pids=""
+        eng_logs=""
+        for engine in $engines; do
+            p_eng="$(alloc_port)"
+            elog="$temporary/eng-$client-$engine.log"
+            ( run_engine_cell "$engine" "$p_eng" ) >"$elog" 2>&1 &
+            eng_pids="$eng_pids $!"
+            eng_logs="$eng_logs $elog"
+        done
+        eng_rc=0
+        for pid in $eng_pids; do
+            wait "$pid" || eng_rc=1
+        done
+        for elog in $eng_logs; do
+            cat "$elog"
+        done
+        if [ "$eng_rc" != 0 ] && [ "${FLINT_MATRIX_KEEP_GOING:-0}" != 1 ]; then
+            return 1
+        fi
+    fi
     if [ "${FLINT_TEST_ACTION_SCREENSHOTS:-0}" = 1 ]; then
         cp "docs/starter-actions-$client.png" "$workspace/docs/"
     fi
-    if [ -n "${1:-}" ]; then continue; fi
-    FLINT_TEST_BATCH_EDIT=sqlite FLINT_TEST_CUSTOM_CLIENT="$client" FLINT_TEST_CUSTOM_FIELDDIR="$PWD/$output/dist" \
-        FLINT_TEST_STARTER_BIN="$temporary/starter" npm --prefix web run test:browser -- --project="custom-$client"
-    FLINT_TEST_STAFF_PROFILES=1 FLINT_TEST_CUSTOM_CLIENT="$client" FLINT_TEST_CUSTOM_FIELDDIR="$PWD/$output/dist" \
-        FLINT_TEST_STARTER_BIN="$temporary/starter" npm --prefix web run test:browser -- --project="custom-$client"
-    FLINT_TEST_TREE_PICKER=1 FLINT_TEST_CUSTOM_CLIENT="$client" FLINT_TEST_CUSTOM_FIELDDIR="$PWD/$output/dist" \
-        FLINT_TEST_STARTER_BIN="$temporary/starter" npm --prefix web run test:browser -- --project="custom-$client"
-    FLINT_TEST_GALLERY=1 FLINT_TEST_CUSTOM_CLIENT="$client" FLINT_TEST_CUSTOM_FIELDDIR="$PWD/$output/dist" \
-        FLINT_TEST_STARTER_BIN="$temporary/starter" npm --prefix web run test:browser -- --project="custom-$client"
-    FLINT_TEST_CUSTOM_PAGES=1 FLINT_TEST_CUSTOM_CLIENT="$client" FLINT_TEST_CUSTOM_FIELDDIR="$PWD/$output/dist" \
-        FLINT_TEST_STARTER_BIN="$temporary/starter" npm --prefix web run test:browser -- tests/custom-pages.spec.js --project="custom-$client"
+    if [ -n "$suite_arg" ]; then return 0; fi
+
+    if [ "$serial" = 1 ]; then
+        FLINT_CUSTOM_VUE_PORT="$(alloc_port)" FLINT_CHECK_PROFILE="${profile_prefix}_${client}_batch" \
+        FLINT_TEST_BATCH_EDIT=sqlite FLINT_TEST_CUSTOM_CLIENT="$client" FLINT_TEST_CUSTOM_FIELDDIR="$PWD/$output/dist" \
+            FLINT_TEST_STARTER_BIN="$temporary/starter" npm --prefix web run test:browser -- --project="custom-$client"
+        FLINT_CUSTOM_VUE_PORT="$(alloc_port)" FLINT_CHECK_PROFILE="${profile_prefix}_${client}_staff" \
+        FLINT_TEST_STAFF_PROFILES=1 FLINT_TEST_CUSTOM_CLIENT="$client" FLINT_TEST_CUSTOM_FIELDDIR="$PWD/$output/dist" \
+            FLINT_TEST_STARTER_BIN="$temporary/starter" npm --prefix web run test:browser -- --project="custom-$client"
+        FLINT_CUSTOM_VUE_PORT="$(alloc_port)" FLINT_CHECK_PROFILE="${profile_prefix}_${client}_tree" \
+        FLINT_TEST_TREE_PICKER=1 FLINT_TEST_CUSTOM_CLIENT="$client" FLINT_TEST_CUSTOM_FIELDDIR="$PWD/$output/dist" \
+            FLINT_TEST_STARTER_BIN="$temporary/starter" npm --prefix web run test:browser -- --project="custom-$client"
+        FLINT_CUSTOM_VUE_PORT="$(alloc_port)" FLINT_CHECK_PROFILE="${profile_prefix}_${client}_gallery" \
+        FLINT_TEST_GALLERY=1 FLINT_TEST_CUSTOM_CLIENT="$client" FLINT_TEST_CUSTOM_FIELDDIR="$PWD/$output/dist" \
+            FLINT_TEST_STARTER_BIN="$temporary/starter" npm --prefix web run test:browser -- --project="custom-$client"
+        FLINT_CUSTOM_VUE_PORT="$(alloc_port)" FLINT_CHECK_PROFILE="${profile_prefix}_${client}_custom_pages" \
+        FLINT_TEST_CUSTOM_PAGES=1 FLINT_TEST_CUSTOM_CLIENT="$client" FLINT_TEST_CUSTOM_FIELDDIR="$PWD/$output/dist" \
+            FLINT_TEST_STARTER_BIN="$temporary/starter" npm --prefix web run test:browser -- tests/custom-pages.spec.js --project="custom-$client"
+    else
+        # Run read-only consumer suites in waves of 2 per client (at most 4 browsers across react+vue).
+        p1="$(alloc_port)"; p2="$(alloc_port)"; p3="$(alloc_port)"; p4="$(alloc_port)"; p5="$(alloc_port)"
+        wave1_rc=0
+        FLINT_CUSTOM_VUE_PORT="$p1" FLINT_CHECK_PROFILE="${profile_prefix}_${client}_batch" \
+        FLINT_TEST_BATCH_EDIT=sqlite FLINT_TEST_CUSTOM_CLIENT="$client" FLINT_TEST_CUSTOM_FIELDDIR="$PWD/$output/dist" \
+            FLINT_TEST_STARTER_BIN="$temporary/starter" npm --prefix web run test:browser -- --project="custom-$client" \
+            >"$temporary/suite-$client-batch.log" 2>&1 &
+        pid1=$!
+        FLINT_CUSTOM_VUE_PORT="$p2" FLINT_CHECK_PROFILE="${profile_prefix}_${client}_staff" \
+        FLINT_TEST_STAFF_PROFILES=1 FLINT_TEST_CUSTOM_CLIENT="$client" FLINT_TEST_CUSTOM_FIELDDIR="$PWD/$output/dist" \
+            FLINT_TEST_STARTER_BIN="$temporary/starter" npm --prefix web run test:browser -- --project="custom-$client" \
+            >"$temporary/suite-$client-staff.log" 2>&1 &
+        pid2=$!
+        wait "$pid1" || wave1_rc=1
+        wait "$pid2" || wave1_rc=1
+        cat "$temporary/suite-$client-batch.log"
+        cat "$temporary/suite-$client-staff.log"
+        if [ "$wave1_rc" != 0 ]; then return 1; fi
+
+        wave2_rc=0
+        FLINT_CUSTOM_VUE_PORT="$p3" FLINT_CHECK_PROFILE="${profile_prefix}_${client}_tree" \
+        FLINT_TEST_TREE_PICKER=1 FLINT_TEST_CUSTOM_CLIENT="$client" FLINT_TEST_CUSTOM_FIELDDIR="$PWD/$output/dist" \
+            FLINT_TEST_STARTER_BIN="$temporary/starter" npm --prefix web run test:browser -- --project="custom-$client" \
+            >"$temporary/suite-$client-tree.log" 2>&1 &
+        pid3=$!
+        FLINT_CUSTOM_VUE_PORT="$p4" FLINT_CHECK_PROFILE="${profile_prefix}_${client}_gallery" \
+        FLINT_TEST_GALLERY=1 FLINT_TEST_CUSTOM_CLIENT="$client" FLINT_TEST_CUSTOM_FIELDDIR="$PWD/$output/dist" \
+            FLINT_TEST_STARTER_BIN="$temporary/starter" npm --prefix web run test:browser -- --project="custom-$client" \
+            >"$temporary/suite-$client-gallery.log" 2>&1 &
+        pid4=$!
+        FLINT_CUSTOM_VUE_PORT="$p5" FLINT_CHECK_PROFILE="${profile_prefix}_${client}_custom_pages" \
+        FLINT_TEST_CUSTOM_PAGES=1 FLINT_TEST_CUSTOM_CLIENT="$client" FLINT_TEST_CUSTOM_FIELDDIR="$PWD/$output/dist" \
+            FLINT_TEST_STARTER_BIN="$temporary/starter" npm --prefix web run test:browser -- tests/custom-pages.spec.js --project="custom-$client" \
+            >"$temporary/suite-$client-pages.log" 2>&1 &
+        pid5=$!
+        wait "$pid3" || wave2_rc=1
+        wait "$pid4" || wave2_rc=1
+        wait "$pid5" || wave2_rc=1
+        cat "$temporary/suite-$client-tree.log"
+        cat "$temporary/suite-$client-gallery.log"
+        cat "$temporary/suite-$client-pages.log"
+        if [ "$wave2_rc" != 0 ]; then return 1; fi
+    fi
 
     prepare_extensions
-    cp "$output/vite.config.ts" "$temporary/expected-vite.config.ts"
-    cp "$output/flint-sdk.tgz" "$temporary/expected-sdk.tgz"
-    printf "%s\n" "previous SDK" >"$output/flint-sdk.tgz"
+    cp "$output/vite.config.ts" "$temporary/expected-vite-$client.config.ts"
+    cp "$output/package.json" "$temporary/expected-pkg-$client.json"
     FLINT_CLIENT="$client" "$temporary/starter" flint:prepare-ui
-    cmp "$temporary/expected-sdk.tgz" "$output/flint-sdk.tgz"
-    cmp "$temporary/expected-vite.config.ts" "$output/vite.config.ts"
+    cmp "$temporary/expected-pkg-$client.json" "$output/package.json"
+    cmp "$temporary/expected-vite-$client.config.ts" "$output/vite.config.ts"
     cmp "web/custom/DescriptionField.$extension" "$output/DescriptionField.$extension"
     cmp "web/custom/GuestLayout.$extension" "$output/GuestLayout.$extension"
     cmp "web/custom/CategoryDetail.$extension" "$output/CategoryDetail.$extension"
@@ -685,7 +892,7 @@ PY
 import { DataGrid } from '@assurrussa/flint-$client/datagrid'
 if (!DataGrid) throw new Error('Grid SDK subpath failed to load')
 GRID
-    npm --prefix "$output" ci --no-audit --no-fund
+    npm --prefix "$output" ci --no-audit --no-fund --prefer-offline
     npm --prefix "$output" run build
 
     cp -R "$output/dist" "$temporary/v8-$client"
@@ -699,26 +906,65 @@ manifest = json.loads(path.read_text())
 manifest["contract"] = 8
 path.write_text(json.dumps(manifest))
 PYTHON
-    if FLINT_CLIENT="$client" FLINT_CLIENT_DIR="$temporary/v8-$client" "$temporary/starter" route:list >"$temporary/v8.log" 2>&1; then
+    if FLINT_CLIENT="$client" FLINT_CLIENT_DIR="$temporary/v8-$client" "$temporary/starter" route:list >"$temporary/v8-$client.log" 2>&1; then
         printf '%s\n' 'Flint accepted an incompatible v8 bundle.' >&2
-        exit 1
+        return 1
     fi
-    grep -F "expected $client client contract 9, got \"$client\" contract 8" "$temporary/v8.log"
+    grep -F "expected $client client contract 9, got \"$client\" contract 8" "$temporary/v8-$client.log"
 
-    FLINT_TEST_CUSTOM_CLIENT="$client" FLINT_TEST_CUSTOM_FIELDDIR="$PWD/$output/dist" \
-        FLINT_TEST_STARTER_BIN="$temporary/starter" npm --prefix web run test:browser -- --grep 'external SDK' --project="custom-$client"
+    if [ "$serial" = 1 ]; then
+        FLINT_CUSTOM_VUE_PORT="$(alloc_port)" FLINT_CHECK_PROFILE="${profile_prefix}_${client}_sdk" \
+        FLINT_TEST_CUSTOM_CLIENT="$client" FLINT_TEST_CUSTOM_FIELDDIR="$PWD/$output/dist" \
+            FLINT_TEST_STARTER_BIN="$temporary/starter" npm --prefix web run test:browser -- --grep 'external SDK' --project="custom-$client"
 
-    test_extensions
+        test_extensions
 
-    # Independent authentication needs the guest page in the actual consumer bundle.
-    # The custom wrapper must render the stock guest forms, including MFA.
-    FLINT_TEST_CUSTOM_CLIENT="$client" FLINT_TEST_CUSTOM_FIELDDIR="$PWD/$output/dist" \
-        FLINT_TEST_STARTER_BIN="$temporary/starter" FLINT_TEST_INDEPENDENT_AUTH=1 FLINT_TEST_CUSTOM_GUEST_LAYOUT=1 \
-        npm --prefix web run test:browser -- --grep 'guest Inertia shell' --project="custom-$client"
+        # Independent authentication needs the guest page in the actual consumer bundle.
+        # The custom wrapper must render the stock guest forms, including MFA.
+        FLINT_CUSTOM_VUE_PORT="$(alloc_port)" FLINT_CHECK_PROFILE="${profile_prefix}_${client}_guest" \
+        FLINT_TEST_CUSTOM_CLIENT="$client" FLINT_TEST_CUSTOM_FIELDDIR="$PWD/$output/dist" \
+            FLINT_TEST_STARTER_BIN="$temporary/starter" FLINT_TEST_INDEPENDENT_AUTH=1 FLINT_TEST_CUSTOM_GUEST_LAYOUT=1 \
+            npm --prefix web run test:browser -- --grep 'guest Inertia shell' --project="custom-$client"
 
-    FLINT_TEST_CUSTOM_CLIENT="$client" FLINT_TEST_CUSTOM_FIELDDIR="$PWD/$output/dist" \
-        FLINT_TEST_STARTER_BIN="$temporary/starter" FLINT_TEST_INDEPENDENT_AUTH=1 FLINT_TEST_CUSTOM_GUEST_LAYOUT=1 \
-        FLINT_TEST_GUEST_MFA=1 FLINT_MFA_MODE=required npm --prefix web run test:browser -- --grep 'guest MFA' --project="custom-$client"
+        FLINT_CUSTOM_VUE_PORT="$(alloc_port)" FLINT_CHECK_PROFILE="${profile_prefix}_${client}_guest_mfa" \
+        FLINT_TEST_CUSTOM_CLIENT="$client" FLINT_TEST_CUSTOM_FIELDDIR="$PWD/$output/dist" \
+            FLINT_TEST_STARTER_BIN="$temporary/starter" FLINT_TEST_INDEPENDENT_AUTH=1 FLINT_TEST_CUSTOM_GUEST_LAYOUT=1 \
+            FLINT_TEST_GUEST_MFA=1 FLINT_MFA_MODE=required npm --prefix web run test:browser -- --grep 'guest MFA' --project="custom-$client"
+    else
+        pe1="$(alloc_port)"; pe2="$(alloc_port)"; pe3="$(alloc_port)"; pe4="$(alloc_port)"
+        ext_rc1=0
+        FLINT_CUSTOM_VUE_PORT="$pe1" FLINT_CHECK_PROFILE="${profile_prefix}_${client}_sdk" \
+        FLINT_TEST_CUSTOM_CLIENT="$client" FLINT_TEST_CUSTOM_FIELDDIR="$PWD/$output/dist" \
+            FLINT_TEST_STARTER_BIN="$temporary/starter" npm --prefix web run test:browser -- --grep 'external SDK' --project="custom-$client" \
+            >"$temporary/suite-$client-sdk.log" 2>&1 &
+        pide1=$!
+        ( test_extensions "$pe2" ) >"$temporary/suite-$client-ext.log" 2>&1 &
+        pide2=$!
+        wait "$pide1" || ext_rc1=1
+        wait "$pide2" || ext_rc1=1
+        cat "$temporary/suite-$client-sdk.log"
+        cat "$temporary/suite-$client-ext.log"
+        if [ "$ext_rc1" != 0 ]; then return 1; fi
+
+        ext_rc2=0
+        FLINT_CUSTOM_VUE_PORT="$pe3" FLINT_CHECK_PROFILE="${profile_prefix}_${client}_guest" \
+        FLINT_TEST_CUSTOM_CLIENT="$client" FLINT_TEST_CUSTOM_FIELDDIR="$PWD/$output/dist" \
+            FLINT_TEST_STARTER_BIN="$temporary/starter" FLINT_TEST_INDEPENDENT_AUTH=1 FLINT_TEST_CUSTOM_GUEST_LAYOUT=1 \
+            npm --prefix web run test:browser -- --grep 'guest Inertia shell' --project="custom-$client" \
+            >"$temporary/suite-$client-guest.log" 2>&1 &
+        pide3=$!
+        FLINT_CUSTOM_VUE_PORT="$pe4" FLINT_CHECK_PROFILE="${profile_prefix}_${client}_guest_mfa" \
+        FLINT_TEST_CUSTOM_CLIENT="$client" FLINT_TEST_CUSTOM_FIELDDIR="$PWD/$output/dist" \
+            FLINT_TEST_STARTER_BIN="$temporary/starter" FLINT_TEST_INDEPENDENT_AUTH=1 FLINT_TEST_CUSTOM_GUEST_LAYOUT=1 \
+            FLINT_TEST_GUEST_MFA=1 FLINT_MFA_MODE=required npm --prefix web run test:browser -- --grep 'guest MFA' --project="custom-$client" \
+            >"$temporary/suite-$client-guest-mfa.log" 2>&1 &
+        pide4=$!
+        wait "$pide3" || ext_rc2=1
+        wait "$pide4" || ext_rc2=1
+        cat "$temporary/suite-$client-guest.log"
+        cat "$temporary/suite-$client-guest-mfa.log"
+        if [ "$ext_rc2" != 0 ]; then return 1; fi
+    fi
 
     cp -R "$output/dist" "$temporary/no-guest-$client"
     python3 - "$temporary/no-guest-$client/flint-manifest.json" <<'PYTHON'
@@ -734,20 +980,51 @@ PYTHON
     if FLINT_INDEPENDENT_AUTH=true FLINT_CLIENT="$client" FLINT_CLIENT_DIR="$temporary/no-guest-$client" \
         "$temporary/starter" route:list >"$temporary/no-guest-$client.log" 2>&1; then
         printf '%s\n' 'An independently authenticated panel accepted a bundle missing Flint/Guest.' >&2
-        exit 1
+        return 1
     fi
     if ! grep -F 'independent authentication requires page "Flint/Guest"' "$temporary/no-guest-$client.log"; then
         cat "$temporary/no-guest-$client.log" >&2
-        exit 1
+        return 1
     fi
     FLINT_INDEPENDENT_AUTH=false FLINT_CLIENT="$client" FLINT_CLIENT_DIR="$temporary/no-guest-$client" \
         "$temporary/starter" route:list >"$temporary/host-no-guest-$client.log" 2>&1 || {
         cat "$temporary/host-no-guest-$client.log" >&2
-        exit 1
+        return 1
     }
-done
+}
 
-if [ "$matrix_failed" != 0 ]; then exit 1; fi
+client_rc=0
+if [ "$serial" = 1 ] || [ "$clients" = "react" ] || [ "$clients" = "vue" ]; then
+    for client in $clients; do
+        run_client "$client" "${1:-}" || client_rc=1
+    done
+else
+    client_pids=""
+    for client in $clients; do
+        ( run_client "$client" "${1:-}" ) >"$temporary/client-$client.log" 2>&1 &
+        client_pids="$client_pids $client:$!"
+    done
+    for item in $client_pids; do
+        pid="${item#*:}"
+        wait "$pid" || client_rc=1
+    done
+    for client in $clients; do
+        cat "$temporary/client-$client.log"
+    done
+fi
+
+if [ -n "${FLINT_MATRIX_RESULTS_FILE:-}" ]; then
+    for client in $clients; do
+        for engine in $engines; do
+            row_file="$temporary/matrix-row-$matrix_suite-$client-$engine.tsv"
+            if [ -f "$row_file" ]; then
+                cat "$row_file" >>"$FLINT_MATRIX_RESULTS_FILE"
+            fi
+        done
+    done
+fi
+
+if [ "$client_rc" != 0 ] || [ -f "$temporary/matrix-failed" ]; then exit 1; fi
 if [ -n "${1:-}" ]; then exit 0; fi
 
 # Category CRUD and its custom description field are registered in host-login mode.

@@ -1,5 +1,6 @@
 """Build both releases independently. Only the installed consumer crosses the upgrade."""
 import base64
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 import json
 import os
@@ -95,6 +96,10 @@ def build_client(client, ext, source, upgrade):
         old = archive(ui, previous, "before upgrade")
         check_integrity(ui, old, "before upgrade")
     run("go", "run", module + "/cmd/flint-ui", "-client", client)
+    if not (source / "ui/scaffold" / client / "package-lock.json").exists():
+        # Releases after flint-assets decoupling ship npm SDKs instead of embedding
+        # flint-sdk.tgz inside the Go module; stage the candidate archive locally.
+        shutil.copyfile(source / "ui/sdk" / f"flint-{client}.tgz", ui / "flint-sdk.tgz")
     sdk = archive(ui, source, stage)
     if upgrade:
         if old == sdk:
@@ -137,7 +142,11 @@ def build(source, version, upgrade):
     if run("go", "list", "-m", module, capture=True).strip() != f"{module} {version}":
         raise SystemExit("Expected the pinned release without a local replace directive")
     run("go", "build", "-buildvcs=false", "-o", work / "shop-app", ".")
-    return {client: build_client(client, ext, source, upgrade) for client, ext in clients.items()}
+    if os.environ.get("FLINT_TEST_SERIAL") == "1":
+        return {client: build_client(client, ext, source, upgrade) for client, ext in clients.items()}
+    with ThreadPoolExecutor(max_workers=len(clients)) as pool:
+        futures = {client: pool.submit(build_client, client, ext, source, upgrade) for client, ext in clients.items()}
+        return {client: future.result() for client, future in futures.items()}
 
 
 def runtime(client, suffix=""):
@@ -148,6 +157,7 @@ def runtime(client, suffix=""):
     env = fixture_environment()
     env.update(APP_ENV="local", APP_KEY="base64:" + base64.b64encode(secrets.token_bytes(32)).decode(),
                APP_BASE_PATH=str(directory), DATABASE_URL=f"sqlite:{directory}/starter.sqlite",
+               BCRYPT_ROUNDS="4", FLINT_UI_DIST=str(current / "ui/dist"),
                FLINT_INDEPENDENT_AUTH="true", FLINT_ACCESS="true", FLINT_BASE_PATH="/panel",
                FLINT_CLIENT=client, FLINT_CLIENT_DIR=str(host / "flint-ui" / client / "dist"),
                FLINT_STARTER_VIDEO="false", FLINT_BACKGROUND_OPERATIONS="true", QUEUE_CONNECTION="database",
@@ -246,8 +256,12 @@ if engines:
     run("go", "test", "-c", "-o", work / "seed-test", ".")
 else:
     environments = [runtime(client) for client in clients]
-    for env in environments:
-        exercise(env, "install")
+    if os.environ.get("FLINT_TEST_SERIAL") == "1":
+        for env in environments:
+            exercise(env, "install")
+    else:
+        with ThreadPoolExecutor(max_workers=len(environments)) as pool:
+            list(pool.map(lambda e: exercise(e, "install"), environments))
 # The host adopts the new SDK's Vite peer before refreshing its lockfile.
 # Keep this deliberate package edit separate from prepare-ui. The full source
 # snapshot on either side still catches changes to host-owned files.
@@ -272,19 +286,36 @@ if engines:
     from upgrade_mcp import RC1, build_mcp_checkpoint
     # The consumer above remains unchanged. Use the candidate Starter for
     # opt-in features which did not exist in its original dependencies.
-    if (current / "examples/starter/analytics.go").exists() and (current / "examples/starter/bootstrap/venue_drafts.go").exists():
-        run("go", "build", "-mod=readonly", "-buildvcs=false", "-o", work / "candidate-starter", ".",
-            cwd=current / "examples/starter")
     check_fields = (current / "examples/starter/bootstrap/post_tag_store.go").is_file()
+    build_tasks = []
+    if (current / "examples/starter/analytics.go").exists() and (current / "examples/starter/bootstrap/venue_drafts.go").exists():
+        build_tasks.append(lambda: run("go", "build", "-mod=readonly", "-buildvcs=false", "-o",
+                                       work / "candidate-starter", ".", cwd=current / "examples/starter"))
     if os.environ["FLINT_TEST_UPGRADE_FROM"] == RC1:
         if not check_fields:
             raise SystemExit("The RC1 migration rehearsal requires the RC2 Starter")
-        build_mcp_checkpoint(run, work, "previous", previous)
-        build_mcp_checkpoint(run, work, "candidate", current)
+        build_tasks.append(lambda: build_mcp_checkpoint(run, work, "previous", previous))
+        build_tasks.append(lambda: build_mcp_checkpoint(run, work, "candidate", current))
+    if build_tasks:
+        if os.environ.get("FLINT_TEST_SERIAL") == "1" or len(build_tasks) == 1:
+            for fn in build_tasks:
+                fn()
+        else:
+            with ThreadPoolExecutor(max_workers=len(build_tasks)) as pool:
+                for future in [pool.submit(fn) for fn in build_tasks]:
+                    future.result()
     rehearse(work, host, engines, clients, runtime, doctor, check_fields=check_fields)
 else:
-    for env in environments:
+    def run_upgrade(env):
         exercise(env, "upgrade")
         client = env["FLINT_CLIENT"]
         action = "rebuilt" if rebuilt[client] else "retained"
-        print(f"PASS {client}: {action} SDK, install and upgrade browser checks passed")
+        print(f"PASS {client}: {action} SDK, install and upgrade browser checks passed", flush=True)
+
+    if os.environ.get("FLINT_TEST_SERIAL") == "1":
+        for env in environments:
+            run_upgrade(env)
+    else:
+        with ThreadPoolExecutor(max_workers=len(environments)) as pool:
+            for future in [pool.submit(run_upgrade, env) for env in environments]:
+                future.result()

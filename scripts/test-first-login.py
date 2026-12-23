@@ -1,6 +1,7 @@
 """Install the committed Flint module into a pristine Laravel Go application."""
 import argparse
 import base64
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 import json
 import os
@@ -13,6 +14,7 @@ import shutil
 import socket
 import subprocess
 import tempfile
+import threading
 import time
 from urllib.error import URLError
 from urllib.request import urlopen
@@ -29,6 +31,7 @@ module = 'github.com/assurrussa/flint'
 assets_module = 'github.com/assurrussa/flint-assets'
 go = os.environ.get('GO', 'go')
 npm = os.environ.get('NPM', 'npm')
+print_lock = threading.Lock()
 
 
 def output(*args, **kwargs):
@@ -109,12 +112,24 @@ def check_sdks(app, env, docs=False):
         component = 'Analytics.tsx' if client == 'react' else 'Analytics.vue'
         (ui / 'pages').mkdir(exist_ok=True)
         shutil.copyfile(fixtures / 'analytics' / component, ui / 'pages' / component)
-        steps = [['install', '--no-audit', '--no-fund'], ['run', 'typecheck:extensions'], ['run', 'build']]
+
+    def build_client_sdk(client):
+        ui = app / 'flint-ui' / client
+        steps = [['install', '--no-audit', '--no-fund', '--prefer-offline'], ['run', 'typecheck:extensions'], ['run', 'build']]
         for args in steps:
             subprocess.run([npm, *args], cwd=ui, env=env, check=True)
         if not (ui / 'dist/flint-manifest.json').is_file():
             raise SystemExit('Missing custom client manifest for ' + client)
-        print('PASS documented SDK build', client)
+        with print_lock:
+            print('PASS documented SDK build', client, flush=True)
+
+    if os.environ.get('FLINT_TEST_SERIAL') == '1':
+        for client in ('react', 'vue'):
+            build_client_sdk(client)
+    else:
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            for fut in [pool.submit(build_client_sdk, client) for client in ('react', 'vue')]:
+                fut.result()
 
 
 def install(work, app, env, docs):
@@ -233,15 +248,16 @@ def postgres():
     password = secrets.token_hex(24)
     container = output('docker', 'run', '-d', '--rm', '--pull=never', '-e', 'POSTGRES_PASSWORD',
                        '-p', '127.0.0.1::5432', 'postgres:17-alpine',
+                       '-c', 'fsync=off', '-c', 'synchronous_commit=off',
                        env={**os.environ, 'POSTGRES_PASSWORD': password})
     try:
         port = output('docker', 'port', container, '5432').split(':')[-1]
         cmd = ['docker', 'exec', '-i', container, 'psql', '-U', 'postgres', '-qAt', '-v', 'ON_ERROR_STOP=1']
-        for _ in range(90):
+        for _ in range(300):
             ready = subprocess.run(cmd + ['-h', '127.0.0.1'], input='select 1;', text=True, capture_output=True)
             if ready.returncode == 0:
                 break
-            time.sleep(1)
+            time.sleep(0.2)
         else:
             raise SystemExit('PostgreSQL startup timed out')
         yield f'postgres://postgres:{password}@127.0.0.1:{port}/', cmd
@@ -259,36 +275,49 @@ def add_user_flags(app, *flags):
     model.write_text(source.replace(anchor, anchor + fields))
 
 
-def check_browser(work, app, env, mode, base, directory, password, primary=False):
-    for client in ('react', 'vue'):
-        with socket.socket() as sock:
-            sock.bind(('127.0.0.1', 0))
-            port = str(sock.getsockname()[1])
-        url = 'http://127.0.0.1:' + port
-        config = dict(env, APP_URL=url, SERVER_HOST='127.0.0.1', SERVER_PORT=port,
-                      FLINT_CLIENT=client, FLINT_BASE_PATH=base)
-        dist = app / 'flint-ui' / client / 'dist' if mode == 'analytics' else root / 'ui/dist' / client
-        manifest = (dist / 'flint-manifest.json').read_text()
-        digest = json.loads(manifest)['assetHashes']['app.js']
-        server = subprocess.Popen([work / 'site', 'serve'], cwd=app, env=config, stdout=subprocess.DEVNULL)
-        try:
-            for _ in range(120):
-                if server.poll() is not None:
-                    raise SystemExit('Application startup failed')
-                try:
-                    with urlopen(url + base, timeout=2) as response:
-                        if response.status == 200:
-                            break
-                except (URLError, TimeoutError):
-                    time.sleep(.2)
-            else:
-                raise SystemExit('Panel startup timed out')
-            subprocess.run(['node', 'check.mjs', url, base, mode, digest, 'primary' if primary else 'menu'], cwd=work, check=True,
-                           env={**os.environ, 'FLINT_TEST_PSQL': env.get('FLINT_TEST_PSQL', '')}, input=password, text=True, timeout=90)
-            print('PASS', mode, base, client)
-        finally:
-            server.terminate()
-            server.wait(timeout=20)
+def check_browser_one(work, app, env, mode, base, client, password, primary=False):
+    with socket.socket() as sock:
+        sock.bind(('127.0.0.1', 0))
+        port = str(sock.getsockname()[1])
+    url = 'http://127.0.0.1:' + port
+    config = dict(env, APP_URL=url, SERVER_HOST='127.0.0.1', SERVER_PORT=port,
+                  FLINT_CLIENT=client, FLINT_BASE_PATH=base)
+    dist = app / 'flint-ui' / client / 'dist' if mode == 'analytics' else root / 'ui/dist' / client
+    manifest = (dist / 'flint-manifest.json').read_text()
+    digest = json.loads(manifest)['assetHashes']['app.js']
+    server = subprocess.Popen([work / 'site', 'serve'], cwd=app, env=config, stdout=subprocess.DEVNULL)
+    try:
+        for _ in range(240):
+            if server.poll() is not None:
+                raise SystemExit('Application startup failed')
+            try:
+                with urlopen(url + base, timeout=2) as response:
+                    if response.status == 200:
+                        break
+            except (URLError, TimeoutError):
+                time.sleep(0.1)
+        else:
+            raise SystemExit('Panel startup timed out')
+        subprocess.run(['node', 'check.mjs', url, base, mode, digest, 'primary' if primary else 'menu'], cwd=work, check=True,
+                       env={**os.environ, 'FLINT_TEST_PSQL': env.get('FLINT_TEST_PSQL', '')}, input=password, text=True, timeout=90)
+        with print_lock:
+            print('PASS', mode, base, client, flush=True)
+    finally:
+        server.terminate()
+        server.wait(timeout=20)
+
+
+def check_browser(work, app, env, mode, base, directory, password, primary=False, parallel=False):
+    bases = (base,) if isinstance(base, str) else tuple(base)
+    cases = [(b, c) for b in bases for c in ('react', 'vue')]
+    if not parallel or os.environ.get('FLINT_TEST_SERIAL') == '1' or len(cases) == 1:
+        for b, client in cases:
+            check_browser_one(work, app, env, mode, b, client, password, primary=primary)
+        return
+    with ThreadPoolExecutor(max_workers=len(cases)) as pool:
+        futs = [pool.submit(check_browser_one, work, app, env, mode, b, client, password, primary) for b, client in cases]
+        for fut in futs:
+            fut.result()
 
 
 def create_admin(work, app, env, email, password):
@@ -330,6 +359,7 @@ def test(work, docs):
     with postgres() as (url, psql):
         env.update(APP_ENV='local', APP_DEBUG='false', APP_URL='http://127.0.0.1:8000',
                    APP_KEY='base64:' + base64.b64encode(secrets.token_bytes(32)).decode(),
+                   BCRYPT_ROUNDS='4',
                    SESSION_DRIVER='database', DATABASE_URL=url + 'independent')
 
         def command(*args, project=app, **kwargs):
@@ -350,49 +380,64 @@ def test(work, docs):
             FROM flint_admin_accounts LEFT JOIN flint_admin_owners ON account_id = id ORDER BY id;''')
         if accounts.splitlines() != ['owner@example.test|t', 'second@example.test|f']:
             raise SystemExit('Only the first account should be an owner')
-        print('PASS two interactive account creations, one initial owner')
-        for base in ('/admin', '/office'):
-            check_browser(work, app, env, 'independent', base, directory, password)
+        print('PASS two interactive account creations, one initial owner', flush=True)
+        check_browser(work, app, env, 'independent', ('/admin', '/office'), directory, password, parallel=True)
 
         # Install the same posts model with two different, explicit staff policies.
         newsroom = shutil.copytree(app, work / 'newsroom')
-        tutorial = fixtures / 'tutorial'
-        command('make:migration', 'create_posts_table', project=newsroom, check=True)
-        migration, = (newsroom / 'database/migrations').glob('*_create_posts_table.go')
-        shutil.copyfile(tutorial / 'database/migrations/create_posts_table.go', migration)
-        shutil.copyfile(tutorial / 'models/post.go', newsroom / 'models/post.go')
-        resource = ('flint:make:resource', 'Post', '--model', 'app/models.Post', '--revision-column', 'revision')
-        # The published walkthrough uses go run. The candidate must also work
-        # as a standalone -trimpath binary without an embedded GOROOT.
-        executable = [go, 'run', '.'] if docs else [work / 'site']
-        generator_env = dict(env, GOFLAGS='-modcacherw') if docs else env
-        for option in ('--suggest', '--fields=title,published'):
-            result = subprocess.run([*executable, *resource, option], cwd=newsroom, env=generator_env,
-                                    text=True, timeout=180, capture_output=True)
-            if result.returncode:
-                raise SystemExit(result.stderr + result.stdout)
-            if option == '--suggest' and any(name not in result.stdout for name in ('title', 'published')):
-                raise SystemExit('Missing post columns in the generator suggestions')
-        if not (newsroom / 'internal/panel/resources/post_test.go').is_file():
-            raise SystemExit('Missing generated resource test')
-        subprocess.run([go, 'test', '-count=1', './internal/panel/resources'], cwd=newsroom, env=env, check=True)
-        print('PASS generated resource denies unassigned staff')
-        shutil.copyfile(tutorial / 'posts.go', newsroom / 'posts.go')
-        shutil.copyfile(tutorial / 'editor.go', newsroom / 'editor.go')
-        main = newsroom / 'main.go'
-        main.write_text(main.read_text().replace('flint.Dashboard()', 'flint.Dashboard(), flint.Sidebar(), '
-                                                 'flint.CRUD(posts())'))
-        migrate(newsroom)
-        shutil.copyfile(tutorial / 'publish.go', newsroom / 'publish.go')
-        main.write_text(main.read_text().replace('flint.CRUD(posts())', 'flint.CRUD(posts(publishPost()))'))
-        migrate(newsroom)
-        check_browser(work, newsroom, env, 'posts', '/office', directory, password)
-        if output(*psql, 'independent', input='SELECT count(*) FROM posts WHERE published AND deleted_at IS NULL;') != '2':
-            raise SystemExit('The two tutorial posts did not survive publication')
 
-        # Build the stock Inertia homepage only after verifying the embedded panel.
-        subprocess.run([npm, 'ci', '--no-audit', '--no-fund'], cwd=app, env=fixture_environment(), check=True)
-        subprocess.run([npm, 'run', 'build'], cwd=app, env=fixture_environment(), check=True)
+        def build_stock_homepage():
+            subprocess.run([npm, 'ci', '--no-audit', '--no-fund', '--prefer-offline'], cwd=app, env=fixture_environment(), check=True)
+            subprocess.run([npm, 'run', 'build'], cwd=app, env=fixture_environment(), check=True)
+
+        homepage_pool = None
+        homepage_fut = None
+        if os.environ.get('FLINT_TEST_SERIAL') != '1':
+            homepage_pool = ThreadPoolExecutor(max_workers=1)
+            homepage_fut = homepage_pool.submit(build_stock_homepage)
+        try:
+            tutorial = fixtures / 'tutorial'
+            command('make:migration', 'create_posts_table', project=newsroom, check=True)
+            migration, = (newsroom / 'database/migrations').glob('*_create_posts_table.go')
+            shutil.copyfile(tutorial / 'database/migrations/create_posts_table.go', migration)
+            shutil.copyfile(tutorial / 'models/post.go', newsroom / 'models/post.go')
+            resource = ('flint:make:resource', 'Post', '--model', 'app/models.Post', '--revision-column', 'revision')
+            # The published walkthrough uses go run. The candidate must also work
+            # as a standalone -trimpath binary without an embedded GOROOT.
+            executable = [go, 'run', '.'] if docs else [work / 'site']
+            generator_env = dict(env, GOFLAGS='-modcacherw') if docs else env
+            for option in ('--suggest', '--fields=title,published'):
+                result = subprocess.run([*executable, *resource, option], cwd=newsroom, env=generator_env,
+                                        text=True, timeout=180, capture_output=True)
+                if result.returncode:
+                    raise SystemExit(result.stderr + result.stdout)
+                if option == '--suggest' and any(name not in result.stdout for name in ('title', 'published')):
+                    raise SystemExit('Missing post columns in the generator suggestions')
+            if not (newsroom / 'internal/panel/resources/post_test.go').is_file():
+                raise SystemExit('Missing generated resource test')
+            subprocess.run([go, 'test', '-count=1', './internal/panel/resources'], cwd=newsroom, env=env, check=True)
+            print('PASS generated resource denies unassigned staff', flush=True)
+            shutil.copyfile(tutorial / 'posts.go', newsroom / 'posts.go')
+            shutil.copyfile(tutorial / 'editor.go', newsroom / 'editor.go')
+            main = newsroom / 'main.go'
+            main.write_text(main.read_text().replace('flint.Dashboard()', 'flint.Dashboard(), flint.Sidebar(), '
+                                                     'flint.CRUD(posts())'))
+            migrate(newsroom)
+            shutil.copyfile(tutorial / 'publish.go', newsroom / 'publish.go')
+            main.write_text(main.read_text().replace('flint.CRUD(posts())', 'flint.CRUD(posts(publishPost()))'))
+            migrate(newsroom)
+            check_browser(work, newsroom, env, 'posts', '/office', directory, password)
+            if output(*psql, 'independent', input='SELECT count(*) FROM posts WHERE published AND deleted_at IS NULL;') != '2':
+                raise SystemExit('The two tutorial posts did not survive publication')
+
+            # Build the stock Inertia homepage only after verifying the embedded panel.
+            if homepage_fut is not None:
+                homepage_fut.result()
+            else:
+                build_stock_homepage()
+        finally:
+            if homepage_pool is not None:
+                homepage_pool.shutdown(wait=True)
         # The published walkthrough can target a release predating Social Login.
         legacy = docs and not (directory / 'sociallogin').is_dir()
         for source in (fixtures / 'host').glob('*.go'):
@@ -416,7 +461,7 @@ def test(work, docs):
             ALTER TABLE users ADD is_staff boolean NOT NULL DEFAULT false, ADD can_manage_access boolean NOT NULL DEFAULT false;
             INSERT INTO users (id, name, email, email_verified_at, password, is_staff, can_manage_access,
                                created_at, updated_at)
-            SELECT n, label, label || '@example.test', now(), crypt('{password}', gen_salt('bf')), n < 3, n = 1, now(), now()
+            SELECT n, label, label || '@example.test', now(), crypt('{password}', gen_salt('bf', 4)), n < 3, n = 1, now(), now()
             FROM (VALUES (1, 'manager'), (2, 'staff'), (3, 'reader')) AS accounts(n, label);''')
         migrate()
         subprocess.run([go, 'test', '-count=1', '-run', '^Test(StaffPolicy|Site.*)$', '-v', '.'], cwd=app,
@@ -446,7 +491,7 @@ def test(work, docs):
             raise SystemExit('Unexpected host publications')
         entry.write_text(original)
         migrate()
-        check_browser(work, app, env, 'removed', '/office', directory, password)
+        check_browser(work, app, env, 'removed', '/office', directory, password, parallel=True)
         if query('SELECT count(*) FROM posts;') != '2':
             raise SystemExit('Disabling the resource changed the posts')
 
@@ -465,9 +510,8 @@ def test(work, docs):
             command(bootstrap, 'laravel', '1', check=True)
             if query('SELECT generation, (SELECT COUNT(*) FROM flint_rbac_grants) FROM flint_rbac_gen;') != '1|1':
                 raise SystemExit('Expected a single committed grant and no change on repeat')
-        print('PASS four ineligible targets rejected, one management grant after repeated bootstrap')
-        for base in ('/admin', '/office'):
-            check_browser(work, app, env, 'access', base, directory, password)
+        print('PASS four ineligible targets rejected, one management grant after repeated bootstrap', flush=True)
+        check_browser(work, app, env, 'access', ('/admin', '/office'), directory, password, parallel=True)
 
         # Custom clients are optional. Only build them after the embedded flows.
         del env['WITH_ACCESS']
@@ -477,7 +521,7 @@ def test(work, docs):
                                           + '\n\tcfg.ClientFS = os.DirFS("flint-ui/" + string(cfg.Client) + "/dist")'))
         env['FLINT_CLIENT'] = 'react'
         migrate()
-        check_browser(work, app, env, 'analytics', '/office', directory, password)
+        check_browser(work, app, env, 'analytics', '/office', directory, password, parallel=True)
 
 
 if __name__ == '__main__':

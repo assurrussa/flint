@@ -1,4 +1,5 @@
 """Run the same consumer and live browser through upgrade and isolated recovery."""
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, contextmanager
 from datetime import datetime, timezone
 from hashlib import sha256
@@ -469,11 +470,35 @@ def cell(work, host, engine, client, database, runtime, doctor, check_fields):
 
 
 def rehearse(work, host, engines, clients, runtime, doctor, check_fields):
-    cells = []
-    for engine in engines:
-        with databases(engine) as database:
-            for client in clients:
-                cells.append(cell(work, host, engine, client, database, runtime, doctor, check_fields))
+    serial = os.environ.get("FLINT_TEST_SERIAL") == "1"
+    if serial:
+        cells = []
+        for engine in engines:
+            with databases(engine) as database:
+                for client in clients:
+                    cells.append(cell(work, host, engine, client, database, runtime, doctor, check_fields))
+    else:
+        # Start disposable database containers in parallel and run all isolated
+        # (engine, client) recovery cells concurrently with bounded workers.
+        def run_engine(engine):
+            with databases(engine) as database:
+                if len(clients) == 1:
+                    client = next(iter(clients))
+                    return {(engine, client): cell(work, host, engine, client, database, runtime, doctor, check_fields)}
+                with ThreadPoolExecutor(max_workers=len(clients)) as client_pool:
+                    futures = {
+                        client: client_pool.submit(
+                            cell, work, host, engine, client, database, runtime, doctor, check_fields
+                        )
+                        for client in clients
+                    }
+                    return {(engine, client): future.result() for client, future in futures.items()}
+
+        results = {}
+        with ThreadPoolExecutor(max_workers=min(len(engines), 3)) as engine_pool:
+            for part in engine_pool.map(run_engine, engines):
+                results.update(part)
+        cells = [results[(engine, client)] for engine in engines for client in clients]
     if os.environ.get("FLINT_TEST_UPGRADE_FROM") == RC1 and set(engines) == {"sqlite", "postgres", "mysql"}:
         from release_evidence import upgrades
         target = os.environ["FLINT_TEST_UPGRADE_TO"]

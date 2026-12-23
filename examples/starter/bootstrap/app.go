@@ -313,8 +313,11 @@ func workspaceModules(env *config.Env, independent bool, surfaces demoResourceAv
 		modules = append(modules, flint.NotificationCenter())
 	}
 	if env.Bool("FLINT_WORKSPACE", true) {
-		modules = append(modules, demoWorkspace(env, independent, surfaces)...)
-		modules = append(modules, demoGallery())
+		withGallery := env.Bool("FLINT_DEMO_GALLERY", env.String("FLINT_CLIENT_DIR", "") == "")
+		modules = append(modules, demoWorkspace(env, independent, surfaces, withGallery)...)
+		if withGallery {
+			modules = append(modules, demoGallery())
+		}
 	}
 	return modules
 }
