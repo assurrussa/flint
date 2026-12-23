@@ -5,7 +5,6 @@ import json
 import os
 from pathlib import Path
 import re
-import shlex
 import subprocess
 import sys
 import tempfile
@@ -25,12 +24,10 @@ def ensure_unfiltered_node(env):
     for key, value in env.items():
         if key.upper() not in ('NODE_OPTIONS', 'NPM_CONFIG_NODE_OPTIONS'):
             continue
-        try:
-            flags = shlex.split(value)
-        except ValueError:
-            raise SystemExit(f'Cannot parse {key} for test filters') from None
-        for flag in flags:
-            name = flag.partition('=')[0].replace('_', '-')
+        # Node joins double-quoted parts inside a flag. Shell quoting rules
+        # would also hide flags after a backslash-space or a single quote.
+        for flag in value.replace('"', '').split():
+            name = flag.partition('=')[0].strip("'").replace('_', '-')
             if name in NODE_FILTERS:
                 raise SystemExit(f'{key} {name} can change test selection. Run the suite without filters.')
 

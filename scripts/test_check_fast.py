@@ -53,7 +53,9 @@ class DevelopmentChecks(unittest.TestCase):
         for key in ('NODE_OPTIONS', 'NPM_CONFIG_NODE_OPTIONS', 'npm_config_node_options'):
             for value in ('--test-name-pattern=secret', '--test-skip-pattern secret', '--test_only',
                           '--test-shard=1/2', '--test-rerun-failures=secret',
-                          '--no-warnings "--experimental-test-tag-filter=secret"'):
+                          '--no-warnings "--experimental-test-tag-filter=secret"',
+                          r'--title=flint\ --test-name-pattern=secret',
+                          """--title='case --test-na"me-pa"ttern=secret --title=label'"""):
                 with self.subTest(key=key, value=value), patch.dict(os.environ, {key: value}, clear=True), \
                         patch('check_fast.subprocess.check_output') as node:
                     with self.assertRaisesRegex(SystemExit, key) as error:
@@ -64,11 +66,13 @@ class DevelopmentChecks(unittest.TestCase):
 
     def test_full_ui_rejects_effective_options_from_npm(self):
         # The npm script can receive options from a user .npmrc after Python's preflight.
-        env = dict(os.environ, NODE_OPTIONS='--test-name-pattern=no_such_test')
-        proc = subprocess.run(['node', 'ui/tools/check.mjs'], cwd=check_fast.ROOT, env=env,
-                              text=True, capture_output=True)
-        self.assertNotEqual(proc.returncode, 0)
-        self.assertIn('NODE_OPTIONS can change test selection', proc.stderr)
+        for options in ('--test-name-pattern=no_such_test',
+                        """--title='case --test-na"me-pa"ttern=Unicode --title=label'"""):
+            env = dict(os.environ, NODE_OPTIONS=options)
+            proc = subprocess.run(['node', 'ui/tools/check.mjs'], cwd=check_fast.ROOT, env=env,
+                                  text=True, capture_output=True)
+            self.assertNotEqual(proc.returncode, 0)
+            self.assertIn('NODE_OPTIONS can change test selection', proc.stderr)
 
     def test_zero_exit_requires_complete_nonempty_node_summary_before_caching(self):
         passed = '# tests 2\n# pass 2\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n'
