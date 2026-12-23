@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	laravel "go.laravel.com"
@@ -218,7 +219,15 @@ func newUploadHost(
 	}
 	profile.Disk, profile.Directory, profile.MaxBytes = "lessons", "course-videos", 4096
 	panel := flint.New(flint.Config{
-		BasePath: "/staff", Authorize: func(context.Context, flint.Principal) error { return nil },
+		BasePath: "/staff",
+		ClientFS: fstest.MapFS{
+			"app.js":    {Data: []byte("// stub")},
+			"style.css": {Data: []byte("/* stub */")},
+			"flint-manifest.json": {Data: []byte(`{"client":"react","contract":9,` +
+				`"pages":["Flint/Root","Flint/Error","Flint/Resources/Index","Flint/Resources/Form"],` +
+				`"slots":["flint.sidebar"]}`)},
+		},
+		Authorize: func(context.Context, flint.Principal) error { return nil },
 		ResolvePrincipal: func(r *web.Request) (flint.Principal, bool, error) {
 			ns := r.Header.Get("X-Test-Namespace")
 			actor := r.Header.Get("X-Test-Actor")

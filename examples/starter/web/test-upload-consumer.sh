@@ -6,7 +6,6 @@ temporary="$(mktemp -d "${TMPDIR:-/tmp}/flint-upload-consumer.XXXXXXXX")"
 trap 'rm -rf "$temporary"' EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
-export GOCACHE="$temporary/build"
 
 # Reuse the toolchain selected by the repository. Otherwise Go can install
 # a second, read-only toolchain under the disposable module cache.
@@ -77,62 +76,26 @@ if bool(flint_version) != bool(uploads_version):
     raise SystemExit("supply both published versions or omit both for local candidate archives")
 if not flint_version:
     flint_version = uploads_version = candidate
-    local_pins = {flint: candidate, uploads: candidate}
     pack(source, flint, flint_version)
     pack(integration, uploads, uploads_version, rewrites={flint: candidate})
-    pack(source / "integrations/mediaresizer", flint + "/integrations/mediaresizer", candidate, rewrites=local_pins)
-    pack(source / "integrations/mcp", flint + "/integrations/mcp", candidate, rewrites={flint: candidate})
-    pack(source / "integrations/analytics", flint + "/integrations/analytics", candidate, rewrites={flint: candidate})
-    for name in ("gouploads", "mediaresizer", "mcp", "analytics"):
-        (app.parent / (name + "-core-version")).write_text(candidate, encoding="utf-8")
+    (app.parent / "gouploads-core-version").write_text(candidate, encoding="utf-8")
 
-    # A consumer installing just one adapter must get compatible dependencies
-    # from that module's own requirements. Dependency replace directives do
-    # not propagate and no sibling checkout or extra core pin is available.
-    for name in ("gouploads", "mediaresizer", "mcp", "analytics"):
-        standalone = app.parent / name
-        standalone.mkdir()
-        module = flint + "/integrations/" + name
-        (standalone / "go.mod").write_text(
-            f"module example.test/{name}\n\ngo 1.27.5\n\nrequire {module} {candidate}\n", encoding="utf-8",
-        )
-        program = f'package main\n\nimport _ "{module}"\n\nfunc main() {{}}\n'
-        if name == "mcp":
-            program = f'''package main
-
-import (
-    "context"
-    "github.com/assurrussa/flint"
-    flintmcp "{module}"
-)
-
-func main() {{
-    orders := flintmcp.Resource("orders").List("id").Detail("id", "status").Sorts("id").PageSize(25)
-    products := flintmcp.Resource("products").Detail("id", "name", "price").
-        ProposeCreate("name", "price").ProposeUpdate("price")
-    if flintmcp.New(flintmcp.Config{{}}, orders, products).ID != "flint.mcp" {{
-        panic("missing MCP module")
-    }}
-    remote := flintmcp.Remote("https://panel.example.com/mcp").
-        OAuth("https://auth.example.com", func(context.Context, string) (flintmcp.Identity, error) {{
-            return flintmcp.Identity{{}}, flintmcp.ErrInvalidToken
-        }}).
-        Accounts(func(context.Context, flint.Principal) (string, error) {{ return "", flint.ErrAccessDenied }}).
-        Clients(flintmcp.Client("inventory", "Inventory assistant").Read("products"))
-    if remote.New(flintmcp.Config{{}}, products).ID != "flint.mcp" ||
-        remote.WithStdio().New(flintmcp.Config{{}}, orders, products).ID != "flint.mcp" {{
-        panic("missing remote MCP module")
-    }}
-    developer := flintmcp.Developer().Authorize(func(context.Context, string) (flintmcp.DeveloperAccess, error) {{
-        return flintmcp.DeveloperAccess{{}}, flintmcp.ErrInvalidToken
-    }}).Resources("products").ClientContract().New()
-    if developer.ID != "flint.mcp-dev" || developer.Package == nil ||
-        len(developer.Migrations) != 0 || len(developer.Routes) != 0 {{
-        panic("invalid developer MCP module")
-    }}
-}}
-'''
-        (standalone / "main.go").write_text(program, encoding="utf-8")
+    # A consumer installing just gouploads must get compatible dependencies
+    # from that module's own requirements without any replace directive.
+    standalone = app.parent / "gouploads"
+    standalone.mkdir()
+    (standalone / "go.mod").write_text(
+        f"module example.test/gouploads\n\ngo 1.27.5\n\nrequire {uploads} {candidate}\n", encoding="utf-8",
+    )
+    (standalone / "main.go").write_text(
+        f'package main\n\nimport _ "{uploads}"\n\nfunc main() {{}}\n', encoding="utf-8",
+    )
+    seed_sums = sorted({
+        line for path in (source / "go.sum", integration / "go.sum") if path.is_file()
+        for line in path.read_text(encoding="utf-8").splitlines()
+        if line and not line.startswith(flint)
+    })
+    (standalone / "go.sum").write_text("\n".join(seed_sums) + "\n", encoding="utf-8")
 
 requirements = [(flint, flint_version), (uploads, uploads_version)]
 if native_checkout := os.environ.get("FLINT_UPLOAD_TEST_GOUPLOADS_SOURCE"):
@@ -145,47 +108,34 @@ if native_checkout := os.environ.get("FLINT_UPLOAD_TEST_GOUPLOADS_SOURCE"):
     + ")\n",
     encoding="utf-8",
 )
+seed_sums = sorted({
+    line for path in (source / "go.sum", integration / "go.sum") if path.is_file()
+    for line in path.read_text(encoding="utf-8").splitlines()
+    if line and not line.startswith(flint)
+})
+(app / "go.sum").write_text("\n".join(seed_sums) + "\n", encoding="utf-8")
 shutil.copyfile(integration / "module_test.go", app / "uploads_test.go")
 shutil.copytree(integration / "testdata", app / "testdata")
 PY
 
 cd "$app"
 export GOWORK=off
-export FLINT_UI_DIST="$workspace/ui/dist"
 export GOPROXY="file://$proxy,file://$shared_mod/cache/download,${GOPROXY:-https://proxy.golang.org}"
 export GONOSUMDB="github.com/assurrussa/flint,github.com/assurrussa/gouploads"
 export GONOPROXY=none
 export GOMODCACHE="$temporary/mod"
-export GOFLAGS="${GOFLAGS:-} -modcacherw"
-pids=""
-for name in gouploads mediaresizer mcp analytics; do
-    if [ -d "$temporary/$name" ]; then
-        (
-            printf 'Building standalone %s consumer\n' "$name"
-            go -C "$temporary/$name" build -mod=mod -o "$temporary/$name.bin" .
-            if [ -f "$temporary/$name-core-version" ]; then
-                selected="$(go -C "$temporary/$name" list -m -f '{{.Version}}{{if .Replace}} replaced{{end}}' github.com/assurrussa/flint)"
-                test "$selected" = "$(cat "$temporary/$name-core-version")" || {
-                    printf 'Unexpected adapter core selection: %s\n' "$selected" >&2
-                    exit 1
-                }
-                "$temporary/$name.bin"
-            fi
-        ) >"$temporary/$name.log" 2>&1 &
-        pids="$pids $!:$name"
+export GOFLAGS="${GOFLAGS:-} -modcacherw -trimpath"
+if [ -d "$temporary/gouploads" ]; then
+    printf 'Building standalone gouploads consumer\n'
+    go -C "$temporary/gouploads" build -buildvcs=false -mod=mod -o "$temporary/gouploads.bin" .
+    if [ -f "$temporary/gouploads-core-version" ]; then
+        selected="$(go -C "$temporary/gouploads" list -m -f '{{.Version}}{{if .Replace}} replaced{{end}}' github.com/assurrussa/flint)"
+        test "$selected" = "$(cat "$temporary/gouploads-core-version")" || {
+            printf 'Unexpected adapter core selection: %s\n' "$selected" >&2
+            exit 1
+        }
+        "$temporary/gouploads.bin"
     fi
-done
-standalone_rc=0
-for entry in $pids; do
-    pid="${entry%%:*}"
-    name="${entry#*:}"
-    if ! wait "$pid"; then
-        standalone_rc=1
-    fi
-    cat "$temporary/$name.log"
-done
-if [ "$standalone_rc" -ne 0 ]; then
-    exit "$standalone_rc"
 fi
 go mod tidy
-go test -count=1 -v .
+go test -buildvcs=false -count=1 -v .

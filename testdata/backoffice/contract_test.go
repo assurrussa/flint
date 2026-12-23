@@ -5,7 +5,6 @@ import (
 	"errors"
 	"io/fs"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -18,6 +17,8 @@ import (
 	"go.laravel.com/laraveltest"
 
 	"github.com/assurrussa/flint"
+	flintreact "github.com/assurrussa/flint-assets/react"
+	flintvue "github.com/assurrussa/flint-assets/vue"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -90,11 +91,10 @@ func openPanel(t *testing.T, opts laravel.Options, panel *flint.Panel, client fl
 }
 
 func clientFS(client flint.Client) fs.FS {
-	root := os.Getenv("FLINT_UI_DIST")
-	if root == "" {
-		return nil
+	if client == flint.Vue {
+		return flintvue.FS()
 	}
-	return os.DirFS(filepath.Join(root, string(client)))
+	return flintreact.FS()
 }
 
 func exercise(t *testing.T, client flint.Client, base string, fresh, local bool) {
