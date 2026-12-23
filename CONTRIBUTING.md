@@ -87,8 +87,12 @@ The documentation job exercises real SDK hooks and grids in Chromium.
   Keep global mutations isolated. The four suites in `scripts/check_fast.py`
   that read compiled files run with the full UI suite. Only successful
   type and unit results are cached, under `ui/node_modules/.cache`, keyed by
-  source, toolchain, installed dependencies and fixtures. Full checks ignore
-  the stamp and run each file with Node's default isolation.
+  sources, installed dependencies, fixtures, Node, the selected npm command
+  and script shell. An empty, skipped or incomplete Node run cannot populate
+  the cache. Full checks ignore the stamp and run each file with Node's
+  default isolation. Remove test filters from `NODE_OPTIONS`, npm's
+  `node-options` and `GOFLAGS` before running a suite. Use the individual
+  test runner for a focused reproduction.
 - Browser profiles cover both clients. Diagnostics and invitations must pass
   in their dedicated profile. An allowed configuration skip needs a matching
   pass in another profile in the release evidence.

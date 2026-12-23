@@ -13,6 +13,7 @@ import tempfile
 import time
 from urllib.parse import unquote, urlsplit
 
+from check_fast import ensure_unfiltered_node
 from fixture_env import fixture_environment
 
 
@@ -220,6 +221,7 @@ def run_batch(names, env, work, report, start, allocated):
 
 
 def main(sql, docker=False):
+    ensure_unfiltered_node(os.environ)
     if docker and not sql:
         raise SystemExit('--docker requires --sql')
     env = dict(os.environ)

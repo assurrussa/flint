@@ -5,6 +5,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+import check_all
 import verify_release as verify
 from release_evidence import Invalid
 from release_modules import CORE
@@ -12,6 +13,15 @@ from release_policy import PINS, SERIES
 
 
 class VerificationTests(unittest.TestCase):
+    def test_ambient_node_filters_fail_before_build_or_evidence(self):
+        for key in ('NODE_OPTIONS', 'npm_config_node_options'):
+            with patch.dict(verify.os.environ, {key: '--test-only'}, clear=True):
+                for func, args in ((check_all.main, (False,)), (verify.gate.run_release, (self.root,)),
+                                   (verify.verify, ('1.0.0-rc.3', self.root))):
+                    with self.subTest(runner=func.__name__, key=key), self.assertRaisesRegex(SystemExit, key):
+                        func(*args)
+                self.assertFalse(list(self.root.iterdir()))
+
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)

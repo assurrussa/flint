@@ -1,6 +1,7 @@
 """Source discovery, local success stamps and the full-suite boundary."""
 import os
 from pathlib import Path
+import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -34,6 +35,55 @@ class DevelopmentChecks(unittest.TestCase):
                 self.assertEqual(check_fast.ui_suite(self.ui), 0)
                 self.assertEqual(call.call_count, 2)
             self.assertIn('tools/more.test.ts', [s for c in call.call_args_list for s in c.args[1]])
+
+    def test_ui_cache_tracks_npm_and_script_environment(self):
+        with patch('check_fast.subprocess.check_output', return_value='node24'), \
+                patch('check_fast.timed', return_value=0) as call, patch('builtins.print'), \
+                patch.dict(os.environ, {}, clear=True):
+            self.assertEqual(check_fast.ui_suite(self.ui), 0)
+            for key in ('NPM', 'PATH', 'npm_config_script_shell', 'NPM_CONFIG_SCRIPT_SHELL',
+                        'npm_config_node_options'):
+                os.environ[key] = '--no-warnings' if key == 'npm_config_node_options' else '/changed'
+                call.reset_mock()
+                self.assertEqual(check_fast.ui_suite(self.ui), 0)
+                self.assertEqual(check_fast.ui_suite(self.ui), 0)
+                self.assertEqual(call.call_count, 2, key)
+
+    def test_node_filters_are_rejected_before_reading_a_success_stamp(self):
+        for key in ('NODE_OPTIONS', 'NPM_CONFIG_NODE_OPTIONS', 'npm_config_node_options'):
+            for value in ('--test-name-pattern=secret', '--test-skip-pattern secret', '--test_only',
+                          '--test-shard=1/2', '--test-rerun-failures=secret',
+                          '--no-warnings "--experimental-test-tag-filter=secret"'):
+                with self.subTest(key=key, value=value), patch.dict(os.environ, {key: value}, clear=True), \
+                        patch('check_fast.subprocess.check_output') as node:
+                    with self.assertRaisesRegex(SystemExit, key) as error:
+                        check_fast.ui_suite(self.ui)
+                    self.assertNotIn('secret', str(error.exception))
+                    node.assert_not_called()
+        check_fast.ensure_unfiltered_node({'NODE_OPTIONS': '--max-old-space-size=4096 --no-warnings'})
+
+    def test_full_ui_rejects_effective_options_from_npm(self):
+        # The npm script can receive options from a user .npmrc after Python's preflight.
+        env = dict(os.environ, NODE_OPTIONS='--test-name-pattern=no_such_test')
+        proc = subprocess.run(['node', 'ui/tools/check.mjs'], cwd=check_fast.ROOT, env=env,
+                              text=True, capture_output=True)
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn('NODE_OPTIONS can change test selection', proc.stderr)
+
+    def test_zero_exit_requires_complete_nonempty_node_summary_before_caching(self):
+        passed = '# tests 2\n# pass 2\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n'
+        invalid = ['', passed.replace(' 2', ' 0'), passed.replace('# pass 2', '# pass 1'),
+                   passed + passed, *(passed.replace(f'# {key} 0', f'# {key} 1')
+                                      for key in ('fail', 'cancelled', 'skipped', 'todo'))]
+        with patch('check_fast.subprocess.check_output', return_value='node24'), \
+                patch('check_fast.subprocess.run') as run, patch('builtins.print'):
+            for summary in invalid:
+                run.return_value = subprocess.CompletedProcess([], 0, summary)
+                self.assertNotEqual(check_fast.ui_suite(self.ui), 0, summary)
+                self.assertFalse((self.ui / 'node_modules/.cache/flint-fast.json').exists())
+            run.return_value = subprocess.CompletedProcess([], 0, passed)
+            self.assertEqual(check_fast.ui_suite(self.ui), 0)
+            self.assertTrue((self.ui / 'node_modules/.cache/flint-fast.json').exists())
 
     def test_new_test_between_discovery_and_hashing_cannot_seed_cache(self):
         def add_test(*args, **kwargs):
