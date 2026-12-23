@@ -1,8 +1,8 @@
 # Автономные формы без CRUD
 
-Пара `flint.GetForm` + `flint.RenderForm` позволяет отобразить встроенную форму
-Flint в обоих клиентах (React и Vue) и отправлять плоский JSON прямо в ваш
-собственный обработчик Laravel Go — с вашей валидацией, DTO и юзкейсами.
+Пара `flint.GetForm` + `flint.RenderForm` отображает встроенную форму Flint в
+React и Vue и отправляет плоский JSON прямо в ваш обработчик Laravel Go — с
+нативной валидацией `r.Validate[T]()`, DTO и бизнес-логикой хоста.
 
 ## Быстрая генерация через Artisan
 
@@ -10,58 +10,94 @@ Flint в обоих клиентах (React и Vue) и отправлять пл
 go run . flint:make:form InvitePartner --auth=host
 ```
 
-## Объявление формы и POST-обработчика
+## Объявление формы и нативная валидация Laravel Go
 
+Ниже приведён компилируемый пример из `testdata/docs/office/reviews.go`: форма
+собирает данные, а POST-обработчик валидирует их через `r.Validate[ReviewRequest]()`.
+
+<!-- source: testdata/docs/office/reviews.go | func reviewForm -->
 ```go
-type InvitePartnerInput struct {
+func reviewForm(r *web.Request) *web.Response {
+    return flint.RenderForm(r, http.MethodPost, "/reviews", form.Form{
+        Fields: []form.Field{
+            form.Text("team", "Team").Default("Harbour desk").ReadOnly(),
+            form.Email("email", "Contact email").Hint("Used for review only."),
+            form.Number("fee", "Fee").Default("12.50"),
+            form.Date("day", "Review date"),
+            form.Time("at", "Review time").Hint("Office time"),
+        },
+        Submit:  "Schedule review",
+        Success: "Review scheduled.",
+    })
+}
+```
+
+Правила валидации объявляются прямо на структуре запроса с помощью
+`go.laravel.com/validation` и `go.laravel.com/validation/rule`:
+
+<!-- source: testdata/docs/office/reviews.go | type ReviewRequest | func (f *ReviewRequest) Rules -->
+```go
+type ReviewRequest struct {
     Email string `json:"email"`
-    Notes string `json:"notes"`
+    Fee   string `json:"fee"`
+    Day   string `json:"day"`
+    At    string `json:"at"`
 }
 
-func InvitePartnerModule(authorize func(*web.Request) error) flint.Module {
-    show := flint.GetForm("/invite-partner", web.Handler(func(r *web.Request) *web.Response {
-        return flint.RenderForm(r, http.MethodPost, "/invite-partner", form.Form{
-            Title:  "Пригласить партнёра",
-            Submit: "Отправить",
-            Fields: []form.Field{
-                form.Email("email", "Email").Hint("Укажите рабочий адрес партнёра."),
-                form.Textarea("notes", "Комментарий"),
-            },
-            Values: map[string]any{"email": "", "notes": ""},
-        })
-    })).Menu("partner.invite", "Пригласить партнёра").Policy(authorize)
+func (f *ReviewRequest) Rules() validation.Rules {
+    return validation.For(f,
+        rule.Field(&f.Email, rule.Required, rule.Email),
+        rule.Field(&f.Fee, rule.Required, rule.DecimalBetween(0, 2)),
+        rule.Field(&f.Day, rule.Required, rule.DateFormat("2006-01-02")),
+        rule.Field(&f.At, rule.Required, rule.DateFormat("15:04", "15:04:05")),
+    )
+}
+```
 
-    submit := flint.Post("/invite-partner", web.Handler(func(r *web.Request) *web.Response {
-        var input InvitePartnerInput
-        if err := json.NewDecoder(r.Body).Decode(&input); err != nil {
-            return web.Abort(http.StatusBadRequest)
-        }
-        if input.Email == "" {
-            return web.JSON(map[string]any{
-                "errors": map[string]string{"email": "Укажите email."},
-            }).WithStatus(http.StatusUnprocessableEntity)
-        }
-        return web.JSON(map[string]any{"ok": true})
-    })).Policy(authorize)
+Регистрация маршрутов формы и обработчика сохранения под общей политикой:
 
+<!-- source: testdata/docs/office/reviews.go | func Reviews -->
+```go
+func Reviews(schedule func(context.Context, ReviewRequest) error, allowed func(*web.Request) error) flint.Module {
+    save := func(r *web.Request) *web.Response {
+        input, err := r.Validate[ReviewRequest]()
+        if err != nil {
+            return web.Fail(err)
+        }
+        if err := schedule(r.Context(), input); err != nil {
+            return web.Fail(err)
+        }
+        return web.NoContent()
+    }
     return flint.Module{
-        ID:     "app.invite_partner",
-        Routes: []flint.Route{show, submit},
+        ID: "office.reviews",
+        Routes: flint.Prefix("/reviews",
+            flint.GetForm("/", reviewForm).Menu("reviews", "Schedule a review"),
+            flint.Post("/", save),
+        ).Policy(allowed),
     }
 }
 ```
 
-## Контракт контролов и ошибок
+## Доступные контролы пакета `form`
 
-- Пакет `form` предоставляет контролы `form.Text`, `form.Email`, `form.Number`,
-  `form.Date`, `form.Time`, `form.Textarea`, `form.Checkbox`, `form.Select` и
-  `form.MultiSelect` (через `SelectionForm` на клиенте).
-- Модификаторы `.Default(...)`, `.Hint(...)`, `.ReadOnly()` управляют отображением;
-  сервер всегда валидирует входные данные самостоятельно.
-- Ответ HTTP 422 с JSON `{"errors": {"field": "Сообщение"}}` автоматически
-  привязывает ошибки к соответствующим полям формы в React и Vue.
-- Успешный JSON-ответ (или `204`/`205`) сбрасывает флаг несохранённых изменений
-  и отображает уведомление об успехе (`Form.Success`).
+| Конструктор | Значение | Значение по умолчанию |
+| --- | --- | --- |
+| `form.Text`, `form.Textarea`, `form.Email` | `string` | `""` |
+| `form.Number` | Десятичная строка (например `"12.50"`) | `""` |
+| `form.Date`, `form.Time`, `form.DateTime` | `YYYY-MM-DD`, `HH:MM`, `YYYY-MM-DDTHH:MM` | `""` |
+| `form.Color` | HEX-строка `#rrggbb` | `""` |
+| `form.Checkbox` | `bool` | `false` |
+| `form.Select` | `string` | `""` |
+| `form.MultiSelect`, `form.Tags` | `[]string` | Пустой срез |
+| `form.KeyValue` | `map[string]string` | Пустая карта |
+
+- Модификаторы `.Default(...)`, `.Hint(...)`, `.ReadOnly()` управляют
+  отображением; сервер всегда перепроверяет и валидирует входные данные сам.
+- Ответ HTTP 422 от `r.Validate[T]()` автоматически привязывает ошибки к
+  соответствующим полям формы в React и Vue, сохраняя черновик.
+- Эти же конструкторы `form.*` можно переиспользовать для полей профиля через
+  `flint.ProfileFieldsFromForm(...)` и `flint.ProfileSectionFromForm(...)`.
 
 Полный пример работы со списком, созданием, редактированием, корзиной и
 восстановлением без CRUD — в [английском руководстве My posts](../standalone-forms.md).

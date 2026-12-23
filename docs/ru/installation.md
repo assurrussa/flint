@@ -65,8 +65,15 @@ Analytics, AuthHub, OIDC, NotifyHub, Locks) устанавливаются от�
 
 ### Регистрация панели с независимым входом
 
-Подключите предсобранный клиент `flintreact.FS()` (или `flintvue.FS()`) и
-запустите панель в `main.go`:
+Создать стартовый файл `internal/panel/panel.go` можно ещё до подключения Flint
+в `main.go` с помощью автономного CLI:
+
+```sh
+go run github.com/assurrussa/flint/cmd/flint install --client=react --auth=independent
+```
+
+Или подключите предсобранный клиент `flintreact.FS()` (или `flintvue.FS()`)
+напрямую в `main.go`:
 
 <!-- source: testdata/first-login/main.go | package main -->
 ```go
@@ -148,16 +155,17 @@ if err := panel.Run(bootstrap.Options()); err != nil {
 клиентский каталог одной командой:
 
 ```sh
-go run . flint:install --client=react --ui
+go run github.com/assurrussa/flint/cmd/flint install --client=react --ui
 cd flint-ui/react
 npm install
 npm run dev
 ```
 
-Для Vue передайте `--client=vue`. В режиме `APP_ENV=local` передайте в
-`flint.Config` поле `Vite: vite.New("flint-ui/react")` — Flint автоматически
-подхватит активный Vite dev-сервер с HMR без предварительной сборки `dist/`.
-Перед деплоем выполните:
+Для Vue передайте `--client=vue` (после подключения Flint та же команда доступна
+через `go run . flint:install --client=vue --ui`). В режиме `APP_ENV=local`
+передайте в `flint.Config` поле `Vite: vite.New("flint-ui/react")` — Flint
+автоматически подхватит активный Vite dev-сервер с HMR без предварительной
+сборки `dist/`. Перед деплоем выполните:
 
 ```sh
 npm run typecheck:extensions

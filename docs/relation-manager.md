@@ -44,10 +44,12 @@ The two resources can come from different enabled modules. Keep one
 `flint.CRUD()` registration in the panel.
 
 Flint validates declarations at startup. Use direct `[]Child` fields tagged
-`has_many` or `belongs_to_many`. Tab keys must be unique across the resource's
-field tabs and collection tabs. If a module is optional, install its tab and
-target together. A missing resource, a model type mismatch or an unsupported
-action causes a configuration error.
+`has_many`, `belongs_to_many` or `morph_many,name=<prefix>` (which filters on
+`<prefix>_type` and `<prefix>_id` and fills both polymorphic columns
+automatically when `AllowCreate()` is enabled). Tab keys must be unique across
+the resource's field tabs and collection tabs. If a module is optional, install
+its tab and target together. A missing resource, a model type mismatch or an
+unsupported action causes a configuration error.
 
 ## Create and edit children
 

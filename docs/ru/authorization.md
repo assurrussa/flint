@@ -36,8 +36,8 @@ func authorizeStaff(ctx context.Context, principal flint.Principal) error {
 }
 ```
 
-Ключуйте прикладные записи по паре `(principal.Namespace, principal.Subject)`,
-а не по email — это защищает от коллизий между независимыми аккаунтами Flint,
+Связывайте прикладные записи с парой `(principal.Namespace, principal.Subject)`,
+а не с email — это защищает от коллизий между независимыми аккаунтами Flint,
 пользователями сайта и внешними SSO-провайдерами.
 
 ## Разграничение ошибок 403 и 503

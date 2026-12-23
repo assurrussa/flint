@@ -319,3 +319,26 @@ read-only `RolePreview` is active. Submitting the modal runs the target
 resource's normal `AuthorizeFields`, `ValidateCreate` and database transaction,
 then selects the newly created record in the parent form without losing unsaved
 edits.
+
+## Polymorphic selector (`flint.MorphToSelect`)
+
+When a model carries a polymorphic pair such as `CommentableType` / `CommentableID`
+tagged `model:"morph_to,..."`, expose an editable composite type + record picker
+with `flint.MorphToSelect[T]` and `flint.MorphOption[R]`:
+
+```go
+commentable := flint.MorphToSelect[Comment](
+    "commentable", "Target", "commentable",
+    []flint.MorphTarget{
+        flint.MorphOption[Post]("post", "Post", visiblePosts, func(p Post) string { return p.Title }),
+        flint.MorphOption[Video]("video", "Video", visibleVideos, func(v Video) string { return v.Title }),
+    },
+    fields.Editable(), fields.Required(),
+)
+```
+
+Every `MorphOption` scope must add an explicit predicate (for example tenant
+filtering or `q.Where("id", ">", 0)`). On reads Flint formats the target with
+a type badge; on create/update it verifies inside the resource transaction on
+the same `Connection` that `(morph_type, morph_id)` belongs to the declared
+`targets` allowlist and passes the target model's `scope`.

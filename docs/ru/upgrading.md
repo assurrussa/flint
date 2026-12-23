@@ -34,9 +34,13 @@ go mod verify
 
 - **Laravel Go v0.5.0:** поддержка `go.laravel.com/lang` (`lang/*.json`) и
   адаптеров AI SDK (`ai.LaravelAgent`, `ai.LaravelPrompt`).
-- **Единый `flint.Resource[T]` и пакет `flint/mcp`:** опции модели можно задавать
-  прямо в `flint.Resource[T]`; конструкторы MCP вынесены в
-  `github.com/assurrussa/flint/mcp`.
+- **Единый `flint.Resource[T]`, корневые алиасы и разделение MCP:** опции модели
+  задаются прямо в `flint.Resource[T]`; базовые типы (`flint.Operation`,
+  `flint.OpList`..`flint.OpForceDelete`, `flint.AllRows`, `flint.ErrForbidden`,
+  `flint.Presentation`, `flint.Choice`, `flint.Badge`) реэкспортированы в корень
+  `flint`. Пакет `github.com/assurrussa/flint/mcp` содержит публичные проекции и
+  контракты, а `github.com/assurrussa/flint/integrations/mcp` — опциональный
+  stdio/Remote OAuth 2.1 сервер.
 - **Вынесенные ассеты:** внешние потребители встроенного UI передают
   `ClientFS: flintreact.FS()` или `flintvue.FS()` из
   `github.com/assurrussa/flint-assets/{react,vue}`.
@@ -51,7 +55,7 @@ go mod verify
 
 Если вы используете только `flint-assets`, этот шаг можно пропустить.
 
-Для собственного клиентского воркспейса примените автоматическую миграцию с
+Для собственного клиентского каталога примените автоматическую миграцию с
 устаревшего `file:flint-sdk.tgz` на npm-пакеты и пересоберите бандл:
 
 ```sh
@@ -63,8 +67,8 @@ npm run build
 ```
 
 Для Vue укажите `flint-ui/vue` и `@assurrussa/flint-vue@latest`. Новые
-воркспейсы поддерживают `npm run dev` (Vite HMR в `APP_ENV=local`) и
-auto-discovery каталогов `pagesDir`, `fieldsDir` и `widgetsDir`.
+клиентские каталоги поддерживают `npm run dev` (Vite HMR в `APP_ENV=local`) и
+автообнаружение директорий `pagesDir`, `fieldsDir`, `cellsDir` и `widgetsDir`.
 
 ## 4. Примените миграции и проверьте деплой
 

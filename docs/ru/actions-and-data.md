@@ -4,19 +4,55 @@ Flint закрывает повседневные операционные за�
 однотипных контроллеров: серверные действия над записями, предпросмотр команд,
 табличное редактирование, двухфазный импорт/экспорт CSV/XLSX и аудит с откатом.
 
-## Серверные действия (`flint.Action` и `flint.FormAction`)
+## Серверные действия (`Action`, `FormAction`, `.Effect`)
 
-Для публикации, архивации, выставления счёта или любой доменной операции
-объявите типизированное действие на ресурсе (или сгенерируйте заготовку через
+Для публикации, архивации, выставления счёта или отправки PDF-квитанции объявите
+типизированное действие на ресурсе (или сгенерируйте заготовку через
 `go run . flint:make:action PublishPost --form`):
 
-- **`flint.Action[T]`** — действие без параметров (или с подтверждением) для
-  одной записи или выбранной группы строк.
-- **`flint.FormAction[T, In]`** — действие с типизированной формой параметров
-  (например, причина отклонения или дата публикации), валидируемой на сервере.
-- **Изоляция и конкурентность:** перед выполнением сервер повторно проверяет
+- **`flint.Action[T]`** и **`flint.FormAction[T, In]`** — версионное обновление
+  записи или группы строк с явным белым списком изменяемых колонок `.Writes(...)`.
+  В модальном окне поддерживаются `Text`, `Textarea`, `Integer`, `Decimal`,
+  `Float`, `Date`, `DateTime`, `Color`, `Boolean`, `Tags`, `KeyValue`,
+  `JSONRepeater`, динамический поиск `fields.ChoiceLoader(...)` и загрузка файла
+  `fields.ActionFile(...)` (`flint.ActionFileValue`).
+- **`flint.EffectAction[T]`** и **`flint.FormEffectAction[T, In]`** (режим
+  `.Effect(...)`) — действие с побочным эффектом без мутации колонок модели:
+  возвращает `flint.ActionEffect` с уведомлением (`Notice`), локальным
+  редиректом (`RedirectURL`), скачиванием файла (`Download`) или `OperationID`
+  фоновой задачи.
+- **Изоляция и безопасность:** перед выполнением сервер повторно проверяет
   политику действия, скоуп строки и ревизию записи. В режиме `RolePreview` все
-  действия автоматически скрываются и блокируются.
+  действия (включая `.Effect`) скрываются и возвращают HTTP 403; в MCP
+  `.Effect`-действия помечаются `SideEffectOnly: true` и никогда не выполняются
+  на этапе dry-run предпросмотра.
+
+```go
+type SendReceiptInput struct {
+    Recipient string
+    DueDate   string
+}
+
+sendReceipt := flint.FormEffectAction[Order, SendReceiptInput]("send-receipt", "Отправить счёт").
+    Authorize(canSendReceipt).
+    Fields(
+        fields.Text("recipient", "Email получателя", fields.Required()),
+        fields.Date("due_date", "Срок оплаты"),
+    ).
+    Effect(func(ctx context.Context, order Order, in SendReceiptInput) (flint.ActionEffect, error) {
+        pdf, err := invoices.RenderPDF(ctx, order, in.DueDate)
+        if err != nil {
+            return flint.ActionEffect{}, err
+        }
+        return flint.ActionEffect{
+            Download: &flint.ActionDownload{
+                Filename:    fmt.Sprintf("order-%d.pdf", order.ID),
+                ContentType: "application/pdf",
+                Data:        pdf,
+            },
+        }, nil
+    })
+```
 
 Для вызова зарегистрированного действия со своей кастомной страницы используйте
 `flint.DescribeAction` на Go и компонент `RecordActionButton` в React/Vue.

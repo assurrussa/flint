@@ -283,6 +283,5 @@ The two-tab scenario [compares the draft SKU with the server value at
 390 px](catalog-conflict-react.png). Accepting the newer SKU updates the
 grid while the unsaved price remains in its own editor.
 
-For existing hosts, see [upgrading the extension SDK](extensions.md#upgrade-an-existing-client).
-To exercise the upgrade with a previous version of Catalog, run the
-[existing consumer check](../maintainers/consumer-upgrade.md).
+For existing hosts, see [upgrading the extension SDK](extensions.md#upgrade-an-existing-client)
+and run `make test-upgrade` when verifying upgrades against a prior revision.

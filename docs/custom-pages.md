@@ -14,7 +14,19 @@ For standard lists and forms that require no frontend build, follow
 
 Use the [embedded report](first-panel.md#add-a-reports-page-with-the-embedded-inertia-client)
 for a short message. When you need a custom layout, pair one server
-registration with one client component.
+registration (`flint.Page` or strongly typed `flint.PageWith[T]`) with one
+client component.
+
+```go
+func analyticsTyped(canView func(*web.Request) error) flint.Module {
+    return flint.PageWith(flint.PageOptions{
+        ID: "analytics", Path: "/analytics",
+        Title: "Analytics", Component: "Analytics", Authorize: canView,
+    }, func(r *web.Request) (map[string]any, error) {
+        return map[string]any{"daily": visits(r)}, nil
+    })
+}
+```
 
 ### Register a custom Vue Inertia page
 
@@ -199,13 +211,20 @@ async function approve(approveUrl: string) {
 ```
 
 Import these functions from `@assurrussa/flint-react` or `@assurrussa/flint-vue`.
-`notify` shows a temporary message. Send a persistent notification explicitly
-from Go with `panel.Inbox().Notify` when the [notification center](notification-center.md)
-is installed. Use `await confirmAction(options)` to request confirmation.
-For custom asynchronous work, call `const finish = beginProgress()` before the
-operation and `finish()` in a `finally` block. Refresh
-helpers request current server state. For an application-wide control, use
-the [header slot](modules.md#share-a-header-control) and its own shared props.
+`notify` shows a temporary message and accepts an optional inline `action` for
+**Toast Undo** (`notify({ type: 'info', message: 'Archived.', action: { label: 'Undo', onSelect: restore } })`).
+Send a persistent notification explicitly from Go with `panel.Inbox().Notify`
+when the [notification center](notification-center.md) is installed. Use
+`await confirmAction(options)` to request confirmation, and call
+`registerSearchCommands([{ id, title, group?, onSelect }])` to register custom
+actions in the `Cmd/Ctrl+K` command palette. For custom layouts and rich inputs,
+compose `Columns`, `Stack`, `DescriptionList`, `Card`, `EmptyState` and
+`FieldRenderer` (alongside `MarkdownEditor`, `CodeEditor`, `ColorField`,
+`TagsField`, `KeyValueField` and `JSONRepeaterField`). For custom asynchronous
+work, call `const finish = beginProgress()` before the operation and `finish()`
+in a `finally` block. Refresh helpers request current server state. For an
+application-wide control, use the [header slot](modules.md#share-a-header-control)
+and its own shared props.
 
 Run `make test-consumer` to exercise an [independent panel](../examples/starter/web/testdata/consumer/custom_pages.go)
 under `/office` with both packaged clients. Its [React](../examples/starter/web/testdata/consumer/pages/Analytics.tsx)

@@ -249,6 +249,19 @@ export function checkFlintBuildCalls(blocks, allowedOptions = flintBuildOptionKe
   }
 }
 
+export function checkPublicClientFS(file, blocks) {
+  if (file !== 'README.md' && !file.startsWith('docs/')) return
+  for (const { language, code, start } of blocks) {
+    if (language !== 'go' || code.includes('flint-doc:omit-client-fs')) continue
+    const clean = stripGoStringsAndComments(code)
+    for (const m of clean.matchAll(/\bflint\.New\s*\(\s*flint\.Config\s*\{([^}]*)\}/g)) {
+      if (!/\b(?:ClientFS|Vite)\s*:/.test(m[1])) {
+        throw new Error('flint.New(flint.Config{...}) must set ClientFS or Vite at line ' + (start + 1))
+      }
+    }
+  }
+}
+
 export function checkInlinePanelMethods(text, panelMethods) {
   if (!panelMethods?.size) return
   for (const [, method] of text.matchAll(/`panel\.([A-Z]\w*)\b/g)) {
@@ -447,6 +460,10 @@ function check() {
       for (const link of doc.links) {
         try {
           checkLink(file, link.href)
+          const resolved = target(file, link.href)
+          if (file.startsWith('docs/') && resolved?.file?.startsWith('maintainers/')) {
+            throw new Error('Public doc must not link into maintainers/')
+          }
           if (link.image && !link.text.trim()) throw new Error('Missing alternative text')
           links++
         } catch (error) {
@@ -458,6 +475,7 @@ function check() {
       blocks += doc.blocks.length
       for (const name of references(doc.blocks, names)) used.add(name)
       checkGoContracts(doc.blocks, structs, panelMethods)
+      checkPublicClientFS(file, doc.blocks)
       checkFlintBuildCalls(doc.blocks)
       checkInlinePanelMethods(raw, panelMethods)
       if (!file.startsWith('maintainers/')) checkCLIUsage(raw, doc.blocks, specs)

@@ -25,13 +25,20 @@ positional literals so newly added optional fields never break compilation.
 ### Panel, model, MCP and mutation literals
 
 Use keyed fields on `flint.Config`, unified `flint.Resource[T]` (or
-`flint.ModelOptions[T]` when kept separate) and `resource.Mutation`. Import MCP
-builders from `github.com/assurrussa/flint/mcp` and call `*flint.Panel`
-operations through `Records()`, `Access()`, `Auth()`, `Operations()`,
-`Appearance()`, `History()` and `Inbox()`:
+`flint.ModelOptions[T]` when kept separate) and `resource.Mutation`. Notice the
+two MCP packages have distinct roles:
+
+- `github.com/assurrussa/flint/mcp` (part of the core module) holds the public
+  projection, proposal and developer-metadata types.
+- `github.com/assurrussa/flint/integrations/mcp` (separate optional adapter at
+  `v0.1.0`) provides the stdio and Remote OAuth 2.1 MCP server module
+  (`flintmcp.New`, `flintmcp.Remote`, `flint:mcp`).
+
+Call `*flint.Panel` operations through its seven sub-facades (`Records()`,
+`Access()`, `Auth()`, `Operations()`, `Appearance()`, `History()` and `Inbox()`):
 
 ```go
-panel := flint.Config{BasePath: "/office", Client: flint.React}
+panel := flint.Config{BasePath: "/office", Client: flint.React, ClientFS: flintreact.FS()}
 options := flint.ModelOptions[Invoice]{Scope: scope, Authorize: authorize}
 input := resource.Mutation{Snapshot: snapshot, Values: values}
 ```
@@ -74,8 +81,10 @@ opening traffic.
 ### Generators
 
 Generators for pages and widgets (`flint:make:page`, `flint:make:widget`)
-require an explicit `--auth` flag (`host`, `rbac` or `panel`). See
-[CLI commands](cli.md) and [CHANGELOG](../CHANGELOG.md#breaking-changes) for
+require an explicit `--auth` flag (`host`, `rbac` or `panel`). New installations
+can also run `go run github.com/assurrussa/flint/cmd/flint install` before
+wiring Flint into `main.go`, and scaffold cell renderers with `flint:make:cell`.
+See [CLI commands](cli.md) and [CHANGELOG](../CHANGELOG.md#breaking-changes) for
 the full command list and recent API cleanups.
 
 ## Update the Go modules

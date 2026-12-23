@@ -91,9 +91,15 @@ If your site already has its own sign-in page, continue with
 
 #### Register independent authentication
 
-Replace `main.go` with the [complete entry point](../testdata/first-login/main.go)
-using prebuilt `github.com/assurrussa/flint-assets/{react,vue}` (or run
-`go run . flint:install` once Flint is registered to scaffold `internal/panel/panel.go`):
+Before wiring Flint into `main.go`, you can scaffold `internal/panel/panel.go`
+directly with the standalone CLI:
+
+```sh
+go run github.com/assurrussa/flint/cmd/flint install --client=react --auth=independent
+```
+
+Or replace `main.go` with the [complete entry point](../testdata/first-login/main.go)
+using prebuilt `github.com/assurrussa/flint-assets/{react,vue}`:
 
 <!-- source: testdata/first-login/main.go | package main -->
 ```go
@@ -209,24 +215,25 @@ current local commit against a local file proxy without `replace`.
 [Build your first page](first-panel.md) with pure Go, then grow only where needed:
 
 1. **Built-in UI (Go-only).** Declare standalone grids, forms or [model resources](#add-products-to-the-same-panel) using `flint-assets` with zero frontend build.
-2. **Go modules & generators.** Scaffold resources, grids, forms, actions or modules with Artisan:
+2. **Go modules & generators.** Scaffold resources, grids, forms, actions, cells or modules with Artisan:
    - `go run . flint:make:module --auth=host Catalog`
    - `go run . flint:make:resource Product`
    - `go run . flint:make:grid SalesReport --auth=host`
    - `go run . flint:make:form InvitePartner --auth=host`
    - `go run . flint:make:action ApproveOrder --form`
    - `go run . flint:make:relation-manager OrderItems`
+   - `go run . flint:make:cell StatusBadge --client=react`
 3. **Custom React or Vue UI with Vite HMR.** Scaffold a client workspace and develop locally with hot module reload:
 
 ```sh
-go run . flint:install --client=react --ui
+go run github.com/assurrussa/flint/cmd/flint install --client=react --ui
 cd flint-ui/react
 npm install
 npm run dev
 ```
 
-Pass `--client=vue` for Vue (or run `go run github.com/assurrussa/flint/cmd/flint-ui -client react`
-before the host boots). In `APP_ENV=local`, set `Config.Vite = vite.New("flint-ui/react")`
+Pass `--client=vue` for Vue (or run `go run . flint:install --client=vue --ui`
+once Flint is registered). In `APP_ENV=local`, set `Config.Vite = vite.New("flint-ui/react")`
 so Vite serves live HMR updates without building `dist/`. Before deploying to
 production, typecheck and build:
 
@@ -282,8 +289,9 @@ your application calls `app.Serve` directly, see
 ### Keep list policies efficient
 
 Share directory lookups [within one request](access.md#measure-list-policies)
-while checking each record's access independently. For large tables,
-[profile query plans and pagination strategies](../maintainers/client-profile.md#profile-an-order-list).
+while checking each record's access independently. For large tables, check your
+composite index prefixes with `go run . flint:doctor --index-prefix=...` and
+choose [cursor pagination](datagrid.md#pagination) when deep offset scans grow slow.
 
 ## Add products to the same panel
 

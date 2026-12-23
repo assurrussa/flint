@@ -52,14 +52,14 @@ including the boundary with the standalone DataGrid.
 Run from the repository root with a temporary directory for the profile.
 
 ```sh
-go test -count=1 -run 'Resumable|RichTextCompletion|CompleteRichTextUpload' .
+go test -count=1 -run 'Resumable|RichTextCompletion|CompleteRichTextUpload' ./e2etest
 go test -count=1 -coverprofile="$TMPDIR/crud.cover" ./internal/modules/crud
 go tool cover -func "$TMPDIR/crud.cover" | grep resumable.go
 go test -count=1 ./internal/laravelmodel
 ```
 
 The separate CRUD run covered all 37 statements in `resumable.go`.
-[Public tests](../public_upload_test.go) and the [gallery fixture](../internal/modules/crud/gallery_test.go)
+[Public tests](../e2etest/public_upload_test.go) and the [gallery fixture](../internal/modules/crud/gallery_test.go)
 compare declarations with admission, mutate both results and repeat the
 calls. [Internal tests](../internal/modules/crud/resumable_internal_test.go)
 exercise overlapping capabilities and missing row authorization.

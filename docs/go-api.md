@@ -14,7 +14,11 @@ and links to the type that declares it.
 ## Build a panel
 
 ```go
-cfg := flint.Config{LoginURL: "/staff/sign-in", Authorize: authorizeStaff}
+cfg := flint.Config{
+    ClientFS:  flintreact.FS(),
+    LoginURL:  "/staff/sign-in",
+    Authorize: authorizeStaff,
+}
 panel := flint.New(cfg, flint.Shell(support())...)
 ```
 
@@ -49,16 +53,44 @@ in a custom panel handler. Check for an empty action URL before rendering it.
 
 ## Bind a model
 
-[Model](../reference/go/flint.md#model) pairs a
-[Resource](../reference/go/flint.md#resource) with
-[ModelOptions](../reference/go/flint.md#modeloptions). Pass the registration
+[Model](../reference/go/flint.md#model) binds a unified
+[Resource](../reference/go/flint.md#resource) (optionally paired with a separate
+[ModelOptions](../reference/go/flint.md#modeloptions)). Pass the registration
 to [CRUD](../reference/go/flint.md#crud) once. See [the product tutorial](resources.md).
+
+Most resources need only `github.com/assurrussa/flint` and
+`github.com/assurrussa/flint/resource/fields`: the root `flint` package re-exports
+common resource types (`flint.Operation`, `flint.FieldPolicy`, `flint.Presentation`,
+`flint.FormLayout`, `flint.FormTab`, `flint.FormSection`, `flint.GridView`,
+`flint.Choice`, `flint.Badge`, `flint.SummaryKind`, `flint.TrashedMode`),
+operation constants (`flint.OpList` through `flint.OpForceDelete`), sentinel
+errors (`flint.ErrForbidden`, `flint.ErrNotFound`, `flint.ErrConflict`),
+`flint.AllRows[T]`, and `flint.ProfileFieldsFromForm` / `flint.ProfileSectionFromForm`.
+In `resource/fields`, `fields.EditableFields(...)` and `fields.Merge(...)` group
+writable form fields without repeating `fields.Editable()`, `fields.ColSpan(n)` /
+`fields.ColSpanFull()` control desktop form grid widths, and `fields.Summarize(...)`
+adds server-computed table footer totals.
 
 - [resource/fields](../reference/go/resource-fields.md) builds field definitions and options.
 - [resource](../reference/go/resource.md) defines operations, presentation and record contracts.
 - [crud](../reference/go/crud.md) supplies typed filters for model sources.
 - [datagrid](../reference/go/datagrid.md) and its [Laravel adapter](../reference/go/datagrid-laravel.md) support standalone lists.
 - [dashboard](../reference/go/dashboard.md) builds widgets and actions.
+
+## Sub-facades on `*flint.Panel`
+
+Call panel services from Go handlers, commands or queue workers through seven
+typed sub-facades:
+
+| Sub-facade | Primary operations |
+| --- | --- |
+| `panel.Records()` | `List`, `Read`, `Count`, `Create`, `ReadForUpdate`, `Update`, `RunAction`, `RunBulkAction`, `PreviewImport`, `ApplyImport` |
+| `panel.Access()` | `Check`, `Evaluate`, `Read`, `Change`, `CreateRole`, `AssignRole`, `Start`, `Stop`, `WaitReady`, `Status`, `WatchChanges` |
+| `panel.Auth()` | `MailReady`, `ReadySSO`, `RunMail`, `RunMailCleanup`, `SSOCallbackPath`, `SessionMiddleware`, `RealtimeIdentity`, `ReadRealtimeSession` |
+| `panel.Operations()` | `QueueExport`, `OpenExport`, `List`, `Read`, `MarkRead`, `Dismiss` |
+| `panel.Appearance()` | `Read`, `Save` |
+| `panel.History()` | `Read`, `Compare`, `PreviewRestore`, `Restore`, `AuditEvents` |
+| `panel.Inbox()` | `Notify`, `Queue`, `Contact`, `ResolvePreference`, `SetPreference` |
 
 ## Work outside a page request
 

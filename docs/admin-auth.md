@@ -152,17 +152,21 @@ uses the verified session principal and accepts no account ID from the form.
 
 ```go
 editor := &flint.ProfileEditor{
-    Fields: []flint.ProfileField{
-        {Key: "patronymic", Label: "Patronymic", Labels: map[string]string{"ru": "Отчество"}},
-        {Key: "job_title", Label: "Job title", Required: true},
-    },
+    Fields: flint.ProfileFieldsFromForm(
+        form.Text("patronymic", "Patronymic"),
+        form.Text("job_title", "Job title").Hint("Shown in internal directory."),
+    ),
     Load: loadDetails, Validate: validateDetails, Save: saveDetails,
 }
-panel := flint.New(flint.Config{},
+panel := flint.New(flint.Config{ClientFS: flintreact.FS()},
     flint.IndependentAuth(flint.IndependentAuthConfig{Profile: editor}),
     flint.Settings(),
 )
 ```
+
+`flint.ProfileFieldsFromForm(...)` and `flint.ProfileSectionFromForm(...)` reuse
+the standard `form.*` fluent builders directly; explicit `[]flint.ProfileField`
+structs (including per-locale `Labels`) remain supported as well.
 
 For independent accounts Flint prepends the display name. It keeps an
 unset name empty even when the menu displays the email as a fallback.
@@ -262,7 +266,10 @@ Cleanup resumes when the application restarts. Backups and
 prior database log records follow the database's retention policy. Operations
 requiring email are unavailable while mail is disabled.
 
-Pass `authmail.Laravel("resend")` or `authmail.Laravel("ses")` to
+Pass `authmail.Laravel("resend")`, `authmail.Laravel("ses")`,
+`authmail.Laravel("smtp")` (for standard SMTP / local Mailpit),
+`authmail.Laravel("log")` (local development and tests only), or
+`authmail.Transport(t)` (wrapping a ready Laravel `mail.Transport`) to
 `flint.AdminSecurityConfig.Mail`. When `Auth().RunMail` starts, Flint uses
 the application's Laravel configuration to prepare the built-in transport
 and sender address. It bypasses the mailer registry, so a host override
@@ -449,7 +456,7 @@ import `github.com/assurrussa/flint/integrations/oidc`, construct `oidc.New(work
 with your confidential client settings, and append it to `accounts.Providers`.
 This keeps the original adapter, MFA, mail and recovery settings.
 
-<!-- source: admin_sso_providers_test.go | func addWorkLogin -->
+<!-- source: e2etest/admin_sso_providers_test.go | func addWorkLogin -->
 ```go
 func addWorkLogin(accounts flint.IndependentAuthConfig, work flint.AdminSSO) flint.IndependentAuthConfig {
     accounts.Providers = append(slices.Clone(accounts.Providers),
@@ -602,6 +609,9 @@ cookies and proofs out of that warning. The SDK reports several conditions as
 a failed storage operation or a provider outage. Check the writer database
 and provider availability if fresh logins also fail.
 
+<details>
+<summary>Security &amp; transport invariants: AuthHub token rotation and browser verification</summary>
+
 The [AuthHub client](https://github.com/assurrussa/gossoclient/tree/v0.7.0)
 claims a refresh token before contacting the issuer. An interruption between
 that claim and the final write can leave `refresh_state=claimed`. Discovery
@@ -614,21 +624,12 @@ exit or a failed commit can still interrupt rotation. Never reset a claim to
 
 Run `make test-sso` with the Starter browser dependencies and Chromium
 installed. This runs React and Vue against disposable SQLite databases, the
-standard AuthHub adapter and a local HTTPS OIDC issuer. The issuer signs
-a one-minute ID token for a one-hour session. After 30 seconds in the editor
-the test verifies real token rotation, a concurrent submission, stale CSRF,
-a section conflict, permission revocation and sign-in as another administrator.
-It disables inbox polling to make the save trigger renewal. It checks
-the persisted revision, audit actor and version count. A second case cancels
-the incoming request during rotation and verifies the next request succeeds.
-A third interrupts the SDK's SQLite commit after rotation and checks that repeated
-visits stay blocked until explicit sign-in. No external
-AuthHub tenant or credentials are required. A separate browser test runs
-both adapters at `/office`, links two identities from Account, signs in
-through each, then removes one link and verifies the remaining login.
-Another starts with OIDC discovery offline and interrupts a token exchange
-after setup. Both failures show the affected provider and let the user
-return to sign-in, choose a working method and reach the original page.
+standard AuthHub adapter and a local HTTPS OIDC issuer, verifying live token
+rotation, concurrent submission, stale CSRF, section conflict, permission
+revocation, multi-provider link/unlink, and discovery outage recovery without
+external credentials.
+
+</details>
 
 Flint keeps security audit events and logs a shared operation ID. Audit and
 delivery records are stored in the installation database. Apply your own

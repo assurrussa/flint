@@ -53,25 +53,80 @@ export default defineConfig(() => flintBuild('react', {
 ```sh
 go run . flint:make:page Analytics --auth=host --client=both
 go run . flint:make:field StockCode --client=both
+go run . flint:make:cell StatusBadge --client=both
 go run . flint:make:widget Revenue --auth=rbac --client=both
 ```
 
-## 4. Go-объявление кастомной страницы
+## 4. Go-объявление кастомной страницы (`Page` и `PageWith`)
+
+Используйте `flint.PageWith[T]` для строго типизированного загрузчика данных
+(или `flint.Page` с `Load: func(*web.Request) (any, error)`):
 
 ```go
+type AnalyticsData struct {
+    Daily      []int  `json:"daily"`
+    MetricsURL string `json:"metricsUrl"`
+}
+
 func AnalyticsPage(authorize func(*web.Request) error) flint.Module {
-    return flint.Page(flint.PageOptions{
+    return flint.PageWith(flint.PageOptions{
         ID:        "app.analytics",
         Path:      "/analytics",
         Component: "Analytics",
         Title:     "Аналитика",
         Icon:      "dashboard",
         Authorize: authorize,
-        Load: func(r *web.Request) (any, error) {
-            return map[string]any{"summary": loadSummary(r.Context())}, nil
-        },
+    }, func(r *web.Request) (AnalyticsData, error) {
+        return AnalyticsData{
+            Daily:      loadVisits(r.Context()),
+            MetricsURL: flint.PanelURL(r, "/analytics/metrics"),
+        }, nil
     })
 }
+```
+
+### Компонент страницы в React и Vue
+
+Ниже приведены компилируемые примеры из `testdata/first-login/analytics/`.
+Для раскладки и богатых контролов используйте `Columns`, `Stack`,
+`DescriptionList`, `Card`, `FieldRenderer`, `panelRequest`, `notify` (с кнопкой
+**Undo**) и `registerSearchCommands` для добавления команд в палитру `Cmd/Ctrl+K`.
+
+**React (`pages/Analytics.tsx`):**
+
+<!-- source: testdata/first-login/analytics/Analytics.tsx -->
+```tsx
+import type { PageProps } from '@assurrussa/flint-react'
+
+type Counts = { daily: number[], metricsUrl: string }
+
+export default function Analytics({ page, data }: PageProps<Counts>) {
+  return <>
+    <h1>{page.title}</h1>
+    <ol aria-label="Daily visits">
+      {data.daily.map((count, day) => <li key={day}>{count}</li>)}
+    </ol>
+  </>
+}
+```
+
+**Vue (`pages/Analytics.vue`):**
+
+<!-- source: testdata/first-login/analytics/Analytics.vue -->
+```vue
+<script setup lang="ts">
+import type { PageProps } from '@assurrussa/flint-vue'
+
+type Counts = { daily: number[], metricsUrl: string }
+defineProps<PageProps<Counts>>()
+</script>
+
+<template>
+  <h1>{{ page.title }}</h1>
+  <ol aria-label="Daily visits">
+    <li v-for="(count, day) in data.daily" :key="day">{{ count }}</li>
+  </ol>
+</template>
 ```
 
 Страница с `Title` попадает в боковое меню автоматически; чтобы скрыть её из

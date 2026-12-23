@@ -17,7 +17,7 @@ authentication, validation, database transactions and business logic.
 ## Start here
 
 Requires Go 1.27.5 and Laravel Go v0.5.0. React 19 and Vue 3.5 clients have full
-feature and SDK parity (263 exports each). Prebuilt client bundles live in the
+feature and SDK parity (285 exports each). Prebuilt client bundles live in the
 zero-dependency `github.com/assurrussa/flint-assets` module so Go-only apps need
 no Node.js build.
 
@@ -34,11 +34,13 @@ you need at `v0.1.0`.
 
 ## Add Flint to a Laravel Go application
 
-Install `flint` and `flint-assets` (or run `go run . flint:install`), keep your
-site's login route, and provide an explicit staff admission policy:
+Install `flint` and `flint-assets` (or scaffold directly before wiring Flint with
+`go run github.com/assurrussa/flint/cmd/flint install`), keep your site's login
+route, and provide an explicit staff admission policy:
 
 ```go
 panel := flint.New(flint.Config{
+    ClientFS:  flintreact.FS(),
     LoginURL:  "/staff/sign-in",
     Authorize: policies.PanelPrincipal,
 }, flint.Shell()...)
@@ -82,10 +84,12 @@ See [Posts with your own handlers](docs/standalone-forms.md).
 When you want conventional resource screens, [declare a typed model resource](docs/resources.md)
 with unified `flint.Model[T](flint.Resource[T]{...})`: explicit fields
 (`Text`, `Select`, `KeyValue`, `Color`, lazy `Markdown`/`Code`, `JSONRepeater`,
-`Tags`, `RichText`, files), multi-value `WhereIn` filters, rich `When` rules,
-native relationships (`BelongsTo` with `+ Create` modal, `BelongsToMany` with
-editable `PivotFields`), scopes, policies and per-actor/per-record dynamic field
-visibility (`AuthorizeFields` / `AuthorizeRecordFields`). See the
+`Tags`, `RichText`, files, `ColSpan`, `Summarize` table totals), multi-value
+`WhereIn` filters, rich `When` rules, 3-mode `SoftDelete` with `ForceDelete`,
+two-mode record actions (`.Writes(...)` and `.Effect(...)`), native relationships
+(`BelongsTo` with `+ Create` modal, `BelongsToMany` with editable `PivotFields`,
+`MorphToSelect`, `MorphMany`), scopes, policies and per-actor/per-record dynamic
+field visibility (`AuthorizeFields` / `AuthorizeRecordFields`). See the
 [posts tutorial](docs/posts-tutorial.md) or
 [Order fields by role and organization](docs/organization-fields.md).
 
@@ -112,14 +116,16 @@ Browse the [complete English guide](docs/index.md), the
 
 ## Build a panel with custom components
 
-Scaffold a React or Vue workspace with `go run . flint:install --ui`, run
-`npm run dev` for Vite HMR in `APP_ENV=local`, and drop pages, fields, cells or
-widgets into `pages/`, `fields/`, `cells/` and `widgets/` for auto-discovery.
-Build dashboards and custom screens with zero-dependency `<Chart>`, `<MetricCard>`,
-`Card`, `Popover`, `DropdownMenu`, `EmptyState`, `Skeleton`, open SVG icons
-(`registerIcons` / `Config.Icons`) and standalone `notify()` / `confirmAction()`.
-See [Client SDK](docs/sdk.md#prepare-and-build) and the
-[component gallery](docs/component-gallery.md).
+Scaffold a React or Vue workspace with `go run github.com/assurrussa/flint/cmd/flint install --ui`
+(or `go run . flint:install --ui`), run `npm run dev` for Vite HMR in `APP_ENV=local`,
+and drop pages, fields, cells or widgets into `pages/`, `fields/`, `cells/` and
+`widgets/` for auto-discovery. Build dashboards and custom screens with layout
+primitives (`Columns`, `Stack`, `DescriptionList`), `FieldRenderer`, zero-dependency
+`<Chart>`, `<MetricCard>`, `Card`, Top-Layer `Popover`/`DropdownMenu`, `EmptyState`,
+`Skeleton`, open SVG icons (`registerIcons` / `Config.Icons`), custom `Cmd+K`
+commands (`registerSearchCommands`) and standalone `notify()` (with Toast Undo
+actions) / `confirmAction()`. See [Client SDK](docs/sdk.md#prepare-and-build)
+and the [component gallery](docs/component-gallery.md).
 
 ## Call panel operations from Go
 

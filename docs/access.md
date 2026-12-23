@@ -25,7 +25,10 @@ panel. Only an eligible manager may receive the initial grant. Both checks
 read the writer so they work before any Flint assignments exist.
 
 ```go
-panel := flint.New(flint.Config{LoginURL: "/staff/sign-in"},
+panel := flint.New(flint.Config{
+    ClientFS: flintreact.FS(),
+    LoginURL: "/staff/sign-in",
+},
     flint.Dashboard(),
     flint.Access(flint.AccessConfig{
         Policies:              &flint.AccessPolicies{Admission: admitStaff},
@@ -182,8 +185,8 @@ Use the scoped context supplied by Laravel. Background work derived from that
 context can share its values. The example denies socket access because renewable
 leases require their own freshness checks.
 
-Run the [staff directory example](../access_external_example_test.go) with
-`go test . -run '^ExampleAccessPolicies_externalStaff$' -count=1`.
+Run the [staff directory example](../e2etest/access_external_example_test.go) with
+`go test ./e2etest -run '^ExampleAccessPolicies_externalStaff$' -count=1`.
 
 ### Use Laravel Go policies
 
@@ -231,7 +234,7 @@ Flint so callers can distinguish an outage from a denial. The adapter does
 not replace panel admission, resource scopes or per-operation checks.
 
 Run the HTTP, direct Go and queue example with
-`go test . -run '^TestAuthorizeModelForHTTPGoAndWorker$' -count=1`.
+`go test ./e2etest -run '^TestAuthorizeModelForHTTPGoAndWorker$' -count=1`.
 
 A host that already uses an ACL can return permitted scopes for selected keys through `AccessConfig.Policies.ByPermission`. A normal denial returns `AccessDeny`. To own the whole membership and role catalogue, provide an `AccessSource` that maps the host's data into Flint snapshots. Each installation defines its identity and permission mappings explicitly.
 
@@ -378,11 +381,20 @@ Flint session. After recovery, the same session can use the remaining
 permissions. This assumes the account and session store remain reachable
 and the session has not expired.
 
-Run `go test . -run '^TestAccessReplica' -count=1` to exercise two panel
+Run `go test ./e2etest -run '^TestAccessReplica' -count=1` to exercise two panel
 instances with a shared SQLite access catalogue, a separate business
 database and controlled notification delivery. The tests also cover an
 [export grant revoked while the list is open](background-operations.md#revoke-export-access-with-an-open-list).
 The outage test uses a switchable access source and a real independent browser session.
+
+<details>
+<summary>Security &amp; transport invariants for Access snapshots and external catalogues</summary>
+
+- **RCU snapshot lifetime:** Each HTTP request or direct Go call keeps the single immutable generation acquired at entry; revocations apply when a process installs the next generation.
+- **External `AccessSource` / `AccessManager`:** `Apply` must verify the actor, reject stale generations, preserve at least one global manager, treat `AccessCreateRole` as insert-only, and preserve dormant permission keys until explicitly removed via `RemoveDormantPermissions`.
+- **Fail-closed outages:** With positive `MaxAge`, expired snapshots return HTTP 503 (`ErrAccessUnavailable`) rather than falling back to allow; authoritative catalogue writes read and mutate the writer directly.
+
+</details>
 
 ## Observe administrator trash and restore
 

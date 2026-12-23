@@ -64,10 +64,15 @@ func products() flint.Registration {
 - `Searchable` makes the product name available for text search.
 - `Sortable` lets the user change the order by price.
 - `Filterable` offers a filter for active and inactive products.
+- `fields.EditableFields(...)` and `fields.Merge(...)` let you mark a group of
+  form fields writable in one call while keeping read-only columns fail-closed;
+  `fields.ColSpan(2)` / `fields.ColSpanFull()` span multiple form columns on
+  desktop, and `fields.Summarize(flint.SummarySum)` adds server-computed table
+  totals.
 - `RevisionColumn` lets the server reject an edit based on stale data.
   Every writer, including jobs and external import tools, must advance it.
-- `SoftDelete` enables [trash and restore](datagrid.md#resource-trash) using
-  the existing deletion timestamp.
+- `SoftDelete` enables [3-mode trash, restore and optional `ForceDelete`](datagrid.md#resource-trash)
+  using the existing deletion timestamp (direct field or embedded struct).
 
 The catalog uses a [revision column](resource-modules.md). If you have no
 revision column, review the [snapshot requirements](relation-forms.md#edit-without-a-revision-column)
@@ -161,7 +166,7 @@ adding UI methods to the model.
 ### Extend the product catalogue
 
 1. To select a category, add `flint.BelongsTo[models.Product]` to
-   `ModelOptions.Relations`. The [product example](../examples/laravel-resource/admin/products.go)
+   `Resource.Relations` (or `ModelOptions.Relations`). The [product example](../examples/laravel-resource/admin/products.go)
    uses the model's native relation and excludes categories in the trash.
 2. Put `name`, `price` and `active` on a Product tab and `category` on a
    Catalogue tab using [Presentation.Tabs](resource-forms.md). Both forms

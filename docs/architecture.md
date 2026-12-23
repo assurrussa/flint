@@ -43,8 +43,6 @@ one web contract (`internal/panelweb`) and identity contract (`internal/panel`).
 The public `flint/crud` package provides typed model filters (including
 `crud.In` for SQL `WHERE IN` filters).
 
-The [module extraction walkthrough](../maintainers/walkthrough.md) maps public entry points to their implementations and describes how to verify registration, access decisions and queued data across upgrades.
-
 ## Contracts to preserve when changing adapters
 
 | Boundary | Stable behavior | Executable example |
@@ -141,11 +139,3 @@ one section through [`flint.EditSection`](custom-pages.md#save-a-resource-sectio
 ## Schema ownership
 
 One naming policy supplies the physical names used by Flint migrations and repositories. The panel resolves the prefix at registration from `Config.TablePrefix`, the Laravel environment variable `FLINT_TABLE_PREFIX`, or the default `flint_`. Choose the prefix before migrating the database. An explicit schema move is required to change it later. Prefer the standard names for upgrading an existing installation.
-
-## Implementation sequence
-
-1. **Panel identity and configuration.** Resolve the principal once, preserve Laravel-host preferences and support custom identity sources. Centralize Flint table names and provide a runnable starter environment template.
-2. **Server module packages.** Place the Go modules under `internal/modules`. Keep the host-facing constructors in the root package. Verify that both embedded clients and an independent Go consumer compile and run.
-3. **Independent Flint sign-in.** Install `flint.IndependentAuth(...)` to provision admins without a host `users` record. Bare Laravel routes use an encrypted, host-only cookie scoped to `/admin` and a dedicated database session for identity, CSRF and Inertia flash. The server revokes that session at logout and expires idle sessions after 120 minutes. Installations can still use the host session. An explicit association between account catalogs is a separate integration.
-4. **Transport-independent use cases.** Start with project appearance and resource updates. A use case accepts a trusted participant and an operation command. It decides authorization, revision, state change and transaction outcomes. HTTP, RPC and event adapters map requests and results. Host-specific business actions can use the same pattern through the host's own application code.
-5. **Roles, permissions and RCU.** Add opt-in cached snapshots for admin membership, roles and effective permissions. Publish a complete generation and use one generation per decision. Apply revocations when each process installs the new generation. Ordinary permission checks use the local snapshot, while management checks the authoritative catalogue. Verify session validity independently and re-evaluate permission for each protected command on a long-lived connection.

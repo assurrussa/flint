@@ -9,9 +9,13 @@
 ## Контекст приложения и личность (`Principal`)
 
 Внутри зарегистрированного приложения Laravel Go панель можно получить из
-контекста через `flint.From(ctx)`. Перед вызовом любой операции привяжите
-подтверждённую личность (`flint.Principal`) к контексту приложения с помощью
-`flint.WithPrincipal`:
+контекста через `flint.From(ctx)`. Для сокращения числа импортов корень `flint`
+реэкспортирует основные типы ресурсов (`flint.Operation`, `flint.OpList`..`flint.OpForceDelete`,
+`flint.AllRows`, `flint.ErrForbidden`, `flint.ErrNotFound`, `flint.ErrConflict`,
+`flint.Presentation`, `flint.FormLayout`, `flint.Choice`, `flint.Badge`,
+`flint.SummaryKind`, `flint.TrashedMode`). Перед вызовом любой операции
+привяжите подтверждённую личность (`flint.Principal`) к контексту приложения с
+помощью `flint.WithPrincipal`:
 
 ```go
 func productDetail(

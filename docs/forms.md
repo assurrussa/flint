@@ -54,8 +54,13 @@ digits, underscores or hyphens. Field keys must be unique.
 | `form.Number("fee", "Fee")` | Decimal string such as `"12.50"` | Empty string |
 | `form.Date("day", "Review date")` | `YYYY-MM-DD` | Empty string |
 | `form.Time("at", "Review time")` | `HH:MM` or `HH:MM:SS` | Empty string |
+| `form.DateTime("publish_at", "Publish at")` | `YYYY-MM-DDTHH:MM` | Empty string |
+| `form.Color("accent", "Accent color")` | `#rrggbb` | Empty string |
 | `form.Checkbox("featured", "Featured")` | Boolean | `false` |
 | `form.Select("status", "Status", choices...)` | String | Empty string |
+| `form.MultiSelect("roles", "Roles", choices...)` | `[]string` | Empty slice |
+| `form.Tags("tags", "Tags")` | `[]string` | Empty slice |
+| `form.KeyValue("meta", "Metadata")` | `map[string]string` | Empty map |
 
 For a select, provide at least one choice. Use a unique value and a visible
 label for each option. The client keeps a retired stored value visible
