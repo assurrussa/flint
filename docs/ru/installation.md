@@ -1,13 +1,14 @@
 # Установка и быстрый старт
 
-Руководство рассчитано на Flint `v1.0.0`, Go `1.27.5` и Laravel Go `v0.5.0`.
-Выберите подходящий сценарий старта:
+Руководство рассчитано на предрелизный кандидат Flint `v1.0.0-rc.3`, Go `1.27.5` и
+Laravel Go `v0.5.0` (более ранний опубликованный тег — `v1.0.0-rc.1` для
+Laravel Go `v0.4.0`). Выберите подходящий сценарий старта:
 
 | Задача | Что потребуется |
 | --- | --- |
 | [Новый проект за 5 минут (SQLite)](#новый-проект-без-логина-на-сайте) | Git и Go (без Node.js и без внешнего PostgreSQL) |
 | [Встроить в существующий сайт](#существующий-сайт-с-политикой-сотрудников) | Текущая сессия Laravel, страница входа и политика допуска |
-| [Посмотреть панель локально](#локальный-предпросмотр-из-репозитория) | Git, Go и Make |
+| [Посмотреть панель локально](#локальный-предпросмотр-из-репозитория) | Git, Go, Node.js 24 и Make |
 
 React используется по умолчанию; переключение на Vue не меняет Go-код ресурсов
 и страниц. Предсобранные клиенты React 19 и Vue 3.5 поставляются отдельным
@@ -19,13 +20,15 @@ Go-модулем `github.com/assurrussa/flint-assets` без внешних з�
 Чтобы быстро оценить интерфейс без интеграции в свой проект:
 
 ```sh
-git clone --branch v1.0.0 https://github.com/assurrussa/flint.git
+git clone https://github.com/assurrussa/flint.git
 cd flint
 make deps ui-build
 make minimal-vue
 ```
 
-Для React выполните `make minimal-react`. В консоли появятся локальный адрес и
+После публикации тега `v1.0.0-rc.3` можно добавить `--branch v1.0.0-rc.3` в
+`git clone`. Для React выполните `make minimal-react`. В консоли появятся
+локальный адрес и
 временный пароль. Полный демо-проект с ролями, каталогом, очередями и загрузками
 описан в [examples/starter](../../examples/starter/README.md#run-the-example).
 
@@ -44,24 +47,40 @@ cp .env.example .env
 
 ```dotenv
 APP_URL=http://127.0.0.1:8000
-DB_CONNECTION=sqlite
-DB_DATABASE=database/shop.sqlite
+DATABASE_URL=sqlite:./database/shop.sqlite
 SESSION_DRIVER=database
+```
+
+Зарегистрируйте `sqlite.Driver` в `bootstrap/app.go` (шаблон `laravel/go` по
+умолчанию подключает только PostgreSQL):
+
+```go
+package bootstrap
+
+import (
+    "go.laravel.com/db"
+    "go.laravel.com/db/postgres"
+    "go.laravel.com/db/sqlite"
+)
+// В Options(): Drivers: []db.Driver{sqlite.Driver, postgres.Driver},
 ```
 
 Сгенерируйте ключ приложения и установите модули Flint и `flint-assets`:
 
 ```sh
 go run . key:generate
-go get github.com/assurrussa/flint@v1.0.0
-go get github.com/assurrussa/flint-assets@v1.0.0
+go get github.com/assurrussa/flint@v1.0.0-rc.3
+go get github.com/assurrussa/flint-assets@v1.0.0-rc.3
 go list -m github.com/assurrussa/flint go.laravel.com
 ```
 
-Ожидаемые версии: `github.com/assurrussa/flint v1.0.0` и
-`go.laravel.com v0.5.0`. Опциональные адаптеры (GoUploads, MediaResizer, MCP,
+Ожидаемые версии: `github.com/assurrussa/flint v1.0.0-rc.3` и
+`go.laravel.com v0.5.0`. `v1.0.0-rc.3` — целевой предрелизный кандидат (в
+отличие от уже опубликованного тега `v1.0.0-rc.1` для Laravel Go `v0.4.0`, где
+ещё не было модуля `flint-assets`; до публикации тега используйте локальный
+checkout или прокси). Опциональные адаптеры (GoUploads, MediaResizer, MCP,
 Analytics, AuthHub, OIDC, NotifyHub, Locks) устанавливаются отдельно на теге
-`v0.1.0` ([подробнее об интеграциях](integrations.md)).
+`v0.1.0-rc.3` ([подробнее об интеграциях](integrations.md)).
 
 ### Регистрация панели с независимым входом
 
@@ -110,6 +129,7 @@ func main() {
 Выполните миграции, создайте первого владельца и запустите сервер:
 
 ```sh
+mkdir -p database
 go mod tidy
 go run . migrate
 go run . flint:admin:create owner@example.test
@@ -188,4 +208,4 @@ go run . flint:doctor --strict --json
 | Редирект на несуществующий `/login` | Не указан `Config.LoginURL` | Задайте маршрут входа вашего сайта в `LoginURL`. |
 | Авторизованный пользователь видит 403 | Политика `Authorize` отклонила `flint.Principal` | Проверьте `Namespace`, `Subject` и проверку роли сотрудника в политике хоста. |
 | `flint:admin:create is unavailable` | Включён режим логина хоста | Войдите через сайт или подключите `flint.IndependentAuth()` и прогоните миграции. |
-| Ошибка старта с кастомным клиентом | В `flint-manifest.json` нет нужной страницы или редактора | Обновите `@assurrussa/flint-{react,vue}` и пересоберите `dist/`. |
+| Ошибка старта с кастомным клиентом | В `flint-manifest.json` нет нужной страницы или редактора | Обновите `@assurrussa/flint-{react,vue}@1.0.0-rc.3` (`@next` для предрелизов) и пересоберите `dist/`. |

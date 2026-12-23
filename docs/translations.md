@@ -39,11 +39,11 @@ name := fields.Text("name", "Product", fields.Editable(),
     fields.Required(), fields.FallbackLocale("ru"))
 ```
 
-Set `Translations` on the existing `flint.ModelOptions[Product]` before
+Set `Translations` on the existing `flint.Resource[Product]` before
 passing it to `flint.Model`. Keep the application's scope and policy.
 
 ```go
-options.Translations = flint.Translations(func(key, locale string) string {
+res.Translations = flint.Translations(func(key, locale string) string {
     if key == "name" && locale == "en" {
         return "name_english"
     }

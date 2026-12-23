@@ -1,7 +1,7 @@
 # Reactive forms and order items
 
-Use `ModelOptions.Reactive` for choices and calculations that depend on the
-current draft. Add `ModelOptions.Repeaters` when a form owns a collection of
+Use `flint.Resource[T].Reactive` for choices and calculations that depend on the
+current draft. Add `flint.Resource[T].Repeaters` when a form owns a collection of
 child records. Both clients use the same Go declarations and the same
 server-side checks. The embedded clients include the editor.
 

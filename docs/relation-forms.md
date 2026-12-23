@@ -22,12 +22,12 @@ on the [Laravel Go model](../examples/starter/models/demo_catalog.go).
 In the starter, `DemoProduct.SellerID` holds the key and `Seller` is a
 `*DemoSeller` with the tag `model:"belongs_to,foreign_key=seller_id"`.
 
-Add the selector to the product's `flint.ModelOptions`. This is the
+Add the selector to the product's `flint.Resource[models.DemoProduct]`. This is the
 [starter declaration](../examples/starter/bootstrap/catalog.go) with the
 label translations and list visibility options omitted.
 
 ```go
-options.Relations = []flint.Relation[models.DemoProduct]{
+res.Relations = []flint.Relation[models.DemoProduct]{
     flint.BelongsTo[models.DemoProduct]("seller", "Seller account", "seller",
         availableDemoSellers, func(seller models.DemoSeller) string { return seller.Name },
         fields.Editable(), fields.Required(), fields.SearchChoicesBy("name")),
@@ -190,8 +190,8 @@ connection. It uses a snapshot because the existing session table has no
 revision column.
 
 ```go
-definition.Concurrency = flint.Concurrency{Snapshot: true}
-options.Connection = businessDB
+res.Concurrency = flint.Concurrency{Snapshot: true}
+res.Connection = businessDB
 ```
 
 Choose one concurrency mode. The snapshot is an opaque token calculated
@@ -200,7 +200,7 @@ fields and sorted IDs of the declared collections. Use the same stable
 application key on every replica. No snapshot column or panel migration
 is required. The [connection rules](resource-forms.md#use-a-separate-database-for-ordinary-forms)
 also apply to searches, previews, validation and writes. Set
-`ModelOptions.Connection` explicitly to use a different database.
+`flint.Resource[T].Connection` explicitly to use a different database.
 A scope alone cannot redirect a snapshot or many-to-many form, even
 when the application supplies its own writer.
 

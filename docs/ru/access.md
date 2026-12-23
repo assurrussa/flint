@@ -6,12 +6,11 @@
 ## Подключение `flint.Access`
 
 ```go
-panel := flint.New(cfg,
+panel := flint.New(cfg, flint.Shell(
     flint.IndependentAuth(),
     flint.Access(flint.AccessConfig{Administrators: true}),
     flint.RolePreview(),
-    flint.Shell()...,
-)
+)...)
 ```
 
 - `flint.Access(...)` добавляет таблицы ролей, назначений и экран управления

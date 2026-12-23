@@ -28,7 +28,7 @@ func Catalog(products flint.Resource[Product], policy flint.ModelOptions[Product
     return flint.Module{
         ID: group,
         Navigation: []flint.Navigation{flint.MenuGroup(group, "Catalog")},
-        Resources: []flint.Registration{flint.Model(products, policy)},
+        Resources: []flint.Registration{flint.Model(products.WithOptions(policy))},
     }
 }
 ```
@@ -156,7 +156,7 @@ let built-in Access handle admission. The query applies the resource's
 list permission, host scope and access grants, excluding records in the trash.
 It counts the default unfiltered list without loading rows or relationships.
 The result is exact with counted, simple and cursor pagination. Define
-visibility with predicates in `ModelOptions.Scope`. Leave `Limit` and `Offset`
+visibility with predicates in `flint.Resource[T].Scope`. Leave `Limit` and `Offset`
 to pagination so the count and the list cover the same records.
 
 For custom metrics and filtered aggregates, pass

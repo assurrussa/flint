@@ -83,7 +83,7 @@ help:
 	  'Documentation: docs-deps, docs-check, docs-check-links, docs-check-api, docs-test-examples, docs-api' \
 	  'Documentation site: docs-build, docs-test-site, docs-preview' \
 	  'Context7: docs-context7-schema, docs-context7-sample (public), docs-context7 (live retrieval, FLINT_REPORT_DIR required)' \
-	  'First login in the official Laravel Go template: test-first-login, docs-test-install' \
+	  'First login in the official Laravel Go template: test-first-login, test-sqlite-quickstart, docs-test-install' \
 	  'Generated page and widget policies in React and Vue: test-generated-components' \
 	  'Compare public Go and SDK contracts: FLINT_API_BASE=<commit> check-api (test-api-consumers for browsers)' \
 	  'Client compatibility: test-client-compatibility (React/Vue, previous/current dist, read-only/editable sellers)' \
@@ -356,7 +356,7 @@ test-health:
 	FLINT_TEST_HEALTH_BROWSER=1 $(GO) -C examples/health test -mod=readonly -count=1 ./...
 
 docs-test-examples: test-health test-analytics
-	$(GO) test -count=1 ./testdata/docs/office ./testdata/docs/orders ./examples/minimal ./examples/laravel-resource ./internal/apicheck
+	$(GO) test -count=1 ./testdata/docs/office ./testdata/docs/orders ./testdata/docs/guides ./examples/minimal ./examples/laravel-resource ./internal/apicheck
 	$(GO) test -count=1 -run '^(TestMakeResource.*|TestResourceModules)$$' ./internal/commands
 	$(GO) test -count=1 -run '^(TestModelWithHostAuth|ExampleModel|TestArtisanCLICommandsDiscoveryDoctorAndGeneratedCodeCompilation)$$' .
 	$(GO) -C examples/starter test -count=1 ./bootstrap ./posts
@@ -406,12 +406,15 @@ release-check:
 test-sso:
 	sh examples/starter/web/test-sso.sh
 
-.PHONY: test-first-login test-generated-components docs-test-install
+.PHONY: test-first-login test-sqlite-quickstart test-generated-components docs-test-install
 docs-test-install:
 	GO="$(GO)" NPM="$(NPM)" python3 -B scripts/test-first-login.py --docs
 
 test-first-login:
 	GO="$(GO)" NPM="$(NPM)" python3 -B scripts/test-first-login.py
+
+test-sqlite-quickstart:
+	GO="$(GO)" python3 -B scripts/test-sqlite-quickstart.py
 
 test-generated-components:
 	$(GO) test -count=1 -v -run '^TestGeneratedComponentsWithBundledSDK$$' ./internal/commands

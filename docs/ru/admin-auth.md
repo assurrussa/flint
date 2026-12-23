@@ -11,15 +11,14 @@ panel := flint.New(flint.Config{
     Client:   flint.React,
     ClientFS: flintreact.FS(),
     BasePath: "/admin",
-},
+}, flint.Shell(
     flint.IndependentAuth(flint.IndependentAuthConfig{
         Security: flint.AdminSecurityConfig{
             MFA: flint.MFARequired,
         },
     }),
     flint.Access(flint.AccessConfig{Administrators: true}),
-    flint.Shell()...,
-)
+)...)
 ```
 
 После подключения выполните миграции и создайте первого владельца из консоли:

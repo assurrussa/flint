@@ -39,7 +39,7 @@ The attachment resource owns its own disk, directory, MIME allowlist, size limit
 
 ## Business database
 
-Leave both resources on the application connection or set `ModelOptions.Connection` on both to handles sharing one Laravel writer pool. Flint checks this when binding the catalogue and permits only file fields referenced by a gallery on an explicit connection. Parent revisions and attachment changes commit together on that pool. An explicit connection requires an explicit attachment deletion policy such as `ModelOptions.Delete` for removal. The gallery refuses to reorder a collection when the editor can see only some of its rows. Authorization continues to use the application database. Staging bytes on private storage happens separately from the database transaction.
+Leave both resources on the application connection or set `flint.Resource[T].Connection` on both to handles sharing one Laravel writer pool. Flint checks this when binding the catalogue and permits only file fields referenced by a gallery on an explicit connection. Parent revisions and attachment changes commit together on that pool. An explicit connection requires an explicit attachment deletion policy such as `flint.Resource[T].Delete` for removal. The gallery refuses to reorder a collection when the editor can see only some of its rows. Authorization continues to use the application database. Staging bytes on private storage happens separately from the database transaction.
 
 With soft deletion, enforce position uniqueness only among active attachments.
 An unconditional unique key on `(parent_id, sort_order)` reserves positions

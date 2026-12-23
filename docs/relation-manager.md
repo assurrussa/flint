@@ -29,7 +29,7 @@ Products []DemoProduct `model:"has_many,foreign_key=seller_id,scope=Active"`
 ```
 
 Register both resources in the same panel. Add the following field to the
-seller's `flint.ModelOptions[models.DemoSeller]`.
+seller's `flint.Resource[models.DemoSeller]`.
 
 ```go
 RelationManagers: []flint.RelationManager[models.DemoSeller]{
@@ -157,7 +157,7 @@ A child revision conflict stays in the child editor. On a new parent choose
   access resolver that cannot be verified by counting alone.
 - A parent field such as `stores.name` is optional. Managed summaries display
   up to 50 related rows. The full tab, search and exact filters still cover
-  all visible rows. A `BelongsTo` selector remains in `ModelOptions.Relations`.
+  all visible rows. A `BelongsTo` selector remains in `flint.Resource[T].Relations`.
 - Existing resources need no migration to opt into tabs when their tables,
   keys and indexes are already present. Rebuild custom clients with the
   matching SDK. The [stores example](../examples/starter/bootstrap/stores.go)

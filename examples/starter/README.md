@@ -3,6 +3,8 @@
 For optional GA4 and Search Console reports see [Analytics setup and verification](../../integrations/analytics/README.md).
 The starter leaves Google access disabled by default.
 
+This application is Flint's full showcase and end-to-end browser test stand (independent accounts, RBAC, catalog relationships, background operations, uploads, realtime, MCP and AI demos). If you are getting started with Flint, begin with the [minimal example](../minimal/README.md) and the [posts tutorial](../../docs/posts-tutorial.md) before returning here.
+
 This application owns its login form, users, database, and React homepage. It installs the Flint modules explicitly in `bootstrap/app.go`. Open `/admin` for the dashboard or `/admin/categories` for the typed Category resource and filters. Flint uses React by default. Set `FLINT_CLIENT=vue` to serve the same panel with Vue. New projects use the Flint palette, system color mode and English. Ocean remains available alongside Graphite, Emerald, Violet and Mono.
 
 ## Run the example

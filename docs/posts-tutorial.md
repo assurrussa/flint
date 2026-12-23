@@ -38,14 +38,19 @@ cd newsroom
 cp .env.example .env
 ```
 
-Point `.env` to your SQLite file (or empty PostgreSQL database), set
-`APP_URL=http://127.0.0.1:8000` and `SESSION_DRIVER=database`, generate the
-application key once and install Flint and its prebuilt client assets.
+Point `.env` to your SQLite file (`DATABASE_URL=sqlite:./database/shop.sqlite`,
+with `sqlite.Driver` added in `bootstrap/app.go` as shown in
+[Installation](installation.md#new-project-without-a-site-login)) or an empty
+PostgreSQL database, set `APP_URL=http://127.0.0.1:8000` and
+`SESSION_DRIVER=database`, generate the application key once and install Flint
+and its prebuilt client assets (`v1.0.0-rc.3` targets this pre-release
+candidate on Laravel Go `v0.5.0`, distinct from the earlier published
+`v1.0.0-rc.1` release):
 
 ```sh
 go run . key:generate
-go get github.com/assurrussa/flint@v1.0.0
-go get github.com/assurrussa/flint-assets@v1.0.0
+go get github.com/assurrussa/flint@v1.0.0-rc.3
+go get github.com/assurrussa/flint-assets@v1.0.0-rc.3
 ```
 
 Replace `main.go` with this entry point.
@@ -83,6 +88,7 @@ func main() {
 ```
 
 ```sh
+mkdir -p database
 go mod tidy
 go run . migrate
 go run . flint:admin:create owner@example.test

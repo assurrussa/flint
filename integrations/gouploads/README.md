@@ -14,7 +14,7 @@ lessons := flint.Model(flint.Resource[Lesson]{
     Fields: []flint.Field{
         fields.File("recording", "Recording", video, fields.Column("recording_key")),
     },
-}, lessonPolicy)
+}.WithOptions(lessonPolicy))
 
 panel := flint.New(panelConfig, flint.CRUD(), uploads.Module(),
     flint.Module{ID: "courses", Resources: []flint.Registration{lessons}},
