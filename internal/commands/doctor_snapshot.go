@@ -31,6 +31,7 @@ type DoctorConfig struct {
 	BasePath, TablePrefix, AppEnv  string
 	Vite                           *vite.Vite
 	BuiltInAccess, IndependentAuth bool
+	RequiresServerRuntime          bool
 	BundleError                    string
 	SSO                            []db.Migration
 	SSOReady                       map[string]func(context.Context) error
@@ -119,37 +120,38 @@ func Snapshot(cfg DoctorConfig, registry *panelregistry.Registry, bundle clientb
 	}
 
 	return DoctorSnapshot{
-		ClientMetadata:     clientMetadata(bundle.Manifest),
-		models:             maps.Clone(models),
-		capabilityErrors:   capabilityErrors,
-		ssoReady:           maps.Clone(cfg.SSOReady),
-		tables:             tables,
-		histories:          histories,
-		imports:            imports,
-		Client:             string(cfg.Client),
-		BundleError:        cfg.BundleError,
-		Contract:           bundle.Contract,
-		BundleVersion:      bundle.Version,
-		VerifiedAssets:     len(bundle.AssetHashes),
-		CustomClient:       cfg.CustomClient,
-		BasePath:           cfg.BasePath,
-		TablePrefix:        cfg.TablePrefix,
-		IndependentAuth:    cfg.IndependentAuth,
-		AppEnv:             cfg.AppEnv,
-		ViteConfigured:     cfg.Vite != nil,
-		ViteHotFile:        viteHotFile,
-		Modules:            modules,
-		RouteCount:         len(registry.Routes),
-		NavigationCount:    len(registry.Navigation),
-		MigrationNames:     migrationNames,
-		ManifestPages:      slices.Clone(bundle.Pages),
-		ManifestSlots:      slices.Clone(bundle.Slots),
-		ManifestComponents: slices.Clone(bundle.Components),
-		RequiredPages:      maps.Clone(registry.Pages),
-		RequiredSlots:      maps.Clone(registry.SlotOwners),
-		RequiredSettings:   maps.Clone(registry.SettingSlots),
-		RequiredWidgets:    maps.Clone(registry.WidgetComponents),
-		Resources:          resources,
+		ClientMetadata:        clientMetadata(bundle.Manifest),
+		models:                maps.Clone(models),
+		capabilityErrors:      capabilityErrors,
+		ssoReady:              maps.Clone(cfg.SSOReady),
+		tables:                tables,
+		histories:             histories,
+		imports:               imports,
+		Client:                string(cfg.Client),
+		BundleError:           cfg.BundleError,
+		Contract:              bundle.Contract,
+		BundleVersion:         bundle.Version,
+		VerifiedAssets:        len(bundle.AssetHashes),
+		CustomClient:          cfg.CustomClient,
+		BasePath:              cfg.BasePath,
+		TablePrefix:           cfg.TablePrefix,
+		IndependentAuth:       cfg.IndependentAuth,
+		RequiresServerRuntime: cfg.RequiresServerRuntime,
+		AppEnv:                cfg.AppEnv,
+		ViteConfigured:        cfg.Vite != nil,
+		ViteHotFile:           viteHotFile,
+		Modules:               modules,
+		RouteCount:            len(registry.Routes),
+		NavigationCount:       len(registry.Navigation),
+		MigrationNames:        migrationNames,
+		ManifestPages:         slices.Clone(bundle.Pages),
+		ManifestSlots:         slices.Clone(bundle.Slots),
+		ManifestComponents:    slices.Clone(bundle.Components),
+		RequiredPages:         maps.Clone(registry.Pages),
+		RequiredSlots:         maps.Clone(registry.SlotOwners),
+		RequiredSettings:      maps.Clone(registry.SettingSlots),
+		RequiredWidgets:       maps.Clone(registry.WidgetComponents),
+		Resources:             resources,
 	}
 }
 

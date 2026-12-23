@@ -10,8 +10,10 @@ import (
 	laravel "go.laravel.com"
 	laravelai "go.laravel.com/ai"
 	"go.laravel.com/aitest"
+	"go.laravel.com/config"
 	"go.laravel.com/laraveltest"
 
+	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -117,9 +119,17 @@ func TestLaravelProvidersValidateNilBuildersAndIsolateRequestContext(t *testing.
 	}
 
 	type secretKey struct{}
-	reqCtx := context.WithValue(context.Background(), secretKey{}, "top-secret-principal")
+	app := laraveltest.New(t, laravel.Options{}, laraveltest.Env(map[string]string{"APP_NAME": "FlintIsolated"}))
+	reqCtx := context.WithValue(app.Context(), secretKey{}, "top-secret-principal")
+	reqCtx = flint.WithPrincipal(reqCtx, flint.Principal{Namespace: "admin", Subject: "owner-1"})
 	isolated := isolatedLaravelContext(context.Background(), reqCtx)
 	if isolated.Value(secretKey{}) != nil {
 		t.Fatal("expected isolatedLaravelContext to strip non-Laravel request context values")
+	}
+	if _, ok := flint.PrincipalFrom(isolated); ok {
+		t.Fatal("expected isolatedLaravelContext to strip Flint principal")
+	}
+	if got := config.From(isolated).App.Name; got != "FlintIsolated" {
+		t.Fatalf("expected Laravel config to survive isolation, got %q", got)
 	}
 }

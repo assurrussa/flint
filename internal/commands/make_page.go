@@ -231,7 +231,7 @@ func (c *makePageCommand) Run(_ context.Context, output *console.Console) error 
 	access.guidance(output)
 	for _, target := range targets {
 		dir := filepath.Join(target.dir, target.subdir)
-		output.Line(fmt.Sprintf("Set pagesDir: %q in flintBuild for %s, then rebuild the client.",
+		output.Line(fmt.Sprintf("Auto-discovered when pagesDir: %q is configured in flintBuild for %s.",
 			componentImport(target.client, dir), target.client))
 	}
 	return nil

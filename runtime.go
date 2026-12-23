@@ -151,6 +151,7 @@ func (p *Panel) RunServerRuntime(ctx context.Context, serve func(context.Context
 	if serve == nil {
 		return errors.New("flint: server runtime requires a serve function")
 	}
+	ops.serverRuntimeStarted.Store(true)
 	for _, run := range slices.Backward(ops.serverRuntimes) {
 		next := serve
 		serve = func(ctx context.Context) error { return run(ctx, next) }

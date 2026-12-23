@@ -3,10 +3,13 @@ package commands
 import (
 	"bytes"
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"io/fs"
+	"os"
 	"path"
+	"path/filepath"
 	"strings"
 	"text/template"
 
@@ -16,15 +19,21 @@ import (
 	"github.com/assurrussa/flint/internal/panelweb"
 )
 
+// InstallConfig configures standalone or Artisan Flint panel scaffolding.
+type InstallConfig struct {
+	Client   string
+	Auth     string
+	BasePath string
+	Dir      string
+	Package  string
+	UI       bool
+	Force    bool
+}
+
 type installCommand struct {
 	defaultClient string
 	scaffoldFiles fs.FS
-	client        string
-	basePath      string
-	dir           string
-	pkg           string
-	ui            bool
-	force         bool
+	cfg           InstallConfig
 }
 
 type installTemplateData struct {
@@ -32,6 +41,7 @@ type installTemplateData struct {
 	Client      string
 	ClientConst string
 	BasePath    string
+	Independent bool
 	CustomUI    bool
 	UIDir       string
 }
@@ -39,8 +49,8 @@ type installTemplateData struct {
 var installGoTemplate = template.Must(template.New("install-go").Parse(`package {{.Package}}
 
 import (
-	"context"
-{{if .CustomUI}}	"os"
+{{if not .Independent}}	"context"
+{{end}}{{if .CustomUI}}	"os"
 
 	"go.laravel.com/vite"
 {{end}}
@@ -48,6 +58,23 @@ import (
 	flintassets "github.com/assurrussa/flint-assets/{{.Client}}"{{end}}
 )
 
+{{if .Independent -}}
+// NewPanel assembles a Flint administrative panel with independent admin
+// accounts, sessions, and built-in RBAC. Start HTTP servers with panel.Run(opts).
+func NewPanel(modules ...flint.Module) *flint.Panel {
+	base := append(flint.Shell(
+		flint.IndependentAuth(flint.IndependentAuthConfig{}),
+		flint.Access(flint.AccessConfig{}),
+	), modules...)
+	return flint.New(flint.Config{
+		Client:   flint.{{.ClientConst}},
+		BasePath: {{printf "%q" .BasePath}},
+{{if .CustomUI}}		ClientFS: os.DirFS({{printf "%q" (printf "%s/dist" .UIDir)}}),
+		Vite:     vite.New({{printf "%q" .UIDir}}),
+{{else}}		ClientFS: flintassets.FS(),
+{{end}}	}, base...)
+}
+{{else -}}
 // NewPanel assembles the Flint administrative panel for this Laravel Go application.
 func NewPanel(authorize func(context.Context, flint.Principal) error, modules ...flint.Module) *flint.Panel {
 	base := append(flint.Shell(), modules...)
@@ -60,6 +87,7 @@ func NewPanel(authorize func(context.Context, flint.Principal) error, modules ..
 {{end}}		Authorize: authorize,
 	}, base...)
 }
+{{end -}}
 `))
 
 // InstallCommand returns the flint:install onboarding command.
@@ -74,29 +102,58 @@ func (*installCommand) Description() string {
 }
 
 func (c *installCommand) Flags(flags *flag.FlagSet) {
-	flags.StringVar(&c.client, "client", "", "UI stack: react or vue (defaults to configured panel client)")
-	flags.StringVar(&c.basePath, "base-path", panelweb.PanelPath, "Panel mount path prefix")
-	flags.StringVar(&c.dir, "dir", "internal/panel", "Output directory for panel.go")
-	flags.StringVar(&c.pkg, "pkg", "", "Go package name (defaults to directory basename)")
-	flags.BoolVar(&c.ui, "ui", false, "Also prepare flint-ui/<client> for custom pages, fields, widgets and Vite HMR")
-	flags.BoolVar(&c.force, "force", false, "Overwrite existing generated files")
+	flags.StringVar(&c.cfg.Client, "client", "", "UI stack: react or vue (defaults to configured panel client)")
+	flags.StringVar(&c.cfg.Auth, "auth", authHost, "Authentication mode: host or independent")
+	flags.StringVar(&c.cfg.BasePath, "base-path", panelweb.PanelPath, "Panel mount path prefix")
+	flags.StringVar(&c.cfg.Dir, "dir", "internal/panel", "Output directory for panel.go")
+	flags.StringVar(&c.cfg.Package, "pkg", "", "Go package name (defaults to directory basename)")
+	flags.BoolVar(&c.cfg.UI, "ui", false, "Also prepare flint-ui/<client> for custom pages, fields, cells, widgets and Vite HMR")
+	flags.BoolVar(&c.cfg.Force, "force", false, "Overwrite existing generated files")
 }
 
 func (c *installCommand) Run(ctx context.Context, output *console.Console) error {
-	client, err := resolveClient(c.client, c.defaultClient)
+	cfg := c.cfg
+	if strings.TrimSpace(cfg.Client) == "" {
+		cfg.Client = c.defaultClient
+	}
+	lines, err := RunInstall(ctx, cfg, c.scaffoldFiles)
 	if err != nil {
 		return err
 	}
-	basePath := strings.TrimSpace(c.basePath)
+	for _, line := range lines {
+		output.Line(line)
+	}
+	return nil
+}
+
+// RunInstall materializes a starter panel.go file and optional UI workspace.
+// It is shared between the standalone cmd/flint CLI and Artisan flint:install.
+func RunInstall(ctx context.Context, cfg InstallConfig, scaffoldFiles fs.FS) ([]string, error) {
+	client, err := resolveClient(cfg.Client, ClientReact)
+	if err != nil {
+		return nil, err
+	}
+	authMode := strings.ToLower(strings.TrimSpace(cfg.Auth))
+	if authMode == "" {
+		authMode = authHost
+	}
+	if authMode != authHost && authMode != "independent" {
+		return nil, fmt.Errorf("flint: --auth must be host or independent (got %q)", cfg.Auth)
+	}
+	basePath := strings.TrimSpace(cfg.BasePath)
 	if basePath == "" {
 		basePath = panelweb.PanelPath
 	}
 	if !strings.HasPrefix(basePath, "/") {
-		return fmt.Errorf("flint: --base-path %q must start with '/'", basePath)
+		return nil, fmt.Errorf("flint: --base-path %q must start with '/'", basePath)
 	}
-	pkg, err := resolvePackageName(c.dir, c.pkg)
+	dir := strings.TrimSpace(cfg.Dir)
+	if dir == "" {
+		dir = "internal/panel"
+	}
+	pkg, err := resolvePackageName(dir, cfg.Package)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	clientConst := "React"
@@ -104,42 +161,72 @@ func (c *installCommand) Run(ctx context.Context, output *console.Console) error
 		clientConst = "Vue"
 	}
 	uiDir := path.Join(scaffoldDirectory, client)
+	independent := authMode == "independent"
 	data := installTemplateData{
 		Package:     pkg,
 		Client:      client,
 		ClientConst: clientConst,
 		BasePath:    basePath,
-		CustomUI:    c.ui,
+		Independent: independent,
+		CustomUI:    cfg.UI,
 		UIDir:       uiDir,
 	}
 
 	var buf bytes.Buffer
 	if err := installGoTemplate.Execute(&buf, data); err != nil {
-		return fmt.Errorf("flint: render panel template: %w", err)
+		return nil, fmt.Errorf("flint: render panel template: %w", err)
 	}
-	target := generatedFile{dir: c.dir, name: "panel.go", data: buf.Bytes()}
-	if err := writeGeneratedFiles(c.force, target); err != nil {
-		return err
-	}
-	output.Line("Created " + target.path())
 
-	if c.ui {
-		if err := PrepareUI(ctx, panelweb.Client(client), c.scaffoldFiles); err != nil {
-			return err
+	var lines []string
+	target := generatedFile{dir: dir, name: "panel.go", data: buf.Bytes()}
+	panelExists := false
+	if _, statErr := os.Stat(filepath.FromSlash(target.path())); statErr == nil {
+		panelExists = true
+	}
+
+	if cfg.UI && panelExists && !cfg.Force {
+		lines = append(lines, "Kept existing "+target.path()+" (pass --force to overwrite).")
+	} else {
+		if err := writeGeneratedFiles(cfg.Force, target); err != nil {
+			if errors.Is(err, fs.ErrExist) {
+				return nil, fmt.Errorf("%w (pass --force to overwrite)", err)
+			}
+			return nil, err
 		}
-		output.Line("Prepared " + uiDir + ".")
-		output.Line("Next steps:")
-		output.Line("  1. cd " + uiDir + " && npm install")
-		output.Line("  2. Local HMR: APP_ENV=local go run . serve  &  npm --prefix " + uiDir + " run dev")
-		output.Line("  3. Production build: npm --prefix " + uiDir + " run build")
-		output.Line("  4. Verify wiring: go run . flint:doctor")
-		return nil
+		lines = append(lines, "Created "+target.path())
 	}
 
-	output.Line("Next steps:")
-	output.Line("  1. go get github.com/assurrussa/flint-assets@latest")
-	output.Line("  2. Register " + pkg + ".NewPanel(authorize) in laravel.Options.Packages")
-	output.Line("  3. Quick SQLite start: DATABASE_URL=sqlite:./panel.sqlite go run . migrate && go run . serve")
-	output.Line("  4. Verify wiring: go run . flint:doctor")
-	return nil
+	if cfg.UI {
+		if err := PrepareUI(ctx, panelweb.Client(client), scaffoldFiles); err != nil {
+			return nil, err
+		}
+		lines = append(lines,
+			"Prepared "+uiDir+".",
+			"Next steps:",
+			"  1. cd "+uiDir+" && npm install",
+			"  2. Local HMR: APP_ENV=local go run . serve  &  npm --prefix "+uiDir+" run dev",
+			"  3. Production build: npm --prefix "+uiDir+" run build",
+			"  4. Verify wiring: go run . flint:doctor",
+		)
+		return lines, nil
+	}
+
+	lines = append(lines,
+		"Next steps:",
+		"  1. go get github.com/assurrussa/flint-assets@v1.0.0",
+	)
+	if independent {
+		lines = append(lines,
+			"  2. Start the app with "+pkg+".NewPanel().Run(options) so Access and IndependentAuth runtimes boot",
+			"  3. Quick SQLite start: DATABASE_URL=sqlite:./panel.sqlite go run . migrate && "+
+				"go run . flint:admin:create owner@example.com && go run . serve",
+		)
+	} else {
+		lines = append(lines,
+			"  2. Register "+pkg+".NewPanel(authorize) in laravel.Options.Packages",
+			"  3. Quick SQLite start: DATABASE_URL=sqlite:./panel.sqlite go run . migrate && go run . serve",
+		)
+	}
+	lines = append(lines, "  4. Verify wiring: go run . flint:doctor")
+	return lines, nil
 }

@@ -138,3 +138,56 @@ func fixtureDelivery() flint.AuthMailDelivery {
 		ExpiresAt: time.Now().Add(time.Minute),
 	}
 }
+
+type stubTransport struct {
+	sent []*mail.Email
+	err  error
+}
+
+func (s *stubTransport) Send(_ context.Context, email *mail.Email) error {
+	s.sent = append(s.sent, email)
+	return s.err
+}
+
+func TestCustomTransportAndFromConfigRejectLoggingAndSend(t *testing.T) {
+	if err := Transport(mail.Addr("auth@example.test"), nil).Validate(); err == nil {
+		t.Fatal("expected nil transport to fail validation")
+	}
+	if err := Transport(mail.Addr("auth@example.test"), mail.LogTransport{}).Validate(); err == nil {
+		t.Fatal("expected LogTransport to be rejected")
+	}
+	if err := FromConfig(&mail.LogTransport{}).Validate(); err == nil {
+		t.Fatal("expected *LogTransport in FromConfig to be rejected")
+	}
+
+	stub := &stubTransport{}
+	direct := Transport(mail.Addr("auth@example.test", "Flint"), stub)
+	if err := direct.Validate(); err != nil {
+		t.Fatalf("direct Validate: %v", err)
+	}
+	if err := direct.Send(context.Background(), fixtureDelivery()); err != nil {
+		t.Fatalf("direct Send: %v", err)
+	}
+	if len(stub.sent) != 1 || stub.sent[0].From.Email != "auth@example.test" || stub.sent[0].ID != "delivery-one" {
+		t.Fatalf("unexpected direct email: %+v", stub.sent)
+	}
+
+	app := laraveltest.New(t, laravel.Options{}, laraveltest.Env(map[string]string{
+		"MAIL_FROM_ADDRESS": "configured@example.test",
+		"MAIL_FROM_NAME":    "Flint Auth",
+	}))
+	cfgStub := &stubTransport{}
+	fromCfg := FromConfig(cfgStub)
+	if err := fromCfg.Send(app.Context(), fixtureDelivery()); err != nil {
+		t.Fatalf("FromConfig Send: %v", err)
+	}
+	if len(cfgStub.sent) != 1 || cfgStub.sent[0].From.Email != "configured@example.test" {
+		t.Fatalf("unexpected FromConfig email: %+v", cfgStub.sent)
+	}
+
+	retryStub := &stubTransport{err: &mail.RejectedError{Status: http.StatusTooManyRequests}}
+	retrySender := Transport(mail.Addr("auth@example.test"), retryStub)
+	if err := retrySender.Send(context.Background(), fixtureDelivery()); !errors.Is(err, flint.ErrAuthMailRetry) {
+		t.Fatalf("expected ErrAuthMailRetry on 429, got %v", err)
+	}
+}

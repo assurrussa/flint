@@ -3,6 +3,7 @@ package flint
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 	"strings"
 
@@ -83,6 +84,13 @@ func (h *panelHandler) requireAccessInitialization(r *web.Request, next web.Next
 	}
 	if h.config.access == nil || h.panel.accessRuntime().Initialized() || h.panel.allowsAutonomousColdStart() {
 		return next(r)
+	}
+	if !h.operations.serverRuntimeStarted.Load() && h.operations.runtimeMissingLogged.CompareAndSwap(false, true) {
+		slog.ErrorContext(r.Context(),
+			"flint: Access or IndependentAuth background runtime was not started; "+
+				"start HTTP servers with panel.Run(options) or panel.RunServerRuntime instead of bare laravel.Run",
+			"base_path", h.config.BasePath,
+		)
 	}
 	res := h.serverFailure(r, web.Abort(http.StatusServiceUnavailable), false)
 	return res.WithHeader("Cache-Control", "private, no-store")

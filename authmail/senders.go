@@ -27,6 +27,74 @@ var (
 // the worker's Laravel configuration, bypassing the host's mailer registry.
 func Laravel(name string) flint.AuthMailSender { return &laravelSender{name: name} }
 
+// Transport adapts an explicit non-logging Laravel mail.Transport with an
+// explicit sender address (for example an SMTP, Mailgun or custom provider
+// transport). Logging transports are rejected so secret auth codes never reach
+// application logs.
+func Transport(from mail.Address, transport mail.Transport) flint.AuthMailSender {
+	return &transportSender{from: from, transport: transport}
+}
+
+// FromConfig adapts an explicit non-logging Laravel mail.Transport and binds
+// the From address from MAIL_FROM_ADDRESS / MAIL_FROM_NAME in the application's
+// Laravel configuration when the auth mail worker starts.
+func FromConfig(transport mail.Transport) flint.AuthMailSender {
+	return &configuredTransportSender{transport: transport}
+}
+
+type configuredTransportSender struct {
+	transport mail.Transport
+
+	mu    sync.Mutex
+	app   *config.Config
+	ready *transportSender
+}
+
+func (s *configuredTransportSender) Validate() error {
+	return validateTransport(s.transport)
+}
+
+func (s *configuredTransportSender) PrepareAuthMail(ctx context.Context) (flint.AuthMailSender, error) {
+	if err := s.Validate(); err != nil {
+		return nil, err
+	}
+	app := config.From(ctx)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.app == app {
+		return s.ready, nil
+	}
+	sender := &transportSender{
+		from:      mail.Addr(app.Mail.FromAddress, app.Mail.FromName),
+		transport: s.transport,
+	}
+	if err := sender.Validate(); err != nil {
+		return nil, err
+	}
+	s.app, s.ready = app, sender
+	return sender, nil
+}
+
+func (s *configuredTransportSender) Send(ctx context.Context, delivery flint.AuthMailDelivery) error {
+	sender, err := s.PrepareAuthMail(ctx)
+	if err != nil {
+		return err
+	}
+	return sender.Send(ctx, delivery)
+}
+
+func validateTransport(transport mail.Transport) error {
+	if transport == nil {
+		return errors.New("flint: authmail transport is required")
+	}
+	switch transport.(type) {
+	case mail.LogTransport, *mail.LogTransport:
+		return errors.New("flint: logging transport cannot deliver private auth mail")
+	default:
+		return nil
+	}
+}
+
 type laravelSender struct {
 	name string
 
@@ -87,6 +155,9 @@ type transportSender struct {
 }
 
 func (s *transportSender) Validate() error {
+	if err := validateTransport(s.transport); err != nil {
+		return err
+	}
 	if !bareEmail(s.from.Email) {
 		return errors.New("flint: MAIL_FROM_ADDRESS must be a bare email address for auth mail")
 	}
