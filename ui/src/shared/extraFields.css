@@ -3,6 +3,12 @@
     display: flex;
     align-items: center;
     gap: 0.5rem;
+    max-width: 100%;
+  }
+
+  .flint-color-field > input:not([type="color"]) {
+    flex: 1 1 0%;
+    min-width: 0;
   }
 
   .flint-color-swatch-input {
